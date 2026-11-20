@@ -1,0 +1,198 @@
+@page "/configuracao/recursos"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(A.ConfigurarRecursos)]
+@using A = CDML.Dominio.Acesso.PermissoesDoAcesso
+@using CDML.Aplicacao.Recursos
+@using CDML.Dominio.Recursos
+@inject IAdministracaoDeRecursos Servico
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<Recursos> Log
+@* Configuração › Recursos (feature flags): ligar e desligar um recurso por ambiente, perfil ou usuário, sem publicar de novo.
+   Só o Master (Acessos.Recursos). Quem decide o estado é o serviço (DecisaoDoRecurso: usuário > perfil > ambiente > padrão);
+   a tela só desenha. Lista na largura toda; a linha abre o detalhe num pop-out grande, onde cada escolha vale na hora e
+   entra na trilha com o motivo. *@
+
+<PageTitle>Recursos · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Recursos" Serve="Liga e desliga partes do sistema por ambiente, perfil ou usuário, na hora e com trilha." />
+
+@switch (_lista.Estado)
+{
+    case EstadoDaLeitura.Carregando when _lista.Dado is null:
+        <p class="so-leitor" role="status">Lendo os recursos…</p><div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao ler os recursos" Texto="A lista não foi lida. Nenhum recurso mudou." OnTentarDeNovo="CarregarAsync" Quando="_lista.FalhouEm" />
+        break;
+    default:
+        var itens = _lista.Dado ?? [];
+        @if (itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum recurso para configurar" Texto="Quando o sistema ganhar um recurso que se liga e desliga, ele aparece aqui." />
+            break;
+        }
+        var areas = itens.Select(r => r.Area).Distinct().ToList();
+        <Abas Itens="@([new Aba("todas", "Todos", itens.Count), .. areas.Select(x => new Aba(x, x, itens.Count(r => r.Area == x)))])" Ativa="@_area" AtivaChanged="a => _area = a" Rotulo="Áreas" />
+        <div data-recursos>
+        <TabelaExtrato TItem="RecursoNaLista" Itens="@itens.Where(r => _area == "todas" || r.Area == _area).ToList()" Chave="r => r.Chave"
+                       Legenda="Recursos do sistema, com o estado neste ambiente e as exceções">
+            <Cabecalho><th scope="col">Recurso</th><th scope="col">Neste ambiente</th><th scope="col" class="num">Exceções</th><th scope="col">Última mudança</th></Cabecalho>
+            <Linha Context="r">
+                <td><button type="button" class="link-linha" data-recurso="@r.Chave" @onclick="() => AbrirAsync(r.Chave)">
+                    <Celula Sub="@r.Onde"><span class="forte">@r.Nome</span></Celula></button></td>
+                <td><Interruptor Valor="r.LigadoAqui" ValorChanged="v => AlternarAsync(r, v)" Rotulo="@($"{r.Nome} neste ambiente")" Desabilitado="_gravando" data-interruptor="@r.Chave" /></td>
+                <td class="num">@(r.Excecoes == 0 ? "–" : r.Excecoes.ToString(Formato.PtBr))</td>
+                <td>@(r.MudouEm is { } em ? $"{Formato.DataHora(em)} · {r.MudouPor}" : "Nunca mudou")</td>
+            </Linha>
+        </TabelaExtrato>
+        </div>
+        break;
+}
+
+<Flutuante Aberto="_aberto is not null" OnFechar="Fechar" Id="recurso" Tipo="modal modal--acao modal--detalhe"
+           Titulo="@(_detalhe.Dado?.Recurso.Nome ?? "Recurso")" Subtitulo="@_detalhe.Dado?.Recurso.Onde" data-flutuante="recurso">
+    <ChildContent>
+        @switch (_detalhe.Estado)
+        {
+            case EstadoDaLeitura.Carregando when _detalhe.Dado is null:
+                <p class="so-leitor" role="status">Lendo o recurso…</p><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+                break;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao ler o recurso" Texto="O detalhe não foi lido. Nada mudou." OnTentarDeNovo="LerDetalheAsync" Quando="_detalhe.FalhouEm" />
+                break;
+            default:
+                @if (_detalhe.Dado is { } d)
+                {
+                    <div class="pilha g-24" data-detalhe-recurso>
+                        <p>@d.Recurso.Descricao</p>
+                        @if (_falha is { } f) {<Aviso Tipo="erro" data-falha>@f</Aviso>}
+                        <CampoTexto Rotulo="Motivo" Id="rc-motivo" @bind-Valor="_motivo" Opcional="true" Exemplo="Teste com a recepção antes de ligar para todos" />
+
+                        <section class="pilha g-8" aria-labelledby="rc-ambientes" data-escopo="ambiente">
+                            <h3 id="rc-ambientes" class="t-16 forte">Ambiente</h3>
+                            @foreach (var e in d.Ambientes) {@Escolha(e, $"Herda o padrão: {Estado(d.Recurso.LigadoPorPadrao)}")}
+                        </section>
+
+                        <section class="pilha g-8" aria-labelledby="rc-perfis" data-escopo="perfil">
+                            <h3 id="rc-perfis" class="t-16 forte">Perfis</h3>
+                            @if (d.Perfis.Count == 0) {<p class="suave">Nenhum perfil cadastrado.</p>}
+                            @foreach (var e in d.Perfis) {@Escolha(e, $"Herda deste ambiente: {Estado(d.Recurso.LigadoAqui)}")}
+                        </section>
+
+                        <section class="pilha g-8" aria-labelledby="rc-usuarios" data-escopo="usuario">
+                            <h3 id="rc-usuarios" class="t-16 forte">Usuários</h3>
+                            @foreach (var e in d.Usuarios) {@Escolha(e, null)}
+                            @if (d.OutrosUsuarios.Count > 0)
+                            {
+                                <CampoSelecao Rotulo="Regra para outro usuário" Id="rc-usuario" Opcoes="@d.OutrosUsuarios.Select(u => new Opcao(u.Alvo, u.Nome)).ToList()"
+                                              Valor="@_novoUsuario" ValorChanged="v => _novoUsuario = v" Escolha="Escolha quem" />
+                                @if (d.OutrosUsuarios.FirstOrDefault(u => u.Alvo == _novoUsuario) is { } novo) {@Escolha(novo, null)}
+                            }
+                        </section>
+
+                        <section class="pilha g-8" aria-labelledby="rc-trilha" data-trilha-recurso>
+                            <h3 id="rc-trilha" class="t-16 forte">Trilha</h3>
+                            @if (d.Trilha.Count == 0) {<p class="suave">Nenhuma mudança ainda.</p>}
+                            else
+                            {
+                                <ul class="lista-fio lista-fio--linhas">
+                                    @foreach (var t in d.Trilha)
+                                    {
+                                        <li class="pilha g-4"><span><span class="forte">@t.AlvoNome</span>: @Estado(t.De) → @Estado(t.Para)</span>
+                                            <span class="t-12 suave">@Formato.DataHora(t.Em) · @t.Por@(t.Motivo is null ? "" : $" · {t.Motivo}")</span></li>
+                                    }
+                                </ul>
+                            }
+                        </section>
+                    </div>
+                }
+                break;
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="Fechar">Fechar</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private readonly Leitura<IReadOnlyList<RecursoNaLista>> _lista = new();
+    private readonly Leitura<DetalheDoRecurso?> _detalhe = new();
+    private string? _aberto;
+    private string? _motivo;
+    private string? _novoUsuario;
+    private string? _falha;
+    private bool _gravando;
+    private string _area = "todas";
+
+    /// <summary>
+    /// O interruptor da linha muda a regra do ambiente desta instalação. Ligar o que o padrão já liga (ou desligar o que já nasce
+    /// desligado) tira a regra: o ambiente volta a herdar o padrão. Desligar pede confirmação simples.
+    /// </summary>
+    private async Task AlternarAsync(RecursoNaLista r, bool ligar)
+    {
+        if (!ligar && !await ConfirmarDesligarAsync(r.Nome, "neste ambiente")) return;
+        bool? regra = ligar == r.LigadoPorPadrao ? null : ligar;
+        await GravarAsync(new MudancaPedida(r.Chave, EscopoDoRecurso.Ambiente, r.Ambiente, regra, null), $"{r.Nome}: {Estado(ligar)}");
+    }
+
+    private Task<bool> ConfirmarDesligarAsync(string nome, string onde) =>
+        Dialogos.ConfirmarAsync($"Desligar {nome} {onde}?", "Some do menu e da tela na hora, para quem esta regra alcança. Dá para ligar de novo aqui.", "Desligar");
+
+    private static readonly IReadOnlyList<Opcao> Opcoes = [new("herda", "Herda"), new("ligado", "Ligado"), new("desligado", "Desligado")];
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() => _lista.CarregarAsync(ct => Servico.ListarAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recursos: leitura falhou"));
+
+    private async Task AbrirAsync(string chave)
+    {
+        _aberto = chave; _motivo = null; _novoUsuario = null; _falha = null;
+        await LerDetalheAsync();
+    }
+
+    private Task LerDetalheAsync() => _aberto is { } chave
+        ? _detalhe.CarregarAsync(ct => Servico.DetalheAsync(chave, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recursos: leitura do detalhe falhou"))
+        : Task.CompletedTask;
+
+    private void Fechar() { _aberto = null; _falha = null; }
+
+    private static string Estado(bool? ligado) => ligado switch { true => "ligado", false => "desligado", null => "herda" };
+
+    private static string ValorDe(bool? ligado) => ligado switch { true => "ligado", false => "desligado", null => "herda" };
+
+    /// <summary>Uma linha do escopo: o nome e o segmentado Herda · Ligado · Desligado. A escolha vale na hora.</summary>
+    private RenderFragment Escolha(EstadoNoEscopo e, string? herda) => @<div class="recurso-escopo" data-alvo="@e.Nome">
+        <CampoSegmentado Rotulo="@(e.Atual ? $"{e.Nome} (este)" : e.Nome)" Id="@($"rc-{(int)e.Escopo}-{e.Alvo}")" Opcoes="Opcoes"
+                         Valor="@ValorDe(e.Ligado)" ValorChanged="v => MudarAsync(e, v)" Dica="@(e.Ligado is null ? herda : null)" />
+    </div>;
+
+    private async Task MudarAsync(EstadoNoEscopo e, string? valor)
+    {
+        if (_gravando || _aberto is not { } chave) return;
+        bool? ligado = valor switch { "ligado" => true, "desligado" => false, _ => null };
+        if (ligado == e.Ligado) return;
+        if (ligado == false && !await ConfirmarDesligarAsync(_detalhe.Dado?.Recurso.Nome ?? "o recurso", $"para {e.Nome}")) return;
+        await GravarAsync(new MudancaPedida(chave, e.Escopo, e.Alvo, ligado, _motivo), $"{e.Nome}: {Estado(ligado)}");
+    }
+
+    private async Task GravarAsync(MudancaPedida pedido, string feito)
+    {
+        if (_gravando) return;
+        _gravando = true;
+        _falha = null;
+        try
+        {
+            var r = await Servico.MudarAsync(pedido);
+            if (!r.Sucesso)
+            {
+                if (_aberto is null) Notificacoes.Erro(r.Mensagem ?? "Nada mudou."); else _falha = r.Mensagem;
+                return;
+            }
+
+            Notificacoes.Sucesso($"{feito}. Vale agora.");
+            _motivo = null;
+            _novoUsuario = null;
+            if (_aberto is not null) await LerDetalheAsync();
+            await CarregarAsync();
+        }
+        finally { _gravando = false; }
+    }
+}

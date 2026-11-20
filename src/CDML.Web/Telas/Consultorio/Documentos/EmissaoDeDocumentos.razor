@@ -2,6 +2,7 @@
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender + "|" + PermissoesDoConsultorio.VerTodos)]
 @using CDML.Aplicacao.Consultorio
 @using CDML.Dominio.Consultorio
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject IConsultorioNaTela Servico
 @inject IDocumentosNaTela Documentos
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -21,8 +22,12 @@
     <Acoes>
         <Botao Tipo="texto" Compacto="true" Href="consultorio/modelos?aba=textos" data-acao="meus-modelos">Meus modelos</Botao>
         @* Dono, 20/11/2026: o médico emite sem entrar em atendimento. Quem não assina (Master e Gerente) vê o botão desligado com o motivo. *@
-        <Botao Tipo="principal" Icone="mais" OnClick="() => AbrirNovo(null)" Desabilitado="@(!Assina)" Dica="@(Assina ? null : "Só o profissional de saúde ligado ao seu usuário emite e assina documento.")"
-               data-acao="novo-documento">Novo documento</Botao>
+        @* Configuração › Recursos: "Documento sem atendimento" desligado tira o "Novo documento" e o "Emitir sem atendimento". *@
+        @if (_semAtendimento)
+        {
+            <Botao Tipo="principal" Icone="mais" OnClick="() => AbrirNovo(null)" Desabilitado="@(!Assina)" Dica="@(Assina ? null : "Só o profissional de saúde ligado ao seu usuário emite e assina documento.")"
+                   data-acao="novo-documento">Novo documento</Botao>
+        }
     </Acoes>
 </CabecalhoDaPagina>
 <NovoDocumento Aberto="_novo" PacienteId="@_novoPara?.PacienteId" Paciente="@_novoPara?.Paciente" OnFechar="() => _novo = false" />
@@ -90,7 +95,7 @@
                             <Aviso Tipo="info" data-sem-atendimento>
                                 <ChildContent>@p.Paciente ainda não está em atendimento: emita sem abrir, ou abra o atendimento de hoje.</ChildContent>
                                 <Acao>
-                                    <Botao Tipo="principal" Compacto="true" Icone="arquivo" OnClick="() => AbrirNovo(p)" Desabilitado="@(!Assina)" data-acao="novo-documento-do-paciente">Emitir sem atendimento</Botao>
+                                    @if (_semAtendimento) {<Botao Tipo="principal" Compacto="true" Icone="arquivo" OnClick="() => AbrirNovo(p)" Desabilitado="@(!Assina)" data-acao="novo-documento-do-paciente">Emitir sem atendimento</Botao>}
                                     <Botao Tipo="texto" Compacto="true" OnClick="AbrirAtendimentoAsync" RotuloAoGravar="Abrindo…" data-acao="abrir-para-emitir">Abrir o atendimento</Botao>
                                 </Acao>
                             </Aviso>
@@ -247,8 +252,14 @@
     private string? _tipo, _itens, _orientacoes, _dias = "1", _cid, _exame, _indicacao;
     private ResultadoDaAcao? _r;
 
+    private bool _semAtendimento = true;
+
     protected override async Task OnInitializedAsync()
     {
+        try { _semAtendimento = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.DocumentoSemAtendimento); }
+#pragma warning disable CA1031 // sem a leitura do recurso, nada some: o botão continua
+        catch (Exception ex) { Log.LogWarning(ex, "Documentos: leitura do recurso falhou"); }
+#pragma warning restore CA1031
         await CarregarAsync();
         if (PacienteNaUrl is { } id && _leitura.Dado?.Linhas.FirstOrDefault(l => l.PacienteId == id) is { } l) await EscolherAsync(l);
     }
