@@ -41,6 +41,9 @@ public sealed record CobrancaNoBalcao(
 
     /// <summary>O que se cobra, item a item ("Consulta · R$ 180,00", "Curativo · R$ 60,00"); na saída, só o extra.</summary>
     public IReadOnlyList<ItemDaCobranca> Itens { get; init; } = [];
+
+    /// <summary>B55: o pacote que cobre ("Pacote X · N sessões restantes"); a tela mostra isso no lugar do valor e não cobra.</summary>
+    public string? Pacote { get; init; }
 }
 
 /// <summary>Um item da cobrança do balcão: a consulta ou um procedimento acrescentado pelo médico.</summary>

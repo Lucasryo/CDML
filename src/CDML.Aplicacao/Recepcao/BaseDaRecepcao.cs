@@ -131,6 +131,9 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
             .Where(t => t.ChaveDeOrigem != null && chaves.Contains(t.ChaveDeOrigem) && t.CanceladoEm == null), ct).ConfigureAwait(false))
             .Where(t => t.Parcelas.Sum(p => p.Saldo) > 0m).Select(t => chavesDoExtra[t.ChaveDeOrigem!]).ToHashSet();
         var hoje = Hoje;
+        // B55: o particular com pacote ativo que cobre não é "a receber" (a regra única PacoteQueCobre).
+        var semPagar = linhas.Where(l => l.A.ConvenioId == null && !pagos.Contains(l.A.Id)).Select(l => l.A).ToList();
+        var pacotes = await CDML.Aplicacao.Financeiro.Particular.PacoteQueCobre.DosAtendimentosAsync(Dados, semPagar, hoje, ct).ConfigureAwait(false);
         return linhas
             .OrderBy(l => l.A.Data).ThenBy(l => l.A.Inicio).ThenBy(l => l.Profissional, StringComparer.Create(PtBr, true))
             .Select(l =>
@@ -141,7 +144,10 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                     a.Tipo, a.ConvenioId, a.ConvenioId is { } cv ? convenios.GetValueOrDefault(cv) : null, a.Encaixe, a.Situacao, a.ConfirmadoEm, a.ChegouEm,
                     a.AtendimentoIniciadoEm, a.AtendidoEm, a.Guia, a.MotivoDaGuiaPendente, a.MotivoDoCancelamento, a.CanceladoPorNome, aviso, a.Observacao, a.Remarcacoes,
                     a.SemHorario, a.Prioridade, RegrasDaFila.Nivel(l.Nascimento, a.Prioridade, hoje), RegrasDaFila.Motivos(l.Nascimento, a.Prioridade, hoje),
-                    a.ChamadoEm, a.SalaId is { } sala ? salas.GetValueOrDefault(sala) : null, a.Chamadas, a.SaiuEm, pagos.Contains(a.Id), comExtra.Contains(a.Id));
+                    a.ChamadoEm, a.SalaId is { } sala ? salas.GetValueOrDefault(sala) : null, a.Chamadas, a.SaiuEm, pagos.Contains(a.Id), comExtra.Contains(a.Id))
+                {
+                    Pacote = pacotes.GetValueOrDefault(a.Id)?.Frase,
+                };
             })
             .ToList();
     }
