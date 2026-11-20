@@ -110,7 +110,7 @@
                 @foreach (var par in visiveis)
                 {
                     <li class="par par--@(par.Estado switch { EstadoDoPar.Conciliado => "conciliado", EstadoDoPar.Sugerido => "sugerido", _ => "sem" })" @key="par.Id" data-confirmado="@(_segurar.Contains(par.Id) ? "" : null)" data-par="@par.Id" data-chave="@par.Id">
-                        <div class="par__lado"><div class="par__linha"><span>@par.Extrato.Descricao</span><Valor Quantia="par.Extrato.Valor" ComSinal="true" /></div><span class="t-12 suave num">@Formato.Data(par.Extrato.Data)</span></div>
+                        <div class="par__lado" data-lado="Extrato do banco"><div class="par__linha"><span>@par.Extrato.Descricao</span><Valor Quantia="par.Extrato.Valor" ComSinal="true" /></div><span class="t-12 suave num">@Formato.Data(par.Extrato.Data)</span></div>
                         <div class="par__meio" data-cascata-marca>
                             @switch (par.Estado)
                             {
@@ -127,7 +127,7 @@
                                     break;
                             }
                         </div>
-                        <div class="par__lado par__lado--interno">
+                        <div class="par__lado par__lado--interno" data-lado="No sistema">
                             @if (par.Lancamento is { } l)
                             {
                                 <div class="par__linha"><span>@l.Descricao</span><Valor Quantia="l.Valor" ComSinal="true" /></div>

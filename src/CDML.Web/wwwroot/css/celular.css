@@ -211,7 +211,7 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   /* No cartão, a célula não encolhe abaixo de 128 (o texto ia palavra por palavra em 82 px): o que não cabe desce de linha.
      A ação da linha nunca encolhe (botão inteiro, à direita). */
   :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td { flex: 0 1 auto; min-width: min(100%, var(--larg-128)); white-space: normal; overflow-wrap: break-word; }
-  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td:is(.col-acao, .acao-na-linha, .col-acoes) { flex: 0 0 auto; min-width: 0; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td:is(.col-acao, .acao-na-linha, .col-acoes) { flex: 0 0 auto; min-width: 0; width: auto; }
   :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela th:first-child, :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td:first-child { position: static; background: none; }
   /* O nome em cima, na largura toda: a coluna que estica; sem ela, a primeira. */
   :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td.col-folga, :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tr:not(:has(> .col-folga)) > td:first-child { flex: 1 1 100%; order: -1; white-space: normal; overflow-wrap: break-word; }
@@ -258,6 +258,17 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   /* Cartões e colunas de leitura: o filho de grade ou de linha flexível pode encolher até a largura da tela. */
   .cartao, .cartao > *, .pilha > *, .flutua__corpo > * { min-width: 0; max-width: 100%; }
   .ficha-cab, .atendimento-faixa { padding: var(--esp-16); }
+  /* Conciliação: o par (extrato | estado | sistema) empilha; o estado vira uma faixa entre os dois lados. */
+  .par-cab { display: none; }
+  /* Sem o cabeçalho das colunas, cada lado diz de onde vem. */
+  .par__lado[data-lado]::before { content: attr(data-lado); font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
+  .par { grid-template-columns: minmax(0, 1fr); }
+  .par__meio { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; border: 0; border-top: var(--traco-1) dashed var(--cor-borda); border-bottom: var(--traco-1) dashed var(--cor-borda); padding: var(--esp-8) var(--esp-16); }
+  .par__linha > :first-child { white-space: normal; overflow: visible; text-overflow: clip; }
+  /* Itens de ação (fechamento do mês): o selo em cima ou ao lado, o texto com a largura que sobra, nunca espremido. */
+  .acao-item { flex-wrap: wrap; row-gap: var(--esp-4); }
+  .acao-item__estado { width: auto; }
+  .acao-item__texto { flex: 1 1 var(--larg-200); }
   /* Linha de pílulas, título com ação ao lado e grupo de botões: quebram linha em vez de passar do cartão. */
   .app__conteudo .linha, .sobreposto .linha { flex-wrap: wrap; row-gap: var(--esp-8); }
   .app__conteudo .linha > .cresce, .sobreposto .linha > .cresce { min-width: 0; }
