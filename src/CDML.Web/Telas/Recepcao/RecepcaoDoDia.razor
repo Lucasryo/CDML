@@ -359,7 +359,9 @@
         else
         {
             <Botao OnClick="() => _semHorario = null">Cancelar</Botao>
-            <Botao Tipo="principal" OnClick="RegistrarSemHorarioAsync" RotuloAoGravar="Registrando…" data-acao="registrar-sem-horario">Registrar chegada</Botao>
+            @* R18: sem profissional por ordem de chegada, o botão não fica mudo: desligado, com o porquê (o aviso acima diz o que fazer). *@
+            <Botao Tipo="principal" OnClick="RegistrarSemHorarioAsync" RotuloAoGravar="Registrando…" Desabilitado="SemOrdemDeChegada"
+                   Dica="@(SemOrdemDeChegada ? "Nenhum profissional atende por ordem de chegada." : null)" data-acao="registrar-sem-horario">Registrar chegada</Botao>
         }
     </Rodape>
 </Flutuante>
@@ -432,7 +434,15 @@
 
     protected override void OnAfterRender(bool firstRender)
     {
-        if (firstRender) _ = AndarAsync(_fim.Token);
+        if (!firstRender) return;
+        _ = AndarAsync(_fim.Token);
+        // R26 (lição 4): o ?ag= abre o paciente UMA vez. Aberto, sai do endereço (sem nova entrada no histórico): voltar da
+        // declaração e fechar o pop-out não o reabre a cada volta.
+        if (Ag is not null)
+        {
+            var limpo = Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["ag"] = null });
+            if (limpo != Nav.Uri) Nav.NavigateTo(limpo, replace: true);
+        }
     }
 
     /// <summary>
@@ -791,6 +801,9 @@
         _liberando = null;
         await CarregarAsync();
     }
+
+    /// <summary>Nenhum profissional atende por ordem de chegada (Salas e painel): a chegada sem horário não tem para quem ir.</summary>
+    private bool SemOrdemDeChegada => _config is not { } cfg || !cfg.Profissionais.Any(p => p.PorOrdemDeChegada);
 
     /// <summary>A falta conta na ficha e na regra do faltoso, e só volta remarcando: pergunta antes (atos sem volta, #4).</summary>
     private async Task RegistrarFaltaAsync(AgendamentoNaTela a)

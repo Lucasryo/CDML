@@ -6,6 +6,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<ListaDeDocumentos> Log
+@inject IServiceProvider Servicos
 @* Os documentos para entregar (v6), por protocolo: a barra de passos na linha (pedido → na clínica → avisado → entregue), o que
    está parado primeiro, e no painel a ação do momento (chegou, avisei, entregar). A retirada guarda quem retirou e só o final do
    documento dele. O arquivo do laudo não entra no sistema nesta etapa: aqui é só o controle. O profissional vê os pedidos a ele
@@ -217,7 +218,7 @@ else
     public async Task AbrirProtocolarAsync()
     {
         _rNovo = null;
-        _novo = new FormularioDoDocumento { Prometido = Relogio.Hoje.AddDays(3) };
+        _novo = new FormularioDoDocumento { Prometido = PrometidoSugerido() };
         if (_profissionais.Count == 0)
         {
             try { _profissionais = await Servico.ProfissionaisAsync(); }
@@ -232,7 +233,7 @@ else
     private void TrocarInicio(FormularioDoDocumento n, InicioDoDocumento i)
     {
         n.Inicio = i;
-        n.Prometido ??= Relogio.Hoje.AddDays(3);
+        n.Prometido ??= PrometidoSugerido();
     }
 
     private List<OpcaoDeEscolha> OpcoesDeProfissional() => [.. _profissionais.Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome))];
@@ -323,5 +324,26 @@ else
         public string? Nome { get; set; }
         public string? Documento { get; set; }
         public string? EnviadoPara { get; set; }
+    }
+
+    /// <summary>
+    /// R30 (Bot Recepção, 19/11): o prometido sugerido caía num domingo (e passava por cima do feriado). Agora são 3 dias úteis
+    /// pelo calendário da clínica (feriados nacionais); sem o calendário, ao menos pula o fim de semana.
+    /// </summary>
+    private DateOnly PrometidoSugerido()
+    {
+        if (Servicos.GetService(typeof(CDML.Aplicacao.Portas.ICalendarioDeDiasUteis)) is CDML.Aplicacao.Portas.ICalendarioDeDiasUteis calendario)
+        {
+            return calendario.SomarDiasUteis(Relogio.Hoje, 3);
+        }
+
+        var dia = Relogio.Hoje;
+        for (var uteis = 0; uteis < 3;)
+        {
+            dia = dia.AddDays(1);
+            if (dia.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) uteis++;
+        }
+
+        return dia;
     }
 }

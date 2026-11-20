@@ -60,7 +60,9 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             var termina = turno?.Fim ?? (marcadosNoDia.Count == 0 ? null : marcadosNoDia.Max(a => a.Fim));
             var temPacientes = doProfissional.Any(x => x.Aberto || x.Situacao == SituacaoDoAgendamento.Chegou);
             var situacao = ehHoje
-                ? RegrasDaPresenca.Situacao(comeca, movimentos, abertos, agora, preferencias.ToleranciaDeAtrasoEmMinutos, temPacientes)
+                ? RegrasDaPresenca.Situacao(
+                    RegrasDaPresenca.ReferenciaDoAtraso(comeca, doProfissional.Where(x => !x.SemHorario && (x.Aberto || x.Situacao == SituacaoDoAgendamento.Chegou)).Select(x => x.Inicio),
+                        doProfissional.Any(x => x.SemHorario && x.Situacao == SituacaoDoAgendamento.Chegou)), movimentos, abertos, agora, preferencias.ToleranciaDeAtrasoEmMinutos, temPacientes)
                 : new SituacaoDoProfissional(abertos.Any(i => i.Tipo == TipoDeImprevisto.NaoVem) ? EstadoDoProfissional.NaoVem
                     : comeca is null ? EstadoDoProfissional.NaoAtendeHoje : EstadoDoProfissional.AindaNaoChegou, SaiAs: abertos.LastOrDefault(i => i.Tipo == TipoDeImprevisto.SaiAntes)?.SaiAs);
             var horariosDaGrade = ag is null || coluna.BloqueioDoDia is not null ? 0
