@@ -105,6 +105,7 @@ public sealed partial class DetalheNoCelularTests(AmbienteDosRobos ambiente) : R
                 await Expect(p.Locator(".sobreposto .modal")).ToBeVisibleAsync();
                 await ConferirAsync("Mapa › Avaliar esta região");
                 await p.Locator(".sobreposto .modal [data-frase]").First.ClickAsync();
+                await p.Locator(".sobreposto .modal #ar-estado-SemAlteracao").ClickAsync();
                 await p.Locator(".sobreposto .modal [data-acao=salvar-regiao]").ClickAsync();
                 await Expect(p.Locator(".sobreposto .modal")).ToHaveCountAsync(0);
                 await Expect(p.Locator("main [data-regiao-escolhida=coracao] [data-achado]")).ToBeVisibleAsync();

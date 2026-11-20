@@ -170,7 +170,7 @@ public sealed record AtendimentoFinalizado(Guid AtendimentoId, DateTimeOffset Fi
 }
 
 /// <summary>"Avaliar esta região" no mapa do corpo: o achado, o lado (quando a região tem), o estado e a conduta (opcional).</summary>
-public sealed record AvaliacaoDaRegiao(string Regiao, string? Achado, CDML.Dominio.Consultorio.LadoDoCorpo? Lado, CDML.Dominio.Consultorio.EstadoDaRegiao Estado, string? Conduta = null);
+public sealed record AvaliacaoDaRegiao(string Regiao, string? Achado, CDML.Dominio.Consultorio.LadoDoCorpo? Lado, CDML.Dominio.Consultorio.EstadoDaRegiao? Estado, string? Conduta = null);
 
 /// <summary>Um achado por região, como a tela e a folha mostram (o nome e a ordem vêm do catálogo das regiões).</summary>
 public sealed record AchadoPorRegiaoNaTela(Guid Id, string Regiao, string Nome, int Ordem, string Achado, CDML.Dominio.Consultorio.LadoDoCorpo? Lado,

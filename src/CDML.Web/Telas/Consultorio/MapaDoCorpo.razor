@@ -22,11 +22,20 @@
     </div>
 
     <div class="mapa-corpo">
+        <div class="pilha g-8 mapa-corpo__figura">
         <div class="mapa3d" id="@IdDoMapa" data-filtro="@_filtro" aria-label="Corpo em 3D: arraste para girar, pinça ou roda para aproximar; toque num órgão" data-estado-mapa="@_estadoDoMapa">
             <div class="mapa3d__carregando" aria-hidden="true"><Esqueleto Tamanho="longo" /><span class="t-12 suave">Carregando o corpo em 3D…</span></div>
             <MapaParado Classe="mapa3d__parado" Achados="Atendimento.ExamePorRegiao" />
             <span class="mapa3d__dica t-12">Arraste para girar · pinça ou roda para aproximar</span>
             <span class="mapa3d__frente"><Botao Compacto="true" data-acao="de-frente">De frente</Botao></span>
+        </div>
+        @* A legenda das cores, embaixo do corpo (QA de Design, item 6): a cor só reforça; o texto diz o estado. *@
+        <ul class="mapa-legenda t-12" aria-label="Legenda das cores" data-legenda>
+            <li><span class="regiao-ponto regiao-ponto--ok" aria-hidden="true"></span>Sem alteração</li>
+            <li><span class="regiao-ponto regiao-ponto--achado" aria-hidden="true"></span>Acompanhar</li>
+            <li><span class="regiao-ponto regiao-ponto--alterado" aria-hidden="true"></span>Alterado</li>
+            <li><span class="regiao-ponto regiao-ponto--sem" aria-hidden="true"></span>Não avaliada</li>
+        </ul>
         </div>
 
         <div class="pilha g-16" data-regioes>
@@ -86,20 +95,20 @@
         @if (_avaliando is { } r)
         {
             @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
-            <div class="linha linha--quebra g-8" role="group" aria-label="Frases prontas">
+            <Campo Rotulo="Achado" Id="ar-achado" Erro="@_r?.Erro("Achado")">
+                <textarea class="entrada" id="ar-achado" rows="3" value="@_achado" @oninput="e => _achado = e.Value?.ToString()" data-campo-achado></textarea>
+            </Campo>
+            <div class="linha linha--quebra g-8 mapa-frases" role="group" aria-label="Frases prontas">
                 @foreach (var f in r.Frases)
                 {
                     <button type="button" class="filtro mapa-frase" @onclick="() => UsarFrase(f)" data-frase="@f">@f</button>
                 }
             </div>
-            <Campo Rotulo="Achado" Id="ar-achado" Erro="@_r?.Erro("Achado")">
-                <textarea class="entrada" id="ar-achado" rows="3" value="@_achado" @oninput="e => _achado = e.Value?.ToString()" data-campo-achado></textarea>
-            </Campo>
             @if (r.TemLado)
             {
                 <CampoSegmentado Rotulo="Lado" Id="ar-lado" Opcoes="Lados" Valor="@_lado" ValorChanged="v => _lado = v" Opcional="true" Erro="@_r?.Erro("Lado")" />
             }
-            <CampoSegmentado Rotulo="Estado" Id="ar-estado" Opcoes="Estados" Valor="@_estado" ValorChanged="v => _estado = v ?? _estado" Erro="@_r?.Erro("Estado")" />
+            <CampoSegmentado Rotulo="Estado" Id="ar-estado" Opcoes="Estados" Valor="@_estado" ValorChanged="v => _estado = v" Erro="@_r?.Erro("Estado")" data-campo-estado />
             <CampoTexto Rotulo="Conduta" Id="ar-conduta" @bind-Valor="_conduta" Opcional="true" Maximo="500" Erro="@_r?.Erro("Conduta")" />
         }
     </ChildContent>
@@ -129,7 +138,7 @@
 
     private string IdDoMapa => $"mapa3d-{Atendimento.Id:N}";
     private string _filtro = RegioesDoCorpo.Corpo;
-    private string? _regiao, _achado, _lado, _conduta, _estado = nameof(EstadoDaRegiao.SemAlteracao);
+    private string? _regiao, _achado, _lado, _conduta, _estado;
     private string _estadoDoMapa = "carregando";
     private RegiaoDoCorpo? _avaliando;
     private ResultadoDaAcao? _r;
@@ -220,7 +229,7 @@
     {
         var a = AchadoDe(r.Chave);
         (_avaliando, _r) = (r, null);
-        (_achado, _lado, _estado, _conduta) = (a?.Achado, a?.Lado?.ToString(), (a?.Estado ?? EstadoDaRegiao.SemAlteracao).ToString(), a?.Conduta);
+        (_achado, _lado, _estado, _conduta) = (a?.Achado, a?.Lado?.ToString(), a?.Estado.ToString(), a?.Conduta);
     }
 
     private void FecharAvaliacao() => (_avaliando, _r) = (null, null);
@@ -236,11 +245,11 @@
     {
         if (_avaliando is not { } r) return;
         LadoDoCorpo? lado = Enum.TryParse<LadoDoCorpo>(_lado, out var l) ? l : null;
-        var estado = Enum.TryParse<EstadoDaRegiao>(_estado, out var e) ? e : EstadoDaRegiao.SemAlteracao;
+        EstadoDaRegiao? estado = Enum.TryParse<EstadoDaRegiao>(_estado, out var e) ? e : null;
         _r = await Servico.AvaliarRegiaoAsync(Atendimento.Id, new AvaliacaoDaRegiao(r.Chave, _achado, lado, estado, _conduta));
-        if (!_r.Ok) return;
-        Notificacoes.Sucesso($"{r.Nome}: {RegioesDoCorpo.Rotulo(estado).ToLowerInvariant()}.");
-        await ChamarEstadoAsync(r.Chave, Classe(estado));
+        if (!_r.Ok || estado is not { } escolhido) return;
+        Notificacoes.Sucesso($"{r.Nome}: {RegioesDoCorpo.Rotulo(escolhido).ToLowerInvariant()}.");
+        await ChamarEstadoAsync(r.Chave, Classe(escolhido));
         FecharAvaliacao();
         await OnMudou.InvokeAsync();
     }

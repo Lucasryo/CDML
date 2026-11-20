@@ -51,11 +51,17 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-regiao=pulmoes]").Click());
         NaFila(t, () => t.Find("[data-acao=avaliar-regiao]").Click());
         Esperar(t, () => t.FindAll("[data-frase]").Count > 0);
+        t.Find("[data-campo-achado]").CompareDocumentPosition(t.Find("[data-frase]")).Should().HaveFlag(AngleSharp.Dom.DocumentPositions.Following, "as frases prontas ficam embaixo do Achado, como no protótipo");
         t.FindAll("#ar-lado-Direito").Should().NotBeEmpty("pulmões têm lado");
 
         NaFila(t, () => t.Find("[data-acao=salvar-regiao]").Click());
         Esperar(t, () => t.Markup.Contains("Escreva o achado ou escolha uma frase pronta.", StringComparison.Ordinal));
         NaFila(t, () => t.Find("[data-frase='Sibilos.']").Click());
+        t.FindAll("#ar-estado [aria-checked=true]").Should().BeEmpty("o estado nasce em branco: nada pré-marcado");
+        NaFila(t, () => t.Find("[data-acao=salvar-regiao]").Click());
+        Esperar(t, () => t.Markup.Contains(AchadoPorRegiao.FraseSemEstado, StringComparison.Ordinal));
+        t.FindAll("[data-frase]").Should().NotBeEmpty("sem estado, o pop-out fica aberto e nada é gravado");
+        (await Servico.AtendimentoAsync(id))!.ExamePorRegiao.Should().BeEmpty();
         NaFila(t, () => t.Find("#ar-estado-Alterado").Click());
         NaFila(t, () => t.Find("[data-acao=salvar-regiao]").Click());
         Esperar(t, () => t.FindAll("[data-frase]").Count == 0);

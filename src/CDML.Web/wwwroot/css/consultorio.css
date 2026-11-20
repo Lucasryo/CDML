@@ -257,6 +257,11 @@
 /* A frase pronta longa ("Ritmo regular em 2 tempos…") quebra linha dentro do pop-out: nunca rola de lado no celular. */
 .filtro.mapa-frase { height: auto; min-height: var(--controle-32); max-width: 100%; padding-block: var(--esp-4); white-space: normal; text-align: left; }
 
+/* A legenda das cores embaixo do corpo: uma linha que quebra, sem rolar de lado. */
+.mapa-corpo__figura { min-width: 0; }
+.mapa-legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); color: var(--cor-texto-suave); }
+.mapa-legenda > li { display: inline-flex; align-items: center; gap: var(--esp-8); }
+
 /* O exame por região na evolução e na folha: um por linha, na ordem do corpo. */
 .exame-regioes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-8); }
 .exame-regioes > li { display: flex; align-items: baseline; gap: var(--esp-8); }
