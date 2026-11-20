@@ -1,6 +1,8 @@
+using CDML.Aplicacao.Acesso;
 using CDML.Aplicacao.Consultorio;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Acesso;
 using CDML.Dominio.Consultorio;
 using CDML.Dominio.Recepcao;
 using CDML.Testes.Financeiro.Apoio;
@@ -78,6 +80,30 @@ public partial class ConsultorioNoBancoTests
         atender.Sucesso.Should().BeFalse("ver não é atender: só o profissional ligado atende");
         var chamar = await Atos(a).ChamarAsync(daDra, null);
         chamar.Sucesso.Should().BeFalse("o Master não chama o paciente do médico");
+    }
+
+    [FatoComBanco]
+    public async Task Gerente_ve_o_consultorio_de_todos_mas_nunca_atende_nem_emite_mesmo_com_ligacao_antiga()
+    {
+        // Decisão do dono (19/11, B49): o Gerente vê o consultório inteiro, só leitura, como o Master, e NUNCA assina como médico.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var daDra = await ChegouAsync(c, 14);
+        var gerentes = new Perfil("Gerente Exemplo", false, PerfilDePartida.Gerente,
+            PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Gerente, new CatalogoDePermissoes(CatalogoDePermissoes.AssembliesDoSistema())));
+        gerentes.Permissoes.Should().Contain(PermissoesDoConsultorio.VerTodos, "o Gerente recebe ver o consultório de todos de partida");
+        var usuario = new Usuario("Gerente Exemplo", "gerente@clinica.exemplo", gerentes.Id, "hash", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
+        var banco = a.Banco();
+        banco.Add(gerentes);
+        banco.Add(usuario);
+        await banco.SaveChangesAsync();
+        a.Usuario.Entrar("Gerente Exemplo", gerentes.Permissoes, usuario.Id);
+
+        var todos = await Leituras(a).FilaAsync();
+        todos.Ligado.Should().BeTrue("o Gerente não cai em \"não está ligado a um profissional\"");
+        todos.Linhas.Should().Contain(l => l.AgendamentoId == daDra).And.OnlyContain(l => !l.DoUsuario);
+        (await Atos(a).IniciarAsync(daDra)).Sucesso.Should().BeFalse("ver não é atender");
+        (await Atos(a).ChamarAsync(daDra, null)).Sucesso.Should().BeFalse();
     }
 
     [FatoComBanco]
