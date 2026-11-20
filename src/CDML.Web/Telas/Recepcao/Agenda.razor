@@ -41,7 +41,16 @@
         {
             <MenuDaLinha Rotulo="Configurar a agenda" Chave="configurar" Acoes="AcoesDeConfigurar()" />
         }
-        @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="principal" Icone="mais" OnClick="() => AbrirAgendar(null, null, null, false)" data-acao="agendar">Agendar</Botao>}
+        @if (Usuario.Pode(P.Agendar))
+        {
+            @* D064 no topo (dossiê 7): no feriado, o Agendar fica desligado com o motivo, e o atalho leva ao próximo dia útil. *@
+            @if (FeriadoDoDia() is not null && _proximoDiaUtil is { } util)
+            {
+                <Botao Tipo="texto" Icone="direita" OnClick="() => IrParaODiaAsync(util)" data-acao="proximo-dia-util">@($"Ir para {util:dd/MM}")</Botao>
+            }
+            <Botao Tipo="principal" Icone="mais" OnClick="() => AbrirAgendar(null, null, null, false)" Desabilitado="@(FeriadoDoDia() is not null)"
+                   Dica="@(FeriadoDoDia() is not null ? MotivoDoFeriado : null)" data-acao="agendar">Agendar</Botao>
+        }
     </Acoes>
 </CabecalhoDaPagina>
 
@@ -169,7 +178,7 @@
             {
                 @* D064 (dossiê 6): no feriado, o botão de marcar fica desligado com o motivo, e o atalho leva ao dia seguinte. *@
                 <Aviso Tipo="atencao" data-feriado-no-formulario>@($"{diaDoFeriado:dd/MM} é feriado ({feriadoDoForm}): a clínica não atende. Escolha outro dia.")
-                    <Botao Tipo="texto" Compacto="true" OnClick="() => TrocarDataAsync(diaDoFeriado.AddDays(1))" data-acao="dia-seguinte">@($"Ir para {diaDoFeriado.AddDays(1):dd/MM}")</Botao></Aviso>
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => TrocarDataAsync(_proximoDiaUtilDoForm ?? diaDoFeriado.AddDays(1))" data-acao="dia-seguinte">@($"Ir para {(_proximoDiaUtilDoForm ?? diaDoFeriado.AddDays(1)):dd/MM}")</Botao></Aviso>
             }
             <div class="linha linha--quebra g-16">
                 @if (!g.Serie) {<label class="marca"><input type="checkbox" checked="@g.Encaixe" @onchange="e => TrocarEncaixe(e.Value is true)" data-encaixe />É encaixe (fora da grade ou por cima de outro horário)</label>}
@@ -250,7 +259,7 @@
         {
             <Botao OnClick="() => _form = null">Cancelar</Botao>
             <Botao Tipo="principal" OnClick="MarcarAsync" RotuloAoGravar="@(_form is { Serie: true, Previa: null } ? "Conferindo…" : "Marcando…")"
-                   Desabilitado="@(FeriadoQueImpede() is not null)" Dica="@(FeriadoQueImpede() is not null ? "Feriado: a clínica não atende. Escolha outro dia." : null)" data-acao="salvar-agendamento">@RotuloDoMarcar()</Botao>
+                   Desabilitado="@(FeriadoQueImpede() is not null)" Dica="@(FeriadoQueImpede() is not null ? MotivoDoFeriado : null)" data-acao="salvar-agendamento">@RotuloDoMarcar()</Botao>
         }
     </Rodape>
 </Flutuante>
@@ -668,7 +677,37 @@
         var filtro = FiltroDosHorarios;
         await _gradeDoDia.CarregarAsync(ct => Marcacao.GradeDoDiaAsync(_dia, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: dia não lido"));
         await LerPedidosAsync(_gradeDoDia.Dado);
+        _proximoDiaUtil = FeriadoDoDia() is not null ? await ProximoDiaUtilAsync(_dia) : null;
     }
+
+    /// <summary>A frase do feriado no botão desligado (a mesma no topo e no formulário).</summary>
+    private const string MotivoDoFeriado = "Feriado: a clínica não atende. Escolha outro dia.";
+
+    /// <summary>O feriado do dia aberto na visão do dia (nulo fora dela, ou enquanto a grade é de outro dia).</summary>
+    private string? FeriadoDoDia() => _visao == "dia" && _gradeDoDia.Dado is { } g && g.Inicio == _dia && g.Fim == _dia ? g.Feriado : null;
+
+    private DateOnly? _proximoDiaUtil;
+
+    /// <summary>O próximo dia útil depois de <paramref name="de"/>: de segunda a sexta e fora do calendário de feriados. Sem a
+    /// leitura, o dia seguinte (o serviço continua recusando o feriado na hora de marcar).</summary>
+    private async Task<DateOnly> ProximoDiaUtilAsync(DateOnly de)
+    {
+        for (var d = de.AddDays(1); d <= de.AddDays(21); d = d.AddDays(1))
+        {
+            if (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) continue;
+            try
+            {
+                if ((await Marcacao.GradeDoDiaAsync(d, (Guid?)null)).Feriado is null) return d;
+            }
+#pragma warning disable CA1031 // sem a leitura, o atalho leva ao dia seguinte
+            catch (Exception ex) { Log.LogWarning(ex, "Agenda: próximo dia útil não lido"); return de.AddDays(1); }
+#pragma warning restore CA1031
+        }
+
+        return de.AddDays(1);
+    }
+
+    private async Task IrParaODiaAsync(DateOnly dia) { _dia = dia; _aberto = null; await CarregarAsync(); }
 
     private async Task CarregarSemanaAsync(Guid profissional)
     {
@@ -1645,6 +1684,7 @@
 
     /// <summary>O feriado no dia escolhido no formulário (D064): da grade já lida quando é o mesmo dia; senão, lido uma vez.</summary>
     private string? _feriadoDoForm;
+    private DateOnly? _proximoDiaUtilDoForm;
 
     /// <summary>O feriado que impede marcar: só na marcação de um dia (a série pula sozinha o dia que não cabe).</summary>
     private string? FeriadoQueImpede() => _form is { Serie: false, Marcada: null, AReceber: null } ? _feriadoDoForm : null;
@@ -1652,12 +1692,18 @@
     private async Task LerFeriadoDoFormAsync()
     {
         _feriadoDoForm = null;
+        _proximoDiaUtilDoForm = null;
         if (_form?.Data is not { } d) return;
-        if (_gradeDoDia.Dado is { } gd && gd.Inicio == d && gd.Fim == d) { _feriadoDoForm = gd.Feriado; return; }
-        try { _feriadoDoForm = (await Marcacao.GradeDoDiaAsync(d, _form.ProfissionalId)).Feriado; }
+        if (_gradeDoDia.Dado is { } gd && gd.Inicio == d && gd.Fim == d) _feriadoDoForm = gd.Feriado;
+        else
+        {
+            try { _feriadoDoForm = (await Marcacao.GradeDoDiaAsync(d, _form.ProfissionalId)).Feriado; }
 #pragma warning disable CA1031 // sem a leitura, o botão fica ligado e o serviço recusa o feriado com a frase no campo Dia
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: feriado do dia do formulário não lido"); }
+            catch (Exception ex) { Log.LogWarning(ex, "Agenda: feriado do dia do formulário não lido"); }
 #pragma warning restore CA1031
+        }
+
+        if (_feriadoDoForm is not null) _proximoDiaUtilDoForm = d == _dia && _proximoDiaUtil is { } util ? util : await ProximoDiaUtilAsync(d);
     }
 
     private async Task LerLivresAsync()

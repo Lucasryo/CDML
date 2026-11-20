@@ -93,12 +93,19 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 
         // Feriado do calendário da clínica: a tela diz "é feriado… a clínica não atende" junto do dia (na janela de agendar ou na de
         // encaixe). O texto vem de uma regra do domínio; aqui só se lê.
-        async Task<bool> EhFeriadoAsync() => await p.Locator("[role=dialog]").GetByText("é feriado").CountAsync() > 0;
+        // No feriado, o Agendar do topo já vem desligado, com o atalho para o próximo dia útil (dossiê 7).
+        async Task<bool> EhFeriadoAsync() => await p.Locator("[role=dialog]").GetByText("é feriado").CountAsync() > 0
+            || await p.Locator("[data-acao=proximo-dia-util]").CountAsync() > 0;
 
         await Etapa("recepção agenda", async () =>
         {
             await Menu.IrAsync(s, "Recepção", "Agenda");
             s.Passo("Encaixar hoje com a Dra. Lívia Moraes, particular, daqui a 10 minutos");
+            if (await EhFeriadoAsync())
+            {
+                throw new EtapaQueNaoCabeAgoraException($"hoje ({Ajuda.Hoje:dd/MM}) é feriado e a clínica não atende; segue com o particular que a prévia marcou");
+            }
+
             await p.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
             var agendar = Ajuda.Janela(p, "Agendar");
             await agendar.Locator("#ep-busca").FillAsync(nome);
