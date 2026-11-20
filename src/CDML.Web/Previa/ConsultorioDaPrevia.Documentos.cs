@@ -107,7 +107,7 @@ public sealed partial class ConsultorioDaPrevia
 
         public Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default) => Task.FromResult(Clinica);
 
-        private bool Atende => usuario.Pode(PermissoesDoConsultorio.Atender);
+        private bool Atende => usuario.Pode(PermissoesDoConsultorio.Atender) && !usuario.Pode(PermissoesDoConsultorio.VerTodos);
 
         private async Task<bool> LeAsync(CancellationToken ct) =>
             usuario.Pode(PermissoesDoConsultorio.VerProntuario) && (await agenda.MinhaAgendaAsync(relogio.Hoje, ct)).Ligado;

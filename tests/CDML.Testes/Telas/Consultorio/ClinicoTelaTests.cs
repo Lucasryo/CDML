@@ -19,6 +19,9 @@ namespace CDML.Testes.Telas.Consultorio;
 /// </summary>
 public class ClinicoTelaTests : ContextoDasTelas
 {
+    /// <summary>Quem atende na prévia é a médica fictícia ("ver como" Profissional); o Master só vê (D042).</summary>
+    public ClinicoTelaTests() => VerComoProfissional();
+
     private IConsultorioNaTela Consultorio => Services.GetRequiredService<IConsultorioNaTela>();
 
     private IClinicoNaTela Clinico => Services.GetRequiredService<IClinicoNaTela>();
