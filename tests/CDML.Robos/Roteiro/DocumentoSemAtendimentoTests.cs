@@ -6,7 +6,7 @@ namespace CDML.Robos.Roteiro;
 
 /// <summary>
 /// Documentos › Novo documento (dono, 20/11/2026: "o médico prescreve um documento sem entrar em atendimento"), como o médico faz,
-/// em cada largura: busca o paciente, escolhe o atestado, emite, confirma o ato sem volta e cai na folha A4 para imprimir. Com
+/// em cada largura: busca o paciente, escolhe o atestado, emite (três cliques) e cai na folha A4 para imprimir. Com
 /// CDML_CAPTURAS, guarda o pop-out e a folha (dados fictícios da prévia).
 /// </summary>
 public sealed class DocumentoSemAtendimentoTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
@@ -32,19 +32,25 @@ public sealed class DocumentoSemAtendimentoTests(AmbienteDosRobos ambiente) : Ro
                 await Expect(janela).ToBeVisibleAsync();
                 s.Passo($"paciente \"{nome}\" pela busca");
                 await janela.Locator("#ep-busca").FillAsync(nome);
-                await janela.GetByRole(AriaRole.Listitem).Filter(new() { HasText = nome }).First.ClickAsync();
+                await janela.GetByRole(AriaRole.Option).Filter(new() { HasText = nome }).First.ClickAsync();   // os achados são opções de uma lista (D046)
                 s.Passo("Atestado");
                 await janela.Locator("[data-tipo-novo=atestado]").ClickAsync();
                 await Expect(janela.Locator("#nd-dias")).ToHaveValueAsync("1");
                 await s.EsperarAsync();
                 await CapturarAsync(p, $"novo-documento-{largura}");
 
-                s.Passo("Emitir atestado e confirmar");
+                var cortado = new List<string>(await TelaCortada.EspremidoPorDentroAsync(p));
+                cortado.AddRange(await TelaCortada.CortadoPelaJanelaAsync(p));
+                Assert.True(cortado.Count == 0, $"Em {largura}, o Novo documento sai espremido ou cortado: {string.Join(" · ", cortado)}");
+
+                s.Passo("Emitir atestado: o terceiro clique, sem pergunta extra");
                 await janela.Locator("[data-acao=emitir-novo]").ClickAsync();
-                await Ajuda.Confirmacao(p, "Emitir atestado").GetByRole(AriaRole.Button, new() { Name = "Emitir atestado", Exact = true }).ClickAsync();
                 await p.WaitForURLAsync("**/consultorio/imprimir/documento/**");
                 await Expect(p.Locator("[data-documento=atestado]")).ToBeVisibleAsync();
                 await Expect(p.Locator("[data-documento=atestado] [data-paciente]")).ToHaveTextAsync(nome);
+                // A cópia de saída do pop-out (camada de movimento) some em até 160 ms; nada do "Novo documento" fica sobre a folha (D063).
+                await Expect(p.Locator("[data-fantasma]")).ToHaveCountAsync(0);
+                await Expect(p.Locator("[data-novo-documento]")).ToHaveCountAsync(0);
                 await CapturarAsync(p, $"folha-sem-atendimento-{largura}");
             }, largura, altura, toque: largura < 1024);
         }

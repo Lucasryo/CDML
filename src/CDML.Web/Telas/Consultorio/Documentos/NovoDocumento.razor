@@ -6,8 +6,8 @@
 @inject IDocumentosNaTela Documentos
 @inject IClinicoNaTela Clinico
 @inject Notificacoes Notificacoes
-@inject Dialogos Dialogos
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 @inject ILogger<NovoDocumento> Log
 @* Documentos › Novo documento (dono, 20/11/2026: "o médico prescreve um documento sem entrar em atendimento"). Paciente → tipo →
    Emitir: o documento sai com número e código da central, fica na ficha e no portal, e a folha A4 abre para imprimir. A regra é
@@ -115,7 +115,13 @@
                 {
                     <ResumoDaAcao>
                         <LinhaDoResumo Rotulo="Paciente" data-resumo="paciente">@(_paciente ?? "—")</LinhaDoResumo>
-                        <LinhaDoResumo Rotulo="Sai" Forte="true">@NomeDoTipo com número e código de conferência</LinhaDoResumo>
+                        @if (_tipo is "atestado" or "laudo" or "encaminhamento")
+                        {
+                            <LinhaDoResumo Rotulo="CID no papel" data-resumo="cid">@(string.IsNullOrWhiteSpace(_cid) ? "Sem CID" : _cidAutorizado ? _cid.Trim().ToUpperInvariant() : "Falta a autorização")</LinhaDoResumo>
+                        }
+                        @* Valores curtos: a linha do resumo não quebra, e em 390 a frase inteira saía da tela (robô do celular). *@
+                        <LinhaDoResumo Rotulo="Conferência" data-resumo="codigo">Número e código</LinhaDoResumo>
+                        <LinhaDoResumo Rotulo="Sai" Forte="true" data-resumo="tipo">@NomeDoTipo</LinhaDoResumo>
                     </ResumoDaAcao>
                 }
             </div>
@@ -130,7 +136,7 @@
         }
         else
         {
-            <Botao Tipo="principal" Icone="arquivo" OnClick="() => EmitirAsync(false)" Desabilitado="@(_tipo is null)" RotuloAoGravar="Emitindo…" data-acao="emitir-novo">@RotuloDoEmitir</Botao>
+            <Botao Tipo="principal" Icone="arquivo" OnClick="() => EmitirAsync(false)" Desabilitado="@(_tipo is null)" Dica="@(_tipo is null ? "Escolha o documento." : null)" RotuloAoGravar="Emitindo…" data-acao="emitir-novo">@RotuloDoEmitir</Botao>
         }
     </Rodape>
 </Flutuante>
@@ -256,9 +262,9 @@
     private async Task EmitirAsync(bool confirmouAlergia)
     {
         if (_gravando || _tipo is not { } tipo) return;
-        if (_pacienteId is not { } paciente) { _r = Recusa("Paciente", "Escolha o paciente: busque pelo nome ou cadastre na hora."); return; }
+        if (_pacienteId is not { } paciente) { _r = Recusa("Paciente", "Escolha o paciente: busque pelo nome ou cadastre na hora."); _focarErro = true; return; }
         var dias = 1;
-        if (tipo == "atestado" && !int.TryParse(_dias, out dias)) { _r = Recusa("Dias", "Quantos dias? Só o número."); return; }
+        if (tipo == "atestado" && !int.TryParse(_dias, out dias)) { _r = Recusa("Dias", "Quantos dias? Só o número."); _focarErro = true; return; }
 
         if (tipo == "receita" && !confirmouAlergia)
         {
@@ -267,12 +273,9 @@
             if (_alertas.Count > 0) return;
         }
 
-        // Com alerta de alergia, o "Emitir mesmo assim" já é a confirmação; sem ele, a pergunta do ato sem volta.
-        if (!confirmouAlergia && !await Dialogos.ConfirmarAsync($"{RotuloDoEmitir} para {_paciente}?",
-                tipo == "atestado"
-                    ? $"Sai com número e {Atestado.FraseDoCid(_cid, _cidAutorizado)}; depois só se cancela na Central de documentos."
-                    : "Sai com número e não se edita: para corrigir, cancele na Central de documentos e emita outro.",
-                RotuloDoEmitir, perigo: true)) return;
+        // Sem pergunta extra (UX, 20/11/2026: o comum em três cliques, paciente → tipo → Emitir, como o Emitir de dentro do
+        // atendimento): o resumo ao vivo já diz o que sai e para quem, e o documento se cancela na Central de documentos. Só a
+        // alergia pede confirmação ("Emitir mesmo assim").
 
         _gravando = true;
         try
@@ -314,6 +317,7 @@
             if (!_r.Ok || folha is null)
             {
                 if (_r.Erros.Count == 0 && !_r.Ok) Notificacoes.Erro(_r.Mensagem);
+                _focarErro = _r.Erros.Count > 0;
                 return;
             }
 
@@ -321,6 +325,19 @@
             Nav.NavigateTo(folha);
         }
         finally { _gravando = false; }
+    }
+
+    /// <summary>Recusa com campo marcado: o foco vai ao primeiro campo com erro (cdml.focarPrimeiroErro), que fica à vista.</summary>
+    private bool _focarErro;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focarErro) return;
+        _focarErro = false;
+        try { await JS.InvokeVoidAsync("cdml.focarPrimeiroErro", "[data-flutuante=novo-documento]"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
     }
 
     private Task FecharAsync()

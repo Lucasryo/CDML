@@ -150,7 +150,7 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
     [Fact]
     public async Task Novo_documento_vem_com_o_paciente_escolhido_e_o_atestado_sai_sem_atendimento_na_folha_A4()
     {
-        ResponderSimATudo();
+        // Sem ResponderSimATudo: nenhuma pergunta pode aparecer entre o Emitir e a folha (UX, 20/11/2026: três cliques).
         var nome = (await Servico.FilaAsync()).Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando).Paciente;
         var t = RenderComponent<EmissaoDeDocumentos>();
         Esperar(t, () => t.FindAll($"tr[data-paciente='{nome}']").Count > 0);
@@ -161,7 +161,7 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         t.FindAll("[data-flutuante=detalhe-grande]").Should().BeEmpty("um pop-out por vez");
         t.Find("[data-novo-documento]").TextContent.Should().Contain(nome, "o paciente que a tela já sabe vem preenchido");
 
-        // Paciente (já está) → tipo → Emitir: o comum em três passos, mais a pergunta do ato sem volta.
+        // Paciente (já está) → tipo → Emitir: o comum em três passos, sem pergunta extra (o documento se cancela na Central).
         NaFila(t, () => t.Find("[data-tipo-novo=atestado]").Click());
         t.Find("#nd-dias").GetAttribute("value").Should().Be("1", "um dia é o comum");
         NaFila(t, () => t.Find("[data-acao=emitir-novo]").Click());
