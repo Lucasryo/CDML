@@ -297,7 +297,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.Find("[data-acao=confirmar-movimento]").Click();
         Esperar(t, () => t.FindAll("#m-valor-erro").Count == 1);
         t.Find("#m-valor-erro").TextContent.Should().Contain("Maior que o dinheiro na gaveta");
-        t.Find(".sobreposto .flutua__pe button").Click();
+        t.Find(".sobreposto .flutua__pe button:not([data-mais-acoes])").Click();
 
         t.Find("[data-acao=fechar]").Click();
         t.WaitForElement("#f-contado").Change("440,00");
