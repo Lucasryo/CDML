@@ -119,6 +119,16 @@ public static class TelaCortada
               .map(e => `faixa sem rolagem própria: ${e.className} (${e.scrollWidth} px em ${e.clientWidth})`)
             """));
 
+        // D062 (20/11): a faixa que rola por dentro, numa coluna flexível, encolhia na altura e cortava as abas ao meio
+        // (tablist de 21 px com abas de 40). A faixa nunca é mais baixa que a aba mais alta dela.
+        problemas.AddRange(await pagina.EvaluateAsync<string[]>(
+            """
+            () => [...document.querySelectorAll('.segmentado--abas, .abas, .filtros')]
+              .filter(e => e.offsetParent !== null && e.getBoundingClientRect().width > 0)
+              .filter(e => [...e.children].some(f => f.offsetParent !== null && f.offsetHeight > e.clientHeight + 1))
+              .map(e => `faixa cortada na altura: ${e.className} (${e.clientHeight} px para abas de ${Math.max(...[...e.children].map(f => f.offsetHeight))} px)`)
+            """));
+
         return problemas;
     }
 
