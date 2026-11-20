@@ -383,22 +383,19 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
    Acima de 767 ele não aparece. No celular, com três ou mais ações além da principal (6 filhos ou mais, contando a caixa e
    o rótulo), só a principal fica, na linha toda, com "Mais ações" ao lado; tocando, as outras abrem em lista no próprio
    rodapé, acima da principal (o rodapé cresce até 60% da tela e rola por dentro). Nunca duas ações cheias no pé. */
-.pe-mais__chave { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; opacity: 0; }
-.pe-mais__botao, .pe-mais__chave { display: none; }
+/* D059 (dossiê, 20/11): o "Mais ações" é um botão com aria-expanded (antes, uma caixa de marcar sem nome). Filhos do rodapé:
+   o botão, a principal e as outras; com três ou mais outras (5 filhos ou mais), o botão aparece no celular. */
+.pe-mais__botao { display: none; }
 @media (max-width: 767px) {
-  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(6)) > .pe-mais__chave { display: block; }
-  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(6)) > .pe-mais__botao { display: inline-flex; align-items: center; justify-content: center; gap: var(--esp-8); flex: 0 0 auto;
+  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)) > .pe-mais__botao { display: inline-flex; align-items: center; justify-content: center; gap: var(--esp-8); flex: 0 0 auto;
     min-height: var(--controle-48); padding: 0 var(--esp-16); border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto); cursor: pointer; }
-  .pe-mais__chave:focus-visible + .pe-mais__botao { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
-  .pe-mais__fechar { display: none; }
+  .pe-mais__botao[aria-expanded="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
   /* Fechado: só a principal (ou o embrulho dela) e o "Mais ações". */
-  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(6)):has(> .pe-mais__chave:not(:checked)) > :not(.pe-mais__chave, .pe-mais__botao, .botao--principal, :has(.botao--principal)) { display: none; }
-  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(6)) > :is(.botao--principal, :has(.botao--principal)) { flex: 1 1 0; min-width: 0; }
+  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)):has(> .pe-mais__botao[aria-expanded="false"]) > :not(.pe-mais__botao, .botao--principal, :has(.botao--principal)) { display: none; }
+  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)) > :is(.botao--principal, :has(.botao--principal)) { flex: 1 1 0; min-width: 0; }
   /* Aberto: as outras ações em lista, uma por linha, acima; a principal continua embaixo. */
-  :is(.flutua__pe, .detalhe__pe):has(> .pe-mais__chave:checked) { max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; }
-  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(6)):has(> .pe-mais__chave:checked) > :not(.pe-mais__chave, .pe-mais__botao, .botao--principal, :has(.botao--principal)) { flex: 1 1 100%; order: -1; justify-content: flex-start; }
-  .pe-mais__chave:checked + .pe-mais__botao .pe-mais__abrir { display: none; }
-  .pe-mais__chave:checked + .pe-mais__botao .pe-mais__fechar { display: inline; }
+  :is(.flutua__pe, .detalhe__pe):has(> .pe-mais__botao[aria-expanded="true"]) { max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; }
+  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)):has(> .pe-mais__botao[aria-expanded="true"]) > :not(.pe-mais__botao, .botao--principal, :has(.botao--principal)) { flex: 1 1 100%; order: -1; justify-content: flex-start; }
 }
 
 /* ── D016 (dossiê, 20/11): no celular, os filtros ficam atrás de "Filtros (n)" ─────────────────────────────────────────
@@ -463,4 +460,22 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .comando__item { min-height: var(--controle-48); }
   .comando__item > span:not(.suave) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .comando__item .suave { white-space: nowrap; }
+}
+
+
+/* ── Dossiê 5 (Design, 20/11) ─────────────────────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  /* D058: no Início, o "Pronto para abrir" fica compacto: uma linha por passo (o número, o nome e "Configurar"); a frase de
+     cada passo fica para a tela da primeira configuração. O "Recebido hoje" aparece na primeira tela. */
+  .passo-cartao { gap: var(--esp-8); padding: var(--esp-16); }
+  .passo-cartao__texto { font-size: var(--texto-16); line-height: var(--linha-24); }
+  .passo-cartao__lista li { gap: var(--esp-8); }
+  .passo-cartao__lista .num { min-width: var(--esp-24); }
+  .passo-cartao__frase { display: none; }
+  .passo-cartao__passo { flex: 1; min-width: 0; }
+  /* D060: na busca em tela cheia, o nome numa linha e os dados (nascimento, telefone) embaixo. */
+  .comando__item { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--esp-16); row-gap: var(--esp-4); align-items: center; padding-block: var(--esp-8); }
+  .comando__item > .icone { grid-row: 1 / span 2; }
+  .comando__item > span:not(.suave) { grid-column: 2; overflow-wrap: break-word; }
+  .comando__item > .suave { grid-column: 2; margin-left: 0; white-space: normal; }
 }

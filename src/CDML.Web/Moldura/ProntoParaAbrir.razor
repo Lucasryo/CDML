@@ -17,7 +17,7 @@
             {
                 var p = r.Passos[i];
                 if (p.Pronto) continue;
-                <li data-falta="@p.Id"><span class="num">@(i + 1)</span><span><strong>@p.Rotulo</strong> · @p.Frase</span>
+                <li data-falta="@p.Id"><span class="num">@(i + 1)</span><span class="passo-cartao__passo"><strong>@p.Rotulo</strong><span class="passo-cartao__frase"> · @p.Frase</span></span>
                     @if (PermissaoDasTelas.PodeAbrir(Usuario, p.Endereco)) {<a href="@p.Endereco">Configurar</a>}</li>
             }
         </ul>
