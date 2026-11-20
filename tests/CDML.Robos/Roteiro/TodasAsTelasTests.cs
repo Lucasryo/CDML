@@ -72,6 +72,52 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
         await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, nome + ".png"), FullPage = false });
     }
 
+    /// <summary>
+    /// Capturas do QA da onda 3 da Clínica (só com CDML_CAPTURAS): o Meu dia com Chamar/Atender desligados e o porquê, o
+    /// erro da triagem junto do campo (saturação fora da faixa) e o erro do e-mail no Novo paciente, em 390, 768, 1024 e 1366.
+    /// </summary>
+    [FatoDoRoteiro]
+    public async Task Capturas_da_onda_3_da_clinica()
+    {
+        if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is not { Length: > 0 }) return;
+        foreach (var (largura, altura) in new[] { (390, 844), (768, 1024), (1024, 768), (1366, 768) })
+        {
+            await RodarAsync($"Onda 3 em {largura}", async s =>
+            {
+                await s.IrParaAsync("/consultorio");
+                await CapturarAsync(s.Pagina, $"onda3-meu-dia-{largura}");
+
+                await s.IrParaAsync("/consultorio/triagem");
+                var triar = s.Pagina.Locator("[data-acao=triar]");
+                if (await triar.CountAsync() > 0)
+                {
+                    await triar.First.ClickAsync();
+                    await s.EsperarAsync();
+                    await s.Pagina.Locator("#tr-sat").FillAsync("150");
+                    await s.Pagina.Locator("[data-acao=gravar-triagem]").ClickAsync();
+                    await s.Pagina.WaitForTimeoutAsync(500);
+                    await CapturarAsync(s.Pagina, $"onda3-triagem-erro-{largura}");
+                    await s.Pagina.Keyboard.PressAsync("Escape");
+                }
+
+                await s.IrParaAsync("/recepcao/pacientes");
+                var novo = s.Pagina.Locator("[data-acao=novo-paciente]");
+                if (await novo.CountAsync() > 0)
+                {
+                    await novo.First.ClickAsync();
+                    await s.EsperarAsync();
+                    await s.Pagina.Locator("#pa-nome").FillAsync("Paciente Fictício de Teste");
+                    await s.Pagina.Locator("#pa-email").FillAsync("teste@");
+                    await s.Pagina.Locator("[data-acao=salvar-paciente]").ClickAsync();
+                    await s.Pagina.WaitForTimeoutAsync(500);
+                    await CapturarAsync(s.Pagina, $"onda3-paciente-email-{largura}");
+                    await s.Pagina.Keyboard.PressAsync("Escape");
+                }
+
+            }, largura, altura, toque: largura < 1024);
+        }
+    }
+
     /// <summary>As capturas do celular e do tablet das telas principais (só com CDML_CAPTURAS).</summary>
     [FatoDoRoteiro]
     public async Task Capturas_do_celular_e_do_tablet()
