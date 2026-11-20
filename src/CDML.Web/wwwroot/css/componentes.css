@@ -123,6 +123,10 @@ p.num { white-space: normal; }
 /* A marca: o símbolo em 40 px, com a área de proteção da regra da marca. */
 .logotipo { display: block; flex: none; color: var(--cor-logo); line-height: 0; }
 .logotipo svg { display: block; height: 100%; width: auto; max-width: 100%; }
+/* Menu recolhido: só o símbolo. A regra da assinatura (display: var(--nav-texto)) vinha antes do .logotipo { display: block }
+   e perdia: o logotipo inteiro (202 px) vazava do trilho em 1024 e cobria o título (dossiê D033) e empurrava os itens de
+   baixo para trás do rodapé (D034). */
+.app--recolhida .nav__marca-assinatura { display: none; }
 .logotipo--nav { height: var(--controle-40); }
 .logotipo--config { height: var(--controle-48); }
 .app--recolhida .comando-gatilho { width: var(--controle-40); padding: 0; justify-content: center; border-radius: var(--raio-pilula); }
