@@ -133,8 +133,8 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
                 else await s.Pagina.Locator(".comando-gatilho").First.ClickAsync();
                 var campo = s.Pagina.Locator(".comando__busca input");
                 await campo.WaitForAsync(new() { Timeout = 15_000 });
-                await campo.FillAsync("maria");
-                await s.Pagina.Locator("[data-comando-item]").First.WaitForAsync(new() { Timeout = 15_000 });
+                await campo.FillAsync("bento");   // paciente fictício da prévia dos robôs
+                await s.Pagina.Locator("[data-comando-item=Pacientes]").First.WaitForAsync(new() { Timeout = 15_000 });
                 await s.Pagina.WaitForTimeoutAsync(600);   // a busca de pacientes chega depois das telas
                 await CapturarAsync(s.Pagina, $"onda5-busca-{largura}");
                 await s.Pagina.Keyboard.PressAsync("Escape");
