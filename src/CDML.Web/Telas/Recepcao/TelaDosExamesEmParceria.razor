@@ -10,15 +10,17 @@
     <Acoes>
         @if (Usuario.Pode(P.PedirExameEmParceria))
         {
-            <Botao Tipo="principal" Icone="mais" OnClick="AbrirAsync" data-acao="pedir-parceria-topo">Pedir exame em parceria</Botao>
+            <Botao Tipo="principal" Icone="mais" OnClick="AbrirAsync" Desabilitado="@(_impedimento is not null)" Dica="@_impedimento" data-acao="pedir-parceria-topo">Pedir exame em parceria</Botao>
         }
     </Acoes>
 </CabecalhoDaPagina>
 
-<ExamesEmParceria @ref="_lista" />
+<ExamesEmParceria @ref="_lista" AoSaberOImpedimento="v => _impedimento = v" />
 
 @code {
     private ExamesEmParceria? _lista;
+    /// <summary>D050: por que o botão não age agora (nenhum exame com convênio ligado), dito no próprio botão.</summary>
+    private string? _impedimento;
 
     private async Task AbrirAsync()
     {

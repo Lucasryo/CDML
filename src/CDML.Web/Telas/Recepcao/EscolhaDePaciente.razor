@@ -19,13 +19,17 @@ else
                 Dica="@_dica" data-foco data-busca-paciente />
     @if (_achados.Count > 0)
     {
-        <div class="achados" role="list" aria-label="Pacientes encontrados" data-achados>
+        @* D046 (dossiê, 20/11): os achados são uma lista de ESCOLHA (listbox com option), como as outras escolhas do sistema; antes
+           eram botões com role=listitem e o leitor de tela não anunciava "escolha 1 de 3". Cada opção entra no Tab e escolhe com
+           Enter ou espaço. *@
+        <div class="achados" role="listbox" id="ep-achados" aria-label="Pacientes encontrados" data-achados>
             @foreach (var p in _achados)
             {
-                <button type="button" class="achados__item" role="listitem" @onclick="() => EscolherAsync(p)" data-achado="@p.PacienteId">
+                <div class="achados__item" role="option" aria-selected="false" tabindex="0" @onclick="() => EscolherAsync(p)"
+                     @onkeydown="e => TeclaNoAchadoAsync(e, p)" data-achado="@p.PacienteId">
                     <span class="forte">@p.Nome</span>
                     <span class="t-12 suave">@Apoio(p)</span>
-                </button>
+                </div>
             }
         </div>
     }
@@ -106,4 +110,9 @@ else
         p.Telefone,
         p.Convenios,
     }.Where(x => x is not null));
+
+    private async Task TeclaNoAchadoAsync(KeyboardEventArgs e, PacienteNaLista p)
+    {
+        if (e.Key is "Enter" or " ") await EscolherAsync(p);
+    }
 }

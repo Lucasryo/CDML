@@ -185,3 +185,7 @@
   .atendimento-principal .linha:has(> .campo) { flex-wrap: wrap; }
   .atendimento-principal .linha > .campo { flex: 1 1 100%; }
 }
+
+/* D031 (dossiê, 20/11): na trilha do atendimento o nome da etapa sai inteiro ("Documentos", não "Document…"); quem encolhe e
+   quebra é a frase de apoio ao lado ("receita, atestado, exame"). */
+.atendimento-grade .trilha-viva .etapa__rot { flex: none; overflow: visible; text-overflow: clip; }

@@ -27,7 +27,7 @@ else
             <span class="atendimento-modelos" role="group" aria-label="Qual sinal">
                 @foreach (var (chave, rotulo, n) in AbasDosSinais(_sinais))
                 {
-                    <button type="button" class="filtro" aria-pressed="@(_aba == chave ? "true" : "false")" @onclick="() => _aba = chave" data-sinal="@chave">@rotulo <span class="num">@n</span></button>
+                    <button type="button" class="filtro" aria-pressed="@(_aba == chave ? "true" : "false")" @onclick="() => _aba = chave" data-sinal="@chave">@rotulo <span class="num suave">@Formato.Quantos(n, "medida", "medidas")</span></button>
                 }
             </span>
             var pontos = Pontos(_sinais);
