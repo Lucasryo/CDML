@@ -35,6 +35,8 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .forte { font-weight: var(--peso-forte); }
 .medio { font-weight: var(--peso-medio); }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Parágrafo inteiro com números (os sinais da triagem, "PA 112/70 mmHg · FC 88 bpm · …") quebra linha: o nowrap é para o valor solto, não para a frase (vídeo do dono, 20/11). */
+p.num { white-space: normal; }
 .direita { text-align: right; }
 .cor-erro { color: var(--cor-erro); }
 .cor-atencao { color: var(--cor-atencao-texto); }

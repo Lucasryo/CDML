@@ -14,7 +14,10 @@ public enum TipoDeMovimentoDeCaixa
     Suprimento,
     Sangria,
     Pagamento,
-    Fechamento
+    Fechamento,
+
+    /// <summary>Falta ou sobra contada na abertura ou no fechamento (G24): não é sangria nem entra nas saídas do caixa.</summary>
+    DiferencaDeCaixa
 }
 
 public sealed record MovimentoDeCaixa(DateTimeOffset Quando, TipoDeMovimentoDeCaixa Tipo, string Descricao, FormaDePagamento? Forma, decimal Valor, string Quem);

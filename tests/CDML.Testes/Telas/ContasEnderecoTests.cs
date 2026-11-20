@@ -404,6 +404,37 @@ public class ContasAPagarEnderecoTests : ContextoDasTelas
         Nav.Uri.Should().EndWith("/pagar?situacao=paga", "o pedido de uma vez (acao) sai do endereço");
     }
 
+    /// <summary>
+    /// B58 (produção de teste, 19/11): Ctrl K › "Lançar conta a pagar" com Contas a pagar já aberta. O roteador redesenha a
+    /// mesma tela com o endereço novo; o formulário abre e a tela não cai.
+    /// </summary>
+    [Fact]
+    public void Ctrl_K_lancar_com_a_tela_ja_aberta_abre_o_formulario_sem_derrubar_a_tela()
+    {
+        var t = Abrir(string.Empty);
+        NaFila(t, () => Nav.NavigateTo("pagar?acao=lancar"));
+        t.SetParametersAndRender();
+        Esperar(t, () => t.FindAll("#l-boleto").Count == 1);
+        Renderer.UnhandledException.IsCompleted.Should().BeFalse("nenhum erro sem tratamento derruba o circuito");
+
+        // De novo pelo Ctrl K, com o formulário já aberto: continua um formulário só.
+        NaFila(t, () => Nav.NavigateTo("pagar?acao=lancar&situacao=todas"));
+        t.SetParametersAndRender();
+        Esperar(t, () => t.FindAll("#l-boleto").Count == 1 && Linhas(t) == 10);
+        Renderer.UnhandledException.IsCompleted.Should().BeFalse();
+    }
+
+    /// <summary>B58 com o navegador ainda sem o cdml.js (a causa das quedas de 19/11, B52/B57): o pop-out abre e a tela fica.</summary>
+    [Fact]
+    public void Acao_lancar_pelo_endereco_abre_o_formulario_sem_derrubar_a_tela()
+    {
+        JSInterop.SetupVoid("cdml.abrirFlutuante", _ => true).SetException(new Microsoft.JSInterop.JSException("Could not find 'cdml.abrirFlutuante' ('cdml' was undefined)."));
+        JSInterop.SetupVoid("cdml.devolverFoco", _ => true).SetException(new Microsoft.JSInterop.JSException("Could not find 'cdml.devolverFoco' ('cdml' was undefined)."));
+        var t = Abrir("?acao=lancar");
+        Esperar(t, () => t.FindAll("#l-boleto").Count == 1);
+        Renderer.UnhandledException.IsCompleted.Should().BeFalse("nenhum erro sem tratamento derruba o circuito");
+    }
+
     /// <summary>A promessa da porta: "Abrir as N contas que vencem hoje" no Painel abre Contas a pagar com exatamente N contas.</summary>
     [Fact]
     public void A_porta_do_Painel_abre_em_Contas_a_pagar_exatamente_as_contas_que_promete()

@@ -24,6 +24,7 @@ public class ExportacaoCompletaTests
     [InlineData("SenhaHash", true)]
     [InlineData("ChavePix", true)]
     [InlineData("TokenDeAcesso", true)]
+    [InlineData("CarimboDeSeguranca", true)]   // G19: o carimbo do acesso do portal invalida a sessão; é segredo como o hash
     [InlineData("Nome", false)]
     [InlineData("Documento", false)]
     public void Coluna_com_nome_de_segredo_sai_vazia(string coluna, bool segredo) => ServicoDaExportacaoCompleta.Segredo(coluna).Should().Be(segredo);
@@ -44,6 +45,20 @@ public class ExportacaoCompletaTests
         var csv = ServicoDaExportacaoCompleta.Csv(typeof(Linha), [new Linha()]).Split("\r\n");
         csv[0].Should().Be("Id;Nome;Valor;Data;ChavePix", "só colunas simples: a lista fica de fora");
         csv[1].Should().Be("00000000-0000-0000-0000-000000000001;\"Ana; \"\"Exemplo\"\"\";1234,50;18/11/2026;");
+    }
+
+    /// <summary>G18: o banco devolve UTC e a tela grava em -03:00; na planilha, tudo no horário da clínica, com o fuso.</summary>
+    [Fact]
+    public void Data_com_hora_sai_no_horario_de_Brasilia_com_o_fuso()
+    {
+        ServicoDaExportacaoCompleta.NaClinica(new DateTimeOffset(2026, 11, 19, 21, 21, 0, TimeSpan.Zero)).Should().Be("19/11/2026 18:21:00 -03:00");
+        ServicoDaExportacaoCompleta.NaClinica(new DateTimeOffset(2026, 11, 19, 18, 21, 0, TimeSpan.FromHours(-3))).Should().Be("19/11/2026 18:21:00 -03:00");
+        ServicoDaExportacaoCompleta.Csv(typeof(ComHora), [new ComHora()]).Split("\r\n")[1].Should().Be("19/11/2026 18:21:00 -03:00");
+    }
+
+    private sealed class ComHora
+    {
+        public DateTimeOffset Em { get; init; } = new(2026, 11, 19, 21, 21, 0, TimeSpan.Zero);
     }
 
     [FatoComBanco]

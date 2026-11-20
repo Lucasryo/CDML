@@ -1,0 +1,82 @@
+using CDML.Robos.Apoio;
+using Microsoft.Playwright;
+
+namespace CDML.Robos.Roteiro;
+
+/// <summary>
+/// As telas da Recepção e do Consultório em cada tamanho de aparelho (dono, 19/11/2026: "tornar todo o projeto responsivo
+/// pra caber em todas as telas"): celular (390), tablet em pé (768), tablet deitado ou notebook pequeno (1024) e notebook
+/// (1366). Para cada tela e largura, salva a página inteira em CDML_CAPTURAS/&lt;tela&gt;/&lt;largura&gt;.png e mede por
+/// dentro (texto que sai da caixa, espremido, encavalado, rolagem de lado). Só roda com CDML_CAPTURAS: é a ferramenta de
+/// quem redesenha; a régua que barra o PR continua nos robôs Toda_tela_abre_inteira_* e Telas_de_detalhe_inteiras_*.
+/// </summary>
+public sealed class ResponsivoDaRecepcaoEDoConsultorioTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
+{
+    private static readonly (int Largura, int Altura)[] Tamanhos = [(390, 844), (768, 1024), (1024, 768), (1366, 800)];
+
+    /// <summary>(nome da pasta, perfil do "ver como", endereço, seletor a clicar depois de abrir, ou nulo).</summary>
+    private static readonly (string Nome, string Perfil, string Endereco, string? Clique)[] Telas =
+    [
+        ("recepcao-do-dia", "recepcao", "/recepcao", null),
+        ("recepcao-do-dia-detalhe", "recepcao", "/recepcao", "main tbody tr[data-linha]"),
+        ("agenda", "recepcao", "/recepcao/agenda", null),
+        ("agenda-agendar", "recepcao", "/recepcao/agenda", "[data-acao-da-pagina] .botao--principal, [data-acoes-da-pagina] .botao--principal"),
+        ("pacientes", "recepcao", "/recepcao/pacientes", null),
+        ("pacientes-detalhe", "recepcao", "/recepcao/pacientes", "main tbody tr[data-linha]"),
+        ("caixa-do-balcao", "recepcao", "/recepcao/caixa", null),
+        ("salas-e-painel", "recepcao", "/recepcao/salas", null),
+        ("recados-e-pendencias", "recepcao", "/recepcao/pendencias", null),
+        ("pacientes-ficha", "recepcao", "/recepcao/pacientes", "main tbody tr[data-linha] ;; .sobreposto [data-acao=abrir-ficha]"),
+        ("meu-dia", "profissional", "/consultorio", null),
+        ("atendimento", "profissional", "/consultorio", "main [data-acao=atender]:not([disabled]), main [data-acao=continuar]"),
+        ("minha-agenda", "profissional", "/minha-agenda", null),
+        ("triagem", "enfermagem", "/consultorio/triagem", null),
+        ("documentos", "profissional", "/consultorio/documentos", null),
+    ];
+
+    [FatoDoRoteiro]
+    public async Task Capturas_responsivas_da_recepcao_e_do_consultorio()
+    {
+        if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is not { Length: > 0 } pasta) return;
+        var relatorio = new List<string>();
+        foreach (var (largura, altura) in Tamanhos)
+        {
+            await RodarAsync($"Responsivo · Recepção e Consultório em {largura}", async s =>
+            {
+                var p = s.Pagina;
+                foreach (var (nome, perfil, endereco, clique) in Telas)
+                {
+                    s.Passo($"{nome} em {largura}");
+                    await p.GotoAsync($"/previa/ver-como?perfil={perfil}");
+                    await s.EsperarAsync();
+                    await s.IrParaAsync(endereco);
+                    await s.EsperarAsync();
+                    var semAlvo = false;
+                    // Vários cliques seguidos: separados por ";;" (a linha da lista e depois "Abrir a ficha").
+                    foreach (var passo in (clique ?? string.Empty).Split(";;", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        var alvo = p.Locator(passo);
+                        if (await alvo.CountAsync() == 0) { relatorio.Add($"{largura} {nome}: nada para clicar ({passo})"); semAlvo = true; break; }
+                        await alvo.First.ClickAsync();
+                        await s.EsperarAsync();
+                        await p.WaitForTimeoutAsync(400);   // a entrada do pop-out (320 ms) termina antes da foto
+                    }
+
+                    if (semAlvo) continue;
+
+                    var dir = Path.Combine(pasta, nome);
+                    Directory.CreateDirectory(dir);
+                    await p.ScreenshotAsync(new() { Path = Path.Combine(dir, $"{largura}.png"), FullPage = true });
+                    var problemas = new List<string>(await TelaCortada.EspremidoPorDentroAsync(p));
+                    problemas.AddRange(await TelaCortada.CortadoPelaJanelaAsync(p));
+                    relatorio.Add(problemas.Count == 0 ? $"{largura} {nome}: ok" : $"{largura} {nome}: {string.Join(" · ", problemas)}");
+                    if (clique is not null) await p.Keyboard.PressAsync("Escape");
+                }
+
+                await p.GotoAsync("/previa/ver-como?perfil=master");
+            }, largura, altura, toque: largura < 1024);
+        }
+
+        await File.WriteAllLinesAsync(Path.Combine(pasta, "medidas-recepcao-e-consultorio.txt"), relatorio);
+    }
+}

@@ -1,0 +1,120 @@
+/* ==========================================================================================================================
+   As telas do financeiro desenhadas para cada tamanho (dono, 19/11/2026: "cada tela desenhada para cada tamanho, como um
+   aplicativo; não é encaixotar"). Vem depois do celular.css (que dá o padrão de toda tela: gaveta, cartão, folha) e só
+   acrescenta o desenho próprio de cada tela do financeiro. Larguras: celular até 767, tablet de 768 a 1023, e acima disso o
+   desenho de computador, que não muda aqui. Escopo sempre por uma marca da tela (data-tela-fin no cabeçalho, data-lista-contas
+   na lista, .acao-do-polegar na ação), para não vazar para outras telas.
+   ========================================================================================================================== */
+
+/* ── A ação principal da tela ao alcance do polegar (celular) ─────────────────────────────────────────────────────────────
+   No computador e no tablet, a ação principal mora no cabeçalho. No celular, o polegar não alcança o topo: a ação desce e
+   fica presa embaixo, na largura toda, acima da barra de baixo do aplicativo (quando houver) e da borda segura do aparelho.
+   A página ganha a folga dela no fim, para a última linha da lista não ficar escondida. */
+@media (max-width: 767px) {
+  .acao-do-polegar { position: fixed; left: var(--esp-16); right: var(--esp-16); z-index: var(--z-menu);
+    bottom: calc(var(--esp-16) + var(--altura-barra-de-baixo, var(--seguro-base))); display: flex; }
+  .acao-do-polegar > .botao, .acao-do-polegar > .ancora > .botao { flex: 1 1 auto; justify-content: center; box-shadow: var(--sombra-popout); }
+  .acao-do-polegar > .ancora { display: flex; flex: 1 1 auto; }
+  /* O que a ação abre no lugar (o "Registrar recebimento" em frase) sobe a partir dela: embaixo não há espaço. Abaixo de 600 o
+     pop-out já é folha de baixo (componentes.css). */
+  .acao-do-polegar .popout { top: auto; bottom: calc(100% + var(--esp-8)); }
+  .app__conteudo:has(.acao-do-polegar) { padding-bottom: calc(var(--controle-48) + var(--esp-32) + var(--seguro-base)); }
+}
+
+/* ── Contas a pagar e a receber: o cartão da conta no celular ──────────────────────────────────────────────────────────────
+   O cartão genérico (celular.css) põe o nome em cima e o resto embaixo, quebrando como couber: o valor caía sozinho numa linha,
+   e "Pagar" e o menu ficavam um sobre o outro, deixando o cartão alto e vazio. Aqui o cartão tem duas linhas fixas, como num
+   aplicativo de banco: quem (com a descrição) e o valor à direita; embaixo, o prazo e as ações. */
+@media (max-width: 767px) {
+  [data-lista-contas] .tabela tbody tr[data-linha] { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "quem valor" "prazo acao";
+    align-items: center; column-gap: var(--esp-16); row-gap: var(--esp-8); }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(1) { grid-area: quem; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) { grid-area: valor; text-align: right; align-self: start; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(2) .celula--num { align-items: flex-end; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(3) { grid-area: prazo; }
+  /* O prazo fica como no computador: o selo e, embaixo, a data (lado a lado, a data encostava no "Pagar"). */
+  [data-lista-contas] .tabela tbody tr[data-linha] > td:nth-child(3) { min-width: 0; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td.col-acao { grid-area: acao; margin-left: 0; justify-self: end; }
+  [data-lista-contas] .tabela tbody tr[data-linha] > td.col-acao > .linha { flex-wrap: nowrap; gap: var(--esp-8); }
+  /* As ações da linha com alvo de toque inteiro (48), sem virar botão cheio: continuam texto. */
+  [data-lista-contas] .tabela tbody tr[data-linha] > td.col-acao .botao--texto { min-height: var(--controle-48); padding: 0 var(--esp-8); }
+  [data-lista-contas] .tabela tfoot tr { display: flex; justify-content: space-between; align-items: baseline; }
+}
+
+/* ── Tablet em pé (768 a 1023): a lista é a tabela, com o menu recolhido em gaveta ─────────────────────────────────────────
+   Com a sidebar fora, a tabela tem a largura toda: as quatro colunas cabem. Só o cabeçalho da tela fica numa linha, com a
+   busca esticando e a ação principal ao lado (antes, quebrava em três linhas). */
+@media (max-width: 1023px) and (not (max-width: 767px)) {
+  .painel-cab[data-tela-fin] { flex-wrap: nowrap; align-items: center; }
+  .painel-cab[data-tela-fin] > .linha:last-child { flex: 1 1 auto; justify-content: flex-end; min-width: 0; }
+  .painel-cab[data-tela-fin] .busca { flex: 1 1 auto; max-width: var(--larg-400); }
+}
+
+/* ── Guias: o cartão da guia no celular e a lista no tablet ───────────────────────────────────────────────────────────────
+   No celular, as cinco colunas espremiam o nome em três linhas e cortavam a situação ("Glo…"). O cartão da guia fica como no
+   aplicativo do convênio: o paciente e o valor na primeira linha; o número, a data, o tipo e o convênio embaixo; a situação e
+   o prazo na última, inteiros. As abas de situação ficam numa linha que rola (antes, duas linhas de abas). */
+@media (max-width: 767px) {
+  .guias__colunas { display: none; }
+  .guias__lista .linha-guia { grid-template-columns: var(--esp-24) minmax(0, 1fr) auto; grid-template-areas: "marca quem valor" "marca tipo tipo" "marca estado estado";
+    row-gap: var(--esp-4); align-items: start; padding: var(--esp-16); }
+  .guias__lista .linha-guia > :nth-child(1) { grid-area: marca; margin-top: var(--esp-4); }
+  .guias__lista .linha-guia > :nth-child(2) { grid-area: quem; }
+  .guias__lista .linha-guia > :nth-child(3) { grid-area: tipo; flex-direction: row; flex-wrap: wrap; column-gap: var(--esp-4); }
+  .guias__lista .linha-guia > :nth-child(3) > * + *::before { content: "· "; }
+  /* Sem a marca do lote (guia que não se baixa), o cartão não guarda o recuo dela. */
+  .guias__lista .linha-guia:has(> .linha-guia__vazio) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "quem valor" "tipo tipo" "estado estado"; }
+  .guias__lista .linha-guia > .linha-guia__vazio { display: none; }
+  /* O pé da lista: a soma em cima e as páginas embaixo (lado a lado, a contagem encavalava nas páginas). */
+  .guias__rodape { flex-direction: column; align-items: stretch; gap: var(--esp-8); }
+  .guias__lista .linha-guia > :nth-child(4) { grid-area: valor; text-align: right; }
+  .guias__lista .linha-guia > :nth-child(5) { grid-area: estado; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
+  .guias__lista .linha-guia .linha-guia__nome { white-space: normal; overflow-wrap: anywhere; }
+  .guias__lista .linha-guia__tipo, .guias__lista .linha-guia__convenio { font: var(--tipo-meta); color: var(--cor-texto-suave); white-space: normal; }
+  .linha-guia__estado .chip { display: inline-block; max-width: 100%; white-space: normal; }
+  .guias__lista .linha-guia__meta, .linha-guia__prazo { white-space: normal; }
+  /* A marca do lote: o quadrado continua pequeno, mas o toque pega a linha da altura do nome. */
+  .linha-guia__marcar { width: var(--esp-24); height: var(--esp-24); }
+  .guias__abas { flex-wrap: wrap-reverse; }
+  .guias__abas .segmentado--abas { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .guias__abas .segmentado--abas::-webkit-scrollbar { display: none; }
+}
+
+/* ── Repasses do mês: o cartão do profissional no celular ─────────────────────────────────────────────────────────────────
+   No cartão genérico, os quatro números ficavam soltos numa linha ("93 R$ 810,00 R$ 6.101,68 R$ 6.911,68"), sem dizer o que
+   é cada um. Aqui: o profissional e o repasse (o número que importa) na primeira linha; atendimentos, particular e convênio
+   embaixo, cada um com o rótulo; a situação por último. */
+@media (max-width: 767px) {
+  .tabela-caixa .tabela[data-profissionais] tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "quem quem repasse" "atend part conv" "situacao situacao situacao";
+    column-gap: var(--esp-16); row-gap: var(--esp-8); align-items: start; }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(1) { grid-area: quem; }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(2) { grid-area: atend; }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(3) { grid-area: part; }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(4) { grid-area: conv; }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(5) { grid-area: repasse; text-align: right; font: var(--peso-numero) var(--texto-16)/var(--linha-16) var(--fonte-titulo); }
+  .tabela-caixa .tabela[data-profissionais] tbody tr > td:nth-child(6) { grid-area: situacao; }
+  .tabela-caixa .tabela[data-profissionais] tbody td[data-rotulo]::before { content: attr(data-rotulo); display: block; font: var(--tipo-meta); color: var(--cor-texto-suave); }
+  .tabela-caixa .tabela[data-profissionais] tbody td[data-rotulo="Repasse"]::before { content: none; }
+  .tabela-caixa .tabela[data-profissionais] tfoot tr { display: flex; justify-content: space-between; align-items: baseline; }
+}
+
+/* ── Tabelas de números no celular: cada número com o nome dele ───────────────────────────────────────────────────────────
+   Nos relatórios (Por profissional, Por tipo…) o cartão genérico deixava "15 6 1 1 14,3% 32 min" numa linha, sem dizer o que
+   é cada número. Numa tabela marcada (data-tabela-rotulada, células com data-rotulo), o cartão vira: o nome em cima e, embaixo,
+   uma grade de três colunas, cada número com o rótulo da coluna acima dele. O total segue o mesmo desenho. */
+@media (max-width: 767px) {
+  .tabela-caixa .tabela[data-tabela-rotulada] tr, [data-tabela-rotulada] .tabela-caixa .tabela tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--esp-16); row-gap: var(--esp-8); align-items: start; }
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td:first-child, [data-tabela-rotulada] .tabela-caixa .tabela tr > td:first-child { grid-column: 1 / -1; }
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td[data-rotulo]:not(:first-child)::before, [data-tabela-rotulada] .tabela-caixa .tabela tr > td[data-rotulo]:not(:first-child)::before { content: attr(data-rotulo); display: block; font: var(--tipo-meta); color: var(--cor-texto-suave); font-weight: var(--peso-normal); }
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td:empty, [data-tabela-rotulada] .tabela-caixa .tabela tr > td:empty { display: none; }
+}
+
+/* ── Painel do faturamento no celular: a guia de hoje com a pendência inteira ─────────────────────────────────────────────
+   Três colunas (texto, valor, Resolver) deixavam a pendência numa coluna de 140 px, quebrando em seis linhas. No celular, o
+   texto ocupa a largura toda e o valor e o "Resolver" vêm embaixo, o botão à direita. */
+@media (max-width: 767px) {
+  .hoje-guias__linha { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "texto texto" "valor acao"; row-gap: var(--esp-8); padding: var(--esp-16); }
+  .hoje-guias__linha > .hoje-guias__texto { grid-area: texto; }
+  .hoje-guias__linha > .hoje-guias__valor { grid-area: valor; justify-self: start; }
+  .hoje-guias__linha > .botao { grid-area: acao; min-height: var(--controle-48); }
+}

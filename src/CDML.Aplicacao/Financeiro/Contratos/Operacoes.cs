@@ -187,7 +187,12 @@ public interface IServicoDeCaixa
 
 // ═════════════ Fechamento de mês ═════════════
 
-public sealed record SituacaoDoMes(int Ano, int Mes, string Nome, bool Fechado, DateTimeOffset? FechadoEm, string? FechadoPor, IReadOnlyList<string> Historico);
+/// <param name="Reabertura">A última reabertura do mês, quando ele está aberto de novo (G16: quem, quando e por quê, na tela).</param>
+public sealed record SituacaoDoMes(int Ano, int Mes, string Nome, bool Fechado, DateTimeOffset? FechadoEm, string? FechadoPor, IReadOnlyList<string> Historico,
+    ReaberturaDoMes? Reabertura = null);
+
+/// <summary>Quem reabriu o mês, quando e com que motivo.</summary>
+public sealed record ReaberturaDoMes(string Por, DateTimeOffset Em, string Motivo);
 
 /// <summary>O que conferir antes de fechar: avisos não impedem; impedimentos, sim.</summary>
 public sealed record ConferenciaDoFechamento(int Ano, int Mes, IReadOnlyList<string> Impedimentos, IReadOnlyList<string> Avisos)

@@ -23,7 +23,8 @@ public class MolduraTests : ContextoDasTelas
         var m = Moldura();
 
         m.FindAll(".trilho, .trilho__item").Should().BeEmpty("uma sidebar só (pedido do dono, 16/11/2026)");
-        m.FindAll("nav").Should().ContainSingle();
+        m.FindAll("nav[data-menu-do-sistema]").Should().ContainSingle("um menu só; a barra de baixo do celular repete só os atalhos");
+        m.FindAll("nav").Where(n => !n.HasAttribute("data-menu-do-sistema")).Should().OnlyContain(n => n.HasAttribute("data-barra-app"));
         m.FindAll(".nav__secao").Select(t => t.GetAttribute("data-secao")).Should().Equal(OrdemDosModulos, "o particular vem antes do convênio (rumo v7)");
         MenuDoSistema.Grupos.Single(g => g.Titulo == "Análise").Should().Match<GrupoDoMenu>(g => g.Icone == "barras" && g.Subtitulo == "Números" && g.Itens.Select(i => i.Href).SequenceEqual(ItensDaAnalise));
         var atual = m.Find(".nav__secao-cab[data-atual=true]");

@@ -197,6 +197,15 @@ public sealed class ContasAPagarSobreOMotor(IConsultasDoFinanceiro consultas, IS
         return r.Sucesso && r.Valor is { } b ? new(true, null, b.Valor, b.Vencimento, b.NomeDoBanco ?? b.CodigoDoBanco) : new(false, r.Mensagem ?? "Boleto não reconhecido.", null, null, null);
     }
 
+    private static readonly IReadOnlyDictionary<string, string> CamposDoLancamento = new Dictionary<string, string>
+    {
+        ["competencia"] = nameof(ComandoDeConta.Parcelas),
+        ["vencimento"] = nameof(ComandoDeConta.Parcelas),
+        ["parcelas"] = nameof(ComandoDeConta.Parcelas),
+        ["categoria"] = nameof(ComandoDeConta.CategoriaId),
+        ["contraparte"] = nameof(ComandoDeConta.CredorId),
+    };
+
     public async Task<ResultadoDaAcao> LancarAsync(ComandoDeConta comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
@@ -211,7 +220,9 @@ public sealed class ContasAPagarSobreOMotor(IConsultasDoFinanceiro consultas, IS
         var r = await titulos.LancarAsync(new NovoTitulo(NaturezaDoTitulo.Pagar, comando.CredorId!.Value, comando.Descricao!.Trim(), comando.Documento, comando.CategoriaId!.Value,
             new DateOnly(primeiro.Year, primeiro.Month, 1), comando.Parcelas.Select(p => new ParcelaInformada(p.Valor, p.Vencimento)).ToList(),
             comando.CentroDeCustoId is { } cc ? [new ParteDoRateio(cc, 100)] : null, LinhaDigitavel: comando.LinhaDigitavel, ChaveDeIdempotencia: comando.ChaveDeIdempotencia), ct);
-        return Traducao.Acao(r, comando.Parcelas.Count == 1 ? "Conta lançada." : $"{comando.Parcelas.Count} parcelas lançadas. A primeira vence em {Formato.Data(primeiro)}.");
+        // A competência é o mês do primeiro vencimento: o mês fechado aparece no campo Primeiro vencimento (B59).
+        return Traducao.Acao(r, comando.Parcelas.Count == 1 ? "Conta lançada." : $"{comando.Parcelas.Count} parcelas lançadas. A primeira vence em {Formato.Data(primeiro)}.",
+            CamposDoLancamento);
     }
 
     /// <summary>Lançar e pagar no mesmo ato: o motor grava a conta e o pagamento num salvamento só (LancarAVistaAsync).</summary>

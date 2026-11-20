@@ -19,7 +19,7 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
     /// </summary>
     public const string FraseSemProfissional =
         "O seu usuário não está ligado a um profissional da clínica. Quem liga é o Master, em Agenda › Grade dos profissionais. "
-        + "Master e Gerente não assinam como profissional; para só ver o consultório de todos, o Master dá a permissão \"ver o de todos os profissionais\".";
+        + "Master e Gerente veem o consultório de todos, só leitura, e não assinam como profissional.";
 
     /// <summary>O profissional ligado ao usuário logado (pela agenda); nulo quando não há. Lido a cada chamada: a ligação pode mudar.</summary>
     protected async Task<(Guid Id, string Nome)?> ProfissionalDoUsuarioAsync(CancellationToken ct)

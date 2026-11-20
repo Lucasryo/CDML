@@ -56,6 +56,23 @@ public class RepassesTelaTests : ContextoDasTelas
         t.FindAll(".botao--principal").Should().BeEmpty("na lista não há ação principal: ela está no pé do pop-out do profissional");
     }
 
+    /// <summary>
+    /// G21 (Bot Gerente, 19/11): a coluna "Particular" mostrava a parte do profissional e parecia a produção; a linha não abria
+    /// o detalhe. Agora o cabeçalho diz que é repasse, o detalhe mostra o produzido e a linha inteira abre o pop-out.
+    /// </summary>
+    [Fact]
+    public void Colunas_dizem_que_sao_repasse_o_detalhe_mostra_o_produzido_e_a_linha_abre_o_detalhe()
+    {
+        var t = Abrir();
+        t.FindAll("[data-profissionais] thead th").Select(th => th.TextContent).Should().Equal(
+            "Profissional", "Atendimentos", "Repasse do particular", "Repasse do convênio", "Repasse total", "Situação");
+
+        NaFila(t, () => t.Find("[data-linha-profissional='Dr. Rafael Moura'] td.num").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional] h2").Count == 1 && t.FindAll("[data-detalhe] [data-regra]").Count == 1);
+        var particular = t.FindAll("[data-detalhe] .indicador").Single(i => i.TextContent.Contains("Repasse do particular", StringComparison.Ordinal));
+        Texto(particular).Should().MatchRegex(@"sobre R\$\s?[\d.]+,\d{2} produzidos");
+    }
+
     [Fact]
     public void Detalhe_diz_a_regra_em_frase_de_onde_veio_cada_valor_o_que_ficou_de_fora_e_o_total()
     {

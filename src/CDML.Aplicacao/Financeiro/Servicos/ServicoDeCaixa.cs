@@ -247,7 +247,10 @@ public sealed class ServicoDeFechamentoDeMes(IDadosDoFinanceiro dados, IUsuarioA
             var vigente = doMes.FirstOrDefault(f => f.Vigente);
             var historico = doMes.SelectMany(f => new[] { $"Fechado em {f.FechadoEm:dd/MM/yyyy HH:mm} por {f.FechadoPorNome}" }
                 .Concat(f.ReabertoEm is { } r ? [$"Reaberto em {r:dd/MM/yyyy HH:mm} por {f.ReabertoPorNome}: {f.MotivoDaReabertura}"] : Array.Empty<string>())).ToList();
-            lista.Add(new SituacaoDoMes(m.Year, m.Month, GuardiaoDoPeriodo.NomeDoMes(m.Year, m.Month), vigente is not null, vigente?.FechadoEm, vigente?.FechadoPorNome, historico));
+            // Aberto de novo depois de fechado: a última reabertura vai para a tela (G16), não só para a trilha.
+            var reaberto = vigente is null ? doMes.Where(f => f.ReabertoEm is not null).MaxBy(f => f.ReabertoEm) : null;
+            lista.Add(new SituacaoDoMes(m.Year, m.Month, GuardiaoDoPeriodo.NomeDoMes(m.Year, m.Month), vigente is not null, vigente?.FechadoEm, vigente?.FechadoPorNome, historico,
+                reaberto is { ReabertoEm: { } em } ? new ReaberturaDoMes(reaberto.ReabertoPorNome ?? "–", em, reaberto.MotivoDaReabertura ?? string.Empty) : null));
         }
 
         return lista;

@@ -4,8 +4,8 @@
    conteúdo empilha, o pop-out ocupa a tela). Acima de 1023, nada muda. Ver docs/design-system/moldura.md, "Celular e tablet".
    ========================================================================================================================== */
 
-/* A barra do topo e o véu da gaveta só existem abaixo de 1024. */
-.barra-movel, .veu-da-gaveta, .nav__fechar-gaveta { display: none; }
+/* A barra do topo, a barra de baixo e o véu da gaveta só existem abaixo de 1024. */
+.barra-movel, .barra-app, .veu-da-gaveta, .nav__fechar-gaveta { display: none; }
 
 /* Toque: sem o realce cinza do navegador (o foco visível continua). A página não rola de lado porque nada passa da largura
    (os robôs de 390 e 768 conferem); nada de esconder o que passa (overflow: clip esconderia ação cortada). */
@@ -52,6 +52,8 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
     border: 0; border-radius: var(--raio-pilula); background: transparent; color: var(--cor-texto); }
   .barra-movel__menu:hover, .barra-movel__busca:hover { background: var(--cor-hover); }
   .barra-movel__marca { display: inline-flex; flex: none; }
+  /* No tablet, o logo inteiro; no celular só o símbolo, para o nome da tela caber (a gaveta aberta mostra o logo inteiro). */
+  .barra-movel__simbolo { display: none; }
   .barra-movel__titulo { flex: 1; min-width: 0; font: var(--tipo-titulo-cartao); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app__conteudo { min-width: 0; padding-left: var(--seguro-esquerda); padding-right: var(--seguro-direita); padding-bottom: var(--seguro-base); }
 
@@ -78,17 +80,25 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 
   /* Abas: rolam de lado na própria linha, sem quebrar a página. */
   .segmentado--abas, .abas { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; max-width: 100%; }
+  /* Com overflow-x auto, a faixa de abas dentro de uma coluna flexível encolhia até 11 px e as abas sumiam (dossiê D003,
+     Agenda no celular): a faixa nunca encolhe e cada aba tem a altura de toque. */
+  .segmentado--abas, .abas { flex-shrink: 0; min-height: var(--controle-48); }
+  .segmentado--abas .segmento { height: var(--controle-48); flex: none; }
   .segmentado--abas::-webkit-scrollbar, .abas::-webkit-scrollbar { display: none; }
 
   /* Grades de números e de lado a lado: duas colunas no tablet. */
   .grade--4, .grade--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grade--lado, .grade--2 { grid-template-columns: minmax(0, 1fr); }
 
-  /* Folha A4 na tela: encolhe para caber na largura (a impressão continua em A4). */
-  .folha-a4, .declaracao, .doc-a4 { max-width: 100%; }
+  /* Folha A4 na tela (dono, 19/11: "documento A4 como folha A4 escalada"): a folha continua com 210 mm e a mesma quebra
+     de linha do papel; ela inteira encolhe (zoom) para caber na largura. A impressão não muda (impressao-a4.css). */
+  .folha-a4, .doc-a4 { max-width: 100%; }
+  .declaracao, .demonstrativo { width: var(--folha-a4-largura); max-width: none; zoom: var(--zoom-folha-tablet); }
 }
 
 @media (max-width: 767px) {
+  .barra-movel__assinatura { display: none; }
+  .barra-movel__simbolo { display: block; }
   /* O título empilha: o nome em cima, as ações embaixo, quebrando linha. */
   .pagina__cab { flex-direction: column; align-items: stretch; gap: var(--esp-8); }
   .pagina__cab > .linha { flex-wrap: wrap; row-gap: var(--esp-8); min-width: 0; }
@@ -130,10 +140,23 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .flutua__pe, .modal--acao .flutua__pe { position: sticky; bottom: 0; flex-wrap: wrap; padding: var(--esp-8) var(--esp-16) calc(var(--esp-8) + var(--seguro-base));
     background: var(--cor-superficie); border-top: var(--traco-1) solid var(--cor-borda); }
   .flutua__pe .botao { flex: 1 1 auto; justify-content: center; }
-  .modal--detalhe .detalhe__pe { bottom: 0; }
+  /* O miolo do pop-out tem 16 de folga no celular (não 24): o rodapé acompanha, senão passa 8 px de cada lado. A ação principal
+     ocupa a linha toda, embaixo; as outras quebram linha acima dela. */
+  .modal--detalhe .detalhe__pe { bottom: calc(-1 * var(--esp-16)); margin: 0 calc(-1 * var(--esp-16)) calc(-1 * var(--esp-16)); padding: var(--esp-8) var(--esp-16) calc(var(--esp-8) + var(--seguro-base));
+    justify-content: flex-start; border-radius: 0; }
+  .modal--detalhe .detalhe__pe > * { min-width: 0; max-width: 100%; }
+  .modal--detalhe .detalhe__pe .botao--principal, .modal--detalhe .detalhe__pe > :has(> .botao--principal) { flex: 1 1 100%; justify-content: center; }
 }
 
+@media (max-width: 1279px) {
+  /* Com a sidebar aberta, 1024 deixa 720 de conteúdo: a folha também encolhe um pouco ali. */
+  .declaracao, .demonstrativo { zoom: var(--zoom-folha-tablet); }
+}
+@media (max-width: 767px) {
+  .declaracao, .demonstrativo { zoom: var(--zoom-folha-celular-largo); }
+}
 @media (max-width: 599px) {
+  .declaracao, .demonstrativo { zoom: var(--zoom-folha-celular); }
   .grade--4, .grade--3 { grid-template-columns: minmax(0, 1fr); }
   .grade--4 > .indicador:nth-child(n+2), .grade--3 > .indicador:nth-child(n+2) { border-top: var(--traco-1) solid var(--cor-borda); }
 }
@@ -151,7 +174,7 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 .instalar-app__acoes { display: flex; gap: var(--esp-8); flex-wrap: wrap; }
 
 @media print {
-  .barra-movel, .veu-da-gaveta, .nav__fechar-gaveta, .instalar-app { display: none; }
+  .barra-movel, .barra-app, .veu-da-gaveta, .nav__fechar-gaveta, .instalar-app { display: none; }
 }
 
 /* A página "Sem internet" (offline.html, do service worker). */
@@ -176,7 +199,7 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
    3) rede de segurança: o conteúdo da página corta o que passar da largura (overflow-x: clip não cria barra nem
       prende o toque), para nenhum elemento esquecido alargar a página. O robô de 390 e 428 px confere tela a tela. */
 @media (max-width: 1023px) {
-  .tabela:not(.tabela-rolagem .tabela):not(.tabela-caixa .tabela) { display: block; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+  .tabela:not(.tabela-rolagem .tabela):not(:is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela) { display: block; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
   .linha-tempo__quadro { overflow-x: auto; overscroll-behavior-x: contain; }
   .consultorio-hoje__barras > li { grid-template-columns: var(--larg-48) minmax(0, max-content) minmax(var(--larg-48), 1fr); }
   .app__conteudo, main, .pagina { min-width: 0; max-width: 100%; overflow-x: clip; }
@@ -197,25 +220,33 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
    3) os filtros rápidos (pílulas) ficam numa linha que rola, como as abas.
    Nada muda acima de 767 px. */
 @media (max-width: 767px) {
-  .tabela-caixa .tabela-rolagem, .tabela-caixa--popout { overflow-x: visible; }
-  .tabela-caixa .tabela, .tabela-caixa .tabela tbody, .tabela-caixa .tabela tfoot { display: block; width: 100%; }
-  .tabela-caixa .tabela thead { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .tabela-caixa .tabela tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--esp-16); row-gap: var(--esp-4);
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela-rolagem, .tabela-caixa--popout { overflow-x: visible; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela, :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tbody, :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tfoot { display: block; width: 100%; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela thead { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--esp-16); row-gap: var(--esp-4);
     padding: var(--esp-8) var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
-  .tabela-caixa .tabela td { display: block; padding: 0; border: 0; height: auto; min-height: 0; min-width: 0; max-width: 100%; text-align: left; }
-  .tabela-caixa .tabela th:first-child, .tabela-caixa .tabela td:first-child { position: static; background: none; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td { display: block; padding: 0; border: 0; height: auto; min-height: 0; min-width: 0; max-width: 100%; text-align: left; }
+  /* No cartão, a célula não encolhe abaixo de 128 (o texto ia palavra por palavra em 82 px): o que não cabe desce de linha.
+     A ação da linha nunca encolhe (botão inteiro, à direita). */
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td { flex: 0 1 auto; min-width: min(100%, var(--larg-128)); white-space: normal; overflow-wrap: break-word; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td:is(.col-acao, .acao-na-linha, .col-acoes) { flex: 0 0 auto; min-width: 0; width: auto; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela th:first-child, :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td:first-child { position: static; background: none; }
   /* O nome em cima, na largura toda: a coluna que estica; sem ela, a primeira. */
-  .tabela-caixa .tabela td.col-folga, .tabela-caixa .tabela tr:not(:has(> .col-folga)) > td:first-child { flex: 1 1 100%; order: -1; white-space: normal; overflow-wrap: break-word; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td.col-folga, :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tr:not(:has(> .col-folga)) > td:first-child { flex: 1 1 100%; order: -1; white-space: normal; overflow-wrap: break-word; }
   /* A ação da linha no fim, à direita, sempre à vista. */
-  .tabela-caixa .tabela td.col-acao, .tabela-caixa .tabela td.acao-na-linha, .tabela-caixa .tabela td.col-acoes { margin-left: auto; white-space: nowrap; }
-  .tabela-caixa .tabela td.col-acao > * + *, .tabela-caixa .tabela td.acao-na-linha > * + *, .tabela-caixa .tabela td.col-acoes > * + * { margin-left: var(--esp-16); }
-  .tabela-caixa .tabela td.col-acao .linha, .tabela-caixa .tabela td.acao-na-linha .linha { gap: var(--esp-16); }
+  /* A ação da linha: a última linha do cartão, à direita, ao alcance do polegar (UX, 19/11: na mesma linha das outras
+     células ela saía pela borda e o "Receber" virava um "R"). */
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela :is(td.col-acao, td.acao-na-linha, td.col-acoes) { flex: 1 1 100%; display: flex; flex-wrap: wrap;
+    justify-content: flex-end; align-items: center; gap: var(--esp-8) var(--esp-16); margin-left: 0; white-space: normal; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela :is(td.col-acao, td.acao-na-linha, td.col-acoes) :is(.botao, a, button) { min-height: var(--controle-48); }
+
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td.col-acao .linha, :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td.acao-na-linha .linha { gap: var(--esp-16); }
   /* Número alinhado à esquerda no cartão (à direita só faz sentido em coluna). */
-  .tabela-caixa .tabela td.num, .tabela-caixa .tabela td.dir { text-align: left; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td.num, :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela td.dir { text-align: left; }
   /* O detalhe aberto na linha e a linha de total ocupam a largura toda. */
-  .tabela-caixa .tabela tr.tabela__detalhe > td { flex: 1 1 100%; }
-  .tabela-caixa .tabela tfoot tr { font-weight: var(--peso-medio); }
-  .tabela-caixa .tabela tfoot td:first-child { flex: 1 1 auto; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tr.tabela__detalhe > td { flex: 1 1 100%; }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tfoot tr { font-weight: var(--peso-medio); }
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela tfoot td:first-child { flex: 1 1 auto; }
 
   /* Números do topo: uma faixa que rola de lado (cada número com a largura mínima de 160), e a lista começa logo. */
   .grade:has(> .indicador) { display: flex; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; gap: 0; }
@@ -227,4 +258,99 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .filtros { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; max-width: 100%; }
   .filtros::-webkit-scrollbar { display: none; }
   .filtros > * { flex: 0 0 auto; }
+}
+
+/* ── Celular: nada espremido nem encavalado por dentro (dono, 19/11/2026, capturas do iPhone) ────────────────────────────
+   A página já não rolava de lado, mas por dentro a ficha e o atendimento ficavam em duas colunas de 150 px: o texto quebrava
+   palavra por palavra, a linha do tempo passava por cima do texto, o valor saía do cartão e o campo do retorno era cortado.
+   Abaixo de 768 px, toda grade de leitura vira uma coluna, o par rótulo e valor nunca espreme o valor, e a tabela de dados
+   fora da caixa de lista também vira cartão (regra acima). O robô Telas_de_detalhe_inteiras_no_celular confere. */
+@media (max-width: 767px) {
+  .atendimento-grade > *, .ficha-resumo > *, .ficha-resumo > .cartao { grid-column: 1 / -1; }
+  .atendimento-lado { position: static; }
+  .atendimento-sinais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .retorno-campos { grid-template-columns: minmax(0, 1fr); }
+  .dados--duas { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
+  .dados dt, .popout__dados dt { min-width: 0; overflow-wrap: break-word; }
+  .dados dd, .popout__dados dd { min-width: 0; overflow-wrap: anywhere; }
+  .popout__dados { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
+  /* A linha do tempo do atendimento: o texto ao lado da marca quebra dentro da linha, sem passar por cima da próxima. */
+  .trilha-viva .trilha { max-width: 100%; }
+  .trilha-viva .trilha * { min-width: 0; overflow-wrap: anywhere; }
+  /* Cartões e colunas de leitura: o filho de grade ou de linha flexível pode encolher até a largura da tela. */
+  .cartao, .cartao > *, .pilha > *, .flutua__corpo > * { min-width: 0; max-width: 100%; }
+  .ficha-cab, .atendimento-faixa { padding: var(--esp-16); }
+  /* Conciliação: o par (extrato | estado | sistema) empilha; o estado vira uma faixa entre os dois lados. */
+  .par-cab { display: none; }
+  /* Sem o cabeçalho das colunas, cada lado diz de onde vem. */
+  .par__lado[data-lado]::before { content: attr(data-lado); font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
+  .par { grid-template-columns: minmax(0, 1fr); }
+  .par__meio { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; border: 0; border-top: var(--traco-1) dashed var(--cor-borda); border-bottom: var(--traco-1) dashed var(--cor-borda); padding: var(--esp-8) var(--esp-16); }
+  .par__linha > :first-child { white-space: normal; overflow: visible; text-overflow: clip; }
+  /* Itens de ação (fechamento do mês): o selo em cima ou ao lado, o texto com a largura que sobra, nunca espremido. */
+  .acao-item { flex-wrap: wrap; row-gap: var(--esp-4); }
+  .acao-item__estado { width: auto; }
+  .acao-item__texto { flex: 1 1 var(--larg-200); }
+  /* Linha de pílulas, título com ação ao lado e grupo de botões: quebram linha em vez de passar do cartão. */
+  .app__conteudo .linha, .sobreposto .linha { flex-wrap: wrap; row-gap: var(--esp-8); }
+  .app__conteudo .linha > .cresce, .sobreposto .linha > .cresce { min-width: 0; }
+}
+
+/* ── A barra de baixo do aplicativo (dono, 19/11/2026: "no celular e no tablet o sistema parece e age como aplicativo") ────
+   Abaixo de 1024: Início, os três primeiros módulos da pessoa e "Menu" (a gaveta). Fixa embaixo, acima do conteúdo e abaixo
+   do pop-out (que vira folha e cobre a tela), com a borda segura do aparelho. O módulo atual: o ícone numa pílula lagoa clara
+   e o rótulo em lagoa (fundo + cor: dois sinais, item-ativo.md). O conteúdo ganha folga embaixo para nada ficar atrás dela. */
+@media (max-width: 1023px) {
+  /* --altura-barra-de-baixo: o quanto a barra ocupa embaixo, com a borda segura (o que as telas usam para subir o que fica preso embaixo). */
+  :root { --alt-barra-app: calc(var(--controle-48) + var(--esp-16)); --altura-barra-de-baixo: calc(var(--alt-barra-app) + var(--seguro-base)); }
+  .barra-app { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); position: fixed; inset: auto 0 0 0; z-index: var(--z-menu);
+    min-height: calc(var(--alt-barra-app) + var(--seguro-base)); padding: var(--esp-4) calc(var(--esp-4) + var(--seguro-direita)) calc(var(--esp-4) + var(--seguro-base)) calc(var(--esp-4) + var(--seguro-esquerda));
+    background: var(--cor-superficie); border-top: var(--traco-1) solid var(--cor-borda); }
+  .barra-app__item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-4); min-width: 0; min-height: var(--controle-48);
+    padding: 0 var(--esp-4); border: 0; border-radius: var(--raio-8); background: transparent; color: var(--cor-texto-suave); text-decoration: none; cursor: pointer;
+    transition: color var(--mov-120) var(--curva-padrao); }
+  .barra-app__icone { position: relative; display: inline-flex; }
+  .barra-app__icone { padding: var(--esp-4) var(--esp-16); border-radius: var(--raio-pilula); transition: background-color var(--mov-120) var(--curva-padrao); }
+  .barra-app__icone > .icone { display: block; flex: none; }
+  .barra-app__rotulo { max-width: 100%; font: var(--tipo-rotulo); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .barra-app__item:is([aria-current="page"], [aria-current="true"]) { color: var(--cor-acao-texto); }
+  .barra-app__item:is([aria-current="page"], [aria-current="true"]) .barra-app__icone { background: var(--cor-acao-suave); }
+  .barra-app__item:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
+  .barra-app__conta { position: absolute; top: 0; right: var(--esp-8); min-width: var(--esp-16); height: var(--esp-16); padding: 0 var(--esp-4); border-radius: var(--raio-pilula);
+    background: var(--cor-hoje-vivo); color: var(--cor-sobre-hoje); font: var(--tipo-rotulo); font-size: var(--texto-12); line-height: var(--linha-16); text-align: center; font-variant-numeric: tabular-nums; }
+  .app__conteudo { padding-bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--esp-16)); }
+  /* Os avisos que sobem do canto (notificação) nascem acima da barra, na largura da tela menos a margem. */
+  .pilha-de-avisos, .notificacao:not(.pilha-de-avisos > .notificacao) { left: var(--esp-16); right: var(--esp-16); bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--esp-16)); align-items: stretch; }
+  .pilha-de-avisos > .notificacao { max-width: 100%; }
+  /* A folha (pop-out no celular) e a gaveta cobrem a barra: z acima (z-veu, z-comando). */
+}
+@media (prefers-reduced-motion: reduce) { .barra-app__item, .barra-app__icone { transition: none; } }
+
+/* ── Celular: a ação principal da tela fica ao alcance do polegar (responsivo.md, "Cabeçalho da página") ──────────────────
+   Abaixo de 768, o botão cheio do cabeçalho (Agendar, Novo paciente, Nova guia, Lançar conta) sai do alto da tela e flutua
+   embaixo, à direita, logo acima da barra do aplicativo, com a sombra de ação (ele flutua). As outras ações ficam no
+   cabeçalho. O conteúdo e os avisos ganham folga para nada ficar atrás dele. Folha e gaveta abertas o cobrem (véu). */
+@media (max-width: 767px) {
+  .pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar) { position: fixed; right: calc(var(--esp-16) + var(--seguro-direita));
+    bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--esp-16)); z-index: var(--z-menu); flex: none; max-width: calc(100% - var(--esp-32));
+    min-height: var(--controle-48); padding: 0 var(--esp-24); box-shadow: var(--sombra-acao); }
+  .app__conteudo:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar)) { padding-bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
+  body:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar)) .pilha-de-avisos { bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
+  /* Só a principal no cabeçalho: o espaço que ela deixa não fica vazio. */
+  .pagina__cab [data-acoes-da-pagina]:not(:has(> :not(.botao--principal))) { display: contents; }
+}
+
+/* ── Celular: componentes de linha com colunas fixas (robô de 390, 19/11/2026) ───────────────────────────────────────────
+   O par da conciliação (extrato | marca | lançamento) e o item de lista de ação (estado | texto | ações) tinham colunas fixas
+   de 160 e 128: em 390 o texto ficava com 82 px e quebrava palavra por palavra. Abaixo de 768, empilham: o extrato, a marca
+   com a ação numa linha, o lançamento; o texto do item na largura toda, o estado e as ações embaixo. */
+@media (max-width: 767px) {
+  .par-cab { display: none; }
+  .par { grid-template-columns: minmax(0, 1fr); }
+  .par__meio { flex-direction: row; justify-content: flex-start; flex-wrap: wrap; padding: var(--esp-8) var(--esp-16); border-left: 0; border-right: 0; border-top: var(--traco-1) dashed var(--cor-borda); }
+  .par__lado--interno { border-top: var(--traco-1) dashed var(--cor-borda); }
+  .par__linha > :first-child { white-space: normal; overflow-wrap: anywhere; }
+  .acao-item { flex-wrap: wrap; row-gap: var(--esp-8); }
+  .acao-item__texto { order: -1; flex: 1 1 100%; }
+  .acao-item__estado { width: auto; }
 }

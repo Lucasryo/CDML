@@ -172,6 +172,21 @@ public static class RegrasDaPresenca
     /// A hora em que o profissional começa no dia: o início do turno da grade ou, se houver horário marcado antes (encaixe fora
     /// da grade), esse horário; sem turno, o primeiro horário marcado. Nulo: não atende.
     /// </summary>
+    /// <summary>
+    /// De quando se conta o atraso do profissional (R7, decidido em 19/11): do primeiro paciente que ainda espera por ele (com
+    /// horário), nunca antes do início do dia. Sem paciente esperando, ninguém está atrasado: quem marcou o primeiro às 18h15 não
+    /// está "607 min atrasado" às 18h07. Com paciente sem horário já esperando, conta do início do dia.
+    /// </summary>
+    public static TimeOnly? ReferenciaDoAtraso(TimeOnly? inicio, IEnumerable<TimeOnly> pendentesComHorario, bool semHorarioEsperando)
+    {
+        ArgumentNullException.ThrowIfNull(pendentesComHorario);
+        if (inicio is not { } comeca || semHorarioEsperando) return inicio;
+        var lista = pendentesComHorario.ToList();
+        if (lista.Count == 0) return comeca;
+        var primeiro = lista.Min();
+        return primeiro > comeca ? primeiro : comeca;
+    }
+
     public static TimeOnly? Inicio(TurnoDaAgenda? turno, IEnumerable<TimeOnly> marcados)
     {
         ArgumentNullException.ThrowIfNull(marcados);

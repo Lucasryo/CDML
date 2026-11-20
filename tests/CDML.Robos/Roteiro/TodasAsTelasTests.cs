@@ -77,7 +77,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
     public async Task Capturas_do_celular_e_do_tablet()
     {
         if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is not { Length: > 0 }) return;
-        foreach (var (largura, altura) in new[] { (390, 844), (768, 1024) })
+        foreach (var (largura, altura) in new[] { (390, 844), (768, 1024), (1024, 768), (1366, 768) })
         {
             await RodarAsync($"Capturas em {largura}", async s =>
             {
@@ -107,7 +107,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
                     await s.Pagina.WaitForTimeoutAsync(400);
                     await CapturarAsync(s.Pagina, $"menu-{largura}");
                 }
-            }, largura, altura, toque: true);
+            }, largura, altura, toque: largura < 1024);
         }
 
         await using var anonimo = await Ambiente.Navegador.NewContextAsync(new() { BaseURL = Ambiente.Servidor.Endereco, ViewportSize = new() { Width = 390, Height = 844 }, HasTouch = true, IsMobile = true });
@@ -167,7 +167,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
                 await s.IrParaAsync(tela);
                 var problemas = await s.Vigia.ConferirAsync(s.Pagina);
                 // No celular e no tablet: também nenhuma ação visível cortada pela janela (dono, 19/11/2026).
-                if (toque) problemas = [.. problemas, .. await TelaCortada.CortadoPelaJanelaAsync(s.Pagina)];
+                if (toque) problemas = [.. problemas, .. await TelaCortada.CortadoPelaJanelaAsync(s.Pagina), .. await TelaCortada.EspremidoPorDentroAsync(s.Pagina)];
                 if (problemas.Count == 0)
                 {
                     continue;

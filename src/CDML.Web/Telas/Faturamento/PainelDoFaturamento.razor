@@ -14,7 +14,7 @@
    depende dele. Tudo vem pronto do IPainelDoFaturamento; a tela só desenha. Uma ação principal: Baixar em lote. *@
 
 <PageTitle>Painel do faturamento · CDML</PageTitle>
-<header class="painel-cab">
+<header class="painel-cab" data-tela-fin="faturamento">
     <div class="painel-cab__titulo">
         <div class="linha g-8">
             <h1>Painel do faturamento</h1>
@@ -26,7 +26,7 @@
         <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do painel" Seletor="true" />
         @if (_leitura.Dado is not { NenhumaGuia: true })
         {
-            <Botao Tipo="principal" Icone="check" Href="faturamento/guias?lote=1" data-acao="baixar-em-lote">Baixar em lote</Botao>
+            <span class="acao-do-polegar"><Botao Tipo="principal" Icone="check" Href="faturamento/guias?lote=1" data-acao="baixar-em-lote">Baixar em lote</Botao></span>
         }
     </div>
 </header>
@@ -152,19 +152,19 @@
             {
                 <div class="tabela-caixa">
                     <div class="tabela-rolagem">
-                        <table class="tabela">
+                        <table class="tabela" data-tabela-rotulada>
                             <thead><tr><th scope="col">Convênio</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Valor</th></tr></thead>
                             <tbody>
                                 @foreach (var c in p.PorConvenio)
                                 {
                                     <tr data-convenio>
                                         <td><a href="@($"faturamento/guias?convenio={c.ConvenioId}")">@c.Nome</a></td>
-                                        <td class="num">@c.Guias.ToString("N0", Formato.PtBr)</td>
-                                        <td class="num"><Valor Quantia="c.Valor" /></td>
+                                        <td class="num" data-rotulo="Guias">@c.Guias.ToString("N0", Formato.PtBr)</td>
+                                        <td class="num" data-rotulo="Valor"><Valor Quantia="c.Valor" /></td>
                                     </tr>
                                 }
                             </tbody>
-                            <tfoot><tr data-convenio-total><td>Total</td><td class="num">@p.PorConvenio.Sum(c => c.Guias).ToString("N0", Formato.PtBr)</td><td class="num"><Valor Quantia="p.PorConvenio.Sum(c => c.Valor)" /></td></tr></tfoot>
+                            <tfoot><tr data-convenio-total><td>Total</td><td class="num" data-rotulo="Guias">@p.PorConvenio.Sum(c => c.Guias).ToString("N0", Formato.PtBr)</td><td class="num" data-rotulo="Valor"><Valor Quantia="p.PorConvenio.Sum(c => c.Valor)" /></td></tr></tfoot>
                         </table>
                     </div>
                 </div>

@@ -215,6 +215,12 @@ que ele rejeitou, os defeitos que voltaram (números que não batem, botão mudo
 erros de processo que custaram horas (teste que trava numa confirmação não respondida, seletor velho, prévia com fontes
 diferentes) e a lista do que conferir antes de abrir o PR. Quem aprende algo novo acrescenta ali, no mesmo PR.
 
+## Skills: sempre em conjunto (dono, 19/11/2026)
+
+Toda tarefa usa as skills de `.claude/skills/` que se aplicam, juntas, e o PR diz quais. Tela ou CSS: `senior-frontend` +
+`impeccable`/`craft-critique` + `unslop-ui`, e os robôs do celular. Lista, origem e licença em
+[`.claude/skills/SKILLS-DO-CDML.md`](.claude/skills/SKILLS-DO-CDML.md).
+
 ## Decisões
 
 Registradas em `docs/decisoes/`, nas quatro lentes. O contexto da cliente está em

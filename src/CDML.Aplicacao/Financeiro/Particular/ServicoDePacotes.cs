@@ -221,19 +221,14 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
             ?? throw new NaoEncontradoException("Atendimento não encontrado.");
         if (a.ConvenioId is not null) return (null, false);
 
-        var candidatos = await Dados.ListarAsync(Dados.Consultar<PacoteDoPaciente>()
-            .Where(p => p.PacienteId == a.PacienteId && p.CanceladoEm == null && p.Tipo == a.Tipo && p.ValidoAte >= Hoje).OrderBy(p => p.ValidoAte).ThenBy(p => p.VendidoEm), ct).ConfigureAwait(false);
-        foreach (var p in candidatos.Where(p => p.Cobre(a.Tipo, a.CodigoDoProcedimento)))
-        {
-            var usadas = await Dados.ContarAsync(Dados.Ler<ConsumoDePacote>().Where(c => c.PacoteId == p.Id && c.DevolvidoEm == null), ct).ConfigureAwait(false);
-            if (p.Situacao(Hoje, usadas) != SituacaoDoPacote.Ativo) continue;
-            var consumo = p.Consumir(a.Id, a.Data, usadas, Hoje, Autor, Agora);
-            Dados.Adicionar(consumo);
-            Auditar("pacote.sessao.consumida", nameof(ConsumoDePacote), consumo.Id, $"Sessão {usadas + 1} de {p.Sessoes} do pacote {p.Nome} (atendimento de {a.Data:dd/MM/yyyy})");
-            return (new SessaoDebitada(consumo.Id, p.Id, p.Nome, usadas + 1, p.Sessoes), true);
-        }
-
-        return (null, false);
+        // O mesmo pacote que o balcão mostrou ao marcar e na chegada (B55): a regra única PacoteQueCobre.
+        if (await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false) is not { } cobertura) return (null, false);
+        var p = await ObterAsync(Dados.Consultar<PacoteDoPaciente>().Where(x => x.Id == cobertura.PacoteId), "Pacote não encontrado.", null, ct).ConfigureAwait(false);
+        var usadas = cobertura.Usadas;
+        var consumo = p.Consumir(a.Id, a.Data, usadas, Hoje, Autor, Agora);
+        Dados.Adicionar(consumo);
+        Auditar("pacote.sessao.consumida", nameof(ConsumoDePacote), consumo.Id, $"Sessão {usadas + 1} de {p.Sessoes} do pacote {p.Nome} (atendimento de {a.Data:dd/MM/yyyy})");
+        return (new SessaoDebitada(consumo.Id, p.Id, p.Nome, usadas + 1, p.Sessoes), true);
     }
 
     private async Task<SessaoDebitada> SessaoAsync(ConsumoDePacote c, CancellationToken ct)

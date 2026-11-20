@@ -22,7 +22,11 @@ internal static class Traducao
         // O motor nomeia o campo em camelCase ("valor"); a tela, pelo nome da propriedade ("Valor").
         var pascal = char.ToUpperInvariant(r.Campo[0]) + r.Campo[1..];
         var campo = campos is not null && (campos.TryGetValue(r.Campo, out var c) || campos.TryGetValue(pascal, out c)) ? c : pascal;
-        return ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [campo] = mensagem });
+        // Mês fechado (B59): o resumo já diz qual mês, mesmo que a tela não tenha o campo que o motor marcou.
+        var resumo = r.Motivo == MotivoDaFalha.PeriodoFechado && mensagem.IndexOf(':', StringComparison.Ordinal) is > 0 and var fim
+            ? $"Nada foi gravado: {mensagem[..fim]}. Veja o campo marcado."
+            : "Nada foi gravado. Corrija o campo marcado.";
+        return ResultadoDaAcao.Recusado(resumo, new Dictionary<string, string> { [campo] = mensagem });
     }
 
     /// <summary>

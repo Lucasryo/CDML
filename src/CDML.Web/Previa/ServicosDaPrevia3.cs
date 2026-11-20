@@ -90,7 +90,9 @@ public sealed class FechamentoDaPrevia(BancoDaPrevia b) : IFechamentoDoMes
             {
                 var fechado = b.MesesFechados.Contains((d.Year, d.Month));
                 var em = new DateTimeOffset(d.Year, d.Month, 1, 18, 0, 0, TimeSpan.FromHours(-3)).AddMonths(1).AddDays(4);
-                return new MesNaTela(d.Year, d.Month, fechado, fechado ? BancoDaPrevia.Usuaria : null, fechado ? (em > b.Agora ? b.Agora : em) : null);
+                var reaberto = !fechado && b.Reaberturas.TryGetValue((d.Year, d.Month), out var r) ? r : default((string Por, DateTimeOffset Em, string Motivo)?);
+                return new MesNaTela(d.Year, d.Month, fechado, fechado ? BancoDaPrevia.Usuaria : null, fechado ? (em > b.Agora ? b.Agora : em) : null,
+                    reaberto?.Por, reaberto?.Em, reaberto?.Motivo);
             }).ToList();
     }
 
@@ -137,7 +139,11 @@ public sealed class FechamentoDaPrevia(BancoDaPrevia b) : IFechamentoDoMes
     {
         await Espera.Curta(ct);
         if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("O mês continua fechado.", new Dictionary<string, string> { ["Motivo"] = "Escreva por que o mês precisa ser reaberto." });
-        lock (b.Trava) b.MesesFechados.Remove((ano, mes));
+        lock (b.Trava)
+        {
+            b.MesesFechados.Remove((ano, mes));
+            b.Reaberturas[(ano, mes)] = (BancoDaPrevia.Usuaria, b.Agora, motivo.Trim());
+        }
         return ResultadoDaAcao.Feito($"{Formato.Mes(ano, mes)} reaberto. O motivo ficou na trilha.");
     }
 

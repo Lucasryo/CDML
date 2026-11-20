@@ -95,6 +95,9 @@ public class CaixaMesRecorrenciaEAlcadaTests
         (await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(novembro, banco, new DateOnly(2026, 10, 30), 300m))).Sucesso.Should().BeTrue();
         var meses = await a.Servico<IServicoDeFechamentoDeMes>().ListarAsync(3);
         meses.Single(m => m.Mes == 10).Historico.Should().Contain(h => h.Contains("Reaberto", StringComparison.Ordinal) && h.Contains("atrasada", StringComparison.Ordinal));
+        // G16: a reabertura vai para a tela, não só para o histórico.
+        meses.Single(m => m.Mes == 10).Reabertura.Should().NotBeNull();
+        meses.Single(m => m.Mes == 10).Reabertura!.Motivo.Should().Be("Nota do fornecedor chegou atrasada");
     }
 
     [FatoComBanco]

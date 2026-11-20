@@ -87,3 +87,28 @@
 @media (max-width: 1151px) {
   .retornos-a-marcar__item { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+/* ── Recepção do dia por tamanho de aparelho (dono, 19/11/2026: "modelar o design pra ficar responsivo", não só encaixotar) ──
+   Tablet (até 1023): a coluna Etapa sai; a Situação já diz em que ponto o paciente está, e o nome ganha a largura.
+   Celular (até 767): o cartão do paciente é desenhado para o polegar:
+     linha 1: a hora e o nome (o que a recepcionista procura primeiro);
+     linha 2: o profissional e o tipo;
+     linha 3: os selos (situação, pagamento, prioridade), lado a lado;
+     linha 4: a próxima ação ("Receber", "Chegou", "Chamar"), à direita, em alvo de 48.
+   "Buscar paciente" sai do topo (a lupa da barra do celular já busca); os avisos da mesa põem a ação embaixo do texto. */
+@media (max-width: 1023px) {
+  .tabela th.col-etapa, .tabela-caixa .tabela td.col-etapa { display: none; }
+}
+@media (max-width: 767px) {
+  .tabela-caixa .tabela tr > td.col-hora { order: -2; flex: 0 0 auto; font: var(--tipo-titulo-cartao); }
+  .tabela-caixa .tabela tr > td.col-hora ~ td.col-folga { order: -1; flex: 1 1 0; min-width: 0; }
+  /* mesa.css limita esta célula a 160 (computador); no cartão ela é a linha inteira. */
+  .tabela-caixa .tabela tr[data-situacao] > td.col-profissional, .tabela-caixa .tabela tr > td.col-profissional { flex: 1 1 100%; max-width: 100%; }
+  .tabela-caixa .tabela td.situacao-na-fila { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: var(--esp-4); }
+  .tabela-caixa .tabela td.situacao-na-fila > * + * { margin-top: 0; }
+  .tabela-caixa .tabela td.acao-na-linha { flex: 1 1 100%; display: flex; justify-content: flex-end; gap: var(--esp-16); margin-left: 0; }
+  .tabela-caixa .tabela td.acao-na-linha .botao { min-height: var(--controle-48); }
+  .pagina__cab [data-acao=pacientes] { display: none; }
+  .alertas-da-mesa .aviso { flex-wrap: wrap; row-gap: var(--esp-8); }
+  .alertas-da-mesa .aviso__texto { flex: 1 1 0; min-width: 75%; }
+}

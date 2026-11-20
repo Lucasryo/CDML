@@ -220,7 +220,7 @@ public sealed class CentralDeRelatorios(
         var colunas = new List<ColunaDoRelatorio> { new("Profissional"), new("Consultas e retornos", TipoDaColuna.Inteiro), new("Exames e procedimentos", TipoDaColuna.Inteiro) };
         if (veDinheiro)
         {
-            colunas.AddRange([new("Sem valor lançado", TipoDaColuna.Inteiro), new("Produzido", TipoDaColuna.Dinheiro), new("Recebido no período", TipoDaColuna.Dinheiro)]);
+            colunas.AddRange([new("Sem valor lançado", TipoDaColuna.Inteiro), new("Produzido", TipoDaColuna.Dinheiro), new("Recebido dos atendimentos", TipoDaColuna.Dinheiro)]);
         }
 
         IReadOnlyList<object?> Celulas(string nome, int c, int e, int s, decimal prod, decimal rec) =>
@@ -237,7 +237,17 @@ public sealed class CentralDeRelatorios(
         if (veDinheiro)
         {
             numeros.Add(new("Produzido", linhas.Sum(x => x.produzido), TipoDaColuna.Dinheiro, "conta lançada do particular e valor da guia do convênio"));
-            numeros.Add(new("Recebido no período", linhas.Sum(x => x.recebido), TipoDaColuna.Dinheiro, "balcão pela data do recebimento; convênio pelo retorno da guia"));
+            numeros.Add(new("Recebido dos atendimentos", linhas.Sum(x => x.recebido), TipoDaColuna.Dinheiro, "balcão pela data do recebimento; convênio pelo retorno da guia"));
+            // G23: o "Entrou" do Início, dos Indicadores e do Fluxo, pela mesma regra (BaseDeLeitura.EntrouNoPeriodo). O recebido
+            // dos atendimentos é a parte dele ligada a um atendimento; a diferença (conta a receber avulsa, outra receita) fica escrita.
+            if (acesso.VeDinheiro && !acesso.SoOProprio && p.ProfissionalId is null && p.Pagamento == PagamentoDoRelatorio.Todos)
+            {
+                var entrou = await Dados.SomarAsync(BaseDeLeitura.EntrouNoPeriodo(Dados.Ler<Movimento>(), p.Inicio, p.Fim).Select(m => m.Valor), ct).ConfigureAwait(false);
+                var foraDosAtendimentos = entrou - linhas.Sum(x => x.recebido);
+                numeros.Add(new("Entrou na clínica", entrou, TipoDaColuna.Dinheiro, foraDosAtendimentos > 0
+                    ? $"{Dinheiro(foraDosAtendimentos)} não vieram de atendimento"
+                    : "tudo veio de atendimento"));
+            }
             var semConta = linhas.Sum(x => x.semConta);
             if (semConta > 0)
             {
@@ -611,6 +621,8 @@ public sealed class CentralDeRelatorios(
     private static object?[] Linha(params object?[] celulas) => celulas;
 
     private static List<ColunaDoRelatorio> Colunas(params (string Rotulo, TipoDaColuna Tipo)[] colunas) => colunas.Select(c => new ColunaDoRelatorio(c.Rotulo, c.Tipo)).ToList();
+
+    private static string Dinheiro(decimal v) => "R$ " + v.ToString("N2", PtBr);
 
     private static string Quantos(int n, string um, string varios) => $"{n.ToString("N0", PtBr)} {(n == 1 ? um : varios)}";
 

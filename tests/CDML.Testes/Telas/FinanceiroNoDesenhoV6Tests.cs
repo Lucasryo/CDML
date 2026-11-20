@@ -192,7 +192,7 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
         t.FindAll("[data-conferencia] .cartao, [data-meses-fechados] .cartao").Should().BeEmpty("lista com fio, sem cartão em volta");
         t.FindAll("[data-conferencia] li[data-item=pendente]").Should().NotBeEmpty();
         t.FindAll("[data-conferencia] li[data-item=pendente] a").Should().OnlyContain(a => a.TextContent == "Resolver" && a.ClassList.Contains("botao--texto"));
-        t.FindAll("[data-meses-fechados] table.tabela thead th").Select(h => h.TextContent).Should().Equal("Mês", "Fechado por", "Quando", "Pacote");
+        t.FindAll("[data-meses-fechados] table.tabela thead th").Select(h => h.TextContent).Should().Equal("Mês", "Situação", "Por", "Quando", "Pacote");
     }
 
     [Fact]

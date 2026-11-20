@@ -83,6 +83,7 @@ public static class Rotulos
         TipoDeMovimentoDeCaixa.Suprimento => "Suprimento",
         TipoDeMovimentoDeCaixa.Sangria => "Sangria",
         TipoDeMovimentoDeCaixa.Pagamento => "Pagamento",
+        TipoDeMovimentoDeCaixa.DiferencaDeCaixa => "Diferença de caixa",
         _ => "Fechamento"
     };
 }

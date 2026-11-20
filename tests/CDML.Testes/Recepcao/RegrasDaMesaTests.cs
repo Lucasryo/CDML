@@ -155,4 +155,23 @@ public class RegrasDaMesaTests
         var deFora = () => i.Afetado(Guid.NewGuid());
         deFora.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("afetados");
     }
+
+    [Fact]
+    public void R7_atraso_conta_do_primeiro_paciente_pendente_e_nao_do_inicio_do_turno()
+    {
+        // Decidido em 19/11: turno às 8h e 1º paciente às 10h30. Às 10h não está atrasado; às 10h50, "atrasado 20 min".
+        var oito = new TimeOnly(8, 0);
+        var dezEMeia = new TimeOnly(10, 30);
+        var referencia = RegrasDaPresenca.ReferenciaDoAtraso(oito, [dezEMeia, new TimeOnly(11, 0)], semHorarioEsperando: false);
+
+        referencia.Should().Be(dezEMeia);
+        RegrasDaPresenca.Situacao(referencia, [], [], As(10, 0), 0).Estado.Should().Be(EstadoDoProfissional.AindaNaoChegou);
+        var atrasado = RegrasDaPresenca.Situacao(referencia, [], [], As(10, 50), 0);
+        (atrasado.Estado, atrasado.Minutos).Should().Be((EstadoDoProfissional.Atrasado, 20));
+
+        RegrasDaPresenca.ReferenciaDoAtraso(oito, [new TimeOnly(7, 30)], false).Should().Be(oito, "nunca antes do início do dia");
+        RegrasDaPresenca.ReferenciaDoAtraso(oito, [dezEMeia], semHorarioEsperando: true).Should().Be(oito, "quem chegou sem horário espera desde já");
+        RegrasDaPresenca.ReferenciaDoAtraso(oito, [], false).Should().Be(oito, "sem paciente pendente, a Situacao não acusa atraso (temPacientes)");
+        RegrasDaPresenca.ReferenciaDoAtraso(null, [dezEMeia], false).Should().BeNull();
+    }
 }

@@ -75,17 +75,18 @@
             <div class="tabela-caixa"><div class="tabela-rolagem">
                 <table class="tabela tabela--clicavel" data-profissionais>
                     <caption class="so-leitor">Repasse de cada profissional em @NomeDoMes</caption>
-                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos</th><th scope="col" class="num">Particular</th><th scope="col" class="num">Convênio</th><th scope="col" class="num">Repasse</th><th scope="col">Situação</th></tr></thead>
+                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos</th><th scope="col" class="num">Repasse do particular</th><th scope="col" class="num">Repasse do convênio</th><th scope="col" class="num">Repasse total</th><th scope="col">Situação</th></tr></thead>
                     <tbody>
                         @foreach (var p in visiveis)
                         {
-                            <tr @key="p.ProfissionalId" data-linha-profissional="@p.Nome">
-                                <td><button type="button" class="link-linha" data-profissional="@p.Nome" @onclick="() => EscolherAsync(p.ProfissionalId)">
+                            @* G21: a linha inteira abre o detalhe (o botão do nome continua sendo o caminho do teclado). *@
+                            <tr @key="p.ProfissionalId" data-linha-profissional="@p.Nome" @onclick="() => EscolherAsync(p.ProfissionalId)">
+                                <td><button type="button" class="link-linha" data-profissional="@p.Nome" @onclick="() => EscolherAsync(p.ProfissionalId)" @onclick:stopPropagation="true">
                                     <span class="pessoa"><span class="iniciais" aria-hidden="true">@Iniciais(p.Nome)</span><Celula Sub="@p.Especialidade"><span class="forte">@p.Nome</span></Celula></span></button></td>
-                                <td class="num">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
-                                <td class="num"><Valor Quantia="p.DoParticular" /></td>
-                                <td class="num"><Valor Quantia="p.DoConvenio" /></td>
-                                <td class="num forte"><Valor Quantia="p.Valor" /></td>
+                                <td class="num" data-rotulo="Atendimentos">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
+                                <td class="num" data-rotulo="Particular"><Valor Quantia="p.DoParticular" /></td>
+                                <td class="num" data-rotulo="Convênio"><Valor Quantia="p.DoConvenio" /></td>
+                                <td class="num forte" data-rotulo="Repasse"><Valor Quantia="p.Valor" /></td>
                                 <td><Selo Texto="@RotuloDaSituacao(p.Situacao)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.GuiasSemRegra > 0) {<span class="t-12 suave"> · @Formato.Quantos(p.GuiasSemRegra, "guia sem regra", "guias sem regra")</span>}</td>
                             </tr>
                         }
@@ -151,8 +152,8 @@ else
                     var d = _detalhe.Dado!;
                     <div class="linha g-8 entre"><p class="suave" data-regra>@d.RegraEmFrase</p><Selo Texto="@RotuloDaSituacao(d.Situacao)" Tipo="@TipoDoSelo(d.Situacao)" /></div>
                     <FaixaDeIndicadores Colunas="4" Rotulo="Números do repasse do profissional">
-                        <Indicador Rotulo="Particular" Indice="0" Apoio="@Formato.Quantos(d.Producao.Count(l => l.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote), "atendimento", "atendimentos")"><span data-total-particular><Valor Quantia="d.TotalDoParticular" /></span></Indicador>
-                        <Indicador Rotulo="Convênio" Indice="1" Apoio="@Formato.Quantos(d.Origens.Sum(o => o.Guias), "guia", "guias")"><span data-total-convenio><Valor Quantia="d.TotalDoConvenio" /></span></Indicador>
+                        <Indicador Rotulo="Repasse do particular" Indice="0" Apoio="@ApoioDoParticular(d)"><span data-total-particular><Valor Quantia="d.TotalDoParticular" /></span></Indicador>
+                        <Indicador Rotulo="Repasse do convênio" Indice="1" Apoio="@Formato.Quantos(d.Origens.Sum(o => o.Guias), "guia", "guias")"><span data-total-convenio><Valor Quantia="d.TotalDoConvenio" /></span></Indicador>
                         <Indicador Rotulo="Ajustes e abatimentos" Indice="2"><Valor Quantia="d.TotalDeAjustes" /></Indicador>
                         <Indicador Rotulo="Repasse" Indice="3"><span class="forte" data-total><Valor Quantia="d.Total" /></span></Indicador>
                     </FaixaDeIndicadores>
@@ -364,6 +365,13 @@ else
 </Flutuante>
 
 @code {
+    /// <summary>G21: o repasse do particular com o que foi produzido, para não ler a parte do profissional como a produção.</summary>
+    private static string ApoioDoParticular(PreviaDoRepasse d)
+    {
+        var linhas = d.Producao.Where(l => l.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote).ToList();
+        return $"sobre {Formato.Dinheiro(linhas.Sum(l => l.ValorBase))} produzidos";
+    }
+
     private const string AbaMes = "mes";
     private const string AbaRegras = "regras";
     private static readonly IReadOnlyList<Opcao> Tipos = [new(nameof(TipoDeRepasse.Percentual), "Percentual"), new(nameof(TipoDeRepasse.ValorFixo), "Valor fixo por procedimento")];

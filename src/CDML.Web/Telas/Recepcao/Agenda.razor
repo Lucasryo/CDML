@@ -86,6 +86,15 @@
             <ReceberNoBalcao AgendamentoId="@cobE.AgendamentoId" Paciente="@fe.Paciente" Embutido="true" RotuloDaAcao="@(t => $"Receber {t}")"
                              RotuloDoCancelar="Receber na chegada" OnRecebido="RecebidoAoMarcarAsync" OnFechar="() => _form = null" />
         }
+        else if (_form is { AReceber: { Pacote: { } pacote } } fp)
+        {
+            @* B55: coberto por pacote ativo. Não cobra ao marcar: a sessão baixa no atendimento; o lugar do valor diz o pacote. *@
+            <div class="pilha g-16" data-confirmacao-do-agendar data-coberto-por-pacote>
+                <Aviso Tipo="sucesso" data-agendado>@fp.Confirmacao</Aviso>
+                <dl class="dados"><dt>@fp.AReceber!.Referente</dt><dd data-pacote-do-agendar><Selo Texto="@pacote" Tipo="sucesso" /></dd></dl>
+                <p class="t-12 suave">Nada a receber: a sessão sai do pacote no atendimento.</p>
+            </div>
+        }
         else if (_form is { AReceber: { } cob } fc)
         {
             @* Rodada v13 (dono): o particular paga ao marcar ou na chegada. Marcado, o pop-out não fecha: confirma e oferece receber. *@
@@ -216,6 +225,10 @@
         else if (_form is { Recebendo: true })
         {
             @* o pé vem do recebimento embutido *@
+        }
+        else if (_form is { AReceber: { Pacote: not null } })
+        {
+            <Botao Tipo="principal" OnClick="() => _form = null" data-acao="fechar-confirmacao">Concluir</Botao>
         }
         else if (_form is { AReceber: { Impedimento: not null } })
         {
@@ -606,7 +619,7 @@
             case "agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, false); break;
             case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
             // A Primeira configuração (passo "Grade da agenda") leva direto à grade dos profissionais.
-            case "grade" when Usuario.Pode(P.ConfigurarAgenda): AbrirGrade(null); break;
+            case "grade" when Usuario.Pode(P.ConfigurarAgenda): await AbrirGrade(null); break;
             case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } b) await AbrirRemarcarAsync(b.Agendamento);
                 break;
@@ -793,7 +806,7 @@
     /// </remarks>
     private List<AcaoDoMenu> AcoesDeConfigurar() =>
     [
-        new("Grade dos profissionais", () => { AbrirGrade(null); return InvokeAsync(StateHasChanged); }, Chave: "grade"),
+        new("Grade dos profissionais", async () => { await AbrirGrade(null); await InvokeAsync(StateHasChanged); }, Chave: "grade"),
         .. Usuario.Pode(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar)
             ? [new AcaoDoMenu("Tipos de atendimento e especialidades", () => { Nav.NavigateTo("configuracao/especialidades?aba=clinica"); return Task.CompletedTask; }, Chave: "tipos")]
             : Array.Empty<AcaoDoMenu>(),
@@ -1636,6 +1649,8 @@
         {
             var c = await Balcao.CobrancaAsync(agendamentoId);
             // Caixa fechado não esconde a confirmação (B42): ela mostra o valor, diz para abrir o caixa e oferece receber na chegada.
+            // B55: coberto por pacote ativo, a confirmação mostra o pacote (e não cobra).
+            if (c is { Pacote: not null }) return c;
             return c is { Comprovante: null, ValorSugerido: > 0m } && (c.Impedimento is null || c.Impedimento == ServicoDoBalcao.FraseDoCaixaFechado) ? c : null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1968,13 +1983,15 @@
 
     // ───────────── Grade e bloqueio ─────────────
 
-    private void AbrirGrade(Guid? profissional)
+    private async Task AbrirGrade(Guid? profissional)
     {
         _aberto = null;
         _rGrade = null;
         _grade = new FormularioDaGrade();
-        _ = CarregarUsuariosAsync();
         CarregarGrade(profissional ?? _filtro ?? _profissionais.Dado?.FirstOrDefault()?.ProfissionalId);
+        // B44: a lista de usuários era lida "solta" (_ = …), em paralelo com o que a tela ainda lia depois de salvar a grade anterior,
+        // no mesmo DbContext do circuito (lição: nada de leituras em paralelo). Agora espera a vez.
+        await CarregarUsuariosAsync();
     }
 
     private async Task CarregarUsuariosAsync()

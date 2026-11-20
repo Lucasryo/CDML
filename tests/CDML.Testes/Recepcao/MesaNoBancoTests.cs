@@ -76,7 +76,8 @@ public class MesaNoBancoTests
         var mesa = a.Servico<IServicoDaMesa>();
 
         var antes = (await mesa.MesaAsync(Hoje)).Profissionais.Single(p => p.ProfissionalId == c.Livia);
-        (antes.Situacao.Estado, antes.Situacao.Minutos, antes.Comeca).Should().Be((EstadoDoProfissional.Atrasado, 120, new TimeOnly(8, 0)), "às 10h, duas horas depois do turno, sem aviso");
+        // R7 (decidido em 19/11): o atraso conta do 1º paciente pendente (10h30), não do turno (8h). Às 10h ninguém espera por ela.
+        (antes.Situacao.Estado, antes.Situacao.Minutos, antes.Comeca).Should().Be((EstadoDoProfissional.AindaNaoChegou, (int?)null, new TimeOnly(8, 0)), "às 10h, o 1º paciente é às 10h30");
         (antes.Ocupacao.Horarios, antes.Ocupacao.Marcados, antes.AChegar).Should().Be((18, 3, 3));
 
         var previsao = await mesa.PreverImprevistoAsync(new DadosDoImprevisto(c.Livia, TipoDeImprevisto.Atraso, 45, null, null, false));

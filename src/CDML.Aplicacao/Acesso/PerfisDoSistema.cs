@@ -40,8 +40,9 @@ public static class ClassificacaoDasPermissoes
     {
         PermissoesDasIntegracoes.Configurar,
         PermissoesDaCobranca.ConfigurarRegua,
-        // Ver o prontuário de todos os profissionais (19/11/2026): LGPD, do Master; ele pode dar a uma pessoa.
-        Consultorio.PermissoesDoConsultorio.VerTodos,
+        // Ver o consultório de todos (Consultorio.VerTodos) saiu daqui em 19/11/2026 (decisão do dono): a gestão (Master e
+        // Gerente) vê o consultório inteiro, só leitura, e NUNCA assina como profissional (GestaoNaoAssina). Ligar usuário a
+        // profissional continua só do Master.
     };
 
     public static NaturezaDaPermissao Natureza(string codigo)
@@ -94,6 +95,8 @@ public static class PerfisDoSistema
     [
         new("Ajuste.2026-11-15.GerenteConfiguraOFinanceiro", PerfilDePartida.Gerente, PermissoesDoFinanceiro.Configurar,
             "O Gerente passa a configurar o financeiro (decisão do dono, 15/11/2026)."),
+        new("Ajuste.2026-11-19.GerenteVeOConsultorio", PerfilDePartida.Gerente, Consultorio.PermissoesDoConsultorio.VerTodos,
+            "O Gerente vê o consultório de todos, só leitura, sem assinar (decisão do dono, 19/11/2026; B49)."),
     ];
 
     /// <summary>

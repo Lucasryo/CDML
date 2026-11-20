@@ -16,7 +16,7 @@
    Uma ação principal: Registrar recebimento. Um pop-out aberto por vez. *@
 
 <PageTitle>Início · CDML</PageTitle>
-<header class="painel-cab">
+<header class="painel-cab" data-tela-fin="inicio">
     <div class="painel-cab__titulo">
         <div class="linha g-8">
             <h1>Início</h1>
@@ -26,7 +26,7 @@
     </div>
     <div class="linha g-8">
         <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do painel" Seletor="true" />
-        <div class="ancora">
+        <div class="ancora acao-do-polegar">
             <Botao Tipo="principal" Icone="receber" OnClick="AbrirRegistrarAsync" data-acao="registrar-topo">Registrar recebimento</Botao>
             @if (_aberto == "registrar" && _emAberto is not null)
             {
