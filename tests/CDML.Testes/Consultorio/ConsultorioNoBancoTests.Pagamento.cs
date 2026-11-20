@@ -10,66 +10,63 @@ using Microsoft.EntityFrameworkCore;
 namespace CDML.Testes.Consultorio;
 
 /// <summary>
-/// A trava do pagamento do particular (rodada v13, decisão do dono: paga ao marcar ou na chegada, nunca depois): Chamar e Iniciar
-/// recusam com "Falta receber R$ X na recepção." até pagar, salvo "Liberar sem pagamento" (motivo e trilha). A porta do balcão
-/// (quanto falta) é do Financeiro; aqui ela é falsa.
+/// Decisão do dono (20/11/2026): o médico nunca é travado por pagamento (cobrar e registrar como pagou é da recepção) e não depende
+/// da recepção marcar "Chegou": o Chamar e o Atender do consultório registram a chegada, com a trilha "pelo profissional". Master e
+/// Gerente continuam sem atender (GestaoNaoAssina).
 /// </summary>
 public partial class ConsultorioNoBancoTests
 {
-    private sealed class FaltaReceber(decimal? falta) : IPagamentoDoAtendimento
+    private static async Task<Guid> MarcadoAsync(Cenario c, int hora, Guid? convenio = null)
     {
-        public Task<decimal?> FaltaReceberParaEntrarAsync(Guid agendamentoId, CancellationToken ct = default) => Task.FromResult(falta);
-    }
-
-    private static ServicoDoConsultorio AtosComPagamento(AmbienteComBanco a, IPagamentoDoAtendimento pagamento) =>
-        new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, a.Arquivos, new CobrancaPelaTabelaDoParticular(), pagamento: pagamento);
-
-    [FatoComBanco]
-    public async Task Particular_que_nao_pagou_nao_e_chamado_nem_atendido_ate_pagar_ou_ser_liberado_com_motivo()
-    {
-        var c = await CenarioAsync();
-        await using var a = c.A;
-        var ag = await ChegouAsync(c, 14);
-        var falta = new FaltaReceber(180m);
-
-        Dra(c);
-        var chamar = await AtosComPagamento(a, falta).ChamarAsync(ag, null);
-        (chamar.Sucesso, chamar.Campo, chamar.Mensagem).Should().Be((false, "pagamento", "Falta receber R$ 180,00 na recepção."));
-        var iniciar = await AtosComPagamento(a, falta).IniciarAsync(ag);
-        (iniciar.Sucesso, iniciar.Campo).Should().Be((false, "pagamento"), "a mesma trava em todas as portas");
-
-        // A recepção também não chama nem inicia (as portas da recepção).
         Recepcao(c);
-        var fila = new ServicoDaFila(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, a.Servico<CDML.Aplicacao.Portas.ICalendarioDeDiasUteis>(), falta);
-        (await fila.ChamarAsync(ag, null)).Campo.Should().Be("pagamento");
-        var atendimento = new ServicoDoAtendimento(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, a.Servico<CDML.Aplicacao.Portas.ICalendarioDeDiasUteis>(), falta);
-        (await atendimento.IniciarAtendimentoAsync(ag)).Campo.Should().Be("pagamento");
-
-        // Liberar sem pagamento: só com a permissão e com motivo; fica na trilha.
-        (await atendimento.LiberarSemPagamentoAsync(ag, "Paga na saída")).Sucesso.Should().BeFalse("a recepção de partida não libera");
-        a.Usuario.Entrar("Gerente Exemplo", [.. DaRecepcao, PermissoesDaRecepcao.LiberarSemPagamento], Guid.NewGuid());
-        (await atendimento.LiberarSemPagamentoAsync(ag, " ")).Campo.Should().Be("motivo");
-        (await atendimento.LiberarSemPagamentoAsync(ag, "Paga na saída: combinado com a gerência")).Sucesso.Should().BeTrue();
-        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "recepcao.liberado-sem-pagamento" && r.EntidadeId == ag)).Should().Be(1);
-
-        Dra(c);
-        (await AtosComPagamento(a, falta).IniciarAsync(ag)).Sucesso.Should().BeTrue("liberado, o médico atende");
+        var marcado = await c.A.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(hora, 0), TipoDeAgendamento.Consulta, convenio));
+        marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
+        return marcado.Valor!.AgendamentoId;
     }
 
     [FatoComBanco]
-    public async Task Convenio_e_particular_sem_nada_a_receber_entram_sem_trava()
+    public async Task O_Atender_do_medico_registra_a_chegada_do_particular_que_ainda_nao_pagou_e_nao_trava()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
-        var convenio = await ChegouAsync(c, 15, c.Convenio);
-        Dra(c);
-        var aberto = await AtosComPagamento(a, new FaltaReceber(180m)).IniciarAsync(convenio);
-        aberto.Sucesso.Should().BeTrue("convênio não paga no balcão");
-        (await Atos(a).FinalizarAsync(aberto.Valor, Evolucao())).Sucesso.Should().BeTrue("um atendimento por vez (B22)");
+        var ag = await MarcadoAsync(c, 14);
 
-        var pago = await ChegouAsync(c, 16);
         Dra(c);
-        (await AtosComPagamento(a, new FaltaReceber(null)).IniciarAsync(pago)).Sucesso.Should().BeTrue("já pago (ou pacote, retorno no prazo): nada a receber");
+        var iniciado = await Atos(a).IniciarAsync(ag);
+        iniciado.Sucesso.Should().BeTrue(iniciado.Mensagem);
+        var agendamento = await a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == ag);
+        (agendamento.Situacao, agendamento.ChegadaPorNome).Should().Be((SituacaoDoAgendamento.EmAtendimento, "Dra. Ana Exemplo"));
+        agendamento.ChegouEm.Should().NotBeNull();
+        (await a.Banco().Set<RegistroDeAuditoria>().Where(r => r.Acao == "recepcao.chegada" && r.EntidadeId == ag).Select(r => r.Resumo).SingleAsync())
+            .Should().StartWith("Chegada registrada pelo profissional");
+    }
+
+    [FatoComBanco]
+    public async Task O_Chamar_do_medico_registra_a_chegada_do_convenio_e_a_recepcao_chama_sem_trava_de_pagamento()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var convenio = await MarcadoAsync(c, 15, c.Convenio);
+        Dra(c);
+        var chamada = await Atos(a).ChamarAsync(convenio, null);
+        chamada.Sucesso.Should().BeTrue(chamada.Mensagem);
+        (await a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == convenio)).Situacao.Should().Be(SituacaoDoAgendamento.Chegou);
+
+        // A recepção também chama o particular que chegou sem pagar: a cobrança fica com ela, sem travar o atendimento.
+        var particular = await ChegouAsync(c, 16);
+        var fila = new ServicoDaFila(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, a.Servico<CDML.Aplicacao.Portas.ICalendarioDeDiasUteis>());
+        (await fila.ChamarAsync(particular, c.Sala)).Sucesso.Should().BeTrue();
+    }
+
+    [FatoComBanco]
+    public async Task Master_nao_atende_nem_registra_a_chegada()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await MarcadoAsync(c, 14);
+        a.Usuario.Entrar("Master Exemplo", [.. DoProfissional, PermissoesDoConsultorio.VerTodos], Guid.NewGuid());
+        (await Atos(a).IniciarAsync(ag)).Mensagem.Should().Be(BaseDoConsultorio.FraseSemProfissional);
+        (await a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == ag)).Situacao.Should().Be(SituacaoDoAgendamento.Agendado, "nada mudou");
     }
 
     [FatoComBanco]

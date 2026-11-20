@@ -376,20 +376,6 @@
 
 <ReceberNoBalcao AgendamentoId="@_recebendo?.AgendamentoId" Paciente="@_recebendo?.Paciente" OnFechar="() => _recebendo = null" OnRecebido="CarregarAsync" />
 
-@* "Liberar sem pagamento" (rodada v13): pergunta só o motivo, que fica na trilha. *@
-<Flutuante Aberto="_liberando is not null" OnFechar="() => _liberando = null" Id="liberar-sem-pagamento" Tipo="modal modal--dialogo" Titulo="Liberar sem pagamento"
-           Subtitulo="@(_liberando is { } lb ? $"{lb.Paciente} pode ser chamado e atendido sem ter pago." : null)">
-    <ChildContent>
-        @if (_rLiberacao is { Ok: false, Erros.Count: 0 } rl) {<Aviso Tipo="erro" data-recusa>@rl.Mensagem</Aviso>}
-        @if (_rLiberacao?.Erro("Pagamento") is { } ep) {<Aviso Tipo="erro" data-recusa>@ep</Aviso>}
-        <CampoTexto Rotulo="Motivo" Id="lp-motivo" Valor="@_motivoDaLiberacao" ValorChanged="v => _motivoDaLiberacao = v" Maximo="300"
-                    Exemplo="Paga na saída: combinado com a gerência" Erro="@_rLiberacao?.Erro("Motivo")" data-foco />
-    </ChildContent>
-    <Rodape>
-        <Botao OnClick="() => _liberando = null">Voltar</Botao>
-        <Botao Tipo="principal" OnClick="LiberarSemPagamentoAsync" RotuloAoGravar="Liberando…" data-acao="confirmar-liberacao">Liberar</Botao>
-    </Rodape>
-</Flutuante>
 
 @code {
     private const string Particular = "particular";
@@ -771,8 +757,6 @@
                 if (chamar && a.ChamadoEm is not null) yield return new("chamar", "Chamar de novo", "secundario", Cb(() => AgirAsync(a, () => Fila.ChamarAsync(a.AgendamentoId, _sala), null, null)));
                 if (chegada) yield return new("atendido", "Marcar atendido", "texto", Cb(() => AgirAsync(a, () => Servico.MarcarAtendidoAsync(a.AgendamentoId), null, "atendidos")));
                 if (chegada) yield return new("prioridade", "Corrigir prioridade", "texto", Cb(() => { AbrirPrioridade(a); return Task.CompletedTask; }));
-                // Rodada v13: o particular a receber só é chamado depois de pagar; a gerência pode liberar, com motivo.
-                if (a.AReceber && Usuario.Pode(P.LiberarSemPagamento)) yield return new("liberar", "Liberar sem pagamento…", "texto", Cb(() => { _liberando = a; _motivoDaLiberacao = null; _rLiberacao = null; return Task.CompletedTask; }));
                 if (chegada) yield return new("declaracao", "Declaração de comparecimento", "texto", default, $"recepcao/declaracao/{a.AgendamentoId}");
                 break;
             case SituacaoDoAgendamento.EmAtendimento:
@@ -812,20 +796,6 @@
         var aberto = _escolhido == a.AgendamentoId;
         return r.Erros.Where(e => !(aberto && (CamposDaConferencia.Contains(e.Key) || (e.Key.Equals("Sala", StringComparison.OrdinalIgnoreCase) && _salas.Count > 0))))
             .Select(e => e.Value).FirstOrDefault();
-    }
-
-    private AgendamentoNaTela? _liberando;
-    private string? _motivoDaLiberacao;
-    private ResultadoDaAcao? _rLiberacao;
-
-    private async Task LiberarSemPagamentoAsync()
-    {
-        if (_liberando is not { } a) return;
-        _rLiberacao = await Servico.LiberarSemPagamentoAsync(a.AgendamentoId, _motivoDaLiberacao);
-        if (!_rLiberacao.Ok) return;
-        Notificacoes.Sucesso($"{_rLiberacao.Mensagem} {a.Paciente}.");
-        _liberando = null;
-        await CarregarAsync();
     }
 
     /// <summary>Nenhum profissional atende por ordem de chegada (Salas e painel): a chegada sem horário não tem para quem ir.</summary>
