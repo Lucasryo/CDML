@@ -112,7 +112,9 @@ public class MigracaoTests
         try
         {
             var conexao = new NpgsqlConnectionStringBuilder(baseConexao) { Database = nome, Pooling = false }.ConnectionString;
-            await using (var banco = new BancoCdml(new DbContextOptionsBuilder<BancoCdml>().UseNpgsql(conexao).Options))
+            // CI (20/11): no runner de 2 núcleos, com a suíte em paralelo, um passo da migração passava dos 30 s padrão do comando
+            // ("Timeout during reading attempt"). O teste prova que as migrações sobem, não quanto tempo levam.
+            await using (var banco = new BancoCdml(new DbContextOptionsBuilder<BancoCdml>().UseNpgsql(conexao, o => o.CommandTimeout(300)).Options))
             {
                 await banco.Database.MigrateAsync();
                 (await banco.Database.GetPendingMigrationsAsync()).Should().BeEmpty();
