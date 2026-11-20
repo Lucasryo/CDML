@@ -2,6 +2,7 @@
 @layout LayoutDoPortal
 @attribute [AllowAnonymous]
 @inherits PaginaDoPortal
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @* As consultas do paciente (as marcadas primeiro) e o "Marcar consulta": profissional → dia → horário livre → confirmar.
    Particular paga ao marcar (PIX) ou na chegada (decisão do dono, 19/11/2026). *@
@@ -21,6 +22,8 @@
     </section>
 }
 
+@if (_marcarLigado)
+{
 <section class="portal__cartao" id="marcar" aria-labelledby="pc-marcar">
     <h2 id="pc-marcar">Marcar consulta</h2>
     @if (_erroMarcar is { } em) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-marcar>@em</p>}
@@ -73,6 +76,7 @@
         }
     }
 </section>
+}
 
 <section aria-labelledby="pc-lista">
     <h2 id="pc-lista" class="portal__subtitulo">Minhas consultas</h2>
@@ -133,6 +137,9 @@
     protected override async Task CarregarAsync(SessaoDoPortal sessao)
     {
         _hoje = Relogio.Hoje;
+        // Configuração › Recursos: "Marcar pelo portal" desligado tira o cartão de marcar (e recusa o envio).
+        try { _marcarLigado = await Recursos.EstaLigadoParaAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.MarcarPeloPortal, null, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: leitura do recurso de marcar falhou"); }
         LerDiaDoEndereco();
         try { _profissionais = await Portal.ProfissionaisAsync(Http.RequestAborted); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: profissionais não lidos"); }
@@ -152,8 +159,11 @@
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: consultas não lidas"); _consultas = null; }
     }
 
+    private bool _marcarLigado = true;
+
     private async Task MarcarAsync()
     {
+        if (!_marcarLigado) { _erroMarcar = "A marcação pelo portal está desligada pela clínica. Fale com a recepção."; return; }
         if (Sessao is not { } s || Pedido.Profissional is not { } prof || Pedido.Dia is not { } dia || !TimeOnly.TryParse(Pedido.Inicio, PtBr, out var inicio))
         {
             _erroMarcar = "Escolha o profissional, o dia e o horário.";

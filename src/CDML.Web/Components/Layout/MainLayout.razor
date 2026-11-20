@@ -125,7 +125,7 @@
     </nav>
     <div class="app__conteudo" inert="@_gaveta">
         <main class="pagina" id="conteudo">
-            @Body
+            @if (RotaDesligada) {<RecursoDesligado />} else {@Body}
         </main>
     </div>
     @* A barra de baixo do aplicativo (celular e tablet, abaixo de 1024; responsivo.md, "Moldura"): Início, os três primeiros
@@ -263,6 +263,7 @@
     {
         _recolhido = Servicos.GetService(typeof(IHttpContextAccessor)) is IHttpContextAccessor http
             && PreferenciaDoMenu.Ler(http.HttpContext?.Request.Cookies[PreferenciaDoMenu.Cookie]) == PreferenciaDoMenu.Recolhido;
+        await LerRecursosAsync();
         LerMenu(Nav.Uri);
         Nav.LocationChanged += Mudou;
         TituloDaTela.Mudou += TituloMudou;
@@ -272,8 +273,10 @@
     /// <summary>Relido a cada troca de tela: a permissão mudada pelo Master vale na próxima tela, também no menu.</summary>
     private void LerMenu(string endereco)
     {
-        _grupos = MenuDoSistema.VisiveisPara(Usuario);
+        // Configuração › Recursos: o item de recurso desligado sai do menu (e do Ctrl K e da barra de baixo, que leem daqui).
+        _grupos = RotasDosRecursos.SemDesligados(MenuDoSistema.VisiveisPara(Usuario), _desligados);
         var caminho = Nav.ToBaseRelativePath(endereco);
+        _caminho = caminho;
         var atual = MenuDoSistema.Do(caminho);
         // O médico abre a ficha pelo atendimento e não vê Recepção › Pacientes: a página fica marcada no Meu dia.
         if ((atual is null || !_grupos.Any(g => g.Itens.Contains(atual))) && caminho.StartsWith("pacientes/", StringComparison.Ordinal))
@@ -320,7 +323,23 @@
     {
         LerMenu(e.Location);
         _gaveta = false;   // trocou de tela: a gaveta do celular fecha
-        _ = InvokeAsync(async () => { await LerContagensAsync(); StateHasChanged(); });
+        _ = InvokeAsync(async () => { await LerRecursosAsync(); LerMenu(Nav.Uri); await LerContagensAsync(); StateHasChanged(); });
+    }
+
+    // ───── Configuração › Recursos: o que está desligado para quem está na tela (relido a cada troca de tela) ─────
+    private IReadOnlySet<string> _desligados = new HashSet<string>();
+    private string _caminho = string.Empty;
+
+    /// <summary>A rota da tela é de um recurso desligado: no lugar da tela, o aviso (sem erro).</summary>
+    private bool RotaDesligada => RotasDosRecursos.ChaveDa(_caminho) is { } c && _desligados.Contains(c);
+
+    private async Task LerRecursosAsync()
+    {
+        if (Servicos.GetService(typeof(CDML.Aplicacao.Recursos.IServicoDeRecursos)) is not CDML.Aplicacao.Recursos.IServicoDeRecursos recursos) return;
+        try { _desligados = await recursos.DesligadosAsync(); }
+#pragma warning disable CA1031 // sem a leitura, nada some: tudo continua ligado
+        catch (Exception ex) { Log.LogWarning(ex, "Moldura: leitura dos recursos falhou"); _desligados = new HashSet<string>(); }
+#pragma warning restore CA1031
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
