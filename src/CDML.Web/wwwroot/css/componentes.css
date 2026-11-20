@@ -406,6 +406,11 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .segmento[aria-selected="true"] .suave, .segmento[aria-current="page"] .suave { color: var(--cor-fundo); }
 /* v6: as visões de uma tela são abas sublinhadas, com a contagem ao lado. */
 .segmentado--abas { align-self: stretch; display: flex; gap: var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-borda); }
+/* Onda 5 (20/11): em toda largura a faixa de abas rola DENTRO dela quando não cabe (em 1024, com 8 abas e contagens, passava
+   8 px e a página rolava de lado). A borda do lado que tem mais esmaece (D005); a aba não encolhe. */
+.segmentado--abas { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.segmentado--abas::-webkit-scrollbar { display: none; }
+.segmentado--abas .segmento { flex: none; }
 .segmentado--abas .segmento { height: var(--controle-40); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--cor-texto-suave); font-weight: var(--peso-medio); gap: var(--esp-4); }
 .segmentado--abas .segmento:hover { color: var(--cor-texto); }
 .segmentado--abas .segmento[aria-selected="true"], .segmentado--abas .segmento[aria-current="page"] { background: transparent; color: var(--cor-texto); font-weight: var(--peso-forte); box-shadow: inset 0 calc(-1 * var(--indicador-ativo)) 0 var(--cor-acao); }
