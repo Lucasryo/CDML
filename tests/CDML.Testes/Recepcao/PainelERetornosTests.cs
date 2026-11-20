@@ -24,7 +24,18 @@ public sealed class RelogioDeManhaCedo : IRelogio
 /// </summary>
 public class PainelTrocaNaChamadaTests : ContextoDasTelas
 {
-    public PainelTrocaNaChamadaTests() => Services.AddSingleton<IRelogio, RelogioDeManhaCedo>();
+    public PainelTrocaNaChamadaTests()
+    {
+        Services.AddSingleton<IRelogio, RelogioDeManhaCedo>();
+    }
+
+    // Quem chama na prévia é a médica fictícia; o Master só vê o consultório (D042), mas é quem lê o painel da recepção.
+    private async Task<T> ComoProfissional<T>(Func<Task<T>> acao)
+    {
+        VerComoProfissional();
+        try { return await acao(); }
+        finally { VerComoMaster(); }
+    }
 
     [Fact]
     public async Task Chamar_pelo_consultorio_poe_o_paciente_no_topo_do_painel_mesmo_de_manha_cedo()
@@ -34,9 +45,9 @@ public class PainelTrocaNaChamadaTests : ContextoDasTelas
         var antes = await fila.PainelAsync();
         antes.Chamadas.Should().OnlyContain(c => c.Em <= new RelogioDeManhaCedo().Agora, "nenhuma chamada do painel fica depois de agora");
 
-        var linhas = (await consultorio.FilaAsync()).Linhas.Where(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando).ToList();
+        var linhas = (await ComoProfissional(() => consultorio.FilaAsync())).Linhas.Where(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando).ToList();
         linhas.Should().NotBeEmpty("a prévia tem paciente esperando a Dra. Lívia");
-        var r = await consultorio.ChamarAsync(linhas[0].AgendamentoId);
+        var r = await ComoProfissional(() => consultorio.ChamarAsync(linhas[0].AgendamentoId));
         r.Resultado.Ok.Should().BeTrue(r.Resultado.Mensagem);
 
         var depois = await fila.PainelAsync();
@@ -49,10 +60,10 @@ public class PainelTrocaNaChamadaTests : ContextoDasTelas
     {
         var consultorio = Services.GetRequiredService<IConsultorioNaTela>();
         var fila = Services.GetRequiredService<IFilaNaTela>();
-        var linha = (await consultorio.FilaAsync()).Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
-        (await consultorio.ChamarAsync(linha.AgendamentoId)).Resultado.Ok.Should().BeTrue();
+        var linha = (await ComoProfissional(() => consultorio.FilaAsync())).Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+        (await ComoProfissional(() => consultorio.ChamarAsync(linha.AgendamentoId))).Resultado.Ok.Should().BeTrue();
         var primeira = (await fila.PainelAsync()).Chamadas[0];
-        (await consultorio.ChamarAsync(linha.AgendamentoId)).Resultado.Ok.Should().BeTrue();
+        (await ComoProfissional(() => consultorio.ChamarAsync(linha.AgendamentoId))).Resultado.Ok.Should().BeTrue();
 
         // O relógio do teste está parado: as duas chamadas têm a mesma hora. O que importa é a rechamada ser chamada NOVA
         // (outro id): o painel a anuncia e toca de novo (ChamadasNovasDoPainel).

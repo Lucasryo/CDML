@@ -20,6 +20,8 @@ namespace CDML.Testes.Consultorio.v8;
 /// </summary>
 public class DocumentosTelaTests : ContextoDasTelas
 {
+    public DocumentosTelaTests() => VerComoProfissional(); // quem atende na prévia é a médica fictícia; o Master só vê (D042)
+
     private IRenderedComponent<T> Abrir<T>(Func<IRenderedComponent<T>, bool> pronto, Action<ComponentParameterCollectionBuilder<T>>? parametros = null)
         where T : IComponent
     {
