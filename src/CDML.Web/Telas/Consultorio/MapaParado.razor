@@ -1,0 +1,43 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@* O corpo de frente em imagem parada, com um ponto por região: numerado e na cor do estado quando avaliada, neutro quando não.
+   Serve à folha A4 (o exame físico por região) e ao mapa sem WebGL ou com "reduzir movimento". As posições são as do corpo na
+   imagem (corpo-3d-parado.png, 708×1254), em porcentagem. *@
+<div class="mapa-parado @Classe" data-mapa-parado>
+    <img src="mapa3d/corpo-3d-parado.png" alt="@Descricao" />
+    @foreach (var r in RegioesDoCorpo.Todas)
+    {
+        var (x, y) = Posicoes[r.Chave];
+        var i = IndiceDe(r.Chave);
+        <span class="mapa-parado__ponto regiao-ponto--@MapaDoCorpo.Classe(i >= 0 ? Achados[i].Estado : null)" style="--x: @(x)%; --y: @(y)%"
+              aria-hidden="true" data-ponto="@r.Chave">@(i >= 0 ? (i + 1).ToString(Formato.PtBr) : null)</span>
+    }
+</div>
+
+@code {
+    /// <summary>Os achados na ordem do corpo: o número do ponto é a posição na lista (1, 2, 3…), o mesmo da lista da folha.</summary>
+    [Parameter] public IReadOnlyList<AchadoPorRegiaoNaTela> Achados { get; set; } = [];
+
+    [Parameter] public string? Classe { get; set; }
+
+    private static readonly IReadOnlyDictionary<string, (string X, string Y)> Posicoes = new Dictionary<string, (string, string)>
+    {
+        ["cerebro"] = ("50", "6.7"), ["carotidas"] = ("49.7", "13.2"), ["coracao"] = ("52.4", "26.3"), ["pulmoes"] = ("43.1", "29.2"),
+        ["figado"] = ("48.9", "34"), ["estomago"] = ("54.4", "34.4"), ["rins"] = ("50.1", "38.9"), ["intestinos"] = ("49.4", "45.9"),
+        ["pelve"] = ("49.7", "52.5"), ["pele"] = ("66.4", "22.3"),
+    };
+
+    private int IndiceDe(string chave)
+    {
+        for (var i = 0; i < Achados.Count; i++)
+        {
+            if (Achados[i].Regiao == chave) return i;
+        }
+
+        return -1;
+    }
+
+    private string Descricao => Achados.Count == 0
+        ? "Corpo de frente, sem região avaliada"
+        : $"Corpo de frente com {Achados.Count} {(Achados.Count == 1 ? "região avaliada" : "regiões avaliadas")}, numeradas como na lista";
+}

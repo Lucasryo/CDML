@@ -169,6 +169,13 @@ public sealed record AtendimentoFinalizado(Guid AtendimentoId, DateTimeOffset Fi
         ?? (GuiaPendente is not null ? "Atendimento finalizado. A guia do convênio segue com o faturamento: você não precisa fazer mais nada." : "Atendimento finalizado.");
 }
 
+/// <summary>"Avaliar esta região" no mapa do corpo: o achado, o lado (quando a região tem), o estado e a conduta (opcional).</summary>
+public sealed record AvaliacaoDaRegiao(string Regiao, string? Achado, CDML.Dominio.Consultorio.LadoDoCorpo? Lado, CDML.Dominio.Consultorio.EstadoDaRegiao? Estado, string? Conduta = null);
+
+/// <summary>Um achado por região, como a tela e a folha mostram (o nome e a ordem vêm do catálogo das regiões).</summary>
+public sealed record AchadoPorRegiaoNaTela(Guid Id, string Regiao, string Nome, int Ordem, string Achado, CDML.Dominio.Consultorio.LadoDoCorpo? Lado,
+    CDML.Dominio.Consultorio.EstadoDaRegiao Estado, string? Conduta, string Autor, DateTimeOffset Em);
+
 /// <summary>Um atendimento aberto na tela do consultório, com tudo o que foi registrado nele.</summary>
 public sealed record AtendimentoNaTela(
     Guid Id,
@@ -197,8 +204,12 @@ public sealed record AtendimentoNaTela(
     IReadOnlyList<PedidoDeExameNaTela> Exames,
     IReadOnlyList<AnexoNaTela> Anexos,
     bool PodeEditar,
-    IReadOnlyList<string>? Condicoes = null)
+    IReadOnlyList<string>? Condicoes = null,
+    IReadOnlyList<AchadoPorRegiaoNaTela>? Achados = null)
 {
+    /// <summary>O exame físico por região (mapa do corpo), na ordem do corpo. Vazio quando nada foi avaliado.</summary>
+    public IReadOnlyList<AchadoPorRegiaoNaTela> ExamePorRegiao => Achados ?? [];
+
     /// <summary>Depois de finalizada, a evolução não muda: a correção entra como adendo.</summary>
     public bool Finalizado => Situacao == SituacaoDoAtendimentoClinico.Finalizado;
 }
@@ -287,6 +298,12 @@ public interface IServicoDoConsultorio
     Task<Resultado<DeclaracaoDeComparecimento>> EmitirDeclaracaoAsync(Guid atendimentoId, CancellationToken ct = default);
 
     Task<Resultado<Guid>> PedirExameAsync(Guid atendimentoId, PedidoDeExameInformado pedido, CancellationToken ct = default);
+
+    /// <summary>
+    /// "Avaliar esta região" (mapa do corpo, dono 20/11/2026): grava ou corrige o achado da região na evolução do atendimento. Só o
+    /// profissional do atendimento (Master e Gerente só leem); depois de finalizado, a correção entra como adendo.
+    /// </summary>
+    Task<Resultado<Guid>> AvaliarRegiaoAsync(Guid atendimentoId, AvaliacaoDaRegiao avaliacao, CancellationToken ct = default);
 
     /// <summary>
     /// Documentos sem atendimento (Documentos › Novo documento; dono, 20/11/2026): receita, atestado e pedido de exame para um

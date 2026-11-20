@@ -115,7 +115,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             exames.Select(x => new PedidoDeExameNaTela(x.Id, x.Exame, x.Indicacao, x.EmParceria, x.PedidoEmParceriaId, autor(x.ProfissionalNome)!, x.PedidoEm, RegistroNoConselho(prof))).ToList(),
             anexos.Select(ParaTela).ToList(),
             !at.Finalizado && eu is { } meu && at.ProfissionalId == meu.Id && Usuario.Pode(PermissoesDoConsultorio.Atender),
-            a is null ? [] : RegrasDaFila.ParaQuemPrescreve(a.Prioridade));
+            a is null ? [] : RegrasDaFila.ParaQuemPrescreve(a.Prioridade),
+            await AchadosAsync(at.Id, autor, ct).ConfigureAwait(false));
     }
 
     public async Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default)
@@ -296,6 +297,15 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
     private static DateTime Formato(DateTimeOffset em) => TimeZoneInfo.ConvertTime(em, FusoDaClinica).DateTime;
 
     private static readonly TimeZoneInfo FusoDaClinica = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    /// <summary>O exame por região do atendimento, na ordem do corpo (mapa do corpo).</summary>
+    private async Task<IReadOnlyList<AchadoPorRegiaoNaTela>> AchadosAsync(Guid atendimentoId, Func<string?, string?> autor, CancellationToken ct)
+    {
+        var achados = await Dados.ListarAsync(Dados.Ler<AchadoPorRegiao>().Where(x => x.AtendimentoId == atendimentoId), ct).ConfigureAwait(false);
+        return achados.Select(x => (x, r: RegioesDoCorpo.Achar(x.Regiao))).OrderBy(t => t.r?.Ordem ?? int.MaxValue)
+            .Select(t => new AchadoPorRegiaoNaTela(t.x.Id, t.x.Regiao, t.r?.Nome ?? t.x.Regiao, t.r?.Ordem ?? 99, t.x.Achado, t.x.Lado, t.x.Estado, t.x.Conduta,
+                autor(t.x.AlteradoPorNome ?? t.x.RegistradoPorNome)!, t.x.AlteradoEm ?? t.x.RegistradoEm)).ToList();
+    }
 
     /// <summary>O atestado como a tela e o papel mostram. Uma montagem só (a emissão e a leitura usam a mesma).</summary>
     internal static AtestadoNaTela AtestadoNaTela(Atestado e, string paciente, ProfissionalDaClinica? prof, ConfiguracaoDoFinanceiro config,

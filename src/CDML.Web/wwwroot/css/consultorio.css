@@ -184,6 +184,12 @@
   .app__conteudo:has(.atendimento-faixa [data-acao=finalizar]), .app__conteudo:has(.atendimento-faixa [data-acao=voltar]) {
     padding-bottom: calc(var(--altura-barra-de-baixo) + var(--controle-48) + var(--esp-32));
   }
+  /* QA de Design (mapa 3D, v46): o aviso que sobe ("Coração: acompanhar") cobria o "Finalizar atendimento" preso embaixo.
+     Com a ação presa, a pilha de avisos nasce acima dela (a mesma regra da ação flutuante do celular.css). */
+  body:has(.atendimento-faixa :is([data-acao=finalizar], [data-acao=voltar])) .pilha-de-avisos,
+  body:has(.atendimento-faixa :is([data-acao=finalizar], [data-acao=voltar])) .notificacao:not(.pilha-de-avisos > .notificacao) {
+    bottom: calc(var(--altura-barra-de-baixo) + var(--controle-48) + var(--esp-32));
+  }
 
   .atendimento-grade .atendimento-sinais, .atendimento-grade .atendimento-principal .grade { grid-template-columns: minmax(0, 1fr); }
   .atendimento-principal .linha:has(> .campo) { flex-wrap: wrap; }
@@ -193,3 +199,87 @@
 /* D031 (dossiê, 20/11): na trilha do atendimento o nome da etapa sai inteiro ("Documentos", não "Document…"); quem encolhe e
    quebra é a frase de apoio ao lado ("receita, atestado, exame"). */
 .atendimento-grade .trilha-viva .etapa__rot { flex: none; overflow: visible; text-overflow: clip; }
+
+/* Ficha › Atendimentos: o selo do pagamento (o mesmo da Agenda) fica inteiro, nunca cortado nem com reticências. */
+.ficha-lista__linha > [data-pagamento] { flex: none; min-width: max-content; }
+/* O mapa do corpo (dono, 20/11/2026): a aba ao lado do atendimento. À esquerda o corpo em 3D (gira, aproxima, "De frente"),
+   à direita a região escolhida e a lista das regiões com a cor do estado. Cor do estado: a mesma no 3D, na lista, na evolução e
+   na folha (ação = sem alteração, atenção = acompanhar, erro = alterado, suave = não avaliada). */
+.atendimento-abas { margin-bottom: var(--esp-16); }
+.mapa-corpo__cab { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); }
+.mapa-corpo__cab > h2 { flex: 1 1 auto; }
+.mapa-corpo__filtros { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.mapa-corpo { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--esp-24); align-items: start; }
+.mapa-corpo__detalhe { padding-bottom: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.mapa-corpo__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-4); }
+.regiao {
+  display: flex; align-items: center; gap: var(--esp-8); width: 100%; min-height: var(--controle-40); padding: var(--esp-4) var(--esp-8);
+  border: var(--traco-1) solid transparent; border-radius: var(--raio-8); background: none; color: var(--cor-texto); text-align: left; font: inherit; cursor: pointer;
+}
+.regiao:hover { background: var(--cor-hover); }
+.regiao[aria-pressed="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); }
+.regiao:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); }
+.regiao-ponto { flex: none; width: var(--esp-16); height: var(--esp-16); border-radius: var(--raio-pilula); border: var(--traco-2) solid var(--cor-superficie); background: var(--cor-borda-controle); }
+.regiao-ponto--ok { background: var(--cor-acao); }
+.regiao-ponto--achado { background: var(--cor-atencao); }
+.regiao-ponto--alterado { background: var(--cor-erro); }
+
+.mapa3d { position: relative; height: var(--alt-640); border-radius: var(--raio-8); background: var(--cor-superficie); overflow: hidden; touch-action: none; }
+.mapa3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+.mapa3d canvas:active { cursor: grabbing; }
+.mapa3d__carregando { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-16); padding: var(--esp-32); }
+.mapa3d__parado { display: none; position: absolute; top: 0; bottom: 0; left: 50%; height: 100%; transform: translateX(-50%); }
+.mapa3d--sem-gl .mapa3d__parado, .mapa3d--parado .mapa3d__parado { display: block; }
+
+/* O corpo parado com os pontos por cima (folha A4 e mapa sem 3D): a caixa tem a proporção da imagem, então a porcentagem do ponto cai no órgão. */
+.mapa-parado { position: relative; aspect-ratio: 708 / 1254; }
+.mapa-parado > img { display: block; width: 100%; height: 100%; }
+.mapa-parado__ponto {
+  position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); display: grid; place-items: center;
+  width: var(--esp-24); height: var(--esp-24); border-radius: var(--raio-pilula); border: var(--traco-2) solid var(--cor-superficie);
+  background: var(--cor-borda-controle); color: var(--cor-sobre-acao); font-size: var(--texto-12); font-weight: var(--peso-forte); line-height: 1;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.mapa-parado__ponto.regiao-ponto--sem { width: var(--esp-8); height: var(--esp-8); border-width: var(--traco-1); }
+.folha-exame__mapa .mapa-parado__ponto.regiao-ponto--sem { display: none; }
+.mapa-parado__ponto.regiao-ponto--ok { background: var(--cor-acao); }
+.mapa-parado__ponto.regiao-ponto--achado { background: var(--cor-atencao); }
+.mapa-parado__ponto.regiao-ponto--alterado { background: var(--cor-erro); }
+.folha-exame { display: grid; grid-template-columns: var(--larg-200) minmax(0, 1fr); gap: var(--esp-24); align-items: start; }
+.folha-exame__mapa { width: var(--larg-200); }
+.folha-exame__lista { margin: 0; padding-left: var(--esp-24); list-style: decimal; display: grid; gap: var(--esp-8); }
+.mapa3d__dica, .mapa3d__frente { display: none; }
+.mapa3d--pronto .mapa3d__dica, .mapa3d--pronto .mapa3d__frente { display: block; }
+.mapa3d--pronto .mapa3d__carregando, .mapa3d--sem-gl .mapa3d__carregando, .mapa3d--parado .mapa3d__carregando { display: none; }
+.mapa3d__dica { position: absolute; left: var(--esp-16); bottom: var(--esp-16); padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto-suave); pointer-events: none; }
+.mapa3d__frente { position: absolute; right: var(--esp-16); top: var(--esp-16); }
+
+/* A frase pronta longa ("Ritmo regular em 2 tempos…") quebra linha dentro do pop-out: nunca rola de lado no celular. */
+.filtro.mapa-frase { height: auto; min-height: var(--controle-32); max-width: 100%; padding-block: var(--esp-4); white-space: normal; text-align: left; }
+
+/* A legenda das cores embaixo do corpo: uma linha que quebra, sem rolar de lado. */
+.mapa-corpo__figura { min-width: 0; }
+.mapa-legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); color: var(--cor-texto-suave); }
+.mapa-legenda > li { display: inline-flex; align-items: center; gap: var(--esp-8); }
+
+/* O exame por região na evolução e na folha: um por linha, na ordem do corpo. */
+.exame-regioes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-8); }
+.exame-regioes > li { display: flex; align-items: baseline; gap: var(--esp-8); }
+.exame-regioes .regiao-ponto { align-self: center; }
+
+@media (max-width: 1023px) {
+  .mapa-corpo { grid-template-columns: minmax(0, 1fr); gap: var(--esp-16); }
+  .mapa3d { height: var(--alt-480); }
+  /* QA de Design: toque de 48 abaixo de 1024 (no tablet as linhas e os filtros tinham 40). */
+  .regiao, .mapa-corpo__filtros > .filtro, .mapa3d__frente .botao { min-height: var(--controle-48); }
+}
+@media (max-width: 767px) {
+  /* 390: os quatro filtros cabem inteiros em duas linhas (nada rola de lado, nem a faixa), a região escolhida vem antes da
+     lista e tudo tem 48 de toque. */
+  .mapa-corpo__cab { flex-direction: column; align-items: stretch; }
+  .mapa-corpo__filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mapa-corpo__filtros > .filtro { justify-content: center; }
+  .mapa3d { height: var(--alt-480); }
+  .exame-regioes > li { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .regiao { transition: none; } }

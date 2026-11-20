@@ -93,6 +93,9 @@ public sealed record DeclaracaoNaTela(ResultadoDaAcao Resultado, DeclaracaoDeCom
 /// <summary>A agenda, a recepção do dia, a "Minha agenda" e os atendimentos sem guia (para o faturamento).</summary>
 public interface IAgendaNaTela
 {
+    /// <summary>Os horários do paciente, com o estado do pagamento do particular (ficha › Atendimentos).</summary>
+    Task<IReadOnlyList<AgendamentoNaTela>> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default);
+
     Task<IReadOnlyList<ProfissionalNaAgenda>> ProfissionaisAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<UsuarioParaLigar>> UsuariosAsync(CancellationToken ct = default);

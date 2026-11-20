@@ -389,6 +389,33 @@ public sealed class ServicoDoConsultorio(
         return p.Id;
     }
 
+    public Task<Resultado<Guid>> AvaliarRegiaoAsync(Guid atendimentoId, AvaliacaoDaRegiao avaliacao, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(avaliacao);
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            var existente = await Dados.PrimeiroAsync(Dados.Consultar<AchadoPorRegiao>().Where(x => x.AtendimentoId == at.Id && x.Regiao == avaliacao.Regiao), ct)
+                .ConfigureAwait(false);
+            AchadoPorRegiao achado;
+            if (existente is null)
+            {
+                achado = AchadoPorRegiao.Registrar(at, avaliacao.Regiao, avaliacao.Achado, avaliacao.Lado, avaliacao.Estado, avaliacao.Conduta, AutorClinico, Agora);
+                Dados.Adicionar(achado);
+            }
+            else
+            {
+                existente.Alterar(at, avaliacao.Achado, avaliacao.Lado, avaliacao.Estado, avaliacao.Conduta, AutorClinico, Agora);
+                achado = existente;
+            }
+
+            // A trilha diz a região e o estado; o achado (dado clínico) fica só no prontuário.
+            var nome = RegioesDoCorpo.Achar(achado.Regiao)?.Nome ?? achado.Regiao;
+            Auditar(existente is null ? "consultorio.regiao-avaliada" : "consultorio.regiao-corrigida", nameof(AtendimentoClinico), at.Id,
+                $"{nome}: {RegioesDoCorpo.Rotulo(achado.Estado).ToLowerInvariant()}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return achado.Id;
+        }, ct);
+
     public Task<Resultado> LigarExameEmParceriaAsync(Guid pedidoDeExameId, Guid pedidoEmParceriaId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.PedirExameEmParceria, async () =>
         {
