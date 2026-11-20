@@ -62,6 +62,19 @@ else
             @if (a.Evolucao is { Length: > 0 } ev) {<p class="documento-clinico__texto">@ev</p>} else {<p class="suave">Sem evolução escrita.</p>}
             @if (CidAutorizado(a) is { } cid) {<p data-cid>CID: <strong>@cid</strong> (autorizado pelo paciente)</p>}
         </section>
+        @if (_fichaDaEvolucao is { } ficha && ficha.Respostas.Any(r => r.Valor is not null))
+        {
+            @* Fase 2 da nova evolução: o modelo da especialidade, com os rótulos dele, como foram gravados na ficha. *@
+            <section class="documento-clinico__parte" data-parte="modelo">
+                <h3 data-modelo-na-folha>@ficha.Modelo</h3>
+                <dl class="dados" data-campos-do-modelo>
+                    @foreach (var r in ficha.Respostas.Where(r => r.Valor is not null))
+                    {
+                        <dt>@r.Rotulo</dt><dd>@r.Valor@(r.Unidade is null ? null : $" {r.Unidade}")</dd>
+                    }
+                </dl>
+            </section>
+        }
         @if (a.ExamePorRegiao.Count > 0)
         {
             @* O exame físico por região (mapa do corpo): o corpo parado com os pontos numerados e a lista na ordem do corpo. *@
@@ -143,6 +156,7 @@ else
 
     private AtendimentoNaTela? _a;
     private RetornoPedido? _retorno;
+    private FichaPreenchidaNaTela? _fichaDaEvolucao;
     private ClinicaNoDocumento? _clinica;
     private bool _carregando = true, _falhou;
 
@@ -158,6 +172,14 @@ else
             _a = await Servico.AtendimentoAsync(Id);
             _clinica = _a is null ? null : await Documentos.ClinicaAsync();
             _retorno = null;
+            _fichaDaEvolucao = null;
+            if (_a is not null)
+            {
+                // A ficha do modelo da especialidade (fase 2). Falhar aqui não impede a folha: sai sem o modelo.
+                try { _fichaDaEvolucao = (await Documentos.ExtrasAsync(Id))?.Fichas.FirstOrDefault(f => f.Uso == UsoDoModeloDeFicha.Evolucao); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Folha do atendimento: ficha da evolução não lida"); }
+            }
+
             if (_a is not null && !SoEvolucao)
             {
                 try { _retorno = await V8.RetornoAsync(Id); }

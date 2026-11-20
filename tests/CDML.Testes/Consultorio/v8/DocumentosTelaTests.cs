@@ -259,9 +259,9 @@ public class DocumentosTelaTests : ContextoDasTelas
         ficha.Modelo.Should().Be("Evolução · Pediatria");
         ficha.Resumo.Should().Contain("Perímetro cefálico: 51 cm").And.Contain("Vacinas em dia?: sim");
 
-        t.Find("[data-acao=folha-da-evolucao]").GetAttribute("href").Should().EndWith($"consultorio/imprimir/{id}?doc=evolucao");
-        Nav.NavigateTo($"consultorio/imprimir/{id}?doc=evolucao");
-        var folha = Abrir<Impressao>(x => x.FindAll("[data-documento=evolucao]").Count == 1, p => p.Add(a => a.Id, id));
+        t.Find("[data-acao=folha-da-evolucao]").GetAttribute("href").Should().EndWith($"consultorio/atendimento/{id}/folha/evolucao", "uma porta só: a folha A4 que já existe");
+        Nav.NavigateTo($"consultorio/atendimento/{id}/folha/evolucao");
+        var folha = Abrir<FolhaDoAtendimento>(x => x.FindAll("[data-campos-do-modelo]").Count == 1, p => p.Add(a => a.Id, id).Add(a => a.Parte, "evolucao"));
         folha.Find("[data-modelo-na-folha]").TextContent.Should().Be("Evolução · Pediatria");
         var campos = folha.Find("[data-campos-do-modelo]").TextContent;
         campos.Should().Contain("Perímetro cefálico").And.Contain("51 cm").And.Contain("Vacinas em dia?");

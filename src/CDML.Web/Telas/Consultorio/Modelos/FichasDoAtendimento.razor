@@ -76,7 +76,6 @@
                         <div class="doc-v8__campo-largo linha g-8">
                             <Botao Enviar="true" RotuloAoGravar="Salvando…" data-acao="salvar-ficha">Salvar ficha</Botao>
                             @if (Gravada(_uso) is { } f) {<span class="t-12 suave" data-ficha-salva>salva @Formato.Hora(f.AlteradaEm)</span>}
-                            @if (_uso == UsoDoModeloDeFicha.Evolucao) {<Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@FolhaA4" data-acao="folha-da-evolucao">Folha A4</Botao>}
                         </div>
                     </form>
                 }
@@ -85,7 +84,6 @@
         else if (Gravada(_uso) is { } lida)
         {
             <p class="t-12 suave">@lida.Modelo</p>
-            @if (_uso == UsoDoModeloDeFicha.Evolucao) {<Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@FolhaA4" data-acao="folha-da-evolucao">Folha A4</Botao>}
             <dl class="dados" data-ficha-lida>
                 @foreach (var r in lida.Respostas.Where(r => r.Valor is not null))
                 {
@@ -111,8 +109,6 @@
 
     // A evolução vem primeiro: é ela que segue o modelo da especialidade (fase 2 da nova evolução).
     private UsoDoModeloDeFicha _uso = UsoDoModeloDeFicha.Evolucao;
-
-    private string FolhaA4 => $"consultorio/imprimir/{AtendimentoId}?doc=evolucao";
     private bool _trocando;
     private readonly HashSet<string> _doSistema = new(StringComparer.OrdinalIgnoreCase);
 
