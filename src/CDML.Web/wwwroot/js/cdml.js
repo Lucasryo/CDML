@@ -205,6 +205,16 @@
       var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       window.scrollTo({ top: Math.max(0, topo), behavior: reduzido ? 'auto' : 'smooth' });
     },
+    /* Recusa com campo marcado (QA do Design, 20/11): o foco vai ao primeiro campo com erro dentro da janela, e ele fica à vista
+       (no celular, o e-mail ficava abaixo da dobra). Sem campo marcado, nada muda. */
+    focarPrimeiroErro: function (seletor) {
+      var raiz = (seletor && document.querySelector(seletor)) || document;
+      var campo = raiz.querySelector('[aria-invalid="true"]');
+      if (!campo) return;
+      var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      campo.scrollIntoView({ block: 'center', behavior: reduzido ? 'auto' : 'smooth' });
+      campo.focus({ preventScroll: true });
+    },
     /* A opção ativa do pop-out de escolha fica à vista quando as setas passam do que a lista mostra. */
     mostrarOpcaoAtiva: function (id) {
       var el = id && document.getElementById(id);

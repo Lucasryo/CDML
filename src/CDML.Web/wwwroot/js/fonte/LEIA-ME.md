@@ -15,3 +15,8 @@ API (window): `cdmlMovimento` (`contar`, `abrirPopout`,
 **Diferença deliberada do protótipo do squad (15/11/2026):** `entrarCartoes`, `desenharGrafico` e `abrirRosca` (cartões,
 gráfico do herói e rosca do Painel da v5) saíram daqui e do `.js`, porque o design system v6 não tem mais essas peças.
 Ao copiar uma versão nova do protótipo, tire as três de novo.
+
+**Diferença deliberada do protótipo (20/11/2026, dossiê onda 4):** na Trilha, o estado da etapa ("concluída", "precisa de
+você"…) não é mais escrito num `span.so-leitor.etapa__leitor` dentro do botão: o texto vazava para o texto da página (", precisa
+de você" grudado no nome). O nome acessível vem só do `aria-label` do `.etapa__linha` ("Rótulo, estado. Detalhe"). Ao copiar
+uma versão nova do protótipo, refaça as duas trocas no `.js` (criação do botão e o método `etapa`) ou leve-as ao protótipo.

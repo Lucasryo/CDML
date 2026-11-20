@@ -19,6 +19,9 @@ namespace CDML.Testes.Telas.Consultorio;
 /// </summary>
 public class ConsultorioTelaTests : ContextoDasTelas
 {
+    /// <summary>Quem atende na prévia é a médica fictícia ("ver como" Profissional); o Master só vê (D042).</summary>
+    public ConsultorioTelaTests() => VerComoProfissional();
+
     private IRenderedComponent<T> Abrir<T>(Func<IRenderedComponent<T>, bool> pronto, Action<ComponentParameterCollectionBuilder<T>>? parametros = null)
         where T : IComponent
     {
@@ -210,6 +213,7 @@ public class ConsultorioTelaTests : ContextoDasTelas
     public async Task A_ficha_tem_as_abas_na_url_a_linha_do_tempo_das_evolucoes_e_os_arquivos()
     {
         var (_, linha) = await AtendimentoAbertoAsync();
+        VerComoMaster(); // a ficha completa, com a aba do financeiro, é a do Master
         var t = Abrir<FichaCompleta>(x => x.FindAll("[data-ficha-cab]").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
         t.Find("[data-nome]").TextContent.Should().Be(linha.Paciente);
         t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-resumo", "aba-atendimentos", "aba-evolucoes", "aba-arquivos", "aba-financeiro", "aba-dados");
@@ -230,6 +234,7 @@ public class ConsultorioTelaTests : ContextoDasTelas
     [Fact]
     public void Pacientes_abre_a_ficha_completa()
     {
+        VerComoMaster();
         var t = Abrir<Pacientes>(x => x.FindAll("tr[data-linha]").Count > 0);
         NaFila(t, () => t.Find("tr[data-linha]").Click());
         Esperar(t, () => t.FindAll("[data-acao=abrir-ficha]").Count > 0);

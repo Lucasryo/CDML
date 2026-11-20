@@ -15,11 +15,15 @@ namespace CDML.Testes.Telas.Consultorio;
 /// </summary>
 public class ConsultorioDaPreviaTests : ContextoDasTelas
 {
+    /// <summary>Quem atende na prévia é a médica fictícia ("ver como" Profissional); o Master só vê (D042).</summary>
+    public ConsultorioDaPreviaTests() => VerComoProfissional();
+
     private IConsultorioNaTela Consultorio => Services.GetRequiredService<IConsultorioNaTela>();
 
     [Fact]
     public async Task B21_paciente_cadastrado_na_demonstracao_comeca_sem_historico_inventado()
     {
+        VerComoMaster(); // cadastrar paciente é da recepção; o Master lê o histórico
         var salvo = await Services.GetRequiredService<IPacientesNaTela>().SalvarAsync(null, new DadosDoPaciente("Paciente Novo da Demonstração", null,
             new DateOnly(1985, 5, 10), null, SexoDoPaciente.NaoInformado, "(21) 90000-0002", null, null, null, false, false, false, null, null, null, null, null, null));
         salvo.Ok.Should().BeTrue(salvo.Mensagem);

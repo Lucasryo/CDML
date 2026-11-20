@@ -58,6 +58,7 @@ public class AchadosDoBotConsultorioTests : ContextoDasTelas
     [Fact]
     public void Cid_repetido_nos_favoritos_diz_que_ja_esta_la()
     {
+        VerComoProfissional();
         var t = RenderComponent<MeusModelos>();
         Esperar(t, () => t.FindAll("#aba-cids").Count == 1);
         NaFila(t, () => t.Find("#aba-cids").Click());

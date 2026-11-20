@@ -122,9 +122,9 @@ public sealed class TriagemDoAtendimento
             throw new RegraVioladaException("O seu cadastro de profissional está sem o registro no conselho (COREN): peça à gerência para completar.", "conselho");
         }
 
-        var queixa = RegrasDoConsultorio.Texto(t.Queixa, QueixaMaxima, "queixa", "A queixa")
-            ?? throw new RegraVioladaException("Diga a queixa principal, nas palavras do paciente (por exemplo: dor de garganta há 2 dias).", "queixa");
         RegrasDaTriagem.ConferirSinaisDaTriagem(t);
+        var queixa = RegrasDoConsultorio.Texto(t.Queixa, QueixaMaxima, "queixa", "A queixa")
+            ?? throw new RegraVioladaException(RegrasDaTriagem.FraseDaQueixa, "queixa");
         if (!Enum.IsDefined(t.Classificacao))
         {
             throw new RegraVioladaException("Escolha a classificação de risco.", "classificacao");
@@ -227,10 +227,14 @@ public static class RegrasDaTriagem
     /// Todas as faixas da triagem (os sinais do consultório e os extras) numa recusa só, com cada campo errado marcado: a
     /// enfermagem corrige tudo de uma vez, não um campo por clique (B16 da v13). O sistema real e a prévia usam esta mesma regra.
     /// </summary>
+    public const string FraseDaQueixa = "Diga a queixa principal, nas palavras do paciente (por exemplo: dor de garganta há 2 dias).";
+
     public static void ConferirSinaisDaTriagem(TriagemInformada t)
     {
         ArgumentNullException.ThrowIfNull(t);
-        var erros = RegrasDoConsultorio.ErrosDosSinais(new SinaisInformados(t.PressaoSistolica, t.PressaoDiastolica, t.FrequenciaCardiaca, t.Temperatura, t.Saturacao, t.Peso, t.Altura))
+        // A queixa vazia entra na MESMA lista (QA do Design, 20/11): queixa vazia + SpO2 150 marcava só a queixa.
+        var erros = (string.IsNullOrWhiteSpace(t.Queixa) ? [new ErroDeCampo("queixa", FraseDaQueixa)] : new List<ErroDeCampo>())
+            .Concat(RegrasDoConsultorio.ErrosDosSinais(new SinaisInformados(t.PressaoSistolica, t.PressaoDiastolica, t.FrequenciaCardiaca, t.Temperatura, t.Saturacao, t.Peso, t.Altura)))
             .Concat(ErrosDosExtras(t.FrequenciaRespiratoria, t.Glicemia, t.Dor)).ToList();
         if (erros.Count > 0)
         {
