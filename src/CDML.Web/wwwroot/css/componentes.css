@@ -1542,3 +1542,7 @@ html[data-navegando] body::before { content: ""; position: fixed; inset: 0 auto 
   background: var(--cor-acao); transform-origin: left; animation: navegando-enche var(--mov-800) var(--curva-dado) both; pointer-events: none; }
 @keyframes navegando-enche { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { html[data-navegando] body::before { animation: none; } }
+
+/* "Rumo ao 9" (20/11): o motivo do botão desligado, à vista (antes só no title, que o toque não mostra). Numa linha que
+   quebra, ocupa a linha de baixo inteira; numa linha sem quebra, fica ao lado. Texto de apoio, sem caixa. */
+.botao__motivo { flex-basis: 100%; max-width: var(--larg-400); font: var(--tipo-meta); color: var(--cor-texto-suave); }
