@@ -9,16 +9,23 @@
 @inject ILogger<EmissaoDeDocumentos> Log
 @inject IClinicoNaTela Clinico
 @inject Dialogos Dialogos
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @using CDML.Web.Telas.Consultorio.Clinico
 @* Consultório › Documentos (pedido do dono, 17/11): emitir receita, atestado, declaração, pedido de exame, laudo, encaminhamento,
-   termo e receita de controle especial sem abrir a tela do atendimento, e reimprimir o que já saiu. O núcleo só emite documento
-   DENTRO de um atendimento do profissional (regra do prontuário): para o paciente de hoje que ainda não entrou, "Abrir o
-   atendimento para emitir" abre o atendimento do dia (o mesmo do Meu dia). Os modelos são os de Meus modelos. *@
+   termo e receita de controle especial sem abrir a tela do atendimento, e reimprimir o que já saiu. "Novo documento" (dono,
+   20/11/2026) emite para qualquer paciente SEM atendimento: o documento fica com o paciente (ficha, portal, central). A lista de
+   hoje continua para o documento do atendimento do dia. Os modelos são os de Meus modelos. *@
 
 <PageTitle>Documentos · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Documentos" Serve="Emitir e reimprimir os documentos dos seus pacientes: receita, atestado, declaração, pedido de exame, laudo, encaminhamento, termo e controle especial.">
-    <Acoes><Botao Tipo="texto" Compacto="true" Href="consultorio/modelos?aba=textos" data-acao="meus-modelos">Meus modelos</Botao></Acoes>
+    <Acoes>
+        <Botao Tipo="texto" Compacto="true" Href="consultorio/modelos?aba=textos" data-acao="meus-modelos">Meus modelos</Botao>
+        @* Dono, 20/11/2026: o médico emite sem entrar em atendimento. Quem não assina (Master e Gerente) vê o botão desligado com o motivo. *@
+        <Botao Tipo="principal" Icone="mais" OnClick="() => AbrirNovo(null)" Desabilitado="@(!Assina)" Dica="@(Assina ? null : "Só o profissional de saúde ligado ao seu usuário emite e assina documento.")"
+               data-acao="novo-documento">Novo documento</Botao>
+    </Acoes>
 </CabecalhoDaPagina>
+<NovoDocumento Aberto="_novo" PacienteId="@_novoPara?.PacienteId" Paciente="@_novoPara?.Paciente" OnFechar="() => _novo = false" />
 <ProfissionalEmVistaSeletor Id="dc" OnMudou="CarregarAsync" />
 
 @switch (_leitura.Estado)
@@ -75,9 +82,13 @@
                         }
                         else if (_atendimento is null)
                         {
+                            @* Dono, 20/11/2026: o documento sai sem abrir atendimento (fica na ficha e no portal). Abrir o atendimento continua possível. *@
                             <Aviso Tipo="info" data-sem-atendimento>
-                                <ChildContent>O documento fica no prontuário, dentro do atendimento de hoje. @p.Paciente ainda não está em atendimento.</ChildContent>
-                                <Acao><Botao Tipo="principal" Compacto="true" OnClick="AbrirAtendimentoAsync" RotuloAoGravar="Abrindo…" data-acao="abrir-para-emitir">Abrir o atendimento para emitir</Botao></Acao>
+                                <ChildContent>@p.Paciente ainda não está em atendimento: emita sem abrir, ou abra o atendimento de hoje.</ChildContent>
+                                <Acao>
+                                    <Botao Tipo="principal" Compacto="true" Icone="arquivo" OnClick="() => AbrirNovo(p)" Desabilitado="@(!Assina)" data-acao="novo-documento-do-paciente">Emitir sem atendimento</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="AbrirAtendimentoAsync" RotuloAoGravar="Abrindo…" data-acao="abrir-para-emitir">Abrir o atendimento</Botao>
+                                </Acao>
                             </Aviso>
                         }
                         else if (!_atendimento.PodeEditar)
@@ -202,6 +213,21 @@
 @code {
     /// <summary>A pessoa mexeu nos medicamentos depois da última recusa: o erro do campo some ao digitar (QA v10).</summary>
     private bool _itensMudou;
+
+    /// <summary>"Novo documento" aberto (sem atendimento), e para quem (nulo: o médico escolhe o paciente).</summary>
+    private bool _novo;
+
+    private LinhaDaFilaDoConsultorio? _novoPara;
+
+    /// <summary>Um pop-out por vez: o detalhe do paciente fecha e o "Novo documento" abre já com ele.</summary>
+    private void AbrirNovo(LinhaDaFilaDoConsultorio? paciente)
+    {
+        (_novoPara, _novo) = (paciente, true);
+        (_escolhido, _atendimento, _extras, _tipo, _viaAberta) = (null, null, null, null, false);
+    }
+
+    /// <summary>Quem assina: o profissional de saúde (atende) que não é da gestão (Master e Gerente veem todos e não assinam; GestaoNaoAssina).</summary>
+    private bool Assina => Usuario.Pode(PermissoesDoConsultorio.Atender) && !Usuario.Pode(PermissoesDoConsultorio.VerTodos);
 
     private static readonly (string Chave, string Nome)[] TiposSimples = [("receita", "Receita"), ("atestado", "Atestado"), ("declaracao", "Declaração"), ("exame", "Pedido de exame")];
 

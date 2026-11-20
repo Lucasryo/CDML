@@ -289,4 +289,108 @@ public class DocumentosNoBancoTests
         clinica.Rodape.Should().StartWith(clinica.Nome).And.NotContain("configuração", "nunca um texto no lugar do dado");
         CodigosDeConferencia.Receita(new Guid("1a2b3c4d-0000-0000-0000-000000000000"), new DateTimeOffset(2026, 11, 12, 10, 0, 0, TimeSpan.FromHours(-3))).Should().Be("RE-2026-1A2B3C4D");
     }
+
+    // ───── Documento sem atendimento (Documentos › Novo documento; dono, 20/11/2026) ─────
+
+    private static ServicoDoClinico Clinico(AmbienteComBanco a) => new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio);
+
+    [FatoComBanco]
+    public async Task A_receita_sem_atendimento_sai_com_numero_da_central_e_fica_na_ficha_no_portal_e_na_trilha()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Dra(c);
+        var r = await Nucleo(a).PrescreverSemAtendimentoAsync(c.Paciente, ["Paracetamol 750 mg — 1 comprimido de 8/8 h se dor"], "Hidratação.", false);
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+
+        var banco = a.Banco();
+        var receita = await banco.Set<Prescricao>().SingleAsync(p => p.Id == r.Valor);
+        (receita.AtendimentoId, receita.PacienteId, receita.ProfissionalId).Should().Be(((Guid?)null, c.Paciente, c.Profissional));
+        (await banco.Set<AtendimentoClinico>().CountAsync()).Should().Be(0, "nenhum atendimento é aberto para emitir");
+        var central = await banco.Set<DocumentoNaCentralDeDocumentos>().SingleAsync(d => d.OrigemId == r.Valor);
+        (central.AtendimentoId, central.PacienteId).Should().Be(((Guid?)null, c.Paciente));
+        central.Numero.Should().MatchRegex(@"^\d{4}/\d{4}$");
+        (await banco.Set<RegistroDeAuditoria>().Where(x => x.Acao == "consultorio.prescricao").Select(x => x.Resumo).SingleAsync()).Should().Contain("sem atendimento");
+
+        var historico = (await LeituraDoNucleo(a).HistoricoAsync(c.Paciente))!;
+        historico.Itens.Should().ContainSingle(i => i.Tipo == TipoNoHistorico.Prescricao && i.Id == r.Valor && i.AtendimentoId == null, "a receita aparece na ficha");
+        var folha = (await LeituraDoNucleo(a).FolhaSemAtendimentoAsync("receita", r.Valor))!;
+        (folha.Paciente, folha.Prescricoes.Single().Id, folha.Prescricoes.Single().Conselho).Should().Be(("Lívia Exemplo Prado", r.Valor, "CRM 112233/SP"));
+
+        var portal = await a.Servico<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>().DocumentosAsync(c.Paciente);
+        portal.Should().ContainSingle(d => d.Tipo == "receita" && d.Id == r.Valor, "o paciente vê a receita no portal");
+    }
+
+    [FatoComBanco]
+    public async Task A_receita_sem_atendimento_pede_confirmacao_da_alergia_como_no_atendimento()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Dra(c);
+        (await Clinico(a).AdicionarProblemaAsync(c.Paciente, new AlergiaOuProblemaInformado(TipoDeProblema.Alergia, "Dipirona", GravidadeDaAlergia.Grave))).Sucesso.Should().BeTrue();
+
+        var semConfirmar = await Nucleo(a).PrescreverSemAtendimentoAsync(c.Paciente, ["Novalgina 1 g — se dor"], null, false);
+        (semConfirmar.Sucesso, semConfirmar.Campo).Should().Be((false, "alergia"));
+        (await a.Banco().Set<Prescricao>().CountAsync()).Should().Be(0, "sem a confirmação, nada sai");
+
+        var confirmada = await Nucleo(a).PrescreverSemAtendimentoAsync(c.Paciente, ["Novalgina 1 g — se dor"], null, true);
+        confirmada.Sucesso.Should().BeTrue(confirmada.Mensagem);
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "consultorio.alerta-de-alergia")).Should().Be(1);
+    }
+
+    [FatoComBanco]
+    public async Task O_atestado_sem_atendimento_respeita_o_cid_e_a_folha_traz_o_registro_no_conselho()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Dra(c);
+        (await Nucleo(a).EmitirAtestadoSemAtendimentoAsync(c.Paciente, new AtestadoInformado(2, "M54.5", false, null))).Campo.Should().Be("cid");
+
+        var at = await Nucleo(a).EmitirAtestadoSemAtendimentoAsync(c.Paciente, new AtestadoInformado(2, "M54.5", true, null));
+        at.Sucesso.Should().BeTrue(at.Mensagem);
+        (await a.Banco().Set<Atestado>().SingleAsync()).AtendimentoId.Should().BeNull();
+        var folha = (await LeituraDoNucleo(a).FolhaSemAtendimentoAsync("atestado", at.Valor!.Id))!;
+        var papel = folha.Atestados.Single();
+        (papel.Dias, papel.Cid, papel.Conselho, papel.Profissional).Should().Be((2, "M54.5", "CRM 112233/SP", "Dra. Ana Exemplo"));
+        (await LeituraDoNucleo(a).FolhaSemAtendimentoAsync("receita", at.Valor.Id)).Should().BeNull("o id é de um atestado, não de receita");
+    }
+
+    [FatoComBanco]
+    public async Task O_laudo_do_modelo_e_o_exame_saem_sem_atendimento_com_os_marcadores_preenchidos()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Dra(c);
+        var modelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Laudo, "Aptidão física",
+            "Atesto que {paciente} está apta para atividade física em {data}. {profissional}."));
+        modelo.Sucesso.Should().BeTrue(modelo.Mensagem);
+        var laudo = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, ModeloId: modelo.Valor));
+        laudo.Sucesso.Should().BeTrue(laudo.Mensagem);
+        laudo.Valor!.AtendimentoId.Should().BeNull();
+        laudo.Valor.Texto.Should().Be("Atesto que Lívia Exemplo Prado está apta para atividade física em 12/11/2026. Dra. Ana Exemplo.");
+        (await Leituras(a).DocumentoAsync(laudo.Valor.Id))!.Texto.Should().Be(laudo.Valor.Texto, "a folha reabre pelo id do documento");
+
+        var exame = await Nucleo(a).PedirExameSemAtendimentoAsync(c.Paciente, new PedidoDeExameInformado(null, "Hemograma completo", "Rotina"));
+        exame.Sucesso.Should().BeTrue(exame.Mensagem);
+        (await LeituraDoNucleo(a).FolhaSemAtendimentoAsync("exames", exame.Valor))!.Exames.Single().Exame.Should().Be("Hemograma completo");
+        (await a.Banco().Set<DocumentoNaCentralDeDocumentos>().CountAsync(d => d.AtendimentoId == null)).Should().Be(2);
+    }
+
+    [FatoComBanco]
+    public async Task Quem_nao_e_o_profissional_ligado_nao_emite_e_paciente_inexistente_e_recusado()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Usuario.Entrar("Master Exemplo", [.. DoProfissional, PermissoesDoConsultorio.VerTodos], Guid.NewGuid());
+        (await Nucleo(a).PrescreverSemAtendimentoAsync(c.Paciente, ["Paracetamol 750 mg"], null, false)).Mensagem.Should().Be(BaseDoConsultorio.FraseSemProfissional);
+        (await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "x"))).Mensagem.Should().Be(BaseDoConsultorio.FraseSemProfissional);
+
+        Recepcao(c);
+        (await Nucleo(a).EmitirAtestadoSemAtendimentoAsync(c.Paciente, new AtestadoInformado(1, null, false, null))).Sucesso.Should().BeFalse("a recepção não atende");
+
+        Dra(c);
+        (await Nucleo(a).PedirExameSemAtendimentoAsync(Guid.NewGuid(), new PedidoDeExameInformado(null, "Glicemia", null))).Campo.Should().Be("paciente");
+        (await a.Banco().Set<PedidoDeExame>().CountAsync()).Should().Be(0);
+    }
 }
+

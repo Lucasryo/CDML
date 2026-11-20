@@ -41,6 +41,42 @@ public sealed partial class ConsultorioDaPrevia
         public List<PrescricaoNaTela> Prescricoes { get; } = [];
         public List<AtestadoNaTela> Atestados { get; } = [];
         public List<PedidoDeExameNaTela> Exames { get; } = [];
+
+        /// <summary>Documento sem atendimento (Documentos › Novo documento): registro só para guardar o papel; não é consulta.</summary>
+        public bool SemAtendimento { get; init; }
+    }
+
+    /// <summary>O documento emitido sem atendimento → o registro que o guarda na prévia (a folha abre pelo id do documento).</summary>
+    internal readonly ConcurrentDictionary<Guid, Guid> DocumentosSemAtendimento = new();
+
+    /// <summary>
+    /// O registro que guarda um documento sem atendimento na prévia (no sistema real o documento fica com AtendimentoId nulo).
+    /// Nasce "em atendimento" para a emissão passar pelas mesmas regras e fecha logo depois.
+    /// </summary>
+    internal Registro AbrirSemAtendimento(Guid pacienteId, string paciente, string profissional, DateOnly hoje)
+    {
+        var r = new Registro
+        {
+            Id = Guid.NewGuid(), AgendamentoId = Guid.Empty, PacienteId = pacienteId, Paciente = paciente, Profissional = profissional, Data = hoje,
+            Tipo = "Documento", Particular = true, Situacao = SituacaoDoAtendimentoClinico.EmAtendimento, SemAtendimento = true,
+        };
+        Atendimentos[r.Id] = r;
+        return r;
+    }
+
+    /// <summary>Fecha o registro do documento sem atendimento: emitido, guarda o papel; recusado, some (nada pela metade).</summary>
+    internal void FecharSemAtendimento(Registro r, Guid? documentoId, DateTimeOffset agora)
+    {
+        if (documentoId is { } id)
+        {
+            r.Situacao = SituacaoDoAtendimentoClinico.Finalizado;
+            r.FinalizadoEm = agora;
+            DocumentosSemAtendimento[id] = r.Id;
+        }
+        else
+        {
+            Atendimentos.TryRemove(r.Id, out _);
+        }
     }
 
     internal sealed record Anexo(AnexoNaTela Dados, Guid PacienteId, byte[] Bytes);
@@ -377,6 +413,44 @@ public sealed partial class ConsultorioDaPrevia
             return Task.FromResult(ResultadoDaAcao.Feito("Exame pedido: a recepção encaminha", p.Id));
         }
 
+        private async Task<(Registro? Registro, ResultadoDaAcao? Recusa)> SemAtendimentoAsync(Guid pacienteId, CancellationToken ct)
+        {
+            if (!Atende) return (null, ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário emite documento."));
+            if (recepcao.NomeDoPaciente(sp, pacienteId) is not { } nome) return (null, Campo("Paciente", "Escolha o paciente: busque pelo nome ou cadastre na hora."));
+            var minha = await MinhaAsync(ct);
+            return (banco.AbrirSemAtendimento(pacienteId, nome, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje), null);
+        }
+
+        public async Task<ResultadoDaAcao> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default)
+        {
+            var (r, recusa) = await SemAtendimentoAsync(pacienteId, ct);
+            if (recusa is not null) return recusa;
+            var feito = await PrescreverAsync(r!.Id, itens, orientacoes, confirmouAlergia, ct);
+            banco.FecharSemAtendimento(r, feito.Ok ? feito.Id : null, relogio.Agora);
+            return feito;
+        }
+
+        public async Task<AtestadoEmitido> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, CancellationToken ct = default)
+        {
+            var (r, recusa) = await SemAtendimentoAsync(pacienteId, ct);
+            if (recusa is not null) return new AtestadoEmitido(recusa, null);
+            var feito = await EmitirAtestadoAsync(r!.Id, atestado, ct);
+            banco.FecharSemAtendimento(r, feito.Atestado?.Id, relogio.Agora);
+            return feito;
+        }
+
+        public async Task<ResultadoDaAcao> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, CancellationToken ct = default)
+        {
+            var (r, recusa) = await SemAtendimentoAsync(pacienteId, ct);
+            if (recusa is not null) return recusa;
+            var feito = await PedirExameAsync(r!.Id, pedido, ct);
+            banco.FecharSemAtendimento(r, feito.Ok ? feito.Id : null, relogio.Agora);
+            return feito.Ok ? ResultadoDaAcao.Feito("Pedido de exame pronto para imprimir", feito.Id) : feito;
+        }
+
+        public async Task<AtendimentoNaTela?> FolhaSemAtendimentoAsync(string documento, Guid documentoId, CancellationToken ct = default) =>
+            banco.DocumentosSemAtendimento.TryGetValue(documentoId, out var registro) ? await AtendimentoAsync(registro, ct) : null;
+
         public async Task<ResultadoDaAcao> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default)
         {
             if (!usuario.Pode(PermissoesDoConsultorio.Anexar)) return ResultadoDaAcao.Recusado("Você não pode anexar arquivos.");
@@ -400,8 +474,14 @@ public sealed partial class ConsultorioDaPrevia
             foreach (var r in banco.Atendimentos.Values.Where(r => r.PacienteId == pacienteId))
             {
                 var quando = r.IniciadoEm ?? r.ChamadoEm ?? new DateTimeOffset(r.Data.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
-                itens.Add(new ItemDoHistorico(TipoNoHistorico.Atendimento, r.Id, r.Id, quando, $"{r.Tipo} com {r.Profissional}",
-                    prontuario ? r.Evolucao.Queixa : null, r.Profissional));
+                // Documento sem atendimento: não é consulta (não entra como atendimento) e o papel vai sem atendimento, como no motor.
+                Guid? doAtendimento = r.SemAtendimento ? null : r.Id;
+                if (!r.SemAtendimento)
+                {
+                    itens.Add(new ItemDoHistorico(TipoNoHistorico.Atendimento, r.Id, r.Id, quando, $"{r.Tipo} com {r.Profissional}",
+                        prontuario ? r.Evolucao.Queixa : null, r.Profissional));
+                }
+
                 if (!prontuario) continue;
                 if (r.Evolucao.Texto is { } t && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado)
                 {
@@ -409,11 +489,11 @@ public sealed partial class ConsultorioDaPrevia
                 }
 
                 itens.AddRange(r.Adendos.Select(a => new ItemDoHistorico(TipoNoHistorico.Adendo, a.Id, r.Id, a.Em, "Adendo", a.Texto, a.Autor)));
-                itens.AddRange(r.Prescricoes.Select(p => new ItemDoHistorico(TipoNoHistorico.Prescricao, p.Id, r.Id, p.EmitidaEm,
+                itens.AddRange(r.Prescricoes.Select(p => new ItemDoHistorico(TipoNoHistorico.Prescricao, p.Id, doAtendimento, p.EmitidaEm,
                     p.Itens.Count == 1 ? "Prescrição (1 item)" : $"Prescrição ({p.Itens.Count} itens)", string.Join(" · ", p.Itens), p.Profissional)));
-                itens.AddRange(r.Atestados.Select(a => new ItemDoHistorico(TipoNoHistorico.Atestado, a.Id, r.Id, a.EmitidoEm,
+                itens.AddRange(r.Atestados.Select(a => new ItemDoHistorico(TipoNoHistorico.Atestado, a.Id, doAtendimento, a.EmitidoEm,
                     a.Dias == 1 ? "Atestado de 1 dia" : $"Atestado de {a.Dias} dias", a.Observacao, a.Profissional)));
-                itens.AddRange(r.Exames.Select(e => new ItemDoHistorico(TipoNoHistorico.PedidoDeExame, e.Id, r.Id, e.PedidoEm, $"Exame: {e.Exame}", e.Indicacao, e.Profissional)));
+                itens.AddRange(r.Exames.Select(e => new ItemDoHistorico(TipoNoHistorico.PedidoDeExame, e.Id, doAtendimento, e.PedidoEm, $"Exame: {e.Exame}", e.Indicacao, e.Profissional)));
             }
 
             if (prontuario)

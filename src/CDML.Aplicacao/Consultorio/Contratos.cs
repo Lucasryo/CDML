@@ -288,6 +288,17 @@ public interface IServicoDoConsultorio
 
     Task<Resultado<Guid>> PedirExameAsync(Guid atendimentoId, PedidoDeExameInformado pedido, CancellationToken ct = default);
 
+    /// <summary>
+    /// Documentos sem atendimento (Documentos › Novo documento; dono, 20/11/2026): receita, atestado e pedido de exame para um
+    /// paciente, assinados pelo profissional ligado ao usuário. As mesmas regras do atendimento (alergia, CID com autorização,
+    /// número e código da Central, trilha); Master e Gerente não emitem (GestaoNaoAssina).
+    /// </summary>
+    Task<Resultado<Guid>> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia, CancellationToken ct = default);
+
+    Task<Resultado<AtestadoNaTela>> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, CancellationToken ct = default);
+
+    Task<Resultado<Guid>> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, CancellationToken ct = default);
+
     /// <summary>A recepção liga o pedido do profissional ao pedido em parceria que ela registrou (mesmo paciente).</summary>
     Task<Resultado> LigarExameEmParceriaAsync(Guid pedidoDeExameId, Guid pedidoEmParceriaId, CancellationToken ct = default);
 
@@ -305,6 +316,9 @@ public interface IConsultasDoConsultorio
 
     /// <summary>O atendimento com tudo o que foi registrado; nulo se não existe ou se a pessoa não lê o prontuário.</summary>
     Task<AtendimentoNaTela?> AtendimentoAsync(Guid atendimentoId, CancellationToken ct = default);
+
+    /// <summary>A folha de um documento emitido sem atendimento ("receita", "atestado" ou "exames"), só com ele, para a impressão.</summary>
+    Task<AtendimentoNaTela?> FolhaSemAtendimentoAsync(string documento, Guid documentoId, CancellationToken ct = default);
 
     /// <summary>O histórico do paciente: completo para o profissional de saúde, administrativo para os demais.</summary>
     Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default);

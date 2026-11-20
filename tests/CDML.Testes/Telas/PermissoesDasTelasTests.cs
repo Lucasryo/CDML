@@ -24,7 +24,7 @@ public sealed class PermissoesDasTelasTests : ContextoDasTelas
     public void Toda_tela_do_financeiro_exige_uma_permissao()
     {
         var paginas = typeof(Painel).Assembly.GetTypes()
-            .Where(t => t.Namespace?.StartsWith("CDML.Web.Telas", StringComparison.Ordinal) == true && t.GetCustomAttribute<RouteAttribute>() is not null);
+            .Where(t => t.Namespace?.StartsWith("CDML.Web.Telas", StringComparison.Ordinal) == true && t.GetCustomAttributes<RouteAttribute>().Any()); // uma tela pode ter mais de um endereço (a impressão sem atendimento)
         paginas.Should().NotBeEmpty();
         foreach (var p in paginas)
             p.GetCustomAttributes<ExigePermissaoAttribute>().Should().NotBeEmpty($"{p.Name} abre só para quem tem permissão");
