@@ -43,10 +43,11 @@ public class TrilhaTests : TestContext
         t.FindAll("ol.trilha__lista > li").Should().HaveCount(5);
         var atual = t.Find("li.etapa--atual");
         atual.GetAttribute("data-id").Should().Be("confirmar");
-        atual.QuerySelector(".etapa__leitor")!.TextContent.Should().Be(", atual");
+        t.FindAll(".etapa__leitor, .so-leitor.etapa__leitor").Should().BeEmpty("D053: o estado vai só no nome do botão");
         atual.QuerySelector(".etapa__selo")!.TextContent.Should().Be("Conferindo");
-        t.FindAll(".etapa--feita .etapa__leitor").Select(e => e.TextContent).Should().AllBe(", concluída");
-        t.Find(".etapa--pendente .etapa__leitor").TextContent.Should().Be(", pendente");
+        t.FindAll(".etapa--feita .etapa__linha").Select(e => e.GetAttribute("aria-label")).Should().AllSatisfy(n => n.Should().Contain(", concluída"));
+        t.Find("ol.trilha__lista").TextContent.Should().NotContain(" ,");
+        t.Find(".etapa--pendente .etapa__linha").GetAttribute("aria-label").Should().Contain(", pendente");
         // B18: o nome do botão é montado inteiro, sem o espaço que o navegador punha antes da vírgula ("Conferir , atual").
         t.FindAll(".etapa__linha").Select(b => b.GetAttribute("aria-label")).Should().AllSatisfy(n =>
         {
@@ -71,7 +72,7 @@ public class TrilhaTests : TestContext
             .Add(x => x.AoAgir, a => recebida = a));
 
         var falha = t.Find("li.etapa--falha");
-        falha.QuerySelector(".etapa__leitor")!.TextContent.Should().Be(", falhou");
+        falha.QuerySelector(".etapa__linha")!.GetAttribute("aria-label").Should().Contain(", falhou");
         falha.QuerySelector(".etapa__selo")!.ClassList.Should().Contain("etapa__selo--falha");
         falha.QuerySelector(".etapa__det")!.TextContent.Should().Be("Nada foi confirmado");
         t.Find(".trilha__contador").TextContent.Should().Be("3/5", "a falha não avança a linha");
