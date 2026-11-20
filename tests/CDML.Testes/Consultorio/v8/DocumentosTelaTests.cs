@@ -180,8 +180,9 @@ public class DocumentosTelaTests : ContextoDasTelas
         (await Consultorio.PrescreverAsync(id, ["Paracetamol 750 mg, 1 comprimido de 6/6 h se dor"], null)).Ok.Should().BeTrue();
 
         Nav.NavigateTo($"pacientes/{linha.PacienteId}?aba=atendimentos");
-        var t = Abrir<FichaCompleta>(x => x.FindAll($"[data-atendimento='{id}']").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
-        NaFila(t, () => t.Find($"[data-atendimento='{id}'] .ficha-lista__linha").Click());
+        // A linha do atendimento na ficha leva o id do agendamento (como no motor, ConsultasDoConsultorio).
+        var t = Abrir<FichaCompleta>(x => x.FindAll($"[data-atendimento='{linha.AgendamentoId}']").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
+        NaFila(t, () => t.Find($"[data-atendimento='{linha.AgendamentoId}'] .ficha-lista__linha").Click());
         Esperar(t, () => t.FindAll("[data-acao=reimprimir]").Count >= 2);
         t.FindAll("[data-acao=reimprimir]").Select(b => b.GetAttribute("href")).Should()
             .Contain($"consultorio/documento/{laudo.Documento!.Id}").And.Contain(h => h!.StartsWith($"consultorio/imprimir/{id}?doc=receita&id=", StringComparison.Ordinal));

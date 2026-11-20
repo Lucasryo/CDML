@@ -236,6 +236,17 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         return itens.Where(a => a.Data <= ate && a.AvisoDeCarteirinha is not null).ToList();
     }
 
+    public async Task<IReadOnlyList<AgendamentoNaTela>> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default)
+    {
+        // Quem abre a ficha: a recepção e quem atende (o selo já aparece no Meu dia do profissional, v44). Nunca o valor da guia.
+        if (!Usuario.Pode(PermissoesDaRecepcao.Ver) && !Usuario.Pode(Consultorio.PermissoesDoConsultorio.Atender) && !Usuario.Pode(Consultorio.PermissoesDoConsultorio.VerTodos))
+        {
+            ExigirLeitura(PermissoesDaRecepcao.Ver);
+        }
+
+        return await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId), ct).ConfigureAwait(false);
+    }
+
     public async Task<ListaFiltrada<AgendamentoNaTela>> PedemAcaoAsync(FiltroDaAgenda filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);

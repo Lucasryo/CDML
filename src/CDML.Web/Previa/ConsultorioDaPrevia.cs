@@ -495,7 +495,8 @@ public sealed partial class ConsultorioDaPrevia
                 Guid? doAtendimento = r.SemAtendimento ? null : r.Id;
                 if (!r.SemAtendimento)
                 {
-                    itens.Add(new ItemDoHistorico(TipoNoHistorico.Atendimento, r.Id, r.Id, quando, $"{r.Tipo} com {r.Profissional}",
+                    // Como no motor (ConsultasDoConsultorio): o item do atendimento leva o id do agendamento, quando veio da agenda.
+                    itens.Add(new ItemDoHistorico(TipoNoHistorico.Atendimento, r.AgendamentoId == Guid.Empty ? r.Id : r.AgendamentoId, r.Id, quando, $"{r.Tipo} com {r.Profissional}",
                         prontuario ? r.Evolucao.Queixa : null, r.Profissional));
                 }
 

@@ -9,6 +9,7 @@
 @using CDML.Web.Telas.Consultorio
 @inject IPacientesNaTela Pacientes
 @inject IConsultorioNaTela Consultorio
+@inject IAgendaNaTela Agenda
 @inject IContasAReceber Receber
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -154,6 +155,18 @@ else
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
+    /// <summary>Os horários do paciente com o estado do pagamento, pelo id do agendamento (o item de atendimento do histórico).</summary>
+    private IReadOnlyDictionary<Guid, AgendamentoNaTela> _horarios = new Dictionary<Guid, AgendamentoNaTela>();
+
+    /// <summary>O selo é apoio: quem não vê a recepção, ou se a leitura falhar, a lista de atendimentos continua, sem selo.</summary>
+    private async Task CarregarPagamentosAsync()
+    {
+        if (!Usuario.Pode(P.Ver) && !Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender)
+            && !Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerTodos)) return;
+        try { _horarios = (await Agenda.DoPacienteAsync(Id)).ToDictionary(a => a.AgendamentoId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Ficha do paciente {Id}: pagamentos não lidos", Id); }
+    }
+
     private async Task CarregarAsync()
     {
         _carregando = true;
@@ -168,6 +181,7 @@ else
             _historico = historico.Result;
             _anexos = anexos.Result;
             await CarregarFinanceiroAsync(_ficha.Dados.Nome);
+            await CarregarPagamentosAsync();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -287,6 +301,8 @@ else
                 <li class="ficha-lista__item@(aberto ? " ficha-lista__item--aberto" : null)" data-atendimento="@at.Id">
                     <button type="button" class="ficha-lista__linha" aria-expanded="@(aberto ? "true" : "false")" @onclick="() => _aberto = aberto ? null : at.Id">
                         <span class="num forte">@Formato.Data(dia)</span><span class="cresce">@at.Titulo</span>
+                        @* O selo do pagamento do particular, o mesmo da Agenda e da Recepção do dia (RotulosDaRecepcao.Pagamento); convênio sem valor. *@
+                        @if (_horarios.GetValueOrDefault(at.Id) is { } h && RotulosDaRecepcao.Pagamento(h) is { } pg) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
                         @if (Prontuario) {<Icone Nome="abre" Classe="@(aberto ? "ficha-lista__seta ficha-lista__seta--aberta" : "ficha-lista__seta")" />}
                     </button>
                     @if (aberto && Prontuario)
@@ -400,8 +416,9 @@ else
 
         var fin = _financeiro!;
         <FaixaDeIndicadores Colunas="3" Rotulo="O financeiro do paciente">
-            <Indicador Rotulo="Em aberto" Indice="0" Apoio="particular" data-numero="em-aberto"><span class="@(fin.EmAberto > 0 ? "cor-erro" : null)">@Formato.Dinheiro(fin.EmAberto)</span></Indicador>
-            <Indicador Rotulo="Pago" Indice="1" Apoio="particular" data-numero="pago"><span>@Formato.Dinheiro(fin.Pago)</span></Indicador>
+            <Indicador Rotulo="Em aberto" Indice="0" Apoio="particular" data-numero="em-aberto"><span class="@(fin.EmAberto > 0 ? "cor-erro" : null)"><Valor Quantia="fin.EmAberto" /></span></Indicador>
+            @* D071: o valor pelo componente Valor, que o D066 já escala no celular (R$ 1.000,00 não corta nem encosta na borda). *@
+            <Indicador Rotulo="Pago" Indice="1" Apoio="particular" data-numero="pago"><Valor Quantia="fin.Pago" /></Indicador>
             <Indicador Rotulo="Contas" Indice="2" Apoio="no histórico" data-numero="contas"><span>@fin.Titulos.Count</span></Indicador>
         </FaixaDeIndicadores>
         if (fin.Titulos.Count == 0)
