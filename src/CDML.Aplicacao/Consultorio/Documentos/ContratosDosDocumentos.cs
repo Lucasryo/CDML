@@ -119,8 +119,16 @@ public sealed record ExtrasDoAtendimento(
     IReadOnlyDictionary<UsoDoModeloDeFicha, Guid> Sugerido,
     IReadOnlyList<FichaPreenchidaNaTela> Fichas,
     IReadOnlyList<CidFavoritoNaTela> Cids,
-    ReceitaAnterior? UltimaReceita)
+    ReceitaAnterior? UltimaReceita,
+    IReadOnlyDictionary<string, string>? JaMedido = null,
+    string? EspecialidadeDoProfissional = null)
 {
+    /// <summary>
+    /// O que o sistema já sabe para o modelo da evolução (a triagem de hoje): pelo nome do campo ("Peso", "Altura", "IMC",
+    /// "Glicemia", "Pressão arterial"…). A ficha nova vem com isso; o profissional confere.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Medido => JaMedido ?? new Dictionary<string, string>();
+
     public IEnumerable<ModeloDeTextoNaTela> TextosDe(TipoDeModeloDeTexto tipo) => Textos.Where(t => t.Tipo == tipo);
 
     public IEnumerable<ModeloDeFichaNaTela> ModelosDe(UsoDoModeloDeFicha uso) => ModelosDeFicha.Where(m => m.Uso == uso);

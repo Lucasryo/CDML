@@ -29,14 +29,21 @@
             }
             else
             {
-                <span class="atendimento-modelos" role="group" aria-label="Modelos">
-                    @foreach (var m in modelos)
-                    {
-                        <button type="button" class="filtro" aria-pressed="@(_modelo?.Id == m.Id ? "true" : "false")" @onclick="() => Escolher(m)" data-modelo-ficha="@m.Nome">
-                            @m.Nome@if (m.DaEspecialidade) {<span class="t-12 suave"> · @m.Especialidade</span>}
-                        </button>
-                    }
-                </span>
+                @* Fase 2 da evolução: o modelo da especialidade já vem; "Trocar modelo" abre a lista (os 12 do catálogo e os seus). *@
+                <div class="linha linha--quebra g-8" data-modelo-atual="@_modelo?.Nome">
+                    <span class="forte">@(_modelo?.Nome ?? "Escolha o modelo")</span>
+                    @if (_modelo is { DaEspecialidade: true } atual && string.Equals(atual.Especialidade, EspecialidadeSugerida, StringComparison.OrdinalIgnoreCase)) {<span class="t-12 suave">Modelo da sua especialidade.</span>}
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => _trocando = !_trocando" aria-expanded="@(_trocando ? "true" : "false")" data-acao="trocar-modelo">@(_trocando ? "Fechar a lista" : "Trocar modelo")</Botao>
+                </div>
+                @if (_trocando)
+                {
+                    <span class="atendimento-modelos" role="group" aria-label="Modelos">
+                        @foreach (var m in modelos)
+                        {
+                            <button type="button" class="filtro" aria-pressed="@(_modelo?.Id == m.Id ? "true" : "false")" @onclick="() => Escolher(m)" data-modelo-ficha="@m.Nome">@m.Nome</button>
+                        }
+                    </span>
+                }
                 @if (_modelo is { } mod)
                 {
                     <form class="doc-v8__campos entra" @key="mod.Id" @onsubmit="SalvarAsync" @onsubmit:preventDefault data-form-ficha="@mod.Nome">
@@ -58,10 +65,10 @@
                                     break;
                                 case TipoDeCampo.Numero:
                                     <CampoTexto Rotulo="@(c.Unidade is null ? c.Rotulo : $"{c.Rotulo} ({c.Unidade})")" Id="@id" Numerico="true" Opcional="true"
-                                                Valor="@Valor(c)" ValorChanged="v => _respostas[c.Rotulo] = v" Classe="larg-campo-medio" />
+                                                Valor="@Valor(c)" ValorChanged="v => Responder(c, v)" Classe="larg-campo-medio" Dica="@DicaDoSistema(c)" />
                                     break;
                                 default:
-                                    <CampoTexto Rotulo="@c.Rotulo" Id="@id" Opcional="true" Valor="@Valor(c)" ValorChanged="v => _respostas[c.Rotulo] = v" Classe="doc-v8__campo-largo" />
+                                    <CampoTexto Rotulo="@c.Rotulo" Id="@id" Opcional="true" Valor="@Valor(c)" ValorChanged="v => Responder(c, v)" Classe="doc-v8__campo-largo" Dica="@DicaDoSistema(c)" />
                                     break;
                             }
                         }
@@ -100,7 +107,36 @@
 
     [Parameter] public EventCallback AoSalvar { get; set; }
 
-    private UsoDoModeloDeFicha _uso = UsoDoModeloDeFicha.Anamnese;
+    // A evolução vem primeiro: é ela que segue o modelo da especialidade (fase 2 da nova evolução).
+    private UsoDoModeloDeFicha _uso = UsoDoModeloDeFicha.Evolucao;
+    private bool _trocando;
+    private readonly HashSet<string> _doSistema = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A especialidade de quem atende, para dizer "Modelo da sua especialidade".</summary>
+    private string? EspecialidadeSugerida => Extras?.EspecialidadeDoProfissional;
+
+    private string? DicaDoSistema(CampoNaTela c) => _doSistema.Contains(c.Rotulo) ? "Da triagem: confira" : null;
+
+    private void Responder(CampoNaTela c, string? v)
+    {
+        _respostas[c.Rotulo] = v;
+        _doSistema.Remove(c.Rotulo);
+    }
+
+    /// <summary>O sistema preenche o que sabe (a triagem de hoje) nos campos vazios de mesmo nome; o profissional confere.</summary>
+    private void PreencherDoSistema()
+    {
+        _doSistema.Clear();
+        if (Extras is not { } x || _modelo is not { } m || Gravada(_uso) is not null) return;
+        foreach (var c in m.Campos)
+        {
+            if (Valor(c) is null && x.Medido.TryGetValue(c.Rotulo, out var v))
+            {
+                _respostas[c.Rotulo] = v;
+                _doSistema.Add(c.Rotulo);
+            }
+        }
+    }
     private ModeloDeFichaNaTela? _modelo;
     private Guid? _preparadoPara;
     private Dictionary<string, string?> _respostas = new(StringComparer.OrdinalIgnoreCase);
@@ -136,6 +172,8 @@
         {
             foreach (var r in gravada.Respostas) _respostas[r.Rotulo] = r.Valor;
         }
+
+        PreencherDoSistema();
     }
 
     private void Escolher(ModeloDeFichaNaTela m)
@@ -147,6 +185,8 @@
         // Trocar de modelo leva junto o que já foi respondido nos campos de mesmo nome.
         _respostas = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var c in m.Campos.Where(c => antes.ContainsKey(c.Rotulo))) _respostas[c.Rotulo] = antes[c.Rotulo];
+        _trocando = false;
+        PreencherDoSistema();
     }
 
     private string? Valor(CampoNaTela c) => _respostas.TryGetValue(c.Rotulo, out var v) ? v : null;
