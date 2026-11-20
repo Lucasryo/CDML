@@ -1,7 +1,10 @@
 // O service worker do CDML (dono, 19/11/2026: "o portal precisa parecer e se comportar como um aplicativo").
 // Faz SÓ duas coisas:
 //  1. sem internet, a navegação mostra /offline.html ("Sem internet: o sistema precisa de conexão");
-//  2. guarda os arquivos estáticos da aparência (css, js, fontes, marca) para abrir mais rápido.
+//  2. guarda os arquivos estáticos da aparência (css, fontes, marca) para abrir mais rápido.
+// JavaScript NUNCA vem do cache do service worker (19/11/2026: um cdml.js ausente derrubou o circuito 17 vezes): vai sempre à
+// rede, e o navegador revalida pelo ETag. O estático nunca responde vazio: sem cópia e sem rede, é erro de rede explícito.
+// A VERSAO é trocada pelo commit em tools/empacotar.sh: cada publicação limpa o cache antigo.
 // NUNCA guarda página nem dado: nada de /_blazor (a conexão das telas), /_framework, /portal, /entrar, /api nem qualquer página
 // com sessão. Dado de paciente não vai para o aparelho (LGPD). Só é registrado em HTTPS (cdml-pwa.js).
 'use strict';
@@ -9,7 +12,7 @@ const VERSAO = 'cdml-estatico-v1';
 const OFFLINE = '/offline.html';
 const PRE = [OFFLINE, '/css/tokens.css', '/css/componentes.css', '/css/celular.css', '/marca/lagomar-icone.svg', '/marca/app-192.png'];
 // Só estes prefixos entram no cache: arquivos públicos, iguais para todo mundo.
-const ESTATICOS = ['/css/', '/js/', '/fontes/', '/marca/'];
+const ESTATICOS = ['/css/', '/fontes/', '/marca/'];
 // Nunca interceptados (a regra é explícita, além de não estarem em ESTATICOS).
 const NUNCA = ['/_blazor', '/_framework', '/portal', '/entrar', '/api', '/sair', '/minha-conta'];
 
@@ -38,10 +41,11 @@ self.addEventListener('fetch', (e) => {
 
   if (nunca(url.pathname) || !estatico(url.pathname)) return;
 
-  // Estático: responde do cache e atualiza por trás (o CSS novo chega na próxima abertura).
+  // Estático: responde do cache e atualiza por trás (o CSS novo chega na próxima abertura). Nunca responde undefined.
   e.respondWith(caches.open(VERSAO).then(async (c) => {
     const guardado = await c.match(req);
-    const daRede = fetch(req).then((r) => { if (r.ok && r.type === 'basic') c.put(req, r.clone()); return r; }).catch(() => guardado);
+    const daRede = fetch(req).then((r) => { if (r.ok && r.type === 'basic') c.put(req, r.clone()); return r; })
+      .catch(() => guardado || Response.error());
     return guardado || daRede;
   }));
 });

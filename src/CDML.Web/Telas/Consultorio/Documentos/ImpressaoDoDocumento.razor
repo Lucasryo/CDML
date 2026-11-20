@@ -111,7 +111,7 @@ else
     {
         <header class="declaracao__cab documento-clinico__cab">
             <Logotipo />
-            <span class="t-12 suave num">Nº @d.Codigo · @Formato.Data(d.Data)</span>
+            <span class="t-12 suave num">@Numero(d) · @Formato.Data(d.Data)</span>
         </header>
     };
 
@@ -135,7 +135,7 @@ else
         <article class="declaracao documento-clinico doc-v8__via" aria-label="@($"Receita de controle especial, {via}")" data-via="@via">
             <header class="doc-v8__via-cab">
                 <h2 class="documento-clinico__titulo">Receita de Controle Especial</h2>
-                <span class="doc-v8__via-nome forte" data-via-nome>@via@(SegundaVia ? " · 2ª via" : null)</span>
+                <span class="doc-v8__via-nome forte" data-via-nome>@via</span>
             </header>
             <section class="doc-v8__quadro" aria-label="Identificação do emitente">
                 <h3 class="doc-v8__quadro-titulo">Identificação do emitente</h3>
@@ -173,7 +173,7 @@ else
                     <p class="doc-v8__linha">Data</p>
                 </section>
             </div>
-            <p class="t-12 suave num">Nº @d.Codigo · 1ª via retida pela farmácia ou drogaria; 2ª via do paciente.</p>
+            <p class="t-12 suave num">@Numero(d) · 1ª via retida pela farmácia ou drogaria; 2ª via do paciente.</p>
             @Rodape(d)
         </article>
     };
@@ -183,4 +183,8 @@ else
         try { await JS.InvokeVoidAsync("print"); }
         catch (JSException) { }
     }
+
+    /// <summary>B51: o número e o código de conferência da central (como na receita comum); sem central, o código de reserva.</summary>
+    private static string Numero(DocumentoClinicoNaTela d) =>
+        d.NumeroNaCentral is { } n ? $"Nº {n} · código de conferência {d.CodigoDeConferencia}" : $"Nº {d.Codigo}";
 }

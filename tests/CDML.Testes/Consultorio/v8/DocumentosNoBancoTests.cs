@@ -101,6 +101,28 @@ public class DocumentosNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task B54_as_marcas_do_modelo_saem_preenchidas_na_folha_com_ou_sem_o_modelo_informado()
+    {
+        // Bot Consultório (19/11): o modelo "Encaminhamento à cardiologia" saía com "{paciente}", "{data}" e "{profissional}".
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var id = await AtendimentoAsync(c, 14);
+        var modelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Encaminhamento, "Encaminhamento à ortopedia",
+            "Encaminho {paciente} à Ortopedia. Em {data}. {profissional}."));
+        modelo.Sucesso.Should().BeTrue(modelo.Mensagem);
+
+        var semModelo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento,
+            Texto: "Encaminho {paciente} à Ortopedia. Em {data}. {profissional}.", Especialidade: "Ortopedia"));
+        var comModelo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Especialidade: "Ortopedia", ModeloId: modelo.Valor));
+
+        foreach (var r in new[] { semModelo, comModelo })
+        {
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            r.Valor!.Texto.Should().Be("Encaminho Lívia Exemplo Prado à Ortopedia. Em 12/11/2026. Dra. Ana Exemplo.");
+        }
+    }
+
+    [FatoComBanco]
     public async Task Os_quatro_documentos_saem_do_atendimento_entram_no_historico_e_so_o_prontuario_le()
     {
         var c = await CenarioAsync();
@@ -126,6 +148,11 @@ public class DocumentosNoBancoTests
             Itens: ["Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã.", "Amitriptilina 25 mg, 30 (trinta) comprimidos. 1 à noite."]));
         rce.Sucesso.Should().BeTrue(rce.Mensagem);
         rce.Valor!.Codigo.Should().StartWith("RC-2026-");
+        // B51: a folha leva o número e o código de conferência da central, como a receita comum (o RC-… é só a reserva).
+        var naCentral = await a.Banco().Set<DocumentoNaCentralDeDocumentos>().SingleAsync(d => d.OrigemId == rce.Valor.Id);
+        var paraImprimir = (await Leituras(a).DocumentoAsync(rce.Valor.Id))!;
+        (paraImprimir.NumeroNaCentral, paraImprimir.CodigoDeConferencia).Should().Be((naCentral.Numero, naCentral.Codigo));
+        paraImprimir.NumeroNaCentral.Should().MatchRegex(@"^2026/\d{4}$");
 
         // Outro profissional não escreve no atendimento alheio, mas lê o prontuário (como no núcleo).
         Colega(c);
@@ -149,6 +176,36 @@ public class DocumentosNoBancoTests
             .Should().HaveCount(4).And.NotContain(r => r.Contains("lombalgia", StringComparison.OrdinalIgnoreCase) || r.Contains("Sertralina", StringComparison.Ordinal),
                 "a trilha diz o código, nunca o conteúdo clínico");
     }
+
+    [FatoComBanco]
+    public async Task O_encaminhamento_e_o_laudo_do_modelo_saem_com_os_marcadores_preenchidos()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var id = await AtendimentoAsync(c, 14);
+
+        // B54 (Bot Consultório, 19/11): o modelo de encaminhamento saía com "{paciente}", "{data}" e "{profissional}" escritos.
+        var modelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Encaminhamento, "Encaminhamento à cardiologia",
+            "Encaminho {paciente} à Cardiologia para avaliação. Em {data}. {profissional}."));
+        modelo.Sucesso.Should().BeTrue(modelo.Mensagem);
+        var comModelo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Especialidade: "Cardiologia", ModeloId: modelo.Valor));
+        comModelo.Sucesso.Should().BeTrue(comModelo.Mensagem);
+        comModelo.Valor!.Texto.Should().Be("Encaminho Lívia Exemplo Prado à Cardiologia para avaliação. Em 12/11/2026. Dra. Ana Exemplo.");
+
+        // Sem o modelo informado (texto colado ou editado), os marcadores também se trocam.
+        var semModelo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "Atesto que {PACIENTE} esteve em consulta em {data}."));
+        semModelo.Sucesso.Should().BeTrue(semModelo.Mensagem);
+        semModelo.Valor!.Texto.Should().Be("Atesto que Lívia Exemplo Prado esteve em consulta em 12/11/2026.");
+        (await a.Banco().Set<DocumentoNaCentralDeDocumentos>().Select(d => d.Conteudo).ToListAsync()).Should().NotContain(t => t.Contains('{'), "a 2ª via sai da central");
+    }
+
+    [Theory]
+    [InlineData("Encaminhamento à cardiologia", "Cardiologia")]
+    [InlineData("Encaminhamento para a Ortopedia", "Ortopedia")]
+    [InlineData("encaminhamento ao gastroenterologista", "Gastroenterologista")]
+    [InlineData("Avaliação cardiológica", null)]
+    public void A_especialidade_vem_do_nome_do_modelo_de_encaminhamento(string nome, string? esperada) =>
+        ModeloDeTexto.EspecialidadeDoEncaminhamento(nome).Should().Be(esperada);
 
     [FatoComBanco]
     public async Task A_ficha_vem_do_modelo_do_profissional_ou_da_especialidade_e_fica_imutavel_ao_finalizar()

@@ -86,6 +86,20 @@ public class RegrasDoConsultorioTests
     }
 
     [Fact]
+    public void C37_a_confirmacao_e_o_atestado_dizem_o_mesmo_sobre_o_cid()
+    {
+        // CID escrito sem a autorização: a confirmação diz que sai sem ele, e o que vai ao motor também vai sem (emite).
+        Atestado.CidQueVai("m54.5 ", false).Should().BeNull();
+        Atestado.FraseDoCid("m54.5 ", false).Should().Be("sem o CID M54.5 (o paciente não autorizou)");
+        var at = Aberto();
+        Atestado.Emitir(at, Hoje, 2, Atestado.CidQueVai("M54.5", false), false, null, Dra, Agora).Cid.Should().BeNull();
+
+        Atestado.CidQueVai("M54.5", true).Should().Be("M54.5");
+        Atestado.FraseDoCid("M54.5", true).Should().Be("com o CID M54.5");
+        Atestado.FraseDoCid("  ", true).Should().Be("sem CID");
+    }
+
+    [Fact]
     public void Atestado_so_leva_cid_com_a_autorizacao_do_paciente()
     {
         var at = Aberto();

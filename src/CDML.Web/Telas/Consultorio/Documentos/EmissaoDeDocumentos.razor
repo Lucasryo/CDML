@@ -34,7 +34,7 @@
         var fila = _leitura.Dado!;
         if (!fila.Ligado)
         {
-            <EstadoVazio Titulo="Seu usuário não está ligado a um profissional" Texto="Peça à recepção ou à gestão para ligar o seu usuário ao seu cadastro de profissional, em Agenda › Grade dos profissionais." />
+            <EstadoVazio Titulo="Seu usuário não está ligado a um profissional" Texto="@CDML.Aplicacao.Consultorio.BaseDoConsultorio.FraseSemProfissional" />
             break;
         }
         var busca = _busca.Trim();
@@ -352,8 +352,8 @@
         if (_atendimento is not { } a) return;
         if (!int.TryParse(_dias, out var dias)) { _r = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Dias"] = "Quantos dias? Só o número." }); return; }
         if (dias >= 0 && !await Dialogos.ConfirmarAsync($"Emitir atestado {(dias == 0 ? "do período do atendimento" : $"de {dias} {(dias == 1 ? "dia" : "dias")}")} para {a.Paciente}?",
-                $"Sai com número e {(_cidAutorizado && !string.IsNullOrWhiteSpace(_cid) ? "com o CID" : "sem CID")}; depois só se cancela na Central de documentos.", "Emitir atestado", perigo: true)) return;
-        var r = await Servico.EmitirAtestadoAsync(a.Id, new AtestadoInformado(dias, string.IsNullOrWhiteSpace(_cid) ? null : _cid.Trim(), _cidAutorizado, null));
+                $"Sai com número e {Atestado.FraseDoCid(_cid, _cidAutorizado)}; depois só se cancela na Central de documentos.", "Emitir atestado", perigo: true)) return;
+        var r = await Servico.EmitirAtestadoAsync(a.Id, new AtestadoInformado(dias, Atestado.CidQueVai(_cid, _cidAutorizado), _cidAutorizado, null));
         _r = r.Resultado.Ok ? null : r.Resultado;
         if (!r.Resultado.Ok) return;
         Notificacoes.Sucesso(r.Resultado.Mensagem);

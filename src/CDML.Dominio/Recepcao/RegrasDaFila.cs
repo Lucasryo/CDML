@@ -96,6 +96,13 @@ public static class RegrasDaFila
         CondicaoDePrioridade.PessoaComDeficiencia, CondicaoDePrioridade.MobilidadeReduzida, CondicaoDePrioridade.Obesidade,
     ];
 
+    /// <summary>
+    /// As condições marcadas na chegada que importam a quem prescreve (C22, Bot Consultório, 19/11): gestante e lactante vão
+    /// para o cabeçalho do atendimento, junto das alergias. As outras (criança de colo, mobilidade…) são só da fila.
+    /// </summary>
+    public static IReadOnlyList<string> ParaQuemPrescreve(CondicaoDePrioridade marcadas) =>
+        [.. new[] { CondicaoDePrioridade.Gestante, CondicaoDePrioridade.Lactante }.Where(c => marcadas.HasFlag(c)).Select(Rotulo)];
+
     public static string Rotulo(CondicaoDePrioridade c) => c switch
     {
         CondicaoDePrioridade.Gestante => "Gestante",

@@ -4,6 +4,7 @@
 @inject IJSRuntime JS
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IServiceProvider Servicos
+@inject ILogger<MainLayout> Log
 @* A moldura: UMA sidebar (pedido do dono, 16/11/2026: "não faz sentido ter 2 sidebar"; rumo v7 (a)). Aberta (240 px): no
    alto, a marca, a clínica, o sino e a busca (Ctrl K); no meio, os módulos em grupos acordeão, com os itens embaixo, só o
    grupo da tela atual aberto ao entrar (abrir outro não fecha o atual) e a soma das contagens no grupo; grupo de um item só
@@ -320,17 +321,30 @@
             catch (JSException) { }
             catch (InvalidOperationException) { }
         }
-        if (!firstRender) return;
-        _ref = DotNetObjectReference.Create(this);
+        if (_jsIniciado || _tentativasDoJs >= TentativasDoJs) return;
+        _tentativasDoJs++;
+        _ref ??= DotNetObjectReference.Create(this);
         try
         {
             _escuro = await JS.InvokeAsync<string>("cdml.iniciar", _ref) == "escuro";
             _recolhido = await JS.InvokeAsync<string>("cdml.menu.estado") == PreferenciaDoMenu.Recolhido;
+            _jsIniciado = true;
             StateHasChanged();
         }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
+        catch (JSException ex)
+        {
+            // B44/B49/B52 (produção de teste, 19/11: 17 quedas): o navegador ainda não tinha o cdml.js ("'cdml' was undefined") e a
+            // exceção derrubava o circuito inteiro ("Algo falhou nesta tela"). Sem o script, a tela segue com o tema e o menu padrão;
+            // tenta de novo nas próximas renderizações, até TentativasDoJs vezes.
+            Log.LogWarning(ex, "Moldura: cdml.iniciar não respondeu (tentativa {Tentativa} de {Maximo})", _tentativasDoJs, TentativasDoJs);
+        }
     }
+
+    private const int TentativasDoJs = 5;
+    private bool _jsIniciado;
+    private int _tentativasDoJs;
 
     /// <summary>A tecla "?" (cdml.js), fora de campo de texto: a lista dos atalhos.</summary>
     [JSInvokable]
@@ -397,6 +411,7 @@
     {
         try { _escuro = await JS.InvokeAsync<string>("cdml.trocarTema") == "escuro"; }
         catch (JSDisconnectedException) { }
+        catch (JSException) { _escuro = !_escuro; }
         catch (InvalidOperationException) { _escuro = !_escuro; }
     }
 

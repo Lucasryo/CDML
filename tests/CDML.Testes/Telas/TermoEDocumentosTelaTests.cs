@@ -3,6 +3,7 @@ using CDML.Web.Telas.Recepcao;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CDML.Testes.Telas;
 
@@ -46,8 +47,26 @@ public class TermoEDocumentosTelaTests : ContextoDasTelas
         t.Find("[data-sem-documentos]").TextContent.Should().Be("Nenhum documento digitalizado.");
 
         NaFila(t, () => t.Find("[data-acao=aceitar-termo]").Click());
+        // R33: pergunta antes de gravar o aceite (o paciente leu e assinou?); não é ato de perigo: o aceite se revoga.
+        var dialogos = Services.GetRequiredService<CDML.Web.Design.Dialogos>();
+        Esperar(t, () => dialogos.Atual is not null);
+        NaFila(t, () => dialogos.Responder(true));
         Esperar(t, () => t.FindAll("[data-termo=aceito]").Count == 1);
         t.Find("[data-termo-aceito]").TextContent.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public void R33_o_aceite_so_grava_depois_de_confirmar()
+    {
+        var t = FichaDe("Rui Valadares Neto");
+        var dialogos = Services.GetRequiredService<CDML.Web.Design.Dialogos>();
+
+        NaFila(t, () => t.Find("[data-acao=aceitar-termo]").Click());
+        Esperar(t, () => dialogos.Atual is not null);
+        dialogos.Atual!.Titulo.Should().Be("Registrar o aceite do termo?");
+        NaFila(t, () => dialogos.Responder(false));
+
+        t.Find("[data-termo]").GetAttribute("data-termo").Should().Be("sem", "sem confirmar, nada se grava");
     }
 
     [Fact]

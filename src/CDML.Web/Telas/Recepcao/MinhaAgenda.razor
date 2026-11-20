@@ -36,7 +36,7 @@
         var minha = _leitura.Dado!;
         if (!minha.Ligado)
         {
-            <EstadoVazio Titulo="Seu usuário não está ligado a um profissional" Texto="Peça à gestão para ligar o seu usuário em Agenda › Grade dos profissionais.">
+            <EstadoVazio Titulo="Seu usuário não está ligado a um profissional" Texto="@CDML.Aplicacao.Consultorio.BaseDoConsultorio.FraseSemProfissional">
                 <Acoes><Botao Href="">Ir para o início</Botao></Acoes>
             </EstadoVazio>
             break;

@@ -44,7 +44,10 @@ public class AplicativoNoCelularTests : ContextoDasTelas
     {
         var sw = File.ReadAllText(Web("sw.js"));
         sw.Should().Contain("const NUNCA = ['/_blazor', '/_framework', '/portal', '/entrar', '/api'");
-        sw.Should().Contain("const ESTATICOS = ['/css/', '/js/', '/fontes/', '/marca/'];");
+        sw.Should().Contain("const ESTATICOS = ['/css/', '/fontes/', '/marca/'];", "JavaScript sempre da rede: um cdml.js ausente derruba o circuito (B44/B52)");
+        sw.Should().Contain("guardado || Response.error()", "o estático nunca responde undefined");
+        sw.Should().Contain("const VERSAO = 'cdml-estatico-v1';", "tools/empacotar.sh troca este texto pelo commit");
+        File.ReadAllText(Path.Combine(Raiz(), "tools", "empacotar.sh")).Should().Contain("const VERSAO = 'cdml-estatico-$commit';");
         sw.Should().Contain("if (req.method !== 'GET') return;");
         sw.Should().Contain("if (nunca(url.pathname) || !estatico(url.pathname)) return;");
         // Navegação: sempre da rede; o cache só responde quando não há rede, e só com a página "sem internet".
