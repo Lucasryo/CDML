@@ -1119,6 +1119,10 @@ h1[tabindex="-1"]:focus { outline: none; }
 .fila__texto { display: flex; flex-direction: column; min-width: 0; }
 /* O cartão da fila acompanha a altura da coluna ao lado; o pé (uma frase, depois de um fio) fica no fundo. */
 .inicio > .cartao--fila { align-self: stretch; }
+/* D078 (dossiê "Para chegar a 9"): esticado até a altura da coluna ao lado, o "Agora na clínica" ficava 60% vazio embaixo das
+   quatro linhas. As linhas repartem a altura (cada uma com o seu fio): o cartão fica cheio, sem buraco no meio. */
+.inicio > .cartao--fila > .fila { flex: 1; }
+.inicio > .cartao--fila > .fila > .fila__linha { flex: 1 1 auto; }
 .cartao__pe { margin: auto calc(-1 * var(--esp-24)) calc(-1 * var(--esp-24)); padding: var(--esp-16) var(--esp-24); border-top: var(--traco-1) solid var(--cor-fio); }
 /* Tabela "A receber por convênio": o vencido em cor de estado; iniciais junto do nome. */
 .texto-vencido { color: var(--cor-vencido-texto); }

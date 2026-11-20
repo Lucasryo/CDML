@@ -24,6 +24,31 @@ public class ComponentesTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Desde_quando_mostra_o_dia_quando_nao_foi_hoje()
+    {
+        var agora = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.FromHours(-3));
+        CDML.Web.Design.Formato.HoraOuDia(agora.AddHours(-2), agora).Should().Be("10:00");
+        CDML.Web.Design.Formato.HoraOuDia(new DateTimeOffset(2026, 11, 19, 22, 6, 0, TimeSpan.FromHours(-3)), agora).Should().Be("19/11 às 22:06", "D078: caixa aberto ontem não parece de hoje");
+    }
+
+    [Fact]
+    public void Botao_desligado_mostra_o_motivo_escrito_e_o_liga_ao_leitor_de_tela()
+    {
+        var botao = RenderComponent<Botao>(p => p
+            .Add(x => x.Desabilitado, true)
+            .Add(x => x.Dica, "Só o profissional de saúde emite documento.")
+            .AddChildContent("Novo documento"));
+        var motivo = botao.Find("[data-motivo-do-botao]");
+        motivo.TextContent.Should().Be("Só o profissional de saúde emite documento.", "avaliação v41: no toque o title não aparece");
+        botao.Find("button").GetAttribute("aria-describedby").Should().Be(motivo.Id);
+
+        var mudo = RenderComponent<Botao>(p => p.Add(x => x.Desabilitado, true).Add(x => x.Dica, "Motivo").Add(x => x.MotivoVisivel, false).AddChildContent("Chamar"));
+        mudo.FindAll("[data-motivo-do-botao]").Should().BeEmpty("a tela que já diz o motivo desliga a linha");
+        var ligado = RenderComponent<Botao>(p => p.Add(x => x.Dica, "Atalho").AddChildContent("Agendar"));
+        ligado.FindAll("[data-motivo-do-botao]").Should().BeEmpty("botão ligado não tem motivo");
+    }
+
+    [Fact]
     public async Task Botao_ocupado_nao_aceita_o_segundo_clique()
     {
         var cliques = 0;

@@ -65,7 +65,7 @@
                             }
                         </ChildContent>
                         <ApoioRico>
-                            <span>@ApoioDoCaixa(d.Caixas)</span><span aria-hidden="true"> · </span>
+                            <span>@ApoioDoCaixa(d.Caixas, Relogio.Agora)</span><span aria-hidden="true"> · </span>
                             <a href="@HrefDoCaixa(d.Caixas, PodeOBalcao)" data-porta-caixa>@AcaoDoCaixa(d.Caixas)</a>
                         </ApoioRico>
                     </Indicador>
@@ -111,7 +111,7 @@
         ? "Nenhum recebimento no balcão ainda"
         : Formato.Quantos(r.Recebimentos, "recebimento no balcão", "recebimentos no balcão");
 
-    internal static string ApoioDoCaixa(CaixasDoDia c)
+    internal static string ApoioDoCaixa(CaixasDoDia c, DateTimeOffset agora)
     {
         var aberto = c.Gavetas.FirstOrDefault(g => g.Aberto);
         if (c.Gavetas.Count == 0)
@@ -122,7 +122,7 @@
         // Com uma gaveta só, o nome dela não diz nada: fica quem abriu e desde quando.
         var nome = c.Gavetas.Count > 1 ? aberto?.Gaveta : null;
         var texto = aberto is not null
-            ? string.Join(", ", new[] { nome, aberto.Operador, aberto.AbertoEm is { } em ? $"desde {Formato.Hora(em)}" : null }.Where(x => x is not null))
+            ? string.Join(", ", new[] { nome, aberto.Operador, aberto.AbertoEm is { } em ? $"desde {Formato.HoraOuDia(em, agora)}" : null }.Where(x => x is not null))
             : c.Gavetas.FirstOrDefault(g => g.FechadoEm is not null) is { FechadoEm: { } f } ? $"Fechado às {Formato.Hora(f)}" : "Ninguém abriu hoje";
         if (texto.Length == 0) texto = aberto?.Gaveta ?? "";
         return c.ParaConferir > 0 ? $"{texto} · {Formato.Quantos(c.ParaConferir, "a conferir", "a conferir")}" : texto;
