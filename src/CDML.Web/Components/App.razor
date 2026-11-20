@@ -17,29 +17,42 @@
     <link rel="preload" href="fontes/inter-var.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="css/tokens.css" />
     <link rel="stylesheet" href="css/componentes.css" />
-    <link rel="stylesheet" href="css/faturamento.css" />
-    <link rel="stylesheet" href="css/guias.css" />
-    <link rel="stylesheet" href="css/recepcao.css" />
-    <link rel="stylesheet" href="css/recepcao-fila.css" />
-    <link rel="stylesheet" href="css/relacionamento.css" />
-    <link rel="stylesheet" href="css/mesa.css" />
-    <link rel="stylesheet" href="css/balcao.css" />
-    <link rel="stylesheet" href="css/agenda.css" />
-    <link rel="stylesheet" href="css/repasses.css" />
-    <link rel="stylesheet" href="css/relatorios.css" />
-    <link rel="stylesheet" href="css/estoque.css" />
-    <link rel="stylesheet" href="css/whatsapp.css" />
-    <link rel="stylesheet" href="css/pendencias.css" />
-    <link rel="stylesheet" href="css/termo-e-documentos.css" />
-    <link rel="stylesheet" href="css/retencao.css" />
-    <link rel="stylesheet" href="css/faltas-e-recibos.css" />
-    <link rel="stylesheet" href="css/consultorio.css" />
-    <link rel="stylesheet" href="css/consultorio-v8.css" />
-    <link rel="stylesheet" href="css/recepcao-v8a.css" />
-    <link rel="stylesheet" href="css/consultorio-documentos.css" />
-    <link rel="stylesheet" href="css/celular.css" />@* celular e tablet (abaixo de 1024): gaveta, pop-out em tela cheia, sem zoom ao digitar *@
-    <link rel="stylesheet" href="css/financeiro-telas.css" />@* o desenho de cada tela do financeiro no celular e no tablet (depois do padrão do celular.css) *@
-    <link rel="stylesheet" href="css/impressao-a4.css" />@* a impressão em A4, por último (vence as regras de impressão de cada tela) *@
+    @if (EhPortal)
+    {
+        @* D015 (dossiê, 20/11): o portal do paciente carrega só o que usa (tokens, componentes, a folha A4, o celular e o próprio CSS), antes do
+           primeiro desenho. Antes vinham as 25 folhas do sistema interno e o portal.css chegava por último: no celular, a
+           primeira pintura saía sem estilo. *@
+        <link rel="stylesheet" href="css/recepcao.css" />@* a folha A4 da declaração e da receita (documentos do portal) *@
+        <link rel="stylesheet" href="css/celular.css" />@* sem zoom ao digitar, bordas seguras e o "Instalar no celular" *@
+        <link rel="stylesheet" href="css/portal.css" />
+        <link rel="stylesheet" href="css/impressao-a4.css" />
+    }
+    else
+    {
+        <link rel="stylesheet" href="css/faturamento.css" />
+        <link rel="stylesheet" href="css/guias.css" />
+        <link rel="stylesheet" href="css/recepcao.css" />
+        <link rel="stylesheet" href="css/recepcao-fila.css" />
+        <link rel="stylesheet" href="css/relacionamento.css" />
+        <link rel="stylesheet" href="css/mesa.css" />
+        <link rel="stylesheet" href="css/balcao.css" />
+        <link rel="stylesheet" href="css/agenda.css" />
+        <link rel="stylesheet" href="css/repasses.css" />
+        <link rel="stylesheet" href="css/relatorios.css" />
+        <link rel="stylesheet" href="css/estoque.css" />
+        <link rel="stylesheet" href="css/whatsapp.css" />
+        <link rel="stylesheet" href="css/pendencias.css" />
+        <link rel="stylesheet" href="css/termo-e-documentos.css" />
+        <link rel="stylesheet" href="css/retencao.css" />
+        <link rel="stylesheet" href="css/faltas-e-recibos.css" />
+        <link rel="stylesheet" href="css/consultorio.css" />
+        <link rel="stylesheet" href="css/consultorio-v8.css" />
+        <link rel="stylesheet" href="css/recepcao-v8a.css" />
+        <link rel="stylesheet" href="css/consultorio-documentos.css" />
+        <link rel="stylesheet" href="css/celular.css" />@* celular e tablet (abaixo de 1024): gaveta, pop-out em tela cheia, sem zoom ao digitar *@
+        <link rel="stylesheet" href="css/financeiro-telas.css" />@* o desenho de cada tela do financeiro no celular e no tablet (depois do padrão do celular.css) *@
+        <link rel="stylesheet" href="css/impressao-a4.css" />@* a impressão em A4, por último (vence as regras de impressão de cada tela) *@
+    }
     <HeadOutlet @rendermode="CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(HttpContext)" />
 </head>
 <body>
@@ -64,6 +77,9 @@
     /// <summary>O menu do módulo como a pessoa deixou (nulo: sem escolha, a largura da janela decide no CSS).</summary>
     /// <summary>O manifesto do app: o do portal do paciente abre em /portal; o da equipe, no início do sistema.</summary>
     private string Manifesto => HttpContext?.Request.Path.StartsWithSegments("/portal", StringComparison.OrdinalIgnoreCase) == true ? "portal.webmanifest" : "manifest.webmanifest";
+
+    /// <summary>O portal do paciente (/portal…): página de servidor própria, com o CSS só dela.</summary>
+    private bool EhPortal => HttpContext?.Request.Path.StartsWithSegments("/portal", StringComparison.OrdinalIgnoreCase) == true;
 
     private string? Menu => PreferenciaDoMenu.Ler(HttpContext?.Request.Cookies[PreferenciaDoMenu.Cookie]);
 }
