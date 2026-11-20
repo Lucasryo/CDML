@@ -19,7 +19,7 @@
     <header class="barra-movel" data-barra-movel inert="@_gaveta">
         <button type="button" class="barra-movel__menu" aria-controls="menu-do-sistema" aria-expanded="@(_gaveta ? "true" : "false")" aria-label="Menu"
                 @onclick="AbrirGaveta" data-acao="abrir-gaveta"><Icone Nome="menu-abrir" Classe="icone--24" /></button>
-        <a class="barra-movel__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="assinatura" Tamanho="nav" /></a>
+        <a class="barra-movel__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="assinatura" Tamanho="nav" Classe="barra-movel__assinatura" /><Logotipo Tipo="simbolo" Tamanho="nav" Classe="barra-movel__simbolo" /></a>
         <span class="barra-movel__titulo" data-titulo-movel>@(_atual?.Rotulo ?? "Lagomar")</span>
         <button type="button" class="barra-movel__busca" aria-label="Buscar ou ir para" @onclick="AbrirComando" data-acao="busca-movel"><Icone Nome="busca" Classe="icone--24" /></button>
     </header>
@@ -125,6 +125,26 @@
             @Body
         </main>
     </div>
+    @* A barra de baixo do aplicativo (celular e tablet, abaixo de 1024; responsivo.md, "Moldura"): Início, os três primeiros
+       módulos que a pessoa vê (na ordem do menu, a do uso do dia) e "Menu", que abre a gaveta com o resto. Ao alcance do
+       polegar, 48 de toque, o módulo atual com o fundo lagoa claro e o ponto. Acima de 1023 não aparece. *@
+    <nav class="barra-app" aria-label="Atalhos do aplicativo" data-barra-app inert="@_gaveta">
+        <a class="barra-app__item" href="" aria-current="@(_atual?.Href == "" ? "page" : null)" data-aba-app="inicio">
+            <span class="barra-app__icone"><Icone Nome="inicio" Classe="icone--24" /></span><span class="barra-app__rotulo">Início</span>
+        </a>
+        @foreach (var g in AbasDoApp)
+        {
+            var noGrupo = g == _grupo && _atual?.Href != "";
+            var pendentes = MenuDoSistema.Pendencias(g, _contagens);
+            <a class="barra-app__item" href="@MenuDoSistema.Entrada(g).Href" aria-current="@(noGrupo ? "true" : null)" data-aba-app="@Ancora(g.Titulo)">
+                <span class="barra-app__icone"><Icone Nome="@g.Icone" Classe="icone--24" />@if (pendentes > 0) {<span class="barra-app__conta" aria-label="@($"{pendentes} pendentes")">@(pendentes > 99 ? "99+" : pendentes)</span>}</span>
+                <span class="barra-app__rotulo">@g.Titulo</span>
+            </a>
+        }
+        <button type="button" class="barra-app__item" aria-controls="menu-do-sistema" aria-expanded="@(_gaveta ? "true" : "false")" @onclick="AbrirGaveta" data-acao="menu-inferior">
+            <span class="barra-app__icone"><Icone Nome="menu-abrir" Classe="icone--24" /></span><span class="barra-app__rotulo">Menu</span>
+        </button>
+    </nav>
 </div>
 <Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" Recentes="_recentes" />
 <ListaDeAtalhos Aberto="_atalhosAberto" OnFechar="() => _atalhosAberto = false" Grupos="_grupos" />
@@ -211,6 +231,9 @@
     private readonly List<ItemDoMenu> _recentes = [];
     private const int QuantosRecentes = 5;
     private IReadOnlyList<GrupoDoMenu> _grupos = [];
+
+    /// <summary>Os módulos da barra de baixo: os três primeiros que a pessoa vê, fora o Início (que já tem a sua aba).</summary>
+    private IEnumerable<GrupoDoMenu> AbasDoApp => _grupos.Where(g => g.Titulo != "Início").Take(3);
     private readonly HashSet<string> _abertas = new(StringComparer.Ordinal);   // seções que a pessoa abriu além da atual (nesta sessão)   // só os módulos e itens que a pessoa pode abrir (MenuDoSistema.VisiveisPara)
     private GrupoDoMenu _grupo = MenuDoSistema.Grupos[0];
     private IReadOnlyDictionary<string, int> _contagens = new Dictionary<string, int>();
