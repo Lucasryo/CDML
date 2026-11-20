@@ -15,6 +15,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Pacotes> Log
+@inject IJSRuntime JS
 @* Pacotes de sessões do particular (pacote é venda da clínica; cota é do convênio). Busca o paciente, mostra os pacotes dele com o
    saldo "N de M" e a situação calculada, vende no balcão (à vista ou parcelado: a conta a receber nasce junto) e devolve sessão
    com motivo. O catálogo fica embaixo; quem tem a tabela do particular inclui e tira do catálogo. A baixa da sessão é sozinha, ao
@@ -22,13 +23,15 @@
 
 <PageTitle>Pacotes · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Pacotes" Serve="Vende pacotes de sessões do particular e mostra quanto cada paciente já usou. A sessão sai do pacote sozinha quando o atendimento termina.">
-    <Acoes>@if (PodeVender) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirVenda" Desabilitado="@(_paciente is null)" data-acao="vender">Vender pacote</Botao>}</Acoes>
+    <Acoes>@if (PodeVender) {<Botao Tipo="principal" Icone="mais" OnClick="VenderDoTopoAsync" data-acao="vender">Vender pacote</Botao>}</Acoes>
 </CabecalhoDaPagina>
 
 <section class="pilha g-16" aria-labelledby="pac-paciente" data-pacotes-do-paciente>
     <h2 id="pac-paciente" class="so-leitor">Pacotes do paciente</h2>
-    <div class="linha g-8">
+    <div class="linha g-8" @ref="_trechoDaBusca">
         <Busca Rotulo="Paciente (nome, CPF ou telefone)" Id="pac-busca" Valor="@_busca" ValorChanged="BuscarAsync" Larga="true" />
+        @* D047: "Vender pacote" sem paciente não fica mudo: leva o foco à busca e diz o que falta. *@
+        @if (_pedirPaciente && _paciente is null) {<Aviso Tipo="atencao" data-escolha-o-paciente-primeiro>Escolha o paciente primeiro: busque pelo nome, CPF ou telefone.</Aviso>}
         @if (_falhaDaBusca) {<Aviso Tipo="erro" data-falha-busca>Não deu para buscar o paciente. Tente de novo; se continuar, peça ao gestor a permissão de lançar no financeiro.</Aviso>}
     </div>
     @if (_achados.Count > 0 && _paciente is null)
@@ -272,7 +275,20 @@
 
     private void Limpar() { _paciente = null; _busca = string.Empty; _achados = []; }
 
-    private void AbrirVenda() { _vendendo = true; _vPacote = null; _vParcelas = "1"; _vReceber = "sim"; _vForma = null; _vPixConferido = false; _rVenda = null; _chave = Guid.NewGuid(); }
+    private ElementReference _trechoDaBusca;
+    private bool _pedirPaciente;
+
+    private async Task VenderDoTopoAsync()
+    {
+        if (_paciente is not null) { AbrirVenda(); return; }
+        _pedirPaciente = true;
+        try { await JS.InvokeVoidAsync("cdml.focarNoTrecho", _trechoDaBusca); }
+        catch (JSException ex) { Log.LogDebug(ex, "Pacotes: foco na busca indisponível"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private void AbrirVenda() { _pedirPaciente = false; _vendendo = true; _vPacote = null; _vParcelas = "1"; _vReceber = "sim"; _vForma = null; _vPixConferido = false; _rVenda = null; _chave = Guid.NewGuid(); }
 
     private string _vReceber = "sim";
     private void EscolherParcelas(string? v) => _vParcelas = v ?? "1";

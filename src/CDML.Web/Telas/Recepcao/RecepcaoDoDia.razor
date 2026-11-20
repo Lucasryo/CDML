@@ -557,11 +557,13 @@
     [
         new("a-chegar", "A chegar", f.Itens.Count(a => a.Aberto)),
         new("na-clinica", "Na clínica", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)),
-        new("a-receber", "A receber", f.Itens.Count(a => a.AReceber && a.Situacao is not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado))),
+        // D044: a aba conta só quem já chegou e não pagou; o rótulo diz isso (o selo "A receber" da linha vale também para quem ainda vai chegar).
+        new("a-receber", "Chegou sem pagar", f.Itens.Count(a => a.AReceber && a.Situacao is not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado))),
         new("atendidos", "Atendidos", f.Itens.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido)),
         new("faltas", "Faltas", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)),
         new("todos", "Todos", f.Itens.Count),
-        new("linha", "Linha do tempo", _mesa.Dado?.Linha.Linhas.Count ?? 0),
+        // D044: a linha do tempo é outra vista do mesmo dia, não um filtro: sem número próprio, para não contar diferente de "Todos".
+        new("linha", "Linha do tempo"),
         new("profissionais", "Profissionais", _mesa.Dado?.Profissionais.Count),
         new("retornos", "Retornos"),
     ];
