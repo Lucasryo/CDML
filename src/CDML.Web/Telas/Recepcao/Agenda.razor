@@ -1054,19 +1054,21 @@
         var chave = $"ag:{a.AgendamentoId}";
         var minutos = (int)(a.Fim.ToTimeSpan() - a.Inicio.ToTimeSpan()).TotalMinutes;
         var pedido = PedidoNoBloco(_pedidosAbertos.GetValueOrDefault(a.AgendamentoId));
-        var resumo = $"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}–{RotulosDaRecepcao.Hora(a.Fim)}, {RotulosDaRecepcao.De(a.Situacao)}, {b.Tipo}{(pedido is null ? string.Empty : $" · {pedido}")}";
+        var resumo = $"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}–{RotulosDaRecepcao.Hora(a.Fim)}, {RotulosDaRecepcao.De(a.Situacao)}, {b.Tipo}{(pedido is null ? string.Empty : $" · {pedido}")}{(RotulosDaRecepcao.Pagamento(a) is { } pgr ? $", {pgr.Texto}" : string.Empty)}";
         <DetalheNoLugar Classe="bloco-lugar" ClasseDoGatilho="bloco" Aberto="_aberto == chave" AoAlternar="() => AlternarBlocoAsync(chave, a.AgendamentoId)" Chave="@a.AgendamentoId.ToString()"
                         Lado="@LadoDoPopout(a.Inicio, a.ProfissionalId, a.Data)" Rotulo="@($"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}")" RotuloDoGatilho="@($"{resumo}: ver as ações")"
                         data-situacao="@RotulosDaRecepcao.Chave(a.Situacao)" data-agendamento="@a.AgendamentoId" data-pedido="@pedido">
             <Gatilho>
                 <Dica Texto="@resumo" Classe="bloco__dica">
                     <span class="bloco__linha"><span class="bloco__hora num">@RotulosDaRecepcao.Hora(a.Inicio)</span><span class="bloco__nome">@a.Paciente</span></span>
-                    @if (minutos >= 30)
+                    @* Dono, 20/11: pago ou a receber, à vista no bloco, sem abrir. No bloco de 30 min o selo ocupa a linha de apoio (a
+                       situação e o tipo seguem no pop-out e na dica); de 45 min para cima, os dois. *@
+                    @{ var pgb = minutos >= 30 ? RotulosDaRecepcao.Pagamento(a) : null; }
+                    @if (minutos >= 30 && (pgb is null || minutos >= 45))
                     {
                         <span class="bloco__apoio">@if (pedido is not null) {<span class="bloco__pedido">@pedido · </span>}@RotulosDaRecepcao.De(a.Situacao) · @b.Tipo@(a.Encaixe ? " · encaixe" : string.Empty)@(b.Sessao is { } s ? $" · {s}" : string.Empty)</span>
                     }
-                    @* Dono, 20/11: pago ou a receber, à vista no bloco, sem abrir. *@
-                    @if (minutos >= 30 && RotulosDaRecepcao.Pagamento(a) is { } pgb) {<span class="bloco__pagamento" data-pagamento="@pgb.Texto"><Selo Texto="@pgb.Texto" Tipo="@pgb.Tom" /></span>}
+                    @if (pgb is { } pg) {<span class="bloco__pagamento" data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
                 </Dica>
             </Gatilho>
             <ChildContent>@PopoutDoAgendamento(b)</ChildContent>
