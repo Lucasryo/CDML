@@ -79,7 +79,6 @@ public static class MenuDoSistema
             new("faturamento/guias", "Guias", "guia"),
             new("faturamento/autorizacoes", "Autorizações", "escudo", "autorizacoes"),
             new("faturamento/lotes", "Auditoria e lotes", "lote"),
-            new("faturamento/demonstrativos", "Demonstrativos", "arquivo", Fase2: true),
             new("faturamento/glosas", "Glosas e recursos", "atencao", "glosas"),
         ]),
         // A gestão (núcleo clínico, 18/11): o registro LGPD de quem leu o prontuário, só para quem tem a permissão.
