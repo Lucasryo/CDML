@@ -78,6 +78,14 @@
             return;
         }
 
+        // Sem o código do aplicativo (política da instalação, dono 20/11): a senha certa já abre a sessão.
+        if (resultado.Etapa == EtapaDaEntrada.Concluida && resultado.Quem is { } semCodigo)
+        {
+            await EntradaEmAndamento.AbrirSessaoAsync(Http, semCodigo);
+            IrPara("/");
+            return;
+        }
+
         if (resultado.Etapa == EtapaDaEntrada.PedirCodigo && Confiavel.Ler(Http, id) is { } carimbo)
         {
             var direta = await Entrada.EntrarEmComputadorConfiavelAsync(id, carimbo, Origem);
