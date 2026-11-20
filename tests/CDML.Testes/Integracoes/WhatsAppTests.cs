@@ -116,7 +116,7 @@ public class WhatsAppTests
 
         (await envio.EnviarConfirmacaoAsync(Pedido)).Desfecho.Should().Be(DesfechoExterno.NaoConfigurado);
         envio.Configurado.Should().BeFalse();
-        envio.Pendencias.Should().ContainSingle(p => p.Contains("WhatsApp__Token"));
+        envio.Pendencias.Should().ContainSingle(p => p.Contains("token de acesso da Meta")).And.NotContain(p => p.Contains("__"), "nada de nome cru de configuração na tela");
         http.Pedidos.Should().BeEmpty();
     }
 
@@ -134,7 +134,7 @@ public class WhatsAppTests
     {
         var envio = new WhatsAppDesligado(Options.Create(new OpcoesDoWhatsApp()));
         (await envio.EnviarConfirmacaoAsync(Pedido)).Desfecho.Should().Be(DesfechoExterno.NaoConfigurado);
-        envio.Pendencias.Should().ContainSingle(p => p.Contains("WhatsApp__Modo"));
+        envio.Pendencias.Should().ContainSingle(p => p.Contains("WhatsApp está desligado neste servidor")).And.NotContain(p => p.Contains("__"));
     }
 
     [Fact]

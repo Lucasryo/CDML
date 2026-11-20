@@ -30,7 +30,7 @@
 
             <dl class="dados" data-servidor-whatsapp>
                 <dt>Modo</dt><dd>@Modo(w.Modo)</dd>
-                <dt>Número da clínica</dt><dd>@(w.NumeroExibido ?? "Não informado (WhatsApp__NumeroExibido)")</dd>
+                <dt>Número da clínica</dt><dd>@(w.NumeroExibido ?? "Não informado: quem cuida do servidor cadastra o número que o paciente vê")</dd>
                 <dt>Webhook</dt><dd><code class="t-12 whatsapp-webhook" data-webhook>@Webhook(w)</code></dd>
             </dl>
             <p class="dica">O modo e as credenciais mudam na configuração do servidor, por quem cuida dele; não nesta tela.</p>
@@ -50,10 +50,10 @@
 
             <div class="pilha g-16" data-decisao-whatsapp><h3 class="t-14 forte">O que a clínica decide</h3>
                 @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro">@recusa.Mensagem</Aviso>}
-                <label class="marca"><input type="checkbox" checked="@_ligada" @onchange="e => _ligada = e.Value is true" disabled="@(!Pode)" data-confirmacao-ligada />Mandar a confirmação no dia útil anterior</label>
+                <label class="marca" for="wa-confirmacao"><input type="checkbox" id="wa-confirmacao" aria-label="Mandar a confirmação no dia útil anterior" checked="@_ligada" @onchange="e => _ligada = e.Value is true" disabled="@(!Pode)" data-confirmacao-ligada />Mandar a confirmação no dia útil anterior</label>
                 <CampoSelecao Rotulo="Hora do envio" Id="wa-hora" Opcoes="Horas" Valor="@_hora" ValorChanged="v => _hora = v" Erro="@_r?.Erro("Hora")"
                               Dica="O que não sair até as 20h não sai mais; o horário continua marcado e o selo na agenda mostra quem não recebeu." Classe="whatsapp-campo" disabled="@(!Pode)" />
-                <label class="marca"><input type="checkbox" checked="@_oferta" @onchange="e => _oferta = e.Value is true" disabled="@(!Pode)" data-oferta-ligada />Oferecer por WhatsApp o horário que abrir a quem está na lista de espera</label>
+                <label class="marca" for="wa-oferta"><input type="checkbox" id="wa-oferta" aria-label="Oferecer por WhatsApp o horário que abrir a quem está na lista de espera" checked="@_oferta" @onchange="e => _oferta = e.Value is true" disabled="@(!Pode)" data-oferta-ligada />Oferecer por WhatsApp o horário que abrir a quem está na lista de espera</label>
                 @if (w.AlteradaEm is { } em) {<p class="t-12 suave">Alterado por @w.AlteradaPor em @Formato.DataHora(em).</p>}
                 @if (Pode) {<div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-whatsapp">Salvar</Botao></div>}
             </div>

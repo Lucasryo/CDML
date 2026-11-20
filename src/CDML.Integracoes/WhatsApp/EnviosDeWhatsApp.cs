@@ -171,7 +171,7 @@ public sealed class WhatsAppEmArquivo(IOptions<OpcoesDoWhatsApp> opcoes, IRelogi
     {
         if (!Configurado)
         {
-            return new RespostaDoWhatsApp(DesfechoExterno.NaoConfigurado, null, "O modo Arquivo do WhatsApp está sem pasta (WhatsApp__Arquivo__Pasta).");
+            return new RespostaDoWhatsApp(DesfechoExterno.NaoConfigurado, null, "O WhatsApp de teste (homologação) está sem a pasta onde grava as mensagens. Peça a quem cuida do servidor.");
         }
 
         if (problema is not null)
@@ -283,7 +283,7 @@ public sealed class WhatsAppPelaCloudApi(IHttpClientFactory fabrica, IOptions<Op
         if (OpcoesDoWhatsApp.Limpo(_opcoes.Token) is null || OpcoesDoWhatsApp.Limpo(_opcoes.NumeroId) is null)
         {
             return new RespostaDoWhatsApp(DesfechoExterno.NaoConfigurado, null,
-                "A Cloud API está escolhida, mas falta o token (WhatsApp__Token) ou o id do número (WhatsApp__NumeroId).");
+                "O envio pela Meta está escolhido, mas falta o token de acesso ou o id do número. Peça a quem cuida do servidor.");
         }
 
         if (problema is not null)
