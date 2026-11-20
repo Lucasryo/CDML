@@ -20,6 +20,12 @@
     }
     else
     {
+        @* D057 (dossiê, 20/11): no feriado, um aviso só, no topo; os cartões não dizem "Ainda não chegou" nem contam quem vai
+           chegar (ninguém atende), e o feriado não se repete em cada um. Os horários já marcados continuam na lista para remarcar. *@
+        @if (Dia.Feriado is { } feriado)
+        {
+            <Aviso Tipo="info" data-feriado-do-dia>Feriado: @feriado. Ninguém atende hoje; quem já estava marcado continua na lista para remarcar.</Aviso>
+        }
         <ul class="mesa-profissionais">
             @foreach (var p in Dia.Profissionais)
             {
@@ -27,19 +33,25 @@
                 <li class="mesa-prof" @key="p.ProfissionalId" data-profissional="@p.ProfissionalId" data-estado="@p.Situacao.Estado" data-pede-acao="@(p.Situacao.PedeAcao ? "" : null)">
                     <button type="button" class="mesa-prof__linha" aria-expanded="@(aberto ? "true" : "false")" @onclick="() => Alternar(p.ProfissionalId)">
                         <span class="mesa-prof__nome"><span class="forte">@p.Nome</span><span class="t-12 suave">@(p.Especialidade is { } e ? $"{e} · " : null)@RotulosDaMesa.Horario(p)</span></span>
+                        @if (Dia.Feriado is null)
+                        {
                         <span class="mesa-prof__estado">
                             <Selo Texto="@RotulosDaMesa.Estado(p.Situacao)" Tipo="@RotulosDaMesa.Tom(p.Situacao)" data-selo-profissional />
                             @if (p.Situacao.SaiAs is { } sai) {<span class="t-12 cor-atencao">Sai às @sai.ToString("HH\\:mm")</span>}
                             else if (p.BloqueioDoDia is { } b) {<span class="t-12 suave">@b</span>}
                         </span>
+                        }
                         <span class="mesa-prof__ocupacao">
                             <span class="mesa-barra@(p.Ocupacao.Percentual > 100 ? " mesa-barra--cheia" : null)" role="img" aria-label="@($"Ocupação {p.Ocupacao.Percentual}%")"><span class="mesa-barra__cheio" style="--v: @(RotulosDaMesa.Pct(p.Ocupacao.Percentual))"></span></span>
                             <span class="t-12 suave" data-ocupacao>@RotulosDaMesa.Ocupacao(p.Ocupacao)@(p.Ocupacao.LivresComEspera > 0 ? $" · {p.Ocupacao.LivresComEspera} combina{(p.Ocupacao.LivresComEspera == 1 ? "" : "m")} com a espera" : null)</span>
                         </span>
+                        @if (Dia.Feriado is null)
+                        {
                         <span class="mesa-prof__fila">
                             <span><span class="mesa-prof__espera @(p.AtrasoDaFila > Dia.Tolerancia ? "cor-atencao" : null)" data-esperando>@p.Esperando</span> <span class="t-12 suave">esperando</span></span>
                             <span class="t-12 suave">@Apoio(p)</span>
                         </span>
+                        }
                     </button>
                     @if (aberto) {<button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="Fechar" data-clique-fora></button>}
                     <PopOut Aberto="aberto" Rotulo="@p.Nome" OnFechar="Fechar" Classe="mesa-pop" data-pop-profissional>
@@ -127,6 +139,7 @@
     private string Resumo()
     {
         var partes = new List<string>();
+        if (Dia.Feriado is not null) return $"Feriado · {Formato.Quantos(Dia.Profissionais.Count, "profissional", "profissionais")} sem atendimento";
         if (Dia.Hoje) partes.Add($"{Dia.Presentes} de {Formato.Quantos(Dia.Profissionais.Count, "profissional", "profissionais")} na clínica");
         else partes.Add(Formato.Quantos(Dia.Profissionais.Count, "profissional atende", "profissionais atendem"));
         if (Dia.ProfissionaisAtrasados > 0) partes.Add(Formato.Quantos(Dia.ProfissionaisAtrasados, "atrasado sem aviso", "atrasados sem aviso"));

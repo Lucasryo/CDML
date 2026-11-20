@@ -94,7 +94,7 @@ public class RepassesTelaTests : ContextoDasTelas
         Texto(d.QuerySelector("[data-total]")!).Should().Be("R$6.911,68");
         Texto(d.QuerySelector("[data-total-particular]")!).Should().Be("R$810,00");
 
-        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button").Click());
+        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button:not([data-mais-acoes])").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
         AbrirProfissional(t, "Bruna Teixeira");
         var fechado = t.Find("[data-fechado]");
@@ -148,7 +148,7 @@ public class RepassesTelaTests : ContextoDasTelas
         var t = Abrir();
         AbrirProfissional(t, "Dr. Rafael Moura");
         t.FindAll("[data-acao=estornar-fechamento]").Should().BeEmpty("quem está a fechar não tem o que estornar");
-        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button").Click());
+        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button:not([data-mais-acoes])").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
         AbrirProfissional(t, "Bruna Teixeira");
         var estornar = t.Find("[data-acao=estornar-fechamento]");
@@ -337,7 +337,7 @@ public class RepassesTelaTests : ContextoDasTelas
         });
         t.Find("[data-flutuante=demonstrativo]").ClassList.Should().Contain("modal--documento");
 
-        NaFila(t, () => t.Find("[data-flutuante=demonstrativo] .flutua__pe button").Click());
+        NaFila(t, () => t.Find("[data-flutuante=demonstrativo] .flutua__pe button:not([data-mais-acoes])").Click());
         Esperar(t, () => t.FindAll("[data-demonstrativo]").Count == 0);
         t.FindAll("[data-flutuante=repasse-do-profissional]").Should().ContainSingle("Voltar volta ao detalhe do profissional");
     }
@@ -354,7 +354,7 @@ public class RepassesTelaTests : ContextoDasTelas
         var fechar = t.Find("[data-acao=fechar-repasse]");
         fechar.HasAttribute("disabled").Should().BeTrue("quem só vê não fecha: o botão diz isso no estado, sem frase solta");
         fechar.GetAttribute("title").Should().Be("Só a gestora fecha o repasse");
-        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button").Click());
+        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button:not([data-mais-acoes])").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
 
         t.Find("#aba-regras").Click();
@@ -397,7 +397,7 @@ public class RepassesTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-recusa]").Count == 1);
         t.Find("[data-recusa]").TextContent.Should().Contain("Outubro de 2026 está fechado", "a recusa sem campo aparece junto da ação, em frase");
 
-        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button").Click());
+        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button:not([data-mais-acoes])").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
         t.Find("#repasses-mes").Change("2026-11");
         Esperar(t, () => t.FindAll("[data-profissional]").Count > 0);

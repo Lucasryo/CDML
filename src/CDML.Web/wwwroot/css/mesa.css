@@ -123,3 +123,16 @@
 tr[data-situacao] td.col-folga { min-width: var(--larg-128); }
 /* Profissional de nome longo e a etapa quebram a linha (no máximo 160), para a Situação caber ao lado do painel em 1366. */
 tr[data-situacao] td.col-profissional, tr[data-situacao] td[data-etapa] { white-space: normal; max-width: var(--larg-160); }
+
+/* ── D057 (dossiê, 20/11): os profissionais do dia no celular ─────────────────────────────────────────────────────────────
+   Em 390 a linha em grade espremia o nome ("Dr. Bento Fictí…") e o horário ("08:00–…"). No celular: o nome e a especialidade
+   com o horário na linha toda, quebrando em vez de cortar; embaixo, a situação à esquerda e a fila à direita; a ocupação no
+   fim. Sem situação nem fila (o feriado), o cartão fica com o nome e a ocupação. */
+@media (max-width: 767px) {
+  .mesa-prof__linha { grid-template-columns: minmax(0, 1fr) auto; }
+  .mesa-prof__nome { grid-column: 1 / -1; grid-row: 1; }
+  .mesa-prof__nome > * { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .mesa-prof__estado { grid-column: 1; grid-row: 2; }
+  .mesa-prof__fila { grid-column: 2; grid-row: 2; text-align: right; }
+  .mesa-prof__ocupacao { grid-column: 1 / -1; grid-row: 3; }
+}

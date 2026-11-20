@@ -455,6 +455,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .passo-cartao__lista li:last-child { border-bottom: 0; }
 .passo-cartao__lista a { color: var(--cor-destaque-texto); font-weight: var(--peso-forte); margin-left: auto; white-space: nowrap; }
 .passo-cartao__lista .num { color: var(--cor-destaque-texto); font-weight: var(--peso-forte); min-width: var(--esp-32); }
+/* D058: título e frase de destaque sem palavra sozinha na última linha ("Precisa de / você"). */
+h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
 
 /* Lista "pede ação" */
 .acoes-lista { display: flex; flex-direction: column; }

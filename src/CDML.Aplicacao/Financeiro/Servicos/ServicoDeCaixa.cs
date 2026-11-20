@@ -178,10 +178,13 @@ public sealed class ServicoDeFechamentoDeMes(IDadosDoFinanceiro dados, IUsuarioA
             impedimentos.Add($"{GuardiaoDoPeriodo.NomeDoMes(ano, mes)} já está fechado.");
         }
 
-        var caixas = await Dados.ListarAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.FechadaEm == null && s.DataDeAbertura <= fim).Select(s => s.OperadorNome), ct).ConfigureAwait(false);
-        foreach (var operador in caixas)
+        // D061 (dossiê, 20/11): a frase diz desde quando ("desde 19/11"), não "desde o mês". A data de abertura já é o dia da
+        // clínica (o Relogio.Hoje de quem abriu), então não há fuso a converter.
+        var caixas = await Dados.ListarAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.FechadaEm == null && s.DataDeAbertura <= fim)
+            .Select(s => new { s.OperadorNome, s.DataDeAbertura }), ct).ConfigureAwait(false);
+        foreach (var c in caixas)
         {
-            impedimentos.Add($"O caixa de {operador} está aberto desde o mês: feche-o antes.");
+            impedimentos.Add($"O caixa de {c.OperadorNome} está aberto desde {c.DataDeAbertura.ToString("dd/MM", System.Globalization.CultureInfo.InvariantCulture)}: feche-o antes.");
         }
 
         var semPar = await Dados.ContarAsync(Dados.Ler<LinhaDoExtrato>().Where(l => l.Situacao == SituacaoDaLinhaDoExtrato.SemPar && l.Data >= inicio && l.Data <= fim), ct).ConfigureAwait(false);
