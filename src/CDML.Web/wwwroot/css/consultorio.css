@@ -129,3 +129,30 @@
 
 /* Triagem: os sinais no painel ao lado da fila, em duas colunas (cabe em 1024). */
 .grade-sinais { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-8) var(--esp-16); }
+
+/* ── Meu dia no celular (dono, 19/11/2026): o médico abre e vê quem está na sala e quem chamar. A linha do tempo do dia (uma
+   faixa de horas larga, com legenda de seis cores) não cabe num celular sem virar enfeite: a lista logo abaixo diz o mesmo,
+   paciente por paciente. Abaixo de 768 ela sai; no tablet e no computador continua. */
+@media (max-width: 767px) {
+  .consultorio-linha { display: none; }
+  /* A ação do paciente (Chamar, Continuar, Atender) na última linha do cartão, à direita, ao alcance do polegar. */
+  .tabela-caixa .tabela td.consultorio-acoes { flex: 1 1 100%; display: flex; justify-content: flex-end; }
+  .consultorio-acoes .botao { min-height: var(--controle-48); }
+  /* "Hoje" vira uma linha de números (o total e cada situação), sem as barras: no celular o cartão de 260 px empurrava a
+     lista para baixo da dobra. O número continua forte; a barra, que só repetia o número, sai. */
+  .consultorio-hoje { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--esp-16); row-gap: var(--esp-8); padding: var(--esp-16); }
+  .consultorio-hoje .cartao__titulo { flex: 1 1 100%; }
+  .consultorio-hoje__barras { flex-direction: row; flex-wrap: wrap; column-gap: var(--esp-16); row-gap: var(--esp-4); }
+  .consultorio-hoje__barras > li { display: flex; gap: var(--esp-4); align-items: baseline; }
+  .consultorio-hoje .consultorio-barra { display: none; }
+  .consultorio-hoje .valor-grande { font-size: var(--texto-24); line-height: var(--linha-24); }
+}
+
+/* ── Atendimento no celular: o trabalho do médico primeiro ──────────────────────────────────────────────────────────────
+   Em 390 a coluna do lado (alergias, sinais no tempo, último atendimento, arquivos) vinha antes da Evolução: o médico rolava
+   uns 2.000 px antes de escrever. No celular a ordem vira a do trabalho: a trilha do atendimento, a ficha, a evolução, a
+   receita e os documentos em cima; o histórico do paciente embaixo. A alergia grave continua na faixa fixa do topo, à vista
+   o tempo todo. Tablet e computador não mudam (o lado fica ao lado). */
+@media (max-width: 767px) {
+  .atendimento-grade > .atendimento-principal { order: -1; }
+}
