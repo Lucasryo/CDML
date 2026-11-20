@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Recursos;
 using CDML.Aplicacao.Acesso;
 using CDML.Aplicacao.Analise;
 using CDML.Aplicacao.Consultorio;
@@ -88,6 +89,7 @@ public static class ComandosDoSemeador
         servicos.AddRecepcao();
         servicos.AddConsultorio();
         servicos.AddAnalise();
+        servicos.AddRecursos();
         servicos.Replace(ServiceDescriptor.Singleton<IRelogio>(relogio));
         servicos.Replace(ServiceDescriptor.Singleton<IUsuarioAtual>(new UsuarioDoSemeador()));
         servicos.Replace(ServiceDescriptor.Singleton<IEnvioDeEmail>(new EmailDoSemeador()));

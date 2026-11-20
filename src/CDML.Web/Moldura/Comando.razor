@@ -5,6 +5,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Web.Contratos.IPacientesNaTela Pacientes
 @inject ILogger<Comando> Log
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* Só aparece o que a pessoa pode abrir e fazer: as telas do menu dela (MenuDoSistema.VisiveisPara) e as ações cuja
    permissão ela tem (MenuDoSistema.AcoesPara). Montado a cada abertura: a mudança de permissão vale na próxima.
    Pacientes (como na barra de busca dos sistemas de clínica): quem vê a recepção acha o paciente por nome, CPF, telefone
@@ -53,16 +54,29 @@
     private bool _buscandoPacientes, _falhaPacientes;
     private int _geracao;
 
-    private bool BuscaPacientes => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver);
+    /// <summary>Quem vê a recepção acha paciente, se o recurso "Busca de pacientes no Ctrl K" estiver ligado para a pessoa.</summary>
+    private bool BuscaPacientes => _buscaLigada && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver);
+    private bool _buscaLigada = true;
 
     private Entrada? Atual => _visiveis.Count == 0 ? null : _visiveis[Math.Clamp(_indice, 0, _visiveis.Count - 1)];
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
         if (!Aberto) { _termo = string.Empty; _tudo = []; _visiveis = []; _pacientes = []; return; }
         if (_tudo.Count == 0)
         {
-            _tudo = MenuDoSistema.VisiveisPara(Usuario).SelectMany(g => g.Itens).Where(i => !i.Fase2).Select(i => new Entrada("Ir para", i.Href, i.Rotulo, i.Icone))
+            // Configuração › Recursos: lido a cada abertura (vale na hora). Sem resposta, fica ligado: nada some sem querer.
+            try { _buscaLigada = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.BuscaDePacientesNoComando); }
+#pragma warning disable CA1031 // o recurso é apoio: sem a leitura, a busca continua como sempre foi
+            catch (Exception ex) { Log.LogWarning(ex, "Ctrl K: leitura do recurso da busca falhou"); _buscaLigada = true; }
+#pragma warning restore CA1031
+            if (!Aberto || _tudo.Count > 0) return;
+            IReadOnlySet<string> desligados = new HashSet<string>();
+#pragma warning disable CA1031 // sem a leitura, nada some do Ctrl K
+            try { desligados = await Recursos.DesligadosAsync(); } catch (Exception ex) { Log.LogWarning(ex, "Ctrl K: leitura dos recursos falhou"); }
+#pragma warning restore CA1031
+            if (!Aberto || _tudo.Count > 0) return;
+            _tudo = RotasDosRecursos.SemDesligados(MenuDoSistema.VisiveisPara(Usuario), desligados).SelectMany(g => g.Itens).Where(i => !i.Fase2).Select(i => new Entrada("Ir para", i.Href, i.Rotulo, i.Icone))
                 .Concat(MenuDoSistema.AcoesPara(Usuario).Select(a => new Entrada("Fazer", a.Href, a.Rotulo, a.Icone))).ToList();
             Filtrar(_termo);
         }

@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Recursos;
 using CDML.Aplicacao.Analise;
 using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Consultorio;
@@ -26,6 +27,7 @@ builder.Services.AddFaturamento();
 builder.Services.AddRecepcao();
 builder.Services.AddConsultorio();
 builder.Services.AddAnalise();
+builder.Services.AddRecursos(builder.Environment.EnvironmentName);
 builder.Services.AddCobranca();
 builder.Services.AddCobrancaNaInfraestrutura(builder.Configuration);
 builder.Services.AddWhatsAppNaInfraestrutura(builder.Configuration);

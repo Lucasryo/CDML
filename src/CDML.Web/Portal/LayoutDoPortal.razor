@@ -1,11 +1,13 @@
 @inherits LayoutComponentBase
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject ILogger<LayoutDoPortal> Log
 @* O portal do paciente: sem o menu da equipe. No celular, a barra de abas fica embaixo, ao alcance do polegar; na tela larga,
    as abas sobem para o topo. Páginas de servidor, leves (decisão do dono, 19/11/2026: o portal é totalmente responsivo). *@
 @* O CSS do portal vem no <head> do App.razor (D015), antes do primeiro desenho; não pelo HeadContent, que chegava por último. *@
 <div class="portal">
     <header class="portal__topo">
         <a class="portal__marca" href="/portal" aria-label="Início do portal"><Logotipo /></a>
-        @if (_sessao is { } s && !s.TrocarSenha)
+        @if (_sessao is { } s && !s.TrocarSenha && _portalLigado)
         {
             <nav class="portal__abas portal__abas--topo" aria-label="Portal do paciente">@Abas</nav>
         }
@@ -17,8 +19,15 @@
             </div>
         }
     </header>
-    <main class="portal__conteudo" id="conteudo">@Body</main>
-    @if (_sessao is { } s3 && !s3.TrocarSenha)
+    <main class="portal__conteudo" id="conteudo">
+        @if (_desligado)
+        {
+            @* Configuração › Recursos: portal (ou o PIX no portal) desligado pela clínica; a página diz isso, sem erro. *@
+            <section class="portal__cartao" data-recurso-desligado><h1>Recurso desligado pela clínica</h1><p>Esta parte do portal está desligada. Fale com a recepção da clínica.</p></section>
+        }
+        else {@Body}
+    </main>
+    @if (_sessao is { } s3 && !s3.TrocarSenha && _portalLigado)
     {
         <nav class="portal__abas portal__abas--baixo" aria-label="Portal do paciente (atalhos)">@Abas</nav>
     }
@@ -29,7 +38,21 @@
 
     private SessaoDoPortal? _sessao;
 
-    protected override async Task OnInitializedAsync() => _sessao = await PaginaDoPortal.SessaoDoPedidoAsync(Http);
+    private bool _portalLigado = true, _pixLigado = true, _desligado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sessao = await PaginaDoPortal.SessaoDoPedidoAsync(Http);
+        // O paciente não é usuário da equipe: vale o ambiente e o padrão (sem exceção de perfil ou de usuário). Sem leitura, ligado.
+        try
+        {
+            _portalLigado = await Recursos.EstaLigadoParaAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.PortalDoPaciente, null, Http.RequestAborted);
+            _pixLigado = await Recursos.EstaLigadoParaAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.PixNoPortal, null, Http.RequestAborted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: leitura dos recursos falhou"); }
+        var chave = CDML.Web.Moldura.RotasDosRecursos.ChaveDa(Atual);
+        _desligado = (chave is not null && !_portalLigado) || (chave == CDML.Dominio.Recursos.CatalogoDeRecursos.PixNoPortal && !_pixLigado);
+    }
 
     private string Atual => Http.Request.Path.Value?.TrimEnd('/') ?? "/portal";
 
@@ -39,6 +62,6 @@
         <a href="/portal" class="portal__aba" aria-current="@(Ativa("/portal") ? "page" : null)"><Icone Nome="casa" /><span>Início</span></a>
         <a href="/portal/consultas" class="portal__aba" aria-current="@(Ativa("/portal/consultas") ? "page" : null)"><Icone Nome="calendario" /><span>Consultas</span></a>
         <a href="/portal/documentos" class="portal__aba" aria-current="@(Ativa("/portal/documentos") ? "page" : null)"><Icone Nome="arquivo" /><span>Documentos</span></a>
-        <a href="/portal/pagar" class="portal__aba" aria-current="@(Ativa("/portal/pagar") ? "page" : null)"><Icone Nome="pix" /><span>Pagar</span></a>
+        @if (_pixLigado) {<a href="/portal/pagar" class="portal__aba" aria-current="@(Ativa("/portal/pagar") ? "page" : null)"><Icone Nome="pix" /><span>Pagar</span></a>}
     </text>;
 }

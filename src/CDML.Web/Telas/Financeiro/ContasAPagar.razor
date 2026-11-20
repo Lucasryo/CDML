@@ -1,6 +1,7 @@
 @page "/pagar"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
 @using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IContasAPagar Servico
 @inject ICadastros Cadastros
@@ -220,8 +221,12 @@
                           Escolha="Sem centro de custo" Vazio="Nenhum centro de custo cadastrado" AoCadastrar="CadastrarCentro" RotuloDoCadastro="Cadastrar centro" />
             <CampoTexto Rotulo="Número do documento" Id="l-doc" @bind-Valor="_lDocumento" Opcional="true" Dica="Nota ou boleto, se houver." />
         </div>
-        <CampoTexto Rotulo="Linha digitável do boleto" Id="l-boleto" @bind-Valor="_boleto" Opcional="true" Numerico="true" Exemplo="Cole os 47 números" Dica="Preenche valor e vencimento; confira antes de lançar." />
-        <div class="linha g-8"><Botao Compacto="true" OnClick="LerBoleto" Desabilitado="string.IsNullOrWhiteSpace(_boleto)" data-acao="ler-boleto">Ler o boleto</Botao></div>
+        @if (_leituraDoBoleto)
+        {
+            @* Configuração › Recursos: "Leitura do boleto" desligada tira o campo e o botão (o lançamento continua igual). *@
+            <CampoTexto Rotulo="Linha digitável do boleto" Id="l-boleto" @bind-Valor="_boleto" Opcional="true" Numerico="true" Exemplo="Cole os 47 números" Dica="Preenche valor e vencimento; confira antes de lançar." />
+            <div class="linha g-8"><Botao Compacto="true" OnClick="LerBoleto" Desabilitado="string.IsNullOrWhiteSpace(_boleto)" data-acao="ler-boleto">Ler o boleto</Botao></div>
+        }
         @if (_boletoLido is { Valido: false } bl) {<Aviso Tipo="atencao">@bl.Motivo</Aviso>}
         @if (_boletoLido is { Valido: true } bv) {<Aviso Tipo="sucesso">Boleto lido: @(bv.Banco)@(bv.Valor is { } bvv ? $", {Formato.Dinheiro(bvv)}" : "")@(bv.Vencimento is { } bvd ? $", vence {Formato.Data(bvd)}" : ""). Confira abaixo.</Aviso>}
         @if (_parcelas.Count > 1)
@@ -343,6 +348,7 @@
 
     private bool _lancar;
     private string? _boleto, _lCredor, _lDescricao, _lCategoria, _lCentro, _lDocumento;
+    private bool _leituraDoBoleto = true;
     private BoletoLido? _boletoLido;
     private decimal? _lValor;
     private int _lVezes = 1;
@@ -579,6 +585,11 @@
         _cadastro = null;
         _jaPaga = "nao"; _jData = Relogio.Hoje; _jForma = null; _jConta = null;
         _chave = Guid.NewGuid();
+        // O recurso "Leitura do boleto" é lido a cada abertura do formulário (vale na hora); sem resposta, fica ligado.
+        try { _leituraDoBoleto = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LeituraDoBoleto); }
+#pragma warning disable CA1031 // o recurso é apoio: sem a leitura, o formulário abre como sempre
+        catch (Exception ex) { Log.LogWarning(ex, "Contas a pagar: leitura do recurso do boleto falhou"); _leituraDoBoleto = true; }
+#pragma warning restore CA1031
         // A janela abre com os cadastros já lidos (nada de lista vazia piscando); se a leitura falha, ela abre com a falha.
         await LerListasAsync();
         if (_contas.Count == 1) _jConta = _contas[0].Valor;   // uma conta só: vem marcada
