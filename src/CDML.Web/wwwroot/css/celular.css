@@ -487,3 +487,9 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .app__conteudo :is(a, button.link):not(.botao):not(.barra-app__item) { position: relative; }
   .app__conteudo :is(a, button.link):not(.botao):not(.barra-app__item)::after { content: ""; position: absolute; inset: calc(-1 * var(--esp-16)) calc(-1 * var(--esp-4)); }
 }
+
+/* D034 (dossiê, onda 5): a lista de módulos do menu (o trilho de 1024 e o menu aberto) rola de cima para baixo sem barra.
+   Quando há itens abaixo (cdml.js marca data-mais-abaixo), uma faixa de 40 que esmaece para a cor do menu fica presa no pé
+   da lista. Sombra pintada, não máscara: o pop-out do trilho (.nav__voo) mora dentro da lista e não pode ser esmaecido. */
+.nav__secoes[data-mais-abaixo]::after { content: ""; position: sticky; bottom: calc(-1 * var(--esp-16)); flex: none; height: var(--esp-40); margin-top: calc(-1 * var(--esp-40));
+  align-self: stretch; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--cor-superficie)); }

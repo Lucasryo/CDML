@@ -314,8 +314,17 @@
    Marca a faixa com data-mais-antes / data-mais-depois conforme o que ficou fora da vista; o CSS esmaece a borda desse
    lado (celular.css). Recalcula ao rolar a faixa, ao mudar o tamanho e quando a tela troca (Blazor reescreve o DOM). */
 (function () {
-  var SELETOR = '.segmentado--abas, .abas, .filtros, .grade:has(> .indicador), .barra-filtros__pilulas';
+  var SELETOR = '.segmentado--abas, .abas, .filtros, .grade:has(> .indicador), .barra-filtros__pilulas, .nav__secoes';
   function marcar(el) {
+    // D034 (onda 5): a lista do menu rola de cima para baixo; as faixas, de lado.
+    if (el.classList.contains('nav__secoes')) {
+      var maisV = el.scrollHeight - el.clientHeight > 1;
+      var acima = maisV && el.scrollTop > 1;
+      var abaixo = maisV && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+      if (acima) el.setAttribute('data-mais-acima', ''); else el.removeAttribute('data-mais-acima');
+      if (abaixo) el.setAttribute('data-mais-abaixo', ''); else el.removeAttribute('data-mais-abaixo');
+      return;
+    }
     var mais = el.scrollWidth - el.clientWidth > 1;
     var antes = mais && el.scrollLeft > 1;
     var depois = mais && el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
