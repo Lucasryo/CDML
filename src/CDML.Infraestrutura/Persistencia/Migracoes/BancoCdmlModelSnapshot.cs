@@ -7311,6 +7311,103 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("TiposDeAtendimentoDaAgenda", "cdml");
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Recursos.MudancaDeRecurso", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Alvo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("AlvoNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Chave")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool?>("De")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("Em")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Escopo")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Motivo")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<bool?>("Para")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("PorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PorNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Chave", "Em");
+
+                    b.ToTable("MudancasDeRecurso", "cdml");
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Recursos.RegraDeRecurso", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AlteradaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AlteradaPorNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Alvo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Chave")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Escopo")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Ligado")
+                        .HasColumnType("boolean");
+
+                    b.Property<uint>("Versao")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Chave", "Escopo", "Alvo")
+                        .IsUnique()
+                        .HasDatabaseName("IX_RegrasDeRecurso_Chave_Escopo_Alvo");
+
+                    b.ToTable("RegrasDeRecurso", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Acesso.CodigoDeRecuperacao", b =>
                 {
                     b.HasOne("CDML.Dominio.Acesso.Usuario", null)
