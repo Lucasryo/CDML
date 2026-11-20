@@ -38,6 +38,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await Expect(p.GetByRole(AriaRole.Row).Filter(new() { HasText = nome })).ToHaveCountAsync(1);
 
         await s.IrParaAsync("/recepcao/agenda");
+        await Ajuda.SairDoFeriadoNaAgendaAsync(p);   // hoje feriado: o Agendar do topo fica desligado (dossiê 7)
         s.Passo("Agendar");
         await p.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
         var agendar = Ajuda.Janela(p, "Agendar");
