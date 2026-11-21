@@ -1,0 +1,300 @@
+@page "/recepcao/crm"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Crm.PermissoesDoCrm.Ver)]
+@using CDML.Aplicacao.Crm
+@using CDML.Dominio.Crm
+@inject ICrmNaTela Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Notificacoes Notificacoes
+@inject NavigationManager Nav
+@inject ILogger<CrmDaClinica> Log
+@* O CRM da clínica (dono, 21/11/2026): os contatos (pacientes e quem ainda não é paciente) numa lista na largura toda, com a
+   etapa do funil na linha (barra de passos; kanban não se usa no CDML), abas por etapa com a contagem, busca, e o contato
+   num pop-out grande com a linha do tempo. A agenda alimenta sozinha (marcou, confirmou, chegou, faltou, cancelou). O envio
+   de mensagens é pela porta do WhatsApp do Financeiro: sem chave, só simulado. Recurso "crm" (Configuração › Recursos). *@
+
+<PageTitle>CRM · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="CRM" Serve="Os contatos e os pacientes num funil (novo, contatado, agendado, compareceu, retorno, perdido), com o que a agenda fez e o que a equipe registrou. Ligue, registre e peça a confirmação da consulta daqui.">
+    <Acoes>
+        @if (PodeOperar)
+        {
+            <Botao Tipo="texto" Icone="ajustes" OnClick="AbrirFunil" data-acao="funil">Etapas do funil</Botao>
+            <Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo" data-acao="novo-contato">Novo contato</Botao>
+        }
+    </Acoes>
+</CabecalhoDaPagina>
+
+@if (_carregando && _painel is null)
+{
+    <p class="so-leitor" role="status">Abrindo o CRM…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Não consegui ler o CRM" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_painel is { } p)
+{
+    @if (p.EnvioSimulado)
+    {
+        <Aviso Tipo="info" Compacto="true" data-envio-simulado>O WhatsApp ainda não está ligado: o pedido de confirmação fica registrado como simulado e nada sai ao paciente. Ligue, se for urgente.</Aviso>
+    }
+
+    <div class="crm-barra">
+        <Abas Itens="AbasDoFunil(p)" Ativa="@(_etapa?.ToString() ?? "todos")" AtivaChanged="TrocarEtapaAsync" Rotulo="Etapas do funil" />
+        <Busca Rotulo="Buscar contato" Id="crm-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
+    </div>
+
+    @if (p.Contatos.Count == 0)
+    {
+        <EstadoVazio Titulo="@(string.IsNullOrWhiteSpace(_busca) && _etapa is null ? "Nenhum contato ainda" : "Nenhum contato com este filtro")"
+                     Texto="@(string.IsNullOrWhiteSpace(_busca) && _etapa is null ? "Os pacientes entram sozinhos quando têm consulta marcada. Quem ainda não é paciente entra pelo Novo contato." : "Troque a etapa ou a busca.")">
+            <Acoes>@if (PodeOperar && _etapa is null && string.IsNullOrWhiteSpace(_busca)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo">Novo contato</Botao>}</Acoes>
+        </EstadoVazio>
+    }
+    else
+    {
+        <TabelaExtrato DetalheGrande="true" TItem="ContatoNaLista" Itens="p.Contatos" Chave="c => c.Id" Legenda="Contatos do CRM" RotuloDoDetalhe="Contato"
+                       TituloDoDetalhe="c => c.Nome" Selecionado="@(p.Contatos.FirstOrDefault(c => c.Id == _escolhido))" SelecionadoChanged="EscolherAsync"
+                       AtributosDaLinha="AtributosDe">
+            <Cabecalho>
+                <th scope="col" class="col-folga">Contato</th>
+                <th scope="col">Etapa</th>
+                <th scope="col">Próxima consulta</th>
+                <th scope="col">Último contato</th>
+            </Cabecalho>
+            <Linha Context="c">
+                <td class="col-folga"><Celula Sub="@SubDe(c)"><span class="forte">@c.Nome</span>@if (c.PacienteId is null) {<span class="suave t-12"> · ainda não é paciente</span>}</Celula></td>
+                <td><span class="linha g-8 crm-etapa"><Passos Feitos="c.PosicaoNoFunil" Total="c.EtapasNoFunil" /><span>@c.Etapa</span></span></td>
+                <td class="num">@(c.ProximaConsulta is { } px ? $"{Formato.Data(DateOnly.FromDateTime(px))} {px:HH:mm}" : "—")</td>
+                <td class="t-12 suave">@(c.UltimoContato is { } u ? Formato.DataHora(u) : "—")</td>
+            </Linha>
+            <Detalhe Context="c">
+                @if (_detalhe is { } d && d.Contato.Id == c.Id)
+                {
+                    <ContatoDoCrmNaTela C="d" Etapas="p.Etapas" PodeOperar="PodeOperar" OnMudou="RecarregarAsync" />
+                }
+                else if (_falhouDetalhe)
+                {
+                    <FalhaAoCarregar Titulo="Não consegui abrir o contato" Texto="Nada foi alterado." OnTentarDeNovo="() => AbrirDetalheAsync(c.Id)" />
+                }
+                else
+                {
+                    <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                }
+            </Detalhe>
+            <MiniaturaDoDetalhe Context="c">@TitulosDoPopout.Iniciais(c.Nome)</MiniaturaDoDetalhe>
+            <RodapeDoDetalhe Context="c">
+                @if (c.PacienteId is { } pid) {<Botao Href="@($"pacientes/{pid}?aba=crm")" Icone="pessoa" data-acao="abrir-ficha">Abrir a ficha</Botao>}
+                @if (PodeOperar) {<Botao Tipo="principal" Icone="ajustes" OnClick="() => AbrirEdicao(c)" data-acao="editar-contato">Editar o contato</Botao>}
+            </RodapeDoDetalhe>
+        </TabelaExtrato>
+    }
+}
+
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="crm-contato" Tipo="modal modal--acao modal--detalhe"
+           Titulo="@(_form?.Id is null ? "Novo contato" : "Editar o contato")" Subtitulo="Quem ainda não é paciente também entra aqui (pré-cadastro).">
+    <Miniatura><Icone Nome="pessoa" /></Miniatura>
+    <ChildContent>
+        @if (_form is { } f)
+        {
+            @if (_rForm is { Ok: false, Erros.Count: 0 } rf) {<Aviso Tipo="erro">@rf.Mensagem</Aviso>}
+            <CampoTexto Rotulo="Nome" Id="crm-nome" @bind-Valor="f.Nome" Maximo="150" Erro="@_rForm?.Erro("Nome")" Exemplo="Maria da Silva" data-foco />
+            <div class="grade grade--2">
+                <CampoTexto Rotulo="Celular" Id="crm-telefone" Tipo="tel" @bind-Valor="f.Telefone" Erro="@_rForm?.Erro("Telefone")" Exemplo="(21) 99999-0000"
+                            Opcional="@(f.Email is { Length: > 0 })" />
+                <CampoTexto Rotulo="E-mail" Id="crm-email" Tipo="email" @bind-Valor="f.Email" Opcional="true" Erro="@_rForm?.Erro("Email")" />
+                <CampoSelecao Rotulo="Como conheceu" Id="crm-origem" Opcoes="Origens" Valor="@f.Origem" ValorChanged="v => f.Origem = v" Opcional="true" Erro="@_rForm?.Erro("Origem")" />
+                <CampoTexto Rotulo="Etiquetas" Id="crm-etiquetas" @bind-Valor="f.Etiquetas" Opcional="true" Exemplo="check-up, cardiologia" Dica="Separe por vírgula."
+                            Erro="@_rForm?.Erro("Etiquetas")" />
+            </div>
+            <Campo Rotulo="Observação" Id="crm-obs" Opcional="true" Erro="@_rForm?.Erro("Observacao")">
+                <textarea class="entrada" id="crm-obs" rows="3" maxlength="@ContatoDoCrm.ObservacaoMaxima" value="@f.Observacao" @oninput="e => f.Observacao = e.Value?.ToString()"></textarea>
+            </Campo>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _form = null">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="SalvarContatoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-contato">@(_form?.Id is null ? "Criar o contato" : "Salvar")</Botao>
+    </Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_funilAberto" OnFechar="() => _funilAberto = false" Id="crm-funil" Tipo="modal modal--acao modal--detalhe" Titulo="Etapas do funil"
+           Subtitulo="As etapas com gatilho andam sozinhas pela agenda; renomeie à vontade. Desligar não apaga: quem está nela fica até mudar.">
+    <Miniatura><Icone Nome="ajustes" /></Miniatura>
+    <ChildContent>
+        @if (_painel is { } pf)
+        {
+            <ol class="crm-funil" data-etapas-do-funil>
+                @foreach (var e in pf.Etapas)
+                {
+                    <li data-etapa-do-funil="@e.Id">
+                        <CampoTexto Rotulo="@($"Etapa {e.Ordem}{Gatilho(e.Gatilho)}")" Id="@($"crm-et-{e.Id:N}")" Valor="@(_nomes.GetValueOrDefault(e.Id) ?? e.Nome)"
+                                    ValorChanged="v => _nomes[e.Id] = v" Maximo="@EtapaDoFunil.NomeMaximo" />
+                        <span class="linha g-8">
+                            <Selo Texto="@(e.Ativa ? $"{e.Quantos} {(e.Quantos == 1 ? "contato" : "contatos")}" : "Desligada")" Tipo="@(e.Ativa ? "contorno" : string.Empty)" />
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => RenomearAsync(e)" data-acao="renomear-etapa">Salvar o nome</Botao>
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => AtivarAsync(e)" data-acao="ligar-etapa">@(e.Ativa ? "Desligar" : "Ligar")</Botao>
+                        </span>
+                    </li>
+                }
+            </ol>
+            <CampoTexto Rotulo="Nova etapa" Id="crm-nova-etapa" @bind-Valor="_novaEtapa" Opcional="true" Maximo="@EtapaDoFunil.NomeMaximo" Exemplo="Orçamento enviado"
+                        Dica="Entra antes de Perdido. Muda à mão (sem gatilho)." Erro="@_rEtapa?.Erro("Nome")" />
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _funilAberto = false">Fechar</Botao>
+        <Botao Tipo="principal" Icone="mais" OnClick="CriarEtapaAsync" RotuloAoGravar="Criando…" data-acao="criar-etapa">Criar a etapa</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    private static readonly IReadOnlyList<Opcao> Origens = FunilPadrao.Origens.Select(o => new Opcao(o, o)).ToList();
+
+    [SupplyParameterFromQuery(Name = "contato")] public Guid? ContatoInicial { get; set; }
+
+    private PainelDoCrm? _painel;
+    private ContatoDetalhado? _detalhe;
+    private Guid? _etapa, _escolhido;
+    private string _busca = string.Empty;
+    private bool _carregando = true, _falhou, _falhouDetalhe, _funilAberto;
+    private FormularioDoContato? _form;
+    private ResultadoDaAcao? _rForm, _rEtapa;
+    private string? _novaEtapa;
+    private readonly Dictionary<Guid, string?> _nomes = [];
+
+    private bool PodeOperar => Usuario.Pode(PermissoesDoCrm.Operar);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        if (ContatoInicial is { } id) await EscolherAsync(_painel?.Contatos.FirstOrDefault(c => c.Id == id));
+    }
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try { _painel = await Servico.PainelAsync(new FiltroDoCrm(_etapa, _busca)); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogError(ex, "CRM: lista não lida"); _falhou = true; }
+        finally { _carregando = false; }
+    }
+
+    private async Task RecarregarAsync()
+    {
+        await CarregarAsync();
+        if (_escolhido is { } id) await AbrirDetalheAsync(id);
+    }
+
+    private static IReadOnlyList<Aba> AbasDoFunil(PainelDoCrm p) =>
+        [new("todos", "Todos", p.Etapas.Sum(e => e.Quantos)), .. p.Etapas.Where(e => e.Ativa || e.Quantos > 0).Select(e => new Aba(e.Id.ToString(), e.Nome, e.Quantos))];
+
+    private async Task TrocarEtapaAsync(string aba)
+    {
+        _etapa = Guid.TryParse(aba, out var g) ? g : null;
+        await CarregarAsync();
+    }
+
+    private async Task BuscarAsync(string busca)
+    {
+        _busca = busca;
+        await CarregarAsync();
+    }
+
+    private async Task EscolherAsync(ContatoNaLista? c)
+    {
+        _escolhido = c?.Id;
+        _detalhe = null;
+        if (c is not null) await AbrirDetalheAsync(c.Id);
+    }
+
+    private async Task AbrirDetalheAsync(Guid id)
+    {
+        _falhouDetalhe = false;
+        try { _detalhe = await Servico.ContatoAsync(id); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "CRM: contato não lido"); _falhouDetalhe = true; }
+    }
+
+    private static IReadOnlyDictionary<string, object> AtributosDe(ContatoNaLista c) => new Dictionary<string, object> { ["data-contato"] = c.Id, ["data-paciente"] = c.PacienteId is null ? "nao" : "sim" };
+
+    private static string SubDe(ContatoNaLista c) => string.Join(" · ", new[]
+    {
+        c.Telefone is { } t ? RotulosDoCrm.Telefone(t) : null, c.Origem, c.Responsavel is { } r ? $"cuida: {r}" : null,
+        c.Etiquetas.Count > 0 ? string.Join(", ", c.Etiquetas) : null,
+    }.Where(x => x is not null));
+
+    private static string Gatilho(GatilhoDaEtapa g) => g switch
+    {
+        GatilhoDaEtapa.Agendou => " · anda quando marca",
+        GatilhoDaEtapa.Compareceu => " · anda quando chega",
+        GatilhoDaEtapa.Faltou => " · anda quando falta",
+        GatilhoDaEtapa.Contatou => " · anda na ligação ou mensagem",
+        GatilhoDaEtapa.Perdeu => " · fim do funil",
+        _ => string.Empty,
+    };
+
+    private void AbrirNovo() => (_form, _rForm) = (new FormularioDoContato(), null);
+
+    private void AbrirEdicao(ContatoNaLista c) => (_form, _rForm) = (new FormularioDoContato
+    {
+        Id = c.Id, Nome = c.Nome, Telefone = c.Telefone is { } t ? RotulosDoCrm.Telefone(t) : null, Email = _detalhe?.Contato.Id == c.Id ? _detalhe.Email : null,
+        Origem = c.Origem, Etiquetas = string.Join(", ", c.Etiquetas), Observacao = _detalhe?.Contato.Id == c.Id ? _detalhe.Observacao : null,
+    }, null);
+
+    private async Task SalvarContatoAsync()
+    {
+        if (_form is not { } f) return;
+        var dados = new DadosDoContato(f.Nome, f.Telefone, f.Email, f.Origem, f.Observacao, (f.Etiquetas ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        _rForm = f.Id is { } id ? await Servico.AlterarContatoAsync(id, dados) : await Servico.CriarContatoAsync(dados);
+        if (!_rForm.Ok) return;
+        Notificacoes.Sucesso(_rForm.Mensagem);
+        var novo = f.Id ?? _rForm.Id;
+        _form = null;
+        await CarregarAsync();
+        if (novo is { } n) await EscolherAsync(_painel?.Contatos.FirstOrDefault(c => c.Id == n));
+    }
+
+    private void AbrirFunil()
+    {
+        _funilAberto = true;
+        _nomes.Clear();
+        (_novaEtapa, _rEtapa) = (null, null);
+    }
+
+    private async Task CriarEtapaAsync()
+    {
+        _rEtapa = await Servico.CriarEtapaAsync(_novaEtapa);
+        if (!_rEtapa.Ok) return;
+        Notificacoes.Sucesso(_rEtapa.Mensagem);
+        _novaEtapa = null;
+        await CarregarAsync();
+    }
+
+    private async Task RenomearAsync(EtapaNaTela e)
+    {
+        var r = await Servico.RenomearEtapaAsync(e.Id, _nomes.GetValueOrDefault(e.Id) ?? e.Nome);
+        if (!r.Ok) { Notificacoes.Erro(r.FraseSemCampo); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        _nomes.Remove(e.Id);
+        await CarregarAsync();
+    }
+
+    private async Task AtivarAsync(EtapaNaTela e)
+    {
+        var r = await Servico.AtivarEtapaAsync(e.Id, !e.Ativa);
+        if (!r.Ok) { Notificacoes.Erro(r.FraseSemCampo); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    private sealed class FormularioDoContato
+    {
+        public Guid? Id { get; set; }
+        public string? Nome { get; set; }
+        public string? Telefone { get; set; }
+        public string? Email { get; set; }
+        public string? Origem { get; set; }
+        public string? Etiquetas { get; set; }
+        public string? Observacao { get; set; }
+    }
+}

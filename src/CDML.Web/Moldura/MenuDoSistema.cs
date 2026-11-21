@@ -35,6 +35,7 @@ public static class MenuDoSistema
             new("recepcao/orcamentos", "Orçamentos", "dinheiro"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
             new("recepcao/retencao", "Retenção", "retencao"),
+            new("recepcao/crm", "CRM", "usuarios"),
             new("recepcao/pacientes", "Pacientes", "pessoa", Atalho: 'P'),
             new("recepcao/caixa", "Caixa do balcão", "dinheiro", Atalho: 'B'),
             new("recepcao/exames-em-parceria", "Exames em parceria", "estetoscopio"),

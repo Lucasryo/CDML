@@ -1,65 +1,36 @@
 using CDML.Aplicacao.Crm;
-using CDML.Aplicacao.Portas;
 using CDML.Dominio.Crm;
 using CDML.Dominio.Financeiro;
+using CDML.Web.Contratos;
+using CDML.Web.Ligacoes;
 
 namespace CDML.Web.Previa;
 
 /// <summary>
-/// O WhatsApp do CRM na prévia: o serviço de verdade sobre os dados fictícios, com um envio que nunca vai à rede (a prévia é
-/// sempre "modo simulado"). Semeia os dois modelos sugeridos e três envios fictícios: um simulado, um que falhou e um respondido.
+/// O CRM na prévia: o motor de verdade sobre os dados fictícios, com o envio SIMULADO (nada sai). O funil padrão e quatro
+/// contatos que ainda não são pacientes (leads, telefones com DDD 99); os pacientes entram sozinhos pela agenda.
 /// </summary>
 public sealed partial class RecepcaoDaPrevia
 {
-    private bool _crmSemeado;
-
-    public ServicoDoWhatsAppDoCrm Crm(IServiceProvider sp)
+    public ICrmNaTela Crm(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
-        lock (_trava)
-        {
-            if (!_crmSemeado)
-            {
-                _crmSemeado = true;
-                var autor = new Autor(null, "Joana Exemplo");
-                ModeloDeWhatsAppDoCrm? confirmacao = null;
-                foreach (var s in ServicoDoWhatsAppDoCrm.Sugeridos)
-                {
-                    var m = dados.Por(ModeloDeWhatsAppDoCrm.Criar(s.Nome, s.Idioma, s.Categoria, s.Finalidade, s.Corpo, s.Botoes, autor, relogio.Agora.AddDays(-3)));
-                    confirmacao ??= m;
-                }
-
-                var exemplos = new (string Nome, string Fone, int Horas)[] { ("Ana", "5511900000101", 2), ("Bruno", "5511900000102", 5), ("Carla", "5511900000103", 26) };
-                for (var i = 0; i < exemplos.Length; i++)
-                {
-                    var (nome, fone, horas) = exemplos[i];
-                    var v = new Dictionary<string, string>(ServicoDoWhatsAppDoCrm.Exemplo) { ["primeiro_nome"] = nome };
-                    var e = dados.Por(EnvioDeWhatsAppDoCrm.Enfileirar($"previa:crm:{i}", confirmacao!, fone, null, null, System.Text.Json.JsonSerializer.Serialize(v),
-                        confirmacao!.Preencher(v), autor, relogio.Agora.AddHours(-horas)));
-                    switch (i)
-                    {
-                        case 0: e.MarcarSimulado(relogio.Agora.AddHours(-horas)); break;
-                        case 1: e.MarcarFalhou("Número sem WhatsApp (exemplo fictício).", relogio.Agora.AddHours(-horas)); break;
-                        default:
-                            e.MarcarSimulado(relogio.Agora.AddHours(-horas));
-                            e.RegistrarResposta(IntencaoDaResposta.Confirmou, "Confirmo", relogio.Agora.AddHours(-horas + 1));
-                            break;
-                    }
-                }
-            }
-        }
-
-        return new ServicoDoWhatsAppDoCrm(dados, usuario, relogio, new EnvioDeTemplateDaPrevia(), Recursos(sp));
+        return new CrmSobreOMotor(new ServicoDoCrm(dados, usuario, relogio, _calendario, new EnvioSimuladoDoCrm()));
     }
 
-    /// <summary>A prévia nunca manda nada: sempre "não configurado" (modo simulado).</summary>
-    private sealed class EnvioDeTemplateDaPrevia : IEnvioDeTemplateDoWhatsApp
+    private static void SemearCrm(DadosEmMemoria d, Autor autor, DateTimeOffset agora)
     {
-        public bool Real => false;
+        var etapas = FunilPadrao.Etapas.Select((e, i) => d.Por(EtapaDoFunil.Criar(e.Nome, i + 1, e.Gatilho))).ToList();
+        void Lead(string nome, string telefone, string origem, int etapa, string[] etiquetas, string nota, int diasAtras)
+        {
+            var quando = agora.AddDays(-diasAtras);
+            var c = d.Por(ContatoDoCrm.Criar(nome, telefone, null, origem, null, etiquetas, null, etapas[etapa], autor, quando));
+            d.Por(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.Nota, nota, autor.Nome, quando));
+        }
 
-        public IReadOnlyList<string> Pendencias => ["Na prévia nada é enviado: o envio de verdade só existe com a API oficial configurada no servidor."];
-
-        public Task<RespostaDoWhatsApp> EnviarAsync(TemplateDoWhatsApp modelo, CancellationToken ct = default) =>
-            Task.FromResult(new RespostaDoWhatsApp(DesfechoExterno.NaoConfigurado, null, "Prévia: nada sai."));
+        Lead("Helena Duarte Fictícia", "(99) 99811-0001", "Instagram", 0, ["cardiologia"], "Pediu valores de consulta pelo direct.", 1);
+        Lead("Rafael Moura Fictício", "(99) 99811-0002", "Indicação", 1, ["check-up"], "Ligou perguntando pelo check-up; retorno combinado para sexta.", 3);
+        Lead("Beatriz Campos Fictícia", "(99) 99811-0003", "Google", 0, [], "Formulário do site: quer dermatologia.", 0);
+        Lead("Otávio Lins Fictício", "(99) 99811-0004", "Convênio", 5, ["sem retorno"], "Três tentativas sem resposta.", 20);
     }
 }

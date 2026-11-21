@@ -76,6 +76,7 @@ public static class RegistroDasTelas
         Ligar<IPendenciasNaTela, Ligacoes.PendenciasSobreOMotor>(servicos);
         Ligar<IMesaNaTela, Ligacoes.MesaSobreOMotor>(servicos);
         Ligar<IRetencaoNaTela, Ligacoes.RetencaoSobreOMotor>(servicos);
+        Ligar<ICrmNaTela, Ligacoes.CrmSobreOMotor>(servicos);
         Ligar<ITermoEDocumentosNaTela, Ligacoes.TermoEDocumentosSobreOMotor>(servicos);
         Ligar<IFaltasNaTela, Ligacoes.FaltasSobreOMotor>(servicos);
         Ligar<IReciboAnualNaTela, Ligacoes.ReciboAnualSobreOMotor>(servicos);
@@ -187,6 +188,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IPendenciasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pendencias(sp));
         servicos.AddScoped<IMesaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Mesa(sp));
         servicos.AddScoped<IRetencaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Retencao(sp));
+        servicos.AddScoped<ICrmNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Crm(sp));
         servicos.AddScoped<ITermoEDocumentosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TermoEDocumentos(sp));
         servicos.AddScoped<IEspecialidadesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Especialidades(sp));
         servicos.AddScoped<IFaltasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Faltas(sp));
@@ -205,8 +207,8 @@ public static class RegistroDasTelas
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IServicoDeRecursos>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Recursos(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IAdministracaoDeRecursos>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Recursos(sp)));
         // O WhatsApp do CRM na prévia: o serviço de verdade sobre os dados fictícios, sempre em modo simulado.
-        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IServicoDoCrmNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Crm(sp)));
-        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IEnvioDeMensagemDoCrm>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Crm(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IServicoDoCrmNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IEnvioDeMensagemDoCrm>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
         servicos.AddScoped<IDadosDoPacienteNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DadosDoPaciente(sp));
         servicos.AddSingleton<ConsultorioV8DaPrevia>();
         servicos.AddScoped<IConsultorioV8NaTela>(sp => sp.GetRequiredService<ConsultorioV8DaPrevia>().Servico(sp));
