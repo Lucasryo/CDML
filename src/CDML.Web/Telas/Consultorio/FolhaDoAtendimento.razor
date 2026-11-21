@@ -81,12 +81,21 @@ else
             <section class="documento-clinico__parte" data-parte="exame-por-regiao">
                 <h3>Exame físico por região</h3>
                 <div class="folha-exame">
-                    <MapaParado Classe="folha-exame__mapa" Achados="a.ExamePorRegiao" />
+                    <MapaParado Classe="folha-exame__mapa" Achados="a.ExameAtualPorRegiao" />
+                    @* Um item por região (o número do mapa); dentro dele, o assinado e, depois, cada adendo com data, hora e autor. *@
                     <ol class="folha-exame__lista">
-                        @foreach (var x in a.ExamePorRegiao)
+                        @foreach (var regiao in a.ExameAtualPorRegiao)
                         {
-                            <li data-achado-regiao="@x.Regiao"><span class="forte">@x.Nome@(x.Lado is { } l ? $" ({RegioesDoCorpo.Rotulo(l).ToLowerInvariant()})" : null)</span>
-                                · @RegioesDoCorpo.Rotulo(x.Estado)<br />@x.Achado@if (x.Conduta is { } cd) {<br /><span class="t-12">Conduta: @cd</span>}</li>
+                            <li data-achado-regiao="@regiao.Regiao">
+                                @foreach (var x in a.ExamePorRegiao.Where(x => x.Regiao == regiao.Regiao))
+                                {
+                                    <div class="folha-exame__registro" data-adendo="@(x.Adendo ? "sim" : null)">
+                                        @if (x.Adendo) {<span class="t-12" data-marca-adendo><span class="forte">Adendo</span> · @Formato.DataHora(x.Em) · @x.Autor<br /></span>}
+                                        <span class="forte">@x.Nome@(x.Lado is { } l ? $" ({RegioesDoCorpo.Rotulo(l).ToLowerInvariant()})" : null)</span>
+                                        · @RegioesDoCorpo.Rotulo(x.Estado)<br />@x.Achado@if (x.Conduta is { } cd) {<br /><span class="t-12">Conduta: @cd</span>}
+                                    </div>
+                                }
+                            </li>
                         }
                     </ol>
                 </div>

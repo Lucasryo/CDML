@@ -349,3 +349,6 @@
   .mapa3d__dica-curta { display: inline; }
   .mapa3d__dica { right: var(--esp-16); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* Adendo ao exame por região (depois de finalizado): fica embaixo do assinado, com data, hora e autor; nada se apaga. */
+.folha-exame__registro + .folha-exame__registro { margin-top: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) dashed var(--cor-borda); }

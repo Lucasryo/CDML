@@ -56,6 +56,23 @@ internal sealed class MapeamentoDoResultadoDeExame : IEntityTypeConfiguration<Re
     }
 }
 
+internal sealed class MapeamentoDoAdendoAoExamePorRegiao : IEntityTypeConfiguration<AdendoAoExamePorRegiao>
+{
+    public void Configure(EntityTypeBuilder<AdendoAoExamePorRegiao> b)
+    {
+        b.ToTable("AdendosAoExamePorRegiao");
+        b.HasKey(a => a.Id);
+        b.HasOne<AtendimentoClinico>().WithMany().HasForeignKey(a => a.AtendimentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Contraparte>().WithMany().HasForeignKey(a => a.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(a => a.Regiao).HasMaxLength(40).IsRequired();
+        b.Property(a => a.Achado).HasMaxLength(AchadoPorRegiao.AchadoMaximo).IsRequired();
+        b.Property(a => a.Conduta).HasMaxLength(AchadoPorRegiao.CondutaMaxima);
+        b.Property(a => a.RegistradoPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(a => new { a.AtendimentoId, a.Regiao, a.RegistradoEm });
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
 internal sealed class MapeamentoDoAchadoPorRegiao : IEntityTypeConfiguration<AchadoPorRegiao>
 {
     public void Configure(EntityTypeBuilder<AchadoPorRegiao> b)

@@ -13,9 +13,19 @@ public static class MapaDoPacienteMontado
 
     /// <summary>O exame por região na ordem do corpo.</summary>
     public static IReadOnlyList<AchadoPorRegiaoNaTela> NaOrdem(IEnumerable<AchadoPorRegiao> achados, Func<string?, string?> autor) =>
-        achados.Select(x => (x, r: RegioesDoCorpo.Achar(x.Regiao))).OrderBy(t => t.r?.Ordem ?? int.MaxValue)
-            .Select(t => new AchadoPorRegiaoNaTela(t.x.Id, t.x.Regiao, t.r?.Nome ?? t.x.Regiao, t.r?.Ordem ?? 99, t.x.Achado, t.x.Lado, t.x.Estado, t.x.Conduta,
-                autor(t.x.AlteradoPorNome ?? t.x.RegistradoPorNome)!, t.x.AlteradoEm ?? t.x.RegistradoEm)).ToList();
+        NaOrdem(achados, [], autor);
+
+    /// <summary>O assinado de cada região e, depois dele, os adendos (depois de finalizado), na ordem do corpo e da gravação.</summary>
+    public static IReadOnlyList<AchadoPorRegiaoNaTela> NaOrdem(IEnumerable<AchadoPorRegiao> achados, IEnumerable<AdendoAoExamePorRegiao> adendos, Func<string?, string?> autor) =>
+        achados.Select(x => new AchadoPorRegiaoNaTela(x.Id, x.Regiao, Nome(x.Regiao), Ordem(x.Regiao), x.Achado, x.Lado, x.Estado, x.Conduta,
+                autor(x.AlteradoPorNome ?? x.RegistradoPorNome)!, x.AlteradoEm ?? x.RegistradoEm))
+            .Concat(adendos.Select(x => new AchadoPorRegiaoNaTela(x.Id, x.Regiao, Nome(x.Regiao), Ordem(x.Regiao), x.Achado, x.Lado, x.Estado, x.Conduta,
+                autor(x.RegistradoPorNome)!, x.RegistradoEm, Adendo: true)))
+            .OrderBy(x => x.Ordem).ThenBy(x => x.Adendo).ThenBy(x => x.Em).ToList();
+
+    private static string Nome(string regiao) => RegioesDoCorpo.Achar(regiao)?.Nome ?? regiao;
+
+    private static int Ordem(string regiao) => RegioesDoCorpo.Achar(regiao)?.Ordem ?? 99;
 
     /// <summary>O último exame de cada região: o mais recente; no mesmo dia, o resultado vence o pedido.</summary>
     public static IReadOnlyList<ExameDaRegiao> Ultimos(IEnumerable<ExameDaRegiao> exames) =>

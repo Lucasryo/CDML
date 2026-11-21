@@ -394,6 +394,18 @@ public sealed class ServicoDoConsultorio(
         {
             ArgumentNullException.ThrowIfNull(avaliacao);
             var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            if (at.Finalizado)
+            {
+                // Depois de assinado: adendo ao exame (registro novo, com data, hora e autor). O assinado fica como estava.
+                var adendo = AdendoAoExamePorRegiao.Registrar(at, avaliacao.Regiao, avaliacao.Achado, avaliacao.Lado, avaliacao.Estado, avaliacao.Conduta, AutorClinico, Agora);
+                Dados.Adicionar(adendo);
+                var nomeDoAdendo = RegioesDoCorpo.Achar(adendo.Regiao)?.Nome ?? adendo.Regiao;
+                Auditar("consultorio.regiao-adendo", nameof(AtendimentoClinico), at.Id,
+                    $"Adendo ao exame por região: {nomeDoAdendo}: {RegioesDoCorpo.Rotulo(adendo.Estado).ToLowerInvariant()}");
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+                return adendo.Id;
+            }
+
             var existente = await Dados.PrimeiroAsync(Dados.Consultar<AchadoPorRegiao>().Where(x => x.AtendimentoId == at.Id && x.Regiao == avaliacao.Regiao), ct)
                 .ConfigureAwait(false);
             AchadoPorRegiao achado;

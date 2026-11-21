@@ -38,7 +38,7 @@ public partial class ConsultorioNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Avaliar_recusa_tudo_de_uma_vez_e_depois_de_finalizado_so_por_adendo()
+    public async Task Avaliar_recusa_tudo_de_uma_vez_e_depois_de_finalizado_grava_como_adendo()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -55,10 +55,23 @@ public partial class ConsultorioNoBancoTests
 
         (await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("coracao", "Sopro sistólico.", null, EstadoDaRegiao.Acompanhar))).Sucesso.Should().BeTrue();
         (await Atos(a).FinalizarAsync(id, Evolucao())).Sucesso.Should().BeTrue();
-        var depois = await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("coracao", "Sem sopro.", null, EstadoDaRegiao.SemAlteracao));
-        (depois.Sucesso, depois.Mensagem).Should().Be((false, "O atendimento já foi finalizado: a correção do exame entra como adendo à evolução."));
-        (await Atos(a).AdicionarAdendoAsync(id, "Coração: sopro não confirmado na reavaliação.")).Sucesso.Should().BeTrue("a correção vai pelo adendo");
+        // Depois de finalizado (dono, fase 2): "Avaliar esta região" grava como ADENDO, registro novo; o assinado não muda.
+        (await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("coracao", " ", null, null))).Erros.Select(e => e.Campo)
+            .Should().BeEquivalentTo(["achado", "estado"], "o adendo confere tudo de uma vez, como a avaliação");
+        var depois = await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("coracao", "Sopro não confirmado na reavaliação.", null, EstadoDaRegiao.SemAlteracao));
+        depois.Sucesso.Should().BeTrue(depois.Mensagem);
+        var segundo = await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("pulmoes", "Sibilos leves.", LadoDoCorpo.Esquerdo, EstadoDaRegiao.Acompanhar));
+        segundo.Sucesso.Should().BeTrue(segundo.Mensagem);
+
         (await a.Banco().Set<AchadoPorRegiao>().SingleAsync()).Achado.Should().Be("Sopro sistólico.", "o achado assinado não muda");
+        (await a.Banco().Set<AdendoAoExamePorRegiao>().OrderBy(x => x.RegistradoEm).Select(x => x.Regiao).ToListAsync())
+            .Should().Equal(["coracao", "pulmoes"], "cada adendo é um registro novo; nada se apaga");
+        var tela = (await Leituras(a).AtendimentoAsync(id))!;
+        (tela.Finalizado, tela.PodeEditar, tela.PodeAdendar).Should().Be((true, false, true), "o atendimento não reabre");
+        tela.ExamePorRegiao.Select(x => (x.Regiao, x.Adendo)).Should().Equal([("coracao", false), ("coracao", true), ("pulmoes", true)]);
+        tela.ExameAtualPorRegiao.Select(x => (x.Regiao, x.Estado)).Should().Equal([("coracao", EstadoDaRegiao.SemAlteracao), ("pulmoes", EstadoDaRegiao.Acompanhar)],
+            "o mapa pinta o estado mais novo");
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "consultorio.regiao-adendo")).Should().Be(2);
     }
 
     [FatoComBanco]
@@ -76,5 +89,29 @@ public partial class ConsultorioNoBancoTests
         OutroDr(c);
         (await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("pele", "Pele íntegra, sem lesões.", null, EstadoDaRegiao.SemAlteracao))).Sucesso.Should().BeFalse();
         (await a.Banco().Set<AchadoPorRegiao>().CountAsync()).Should().Be(0);
+        (await a.Banco().Set<AdendoAoExamePorRegiao>().CountAsync()).Should().Be(0);
+    }
+}
+
+public partial class ConsultorioNoBancoTests
+{
+    [FatoComBanco]
+    public async Task No_finalizado_Master_e_outro_profissional_nao_gravam_adendo_ao_exame()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await ChegouAsync(c, 14);
+        Dra(c);
+        var id = (await Atos(a).IniciarAsync(ag)).Valor;
+        (await Atos(a).FinalizarAsync(id, Evolucao())).Sucesso.Should().BeTrue();
+
+        a.Usuario.Entrar("Master Exemplo", [.. DoProfissional, PermissoesDoConsultorio.VerTodos], Guid.NewGuid());
+        (await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("pele", "Pele íntegra, sem lesões.", null, EstadoDaRegiao.SemAlteracao))).Mensagem
+            .Should().Be(BaseDoConsultorio.FraseSemProfissional);
+        (await Leituras(a).AtendimentoAsync(id))!.PodeAdendar.Should().BeFalse("Master lê, não acrescenta adendo");
+        OutroDr(c);
+        (await Atos(a).AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("pele", "Pele íntegra, sem lesões.", null, EstadoDaRegiao.SemAlteracao))).Sucesso.Should().BeFalse();
+        (await a.Banco().Set<AchadoPorRegiao>().CountAsync()).Should().Be(0);
+        (await a.Banco().Set<AdendoAoExamePorRegiao>().CountAsync()).Should().Be(0);
     }
 }

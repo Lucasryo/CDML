@@ -57,18 +57,30 @@
                     {
                         <p data-achado>@achado.Achado@(achado.Lado is { } l ? $" ({RegioesDoCorpo.Rotulo(l).ToLowerInvariant()})" : null)</p>
                         @if (achado.Conduta is { } cd) {<p class="t-12 suave">Conduta: @cd</p>}
+                        @if (achado.Adendo) {<p class="t-12 suave" data-marca-adendo><Selo Texto="Adendo" Tipo="contorno" /> @Formato.DataHora(achado.Em) · @achado.Autor</p>}
+                        @if (Historico is null && Atendimento.ExamePorRegiao.Where(x => x.Regiao == r.Chave && x.Id != achado.Id).ToList() is { Count: > 0 } antes)
+                        {
+                            @* Nada se apaga: o assinado e os adendos anteriores ficam à vista, do mais antigo ao mais novo. *@
+                            <ul class="lista-simples t-12" aria-label="Antes" data-registros-anteriores>
+                                @foreach (var x in antes)
+                                {
+                                    <li><span class="suave">@(x.Adendo ? "Adendo" : "Assinado") · @Formato.DataHora(x.Em) · @x.Autor: </span>@x.Achado · @RegioesDoCorpo.Rotulo(x.Estado)</li>
+                                }
+                            </ul>
+                        }
                     }
                     else
                     {
                         <p class="t-12 suave">Ainda não avaliada neste atendimento.</p>
                     }
-                    @if (PodeEditar)
+                    @if (PodeAvaliar)
                     {
-                        <div><Botao Tipo="principal" Compacto="true" OnClick="() => AbrirAvaliacao(r)" data-acao="avaliar-regiao">@(achado is null ? "Avaliar esta região" : "Editar avaliação")</Botao></div>
+                        <div><Botao Tipo="principal" Compacto="true" OnClick="() => AbrirAvaliacao(r)" data-acao="avaliar-regiao">@(achado is null || EmAdendo ? "Avaliar esta região" : "Editar avaliação")</Botao></div>
+                        @if (EmAdendo) {<p class="t-12 suave" data-dica-adendo>Atendimento finalizado: entra como adendo, com data, hora e o seu nome. O assinado fica como está.</p>}
                     }
                     else if (Historico is null)
                     {
-                        <p class="t-12 suave" data-so-leitura>@(Atendimento.Finalizado ? "Atendimento finalizado: a correção entra como adendo à evolução." : "Você vê; só o profissional do atendimento avalia.")</p>
+                        <p class="t-12 suave" data-so-leitura>@(Atendimento.Finalizado ? "Atendimento finalizado: só o profissional que atendeu acrescenta adendo." : "Você vê; só o profissional do atendimento avalia.")</p>
                     }
                     @ExamesDa(r.Chave, r.Nome)
                 </div>
@@ -97,12 +109,13 @@
 </section>
 
 <Flutuante Aberto="_avaliando is not null" OnFechar="FecharAvaliacao" Id="avaliar-regiao" Tipo="modal modal--acao modal--detalhe"
-           Titulo="@($"Avaliar: {_avaliando?.Nome}")" Subtitulo="@Atendimento.Paciente">
+           Titulo="@($"{(EmAdendo ? "Adendo" : "Avaliar")}: {_avaliando?.Nome}")" Subtitulo="@Atendimento.Paciente">
     <Miniatura><Icone Nome="check" /></Miniatura>
     <ChildContent>
         @if (_avaliando is { } r)
         {
             @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+            @if (EmAdendo) {<Aviso Tipo="info" Compacto="true" data-aviso-adendo>Atendimento finalizado: isto entra como adendo ao exame, com data, hora e o seu nome. O que foi assinado não muda.</Aviso>}
             <Campo Rotulo="Achado" Id="ar-achado" Erro="@_r?.Erro("Achado")">
                 <textarea class="entrada" id="ar-achado" rows="3" value="@_achado" @oninput="e => _achado = e.Value?.ToString()" data-campo-achado></textarea>
             </Campo>
@@ -122,7 +135,7 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="FecharAvaliacao">Cancelar</Botao>
-        <Botao Tipo="principal" Icone="check" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-regiao">Salvar avaliação</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-regiao">@(EmAdendo ? "Gravar adendo" : "Salvar avaliação")</Botao>
     </Rodape>
 </Flutuante>
 
@@ -193,9 +206,14 @@
 
     [Parameter] public EventCallback OnVoltarAoDeHoje { get; set; }
 
-    private IReadOnlyList<AchadoPorRegiaoNaTela> Achados => Historico?.Achados ?? Atendimento.ExamePorRegiao;
+    private IReadOnlyList<AchadoPorRegiaoNaTela> Achados => Historico?.Achados ?? Atendimento.ExameAtualPorRegiao;
 
     private bool PodeEditar => Historico is null && Atendimento.PodeEditar;
+
+    /// <summary>Avalia a região: no atendimento aberto, direto; no finalizado, como adendo (só quem atendeu; Master e Gerente não).</summary>
+    private bool PodeAvaliar => Historico is null && (Atendimento.PodeEditar || Atendimento.PodeAdendar);
+
+    private bool EmAdendo => Atendimento.Finalizado;
 
     private MapaDoPaciente? _mapa;
     private bool _falhouMapa;
@@ -398,7 +416,8 @@
         EstadoDaRegiao? estado = Enum.TryParse<EstadoDaRegiao>(_estado, out var e) ? e : null;
         _r = await Servico.AvaliarRegiaoAsync(Atendimento.Id, new AvaliacaoDaRegiao(r.Chave, _achado, lado, estado, _conduta));
         if (!_r.Ok || estado is not { } escolhido) return;
-        Notificacoes.Sucesso($"{r.Nome}: {RegioesDoCorpo.Rotulo(escolhido).ToLowerInvariant()}.");
+        Notificacoes.Sucesso(EmAdendo ? $"Adendo ao exame gravado: {r.Nome}, {RegioesDoCorpo.Rotulo(escolhido).ToLowerInvariant()}."
+            : $"{r.Nome}: {RegioesDoCorpo.Rotulo(escolhido).ToLowerInvariant()}.");
         await ChamarEstadoAsync(r.Chave, Classe(escolhido));
         FecharAvaliacao();
         await OnMudou.InvokeAsync();
