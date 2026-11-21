@@ -25,6 +25,18 @@ public static class RotasDosRecursos
             .OrderByDescending(r => r.Rota.Length).Select(r => r.Chave).FirstOrDefault();
     }
 
+    /// <summary>
+    /// Com o chat da equipe ligado (dono, 21/11/2026), "Recados" sai do menu: a conversa da equipe vai para o chat, e a tela fica
+    /// com o que pedem à pessoa (de quem ligou, documentos e retornos), com o nome "Pedidos para você". Desligado, nada muda.
+    /// </summary>
+    public static IReadOnlyList<GrupoDoMenu> ComOChat(IReadOnlyList<GrupoDoMenu> grupos, IReadOnlySet<string> desligados)
+    {
+        ArgumentNullException.ThrowIfNull(grupos);
+        ArgumentNullException.ThrowIfNull(desligados);
+        if (desligados.Contains(CatalogoDeRecursos.ChatDaEquipe)) return grupos;
+        return grupos.Select(g => g with { Itens = g.Itens.Select(i => i.Href == "recados" ? i with { Rotulo = "Pedidos para você", Icone = "arquivo" } : i).ToList() }).ToList();
+    }
+
     /// <summary>O menu sem os itens de recurso desligado; módulo que fica sem item que abra some.</summary>
     public static IReadOnlyList<GrupoDoMenu> SemDesligados(IReadOnlyList<GrupoDoMenu> grupos, IReadOnlySet<string> desligados)
     {

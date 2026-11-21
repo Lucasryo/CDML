@@ -45,6 +45,17 @@ public sealed partial class RecepcaoDaPrevia
         return new RecadosInternosSobreOMotor(new CDML.Aplicacao.Recepcao.ServicoDosRecadosInternos(dados, usuario, relogio, _calendario));
     }
 
+    /// <summary>
+    /// O chat da equipe sobre os dados da prévia (o mesmo serviço do real). A equipe fictícia entra na primeira vez, com duas
+    /// conversas de exemplo, para o chat não abrir vazio para quem conhece o sistema.
+    /// </summary>
+    public IChatNaTela Chat(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        ChatDaPrevia.Semear(dados, relogio.Agora, usuario.Id ?? UsuarioDaPrevia.IdFixo, usuario.Nome);
+        return new ChatSobreOMotor(new CDML.Aplicacao.Recepcao.ServicoDoChat(dados, usuario, relogio, _calendario), sp.GetRequiredService<CDML.Web.Moldura.CanalDoChat>());
+    }
+
     /// <summary>O seletor "Profissional" do consultório sobre os dados da prévia (os profissionais da agenda fictícia).</summary>
     public IVisaoDoConsultorioNaTela VisaoDoConsultorio(IServiceProvider sp)
     {

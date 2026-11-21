@@ -26,6 +26,7 @@ public static class CatalogoDeRecursos
     public const string MarcarPeloPortal = "marcar-pelo-portal";
     public const string PixNoPortal = "pix-no-portal";
     public const string RecadosInternos = "recados-internos";
+    public const string ChatDaEquipe = "chat-da-equipe";
     public const string DocumentoSemAtendimento = "documento-sem-atendimento";
     public const string BuscaDePacientesNoComando = "busca-de-pacientes-no-comando";
     public const string LeituraDoBoleto = "leitura-do-boleto";
@@ -44,6 +45,7 @@ public static class CatalogoDeRecursos
             "Colar a linha digitável ao lançar uma conta a pagar preenche o valor e o vencimento.", "Financeiro", "Financeiro › Contas a pagar › Lançar conta"),
         new(MapaDoCorpo, "Mapa do corpo",
             "No atendimento, o corpo em 3D para avaliar cada região; o exame por região entra na evolução e na folha A4.", "Consultório", "Consultório › Atendimento › Mapa do corpo"),
+        new(ChatDaEquipe, "Chat da equipe", "Conversa privada e em grupo entre a equipe, em tempo real, no ícone do alto. Os recados internos antigos ficam no chat, só para ler.", "Equipe", "Ícone do chat, ao lado do sino"),
     ];
 
     public static IReadOnlyList<string> Areas => Todos.Select(r => r.Area).Distinct().ToList();

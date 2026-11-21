@@ -29,7 +29,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     IMarcacaoNaTela? marcacao = null,
     IPendenciasNaTela? pendencias = null,
     IMesaNaTela? mesa = null,
-    IRecadosInternosNaTela? recadosInternos = null) : IAvisosDaCentral
+    IRecadosInternosNaTela? recadosInternos = null,
+    CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -122,7 +123,17 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
         }
 
         // Recados internos para esta pessoa ou para todos (decisão do dono, 19/11/2026): chegam a quem está logado, sem permissão.
-        if (recadosInternos is not null)
+        // Com o chat da equipe ligado (21/11/2026), a conversa da equipe avisa pelo ícone do chat: o sino não repete os recados.
+        var chatLigado = false;
+        if (recursos is not null)
+        {
+            try { chatLigado = !(await recursos.DesligadosAsync(ct)).Contains(CDML.Dominio.Recursos.CatalogoDeRecursos.ChatDaEquipe); }
+#pragma warning disable CA1031 // sem a leitura, o sino continua avisando os recados (nada some)
+            catch (Exception ex) { FonteFalhou(log, ex, "os recursos"); }
+#pragma warning restore CA1031
+        }
+
+        if (recadosInternos is not null && !chatLigado)
         {
             try
             {

@@ -39,7 +39,7 @@ public class MenuRecolhivelTests : ContextoDasTelas
         botao.GetAttribute("title").Should().Be("Recolher o menu (Ctrl \\)");
         m.Find("#menu-do-sistema").TagName.Should().Be("NAV", "o botão controla a sidebar");
         m.FindAll(".nav__topo [data-sino]").Should().ContainSingle("o sino fica no alto, ao lado da marca");
-        m.Find(".nav__topo + .comando-gatilho kbd").TextContent.Should().Be("Ctrl K", "a busca fica no topo");
+        m.Find(".nav__topo + .nav__busca-e-chat .comando-gatilho kbd").TextContent.Should().Be("Ctrl K", "a busca fica no topo");
         m.FindAll(".nav__pe [data-conta-pessoa]").Should().ContainSingle("a conta fica no pé");
         m.FindAll(".nav__pe [data-previa-ver-como]").Should().ContainSingle("o ver como da prévia fica no pé");
     }
