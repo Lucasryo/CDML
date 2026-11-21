@@ -29,12 +29,12 @@ public enum IntencaoDaResposta
 /// <para><see cref="Simulado"/>: sem a API configurada (ou com o recurso desligado), nada vai à rede; o envio fica marcado como
 /// "enviaria" e a tela diz isso.</para>
 /// </summary>
-public sealed class EnvioDoCrm
+public sealed class EnvioDeWhatsAppDoCrm
 {
     public const int ChaveMaxima = 200;
     public const int MotivoMaximo = 500;
 
-    private EnvioDoCrm()
+    private EnvioDeWhatsAppDoCrm()
     {
         ChaveDeIdempotencia = Modelo = Idioma = Para = Texto = VariaveisJson = string.Empty;
     }
@@ -98,7 +98,7 @@ public sealed class EnvioDoCrm
 
     public string ParaMascarado => Para.Length > 4 ? new string('•', Para.Length - 4) + Para[^4..] : Para;
 
-    public static EnvioDoCrm Enfileirar(string chave, ModeloDoCrm modelo, string para, Guid? pacienteId, Guid? agendamentoId, string variaveisJson, string texto,
+    public static EnvioDeWhatsAppDoCrm Enfileirar(string chave, ModeloDeWhatsAppDoCrm modelo, string para, Guid? pacienteId, Guid? agendamentoId, string variaveisJson, string texto,
         Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(modelo);
@@ -114,7 +114,7 @@ public sealed class EnvioDoCrm
             throw new RegraVioladaException($"O modelo {modelo.Nome} está desativado: ative-o ou escolha outro.", "modelo");
         }
 
-        return new EnvioDoCrm
+        return new EnvioDeWhatsAppDoCrm
         {
             Id = Guid.NewGuid(), ChaveDeIdempotencia = c, ModeloId = modelo.Id, Modelo = modelo.Nome, Idioma = modelo.Idioma, Para = para,
             PacienteId = pacienteId, AgendamentoId = agendamentoId, VariaveisJson = variaveisJson, Texto = texto, Situacao = SituacaoDoEnvioDoCrm.Enfileirado,

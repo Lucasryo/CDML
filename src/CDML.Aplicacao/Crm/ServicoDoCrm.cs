@@ -31,43 +31,73 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
         ["primeiro_nome"] = "Ana", ["clinica"] = "Clínica Exemplo", ["profissional"] = "Dra. Exemplo", ["data"] = "24/11/2026", ["hora"] = "09:30",
     };
 
-    // ───────────── A porta (núcleo do CRM) ─────────────
+    // ───────────── A porta (núcleo do CRM, contrato em PortaDoCrm.cs) ─────────────
 
-    public Task<Resultado<EnvioDoCrmNaTela>> EnfileirarAsync(PedidoDoCrm pedido, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
+    /// <summary>Simulado enquanto a API oficial não está configurada no servidor (o recurso "crm-whatsapp" também é conferido a cada envio).</summary>
+    public bool Simulado => !whatsApp.Real;
+
+    /// <summary>O modelo cadastrado para cada modelo do CRM: o ATIVO com a mesma finalidade (o mais novo, se houver mais de um).</summary>
+    public static FinalidadeDoModeloDoCrm FinalidadeDe(ModeloDoCrm modelo) => modelo switch
+    {
+        ModeloDoCrm.ConfirmacaoDeConsulta => FinalidadeDoModeloDoCrm.ConfirmacaoDeConsulta,
+        ModeloDoCrm.Retorno => FinalidadeDoModeloDoCrm.Retorno,
+        _ => FinalidadeDoModeloDoCrm.Reativacao,
+    };
+
+    public async Task<EnvioDoCrm> EnviarAsync(MensagemDoCrm mensagem, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(mensagem);
+        var r = await ExecutarAsync(PermissoesDaRecepcao.Agendar, () => EnfileirarAsync(mensagem, ct), ct).ConfigureAwait(false);
+        if (!r.Sucesso || r.Valor is not { } e)
         {
-            ArgumentNullException.ThrowIfNull(pedido);
-            var chave = (pedido.ChaveDeIdempotencia ?? string.Empty).Trim();
-            if (await JaExisteAsync(chave, ct).ConfigureAwait(false) is { } ja)
-            {
-                return ja with { Duplicado = true };
-            }
+            return new EnvioDoCrm(DesfechoExterno.Recusado, null, r.Mensagem ?? "O envio foi recusado.", Simulado);
+        }
 
-            var para = TelefoneCelular.Normalizar(pedido.Telefone)
-                ?? throw new RegraVioladaException("O telefone não é um celular brasileiro válido (DDD e 9 dígitos).", "telefone");
-            var nome = (pedido.Modelo ?? string.Empty).Trim();
-            var modelo = await ObterAsync(Dados.Ler<ModeloDoCrm>().Where(m => m.Nome == nome), $"O modelo {nome} não está cadastrado em Modelos do WhatsApp.", "modelo", ct)
-                .ConfigureAwait(false);
-            var variaveis = (pedido.Variaveis ?? new Dictionary<string, string>()).ToDictionary(k => k.Key, k => k.Value, StringComparer.Ordinal);
-            var texto = modelo.Preencher(variaveis);
-            var envio = EnvioDoCrm.Enfileirar(chave, modelo, para, pedido.PacienteId, pedido.AgendamentoId,
-                JsonSerializer.Serialize(modelo.Variaveis.ToDictionary(v => v, v => variaveis[v].Trim())), texto, Autor, Agora);
-            Dados.Adicionar(envio);
-            Auditar("crm.enfileirado", nameof(EnvioDoCrm), envio.Id, $"WhatsApp do CRM enfileirado ({modelo.Nome}) para {envio.ParaMascarado}");
-            try
-            {
-                await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            }
-            catch (RegistroRepetidoException)
-            {
-                // Dois pedidos com a mesma chave ao mesmo tempo: o outro gravou primeiro; vale o dele.
-                Dados.Descartar();
-                return (await JaExisteAsync(chave, ct).ConfigureAwait(false))! with { Duplicado = true };
-            }
+        var desfecho = e switch
+        {
+            { Situacao: SituacaoDoEnvioDoCrm.Falhou } => DesfechoExterno.Recusado,
+            { Incerto: true } => DesfechoExterno.NaoSeSabe,
+            _ => DesfechoExterno.Sucesso,
+        };
+        return new EnvioDoCrm(desfecho, e.IdNaMeta, e.Motivo, e.Simulado);
+    }
 
-            await DespacharAsync(envio, ct).ConfigureAwait(false);
-            return NaTela(envio);
-        }, ct);
+    /// <summary>
+    /// A fila: a mesma chave é o mesmo envio (devolve o que já existe, sem mandar de novo); senão grava, depois tenta uma vez.
+    /// </summary>
+    private async Task<EnvioDoCrmNaTela> EnfileirarAsync(MensagemDoCrm pedido, CancellationToken ct)
+    {
+        var chave = (pedido.ChaveDeIdempotencia ?? string.Empty).Trim();
+        if (await JaExisteAsync(chave, ct).ConfigureAwait(false) is { } ja)
+        {
+            return ja with { Duplicado = true };
+        }
+
+        var para = TelefoneCelular.Normalizar(pedido.Para)
+            ?? throw new RegraVioladaException("O telefone não é um celular brasileiro válido (DDD e 9 dígitos).", "telefone");
+        var finalidade = FinalidadeDe(pedido.Modelo);
+        var modelo = await Dados.PrimeiroAsync(Dados.Ler<ModeloDeWhatsAppDoCrm>().Where(m => m.Ativo && m.Finalidade == finalidade).OrderByDescending(m => m.CriadoEm), ct)
+            .ConfigureAwait(false)
+            ?? throw new RegraVioladaException("Não há modelo ativo do WhatsApp para isto: cadastre em Integrações › Modelos do WhatsApp.", "modelo");
+        var variaveis = (pedido.Variaveis ?? new Dictionary<string, string>()).ToDictionary(k => k.Key, k => k.Value, StringComparer.Ordinal);
+        var texto = modelo.Preencher(variaveis);
+        var envio = EnvioDeWhatsAppDoCrm.Enfileirar(chave, modelo, para, pedido.PacienteId, pedido.AgendamentoId,
+            JsonSerializer.Serialize(modelo.Variaveis.ToDictionary(v => v, v => variaveis[v].Trim())), texto, Autor, Agora);
+        Dados.Adicionar(envio);
+        Auditar("crm.enfileirado", nameof(EnvioDeWhatsAppDoCrm), envio.Id, $"WhatsApp do CRM enfileirado ({modelo.Nome}) para {envio.ParaMascarado}");
+        try
+        {
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }
+        catch (RegistroRepetidoException)
+        {
+            // Dois pedidos com a mesma chave ao mesmo tempo: o outro gravou primeiro; vale o dele.
+            Dados.Descartar();
+            return (await JaExisteAsync(chave, ct).ConfigureAwait(false))! with { Duplicado = true };
+        }
+
+        return NaTela(await DespacharAsync(envio, ct).ConfigureAwait(false));
+    }
 
     public async Task<EnvioDoCrmNaTela?> SituacaoAsync(string chaveDeIdempotencia, CancellationToken ct = default) =>
         await JaExisteAsync((chaveDeIdempotencia ?? string.Empty).Trim(), ct).ConfigureAwait(false);
@@ -75,23 +105,25 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
     public Task<Resultado<EnvioDoCrmNaTela>> ReenviarAsync(Guid envioId, string motivo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDasIntegracoes.Configurar, async () =>
         {
-            var envio = await ObterAsync(Dados.Consultar<EnvioDoCrm>().Where(e => e.Id == envioId), "Envio não encontrado: recarregue a fila.", "envio", ct).ConfigureAwait(false);
+            var envio = await ObterAsync(Dados.Consultar<EnvioDeWhatsAppDoCrm>().Where(e => e.Id == envioId), "Envio não encontrado: recarregue a fila.", "envio", ct).ConfigureAwait(false);
             envio.PrepararReenvio(motivo);
-            Auditar("crm.reenvio", nameof(EnvioDoCrm), envio.Id, $"Reenvio manual do WhatsApp do CRM ({envio.Modelo}) para {envio.ParaMascarado}", motivo.Trim());
-            await DespacharAsync(envio, ct).ConfigureAwait(false);
-            return NaTela(envio);
+            Auditar("crm.reenvio", nameof(EnvioDeWhatsAppDoCrm), envio.Id, $"Reenvio manual do WhatsApp do CRM ({envio.Modelo}) para {envio.ParaMascarado}", motivo.Trim());
+            return NaTela(await DespacharAsync(envio, ct).ConfigureAwait(false));
         }, ct);
 
     /// <summary>Uma tentativa só. Simulado sem rede; real pela Cloud API, nas três respostas. Nunca repete sozinho.</summary>
-    private async Task DespacharAsync(EnvioDoCrm envio, CancellationToken ct)
+    private async Task<EnvioDeWhatsAppDoCrm> DespacharAsync(EnvioDeWhatsAppDoCrm gravado, CancellationToken ct)
     {
+        // Depois do salvar do enfileiramento a entidade não é mais acompanhada: relida com rastreamento, o resultado da tentativa
+        // é gravado de verdade (no reenvio, é a mesma instância já acompanhada).
+        var envio = await Dados.PrimeiroAsync(Dados.Consultar<EnvioDeWhatsAppDoCrm>().Where(e => e.Id == gravado.Id), ct).ConfigureAwait(false) ?? gravado;
         var ligado = recursos is null || await recursos.EstaLigadoAsync(CatalogoDeRecursos.CrmWhatsApp, ct).ConfigureAwait(false);
         if (!ligado || !whatsApp.Real)
         {
             envio.MarcarSimulado(Agora);
-            Auditar("crm.simulado", nameof(EnvioDoCrm), envio.Id, $"WhatsApp do CRM em modo simulado ({envio.Modelo}): nada saiu");
+            Auditar("crm.simulado", nameof(EnvioDeWhatsAppDoCrm), envio.Id, $"WhatsApp do CRM em modo simulado ({envio.Modelo}): nada saiu");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return;
+            return envio;
         }
 
         var valores = JsonSerializer.Deserialize<Dictionary<string, string>>(envio.VariaveisJson) ?? [];
@@ -104,27 +136,28 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
                 break;
             case DesfechoExterno.Recusado:
                 envio.MarcarFalhou(r.Motivo ?? "A Meta recusou o envio.", Agora);
-                Auditar("crm.falhou", nameof(EnvioDoCrm), envio.Id, $"A Meta recusou o WhatsApp do CRM ({envio.Modelo})", envio.Motivo);
+                Auditar("crm.falhou", nameof(EnvioDeWhatsAppDoCrm), envio.Id, $"A Meta recusou o WhatsApp do CRM ({envio.Modelo})", envio.Motivo);
                 break;
             case DesfechoExterno.NaoConfigurado:
                 envio.MarcarSimulado(Agora);
                 break;
             default:
                 envio.MarcarIncerto(r.Motivo ?? "A Meta não respondeu; a mensagem pode ter saído. Só reenvie se o paciente não recebeu.");
-                Auditar("crm.incerto", nameof(EnvioDoCrm), envio.Id, $"Sem resposta da Meta para o WhatsApp do CRM ({envio.Modelo}): pode ter saído", envio.Motivo);
+                Auditar("crm.incerto", nameof(EnvioDeWhatsAppDoCrm), envio.Id, $"Sem resposta da Meta para o WhatsApp do CRM ({envio.Modelo}): pode ter saído", envio.Motivo);
                 break;
         }
 
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        return envio;
     }
 
     private async Task<EnvioDoCrmNaTela?> JaExisteAsync(string chave, CancellationToken ct) =>
-        await Dados.PrimeiroAsync(Dados.Ler<EnvioDoCrm>().Where(e => e.ChaveDeIdempotencia == chave), ct).ConfigureAwait(false) is { } e ? NaTela(e) : null;
+        await Dados.PrimeiroAsync(Dados.Ler<EnvioDeWhatsAppDoCrm>().Where(e => e.ChaveDeIdempotencia == chave), ct).ConfigureAwait(false) is { } e ? NaTela(e) : null;
 
-    internal static EnvioDoCrmNaTela NaTela(EnvioDoCrm e) =>
+    internal static EnvioDoCrmNaTela NaTela(EnvioDeWhatsAppDoCrm e) =>
         new(e.Id, e.ChaveDeIdempotencia, e.Modelo, e.Situacao, e.Simulado, false, e.Motivo, e.EnfileiradoEm, e.AgendamentoId)
         {
-            Incerto = e.Incerto, ParaMascarado = e.ParaMascarado, Texto = e.Texto, Tentativas = e.Tentativas, Intencao = e.Intencao,
+            Incerto = e.Incerto, IdNaMeta = e.IdNaMeta, ParaMascarado = e.ParaMascarado, Texto = e.Texto, Tentativas = e.Tentativas, Intencao = e.Intencao,
             EnviadoEm = e.EnviadoEm, EntregueEm = e.EntregueEm, LidoEm = e.LidoEm, RespondidoEm = e.RespondidoEm, FalhouEm = e.FalhouEm,
         };
 
@@ -142,7 +175,7 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
     public async Task<IReadOnlyList<ModeloDoCrmNaTela>> ModelosAsync(CancellationToken ct = default)
     {
         Exigir(PermissoesDasIntegracoes.Configurar);
-        var lista = await Dados.ListarAsync(Dados.Ler<ModeloDoCrm>().OrderBy(m => m.Finalidade).ThenBy(m => m.Nome), ct).ConfigureAwait(false);
+        var lista = await Dados.ListarAsync(Dados.Ler<ModeloDeWhatsAppDoCrm>().OrderBy(m => m.Finalidade).ThenBy(m => m.Nome), ct).ConfigureAwait(false);
         return lista.Select(m => new ModeloDoCrmNaTela(m.Id, m.Nome, m.Idioma, m.Categoria, m.Finalidade, m.Corpo, m.ListaDeBotoes, m.Variaveis, m.Ativo, m.CriadoEm)).ToList();
     }
 
@@ -151,23 +184,23 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
         {
             ArgumentNullException.ThrowIfNull(modelo);
             var nome = (modelo.Nome ?? string.Empty).Trim();
-            if (await Dados.ExisteAsync(Dados.Ler<ModeloDoCrm>().Where(m => m.Nome == nome && m.Id != (id ?? Guid.Empty)), ct).ConfigureAwait(false))
+            if (await Dados.ExisteAsync(Dados.Ler<ModeloDeWhatsAppDoCrm>().Where(m => m.Nome == nome && m.Id != (id ?? Guid.Empty)), ct).ConfigureAwait(false))
             {
                 throw new RegraVioladaException($"Já existe um modelo chamado {nome}.", "nome");
             }
 
-            ModeloDoCrm m;
+            ModeloDeWhatsAppDoCrm m;
             if (id is { } existente)
             {
-                m = await ObterAsync(Dados.Consultar<ModeloDoCrm>().Where(x => x.Id == existente), "Modelo não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+                m = await ObterAsync(Dados.Consultar<ModeloDeWhatsAppDoCrm>().Where(x => x.Id == existente), "Modelo não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
                 m.Alterar(modelo.Nome!, modelo.Idioma, modelo.Categoria, modelo.Finalidade, modelo.Corpo, modelo.Botoes, Agora);
-                Auditar("crm.modelo.alterado", nameof(ModeloDoCrm), m.Id, $"Modelo do WhatsApp {m.Nome} alterado");
+                Auditar("crm.modelo.alterado", nameof(ModeloDeWhatsAppDoCrm), m.Id, $"Modelo do WhatsApp {m.Nome} alterado");
             }
             else
             {
-                m = ModeloDoCrm.Criar(modelo.Nome!, modelo.Idioma, modelo.Categoria, modelo.Finalidade, modelo.Corpo, modelo.Botoes, Autor, Agora);
+                m = ModeloDeWhatsAppDoCrm.Criar(modelo.Nome!, modelo.Idioma, modelo.Categoria, modelo.Finalidade, modelo.Corpo, modelo.Botoes, Autor, Agora);
                 Dados.Adicionar(m);
-                Auditar("crm.modelo.criado", nameof(ModeloDoCrm), m.Id, $"Modelo do WhatsApp {m.Nome} cadastrado");
+                Auditar("crm.modelo.criado", nameof(ModeloDeWhatsAppDoCrm), m.Id, $"Modelo do WhatsApp {m.Nome} cadastrado");
             }
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -177,22 +210,50 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
     public Task<Resultado> DefinirAtivoAsync(Guid id, bool ativo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDasIntegracoes.Configurar, async () =>
         {
-            var m = await ObterAsync(Dados.Consultar<ModeloDoCrm>().Where(x => x.Id == id), "Modelo não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
+            var m = await ObterAsync(Dados.Consultar<ModeloDeWhatsAppDoCrm>().Where(x => x.Id == id), "Modelo não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
             m.DefinirAtivo(ativo, Agora);
-            Auditar(ativo ? "crm.modelo.ativado" : "crm.modelo.desativado", nameof(ModeloDoCrm), m.Id, $"Modelo do WhatsApp {m.Nome} {(ativo ? "ativado" : "desativado")}");
+            Auditar(ativo ? "crm.modelo.ativado" : "crm.modelo.desativado", nameof(ModeloDeWhatsAppDoCrm), m.Id, $"Modelo do WhatsApp {m.Nome} {(ativo ? "ativado" : "desativado")}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>Os textos sugeridos de confirmação e lembrete (utilidade, sem dado de saúde). Cadastre na Meta com o mesmo nome.</summary>
+    public static readonly IReadOnlyList<ModeloDoCrmInformado> Sugeridos =
+    [
+        new("crm_confirmacao_de_consulta", "pt_BR", CategoriaDoModeloDoCrm.Utilidade, FinalidadeDoModeloDoCrm.ConfirmacaoDeConsulta,
+            "Olá, {{primeiro_nome}}! Sua consulta na {{clinica}} com {{profissional}} está marcada para {{data}}, às {{hora}}. Você confirma a presença?",
+            "Confirmo|Preciso remarcar|Preciso cancelar"),
+        new("crm_lembrete_de_consulta", "pt_BR", CategoriaDoModeloDoCrm.Utilidade, FinalidadeDoModeloDoCrm.LembreteDeConsulta,
+            "Olá, {{primeiro_nome}}! Lembrete: amanhã, {{data}}, às {{hora}}, você tem consulta na {{clinica}} com {{profissional}}. Até lá!",
+            "Confirmo|Preciso remarcar"),
+    ];
+
+    public Task<Resultado<int>> CriarModelosSugeridosAsync(CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDasIntegracoes.Configurar, async () =>
+        {
+            var existentes = (await Dados.ListarAsync(Dados.Ler<ModeloDeWhatsAppDoCrm>().Select(m => m.Nome), ct).ConfigureAwait(false)).ToHashSet(StringComparer.Ordinal);
+            var criados = 0;
+            foreach (var s in Sugeridos.Where(s => !existentes.Contains(s.Nome)))
+            {
+                var m = ModeloDeWhatsAppDoCrm.Criar(s.Nome, s.Idioma, s.Categoria, s.Finalidade, s.Corpo, s.Botoes, Autor, Agora);
+                Dados.Adicionar(m);
+                Auditar("crm.modelo.criado", nameof(ModeloDeWhatsAppDoCrm), m.Id, $"Modelo do WhatsApp {m.Nome} cadastrado (sugerido)");
+                criados++;
+            }
+
+            if (criados > 0) await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return criados;
         }, ct);
 
     public async Task<IReadOnlyList<EnvioDoCrmNaTela>> EnviosAsync(CancellationToken ct = default)
     {
         Exigir(PermissoesDasIntegracoes.Configurar);
-        var lista = await Dados.ListarAsync(Dados.Ler<EnvioDoCrm>().OrderByDescending(e => e.EnfileiradoEm).Take(200), ct).ConfigureAwait(false);
+        var lista = await Dados.ListarAsync(Dados.Ler<EnvioDeWhatsAppDoCrm>().OrderByDescending(e => e.EnfileiradoEm).Take(200), ct).ConfigureAwait(false);
         return lista.Select(NaTela).ToList();
     }
 
     public string Previa(string corpo)
     {
-        var faltam = ModeloDoCrm.VariaveisDo(corpo).Where(v => !Exemplo.ContainsKey(v)).ToList();
+        var faltam = ModeloDeWhatsAppDoCrm.VariaveisDo(corpo).Where(v => !Exemplo.ContainsKey(v)).ToList();
         var texto = corpo ?? string.Empty;
         foreach (var (k, v) in Exemplo)
         {

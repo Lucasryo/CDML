@@ -40,11 +40,13 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<WhatsApp.ExecutorDaConfirmacaoPorWhatsApp>();
         servicos.AddScoped<WhatsApp.ProcessadorDoWebhookDoWhatsApp>();
         // O lado WhatsApp do CRM (21/11/2026): modelos no banco, fila de saída idempotente e a porta que o núcleo do CRM chama.
-        // A resposta do paciente vai a IRespostaDoCrm (o núcleo do CRM troca o padrão, que não faz nada, pelo dele).
+        // A resposta do paciente vai a IRegistroDaRespostaDoCrm, que o núcleo do CRM registra (o webhook a pede como opcional).
         servicos.AddScoped<Crm.ServicoDoCrm>();
+        // A porta do CRM (PortaDoCrm.cs): o núcleo registra o simulado com TryAdd; este registro vale por cima, em qualquer ordem.
         servicos.AddScoped<Crm.IEnvioDeMensagemDoCrm>(sp => sp.GetRequiredService<Crm.ServicoDoCrm>());
         servicos.AddScoped<Crm.IServicoDoCrmNaTela>(sp => sp.GetRequiredService<Crm.ServicoDoCrm>());
-        servicos.TryAddScoped<Crm.IRespostaDoCrm, Crm.RespostaDoCrmQueNaoFazNada>();
+        // Sem as Integrações (testes, ferramentas de linha de comando): o envio do CRM é sempre simulado. As Integrações registram o real.
+        servicos.TryAddSingleton<IEnvioDeTemplateDoWhatsApp, Crm.EnvioDoCrmSempreSimulado>();
         servicos.AddScoped<IServicoDoBalcao, ServicoDoBalcao>();
         servicos.AddScoped<IContaDoAtendimento>(sp => (IContaDoAtendimento)sp.GetRequiredService<IServicoDoBalcao>());
         // A trava do pagamento (rodada v13): quanto falta receber para o atendimento começar.

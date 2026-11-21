@@ -47,7 +47,9 @@ public class RecursosTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         t.FindAll("[data-recurso]").Select(b => b.GetAttribute("data-recurso")).Should().BeEquivalentTo(CatalogoDeRecursos.Todos.Select(r => r.Chave));
-        t.FindAll("[data-interruptor]").Should().OnlyContain(i => i.GetAttribute("aria-checked") == "true", "o catálogo nasce todo ligado");
+        // Cada recurso nasce no padrão do catálogo: todos ligados, menos o que liga envio externo (WhatsApp do CRM, 21/11/2026).
+        t.FindAll("[data-interruptor]").Select(i => i.GetAttribute("aria-checked") == "true").Should()
+            .Equal(t.FindAll("[data-recurso]").Select(b => CatalogoDeRecursos.Achar(b.GetAttribute("data-recurso")!)!.LigadoPorPadrao), "cada um nasce no padrão do catálogo");
         t.Find("[data-abas]").TextContent.Should().Contain("Portal").And.Contain("3", "três recursos do portal");
 
         NaFila(t, () => t.FindAll("[role=tab]").First(b => b.TextContent.Contains("Portal", StringComparison.Ordinal)).Click());

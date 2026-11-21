@@ -32,6 +32,10 @@
         {
             <AbaDoWhatsApp />
         }
+        else if (_aba == "crm")
+        {
+            <AbaDoCrmWhatsApp />
+        }
         else if (_aba == "pix")
         {
             <section class="cartao larg-form" aria-labelledby="pix">
@@ -102,7 +106,7 @@
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
 
     private static readonly IReadOnlyList<(Aba Aba, string Permissao)> Visoes =
-        [(new("whatsapp", "WhatsApp"), I.Configurar), (new("pix", "PIX"), P.Configurar),
+        [(new("whatsapp", "WhatsApp"), I.Configurar), (new("crm", "Modelos do WhatsApp"), I.Configurar), (new("pix", "PIX"), P.Configurar),
          (new("feriados", "Feriados"), P.Configurar), (new("clinica", "Dados da clínica"), P.Configurar)];
     private IReadOnlyList<Aba> _visoes = [];
     private static readonly IReadOnlyList<Opcao> TiposLocais = [new(nameof(TipoDeFeriado.Municipal), "Municipal"), new(nameof(TipoDeFeriado.Estadual), "Estadual")];

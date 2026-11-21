@@ -3,19 +3,14 @@ using CDML.Dominio.Crm;
 
 namespace CDML.Aplicacao.Crm;
 
-// ───────────── A porta do CRM (contrato combinado com a Clínica CDML, madrugada de 21/11/2026) ─────────────
-
-/// <summary>O pedido de envio: um modelo aprovado, para um telefone, com as variáveis nomeadas (sem dado de saúde).</summary>
-/// <param name="ChaveDeIdempotencia">A mesma chave é o mesmo envio. Confirmação: "crm:confirmacao:{agendamentoId:N}".</param>
-/// <param name="Modelo">O nome do modelo cadastrado em Configuração › Modelos do WhatsApp (igual ao da Meta).</param>
-public sealed record PedidoDoCrm(string ChaveDeIdempotencia, string Modelo, Guid? PacienteId, string Telefone,
-    IReadOnlyDictionary<string, string> Variaveis, Guid? AgendamentoId = null);
+// A porta do CRM (IEnvioDeMensagemDoCrm, MensagemDoCrm, EnvioDoCrm) mora em PortaDoCrm.cs, igual nos dois ramos.
 
 /// <summary>Um envio como a tela e o CRM o veem. <paramref name="Duplicado"/>: a chave já existia e nada foi enviado de novo.</summary>
 public sealed record EnvioDoCrmNaTela(Guid Id, string ChaveDeIdempotencia, string Modelo, SituacaoDoEnvioDoCrm Situacao, bool Simulado, bool Duplicado,
     string? Motivo, DateTimeOffset EnfileiradoEm, Guid? AgendamentoId)
 {
     public bool Incerto { get; init; }
+    public string? IdNaMeta { get; init; }
     public string ParaMascarado { get; init; } = string.Empty;
     public string Texto { get; init; } = string.Empty;
     public int Tentativas { get; init; }
@@ -25,38 +20,6 @@ public sealed record EnvioDoCrmNaTela(Guid Id, string ChaveDeIdempotencia, strin
     public DateTimeOffset? LidoEm { get; init; }
     public DateTimeOffset? RespondidoEm { get; init; }
     public DateTimeOffset? FalhouEm { get; init; }
-}
-
-/// <summary>
-/// Saída do CRM pelo WhatsApp (modelos aprovados). Idempotente pela chave; nunca repete sozinho; reenvio só manual, com motivo.
-/// Sem a API configurada ou com o recurso "crm-whatsapp" desligado, nada vai à rede (modo simulado).
-/// </summary>
-public interface IEnvioDeMensagemDoCrm
-{
-    Task<Resultado<EnvioDoCrmNaTela>> EnfileirarAsync(PedidoDoCrm pedido, CancellationToken ct = default);
-
-    Task<EnvioDoCrmNaTela?> SituacaoAsync(string chaveDeIdempotencia, CancellationToken ct = default);
-
-    Task<Resultado<EnvioDoCrmNaTela>> ReenviarAsync(Guid envioId, string motivo, CancellationToken ct = default);
-}
-
-/// <summary>A resposta do paciente a um envio do CRM, como o webhook entendeu.</summary>
-public sealed record RespostaDoPacienteNoCrm(Guid EnvioId, string ChaveDeIdempotencia, Guid? PacienteId, Guid? AgendamentoId,
-    IntencaoDaResposta Intencao, string TextoOriginal, DateTimeOffset Quando);
-
-/// <summary>
-/// Entrada do CRM: o webhook chama quando o paciente responde a um envio do CRM. A Clínica CDML implementa (confirma o horário
-/// na agenda, abre a tarefa de remarcar); o padrão registrado aqui não faz nada.
-/// </summary>
-public interface IRespostaDoCrm
-{
-    Task ReceberAsync(RespostaDoPacienteNoCrm resposta, CancellationToken ct = default);
-}
-
-/// <summary>O padrão até o núcleo do CRM registrar o seu: a resposta já fica no envio e na trilha; nada mais acontece.</summary>
-public sealed class RespostaDoCrmQueNaoFazNada : IRespostaDoCrm
-{
-    public Task ReceberAsync(RespostaDoPacienteNoCrm resposta, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 // ───────────── A tela: modelos e fila de saída ─────────────
@@ -80,9 +43,29 @@ public interface IServicoDoCrmNaTela
 
     Task<Resultado> DefinirAtivoAsync(Guid id, bool ativo, CancellationToken ct = default);
 
+    /// <summary>Cria os modelos de confirmação e de lembrete de consulta que faltam (os textos sugeridos; a clínica ajusta).</summary>
+    Task<Resultado<int>> CriarModelosSugeridosAsync(CancellationToken ct = default);
+
+    /// <summary>Reenvio é sempre manual, com motivo: só o que falhou ou ficou sem resposta da Meta.</summary>
+    Task<Resultado<EnvioDoCrmNaTela>> ReenviarAsync(Guid envioId, string motivo, CancellationToken ct = default);
+
+    /// <summary>A situação do envio pela chave (a tela e o núcleo do CRM, para mostrar na linha do tempo).</summary>
+    Task<EnvioDoCrmNaTela?> SituacaoAsync(string chaveDeIdempotencia, CancellationToken ct = default);
+
     /// <summary>A fila de saída, do mais novo ao mais antigo (até 200).</summary>
     Task<IReadOnlyList<EnvioDoCrmNaTela>> EnviosAsync(CancellationToken ct = default);
 
     /// <summary>O texto do modelo com valores de exemplo (fictícios), para conferir antes de cadastrar na Meta.</summary>
     string Previa(string corpo);
+}
+
+/// <summary>O envio do CRM quando ninguém registrou a Cloud API: nunca vai à rede (modo simulado).</summary>
+public sealed class EnvioDoCrmSempreSimulado : CDML.Aplicacao.Portas.IEnvioDeTemplateDoWhatsApp
+{
+    public bool Real => false;
+
+    public IReadOnlyList<string> Pendencias => ["O envio pela API oficial do WhatsApp não está configurado neste servidor."];
+
+    public Task<CDML.Aplicacao.Portas.RespostaDoWhatsApp> EnviarAsync(CDML.Aplicacao.Portas.TemplateDoWhatsApp modelo, CancellationToken ct = default) =>
+        Task.FromResult(new CDML.Aplicacao.Portas.RespostaDoWhatsApp(CDML.Aplicacao.Portas.DesfechoExterno.NaoConfigurado, null, "Modo simulado."));
 }

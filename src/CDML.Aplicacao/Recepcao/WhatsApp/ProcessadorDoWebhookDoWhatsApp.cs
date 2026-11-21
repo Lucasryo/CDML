@@ -21,7 +21,7 @@ public sealed record ResumoDoWebhook(int StatusAplicados, int StatusIgnorados, i
 /// dono, 15/11/2026): o horário continua marcado, com o selo, até ela cancelar, remarcar ou manter. Texto livre e qualquer
 /// resposta a horário que mudou viram pendência de leitura. O sistema NÃO remarca nem cancela sozinho.
 /// </summary>
-public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRelogio relogio, CDML.Aplicacao.Crm.IRespostaDoCrm? crm = null)
+public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRelogio relogio, CDML.Aplicacao.Crm.IRegistroDaRespostaDoCrm? crm = null)
 {
     /// <summary>Quem assina o que o paciente fez pelo WhatsApp (não há login: é a resposta dele, pelo número cadastrado).</summary>
     public static readonly Autor PeloPaciente = new(null, "Paciente, por WhatsApp");
@@ -109,11 +109,11 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
     private async Task<bool> AplicarStatusDoCrmAsync(StatusDoWhatsApp s, CancellationToken ct)
     {
         var envio = !string.IsNullOrWhiteSpace(s.IdNaMeta)
-            ? await dados.PrimeiroAsync(dados.Consultar<CDML.Dominio.Crm.EnvioDoCrm>().Where(e => e.IdNaMeta == s.IdNaMeta), ct).ConfigureAwait(false)
+            ? await dados.PrimeiroAsync(dados.Consultar<CDML.Dominio.Crm.EnvioDeWhatsAppDoCrm>().Where(e => e.IdNaMeta == s.IdNaMeta), ct).ConfigureAwait(false)
             : null;
         if (envio is null && !string.IsNullOrWhiteSpace(s.ChaveDoNegocio))
         {
-            envio = await dados.PrimeiroAsync(dados.Consultar<CDML.Dominio.Crm.EnvioDoCrm>().Where(e => e.ChaveDeIdempotencia == s.ChaveDoNegocio), ct).ConfigureAwait(false);
+            envio = await dados.PrimeiroAsync(dados.Consultar<CDML.Dominio.Crm.EnvioDeWhatsAppDoCrm>().Where(e => e.ChaveDeIdempotencia == s.ChaveDoNegocio), ct).ConfigureAwait(false);
         }
 
         if (envio is null || !envio.AplicarStatus(s.Status, s.Quando, s.IdNaMeta, s.Motivo))
@@ -124,7 +124,7 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
 
         if (envio.Situacao == CDML.Dominio.Crm.SituacaoDoEnvioDoCrm.Falhou)
         {
-            dados.Adicionar(RegistroDeAuditoria.Novo("crm.status.failed", nameof(CDML.Dominio.Crm.EnvioDoCrm), envio.Id,
+            dados.Adicionar(RegistroDeAuditoria.Novo("crm.status.failed", nameof(CDML.Dominio.Crm.EnvioDeWhatsAppDoCrm), envio.Id,
                 $"WhatsApp do CRM para {envio.ParaMascarado}: falhou", envio.Motivo, Autor.Sistema, relogio.Agora));
         }
 
@@ -153,7 +153,7 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
         };
     }
 
-    private async Task<MensagemRecebidaDoWhatsApp?> ReceberDoCrmAsync(RecebidaDoWhatsApp r, CDML.Dominio.Crm.EnvioDoCrm envio, CancellationToken ct)
+    private async Task<MensagemRecebidaDoWhatsApp?> ReceberDoCrmAsync(RecebidaDoWhatsApp r, CDML.Dominio.Crm.EnvioDeWhatsAppDoCrm envio, CancellationToken ct)
     {
         var intencao = IntencaoDoCrm(r.Texto);
         envio.RegistrarResposta(intencao, r.Texto, r.Quando);
@@ -167,7 +167,7 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
         var pedeAcao = intencao != CDML.Dominio.Crm.IntencaoDaResposta.Confirmou;
         var recebida = MensagemRecebidaDoWhatsApp.Registrar(r.IdNaMeta, r.De, r.Tipo, r.Texto, r.Quando, null, envio.PacienteId, RespostaDoPaciente.Nenhuma, efeito, pedeAcao);
         dados.Adicionar(recebida);
-        dados.Adicionar(RegistroDeAuditoria.Novo("crm.resposta", nameof(CDML.Dominio.Crm.EnvioDoCrm), envio.Id,
+        dados.Adicionar(RegistroDeAuditoria.Novo("crm.resposta", nameof(CDML.Dominio.Crm.EnvioDeWhatsAppDoCrm), envio.Id,
             $"Resposta de {TelefoneCelular.Mascarar(r.De)} ao WhatsApp do CRM: {efeito}", null, PeloPaciente, relogio.Agora));
         try
         {
@@ -179,10 +179,20 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
             return null;
         }
 
-        if (crm is not null)
+        // A resposta vai ao núcleo do CRM (confirma na agenda; remarcar/cancelar viram tarefa da recepção). Sem horário, fica só aqui.
+        if (crm is not null && envio.AgendamentoId is { } agendamentoId)
         {
-            await crm.ReceberAsync(new CDML.Aplicacao.Crm.RespostaDoPacienteNoCrm(envio.Id, envio.ChaveDeIdempotencia, envio.PacienteId, envio.AgendamentoId,
-                intencao, r.Texto ?? string.Empty, r.Quando), ct).ConfigureAwait(false);
+            var resposta = intencao switch
+            {
+                CDML.Dominio.Crm.IntencaoDaResposta.Confirmou => CDML.Aplicacao.Crm.RespostaDaConfirmacao.Confirmou,
+                CDML.Dominio.Crm.IntencaoDaResposta.Remarcar => CDML.Aplicacao.Crm.RespostaDaConfirmacao.QuerRemarcar,
+                CDML.Dominio.Crm.IntencaoDaResposta.Cancelar => CDML.Aplicacao.Crm.RespostaDaConfirmacao.QuerCancelar,
+                _ => (CDML.Aplicacao.Crm.RespostaDaConfirmacao?)null,
+            };
+            if (resposta is { } rr)
+            {
+                await crm.RegistrarRespostaDaConfirmacaoAsync(agendamentoId, rr, "whatsapp", ct).ConfigureAwait(false);
+            }
         }
 
         return recebida;
@@ -216,7 +226,7 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
         var respondida = string.IsNullOrWhiteSpace(r.EmRespostaA) ? null
             : await dados.PrimeiroAsync(dados.Consultar<MensagemDeWhatsApp>().Where(m => m.IdNaMeta == r.EmRespostaA), ct).ConfigureAwait(false);
         if (respondida is null && !string.IsNullOrWhiteSpace(r.EmRespostaA)
-            && await dados.PrimeiroAsync(dados.Consultar<CDML.Dominio.Crm.EnvioDoCrm>().Where(e => e.IdNaMeta == r.EmRespostaA), ct).ConfigureAwait(false) is { } doCrm)
+            && await dados.PrimeiroAsync(dados.Consultar<CDML.Dominio.Crm.EnvioDeWhatsAppDoCrm>().Where(e => e.IdNaMeta == r.EmRespostaA), ct).ConfigureAwait(false) is { } doCrm)
         {
             return await ReceberDoCrmAsync(r, doCrm, ct).ConfigureAwait(false);
         }

@@ -17,6 +17,8 @@ public enum FinalidadeDoModeloDoCrm
     ConfirmacaoDeConsulta = 1,
     LembreteDeConsulta = 2,
     Outro = 3,
+    Retorno = 4,
+    Reativacao = 5,
 }
 
 /// <summary>
@@ -24,7 +26,7 @@ public enum FinalidadeDoModeloDoCrm
 /// só o nome, o idioma e as variáveis nomeadas; o texto aprovado pela Meta é o que o paciente lê. As variáveis vêm de uma lista
 /// fechada (<see cref="VariaveisPermitidas"/>): nenhuma é dado de saúde (LGPD).
 /// </summary>
-public sealed partial class ModeloDoCrm
+public sealed partial class ModeloDeWhatsAppDoCrm
 {
     public const int NomeMaximo = 120;
     public const int CorpoMaximo = 1024;
@@ -40,7 +42,7 @@ public sealed partial class ModeloDoCrm
         ["hora"] = "Hora da consulta (hh:mm)",
     };
 
-    private ModeloDoCrm()
+    private ModeloDeWhatsAppDoCrm()
     {
         Nome = Idioma = Corpo = string.Empty;
     }
@@ -76,11 +78,11 @@ public sealed partial class ModeloDoCrm
 
     public IReadOnlyList<string> ListaDeBotoes => string.IsNullOrWhiteSpace(Botoes) ? [] : Botoes.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
-    public static ModeloDoCrm Criar(string nome, string idioma, CategoriaDoModeloDoCrm categoria, FinalidadeDoModeloDoCrm finalidade, string corpo, string? botoes,
+    public static ModeloDeWhatsAppDoCrm Criar(string nome, string idioma, CategoriaDoModeloDoCrm categoria, FinalidadeDoModeloDoCrm finalidade, string corpo, string? botoes,
         Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(autor);
-        var m = new ModeloDoCrm { Id = Guid.NewGuid(), CriadoEm = agora, CriadoPorNome = autor.Nome, Ativo = true };
+        var m = new ModeloDeWhatsAppDoCrm { Id = Guid.NewGuid(), CriadoEm = agora, CriadoPorNome = autor.Nome, Ativo = true };
         m.Definir(nome, idioma, categoria, finalidade, corpo, botoes);
         return m;
     }
