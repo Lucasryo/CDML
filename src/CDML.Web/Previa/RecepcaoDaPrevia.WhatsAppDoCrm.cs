@@ -22,11 +22,11 @@ public sealed partial class RecepcaoDaPrevia
             {
                 _whatsAppDoCrmSemeado = true;
                 var autor = new Autor(null, "Joana Exemplo");
-                ModeloDeWhatsAppDoCrm? confirmacao = null;
+                ModeloDeWhatsAppDoCrm? convite = null;
                 foreach (var s in ServicoDoWhatsAppDoCrm.Sugeridos)
                 {
                     var m = dados.Por(ModeloDeWhatsAppDoCrm.Criar(s.Nome, s.Idioma, s.Categoria, s.Finalidade, s.Corpo, s.Botoes, autor, relogio.Agora.AddDays(-3)));
-                    confirmacao ??= m;
+                    convite ??= m;
                 }
 
                 // Os envios vão para pacientes fictícios da prévia (os que já têm celular e consentimento), para a caixa de conversas
@@ -52,15 +52,15 @@ public sealed partial class RecepcaoDaPrevia
                     }
 
                     var v = new Dictionary<string, string>(ServicoDoWhatsAppDoCrm.Exemplo) { ["primeiro_nome"] = nome };
-                    var e = dados.Por(EnvioDeWhatsAppDoCrm.Enfileirar($"previa:crm:{i}", confirmacao!, fone, pacienteId, null, System.Text.Json.JsonSerializer.Serialize(v),
-                        confirmacao!.Preencher(v), autor, relogio.Agora.AddHours(-horas)));
+                    var e = dados.Por(EnvioDeWhatsAppDoCrm.Enfileirar($"previa:crm:{i}", convite!, fone, pacienteId, null, System.Text.Json.JsonSerializer.Serialize(v),
+                        convite!.Preencher(v), autor, relogio.Agora.AddHours(-horas)));
                     switch (i)
                     {
                         case 0: e.MarcarSimulado(relogio.Agora.AddHours(-horas)); break;
                         case 1: e.MarcarFalhou("Número sem WhatsApp (exemplo fictício).", relogio.Agora.AddHours(-horas)); break;
                         default:
                             e.MarcarSimulado(relogio.Agora.AddHours(-horas));
-                            e.RegistrarResposta(IntencaoDaResposta.Confirmou, "Confirmo", relogio.Agora.AddHours(-horas + 1));
+                            e.RegistrarResposta(IntencaoDaResposta.Outra, "Quero marcar", relogio.Agora.AddHours(-horas + 1));
                             break;
                     }
                 }
