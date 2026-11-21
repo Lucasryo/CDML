@@ -11,6 +11,7 @@
         <h2 id="crm-ficha-titulo" class="cartao__titulo cresce">CRM</h2>
         @* Retenção (dono, 21/11): o mesmo motor da tela Retenção, sem segunda conta. Some sozinho quando o paciente marca. *@
         @if (_diasNaRetencao is { } dias) {<span data-selo-retencao><Selo Texto="@($"Retenção · {dias} dias")" Tipo="atencao" /></span>}
+        <Botao Tipo="texto" Compacto="true" Icone="celular" Href="@($"recepcao/conversas?paciente={PacienteId}")" data-acao="abrir-conversa">Abrir a conversa</Botao>
         @if (_c is { } c) {<Botao Tipo="texto" Compacto="true" Icone="direita" Href="@($"recepcao/crm?contato={c.Contato.Id}")" data-acao="ver-no-crm">Ver no CRM</Botao>}
     </div>
     @if (_carregando)
