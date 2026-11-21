@@ -215,7 +215,7 @@ else if (_painel is { } p)
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "CRM: contato não lido"); _falhouDetalhe = true; }
     }
 
-    private static IReadOnlyDictionary<string, object> AtributosDe(ContatoNaLista c) => new Dictionary<string, object> { ["data-contato"] = c.Id };
+    private static IReadOnlyDictionary<string, object> AtributosDe(ContatoNaLista c) => new Dictionary<string, object> { ["data-contato"] = c.Id, ["data-paciente"] = c.PacienteId is null ? "nao" : "sim" };
 
     private static string SubDe(ContatoNaLista c) => string.Join(" · ", new[]
     {

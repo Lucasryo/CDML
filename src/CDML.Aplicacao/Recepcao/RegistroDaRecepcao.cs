@@ -37,7 +37,9 @@ public static class RegistroDaRecepcao
         // CRM (dono, 21/11/2026): contatos, funil e linha do tempo ligados à agenda. O envio é pela porta IEnvioDeMensagemDoCrm, simulada
         // até o Financeiro CDML ligar o adaptador do WhatsApp (TryAdd: o registro dele vence).
         servicos.AddScoped<CDML.Aplicacao.Crm.IServicoDoCrm, CDML.Aplicacao.Crm.ServicoDoCrm>();
-        servicos.TryAddSingleton<CDML.Aplicacao.Crm.IEnvioDeMensagemDoCrm, CDML.Aplicacao.Crm.EnvioSimuladoDoCrm>();
+        servicos.TryAddScoped<CDML.Aplicacao.Crm.IEnvioDeMensagemDoCrm, CDML.Aplicacao.Crm.EnvioSimuladoDoCrm>();
+        // O webhook do WhatsApp (Financeiro CDML) registra a resposta da confirmação por esta porta, com origem "whatsapp".
+        servicos.AddScoped<CDML.Aplicacao.Crm.IRegistroDaRespostaDoCrm>(sp => sp.GetRequiredService<CDML.Aplicacao.Crm.IServicoDoCrm>());
 
         // WhatsApp oficial (Cloud API): a porta IEnvioDeWhatsApp vem das Integrações (AddIntegracoes).
         servicos.AddScoped<WhatsApp.IServicoDoWhatsApp, WhatsApp.ServicoDoWhatsApp>();

@@ -32,7 +32,7 @@ public sealed record FiltroDoCrm(Guid? EtapaId = null, string? Busca = null);
 
 public sealed record DadosDoContato(string? Nome, string? Telefone, string? Email, string? Origem, string? Observacao, IReadOnlyList<string>? Etiquetas, Guid? PacienteId = null);
 
-public interface IServicoDoCrm
+public interface IServicoDoCrm : IRegistroDaRespostaDoCrm
 {
     /// <summary>A lista do CRM (traz para dentro o que a agenda fez, quando quem abre opera o CRM).</summary>
     Task<PainelDoCrm> PainelAsync(FiltroDoCrm? filtro = null, CancellationToken ct = default);
@@ -56,7 +56,7 @@ public interface IServicoDoCrm
     Task<Resultado<EnvioDoCrm>> PedirConfirmacaoAsync(Guid agendamentoId, CancellationToken ct = default);
 
     /// <summary>A resposta à confirmação: "confirmou" confirma na agenda; as outras ficam no CRM e mudam a etapa.</summary>
-    Task<Resultado> RegistrarRespostaDaConfirmacaoAsync(Guid agendamentoId, RespostaDaConfirmacao resposta, string? origem, CancellationToken ct = default);
+    new Task<Resultado> RegistrarRespostaDaConfirmacaoAsync(Guid agendamentoId, RespostaDaConfirmacao resposta, string origem, CancellationToken ct = default);
 
     /// <summary>Traz para o CRM o que a agenda fez (marcou, confirmou, chegou, faltou, cancelou) e anda a etapa. Idempotente.</summary>
     Task<Resultado<int>> SincronizarAsync(IReadOnlyCollection<Guid>? pacientes = null, CancellationToken ct = default);

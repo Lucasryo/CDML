@@ -76,7 +76,8 @@ public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
             await p.Keyboard.PressAsync("Escape");
 
             s.Passo("Aba CRM da ficha");
-            await p.Locator("main tr[data-contato]", new() { HasNotText = "ainda não é paciente" }).First.ClickAsync();
+            await Expect(p.Locator(".sobreposto .modal")).ToHaveCountAsync(0);
+            await p.Locator("main tr[data-paciente=sim]").First.ClickAsync();
             var ficha = p.Locator(".sobreposto .modal [data-acao=abrir-ficha]");
             await Expect(ficha).ToBeVisibleAsync();
             await ficha.ClickAsync();

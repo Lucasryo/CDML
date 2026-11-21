@@ -190,41 +190,59 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
             return r;
         }, ct);
 
-    public Task<Resultado> RegistrarRespostaDaConfirmacaoAsync(Guid agendamentoId, RespostaDaConfirmacao resposta, string? origem, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoCrm.Operar, async () =>
-        {
-            if (!Enum.IsDefined(resposta)) throw new RegraVioladaException("Escolha a resposta do paciente.", "resposta");
-            var a = await ObterAsync(Dados.Consultar<Agendamento>().Where(x => x.Id == agendamentoId), "Consulta não encontrada: recarregue a tela.", "agendamento", ct)
-                .ConfigureAwait(false);
-            var c = await ContatoDoPacienteParaAlterarAsync(a.PacienteId, ct).ConfigureAwait(false);
-            var por = string.Equals(origem, "whatsapp", StringComparison.OrdinalIgnoreCase) ? "pelo WhatsApp" : "à recepção";
-            var quando = $"{a.Data.ToString("dd/MM/yyyy", Br)} às {a.Inicio.ToString("HH:mm", Br)}";
-            var texto = resposta switch
-            {
-                RespostaDaConfirmacao.Confirmou => $"Confirmou {por} a consulta de {quando}.",
-                RespostaDaConfirmacao.QuerRemarcar => $"Quer remarcar a consulta de {quando} ({por}): ligar e oferecer outro horário.",
-                RespostaDaConfirmacao.QuerCancelar => $"Quer cancelar a consulta de {quando} ({por}): ligar e cancelar na agenda.",
-                _ => $"Não respondeu à confirmação da consulta de {quando}: ligar.",
-            };
-            Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.RespostaDaConfirmacao, texto, Autor.Nome, Agora, a.Id));
-            if (resposta == RespostaDaConfirmacao.Confirmou)
-            {
-                if (a.Situacao == SituacaoDoAgendamento.Agendado)
-                {
-                    // Na agenda: o horário passa a "Confirmado", com quem confirmou. A sincronização não duplica (a resposta já está na linha).
-                    a.Confirmar(Autor, Agora);
-                    Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.Confirmou, $"Consulta de {quando} confirmada na agenda.", Autor.Nome, Agora, a.Id,
-                        $"ag:{a.Id}:confirmou"));
-                }
-            }
-            else if (resposta is RespostaDaConfirmacao.QuerRemarcar or RespostaDaConfirmacao.QuerCancelar or RespostaDaConfirmacao.NaoRespondeu)
-            {
-                await AndarAsync(c, GatilhoDaEtapa.Contatou, Agora, somenteDoComeco: false, ct).ConfigureAwait(false);
-            }
+    public Task<Resultado> RegistrarRespostaDaConfirmacaoAsync(Guid agendamentoId, RespostaDaConfirmacao resposta, string origem, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoCrm.Operar, () => ResponderAsync(agendamentoId, resposta, origem, Autor, ct), ct);
 
-            Auditar("crm.confirmacao-respondida", nameof(Agendamento), a.Id, $"Resposta da confirmação: {resposta}");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        }, ct);
+    /// <summary>
+    /// O webhook do WhatsApp (Financeiro CDML) chama por aqui, sem pessoa logada: a resposta é do paciente, a origem confere o
+    /// remetente (assinatura da Meta, lado do Financeiro). Recusa de regra (consulta que não existe mais) só não grava.
+    /// </summary>
+    async Task IRegistroDaRespostaDoCrm.RegistrarRespostaDaConfirmacaoAsync(Guid agendamentoId, RespostaDaConfirmacao resposta, string origem, CancellationToken ct)
+    {
+        try
+        {
+            await ResponderAsync(agendamentoId, resposta, origem, new Autor(null, "WhatsApp"), ct).ConfigureAwait(false);
+        }
+        catch (RegraVioladaException)
+        {
+            Dados.Descartar();
+        }
+    }
+
+    private async Task ResponderAsync(Guid agendamentoId, RespostaDaConfirmacao resposta, string? origem, Autor autor, CancellationToken ct)
+    {
+        if (!Enum.IsDefined(resposta)) throw new RegraVioladaException("Escolha a resposta do paciente.", "resposta");
+        var a = await ObterAsync(Dados.Consultar<Agendamento>().Where(x => x.Id == agendamentoId), "Consulta não encontrada: recarregue a tela.", "agendamento", ct)
+            .ConfigureAwait(false);
+        var c = await ContatoDoPacienteParaAlterarAsync(a.PacienteId, ct).ConfigureAwait(false);
+        var por = string.Equals(origem, "whatsapp", StringComparison.OrdinalIgnoreCase) ? "pelo WhatsApp" : "à recepção";
+        var quando = $"{a.Data.ToString("dd/MM/yyyy", Br)} às {a.Inicio.ToString("HH:mm", Br)}";
+        var texto = resposta switch
+        {
+            RespostaDaConfirmacao.Confirmou => $"Confirmou {por} a consulta de {quando}.",
+            RespostaDaConfirmacao.QuerRemarcar => $"Quer remarcar a consulta de {quando} ({por}): ligar e oferecer outro horário.",
+            RespostaDaConfirmacao.QuerCancelar => $"Quer cancelar a consulta de {quando} ({por}): ligar e cancelar na agenda.",
+            _ => $"Não respondeu à confirmação da consulta de {quando}: ligar.",
+        };
+        Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.RespostaDaConfirmacao, texto, autor.Nome, Agora, a.Id));
+        if (resposta == RespostaDaConfirmacao.Confirmou)
+        {
+            if (a.Situacao == SituacaoDoAgendamento.Agendado)
+            {
+                // Na agenda: o horário passa a "Confirmado", com quem confirmou. A sincronização não duplica (a resposta já está na linha).
+                a.Confirmar(autor, Agora);
+                Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.Confirmou, $"Consulta de {quando} confirmada na agenda.", autor.Nome, Agora, a.Id,
+                    $"ag:{a.Id}:confirmou"));
+            }
+        }
+        else if (resposta is RespostaDaConfirmacao.QuerRemarcar or RespostaDaConfirmacao.QuerCancelar or RespostaDaConfirmacao.NaoRespondeu)
+        {
+            await AndarAsync(c, GatilhoDaEtapa.Contatou, Agora, somenteDoComeco: false, ct, autor.Nome).ConfigureAwait(false);
+        }
+
+        Auditar("crm.confirmacao-respondida", nameof(Agendamento), a.Id, $"Resposta da confirmação: {resposta}");
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
+    }
 
     public Task<Resultado<int>> SincronizarAsync(IReadOnlyCollection<Guid>? pacientes = null, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoCrm.Operar, () => SincronizarInternoAsync(pacientes, ct), ct);
@@ -364,14 +382,14 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
         return novos;
     }
 
-    private async Task AndarAsync(ContatoDoCrm c, GatilhoDaEtapa gatilho, DateTimeOffset em, bool somenteDoComeco, CancellationToken ct)
+    private async Task AndarAsync(ContatoDoCrm c, GatilhoDaEtapa gatilho, DateTimeOffset em, bool somenteDoComeco, CancellationToken ct, string? autor = null)
     {
         var etapas = await EtapasAsync(ct).ConfigureAwait(false);
         var atual = etapas.FirstOrDefault(e => e.Id == c.EtapaId);
         if (somenteDoComeco && atual is not null && atual.Gatilho != GatilhoDaEtapa.Nenhum) return;
         if (etapas.FirstOrDefault(e => e.Ativa && e.Gatilho == gatilho) is { } alvo && c.MoverPara(alvo, em))
         {
-            Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.MudancaDeEtapa, $"Etapa: {alvo.Nome}.", Autor.Nome, em));
+            Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.MudancaDeEtapa, $"Etapa: {alvo.Nome}.", autor ?? Autor.Nome, em));
         }
     }
 

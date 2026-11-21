@@ -2,7 +2,10 @@ using CDML.Aplicacao.Portas;
 
 namespace CDML.Aplicacao.Crm;
 
-/// <summary>O modelo (template) que o CRM pede para enviar. O texto de cada um mora no adaptador do WhatsApp (Financeiro CDML).</summary>
+// Contrato da porta do CRM, combinado entre a Clínica CDML (núcleo do CRM) e o Financeiro CDML (lado WhatsApp) na madrugada de
+// 21/11/2026. Este arquivo é IDÊNTICO nos dois ramos (clinica/crm-nucleo e financeiro/crm-whatsapp): mude nos dois juntos.
+
+/// <summary>Os modelos que o CRM manda. Cada um aponta para um modelo (template) cadastrado em Integrações › Modelos do WhatsApp.</summary>
 public enum ModeloDoCrm
 {
     ConfirmacaoDeConsulta = 1,
@@ -10,43 +13,46 @@ public enum ModeloDoCrm
     Reativacao = 3,
 }
 
-/// <summary>
-/// Uma mensagem do CRM a um contato (contrato combinado com o Financeiro CDML, 21/11/2026).
-/// <paramref name="Para"/>: o celular só com algarismos, com o 55. <paramref name="Variaveis"/>: primeiro_nome, clinica,
-/// profissional, data (dd/MM/aaaa), hora (HH:mm); nunca dado de saúde. <paramref name="ChaveDeIdempotencia"/>: "crm:{interacaoId}".
-/// </summary>
+/// <param name="Para">O celular só com algarismos, com o 55.</param>
+/// <param name="Variaveis">primeiro_nome, clinica, profissional, data (dd/MM/aaaa), hora (HH:mm). Nada de dado de saúde.</param>
+/// <param name="ChaveDeIdempotencia">"crm:{interacaoId}". A mesma chave é o mesmo envio: nunca sai duas vezes.</param>
 public sealed record MensagemDoCrm(Guid ContatoId, Guid? PacienteId, Guid? AgendamentoId, string Para, ModeloDoCrm Modelo,
     IReadOnlyDictionary<string, string> Variaveis, string ChaveDeIdempotencia);
 
-/// <summary>Como foi o envio: o desfecho de sempre (Sucesso, Recusado, NaoSeSabe, NaoConfigurado) e se foi só simulado.</summary>
+/// <summary>O desfecho do envio. <see cref="DesfechoExterno.NaoSeSabe"/> nunca é repetido sozinho. Simulado: nada saiu.</summary>
 public sealed record EnvioDoCrm(DesfechoExterno Desfecho, string? IdExterno, string? Motivo, bool Simulado);
 
-/// <summary>
-/// A porta de envio do CRM. O CRM só CHAMA: o provedor (WhatsApp) é do Financeiro CDML, que troca o registro padrão
-/// (<see cref="EnvioSimuladoDoCrm"/>) pelo adaptador quando houver chave e a flag ligada. NaoSeSabe nunca é repetido sozinho.
-/// </summary>
+/// <summary>A saída do CRM. O padrão (EnvioSimuladoDoCrm) não manda nada; o lado WhatsApp registra o seu por cima.</summary>
 public interface IEnvioDeMensagemDoCrm
 {
-    /// <summary>Verdadeiro enquanto nada sai de verdade (o padrão, sem chave).</summary>
     bool Simulado { get; }
 
     Task<EnvioDoCrm> EnviarAsync(MensagemDoCrm mensagem, CancellationToken ct = default);
 }
 
-/// <summary>O envio padrão: simulado. Guarda o pedido (na linha do tempo do CRM) e responde que nada saiu.</summary>
+/// <summary>O padrão até o WhatsApp estar ligado: nada sai.</summary>
 public sealed class EnvioSimuladoDoCrm : IEnvioDeMensagemDoCrm
 {
     public bool Simulado => true;
 
     public Task<EnvioDoCrm> EnviarAsync(MensagemDoCrm mensagem, CancellationToken ct = default) =>
-        Task.FromResult(new EnvioDoCrm(DesfechoExterno.Sucesso, null, "Simulado: nada saiu (sem chave do WhatsApp).", true));
+        Task.FromResult(new EnvioDoCrm(DesfechoExterno.Sucesso, null, "Modo simulado: nada saiu.", true));
 }
 
-/// <summary>A resposta do paciente ao pedido de confirmação (pelo WhatsApp, no webhook do Financeiro, ou registrada pela recepção).</summary>
+/// <summary>A resposta do paciente à confirmação.</summary>
 public enum RespostaDaConfirmacao
 {
     Confirmou = 1,
     QuerRemarcar = 2,
     QuerCancelar = 3,
     NaoRespondeu = 4,
+}
+
+/// <summary>
+/// Onde a resposta da confirmação é registrada (o núcleo do CRM implementa; o IServicoDoCrm herda desta interface). O webhook do
+/// WhatsApp chama com origem "whatsapp"; a recepção, com "recepcao".
+/// </summary>
+public interface IRegistroDaRespostaDoCrm
+{
+    Task RegistrarRespostaDaConfirmacaoAsync(Guid agendamentoId, RespostaDaConfirmacao resposta, string origem, CancellationToken ct = default);
 }

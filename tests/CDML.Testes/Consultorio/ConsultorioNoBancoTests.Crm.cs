@@ -53,7 +53,10 @@ public partial class ConsultorioNoBancoTests
         (pedido.Valor!.Simulado, pedido.Valor.Desfecho).Should().Be((true, CDML.Aplicacao.Portas.DesfechoExterno.Sucesso), "sem chave, nada sai de verdade");
         (await Crm(c).PedirConfirmacaoAsync(ag)).Mensagem.Should().Contain("já foi pedida", "não se pede duas vezes sem resposta");
 
-        (await Crm(c).RegistrarRespostaDaConfirmacaoAsync(ag, RespostaDaConfirmacao.Confirmou, "whatsapp")).Sucesso.Should().BeTrue();
+        // A resposta chega pelo webhook do WhatsApp (Financeiro CDML), sem pessoa logada, pela porta IRegistroDaRespostaDoCrm.
+        a.Usuario.Entrar("Webhook", [], Guid.NewGuid());
+        await a.Servico<IRegistroDaRespostaDoCrm>().RegistrarRespostaDaConfirmacaoAsync(ag, RespostaDaConfirmacao.Confirmou, "whatsapp");
+        Recepcao(c);
         (await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == ag)).Situacao.Should().Be(SituacaoDoAgendamento.Confirmado, "a resposta confirma na agenda");
         var d = (await Crm(c).DoPacienteAsync(c.Paciente))!;
         d.Linha.Should().Contain(i => i.Tipo == TipoDeInteracao.PedidoDeConfirmacao && i.Envio!.StartsWith("Simulado", StringComparison.Ordinal));

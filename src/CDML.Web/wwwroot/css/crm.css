@@ -9,7 +9,7 @@
 .crm-contato__assumir { display: flex; align-items: flex-end; }
 .crm-consultas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-8); }
 .crm-consultas > li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); padding: var(--esp-8) 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
-.crm-consultas > li > .pilha { min-width: 0; }
+.crm-consultas > li > .pilha { min-width: 0; flex: 1 1 var(--larg-200); }
 .crm-funil { list-style: none; margin: 0 0 var(--esp-16); padding: 0; display: grid; gap: var(--esp-16); }
 .crm-funil > li { display: grid; gap: var(--esp-8); padding-bottom: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
 
