@@ -94,4 +94,25 @@ public class ChatDaEquipeTelaTests : ContextoDasTelas
         aberta!.Mensagens.Should().Contain(m => m.Texto.Contains("Reunião às 18h", StringComparison.Ordinal) && m.Texto.Contains("Na sala 3.", StringComparison.Ordinal));
         (await Chat.EnviarAsync(antigos.Id, "oi")).Ok.Should().BeFalse("os recados antigos são só para ler");
     }
+
+    [Fact]
+    public void Quem_esta_digitando_aparece_parado_na_conversa_aberta_e_some_sozinho()
+    {
+        var t = RenderComponent<ChatDaEquipe>();
+        NaFila(t, () => t.Find("[data-chat-abrir]").Click());
+        Esperar(t, () => t.FindAll("[data-conversa]").Count >= 2);
+        NaFila(t, () => t.FindAll("[data-conversa]").First(c => c.TextContent.Contains("Camila Rocha", StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("[data-conversa-aberta]").Count == 1);
+        var conversa = Guid.Parse(t.Find("[data-conversa-aberta]").GetAttribute("data-conversa-aberta")!);
+        t.Find("[data-chat-texto]").GetAttribute("placeholder").Should().Be("Escreva uma mensagem");
+
+        var canal = Services.GetRequiredService<CanalDoChat>();
+        canal.Digitar(conversa, Guid.NewGuid(), "Camila Rocha");
+        t.WaitForAssertion(() => t.Find("[data-chat-digitando]").TextContent.Should().Be("Camila Rocha está digitando…"), TimeSpan.FromSeconds(2));
+        t.Find("[data-chat-digitando]").GetAttribute("aria-live").Should().Be("polite");
+        t.WaitForAssertion(() => t.Find("[data-chat-digitando]").TextContent.Should().BeEmpty("some ~3 s depois da última tecla"), TimeSpan.FromSeconds(6));
+
+        canal.Digitar(Guid.NewGuid(), Guid.NewGuid(), "Outra Pessoa");
+        t.Find("[data-chat-digitando]").TextContent.Should().BeEmpty("de outra conversa não aparece aqui");
+    }
 }

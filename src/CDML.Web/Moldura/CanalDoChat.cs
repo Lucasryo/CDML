@@ -11,4 +11,9 @@ public sealed class CanalDoChat
     public event Action<Guid, IReadOnlyCollection<Guid>>? Mudou;
 
     public void Publicar(Guid conversaId, IReadOnlyCollection<Guid> pessoas) => Mudou?.Invoke(conversaId, pessoas);
+
+    /// <summary>"Fulano está digitando…": quem escreve avisa (no máximo a cada 2 s); quem está com a conversa aberta mostra por ~3 s.</summary>
+    public event Action<Guid, Guid, string>? Digitando;
+
+    public void Digitar(Guid conversaId, Guid usuarioId, string nome) => Digitando?.Invoke(conversaId, usuarioId, nome);
 }

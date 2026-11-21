@@ -41,7 +41,7 @@
                 }
                 else
                 {
-                    <div class="chat__corpo chat__nada"><EstadoVazio Titulo="Escolha uma conversa" Texto="Ou comece uma nova: com uma pessoa da equipe ou em grupo." /></div>
+                    <div class="chat__corpo chat__nada"><EstadoVazio Icone="chat" Titulo="Escolha uma conversa" Texto="Ou comece uma nova: com uma pessoa da equipe ou em grupo." /></div>
                 }
             </section>
         </div>
@@ -78,6 +78,7 @@
     protected override async Task OnInitializedAsync()
     {
         Canal.Mudou += AoMudar;
+        Canal.Digitando += AoOutroDigitar;
         await LerContadorAsync();
     }
 
@@ -169,7 +170,7 @@
         {
             try
             {
-                if (_aberto && _aberta?.Conversa.Id == conversaId) await AbrirAsync(conversaId);
+                if (_aberto && _aberta?.Conversa.Id == conversaId) { _digitando = null; _marcaDoDigitando++; await AbrirAsync(conversaId); }
                 else if (_aberto && _aberta is null && _modo == Modo.Lista) await LerConversasAsync();
                 await LerContadorAsync();
                 StateHasChanged();
@@ -188,7 +189,42 @@
         catch (InvalidOperationException) { }
     }
 
-    public void Dispose() => Canal.Mudou -= AoMudar;
+    public void Dispose()
+    {
+        Canal.Mudou -= AoMudar;
+        Canal.Digitando -= AoOutroDigitar;
+    }
+
+    /// <summary>Quem está digitando na conversa aberta (outra pessoa) e a marca do último aviso (some ~3 s depois).</summary>
+    private string? _digitando;
+    private int _marcaDoDigitando;
+    private DateTimeOffset _ultimoAvisoDeDigitar;
+
+    private void AoDigitar(ChangeEventArgs e)
+    {
+        _texto = e.Value?.ToString();
+        if (_aberta is not { Conversa.SoLeitura: false } a || Usuario.Id is not { } eu || string.IsNullOrWhiteSpace(_texto)) return;
+        var agora = DateTimeOffset.UtcNow;
+        if (agora - _ultimoAvisoDeDigitar < TimeSpan.FromSeconds(2)) return;
+        _ultimoAvisoDeDigitar = agora;
+        Canal.Digitar(a.Conversa.Id, eu, Usuario.Nome);
+    }
+
+    private void AoOutroDigitar(Guid conversaId, Guid usuarioId, string nome)
+    {
+        if (usuarioId == Usuario.Id) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_aberta?.Conversa.Id != conversaId) return;
+            _digitando = nome;
+            var marca = ++_marcaDoDigitando;
+            StateHasChanged();
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            if (marca != _marcaDoDigitando) return;
+            _digitando = null;
+            StateHasChanged();
+        });
+    }
 
     private static string Iniciais(string nome) => CDML.Web.Design.TitulosDoPopout.Iniciais(nome);
 
@@ -219,7 +255,7 @@
             else if (_conversas is null)
             {
                 <p class="so-leitor" role="status">Carregando as conversas…</p>
-                <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+                <div class="pilha g-8" data-estado="carregando" data-chat-carregando>@for (var i = 0; i < 6; i++) {<Esqueleto Tamanho="longo" />}</div>
             }
             else
             {
@@ -228,7 +264,7 @@
                     || c.Membros.Any(m => m.Contains(busca, StringComparison.CurrentCultureIgnoreCase))).ToList();
                 if (_conversas.Count == 0)
                 {
-                    <EstadoVazio Titulo="Nenhuma conversa ainda" Texto="Fale com uma pessoa da equipe ou crie um grupo. Paciente não entra aqui.">
+                    <EstadoVazio Icone="chat" Titulo="Nenhuma conversa ainda" Texto="Fale com uma pessoa da equipe ou crie um grupo. Paciente não entra aqui.">
                         <Acoes><Botao OnClick="NovaAsync" data-acao="nova-conversa-vazio">Nova conversa</Botao></Acoes>
                     </EstadoVazio>
                 }
@@ -294,7 +330,7 @@
                 var pessoas = _pessoas.Where(p => busca.Length == 0 || p.Nome.Contains(busca, StringComparison.CurrentCultureIgnoreCase)).ToList();
                 @if (_pessoas.Count == 0)
                 {
-                    <EstadoVazio Titulo="Ninguém mais na equipe" Texto="Quando a gestão cadastrar outras pessoas, elas aparecem aqui." />
+                    <EstadoVazio Icone="chat" Titulo="Ninguém mais na equipe" Texto="Quando a gestão cadastrar outras pessoas, elas aparecem aqui." />
                 }
                 else if (pessoas.Count == 0)
                 {
@@ -370,14 +406,16 @@
         }
         else
         {
+            @* "Fulano está digitando…": texto parado, sem pontinhos em laço (guia do Design); some sozinho. *@
+            <p class="t-12 suave chat__digitando" aria-live="polite" data-chat-digitando>@if (_digitando is { } quem) {<span class="entra">@quem está digitando…</span>}</p>
             <form class="chat__pe chat__escrever" @onsubmit="EnviarAsync" @onsubmit:preventDefault data-chat-escrever>
                 @if (_naoEnviou is { } falha)
                 {
                     <p class="campo__erro chat__falha" role="alert" data-chat-falha>@falha <button type="button" class="link" @onclick="EnviarAsync">Tentar de novo</button></p>
                 }
                 <label class="so-leitor" for="@($"{Prefixo}-texto")">Mensagem para @c.Titulo</label>
-                <textarea class="entrada chat__campo" id="@($"{Prefixo}-texto")" rows="1" maxlength="@MensagemDoChat.TextoMaximo" placeholder="Escreva (Enter envia, Shift+Enter quebra a linha)"
-                          @bind="_texto" @bind:event="oninput" data-chat-texto></textarea>
+                <textarea class="entrada chat__campo" id="@($"{Prefixo}-texto")" rows="1" maxlength="@MensagemDoChat.TextoMaximo" placeholder="Escreva uma mensagem"
+                          value="@_texto" @oninput="AoDigitar" data-chat-texto></textarea>
                 <Botao Tipo="principal" Enviar="true" Icone="enviar" Gravando="_enviando" RotuloAoGravar="Enviando…" Desabilitado="@string.IsNullOrWhiteSpace(_texto)" data-acao="enviar-mensagem">Enviar</Botao>
             </form>
         }

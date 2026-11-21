@@ -54,6 +54,9 @@
 .chat__balao--meu { align-self: flex-end; background: var(--cor-acao-suave); border-radius: var(--raio-16) var(--raio-16) var(--raio-4) var(--raio-16); }
 .chat__texto { white-space: pre-wrap; }
 
+/* "Fulano está digitando…": a linha guarda a altura (o texto entra e sai sem a conversa pular). */
+.chat__digitando { min-height: var(--linha-12); margin: 0; padding: 0 var(--esp-24); }
+
 /* Escrever: a caixa presa embaixo da conversa. */
 .chat__escrever { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-8); }
 .chat__falha { flex: 1 1 100%; margin: 0; }
