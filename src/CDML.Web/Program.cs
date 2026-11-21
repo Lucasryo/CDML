@@ -46,6 +46,13 @@ else if (builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia))
     builder.Services.AddPreviaDasTelas();
 }
 
+// Só na prévia: o relógio da clínica numa hora escolhida (capturas dos vídeos de treinamento: dia útil, de manhã).
+if ((builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia) || builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPreviaNoBanco))
+    && builder.Configuration["Previa:Agora"] is { Length: > 0 } agoraDaPrevia)
+{
+    builder.Services.AddSingleton<CDML.Aplicacao.Portas.IRelogio>(RelogioDaPrevia.De(agoraDaPrevia));
+}
+
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
