@@ -13,7 +13,7 @@ public sealed partial class RecepcaoDaPrevia
 {
     private bool _crmSemeado;
 
-    public ServicoDoCrm Crm(IServiceProvider sp)
+    public ServicoDoWhatsAppDoCrm Crm(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
         lock (_trava)
@@ -23,7 +23,7 @@ public sealed partial class RecepcaoDaPrevia
                 _crmSemeado = true;
                 var autor = new Autor(null, "Joana Exemplo");
                 ModeloDeWhatsAppDoCrm? confirmacao = null;
-                foreach (var s in ServicoDoCrm.Sugeridos)
+                foreach (var s in ServicoDoWhatsAppDoCrm.Sugeridos)
                 {
                     var m = dados.Por(ModeloDeWhatsAppDoCrm.Criar(s.Nome, s.Idioma, s.Categoria, s.Finalidade, s.Corpo, s.Botoes, autor, relogio.Agora.AddDays(-3)));
                     confirmacao ??= m;
@@ -33,7 +33,7 @@ public sealed partial class RecepcaoDaPrevia
                 for (var i = 0; i < exemplos.Length; i++)
                 {
                     var (nome, fone, horas) = exemplos[i];
-                    var v = new Dictionary<string, string>(ServicoDoCrm.Exemplo) { ["primeiro_nome"] = nome };
+                    var v = new Dictionary<string, string>(ServicoDoWhatsAppDoCrm.Exemplo) { ["primeiro_nome"] = nome };
                     var e = dados.Por(EnvioDeWhatsAppDoCrm.Enfileirar($"previa:crm:{i}", confirmacao!, fone, null, null, System.Text.Json.JsonSerializer.Serialize(v),
                         confirmacao!.Preencher(v), autor, relogio.Agora.AddHours(-horas)));
                     switch (i)
@@ -49,7 +49,7 @@ public sealed partial class RecepcaoDaPrevia
             }
         }
 
-        return new ServicoDoCrm(dados, usuario, relogio, new EnvioDeTemplateDaPrevia(), Recursos(sp));
+        return new ServicoDoWhatsAppDoCrm(dados, usuario, relogio, new EnvioDeTemplateDaPrevia(), Recursos(sp));
     }
 
     /// <summary>A prévia nunca manda nada: sempre "não configurado" (modo simulado).</summary>

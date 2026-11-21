@@ -118,7 +118,7 @@ public class CrmWhatsAppNoBancoTests
         ["primeiro_nome"] = "Ana", ["clinica"] = "Clínica Exemplo", ["profissional"] = "Dra. Exemplo", ["data"] = "24/11/2026", ["hora"] = "09:30",
     };
 
-    private static ServicoDoCrm Servico(AmbienteComBanco a, IEnvioDeTemplateDoWhatsApp envio, bool recursoLigado = true) =>
+    private static ServicoDoWhatsAppDoCrm Servico(AmbienteComBanco a, IEnvioDeTemplateDoWhatsApp envio, bool recursoLigado = true) =>
         new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, envio, new RecursosFalsos(recursoLigado));
 
     private static async Task<AmbienteComBanco> ComModelosAsync(IEnvioDeTemplateDoWhatsApp envio)

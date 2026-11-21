@@ -19,7 +19,7 @@ namespace CDML.Aplicacao.Crm;
 /// nada se repete sozinho e o reenvio é de uma pessoa, com motivo. Enquanto a API oficial não estiver configurada no servidor (ou
 /// o recurso "crm-whatsapp" estiver desligado), nada vai à rede: o envio fica "enviado (simulado)".
 /// </summary>
-public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IEnvioDeTemplateDoWhatsApp whatsApp,
+public sealed class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IEnvioDeTemplateDoWhatsApp whatsApp,
     IServicoDeRecursos? recursos = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), IEnvioDeMensagemDoCrm, IServicoDoCrmNaTela
 {

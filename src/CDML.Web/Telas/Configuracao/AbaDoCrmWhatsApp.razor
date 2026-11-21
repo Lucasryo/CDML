@@ -118,7 +118,7 @@ else
 }
 
 <Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="modelo-crm" Tipo="modal modal--acao modal--detalhe"
-           Titulo="@(_form?.Id is null ? "Novo modelo do WhatsApp" : "Editar o modelo")" Subtitulo="O nome e o texto iguais aos cadastrados na Meta. Variáveis só da lista ao lado.">
+           Titulo="@(_form?.Id is null ? "Novo modelo do WhatsApp" : "Editar o modelo")" Subtitulo="O nome e o texto iguais aos cadastrados na Meta. Variáveis só da lista de variáveis.">
     <Miniatura><Icone Nome="arquivo" /></Miniatura>
     <ChildContent>
         @if (_form is { } f)
@@ -220,7 +220,7 @@ else
 
     private IReadOnlyList<Aba> Abas() => [new("modelos", "Modelos", _modelos?.Count), new("fila", "Fila de saída", _envios?.Count)];
 
-    private bool FaltamSugeridos => _modelos is { } ms && ServicoDoCrm.Sugeridos.Any(s => ms.All(m => m.Nome != s.Nome));
+    private bool FaltamSugeridos => _modelos is { } ms && ServicoDoWhatsAppDoCrm.Sugeridos.Any(s => ms.All(m => m.Nome != s.Nome));
 
     private static string Rotulo(FinalidadeDoModeloDoCrm f) => f switch
     {
