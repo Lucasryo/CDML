@@ -83,6 +83,7 @@ for (const id of ids) {
   fs.writeFileSync(path.join(SAIDA, `${id}.vtt`), linhas.join('\n') + '\n');
   const item = { id, titulo: dados.titulo, resumo: dados.resumo, perfis: roteiro.perfis ?? [], categoria: dados.categoria, ordem: roteiro.ordem ?? 0,
     duracaoEmSegundos: Math.round(total / FPS), video: `${id}.mp4`, poster: `${id}.jpg`, legendas: `${id}.vtt` };
+  if (id.startsWith('piloto')) { console.log(`[${id}] piloto: fora do catálogo`); continue; }
   const i = catalogo.findIndex((c) => c.id === id);
   if (i >= 0) catalogo[i] = item; else catalogo.push(item);
   catalogo.sort((a, b) => a.id.localeCompare(b.id)); // perfil-NN-nome: por perfil e pela ordem
