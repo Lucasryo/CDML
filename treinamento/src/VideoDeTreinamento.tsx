@@ -28,7 +28,7 @@ const CORPO = "Inter, system-ui, sans-serif";
 
 // Palco: a janela do sistema e, embaixo, a legenda.
 const JANELA = { x: 80, y: 48, w: 1760, h: 840 };
-const BARRA = 44; // a barra fina do alto da janela
+const BARRA = 56; // a barra fina do alto da janela
 const VISTA = { w: JANELA.w, h: JANELA.h - BARRA };
 const LEGENDA = { x: 80, y: 912, w: 1760, h: 128 };
 
@@ -159,9 +159,10 @@ const Palco: React.FC<{ d: Dados }> = ({ d }) => {
   const cam = mistura(anterior, alvo, viagem);
   const { s, tx, ty } = transformar(cam, d);
 
-  // A tela "depois": entra depois do clique, por cima da "antes".
+  // A tela "depois": entra depois do clique, por cima da "antes". Troca curta (8 quadros): as duas telas quase nunca
+  // aparecem juntas, então não fica fantasma quando a tela nova rolou ou mudou de lugar.
   const inicioDepois = passo.acao === 'digitar' ? dur : 64;
-  const depois = passo.depois ? interpolate(f, [inicioDepois, inicioDepois + 18], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 0;
+  const depois = passo.depois ? interpolate(f, [inicioDepois, inicioDepois + 8], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) }) : 0;
 
   // Destaque: anel lagoa e o resto levemente apagado; some quando a tela muda.
   const anel = spring({ frame: f - 12, fps, config: { damping: 18, mass: 0.6 } });
@@ -182,6 +183,10 @@ const Palco: React.FC<{ d: Dados }> = ({ d }) => {
   const pulso = clica ? interpolate(f, [50, 72], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.quad) }) : 0;
 
   // Texto digitado letra a letra, dentro do campo.
+  // Onde o texto começa no campo, em pixels da captura: campo comum 16 + fio de 1 (componentes.css); busca com ícone
+  // (o campo de 32 do menu) começa em 40; na busca Ctrl K o ícone fica fora da caixa. Caixa alta (textarea): texto no alto.
+  const recuo = b ? (b.h <= 32 ? 40 : 17) : 17;
+  const alto = b ? b.h > 56 : false;
   const letras = passo.acao === 'digitar' && passo.texto ? Math.max(0, Math.min(passo.texto.length, Math.floor((f - 60) / 4))) : 0;
 
   // Legenda: entra subindo a cada passo.
@@ -191,10 +196,10 @@ const Palco: React.FC<{ d: Dados }> = ({ d }) => {
     <AbsoluteFill style={{ background: COR.fundo }}>
       <div style={{ position: 'absolute', left: JANELA.x, top: JANELA.y, width: JANELA.w, height: JANELA.h, borderRadius: 24, overflow: 'hidden',
         background: COR.superficie, border: `1px solid ${COR.fio}`, boxShadow: '0 24px 64px rgba(29,32,34,0.10)' }}>
-        <div style={{ height: BARRA, display: 'flex', alignItems: 'center', gap: 12, padding: '0 20px', borderBottom: `1px solid ${COR.fio}`, background: COR.superficie }}>
-          <span style={{ width: 10, height: 10, borderRadius: 10, background: COR.acao }} />
-          <span style={{ font: `600 18px/24px ${CORPO}`, color: COR.texto }}>Centro Médico Lagomar</span>
-          <span style={{ font: `400 18px/24px ${CORPO}`, color: COR.suave }}>· {d.categoria}</span>
+        <div style={{ height: BARRA, display: 'flex', alignItems: 'center', gap: 16, padding: '0 24px', borderBottom: `1px solid ${COR.fio}`, background: COR.superficie }}>
+          <span style={{ width: 12, height: 12, borderRadius: 12, background: COR.acao }} />
+          <span style={{ font: `600 24px/32px ${CORPO}`, color: COR.texto }}>Centro Médico Lagomar</span>
+          <span style={{ font: `400 24px/32px ${CORPO}`, color: COR.suave }}>· {d.categoria}</span>
         </div>
         <div style={{ position: 'relative', width: VISTA.w, height: VISTA.h, overflow: 'hidden' }}>
           <Img src={staticFile(`${d.pasta}/${passo.imagem}`)} style={{ position: 'absolute', left: tx, top: ty, width: d.largura * s, height: d.altura * s }} />
@@ -205,9 +210,10 @@ const Palco: React.FC<{ d: Dados }> = ({ d }) => {
               boxShadow: `0 0 0 6px rgba(10,160,210,${0.22 * anel}), 0 0 0 4000px rgba(18,20,22,${0.32 * apagar})` }} />
           ) : null}
           {caixa && letras > 0 ? (
-            <div style={{ position: 'absolute', left: caixa.x + 34 * s, paddingLeft: 6 * s, top: caixa.y + 3 * s, height: caixa.h - 6 * s, right: VISTA.w - caixa.x - caixa.w + 40 * s,
-              display: 'flex', alignItems: 'center', background: COR.superficie, font: `500 ${Math.round(15 * s)}px/1 ${CORPO}`, color: COR.texto }}>
-              {passo.texto!.slice(0, letras)}<span style={{ width: 2, height: '60%', background: COR.acao, marginLeft: 2 }} />
+            <div style={{ position: 'absolute', left: caixa.x + 3 * s, paddingLeft: (recuo - 3) * s, top: caixa.y + 3 * s, height: caixa.h - 6 * s,
+              right: VISTA.w - caixa.x - caixa.w + 16 * s, display: 'flex', alignItems: alto ? 'flex-start' : 'center', paddingTop: alto ? 9 * s : 0,
+              background: COR.superficie, font: `400 ${Math.round(16 * s)}px/${Math.round(24 * s)}px ${CORPO}`, color: COR.texto, borderRadius: 13 * s }}>
+              {passo.texto!.slice(0, letras)}<span style={{ width: 2 * s, height: 22 * s, background: COR.acao, marginLeft: 2 * s, alignSelf: alto ? 'flex-start' : 'center', marginTop: alto ? 1 * s : 0 }} />
             </div>
           ) : null}
           {cursor && pulso > 0 && pulso < 1 ? (

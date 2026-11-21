@@ -21,9 +21,19 @@ function roteiroDe(id) {
   const base = path.join(RAIZ, 'roteiros');
   for (const perfil of fs.existsSync(base) ? fs.readdirSync(base) : []) {
     const f = path.join(base, perfil, `${id}.json`);
-    if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (fs.existsSync(f)) return { ...JSON.parse(fs.readFileSync(f, 'utf8')), _perfil: perfil };
   }
   return {};
+}
+// Sem "proximo" no roteiro: o vídeo seguinte do mesmo perfil, pela ordem (o piloto fica de fora).
+function proximoDe(roteiro) {
+  if (roteiro.proximo) return roteiro.proximo;
+  if (!roteiro._perfil) return null;
+  const pasta = path.join(RAIZ, 'roteiros', roteiro._perfil);
+  const irmaos = fs.readdirSync(pasta).filter((a) => a.endsWith('.json') && !a.startsWith('piloto'))
+    .map((a) => JSON.parse(fs.readFileSync(path.join(pasta, a), 'utf8')))
+    .filter((r) => (r.ordem ?? 0) > (roteiro.ordem ?? 0)).sort((a, b) => a.ordem - b.ordem);
+  return irmaos[0]?.titulo ?? null;
 }
 const tempoVtt = (q) => { const s = q / FPS; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = (s % 60).toFixed(3).padStart(6, '0');
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${r}`; };
@@ -36,6 +46,12 @@ copiar(path.join(wwwroot, 'fontes', 'inter-var.woff2'), path.join(publico, 'font
 copiar(path.join(wwwroot, 'fontes', 'plus-jakarta-sans-var.woff2'), path.join(publico, 'fontes', 'plus-jakarta-sans-var.woff2'));
 copiar(path.join(wwwroot, 'marca', 'lagomar-logo-grafite.png'), path.join(publico, 'marca', 'lagomar-logo-grafite.png'));
 
+// As capturas entram em public/ ANTES do bundle: o bundle copia public/ uma vez só (copiar depois dá 404 no render).
+for (const id of ids) {
+  const pastaCap = path.join(RAIZ, 'capturas', id);
+  const m = JSON.parse(fs.readFileSync(path.join(pastaCap, 'manifesto.json'), 'utf8'));
+  for (const p of m.passos) for (const img of [p.imagem, p.depois].filter(Boolean)) copiar(path.join(pastaCap, img), path.join(publico, 'capturas', id, img));
+}
 fs.mkdirSync(SAIDA, { recursive: true });
 const pacote = await bundle({ entryPoint: path.join(aqui, 'src', 'index.ts'), publicDir: publico });
 const catalogoArq = path.join(SAIDA, 'catalogo.json');
@@ -45,12 +61,10 @@ for (const id of ids) {
   const pastaCap = path.join(RAIZ, 'capturas', id);
   const manifesto = JSON.parse(fs.readFileSync(path.join(pastaCap, 'manifesto.json'), 'utf8'));
   const roteiro = roteiroDe(id);
-  for (const p of manifesto.passos) for (const img of [p.imagem, p.depois].filter(Boolean)) copiar(path.join(pastaCap, img), path.join(publico, 'capturas', id, img));
   const dados = {
-    id, titulo: roteiro.titulo ?? id, resumo: roteiro.resumo ?? '', categoria: roteiro.categoria ?? 'Treinamento', proximo: roteiro.proximo ?? null,
+    id, titulo: roteiro.titulo ?? id, resumo: roteiro.resumo ?? '', categoria: roteiro.categoria ?? 'Treinamento', proximo: proximoDe(roteiro),
     largura: manifesto.largura, altura: manifesto.altura, pasta: `capturas/${id}`, passos: manifesto.passos,
   };
-  // Precisa de um bundle novo para ver as capturas recém-copiadas? Não: o publicDir é lido na hora do render.
   const inputProps = { dados };
   const composicao = await selectComposition({ serveUrl: pacote, id: 'Treinamento', inputProps, browserExecutable: NAVEGADOR });
   const mp4 = path.join(SAIDA, `${id}.mp4`);
@@ -71,7 +85,7 @@ for (const id of ids) {
     duracaoEmSegundos: Math.round(total / FPS), video: `${id}.mp4`, poster: `${id}.jpg`, legendas: `${id}.vtt` };
   const i = catalogo.findIndex((c) => c.id === id);
   if (i >= 0) catalogo[i] = item; else catalogo.push(item);
-  catalogo.sort((a, b) => (a.categoria + String(a.ordem).padStart(3, '0')).localeCompare(b.categoria + String(b.ordem).padStart(3, '0')));
+  catalogo.sort((a, b) => a.id.localeCompare(b.id)); // perfil-NN-nome: por perfil e pela ordem
   fs.writeFileSync(catalogoArq, JSON.stringify(catalogo, null, 2) + '\n');
   console.log(`[${id}] pronto: ${mp4}`);
 }
