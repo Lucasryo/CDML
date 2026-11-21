@@ -1,0 +1,74 @@
+@using CDML.Aplicacao.Crm
+@inject ICrmNaTela Crm
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<CrmDoPaciente> Log
+@inject IRetencaoNaTela Retencao
+@* A aba CRM da ficha do paciente: a mesma linha do tempo e as mesmas ações do CRM, sem tela nova para o mesmo dado; "Ver no CRM"
+   abre o contato na lista. Quem opera o CRM e abre a aba pela primeira vez já cria o contato (pela agenda do paciente). *@
+
+<section class="cartao pilha g-16" aria-labelledby="crm-ficha-titulo" data-crm-da-ficha>
+    <div class="linha linha--quebra g-8">
+        <h2 id="crm-ficha-titulo" class="cartao__titulo cresce">CRM</h2>
+        @* Retenção (dono, 21/11): o mesmo motor da tela Retenção, sem segunda conta. Some sozinho quando o paciente marca. *@
+        @if (_diasNaRetencao is { } dias) {<span data-selo-retencao><Selo Texto="@($"Retenção · {dias} dias")" Tipo="atencao" /></span>}
+        <Botao Tipo="texto" Compacto="true" Icone="celular" Href="@($"recepcao/conversas?paciente={PacienteId}")" data-acao="abrir-conversa">Abrir a conversa</Botao>
+        @if (_c is { } c) {<Botao Tipo="texto" Compacto="true" Icone="direita" Href="@($"recepcao/crm?contato={c.Contato.Id}")" data-acao="ver-no-crm">Ver no CRM</Botao>}
+    </div>
+    @if (_carregando)
+    {
+        <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+    }
+    else if (_falhou)
+    {
+        <FalhaAoCarregar Titulo="Não consegui ler o CRM do paciente" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+    }
+    else if (_c is { } contato)
+    {
+        <ContatoDoCrmNaTela C="contato" PodeOperar="@Usuario.Pode(PermissoesDoCrm.Operar)" Principal="true" OnMudou="CarregarAsync" />
+    }
+    else
+    {
+        <EstadoVazio Titulo="Ainda não está no CRM" Texto="O paciente entra no CRM quando quem agenda abre esta aba ou marca uma consulta." />
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    private ContatoDetalhado? _c;
+    private int? _diasNaRetencao;
+
+    /// <summary>Está na lista de alguma regra vigente da retenção (o motor tira quem tem horário marcado)? O maior "sem vir há".</summary>
+    private async Task LerRetencaoAsync()
+    {
+        _diasNaRetencao = null;
+        try
+        {
+            var painel = await Retencao.PainelAsync(null);
+            foreach (var regra in painel.Regras.Where(r => r.Vigente && r.NaLista > 0))
+            {
+                var p = regra.Id == painel.RegraId ? painel : await Retencao.PainelAsync(regra.Id);
+                if (p.Pacientes.FirstOrDefault(x => x.PacienteId == PacienteId) is { } achado)
+                {
+                    _diasNaRetencao = Math.Max(_diasNaRetencao ?? 0, achado.DiasSem);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Sem a retenção (sem permissão ou falha), o CRM segue; o selo só não aparece.
+            Log.LogInformation(ex, "CRM da ficha: retenção não lida");
+        }
+    }
+    private bool _carregando = true, _falhou;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _falhou = false;
+        try { _c = await Crm.DoPacienteAsync(PacienteId); await LerRetencaoAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "CRM da ficha: não lido"); _falhou = true; }
+        finally { _carregando = false; }
+    }
+}

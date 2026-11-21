@@ -1,0 +1,36 @@
+/* CRM de relacionamento (dono, 21/11/2026; sem funil): a lista com a próxima consulta, a retenção, o consentimento e o último
+   contato, as abas úteis com a busca, e o contato por dentro
+   (dados em duas colunas, consultas com a confirmação, registrar e a linha do tempo do padrão das Evoluções). Só tokens. */
+.crm-barra { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); margin-bottom: var(--esp-16); }
+.crm-barra > :first-child { flex: 1 1 auto; min-width: 0; }
+/* A última conversa em duas linhas no máximo: o resto está na linha do tempo do contato. */
+.crm-ultimo { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: var(--larg-200); }
+.crm-simulado { align-items: center; }
+/* A data da próxima consulta fica sobre os selos, alinhada com eles (não à direita como número solto). */
+.tabela .crm-proxima .num { text-align: left; }
+.crm-rodada__acoes { justify-content: flex-end; flex-wrap: nowrap; }
+.crm-rodada__aviso { align-items: flex-start; }
+.crm-simulado > .cresce { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.crm-contato__dados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--esp-24); }
+.crm-contato__acoes { align-items: end; }
+.crm-contato__assumir { display: flex; align-items: flex-end; }
+.crm-consultas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-8); }
+.crm-consultas > li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); padding: var(--esp-8) 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
+.crm-consultas > li > .pilha { min-width: 0; flex: 1 1 var(--larg-200); }
+
+@media (max-width: 1023px) {
+  .crm-contato__dados { grid-template-columns: minmax(0, 1fr); }
+  .crm-consultas [data-acao] { min-height: var(--controle-48); }
+}
+@media (max-width: 767px) {
+  .crm-barra { flex-direction: column; align-items: stretch; }
+  .crm-contato [data-acao] { min-height: var(--controle-48); }
+}
+
+/* QA de Design (Rodada do dia, 21/11 madrugada): em 768 o nome do paciente saía cortado ("Eduar…", "Fábio …"): a coluna
+   do paciente era espremida pelo botão da linha e pelos selos, e a .celula corta em 240 com reticências. Na Rodada o nome
+   quebra linha e a coluna guarda 160 no mínimo; nome cortado esconde a quem ligar. */
+.tabela:has(tr[data-rodada]) .celula { max-width: none; }
+.tabela:has(tr[data-rodada]) .celula > span { white-space: normal; overflow-wrap: anywhere; }
+.tabela:has(tr[data-rodada]) td.col-folga { min-width: var(--larg-160); }

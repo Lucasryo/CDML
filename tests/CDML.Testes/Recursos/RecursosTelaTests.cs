@@ -47,7 +47,9 @@ public class RecursosTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         t.FindAll("[data-recurso]").Select(b => b.GetAttribute("data-recurso")).Should().BeEquivalentTo(CatalogoDeRecursos.Todos.Select(r => r.Chave));
-        t.FindAll("[data-interruptor]").Should().OnlyContain(i => i.GetAttribute("aria-checked") == "true", "o catálogo nasce todo ligado");
+        // Cada recurso nasce no padrão do catálogo: todos ligados, menos o que liga envio externo (WhatsApp do CRM, 21/11/2026).
+        t.FindAll("[data-interruptor]").Select(i => i.GetAttribute("aria-checked") == "true").Should()
+            .Equal(t.FindAll("[data-recurso]").Select(b => CatalogoDeRecursos.Achar(b.GetAttribute("data-recurso")!)!.LigadoPorPadrao), "cada um nasce no padrão do catálogo");
         t.Find("[data-abas]").TextContent.Should().Contain("Portal").And.Contain("3", "três recursos do portal");
 
         NaFila(t, () => t.FindAll("[role=tab]").First(b => b.TextContent.Contains("Portal", StringComparison.Ordinal)).Click());
@@ -79,6 +81,19 @@ public class RecursosTelaTests : ContextoDasTelas
         perguntas.Should().HaveCount(1, "ligar não pergunta");
         var depois = Moldura("recados");
         Esperar(depois, () => depois.FindAll("[data-corpo]").Count == 1);
+    }
+
+    /// <summary>Ajuste do QA de Design (21/11): o pop-out confirma cada mudança gravada com "Salvo às hh:mm" (a gravação é na hora).</summary>
+    [Fact]
+    public void O_detalhe_confirma_salvo_as_horas_depois_de_cada_mudanca()
+    {
+        ResponderSimATudo();
+        var t = Abrir();
+        AbrirRecurso(t, CatalogoDeRecursos.LeituraDoBoleto);
+        t.FindAll("[data-salvo]").Should().BeEmpty("antes de mudar, nada de \"Salvo\"");
+        NaFila(t, () => t.Find("#rc-1-Production-desligado").Click());
+        Esperar(t, () => t.FindAll("[data-salvo]").Count == 1);
+        t.Find("[data-salvo]").TextContent.Should().Contain("Salvo às").And.MatchRegex(@"\d{2}:\d{2}");
     }
 
     [Fact]

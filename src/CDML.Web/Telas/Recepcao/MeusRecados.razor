@@ -10,13 +10,17 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<MeusRecados> Log
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* "Recados" de quem RECEBE (v6): o profissional, o faturamento, o financeiro e a gerência veem só o que é para eles — os recados
    (responder ou "já resolvi") e, para o profissional, os documentos pedidos a ele (marcar pronto) e os retornos que ele pediu
    (para saber se o paciente já marcou). A pergunta é outra que a da recepção ("o que pedem a mim?"), por isso a porta é outra; as
    listas são as mesmas componentes. Nada dos outros; o recado de saúde, só o do próprio profissional. *@
 
-<PageTitle>Recados · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Recados" Serve="Recados da equipe para você ou para todos, os de quem ligou para você ou para a sua área e, se você atende, os documentos e retornos pedidos.">
+@* Com o chat da equipe ligado (dono, 21/11/2026), a conversa da equipe vai para o chat (ícone ao lado do sino) e esta tela fica
+   com o que pedem à pessoa: de quem ligou, documentos e retornos ("Pedidos para você"). Os recados antigos ficam no chat, só
+   para ler. Desligado o chat, a tela é a de sempre. *@
+<PageTitle>@(_chat ? "Pedidos para você" : "Recados") · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="@(_chat ? "Pedidos para você" : "Recados")" Serve="@(_chat ? "O que pedem a você: os recados de quem ligou para você ou para a sua área e, se você atende, os documentos e retornos pedidos. A conversa da equipe fica no chat, no ícone ao lado do sino." : "Recados da equipe para você ou para todos, os de quem ligou para você ou para a sua área e, se você atende, os documentos e retornos pedidos.")">
     <Acoes>@if (PodeMandar) {<Botao Tipo="principal" Icone="mais" OnClick="NovoInterno" data-acao="novo-recado-interno">Novo recado</Botao>}</Acoes>
 </CabecalhoDaPagina>
 
@@ -55,7 +59,10 @@
     case "retornos" when Atende:
         <ListaLida Estado="_retornos.Estado" TemDado="_retornos.Dado is not null" FalhouEm="_retornos.FalhouEm" OQue="os retornos" OnTentarDeNovo="CarregarRetornosAsync"><ListaDeRetornos SoOsMeus="true" Retornos="_retornos.Dado!" OnMudou="CarregarRetornosAsync" /></ListaLida>
         break;
-    case "internos":
+    case "chat":
+        <EstadoVazio Titulo="A conversa da equipe agora é no chat" Texto="Abra o ícone do chat, ao lado do sino: conversa com uma pessoa ou em grupo. Os recados de antes ficam lá, só para ler." />
+        break;
+    case "internos" when !_chat:
         <ListaLida Estado="_internos.Estado" TemDado="_internos.Dado is not null" FalhouEm="_internos.FalhouEm" OQue="os recados da equipe" OnTentarDeNovo="CarregarInternosAsync">
             @if (_internos.Dado is { Count: 0 })
             {
@@ -168,11 +175,14 @@
     private bool RecebeDeLigacao => Usuario.Pode(P.ResponderOsMeus) || Usuario.Pode(P.DaGerencia) || Atende;
 
     /// <summary>A gerência, o Master e a recepção mandam recado interno.</summary>
-    private bool PodeMandar => Usuario.Pode(P.Internos);
+    private bool PodeMandar => !_chat && Usuario.Pode(P.Internos);
+
+    /// <summary>O chat da equipe ligado: os recados da equipe saem desta tela (vão para o chat).</summary>
+    private bool _chat;
 
     private IReadOnlyList<Aba> AbasDaTela(int paraResponder, int pedidos, int retornos)
     {
-        var abas = new List<Aba> { new("internos", "Da equipe", _internos.Dado?.Count(r => !r.Lido)) };
+        var abas = _chat ? new List<Aba>() : new List<Aba> { new("internos", "Da equipe", _internos.Dado?.Count(r => !r.Lido)) };
         if (RecebeDeLigacao) abas.Add(new("recados", "De quem ligou", _recados.Dado is null ? null : paraResponder));
         if (Atende)
         {
@@ -231,12 +241,20 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _aba = RecebeDeLigacao ? "recados" : "internos";
+        // O serviço de recursos chega por operação (escopo próprio a cada chamada): pode ler junto das outras leituras desta tela.
+        {
+            try { _chat = !(await Recursos.DesligadosAsync()).Contains(CDML.Dominio.Recursos.CatalogoDeRecursos.ChatDaEquipe); }
+#pragma warning disable CA1031 // sem a leitura, a tela fica como sempre (recados da equipe aqui)
+            catch (Exception ex) { Log.LogWarning(ex, "Recados: leitura dos recursos falhou"); }
+#pragma warning restore CA1031
+        }
+
+        _aba = RecebeDeLigacao ? "recados" : _chat ? (Atende ? "documentos" : "chat") : "internos";
         if (AbaNaUrl is "documentos" or "retornos" && Atende) _aba = AbaNaUrl;
-        if (AbaNaUrl is "internos") _aba = "internos";
+        if (AbaNaUrl is "internos" && !_chat) _aba = "internos";
         if (AbaNaUrl is "enviados" && PodeMandar) _aba = "enviados";
         await CarregarInternosAsync();
-        if (_aba == "recados" && _internos.Dado?.Any(r => !r.Lido) == true && AbaNaUrl is null) _aba = "internos";
+        if (!_chat && _aba == "recados" && _internos.Dado?.Any(r => !r.Lido) == true && AbaNaUrl is null) _aba = "internos";
         await Task.WhenAll(CarregarRecadosAsync(), CarregarDocumentosAsync(), CarregarRetornosAsync(), CarregarEnviadosAsync());
     }
 

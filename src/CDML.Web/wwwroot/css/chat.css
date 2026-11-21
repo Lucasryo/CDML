@@ -1,0 +1,87 @@
+/* ================= Chat da equipe (dono, 21/11/2026; Design: Shared/CDML/design/chat-da-equipe.md) =================
+   O ícone usa o botão e o contador da central de avisos (.central__sino, .central__conta), à esquerda do sino. O painel é o
+   Flutuante grande: em 1024 e acima, duas colunas (conversas em 320 à esquerda, a conversa à direita, com a caixa de escrever
+   presa embaixo); até 1023, tela cheia e uma coisa por vez (data-chat-tela), com "‹ Conversas" de 48. Balões: os meus à direita
+   em --cor-acao-suave, os dos outros em --cor-superficie-2, raio 16 com o canto de quem fala em 4. Só tokens; sem sombra nem
+   gradiente no balão; sem faixa lateral (a conversa ativa tem fundo, não borda). */
+
+.central.chat { margin-left: 0; }
+/* Sidebar aberta: a busca e o chat na mesma linha (a busca cresce; o chat fica com o botão de 40). */
+.nav__busca-e-chat { display: flex; align-items: center; gap: var(--esp-8); }
+.nav__busca-e-chat > .comando-gatilho { flex: 1 1 auto; width: auto; min-width: 0; }
+.nav__busca-e-chat > .chat { flex: none; }
+.chat.chat--celular { display: inline-flex; }
+.chat--celular .chat__abrir { width: var(--controle-48); height: var(--controle-48); }
+
+/* A janela: altura fixa no computador, para cada coluna rolar por dentro. */
+.modal.chat__janela { height: calc(var(--alt-tela) - var(--alt-120)); }
+.chat__janela .flutua__corpo { overflow: hidden; padding: 0; gap: 0; display: flex; flex-direction: column; }
+.chat__colunas { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: var(--larg-320) minmax(0, 1fr); border-top: var(--traco-1) solid var(--cor-fio); }
+.chat__lado { display: flex; flex-direction: column; min-height: 0; border-right: var(--traco-1) solid var(--cor-fio); }
+.chat__principal { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.chat__colunas [data-acao=voltar-conversas] { display: none; }
+
+.chat__cab { display: flex; align-items: center; gap: var(--esp-8); padding: var(--esp-16) var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-fio); }
+.chat__titulo { display: flex; flex-direction: column; min-width: 0; }
+.chat__nome { margin: 0; font: var(--tipo-nome); }
+.chat__busca { padding: var(--esp-16) var(--esp-16) var(--esp-8); align-items: flex-end; }
+.chat__corpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--esp-8) var(--esp-16) var(--esp-16); }
+.chat__nada { display: grid; place-items: center; }
+.chat__pe { padding: var(--esp-16) var(--esp-24); border-top: var(--traco-1) solid var(--cor-fio); }
+
+/* A lista de conversas: linha de 64, a ativa com fundo (como o item ativo do menu). */
+.chat__conversas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.chat__conversa { display: flex; align-items: center; gap: var(--esp-8); width: 100%; min-height: var(--alt-64); padding: var(--esp-8) var(--esp-16);
+  border: 0; border-radius: var(--raio-8); background: transparent; color: var(--cor-texto); text-align: left; font: inherit; cursor: pointer; }
+.chat__conversa:hover { background: var(--cor-hover); }
+.chat__conversa:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
+.chat__conversa[aria-current="true"] { background: var(--cor-acao-suave); }
+.chat__conversa[aria-current="true"] .cresce { color: var(--cor-acao-texto); }
+.chat__conversa-texto { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.chat__ultima { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat__hora--nova { color: var(--cor-acao-texto); }
+.chat__avatares { display: inline-flex; flex: none; }
+/* QA de Design: com −8 a segunda inicial cobria a última letra da primeira ("CR" virava "CF"). Com −4 as duas leem inteiras. */
+.chat__avatares .iniciais + .iniciais { margin-left: calc(-1 * var(--esp-4)); outline: var(--traco-2) solid var(--cor-superficie); }
+.chat__pessoa input { flex: none; }
+
+/* As mensagens. */
+.chat__mensagens { display: flex; flex-direction: column; gap: var(--esp-8); padding-left: var(--esp-24); padding-right: var(--esp-24); }
+.chat__dia { align-self: center; display: flex; align-items: center; gap: var(--esp-8); width: 100%; margin: var(--esp-8) 0; }
+.chat__dia::before, .chat__dia::after { content: ""; flex: 1 1 auto; border-top: var(--traco-1) solid var(--cor-fio); }
+.chat__balao { align-self: flex-start; display: flex; flex-direction: column; gap: var(--esp-4); max-width: 75%; padding: var(--esp-8) var(--esp-16);
+  background: var(--cor-superficie-2); border-radius: var(--raio-16) var(--raio-16) var(--raio-16) var(--raio-4); overflow-wrap: anywhere; }
+.chat__balao--meu { align-self: flex-end; background: var(--cor-acao-suave); border-radius: var(--raio-16) var(--raio-16) var(--raio-4) var(--raio-16); }
+.chat__texto { white-space: pre-wrap; }
+
+/* "Fulano está digitando…": a linha guarda a altura (o texto entra e sai sem a conversa pular). */
+.chat__digitando { min-height: var(--linha-12); margin: 0; padding: 0 var(--esp-24); }
+
+/* Escrever: a caixa presa embaixo da conversa. */
+.chat__escrever { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-8); }
+.chat__falha { flex: 1 1 100%; margin: 0; }
+/* Uma linha de saída; cresce com o texto até umas quatro linhas (o textarea da casa nasce alto: aqui não). */
+textarea.entrada.chat__campo { flex: 1 1 auto; min-width: 0; min-height: var(--controle-40); height: auto; max-height: var(--alt-120); field-sizing: content; resize: none; }
+
+/* Até 1023 (tablet em pé e celular): tela cheia, uma coisa por vez, "‹ Conversas" de 48, toque de 48, campo de 16. */
+@media (max-width: 1023px) {
+  .modal.chat__janela { height: auto; }
+  .chat__colunas { grid-template-columns: minmax(0, 1fr); }
+  .chat__lado { border-right: 0; }
+  .chat__colunas[data-chat-tela="lista"] .chat__principal, .chat__colunas[data-chat-tela="conversa"] .chat__lado { display: none; }
+  .chat__colunas [data-acao=voltar-conversas] { display: inline-flex; min-height: var(--controle-48); }
+  .chat__cab { padding: var(--esp-8) var(--esp-16); }
+  .chat__mensagens { padding-left: var(--esp-16); padding-right: var(--esp-16); }
+  .chat__pe { padding: var(--esp-8) var(--esp-16) var(--esp-16); }
+  .chat__escrever .botao { min-height: var(--controle-48); }
+  textarea.entrada.chat__campo { font-size: var(--texto-16); line-height: var(--linha-16); min-height: var(--controle-48); }
+}
+
+/* O painel nasce dentro do menu (computador) ou da barra do alto (celular), que são camadas próprias: com o chat aberto, a
+   camada sobe acima da barra de baixo e da ação da página, para a caixa de escrever e o "Enviar" ficarem à vista. */
+.nav:has(.chat__janela), .barra-movel:has(.chat__janela) { z-index: var(--z-comando); }
+
+/* Acabamento (Design, 21/11): o contador de não lidas pulsa uma vez quando sobe. A escala vem do token de pressionar
+   (0,98 → 1,2); com "reduzir movimento" o token vale 1, a escala fica 1 e o tempo é zero: nada se mexe. Sem laço. */
+.central__conta[data-chat-contador][data-subiu] { animation: chat-pulso var(--mov-200) var(--curva-mola); }
+@keyframes chat-pulso { from { transform: scale(calc(1 + (1 - var(--escala-pressiona)) * 10)); } }

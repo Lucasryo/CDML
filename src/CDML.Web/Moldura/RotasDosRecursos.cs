@@ -14,6 +14,55 @@ public static class RotasDosRecursos
         ("portal/pagar", CatalogoDeRecursos.PixNoPortal),
         ("portal", CatalogoDeRecursos.PortalDoPaciente),
         ("recados", CatalogoDeRecursos.RecadosInternos),
+        ("recepcao", CatalogoDeRecursos.RecepcaoDoDia),
+        ("recepcao/agenda", CatalogoDeRecursos.Agenda),
+        ("recepcao/orcamentos", CatalogoDeRecursos.Orcamentos),
+        ("recepcao/pendencias", CatalogoDeRecursos.RecadosEPendencias),
+        ("recepcao/retencao", CatalogoDeRecursos.Retencao),
+        ("recepcao/pacientes", CatalogoDeRecursos.Pacientes),
+        ("recepcao/caixa", CatalogoDeRecursos.CaixaDoBalcao),
+        ("recepcao/exames-em-parceria", CatalogoDeRecursos.ExamesEmParceria),
+        ("recepcao/salas", CatalogoDeRecursos.SalasEPainel),
+        ("consultorio", CatalogoDeRecursos.MeuDia),
+        ("minha-agenda", CatalogoDeRecursos.MinhaAgenda),
+        ("consultorio/triagem", CatalogoDeRecursos.Triagem),
+        ("consultorio/sala", CatalogoDeRecursos.Procedimentos),
+        ("consultorio/documentos", CatalogoDeRecursos.Documentos),
+        ("consultorio/conferir", CatalogoDeRecursos.ConferirDocumento),
+        ("caixa", CatalogoDeRecursos.CaixaDoDia),
+        ("pacotes", CatalogoDeRecursos.Pacotes),
+        ("cobranca", CatalogoDeRecursos.ReguaDeCobranca),
+        ("receber", CatalogoDeRecursos.ContasAReceber),
+        ("pagar", CatalogoDeRecursos.ContasAPagar),
+        ("recorrentes", CatalogoDeRecursos.ContasRecorrentes),
+        ("conciliacao", CatalogoDeRecursos.Conciliacao),
+        ("previsao", CatalogoDeRecursos.PrevisaoDeCaixa),
+        ("fluxo", CatalogoDeRecursos.FluxoEResultado),
+        ("repasses", CatalogoDeRecursos.Repasses),
+        ("estoque", CatalogoDeRecursos.Estoque),
+        ("notas-fiscais", CatalogoDeRecursos.NotasFiscais),
+        ("fechamento", CatalogoDeRecursos.FechamentoDoMes),
+        ("dmed", CatalogoDeRecursos.Dmed),
+        ("faturamento", CatalogoDeRecursos.PainelDoFaturamento),
+        ("faturamento/guias", CatalogoDeRecursos.Guias),
+        ("faturamento/autorizacoes", CatalogoDeRecursos.Autorizacoes),
+        ("faturamento/lotes", CatalogoDeRecursos.AuditoriaELotes),
+        ("faturamento/glosas", CatalogoDeRecursos.GlosasERecursos),
+        ("gestao/leituras-do-prontuario", CatalogoDeRecursos.QuemLeuOProntuario),
+        ("indicadores", CatalogoDeRecursos.Indicadores),
+        ("relatorios", CatalogoDeRecursos.Relatorios),
+        ("configuracao/inicial", CatalogoDeRecursos.PrimeiraConfiguracao),
+        ("configuracao/convenios", CatalogoDeRecursos.ConveniosEPrecos),
+        ("configuracao/particular", CatalogoDeRecursos.TabelaDoParticular),
+        ("configuracao/profissionais", CatalogoDeRecursos.ProfissionaisDaClinica),
+        ("configuracao/especialidades", CatalogoDeRecursos.EspecialidadesEExames),
+        ("configuracao/cadastros", CatalogoDeRecursos.Cadastros),
+        ("configuracao/integracoes", CatalogoDeRecursos.Integracoes),
+        ("configuracao/importar", CatalogoDeRecursos.ImportarPlanilhas),
+        ("configuracao/exportar", CatalogoDeRecursos.ExportarOsDados),
+        ("recepcao/crm", CatalogoDeRecursos.Crm),
+        ("recepcao/rodada", CatalogoDeRecursos.Crm),
+        ("recepcao/conversas", CatalogoDeRecursos.Crm),
     ];
 
     /// <summary>A chave do recurso da rota (sem barra no começo, com ou sem consulta); nula se a rota não é de recurso.</summary>
@@ -23,6 +72,18 @@ public static class RotasDosRecursos
         var c = caminho.Split('?', '#')[0].Trim('/');
         return Rotas.Where(r => c == r.Rota || c.StartsWith(r.Rota + "/", StringComparison.Ordinal))
             .OrderByDescending(r => r.Rota.Length).Select(r => r.Chave).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Com o chat da equipe ligado (dono, 21/11/2026), "Recados" sai do menu: a conversa da equipe vai para o chat, e a tela fica
+    /// com o que pedem à pessoa (de quem ligou, documentos e retornos), com o nome "Pedidos para você". Desligado, nada muda.
+    /// </summary>
+    public static IReadOnlyList<GrupoDoMenu> ComOChat(IReadOnlyList<GrupoDoMenu> grupos, IReadOnlySet<string> desligados)
+    {
+        ArgumentNullException.ThrowIfNull(grupos);
+        ArgumentNullException.ThrowIfNull(desligados);
+        if (desligados.Contains(CatalogoDeRecursos.ChatDaEquipe)) return grupos;
+        return grupos.Select(g => g with { Itens = g.Itens.Select(i => i.Href == "recados" ? i with { Rotulo = "Pedidos para você", Icone = "arquivo" } : i).ToList() }).ToList();
     }
 
     /// <summary>O menu sem os itens de recurso desligado; módulo que fica sem item que abra some.</summary>

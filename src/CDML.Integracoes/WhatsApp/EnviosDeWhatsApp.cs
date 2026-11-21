@@ -36,6 +36,15 @@ public static class PedidoDaCloudApi
         return Corpo(nomeDoModelo, pedido.Para, pedido.ChaveDeIdempotencia, ModelosDoWhatsApp.Valores(pedido.Convite));
     }
 
+    /// <summary>Um modelo do CRM (nome e idioma do cadastro), com as variáveis nomeadas.</summary>
+    public static JsonObject Corpo(TemplateDoWhatsApp t)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        var corpo = Corpo(t.Nome, t.Para, t.ChaveDeIdempotencia, t.Valores);
+        corpo["template"]!["language"]!["code"] = t.Idioma;
+        return corpo;
+    }
+
     private static JsonObject Corpo(string nomeDoModelo, string para, string chave, IReadOnlyList<(string Nome, string Valor)> valores)
     {
         var parametros = new JsonArray();
@@ -272,6 +281,27 @@ public sealed class WhatsAppPelaCloudApi(IHttpClientFactory fabrica, IOptions<Op
         return EnviarAsync(PedidoDaCloudApi.Problema(pedido), () => PedidoDaCloudApi.Corpo(NomeDoModeloDeRetencao(pedido.Modelo), pedido), ct);
     }
 
+    /// <summary>Texto livre da conversa do CRM (dentro das 24 h). Mesmas três respostas e nunca repete sozinho.</summary>
+    public Task<RespostaDoWhatsApp> EnviarTextoDoCrmAsync(string para, string texto, string chave, CancellationToken ct = default)
+    {
+        var problema = TelefoneCelular.Normalizar(para) != para ? "O número não é um celular brasileiro válido (DDD e 9 dígitos)."
+            : string.IsNullOrWhiteSpace(texto) ? "A mensagem está vazia." : null;
+        return EnviarAsync(problema, () => new JsonObject
+        {
+            ["messaging_product"] = "whatsapp", ["recipient_type"] = "individual", ["to"] = "+" + para, ["type"] = "text",
+            ["biz_opaque_callback_data"] = chave, ["text"] = new JsonObject { ["preview_url"] = false, ["body"] = texto },
+        }, ct);
+    }
+
+    /// <summary>Um modelo do CRM (TemplatesDoCrm). Mesmas três respostas e nunca repete sozinho.</summary>
+    public Task<RespostaDoWhatsApp> EnviarTemplateAsync(TemplateDoWhatsApp t, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        var problema = TelefoneCelular.Normalizar(t.Para) != t.Para ? "O número não é um celular brasileiro válido (DDD e 9 dígitos)."
+            : string.IsNullOrWhiteSpace(t.ChaveDeIdempotencia) ? "Falta a chave de idempotência da mensagem." : null;
+        return EnviarAsync(problema, () => PedidoDaCloudApi.Corpo(t), ct);
+    }
+
     private Task<RespostaDoWhatsApp> EnviarAsync(FinalidadeDaMensagem finalidade, PedidoDeWhatsApp pedido, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(pedido);
@@ -363,3 +393,39 @@ public sealed class WhatsAppPelaCloudApi(IHttpClientFactory fabrica, IOptions<Op
             $"código {codigoDaMeta}: {frase ?? (detalhe ?? mensagem ?? "sem detalhe").Trim()}");
     }
 }
+
+/// <summary>
+/// Os modelos do CRM pela Cloud API oficial. Só envia de verdade com WhatsApp__Modo=CloudApi, WhatsApp__Token e
+/// WhatsApp__NumeroId; sem isso responde "não configurado" e quem chama marca o envio como simulado. Nada mais a ligar.
+/// </summary>
+public sealed class TemplatesDoCrm(IOptions<OpcoesDoWhatsApp> opcoes, IServiceProvider servicos) : IEnvioDeTemplateDoWhatsApp
+{
+    private readonly OpcoesDoWhatsApp _opcoes = opcoes.Value;
+
+    public bool Real => _opcoes.Modo == ModoDoEnvioDeWhatsApp.CloudApi && OpcoesDoWhatsApp.Limpo(_opcoes.Token) is not null && OpcoesDoWhatsApp.Limpo(_opcoes.NumeroId) is not null;
+
+    public IReadOnlyList<string> Pendencias => _opcoes.Modo == ModoDoEnvioDeWhatsApp.CloudApi
+        ? _opcoes.Pendencias()
+        : ["O envio pela API oficial da Meta não está ligado neste servidor (WhatsApp__Modo=CloudApi, com o token e o id do número no cofre do servidor)."];
+
+    public Task<RespostaDoWhatsApp> EnviarAsync(TemplateDoWhatsApp modelo, CancellationToken ct = default)
+    {
+        if (!Real || servicos.GetService(typeof(IEnvioDeWhatsApp)) is not WhatsAppPelaCloudApi cloud)
+        {
+            return Task.FromResult(new RespostaDoWhatsApp(DesfechoExterno.NaoConfigurado, null, "Modo simulado: a API oficial não está configurada."));
+        }
+
+        return cloud.EnviarTemplateAsync(modelo, ct);
+    }
+
+    public Task<RespostaDoWhatsApp> EnviarTextoAsync(string para, string texto, string chaveDeIdempotencia, CancellationToken ct = default)
+    {
+        if (!Real || servicos.GetService(typeof(IEnvioDeWhatsApp)) is not WhatsAppPelaCloudApi cloud)
+        {
+            return Task.FromResult(new RespostaDoWhatsApp(DesfechoExterno.NaoConfigurado, null, "Modo simulado: a API oficial não está configurada."));
+        }
+
+        return cloud.EnviarTextoDoCrmAsync(para, texto, chaveDeIdempotencia, ct);
+    }
+}
+

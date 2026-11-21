@@ -598,6 +598,8 @@ h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
    de erro discreto no título e o horário para o suporte. Carregando: o esqueleto. */
 .vazio, .falha { display: flex; flex-direction: column; justify-content: center; gap: var(--esp-8); min-height: var(--alt-200); padding: var(--esp-24); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
 .vazio { align-items: center; text-align: center; background: var(--cor-superficie); }
+.vazio__icone { display: grid; place-items: center; color: var(--cor-acao-texto); margin-bottom: var(--esp-4); }
+.vazio__icone svg { width: var(--esp-32); height: var(--esp-32); }
 .vazio h2, .falha h2 { font: var(--tipo-nome); }
 .vazio p { max-width: var(--larg-480); color: var(--cor-texto-suave); }
 .vazio .linha, .falha .linha { margin-top: var(--esp-8); }

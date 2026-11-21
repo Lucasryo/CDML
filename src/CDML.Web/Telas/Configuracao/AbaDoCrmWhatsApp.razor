@@ -1,0 +1,318 @@
+@using CDML.Aplicacao.Crm
+@using CDML.Dominio.Crm
+@inject IServicoDoCrmNaTela Servico
+@inject Notificacoes Notificacoes
+@inject ILogger<AbaDoCrmWhatsApp> Log
+@* Integrações › Modelos do WhatsApp (CRM, 21/11/2026): os modelos (templates) que o CRM manda e a fila de saída, com a situação
+   de cada envio. A verdade na tela: enquanto a API oficial não estiver configurada no servidor e o recurso "WhatsApp do CRM"
+   ligado, nada sai, e a faixa no topo diz isso. O reenvio é só de uma pessoa, com motivo (nada se repete sozinho). *@
+
+@if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Os modelos do WhatsApp não foram lidos" Texto="Nada foi alterado. Tente de novo em instantes." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_modo is null || _modelos is null || _envios is null)
+{
+    <p class="so-leitor" role="status">Carregando…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else
+{
+    <div class="pilha g-16" data-crm-whatsapp>
+        @if (_modo.Simulado)
+        {
+            <Aviso Tipo="atencao" data-modo-simulado>
+                <strong>Modo simulado: nada sai até configurar a API oficial.</strong>
+                Os envios ficam marcados como "enviaria", sem mensagem para o paciente.
+                @if (_modo.Pendencias.Count > 0)
+                {
+                    <ul class="lista-simples t-12">@foreach (var p in _modo.Pendencias) {<li>@p</li>}</ul>
+                }
+            </Aviso>
+        }
+        else
+        {
+            <Aviso Tipo="sucesso" data-modo-real>Envio de verdade pela API oficial do WhatsApp: cada envio sai uma vez, e reenviar é só aqui, com motivo.</Aviso>
+        }
+
+        <div class="abas-e-acao">
+            <Abas Itens="Abas()" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Modelos e fila" />
+            @if (_aba == "modelos") {<Botao Tipo="principal" Icone="mais" OnClick="() => AbrirModelo(null)" data-acao="novo-modelo">Novo modelo</Botao>}
+        </div>
+
+        @if (_aba == "modelos")
+        {
+            @if (FaltamSugeridos)
+            {
+                <Aviso Tipo="info" data-sugeridos>
+                    <ChildContent>Faltam os modelos do convite de retorno e do convite para voltar. A confirmação da consulta sai pelo WhatsApp da agenda.</ChildContent>
+                    <Acao><Botao Compacto="true" OnClick="CriarSugeridosAsync" RotuloAoGravar="Criando…" data-acao="criar-sugeridos">Criar com o texto sugerido</Botao></Acao>
+                </Aviso>
+            }
+
+            @if (_modelos.Count == 0)
+            {
+                <EstadoVazio Titulo="Nenhum modelo cadastrado" Texto="Cadastre aqui o modelo com o mesmo nome que tem na Meta. O CRM só manda modelos daqui." />
+            }
+            else
+            {
+                <div class="tabela-rolagem cartao">
+                    <table class="tabela" data-modelos>
+                        <caption class="so-leitor">Modelos do WhatsApp do CRM</caption>
+                        <thead><tr><th scope="col">Nome na Meta</th><th scope="col">Para que serve</th><th scope="col">Categoria</th><th scope="col">Variáveis</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var m in _modelos)
+                            {
+                                <tr data-modelo="@m.Nome">
+                                    <td><span class="forte">@m.Nome</span><span class="t-12 suave"> · @m.Idioma</span></td>
+                                    <td>@Rotulo(m.Finalidade)</td>
+                                    <td><Selo Texto="@(m.Categoria == CategoriaDoModeloDoCrm.Utilidade ? "Utilidade" : "Marketing")" Tipo="@(m.Categoria == CategoriaDoModeloDoCrm.Marketing ? "atencao" : "")" /></td>
+                                    <td class="t-12">@(m.Variaveis.Count == 0 ? "—" : string.Join(", ", m.Variaveis))</td>
+                                    <td>@* Regra da Meta: o modelo só sai depois de aprovado por ela. Sem a API ligada o sistema não sabe a aprovação: diz que aguarda. *@
+                                        @if (m.Ativo && _modo.Simulado) {<Selo Texto="Aguardando aprovação da Meta" Tipo="atencao" data-aprovacao="aguardando" />}
+                                        else {<Selo Texto="@(m.Ativo ? "Ativo" : "Desativado")" Tipo="@(m.Ativo ? "sucesso" : "contorno")" />}</td>
+                                    <td class="acao-na-linha">
+                                        <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirModelo(m)" RotuloAcessivel="@($"Editar o modelo {m.Nome}")" data-acao="editar-modelo">Editar</Botao>
+                                        <Botao Tipo="texto" Compacto="true" OnClick="() => AlternarAtivoAsync(m)" RotuloAcessivel="@($"{(m.Ativo ? "Desativar" : "Ativar")} o modelo {m.Nome}")" data-acao="alternar-modelo">@(m.Ativo ? "Desativar" : "Ativar")</Botao>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+        else if (_envios.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum envio ainda" Texto="Os envios do CRM (convites de retorno, para voltar e as respostas da conversa) aparecem aqui, com a situação de cada um." />
+        }
+        else
+        {
+            <div class="tabela-rolagem cartao">
+                <table class="tabela" data-fila-do-crm>
+                    <caption class="so-leitor">Fila de saída do WhatsApp do CRM, do mais novo ao mais antigo</caption>
+                    <thead><tr><th scope="col" class="num">Quando</th><th scope="col">Para</th><th scope="col">Modelo</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var e in _envios)
+                        {
+                            <tr data-envio="@e.Situacao">
+                                <td class="num">@Formato.DataHora(e.EnfileiradoEm)</td>
+                                <td class="num">@e.ParaMascarado</td>
+                                <td>@e.Modelo</td>
+                                <td>
+                                    <span class="etapa-na-linha"><Passos Feitos="Feitos(e)" Total="4" />
+                                        <Selo Texto="@Situacao(e)" Tipo="@Tom(e)" /></span>
+                                    @if (e.Motivo is { } motivo && (e.Situacao == SituacaoDoEnvioDoCrm.Falhou || e.Incerto)) {<p class="t-12 suave">@motivo</p>}
+                                </td>
+                                <td class="acao-na-linha">
+                                    @if (e.Situacao == SituacaoDoEnvioDoCrm.Falhou || e.Incerto)
+                                    {
+                                        <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReenvio(e)" RotuloAcessivel="@($"Reenviar a mensagem para {e.ParaMascarado}")" data-acao="reenviar">Reenviar…</Botao>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="modelo-crm" Tipo="modal modal--acao modal--detalhe"
+           Titulo="@(_form?.Id is null ? "Novo modelo do WhatsApp" : "Editar o modelo")" Subtitulo="O nome e o texto iguais aos cadastrados na Meta. Variáveis só da lista de variáveis.">
+    <Miniatura><Icone Nome="arquivo" /></Miniatura>
+    <ChildContent>
+        @if (_form is { } f)
+        {
+            @if (_rForm is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <div class="detalhe-grande__colunas">
+                <div class="detalhe-grande__bloco pilha g-16">
+                    <div class="grade grade--2">
+                        <CampoTexto Rotulo="Nome na Meta" Id="mc-nome" @bind-Valor="f.Nome" Maximo="@ModeloDeWhatsAppDoCrm.NomeMaximo" Erro="@_rForm?.Erro("Nome")" Exemplo="crm_convite_de_retorno" data-foco />
+                        <CampoTexto Rotulo="Idioma" Id="mc-idioma" @bind-Valor="f.Idioma" Maximo="10" Erro="@_rForm?.Erro("Idioma")" />
+                    </div>
+                    <CampoSegmentado Rotulo="Para que serve" Id="mc-finalidade" Opcoes="Finalidades" Valor="@f.Finalidade" ValorChanged="v => f.Finalidade = v" Erro="@_rForm?.Erro("Finalidade")" />
+                    <CampoSegmentado Rotulo="Categoria na Meta" Id="mc-categoria" Opcoes="Categorias" Valor="@f.Categoria" ValorChanged="v => f.Categoria = v" Erro="@_rForm?.Erro("Categoria")"
+                                     Dica="Utilidade: ligado ao horário do paciente. Marketing: relacionamento; custa mais e pede o aceite do paciente." />
+                    <div class="campo@(_rForm?.Erro("Corpo") is not null ? " campo--erro" : "")">
+                        <label class="rotulo" for="mc-corpo">Texto do modelo</label>
+                        <textarea class="entrada" id="mc-corpo" rows="5" maxlength="@ModeloDeWhatsAppDoCrm.CorpoMaximo" value="@f.Corpo" @oninput="e => f.Corpo = e.Value?.ToString()"
+                                  aria-describedby="mc-corpo-dica@(_rForm?.Erro("Corpo") is not null ? " mc-corpo-erro" : "")"></textarea>
+                        @if (_rForm?.Erro("Corpo") is { } ec) {<p class="erro-msg" id="mc-corpo-erro"><Icone Nome="erro" /><span>@ec</span></p>}
+                        <p class="dica" id="mc-corpo-dica">Use as variáveis entre chaves duplas, como {{primeiro_nome}}.</p>
+                    </div>
+                    <CampoTexto Rotulo="Botões de resposta" Id="mc-botoes" @bind-Valor="f.Botoes" Opcional="true" Erro="@_rForm?.Erro("Botoes")"
+                                Dica="Até 3, separados por |. Ex.: Quero marcar|Agora não|Parar de receber" />
+                </div>
+                <div class="detalhe-grande__bloco pilha g-16">
+                    <section class="pilha g-8" aria-labelledby="mc-variaveis">
+                        <h3 class="rotulo" id="mc-variaveis">Variáveis que o sistema preenche</h3>
+                        <dl class="dados dados--compactos">
+                            @foreach (var (nome, descricao) in ModeloDeWhatsAppDoCrm.VariaveisPermitidas) {<dt class="num">@("{{" + nome + "}}")</dt><dd>@descricao</dd>}
+                        </dl>
+                    </section>
+                    <section class="pilha g-8" aria-labelledby="mc-previa" data-previa-do-modelo>
+                        <h3 class="rotulo" id="mc-previa">Como o paciente lê (exemplo fictício)</h3>
+                        <p class="cartao t-14">@Servico.Previa(f.Corpo ?? string.Empty)</p>
+                        @if (!string.IsNullOrWhiteSpace(f.Botoes)) {<p class="linha linha--quebra g-8">@foreach (var b in f.Botoes.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)) {<Selo Texto="@b" Tipo="contorno" />}</p>}
+                    </section>
+                </div>
+            </div>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _form = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarModeloAsync" RotuloAoGravar="Salvando…" data-acao="salvar-modelo">Salvar o modelo</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_reenvio is not null" OnFechar="() => _reenvio = null" Id="reenvio-crm" Tipo="modal modal--dialogo" Titulo="Reenviar a mensagem?"
+           Subtitulo="@(_reenvio is { } re ? $"{re.Modelo} para {re.ParaMascarado}. Só reenvie se o paciente não recebeu: a primeira pode ter saído." : null)">
+    <ChildContent>
+        @if (_rReenvio is { Ok: false, Erros.Count: 0 } rr) {<Aviso Tipo="erro" data-recusa>@rr.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="mc-motivo" @bind-Valor="_motivo" Maximo="300" Erro="@_rReenvio?.Erro("Motivo")" Exemplo="O paciente disse que não recebeu" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _reenvio = null">Voltar</Botao><Botao Tipo="principal" OnClick="ReenviarAsync" RotuloAoGravar="Reenviando…" data-acao="confirmar-reenvio">Reenviar</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private sealed class FormularioDoModelo
+    {
+        public Guid? Id { get; init; }
+        public string? Nome { get; set; }
+        public string? Idioma { get; set; } = "pt_BR";
+        public string? Finalidade { get; set; } = nameof(FinalidadeDoModeloDoCrm.Retorno);
+        public string? Categoria { get; set; } = nameof(CategoriaDoModeloDoCrm.Marketing);
+        public string? Corpo { get; set; }
+        public string? Botoes { get; set; }
+    }
+
+    private static readonly IReadOnlyList<Opcao> Finalidades =
+        // A confirmação e o lembrete da consulta não estão aqui: saem pelo WhatsApp da agenda (Integrações › WhatsApp), uma verdade só.
+        [new(nameof(FinalidadeDoModeloDoCrm.Retorno), "Retorno"), new(nameof(FinalidadeDoModeloDoCrm.Reativacao), "Reativação"),
+         new(nameof(FinalidadeDoModeloDoCrm.Outro), "Outro aviso")];
+
+    private static readonly IReadOnlyList<Opcao> Categorias =
+        [new(nameof(CategoriaDoModeloDoCrm.Utilidade), "Utilidade"), new(nameof(CategoriaDoModeloDoCrm.Marketing), "Marketing")];
+
+    private ModoDoCrm? _modo;
+    private IReadOnlyList<ModeloDoCrmNaTela>? _modelos;
+    private IReadOnlyList<EnvioDoCrmNaTela>? _envios;
+    private bool _falhou;
+    private string _aba = "modelos";
+    private FormularioDoModelo? _form;
+    private ResultadoDaAcao? _rForm, _rReenvio;
+    private EnvioDoCrmNaTela? _reenvio;
+    private string? _motivo;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        try
+        {
+            _modo = await Servico.ModoAsync();
+            _modelos = await Servico.ModelosAsync();
+            _envios = await Servico.EnviosAsync();
+            _falhou = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "WhatsApp do CRM: leitura falhou");
+            _falhou = true;
+        }
+    }
+
+    private IReadOnlyList<Aba> Abas() => [new("modelos", "Modelos", _modelos?.Count), new("fila", "Fila de saída", _envios?.Count)];
+
+    private bool FaltamSugeridos => _modelos is { } ms && ServicoDoWhatsAppDoCrm.Sugeridos.Any(s => ms.All(m => m.Nome != s.Nome));
+
+    private static string Rotulo(FinalidadeDoModeloDoCrm f) => f switch
+    {
+        FinalidadeDoModeloDoCrm.ConfirmacaoDeConsulta => "Confirmação de consulta",
+        FinalidadeDoModeloDoCrm.LembreteDeConsulta => "Lembrete de consulta",
+        FinalidadeDoModeloDoCrm.Retorno => "Retorno",
+        FinalidadeDoModeloDoCrm.Reativacao => "Reativação",
+        _ => "Outro",
+    };
+
+    /// <summary>A barra de passos: enfileirado, enviado, entregue, lido (respondido acende tudo).</summary>
+    private static int Feitos(EnvioDoCrmNaTela e) => e.Situacao switch
+    {
+        SituacaoDoEnvioDoCrm.Enfileirado or SituacaoDoEnvioDoCrm.Falhou => 1,
+        SituacaoDoEnvioDoCrm.Enviado => 2,
+        SituacaoDoEnvioDoCrm.Entregue => 3,
+        _ => 4,
+    };
+
+    private static string Situacao(EnvioDoCrmNaTela e) => e switch
+    {
+        { Incerto: true } => "Sem resposta da Meta",
+        { Situacao: SituacaoDoEnvioDoCrm.Enviado, Simulado: true } => "Enviaria (simulado)",
+        { Situacao: SituacaoDoEnvioDoCrm.Respondido, Intencao: IntencaoDaResposta.Confirmou } => "Confirmou",
+        { Situacao: SituacaoDoEnvioDoCrm.Respondido, Intencao: IntencaoDaResposta.Remarcar } => "Pediu para remarcar",
+        { Situacao: SituacaoDoEnvioDoCrm.Respondido, Intencao: IntencaoDaResposta.Cancelar } => "Pediu para cancelar",
+        { Situacao: SituacaoDoEnvioDoCrm.Respondido } => "Respondeu",
+        { Situacao: SituacaoDoEnvioDoCrm.Enfileirado } => "Na fila",
+        { Situacao: SituacaoDoEnvioDoCrm.Enviado } => "Enviado",
+        { Situacao: SituacaoDoEnvioDoCrm.Entregue } => "Entregue",
+        { Situacao: SituacaoDoEnvioDoCrm.Lido } => "Lido",
+        _ => "Falhou",
+    };
+
+    private static string Tom(EnvioDoCrmNaTela e) => e switch
+    {
+        { Situacao: SituacaoDoEnvioDoCrm.Falhou } => "erro",
+        { Incerto: true } => "atencao",
+        { Simulado: true } => "contorno",
+        { Situacao: SituacaoDoEnvioDoCrm.Respondido, Intencao: not IntencaoDaResposta.Confirmou } => "atencao",
+        { Situacao: SituacaoDoEnvioDoCrm.Respondido or SituacaoDoEnvioDoCrm.Lido or SituacaoDoEnvioDoCrm.Entregue } => "sucesso",
+        _ => "",
+    };
+
+    private void AbrirModelo(ModeloDoCrmNaTela? m)
+    {
+        _rForm = null;
+        _form = m is null ? new FormularioDoModelo()
+            : new FormularioDoModelo { Id = m.Id, Nome = m.Nome, Idioma = m.Idioma, Finalidade = m.Finalidade.ToString(), Categoria = m.Categoria.ToString(), Corpo = m.Corpo,
+                Botoes = string.Join('|', m.Botoes) };
+    }
+
+    private async Task SalvarModeloAsync()
+    {
+        if (_form is not { } f) return;
+        var informado = new ModeloDoCrmInformado(f.Nome ?? string.Empty, f.Idioma ?? string.Empty,
+            Enum.TryParse<CategoriaDoModeloDoCrm>(f.Categoria, out var c) ? c : 0, Enum.TryParse<FinalidadeDoModeloDoCrm>(f.Finalidade, out var fi) ? fi : 0,
+            f.Corpo ?? string.Empty, f.Botoes);
+        _rForm = CDML.Web.Ligacoes.Traducao.Acao(await Servico.SalvarModeloAsync(f.Id, informado), "Modelo salvo. Cadastre o mesmo nome e texto na Meta.");
+        if (!_rForm.Ok) return;
+        Notificacoes.Sucesso(_rForm.Mensagem);
+        _form = null;
+        await CarregarAsync();
+    }
+
+    private async Task AlternarAtivoAsync(ModeloDoCrmNaTela m)
+    {
+        var r = CDML.Web.Ligacoes.Traducao.Acao(await Servico.DefinirAtivoAsync(m.Id, !m.Ativo), m.Ativo ? $"Modelo {m.Nome} desativado." : $"Modelo {m.Nome} ativado.");
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    private async Task CriarSugeridosAsync()
+    {
+        var r = await Servico.CriarModelosSugeridosAsync();
+        if (r.Sucesso) Notificacoes.Sucesso(r.Valor == 1 ? "1 modelo criado com o texto sugerido." : $"{r.Valor} modelos criados com o texto sugerido.");
+        else Notificacoes.Erro(r.Mensagem ?? "Os modelos não foram criados.");
+        await CarregarAsync();
+    }
+
+    private void AbrirReenvio(EnvioDoCrmNaTela e) => (_reenvio, _motivo, _rReenvio) = (e, null, null);
+
+    private async Task ReenviarAsync()
+    {
+        if (_reenvio is not { } e) return;
+        _rReenvio = CDML.Web.Ligacoes.Traducao.Acao(await Servico.ReenviarAsync(e.Id, _motivo ?? string.Empty), "Reenvio feito. O motivo ficou na trilha.");
+        if (!_rReenvio.Ok) return;
+        Notificacoes.Sucesso(_rReenvio.Mensagem);
+        _reenvio = null;
+        await CarregarAsync();
+    }
+}

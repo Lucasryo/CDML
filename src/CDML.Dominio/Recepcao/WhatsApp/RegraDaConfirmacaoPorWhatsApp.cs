@@ -71,6 +71,33 @@ public static class RegraDaConfirmacaoPorWhatsApp
         _ => "Recebe",
     };
 
+    /// <summary>As horas de antecedência que a clínica pode escolher (dono, 21/11: "24h antes, configurável").</summary>
+    public const int AntecedenciaMinima = 2;
+
+    public const int AntecedenciaMaxima = 72;
+
+    /// <summary>
+    /// Pela antecedência (a clínica escolhe "N horas antes"): sai quando faltam N horas ou menos para o horário, e ainda não passou.
+    /// Respeita o horário de mandar mensagem (7h às 20h): fora dele espera a manhã seguinte, nunca à noite. Nunca reenvia (a chave).
+    /// </summary>
+    public static bool NaAntecedencia(DateTime agoraNaClinica, DateOnly data, TimeOnly inicio, int horas)
+    {
+        if (!NoHorarioDeMensagem(TimeOnly.FromDateTime(agoraNaClinica))) return false;
+        var consulta = data.ToDateTime(inicio);
+        return consulta > agoraNaClinica && consulta - agoraNaClinica <= TimeSpan.FromHours(horas);
+    }
+
+    /// <summary>Ninguém recebe mensagem da clínica antes das 7h nem depois das 20h.</summary>
+    public static bool NoHorarioDeMensagem(TimeOnly agora) => agora >= HoraMaisCedo && agora < HoraLimite;
+
+    public static void ConferirAntecedencia(int? horas)
+    {
+        if (horas is { } h && (h < AntecedenciaMinima || h > AntecedenciaMaxima))
+        {
+            throw new RegraVioladaException($"Escolha entre {AntecedenciaMinima} e {AntecedenciaMaxima} horas antes da consulta.", "horasDeAntecedencia");
+        }
+    }
+
     /// <summary>A chave do envio: o agendamento E o horário. Remarcar gera outra chave (confirmação nova do horário novo).</summary>
     public static string Chave(Guid agendamentoId, DateOnly data, TimeOnly hora) =>
         string.Create(CultureInfo.InvariantCulture, $"conf-{agendamentoId:N}-{data:yyyyMMdd}{hora:HHmm}");
@@ -116,9 +143,24 @@ public sealed class ConfiguracaoDoWhatsApp
     /// <summary>A oferta de vaga da lista de espera por WhatsApp.</summary>
     public bool OfertaDeVagaLigada { get; private set; }
 
+    /// <summary>
+    /// Confirmação "N horas antes" da consulta (dono, 21/11/2026: "24h antes, a clínica define quantas horas"). Nula: o jeito de
+    /// antes (no dia útil anterior, a partir da <see cref="HoraDaConfirmacao"/>).
+    /// </summary>
+    public int? HorasDeAntecedencia { get; private set; }
+
     public DateTimeOffset? AlteradaEm { get; private set; }
 
     public string AlteradaPorNome { get; private set; }
+
+    public void DefinirAntecedencia(int? horas, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        RegraDaConfirmacaoPorWhatsApp.ConferirAntecedencia(horas);
+        HorasDeAntecedencia = horas;
+        AlteradaEm = agora;
+        AlteradaPorNome = autor.Nome;
+    }
 
     public static ConfiguracaoDoWhatsApp Padrao() => new() { Id = IdUnico, HoraDaConfirmacao = new TimeOnly(10, 0) };
 

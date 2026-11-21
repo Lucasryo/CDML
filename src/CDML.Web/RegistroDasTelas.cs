@@ -76,12 +76,16 @@ public static class RegistroDasTelas
         Ligar<IPendenciasNaTela, Ligacoes.PendenciasSobreOMotor>(servicos);
         Ligar<IMesaNaTela, Ligacoes.MesaSobreOMotor>(servicos);
         Ligar<IRetencaoNaTela, Ligacoes.RetencaoSobreOMotor>(servicos);
+        Ligar<ICrmNaTela, Ligacoes.CrmSobreOMotor>(servicos);
         Ligar<ITermoEDocumentosNaTela, Ligacoes.TermoEDocumentosSobreOMotor>(servicos);
         Ligar<IFaltasNaTela, Ligacoes.FaltasSobreOMotor>(servicos);
         Ligar<IReciboAnualNaTela, Ligacoes.ReciboAnualSobreOMotor>(servicos);
         Ligar<IVisaoDoConsultorioNaTela, Ligacoes.VisaoDoConsultorioSobreOMotor>(servicos);
         Ligar<IAcessoDoPortalNaTela, Ligacoes.AcessoDoPortalSobreOMotor>(servicos);
         Ligar<IRecadosInternosNaTela, Ligacoes.RecadosInternosSobreOMotor>(servicos);
+        // O chat da equipe (dono, 21/11/2026): um canal de aviso por servidor; a tela relê no próprio circuito.
+        servicos.TryAddSingleton<Moldura.CanalDoChat>();
+        Ligar<IChatNaTela, Ligacoes.ChatSobreOMotor>(servicos);
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
         Ligar<IDmedNaTela, Ligacoes.DmedSobreOMotor>(servicos);
         Ligar<IExportacaoNaTela, Ligacoes.ExportacaoSobreOMotor>(servicos);
@@ -187,6 +191,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IPendenciasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pendencias(sp));
         servicos.AddScoped<IMesaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Mesa(sp));
         servicos.AddScoped<IRetencaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Retencao(sp));
+        servicos.AddScoped<ICrmNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Crm(sp));
         servicos.AddScoped<ITermoEDocumentosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TermoEDocumentos(sp));
         servicos.AddScoped<IEspecialidadesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Especialidades(sp));
         servicos.AddScoped<IFaltasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Faltas(sp));
@@ -196,6 +201,7 @@ public static class RegistroDasTelas
         // O portal do paciente na prévia: o mesmo serviço, sobre os dados fictícios da recepção (quem ganhou acesso na prévia entra).
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PortalDoPaciente(sp));
         servicos.AddScoped<IRecadosInternosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().RecadosInternos(sp));
+        servicos.AddScoped<IChatNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Chat(sp));
         // O consultório na prévia: a fila e os atos passam pela recepção da prévia; o prontuário fica em memória.
         servicos.AddSingleton<ConsultorioDaPrevia>();
         servicos.AddScoped<IConsultorioNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Servico(sp));
@@ -204,6 +210,10 @@ public static class RegistroDasTelas
         servicos.AddScoped<IExportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Exportacao(sp));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IServicoDeRecursos>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Recursos(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IAdministracaoDeRecursos>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Recursos(sp)));
+        // O WhatsApp do CRM na prévia: o serviço de verdade sobre os dados fictícios, sempre em modo simulado.
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IServicoDoCrmNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IConversasDoCrm>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IEnvioDeMensagemDoCrm>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
         servicos.AddScoped<IDadosDoPacienteNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DadosDoPaciente(sp));
         servicos.AddSingleton<ConsultorioV8DaPrevia>();
         servicos.AddScoped<IConsultorioV8NaTela>(sp => sp.GetRequiredService<ConsultorioV8DaPrevia>().Servico(sp));

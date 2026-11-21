@@ -1,0 +1,423 @@
+@* O chat da equipe (dono, 21/11/2026: no lugar dos Recados; guia do Design, madrugada de 21/11). O ícone fica ao lado do sino,
+   com o mesmo botão e o mesmo contador (não lidas); o painel cai dele no computador (400 de largura) e é tela cheia no celular.
+   Conversa privada e em grupo, só da equipe (nada de paciente). Tempo real: quem envia avisa pelo CanalDoChat; aqui se relê no
+   próprio circuito (InvokeAsync), com um escopo por chamada. As regras moram no ServicoDoChat. *@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Equipe
+@implements IDisposable
+@inject IChatNaTela Chat
+@inject CanalDoChat Canal
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject IJSRuntime JS
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<ChatDaEquipe> Log
+
+<div class="@Classes">
+    <Dica Texto="Chat da equipe" Id="@($"{Prefixo}-dica")">
+        <button type="button" class="botao botao--icone botao--compacto central__sino chat__abrir" aria-label="@RotuloDoBotao" aria-describedby="@($"{Prefixo}-dica")"
+                aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" @onclick="AlternarAsync" data-chat-abrir>
+            <Icone Nome="chat" Cheio="_aberto" Classe="@(NoCelular ? "icone--24" : null)" />
+            @if (_naoLidas > 0) {<span @key="_naoLidas" class="central__conta" aria-hidden="true" data-chat-contador data-subiu="@(_subiu ? "sim" : null)">@(_naoLidas > 9 ? "9+" : _naoLidas.ToString(Formato.PtBr))</span>}
+        </button>
+    </Dica>
+</div>
+
+@* O painel (Design, chat-da-equipe.md): Flutuante grande; em 1024+ duas colunas (conversas à esquerda, a conversa à direita);
+   até 1023, tela cheia e uma coisa por vez (data-chat-tela diz qual). *@
+<Flutuante Aberto="_aberto" OnFechar="FecharAsync" Id="@Prefixo" Tipo="modal modal--acao modal--detalhe chat__janela" Titulo="Chat da equipe"
+           Subtitulo="Conversa da equipe. Paciente não entra aqui." Atributos="@(new Dictionary<string, object> { ["data-chat"] = string.Empty })">
+    <Miniatura><Icone Nome="chat" Cheio="true" /></Miniatura>
+    <ChildContent>
+        <div class="chat__colunas" data-chat-tela="@(_aberta is not null || _modo == Modo.Nova ? "conversa" : "lista")">
+            <section class="chat__lado" aria-label="Conversas">@Lista()</section>
+            <section class="chat__principal" aria-label="@(_aberta?.Conversa.Titulo ?? (_modo == Modo.Nova ? "Nova conversa" : "Conversa"))">
+                @if (_aberta is { } a)
+                {
+                    @ConversaNaTela(a)
+                }
+                else if (_modo == Modo.Nova)
+                {
+                    @Nova()
+                }
+                else
+                {
+                    <div class="chat__corpo chat__nada"><EstadoVazio Icone="chat" Titulo="Escolha uma conversa" Texto="Ou comece uma nova: com uma pessoa da equipe ou em grupo." /></div>
+                }
+            </section>
+        </div>
+    </ChildContent>
+</Flutuante>
+
+@code {
+    private enum Modo { Lista, Nova }
+
+    /// <summary>Com a sidebar recolhida: o ícone no trilho.</summary>
+    [Parameter] public bool NoTrilho { get; set; }
+
+    /// <summary>Na barra do celular (abaixo de 1024): ícone de 24.</summary>
+    [Parameter] public bool NoCelular { get; set; }
+
+    private string Prefixo => NoCelular ? "chat-celular" : NoTrilho ? "chat-trilho" : "chat";
+    private string Classes => NoTrilho ? "central central--trilho chat" : NoCelular ? "chat chat--celular" : "central chat";
+    private string RotuloDoBotao => _naoLidas == 0 ? "Chat da equipe" : $"Chat, {Formato.Quantos(_naoLidas, "não lida", "não lidas")}";
+
+    private bool _aberto, _falhou, _enviando;
+    private int _naoLidas;
+    private bool _subiu, _jaLeu;
+    private Modo _modo;
+    private IReadOnlyList<ConversaDoChat>? _conversas;
+    private IReadOnlyList<PessoaDaEquipe>? _pessoas;
+    private ConversaAberta? _aberta;
+    private string _busca = string.Empty;
+    private string? _texto, _naoEnviou, _nomeDoGrupo;
+    private bool _grupo;
+    private readonly HashSet<Guid> _membros = [];
+    private ResultadoDaAcao? _rNova;
+    private bool _ligarEnter;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Canal.Mudou += AoMudar;
+        Canal.Digitando += AoOutroDigitar;
+        await LerContadorAsync();
+    }
+
+    private async Task LerContadorAsync()
+    {
+        // Acabamento (Design, 21/11): o contador pulsa uma vez quando SOBE (chegou mensagem), nunca na primeira leitura nem ao
+        // descer. O @key recria o selo quando o número muda, e o CSS anima só o que tem data-subiu.
+        try { var novo = await Chat.NaoLidasAsync(); _subiu = _jaLeu && novo > _naoLidas; _naoLidas = novo; _jaLeu = true; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Chat: não lidas não lidas"); }
+    }
+
+    private async Task LerConversasAsync()
+    {
+        try { _conversas = await Chat.ConversasAsync(); _falhou = false; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Chat: conversas não lidas"); _falhou = true; }
+    }
+
+    private async Task AlternarAsync()
+    {
+        if (_aberto) { await FecharAsync(); return; }
+        (_aberto, _modo, _aberta, _busca, _conversas) = (true, Modo.Lista, null, string.Empty, null);
+        await LerConversasAsync();
+    }
+
+    private async Task FecharAsync()
+    {
+        (_aberto, _aberta, _modo) = (false, null, Modo.Lista);
+        await LerContadorAsync();
+    }
+
+    private async Task AbrirAsync(Guid conversaId)
+    {
+        try { _aberta = await Chat.AbrirAsync(conversaId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Chat: conversa não aberta"); _aberta = null; _falhou = true; }
+        _ligarEnter = _aberta is { Conversa.SoLeitura: false };
+        await LerContadorAsync();
+    }
+
+    private async Task VoltarAsync()
+    {
+        (_aberta, _modo, _naoEnviou, _rNova) = (null, Modo.Lista, null, null);
+        await LerConversasAsync();
+    }
+
+    private async Task EnviarAsync()
+    {
+        if (_aberta is not { } a || _enviando || string.IsNullOrWhiteSpace(_texto)) return;
+        _enviando = true;
+        var texto = _texto;
+        try
+        {
+            var r = await Chat.EnviarAsync(a.Conversa.Id, texto);
+            if (r.Ok) { (_texto, _naoEnviou) = (null, null); await AbrirAsync(a.Conversa.Id); }
+            else _naoEnviou = r.Erro("Texto") ?? r.Mensagem;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Chat: envio falhou"); _naoEnviou = "Não enviou. Tentar de novo"; }
+        finally { _enviando = false; }
+    }
+
+    private async Task NovaAsync()
+    {
+        (_modo, _aberta, _grupo, _nomeDoGrupo, _rNova) = (Modo.Nova, null, false, null, null);
+        _membros.Clear();
+        if (_pessoas is null)
+        {
+            try { _pessoas = await Chat.PessoasAsync(); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Chat: equipe não lida"); _pessoas = []; _falhou = true; }
+        }
+    }
+
+    private async Task ConversarComAsync(Guid pessoa)
+    {
+        var r = await Chat.ConversaComAsync(pessoa);
+        if (r.Ok && r.Id is { } id) { _modo = Modo.Lista; await AbrirAsync(id); }
+        else _rNova = r;
+    }
+
+    private async Task CriarGrupoAsync()
+    {
+        _rNova = await Chat.CriarGrupoAsync(_nomeDoGrupo, _membros.ToList());
+        if (_rNova.Ok && _rNova.Id is { } id) { _modo = Modo.Lista; await AbrirAsync(id); }
+    }
+
+    /// <summary>Outra pessoa mandou algo numa conversa minha: relê aqui, no meu circuito.</summary>
+    private void AoMudar(Guid conversaId, IReadOnlyCollection<Guid> pessoas)
+    {
+        if (Usuario.Id is not { } eu || !pessoas.Contains(eu)) return;
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                if (_aberto && _aberta?.Conversa.Id == conversaId) { _digitando = null; _marcaDoDigitando++; await AbrirAsync(conversaId); }
+                else if (_aberto && _aberta is null && _modo == Modo.Lista) await LerConversasAsync();
+                await LerContadorAsync();
+                StateHasChanged();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Chat: aviso em tempo real não relido"); }
+        });
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_ligarEnter) return;
+        _ligarEnter = false;
+        try { await JS.InvokeVoidAsync("cdml.enviarComEnter", $"#{Prefixo}-texto"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    public void Dispose()
+    {
+        Canal.Mudou -= AoMudar;
+        Canal.Digitando -= AoOutroDigitar;
+    }
+
+    /// <summary>Quem está digitando na conversa aberta (outra pessoa) e a marca do último aviso (some ~3 s depois).</summary>
+    private string? _digitando;
+    private int _marcaDoDigitando;
+    private DateTimeOffset _ultimoAvisoDeDigitar;
+
+    private void AoDigitar(ChangeEventArgs e)
+    {
+        _texto = e.Value?.ToString();
+        if (_aberta is not { Conversa.SoLeitura: false } a || Usuario.Id is not { } eu || string.IsNullOrWhiteSpace(_texto)) return;
+        var agora = DateTimeOffset.UtcNow;
+        if (agora - _ultimoAvisoDeDigitar < TimeSpan.FromSeconds(2)) return;
+        _ultimoAvisoDeDigitar = agora;
+        Canal.Digitar(a.Conversa.Id, eu, Usuario.Nome);
+    }
+
+    private void AoOutroDigitar(Guid conversaId, Guid usuarioId, string nome)
+    {
+        if (usuarioId == Usuario.Id) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_aberta?.Conversa.Id != conversaId) return;
+            _digitando = nome;
+            var marca = ++_marcaDoDigitando;
+            StateHasChanged();
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            if (marca != _marcaDoDigitando) return;
+            _digitando = null;
+            StateHasChanged();
+        });
+    }
+
+    private static string Iniciais(string nome) => CDML.Web.Design.TitulosDoPopout.Iniciais(nome);
+
+    private static string Hora(DateTimeOffset em) => Formato.Hora(em);
+
+    private static string Dia(DateTimeOffset em, DateOnly hoje)
+    {
+        var d = DateOnly.FromDateTime(Formato.NaClinica(em).DateTime);
+        return d == hoje ? "Hoje" : d == hoje.AddDays(-1) ? "Ontem" : d.ToString("dd/MM", Formato.PtBr);
+    }
+
+    private static string Quando(DateTimeOffset em, DateOnly hoje) =>
+        DateOnly.FromDateTime(Formato.NaClinica(em).DateTime) == hoje ? Hora(em) : Dia(em, hoje);
+
+    private DateOnly Hoje => Relogio.Hoje;
+
+    private RenderFragment Lista() => __builder =>
+    {
+        <div class="chat__busca linha g-8">
+            <span class="cresce"><CampoTexto Rotulo="Buscar conversa" Id="@($"{Prefixo}-busca")" @bind-Valor="_busca" Exemplo="Nome" Classe="campo--compacto" /></span>
+            <Botao Compacto="true" Icone="mais" OnClick="NovaAsync" data-acao="nova-conversa">Nova conversa</Botao>
+        </div>
+        <div class="chat__corpo">
+            @if (_falhou)
+            {
+                <FalhaAoCarregar Titulo="Não consegui ler as conversas" Texto="Nada foi alterado." OnTentarDeNovo="LerConversasAsync" />
+            }
+            else if (_conversas is null)
+            {
+                <p class="so-leitor" role="status">Carregando as conversas…</p>
+                <div class="pilha g-8" data-estado="carregando" data-chat-carregando>@for (var i = 0; i < 6; i++) {<Esqueleto Tamanho="longo" />}</div>
+            }
+            else
+            {
+                var busca = _busca.Trim();
+                var conversas = _conversas.Where(c => busca.Length == 0 || c.Titulo.Contains(busca, StringComparison.CurrentCultureIgnoreCase)
+                    || c.Membros.Any(m => m.Contains(busca, StringComparison.CurrentCultureIgnoreCase))).ToList();
+                if (_conversas.Count == 0)
+                {
+                    <EstadoVazio Icone="chat" Titulo="Nenhuma conversa ainda" Texto="Fale com uma pessoa da equipe ou crie um grupo. Paciente não entra aqui.">
+                        <Acoes><Botao OnClick="NovaAsync" data-acao="nova-conversa-vazio">Nova conversa</Botao></Acoes>
+                    </EstadoVazio>
+                }
+                else if (conversas.Count == 0)
+                {
+                    <p class="t-12 suave" data-chat-sem-achado>Nenhuma conversa com esse nome. <button type="button" class="link" @onclick="NovaAsync">Começar uma nova</button></p>
+                }
+                else
+                {
+                    <ul class="chat__conversas" aria-label="Conversas">
+                        @foreach (var c in conversas)
+                        {
+                            <li @key="c.Id">
+                                <button type="button" class="chat__conversa" @onclick="() => AbrirAsync(c.Id)" aria-current="@(_aberta?.Conversa.Id == c.Id ? "true" : null)" data-conversa="@c.Id" data-nao-lidas="@c.NaoLidas">
+                                    <span class="chat__avatares" aria-hidden="true">
+                                        @if (c.Tipo == TipoDeConversa.Grupo && c.Membros.Count > 1)
+                                        {
+                                            <span class="iniciais">@Iniciais(c.Membros[0])</span><span class="iniciais">@Iniciais(c.Membros[1])</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="iniciais">@Iniciais(c.Titulo)</span>
+                                        }
+                                    </span>
+                                    <span class="chat__conversa-texto">
+                                        <span class="linha g-8"><span class="cresce @(c.NaoLidas > 0 ? "forte" : null)">@c.Titulo</span><span class="@(c.NaoLidas > 0 ? "t-12 num chat__hora--nova" : "t-12 suave num")">@Quando(c.UltimaEm, Hoje)</span></span>
+                                        <span class="t-12 suave chat__ultima">@(c.SoLeitura ? "Só para ler: os recados de antes do chat" : c.Ultima is { } u ? (c.Tipo == TipoDeConversa.Grupo && c.UltimaDe is { } de ? $"{de}: {u}" : u) : "Sem mensagens ainda")</span>
+                                    </span>
+                                    @if (c.NaoLidas > 0) {<Selo Texto="@c.NaoLidas.ToString(Formato.PtBr)" Tipo="info" /><span class="so-leitor">, @Formato.Quantos(c.NaoLidas, "não lida", "não lidas")</span>}
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            }
+        </div>
+    };
+
+    private RenderFragment Nova() => __builder =>
+    {
+        <div class="chat__cab">
+            <Botao Tipo="texto" Icone="esquerda" OnClick="VoltarAsync" data-acao="voltar-conversas">Conversas</Botao>
+            <p class="chat__nome cresce">@(_grupo ? "Novo grupo" : "Nova conversa")</p>
+        </div>
+        <div class="chat__corpo pilha g-16">
+            <div class="linha g-8" role="group" aria-label="Com quem">
+                <button type="button" class="filtro" aria-pressed="@(!_grupo ? "true" : "false")" @onclick="() => _grupo = false" data-chat-tipo="privada">Uma pessoa</button>
+                <button type="button" class="filtro" aria-pressed="@(_grupo ? "true" : "false")" @onclick="() => _grupo = true" data-chat-tipo="grupo">Grupo</button>
+            </div>
+            @if (_rNova is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+            @if (_grupo)
+            {
+                <CampoTexto Rotulo="Nome do grupo" Id="@($"{Prefixo}-grupo")" @bind-Valor="_nomeDoGrupo" Exemplo="Recepção da manhã" Maximo="@CDML.Dominio.Equipe.Conversa.NomeMaximo" Erro="@_rNova?.Erro("Nome")" />
+            }
+            <CampoTexto Rotulo="Buscar na equipe" Id="@($"{Prefixo}-pessoa")" @bind-Valor="_busca" Exemplo="Nome" Classe="campo--compacto" />
+            @if (_pessoas is null)
+            {
+                <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+            }
+            else
+            {
+                var busca = _busca.Trim();
+                var pessoas = _pessoas.Where(p => busca.Length == 0 || p.Nome.Contains(busca, StringComparison.CurrentCultureIgnoreCase)).ToList();
+                @if (_pessoas.Count == 0)
+                {
+                    <EstadoVazio Icone="chat" Titulo="Ninguém mais na equipe" Texto="Quando a gestão cadastrar outras pessoas, elas aparecem aqui." />
+                }
+                else if (pessoas.Count == 0)
+                {
+                    <p class="t-12 suave">Ninguém da equipe com esse nome.</p>
+                }
+                else
+                {
+                    <ul class="chat__conversas" aria-label="A equipe" data-chat-pessoas>
+                        @foreach (var p in pessoas)
+                        {
+                            <li @key="p.UsuarioId">
+                                @if (_grupo)
+                                {
+                                    <label class="chat__conversa chat__pessoa">
+                                        <input type="checkbox" checked="@_membros.Contains(p.UsuarioId)" @onchange="e => { if (e.Value is true) _membros.Add(p.UsuarioId); else _membros.Remove(p.UsuarioId); }" data-membro="@p.Nome" />
+                                        <span class="iniciais" aria-hidden="true">@Iniciais(p.Nome)</span><span class="cresce">@p.Nome</span>
+                                    </label>
+                                }
+                                else
+                                {
+                                    <button type="button" class="chat__conversa" @onclick="() => ConversarComAsync(p.UsuarioId)" data-pessoa="@p.Nome">
+                                        <span class="iniciais" aria-hidden="true">@Iniciais(p.Nome)</span><span class="cresce">@p.Nome</span>
+                                    </button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    @if (_rNova?.Erro("Membros") is { } em) {<p class="campo__erro" role="alert">@em</p>}
+                }
+            }
+        </div>
+        @if (_grupo)
+        {
+            <div class="chat__pe">
+                <Botao Tipo="principal" OnClick="CriarGrupoAsync" RotuloAoGravar="Criando…" data-acao="criar-grupo">@(_membros.Count == 0 ? "Criar grupo" : $"Criar grupo com {Formato.Quantos(_membros.Count + 1, "pessoa", "pessoas")}")</Botao>
+            </div>
+        }
+    };
+
+    private RenderFragment ConversaNaTela(ConversaAberta a) => __builder =>
+    {
+        var c = a.Conversa;
+        <div class="chat__cab">
+            <Botao Tipo="texto" Icone="esquerda" OnClick="VoltarAsync" data-acao="voltar-conversas">Conversas</Botao>
+            <span class="iniciais" aria-hidden="true">@Iniciais(c.Titulo)</span>
+            <span class="chat__titulo cresce">
+                <span class="chat__nome" data-conversa-aberta="@c.Id">@c.Titulo</span>
+                @if (c.Tipo == TipoDeConversa.Grupo && c.Membros.Count > 0) {<span class="t-12 suave">@Formato.Quantos(c.Membros.Count + 1, "pessoa", "pessoas"): você, @string.Join(", ", c.Membros)</span>}
+            </span>
+        </div>
+        <div class="chat__corpo chat__mensagens" role="log" aria-live="polite" aria-label="Mensagens" data-mensagens>
+            @if (a.Mensagens.Count == 0)
+            {
+                <p class="t-12 suave chat__dia" data-chat-sem-mensagens>Nenhuma mensagem ainda. Escreva a primeira.</p>
+            }
+            @{ string? dia = null; string? autorAnterior = null; }
+            @foreach (var m in a.Mensagens)
+            {
+                var d = Dia(m.EnviadaEm, Hoje);
+                if (d != dia) { dia = d; autorAnterior = null; <p class="chat__dia t-12 suave" data-chat-dia>@d</p> }
+                var mostraAutor = c.Tipo == TipoDeConversa.Grupo && !m.Minha && m.Autor != autorAnterior;
+                autorAnterior = m.Autor;
+                <div class="@(m.Minha ? "chat__balao chat__balao--meu entra" : "chat__balao entra")" @key="m.Id" data-mensagem="@(m.Minha ? "minha" : "outra")">
+                    @if (mostraAutor) {<span class="t-12 forte">@m.Autor</span>}
+                    <span class="chat__texto">@m.Texto</span>
+                    <span class="t-12 suave num">@Hora(m.EnviadaEm)@if (m.Minha && !c.SoLeitura) {<span data-lida="@(m.LidaPorTodos ? "sim" : "nao")"> · @(m.LidaPorTodos ? "lida" : "enviada")</span>}</span>
+                </div>
+            }
+        </div>
+        @if (c.SoLeitura)
+        {
+            <p class="t-12 suave chat__pe" data-chat-so-leitura>Os recados de antes do chat ficam aqui só para ler. Para responder, abra uma conversa.</p>
+        }
+        else
+        {
+            @* "Fulano está digitando…": texto parado, sem pontinhos em laço (guia do Design); some sozinho. *@
+            <p class="t-12 suave chat__digitando" aria-live="polite" data-chat-digitando>@if (_digitando is { } quem) {<span class="entra">@quem está digitando…</span>}</p>
+            <form class="chat__pe chat__escrever" @onsubmit="EnviarAsync" @onsubmit:preventDefault data-chat-escrever>
+                @if (_naoEnviou is { } falha)
+                {
+                    <p class="campo__erro chat__falha" role="alert" data-chat-falha>@falha <button type="button" class="link" @onclick="EnviarAsync">Tentar de novo</button></p>
+                }
+                <label class="so-leitor" for="@($"{Prefixo}-texto")">Mensagem para @c.Titulo</label>
+                <textarea class="entrada chat__campo" id="@($"{Prefixo}-texto")" rows="1" maxlength="@MensagemDoChat.TextoMaximo" placeholder="Escreva uma mensagem"
+                          value="@_texto" @oninput="AoDigitar" data-chat-texto></textarea>
+                <Botao Tipo="principal" Enviar="true" Icone="enviar" Gravando="_enviando" RotuloAoGravar="Enviando…" Desabilitado="@string.IsNullOrWhiteSpace(_texto)" data-acao="enviar-mensagem">Enviar</Botao>
+            </form>
+        }
+    };
+}

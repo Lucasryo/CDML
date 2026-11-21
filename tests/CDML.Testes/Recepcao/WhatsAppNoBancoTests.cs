@@ -16,7 +16,7 @@ namespace CDML.Testes.Recepcao;
 /// A confirmação por WhatsApp sobre o motor e um PostgreSQL de verdade, com a porta do WhatsApp de mentira (nenhuma chamada à
 /// Meta). Hoje é quinta, 12/11/2026, 10h: a confirmação de hoje pergunta pelos horários de sexta, 13/11. Dados fictícios.
 /// </summary>
-public class WhatsAppNoBancoTests
+public partial class WhatsAppNoBancoTests
 {
     private static readonly DateOnly Sexta = new(2026, 11, 13);
 

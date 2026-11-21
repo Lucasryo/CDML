@@ -24,6 +24,7 @@
         <a class="barra-movel__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="assinatura" Tamanho="nav" Classe="barra-movel__assinatura" /><Logotipo Tipo="simbolo" Tamanho="nav" Classe="barra-movel__simbolo" /></a>
         @* D023: o título da tela aberta (TituloDaTela), não o da seção do menu; sem título, só a marca. Quebra em duas linhas, não corta. *@
         <span class="barra-movel__titulo" data-titulo-movel>@TituloDaTela.Para(CDML.Web.Moldura.TituloDaTela.Caminho(Nav.Uri))</span>
+        @if (ChatLigado) {<ChatDaEquipe NoCelular="true" />}
         <button type="button" class="barra-movel__busca" aria-label="Buscar ou ir para" @onclick="AbrirComando" data-acao="busca-movel"><Icone Nome="busca" Classe="icone--24" /></button>
     </header>
     @if (_gaveta) {<button type="button" class="veu-da-gaveta" aria-label="Fechar o menu" tabindex="-1" @onclick="FecharGaveta" data-veu-da-gaveta></button>}
@@ -33,7 +34,9 @@
             <a class="nav__marca" href="" aria-label="Centro Médico Lagomar · início" title="Início"><Logotipo Tipo="simbolo" Tamanho="nav" Classe="nav__marca-simbolo" /><Logotipo Tipo="assinatura" Tamanho="nav" Classe="nav__marca-assinatura" /></a>
             @if (!Recolhido) {<CentralDeAvisos />}
         </div>
-        @if (!Recolhido) {@BotaoDeBusca}
+        @* O chat da equipe, com a sidebar aberta: na linha da busca (no alto, ao lado do logo, o sino e o chat não cabem juntos
+           em 240 sem cobrir a marca). Recolhida, fica no trilho, embaixo do sino; no celular, na barra do alto. *@
+        @if (!Recolhido) {<div class="nav__busca-e-chat">@BotaoDeBusca@if (ChatLigado) {<ChatDaEquipe />}</div>}
         <ul class="nav__secoes">
             @foreach (var grupo in _grupos)
             {
@@ -96,6 +99,7 @@
             {
                 @BotaoDeBusca
                 <CentralDeAvisos NoTrilho="true" />
+                @if (ChatLigado) {<ChatDaEquipe NoTrilho="true" />}
             }
             else
             {
@@ -274,7 +278,7 @@
     private void LerMenu(string endereco)
     {
         // Configuração › Recursos: o item de recurso desligado sai do menu (e do Ctrl K e da barra de baixo, que leem daqui).
-        _grupos = RotasDosRecursos.SemDesligados(MenuDoSistema.VisiveisPara(Usuario), _desligados);
+        _grupos = RotasDosRecursos.ComOChat(RotasDosRecursos.SemDesligados(MenuDoSistema.VisiveisPara(Usuario), _desligados), _desligados);
         var caminho = Nav.ToBaseRelativePath(endereco);
         _caminho = caminho;
         var atual = MenuDoSistema.Do(caminho);
@@ -331,6 +335,9 @@
     private string _caminho = string.Empty;
 
     /// <summary>A rota da tela é de um recurso desligado: no lugar da tela, o aviso (sem erro).</summary>
+    /// <summary>O chat da equipe ligado (recurso "chat-da-equipe"): o ícone aparece no alto.</summary>
+    private bool ChatLigado => !_desligados.Contains(CDML.Dominio.Recursos.CatalogoDeRecursos.ChatDaEquipe);
+
     private bool RotaDesligada => RotasDosRecursos.ChaveDa(_caminho) is { } c && _desligados.Contains(c);
 
     private async Task LerRecursosAsync()

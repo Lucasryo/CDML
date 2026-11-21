@@ -22,7 +22,11 @@ public interface IWhatsAppNaTela
 {
     Task<EstadoDoWhatsApp> EstadoAsync(CancellationToken ct = default);
 
-    Task<ResultadoDaAcao> SalvarAsync(bool confirmacaoLigada, TimeOnly? hora, bool ofertaDeVagaLigada, CancellationToken ct = default);
+    Task<ResultadoDaAcao> SalvarAsync(bool confirmacaoLigada, TimeOnly? hora, bool ofertaDeVagaLigada, CancellationToken ct = default) =>
+        SalvarAsync(confirmacaoLigada, hora, ofertaDeVagaLigada, null, ct);
+
+    /// <summary>Com a antecedência: "N horas antes" da consulta (nula: no dia útil anterior, na hora escolhida).</summary>
+    Task<ResultadoDaAcao> SalvarAsync(bool confirmacaoLigada, TimeOnly? hora, bool ofertaDeVagaLigada, int? horasDeAntecedencia, CancellationToken ct = default);
 
     Task<ResultadoDoTesteDoWhatsApp> EnviarTesteAsync(string? numero, CancellationToken ct = default);
 
@@ -38,6 +42,12 @@ public interface IWhatsAppNaTela
     Task<IReadOnlyDictionary<Guid, PedidoAbertoDoHorario>> PedidosAbertosAsync(IReadOnlyCollection<Guid> agendamentos, CancellationToken ct = default);
 
     Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, CancellationToken ct = default);
+
+    /// <summary>"Avisar" / "Lembrar de novo" (Rodada do dia): a confirmação do horário agora, à mão. A frase diz a verdade (enviado, só em arquivo, recusado, não sei).</summary>
+    Task<ResultadoDaAcao> AvisarAgoraAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>Regras da Meta: registra que o paciente aceita mensagens pelo WhatsApp (com a origem), pela recepção.</summary>
+    Task<ResultadoDaAcao> RegistrarConsentimentoAsync(Guid pacienteId, string? origem, CancellationToken ct = default);
 
     Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, FiltroDasConfirmacoes filtro, CancellationToken ct = default);
 

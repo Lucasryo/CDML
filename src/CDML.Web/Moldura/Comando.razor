@@ -76,7 +76,7 @@
             try { desligados = await Recursos.DesligadosAsync(); } catch (Exception ex) { Log.LogWarning(ex, "Ctrl K: leitura dos recursos falhou"); }
 #pragma warning restore CA1031
             if (!Aberto || _tudo.Count > 0) return;
-            _tudo = RotasDosRecursos.SemDesligados(MenuDoSistema.VisiveisPara(Usuario), desligados).SelectMany(g => g.Itens).Where(i => !i.Fase2).Select(i => new Entrada("Ir para", i.Href, i.Rotulo, i.Icone))
+            _tudo = RotasDosRecursos.ComOChat(RotasDosRecursos.SemDesligados(MenuDoSistema.VisiveisPara(Usuario), desligados), desligados).SelectMany(g => g.Itens).Where(i => !i.Fase2).Select(i => new Entrada("Ir para", i.Href, i.Rotulo, i.Icone))
                 .Concat(MenuDoSistema.AcoesPara(Usuario).Select(a => new Entrada("Fazer", a.Href, a.Rotulo, a.Icone))).ToList();
             Filtrar(_termo);
         }
