@@ -464,8 +464,16 @@ public sealed class ServicoDoConsultorio(
                 throw new RegraVioladaException("O atendimento não é deste paciente: recarregue a tela.", "atendimento");
             }
 
+            // Pentest 20/11: só PDF, JPG ou PNG, pela extensão E pelos primeiros bytes; o tipo gravado vem do arquivo, nunca do
+            // que o navegador declarou (ArquivoAceito, a regra única).
+            var (corpo, inicio) = await LerOInicioAsync(conteudo, ct).ConfigureAwait(false);
+            if (ArquivoAceito.Recusa(anexo.NomeOriginal, inicio) is { } recusa)
+            {
+                throw new RegraVioladaException(recusa, "arquivo");
+            }
+
             // O arquivo vai primeiro para a porta de arquivos (que nunca apaga); o registro na ficha é o salvamento do ato.
-            var guardado = await arquivos.GuardarAsync(conteudo, anexo.NomeOriginal, anexo.TipoDeConteudo, ct).ConfigureAwait(false);
+            var guardado = await arquivos.GuardarAsync(corpo, anexo.NomeOriginal, ArquivoAceito.TipoDeConteudo(anexo.NomeOriginal)!, ct).ConfigureAwait(false);
             var a = AnexoDoPaciente.Registrar(anexo.PacienteId, anexo.AtendimentoId, anexo.Tipo, anexo.Descricao, anexo.DataDoDocumento, guardado.Chave,
                 guardado.NomeOriginal, guardado.TipoDeConteudo, guardado.Tamanho, guardado.Sha256, Hoje, Autor, Agora);
             Dados.Adicionar(a);
@@ -473,6 +481,25 @@ public sealed class ServicoDoConsultorio(
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return a.Id;
         }, ct);
+
+    /// <summary>Os primeiros bytes (para conferir o formato) e o arquivo inteiro de novo do começo. O envio da tela não volta atrás
+    /// (não é "seekable"): lido uma vez na memória, até o limite do anexo.</summary>
+    private static async Task<(Stream Corpo, byte[] Inicio)> LerOInicioAsync(Stream conteudo, CancellationToken ct)
+    {
+        var corpo = conteudo;
+        if (!conteudo.CanSeek)
+        {
+            var memoria = new MemoryStream();
+            await conteudo.CopyToAsync(memoria, ct).ConfigureAwait(false);
+            corpo = memoria;
+        }
+
+        corpo.Position = 0;
+        var inicio = new byte[ArquivoAceito.BytesDoInicio];
+        var lidos = await corpo.ReadAtLeastAsync(inicio, inicio.Length, throwOnEndOfStream: false, ct).ConfigureAwait(false);
+        corpo.Position = 0;
+        return (corpo, inicio[..lidos]);
+    }
 
     public Task<Resultado> SalvarResumoClinicoAsync(Guid pacienteId, ResumoClinicoInformado resumo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>

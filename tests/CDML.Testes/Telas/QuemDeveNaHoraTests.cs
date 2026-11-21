@@ -71,4 +71,24 @@ public class QuemDeveNaHoraTests : ContextoDasTelas
         t.Find("#n-quem").GetAttribute("data-valor").Should().Be(novo.Id.ToString());
         Escolhido(t, "#n-origem").Should().Be(nameof(OrigemDoTitulo.Particular));
     }
+
+    [Fact]
+    public void Descricao_longa_com_aspas_e_sinais_grava_e_a_tela_continua_de_pe()
+    {
+        // Pentest 20/11: na produção da v48, a tela caiu depois de lançar uma conta com descrição assim (do lado do navegador; não
+        // reproduz na v49). Este teste prende o que o servidor faz: grava, mostra como texto e a tela segue respondendo.
+        var t = AbrirNova();
+        EscolherNoChip(t, "n-quem", "Ana Paula Ferreira");
+        Esperar(t, () => t.Find("#n-desc").GetAttribute("value") == "Particular · recibo 1204");
+        var descricao = "PENTEST " + new string('x', 180) + " \"aspas\" <b>negrito</b> <img src=x onerror=alert(1)> =1+1";
+        t.Find("#n-desc").Input(descricao);
+        EscolherNoChip(t, "n-cat", "Consultas particulares");
+        t.Find("#n-valor").Change("1,00");
+        NaFila(t, () => t.Find("[data-acao=confirmar-nova]").Click());
+        Esperar(t, () => t.FindAll("#n-quem").Count == 0 || t.FindAll(".erro-msg, [data-recusa]").Count > 0);
+        t.FindAll(".erro-msg, [data-recusa]").Select(e => e.TextContent.Trim()).Should().BeEmpty("a conta grava sem recusa");
+        Esperar(t, () => t.Markup.Contains("PENTEST xxxx", StringComparison.Ordinal));
+        t.FindAll("img[src=x], b").Should().BeEmpty("a descrição sai como texto, nunca como HTML");
+        t.FindAll("[data-acao=nova]").Should().NotBeEmpty("a tela continua de pé e pronta para outra conta");
+    }
 }

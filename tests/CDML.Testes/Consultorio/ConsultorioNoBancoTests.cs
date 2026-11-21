@@ -274,12 +274,37 @@ public partial class ConsultorioNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Anexo_clinico_aceita_so_pdf_jpg_e_png_de_verdade_e_grava_o_tipo_do_arquivo()
+    {
+        // Pentest 20/11: a extensão e os primeiros bytes decidem; o tipo que o navegador declara não vale.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Recepcao(c);
+        AnexoInformado Anexo(string nome, string tipoDeclarado) => new(c.Paciente, null, TipoDeAnexo.Outro, "Arquivo fictício", null, nome, tipoDeclarado);
+
+        var png = await Atos(a).AnexarAsync(Anexo("foto.png", "text/html"), new MemoryStream([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3]));
+        png.Sucesso.Should().BeTrue(png.Mensagem);
+        var jpg = await Atos(a).AnexarAsync(Anexo("foto.JPEG", "image/jpeg"), new MemoryStream([0xFF, 0xD8, 0xFF, 0xE0, 0, 1]));
+        jpg.Sucesso.Should().BeTrue(jpg.Mensagem);
+
+        var html = await Atos(a).AnexarAsync(Anexo("pagina.html", "image/png"), new MemoryStream("<script>alert(1)</script>"u8.ToArray()));
+        (html.Sucesso, html.Campo, html.Mensagem).Should().Be((false, "arquivo", ArquivoAceito.FraseDoFormato));
+        var disfarcado = await Atos(a).AnexarAsync(Anexo("exame.pdf", "application/pdf"), new MemoryStream("<svg onload=alert(1)>"u8.ToArray()));
+        (disfarcado.Sucesso, disfarcado.Campo, disfarcado.Mensagem).Should().Be((false, "arquivo", ArquivoAceito.FraseDoConteudo));
+
+        Dra(c);
+        var tipos = (await Leituras(a).AnexosAsync(c.Paciente)).Select(x => x.Id).ToList();
+        tipos.Should().HaveCount(2, "só o PNG e o JPG entraram");
+        (await Leituras(a).AbrirAnexoAsync(png.Valor))!.TipoDeConteudo.Should().Be("image/png", "o tipo gravado vem do arquivo, não do \"text/html\" declarado");
+    }
+
+    [FatoComBanco]
     public async Task A_recepcao_anexa_o_exame_trazido_mas_so_o_profissional_abre_e_ele_entra_no_historico()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
         Recepcao(c);
-        var conteudo = new MemoryStream("PDF fictício de hemograma"u8.ToArray());
+        var conteudo = new MemoryStream("%PDF-1.4 fictício de hemograma"u8.ToArray());
         var anexo = await Atos(a).AnexarAsync(new AnexoInformado(c.Paciente, null, TipoDeAnexo.ResultadoDeExame, "Hemograma", new DateOnly(2026, 11, 10), "hemograma.pdf", "application/pdf"), conteudo);
         anexo.Sucesso.Should().BeTrue(anexo.Mensagem);
         (await Leituras(a).AnexosAsync(c.Paciente)).Should().BeEmpty("anexar não dá leitura");
@@ -294,7 +319,7 @@ public partial class ConsultorioNoBancoTests
         var aberto = (await Leituras(a).AbrirAnexoAsync(anexo.Valor))!;
         using (var leitor = new StreamReader(aberto.Conteudo))
         {
-            (await leitor.ReadToEndAsync()).Should().Be("PDF fictício de hemograma");
+            (await leitor.ReadToEndAsync()).Should().Be("%PDF-1.4 fictício de hemograma");
         }
 
         (await Leituras(a).HistoricoAsync(c.Paciente))!.Itens.Should().ContainSingle(i => i.Tipo == TipoNoHistorico.Anexo && i.Titulo == "Resultado de exame: Hemograma");
