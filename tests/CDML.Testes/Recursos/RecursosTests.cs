@@ -101,8 +101,8 @@ public class RecursosNoBancoTests
         (await admin.ListarAsync()).Single(r => r.Chave == chave).Excecoes.Should().Be(1, "o perfil Recepção difere do ambiente");
         // O catálogo nasce ligado (o comportamento de hoje não muda), menos o que liga envio externo: o WhatsApp do CRM nasce
         // desligado (21/11/2026), para nada sair ao paciente sem a clínica ligar.
-        CatalogoDeRecursos.Todos.Where(r => r.Chave != CatalogoDeRecursos.CrmWhatsApp).Should().OnlyContain(r => r.LigadoPorPadrao);
-        CatalogoDeRecursos.Achar(CatalogoDeRecursos.CrmWhatsApp)!.LigadoPorPadrao.Should().BeFalse();
+        // Dono (21/11): tudo nasce ligado. O WhatsApp do CRM também; sem a chave da API no servidor, os envios ficam simulados.
+        CatalogoDeRecursos.Todos.Should().OnlyContain(r => r.LigadoPorPadrao);
 
         // Auditoria no mesmo salvamento de cada mudança (quem, de/para): três mudanças gravadas, três registros.
         var auditoria = a.Banco().Set<CDML.Dominio.Financeiro.RegistroDeAuditoria>().Where(r => r.Acao == "recurso.mudou").ToList();

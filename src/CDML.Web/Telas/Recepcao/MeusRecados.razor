@@ -10,7 +10,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<MeusRecados> Log
-@inject IServiceProvider Servicos
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* "Recados" de quem RECEBE (v6): o profissional, o faturamento, o financeiro e a gerência veem só o que é para eles — os recados
    (responder ou "já resolvi") e, para o profissional, os documentos pedidos a ele (marcar pronto) e os retornos que ele pediu
    (para saber se o paciente já marcou). A pergunta é outra que a da recepção ("o que pedem a mim?"), por isso a porta é outra; as
@@ -241,9 +241,9 @@
 
     protected override async Task OnInitializedAsync()
     {
-        if (Servicos.GetService(typeof(CDML.Aplicacao.Recursos.IServicoDeRecursos)) is CDML.Aplicacao.Recursos.IServicoDeRecursos recursos)
+        // O serviço de recursos chega por operação (escopo próprio a cada chamada): pode ler junto das outras leituras desta tela.
         {
-            try { _chat = !(await recursos.DesligadosAsync()).Contains(CDML.Dominio.Recursos.CatalogoDeRecursos.ChatDaEquipe); }
+            try { _chat = !(await Recursos.DesligadosAsync()).Contains(CDML.Dominio.Recursos.CatalogoDeRecursos.ChatDaEquipe); }
 #pragma warning disable CA1031 // sem a leitura, a tela fica como sempre (recados da equipe aqui)
             catch (Exception ex) { Log.LogWarning(ex, "Recados: leitura dos recursos falhou"); }
 #pragma warning restore CA1031
