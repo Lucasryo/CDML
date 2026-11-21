@@ -51,6 +51,9 @@
             <div class="pilha g-16" data-decisao-whatsapp><h3 class="t-14 forte">O que a clínica decide</h3>
                 @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro">@recusa.Mensagem</Aviso>}
                 <label class="marca" for="wa-confirmacao"><input type="checkbox" id="wa-confirmacao" aria-label="Mandar a confirmação no dia útil anterior" checked="@_ligada" @onchange="e => _ligada = e.Value is true" disabled="@(!Pode)" data-confirmacao-ligada />Mandar a confirmação no dia útil anterior</label>
+                @* Dono, 21/11/2026: "24h antes, a clínica define quantas horas". O jeito de antes (dia útil anterior, na hora) continua como opção. *@
+                <CampoSelecao Rotulo="Quando sai a confirmação" Id="wa-antecedencia" Opcoes="Antecedencias" Valor="@_antecedencia" ValorChanged="v => _antecedencia = v"
+                              Erro="@_r?.Erro("Antecedencia")" Dica="Em horas: sai quando faltam essas horas para a consulta, só das 7h às 20h. Nunca reenvia sozinho." Classe="whatsapp-campo" disabled="@(!Pode)" data-antecedencia />
                 <CampoSelecao Rotulo="Hora do envio" Id="wa-hora" Opcoes="Horas" Valor="@_hora" ValorChanged="v => _hora = v" Erro="@_r?.Erro("Hora")"
                               Dica="O que não sair até as 20h não sai mais; o horário continua marcado e o selo na agenda mostra quem não recebeu." Classe="whatsapp-campo" disabled="@(!Pode)" />
                 <label class="marca" for="wa-oferta"><input type="checkbox" id="wa-oferta" aria-label="Oferecer por WhatsApp o horário que abrir a quem está na lista de espera" checked="@_oferta" @onchange="e => _oferta = e.Value is true" disabled="@(!Pode)" data-oferta-ligada />Oferecer por WhatsApp o horário que abrir a quem está na lista de espera</label>
@@ -110,7 +113,13 @@
 
     private readonly Leitura<EstadoDoWhatsApp> _leitura = new();
     private bool _ligada, _oferta;
-    private string? _hora, _numero;
+    private string? _hora, _numero, _antecedencia = "dia-util";
+
+    private static readonly IReadOnlyList<Opcao> Antecedencias =
+    [
+        new("dia-util", "No dia útil anterior, na hora escolhida"),
+        .. new[] { 2, 6, 12, 24, 48, 72 }.Select(h => new Opcao(h.ToString(System.Globalization.CultureInfo.InvariantCulture), $"{h} horas antes da consulta")),
+    ];
     private ResultadoDaAcao? _r;
     private ResultadoDoTesteDoWhatsApp? _rTeste;
 
@@ -124,12 +133,14 @@
         if (_leitura.Dado is { } w)
         {
             (_ligada, _oferta, _hora) = (w.ConfirmacaoLigada, w.OfertaDeVagaLigada, w.HoraDaConfirmacao.ToString("HH\\:mm"));
+            _antecedencia = w.HorasDeAntecedencia is { } horas ? horas.ToString(System.Globalization.CultureInfo.InvariantCulture) : "dia-util";
         }
     }
 
     private async Task SalvarAsync()
     {
-        _r = await Servico.SalvarAsync(_ligada, TimeOnly.TryParse(_hora, out var h) ? h : null, _oferta);
+        _r = await Servico.SalvarAsync(_ligada, TimeOnly.TryParse(_hora, out var h) ? h : null, _oferta,
+            int.TryParse(_antecedencia, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var horas) ? horas : null);
         if (!_r.Ok) return;
         Notificacoes.Sucesso(_r.Mensagem);
         _r = null;

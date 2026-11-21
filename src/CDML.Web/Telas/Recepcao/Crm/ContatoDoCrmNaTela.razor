@@ -1,0 +1,159 @@
+@using CDML.Aplicacao.Crm
+@using CDML.Dominio.Crm
+@using CDML.Dominio.Recepcao
+@using CDML.Web.Telas.Recepcao
+@inject ICrmNaTela Crm
+@inject Notificacoes Notificacoes
+@* O contato do CRM por dentro (o pop-out grande da lista e a aba CRM da ficha): os dados, as consultas com o pedido de
+   confirmação e a resposta, o registro de uma ligação, mensagem ou nota, e a linha do tempo (o padrão das Evoluções). A regra
+   é do núcleo (ServicoDoCrm); aqui só a tela. *@
+
+<div class="crm-contato pilha g-24" data-contato-crm="@C.Contato.Id">
+    <dl class="dados crm-contato__dados">
+        <dt>Telefone</dt><dd class="num">@(C.Contato.Telefone is { } t ? RotulosDoCrm.Telefone(t) : "—")</dd>
+        @if (C.Email is { } e) {<dt>E-mail</dt><dd>@e</dd>}
+        <dt>Como conheceu</dt><dd>@(C.Contato.Origem ?? "—")</dd>
+        <dt>Quem cuida</dt><dd data-responsavel>@(C.Contato.Responsavel ?? "Ninguém ainda")</dd>
+        @if (C.Contato.Etiquetas.Count > 0)
+        {
+            <dt>Etiquetas</dt><dd><span class="linha linha--quebra g-4">@foreach (var tag in C.Contato.Etiquetas) {<Selo Texto="@tag" Tipo="contorno" />}</span></dd>
+        }
+        @if (C.Observacao is { } obs) {<dt>Observação</dt><dd>@obs</dd>}
+    </dl>
+
+    @if (PodeOperar && C.Contato.Responsavel is null)
+    {
+        <div class="crm-contato__assumir"><Botao Icone="pessoa" OnClick="AssumirAsync" data-acao="assumir">Eu cuido deste contato</Botao></div>
+    }
+
+    @if (C.Consultas.Count > 0)
+    {
+        <section class="pilha g-8" aria-labelledby="@($"crm-cons-{C.Contato.Id:N}")" data-consultas-do-contato>
+            <h3 id="@($"crm-cons-{C.Contato.Id:N}")" class="t-14 forte">Consultas</h3>
+            <ul class="crm-consultas">
+                @foreach (var a in C.Consultas)
+                {
+                    <li data-consulta="@a.AgendamentoId">
+                        <span class="pilha cresce"><span class="forte num">@Formato.Data(a.Data) · @RotulosDaRecepcao.Hora(a.Hora)</span><span class="t-12 suave">@a.Profissional</span></span>
+                        <Selo Texto="@RotulosDoCrm.Situacao(a.Situacao)" Tipo="@RotulosDoCrm.Tom(a.Situacao)" />
+                        @* A confirmação é a da agenda (uma verdade só): o mesmo selo do WhatsApp da agenda e da Recepção do dia. *@
+                        <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" />
+                        @if (PodeOperar && a.PodePedirConfirmacao)
+                        {
+                            @* Regras da Meta e LGPD: sem consentimento ou sem celular, o botão fica desligado e diz por quê. *@
+                            <Botao Compacto="true" Icone="sino" OnClick="() => PedirAsync(a)" RotuloAoGravar="Pedindo…" Desabilitado="@(a.SemWhatsApp is not null)"
+                                   Dica="@(a.SemWhatsApp is { } motivo ? $"{motivo}: ligue para o paciente." : null)" data-acao="pedir-confirmacao">Pedir confirmação</Botao>
+                        }
+                        @if (PodeOperar && a.ConfirmacaoPedida)
+                        {
+                            <span class="linha linha--quebra g-4" role="group" aria-label="Resposta do paciente" data-resposta>
+                                <Botao Compacto="true" OnClick="() => ResponderAsync(a, RespostaDaConfirmacao.Confirmou)" data-acao="confirmou">Confirmou</Botao>
+                                <Botao Compacto="true" Tipo="texto" OnClick="() => ResponderAsync(a, RespostaDaConfirmacao.QuerRemarcar)" data-acao="remarcar">Quer remarcar</Botao>
+                                <Botao Compacto="true" Tipo="texto" OnClick="() => ResponderAsync(a, RespostaDaConfirmacao.NaoRespondeu)" data-acao="nao-respondeu">Não respondeu</Botao>
+                            </span>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (PodeOperar)
+    {
+        <section class="pilha g-8" aria-labelledby="@($"crm-reg-{C.Contato.Id:N}")" data-registrar>
+            <h3 id="@($"crm-reg-{C.Contato.Id:N}")" class="t-14 forte">Registrar contato</h3>
+            <CampoSegmentado Rotulo="O que foi" Id="@($"crm-tipo-{C.Contato.Id:N}")" Opcoes="Tipos" Valor="@_tipo" ValorChanged="v => _tipo = v ?? _tipo" />
+            <Campo Rotulo="O que aconteceu" Id="@($"crm-texto-{C.Contato.Id:N}")" Erro="@_r?.Erro("Texto")">
+                <textarea class="entrada" id="@($"crm-texto-{C.Contato.Id:N}")" rows="2" maxlength="@InteracaoDoCrm.TextoMaximo" value="@_texto"
+                          @oninput="ev => _texto = ev.Value?.ToString()" placeholder="Ex.: ligou pedindo horário na sexta à tarde" data-campo-interacao></textarea>
+            </Campo>
+            <div><Botao Tipo="@(Principal ? "principal" : "secundario")" Icone="check" OnClick="RegistrarAsync" RotuloAoGravar="Registrando…" data-acao="registrar-interacao">Registrar</Botao></div>
+        </section>
+    }
+
+    <section class="pilha g-8" aria-labelledby="@($"crm-tempo-{C.Contato.Id:N}")">
+        <h3 id="@($"crm-tempo-{C.Contato.Id:N}")" class="t-14 forte">Linha do tempo</h3>
+        @if (C.Linha.Count == 0)
+        {
+            <p class="t-12 suave">Nada registrado ainda.</p>
+        }
+        else
+        {
+            <ol class="ficha-tempo" aria-label="Linha do tempo do contato" data-linha-crm>
+                @foreach (var i in C.Linha)
+                {
+                    <li class="ficha-tempo__item" data-tipo="@i.Tipo">
+                        <span class="ficha-tempo__marca" aria-hidden="true"></span>
+                        <div class="pilha g-4">
+                            <p class="t-12 suave num">@Formato.DataHora(i.Em) · @i.Autor</p>
+                            <p><span class="forte">@i.Rotulo</span> · @i.Texto</p>
+                            @if (i.Envio is { } env) {<p class="t-12 suave" data-envio>@env</p>}
+                        </div>
+                    </li>
+                }
+            </ol>
+        }
+    </section>
+</div>
+
+@code {
+    private static readonly IReadOnlyList<Opcao> Tipos =
+        [new(nameof(TipoDeInteracao.Ligacao), "Ligação"), new(nameof(TipoDeInteracao.Mensagem), "Mensagem"), new(nameof(TipoDeInteracao.Nota), "Nota")];
+
+    [Parameter, EditorRequired] public ContatoDetalhado C { get; set; } = null!;
+
+    [Parameter] public IReadOnlyList<EtapaNaTela> Etapas { get; set; } = [];
+
+    [Parameter] public bool PodeOperar { get; set; }
+
+    /// <summary>Na aba da ficha o "Registrar" é a ação cheia; no pop-out da lista, a cheia fica no rodapé.</summary>
+    [Parameter] public bool Principal { get; set; }
+
+    /// <summary>Depois de qualquer ação: quem hospeda relê o contato (e a lista).</summary>
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private IReadOnlyList<Opcao> OpcoesDeEtapa => (C.Etapas ?? Etapas).Where(x => x.Ativa).Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList();
+
+    private string _tipo = nameof(TipoDeInteracao.Ligacao);
+    private string? _texto;
+    private ResultadoDaAcao? _r;
+
+    private async Task RegistrarAsync()
+    {
+        var tipo = Enum.TryParse<TipoDeInteracao>(_tipo, out var t) ? t : TipoDeInteracao.Nota;
+        _r = await Crm.RegistrarAsync(C.Contato.Id, tipo, _texto);
+        if (!_r.Ok)
+        {
+            if (_r.Erros.Count == 0) Notificacoes.Erro(_r.Mensagem);
+            return;
+        }
+
+        Notificacoes.Sucesso(_r.Mensagem);
+        (_texto, _r) = (null, null);
+        await OnMudou.InvokeAsync();
+    }
+
+    private async Task MoverAsync(string? etapa)
+    {
+        if (!Guid.TryParse(etapa, out var id) || id == C.Contato.EtapaId) return;
+        await Depois(await Crm.MoverAsync(C.Contato.Id, id));
+    }
+
+    private async Task AssumirAsync() => await Depois(await Crm.AssumirAsync(C.Contato.Id));
+
+    private async Task PedirAsync(ConsultaDoContato a) => await Depois(await Crm.PedirConfirmacaoAsync(a.AgendamentoId));
+
+    private async Task ResponderAsync(ConsultaDoContato a, RespostaDaConfirmacao r) => await Depois(await Crm.RegistrarRespostaAsync(a.AgendamentoId, r));
+
+    private async Task Depois(ResultadoDaAcao r)
+    {
+        if (!r.Ok)
+        {
+            Notificacoes.Erro(r.FraseSemCampo);
+            return;
+        }
+
+        Notificacoes.Sucesso(r.Mensagem);
+        await OnMudou.InvokeAsync();
+    }
+}

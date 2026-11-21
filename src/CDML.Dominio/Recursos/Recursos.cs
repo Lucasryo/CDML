@@ -31,6 +31,7 @@ public static class CatalogoDeRecursos
     public const string BuscaDePacientesNoComando = "busca-de-pacientes-no-comando";
     public const string LeituraDoBoleto = "leitura-do-boleto";
     public const string MapaDoCorpo = "mapa-do-corpo";
+    public const string Crm = "crm";
 
     // Recursos por tela/área (todo o sistema). Todos ligados por padrão: nada muda para quem usa.
     public const string RecepcaoDoDia = "recepcao-do-dia";
@@ -140,6 +141,8 @@ public static class CatalogoDeRecursos
         new(ImportarPlanilhas, "Importar planilhas", "Importar pacientes e preços por planilha.", "Cadastros", "Cadastros › Importar planilhas"),
         new(ExportarOsDados, "Exportar os dados", "A exportação completa dos dados da clínica.", "Cadastros", "Cadastros › Exportar os dados"),
         new(ChatDaEquipe, "Chat da equipe", "Conversa privada e em grupo entre a equipe, em tempo real, no ícone do alto. Os recados internos antigos ficam no chat, só para ler.", "Equipe", "Ícone do chat, ao lado do sino"),
+        new(Crm, "CRM", "CRM de relacionamento: rodada do dia com a confirmação, retenção de quem sumiu e conversas do WhatsApp, ligados à agenda e à ficha.",
+            "Recepção", "Recepção › CRM e ficha do paciente › CRM"),
     ];
 
     public static IReadOnlyList<string> Areas => Todos.Select(r => r.Area).Distinct().ToList();

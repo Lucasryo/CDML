@@ -11,16 +11,26 @@ public sealed class WhatsAppSobreOMotor(IServicoDoWhatsApp servico) : IWhatsAppN
 {
     public static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
     {
-        ["hora"] = "Hora", ["numero"] = "Numero", ["resolver"] = "Resolver",
+        ["hora"] = "Hora", ["numero"] = "Numero", ["resolver"] = "Resolver", ["horasDeAntecedencia"] = "Antecedencia",
     };
 
     public Task<EstadoDoWhatsApp> EstadoAsync(CancellationToken ct = default) => servico.EstadoAsync(ct);
 
-    public async Task<ResultadoDaAcao> SalvarAsync(bool confirmacaoLigada, TimeOnly? hora, bool ofertaDeVagaLigada, CancellationToken ct = default)
+    public async Task<ResultadoDaAcao> AvisarAgoraAsync(Guid agendamentoId, CancellationToken ct = default)
+    {
+        var r = await servico.AvisarAgoraAsync(agendamentoId, ct);
+        if (!r.Sucesso) return Traducao.Acao(r, string.Empty);
+        var o = r.Valor!;
+        return o.Desfecho is DesfechoDaOferta.Enviada or DesfechoDaOferta.SoEmArquivo ? ResultadoDaAcao.Feito(o.Frase) : ResultadoDaAcao.Recusado(o.Frase);
+    }
+
+    public async Task<ResultadoDaAcao> SalvarAsync(bool confirmacaoLigada, TimeOnly? hora, bool ofertaDeVagaLigada, int? horasDeAntecedencia, CancellationToken ct = default)
     {
         if (Traducao.Faltando((hora is null, "Hora", "Escolha a hora do envio.")) is { } falta) return falta;
-        return DaRecepcao.Traduzir(await servico.SalvarAsync(new DadosDoWhatsApp(confirmacaoLigada, hora, ofertaDeVagaLigada), ct),
-            confirmacaoLigada ? $"Confirmação automática ligada: sai às {hora:HH\\:mm} do dia útil anterior." : "Configuração do WhatsApp salva.", Campos);
+        return DaRecepcao.Traduzir(await servico.SalvarAsync(new DadosDoWhatsApp(confirmacaoLigada, hora, ofertaDeVagaLigada, horasDeAntecedencia), ct),
+            !confirmacaoLigada ? "Configuração do WhatsApp salva."
+            : horasDeAntecedencia is { } h ? $"Confirmação automática ligada: sai {h} horas antes de cada consulta (das 7h às 20h)."
+            : $"Confirmação automática ligada: sai às {hora:HH\\:mm} do dia útil anterior.", Campos);
     }
 
     public async Task<ResultadoDoTesteDoWhatsApp> EnviarTesteAsync(string? numero, CancellationToken ct = default)

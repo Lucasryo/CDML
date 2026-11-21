@@ -60,6 +60,8 @@ public static class RotasDosRecursos
         ("configuracao/integracoes", CatalogoDeRecursos.Integracoes),
         ("configuracao/importar", CatalogoDeRecursos.ImportarPlanilhas),
         ("configuracao/exportar", CatalogoDeRecursos.ExportarOsDados),
+        ("recepcao/crm", CatalogoDeRecursos.Crm),
+        ("recepcao/rodada", CatalogoDeRecursos.Crm),
     ];
 
     /// <summary>A chave do recurso da rota (sem barra no começo, com ou sem consulta); nula se a rota não é de recurso.</summary>

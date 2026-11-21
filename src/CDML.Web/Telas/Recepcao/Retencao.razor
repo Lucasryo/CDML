@@ -474,6 +474,9 @@ else
     {
         var acoes = new List<AcaoDoMenu>();
         if (!x.AceitaConvites) acoes.Add(new AcaoDoMenu("Registrar aceite…", () => { Abrir(x, "aceite"); return Task.CompletedTask; }, Chave: "aceite"));
+        // CRM de relacionamento (dono, 21/11/2026): a conversa do paciente na caixa de conversas e a ficha com o CRM.
+        acoes.Add(new AcaoDoMenu("Abrir a conversa", () => { Nav.NavigateTo($"recepcao/conversas?paciente={x.PacienteId}"); return Task.CompletedTask; }, Chave: "conversa"));
+        acoes.Add(new AcaoDoMenu("Ver no CRM (ficha)", () => { Nav.NavigateTo($"pacientes/{x.PacienteId}?aba=crm"); return Task.CompletedTask; }, Chave: "crm"));
         acoes.Add(new AcaoDoMenu("Dispensar…", () => { Abrir(x, "dispensar"); return Task.CompletedTask; }, Chave: "dispensar"));
         acoes.Add(new AcaoDoMenu("Não receber mais…", () => { Abrir(x, "nao-receber"); return Task.CompletedTask; }, Chave: "nao-receber"));
         return acoes;
