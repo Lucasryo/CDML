@@ -163,10 +163,15 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
                 throw new RegraVioladaException("A confirmação desta consulta já foi pedida e ainda não teve resposta: registre a resposta ou ligue.", "agendamento");
             }
 
-            if (c.Telefone is null)
+            // Regras da Meta e LGPD (dono, 21/11): só quem consentiu e tem celular recebe; a mesma regra da confirmação automática.
+            var pessoa = await ObterAsync(Dados.Ler<Contraparte>().Where(p => p.Id == a.PacienteId), "Paciente não encontrado.", null, ct).ConfigureAwait(false);
+            var sem = RegraDaConfirmacaoPorWhatsApp.QuemRecebe(a.Situacao, pessoa.Consentimento.WhatsApp, pessoa.Telefone);
+            if (sem != MotivoSemWhatsApp.Nenhum)
             {
-                throw new RegraVioladaException("O contato não tem celular: cadastre o telefone para pedir a confirmação.", "telefone");
+                throw new RegraVioladaException($"{RegraDaConfirmacaoPorWhatsApp.Rotulo(sem)}: o pedido pelo WhatsApp não sai. Ligue para o paciente.", "agendamento");
             }
+
+            var celular = new string(pessoa.Telefone!.Where(char.IsAsciiDigit).ToArray());
 
             var prof = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == a.ProfissionalId), ct).ConfigureAwait(false);
             var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
@@ -181,7 +186,7 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
                 ["data"] = a.Data.ToString("dd/MM/yyyy", Br),
                 ["hora"] = a.Inicio.ToString("HH:mm", Br),
             };
-            var para = c.Telefone.StartsWith("55", StringComparison.Ordinal) && c.Telefone.Length >= 12 ? c.Telefone : "55" + c.Telefone;
+            var para = celular.StartsWith("55", StringComparison.Ordinal) && celular.Length >= 12 ? celular : "55" + celular;
             var r = await envio.EnviarAsync(new MensagemDoCrm(c.Id, c.PacienteId, a.Id, para, ModeloDoCrm.ConfirmacaoDeConsulta, variaveis, $"crm:{pedido.Id}"), ct)
                 .ConfigureAwait(false);
             pedido.MarcarEnvio(FraseDoEnvio(r));
@@ -378,7 +383,81 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
             }
         }
 
+        novos += await SincronizarWhatsAppAsync(contatos, chaves, etapas, ct).ConfigureAwait(false);
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        return novos;
+    }
+
+    /// <summary>
+    /// A MESMA confirmação da agenda (módulo do WhatsApp da recepção, uma verdade só): a mensagem que saiu e a resposta do paciente
+    /// entram na linha do tempo, uma vez cada ("wa:{id}"). Pediu para remarcar ou cancelar anda a etapa para a do contato. O convite
+    /// de retenção também; e quem foi convidado e marcou depois "sai da retenção", o que fica na linha do tempo.
+    /// </summary>
+    private async Task<int> SincronizarWhatsAppAsync(Dictionary<Guid, ContatoDoCrm> contatos, HashSet<string> chaves, IReadOnlyList<EtapaDoFunil> etapas, CancellationToken ct)
+    {
+        var pids = contatos.Keys.ToList();
+        var enviadas = await Dados.ListarAsync(Dados.Ler<MensagemDeWhatsApp>().Where(m => m.PacienteId != null && pids.Contains(m.PacienteId!.Value) && m.EnviadaEm != null
+            && m.Finalidade != FinalidadeDaMensagem.Teste), ct).ConfigureAwait(false);
+        var recebidas = await Dados.ListarAsync(Dados.Ler<MensagemRecebidaDoWhatsApp>().Where(r => r.PacienteId != null && pids.Contains(r.PacienteId!.Value)
+            && r.Interpretacao != RespostaDoPaciente.Nenhuma), ct).ConfigureAwait(false);
+        var novos = 0;
+        foreach (var m in enviadas)
+        {
+            var c = contatos[m.PacienteId!.Value];
+            var chave = $"wa:{m.Id}:enviada";
+            if (!chaves.Add(chave)) continue;
+            var horario = m.DataDoHorario is { } d && m.HoraDoHorario is { } h ? $" da consulta de {d.ToString("dd/MM/yyyy", Br)} às {h.ToString("HH:mm", Br)}" : null;
+            var texto = m.Finalidade switch
+            {
+                FinalidadeDaMensagem.ConfirmacaoDeHorario => $"WhatsApp: pedido de confirmação{horario} enviado.",
+                FinalidadeDaMensagem.OfertaDeVaga => $"WhatsApp: oferta de horário{horario} enviada.",
+                _ => "WhatsApp: convite de retenção enviado.",
+            };
+            Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, m.Finalidade == FinalidadeDaMensagem.ConfirmacaoDeHorario ? TipoDeInteracao.PedidoDeConfirmacao : TipoDeInteracao.Mensagem,
+                texto, "WhatsApp", m.EnviadaEm!.Value, m.AgendamentoId, chave));
+            novos++;
+        }
+
+        foreach (var r in recebidas.OrderBy(x => x.RecebidaEm))
+        {
+            var c = contatos[r.PacienteId!.Value];
+            var chave = $"wa:{r.Id}:recebida";
+            if (!chaves.Add(chave)) continue;
+            var texto = r.Interpretacao switch
+            {
+                RespostaDoPaciente.Confirmou => "Confirmou pelo WhatsApp.",
+                RespostaDoPaciente.PediuRemarcar => "Pediu pelo WhatsApp para remarcar: remarque na agenda.",
+                RespostaDoPaciente.PediuCancelar => "Pediu pelo WhatsApp para cancelar: cancele na agenda.",
+                RespostaDoPaciente.QuerAgendar => "Respondeu ao convite de retenção: quer agendar.",
+                RespostaDoPaciente.AceitouVaga => "Aceitou pelo WhatsApp o horário oferecido.",
+                RespostaDoPaciente.RecusouVaga => "Recusou pelo WhatsApp o horário oferecido.",
+                _ => "Respondeu pelo WhatsApp.",
+            };
+            Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.RespostaDaConfirmacao, texto, "WhatsApp", r.RecebidaEm, r.AgendamentoId, chave));
+            novos++;
+            if (r.Interpretacao is RespostaDoPaciente.PediuRemarcar or RespostaDoPaciente.PediuCancelar or RespostaDoPaciente.QuerAgendar
+                && r.RecebidaEm >= c.EtapaDesde && etapas.FirstOrDefault(e => e.Ativa && e.Gatilho == GatilhoDaEtapa.Contatou) is { } contatado && c.MoverPara(contatado, r.RecebidaEm))
+            {
+                Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.MudancaDeEtapa, $"Etapa: {contatado.Nome} (pelo WhatsApp).", "WhatsApp", r.RecebidaEm));
+            }
+        }
+
+        // Retenção: convidado que marcou consulta depois do convite sai da retenção sozinho (o motor da retenção já tira da lista quem tem
+        // horário marcado); aqui só fica escrito na linha do tempo, uma vez por convite.
+        foreach (var convite in enviadas.Where(m => m.Finalidade == FinalidadeDaMensagem.ConviteDeRetencao))
+        {
+            var pid = convite.PacienteId!.Value;
+            var chave = $"ret:{convite.Id}:voltou";
+            if (chaves.Contains(chave)) continue;
+            var marcou = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(a => a.PacienteId == pid && a.CriadoEm > convite.EnviadaEm!.Value)
+                .OrderBy(a => a.CriadoEm), ct).ConfigureAwait(false);
+            if (marcou is null) continue;
+            chaves.Add(chave);
+            Dados.Adicionar(InteracaoDoCrm.Registrar(contatos[pid].Id, TipoDeInteracao.Nota,
+                $"Saiu da retenção: marcou consulta para {marcou.Data.ToString("dd/MM/yyyy", Br)} depois do convite.", "Agenda", marcou.CriadoEm, marcou.Id, chave));
+            novos++;
+        }
+
         return novos;
     }
 
@@ -439,9 +518,15 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
             var profs = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>(), ct).ConfigureAwait(false)).ToDictionary(p => p.Id, p => p.Nome);
             var pedidas = linha.Where(i => i.Tipo == TipoDeInteracao.PedidoDeConfirmacao && i.AgendamentoId is not null).Select(i => i.AgendamentoId!.Value).ToHashSet();
             var respondidas = linha.Where(i => i.Tipo == TipoDeInteracao.RespostaDaConfirmacao && i.AgendamentoId is not null).Select(i => i.AgendamentoId!.Value).ToHashSet();
-            consultas.AddRange(ags.Take(10).Select(a => new ConsultaDoContato(a.Id, a.Data, a.Inicio, profs.GetValueOrDefault(a.ProfissionalId, "Profissional"), a.Situacao,
-                pedidas.Contains(a.Id) && !respondidas.Contains(a.Id),
-                a.Situacao == SituacaoDoAgendamento.Agendado && a.Data >= Hoje && (!pedidas.Contains(a.Id) || respondidas.Contains(a.Id)))));
+            var pessoa = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(p => p.Id == pid), ct).ConfigureAwait(false);
+            consultas.AddRange(ags.Take(10).Select(a =>
+            {
+                var sem = RegraDaConfirmacaoPorWhatsApp.QuemRecebe(SituacaoDoAgendamento.Agendado, pessoa?.Consentimento.WhatsApp ?? false, pessoa?.Telefone);
+                return new ConsultaDoContato(a.Id, a.Data, a.Inicio, profs.GetValueOrDefault(a.ProfissionalId, "Profissional"), a.Situacao,
+                    pedidas.Contains(a.Id) && !respondidas.Contains(a.Id),
+                    a.Situacao == SituacaoDoAgendamento.Agendado && a.Data >= Hoje && (!pedidas.Contains(a.Id) || respondidas.Contains(a.Id)),
+                    sem == MotivoSemWhatsApp.Nenhum ? null : RegraDaConfirmacaoPorWhatsApp.Rotulo(sem));
+            }));
         }
 
         return new ContatoDetalhado(item, c.Email, c.Observacao,
