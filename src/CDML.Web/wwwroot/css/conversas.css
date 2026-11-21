@@ -9,6 +9,9 @@
 .conversas > * { min-height: 0; overflow-y: auto; }
 .conversas__lista { border-right: var(--traco-1) solid var(--cor-fio); display: flex; flex-direction: column; overflow: hidden; }
 .conversas__filtros { display: grid; gap: var(--esp-8); padding: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-fio); }
+.conversas__titulo { margin: 0; display: flex; align-items: baseline; gap: var(--esp-8); }
+.conversas__busca { display: flex; align-items: center; gap: var(--esp-8); }
+.conversas__busca > :first-child { flex: 1 1 auto; min-width: 0; }
 .conversas__itens { list-style: none; margin: 0; padding: var(--esp-8) 0; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .conversa-item {
   display: flex; align-items: center; gap: var(--esp-8); width: 100%; min-height: var(--alt-64); padding: var(--esp-8) var(--esp-16);
@@ -22,6 +25,7 @@
 .conversa-item__texto { display: grid; min-width: 0; flex: 1 1 auto; }
 .conversa-item__nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversa-item__ultima { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversa-item__selos { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-4) var(--esp-8); margin-top: var(--esp-4); }
 .conversa-item__lado { display: grid; justify-items: end; gap: var(--esp-4); flex: none; }
 .conversa-item--nao-lida .conversa-item__nome { font-weight: var(--peso-forte); }
 .conversa-item--nao-lida .conversa-item__hora { color: var(--cor-acao-texto); }
@@ -32,9 +36,12 @@
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); padding: var(--esp-16);
   border-bottom: var(--traco-1) solid var(--cor-fio);
 }
-.conversa__voltar { display: none; }
-.conversa__quem { display: grid; min-width: 0; flex: 1 1 var(--larg-160); }
-.conversa__selos, .conversa__atalhos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
+.conversa__quem { display: grid; gap: var(--esp-4); min-width: 0; flex: 1 1 var(--larg-200); }
+.conversa__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
+.conversa__barra {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8) var(--esp-16); margin: 0; padding: var(--esp-8) var(--esp-16);
+  border-bottom: var(--traco-1) solid var(--cor-fio); color: var(--cor-texto-suave);
+}
 .conversa__so-meio { display: none; }
 .conversas__conversa > .aviso { margin: var(--esp-8) var(--esp-16) 0; }
 .conversa__mensagens { list-style: none; margin: 0; padding: var(--esp-16); flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: var(--esp-8); }
@@ -54,11 +61,20 @@
 .conversa__escrever .conversa__campo { flex: 1 1 auto; min-width: 0; margin: 0; }
 .conversa__escrever textarea { resize: none; min-height: var(--controle-48); max-height: var(--alt-120); }
 .conversa__modelo { display: grid; gap: var(--esp-8); width: 100%; }
+.conversa__variaveis { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--larg-200), 1fr)); gap: var(--esp-8) var(--esp-16); }
 .conversas__ficha { border-left: var(--traco-1) solid var(--cor-fio); padding: var(--esp-16); }
-/* A ficha do CRM (a mesma da aba da ficha do paciente) já mora numa coluna: sem o cartão por fora e em uma coluna só. */
-.conversas__ficha > .cartao { border: 0; padding: 0; background: none; }
-.conversas__ficha .crm-contato__dados, .conversas__ficha .grade--2 { grid-template-columns: minmax(0, 1fr); }
-.conversas__ficha .botao { max-width: 100%; }
+/* A ficha "Do sistema da clínica": cartões empilhados (fio de 1, raio 16), rótulo e valor lado a lado. */
+.ficha-da-conversa { display: grid; gap: var(--esp-16); }
+.ficha-da-conversa__rotulo { margin: 0; text-transform: uppercase; letter-spacing: var(--espacamento-rotulo); }
+.ficha-da-conversa__bloco { display: grid; gap: var(--esp-8); padding: var(--esp-16); }
+.ficha-da-conversa__bloco h2 { margin: 0; }
+.ficha-da-conversa__dados { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--esp-4) var(--esp-8); margin: 0; font-size: var(--texto-12); line-height: var(--linha-16); }
+.ficha-da-conversa__dados dt { color: var(--cor-texto-suave); }
+.ficha-da-conversa__dados dd { margin: 0; overflow-wrap: anywhere; }
+.ficha-da-conversa__horarios { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-8); }
+.ficha-da-conversa__horarios > li { display: grid; gap: var(--esp-4); padding: var(--esp-8); border: var(--traco-1) solid var(--cor-fio); border-radius: var(--raio-8); }
+.ficha-da-conversa__acoes { display: flex; flex-wrap: wrap; gap: var(--esp-4); }
+.ficha-da-conversa__acoes .botao { max-width: 100%; }
 
 @media (prefers-reduced-motion: reduce) { .balao { animation: none; } .conversa-item { transition: none; } }
 
@@ -77,14 +93,14 @@
   .conversas[data-visao="conversa"] .conversas__conversa { display: flex; }
   .conversas[data-visao="ficha"] .conversas__ficha { display: block; }
   .conversa__so-meio { display: none; }
-  .conversa-item, .conversa__atalhos .botao, .conversa__voltar { min-height: var(--controle-48); }
+  .conversa-item, .conversa__acoes .botao, .ficha-da-conversa__acoes .botao { min-height: var(--controle-48); }
   .conversa__mensagens { overflow: visible; }
   .conversa__escrever { position: sticky; bottom: var(--seguro-base); }
 }
 
 @media (max-width: 767px) {
   .conversas { border: 0; border-radius: 0; }
-  .conversa__voltar { display: inline-flex; }
+  .conversa__acoes { width: 100%; }
   .balao { max-width: 85%; }
   .conversa__escrever { flex-wrap: wrap; }
   .conversa__escrever .botao { width: 100%; justify-content: center; }

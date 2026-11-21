@@ -1,19 +1,25 @@
 @page "/recepcao/conversas"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver)]
 @using CDML.Aplicacao.Crm
+@using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Crm
 @inject IConversasDoCrm Servico
+@inject IAgendaNaTela Agenda
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Dialogos Dialogos
+@inject Notificacoes Notificacoes
 @inject ILogger<ConversasDoCrm> Log
-@* A caixa de conversas do WhatsApp (dono, 21/11/2026; Design: crm-relacionamento.md §1 e chat-da-equipe.md). Três colunas: as
-   conversas (--larg-320), a conversa aberta e a ficha do paciente no CRM. 1024–1279: duas colunas, a ficha num pop-out grande.
-   Até 1023: uma coisa por vez, com abas (Conversa, Conversas, Ficha). Responder segue a regra da Meta, que mora no serviço: texto
-   livre só nas 24 h desde a última mensagem do paciente; fora disso, só modelo aprovado. Sem a API configurada, nada sai. *@
+@* A caixa de conversas do WhatsApp (dono, 21/11/2026; referência conversa-com-ficha-ao-lado; Design: crm-relacionamento.md §1 e
+   chat-da-equipe.md). Três colunas: as conversas (--larg-320, abas Todas/Minhas/Encerradas, busca, Não lidas), a conversa (Assumir,
+   Transferir, Resumo, Encerrar; a barra com fila, quem cuida, janela de 24 h, próxima consulta e dias sem vir; os balões; a resposta)
+   e a ficha "Do sistema da clínica" (acompanhamento, paciente, para resolver, horários com as ações da agenda). 1024–1279: duas
+   colunas, a ficha em pop-out grande. Até 1023: uma coisa por vez, com abas (a conversa primeiro). A regra da Meta mora no serviço:
+   texto livre só nas 24 h; fora disso, só modelo aprovado. Sem a API configurada, nada sai. A rodada e a retenção abrem a conversa
+   por ?paciente={id}. *@
 
 <PageTitle>Conversas · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Conversas" Serve="As mensagens de WhatsApp com os pacientes num lugar só: o que a clínica mandou, o que o paciente respondeu e a resposta da recepção." />
 
-@if (_carregando && _lista is null)
+@if (_carregando && _caixa is null)
 {
     <p class="so-leitor" role="status">Abrindo as conversas…</p>
     <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
@@ -22,39 +28,51 @@ else if (_falhou)
 {
     <FalhaAoCarregar Titulo="Não consegui ler as conversas" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
 }
-else if (_lista is { } lista)
+else if (_caixa is { } caixa)
 {
-    <div class="conversas-abas">
-        <Abas Itens="AbasDaVisao" Ativa="@_visao" AtivaChanged="v => _visao = v" Rotulo="O que ver" />
-    </div>
+    @if (_aberta is not null)
+    {
+        <div class="conversas-abas">
+            <Abas Itens="AbasDaVisao" Ativa="@_visao" AtivaChanged="v => _visao = v" Rotulo="O que ver" />
+        </div>
+    }
 
     <div class="conversas" data-conversas data-visao="@_visao">
-        <aside class="conversas__lista" aria-label="Conversas">
+        @* ───── Coluna 1: as conversas ───── *@
+        <aside class="conversas__lista" aria-labelledby="conversas-titulo">
             <div class="conversas__filtros">
-                <Abas Itens="AbasDoFiltro" Ativa="@(_soAbertas ? "abertas" : "todas")" AtivaChanged="TrocarFiltroAsync" Rotulo="Quais conversas" />
-                <Busca Rotulo="Nome ou telefone" Id="conversas-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
+                <h1 class="conversas__titulo t-20" id="conversas-titulo">Conversas <span class="num suave t-14" data-total>@caixa.Todas</span></h1>
+                <Abas Itens="AbasDoFiltro(caixa)" Ativa="@_filtro.ToString()" AtivaChanged="TrocarFiltroAsync" Rotulo="Quais conversas" />
+                <div class="conversas__busca">
+                    <Busca Rotulo="Nome ou telefone" Id="conversas-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
+                    <Filtro Texto="Não lidas" Contagem="caixa.NaoLidas" Ativo="_soNaoLidas" OnClick="AlternarNaoLidasAsync" data-filtro="nao-lidas" />
+                </div>
             </div>
-            @if (lista.Count == 0)
+            @if (caixa.Conversas.Count == 0)
             {
-                <EstadoVazio Titulo="@(string.IsNullOrWhiteSpace(_busca) ? (_soAbertas ? "Nenhuma conversa esperando resposta" : "Nenhuma conversa ainda") : "Nenhuma conversa com esta busca")"
-                             Texto="@(string.IsNullOrWhiteSpace(_busca) ? "As respostas dos pacientes pelo WhatsApp aparecem aqui." : "Busque pelo nome ou pelos últimos números do celular.")" />
+                <div class="conversas__vazio">
+                    <EstadoVazio Titulo="@TituloDoVazio" Texto="@(string.IsNullOrWhiteSpace(_busca) ? "As mensagens do WhatsApp com os pacientes aparecem aqui." : "Busque pelo nome ou pelos últimos números do celular.")" />
+                </div>
             }
             else
             {
                 <ul class="conversas__itens" role="list">
-                    @foreach (var c in lista)
+                    @foreach (var c in caixa.Conversas)
                     {
                         var ativa = c.Chave == _aberta?.Chave;
                         <li>
-                            <button type="button" class="@ClasseDoItem(ativa, c.NaoLidas > 0)"
-                                    aria-current="@(ativa ? "true" : null)" data-conversa="@c.Chave" @onclick="() => AbrirAsync(c.Chave)">
+                            <button type="button" class="@ClasseDoItem(ativa, c.NaoLidas > 0)" aria-current="@(ativa ? "true" : null)" data-conversa="@c.Chave" @onclick="() => AbrirAsync(c.Chave)">
                                 <span class="iniciais" aria-hidden="true">@Iniciais(c.Nome)</span>
                                 <span class="conversa-item__texto">
                                     <span class="conversa-item__nome">@c.Nome</span>
                                     <span class="conversa-item__ultima t-12 suave">@(c.UltimaDoPaciente ? "" : "Clínica: ")@c.UltimaMensagem</span>
+                                    <span class="conversa-item__selos">
+                                        <Selo Texto="@c.Situacao" Tipo="@c.TomDaSituacao" data-situacao-da-conversa />
+                                        @if (c.Responsavel is { } r) {<span class="t-12 suave" data-responsavel>@r</span>}
+                                    </span>
                                 </span>
                                 <span class="conversa-item__lado">
-                                    <span class="t-12 num conversa-item__hora">@Hora(c.Quando)</span>
+                                    <span class="t-12 num conversa-item__hora">@HoraOuDia(c.Quando)</span>
                                     @if (c.NaoLidas > 0)
                                     {
                                         <Selo Tipo="info" Texto="@c.NaoLidas.ToString(Br)" aria-label="@NaoLidasRotulo(c.NaoLidas)" data-nao-lidas />
@@ -67,6 +85,7 @@ else if (_lista is { } lista)
             }
         </aside>
 
+        @* ───── Coluna 2: a conversa ───── *@
         <section class="conversas__conversa" aria-label="Conversa aberta">
             @if (_abrindo && _aberta is null)
             {
@@ -79,31 +98,52 @@ else if (_lista is { } lista)
             else
             {
                 <header class="conversa__cabeca" data-conversa-aberta="@a.Chave">
-                    <button type="button" class="botao botao--texto conversa__voltar" @onclick="@(() => _visao = "lista")">‹ Conversas</button>
                     <span class="iniciais" aria-hidden="true">@Iniciais(a.Nome)</span>
                     <span class="conversa__quem">
                         <strong>@a.Nome</strong>
-                        <span class="t-12 suave num">@a.TelefoneMascarado</span>
+                        <span class="linha linha--quebra g-8"><span class="t-12 suave num">@a.TelefoneMascarado</span><Selo Tipo="contorno" Texto="WhatsApp" /><Selo Texto="@a.Situacao" Tipo="@a.TomDaSituacao" /></span>
                     </span>
-                    <span class="conversa__selos">
-                        <Selo Tipo="contorno" Texto="WhatsApp" />
-                        @if (a.JanelaAte is { } ate)
+                    <span class="conversa__acoes">
+                        @if (PodeOperar)
                         {
-                            <Selo Tipo="atencao" Texto="@($"Janela aberta até {Hora(ate)}")" data-janela />
+                            @if (a.ResponsavelId is null || a.ResponsavelId != Usuario.Id || a.Encerrada)
+                            {
+                                <Botao Tipo="principal" Icone="pessoa" OnClick="AssumirAsync" data-acao="assumir">Assumir</Botao>
+                            }
+                            <Botao Tipo="secundario" Icone="seta" OnClick="AbrirTransferirAsync" data-acao="transferir">Transferir</Botao>
                         }
-                        else
+                        <Botao Tipo="secundario" Icone="arquivo" OnClick="AbrirResumoAsync" data-acao="resumo">Resumo</Botao>
+                        @if (PodeOperar && !a.Encerrada)
                         {
-                            <Selo Texto="Só modelo aprovado" data-janela-fechada />
+                            <Botao Tipo="texto" Icone="check" OnClick="EncerrarAsync" data-acao="encerrar">Encerrar</Botao>
+                        }
+                        @if (a.Ficha is not null)
+                        {
+                            <span class="conversa__so-meio"><Botao Tipo="texto" OnClick="() => _fichaGrande = true" data-acao="ficha-ao-lado">Ficha</Botao></span>
                         }
                     </span>
-                    @if (a.PacienteId is { } pid)
-                    {
-                        <span class="conversa__atalhos">
-                            <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={pid}")" data-acao="abrir-ficha">Ficha do paciente</Botao>
-                            <span class="conversa__so-meio"><Botao Tipo="texto" Compacto="true" OnClick="AbrirFichaDoCrm" data-acao="ficha-do-crm">No CRM</Botao></span>
-                        </span>
-                    }
                 </header>
+
+                <p class="conversa__barra t-12" data-barra-da-conversa>
+                    <span>Fila <strong>@a.Fila</strong></span>
+                    <span data-quem-cuida>@(a.Responsavel is { } quem ? $"Com {quem}" : "Sem responsável")</span>
+                    @if (a.JanelaAte is { } ate)
+                    {
+                        <Selo Tipo="atencao" Texto="@($"Janela aberta até {QuandoCurto(ate)}")" data-janela />
+                    }
+                    else
+                    {
+                        <Selo Texto="Janela fechada: só modelo" data-janela-fechada />
+                    }
+                    @if (a.Ficha?.Horarios.FirstOrDefault() is { } prox)
+                    {
+                        <span data-proxima>Próxima: @Dia(prox.Data) às @prox.Inicio.ToString("HH:mm", Br) · @prox.Tipo</span>
+                    }
+                    @if (a.Ficha?.DiasSemVir is { } dias)
+                    {
+                        <span data-dias-sem-vir>@(dias == 0 ? "Veio hoje" : $"Retenção · {dias} dias sem vir")</span>
+                    }
+                </p>
 
                 @if (a.Simulado)
                 {
@@ -118,13 +158,13 @@ else if (_lista is { } lista)
                         if (d != dia)
                         {
                             dia = d;
-                            <li class="conversa__dia t-12 suave" aria-hidden="false">@Dia(d)</li>
+                            <li class="conversa__dia t-12 suave">@DiaPorExtenso(d)</li>
                         }
 
                         <li class="@ClasseDoBalao(m)" data-mensagem="@(m.DoPaciente ? "paciente" : "clinica")">
                             @if (!m.DoPaciente && m.Origem is { } modelo)
                             {
-                                <span class="t-12 suave balao__origem">Mensagem automática · @modelo</span>
+                                <span class="t-12 suave balao__origem" data-origem>Mensagem automática · @modelo</span>
                             }
                             <span class="balao__texto">@m.Texto</span>
                             <span class="balao__pe t-12 suave num">
@@ -138,7 +178,7 @@ else if (_lista is { } lista)
                     }
                 </ol>
 
-                @if (PodeResponder)
+                @if (PodeOperar)
                 {
                     <div class="conversa__escrever" data-escrever>
                         @if (a.JanelaAte is not null)
@@ -159,14 +199,16 @@ else if (_lista is { } lista)
                         {
                             <div class="conversa__modelo" data-responder-com-modelo>
                                 <p class="t-12 suave">Passaram 24 horas desde a última mensagem do paciente: pela regra do WhatsApp, só um modelo aprovado.</p>
-                                <CampoSelecao Rotulo="Modelo" Id="conversa-modelo" Valor="@(_modeloId?.ToString() ?? string.Empty)" ValorChanged="EscolherModelo"
+                                <CampoSelecao Rotulo="Modelo aprovado" Id="conversa-modelo" Valor="@(_modeloId?.ToString() ?? string.Empty)" ValorChanged="EscolherModelo"
                                               Opcoes="OpcoesDeModelo(a)" Erro="@_erroModelo" />
                                 @if (ModeloEscolhido(a) is { } me)
                                 {
-                                    @foreach (var v in me.Variaveis)
-                                    {
-                                        <CampoTexto Rotulo="@RotuloDa(v)" Id="@($"conversa-var-{v}")" Valor="@_variaveis.GetValueOrDefault(v)" ValorChanged="x => _variaveis[v] = x ?? string.Empty" />
-                                    }
+                                    <div class="conversa__variaveis">
+                                        @foreach (var v in me.Variaveis)
+                                        {
+                                            <CampoTexto Rotulo="@RotuloDa(v)" Id="@($"conversa-var-{v}")" Valor="@_variaveis.GetValueOrDefault(v)" ValorChanged="x => _variaveis[v] = x ?? string.Empty" />
+                                        }
+                                    </div>
                                     <Botao Tipo="principal" Icone="enviar" OnClick="ResponderComModeloAsync" Gravando="_gravando" RotuloAoGravar="Enviando…" data-acao="responder-modelo">Enviar modelo</Botao>
                                 }
                             </div>
@@ -176,20 +218,43 @@ else if (_lista is { } lista)
             }
         </section>
 
-        <aside class="conversas__ficha" aria-label="Ficha no CRM">
-            @if (_aberta?.PacienteId is { } paciente)
+        @* ───── Coluna 3: a ficha ───── *@
+        <aside class="conversas__ficha" aria-label="Do sistema da clínica">
+            @if (_aberta?.Ficha is { } f)
             {
-                <CrmDoPaciente PacienteId="paciente" />
+                @FichaDoPaciente(f)
             }
             else if (_aberta is not null)
             {
-                <EstadoVazio Titulo="Número fora do cadastro" Texto="Cadastre o paciente para ver a ficha e o CRM aqui." />
+                <EstadoVazio Titulo="Número fora do cadastro" Texto="Cadastre o paciente para ver a ficha e os horários aqui." />
             }
         </aside>
     </div>
 
-    <Flutuante Aberto="_fichaGrande && _aberta?.PacienteId is not null" OnFechar="() => _fichaGrande = false" Id="ficha-da-conversa" Tipo="modal modal--detalhe" Titulo="@(_aberta?.Nome ?? "Ficha")">
-        @if (_aberta?.PacienteId is { } p2) { <CrmDoPaciente PacienteId="p2" /> }
+    <Flutuante Aberto="_fichaGrande && _aberta?.Ficha is not null" OnFechar="() => _fichaGrande = false" Id="ficha-da-conversa" Tipo="modal modal--detalhe" Titulo="@(_aberta?.Nome ?? "Ficha")">
+        @if (_aberta?.Ficha is { } f2) { @FichaDoPaciente(f2) }
+    </Flutuante>
+
+    <Flutuante Aberto="_resumo is not null" OnFechar="() => _resumo = null" Id="resumo-da-conversa" Tipo="modal modal--detalhe" Titulo="Resumo da conversa"
+               Subtitulo="Montado dos registros do sistema: o que foi mandado, o que o paciente respondeu e o que falta.">
+        @if (_resumo is { } linhas)
+        {
+            <ul class="lista-simples" data-resumo>@foreach (var l in linhas) {<li>@l</li>}</ul>
+        }
+    </Flutuante>
+
+    <Flutuante Aberto="_equipe is not null" OnFechar="() => _equipe = null" Id="transferir-conversa" Tipo="modal modal--acao" Titulo="Transferir a conversa">
+        <ChildContent>
+            @if (_equipe is { } eq)
+            {
+                <CampoSelecao Rotulo="Para quem" Id="transferir-para" Valor="@(_transferirPara?.ToString() ?? string.Empty)" ValorChanged="EscolherQuem"
+                              Opcoes="OpcoesDaEquipe(eq)" Erro="@_erroTransferir" />
+            }
+        </ChildContent>
+        <Rodape>
+            <Botao Tipo="texto" OnClick="() => _equipe = null">Cancelar</Botao>
+            <Botao Tipo="principal" OnClick="TransferirAsync" Desabilitado="@(_transferirPara is null)" Dica="Escolha a pessoa" data-acao="confirmar-transferir">Transferir</Botao>
+        </Rodape>
     </Flutuante>
 }
 
@@ -198,28 +263,46 @@ else if (_lista is { } lista)
     private static readonly TimeSpan Brasilia = TimeSpan.FromHours(-3);
 
     [SupplyParameterFromQuery(Name = "conversa")] public string? ConversaInicial { get; set; }
+    [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacienteInicial { get; set; }
 
-    private IReadOnlyList<ConversaNaLista>? _lista;
+    private CaixaDeConversas? _caixa;
     private ConversaAberta? _aberta;
-    private bool _carregando = true, _falhou, _abrindo, _gravando, _soAbertas = true, _fichaGrande, _enterEnvia;
+    private bool _carregando = true, _falhou, _abrindo, _gravando, _soNaoLidas, _fichaGrande, _enterEnvia;
+    private FiltroDasConversas _filtro = FiltroDasConversas.Todas;
     private string _busca = string.Empty, _texto = string.Empty, _visao = "lista";
-    private string? _erro, _erroModelo;
-    private Guid? _modeloId;
+    private string? _erro, _erroModelo, _erroTransferir;
+    private Guid? _modeloId, _transferirPara;
     private Dictionary<string, string> _variaveis = new(StringComparer.Ordinal);
-    private int _abertas, _todas;
+    private IReadOnlyList<string>? _resumo;
+    private IReadOnlyList<PessoaDaEquipe>? _equipe;
 
-    private bool PodeResponder => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar);
+    private bool PodeOperar => Usuario.Pode(PermissoesDaRecepcao.Agendar);
 
-    private IReadOnlyList<Aba> AbasDoFiltro => [new("abertas", "Abertas", _abertas), new("todas", "Todas", _todas)];
+    private string TituloDoVazio => !string.IsNullOrWhiteSpace(_busca) ? "Nenhuma conversa com esta busca"
+        : _soNaoLidas ? "Nada sem ler" : _filtro switch
+        {
+            FiltroDasConversas.Minhas => "Nenhuma conversa com você",
+            FiltroDasConversas.Encerradas => "Nenhuma conversa encerrada",
+            _ => "Nenhuma conversa ainda",
+        };
 
-    private IReadOnlyList<Aba> AbasDaVisao => _aberta is null
-        ? [new("lista", "Conversas")]
-        : [new("conversa", "Conversa"), new("lista", "Conversas"), .. _aberta.PacienteId is null ? Array.Empty<Aba>() : [new Aba("ficha", "Ficha")]];
+    private static IReadOnlyList<Aba> AbasDoFiltro(CaixaDeConversas c) =>
+        [new(nameof(FiltroDasConversas.Todas), "Todas"), new(nameof(FiltroDasConversas.Minhas), "Minhas", c.Minhas), new(nameof(FiltroDasConversas.Encerradas), "Encerradas")];
+
+    private IReadOnlyList<Aba> AbasDaVisao => _aberta?.Ficha is null
+        ? [new("conversa", "Conversa"), new("lista", "Conversas")]
+        : [new("conversa", "Conversa"), new("lista", "Conversas"), new("ficha", "Ficha")];
+
+    private static IReadOnlyList<Opcao> OpcoesDaEquipe(IReadOnlyList<PessoaDaEquipe> equipe) =>
+        [new(string.Empty, "Escolha…"), .. equipe.Select(p => new Opcao(p.Id.ToString(), p.Nome))];
+
+    private void EscolherQuem(string? valor) => _transferirPara = Guid.TryParse(valor, out var g) ? g : null;
 
     protected override async Task OnInitializedAsync()
     {
         await CarregarAsync();
-        if (!string.IsNullOrWhiteSpace(ConversaInicial)) await AbrirAsync(ConversaInicial);
+        var inicial = PacienteInicial is { } p ? ServicoDoWhatsAppDoCrm.ChaveDoPaciente(p) : ConversaInicial;
+        if (!string.IsNullOrWhiteSpace(inicial)) await AbrirAsync(inicial);
     }
 
     private async Task CarregarAsync()
@@ -228,10 +311,7 @@ else if (_lista is { } lista)
         _falhou = false;
         try
         {
-            var todas = await Servico.ConversasAsync(null, false);
-            _todas = todas.Count;
-            _abertas = todas.Count(c => c.Aberta || c.NaoLidas > 0);
-            _lista = await Servico.ConversasAsync(_busca, _soAbertas);
+            _caixa = await Servico.ConversasAsync(_busca, _filtro, _soNaoLidas);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -246,7 +326,13 @@ else if (_lista is { } lista)
 
     private async Task TrocarFiltroAsync(string filtro)
     {
-        _soAbertas = filtro == "abertas";
+        _filtro = Enum.TryParse<FiltroDasConversas>(filtro, out var f) ? f : FiltroDasConversas.Todas;
+        await CarregarAsync();
+    }
+
+    private async Task AlternarNaoLidasAsync()
+    {
+        _soNaoLidas = !_soNaoLidas;
         await CarregarAsync();
     }
 
@@ -276,7 +362,7 @@ else if (_lista is { } lista)
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Log.LogError(e, "Falha ao abrir a conversa do CRM");
-            _falhou = true;
+            Notificacoes.Erro("Não consegui abrir a conversa. Tente de novo.");
         }
         finally
         {
@@ -284,7 +370,72 @@ else if (_lista is { } lista)
         }
     }
 
-    private void AbrirFichaDoCrm() => _fichaGrande = true;
+    private async Task RecarregarAbertaAsync()
+    {
+        if (_aberta is null) return;
+        _aberta = await Servico.ConversaAsync(_aberta.Chave);
+        await CarregarAsync();
+    }
+
+    private async Task AplicarAsync(Task<CDML.Aplicacao.Financeiro.Resultado> acao, string feito)
+    {
+        var r = await acao;
+        if (r.Sucesso) Notificacoes.Sucesso(feito); else Notificacoes.Erro(r.Mensagem ?? "Não consegui. Tente de novo.");
+        await RecarregarAbertaAsync();
+    }
+
+    private Task AssumirAsync() => _aberta is null ? Task.CompletedTask : AplicarAsync(Servico.AssumirAsync(_aberta.Chave), "A conversa é sua.");
+
+    private async Task EncerrarAsync()
+    {
+        if (_aberta is null) return;
+        if (!await Dialogos.ConfirmarAsync("Encerrar a conversa?", "Ela sai de Todas e vai para Encerradas. Se o paciente escrever de novo, volta sozinha.", "Encerrar")) return;
+        await AplicarAsync(Servico.EncerrarAsync(_aberta.Chave), "Conversa encerrada.");
+    }
+
+    private async Task AbrirTransferirAsync()
+    {
+        _erroTransferir = null;
+        _transferirPara = null;
+        _equipe = await Servico.EquipeAsync();
+    }
+
+    private async Task TransferirAsync()
+    {
+        if (_aberta is null || _transferirPara is not { } para) return;
+        var r = await Servico.TransferirAsync(_aberta.Chave, para);
+        if (!r.Sucesso)
+        {
+            _erroTransferir = r.Mensagem;
+            return;
+        }
+
+        _equipe = null;
+        Notificacoes.Sucesso("Conversa transferida.");
+        await RecarregarAbertaAsync();
+    }
+
+    private async Task AbrirResumoAsync()
+    {
+        if (_aberta is not null) _resumo = await Servico.ResumoAsync(_aberta.Chave);
+    }
+
+    // As ações dos horários são as da agenda (uma verdade só): confirmar e "não vem" aqui; remarcar e cancelar (com o motivo) abrem a agenda.
+    private async Task ConfirmarHorarioAsync(HorarioNaConversa h) => await DaAgendaAsync(await Agenda.ConfirmarAsync(h.AgendamentoId));
+
+    private async Task DaAgendaAsync(ResultadoDaAcao r)
+    {
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await RecarregarAbertaAsync();
+    }
+
+    private async Task NaoVemAsync(HorarioNaConversa h)
+    {
+        if (!await Dialogos.ConfirmarAsync("O paciente não vem?", $"O horário de {Dia(h.Data)} às {h.Inicio.ToString("HH:mm", Br)} é cancelado na agenda, com o motivo \"O paciente avisou pelo WhatsApp que não vem\". A vaga fica livre.", "Cancelar o horário", perigo: true)) return;
+        await DaAgendaAsync(await Agenda.CancelarAsync(h.AgendamentoId, "O paciente avisou pelo WhatsApp que não vem"));
+    }
+
+    private static string LinkDaAgenda(HorarioNaConversa h, string acao) => $"recepcao/agenda?acao={acao}&ag={h.AgendamentoId}&dia={h.Data:yyyy-MM-dd}";
 
     private async Task TeclaAsync(KeyboardEventArgs e)
     {
@@ -338,29 +489,28 @@ else if (_lista is { } lista)
         }
     }
 
-    private async Task RecarregarAbertaAsync()
-    {
-        if (_aberta is null) return;
-        _aberta = await Servico.ConversaAsync(_aberta.Chave);
-        await CarregarAsync();
-    }
-
     private void EscolherModelo(string? valor)
     {
         _modeloId = Guid.TryParse(valor, out var id) ? id : null;
         _erroModelo = null;
         _variaveis = new(StringComparer.Ordinal);
-        // O sistema preenche o que sabe (o primeiro nome); o resto a recepção digita: nunca um palpite.
-        if (_aberta is { PacienteId: not null } a && a.Nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() is { } primeiro)
+        // O sistema preenche o que sabe (o primeiro nome e o próximo horário); o resto a recepção digita: nunca um palpite.
+        if (_aberta is { PacienteId: not null } a)
         {
-            _variaveis["primeiro_nome"] = primeiro;
+            if (a.Nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() is { } primeiro) _variaveis["primeiro_nome"] = primeiro;
+            if (a.Ficha?.Horarios.FirstOrDefault() is { } h)
+            {
+                _variaveis["data"] = h.Data.ToString("dd/MM/yyyy", Br);
+                _variaveis["hora"] = h.Inicio.ToString("HH:mm", Br);
+                _variaveis["profissional"] = h.Profissional;
+            }
         }
     }
 
     private ModeloDoCrmNaTela? ModeloEscolhido(ConversaAberta a) => a.Modelos.FirstOrDefault(m => m.Id == _modeloId);
 
     private static IReadOnlyList<Opcao> OpcoesDeModelo(ConversaAberta a) =>
-        [new(string.Empty, "Escolha…"), .. a.Modelos.Select(m => new Opcao(m.Id.ToString(), m.Nome))];
+        [new(string.Empty, "Escolha…"), .. a.Modelos.Select(m => new Opcao(m.Id.ToString(), $"{ServicoDoWhatsAppDoCrm.NomeHumano(m.Finalidade)} ({m.Nome})"))];
 
     private static string RotuloDa(string variavel) => variavel switch
     {
@@ -370,6 +520,71 @@ else if (_lista is { } lista)
         "data" => "Data (dd/mm/aaaa)",
         "hora" => "Hora (hh:mm)",
         _ => variavel,
+    };
+
+    private RenderFragment FichaDoPaciente(FichaDaConversa f) => __builder =>
+    {
+        <div class="ficha-da-conversa" data-ficha-da-conversa>
+            <p class="ficha-da-conversa__rotulo t-12 suave">Do sistema da clínica</p>
+
+            <section class="cartao ficha-da-conversa__bloco" aria-label="Acompanhamento">
+                <h2 class="t-14 forte">Acompanhamento</h2>
+                <dl class="ficha-da-conversa__dados">
+                    <dt>Último atendimento</dt><dd>@(f.UltimoAtendimento ?? "Nenhum ainda")</dd>
+                    <dt>Última sessão</dt><dd class="num">@(f.UltimaSessao is { } u ? $"{u.ToString("dd/MM/yyyy", Br)} · {f.DiasSemVir} dias" : "—")</dd>
+                    <dt>Sessões</dt><dd class="num">@f.Sessoes</dd>
+                    <dt>Mensagens</dt><dd><Selo Texto="@(f.MensagensLiberadas ? "Liberadas" : "Sem consentimento")" Tipo="@(f.MensagensLiberadas ? "sucesso" : "atencao")" data-mensagens-liberadas /></dd>
+                </dl>
+            </section>
+
+            <section class="cartao ficha-da-conversa__bloco" aria-label="Paciente">
+                <div class="linha g-8"><h2 class="t-14 forte cresce">Paciente</h2>
+                    <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={f.PacienteId}")" data-acao="abrir-ficha">Abrir ficha</Botao></div>
+                <dl class="ficha-da-conversa__dados">
+                    <dt>Nome</dt><dd>@f.Nome</dd>
+                    <dt>Idade</dt><dd class="num">@(f.Idade is { } i ? $"{i} anos" : "—")</dd>
+                    <dt>Telefone</dt><dd class="num">@f.TelefoneMascarado</dd>
+                    <dt>Convênio</dt><dd>@(f.Convenio is { } cv ? (f.FinalDaCarteirinha is { } fc ? $"{cv} · carteirinha final {fc}" : cv) : "Particular")</dd>
+                    <dt>Documento</dt><dd class="num">@(f.FinalDoDocumento is { } fd ? $"final {fd}" : "Não informado")</dd>
+                </dl>
+            </section>
+
+            <section class="cartao ficha-da-conversa__bloco" aria-label="Para resolver" data-para-resolver>
+                <h2 class="t-14 forte">Para resolver</h2>
+                @if (f.ParaResolver.Count == 0) {<p class="t-12 suave">Nada pendente.</p>}
+                else {<ul class="lista-simples t-12">@foreach (var r in f.ParaResolver) {<li>@r</li>}</ul>}
+            </section>
+
+            <section class="cartao ficha-da-conversa__bloco" aria-label="Horários">
+                <div class="linha g-8"><h2 class="t-14 forte cresce">Horários</h2>
+                    <Botao Tipo="texto" Compacto="true" Href="recepcao/agenda">Agenda</Botao></div>
+                @if (f.Horarios.Count == 0)
+                {
+                    <p class="t-12 suave">Nenhum horário marcado.</p>
+                }
+                else
+                {
+                    <ul class="ficha-da-conversa__horarios" role="list">
+                        @foreach (var h in f.Horarios)
+                        {
+                            <li data-horario="@h.AgendamentoId">
+                                <div class="linha g-8"><strong class="cresce num">@Dia(h.Data) · @h.Inicio.ToString("HH:mm", Br)</strong><Selo Texto="@h.Situacao" Tipo="@(h.Confirmado ? "sucesso" : "contorno")" /></div>
+                                <span class="t-12 suave">@h.Tipo com @h.Profissional</span>
+                                @if (PodeOperar && h.Aberto)
+                                {
+                                    <span class="ficha-da-conversa__acoes">
+                                        @if (!h.Confirmado) {<Botao Tipo="secundario" Compacto="true" Icone="check" OnClick="() => ConfirmarHorarioAsync(h)" data-acao="confirmar-horario">Confirmar</Botao>}
+                                        <Botao Tipo="secundario" Compacto="true" OnClick="() => NaoVemAsync(h)" data-acao="nao-vem">Não vem</Botao>
+                                        <Botao Tipo="secundario" Compacto="true" Icone="calendario" Href="@LinkDaAgenda(h, "remarcar")" data-acao="remarcar-horario">Remarcar</Botao>
+                                        <Botao Tipo="texto" Compacto="true" Href="@LinkDaAgenda(h, "cancelar")" data-acao="cancelar-horario">Cancelar</Botao>
+                                    </span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        </div>
     };
 
     private static string NaoLidasRotulo(int n) => n == 1 ? "1 não lida" : $"{n} não lidas";
@@ -391,11 +606,24 @@ else if (_lista is { } lista)
         };
     }
 
+    private static DateOnly HojeEmBrasilia => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(Brasilia).DateTime);
+
     private static string Hora(DateTimeOffset quando) => quando.ToOffset(Brasilia).ToString("HH:mm", Br);
 
-    private static string Dia(DateOnly d)
+    private static string HoraOuDia(DateTimeOffset quando)
     {
-        var hoje = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(Brasilia).DateTime);
-        return d == hoje ? "Hoje" : d == hoje.AddDays(-1) ? "Ontem" : d.ToString("dd/MM", Br);
+        var d = DateOnly.FromDateTime(quando.ToOffset(Brasilia).DateTime);
+        return d == HojeEmBrasilia ? Hora(quando) : d.ToString("dd/MM", Br);
     }
+
+    private static string QuandoCurto(DateTimeOffset quando)
+    {
+        var d = DateOnly.FromDateTime(quando.ToOffset(Brasilia).DateTime);
+        return (d == HojeEmBrasilia ? "hoje" : d == HojeEmBrasilia.AddDays(1) ? "amanhã" : d.ToString("dd/MM", Br)) + " às " + Hora(quando);
+    }
+
+    private static string Dia(DateOnly d) => d.ToString("ddd, dd/MM", Br).Replace(".", string.Empty, StringComparison.Ordinal);
+
+    private static string DiaPorExtenso(DateOnly d) =>
+        d == HojeEmBrasilia ? $"Hoje · {d.ToString("dddd, dd/MM", Br)}" : d == HojeEmBrasilia.AddDays(-1) ? "Ontem" : d.ToString("dddd, dd/MM", Br);
 }

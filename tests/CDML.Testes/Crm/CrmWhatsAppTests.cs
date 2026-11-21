@@ -334,17 +334,19 @@ public class CrmWhatsAppNoBancoTests
         await RecebidaAsync(a, "wamid.C3", "5511988887777", "Vocês atendem sábado?", a.Relogio.Agora.AddHours(-2), null);
         var s = Servico(a, envio);
 
-        var lista = await s.ConversasAsync(null, soAbertas: false);
+        var caixa = await s.ConversasAsync(null, FiltroDasConversas.Todas, soNaoLidas: false);
+        var lista = caixa.Conversas;
+        (caixa.Todas, caixa.NaoLidas).Should().Be((2, 2));
         lista.Should().HaveCount(2, "uma conversa por paciente e uma pelo número fora do cadastro");
         var ana = lista[0];
         (ana.Nome, ana.NaoLidas, ana.UltimaMensagem, ana.UltimaDoPaciente, ana.Aberta).Should().Be(("Ana Fictícia CRM", 2, "Obrigada!", true, true));
         ana.TelefoneMascarado.Should().NotContain("900000101", "o número aparece mascarado");
         lista[1].Nome.Should().Be("Número fora do cadastro");
-        (await s.ConversasAsync("ana", false)).Should().ContainSingle(c => c.PacienteId == _paciente);
-        (await s.ConversasAsync("7777", false)).Should().ContainSingle(c => c.PacienteId == null);
+        (await s.ConversasAsync("ana", FiltroDasConversas.Todas, false)).Conversas.Should().ContainSingle(c => c.PacienteId == _paciente);
+        (await s.ConversasAsync("7777", FiltroDasConversas.Todas, false)).Conversas.Should().ContainSingle(c => c.PacienteId == null);
 
         (await s.MarcarLidaAsync(ana.Chave)).Sucesso.Should().BeTrue();
-        (await s.ConversasAsync(null, false)).Single(c => c.Chave == ana.Chave).NaoLidas.Should().Be(0);
+        (await s.ConversasAsync(null, FiltroDasConversas.Todas, false)).Conversas.Single(c => c.Chave == ana.Chave).NaoLidas.Should().Be(0);
     }
 
     [FatoComBanco]
@@ -357,7 +359,7 @@ public class CrmWhatsAppNoBancoTests
         var c = (await Servico(a, envio).ConversaAsync(ServicoDoWhatsAppDoCrm.ChaveDoPaciente(_paciente)))!;
         c.Mensagens.Select(m => m.DoPaciente).Should().Equal(false, true);
         c.Mensagens[0].Situacao.Should().Be("Simulada: nada saiu");
-        c.Mensagens[0].Origem.Should().Be("crm_confirmacao_de_consulta");
+        c.Mensagens[0].Origem.Should().Be("Confirmação da consulta", "o balão mostra o nome humano, não a chave técnica");
         c.JanelaAte.Should().Be(a.Relogio.Agora.AddHours(25));
         (c.Consentiu, c.Simulado).Should().Be((true, true));
     }
@@ -407,6 +409,55 @@ public class CrmWhatsAppNoBancoTests
         r.Sucesso.Should().BeTrue(r.Mensagem);
         (r.Valor!.Simulado, r.Valor.IdNaMeta).Should().Be((false, "wamid.TEXTO1"));
         envio.Textos.Should().Equal("Olá!");
+    }
+
+    [FatoComBanco]
+    public async Task Assumir_transferir_e_encerrar_mudam_as_abas_e_o_paciente_que_escreve_reabre()
+    {
+        var envio = new EnvioFalso(real: false);
+        await using var a = await ComModelosAsync(envio);
+        await RecebidaAsync(a, "wamid.C8", "5511900000101", "Bom dia!", a.Relogio.Agora.AddHours(-1), _paciente);
+        var chave = ServicoDoWhatsAppDoCrm.ChaveDoPaciente(_paciente);
+        var s = Servico(a, envio);
+        (await s.ConversasAsync(null, FiltroDasConversas.Minhas, false)).Conversas.Should().BeEmpty();
+        (await s.AssumirAsync(chave)).Sucesso.Should().BeTrue();
+        var minhas = await Servico(a, envio).ConversasAsync(null, FiltroDasConversas.Minhas, false);
+        minhas.Conversas.Should().ContainSingle().Which.Should().Match<ConversaNaLista>(c => c.Responsavel == "Renata Gestora" && c.Situacao == "Em atendimento");
+
+        var outra = (await Servico(a, envio).EquipeAsync()).FirstOrDefault(p => p.Nome != "Renata Gestora");
+        if (outra is not null)
+        {
+            (await Servico(a, envio).TransferirAsync(chave, outra.Id)).Sucesso.Should().BeTrue();
+            (await Servico(a, envio).ConversaAsync(chave))!.Responsavel.Should().Be(outra.Nome);
+        }
+
+        (await Servico(a, envio).TransferirAsync(chave, Guid.NewGuid())).Campo.Should().Be("responsavel");
+        (await Servico(a, envio).EncerrarAsync(chave)).Sucesso.Should().BeTrue();
+        var depois = await Servico(a, envio).ConversasAsync(null, FiltroDasConversas.Todas, false);
+        (depois.Todas, depois.Encerradas).Should().Be((0, 1));
+        (await Servico(a, envio).ConversasAsync(null, FiltroDasConversas.Encerradas, false)).Conversas.Single().Situacao.Should().Be("Encerrada");
+
+        await RecebidaAsync(a, "wamid.C9", "5511900000101", "Esqueci de perguntar uma coisa", a.Relogio.Agora.AddMinutes(30), _paciente);
+        (await Servico(a, envio).ConversasAsync(null, FiltroDasConversas.Todas, false)).Todas.Should().Be(1, "o paciente escreveu depois de encerrada: volta sozinha");
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao.StartsWith("crm.conversa."))).Should().BeGreaterThanOrEqualTo(3);
+    }
+
+    [FatoComBanco]
+    public async Task A_ficha_ao_lado_traz_o_acompanhamento_o_que_resolver_e_o_resumo_sem_dado_clinico()
+    {
+        var envio = new EnvioFalso(real: false);
+        await using var a = await ComModelosAsync(envio, consentiu: false);
+        await RecebidaAsync(a, "wamid.C10", "5511900000101", "Preciso falar com vocês", a.Relogio.Agora.AddHours(-2), _paciente);
+        var chave = ServicoDoWhatsAppDoCrm.ChaveDoPaciente(_paciente);
+        var c = (await Servico(a, envio).ConversaAsync(chave))!;
+        var f = c.Ficha!;
+        (f.Nome, f.MensagensLiberadas, f.Sessoes, f.Convenio).Should().Be(("Ana Fictícia CRM", false, 0, (string?)null));
+        f.TelefoneMascarado.Should().NotContain("900000101");
+        f.ParaResolver.Should().Contain(p => p.StartsWith("Responder:", StringComparison.Ordinal)).And.Contain(p => p.Contains("consentimento", StringComparison.Ordinal));
+        (c.Fila, c.Situacao).Should().Be(("Relacionamento", "Nova"));
+        var resumo = await Servico(a, envio).ResumoAsync(chave);
+        resumo.Should().Contain(l => l.StartsWith("Janela de 24 h aberta", StringComparison.Ordinal)).And.Contain(l => l.StartsWith("Sem o consentimento", StringComparison.Ordinal))
+            .And.Contain("Ninguém assumiu a conversa ainda.");
     }
 
     [Theory]

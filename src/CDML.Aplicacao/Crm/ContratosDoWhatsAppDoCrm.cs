@@ -75,28 +75,47 @@ public sealed class EnvioDoCrmSempreSimulado : CDML.Aplicacao.Portas.IEnvioDeTem
 
 // ───────────── A caixa de conversas do CRM (dono, 21/11/2026) ─────────────
 
-/// <summary>Uma conversa na lista: por paciente (ou por número fora do cadastro).</summary>
-/// <param name="Chave">"p:{pacienteId}" ou "t:{telefone}".</param>
-/// <param name="Aberta">Tem mensagem do paciente ainda sem resposta da clínica.</param>
-public sealed record ConversaNaLista(string Chave, Guid? PacienteId, string Nome, string TelefoneMascarado, string UltimaMensagem, bool UltimaDoPaciente,
-    DateTimeOffset Quando, int NaoLidas, bool Aberta);
+/// <summary>As abas da caixa de conversas.</summary>
+public enum FiltroDasConversas
+{
+    Todas = 1,
+    Minhas = 2,
+    Encerradas = 3,
+}
 
-/// <summary>Uma mensagem no balão. <paramref name="Situacao"/>: enviada, entregue, lida, falhou, simulada (só nas da clínica).</summary>
+/// <summary>Uma linha da caixa. <paramref name="Situacao"/> é o selo ("Confirmado", "Aguardando paciente"…), com o tom do selo.</summary>
+public sealed record ConversaNaLista(string Chave, Guid? PacienteId, string Nome, string TelefoneMascarado, string UltimaMensagem, bool UltimaDoPaciente,
+    DateTimeOffset Quando, int NaoLidas, bool Aberta, string Situacao, string TomDaSituacao, string? Responsavel, bool Encerrada, Guid? ResponsavelId = null);
+
+/// <summary>A lista da aba pedida, com as contagens de todas as abas (o número ao lado de "Conversas" é o de Todas).</summary>
+public sealed record CaixaDeConversas(IReadOnlyList<ConversaNaLista> Conversas, int Todas, int Minhas, int Encerradas, int NaoLidas);
+
+/// <param name="Origem">O nome humano do modelo, quando foi mensagem automática ("Confirmação da consulta"); nulo no texto escrito.</param>
 public sealed record MensagemNaConversa(Guid Id, bool DoPaciente, string Texto, DateTimeOffset Quando, string? Situacao, bool Falhou, string? Origem);
 
-/// <param name="JanelaAte">Até quando vale o texto livre (24 h desde a última mensagem do paciente); nulo: só modelo aprovado.</param>
-/// <param name="Consentiu">O paciente autorizou WhatsApp (data e origem registradas); sem isso nada sai.</param>
-public sealed record ConversaAberta(string Chave, Guid? PacienteId, string Nome, string TelefoneMascarado, IReadOnlyList<MensagemNaConversa> Mensagens,
-    DateTimeOffset? JanelaAte, bool Consentiu, bool Simulado, IReadOnlyList<ModeloDoCrmNaTela> Modelos);
+/// <summary>Um horário do paciente na ficha ao lado da conversa, com o que a recepção pode fazer (as mesmas ações da agenda).</summary>
+public sealed record HorarioNaConversa(Guid AgendamentoId, DateOnly Data, TimeOnly Inicio, string Profissional, string Tipo, string Situacao, bool Aberto, bool Confirmado);
 
 /// <summary>
-/// A caixa de conversas: lê as mensagens que já existem (a confirmação da agenda, os envios do CRM e as respostas do paciente
-/// pelo webhook) e responde pela mesma fila do CRM, com as regras da Meta (24 h, modelo aprovado, consentimento) e em modo simulado
-/// até a API estar ligada.
+/// "Do sistema da clínica": o acompanhamento (o último atendimento e há quantos dias), os dados do paciente que a recepção confere
+/// (sem dado clínico), o que está pendente e os próximos horários. Documento e carteirinha só com o final.
 /// </summary>
+public sealed record FichaDaConversa(Guid PacienteId, string Nome, int? Idade, DateOnly? Nascimento, string TelefoneMascarado, string? Convenio,
+    string? FinalDaCarteirinha, string? FinalDoDocumento, bool MensagensLiberadas, string? UltimoAtendimento, DateOnly? UltimaSessao, int? DiasSemVir,
+    int Sessoes, IReadOnlyList<string> ParaResolver, IReadOnlyList<HorarioNaConversa> Horarios);
+
+/// <param name="Fila">"Agendamento" quando a conversa nasceu da confirmação ou da oferta de horário; "Relacionamento" no resto.</param>
+public sealed record ConversaAberta(string Chave, Guid? PacienteId, string Nome, string TelefoneMascarado, IReadOnlyList<MensagemNaConversa> Mensagens,
+    DateTimeOffset? JanelaAte, bool Consentiu, bool Simulado, IReadOnlyList<ModeloDoCrmNaTela> Modelos, string Fila, string? Responsavel,
+    Guid? ResponsavelId, bool Encerrada, string Situacao, string TomDaSituacao, FichaDaConversa? Ficha);
+
+/// <summary>Uma pessoa da equipe para transferir a conversa.</summary>
+public sealed record PessoaDaEquipe(Guid Id, string Nome);
+
+/// <summary>A caixa de conversas do WhatsApp (Recepção › Conversas). Ver: Recepcao.Ver; responder, assumir, transferir e encerrar: Recepcao.Agendar.</summary>
 public interface IConversasDoCrm
 {
-    Task<IReadOnlyList<ConversaNaLista>> ConversasAsync(string? busca, bool soAbertas, CancellationToken ct = default);
+    Task<CaixaDeConversas> ConversasAsync(string? busca, FiltroDasConversas filtro, bool soNaoLidas, CancellationToken ct = default);
 
     Task<ConversaAberta?> ConversaAsync(string chave, CancellationToken ct = default);
 
@@ -105,4 +124,15 @@ public interface IConversasDoCrm
     Task<Resultado<EnvioDoCrmNaTela>> ResponderAsync(string chave, string texto, CancellationToken ct = default);
 
     Task<Resultado<EnvioDoCrmNaTela>> ResponderComModeloAsync(string chave, Guid modeloId, IReadOnlyDictionary<string, string> variaveis, CancellationToken ct = default);
+
+    Task<Resultado> AssumirAsync(string chave, CancellationToken ct = default);
+
+    Task<IReadOnlyList<PessoaDaEquipe>> EquipeAsync(CancellationToken ct = default);
+
+    Task<Resultado> TransferirAsync(string chave, Guid usuarioId, CancellationToken ct = default);
+
+    Task<Resultado> EncerrarAsync(string chave, CancellationToken ct = default);
+
+    /// <summary>O resumo da conversa em frases, montado dos dados (sem IA): o que foi mandado, o que o paciente respondeu, o que falta.</summary>
+    Task<IReadOnlyList<string>> ResumoAsync(string chave, CancellationToken ct = default);
 }
