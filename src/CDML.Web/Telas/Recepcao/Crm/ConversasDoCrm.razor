@@ -67,7 +67,7 @@ else if (_caixa is { } caixa)
                                     <span class="conversa-item__nome">@c.Nome</span>
                                     <span class="conversa-item__ultima t-12 suave">@(c.UltimaDoPaciente ? "" : "Clínica: ")@c.UltimaMensagem</span>
                                     <span class="conversa-item__selos">
-                                        <Selo Texto="@c.Situacao" Tipo="@c.TomDaSituacao" data-situacao-da-conversa />
+                                        <Selo Texto="@c.Situacao" Tipo="@c.TomDaSituacao" data-situacao-da-conversa data-selo />
                                         @if (c.Responsavel is { } r) {<span class="t-12 suave" data-responsavel>@r</span>}
                                     </span>
                                 </span>
@@ -86,10 +86,10 @@ else if (_caixa is { } caixa)
         </aside>
 
         @* ───── Coluna 2: a conversa ───── *@
-        <section class="conversas__conversa" aria-label="Conversa aberta">
+        <section class="conversas__conversa" aria-label="Conversa aberta" data-painel-troca>
             @if (_abrindo && _aberta is null)
             {
-                <div class="conversas__vazio" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                <div class="conversas__vazio conversas__esqueleto" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
             }
             else if (_aberta is not { } a)
             {
@@ -101,7 +101,7 @@ else if (_caixa is { } caixa)
                     <span class="iniciais" aria-hidden="true">@Iniciais(a.Nome)</span>
                     <span class="conversa__quem">
                         <strong>@a.Nome</strong>
-                        <span class="linha linha--quebra g-8"><span class="t-12 suave num">@a.TelefoneMascarado</span><Selo Tipo="contorno" Texto="WhatsApp" /><Selo Texto="@a.Situacao" Tipo="@a.TomDaSituacao" /></span>
+                        <span class="linha linha--quebra g-8"><span class="t-12 suave num">@a.TelefoneMascarado</span><Selo Tipo="contorno" Texto="WhatsApp" /><Selo Texto="@a.Situacao" Tipo="@a.TomDaSituacao" data-selo /></span>
                     </span>
                     <span class="conversa__acoes">
                         @if (PodeOperar)
@@ -129,11 +129,11 @@ else if (_caixa is { } caixa)
                     <span data-quem-cuida>@(a.Responsavel is { } quem ? $"Com {quem}" : "Sem responsável")</span>
                     @if (a.JanelaAte is { } ate)
                     {
-                        <Selo Tipo="atencao" Texto="@($"Janela aberta até {QuandoCurto(ate)}")" data-janela />
+                        <Selo Tipo="atencao" Texto="@($"Janela aberta até {QuandoCurto(ate)}")" data-janela data-selo />
                     }
                     else
                     {
-                        <Selo Texto="Janela fechada: só modelo" data-janela-fechada />
+                        <Selo Texto="Janela fechada: só modelo" data-janela-fechada data-selo />
                     }
                     @if (a.Ficha?.Horarios.FirstOrDefault() is { } prox)
                     {

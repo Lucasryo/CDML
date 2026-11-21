@@ -105,3 +105,10 @@
   .conversa__escrever { flex-wrap: wrap; }
   .conversa__escrever .botao { width: 100%; justify-content: center; }
 }
+
+/* Acabamento (Design, 21/11 madrugada, acabamento-crm.md item 8): carregando a conversa, o esqueleto tem a forma dos balões,
+   alternando os lados. Os selos de situação e da janela têm data-selo (trocam no lugar, L3); a conversa tem
+   data-painel-troca (troca sem piscar, P2). Classes dos balões intocadas. */
+.conversas__esqueleto { display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-16); }
+.conversas__esqueleto > .esqueleto { height: var(--controle-48); border-radius: var(--raio-16); width: 60%; }
+.conversas__esqueleto > .esqueleto:nth-child(even) { align-self: flex-end; width: 45%; }
