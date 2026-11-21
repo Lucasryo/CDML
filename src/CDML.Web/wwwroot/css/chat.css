@@ -77,3 +77,8 @@ textarea.entrada.chat__campo { flex: 1 1 auto; min-width: 0; min-height: var(--c
 /* O painel nasce dentro do menu (computador) ou da barra do alto (celular), que são camadas próprias: com o chat aberto, a
    camada sobe acima da barra de baixo e da ação da página, para a caixa de escrever e o "Enviar" ficarem à vista. */
 .nav:has(.chat__janela), .barra-movel:has(.chat__janela) { z-index: var(--z-comando); }
+
+/* Acabamento (Design, 21/11): o contador de não lidas pulsa uma vez quando sobe. A escala vem do token de pressionar
+   (0,98 → 1,2); com "reduzir movimento" o token vale 1, a escala fica 1 e o tempo é zero: nada se mexe. Sem laço. */
+.central__conta[data-chat-contador][data-subiu] { animation: chat-pulso var(--mov-200) var(--curva-mola); }
+@keyframes chat-pulso { from { transform: scale(calc(1 + (1 - var(--escala-pressiona)) * 10)); } }

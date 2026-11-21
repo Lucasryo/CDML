@@ -17,7 +17,7 @@
         <button type="button" class="botao botao--icone botao--compacto central__sino chat__abrir" aria-label="@RotuloDoBotao" aria-describedby="@($"{Prefixo}-dica")"
                 aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" @onclick="AlternarAsync" data-chat-abrir>
             <Icone Nome="chat" Cheio="_aberto" Classe="@(NoCelular ? "icone--24" : null)" />
-            @if (_naoLidas > 0) {<span class="central__conta" aria-hidden="true" data-chat-contador>@(_naoLidas > 9 ? "9+" : _naoLidas.ToString(Formato.PtBr))</span>}
+            @if (_naoLidas > 0) {<span @key="_naoLidas" class="central__conta" aria-hidden="true" data-chat-contador data-subiu="@(_subiu ? "sim" : null)">@(_naoLidas > 9 ? "9+" : _naoLidas.ToString(Formato.PtBr))</span>}
         </button>
     </Dica>
 </div>
@@ -63,6 +63,7 @@
 
     private bool _aberto, _falhou, _enviando;
     private int _naoLidas;
+    private bool _subiu, _jaLeu;
     private Modo _modo;
     private IReadOnlyList<ConversaDoChat>? _conversas;
     private IReadOnlyList<PessoaDaEquipe>? _pessoas;
@@ -82,7 +83,9 @@
 
     private async Task LerContadorAsync()
     {
-        try { _naoLidas = await Chat.NaoLidasAsync(); }
+        // Acabamento (Design, 21/11): o contador pulsa uma vez quando SOBE (chegou mensagem), nunca na primeira leitura nem ao
+        // descer. O @key recria o selo quando o número muda, e o CSS anima só o que tem data-subiu.
+        try { var novo = await Chat.NaoLidasAsync(); _subiu = _jaLeu && novo > _naoLidas; _naoLidas = novo; _jaLeu = true; }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Chat: não lidas não lidas"); }
     }
 
