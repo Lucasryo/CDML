@@ -515,7 +515,9 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
     {
         var etapas = await EtapasAsync(ct).ConfigureAwait(false);
         var item = (await NaListaAsync([c], etapas, ct).ConfigureAwait(false))[0];
-        var linha = await Dados.ListarAsync(Dados.Ler<InteracaoDoCrm>().Where(i => i.ContatoId == c.Id).OrderByDescending(i => i.Em), ct).ConfigureAwait(false);
+        // Relacionamento, não funil (dono, 21/11/2026): a mudança de etapa não aparece na linha do tempo.
+        var linha = await Dados.ListarAsync(Dados.Ler<InteracaoDoCrm>().Where(i => i.ContatoId == c.Id && i.Tipo != TipoDeInteracao.MudancaDeEtapa)
+            .OrderByDescending(i => i.Em), ct).ConfigureAwait(false);
         var consultas = new List<ConsultaDoContato>();
         if (c.PacienteId is { } pid)
         {

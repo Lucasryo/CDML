@@ -17,7 +17,6 @@
     <Acoes>
         @if (PodeOperar)
         {
-            <Botao Tipo="texto" Icone="ajustes" OnClick="AbrirFunil" data-acao="funil">Etapas do funil</Botao>
             <Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo" data-acao="novo-contato">Novo contato</Botao>
         }
     </Acoes>
@@ -48,31 +47,32 @@ else if (_painel is { } p)
     }
 
     <div class="crm-barra">
-        <Abas Itens="AbasDoFunil(p)" Ativa="@(_etapa?.ToString() ?? "todos")" AtivaChanged="TrocarEtapaAsync" Rotulo="Etapas do funil" />
+        @* Dono, 21/11/2026: relacionamento, não funil de venda. Filtro só por quem é paciente e quem ainda não é. *@
+        <Abas Itens="AbasDoCrm(p)" Ativa="@_quem" AtivaChanged="TrocarQuemAsync" Rotulo="Contatos" />
         <Busca Rotulo="Buscar contato" Id="crm-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
     </div>
 
-    @if (p.Contatos.Count == 0)
+    @if (Filtrados(p).Count == 0)
     {
-        <EstadoVazio Titulo="@(string.IsNullOrWhiteSpace(_busca) && _etapa is null ? "Nenhum contato ainda" : "Nenhum contato com este filtro")"
-                     Texto="@(string.IsNullOrWhiteSpace(_busca) && _etapa is null ? "Os pacientes entram sozinhos quando têm consulta marcada. Quem ainda não é paciente entra pelo Novo contato." : "Troque a etapa ou a busca.")">
-            <Acoes>@if (PodeOperar && _etapa is null && string.IsNullOrWhiteSpace(_busca)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo">Novo contato</Botao>}</Acoes>
+        <EstadoVazio Titulo="@(string.IsNullOrWhiteSpace(_busca) ? "Nenhum contato ainda" : "Nenhum contato com este filtro")"
+                     Texto="@(string.IsNullOrWhiteSpace(_busca) ? "Os pacientes entram sozinhos quando têm consulta marcada. Quem ainda não é paciente entra pelo Novo contato." : "Troque a etapa ou a busca.")">
+            <Acoes>@if (PodeOperar && string.IsNullOrWhiteSpace(_busca)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo">Novo contato</Botao>}</Acoes>
         </EstadoVazio>
     }
     else
     {
-        <TabelaExtrato DetalheGrande="true" TItem="ContatoNaLista" Itens="p.Contatos" Chave="c => c.Id" Legenda="Contatos do CRM" RotuloDoDetalhe="Contato"
+        <TabelaExtrato DetalheGrande="true" TItem="ContatoNaLista" Itens="Filtrados(p)" Chave="c => c.Id" Legenda="Contatos do CRM" RotuloDoDetalhe="Contato"
                        TituloDoDetalhe="c => c.Nome" Selecionado="@(p.Contatos.FirstOrDefault(c => c.Id == _escolhido))" SelecionadoChanged="EscolherAsync"
                        AtributosDaLinha="AtributosDe">
             <Cabecalho>
                 <th scope="col" class="col-folga">Contato</th>
-                <th scope="col">Etapa</th>
+                <th scope="col">Quem cuida</th>
                 <th scope="col">Próxima consulta</th>
                 <th scope="col">Último contato</th>
             </Cabecalho>
             <Linha Context="c">
                 <td class="col-folga"><Celula Sub="@SubDe(c)"><span class="forte">@c.Nome</span>@if (c.PacienteId is null) {<span class="suave t-12"> · ainda não é paciente</span>}</Celula></td>
-                <td><span class="linha g-8 crm-etapa"><Passos Feitos="c.PosicaoNoFunil" Total="c.EtapasNoFunil" /><span>@c.Etapa</span></span></td>
+                <td>@if (c.Responsavel is { } r) {@r} else {<span class="suave">Ninguém ainda</span>}</td>
                 <td class="num">@if (c.ProximaConsulta is { } px) {@($"{Formato.Data(DateOnly.FromDateTime(px))} {px:HH:mm}")} else {<span class="suave" data-sem-consulta>Sem consulta</span>}</td>
                 <td class="t-12 suave">@(c.UltimoContato is { } u ? Formato.DataHora(u) : "—")</td>
             </Linha>
@@ -126,36 +126,6 @@ else if (_painel is { } p)
     </Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_funilAberto" OnFechar="() => _funilAberto = false" Id="crm-funil" Tipo="modal modal--acao modal--detalhe" Titulo="Etapas do funil"
-           Subtitulo="As etapas com gatilho andam sozinhas pela agenda; renomeie à vontade. Desligar não apaga: quem está nela fica até mudar.">
-    <Miniatura><Icone Nome="ajustes" /></Miniatura>
-    <ChildContent>
-        @if (_painel is { } pf)
-        {
-            <ol class="crm-funil" data-etapas-do-funil>
-                @foreach (var e in pf.Etapas)
-                {
-                    <li data-etapa-do-funil="@e.Id">
-                        <CampoTexto Rotulo="@($"Etapa {e.Ordem}{Gatilho(e.Gatilho)}")" Id="@($"crm-et-{e.Id:N}")" Valor="@(_nomes.GetValueOrDefault(e.Id) ?? e.Nome)"
-                                    ValorChanged="v => _nomes[e.Id] = v" Maximo="@EtapaDoFunil.NomeMaximo" />
-                        <span class="linha g-8">
-                            <Selo Texto="@(e.Ativa ? $"{e.Quantos} {(e.Quantos == 1 ? "contato" : "contatos")}" : "Desligada")" Tipo="@(e.Ativa ? "contorno" : string.Empty)" />
-                            <Botao Tipo="texto" Compacto="true" OnClick="() => RenomearAsync(e)" data-acao="renomear-etapa">Salvar o nome</Botao>
-                            <Botao Tipo="texto" Compacto="true" OnClick="() => AtivarAsync(e)" data-acao="ligar-etapa">@(e.Ativa ? "Desligar" : "Ligar")</Botao>
-                        </span>
-                    </li>
-                }
-            </ol>
-            <CampoTexto Rotulo="Nova etapa" Id="crm-nova-etapa" @bind-Valor="_novaEtapa" Opcional="true" Maximo="@EtapaDoFunil.NomeMaximo" Exemplo="Orçamento enviado"
-                        Dica="Entra antes de Perdido. Muda à mão (sem gatilho)." Erro="@_rEtapa?.Erro("Nome")" />
-        }
-    </ChildContent>
-    <Rodape>
-        <Botao OnClick="() => _funilAberto = false">Fechar</Botao>
-        <Botao Tipo="principal" Icone="mais" OnClick="CriarEtapaAsync" RotuloAoGravar="Criando…" data-acao="criar-etapa">Criar a etapa</Botao>
-    </Rodape>
-</Flutuante>
-
 @code {
     private static readonly IReadOnlyList<Opcao> Origens = FunilPadrao.Origens.Select(o => new Opcao(o, o)).ToList();
 
@@ -163,13 +133,11 @@ else if (_painel is { } p)
 
     private PainelDoCrm? _painel;
     private ContatoDetalhado? _detalhe;
-    private Guid? _etapa, _escolhido;
+    private Guid? _escolhido;
     private string _busca = string.Empty;
-    private bool _carregando = true, _falhou, _falhouDetalhe, _funilAberto, _verSimulado;
+    private bool _carregando = true, _falhou, _falhouDetalhe, _verSimulado;
     private FormularioDoContato? _form;
-    private ResultadoDaAcao? _rForm, _rEtapa;
-    private string? _novaEtapa;
-    private readonly Dictionary<Guid, string?> _nomes = [];
+    private ResultadoDaAcao? _rForm;
 
     private bool PodeOperar => Usuario.Pode(PermissoesDoCrm.Operar);
 
@@ -183,7 +151,7 @@ else if (_painel is { } p)
     {
         _carregando = true;
         _falhou = false;
-        try { _painel = await Servico.PainelAsync(new FiltroDoCrm(_etapa, _busca)); }
+        try { _painel = await Servico.PainelAsync(new FiltroDoCrm(null, _busca)); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogError(ex, "CRM: lista não lida"); _falhou = true; }
         finally { _carregando = false; }
     }
@@ -194,13 +162,27 @@ else if (_painel is { } p)
         if (_escolhido is { } id) await AbrirDetalheAsync(id);
     }
 
-    private static IReadOnlyList<Aba> AbasDoFunil(PainelDoCrm p) =>
-        [new("todos", "Todos", p.Etapas.Sum(e => e.Quantos)), .. p.Etapas.Where(e => e.Ativa || e.Quantos > 0).Select(e => new Aba(e.Id.ToString(), e.Nome, e.Quantos))];
+    private string _quem = "todos";
 
-    private async Task TrocarEtapaAsync(string aba)
+    private IReadOnlyList<Aba> AbasDoCrm(PainelDoCrm p) =>
+    [
+        new("todos", "Todos", p.Contatos.Count),
+        new("pacientes", "Pacientes", p.Contatos.Count(c => c.PacienteId is not null)),
+        new("leads", "Ainda não pacientes", p.Contatos.Count(c => c.PacienteId is null)),
+    ];
+
+    private IReadOnlyList<ContatoNaLista> Filtrados(PainelDoCrm p) => _quem switch
     {
-        _etapa = Guid.TryParse(aba, out var g) ? g : null;
-        await CarregarAsync();
+        "pacientes" => p.Contatos.Where(c => c.PacienteId is not null).OrderByDescending(c => c.UltimoContato ?? c.EtapaDesde).ToList(),
+        "leads" => p.Contatos.Where(c => c.PacienteId is null).OrderByDescending(c => c.UltimoContato ?? c.EtapaDesde).ToList(),
+        // Quem ainda não é paciente pede o próximo passo (ligar, marcar): vem primeiro; depois, o contato mais recente.
+        _ => p.Contatos.OrderBy(c => c.PacienteId is null ? 0 : 1).ThenByDescending(c => c.UltimoContato ?? c.EtapaDesde).ToList(),
+    };
+
+    private Task TrocarQuemAsync(string aba)
+    {
+        _quem = aba;
+        return Task.CompletedTask;
     }
 
     private async Task BuscarAsync(string busca)
@@ -231,16 +213,6 @@ else if (_painel is { } p)
         c.Etiquetas.Count > 0 ? string.Join(", ", c.Etiquetas) : null,
     }.Where(x => x is not null));
 
-    private static string Gatilho(GatilhoDaEtapa g) => g switch
-    {
-        GatilhoDaEtapa.Agendou => " · anda quando marca",
-        GatilhoDaEtapa.Compareceu => " · anda quando chega",
-        GatilhoDaEtapa.Faltou => " · anda quando falta",
-        GatilhoDaEtapa.Contatou => " · anda na ligação ou mensagem",
-        GatilhoDaEtapa.Perdeu => " · fim do funil",
-        _ => string.Empty,
-    };
-
     private void AbrirNovo() => (_form, _rForm) = (new FormularioDoContato(), null);
 
     private void AbrirEdicao(ContatoNaLista c) => (_form, _rForm) = (new FormularioDoContato
@@ -260,39 +232,6 @@ else if (_painel is { } p)
         _form = null;
         await CarregarAsync();
         if (novo is { } n) await EscolherAsync(_painel?.Contatos.FirstOrDefault(c => c.Id == n));
-    }
-
-    private void AbrirFunil()
-    {
-        _funilAberto = true;
-        _nomes.Clear();
-        (_novaEtapa, _rEtapa) = (null, null);
-    }
-
-    private async Task CriarEtapaAsync()
-    {
-        _rEtapa = await Servico.CriarEtapaAsync(_novaEtapa);
-        if (!_rEtapa.Ok) return;
-        Notificacoes.Sucesso(_rEtapa.Mensagem);
-        _novaEtapa = null;
-        await CarregarAsync();
-    }
-
-    private async Task RenomearAsync(EtapaNaTela e)
-    {
-        var r = await Servico.RenomearEtapaAsync(e.Id, _nomes.GetValueOrDefault(e.Id) ?? e.Nome);
-        if (!r.Ok) { Notificacoes.Erro(r.FraseSemCampo); return; }
-        Notificacoes.Sucesso(r.Mensagem);
-        _nomes.Remove(e.Id);
-        await CarregarAsync();
-    }
-
-    private async Task AtivarAsync(EtapaNaTela e)
-    {
-        var r = await Servico.AtivarEtapaAsync(e.Id, !e.Ativa);
-        if (!r.Ok) { Notificacoes.Erro(r.FraseSemCampo); return; }
-        Notificacoes.Sucesso(r.Mensagem);
-        await CarregarAsync();
     }
 
     private sealed class FormularioDoContato

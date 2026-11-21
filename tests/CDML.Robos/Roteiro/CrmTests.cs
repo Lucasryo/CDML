@@ -93,6 +93,27 @@ public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
             await s.IrParaAsync("/recepcao/rodada");
             await Expect(p.Locator("main tr[data-rodada]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await ConferirAsync("Rodada do dia");
+            // Com consentimento semeado na prévia: a ação principal "Avisar os não avisados (n)" e a confirmação do lote.
+            var todos = p.Locator("main [data-acao=avisar-todos]");
+            if (await todos.CountAsync() > 0)
+            {
+                s.Passo("Rodada do dia: Avisar os não avisados");
+                await todos.First.ClickAsync();
+                await p.WaitForTimeoutAsync(400);
+                await ConferirAsync("Rodada do dia avisar em lote");
+                await p.Locator("[data-sim]").ClickAsync();
+                await s.EsperarAsync();
+                await ConferirAsync("Rodada do dia depois do lote");
+            }
+
+            var avisar = p.Locator("main tr[data-rodada] [data-acao=avisar]");
+            if (await avisar.CountAsync() > 0)
+            {
+                s.Passo("Rodada do dia: Avisar");
+                await avisar.First.ClickAsync();
+                await s.EsperarAsync();
+                await ConferirAsync("Rodada do dia depois de avisar");
+            }
             await s.IrParaAsync("/recepcao/crm");
             await Expect(p.Locator("main tr[data-contato]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
 

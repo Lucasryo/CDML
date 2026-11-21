@@ -37,7 +37,7 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
         return new EstadoDoWhatsApp(envio.Modo, envio.Configurado, envio.NumeroExibido, envio.Pendencias, config.ConfirmacaoLigada, config.HoraDaConfirmacao,
             config.OfertaDeVagaLigada, config.AlteradaEm, string.IsNullOrEmpty(config.AlteradaPorNome) ? null : config.AlteradaPorNome, modelos,
             teste is null ? null : new UltimoTesteDoWhatsApp(teste.CriadaEm, teste.CriadaPorNome, teste.TelefoneMascarado, teste.Situacao, teste.Motivo),
-            EnderecoDoWebhook);
+            EnderecoDoWebhook, config.HorasDeAntecedencia);
     }
 
     public Task<Resultado> SalvarAsync(DadosDoWhatsApp dados, CancellationToken ct = default) =>
@@ -51,8 +51,10 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
 
             var config = await ConfiguracaoAsync(paraAlterar: true, ct).ConfigureAwait(false);
             config.Definir(dados.ConfirmacaoLigada, hora, dados.OfertaDeVagaLigada, Autor, Agora);
+            config.DefinirAntecedencia(dados.HorasDeAntecedencia, Autor, Agora);
             Auditar("whatsapp.configuracao", nameof(ConfiguracaoDoWhatsApp), config.Id,
-                $"Confirmação automática por WhatsApp {(dados.ConfirmacaoLigada ? "ligada" : "desligada")} (envio às {hora:HH\\:mm} do dia útil anterior); " +
+                $"Confirmação automática por WhatsApp {(dados.ConfirmacaoLigada ? "ligada" : "desligada")} " +
+                (dados.HorasDeAntecedencia is { } h ? $"({h} horas antes da consulta); " : $"(envio às {hora:HH\\:mm} do dia útil anterior); ") +
                 $"oferta de vaga por WhatsApp {(dados.OfertaDeVagaLigada ? "ligada" : "desligada")}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
@@ -280,16 +282,23 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
         var itens = linhas.Select(l =>
         {
             var m = mensagens.GetValueOrDefault(l.Id);
-            if (m is not null && m.ChaveDeIdempotencia != RegraDaConfirmacaoPorWhatsApp.Chave(l.Id, l.Data, l.Inicio))
+            // O aviso e o lembrete ("…-lembrete-1") são do mesmo horário; outra chave é do horário antigo (remarcado).
+            if (m is not null && !m.ChaveDeIdempotencia.StartsWith(RegraDaConfirmacaoPorWhatsApp.Chave(l.Id, l.Data, l.Inicio), StringComparison.Ordinal))
             {
                 m = null; // a mensagem era do horário antigo (remarcado)
             }
 
             var pedido = pedidos.GetValueOrDefault(l.Id);
+            // "N horas antes" (dono, 21/11/2026): cada horário tem a sua hora de sair (N horas antes), até a hora da consulta.
+            var consulta = l.Data.ToDateTime(l.Inicio);
+            var vaiSair = config.HorasDeAntecedencia is not null ? AgoraNaClinica < consulta : aindaVaiSair;
             var estado = RegrasDaConfirmacao.Estado(new HorarioNaConfirmacao(l.Situacao, m?.Situacao, pedido?.Pedido ?? RespostaDoPaciente.Nenhuma,
-                RegraDaConfirmacaoPorWhatsApp.QuemRecebe(SituacaoDoAgendamento.Agendado, l.ConsenteWhatsApp, l.Telefone), ligado, aindaVaiSair,
+                RegraDaConfirmacaoPorWhatsApp.QuemRecebe(SituacaoDoAgendamento.Agendado, l.ConsenteWhatsApp, l.Telefone), ligado, vaiSair,
                 m?.Resposta ?? RespostaDoPaciente.Nenhuma));
-            var previsto = estado == EstadoDaConfirmacao.VaiSair ? $"{diaDoEnvio.ToString("ddd dd/MM", PtBr)}, a partir das {config.HoraDaConfirmacao:HH\\:mm}" : null;
+            var previsto = estado != EstadoDaConfirmacao.VaiSair ? null
+                : config.HorasDeAntecedencia is { } horas
+                    ? (consulta.AddHours(-horas) is var quando && quando > AgoraNaClinica ? $"{quando.ToString("ddd dd/MM, HH:mm", PtBr)} ({horas} h antes)" : "na próxima rodada (das 7h às 20h)")
+                    : $"{diaDoEnvio.ToString("ddd dd/MM", PtBr)}, a partir das {config.HoraDaConfirmacao:HH\\:mm}";
             return new ConfirmacaoDoHorario(l.Id, l.PacienteId, Paciente.NomeParaChamar(l.Nome, l.NomeSocial), l.Profissional, l.Data, l.Inicio, l.Situacao,
                 m?.Situacao, m?.Resposta ?? RespostaDoPaciente.Nenhuma, m?.Motivo, previsto, m?.EnviadaEm, estado, pedido?.PedidoId,
                 l.Situacao == SituacaoDoAgendamento.Confirmado ? l.ConfirmadoPorNome : null, l.ProfissionalId, l.ConvenioId,
@@ -392,6 +401,77 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
                 SituacaoDaMensagem.SemConfirmacao or SituacaoDaMensagem.Preparada => new OfertaFeita(DesfechoDaOferta.NaoSeSabe, feita.Id,
                     "Não deu para confirmar o envio: a mensagem pode ter saído. Não ofereça de novo; espere a resposta ou ligue."),
                 _ => new OfertaFeita(DesfechoDaOferta.Enviada, feita.Id, "Oferta enviada pelo WhatsApp. A resposta do paciente chega na tela WhatsApp da recepção."),
+            };
+        }, ct);
+
+    /// <summary>Quantos lembretes manuais uma consulta pode ter além do aviso (regras da Meta: sem spam, sem laço).</summary>
+    public const int LembretesPorConsulta = 1;
+
+    /// <summary>
+    /// "Avisar" e "Lembrar de novo" da Rodada do dia (dono, 21/11/2026): a confirmação AGORA, à mão, para um horário. O mesmo modelo
+    /// aprovado (utilidade) e a mesma entrega da confirmação automática; só com consentimento e celular; nunca sai sozinho. O
+    /// primeiro é o aviso (a chave do horário: se o automático já mandou, este vira lembrete); depois, um lembrete só.
+    /// </summary>
+    public Task<Resultado<OfertaFeita>> AvisarAgoraAsync(Guid agendamentoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
+        {
+            if (envio.Modo == ModoDoEnvioDeWhatsApp.Desligado || !envio.Configurado)
+            {
+                return new OfertaFeita(DesfechoDaOferta.Desligada, null, "O WhatsApp não está ligado no servidor: nada sai. Ligue para o paciente.");
+            }
+
+            var a = await ObterAsync(
+                from x in Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId)
+                join c in Dados.Ler<Contraparte>() on x.PacienteId equals c.Id
+                join f in Dados.Ler<Paciente>() on x.PacienteId equals f.Id into fichas
+                from f in fichas.DefaultIfEmpty()
+                join p in Dados.Ler<ProfissionalDaClinica>() on x.ProfissionalId equals p.Id
+                select new { x.Id, x.PacienteId, x.ProfissionalId, x.Data, x.Inicio, x.Situacao, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, c.Telefone,
+                    ConsenteWhatsApp = c.Consentimento.WhatsApp, Profissional = p.Nome },
+                "Consulta não encontrada: recarregue a tela.", "agendamento", ct).ConfigureAwait(false);
+            var sem = RegraDaConfirmacaoPorWhatsApp.QuemRecebe(a.Situacao, a.ConsenteWhatsApp, a.Telefone);
+            if (sem != MotivoSemWhatsApp.Nenhum)
+            {
+                return new OfertaFeita(sem == MotivoSemWhatsApp.SemConsentimento ? DesfechoDaOferta.SemConsentimento : DesfechoDaOferta.SemCelular, null,
+                    $"{RegraDaConfirmacaoPorWhatsApp.Rotulo(sem)}: nada sai pelo WhatsApp. Ligue para o paciente.");
+            }
+
+            if (a.Data.ToDateTime(a.Inicio) <= Agora.DateTime)
+            {
+                throw new RegraVioladaException("Esta consulta já passou.", "agendamento");
+            }
+
+            if (!RegraDaConfirmacaoPorWhatsApp.NoHorarioDeMensagem(TimeOnly.FromDateTime(Agora.DateTime)))
+            {
+                throw new RegraVioladaException("Fora do horário de mandar mensagem (das 7h às 20h): ligue, ou avise amanhã cedo.", "agendamento");
+            }
+
+            var baseDaChave = RegraDaConfirmacaoPorWhatsApp.Chave(a.Id, a.Data, a.Inicio);
+            var feitas = await Dados.ContarAsync(Dados.Ler<MensagemDeWhatsApp>().Where(m => m.AgendamentoId == a.Id && m.ChaveDeIdempotencia.StartsWith(baseDaChave)), ct)
+                .ConfigureAwait(false);
+            if (feitas > LembretesPorConsulta)
+            {
+                throw new RegraVioladaException("Esta consulta já teve o aviso e o lembrete: ligue para o paciente.", "agendamento");
+            }
+
+            var chave = feitas == 0 ? baseDaChave : $"{baseDaChave}-lembrete-{feitas}";
+            var clinica = await ExecutorDaConfirmacaoPorWhatsApp.NomeDaClinicaAsync(Dados, ct).ConfigureAwait(false)
+                ?? throw new RegraVioladaException("Falta o nome da clínica (Integrações › Dados da clínica): ele vai na mensagem.", "clinica");
+            var para = TelefoneCelular.Normalizar(a.Telefone)!;
+            var horario = new HorarioNaMensagem(RegraDaConfirmacaoPorWhatsApp.PrimeiroNome(Paciente.NomeParaChamar(a.Nome, a.NomeSocial)), clinica, a.Profissional, a.Data, a.Inicio);
+            var mensagem = MensagemDeWhatsApp.Preparar(FinalidadeDaMensagem.ConfirmacaoDeHorario, chave, envio.NomeDoModelo(FinalidadeDaMensagem.ConfirmacaoDeHorario), para,
+                a.Id, a.PacienteId, a.ProfissionalId, null, a.Data, a.Inicio, Autor, Agora);
+            var feita = await new EntregaDoWhatsApp(Dados, envio, Relogio).EnviarAsync(mensagem, new PedidoDeWhatsApp(para, horario, chave), Autor,
+                feitas == 0 ? "whatsapp.confirmacao-manual" : "whatsapp.lembrete", nameof(Agendamento), a.Id,
+                $"{(feitas == 0 ? "Aviso" : "Lembrete")} por WhatsApp do horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}", ct).ConfigureAwait(false);
+            return feita?.Situacao switch
+            {
+                null => new OfertaFeita(DesfechoDaOferta.JaOferecida, null, "Este aviso já saiu: espere a resposta ou ligue."),
+                SituacaoDaMensagem.GravadaEmArquivo => new OfertaFeita(DesfechoDaOferta.SoEmArquivo, feita.Id, "Gravado em arquivo (homologação): nada foi enviado ao paciente."),
+                SituacaoDaMensagem.Falhou => new OfertaFeita(DesfechoDaOferta.Recusada, feita.Id, $"Não enviado. {feita.Motivo} Ligue para o paciente."),
+                SituacaoDaMensagem.SemConfirmacao or SituacaoDaMensagem.Preparada => new OfertaFeita(DesfechoDaOferta.NaoSeSabe, feita.Id,
+                    "Não deu para confirmar o envio: a mensagem pode ter saído. Não avise de novo; espere a resposta ou ligue."),
+                _ => new OfertaFeita(DesfechoDaOferta.Enviada, feita.Id, feitas == 0 ? "Aviso enviado pelo WhatsApp." : "Lembrete enviado pelo WhatsApp."),
             };
         }, ct);
 
