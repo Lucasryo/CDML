@@ -42,6 +42,9 @@ public interface IServicoDoPortalDoPaciente
     /// <summary>A sessão continua valendo? Nulo quando o acesso foi desativado ou a senha mudou (o carimbo é outro).</summary>
     Task<SessaoDoPortal?> SessaoAsync(Guid acessoId, Guid carimbo, CancellationToken ct = default);
 
+    /// <summary>Sair do portal encerra a sessão no servidor (pentest 20/11): troca o carimbo, e um cookie copiado antes deixa de valer.</summary>
+    Task SairAsync(Guid acessoId, CancellationToken ct = default);
+
     Task<Resultado<SessaoDoPortal>> TrocarSenhaAsync(Guid acessoId, string? atual, string? nova, string? confirmacao, CancellationToken ct = default);
 
     Task<InicioDoPortal> InicioAsync(Guid pacienteId, CancellationToken ct = default);

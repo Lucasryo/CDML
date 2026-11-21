@@ -24,6 +24,7 @@ public static class RegistroDaPersistenciaDoFinanceiro
         }
 
         servicos.AddScoped<IDadosDoFinanceiro, DadosDoFinanceiroEf>();
+        servicos.AddScoped<CDML.Aplicacao.Portal.IContadorDeFalhasDoPortal, CDML.Infraestrutura.Persistencia.Acesso.FalhasNoBanco>();
         servicos.AddSingleton<IArmazenamentoDeArquivos>(_ => new ArmazenamentoEmDisco(pasta));
         servicos.AddSingleton<IFeriadosLocaisCadastrados, FeriadosLocaisDoBanco>();
         servicos.AddHostedService<CargaDosFeriadosLocais>();

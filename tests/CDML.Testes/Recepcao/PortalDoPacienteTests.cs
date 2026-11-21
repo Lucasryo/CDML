@@ -9,6 +9,7 @@ using CDML.Web.Entrada;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CDML.Testes.Recepcao;
 
@@ -174,6 +175,40 @@ public class PortalDoPacienteTests
             .Should().Be(ServicoDoPortalDoPaciente.FraseDoBloqueio);
         (await portal.SessaoAsync(entrou.Sessao.AcessoId, entrou.Sessao.Carimbo)).Should().BeNull("ao bloquear, a sessão aberta cai");
         (await portal.TrocarSenhaAsync(entrou.Sessao.AcessoId, "Minha frase de sol 2026", "Outra frase de lua 2026", "Outra frase de lua 2026")).Sucesso.Should().BeFalse("bloqueado, nem a senha certa troca");
+    }
+
+    [FatoComBanco]
+    public async Task Senhas_erradas_em_paralelo_no_portal_bloqueiam_e_a_certa_depois_nao_entra()
+    {
+        // Pentest 20/11: a corrida no contador valia também para o portal. Cada tentativa num escopo próprio, como na web.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+
+        async Task<EntradaNoPortal> TentarAsync(string senha)
+        {
+            await using var escopo = a.Escopos.CreateAsyncScope();
+            return await escopo.ServiceProvider.GetRequiredService<IServicoDoPortalDoPaciente>().EntrarAsync(c.UsuarioA, senha);
+        }
+
+        var erradas = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => Task.Run(() => TentarAsync($"Errada!Senha{i:0000}"))));
+        erradas.Should().OnlyContain(r => r.Sessao == null);
+        (await TentarAsync(c.SenhaA)).Sessao.Should().BeNull("as falhas simultâneas somam no banco e bloqueiam na quinta");
+    }
+
+    [FatoComBanco]
+    public async Task Sair_do_portal_derruba_a_sessao_no_servidor()
+    {
+        // Pentest 20/11: sair só apagava o cookie deste navegador; uma cópia do cookie continuava valendo.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var portal = a.Servico<IServicoDoPortalDoPaciente>();
+        var s = (await portal.EntrarAsync(c.UsuarioA, c.SenhaA)).Sessao!;
+        (await portal.SessaoAsync(s.AcessoId, s.Carimbo)).Should().NotBeNull();
+
+        await portal.SairAsync(s.AcessoId);
+
+        (await portal.SessaoAsync(s.AcessoId, s.Carimbo)).Should().BeNull("o carimbo da sessão copiada não vale mais");
+        (await portal.EntrarAsync(c.UsuarioA, c.SenhaA)).Sessao.Should().NotBeNull("entrar de novo continua normal");
     }
 
     [FatoComBanco]

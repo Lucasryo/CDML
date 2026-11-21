@@ -20,11 +20,15 @@ namespace CDML.Aplicacao.Portal;
 /// senhas erradas bloqueiam por 5 minutos. Marcar pelo portal segue a regra do particular: paga ao marcar (PIX) ou na chegada.
 /// </summary>
 public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
-    IHashDeSenha hash, IGeradorDePix pix, CDML.Aplicacao.Acesso.PoliticaDaEntrada? politica = null)
+    IHashDeSenha hash, IGeradorDePix pix, CDML.Aplicacao.Acesso.PoliticaDaEntrada? politica = null, IContadorDeFalhasDoPortal? contador = null)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoPortalDoPaciente
 {
     /// <summary>O bloqueio por tentativas erradas segue a política da instalação (dono, 20/11/2026), como na equipe.</summary>
     private bool LimiteDeTentativas => (politica ?? new CDML.Aplicacao.Acesso.PoliticaDaEntrada()).LimiteDeTentativas;
+
+    /// <summary>A falha no banco, atômica (pentest 20/11); sem contador (prévia em memória), no próprio objeto.</summary>
+    private Task<bool> RegistrarFalhaAsync(AcessoDoPaciente acesso, CancellationToken ct) =>
+        contador is null ? Task.FromResult(acesso.RegistrarFalha(Agora)) : contador.RegistrarFalhaAsync(acesso, Agora, ct);
 
     /// <summary>A mesma frase para usuário desconhecido, senha errada e acesso bloqueado (auditoria de 19/11): a entrada não revela quem tem conta.</summary>
     public const string FraseDaEntradaRecusada =
@@ -55,7 +59,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         var conferencia = hash.Conferir(senha, acesso.HashDaSenha);
         if (conferencia == ConferenciaDeSenha.Errada)
         {
-            if (LimiteDeTentativas) acesso.RegistrarFalha(Agora);
+            if (LimiteDeTentativas) await RegistrarFalhaAsync(acesso, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return new EntradaNoPortal(null, FraseDaEntradaRecusada);
         }
@@ -78,6 +82,14 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         return await MontarSessaoAsync(acesso, ct).ConfigureAwait(false);
     }
 
+    public async Task SairAsync(Guid acessoId, CancellationToken ct = default)
+    {
+        var acesso = await Dados.PrimeiroAsync(Dados.Consultar<AcessoDoPaciente>().Where(a => a.Id == acessoId), ct).ConfigureAwait(false);
+        if (acesso is null) return;
+        acesso.EncerrarSessoes();
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task<Resultado<SessaoDoPortal>> TrocarSenhaAsync(Guid acessoId, string? atual, string? nova, string? confirmacao, CancellationToken ct = default)
     {
         var acesso = await Dados.PrimeiroAsync(Dados.Consultar<AcessoDoPaciente>().Where(a => a.Id == acessoId && a.Ativo), ct).ConfigureAwait(false);
@@ -89,7 +101,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         var primeiroAcesso = acesso.TrocarSenhaNoProximoAcesso;
         if (!primeiroAcesso && (string.IsNullOrEmpty(atual) || hash.Conferir(atual, acesso.HashDaSenha) == ConferenciaDeSenha.Errada))
         {
-            if (LimiteDeTentativas && acesso.RegistrarFalha(Agora))
+            if (LimiteDeTentativas && await RegistrarFalhaAsync(acesso, ct).ConfigureAwait(false))
             {
                 acesso.EncerrarSessoes();
                 await Dados.SalvarAsync(ct).ConfigureAwait(false);
