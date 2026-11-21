@@ -491,18 +491,23 @@ public sealed class ServicoDeEntrada(
         repositorio.Registrar(new EventoDeAcesso(Agora, tipo, usuario.Id, usuario.Email, usuario.Id, detalhe, origem));
 
     /// <summary>
-    /// O e-mail para criar senha nova, na moldura única: um botão (o endereço vale uma vez, por 30 minutos) e o que fazer se não
-    /// foi a pessoa quem pediu. É do sistema, não da clínica: o rodapé leva só o aviso de e-mail automático.
+    /// O e-mail para criar senha nova, na moldura única: o botão (vale uma vez, por 30 minutos), o que fazer se não foi a pessoa e
+    /// o aviso de segurança. O logo vem do mesmo domínio do endereço do botão (o próprio sistema).
     /// </summary>
     public static MensagemDeEmail MensagemDeRedefinicao(string nome, string para, string endereco, string chave)
     {
+        var raiz = Uri.TryCreate(endereco, UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Authority) : null;
+        var primeiroNome = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? nome;
         var corpo = MolduraDoEmail.Montar(
             new EmailNaMoldura(
-                "Criar uma senha nova",
-                [$"Olá, {nome}. Para criar uma senha nova, use o botão abaixo em até 30 minutos. Ele vale uma vez."],
+                "Crie uma senha nova",
+                [$"Olá, {primeiroNome}. Recebemos o pedido para trocar a sua senha do sistema da clínica."],
                 Botao: new BotaoDoEmail("Criar senha nova", endereco),
-                Notas: ["Se não foi você quem pediu, ignore esta mensagem: a senha atual continua valendo."]),
-            RodapeDoEmail.Vazio);
+                Notas: ["O botão vale uma vez, por 30 minutos. Não foi você? Ignore: a senha atual continua valendo."],
+                Tipo: TipoDeEmail.Senha,
+                PreCabecalho: "O endereço vale por 30 minutos e uma vez só.",
+                AvisoDeSeguranca: true),
+            new RodapeDoEmail(null, null, null, raiz));
         return new MensagemDeEmail(para, "Redefinir a senha do CDML", corpo.Html, corpo.Texto, chave);
     }
 }
