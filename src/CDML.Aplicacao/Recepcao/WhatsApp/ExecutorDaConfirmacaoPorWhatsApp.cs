@@ -37,14 +37,32 @@ public sealed class ExecutorDaConfirmacaoPorWhatsApp(IDadosDoFinanceiro dados, I
         }
 
         var hoje = relogio.Hoje;
-        if (RegraDaConfirmacaoPorWhatsApp.DiasAConfirmar(hoje, calendario.EhDiaUtil, calendario.ProximoDiaUtil) is not { } dias)
+        var agoraNaClinica = relogio.Agora.DateTime;
+        (DateOnly De, DateOnly Ate) dias;
+        if (config.HorasDeAntecedencia is { } horas)
         {
-            return Nada(interrompidas, "Hoje não é dia útil.");
-        }
+            // "N horas antes" (dono, 21/11/2026): vale todo dia, só dentro do horário de mandar mensagem; cada horário entra quando
+            // faltam N horas ou menos (o filtro fino é por horário, mais abaixo).
+            if (!RegraDaConfirmacaoPorWhatsApp.NoHorarioDeMensagem(TimeOnly.FromDateTime(agoraNaClinica)))
+            {
+                return Nada(interrompidas, "Fora do horário de mandar mensagem.");
+            }
 
-        if (!RegraDaConfirmacaoPorWhatsApp.NaJanela(TimeOnly.FromDateTime(relogio.Agora.DateTime), config.HoraDaConfirmacao))
+            dias = (hoje, hoje.AddDays(horas / 24 + 1));
+        }
+        else
         {
-            return Nada(interrompidas, "Fora da janela de envio.");
+            if (RegraDaConfirmacaoPorWhatsApp.DiasAConfirmar(hoje, calendario.EhDiaUtil, calendario.ProximoDiaUtil) is not { } doDiaUtil)
+            {
+                return Nada(interrompidas, "Hoje não é dia útil.");
+            }
+
+            if (!RegraDaConfirmacaoPorWhatsApp.NaJanela(TimeOnly.FromDateTime(agoraNaClinica), config.HoraDaConfirmacao))
+            {
+                return Nada(interrompidas, "Fora da janela de envio.");
+            }
+
+            dias = doDiaUtil;
         }
 
         var clinica = await NomeDaClinicaAsync(dados, ct).ConfigureAwait(false);
@@ -84,7 +102,8 @@ public sealed class ExecutorDaConfirmacaoPorWhatsApp(IDadosDoFinanceiro dados, I
             }
 
             var chave = RegraDaConfirmacaoPorWhatsApp.Chave(c.Id, c.Data, c.Inicio);
-            if (jaFeitas.Contains(chave) || RegraDaConfirmacaoPorWhatsApp.QuemRecebe(c.Situacao, c.ConsenteWhatsApp, c.Telefone) != MotivoSemWhatsApp.Nenhum)
+            if (jaFeitas.Contains(chave) || RegraDaConfirmacaoPorWhatsApp.QuemRecebe(c.Situacao, c.ConsenteWhatsApp, c.Telefone) != MotivoSemWhatsApp.Nenhum
+                || (config.HorasDeAntecedencia is { } antecedencia && !RegraDaConfirmacaoPorWhatsApp.NaAntecedencia(agoraNaClinica, c.Data, c.Inicio, antecedencia)))
             {
                 continue;
             }

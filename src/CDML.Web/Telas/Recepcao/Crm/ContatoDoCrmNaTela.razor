@@ -10,7 +10,6 @@
 
 <div class="crm-contato pilha g-24" data-contato-crm="@C.Contato.Id">
     <dl class="dados crm-contato__dados">
-        <dt>Etapa</dt><dd><span class="linha g-8"><Passos Feitos="C.Contato.PosicaoNoFunil" Total="C.Contato.EtapasNoFunil" /><span class="forte" data-etapa>@C.Contato.Etapa</span></span></dd>
         <dt>Telefone</dt><dd class="num">@(C.Contato.Telefone is { } t ? RotulosDoCrm.Telefone(t) : "—")</dd>
         @if (C.Email is { } e) {<dt>E-mail</dt><dd>@e</dd>}
         <dt>Como conheceu</dt><dd>@(C.Contato.Origem ?? "—")</dd>
@@ -22,13 +21,9 @@
         @if (C.Observacao is { } obs) {<dt>Observação</dt><dd>@obs</dd>}
     </dl>
 
-    @if (PodeOperar)
+    @if (PodeOperar && C.Contato.Responsavel is null)
     {
-        <div class="grade grade--2 crm-contato__acoes">
-            <CampoSelecao Rotulo="Mudar a etapa" Id="@($"crm-etapa-{C.Contato.Id:N}")" Opcoes="OpcoesDeEtapa"
-                          Valor="@C.Contato.EtapaId.ToString()" ValorChanged="MoverAsync" data-mudar-etapa />
-            @if (C.Contato.Responsavel is null) {<div class="crm-contato__assumir"><Botao Icone="pessoa" OnClick="AssumirAsync" data-acao="assumir">Eu cuido deste contato</Botao></div>}
-        </div>
+        <div class="crm-contato__assumir"><Botao Icone="pessoa" OnClick="AssumirAsync" data-acao="assumir">Eu cuido deste contato</Botao></div>
     }
 
     @if (C.Consultas.Count > 0)

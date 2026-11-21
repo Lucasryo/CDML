@@ -32,7 +32,8 @@ public partial class ConsultorioNoBancoTests
 
         var d = (await Crm(c).DoPacienteAsync(c.Paciente))!;
         d.Contato.Etapa.Should().Be("Compareceu", "chegou depois de marcar: o fato mais novo anda a etapa");
-        d.Linha.Select(i => i.Tipo).Should().Contain([TipoDeInteracao.ConsultaMarcada, TipoDeInteracao.Compareceu, TipoDeInteracao.MudancaDeEtapa]);
+        d.Linha.Select(i => i.Tipo).Should().Contain([TipoDeInteracao.ConsultaMarcada, TipoDeInteracao.Compareceu])
+            .And.NotContain(TipoDeInteracao.MudancaDeEtapa, "relacionamento, não funil: a etapa não aparece na linha do tempo");
         d.Contato.Origem.Should().Be("Agenda");
         (await a.Banco().Set<ContatoDoCrm>().CountAsync(x => x.PacienteId == c.Paciente)).Should().Be(1);
     }

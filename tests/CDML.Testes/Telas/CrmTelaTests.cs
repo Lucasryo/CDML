@@ -25,28 +25,30 @@ public class CrmTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void A_lista_tem_o_funil_nas_abas_a_etapa_na_linha_e_o_aviso_do_simulado()
+    public void A_lista_e_de_relacionamento_sem_funil_de_venda()
     {
         var t = Abrir();
         t.FindAll("[data-envio-simulado]").Should().ContainSingle("sem chave do WhatsApp, a tela diz que nada sai");
-        t.FindAll("[role=tab]").Select(a => a.TextContent).Should().Contain(x => x.StartsWith("Todos", StringComparison.Ordinal))
-            .And.Contain(x => x.StartsWith("Novo", StringComparison.Ordinal)).And.Contain(x => x.StartsWith("Agendado", StringComparison.Ordinal));
+        var abas = t.FindAll("[role=tab]").Select(a => a.TextContent).ToList();
+        abas.Should().Contain(x => x.StartsWith("Todos", StringComparison.Ordinal)).And.Contain(x => x.StartsWith("Pacientes", StringComparison.Ordinal))
+            .And.Contain(x => x.StartsWith("Ainda não pacientes", StringComparison.Ordinal));
         t.Markup.Should().Contain("Helena Duarte Fictícia").And.Contain("ainda não é paciente");
-        t.FindAll("tr[data-contato] .crm-etapa").Should().NotBeEmpty("a etapa vai na linha, com a barra de passos (sem kanban)");
-        t.Markup.Should().NotContain("kanban");
+        t.FindAll(".crm-etapa, [data-mudar-etapa], [data-acao=funil]").Should().BeEmpty("dono, 21/11: relacionamento, não funil de venda");
+        NaFila(t, () => t.FindAll("[role=tab]").First(a => a.TextContent.StartsWith("Ainda", StringComparison.Ordinal)).Click());
+        t.FindAll("tr[data-paciente=sim]").Should().BeEmpty();
     }
 
     [Fact]
-    public void O_contato_abre_com_a_linha_do_tempo_e_a_ligacao_anda_a_etapa()
+    public void O_contato_abre_com_a_linha_do_tempo_e_a_ligacao_entra_nela()
     {
         var t = Abrir();
         NaFila(t, () => t.FindAll("tr[data-contato]").First(l => l.TextContent.Contains("Beatriz Campos Fictícia", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-contato-crm] [data-linha-crm]").Count == 1);
-        t.Find("[data-contato-crm] [data-etapa]").TextContent.Should().Be("Novo");
+        t.FindAll("[data-contato-crm] [data-etapa], [data-contato-crm] [data-mudar-etapa]").Should().BeEmpty("sem funil na cara");
         NaFila(t, () => t.Find("[data-campo-interacao]").Input("Ligou: quer dermatologia na sexta."));
         NaFila(t, () => t.Find("[data-acao=registrar-interacao]").Click());
-        Esperar(t, () => t.Find("[data-contato-crm] [data-etapa]").TextContent == "Contatado");
-        t.Find("[data-linha-crm]").TextContent.Should().Contain("Ligou: quer dermatologia na sexta.");
+        Esperar(t, () => t.Find("[data-linha-crm]").TextContent.Contains("Ligou: quer dermatologia na sexta.", StringComparison.Ordinal));
+        t.Find("[data-linha-crm]").TextContent.Should().NotContain("Etapa:", "a mudança de etapa não aparece na linha do tempo");
     }
 
     [Fact]

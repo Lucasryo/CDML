@@ -8,6 +8,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject ILogger<RodadaDoDia> Log
 @* A rodada do dia (CRM de relacionamento, dono 21/11/2026): uma linha por consulta, na ordem do que pede ação (pediu para remarcar
    ou cancelar, não recebeu, sem resposta), depois os confirmados. A VERDADE é uma só: o estado vem da confirmação que já existe
@@ -17,6 +18,10 @@
 <PageTitle>Rodada do dia · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Rodada do dia" Serve="As consultas do dia e em que pé está a confirmação de cada uma (o mesmo estado da agenda): quem pediu para remarcar ou cancelar vem primeiro, depois quem não respondeu. Confirme, remarque ou cancele daqui; a agenda muda na hora.">
     <Acoes>
+        @if (PodeOperar && _dia is { } dd && NaoAvisados(dd).Count > 0)
+        {
+            <Botao Tipo="principal" Icone="sino" OnClick="AvisarTodosAsync" RotuloAoGravar="Avisando…" data-acao="avisar-todos">Avisar os não avisados (@NaoAvisados(dd).Count)</Botao>
+        }
         <span class="linha g-8" role="group" aria-label="Dia">
             <button type="button" class="filtro" aria-pressed="@(_data == Relogio.Hoje ? "true" : "false")" @onclick="() => IrParaAsync(Relogio.Hoje)" data-dia="hoje">Hoje</button>
             <button type="button" class="filtro" aria-pressed="@(_data == Relogio.Hoje.AddDays(1) ? "true" : "false")" @onclick="() => IrParaAsync(Relogio.Hoje.AddDays(1))" data-dia="amanha">Amanhã</button>
@@ -82,6 +87,10 @@ else if (_dia is { } d)
                             @if (acao.Href is { } href)
                             {
                                 <Botao Compacto="true" Href="@href" data-acao="@acao.Chave">@acao.Rotulo</Botao>
+                            }
+                            else if (acao.Chave is "avisar" or "lembrar")
+                            {
+                                <Botao Compacto="true" Icone="sino" OnClick="() => AvisarAsync(h)" RotuloAoGravar="Avisando…" data-acao="@acao.Chave">@acao.Rotulo</Botao>
                             }
                             else
                             {
@@ -166,6 +175,9 @@ else if (_dia is { } d)
             EstadoDaConfirmacao.PediuRemarcar => new("Remarcar na agenda", "remarcar", $"recepcao/agenda?acao=remarcar&ag={h.AgendamentoId}&dia={dia}"),
             EstadoDaConfirmacao.PediuCancelar => new("Cancelar na agenda", "cancelar", $"recepcao/agenda?acao=cancelar&ag={h.AgendamentoId}&dia={dia}"),
             EstadoDaConfirmacao.Confirmado or EstadoDaConfirmacao.Cancelado or EstadoDaConfirmacao.ForaDaFila => null,
+            // Não avisado (o automático ainda não saiu, ou não saiu a tempo): "Avisar"; avisado sem resposta: "Lembrar de novo" (um só, à mão).
+            EstadoDaConfirmacao.VaiSair or EstadoDaConfirmacao.NaoSaiu when h.EnviadaEm is null => new("Avisar", "avisar", null),
+            EstadoDaConfirmacao.SemResposta => new("Lembrar de novo", "lembrar", null),
             _ when h.SituacaoDoAgendamento == SituacaoDoAgendamento.Agendado => new("Marcar como confirmado", "confirmar", null),
             _ => null,
         };
@@ -182,11 +194,42 @@ else if (_dia is { } d)
 
         acoes.Add(new AcaoDoMenu("Remarcar na agenda", () => { Nav.NavigateTo($"recepcao/agenda?acao=remarcar&ag={h.AgendamentoId}&dia={dia}"); return Task.CompletedTask; }, Chave: "remarcar"));
         acoes.Add(new AcaoDoMenu("Cancelar na agenda", () => { Nav.NavigateTo($"recepcao/agenda?acao=cancelar&ag={h.AgendamentoId}&dia={dia}"); return Task.CompletedTask; }, Chave: "cancelar"));
+        acoes.Add(new AcaoDoMenu("Abrir a conversa", () => { Nav.NavigateTo($"recepcao/conversas?paciente={h.PacienteId}"); return Task.CompletedTask; }, Chave: "conversa"));
         acoes.Add(new AcaoDoMenu("Abrir a ficha (CRM)", () => { Nav.NavigateTo($"pacientes/{h.PacienteId}?aba=crm"); return Task.CompletedTask; }, Chave: "ficha"));
         return acoes;
     }
 
     [Inject] private NavigationManager Nav { get; set; } = null!;
+
+    /// <summary>Quem ainda não foi avisado e pode receber (com consentimento e celular, horário ainda por vir).</summary>
+    private static IReadOnlyList<ConfirmacaoDoHorario> NaoAvisados(ConfirmacoesDoDia d) =>
+        d.Itens.Where(h => h.EnviadaEm is null && h.SituacaoDoAgendamento == SituacaoDoAgendamento.Agendado
+            && h.Estado is EstadoDaConfirmacao.VaiSair or EstadoDaConfirmacao.NaoSaiu).ToList();
+
+    private async Task AvisarAsync(ConfirmacaoDoHorario h)
+    {
+        var r = await WhatsApp.AvisarAgoraAsync(h.AgendamentoId);
+        if (r.Ok) Notificacoes.Sucesso($"{h.Paciente}: {r.Mensagem}"); else Notificacoes.Erro($"{h.Paciente}: {r.FraseSemCampo}");
+        await CarregarAsync();
+    }
+
+    /// <summary>A ação principal da tela: avisa, um a um, quem não foi avisado (cada um com a mesma regra do "Avisar").</summary>
+    private async Task AvisarTodosAsync()
+    {
+        if (_dia is not { } d) return;
+        var alvos = NaoAvisados(d);
+        if (!await Dialogos.ConfirmarAsync($"Avisar {alvos.Count} {(alvos.Count == 1 ? "paciente" : "pacientes")} agora?",
+                "Sai a mensagem de confirmação (modelo aprovado) pelo WhatsApp para quem consentiu e tem celular. Quem não pode receber fica para ligar.", "Avisar")) return;
+        int ok = 0, nao = 0;
+        foreach (var h in alvos)
+        {
+            var r = await WhatsApp.AvisarAgoraAsync(h.AgendamentoId);
+            if (r.Ok) ok++; else nao++;
+        }
+
+        Notificacoes.Sucesso(nao == 0 ? $"{ok} {(ok == 1 ? "aviso saiu" : "avisos saíram")}." : $"{ok} {(ok == 1 ? "aviso saiu" : "avisos saíram")}; {nao} não {(nao == 1 ? "saiu" : "saíram")}: veja as linhas e ligue.");
+        await CarregarAsync();
+    }
 
     /// <summary>Confirmar pela agenda (o mesmo serviço do pop-out da agenda): o selo e a Recepção do dia mudam juntos.</summary>
     private async Task ConfirmarAsync(ConfirmacaoDoHorario h)

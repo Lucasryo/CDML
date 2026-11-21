@@ -25,9 +25,11 @@ public sealed record EstadoDoWhatsApp(
     string? AlteradaPor,
     IReadOnlyList<ModeloNaTela> Modelos,
     UltimoTesteDoWhatsApp? UltimoTeste,
-    string EnderecoDoWebhook);
+    string EnderecoDoWebhook,
+    int? HorasDeAntecedencia = null);
 
-public sealed record DadosDoWhatsApp(bool ConfirmacaoLigada, TimeOnly? HoraDaConfirmacao, bool OfertaDeVagaLigada);
+/// <param name="HorasDeAntecedencia">"N horas antes" da consulta; nulo: no dia útil anterior, na hora escolhida.</param>
+public sealed record DadosDoWhatsApp(bool ConfirmacaoLigada, TimeOnly? HoraDaConfirmacao, bool OfertaDeVagaLigada, int? HorasDeAntecedencia = null);
 
 /// <summary>O teste foi feito: a resposta da Meta (ou "só em arquivo"), numa frase.</summary>
 public sealed record TesteDoWhatsApp(DesfechoExterno Desfecho, bool SoEmArquivo, string Frase);
@@ -154,4 +156,7 @@ public interface IServicoDoWhatsApp
 
     /// <summary>Recepcao.Agendar: oferece por WhatsApp um horário que abriu a quem está na lista de espera.</summary>
     Task<Resultado<OfertaFeita>> OferecerVagaAsync(OfertaDeVagaPorWhatsApp oferta, CancellationToken ct = default);
+
+    /// <summary>"Avisar" / "Lembrar de novo" da Rodada do dia: a confirmação deste horário agora, à mão (um lembrete no máximo).</summary>
+    Task<Resultado<OfertaFeita>> AvisarAgoraAsync(Guid agendamentoId, CancellationToken ct = default);
 }
