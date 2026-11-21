@@ -18,6 +18,15 @@ public sealed class RepositorioDeAcesso(BancoCdml banco) : IRepositorioDeAcesso
 
     public Task<bool> ExisteUsuarioAsync(CancellationToken ct = default) => banco.Set<Usuario>().AnyAsync(ct);
 
+    public async Task<bool> RegistrarFalhaAsync(Usuario usuario, DateTimeOffset agora, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(usuario);
+        var bloqueou = await FalhasNoBanco.SomarAsync<Usuario>(banco, usuario.Id,
+            FalhasNoBanco.FimDoBloqueio(agora, Usuario.DuracaoDoBloqueio), Usuario.TentativasAntesDoBloqueio, ct);
+        await banco.Entry(usuario).ReloadAsync(ct);
+        return bloqueou;
+    }
+
     public async Task<Perfil?> PerfilAsync(Guid id, CancellationToken ct = default) =>
         await banco.Set<Perfil>().FindAsync([id], ct);
 

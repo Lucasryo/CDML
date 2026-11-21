@@ -226,15 +226,36 @@ public static class RegistroDoAcesso
         return app;
     }
 
+    /// <summary>
+    /// Pentest 20/11: num endpoint mínimo que não lê formulário, o RequireAntiforgeryToken só marca a validação, não recusa; um
+    /// POST sem token (ou vindo de outro subdomínio) encerrava a sessão. Sem o token da própria página, não sai: volta ao início.
+    /// </summary>
+    /// <remarks>
+    /// O UseAntiforgery já conferiu o formulário e deixou o resultado no pedido; sem esse resultado (pedido que não é
+    /// formulário), também não vale: o botão de sair é sempre um formulário com o token.
+    /// </remarks>
+    private static Task<bool> TokenDaSaidaValeAsync(HttpContext http) =>
+        Task.FromResult(http.Features.Get<IAntiforgeryValidationFeature>() is { IsValid: true });
+
     /// <summary>Os endereços de sair (POST com antiforgery). As páginas da entrada vêm pelo MapRazorComponents.</summary>
     public static WebApplication MapAcesso(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
         app.MapPost("/sair", async (HttpContext http, ServicoDeEntrada entrada, CDML.Aplicacao.Portas.IUsuarioAtual usuario) =>
         {
+            if (!await TokenDaSaidaValeAsync(http))
+            {
+                return Results.LocalRedirect("/");
+            }
+
             if (usuario.Id is { } id)
             {
-                await entrada.SairAsync(id, EntradaEmAndamento.Origem(http));
+                var confiavel = http.RequestServices.GetRequiredService<ComputadorConfiavel>();
+                var confiancaAntes = confiavel.Ler(http, id);
+                if (await entrada.SairAsync(id, EntradaEmAndamento.Origem(http)) is { } troca && confiancaAntes == troca.Antes)
+                {
+                    confiavel.Reconfirmar(http, id, troca.Depois);
+                }
             }
 
             await http.SignOutAsync(NomesDaSessao.Esquema);
@@ -243,6 +264,11 @@ public static class RegistroDoAcesso
 
         app.MapPost("/sair/todas", async (HttpContext http, ServicoDeEntrada entrada, CDML.Aplicacao.Portas.IUsuarioAtual usuario) =>
         {
+            if (!await TokenDaSaidaValeAsync(http))
+            {
+                return Results.LocalRedirect("/");
+            }
+
             if (usuario.Id is { } id)
             {
                 await entrada.SairDeTodasAsync(id, EntradaEmAndamento.Origem(http));

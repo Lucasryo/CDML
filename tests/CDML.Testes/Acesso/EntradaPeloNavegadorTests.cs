@@ -122,6 +122,39 @@ public partial class EntradaPeloNavegadorTests
     }
 
     [FatoComPostgres]
+    public async Task Sair_invalida_no_servidor_o_cookie_copiado_antes()
+    {
+        // Pentest 20/11: "Sair" só apagava o cookie deste navegador; uma cópia dele entrava até a ociosidade ou as 10 horas.
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var navegador = hospedeiro.NovoNavegador();
+        await PrimeiroAcessoAsync(hospedeiro, navegador, Gestor, await hospedeiro.CriarGestorPeloComandoAsync(Gestor), SenhaDoGestor);
+
+        using var copia = hospedeiro.NovoNavegador();
+        foreach (Cookie cookie in navegador.Cookies.GetAllCookies())
+        {
+            copia.Cookies.Add(cookie);
+        }
+
+        (await copia.AbrirAsync("/acessos")).Situacao.Should().Be(HttpStatusCode.OK, "a cópia do cookie vale enquanto a sessão está aberta");
+        await navegador.AbrirAsync("/entrar/esqueci");
+        (await navegador.EnviarAsync("/sair")).Destino.Should().Be("/entrar?saiu=1");
+        (await copia.AbrirAsync("/acessos")).Situacao.Should().Be(HttpStatusCode.Redirect, "depois de sair, o cookie copiado não vale mais");
+    }
+
+    [FatoComPostgres]
+    public async Task Sair_sem_o_token_da_pagina_nao_encerra_a_sessao()
+    {
+        // Pentest 20/11: o POST de sair sem token (de outro subdomínio, por exemplo) encerrava a sessão.
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        using var navegador = hospedeiro.NovoNavegador();
+        await PrimeiroAcessoAsync(hospedeiro, navegador, Gestor, await hospedeiro.CriarGestorPeloComandoAsync(Gestor), SenhaDoGestor);
+
+        (await navegador.EnviarSemFormularioAsync("/sair")).Destino.Should().Be("/");
+        (await navegador.EnviarSemFormularioAsync("/sair/todas")).Destino.Should().Be("/");
+        (await navegador.AbrirAsync("/acessos")).Situacao.Should().Be(HttpStatusCode.OK, "sem o token da própria página, ninguém sai");
+    }
+
+    [FatoComPostgres]
     public async Task Computador_marcado_como_confiavel_entra_so_com_a_senha()
     {
         await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
@@ -185,7 +218,7 @@ public partial class EntradaPeloNavegadorTests
         conta.Situacao.Should().Be(HttpStatusCode.OK, "toda pessoa com sessão alcança a própria conta, sem permissão especial");
         conta.Html.Should().Contain("fat@clinica.exemplo").And.Contain("Faturamento").And.Contain("Aplicativo cadastrado")
             .And.Contain("action=\"/sair/todas\"").And.Contain("Sair de todos os aparelhos");
-        (await faturista.EnviarAsync("/sair/todas")).Destino.Should().Be("/entrar?saiu=todas");
+        (await faturista.EnviarOFormularioAsync("/sair/todas")).Destino.Should().Be("/entrar?saiu=todas", "o botão da própria tela, com o token dele");
         (await faturista.AbrirAsync("/minha-conta")).Situacao.Should().Be(HttpStatusCode.Redirect);
     }
 

@@ -50,6 +50,49 @@ public sealed class ComputadorConfiavel(IDataProtectionProvider provedor, TimePr
         }
     }
 
+    /// <summary>
+    /// Sair troca o carimbo (pentest 20/11). Este computador, se era confiável, continua confiável até o MESMO prazo: o cookie
+    /// é regravado com o carimbo novo. Os outros computadores, e cópias deste cookie, deixam de valer.
+    /// </summary>
+    public void Reconfirmar(HttpContext http, Guid usuarioId, Guid carimboNovo)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        if (!http.Request.Cookies.TryGetValue(NomesDaSessao.CookieDeConfianca, out var valor) || string.IsNullOrEmpty(valor))
+        {
+            return;
+        }
+
+        DateTimeOffset expira;
+        try
+        {
+            var partes = _protetor.Unprotect(valor, out expira).Split('|');
+            if (partes.Length != 2 || !Guid.TryParseExact(partes[0], "N", out var dono) || dono != usuarioId)
+            {
+                return;
+            }
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return;
+        }
+
+        var resta = expira - relogio.GetUtcNow();
+        if (resta <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        http.Response.Cookies.Append(NomesDaSessao.CookieDeConfianca, _protetor.Protect($"{usuarioId:N}|{carimboNovo:N}", expira), new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Path = "/",
+            MaxAge = resta,
+            IsEssential = true,
+        });
+    }
+
     public static void Esquecer(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);

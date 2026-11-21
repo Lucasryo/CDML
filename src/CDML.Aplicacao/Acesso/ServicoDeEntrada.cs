@@ -309,16 +309,25 @@ public sealed class ServicoDeEntrada(
         return Concluida(usuario);
     }
 
-    public async Task SairAsync(Guid usuarioId, string? origem, CancellationToken ct = default)
+    /// <summary>
+    /// Sair encerra a sessão NO SERVIDOR (pentest 20/11): sem trocar o carimbo, um cookie copiado antes da saída continuava valendo
+    /// até a ociosidade ou as 10 horas. Efeito: as outras sessões da pessoa também caem. Devolve o carimbo de antes e o novo, para
+    /// a web manter a confiança DESTE computador (o cookie de confiança é regravado com o carimbo novo); null sem usuário.
+    /// </summary>
+    public async Task<(Guid Antes, Guid Depois)?> SairAsync(Guid usuarioId, string? origem, CancellationToken ct = default)
     {
         var usuario = await repositorio.UsuarioAsync(usuarioId, ct);
         if (usuario is null)
         {
-            return;
+            return null;
         }
 
+        var antes = usuario.CarimboDeSeguranca;
+        usuario.RenovarCarimbo();
         Registrar(usuario, TipoDeEventoDeAcesso.Saiu, "Saiu.", origem);
         await repositorio.SalvarAsync(ct);
+        aviso.Mudou(usuario.Id);
+        return (antes, usuario.CarimboDeSeguranca);
     }
 
     /// <summary>Derruba toda sessão desta pessoa, em todo aparelho, inclusive os computadores confiáveis.</summary>
@@ -471,7 +480,8 @@ public sealed class ServicoDeEntrada(
         bool revelarBloqueio = true)
     {
         var agora = Agora;
-        var bloqueou = _politica.LimiteDeTentativas && usuario.RegistrarFalha(agora);
+        // Pentest 20/11: conta no banco, de forma atômica; tentativas em paralelo não escapam do bloqueio.
+        var bloqueou = _politica.LimiteDeTentativas && await repositorio.RegistrarFalhaAsync(usuario, agora, ct);
         Registrar(usuario, tipo, detalhe, origem);
         if (bloqueou)
         {
