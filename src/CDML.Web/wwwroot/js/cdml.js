@@ -423,3 +423,29 @@
   }, true);
 })();
 
+
+/* Conversas (dono, 21/11/2026): a conversa abre já na ÚLTIMA mensagem, e a mensagem nova leva junto quem já estava no fim.
+   Quem subiu para ler o histórico fica onde está. Vale para toda lista [data-mensagens] (caixa de conversas do CRM e chat).
+   Pulo direto, sem animação: "reduzir movimento" não muda nada. Observador do DOM, sem ida ao servidor. */
+(function () {
+  var PERTO = 64; // até 64 px do fim conta como "no fim" (8 × 8)
+  var ultimaAberta = new WeakMap(), noFim = new WeakMap();
+  function aoFim(lista) { lista.scrollTop = lista.scrollHeight; }
+  function marcar(lista) { noFim.set(lista, lista.scrollHeight - lista.scrollTop - lista.clientHeight <= PERTO); }
+  function conferir() {
+    document.querySelectorAll('[data-mensagens]').forEach(function (lista) {
+      var raiz = lista.closest('[data-conversas], .conversas, .chat') || lista.parentElement;
+      var cab = raiz && raiz.querySelector('[data-conversa-aberta]');
+      var chave = cab ? cab.getAttribute('data-conversa-aberta') : '';
+      if (!lista.__cdmlRolagem) {
+        lista.__cdmlRolagem = true;
+        lista.addEventListener('scroll', function () { marcar(lista); }, { passive: true });
+        aoFim(lista); ultimaAberta.set(lista, chave); marcar(lista); return;
+      }
+      if (ultimaAberta.get(lista) !== chave) { ultimaAberta.set(lista, chave); aoFim(lista); marcar(lista); return; }
+      if (noFim.get(lista)) aoFim(lista);
+    });
+  }
+  function iniciar() { new MutationObserver(conferir).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-conversa-aberta'] }); conferir(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();

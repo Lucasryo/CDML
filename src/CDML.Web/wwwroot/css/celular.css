@@ -541,6 +541,8 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 /* Ficha › Atendimentos no celular: data, título e selo quebram em linhas em vez de espremer; o selo desce inteiro. */
 @media (max-width: 767px) {
   .ficha-lista__linha { flex-wrap: wrap; }
+  /* O título não encolhe abaixo de meia linha: com selo longo ("A receber no dia"), o selo desce em vez de espremer o título. */
+  .ficha-lista__linha > .cresce { flex-basis: 50%; }
 }
 
 /* Avaliação final (20/11): a caixa de marcar e o rótulo dela são um alvo só, de 48 px de toque no celular (Integrações › WhatsApp

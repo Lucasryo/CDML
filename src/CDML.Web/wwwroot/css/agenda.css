@@ -86,7 +86,21 @@
 [data-encaixe] > .bloco-lugar .bloco { border-style: dashed; }
 /* O paciente pediu (WhatsApp) para remarcar ou cancelar: o bloco fica em atenção até a secretária agir; o texto vai no apoio e na dica. */
 .grade-agenda__bloco .bloco-lugar .bloco[data-pedido] { border-color: var(--cor-atencao); background: var(--cor-atencao-fundo); }
-.bloco__pedido { color: var(--cor-atencao-texto); font-weight: var(--peso-medio); }
+/* A marca do WhatsApp (dono, 21/11): no fim da linha do nome, um ponto (ou o ✓ de confirmou) que cabe até no cartão estreito da
+   semana; o texto curto vai no apoio quando há espaço e sempre na dica e no leitor de tela. Pedido aberto: o bloco inteiro em atenção. */
+.marca-wa { display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: center; margin-left: auto; }
+.marca-wa .icone { width: var(--icone-16); height: var(--icone-16); }
+.marca-wa__ponto { display: block; width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: currentColor; }
+.marca-wa--sucesso { color: var(--cor-sucesso-texto); }
+.marca-wa--atencao { color: var(--cor-atencao); }
+.marca-wa--erro { color: var(--cor-erro); }
+.marca-wa--neutra { color: var(--cor-texto-suave); }
+.marca-wa--neutra .marca-wa__ponto { background: transparent; box-shadow: inset 0 0 0 var(--traco-2) currentColor; }
+.legenda-da-agenda .marca-wa { margin: 0 var(--esp-4) 0 0; vertical-align: middle; }
+.bloco__marca--atencao { color: var(--cor-atencao-texto); font-weight: var(--peso-medio); }
+.bloco__marca--erro { color: var(--cor-erro-texto); font-weight: var(--peso-medio); }
+.bloco__marca--sucesso { color: var(--cor-sucesso-texto); font-weight: var(--peso-medio); }
+.marca-wa-selo { display: inline-flex; min-width: 0; }
 
 /* ---------- O livre: discreto até o mouse ou o foco; com gente da lista de espera, marcado ---------- */
 .livre { display: flex; align-items: center; gap: var(--esp-8); width: 100%; height: 100%; padding: 0 var(--esp-8); overflow: hidden;
