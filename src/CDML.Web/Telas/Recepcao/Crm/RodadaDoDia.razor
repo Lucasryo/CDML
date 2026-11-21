@@ -67,11 +67,11 @@ else if (_dia is { } d)
                 <td>
                     @if (h.EnviadaEm is { } env)
                     {
-                        <span class="pilha"><Selo Texto="WhatsApp" Tipo="contorno" /><span class="t-12 suave num">enviado @Formato.DataHora(env)</span></span>
+                        <span class="pilha crm-rodada__aviso"><Selo Texto="WhatsApp" Tipo="contorno" /><span class="t-12 suave num">enviado @Formato.DataHora(env)</span></span>
                     }
                     else
                     {
-                        <span class="pilha"><Selo Texto="Não avisado" /><span class="t-12 suave">@(h.Previsto is { } pv ? $"sai {pv}" : RegrasDaConfirmacao.Rotulo(h.Estado))</span></span>
+                        <span class="pilha crm-rodada__aviso"><Selo Texto="Não avisado" />@if (h.Previsto is { } pv) {<span class="t-12 suave">sai @pv</span>}</span>
                     }
                 </td>
                 <td><span data-selo="@h.Estado"><Selo Texto="@Resposta(h)" Tipo="@TomDaResposta(h)" /></span>@if (h.ConfirmadoPor is { } por) {<span class="t-12 suave"> · por @por</span>}</td>

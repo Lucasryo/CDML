@@ -48,17 +48,17 @@ public partial class ConsultorioNoBancoTests
         marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
         var ag = marcado.Valor!.AgendamentoId;
 
-        // Regras da Meta e LGPD: sem consentimento para WhatsApp, nada sai (a mesma regra da confirmação automática).
-        var pessoa = await a.Banco().Set<CDML.Dominio.Cadastros.Contraparte>().SingleAsync(x => x.Id == c.Paciente);
-        if (pessoa.Consentimento.WhatsApp)
-        {
-            pessoa.DefinirConsentimento(CDML.Dominio.Cadastros.ConsentimentoDeComunicacao.Nenhum());
-            await a.Banco().SaveChangesAsync();
-        }
-
+        // Regras da Meta e LGPD: sem consentimento para WhatsApp, nada sai (a mesma regra da confirmação automática). O consentimento
+        // entra pelo cadastro, como na clínica, com a origem.
+        var cadastros = a.Servico<CDML.Aplicacao.Cadastros.IServicoDeContrapartes>();
+        a.Usuario.EntrarComoGestor();
+        (await cadastros.RegistrarConsentimentoAsync(c.Paciente, new CDML.Aplicacao.Cadastros.ConsentimentoInformado(false, false, false, "balcão"))).Sucesso.Should().BeTrue();
+        Recepcao(c);
         (await Crm(c).PedirConfirmacaoAsync(ag)).Mensagem.Should().StartWith("Sem consentimento para WhatsApp");
-        pessoa.DefinirConsentimento(CDML.Dominio.Cadastros.ConsentimentoDeComunicacao.Registrar(false, true, false, "balcão", new Autor(null, "Joana Recepção"), DateTimeOffset.UtcNow));
-        await a.Banco().SaveChangesAsync();
+        a.Usuario.EntrarComoGestor();
+        var consentiu = await cadastros.RegistrarConsentimentoAsync(c.Paciente, new CDML.Aplicacao.Cadastros.ConsentimentoInformado(false, true, false, "balcão"));
+        consentiu.Sucesso.Should().BeTrue(consentiu.Mensagem);
+        Recepcao(c);
 
         var pedido = await Crm(c).PedirConfirmacaoAsync(ag);
         pedido.Sucesso.Should().BeTrue(pedido.Mensagem);
@@ -69,7 +69,7 @@ public partial class ConsultorioNoBancoTests
         a.Usuario.Entrar("Webhook", [], Guid.NewGuid());
         await a.Servico<IRegistroDaRespostaDoCrm>().RegistrarRespostaDaConfirmacaoAsync(ag, RespostaDaConfirmacao.Confirmou, "whatsapp");
         Recepcao(c);
-        (await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == ag)).Situacao.Should().Be(SituacaoDoAgendamento.Confirmado, "a resposta confirma na agenda");
+        (await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == ag)).Situacao.Should().Be(SituacaoDoAgendamento.Confirmado, "a resposta pelo WhatsApp confirma NA agenda");
         var d = (await Crm(c).DoPacienteAsync(c.Paciente))!;
         d.Linha.Should().Contain(i => i.Tipo == TipoDeInteracao.PedidoDeConfirmacao && i.Envio!.StartsWith("Simulado", StringComparison.Ordinal));
         d.Linha.Should().Contain(i => i.Tipo == TipoDeInteracao.RespostaDaConfirmacao && i.Texto.Contains("pelo WhatsApp", StringComparison.Ordinal));
