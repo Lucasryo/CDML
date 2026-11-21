@@ -20,8 +20,10 @@ public sealed record ContatoNaLista(Guid Id, string Nome, Guid? PacienteId, stri
 public sealed record InteracaoNaTela(Guid Id, TipoDeInteracao Tipo, string Rotulo, string Texto, DateTimeOffset Em, string Autor, Guid? AgendamentoId, string? Envio);
 
 /// <summary>Uma consulta do contato (paciente), para pedir a confirmação e registrar a resposta.</summary>
+/// <param name="SemWhatsApp">Por que o paciente não recebe pelo WhatsApp (sem consentimento, sem celular): a mesma regra da
+/// confirmação automática (regras da Meta e LGPD); nulo quando pode receber.</param>
 public sealed record ConsultaDoContato(Guid AgendamentoId, DateOnly Data, TimeOnly Hora, string Profissional, SituacaoDoAgendamento Situacao, bool ConfirmacaoPedida,
-    bool PodePedirConfirmacao);
+    bool PodePedirConfirmacao, string? SemWhatsApp = null);
 
 public sealed record ContatoDetalhado(ContatoNaLista Contato, string? Email, string? Observacao, IReadOnlyList<InteracaoNaTela> Linha, IReadOnlyList<ConsultaDoContato> Consultas,
     IReadOnlyList<EtapaNaTela>? Etapas = null);

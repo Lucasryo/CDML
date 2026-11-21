@@ -91,4 +91,44 @@ public class CrmTelaTests : ContextoDasTelas
         f.Find("[data-crm-da-ficha] [data-consulta='" + ag + "'] [data-resposta]").Should().NotBeNull("pedida e sem resposta: a recepção registra a resposta");
         f.FindAll("[data-acao=ver-no-crm]").Should().ContainSingle();
     }
+    [Fact]
+    public async Task A_rodada_do_dia_le_a_mesma_confirmacao_da_agenda_e_confirma_pela_agenda()
+    {
+        var whats = Services.GetRequiredService<IWhatsAppNaTela>();
+        var relogio = Services.GetRequiredService<CDML.Aplicacao.Portas.IRelogio>();
+        var dia = await whats.ConfirmacoesAsync(relogio.Hoje);
+        var t = RenderComponent<RodadaDoDia>();
+        Esperar(t, () => t.FindAll("tr[data-rodada]").Count == dia.Itens.Count && dia.Itens.Count > 0);
+        t.Find("[data-rodada-numero=consultas]").TextContent.Should().Contain(dia.Itens.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        t.FindAll("tr[data-rodada] [data-acao]").Should().NotBeEmpty("cada linha com a ação da vez");
+
+        var alvo = dia.Itens.FirstOrDefault(h => h.SituacaoDoAgendamento == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Agendado
+            && h.Estado is not (CDML.Dominio.Recepcao.EstadoDaConfirmacao.PediuRemarcar or CDML.Dominio.Recepcao.EstadoDaConfirmacao.PediuCancelar));
+        alvo.Should().NotBeNull("a prévia tem consulta do dia ainda sem confirmação");
+        NaFila(t, () => t.Find($"tr[data-rodada='{alvo!.AgendamentoId}'] [data-acao=confirmar]").Click());
+        Esperar(t, () => t.Find($"tr[data-rodada='{alvo!.AgendamentoId}']").GetAttribute("data-estado") == "Confirmado");
+        (await whats.ConfirmacoesAsync(relogio.Hoje)).Itens.Single(h => h.AgendamentoId == alvo!.AgendamentoId).SituacaoDoAgendamento
+            .Should().Be(CDML.Dominio.Recepcao.SituacaoDoAgendamento.Confirmado, "a rodada confirma NA agenda (uma verdade só)");
+    }
+
+    [Fact]
+    public async Task O_crm_traz_o_whatsapp_da_agenda_e_a_ficha_mostra_a_retencao()
+    {
+        var crm = Services.GetRequiredService<ICrmNaTela>();
+        var painel = await crm.PainelAsync();
+        var comWhatsApp = false;
+        foreach (var c in painel.Contatos.Where(c => c.PacienteId is not null))
+        {
+            if ((await crm.ContatoAsync(c.Id))!.Linha.Any(i => i.Autor == "WhatsApp")) { comWhatsApp = true; break; }
+        }
+
+        comWhatsApp.Should().BeTrue("as mensagens e respostas do WhatsApp da confirmação entram na linha do tempo do CRM");
+
+        var retencao = await Services.GetRequiredService<IRetencaoNaTela>().PainelAsync(null);
+        var paciente = retencao.Pacientes[0];
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"pacientes/{paciente.PacienteId}?aba=crm");
+        var f = RenderComponent<FichaCompleta>(x => x.Add(p => p.Id, paciente.PacienteId));
+        Esperar(f, () => f.FindAll("[data-selo-retencao]").Count == 1);
+        f.Find("[data-selo-retencao]").TextContent.Should().Contain("Retenção ·").And.Contain("dias");
+    }
 }

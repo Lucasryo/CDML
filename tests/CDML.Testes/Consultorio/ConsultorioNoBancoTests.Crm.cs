@@ -48,6 +48,18 @@ public partial class ConsultorioNoBancoTests
         marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
         var ag = marcado.Valor!.AgendamentoId;
 
+        // Regras da Meta e LGPD: sem consentimento para WhatsApp, nada sai (a mesma regra da confirmação automática).
+        var pessoa = await a.Banco().Set<CDML.Dominio.Cadastros.Contraparte>().SingleAsync(x => x.Id == c.Paciente);
+        if (pessoa.Consentimento.WhatsApp)
+        {
+            pessoa.DefinirConsentimento(CDML.Dominio.Cadastros.ConsentimentoDeComunicacao.Nenhum());
+            await a.Banco().SaveChangesAsync();
+        }
+
+        (await Crm(c).PedirConfirmacaoAsync(ag)).Mensagem.Should().StartWith("Sem consentimento para WhatsApp");
+        pessoa.DefinirConsentimento(CDML.Dominio.Cadastros.ConsentimentoDeComunicacao.Registrar(false, true, false, "balcão", new Autor(null, "Joana Recepção"), DateTimeOffset.UtcNow));
+        await a.Banco().SaveChangesAsync();
+
         var pedido = await Crm(c).PedirConfirmacaoAsync(ag);
         pedido.Sucesso.Should().BeTrue(pedido.Mensagem);
         (pedido.Valor!.Simulado, pedido.Valor.Desfecho).Should().Be((true, CDML.Aplicacao.Portas.DesfechoExterno.Sucesso), "sem chave, nada sai de verdade");

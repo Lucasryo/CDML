@@ -41,9 +41,13 @@
                     <li data-consulta="@a.AgendamentoId">
                         <span class="pilha cresce"><span class="forte num">@Formato.Data(a.Data) · @RotulosDaRecepcao.Hora(a.Hora)</span><span class="t-12 suave">@a.Profissional</span></span>
                         <Selo Texto="@RotulosDoCrm.Situacao(a.Situacao)" Tipo="@RotulosDoCrm.Tom(a.Situacao)" />
+                        @* A confirmação é a da agenda (uma verdade só): o mesmo selo do WhatsApp da agenda e da Recepção do dia. *@
+                        <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" />
                         @if (PodeOperar && a.PodePedirConfirmacao)
                         {
-                            <Botao Compacto="true" Icone="sino" OnClick="() => PedirAsync(a)" RotuloAoGravar="Pedindo…" data-acao="pedir-confirmacao">Pedir confirmação</Botao>
+                            @* Regras da Meta e LGPD: sem consentimento ou sem celular, o botão fica desligado e diz por quê. *@
+                            <Botao Compacto="true" Icone="sino" OnClick="() => PedirAsync(a)" RotuloAoGravar="Pedindo…" Desabilitado="@(a.SemWhatsApp is not null)"
+                                   Dica="@(a.SemWhatsApp is { } motivo ? $"{motivo}: ligue para o paciente." : null)" data-acao="pedir-confirmacao">Pedir confirmação</Botao>
                         }
                         @if (PodeOperar && a.ConfirmacaoPedida)
                         {

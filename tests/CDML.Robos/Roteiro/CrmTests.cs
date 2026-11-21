@@ -89,6 +89,13 @@ public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
             await ConferirAsync("CRM novo contato com erros");
             await p.Keyboard.PressAsync("Escape");
 
+            s.Passo("Rodada do dia");
+            await s.IrParaAsync("/recepcao/rodada");
+            await Expect(p.Locator("main tr[data-rodada]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await ConferirAsync("Rodada do dia");
+            await s.IrParaAsync("/recepcao/crm");
+            await Expect(p.Locator("main tr[data-contato]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+
             s.Passo("Aba CRM da ficha");
             await Expect(p.Locator(".sobreposto .modal")).ToHaveCountAsync(0);
             await p.Locator("main tr[data-paciente=sim]").First.ClickAsync();
