@@ -205,7 +205,7 @@ else
                         @* Dono, 20/11: estornar e cancelar à vista, com motivo e confirmação; nada se apaga (a trilha guarda quem, quando e por quê). *@
                         @if (_detalhe?.Titulo.Id == t.Id && _detalhe.UltimoRecebimentoId is not null && Usuario.Pode(P.Estornar))
                         {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirAcaoSemVolta(AcaoNaConta.Estornar)" data-acao="estornar-recebimento">Estornar recebimento</Botao>}
-                        @if (_detalhe?.Titulo.Id == t.Id && _detalhe.PodeCancelar && Usuario.Pode(P.Lancar))
+                        @if (_detalhe?.Titulo.Id == t.Id && _detalhe.PodeCancelar && Usuario.Pode(P.Estornar))
                         {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirAcaoSemVolta(AcaoNaConta.Cancelar)" data-acao="cancelar-conta">Cancelar conta</Botao>}
                     </div>
                 </Detalhe>
