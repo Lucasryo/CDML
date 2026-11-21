@@ -145,8 +145,8 @@ public static class CatalogoDeRecursos
         new(Crm, "CRM", "CRM de relacionamento: rodada do dia com a confirmação, retenção de quem sumiu e conversas do WhatsApp, ligados à agenda e à ficha.",
             "Recepção", "Recepção › CRM e ficha do paciente › CRM"),
         new(CrmWhatsApp, "WhatsApp do CRM",
-            "O CRM manda os modelos aprovados (confirmação e lembrete de consulta) pela API oficial do WhatsApp. Desligado, nada sai: os envios ficam simulados.",
-            "Recepção", "Configuração › Integrações › Modelos do WhatsApp", LigadoPorPadrao: false),
+            "O CRM manda os modelos aprovados (confirmação e lembrete de consulta) pela API oficial do WhatsApp. Enquanto a chave da API não estiver configurada no servidor, nada sai: os envios ficam simulados.",
+            "Recepção", "Configuração › Integrações › Modelos do WhatsApp"),
     ];
 
     public static IReadOnlyList<string> Areas => Todos.Select(r => r.Area).Distinct().ToList();
