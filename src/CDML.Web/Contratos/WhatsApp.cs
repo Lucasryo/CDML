@@ -46,6 +46,9 @@ public interface IWhatsAppNaTela
     /// <summary>"Avisar" / "Lembrar de novo" (Rodada do dia): a confirmação do horário agora, à mão. A frase diz a verdade (enviado, só em arquivo, recusado, não sei).</summary>
     Task<ResultadoDaAcao> AvisarAgoraAsync(Guid agendamentoId, CancellationToken ct = default);
 
+    /// <summary>Regras da Meta: registra que o paciente aceita mensagens pelo WhatsApp (com a origem), pela recepção.</summary>
+    Task<ResultadoDaAcao> RegistrarConsentimentoAsync(Guid pacienteId, string? origem, CancellationToken ct = default);
+
     Task<ConfirmacoesDoDia> ConfirmacoesAsync(DateOnly data, FiltroDasConfirmacoes filtro, CancellationToken ct = default);
 
     Task<IReadOnlyDictionary<Guid, SeloDoWhatsApp>> SelosAsync(IReadOnlyCollection<Guid> agendamentos, CancellationToken ct = default);

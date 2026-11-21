@@ -475,6 +475,27 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
             };
         }, ct);
 
+    public Task<Resultado> RegistrarConsentimentoAsync(Guid pacienteId, string? origem, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.CadastrarPaciente, async () =>
+        {
+            var o = origem?.Trim();
+            if (string.IsNullOrEmpty(o))
+            {
+                throw new RegraVioladaException("Diga como o paciente aceitou (na recepção, por telefone, ficha assinada).", "origem");
+            }
+
+            var c = await ObterAsync(Dados.Consultar<Contraparte>().Where(x => x.Id == pacienteId && x.Tipo == TipoDeContraparte.Paciente),
+                "Paciente não encontrado: recarregue a tela.", "paciente", ct).ConfigureAwait(false);
+            if (!TelefoneCelular.EhCelular(c.Telefone))
+            {
+                throw new RegraVioladaException("Cadastre o celular do paciente primeiro (na ficha): sem celular, o WhatsApp não chega.", "telefone");
+            }
+
+            c.DefinirConsentimento(ConsentimentoDeComunicacao.Registrar(c.Consentimento.Email, true, c.Consentimento.Sms, o, Autor, Agora));
+            Auditar("contraparte.consentimento", nameof(Contraparte), c.Id, $"Consentimento de {c.Nome}: WhatsApp (pela recepção)", o);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
     /// <summary>A mensagem de confirmação mais recente de cada agendamento.</summary>
     private async Task<Dictionary<Guid, MensagemDeWhatsApp>> UltimasConfirmacoesAsync(List<Guid> agendamentos, CancellationToken ct)
     {

@@ -88,6 +88,10 @@ else if (_dia is { } d)
                             {
                                 <Botao Compacto="true" Href="@href" data-acao="@acao.Chave">@acao.Rotulo</Botao>
                             }
+                            else if (acao.Chave == "consentimento")
+                            {
+                                <Botao Compacto="true" OnClick="() => AbrirConsentimento(h)" data-acao="registrar-consentimento">@acao.Rotulo</Botao>
+                            }
                             else if (acao.Chave is "avisar" or "lembrar")
                             {
                                 <Botao Compacto="true" Icone="sino" OnClick="() => AvisarAsync(h)" RotuloAoGravar="Avisando…" data-acao="@acao.Chave">@acao.Rotulo</Botao>
@@ -113,7 +117,42 @@ else if (_dia is { } d)
     }
 }
 
+<Flutuante Aberto="_consentindo is not null" OnFechar="() => _consentindo = null" Id="rodada-consentimento" Tipo="modal modal--acao"
+           Titulo="Registrar consentimento" Subtitulo="@_consentindo?.Paciente">
+    <Miniatura><Icone Nome="celular" /></Miniatura>
+    <ChildContent>
+        <p>O paciente aceita receber mensagens da clínica pelo WhatsApp (confirmação e lembrete de consulta). Fica gravado com a data, quem registrou e como ele aceitou.</p>
+        @if (_rConsentimento is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
+        <CampoSelecao Rotulo="Como aceitou" Id="rodada-origem" Opcoes="Origens" Valor="@_origem" ValorChanged="v => _origem = v" Erro="@ErroDoConsentimento" />
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _consentindo = null">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="SalvarConsentimentoAsync" RotuloAoGravar="Registrando…" data-acao="salvar-consentimento">Registrar</Botao>
+    </Rodape>
+</Flutuante>
+
 @code {
+    private static readonly IReadOnlyList<Opcao> Origens =
+        [new("Disse na recepção", "Disse na recepção"), new("Disse por telefone", "Disse por telefone"), new("Ficha assinada", "Ficha assinada")];
+
+    private ConfirmacaoDoHorario? _consentindo;
+    private string? _origem;
+    private ResultadoDaAcao? _rConsentimento;
+
+    private string? ErroDoConsentimento => _rConsentimento?.Erro("Origem") ?? _rConsentimento?.Erro("Telefone");
+
+    private void AbrirConsentimento(ConfirmacaoDoHorario h) => (_consentindo, _origem, _rConsentimento) = (h, null, null);
+
+    private async Task SalvarConsentimentoAsync()
+    {
+        if (_consentindo is not { } h) return;
+        _rConsentimento = await WhatsApp.RegistrarConsentimentoAsync(h.PacienteId, _origem);
+        if (!_rConsentimento.Ok) return;
+        Notificacoes.Sucesso($"{h.Paciente}: {_rConsentimento.Mensagem}");
+        _consentindo = null;
+        await CarregarAsync();
+    }
+
     private ConfirmacoesDoDia? _dia;
     private DateOnly _data;
     private string _grupo = "todos";
@@ -178,6 +217,8 @@ else if (_dia is { } d)
             // Não avisado (o automático ainda não saiu, ou não saiu a tempo): "Avisar"; avisado sem resposta: "Lembrar de novo" (um só, à mão).
             EstadoDaConfirmacao.VaiSair or EstadoDaConfirmacao.NaoSaiu when h.EnviadaEm is null => new("Avisar", "avisar", null),
             EstadoDaConfirmacao.SemResposta => new("Lembrar de novo", "lembrar", null),
+            // Regras da Meta: sem consentimento, nada sai. O atalho registra o aceite que o paciente der (presencial ou por telefone).
+            EstadoDaConfirmacao.SemConsentimento when h.SituacaoDoAgendamento == SituacaoDoAgendamento.Agendado => new("Registrar consentimento", "consentimento", null),
             _ when h.SituacaoDoAgendamento == SituacaoDoAgendamento.Agendado => new("Marcar como confirmado", "confirmar", null),
             _ => null,
         };
