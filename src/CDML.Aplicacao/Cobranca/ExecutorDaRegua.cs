@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Cobranca.Portas;
+using CDML.Aplicacao.Email;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cobranca;
 
@@ -165,9 +166,8 @@ public sealed class ExecutorDaRegua(
         RespostaDeEmail resposta;
         try
         {
-            resposta = await email.EnviarAsync(
-                new MensagemDeEmail(envio.Destino ?? string.Empty, envio.Assunto, envio.Html, envio.Texto, envio.ChaveDeIdempotencia),
-                ct);
+            var clinica = await dadosDaClinica.ObterAsync(ct);
+            resposta = await email.EnviarAsync(MensagemNaMoldura(envio.Destino, envio.Assunto, envio.Html, envio.Texto, envio.ChaveDeIdempotencia, clinica), ct);
         }
 #pragma warning disable CA1031 // Qualquer falha do adaptador é "não sei": nunca "recusado", nunca repetido sozinho.
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -278,4 +278,14 @@ public sealed class ExecutorDaRegua(
         DesfechoExterno.NaoConfigurado => DesfechoDaTentativa.NaoConfigurado,
         _ => DesfechoDaTentativa.NaoSeSabe
     };
+
+    /// <summary>
+    /// O e-mail da régua (cobrança, lembrete, recibo) na moldura única: o texto continua vindo do modelo configurável; a moldura
+    /// só embrulha, com o assunto como título e o rodapé da clínica (nome e telefone da configuração).
+    /// </summary>
+    public static MensagemDeEmail MensagemNaMoldura(string? destino, string assunto, string html, string texto, string chave, DadosDaClinicaParaCobranca? clinica)
+    {
+        var corpo = MolduraDoEmail.Embrulhar(assunto, html, texto, new RodapeDoEmail(clinica?.Nome, clinica?.Telefone));
+        return new MensagemDeEmail(destino ?? string.Empty, assunto, corpo.Html, corpo.Texto, chave);
+    }
 }

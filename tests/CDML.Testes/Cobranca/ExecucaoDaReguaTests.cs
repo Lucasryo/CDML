@@ -355,7 +355,8 @@ public class ExecucaoDaReguaTests
         await c.Executor.ExecutarCicloAsync();
 
         var email = c.Email.Enviadas.Single();
-        email.CorpoTexto.Should().EndWith("Clínica Exemplo Fictícia Ltda · CNPJ 00.000.000/0000-00 · Rua Fictícia, 100, Cidade Exemplo");
+        // A identificação (CDC art. 42-A) fecha o corpo; o rodapé da moldura vem depois do "--".
+        email.CorpoTexto[..email.CorpoTexto.LastIndexOf("\n--\n", StringComparison.Ordinal)].TrimEnd().Should().EndWith("Clínica Exemplo Fictícia Ltda · CNPJ 00.000.000/0000-00 · Rua Fictícia, 100, Cidade Exemplo");
         email.CorpoHtml.Should().Contain("CNPJ 00.000.000/0000-00");
         var tarefa = (await c.Consultas.TarefasDeWhatsAppPendentesAsync()).Single();
         tarefa.Mensagem.Should().Contain("CNPJ 00.000.000/0000-00");

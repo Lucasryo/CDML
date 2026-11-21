@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Net.Mail;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
@@ -152,14 +151,21 @@ public sealed class VerificacaoDoEmail(
             "O e-mail não está ligado neste servidor, então nada foi tentado. " + string.Join(' ', Pendencias()),
     };
 
+    /// <summary>O corpo do e-mail de teste, na moldura única (MolduraDoEmail), como todo e-mail do sistema.</summary>
+    internal static CDML.Aplicacao.Email.CorpoDoEmail CorpoDoTeste(string quem, string quando) =>
+        CDML.Aplicacao.Email.MolduraDoEmail.Montar(
+            new CDML.Aplicacao.Email.EmailNaMoldura("E-mail de teste",
+                [$"Este é um e-mail de teste do sistema da clínica, pedido por {quem} em {quando} (horário de Brasília).",
+                 "Se você recebeu, o envio de e-mail está funcionando. Não é preciso responder."]),
+            CDML.Aplicacao.Email.RodapeDoEmail.Vazio);
+
     private MensagemDeEmail Mensagem(string para, DateTimeOffset em)
     {
         var quando = em.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy 'às' HH:mm", CultureInfo.InvariantCulture);
         var quem = Autor.Nome;
-        var texto = $"Este é um e-mail de teste do sistema da clínica, pedido por {quem} em {quando} (horário de Brasília).\n\n" +
-                    "Se você recebeu, o envio de e-mail está funcionando. Não é preciso responder.";
-        var html = $"<p>Este é um e-mail de teste do sistema da clínica, pedido por {WebUtility.HtmlEncode(quem)} em {quando} (horário de Brasília).</p>" +
-                   "<p>Se você recebeu, o envio de e-mail está funcionando. Não é preciso responder.</p>";
+        var corpo = CorpoDoTeste(quem, quando);
+        var html = corpo.Html;
+        var texto = corpo.Texto;
         var minuto = em.UtcDateTime.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
         var chave = $"email-teste-{Usuario.Id?.ToString("N") ?? "sistema"}-{Resumo(para.ToLowerInvariant())}-{minuto}";
         return new MensagemDeEmail(para, "E-mail de teste do sistema da clínica", html, texto, chave);

@@ -71,8 +71,8 @@ public class AcessoDoPacienteTests
     public void Email_do_acesso_diz_que_e_automatico_e_nao_deve_ser_respondido()
     {
         var m = ServicoDeAcessoDoPaciente.MensagemDoAcesso("Clínica Fictícia", "Maria Souza", "maria@exemplo.com", "maria@exemplo.com", "Abc!2345defGHjk7", "chave-1");
-        m.CorpoTexto.Should().Contain("Este é um e-mail automático. Não responda").And.Contain("Senha provisória: Abc!2345defGHjk7").And.Contain("Olá, Maria.");
-        m.CorpoHtml.Should().Contain("Não responda").And.Contain("Abc!2345defGHjk7");
+        m.CorpoTexto.Should().Contain(CDML.Aplicacao.Email.MolduraDoEmail.AvisoAutomatico).And.Contain("Senha provisória: Abc!2345defGHjk7").And.Contain("Olá, Maria.");
+        m.CorpoHtml.Should().Contain(CDML.Aplicacao.Email.MolduraDoEmail.AvisoAutomatico).And.Contain("Abc!2345defGHjk7");
         m.Assunto.Should().Contain("Clínica Fictícia");
     }
 
@@ -95,7 +95,7 @@ public class AcessoDoPacienteTests
         r1.Sucesso.Should().BeTrue(r1.Mensagem);
         r1.Valor!.Usuario.Should().Be("maria.ficticia@exemplo.com");
         r1.Valor.Entrega.Should().Be(EntregaDaSenha.EmailEnviado);
-        a.Email.Enviadas.Should().ContainSingle().Which.CorpoTexto.Should().Contain(r1.Valor.Senha).And.Contain("Não responda");
+        a.Email.Enviadas.Should().ContainSingle().Which.CorpoTexto.Should().Contain(r1.Valor.Senha).And.Contain(CDML.Aplicacao.Email.MolduraDoEmail.AvisoAutomatico);
 
         var r2 = await portal.GerarAsync(semEmail);
         r2.Valor!.Usuario.Should().Be("maria.lima");
