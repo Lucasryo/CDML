@@ -224,4 +224,14 @@ public class ComponentesTests : ContextoDasTelas
         RenderComponent<Medidor>(p => p.Add(x => x.Percentual, 10).Add(x => x.Rotulo, "x")).FindAll("[data-medidor-marca]").Should().BeEmpty();
         RenderComponent<Medidor>(p => p.Add(x => x.Percentual, 10).Add(x => x.Marca, 140).Add(x => x.Rotulo, "x")).Find("[data-medidor-marca]").GetAttribute("style").Should().Be("--m: 100%");
     }
+
+    [Fact]
+    public void Estado_vazio_com_icone_do_assunto_e_sem_icone_como_antes()
+    {
+        var com = RenderComponent<EstadoVazio>(p => p.Add(x => x.Titulo, "Nenhuma conversa ainda").Add(x => x.Texto, "Comece uma conversa com a equipe.").Add(x => x.Icone, "sino"));
+        com.Find("[data-vazio-icone]").GetAttribute("data-vazio-icone").Should().Be("sino");
+        com.Find("[data-vazio-icone]").GetAttribute("aria-hidden").Should().Be("true", "o ícone é enfeite do título, não lido");
+        var sem = RenderComponent<EstadoVazio>(p => p.Add(x => x.Titulo, "Nada").Add(x => x.Texto, "Sem itens."));
+        sem.FindAll("[data-vazio-icone]").Should().BeEmpty();
+    }
 }
