@@ -144,8 +144,8 @@ public class AlgoritmosDoAcessoTests
 
         Enumerable.Range(0, 4).Select(_ => usuario.RegistrarFalha(agora)).ToList().Should().AllBeEquivalentTo(false);
         usuario.RegistrarFalha(agora).Should().BeTrue();
-        usuario.EstaBloqueado(agora.AddMinutes(14)).Should().BeTrue();
-        usuario.EstaBloqueado(agora.AddMinutes(15)).Should().BeFalse();
+        usuario.EstaBloqueado(agora.AddMinutes(4)).Should().BeTrue();
+        usuario.EstaBloqueado(agora.AddMinutes(5)).Should().BeFalse();
     }
 
     [Fact]

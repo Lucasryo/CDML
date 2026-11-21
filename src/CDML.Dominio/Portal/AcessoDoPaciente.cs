@@ -9,7 +9,7 @@ namespace CDML.Dominio.Portal;
 public sealed class AcessoDoPaciente
 {
     public const int TentativasAntesDoBloqueio = 5;
-    public static readonly TimeSpan DuracaoDoBloqueio = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan DuracaoDoBloqueio = TimeSpan.FromMinutes(5);   // dono, 20/11/2026: 5 minutos
 
     /// <summary>A senha provisória vale 72 horas, como a da equipe. Depois, a recepção gera outra ("Gerar nova senha").</summary>
     public static readonly TimeSpan ValidadeDaSenhaProvisoria = TimeSpan.FromHours(72);
@@ -71,7 +71,7 @@ public sealed class AcessoDoPaciente
     /// <summary>A senha ainda é a provisória e passou das 72 horas: não entra mais. O acesso continua; a recepção gera outra.</summary>
     public bool ProvisoriaVencida(DateTimeOffset agora) => TrocarSenhaNoProximoAcesso && agora > SenhaGeradaEm + ValidadeDaSenhaProvisoria;
 
-    /// <summary>Conta uma senha errada. Na quinta seguida, bloqueia por 15 minutos. Devolve verdadeiro se bloqueou agora.</summary>
+    /// <summary>Conta uma senha errada. Na quinta seguida, bloqueia por 5 minutos. Devolve verdadeiro se bloqueou agora.</summary>
     public bool RegistrarFalha(DateTimeOffset agora)
     {
         FalhasSeguidas++;
