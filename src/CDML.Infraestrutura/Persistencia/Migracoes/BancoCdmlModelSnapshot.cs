@@ -2236,12 +2236,6 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
-                    b.Property<DateTimeOffset>("EtapaDesde")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("EtapaId")
-                        .HasColumnType("uuid");
-
                     b.Property<string[]>("Etiquetas")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -2276,8 +2270,6 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasColumnType("character varying(20)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("EtapaId");
 
                     b.HasIndex("PacienteId")
                         .IsUnique()
@@ -2445,33 +2437,6 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasDatabaseName("IX_EnviosDoCrm_IdNaMeta");
 
                     b.ToTable("EnviosDoCrm", "cdml");
-                });
-
-            modelBuilder.Entity("CDML.Dominio.Crm.EtapaDoFunil", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<bool>("Ativa")
-                        .HasColumnType("boolean");
-
-                    b.Property<int>("Gatilho")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Nome")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
-                    b.Property<int>("Ordem")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Ordem");
-
-                    b.ToTable("EtapasDoFunil", "cdml");
                 });
 
             modelBuilder.Entity("CDML.Dominio.Crm.InteracaoDoCrm", b =>
@@ -8628,12 +8593,6 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
             modelBuilder.Entity("CDML.Dominio.Crm.ContatoDoCrm", b =>
                 {
-                    b.HasOne("CDML.Dominio.Crm.EtapaDoFunil", null)
-                        .WithMany()
-                        .HasForeignKey("EtapaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("CDML.Dominio.Cadastros.Contraparte", null)
                         .WithMany()
                         .HasForeignKey("PacienteId")

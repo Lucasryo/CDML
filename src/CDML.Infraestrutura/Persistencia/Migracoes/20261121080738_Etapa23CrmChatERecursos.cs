@@ -19,6 +19,38 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 nullable: true);
 
             migrationBuilder.CreateTable(
+                name: "ContatosDoCrm",
+                schema: "cdml",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    PacienteId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Nome = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
+                    Telefone = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: true),
+                    Email = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: true),
+                    Origem = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: true),
+                    ResponsavelId = table.Column<Guid>(type: "uuid", nullable: true),
+                    ResponsavelNome = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: true),
+                    Etiquetas = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'::text[]"),
+                    Observacao = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
+                    CriadoEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    CriadoPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    AlteradoEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    AlteradoPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ContatosDoCrm", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_ContatosDoCrm_Contrapartes_PacienteId",
+                        column: x => x.PacienteId,
+                        principalSchema: "cdml",
+                        principalTable: "Contrapartes",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "ConversasDoCrm",
                 schema: "cdml",
                 columns: table => new
@@ -94,22 +126,6 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 });
 
             migrationBuilder.CreateTable(
-                name: "EtapasDoFunil",
-                schema: "cdml",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    Nome = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
-                    Ordem = table.Column<int>(type: "integer", nullable: false),
-                    Gatilho = table.Column<int>(type: "integer", nullable: false),
-                    Ativa = table.Column<bool>(type: "boolean", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_EtapasDoFunil", x => x.Id);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "ModelosDoCrm",
                 schema: "cdml",
                 columns: table => new
@@ -130,6 +146,33 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_ModelosDoCrm", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "InteracoesDoCrm",
+                schema: "cdml",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    ContatoId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Tipo = table.Column<int>(type: "integer", nullable: false),
+                    Texto = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: false),
+                    Em = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    AutorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    AgendamentoId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Chave = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: true),
+                    Envio = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_InteracoesDoCrm", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_InteracoesDoCrm_ContatosDoCrm_ContatoId",
+                        column: x => x.ContatoId,
+                        principalSchema: "cdml",
+                        principalTable: "ContatosDoCrm",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -179,80 +222,6 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
-
-            migrationBuilder.CreateTable(
-                name: "ContatosDoCrm",
-                schema: "cdml",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    PacienteId = table.Column<Guid>(type: "uuid", nullable: true),
-                    Nome = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
-                    Telefone = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: true),
-                    Email = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: true),
-                    Origem = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: true),
-                    ResponsavelId = table.Column<Guid>(type: "uuid", nullable: true),
-                    ResponsavelNome = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: true),
-                    Etiquetas = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'::text[]"),
-                    Observacao = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
-                    EtapaId = table.Column<Guid>(type: "uuid", nullable: false),
-                    EtapaDesde = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    CriadoEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    CriadoPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
-                    AlteradoEm = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    AlteradoPorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_ContatosDoCrm", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_ContatosDoCrm_Contrapartes_PacienteId",
-                        column: x => x.PacienteId,
-                        principalSchema: "cdml",
-                        principalTable: "Contrapartes",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_ContatosDoCrm_EtapasDoFunil_EtapaId",
-                        column: x => x.EtapaId,
-                        principalSchema: "cdml",
-                        principalTable: "EtapasDoFunil",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "InteracoesDoCrm",
-                schema: "cdml",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    ContatoId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Tipo = table.Column<int>(type: "integer", nullable: false),
-                    Texto = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: false),
-                    Em = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    AutorNome = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
-                    AgendamentoId = table.Column<Guid>(type: "uuid", nullable: true),
-                    Chave = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: true),
-                    Envio = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_InteracoesDoCrm", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_InteracoesDoCrm_ContatosDoCrm_ContatoId",
-                        column: x => x.ContatoId,
-                        principalSchema: "cdml",
-                        principalTable: "ContatosDoCrm",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_ContatosDoCrm_EtapaId",
-                schema: "cdml",
-                table: "ContatosDoCrm",
-                column: "EtapaId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_ContatosDoCrm_PacienteId",
@@ -311,12 +280,6 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 schema: "cdml",
                 table: "equipe_mensagens",
                 columns: new[] { "ConversaId", "EnviadaEm" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_EtapasDoFunil_Ordem",
-                schema: "cdml",
-                table: "EtapasDoFunil",
-                column: "Ordem");
 
             migrationBuilder.CreateIndex(
                 name: "IX_InteracoesDoCrm_AgendamentoId",
@@ -379,10 +342,6 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
             migrationBuilder.DropTable(
                 name: "ContatosDoCrm",
-                schema: "cdml");
-
-            migrationBuilder.DropTable(
-                name: "EtapasDoFunil",
                 schema: "cdml");
 
             migrationBuilder.DropColumn(
