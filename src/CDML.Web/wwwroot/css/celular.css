@@ -549,3 +549,19 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .marca { min-height: var(--controle-48); }
   .marca input { width: var(--esp-24); height: var(--esp-24); }
 }
+
+/* QA de Design (Recursos em todo o sistema, 21/11): o caminho do recurso ("Consultório › Documentos › Novo documento") saía em
+   reticências mesmo com espaço, e escondia onde o recurso mora. Aqui ele quebra linha, em toda largura. */
+[data-recursos] .celula { max-width: none; }
+[data-recursos] .celula > span { white-space: normal; }
+/* No celular, cada recurso virava um cartão de 3 linhas (nome; "Ligado –"; "Nunca mudou"), 54 cartões numa página de 8000 px, e
+   o "–" sozinho não dizia o que era. Agora: o nome e o interruptor na mesma linha; embaixo, pequeno, "Exceções: n" e a última
+   mudança. */
+@media (max-width: 767px) {
+  [data-recursos] .tabela-caixa .tabela tr:not(:has(> .col-folga)) > td:first-child { flex: 1 1 0; order: 0; }
+  [data-recursos] .tabela-caixa .tabela tr > td:nth-child(2) { flex: 0 0 auto; min-width: 0; }
+  [data-recursos] .tabela-caixa .tabela tr > td:nth-child(n+3) { flex: 0 1 auto; min-width: 0; font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
+  [data-recursos] .tabela-caixa .tabela tr > td:nth-child(3)::before { content: "Exceções: "; }
+  [data-recursos] .tabela-caixa .tabela tr > td:nth-child(3) { order: 1; }
+  [data-recursos] .tabela-caixa .tabela tr > td:nth-child(4) { order: 2; }
+}
