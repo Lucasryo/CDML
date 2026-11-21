@@ -112,3 +112,15 @@
 .conversas__esqueleto { display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-16); }
 .conversas__esqueleto > .esqueleto { height: var(--controle-48); border-radius: var(--raio-16); width: 60%; }
 .conversas__esqueleto > .esqueleto:nth-child(even) { align-self: flex-end; width: 45%; }
+
+/* Altura total (dono, 21/11/2026: "o layout pode ir até embaixo"). De 1024 para cima a página das conversas ocupa a altura
+   da janela (o padrão .area-fixa da Recepção do dia) e o cartão das 3 colunas estica até o pé: nada de faixa vazia embaixo
+   nem conversa cortada. A janela não rola; cada coluna rola por dentro (lista, balões, ficha). Na conversa, o cabeçalho e a
+   caixa de resposta ficam presos e só os balões rolam. Janela baixa demais para os 480 mínimos: a página rola, nada some. */
+@media not all and (max-width: 1023px) {
+  .pagina:has(.conversas) { height: var(--alt-tela-dinamica); overflow-y: auto; }
+  .pagina:has(.conversas) :has(.conversas) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .conversas { height: auto; flex: 1 1 auto; min-height: var(--alt-480); }
+  .conversas__conversa > .conversa__cabeca, .conversas__conversa > .conversa__barra, .conversas__conversa > .aviso, .conversas__conversa > .conversa__escrever { flex: none; }
+  .conversa__mensagens { min-height: 0; }
+}
