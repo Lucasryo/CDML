@@ -45,7 +45,7 @@ public static class CatalogoDeRecursos
             "Colar a linha digitável ao lançar uma conta a pagar preenche o valor e o vencimento.", "Financeiro", "Financeiro › Contas a pagar › Lançar conta"),
         new(MapaDoCorpo, "Mapa do corpo",
             "No atendimento, o corpo em 3D para avaliar cada região; o exame por região entra na evolução e na folha A4.", "Consultório", "Consultório › Atendimento › Mapa do corpo"),
-        new(Crm, "CRM", "Contatos e pacientes num funil (novo, contatado, agendado, compareceu, retorno), com a linha do tempo da agenda e o pedido de confirmação.",
+        new(Crm, "CRM", "Relacionamento com pacientes e contatos: a próxima consulta e a confirmação, a retenção, o consentimento de WhatsApp e a linha do tempo.",
             "Recepção", "Recepção › CRM e ficha do paciente › CRM"),
     ];
 

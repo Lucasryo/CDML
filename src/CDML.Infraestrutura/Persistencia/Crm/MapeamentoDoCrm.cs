@@ -6,20 +6,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace CDML.Infraestrutura.Persistencia.Crm;
 
-/// <summary>As etapas do funil do CRM (dado da clínica; o padrão nasce na primeira leitura).</summary>
-internal sealed class MapeamentoDaEtapaDoFunil : IEntityTypeConfiguration<EtapaDoFunil>
-{
-    public void Configure(EntityTypeBuilder<EtapaDoFunil> b)
-    {
-        b.ToTable("EtapasDoFunil");
-        b.HasKey(e => e.Id);
-        b.Property(e => e.Nome).HasMaxLength(EtapaDoFunil.NomeMaximo).IsRequired();
-        b.Property(e => e.Gatilho).HasConversion<int>();
-        b.HasIndex(e => e.Ordem);
-        Convencoes.AplicarPadroes(b);
-    }
-}
-
 /// <summary>Um contato do CRM: um por paciente (índice único parcial); os leads ficam sem paciente.</summary>
 internal sealed class MapeamentoDoContatoDoCrm : IEntityTypeConfiguration<ContatoDoCrm>
 {
@@ -28,7 +14,6 @@ internal sealed class MapeamentoDoContatoDoCrm : IEntityTypeConfiguration<Contat
         b.ToTable("ContatosDoCrm");
         b.HasKey(c => c.Id);
         b.HasOne<Contraparte>().WithMany().HasForeignKey(c => c.PacienteId).OnDelete(DeleteBehavior.Restrict);
-        b.HasOne<EtapaDoFunil>().WithMany().HasForeignKey(c => c.EtapaId).OnDelete(DeleteBehavior.Restrict);
         b.Property(c => c.Nome).HasMaxLength(ContatoDoCrm.NomeMaximo).IsRequired();
         b.Property(c => c.Telefone).HasMaxLength(ContatoDoCrm.TelefoneMaximo);
         b.Property(c => c.Email).HasMaxLength(ContatoDoCrm.EmailMaximo);
@@ -39,7 +24,6 @@ internal sealed class MapeamentoDoContatoDoCrm : IEntityTypeConfiguration<Contat
         b.Property(c => c.CriadoPorNome).HasMaxLength(200).IsRequired();
         b.Property(c => c.AlteradoPorNome).HasMaxLength(200);
         b.HasIndex(c => c.PacienteId).IsUnique().HasFilter("\"PacienteId\" IS NOT NULL");
-        b.HasIndex(c => c.EtapaId);
         Convencoes.AplicarPadroes(b);
     }
 }

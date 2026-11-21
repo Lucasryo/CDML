@@ -102,8 +102,6 @@
 
     [Parameter, EditorRequired] public ContatoDetalhado C { get; set; } = null!;
 
-    [Parameter] public IReadOnlyList<EtapaNaTela> Etapas { get; set; } = [];
-
     [Parameter] public bool PodeOperar { get; set; }
 
     /// <summary>Na aba da ficha o "Registrar" é a ação cheia; no pop-out da lista, a cheia fica no rodapé.</summary>
@@ -111,8 +109,6 @@
 
     /// <summary>Depois de qualquer ação: quem hospeda relê o contato (e a lista).</summary>
     [Parameter] public EventCallback OnMudou { get; set; }
-
-    private IReadOnlyList<Opcao> OpcoesDeEtapa => (C.Etapas ?? Etapas).Where(x => x.Ativa).Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList();
 
     private string _tipo = nameof(TipoDeInteracao.Ligacao);
     private string? _texto;
@@ -131,12 +127,6 @@
         Notificacoes.Sucesso(_r.Mensagem);
         (_texto, _r) = (null, null);
         await OnMudou.InvokeAsync();
-    }
-
-    private async Task MoverAsync(string? etapa)
-    {
-        if (!Guid.TryParse(etapa, out var id) || id == C.Contato.EtapaId) return;
-        await Depois(await Crm.MoverAsync(C.Contato.Id, id));
     }
 
     private async Task AssumirAsync() => await Depois(await Crm.AssumirAsync(C.Contato.Id));

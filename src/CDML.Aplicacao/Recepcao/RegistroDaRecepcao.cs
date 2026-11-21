@@ -34,7 +34,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDosRecadosInternos, ServicoDosRecadosInternos>();
         // A retenção de pacientes: regras da clínica, a lista de quem não volta e o convite pelo WhatsApp oficial (docs/decisoes/retencao.md).
         servicos.AddScoped<Retencao.IServicoDaRetencao, Retencao.ServicoDaRetencao>();
-        // CRM (dono, 21/11/2026): contatos, funil e linha do tempo ligados à agenda. O envio é pela porta IEnvioDeMensagemDoCrm, simulada
+        // CRM (dono, 21/11/2026): contatos de relacionamento e linha do tempo ligados à agenda. O envio é pela porta IEnvioDeMensagemDoCrm, simulada
         // até o Financeiro CDML ligar o adaptador do WhatsApp (TryAdd: o registro dele vence).
         servicos.AddScoped<CDML.Aplicacao.Crm.IServicoDoCrm, CDML.Aplicacao.Crm.ServicoDoCrm>();
         servicos.TryAddScoped<CDML.Aplicacao.Crm.IEnvioDeMensagemDoCrm, CDML.Aplicacao.Crm.EnvioSimuladoDoCrm>();

@@ -13,11 +13,22 @@
 }
 else if (_selo is { } s)
 {
-    <span class="linha linha--quebra g-8" data-whatsapp-agendamento="@s.Texto"><Selo Texto="@s.Texto" Tipo="@s.Tom" />@if (s.Apoio is { } apoio) {<span class="t-12 suave">@apoio</span>}</span>
+    @if (Compacto)
+    {
+        @* Na lista (CRM): só o selo; a explicação fica na dica, para a coluna não crescer. *@
+        <span data-whatsapp-agendamento="@s.Texto" title="@s.Apoio"><Selo Texto="@s.Texto" Tipo="@s.Tom" /></span>
+    }
+    else
+    {
+        <span class="linha linha--quebra g-8" data-whatsapp-agendamento="@s.Texto"><Selo Texto="@s.Texto" Tipo="@s.Tom" />@if (s.Apoio is { } apoio) {<span class="t-12 suave">@apoio</span>}</span>
+    }
 }
 
 @code {
     [Parameter, EditorRequired] public Guid AgendamentoId { get; set; }
+
+    /// <summary>Numa lista: só o selo, com a explicação na dica.</summary>
+    [Parameter] public bool Compacto { get; set; }
 
     private SeloDoWhatsApp? _selo;
     private bool _falhou;

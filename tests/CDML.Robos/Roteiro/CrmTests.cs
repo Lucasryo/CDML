@@ -11,6 +11,8 @@ namespace CDML.Robos.Roteiro;
 /// </summary>
 public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
+    private static readonly string[] AbasUteis = ["Aguardando confirmação", "Sem consentimento", "Em retenção"];
+
     [FatoDoRoteiro]
     public Task Crm_inteiro_em_1366() => PassarAsync(1366, 800, false);
 
@@ -58,9 +60,23 @@ public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
             var umaLinha = await p.EvaluateAsync<bool>(@"() => { const t = document.querySelector('[data-envio-simulado] .crm-simulado > .cresce');
                 return !t || t.getBoundingClientRect().height <= parseFloat(getComputedStyle(t).lineHeight) * 1.5; }");
             if (!umaLinha) falhas.Add("O aviso do modo simulado passou de uma linha");
-            await Expect(p.Locator("main [data-sem-consulta]").First).ToBeVisibleAsync();
+            // Dono, 21/11: relacionamento, sem funil de venda. As abas úteis e nenhum rastro de etapa.
+            if (await p.Locator("main .crm-etapa, main [data-etapa], main [data-mudar-etapa], main [data-acao=etapas]").CountAsync() > 0)
+                falhas.Add("Ainda há etapa de funil na lista do CRM");
+            foreach (var aba in AbasUteis)
+            {
+                s.Passo($"CRM aba {aba}");
+                await p.Locator("main [role=tab]", new() { HasText = aba }).First.ClickAsync();
+                await p.WaitForTimeoutAsync(300);
+                await ConferirAsync($"CRM {aba}");
+            }
+            await p.Locator("main [role=tab]", new() { HasText = "Todos" }).First.ClickAsync();
 
             s.Passo("Contato: linha do tempo e ligação");
+            // A lista é paginada pelo contato mais recente: o lead se acha pela busca.
+            await p.Locator("main #crm-busca").FillAsync("Beatriz Campos");
+            await Expect(p.Locator("main tr[data-contato]", new() { HasText = "Beatriz Campos" })).ToBeVisibleAsync();
+            await Expect(p.Locator("main [data-sem-consulta]").First).ToBeVisibleAsync();
             await p.Locator("main tr[data-contato]", new() { HasText = "Beatriz Campos" }).First.ClickAsync();
             var janela = p.Locator(".sobreposto .modal");
             await Expect(janela.Locator("[data-linha-crm]")).ToBeVisibleAsync();
@@ -72,6 +88,8 @@ public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
             await Expect(janela).ToHaveCountAsync(0);
 
             s.Passo("Linha do tempo com várias entradas");
+            await p.Locator("main #crm-busca").FillAsync("Rafael Moura");
+            await Expect(p.Locator("main tr[data-contato]", new() { HasText = "Rafael Moura" })).ToBeVisibleAsync();
             await p.Locator("main tr[data-contato]", new() { HasText = "Rafael Moura" }).First.ClickAsync();
             var rafael = p.Locator(".sobreposto .modal");
             await Expect(rafael.Locator("[data-linha-crm] li")).ToHaveCountAsync(3);
@@ -79,6 +97,8 @@ public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
             await ConferirAsync("CRM linha do tempo");
             await p.Keyboard.PressAsync("Escape");
             await Expect(rafael).ToHaveCountAsync(0);
+            await p.Locator("main #crm-busca").FillAsync("");
+            await Expect(p.Locator("main tr[data-paciente=sim]").First).ToBeVisibleAsync();
 
             s.Passo("Novo contato");
             await p.Locator("main [data-acao=novo-contato]").First.ClickAsync();
