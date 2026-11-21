@@ -5,6 +5,7 @@
 @inject CatalogoDePermissoes Catalogo
 @inject CDML.Aplicacao.Portas.IUsuarioAtual UsuarioAtual
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Acesso.PoliticaDaEntrada Politica
 
 <PageTitle>Usuários e acessos · CDML</PageTitle>
 
@@ -269,7 +270,7 @@ else
                     </span>
                     <p class="dica" id="cv-p-dica" data-convite-oqueve>@(_perfis?.FirstOrDefault(p => p.Id == _convite.PerfilId)?.OQueVe)</p>
                 </div>
-                <AvisoDaEntrada Texto="Segundo fator obrigatório: aplicativo autenticador, cadastrado no primeiro acesso." />
+                @if (Politica.SegundoFator) {<AvisoDaEntrada Texto="Segundo fator obrigatório: aplicativo autenticador, cadastrado no primeiro acesso." />}
             </div>
             <footer class="flutua__pe">
                 <button type="button" class="botao botao--secundario" @onclick="() => _convite = null">Cancelar</button>

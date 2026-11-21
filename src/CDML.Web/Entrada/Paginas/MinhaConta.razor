@@ -1,6 +1,7 @@
 @page "/minha-conta"
 @inject EscopoDeOperacao Operacao
 @inject CDML.Aplicacao.Portas.IUsuarioAtual UsuarioAtual
+@inject CDML.Aplicacao.Acesso.PoliticaDaEntrada Politica
 
 <PageTitle>Minha conta · CDML</PageTitle>
 
@@ -22,7 +23,10 @@ else
             <div class="linha g-8"><dt class="suave">Nome</dt><dd>@_conta.Nome</dd></div>
             <div class="linha g-8"><dt class="suave">E-mail de entrada</dt><dd>@_conta.Email</dd></div>
             <div class="linha g-8"><dt class="suave">Perfil</dt><dd>@_conta.Perfil</dd></div>
-            <div class="linha g-8"><dt class="suave">Segundo fator</dt><dd><Selo Texto="@(_conta.SegundoFator ? "Aplicativo cadastrado" : "Falta cadastrar")" Tipo="@(_conta.SegundoFator ? "sucesso" : "atencao")" /></dd></div>
+            @if (Politica.SegundoFator)
+            {
+                <div class="linha g-8"><dt class="suave">Segundo fator</dt><dd><Selo Texto="@(_conta.SegundoFator ? "Aplicativo cadastrado" : "Falta cadastrar")" Tipo="@(_conta.SegundoFator ? "sucesso" : "atencao")" /></dd></div>
+            }
         </dl>
         <p class="suave t-12">Para mudar o perfil ou as permissões, fale com o gestor da clínica.</p>
     </section>
