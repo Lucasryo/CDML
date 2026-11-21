@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
@@ -14,10 +13,10 @@ using Apoio = CDML.Testes.Financeiro.Apoio;
 
 namespace CDML.Testes.Integracoes;
 
-/// <summary>E-mail de teste e estado do e-mail, com PostgreSQL de verdade (trilha) e o Resend falso.</summary>
+/// <summary>E-mail de teste e estado do e-mail, com PostgreSQL de verdade (trilha) e o SMTP falso (nada sai pela rede).</summary>
 public sealed class VerificacaoDoEmailTests : IDisposable
 {
-    private const string ChaveFalsa = "chave-de-teste-nao-real";
+    private const string SenhaFalsa = "senha-de-teste-nao-real";
     private const string Para = "gestora.ficticia@exemplo.com.br";
 
     private readonly string _pasta = Path.Combine(Path.GetTempPath(), "cdml-email-teste-" + Guid.NewGuid().ToString("N"));
@@ -30,15 +29,28 @@ public sealed class VerificacaoDoEmailTests : IDisposable
         }
     }
 
-    private static OpcoesDeEmail Resend(string? chave = ChaveFalsa, string? remetente = "Clínica Fictícia <financeiro@clinica-ficticia.exemplo>") => new()
+    private static OpcoesDeEmail Smtp(string? servidor = "localhost", string? remetente = "Clínica Fictícia <naoresponda@clinica-ficticia.exemplo>") => new()
     {
-        Modo = ModoDeEmail.Resend,
+        Modo = ModoDeEmail.Smtp,
         Remetente = remetente,
-        Resend = new OpcoesDoResend { ChaveApi = chave, Tentativas = 3, EsperaEntreTentativasEmMilissegundos = 0, TempoLimiteEmSegundos = 15 },
+        Smtp = new OpcoesDoSmtp { Servidor = servidor, Porta = 25 },
     };
 
-    private static EmailPeloResend PeloResend(ManipuladorFalso manipulador, OpcoesDeEmail opcoes) =>
-        new EmailPeloResend(new FabricaFalsa(manipulador, "https://resend.exemplo/"), Options.Create(opcoes), NullLogger<EmailPeloResend>.Instance);
+    private static EmailPorSmtp PorSmtp(OpcoesDeEmail opcoes) => new(Options.Create(opcoes), NullLogger<EmailPorSmtp>.Instance);
+
+    /// <summary>O SMTP de mentira: responde o que o teste manda e guarda o que recebeu. Nada sai pela rede.</summary>
+    private sealed class EnvioFalso(DesfechoExterno desfecho, string? id = null, string? mensagem = null) : IEnvioDeEmail
+    {
+        public List<MensagemDeEmail> Recebidas { get; } = [];
+
+        public bool Configurado => true;
+
+        public Task<RespostaDeEmail> EnviarAsync(MensagemDeEmail m, CancellationToken ct = default)
+        {
+            Recebidas.Add(m);
+            return Task.FromResult(new RespostaDeEmail(desfecho, id, mensagem));
+        }
+    }
 
     private static VerificacaoDoEmail Verificacao(Apoio.AmbienteComBanco ambiente, IServiceScope escopo, IEnvioDeEmail envio, OpcoesDeEmail opcoes, IUsuarioAtual? usuario = null) =>
         new(escopo.ServiceProvider.GetRequiredService<IDadosDoFinanceiro>(), usuario ?? ambiente.Usuario, ambiente.Relogio, envio, Options.Create(opcoes));
@@ -51,13 +63,13 @@ public sealed class VerificacaoDoEmailTests : IDisposable
     }
 
     [Apoio.FatoComBanco]
-    public async Task Resend_aceitou_e_sucesso_com_o_id_frase_honesta_e_linha_na_trilha()
+    public async Task Smtp_aceitou_e_sucesso_com_o_id_frase_honesta_e_linha_na_trilha()
     {
         await using var ambiente = await Apoio.AmbienteComBanco.CriarAsync();
         using var escopo = ambiente.Escopos.CreateScope();
-        var manipulador = ManipuladorFalso.Responde(HttpStatusCode.OK, """{"id":"id-ficticio-1"}""");
-        var opcoes = Resend();
-        var verificacao = Verificacao(ambiente, escopo, PeloResend(manipulador, opcoes), opcoes);
+        var envio = new EnvioFalso(DesfechoExterno.Sucesso, "id-ficticio-1");
+        var opcoes = Smtp();
+        var verificacao = Verificacao(ambiente, escopo, envio, opcoes);
 
         var r = await verificacao.EnviarTesteAsync("  " + Para + " ");
 
@@ -65,82 +77,57 @@ public sealed class VerificacaoDoEmailTests : IDisposable
         r.Valor!.Desfecho.Should().Be(DesfechoExterno.Sucesso);
         r.Valor.IdentificadorNoProvedor.Should().Be("id-ficticio-1");
         r.Valor.Frase.Should().Contain("aceito ainda não quer dizer entregue");
-        var (pedido, corpo) = manipulador.Pedidos.Single();
-        pedido.Headers.GetValues("Idempotency-Key").Single().Should().StartWith("email-teste-");
-        using (var json = JsonDocument.Parse(corpo!))
-        {
-            json.RootElement.GetProperty("to")[0].GetString().Should().Be(Para);
-            json.RootElement.GetProperty("text").GetString().Should().Contain("Renata Gestora").And.Contain("12/11/2026 às 10:00");
-        }
+        var mensagem = envio.Recebidas.Single();
+        mensagem.ChaveDeIdempotencia.Should().StartWith("email-teste-");
+        mensagem.Para.Should().Be(Para);
+        mensagem.CorpoTexto.Should().Contain("Renata Gestora").And.Contain("12/11/2026 às 10:00");
 
         var trilha = await TrilhaAsync(ambiente);
         trilha.Should().ContainSingle().Which.Should().Match<RegistroDeAuditoria>(t =>
             t.Acao == "email.teste.sucesso" && t.UsuarioNome == "Renata Gestora" && t.Resumo.Contains("g***@exemplo.com.br") && !t.Resumo.Contains(Para));
 
-        var estado = await verificacao.EstadoAsync();
-        estado.Modo.Should().Be(ModoDoEnvioDeEmail.Resend);
+        var estado = await Verificacao(ambiente, escopo, PorSmtp(opcoes), opcoes).EstadoAsync();
+        estado.Modo.Should().Be(ModoDoEnvioDeEmail.Smtp);
         estado.Situacao.Should().Be(SituacaoDoEnvioDeEmail.Ligado);
-        estado.Configurado.Should().BeTrue();
+        estado.Configurado.Should().BeTrue("o Postfix da própria máquina não pede usuário nem senha");
         estado.Pendencias.Should().BeEmpty();
         estado.UltimoTeste.Should().BeEquivalentTo(new UltimoTesteDeEmail(r.Valor.Em, "Renata Gestora", "g***@exemplo.com.br", DesfechoExterno.Sucesso, r.Valor.Frase));
     }
 
     [Apoio.FatoComBanco]
-    public async Task Resend_4xx_e_recusado_com_a_mensagem_do_provedor_sem_repetir()
+    public async Task Smtp_recusou_e_a_frase_traz_o_motivo_sem_repetir()
     {
         await using var ambiente = await Apoio.AmbienteComBanco.CriarAsync();
         using var escopo = ambiente.Escopos.CreateScope();
-        var manipulador = ManipuladorFalso.Responde(HttpStatusCode.Forbidden, """{"statusCode":403,"name":"validation_error","message":"The domain is not verified."}""");
-        var opcoes = Resend();
-        var verificacao = Verificacao(ambiente, escopo, PeloResend(manipulador, opcoes), opcoes);
+        var envio = new EnvioFalso(DesfechoExterno.Recusado, null, "O servidor de e-mail recusou o destinatário.");
+        var verificacao = Verificacao(ambiente, escopo, envio, Smtp());
 
         var r = await verificacao.EnviarTesteAsync(Para);
 
         r.Valor!.Desfecho.Should().Be(DesfechoExterno.Recusado);
-        r.Valor.Frase.Should().StartWith("O provedor recusou").And.Contain("domain is not verified");
-        manipulador.Pedidos.Should().ContainSingle();
+        r.Valor.Frase.Should().StartWith("O provedor recusou").And.Contain("recusou o destinatário");
+        envio.Recebidas.Should().ContainSingle();
         (await TrilhaAsync(ambiente)).Single().Acao.Should().Be("email.teste.recusado");
         (await verificacao.EstadoAsync()).UltimoTeste!.Desfecho.Should().Be(DesfechoExterno.Recusado);
+
+        var semMotivo = await Verificacao(ambiente, escopo, new EnvioFalso(DesfechoExterno.Recusado), Smtp()).EnviarTesteAsync("outra.pessoa@exemplo.com.br");
+        semMotivo.Valor!.Frase.Should().Contain("Confira o remetente e o servidor SMTP");
     }
 
     [Apoio.FatoComBanco]
-    public async Task Resend_5xx_e_nao_sei_depois_das_tentativas_do_adaptador_com_a_mesma_chave()
+    public async Task Smtp_sem_resposta_clara_e_nao_sei_sem_repetir()
     {
         await using var ambiente = await Apoio.AmbienteComBanco.CriarAsync();
         using var escopo = ambiente.Escopos.CreateScope();
-        var manipulador = ManipuladorFalso.Responde(HttpStatusCode.InternalServerError, """{"name":"application_error"}""");
-        var opcoes = Resend();
-        var verificacao = Verificacao(ambiente, escopo, PeloResend(manipulador, opcoes), opcoes);
+        var envio = new EnvioFalso(DesfechoExterno.NaoSeSabe, null, "O servidor de e-mail demorou demais.");
+        var verificacao = Verificacao(ambiente, escopo, envio, Smtp());
 
         var r = await verificacao.EnviarTesteAsync(Para);
 
         r.Valor!.Desfecho.Should().Be(DesfechoExterno.NaoSeSabe);
-        r.Valor.Frase.Should().Contain("pode ter saído");
-        manipulador.Pedidos.Should().HaveCount(3, "as 3 tentativas são as do adaptador; a verificação não repete nada por conta própria");
-        manipulador.Pedidos.Select(p => p.Pedido.Headers.GetValues("Idempotency-Key").Single()).Distinct().Should().ContainSingle();
+        r.Valor.Frase.Should().Contain("pode ter saído").And.Contain("demorou demais");
+        envio.Recebidas.Should().ContainSingle("a verificação não repete nada por conta própria");
         (await TrilhaAsync(ambiente)).Single().Acao.Should().Be("email.teste.naosesabe");
-    }
-
-    [Apoio.FatoComBanco]
-    public async Task Resend_tempo_esgotado_e_nao_sei()
-    {
-        await using var ambiente = await Apoio.AmbienteComBanco.CriarAsync();
-        using var escopo = ambiente.Escopos.CreateScope();
-        var opcoes = Resend();
-        opcoes.Resend.TempoLimiteEmSegundos = 0;
-        opcoes.Resend.Tentativas = 1;
-        var lento = new ManipuladorFalso(async (_, _, ct) =>
-        {
-            await Task.Delay(TimeSpan.FromSeconds(30), ct);
-            return new HttpResponseMessage(HttpStatusCode.OK);
-        });
-        var verificacao = Verificacao(ambiente, escopo, PeloResend(lento, opcoes), opcoes);
-
-        var r = await verificacao.EnviarTesteAsync(Para);
-
-        r.Valor!.Desfecho.Should().Be(DesfechoExterno.NaoSeSabe);
-        r.Valor.Frase.Should().Contain("demorou demais");
-        (await verificacao.EstadoAsync()).UltimoTeste!.Desfecho.Should().Be(DesfechoExterno.NaoSeSabe);
     }
 
     [Apoio.FatoComBanco]
@@ -164,28 +151,47 @@ public sealed class VerificacaoDoEmailTests : IDisposable
     }
 
     [Apoio.FatoComBanco]
-    public async Task Resend_sem_chave_nem_remetente_lista_o_que_falta_e_nunca_mostra_chave()
+    public async Task Smtp_sem_servidor_nem_remetente_lista_o_que_falta()
     {
         await using var ambiente = await Apoio.AmbienteComBanco.CriarAsync();
         using var escopo = ambiente.Escopos.CreateScope();
-        var manipulador = ManipuladorFalso.Responde(HttpStatusCode.OK, "{}");
-        var semNada = Resend(chave: null, remetente: null);
+        var semNada = Smtp(servidor: null, remetente: null);
 
-        var estado = await Verificacao(ambiente, escopo, PeloResend(manipulador, semNada), semNada).EstadoAsync();
+        var estado = await Verificacao(ambiente, escopo, PorSmtp(semNada), semNada).EstadoAsync();
 
+        estado.Modo.Should().Be(ModoDoEnvioDeEmail.Smtp);
         estado.Configurado.Should().BeFalse();
         estado.Situacao.Should().Be(SituacaoDoEnvioDeEmail.FaltaConfigurar);
         estado.UltimoTeste.Should().BeNull();
         estado.Pendencias.Should().HaveCount(2);
-        estado.Pendencias[0].Should().Contain("chave do Resend").And.NotContain("__");
+        estado.Pendencias[0].Should().Contain("servidor SMTP").And.NotContain("__");
         estado.Pendencias[1].Should().Contain("remetente dos e-mails").And.NotContain("__");
 
-        var remetenteRuim = Resend(remetente: "financeiro sem arroba");
-        var outro = await Verificacao(ambiente, escopo, PeloResend(manipulador, remetenteRuim), remetenteRuim).EstadoAsync();
+        var remetenteRuim = Smtp(remetente: "naoresponda sem arroba");
+        var outro = await Verificacao(ambiente, escopo, PorSmtp(remetenteRuim), remetenteRuim).EstadoAsync();
         outro.Pendencias.Should().ContainSingle().Which.Should().Contain("não é um endereço de e-mail válido");
-        outro.Situacao.Should().Be(SituacaoDoEnvioDeEmail.FaltaConfigurar, "com chave mas remetente inválido não está ligado");
-        JsonSerializer.Serialize(outro).Should().NotContain(ChaveFalsa);
-        manipulador.Pedidos.Should().BeEmpty();
+        outro.Situacao.Should().Be(SituacaoDoEnvioDeEmail.FaltaConfigurar);
+    }
+
+    [Apoio.FatoComBanco]
+    public async Task Smtp_externo_com_usuario_sem_senha_falta_configurar_e_a_senha_nunca_aparece()
+    {
+        await using var ambiente = await Apoio.AmbienteComBanco.CriarAsync();
+        using var escopo = ambiente.Escopos.CreateScope();
+        var usuarioSemSenha = Smtp(servidor: "smtp.provedor-ficticio.exemplo");
+        usuarioSemSenha.Smtp.Porta = 587;
+        usuarioSemSenha.Smtp.Usuario = "naoresponda@clinica-ficticia.exemplo";
+
+        var estado = await Verificacao(ambiente, escopo, PorSmtp(usuarioSemSenha), usuarioSemSenha).EstadoAsync();
+
+        estado.Situacao.Should().Be(SituacaoDoEnvioDeEmail.FaltaConfigurar);
+        estado.Pendencias.Should().ContainSingle().Which.Should().Contain("usuário sem senha");
+
+        usuarioSemSenha.Smtp.Senha = SenhaFalsa;
+        var completo = await Verificacao(ambiente, escopo, PorSmtp(usuarioSemSenha), usuarioSemSenha).EstadoAsync();
+        completo.Situacao.Should().Be(SituacaoDoEnvioDeEmail.Ligado);
+        completo.Pendencias.Should().BeEmpty();
+        JsonSerializer.Serialize(completo).Should().NotContain(SenhaFalsa);
     }
 
     [Apoio.FatoComBanco]
@@ -211,14 +217,13 @@ public sealed class VerificacaoDoEmailTests : IDisposable
     {
         await using var ambiente = await Apoio.AmbienteComBanco.CriarAsync();
         using var escopo = ambiente.Escopos.CreateScope();
-        var manipulador = ManipuladorFalso.Responde(HttpStatusCode.OK, """{"id":"x"}""");
-        var opcoes = Resend();
-        var verificacao = Verificacao(ambiente, escopo, PeloResend(manipulador, opcoes), opcoes);
+        var envio = new EnvioFalso(DesfechoExterno.Sucesso, "x");
+        var verificacao = Verificacao(ambiente, escopo, envio, Smtp());
 
         await verificacao.EnviarTesteAsync(Para);
         await verificacao.EnviarTesteAsync(Para.ToUpperInvariant());
 
-        manipulador.Pedidos.Select(p => p.Pedido.Headers.GetValues("Idempotency-Key").Single()).Distinct().Should().ContainSingle();
+        envio.Recebidas.Select(m => m.ChaveDeIdempotencia).Distinct().Should().ContainSingle();
     }
 
     [Apoio.FatoComBanco]
@@ -226,9 +231,8 @@ public sealed class VerificacaoDoEmailTests : IDisposable
     {
         await using var ambiente = await Apoio.AmbienteComBanco.CriarAsync();
         using var escopo = ambiente.Escopos.CreateScope();
-        var manipulador = ManipuladorFalso.Responde(HttpStatusCode.OK, "{}");
-        var opcoes = Resend();
-        var verificacao = Verificacao(ambiente, escopo, PeloResend(manipulador, opcoes), opcoes);
+        var envio = new EnvioFalso(DesfechoExterno.Sucesso);
+        var verificacao = Verificacao(ambiente, escopo, envio, Smtp());
 
         foreach (var ruim in new[] { "", "sem-arroba", "a@b.com.br, c@d.com.br" })
         {
@@ -238,7 +242,7 @@ public sealed class VerificacaoDoEmailTests : IDisposable
             r.Motivo.Should().Be(MotivoDaFalha.Regra);
         }
 
-        manipulador.Pedidos.Should().BeEmpty();
+        envio.Recebidas.Should().BeEmpty();
         (await TrilhaAsync(ambiente)).Should().BeEmpty();
     }
 
@@ -247,15 +251,15 @@ public sealed class VerificacaoDoEmailTests : IDisposable
     {
         await using var ambiente = await Apoio.AmbienteComBanco.CriarAsync();
         using var escopo = ambiente.Escopos.CreateScope();
-        var manipulador = ManipuladorFalso.Responde(HttpStatusCode.OK, "{}");
-        var opcoes = Resend();
+        var envio = new EnvioFalso(DesfechoExterno.Sucesso);
+        var opcoes = Smtp();
         var semConfigurar = new Apoio.UsuarioFalso("Ana Financeiro", [PermissoesDoFinanceiro.Ver, PermissoesDoFinanceiro.Lancar]);
-        var verificacao = Verificacao(ambiente, escopo, PeloResend(manipulador, opcoes), opcoes, semConfigurar);
+        var verificacao = Verificacao(ambiente, escopo, envio, opcoes, semConfigurar);
 
         var r = await verificacao.EnviarTesteAsync(Para);
 
         r.Motivo.Should().Be(MotivoDaFalha.SemPermissao);
-        manipulador.Pedidos.Should().BeEmpty();
+        envio.Recebidas.Should().BeEmpty();
         (await verificacao.EstadoAsync()).UltimoTeste.Should().BeNull("ver o estado só pede Financeiro.Ver");
     }
 
@@ -263,16 +267,16 @@ public sealed class VerificacaoDoEmailTests : IDisposable
     public async Task Estado_traz_o_teste_mais_recente()
     {
         await using var ambiente = await Apoio.AmbienteComBanco.CriarAsync();
-        var opcoes = Resend();
+        var opcoes = Smtp();
         using (var escopo = ambiente.Escopos.CreateScope())
         {
-            await Verificacao(ambiente, escopo, PeloResend(ManipuladorFalso.Responde(HttpStatusCode.InternalServerError), opcoes), opcoes).EnviarTesteAsync(Para);
+            await Verificacao(ambiente, escopo, new EnvioFalso(DesfechoExterno.NaoSeSabe), opcoes).EnviarTesteAsync(Para);
         }
 
         ambiente.Relogio.Hoje = ambiente.Relogio.Hoje.AddDays(1);
         using (var escopo = ambiente.Escopos.CreateScope())
         {
-            await Verificacao(ambiente, escopo, PeloResend(ManipuladorFalso.Responde(HttpStatusCode.OK, """{"id":"y"}"""), opcoes), opcoes).EnviarTesteAsync("outra.pessoa@exemplo.com.br");
+            await Verificacao(ambiente, escopo, new EnvioFalso(DesfechoExterno.Sucesso, "y"), opcoes).EnviarTesteAsync("outra.pessoa@exemplo.com.br");
         }
 
         using var leitura = ambiente.Escopos.CreateScope();

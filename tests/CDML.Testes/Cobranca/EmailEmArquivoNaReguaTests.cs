@@ -116,7 +116,7 @@ public class EmailEmArquivoNaReguaTests
     [Theory]
     [InlineData("Arquivo", false)]
     [InlineData("arquivo", false)]
-    [InlineData("Resend", true)]
+    [InlineData("Smtp", true)]
     [InlineData("Desligado", true)]
     [InlineData(null, true)]
     public void Modo_do_email_vem_da_mesma_chave_das_integracoes(string? modo, bool entregaDeVerdade)

@@ -3,7 +3,7 @@ namespace CDML.Dominio.Cobranca;
 /// <summary>Por onde uma etapa da régua fala.</summary>
 public enum CanalDeCobranca
 {
-    /// <summary>E-mail ao próprio devedor, pelo provedor configurado (Resend). Sem provedor, fica registrado como "e-mail não configurado".</summary>
+    /// <summary>E-mail ao próprio devedor, pelo SMTP configurado. Sem provedor, fica registrado como "e-mail não configurado".</summary>
     Email,
 
     /// <summary>Tarefa para alguém da equipe: o sistema monta o link wa.me com a mensagem pronta; a pessoa clica, manda e marca.</summary>

@@ -13,12 +13,11 @@ namespace CDML.Integracoes.Email;
 
 /// <summary>
 /// E-mail de teste e estado do e-mail para a tela Integrações. O teste sai pelo
-/// <see cref="IEnvioDeEmail"/> configurado (a única repetição é a do adaptador do Resend, com a
-/// mesma chave) e grava uma linha na trilha do financeiro com o desfecho: é dela que o estado lê o
+/// <see cref="IEnvioDeEmail"/> configurado (SMTP; sem repetição automática) e grava uma linha na trilha do financeiro com o desfecho: é dela que o estado lê o
 /// último teste, sem tabela nova.
 /// <para>Chave de idempotência própria: "email-teste-" + usuário + endereço + minuto. Dois cliques
-/// no mesmo minuto para o mesmo endereço não mandam dois e-mails (o Resend devolve o primeiro; o
-/// modo Arquivo não grava de novo); um minuto depois, é um teste novo.</para>
+/// no mesmo minuto para o mesmo endereço não mandam dois e-mails (o modo Arquivo não grava de novo; o
+/// SMTP recebe a mesma chave); um minuto depois, é um teste novo.</para>
 /// </summary>
 public sealed class VerificacaoDoEmail(
     IDadosDoFinanceiro dados,
@@ -80,12 +79,12 @@ public sealed class VerificacaoDoEmail(
     private ModoDoEnvioDeEmail Modo() => _opcoes.Modo switch
     {
         ModoDeEmail.Arquivo => ModoDoEnvioDeEmail.Arquivo,
-        ModoDeEmail.Resend => ModoDoEnvioDeEmail.Resend,
+        ModoDeEmail.Smtp => ModoDoEnvioDeEmail.Smtp,
         _ => ModoDoEnvioDeEmail.Desligado,
     };
 
     /// <summary>
-    /// Desligado é desligado; Arquivo (com pasta) é "só em arquivo", porque nada chega a ninguém; Resend só é "ligado"
+    /// Desligado é desligado; Arquivo (com pasta) é "só em arquivo", porque nada chega a ninguém; SMTP só é "ligado"
     /// sem pendência e com o adaptador configurado. Qualquer falta no modo escolhido é "falta configurar".
     /// </summary>
     private SituacaoDoEnvioDeEmail Situacao(List<string> pendencias) => _opcoes.Modo switch
@@ -103,7 +102,7 @@ public sealed class VerificacaoDoEmail(
         switch (_opcoes.Modo)
         {
             case ModoDeEmail.Desligado:
-                falta.Add("O envio de e-mail está desligado neste servidor. Peça a quem cuida do servidor para ligar o envio pelo Resend.");
+                falta.Add("O envio de e-mail está desligado neste servidor. Peça a quem cuida do servidor para ligar o envio por SMTP.");
                 break;
             case ModoDeEmail.Arquivo:
                 if (string.IsNullOrWhiteSpace(_opcoes.Arquivo.Pasta))
@@ -112,19 +111,24 @@ public sealed class VerificacaoDoEmail(
                 }
 
                 break;
-            case ModoDeEmail.Resend:
-                if (string.IsNullOrWhiteSpace(_opcoes.Resend.ChaveApi))
+            case ModoDeEmail.Smtp:
+                if (string.IsNullOrWhiteSpace(_opcoes.Smtp.Servidor))
                 {
-                    falta.Add("Falta a chave do Resend no servidor. Ela vem do painel do Resend e vai só para o cofre do servidor, nunca para esta tela. Peça a quem cuida do servidor.");
+                    falta.Add("Falta o servidor SMTP (na própria máquina, \"localhost\"). Peça a quem cuida do servidor.");
+                }
+
+                if (string.IsNullOrWhiteSpace(_opcoes.Smtp.Usuario) != string.IsNullOrWhiteSpace(_opcoes.Smtp.Senha))
+                {
+                    falta.Add("O SMTP tem usuário sem senha (ou senha sem usuário). Preencha os dois ou nenhum (o servidor da própria máquina não usa). Peça a quem cuida do servidor.");
                 }
 
                 if (string.IsNullOrWhiteSpace(_opcoes.Remetente))
                 {
-                    falta.Add("Falta o remetente dos e-mails, como \"Nome da Clínica <financeiro@dominio-da-clinica>\", com o domínio já verificado no Resend. Peça a quem cuida do servidor.");
+                    falta.Add("Falta o remetente dos e-mails, como \"Nome da Clínica <naoresponda@dominio-da-clinica>\". Peça a quem cuida do servidor.");
                 }
                 else if (!RemetenteValido(_opcoes.Remetente))
                 {
-                    falta.Add("O remetente configurado no servidor não é um endereço de e-mail válido. Use \"Nome da Clínica <financeiro@dominio-da-clinica>\".");
+                    falta.Add("O remetente configurado no servidor não é um endereço de e-mail válido. Use \"Nome da Clínica <naoresponda@dominio-da-clinica>\".");
                 }
 
                 break;
@@ -141,7 +145,7 @@ public sealed class VerificacaoDoEmail(
         DesfechoExterno.Sucesso =>
             "O provedor aceitou o e-mail de teste. Confira a caixa de entrada (e o spam) nos próximos minutos: aceito ainda não quer dizer entregue.",
         DesfechoExterno.Recusado =>
-            "O provedor recusou o e-mail de teste. " + (r.Mensagem ?? "Confira o remetente e o domínio no painel do Resend."),
+            "O provedor recusou o e-mail de teste. " + (r.Mensagem ?? "Confira o remetente e o servidor SMTP."),
         DesfechoExterno.NaoSeSabe =>
             "Não deu para confirmar o envio (" + SemPontoFinal(r.Mensagem ?? "sem resposta do provedor") + "). Ele pode ter saído: confira a caixa de entrada antes de testar de novo.",
         _ =>

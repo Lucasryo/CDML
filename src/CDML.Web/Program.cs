@@ -18,7 +18,7 @@ using CDML.Web.Previa;
 var builder = WebApplication.CreateBuilder(args);
 
 // Cada módulo registra o que é seu no próprio método; este arquivo só os chama, nesta ordem:
-// as integrações antes da entrada, para o e-mail ligado (Resend ou arquivo) valer sobre o "não ligado".
+// as integrações antes da entrada, para o e-mail ligado (SMTP ou arquivo) valer sobre o "não ligado".
 builder.Services.AddInfraestrutura(builder.Configuration);
 builder.Services.AddIntegracoes(builder.Configuration);
 builder.Services.AddAcesso(builder.Configuration, builder.Environment);

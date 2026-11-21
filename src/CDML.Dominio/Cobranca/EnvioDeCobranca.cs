@@ -213,7 +213,7 @@ public sealed class EnvioDeCobranca
         var destino = string.IsNullOrWhiteSpace(novoDestino) ? Destino : novoDestino.Trim();
         var mudouODestino = !string.Equals(destino, Destino, StringComparison.OrdinalIgnoreCase);
 
-        // O provedor recusa a mesma chave com corpo diferente (Resend: 409). Mesma mensagem ao mesmo
+        // O provedor recusa a mesma chave com corpo diferente. Mesma mensagem ao mesmo
         // endereço mantém a chave (se a primeira saiu, ele não duplica); recusado ou endereço novo, chave nova.
         if (Situacao == SituacaoDoEnvio.Recusado || mudouODestino)
         {

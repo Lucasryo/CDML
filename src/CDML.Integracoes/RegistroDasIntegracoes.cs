@@ -88,24 +88,14 @@ public static class RegistroDasIntegracoes
         catch (InvalidOperationException ex)
         {
             throw new InvalidOperationException(
-                "Email:Modo (variável Email__Modo) só aceita Desligado, Arquivo, Resend ou Smtp.", ex);
+                "Email:Modo (variável Email__Modo) só aceita Desligado, Arquivo ou Smtp.", ex);
         }
 
         servicos.Configure<OpcoesDeEmail>(secao);
-        servicos.AddHttpClient(EmailPeloResend.NomeDoCliente, cliente =>
-        {
-            cliente.BaseAddress = new Uri(opcoes.Resend.Endereco);
-            cliente.Timeout = TimeSpan.FromSeconds(opcoes.Resend.TempoLimiteEmSegundos + 5);
-            cliente.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CDML", "1.0"));
-        });
-
         switch (opcoes.Modo)
         {
             case ModoDeEmail.Arquivo:
                 servicos.AddSingleton<IEnvioDeEmail, EmailEmArquivo>();
-                break;
-            case ModoDeEmail.Resend:
-                servicos.AddSingleton<IEnvioDeEmail, EmailPeloResend>();
                 break;
             case ModoDeEmail.Smtp:
                 servicos.AddSingleton<IEnvioDeEmail, EmailPorSmtp>();
