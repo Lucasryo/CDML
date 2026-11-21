@@ -38,8 +38,42 @@ function proximoDe(roteiro) {
 const tempoVtt = (q) => { const s = q / FPS; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = (s % 60).toFixed(3).padStart(6, '0');
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${r}`; };
 
-const ids = process.argv.slice(2);
-if (ids.length === 0) { console.error('Uso: node render.mjs <id> [<id> ...]'); process.exit(2); }
+// --so-capas: refaz só a capa (pôster), a legenda .vtt e o item do catálogo, sem renderizar o vídeo de novo.
+const SO_CAPAS = process.argv.includes('--so-capas');
+const ids = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+if (ids.length === 0) { console.error('Uso: node render.mjs [--so-capas] <id> [<id> ...]'); process.exit(2); }
+
+// Perfil da pasta do roteiro → nome no selo da capa. Ordem do dia: recepção → enfermagem → consultório → financeiro → gestão → master.
+const PERFIS = { recepcao: 'Recepção', enfermagem: 'Enfermagem', medico: 'Profissional', financeiro: 'Financeiro', gerente: 'Gerência', master: 'Master' };
+const ORDEM_DO_DIA = Object.keys(PERFIS);
+// As visões gerais (ordem 0) vêm antes de tudo; depois cada perfil na ordem do dia, cada vídeo na ordem do roteiro.
+const ordemNoCatalogo = (roteiro) => { const k = ORDEM_DO_DIA.indexOf(roteiro._perfil) + 1; return (roteiro.ordem ?? 0) === 0 ? k : k * 100 + roteiro.ordem; };
+const duracaoLegivel = (seg) => (seg < 60 ? `${seg} s` : `${Math.floor(seg / 60)} min${seg % 60 ? ` ${seg % 60} s` : ''}`);
+
+/** O passo da capa: um destaque fora do menu, de tamanho médio, de preferência onde a pessoa age. Na digitação, a tela já
+ *  preenchida (o "depois"). */
+function passoDaCapa(m) {
+  const area = m.largura * m.altura;
+  let melhor = null, nota = -Infinity;
+  m.passos.forEach((p, k) => {
+    const b = p.destaque;
+    if (!b || b.x < 380) return; // o menu lateral é igual em todos os vídeos
+    // A busca Ctrl K (digitar e fechar com Esc logo depois) acinzenta a tela toda: não serve de capa.
+    if (p.acao === 'digitar' && m.passos[k + 1]?.acao === 'tecla') return;
+    const fracao = (b.w * b.h) / area;
+    if (fracao < 0.002 || fracao > 0.35) return;
+    const n = -Math.abs(Math.log(fracao / 0.05)) + (p.acao === 'clicar' || p.acao === 'escolher' ? 0.6 : p.acao === 'digitar' ? 0.3 : 0) + (p.n > 1 ? 0.2 : 0);
+    if (n > nota) { nota = n; melhor = p; }
+  });
+  if (melhor) {
+    const imagem = melhor.acao === 'digitar' && melhor.depois ? melhor.depois : melhor.imagem;
+    return { imagem, destaque: melhor.destaque, anel: imagem === melhor.imagem };
+  }
+  // Vídeo só de menu (as visões gerais): a tela que o primeiro clique no menu abre, no alto da área de trabalho, sem anel.
+  const clique = m.passos.find((p) => p.acao === 'clicar' && p.depois) ?? m.passos[0];
+  const trabalho = { x: Math.round(m.largura * 0.22), y: Math.round(m.altura * 0.04), w: Math.round(m.largura * 0.36), h: Math.round(m.altura * 0.3) };
+  return { imagem: clique.depois ?? clique.imagem, destaque: trabalho, anel: false };
+}
 
 // Marca e fontes do próprio sistema (nada de fora).
 copiar(path.join(wwwroot, 'fontes', 'inter-var.woff2'), path.join(publico, 'fontes', 'inter-var.woff2'));
@@ -61,32 +95,38 @@ for (const id of ids) {
   const pastaCap = path.join(RAIZ, 'capturas', id);
   const manifesto = JSON.parse(fs.readFileSync(path.join(pastaCap, 'manifesto.json'), 'utf8'));
   const roteiro = roteiroDe(id);
+  // No vídeo (abertura e barra da janela) vai o tema da tela ("Contas a pagar"); no catálogo e na capa, a categoria de tarefa.
   const dados = {
-    id, titulo: roteiro.titulo ?? id, resumo: roteiro.resumo ?? '', categoria: roteiro.categoria ?? 'Treinamento', proximo: proximoDe(roteiro),
+    id, titulo: roteiro.titulo ?? id, resumo: roteiro.resumo ?? '', categoria: roteiro.tema ?? roteiro.categoria ?? 'Treinamento', proximo: proximoDe(roteiro),
     largura: manifesto.largura, altura: manifesto.altura, pasta: `capturas/${id}`, passos: manifesto.passos,
   };
   const inputProps = { dados };
   const composicao = await selectComposition({ serveUrl: pacote, id: 'Treinamento', inputProps, browserExecutable: NAVEGADOR });
   const mp4 = path.join(SAIDA, `${id}.mp4`);
   console.log(`[${id}] ${composicao.durationInFrames} quadros (${(composicao.durationInFrames / FPS).toFixed(1)} s)`);
-  await renderMedia({ composition: composicao, serveUrl: pacote, codec: 'h264', crf: 20, muted: true, concurrency: 1, outputLocation: mp4,
+  if (!SO_CAPAS) await renderMedia({ composition: composicao, serveUrl: pacote, codec: 'h264', crf: 20, muted: true, concurrency: 1, outputLocation: mp4,
     inputProps, browserExecutable: NAVEGADOR, pixelFormat: 'yuv420p',
     onProgress: ({ progress }) => { if (Math.round(progress * 100) % 10 === 0) process.stdout.write(`\r[${id}] ${Math.round(progress * 100)}%   `); } });
   console.log('');
   const { inicios, total } = linhaDoTempo(manifesto.passos);
-  // Pôster: o primeiro passo já com o destaque aceso.
-  await renderStill({ composition: composicao, serveUrl: pacote, output: path.join(SAIDA, `${id}.jpg`), frame: inicios[0] + 40, imageFormat: 'jpeg', jpegQuality: 88, inputProps, browserExecutable: NAVEGADOR });
+  // Pôster: a capa própria (1280×720), não um quadro do vídeo.
+  const categoria = roteiro.categoria ?? 'Primeiros passos';
+  const capa = { titulo: dados.titulo, categoria, perfil: PERFIS[roteiro._perfil] ?? '', passos: manifesto.passos.length,
+    duracao: duracaoLegivel(Math.round(total / FPS)), pasta: dados.pasta, largura: manifesto.largura, altura: manifesto.altura, ...passoDaCapa(manifesto) };
+  const still = await selectComposition({ serveUrl: pacote, id: 'Capa', inputProps: { capa }, browserExecutable: NAVEGADOR });
+  await renderStill({ composition: still, serveUrl: pacote, output: path.join(SAIDA, `${id}.jpg`), imageFormat: 'jpeg', jpegQuality: 82,
+    inputProps: { capa }, browserExecutable: NAVEGADOR });
   // Legendas: o título na abertura, cada passo no seu tempo, o "Pronto!" no fim.
   const linhas = ['WEBVTT', '', `1\n${tempoVtt(0)} --> ${tempoVtt(ABERTURA)}\n${dados.titulo}`];
   manifesto.passos.forEach((p, k) => linhas.push('', `${k + 2}\n${tempoVtt(inicios[k])} --> ${tempoVtt(k + 1 < inicios.length ? inicios[k + 1] : total - 72)}\n${p.legenda}`));
   linhas.push('', `${manifesto.passos.length + 2}\n${tempoVtt(total - 72)} --> ${tempoVtt(total)}\nPronto!${dados.proximo ? ` Próximo vídeo: ${dados.proximo}.` : ''}`);
   fs.writeFileSync(path.join(SAIDA, `${id}.vtt`), linhas.join('\n') + '\n');
-  const item = { id, titulo: dados.titulo, resumo: dados.resumo, perfis: roteiro.perfis ?? [], categoria: dados.categoria, ordem: roteiro.ordem ?? 0,
+  const item = { id, titulo: dados.titulo, resumo: dados.resumo, perfis: roteiro.perfis ?? [], categoria, ordem: ordemNoCatalogo(roteiro),
     duracaoEmSegundos: Math.round(total / FPS), video: `${id}.mp4`, poster: `${id}.jpg`, legendas: `${id}.vtt` };
   if (id.startsWith('piloto')) { console.log(`[${id}] piloto: fora do catálogo`); continue; }
   const i = catalogo.findIndex((c) => c.id === id);
   if (i >= 0) catalogo[i] = item; else catalogo.push(item);
-  catalogo.sort((a, b) => a.id.localeCompare(b.id)); // perfil-NN-nome: por perfil e pela ordem
+  catalogo.sort((a, b) => a.ordem - b.ordem); // ordem do dia: visão geral de cada perfil primeiro, depois as tarefas
   fs.writeFileSync(catalogoArq, JSON.stringify(catalogo, null, 2) + '\n');
   console.log(`[${id}] pronto: ${mp4}`);
 }
