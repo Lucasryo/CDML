@@ -154,9 +154,10 @@ public sealed class VerificacaoDoEmail(
     /// <summary>O corpo do e-mail de teste, na moldura única (MolduraDoEmail), como todo e-mail do sistema.</summary>
     internal static CDML.Aplicacao.Email.CorpoDoEmail CorpoDoTeste(string quem, string quando) =>
         CDML.Aplicacao.Email.MolduraDoEmail.Montar(
-            new CDML.Aplicacao.Email.EmailNaMoldura("E-mail de teste",
-                [$"Este é um e-mail de teste do sistema da clínica, pedido por {quem} em {quando} (horário de Brasília).",
-                 "Se você recebeu, o envio de e-mail está funcionando. Não é preciso responder."]),
+            new CDML.Aplicacao.Email.EmailNaMoldura("O e-mail está funcionando",
+                [$"Este é o e-mail de teste pedido por {quem} em {quando} (horário de Brasília). Chegou: o envio está ligado."],
+                Tipo: CDML.Aplicacao.Email.TipoDeEmail.Teste,
+                PreCabecalho: "Teste do envio de e-mail do sistema da clínica."),
             CDML.Aplicacao.Email.RodapeDoEmail.Vazio);
 
     private MensagemDeEmail Mensagem(string para, DateTimeOffset em)
