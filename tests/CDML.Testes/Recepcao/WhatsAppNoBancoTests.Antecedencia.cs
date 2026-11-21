@@ -22,6 +22,7 @@ public partial class WhatsAppNoBancoTests
         a.Usuario.Entrar("Master Exemplo", [CDML.Aplicacao.Integracoes.PermissoesDasIntegracoes.Configurar]);
         (await a.Servico<IServicoDoWhatsApp>().SalvarAsync(new DadosDoWhatsApp(true, new TimeOnly(10, 0), true, 24))).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDoWhatsApp>().SalvarAsync(new DadosDoWhatsApp(true, new TimeOnly(10, 0), true, 1))).Campo.Should().Be("horasDeAntecedencia");
+        (await a.Servico<IServicoDoWhatsApp>().EstadoAsync()).HorasDeAntecedencia.Should().Be(24);
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var perto = await MarcarAsync(c, c.ComWhatsApp, Sexta, 9);     // 23 h antes: sai
         var longe = await MarcarAsync(c, c.ComWhatsApp, Sexta, 11);    // 25 h antes: ainda não
@@ -33,7 +34,6 @@ public partial class WhatsAppNoBancoTests
         var vai = dia.Itens.Single(i => i.AgendamentoId == longe);
         vai.Estado.Should().Be(EstadoDaConfirmacao.VaiSair);
         vai.Previsto.Should().Contain("11:00 (24 h antes)");
-        (await a.Servico<IServicoDoWhatsApp>().EstadoAsync()).HorasDeAntecedencia.Should().Be(24);
     }
 
     [FatoComBanco]
