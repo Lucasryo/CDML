@@ -34,7 +34,7 @@
         var areas = itens.Select(r => r.Area).Distinct().ToList();
         <Abas Itens="@([new Aba("todas", "Todos", itens.Count), .. areas.Select(x => new Aba(x, x, itens.Count(r => r.Area == x)))])" Ativa="@_area" AtivaChanged="a => _area = a" Rotulo="Áreas" />
         <div data-recursos>
-        <TabelaExtrato TItem="RecursoNaLista" Itens="@itens.Where(r => _area == "todas" || r.Area == _area).ToList()" Chave="r => r.Chave"
+        <TabelaExtrato TItem="RecursoNaLista" Itens="@itens.Where(r => _area == "todas" || r.Area == _area).ToList()" Chave="r => r.Chave" TamanhoDaPagina="int.MaxValue"
                        Legenda="Recursos do sistema, com o estado neste ambiente e as exceções">
             <Cabecalho><th scope="col">Recurso</th><th scope="col">Neste ambiente</th><th scope="col" class="num">Exceções</th><th scope="col">Última mudança</th></Cabecalho>
             <Linha Context="r">

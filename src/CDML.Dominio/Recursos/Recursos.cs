@@ -31,6 +31,54 @@ public static class CatalogoDeRecursos
     public const string LeituraDoBoleto = "leitura-do-boleto";
     public const string MapaDoCorpo = "mapa-do-corpo";
 
+    // Recursos por tela/área (todo o sistema). Todos ligados por padrão: nada muda para quem usa.
+    public const string RecepcaoDoDia = "recepcao-do-dia";
+    public const string Agenda = "agenda";
+    public const string Orcamentos = "orcamentos";
+    public const string RecadosEPendencias = "recados-e-pendencias";
+    public const string Retencao = "retencao";
+    public const string Pacientes = "pacientes";
+    public const string CaixaDoBalcao = "caixa-do-balcao";
+    public const string ExamesEmParceria = "exames-em-parceria";
+    public const string SalasEPainel = "salas-e-painel";
+    public const string MeuDia = "meu-dia";
+    public const string MinhaAgenda = "minha-agenda";
+    public const string Triagem = "triagem";
+    public const string Procedimentos = "procedimentos";
+    public const string Documentos = "documentos";
+    public const string ConferirDocumento = "conferir-documento";
+    public const string CaixaDoDia = "caixa-do-dia";
+    public const string Pacotes = "pacotes";
+    public const string ReguaDeCobranca = "regua-de-cobranca";
+    public const string ContasAReceber = "contas-a-receber";
+    public const string ContasAPagar = "contas-a-pagar";
+    public const string ContasRecorrentes = "contas-recorrentes";
+    public const string Conciliacao = "conciliacao";
+    public const string PrevisaoDeCaixa = "previsao-de-caixa";
+    public const string FluxoEResultado = "fluxo-e-resultado";
+    public const string Repasses = "repasses";
+    public const string Estoque = "estoque";
+    public const string NotasFiscais = "notas-fiscais";
+    public const string FechamentoDoMes = "fechamento-do-mes";
+    public const string Dmed = "dmed";
+    public const string PainelDoFaturamento = "painel-do-faturamento";
+    public const string Guias = "guias";
+    public const string Autorizacoes = "autorizacoes";
+    public const string AuditoriaELotes = "auditoria-e-lotes";
+    public const string GlosasERecursos = "glosas-e-recursos";
+    public const string QuemLeuOProntuario = "quem-leu-o-prontuario";
+    public const string Indicadores = "indicadores";
+    public const string Relatorios = "relatorios";
+    public const string PrimeiraConfiguracao = "primeira-configuracao";
+    public const string ConveniosEPrecos = "convenios-e-precos";
+    public const string TabelaDoParticular = "tabela-do-particular";
+    public const string ProfissionaisDaClinica = "profissionais-da-clinica";
+    public const string EspecialidadesEExames = "especialidades-e-exames";
+    public const string Cadastros = "cadastros";
+    public const string Integracoes = "integracoes";
+    public const string ImportarPlanilhas = "importar-planilhas";
+    public const string ExportarOsDados = "exportar-os-dados";
+
     public static readonly IReadOnlyList<DefinicaoDeRecurso> Todos =
     [
         new(PortalDoPaciente, "Portal do paciente", "O paciente entra pelo celular para ver consultas, documentos e pagar.", "Portal", "Portal do paciente, inteiro"),
@@ -44,6 +92,52 @@ public static class CatalogoDeRecursos
             "Colar a linha digitável ao lançar uma conta a pagar preenche o valor e o vencimento.", "Financeiro", "Financeiro › Contas a pagar › Lançar conta"),
         new(MapaDoCorpo, "Mapa do corpo",
             "No atendimento, o corpo em 3D para avaliar cada região; o exame por região entra na evolução e na folha A4.", "Consultório", "Consultório › Atendimento › Mapa do corpo"),
+        new(RecepcaoDoDia, "Recepção do dia", "A fila e os atendimentos do dia na recepção.", "Recepção", "Recepção › Recepção do dia"),
+        new(Agenda, "Agenda", "A agenda de marcação de consultas.", "Recepção", "Recepção › Agenda"),
+        new(Orcamentos, "Orçamentos", "Orçamentos de particular para o paciente.", "Recepção", "Recepção › Orçamentos"),
+        new(RecadosEPendencias, "Recados e pendências", "Os recados e pendências da recepção.", "Recepção", "Recepção › Recados e pendências"),
+        new(Retencao, "Retenção", "Quem faltou ou sumiu, para chamar de volta.", "Recepção", "Recepção › Retenção"),
+        new(Pacientes, "Pacientes", "O cadastro e a ficha dos pacientes.", "Recepção", "Recepção › Pacientes"),
+        new(CaixaDoBalcao, "Caixa do balcão", "Receber, sangria e fechar o caixa do balcão.", "Recepção", "Recepção › Caixa do balcão"),
+        new(ExamesEmParceria, "Exames em parceria", "Exames feitos em parceria com outro serviço.", "Recepção", "Recepção › Exames em parceria"),
+        new(SalasEPainel, "Salas e painel de chamada", "As salas e o painel de chamada na TV.", "Recepção", "Recepção › Salas e painel"),
+        new(MeuDia, "Meu dia (consultório)", "A fila de hoje do profissional: chamar e atender.", "Consultório", "Consultório › Meu dia"),
+        new(MinhaAgenda, "Minha agenda", "A agenda da semana do profissional.", "Consultório", "Consultório › Minha agenda"),
+        new(Triagem, "Triagem", "A triagem da enfermagem antes do atendimento.", "Consultório", "Consultório › Triagem"),
+        new(Procedimentos, "Procedimentos", "Os procedimentos feitos na sala.", "Consultório", "Consultório › Procedimentos"),
+        new(Documentos, "Documentos do consultório", "Emitir e reimprimir receita, atestado, pedido e laudo.", "Consultório", "Consultório › Documentos"),
+        new(ConferirDocumento, "Conferir documento", "Conferir a validade de um documento pelo código.", "Consultório", "Consultório › Conferir documento"),
+        new(CaixaDoDia, "Caixa do dia (particular)", "O caixa do dia do particular, por forma.", "Particular", "Particular › Caixa do dia"),
+        new(Pacotes, "Pacotes", "Venda e uso de pacotes do particular.", "Particular", "Particular › Pacotes"),
+        new(ReguaDeCobranca, "Régua de cobrança", "A régua de cobrança do particular em atraso.", "Particular", "Particular › Régua de cobrança"),
+        new(ContasAReceber, "Contas a receber", "As contas a receber e os recebimentos.", "Financeiro", "Financeiro › Contas a receber"),
+        new(ContasAPagar, "Contas a pagar", "As contas a pagar e os pagamentos.", "Financeiro", "Financeiro › Contas a pagar"),
+        new(ContasRecorrentes, "Contas recorrentes", "As contas que se repetem todo mês.", "Financeiro", "Financeiro › Contas recorrentes"),
+        new(Conciliacao, "Conciliação", "A conciliação do extrato com os lançamentos.", "Financeiro", "Financeiro › Conciliação"),
+        new(PrevisaoDeCaixa, "Previsão de caixa", "A previsão de caixa dos próximos dias.", "Financeiro", "Financeiro › Previsão de caixa"),
+        new(FluxoEResultado, "Fluxo e resultado", "O fluxo de caixa e o resultado do mês.", "Financeiro", "Financeiro › Fluxo e resultado"),
+        new(Repasses, "Repasses", "Os repasses aos profissionais.", "Financeiro", "Financeiro › Repasses"),
+        new(Estoque, "Estoque", "O estoque de materiais e medicamentos.", "Financeiro", "Financeiro › Estoque"),
+        new(NotasFiscais, "Notas fiscais (NFS-e)", "A emissão de NFS-e.", "Financeiro", "Financeiro › Notas fiscais"),
+        new(FechamentoDoMes, "Fechamento do mês", "Fechar o mês e o pacote do contador.", "Financeiro", "Financeiro › Fechamento do mês"),
+        new(Dmed, "DMED", "A geração da DMED anual.", "Financeiro", "Financeiro › DMED"),
+        new(PainelDoFaturamento, "Painel do faturamento", "O painel de faturamento dos convênios.", "Faturamento", "Faturamento › Painel"),
+        new(Guias, "Guias", "As guias dos convênios.", "Faturamento", "Faturamento › Guias"),
+        new(Autorizacoes, "Autorizações", "As autorizações dos convênios.", "Faturamento", "Faturamento › Autorizações"),
+        new(AuditoriaELotes, "Auditoria e lotes", "A auditoria e os lotes TISS.", "Faturamento", "Faturamento › Auditoria e lotes"),
+        new(GlosasERecursos, "Glosas e recursos", "As glosas e os recursos de glosa.", "Faturamento", "Faturamento › Glosas e recursos"),
+        new(QuemLeuOProntuario, "Quem leu o prontuário", "A trilha de quem leu o prontuário (LGPD).", "Gestão", "Gestão › Quem leu o prontuário"),
+        new(Indicadores, "Indicadores", "Os indicadores do particular, convênios e metas.", "Análise", "Análise › Indicadores"),
+        new(Relatorios, "Relatórios", "Os relatórios de atendimentos, produção e financeiro.", "Análise", "Análise › Relatórios"),
+        new(PrimeiraConfiguracao, "Primeira configuração", "O roteiro da primeira configuração da clínica.", "Cadastros", "Cadastros › Primeira configuração"),
+        new(ConveniosEPrecos, "Convênios e preços", "Os convênios e os preços.", "Cadastros", "Cadastros › Convênios e preços"),
+        new(TabelaDoParticular, "Tabela do particular", "A tabela de preços do particular.", "Cadastros", "Cadastros › Tabela do particular"),
+        new(ProfissionaisDaClinica, "Profissionais da clínica", "O cadastro dos profissionais.", "Cadastros", "Cadastros › Profissionais"),
+        new(EspecialidadesEExames, "Especialidades e exames", "As especialidades e os exames.", "Cadastros", "Cadastros › Especialidades e exames"),
+        new(Cadastros, "Cadastros gerais", "Contrapartes, contas, centros de custo e feriados.", "Cadastros", "Cadastros › Cadastros"),
+        new(Integracoes, "Integrações", "PIX, WhatsApp, e-mail e dados da clínica.", "Cadastros", "Cadastros › Integrações"),
+        new(ImportarPlanilhas, "Importar planilhas", "Importar pacientes e preços por planilha.", "Cadastros", "Cadastros › Importar planilhas"),
+        new(ExportarOsDados, "Exportar os dados", "A exportação completa dos dados da clínica.", "Cadastros", "Cadastros › Exportar os dados"),
     ];
 
     public static IReadOnlyList<string> Areas => Todos.Select(r => r.Area).Distinct().ToList();
