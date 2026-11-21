@@ -39,6 +39,12 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<WhatsApp.IServicoDoWhatsApp, WhatsApp.ServicoDoWhatsApp>();
         servicos.AddScoped<WhatsApp.ExecutorDaConfirmacaoPorWhatsApp>();
         servicos.AddScoped<WhatsApp.ProcessadorDoWebhookDoWhatsApp>();
+        // O lado WhatsApp do CRM (21/11/2026): modelos no banco, fila de saída idempotente e a porta que o núcleo do CRM chama.
+        // A resposta do paciente vai a IRespostaDoCrm (o núcleo do CRM troca o padrão, que não faz nada, pelo dele).
+        servicos.AddScoped<Crm.ServicoDoCrm>();
+        servicos.AddScoped<Crm.IEnvioDeMensagemDoCrm>(sp => sp.GetRequiredService<Crm.ServicoDoCrm>());
+        servicos.AddScoped<Crm.IServicoDoCrmNaTela>(sp => sp.GetRequiredService<Crm.ServicoDoCrm>());
+        servicos.TryAddScoped<Crm.IRespostaDoCrm, Crm.RespostaDoCrmQueNaoFazNada>();
         servicos.AddScoped<IServicoDoBalcao, ServicoDoBalcao>();
         servicos.AddScoped<IContaDoAtendimento>(sp => (IContaDoAtendimento)sp.GetRequiredService<IServicoDoBalcao>());
         // A trava do pagamento (rodada v13): quanto falta receber para o atendimento começar.
