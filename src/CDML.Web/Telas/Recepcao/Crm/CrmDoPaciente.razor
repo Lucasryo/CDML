@@ -1,0 +1,46 @@
+@using CDML.Aplicacao.Crm
+@inject ICrmNaTela Crm
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<CrmDoPaciente> Log
+@* A aba CRM da ficha do paciente: a mesma linha do tempo e as mesmas ações do CRM, sem tela nova para o mesmo dado; "Ver no CRM"
+   abre o contato na lista. Quem opera o CRM e abre a aba pela primeira vez já cria o contato (pela agenda do paciente). *@
+
+<section class="cartao pilha g-16" aria-labelledby="crm-ficha-titulo" data-crm-da-ficha>
+    <div class="linha linha--quebra g-8">
+        <h2 id="crm-ficha-titulo" class="cartao__titulo cresce">CRM</h2>
+        @if (_c is { } c) {<Botao Tipo="texto" Compacto="true" Icone="direita" Href="@($"recepcao/crm?contato={c.Contato.Id}")" data-acao="ver-no-crm">Ver no CRM</Botao>}
+    </div>
+    @if (_carregando)
+    {
+        <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+    }
+    else if (_falhou)
+    {
+        <FalhaAoCarregar Titulo="Não consegui ler o CRM do paciente" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+    }
+    else if (_c is { } contato)
+    {
+        <ContatoDoCrmNaTela C="contato" PodeOperar="@Usuario.Pode(PermissoesDoCrm.Operar)" Principal="true" OnMudou="CarregarAsync" />
+    }
+    else
+    {
+        <EstadoVazio Titulo="Ainda não está no CRM" Texto="O paciente entra no CRM quando quem agenda abre esta aba ou marca uma consulta." />
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    private ContatoDetalhado? _c;
+    private bool _carregando = true, _falhou;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _falhou = false;
+        try { _c = await Crm.DoPacienteAsync(PacienteId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "CRM da ficha: não lido"); _falhou = true; }
+        finally { _carregando = false; }
+    }
+}

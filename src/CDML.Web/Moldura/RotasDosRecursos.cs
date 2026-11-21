@@ -14,6 +14,7 @@ public static class RotasDosRecursos
         ("portal/pagar", CatalogoDeRecursos.PixNoPortal),
         ("portal", CatalogoDeRecursos.PortalDoPaciente),
         ("recados", CatalogoDeRecursos.RecadosInternos),
+        ("recepcao/crm", CatalogoDeRecursos.Crm),
     ];
 
     /// <summary>A chave do recurso da rota (sem barra no começo, com ou sem consulta); nula se a rota não é de recurso.</summary>

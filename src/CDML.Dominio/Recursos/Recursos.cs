@@ -30,6 +30,7 @@ public static class CatalogoDeRecursos
     public const string BuscaDePacientesNoComando = "busca-de-pacientes-no-comando";
     public const string LeituraDoBoleto = "leitura-do-boleto";
     public const string MapaDoCorpo = "mapa-do-corpo";
+    public const string Crm = "crm";
 
     public static readonly IReadOnlyList<DefinicaoDeRecurso> Todos =
     [
@@ -44,6 +45,8 @@ public static class CatalogoDeRecursos
             "Colar a linha digitável ao lançar uma conta a pagar preenche o valor e o vencimento.", "Financeiro", "Financeiro › Contas a pagar › Lançar conta"),
         new(MapaDoCorpo, "Mapa do corpo",
             "No atendimento, o corpo em 3D para avaliar cada região; o exame por região entra na evolução e na folha A4.", "Consultório", "Consultório › Atendimento › Mapa do corpo"),
+        new(Crm, "CRM", "Contatos e pacientes num funil (novo, contatado, agendado, compareceu, retorno), com a linha do tempo da agenda e o pedido de confirmação.",
+            "Recepção", "Recepção › CRM e ficha do paciente › CRM"),
     ];
 
     public static IReadOnlyList<string> Areas => Todos.Select(r => r.Area).Distinct().ToList();

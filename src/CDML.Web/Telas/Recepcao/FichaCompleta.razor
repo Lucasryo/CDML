@@ -16,6 +16,7 @@
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
 @inject ILogger<FichaCompleta> Log
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* A ficha do paciente (v7 §d), página própria: o cabeçalho com quem é, o alerta de alergia, o que deve e o próximo horário;
    as abas Resumo · Atendimentos · Evoluções · Arquivos · Financeiro · Dados, com a aba no endereço (?aba=). LGPD: evolução,
    prescrição e arquivos só para quem lê o prontuário (o núcleo devolve a versão administrativa aos demais: a tela diz
@@ -95,6 +96,9 @@ else
             case "dados":
                 @Dados(f)
                 break;
+            case "crm" when CrmNaFicha:
+                <CDML.Web.Telas.Recepcao.Crm.CrmDoPaciente PacienteId="f.PacienteId" />
+                break;
             default:
                 @Resumo(f, proximo)
                 break;
@@ -149,11 +153,23 @@ else
             new("arquivos", "Arquivos", _anexos.Count),
         };
         if (VeFinanceiro) abas.Add(new("financeiro", "Financeiro", _financeiro?.Titulos.Count));
+        // CRM (dono, 21/11/2026): uma aba a mais da ficha, com a linha do tempo e "Ver no CRM". Some com o recurso "crm" desligado.
+        if (CrmNaFicha) abas.Add(new("crm", "CRM"));
         abas.Add(new("dados", "Dados"));
         return abas;
     }
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    private bool _crmLigado;
+
+    private bool CrmNaFicha => _crmLigado && Usuario.Pode(CDML.Aplicacao.Crm.PermissoesDoCrm.Ver);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _crmLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.Crm); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Ficha: recurso do CRM não lido"); }
+
+        await CarregarAsync();
+    }
 
     /// <summary>Os horários do paciente com o estado do pagamento, pelo id do agendamento (o item de atendimento do histórico).</summary>
     private IReadOnlyDictionary<Guid, AgendamentoNaTela> _horarios = new Dictionary<Guid, AgendamentoNaTela>();

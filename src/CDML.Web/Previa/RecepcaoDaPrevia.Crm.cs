@@ -1,0 +1,36 @@
+using CDML.Aplicacao.Crm;
+using CDML.Dominio.Crm;
+using CDML.Dominio.Financeiro;
+using CDML.Web.Contratos;
+using CDML.Web.Ligacoes;
+
+namespace CDML.Web.Previa;
+
+/// <summary>
+/// O CRM na prévia: o motor de verdade sobre os dados fictícios, com o envio SIMULADO (nada sai). O funil padrão e quatro
+/// contatos que ainda não são pacientes (leads, telefones com DDD 99); os pacientes entram sozinhos pela agenda.
+/// </summary>
+public sealed partial class RecepcaoDaPrevia
+{
+    public ICrmNaTela Crm(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new CrmSobreOMotor(new ServicoDoCrm(dados, usuario, relogio, _calendario, new EnvioSimuladoDoCrm()));
+    }
+
+    private static void SemearCrm(DadosEmMemoria d, Autor autor, DateTimeOffset agora)
+    {
+        var etapas = FunilPadrao.Etapas.Select((e, i) => d.Por(EtapaDoFunil.Criar(e.Nome, i + 1, e.Gatilho))).ToList();
+        void Lead(string nome, string telefone, string origem, int etapa, string[] etiquetas, string nota, int diasAtras)
+        {
+            var quando = agora.AddDays(-diasAtras);
+            var c = d.Por(ContatoDoCrm.Criar(nome, telefone, null, origem, null, etiquetas, null, etapas[etapa], autor, quando));
+            d.Por(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.Nota, nota, autor.Nome, quando));
+        }
+
+        Lead("Helena Duarte Fictícia", "(99) 99811-0001", "Instagram", 0, ["cardiologia"], "Pediu valores de consulta pelo direct.", 1);
+        Lead("Rafael Moura Fictício", "(99) 99811-0002", "Indicação", 1, ["check-up"], "Ligou perguntando pelo check-up; retorno combinado para sexta.", 3);
+        Lead("Beatriz Campos Fictícia", "(99) 99811-0003", "Google", 0, [], "Formulário do site: quer dermatologia.", 0);
+        Lead("Otávio Lins Fictício", "(99) 99811-0004", "Convênio", 5, ["sem retorno"], "Três tentativas sem resposta.", 20);
+    }
+}
