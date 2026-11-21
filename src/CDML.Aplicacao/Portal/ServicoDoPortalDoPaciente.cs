@@ -17,7 +17,7 @@ namespace CDML.Aplicacao.Portal;
 /// <summary>
 /// O portal do paciente sobre o mesmo banco do sistema (decisão do dono, 19/11/2026). A regra de quem vê o quê mora aqui: toda
 /// consulta filtra pelo paciente da sessão. A entrada não diz se o usuário existe e gasta o mesmo tempo nos dois casos; cinco
-/// senhas erradas bloqueiam por 15 minutos. Marcar pelo portal segue a regra do particular: paga ao marcar (PIX) ou na chegada.
+/// senhas erradas bloqueiam por 5 minutos. Marcar pelo portal segue a regra do particular: paga ao marcar (PIX) ou na chegada.
 /// </summary>
 public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
     IHashDeSenha hash, IGeradorDePix pix, CDML.Aplicacao.Acesso.PoliticaDaEntrada? politica = null)
@@ -28,8 +28,8 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
 
     /// <summary>A mesma frase para usuário desconhecido, senha errada e acesso bloqueado (auditoria de 19/11): a entrada não revela quem tem conta.</summary>
     public const string FraseDaEntradaRecusada =
-        "Usuário ou senha não conferem. Confira e tente de novo. Depois de 5 tentativas erradas, a entrada espera 15 minutos; ou peça uma senha nova na recepção.";
-    public const string FraseDoBloqueio = "Muitas tentativas erradas. Tente de novo em 15 minutos ou peça uma senha nova na recepção.";
+        "Usuário ou senha não conferem. Confira e tente de novo. Depois de 5 tentativas erradas, a entrada espera 5 minutos; ou peça uma senha nova na recepção.";
+    public const string FraseDoBloqueio = "Muitas tentativas erradas. Tente de novo em 5 minutos ou peça uma senha nova na recepção.";
     public const string FraseDaProvisoriaVencida = "Esta senha provisória venceu: ela vale 72 horas. Peça uma senha nova na recepção.";
 
     private static readonly CultureInfo PtBrLocal = CultureInfo.GetCultureInfo("pt-BR");
