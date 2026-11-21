@@ -202,9 +202,21 @@ public class CrmWhatsAppNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Sem_modelo_cadastrado_o_simulado_segue_e_o_real_recusa()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        Gestora(a);
+        var simulado = await Servico(a, new EnvioFalso(real: false)).EnviarAsync(Pedido("crm:sem-modelo:1"));
+        (simulado.Desfecho, simulado.Simulado).Should().Be((DesfechoExterno.Sucesso, true), "sem a API, o fluxo do CRM segue em simulação");
+        var real = await Servico(a, new EnvioFalso(real: true)).EnviarAsync(Pedido("crm:sem-modelo:2"));
+        (real.Desfecho, real.Motivo).Should().Be((DesfechoExterno.Recusado, "Não há modelo ativo do WhatsApp para isto: cadastre em Integrações › Modelos do WhatsApp."));
+        (await a.Banco().Set<EnvioDeWhatsAppDoCrm>().CountAsync()).Should().Be(0);
+    }
+
+    [FatoComBanco]
     public async Task Recusa_sem_modelo_ativo_telefone_invalido_e_variavel_faltando()
     {
-        var envio = new EnvioFalso(real: false);
+        var envio = new EnvioFalso(real: true);
         await using var a = await ComModelosAsync(envio);
         var s = Servico(a, envio);
         (await s.EnviarAsync(Pedido("k1") with { Modelo = ModeloDoCrm.Reativacao })).Should().Match<EnvioDoCrm>(r => r.Desfecho == DesfechoExterno.Recusado && r.Motivo!.Contains("Modelos do WhatsApp"));

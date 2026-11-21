@@ -47,6 +47,14 @@ public sealed class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUsuarioAtu
     public async Task<EnvioDoCrm> EnviarAsync(MensagemDoCrm mensagem, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(mensagem);
+        // Sem a API oficial e sem modelo cadastrado para isto, o fluxo do CRM segue em simulação (nada sairia de qualquer jeito);
+        // com a API ligada, falta de modelo é recusa: a Meta só aceita modelo aprovado.
+        var finalidade = FinalidadeDe(mensagem.Modelo);
+        if (!whatsApp.Real && !await Dados.ExisteAsync(Dados.Ler<ModeloDeWhatsAppDoCrm>().Where(m => m.Ativo && m.Finalidade == finalidade), ct).ConfigureAwait(false))
+        {
+            return new EnvioDoCrm(DesfechoExterno.Sucesso, null, "Modo simulado: nada saiu (e ainda não há modelo do WhatsApp cadastrado para isto).", true);
+        }
+
         var r = await ExecutarAsync(PermissoesDaRecepcao.Agendar, () => EnfileirarAsync(mensagem, ct), ct).ConfigureAwait(false);
         if (!r.Sucesso || r.Valor is not { } e)
         {
