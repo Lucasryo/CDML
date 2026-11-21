@@ -147,6 +147,16 @@ public sealed class AchadoPorRegiao
             throw new RegraVioladaException("O atendimento já foi finalizado: a correção do exame entra como adendo à evolução.", "atendimento");
         }
 
+        Validar(r, achado, lado, estado, conduta);
+    }
+
+    private void Validar(RegiaoDoCorpo r, string? achado, LadoDoCorpo? lado, EstadoDaRegiao? estado, string? conduta) =>
+        (Achado, Lado, Estado, Conduta) = Conferir(r, achado, lado, estado, conduta);
+
+    /// <summary>A conferência do achado (avaliação e adendo): todos os erros de uma vez; devolve os valores limpos.</summary>
+    internal static (string Achado, LadoDoCorpo? Lado, EstadoDaRegiao Estado, string? Conduta) Conferir(RegiaoDoCorpo r, string? achado, LadoDoCorpo? lado,
+        EstadoDaRegiao? estado, string? conduta)
+    {
         // Todos os erros de uma vez, cada um no seu campo.
         var erros = new List<ErroDeCampo>();
         var texto = achado?.Trim();
@@ -158,15 +168,67 @@ public sealed class AchadoPorRegiao
         var c = conduta?.Trim();
         if (c is { Length: > CondutaMaxima }) erros.Add(new ErroDeCampo("conduta", $"A conduta tem até {CondutaMaxima} caracteres."));
         if (erros.Count > 0) throw new RegrasVioladasException(erros);
-
-        Achado = texto!;
-        Lado = r.TemLado ? lado : null;
-        Estado = estado!.Value;
-        Conduta = string.IsNullOrEmpty(c) ? null : c;
+        return (texto!, r.TemLado ? lado : null, estado!.Value, string.IsNullOrEmpty(c) ? null : c);
     }
 
-    private static RegiaoDoCorpo ConferirRegiao(string? regiao) =>
+    internal static RegiaoDoCorpo ConferirRegiao(string? regiao) =>
         RegioesDoCorpo.Achar(regiao) ?? throw new RegraVioladaException("Escolha a região no mapa do corpo.", "regiao");
+}
+
+/// <summary>
+/// O adendo ao exame por região (dono, fase 2: "depois de assinada, vira adendo"): gravado depois de o atendimento ser finalizado,
+/// pelo profissional que atendeu, com data, hora e autor. Nunca muda e nunca substitui o achado assinado: cada correção é um
+/// adendo novo. O mapa pinta o estado do mais novo; a lista e a folha mostram o assinado e os adendos.
+/// </summary>
+public sealed class AdendoAoExamePorRegiao
+{
+    private AdendoAoExamePorRegiao()
+    {
+        Regiao = string.Empty;
+        Achado = string.Empty;
+        RegistradoPorNome = string.Empty;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid AtendimentoId { get; private set; }
+
+    public Guid PacienteId { get; private set; }
+
+    public Guid ProfissionalId { get; private set; }
+
+    public string Regiao { get; private set; }
+
+    public string Achado { get; private set; }
+
+    public LadoDoCorpo? Lado { get; private set; }
+
+    public EstadoDaRegiao Estado { get; private set; }
+
+    public string? Conduta { get; private set; }
+
+    public DateTimeOffset RegistradoEm { get; private set; }
+
+    public string RegistradoPorNome { get; private set; }
+
+    public static AdendoAoExamePorRegiao Registrar(AtendimentoClinico atendimento, string? regiao, string? achado, LadoDoCorpo? lado, EstadoDaRegiao? estado,
+        string? conduta, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(atendimento);
+        ArgumentNullException.ThrowIfNull(autor);
+        if (!atendimento.Finalizado)
+        {
+            throw new RegraVioladaException("O atendimento ainda está aberto: avalie a região direto, sem adendo.", "atendimento");
+        }
+
+        var r = AchadoPorRegiao.ConferirRegiao(regiao);
+        var (texto, l, e, c) = AchadoPorRegiao.Conferir(r, achado, lado, estado, conduta);
+        return new AdendoAoExamePorRegiao
+        {
+            Id = Guid.NewGuid(), AtendimentoId = atendimento.Id, PacienteId = atendimento.PacienteId, ProfissionalId = atendimento.ProfissionalId, Regiao = r.Chave,
+            Achado = texto, Lado = l, Estado = e, Conduta = c, RegistradoEm = agora, RegistradoPorNome = autor.Nome,
+        };
+    }
 }
 
 /// <summary>

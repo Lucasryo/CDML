@@ -54,6 +54,18 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
             var atender = p.Locator("main [data-acao=atender]:not([disabled])");
             if (await atender.CountAsync() == 0)
             {
+                // Outra largura já finalizou o atendimento em curso (o passo do adendo): o médico chama o próximo da agenda
+                // (Chamar registra a chegada) e atende.
+                var chamar = p.Locator("main [data-acao=chamar]:not([disabled])");
+                if (await chamar.CountAsync() > 0)
+                {
+                    await chamar.First.ClickAsync();
+                    await s.EsperarAsync();
+                }
+            }
+
+            if (await atender.CountAsync() == 0)
+            {
                 falhas.Add("Meu dia sem paciente para atender na prévia: o mapa não foi conferido");
                 return;
             }
@@ -147,6 +159,58 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
             await p.GotoAsync(url + "/folha");
             await Expect(p.Locator("[data-parte=exame-por-regiao]")).ToBeVisibleAsync();
             await ConferirAsync("Folha A4");
+
+            // No atendimento FINALIZADO (dono, fase 2): "Avaliar esta região" existe e grava como adendo; a folha mostra a marca.
+            s.Passo("Finalizado: avaliar a região vira adendo");
+            // Um atendimento finalizado: o que outra largura já finalizou ("Ver" do Meu dia) ou, na primeira, o próprio atendimento
+            // do robô, finalizado pelo caminho do médico (evolução escrita, Finalizar, confirmar). Assim a prévia não fica sem paciente.
+            await s.IrParaAsync("/consultorio");
+            await s.EsperarAsync();
+            var jaFinalizado = p.Locator("main [data-acao=ver]");
+            if (await jaFinalizado.CountAsync() > 0)
+            {
+                await jaFinalizado.First.ClickAsync();
+                await s.EsperarAsync();
+            }
+            else
+            {
+                await p.GotoAsync(url);
+                await s.EsperarAsync();
+                if (string.IsNullOrWhiteSpace(await p.Locator("#at-texto").InputValueAsync()))
+                {
+                    await p.Locator("#at-texto").FillAsync("Evolução fictícia do robô do mapa.");
+                    await p.Locator("#at-texto").PressAsync("Tab");
+                    await Expect(p.Locator("[data-salvo]")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+                }
+
+                await p.Locator("[data-acao=finalizar]").ClickAsync();
+                await p.Locator("[data-sim]").ClickAsync();
+                await Expect(p).Not.ToHaveURLAsync(url);
+                await p.GotoAsync(url);
+                await s.EsperarAsync();
+            }
+
+            var urlFinalizado = p.Url.Split('#')[0].Split('?')[0];
+            {
+                await p.Locator("main [data-abas-do-atendimento] [role=tab]", new() { HasText = "Mapa do corpo" }).ClickAsync();
+                await Expect(p.Locator("main [data-mapa-do-corpo]")).ToBeVisibleAsync();
+                await p.Locator("main [data-regiao=coracao]").ClickAsync();
+                await Expect(p.Locator("main [data-regiao-escolhida=coracao] [data-acao=avaliar-regiao]")).ToBeVisibleAsync();
+                await p.Locator("main [data-acao=avaliar-regiao]").ClickAsync();
+                var adendo = p.Locator(".sobreposto .modal");
+                await Expect(adendo.Locator("[data-aviso-adendo]")).ToBeVisibleAsync();
+                await adendo.Locator("[data-frase]").First.ClickAsync();
+                await adendo.Locator("#ar-estado-SemAlteracao").ClickAsync();
+                await ConferirAsync("Finalizado adendo pelo mapa");
+                await adendo.Locator("[data-acao=salvar-regiao]").ClickAsync();
+                await Expect(adendo).ToHaveCountAsync(0);
+                await Expect(p.Locator("main [data-regiao-escolhida=coracao] [data-marca-adendo]")).ToBeVisibleAsync();
+                await ConferirAsync("Finalizado adendo gravado");
+                await p.GotoAsync(urlFinalizado + "/folha");
+                await Expect(p.Locator("[data-parte=exame-por-regiao] [data-marca-adendo]").First).ToBeVisibleAsync();
+                await ConferirAsync("Folha A4 com adendo");
+            }
+
             await p.GotoAsync("/previa/ver-como?perfil=master");
         }, largura, altura, toque);
 

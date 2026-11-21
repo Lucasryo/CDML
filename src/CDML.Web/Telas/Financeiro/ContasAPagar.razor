@@ -159,7 +159,7 @@
                             @* Dono, 20/11: estornar e cancelar à vista, com motivo e confirmação; nada se apaga. *@
                             @if (c.Situacao == SituacaoDaConta.Paga && Usuario.Pode(P.Estornar))
                             {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirAcaoSemVolta(c, true)" data-acao="estornar-pagamento">Estornar pagamento</Botao>}
-                            @if (c.Situacao is not (SituacaoDaConta.Paga or SituacaoDaConta.Estornada) && Usuario.Pode(P.Lancar))
+                            @if (c.Situacao is not (SituacaoDaConta.Paga or SituacaoDaConta.Estornada) && Usuario.Pode(P.Estornar))
                             {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirAcaoSemVolta(c, false)" data-acao="cancelar-conta">Cancelar conta</Botao>}
                         </div>
                     </Detalhe>

@@ -130,6 +130,23 @@ public class EntradaTests
     }
 
     [FatoComPostgres]
+    public async Task Senhas_erradas_em_paralelo_tambem_bloqueiam_e_a_certa_depois_nao_entra()
+    {
+        // Pentest 20/11: 10 senhas erradas ao mesmo tempo liam o mesmo contador e gravavam o mesmo valor; o bloqueio não
+        // chegava e a senha certa entrava em seguida. Cada tentativa num escopo (e numa conexão) próprio, como na web.
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (_, _, senha) = await ambiente.GestorProntoAsync();
+
+        var erradas = Enumerable.Range(0, 10)
+            .Select(i => Task.Run(() => ambiente.EntradaAsync(e => e.ConferirSenhaAsync(Gestor, $"senha errada e longa {i}", "teste"))));
+        (await Task.WhenAll(erradas)).Should().OnlyContain(r => r.Etapa == EtapaDaEntrada.Recusada);
+
+        (await ambiente.EntradaAsync(e => e.ConferirSenhaAsync(Gestor, senha, "teste"))).Etapa
+            .Should().Be(EtapaDaEntrada.Recusada, "as falhas simultâneas somam no banco e bloqueiam na quinta");
+        (await ambiente.TrilhaAsync()).Should().Contain(t => t.Tipo == TipoDeEventoDeAcesso.ContaBloqueada);
+    }
+
+    [FatoComPostgres]
     public async Task Codigo_errado_conta_para_o_bloqueio_e_codigo_certo_abre_a_sessao()
     {
         await using var ambiente = await AmbienteDeAcesso.CriarAsync();

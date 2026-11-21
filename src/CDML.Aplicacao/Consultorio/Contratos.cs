@@ -174,7 +174,7 @@ public sealed record AvaliacaoDaRegiao(string Regiao, string? Achado, CDML.Domin
 
 /// <summary>Um achado por região, como a tela e a folha mostram (o nome e a ordem vêm do catálogo das regiões).</summary>
 public sealed record AchadoPorRegiaoNaTela(Guid Id, string Regiao, string Nome, int Ordem, string Achado, CDML.Dominio.Consultorio.LadoDoCorpo? Lado,
-    CDML.Dominio.Consultorio.EstadoDaRegiao Estado, string? Conduta, string Autor, DateTimeOffset Em);
+    CDML.Dominio.Consultorio.EstadoDaRegiao Estado, string? Conduta, string Autor, DateTimeOffset Em, bool Adendo = false);
 
 /// <summary>Um atendimento aberto na tela do consultório, com tudo o que foi registrado nele.</summary>
 public sealed record AtendimentoNaTela(
@@ -205,10 +205,21 @@ public sealed record AtendimentoNaTela(
     IReadOnlyList<AnexoNaTela> Anexos,
     bool PodeEditar,
     IReadOnlyList<string>? Condicoes = null,
-    IReadOnlyList<AchadoPorRegiaoNaTela>? Achados = null)
+    IReadOnlyList<AchadoPorRegiaoNaTela>? Achados = null,
+    bool PodeAdendar = false)
 {
-    /// <summary>O exame físico por região (mapa do corpo), na ordem do corpo. Vazio quando nada foi avaliado.</summary>
+    /// <summary>
+    /// O exame físico por região (mapa do corpo), na ordem do corpo: o assinado e, depois dele, cada adendo (Adendo = true),
+    /// na ordem em que foram gravados. Nada se apaga. Vazio quando nada foi avaliado.
+    /// </summary>
     public IReadOnlyList<AchadoPorRegiaoNaTela> ExamePorRegiao => Achados ?? [];
+
+    /// <summary>O estado de hoje de cada região: o último registro (o adendo mais novo, ou o assinado). É o que o mapa pinta e numera.</summary>
+    public IReadOnlyList<AchadoPorRegiaoNaTela> ExameAtualPorRegiao =>
+        ExamePorRegiao.GroupBy(x => x.Regiao).Select(g => g.OrderBy(x => x.Em).Last()).OrderBy(x => x.Ordem).ToList();
+
+    /// <summary>O número da região na folha e no mapa pequeno (1, 2, 3…), o mesmo para o assinado e os adendos dela.</summary>
+    public int NumeroDa(string regiao) => ExameAtualPorRegiao.Select((x, i) => (x, i)).FirstOrDefault(t => t.x.Regiao == regiao).i + 1;
 
     /// <summary>Depois de finalizada, a evolução não muda: a correção entra como adendo.</summary>
     public bool Finalizado => Situacao == SituacaoDoAtendimentoClinico.Finalizado;

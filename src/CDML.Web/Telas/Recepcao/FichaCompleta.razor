@@ -379,7 +379,7 @@ else
                 <CampoSelecao Rotulo="Tipo" Id="fa-tipo" Opcoes="TiposDeAnexo" @bind-Valor="_tipoAnexo" Classe="larg-campo-medio" />
                 <label class="soltar" for="fa-arquivo" data-soltar>
                     <Icone Nome="enviar" /><span><strong>Enviar arquivo</strong> ou soltar aqui · foto, PDF ou exame, até 10 MB</span>
-                    <InputFile id="fa-arquivo" class="so-leitor" accept="image/*,application/pdf" OnChange="e => AnexarAsync(f, e)" />
+                    <InputFile id="fa-arquivo" class="so-leitor" accept=".pdf,.jpg,.jpeg,.png" OnChange="e => AnexarAsync(f, e)" />
                 </label>
                 @if (_rAnexo?.Erro("Arquivo") is { } erro) {<p class="erro-msg" role="alert" data-erro-campo><Icone Nome="erro" /><span>@erro</span></p>}
             </div>

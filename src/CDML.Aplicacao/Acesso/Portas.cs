@@ -43,6 +43,13 @@ public interface IRepositorioDeAcesso
     /// <summary>Tira um perfil que ninguém usa. Só a preparação do acesso chama, quando um perfil de partida sai do sistema.</summary>
     void Remover(Perfil perfil);
 
+    /// <summary>
+    /// Conta uma senha ou código errado NO BANCO, de forma atômica (pentest 20/11: tentativas em paralelo liam o mesmo contador
+    /// e o bloqueio não chegava). Na quinta seguida, bloqueia. Grava na hora, fora do salvamento do ato, e devolve o usuário
+    /// rastreado com os valores do banco. Verdadeiro se ESTA falha bloqueou.
+    /// </summary>
+    Task<bool> RegistrarFalhaAsync(Usuario usuario, DateTimeOffset agora, CancellationToken ct = default);
+
     /// <summary>Põe o evento no MESMO salvamento do ato. Não grava sozinho.</summary>
     void Registrar(EventoDeAcesso evento);
 

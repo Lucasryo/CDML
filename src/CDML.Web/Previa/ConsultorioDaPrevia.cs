@@ -45,6 +45,9 @@ public sealed partial class ConsultorioDaPrevia
         /// <summary>O exame por região (mapa do corpo), um por região.</summary>
         public Dictionary<string, AchadoPorRegiaoNaTela> Achados { get; } = [];
 
+        /// <summary>Os adendos ao exame por região, depois de finalizado (nunca substituem o assinado).</summary>
+        public List<AchadoPorRegiaoNaTela> AdendosDoExame { get; } = [];
+
         /// <summary>Documento sem atendimento (Documentos › Novo documento): registro só para guardar o papel; não é consulta.</summary>
         public bool SemAtendimento { get; init; }
     }
@@ -365,7 +368,8 @@ public sealed partial class ConsultorioDaPrevia
                 r.Situacao, r.ChamadoEm, r.IniciadoEm, r.FinalizadoEm, e.Queixa, e.Anamnese, e.Sinais ?? SinaisVitais.Nenhum, e.Texto, e.Cid, r.EvolucaoAlteradaEm,
                 r.Adendos.ToList(), r.Prescricoes.ToList(), r.Atestados.ToList(), r.Exames.ToList(),
                 banco.Anexos.Values.Where(a => a.Dados.AtendimentoId == r.Id).Select(a => a.Dados).ToList(), Atende && r.Situacao != SituacaoDoAtendimentoClinico.Finalizado,
-                null, r.Achados.Values.OrderBy(x => x.Ordem).ToList());
+                null, r.Achados.Values.Concat(r.AdendosDoExame).OrderBy(x => x.Ordem).ThenBy(x => x.Adendo).ThenBy(x => x.Em).ToList(),
+                Atende && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado);
         }
 
         private ResultadoDaAcao? Editavel(Guid id, out Registro? r)
@@ -459,14 +463,21 @@ public sealed partial class ConsultorioDaPrevia
         public Task<ResultadoDaAcao> AvaliarRegiaoAsync(Guid atendimentoId, AvaliacaoDaRegiao avaliacao, CancellationToken ct = default)
         {
             if (!banco.Atendimentos.TryGetValue(atendimentoId, out var r) || !Atende) return Task.FromResult(ResultadoDaAcao.Recusado("Atendimento não encontrado."));
-            if (r.Situacao == SituacaoDoAtendimentoClinico.Finalizado)
-                return Task.FromResult(ResultadoDaAcao.Recusado("O atendimento já foi finalizado: a correção do exame entra como adendo à evolução."));
             if (RegioesDoCorpo.Achar(avaliacao.Regiao) is not { } regiao) return Task.FromResult(Campo("Regiao", "Escolha a região no mapa do corpo."));
             var erros = new Dictionary<string, string>();
             if (string.IsNullOrWhiteSpace(avaliacao.Achado)) erros["Achado"] = "Escreva o achado ou escolha uma frase pronta.";
             if (avaliacao.Estado is null) erros["Estado"] = AchadoPorRegiao.FraseSemEstado;
             if (avaliacao.Lado is not null && !regiao.TemLado) erros["Lado"] = $"{regiao.Nome}: sem lado para escolher.";
             if (erros.Count > 0) return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", erros));
+            if (r.Situacao == SituacaoDoAtendimentoClinico.Finalizado)
+            {
+                // Depois de assinado: adendo ao exame, registro novo; o assinado fica como estava.
+                var adendo = new AchadoPorRegiaoNaTela(Guid.NewGuid(), regiao.Chave, regiao.Nome, regiao.Ordem, avaliacao.Achado!.Trim(), regiao.TemLado ? avaliacao.Lado : null,
+                    avaliacao.Estado!.Value, string.IsNullOrWhiteSpace(avaliacao.Conduta) ? null : avaliacao.Conduta.Trim(), r.Profissional, relogio.Agora, Adendo: true);
+                lock (r.AdendosDoExame) r.AdendosDoExame.Add(adendo);
+                return Task.FromResult(ResultadoDaAcao.Feito("Adendo ao exame gravado", adendo.Id));
+            }
+
             var id = r.Achados.TryGetValue(regiao.Chave, out var antes) ? antes.Id : Guid.NewGuid();
             r.Achados[regiao.Chave] = new AchadoPorRegiaoNaTela(id, regiao.Chave, regiao.Nome, regiao.Ordem, avaliacao.Achado!.Trim(), regiao.TemLado ? avaliacao.Lado : null,
                 avaliacao.Estado!.Value, string.IsNullOrWhiteSpace(avaliacao.Conduta) ? null : avaliacao.Conduta.Trim(), r.Profissional, relogio.Agora);
