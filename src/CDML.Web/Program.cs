@@ -18,9 +18,11 @@ using CDML.Web.Previa;
 var builder = WebApplication.CreateBuilder(args);
 
 // Cada módulo registra o que é seu no próprio método; este arquivo só os chama, nesta ordem:
-// as integrações antes da entrada, para o e-mail ligado (Resend ou arquivo) valer sobre o "não ligado".
+// as integrações antes da entrada, para o e-mail ligado (SMTP ou arquivo) valer sobre o "não ligado".
 builder.Services.AddInfraestrutura(builder.Configuration);
 builder.Services.AddIntegracoes(builder.Configuration);
+// E-mail (dono, 21/11/2026): o logo e o ícone dos e-mails vêm do próprio domínio do sistema (/email/*.png), pela raiz pública.
+builder.Services.AddSingleton(new CDML.Aplicacao.Email.EnderecoPublicoDoSistema(builder.Configuration["Acesso:EnderecoPublico"]));
 builder.Services.AddAcesso(builder.Configuration, builder.Environment);
 builder.Services.AddFinanceiro();
 builder.Services.AddFaturamento();
@@ -72,7 +74,19 @@ app.UseHttpsRedirection();
 // O mapa do corpo em 3D (dono, 20/11/2026) serve o modelo .glb do próprio sistema, sem CDN: a extensão não vem no padrão.
 var tiposDeArquivo = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
 tiposDeArquivo.Mappings[".glb"] = "model/gltf-binary";
-app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = tiposDeArquivo });
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = tiposDeArquivo,
+    // As imagens dos e-mails (/email/*.png: logo e ícones) ficam em cache longo: o cliente de e-mail busca uma vez. Sem
+    // parâmetro por destinatário, não é rastreio. Trocar a imagem = trocar o nome do arquivo.
+    OnPrepareResponse = contexto =>
+    {
+        if (contexto.Context.Request.Path.StartsWithSegments("/email", StringComparison.OrdinalIgnoreCase))
+        {
+            contexto.Context.Response.Headers.CacheControl = "public,max-age=31536000,immutable";
+        }
+    },
+});
 // Endereço sem tela: reexecuta na página de "não encontrada" (com a moldura e a saída) e mantém o 404.
 app.UseStatusCodePagesWithReExecute("/nao-encontrada");
 app.UseAcesso();

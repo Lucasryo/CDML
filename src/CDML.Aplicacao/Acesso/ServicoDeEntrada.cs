@@ -1,4 +1,5 @@
 using System.Globalization;
+using CDML.Aplicacao.Email;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Acesso;
 
@@ -377,13 +378,7 @@ public sealed class ServicoDeEntrada(
         var token = Segredos.Token();
         var pedido = new PedidoDeRedefinicao(usuario.Id, Segredos.ResumoExato(token), agora);
         var endereco = enderecoDoToken(token);
-        var resposta = await email.EnviarAsync(new MensagemDeEmail(
-            usuario.Email,
-            "Redefinir a senha do CDML",
-            $"<p>Olá, {System.Net.WebUtility.HtmlEncode(usuario.Nome)}.</p><p>Para criar uma senha nova, abra o endereço abaixo em até 30 minutos. Ele vale uma vez.</p>" +
-            $"<p><a href=\"{System.Net.WebUtility.HtmlEncode(endereco)}\">Criar senha nova</a></p><p>Se não foi você quem pediu, ignore esta mensagem: a senha atual continua valendo.</p>",
-            $"Olá, {usuario.Nome}.\n\nPara criar uma senha nova, abra em até 30 minutos (vale uma vez):\n{endereco}\n\nSe não foi você quem pediu, ignore esta mensagem.",
-            "redefinicao-" + pedido.Id.ToString("N")), ct);
+        var resposta = await email.EnviarAsync(MensagemDeRedefinicao(usuario.Nome, usuario.Email, endereco, "redefinicao-" + pedido.Id.ToString("N")), ct);
 
         if (resposta.Desfecho != DesfechoExterno.Sucesso)
         {
@@ -494,4 +489,25 @@ public sealed class ServicoDeEntrada(
 
     private void Registrar(Usuario usuario, TipoDeEventoDeAcesso tipo, string detalhe, string? origem) =>
         repositorio.Registrar(new EventoDeAcesso(Agora, tipo, usuario.Id, usuario.Email, usuario.Id, detalhe, origem));
+
+    /// <summary>
+    /// O e-mail para criar senha nova, na moldura única: o botão (vale uma vez, por 30 minutos), o que fazer se não foi a pessoa e
+    /// o aviso de segurança. O logo vem do mesmo domínio do endereço do botão (o próprio sistema).
+    /// </summary>
+    public static MensagemDeEmail MensagemDeRedefinicao(string nome, string para, string endereco, string chave)
+    {
+        var raiz = Uri.TryCreate(endereco, UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Authority) : null;
+        var primeiroNome = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? nome;
+        var corpo = MolduraDoEmail.Montar(
+            new EmailNaMoldura(
+                "Crie uma senha nova",
+                [$"Olá, {primeiroNome}. Recebemos o pedido para trocar a sua senha do sistema da clínica."],
+                Botao: new BotaoDoEmail("Criar senha nova", endereco),
+                Notas: ["O botão vale uma vez, por 30 minutos. Não foi você? Ignore: a senha atual continua valendo."],
+                Tipo: TipoDeEmail.Senha,
+                PreCabecalho: "O endereço vale por 30 minutos e uma vez só.",
+                AvisoDeSeguranca: true),
+            new RodapeDoEmail(null, null, null, raiz));
+        return new MensagemDeEmail(para, "Redefinir a senha do CDML", corpo.Html, corpo.Texto, chave);
+    }
 }

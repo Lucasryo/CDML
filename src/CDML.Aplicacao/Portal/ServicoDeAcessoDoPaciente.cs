@@ -1,5 +1,5 @@
-using System.Net;
 using CDML.Aplicacao.Acesso;
+using CDML.Aplicacao.Email;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
@@ -53,7 +53,7 @@ public interface IServicoDeAcessoDoPaciente
 /// em texto: só o hash vai ao banco, e a trilha diz quem gerou e como foi entregue.
 /// </summary>
 public sealed class ServicoDeAcessoDoPaciente(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
-    IHashDeSenha hash, IEnvioDeEmail email)
+    IHashDeSenha hash, IEnvioDeEmail email, EnderecoPublicoDoSistema? enderecoPublico = null)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDeAcessoDoPaciente
 {
     public Task<Resultado<AcessoGerado>> GerarAsync(Guid pacienteId, CancellationToken ct = default) =>
@@ -133,8 +133,9 @@ public sealed class ServicoDeAcessoDoPaciente(IDadosDoFinanceiro dados, IUsuario
         if (string.IsNullOrWhiteSpace(para)) return (EntregaDaSenha.SemEmail, "O cadastro não tem e-mail: entregue a folha de acesso impressa.");
         if (!email.Configurado) return (EntregaDaSenha.EmailDesligado, "O envio de e-mail não está ligado neste servidor: entregue a folha de acesso impressa.");
 
-        var clinica = (await Dados.ListarAsync(Dados.Ler<ConfiguracaoDoFinanceiro>(), ct).ConfigureAwait(false)).FirstOrDefault()?.NomeDaClinica;
-        var mensagem = MensagemDoAcesso(clinica, paciente, para, usuario, senha, chave);
+        var config = (await Dados.ListarAsync(Dados.Ler<ConfiguracaoDoFinanceiro>(), ct).ConfigureAwait(false)).FirstOrDefault();
+        var mensagem = MensagemDoAcesso(config?.NomeDaClinica, paciente, para, usuario, senha, chave,
+            new RodapeDoEmail(config?.NomeDaClinica, config?.TelefoneDaClinica, config?.EnderecoNoRecibo, enderecoPublico?.Raiz));
         RespostaDeEmail r;
         try
         {
@@ -156,34 +157,27 @@ public sealed class ServicoDeAcessoDoPaciente(IDadosDoFinanceiro dados, IUsuario
         };
     }
 
-    /// <summary>O e-mail do acesso: diz que é automático e que não deve ser respondido, com o usuário e a senha provisória.</summary>
-    public static MensagemDeEmail MensagemDoAcesso(string? clinica, string paciente, string para, string usuario, string senha, string chave)
+    /// <summary>
+    /// O e-mail do acesso, na moldura única (MolduraDoEmail): usuário e senha provisória em campos, o botão para o portal (com o
+    /// endereço público) e o aviso de segurança. Sem dado clínico.
+    /// </summary>
+    public static MensagemDeEmail MensagemDoAcesso(string? clinica, string paciente, string para, string usuario, string senha, string chave, RodapeDoEmail? rodape = null)
     {
         var nomeDaClinica = string.IsNullOrWhiteSpace(clinica) ? "a clínica" : clinica.Trim();
         var primeiroNome = paciente.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? paciente;
-        var assunto = $"Seu acesso ao portal do paciente · {nomeDaClinica}";
-        var texto =
-            $"Olá, {primeiroNome}.\n\n" +
-            $"Seu acesso ao portal do paciente de {nomeDaClinica} foi criado.\n\n" +
-            $"Usuário: {usuario}\nSenha provisória: {senha}\n\n" +
-            "No primeiro acesso, o portal pede para você criar uma senha nova. Pelo portal você vê e marca consultas, baixa receitas, " +
-            "atestados e recibos e paga por PIX.\n\n" +
-            "Não reconhece este e-mail? Ignore-o e avise a recepção.\n\n" +
-            "Este é um e-mail automático. Não responda: as respostas não são lidas.";
-        static string H(string s) => WebUtility.HtmlEncode(s);
-        var html =
-            "<!doctype html><html lang=\"pt-BR\"><body style=\"margin:0;padding:24px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#1f2933\">" +
-            "<div style=\"max-width:560px;margin:0 auto\">" +
-            $"<p style=\"font-size:16px;line-height:24px\">Olá, {H(primeiroNome)}.</p>" +
-            $"<p style=\"font-size:16px;line-height:24px\">Seu acesso ao portal do paciente de {H(nomeDaClinica)} foi criado.</p>" +
-            "<table role=\"presentation\" style=\"border:1px solid #d9dee3;border-radius:16px;padding:16px;width:100%;font-size:16px;line-height:24px\">" +
-            $"<tr><td style=\"color:#52606d\">Usuário</td><td style=\"font-weight:bold\">{H(usuario)}</td></tr>" +
-            $"<tr><td style=\"color:#52606d\">Senha provisória</td><td style=\"font-weight:bold;font-family:monospace\">{H(senha)}</td></tr></table>" +
-            "<p style=\"font-size:16px;line-height:24px\">No primeiro acesso, o portal pede para você criar uma senha nova. Pelo portal você vê e marca " +
-            "consultas, baixa receitas, atestados e recibos e paga por PIX.</p>" +
-            "<p style=\"font-size:14px;line-height:20px;color:#52606d\">Não reconhece este e-mail? Ignore-o e avise a recepção.</p>" +
-            "<p style=\"font-size:14px;line-height:20px;color:#52606d\"><strong>Este é um e-mail automático. Não responda:</strong> as respostas não são lidas.</p>" +
-            "</div></body></html>";
-        return new MensagemDeEmail(para, assunto, html, texto, chave);
+        var r = rodape ?? new RodapeDoEmail(clinica, null);
+        var portal = MolduraDoEmail.EnderecoSeguro(r.EnderecoPublico) is { } raiz ? $"{raiz.TrimEnd('/')}/portal/entrar" : null;
+        var corpo = MolduraDoEmail.Montar(
+            new EmailNaMoldura(
+                "Seu acesso ao portal",
+                [$"Olá, {primeiroNome}. Pelo portal de {nomeDaClinica} você marca consultas, baixa receitas e recibos e paga por PIX."],
+                [new LinhaDeDestaque("Usuário", usuario), new LinhaDeDestaque("Senha provisória", senha, Codigo: true)],
+                portal is null ? null : new BotaoDoEmail("Entrar no portal", portal),
+                ["No primeiro acesso, você cria uma senha sua. Não reconhece este e-mail? Avise a recepção."],
+                TipoDeEmail.Acesso,
+                $"Seu usuário e a senha provisória do portal de {nomeDaClinica}.",
+                AvisoDeSeguranca: true),
+            r);
+        return new MensagemDeEmail(para, $"Seu acesso ao portal do paciente · {nomeDaClinica}", corpo.Html, corpo.Texto, chave);
     }
 }

@@ -250,8 +250,8 @@ public class SituacaoDoEmailNaEntradaTests
     [InlineData(CDML.Integracoes.Email.ModoDeEmail.Desligado, false, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.Desligado)]
     [InlineData(CDML.Integracoes.Email.ModoDeEmail.Arquivo, false, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.FaltaConfigurar)]
     [InlineData(CDML.Integracoes.Email.ModoDeEmail.Arquivo, true, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.SoEmArquivo)]
-    [InlineData(CDML.Integracoes.Email.ModoDeEmail.Resend, false, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.FaltaConfigurar)]
-    [InlineData(CDML.Integracoes.Email.ModoDeEmail.Resend, true, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.Ligado)]
+    [InlineData(CDML.Integracoes.Email.ModoDeEmail.Smtp, false, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.FaltaConfigurar)]
+    [InlineData(CDML.Integracoes.Email.ModoDeEmail.Smtp, true, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail.Ligado)]
     public void Cada_modo_tem_a_sua_situacao(CDML.Integracoes.Email.ModoDeEmail modo, bool configurado, CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail esperada)
     {
         CDML.Web.Entrada.SituacaoDoEmailNaEntrada.Calcular(modo, configurado).Should().Be(esperada);

@@ -10,7 +10,8 @@ public enum ModoDoEnvioDeEmail
     /// <summary>Homologação: cada e-mail vira um arquivo .eml; ninguém recebe nada.</summary>
     Arquivo,
 
-    Resend
+    /// <summary>Envio de verdade por SMTP (o único; decisão do dono, 21/11/2026).</summary>
+    Smtp
 }
 
 /// <summary>Se o e-mail chega a alguém de verdade, em uma palavra para a tela. Arquivo nunca é "ligado": nada sai.</summary>
@@ -25,13 +26,13 @@ public enum SituacaoDoEnvioDeEmail
     /// <summary>O modo escolhido não tem o que precisa (chave, remetente válido, pasta): veja as pendências.</summary>
     FaltaConfigurar,
 
-    /// <summary>Resend com tudo configurado: os e-mails saem de verdade.</summary>
+    /// <summary>SMTP com tudo configurado: os e-mails saem de verdade.</summary>
     Ligado
 }
 
 /// <summary>O resultado de um e-mail de teste, com a frase pronta para a tela.</summary>
 /// <param name="Frase">O que aconteceu e o que fazer, em português de clínica.</param>
-/// <param name="IdentificadorNoProvedor">Id do Resend (ou do arquivo, no modo Arquivo), para conferir no painel do provedor.</param>
+/// <param name="IdentificadorNoProvedor">Identificador da mensagem no SMTP (ou do arquivo, no modo Arquivo), para conferir no servidor.</param>
 public sealed record TesteDeEmail(DesfechoExterno Desfecho, string Frase, DateTimeOffset Em, string? IdentificadorNoProvedor);
 
 /// <summary>O último teste gravado na trilha (pode ser de outro modo, se a configuração mudou depois).</summary>

@@ -5,7 +5,7 @@ namespace CDML.Infraestrutura.Cobranca;
 
 /// <summary>
 /// O modo do e-mail lido da mesma chave que as Integrações usam (Email:Modo, variável Email__Modo).
-/// "Arquivo" (homologação) não entrega ao paciente; Resend entrega; desligado não tenta nada (a régua já
+/// "Arquivo" (homologação) não entrega ao paciente; Smtp entrega; desligado não tenta nada (a régua já
 /// trata pelo IEnvioDeEmail.Configurado). Lido a cada consulta: trocar a configuração e reiniciar basta.
 /// </summary>
 public sealed class ModoDoEmailPelaConfiguracao(IConfiguration configuracao) : IModoDoEmail

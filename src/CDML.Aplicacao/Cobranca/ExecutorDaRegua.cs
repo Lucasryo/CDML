@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Cobranca.Portas;
+using CDML.Aplicacao.Email;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cobranca;
 
@@ -30,7 +31,8 @@ public sealed class ExecutorDaRegua(
     IEnvioDeEmail email,
     ICalendarioDeDiasUteis calendario,
     IRelogio relogio,
-    IModoDoEmail? modoDoEmail = null)
+    IModoDoEmail? modoDoEmail = null,
+    EnderecoPublicoDoSistema? enderecoPublico = null)
 {
     /// <summary>Modo Arquivo (homologação): o e-mail é gravado, não sai ao paciente.</summary>
     public bool SoEmArquivo => modoDoEmail is { EntregaDeVerdade: false };
@@ -165,9 +167,8 @@ public sealed class ExecutorDaRegua(
         RespostaDeEmail resposta;
         try
         {
-            resposta = await email.EnviarAsync(
-                new MensagemDeEmail(envio.Destino ?? string.Empty, envio.Assunto, envio.Html, envio.Texto, envio.ChaveDeIdempotencia),
-                ct);
+            var clinica = await dadosDaClinica.ObterAsync(ct);
+            resposta = await email.EnviarAsync(MensagemNaMoldura(envio.Destino, envio.Assunto, envio.Html, envio.Texto, envio.ChaveDeIdempotencia, clinica, ValorDoEnvio(envio), enderecoPublico?.Raiz), ct);
         }
 #pragma warning disable CA1031 // Qualquer falha do adaptador é "não sei": nunca "recusado", nunca repetido sozinho.
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -278,4 +279,30 @@ public sealed class ExecutorDaRegua(
         DesfechoExterno.NaoConfigurado => DesfechoDaTentativa.NaoConfigurado,
         _ => DesfechoDaTentativa.NaoSeSabe
     };
+
+    /// <summary>
+    /// O e-mail da régua (cobrança, lembrete) na moldura única: o texto continua vindo do modelo configurável; a moldura põe o
+    /// valor grande com o vencimento num cartão, o PIX do modelo numa caixa própria, o título e o rodapé da clínica.
+    /// </summary>
+    public static MensagemDeEmail MensagemNaMoldura(string? destino, string assunto, string html, string texto, string chave,
+        DadosDaClinicaParaCobranca? clinica, ValorEmDestaque? valor = null, string? enderecoPublico = null)
+    {
+        var corpo = MolduraDoEmail.Embrulhar(assunto, html, texto,
+            new RodapeDoEmail(clinica?.Nome, clinica?.Telefone, clinica?.Endereco, enderecoPublico), TipoDeEmail.Cobranca, valor);
+        return new MensagemDeEmail(destino ?? string.Empty, assunto, corpo.Html, corpo.Texto, chave);
+    }
+
+    /// <summary>O valor do envio e o vencimento mais antigo das parcelas: "Vence em …" ou "Venceu em …".</summary>
+    public static ValorEmDestaque? ValorDoEnvio(EnvioDeCobranca envio)
+    {
+        ArgumentNullException.ThrowIfNull(envio);
+        if (envio.Valor <= 0 || envio.Itens.Count == 0)
+        {
+            return null;
+        }
+
+        var primeira = envio.Itens.OrderBy(i => i.Vencimento).First();
+        var data = primeira.Vencimento.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        return new ValorEmDestaque(envio.Valor, primeira.DiasEmAtraso > 0 ? $"Venceu em {data}" : $"Vence em {data}");
+    }
 }

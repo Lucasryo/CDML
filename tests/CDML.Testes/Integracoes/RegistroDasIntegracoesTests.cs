@@ -38,16 +38,12 @@ public class RegistroDasIntegracoesTests
     [Fact]
     public void Clientes_http_nomeados_tem_endereco_e_tempo_limite()
     {
-        using var provedor = Montar(new() { ["Cnpj:TempoLimiteEmSegundos"] = "3", ["Email:Resend:TempoLimiteEmSegundos"] = "10" });
+        using var provedor = Montar(new() { ["Cnpj:TempoLimiteEmSegundos"] = "3" });
         var fabrica = provedor.GetRequiredService<IHttpClientFactory>();
 
         var cnpj = fabrica.CreateClient(ConsultaDeCnpjBrasilApi.NomeDoCliente);
         cnpj.BaseAddress.Should().Be(new Uri("https://brasilapi.com.br/"));
         cnpj.Timeout.Should().Be(TimeSpan.FromSeconds(8));
-
-        var resend = fabrica.CreateClient(EmailPeloResend.NomeDoCliente);
-        resend.BaseAddress.Should().Be(new Uri("https://api.resend.com/"));
-        resend.Timeout.Should().Be(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
