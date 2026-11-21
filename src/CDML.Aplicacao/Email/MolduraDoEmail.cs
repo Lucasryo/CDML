@@ -339,7 +339,7 @@ public static partial class MolduraDoEmail
                ".cdml-cartao{border-color:#33373C!important}.cdml-campo{background:#26292D!important;border-color:#4A4F55!important;color:#E6E8EA!important}" +
                ".cdml-pix,.cdml-seguranca{background:#26292D!important}.cdml-rodape{border-color:#33373C!important}" +
                ".cdml-logo-claro{display:none!important}.cdml-logo-escuro{display:block!important;height:24px!important;max-height:none!important;margin:0 auto 12px!important}" +
-               ".cdml-modelo [style*=background]{background:#26292D!important}.cdml-modelo [style*=color],.cdml-modelo [style*=background]{color:#E6E8EA!important}" +
+               ".cdml-modelo [style*=background]:not(.cdml-pix){background:#26292D!important}.cdml-modelo [style*=color]:not(.cdml-acao):not(.cdml-suave),.cdml-modelo [style*=background]{color:#E6E8EA!important}.cdml-modelo .cdml-suave{color:#A6ABB1!important}" +
                ".cdml-suave a{color:#3DB8E3!important}}" +
                "[data-ogsc] .cdml-texto{color:#E6E8EA!important}[data-ogsc] .cdml-suave{color:#A6ABB1!important}[data-ogsc] .cdml-acao{color:#3DB8E3!important}" +
                "[data-ogsc] .cdml-campo{background:#26292D!important;color:#E6E8EA!important}" +
