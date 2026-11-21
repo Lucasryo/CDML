@@ -159,4 +159,10 @@ public interface IServicoDoWhatsApp
 
     /// <summary>"Avisar" / "Lembrar de novo" da Rodada do dia: a confirmação deste horário agora, à mão (um lembrete no máximo).</summary>
     Task<Resultado<OfertaFeita>> AvisarAgoraAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Regras da Meta (opt-in): o paciente disse à recepção que aceita mensagens pelo WhatsApp. Grava o consentimento com a data, quem
+    /// registrou e a origem (obrigatória), sem mexer nos outros canais. Atalho da Rodada do dia para os pacientes antigos.
+    /// </summary>
+    Task<Resultado> RegistrarConsentimentoAsync(Guid pacienteId, string? origem, CancellationToken ct = default);
 }

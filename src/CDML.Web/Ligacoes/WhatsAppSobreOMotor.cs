@@ -16,6 +16,9 @@ public sealed class WhatsAppSobreOMotor(IServicoDoWhatsApp servico) : IWhatsAppN
 
     public Task<EstadoDoWhatsApp> EstadoAsync(CancellationToken ct = default) => servico.EstadoAsync(ct);
 
+    public async Task<ResultadoDaAcao> RegistrarConsentimentoAsync(Guid pacienteId, string? origem, CancellationToken ct = default) =>
+        Traducao.Acao(await servico.RegistrarConsentimentoAsync(pacienteId, origem, ct), "Consentimento registrado: o paciente pode receber pelo WhatsApp.");
+
     public async Task<ResultadoDaAcao> AvisarAgoraAsync(Guid agendamentoId, CancellationToken ct = default)
     {
         var r = await servico.AvisarAgoraAsync(agendamentoId, ct);
