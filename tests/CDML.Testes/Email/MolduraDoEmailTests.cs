@@ -124,5 +124,9 @@ public class MolduraDoEmailTests
         var c = VerificacaoDoEmail.CorpoDoTeste("Renata Gestora", "21/11/2026 às 10:00");
         c.Html.Should().Contain("O e-mail está funcionando").And.Contain("Renata Gestora").And.Contain(MolduraDoEmail.AvisoAutomatico);
         c.Texto.Should().Contain("pedido por Renata Gestora em 21/11/2026 às 10:00");
+
+        // Com o endereço público, o teste mostra o logo da clínica, do próprio domínio, como os outros e-mails.
+        var comLogo = VerificacaoDoEmail.CorpoDoTeste("Renata Gestora", "21/11/2026 às 10:00", "https://sistema.clinica.exemplo");
+        comLogo.Html.Should().Contain("https://sistema.clinica.exemplo/email/");
     }
 }

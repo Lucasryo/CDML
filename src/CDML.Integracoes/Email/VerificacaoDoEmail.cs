@@ -23,7 +23,8 @@ public sealed class VerificacaoDoEmail(
     IUsuarioAtual usuario,
     IRelogio relogio,
     IEnvioDeEmail envio,
-    IOptions<OpcoesDeEmail> opcoes)
+    IOptions<OpcoesDeEmail> opcoes,
+    CDML.Aplicacao.Email.EnderecoPublicoDoSistema? enderecoPublico = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), IVerificacaoDoEmail
 {
     /// <summary>Prefixo da ação na trilha; o sufixo é o desfecho ("email.teste.sucesso"…).</summary>
@@ -152,19 +153,19 @@ public sealed class VerificacaoDoEmail(
     };
 
     /// <summary>O corpo do e-mail de teste, na moldura única (MolduraDoEmail), como todo e-mail do sistema.</summary>
-    internal static CDML.Aplicacao.Email.CorpoDoEmail CorpoDoTeste(string quem, string quando) =>
+    internal static CDML.Aplicacao.Email.CorpoDoEmail CorpoDoTeste(string quem, string quando, string? enderecoPublico = null) =>
         CDML.Aplicacao.Email.MolduraDoEmail.Montar(
             new CDML.Aplicacao.Email.EmailNaMoldura("O e-mail está funcionando",
                 [$"Este é o e-mail de teste pedido por {quem} em {quando} (horário de Brasília). Chegou: o envio está ligado."],
                 Tipo: CDML.Aplicacao.Email.TipoDeEmail.Teste,
                 PreCabecalho: "Teste do envio de e-mail do sistema da clínica."),
-            CDML.Aplicacao.Email.RodapeDoEmail.Vazio);
+            new CDML.Aplicacao.Email.RodapeDoEmail(null, null, null, enderecoPublico));
 
     private MensagemDeEmail Mensagem(string para, DateTimeOffset em)
     {
         var quando = em.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy 'às' HH:mm", CultureInfo.InvariantCulture);
         var quem = Autor.Nome;
-        var corpo = CorpoDoTeste(quem, quando);
+        var corpo = CorpoDoTeste(quem, quando, enderecoPublico?.Raiz);
         var html = corpo.Html;
         var texto = corpo.Texto;
         var minuto = em.UtcDateTime.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
