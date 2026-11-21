@@ -28,7 +28,7 @@ public sealed class ServicoDeEntrada(
     /// conta nem quando a senha estava certa durante o bloqueio. Ela já diz o que fazer se a pessoa errou várias vezes.
     /// </summary>
     public const string FraseDeRecusa =
-        "E-mail ou senha não conferem. Confira e tente de novo. Depois de 5 tentativas erradas, a entrada espera 15 minutos (ou o gestor desbloqueia).";
+        "E-mail ou senha não conferem. Confira e tente de novo. Depois de 5 tentativas erradas, a entrada espera 5 minutos (ou o gestor desbloqueia).";
     public const string FraseDeCodigoErrado = "O código não confere. Ele muda a cada 30 segundos: use o que aparece agora no aplicativo.";
     public const string FraseDeCodigoDeRecuperacaoErrado = "Esse código de recuperação não confere ou já foi usado.";
     public const string FraseDeContaInativa = "Este acesso está desativado. Fale com o gestor da clínica.";

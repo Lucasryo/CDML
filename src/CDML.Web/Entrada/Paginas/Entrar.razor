@@ -5,15 +5,20 @@
 @inherits PaginaDaEntrada
 @inject ServicoDeEntrada Entrada
 @inject ComputadorConfiavel Confiavel
+@inject CDML.Aplicacao.Acesso.PoliticaDaEntrada Politica
 
 <PageTitle>Entrar · CDML</PageTitle>
 
 <form method="post" @formname="entrar" @onsubmit="EnviarAsync" class="entrar__caixa" aria-label="Entrar" novalidate>
     <AntiforgeryToken />
-    <MarcaDaEntrada Passo="1" />
+    @* Com o segundo fator desligado pela clínica (dono, 20/11), a entrada é só e-mail e senha: sem o indicador de passos. *@
+    @if (Politica.SegundoFator)
+    {
+        <MarcaDaEntrada Passo="1" />
+    }
     <div>
         <h1>Entrar</h1>
-        <p class="suave">Passo 1 de 2: e-mail e senha.</p>
+        <p class="suave">@(Politica.SegundoFator ? "Passo 1 de 2: e-mail e senha." : "Entre com o seu e-mail e senha.")</p>
     </div>
 
     <AvisoDaEntrada Texto="@_aviso" Tom="@_tomDoAviso" />
@@ -32,7 +37,10 @@
         <a href="/entrar/esqueci" data-enhance-nav="false">Esqueci a senha</a>
     </div>
     <button type="submit" class="botao botao--principal botao--toque botao--largo">Continuar</button>
-    <p class="t-12 suave">O segundo fator é obrigatório para todos os usuários.</p>
+    @if (Politica.SegundoFator)
+    {
+        <p class="t-12 suave">O segundo fator é obrigatório para todos os usuários.</p>
+    }
 </form>
 
 @code {

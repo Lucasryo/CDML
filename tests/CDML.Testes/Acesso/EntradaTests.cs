@@ -106,7 +106,7 @@ public class EntradaTests
     }
 
     [FatoComPostgres]
-    public async Task Cinco_senhas_erradas_bloqueiam_por_15_minutos_mesmo_com_a_senha_certa_depois()
+    public async Task Cinco_senhas_erradas_bloqueiam_por_5_minutos_mesmo_com_a_senha_certa_depois()
     {
         await using var ambiente = await AmbienteDeAcesso.CriarAsync();
         var (_, _, senha) = await ambiente.GestorProntoAsync();
@@ -123,7 +123,7 @@ public class EntradaTests
         bloqueado.Etapa.Should().Be(EtapaDaEntrada.Recusada, "bloqueado não entra nem com a senha certa");
         bloqueado.Frase.Should().Be(ServicoDeEntrada.FraseDeRecusa, "nem a senha certa muda a frase durante o bloqueio");
 
-        ambiente.Relogio.Avancar(TimeSpan.FromMinutes(15));
+        ambiente.Relogio.Avancar(TimeSpan.FromMinutes(5));
         (await ambiente.EntradaAsync(e => e.ConferirSenhaAsync(Gestor, senha, "teste"))).Etapa.Should().Be(EtapaDaEntrada.PedirCodigo);
         (await ambiente.TrilhaAsync()).Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.ContaBloqueada)
             .Which.Detalhe.Should().Contain("5 tentativas");

@@ -8,7 +8,7 @@ namespace CDML.Dominio.Acesso;
 public sealed class Usuario
 {
     public const int TentativasAntesDoBloqueio = 5;
-    public static readonly TimeSpan DuracaoDoBloqueio = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan DuracaoDoBloqueio = TimeSpan.FromMinutes(5);   // dono, 20/11/2026: 5 minutos
 
     private Usuario() { }
 
@@ -71,7 +71,7 @@ public sealed class Usuario
 
     public bool EstaBloqueado(DateTimeOffset agora) => BloqueadoAte is { } ate && ate > agora;
 
-    /// <summary>Conta uma senha ou código errado. Na quinta seguida, bloqueia por 15 minutos. Devolve verdadeiro se bloqueou agora.</summary>
+    /// <summary>Conta uma senha ou código errado. Na quinta seguida, bloqueia por 5 minutos. Devolve verdadeiro se bloqueou agora.</summary>
     public bool RegistrarFalha(DateTimeOffset agora)
     {
         FalhasSeguidas++;
