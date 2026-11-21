@@ -341,8 +341,8 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
         foreach (var (id, p) in pedidos)
         {
             selos[id] = p.Pedido == RespostaDoPaciente.PediuCancelar
-                ? new SeloDoWhatsApp("Pediu para cancelar", "atencao", "Pelo WhatsApp: cancele o horário ou fale com o paciente", p.PedidoId)
-                : new SeloDoWhatsApp("Pediu para remarcar", "atencao", "Pelo WhatsApp: remarque ou fale com o paciente", p.PedidoId);
+                ? new SeloDoWhatsApp("Pediu para cancelar", "atencao", "Pelo WhatsApp: cancele o horário ou fale com o paciente", p.PedidoId, "Pediu para cancelar", "atencao")
+                : new SeloDoWhatsApp("Pediu para remarcar", "atencao", "Pelo WhatsApp: remarque ou fale com o paciente", p.PedidoId, "Pediu para remarcar", "atencao");
         }
 
         return selos;
@@ -516,25 +516,31 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
         ArgumentNullException.ThrowIfNull(m);
         return m.Resposta switch
         {
-            RespostaDoPaciente.Confirmou => new("Confirmado pelo WhatsApp", "sucesso", m.RespondidaEm is { } em ? $"O paciente tocou em \"Confirmo\" ({em:dd/MM HH\\:mm})" : null),
+            RespostaDoPaciente.Confirmou => new("Confirmado pelo WhatsApp", "sucesso", m.RespondidaEm is { } em ? $"O paciente tocou em \"Confirmo\" ({em:dd/MM HH\\:mm})" : null,
+                Marca: "Confirmou", TomDaMarca: "sucesso"),
             // O pedido aberto vira selo em SelosAsync; aqui, o pedido que a secretária já resolveu (mantido): diz o que houve.
             RespostaDoPaciente.PediuRemarcar or RespostaDoPaciente.PediuCancelar => DaSituacao(m) with
             {
                 Tom = string.Empty,
                 Apoio = m.Resposta == RespostaDoPaciente.PediuCancelar ? "Pediu para cancelar; a recepção já resolveu" : "Pediu para remarcar; a recepção já resolveu",
+                // Resolvido: o cartão não marca mais nada (o horário já mostra o que a recepção fez).
+                Marca = null,
+                TomDaMarca = string.Empty,
             },
             _ => DaSituacao(m),
         };
     }
 
+    private const string Aguardando = "Aguardando confirmação";
+
     private static SeloDoWhatsApp DaSituacao(MensagemDeWhatsApp m) => m.Situacao switch
     {
-        SituacaoDaMensagem.Preparada => new("WhatsApp enviando", "info", null),
-        SituacaoDaMensagem.Enviada => new("WhatsApp enviado", string.Empty, "A Meta aceitou; ainda não chegou ao celular"),
-        SituacaoDaMensagem.Entregue => new("WhatsApp entregue", string.Empty, "Chegou ao celular; sem resposta ainda"),
-        SituacaoDaMensagem.Lida => new("WhatsApp lido", "info", "Lido; sem resposta ainda"),
-        SituacaoDaMensagem.Falhou => new("WhatsApp não enviado", "erro", m.Motivo),
-        SituacaoDaMensagem.SemConfirmacao => new("WhatsApp sem confirmação", "atencao", "Pode ter saído; o sistema não reenvia sozinho"),
+        SituacaoDaMensagem.Preparada => new("WhatsApp enviando", "info", null, Marca: Aguardando),
+        SituacaoDaMensagem.Enviada => new("WhatsApp enviado", string.Empty, "A Meta aceitou; ainda não chegou ao celular", Marca: Aguardando),
+        SituacaoDaMensagem.Entregue => new("WhatsApp entregue", string.Empty, "Chegou ao celular; sem resposta ainda", Marca: Aguardando),
+        SituacaoDaMensagem.Lida => new("WhatsApp lido", "info", "Lido; sem resposta ainda", Marca: Aguardando),
+        SituacaoDaMensagem.Falhou => new("WhatsApp não enviado", "erro", m.Motivo, Marca: "Não recebeu", TomDaMarca: "erro"),
+        SituacaoDaMensagem.SemConfirmacao => new("WhatsApp sem confirmação", "atencao", "Pode ter saído; o sistema não reenvia sozinho", Marca: "Envio incerto", TomDaMarca: "atencao"),
         _ => new("WhatsApp só em arquivo", string.Empty, "Homologação: nada foi enviado ao paciente"),
     };
 

@@ -10,6 +10,7 @@
 @inject IEspecialidadesNaTela Especialidades
 @inject IPacientesNaTela Pacientes
 @inject IWhatsAppNaTela WhatsApp
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -62,6 +63,11 @@
     <BarraDeFiltros @ref="_barra" Id="ag" Rotulo="Filtros da agenda" RotuloDaBusca="Paciente" Definicoes="DefinicoesDaVisao()" Estado="_filtros" EstadoChanged="FiltrarAsync"
                     Encontrados="ContagemDaVisao().Encontrados" Total="ContagemDaVisao().Total" Unidade="@(_visao == "espera" ? "pedidos" : "horários")"
                     UnidadeNoSingular="@(_visao == "espera" ? "pedido" : "horário")" />
+}
+
+@if (_marcas.Falhou && _visao != "espera")
+{
+    <p class="t-12 suave" role="status" data-whatsapp-falhou>WhatsApp: não consegui ler as confirmações dos horários. Abra o horário para ver.</p>
 }
 
 @switch (_visao)
@@ -640,7 +646,8 @@
     private QuemCombina? _vagaAberta;
     private ResultadoDaAcao? _rForm, _rCancelar, _rGrade, _rBloqueio, _rContato, _rEspera, _rRetirar;
     private Guid? _resolvido, _resolvidoNaEspera;
-    private IReadOnlyDictionary<Guid, CDML.Aplicacao.Recepcao.WhatsApp.PedidoAbertoDoHorario> _pedidosAbertos = new Dictionary<Guid, CDML.Aplicacao.Recepcao.WhatsApp.PedidoAbertoDoHorario>();
+    /// <summary>O estado do WhatsApp de cada horário visível, lido em lote (uma chamada por carga da grade ou da lista).</summary>
+    private readonly MarcasDoWhatsApp _marcas = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -745,25 +752,11 @@
     }
 
     /// <summary>
-    /// Os pedidos dos pacientes ainda abertos (remarcar, cancelar pelo WhatsApp), para o bloco mostrar até a secretária agir. Sem a
-    /// leitura, o bloco fica sem a marca e o pop-out (o selo) diz que não leu: a grade não some por isso.
+    /// O estado do WhatsApp dos horários da grade (confirmou, pediu para remarcar ou cancelar, aguardando, não recebeu), numa
+    /// leitura só (SelosAsync com os ids visíveis). Sem a leitura, o bloco fica sem a marca e a tela diz que não leu.
     /// </summary>
-    private async Task LerPedidosAsync(GradeDaAgenda? grade)
-    {
-        _pedidosAbertos = new Dictionary<Guid, CDML.Aplicacao.Recepcao.WhatsApp.PedidoAbertoDoHorario>();
-        if (grade is null) return;
-        try { _pedidosAbertos = await WhatsApp.PedidosAbertosAsync(grade.Colunas.SelectMany(c => c.Blocos).Select(b => b.Agendamento.AgendamentoId).ToList()); }
-#pragma warning disable CA1031 // a marca do pedido é um detalhe; a grade continua
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: pedidos dos pacientes não lidos"); }
-#pragma warning restore CA1031
-    }
-
-    private static string? PedidoNoBloco(CDML.Aplicacao.Recepcao.WhatsApp.PedidoAbertoDoHorario? p) => p?.Pedido switch
-    {
-        null => null,
-        RespostaDoPaciente.PediuCancelar => "Pediu para cancelar",
-        _ => "Pediu para remarcar",
-    };
+    private Task LerPedidosAsync(GradeDaAgenda? grade) =>
+        _marcas.LerAsync(WhatsApp, Recursos, grade?.Colunas.SelectMany(c => c.Blocos).Select(b => b.Agendamento.AgendamentoId) ?? [], Log);
 
     // A lista de espera e o que pede ação guardam a contagem do filtro ("3 de 8") junto com a leitura.
     private Task LerAEsperaAsync(Action<Exception>? aoFalhar = null)
@@ -784,6 +777,7 @@
         {
             var r = await Servico.PedemAcaoAsync(filtro, ct);
             _contagemDoQuePedeAcao = (r.Encontrados, r.Total);
+            await _marcas.LerAsync(WhatsApp, Recursos, r.Itens.Select(a => a.AgendamentoId), Log, ct);
             return r.Itens;
         }, null, () => Relogio.Agora, aoFalhar);
     }
@@ -1019,6 +1013,11 @@
             <span><i class="legenda-da-agenda__encaixe" aria-hidden="true"></i>Encaixe</span>
             <span><i class="legenda-da-agenda__espera" aria-hidden="true"></i>Vaga que combina com a lista de espera</span>
             <span><i class="legenda-da-agenda__pedido" aria-hidden="true"></i>O paciente pediu para remarcar ou cancelar</span>
+            @if (_marcas.Ligado)
+            {
+                <span data-legenda-whatsapp><span class="marca-wa marca-wa--sucesso" aria-hidden="true"><Icone Nome="check" /></span>Confirmou pelo WhatsApp</span>
+                <span><span class="marca-wa marca-wa--neutra" aria-hidden="true"><span class="marca-wa__ponto"></span></span>Aguardando a resposta</span>
+            }
         </p>
     };
 
@@ -1053,20 +1052,24 @@
         var a = b.Agendamento;
         var chave = $"ag:{a.AgendamentoId}";
         var minutos = (int)(a.Fim.ToTimeSpan() - a.Inicio.ToTimeSpan()).TotalMinutes;
-        var pedido = PedidoNoBloco(_pedidosAbertos.GetValueOrDefault(a.AgendamentoId));
-        var resumo = $"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}–{RotulosDaRecepcao.Hora(a.Fim)}, {RotulosDaRecepcao.De(a.Situacao)}, {b.Tipo}{(pedido is null ? string.Empty : $" · {pedido}")}{(RotulosDaRecepcao.Pagamento(a) is { } pgr ? $", {pgr.Texto}" : string.Empty)}";
+        var selo = _marcas.Do(a.AgendamentoId);
+        var agendado = a.Situacao == SituacaoDoAgendamento.Agendado;
+        var marca = MarcaDoWhatsApp.De(selo, soLeitura: false, agendado);
+        var pedido = selo?.PedidoId is not null ? selo.Marca : null;
+        var resumo = $"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}–{RotulosDaRecepcao.Hora(a.Fim)}, {RotulosDaRecepcao.De(a.Situacao)}, {b.Tipo}{(marca is { } mk ? $" · WhatsApp: {mk.Texto}" : string.Empty)}{(RotulosDaRecepcao.Pagamento(a) is { } pgr ? $", {pgr.Texto}" : string.Empty)}";
         <DetalheNoLugar Classe="bloco-lugar" ClasseDoGatilho="bloco" Aberto="_aberto == chave" AoAlternar="() => AlternarBlocoAsync(chave, a.AgendamentoId)" Chave="@a.AgendamentoId.ToString()"
                         Lado="@LadoDoPopout(a.Inicio, a.ProfissionalId, a.Data)" Rotulo="@($"{a.Paciente}, {RotulosDaRecepcao.Hora(a.Inicio)}")" RotuloDoGatilho="@($"{resumo}: ver as ações")"
                         data-situacao="@RotulosDaRecepcao.Chave(a.Situacao)" data-agendamento="@a.AgendamentoId" data-pedido="@pedido">
             <Gatilho>
                 <Dica Texto="@resumo" Classe="bloco__dica">
-                    <span class="bloco__linha"><span class="bloco__hora num">@RotulosDaRecepcao.Hora(a.Inicio)</span><span class="bloco__nome">@a.Paciente</span></span>
+                    <span class="bloco__linha"><span class="bloco__hora num">@RotulosDaRecepcao.Hora(a.Inicio)</span><span class="bloco__nome">@a.Paciente</span><MarcaDoWhatsApp Estado="selo" Ponto="true" AindaAgendado="agendado" /></span>
                     @* Dono, 20/11: pago ou a receber, à vista no bloco, sem abrir. No bloco de 30 min o selo ocupa a linha de apoio (a
                        situação e o tipo seguem no pop-out e na dica); de 45 min para cima, os dois. *@
-                    @{ var pgb = minutos >= 30 ? RotulosDaRecepcao.Pagamento(a) : null; }
+                    @* Dono, 21/11: o pedido aberto do paciente (WhatsApp) é mais urgente que o pagamento: no bloco de 30 min ele fica com a linha. *@
+                    @{ var pgb = minutos >= 30 && (pedido is null || minutos >= 45) ? RotulosDaRecepcao.Pagamento(a) : null; }
                     @if (minutos >= 30 && (pgb is null || minutos >= 45))
                     {
-                        <span class="bloco__apoio">@if (pedido is not null) {<span class="bloco__pedido">@pedido · </span>}@RotulosDaRecepcao.De(a.Situacao) · @b.Tipo@(a.Encaixe ? " · encaixe" : string.Empty)@(b.Sessao is { } s ? $" · {s}" : string.Empty)</span>
+                        <span class="bloco__apoio">@if (marca is { } mt) {<span class="bloco__marca bloco__marca--@(string.IsNullOrEmpty(mt.Tom) ? "neutra" : mt.Tom)" data-marca-no-apoio>@mt.Texto · </span>}@RotulosDaRecepcao.De(a.Situacao) · @b.Tipo@(a.Encaixe ? " · encaixe" : string.Empty)@(b.Sessao is { } s ? $" · {s}" : string.Empty)</span>
                     }
                     @if (pgb is { } pg) {<span class="bloco__pagamento" data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
                 </Dica>
@@ -1422,7 +1425,7 @@
                         <td class="num">@RotulosDaRecepcao.DiaDaSemana(a.Data) · @RotulosDaRecepcao.Hora(a.Inicio)</td>
                         <td class="col-folga"><Celula Sub="@(a.Telefone ?? "sem telefone")"><span class="forte">@a.Paciente</span></Celula></td>
                         <td>@a.Profissional</td>
-                        <td>@if (a.AvisoDeCarteirinha is not null) {<Selo Texto="Carteirinha" Tipo="atencao" />} @if (a.Situacao == SituacaoDoAgendamento.Agendado) {<Selo Texto="Confirmar" Tipo="" />}</td>
+                        <td><span class="linha linha--quebra g-4">@if (a.AvisoDeCarteirinha is not null) {<Selo Texto="Carteirinha" Tipo="atencao" />} @if (a.Situacao == SituacaoDoAgendamento.Agendado) {<Selo Texto="Confirmar" Tipo="" />}<MarcaDoWhatsApp Estado="_marcas.Do(a.AgendamentoId)" AindaAgendado="a.Situacao == SituacaoDoAgendamento.Agendado" /></span></td>
                     </Linha>
                     <Detalhe Context="a">
                         <dl class="dados">

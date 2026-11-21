@@ -12,6 +12,8 @@
 @inject Notificacoes Notificacoes
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<MinhaAgenda> Log
+@inject IWhatsAppNaTela WhatsApp
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* A "Minha agenda" do profissional (v6, só leitura): os números do dia, as abas Hoje e Semana, e a lista dos pacientes com a
    barra de passos — quem já chegou aparece "na recepção", com a espera. O profissional é o ligado ao usuário logado (na grade
    da agenda); nada de outro profissional, nada da recepção, nenhum valor. As ações são "Atender" quem já chegou (abre o
@@ -59,13 +61,14 @@
             <EstadoVazio Titulo="@(_aba == "hoje" ? "Nenhum paciente hoje" : "Nenhum paciente nos próximos 7 dias")" Texto="Os pacientes aparecem aqui assim que a recepção marca o horário com você." />
             break;
         }
+        @if (_marcas.Falhou) {<p class="t-12 suave" role="status" data-whatsapp-falhou>WhatsApp: não consegui ler as confirmações.</p>}
         <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Legenda="Seus pacientes, pelo horário" AtributosDaLinha="AtributosDa">
             <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Etapa</th><th scope="col">Situação</th>@if (PodeChamar || PodeAtender) {<th scope="col"><span class="so-leitor">Ações</span></th>}</Cabecalho>
             <Linha Context="a">
                 <td class="num">@(_aba == "semana" ? $"{RotulosDaRecepcao.DiaDaSemana(a.Data)} · " : null)@RotulosDaRecepcao.Hora(a.Inicio)</td>
                 <td class="col-folga"><Celula Sub="@($"{(minha.Todos ? a.Profissional + " · " : null)}{RotulosDaRecepcao.Tipo(a.Tipo)} · {RotulosDaRecepcao.Pagador(a)}")"><span class="forte">@a.Paciente</span></Celula></td>
                 <td><span class="etapa-na-linha"><Passos Feitos="a.Passos" /><span class="t-12 suave">@RotulosDaRecepcao.Etapa(a, Relogio.Agora)</span></span></td>
-                <td><span class="linha linha--quebra g-4"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" />@if (RotulosDaRecepcao.Pagamento(a) is { } pg) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}</span></td>
+                <td><span class="linha linha--quebra g-4"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" />@if (RotulosDaRecepcao.Pagamento(a) is { } pg) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}<MarcaDoWhatsApp Estado="_marcas.Do(a.AgendamentoId)" SoLeitura="true" /></span></td>
                 @if (PodeChamar || PodeAtender)
                 {
                     <td>@if (a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento && a.Data == minha.Hoje && minha.Eu == a.ProfissionalId)
@@ -112,8 +115,14 @@
         await CarregarAsync();
     }
 
-    private Task CarregarAsync() =>
-        _leitura.CarregarAsync(ct => Servico.MinhaAgendaAsync(Relogio.Hoje, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Minha agenda: não lida"));
+    /// <summary>O WhatsApp dos seus pacientes, só leitura (confirmou, pediu para remarcar ou cancelar): quem age é a recepção.</summary>
+    private readonly MarcasDoWhatsApp _marcas = new();
+
+    private async Task CarregarAsync()
+    {
+        await _leitura.CarregarAsync(ct => Servico.MinhaAgendaAsync(Relogio.Hoje, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Minha agenda: não lida"));
+        if (_leitura.Dado is { Ligado: true } d) await _marcas.LerAsync(WhatsApp, Recursos, d.Dias.SelectMany(x => x.Agendamentos).Select(a => a.AgendamentoId), Log);
+    }
 
     private static IReadOnlyDictionary<string, object> AtributosDa(AgendamentoNaTela a) =>
         new Dictionary<string, object> { ["data-situacao"] = RotulosDaRecepcao.Chave(a.Situacao) };
