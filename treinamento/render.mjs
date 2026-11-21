@@ -1,0 +1,92 @@
+// Renderiza um vídeo de treinamento (ou todos os do lote): node render.mjs <id> [<id> ...]
+// Lê capturas/<id>/manifesto.json e roteiros/*/<id>.json da raiz compartilhada (TREINAMENTO_RAIZ), gera renders/<id>.mp4
+// (1920x1080, 30 fps, H.264 CRF 20, sem áudio), renders/<id>.jpg (pôster), renders/<id>.vtt (legendas) e atualiza
+// renders/catalogo.json. Um vídeo por vez, concurrency 1 (máquina de 2 núcleos).
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { bundle } from '@remotion/bundler';
+import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
+import { ABERTURA, FPS, linhaDoTempo } from './src/tempo.js';
+
+const aqui = path.dirname(fileURLToPath(import.meta.url));
+const RAIZ = process.env.TREINAMENTO_RAIZ ?? '/var/lib/openbot/OpenBot/Shared/CDML/treinamento';
+const SAIDA = process.env.TREINAMENTO_SAIDA ?? path.join(RAIZ, 'renders');
+const NAVEGADOR = process.env.TREINAMENTO_NAVEGADOR || undefined; // opcional: um Chrome headless já instalado
+const publico = path.join(aqui, 'public');
+const wwwroot = path.join(aqui, '..', 'src', 'CDML.Web', 'wwwroot');
+
+function copiar(de, para) { fs.mkdirSync(path.dirname(para), { recursive: true }); fs.copyFileSync(de, para); }
+function roteiroDe(id) {
+  const base = path.join(RAIZ, 'roteiros');
+  for (const perfil of fs.existsSync(base) ? fs.readdirSync(base) : []) {
+    const f = path.join(base, perfil, `${id}.json`);
+    if (fs.existsSync(f)) return { ...JSON.parse(fs.readFileSync(f, 'utf8')), _perfil: perfil };
+  }
+  return {};
+}
+// Sem "proximo" no roteiro: o vídeo seguinte do mesmo perfil, pela ordem (o piloto fica de fora).
+function proximoDe(roteiro) {
+  if (roteiro.proximo) return roteiro.proximo;
+  if (!roteiro._perfil) return null;
+  const pasta = path.join(RAIZ, 'roteiros', roteiro._perfil);
+  const irmaos = fs.readdirSync(pasta).filter((a) => a.endsWith('.json') && !a.startsWith('piloto'))
+    .map((a) => JSON.parse(fs.readFileSync(path.join(pasta, a), 'utf8')))
+    .filter((r) => (r.ordem ?? 0) > (roteiro.ordem ?? 0)).sort((a, b) => a.ordem - b.ordem);
+  return irmaos[0]?.titulo ?? null;
+}
+const tempoVtt = (q) => { const s = q / FPS; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = (s % 60).toFixed(3).padStart(6, '0');
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${r}`; };
+
+const ids = process.argv.slice(2);
+if (ids.length === 0) { console.error('Uso: node render.mjs <id> [<id> ...]'); process.exit(2); }
+
+// Marca e fontes do próprio sistema (nada de fora).
+copiar(path.join(wwwroot, 'fontes', 'inter-var.woff2'), path.join(publico, 'fontes', 'inter-var.woff2'));
+copiar(path.join(wwwroot, 'fontes', 'plus-jakarta-sans-var.woff2'), path.join(publico, 'fontes', 'plus-jakarta-sans-var.woff2'));
+copiar(path.join(wwwroot, 'marca', 'lagomar-logo-grafite.png'), path.join(publico, 'marca', 'lagomar-logo-grafite.png'));
+
+// As capturas entram em public/ ANTES do bundle: o bundle copia public/ uma vez só (copiar depois dá 404 no render).
+for (const id of ids) {
+  const pastaCap = path.join(RAIZ, 'capturas', id);
+  const m = JSON.parse(fs.readFileSync(path.join(pastaCap, 'manifesto.json'), 'utf8'));
+  for (const p of m.passos) for (const img of [p.imagem, p.depois].filter(Boolean)) copiar(path.join(pastaCap, img), path.join(publico, 'capturas', id, img));
+}
+fs.mkdirSync(SAIDA, { recursive: true });
+const pacote = await bundle({ entryPoint: path.join(aqui, 'src', 'index.ts'), publicDir: publico });
+const catalogoArq = path.join(SAIDA, 'catalogo.json');
+const catalogo = fs.existsSync(catalogoArq) ? JSON.parse(fs.readFileSync(catalogoArq, 'utf8')) : [];
+
+for (const id of ids) {
+  const pastaCap = path.join(RAIZ, 'capturas', id);
+  const manifesto = JSON.parse(fs.readFileSync(path.join(pastaCap, 'manifesto.json'), 'utf8'));
+  const roteiro = roteiroDe(id);
+  const dados = {
+    id, titulo: roteiro.titulo ?? id, resumo: roteiro.resumo ?? '', categoria: roteiro.categoria ?? 'Treinamento', proximo: proximoDe(roteiro),
+    largura: manifesto.largura, altura: manifesto.altura, pasta: `capturas/${id}`, passos: manifesto.passos,
+  };
+  const inputProps = { dados };
+  const composicao = await selectComposition({ serveUrl: pacote, id: 'Treinamento', inputProps, browserExecutable: NAVEGADOR });
+  const mp4 = path.join(SAIDA, `${id}.mp4`);
+  console.log(`[${id}] ${composicao.durationInFrames} quadros (${(composicao.durationInFrames / FPS).toFixed(1)} s)`);
+  await renderMedia({ composition: composicao, serveUrl: pacote, codec: 'h264', crf: 20, muted: true, concurrency: 1, outputLocation: mp4,
+    inputProps, browserExecutable: NAVEGADOR, pixelFormat: 'yuv420p',
+    onProgress: ({ progress }) => { if (Math.round(progress * 100) % 10 === 0) process.stdout.write(`\r[${id}] ${Math.round(progress * 100)}%   `); } });
+  console.log('');
+  const { inicios, total } = linhaDoTempo(manifesto.passos);
+  // Pôster: o primeiro passo já com o destaque aceso.
+  await renderStill({ composition: composicao, serveUrl: pacote, output: path.join(SAIDA, `${id}.jpg`), frame: inicios[0] + 40, imageFormat: 'jpeg', jpegQuality: 88, inputProps, browserExecutable: NAVEGADOR });
+  // Legendas: o título na abertura, cada passo no seu tempo, o "Pronto!" no fim.
+  const linhas = ['WEBVTT', '', `1\n${tempoVtt(0)} --> ${tempoVtt(ABERTURA)}\n${dados.titulo}`];
+  manifesto.passos.forEach((p, k) => linhas.push('', `${k + 2}\n${tempoVtt(inicios[k])} --> ${tempoVtt(k + 1 < inicios.length ? inicios[k + 1] : total - 72)}\n${p.legenda}`));
+  linhas.push('', `${manifesto.passos.length + 2}\n${tempoVtt(total - 72)} --> ${tempoVtt(total)}\nPronto!${dados.proximo ? ` Próximo vídeo: ${dados.proximo}.` : ''}`);
+  fs.writeFileSync(path.join(SAIDA, `${id}.vtt`), linhas.join('\n') + '\n');
+  const item = { id, titulo: dados.titulo, resumo: dados.resumo, perfis: roteiro.perfis ?? [], categoria: dados.categoria, ordem: roteiro.ordem ?? 0,
+    duracaoEmSegundos: Math.round(total / FPS), video: `${id}.mp4`, poster: `${id}.jpg`, legendas: `${id}.vtt` };
+  if (id.startsWith('piloto')) { console.log(`[${id}] piloto: fora do catálogo`); continue; }
+  const i = catalogo.findIndex((c) => c.id === id);
+  if (i >= 0) catalogo[i] = item; else catalogo.push(item);
+  catalogo.sort((a, b) => a.id.localeCompare(b.id)); // perfil-NN-nome: por perfil e pela ordem
+  fs.writeFileSync(catalogoArq, JSON.stringify(catalogo, null, 2) + '\n');
+  console.log(`[${id}] pronto: ${mp4}`);
+}
