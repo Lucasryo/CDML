@@ -65,6 +65,11 @@
                 await EntradaEmAndamento.EncerrarAsync(Http);
                 _recusa = resultado.Frase;
                 break;
+            case EtapaDaEntrada.Concluida when resultado.Quem is { } quem:
+                // Sem o código do aplicativo (política da instalação, dono 20/11): a senha nova já abre a sessão.
+                await EntradaEmAndamento.AbrirSessaoAsync(Http, quem);
+                IrPara("/");
+                break;
             default:
                 await EntradaEmAndamento.MarcarAsync(Http, _pendente.UsuarioId, resultado.Etapa);
                 IrPara(EntradaEmAndamento.Rota(resultado.Etapa));

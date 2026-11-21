@@ -119,6 +119,51 @@ public sealed class TipoDeAtendimentoDaAgenda
         AlteradoPorNome = autor.Nome;
     }
 
+    /// <summary>
+    /// Onde o exame aparece no mapa do corpo (chave de <see cref="Consultorio.RegioesDoCorpo"/>; nula: fora do mapa). Cadastro da
+    /// clínica, não código: o eco liga ao coração, o Doppler às carótidas (dono, fase 2 do mapa, 20/11/2026).
+    /// </summary>
+    public string? RegiaoDoCorpo { get; private set; }
+
+    /// <summary>A medida em número que o exame dá, para a série no tempo ("FE", "Glicemia"). Nula: o exame é só texto.</summary>
+    public string? MedidaDaSerie { get; private set; }
+
+    public string? UnidadeDaSerie { get; private set; }
+
+    /// <summary>A linha de referência do gráfico (54 na FE, 99 na glicemia de jejum).</summary>
+    public decimal? ReferenciaDaSerie { get; private set; }
+
+    /// <summary>Verdadeiro: a referência é o mínimo (abaixo dela é alterado, como a FE); falso: é o máximo (acima é alterado).</summary>
+    public bool ReferenciaEhMinima { get; private set; }
+
+    public const int MedidaMaxima = 40;
+    public const int UnidadeMaxima = 16;
+
+    /// <summary>Liga o exame a uma região do mapa do corpo e, quando dá número, à série com a linha de referência.</summary>
+    public void DefinirNoMapa(string? regiao, string? medida, string? unidade, decimal? referencia, bool referenciaEhMinima, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        var erros = new List<ErroDeCampo>();
+        // "corpo": o exame sistêmico (glicemia, hemograma), que aparece no "Corpo inteiro" e não num órgão.
+        var chave = regiao?.Trim();
+        var r = string.IsNullOrEmpty(chave) ? null : chave == Consultorio.RegioesDoCorpo.Corpo ? chave : Consultorio.RegioesDoCorpo.Achar(chave)?.Chave;
+        if (!string.IsNullOrWhiteSpace(regiao) && r is null) erros.Add(new ErroDeCampo("regiaoDoCorpo", "Escolha uma região do mapa do corpo."));
+        var m = medida?.Trim();
+        var u = unidade?.Trim();
+        if (m is { Length: > MedidaMaxima }) erros.Add(new ErroDeCampo("medidaDaSerie", $"A medida tem até {MedidaMaxima} caracteres."));
+        if (u is { Length: > UnidadeMaxima }) erros.Add(new ErroDeCampo("unidadeDaSerie", $"A unidade tem até {UnidadeMaxima} caracteres."));
+        if (string.IsNullOrEmpty(m) && (referencia is not null || !string.IsNullOrEmpty(u))) erros.Add(new ErroDeCampo("medidaDaSerie", "Diga a medida (ex.: FE) antes da unidade e da referência."));
+        if (!string.IsNullOrEmpty(m) && r is null) erros.Add(new ErroDeCampo("regiaoDoCorpo", "A série aparece no órgão: escolha a região do corpo."));
+        if (erros.Count > 0) throw new RegrasVioladasException(erros);
+        RegiaoDoCorpo = r;
+        MedidaDaSerie = string.IsNullOrEmpty(m) ? null : m;
+        UnidadeDaSerie = string.IsNullOrEmpty(m) || string.IsNullOrEmpty(u) ? null : u;
+        ReferenciaDaSerie = string.IsNullOrEmpty(m) ? null : referencia;
+        ReferenciaEhMinima = !string.IsNullOrEmpty(m) && referencia is not null && referenciaEhMinima;
+        AlteradoEm = agora;
+        AlteradoPorNome = autor.Nome;
+    }
+
     /// <summary>A especialidade foi renomeada no cadastro: o tipo passa a guardar o nome novo (no mesmo salvamento da renomeação).</summary>
     public void RenomearEspecialidade(string novoNome) => Especialidade = novoNome;
 

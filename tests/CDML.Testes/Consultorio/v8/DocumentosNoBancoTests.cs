@@ -123,6 +123,37 @@ public class DocumentosNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Modelo_do_catalogo_vira_modelo_da_especialidade_na_primeira_ficha_e_a_ficha_guarda_os_campos()
+    {
+        // Fase 2 da nova evolução: a Dra. Ana (clínica geral) recebe o modelo da especialidade dela; troca para a Pediatria e grava.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var id = await AtendimentoAsync(c, 14);
+        var catalogo = CDML.Aplicacao.Consultorio.Modelos.CatalogoDeModelosDeEvolucao.Padrao;
+
+        var extras = (await Leituras(a).ExtrasAsync(id))!;
+        extras.Sugerido[UsoDoModeloDeFicha.Evolucao].Should().Be(catalogo.Da("Clínica geral")!.Id, "o modelo da especialidade dela vem escolhido");
+        extras.ModelosDe(UsoDoModeloDeFicha.Evolucao).Should().HaveCount(12);
+
+        var pediatria = catalogo.Da("Pediatria")!;
+        var r = await Atos(a).PreencherFichaAsync(id, pediatria.Id, new Dictionary<string, string?> { ["Peso"] = "18,2", ["Vacinas em dia?"] = "sim" });
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+
+        var gravados = await a.Banco().Set<ModeloDeFicha>().Where(m => m.Especialidade == "Pediatria").ToListAsync();
+        gravados.Should().ContainSingle().Which.Nome.Should().Be("Evolução · Pediatria");
+        var ficha = await a.Banco().Set<FichaPreenchida>().SingleAsync(f => f.AtendimentoId == id);
+        (ficha.Uso, ficha.ModeloNome, ficha.ModeloId).Should().Be((UsoDoModeloDeFicha.Evolucao, "Evolução · Pediatria", gravados[0].Id));
+        ficha.Respostas.Select(x => x.Rotulo).Should().Equal(pediatria.Campos.Select(x => x.Rotulo), "a ficha copia os campos como estavam");
+        ficha.Respostas.Single(x => x.Rotulo == "Peso").Valor.Should().Be("18,2");
+
+        // De novo pelo Id do catálogo: usa o modelo já gravado (um só por especialidade).
+        (await Atos(a).PreencherFichaAsync(id, pediatria.Id, new Dictionary<string, string?> { ["Peso"] = "18,4" })).Sucesso.Should().BeTrue();
+        (await a.Banco().Set<ModeloDeFicha>().CountAsync(m => m.Especialidade == "Pediatria")).Should().Be(1);
+        var depois = (await Leituras(a).ExtrasAsync(id))!;
+        depois.ModelosDe(UsoDoModeloDeFicha.Evolucao).Should().HaveCount(12, "o gravado toma o lugar do catálogo, sem repetir");
+    }
+
+    [FatoComBanco]
     public async Task Os_quatro_documentos_saem_do_atendimento_entram_no_historico_e_so_o_prontuario_le()
     {
         var c = await CenarioAsync();
@@ -224,7 +255,8 @@ public class DocumentosNoBancoTests
 
         var id = await AtendimentoAsync(c, 15);
         var extras = (await Leituras(a).ExtrasAsync(id))!;
-        extras.ModelosDeFicha.Select(m => m.Nome).Should().Equal(["Check-up adulto"], "o da especialidade serve; o da dermatologista, não");
+        extras.ModelosDeFicha.Where(m => !m.Nome.StartsWith("Evolução · ", StringComparison.Ordinal)).Select(m => m.Nome)
+            .Should().Equal(["Check-up adulto"], "o da especialidade serve; o da dermatologista, não (os 12 do catálogo de evolução ficam à parte)");
         extras.Sugerido[UsoDoModeloDeFicha.Anamnese].Should().Be(daEspecialidade.Valor);
 
         // O modelo dela passa na frente do da especialidade.

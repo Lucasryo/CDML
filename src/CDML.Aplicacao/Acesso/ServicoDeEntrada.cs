@@ -15,8 +15,11 @@ public sealed class ServicoDeEntrada(
     IProtecaoDeSegredos protecao,
     IRelogio relogio,
     IAvisoDeMudancaDeAcesso aviso,
-    IEnvioDeEmail email)
+    IEnvioDeEmail email,
+    PoliticaDaEntrada? politica = null)
 {
+    private readonly PoliticaDaEntrada _politica = politica ?? new PoliticaDaEntrada();
+
     /// <summary>Tudo se grava em UTC (o PostgreSQL recusa outro fuso); a hora de Brasília é só para mostrar.</summary>
     private DateTimeOffset Agora => relogio.Agora.ToUniversalTime();
 
@@ -83,6 +86,11 @@ public sealed class ServicoDeEntrada(
             return ResultadoDaEntrada.Recusa(FraseDeProvisoriaVencida);
         }
 
+        if (!_politica.SegundoFator && !usuario.SenhaEhProvisoria)
+        {
+            return await EntrarSemSegundoFatorAsync(usuario, "Senha (a clínica desligou o código do aplicativo).", origem, ct);
+        }
+
         await repositorio.SalvarAsync(ct);
         return new ResultadoDaEntrada(ProximaEtapa(usuario), usuario.Id);
     }
@@ -106,6 +114,11 @@ public sealed class ServicoDeEntrada(
         Registrar(usuario, TipoDeEventoDeAcesso.SenhaTrocada, "Senha provisória trocada na entrada.", origem);
         await repositorio.SalvarAsync(ct);
         aviso.Mudou(usuario.Id);
+        if (!_politica.SegundoFator)
+        {
+            return await EntrarSemSegundoFatorAsync(usuario, "Senha nova (a clínica desligou o código do aplicativo).", origem, ct);
+        }
+
         return new ResultadoDaEntrada(ProximaEtapa(usuario), usuario.Id);
     }
 
@@ -445,12 +458,20 @@ public sealed class ServicoDeEntrada(
     private static ResultadoDaEntrada Concluida(Usuario usuario) =>
         new(EtapaDaEntrada.Concluida, usuario.Id, Quem: new QuemEntrou(usuario.Id, usuario.Nome, usuario.Email, usuario.CarimboDeSeguranca));
 
+    private async Task<ResultadoDaEntrada> EntrarSemSegundoFatorAsync(Usuario usuario, string detalhe, string? origem, CancellationToken ct)
+    {
+        usuario.RegistrarEntrada(Agora);
+        Registrar(usuario, TipoDeEventoDeAcesso.Entrou, detalhe, origem);
+        await repositorio.SalvarAsync(ct);
+        return Concluida(usuario);
+    }
+
     /// <param name="revelarBloqueio">Falso no passo da senha: quem ainda não provou a senha recebe a frase única (FraseDeRecusa).</param>
     private async Task<ResultadoDaEntrada> FalhouAsync(Usuario usuario, TipoDeEventoDeAcesso tipo, string detalhe, string frase, string? origem, CancellationToken ct,
         bool revelarBloqueio = true)
     {
         var agora = Agora;
-        var bloqueou = usuario.RegistrarFalha(agora);
+        var bloqueou = _politica.LimiteDeTentativas && usuario.RegistrarFalha(agora);
         Registrar(usuario, tipo, detalhe, origem);
         if (bloqueou)
         {

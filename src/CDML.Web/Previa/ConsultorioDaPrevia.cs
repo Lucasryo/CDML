@@ -85,6 +85,63 @@ public sealed partial class ConsultorioDaPrevia
     internal sealed record Anexo(AnexoNaTela Dados, Guid PacienteId, byte[] Bytes);
 
     internal readonly ConcurrentDictionary<Guid, Registro> Atendimentos = new();
+
+    /// <summary>
+    /// Mapa do corpo, fase 2 (fictício): os exames do cadastro ligados ao mapa e, por paciente, os resultados lançados. Cada
+    /// paciente nasce com um eco (FE 58 → 61 → 64 %), um Doppler de carótidas e uma glicemia em série, e duas evoluções antigas
+    /// com exame por região, para os robôs e as capturas terem o que mostrar.
+    /// </summary>
+    internal static readonly IReadOnlyList<(ExameNoMapa Exame, decimal? Referencia, bool Minima)> ExamesDoMapa =
+    [
+        (new(new Guid("6b1f3a10-0000-4000-8000-00000000e001"), "Ecocardiograma", "coracao", "FE", "%"), 54m, true),
+        (new(new Guid("6b1f3a10-0000-4000-8000-00000000e002"), "Doppler de carótidas", "carotidas", null, null), null, false),
+        (new(new Guid("6b1f3a10-0000-4000-8000-00000000e003"), "Glicemia de jejum", "corpo", "Glicemia", "mg/dL"), 99m, false),
+        (new(new Guid("6b1f3a10-0000-4000-8000-00000000e004"), "Ultrassom de abdome", "figado", null, null), null, false),
+    ];
+
+    internal readonly ConcurrentDictionary<Guid, List<(Guid TipoId, ExameDaRegiao Exame)>> Resultados = new();
+
+    internal readonly ConcurrentDictionary<Guid, List<EvolucaoNoMapa>> EvolucoesAntigas = new();
+
+    internal List<(Guid TipoId, ExameDaRegiao Exame)> ResultadosDe(Guid pacienteId, DateOnly hoje) => Resultados.GetOrAdd(pacienteId, _ =>
+    {
+        ExameDaRegiao R(int i, string regiao, string nome, DateOnly d, decimal? v, string? u, string resumo, string autor) =>
+            new(Guid.NewGuid(), regiao, nome, d, autor, resumo, v, u, false);
+        var (eco, dop, gli, usg) = (ExamesDoMapa[0].Exame, ExamesDoMapa[1].Exame, ExamesDoMapa[2].Exame, ExamesDoMapa[3].Exame);
+        return
+        [
+            (eco.Id, R(0, "coracao", eco.Nome, hoje.AddMonths(-20), 58m, "%", "FE 58 %. Hipertrofia leve do VE.", "Dr. Paulo Nunes (fictício)")),
+            (eco.Id, R(1, "coracao", eco.Nome, hoje.AddMonths(-14), 61m, "%", "FE 61 %. Sem alteração segmentar.", "Dr. Paulo Nunes (fictício)")),
+            (eco.Id, R(2, "coracao", eco.Nome, hoje.AddMonths(-8), 64m, "%", "FE 64 %, normal. Valvas sem alteração.", "Dr. Paulo Nunes (fictício)")),
+            (dop.Id, R(3, "carotidas", dop.Nome, hoje.AddMonths(-3), null, null, "Placa à esquerda, menor que 50 %: acompanhar.", "Dra. Ana Prado (fictícia)")),
+            (gli.Id, R(4, "corpo", gli.Nome, hoje.AddMonths(-18), 104m, "mg/dL", "Glicemia de jejum 104 mg/dL.", "Laboratório fictício")),
+            (gli.Id, R(5, "corpo", gli.Nome, hoje.AddMonths(-12), 118m, "mg/dL", "Glicemia de jejum 118 mg/dL.", "Laboratório fictício")),
+            (gli.Id, R(6, "corpo", gli.Nome, hoje.AddMonths(-6), 131m, "mg/dL", "Glicemia de jejum 131 mg/dL.", "Laboratório fictício")),
+            (gli.Id, R(7, "corpo", gli.Nome, hoje.AddMonths(-1), 162m, "mg/dL", "Glicemia de jejum 162 mg/dL: acima da referência.", "Laboratório fictício")),
+            (usg.Id, R(8, "figado", usg.Nome, hoje.AddMonths(-10), null, null, "Esteatose hepática leve.", "Dra. Ana Prado (fictícia)")),
+        ];
+    });
+
+    internal List<EvolucaoNoMapa> EvolucoesDe(Guid pacienteId, DateTimeOffset agora) => EvolucoesAntigas.GetOrAdd(pacienteId, _ =>
+    {
+        AchadoPorRegiaoNaTela A(string chave, string achado, EstadoDaRegiao e, LadoDoCorpo? lado, DateTimeOffset em)
+        {
+            var r = RegioesDoCorpo.Achar(chave)!;
+            return new(Guid.NewGuid(), r.Chave, r.Nome, r.Ordem, achado, lado, e, null, "Dra. Lívia Moraes", em);
+        }
+
+        var d1 = agora.AddDays(-41);
+        var d2 = agora.AddDays(-90);
+        return
+        [
+            new(Guid.NewGuid(), d1, "Dra. Lívia Moraes", "Retorno de rotina",
+                [A("coracao", "Ritmo regular em 2 tempos, bulhas normofonéticas, sem sopros.", EstadoDaRegiao.SemAlteracao, null, d1),
+                 A("pulmoes", "Murmúrio vesicular presente, sem ruídos adventícios.", EstadoDaRegiao.SemAlteracao, LadoDoCorpo.Ambos, d1)]),
+            new(Guid.NewGuid(), d2, "Dra. Lívia Moraes", "Tontura ao levantar",
+                [A("carotidas", "Sopro carotídeo leve.", EstadoDaRegiao.Acompanhar, LadoDoCorpo.Esquerdo, d2),
+                 A("figado", "Fígado não palpável.", EstadoDaRegiao.SemAlteracao, null, d2)]),
+        ];
+    });
     internal readonly ConcurrentDictionary<Guid, Anexo> Anexos = new();
     internal readonly ConcurrentDictionary<Guid, ModeloDePrescricaoNaTela> Modelos = new();
     internal readonly ConcurrentDictionary<Guid, ResumoClinicoInformado> Resumos = new();
@@ -363,6 +420,42 @@ public sealed partial class ConsultorioDaPrevia
         }
 
         /// <summary>Como o núcleo (AchadoPorRegiao): uma por região, todos os erros de uma vez, e finalizado só por adendo.</summary>
+        public async Task<MapaDoPaciente?> MapaDoPacienteAsync(Guid atendimentoId, CancellationToken ct = default)
+        {
+            if (!await LeProntuarioAsync(ct) || !banco.Atendimentos.TryGetValue(atendimentoId, out var r)) return null;
+            var resultados = banco.ResultadosDe(r.PacienteId, relogio.Hoje);
+            List<(Guid TipoId, ExameDaRegiao Exame)> copia;
+            lock (resultados) copia = [.. resultados];
+            var tipos = ExamesDoMapa.ToDictionary(t => t.Exame.Id);
+            var series = copia.Where(x => x.Exame.Valor is not null && tipos[x.TipoId].Exame.Medida is not null).GroupBy(x => x.TipoId)
+                .Select(g =>
+                {
+                    var t = tipos[g.Key];
+                    return new SerieDaRegiao(t.Exame.Regiao, t.Exame.Nome, t.Exame.Medida!, t.Exame.Unidade, t.Referencia, t.Minima,
+                        g.OrderBy(x => x.Exame.Data).Select(x => new PontoDaSerie(x.Exame.Data, x.Exame.Valor!.Value)).ToList());
+                }).ToList();
+            return new MapaDoPaciente(MapaDoPacienteMontado.Ultimos(copia.Select(x => x.Exame)), series, banco.EvolucoesDe(r.PacienteId, relogio.Agora),
+                ExamesDoMapa.Select(t => t.Exame).ToList());
+        }
+
+        public Task<ResultadoDaAcao> RegistrarResultadoAsync(Guid atendimentoId, ResultadoInformado resultado, CancellationToken ct = default)
+        {
+            if (!banco.Atendimentos.TryGetValue(atendimentoId, out var r) || !Atende) return Task.FromResult(ResultadoDaAcao.Recusado("Atendimento não encontrado."));
+            var tipo = ExamesDoMapa.FirstOrDefault(t => t.Exame.Id == resultado.TipoDeExameId);
+            var erros = new Dictionary<string, string>();
+            if (tipo.Exame is null) erros["Exame"] = "Escolha o exame.";
+            if (resultado.RealizadoEm is not { } data) erros["RealizadoEm"] = "Diga a data do exame.";
+            else if (data > relogio.Hoje) erros["RealizadoEm"] = "A data do exame não pode ser depois de hoje.";
+            if (string.IsNullOrWhiteSpace(resultado.Resumo)) erros["Resumo"] = "Escreva a leitura do laudo (o resumo).";
+            if (resultado.Valor is not null && tipo.Exame?.Medida is null) erros["Valor"] = "Este exame não tem medida em número no cadastro.";
+            if (erros.Count > 0) return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", erros));
+            var e = new ExameDaRegiao(Guid.NewGuid(), tipo.Exame!.Regiao, tipo.Exame.Nome, resultado.RealizadoEm!.Value,
+                string.IsNullOrWhiteSpace(resultado.LaudadoPor) ? r.Profissional : resultado.LaudadoPor.Trim(), resultado.Resumo!.Trim(), resultado.Valor, tipo.Exame.Unidade, false);
+            var lista = banco.ResultadosDe(r.PacienteId, relogio.Hoje);
+            lock (lista) lista.Add((tipo.Exame.Id, e));
+            return Task.FromResult(ResultadoDaAcao.Feito("Resultado lançado", e.Id));
+        }
+
         public Task<ResultadoDaAcao> AvaliarRegiaoAsync(Guid atendimentoId, AvaliacaoDaRegiao avaliacao, CancellationToken ct = default)
         {
             if (!banco.Atendimentos.TryGetValue(atendimentoId, out var r) || !Atende) return Task.FromResult(ResultadoDaAcao.Recusado("Atendimento não encontrado."));

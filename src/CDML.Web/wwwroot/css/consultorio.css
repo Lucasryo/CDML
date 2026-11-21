@@ -44,6 +44,8 @@
 .larg-campo-medio { max-width: var(--larg-240); }
 .atendimento-adendo { padding: var(--esp-8) var(--esp-16); background: var(--cor-superficie-2); border-radius: var(--raio-8); }
 .atendimento-modelos { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+/* QA de Design (v48): abaixo de 1024, os modelos da lista "Trocar modelo" com 48 de toque (tinham 32). */
+@media (max-width: 1023px) { .atendimento-modelos > .filtro { min-height: var(--controle-48); } }
 .atendimento-doc { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--esp-16); padding: var(--esp-8) 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
 .atendimento-doc__itens { margin: 0; padding-left: var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-4); }
 .atendimento-atestado { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--esp-16); }
@@ -251,7 +253,8 @@
 .mapa3d__dica, .mapa3d__frente { display: none; }
 .mapa3d--pronto .mapa3d__dica, .mapa3d--pronto .mapa3d__frente { display: block; }
 .mapa3d--pronto .mapa3d__carregando, .mapa3d--sem-gl .mapa3d__carregando, .mapa3d--parado .mapa3d__carregando { display: none; }
-.mapa3d__dica { position: absolute; left: var(--esp-16); bottom: var(--esp-16); padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto-suave); pointer-events: none; }
+.mapa3d__dica-curta { display: none; }
+.mapa3d__dica { position: absolute; z-index: 1; left: var(--esp-16); bottom: var(--esp-16); padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto-suave); pointer-events: none; }
 .mapa3d__frente { position: absolute; right: var(--esp-16); top: var(--esp-16); }
 
 /* A frase pronta longa ("Ritmo regular em 2 tempos…") quebra linha dentro do pop-out: nunca rola de lado no celular. */
@@ -283,3 +286,66 @@
   .exame-regioes > li { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .regiao { transition: none; } }
+
+/* Mapa do corpo, fase 2 (20/11/2026): o último exame da região, a série no tempo com a linha de referência, a aba Evoluções que
+   acende as regiões de um dia e o mapa pequeno numerado no exame por região. */
+.mapa-exames { padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }
+.mapa-exame { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--esp-8); }
+.mapa-exame > .pilha { min-width: 0; }
+/* QA de Design (v48): em 390 a data e o autor do último exame ("Dr. Paulo Nunes (fictício)") passavam por baixo do "Abrir
+   laudo". O texto ocupa a linha e quebra; o link desce para a linha de baixo quando não cabe ao lado. */
+.mapa-exame > .pilha { flex: 1 1 var(--larg-200); }
+.mapa-exame .num { white-space: normal; }
+/* O aviso "Evolução de 22/08 … só leitura" ficava espremido numa coluna estreita ao lado do "Voltar ao de hoje": a frase
+   tem largura mínima de 240 e o botão desce quando não cabe. */
+[data-historico-no-mapa] .linha--quebra > .cresce { flex: 1 1 var(--larg-240); }
+.serie { margin: 0; display: grid; gap: var(--esp-4); padding: var(--esp-8) var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.serie__cab { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-8); }
+.serie__valor { font-size: var(--texto-20); font-weight: var(--peso-forte); }
+.serie__grafico { display: block; width: 100%; height: var(--alt-64); overflow: visible; }
+.serie__linha { fill: none; stroke: var(--cor-acao); stroke-width: var(--traco-2); stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.serie__ponto { fill: var(--cor-acao); stroke: var(--cor-superficie); stroke-width: var(--traco-1); }
+.serie--fora .serie__linha { stroke: var(--cor-erro); }
+.serie--fora .serie__ponto { fill: var(--cor-erro); }
+.serie__referencia { stroke: var(--cor-texto-suave); stroke-width: var(--traco-1); stroke-dasharray: var(--esp-4) var(--esp-4); vector-effect: non-scaling-stroke; }
+/* As duas datas ficam nas pontas, na mesma linha; a referência fica no meio e quebra dentro da própria coluna (QA, 390). */
+.serie__eixo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--esp-8); }
+.serie__inicio { grid-column: 1; white-space: nowrap; }
+.serie__ref { grid-column: 2; min-width: 0; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.serie__fim { grid-column: 3; white-space: nowrap; }
+
+.evolucoes-mapa { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--esp-24); align-items: start; }
+.evolucoes-mapa__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-4); }
+.evolucoes-mapa__lista .regiao { align-items: flex-start; }
+.evolucoes-mapa__ponto { display: inline-block; vertical-align: middle; margin-right: var(--esp-4); }
+
+.regiao-numero {
+  flex: none; display: inline-grid; place-items: center; width: var(--esp-24); height: var(--esp-24); border-radius: var(--raio-pilula);
+  background: var(--cor-borda-controle); color: var(--cor-sobre-acao); font-size: var(--texto-12); font-weight: var(--peso-forte);
+}
+.regiao-numero.regiao-ponto--ok { background: var(--cor-acao); }
+.regiao-numero.regiao-ponto--achado { background: var(--cor-atencao); }
+.regiao-numero.regiao-ponto--alterado { background: var(--cor-erro); }
+.exame-regioes__com-mapa .folha-exame__mapa { width: var(--larg-200); }
+
+@media (max-width: 1023px) {
+  .evolucoes-mapa { grid-template-columns: minmax(0, 1fr); gap: var(--esp-16); }
+  /* A coluna da evolução fica estreita: o mapa pequeno vai acima da lista, e a linha quebra antes de espremer o texto. */
+  .exame-regioes__com-mapa { grid-template-columns: minmax(0, 1fr); }
+  .exame-regioes__com-mapa .folha-exame__mapa { justify-self: center; }
+  .exame-regioes > li { flex-wrap: wrap; }
+  .exame-regioes > li > .cresce { flex: 1 1 var(--larg-200); min-width: 0; }
+}
+@media (max-width: 767px) {
+  .folha-exame { grid-template-columns: minmax(0, 1fr); }
+  .folha-exame__mapa, .exame-regioes__com-mapa .folha-exame__mapa { width: var(--larg-200); justify-self: center; }
+  .evolucoes-mapa__lista .regiao { min-height: var(--controle-48); }
+  .mapa-exame [data-acao], .mapa-exames [data-acao] { min-height: var(--controle-48); }
+}
+
+/* QA (390): no celular a dica do 3D é curta e de toque, e não quebra sobre o corpo. */
+@media (max-width: 767px) {
+  .mapa3d__dica-longa { display: none; }
+  .mapa3d__dica-curta { display: inline; }
+  .mapa3d__dica { right: var(--esp-16); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}

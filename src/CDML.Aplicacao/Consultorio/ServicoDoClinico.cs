@@ -19,7 +19,8 @@ public sealed class ServicoDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual usu
             ArgumentNullException.ThrowIfNull(informado);
             await ExigirProfissionalAsync(ct).ConfigureAwait(false);
             await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId), "Paciente não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
-            var p = ProblemaDoPaciente.Registrar(pacienteId, informado.Tipo, informado.Descricao, informado.Gravidade, AutorClinico, Agora);
+            var p = ProblemaDoPaciente.Registrar(pacienteId, informado.Tipo, informado.Descricao, informado.Gravidade, AutorClinico, Agora,
+                informado.Cid, informado.Desde, informado.Acompanhar);
             Dados.Adicionar(p);
             Auditar("consultorio.problema", nameof(Contraparte), pacienteId, informado.Tipo == TipoDeProblema.Alergia ? "Alergia registrada" : "Problema registrado");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -185,7 +186,8 @@ public sealed class ConsultasDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual u
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
         var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
         return lista.OrderBy(p => p.Situacao).ThenBy(p => p.Tipo).ThenByDescending(p => p.RegistradoEm)
-            .Select(p => new AlergiaOuProblemaNaTela(p.Id, p.Tipo, p.Descricao, p.Gravidade, p.Situacao, autor(p.RegistradoPorNome)!, p.RegistradoEm, autor(p.AlteradoPorNome), p.AlteradoEm, p.MotivoDoEngano))
+            .Select(p => new AlergiaOuProblemaNaTela(p.Id, p.Tipo, p.Descricao, p.Gravidade, p.Situacao, autor(p.RegistradoPorNome)!, p.RegistradoEm, autor(p.AlteradoPorNome), p.AlteradoEm, p.MotivoDoEngano,
+                p.Cid, p.Desde, p.Acompanhar))
             .ToList();
     }
 

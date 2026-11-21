@@ -20,10 +20,14 @@ public sealed record AlergiaOuProblemaNaTela(
     DateTimeOffset RegistradoEm,
     string? AlteradoPor,
     DateTimeOffset? AlteradoEm,
-    string? MotivoDoEngano);
+    string? MotivoDoEngano,
+    string? Cid = null,
+    DateOnly? Desde = null,
+    bool Acompanhar = false);
 
 /// <summary>O que o profissional informa. <paramref name="Gravidade"/> só vale para alergia.</summary>
-public sealed record AlergiaOuProblemaInformado(TipoDeProblema Tipo, string? Descricao, GravidadeDaAlergia? Gravidade = null);
+public sealed record AlergiaOuProblemaInformado(TipoDeProblema Tipo, string? Descricao, GravidadeDaAlergia? Gravidade = null,
+    string? Cid = null, DateOnly? Desde = null, bool Acompanhar = false);
 
 /// <summary>Um item da receita que bate com uma alergia ativa: a tela pede confirmação (não bloqueia).</summary>
 public sealed record AlertaDeAlergia(int IndiceDoItem, string Item, Guid AlergiaId, string Alergia, GravidadeDaAlergia? Gravidade);

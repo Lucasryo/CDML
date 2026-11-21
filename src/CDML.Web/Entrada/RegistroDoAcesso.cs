@@ -144,11 +144,15 @@ public static class RegistroDoAcesso
         servicos.AddScoped<AuthenticationStateProvider, EstadoDeAutenticacaoRevalidado>();
 
         // Freio por endereço nos formulários da entrada (o bloqueio por conta é a outra metade).
+        // Dono, 20/11/2026: o 2FA e o limite de tentativas saem por configuração (Acesso__SegundoFator, Acesso__LimiteDeTentativas).
+        var politica = new CDML.Aplicacao.Acesso.PoliticaDaEntrada(
+            configuracao.GetValue("Acesso:SegundoFator", true), configuracao.GetValue("Acesso:LimiteDeTentativas", true));
+        servicos.AddSingleton(politica);
         var enviosPorMinuto = configuracao.GetValue("Acesso:EnviosDaEntradaPorMinuto", 10);
         servicos.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            o.AddPolicy(LimiteDaEntrada, http => HttpMethods.IsPost(http.Request.Method)
+            o.AddPolicy(LimiteDaEntrada, http => politica.LimiteDeTentativas && HttpMethods.IsPost(http.Request.Method)
                 ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "?",
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = enviosPorMinuto, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
                 : RateLimitPartition.GetNoLimiter("leitura"));

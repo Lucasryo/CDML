@@ -1,6 +1,7 @@
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Aplicacao.Consultorio.Modelos;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Consultorio;
 using CDML.Dominio.Faturamento;
@@ -86,8 +87,11 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
             ArgumentNullException.ThrowIfNull(respostas);
             var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
             var (eu, especialidade) = await EuAsync(ct).ConfigureAwait(false);
-            var modelo = await ObterAsync(Dados.Ler<ModeloDeFicha>().Where(m => m.Id == modeloId), "Modelo não encontrado: recarregue a tela.", "modelo", ct).ConfigureAwait(false);
-            if (!modelo.ServePara(eu, especialidade))
+            var catalogo = CatalogoDeModelosDeEvolucao.Padrao;
+            var modelo = await Dados.PrimeiroAsync(Dados.Ler<ModeloDeFicha>().Where(m => m.Id == modeloId), ct).ConfigureAwait(false)
+                ?? await DoCatalogoAsync(catalogo.PorId(modeloId) ?? throw new RegraVioladaException("Modelo não encontrado: recarregue a tela.", "modelo"), ct).ConfigureAwait(false);
+            // O modelo da especialidade que veio do catálogo serve a quem o escolheu em "Trocar modelo" (fase 2 da evolução).
+            if (!modelo.ServePara(eu, especialidade) && !catalogo.EhDoCatalogo(modelo.Nome, modelo.Especialidade))
             {
                 throw new SemPermissaoException("Este modelo é de outro profissional.");
             }
@@ -104,6 +108,27 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return ficha.Id;
         }, ct);
+
+    /// <summary>
+    /// O modelo do catálogo vira modelo gravado da especialidade na primeira ficha (um só por especialidade: se outro profissional
+    /// já o gravou, usa aquele). A partir daí, a clínica o ajusta em Meus modelos; a ficha guarda os campos como estavam.
+    /// </summary>
+    private async Task<ModeloDeFicha> DoCatalogoAsync(ModeloDoCatalogo doCatalogo, CancellationToken ct)
+    {
+        var existente = await Dados.PrimeiroAsync(Dados.Ler<ModeloDeFicha>().Where(m => m.Ativo && m.Uso == UsoDoModeloDeFicha.Evolucao
+            && m.Nome == doCatalogo.Nome && m.Especialidade == doCatalogo.Especialidade), ct).ConfigureAwait(false);
+        if (existente is not null)
+        {
+            return existente;
+        }
+
+        var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+        var novo = ModeloDeFicha.Criar(eu.Id, UsoDoModeloDeFicha.Evolucao, doCatalogo.Nome, doCatalogo.Especialidade,
+            doCatalogo.Campos.Select(c => ((string?)c.Rotulo, c.Tipo, c.Unidade)), Agora);
+        Dados.Adicionar(novo);
+        Auditar("consultorio.modelo-do-catalogo", nameof(ModeloDeFicha), novo.Id, $"Modelo de evolução de {doCatalogo.Especialidade} criado do catálogo (versão {CatalogoDeModelosDeEvolucao.Padrao.Versao})");
+        return novo;
+    }
 
     public Task<Resultado<Guid>> SalvarModeloDeFichaAsync(Guid? modeloId, ModeloDeFichaInformado modelo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>

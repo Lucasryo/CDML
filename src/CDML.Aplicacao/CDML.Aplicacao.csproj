@@ -7,6 +7,7 @@
   <ItemGroup>
     <!-- O catálogo inicial do que a clínica atende: dado versionado, fora do código de regra (docs/decisoes/especialidades-e-exames.md). -->
     <EmbeddedResource Include="Cadastros\Especialidades\CatalogoInicialDaClinica.json" LogicalName="CDML.Aplicacao.CatalogoInicialDaClinica.json" />
+    <EmbeddedResource Include="Consultorio\Modelos\CatalogoDeModelosDeEvolucao.json" LogicalName="CDML.Aplicacao.CatalogoDeModelosDeEvolucao.json" />
   </ItemGroup>
 
   <ItemGroup>

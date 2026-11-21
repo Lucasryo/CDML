@@ -21,12 +21,18 @@
         </div>
     </div>
 
+    @if (Historico is { } h)
+    {
+        <Aviso Tipo="info" data-historico-no-mapa><span class="linha linha--quebra g-8"><span class="cresce">Evolução de @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(h.Em).DateTime)) · @h.Profissional: só leitura. As cores são as daquele dia.</span>
+            <Botao Tipo="texto" Compacto="true" OnClick="OnVoltarAoDeHoje" data-acao="voltar-ao-de-hoje">Voltar ao de hoje</Botao></span></Aviso>
+    }
+
     <div class="mapa-corpo">
         <div class="pilha g-8 mapa-corpo__figura">
         <div class="mapa3d" id="@IdDoMapa" data-filtro="@_filtro" aria-label="Corpo em 3D: arraste para girar, pinça ou roda para aproximar; toque num órgão" data-estado-mapa="@_estadoDoMapa">
             <div class="mapa3d__carregando" aria-hidden="true"><Esqueleto Tamanho="longo" /><span class="t-12 suave">Carregando o corpo em 3D…</span></div>
-            <MapaParado Classe="mapa3d__parado" Achados="Atendimento.ExamePorRegiao" />
-            <span class="mapa3d__dica t-12">Arraste para girar · pinça ou roda para aproximar</span>
+            <MapaParado Classe="mapa3d__parado" Achados="Achados" />
+            <span class="mapa3d__dica t-12"><span class="mapa3d__dica-longa">Arraste para girar · pinça ou roda para aproximar</span><span class="mapa3d__dica-curta">Toque num órgão · arraste para girar</span></span>
             <span class="mapa3d__frente"><Botao Compacto="true" data-acao="de-frente">De frente</Botao></span>
         </div>
         @* A legenda das cores, embaixo do corpo (QA de Design, item 6): a cor só reforça; o texto diz o estado. *@
@@ -56,19 +62,21 @@
                     {
                         <p class="t-12 suave">Ainda não avaliada neste atendimento.</p>
                     }
-                    @if (Atendimento.PodeEditar)
+                    @if (PodeEditar)
                     {
                         <div><Botao Tipo="principal" Compacto="true" OnClick="() => AbrirAvaliacao(r)" data-acao="avaliar-regiao">@(achado is null ? "Avaliar esta região" : "Editar avaliação")</Botao></div>
                     }
-                    else
+                    else if (Historico is null)
                     {
                         <p class="t-12 suave" data-so-leitura>@(Atendimento.Finalizado ? "Atendimento finalizado: a correção entra como adendo à evolução." : "Você vê; só o profissional do atendimento avalia.")</p>
                     }
+                    @ExamesDa(r.Chave, r.Nome)
                 </div>
             }
             else
             {
                 <p class="t-12 suave" data-escolha-regiao>Toque num órgão do mapa ou escolha a região na lista.</p>
+                @ExamesDa(RegioesDoCorpo.Corpo, "Corpo inteiro")
             }
 
             <ul class="mapa-corpo__lista" aria-label="Regiões">
@@ -78,7 +86,7 @@
                     <li>
                         <button type="button" class="regiao" aria-pressed="@(_regiao == item.Chave ? "true" : "false")" @onclick="() => EscolherAsync(item.Chave)" data-regiao="@item.Chave">
                             <span class="regiao-ponto regiao-ponto--@Classe(dela?.Estado)" aria-hidden="true"></span>
-                            <span class="pilha cresce"><span class="forte">@item.Nome</span><span class="t-12 suave">@(dela is null ? "Não avaliada" : RegioesDoCorpo.Rotulo(dela.Estado))</span></span>
+                            <span class="pilha cresce"><span class="forte">@item.Nome</span><span class="t-12 suave">@(dela is null ? "Não avaliada" : RegioesDoCorpo.Rotulo(dela.Estado))@if (_mapa?.UltimoDe(item.Chave) is { } ex) {<span data-tem-exame> · exame @Formato.Data(ex.Data)</span>}</span></span>
                         </button>
                     </li>
                 }
@@ -118,6 +126,50 @@
     </Rodape>
 </Flutuante>
 
+<Flutuante Aberto="_laudo is not null" OnFechar="() => _laudo = null" Id="laudo-da-regiao" Tipo="modal modal--detalhe"
+           Titulo="@(_laudo?.Exame ?? "Laudo")" Subtitulo="@(_laudo is { } lx ? $"{Formato.Data(lx.Data)}{(lx.Autor is { } au ? $" · {au}" : null)}" : null)">
+    <Miniatura><Icone Nome="arquivo" /></Miniatura>
+    <ChildContent>
+        @if (_laudo is { } l)
+        {
+            <dl class="dados" data-laudo>
+                <dt>Paciente</dt><dd>@Atendimento.Paciente</dd>
+                <dt>Exame</dt><dd>@l.Exame@(l.SoPedido ? " (pedido, sem resultado lançado)" : null)</dd>
+                <dt>Data</dt><dd class="num">@Formato.Data(l.Data)</dd>
+                @if (l.Autor is { } quem) {<dt>@(l.SoPedido ? "Pedido por" : "Laudado por")</dt><dd>@quem</dd>}
+                @if (l.Valor is { } v) {<dt>Valor</dt><dd class="num">@v.ToString("0.##", Formato.PtBr)@(l.Unidade is { } u ? $" {u}" : null)</dd>}
+            </dl>
+            <p class="documento-clinico__texto">@(l.Resumo ?? "Sem leitura escrita.")</p>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _laudo = null">Fechar</Botao></Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_lancando is not null" OnFechar="() => _lancando = null" Id="lancar-resultado" Tipo="modal modal--acao modal--detalhe"
+           Titulo="@($"Lançar resultado: {_lancando?.Nome}")" Subtitulo="@Atendimento.Paciente">
+    <Miniatura><Icone Nome="mais" /></Miniatura>
+    <ChildContent>
+        @if (_lancando is not null)
+        {
+            @if (_rRes is { Ok: false, Erros.Count: 0 } rec) {<Aviso Tipo="erro">@rec.Mensagem</Aviso>}
+            <CampoSelecao Rotulo="Exame" Id="lr-exame" Opcoes="OpcoesDeExame" Valor="@_resExame" ValorChanged="v => _resExame = v" Erro="@_rRes?.Erro("Exame")" />
+            <CampoTexto Rotulo="Data do exame" Id="lr-data" Tipo="date" @bind-Valor="_resData" Erro="@_rRes?.Erro("RealizadoEm")" />
+            @if (TipoEscolhido?.Medida is { } medida)
+            {
+                <CampoTexto Rotulo="@($"{medida}{(TipoEscolhido.Unidade is { } un ? $" ({un})" : null)}")" Id="lr-valor" Numerico="true" @bind-Valor="_resValor" Opcional="true" Erro="@_rRes?.Erro("Valor")" />
+            }
+            <Campo Rotulo="Leitura do laudo" Id="lr-resumo" Erro="@_rRes?.Erro("Resumo")">
+                <textarea class="entrada" id="lr-resumo" rows="3" value="@_resResumo" @oninput="e => _resResumo = e.Value?.ToString()"></textarea>
+            </Campo>
+            <CampoTexto Rotulo="Laudado por" Id="lr-por" @bind-Valor="_resPor" Opcional="true" Maximo="200" Erro="@_rRes?.Erro("LaudadoPor")" />
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _lancando = null">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="LancarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-resultado">Lançar resultado</Botao>
+    </Rodape>
+</Flutuante>
+
 @code {
     private static readonly (string Chave, string Nome)[] Filtros =
         [(RegioesDoCorpo.Corpo, "Corpo inteiro"), (RegioesDoCorpo.Cardio, "Cardio"), (RegioesDoCorpo.Abdome, "Abdome"), (RegioesDoCorpo.Pele, "Pele")];
@@ -136,6 +188,104 @@
     /// <summary>Depois de salvar: quem hospeda relê o atendimento (o exame por região da evolução muda junto).</summary>
     [Parameter] public EventCallback OnMudou { get; set; }
 
+    /// <summary>Uma evolução antiga (aba Evoluções › "Ver no mapa 3D"): o mapa acende as regiões daquele dia, só leitura.</summary>
+    [Parameter] public EvolucaoNoMapa? Historico { get; set; }
+
+    [Parameter] public EventCallback OnVoltarAoDeHoje { get; set; }
+
+    private IReadOnlyList<AchadoPorRegiaoNaTela> Achados => Historico?.Achados ?? Atendimento.ExamePorRegiao;
+
+    private bool PodeEditar => Historico is null && Atendimento.PodeEditar;
+
+    private MapaDoPaciente? _mapa;
+    private bool _falhouMapa;
+    private ExameDaRegiao? _laudo;
+    private RegiaoDoCorpo? _lancando;
+    private string? _resExame, _resData, _resValor, _resResumo, _resPor;
+    private ResultadoDaAcao? _rRes;
+
+    protected override async Task OnInitializedAsync() => await LerMapaAsync();
+
+    private async Task LerMapaAsync()
+    {
+        try { _mapa = await Servico.MapaDoPacienteAsync(Atendimento.Id); _falhouMapa = false; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Mapa do corpo: exames não lidos"); _falhouMapa = true; }
+    }
+
+    /// <summary>O último exame da região (com "Abrir laudo") e as séries em número; "corpo" é o sistêmico (glicemia).</summary>
+    private RenderFragment ExamesDa(string chave, string nome) => __builder =>
+    {
+        if (_falhouMapa)
+        {
+            <Aviso Tipo="atencao" Compacto="true" data-falha-exames><span class="linha g-8"><span class="cresce">Os exames não abriram.</span><Botao Tipo="texto" Compacto="true" OnClick="LerMapaAsync">Tentar de novo</Botao></span></Aviso>
+            return;
+        }
+
+        var ultimo = _mapa?.UltimoDe(chave);
+        var series = _mapa?.SeriesDe(chave).ToList() ?? [];
+        var podeLancar = PodeEditar && (_mapa?.Tipos.Any(t => t.Regiao == chave) ?? false);
+        if (ultimo is null && series.Count == 0 && !podeLancar) return;
+        <section class="mapa-exames pilha g-8" aria-label="@($"Exames: {nome}")" data-exames-da-regiao="@chave">
+            <h4 class="t-14 forte">@(chave == RegioesDoCorpo.Corpo ? "Exames do corpo inteiro" : "Último exame")</h4>
+            @if (ultimo is { } u)
+            {
+                <div class="mapa-exame" data-ultimo-exame>
+                    <div class="pilha cresce">
+                        <span class="forte">@u.Exame@(u.SoPedido ? " · pedido" : null)</span>
+                        <span class="t-12 suave num">@Formato.Data(u.Data)@(u.Autor is { } a ? $" · {a}" : null)</span>
+                        @if (u.Resumo is { } res) {<span class="t-12">@res</span>}
+                    </div>
+                    <Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="() => _laudo = u" data-acao="abrir-laudo">@(u.SoPedido ? "Abrir pedido" : "Abrir laudo")</Botao>
+                </div>
+            }
+            else if (chave != RegioesDoCorpo.Corpo)
+            {
+                <p class="t-12 suave">Nenhum exame desta região.</p>
+            }
+            @foreach (var serie in series)
+            {
+                <GraficoDaSerie Serie="serie" />
+            }
+            @if (podeLancar)
+            {
+                <div><Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => AbrirLancamento(chave, nome)" data-acao="lancar-resultado">Lançar resultado</Botao></div>
+            }
+        </section>
+    };
+
+    private IReadOnlyList<Opcao> OpcoesDeExame => _mapa?.Tipos.Where(t => t.Regiao == _lancando?.Chave || (_lancando?.Chave == RegioesDoCorpo.Corpo && t.Regiao == RegioesDoCorpo.Corpo))
+        .Select(t => new Opcao(t.Id.ToString(), t.Nome)).ToList() ?? [];
+
+    private ExameNoMapa? TipoEscolhido => _mapa?.Tipos.FirstOrDefault(t => t.Id.ToString() == _resExame);
+
+    private void AbrirLancamento(string chave, string nome)
+    {
+        _lancando = RegioesDoCorpo.Achar(chave) ?? new RegiaoDoCorpo(chave, nome, chave, 0, false, []);
+        var opcoes = OpcoesDeExame;
+        (_resExame, _resData, _resValor, _resResumo, _resPor, _rRes) = (opcoes.Count == 1 ? opcoes[0].Valor : null, null, null, null, null, null);
+    }
+
+    private async Task LancarAsync()
+    {
+        if (_lancando is null) return;
+        DateOnly? data = DateOnly.TryParse(_resData, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d
+            : DateOnly.TryParse(_resData, Formato.PtBr, out var d2) ? d2 : null;
+        decimal? valor = decimal.TryParse(_resValor?.Replace(".", ",", StringComparison.Ordinal), System.Globalization.NumberStyles.Number, Formato.PtBr, out var v) ? v : null;
+        if (!string.IsNullOrWhiteSpace(_resValor) && valor is null)
+        {
+            _rRes = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Valor"] = "Confira o valor (só número, como 64 ou 5,8)." });
+            return;
+        }
+
+        _rRes = Guid.TryParse(_resExame, out var tipo)
+            ? await Servico.RegistrarResultadoAsync(Atendimento.Id, new ResultadoInformado(tipo, data, valor, _resResumo, _resPor))
+            : ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Exame"] = "Escolha o exame." });
+        if (!_rRes.Ok) return;
+        Notificacoes.Sucesso("Resultado lançado.");
+        _lancando = null;
+        await LerMapaAsync();
+    }
+
     private string IdDoMapa => $"mapa3d-{Atendimento.Id:N}";
     private string _filtro = RegioesDoCorpo.Corpo;
     private string? _regiao, _achado, _lado, _conduta, _estado;
@@ -151,7 +301,7 @@
     /// <summary>"Corpo inteiro" mostra todas as regiões menos a pele (como o mapa); os outros filtros, só as do grupo.</summary>
     private IEnumerable<RegiaoDoCorpo> Visiveis => RegioesDoCorpo.Todas.Where(r => _filtro == RegioesDoCorpo.Corpo ? r.Grupo != RegioesDoCorpo.Pele : r.Grupo == _filtro);
 
-    private AchadoPorRegiaoNaTela? AchadoDe(string chave) => Atendimento.ExamePorRegiao.FirstOrDefault(a => a.Regiao == chave);
+    private AchadoPorRegiaoNaTela? AchadoDe(string chave) => Achados.FirstOrDefault(a => a.Regiao == chave);
 
     protected override void OnParametersSet()
     {

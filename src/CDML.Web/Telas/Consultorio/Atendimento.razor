@@ -58,7 +58,8 @@ else
         }
         @foreach (var al in _alergiasAtivas)
         {
-            <Selo Texto="@($"Alergia: {RotulosDoClinico.Curto(al.Descricao, al.Gravidade)}")" Tipo="erro" data-alergia />
+            @* Painel do paciente (fase 2): a alergia grave em selo vermelho ao lado do nome; leve e moderada em atenção. *@
+            <Selo Texto="@($"Alergia: {RotulosDoClinico.Curto(al.Descricao, al.Gravidade)}")" Tipo="@(al.Gravidade == CDML.Dominio.Consultorio.GravidadeDaAlergia.Grave ? "erro" : "atencao")" data-alergia="@(al.Gravidade == CDML.Dominio.Consultorio.GravidadeDaAlergia.Grave ? "grave" : "outra")" />
         }
         @if (_alergiasAtivas.Count == 0 && !string.IsNullOrWhiteSpace(resumo?.Alergias))
         {
@@ -88,7 +89,13 @@ else
 
     @if (_mapaLigado && _aba == AbaMapa)
     {
-        <MapaDoCorpo Atendimento="a" RegiaoInicial="@_regiaoDoMapa" OnMudou="CarregarAsync" />
+        @* @key: o mapa de hoje e o de uma evolução antiga são dois mapas (o 3D monta de novo com as cores daquele dia). *@
+        <MapaDoCorpo @key="@(_historicoNoMapa?.AtendimentoId ?? a.Id)" Atendimento="a" RegiaoInicial="@_regiaoDoMapa" OnMudou="CarregarAsync"
+                     Historico="_historicoNoMapa" OnVoltarAoDeHoje="() => _historicoNoMapa = null" />
+    }
+    else if (_mapaLigado && _aba == AbaEvolucoes)
+    {
+        <EvolucoesNoMapa AtendimentoId="a.Id" OnVerNoMapa="VerNoMapa" />
     }
     else
     {
@@ -100,11 +107,55 @@ else
         <a href="@Ancora("at-documentos")">Atestado</a>
         <a href="@Ancora("at-exames")">Exame</a>
         <a href="@Ancora("at-anexos")">Arquivos</a>
-        <a href="@Ancora("at-alertas")">Histórico</a>
+        <a href="@Ancora("at-ultimo")">Histórico</a>
     </nav>
 
     <div class="atendimento-grade">
         <aside class="atendimento-lado pilha g-16" aria-label="O paciente">
+            @* Painel do paciente (fase 2 da nova evolução, dono 20/11/2026): o que o médico precisa à vista o atendimento inteiro.
+               Em 1366 e 1024 a coluna fica fixa à esquerda; abaixo de 1024, estes cartões sobem para o topo, inteiros. *@
+            <div class="painel-do-paciente" data-painel-do-paciente>
+                <CDML.Web.Telas.Consultorio.Clinico.AlergiasEProblemas PacienteId="a.PacienteId" PodeEditar="a.PodeEditar" Id="at-cl" AoMudar="LerAlergiasAsync" />
+                <section class="cartao pilha g-8" aria-labelledby="at-alertas" data-alertas>
+                    <div class="linha g-8"><h2 id="at-alertas" class="cartao__titulo cresce">Remédios em uso</h2>
+                        @if (a.PodeEditar)
+                        {
+                            <span class="ancora"><Botao Tipo="texto" Compacto="true" OnClick="AbrirResumo" data-acao="atualizar-resumo">Atualizar</Botao>
+                                <PopOut Aberto="_resumo is not null" OnFechar="() => _resumo = null" Rotulo="Alergias e remédios em uso" Lado="baixo-esq">
+                                    @if (_resumo is { } r)
+                                    {
+                                        <form class="pilha g-16" @onsubmit="SalvarResumoAsync" @onsubmit:preventDefault>
+                                            <CampoTexto Rotulo="Alergias" Id="at-alergias" @bind-Valor="r.Alergias" Opcional="true" Exemplo="Dipirona (urticária)" Erro="@_rResumo?.Erro("Alergias")" />
+                                            <CampoTexto Rotulo="Remédios em uso" Id="at-remedios" @bind-Valor="r.Remedios" Opcional="true" Exemplo="Losartana 50 mg, 1 vez ao dia" Erro="@_rResumo?.Erro("MedicamentosEmUso")" />
+                                            <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…">Salvar</Botao>
+                                        </form>
+                                    }
+                                </PopOut></span>
+                        }
+                    </div>
+                    @* D031 (dossiê, 20/11): a alergia aparecia 4 vezes. Com a lista de alergias e problemas acima (a que tem gravidade e
+                       quem registrou), esta linha sai; a faixa do topo continua com o selo. Sem a lista, a linha fica. Sem ela, nada de
+                       lista vazia (deixava um vão sob o título do cartão). *@
+                    @if (_alergiasAtivas.Count == 0)
+                    {
+                        <dl class="dados">
+                            <dt>Alergias</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "suave" : "cor-erro forte")">@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "Nenhuma informada" : resumo.Alergias)</dd>
+                        </dl>
+                    }
+                    @* Um remédio por linha, como foi anotado (dose e frequência no texto de quem anotou; nada se deduz). *@
+                    @if (RemediosEmUso(resumo?.MedicamentosEmUso) is { Count: > 0 } remedios)
+                    {
+                        <ul class="lista-simples lista-simples--quebra painel-remedios" aria-label="Remédios em uso" data-remedios>
+                            @foreach (var rm in remedios) {<li>@rm</li>}
+                        </ul>
+                    }
+                    else
+                    {
+                        <p class="t-12 suave" data-sem-remedios>Nenhum remédio informado.@(a.PodeEditar ? " Use Atualizar para anotar." : null)</p>
+                    }
+                </section>
+                <CDML.Web.Telas.Consultorio.Painel.SinaisDeHoje PacienteId="a.PacienteId" Triagem="_triagem" Id="at-painel" />
+            </div>
             @* A triagem da enfermagem, quando houve: o risco, os sinais aferidos e quem assinou. Sem triagem, o cartão não aparece. *@
             @if (_falhouTriagem)
             {
@@ -116,40 +167,13 @@ else
                     <div class="linha g-8"><h2 id="at-triagem" class="cartao__titulo cresce">Triagem</h2>
                         <span data-risco="@tr.Classificacao"><span class="so-leitor">Risco: </span><Selo Texto="@RotulosDaTriagem.Rotulo(tr.Classificacao)" Tipo="@RotulosDaTriagem.Tom(tr.Classificacao)" /></span></div>
                     <p data-queixa-da-triagem>@tr.Queixa</p>
+                    @* A linha assinada pela enfermagem, inteira (o painel acima destaca PA, pulso, peso e glicemia com a tendência). *@
                     @if (SinaisDaTriagem(tr) is { Length: > 0 } sinais) {<p class="num" data-sinais-da-triagem>@sinais</p>}
                     @if (tr.JustificativaAbaixoDoSugerido is { } j) {<p class="t-12"><span class="suave">Abaixo do sugerido (@RotulosDaTriagem.Rotulo(tr.Sugerida)): </span>@j</p>}
                     @if (tr.Observacao is { } obs) {<p class="t-12">@obs</p>}
                     <p class="t-12 suave" data-assinou>@tr.RegistradaPor · @tr.RegistroNoConselho · @Formato.Hora(tr.RegistradaEm)</p>
                 </section>
             }
-            <section class="cartao pilha g-8" aria-labelledby="at-alertas" data-alertas>
-                <div class="linha g-8"><h2 id="at-alertas" class="cartao__titulo cresce">Alergias e remédios</h2>
-                    @if (a.PodeEditar)
-                    {
-                        <span class="ancora"><Botao Tipo="texto" Compacto="true" OnClick="AbrirResumo" data-acao="atualizar-resumo">Atualizar</Botao>
-                            <PopOut Aberto="_resumo is not null" OnFechar="() => _resumo = null" Rotulo="Alergias e remédios em uso" Lado="baixo-esq">
-                                @if (_resumo is { } r)
-                                {
-                                    <form class="pilha g-16" @onsubmit="SalvarResumoAsync" @onsubmit:preventDefault>
-                                        <CampoTexto Rotulo="Alergias" Id="at-alergias" @bind-Valor="r.Alergias" Opcional="true" Exemplo="Dipirona (urticária)" Erro="@_rResumo?.Erro("Alergias")" />
-                                        <CampoTexto Rotulo="Remédios em uso" Id="at-remedios" @bind-Valor="r.Remedios" Opcional="true" Exemplo="Losartana 50 mg, 1 vez ao dia" Erro="@_rResumo?.Erro("MedicamentosEmUso")" />
-                                        <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…">Salvar</Botao>
-                                    </form>
-                                }
-                            </PopOut></span>
-                    }
-                </div>
-                <dl class="dados">
-                    @* D031 (dossiê, 20/11): a alergia aparecia 4 vezes. Com a lista de alergias e problemas abaixo (a que tem gravidade e
-                       quem registrou), esta linha sai; a faixa do topo continua com o selo. Sem a lista, a linha fica. *@
-                    @if (_alergiasAtivas.Count == 0)
-                    {
-                        <dt>Alergias</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "suave" : "cor-erro forte")">@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "Nenhuma informada" : resumo.Alergias)</dd>
-                    }
-                    <dt>Remédios em uso</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "suave" : null)">@(string.IsNullOrWhiteSpace(resumo?.MedicamentosEmUso) ? "Nenhum informado" : resumo.MedicamentosEmUso)</dd>
-                </dl>
-            </section>
-            <CDML.Web.Telas.Consultorio.Clinico.AlergiasEProblemas PacienteId="a.PacienteId" PodeEditar="a.PodeEditar" Id="at-cl" AoMudar="LerAlergiasAsync" />
             <SinaisNoTempoDoPaciente PacienteId="a.PacienteId" AtendimentoId="@(a.PodeEditar ? a.Id : null)" PodeRegistrar="a.PodeEditar" Id="atendimento" />
             <section class="cartao pilha g-8" aria-labelledby="at-ultimo" data-ultimo>
                 <h2 id="at-ultimo" class="cartao__titulo">Último atendimento</h2>
@@ -189,7 +213,7 @@ else
             <div class="cartao"><Trilha Estado="TrilhaDoAtendimento.De(a)" /></div>
 
             @* v8: a ficha estruturada (anamnese e evolução pelo modelo do profissional ou da especialidade). *@
-            <FichasDoAtendimento AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" AoSalvar="CarregarExtrasAsync" />
+            <FichasDoAtendimento AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" Triagem="_triagem" AoSalvar="CarregarExtrasAsync" />
 
             <section class="cartao pilha g-16" aria-labelledby="at-evolucao" data-evolucao>
                 <h2 id="at-evolucao" class="cartao__titulo">Evolução</h2>
@@ -368,23 +392,35 @@ else
 <VisorDeArquivo Arquivo="_visto" OnFechar="() => _visto = null" />
 
 @code {
-    private const string AbaAtendimento = "atendimento", AbaMapa = "mapa";
+    private const string AbaAtendimento = "atendimento", AbaMapa = "mapa", AbaEvolucoes = "evolucoes";
+
+    /// <summary>A evolução antiga aberta no mapa 3D (aba Evoluções › "Ver no mapa 3D"); nula: o mapa de hoje.</summary>
+    private EvolucaoNoMapa? _historicoNoMapa;
+
+    private void VerNoMapa(EvolucaoNoMapa e)
+    {
+        _historicoNoMapa = e;
+        _regiaoDoMapa = null;
+        _aba = AbaMapa;
+    }
     private string _aba = AbaAtendimento;
     private string? _regiaoDoMapa;
     private bool _mapaLigado = true;
 
     private static IReadOnlyList<Aba> AbasDoAtendimento(AtendimentoNaTela a) =>
-        [new(AbaAtendimento, "Atendimento"), new(AbaMapa, "Mapa do corpo", a.ExamePorRegiao.Count > 0 ? a.ExamePorRegiao.Count : null)];
+        [new(AbaAtendimento, "Atendimento"), new(AbaMapa, "Mapa do corpo", a.ExamePorRegiao.Count > 0 ? a.ExamePorRegiao.Count : null), new(AbaEvolucoes, "Evoluções")];
 
     private void TrocarAba(string aba)
     {
         _aba = aba;
+        _historicoNoMapa = null;
         if (aba == AbaAtendimento) _regiaoDoMapa = null;
     }
 
     private void AbrirMapa(string? regiao)
     {
         _regiaoDoMapa = regiao;
+        _historicoNoMapa = null;
         _aba = AbaMapa;
     }
 
@@ -402,17 +438,21 @@ else
             }
             else
             {
-                <ul class="exame-regioes">
-                    @foreach (var x in a.ExamePorRegiao)
+                @* Item 7 do QA do Design: o mesmo mapa pequeno numerado da folha A4, ao lado da lista. *@
+                <div class="folha-exame exame-regioes__com-mapa">
+                <MapaParado Classe="folha-exame__mapa" Achados="a.ExamePorRegiao" />
+                <ol class="exame-regioes">
+                    @foreach (var (x, i) in a.ExamePorRegiao.Select((x, i) => (x, i)))
                     {
                         <li data-achado-regiao="@x.Regiao">
-                            <span class="regiao-ponto regiao-ponto--@MapaDoCorpo.Classe(x.Estado)" aria-hidden="true"></span>
+                            <span class="regiao-numero regiao-ponto--@MapaDoCorpo.Classe(x.Estado)" aria-hidden="true">@(i + 1)</span>
                             <span class="cresce"><span class="forte">@x.Nome@(x.Lado is { } l ? $" ({RegioesDoCorpo.Rotulo(l).ToLowerInvariant()})" : null):</span> @x.Achado
                                 <span class="suave"> · @RegioesDoCorpo.Rotulo(x.Estado)</span>@if (x.Conduta is { } cd) {<span class="t-12 suave"> · Conduta: @cd</span>}</span>
                             @if (a.PodeEditar) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMapa(x.Regiao)" RotuloAcessivel="@($"Editar {x.Nome}")" data-acao="editar-regiao">Editar</Botao>}
                         </li>
                     }
-                </ul>
+                </ol>
+                </div>
             }
         </div>
     };
@@ -501,6 +541,10 @@ else
     }
 
     /// <summary>Os sinais aferidos numa linha só, na ordem do exame ("PA 120/80 mmHg · FC 80 bpm · …"); vazio quando não houve sinal.</summary>
+    /// <summary>Os remédios em uso, um por linha (quebra de linha ou ponto e vírgula), como foram anotados.</summary>
+    private static List<string> RemediosEmUso(string? texto) =>
+        (texto ?? string.Empty).Split(['\n', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
     private static string SinaisDaTriagem(TriagemNaTela t)
     {
         var partes = new List<string>();

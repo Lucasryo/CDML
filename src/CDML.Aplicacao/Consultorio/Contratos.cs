@@ -305,6 +305,9 @@ public interface IServicoDoConsultorio
     /// </summary>
     Task<Resultado<Guid>> AvaliarRegiaoAsync(Guid atendimentoId, AvaliacaoDaRegiao avaliacao, CancellationToken ct = default);
 
+    /// <summary>Mapa do corpo, fase 2: lança o resultado de um exame do paciente (o tipo diz a região e a medida da série).</summary>
+    Task<Resultado<Guid>> RegistrarResultadoAsync(Guid atendimentoId, ResultadoInformado resultado, CancellationToken ct = default);
+
     /// <summary>
     /// Documentos sem atendimento (Documentos › Novo documento; dono, 20/11/2026): receita, atestado e pedido de exame para um
     /// paciente, assinados pelo profissional ligado ao usuário. As mesmas regras do atendimento (alergia, CID com autorização,
@@ -353,4 +356,43 @@ public interface IConsultasDoConsultorio
 
     /// <summary>Verdadeiro quando a pessoa logada lê o prontuário (a tela esconde o que não pode mostrar).</summary>
     Task<bool> LeProntuarioAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// O mapa do corpo ligado aos dados do paciente deste atendimento: o último exame de cada região, as séries em número e as
+    /// evoluções antigas com o exame por região. Nulo se a pessoa não lê o prontuário.
+    /// </summary>
+    Task<MapaDoPaciente?> MapaDoPacienteAsync(Guid atendimentoId, CancellationToken ct = default);
+}
+
+/// <summary>Um resultado de exame informado pelo médico (o laudo de fora, o eco, a glicemia).</summary>
+public sealed record ResultadoInformado(Guid TipoDeExameId, DateOnly? RealizadoEm, decimal? Valor, string? Resumo, string? LaudadoPor = null);
+
+/// <summary>O último exame de uma região: o resultado lançado ou, sem resultado, o pedido (SoPedido).</summary>
+public sealed record ExameDaRegiao(Guid Id, string Regiao, string Exame, DateOnly Data, string? Autor, string? Resumo, decimal? Valor, string? Unidade, bool SoPedido);
+
+public sealed record PontoDaSerie(DateOnly Data, decimal Valor);
+
+/// <summary>A série em número de um exame numa região, com a linha de referência (mínima, como a FE, ou máxima, como a glicemia).</summary>
+public sealed record SerieDaRegiao(string Regiao, string Exame, string Medida, string? Unidade, decimal? Referencia, bool ReferenciaEhMinima, IReadOnlyList<PontoDaSerie> Pontos)
+{
+    public PontoDaSerie Ultimo => Pontos[^1];
+
+    /// <summary>O último valor passa da referência (abaixo do mínimo ou acima do máximo).</summary>
+    public bool ForaDaReferencia => Referencia is { } r && Pontos.Count > 0 && (ReferenciaEhMinima ? Ultimo.Valor < r : Ultimo.Valor > r);
+}
+
+/// <summary>Uma evolução antiga do paciente com as regiões avaliadas naquele dia (o histórico que acende o mapa).</summary>
+public sealed record EvolucaoNoMapa(Guid AtendimentoId, DateTimeOffset Em, string Profissional, string? Queixa, IReadOnlyList<AchadoPorRegiaoNaTela> Achados);
+
+/// <summary>Um exame do cadastro ligado ao mapa (para lançar o resultado): a região ("corpo" para o sistêmico, como a glicemia) e a medida.</summary>
+public sealed record ExameNoMapa(Guid Id, string Nome, string Regiao, string? Medida, string? Unidade);
+
+public sealed record MapaDoPaciente(IReadOnlyList<ExameDaRegiao> Exames, IReadOnlyList<SerieDaRegiao> Series, IReadOnlyList<EvolucaoNoMapa> Evolucoes,
+    IReadOnlyList<ExameNoMapa> Tipos)
+{
+    public static readonly MapaDoPaciente Vazio = new([], [], [], []);
+
+    public ExameDaRegiao? UltimoDe(string regiao) => Exames.FirstOrDefault(e => e.Regiao == regiao);
+
+    public IEnumerable<SerieDaRegiao> SeriesDe(string regiao) => Series.Where(s => s.Regiao == regiao);
 }

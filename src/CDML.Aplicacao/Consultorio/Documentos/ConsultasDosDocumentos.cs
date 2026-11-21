@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Consultorio.Modelos;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Consultorio;
@@ -50,9 +51,14 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
         // O modelo que já vem escolhido: o do profissional (o último que ele mexeu), senão o da especialidade.
         var sugerido = modelos.GroupBy(m => m.Uso)
             .ToDictionary(g => g.Key, g => (g.FirstOrDefault(m => m.Meu) ?? g.First()).Id);
+
+        // Modelos de evolução por especialidade (fase 2): o catálogo entra na lista e dá o sugerido da especialidade.
+        if (eu is not null) (modelos, sugerido) = CatalogoDeModelosDeEvolucao.Padrao.Juntar(modelos, sugerido, especialidade);
+
         return new ExtrasDoAtendimento(at.Id, documentos, textos, modelos, sugerido, fichas.Select(NaTela).ToList(), cids,
             ultima is null ? null : new ReceitaAnterior(ultima.Id, ultima.Itens, ultima.Orientacoes,
-                (await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false))(ultima.ProfissionalNome)!, ultima.EmitidaEm));
+                (await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false))(ultima.ProfissionalNome)!, ultima.EmitidaEm),
+            await JaMedidoAsync(at, ct).ConfigureAwait(false), especialidade);
     }
 
     public async Task<DocumentoClinicoNaTela?> DocumentoAsync(Guid documentoId, CancellationToken ct = default)
@@ -147,6 +153,17 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
         var cids = (await Dados.ListarAsync(Dados.Ler<CidFavorito>().Where(c => c.ProfissionalId == eu).OrderBy(c => c.Cid), ct).ConfigureAwait(false))
             .Select(c => new CidFavoritoNaTela(c.Id, c.Cid, c.Descricao)).ToList();
         return (modelos, textos, cids);
+    }
+
+    /// <summary>
+    /// O que a triagem de hoje já mediu, pelo nome do campo do modelo (o sistema preenche o que sabe; o profissional confere).
+    /// O IMC sai do peso e da altura medidos.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, string>> JaMedidoAsync(AtendimentoClinico at, CancellationToken ct)
+    {
+        var t = await Dados.PrimeiroAsync(Dados.Ler<TriagemDoAtendimento>().Where(x => x.AgendamentoId == at.AgendamentoId), ct).ConfigureAwait(false);
+        return t is null ? new Dictionary<string, string>()
+            : CatalogoDeModelosDeEvolucao.JaMedido(t.Peso, t.Altura, t.Glicemia, t.PressaoSistolica, t.PressaoDiastolica);
     }
 
     private async Task<(Guid? Id, string? Especialidade)> EuAsync(CancellationToken ct)
