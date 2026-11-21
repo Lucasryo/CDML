@@ -94,6 +94,10 @@ public sealed class MundoDaReguaNaPrevia
 
         var marcas = new HashSet<MarcaDeEtapa>();
         var mensagens = new List<MensagemAoPaciente>();
+        // As tarefas de WhatsApp do dia MAIS RECENTE que teve tarefa ficam abertas; as anteriores, feitas pela equipe. Antes, só as
+        // de "hoje" ficavam abertas: no sábado, no domingo (a régua não planeja em dia não útil) ou num dia útil sem etapa de
+        // WhatsApp vencendo, a aba Tarefas nascia sem nenhuma tarefa (a contagem seguia positiva só pelos avisos).
+        var tarefas = new List<(int Dia, EnvioDeCobranca Envio, DateTimeOffset Depois)>();
         for (var d = -14; d <= 0; d++)
         {
             var dia = hoje.AddDays(d);
@@ -116,16 +120,9 @@ public sealed class MundoDaReguaNaPrevia
                 {
                     envio.RegistrarDesfecho(DesfechoDaTentativa.NaoConfigurado, envio.CriadoEm, null, "E-mail não configurado nesta instalação. Nada foi tentado.");
                 }
-                else if (d < 0 && envio.Canal == CanalDeCobranca.TarefaWhatsApp)
+                else if (envio.Canal == CanalDeCobranca.TarefaWhatsApp)
                 {
-                    if (envio.NomeDoDevedor.StartsWith("Carlos", StringComparison.Ordinal))
-                    {
-                        envio.MarcarEquipeNaoConseguiu(depois, Diego, "Sem resposta");
-                    }
-                    else
-                    {
-                        envio.MarcarFeitoPelaEquipe(depois, BancoDaPrevia.Usuaria, null);
-                    }
+                    tarefas.Add((d, envio, depois));
                 }
                 else if (d < -3 && envio.Canal == CanalDeCobranca.AvisoInterno)
                 {
@@ -133,6 +130,19 @@ public sealed class MundoDaReguaNaPrevia
                 }
 
                 Repositorio.Adicionar(envio);
+            }
+        }
+
+        var maisRecente = tarefas.Count == 0 ? 0 : tarefas.Max(t => t.Dia);
+        foreach (var (_, envio, depois) in tarefas.Where(t => t.Dia < maisRecente))
+        {
+            if (envio.NomeDoDevedor.StartsWith("Carlos", StringComparison.Ordinal))
+            {
+                envio.MarcarEquipeNaoConseguiu(depois, Diego, "Sem resposta");
+            }
+            else
+            {
+                envio.MarcarFeitoPelaEquipe(depois, BancoDaPrevia.Usuaria, null);
             }
         }
 
