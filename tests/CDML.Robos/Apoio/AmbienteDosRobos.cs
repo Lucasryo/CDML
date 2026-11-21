@@ -46,7 +46,14 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
             // CDML_NAVEGADOR=webkit: o motor do Safari do iPhone (defeitos que só o iPhone mostra, como a largura intrínseca da célula).
             Navegador = Environment.GetEnvironmentVariable("CDML_NAVEGADOR") is "webkit"
                 ? await _playwright.Webkit.LaunchAsync(new() { Headless = true })
-                : await _playwright.Chromium.LaunchAsync(new() { Headless = true, Args = ["--lang=pt-BR"] });
+                : await _playwright.Chromium.LaunchAsync(new()
+                {
+                    Headless = true,
+                    Args = ["--lang=pt-BR", "--accept-lang=pt-BR,pt"],
+                    // O campo de hora e data nativo (input time/date) segue o idioma do PROCESSO do Chromium, não só o do
+                    // contexto: sem isto, saía "09:45 AM" nos vídeos de treinamento (máquina em en-US).
+                    Env = new Dictionary<string, string> { ["LANG"] = "pt_BR.UTF-8", ["LC_ALL"] = "pt_BR.UTF-8", ["LANGUAGE"] = "pt_BR:pt", ["TZ"] = "America/Sao_Paulo" },
+                });
             etapa = "entrar pela primeira vez (senha, senha nova, aplicativo autenticador)";
             await EntrarPelaPrimeiraVezAsync(senhaProvisoria);
         }
@@ -85,7 +92,7 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
     /// <summary>O primeiro acesso inteiro, como a pessoa faz. Se quebrar aqui, nenhum robô entra, e a mensagem diz em que passo.</summary>
     private async Task EntrarPelaPrimeiraVezAsync(string senhaProvisoria)
     {
-        await using var contexto = await Navegador.NewContextAsync(new() { BaseURL = Servidor.Endereco, Locale = "pt-BR" });
+        await using var contexto = await Navegador.NewContextAsync(new() { BaseURL = Servidor.Endereco, Locale = "pt-BR", TimezoneId = "America/Sao_Paulo" });
         await PrimeiroAcessoAsync(await contexto.NewPageAsync(), Email, senhaProvisoria, SenhaNova);
         await contexto.StorageStateAsync(new() { Path = ArquivoDaSessao });
     }
