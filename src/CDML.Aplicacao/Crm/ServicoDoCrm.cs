@@ -328,7 +328,8 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
                 if (a.CanceladoEm is { } cancelou) fatos.Add((cancelou, TipoDeInteracao.ConsultaCancelada, GatilhoDaEtapa.Nenhum, a, $"ag:{a.Id}:cancelada"));
             }
 
-            foreach (var f in fatos.Where(f => !chaves.Contains(f.Chave)).OrderBy(f => f.Em))
+            // Em ordem de tempo; no mesmo instante, na ordem da vida da consulta (marcou, confirmou, chegou, faltou/cancelou).
+            foreach (var f in fatos.Where(f => !chaves.Contains(f.Chave)).OrderBy(f => f.Em).ThenBy(f => Ordem(f.Tipo)))
             {
                 var quando = $"{f.A.Data.ToString("dd/MM/yyyy", Br)} às {f.A.Inicio.ToString("HH:mm", Br)}";
                 var prof = profs.GetValueOrDefault(f.A.ProfissionalId, "profissional");
@@ -351,7 +352,7 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
                 }
 
                 // Só o fato mais novo que a etapa atual move o funil (mexer à mão depois vence o que veio antes).
-                if (f.Gatilho != GatilhoDaEtapa.Nenhum && f.Em > c.EtapaDesde && etapas.FirstOrDefault(e => e.Ativa && e.Gatilho == f.Gatilho) is { } alvo
+                if (f.Gatilho != GatilhoDaEtapa.Nenhum && f.Em >= c.EtapaDesde && etapas.FirstOrDefault(e => e.Ativa && e.Gatilho == f.Gatilho) is { } alvo
                     && c.MoverPara(alvo, f.Em))
                 {
                     Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.MudancaDeEtapa, $"Etapa: {alvo.Nome} (pela agenda).", "Agenda", f.Em, f.A.Id));
@@ -438,6 +439,14 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
         await SincronizarInternoAsync([pacienteId], ct, criarSemAgenda: true).ConfigureAwait(false);
         return await ObterAsync(Dados.Consultar<ContatoDoCrm>().Where(c => c.PacienteId == pacienteId), "Paciente não encontrado no CRM.", null, ct).ConfigureAwait(false);
     }
+
+    private static int Ordem(TipoDeInteracao t) => t switch
+    {
+        TipoDeInteracao.ConsultaMarcada => 1,
+        TipoDeInteracao.Confirmou => 2,
+        TipoDeInteracao.Compareceu => 3,
+        _ => 4,
+    };
 
     private static string FraseDoEnvio(EnvioDoCrm r) => r.Simulado ? "Simulado: nada saiu (sem chave do WhatsApp)."
         : r.Desfecho switch

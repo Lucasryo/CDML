@@ -116,7 +116,7 @@ else
     /// <summary>O financeiro do paciente no particular: o que deve e o que já pagou (Contas a receber, origem particular).</summary>
     private sealed record FinanceiroDoPaciente(decimal EmAberto, decimal Pago, IReadOnlyList<TituloAReceber> Titulos);
 
-    private static readonly string[] AsAbas = ["resumo", "atendimentos", "evolucoes", "arquivos", "financeiro", "dados"];
+    private static readonly string[] AsAbas = ["resumo", "atendimentos", "evolucoes", "arquivos", "financeiro", "dados", "crm"];
 
     private FichaDoPaciente? _ficha;
     private HistoricoDoPaciente? _historico;
@@ -129,7 +129,7 @@ else
     private ResultadoDaAcao? _rAnexo;
     private VisorDeArquivo.ArquivoAberto? _visto;
 
-    private string AbaAtiva => AsAbas.Contains(AbaNaUrl) && (AbaNaUrl != "financeiro" || VeFinanceiro) ? AbaNaUrl! : "resumo";
+    private string AbaAtiva => AsAbas.Contains(AbaNaUrl) && (AbaNaUrl != "financeiro" || VeFinanceiro) && (AbaNaUrl != "crm" || CrmNaFicha) ? AbaNaUrl! : "resumo";
 
     // R27 (Bot Recepção, 19/11): a leitura é a de Contas a receber, que pede Financeiro.Ver; com só "receber no balcão" a aba
     // aparecia e falhava ("Falha ao ler o financeiro"). Permissão que falta não quebra a tela (lição 8): a aba fica para quem lê o

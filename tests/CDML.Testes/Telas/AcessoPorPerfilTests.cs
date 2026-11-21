@@ -39,7 +39,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Faturamento = ["Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Glosas e recursos"];
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Estoque", "Notas fiscais", "Fechamento do mês", "DMED"];
 
-    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Orçamentos, Recados e pendências, Retenção, Pacientes, Caixa do balcão, Exames em parceria, Salas e painel";
+    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Orçamentos, Recados e pendências, Retenção, CRM, Pacientes, Caixa do balcão, Exames em parceria, Salas e painel";
     private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Triagem, Procedimentos, Documentos, Conferir documento";
 
     /// <summary>A recepção confere o papel que chega (atestado, receita) pelo código, sem ver o prontuário.</summary>
@@ -140,7 +140,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recados", "Recepção do dia", "Agenda", "Orçamentos", "Recados e pendências", "Retenção", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Recados", "Recepção do dia", "Agenda", "Orçamentos", "Recados e pendências", "Retenção", "CRM", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
