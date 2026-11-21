@@ -21,7 +21,7 @@ public sealed record ResumoDoWebhook(int StatusAplicados, int StatusIgnorados, i
 /// dono, 15/11/2026): o horário continua marcado, com o selo, até ela cancelar, remarcar ou manter. Texto livre e qualquer
 /// resposta a horário que mudou viram pendência de leitura. O sistema NÃO remarca nem cancela sozinho.
 /// </summary>
-public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRelogio relogio, CDML.Aplicacao.Crm.IRegistroDaRespostaDoCrm? crm = null)
+public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRelogio relogio)
 {
     /// <summary>Quem assina o que o paciente fez pelo WhatsApp (não há login: é a resposta dele, pelo número cadastrado).</summary>
     public static readonly Autor PeloPaciente = new(null, "Paciente, por WhatsApp");
@@ -209,22 +209,8 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
             return null;
         }
 
-        // A resposta vai ao núcleo do CRM (confirma na agenda; remarcar/cancelar viram tarefa da recepção). Sem horário, fica só aqui.
-        if (crm is not null && envio.AgendamentoId is { } agendamentoId)
-        {
-            var resposta = intencao switch
-            {
-                CDML.Dominio.Crm.IntencaoDaResposta.Confirmou => CDML.Aplicacao.Crm.RespostaDaConfirmacao.Confirmou,
-                CDML.Dominio.Crm.IntencaoDaResposta.Remarcar => CDML.Aplicacao.Crm.RespostaDaConfirmacao.QuerRemarcar,
-                CDML.Dominio.Crm.IntencaoDaResposta.Cancelar => CDML.Aplicacao.Crm.RespostaDaConfirmacao.QuerCancelar,
-                _ => (CDML.Aplicacao.Crm.RespostaDaConfirmacao?)null,
-            };
-            if (resposta is { } rr)
-            {
-                await crm.RegistrarRespostaDaConfirmacaoAsync(agendamentoId, rr, "whatsapp", ct).ConfigureAwait(false);
-            }
-        }
-
+        // A resposta a uma mensagem do CRM (retorno, convite, conversa) fica na conversa e no envio. Ela NÃO confirma horário: a
+        // confirmação é do WhatsApp da agenda, com o estado único por horário (uma verdade só).
         return recebida;
     }
 

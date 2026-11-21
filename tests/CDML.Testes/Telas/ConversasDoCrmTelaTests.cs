@@ -52,7 +52,7 @@ public class ConversasDoCrmTelaTests : ContextoDasTelas
         t.FindAll("[data-acao=transferir], [data-acao=resumo], [data-acao=encerrar]").Should().HaveCount(3);
         var ficha = t.Find("[data-ficha-da-conversa]");
         ficha.TextContent.Should().Contain("Do sistema da clínica").And.Contain("Acompanhamento").And.Contain("Paciente").And.Contain("Para resolver").And.Contain("Horários");
-        t.Markup.Should().NotContain("crm_confirmacao_de_consulta", "o balão mostra o nome humano do modelo");
+        t.Markup.Should().NotContain("crm_convite_de_retorno", "o balão mostra o nome humano do modelo");
     }
 
     [Fact]

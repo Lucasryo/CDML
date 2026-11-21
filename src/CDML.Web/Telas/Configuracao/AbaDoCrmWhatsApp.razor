@@ -45,7 +45,7 @@ else
             @if (FaltamSugeridos)
             {
                 <Aviso Tipo="info" data-sugeridos>
-                    <ChildContent>Faltam os modelos de confirmação e de lembrete de consulta.</ChildContent>
+                    <ChildContent>Faltam os modelos do convite de retorno e do convite para voltar. A confirmação da consulta sai pelo WhatsApp da agenda.</ChildContent>
                     <Acao><Botao Compacto="true" OnClick="CriarSugeridosAsync" RotuloAoGravar="Criando…" data-acao="criar-sugeridos">Criar com o texto sugerido</Botao></Acao>
                 </Aviso>
             }
@@ -84,7 +84,7 @@ else
         }
         else if (_envios.Count == 0)
         {
-            <EstadoVazio Titulo="Nenhum envio ainda" Texto="Os envios do CRM (confirmação e lembrete de consulta) aparecem aqui, com a situação de cada um." />
+            <EstadoVazio Titulo="Nenhum envio ainda" Texto="Os envios do CRM (convites de retorno, para voltar e as respostas da conversa) aparecem aqui, com a situação de cada um." />
         }
         else
         {
@@ -129,7 +129,7 @@ else
             <div class="detalhe-grande__colunas">
                 <div class="detalhe-grande__bloco pilha g-16">
                     <div class="grade grade--2">
-                        <CampoTexto Rotulo="Nome na Meta" Id="mc-nome" @bind-Valor="f.Nome" Maximo="@ModeloDeWhatsAppDoCrm.NomeMaximo" Erro="@_rForm?.Erro("Nome")" Exemplo="crm_confirmacao_de_consulta" data-foco />
+                        <CampoTexto Rotulo="Nome na Meta" Id="mc-nome" @bind-Valor="f.Nome" Maximo="@ModeloDeWhatsAppDoCrm.NomeMaximo" Erro="@_rForm?.Erro("Nome")" Exemplo="crm_convite_de_retorno" data-foco />
                         <CampoTexto Rotulo="Idioma" Id="mc-idioma" @bind-Valor="f.Idioma" Maximo="10" Erro="@_rForm?.Erro("Idioma")" />
                     </div>
                     <CampoSegmentado Rotulo="Para que serve" Id="mc-finalidade" Opcoes="Finalidades" Valor="@f.Finalidade" ValorChanged="v => f.Finalidade = v" Erro="@_rForm?.Erro("Finalidade")" />
@@ -143,7 +143,7 @@ else
                         <p class="dica" id="mc-corpo-dica">Use as variáveis entre chaves duplas, como {{primeiro_nome}}.</p>
                     </div>
                     <CampoTexto Rotulo="Botões de resposta" Id="mc-botoes" @bind-Valor="f.Botoes" Opcional="true" Erro="@_rForm?.Erro("Botoes")"
-                                Dica="Até 3, separados por |. Ex.: Confirmo|Preciso remarcar|Preciso cancelar" />
+                                Dica="Até 3, separados por |. Ex.: Quero marcar|Agora não|Parar de receber" />
                 </div>
                 <div class="detalhe-grande__bloco pilha g-16">
                     <section class="pilha g-8" aria-labelledby="mc-variaveis">
@@ -179,15 +179,16 @@ else
         public Guid? Id { get; init; }
         public string? Nome { get; set; }
         public string? Idioma { get; set; } = "pt_BR";
-        public string? Finalidade { get; set; } = nameof(FinalidadeDoModeloDoCrm.ConfirmacaoDeConsulta);
-        public string? Categoria { get; set; } = nameof(CategoriaDoModeloDoCrm.Utilidade);
+        public string? Finalidade { get; set; } = nameof(FinalidadeDoModeloDoCrm.Retorno);
+        public string? Categoria { get; set; } = nameof(CategoriaDoModeloDoCrm.Marketing);
         public string? Corpo { get; set; }
         public string? Botoes { get; set; }
     }
 
     private static readonly IReadOnlyList<Opcao> Finalidades =
-        [new(nameof(FinalidadeDoModeloDoCrm.ConfirmacaoDeConsulta), "Confirmação"), new(nameof(FinalidadeDoModeloDoCrm.LembreteDeConsulta), "Lembrete"),
-         new(nameof(FinalidadeDoModeloDoCrm.Retorno), "Retorno"), new(nameof(FinalidadeDoModeloDoCrm.Reativacao), "Reativação")];
+        // A confirmação e o lembrete da consulta não estão aqui: saem pelo WhatsApp da agenda (Integrações › WhatsApp), uma verdade só.
+        [new(nameof(FinalidadeDoModeloDoCrm.Retorno), "Retorno"), new(nameof(FinalidadeDoModeloDoCrm.Reativacao), "Reativação"),
+         new(nameof(FinalidadeDoModeloDoCrm.Outro), "Outro aviso")];
 
     private static readonly IReadOnlyList<Opcao> Categorias =
         [new(nameof(CategoriaDoModeloDoCrm.Utilidade), "Utilidade"), new(nameof(CategoriaDoModeloDoCrm.Marketing), "Marketing")];

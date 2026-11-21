@@ -39,7 +39,6 @@ public sealed partial class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUs
     /// <summary>O modelo cadastrado para cada modelo do CRM: o ATIVO com a mesma finalidade (o mais novo, se houver mais de um).</summary>
     public static FinalidadeDoModeloDoCrm FinalidadeDe(ModeloDoCrm modelo) => modelo switch
     {
-        ModeloDoCrm.ConfirmacaoDeConsulta => FinalidadeDoModeloDoCrm.ConfirmacaoDeConsulta,
         ModeloDoCrm.Retorno => FinalidadeDoModeloDoCrm.Retorno,
         _ => FinalidadeDoModeloDoCrm.Reativacao,
     };
@@ -47,6 +46,13 @@ public sealed partial class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUs
     public async Task<EnvioDoCrm> EnviarAsync(MensagemDoCrm mensagem, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(mensagem);
+        // Uma verdade só (Chefe, 21/11/2026): a confirmação de consulta é do WhatsApp da agenda (ExecutorDaConfirmacaoPorWhatsApp,
+        // "Avisar" da Rodada do dia), com o estado único por horário. O CRM não enfileira confirmação nem guarda estado dela.
+        if (mensagem.Modelo == ModeloDoCrm.ConfirmacaoDeConsulta)
+        {
+            return new EnvioDoCrm(whatsApp.Real ? DesfechoExterno.Recusado : DesfechoExterno.Sucesso, null, ConfirmacaoPelaAgenda, !whatsApp.Real);
+        }
+
         // Sem a API oficial e sem modelo cadastrado para isto, o fluxo do CRM segue em simulação (nada sairia de qualquer jeito);
         // com a API ligada, falta de modelo é recusa: a Meta só aceita modelo aprovado.
         var finalidade = FinalidadeDe(mensagem.Modelo);
@@ -263,6 +269,11 @@ public sealed partial class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUs
         ExecutarAsync(PermissoesDasIntegracoes.Configurar, async () =>
         {
             ArgumentNullException.ThrowIfNull(modelo);
+            if (modelo.Finalidade is FinalidadeDoModeloDoCrm.ConfirmacaoDeConsulta or FinalidadeDoModeloDoCrm.LembreteDeConsulta)
+            {
+                throw new RegraVioladaException(ConfirmacaoPelaAgenda, "finalidade");
+            }
+
             var nome = (modelo.Nome ?? string.Empty).Trim();
             if (await Dados.ExisteAsync(Dados.Ler<ModeloDeWhatsAppDoCrm>().Where(m => m.Nome == nome && m.Id != (id ?? Guid.Empty)), ct).ConfigureAwait(false))
             {
@@ -296,15 +307,22 @@ public sealed partial class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUs
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
-    /// <summary>Os textos sugeridos de confirmação e lembrete (utilidade, sem dado de saúde). Cadastre na Meta com o mesmo nome.</summary>
+    /// <summary>A confirmação e o lembrete da consulta saem pelo WhatsApp da agenda, não pelo CRM.</summary>
+    public const string ConfirmacaoPelaAgenda =
+        "A confirmação da consulta sai pelo WhatsApp da agenda (Integrações › WhatsApp; \"Avisar\" na Rodada do dia): o CRM não manda confirmação.";
+
+    /// <summary>
+    /// Os textos sugeridos do CRM: o convite de retorno e o convite para voltar (marketing: só com o aceite de convites; sem dado de
+    /// saúde). Cadastre na Meta com o mesmo nome. A confirmação e o lembrete da consulta são do WhatsApp da agenda.
+    /// </summary>
     public static readonly IReadOnlyList<ModeloDoCrmInformado> Sugeridos =
     [
-        new("crm_confirmacao_de_consulta", "pt_BR", CategoriaDoModeloDoCrm.Utilidade, FinalidadeDoModeloDoCrm.ConfirmacaoDeConsulta,
-            "Olá, {{primeiro_nome}}! Sua consulta na {{clinica}} com {{profissional}} está marcada para {{data}}, às {{hora}}. Você confirma a presença?",
-            "Confirmo|Preciso remarcar|Preciso cancelar"),
-        new("crm_lembrete_de_consulta", "pt_BR", CategoriaDoModeloDoCrm.Utilidade, FinalidadeDoModeloDoCrm.LembreteDeConsulta,
-            "Olá, {{primeiro_nome}}! Lembrete: amanhã, {{data}}, às {{hora}}, você tem consulta na {{clinica}} com {{profissional}}. Até lá!",
-            "Confirmo|Preciso remarcar"),
+        new("crm_convite_de_retorno", "pt_BR", CategoriaDoModeloDoCrm.Marketing, FinalidadeDoModeloDoCrm.Retorno,
+            "Olá, {{primeiro_nome}}! Está na hora do seu retorno com {{profissional}} na {{clinica}}. Quer que a gente marque um horário?",
+            "Quero marcar|Agora não|Parar de receber"),
+        new("crm_convite_para_voltar", "pt_BR", CategoriaDoModeloDoCrm.Marketing, FinalidadeDoModeloDoCrm.Reativacao,
+            "Olá, {{primeiro_nome}}! Sentimos sua falta na {{clinica}}. Quer marcar um horário?",
+            "Quero marcar|Agora não|Parar de receber"),
     ];
 
     public Task<Resultado<int>> CriarModelosSugeridosAsync(CancellationToken ct = default) =>

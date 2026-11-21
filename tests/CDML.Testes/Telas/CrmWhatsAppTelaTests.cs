@@ -18,11 +18,11 @@ public class CrmWhatsAppTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Diz_que_esta_em_modo_simulado_e_lista_os_modelos_de_confirmacao_e_lembrete()
+    public void Diz_que_esta_em_modo_simulado_e_lista_os_convites_de_retorno_e_para_voltar()
     {
         var t = Abrir();
         t.Find("[data-modo-simulado]").TextContent.Should().Contain("Modo simulado: nada sai até configurar a API oficial.");
-        t.FindAll("[data-modelo]").Select(l => l.GetAttribute("data-modelo")).Should().BeEquivalentTo("crm_confirmacao_de_consulta", "crm_lembrete_de_consulta");
+        t.FindAll("[data-modelo]").Select(l => l.GetAttribute("data-modelo")).Should().BeEquivalentTo("crm_convite_de_retorno", "crm_convite_para_voltar");
         t.FindAll("[data-sugeridos]").Should().BeEmpty("os sugeridos já existem");
         t.FindAll("[data-aprovacao=aguardando]").Should().HaveCount(2, "sem a API ligada, a tela não promete que a Meta aprovou");
         t.FindAll(".botao--principal").Should().ContainSingle("uma ação principal: Novo modelo");
@@ -35,7 +35,7 @@ public class CrmWhatsAppTelaTests : ContextoDasTelas
         NaFila(t, () => t.FindAll(".segmentado--abas [role=tab]").First(a => a.TextContent.StartsWith("Fila de saída", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-fila-do-crm] tr[data-envio]").Count == 3);
         var linhas = t.FindAll("[data-fila-do-crm] tr[data-envio]");
-        linhas.Select(l => l.QuerySelector(".selo")!.TextContent.Trim()).Should().BeEquivalentTo("Enviaria (simulado)", "Falhou", "Confirmou");
+        linhas.Select(l => l.QuerySelector(".selo")!.TextContent.Trim()).Should().BeEquivalentTo("Enviaria (simulado)", "Falhou", "Respondeu");
         linhas.Single(l => l.GetAttribute("data-envio") == "Falhou").QuerySelectorAll("[data-acao=reenviar]").Should().ContainSingle();
         t.FindAll("[data-acao=reenviar]").Should().ContainSingle("o que saiu (ou foi simulado) não se reenvia");
         t.Markup.Should().NotContain("5511900000101", "o número aparece mascarado");
