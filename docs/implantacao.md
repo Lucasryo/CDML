@@ -333,6 +333,24 @@ dotnet CDML.Web.dll criar-usuarios-de-teste --confirmar FICTICIO --saida /caminh
 
 3. **No fim do teste:** apague o arquivo de `--saida` e restaure o banco pelo backup. Nada disto fica na clínica.
 
+## 14. Vídeos de treinamento (aba Treinamento)
+
+Os vídeos (feitos em Remotion a partir da pasta `treinamento/` do repositório) **não** vão no pacote da aplicação: ficam numa
+pasta da máquina, lida pela aba Treinamento (no fim do menu). Cada perfil vê os seus; Master e Gerente veem todos.
+
+1. Copie o conteúdo de `renders/` (o `catalogo.json`, e para cada vídeo `<id>.mp4`, `<id>.jpg` e `<id>.vtt`) para
+   `Treinamento__Pasta` (padrão `/var/lib/cdml/treinamento`):
+   `install -d -o cdml -g cdml -m 0755 /var/lib/cdml/treinamento` e
+   `install -o cdml -g cdml -m 0644 renders/* /var/lib/cdml/treinamento/`.
+2. Nada a reiniciar: a aba relê o `catalogo.json` quando ele muda. Catálogo ausente ou inválido: a aba diz que os vídeos não
+   foram instalados (e o registro guarda o aviso), sem quebrar.
+3. Os arquivos saem só por `/treinamento/arquivo/{id}/{tipo}`, para quem está dentro, com a permissão "Treinamento › ver os
+   vídeos" e o perfil do vídeo. Só o que o catálogo cita e que fica DENTRO da pasta (sem `..`, sem atalho para fora).
+4. Desligar a aba inteira: Configuração › Recursos › Treinamento.
+
+O nome dos perfis no catálogo (`"perfis": ["Recepção", "Profissional"]`) é o nome do perfil no sistema. Perfil criado pela
+clínica com outro nome vê todos os vídeos.
+
 ## Metas: são realistas?
 
 **Perder no máximo 5 minutos: sim, com folga, se o vigia estiver ligado.** A replicação é contínua

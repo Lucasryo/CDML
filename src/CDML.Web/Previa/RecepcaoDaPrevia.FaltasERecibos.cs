@@ -56,6 +56,14 @@ public sealed partial class RecepcaoDaPrevia
         return new ChatSobreOMotor(new CDML.Aplicacao.Recepcao.ServicoDoChat(dados, usuario, relogio, _calendario), sp.GetRequiredService<CDML.Web.Moldura.CanalDoChat>());
     }
 
+    /// <summary>O treinamento na prévia: o mesmo serviço, sobre os dados fictícios; os vídeos vêm da pasta configurada (ou nenhum).</summary>
+    public ITreinamentoNaTela Treinamento(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        var catalogo = sp.GetService<CDML.Aplicacao.Treinamento.ICatalogoDoTreinamento>() ?? CDML.Aplicacao.Treinamento.CatalogoVazioDoTreinamento.Instancia;
+        return new TreinamentoSobreOMotor(new CDML.Aplicacao.Treinamento.ServicoDoTreinamento(dados, usuario, relogio, catalogo));
+    }
+
     /// <summary>O seletor "Profissional" do consultório sobre os dados da prévia (os profissionais da agenda fictícia).</summary>
     public IVisaoDoConsultorioNaTela VisaoDoConsultorio(IServiceProvider sp)
     {

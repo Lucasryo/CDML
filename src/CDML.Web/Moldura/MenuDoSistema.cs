@@ -108,6 +108,8 @@ public static class MenuDoSistema
             new("configuracao/importar", "Importar planilhas", "arquivo"),
             new("configuracao/exportar", "Exportar os dados", "baixar"),
         ]),
+        // Treinamento (dono, 21/11/2026): os vídeos por perfil. Grupo de um item: vira link direto no fim da sidebar, para toda a equipe.
+        new("Treinamento", "lampada", "Aprender o sistema", [new("treinamento", "Treinamento", "lampada")]),
     ];
 
     public static readonly IReadOnlyList<AcaoDoComando> Acoes =
