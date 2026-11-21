@@ -208,8 +208,9 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
         {
             await ResponderAsync(agendamentoId, resposta, origem, new Autor(null, "WhatsApp"), ct).ConfigureAwait(false);
         }
-        catch (RegraVioladaException)
+        catch (RegraVioladaException ex) when (ex.Campo == "agendamento")
         {
+            // A consulta sumiu ou não se confirma mais: a resposta fica só no WhatsApp (o webhook não tem a quem avisar).
             Dados.Descartar();
         }
     }
@@ -217,9 +218,13 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
     private async Task ResponderAsync(Guid agendamentoId, RespostaDaConfirmacao resposta, string? origem, Autor autor, CancellationToken ct)
     {
         if (!Enum.IsDefined(resposta)) throw new RegraVioladaException("Escolha a resposta do paciente.", "resposta");
+        // A sincronização com a agenda salva por conta própria (e o salvar solta o que estava carregado): primeiro o contato, depois
+        // o agendamento que vai ser confirmado, para a confirmação chegar de fato à agenda.
+        var pacienteId = (await ObterAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), "Consulta não encontrada: recarregue a tela.", "agendamento", ct)
+            .ConfigureAwait(false)).PacienteId;
+        var c = await ContatoDoPacienteParaAlterarAsync(pacienteId, ct).ConfigureAwait(false);
         var a = await ObterAsync(Dados.Consultar<Agendamento>().Where(x => x.Id == agendamentoId), "Consulta não encontrada: recarregue a tela.", "agendamento", ct)
             .ConfigureAwait(false);
-        var c = await ContatoDoPacienteParaAlterarAsync(a.PacienteId, ct).ConfigureAwait(false);
         var por = string.Equals(origem, "whatsapp", StringComparison.OrdinalIgnoreCase) ? "pelo WhatsApp" : "à recepção";
         var quando = $"{a.Data.ToString("dd/MM/yyyy", Br)} às {a.Inicio.ToString("HH:mm", Br)}";
         var texto = resposta switch
@@ -351,8 +356,9 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
                 if (a.CanceladoEm is { } cancelou) fatos.Add((cancelou, TipoDeInteracao.ConsultaCancelada, GatilhoDaEtapa.Nenhum, a, $"ag:{a.Id}:cancelada"));
             }
 
-            // Em ordem de tempo; no mesmo instante, na ordem da vida da consulta (marcou, confirmou, chegou, faltou/cancelou).
-            foreach (var f in fatos.Where(f => !chaves.Contains(f.Chave)).OrderBy(f => f.Em).ThenBy(f => Ordem(f.Tipo)))
+            // Em ordem de tempo; no mesmo instante, a consulta mais adiante na agenda é a mais nova, e dentro dela a ordem da vida da
+            // consulta (marcou, confirmou, chegou, faltou/cancelou).
+            foreach (var f in fatos.Where(f => !chaves.Contains(f.Chave)).OrderBy(f => f.Em).ThenBy(f => f.A.Data).ThenBy(f => f.A.Inicio).ThenBy(f => Ordem(f.Tipo)))
             {
                 var quando = $"{f.A.Data.ToString("dd/MM/yyyy", Br)} às {f.A.Inicio.ToString("HH:mm", Br)}";
                 var prof = profs.GetValueOrDefault(f.A.ProfissionalId, "profissional");

@@ -4,7 +4,8 @@
 .crm-barra > :first-child { flex: 1 1 auto; min-width: 0; }
 .crm-etapa { white-space: nowrap; }
 .crm-simulado { align-items: center; }
-.crm-rodada__acoes { justify-content: flex-end; flex-wrap: wrap; }
+.crm-rodada__acoes { justify-content: flex-end; flex-wrap: nowrap; }
+.crm-rodada__aviso { align-items: flex-start; }
 .crm-simulado > .cresce { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .crm-contato__dados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--esp-24); }
