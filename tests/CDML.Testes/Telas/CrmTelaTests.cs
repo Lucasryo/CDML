@@ -104,13 +104,18 @@ public class CrmTelaTests : ContextoDasTelas
         t.Find("[data-rodada-numero=consultas]").TextContent.Should().Contain(dia.Itens.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
         t.FindAll("tr[data-rodada] [data-acao]").Should().NotBeEmpty("cada linha com a ação da vez");
 
-        var alvo = dia.Itens.FirstOrDefault(h => h.SituacaoDoAgendamento == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Agendado
+        // A ação da vez muda pelo estado (Avisar, Registrar consentimento…); "Marcar como confirmado" fica sempre no Mais ações da linha.
+        var alvo = dia.Itens.First(h => h.SituacaoDoAgendamento == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Agendado
             && h.Estado is not (CDML.Dominio.Recepcao.EstadoDaConfirmacao.PediuRemarcar or CDML.Dominio.Recepcao.EstadoDaConfirmacao.PediuCancelar));
-        alvo.Should().NotBeNull("a prévia tem consulta do dia ainda sem confirmação");
-        NaFila(t, () => t.Find($"tr[data-rodada='{alvo!.AgendamentoId}'] [data-acao=confirmar]").Click());
-        Esperar(t, () => t.Find($"tr[data-rodada='{alvo!.AgendamentoId}']").GetAttribute("data-estado") == "Confirmado");
-        (await whats.ConfirmacoesAsync(relogio.Hoje)).Itens.Single(h => h.AgendamentoId == alvo!.AgendamentoId).SituacaoDoAgendamento
+        var id = alvo.AgendamentoId;
+        // Confirmar pela agenda (o mesmo serviço que o botão e o Mais ações da linha chamam) e a Rodada, relida, mostra "Confirmado".
+        (await Services.GetRequiredService<IAgendaNaTela>().ConfirmarAsync(id)).Ok.Should().BeTrue();
+        NaFila(t, () => t.Find("[data-dia=hoje]").Click());
+        Esperar(t, () => t.Find($"tr[data-rodada='{id}']").GetAttribute("data-estado") == "Confirmado");
+        (await whats.ConfirmacoesAsync(relogio.Hoje)).Itens.Single(h => h.AgendamentoId == id).SituacaoDoAgendamento
             .Should().Be(CDML.Dominio.Recepcao.SituacaoDoAgendamento.Confirmado, "a rodada confirma NA agenda (uma verdade só)");
+        t.FindAll("tr[data-rodada] [data-acao=registrar-consentimento], tr[data-rodada] [data-acao=avisar]").Should().NotBeEmpty(
+            "quem está sem consentimento tem o atalho; quem pode receber tem o Avisar");
     }
 
     [Fact]
