@@ -439,7 +439,7 @@ public class CrmWhatsAppNoBancoTests
 
         await RecebidaAsync(a, "wamid.C9", "5511900000101", "Esqueci de perguntar uma coisa", a.Relogio.Agora.AddMinutes(30), _paciente);
         (await Servico(a, envio).ConversasAsync(null, FiltroDasConversas.Todas, false)).Todas.Should().Be(1, "o paciente escreveu depois de encerrada: volta sozinha");
-        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao.StartsWith("crm.conversa."))).Should().BeGreaterThanOrEqualTo(3);
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao.StartsWith("crm.conversa."))).Should().Be(outra is null ? 2 : 3, "assumir, transferir (se houver outra pessoa) e encerrar ficam na trilha");
     }
 
     [FatoComBanco]

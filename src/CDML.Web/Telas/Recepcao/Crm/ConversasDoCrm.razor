@@ -108,14 +108,14 @@ else if (_caixa is { } caixa)
                         {
                             @if (a.ResponsavelId is null || a.ResponsavelId != Usuario.Id || a.Encerrada)
                             {
-                                <Botao Tipo="principal" Icone="pessoa" OnClick="AssumirAsync" data-acao="assumir">Assumir</Botao>
+                                <Botao Tipo="principal" Icone="pessoa" Compacto="true" OnClick="AssumirAsync" data-acao="assumir">Assumir</Botao>
                             }
-                            <Botao Tipo="secundario" Icone="seta" OnClick="AbrirTransferirAsync" data-acao="transferir">Transferir</Botao>
+                            <Botao Tipo="secundario" Icone="seta" Compacto="true" OnClick="AbrirTransferirAsync" data-acao="transferir">Transferir</Botao>
                         }
-                        <Botao Tipo="secundario" Icone="arquivo" OnClick="AbrirResumoAsync" data-acao="resumo">Resumo</Botao>
+                        <Botao Tipo="secundario" Icone="arquivo" Compacto="true" OnClick="AbrirResumoAsync" data-acao="resumo">Resumo</Botao>
                         @if (PodeOperar && !a.Encerrada)
                         {
-                            <Botao Tipo="texto" Icone="check" OnClick="EncerrarAsync" data-acao="encerrar">Encerrar</Botao>
+                            <Botao Tipo="texto" Icone="check" Compacto="true" OnClick="EncerrarAsync" data-acao="encerrar">Encerrar</Botao>
                         }
                         @if (a.Ficha is not null)
                         {
@@ -274,7 +274,7 @@ else if (_caixa is { } caixa)
     private Guid? _modeloId, _transferirPara;
     private Dictionary<string, string> _variaveis = new(StringComparer.Ordinal);
     private IReadOnlyList<string>? _resumo;
-    private IReadOnlyList<PessoaDaEquipe>? _equipe;
+    private IReadOnlyList<AtendenteDoCrm>? _equipe;
 
     private bool PodeOperar => Usuario.Pode(PermissoesDaRecepcao.Agendar);
 
@@ -293,7 +293,7 @@ else if (_caixa is { } caixa)
         ? [new("conversa", "Conversa"), new("lista", "Conversas")]
         : [new("conversa", "Conversa"), new("lista", "Conversas"), new("ficha", "Ficha")];
 
-    private static IReadOnlyList<Opcao> OpcoesDaEquipe(IReadOnlyList<PessoaDaEquipe> equipe) =>
+    private static IReadOnlyList<Opcao> OpcoesDaEquipe(IReadOnlyList<AtendenteDoCrm> equipe) =>
         [new(string.Empty, "Escolha…"), .. equipe.Select(p => new Opcao(p.Id.ToString(), p.Nome))];
 
     private void EscolherQuem(string? valor) => _transferirPara = Guid.TryParse(valor, out var g) ? g : null;

@@ -133,11 +133,11 @@ public sealed partial class ServicoDoWhatsAppDoCrm
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
-    public async Task<IReadOnlyList<PessoaDaEquipe>> EquipeAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<AtendenteDoCrm>> EquipeAsync(CancellationToken ct = default)
     {
         Exigir(PermissoesDaRecepcao.Agendar);
         return (await Dados.ListarAsync(Dados.Ler<Usuario>().Where(u => u.Ativo).OrderBy(u => u.Nome).Select(u => new { u.Id, u.Nome }), ct).ConfigureAwait(false))
-            .Select(u => new PessoaDaEquipe(u.Id, u.Nome)).ToList();
+            .Select(u => new AtendenteDoCrm(u.Id, u.Nome)).ToList();
     }
 
     public Task<Resultado> TransferirAsync(string chave, Guid usuarioId, CancellationToken ct = default) =>
@@ -233,7 +233,7 @@ public sealed partial class ServicoDoWhatsAppDoCrm
         var estado = await Dados.PrimeiroAsync(Dados.Consultar<ConversaDoCrm>().Where(l => l.Chave == chave), ct).ConfigureAwait(false);
         if (estado is null)
         {
-            estado = ConversaDoCrm.Nova(chave, DateTimeOffset.MinValue, Autor.Nome);
+            estado = ConversaDoCrm.Nova(chave, DateTimeOffset.UnixEpoch, Autor.Nome);
             Dados.Adicionar(estado);
         }
 

@@ -110,7 +110,7 @@ public sealed record ConversaAberta(string Chave, Guid? PacienteId, string Nome,
     Guid? ResponsavelId, bool Encerrada, string Situacao, string TomDaSituacao, FichaDaConversa? Ficha);
 
 /// <summary>Uma pessoa da equipe para transferir a conversa.</summary>
-public sealed record PessoaDaEquipe(Guid Id, string Nome);
+public sealed record AtendenteDoCrm(Guid Id, string Nome);
 
 /// <summary>A caixa de conversas do WhatsApp (Recepção › Conversas). Ver: Recepcao.Ver; responder, assumir, transferir e encerrar: Recepcao.Agendar.</summary>
 public interface IConversasDoCrm
@@ -127,7 +127,7 @@ public interface IConversasDoCrm
 
     Task<Resultado> AssumirAsync(string chave, CancellationToken ct = default);
 
-    Task<IReadOnlyList<PessoaDaEquipe>> EquipeAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<AtendenteDoCrm>> EquipeAsync(CancellationToken ct = default);
 
     Task<Resultado> TransferirAsync(string chave, Guid usuarioId, CancellationToken ct = default);
 

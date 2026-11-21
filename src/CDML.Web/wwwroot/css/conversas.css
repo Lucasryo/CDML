@@ -10,8 +10,8 @@
 .conversas__lista { border-right: var(--traco-1) solid var(--cor-fio); display: flex; flex-direction: column; overflow: hidden; }
 .conversas__filtros { display: grid; gap: var(--esp-8); padding: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-fio); }
 .conversas__titulo { margin: 0; display: flex; align-items: baseline; gap: var(--esp-8); }
-.conversas__busca { display: flex; align-items: center; gap: var(--esp-8); }
-.conversas__busca > :first-child { flex: 1 1 auto; min-width: 0; }
+.conversas__busca { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
+.conversas__busca > :first-child { flex: 1 1 var(--larg-200); min-width: 0; }
 .conversas__itens { list-style: none; margin: 0; padding: var(--esp-8) 0; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .conversa-item {
   display: flex; align-items: center; gap: var(--esp-8); width: 100%; min-height: var(--alt-64); padding: var(--esp-8) var(--esp-16);
