@@ -1,0 +1,388 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using CDML.Robos.Apoio;
+using Microsoft.Playwright;
+
+namespace CDML.Robos.Treinamento;
+
+/// <summary>
+/// As capturas dos vídeos de treinamento (pedido do dono, 21/11/2026; contrato em treinamento/CONTRATO.md). Para cada roteiro:
+/// entra na prévia da main (dados fictícios) como o perfil do roteiro, chega à tela pelo MENU REAL e, em cada passo, espera a
+/// tela assentar, fotografa em 1920×1080 ANTES da ação (com o retângulo do destaque e o cursor no centro do alvo), age e
+/// fotografa DEPOIS, se a tela mudou. Sem animação (reduced-motion e transições desligadas), sem o seletor "ver como" da prévia.
+/// Liga só com CDML_ROBOS=treinamento e CDML_TREINAMENTO (a pasta, fora do repositório); nunca roda no CI.
+/// Um seletor que não existe não derruba a rodada: vai para capturas/FALHAS.md e o robô segue para o próximo roteiro.
+/// </summary>
+[Collection(ColecaoDosRobos.Nome)]
+public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
+{
+    private static readonly string[] OrdemDosPerfis = ["recepcao", "medico", "enfermagem", "financeiro", "gerente", "master"];
+
+    private const int Largura = 1920;
+    private const int Altura = 1080;
+
+    /// <summary>Sem animação no meio da foto, sem cursor de texto piscando e sem o seletor da prévia (não é da tela de verdade).</summary>
+    private const string EstiloDaCaptura =
+        "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;scroll-behavior:auto!important}" +
+        "[data-previa-ver-como]{display:none!important}";
+
+    [FatoDoTreinamento]
+    public async Task Captura_os_roteiros_de_treinamento()
+    {
+        var raiz = ConfiguracaoDosRobos.PastaDoTreinamento!;
+        var pastaDasCapturas = Path.Combine(raiz, "capturas");
+        Directory.CreateDirectory(pastaDasCapturas);
+        var roteiros = Escolher(Path.Combine(raiz, "roteiros"), pastaDasCapturas).ToList();
+        Assert.True(roteiros.Count > 0 || ConfiguracaoDosRobos.RoteirosEscolhidos.Count == 0,
+            $"Nenhum roteiro em {raiz}/roteiros para: {string.Join(", ", ConfiguracaoDosRobos.RoteirosEscolhidos)}");
+
+        var falhas = new List<FalhaDeCaptura>();
+        var feitos = new List<string>();
+        foreach (var arquivo in roteiros)
+        {
+            RoteiroDeTreinamento roteiro;
+            try
+            {
+                roteiro = RoteiroDeTreinamento.Ler(arquivo);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException)
+            {
+                falhas.Add(new(Path.GetFileNameWithoutExtension(arquivo), arquivo, 0, "(arquivo)", "JSON inválido: " + PrimeiraLinha(ex.Message), "-", Agora()));
+                continue;
+            }
+
+            if (roteiro.Passos is not { Count: > 0 })
+            {
+                continue; // ficha do catálogo sem passos (piloto): nada a capturar
+            }
+
+            var falha = await CapturarAsync(roteiro, arquivo, Path.Combine(pastaDasCapturas, roteiro.Id));
+            if (falha is null) feitos.Add(roteiro.Id);
+            else falhas.Add(falha);
+        }
+
+        GravarFalhas(pastaDasCapturas, roteiros.Select(r => Path.GetFileNameWithoutExtension(r)).ToHashSet(), falhas);
+        File.WriteAllText(Path.Combine(pastaDasCapturas, "ultima-rodada.txt"),
+            $"{Agora()} · {feitos.Count} capturado(s), {falhas.Count} com falha\n" +
+            string.Join('\n', feitos.Select(f => "ok    " + f).Concat(falhas.Select(f => $"falha {f.Id} (passo {f.Passo})"))) + "\n");
+    }
+
+    /// <summary>Os roteiros pedidos (por id ou pasta de perfil); sem pedido, os que mudaram desde a última captura.</summary>
+    private static IEnumerable<string> Escolher(string pastaDosRoteiros, string pastaDasCapturas)
+    {
+        if (!Directory.Exists(pastaDosRoteiros)) yield break;
+        var pedidos = ConfiguracaoDosRobos.RoteirosEscolhidos;
+        // A ordem do dia da clínica: a prévia guarda o que cada roteiro faz (a recepção registra a chegada que o médico e a
+        // enfermagem atendem; o atendimento do médico atravessa 01 → 05). Dentro do perfil, pela numeração do roteiro.
+        var arquivos = Directory.EnumerateFiles(pastaDosRoteiros, "*.json", SearchOption.AllDirectories)
+            .OrderBy(a => Array.IndexOf(OrdemDosPerfis, Path.GetFileName(Path.GetDirectoryName(a))) is var i and >= 0 ? i : OrdemDosPerfis.Length)
+            .ThenBy(a => a, StringComparer.Ordinal);
+        foreach (var arquivo in arquivos)
+        {
+            var id = Path.GetFileNameWithoutExtension(arquivo);
+            var perfil = Path.GetFileName(Path.GetDirectoryName(arquivo)) ?? "";
+            if (pedidos.Count > 0 && !pedidos.Contains(id) && !pedidos.Contains(perfil)) continue;
+            var manifesto = Path.Combine(pastaDasCapturas, id, "manifesto.json");
+            if (pedidos.Count == 0 && !ConfiguracaoDosRobos.RefazerTreinamento && File.Exists(manifesto)
+                && File.GetLastWriteTimeUtc(manifesto) >= File.GetLastWriteTimeUtc(arquivo)) continue;
+            yield return arquivo;
+        }
+    }
+
+    /// <summary>Um roteiro inteiro, num contexto novo. Devolve a falha (e não grava o manifesto) se um passo não deu.</summary>
+    private async Task<FalhaDeCaptura?> CapturarAsync(RoteiroDeTreinamento roteiro, string arquivo, string pasta)
+    {
+        if (Directory.Exists(pasta)) Directory.Delete(pasta, recursive: true);
+        Directory.CreateDirectory(pasta);
+
+        await using var contexto = await ambiente.Navegador.NewContextAsync(new()
+        {
+            BaseURL = ambiente.Servidor.Endereco,
+            StorageStatePath = ambiente.ArquivoDaSessao,
+            ViewportSize = new() { Width = Largura, Height = Altura },
+            DeviceScaleFactor = 1,
+            ReducedMotion = ReducedMotion.Reduce,
+            ColorScheme = ColorScheme.Light,
+            Locale = "pt-BR",
+            TimezoneId = "America/Sao_Paulo",
+        });
+        contexto.SetDefaultTimeout(10_000);
+        await contexto.AddInitScriptAsync(
+            $$"""
+            (() => {
+              const css = {{JsonSerializer.Serialize(EstiloDaCaptura)}};
+              const por = () => { if (!document.documentElement || document.getElementById('estilo-da-captura')) return;
+                const s = document.createElement('style'); s.id = 'estilo-da-captura'; s.textContent = css; (document.head || document.documentElement).appendChild(s); };
+              por(); document.addEventListener('DOMContentLoaded', por); new MutationObserver(por).observe(document, { childList: true, subtree: true });
+            })();
+            """);
+        var pagina = await contexto.NewPageAsync();
+        var n = 0;      // a foto (só os passos capturados)
+        var numero = 0; // o passo do roteiro (o que volta ao UX quando falha)
+        var seletor = "(entrada)";
+        try
+        {
+            // O perfil da prévia ("ver como") e o Início: daqui em diante, só o menu real e a própria tela.
+            await pagina.GotoAsync($"/previa/ver-como?perfil={Uri.EscapeDataString(roteiro.PerfilDaPrevia)}");
+            await pagina.Locator("[data-menu-do-sistema] .nav__secao[data-secao]").First.WaitForAsync(new() { Timeout = 30_000 });
+            await AssentarAsync(pagina);
+
+            var capturados = new List<PassoCapturado>();
+            foreach (var passo in roteiro.Passos)
+            {
+                numero++;
+                if (passo.Opcional == true && !await ExisteAsync(pagina, passo))
+                {
+                    continue; // depende da semente: sem o elemento, o passo sai do vídeo
+                }
+
+                n++;
+                // Passo com "menu": a ação é sempre clicar no item do menu real (o "abrir" do roteiro quer dizer "mostrar a tela
+                // depois de navegar", que é a foto de depois).
+                var acao = passo.Menu is { Count: > 0 } ? "clicar" : (passo.Acao ?? "abrir").ToLowerInvariant();
+                ILocator? alvo = null;
+                if (passo.Menu is { Count: > 0 } menu)
+                {
+                    seletor = "menu: " + string.Join(" > ", menu);
+                    alvo = await ItemDoMenuAsync(pagina, menu);
+                }
+                else if (passo.Alvo is { Length: > 0 } a)
+                {
+                    seletor = a;
+                    alvo = Visivel(pagina, a);
+                }
+
+                ILocator? destaque = passo.Destaque is { Length: > 0 } d && (passo.Menu is not { Count: > 0 } || d != passo.Alvo)
+                    ? Visivel(pagina, d)
+                    : alvo;
+                if (passo.Alternativa is { Length: > 0 } alternativa && passo.Destaque is { Length: > 0 } && await pagina.Locator(passo.Destaque).CountAsync() == 0)
+                {
+                    destaque = Visivel(pagina, alternativa);
+                }
+                if (destaque is not null && !ReferenceEquals(destaque, alvo)) seletor = passo.Destaque!;
+                if (destaque is not null) await destaque.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+                if (alvo is not null)
+                {
+                    seletor = passo.Menu is { Count: > 0 } m ? "menu: " + string.Join(" > ", m) : passo.Alvo!;
+                    await alvo.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+                    await alvo.ScrollIntoViewIfNeededAsync();
+                }
+                else if (destaque is not null)
+                {
+                    await destaque.ScrollIntoViewIfNeededAsync();
+                }
+
+                await AssentarAsync(pagina);
+                var caixa = destaque is null ? null : await destaque.BoundingBoxAsync();
+                var caixaDoAlvo = alvo is null ? caixa : await alvo.BoundingBoxAsync();
+                var antes = $"{n:00}.png";
+                var bytesAntes = await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta, antes) });
+
+                seletor = passo.Menu is { Count: > 0 } mm ? "menu: " + string.Join(" > ", mm) : passo.Alvo ?? passo.Destaque ?? "(nenhum)";
+                await AgirAsync(pagina, acao, alvo, passo.Texto);
+                if (passo.Espera is { Length: > 0 } espera)
+                {
+                    seletor = passo.Espera;
+                    await Visivel(pagina, espera).WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+                }
+
+                await SairDoFimDeSemanaAsync(pagina);
+
+                string? depois = null;
+                if (acao != "abrir")
+                {
+                    await AssentarAsync(pagina);
+                    var bytesDepois = await pagina.ScreenshotAsync();
+                    if (!SHA256.HashData(bytesDepois).AsSpan().SequenceEqual(SHA256.HashData(bytesAntes)))
+                    {
+                        depois = $"{n:00}-depois.png";
+                        await File.WriteAllBytesAsync(Path.Combine(pasta, depois), bytesDepois);
+                    }
+                }
+
+                capturados.Add(new PassoCapturado(n, antes, depois, passo.Legenda, Arredondar(caixa),
+                    caixaDoAlvo is { } c ? new Ponto((int)Math.Round(c.X + (c.Width / 2)), (int)Math.Round(c.Y + (c.Height / 2))) : null,
+                    acao, passo.Texto));
+            }
+
+            await File.WriteAllTextAsync(Path.Combine(pasta, "manifesto.json"),
+                JsonSerializer.Serialize(new ManifestoDaCaptura(roteiro.Id, Largura, Altura, capturados), RoteiroDeTreinamento.Json));
+            return null;
+        }
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException or ItemForaDoMenuException or ArgumentException)
+        {
+            var tela = "?";
+            if (!pagina.IsClosed)
+            {
+                try
+                {
+                    await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta, "falha.png") });
+                    var titulo = await pagina.TitleAsync();
+                    var h1 = await pagina.Locator("main h1, h1").First.TextContentAsync(new() { Timeout = 2_000 });
+                    tela = $"{new Uri(pagina.Url).PathAndQuery} · \"{titulo}\" · título: \"{h1?.Trim()}\" · captura: capturas/{roteiro.Id}/falha.png";
+                }
+                catch (Exception ex2) when (ex2 is PlaywrightException or TimeoutException)
+                {
+                    tela = new Uri(pagina.Url).PathAndQuery;
+                }
+            }
+
+            return new FalhaDeCaptura(roteiro.Id, arquivo, numero, seletor, PrimeiraLinha(ex.Message), tela, Agora());
+        }
+    }
+
+    /// <summary>Se o alvo e o destaque do passo opcional existem na tela agora.</summary>
+    private static async Task<bool> ExisteAsync(IPage pagina, PassoDoRoteiro passo)
+    {
+        foreach (var s in new[] { passo.Alvo, passo.Destaque }.Where(s => s is { Length: > 0 }))
+        {
+            if (await pagina.Locator(s!).CountAsync() == 0) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Em fim de semana ou feriado a agenda abre num dia sem expediente e o Agendar fica desligado: o atalho "próximo dia útil"
+    /// leva ao dia de trabalho, como nos robôs do roteiro (Ajuda.SairDoFeriadoNaAgendaAsync). É preparo: não entra no vídeo.
+    /// </summary>
+    private static async Task SairDoFimDeSemanaAsync(IPage pagina)
+    {
+        var atalho = pagina.Locator("[data-acao=proximo-dia-util]");
+        if (await atalho.CountAsync() > 0 && await atalho.First.IsVisibleAsync())
+        {
+            await atalho.First.ClickAsync();
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        }
+    }
+
+    /// <summary>O item do menu real (módulo e item), com o grupo aberto, à vista para a foto. Não clica no item: isso é a ação.</summary>
+    private static async Task<ILocator> ItemDoMenuAsync(IPage pagina, IReadOnlyList<string> menu)
+    {
+        var secao = pagina.Locator($"[data-menu-do-sistema] .nav__secao[data-secao=\"{menu[0]}\"]");
+        if (await secao.CountAsync() == 0)
+        {
+            throw new ItemForaDoMenuException($"o módulo \"{menu[0]}\" não está no menu deste perfil");
+        }
+
+        var cabecalho = secao.Locator(".nav__secao-cab").First;
+        if (menu.Count == 1) return cabecalho;
+        var solto = secao.Locator($".nav__secao-cab--solto[data-solto=\"{menu[1]}\"]");
+        if (await solto.CountAsync() > 0) return solto.First;
+        if (await secao.Locator(".nav__secao-cab--solto").CountAsync() == 1) return cabecalho;
+        if (await cabecalho.GetAttributeAsync("aria-expanded") == "false")
+        {
+            await cabecalho.ClickAsync();
+            await secao.Locator(".nav__gaveta[data-aberta=\"true\"]").WaitForAsync(new() { Timeout = 15_000 });
+        }
+
+        var item = secao.Locator(".nav__gaveta a.nav__item")
+            .Filter(new() { Has = pagina.Locator("span", new() { HasTextRegex = new Regex($"^{Regex.Escape(menu[1])}$") }) });
+        if (await item.CountAsync() == 0)
+        {
+            throw new ItemForaDoMenuException($"\"{menu[1]}\" não está no menu de {menu[0]} deste perfil");
+        }
+
+        return item.First;
+    }
+
+    private static async Task AgirAsync(IPage pagina, string acao, ILocator? alvo, string? texto)
+    {
+        switch (acao)
+        {
+            case "abrir":
+                return;
+            case "clicar":
+                await Exigir(alvo, acao).ClickAsync();
+                break;
+            case "digitar":
+                var campo = Exigir(alvo, acao);
+                // De uma vez: tecla a tecla, o Blazor redesenha no meio e come letras ("Marta" virava "Maa"). O vídeo anima a digitação.
+                await campo.ClickAsync();
+                await campo.FillAsync(texto ?? string.Empty);
+                break;
+            case "escolher":
+                var lista = Exigir(alvo, acao);
+                try
+                {
+                    await lista.SelectOptionAsync(new SelectOptionValue { Label = texto ?? string.Empty });
+                }
+                catch (PlaywrightException)
+                {
+                    await lista.SelectOptionAsync(texto ?? string.Empty);
+                }
+
+                break;
+            case "tecla":
+                // Extensão do robô: "texto" é a tecla (Escape, Enter, Tab...), para fechar a busca ou um pop-out antes do passo seguinte.
+                await pagina.Keyboard.PressAsync(string.IsNullOrWhiteSpace(texto) ? "Escape" : texto);
+                break;
+            case "rolar":
+                if (alvo is null) await pagina.Mouse.WheelAsync(0, 600);
+                else await alvo.ScrollIntoViewIfNeededAsync();
+                break;
+            default:
+                throw new ArgumentException($"ação desconhecida: \"{acao}\" (use abrir, clicar, digitar, escolher, rolar ou tecla)");
+        }
+
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+    }
+
+    /// <summary>
+    /// O primeiro elemento VISÍVEL do seletor: a moldura desenha alguns controles duas vezes (o chat do celular fica escondido no
+    /// computador), e o primeiro da página pode ser o escondido.
+    /// </summary>
+    private static ILocator Visivel(IPage pagina, string seletor) => pagina.Locator(seletor + " >> visible=true").First;
+
+    private static ILocator Exigir(ILocator? alvo, string acao) =>
+        alvo ?? throw new ArgumentException($"a ação \"{acao}\" pede um \"alvo\" (ou um \"menu\")");
+
+    /// <summary>A tela assentada: rede parada, fontes carregadas, dois quadros desenhados e um respiro para o Blazor renderizar.</summary>
+    private static async Task AssentarAsync(IPage pagina)
+    {
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        // A navegação do Blazor troca o head: o estilo da captura volta, se tiver saído.
+        await pagina.EvaluateAsync(
+            "css => { if (!document.getElementById('estilo-da-captura')) { const s = document.createElement('style'); s.id = 'estilo-da-captura'; s.textContent = css; document.head.appendChild(s); } }",
+            EstiloDaCaptura);
+        await pagina.EvaluateAsync("() => document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))");
+        await pagina.WaitForTimeoutAsync(300);
+    }
+
+    private static Retangulo? Arredondar(LocatorBoundingBoxResult? c) =>
+        c is null ? null : new Retangulo((int)Math.Round(c.X), (int)Math.Round(c.Y), (int)Math.Round(c.Width), (int)Math.Round(c.Height));
+
+    /// <summary>FALHAS.md: as falhas desta rodada substituem as antigas dos mesmos roteiros; as dos outros ficam.</summary>
+    private static void GravarFalhas(string pastaDasCapturas, HashSet<string> rodados, IReadOnlyList<FalhaDeCaptura> novas)
+    {
+        var arquivoJson = Path.Combine(pastaDasCapturas, "falhas.json");
+        var antigas = File.Exists(arquivoJson)
+            ? JsonSerializer.Deserialize<List<FalhaDeCaptura>>(File.ReadAllText(arquivoJson), RoteiroDeTreinamento.Json) ?? []
+            : [];
+        var todas = antigas.Where(f => !rodados.Contains(f.Id)).Concat(novas).OrderBy(f => f.Id, StringComparer.Ordinal).ToList();
+        File.WriteAllText(arquivoJson, JsonSerializer.Serialize(todas, RoteiroDeTreinamento.Json));
+
+        var md = new StringBuilder("# Falhas da captura dos roteiros de treinamento\n\n");
+        md.Append("O robô (tests/CDML.Robos/Treinamento) não achou o que o roteiro pede. Corrija o roteiro (ou peça a tela) e avise para capturar de novo.\n\n");
+        if (todas.Count == 0)
+        {
+            md.Append("Nenhuma falha aberta.\n");
+        }
+        else
+        {
+            md.Append("| Roteiro | Passo | Seletor | O que houve | O que a tela mostrava | Quando (UTC) |\n|---|---|---|---|---|---|\n");
+            foreach (var f in todas)
+            {
+                md.Append(System.Globalization.CultureInfo.InvariantCulture, $"| {f.Id} | {f.Passo} | `{f.Seletor.Replace("|", "\\|")}` | {f.Motivo.Replace("|", "\\|")} | {f.Tela.Replace("|", "\\|")} | {f.QuandoUtc} |\n");
+            }
+        }
+
+        File.WriteAllText(Path.Combine(pastaDasCapturas, "FALHAS.md"), md.ToString());
+    }
+
+    private static string Agora() => DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string PrimeiraLinha(string texto) => texto.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? texto;
+}

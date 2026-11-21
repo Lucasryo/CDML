@@ -114,7 +114,7 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
         var guardei = pagina.GetByRole(AriaRole.Link, new() { Name = "Já guardei, continuar" });
         for (var tentativa = 1; ; tentativa++)
         {
-            await pagina.GetByLabel("Código do aplicativo").FillAsync(Totp.Codigo(Base32.Decodificar(chave), Totp.Passo(DateTimeOffset.UtcNow)));
+            await pagina.GetByLabel("Código do aplicativo").FillAsync(Totp.Codigo(Base32.Decodificar(chave), Totp.Passo(ConfiguracaoDosRobos.AgoraDaClinica)));
             await pagina.GetByRole(AriaRole.Button, new() { Name = "Confirmar e entrar" }).ClickAsync();
             try
             {
@@ -123,7 +123,7 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
             }
             catch (TimeoutException) when (tentativa < 3)
             {
-                var agora = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                var agora = ConfiguracaoDosRobos.AgoraDaClinica.ToUnixTimeSeconds();
                 await Task.Delay(TimeSpan.FromSeconds(Totp.SegundosPorPasso - (agora % Totp.SegundosPorPasso) + 1));
             }
         }
