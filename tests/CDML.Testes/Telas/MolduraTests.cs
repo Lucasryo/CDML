@@ -56,7 +56,7 @@ public class MolduraTests : ContextoDasTelas
             "no trilho de 80 px nome longo sai cortado (D3 da v11): grupo de mais de dois itens vira ícone com pop-out");
 
         var m = Moldura();
-        m.FindAll(".nav__secao[data-secao=Início] a[data-solto]").Select(a => a.GetAttribute("data-solto")).Should().Equal(["Início", "Recados"]);
+        m.FindAll(".nav__secao[data-secao=Início] a[data-solto]").Select(a => a.GetAttribute("data-solto")).Should().Equal(["Início", "Pedidos para você"], "com o chat da equipe ligado, Recados vira Pedidos para você");
         m.FindAll(".nav__secao[data-secao=Início] .nav__gaveta, .nav__secao[data-secao=Início] button").Should().BeEmpty();
         JSInterop.Setup<string>("cdml.menu.alternar").SetResult(PreferenciaDoMenu.Recolhido);
         NaFila(m, () => m.Find("[data-alternar-menu]").Click());

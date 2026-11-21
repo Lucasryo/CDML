@@ -26,6 +26,7 @@ public static class CatalogoDeRecursos
     public const string MarcarPeloPortal = "marcar-pelo-portal";
     public const string PixNoPortal = "pix-no-portal";
     public const string RecadosInternos = "recados-internos";
+    public const string ChatDaEquipe = "chat-da-equipe";
     public const string DocumentoSemAtendimento = "documento-sem-atendimento";
     public const string BuscaDePacientesNoComando = "busca-de-pacientes-no-comando";
     public const string LeituraDoBoleto = "leitura-do-boleto";
@@ -138,6 +139,7 @@ public static class CatalogoDeRecursos
         new(Integracoes, "Integrações", "PIX, WhatsApp, e-mail e dados da clínica.", "Cadastros", "Cadastros › Integrações"),
         new(ImportarPlanilhas, "Importar planilhas", "Importar pacientes e preços por planilha.", "Cadastros", "Cadastros › Importar planilhas"),
         new(ExportarOsDados, "Exportar os dados", "A exportação completa dos dados da clínica.", "Cadastros", "Cadastros › Exportar os dados"),
+        new(ChatDaEquipe, "Chat da equipe", "Conversa privada e em grupo entre a equipe, em tempo real, no ícone do alto. Os recados internos antigos ficam no chat, só para ler.", "Equipe", "Ícone do chat, ao lado do sino"),
     ];
 
     public static IReadOnlyList<string> Areas => Todos.Select(r => r.Area).Distinct().ToList();

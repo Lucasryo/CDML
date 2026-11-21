@@ -82,6 +82,9 @@ public static class RegistroDasTelas
         Ligar<IVisaoDoConsultorioNaTela, Ligacoes.VisaoDoConsultorioSobreOMotor>(servicos);
         Ligar<IAcessoDoPortalNaTela, Ligacoes.AcessoDoPortalSobreOMotor>(servicos);
         Ligar<IRecadosInternosNaTela, Ligacoes.RecadosInternosSobreOMotor>(servicos);
+        // O chat da equipe (dono, 21/11/2026): um canal de aviso por servidor; a tela relê no próprio circuito.
+        servicos.TryAddSingleton<Moldura.CanalDoChat>();
+        Ligar<IChatNaTela, Ligacoes.ChatSobreOMotor>(servicos);
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
         Ligar<IDmedNaTela, Ligacoes.DmedSobreOMotor>(servicos);
         Ligar<IExportacaoNaTela, Ligacoes.ExportacaoSobreOMotor>(servicos);
@@ -196,6 +199,7 @@ public static class RegistroDasTelas
         // O portal do paciente na prévia: o mesmo serviço, sobre os dados fictícios da recepção (quem ganhou acesso na prévia entra).
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PortalDoPaciente(sp));
         servicos.AddScoped<IRecadosInternosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().RecadosInternos(sp));
+        servicos.AddScoped<IChatNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Chat(sp));
         // O consultório na prévia: a fila e os atos passam pela recepção da prévia; o prontuário fica em memória.
         servicos.AddSingleton<ConsultorioDaPrevia>();
         servicos.AddScoped<IConsultorioNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Servico(sp));

@@ -1,5 +1,8 @@
-@* "Não há nada" (v6): branco, fio de 1 px, centrado, com uma saída. Nunca com a cara da falha. *@
+@* "Não há nada" (v6): branco, fio de 1 px, centrado, com uma saída. Nunca com a cara da falha.
+   Icone (opcional, acabamento das telas novas, 21/11): o ícone de linha do assunto (chat, calendario, retencao, recurso…)
+   em 32, na cor do texto de ação, acima do título. Sem círculo nem quadrado colorido atrás (seria cara de IA). *@
 <div class="vazio" data-estado="vazio">
+    @if (!string.IsNullOrWhiteSpace(Icone)) {<span class="vazio__icone" aria-hidden="true" data-vazio-icone="@Icone"><CDML.Web.Design.Icone Nome="@Icone" /></span>}
     <h2>@Titulo</h2>
     <p>@Texto</p>
     @if (Acoes is not null) {<div class="linha g-8 centro">@Acoes</div>}
@@ -9,4 +12,6 @@
     [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
     [Parameter] public RenderFragment? Acoes { get; set; }
+    /// <summary>O nome do ícone do assunto (Icones.Desenhos). Nulo: sem ícone, como antes.</summary>
+    [Parameter] public string? Icone { get; set; }
 }

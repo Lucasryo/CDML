@@ -191,6 +191,19 @@
     posicionarPopout: posicionarPopout,
     /* D029 (dossiê, 20/11): a Agenda abre no que importa agora. No dia de hoje, a linha do "agora" fica no terço de cima da
        janela; noutro dia (ou fora do horário da grade), o primeiro paciente do dia. Sem nada disso, fica onde está. */
+    /* Chat da equipe: Enter envia (pede o envio do formulário), Shift+Enter quebra a linha. Liga uma vez por campo. */
+    enviarComEnter: function (seletor) {
+      var el = document.querySelector(seletor);
+      if (!el || el.getAttribute('data-enter-ligado')) return;
+      el.setAttribute('data-enter-ligado', '1');
+      el.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+        e.preventDefault();
+        var f = el.closest('form');
+        if (f && f.requestSubmit) f.requestSubmit();
+      });
+      el.focus();
+    },
     irParaAgoraNaAgenda: function () {
       var grade = document.querySelector('.grade-agenda');
       if (!grade) return;
