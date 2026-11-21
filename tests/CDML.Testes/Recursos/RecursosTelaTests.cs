@@ -81,6 +81,19 @@ public class RecursosTelaTests : ContextoDasTelas
         Esperar(depois, () => depois.FindAll("[data-corpo]").Count == 1);
     }
 
+    /// <summary>Ajuste do QA de Design (21/11): o pop-out confirma cada mudança gravada com "Salvo às hh:mm" (a gravação é na hora).</summary>
+    [Fact]
+    public void O_detalhe_confirma_salvo_as_horas_depois_de_cada_mudanca()
+    {
+        ResponderSimATudo();
+        var t = Abrir();
+        AbrirRecurso(t, CatalogoDeRecursos.LeituraDoBoleto);
+        t.FindAll("[data-salvo]").Should().BeEmpty("antes de mudar, nada de \"Salvo\"");
+        NaFila(t, () => t.Find("#rc-1-Production-desligado").Click());
+        Esperar(t, () => t.FindAll("[data-salvo]").Count == 1);
+        t.Find("[data-salvo]").TextContent.Should().Contain("Salvo às").And.MatchRegex(@"\d{2}:\d{2}");
+    }
+
     [Fact]
     public void O_detalhe_mostra_excecoes_por_perfil_e_usuario_e_a_trilha_com_o_motivo()
     {

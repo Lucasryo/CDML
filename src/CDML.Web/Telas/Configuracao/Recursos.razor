@@ -66,6 +66,8 @@
                     <div class="pilha g-24" data-detalhe-recurso>
                         <p>@d.Recurso.Descricao</p>
                         @if (_falha is { } f) {<Aviso Tipo="erro" data-falha>@f</Aviso>}
+                        @* A gravação vale na hora; o selo diz que a última escolha (ligar/desligar, exceção) foi salva, e quando. *@
+                        @if (_salvoEm is { } quando) {<div data-salvo><Selo Texto="@($"Salvo às {Formato.Hora(quando)}")" Tipo="sucesso" /></div>}
                         <CampoTexto Rotulo="Motivo" Id="rc-motivo" @bind-Valor="_motivo" Opcional="true" Exemplo="Teste com a recepção antes de ligar para todos" />
 
                         <section class="pilha g-8" aria-labelledby="rc-ambientes" data-escopo="ambiente">
@@ -144,7 +146,7 @@
 
     private async Task AbrirAsync(string chave)
     {
-        _aberto = chave; _motivo = null; _novoUsuario = null; _falha = null;
+        _aberto = chave; _motivo = null; _novoUsuario = null; _falha = null; _salvoEm = null;
         await LerDetalheAsync();
     }
 
@@ -152,7 +154,10 @@
         ? _detalhe.CarregarAsync(ct => Servico.DetalheAsync(chave, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recursos: leitura do detalhe falhou"))
         : Task.CompletedTask;
 
-    private void Fechar() { _aberto = null; _falha = null; }
+    private void Fechar() { _aberto = null; _falha = null; _salvoEm = null; }
+
+    /// <summary>Quando a última mudança do recurso aberto foi gravada (a gravação é imediata). Nulo antes de qualquer mudança.</summary>
+    private DateTimeOffset? _salvoEm;
 
     private static string Estado(bool? ligado) => ligado switch { true => "ligado", false => "desligado", null => "herda" };
 
@@ -188,6 +193,7 @@
             }
 
             Notificacoes.Sucesso($"{feito}. Vale agora.");
+            if (_aberto is not null) _salvoEm = Relogio.Agora;   // no pop-out, a confirmação fica: "Salvo às hh:mm"
             _motivo = null;
             _novoUsuario = null;
             if (_aberto is not null) await LerDetalheAsync();
