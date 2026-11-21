@@ -26,3 +26,10 @@
   .crm-etapa { white-space: normal; flex-wrap: wrap; }
   .crm-contato [data-acao] { min-height: var(--controle-48); }
 }
+
+/* QA de Design (Rodada do dia, 21/11 madrugada): em 768 o nome do paciente saía cortado ("Eduar…", "Fábio …"): a coluna
+   do paciente era espremida pelo botão da linha e pelos selos, e a .celula corta em 240 com reticências. Na Rodada o nome
+   quebra linha e a coluna guarda 160 no mínimo; nome cortado esconde a quem ligar. */
+.tabela:has(tr[data-rodada]) .celula { max-width: none; }
+.tabela:has(tr[data-rodada]) .celula > span { white-space: normal; overflow-wrap: anywhere; }
+.tabela:has(tr[data-rodada]) td.col-folga { min-width: var(--larg-160); }
