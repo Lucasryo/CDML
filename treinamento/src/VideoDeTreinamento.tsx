@@ -32,7 +32,7 @@ const BARRA = 56; // a barra fina do alto da janela
 const VISTA = { w: JANELA.w, h: JANELA.h - BARRA };
 const LEGENDA = { x: 80, y: 912, w: 1760, h: 128 };
 
-function useFontes() {
+export function useFontes() {
   const [pega] = useState(() => delayRender('fontes'));
   useEffect(() => {
     const fontes = [
