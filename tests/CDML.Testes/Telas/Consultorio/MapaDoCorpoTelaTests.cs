@@ -193,4 +193,46 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
         t.Find("[data-exame-por-regiao] [data-ponto=coracao]").TextContent.Should().Be("1");
         t.Find("[data-exame-por-regiao] .regiao-numero").TextContent.Should().Be("1");
     }
+    [Fact]
+    public async Task No_atendimento_finalizado_avaliar_a_regiao_grava_adendo_e_a_folha_mostra_a_marca()
+    {
+        var id = await AtendimentoAbertoAsync();
+        (await Servico.AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("coracao", "Sopro sistólico.", null, EstadoDaRegiao.Acompanhar))).Ok.Should().BeTrue();
+        (await Servico.FinalizarAsync(id, new EvolucaoInformada(null, null, null, "Evolução fictícia do teste.", null))).Resultado.Ok.Should().BeTrue();
+
+        var t = AbrirOMapa(id);
+        NaFila(t, () => t.Find("[data-regiao=coracao]").Click());
+        t.FindAll("[data-dica-adendo]").Should().ContainSingle("o botão existe no finalizado e diz que entra como adendo");
+        NaFila(t, () => t.Find("[data-acao=avaliar-regiao]").Click());
+        Esperar(t, () => t.FindAll("[data-aviso-adendo]").Count == 1);
+        t.Find("[data-acao=salvar-regiao]").TextContent.Should().Contain("Gravar adendo");
+        NaFila(t, () => t.Find("#ar-achado").Input("Sopro não confirmado na reavaliação."));
+        NaFila(t, () => t.Find("#ar-estado-SemAlteracao").Click());
+        NaFila(t, () => t.Find("[data-acao=salvar-regiao]").Click());
+        Esperar(t, () => t.FindAll("[data-aviso-adendo]").Count == 0);
+        Esperar(t, () => t.FindAll("[data-regiao-escolhida=coracao] [data-marca-adendo]").Count == 1);
+        t.Find("[data-registros-anteriores]").TextContent.Should().Contain("Assinado").And.Contain("Sopro sistólico.", "o assinado fica à vista");
+
+        var a = (await Servico.AtendimentoAsync(id))!;
+        a.Finalizado.Should().BeTrue("o atendimento não reabre");
+        a.ExamePorRegiao.Select(x => x.Adendo).Should().Equal(false, true);
+
+        var folha = RenderComponent<FolhaDoAtendimento>(p => p.Add(x => x.Id, id));
+        Esperar(folha, () => folha.FindAll("[data-parte=exame-por-regiao]").Count == 1);
+        folha.FindAll("[data-parte=exame-por-regiao] li").Should().ContainSingle("um item por região, com o adendo dentro");
+        folha.Find("[data-parte=exame-por-regiao] [data-adendo] [data-marca-adendo]").TextContent.Should().Contain("Adendo");
+        folha.Find("[data-ponto=coracao]").ClassList.Should().Contain("regiao-ponto--ok", "o mapa da folha pinta o estado mais novo");
+    }
+
+    [Fact]
+    public async Task No_finalizado_Master_nao_ve_o_avaliar()
+    {
+        var id = await AtendimentoAbertoAsync();
+        (await Servico.FinalizarAsync(id, new EvolucaoInformada(null, null, null, "Evolução fictícia do teste.", null))).Resultado.Ok.Should().BeTrue();
+        VerComoMaster();
+        var t = AbrirOMapa(id);
+        NaFila(t, () => t.Find("[data-regiao=coracao]").Click());
+        t.FindAll("[data-acao=avaliar-regiao]").Should().BeEmpty("Master e Gerente só leem, também no finalizado");
+        t.Find("[data-so-leitura]").TextContent.Should().Contain("só o profissional que atendeu");
+    }
 }

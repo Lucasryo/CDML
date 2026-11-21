@@ -116,7 +116,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             anexos.Select(ParaTela).ToList(),
             !at.Finalizado && eu is { } meu && at.ProfissionalId == meu.Id && Usuario.Pode(PermissoesDoConsultorio.Atender),
             a is null ? [] : RegrasDaFila.ParaQuemPrescreve(a.Prioridade),
-            await AchadosAsync(at.Id, autor, ct).ConfigureAwait(false));
+            await AchadosAsync(at.Id, autor, ct).ConfigureAwait(false),
+            at.Finalizado && eu is { } dono && at.ProfissionalId == dono.Id && Usuario.Pode(PermissoesDoConsultorio.Atender));
     }
 
     public async Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default)
@@ -341,12 +342,13 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             return [];
         }
 
+        var adendos = await Dados.ListarAsync(Dados.Ler<AdendoAoExamePorRegiao>().Where(x => x.PacienteId == pacienteId && x.AtendimentoId != atual), ct).ConfigureAwait(false);
         var idsAt = achados.Select(x => x.AtendimentoId).Distinct().ToList();
         var ats = await Dados.ListarAsync(Dados.Ler<AtendimentoClinico>().Where(x => idsAt.Contains(x.Id)), ct).ConfigureAwait(false);
         var idsProf = ats.Select(x => x.ProfissionalId).Distinct().ToList();
         var profs = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => idsProf.Contains(p.Id)), ct).ConfigureAwait(false)).ToDictionary(p => p.Id, p => p.Nome);
         return ats.Select(a => new EvolucaoNoMapa(a.Id, a.FinalizadoEm ?? a.IniciadoEm ?? a.CriadoEm, profs.GetValueOrDefault(a.ProfissionalId, "Profissional"), a.Queixa,
-                MapaDoPacienteMontado.NaOrdem(achados.Where(x => x.AtendimentoId == a.Id), autor)))
+                MapaDoPacienteMontado.NaOrdem(achados.Where(x => x.AtendimentoId == a.Id), adendos.Where(x => x.AtendimentoId == a.Id), autor)))
             .OrderByDescending(e => e.Em).ToList();
     }
 
@@ -354,7 +356,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
     private async Task<IReadOnlyList<AchadoPorRegiaoNaTela>> AchadosAsync(Guid atendimentoId, Func<string?, string?> autor, CancellationToken ct)
     {
         var achados = await Dados.ListarAsync(Dados.Ler<AchadoPorRegiao>().Where(x => x.AtendimentoId == atendimentoId), ct).ConfigureAwait(false);
-        return MapaDoPacienteMontado.NaOrdem(achados, autor);
+        var adendos = await Dados.ListarAsync(Dados.Ler<AdendoAoExamePorRegiao>().Where(x => x.AtendimentoId == atendimentoId), ct).ConfigureAwait(false);
+        return MapaDoPacienteMontado.NaOrdem(achados, adendos, autor);
     }
 
     /// <summary>O atestado como a tela e o papel mostram. Uma montagem só (a emissão e a leitura usam a mesma).</summary>

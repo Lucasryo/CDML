@@ -408,7 +408,7 @@ else
     private bool _mapaLigado = true;
 
     private static IReadOnlyList<Aba> AbasDoAtendimento(AtendimentoNaTela a) =>
-        [new(AbaAtendimento, "Atendimento"), new(AbaMapa, "Mapa do corpo", a.ExamePorRegiao.Count > 0 ? a.ExamePorRegiao.Count : null), new(AbaEvolucoes, "Evoluções")];
+        [new(AbaAtendimento, "Atendimento"), new(AbaMapa, "Mapa do corpo", a.ExameAtualPorRegiao.Count > 0 ? a.ExameAtualPorRegiao.Count : null), new(AbaEvolucoes, "Evoluções")];
 
     private void TrocarAba(string aba)
     {
@@ -427,10 +427,10 @@ else
     /// <summary>O exame físico por região na evolução, na ordem do corpo; "Editar" abre a região no mapa.</summary>
     private RenderFragment ExamePorRegiao(AtendimentoNaTela a) => __builder =>
     {
-        if (!_mapaLigado || (a.ExamePorRegiao.Count == 0 && !a.PodeEditar)) return;
+        if (!_mapaLigado || (a.ExamePorRegiao.Count == 0 && !a.PodeEditar && !a.PodeAdendar)) return;
         <div class="pilha g-8" data-exame-por-regiao>
             <div class="linha g-8"><h3 class="t-14 forte cresce">Exame por região</h3>
-                @if (a.PodeEditar) {<Botao Tipo="texto" Compacto="true" Icone="direita" OnClick="() => AbrirMapa(null)" data-acao="abrir-mapa">Abrir o mapa do corpo</Botao>}
+                @if (a.PodeEditar || a.PodeAdendar) {<Botao Tipo="texto" Compacto="true" Icone="direita" OnClick="() => AbrirMapa(null)" data-acao="abrir-mapa">@(a.PodeAdendar ? "Adendo pelo mapa do corpo" : "Abrir o mapa do corpo")</Botao>}
             </div>
             @if (a.ExamePorRegiao.Count == 0)
             {
@@ -440,13 +440,13 @@ else
             {
                 @* Item 7 do QA do Design: o mesmo mapa pequeno numerado da folha A4, ao lado da lista. *@
                 <div class="folha-exame exame-regioes__com-mapa">
-                <MapaParado Classe="folha-exame__mapa" Achados="a.ExamePorRegiao" />
+                <MapaParado Classe="folha-exame__mapa" Achados="a.ExameAtualPorRegiao" />
                 <ol class="exame-regioes">
-                    @foreach (var (x, i) in a.ExamePorRegiao.Select((x, i) => (x, i)))
+                    @foreach (var x in a.ExamePorRegiao)
                     {
-                        <li data-achado-regiao="@x.Regiao">
-                            <span class="regiao-numero regiao-ponto--@MapaDoCorpo.Classe(x.Estado)" aria-hidden="true">@(i + 1)</span>
-                            <span class="cresce"><span class="forte">@x.Nome@(x.Lado is { } l ? $" ({RegioesDoCorpo.Rotulo(l).ToLowerInvariant()})" : null):</span> @x.Achado
+                        <li data-achado-regiao="@x.Regiao" data-adendo="@(x.Adendo ? "sim" : null)">
+                            <span class="regiao-numero regiao-ponto--@MapaDoCorpo.Classe(x.Estado)" aria-hidden="true">@a.NumeroDa(x.Regiao)</span>
+                            <span class="cresce">@if (x.Adendo) {<span class="t-12 suave" data-marca-adendo>Adendo · @Formato.DataHora(x.Em) · @x.Autor · </span>}<span class="forte">@x.Nome@(x.Lado is { } l ? $" ({RegioesDoCorpo.Rotulo(l).ToLowerInvariant()})" : null):</span> @x.Achado
                                 <span class="suave"> · @RegioesDoCorpo.Rotulo(x.Estado)</span>@if (x.Conduta is { } cd) {<span class="t-12 suave"> · Conduta: @cd</span>}</span>
                             @if (a.PodeEditar) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMapa(x.Regiao)" RotuloAcessivel="@($"Editar {x.Nome}")" data-acao="editar-regiao">Editar</Botao>}
                         </li>
