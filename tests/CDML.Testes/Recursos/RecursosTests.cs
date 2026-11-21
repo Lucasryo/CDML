@@ -99,8 +99,6 @@ public class RecursosNoBancoTests
         detalhe.Perfis.Single(p => p.Nome == "Recepção").Ligado.Should().BeFalse();
         detalhe.Ambientes.Single(e => e.Atual).Nome.Should().Be("Produção");
         (await admin.ListarAsync()).Single(r => r.Chave == chave).Excecoes.Should().Be(1, "o perfil Recepção difere do ambiente");
-        // O catálogo nasce ligado (o comportamento de hoje não muda), menos o que liga envio externo: o WhatsApp do CRM nasce
-        // desligado (21/11/2026), para nada sair ao paciente sem a clínica ligar.
         // Dono (21/11): tudo nasce ligado. O WhatsApp do CRM também; sem a chave da API no servidor, os envios ficam simulados.
         CatalogoDeRecursos.Todos.Should().OnlyContain(r => r.LigadoPorPadrao);
 
@@ -111,7 +109,7 @@ public class RecursosNoBancoTests
 
         // O cache: lido agora, guarda; a mudança o descarta (o próximo pedido relê o banco).
         var cache = a.Servico<CacheDosRecursos>();
-        (await recursos.DesligadosAsync()).Should().BeEquivalentTo([CatalogoDeRecursos.CrmWhatsApp], "a Renata não é do perfil Recepção; só o WhatsApp do CRM nasce desligado");
+        (await recursos.DesligadosAsync()).Should().BeEmpty("a Renata não é do perfil Recepção e tudo nasce ligado (dono, 21/11)");
         (await admin.MudarAsync(new MudancaPedida(chave, EscopoDoRecurso.Ambiente, "Production", false, null))).Sucesso.Should().BeTrue();
         (await recursos.DesligadosAsync()).Should().Contain(chave, "a mudança vale na hora, sem esperar os 30 s do cache");
 
