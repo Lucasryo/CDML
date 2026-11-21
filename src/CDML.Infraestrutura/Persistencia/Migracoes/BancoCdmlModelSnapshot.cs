@@ -1017,6 +1017,58 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("AchadosPorRegiao", "cdml");
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Consultorio.AdendoAoExamePorRegiao", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Achado")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("AtendimentoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Conduta")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("Estado")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Lado")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("PacienteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProfissionalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Regiao")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("RegistradoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RegistradoPorNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PacienteId");
+
+                    b.HasIndex("AtendimentoId", "Regiao", "RegistradoEm");
+
+                    b.ToTable("AdendosAoExamePorRegiao", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Consultorio.AdendoDaEvolucao", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7702,6 +7754,21 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 });
 
             modelBuilder.Entity("CDML.Dominio.Consultorio.AchadoPorRegiao", b =>
+                {
+                    b.HasOne("CDML.Dominio.Consultorio.AtendimentoClinico", null)
+                        .WithMany()
+                        .HasForeignKey("AtendimentoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CDML.Dominio.Cadastros.Contraparte", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Consultorio.AdendoAoExamePorRegiao", b =>
                 {
                     b.HasOne("CDML.Dominio.Consultorio.AtendimentoClinico", null)
                         .WithMany()
