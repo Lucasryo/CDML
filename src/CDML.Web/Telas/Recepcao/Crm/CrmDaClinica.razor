@@ -36,7 +36,15 @@ else if (_painel is { } p)
 {
     @if (p.EnvioSimulado)
     {
-        <Aviso Tipo="info" Compacto="true" data-envio-simulado>O WhatsApp ainda não está ligado: o pedido de confirmação fica registrado como simulado e nada sai ao paciente. Ligue, se for urgente.</Aviso>
+        @* QA do Design (390): uma linha só; o porquê fica no "Ver". *@
+        <Aviso Tipo="info" Compacto="true" data-envio-simulado>
+            <span class="linha g-8 crm-simulado"><span class="cresce">WhatsApp simulado: nada sai.</span>
+                <Botao Tipo="texto" Compacto="true" OnClick="() => _verSimulado = !_verSimulado" data-acao="ver-simulado">@(_verSimulado ? "Fechar" : "Ver")</Botao></span>
+            @if (_verSimulado)
+            {
+                <span class="t-12" data-simulado-detalhe>O pedido de confirmação fica registrado no CRM como simulado e o paciente não recebe nada até a clínica ligar o WhatsApp (Configuração › Recursos e a API oficial no servidor). Se for urgente, ligue.</span>
+            }
+        </Aviso>
     }
 
     <div class="crm-barra">
@@ -65,7 +73,7 @@ else if (_painel is { } p)
             <Linha Context="c">
                 <td class="col-folga"><Celula Sub="@SubDe(c)"><span class="forte">@c.Nome</span>@if (c.PacienteId is null) {<span class="suave t-12"> · ainda não é paciente</span>}</Celula></td>
                 <td><span class="linha g-8 crm-etapa"><Passos Feitos="c.PosicaoNoFunil" Total="c.EtapasNoFunil" /><span>@c.Etapa</span></span></td>
-                <td class="num">@(c.ProximaConsulta is { } px ? $"{Formato.Data(DateOnly.FromDateTime(px))} {px:HH:mm}" : "—")</td>
+                <td class="num">@if (c.ProximaConsulta is { } px) {@($"{Formato.Data(DateOnly.FromDateTime(px))} {px:HH:mm}")} else {<span class="suave" data-sem-consulta>Sem consulta</span>}</td>
                 <td class="t-12 suave">@(c.UltimoContato is { } u ? Formato.DataHora(u) : "—")</td>
             </Linha>
             <Detalhe Context="c">
@@ -98,7 +106,7 @@ else if (_painel is { } p)
         @if (_form is { } f)
         {
             @if (_rForm is { Ok: false, Erros.Count: 0 } rf) {<Aviso Tipo="erro">@rf.Mensagem</Aviso>}
-            <CampoTexto Rotulo="Nome" Id="crm-nome" @bind-Valor="f.Nome" Maximo="150" Erro="@_rForm?.Erro("Nome")" Exemplo="Maria da Silva" data-foco />
+            <CampoTexto Rotulo="Nome" Id="crm-nome" @bind-Valor="f.Nome" Maximo="150" Erro="@_rForm?.Erro("Nome")" Exemplo="Nome e sobrenome" data-foco />
             <div class="grade grade--2">
                 <CampoTexto Rotulo="Celular" Id="crm-telefone" Tipo="tel" @bind-Valor="f.Telefone" Erro="@_rForm?.Erro("Telefone")" Exemplo="(21) 99999-0000"
                             Opcional="@(f.Email is { Length: > 0 })" />
@@ -157,7 +165,7 @@ else if (_painel is { } p)
     private ContatoDetalhado? _detalhe;
     private Guid? _etapa, _escolhido;
     private string _busca = string.Empty;
-    private bool _carregando = true, _falhou, _falhouDetalhe, _funilAberto;
+    private bool _carregando = true, _falhou, _falhouDetalhe, _funilAberto, _verSimulado;
     private FormularioDoContato? _form;
     private ResultadoDaAcao? _rForm, _rEtapa;
     private string? _novaEtapa;

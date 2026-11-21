@@ -54,6 +54,11 @@ public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
             await s.IrParaAsync("/recepcao/crm");
             await Expect(p.Locator("main tr[data-contato]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await ConferirAsync("CRM lista");
+            // QA do Design: o aviso do modo simulado é uma linha só (o porquê fica no "Ver"), e a linha sem consulta diz "Sem consulta".
+            var umaLinha = await p.EvaluateAsync<bool>(@"() => { const t = document.querySelector('[data-envio-simulado] .crm-simulado > .cresce');
+                return !t || t.getBoundingClientRect().height <= parseFloat(getComputedStyle(t).lineHeight) * 1.5; }");
+            if (!umaLinha) falhas.Add("O aviso do modo simulado passou de uma linha");
+            await Expect(p.Locator("main [data-sem-consulta]").First).ToBeVisibleAsync();
 
             s.Passo("Contato: linha do tempo e ligação");
             await p.Locator("main tr[data-contato]", new() { HasText = "Beatriz Campos" }).First.ClickAsync();
@@ -65,6 +70,15 @@ public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
             await Expect(janela.Locator("[data-linha-crm]")).ToContainTextAsync("robô, fictício");
             await p.Keyboard.PressAsync("Escape");
             await Expect(janela).ToHaveCountAsync(0);
+
+            s.Passo("Linha do tempo com várias entradas");
+            await p.Locator("main tr[data-contato]", new() { HasText = "Rafael Moura" }).First.ClickAsync();
+            var rafael = p.Locator(".sobreposto .modal");
+            await Expect(rafael.Locator("[data-linha-crm] li")).ToHaveCountAsync(3);
+            await rafael.Locator("[data-linha-crm]").ScrollIntoViewIfNeededAsync();
+            await ConferirAsync("CRM linha do tempo");
+            await p.Keyboard.PressAsync("Escape");
+            await Expect(rafael).ToHaveCountAsync(0);
 
             s.Passo("Novo contato");
             await p.Locator("main [data-acao=novo-contato]").First.ClickAsync();
