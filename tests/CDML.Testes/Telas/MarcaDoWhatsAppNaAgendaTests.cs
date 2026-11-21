@@ -104,6 +104,20 @@ public class MarcaDoWhatsAppNaAgendaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Na_agenda_do_medico_quem_confirmou_pelo_WhatsApp_tem_um_selo_so()
+    {
+        VerComoProfissional();
+        var t = RenderComponent<MinhaAgenda>();
+        Esperar(t, () => t.FindAll("tr").Count > 1);
+        NaFila(t, () => t.FindAll("[role=tab]").First(a => a.TextContent.StartsWith("Semana", StringComparison.Ordinal)).Click());
+        var linhas = t.FindAll("tr").Where(tr => tr.QuerySelector("[data-marca-whatsapp='Confirmou']") is not null).ToList();
+        linhas.Should().NotBeEmpty("a prévia tem paciente do médico que confirmou pelo WhatsApp");
+        foreach (var tr in linhas)
+            tr.QuerySelectorAll(".selo").Select(x => x.TextContent.Trim()).Should().NotContain("Confirmado",
+                "QA de Design: 'Confirmado' e 'Confirmou' juntos diziam a mesma coisa; fica o do paciente");
+    }
+
+    [Fact]
     public void A_marca_vem_do_motor_e_o_medico_nao_ve_o_que_e_da_recepcao()
     {
         var aguardando = new SeloDoWhatsApp("WhatsApp entregue", "", "Chegou ao celular", Marca: "Aguardando confirmação");
