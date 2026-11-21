@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CDML.Testes.Telas;
 
 /// <summary>
-/// O CRM na prévia (dados fictícios, envio simulado): a lista com o funil na linha e as abas, o contato no pop-out grande com a
+/// O CRM na prévia (dados fictícios, envio simulado): a lista de relacionamento (sem funil) com as abas úteis, o contato no pop-out grande com a
 /// linha do tempo, o "Novo contato" com os erros juntos, o pedido de confirmação que diz "simulado" e a aba CRM da ficha.
 /// </summary>
 public class CrmTelaTests : ContextoDasTelas
@@ -30,18 +30,29 @@ public class CrmTelaTests : ContextoDasTelas
         var t = Abrir();
         t.FindAll("[data-envio-simulado]").Should().ContainSingle("sem chave do WhatsApp, a tela diz que nada sai");
         var abas = t.FindAll("[role=tab]").Select(a => a.TextContent).ToList();
-        abas.Should().Contain(x => x.StartsWith("Todos", StringComparison.Ordinal)).And.Contain(x => x.StartsWith("Pacientes", StringComparison.Ordinal))
-            .And.Contain(x => x.StartsWith("Ainda não pacientes", StringComparison.Ordinal));
-        t.Markup.Should().Contain("Helena Duarte Fictícia").And.Contain("ainda não é paciente");
-        t.FindAll(".crm-etapa, [data-mudar-etapa], [data-acao=funil]").Should().BeEmpty("dono, 21/11: relacionamento, não funil de venda");
-        NaFila(t, () => t.FindAll("[role=tab]").First(a => a.TextContent.StartsWith("Ainda", StringComparison.Ordinal)).Click());
-        t.FindAll("tr[data-paciente=sim]").Should().BeEmpty();
+        abas.Select(x => new string(x.TakeWhile(ch => !char.IsAsciiDigit(ch)).ToArray()).Trim())
+            .Should().Equal("Todos", "Aguardando confirmação", "Em retenção", "Sem consentimento");
+        // A lista é paginada e vem pelo contato mais recente: o lead aparece pela busca.
+        NaFila(t, () => t.Find("#crm-busca").Input("Helena Duarte"));
+        Esperar(t, () => t.Markup.Contains("Helena Duarte Fictícia", StringComparison.Ordinal));
+        t.Markup.Should().Contain("ainda não é paciente");
+        NaFila(t, () => t.Find("#crm-busca").Input(""));
+        Esperar(t, () => t.FindAll("tr[data-contato]").Count > 1);
+        t.FindAll(".crm-etapa, [data-etapa], [data-mudar-etapa], [data-acao=funil], [data-acao=etapas]").Should().BeEmpty("dono, 21/11: relacionamento, não funil de venda");
+        t.Markup.Should().NotContain("funil").And.NotContain("Etapas do funil");
+        NaFila(t, () => t.FindAll("[role=tab]").First(a => a.TextContent.StartsWith("Sem consentimento", StringComparison.Ordinal)).Click());
+        t.FindAll("tr[data-contato]").Should().NotBeEmpty("a prévia tem pacientes sem consentimento")
+            .And.OnlyContain(l => l.QuerySelector("[data-consentimento=nao]") != null);
+        NaFila(t, () => t.FindAll("[role=tab]").First(a => a.TextContent.StartsWith("Aguardando", StringComparison.Ordinal)).Click());
+        t.FindAll("tr[data-contato]").Should().OnlyContain(l => l.QuerySelector("[data-aguardando]") != null);
     }
 
     [Fact]
     public void O_contato_abre_com_a_linha_do_tempo_e_a_ligacao_entra_nela()
     {
         var t = Abrir();
+        NaFila(t, () => t.Find("#crm-busca").Input("Beatriz Campos"));
+        Esperar(t, () => t.FindAll("tr[data-contato]").Any(l => l.TextContent.Contains("Beatriz Campos Fictícia", StringComparison.Ordinal)));
         NaFila(t, () => t.FindAll("tr[data-contato]").First(l => l.TextContent.Contains("Beatriz Campos Fictícia", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-contato-crm] [data-linha-crm]").Count == 1);
         t.FindAll("[data-contato-crm] [data-etapa], [data-contato-crm] [data-mudar-etapa]").Should().BeEmpty("sem funil na cara");

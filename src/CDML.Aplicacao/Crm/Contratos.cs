@@ -4,18 +4,21 @@ using CDML.Dominio.Recepcao;
 
 namespace CDML.Aplicacao.Crm;
 
-/// <summary>Quem vê o CRM: quem vê a recepção. Quem opera (cria contato, muda etapa, registra, pede confirmação): quem agenda.</summary>
+/// <summary>Quem vê o CRM: quem vê a recepção. Quem opera (cria contato, registra, pede confirmação): quem agenda.</summary>
 public static class PermissoesDoCrm
 {
     public const string Ver = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver;
     public const string Operar = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar;
 }
 
-public sealed record EtapaNaTela(Guid Id, string Nome, int Ordem, GatilhoDaEtapa Gatilho, bool Ativa, int Quantos);
-
-/// <summary>Um contato na lista do CRM: a etapa (com a posição no funil), a próxima consulta e o último contato.</summary>
+/// <summary>
+/// Um contato na lista de relacionamento (dono, 21/11/2026: sem funil de venda): a próxima consulta e se está confirmada (o mesmo
+/// selo da agenda vem do agendamento), se o paciente aceita WhatsApp (regras da Meta) e o último contato.
+/// </summary>
+/// <param name="ConsenteWhatsApp">Nulo para quem ainda não é paciente.</param>
 public sealed record ContatoNaLista(Guid Id, string Nome, Guid? PacienteId, string? Telefone, string? Origem, string? Responsavel, IReadOnlyList<string> Etiquetas,
-    Guid EtapaId, string Etapa, int PosicaoNoFunil, int EtapasNoFunil, DateTimeOffset EtapaDesde, DateTime? ProximaConsulta, DateTimeOffset? UltimoContato, string? UltimoContatoTexto);
+    DateTimeOffset CriadoEm, DateTime? ProximaConsulta, DateTimeOffset? UltimoContato, string? UltimoContatoTexto, Guid? ProximoAgendamentoId = null,
+    bool ProximaConfirmada = false, bool? ConsenteWhatsApp = null);
 
 public sealed record InteracaoNaTela(Guid Id, TipoDeInteracao Tipo, string Rotulo, string Texto, DateTimeOffset Em, string Autor, Guid? AgendamentoId, string? Envio);
 
@@ -25,12 +28,11 @@ public sealed record InteracaoNaTela(Guid Id, TipoDeInteracao Tipo, string Rotul
 public sealed record ConsultaDoContato(Guid AgendamentoId, DateOnly Data, TimeOnly Hora, string Profissional, SituacaoDoAgendamento Situacao, bool ConfirmacaoPedida,
     bool PodePedirConfirmacao, string? SemWhatsApp = null);
 
-public sealed record ContatoDetalhado(ContatoNaLista Contato, string? Email, string? Observacao, IReadOnlyList<InteracaoNaTela> Linha, IReadOnlyList<ConsultaDoContato> Consultas,
-    IReadOnlyList<EtapaNaTela>? Etapas = null);
+public sealed record ContatoDetalhado(ContatoNaLista Contato, string? Email, string? Observacao, IReadOnlyList<InteracaoNaTela> Linha, IReadOnlyList<ConsultaDoContato> Consultas);
 
-public sealed record PainelDoCrm(IReadOnlyList<EtapaNaTela> Etapas, IReadOnlyList<ContatoNaLista> Contatos, bool EnvioSimulado);
+public sealed record PainelDoCrm(IReadOnlyList<ContatoNaLista> Contatos, bool EnvioSimulado);
 
-public sealed record FiltroDoCrm(Guid? EtapaId = null, string? Busca = null);
+public sealed record FiltroDoCrm(string? Busca = null);
 
 public sealed record DadosDoContato(string? Nome, string? Telefone, string? Email, string? Origem, string? Observacao, IReadOnlyList<string>? Etiquetas, Guid? PacienteId = null);
 
@@ -48,8 +50,6 @@ public interface IServicoDoCrm : IRegistroDaRespostaDoCrm
 
     Task<Resultado> AlterarContatoAsync(Guid contatoId, DadosDoContato dados, CancellationToken ct = default);
 
-    Task<Resultado> MoverAsync(Guid contatoId, Guid etapaId, CancellationToken ct = default);
-
     Task<Resultado> AssumirAsync(Guid contatoId, CancellationToken ct = default);
 
     Task<Resultado<Guid>> RegistrarAsync(Guid contatoId, TipoDeInteracao tipo, string? texto, CancellationToken ct = default);
@@ -57,15 +57,9 @@ public interface IServicoDoCrm : IRegistroDaRespostaDoCrm
     /// <summary>Pede ao paciente a confirmação da consulta pela porta de envio (simulada sem chave). Entra na linha do tempo.</summary>
     Task<Resultado<EnvioDoCrm>> PedirConfirmacaoAsync(Guid agendamentoId, CancellationToken ct = default);
 
-    /// <summary>A resposta à confirmação: "confirmou" confirma na agenda; as outras ficam no CRM e mudam a etapa.</summary>
+    /// <summary>A resposta à confirmação: "confirmou" confirma na agenda; as outras ficam na linha do tempo (a recepção remarca ou cancela na agenda).</summary>
     new Task<Resultado> RegistrarRespostaDaConfirmacaoAsync(Guid agendamentoId, RespostaDaConfirmacao resposta, string origem, CancellationToken ct = default);
 
-    /// <summary>Traz para o CRM o que a agenda fez (marcou, confirmou, chegou, faltou, cancelou) e anda a etapa. Idempotente.</summary>
+    /// <summary>Traz para o CRM o que a agenda fez (marcou, confirmou, chegou, faltou, cancelou) e o WhatsApp da confirmação. Idempotente.</summary>
     Task<Resultado<int>> SincronizarAsync(IReadOnlyCollection<Guid>? pacientes = null, CancellationToken ct = default);
-
-    Task<Resultado<Guid>> CriarEtapaAsync(string? nome, CancellationToken ct = default);
-
-    Task<Resultado> RenomearEtapaAsync(Guid etapaId, string? nome, CancellationToken ct = default);
-
-    Task<Resultado> AtivarEtapaAsync(Guid etapaId, bool ativa, CancellationToken ct = default);
 }

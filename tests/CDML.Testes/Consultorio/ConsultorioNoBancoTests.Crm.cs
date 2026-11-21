@@ -10,15 +10,16 @@ using Microsoft.EntityFrameworkCore;
 namespace CDML.Testes.Consultorio;
 
 /// <summary>
-/// O núcleo do CRM (dono, 21/11/2026) no banco de verdade: a agenda entra sozinha na linha do tempo (uma vez só) e anda a etapa;
-/// a confirmação sai pela porta simulada e a resposta confirma na agenda; o lead (sem paciente) e o funil configurável. Dados fictícios.
+/// O CRM de relacionamento (dono, 21/11/2026; sem funil de venda) no banco de verdade: a agenda entra sozinha na linha do tempo
+/// (uma vez só); a lista traz a próxima consulta, a confirmação e o consentimento; a confirmação sai pela porta simulada e a
+/// resposta confirma na agenda; o lead (sem paciente). Dados fictícios.
 /// </summary>
 public partial class ConsultorioNoBancoTests
 {
     private static IServicoDoCrm Crm(Cenario c) => c.A.Servico<IServicoDoCrm>();
 
     [FatoComBanco]
-    public async Task A_agenda_entra_no_crm_uma_vez_e_anda_a_etapa()
+    public async Task A_agenda_entra_no_crm_uma_vez_na_linha_do_tempo()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -31,9 +32,7 @@ public partial class ConsultorioNoBancoTests
         (await Crm(c).SincronizarAsync([c.Paciente])).Valor.Should().Be(0, "relida, a agenda não duplica a linha do tempo");
 
         var d = (await Crm(c).DoPacienteAsync(c.Paciente))!;
-        d.Contato.Etapa.Should().Be("Compareceu", "chegou depois de marcar: o fato mais novo anda a etapa");
-        d.Linha.Select(i => i.Tipo).Should().Contain([TipoDeInteracao.ConsultaMarcada, TipoDeInteracao.Compareceu])
-            .And.NotContain(TipoDeInteracao.MudancaDeEtapa, "relacionamento, não funil: a etapa não aparece na linha do tempo");
+        d.Linha.Select(i => i.Tipo).Should().Contain([TipoDeInteracao.ConsultaMarcada, TipoDeInteracao.Compareceu]);
         d.Contato.Origem.Should().Be("Agenda");
         (await a.Banco().Set<ContatoDoCrm>().CountAsync(x => x.PacienteId == c.Paciente)).Should().Be(1);
     }
@@ -75,11 +74,13 @@ public partial class ConsultorioNoBancoTests
         d.Linha.Should().Contain(i => i.Tipo == TipoDeInteracao.PedidoDeConfirmacao && i.Envio!.StartsWith("Simulado", StringComparison.Ordinal));
         d.Linha.Should().Contain(i => i.Tipo == TipoDeInteracao.RespostaDaConfirmacao && i.Texto.Contains("pelo WhatsApp", StringComparison.Ordinal));
         d.Linha.Count(i => i.Tipo == TipoDeInteracao.Confirmou).Should().Be(1, "a sincronização não repete a confirmação que a resposta já registrou");
-        d.Contato.Etapa.Should().Be("Agendado", "a consulta nova (marcada depois da chegada) anda a etapa para Agendado");
+        // A lista de relacionamento: a próxima consulta, já confirmada, e o consentimento de WhatsApp vindo da ficha.
+        var naLista = (await Crm(c).PainelAsync()).Contatos.Single(x => x.PacienteId == c.Paciente);
+        (naLista.ProximoAgendamentoId, naLista.ProximaConfirmada, naLista.ConsenteWhatsApp).Should().Be((ag, true, true));
     }
 
     [FatoComBanco]
-    public async Task O_lead_confere_tudo_de_uma_vez_e_o_funil_se_configura()
+    public async Task O_lead_confere_tudo_de_uma_vez_e_guarda_o_contato_na_linha_do_tempo()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -90,20 +91,13 @@ public partial class ConsultorioNoBancoTests
         var lead = await Crm(c).CriarContatoAsync(new DadosDoContato("Helena Exemplo", "(21) 99999-0000", null, "Instagram", null, ["cardiologia", "Cardiologia"]));
         lead.Sucesso.Should().BeTrue(lead.Mensagem);
         var d = (await Crm(c).ContatoAsync(lead.Valor))!;
-        (d.Contato.Etapa, d.Contato.Telefone, d.Contato.Etiquetas.Count).Should().Be(("Novo", "21999990000", 1));
+        (d.Contato.PacienteId, d.Contato.Telefone, d.Contato.Etiquetas.Count, d.Contato.ConsenteWhatsApp).Should().Be(((Guid?)null, "21999990000", 1, (bool?)null));
 
         (await Crm(c).RegistrarAsync(lead.Valor, TipoDeInteracao.Ligacao, "Ligou pedindo valores.")).Sucesso.Should().BeTrue();
-        (await Crm(c).ContatoAsync(lead.Valor))!.Contato.Etapa.Should().Be("Contatado", "ligação a quem está em Novo anda para Contatado");
-
-        var nova = await Crm(c).CriarEtapaAsync("Orçamento enviado");
-        nova.Sucesso.Should().BeTrue(nova.Mensagem);
-        var painel = await Crm(c).PainelAsync();
-        painel.Etapas.Select(e => e.Nome).Should().Equal("Novo", "Contatado", "Agendado", "Compareceu", "Retorno", "Orçamento enviado", "Perdido");
-        (await Crm(c).MoverAsync(lead.Valor, nova.Valor)).Sucesso.Should().BeTrue();
-        (await Crm(c).AtivarEtapaAsync(nova.Valor, false)).Sucesso.Should().BeTrue();
-        (await Crm(c).MoverAsync(lead.Valor, painel.Etapas[0].Id)).Sucesso.Should().BeTrue();
-        (await Crm(c).MoverAsync(lead.Valor, nova.Valor)).Mensagem.Should().Contain("desligada");
-        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao.StartsWith("crm."))).Should().BeGreaterThan(3);
+        var depois = (await Crm(c).ContatoAsync(lead.Valor))!;
+        depois.Linha.Should().ContainSingle(i => i.Tipo == TipoDeInteracao.Ligacao && i.Texto == "Ligou pedindo valores.");
+        depois.Contato.UltimoContatoTexto.Should().Contain("Ligou pedindo valores", "a lista mostra a última conversa");
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao.StartsWith("crm."))).Should().BeGreaterThanOrEqualTo(1, "criar o contato fica na auditoria; o registro à mão é a própria linha do tempo");
     }
 
     [FatoComBanco]

@@ -142,7 +142,7 @@ public static class CatalogoDeRecursos
         new(ImportarPlanilhas, "Importar planilhas", "Importar pacientes e preços por planilha.", "Cadastros", "Cadastros › Importar planilhas"),
         new(ExportarOsDados, "Exportar os dados", "A exportação completa dos dados da clínica.", "Cadastros", "Cadastros › Exportar os dados"),
         new(ChatDaEquipe, "Chat da equipe", "Conversa privada e em grupo entre a equipe, em tempo real, no ícone do alto. Os recados internos antigos ficam no chat, só para ler.", "Equipe", "Ícone do chat, ao lado do sino"),
-        new(Crm, "CRM", "CRM de relacionamento: rodada do dia com a confirmação, retenção de quem sumiu e conversas do WhatsApp, ligados à agenda e à ficha.",
+        new(Crm, "CRM", "Relacionamento com pacientes e contatos: a próxima consulta e a confirmação, a retenção, o consentimento de WhatsApp e a linha do tempo.",
             "Recepção", "Recepção › CRM e ficha do paciente › CRM"),
         new(CrmWhatsApp, "WhatsApp do CRM",
             "O CRM manda os modelos aprovados (confirmação e lembrete de consulta) pela API oficial do WhatsApp. Enquanto a chave da API não estiver configurada no servidor, nada sai: os envios ficam simulados.",

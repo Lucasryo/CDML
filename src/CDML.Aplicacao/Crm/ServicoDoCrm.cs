@@ -12,10 +12,9 @@ using CDML.Dominio.Recepcao;
 namespace CDML.Aplicacao.Crm;
 
 /// <summary>
-/// O núcleo do CRM (dono, 21/11/2026): contatos (pacientes e leads), funil configurável, linha do tempo e a confirmação de
-/// consulta. A agenda não precisa saber do CRM: o que ela fez já fica gravado no agendamento (marcado, confirmado, chegou,
-/// faltou, cancelado) e <see cref="SincronizarAsync"/> traz cada fato uma vez só (chave "ag:{id}:{fato}") e anda a etapa pelo
-/// gatilho dela. O envio é pela porta <see cref="IEnvioDeMensagemDoCrm"/> (simulada sem chave). Nunca dado de saúde.
+/// O núcleo do CRM de relacionamento (dono, 21/11/2026: sem funil de venda): contatos (pacientes e leads), linha do tempo e a
+/// confirmação de consulta. A agenda não precisa saber do CRM: o que ela fez já fica gravado no agendamento (marcado, confirmado, chegou,
+/// faltou, cancelado) e <see cref="SincronizarAsync"/> traz cada fato uma vez só (chave "ag:{id}:{fato}"). O envio é pela porta <see cref="IEnvioDeMensagemDoCrm"/> (simulada sem chave). Nunca dado de saúde.
 /// </summary>
 public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IEnvioDeMensagemDoCrm envio)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoCrm
@@ -34,18 +33,16 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
             await SincronizarInternoAsync(null, ct).ConfigureAwait(false);
         }
 
-        var etapas = await EtapasAsync(ct).ConfigureAwait(false);
         var contatos = await Dados.ListarAsync(Dados.Ler<ContatoDoCrm>(), ct).ConfigureAwait(false);
-        var lista = await NaListaAsync(contatos, etapas, ct).ConfigureAwait(false);
-        var contagem = lista.GroupBy(c => c.EtapaId).ToDictionary(g => g.Key, g => g.Count());
+        var lista = await NaListaAsync(contatos, ct).ConfigureAwait(false);
         var busca = filtro.Busca?.Trim();
-        var filtrada = lista.Where(c => filtro.EtapaId is null || c.EtapaId == filtro.EtapaId)
+        var digitos = new string((busca ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
+        var filtrada = lista
             .Where(c => string.IsNullOrEmpty(busca) || c.Nome.Contains(busca, StringComparison.OrdinalIgnoreCase)
-                || (c.Telefone?.Contains(new string(busca.Where(char.IsAsciiDigit).ToArray()) is { Length: > 0 } d ? d : "\u0001", StringComparison.Ordinal) ?? false)
+                || (digitos.Length > 0 && (c.Telefone?.Contains(digitos, StringComparison.Ordinal) ?? false))
                 || c.Etiquetas.Any(t => t.Contains(busca, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(c => c.PosicaoNoFunil).ThenByDescending(c => c.UltimoContato ?? c.EtapaDesde).ToList();
-        return new PainelDoCrm(etapas.Select(e => new EtapaNaTela(e.Id, e.Nome, e.Ordem, e.Gatilho, e.Ativa, contagem.GetValueOrDefault(e.Id))).ToList(),
-            filtrada, envio.Simulado);
+            .OrderByDescending(c => c.UltimoContato ?? c.CriadoEm).ToList();
+        return new PainelDoCrm(filtrada, envio.Simulado);
     }
 
     public async Task<ContatoDetalhado?> ContatoAsync(Guid contatoId, CancellationToken ct = default)
@@ -76,9 +73,7 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
                 throw new RegraVioladaException("Este paciente já está no CRM: abra o contato dele.", "nome");
             }
 
-            var etapas = await EtapasAsync(ct, paraAlterar: true).ConfigureAwait(false);
-            var c = ContatoDoCrm.Criar(dados.Nome, dados.Telefone, dados.Email, dados.Origem, dados.Observacao, dados.Etiquetas, dados.PacienteId,
-                etapas.First(e => e.Ativa), Autor, Agora);
+            var c = ContatoDoCrm.Criar(dados.Nome, dados.Telefone, dados.Email, dados.Origem, dados.Observacao, dados.Etiquetas, dados.PacienteId, Autor, Agora);
             Dados.Adicionar(c);
             Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.Nota, $"Contato criado{(c.Origem is { } o ? $" · origem: {o}" : null)}.", Autor.Nome, Agora));
             Auditar("crm.contato-criado", nameof(ContatoDoCrm), c.Id, "Contato criado no CRM");
@@ -93,20 +88,6 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
             var c = await ContatoParaAlterarAsync(contatoId, ct).ConfigureAwait(false);
             c.Alterar(dados.Nome, dados.Telefone, dados.Email, dados.Origem, dados.Observacao, dados.Etiquetas, Autor, Agora);
             Auditar("crm.contato-alterado", nameof(ContatoDoCrm), c.Id, "Contato do CRM alterado");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        }, ct);
-
-    public Task<Resultado> MoverAsync(Guid contatoId, Guid etapaId, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoCrm.Operar, async () =>
-        {
-            var c = await ContatoParaAlterarAsync(contatoId, ct).ConfigureAwait(false);
-            var etapa = await ObterAsync(Dados.Ler<EtapaDoFunil>().Where(e => e.Id == etapaId), "Etapa não encontrada: recarregue a tela.", "etapa", ct).ConfigureAwait(false);
-            if (c.MoverPara(etapa, Agora))
-            {
-                Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.MudancaDeEtapa, $"Etapa: {etapa.Nome}.", Autor.Nome, Agora));
-                Auditar("crm.etapa", nameof(ContatoDoCrm), c.Id, $"Etapa: {etapa.Nome}");
-            }
-
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
@@ -130,12 +111,6 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
             var c = await ContatoParaAlterarAsync(contatoId, ct).ConfigureAwait(false);
             var i = InteracaoDoCrm.Registrar(c.Id, tipo, texto, Autor.Nome, Agora);
             Dados.Adicionar(i);
-            // Ligar ou mandar mensagem a quem está em "Novo" já é contato: a etapa anda pelo gatilho "Contatou".
-            if (tipo is TipoDeInteracao.Ligacao or TipoDeInteracao.Mensagem)
-            {
-                await AndarAsync(c, GatilhoDaEtapa.Contatou, Agora, somenteDoComeco: true, ct).ConfigureAwait(false);
-            }
-
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return i.Id;
         }, ct);
@@ -245,10 +220,6 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
                     $"ag:{a.Id}:confirmou"));
             }
         }
-        else if (resposta is RespostaDaConfirmacao.QuerRemarcar or RespostaDaConfirmacao.QuerCancelar or RespostaDaConfirmacao.NaoRespondeu)
-        {
-            await AndarAsync(c, GatilhoDaEtapa.Contatou, Agora, somenteDoComeco: false, ct, autor.Nome).ConfigureAwait(false);
-        }
 
         Auditar("crm.confirmacao-respondida", nameof(Agendamento), a.Id, $"Resposta da confirmação: {resposta}");
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -256,50 +227,6 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
 
     public Task<Resultado<int>> SincronizarAsync(IReadOnlyCollection<Guid>? pacientes = null, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoCrm.Operar, () => SincronizarInternoAsync(pacientes, ct), ct);
-
-    public Task<Resultado<Guid>> CriarEtapaAsync(string? nome, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoCrm.Operar, async () =>
-        {
-            var etapas = await EtapasAsync(ct, paraAlterar: true).ConfigureAwait(false);
-            if (etapas.Any(e => string.Equals(e.Nome, nome?.Trim(), StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new RegraVioladaException("Já há uma etapa com este nome.", "nome");
-            }
-
-            // A etapa nova entra antes de "Perdido" (o fim do funil fica no fim).
-            var perdido = etapas.FirstOrDefault(e => e.Gatilho == GatilhoDaEtapa.Perdeu);
-            var ordem = perdido?.Ordem ?? (etapas.Count == 0 ? 1 : etapas.Max(e => e.Ordem) + 1);
-            perdido?.MudarOrdem(ordem + 1);
-            var e = EtapaDoFunil.Criar(nome, ordem);
-            Dados.Adicionar(e);
-            Auditar("crm.etapa-criada", nameof(EtapaDoFunil), e.Id, $"Etapa do funil: {e.Nome}");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return e.Id;
-        }, ct);
-
-    public Task<Resultado> RenomearEtapaAsync(Guid etapaId, string? nome, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoCrm.Operar, async () =>
-        {
-            var e = await ObterAsync(Dados.Consultar<EtapaDoFunil>().Where(x => x.Id == etapaId), "Etapa não encontrada: recarregue a tela.", "etapa", ct).ConfigureAwait(false);
-            var antes = e.Nome;
-            e.Renomear(nome);
-            Auditar("crm.etapa-renomeada", nameof(EtapaDoFunil), e.Id, $"Etapa: de {antes} para {e.Nome}");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        }, ct);
-
-    public Task<Resultado> AtivarEtapaAsync(Guid etapaId, bool ativa, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoCrm.Operar, async () =>
-        {
-            var e = await ObterAsync(Dados.Consultar<EtapaDoFunil>().Where(x => x.Id == etapaId), "Etapa não encontrada: recarregue a tela.", "etapa", ct).ConfigureAwait(false);
-            if (!ativa && await Dados.ContarAsync(Dados.Ler<EtapaDoFunil>().Where(x => x.Ativa && x.Id != etapaId), ct).ConfigureAwait(false) == 0)
-            {
-                throw new RegraVioladaException("O funil precisa de ao menos uma etapa ligada.", "etapa");
-            }
-
-            e.Ativar(ativa);
-            Auditar(ativa ? "crm.etapa-ligada" : "crm.etapa-desligada", nameof(EtapaDoFunil), e.Id, e.Nome);
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        }, ct);
 
     // ---- Agenda → CRM ----
 
@@ -310,7 +237,6 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
     /// </summary>
     private async Task<int> SincronizarInternoAsync(IReadOnlyCollection<Guid>? pacientes, CancellationToken ct, bool criarSemAgenda = false)
     {
-        var etapas = await EtapasAsync(ct, paraAlterar: true).ConfigureAwait(false);
         var desde = Hoje.AddDays(-DiasDaAgendaNaLista);
         var consulta = Dados.Ler<Agendamento>();
         consulta = pacientes is null ? consulta.Where(a => a.Data >= desde) : consulta.Where(a => pacientes.Contains(a.PacienteId));
@@ -328,10 +254,9 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
         if (faltam.Count > 0)
         {
             var pessoas = await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(p => faltam.Contains(p.Id)), ct).ConfigureAwait(false);
-            var novo = etapas.FirstOrDefault(e => e.Ativa && e.Gatilho == GatilhoDaEtapa.Nenhum) ?? etapas.First(e => e.Ativa);
             foreach (var p in pessoas)
             {
-                var c = ContatoDoCrm.Criar(p.Nome, ValidoOuNulo(p.Telefone), ValidoOuNulo(p.Email, email: true), "Agenda", null, null, p.Id, novo,
+                var c = ContatoDoCrm.Criar(p.Nome, ValidoOuNulo(p.Telefone), ValidoOuNulo(p.Email, email: true), "Agenda", null, null, p.Id,
                     new Autor(null, "Sistema"), MenorData(agendamentos.Where(a => a.PacienteId == p.Id).Select(a => a.CriadoEm), Agora).AddSeconds(-1));
                 Dados.Adicionar(c);
                 contatos[p.Id] = c;
@@ -346,14 +271,14 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
         foreach (var grupo in agendamentos.GroupBy(a => a.PacienteId))
         {
             if (!contatos.TryGetValue(grupo.Key, out var c)) continue;
-            var fatos = new List<(DateTimeOffset Em, TipoDeInteracao Tipo, GatilhoDaEtapa Gatilho, Agendamento A, string Chave)>();
+            var fatos = new List<(DateTimeOffset Em, TipoDeInteracao Tipo, Agendamento A, string Chave)>();
             foreach (var a in grupo)
             {
-                fatos.Add((a.CriadoEm, TipoDeInteracao.ConsultaMarcada, GatilhoDaEtapa.Agendou, a, $"ag:{a.Id}:marcada"));
-                if (a.ConfirmadoEm is { } conf) fatos.Add((conf, TipoDeInteracao.Confirmou, GatilhoDaEtapa.Agendou, a, $"ag:{a.Id}:confirmou"));
-                if (a.ChegouEm is { } chegou) fatos.Add((chegou, TipoDeInteracao.Compareceu, GatilhoDaEtapa.Compareceu, a, $"ag:{a.Id}:compareceu"));
-                if (a.FaltaEm is { } falta) fatos.Add((falta, TipoDeInteracao.Falta, GatilhoDaEtapa.Faltou, a, $"ag:{a.Id}:falta"));
-                if (a.CanceladoEm is { } cancelou) fatos.Add((cancelou, TipoDeInteracao.ConsultaCancelada, GatilhoDaEtapa.Nenhum, a, $"ag:{a.Id}:cancelada"));
+                fatos.Add((a.CriadoEm, TipoDeInteracao.ConsultaMarcada, a, $"ag:{a.Id}:marcada"));
+                if (a.ConfirmadoEm is { } conf) fatos.Add((conf, TipoDeInteracao.Confirmou, a, $"ag:{a.Id}:confirmou"));
+                if (a.ChegouEm is { } chegou) fatos.Add((chegou, TipoDeInteracao.Compareceu, a, $"ag:{a.Id}:compareceu"));
+                if (a.FaltaEm is { } falta) fatos.Add((falta, TipoDeInteracao.Falta, a, $"ag:{a.Id}:falta"));
+                if (a.CanceladoEm is { } cancelou) fatos.Add((cancelou, TipoDeInteracao.ConsultaCancelada, a, $"ag:{a.Id}:cancelada"));
             }
 
             // Em ordem de tempo; no mesmo instante, a consulta mais adiante na agenda é a mais nova, e dentro dela a ordem da vida da
@@ -379,17 +304,10 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
                     Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.Retorno, "Retorno: ligar para remarcar a consulta perdida.", "Agenda", f.Em, f.A.Id,
                         $"ag:{f.A.Id}:retorno"));
                 }
-
-                // Só o fato mais novo que a etapa atual move o funil (mexer à mão depois vence o que veio antes).
-                if (f.Gatilho != GatilhoDaEtapa.Nenhum && f.Em >= c.EtapaDesde && etapas.FirstOrDefault(e => e.Ativa && e.Gatilho == f.Gatilho) is { } alvo
-                    && c.MoverPara(alvo, f.Em))
-                {
-                    Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.MudancaDeEtapa, $"Etapa: {alvo.Nome} (pela agenda).", "Agenda", f.Em, f.A.Id));
-                }
             }
         }
 
-        novos += await SincronizarWhatsAppAsync(contatos, chaves, etapas, ct).ConfigureAwait(false);
+        novos += await SincronizarWhatsAppAsync(contatos, chaves, ct).ConfigureAwait(false);
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
         return novos;
     }
@@ -399,7 +317,7 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
     /// entram na linha do tempo, uma vez cada ("wa:{id}"). Pediu para remarcar ou cancelar anda a etapa para a do contato. O convite
     /// de retenção também; e quem foi convidado e marcou depois "sai da retenção", o que fica na linha do tempo.
     /// </summary>
-    private async Task<int> SincronizarWhatsAppAsync(Dictionary<Guid, ContatoDoCrm> contatos, HashSet<string> chaves, IReadOnlyList<EtapaDoFunil> etapas, CancellationToken ct)
+    private async Task<int> SincronizarWhatsAppAsync(Dictionary<Guid, ContatoDoCrm> contatos, HashSet<string> chaves, CancellationToken ct)
     {
         var pids = contatos.Keys.ToList();
         var enviadas = await Dados.ListarAsync(Dados.Ler<MensagemDeWhatsApp>().Where(m => m.PacienteId != null && pids.Contains(m.PacienteId!.Value) && m.EnviadaEm != null
@@ -441,11 +359,6 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
             };
             Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.RespostaDaConfirmacao, texto, "WhatsApp", r.RecebidaEm, r.AgendamentoId, chave));
             novos++;
-            if (r.Interpretacao is RespostaDoPaciente.PediuRemarcar or RespostaDoPaciente.PediuCancelar or RespostaDoPaciente.QuerAgendar
-                && r.RecebidaEm >= c.EtapaDesde && etapas.FirstOrDefault(e => e.Ativa && e.Gatilho == GatilhoDaEtapa.Contatou) is { } contatado && c.MoverPara(contatado, r.RecebidaEm))
-            {
-                Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.MudancaDeEtapa, $"Etapa: {contatado.Nome} (pelo WhatsApp).", "WhatsApp", r.RecebidaEm));
-            }
         }
 
         // Retenção: convidado que marcou consulta depois do convite sai da retenção sozinho (o motor da retenção já tira da lista quem tem
@@ -467,57 +380,36 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
         return novos;
     }
 
-    private async Task AndarAsync(ContatoDoCrm c, GatilhoDaEtapa gatilho, DateTimeOffset em, bool somenteDoComeco, CancellationToken ct, string? autor = null)
-    {
-        var etapas = await EtapasAsync(ct).ConfigureAwait(false);
-        var atual = etapas.FirstOrDefault(e => e.Id == c.EtapaId);
-        if (somenteDoComeco && atual is not null && atual.Gatilho != GatilhoDaEtapa.Nenhum) return;
-        if (etapas.FirstOrDefault(e => e.Ativa && e.Gatilho == gatilho) is { } alvo && c.MoverPara(alvo, em))
-        {
-            Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.MudancaDeEtapa, $"Etapa: {alvo.Nome}.", autor ?? Autor.Nome, em));
-        }
-    }
-
     // ---- Leitura ----
 
-    /// <summary>As etapas em ordem; na primeira vez, o funil padrão é criado (dado da clínica, configurável depois).</summary>
-    private async Task<List<EtapaDoFunil>> EtapasAsync(CancellationToken ct, bool paraAlterar = false)
+    /// <summary>A lista de relacionamento: a próxima consulta (e se já está confirmada), o consentimento do WhatsApp e o último contato.</summary>
+    private async Task<List<ContatoNaLista>> NaListaAsync(IReadOnlyList<ContatoDoCrm> contatos, CancellationToken ct)
     {
-        var etapas = await Dados.ListarAsync((paraAlterar ? Dados.Consultar<EtapaDoFunil>() : Dados.Ler<EtapaDoFunil>()).OrderBy(e => e.Ordem), ct).ConfigureAwait(false);
-        if (etapas.Count > 0) return etapas;
-        var padrao = FunilPadrao.Etapas.Select((e, i) => EtapaDoFunil.Criar(e.Nome, i + 1, e.Gatilho)).ToList();
-        foreach (var e in padrao) Dados.Adicionar(e);
-        await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        return padrao;
-    }
-
-    private async Task<List<ContatoNaLista>> NaListaAsync(IReadOnlyList<ContatoDoCrm> contatos, IReadOnlyList<EtapaDoFunil> etapas, CancellationToken ct)
-    {
-        var ativas = etapas.Where(e => e.Ativa).OrderBy(e => e.Ordem).ToList();
         var ids = contatos.Select(c => c.Id).ToList();
-        var ultimos = (await Dados.ListarAsync(Dados.Ler<InteracaoDoCrm>().Where(i => ids.Contains(i.ContatoId) && i.Tipo != TipoDeInteracao.MudancaDeEtapa), ct)
-            .ConfigureAwait(false)).GroupBy(i => i.ContatoId).ToDictionary(g => g.Key, g => g.OrderByDescending(i => i.Em).First());
+        var ultimos = (await Dados.ListarAsync(Dados.Ler<InteracaoDoCrm>().Where(i => ids.Contains(i.ContatoId)), ct)
+            .ConfigureAwait(false)).GroupBy(i => i.ContatoId).ToDictionary(g => g.Key, g => g.OrderByDescending(i => i.Em)
+                // No mesmo instante, a conversa (ligação, mensagem, resposta) vale mais que a nota automática.
+                .ThenByDescending(i => i.Tipo is TipoDeInteracao.Ligacao or TipoDeInteracao.Mensagem or TipoDeInteracao.RespostaDaConfirmacao).First());
         var pids = contatos.Where(c => c.PacienteId is not null).Select(c => c.PacienteId!.Value).ToList();
         var proximas = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => pids.Contains(a.PacienteId) && a.Data >= Hoje
                 && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado)), ct).ConfigureAwait(false))
-            .GroupBy(a => a.PacienteId).ToDictionary(g => g.Key, g => g.Min(a => a.Data.ToDateTime(a.Inicio)));
+            .GroupBy(a => a.PacienteId).ToDictionary(g => g.Key, g => g.OrderBy(a => a.Data).ThenBy(a => a.Inicio).First());
+        var consentem = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(p => pids.Contains(p.Id)).Select(p => new { p.Id, p.Consentimento.WhatsApp }), ct)
+            .ConfigureAwait(false)).ToDictionary(p => p.Id, p => p.WhatsApp);
         return contatos.Select(c =>
         {
-            var etapa = etapas.FirstOrDefault(e => e.Id == c.EtapaId);
-            var pos = ativas.FindIndex(e => e.Id == c.EtapaId) + 1;
             var u = ultimos.GetValueOrDefault(c.Id);
-            return new ContatoNaLista(c.Id, c.Nome, c.PacienteId, c.Telefone, c.Origem, c.ResponsavelNome, c.Etiquetas, c.EtapaId, etapa?.Nome ?? "—", pos, ativas.Count,
-                c.EtapaDesde, c.PacienteId is { } p && proximas.TryGetValue(p, out var prox) ? prox : null, u?.Em, u?.Texto);
+            var prox = c.PacienteId is { } p ? proximas.GetValueOrDefault(p) : null;
+            return new ContatoNaLista(c.Id, c.Nome, c.PacienteId, c.Telefone, c.Origem, c.ResponsavelNome, c.Etiquetas, c.CriadoEm,
+                prox?.Data.ToDateTime(prox.Inicio), u?.Em, u?.Texto, prox?.Id, prox?.Situacao == SituacaoDoAgendamento.Confirmado,
+                c.PacienteId is { } pid ? consentem.GetValueOrDefault(pid) : null);
         }).ToList();
     }
 
     private async Task<ContatoDetalhado> DetalharAsync(ContatoDoCrm c, CancellationToken ct)
     {
-        var etapas = await EtapasAsync(ct).ConfigureAwait(false);
-        var item = (await NaListaAsync([c], etapas, ct).ConfigureAwait(false))[0];
-        // Relacionamento, não funil (dono, 21/11/2026): a mudança de etapa não aparece na linha do tempo.
-        var linha = await Dados.ListarAsync(Dados.Ler<InteracaoDoCrm>().Where(i => i.ContatoId == c.Id && i.Tipo != TipoDeInteracao.MudancaDeEtapa)
-            .OrderByDescending(i => i.Em), ct).ConfigureAwait(false);
+        var item = (await NaListaAsync([c], ct).ConfigureAwait(false))[0];
+        var linha = await Dados.ListarAsync(Dados.Ler<InteracaoDoCrm>().Where(i => i.ContatoId == c.Id).OrderByDescending(i => i.Em), ct).ConfigureAwait(false);
         var consultas = new List<ConsultaDoContato>();
         if (c.PacienteId is { } pid)
         {
@@ -538,8 +430,7 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
         }
 
         return new ContatoDetalhado(item, c.Email, c.Observacao,
-            linha.Select(i => new InteracaoNaTela(i.Id, i.Tipo, FunilPadrao.Rotulo(i.Tipo), i.Texto, i.Em, i.AutorNome, i.AgendamentoId, i.Envio)).ToList(), consultas,
-            etapas.Select(e => new EtapaNaTela(e.Id, e.Nome, e.Ordem, e.Gatilho, e.Ativa, 0)).ToList());
+            linha.Select(i => new InteracaoNaTela(i.Id, i.Tipo, CrmPadrao.Rotulo(i.Tipo), i.Texto, i.Em, i.AutorNome, i.AgendamentoId, i.Envio)).ToList(), consultas);
     }
 
     private async Task<ContatoDoCrm> ContatoParaAlterarAsync(Guid id, CancellationToken ct) =>

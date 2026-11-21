@@ -3,17 +3,19 @@
 @using CDML.Aplicacao.Crm
 @using CDML.Dominio.Crm
 @inject ICrmNaTela Servico
+@inject IRetencaoNaTela Retencao
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
 @inject ILogger<CrmDaClinica> Log
-@* O CRM da clínica (dono, 21/11/2026): os contatos (pacientes e quem ainda não é paciente) numa lista na largura toda, com a
-   etapa do funil na linha (barra de passos; kanban não se usa no CDML), abas por etapa com a contagem, busca, e o contato
-   num pop-out grande com a linha do tempo. A agenda alimenta sozinha (marcou, confirmou, chegou, faltou, cancelou). O envio
-   de mensagens é pela porta do WhatsApp do Financeiro: sem chave, só simulado. Recurso "crm" (Configuração › Recursos). *@
+@* O CRM da clínica é de RELACIONAMENTO, sem funil de venda (dono, 21/11/2026: "não preciso de funil de vendas"). A lista na
+   largura toda mostra, por contato, a próxima consulta com a confirmação (o mesmo selo da Agenda), o selo da Retenção, o
+   consentimento de WhatsApp e o último contato; abas úteis (Todos · Aguardando confirmação · Em retenção · Sem
+   consentimento); o contato abre num pop-out grande com a linha do tempo. A agenda alimenta sozinha. O envio é pela porta
+   do WhatsApp do Financeiro: sem chave, só simulado. Recurso "crm" (Configuração › Recursos). *@
 
 <PageTitle>CRM · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="CRM" Serve="Os contatos e os pacientes num funil (novo, contatado, agendado, compareceu, retorno, perdido), com o que a agenda fez e o que a equipe registrou. Ligue, registre e peça a confirmação da consulta daqui.">
+<CabecalhoDaPagina Titulo="CRM" Serve="Os pacientes e os contatos: a próxima consulta e a confirmação, quem está sem vir, quem aceitou o WhatsApp e o último contato. Ligue, registre e peça a confirmação daqui.">
     <Acoes>
         @if (PodeOperar)
         {
@@ -47,7 +49,7 @@ else if (_painel is { } p)
     }
 
     <div class="crm-barra">
-        @* Dono, 21/11/2026: relacionamento, não funil de venda. Filtro só por quem é paciente e quem ainda não é. *@
+        @* Dono, 21/11/2026: relacionamento, não funil de venda. Abas pelo que pede ação. *@
         <Abas Itens="AbasDoCrm(p)" Ativa="@_quem" AtivaChanged="TrocarQuemAsync" Rotulo="Contatos" />
         <Busca Rotulo="Buscar contato" Id="crm-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
     </div>
@@ -55,7 +57,7 @@ else if (_painel is { } p)
     @if (Filtrados(p).Count == 0)
     {
         <EstadoVazio Titulo="@(string.IsNullOrWhiteSpace(_busca) ? "Nenhum contato ainda" : "Nenhum contato com este filtro")"
-                     Texto="@(string.IsNullOrWhiteSpace(_busca) ? "Os pacientes entram sozinhos quando têm consulta marcada. Quem ainda não é paciente entra pelo Novo contato." : "Troque a etapa ou a busca.")">
+                     Texto="@(string.IsNullOrWhiteSpace(_busca) ? "Os pacientes entram sozinhos quando têm consulta marcada. Quem ainda não é paciente entra pelo Novo contato." : "Troque a aba ou a busca.")">
             <Acoes>@if (PodeOperar && string.IsNullOrWhiteSpace(_busca)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo">Novo contato</Botao>}</Acoes>
         </EstadoVazio>
     }
@@ -66,20 +68,40 @@ else if (_painel is { } p)
                        AtributosDaLinha="AtributosDe">
             <Cabecalho>
                 <th scope="col" class="col-folga">Contato</th>
-                <th scope="col">Quem cuida</th>
                 <th scope="col">Próxima consulta</th>
+                <th scope="col">Retenção</th>
+                <th scope="col">WhatsApp</th>
                 <th scope="col">Último contato</th>
             </Cabecalho>
             <Linha Context="c">
                 <td class="col-folga"><Celula Sub="@SubDe(c)"><span class="forte">@c.Nome</span>@if (c.PacienteId is null) {<span class="suave t-12"> · ainda não é paciente</span>}</Celula></td>
-                <td>@if (c.Responsavel is { } r) {@r} else {<span class="suave">Ninguém ainda</span>}</td>
-                <td class="num">@if (c.ProximaConsulta is { } px) {@($"{Formato.Data(DateOnly.FromDateTime(px))} {px:HH:mm}")} else {<span class="suave" data-sem-consulta>Sem consulta</span>}</td>
-                <td class="t-12 suave">@(c.UltimoContato is { } u ? Formato.DataHora(u) : "—")</td>
+                <td>
+                    @if (c.ProximaConsulta is { } px)
+                    {
+                        <span class="pilha g-4 crm-proxima" data-proxima>
+                            <span class="num">@($"{Formato.Data(DateOnly.FromDateTime(px))} {px:HH:mm}")</span>
+                            @* A confirmação é a da agenda (uma verdade só): o mesmo selo da Agenda e da Rodada do dia. *@
+                            <span class="linha linha--quebra g-4">
+                                @if (c.ProximaConfirmada) {<Selo Texto="Confirmada" Tipo="sucesso" />} else {<span data-aguardando><Selo Texto="Aguardando confirmação" Tipo="atencao" /></span>}
+                                @if (c.ProximoAgendamentoId is { } ag) {<SeloDoWhatsAppNoAgendamento AgendamentoId="ag" Compacto="true" />}
+                            </span>
+                        </span>
+                    }
+                    else {<span class="suave" data-sem-consulta>Sem consulta</span>}
+                </td>
+                <td>@if (DiasNaRetencao(c) is { } dias) {<span data-selo-retencao><Selo Texto="@($"Retenção · {dias} dias")" Tipo="atencao" /></span>} else {<span class="suave">—</span>}</td>
+                <td>@switch (c.ConsenteWhatsApp)
+                    {
+                        case true: <span data-consentimento="sim"><Selo Texto="Aceitou" Tipo="sucesso" /></span> break;
+                        case false: <span data-consentimento="nao"><Selo Texto="Sem consentimento" Tipo="contorno" /></span> break;
+                        default: <span class="suave" data-consentimento="nao-se-aplica">—</span> break;
+                    }</td>
+                <td><span class="pilha crm-proxima"><span class="t-12 suave num">@(c.UltimoContato is { } u ? Formato.DataHora(u) : "—")</span>@if (c.UltimoContatoTexto is { } ut) {<span class="t-12 crm-ultimo">@ut</span>}</span></td>
             </Linha>
             <Detalhe Context="c">
                 @if (_detalhe is { } d && d.Contato.Id == c.Id)
                 {
-                    <ContatoDoCrmNaTela C="d" Etapas="p.Etapas" PodeOperar="PodeOperar" OnMudou="RecarregarAsync" />
+                    <ContatoDoCrmNaTela C="d" PodeOperar="PodeOperar" OnMudou="RecarregarAsync" />
                 }
                 else if (_falhouDetalhe)
                 {
@@ -127,7 +149,7 @@ else if (_painel is { } p)
 </Flutuante>
 
 @code {
-    private static readonly IReadOnlyList<Opcao> Origens = FunilPadrao.Origens.Select(o => new Opcao(o, o)).ToList();
+    private static readonly IReadOnlyList<Opcao> Origens = CrmPadrao.Origens.Select(o => new Opcao(o, o)).ToList();
 
     [SupplyParameterFromQuery(Name = "contato")] public Guid? ContatoInicial { get; set; }
 
@@ -151,10 +173,37 @@ else if (_painel is { } p)
     {
         _carregando = true;
         _falhou = false;
-        try { _painel = await Servico.PainelAsync(new FiltroDoCrm(null, _busca)); }
+        try { _painel = await Servico.PainelAsync(new FiltroDoCrm(_busca)); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogError(ex, "CRM: lista não lida"); _falhou = true; }
         finally { _carregando = false; }
+        if (!_falhou && _retencao is null) await LerRetencaoAsync();
     }
+
+    /// <summary>Paciente → maior "sem vir há" nas regras vigentes da Retenção (o mesmo motor da tela Retenção, sem segunda conta).</summary>
+    private Dictionary<Guid, int>? _retencao;
+
+    private async Task LerRetencaoAsync()
+    {
+        var mapa = new Dictionary<Guid, int>();
+        try
+        {
+            var painel = await Retencao.PainelAsync(null);
+            foreach (var regra in painel.Regras.Where(r => r.Vigente && r.NaLista > 0))
+            {
+                var pr = regra.Id == painel.RegraId ? painel : await Retencao.PainelAsync(regra.Id);
+                foreach (var x in pr.Pacientes) mapa[x.PacienteId] = Math.Max(mapa.GetValueOrDefault(x.PacienteId), x.DiasSem);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Sem a retenção (sem permissão ou falha), o CRM segue; a aba e o selo só ficam vazios.
+            Log.LogInformation(ex, "CRM: retenção não lida");
+        }
+
+        _retencao = mapa;
+    }
+
+    private int? DiasNaRetencao(ContatoNaLista c) => c.PacienteId is { } id && _retencao is { } m && m.TryGetValue(id, out var d) ? d : null;
 
     private async Task RecarregarAsync()
     {
@@ -164,19 +213,28 @@ else if (_painel is { } p)
 
     private string _quem = "todos";
 
+    private static bool Aguardando(ContatoNaLista c) => c.ProximoAgendamentoId is not null && !c.ProximaConfirmada;
+
+    private bool NaRetencao(ContatoNaLista c) => DiasNaRetencao(c) is not null;
+
+    private static bool SemConsentimento(ContatoNaLista c) => c.ConsenteWhatsApp == false;
+
     private IReadOnlyList<Aba> AbasDoCrm(PainelDoCrm p) =>
     [
         new("todos", "Todos", p.Contatos.Count),
-        new("pacientes", "Pacientes", p.Contatos.Count(c => c.PacienteId is not null)),
-        new("leads", "Ainda não pacientes", p.Contatos.Count(c => c.PacienteId is null)),
+        new("aguardando", "Aguardando confirmação", p.Contatos.Count(Aguardando)),
+        new("retencao", "Em retenção", p.Contatos.Count(NaRetencao)),
+        new("sem-consentimento", "Sem consentimento", p.Contatos.Count(SemConsentimento)),
     ];
 
     private IReadOnlyList<ContatoNaLista> Filtrados(PainelDoCrm p) => _quem switch
     {
-        "pacientes" => p.Contatos.Where(c => c.PacienteId is not null).OrderByDescending(c => c.UltimoContato ?? c.EtapaDesde).ToList(),
-        "leads" => p.Contatos.Where(c => c.PacienteId is null).OrderByDescending(c => c.UltimoContato ?? c.EtapaDesde).ToList(),
-        // Quem ainda não é paciente pede o próximo passo (ligar, marcar): vem primeiro; depois, o contato mais recente.
-        _ => p.Contatos.OrderBy(c => c.PacienteId is null ? 0 : 1).ThenByDescending(c => c.UltimoContato ?? c.EtapaDesde).ToList(),
+        // A consulta mais perto primeiro: é a que precisa de confirmação antes.
+        "aguardando" => p.Contatos.Where(Aguardando).OrderBy(c => c.ProximaConsulta).ToList(),
+        // Quem está há mais tempo sem vir primeiro.
+        "retencao" => p.Contatos.Where(NaRetencao).OrderByDescending(c => DiasNaRetencao(c)).ToList(),
+        "sem-consentimento" => p.Contatos.Where(SemConsentimento).OrderBy(c => c.ProximaConsulta ?? DateTime.MaxValue).ThenBy(c => c.Nome).ToList(),
+        _ => p.Contatos.OrderByDescending(c => c.UltimoContato ?? c.CriadoEm).ToList(),
     };
 
     private Task TrocarQuemAsync(string aba)

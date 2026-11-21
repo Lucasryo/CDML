@@ -30,14 +30,11 @@ public sealed class CrmSobreOMotor(IServicoDoCrm servico) : ICrmNaTela
     public async Task<ResultadoDaAcao> AlterarContatoAsync(Guid contatoId, DadosDoContato dados, CancellationToken ct = default) =>
         Acao(await servico.AlterarContatoAsync(contatoId, dados, ct), "Contato salvo.");
 
-    public async Task<ResultadoDaAcao> MoverAsync(Guid contatoId, Guid etapaId, CancellationToken ct = default) =>
-        Acao(await servico.MoverAsync(contatoId, etapaId, ct), "Etapa mudada.");
-
     public async Task<ResultadoDaAcao> AssumirAsync(Guid contatoId, CancellationToken ct = default) =>
         Acao(await servico.AssumirAsync(contatoId, ct), "Agora você cuida deste contato.");
 
     public async Task<ResultadoDaAcao> RegistrarAsync(Guid contatoId, TipoDeInteracao tipo, string? texto, CancellationToken ct = default) =>
-        Acao(await servico.RegistrarAsync(contatoId, tipo, texto, ct), $"{FunilPadrao.Rotulo(tipo)} registrada.");
+        Acao(await servico.RegistrarAsync(contatoId, tipo, texto, ct), $"{CrmPadrao.Rotulo(tipo)} registrada.");
 
     public async Task<ResultadoDaAcao> PedirConfirmacaoAsync(Guid agendamentoId, CancellationToken ct = default)
     {
@@ -52,16 +49,4 @@ public sealed class CrmSobreOMotor(IServicoDoCrm servico) : ICrmNaTela
     public async Task<ResultadoDaAcao> RegistrarRespostaAsync(Guid agendamentoId, RespostaDaConfirmacao resposta, CancellationToken ct = default) =>
         Acao(await servico.RegistrarRespostaDaConfirmacaoAsync(agendamentoId, resposta, "recepcao", ct),
             resposta == RespostaDaConfirmacao.Confirmou ? "Consulta confirmada na agenda." : "Resposta registrada no CRM.");
-
-    public async Task<ResultadoDaAcao> CriarEtapaAsync(string? nome, CancellationToken ct = default)
-    {
-        var r = await servico.CriarEtapaAsync(nome, ct);
-        return r.Sucesso ? ResultadoDaAcao.Feito("Etapa criada.", r.Valor) : Acao(r, string.Empty);
-    }
-
-    public async Task<ResultadoDaAcao> RenomearEtapaAsync(Guid etapaId, string? nome, CancellationToken ct = default) =>
-        Acao(await servico.RenomearEtapaAsync(etapaId, nome, ct), "Etapa renomeada.");
-
-    public async Task<ResultadoDaAcao> AtivarEtapaAsync(Guid etapaId, bool ativa, CancellationToken ct = default) =>
-        Acao(await servico.AtivarEtapaAsync(etapaId, ativa, ct), ativa ? "Etapa ligada." : "Etapa desligada.");
 }

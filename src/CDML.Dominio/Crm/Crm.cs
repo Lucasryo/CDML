@@ -2,20 +2,6 @@ using CDML.Dominio.Financeiro;
 
 namespace CDML.Dominio.Crm;
 
-/// <summary>
-/// O que faz a etapa do funil andar sozinha (dono, 21/11/2026): marcou → Agendado; compareceu → Compareceu; faltou → Retorno.
-/// "Nenhum": a etapa só muda à mão (ex.: Novo, ou uma etapa que a clínica criou).
-/// </summary>
-public enum GatilhoDaEtapa
-{
-    Nenhum = 0,
-    Contatou = 1,
-    Agendou = 2,
-    Compareceu = 3,
-    Faltou = 4,
-    Perdeu = 5,
-}
-
 /// <summary>Cada coisa que acontece com o contato, na linha do tempo do CRM. Os da agenda entram sozinhos; nota, ligação e mensagem, à mão.</summary>
 public enum TipoDeInteracao
 {
@@ -29,23 +15,12 @@ public enum TipoDeInteracao
     Confirmou = 14,
     PedidoDeConfirmacao = 20,
     RespostaDaConfirmacao = 21,
-    MudancaDeEtapa = 30,
     Retorno = 31,
 }
 
-/// <summary>O funil que a clínica recebe pronto (configurável depois: renomear, acrescentar, desligar).</summary>
-public static class FunilPadrao
+/// <summary>O que o CRM de relacionamento sugere e como escreve cada item da linha do tempo (sem funil de venda: decisão do dono, 21/11/2026).</summary>
+public static class CrmPadrao
 {
-    public static readonly IReadOnlyList<(string Nome, GatilhoDaEtapa Gatilho)> Etapas =
-    [
-        ("Novo", GatilhoDaEtapa.Nenhum),
-        ("Contatado", GatilhoDaEtapa.Contatou),
-        ("Agendado", GatilhoDaEtapa.Agendou),
-        ("Compareceu", GatilhoDaEtapa.Compareceu),
-        ("Retorno", GatilhoDaEtapa.Faltou),
-        ("Perdido", GatilhoDaEtapa.Perdeu),
-    ];
-
     /// <summary>As origens que a tela sugere ("como conheceu"); a clínica pode escrever outra.</summary>
     public static readonly IReadOnlyList<string> Origens = ["Indicação", "Instagram", "Google", "Site", "Convênio", "Passou na frente", "Agenda", "Outro"];
 
@@ -61,52 +36,14 @@ public static class FunilPadrao
         TipoDeInteracao.Confirmou => "Confirmou",
         TipoDeInteracao.PedidoDeConfirmacao => "Pedido de confirmação",
         TipoDeInteracao.RespostaDaConfirmacao => "Resposta da confirmação",
-        TipoDeInteracao.MudancaDeEtapa => "Etapa",
         TipoDeInteracao.Retorno => "Retorno",
         _ => t.ToString(),
     };
 }
 
-/// <summary>Uma etapa do funil do CRM. Não se apaga: a que sai de uso é desligada (os contatos nela continuam lá até mudarem).</summary>
-public sealed class EtapaDoFunil
-{
-    public const int NomeMaximo = 40;
-
-    private EtapaDoFunil() => Nome = string.Empty;
-
-    public Guid Id { get; private set; }
-
-    public string Nome { get; private set; }
-
-    public int Ordem { get; private set; }
-
-    public GatilhoDaEtapa Gatilho { get; private set; }
-
-    public bool Ativa { get; private set; }
-
-    public static EtapaDoFunil Criar(string? nome, int ordem, GatilhoDaEtapa gatilho = GatilhoDaEtapa.Nenhum)
-    {
-        var e = new EtapaDoFunil { Id = Guid.NewGuid(), Ordem = ordem, Gatilho = gatilho, Ativa = true };
-        e.Renomear(nome);
-        return e;
-    }
-
-    public void Renomear(string? nome)
-    {
-        var n = nome?.Trim();
-        if (string.IsNullOrEmpty(n)) throw new RegraVioladaException("Dê um nome à etapa.", "nome");
-        if (n.Length > NomeMaximo) throw new RegraVioladaException($"O nome da etapa tem até {NomeMaximo} caracteres.", "nome");
-        Nome = n;
-    }
-
-    public void Ativar(bool ativa) => Ativa = ativa;
-
-    public void MudarOrdem(int ordem) => Ordem = ordem;
-}
-
 /// <summary>
 /// Um contato do CRM: o paciente (ligado à ficha) ou alguém que ainda não é paciente (pré-cadastro, lead). Guarda como conheceu a
-/// clínica, quem cuida dele, as etiquetas e a etapa do funil. Nunca dado de saúde: o CRM é relacionamento, não prontuário.
+/// clínica, quem cuida dele e as etiquetas. Relacionamento, não funil de venda; nunca dado de saúde: o CRM não é prontuário.
 /// </summary>
 public sealed class ContatoDoCrm
 {
@@ -147,10 +84,6 @@ public sealed class ContatoDoCrm
 
     public string? Observacao { get; private set; }
 
-    public Guid EtapaId { get; private set; }
-
-    public DateTimeOffset EtapaDesde { get; private set; }
-
     public DateTimeOffset CriadoEm { get; private set; }
 
     public string CriadoPorNome { get; private set; }
@@ -160,11 +93,10 @@ public sealed class ContatoDoCrm
     public string? AlteradoPorNome { get; private set; }
 
     public static ContatoDoCrm Criar(string? nome, string? telefone, string? email, string? origem, string? observacao, IEnumerable<string>? etiquetas,
-        Guid? pacienteId, EtapaDoFunil etapa, Autor autor, DateTimeOffset agora)
+        Guid? pacienteId, Autor autor, DateTimeOffset agora)
     {
-        ArgumentNullException.ThrowIfNull(etapa);
         ArgumentNullException.ThrowIfNull(autor);
-        var c = new ContatoDoCrm { Id = Guid.NewGuid(), PacienteId = pacienteId, EtapaId = etapa.Id, EtapaDesde = agora, CriadoEm = agora, CriadoPorNome = autor.Nome };
+        var c = new ContatoDoCrm { Id = Guid.NewGuid(), PacienteId = pacienteId, CriadoEm = agora, CriadoPorNome = autor.Nome };
         c.Preencher(nome, telefone, email, origem, observacao, etiquetas);
         return c;
     }
@@ -175,17 +107,6 @@ public sealed class ContatoDoCrm
         Preencher(nome, telefone, email, origem, observacao, etiquetas);
         AlteradoEm = agora;
         AlteradoPorNome = autor.Nome;
-    }
-
-    /// <summary>Passa para a etapa (à mão ou pela agenda). Falso quando já estava nela.</summary>
-    public bool MoverPara(EtapaDoFunil etapa, DateTimeOffset agora)
-    {
-        ArgumentNullException.ThrowIfNull(etapa);
-        if (etapa.Id == EtapaId) return false;
-        if (!etapa.Ativa) throw new RegraVioladaException("Esta etapa está desligada no funil.", "etapa");
-        EtapaId = etapa.Id;
-        EtapaDesde = agora;
-        return true;
     }
 
     /// <summary>"Eu cuido": quem passa a responder pelo contato.</summary>
