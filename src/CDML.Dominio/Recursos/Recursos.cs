@@ -32,6 +32,7 @@ public static class CatalogoDeRecursos
     public const string LeituraDoBoleto = "leitura-do-boleto";
     public const string MapaDoCorpo = "mapa-do-corpo";
     public const string Crm = "crm";
+    public const string CrmWhatsApp = "crm-whatsapp";
 
     // Recursos por tela/área (todo o sistema). Todos ligados por padrão: nada muda para quem usa.
     public const string RecepcaoDoDia = "recepcao-do-dia";
@@ -143,6 +144,9 @@ public static class CatalogoDeRecursos
         new(ChatDaEquipe, "Chat da equipe", "Conversa privada e em grupo entre a equipe, em tempo real, no ícone do alto. Os recados internos antigos ficam no chat, só para ler.", "Equipe", "Ícone do chat, ao lado do sino"),
         new(Crm, "CRM", "CRM de relacionamento: rodada do dia com a confirmação, retenção de quem sumiu e conversas do WhatsApp, ligados à agenda e à ficha.",
             "Recepção", "Recepção › CRM e ficha do paciente › CRM"),
+        new(CrmWhatsApp, "WhatsApp do CRM",
+            "O CRM manda os modelos aprovados (confirmação e lembrete de consulta) pela API oficial do WhatsApp. Desligado, nada sai: os envios ficam simulados.",
+            "Recepção", "Configuração › Integrações › Modelos do WhatsApp", LigadoPorPadrao: false),
     ];
 
     public static IReadOnlyList<string> Areas => Todos.Select(r => r.Area).Distinct().ToList();

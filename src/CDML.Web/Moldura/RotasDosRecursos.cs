@@ -62,6 +62,7 @@ public static class RotasDosRecursos
         ("configuracao/exportar", CatalogoDeRecursos.ExportarOsDados),
         ("recepcao/crm", CatalogoDeRecursos.Crm),
         ("recepcao/rodada", CatalogoDeRecursos.Crm),
+        ("recepcao/conversas", CatalogoDeRecursos.Crm),
     ];
 
     /// <summary>A chave do recurso da rota (sem barra no começo, com ou sem consulta); nula se a rota não é de recurso.</summary>

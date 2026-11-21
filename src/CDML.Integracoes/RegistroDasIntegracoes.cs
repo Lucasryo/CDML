@@ -138,6 +138,7 @@ public static class RegistroDasIntegracoes
             cliente.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CDML", "1.0"));
         });
 
+        servicos.AddSingleton<IEnvioDeTemplateDoWhatsApp, TemplatesDoCrm>();
         switch (opcoes.Modo)
         {
             case ModoDoEnvioDeWhatsApp.Arquivo:
