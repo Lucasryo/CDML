@@ -40,6 +40,7 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
 
         var falhas = new List<FalhaDeCaptura>();
         var feitos = new List<string>();
+        _camposNativos.Clear();
         foreach (var arquivo in roteiros)
         {
             RoteiroDeTreinamento roteiro;
@@ -66,7 +67,7 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
         GravarFalhas(pastaDasCapturas, roteiros.Select(r => Path.GetFileNameWithoutExtension(r)).ToHashSet(), falhas);
         File.WriteAllText(Path.Combine(pastaDasCapturas, "ultima-rodada.txt"),
             $"{Agora()} · {feitos.Count} capturado(s), {falhas.Count} com falha\n" +
-            string.Join('\n', feitos.Select(f => "ok    " + f).Concat(falhas.Select(f => $"falha {f.Id} (passo {f.Passo})"))) + "\n");
+            string.Join('\n', feitos.Select(f => "ok    " + f + (_camposNativos.TryGetValue(f, out var ps) ? $"   (campo de data/hora do navegador nos passos {string.Join(", ", ps)})" : "")).Concat(falhas.Select(f => $"falha {f.Id} (passo {f.Passo})"))) + "\n");
     }
 
     /// <summary>Os roteiros pedidos (por id ou pasta de perfil); sem pedido, os que mudaram desde a última captura.</summary>
@@ -179,6 +180,7 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
                 var caixaDoAlvo = alvo is null ? caixa : await alvo.BoundingBoxAsync();
                 var antes = $"{n:00}.png";
                 var bytesAntes = await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta, antes) });
+                await AnotarCampoNativoAsync(pagina, roteiro.Id, n);
 
                 seletor = passo.Menu is { Count: > 0 } mm ? "menu: " + string.Join(" > ", mm) : passo.Alvo ?? passo.Destaque ?? "(nenhum)";
                 await AgirAsync(pagina, acao, alvo, passo.Texto);
@@ -230,6 +232,24 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
             }
 
             return new FalhaDeCaptura(roteiro.Id, arquivo, numero, seletor, PrimeiraLinha(ex.Message), tela, Agora());
+        }
+    }
+
+    /// <summary>Roteiro → passos em que a foto mostra um campo de data ou hora desenhado pelo NAVEGADOR (input time/date).</summary>
+    private readonly Dictionary<string, List<int>> _camposNativos = [];
+
+    /// <summary>
+    /// O campo de data/hora nativo é desenhado pelo navegador no idioma DO PROCESSO (09:45 AM em en-US). A captura anota onde
+    /// ele aparece, para conferir esses vídeos quando a configuração do navegador muda.
+    /// </summary>
+    private async Task AnotarCampoNativoAsync(IPage pagina, string id, int n)
+    {
+        var visiveis = await pagina.EvaluateAsync<int>(
+            "() => [...document.querySelectorAll('input[type=time],input[type=date],input[type=datetime-local],input[type=month]')].filter(e => e.offsetParent !== null && e.getBoundingClientRect().width > 0).length");
+        if (visiveis > 0)
+        {
+            if (!_camposNativos.TryGetValue(id, out var passos)) _camposNativos[id] = passos = [];
+            passos.Add(n);
         }
     }
 
