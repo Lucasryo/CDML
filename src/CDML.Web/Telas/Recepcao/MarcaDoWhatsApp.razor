@@ -1,0 +1,42 @@
+@using CDML.Aplicacao.Recepcao.WhatsApp
+@* A marca curta do WhatsApp num cartão ou linha da agenda ("Confirmou", "Pediu para remarcar", "Aguardando confirmação",
+   "Não recebeu"). Só desenha; a leitura é em lote (MarcasDoWhatsApp). Ponto: no cartão estreito, um ponto (ou o ✓) com o
+   texto na dica e para o leitor de tela. SoLeitura: a agenda do médico vê só "Confirmou" e o pedido aberto, sem ação. *@
+
+@if (Marca is { } m)
+{
+    @if (Ponto)
+    {
+        <span class="marca-wa marca-wa--@(string.IsNullOrEmpty(m.Tom) ? "neutra" : m.Tom)" title="@($"WhatsApp: {m.Texto}")" data-marca-whatsapp="@m.Texto">
+            @if (m.Tom == "sucesso") {<Icone Nome="check" />} else {<span class="marca-wa__ponto" aria-hidden="true"></span>}
+            <span class="so-leitor">WhatsApp: @m.Texto</span>
+        </span>
+    }
+    else
+    {
+        <span class="marca-wa-selo" title="@(SoLeitura ? null : Estado?.Apoio)" data-marca-whatsapp="@m.Texto"><Selo Texto="@m.Texto" Tipo="@m.Tom" /></span>
+    }
+}
+
+@code {
+    [Parameter] public SeloDoWhatsApp? Estado { get; set; }
+
+    [Parameter] public bool Ponto { get; set; }
+
+    [Parameter] public bool SoLeitura { get; set; }
+
+    /// <summary>"Aguardando confirmação" só vale para o horário ainda Agendado (já confirmado por telefone, não aguarda).</summary>
+    [Parameter] public bool AindaAgendado { get; set; } = true;
+
+    private (string Texto, string Tom)? Marca => De(Estado, SoLeitura, AindaAgendado);
+
+    /// <summary>A marca que a tela desenha (nula: nada). Pública para os testes e para o texto da dica do cartão.</summary>
+    public static (string Texto, string Tom)? De(SeloDoWhatsApp? selo, bool soLeitura, bool aindaAgendado)
+    {
+        if (selo?.Marca is not { } texto) return null;
+        if (soLeitura && !selo.InteressaAoMedico) return null;
+        // Horário já confirmado, chegado ou encerrado: só o pedido aberto e o "Confirmou" ainda dizem algo.
+        if (!aindaAgendado && selo.PedidoId is null && selo.TomDaMarca != "sucesso") return null;
+        return (texto, selo.TomDaMarca);
+    }
+}

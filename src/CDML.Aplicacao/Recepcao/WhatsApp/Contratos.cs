@@ -79,7 +79,14 @@ public sealed record ConfirmacoesDoDia(DateOnly Data, bool Ligada, ModoDoEnvioDe
 
 /// <summary>O selo no agendamento (agenda, fila do dia): o texto É o estado; o tom é do Selo (sucesso, atencao, erro, info, "").</summary>
 /// <param name="PedidoId">Há um pedido do paciente aberto (remarcar, cancelar): o selo leva até ele.</param>
-public sealed record SeloDoWhatsApp(string Texto, string Tom, string? Apoio, Guid? PedidoId = null);
+/// <param name="Marca">A marca curta do cartão da agenda ("Confirmou", "Pediu para remarcar", "Aguardando confirmação", "Não recebeu");
+/// nula quando não há o que marcar (pedido já resolvido, só em arquivo). Vem do mesmo motor do selo: uma verdade só.</param>
+/// <param name="TomDaMarca">O tom da marca (sucesso, atencao, erro, ""): pedido aberto em atenção, para saltar aos olhos.</param>
+public sealed record SeloDoWhatsApp(string Texto, string Tom, string? Apoio, Guid? PedidoId = null, string? Marca = null, string TomDaMarca = "")
+{
+    /// <summary>O que o médico vê (só leitura): confirmou ou pediu para remarcar/cancelar. O resto é trabalho da recepção.</summary>
+    public bool InteressaAoMedico => PedidoId is not null || TomDaMarca == "sucesso";
+}
 
 /// <summary>O pedido aberto de um horário (para marcar o bloco da agenda).</summary>
 public sealed record PedidoAbertoDoHorario(Guid PedidoId, RespostaDoPaciente Pedido);
