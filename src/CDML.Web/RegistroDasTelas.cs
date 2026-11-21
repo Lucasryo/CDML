@@ -208,6 +208,7 @@ public static class RegistroDasTelas
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IAdministracaoDeRecursos>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Recursos(sp)));
         // O WhatsApp do CRM na prévia: o serviço de verdade sobre os dados fictícios, sempre em modo simulado.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IServicoDoCrmNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IConversasDoCrm>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IEnvioDeMensagemDoCrm>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
         servicos.AddScoped<IDadosDoPacienteNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DadosDoPaciente(sp));
         servicos.AddSingleton<ConsultorioV8DaPrevia>();

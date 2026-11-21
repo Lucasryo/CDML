@@ -122,6 +122,33 @@ public sealed class EnvioDeWhatsAppDoCrm
         };
     }
 
+    /// <summary>Texto livre (resposta na conversa): sem modelo. A Meta só aceita dentro das 24 h desde a última mensagem do paciente.</summary>
+    public bool TextoLivre { get; private set; }
+
+    public const int TextoLivreMaximo = 1000;
+
+    /// <summary>A resposta escrita na conversa. Quem chama confere a janela de 24 h (regra da Meta) antes.</summary>
+    public static EnvioDeWhatsAppDoCrm EnfileirarTexto(string chave, string para, Guid? pacienteId, string texto, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        var t = (texto ?? string.Empty).Trim();
+        if (t.Length == 0)
+        {
+            throw new RegraVioladaException("Escreva a mensagem.", "texto");
+        }
+
+        if (t.Length > TextoLivreMaximo)
+        {
+            throw new RegraVioladaException($"A mensagem passa de {TextoLivreMaximo} caracteres: encurte.", "texto");
+        }
+
+        return new EnvioDeWhatsAppDoCrm
+        {
+            Id = Guid.NewGuid(), ChaveDeIdempotencia = chave, ModeloId = Guid.Empty, Modelo = "texto", Idioma = "pt_BR", Para = para, PacienteId = pacienteId,
+            VariaveisJson = "{}", Texto = t, TextoLivre = true, Situacao = SituacaoDoEnvioDoCrm.Enfileirado, EnfileiradoEm = agora, EnfileiradoPorNome = autor.Nome,
+        };
+    }
+
     /// <summary>Sem rede: o envio fica "enviado (simulado)". Nada saiu.</summary>
     public void MarcarSimulado(DateTimeOffset agora)
     {

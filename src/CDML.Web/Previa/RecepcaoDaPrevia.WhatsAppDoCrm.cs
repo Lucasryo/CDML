@@ -29,12 +29,30 @@ public sealed partial class RecepcaoDaPrevia
                     confirmacao ??= m;
                 }
 
+                // Os envios vão para pacientes fictícios da prévia (os que já têm celular e consentimento), para a caixa de conversas
+                // mostrar a conversa inteira; sem eles, números fictícios fora do cadastro.
+                var pacientes = dados.Ler<CDML.Dominio.Cadastros.Contraparte>()
+                    .Where(c => c.Tipo == CDML.Dominio.Cadastros.TipoDeContraparte.Paciente && c.Consentimento.WhatsApp && c.Telefone != null).Take(3).ToList();
+                // Uma conversa com a janela de 24 h fechada: a resposta de três dias atrás (só modelo aprovado agora).
+                if (dados.Ler<CDML.Dominio.Cadastros.Contraparte>().FirstOrDefault(c => c.Nome.StartsWith("Dalva", StringComparison.Ordinal)) is { } dalva)
+                {
+                    dados.Por(CDML.Dominio.Recepcao.MensagemRecebidaDoWhatsApp.Registrar("wamid.PREVIA-crm-dalva", "5599900090009",
+                        CDML.Dominio.Recepcao.TipoDaMensagemRecebida.Texto, "Obrigada pelo atendimento de ontem!", relogio.Agora.AddDays(-3), null, dalva.Id,
+                        CDML.Dominio.Recepcao.RespostaDoPaciente.Nenhuma, "Mensagem do paciente (prévia).", false));
+                }
+
                 var exemplos = new (string Nome, string Fone, int Horas)[] { ("Ana", "5511900000101", 2), ("Bruno", "5511900000102", 5), ("Carla", "5511900000103", 26) };
                 for (var i = 0; i < exemplos.Length; i++)
                 {
                     var (nome, fone, horas) = exemplos[i];
+                    Guid? pacienteId = null;
+                    if (i < pacientes.Count && CDML.Dominio.Recepcao.TelefoneCelular.Normalizar(pacientes[i].Telefone) is { } cel)
+                    {
+                        (nome, fone, pacienteId) = (pacientes[i].Nome.Split(' ')[0], cel, pacientes[i].Id);
+                    }
+
                     var v = new Dictionary<string, string>(ServicoDoWhatsAppDoCrm.Exemplo) { ["primeiro_nome"] = nome };
-                    var e = dados.Por(EnvioDeWhatsAppDoCrm.Enfileirar($"previa:crm:{i}", confirmacao!, fone, null, null, System.Text.Json.JsonSerializer.Serialize(v),
+                    var e = dados.Por(EnvioDeWhatsAppDoCrm.Enfileirar($"previa:crm:{i}", confirmacao!, fone, pacienteId, null, System.Text.Json.JsonSerializer.Serialize(v),
                         confirmacao!.Preencher(v), autor, relogio.Agora.AddHours(-horas)));
                     switch (i)
                     {
@@ -60,6 +78,9 @@ public sealed partial class RecepcaoDaPrevia
         public IReadOnlyList<string> Pendencias => ["Na prévia nada é enviado: o envio de verdade só existe com a API oficial configurada no servidor."];
 
         public Task<RespostaDoWhatsApp> EnviarAsync(TemplateDoWhatsApp modelo, CancellationToken ct = default) =>
+            Task.FromResult(new RespostaDoWhatsApp(DesfechoExterno.NaoConfigurado, null, "Prévia: nada sai."));
+
+        public Task<RespostaDoWhatsApp> EnviarTextoAsync(string para, string texto, string chaveDeIdempotencia, CancellationToken ct = default) =>
             Task.FromResult(new RespostaDoWhatsApp(DesfechoExterno.NaoConfigurado, null, "Prévia: nada sai."));
     }
 }

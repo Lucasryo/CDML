@@ -19,9 +19,9 @@ namespace CDML.Aplicacao.Crm;
 /// nada se repete sozinho e o reenvio é de uma pessoa, com motivo. Enquanto a API oficial não estiver configurada no servidor (ou
 /// o recurso "crm-whatsapp" estiver desligado), nada vai à rede: o envio fica "enviado (simulado)".
 /// </summary>
-public sealed class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IEnvioDeTemplateDoWhatsApp whatsApp,
+public sealed partial class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IEnvioDeTemplateDoWhatsApp whatsApp,
     IServicoDeRecursos? recursos = null)
-    : ServicoDoFinanceiro(dados, usuario, relogio), IEnvioDeMensagemDoCrm, IServicoDoCrmNaTela
+    : ServicoDoFinanceiro(dados, usuario, relogio), IEnvioDeMensagemDoCrm, IServicoDoCrmNaTela, IConversasDoCrm
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -87,6 +87,7 @@ public sealed class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUsuarioAtu
         var modelo = await Dados.PrimeiroAsync(Dados.Ler<ModeloDeWhatsAppDoCrm>().Where(m => m.Ativo && m.Finalidade == finalidade).OrderByDescending(m => m.CriadoEm), ct)
             .ConfigureAwait(false)
             ?? throw new RegraVioladaException("Não há modelo ativo do WhatsApp para isto: cadastre em Integrações › Modelos do WhatsApp.", "modelo");
+        await ConferirRegrasDaMetaAsync(para, pedido.PacienteId, modelo.Categoria, ct).ConfigureAwait(false);
         var variaveis = (pedido.Variaveis ?? new Dictionary<string, string>()).ToDictionary(k => k.Key, k => k.Value, StringComparer.Ordinal);
         var texto = modelo.Preencher(variaveis);
         var envio = EnvioDeWhatsAppDoCrm.Enfileirar(chave, modelo, para, pedido.PacienteId, pedido.AgendamentoId,
@@ -119,6 +120,68 @@ public sealed class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUsuarioAtu
             return NaTela(await DespacharAsync(envio, ct).ConfigureAwait(false));
         }, ct);
 
+    // ───────────── As regras da Meta (políticas do WhatsApp Business, dono 21/11/2026) ─────────────
+
+    /// <summary>Até quantas mensagens iniciadas pela clínica um mesmo número recebe em 24 h (sem spam).</summary>
+    public const int MaximoEm24Horas = 3;
+
+    /// <summary>Marketing (retorno, reativação): no máximo um a cada 7 dias para o mesmo número.</summary>
+    public const int DiasEntreMarketing = 7;
+
+    /// <summary>As palavras de saída (opt-out) que o paciente manda: o sistema para de enviar sozinho, com trilha.</summary>
+    public static readonly IReadOnlyList<string> PalavrasDeSaida = ["parar", "sair", "stop", "parar de receber", "não quero receber", "nao quero receber", "cancelar inscrição"];
+
+    public static bool PedeParaSair(string? texto) =>
+        texto is not null && PalavrasDeSaida.Contains(texto.Trim().TrimEnd('.', '!').ToLowerInvariant());
+
+    /// <summary>
+    /// Antes de qualquer envio: consentimento (opt-in) do paciente para WhatsApp, registrado com data e origem; no marketing, também
+    /// o aceite de convites e sem pedido de não receber; e o limite de frequência por número. Recusa diz o porquê e o que fazer.
+    /// </summary>
+    private async Task ConferirRegrasDaMetaAsync(string para, Guid? pacienteId, CategoriaDoModeloDoCrm categoria, CancellationToken ct, bool respostaNaJanela = false)
+    {
+        var contraparte = pacienteId is { } id
+            ? await Dados.PrimeiroAsync(Dados.Ler<CDML.Dominio.Cadastros.Contraparte>().Where(c => c.Id == id), ct).ConfigureAwait(false)
+            : null;
+        if (contraparte is null)
+        {
+            var candidatos = await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Cadastros.Contraparte>().Where(c => c.Telefone != null && c.Telefone.EndsWith(para.Substring(para.Length - 8))), ct)
+                .ConfigureAwait(false);
+            contraparte = candidatos.FirstOrDefault(c => TelefoneCelular.Normalizar(c.Telefone) == para);
+        }
+
+        if (contraparte is not { Consentimento: { WhatsApp: true, RegistradoEm: not null } })
+        {
+            throw new RegraVioladaException("Sem o consentimento do paciente para WhatsApp: registre na ficha (com a data e como ele autorizou) antes de mandar.", "consentimento");
+        }
+
+        if (categoria == CategoriaDoModeloDoCrm.Marketing)
+        {
+            var preferencia = await Dados.PrimeiroAsync(Dados.Ler<PreferenciaDeRetencao>().Where(p => p.Id == contraparte.Id), ct).ConfigureAwait(false);
+            if (preferencia is not { AceitaConvites: true, NaoRecebe: false })
+            {
+                throw new RegraVioladaException("Convite (marketing) só para quem aceitou receber convites e não pediu para parar: confira na ficha.", "consentimento");
+            }
+
+            var desde = Agora.AddDays(-DiasEntreMarketing);
+            var marketingRecente = await Dados.ExisteAsync(
+                from e in Dados.Ler<EnvioDeWhatsAppDoCrm>()
+                join m in Dados.Ler<ModeloDeWhatsAppDoCrm>() on e.ModeloId equals m.Id
+                where e.Para == para && e.EnfileiradoEm >= desde && m.Categoria == CategoriaDoModeloDoCrm.Marketing
+                select e.Id, ct).ConfigureAwait(false);
+            if (marketingRecente)
+            {
+                throw new RegraVioladaException($"Este paciente já recebeu um convite nos últimos {DiasEntreMarketing} dias: espere para não virar spam.", "frequencia");
+            }
+        }
+
+        var ontem = Agora.AddHours(-24);
+        if (!respostaNaJanela && await Dados.ContarAsync(Dados.Ler<EnvioDeWhatsAppDoCrm>().Where(e => e.Para == para && e.EnfileiradoEm >= ontem), ct).ConfigureAwait(false) >= MaximoEm24Horas)
+        {
+            throw new RegraVioladaException($"Este número já recebeu {MaximoEm24Horas} mensagens nas últimas 24 horas: espere para não virar spam.", "frequencia");
+        }
+    }
+
     /// <summary>Uma tentativa só. Simulado sem rede; real pela Cloud API, nas três respostas. Nunca repete sozinho.</summary>
     private async Task<EnvioDeWhatsAppDoCrm> DespacharAsync(EnvioDeWhatsAppDoCrm gravado, CancellationToken ct)
     {
@@ -135,8 +198,10 @@ public sealed class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUsuarioAtu
         }
 
         var valores = JsonSerializer.Deserialize<Dictionary<string, string>>(envio.VariaveisJson) ?? [];
-        var r = await whatsApp.EnviarAsync(new TemplateDoWhatsApp(envio.Modelo, envio.Idioma, envio.Para,
-            valores.Select(kv => (kv.Key, kv.Value)).ToList(), envio.ChaveDeIdempotencia), ct).ConfigureAwait(false);
+        var r = envio.TextoLivre
+            ? await whatsApp.EnviarTextoAsync(envio.Para, envio.Texto, envio.ChaveDeIdempotencia, ct).ConfigureAwait(false)
+            : await whatsApp.EnviarAsync(new TemplateDoWhatsApp(envio.Modelo, envio.Idioma, envio.Para,
+                valores.Select(kv => (kv.Key, kv.Value)).ToList(), envio.ChaveDeIdempotencia), ct).ConfigureAwait(false);
         switch (r.Desfecho)
         {
             case DesfechoExterno.Sucesso:
@@ -183,7 +248,14 @@ public sealed class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUsuarioAtu
     public async Task<IReadOnlyList<ModeloDoCrmNaTela>> ModelosAsync(CancellationToken ct = default)
     {
         Exigir(PermissoesDasIntegracoes.Configurar);
-        var lista = await Dados.ListarAsync(Dados.Ler<ModeloDeWhatsAppDoCrm>().OrderBy(m => m.Finalidade).ThenBy(m => m.Nome), ct).ConfigureAwait(false);
+        return await ModelosSemPermissaoAsync(false, ct).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<ModeloDoCrmNaTela>> ModelosSemPermissaoAsync(bool soAtivos, CancellationToken ct)
+    {
+        var consulta = Dados.Ler<ModeloDeWhatsAppDoCrm>();
+        if (soAtivos) consulta = consulta.Where(m => m.Ativo);
+        var lista = await Dados.ListarAsync(consulta.OrderBy(m => m.Finalidade).ThenBy(m => m.Nome), ct).ConfigureAwait(false);
         return lista.Select(m => new ModeloDoCrmNaTela(m.Id, m.Nome, m.Idioma, m.Categoria, m.Finalidade, m.Corpo, m.ListaDeBotoes, m.Variaveis, m.Ativo, m.CriadoEm)).ToList();
     }
 

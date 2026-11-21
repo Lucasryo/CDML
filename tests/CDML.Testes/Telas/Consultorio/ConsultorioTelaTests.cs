@@ -216,7 +216,7 @@ public class ConsultorioTelaTests : ContextoDasTelas
         VerComoMaster(); // a ficha completa, com a aba do financeiro, é a do Master
         var t = Abrir<FichaCompleta>(x => x.FindAll("[data-ficha-cab]").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
         t.Find("[data-nome]").TextContent.Should().Be(linha.Paciente);
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-resumo", "aba-atendimentos", "aba-evolucoes", "aba-arquivos", "aba-financeiro", "aba-dados");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-resumo", "aba-atendimentos", "aba-evolucoes", "aba-arquivos", "aba-financeiro", "aba-crm", "aba-dados");
         t.FindAll("[data-resumo-ultimo] [data-ultima-evolucao]").Should().ContainSingle();
         t.FindAll(".ficha-cab .botao--principal").Should().ContainSingle("uma ação cheia, pelo estado");
 

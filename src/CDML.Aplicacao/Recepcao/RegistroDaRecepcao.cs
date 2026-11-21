@@ -51,6 +51,7 @@ public static class RegistroDaRecepcao
         // A porta do CRM (PortaDoCrm.cs): o núcleo registra o simulado com TryAdd; este registro vale por cima, em qualquer ordem.
         servicos.AddScoped<Crm.IEnvioDeMensagemDoCrm>(sp => sp.GetRequiredService<Crm.ServicoDoWhatsAppDoCrm>());
         servicos.AddScoped<Crm.IServicoDoCrmNaTela>(sp => sp.GetRequiredService<Crm.ServicoDoWhatsAppDoCrm>());
+        servicos.AddScoped<Crm.IConversasDoCrm>(sp => sp.GetRequiredService<Crm.ServicoDoWhatsAppDoCrm>());
         // Sem as Integrações (testes, ferramentas de linha de comando): o envio do CRM é sempre simulado. As Integrações registram o real.
         servicos.TryAddSingleton<IEnvioDeTemplateDoWhatsApp, Crm.EnvioDoCrmSempreSimulado>();
         servicos.AddScoped<IServicoDoBalcao, ServicoDoBalcao>();

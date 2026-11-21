@@ -68,4 +68,41 @@ public sealed class EnvioDoCrmSempreSimulado : CDML.Aplicacao.Portas.IEnvioDeTem
 
     public Task<CDML.Aplicacao.Portas.RespostaDoWhatsApp> EnviarAsync(CDML.Aplicacao.Portas.TemplateDoWhatsApp modelo, CancellationToken ct = default) =>
         Task.FromResult(new CDML.Aplicacao.Portas.RespostaDoWhatsApp(CDML.Aplicacao.Portas.DesfechoExterno.NaoConfigurado, null, "Modo simulado."));
+
+    public Task<CDML.Aplicacao.Portas.RespostaDoWhatsApp> EnviarTextoAsync(string para, string texto, string chaveDeIdempotencia, CancellationToken ct = default) =>
+        Task.FromResult(new CDML.Aplicacao.Portas.RespostaDoWhatsApp(CDML.Aplicacao.Portas.DesfechoExterno.NaoConfigurado, null, "Modo simulado."));
+}
+
+// ───────────── A caixa de conversas do CRM (dono, 21/11/2026) ─────────────
+
+/// <summary>Uma conversa na lista: por paciente (ou por número fora do cadastro).</summary>
+/// <param name="Chave">"p:{pacienteId}" ou "t:{telefone}".</param>
+/// <param name="Aberta">Tem mensagem do paciente ainda sem resposta da clínica.</param>
+public sealed record ConversaNaLista(string Chave, Guid? PacienteId, string Nome, string TelefoneMascarado, string UltimaMensagem, bool UltimaDoPaciente,
+    DateTimeOffset Quando, int NaoLidas, bool Aberta);
+
+/// <summary>Uma mensagem no balão. <paramref name="Situacao"/>: enviada, entregue, lida, falhou, simulada (só nas da clínica).</summary>
+public sealed record MensagemNaConversa(Guid Id, bool DoPaciente, string Texto, DateTimeOffset Quando, string? Situacao, bool Falhou, string? Origem);
+
+/// <param name="JanelaAte">Até quando vale o texto livre (24 h desde a última mensagem do paciente); nulo: só modelo aprovado.</param>
+/// <param name="Consentiu">O paciente autorizou WhatsApp (data e origem registradas); sem isso nada sai.</param>
+public sealed record ConversaAberta(string Chave, Guid? PacienteId, string Nome, string TelefoneMascarado, IReadOnlyList<MensagemNaConversa> Mensagens,
+    DateTimeOffset? JanelaAte, bool Consentiu, bool Simulado, IReadOnlyList<ModeloDoCrmNaTela> Modelos);
+
+/// <summary>
+/// A caixa de conversas: lê as mensagens que já existem (a confirmação da agenda, os envios do CRM e as respostas do paciente
+/// pelo webhook) e responde pela mesma fila do CRM, com as regras da Meta (24 h, modelo aprovado, consentimento) e em modo simulado
+/// até a API estar ligada.
+/// </summary>
+public interface IConversasDoCrm
+{
+    Task<IReadOnlyList<ConversaNaLista>> ConversasAsync(string? busca, bool soAbertas, CancellationToken ct = default);
+
+    Task<ConversaAberta?> ConversaAsync(string chave, CancellationToken ct = default);
+
+    Task<Resultado> MarcarLidaAsync(string chave, CancellationToken ct = default);
+
+    Task<Resultado<EnvioDoCrmNaTela>> ResponderAsync(string chave, string texto, CancellationToken ct = default);
+
+    Task<Resultado<EnvioDoCrmNaTela>> ResponderComModeloAsync(string chave, Guid modeloId, IReadOnlyDictionary<string, string> variaveis, CancellationToken ct = default);
 }

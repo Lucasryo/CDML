@@ -83,6 +83,14 @@ public class CrmWhatsAppNoBancoTests
 
         public IReadOnlyList<string> Pendencias => real ? [] : ["Falta configurar a API (teste)."];
 
+        public List<string> Textos { get; } = [];
+
+        public Task<RespostaDoWhatsApp> EnviarTextoAsync(string para, string texto, string chaveDeIdempotencia, CancellationToken ct = default)
+        {
+            Textos.Add(texto);
+            return Task.FromResult(new RespostaDoWhatsApp(DesfechoExterno.Sucesso, $"wamid.TEXTO{Textos.Count}", null));
+        }
+
         public Task<RespostaDoWhatsApp> EnviarAsync(TemplateDoWhatsApp modelo, CancellationToken ct = default)
         {
             Chamadas.Add(modelo);
@@ -121,10 +129,25 @@ public class CrmWhatsAppNoBancoTests
     private static ServicoDoWhatsAppDoCrm Servico(AmbienteComBanco a, IEnvioDeTemplateDoWhatsApp envio, bool recursoLigado = true) =>
         new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, envio, new RecursosFalsos(recursoLigado));
 
-    private static async Task<AmbienteComBanco> ComModelosAsync(IEnvioDeTemplateDoWhatsApp envio)
+    private static Guid _paciente;
+
+    /// <summary>A paciente fictícia com celular e consentimento de WhatsApp (data e origem), como a Meta exige.</summary>
+    private static async Task<Guid> PacienteComConsentimentoAsync(AmbienteComBanco a, bool consentiu = true)
+    {
+        var id = await a.ContraparteAsync("Ana Fictícia CRM");
+        var banco = a.Banco();
+        var c = await banco.Set<CDML.Dominio.Cadastros.Contraparte>().SingleAsync(x => x.Id == id);
+        c.DefinirContato(null, "(11) 90000-0101", null);
+        if (consentiu) c.DefinirConsentimento(CDML.Dominio.Cadastros.ConsentimentoDeComunicacao.Registrar(false, true, false, "Ficha assinada na recepção (teste)", new Autor(null, "Joana"), DateTimeOffset.UnixEpoch));
+        await banco.SaveChangesAsync();
+        return id;
+    }
+
+    private static async Task<AmbienteComBanco> ComModelosAsync(IEnvioDeTemplateDoWhatsApp envio, bool consentiu = true)
     {
         var a = await AmbienteComBanco.CriarAsync();
         Gestora(a);
+        _paciente = await PacienteComConsentimentoAsync(a, consentiu);
         var criados = await Servico(a, envio).CriarModelosSugeridosAsync();
         criados.Valor.Should().Be(2, "confirmação e lembrete");
         (await Servico(a, envio).CriarModelosSugeridosAsync()).Valor.Should().Be(0, "não duplica");
@@ -133,12 +156,12 @@ public class CrmWhatsAppNoBancoTests
 
     /// <summary>A gestora fictícia: agenda (enfileira a confirmação) e configura as integrações (modelos e reenvio).</summary>
     private static void Gestora(AmbienteComBanco a) =>
-        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.Agendar, PermissoesDasIntegracoes.Configurar]);
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.Agendar, PermissoesDasIntegracoes.Configurar]);
 
     private static readonly Guid Agendamento = Guid.Parse("0f0e0d0c-0b0a-4909-8807-060504030201");
 
     private static MensagemDoCrm Pedido(string chave) =>
-        new(Guid.NewGuid(), null, Agendamento, "(11) 90000-0101", ModeloDoCrm.ConfirmacaoDeConsulta, Variaveis, chave);
+        new(Guid.NewGuid(), _paciente, Agendamento, "(11) 90000-0101", ModeloDoCrm.ConfirmacaoDeConsulta, Variaveis, chave);
 
     [FatoComBanco]
     public async Task Sem_a_API_configurada_o_envio_fica_simulado_e_nada_vai_a_rede()
@@ -246,4 +269,150 @@ public class CrmWhatsAppNoBancoTests
         respostas.Recebidas.Should().ContainSingle("a reentrega não chama o CRM de novo")
             .Which.Should().Be((Agendamento, RespostaDaConfirmacao.QuerRemarcar, "whatsapp"));
     }
+
+    [FatoComBanco]
+    public async Task Sem_consentimento_de_WhatsApp_nada_sai_e_diz_por_que()
+    {
+        var envio = new EnvioFalso(real: true);
+        await using var a = await ComModelosAsync(envio, consentiu: false);
+        var r = await Servico(a, envio).EnviarAsync(Pedido("crm:sem-consentimento"));
+        (r.Desfecho, r.Motivo).Should().Be((DesfechoExterno.Recusado, "Sem o consentimento do paciente para WhatsApp: registre na ficha (com a data e como ele autorizou) antes de mandar."));
+        envio.Chamadas.Should().BeEmpty();
+    }
+
+    [FatoComBanco]
+    public async Task PARAR_tira_o_consentimento_sozinho_e_o_proximo_envio_e_recusado()
+    {
+        var envio = new EnvioFalso(real: true);
+        await using var a = await ComModelosAsync(envio);
+        var processador = new ProcessadorDoWebhookDoWhatsApp(a.Servico<IDadosDoFinanceiro>(), a.Relogio);
+        await processador.ProcessarAsync(new LoteDoWebhookDoWhatsApp([],
+            [new RecebidaDoWhatsApp("wamid.PARAR1", "5511900000101", DateTimeOffset.Now, TipoDaMensagemRecebida.Texto, " Parar! ", null)]));
+        var c = await a.Banco().Set<CDML.Dominio.Cadastros.Contraparte>().SingleAsync(x => x.Id == _paciente);
+        c.Consentimento.WhatsApp.Should().BeFalse("o paciente pediu para parar");
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "whatsapp.saida")).Should().Be(1);
+        (await Servico(a, envio).EnviarAsync(Pedido("crm:depois-de-parar"))).Desfecho.Should().Be(DesfechoExterno.Recusado);
+        envio.Chamadas.Should().BeEmpty();
+    }
+
+    [FatoComBanco]
+    public async Task Limite_de_frequencia_por_numero_e_convite_so_com_aceite()
+    {
+        var envio = new EnvioFalso(real: true);
+        await using var a = await ComModelosAsync(envio);
+        for (var i = 0; i < ServicoDoWhatsAppDoCrm.MaximoEm24Horas; i++)
+        {
+            (await Servico(a, envio).EnviarAsync(Pedido($"crm:freq:{i}"))).Desfecho.Should().Be(DesfechoExterno.Sucesso);
+        }
+
+        (await Servico(a, envio).EnviarAsync(Pedido("crm:freq:demais"))).Motivo.Should().Contain("últimas 24 horas");
+
+        await Servico(a, envio).SalvarModeloAsync(null, new ModeloDoCrmInformado("crm_convite_de_retorno", "pt_BR", CategoriaDoModeloDoCrm.Marketing,
+            FinalidadeDoModeloDoCrm.Reativacao, "Olá, {{primeiro_nome}}! Que tal marcar um horário na {{clinica}}?", "Quero agendar|Parar de receber"));
+        var convite = await Servico(a, envio).EnviarAsync(Pedido("crm:convite:1") with { Modelo = ModeloDoCrm.Reativacao, Para = "(11) 90000-0101" });
+        convite.Motivo.Should().Contain("aceitou receber convites", "marketing pede o aceite de convites");
+    }
+
+    // ───────────── A caixa de conversas ─────────────
+
+    private static async Task RecebidaAsync(AmbienteComBanco a, string id, string telefone, string texto, DateTimeOffset quando, Guid? pacienteId)
+    {
+        var banco = a.Banco();
+        banco.Add(MensagemRecebidaDoWhatsApp.Registrar(id, telefone, TipoDaMensagemRecebida.Texto, texto, quando, null, pacienteId, RespostaDoPaciente.Nenhuma,
+            "Mensagem do paciente (teste).", true));
+        await banco.SaveChangesAsync();
+    }
+
+    [FatoComBanco]
+    public async Task A_lista_junta_por_paciente_conta_as_nao_lidas_e_busca_por_nome_ou_final_do_numero()
+    {
+        var envio = new EnvioFalso(real: false);
+        await using var a = await ComModelosAsync(envio);
+        await Servico(a, envio).EnviarAsync(Pedido("crm:conversa:1"));
+        await RecebidaAsync(a, "wamid.C1", "5511900000101", "Posso levar acompanhante?", a.Relogio.Agora.AddHours(1), _paciente);
+        await RecebidaAsync(a, "wamid.C2", "5511900000101", "Obrigada!", a.Relogio.Agora.AddHours(2), _paciente);
+        await RecebidaAsync(a, "wamid.C3", "5511988887777", "Vocês atendem sábado?", a.Relogio.Agora.AddHours(-2), null);
+        var s = Servico(a, envio);
+
+        var lista = await s.ConversasAsync(null, soAbertas: false);
+        lista.Should().HaveCount(2, "uma conversa por paciente e uma pelo número fora do cadastro");
+        var ana = lista[0];
+        (ana.Nome, ana.NaoLidas, ana.UltimaMensagem, ana.UltimaDoPaciente, ana.Aberta).Should().Be(("Ana Fictícia CRM", 2, "Obrigada!", true, true));
+        ana.TelefoneMascarado.Should().NotContain("900000101", "o número aparece mascarado");
+        lista[1].Nome.Should().Be("Número fora do cadastro");
+        (await s.ConversasAsync("ana", false)).Should().ContainSingle(c => c.PacienteId == _paciente);
+        (await s.ConversasAsync("7777", false)).Should().ContainSingle(c => c.PacienteId == null);
+
+        (await s.MarcarLidaAsync(ana.Chave)).Sucesso.Should().BeTrue();
+        (await s.ConversasAsync(null, false)).Single(c => c.Chave == ana.Chave).NaoLidas.Should().Be(0);
+    }
+
+    [FatoComBanco]
+    public async Task A_conversa_aberta_traz_os_baloes_em_ordem_com_a_situacao_e_a_janela_de_24h()
+    {
+        var envio = new EnvioFalso(real: false);
+        await using var a = await ComModelosAsync(envio);
+        await Servico(a, envio).EnviarAsync(Pedido("crm:conversa:2"));
+        await RecebidaAsync(a, "wamid.C4", "5511900000101", "Confirmo, obrigada", a.Relogio.Agora.AddHours(1), _paciente);
+        var c = (await Servico(a, envio).ConversaAsync(ServicoDoWhatsAppDoCrm.ChaveDoPaciente(_paciente)))!;
+        c.Mensagens.Select(m => m.DoPaciente).Should().Equal(false, true);
+        c.Mensagens[0].Situacao.Should().Be("Simulada: nada saiu");
+        c.Mensagens[0].Origem.Should().Be("crm_confirmacao_de_consulta");
+        c.JanelaAte.Should().Be(a.Relogio.Agora.AddHours(25));
+        (c.Consentiu, c.Simulado).Should().Be((true, true));
+    }
+
+    [FatoComBanco]
+    public async Task Texto_livre_so_nas_24h_e_sai_simulado_fora_disso_so_modelo()
+    {
+        var envio = new EnvioFalso(real: false);
+        await using var a = await ComModelosAsync(envio);
+        var chave = ServicoDoWhatsAppDoCrm.ChaveDoPaciente(_paciente);
+        await RecebidaAsync(a, "wamid.C5", "5511900000101", "Oi, tudo bem?", a.Relogio.Agora.AddHours(-30), _paciente);
+        var s = Servico(a, envio);
+
+        var fora = await s.ResponderAsync(chave, "Olá! Tudo certo.");
+        (fora.Sucesso, fora.Campo).Should().Be((false, "texto"));
+        fora.Mensagem.Should().Contain("modelo aprovado");
+
+        await RecebidaAsync(a, "wamid.C6", "5511900000101", "Ainda tem horário amanhã?", a.Relogio.Agora.AddHours(-1), _paciente);
+        var dentro = await Servico(a, envio).ResponderAsync(chave, "Temos às 14h. Quer marcar?");
+        dentro.Sucesso.Should().BeTrue(dentro.Mensagem);
+        (dentro.Valor!.Simulado, dentro.Valor.Texto).Should().Be((true, "Temos às 14h. Quer marcar?"));
+        envio.Textos.Should().BeEmpty("sem a API, nada sai");
+        (await Servico(a, envio).ConversaAsync(chave))!.Mensagens[^1].Should().Match<MensagemNaConversa>(m => !m.DoPaciente && m.Origem == null);
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "crm.conversa.resposta")).Should().Be(1);
+
+        var modelo = (await Servico(a, envio).ConversaAsync(chave))!.Modelos.First(m => m.Nome == "crm_lembrete_de_consulta");
+        var comModelo = await Servico(a, envio).ResponderComModeloAsync(chave, modelo.Id, Variaveis);
+        comModelo.Sucesso.Should().BeTrue(comModelo.Mensagem);
+        comModelo.Valor!.Simulado.Should().BeTrue();
+        envio.Chamadas.Should().BeEmpty();
+    }
+
+    [FatoComBanco]
+    public async Task Responder_pede_consentimento_e_com_a_API_ligada_o_texto_sai_pela_Meta()
+    {
+        var envio = new EnvioFalso(real: true);
+        await using var a = await ComModelosAsync(envio, consentiu: false);
+        var chave = ServicoDoWhatsAppDoCrm.ChaveDoPaciente(_paciente);
+        await RecebidaAsync(a, "wamid.C7", "5511900000101", "Oi", a.Relogio.Agora.AddHours(-1), _paciente);
+        (await Servico(a, envio).ResponderAsync(chave, "Olá!")).Campo.Should().Be("consentimento");
+
+        var banco = a.Banco();
+        var c = await banco.Set<CDML.Dominio.Cadastros.Contraparte>().SingleAsync(x => x.Id == _paciente);
+        c.DefinirConsentimento(CDML.Dominio.Cadastros.ConsentimentoDeComunicacao.Registrar(false, true, false, "Ficha (teste)", new Autor(null, "Joana"), DateTimeOffset.UnixEpoch));
+        await banco.SaveChangesAsync();
+        var r = await Servico(a, envio).ResponderAsync(chave, "Olá!");
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (r.Valor!.Simulado, r.Valor.IdNaMeta).Should().Be((false, "wamid.TEXTO1"));
+        envio.Textos.Should().Equal("Olá!");
+    }
+
+    [Theory]
+    [InlineData("PARAR", true)]
+    [InlineData("sair.", true)]
+    [InlineData("Parar de receber", true)]
+    [InlineData("Paro na esquina", false)]
+    public void Palavras_de_saida(string texto, bool sai) => ServicoDoWhatsAppDoCrm.PedeParaSair(texto).Should().Be(sai);
 }

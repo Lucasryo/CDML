@@ -68,7 +68,9 @@ else
                                     <td>@Rotulo(m.Finalidade)</td>
                                     <td><Selo Texto="@(m.Categoria == CategoriaDoModeloDoCrm.Utilidade ? "Utilidade" : "Marketing")" Tipo="@(m.Categoria == CategoriaDoModeloDoCrm.Marketing ? "atencao" : "")" /></td>
                                     <td class="t-12">@(m.Variaveis.Count == 0 ? "—" : string.Join(", ", m.Variaveis))</td>
-                                    <td><Selo Texto="@(m.Ativo ? "Ativo" : "Desativado")" Tipo="@(m.Ativo ? "sucesso" : "contorno")" /></td>
+                                    <td>@* Regra da Meta: o modelo só sai depois de aprovado por ela. Sem a API ligada o sistema não sabe a aprovação: diz que aguarda. *@
+                                        @if (m.Ativo && _modo.Simulado) {<Selo Texto="Aguardando aprovação da Meta" Tipo="atencao" data-aprovacao="aguardando" />}
+                                        else {<Selo Texto="@(m.Ativo ? "Ativo" : "Desativado")" Tipo="@(m.Ativo ? "sucesso" : "contorno")" />}</td>
                                     <td class="acao-na-linha">
                                         <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirModelo(m)" RotuloAcessivel="@($"Editar o modelo {m.Nome}")" data-acao="editar-modelo">Editar</Botao>
                                         <Botao Tipo="texto" Compacto="true" OnClick="() => AlternarAtivoAsync(m)" RotuloAcessivel="@($"{(m.Ativo ? "Desativar" : "Ativar")} o modelo {m.Nome}")" data-acao="alternar-modelo">@(m.Ativo ? "Desativar" : "Ativar")</Botao>

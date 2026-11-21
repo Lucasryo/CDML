@@ -140,6 +140,36 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
         }
     }
 
+    private async Task<MensagemRecebidaDoWhatsApp?> RegistrarSaidaAsync(RecebidaDoWhatsApp r, MensagemDeWhatsApp? respondida, CancellationToken ct)
+    {
+        var numero = TelefoneCelular.Normalizar(r.De);
+        var candidatos = numero is null ? [] : await dados.ListarAsync(dados.Consultar<Contraparte>().Where(c => c.Telefone != null), ct).ConfigureAwait(false);
+        var donos = candidatos.Where(c => TelefoneCelular.Normalizar(c.Telefone) == numero).ToList();
+        foreach (var c in donos.Where(c => c.Consentimento.WhatsApp))
+        {
+            var antes = c.Consentimento;
+            c.DefinirConsentimento(ConsentimentoDeComunicacao.Registrar(antes.Email, false, antes.Sms,
+                antes.Email || antes.Sms ? "Pediu para parar pelo WhatsApp" : null, PeloPaciente, relogio.Agora));
+            dados.Adicionar(RegistroDeAuditoria.Novo("whatsapp.saida", nameof(Contraparte), c.Id,
+                $"{TelefoneCelular.Mascarar(r.De)} pediu para parar de receber pelo WhatsApp: consentimento retirado", r.Texto, PeloPaciente, relogio.Agora));
+        }
+
+        const string efeito = "Pediu para parar de receber: o WhatsApp deste número foi desligado (nada mais sai até o paciente autorizar de novo).";
+        var recebida = MensagemRecebidaDoWhatsApp.Registrar(r.IdNaMeta, r.De, r.Tipo, r.Texto, r.Quando, respondida, respondida?.PacienteId ?? donos.FirstOrDefault()?.Id,
+            RespostaDoPaciente.Nenhuma, efeito, false);
+        dados.Adicionar(recebida);
+        try
+        {
+            await dados.SalvarAsync(ct).ConfigureAwait(false);
+            return recebida;
+        }
+        catch (RegistroRepetidoException)
+        {
+            dados.Descartar();
+            return null;
+        }
+    }
+
     /// <summary>A intenção pelo botão que o paciente tocou nos modelos do CRM (os botões do cadastro do modelo).</summary>
     public static CDML.Dominio.Crm.IntencaoDaResposta IntencaoDoCrm(string? texto)
     {
@@ -225,6 +255,13 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
 
         var respondida = string.IsNullOrWhiteSpace(r.EmRespostaA) ? null
             : await dados.PrimeiroAsync(dados.Consultar<MensagemDeWhatsApp>().Where(m => m.IdNaMeta == r.EmRespostaA), ct).ConfigureAwait(false);
+        // Regra da Meta (saída, opt-out): "PARAR"/"SAIR" escrito pelo paciente tira o consentimento de WhatsApp na hora, sozinho,
+        // com trilha. O botão "Parar de receber" do convite da retenção segue o caminho dele (para só os convites, não a confirmação).
+        if (respondida is null && CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm.PedeParaSair(r.Texto))
+        {
+            return await RegistrarSaidaAsync(r, respondida, ct).ConfigureAwait(false);
+        }
+
         if (respondida is null && !string.IsNullOrWhiteSpace(r.EmRespostaA)
             && await dados.PrimeiroAsync(dados.Consultar<CDML.Dominio.Crm.EnvioDeWhatsAppDoCrm>().Where(e => e.IdNaMeta == r.EmRespostaA), ct).ConfigureAwait(false) is { } doCrm)
         {

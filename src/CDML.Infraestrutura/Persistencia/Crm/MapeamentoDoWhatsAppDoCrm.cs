@@ -58,3 +58,17 @@ internal sealed class MapeamentoDoEnvioDoCrm : IEntityTypeConfiguration<EnvioDeW
         Convencoes.Versionar(b);
     }
 }
+
+/// <summary>Até quando cada conversa foi lida (a contagem de não lidas da caixa de conversas).</summary>
+internal sealed class MapeamentoDaLeituraDaConversaDoCrm : IEntityTypeConfiguration<LeituraDaConversaDoCrm>
+{
+    public void Configure(EntityTypeBuilder<LeituraDaConversaDoCrm> b)
+    {
+        b.ToTable("LeiturasDasConversasDoCrm");
+        b.HasKey(l => l.Chave);
+        b.Property(l => l.Chave).HasMaxLength(LeituraDaConversaDoCrm.ChaveMaxima);
+        b.Property(l => l.PorNome).HasMaxLength(200).IsRequired();
+        Convencoes.AplicarPadroes(b);
+        Convencoes.Versionar(b);
+    }
+}

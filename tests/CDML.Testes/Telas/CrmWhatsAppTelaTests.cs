@@ -24,6 +24,7 @@ public class CrmWhatsAppTelaTests : ContextoDasTelas
         t.Find("[data-modo-simulado]").TextContent.Should().Contain("Modo simulado: nada sai até configurar a API oficial.");
         t.FindAll("[data-modelo]").Select(l => l.GetAttribute("data-modelo")).Should().BeEquivalentTo("crm_confirmacao_de_consulta", "crm_lembrete_de_consulta");
         t.FindAll("[data-sugeridos]").Should().BeEmpty("os sugeridos já existem");
+        t.FindAll("[data-aprovacao=aguardando]").Should().HaveCount(2, "sem a API ligada, a tela não promete que a Meta aprovou");
         t.FindAll(".botao--principal").Should().ContainSingle("uma ação principal: Novo modelo");
     }
 

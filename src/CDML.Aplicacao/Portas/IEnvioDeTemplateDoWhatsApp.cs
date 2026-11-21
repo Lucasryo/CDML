@@ -16,4 +16,7 @@ public interface IEnvioDeTemplateDoWhatsApp
     IReadOnlyList<string> Pendencias { get; }
 
     Task<RespostaDoWhatsApp> EnviarAsync(TemplateDoWhatsApp modelo, CancellationToken ct = default);
+
+    /// <summary>Texto livre (resposta na conversa): a Meta só aceita dentro das 24 h desde a última mensagem do paciente.</summary>
+    Task<RespostaDoWhatsApp> EnviarTextoAsync(string para, string texto, string chaveDeIdempotencia, CancellationToken ct = default);
 }
