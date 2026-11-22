@@ -256,17 +256,21 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
 
         // O 2FA está desligado na produção (dono, 20/11/2026): nenhuma foto pode falar dele.
         var texto = await pagina.EvaluateAsync<string>("() => document.body.innerText");
-        if (FalaDoSegundoFator().IsMatch(texto))
+        if (FalaDoSegundoFator().Match(texto) is { Success: true } achado)
         {
             if (!_mencoesAoSegundoFator.TryGetValue(id, out var passos)) _mencoesAoSegundoFator[id] = passos = [];
-            passos.Add(n);
+            // O trecho em volta vai junto, para separar de cara um falso positivo.
+            var inicio = Math.Max(0, achado.Index - 30);
+            passos.Add($"{n} \"…{texto.Substring(inicio, Math.Min(texto.Length - inicio, achado.Length + 60)).ReplaceLineEndings(" ")}…\"");
         }
     }
 
     /// <summary>Roteiro → passos cuja tela fala do segundo fator (que a produção não usa).</summary>
-    private readonly Dictionary<string, List<int>> _mencoesAoSegundoFator = [];
+    private readonly Dictionary<string, List<string>> _mencoesAoSegundoFator = [];
 
-    [GeneratedRegex("segundo fator|autenticador|c[óo]digo do aplicativo|c[óo]digo de recupera", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // "aplicativo" sozinho também (o código, cadastrar o aplicativo...), menos os usos legítimos: o aplicativo do banco (PIX,
+    // extrato) e o portal que "se comporta como aplicativo".
+    [GeneratedRegex(@"segundo fator|autenticador|c[óo]digo de recupera|(?<!como )\baplicativo\b(?! do banco)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FalaDoSegundoFator();
 
     /// <summary>Se o alvo e o destaque do passo opcional existem na tela agora.</summary>
