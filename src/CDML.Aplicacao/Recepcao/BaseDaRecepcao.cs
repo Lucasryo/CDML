@@ -58,10 +58,10 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
     }
 
     /// <summary>
-    /// A carteirinha conferida (na chegada, no pedido em parceria): a mesma (nova validade) ou uma nova (a anterior do convênio se
-    /// desativa, sem apagar). Uma regra para os dois lugares; quem chama salva junto do ato.
+    /// A carteirinha conferida na chegada: a mesma (nova validade) ou uma nova (a anterior do convênio se desativa, sem apagar).
+    /// Quem chama salva junto do ato.
     /// </summary>
-    /// <param name="onde">Para a trilha: "na chegada", "no pedido em parceria".</param>
+    /// <param name="onde">Para a trilha: "na chegada".</param>
     protected async Task<string> ConferirCarteirinhaAsync(Guid pacienteId, Guid convenioId, string numero, DateOnly? validade, string onde, CancellationToken ct)
     {
         var ativas = await Dados.ListarAsync(Dados.Consultar<CarteirinhaDoPaciente>().Where(c => c.PacienteId == pacienteId && c.ConvenioId == convenioId && c.Ativa), ct).ConfigureAwait(false);

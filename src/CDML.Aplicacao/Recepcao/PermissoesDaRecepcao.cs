@@ -59,14 +59,6 @@ public static class PermissoesDaRecepcao
         Descricao = "Ver os horários de convênio que precisam de autorização, registrar o pedido ao convênio e a resposta (senha e validade, ou o motivo da negativa). A senha segue para a guia.")]
     public const string AutorizacaoPrevia = "Recepcao.AutorizacaoPrevia";
 
-    /// <summary>
-    /// Registrar o pedido de um exame em parceria (feito via convênio, fora da grade): gera, no mesmo salvamento, o rascunho da guia
-    /// para o convênio parceiro (decisão do dono, 16/11/2026). Sem valores: a recepção não vê o preço da guia.
-    /// </summary>
-    [Permissao("Exames em parceria", "pedir", PerfisDePartida = Balcao,
-        Descricao = "Registrar o pedido de um exame em parceria (paciente, exame, convênio parceiro, carteirinha): gera o rascunho da guia para o convênio, que segue para o faturamento.")]
-    public const string PedirExameEmParceria = "Recepcao.PedirExameEmParceria";
-
     /// <summary>O profissional vê a própria agenda (só leitura).</summary>
     [Permissao("Minha agenda", "ver a própria agenda", PerfisDePartida = PerfilDePartida.Profissional | PerfilDePartida.Gerente,
         Descricao = "O profissional ligado a este usuário vê a própria agenda do dia e da semana, e quem já chegou. Só leitura.")]

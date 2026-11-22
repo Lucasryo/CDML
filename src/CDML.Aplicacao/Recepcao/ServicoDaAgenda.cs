@@ -158,9 +158,9 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
                 throw new RegraVioladaException($"O tipo \"{tipo.Nome}\" está desativado: escolha outro.", "tipo");
             }
 
-            if (tipo.EmParceria)
+            if (tipo.ForaDoSistema)
             {
-                throw new RegraVioladaException(RegrasDaParceria.FraseDaGrade(tipo.Nome), "tipo");
+                throw new RegraVioladaException(TipoDeAtendimentoDaAgenda.FraseForaDoSistema(tipo.Nome), "tipo");
             }
         }
 

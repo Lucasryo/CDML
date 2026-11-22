@@ -28,7 +28,6 @@ public sealed record ProcedimentoNaSala(
     string Profissional,
     DateTimeOffset MarcadoEm,
     int EsperaEmMinutos,
-    ClassificacaoDeRisco? Risco,
     IReadOnlyList<string> Alergias,
     DesfechoNaSala? Desfecho,
     string? Observacao,
@@ -36,7 +35,7 @@ public sealed record ProcedimentoNaSala(
     string? RegistroNoConselho,
     DateTimeOffset? RegistradaEm);
 
-/// <summary>A sala de hoje: o que falta fazer primeiro (pelo risco da triagem e pela hora em que foi marcado), depois o que já saiu.</summary>
+/// <summary>A sala de hoje: o que falta fazer primeiro (pela hora em que foi marcado), depois o que já saiu.</summary>
 /// <param name="Assinante">Quem está registrando, como vai no registro ("Enf. Nome · COREN-SP 123"); nulo sem profissional ligado.</param>
 /// <param name="SemConselho">O profissional ligado não tem o número no conselho: "feito na sala" vai ser recusado.</param>
 public sealed record FilaDaSala(DateOnly Hoje, IReadOnlyList<ProcedimentoNaSala> Itens, string? Assinante = null, bool SemConselho = false)
@@ -72,7 +71,7 @@ public sealed class ServicoDaSala(IDadosDoFinanceiro dados, IUsuarioAtual usuari
                 throw new Dominio.Financeiro.RegraVioladaException("Este procedimento já foi registrado na sala.", "desfecho");
             }
 
-            var e = ExecucaoNaSala.Registrar(p, desfecho, observacao, RegrasDaTriagem.Registro(prof.Conselho, prof.NumeroNoConselho, prof.UfDoConselho), AutorClinico, Agora);
+            var e = ExecucaoNaSala.Registrar(p, desfecho, observacao, RegrasDoConsultorio.RegistroNoConselho(prof.Conselho, prof.NumeroNoConselho, prof.UfDoConselho), AutorClinico, Agora);
             Dados.Adicionar(e);
 
             // A trilha diz o que aconteceu e com qual procedimento; o detalhe clínico (via, local, motivo) fica no registro.
@@ -91,21 +90,19 @@ public sealed class ServicoDaSala(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             join f in Dados.Ler<Paciente>() on a.PacienteId equals f.Id into fichas
             from f in fichas.DefaultIfEmpty()
             join pr in Dados.Ler<ProfissionalDaClinica>() on a.ProfissionalId equals pr.Id
-            join t in Dados.Ler<TriagemDoAtendimento>() on a.Id equals t.AgendamentoId into ts
-            from t in ts.DefaultIfEmpty()
             join e in Dados.Ler<ExecucaoNaSala>() on p.Id equals e.ProcedimentoId into es
             from e in es.DefaultIfEmpty()
             select new
             {
                 P = p, a.PacienteId, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, Nascimento = f == null ? null : f.DataDeNascimento, Profissional = pr.Nome,
-                Risco = t == null ? (ClassificacaoDeRisco?)null : t.Classificacao, E = e,
+                E = e,
             }, ct).ConfigureAwait(false);
         var eu = await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false);
         var registro = eu is { } e1
             ? await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == e1.Id)
                 .Select(p => new { p.Conselho, p.NumeroNoConselho, p.UfDoConselho }), ct).ConfigureAwait(false)
             : null;
-        var conselho = registro is null ? string.Empty : RegrasDaTriagem.Registro(registro.Conselho, registro.NumeroNoConselho, registro.UfDoConselho);
+        var conselho = registro is null ? string.Empty : RegrasDoConsultorio.RegistroNoConselho(registro.Conselho, registro.NumeroNoConselho, registro.UfDoConselho);
         var assinante = eu is { } e2 ? (conselho.Length > 0 ? $"{e2.Nome} · {conselho}" : e2.Nome) : null;
         var semConselho = eu is not null && conselho.Length == 0;
         if (linhas.Count == 0)
@@ -122,10 +119,9 @@ public sealed class ServicoDaSala(IDadosDoFinanceiro dados, IUsuarioAtual usuari
         var agora = Agora;
         var itens = linhas.Select(l => new ProcedimentoNaSala(l.P.Id, l.P.AgendamentoId, Paciente.NomeParaChamar(l.Nome, l.NomeSocial),
                 l.Nascimento is { } n ? Paciente.Idade(n, hoje) : null, l.P.Descricao, l.P.Quantidade, l.Profissional, l.P.MarcadoEm,
-                Math.Max(0, (int)((l.E?.RegistradaEm ?? agora) - l.P.MarcadoEm).TotalMinutes), l.Risco, alergias[l.PacienteId].ToList(),
+                Math.Max(0, (int)((l.E?.RegistradaEm ?? agora) - l.P.MarcadoEm).TotalMinutes), alergias[l.PacienteId].ToList(),
                 l.E?.Desfecho, l.E?.Observacao, l.E?.RegistradaPorNome, l.E?.RegistroNoConselho, l.E?.RegistradaEm))
             .OrderBy(i => i.Desfecho is null ? 0 : 1)
-            .ThenBy(i => i.Risco ?? ClassificacaoDeRisco.NaoUrgente)
             .ThenBy(i => i.MarcadoEm)
             .ToList();
         return new FilaDaSala(hoje, itens, assinante, semConselho);

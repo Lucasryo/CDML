@@ -43,11 +43,9 @@ public static class CatalogoDeRecursos
     public const string Retencao = "retencao";
     public const string Pacientes = "pacientes";
     public const string CaixaDoBalcao = "caixa-do-balcao";
-    public const string ExamesEmParceria = "exames-em-parceria";
     public const string SalasEPainel = "salas-e-painel";
     public const string MeuDia = "meu-dia";
     public const string MinhaAgenda = "minha-agenda";
-    public const string Triagem = "triagem";
     public const string Procedimentos = "procedimentos";
     public const string Documentos = "documentos";
     public const string ConferirDocumento = "conferir-documento";
@@ -103,11 +101,9 @@ public static class CatalogoDeRecursos
         new(Retencao, "Retenção", "Quem faltou ou sumiu, para chamar de volta.", "Recepção", "Recepção › Retenção"),
         new(Pacientes, "Pacientes", "O cadastro e a ficha dos pacientes.", "Recepção", "Recepção › Pacientes"),
         new(CaixaDoBalcao, "Caixa do balcão", "Receber, sangria e fechar o caixa do balcão.", "Recepção", "Recepção › Caixa do balcão"),
-        new(ExamesEmParceria, "Exames em parceria", "Exames feitos em parceria com outro serviço.", "Recepção", "Recepção › Exames em parceria"),
         new(SalasEPainel, "Salas e painel de chamada", "As salas e o painel de chamada na TV.", "Recepção", "Recepção › Salas e painel"),
         new(MeuDia, "Meu dia (consultório)", "A fila de hoje do profissional: chamar e atender.", "Consultório", "Consultório › Meu dia"),
         new(MinhaAgenda, "Minha agenda", "A agenda da semana do profissional.", "Consultório", "Consultório › Minha agenda"),
-        new(Triagem, "Triagem", "A triagem da enfermagem antes do atendimento.", "Consultório", "Consultório › Triagem"),
         new(Procedimentos, "Procedimentos", "Os procedimentos feitos na sala.", "Consultório", "Consultório › Procedimentos"),
         new(Documentos, "Documentos do consultório", "Emitir e reimprimir receita, atestado, pedido e laudo.", "Consultório", "Consultório › Documentos"),
         new(ConferirDocumento, "Conferir documento", "Conferir a validade de um documento pelo código.", "Consultório", "Consultório › Conferir documento"),

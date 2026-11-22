@@ -11,12 +11,11 @@ namespace CDML.Aplicacao.Recepcao;
 // ═════════════ Tipos de atendimento ═════════════
 
 /// <summary>
-/// O formulário do tipo de atendimento. Duração nula: recusa na clínica (a duração do agendamento vem daqui); em parceria, não
-/// se usa. A especialidade é escolhida do cadastro (nome como está lá). <paramref name="Convenios"/>: os convênios parceiros
-/// (do cadastro do faturamento) que fazem o exame em parceria; ignorados na clínica.
+/// O formulário do tipo de atendimento. Duração nula: recusa (a duração do agendamento vem daqui). A especialidade é escolhida
+/// do cadastro (nome como está lá).
 /// </summary>
 public sealed record DadosDoTipoDeAtendimento(string? Nome, TipoDeAgendamento Natureza, int? DuracaoEmMinutos, string? Especialidade, string? CodigoDoProcedimento,
-    string? InstrucoesDePreparo, LocalDoAtendimento Local = LocalDoAtendimento.NaClinica, IReadOnlyList<Guid>? Convenios = null, ExameNoMapaDoCorpo? Mapa = null);
+    string? InstrucoesDePreparo, ExameNoMapaDoCorpo? Mapa = null);
 
 /// <summary>
 /// O exame no mapa do corpo (fase 2): a região (chave de RegioesDoCorpo, ou "corpo" para o sistêmico) e, quando o exame dá número,
@@ -24,17 +23,9 @@ public sealed record DadosDoTipoDeAtendimento(string? Nome, TipoDeAgendamento Na
 /// </summary>
 public sealed record ExameNoMapaDoCorpo(string? Regiao, string? Medida = null, string? Unidade = null, decimal? Referencia = null, bool ReferenciaEhMinima = false);
 
-/// <summary>Um tipo de atendimento como a tela mostra. <paramref name="Convenios"/>: os convênios parceiros do exame em parceria (nome do cadastro).</summary>
+/// <summary>Um tipo de atendimento como a tela mostra.</summary>
 public sealed record TipoDeAtendimentoNaTela(Guid TipoId, string Nome, TipoDeAgendamento Natureza, int DuracaoEmMinutos, string? Especialidade,
-    string? CodigoDoProcedimento, string? InstrucoesDePreparo, bool Ativo, LocalDoAtendimento Local = LocalDoAtendimento.NaClinica,
-    IReadOnlyList<ConvenioDaRecepcao>? Convenios = null, ExameNoMapaDoCorpo? Mapa = null)
-{
-    /// <summary>Feito em parceria, via convênio: não se marca na grade (sai da escolha ao agendar, da espera e do achar horário); pede-se em Pré-atendimento.</summary>
-    public bool EmParceria => Local == LocalDoAtendimento.EmParceria;
-
-    /// <summary>Os convênios parceiros (vazia na clínica ou sem convênio ligado).</summary>
-    public IReadOnlyList<ConvenioDaRecepcao> ConveniosParceiros => Convenios ?? [];
-}
+    string? CodigoDoProcedimento, string? InstrucoesDePreparo, bool Ativo, ExameNoMapaDoCorpo? Mapa = null);
 
 // ═════════════ Contato ═════════════
 

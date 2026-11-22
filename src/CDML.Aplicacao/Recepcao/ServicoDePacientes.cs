@@ -415,7 +415,7 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
 
     public async Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default)
     {
-        // Lê quem vê a recepção ou quem liga os convênios aos exames em parceria (Especialidades e exames).
+        // Lê quem vê a recepção ou quem configura as especialidades e os exames.
         if (!Usuario.Pode(Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar)) ExigirLeitura(PermissoesDaRecepcao.Ver);
         var lista = await Dados.ListarAsync(
             from cv in Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Situacao == SituacaoDoConvenio.Ativo)

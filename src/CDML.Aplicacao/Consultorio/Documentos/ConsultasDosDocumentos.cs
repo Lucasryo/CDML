@@ -156,14 +156,13 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
     }
 
     /// <summary>
-    /// O que a triagem de hoje já mediu, pelo nome do campo do modelo (o sistema preenche o que sabe; o profissional confere).
-    /// O IMC sai do peso e da altura medidos.
+    /// O que este atendimento já mediu (os sinais gravados no cartão da evolução), pelo nome do campo do modelo: o sistema
+    /// preenche o que sabe e o profissional confere. O IMC sai do peso e da altura medidos.
     /// </summary>
-    private async Task<IReadOnlyDictionary<string, string>> JaMedidoAsync(AtendimentoClinico at, CancellationToken ct)
+    private static Task<IReadOnlyDictionary<string, string>> JaMedidoAsync(AtendimentoClinico at, CancellationToken ct)
     {
-        var t = await Dados.PrimeiroAsync(Dados.Ler<TriagemDoAtendimento>().Where(x => x.AgendamentoId == at.AgendamentoId), ct).ConfigureAwait(false);
-        return t is null ? new Dictionary<string, string>()
-            : CatalogoDeModelosDeEvolucao.JaMedido(t.Peso, t.Altura, t.Glicemia, t.PressaoSistolica, t.PressaoDiastolica);
+        _ = ct;
+        return Task.FromResult(CatalogoDeModelosDeEvolucao.JaMedido(at.Peso, at.Altura, null, at.PressaoSistolica, at.PressaoDiastolica));
     }
 
     private async Task<(Guid? Id, string? Especialidade)> EuAsync(CancellationToken ct)

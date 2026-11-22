@@ -41,12 +41,9 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             from f in fichas.DefaultIfEmpty()
             join at in Dados.Ler<AtendimentoClinico>() on a.Id equals at.AgendamentoId into ats
             from at in ats.DefaultIfEmpty()
-            join tr in Dados.Ler<TriagemDoAtendimento>() on a.Id equals tr.AgendamentoId into trs
-            from tr in trs.DefaultIfEmpty()
             select new
             {
                 A = a, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, Nascimento = f == null ? null : f.DataDeNascimento, At = at,
-                Risco = tr == null ? (ClassificacaoDeRisco?)null : tr.Classificacao,
             }, ct).ConfigureAwait(false);
 
         var convenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
@@ -65,12 +62,12 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
                     l.Nascimento is { } n ? Paciente.Idade(n, hoje) : null, a.Inicio, a.SemHorario, Agendamento.Rotulo(a.Tipo), a.ConvenioId is null,
                     a.ConvenioId is { } cv ? convenios.GetValueOrDefault(cv) : null, situacao, a.ChegouEm.Value, l.At?.ChamadoEm ?? a.ChamadoEm, a.Chamadas,
                     a.SalaId is { } s ? salas.GetValueOrDefault(s) : null, espera,
-                    (int)RegrasDaFila.Nivel(l.Nascimento, a.Prioridade, hoje), RegrasDaFila.Motivos(l.Nascimento, a.Prioridade, hoje), l.Risco,
+                    (int)RegrasDaFila.Nivel(l.Nascimento, a.Prioridade, hoje), RegrasDaFila.Motivos(l.Nascimento, a.Prioridade, hoje),
                     nomeDe.GetValueOrDefault(a.ProfissionalId), vista.EhDoUsuario(a.ProfissionalId));
             })
 
             // Primeiro quem está com o profissional, depois quem foi chamado, quem espera (prioridade legal e chegada), e os finalizados por último.
-            .OrderBy(l => Ordem(l.Situacao)).ThenBy(l => l.Classificacao ?? ClassificacaoDeRisco.NaoUrgente).ThenByDescending(l => l.NivelDePrioridade).ThenBy(l => l.ChegouEm)
+            .OrderBy(l => Ordem(l.Situacao)).ThenByDescending(l => l.NivelDePrioridade).ThenBy(l => l.ChegouEm)
             .ToList();
         return new FilaDoConsultorio(true, vista.ProfissionalId, vista.Todos ? "Todos os profissionais" : vista.Nome, hoje, resultado, vista.Todos);
     }
@@ -112,7 +109,7 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             adendos.Select(x => new AdendoNaTela(x.Id, x.Texto, autor(x.AutorNome)!, x.Em)).ToList(),
             prescricoes.Select(x => new PrescricaoNaTela(x.Id, x.Itens, x.Orientacoes, autor(x.ProfissionalNome)!, x.EmitidaEm, RegistroNoConselho(prof))).ToList(),
             atestados.Select(x => AtestadoNaTela(x, paciente, prof, config, autor)).ToList(),
-            exames.Select(x => new PedidoDeExameNaTela(x.Id, x.Exame, x.Indicacao, x.EmParceria, x.PedidoEmParceriaId, autor(x.ProfissionalNome)!, x.PedidoEm, RegistroNoConselho(prof))).ToList(),
+            exames.Select(x => new PedidoDeExameNaTela(x.Id, x.Exame, x.Indicacao, autor(x.ProfissionalNome)!, x.PedidoEm, RegistroNoConselho(prof))).ToList(),
             anexos.Select(ParaTela).ToList(),
             !at.Finalizado && eu is { } meu && at.ProfissionalId == meu.Id && Usuario.Pode(PermissoesDoConsultorio.Atender),
             a is null ? [] : RegrasDaFila.ParaQuemPrescreve(a.Prioridade),
@@ -213,19 +210,6 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         return lista.Select(m => new ModeloDePrescricaoNaTela(m.Id, m.Nome, m.Itens, m.Orientacoes)).ToList();
     }
 
-    public async Task<IReadOnlyList<ExameParaEncaminhar>> ExamesParaEncaminharAsync(CancellationToken ct = default)
-    {
-        ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var linhas = await Dados.ListarAsync(
-            from p in Dados.Ler<PedidoDeExame>().Where(p => p.PedidoEmParceriaId == null && p.EmParceria)
-            join c in Dados.Ler<Contraparte>() on p.PacienteId equals c.Id
-            join f in Dados.Ler<Paciente>() on p.PacienteId equals f.Id into fichas
-            from f in fichas.DefaultIfEmpty()
-            orderby p.PedidoEm
-            select new { p.Id, p.PacienteId, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, p.Exame, p.EmParceria, p.ProfissionalNome, p.PedidoEm }, ct).ConfigureAwait(false);
-        return linhas.Select(l => new ExameParaEncaminhar(l.Id, l.PacienteId, Paciente.NomeParaChamar(l.Nome, l.NomeSocial), l.Exame, l.EmParceria, l.ProfissionalNome, l.PedidoEm)).ToList();
-    }
-
     /// <summary>
     /// A folha de um documento emitido SEM atendimento (receita, atestado ou pedido de exame; Documentos › Novo documento): a mesma
     /// leitura da folha do atendimento, só com esse documento, para a página limpa de impressão. Nulo quando não existe, é de
@@ -282,7 +266,7 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         else if (documento == "exames")
         {
             var x = await Dados.PrimeiroAsync(Dados.Ler<PedidoDeExame>().Where(p => p.Id == documentoId), ct).ConfigureAwait(false);
-            exames = [new PedidoDeExameNaTela(x!.Id, x.Exame, x.Indicacao, x.EmParceria, x.PedidoEmParceriaId, autor(x.ProfissionalNome)!, x.PedidoEm, RegistroNoConselho(prof))];
+            exames = [new PedidoDeExameNaTela(x!.Id, x.Exame, x.Indicacao, autor(x.ProfissionalNome)!, x.PedidoEm, RegistroNoConselho(prof))];
         }
 
         var (paciente, idade) = await PacienteAsync(pacienteId, ct).ConfigureAwait(false);

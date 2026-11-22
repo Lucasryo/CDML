@@ -135,7 +135,7 @@ public partial class ConsultorioNoBancoTests
     [FatoComBanco]
     public async Task C22_a_gestante_marcada_na_chegada_aparece_no_cabecalho_do_atendimento()
     {
-        // Bot Consultório (19/11): "Gestante" no Meu dia e na triagem, mas nada no atendimento na hora de prescrever.
+        // Bot Consultório (19/11): "Gestante" no Meu dia, mas nada no atendimento na hora de prescrever.
         var c = await CenarioAsync();
         await using var a = c.A;
         Recepcao(c);

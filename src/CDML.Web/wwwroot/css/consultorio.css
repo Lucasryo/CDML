@@ -133,9 +133,6 @@
    secretária, que vê os livres de todos; aqui ele diria "0 livres" sem saber. */
 .consultorio-linha [data-proxima-hora] { display: none; }
 
-/* Triagem: os sinais no painel ao lado da fila, em duas colunas (cabe em 1024). */
-.grade-sinais { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-8) var(--esp-16); }
-
 /* ── Meu dia no celular (dono, 19/11/2026): o médico abre e vê quem está na sala e quem chamar. A linha do tempo do dia (uma
    faixa de horas larga, com legenda de seis cores) não cabe num celular sem virar enfeite: a lista logo abaixo diz o mesmo,
    paciente por paciente. Abaixo de 768 ela sai; no tablet e no computador continua. */

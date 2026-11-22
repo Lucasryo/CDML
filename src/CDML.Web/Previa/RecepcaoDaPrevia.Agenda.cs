@@ -35,9 +35,9 @@ public sealed partial class RecepcaoDaPrevia
         // Os exames vêm do catálogo inicial (sem preparo nem TUSS: a clínica preenche); na prévia, um preparo fictício de exemplo.
         var ultrassom = DoCatalogo(d, "Ultrassonografia");
         ultrassom.Alterar(ultrassom.Nome, ultrassom.Natureza, 20, "Ginecologia", null, "Jejum de 8 horas. Na véspera, jantar leve, sem refrigerante. Chegue 15 minutos antes.",
-            autor, agora, LocalDoAtendimento.NaClinica, null);
+            autor, agora);
         var eletro = DoCatalogo(d, "Eletrocardiograma");
-        eletro.Alterar(eletro.Nome, eletro.Natureza, eletro.DuracaoEmMinutos, null, null, "Evite creme no peito no dia do exame.", autor, agora, LocalDoAtendimento.NaClinica, null);
+        eletro.Alterar(eletro.Nome, eletro.Natureza, eletro.DuracaoEmMinutos, null, null, "Evite creme no peito no dia do exame.", autor, agora);
         var fono = Tipo("Sessão de fonoaudiologia", TipoDeAgendamento.Consulta, 60, "Fonoaudiologia", "Venha com roupa confortável. Traga a lista de palavras da semana.");
         var psico = Tipo("Sessão de psicologia", TipoDeAgendamento.Consulta, 50, "Psicologia", "Chegue 10 minutos antes.");
 

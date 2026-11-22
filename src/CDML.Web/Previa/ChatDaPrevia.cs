@@ -43,7 +43,7 @@ public static class ChatDaPrevia
             dados.Por(MembroDaConversa.Entrar(grupo.Id, eu, nome, agora.AddDays(-1)));
             dados.Por(MembroDaConversa.Entrar(grupo.Id, camila.Id, camila.Nome, agora.AddDays(-1)));
             var paulaNoGrupo = dados.Por(MembroDaConversa.Entrar(grupo.Id, paula.Id, paula.Nome, agora.AddDays(-1)));
-            var g1 = dados.Por(MensagemDoChat.Enviar(grupo.Id, "Triagem com 3 pacientes esperando; chamo o próximo às 9h10.", new Autor(paula.Id, paula.Nome), agora.AddDays(-1).AddHours(1)));
+            var g1 = dados.Por(MensagemDoChat.Enviar(grupo.Id, "Sala de procedimentos com 3 pacientes esperando; chamo o próximo às 9h10.", new Autor(paula.Id, paula.Nome), agora.AddDays(-1).AddHours(1)));
             paulaNoGrupo.LerAte(g1.EnviadaEm);
             grupo.Tocar(g1.EnviadaEm);
             dados.Ler<MembroDaConversa>().First(m => m.ConversaId == grupo.Id && m.UsuarioId == eu).LerAte(g1.EnviadaEm);

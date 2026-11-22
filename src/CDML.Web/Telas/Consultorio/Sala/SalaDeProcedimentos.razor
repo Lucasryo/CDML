@@ -43,7 +43,7 @@
         </FaixaDeIndicadores>
         <div class="tabela-caixa"><div class="tabela-rolagem">
             <table class="tabela" data-lista-sala>
-                <caption class="so-leitor">Procedimentos de hoje: primeiro o que falta fazer, pelo risco da triagem</caption>
+                <caption class="so-leitor">Procedimentos de hoje: primeiro o que falta fazer, pela hora em que foi marcado</caption>
                 <thead><tr><th scope="col">Paciente</th><th scope="col">Procedimento</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ação</span></th></tr></thead>
                 <tbody>
                     @foreach (var i in sala.Itens)
@@ -58,7 +58,7 @@
                                 }
                                 else
                                 {
-                                    <Celula Sub="@($"espera {Formato.Minutos(i.EsperaEmMinutos)}")">@if (i.Risco is { } r) {<Selo Texto="@RotulosDaTriagem.Rotulo(r)" Tipo="@RotulosDaTriagem.Tom(r)" />} else {<Selo Texto="Por fazer" Tipo="neutro" />}</Celula>
+                                    <Celula Sub="@($"espera {Formato.Minutos(i.EsperaEmMinutos)}")"><Selo Texto="Por fazer" Tipo="neutro" /></Celula>
                                 }
                             </td>
                             <td class="num">@if (i.Desfecho is null) {<Botao Compacto="true" OnClick="() => Abrir(i)" data-acao="registrar">Registrar</Botao>}</td>

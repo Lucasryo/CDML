@@ -69,7 +69,7 @@ public sealed class ServicoDeUsuarios(
             .OrderByDescending(p => p.TodasAsPermissoes)
             .ThenBy(p => OrdemDaPartida(p.Partida))
             .ThenBy(p => p.Nome, StringComparer.CurrentCulture)
-            .Select(p => new LinhaDePerfil(p.Id, p.Nome, p.TodasAsPermissoes, p.Partida, p.TodasAsPermissoes ? catalogo.Codigos.ToList() : p.Permissoes,
+            .Select(p => new LinhaDePerfil(p.Id, p.Nome, p.TodasAsPermissoes, p.Partida, p.TodasAsPermissoes ? catalogo.Codigos.ToList() : NoCatalogo(p.Permissoes),
                 PerfisDoSistema.OQueVe(p.Partida, p.TodasAsPermissoes)))
             .ToList();
     }
@@ -113,6 +113,12 @@ public sealed class ServicoDeUsuarios(
         return ResultadoDeAcesso.Feito(provisoria);
     }
 
+    /// <summary>
+    /// Só as permissões que existem hoje. Um perfil gravado antes de uma função sair do sistema (a triagem e os exames em parceria,
+    /// 22/11/2026) ainda guarda o código antigo: a tela não o mostra, e salvar o perfil não o recusa como "desconhecida".
+    /// </summary>
+    private List<string> NoCatalogo(IEnumerable<string> codigos) => codigos.Where(catalogo.Existe).ToList();
+
     public async Task<AcessosDoUsuario?> AcessosAsync(Guid usuarioId, CancellationToken ct = default)
     {
         Exigir(PermissoesDoAcesso.Gerenciar);
@@ -123,8 +129,9 @@ public sealed class ServicoDeUsuarios(
             return null;
         }
 
-        var doPerfil = new HashSet<string>(perfil.TodasAsPermissoes ? catalogo.Codigos : perfil.Permissoes, StringComparer.Ordinal);
-        return new AcessosDoUsuario(usuario.Id, usuario.Nome, perfil.Id, doPerfil, usuario.PermissoesEfetivas(perfil, catalogo.Codigos), perfil.TodasAsPermissoes);
+        var doPerfil = new HashSet<string>(perfil.TodasAsPermissoes ? catalogo.Codigos : NoCatalogo(perfil.Permissoes), StringComparer.Ordinal);
+        return new AcessosDoUsuario(usuario.Id, usuario.Nome, perfil.Id, doPerfil,
+            new HashSet<string>(NoCatalogo(usuario.PermissoesEfetivas(perfil, catalogo.Codigos)), StringComparer.Ordinal), perfil.TodasAsPermissoes);
     }
 
     /// <summary>
@@ -152,7 +159,7 @@ public sealed class ServicoDeUsuarios(
             return ResultadoDeAcesso.Recusa("Permissão desconhecida: " + string.Join(", ", desconhecidas) + ". Recarregue a tela.");
         }
 
-        var doPerfil = new HashSet<string>(perfil.TodasAsPermissoes ? catalogo.Codigos : perfil.Permissoes, StringComparer.Ordinal);
+        var doPerfil = new HashSet<string>(perfil.TodasAsPermissoes ? catalogo.Codigos : NoCatalogo(perfil.Permissoes), StringComparer.Ordinal);
         var extras = desejadas.Except(doPerfil).ToList();
         var retiradas = perfil.TodasAsPermissoes ? [] : doPerfil.Except(desejadas).ToList();
 

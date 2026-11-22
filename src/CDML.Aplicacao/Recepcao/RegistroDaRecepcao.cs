@@ -23,7 +23,6 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
         servicos.AddScoped<IServicoDoAtendimentoSeguro, ServicoDoAtendimentoSeguro>();
         servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
-        servicos.AddScoped<IServicoDosExamesEmParceria, ServicoDosExamesEmParceria>();
         servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();
         servicos.AddScoped<IServicoDaFila, ServicoDaFila>();
         // Recepção v8, parte A: orçamento, foto, responsável e espera do dia (a senha saiu na rodada v13).

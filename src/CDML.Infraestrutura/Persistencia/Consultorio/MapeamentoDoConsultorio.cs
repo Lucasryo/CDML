@@ -157,7 +157,7 @@ internal sealed class MapeamentoDoAtestado : IEntityTypeConfiguration<Atestado>
     }
 }
 
-/// <summary>O pedido de exame do profissional; o pedido em parceria liga-se a um só (índice único quando preenchido).</summary>
+/// <summary>O pedido de exame do profissional. A ligação ao antigo pedido em parceria (coluna e índice) fica só para o banco: o código não a grava mais.</summary>
 internal sealed class MapeamentoDoPedidoDeExame : IEntityTypeConfiguration<PedidoDeExame>
 {
     public void Configure(EntityTypeBuilder<PedidoDeExame> b)
