@@ -33,6 +33,7 @@ public static class CatalogoDeRecursos
     public const string LeituraDoBoleto = "leitura-do-boleto";
     public const string MapaDoCorpo = "mapa-do-corpo";
     public const string DitadoPorVoz = "ditado-por-voz";
+    public const string CalculadorasClinicas = "calculadoras-clinicas";
     public const string Crm = "crm";
     public const string CrmWhatsApp = "crm-whatsapp";
     public const string Treinamento = "treinamento";
@@ -102,6 +103,9 @@ public static class CatalogoDeRecursos
         new(DitadoPorVoz, "Ditado por voz",
             "No atendimento, o microfone ao lado da evolução e do adendo escreve o que o profissional fala. O reconhecimento é do navegador (no Chrome, o Google processa o áudio); o sistema não grava nem envia áudio. Sem suporte no navegador, o botão não aparece.",
             "Consultório", "Consultório › Atendimento › Evolução"),
+        new(CalculadorasClinicas, "Calculadoras clínicas",
+            "No atendimento, IMC, dose por peso, clearance de creatinina, idade gestacional e superfície corporal, com o resultado inserido na evolução. Apoio ao cálculo: o profissional confere.",
+            "Consultório", "Consultório › Atendimento › Calculadoras"),
         new(RecepcaoDoDia, "Recepção do dia", "A fila e os atendimentos do dia na recepção.", "Recepção", "Recepção › Recepção do dia"),
         new(Agenda, "Agenda", "A agenda de marcação de consultas.", "Recepção", "Recepção › Agenda"),
         new(Orcamentos, "Orçamentos", "Orçamentos de particular para o paciente.", "Recepção", "Recepção › Orçamentos"),

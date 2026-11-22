@@ -6,6 +6,7 @@
 @using CDML.Web.Telas.Consultorio.Documentos
 @using CDML.Web.Telas.Consultorio.Modelos
 @using CDML.Web.Telas.Consultorio.Clinico
+@using CDML.Web.Telas.Consultorio.Calculadoras
 @using CDML.Web.Telas.Consultorio.Ditado
 @implements IDisposable
 @inject IConsultorioNaTela Servico
@@ -198,7 +199,9 @@ else
             <FichasDoAtendimento AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" AoSalvar="CarregarExtrasAsync" />
 
             <section class="cartao pilha g-16" aria-labelledby="at-evolucao" data-evolucao>
-                <h2 id="at-evolucao" class="cartao__titulo">Evolução</h2>
+                <div class="linha linha--quebra g-8"><h2 id="at-evolucao" class="cartao__titulo cresce">Evolução</h2>
+                    @* Ponto de extensão (22/11/2026): as calculadoras inserem o resultado no campo da evolução, como digitação. *@
+                    @if (a.PodeEditar) {<Calculadoras Alvo="at-texto" Ligado="_calculadorasLigadas" Peso="@(_ev.Peso ?? a.Sinais.Peso?.ToString(Formato.PtBr))" AlturaCm="a.Sinais.Altura" Idade="a.Idade" Sexo="a.Sexo" Hoje="Relogio.Hoje" />}</div>
                 @if (a.PodeEditar)
                 {
                     <CampoTexto Rotulo="Queixa principal" Id="at-queixa" Valor="@_ev.Queixa" ValorChanged="v => Mudou(() => _ev.Queixa = v)" Opcional="true" Erro="@_rEvolucao?.Erro("Queixa")" />
@@ -390,8 +393,8 @@ else
     private string _aba = AbaAtendimento;
     private string? _regiaoDoMapa;
     private bool _mapaLigado = true;
-    // Configuração › Recursos: "ditado-por-voz", lido junto com o mapa (uma leitura de cada vez).
-    private bool _ditadoLigado = true;
+    // Configuração › Recursos: "ditado-por-voz" e "calculadoras-clinicas", lidos junto com o mapa (uma leitura de cada vez).
+    private bool _ditadoLigado = true, _calculadorasLigadas = true;
 
     private static IReadOnlyList<Aba> AbasDoAtendimento(AtendimentoNaTela a) =>
         [new(AbaAtendimento, "Atendimento"), new(AbaMapa, "Mapa do corpo", a.ExameAtualPorRegiao.Count > 0 ? a.ExameAtualPorRegiao.Count : null), new(AbaEvolucoes, "Evoluções")];
@@ -496,6 +499,7 @@ else
             {
                 _mapaLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.MapaDoCorpo);
                 _ditadoLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.DitadoPorVoz);
+                _calculadorasLigadas = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.CalculadorasClinicas);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recurso do mapa do corpo não lido"); }
             if (_a is { } a)

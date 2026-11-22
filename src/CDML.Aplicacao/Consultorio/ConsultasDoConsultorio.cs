@@ -101,6 +101,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         var exames = await Dados.ListarAsync(Dados.Ler<PedidoDeExame>().Where(x => x.AtendimentoId == at.Id).OrderBy(x => x.PedidoEm), ct).ConfigureAwait(false);
         var anexos = await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(x => x.AtendimentoId == at.Id).OrderBy(x => x.EnviadoEm), ct).ConfigureAwait(false);
         var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
+        // O sexo da ficha, para as calculadoras (o clearance muda na mulher); "não informado" a tela pede, nunca adivinha.
+        var sexo = await Dados.PrimeiroAsync(Dados.Ler<Paciente>().Where(p => p.Id == at.PacienteId).Select(p => (SexoDoPaciente?)p.Sexo), ct).ConfigureAwait(false);
 
         return new AtendimentoNaTela(
             at.Id, at.AgendamentoId, at.PacienteId, paciente, idade, prof?.Nome ?? "Profissional", a?.Data ?? DateOnly.FromDateTime(at.CriadoEm.DateTime),
@@ -114,7 +116,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             !at.Finalizado && eu is { } meu && at.ProfissionalId == meu.Id && Usuario.Pode(PermissoesDoConsultorio.Atender),
             a is null ? [] : RegrasDaFila.ParaQuemPrescreve(a.Prioridade),
             await AchadosAsync(at.Id, autor, ct).ConfigureAwait(false),
-            at.Finalizado && eu is { } dono && at.ProfissionalId == dono.Id && Usuario.Pode(PermissoesDoConsultorio.Atender));
+            at.Finalizado && eu is { } dono && at.ProfissionalId == dono.Id && Usuario.Pode(PermissoesDoConsultorio.Atender),
+            sexo ?? SexoDoPaciente.NaoInformado);
     }
 
     public async Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default)
