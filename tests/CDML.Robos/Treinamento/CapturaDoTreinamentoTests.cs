@@ -134,12 +134,33 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
 
             var capturados = new List<PassoCapturado>();
             var variaveis = new Dictionary<string, string>(StringComparer.Ordinal);
+            // Seletores de onde sai uma senha: conhecidos desde o começo (lidos do roteiro), para a foto logo depois de a senha
+            // aparecer (antes do "ler") já sair ofuscada.
+            var sensiveis = roteiro.Passos
+                .SelectMany(p => (p.Acao ?? "").Equals("ler", StringComparison.OrdinalIgnoreCase) && p.Variavel is { } v && EhSegredo(v) && p.Alvo is { } a
+                    ? [a]
+                    : (p.Guardar ?? new Dictionary<string, string>()).Where(g => EhSegredo(g.Key)).Select(g => g.Value))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
             foreach (var passo in roteiro.Passos)
             {
                 numero++;
                 if (passo.Opcional == true && !await ExisteAsync(pagina, passo))
                 {
                     continue; // depende da semente: sem o elemento, o passo sai do vídeo
+                }
+
+                if ((passo.Acao ?? "").Equals("ler", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Preparo sem foto: lê o texto da tela numa variável ({{nome}} nos passos seguintes).
+                    seletor = $"ler {passo.Variavel}: {passo.Alvo}";
+                    if (passo.Alvo is not { Length: > 0 } deOnde || passo.Variavel is not { Length: > 0 } nomeDaVariavel)
+                    {
+                        throw new ArgumentException("a ação \"ler\" pede \"alvo\" (o seletor) e \"variavel\" (o nome)");
+                    }
+
+                    await GuardarAsync(pagina, nomeDaVariavel, deOnde, variaveis, sensiveis);
+                    continue;
                 }
 
                 n++;
@@ -197,10 +218,18 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
                 var caixa = destaque is null ? null : await destaque.BoundingBoxAsync();
                 var caixaDoAlvo = alvo is null ? caixa : await alvo.BoundingBoxAsync();
                 var antes = $"{n:00}.png";
+                await OfuscarAsync(pagina, sensiveis);
                 var bytesAntes = await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta, antes) });
                 await AnotarCampoNativoAsync(pagina, roteiro.Id, n);
 
                 seletor = passo.Menu is { Count: > 0 } mm ? "menu: " + string.Join(" > ", mm) : passo.Alvo ?? passo.Destaque ?? "(nenhum)";
+                // O manifesto nunca leva senha: campo de senha ou variável de senha vira ••••••••.
+                var textoNoManifesto = texto;
+                if (texto is not null && ((alvo is not null && await alvo.GetAttributeAsync("type") == "password") || UsaSegredo(passo.Texto)))
+                {
+                    textoNoManifesto = Mascara;
+                }
+
                 await AgirAsync(pagina, acao, alvo, texto);
                 if (passo.Espera is { Length: > 0 } espera)
                 {
@@ -211,8 +240,7 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
                 foreach (var (nome, deOnde) in passo.Guardar ?? new Dictionary<string, string>())
                 {
                     seletor = $"guardar {nome}: {deOnde}";
-                    var lido = await Visivel(pagina, deOnde).InnerTextAsync();
-                    variaveis[nome] = lido.Trim();
+                    await GuardarAsync(pagina, nome, deOnde, variaveis, sensiveis);
                 }
 
                 await SairDoFimDeSemanaAsync(pagina);
@@ -221,6 +249,7 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
                 if (acao != "abrir")
                 {
                     await AssentarAsync(pagina);
+                    await OfuscarAsync(pagina, sensiveis);
                     var bytesDepois = await pagina.ScreenshotAsync();
                     if (!SHA256.HashData(bytesDepois).AsSpan().SequenceEqual(SHA256.HashData(bytesAntes)))
                     {
@@ -231,7 +260,7 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
 
                 capturados.Add(new PassoCapturado(n, antes, depois, passo.Legenda, Arredondar(caixa),
                     caixaDoAlvo is { } c ? new Ponto((int)Math.Round(c.X + (c.Width / 2)), (int)Math.Round(c.Y + (c.Height / 2))) : null,
-                    passo.Acao?.ToLowerInvariant() == "endereco" ? "endereco" : acao, texto));
+                    passo.Acao?.ToLowerInvariant() == "endereco" ? "endereco" : acao, textoNoManifesto));
             }
 
             await File.WriteAllTextAsync(Path.Combine(pasta, "manifesto.json"),
@@ -295,6 +324,36 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
     // extrato) e o portal que "se comporta como aplicativo".
     [GeneratedRegex(@"segundo fator|autenticador|c[óo]digo de recupera|(?<!como )\baplicativo\b(?! do banco)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FalaDoSegundoFator();
+
+    private const string Mascara = "••••••••";
+
+    private static bool EhSegredo(string nome) => nome.Contains("senha", StringComparison.OrdinalIgnoreCase) || nome.Contains("password", StringComparison.OrdinalIgnoreCase);
+
+    private static bool UsaSegredo(string? texto) => texto is not null && VariavelDoRoteiro().Matches(texto).Any(m => EhSegredo(m.Groups[1].Value));
+
+    /// <summary>Lê o texto do seletor numa variável. Se for senha, o seletor entra na lista dos ofuscados (a tela mostra ••••).</summary>
+    private static async Task GuardarAsync(IPage pagina, string nome, string deOnde, Dictionary<string, string> variaveis, List<string> sensiveis)
+    {
+        // Se a foto anterior já ofuscou o texto, o original ficou guardado no próprio elemento.
+        variaveis[nome] = (await Visivel(pagina, deOnde).EvaluateAsync<string>(
+            "e => e.getAttribute('data-captura-original') ?? e.innerText")).Trim();
+        if (EhSegredo(nome) && !sensiveis.Contains(deOnde))
+        {
+            sensiveis.Add(deOnde);
+        }
+
+        await OfuscarAsync(pagina, sensiveis);
+    }
+
+    /// <summary>A senha gerada na tela não sai na foto: troca o texto por •••••••• antes de fotografar.</summary>
+    private static async Task OfuscarAsync(IPage pagina, List<string> sensiveis)
+    {
+        foreach (var s in sensiveis)
+        {
+            await pagina.Locator(s).EvaluateAllAsync<int>(
+                $"els => {{ els.forEach(e => {{ if (!e.hasAttribute('data-captura-original')) e.setAttribute('data-captura-original', e.textContent); e.textContent = '{Mascara}'; }}); return els.length; }}");
+        }
+    }
 
     /// <summary>{{nome}} no texto do passo vira o valor guardado por um "guardar" anterior. Variável sem valor é erro do roteiro.</summary>
     private static string? Preencher(string? texto, Dictionary<string, string> variaveis) =>

@@ -35,6 +35,8 @@ public sealed record RoteiroDeTreinamento(
 /// Um passo: <c>acao</c> é abrir, clicar, digitar, escolher ou rolar. <c>menu</c> (módulo e item) usa o menu real.
 /// Extensões do robô (opcionais): a ação <c>tecla</c> (texto = Escape, Enter...); <c>opcional</c> pula o passo se o alvo ou o destaque não existir (depende da semente);
 /// <c>alternativa</c> é o seletor a iluminar quando o destaque não existe.
+/// A ação <c>ler</c> (alvo + <c>variavel</c>) faz o mesmo num passo próprio, sem foto. Variável com "senha" no nome é segredo:
+/// a tela é ofuscada (••••) antes de cada foto e o manifesto guarda •••• no lugar do valor, como em todo campo de senha.
 /// <c>guardar</c> ({"usuario": "&lt;seletor&gt;"}) lê, DEPOIS da ação, o texto desses seletores em variáveis que o <c>texto</c>
 /// dos passos seguintes usa como {{usuario}} (a senha provisória do portal, que só existe na hora). A ação <c>endereco</c>
 /// (texto = "/portal/entrar") abre um endereço fora do menu da equipe: só para o portal do paciente, que a pessoa abre pelo
@@ -50,7 +52,8 @@ public sealed record PassoDoRoteiro(
     IReadOnlyList<string>? Menu,
     bool? Opcional = null,
     string? Alternativa = null,
-    IReadOnlyDictionary<string, string>? Guardar = null);
+    IReadOnlyDictionary<string, string>? Guardar = null,
+    string? Variavel = null);
 
 /// <summary>O retângulo (destaque) e o ponto (cursor) em pixels da imagem de 1920×1080.</summary>
 public sealed record Retangulo(int X, int Y, int W, int H);
