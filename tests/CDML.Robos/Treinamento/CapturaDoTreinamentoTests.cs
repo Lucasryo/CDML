@@ -133,6 +133,7 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
             await AssentarAsync(pagina);
 
             var capturados = new List<PassoCapturado>();
+            var variaveis = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var passo in roteiro.Passos)
             {
                 numero++;
@@ -145,6 +146,21 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
                 // Passo com "menu": a ação é sempre clicar no item do menu real (o "abrir" do roteiro quer dizer "mostrar a tela
                 // depois de navegar", que é a foto de depois).
                 var acao = passo.Menu is { Count: > 0 } ? "clicar" : (passo.Acao ?? "abrir").ToLowerInvariant();
+                var texto = Preencher(passo.Texto, variaveis);
+                if (acao == "endereco")
+                {
+                    // Fora do menu da equipe (o portal do paciente): navega primeiro; a foto do passo é da tela que abriu.
+                    seletor = "endereço: " + texto;
+                    if (texto is not { Length: > 0 } endereco || !endereco.StartsWith('/'))
+                    {
+                        throw new ArgumentException("a ação \"endereco\" pede o caminho em \"texto\", começando por / (ex.: /portal/entrar)");
+                    }
+
+                    await pagina.GotoAsync(endereco);
+                    await AssentarAsync(pagina);
+                    acao = "abrir";
+                }
+
                 ILocator? alvo = null;
                 if (passo.Menu is { Count: > 0 } menu)
                 {
@@ -185,11 +201,18 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
                 await AnotarCampoNativoAsync(pagina, roteiro.Id, n);
 
                 seletor = passo.Menu is { Count: > 0 } mm ? "menu: " + string.Join(" > ", mm) : passo.Alvo ?? passo.Destaque ?? "(nenhum)";
-                await AgirAsync(pagina, acao, alvo, passo.Texto);
+                await AgirAsync(pagina, acao, alvo, texto);
                 if (passo.Espera is { Length: > 0 } espera)
                 {
                     seletor = passo.Espera;
                     await Visivel(pagina, espera).WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+                }
+
+                foreach (var (nome, deOnde) in passo.Guardar ?? new Dictionary<string, string>())
+                {
+                    seletor = $"guardar {nome}: {deOnde}";
+                    var lido = await Visivel(pagina, deOnde).InnerTextAsync();
+                    variaveis[nome] = lido.Trim();
                 }
 
                 await SairDoFimDeSemanaAsync(pagina);
@@ -208,7 +231,7 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
 
                 capturados.Add(new PassoCapturado(n, antes, depois, passo.Legenda, Arredondar(caixa),
                     caixaDoAlvo is { } c ? new Ponto((int)Math.Round(c.X + (c.Width / 2)), (int)Math.Round(c.Y + (c.Height / 2))) : null,
-                    acao, passo.Texto));
+                    passo.Acao?.ToLowerInvariant() == "endereco" ? "endereco" : acao, texto));
             }
 
             await File.WriteAllTextAsync(Path.Combine(pasta, "manifesto.json"),
@@ -272,6 +295,15 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
     // extrato) e o portal que "se comporta como aplicativo".
     [GeneratedRegex(@"segundo fator|autenticador|c[óo]digo de recupera|(?<!como )\baplicativo\b(?! do banco)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FalaDoSegundoFator();
+
+    /// <summary>{{nome}} no texto do passo vira o valor guardado por um "guardar" anterior. Variável sem valor é erro do roteiro.</summary>
+    private static string? Preencher(string? texto, Dictionary<string, string> variaveis) =>
+        texto is null ? null : VariavelDoRoteiro().Replace(texto, m => variaveis.TryGetValue(m.Groups[1].Value, out var v)
+            ? v
+            : throw new ArgumentException($"o texto usa {{{{{m.Groups[1].Value}}}}}, mas nenhum passo anterior guardou essa variável (\"guardar\")"));
+
+    [GeneratedRegex(@"\{\{\s*([A-Za-z0-9_]+)\s*\}\}")]
+    private static partial Regex VariavelDoRoteiro();
 
     /// <summary>Se o alvo e o destaque do passo opcional existem na tela agora.</summary>
     private static async Task<bool> ExisteAsync(IPage pagina, PassoDoRoteiro passo)
