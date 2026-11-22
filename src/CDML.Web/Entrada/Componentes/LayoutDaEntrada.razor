@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@inject CDML.Aplicacao.Acesso.PoliticaDaEntrada Politica
 @* A moldura das telas de entrada (dono, 19/11: "Portal da clínica", tela inteira). Em tela larga, duas partes: à esquerda a
    vitrine da clínica (o logo em destaque, o que é o portal e a garantia do segundo fator, no fundo lagoa claro com o
    pontilhado do cartão em destaque); à direita, o formulário limpo, com as etapas nomeadas. Até 800 px, uma coluna só: a
@@ -10,7 +11,7 @@
             <p class="entrar__portal">Portal da clínica</p>
             <p class="entrar__frase">Agenda, atendimento, documentos e financeiro num lugar só. Cada pessoa vê o que o seu acesso libera.</p>
         </div>
-        <p class="entrar__garantia"><Icone Nome="cadeado" />Senha e código do aplicativo em toda entrada</p>
+        <p class="entrar__garantia"><Icone Nome="cadeado" />@(Politica.SegundoFator ? "Senha e código do aplicativo em toda entrada" : (Politica.LimiteDeTentativas ? "Acesso pessoal, com senha e bloqueio contra tentativas" : "Acesso pessoal, com senha"))</p>
     </aside>
     <div class="entrar__lado">
         @Body

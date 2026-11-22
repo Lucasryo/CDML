@@ -251,7 +251,7 @@ else
     <div class="sobreposto">
         <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="() => _convite = null"></button>
         <section class="lateral" role="dialog" aria-modal="true" aria-labelledby="convidar-t">
-            <header class="flutua__cab"><div><h2 class="t-20" id="convidar-t">Convidar pessoa</h2><p>Recebe uma senha provisória e, ao entrar, cria a sua e cadastra o aplicativo.</p></div></header>
+            <header class="flutua__cab"><div><h2 class="t-20" id="convidar-t">Convidar pessoa</h2><p>Recebe uma senha provisória e, ao entrar, cria a sua@(Politica.SegundoFator ? " e cadastra o aplicativo" : string.Empty).</p></div></header>
             <div class="flutua__corpo">
                 <AvisoDaEntrada Tom="erro" Texto="@_erroDoPainel" />
                 <div class="campo">
