@@ -22,6 +22,8 @@ export const CORES_DAS_CATEGORIAS: Record<string, { cor: string; suave: string; 
   'Financeiro': { cor: '#00884D', suave: '#D8FCD8', texto: '#02782E' },
   'Gestão': { cor: '#6FBFDC', suave: '#DDF5FF', texto: '#00729B' },
   'Configuração': { cor: '#44484C', suave: '#EEF0F3', texto: '#44484C' },
+  // Fora da aba da equipe: o vídeo do portal, para o paciente.
+  'Portal do paciente': { cor: '#0AA0D2', suave: '#DDF5FF', texto: '#00729B' },
 };
 
 const TITULO = "'Plus Jakarta Sans', Inter, system-ui, sans-serif";

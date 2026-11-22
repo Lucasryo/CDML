@@ -11,7 +11,7 @@ import { ABERTURA, FECHAMENTO, TRANSICAO, linhaDoTempo, quadrosDoPasso } from '.
 
 export type Caixa = { x: number; y: number; w: number; h: number };
 export type Passo = {
-  n: number; imagem: string; depois?: string | null; legenda: string; acao: 'abrir' | 'clicar' | 'digitar' | 'escolher' | 'rolar';
+  n: number; imagem: string; depois?: string | null; legenda: string; acao: 'abrir' | 'clicar' | 'digitar' | 'escolher' | 'rolar' | 'tecla' | 'endereco';
   destaque?: Caixa | null; cursor?: { x: number; y: number } | null; texto?: string | null;
 };
 export type Dados = {
@@ -200,6 +200,14 @@ const Palco: React.FC<{ d: Dados }> = ({ d }) => {
           <span style={{ width: 12, height: 12, borderRadius: 12, background: COR.acao }} />
           <span style={{ font: `600 24px/32px ${CORPO}`, color: COR.texto }}>Centro Médico Lagomar</span>
           <span style={{ font: `400 24px/32px ${CORPO}`, color: COR.suave }}>· {d.categoria}</span>
+          {/* Passo "endereco": a pessoa abre a tela pelo endereço; o caminho é digitado na barra, letra a letra. */}
+          {passo.acao === 'endereco' && passo.texto ? (
+            <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', height: 40, minWidth: 480, padding: '0 16px', borderRadius: 999,
+              border: `2px solid ${COR.acao}`, background: COR.acaoSuave, font: `500 22px/32px ${CORPO}`, color: COR.texto, opacity: Math.min(1, Math.max(0, (f - 8) / 12)) }}>
+              {passo.texto.slice(0, Math.max(0, Math.min(passo.texto.length, Math.floor((f - 24) / 4))))}
+              <span style={{ width: 2, height: 22, background: COR.acao, marginLeft: 2 }} />
+            </span>
+          ) : null}
         </div>
         <div style={{ position: 'relative', width: VISTA.w, height: VISTA.h, overflow: 'hidden' }}>
           <Img src={staticFile(`${d.pasta}/${passo.imagem}`)} style={{ position: 'absolute', left: tx, top: ty, width: d.largura * s, height: d.altura * s }} />

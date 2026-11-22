@@ -44,15 +44,26 @@ const ids = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 if (ids.length === 0) { console.error('Uso: node render.mjs [--so-capas] <id> [<id> ...]'); process.exit(2); }
 
 // Perfil da pasta do roteiro → nome no selo da capa. Ordem do dia: recepção → enfermagem → consultório → financeiro → gestão → master.
-const PERFIS = { recepcao: 'Recepção', enfermagem: 'Enfermagem', medico: 'Profissional', financeiro: 'Financeiro', gerente: 'Gerência', master: 'Master' };
+const PERFIS = { recepcao: 'Recepção', enfermagem: 'Enfermagem', medico: 'Profissional', financeiro: 'Financeiro', gerente: 'Gerência', master: 'Master',
+  // Pastas de assunto (não de perfil): o selo da capa usa o primeiro perfil do roteiro.
+  // A ordem das chaves é a ordem no catálogo: as já publicadas (até configuracao = 7) não mudam de lugar.
+  configuracao: null, cadastros: null, equipe: null, faturamento: null, paciente: null };
+// Pasta de assunto: o primeiro perfil do roteiro; vídeo para quase todos os perfis (o chat da equipe): "Toda a equipe".
+const seloDoPerfil = (roteiro) => PERFIS[roteiro._perfil] ?? ((roteiro.perfis?.length ?? 0) >= 5 ? 'Toda a equipe' : roteiro.perfis?.[0] ?? '');
 const ORDEM_DO_DIA = Object.keys(PERFIS);
 // As visões gerais (ordem 0) vêm antes de tudo; depois cada perfil na ordem do dia, cada vídeo na ordem do roteiro.
-const ordemNoCatalogo = (roteiro) => { const k = ORDEM_DO_DIA.indexOf(roteiro._perfil) + 1; return (roteiro.ordem ?? 0) === 0 ? k : k * 100 + roteiro.ordem; };
+const ordemNoCatalogo = (roteiro) => { const k = (ORDEM_DO_DIA.indexOf(roteiro._perfil) + 1) || ORDEM_DO_DIA.length + 1; return (roteiro.ordem ?? 0) === 0 ? k : k * 100 + roteiro.ordem; };
 const duracaoLegivel = (seg) => (seg < 60 ? `${seg} s` : `${Math.floor(seg / 60)} min${seg % 60 ? ` ${seg % 60} s` : ''}`);
 
 /** O passo da capa: um destaque fora do menu, de tamanho médio, de preferência onde a pessoa age. Na digitação, a tela já
  *  preenchida (o "depois"). */
-function passoDaCapa(m) {
+function passoDaCapa(m, escolhido) {
+  // O roteiro pode escolher o passo da capa ("capa": n) quando a escolha automática repete o recorte de outro vídeo.
+  const fixo = escolhido ? m.passos.find((p) => p.n === escolhido && p.destaque) : null;
+  if (fixo) {
+    const imagem = fixo.acao === 'digitar' && fixo.depois ? fixo.depois : fixo.imagem;
+    return { imagem, destaque: fixo.destaque, anel: imagem === fixo.imagem };
+  }
   const area = m.largura * m.altura;
   let melhor = null, nota = -Infinity;
   m.passos.forEach((p, k) => {
@@ -88,8 +99,10 @@ for (const id of ids) {
 }
 fs.mkdirSync(SAIDA, { recursive: true });
 const pacote = await bundle({ entryPoint: path.join(aqui, 'src', 'index.ts'), publicDir: publico });
-const catalogoArq = path.join(SAIDA, 'catalogo.json');
-const catalogo = fs.existsSync(catalogoArq) ? JSON.parse(fs.readFileSync(catalogoArq, 'utf8')) : [];
+// O vídeo do paciente (só o perfil "Paciente") não entra na aba da equipe: vai para um catálogo à parte, para o Chefe decidir
+// onde publicar.
+const ehDoPaciente = (roteiro) => (roteiro.perfis ?? []).length > 0 && roteiro.perfis.every((p) => p === 'Paciente');
+const lerCatalogo = (arq) => (fs.existsSync(arq) ? JSON.parse(fs.readFileSync(arq, 'utf8')) : []);
 
 for (const id of ids) {
   const pastaCap = path.join(RAIZ, 'capturas', id);
@@ -97,7 +110,7 @@ for (const id of ids) {
   const roteiro = roteiroDe(id);
   // No vídeo (abertura e barra da janela) vai o tema da tela ("Contas a pagar"); no catálogo e na capa, a categoria de tarefa.
   const dados = {
-    id, titulo: roteiro.titulo ?? id, resumo: roteiro.resumo ?? '', categoria: roteiro.tema ?? roteiro.categoria ?? 'Treinamento', proximo: proximoDe(roteiro),
+    id, titulo: roteiro.titulo ?? id, resumo: roteiro.resumo ?? '', categoria: ehDoPaciente(roteiro) ? 'Portal do paciente' : roteiro.tema ?? roteiro.categoria ?? 'Treinamento', proximo: proximoDe(roteiro),
     largura: manifesto.largura, altura: manifesto.altura, pasta: `capturas/${id}`, passos: manifesto.passos,
   };
   const inputProps = { dados };
@@ -111,8 +124,9 @@ for (const id of ids) {
   const { inicios, total } = linhaDoTempo(manifesto.passos);
   // Pôster: a capa própria (1280×720), não um quadro do vídeo.
   const categoria = roteiro.categoria ?? 'Primeiros passos';
-  const capa = { titulo: dados.titulo, categoria, perfil: PERFIS[roteiro._perfil] ?? '', passos: manifesto.passos.length,
-    duracao: duracaoLegivel(Math.round(total / FPS)), pasta: dados.pasta, largura: manifesto.largura, altura: manifesto.altura, ...passoDaCapa(manifesto) };
+  const doPaciente = ehDoPaciente(roteiro);
+  const capa = { titulo: dados.titulo, categoria: doPaciente ? 'Portal do paciente' : categoria, perfil: doPaciente ? 'Paciente' : seloDoPerfil(roteiro), passos: manifesto.passos.length,
+    duracao: duracaoLegivel(Math.round(total / FPS)), pasta: dados.pasta, largura: manifesto.largura, altura: manifesto.altura, ...passoDaCapa(manifesto, roteiro.capa) };
   const still = await selectComposition({ serveUrl: pacote, id: 'Capa', inputProps: { capa }, browserExecutable: NAVEGADOR });
   await renderStill({ composition: still, serveUrl: pacote, output: path.join(SAIDA, `${id}.jpg`), imageFormat: 'jpeg', jpegQuality: 82,
     inputProps: { capa }, browserExecutable: NAVEGADOR });
@@ -124,6 +138,8 @@ for (const id of ids) {
   const item = { id, titulo: dados.titulo, resumo: dados.resumo, perfis: roteiro.perfis ?? [], categoria, ordem: ordemNoCatalogo(roteiro),
     duracaoEmSegundos: Math.round(total / FPS), video: `${id}.mp4`, poster: `${id}.jpg`, legendas: `${id}.vtt` };
   if (id.startsWith('piloto')) { console.log(`[${id}] piloto: fora do catálogo`); continue; }
+  const catalogoArq = path.join(SAIDA, doPaciente ? 'catalogo-paciente.json' : 'catalogo.json');
+  const catalogo = lerCatalogo(catalogoArq);
   const i = catalogo.findIndex((c) => c.id === id);
   if (i >= 0) catalogo[i] = item; else catalogo.push(item);
   catalogo.sort((a, b) => a.ordem - b.ordem); // ordem do dia: visão geral de cada perfil primeiro, depois as tarefas
