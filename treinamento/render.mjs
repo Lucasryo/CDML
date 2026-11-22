@@ -44,15 +44,24 @@ const ids = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 if (ids.length === 0) { console.error('Uso: node render.mjs [--so-capas] <id> [<id> ...]'); process.exit(2); }
 
 // Perfil da pasta do roteiro → nome no selo da capa. Ordem do dia: recepção → enfermagem → consultório → financeiro → gestão → master.
-const PERFIS = { recepcao: 'Recepção', enfermagem: 'Enfermagem', medico: 'Profissional', financeiro: 'Financeiro', gerente: 'Gerência', master: 'Master' };
+const PERFIS = { recepcao: 'Recepção', enfermagem: 'Enfermagem', medico: 'Profissional', financeiro: 'Financeiro', gerente: 'Gerência', master: 'Master',
+  // Pastas de assunto (não de perfil): o selo da capa usa o primeiro perfil do roteiro.
+  configuracao: null };
+const seloDoPerfil = (roteiro) => PERFIS[roteiro._perfil] ?? roteiro.perfis?.[0] ?? '';
 const ORDEM_DO_DIA = Object.keys(PERFIS);
 // As visões gerais (ordem 0) vêm antes de tudo; depois cada perfil na ordem do dia, cada vídeo na ordem do roteiro.
-const ordemNoCatalogo = (roteiro) => { const k = ORDEM_DO_DIA.indexOf(roteiro._perfil) + 1; return (roteiro.ordem ?? 0) === 0 ? k : k * 100 + roteiro.ordem; };
+const ordemNoCatalogo = (roteiro) => { const k = (ORDEM_DO_DIA.indexOf(roteiro._perfil) + 1) || ORDEM_DO_DIA.length + 1; return (roteiro.ordem ?? 0) === 0 ? k : k * 100 + roteiro.ordem; };
 const duracaoLegivel = (seg) => (seg < 60 ? `${seg} s` : `${Math.floor(seg / 60)} min${seg % 60 ? ` ${seg % 60} s` : ''}`);
 
 /** O passo da capa: um destaque fora do menu, de tamanho médio, de preferência onde a pessoa age. Na digitação, a tela já
  *  preenchida (o "depois"). */
-function passoDaCapa(m) {
+function passoDaCapa(m, escolhido) {
+  // O roteiro pode escolher o passo da capa ("capa": n) quando a escolha automática repete o recorte de outro vídeo.
+  const fixo = escolhido ? m.passos.find((p) => p.n === escolhido && p.destaque) : null;
+  if (fixo) {
+    const imagem = fixo.acao === 'digitar' && fixo.depois ? fixo.depois : fixo.imagem;
+    return { imagem, destaque: fixo.destaque, anel: imagem === fixo.imagem };
+  }
   const area = m.largura * m.altura;
   let melhor = null, nota = -Infinity;
   m.passos.forEach((p, k) => {
@@ -111,8 +120,8 @@ for (const id of ids) {
   const { inicios, total } = linhaDoTempo(manifesto.passos);
   // Pôster: a capa própria (1280×720), não um quadro do vídeo.
   const categoria = roteiro.categoria ?? 'Primeiros passos';
-  const capa = { titulo: dados.titulo, categoria, perfil: PERFIS[roteiro._perfil] ?? '', passos: manifesto.passos.length,
-    duracao: duracaoLegivel(Math.round(total / FPS)), pasta: dados.pasta, largura: manifesto.largura, altura: manifesto.altura, ...passoDaCapa(manifesto) };
+  const capa = { titulo: dados.titulo, categoria, perfil: seloDoPerfil(roteiro), passos: manifesto.passos.length,
+    duracao: duracaoLegivel(Math.round(total / FPS)), pasta: dados.pasta, largura: manifesto.largura, altura: manifesto.altura, ...passoDaCapa(manifesto, roteiro.capa) };
   const still = await selectComposition({ serveUrl: pacote, id: 'Capa', inputProps: { capa }, browserExecutable: NAVEGADOR });
   await renderStill({ composition: still, serveUrl: pacote, output: path.join(SAIDA, `${id}.jpg`), imageFormat: 'jpeg', jpegQuality: 82,
     inputProps: { capa }, browserExecutable: NAVEGADOR });
