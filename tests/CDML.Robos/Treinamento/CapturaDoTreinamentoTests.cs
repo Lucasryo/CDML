@@ -41,6 +41,7 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
         var falhas = new List<FalhaDeCaptura>();
         var feitos = new List<string>();
         _camposNativos.Clear();
+        _mencoesAoSegundoFator.Clear();
         foreach (var arquivo in roteiros)
         {
             RoteiroDeTreinamento roteiro;
@@ -67,7 +68,8 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
         GravarFalhas(pastaDasCapturas, roteiros.Select(r => Path.GetFileNameWithoutExtension(r)).ToHashSet(), falhas);
         File.WriteAllText(Path.Combine(pastaDasCapturas, "ultima-rodada.txt"),
             $"{Agora()} · {feitos.Count} capturado(s), {falhas.Count} com falha\n" +
-            string.Join('\n', feitos.Select(f => "ok    " + f + (_camposNativos.TryGetValue(f, out var ps) ? $"   (campo de data/hora do navegador nos passos {string.Join(", ", ps)})" : "")).Concat(falhas.Select(f => $"falha {f.Id} (passo {f.Passo})"))) + "\n");
+            string.Join('\n', feitos.Select(f => "ok    " + f + (_camposNativos.TryGetValue(f, out var ps) ? $"   (campo de data/hora do navegador nos passos {string.Join(", ", ps)})" : "")
+                + (_mencoesAoSegundoFator.TryGetValue(f, out var sf) ? $"   (fala de segundo fator nos passos {string.Join(", ", sf)})" : "")).Concat(falhas.Select(f => $"falha {f.Id} (passo {f.Passo})"))) + "\n");
     }
 
     /// <summary>Os roteiros pedidos (por id ou pasta de perfil); sem pedido, os que mudaram desde a última captura.</summary>
@@ -251,7 +253,21 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
             if (!_camposNativos.TryGetValue(id, out var passos)) _camposNativos[id] = passos = [];
             passos.Add(n);
         }
+
+        // O 2FA está desligado na produção (dono, 20/11/2026): nenhuma foto pode falar dele.
+        var texto = await pagina.EvaluateAsync<string>("() => document.body.innerText");
+        if (FalaDoSegundoFator().IsMatch(texto))
+        {
+            if (!_mencoesAoSegundoFator.TryGetValue(id, out var passos)) _mencoesAoSegundoFator[id] = passos = [];
+            passos.Add(n);
+        }
     }
+
+    /// <summary>Roteiro → passos cuja tela fala do segundo fator (que a produção não usa).</summary>
+    private readonly Dictionary<string, List<int>> _mencoesAoSegundoFator = [];
+
+    [GeneratedRegex("segundo fator|autenticador|c[óo]digo do aplicativo|c[óo]digo de recupera", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FalaDoSegundoFator();
 
     /// <summary>Se o alvo e o destaque do passo opcional existem na tela agora.</summary>
     private static async Task<bool> ExisteAsync(IPage pagina, PassoDoRoteiro passo)
