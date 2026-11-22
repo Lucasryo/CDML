@@ -692,8 +692,7 @@
 
     private async Task LerTiposAsync()
     {
-        // O exame em parceria não se marca na grade (o motor recusa); aqui ele só sai da escolha.
-        try { _tipos = (await Marcacao.TiposAsync()).Where(t => !t.EmParceria).ToList(); }
+        try { _tipos = (await Marcacao.TiposAsync()).ToList(); }
 #pragma warning disable CA1031 // sem os tipos, o formulário volta ao tipo simples (consulta, retorno, exame)
         catch (Exception ex) { Log.LogWarning(ex, "Agenda: tipos de atendimento não lidos"); }
 #pragma warning restore CA1031

@@ -10,7 +10,7 @@ namespace CDML.Testes.Telas;
 
 /// <summary>
 /// Especialidades e exames sobre a prévia (o motor de verdade sobre dados em memória, semeados pelo catálogo inicial): as abas
-/// com contagem, a lista, a recusa junto do campo, o exame em parceria com os convênios parceiros, o catálogo que não duplica e
+/// com contagem, a lista, a recusa junto do campo, os tipos de atendimento (só na clínica), o catálogo que não duplica e
 /// a porta, que é só da gerência ("gerência configura", 16/11/2026).
 /// </summary>
 public class EspecialidadesTelaTests : ContextoDasTelas
@@ -31,7 +31,7 @@ public class EspecialidadesTelaTests : ContextoDasTelas
         var t = Abrir();
 
         Aba(t, "especialidades").Should().Be("Especialidades 12");
-        Aba(t, "parceria").Should().Be("Em parceria 9");
+        t.FindAll("#aba-parceria").Should().BeEmpty("os exames em parceria saíram do sistema (22/11/2026)");
         var nomes = DeTodasAsPaginas(t, f => f.FindAll("[data-especialidade]").Select(c => c.GetAttribute("data-especialidade")!));
         nomes.Should().Equal("Alergologia", "Angiologia", "Clínica geral", "Dermatologia", "Endocrinologia", "Fonoaudiologia", "Ginecologia", "Pediatria", "Psicologia",
             "Psiquiatria", "Urologia", "Coleta de exames");
@@ -64,34 +64,25 @@ public class EspecialidadesTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Em_parceria_mostra_os_convenios_parceiros_e_o_tipo_novo_escolhe_entre_os_convenios_do_cadastro()
+    public void Tipos_de_atendimento_so_na_clinica_e_o_tipo_novo_pede_a_duracao()
     {
-        var t = Abrir("parceria");
+        var t = Abrir("clinica");
 
-        var linhas = DeTodasAsPaginas(t, f => f.FindAll("[data-tipo]").Select(c => c.ParentElement!.TextContent));
-        linhas.Should().HaveCount(9);
-        linhas.Should().Contain(l => l.Contains("Teste da orelhinha", StringComparison.Ordinal) && l.Contains("Convênio Fictício F, Convênio Fictício E", StringComparison.Ordinal));
-        linhas.Should().Contain(l => l.Contains("Psicomotricidade", StringComparison.Ordinal) && l.Contains("Nenhum ligado", StringComparison.Ordinal),
-            "sem convênio ligado, a tela não inventa um");
+        var tipos = DeTodasAsPaginas(t, f => f.FindAll("[data-tipo]").Select(c => c.GetAttribute("data-tipo")!));
+        tipos.Should().Contain(["Ultrassonografia", "Eletrocardiograma", "Exame de sangue"]).And.NotContain(["Teste da orelhinha", "Mamografia"]);
+        t.Markup.Should().NotContainEquivalentOf("parceria").And.NotContainEquivalentOf("convênios parceiros");
 
         t.Find("[data-acao=novo-tipo]").Click();
         Esperar(t, () => t.FindAll("#tp-nome").Count == 1);
-        t.Find("[data-onde-parceria]").HasAttribute("checked").Should().BeTrue("na aba Em parceria, o tipo novo já nasce em parceria");
-        t.FindAll("#tp-duracao").Should().BeEmpty("em parceria não ocupa a agenda: sem duração");
-        t.FindAll("[data-convenio]").Select(c => c.GetAttribute("data-convenio")).Should().Contain(["Convênio Fictício E", "Vitalis", "Convênio Fictício F"], "os convênios ativos do cadastro");
+        t.FindAll("[data-onde]").Should().BeEmpty("não há mais onde escolher: o tipo é feito na clínica");
+        t.FindAll("[data-convenios-parceiros]").Should().BeEmpty();
         t.Find("#tp-nome").Input("Densitometria");
+        t.Find("#tp-duracao").Input("20");
         t.Find("#tp-procedimento").Input("99990099");
-        t.Find("[data-convenio='Vitalis']").Change(true);
         t.Find("[data-acao=salvar-tipo]").Click();
         Esperar(t, () => t.FindAll("#tp-nome").Count == 0);
-        Aba(t, "parceria").Should().Be("Em parceria 10");
         DeTodasAsPaginas(t, f => f.FindAll("[data-tipo]").Select(c => c.ParentElement!.TextContent))
-            .Should().Contain(l => l.Contains("Densitometria", StringComparison.Ordinal) && l.Contains("TUSS 99990099", StringComparison.Ordinal) && l.Contains("Vitalis", StringComparison.Ordinal));
-
-        t.Find("#aba-clinica").Click();
-        Esperar(t, () => t.FindAll("[data-tipo]").Count > 0);
-        DeTodasAsPaginas(t, f => f.FindAll("[data-tipo]").Select(c => c.GetAttribute("data-tipo")!)).Should().Contain(["Ultrassonografia", "Eletrocardiograma", "Exame de sangue"])
-            .And.NotContain("Densitometria");
+            .Should().Contain(l => l.Contains("Densitometria", StringComparison.Ordinal) && l.Contains("TUSS 99990099", StringComparison.Ordinal) && l.Contains("20 min", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -104,7 +95,7 @@ public class EspecialidadesTelaTests : ContextoDasTelas
 
         t.Find("[data-acao=carregar-catalogo]").Click();
         Esperar(t, () => t.FindAll("[data-resumo-do-catalogo]").Count == 1);
-        t.Find("[data-resumo-do-catalogo]").TextContent.Should().Contain("Catálogo carregado: 0 criados, 28 já existiam.");
+        t.Find("[data-resumo-do-catalogo]").TextContent.Should().Contain("Catálogo carregado: 0 criados, 19 já existiam.");
         t.Find("[data-criados]").TextContent.Should().Be("Nenhum.");
         Aba(t, "especialidades").Should().Be("Especialidades 12", "nada duplicou");
     }

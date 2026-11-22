@@ -39,8 +39,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Faturamento = ["Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Glosas e recursos"];
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Estoque", "Notas fiscais", "Fechamento do mês", "DMED"];
 
-    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Orçamentos, Recados e pendências, Retenção, CRM, Conversas, Rodada do dia, Pacientes, Caixa do balcão, Exames em parceria, Salas e painel";
-    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Triagem, Procedimentos, Documentos, Conferir documento";
+    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Orçamentos, Recados e pendências, Retenção, CRM, Conversas, Rodada do dia, Pacientes, Caixa do balcão, Salas e painel";
+    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Procedimentos, Documentos, Conferir documento";
 
     /// <summary>A recepção confere o papel que chega (atestado, receita) pelo código, sem ver o prontuário.</summary>
     private const string ConferirNaRecepcao = " | Consultório: Conferir documento";
@@ -70,8 +70,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Relatórios para todos, cada perfil só com os seus: a recepção sem dinheiro, o profissional só os próprios (AcessoAosRelatorios).
         { "Recepção", InicioComRecados + Recepcao + ConferirNaRecepcao + " | Particular: Pacotes | Análise: Relatórios" + Treinamento },
         { "Profissional", InicioComRecados + Consultorio + " | Análise: Relatórios" + Treinamento },
-        // A enfermagem só tria (16/11 em diante: a triagem antes do consultório).
-        { "Enfermagem", InicioComRecados + " | Consultório: Triagem, Procedimentos" + Treinamento },
+        // A enfermagem registra a sala de procedimentos (22/11/2026).
+        { "Enfermagem", InicioComRecados + " | Consultório: Procedimentos" + Treinamento },
         { "Painel de chamada", "Início: Início" },
     };
 
@@ -146,7 +146,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Orçamentos", "Recados e pendências", "Retenção", "CRM", "Conversas", "Rodada do dia", "Pacientes", "Caixa do balcão", "Exames em parceria", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios", "Treinamento");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Orçamentos", "Recados e pendências", "Retenção", "CRM", "Conversas", "Rodada do dia", "Pacientes", "Caixa do balcão", "Salas e painel", "Conferir documento", "Pacotes", "Relatórios", "Treinamento");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -224,6 +224,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         InicioDaPessoa.Destino(p => p == InicioDaPessoa.PermissaoDaRecepcao, h => h != InicioDaPessoa.Recepcao).Should().Be(InicioDaPessoa.MinhaConta, "tela que ainda não existe não é destino");
         InicioDaPessoa.Destino(_ => false, _ => true).Should().Be(InicioDaPessoa.MinhaConta);
         InicioDaPessoa.Destino(new PessoaDoPerfil("Gerente")).Should().Be(InicioDaPessoa.Painel);
+        InicioDaPessoa.Destino(new PessoaDoPerfil("Enfermagem")).Should().Be(InicioDaPessoa.SalaDeProcedimentos, "a enfermagem começa pela sala, nunca em Minha conta");
+        InicioDaPessoa.PermissaoDaSala.Should().Be(CDML.Aplicacao.Consultorio.PermissoesDaSala.Registrar, "o texto aqui e a permissão são a mesma");
         InicioDaPessoa.Destino(new PessoaDoPerfil("Financeiro")).Should().Be(InicioDaPessoa.Painel);
     }
 

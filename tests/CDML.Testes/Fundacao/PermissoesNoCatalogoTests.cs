@@ -71,10 +71,9 @@ public class PermissoesNoCatalogoTests
                 PermissoesDaRecepcao.Chamar, PermissoesDaRecepcao.VerPainel,
                 PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
                 PermissoesDaRecepcao.ListaDeEspera, PermissoesDaRecepcao.AutorizacaoPrevia,
-                PermissoesDaRecepcao.RegistrarPresencaDoProfissional, PermissoesDaRecepcao.RegistrarImprevisto, PermissoesDaRecepcao.ResolverEmLote,
-                PermissoesDaRecepcao.PedirExameEmParceria],
+                PermissoesDaRecepcao.RegistrarPresencaDoProfissional, PermissoesDaRecepcao.RegistrarImprevisto, PermissoesDaRecepcao.ResolverEmLote],
             "a exceção do balcão (decisão do dono, 15/11/2026): receber e abrir/fechar o próprio caixa; desconto e valor fora da tabela, não. "
-            + "A mesa da secretária (presença, imprevisto, lote) é o dia da recepção; o pedido de exame em parceria também (16/11/2026)");
+            + "A mesa da secretária (presença, imprevisto, lote) é o dia da recepção");
         porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Profissional)).Select(p => p.Key).Should().BeEquivalentTo(
             [PermissoesDaRecepcao.VerPropriaAgenda, PermissoesDaRecepcao.Chamar], "o profissional vê a própria agenda e chama os próprios pacientes");
         porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.PainelDeChamada)).Select(p => p.Key).Should().Equal(PermissoesDaRecepcao.VerPainel);

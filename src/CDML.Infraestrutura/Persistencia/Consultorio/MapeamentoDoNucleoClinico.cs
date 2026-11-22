@@ -75,7 +75,7 @@ internal sealed class MapeamentoDaLeituraDoProntuario : IEntityTypeConfiguration
     }
 }
 
-/// <summary>A triagem: uma por agendamento (índice único: o duplo clique não grava duas). A versão (xmin) segura duas pessoas triando ao mesmo tempo.</summary>
+/// <summary>A tabela da antiga triagem: a função saiu do sistema (22/11/2026) e o código não lê nem grava mais. O mapeamento fica para o EF não gerar migração que a apague.</summary>
 internal sealed class MapeamentoDaTriagem : IEntityTypeConfiguration<TriagemDoAtendimento>
 {
     public void Configure(EntityTypeBuilder<TriagemDoAtendimento> b)

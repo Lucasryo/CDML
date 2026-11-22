@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Consultorio;
+using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Consultorio;
@@ -20,6 +21,20 @@ public partial class ConsultorioNoBancoTests
     private static readonly string[] DaSala = [PermissoesDaSala.Registrar];
 
     private static ServicoDaSala Sala(AmbienteComBanco a) => new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio);
+
+    /// <summary>A enfermeira fictícia: profissional com COREN, usuário ligado e grade (quem registra na sala assina com o conselho).</summary>
+    private static async Task<Guid> EnfermeiraAsync(Cenario c, string? numeroDoCoren = "654321")
+    {
+        var a = c.A;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes]);
+        var enf = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(
+            new DadosDoProfissional("Enf. Carla Exemplo", "COREN", numeroDoCoren ?? "1", "SP", "223505", null))).Valor;
+        var usuario = await UsuarioAsync(a, "Enf. Carla Exemplo", "enf.carla@clinica.exemplo");
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+        var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
+        await a.Usuario.ComAsync(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar, async () => { (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(enf, 30, turnos, null, usuario))).Sucesso.Should().BeTrue(); }); // ligar é do Master (dono, 19/11)
+        return usuario;
+    }
 
     private static ServicoDoAtendimentoV8 V8(AmbienteComBanco a) => new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio);
 
@@ -44,7 +59,7 @@ public partial class ConsultorioNoBancoTests
         var curativo = (await V8(a).MarcarProcedimentoAsync(id, opcoes.Single(o => o.Codigo == "30101012").PrecoId, 1)).Valor;
         var medicacao = (await V8(a).MarcarProcedimentoAsync(id, opcoes.Single(o => o.Codigo == "30101020").PrecoId, 1)).Valor;
 
-        a.Usuario.Entrar("Enf. Carla Exemplo", [.. DaSala, PermissoesDaTriagem.Triar], enfermeira);
+        a.Usuario.Entrar("Enf. Carla Exemplo", DaSala, enfermeira);
         var fila = await Sala(a).FilaAsync();
         (fila.PorFazer, fila.Feitos).Should().Be((2, 0));
         (fila.Assinante, fila.SemConselho).Should().Be(("Enf. Carla Exemplo · COREN-SP 654321", false), "o pop-out diz quem assina");

@@ -2,8 +2,7 @@ namespace CDML.Dominio.Consultorio;
 
 /// <summary>
 /// Quando um sinal vital de adulto sai da faixa de referência e o painel do paciente o pinta em cor de erro (fase 2 da nova
-/// evolução, aprovada pelo dono em 20/11/2026). Só realça para o médico olhar: não diagnostica, não bloqueia e não substitui a
-/// classificação de risco da triagem. Faixas de consultório para adultos: pressão de 90/60 a 139/89 mmHg; pulso de 50 a 100 bpm;
+/// evolução, aprovada pelo dono em 20/11/2026). Só realça para o médico olhar: não diagnostica nem bloqueia. Faixas de consultório para adultos: pressão de 90/60 a 139/89 mmHg; pulso de 50 a 100 bpm;
 /// glicemia capilar de 70 a 99 mg/dL em jejum e de 70 a 139 fora do jejum (sem saber se era jejum, vale a de fora do jejum, para
 /// não acender à toa).
 /// </summary>

@@ -73,8 +73,8 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
     }
 
     /// <summary>
-    /// Capturas do QA da onda 3 da Clínica (só com CDML_CAPTURAS): o Meu dia com Chamar/Atender desligados e o porquê, o
-    /// erro da triagem junto do campo (saturação fora da faixa) e o erro do e-mail no Novo paciente, em 390, 768, 1024 e 1366.
+    /// Capturas do QA da onda 3 da Clínica (só com CDML_CAPTURAS): o Meu dia com Chamar/Atender desligados e o porquê e o
+    /// erro do e-mail no Novo paciente, em 390, 768, 1024 e 1366.
     /// </summary>
     [FatoDoRoteiro]
     public async Task Capturas_da_onda_3_da_clinica()
@@ -86,19 +86,6 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
             {
                 await s.IrParaAsync("/consultorio");
                 await CapturarAsync(s.Pagina, $"onda3-meu-dia-{largura}");
-
-                await s.IrParaAsync("/consultorio/triagem");
-                var triar = s.Pagina.Locator("[data-acao=triar]");
-                if (await triar.CountAsync() > 0)
-                {
-                    await triar.First.ClickAsync();
-                    await s.EsperarAsync();
-                    await s.Pagina.Locator("#tr-sat").FillAsync("150");
-                    await s.Pagina.Locator("[data-acao=gravar-triagem]").ClickAsync();
-                    await s.Pagina.WaitForTimeoutAsync(500);
-                    await CapturarAsync(s.Pagina, $"onda3-triagem-erro-{largura}");
-                    await s.Pagina.Keyboard.PressAsync("Escape");
-                }
 
                 await s.IrParaAsync("/recepcao/pacientes");
                 var novo = s.Pagina.Locator("[data-acao=novo-paciente]");

@@ -50,7 +50,7 @@ public sealed class MarcacaoSobreOMotor(IServicoDaMarcacao servico, IConsultasDa
     {
         ArgumentNullException.ThrowIfNull(dados);
         if (Traducao.Faltando((string.IsNullOrWhiteSpace(dados.Nome), "Nome", "Dê um nome ao tipo (por exemplo: Consulta, Retorno, Sessão de psicologia)."),
-                (dados.DuracaoEmMinutos is null && dados.Local == LocalDoAtendimento.NaClinica, "Duracao", "Informe a duração em minutos (por exemplo, 30).")) is { } falta) return falta;
+                (dados.DuracaoEmMinutos is null, "Duracao", "Informe a duração em minutos (por exemplo, 30).")) is { } falta) return falta;
         if (tipoId is { } id)
         {
             return DaRecepcao.Traduzir(await servico.AlterarTipoAsync(id, dados, ct), $"{dados.Nome!.Trim()} salvo. O que já foi marcado continua com a duração de antes.", Campos, id);

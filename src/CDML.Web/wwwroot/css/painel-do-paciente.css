@@ -2,7 +2,7 @@
    Alergias (com a gravidade e "Adicionar"), remédios em uso e os sinais de hoje com a tendência: o que o médico precisa à vista
    o atendimento inteiro. Em 1024 e acima, a coluna da esquerda fica fixa (sticky, de consultorio.css), com o painel no alto dela.
    Abaixo de 1024, os cartões do painel sobem para o topo, inteiros: dois por linha no tablet, um no celular; nada rola de lado.
-   O resto do histórico (triagem, sinais no tempo, último atendimento, arquivos) desce para depois do trabalho do médico.
+   O resto do histórico (sinais no tempo, último atendimento, arquivos) desce para depois do trabalho do médico.
    Tudo de token; a linguagem visual é a do design system (cartão, selo, número). */
 
 .painel-do-paciente { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }

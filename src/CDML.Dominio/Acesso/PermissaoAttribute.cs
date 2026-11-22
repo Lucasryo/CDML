@@ -67,7 +67,7 @@ public enum PerfilDePartida
     /// nem agenda, nem dinheiro (docs/decisoes/recepcao.md).
     /// </summary>
     PainelDeChamada = 32,
-    /// <summary>Enfermagem: a fila da triagem e a triagem (sinais vitais, queixa, classificação de risco), assinada com o COREN. Não vê dinheiro nem a evolução do médico.</summary>
+    /// <summary>Enfermagem: a sala de procedimentos, assinada com o COREN, e as pendências. Não vê dinheiro nem a evolução do médico.</summary>
     Enfermagem = 64
 }
 

@@ -155,29 +155,10 @@ public sealed class ServicoDoAtendimentoV8(IDadosDoFinanceiro dados, IUsuarioAtu
             return null;
         }
 
-        // C20/C35 (Bot Consultório, 19/11): o peso, a altura, a pressão e a glicemia medidos na TRIAGEM não entravam (só o que o
-        // médico digitava no atendimento): "Peso 0 · IMC 0 · Pressão 0" com 70 kg e 168 cm na triagem. Agora, por horário marcado,
-        // vale o que o atendimento registrou e, no que ele não registrou, o da triagem.
-        var doAtendimento = await Dados.ListarAsync(Dados.Ler<AtendimentoClinico>().Where(a => a.PacienteId == pacienteId
+        // Por horário marcado, o que o atendimento registrou (a triagem saiu do sistema, dono 22/11/2026).
+        var medidas = (await Dados.ListarAsync(Dados.Ler<AtendimentoClinico>().Where(a => a.PacienteId == pacienteId
                 && (a.Peso != null || a.PressaoSistolica != null || a.Altura != null))
-            .Select(a => new { a.AgendamentoId, Em = a.IniciadoEm ?? a.CriadoEm, a.Peso, a.Altura, a.PressaoSistolica, a.PressaoDiastolica }), ct).ConfigureAwait(false);
-        var daTriagem = await Dados.ListarAsync(Dados.Ler<TriagemDoAtendimento>().Where(t => t.PacienteId == pacienteId)
-            .Select(t => new { t.AgendamentoId, Em = t.RegistradaEm, t.Peso, t.Altura, t.PressaoSistolica, t.PressaoDiastolica, t.Glicemia }), ct).ConfigureAwait(false);
-        var medidas = doAtendimento.Select(a => a.AgendamentoId).Union(daTriagem.Select(t => t.AgendamentoId))
-            .Select(ag =>
-            {
-                var a = doAtendimento.FirstOrDefault(x => x.AgendamentoId == ag);
-                var t = daTriagem.FirstOrDefault(x => x.AgendamentoId == ag);
-                var pas = a?.PressaoSistolica ?? t?.PressaoSistolica;
-                return new
-                {
-                    Em = a?.Em ?? t!.Em,
-                    Peso = a?.Peso ?? t?.Peso,
-                    Altura = a?.Altura ?? t?.Altura,
-                    PressaoSistolica = pas,
-                    PressaoDiastolica = a?.PressaoSistolica is not null ? a.PressaoDiastolica : t?.PressaoDiastolica,
-                };
-            })
+            .Select(a => new { Em = a.IniciadoEm ?? a.CriadoEm, a.Peso, a.Altura, a.PressaoSistolica, a.PressaoDiastolica }), ct).ConfigureAwait(false))
             .Where(m => m.Peso is not null || m.Altura is not null || m.PressaoSistolica is not null)
             .OrderBy(m => m.Em).ToList();
         var glicemias = await Dados.ListarAsync(Dados.Ler<GlicemiaNoAtendimento>().Where(g => g.PacienteId == pacienteId).OrderBy(g => g.MedidaEm), ct).ConfigureAwait(false);
@@ -205,7 +186,6 @@ public sealed class ServicoDoAtendimentoV8(IDadosDoFinanceiro dados, IUsuarioAtu
         }
 
         var glicemia = glicemias.Select(g => new PontoDeSinal(g.MedidaEm, g.Valor, null, g.Jejum ? "em jejum" : null))
-            .Concat(daTriagem.Where(t => t.Glicemia is not null).Select(t => new PontoDeSinal(t.Em, t.Glicemia!.Value, null, "na triagem")))
             .OrderBy(p => p.Em).ToList();
         return new SinaisNoTempo(pacienteId, peso, imc, pressao, glicemia);
     }

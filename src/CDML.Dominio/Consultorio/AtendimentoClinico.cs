@@ -242,6 +242,10 @@ public sealed class AdendoDaEvolucao
 /// <summary>As regras de texto e de medida do consultório, num lugar só.</summary>
 public static class RegrasDoConsultorio
 {
+    /// <summary>"COREN-SP 123456" a partir do cadastro do profissional; vazio quando falta o número.</summary>
+    public static string RegistroNoConselho(string? conselho, string? numero, string? uf) =>
+        string.IsNullOrWhiteSpace(numero) ? string.Empty : $"{(string.IsNullOrWhiteSpace(conselho) ? "Conselho" : conselho.Trim())}{(string.IsNullOrWhiteSpace(uf) ? string.Empty : "-" + uf.Trim())} {numero.Trim()}";
+
     /// <summary>O texto limpo; nulo quando vazio. Recusa o que passa do limite.</summary>
     public static string? Texto(string? texto, int maximo, string campo, string nome)
     {

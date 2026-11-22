@@ -165,7 +165,7 @@ public sealed partial class ConsultorioDaPrevia
 
     public IConsultorioNaTela Servico(IServiceProvider sp) => new Na(this,
         sp.GetRequiredService<IAgendaNaTela>(), sp.GetRequiredService<IFilaNaTela>(), sp.GetRequiredService<IPacientesNaTela>(),
-        sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>(), sp.GetRequiredService<RecepcaoDaPrevia>(), sp.GetRequiredService<TriagemDaPrevia>(), sp);
+        sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>(), sp.GetRequiredService<RecepcaoDaPrevia>(), sp);
 
     /// <summary>O histórico inventado (e fixo por paciente): três consultas antigas com a mesma profissional e um exame anexado.</summary>
     internal void SemearHistorico(Guid pacienteId, string paciente, string profissional, DateOnly hoje)
@@ -195,7 +195,7 @@ public sealed partial class ConsultorioDaPrevia
 
                 if (i == 0)
                 {
-                    r.Exames.Add(new PedidoDeExameNaTela(Guid.NewGuid(), "Hemograma completo", "Rotina", false, null, profissional, quando.AddMinutes(16), ConselhoDaPrevia));
+                    r.Exames.Add(new PedidoDeExameNaTela(Guid.NewGuid(), "Hemograma completo", "Rotina", profissional, quando.AddMinutes(16), ConselhoDaPrevia));
                 }
 
                 Atendimentos[r.Id] = r;
@@ -216,7 +216,7 @@ public sealed partial class ConsultorioDaPrevia
         "<text x='24' y='128' font-family='sans-serif' font-size='16' fill='#52606d'>Plaquetas 240.000/mm³ · dentro da referência</text></svg>");
 
     private sealed class Na(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IFilaNaTela fila, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio,
-        RecepcaoDaPrevia recepcao, TriagemDaPrevia triagem, IServiceProvider sp) : IConsultorioNaTela
+        RecepcaoDaPrevia recepcao, IServiceProvider sp) : IConsultorioNaTela
     {
         private const string Clinica = "Centro Médico Lagomar (prévia)";
 
@@ -276,8 +276,7 @@ public sealed partial class ConsultorioDaPrevia
                 linhas.Add(new LinhaDaFilaDoConsultorio(a.AgendamentoId, registro?.Id, a.PacienteId, a.Paciente, ficha?.Idade, a.Inicio, a.SemHorario,
                     a.Tipo == TipoDeAgendamento.Retorno ? "Retorno" : "Consulta", a.ConvenioId is null, a.Convenio, situacao, chegou, registro?.ChamadoEm ?? a.ChamadoEm,
                     a.Chamadas, a.Sala, Math.Max(0, (int)(ate - chegou).TotalMinutes), (int)a.Prioridade, a.MotivosDaPrioridade ?? [],
-                    // O risco é o que a enfermagem gravou na triagem da prévia (como no sistema real); sem triagem, sem selo.
-                    triagem.ClassificacaoDe(a.AgendamentoId), minha.Profissional, Atende));
+                    minha.Profissional, Atende));
             }
 
             return new FilaDoConsultorio(true, null, minha.Profissional, minha.Hoje,
@@ -551,7 +550,7 @@ public sealed partial class ConsultorioDaPrevia
         {
             if (Editavel(atendimentoId, out var r) is { } recusa) return Task.FromResult(recusa);
             if (string.IsNullOrWhiteSpace(pedido.Exame)) return Task.FromResult(Campo("Exame", "Diga qual exame."));
-            var p = new PedidoDeExameNaTela(Guid.NewGuid(), pedido.Exame.Trim(), string.IsNullOrWhiteSpace(pedido.Indicacao) ? null : pedido.Indicacao.Trim(), false, null, r!.Profissional, relogio.Agora, ConselhoDaPrevia);
+            var p = new PedidoDeExameNaTela(Guid.NewGuid(), pedido.Exame.Trim(), string.IsNullOrWhiteSpace(pedido.Indicacao) ? null : pedido.Indicacao.Trim(), r!.Profissional, relogio.Agora, ConselhoDaPrevia);
             r.Exames.Add(p);
             return Task.FromResult(ResultadoDaAcao.Feito("Exame pedido: a recepção encaminha", p.Id));
         }

@@ -76,7 +76,7 @@ public class MigracaoTests
     }
 
     [Theory]
-    [InlineData("pull_request", "consultorio/triagem", true)]
+    [InlineData("pull_request", "consultorio/procedimentos", true)]
     [InlineData("pull_request", "integracao/v12", false)]
     [InlineData("push", "main", false)]
     [InlineData(null, null, true)]

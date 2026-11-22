@@ -46,18 +46,6 @@ public class ConsultorioDaPreviaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task O_risco_do_meu_dia_e_o_que_a_enfermagem_gravou_na_triagem()
-    {
-        var triagem = Services.GetRequiredService<ITriagemNaTela>();
-        var fila = await Consultorio.FilaAsync();
-        foreach (var l in fila.Linhas)
-        {
-            var gravada = await triagem.TriagemAsync(l.AgendamentoId);
-            l.Classificacao.Should().Be(gravada?.Classificacao, "sem triagem não há selo de risco; com triagem, o risco é o que a enfermagem assinou");
-        }
-    }
-
-    [Fact]
     public async Task B26_finalizar_no_consultorio_marca_atendido_na_recepcao_sem_valor_inventado()
     {
         var fila = await Consultorio.FilaAsync();
