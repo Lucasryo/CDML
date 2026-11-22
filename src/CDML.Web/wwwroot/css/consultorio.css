@@ -349,3 +349,39 @@
 
 /* Adendo ao exame por região (depois de finalizado): fica embaixo do assinado, com data, hora e autor; nada se apaga. */
 .folha-exame__registro + .folha-exame__registro { margin-top: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) dashed var(--cor-borda); }
+
+/* As evoluções anteriores (dono, 22/11/2026): no pop-out grande, a anterior sozinha ou LADO A LADO com a de hoje (duas colunas
+   de 1024 para cima; uma embaixo da outra no tablet e no celular). O texto inteiro, com quebras de linha; a de hoje em fundo
+   suave, sem faixa lateral. A escolha do que imprimir e as folhas A4, uma evolução por folha. */
+.evolucoes-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8); flex-wrap: wrap; }
+.evolucoes-uma, .evolucoes-lado-a-lado { display: grid; gap: var(--esp-16); grid-template-columns: minmax(0, 1fr); }
+.evolucao-lida { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; padding: var(--esp-16);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); }
+.evolucao-lida--hoje { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); }
+.evolucao-lida h3, .evolucao-lida p { margin: 0; }
+.evolucao-lida__texto { white-space: pre-wrap; overflow-wrap: anywhere; }
+.evolucoes-marcar { display: inline-flex; align-items: center; gap: var(--esp-8); margin-top: var(--esp-8); }
+.evolucoes-escolha__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-4); max-height: calc(var(--esp-64) * 4); overflow-y: auto; }
+.evolucoes-escolha__item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); width: 100%; min-height: var(--controle-40);
+  padding: 0 var(--esp-8); border: 0; border-radius: var(--raio-8); background: none; color: var(--cor-texto); font: inherit; text-align: left; cursor: pointer; }
+.evolucoes-escolha__item:hover { background: var(--cor-hover); }
+.evolucoes-escolha__item[aria-pressed="true"] { background: var(--cor-acao-suave); }
+.evolucoes-escolha__item:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); }
+.evolucoes-escolha__marca { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--esp-16); height: var(--esp-16);
+  border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-4); color: var(--cor-acao); }
+.evolucoes-escolha__marca .icone { width: var(--esp-16); height: var(--esp-16); }
+.evolucoes-ficha__acoes { justify-content: flex-end; }
+/* A linha da evolução na ficha: a linha inteira clica e o texto quebra (nada de reticências com espaço sobrando). */
+.evolucoes-ficha__linha { width: 100%; border: 0; background: none; color: var(--cor-texto); font: inherit; text-align: left; cursor: pointer; }
+.evolucoes-ficha__linha:hover { background: var(--cor-hover); }
+.evolucoes-ficha__linha:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
+.evolucoes-ficha__texto { min-width: 0; overflow-wrap: anywhere; }
+.evolucoes-lado-a-lado { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+@media (max-width: 1023px) {
+  .evolucoes-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .folha-evolucao { break-after: page; page-break-after: always; }
+  .folha-evolucao:last-of-type { break-after: auto; page-break-after: auto; }
+  .evolucoes-escolha { display: none; }
+}

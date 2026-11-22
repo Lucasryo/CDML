@@ -76,9 +76,10 @@ public static class CodigosDeConferencia
 }
 
 /// <summary>Um texto pronto do profissional (modelo de laudo, de encaminhamento, de termo, ou frase da evolução).</summary>
-public sealed record ModeloDeTextoNaTela(Guid Id, TipoDeModeloDeTexto Tipo, string Nome, string Texto);
+/// <param name="Compartilhado">O modelo da evolução que o médico compartilhou com a clínica.</param>
+public sealed record ModeloDeTextoNaTela(Guid Id, TipoDeModeloDeTexto Tipo, string Nome, string Texto, bool Compartilhado = false);
 
-public sealed record ModeloDeTextoInformado(TipoDeModeloDeTexto Tipo, string? Nome, string? Texto);
+public sealed record ModeloDeTextoInformado(TipoDeModeloDeTexto Tipo, string? Nome, string? Texto, bool Compartilhado = false);
 
 /// <summary>Um campo do modelo de ficha como a tela mostra e manda.</summary>
 public sealed record CampoNaTela(string Rotulo, TipoDeCampo Tipo, string? Unidade = null);

@@ -1,0 +1,210 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Aplicacao.Portas;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Consultorio;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+
+namespace CDML.Aplicacao.Consultorio;
+
+/// <summary>Um campo do modelo respondido na evolução ("PA", "120/80", "mmHg").</summary>
+public sealed record CampoDaEvolucao(string Rotulo, string Valor, string? Unidade);
+
+/// <summary>
+/// Uma evolução finalizada do paciente, inteira: quando, quem, o modelo e os campos, a queixa, os sinais, o texto e os adendos.
+/// <paramref name="ModeloId"/>: o modelo de ficha da evolução, para "Copiar a última" levar os campos. <paramref name="Minha"/>:
+/// do profissional logado. A fonte é uma só: o atendimento (o texto) e a ficha preenchida (os campos).
+/// </summary>
+public sealed record EvolucaoAnterior(Guid AtendimentoId, DateTimeOffset Em, Guid ProfissionalId, string Profissional, string Tipo, Guid? ModeloId, string? Modelo,
+    string? Queixa, string? Sinais, string? Texto, IReadOnlyList<CampoDaEvolucao> Campos, IReadOnlyList<AdendoNaCopia> Adendos, bool Minha);
+
+/// <summary>As evoluções do paciente, da mais nova para a mais antiga.</summary>
+public sealed record EvolucoesDoPaciente(Guid PacienteId, string Paciente, int? Idade, IReadOnlyList<EvolucaoAnterior> Itens);
+
+/// <summary>O que vai para a folha A4: as evoluções escolhidas (da mais antiga para a mais nova), o recorte e quem gerou.</summary>
+public sealed record ImpressaoDeEvolucoes(Guid PacienteId, string Paciente, int? Idade, IReadOnlyList<EvolucaoAnterior> Itens, string Recorte, string GeradaPor,
+    DateTimeOffset GeradaEm);
+
+/// <summary>
+/// A última evolução para copiar no atendimento de hoje. <paramref name="DoMesmoProfissional"/> falso: veio de outro profissional
+/// (o aviso diz de quem).
+/// </summary>
+public sealed record UltimaEvolucao(EvolucaoAnterior Evolucao, bool DoMesmoProfissional, string Aviso);
+
+/// <summary>Um modelo da evolução para "Usar modelo": os do médico primeiro, depois os compartilhados com a clínica.</summary>
+public sealed record ModeloDaEvolucaoNaTela(Guid Id, string Nome, string Texto, bool Meu, string Autor);
+
+/// <summary>
+/// As evoluções anteriores (dono, 22/11/2026): ver e comparar no atendimento, imprimir em A4 (uma, várias ou todas), copiar a
+/// última para o atendimento de hoje e os modelos da evolução do médico. Lê quem lê o prontuário (profissional ligado) e quem
+/// tem "Ver e imprimir evoluções" (a recepção). TODA abertura, impressão e cópia vai para "Quem leu o prontuário".
+/// </summary>
+public interface IServicoDasEvolucoes
+{
+    Task<Resultado<EvolucoesDoPaciente>> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>
+    /// A impressão: as escolhidas (<paramref name="escolhidas"/>), as do período (<paramref name="de"/> a <paramref name="ate"/>)
+    /// ou todas (nada informado).
+    /// </summary>
+    Task<Resultado<ImpressaoDeEvolucoes>> ImprimirAsync(Guid pacienteId, IReadOnlyCollection<Guid>? escolhidas, DateOnly? de, DateOnly? ate, CancellationToken ct = default);
+
+    /// <summary>A última evolução finalizada do paciente (do mesmo profissional, senão de qualquer um) para o atendimento de hoje.</summary>
+    Task<Resultado<UltimaEvolucao>> CopiarUltimaAsync(Guid atendimentoId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<ModeloDaEvolucaoNaTela>> ModelosAsync(CancellationToken ct = default);
+}
+
+public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
+    : BaseDoConsultorio(dados, usuario, relogio), IServicoDasEvolucoes
+{
+    public const string FraseSemAcesso =
+        "As evoluções são do prontuário: abrem para o profissional ligado a um usuário e para quem tem \"Ver e imprimir evoluções\". Peça ao gestor.";
+
+    public Task<Resultado<EvolucoesDoPaciente>> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissaoDeLeitura, async () =>
+        {
+            await ExigirLeituraAsync(ct).ConfigureAwait(false);
+            var (paciente, idade) = await PacienteExistenteAsync(pacienteId, ct).ConfigureAwait(false);
+            var itens = await EvolucoesAsync(pacienteId, ct).ConfigureAwait(false);
+            RegistrarLeitura(pacienteId, OndeFoiLido.Evolucoes, null, $"Evoluções ({itens.Count})");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return new EvolucoesDoPaciente(pacienteId, paciente, idade, itens.OrderByDescending(e => e.Em).ToList());
+        }, ct);
+
+    public Task<Resultado<ImpressaoDeEvolucoes>> ImprimirAsync(Guid pacienteId, IReadOnlyCollection<Guid>? escolhidas, DateOnly? de, DateOnly? ate,
+        CancellationToken ct = default) =>
+        ExecutarAsync(PermissaoDeLeitura, async () =>
+        {
+            await ExigirLeituraAsync(ct).ConfigureAwait(false);
+            if (de is { } d0 && ate is { } d1 && d1 < d0) throw new RegraVioladaException("O fim do período vem depois do começo.", "ate");
+            var (paciente, idade) = await PacienteExistenteAsync(pacienteId, ct).ConfigureAwait(false);
+            var todas = await EvolucoesAsync(pacienteId, ct).ConfigureAwait(false);
+            var (itens, recorte) = Recortar(todas, escolhidas, de, ate);
+            if (itens.Count == 0) throw new RegraVioladaException("Nenhuma evolução neste recorte: escolha outro período ou outras evoluções.", "de");
+            RegistrarLeitura(pacienteId, OndeFoiLido.ImpressaoDeEvolucoes, null, $"{itens.Count} {(itens.Count == 1 ? "evolução" : "evoluções")} ({recorte})");
+            Auditar("consultorio.evolucoes-impressas", nameof(Contraparte), pacienteId, $"Evoluções impressas em A4: {itens.Count} ({recorte})");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return new ImpressaoDeEvolucoes(pacienteId, paciente, idade, itens.OrderBy(e => e.Em).ToList(), recorte, AutorClinico.Nome, Agora);
+        }, ct);
+
+    /// <summary>A regra do recorte, num lugar só (o motor e a prévia): as escolhidas, senão o período, senão todas.</summary>
+    public static (List<EvolucaoAnterior> Itens, string Recorte) Recortar(IEnumerable<EvolucaoAnterior> todas, IReadOnlyCollection<Guid>? escolhidas, DateOnly? de, DateOnly? ate)
+    {
+        ArgumentNullException.ThrowIfNull(todas);
+        if (escolhidas is { Count: > 0 })
+        {
+            var lista = todas.Where(e => escolhidas.Contains(e.AtendimentoId)).ToList();
+            return (lista, lista.Count == 1 ? "uma evolução" : $"{lista.Count} escolhidas");
+        }
+
+        if (de is not null || ate is not null)
+        {
+            var lista = todas.Where(e => (de is not { } a || Dia(e.Em) >= a) && (ate is not { } b || Dia(e.Em) <= b)).ToList();
+            var texto = (de, ate) switch
+            {
+                ({ } a, { } b) => $"de {a:dd/MM/yyyy} a {b:dd/MM/yyyy}",
+                ({ } a, null) => $"a partir de {a:dd/MM/yyyy}",
+                (null, { } b) => $"até {b:dd/MM/yyyy}",
+                _ => "todas",
+            };
+            return (lista, texto);
+        }
+
+        return (todas.ToList(), "todas");
+    }
+
+    public Task<Resultado<UltimaEvolucao>> CopiarUltimaAsync(Guid atendimentoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            if (at.Finalizado) throw new RegraVioladaException("Este atendimento já foi finalizado: a correção entra como adendo.", "texto");
+            var anteriores = (await EvolucoesAsync(at.PacienteId, ct).ConfigureAwait(false)).Where(e => e.AtendimentoId != at.Id).ToList();
+            var (ultima, doMesmo) = Escolher(anteriores, at.ProfissionalId);
+            if (ultima is null) throw new RegraVioladaException("Este paciente ainda não tem evolução finalizada para copiar.", "texto");
+            var aviso = doMesmo
+                ? $"Copiada a sua evolução de {Dia(ultima.Em):dd/MM/yyyy}. Confira e ajuste antes de salvar."
+                : $"Você ainda não tem evolução com este paciente: copiada a de {ultima.Profissional}, de {Dia(ultima.Em):dd/MM/yyyy}. Confira e ajuste.";
+            RegistrarLeitura(at.PacienteId, OndeFoiLido.EvolucaoCopiada, ultima.AtendimentoId, "Última evolução copiada para o atendimento de hoje");
+            Auditar("consultorio.evolucao-copiada", nameof(AtendimentoClinico), at.Id,
+                $"Copiada a evolução de {Dia(ultima.Em):dd/MM/yyyy} ({(doMesmo ? "do mesmo profissional" : ultima.Profissional)})");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return new UltimaEvolucao(ultima, doMesmo, aviso);
+        }, ct);
+
+    /// <summary>A regra da cópia, num lugar só: a última do mesmo profissional; sem ela, a última de qualquer um.</summary>
+    public static (EvolucaoAnterior? Ultima, bool DoMesmoProfissional) Escolher(IEnumerable<EvolucaoAnterior> anteriores, Guid profissionalId)
+    {
+        ArgumentNullException.ThrowIfNull(anteriores);
+        var lista = anteriores.OrderByDescending(e => e.Em).ToList();
+        var minha = lista.FirstOrDefault(e => e.ProfissionalId == profissionalId);
+        return minha is not null ? (minha, true) : (lista.FirstOrDefault(), false);
+    }
+
+    public async Task<IReadOnlyList<ModeloDaEvolucaoNaTela>> ModelosAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoConsultorio.Atender);
+        if (await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) is not { } eu) return [];
+        var linhas = await Dados.ListarAsync(
+            from m in Dados.Ler<ModeloDeTexto>().Where(m => m.Ativo && m.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao && (m.ProfissionalId == eu.Id || m.Compartilhado))
+            join p in Dados.Ler<ProfissionalDaClinica>() on m.ProfissionalId equals p.Id
+            select new { m.Id, m.Nome, m.Texto, m.ProfissionalId, Autor = p.Nome }, ct).ConfigureAwait(false);
+        return linhas.Select(l => new ModeloDaEvolucaoNaTela(l.Id, l.Nome, l.Texto, l.ProfissionalId == eu.Id, l.Autor))
+            .OrderByDescending(m => m.Meu).ThenBy(m => m.Nome, StringComparer.Create(PtBr, true)).ToList();
+    }
+
+    // ─────────────────────────── Por dentro ───────────────────────────
+
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    private static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    private static DateOnly Dia(DateTimeOffset em) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(em, Fuso).DateTime);
+
+    /// <summary>Quem tem "Ver e imprimir evoluções" entra por ela; o profissional, pelo prontuário.</summary>
+    private string PermissaoDeLeitura => Usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes) ? PermissoesDoConsultorio.VerEImprimirEvolucoes : PermissoesDoConsultorio.VerProntuario;
+
+    private async Task ExigirLeituraAsync(CancellationToken ct)
+    {
+        if (Usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes) || await LeProntuarioInternoAsync(ct).ConfigureAwait(false)) return;
+        throw new SemPermissaoException(FraseSemAcesso);
+    }
+
+    private async Task<(string Nome, int? Idade)> PacienteExistenteAsync(Guid pacienteId, CancellationToken ct)
+    {
+        if (!await Dados.ExisteAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId), ct).ConfigureAwait(false))
+        {
+            throw new NaoEncontradoException("Paciente não encontrado: recarregue a tela.");
+        }
+
+        return await PacienteAsync(pacienteId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>As evoluções finalizadas do paciente: o texto do atendimento e os campos da ficha de evolução (uma fonte só).</summary>
+    private async Task<List<EvolucaoAnterior>> EvolucoesAsync(Guid pacienteId, CancellationToken ct)
+    {
+        var eu = await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false);
+        var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
+        // Leituras uma depois da outra, no mesmo contexto (nunca em paralelo).
+        var atendimentos = await Dados.ListarAsync(
+            from at in Dados.Ler<AtendimentoClinico>().Where(x => x.PacienteId == pacienteId && x.Situacao == SituacaoDoAtendimentoClinico.Finalizado)
+            join ag in Dados.Ler<CDML.Dominio.Recepcao.Agendamento>() on at.AgendamentoId equals ag.Id
+            join p in Dados.Ler<ProfissionalDaClinica>() on at.ProfissionalId equals p.Id
+            select new { At = at, ag.Tipo, Profissional = p.Nome }, ct).ConfigureAwait(false);
+        var ids = atendimentos.Select(a => a.At.Id).ToList();
+        var fichas = ids.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<FichaPreenchida>()
+            .Where(f => ids.Contains(f.AtendimentoId) && f.Uso == UsoDoModeloDeFicha.Evolucao), ct).ConfigureAwait(false)).ToDictionary(f => f.AtendimentoId);
+        var adendos = ids.Count == 0 ? Enumerable.Empty<AdendoDaEvolucao>().ToLookup(d => d.AtendimentoId)
+            : (await Dados.ListarAsync(Dados.Ler<AdendoDaEvolucao>().Where(d => ids.Contains(d.AtendimentoId)), ct).ConfigureAwait(false)).ToLookup(d => d.AtendimentoId);
+        return atendimentos.Select(x =>
+        {
+            var ficha = fichas.GetValueOrDefault(x.At.Id);
+            var campos = ficha?.Respostas.Where(r => !string.IsNullOrWhiteSpace(r.Valor)).OrderBy(r => r.Ordem)
+                .Select(r => new CampoDaEvolucao(r.Rotulo, r.Valor!, r.Unidade)).ToList() ?? [];
+            return new EvolucaoAnterior(x.At.Id, x.At.FinalizadoEm ?? x.At.IniciadoEm ?? x.At.CriadoEm, x.At.ProfissionalId, autor(x.Profissional)!,
+                CDML.Dominio.Recepcao.Agendamento.Rotulo(x.Tipo), ficha?.ModeloId, ficha?.ModeloNome, x.At.Queixa, ServicoDoClinico.SinaisEmLinha(x.At), x.At.Evolucao,
+                campos, adendos[x.At.Id].OrderBy(d => d.Em).Select(d => new AdendoNaCopia(d.Em, autor(d.AutorNome)!, d.Texto)).ToList(), eu?.Id == x.At.ProfissionalId);
+        }).ToList();
+    }
+}

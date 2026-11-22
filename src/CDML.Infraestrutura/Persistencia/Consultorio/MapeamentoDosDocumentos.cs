@@ -46,6 +46,8 @@ internal sealed class MapeamentoDoModeloDeTexto : IEntityTypeConfiguration<Model
         b.Property(m => m.Tipo).HasConversion<int>();
         b.Property(m => m.Nome).HasMaxLength(ModeloDeTexto.NomeMaximo).IsRequired();
         b.Property(m => m.Texto).HasMaxLength(ModeloDeTexto.TextoMaximo).IsRequired();
+        // Modelo da evolução compartilhado com a clínica (dono, 22/11/2026): coluna nova, falso para os que já existem.
+        b.Property(m => m.Compartilhado).HasDefaultValue(false);
         b.HasIndex(m => new { m.ProfissionalId, m.Tipo });
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);

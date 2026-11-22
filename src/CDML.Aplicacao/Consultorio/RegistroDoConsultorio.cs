@@ -1,4 +1,4 @@
-﻿using CDML.Aplicacao.Consultorio.Portas;
+using CDML.Aplicacao.Consultorio.Portas;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -24,6 +24,8 @@ public static class RegistroDoConsultorio
         // O núcleo clínico: alergias e problemas, central de documentos e leituras do prontuário (LGPD). A base de medicamentos é
         // o catálogo inicial até a DCB da ANVISA entrar.
         servicos.AddScoped<IServicoDoClinico, ServicoDoClinico>();
+        // As evoluções anteriores (dono, 22/11/2026): ver, comparar, imprimir, copiar a última e os modelos do médico.
+        servicos.AddScoped<IServicoDasEvolucoes, ServicoDasEvolucoes>();
         servicos.AddScoped<IConsultasDoClinico, ConsultasDoClinico>();
         servicos.AddScoped<IServicoDaSala, ServicoDaSala>();
         servicos.TryAddSingleton<Portas.ICatalogoDeMedicamentos, Portas.CatalogoDeMedicamentosInicial>();

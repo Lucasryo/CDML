@@ -53,4 +53,13 @@ public enum OndeFoiLido
 
     /// <summary>A cópia do prontuário gerada para o paciente (LGPD, art. 18).</summary>
     CopiaDoProntuario = 7,
+
+    /// <summary>As evoluções anteriores do paciente abertas (no atendimento, na ficha) por quem lê o prontuário ou pela recepção.</summary>
+    Evolucoes = 8,
+
+    /// <summary>A impressão das evoluções em A4 (uma, várias ou todas).</summary>
+    ImpressaoDeEvolucoes = 9,
+
+    /// <summary>A última evolução copiada para o atendimento de hoje.</summary>
+    EvolucaoCopiada = 10,
 }

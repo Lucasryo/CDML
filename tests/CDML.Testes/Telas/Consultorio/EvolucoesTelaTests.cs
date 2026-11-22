@@ -1,0 +1,112 @@
+using Bunit;
+using CDML.Dominio.Consultorio;
+using CDML.Web.Contratos;
+using CDML.Web.Telas.Consultorio;
+using CDML.Web.Telas.Consultorio.Evolucoes;
+using CDML.Web.Telas.Consultorio.Modelos;
+using CDML.Web.Telas.Recepcao;
+using FluentAssertions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Telas.Consultorio;
+
+/// <summary>
+/// As evoluções anteriores na tela (dono, 22/11/2026; prévia, dados fictícios): no atendimento, o pop-out grande com anterior e
+/// próxima e a comparação lado a lado com a de hoje, "Copiar a última evolução" (pergunta antes de substituir) e "Usar modelo";
+/// a impressão em A4 (todas, escolhidas); a recepção com "Ver e imprimir evoluções" lendo e imprimindo pela ficha; e o modelo
+/// da evolução em Meus modelos com "Compartilhar com a clínica". A regra é do motor (ConsultorioNoBancoTests.Evolucoes).
+/// </summary>
+public class EvolucoesTelaTests : ContextoDasTelas
+{
+    public EvolucoesTelaTests() => VerComoProfissional();
+
+    private IConsultorioNaTela Consultorio => Services.GetRequiredService<IConsultorioNaTela>();
+
+    private async Task<(Guid AtendimentoId, Guid PacienteId)> AtendimentoAbertoAsync()
+    {
+        var fila = await Consultorio.FilaAsync();
+        var linha = fila.Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
+        var r = await Consultorio.IniciarAsync(linha.AgendamentoId);
+        r.Ok.Should().BeTrue(r.Mensagem);
+        return (r.Id!.Value, linha.PacienteId);
+    }
+
+    [Fact]
+    public async Task No_atendimento_abre_as_anteriores_navega_e_compara_lado_a_lado_com_a_de_hoje()
+    {
+        var (id, paciente) = await AtendimentoAbertoAsync();
+        var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
+        Esperar(t, () => t.FindAll("[data-ferramentas-da-evolucao]").Count == 1);
+        NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Hoje: dor lombar melhor."));
+        NaFila(t, () => t.Find("[data-acao=evolucoes-anteriores]").Click());
+        Esperar(t, () => t.FindAll("[data-evolucao-anterior]").Count == 1);
+        t.Find("[data-posicao]").TextContent.Should().StartWith("1 de 3");
+        NaFila(t, () => t.Find("[data-acao=evolucao-anterior]").Click());
+        t.Find("[data-posicao]").TextContent.Should().StartWith("2 de 3");
+        NaFila(t, () => t.Find("[data-acao=comparar]").Click());
+        t.FindAll(".evolucoes-lado-a-lado [data-evolucao-anterior]").Should().ContainSingle();
+        t.Find("[data-evolucao-de-hoje]").TextContent.Should().Contain("Hoje: dor lombar melhor.");
+        t.Find("[data-acao=imprimir-esta]").GetAttribute("href").Should().Be($"pacientes/{paciente}/evolucoes/imprimir?ids={t.Find("[data-evolucao-anterior]").GetAttribute("data-evolucao-anterior")}");
+        t.Find("[data-acao=imprimir-todas]").GetAttribute("target").Should().Be("_blank", "a impressão abre ao lado; o atendimento continua");
+    }
+
+    [Fact]
+    public async Task Copiar_a_ultima_pergunta_antes_de_substituir_e_traz_o_texto_editavel()
+    {
+        var perguntas = ResponderSimATudo();
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
+        Esperar(t, () => t.FindAll("[data-acao=copiar-ultima]").Count == 1);
+        NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Rascunho de hoje"));
+        NaFila(t, () => t.Find("[data-acao=copiar-ultima]").Click());
+        Esperar(t, () => t.FindAll("[data-aviso-da-copia]").Count == 1);
+        perguntas.Should().ContainSingle(p => p == "Substituir a evolução de hoje?");
+        t.Find("[data-campo-evolucao]").GetAttribute("value").Should().StartWith("Exame físico sem alterações relevantes");
+        t.Find("[data-aviso-da-copia]").TextContent.Should().Contain("Confira e ajuste");
+        t.FindAll("[data-usar-modelo]").Should().ContainSingle("os modelos do médico, da clínica e da especialidade");
+    }
+
+    [Fact]
+    public async Task A_impressao_mostra_as_folhas_de_todas_ou_das_escolhidas_e_registra_ao_imprimir()
+    {
+        var (_, paciente) = await AtendimentoAbertoAsync();
+        var t = RenderComponent<ImpressaoDasEvolucoes>(p => p.Add(x => x.PacienteId, paciente));
+        Esperar(t, () => t.FindAll("[data-folha-evolucao]").Count == 3);
+        NaFila(t, () => t.FindAll("[role=radio], [data-escolha-evolucoes] button").First(b => b.TextContent.Trim() == "Escolher").Click());
+        Esperar(t, () => t.FindAll("[data-escolher]").Count == 3);
+        t.FindAll("[data-folha-evolucao]").Should().BeEmpty("nada escolhido, nada na folha");
+        NaFila(t, () => t.FindAll("[data-escolher]")[0].Click());
+        t.FindAll("[data-folha-evolucao]").Should().ContainSingle();
+        NaFila(t, () => t.Find("[data-acao=imprimir-evolucoes]").Click());
+        Esperar(t, () => t.FindAll("[data-gerada-por]").Count == 1);
+        t.Find("[data-gerada-por]").TextContent.Should().Contain("uma evolução");
+    }
+
+    [Fact]
+    public async Task A_recepcao_com_a_permissao_le_e_imprime_pela_ficha_sem_editar()
+    {
+        var (_, paciente) = await AtendimentoAbertoAsync();
+        Services.GetRequiredService<CDML.Web.Previa.VerComoNaPrevia>().Escolher(CDML.Web.Previa.UsuarioDaPrevia.IdFixo, "recepcao").Should().BeTrue();
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"pacientes/{paciente}?aba=evolucoes");
+        var t = RenderComponent<FichaCompleta>(p => p.Add(x => x.Id, paciente));
+        Esperar(t, () => t.FindAll("[data-evolucoes-da-ficha] [data-evolucao]").Count == 3);
+        t.Find("[data-acao=imprimir-evolucoes-da-ficha]").GetAttribute("href").Should().Be($"pacientes/{paciente}/evolucoes/imprimir");
+        NaFila(t, () => t.FindAll("[data-evolucoes-da-ficha] [data-evolucao]")[1].Click());
+        Esperar(t, () => t.FindAll("[data-evolucao-anterior]").Count == 1);
+        t.FindAll("[data-acao=comparar], [data-campo-evolucao], [data-acao=copiar-ultima]").Should().BeEmpty("a recepção só lê e imprime");
+        t.Find("[data-posicao]").TextContent.Should().StartWith("2 de 3", "abre na evolução clicada");
+    }
+
+    [Fact]
+    public void Meus_modelos_tem_o_modelo_da_evolucao_e_o_compartilhar()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("consultorio/modelos?aba=textos");
+        var t = RenderComponent<MeusModelos>();
+        Esperar(t, () => t.FindAll("[data-grupo-texto=ModeloDaEvolucao]").Count == 1);
+        t.Find("[data-grupo-texto=ModeloDaEvolucao]").TextContent.Should().Contain("Consulta de rotina").And.NotContain("Retorno de hipertensão", "o do colega não é meu");
+        NaFila(t, () => t.Find("[data-acao=novo-texto]").Click());
+        NaFila(t, () => t.Find("#mt-tipo").Change(nameof(TipoDeModeloDeTexto.ModeloDaEvolucao)));
+        t.FindAll("[data-compartilhar]").Should().ContainSingle();
+    }
+}

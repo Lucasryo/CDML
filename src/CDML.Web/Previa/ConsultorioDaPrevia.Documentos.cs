@@ -16,6 +16,9 @@ public sealed partial class ConsultorioDaPrevia
 {
     /// <summary>A profissional ligada à pessoa da prévia (Dra. Lívia Moraes) e um colega da mesma especialidade.</summary>
     internal static readonly Guid ProfissionalDaPrevia = new("5e0c1d2a-7b3f-4c11-9a62-0b7e1f3a8d41");
+
+    /// <summary>O nome do colega da prévia que compartilhou um modelo da evolução com a clínica (fictício).</summary>
+    internal const string NomeDoColegaDaPrevia = "Dr. Caio Bittencourt";
     private static readonly Guid ColegaDaPrevia = new("a3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
     private const string EspecialidadeDaPrevia = "Clínica geral";
 
@@ -89,6 +92,11 @@ public sealed partial class ConsultorioDaPrevia
             ModeloDeTexto.Criar(ProfissionalDaPrevia, TipoDeModeloDeTexto.FraseDaEvolucao, null, "Exame físico sem alterações.", agora),
             ModeloDeTexto.Criar(ProfissionalDaPrevia, TipoDeModeloDeTexto.FraseDaEvolucao, "Sinais de alarme", "Orientado sobre sinais de alarme; retorno antes se piorar.", agora),
             ModeloDeTexto.Criar(ProfissionalDaPrevia, TipoDeModeloDeTexto.FraseDaEvolucao, "Retorno 30 dias", "Retorno em 30 dias com os exames.", agora),
+            // Os modelos da evolução (dono, 22/11/2026): um da própria médica e um do colega, compartilhado com a clínica.
+            ModeloDeTexto.Criar(ProfissionalDaPrevia, TipoDeModeloDeTexto.ModeloDaEvolucao, "Consulta de rotina",
+                "Queixa: ___\nExame físico: ___\nPA: ___ mmHg · FC: ___ bpm\nConduta: ___\nRetorno: ___", agora),
+            Compartilhado(ModeloDeTexto.Criar(ColegaDaPrevia, TipoDeModeloDeTexto.ModeloDaEvolucao, "Retorno de hipertensão",
+                "Em uso de: ___\nAdesão ao tratamento: ___\nPA hoje: ___ mmHg\nExames trazidos: ___\nConduta: manter / ajustar ___", agora), agora),
         })
         {
             Textos[t.Id] = t;
@@ -142,7 +150,8 @@ public sealed partial class ConsultorioDaPrevia
                 .ToList();
 
         private List<ModeloDeTextoNaTela> TextosAtivos() =>
-            banco.Textos.Values.Where(t => t.Ativo).OrderBy(t => t.Tipo).ThenBy(t => t.Nome).Select(t => new ModeloDeTextoNaTela(t.Id, t.Tipo, t.Nome, t.Texto)).ToList();
+            banco.Textos.Values.Where(t => t.Ativo && t.ProfissionalId == ProfissionalDaPrevia).OrderBy(t => t.Tipo).ThenBy(t => t.Nome)
+                .Select(t => new ModeloDeTextoNaTela(t.Id, t.Tipo, t.Nome, t.Texto, t.Compartilhado)).ToList();
 
         private List<CidFavoritoNaTela> CidsDela() =>
             banco.Cids.Values.OrderBy(c => c.Cid, StringComparer.Ordinal).Select(c => new CidFavoritoNaTela(c.Id, c.Cid, c.Descricao)).ToList();
@@ -262,10 +271,12 @@ public sealed partial class ConsultorioDaPrevia
             if (modeloId is { } id && banco.Textos.TryGetValue(id, out var m))
             {
                 m.Alterar(modelo.Nome, modelo.Texto, relogio.Agora);
+                m.Compartilhar(modelo.Compartilhado, relogio.Agora);
                 return ResultadoDaAcao.Feito("Modelo salvo", m.Id);
             }
 
             var novo = ModeloDeTexto.Criar(ProfissionalDaPrevia, modelo.Tipo, modelo.Nome, modelo.Texto, relogio.Agora);
+            novo.Compartilhar(modelo.Compartilhado, relogio.Agora);
             banco.Textos[novo.Id] = novo;
             return ResultadoDaAcao.Feito(novo.Tipo == TipoDeModeloDeTexto.FraseDaEvolucao ? "Frase salva" : "Modelo salvo", novo.Id);
         });
@@ -304,5 +315,11 @@ public sealed partial class ConsultorioDaPrevia
         private static ResultadoDaAcao Recusa(RegraVioladaException e) => e.Campo is { Length: > 0 } c
             ? ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { [char.ToUpperInvariant(c[0]) + c[1..]] = e.Message })
             : ResultadoDaAcao.Recusado(e.Message);
+    }
+
+    private static ModeloDeTexto Compartilhado(ModeloDeTexto m, DateTimeOffset agora)
+    {
+        m.Compartilhar(true, agora);
+        return m;
     }
 }

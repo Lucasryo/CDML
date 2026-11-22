@@ -27,6 +27,16 @@ public static class PermissoesDoConsultorio
         Descricao = "Enviar um arquivo para a ficha do paciente (resultado de exame, laudo, documento). Quem só anexa não abre os arquivos: abrir é do prontuário.")]
     public const string Anexar = "Consultorio.Anexar";
 
+    /// <summary>
+    /// Ver e imprimir as evoluções do paciente sem ser profissional (decisão do dono, 22/11/2026, ciente do sigilo): a recepção
+    /// abre a aba Evoluções da ficha e imprime em A4. Só ler e imprimir: nada clínico se edita, ninguém assina como médico. Toda
+    /// abertura e impressão vai para "Quem leu o prontuário" (quem, quando, o quê). Nasce na Recepção; o Gerente recebe sozinho
+    /// (toda permissão de operação) e o Master também. A clínica tira no perfil quando quiser.
+    /// </summary>
+    [Permissao("Ficha do paciente", "ver e imprimir evoluções", PerfisDePartida = PerfilDePartida.Recepcao,
+        Descricao = "Abrir a aba Evoluções da ficha e imprimir as evoluções em A4, sem editar nada. Cada abertura e impressão fica em Quem leu o prontuário.")]
+    public const string VerEImprimirEvolucoes = "Consultorio.VerEImprimirEvolucoes";
+
     /// <summary>LGPD: ler o registro de quem leu o prontuário (quem, quando, o quê). Da gestão; não dá leitura do prontuário.</summary>
     [Permissao("Consultório", "ver quem leu o prontuário", PerfisDePartida = PerfilDePartida.Gerente,
         Descricao = "Ver o registro de quem abriu o prontuário dos pacientes (atendimento, histórico, documento, anexo), com usuário e hora. Não mostra o conteúdo clínico.")]

@@ -94,6 +94,7 @@ public static class RegistroDasTelas
         Ligar<IImportacaoNaTela, Ligacoes.ImportacaoSobreOMotor>(servicos);
         Ligar<IDocumentosNaTela, Ligacoes.DocumentosSobreOMotor>(servicos);
         Ligar<IClinicoNaTela, Ligacoes.ClinicoSobreOMotor>(servicos);
+        Ligar<CDML.Web.Telas.Consultorio.Evolucoes.IEvolucoesNaTela, Ligacoes.EvolucoesSobreOMotor>(servicos);
         Ligar<ISalaNaTela, Ligacoes.SalaSobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
@@ -220,6 +221,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<IDocumentosNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Documentacao(sp));
         servicos.AddSingleton<ClinicoDaPrevia>();
         servicos.AddScoped<IClinicoNaTela>(sp => sp.GetRequiredService<ClinicoDaPrevia>().Servico(sp));
+        servicos.AddSingleton<EvolucoesDaPrevia>();
+        servicos.AddScoped<CDML.Web.Telas.Consultorio.Evolucoes.IEvolucoesNaTela>(sp => sp.GetRequiredService<EvolucoesDaPrevia>().Servico(sp));
         servicos.AddSingleton<SalaDaPrevia>();
         servicos.AddScoped<ISalaNaTela>(sp => sp.GetRequiredService<SalaDaPrevia>().Servico(sp));
         return servicos;

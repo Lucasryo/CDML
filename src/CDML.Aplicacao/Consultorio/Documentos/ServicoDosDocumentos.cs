@@ -168,11 +168,23 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
             {
                 var m = await MeuAsync(Dados.Consultar<ModeloDeTexto>().Where(x => x.Id == id), x => x.ProfissionalId, eu.Id, ct).ConfigureAwait(false);
                 m.Alterar(modelo.Nome, modelo.Texto, Agora);
+                m.Compartilhar(modelo.Compartilhado, Agora);
+                if (m.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao)
+                {
+                    Auditar("consultorio.modelo-da-evolucao", nameof(ModeloDeTexto), m.Id, $"Modelo da evolução \"{m.Nome}\" alterado{(m.Compartilhado ? "; compartilhado com a clínica" : string.Empty)}");
+                }
+
                 await Dados.SalvarAsync(ct).ConfigureAwait(false);
                 return m.Id;
             }
 
             var novo = ModeloDeTexto.Criar(eu.Id, modelo.Tipo, modelo.Nome, modelo.Texto, Agora);
+            novo.Compartilhar(modelo.Compartilhado, Agora);
+            if (novo.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao)
+            {
+                Auditar("consultorio.modelo-da-evolucao", nameof(ModeloDeTexto), novo.Id, $"Modelo da evolução \"{novo.Nome}\" criado{(novo.Compartilhado ? "; compartilhado com a clínica" : string.Empty)}");
+            }
+
             Dados.Adicionar(novo);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return novo.Id;
@@ -263,6 +275,7 @@ public static class RotulosDosDocumentos
         TipoDeModeloDeTexto.Laudo => "Laudo",
         TipoDeModeloDeTexto.Encaminhamento => "Encaminhamento",
         TipoDeModeloDeTexto.TermoDeConsentimento => "Termo de consentimento",
+        TipoDeModeloDeTexto.ModeloDaEvolucao => "Modelo da evolução",
         _ => "Frase da evolução",
     };
 

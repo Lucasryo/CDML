@@ -8,6 +8,7 @@
 @inject Dialogos Dialogos
 @inject NavigationManager Nav
 @inject ILogger<MeusModelos> Log
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* Os modelos do médico num lugar só: fichas de anamnese e de evolução (campos texto, sim/não e número; só dele ou de toda a
    especialidade), textos prontos (laudo, encaminhamento, termo de consentimento e frases da evolução) e CIDs favoritos.
    A aba fica no endereço (?aba=). Arquivar tira da lista e não muda o que já foi preenchido. *@
@@ -74,6 +75,9 @@ else
         public string Tipo { get; set; } = nameof(TipoDeModeloDeTexto.Laudo);
         public string? Nome { get; set; }
         public string? Texto { get; set; }
+
+        /// <summary>Só no modelo da evolução: os outros profissionais o veem em "Usar modelo" (dono, 22/11/2026).</summary>
+        public bool Compartilhado { get; set; }
     }
 
     private static readonly string[] Ids = ["fichas", "textos", "cids"];
@@ -81,8 +85,12 @@ else
     private static readonly IReadOnlyList<Opcao> TiposDeCampo =
         Enum.GetValues<TipoDeCampo>().Select(t => new Opcao(t.ToString(), RotulosDosDocumentos.Rotulo(t))).ToList();
 
-    private static readonly IReadOnlyList<Opcao> TiposDeTexto =
-        Enum.GetValues<TipoDeModeloDeTexto>().Select(t => new Opcao(t.ToString(), RotulosDosDocumentos.Rotulo(t))).ToList();
+    /// <summary>Os tipos de texto pronto; o modelo da evolução some com o recurso "Modelos da evolução do médico" desligado.</summary>
+    private IReadOnlyList<Opcao> TiposDeTexto =>
+        Enum.GetValues<TipoDeModeloDeTexto>().Where(t => _modelosDaEvolucao || t != TipoDeModeloDeTexto.ModeloDaEvolucao)
+            .Select(t => new Opcao(t.ToString(), RotulosDosDocumentos.Rotulo(t))).ToList();
+
+    private bool _modelosDaEvolucao = true;
 
     private ModelosDoProfissional? _m;
     private bool _carregando = true, _falhou;
@@ -98,7 +106,12 @@ else
         new("fichas", "Fichas", m.Fichas.Count), new("textos", "Textos prontos", m.Textos.Count), new("cids", "CIDs favoritos", m.Cids.Count),
     ];
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        try { _modelosDaEvolucao = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.ModelosDoMedico); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Meus modelos: recurso dos modelos da evolução não lido"); }
+        await CarregarAsync();
+    }
 
     private async Task CarregarAsync()
     {
@@ -243,9 +256,15 @@ else
                     <CampoSelecao Rotulo="Para" Id="mt-tipo" Opcoes="TiposDeTexto" @bind-Valor="t.Tipo" Classe="larg-campo-medio" Atributos="@(t.Id is null ? null : new Dictionary<string, object> { ["disabled"] = true })" />
                     <CampoTexto Rotulo="Nome" Id="mt-nome" @bind-Valor="t.Nome" Opcional="@(t.Tipo == nameof(TipoDeModeloDeTexto.FraseDaEvolucao))" Exemplo="Infiltração no joelho" Erro="@_rTexto?.Erro("Nome")" />
                 </div>
-                <Campo Rotulo="Texto" Id="mt-texto" Erro="@_rTexto?.Erro("Texto")">
+                <Campo Rotulo="Texto" Id="mt-texto" Erro="@_rTexto?.Erro("Texto")"
+                       Dica="@(t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao) ? "O texto inteiro da evolução, com os campos a preencher (ex.: PA: ___ mmHg)." : null)">
                     <textarea class="entrada atendimento-texto" id="mt-texto" rows="6" value="@t.Texto" @oninput="e => t.Texto = e.Value?.ToString()"></textarea>
                 </Campo>
+                @if (t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao))
+                {
+                    <Interruptor Rotulo="Compartilhar com a clínica" Valor="t.Compartilhado" ValorChanged="v => t.Compartilhado = v" data-compartilhar />
+                    <p class="t-12 suave">Compartilhado, os outros profissionais o veem em "Usar modelo", depois dos deles. Só você edita.</p>
+                }
                 <div class="linha g-8">
                     <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…" data-acao="salvar-texto">Salvar</Botao>
                     <Botao Tipo="texto" OnClick="() => _texto = null">Cancelar</Botao>
@@ -269,7 +288,8 @@ else
                                 <div class="ficha-lista__linha doc-v8__linha-modelo">
                                     <Celula Sub="@Encurtar(x.Texto)">@x.Nome</Celula>
                                     <span class="cresce"></span>
-                                    <Botao Tipo="texto" Compacto="true" OnClick="() => { _rTexto = null; _texto = new FormularioDoTexto { Id = x.Id, Tipo = x.Tipo.ToString(), Nome = x.Nome, Texto = x.Texto }; }">Editar</Botao>
+                                    @if (x.Compartilhado) {<Selo Texto="Compartilhado" Tipo="info" />}
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => { _rTexto = null; _texto = new FormularioDoTexto { Id = x.Id, Tipo = x.Tipo.ToString(), Nome = x.Nome, Texto = x.Texto, Compartilhado = x.Compartilhado }; }" data-acao="editar-texto">Editar</Botao>
                                     <Botao Tipo="texto" Compacto="true" OnClick="() => ArquivarTextoAsync(x)" data-acao="arquivar-texto">Arquivar</Botao>
                                 </div>
                             </li>
@@ -286,7 +306,7 @@ else
     {
         if (_texto is not { } t) return;
         var tipo = Enum.TryParse<TipoDeModeloDeTexto>(t.Tipo, out var x) ? x : TipoDeModeloDeTexto.Laudo;
-        _rTexto = await Servico.SalvarTextoAsync(t.Id, new ModeloDeTextoInformado(tipo, t.Nome, t.Texto));
+        _rTexto = await Servico.SalvarTextoAsync(t.Id, new ModeloDeTextoInformado(tipo, t.Nome, t.Texto, tipo == TipoDeModeloDeTexto.ModeloDaEvolucao && t.Compartilhado));
         if (!_rTexto.Ok) { if (_rTexto.Erros.Count == 0) Notificacoes.Erro(_rTexto.Mensagem); return; }
         Notificacoes.Sucesso(_rTexto.Mensagem);
         _texto = null;

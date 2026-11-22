@@ -24,6 +24,8 @@ public static class CatalogoDeRecursos
 {
     public const string PortalDoPaciente = "portal-do-paciente";
     public const string MarcarPeloPortal = "marcar-pelo-portal";
+    public const string CopiarUltimaEvolucao = "copiar-ultima-evolucao";
+    public const string ModelosDoMedico = "modelos-do-medico";
     public const string PedidoPeloPortal = "pedido-pelo-portal";
     public const string PixNoPortal = "pix-no-portal";
     public const string RecadosInternos = "recados-internos";
@@ -92,6 +94,10 @@ public static class CatalogoDeRecursos
         new(PixNoPortal, "PIX no portal", "O paciente paga as contas em aberto com PIX pelo portal.", "Portal", "Portal › Pagar"),
         new(RecadosInternos, "Recados internos", "Recados da equipe para a equipe, com aviso de quem leu.", "Equipe", "Início › Recados"),
         new(DocumentoSemAtendimento, "Documento sem atendimento", "Emitir receita, atestado ou pedido para um paciente sem abrir um atendimento.", "Consultório", "Consultório › Documentos › Novo documento"),
+        new(CopiarUltimaEvolucao, "Copiar a última evolução", "No atendimento, traz o texto e os campos da última evolução finalizada do paciente para editar.",
+            "Consultório", "Consultório › Atendimento › Copiar a última evolução"),
+        new(ModelosDoMedico, "Modelos da evolução do médico", "O médico cria os próprios modelos de evolução e pode compartilhar com a clínica; no atendimento, \"Usar modelo\" lista os dele, os da clínica e os da especialidade.",
+            "Consultório", "Consultório › Meus modelos · Atendimento › Usar modelo"),
         new(BuscaDePacientesNoComando, "Busca de pacientes no Ctrl K",
             "Ao digitar no Ctrl K, a busca traz pacientes pelo nome, CPF ou telefone, além das telas.", "Equipe", "Ctrl K, em todas as telas"),
         new(LeituraDoBoleto, "Leitura do boleto",
