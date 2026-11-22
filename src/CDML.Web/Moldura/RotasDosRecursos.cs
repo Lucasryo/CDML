@@ -60,7 +60,7 @@ public static class RotasDosRecursos
         ("configuracao/integracoes", CatalogoDeRecursos.Integracoes),
         ("configuracao/importar", CatalogoDeRecursos.ImportarPlanilhas),
         ("configuracao/exportar", CatalogoDeRecursos.ExportarOsDados),
-        ("recepcao/crm", CatalogoDeRecursos.Crm),
+        ("recepcao/crm", CatalogoDeRecursos.Retencao),   // redireciona para Pacientes para voltar (22/11/2026)
         ("recepcao/rodada", CatalogoDeRecursos.Crm),
         ("recepcao/conversas", CatalogoDeRecursos.Crm),
         ("treinamento", CatalogoDeRecursos.Treinamento),

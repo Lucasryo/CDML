@@ -12,7 +12,14 @@
 @inject Dialogos Dialogos
 @inject ILogger<Retencao> Log
 @inject NavigationManager Nav
-@* Retenção (v6): quem não volta há tempo, pelas regras que a clínica cadastrou, e o convite para voltar. Título com "?", os
+@inject ICrmNaTela Crm
+@using CDML.Aplicacao.Crm
+@using CDML.Web.Telas.Recepcao.Crm
+@* Pacientes para voltar (dono, 22/11/2026: "unificar tudo em 1 só"): a antiga Retenção, agora a ÚNICA tela de quem está há X dias sem
+   voltar; o CRM saiu do menu (/recepcao/crm redireciona para cá). O X é a regra da clínica (Configurar › Regras, com trilha; a
+   padrão é 90 dias). A confirmação de consulta é da Rodada do dia; a conversa, das Conversas; a linha do tempo do CRM aparece no
+   detalhe e na ficha. Docs: docs/decisoes/pacientes-para-voltar.md.
+   Retenção (v6): quem não volta há tempo, pelas regras que a clínica cadastrou, e o convite para voltar. Título com "?", os
    números do topo, as abas (Lista · Resultado), a lista da regra escolhida na largura toda, com a ação do dia na linha, e o detalhe do paciente no pop-out
    grande (dados em duas colunas, ações no rodapé, a principal à direita). A
    recepção trabalha a lista (convida um por vez, liga e registra, dispensa, tira quem pediu); a gerência convida em lote,
@@ -23,8 +30,8 @@
    de filtros (estado, WhatsApp, profissional, especialidade e o nome) vai para a consulta (FiltroDaRetencao) e para o endereço;
    10 por página, layout fixo. *@
 
-<PageTitle>Retenção · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Retenção" Serve="Os pacientes que não voltam há tempo, pelas regras da clínica (sem voltar há X dias, sem fazer um tipo de atendimento há X dias), para convidar pelo WhatsApp ou ligar. Quem tem retorno devido em aberto fica em Recados e pendências › Retornos. A resposta “Quero agendar” aparece aqui.">
+<PageTitle>Pacientes para voltar · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Pacientes para voltar" Serve="Quem está há X dias sem voltar, pela regra da clínica (a padrão é 90 dias), para convidar pelo WhatsApp, ligar ou marcar direto na agenda. Quem pediu para parar ou não consentiu não recebe convite. Retorno devido em aberto fica em Recados e pendências › Retornos; a confirmação de consulta, na Rodada do dia.">
     <Acoes>
         @if (Usuario.Pode(R.Configurar))
         {
@@ -47,7 +54,7 @@
     var carregando = _painel.Estado == EstadoDaLeitura.Carregando && p is null;
     var res = _resultado.Dado;
 }
-<FaixaDeIndicadores Rotulo="Retenção em números">
+<FaixaDeIndicadores Rotulo="Pacientes para voltar em números">
     <Indicador Rotulo="Para convidar" Indice="0" Apoio="@(p?.Regra is { } rg ? $"em \"{rg.Nome}\"" : "na regra escolhida")" data-numero="para-convidar">
         @if (carregando) {<Esqueleto Tamanho="valor" />} else {<span data-conta>@(p?.ParaConvidarNaRegra ?? 0)</span>}
     </Indicador>
@@ -211,6 +218,16 @@ else
 
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
 
+    /// <summary>Vindo da ficha ("Ver em Pacientes para voltar"): abre o detalhe do paciente na regra dele.</summary>
+    [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacienteNaUrl { get; set; }
+
+    /// <summary>O X padrão (dono, 22/11/2026): sem voltar há 90 dias. Vira uma regra comum, que a gerência muda com trilha.</summary>
+    public const int DiasDaRegraPadrao = 90;
+
+    private ResultadoDaAcao? _rPadrao;
+    private ContatoDetalhado? _historico;
+    private Guid? _historicoLido;
+
     private readonly Leitura<PainelDaRetencao> _painel = new();
     private readonly Leitura<ResultadoDaRetencao> _resultado = new();
     private string _aba = "lista";
@@ -274,7 +291,38 @@ else
         catch (Exception ex) { Log.LogWarning(ex, "Retenção: especialidades não lidas"); }
 #pragma warning restore CA1031
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, Definicoes());
-        await Task.WhenAll(CarregarAsync(), CarregarResultadoAsync());
+        // Uma leitura por vez no mesmo DbContext (licoes.md): a lista, depois o resultado.
+        await CarregarAsync();
+        await CarregarResultadoAsync();
+        if (PacienteNaUrl is { } pid && _painel.Dado?.Pacientes.Any(x => x.PacienteId == pid) == true) await EscolherAsync(_painel.Dado.Pacientes.First(x => x.PacienteId == pid));
+    }
+
+    private async Task EscolherAsync(PacienteDaRetencaoNaTela? x)
+    {
+        _escolhido = x?.PacienteId;
+        _rConvite = null;
+        if (x is not null) await LerHistoricoAsync(x.PacienteId);
+    }
+
+    private async Task LerHistoricoAsync(Guid pacienteId)
+    {
+        if (!Usuario.Pode(PermissoesDoCrm.Ver)) return;
+        _historico = null;
+        _historicoLido = null;
+        try { _historico = await Crm.DoPacienteAsync(pacienteId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogInformation(ex, "Pacientes para voltar: histórico não lido"); }
+        _historicoLido = pacienteId;
+    }
+
+    private async Task CriarRegraPadraoAsync()
+    {
+        var hoje = Relogio.Hoje;
+        _rPadrao = await Servico.SalvarRegraAsync(null, new DadosDaRegraDeRetencao($"Sem voltar há {DiasDaRegraPadrao} dias", TipoDaRegraDeRetencao.SemVoltar, DiasDaRegraPadrao,
+            null, null, null, null, null, PagamentoNaRetencao.Qualquer, null, ModeloDaRetencao.ConviteDeRetorno, DiasDaRegraPadrao, 30, hoje, null));
+        if (!_rPadrao.Ok) return;
+        Notificacoes.Sucesso(_rPadrao.Mensagem);
+        _regra = _rPadrao.Id;
+        await CarregarAsync();
     }
 
     private async Task CarregarAsync()
@@ -308,6 +356,7 @@ else
         return
         [
             new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.EstadosNaRetencao, Principal: true),
+            new(FiltrosNaTela.SemVoltar, "Sem voltar há", FiltrosNaTela.FaixasSemVoltar, Principal: true),
             new(FiltrosNaTela.WhatsApp, "WhatsApp", FiltrosNaTela.CanaisDoConvite, Principal: true),
             new(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.ProfissionaisDaRetencao(profissionais)),
             new(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(_especialidades), Varios: false),
@@ -338,9 +387,14 @@ else
         var vigentes = p.Regras.Where(r => r.Vigente).ToList();
         if (vigentes.Count == 0 && p.Regra is null)
         {
-            <EstadoVazio Titulo="Nenhuma regra de retenção ativa" Texto="A clínica cadastra as regras (por exemplo: sem voltar há 1 ano; eletrocardiograma anual a partir dos 40) em Configurar › Regras de retenção. Quem pode configurar é a gerência.">
-                <Acoes>@if (Usuario.Pode(R.Configurar)) {<Botao Tipo="principal" Icone="mais" OnClick="NovaRegraAsync" data-acao="nova-regra">Nova regra</Botao>}</Acoes>
+            <EstadoVazio Titulo="Nenhuma regra ativa" Texto="@(Usuario.Pode(R.Configurar) ? $"Comece pela padrão: paciente sem voltar há {DiasDaRegraPadrao} dias. Dá para mudar os dias depois, em Configurar › Regras; cada mudança fica na trilha." : "Quem configura as regras é a gerência (por exemplo: sem voltar há 90 dias).")">
+                <Acoes>@if (Usuario.Pode(R.Configurar))
+                {
+                    <Botao OnClick="NovaRegraAsync" data-acao="nova-regra">Outra regra</Botao>
+                    <Botao Tipo="principal" Icone="check" OnClick="CriarRegraPadraoAsync" RotuloAoGravar="Criando…" data-acao="regra-padrao">@($"Usar {DiasDaRegraPadrao} dias")</Botao>
+                }</Acoes>
             </EstadoVazio>
+            @if (_rPadrao is { Ok: false } rpd) {<Aviso Tipo="erro" data-recusa>@rpd.Mensagem</Aviso>}
             return;
         }
 
@@ -372,11 +426,11 @@ else
         }
         <TabelaExtrato TItem="PacienteDaRetencaoNaTela" Itens="itens" Chave="x => x.PacienteId" Legenda="@($"Pacientes na regra {p.Regra?.Nome}")" RotuloDoDetalhe="Paciente escolhido"
                        TituloDoDetalhe="x => x.Paciente" DetalheGrande="true" Resolvido="_resolvido" AtributosDaLinha="AtributosDa" Contexto="p.RegraId"
-                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(x => x.PacienteId == e) : null)" SelecionadoChanged="x => { _escolhido = x?.PacienteId; _rConvite = null; }">
-            <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col" class="num">Último</th><th scope="col">WhatsApp</th><th scope="col">Situação</th><th scope="col" class="acao-na-linha"><span class="so-leitor">Próxima ação</span></th></Cabecalho>
+                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(x => x.PacienteId == e) : null)" SelecionadoChanged="EscolherAsync">
+            <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col" class="num">Última consulta</th><th scope="col">WhatsApp</th><th scope="col">O que já foi feito</th><th scope="col" class="acao-na-linha"><span class="so-leitor">Próxima ação</span></th></Cabecalho>
             <Linha Context="x">
                 <td class="col-folga"><Celula Sub="@SubDoPaciente(x)"><span class="forte">@x.Paciente</span></Celula></td>
-                <td class="num"><Celula Sub="@($"há {x.DiasSem} dias")">@Formato.Data(x.UltimoAtendimento)</Celula></td>
+                <td class="num"><Celula Sub="@($"há {x.DiasSem} dias · {x.UltimoCom}")">@Formato.Data(x.UltimoAtendimento)</Celula></td>
                 <td>@{ var cn = SeloDoCanal(x.Canal); }<Selo Texto="@cn.Texto" Tipo="@cn.Tom" /></td>
                 <td>@{ var s = SeloDoEstado(x); }<span class="linha g-8"><Selo Texto="@s.Texto" Tipo="@s.Tom" />@if (PassosDo(x) is { } ps) {<Passos Feitos="ps" Total="4" />}</span></td>
                 @* A ação do dia na linha, 1 clique (UX CDML): a mesma principal do rodapé, sem abrir a janela. *@
@@ -431,6 +485,23 @@ else
         }
         @if (x.Estado == EstadoNaRetencao.QuerAgendar) {<Aviso Tipo="atencao" data-quer-agendar>Respondeu "Quero agendar". Ligue e marque na agenda.</Aviso>}
         @if (_rConvite is { Ok: false } rc) {<Aviso Tipo="erro" data-recusa>@rc.Mensagem</Aviso>}
+        @* A linha do tempo do CRM (uma fonte só: a mesma da ficha), lida quando o detalhe abre. *@
+        @if (Usuario.Pode(PermissoesDoCrm.Ver))
+        {
+            <h3 class="t-14 forte">Histórico de contato</h3>
+            @if (_historico is { } h && h.Contato.PacienteId == x.PacienteId)
+            {
+                <ContatoDoCrmNaTela C="h" PodeOperar="@Usuario.Pode(PermissoesDoCrm.Operar)" OnMudou="() => LerHistoricoAsync(x.PacienteId)" />
+            }
+            else if (_historicoLido == x.PacienteId)
+            {
+                <p class="t-12 suave" data-sem-historico>Nenhum contato registrado ainda.</p>
+            }
+            else
+            {
+                <div data-estado="carregando"><Esqueleto Tamanho="longo" /></div>
+            }
+        }
         </div>
         </div>
     };
@@ -476,7 +547,7 @@ else
         if (!x.AceitaConvites) acoes.Add(new AcaoDoMenu("Registrar aceite…", () => { Abrir(x, "aceite"); return Task.CompletedTask; }, Chave: "aceite"));
         // CRM de relacionamento (dono, 21/11/2026): a conversa do paciente na caixa de conversas e a ficha com o CRM.
         acoes.Add(new AcaoDoMenu("Abrir a conversa", () => { Nav.NavigateTo($"recepcao/conversas?paciente={x.PacienteId}"); return Task.CompletedTask; }, Chave: "conversa"));
-        acoes.Add(new AcaoDoMenu("Ver no CRM (ficha)", () => { Nav.NavigateTo($"pacientes/{x.PacienteId}?aba=crm"); return Task.CompletedTask; }, Chave: "crm"));
+        acoes.Add(new AcaoDoMenu("Ver o histórico na ficha", () => { Nav.NavigateTo($"pacientes/{x.PacienteId}?aba=crm"); return Task.CompletedTask; }, Chave: "crm"));
         acoes.Add(new AcaoDoMenu("Dispensar…", () => { Abrir(x, "dispensar"); return Task.CompletedTask; }, Chave: "dispensar"));
         acoes.Add(new AcaoDoMenu("Não receber mais…", () => { Abrir(x, "nao-receber"); return Task.CompletedTask; }, Chave: "nao-receber"));
         return acoes;
