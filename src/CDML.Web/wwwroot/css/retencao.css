@@ -9,6 +9,11 @@
 /* Ao lado da regra, a busca fica na largura mínima da barra, para a contagem caber na mesma linha em 1366. */
 .retencao-ferramentas .barra-filtros__linha .busca { flex-basis: var(--larg-200); }
 .retencao-regra { margin: 0; overflow-wrap: anywhere; }
+/* Celular: a regra numa linha e a barra de filtros embaixo, na largura toda (lado a lado, a busca ficava com "P…" e o
+   "Filtros" caía sozinho numa linha). */
+@media (max-width: 767px) {
+  .retencao-ferramentas { flex-direction: column; align-items: stretch; }
+}
 
 /* O último convite no painel do paciente: fundo cinza claro, sem faixa lateral (proibida, 19/11). */
 .retencao-convite { display: flex; flex-direction: column; gap: var(--esp-4); margin-block: var(--esp-16); padding: var(--esp-8) var(--esp-16);

@@ -356,7 +356,7 @@ else
         return
         [
             new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.EstadosNaRetencao, Principal: true),
-            new(FiltrosNaTela.SemVoltar, "Sem voltar há", FiltrosNaTela.FaixasSemVoltar, Principal: true),
+            new(FiltrosNaTela.SemVoltar, "Sem voltar há", FiltrosNaTela.FaixasSemVoltar), // em "Mais filtros": a regra já diz há quanto tempo
             new(FiltrosNaTela.WhatsApp, "WhatsApp", FiltrosNaTela.CanaisDoConvite, Principal: true),
             new(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.ProfissionaisDaRetencao(profissionais)),
             new(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(_especialidades), Varios: false),
