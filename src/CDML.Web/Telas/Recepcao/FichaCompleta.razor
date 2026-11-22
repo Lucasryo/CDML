@@ -84,6 +84,9 @@ else
             case "atendimentos":
                 @Atendimentos()
                 break;
+            case "evolucoes" when _linhaLigada:
+                <CDML.Web.Telas.Consultorio.Clinico.LinhaDoTempoDoPaciente PacienteId="f.PacienteId" Historico="_historico" Id="ficha-ldt" />
+                break;
             case "evolucoes":
                 @Evolucoes()
                 break;
@@ -149,7 +152,8 @@ else
         {
             new("resumo", "Resumo"),
             new("atendimentos", "Atendimentos", ItensDe(TipoNoHistorico.Atendimento).Count()),
-            new("evolucoes", "Evoluções", Prontuario ? ItensDe(TipoNoHistorico.Evolucao).Count() : null),
+            // A linha do tempo única (dono, 22/11/2026) ocupa o lugar de "Evoluções": um fio só, sem duplicar; o endereço antigo abre nela.
+            _linhaLigada ? new("evolucoes", "Linha do tempo", _historico?.Itens.Count) : new("evolucoes", "Evoluções", Prontuario ? ItensDe(TipoNoHistorico.Evolucao).Count() : null),
             new("arquivos", "Arquivos", _anexos.Count),
         };
         if (VeFinanceiro) abas.Add(new("financeiro", "Financeiro", _financeiro?.Titulos.Count));
@@ -160,6 +164,7 @@ else
     }
 
     private bool _crmLigado;
+    private bool _linhaLigada = true;
 
     private bool CrmNaFicha => _crmLigado && Usuario.Pode(CDML.Aplicacao.Crm.PermissoesDoCrm.Ver);
 
@@ -167,6 +172,8 @@ else
     {
         try { _crmLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.Crm); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Ficha: recurso do CRM não lido"); }
+        try { _linhaLigada = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LinhaDoTempo); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Ficha: recurso da linha do tempo não lido"); }
 
         await CarregarAsync();
     }

@@ -1,0 +1,309 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Web.Telas.Consultorio
+@using CDML.Web.Telas.Consultorio.Documentos
+@inject IConsultorioNaTela Consultorio
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<LinhaDoTempoDoPaciente> Log
+@* A linha do tempo única do paciente (dono, 22/11/2026): um fio cronológico com consultas, evoluções, receitas, atestados, pedidos
+   de exame, arquivos, procedimentos da Sala, avaliações do mapa do corpo e faltas. Fonte única: o histórico do consultório
+   (HistoricoAsync), que já registra a leitura em "Quem leu o prontuário"; o filtro é RegrasDaLinhaDoTempo (Aplicação). Cada item
+   abre no pop-out GRANDE: a consulta e a evolução inteiras (a leitura do atendimento também é registrada), o documento com a folha A4,
+   o arquivo no visor. Quem não lê o prontuário vê só consultas e faltas, sem conteúdo clínico. Mora na ficha (aba Linha do tempo) e no
+   atendimento (pop-out grande pelo "Ver tudo"). *@
+
+<section class="linha-do-tempo pilha g-16" aria-labelledby="@($"{Id}-titulo")" data-linha-do-tempo>
+    <h2 id="@($"{Id}-titulo")" class="so-leitor">Linha do tempo do paciente</h2>
+    @if (_historico is null && _carregando)
+    {
+        <p class="so-leitor" role="status">Lendo a linha do tempo…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+    }
+    else if (_falhou)
+    {
+        <FalhaAoCarregar Titulo="Não consegui ler a linha do tempo" Texto="Nada foi alterado." OnTentarDeNovo="RecarregarAsync" />
+    }
+    else if (DetalheNoLugar && _aberto is { } noLugar)
+    {
+        @* Dentro de um pop-out (o atendimento), o item abre no lugar da lista: um pop-out por vez. *@
+        @* O foco vai para o item aberto: o botão clicado some, e sem foco dentro do pop-out o Esc não chegaria nele. *@
+        <div class="pilha g-16" data-item-aberto="@noLugar.Tipo" tabindex="-1" @ref="_itemNoLugar">
+            <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Icone="esquerda" OnClick="Fechar" data-acao="voltar-a-linha">Voltar à linha do tempo</Botao></div>
+            <div class="pilha g-4"><h3 class="t-16 forte">@noLugar.Titulo</h3><p class="t-12 suave num">@Formato.DataHora(noLugar.Em) · @noLugar.Autor</p></div>
+            @CorpoDoItem()
+            <div class="linha linha--quebra g-8 linha-do-tempo__pe">@PeDoItem()</div>
+        </div>
+    }
+    else if (_historico is { } h)
+    {
+        var itens = RegrasDaLinhaDoTempo.Filtrar(h.Itens, _grupo, _profissional, _periodo, Relogio.Hoje);
+        <div class="linha-do-tempo__filtros" role="group" aria-label="Filtros da linha do tempo" data-filtros-linha>
+            <MenuDeChip Filtro="true" Id="@($"{Id}-tipo")" Rotulo="Tipo" Opcoes="Grupos(h)" Valor="@_grupo?.ToString()" ValorChanged="TrocarGrupo" Vazio="todos" />
+            @if (Profissionais(h) is { Count: > 1 } profs)
+            {
+                <MenuDeChip Filtro="true" Id="@($"{Id}-prof")" Rotulo="Profissional" Opcoes="profs" Valor="@_profissional" ValorChanged="v => _profissional = string.IsNullOrEmpty(v) ? null : v" Vazio="todos" />
+            }
+            <MenuDeChip Filtro="true" Id="@($"{Id}-periodo")" Rotulo="Período" Opcoes="Periodos" Valor="@_periodo.ToString()" ValorChanged="TrocarPeriodo" />
+            <span class="cresce"></span>
+            <span class="t-12 suave num" data-contagem-linha>@(itens.Count == 1 ? "1 item" : $"{itens.Count} itens")</span>
+        </div>
+        @if (!h.Prontuario)
+        {
+            <Aviso Tipo="info" Compacto="true" data-linha-restrita>Evolução, receita, atestado e arquivos são do prontuário: aqui aparecem só as consultas e as faltas.</Aviso>
+        }
+        @if (h.Itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Nada ainda" Texto="As consultas, os documentos e os arquivos do paciente aparecem aqui, do mais novo ao mais antigo." />
+        }
+        else if (itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Nada com estes filtros" Texto="Troque o tipo, o profissional ou o período.">
+                <Acoes><Botao Tipo="texto" OnClick="LimparFiltros" data-acao="limpar-filtros-linha">Limpar os filtros</Botao></Acoes>
+            </EstadoVazio>
+        }
+        else
+        {
+            <ol class="linha-do-tempo__fio cartao" aria-label="Linha do tempo, do mais novo ao mais antigo">
+                @foreach (var mes in itens.GroupBy(i => MesDe(i.Em)))
+                {
+                    <li class="linha-do-tempo__mes" data-mes="@mes.Key"><h3 class="t-12 forte suave">@mes.Key</h3>
+                        <ol class="linha-do-tempo__itens">
+                            @foreach (var i in mes)
+                            {
+                                var grupo = RegrasDaLinhaDoTempo.Grupo(i.Tipo);
+                                <li class="linha-do-tempo__item linha-do-tempo__item--@grupo.ToString().ToLowerInvariant()" data-item-linha="@i.Tipo">
+                                    <button type="button" class="linha-do-tempo__linha" @onclick="() => AbrirAsync(i)" aria-haspopup="dialog">
+                                        <span class="linha-do-tempo__ponto" aria-hidden="true"></span>
+                                        <span class="linha-do-tempo__quando num">@Formato.Data(DiaDe(i.Em))</span>
+                                        <span class="linha-do-tempo__texto">
+                                            <span class="forte">@i.Titulo</span>
+                                            <span class="t-12 suave">@RegrasDaLinhaDoTempo.Rotulo(grupo) · @i.Autor</span>
+                                            @if (!string.IsNullOrWhiteSpace(i.Detalhe)) {<span class="t-12 corta-1">@i.Detalhe</span>}
+                                        </span>
+                                        <Icone Nome="direita" Classe="linha-do-tempo__abre" />
+                                    </button>
+                                </li>
+                            }
+                        </ol>
+                    </li>
+                }
+            </ol>
+        }
+    }
+</section>
+
+@if (!DetalheNoLugar)
+{
+    <Flutuante Aberto="_aberto is not null" OnFechar="Fechar" Id="@($"{Id}-item")" Tipo="modal modal--acao modal--detalhe"
+               Titulo="@(_aberto?.Titulo ?? "Item")" Subtitulo="@(_aberto is { } ab ? $"{Formato.DataHora(ab.Em)} · {ab.Autor}" : null)"
+               Atributos="@(new Dictionary<string, object> { ["data-item-aberto"] = _aberto?.Tipo.ToString() ?? string.Empty })">
+        <Miniatura><Icone Nome="@IconeDe(_aberto)" /></Miniatura>
+        <ChildContent>@CorpoDoItem()</ChildContent>
+        <Rodape>@PeDoItem()</Rodape>
+    </Flutuante>
+}
+
+<VisorDeArquivo Arquivo="_visto" OnFechar="() => _visto = null" />
+
+@code {
+    private RenderFragment CorpoDoItem() => __builder =>
+    {
+            @if (_aberto is { } x)
+            {
+                @if (_historico is { Prontuario: false })
+                {
+                    <p class="t-14" data-item-restrito>@x.Titulo, em @Formato.DataHora(x.Em). O conteúdo clínico é do prontuário: só o profissional de saúde lê.</p>
+                }
+                else if (_lendoAtendimento)
+                {
+                    <p class="so-leitor" role="status">Abrindo o atendimento…</p>
+                    <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                }
+                else if (_atendimento is { } at)
+                {
+                    <div class="detalhe-grande__colunas" data-atendimento-na-linha>
+                        <div class="detalhe-grande__bloco pilha g-16">
+                            <dl class="dados">
+                                <dt>Consulta</dt><dd>@at.Tipo · @Formato.Data(at.Data)</dd>
+                                <dt>Com quem</dt><dd>@at.Profissional</dd>
+                                @if (at.Cid is { } cid) {<dt>CID</dt><dd class="num">@cid</dd>}
+                                @if (Sinais(at.Sinais) is { Length: > 0 } sv) {<dt>Sinais</dt><dd class="num">@sv</dd>}
+                            </dl>
+                            @if (!string.IsNullOrWhiteSpace(at.Queixa)) {<div class="pilha g-4"><h3 class="t-12 forte suave">Queixa</h3><p class="texto-corrido">@at.Queixa</p></div>}
+                            @if (!string.IsNullOrWhiteSpace(at.Anamnese)) {<div class="pilha g-4"><h3 class="t-12 forte suave">Anamnese</h3><p class="texto-corrido">@at.Anamnese</p></div>}
+                        </div>
+                        <div class="detalhe-grande__bloco pilha g-16">
+                            <div class="pilha g-4"><h3 class="t-12 forte suave">Evolução</h3>
+                                <p class="texto-corrido" data-evolucao-inteira>@(string.IsNullOrWhiteSpace(at.Evolucao) ? "Sem evolução escrita." : at.Evolucao)</p></div>
+                            @foreach (var ad in at.Adendos) {<div class="pilha g-4"><h3 class="t-12 forte suave">Adendo · @Formato.DataHora(ad.Em)</h3><p class="texto-corrido">@ad.Texto</p></div>}
+                            @if (at.ExameAtualPorRegiao.Count > 0)
+                            {
+                                <div class="pilha g-4"><h3 class="t-12 forte suave">Mapa do corpo</h3>
+                                    <ul class="lista-simples">@foreach (var r in at.ExameAtualPorRegiao) {<li><span class="forte">@r.Nome</span>: @r.Achado</li>}</ul></div>
+                            }
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <p class="texto-corrido" data-detalhe-item>@(string.IsNullOrWhiteSpace(x.Detalhe) ? x.Titulo : x.Detalhe)</p>
+                    @if (_falhouAtendimento) {<Aviso Tipo="erro" Compacto="true">Não consegui abrir o atendimento inteiro. O resumo acima é o do histórico.</Aviso>}
+                }
+            }
+    };
+
+    private RenderFragment PeDoItem() => __builder =>
+    {
+            <Botao OnClick="Fechar">Fechar</Botao>
+            @if (_aberto is { } y && _historico is { Prontuario: true })
+            {
+                @if (y.Tipo == TipoNoHistorico.Anexo)
+                {
+                    <Botao Tipo="principal" Icone="arquivo" OnClick="() => VerAnexoAsync(y)" data-acao="ver-arquivo-linha">Ver o arquivo</Botao>
+                }
+                else if (Reimpressao.Endereco(y) is { } folha)
+                {
+                    <Botao Tipo="principal" Icone="arquivo" Href="@folha" data-acao="folha-a4">Abrir a folha A4</Botao>
+                }
+                else if (_atendimento is { } at2)
+                {
+                    <Botao Tipo="principal" Icone="arquivo" Href="@($"consultorio/atendimento/{at2.Id}/folha")" data-acao="folha-a4">Abrir a folha A4</Botao>
+                }
+            }
+    };
+
+    /// <summary>Dentro de outro pop-out (o atendimento): o item abre no lugar da lista, nunca um pop-out sobre outro.</summary>
+    [Parameter] public bool DetalheNoLugar { get; set; }
+
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    /// <summary>O histórico já lido pela tela (a ficha e o atendimento já leem; sem ler de novo nem registrar a leitura duas vezes).</summary>
+    [Parameter] public HistoricoDoPaciente? Historico { get; set; }
+
+    [Parameter] public string Id { get; set; } = "ldt";
+
+    private HistoricoDoPaciente? _historico;
+    private bool _carregando = true, _falhou, _lendoAtendimento, _falhouAtendimento;
+    private GrupoDaLinhaDoTempo? _grupo;
+    private string? _profissional;
+    private PeriodoDaLinhaDoTempo _periodo = PeriodoDaLinhaDoTempo.Tudo;
+    private ItemDoHistorico? _aberto;
+    private AtendimentoNaTela? _atendimento;
+    private VisorDeArquivo.ArquivoAberto? _visto;
+    private Guid? _lidoDe;
+
+    private static readonly IReadOnlyList<Opcao> Periodos =
+        Enum.GetValues<PeriodoDaLinhaDoTempo>().Select(p => new Opcao(p.ToString(), RegrasDaLinhaDoTempo.Rotulo(p))).ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Historico is not null)
+        {
+            _historico = Historico;
+            _carregando = false;
+            return;
+        }
+
+        if (_lidoDe == PacienteId) return;
+        _lidoDe = PacienteId;
+        await RecarregarAsync();
+    }
+
+    private async Task RecarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try { _historico = await Consultorio.HistoricoAsync(PacienteId); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Linha do tempo: histórico não lido do paciente {Paciente}", PacienteId);
+            _falhou = true;
+        }
+        finally { _carregando = false; }
+    }
+
+    private static IReadOnlyList<Opcao> Grupos(HistoricoDoPaciente h) =>
+        h.Itens.Select(i => RegrasDaLinhaDoTempo.Grupo(i.Tipo)).Distinct().OrderBy(g => g)
+            .Select(g => new Opcao(g.ToString(), $"{RegrasDaLinhaDoTempo.Rotulo(g)} ({h.Itens.Count(i => RegrasDaLinhaDoTempo.Grupo(i.Tipo) == g)})")).ToList();
+
+    private static IReadOnlyList<Opcao> Profissionais(HistoricoDoPaciente h) =>
+        RegrasDaLinhaDoTempo.Profissionais(h.Itens).Select(p => new Opcao(p, p)).ToList();
+
+    private void TrocarGrupo(string? v) => _grupo = Enum.TryParse<GrupoDaLinhaDoTempo>(v, out var g) ? g : null;
+
+    private void TrocarPeriodo(string? v) => _periodo = Enum.TryParse<PeriodoDaLinhaDoTempo>(v, out var p) ? p : PeriodoDaLinhaDoTempo.Tudo;
+
+    private void LimparFiltros() => (_grupo, _profissional, _periodo) = (null, null, PeriodoDaLinhaDoTempo.Tudo);
+
+    private static DateOnly DiaDe(DateTimeOffset em) => DateOnly.FromDateTime(Formato.NaClinica(em).DateTime);
+
+    private static string MesDe(DateTimeOffset em)
+    {
+        var d = DiaDe(em);
+        var mes = d.ToString("MMMM 'de' yyyy", Formato.PtBr);
+        return char.ToUpperInvariant(mes[0]) + mes[1..];
+    }
+
+    private ElementReference _itemNoLugar;
+    private bool _focarItem;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focarItem || !DetalheNoLugar || _aberto is null) return;
+        _focarItem = false;
+        try { await _itemNoLugar.FocusAsync(); }
+        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { Log.LogDebug(ex, "Linha do tempo: foco não movido"); }
+    }
+
+    private async Task AbrirAsync(ItemDoHistorico i)
+    {
+        _focarItem = true;
+        _aberto = i;
+        _atendimento = null;
+        _falhouAtendimento = false;
+        // A consulta e a evolução abrem inteiras (a leitura do atendimento entra em "Quem leu o prontuário").
+        if (_historico is not { Prontuario: true } || i.AtendimentoId is not { } atId
+            || i.Tipo is not (TipoNoHistorico.Atendimento or TipoNoHistorico.Evolucao or TipoNoHistorico.Adendo or TipoNoHistorico.AvaliacaoNoMapa or TipoNoHistorico.Ficha))
+        {
+            return;
+        }
+
+        _lendoAtendimento = true;
+        try { _atendimento = await Consultorio.AtendimentoAsync(atId); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Linha do tempo: atendimento {Atendimento} não aberto", atId);
+            _falhouAtendimento = true;
+        }
+        finally { _lendoAtendimento = false; }
+    }
+
+    private void Fechar()
+    {
+        _aberto = null;
+        _atendimento = null;
+    }
+
+    private async Task VerAnexoAsync(ItemDoHistorico i)
+    {
+        var anexos = await Consultorio.AnexosAsync(PacienteId);
+        if (anexos.FirstOrDefault(a => a.Id == i.Id) is { } anexo) _visto = await VisorDeArquivo.AbrirAsync(Consultorio, anexo);
+    }
+
+    private static string Sinais(CDML.Aplicacao.Consultorio.SinaisVitais s) => string.Join(" · ", new[]
+    {
+        s.PressaoSistolica is { } ps ? $"PA {ps}/{s.PressaoDiastolica}" : null,
+        s.Peso is { } kg ? $"{kg.ToString("0.#", Formato.PtBr)} kg" : null,
+        s.FrequenciaCardiaca is { } fc ? $"FC {fc}" : null,
+        s.Temperatura is { } t ? $"{t.ToString("0.0", Formato.PtBr)} °C" : null,
+        s.Saturacao is { } sat ? $"Sat {sat}%" : null,
+    }.Where(x => x is not null));
+
+    private static string IconeDe(ItemDoHistorico? i) => i is null ? "arquivo" : RegrasDaLinhaDoTempo.Grupo(i.Tipo) switch
+    {
+        GrupoDaLinhaDoTempo.Consultas => "estetoscopio",
+        GrupoDaLinhaDoTempo.Faltas => "atencao",
+        GrupoDaLinhaDoTempo.Procedimentos => "check",
+        GrupoDaLinhaDoTempo.MapaDoCorpo => "pessoa",
+        _ => "arquivo",
+    };
+}
