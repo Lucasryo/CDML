@@ -24,6 +24,7 @@ public static class CatalogoDeRecursos
 {
     public const string PortalDoPaciente = "portal-do-paciente";
     public const string MarcarPeloPortal = "marcar-pelo-portal";
+    public const string PedidoPeloPortal = "pedido-pelo-portal";
     public const string PixNoPortal = "pix-no-portal";
     public const string RecadosInternos = "recados-internos";
     public const string ChatDaEquipe = "chat-da-equipe";
@@ -85,6 +86,9 @@ public static class CatalogoDeRecursos
     [
         new(PortalDoPaciente, "Portal do paciente", "O paciente entra pelo celular para ver consultas, documentos e pagar.", "Portal", "Portal do paciente, inteiro"),
         new(MarcarPeloPortal, "Marcar pelo portal", "O paciente marca a própria consulta no portal: profissional, dia e horário livre.", "Portal", "Portal › Consultas › Marcar consulta"),
+        new(PedidoPeloPortal, "Pedido de agendamento pelo portal",
+            "O paciente PEDE o horário no portal e a recepção aceita, recusa ou propõe outro; o horário fica reservado até a resposta. Desligado, o portal marca direto, como antes.",
+            "Portal", "Portal › Consultas · Recepção › Pedidos do portal"),
         new(PixNoPortal, "PIX no portal", "O paciente paga as contas em aberto com PIX pelo portal.", "Portal", "Portal › Pagar"),
         new(RecadosInternos, "Recados internos", "Recados da equipe para a equipe, com aviso de quem leu.", "Equipe", "Início › Recados"),
         new(DocumentoSemAtendimento, "Documento sem atendimento", "Emitir receita, atestado ou pedido para um paciente sem abrir um atendimento.", "Consultório", "Consultório › Documentos › Novo documento"),

@@ -76,6 +76,8 @@ internal sealed class MapeamentoDoBloqueioDaAgenda : IEntityTypeConfiguration<Bl
     {
         b.ToTable("BloqueiosDaAgenda");
         b.HasKey(x => x.Id);
+        // A reserva do pedido do portal só existe em memória (BloqueioDaAgenda.DaReserva): não é coluna.
+        b.Ignore(x => x.PedidoDoPortalId);
         b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(x => x.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
         b.Property(x => x.Motivo).HasMaxLength(200).IsRequired();
         b.Property(x => x.CriadoPorNome).HasMaxLength(200).IsRequired();
@@ -206,6 +208,9 @@ internal sealed class MapeamentoDasPreferenciasDaRecepcao : IEntityTypeConfigura
     {
         b.ToTable("PreferenciasDaRecepcao");
         b.HasKey(x => x.Id);
+        // Pedido pelo portal (dono, 22/11/2026): colunas novas, com o padrão para a linha que já existe.
+        b.Property(x => x.HorasDeReservaDoPortal).HasDefaultValue(PedidoDeAgendamentoPadrao.Horas);
+        b.Property(x => x.TiposNoPortal).HasDefaultValue(PedidoDeAgendamentoPadrao.Tipos);
         b.Property(x => x.Id).ValueGeneratedNever();
         b.Property(x => x.AlteradaPorNome).HasMaxLength(200).IsRequired();
         Convencoes.Versionar(b);

@@ -22,10 +22,14 @@ public sealed record LinhaDoDocumento(string Rotulo, string Texto);
 public sealed record DocumentoParaImprimir(string Tipo, Guid Id, string Titulo, DateOnly Data, string Profissional, string Paciente, string? Codigo,
     IReadOnlyList<string> Itens, IReadOnlyList<LinhaDoDocumento> Linhas);
 
-/// <summary>O que o paciente tem para pagar, com o PIX quando a clínica configurou a chave.</summary>
-public sealed record PendenciaNoPortal(string Chave, string Descricao, DateOnly? Data, decimal Valor, PixGerado? Pix, string? SemPix);
+/// <summary>
+/// O que o paciente tem para pagar, com o PIX quando a clínica configurou a chave. <paramref name="AgendamentoId"/>: o horário de
+/// que a cobrança é (a conta prevista ou o valor da tabela), para o pedido aceito mostrar o PIX dele.
+/// </summary>
+public sealed record PendenciaNoPortal(string Chave, string Descricao, DateOnly? Data, decimal Valor, PixGerado? Pix, string? SemPix, Guid? AgendamentoId = null);
 
-public sealed record ProfissionalNoPortal(Guid Id, string Nome, int DuracaoEmMinutos);
+/// <summary>Um profissional com agenda aberta no portal; a especialidade filtra a escolha (dono, 22/11/2026).</summary>
+public sealed record ProfissionalNoPortal(Guid Id, string Nome, int DuracaoEmMinutos, string? Especialidade = null);
 
 public sealed record MarcacaoNoPortal(Guid AgendamentoId, DateOnly Data, TimeOnly Inicio, string Profissional, decimal? Valor, PixGerado? Pix, string FraseDoPagamento);
 

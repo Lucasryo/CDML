@@ -89,6 +89,8 @@
 @* ───────────── Agendar, encaixar e marcar série ───────────── *@
 @* Agendar no pop-out grande (telas-grandes.md; item 2 da auditoria de UX): à esquerda QUEM (paciente, profissional, tipo e o
    preparo), à direita QUANDO e COMO (dia, horário, encaixe ou série, convênio, observação). Nada fica abaixo da dobra em 1366. *@
+<ConfiguracaoDoPedidoPeloPortal Aberto="_configPedidos" OnFechar="() => _configPedidos = false" />
+
 <Flutuante Aberto="_comprovanteAoMarcar is not null && _form is null" OnFechar="() => _comprovanteAoMarcar = null" Id="comprovante-ao-marcar" Tipo="modal modal--dialogo"
            Titulo="Recebido" Subtitulo="@(_comprovanteAoMarcar?.Paciente is { } quem ? $"{quem}: agendado e pago." : "Agendado e pago.")">
     <ChildContent><p class="t-12 suave">O comprovante também fica no Caixa do balcão.</p></ChildContent>
@@ -879,7 +881,11 @@
             ? [new AcaoDoMenu("Tipos de atendimento e especialidades", () => { Nav.NavigateTo("configuracao/especialidades?aba=clinica"); return Task.CompletedTask; }, Chave: "tipos")]
             : Array.Empty<AcaoDoMenu>(),
         new("Bloquear horário", () => { AbrirBloqueio(); return InvokeAsync(StateHasChanged); }, Chave: "bloquear"),
+        new("Pedidos do portal", () => { _configPedidos = true; return InvokeAsync(StateHasChanged); }, Chave: "pedidos-do-portal"),
     ];
+
+    /// <summary>Configurar a agenda › Pedidos do portal: as horas de reserva e os tipos que o paciente pode pedir.</summary>
+    private bool _configPedidos;
 
     private async Task TrocarVisaoAsync(string visao)
     {
@@ -1012,6 +1018,7 @@
             <span><i class="legenda-da-agenda__encaixe" aria-hidden="true"></i>Encaixe</span>
             <span><i class="legenda-da-agenda__espera" aria-hidden="true"></i>Vaga que combina com a lista de espera</span>
             <span><i class="legenda-da-agenda__pedido" aria-hidden="true"></i>O paciente pediu para remarcar ou cancelar</span>
+            <span data-legenda-pedido-portal><i class="legenda-da-agenda__pedido-portal" aria-hidden="true"></i>Pedido do portal: reservado até a recepção responder</span>
             @if (_marcas.Ligado)
             {
                 <span data-legenda-whatsapp><span class="marca-wa marca-wa--sucesso" aria-hidden="true"><Icone Nome="check" /></span>Confirmou pelo WhatsApp</span>

@@ -35,6 +35,7 @@ builder.Services.AddRecursos(builder.Environment.EnvironmentName);
 builder.Services.AddCobranca();
 builder.Services.AddCobrancaNaInfraestrutura(builder.Configuration);
 builder.Services.AddWhatsAppNaInfraestrutura(builder.Configuration);
+builder.Services.AddPedidosDoPortalNaInfraestrutura(builder.Configuration);
 // Treinamento (dono, 21/11/2026): os vídeos por perfil, de uma pasta do servidor (Treinamento__Pasta), fora do pacote.
 builder.Services.AddTreinamento();
 builder.Services.AddTreinamentoNaInfraestrutura(builder.Configuration);
