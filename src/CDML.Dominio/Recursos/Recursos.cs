@@ -32,6 +32,7 @@ public static class CatalogoDeRecursos
     public const string BuscaDePacientesNoComando = "busca-de-pacientes-no-comando";
     public const string LeituraDoBoleto = "leitura-do-boleto";
     public const string MapaDoCorpo = "mapa-do-corpo";
+    public const string DitadoPorVoz = "ditado-por-voz";
     public const string Crm = "crm";
     public const string CrmWhatsApp = "crm-whatsapp";
     public const string Treinamento = "treinamento";
@@ -98,6 +99,9 @@ public static class CatalogoDeRecursos
             "Colar a linha digitável ao lançar uma conta a pagar preenche o valor e o vencimento.", "Financeiro", "Financeiro › Contas a pagar › Lançar conta"),
         new(MapaDoCorpo, "Mapa do corpo",
             "No atendimento, o corpo em 3D para avaliar cada região; o exame por região entra na evolução e na folha A4.", "Consultório", "Consultório › Atendimento › Mapa do corpo"),
+        new(DitadoPorVoz, "Ditado por voz",
+            "No atendimento, o microfone ao lado da evolução e do adendo escreve o que o profissional fala. O reconhecimento é do navegador (no Chrome, o Google processa o áudio); o sistema não grava nem envia áudio. Sem suporte no navegador, o botão não aparece.",
+            "Consultório", "Consultório › Atendimento › Evolução"),
         new(RecepcaoDoDia, "Recepção do dia", "A fila e os atendimentos do dia na recepção.", "Recepção", "Recepção › Recepção do dia"),
         new(Agenda, "Agenda", "A agenda de marcação de consultas.", "Recepção", "Recepção › Agenda"),
         new(Orcamentos, "Orçamentos", "Orçamentos de particular para o paciente.", "Recepção", "Recepção › Orçamentos"),

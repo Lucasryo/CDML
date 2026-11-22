@@ -6,6 +6,7 @@
 @using CDML.Web.Telas.Consultorio.Documentos
 @using CDML.Web.Telas.Consultorio.Modelos
 @using CDML.Web.Telas.Consultorio.Clinico
+@using CDML.Web.Telas.Consultorio.Ditado
 @implements IDisposable
 @inject IConsultorioNaTela Servico
 @inject IDocumentosNaTela Documentos
@@ -214,6 +215,7 @@ else
                         <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
                                   aria-invalid="@(_rEvolucao?.Erro("Texto") is not null ? "true" : null)" data-campo-evolucao></textarea>
                     </Campo>
+                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" />
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
                     {
                         <span data-frases><CampoEscolha ComoAcao="true" IconeDaAcao="mais" Rotulo="Frases prontas" Id="at-frases" Escolha="Frase pronta" Procurar="Nome ou trecho da frase"
@@ -241,6 +243,7 @@ else
                             <Campo Rotulo="Adendo" Id="at-adendo" Opcional="true" Erro="@_rAdendo?.Erro("Texto")" Dica="Corrige ou completa sem apagar o que estava escrito; fica com o seu nome e a hora.">
                                 <textarea class="entrada" id="at-adendo" rows="3" value="@_adendo" @oninput="e => _adendo = e.Value?.ToString()"></textarea>
                             </Campo>
+                            <BotaoDeDitado Alvo="at-adendo" Ligado="_ditadoLigado" />
                             <div><Botao Enviar="true" RotuloAoGravar="Gravando…" data-acao="adendo">Gravar adendo</Botao></div>
                         </form>
                     }
@@ -387,6 +390,8 @@ else
     private string _aba = AbaAtendimento;
     private string? _regiaoDoMapa;
     private bool _mapaLigado = true;
+    // Configuração › Recursos: "ditado-por-voz", lido junto com o mapa (uma leitura de cada vez).
+    private bool _ditadoLigado = true;
 
     private static IReadOnlyList<Aba> AbasDoAtendimento(AtendimentoNaTela a) =>
         [new(AbaAtendimento, "Atendimento"), new(AbaMapa, "Mapa do corpo", a.ExameAtualPorRegiao.Count > 0 ? a.ExameAtualPorRegiao.Count : null), new(AbaEvolucoes, "Evoluções")];
@@ -487,7 +492,11 @@ else
         {
             _a = await Servico.AtendimentoAsync(Id);
             // Configuração › Recursos: "Mapa do corpo" desligado tira a aba e o exame por região (o que já foi gravado fica no banco).
-            try { _mapaLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.MapaDoCorpo); }
+            try
+            {
+                _mapaLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.MapaDoCorpo);
+                _ditadoLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.DitadoPorVoz);
+            }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recurso do mapa do corpo não lido"); }
             if (_a is { } a)
             {

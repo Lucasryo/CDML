@@ -1,0 +1,98 @@
+@using CDML.Dominio.Consultorio
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@* O microfone de um campo de texto longo do atendimento (ditado por voz, pedido do dono, 22/11/2026). Ponto de extensão
+   pequeno: fica ao lado do campo e escreve NELE pelo evento "input", como se a pessoa digitasse; a lógica da evolução não
+   muda. O reconhecimento é do navegador (cdml-ditado.js); sem suporte, nada aparece (nem erro). Três estados: parado,
+   ouvindo (um ponto que pulsa, parado com "reduzir movimento") e sem permissão do microfone (a frase diz o que fazer). *@
+
+@if (Ligado && _suportado)
+{
+    <div class="ditado" data-ditado="@Alvo" data-estado="@Estado">
+        <div class="linha g-8">
+            <Botao Tipo="texto" Compacto="true" Icone="microfone" OnClick="AlternarAsync" aria-pressed="@(_ouvindo ? "true" : "false")"
+                   aria-keyshortcuts="Alt+V" aria-controls="@Alvo" data-ditar="@Alvo"
+                   Dica="Fala no lugar de digitar (Alt+V liga e desliga). Quem reconhece a voz é o navegador; no Chrome, o Google processa o áudio. O sistema não grava áudio.">
+                @(_ouvindo ? "Parar o ditado" : "Ditar")
+            </Botao>
+            @if (_ouvindo)
+            {
+                <span class="ditado__ouvindo t-12" role="status"><span class="ditado__ponto" aria-hidden="true"></span>Ouvindo. Diga "vírgula", "ponto" ou "nova linha" para pontuar.</span>
+            }
+        </div>
+        <p class="ditado__parcial t-14" data-ditado-parcial="@Alvo" aria-hidden="true"></p>
+        @if (_semPermissao)
+        {
+            <p class="erro-msg t-12" role="alert" data-ditado-sem-permissao><Icone Nome="erro" /><span>O navegador não deixou usar o microfone. Clique no cadeado ao lado do endereço, permita o microfone e tente de novo.</span></p>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>O id do campo (textarea) em que o ditado escreve.</summary>
+    [Parameter, EditorRequired] public string Alvo { get; set; } = string.Empty;
+
+    /// <summary>O recurso "ditado-por-voz" (Configuração › Recursos). Desligado, nada aparece.</summary>
+    [Parameter] public bool Ligado { get; set; } = true;
+
+    private bool _suportado, _ouvindo, _semPermissao;
+    private DotNetObjectReference<BotaoDeDitado>? _ref;
+
+    private string Estado => _semPermissao ? "sem-permissao" : _ouvindo ? "ouvindo" : "parado";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !Ligado) return;
+        try { _suportado = await JS.InvokeAsync<bool>("cdmlDitado.suportado"); }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException) { _suportado = false; }
+        if (_suportado) StateHasChanged();
+    }
+
+    private async Task AlternarAsync()
+    {
+        if (_ouvindo)
+        {
+            await PararAsync();
+            return;
+        }
+
+        _semPermissao = false;
+        _ref ??= DotNetObjectReference.Create(this);
+        string estado;
+        try { estado = await JS.InvokeAsync<string>("cdmlDitado.iniciar", _ref, Alvo); }
+        catch (JSException) { estado = "falhou"; }
+        _ouvindo = estado == "ouvindo";
+    }
+
+    private async Task PararAsync()
+    {
+        _ouvindo = false;
+        try { await JS.InvokeVoidAsync("cdmlDitado.parar"); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException) { }
+    }
+
+    /// <summary>O trecho final que o navegador reconheceu, com a pontuação falada convertida (uma regra, no domínio).</summary>
+    [JSInvokable]
+    public string Converter(string ditado, string? antes) => PontuacaoDitada.Converter(ditado, antes);
+
+    [JSInvokable]
+    public Task Parou()
+    {
+        _ouvindo = false;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public Task SemPermissao()
+    {
+        _ouvindo = false;
+        _semPermissao = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_ouvindo) await PararAsync();
+        _ref?.Dispose();
+    }
+}
