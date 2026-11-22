@@ -197,6 +197,8 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
             // Vídeos de treinamento: a clínica num dia útil de manhã, sempre o mesmo, seja qual for a hora em que o robô roda.
             var agora = ConfiguracaoDosRobos.AgoraDoTreinamento;
             inicio.Environment["Previa__Agora"] = agora;
+            // Como na produção (decisão do dono, 20/11/2026): sem o segundo fator, os vídeos não mostram o aplicativo autenticador.
+            inicio.Environment["Acesso__SegundoFator"] = "false";
             var local = DateTime.ParseExact(agora, "yyyy-MM-dd'T'HH:mm", System.Globalization.CultureInfo.InvariantCulture);
             var fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
             ConfiguracaoDosRobos.DeslocamentoDoRelogio = new DateTimeOffset(local, fuso.GetUtcOffset(local)) - DateTimeOffset.UtcNow;

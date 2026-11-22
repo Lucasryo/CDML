@@ -113,7 +113,13 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
         await pagina.GetByLabel("Repita a senha nova", new() { Exact = true }).FillAsync(senhaNova);
         await pagina.GetByRole(AriaRole.Button, new() { Name = "Salvar e continuar" }).ClickAsync();
 
-        await pagina.WaitForURLAsync("**/entrar/aplicativo");
+        // Sem o segundo fator (Acesso__SegundoFator=false, como na produção e no robô de treinamento), a senha nova já abre a sessão.
+        await pagina.WaitForURLAsync(u => new Uri(u).AbsolutePath is "/entrar/aplicativo" or "/");
+        if (new Uri(pagina.Url).AbsolutePath == "/")
+        {
+            return;
+        }
+
         // O código sai da mesma regra do domínio que o servidor confere (src/CDML.Dominio/Acesso/Totp.cs), testada contra a RFC 6238.
         var chave = await pagina.Locator("form code").First.InnerTextAsync();
         // O código vale 30 s: se a janela virar entre gerar e conferir, o servidor recusa. Como uma pessoa, o robô espera o
