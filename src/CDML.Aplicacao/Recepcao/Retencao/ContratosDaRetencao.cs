@@ -77,8 +77,11 @@ public sealed record FiltroDaRetencao
 
     public string? Paciente { get; init; }
 
-    /// <summary>Há quanto tempo sem voltar (Pacientes para voltar, dono 22/11/2026): até 6 meses, de 6 meses a 1 ano, 1 ano ou mais.</summary>
+    /// <summary>Há quanto tempo, a partir do X da regra (<see cref="FaixasSemVoltar"/>). Vazio é sem filtro.</summary>
     public IReadOnlyCollection<FaixaSemVoltar> Faixas { get; init; } = [];
+
+    /// <summary>O X da regra aberta: o serviço preenche antes de filtrar; sem ele, a faixa não filtra.</summary>
+    public int? DiasDaRegra { get; init; }
 
     public bool Ativo => Profissionais.Count > 0 || !string.IsNullOrWhiteSpace(Especialidade) || Estados.Count > 0 || Canais.Count > 0 || Faixas.Count > 0
         || !string.IsNullOrWhiteSpace(Paciente);
@@ -90,38 +93,62 @@ public sealed record FiltroDaRetencao
             && (string.IsNullOrWhiteSpace(Especialidade) || string.Equals(Especialidade.Trim(), p.UltimaEspecialidade?.Trim(), StringComparison.OrdinalIgnoreCase))
             && Filtros.Escolha.Aceita(Estados, p.Estado)
             && Filtros.Escolha.Aceita(Canais, p.Canal)
-            && Filtros.Escolha.Aceita(Faixas, FaixasSemVoltar.Da(p.DiasSem))
+            && (DiasDaRegra is not { } x || Filtros.Escolha.Aceita(Faixas, FaixasSemVoltar.Da(p.DiasSem, x)))
             && Filtros.TextoDaBusca.Contem(Paciente, p.Paciente);
     }
 }
 
-/// <summary>A faixa de "dias sem voltar" do filtro da lista: curta para quem trabalha a lista, sem número para digitar.</summary>
+/// <summary>
+/// A faixa de "há quanto tempo" do filtro, CONTADA A PARTIR DO X DA REGRA (Chefe e Design, 22/11/2026): quem está na lista já passou
+/// do X, então faixa absoluta ("até 6 meses") numa regra de 1 ano nunca traria ninguém. As três: até 1,5 vez o X, de 1,5 a 2 vezes,
+/// mais do dobro. Com a regra de 1 ano: "1 ano a 1,5 ano", "1,5 ano a 2 anos", "mais de 2 anos".
+/// </summary>
 public enum FaixaSemVoltar
 {
-    AteSeisMeses = 1,
-    SeisMesesAUmAno = 2,
-    UmAnoOuMais = 3,
+    AteUmaVezEMeia = 1,
+    AteODobro = 2,
+    MaisDoDobro = 3,
 }
 
-/// <summary>Onde cai cada "há N dias" e o rótulo da faixa (uma regra, um lugar).</summary>
+/// <summary>Onde cai cada "há N dias" diante do X da regra, e o rótulo da faixa (uma regra, um lugar).</summary>
 public static class FaixasSemVoltar
 {
-    public const int SeisMeses = 180;
-    public const int UmAno = 365;
-
-    public static FaixaSemVoltar Da(int diasSem) => diasSem switch
+    public static FaixaSemVoltar Da(int diasSem, int diasDaRegra)
     {
-        <= SeisMeses => FaixaSemVoltar.AteSeisMeses,
-        < UmAno => FaixaSemVoltar.SeisMesesAUmAno,
-        _ => FaixaSemVoltar.UmAnoOuMais,
-    };
+        var x = Math.Max(1, diasDaRegra);
+        if (diasSem * 2 <= x * 3) return FaixaSemVoltar.AteUmaVezEMeia;
+        return diasSem <= x * 2 ? FaixaSemVoltar.AteODobro : FaixaSemVoltar.MaisDoDobro;
+    }
 
-    public static string Rotulo(FaixaSemVoltar f) => f switch
+    public static string Rotulo(FaixaSemVoltar f, int diasDaRegra)
     {
-        FaixaSemVoltar.AteSeisMeses => "Até 6 meses",
-        FaixaSemVoltar.SeisMesesAUmAno => "De 6 meses a 1 ano",
-        _ => "1 ano ou mais",
-    };
+        var x = Math.Max(1, diasDaRegra);
+        return f switch
+        {
+            FaixaSemVoltar.AteUmaVezEMeia => $"{Duracao(x)} a {Duracao(x * 3 / 2)}",
+            FaixaSemVoltar.AteODobro => $"{Duracao(x * 3 / 2)} a {Duracao(x * 2)}",
+            _ => $"mais de {Duracao(x * 2)}",
+        };
+    }
+
+    /// <summary>Dias em palavras curtas: "45 dias", "6 meses", "4,5 meses", "1 ano", "1,5 ano", "2 anos".</summary>
+    public static string Duracao(int dias)
+    {
+        var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        if (dias >= 360)
+        {
+            var anos = Math.Round(dias / 365m * 2, MidpointRounding.AwayFromZero) / 2;
+            return $"{anos.ToString("0.#", pt)} {(anos >= 2 ? "anos" : "ano")}";
+        }
+
+        if (dias >= 60)
+        {
+            var meses = Math.Round(dias / 30m * 2, MidpointRounding.AwayFromZero) / 2;
+            return $"{meses.ToString("0.#", pt)} meses";
+        }
+
+        return $"{dias} dias";
+    }
 }
 
 /// <summary>Em que pé está o envio dos convites e por quê.</summary>

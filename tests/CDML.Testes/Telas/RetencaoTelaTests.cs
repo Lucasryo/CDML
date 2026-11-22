@@ -71,14 +71,18 @@ public class RetencaoTelaTests : ContextoDasTelas
         primeira.TextContent.Should().MatchRegex(@"há \d+ dias · \S", "a linha diz há quanto tempo e com quem foi a última consulta");
         t.FindAll("th").Select(h => h.TextContent).Should().Contain(["Última consulta", "O que já foi feito"]);
         var naRegra = TotalDaLista(t, "tr[data-paciente]");
-        NaFila(t, () => t.Find("#filtro-rt-sem-voltar").Click());
-        t.FindAll("[id^=filtro-rt-sem-voltar-op-]").Select(o => o.TextContent.Trim()).Should().Equal("Até 6 meses", "De 6 meses a 1 ano", "1 ano ou mais");
-        NaFila(t, () => t.FindAll("[id^=filtro-rt-sem-voltar-op-]").First(o => o.TextContent.Contains("1 ano ou mais", StringComparison.Ordinal)).Click());
+        // "Há quanto tempo" (nome diferente da regra) e as faixas a partir do X da regra aberta (1 ano), nunca "até 6 meses".
+        t.Find("#filtro-rt-tempo").TextContent.Should().Contain("Há quanto tempo");
+        NaFila(t, () => t.Find("#filtro-rt-tempo").Click());
+        t.FindAll("[id^=filtro-rt-tempo-op-]").Select(o => o.TextContent.Trim()).Should().Equal("1 ano a 1,5 ano", "1,5 ano a 2 anos", "mais de 2 anos");
+        NaFila(t, () => t.FindAll("[id^=filtro-rt-tempo-op-]").First(o => o.TextContent.Contains("1,5 ano a 2 anos", StringComparison.Ordinal)).Click());
         NaFila(t, () => t.Find("[data-menu-fora]").Click());
-        Esperar(t, () => Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>().Uri.Contains("sem-voltar=", StringComparison.Ordinal));
-        // A regra aberta é "sem voltar há 1 ano": todos caem na faixa "1 ano ou mais"; a conta bate com a lista inteira.
-        TotalDaLista(t, "tr[data-paciente]").Should().Be(naRegra);
-        Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>().Uri.Should().Contain("sem-voltar=UmAnoOuMais");
+        Esperar(t, () => t.Find("[data-contagem]").TextContent.Contains(" de ", StringComparison.Ordinal));
+        var dias = t.FindAll("tr[data-paciente]").Select(l => int.Parse(System.Text.RegularExpressions.Regex.Match(l.TextContent, @"há (\d+) dias").Groups[1].Value,
+            System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        dias.Should().NotBeEmpty("a prévia tem quem está entre 1,5 e 2 anos sem voltar").And.OnlyContain(d => d > 547 && d <= 730);
+        TotalDaLista(t, "tr[data-paciente]").Should().BeLessThan(naRegra);
+        Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>().Uri.Should().Contain("tempo=AteODobro");
     }
 
     [Fact]

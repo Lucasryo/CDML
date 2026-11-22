@@ -298,11 +298,32 @@ public class RegrasDaRetencaoTests
     }
 
     [Theory]
-    [InlineData(90, FaixaSemVoltar.AteSeisMeses)]
-    [InlineData(180, FaixaSemVoltar.AteSeisMeses)]
-    [InlineData(181, FaixaSemVoltar.SeisMesesAUmAno)]
-    [InlineData(364, FaixaSemVoltar.SeisMesesAUmAno)]
-    [InlineData(365, FaixaSemVoltar.UmAnoOuMais)]
-    [InlineData(900, FaixaSemVoltar.UmAnoOuMais)]
-    public void A_faixa_de_dias_sem_voltar_tem_bordas_claras(int dias, FaixaSemVoltar faixa) => FaixasSemVoltar.Da(dias).Should().Be(faixa);
+    [InlineData(365, 400, FaixaSemVoltar.AteUmaVezEMeia)]
+    [InlineData(365, 547, FaixaSemVoltar.AteUmaVezEMeia)]
+    [InlineData(365, 548, FaixaSemVoltar.AteODobro)]
+    [InlineData(365, 730, FaixaSemVoltar.AteODobro)]
+    [InlineData(365, 731, FaixaSemVoltar.MaisDoDobro)]
+    [InlineData(90, 135, FaixaSemVoltar.AteUmaVezEMeia)]
+    [InlineData(90, 181, FaixaSemVoltar.MaisDoDobro)]
+    public void A_faixa_parte_do_X_da_regra(int x, int dias, FaixaSemVoltar faixa) => FaixasSemVoltar.Da(dias, x).Should().Be(faixa);
+
+    [Theory]
+    [InlineData(365, "1 ano a 1,5 ano", "1,5 ano a 2 anos", "mais de 2 anos")]
+    [InlineData(90, "3 meses a 4,5 meses", "4,5 meses a 6 meses", "mais de 6 meses")]
+    [InlineData(180, "6 meses a 9 meses", "9 meses a 1 ano", "mais de 1 ano")]
+    public void Os_rotulos_das_faixas_falam_a_lingua_da_recepcao(int x, string a, string b, string c) =>
+        Enum.GetValues<FaixaSemVoltar>().Select(f => FaixasSemVoltar.Rotulo(f, x)).Should().Equal(a, b, c);
+
+    [Fact]
+    public void A_faixa_filtra_pelo_X_da_regra_e_sem_o_X_nao_esconde_ninguem()
+    {
+        static PacienteDaRetencaoNaTela Ha(int dias) =>
+            new(Guid.NewGuid(), $"Paciente Exemplo {dias}", 60, null, Hoje.AddDays(-dias), dias, "Dra. Exemplo", null, null, EstadoNaRetencao.ParaConvidar, null,
+                CanalDoConvite.PodeReceber, null, Livia, false, Livia, null);
+        var lista = new[] { Ha(400), Ha(600), Ha(800) };
+        var filtro = new FiltroDaRetencao { Faixas = [FaixaSemVoltar.AteODobro] };
+        filtro.Ativo.Should().BeTrue();
+        lista.Where(filtro.Aceita).Should().HaveCount(3, "sem o X da regra, a faixa não esconde ninguém");
+        lista.Where((filtro with { DiasDaRegra = 365 }).Aceita).Select(p => p.DiasSem).Should().Equal(600);
+    }
 }
