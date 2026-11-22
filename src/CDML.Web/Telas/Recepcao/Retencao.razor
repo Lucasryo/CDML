@@ -485,13 +485,14 @@ else
         }
         @if (x.Estado == EstadoNaRetencao.QuerAgendar) {<Aviso Tipo="atencao" data-quer-agendar>Respondeu "Quero agendar". Ligue e marque na agenda.</Aviso>}
         @if (_rConvite is { Ok: false } rc) {<Aviso Tipo="erro" data-recusa>@rc.Mensagem</Aviso>}
-        @* A linha do tempo do CRM (uma fonte só: a mesma da ficha), lida quando o detalhe abre. *@
+        @* A linha do tempo do CRM (uma fonte só: a mesma da ficha), lida quando o detalhe abre. Só leitura AQUI: registrar é o
+           "Registrar contato" do rodapé (um botão para uma coisa); a ficha › CRM segue com o registro livre. *@
         @if (Usuario.Pode(PermissoesDoCrm.Ver))
         {
             <h3 class="t-14 forte">Histórico de contato</h3>
             @if (_historico is { } h && h.Contato.PacienteId == x.PacienteId)
             {
-                <ContatoDoCrmNaTela C="h" PodeOperar="@Usuario.Pode(PermissoesDoCrm.Operar)" OnMudou="() => LerHistoricoAsync(x.PacienteId)" />
+                <ContatoDoCrmNaTela C="h" PodeOperar="false" />
             }
             else if (_historicoLido == x.PacienteId)
             {

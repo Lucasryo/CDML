@@ -29,16 +29,16 @@ public class CrmTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void O_historico_do_crm_aparece_no_detalhe_de_pacientes_para_voltar_e_a_ligacao_entra_nele()
+    public void O_historico_do_crm_aparece_no_detalhe_de_pacientes_para_voltar_so_para_ler()
     {
         var t = RenderComponent<Retencao>();
         Esperar(t, () => t.FindAll("tr[data-paciente]").Count > 0);
         NaFila(t, () => t.FindAll("tr[data-paciente]")[0].Click());
         Esperar(t, () => t.FindAll("[data-detalhe] [data-contato-crm]").Count == 1 || t.FindAll("[data-detalhe] [data-sem-historico]").Count == 1);
         t.FindAll("[data-detalhe] [data-contato-crm]").Should().ContainSingle("a linha do tempo é a mesma da ficha (uma fonte só)");
-        NaFila(t, () => t.Find("[data-detalhe] [data-campo-interacao]").Input("Ligou: quer voltar em dezembro."));
-        NaFila(t, () => t.Find("[data-detalhe] [data-acao=registrar-interacao]").Click());
-        Esperar(t, () => t.Find("[data-detalhe] [data-contato-crm]").TextContent.Contains("Ligou: quer voltar em dezembro.", StringComparison.Ordinal));
+        t.FindAll("[data-detalhe] [data-campo-interacao], [data-detalhe] [data-acao=registrar-interacao]")
+            .Should().BeEmpty("no detalhe, registrar é o \"Registrar contato\" do rodapé: um botão para uma coisa");
+        t.FindAll("[data-detalhe-grande] [data-acao=registrar-contato]").Should().NotBeEmpty("o rodapé do pop-out grande tem o registro");
     }
 
     [Fact]

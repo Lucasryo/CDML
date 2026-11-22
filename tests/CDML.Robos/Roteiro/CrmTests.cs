@@ -72,12 +72,8 @@ public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
             var janela = p.Locator(".sobreposto .modal");
             await Expect(janela.Locator("[data-contato-crm], [data-sem-historico]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await ConferirAsync("Pacientes para voltar detalhe");
-            if (await janela.Locator("[data-campo-interacao]").CountAsync() > 0)
-            {
-                await janela.Locator("[data-campo-interacao]").FillAsync("Ligou pedindo horário na sexta (robô, fictício).");
-                await janela.Locator("[data-acao=registrar-interacao]").ClickAsync();
-                await Expect(janela.Locator("[data-contato-crm]")).ToContainTextAsync("robô, fictício");
-            }
+            // Um botão para uma coisa: no detalhe, o histórico é só leitura; registrar é o "Registrar contato" do rodapé.
+            if (await janela.Locator("[data-campo-interacao]").CountAsync() > 0) falhas.Add("O detalhe tem dois \"Registrar contato\"");
             var paciente = await p.Locator("main tr[data-paciente]").First.GetAttributeAsync("data-paciente");
             await p.Keyboard.PressAsync("Escape");
             await Expect(janela).ToHaveCountAsync(0);
