@@ -260,6 +260,7 @@ public sealed class TelaDoTreinamentoTests : ContextoDasTelas
         video.HasAttribute("autoplay").Should().BeFalse();
         t.Find("video source").GetAttribute("src").Should().Be("/treinamento/arquivo/a/video");
         t.Find("video track").GetAttribute("srclang").Should().Be("pt-BR");
+        t.Find("video track").HasAttribute("default").Should().BeFalse("a legenda já vem queimada no vídeo: ligada, o texto sairia duas vezes");
         t.Find(".modal--largo").Should().NotBeNull();
 
         t.Find("[data-acao=proximo-video]").Click();

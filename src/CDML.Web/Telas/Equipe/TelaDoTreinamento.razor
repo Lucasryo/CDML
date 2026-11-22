@@ -84,11 +84,12 @@ else
             @if (_aberto is { } a)
             {
                 <div class="treinamento__player">
-                    @* Sem som (os vídeos não têm voz): as legendas vêm ligadas e o texto também está queimado no vídeo. *@
+                    @* Sem som (os vídeos não têm voz): a legenda já vem queimada no vídeo. A faixa .vtt fica disponível no botão de
+                       legendas do player (e para o leitor de tela), mas desligada: ligada, repetia o mesmo texto por cima do vídeo. *@
                     <video @key="a.Id" controls playsinline preload="metadata" data-player="@a.Id"
                            poster="@(a.Poster is null ? null : TreinamentoNaWeb.EnderecoDe(a.Id, Arquivo.Poster))">
                         <source src="@TreinamentoNaWeb.EnderecoDe(a.Id, Arquivo.Video)" type="video/mp4" />
-                        @if (a.Legendas is not null) {<track kind="captions" srclang="pt-BR" label="Português" default src="@TreinamentoNaWeb.EnderecoDe(a.Id, Arquivo.Legendas)" />}
+                        @if (a.Legendas is not null) {<track kind="captions" srclang="pt-BR" label="Português" src="@TreinamentoNaWeb.EnderecoDe(a.Id, Arquivo.Legendas)" />}
                     </video>
                 </div>
             }

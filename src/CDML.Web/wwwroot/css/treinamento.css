@@ -18,4 +18,12 @@
 .treinamento__player { background: var(--cor-superficie-3); border-radius: var(--raio-16); overflow: hidden; }
 .treinamento__player video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: calc(var(--alt-tela-dinamica) - var(--alt-240)); background: var(--cor-superficie-3); }
 @media (prefers-reduced-motion: reduce) { .treinamento__cartao { transition: none; } .treinamento__cartao:hover { transform: none; } }
-@media (max-width: 767px) { .treinamento__grade { gap: var(--esp-16); } .treinamento__filtros .linha { overflow-x: visible; } }
+/* Celular: as pílulas de cada filtro numa linha que rola (responsivo.md, "Filtros"), não em quatro linhas antes do primeiro
+   vídeo; no pop-out de tela cheia, o player no meio da folha, não colado no alto com o resto vazio. */
+@media (max-width: 767px) {
+  .treinamento__grade { gap: var(--esp-16); }
+  .treinamento__filtros .linha.linha--quebra { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; max-width: 100%; }
+  .treinamento__filtros .linha.linha--quebra::-webkit-scrollbar { display: none; }
+  .treinamento__filtros .linha.linha--quebra > * { flex-shrink: 0; }
+  [data-flutuante="video-do-treinamento"] .flutua__corpo { display: flex; flex-direction: column; justify-content: center; }
+}
