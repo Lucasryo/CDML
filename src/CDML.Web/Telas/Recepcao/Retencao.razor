@@ -356,7 +356,8 @@ else
         return
         [
             new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.EstadosNaRetencao, Principal: true),
-            new(FiltrosNaTela.SemVoltar, "Sem voltar há", FiltrosNaTela.FaixasSemVoltar, Principal: true),
+            // "Há quanto tempo" (nome diferente da regra "Sem voltar há…"): as faixas partem do X da regra aberta.
+            new(FiltrosNaTela.SemVoltar, "Há quanto tempo", FiltrosNaTela.FaixasSemVoltar(_painel.Dado?.Regra?.Dias ?? 365), Principal: true),
             new(FiltrosNaTela.WhatsApp, "WhatsApp", FiltrosNaTela.CanaisDoConvite, Principal: true),
             new(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.ProfissionaisDaRetencao(profissionais)),
             new(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(_especialidades), Varios: false),

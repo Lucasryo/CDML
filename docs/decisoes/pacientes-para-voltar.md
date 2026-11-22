@@ -13,8 +13,11 @@ com a aba retenção, poderíamos unificar tudo em 1 só".
   "Sem aceite", "Não consentiu", "Sem celular"), o que já foi feito (para convidar, convidado com a barra
   enviado › entregue › lido › respondeu, quer agendar, agora não) e a ação da vez (convidar pelo modelo de retenção, registrar
   contato ou agendar).
-- **Filtros curtos:** situação (inclui "já convidados"), sem voltar há (até 6 meses · de 6 meses a 1 ano · 1 ano ou mais),
-  WhatsApp, profissional, especialidade e o nome.
+- **Filtros curtos:** situação (inclui "já convidados"), **há quanto tempo** (faixas a partir do X da regra: com a de 1 ano,
+  "1 ano a 1,5 ano · 1,5 ano a 2 anos · mais de 2 anos"; com a de 90 dias, "3 meses a 4,5 meses · 4,5 meses a 6 meses · mais de
+  6 meses"), WhatsApp, profissional, especialidade e o nome. Nome diferente da regra ("Sem voltar há…") de propósito: a regra
+  diz quem entra; o filtro só separa quem passou mais do X (QA do Design, 22/11/2026: faixa fixa "até 6 meses" numa regra de 1
+  ano nunca trazia ninguém).
 - **Detalhe em pop-out grande:** a ficha resumida (último atendimento, com quem, convênio, idade, telefone, canal, último
   convite) e o **histórico de contato do CRM** (a mesma linha do tempo da ficha), onde a ligação se registra.
 - **Quem pediu PARAR** ou faleceu sai de todas as regras (contado em "Fora da lista"); quem não consentiu não recebe convite.

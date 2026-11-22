@@ -20,7 +20,9 @@
 .crm-consultas > li > .pilha { min-width: 0; flex: 1 1 var(--larg-200); }
 
 @media (max-width: 1023px) {
-  .crm-contato__dados { grid-template-columns: minmax(0, 1fr); }
+  /* Uma coluna de pares (rótulo à esquerda, valor à direita), como o .dados; com uma coluna só, o rótulo e o valor caíam em
+     linhas separadas no detalhe do paciente (QA de Design, 22/11/2026). */
+  .crm-contato__dados { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); column-gap: var(--esp-16); }
   .crm-consultas [data-acao] { min-height: var(--controle-48); }
 }
 @media (max-width: 767px) {

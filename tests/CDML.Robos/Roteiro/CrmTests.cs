@@ -56,14 +56,19 @@ public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
             if (itens.Any(c => c.EndsWith("› CRM", StringComparison.Ordinal) || c.EndsWith("› Retenção", StringComparison.Ordinal)))
                 falhas.Add("O menu ainda tem CRM ou Retenção: " + string.Join(", ", itens.Where(c => c.Contains("CRM", StringComparison.Ordinal) || c.Contains("Retenção", StringComparison.Ordinal))));
             s.Passo("Recepção › Pacientes para voltar");
-            await Menu.IrAsync(s, "Recepção", "Pacientes para voltar");
+            // Pelo menu como a pessoa: no celular e no tablet, a gaveta (botão "Menu"); no computador, a sidebar.
+            await Menu.ClicarAsync(p, "Recepção > Pacientes para voltar");
+            await s.EsperarAsync();
             await Expect(p.Locator("main h1")).ToHaveTextAsync("Pacientes para voltar");
             await Expect(p.Locator("main tr[data-paciente]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await ConferirAsync("Pacientes para voltar lista");
 
-            s.Passo("Filtro: sem voltar há");
-            await p.Locator("main #filtro-rt-sem-voltar").ClickAsync();
-            await Expect(p.Locator("[id^=filtro-rt-sem-voltar-op-]")).ToHaveCountAsync(3);
+            s.Passo("Filtro: há quanto tempo");
+            // No celular, as pílulas ficam atrás de "Filtros".
+            var abrirFiltros = p.Locator("main label.filtros-celular__botao");
+            if (await abrirFiltros.CountAsync() > 0 && await abrirFiltros.First.IsVisibleAsync()) await abrirFiltros.First.ClickAsync();
+            await p.Locator("main #filtro-rt-tempo").ClickAsync();
+            await Expect(p.Locator("[id^=filtro-rt-tempo-op-]")).ToHaveCountAsync(3);
             await ConferirAsync("Pacientes para voltar filtro de dias");
             await p.Keyboard.PressAsync("Escape");
 
