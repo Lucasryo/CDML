@@ -23,6 +23,7 @@
 <CabecalhoDaPagina Titulo="@(_chat ? "Pedidos para você" : "Recados")" Serve="@(_chat ? "O que pedem a você: os recados de quem ligou para você ou para a sua área e, se você atende, os documentos e retornos pedidos. A conversa da equipe fica no chat, no ícone ao lado do sino." : "Recados da equipe para você ou para todos, os de quem ligou para você ou para a sua área e, se você atende, os documentos e retornos pedidos.")">
     <Acoes>@if (PodeMandar) {<Botao Tipo="principal" Icone="mais" OnClick="NovoInterno" data-acao="novo-recado-interno">Novo recado</Botao>}</Acoes>
 </CabecalhoDaPagina>
+@if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver)) {<ChamadaDosPedidosDoPortal />}
 
 @{
     var recados = _recados.Dado ?? [];

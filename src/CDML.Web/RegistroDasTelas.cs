@@ -201,6 +201,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IAcessoDoPortalNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().AcessoDoPortal(sp));
         // O portal do paciente na prévia: o mesmo serviço, sobre os dados fictícios da recepção (quem ganhou acesso na prévia entra).
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PortalDoPaciente(sp));
+        servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PedidosDoPortal(sp));
         servicos.AddScoped<IRecadosInternosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().RecadosInternos(sp));
         servicos.AddScoped<IChatNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Chat(sp));
         servicos.AddScoped<ITreinamentoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Treinamento(sp));

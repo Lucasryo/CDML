@@ -75,7 +75,7 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         var nomes = (await ProfissionaisAtivosAsync(ct).ConfigureAwait(false)).ToDictionary(p => p.ProfissionalId, p => p.Nome);
-        var lista = (await BloqueiosAtivosAsync(de, ate, ct).ConfigureAwait(false))
+        var lista = (await BloqueiosAtivosAsync(de, ate, ct, comReservas: false).ConfigureAwait(false))
             .Select(b => new BloqueioNaAgenda(b.Id, b.ProfissionalId, b.ProfissionalId is { } id ? nomes.GetValueOrDefault(id) ?? "Profissional desativado" : "Clínica toda",
                 b.De, b.Ate, b.HoraDe, b.HoraAte, b.Motivo, false, b.CriadoPorNome))
             .ToList();

@@ -42,8 +42,11 @@ public sealed record ContatoNaTela(Guid ContatoId, MeioDoContato Meio, Resultado
 
 // ═════════════ A grade ═════════════
 
-/// <summary>Um trecho fechado da coluna (a pausa, um bloqueio de parte do dia).</summary>
-public sealed record TrechoFechado(TimeOnly Inicio, TimeOnly Fim, string Motivo);
+/// <summary>
+/// Um trecho fechado da coluna (a pausa, um bloqueio de parte do dia). <paramref name="PedidoDoPortal"/>: o horário está reservado
+/// por um pedido do portal (dono, 22/11/2026): a grade desenha o bloco "Pedido do portal", que abre a decisão.
+/// </summary>
+public sealed record TrechoFechado(TimeOnly Inicio, TimeOnly Fim, string Motivo, Guid? PedidoDoPortal = null);
 
 /// <summary>Um horário livre da grade. <paramref name="NaEspera"/>: quantos da lista de espera combinam com ele.</summary>
 public sealed record LivreNaGrade(TimeOnly Inicio, TimeOnly Fim, int NaEspera);

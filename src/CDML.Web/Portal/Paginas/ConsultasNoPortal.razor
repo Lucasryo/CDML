@@ -4,8 +4,13 @@
 @inherits PaginaDoPortal
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
-@* As consultas do paciente (as marcadas primeiro) e o "Marcar consulta": profissional → dia → horário livre → confirmar.
-   Particular paga ao marcar (PIX) ou na chegada (decisão do dono, 19/11/2026). *@
+@inject IServicoDosPedidosDoPortal Pedidos
+@using CDML.Dominio.Portal
+@using CDML.Dominio.Recepcao
+@* As consultas do paciente e o pedido de horário (dono, 22/11/2026): o paciente escolhe o tipo, o profissional, o dia e um
+   horário livre e PEDE; o horário fica reservado enquanto a clínica confirma. O PIX só aparece depois de confirmado (ninguém paga
+   por pedido que pode ser recusado). Com o recurso "Pedido de agendamento pelo portal" desligado, o portal marca direto, como
+   antes (particular paga ao marcar por PIX ou na chegada). *@
 
 <PageTitle>Consultas · Portal do paciente</PageTitle>
 
@@ -22,10 +27,23 @@
     </section>
 }
 
+@if (_pedido is { } pe)
+{
+    <section class="portal__cartao portal__destaque" role="status" aria-labelledby="pc-pedido-ok" data-pedido-enviado>
+        <h2 id="pc-pedido-ok">Pedido enviado</h2>
+        <p class="portal__quando num">@pe.Data.ToString("dddd, dd/MM", PtBr) · @pe.Inicio.ToString("HH:mm")</p>
+        <p>@pe.Tipo com @pe.Profissional</p>
+        <p class="suave">Aguardando a clínica confirmar. O horário fica reservado para você até @Quando(pe.ExpiraEm). O pagamento aparece depois de confirmado.</p>
+    </section>
+}
+
+@if (_resposta is { } rp) {<p class="portal__aviso portal__aviso--ok" role="status" data-resposta-proposta>@rp</p>}
+@if (_erroResposta is { } er) {<p class="portal__aviso portal__aviso--erro" role="alert">@er</p>}
+
 @if (_marcarLigado)
 {
 <section class="portal__cartao" id="marcar" aria-labelledby="pc-marcar">
-    <h2 id="pc-marcar">Marcar consulta</h2>
+    <h2 id="pc-marcar">@(_pedidoLigado ? "Pedir horário" : "Marcar consulta")</h2>
     @if (_erroMarcar is { } em) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-marcar>@em</p>}
     @if (_profissionais is null)
     {
@@ -38,10 +56,29 @@
     else
     {
         <form method="get" action="/portal/consultas#marcar" class="portal__escolha" data-enhance="false">
+            @if (_pedidoLigado && _tipos.Count > 1)
+            {
+                <div class="campo">
+                    <label class="rotulo" for="pc-tipo">Tipo</label>
+                    <select class="entrada portal__entrada-texto" id="pc-tipo" name="tipo">
+                        @foreach (var t in _tipos) {<option value="@t" selected="@(t == TipoEscolhido)">@Agendamento.Rotulo(t)</option>}
+                    </select>
+                </div>
+            }
+            @if (_especialidades.Count > 1)
+            {
+                <div class="campo">
+                    <label class="rotulo" for="pc-esp">Especialidade</label>
+                    <select class="entrada portal__entrada-texto" id="pc-esp" name="especialidade">
+                        <option value="">Todas</option>
+                        @foreach (var e in _especialidades) {<option value="@e" selected="@(e == Especialidade)">@e</option>}
+                    </select>
+                </div>
+            }
             <div class="campo">
                 <label class="rotulo" for="pc-prof">Profissional</label>
                 <select class="entrada portal__entrada-texto" id="pc-prof" name="profissional">
-                    @foreach (var p in _profissionais) {<option value="@p.Id" selected="@(p.Id == Profissional)">@p.Nome</option>}
+                    @foreach (var p in ProfissionaisDaEscolha) {<option value="@p.Id" selected="@(p.Id == Profissional)">@p.Nome@(p.Especialidade is { } esp ? $" · {esp}" : null)</option>}
                 </select>
             </div>
             <div class="campo">
@@ -63,17 +100,89 @@
             }
             else
             {
-                <form method="post" @formname="portal-marcar" @onsubmit="MarcarAsync" class="portal__horarios" data-enhance="false" aria-label="Horários livres">
+                <form method="post" @formname="portal-marcar" @onsubmit="MarcarOuPedirAsync" class="portal__horarios" data-enhance="false" aria-label="Horários livres">
                     <AntiforgeryToken />
                     <input type="hidden" name="Pedido.Profissional" value="@Profissional" />
                     <input type="hidden" name="Pedido.Dia" value="@d.ToString("yyyy-MM-dd")" />
-                    <p class="t-12 suave">Toque no horário para marcar.</p>
+                    <input type="hidden" name="Pedido.Tipo" value="@TipoEscolhido" />
+                    <p class="t-12 suave">@(_pedidoLigado ? "Toque no horário para pedir. A clínica confirma e o horário fica reservado até lá." : "Toque no horário para marcar.")</p>
                     <div class="portal__grade-horarios">
                         @foreach (var h in _livres) {<button type="submit" class="botao botao--secundario botao--toque portal__horario num" name="Pedido.Inicio" value="@h.ToString("HH:mm")">@h.ToString("HH:mm")</button>}
                     </div>
                 </form>
             }
         }
+    }
+</section>
+}
+
+@if (_pedidoLigado || _meusPedidos is { Count: > 0 })
+{
+<section aria-labelledby="pc-pedidos" data-meus-pedidos>
+    <h2 id="pc-pedidos" class="portal__subtitulo">Meus pedidos</h2>
+    @if (_meusPedidos is null)
+    {
+        <p class="portal__aviso portal__aviso--erro" role="alert">Não foi possível ler os seus pedidos agora.</p>
+    }
+    else if (_meusPedidos.Count == 0)
+    {
+        <p class="suave" data-sem-pedidos>Nenhum pedido ainda. Escolha um horário acima para pedir.</p>
+    }
+    else
+    {
+        @* Um formulário só para as respostas às propostas (nome único na página): cada botão diz o pedido e a resposta. *@
+        <form method="post" @formname="portal-proposta" @onsubmit="ResponderAsync" data-enhance="false">
+        <AntiforgeryToken />
+        <ul class="portal__lista">
+            @foreach (var x in _meusPedidos)
+            {
+                <li class="portal__cartao portal__pedido" data-pedido="@x.Id" data-estado="@x.Estado">
+                    <div class="portal__item">
+                        <div>
+                            <p class="portal__quando num">@x.Data.ToString("dd/MM/yyyy") · @x.Inicio.ToString("HH:mm")</p>
+                            <p>@x.Tipo com @x.Profissional</p>
+                        </div>
+                        <div class="portal__selos"><span class="@($"selo {TomDoSelo(x.Estado)}")">@x.Situacao</span></div>
+                    </div>
+                    @switch (x.Estado)
+                    {
+                        case SituacaoDoPedidoDoPortal.Pendente:
+                            <p class="t-12 suave">Reservado para você até @Quando(x.ExpiraEm). O pagamento aparece depois de confirmado.</p>
+                            break;
+                        case SituacaoDoPedidoDoPortal.Proposto when x.Proposta is { } pr:
+                            <div class="portal__proposta" data-proposta>
+                                <p><span class="forte">A clínica propôs:</span> <span class="num">@pr.Data.ToString("dddd, dd/MM", PtBr) · @pr.Inicio.ToString("HH:mm")</span>, @pr.Tipo.ToLowerInvariant() com @pr.Profissional.</p>
+                                @if (x.Motivo is { } recado) {<p class="suave">@recado</p>}
+                                <p class="t-12 suave">Reservado para você até @Quando(x.ExpiraEm).</p>
+                                <div class="portal__acoes-proposta">
+                                    <button type="submit" class="botao botao--texto botao--toque" name="Resposta.Acao" value="@($"recusar:{x.Id}")" data-acao="recusar-proposta">Recusar</button>
+                                    <button type="submit" class="botao botao--principal botao--toque" name="Resposta.Acao" value="@($"aceitar:{x.Id}")" data-acao="aceitar-proposta">Aceitar este horário</button>
+                                </div>
+                            </div>
+                            break;
+                        case SituacaoDoPedidoDoPortal.Recusado:
+                            <p class="suave" data-motivo>@(x.Motivo is { } motivo ? $"Motivo: {motivo.TrimEnd('.')}." : "A clínica não pôde confirmar este horário.") Escolha outro horário acima.</p>
+                            break;
+                        case SituacaoDoPedidoDoPortal.Expirado:
+                            <p class="suave">O prazo para confirmar acabou e o horário voltou a ficar livre. Faça um novo pedido.</p>
+                            break;
+                        case SituacaoDoPedidoDoPortal.Aceito when x.AgendamentoId is { } ag:
+                            @if (PendenciaDe(ag) is { } pend)
+                            {
+                                <p class="suave" data-pagamento-do-pedido>@pend.Valor.ToString("C", PtBr) · pague agora pelo PIX ou na chegada, na recepção.</p>
+                                @if (pend.Pix is { } pix) {<PixDoPortal Pix="pix" Id="@($"pp-pix-{x.Id:N}")" />}
+                                else if (pend.SemPix is { } semPix) {<p class="t-12 suave">@semPix</p>}
+                            }
+                            else
+                            {
+                                <p class="t-12 suave">Confirmado. Veja em Minhas consultas.</p>
+                            }
+                            break;
+                    }
+                </li>
+            }
+        </ul>
+        </form>
     }
 </section>
 }
@@ -110,13 +219,20 @@
 
 @code {
     private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    private static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
     [SupplyParameterFromQuery(Name = "profissional")] public Guid? Profissional { get; set; }
+
+    [SupplyParameterFromQuery(Name = "especialidade")] public string? Especialidade { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tipo")] public string? TipoNoEndereco { get; set; }
 
     /// <summary>O dia do endereço: dd/mm/aaaa (o campo) ou aaaa-mm-dd (links antigos). Ilegível: nenhum dia.</summary>
     [SupplyParameterFromQuery(Name = "dia")] public string? DiaNoEndereco { get; set; }
 
     private DateOnly? Dia { get; set; }
+
+    private TipoDeAgendamento TipoEscolhido { get; set; } = TipoDeAgendamento.Consulta;
 
     private void LerDiaDoEndereco()
     {
@@ -127,23 +243,50 @@
 
     [SupplyParameterFromForm(FormName = "portal-marcar")] public PedidoDeMarcacao Pedido { get; set; } = new();
 
+    [SupplyParameterFromForm(FormName = "portal-proposta")] public RespostaAProposta Resposta { get; set; } = new();
+
     private DateOnly _hoje;
     private IReadOnlyList<ConsultaNoPortal>? _consultas;
     private IReadOnlyList<ProfissionalNoPortal>? _profissionais;
     private IReadOnlyList<TimeOnly> _livres = [];
+    private IReadOnlyList<TipoDeAgendamento> _tipos = [TipoDeAgendamento.Consulta];
+    private IReadOnlyList<string> _especialidades = [];
+    private IReadOnlyList<PedidoNoPortal>? _meusPedidos = [];
+    private IReadOnlyList<PendenciaNoPortal> _pendencias = [];
     private MarcacaoNoPortal? _marcada;
-    private string? _erroMarcar;
+    private PedidoNoPortal? _pedido;
+    private string? _erroMarcar, _resposta, _erroResposta;
+    private bool _marcarLigado = true, _pedidoLigado = true;
+
+    private IEnumerable<ProfissionalNoPortal> ProfissionaisDaEscolha =>
+        (_profissionais ?? []).Where(p => string.IsNullOrEmpty(Especialidade) || p.Especialidade == Especialidade);
 
     protected override async Task CarregarAsync(SessaoDoPortal sessao)
     {
         _hoje = Relogio.Hoje;
-        // Configuração › Recursos: "Marcar pelo portal" desligado tira o cartão de marcar (e recusa o envio).
+        // Configuração › Recursos: "Marcar pelo portal" desligado tira o cartão de marcar (e recusa o envio); "Pedido de
+        // agendamento pelo portal" ligado troca a marcação direta pelo pedido que a recepção aceita.
         try { _marcarLigado = await Recursos.EstaLigadoParaAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.MarcarPeloPortal, null, Http.RequestAborted); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: leitura do recurso de marcar falhou"); }
+        try { _pedidoLigado = await Pedidos.LigadoAsync(Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: leitura do recurso do pedido falhou"); }
+        if (_pedidoLigado)
+        {
+            try { _tipos = await Pedidos.TiposNoPortalAsync(Http.RequestAborted); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: tipos não lidos"); }
+            if (Enum.TryParse<TipoDeAgendamento>(TipoNoEndereco, out var t) && _tipos.Contains(t)) TipoEscolhido = t;
+        }
+
         LerDiaDoEndereco();
         try { _profissionais = await Portal.ProfissionaisAsync(Http.RequestAborted); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: profissionais não lidos"); }
-        if (EhEnvio && Pedido.Profissional is { } pp && Pedido.Dia is { } pd) { Profissional = pp; Dia = pd; }
+        _especialidades = (_profissionais ?? []).Select(p => p.Especialidade).OfType<string>().Distinct().Order(StringComparer.Create(PtBr, true)).ToList();
+        if (EhEnvio && Pedido.Profissional is { } pp && Pedido.Dia is { } pd)
+        {
+            (Profissional, Dia) = (pp, pd);
+            if (Enum.TryParse<TipoDeAgendamento>(Pedido.Tipo, out var tp)) TipoEscolhido = tp;
+        }
+
         if (Profissional is { } prof && Dia is { } dia)
         {
             try { _livres = await Portal.HorariosLivresAsync(prof, dia, Http.RequestAborted); }
@@ -157,11 +300,18 @@
     {
         try { _consultas = await Portal.ConsultasAsync(sessao.PacienteId, Http.RequestAborted); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: consultas não lidas"); _consultas = null; }
+        try { _meusPedidos = await Pedidos.DoPacienteAsync(sessao.PacienteId, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: pedidos não lidos"); _meusPedidos = null; }
+        if (_meusPedidos?.Any(p => p.Estado == SituacaoDoPedidoDoPortal.Aceito) == true)
+        {
+            try { _pendencias = await Portal.PendenciasAsync(sessao.PacienteId, Http.RequestAborted); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: pendências não lidas"); }
+        }
     }
 
-    private bool _marcarLigado = true;
+    private PendenciaNoPortal? PendenciaDe(Guid agendamentoId) => _pendencias.FirstOrDefault(p => p.AgendamentoId == agendamentoId);
 
-    private async Task MarcarAsync()
+    private async Task MarcarOuPedirAsync()
     {
         if (!_marcarLigado) { _erroMarcar = "A marcação pelo portal está desligada pela clínica. Fale com a recepção."; return; }
         if (Sessao is not { } s || Pedido.Profissional is not { } prof || Pedido.Dia is not { } dia || !TimeOnly.TryParse(Pedido.Inicio, PtBr, out var inicio))
@@ -170,20 +320,71 @@
             return;
         }
 
-        var r = await Portal.MarcarAsync(s.PacienteId, prof, dia, inicio, Http.RequestAborted);
-        if (!r.Sucesso || r.Valor is null)
+        if (_pedidoLigado)
         {
-            _erroMarcar = r.Mensagem ?? "A consulta não foi marcada. Tente de novo.";
-            _livres = await Portal.HorariosLivresAsync(prof, dia, Http.RequestAborted);
-            return;
+            var r = await Pedidos.PedirAsync(s.PacienteId, prof, TipoEscolhido, dia, inicio, Http.RequestAborted);
+            if (!r.Sucesso || r.Valor is null)
+            {
+                _erroMarcar = r.Mensagem ?? "O pedido não foi enviado. Tente de novo.";
+                _livres = await Portal.HorariosLivresAsync(prof, dia, Http.RequestAborted);
+                return;
+            }
+
+            _pedido = r.Valor;
+        }
+        else
+        {
+            var r = await Portal.MarcarAsync(s.PacienteId, prof, dia, inicio, Http.RequestAborted);
+            if (!r.Sucesso || r.Valor is null)
+            {
+                _erroMarcar = r.Mensagem ?? "A consulta não foi marcada. Tente de novo.";
+                _livres = await Portal.HorariosLivresAsync(prof, dia, Http.RequestAborted);
+                return;
+            }
+
+            _marcada = r.Valor;
         }
 
-        _marcada = r.Valor;
         Profissional = null;
         Dia = null;
         _livres = [];
         await LerConsultasAsync(s);
     }
+
+    private async Task ResponderAsync()
+    {
+        if (Sessao is not { } s) return;
+        var partes = (Resposta.Acao ?? string.Empty).Split(':');
+        if (partes.Length != 2 || !Guid.TryParse(partes[1], out var pedidoId) || partes[0] is not ("aceitar" or "recusar"))
+        {
+            _erroResposta = "Escolha aceitar ou recusar a proposta.";
+            return;
+        }
+
+        var aceita = partes[0] == "aceitar";
+        var r = await Pedidos.ResponderPropostaAsync(s.PacienteId, pedidoId, aceita, Http.RequestAborted);
+        if (r.Sucesso)
+        {
+            _resposta = aceita ? "Horário confirmado. O pagamento já aparece no pedido." : "Proposta recusada. Escolha outro horário quando quiser.";
+        }
+        else
+        {
+            _erroResposta = r.Mensagem ?? "A resposta não foi gravada. Recarregue a página.";
+        }
+
+        await LerConsultasAsync(s);
+    }
+
+    private static string Quando(DateTimeOffset quando) => TimeZoneInfo.ConvertTime(quando, Fuso).ToString("dd/MM 'às' HH:mm", PtBr);
+
+    private static string TomDoSelo(SituacaoDoPedidoDoPortal s) => s switch
+    {
+        SituacaoDoPedidoDoPortal.Pendente => "selo--atencao",
+        SituacaoDoPedidoDoPortal.Proposto => "selo--info",
+        SituacaoDoPedidoDoPortal.Aceito => "selo--sucesso",
+        SituacaoDoPedidoDoPortal.Recusado => "selo--erro",
+        _ => string.Empty,
+    };
 
     public sealed class PedidoDeMarcacao
     {
@@ -192,5 +393,13 @@
         public DateOnly? Dia { get; set; }
 
         public string? Inicio { get; set; }
+
+        public string? Tipo { get; set; }
+    }
+
+    public sealed class RespostaAProposta
+    {
+        /// <summary>"aceitar:{id}" ou "recusar:{id}" (o botão tocado).</summary>
+        public string? Acao { get; set; }
     }
 }

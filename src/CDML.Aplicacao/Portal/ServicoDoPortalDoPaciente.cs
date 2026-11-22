@@ -238,7 +238,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
             if (saldo <= 0) continue;
             var vence = t.Parcelas.Where(p => p.Saldo > 0).Select(p => (DateOnly?)p.Vencimento).Min();
             var (pixGerado, semPix) = Pix(config, saldo, $"T{t.Id:N}"[..25]);
-            lista.Add(new PendenciaNoPortal($"titulo:{t.Id:N}", t.Descricao, vence, saldo, pixGerado, semPix));
+            lista.Add(new PendenciaNoPortal($"titulo:{t.Id:N}", t.Descricao, vence, saldo, pixGerado, semPix, AgendamentoDaChave(t.ChaveDeOrigem)));
         }
 
         // 2) Consultas particulares marcadas (de hoje em diante) ainda sem pagamento nem conta: o valor da tabela do particular.
@@ -261,7 +261,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
                 var (pixGerado, semPix) = Pix(config, preco.Valor, $"A{a.Id:N}"[..25]);
                 lista.Add(new PendenciaNoPortal($"atendimento:{a.Id:N}",
                     $"{preco.Descricao} com {nomes.GetValueOrDefault(a.ProfissionalId, "o profissional")} em {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}",
-                    a.Data, preco.Valor, pixGerado, semPix));
+                    a.Data, preco.Valor, pixGerado, semPix, a.Id));
             }
         }
 
@@ -273,8 +273,8 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         var linhas = await Dados.ListarAsync(
             from g in Dados.Ler<AgendaDoProfissional>().Where(g => !g.PorOrdemDeChegada)
             join p in Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo) on g.Id equals p.Id
-            select new { p.Id, p.Nome, g.DuracaoEmMinutos }, ct).ConfigureAwait(false);
-        return linhas.OrderBy(l => l.Nome, StringComparer.Create(PtBrLocal, true)).Select(l => new ProfissionalNoPortal(l.Id, l.Nome, l.DuracaoEmMinutos)).ToList();
+            select new { p.Id, p.Nome, g.DuracaoEmMinutos, p.Especialidade }, ct).ConfigureAwait(false);
+        return linhas.OrderBy(l => l.Nome, StringComparer.Create(PtBrLocal, true)).Select(l => new ProfissionalNoPortal(l.Id, l.Nome, l.DuracaoEmMinutos, l.Especialidade)).ToList();
     }
 
     public async Task<IReadOnlyList<TimeOnly>> HorariosLivresAsync(Guid profissionalId, DateOnly data, CancellationToken ct = default)
@@ -348,6 +348,10 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
                 : semPix ?? "Pague na chegada, na recepção.";
         return Resultado.Ok(new MarcacaoNoPortal(marcado.Id, data, inicio, profissional, preco?.Valor, pixGerado, frase));
     }
+
+    /// <summary>O horário da conta prevista ("atendimento:{id}"); nulo para as outras contas.</summary>
+    private static Guid? AgendamentoDaChave(string? chave) =>
+        chave is { } c && c.StartsWith("atendimento:", StringComparison.Ordinal) && Guid.TryParseExact(c["atendimento:".Length..], "N", out var id) ? id : null;
 
     private (PixGerado?, string?) Pix(ConfiguracaoDoFinanceiro? config, decimal valor, string identificador)
     {

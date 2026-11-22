@@ -232,10 +232,35 @@ public sealed class PreferenciasDaRecepcao
 
     public string AlteradaPorNome { get; private set; }
 
+    /// <summary>Por quantas horas o pedido do portal reserva o horário (padrão 24; fora de 1 a 168, vale o padrão).</summary>
+    public int HorasDeReservaDoPortal { get; private set; } = PedidoDeAgendamentoPadrao.Horas;
+
+    /// <summary>Os tipos que o paciente pode pedir pelo portal (soma de <see cref="TiposDoPortal"/>); a consulta sempre.</summary>
+    public int TiposNoPortal { get; private set; } = PedidoDeAgendamentoPadrao.Tipos;
+
     public static PreferenciasDaRecepcao Padrao() => new()
     {
         Id = Unica, LimiteDeEsperaEmMinutos = RegrasDaFila.LimiteDeEsperaPadrao, ToleranciaDeAtrasoEmMinutos = RegrasDaFila.ToleranciaDeAtrasoPadrao,
     };
+
+    /// <summary>Os tipos liberados no portal, a consulta sempre entre eles.</summary>
+    public IReadOnlyList<TipoDeAgendamento> TiposLiberadosNoPortal() => TiposDoPortal.Liberados(TiposNoPortal);
+
+    /// <summary>O pedido pelo portal: as horas de reserva e os tipos liberados (a consulta fica sempre).</summary>
+    public void DefinirPortal(int horasDeReserva, IEnumerable<TipoDeAgendamento> tipos, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (horasDeReserva is < Portal.PedidoDeAgendamento.HorasDeReservaMinimas or > Portal.PedidoDeAgendamento.HorasDeReservaMaximas)
+        {
+            throw new RegraVioladaException(
+                $"A reserva do pedido vai de {Portal.PedidoDeAgendamento.HorasDeReservaMinimas} a {Portal.PedidoDeAgendamento.HorasDeReservaMaximas} horas.", "horas");
+        }
+
+        HorasDeReservaDoPortal = horasDeReserva;
+        TiposNoPortal = TiposDoPortal.Somar(tipos);
+        AlteradaEm = agora;
+        AlteradaPorNome = autor.Nome;
+    }
 
     public void Definir(int limiteDeEspera, int toleranciaDeAtraso, Autor autor, DateTimeOffset agora)
     {
@@ -255,4 +280,23 @@ public sealed class PreferenciasDaRecepcao
         AlteradaEm = agora;
         AlteradaPorNome = autor.Nome;
     }
+}
+
+/// <summary>O padrão do pedido pelo portal nas preferências da recepção (também o da coluna nova no banco).</summary>
+public static class PedidoDeAgendamentoPadrao
+{
+    public const int Horas = Portal.PedidoDeAgendamento.HorasDeReservaPadrao;
+
+    /// <summary>Só a consulta.</summary>
+    public const int Tipos = 1 << (int)TipoDeAgendamento.Consulta;
+}
+
+/// <summary>Os tipos do portal guardados como soma de bits (1 &lt;&lt; tipo). A consulta entra sempre.</summary>
+public static class TiposDoPortal
+{
+    public static int Somar(IEnumerable<TipoDeAgendamento> tipos) =>
+        (tipos ?? []).Where(t => Enum.IsDefined(t)).Aggregate(PedidoDeAgendamentoPadrao.Tipos, (soma, t) => soma | (1 << (int)t));
+
+    public static IReadOnlyList<TipoDeAgendamento> Liberados(int soma) =>
+        Enum.GetValues<TipoDeAgendamento>().Where(t => t == TipoDeAgendamento.Consulta || (soma & (1 << (int)t)) != 0).ToList();
 }

@@ -61,6 +61,7 @@ public static class RotasDosRecursos
         ("configuracao/importar", CatalogoDeRecursos.ImportarPlanilhas),
         ("configuracao/exportar", CatalogoDeRecursos.ExportarOsDados),
         ("recepcao/crm", CatalogoDeRecursos.Crm),
+        ("recepcao/pedidos-do-portal", CatalogoDeRecursos.PedidoPeloPortal),
         ("recepcao/rodada", CatalogoDeRecursos.Crm),
         ("recepcao/conversas", CatalogoDeRecursos.Crm),
         ("treinamento", CatalogoDeRecursos.Treinamento),

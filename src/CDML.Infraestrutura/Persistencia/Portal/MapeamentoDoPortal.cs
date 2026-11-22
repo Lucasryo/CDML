@@ -21,3 +21,29 @@ internal sealed class MapeamentoDoAcessoDoPaciente : IEntityTypeConfiguration<Ac
         e.HasOne<Contraparte>().WithMany().HasForeignKey(a => a.PacienteId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+/// <summary>
+/// O pedido de agendamento do portal (dono, 22/11/2026): tabela nova "portal_pedidos_de_agendamento" (migração só acrescenta).
+/// A reserva do horário vem daqui (BloqueioDaAgenda.DaReserva), sem coluna na agenda. Versão (xmin) segura duas respostas ao
+/// mesmo tempo (duas recepcionistas, ou a recepção e a tarefa de expirar).
+/// </summary>
+internal sealed class MapeamentoDoPedidoDeAgendamento : IEntityTypeConfiguration<PedidoDeAgendamento>
+{
+    public void Configure(EntityTypeBuilder<PedidoDeAgendamento> e)
+    {
+        e.ToTable("portal_pedidos_de_agendamento");
+        e.HasKey(p => p.Id);
+        e.Property(p => p.Id).ValueGeneratedNever();
+        e.Property(p => p.CriadoPorNome).HasMaxLength(200).IsRequired();
+        e.Property(p => p.RespondidoPorNome).HasMaxLength(200);
+        e.Property(p => p.Motivo).HasMaxLength(PedidoDeAgendamento.MotivoMaximo);
+        e.HasOne<Contraparte>().WithMany().HasForeignKey(p => p.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<CDML.Dominio.Faturamento.ProfissionalDaClinica>().WithMany().HasForeignKey(p => p.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<CDML.Dominio.Recepcao.Agendamento>().WithMany().HasForeignKey(p => p.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(p => new { p.Situacao, p.ExpiraEm });
+        e.HasIndex(p => p.PacienteId);
+        e.HasIndex(p => new { p.ProfissionalId, p.Data });
+        CDML.Infraestrutura.Persistencia.Financeiro.Convencoes.Versionar(e);
+        CDML.Infraestrutura.Persistencia.Financeiro.Convencoes.AplicarPadroes(e);
+    }
+}

@@ -79,7 +79,8 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
 /// autorizações (sem senha, vencidas e vencendo) e de glosas (em recurso com prazo vencendo ou vencido). Cada módulo só é
 /// lido por quem pode vê-lo: quem é só do faturamento não fica sem número por causa do financeiro, e vice-versa.
 /// </summary>
-public sealed class ContagensSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Aplicacao.Faturamento.IConsultasDoFaturamento faturamento, CDML.Aplicacao.Portas.IUsuarioAtual usuario) : IContagensDoMenu
+public sealed class ContagensSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Aplicacao.Faturamento.IConsultasDoFaturamento faturamento, CDML.Aplicacao.Portas.IUsuarioAtual usuario,
+    CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? pedidos = null) : IContagensDoMenu
 {
     public async Task<IReadOnlyDictionary<string, int>> LerAsync(CancellationToken ct = default)
     {
@@ -97,6 +98,9 @@ public sealed class ContagensSobreOMotor(IConsultasDoFinanceiro consultas, CDML.
             contagens["glosas"] = (await faturamento.ListarGlosasAsync(ct)).Resumo.PedemAcao;
             contagens["envio"] = (await faturamento.PrazosDeEnvioAsync(ct)).PedemAcao;
         }
+
+        // Os pedidos do portal que esperam a recepção (dono, 22/11/2026); zero para quem não vê a recepção.
+        if (pedidos is not null) contagens["pedidos-do-portal"] = await pedidos.EsperamARecepcaoAsync(ct);
 
         return contagens;
     }

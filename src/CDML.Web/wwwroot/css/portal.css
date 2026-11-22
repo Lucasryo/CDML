@@ -53,6 +53,17 @@
 .portal__item--link { color: var(--cor-texto); text-decoration: none; min-height: var(--alt-64); }
 .portal__item--link:hover { background: var(--cor-hover); text-decoration: none; }
 .portal__selos { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+/* O pedido de horário (dono, 22/11/2026): o cartão do pedido com o estado; a proposta da clínica com as duas respostas, a
+   principal à direita; no celular, os botões na largura toda (toque de 48). */
+.portal__pedido { display: flex; flex-direction: column; gap: var(--esp-8); }
+.portal__pedido > p { margin: 0; }
+.portal__proposta { display: flex; flex-direction: column; gap: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }
+.portal__proposta p { margin: 0; overflow-wrap: anywhere; }
+.portal__acoes-proposta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--esp-8); }
+@media (max-width: 599px) {
+  .portal__acoes-proposta { flex-direction: column-reverse; align-items: stretch; }
+  .portal__acoes-proposta .botao { width: 100%; }
+}
 .portal__valor { font-size: var(--texto-20); }
 .portal__total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--esp-16); margin: 0; }
 .portal__total strong { font-family: var(--fonte-titulo); font-size: var(--texto-32); }

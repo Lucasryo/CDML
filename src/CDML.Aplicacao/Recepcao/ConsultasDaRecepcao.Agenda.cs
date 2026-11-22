@@ -354,7 +354,8 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         if (turno is not null && bloqueioDoDia is null)
         {
             fechados.AddRange(c.Bloqueios.Where(b => !b.DiaInteiro && b.Cobre(p.ProfissionalId, data, turno.Inicio, turno.Fim))
-                .Select(b => new TrechoFechado(b.HoraDe!.Value < turno.Inicio ? turno.Inicio : b.HoraDe.Value, b.HoraAte!.Value > turno.Fim ? turno.Fim : b.HoraAte.Value, b.Motivo)));
+                .Select(b => new TrechoFechado(b.HoraDe!.Value < turno.Inicio ? turno.Inicio : b.HoraDe.Value, b.HoraAte!.Value > turno.Fim ? turno.Fim : b.HoraAte.Value, b.Motivo,
+                    b.PedidoDoPortalId)));
         }
 
         var livres = bloqueioDoDia is not null ? []

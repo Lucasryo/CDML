@@ -1,0 +1,354 @@
+@page "/recepcao/pedidos-do-portal"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver)]
+@using CDML.Aplicacao.Portal
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Portal
+@using CDML.Dominio.Recepcao
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@inject IServicoDosPedidosDoPortal Servico
+@inject IAgendaNaTela Agenda
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<PedidosDoPortal> Log
+@* Os pedidos de agendamento do portal (dono, 22/11/2026): o paciente pede, o horário fica reservado por X horas, e a recepção
+   decide aqui (ou pelo bloco "Pedido do portal" na agenda, que abre o mesmo pop-out). Lista na largura toda com abas, o pedido
+   num pop-out grande com a decisão no pé: Aceitar (vira o agendamento, com a conta prevista do particular), Propor outro horário
+   ou Recusar (com o motivo que o paciente vê). A regra é do motor (ServicoDosPedidosDoPortal); aqui, só a tela. *@
+
+<PageTitle>Pedidos do portal · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Pedidos do portal"
+                   Serve="O que os pacientes pediram pelo portal. O horário fica reservado até você responder ou o prazo acabar: aceite, proponha outro horário ou recuse com o motivo." />
+
+@if (_carregando && _painel is null)
+{
+    <p class="so-leitor" role="status">Carregando os pedidos…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Não consegui ler os pedidos do portal" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_painel is { } p)
+{
+    <Abas Itens="AbasDosPedidos(p)" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Pedidos do portal" />
+
+    @if (Filtrados(p).Count == 0)
+    {
+        <EstadoVazio Titulo="@(_aba == "esperando" ? "Nenhum pedido esperando você" : "Nenhum pedido aqui")"
+                     Texto="@($"Quando um paciente pedir um horário pelo portal, ele aparece aqui e na agenda, reservado por {Formato.Quantos(p.HorasDeReserva, "hora", "horas")}.")" />
+    }
+    else
+    {
+        <TabelaExtrato DetalheGrande="true" TItem="PedidoNaRecepcao" Itens="Filtrados(p)" Chave="x => x.Id" Legenda="Pedidos de agendamento do portal" RotuloDoDetalhe="Pedido"
+                       TituloDoDetalhe="x => x.Paciente" Selecionado="@(p.Pedidos.FirstOrDefault(x => x.Id == _escolhido))" SelecionadoChanged="Escolher"
+                       AtributosDaLinha="AtributosDe">
+            <Cabecalho>
+                <th scope="col" class="col-folga">Paciente</th>
+                <th scope="col">Pediu</th>
+                <th scope="col">Situação</th>
+                <th scope="col">Prazo</th>
+            </Cabecalho>
+            <Linha Context="x">
+                <td class="col-folga"><Celula Sub="@(x.Telefone ?? "sem telefone")"><span class="forte">@x.Paciente</span></Celula></td>
+                <td><span class="pilha"><span class="num">@QuandoDe(x)</span><span class="t-12 suave">@Agendamento.Rotulo(x.Tipo) · @x.Profissional</span></span></td>
+                <td><span data-situacao-pedido="@x.Estado"><Selo Texto="@Rotulo(x.Estado)" Tipo="@Tom(x.Estado)" /></span></td>
+                <td class="t-12 suave num">@Prazo(x)</td>
+            </Linha>
+            <Detalhe Context="x">@Decisao(x)</Detalhe>
+            <MiniaturaDoDetalhe Context="x">@TitulosDoPopout.Iniciais(x.Paciente)</MiniaturaDoDetalhe>
+            <RodapeDoDetalhe Context="x">
+                @if (x.EsperaARecepcao && PodeAgir)
+                {
+                    <Botao Tipo="texto" OnClick="() => AbrirRecusa(x)" data-acao="recusar">Recusar</Botao>
+                    <Botao Icone="calendario" OnClick="() => AbrirProposta(x)" data-acao="propor">Propor outro horário</Botao>
+                    <Botao Tipo="principal" Icone="check" OnClick="() => AceitarAsync(x)" RotuloAoGravar="Aceitando…" data-acao="aceitar">Aceitar o pedido</Botao>
+                }
+                else if (x.AgendamentoId is not null)
+                {
+                    <Botao Tipo="principal" Icone="calendario" Href="@($"recepcao/agenda?dia={DiaDoAgendamento(x):yyyy-MM-dd}")" data-acao="ver-na-agenda">Ver na agenda</Botao>
+                }
+            </RodapeDoDetalhe>
+        </TabelaExtrato>
+    }
+}
+
+@* Recusar: um campo só (o motivo curto que o paciente lê no portal); o pop-out pequeno de confirmação. *@
+<Flutuante Aberto="_recusa is not null" OnFechar="() => _recusa = null" Id="pedido-recusar" Tipo="modal modal--dialogo" Titulo="Recusar o pedido"
+           Subtitulo="@(_recusa is { } rx ? $"{rx.Paciente} · {QuandoDe(rx)}" : null)">
+    <ChildContent>
+        @if (_r is { Ok: false } rr && SemCampoNaTela(rr, "Motivo")) {<Aviso Tipo="erro" data-erro-recusa>@rr.FraseSemCampo</Aviso>}
+        <Campo Rotulo="Motivo" Id="pedido-motivo" Erro="@_r?.Erro("Motivo")" Dica="O paciente vê este motivo no portal. O horário volta a ficar livre.">
+            <textarea class="entrada" id="pedido-motivo" rows="2" maxlength="@PedidoDeAgendamento.MotivoMaximo" value="@_motivo" @oninput="e => _motivo = e.Value?.ToString()"
+                      placeholder="Ex.: a doutora estará em congresso neste dia" data-campo-motivo></textarea>
+        </Campo>
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _recusa = null">Voltar</Botao>
+        <Botao Tipo="perigo" OnClick="RecusarAsync" RotuloAoGravar="Recusando…" data-acao="confirmar-recusa">Recusar o pedido</Botao>
+    </Rodape>
+</Flutuante>
+
+@* Propor: profissional, dia e um horário livre de verdade (a proposta reserva o novo horário até o paciente responder). *@
+<Flutuante Aberto="_proposta is not null" OnFechar="() => _proposta = null" Id="pedido-propor" Tipo="modal modal--acao modal--detalhe" Titulo="Propor outro horário"
+           Subtitulo="@(_proposta?.Pedido is { } px ? $"{px.Paciente} pediu {QuandoDe(px)} com {px.Profissional}" : null)">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
+    <ChildContent>
+        @if (_proposta is { } f)
+        {
+            @if (_r is { Ok: false } rp && SemCampoNaTela(rp, "Profissional", "Data", "Inicio", "Motivo")) {<Aviso Tipo="erro" data-erro-proposta>@rp.FraseSemCampo</Aviso>}
+            <div class="grade grade--2">
+                <CampoSelecao Rotulo="Profissional" Id="proposta-prof" Opcoes="OpcoesDeProfissional" Valor="@f.Profissional?.ToString()" ValorChanged="v => TrocarProfissionalAsync(f, v)"
+                              Erro="@_r?.Erro("Profissional")" />
+                <CampoSelecao Rotulo="Tipo" Id="proposta-tipo" Opcoes="OpcoesDeTipo" Valor="@f.Tipo.ToString()" ValorChanged="v => f.Tipo = Enum.TryParse<TipoDeAgendamento>(v, out var t) ? t : f.Tipo" />
+                <CampoData Rotulo="Dia" Id="proposta-dia" Valor="f.Dia" ValorChanged="d => TrocarDiaAsync(f, d)" Erro="@_r?.Erro("Data")" />
+                <CampoSelecao Rotulo="Horário livre" Id="proposta-hora" Opcoes="@(f.Livres.Select(h => new Opcao(h.ToString("HH:mm", Formato.PtBr), h.ToString("HH:mm", Formato.PtBr))).ToList())"
+                              Valor="@f.Inicio?.ToString("HH:mm", Formato.PtBr)" ValorChanged="v => f.Inicio = TimeOnly.TryParse(v, out var h) ? h : null"
+                              Escolha="@(f.Livres.Count == 0 ? "Nenhum horário livre neste dia" : "Escolha…")" Erro="@_r?.Erro("Inicio")" />
+            </div>
+            <CampoTexto Rotulo="Recado ao paciente" Id="proposta-recado" @bind-Valor="f.Recado" Opcional="true" Maximo="@PedidoDeAgendamento.MotivoMaximo"
+                        Exemplo="Ex.: às 14h a doutora atende" Erro="@_r?.Erro("Motivo")" />
+            <p class="t-12 suave">O novo horário fica reservado até o paciente aceitar ou recusar no portal.</p>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _proposta = null">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="ProporAsync" RotuloAoGravar="Enviando…" data-acao="confirmar-proposta">Enviar a proposta</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "pedido")] public Guid? PedidoInicial { get; set; }
+
+    private PainelDosPedidos? _painel;
+    private IReadOnlyList<ProfissionalNaAgenda> _profissionais = [];
+    private Guid? _escolhido;
+    private string _aba = "esperando";
+    private bool _carregando = true, _falhou;
+    private ResultadoDaAcao? _r;
+    private PedidoNaRecepcao? _recusa;
+    private string? _motivo;
+    private FormularioDaProposta? _proposta;
+
+    /// <summary>Na decisão: o profissional e o tipo que valem ao aceitar (a recepção pode trocar).</summary>
+    private Guid? _aceitarCom;
+    private TipoDeAgendamento? _aceitarComo;
+
+    private bool PodeAgir => Usuario.Pode(P.Agendar);
+
+    private static readonly IReadOnlyList<Opcao> OpcoesDeTipo =
+        [new(nameof(TipoDeAgendamento.Consulta), "Consulta"), new(nameof(TipoDeAgendamento.Retorno), "Retorno"), new(nameof(TipoDeAgendamento.Exame), "Exame")];
+
+    private IReadOnlyList<Opcao> OpcoesDeProfissional => _profissionais.Where(p => p.Configurada).Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome)).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        try { _profissionais = await Agenda.ProfissionaisAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Pedidos do portal: profissionais não lidos"); }
+        if (PedidoInicial is { } id && _painel?.Pedidos.FirstOrDefault(x => x.Id == id) is { } inicial)
+        {
+            _aba = inicial.EsperaARecepcao ? "esperando" : "todos";
+            Escolher(inicial);
+        }
+    }
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try { _painel = await Servico.PainelAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogError(ex, "Pedidos do portal: lista não lida"); _falhou = true; }
+        finally { _carregando = false; }
+    }
+
+    private IReadOnlyList<Aba> AbasDosPedidos(PainelDosPedidos p) =>
+    [
+        new("esperando", "Esperando você", p.Pedidos.Count(x => x.EsperaARecepcao)),
+        new("propostas", "Propostas ao paciente", p.Pedidos.Count(x => x.Estado == SituacaoDoPedidoDoPortal.Proposto)),
+        new("todos", "Todos", p.Pedidos.Count),
+    ];
+
+    private IReadOnlyList<PedidoNaRecepcao> Filtrados(PainelDosPedidos p) => _aba switch
+    {
+        "esperando" => p.Pedidos.Where(x => x.EsperaARecepcao).ToList(),
+        "propostas" => p.Pedidos.Where(x => x.Estado == SituacaoDoPedidoDoPortal.Proposto).ToList(),
+        _ => p.Pedidos,
+    };
+
+    private void Escolher(PedidoNaRecepcao? x)
+    {
+        _escolhido = x?.Id;
+        (_aceitarCom, _aceitarComo, _r) = (x?.ProfissionalId, x?.Tipo, null);
+    }
+
+    private RenderFragment Decisao(PedidoNaRecepcao x) => __builder =>
+    {
+        <div class="pilha g-24" data-pedido-do-portal="@x.Id">
+            <div class="grade grade--2 pedido-portal__dados">
+                <dl class="dados">
+                    <dt>Paciente</dt><dd class="forte">@x.Paciente</dd>
+                    <dt>Telefone</dt><dd class="num">@(x.Telefone ?? "Não cadastrado")</dd>
+                    <dt>E-mail</dt><dd>@(x.Email ?? "Não cadastrado")</dd>
+                    <dt>WhatsApp</dt><dd>@if (x.ConsenteWhatsApp) {<Selo Texto="Aceitou" Tipo="sucesso" />} else {<Selo Texto="Sem consentimento" Tipo="contorno" />}</dd>
+                </dl>
+                <dl class="dados">
+                    <dt>Pediu</dt><dd class="num forte">@QuandoDe(x)</dd>
+                    <dt>Com</dt><dd>@Agendamento.Rotulo(x.Tipo) · @x.Profissional</dd>
+                    <dt>Pedido em</dt><dd class="num">@Formato.DataHora(x.CriadoEm)</dd>
+                    <dt>Situação</dt><dd><Selo Texto="@Rotulo(x.Estado)" Tipo="@Tom(x.Estado)" /></dd>
+                    @if (x.Estado is SituacaoDoPedidoDoPortal.Pendente or SituacaoDoPedidoDoPortal.Proposto)
+                    {
+                        <dt>Reservado até</dt><dd class="num" data-reservado-ate>@Formato.DataHora(x.ExpiraEm) <span class="suave">(@Prazo(x))</span></dd>
+                    }
+                </dl>
+            </div>
+            @if (x.Proposta is { } pr)
+            {
+                <Aviso Tipo="info" data-proposta>Proposta ao paciente: @Agendamento.Rotulo(pr.Tipo).ToLowerInvariant() em @Formato.Data(pr.Data) às @RotulosDaRecepcao.Hora(pr.Inicio) com @pr.Profissional.@(x.Motivo is { } rec ? $" Recado: {rec}" : null)</Aviso>
+            }
+            else if (x.Estado == SituacaoDoPedidoDoPortal.Recusado && x.Motivo is { } m)
+            {
+                <Aviso Tipo="info" data-motivo>Recusado: @m</Aviso>
+            }
+            @if (x.RespondidoPor is { } quem && x.RespondidoEm is { } em && !x.EsperaARecepcao)
+            {
+                <p class="t-12 suave">Respondido por @quem em @Formato.DataHora(em).</p>
+            }
+            @if (x.EsperaARecepcao && PodeAgir)
+            {
+                @* Aceitar já vem com o que o paciente pediu; a recepção troca só a exceção (outro profissional ou outro tipo). *@
+                <section class="pilha g-8" aria-labelledby="@($"aceitar-{x.Id:N}")" data-aceitar-com>
+                    <h3 id="@($"aceitar-{x.Id:N}")" class="t-14 forte">Ao aceitar</h3>
+                    @if (_r is { Ok: false } ra && _proposta is null && _recusa is null) {<Aviso Tipo="erro" data-erro-aceitar>@ra.FraseSemCampo</Aviso>}
+                    <div class="grade grade--2">
+                        <CampoSelecao Rotulo="Profissional" Id="@($"aceitar-prof-{x.Id:N}")" Opcoes="OpcoesDeProfissional" Valor="@_aceitarCom?.ToString()"
+                                      ValorChanged="v => _aceitarCom = Guid.TryParse(v, out var g) ? g : x.ProfissionalId" />
+                        <CampoSelecao Rotulo="Tipo" Id="@($"aceitar-tipo-{x.Id:N}")" Opcoes="OpcoesDeTipo" Valor="@_aceitarComo?.ToString()"
+                                      ValorChanged="v => _aceitarComo = Enum.TryParse<TipoDeAgendamento>(v, out var t) ? t : x.Tipo" />
+                    </div>
+                    <p class="t-12 suave">Aceito, vira o horário na agenda com a conta prevista; o paciente vê "Confirmado" e o PIX (ou paga na chegada).</p>
+                </section>
+            }
+        </div>
+    };
+
+    private async Task AceitarAsync(PedidoNaRecepcao x)
+    {
+        var r = await Servico.AceitarAsync(x.Id, _aceitarCom == x.ProfissionalId ? null : _aceitarCom, _aceitarComo == x.Tipo ? null : _aceitarComo);
+        _r = CDML.Web.Ligacoes.Traducao.Acao(r, $"Pedido de {x.Paciente} aceito: o horário está na agenda.");
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await DepoisAsync(x.Id);
+    }
+
+    private void AbrirRecusa(PedidoNaRecepcao x) => (_recusa, _motivo, _r) = (x, null, null);
+
+    private async Task RecusarAsync()
+    {
+        if (_recusa is not { } x) return;
+        _r = CDML.Web.Ligacoes.Traducao.Acao(await Servico.RecusarAsync(x.Id, _motivo), $"Pedido de {x.Paciente} recusado: o horário voltou a ficar livre.");
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _recusa = null;
+        await DepoisAsync(x.Id);
+    }
+
+    private async Task AbrirProposta(PedidoNaRecepcao x)
+    {
+        _r = null;
+        _proposta = new FormularioDaProposta { Pedido = x, Profissional = x.ProfissionalId, Tipo = x.Tipo, Dia = x.Data };
+        await LerLivresAsync(_proposta);
+    }
+
+    private async Task TrocarProfissionalAsync(FormularioDaProposta f, string? v)
+    {
+        f.Profissional = Guid.TryParse(v, out var g) ? g : null;
+        await LerLivresAsync(f);
+    }
+
+    private async Task TrocarDiaAsync(FormularioDaProposta f, DateOnly? d)
+    {
+        f.Dia = d;
+        await LerLivresAsync(f);
+    }
+
+    private async Task LerLivresAsync(FormularioDaProposta f)
+    {
+        f.Inicio = null;
+        f.Livres = [];
+        if (f.Profissional is not { } p || f.Dia is not { } d) return;
+        try { f.Livres = await Agenda.HorariosLivresAsync(p, d); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Pedidos do portal: horários livres não lidos"); }
+    }
+
+    private async Task ProporAsync()
+    {
+        if (_proposta is not { Pedido: { } x } f) return;
+        if (f.Profissional is not { } prof || f.Dia is not { } dia || f.Inicio is not { } inicio)
+        {
+            _r = ResultadoDaAcao.Recusado("Escolha o profissional, o dia e um horário livre.", new Dictionary<string, string> { ["Inicio"] = "Escolha um horário livre." });
+            return;
+        }
+
+        _r = CDML.Web.Ligacoes.Traducao.Acao(await Servico.ProporAsync(x.Id, prof, f.Tipo, dia, inicio, f.Recado), $"Proposta enviada a {x.Paciente}: o novo horário fica reservado.");
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _proposta = null;
+        await DepoisAsync(x.Id);
+    }
+
+    private async Task DepoisAsync(Guid id)
+    {
+        _r = null;
+        await CarregarAsync();
+        if (_painel?.Pedidos.FirstOrDefault(p => p.Id == id) is { } atual) Escolher(atual);
+    }
+
+    private string Prazo(PedidoNaRecepcao x)
+    {
+        if (x.Estado is not (SituacaoDoPedidoDoPortal.Pendente or SituacaoDoPedidoDoPortal.Proposto)) return x.RespondidoEm is { } em ? Formato.DataHora(em) : "—";
+        var falta = x.ExpiraEm - Relogio.Agora;
+        return falta.TotalMinutes < 60 ? $"expira em {Math.Max(1, (int)falta.TotalMinutes)} min" : $"expira em {(int)falta.TotalHours} h";
+    }
+
+    /// <summary>O erro não cabe em nenhum campo desta janela (o pedido expirou, outra pessoa respondeu): vira o aviso do topo.</summary>
+    private static bool SemCampoNaTela(ResultadoDaAcao r, params string[] campos) => r.Erros.Count == 0 || !campos.Any(c => r.Erro(c) is not null);
+
+    private static string QuandoDe(PedidoNaRecepcao x) => $"{Formato.Data(x.Data)} · {RotulosDaRecepcao.Hora(x.Inicio)}";
+
+    private static DateOnly DiaDoAgendamento(PedidoNaRecepcao x) => x.Proposta?.Data ?? x.Data;
+
+    private static string Rotulo(SituacaoDoPedidoDoPortal s) => s switch
+    {
+        SituacaoDoPedidoDoPortal.Pendente => "Esperando você",
+        SituacaoDoPedidoDoPortal.Proposto => "Proposta enviada",
+        SituacaoDoPedidoDoPortal.Aceito => "Aceito",
+        SituacaoDoPedidoDoPortal.Recusado => "Recusado",
+        SituacaoDoPedidoDoPortal.Expirado => "Expirou",
+        SituacaoDoPedidoDoPortal.PropostaRecusada => "Paciente recusou a proposta",
+        _ => s.ToString(),
+    };
+
+    private static string Tom(SituacaoDoPedidoDoPortal s) => s switch
+    {
+        SituacaoDoPedidoDoPortal.Pendente => "atencao",
+        SituacaoDoPedidoDoPortal.Proposto => "info",
+        SituacaoDoPedidoDoPortal.Aceito => "sucesso",
+        _ => "contorno",
+    };
+
+    private static IReadOnlyDictionary<string, object> AtributosDe(PedidoNaRecepcao x) =>
+        new Dictionary<string, object> { ["data-pedido"] = x.Id, ["data-estado"] = x.Estado.ToString() };
+
+    private sealed class FormularioDaProposta
+    {
+        public PedidoNaRecepcao? Pedido { get; set; }
+        public Guid? Profissional { get; set; }
+        public TipoDeAgendamento Tipo { get; set; }
+        public DateOnly? Dia { get; set; }
+        public TimeOnly? Inicio { get; set; }
+        public IReadOnlyList<TimeOnly> Livres { get; set; } = [];
+        public string? Recado { get; set; }
+    }
+}

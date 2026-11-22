@@ -37,9 +37,17 @@ public sealed class UsuarioDaPrevia(VerComoNaPrevia verComo, IServiceProvider se
         && Guid.TryParse(sessao.Usuario.FindFirst(CDML.Web.Entrada.Sessao.NomesDaSessao.AfirmacaoId)?.Value, out var id) ? id : IdFixo;
 }
 
-public sealed class ContagensDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia guias) : IContagensDoMenu
+public sealed class ContagensDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia guias, CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? pedidos = null) : IContagensDoMenu
 {
-    public Task<IReadOnlyDictionary<string, int>> LerAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<string, int>> LerAsync(CancellationToken ct = default)
+    {
+        var r = new Dictionary<string, int>(Ler());
+        // Os pedidos do portal, pelo mesmo motor (dados fictícios em memória).
+        if (pedidos is not null) r["pedidos-do-portal"] = await pedidos.EsperamARecepcaoAsync(ct);
+        return r;
+    }
+
+    private IReadOnlyDictionary<string, int> Ler()
     {
         int autorizacoes, glosas, envio;
         lock (guias.Trava)
@@ -64,7 +72,7 @@ public sealed class ContagensDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia gui
                 ["conciliacao"] = b.Pares.Count(p => p.Estado != EstadoDoPar.Conciliado),
                 ["cobranca"] = b.Regua.TarefasAbertas(),
             };
-            return Task.FromResult(r);
+            return r;
         }
     }
 }

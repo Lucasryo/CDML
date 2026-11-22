@@ -172,6 +172,7 @@ public sealed class LeiturasEmParaleloNoBancoTests
         b.Services.AddCobranca();
         b.Services.AddCobrancaNaInfraestrutura(b.Configuration);
         b.Services.AddWhatsAppNaInfraestrutura(b.Configuration);
+        b.Services.AddPedidosDoPortalNaInfraestrutura(b.Configuration);
         b.Services.AddTelas();
 
         // Quem está na tela: pode tudo (assim as leituras não param na permissão antes de ir ao banco).

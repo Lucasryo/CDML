@@ -192,6 +192,10 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
         inicio.Environment["ConnectionStrings__Clinica"] = conexao;
         inicio.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
         inicio.Environment["Telas__Previa"] = "true";
+        // Os robôs entram muitas vezes, todos do mesmo endereço (127.0.0.1): o freio de 10 envios por minuto da entrada, que vale
+        // por endereço, barrava um robô depois do outro (429 vira "não encontrada"). O freio continua provado no seu próprio teste
+        // (EntradaPeloNavegadorTests); aqui só não pode parar o roteiro. Nunca na clínica.
+        inicio.Environment["Acesso__EnviosDaEntradaPorMinuto"] = "600";
         if (ConfiguracaoDosRobos.TreinamentoLigado)
         {
             // Vídeos de treinamento: a clínica num dia útil de manhã, sempre o mesmo, seja qual for a hora em que o robô roda.

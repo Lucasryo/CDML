@@ -44,6 +44,16 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grade-agenda__fechado--dia { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-4); padding: var(--esp-8); }
 .grade-agenda__fechado--dia > span { padding: 0; white-space: normal; }
+/* O pedido do portal que reserva o horário (dono, 22/11/2026): bloco em atenção, tracejado (ainda não é marcação), que abre a
+   decisão. Mesma altura e respiro do bloco do paciente; sem faixa lateral. */
+.grade-agenda__pedido-portal { position: absolute; left: 0; right: 0; top: calc(var(--topo) * var(--faixa)); height: calc(var(--altura) * var(--faixa));
+  display: flex; align-items: center; gap: var(--esp-4); padding: 0 var(--esp-8); overflow: hidden; z-index: 1;
+  border: var(--traco-1) dashed var(--cor-atencao); border-radius: var(--raio-8); background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto);
+  font: var(--tipo-meta); text-decoration: none; transition: background-color var(--mov-rapido) var(--curva-padrao); }
+.grade-agenda__pedido-portal:hover { background: var(--cor-hover); }
+.grade-agenda__pedido-portal:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); }
+.grade-agenda__pedido-hora { flex: none; }
+.grade-agenda__pedido-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-medio); }
 .grade-agenda__fechado--trecho { border-top: var(--traco-1) dashed var(--cor-fio-forte); border-bottom: var(--traco-1) dashed var(--cor-fio-forte); }
 
 /* A vaga e o bloco ocupam o seu horário; o encaixe por cima divide a largura (raias). */
@@ -120,6 +130,8 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-
 .legenda-da-agenda__encaixe { border: var(--traco-1) dashed var(--cor-fio-forte); }
 .legenda-da-agenda__espera { border: var(--traco-1) dashed var(--cor-atencao); background: var(--cor-atencao-fundo); }
 .legenda-da-agenda__pedido { border: var(--traco-1) solid var(--cor-atencao); background: var(--cor-atencao-fundo); }
+.legenda-da-agenda__pedido-portal { display: inline-block; width: var(--esp-16); height: var(--esp-8); border-radius: var(--raio-4);
+  border: var(--traco-1) dashed var(--cor-atencao); background: var(--cor-atencao-fundo); }
 
 /* O pop-out que nasce para cima e à esquerda (bloco embaixo, na última coluna). Dentro da grade, a tela escolhe o lado pela
    posição do bloco no dia; o cdml.posicionarPopout confere com a parte da grade À VISTA (ela rola por dentro): se não couber
@@ -204,4 +216,12 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-
   }
   .grade-agenda__cab, .grade-agenda__col { scroll-snap-align: start; }
   .grade-agenda__hora { right: var(--esp-4); }
+}
+
+/* Pedidos do portal (dono, 22/11/2026): os dados do pedido em duas colunas no pop-out grande, uma no celular; os tipos do
+   portal na configuração, sem a moldura do fieldset. */
+.pedido-portal__dados { align-items: start; }
+.config-pedido__tipos { margin: 0; padding: 0; border: 0; min-width: 0; }
+@media (max-width: 767px) {
+  .pedido-portal__dados { grid-template-columns: minmax(0, 1fr); }
 }
