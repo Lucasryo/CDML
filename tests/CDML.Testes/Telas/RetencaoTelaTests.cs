@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CDML.Testes.Telas;
 
 /// <summary>
-/// Recepção › Retenção sobre a prévia (o motor de verdade sobre dados fictícios; hoje é quinta, 12/11/2026, 10h). As regras são do
+/// Recepção › Pacientes para voltar (antiga Retenção) sobre a prévia (o motor de verdade sobre dados fictícios; hoje é quinta, 12/11/2026, 10h). As regras são do
 /// motor (RegrasDaRetencaoTests, RetencaoNoBancoTests); aqui, o que a tela promete: o esqueleto da v6, quem pede ação primeiro, o
 /// canal de cada paciente, o convite de um com a ação principal certa, o lote com a prévia e o "conferi" antes de enviar, o erro do
 /// formulário da regra junto do campo, o envio desligado que não finge e a recepção sem lote nem configuração.
@@ -46,7 +46,7 @@ public class RetencaoTelaTests : ContextoDasTelas
     public void Tem_o_esqueleto_da_v6_e_quem_quer_agendar_vem_primeiro_com_o_canal_de_cada_um()
     {
         var t = Abrir();
-        t.Find("h1").TextContent.Should().Be("Retenção");
+        t.Find("h1").TextContent.Should().Be("Pacientes para voltar", "dono, 22/11/2026: CRM + Retenção numa tela só");
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle("cada tela tem o seu \"?\"");
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Para convidar", "Querem agendar", "Convidados", "Voltaram");
         t.FindAll(".segmentado--abas [role=tab]").Should().HaveCount(2);
@@ -61,6 +61,24 @@ public class RetencaoTelaTests : ContextoDasTelas
         t.Find("[data-resumo-da-regra]").TextContent.Should().Contain("Sem atendimento há 365 dias");
         t.Find("[data-fora-da-lista]").TextContent.Should().Contain("não recebem convites").And.Contain("dispensados desta regra").And.Contain("já têm horário marcado");
         t.Markup.Should().NotContain("Paulo Henrique Viana", "falecimento tira de todas as regras");
+    }
+
+    [Fact]
+    public void A_linha_diz_com_quem_foi_a_ultima_consulta_e_o_filtro_de_dias_sem_voltar_separa_as_faixas()
+    {
+        var t = Abrir();
+        var primeira = t.FindAll("tr[data-paciente]")[0];
+        primeira.TextContent.Should().MatchRegex(@"há \d+ dias · \S", "a linha diz há quanto tempo e com quem foi a última consulta");
+        t.FindAll("th").Select(h => h.TextContent).Should().Contain(["Última consulta", "O que já foi feito"]);
+        var naRegra = TotalDaLista(t, "tr[data-paciente]");
+        NaFila(t, () => t.Find("#filtro-rt-sem-voltar").Click());
+        t.FindAll("[id^=filtro-rt-sem-voltar-op-]").Select(o => o.TextContent.Trim()).Should().Equal("Até 6 meses", "De 6 meses a 1 ano", "1 ano ou mais");
+        NaFila(t, () => t.FindAll("[id^=filtro-rt-sem-voltar-op-]").First(o => o.TextContent.Contains("1 ano ou mais", StringComparison.Ordinal)).Click());
+        NaFila(t, () => t.Find("[data-menu-fora]").Click());
+        Esperar(t, () => Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>().Uri.Contains("sem-voltar=", StringComparison.Ordinal));
+        // A regra aberta é "sem voltar há 1 ano": todos caem na faixa "1 ano ou mais"; a conta bate com a lista inteira.
+        TotalDaLista(t, "tr[data-paciente]").Should().Be(naRegra);
+        Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>().Uri.Should().Contain("sem-voltar=UmAnoOuMais");
     }
 
     [Fact]

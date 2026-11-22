@@ -77,7 +77,11 @@ public sealed record FiltroDaRetencao
 
     public string? Paciente { get; init; }
 
-    public bool Ativo => Profissionais.Count > 0 || !string.IsNullOrWhiteSpace(Especialidade) || Estados.Count > 0 || Canais.Count > 0 || !string.IsNullOrWhiteSpace(Paciente);
+    /// <summary>Há quanto tempo sem voltar (Pacientes para voltar, dono 22/11/2026): até 6 meses, de 6 meses a 1 ano, 1 ano ou mais.</summary>
+    public IReadOnlyCollection<FaixaSemVoltar> Faixas { get; init; } = [];
+
+    public bool Ativo => Profissionais.Count > 0 || !string.IsNullOrWhiteSpace(Especialidade) || Estados.Count > 0 || Canais.Count > 0 || Faixas.Count > 0
+        || !string.IsNullOrWhiteSpace(Paciente);
 
     public bool Aceita(PacienteDaRetencaoNaTela p)
     {
@@ -86,8 +90,38 @@ public sealed record FiltroDaRetencao
             && (string.IsNullOrWhiteSpace(Especialidade) || string.Equals(Especialidade.Trim(), p.UltimaEspecialidade?.Trim(), StringComparison.OrdinalIgnoreCase))
             && Filtros.Escolha.Aceita(Estados, p.Estado)
             && Filtros.Escolha.Aceita(Canais, p.Canal)
+            && Filtros.Escolha.Aceita(Faixas, FaixasSemVoltar.Da(p.DiasSem))
             && Filtros.TextoDaBusca.Contem(Paciente, p.Paciente);
     }
+}
+
+/// <summary>A faixa de "dias sem voltar" do filtro da lista: curta para quem trabalha a lista, sem número para digitar.</summary>
+public enum FaixaSemVoltar
+{
+    AteSeisMeses = 1,
+    SeisMesesAUmAno = 2,
+    UmAnoOuMais = 3,
+}
+
+/// <summary>Onde cai cada "há N dias" e o rótulo da faixa (uma regra, um lugar).</summary>
+public static class FaixasSemVoltar
+{
+    public const int SeisMeses = 180;
+    public const int UmAno = 365;
+
+    public static FaixaSemVoltar Da(int diasSem) => diasSem switch
+    {
+        <= SeisMeses => FaixaSemVoltar.AteSeisMeses,
+        < UmAno => FaixaSemVoltar.SeisMesesAUmAno,
+        _ => FaixaSemVoltar.UmAnoOuMais,
+    };
+
+    public static string Rotulo(FaixaSemVoltar f) => f switch
+    {
+        FaixaSemVoltar.AteSeisMeses => "Até 6 meses",
+        FaixaSemVoltar.SeisMesesAUmAno => "De 6 meses a 1 ano",
+        _ => "1 ano ou mais",
+    };
 }
 
 /// <summary>Em que pé está o envio dos convites e por quê.</summary>

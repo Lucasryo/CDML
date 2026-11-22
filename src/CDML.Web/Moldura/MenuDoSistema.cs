@@ -35,8 +35,8 @@ public static class MenuDoSistema
             new("recepcao/pedidos-do-portal", "Pedidos do portal", "calendario", "pedidos-do-portal"),
             new("recepcao/orcamentos", "Orçamentos", "dinheiro"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
-            new("recepcao/retencao", "Retenção", "retencao"),
-            new("recepcao/crm", "CRM", "usuarios"),
+            // Dono, 22/11/2026: CRM + Retenção numa tela só (/recepcao/crm redireciona para cá).
+            new("recepcao/retencao", "Pacientes para voltar", "retencao"),
             new("recepcao/conversas", "Conversas", "chat"),
             new("recepcao/rodada", "Rodada do dia", "sino"),
             new("recepcao/pacientes", "Pacientes", "pessoa", Atalho: 'P'),

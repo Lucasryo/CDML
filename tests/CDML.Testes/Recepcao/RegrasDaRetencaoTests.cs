@@ -296,4 +296,13 @@ public class RegrasDaRetencaoTests
         lista.Where(new FiltroDaRetencao { Estados = [EstadoNaRetencao.ParaConvidar], Canais = [CanalDoConvite.SemCelular] }.Aceita).Should().BeEmpty("os critérios somam");
         new FiltroDaRetencao { Canais = [CanalDoConvite.SemCelular] }.Ativo.Should().BeTrue();
     }
+
+    [Theory]
+    [InlineData(90, FaixaSemVoltar.AteSeisMeses)]
+    [InlineData(180, FaixaSemVoltar.AteSeisMeses)]
+    [InlineData(181, FaixaSemVoltar.SeisMesesAUmAno)]
+    [InlineData(364, FaixaSemVoltar.SeisMesesAUmAno)]
+    [InlineData(365, FaixaSemVoltar.UmAnoOuMais)]
+    [InlineData(900, FaixaSemVoltar.UmAnoOuMais)]
+    public void A_faixa_de_dias_sem_voltar_tem_bordas_claras(int dias, FaixaSemVoltar faixa) => FaixasSemVoltar.Da(dias).Should().Be(faixa);
 }
