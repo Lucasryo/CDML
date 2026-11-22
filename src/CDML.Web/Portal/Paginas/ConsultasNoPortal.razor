@@ -60,26 +60,26 @@
             {
                 <div class="campo">
                     <label class="rotulo" for="pc-tipo">Tipo</label>
-                    <select class="entrada portal__entrada-texto" id="pc-tipo" name="tipo">
+                    <span class="select"><select class="entrada portal__entrada-texto" id="pc-tipo" name="tipo">
                         @foreach (var t in _tipos) {<option value="@t" selected="@(t == TipoEscolhido)">@Agendamento.Rotulo(t)</option>}
-                    </select>
+                    </select><Icone Nome="seta" /></span>
                 </div>
             }
             @if (_especialidades.Count > 1)
             {
                 <div class="campo">
                     <label class="rotulo" for="pc-esp">Especialidade</label>
-                    <select class="entrada portal__entrada-texto" id="pc-esp" name="especialidade">
+                    <span class="select"><select class="entrada portal__entrada-texto" id="pc-esp" name="especialidade">
                         <option value="">Todas</option>
                         @foreach (var e in _especialidades) {<option value="@e" selected="@(e == Especialidade)">@e</option>}
-                    </select>
+                    </select><Icone Nome="seta" /></span>
                 </div>
             }
-            <div class="campo">
+            <div class="campo portal__campo-largo">
                 <label class="rotulo" for="pc-prof">Profissional</label>
-                <select class="entrada portal__entrada-texto" id="pc-prof" name="profissional">
+                <span class="select"><select class="entrada portal__entrada-texto" id="pc-prof" name="profissional">
                     @foreach (var p in ProfissionaisDaEscolha) {<option value="@p.Id" selected="@(p.Id == Profissional)">@p.Nome@(p.Especialidade is { } esp ? $" · {esp}" : null)</option>}
-                </select>
+                </select><Icone Nome="seta" /></span>
             </div>
             <div class="campo">
                 <label class="rotulo" for="pc-dia">Dia</label>

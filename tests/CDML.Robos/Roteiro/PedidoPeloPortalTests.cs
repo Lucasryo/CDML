@@ -30,7 +30,12 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
             if (pasta is { Length: > 0 })
             {
                 Directory.CreateDirectory(pasta);
-                await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}-{tela}.png"), FullPage = true });
+                // Captura do tamanho da TELA (como a pessoa vê; a página inteira desenhava a barra de abas fixa no meio) e sem os
+                // avisos de passos anteriores empilhados por cima (QA de Design, 22/11/2026).
+                // O "Fechar" de cada aviso, pelo próprio botão (com pop-out aberto, o véu cobre a pilha e o clique de ponteiro cairia nele).
+                await p.EvaluateAsync("() => document.querySelectorAll('[data-pilha-de-avisos] .notificacao button').forEach(b => { if (b.textContent.trim() === 'Fechar') b.click(); })");
+                await p.WaitForTimeoutAsync(300);
+                await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}-{tela}.png"), FullPage = false });
             }
 
             var problemas = new List<string>(await TelaCortada.CortadoPelaJanelaAsync(p));
@@ -191,7 +196,12 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
             }
 
             if (await bloco.CountAsync() == 0) falhas.Add("O bloco \"Pedido do portal\" não apareceu na agenda");
-            else await ConferirAsync(p, 1366, "recepcao-agenda-bloco");
+            else
+            {
+                // O bloco do pedido no meio da tela (a captura é do tamanho da tela; embaixo, ele saía cortado).
+                await bloco.First.EvaluateAsync("b => b.scrollIntoView({ block: 'center' })");
+                await ConferirAsync(p, 1366, "recepcao-agenda-bloco");
+            }
             await p.GotoAsync("/previa/ver-como?perfil=master");
         }, 1366, 800, false);
 
@@ -219,6 +229,7 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
                     await s.EsperarAsync();
                 }
 
+                if (await bloco.CountAsync() > 0) await bloco.First.EvaluateAsync("b => b.scrollIntoView({ block: 'center' })");
                 await ConferirAsync(p, largura, "recepcao-agenda-bloco");
                 await p.GotoAsync("/previa/ver-como?perfil=master");
             }, largura, altura, largura < 1024);
@@ -232,7 +243,10 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
             await Expect(p.Locator("[data-pedido][data-estado=Aceito]").First).ToBeVisibleAsync();
             if (await p.Locator("[data-pedido][data-estado=Aceito] [data-pix], [data-pedido][data-estado=Aceito] [data-pagamento-do-pedido]").CountAsync() == 0)
                 falhas.Add($"{largura}: o pedido aceito não mostra o pagamento");
+            // A captura é do tamanho da tela: rola até "Meus pedidos" (os estados), com o topo fixo do portal fora do caminho.
+            await p.EvaluateAsync("() => { const h = document.querySelector('#pc-pedidos'); if (h) { h.scrollIntoView({ block: 'start' }); window.scrollBy(0, -80); } }");
             await ConferirAsync(p, largura, "portal-estados");
+            await p.EvaluateAsync("() => window.scrollTo(0, 0)");
             if (largura == 390 && await p.Locator("[data-acao=aceitar-proposta]").CountAsync() > 0)
             {
                 await p.Locator("[data-acao=aceitar-proposta]").First.ClickAsync();
