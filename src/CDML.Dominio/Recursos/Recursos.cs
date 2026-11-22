@@ -33,6 +33,7 @@ public static class CatalogoDeRecursos
     public const string MapaDoCorpo = "mapa-do-corpo";
     public const string Crm = "crm";
     public const string CrmWhatsApp = "crm-whatsapp";
+    public const string Treinamento = "treinamento";
 
     // Recursos por tela/área (todo o sistema). Todos ligados por padrão: nada muda para quem usa.
     public const string RecepcaoDoDia = "recepcao-do-dia";
@@ -147,6 +148,8 @@ public static class CatalogoDeRecursos
         new(CrmWhatsApp, "WhatsApp do CRM",
             "O CRM manda os modelos aprovados (confirmação e lembrete de consulta) pela API oficial do WhatsApp. Enquanto a chave da API não estiver configurada no servidor, nada sai: os envios ficam simulados.",
             "Recepção", "Configuração › Integrações › Modelos do WhatsApp"),
+        new(Treinamento, "Treinamento",
+            "Os vídeos que ensinam a usar o sistema, passo a passo e com legendas; cada perfil vê os seus.", "Equipe", "Treinamento, no fim do menu"),
     ];
 
     public static IReadOnlyList<string> Areas => Todos.Select(r => r.Area).Distinct().ToList();

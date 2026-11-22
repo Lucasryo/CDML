@@ -5,9 +5,11 @@ using CDML.Aplicacao.Consultorio;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Recepcao;
+using CDML.Aplicacao.Treinamento;
 using CDML.Infraestrutura;
 using CDML.Infraestrutura.Cobranca;
 using CDML.Infraestrutura.Recepcao;
+using CDML.Infraestrutura.Treinamento;
 using CDML.Integracoes;
 using CDML.Web;
 using CDML.Web.Components;
@@ -33,6 +35,9 @@ builder.Services.AddRecursos(builder.Environment.EnvironmentName);
 builder.Services.AddCobranca();
 builder.Services.AddCobrancaNaInfraestrutura(builder.Configuration);
 builder.Services.AddWhatsAppNaInfraestrutura(builder.Configuration);
+// Treinamento (dono, 21/11/2026): os vídeos por perfil, de uma pasta do servidor (Treinamento__Pasta), fora do pacote.
+builder.Services.AddTreinamento();
+builder.Services.AddTreinamentoNaInfraestrutura(builder.Configuration);
 builder.Services.AddTelas();
 
 // A prévia (dados fictícios, sem banco de verdade por trás das telas) só com Telas__Previa=true. Nunca em produção.
@@ -44,6 +49,13 @@ if (builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPreviaNoBanco))
 else if (builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia))
 {
     builder.Services.AddPreviaDasTelas();
+}
+
+// Só na prévia: o relógio da clínica numa hora escolhida (capturas dos vídeos de treinamento: dia útil, de manhã).
+if ((builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia) || builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPreviaNoBanco))
+    && builder.Configuration["Previa:Agora"] is { Length: > 0 } agoraDaPrevia)
+{
+    builder.Services.AddSingleton<CDML.Aplicacao.Portas.IRelogio>(RelogioDaPrevia.De(agoraDaPrevia));
 }
 
 builder.Services.AddRazorComponents()
@@ -97,6 +109,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 app.MapAcesso();
 app.MapWebhookDoWhatsApp();   // fora do login: só a Meta, com o token (GET) ou a assinatura do corpo (POST)
+app.MapTreinamento();      // os arquivos dos vídeos, só para quem está dentro e pode ver aquele vídeo
 app.MapPreviaDasTelas();   // só com Telas__Previa=true: o "ver como" outro perfil; fora da prévia não mapeia nada
 
 app.Run();

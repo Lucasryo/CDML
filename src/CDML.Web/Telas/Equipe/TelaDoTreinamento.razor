@@ -1,0 +1,154 @@
+@page "/treinamento"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Treinamento.PermissoesDoTreinamento.Ver)]
+@using Video = CDML.Aplicacao.Treinamento.VideoDoTreinamento
+@using Pessoa = CDML.Aplicacao.Treinamento.TreinamentoDaPessoa
+@using Regras = CDML.Aplicacao.Treinamento.RegrasDoTreinamento
+@using Arquivo = CDML.Aplicacao.Treinamento.ArquivoDoTreinamento
+@using CDML.Web.Ligacoes
+@inject ITreinamentoNaTela Servico
+@inject ILogger<TelaDoTreinamento> Log
+@* Treinamento (dono, 21/11/2026): os vídeos que ensinam o sistema, com legendas e sem voz, feitos em Remotion. Cada
+   perfil vê os seus; Master e Gerente veem todos e filtram por perfil. O vídeo abre num pop-out GRANDE, com o player do
+   navegador e as legendas ligadas; "Próximo vídeo" segue a ordem da lista. Os arquivos vêm do servidor (TreinamentoNaWeb),
+   nunca do pacote: trocar os vídeos não pede publicação. *@
+
+<PageTitle>Treinamento · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Treinamento" Serve="Vídeos curtos que mostram, passo a passo, como fazer cada tarefa no sistema. Sem som: as legendas explicam cada passo." />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Carregando os vídeos…</p>
+    <div class="treinamento__grade" data-estado="carregando">
+        @for (var i = 0; i < 3; i++) {<div class="cartao treinamento__cartao"><Esqueleto Tamanho="longo" /><Esqueleto /></div>}
+    </div>
+}
+else if (_falhouEm is not null)
+{
+    <FalhaAoCarregar Titulo="Falha ao abrir o treinamento" Texto="A lista de vídeos não foi lida. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_falhouEm" />
+}
+else if (_pessoa is not { Instalado: true } p || p.Videos.Count == 0)
+{
+    <EstadoVazio Titulo="Ainda não há vídeos" Icone="lampada"
+                 Texto="@(_pessoa is { Instalado: true } ? "Não há vídeos de treinamento para o seu perfil ainda." : "Os vídeos de treinamento ainda não foram instalados neste servidor.")" />
+}
+else
+{
+    <div class="treinamento__filtros" data-treinamento-filtros>
+        @if (p.VeTodos)
+        {
+            <div class="linha linha--quebra g-8" role="group" aria-label="Perfil" data-filtro-perfil>
+                <Filtro Texto="Todos os perfis" Ativo="@(_perfil is null)" OnClick="() => _perfil = null" />
+                @foreach (var nome in PerfisComVideo(p))
+                {
+                    <Filtro Texto="@nome" Contagem="@p.Videos.Count(v => Regras.ValePara(v, nome, false))" Ativo="@(_perfil == nome)" OnClick="() => _perfil = nome" />
+                }
+            </div>
+        }
+        @if (Categorias(p) is { Count: > 1 } categorias)
+        {
+            <div class="linha linha--quebra g-8" role="group" aria-label="Assunto" data-filtro-categoria>
+                <Filtro Texto="Todos" Contagem="@DoPerfil(p).Count" Ativo="@(_categoria is null)" OnClick="() => _categoria = null" />
+                @foreach (var c in categorias)
+                {
+                    <Filtro Texto="@c" Contagem="@DoPerfil(p).Count(v => v.Categoria == c)" Ativo="@(_categoria == c)" OnClick="() => _categoria = c" />
+                }
+            </div>
+        }
+    </div>
+
+    var lista = Lista(p);
+    <ul class="treinamento__grade" aria-label="Vídeos" data-treinamento-lista>
+        @foreach (var v in lista)
+        {
+            <li>
+                <button type="button" class="cartao treinamento__cartao" data-video="@v.Id" @onclick="() => _aberto = v">
+                    <span class="treinamento__poster">
+                        @if (v.Poster is not null) {<img src="@TreinamentoNaWeb.EnderecoDe(v.Id, Arquivo.Poster)" alt="" loading="lazy" width="1920" height="1080" />}
+                        else {<Icone Nome="lampada" />}
+                        @if (Regras.Duracao(v.DuracaoEmSegundos) is { Length: > 0 } d) {<span class="treinamento__duracao num">@d</span>}
+                    </span>
+                    <span class="treinamento__texto">
+                        <span class="treinamento__titulo">@v.Titulo</span>
+                        @if (v.Resumo is not null) {<span class="treinamento__resumo">@v.Resumo</span>}
+                        @if (p.VeTodos && v.Perfis.Count > 0) {<span class="linha linha--quebra g-4">@foreach (var perfil in v.Perfis) {<Selo Texto="@perfil" />}</span>}
+                    </span>
+                </button>
+            </li>
+        }
+    </ul>
+    @if (lista.Count == 0) {<p class="suave" data-treinamento-sem-resultado>Nenhum vídeo com esse filtro.</p>}
+
+    <Flutuante Aberto="_aberto is not null" OnFechar="() => _aberto = null" Id="video-do-treinamento" Tipo="modal modal--largo"
+               Titulo="@(_aberto?.Titulo ?? string.Empty)" Subtitulo="@_aberto?.Resumo">
+        <ChildContent>
+            @if (_aberto is { } a)
+            {
+                <div class="treinamento__player">
+                    @* Sem som (os vídeos não têm voz): a legenda já vem queimada no vídeo. A faixa .vtt fica disponível no botão de
+                       legendas do player (e para o leitor de tela), mas desligada: ligada, repetia o mesmo texto por cima do vídeo. *@
+                    <video @key="a.Id" controls playsinline preload="metadata" data-player="@a.Id"
+                           poster="@(a.Poster is null ? null : TreinamentoNaWeb.EnderecoDe(a.Id, Arquivo.Poster))">
+                        <source src="@TreinamentoNaWeb.EnderecoDe(a.Id, Arquivo.Video)" type="video/mp4" />
+                        @if (a.Legendas is not null) {<track kind="captions" srclang="pt-BR" label="Português" src="@TreinamentoNaWeb.EnderecoDe(a.Id, Arquivo.Legendas)" />}
+                    </video>
+                </div>
+            }
+        </ChildContent>
+        <Rodape>
+            <Botao OnClick="() => _aberto = null">Fechar</Botao>
+            @if (Proximo(lista) is { } prox) {<Botao Tipo="principal" Icone="direita" OnClick="() => _aberto = prox" data-acao="proximo-video">Próximo vídeo</Botao>}
+        </Rodape>
+    </Flutuante>
+}
+
+@code {
+    private Pessoa? _pessoa;
+    private bool _carregando = true;
+    private DateTimeOffset? _falhouEm;
+    private string? _perfil;
+    private string? _categoria;
+    private Video? _aberto;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        (_carregando, _falhouEm) = (true, null);
+        try
+        {
+            _pessoa = await Servico.CarregarAsync();
+        }
+#pragma warning disable CA1031 // a falha de leitura vira o aviso com "tentar de novo"; nada foi alterado
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            Log.LogWarning(e, "Treinamento não lido");
+            _falhouEm = DateTimeOffset.Now;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    /// <summary>Os perfis do filtro: os conhecidos que têm vídeo, na ordem da tela, e depois os outros que o catálogo cita.</summary>
+    private static List<string> PerfisComVideo(Pessoa p)
+    {
+        var citados = p.Videos.SelectMany(v => v.Perfis).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return Regras.PerfisConhecidos.Where(k => citados.Contains(k, StringComparer.OrdinalIgnoreCase))
+            .Concat(citados.Where(c => !Regras.PerfisConhecidos.Contains(c, StringComparer.OrdinalIgnoreCase)).Order(StringComparer.CurrentCulture)).ToList();
+    }
+
+    private List<Video> DoPerfil(Pessoa p) => _perfil is null ? p.Videos.ToList() : p.Videos.Where(v => Regras.ValePara(v, _perfil, false)).ToList();
+
+    private List<string> Categorias(Pessoa p) => DoPerfil(p).Select(v => v.Categoria).OfType<string>().Distinct().ToList();
+
+    private List<Video> Lista(Pessoa p) => DoPerfil(p).Where(v => _categoria is null || v.Categoria == _categoria).ToList();
+
+    private Video? Proximo(List<Video> lista)
+    {
+        if (_aberto is null) return null;
+        var i = lista.FindIndex(v => v.Id == _aberto.Id);
+        return i >= 0 && i + 1 < lista.Count ? lista[i + 1] : null;
+    }
+}

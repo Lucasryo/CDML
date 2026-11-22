@@ -46,7 +46,14 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
             // CDML_NAVEGADOR=webkit: o motor do Safari do iPhone (defeitos que só o iPhone mostra, como a largura intrínseca da célula).
             Navegador = Environment.GetEnvironmentVariable("CDML_NAVEGADOR") is "webkit"
                 ? await _playwright.Webkit.LaunchAsync(new() { Headless = true })
-                : await _playwright.Chromium.LaunchAsync(new() { Headless = true, Args = ["--lang=pt-BR"] });
+                : await _playwright.Chromium.LaunchAsync(new()
+                {
+                    Headless = true,
+                    Args = ["--lang=pt-BR", "--accept-lang=pt-BR,pt"],
+                    // O campo de hora e data nativo (input time/date) segue o idioma do PROCESSO do Chromium, não só o do
+                    // contexto: sem isto, saía "09:45 AM" nos vídeos de treinamento (máquina em en-US).
+                    Env = new Dictionary<string, string> { ["LANG"] = "pt_BR.UTF-8", ["LC_ALL"] = "pt_BR.UTF-8", ["LANGUAGE"] = "pt_BR:pt", ["TZ"] = "America/Sao_Paulo" },
+                });
             etapa = "entrar pela primeira vez (senha, senha nova, aplicativo autenticador)";
             await EntrarPelaPrimeiraVezAsync(senhaProvisoria);
         }
@@ -85,7 +92,7 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
     /// <summary>O primeiro acesso inteiro, como a pessoa faz. Se quebrar aqui, nenhum robô entra, e a mensagem diz em que passo.</summary>
     private async Task EntrarPelaPrimeiraVezAsync(string senhaProvisoria)
     {
-        await using var contexto = await Navegador.NewContextAsync(new() { BaseURL = Servidor.Endereco, Locale = "pt-BR" });
+        await using var contexto = await Navegador.NewContextAsync(new() { BaseURL = Servidor.Endereco, Locale = "pt-BR", TimezoneId = "America/Sao_Paulo" });
         await PrimeiroAcessoAsync(await contexto.NewPageAsync(), Email, senhaProvisoria, SenhaNova);
         await contexto.StorageStateAsync(new() { Path = ArquivoDaSessao });
     }
@@ -106,7 +113,13 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
         await pagina.GetByLabel("Repita a senha nova", new() { Exact = true }).FillAsync(senhaNova);
         await pagina.GetByRole(AriaRole.Button, new() { Name = "Salvar e continuar" }).ClickAsync();
 
-        await pagina.WaitForURLAsync("**/entrar/aplicativo");
+        // Sem o segundo fator (Acesso__SegundoFator=false, como na produção e no robô de treinamento), a senha nova já abre a sessão.
+        await pagina.WaitForURLAsync(u => new Uri(u).AbsolutePath is "/entrar/aplicativo" or "/");
+        if (new Uri(pagina.Url).AbsolutePath == "/")
+        {
+            return;
+        }
+
         // O código sai da mesma regra do domínio que o servidor confere (src/CDML.Dominio/Acesso/Totp.cs), testada contra a RFC 6238.
         var chave = await pagina.Locator("form code").First.InnerTextAsync();
         // O código vale 30 s: se a janela virar entre gerar e conferir, o servidor recusa. Como uma pessoa, o robô espera o
@@ -114,7 +127,7 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
         var guardei = pagina.GetByRole(AriaRole.Link, new() { Name = "Já guardei, continuar" });
         for (var tentativa = 1; ; tentativa++)
         {
-            await pagina.GetByLabel("Código do aplicativo").FillAsync(Totp.Codigo(Base32.Decodificar(chave), Totp.Passo(DateTimeOffset.UtcNow)));
+            await pagina.GetByLabel("Código do aplicativo").FillAsync(Totp.Codigo(Base32.Decodificar(chave), Totp.Passo(ConfiguracaoDosRobos.AgoraDaClinica)));
             await pagina.GetByRole(AriaRole.Button, new() { Name = "Confirmar e entrar" }).ClickAsync();
             try
             {
@@ -123,7 +136,7 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
             }
             catch (TimeoutException) when (tentativa < 3)
             {
-                var agora = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                var agora = ConfiguracaoDosRobos.AgoraDaClinica.ToUnixTimeSeconds();
                 await Task.Delay(TimeSpan.FromSeconds(Totp.SegundosPorPasso - (agora % Totp.SegundosPorPasso) + 1));
             }
         }

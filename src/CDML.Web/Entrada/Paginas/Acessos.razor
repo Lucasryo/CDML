@@ -5,6 +5,7 @@
 @inject CatalogoDePermissoes Catalogo
 @inject CDML.Aplicacao.Portas.IUsuarioAtual UsuarioAtual
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Acesso.PoliticaDaEntrada Politica
 
 <PageTitle>Usuários e acessos · CDML</PageTitle>
 
@@ -48,7 +49,8 @@ else
             <Cabecalho>
                 <th scope="col" class="col-folga">Pessoa</th>
                 <th scope="col">Perfil</th>
-                <th scope="col">Segundo fator</th>
+                @* Sem o 2FA (Acesso__SegundoFator=false, decisão do dono, 20/11/2026), a coluna some: "Falta cadastrar" não vale nada. *@
+                @if (Politica.SegundoFator) {<th scope="col">Segundo fator</th>}
                 <th scope="col">Última entrada</th>
                 <th scope="col">Situação</th>
                 <th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th>
@@ -61,16 +63,19 @@ else
                     </span>
                 </td>
                 <td>@u.Perfil</td>
-                <td>
-                    @if (u.SegundoFatorCadastrado)
-                    {
-                        <span class="selo selo--sucesso selo--sem-ponto">Cadastrado</span>
-                    }
-                    else
-                    {
-                        <span class="selo selo--atencao selo--sem-ponto">Falta cadastrar</span>
-                    }
-                </td>
+                @if (Politica.SegundoFator)
+                {
+                    <td>
+                        @if (u.SegundoFatorCadastrado)
+                        {
+                            <span class="selo selo--sucesso selo--sem-ponto">Cadastrado</span>
+                        }
+                        else
+                        {
+                            <span class="selo selo--atencao selo--sem-ponto">Falta cadastrar</span>
+                        }
+                    </td>
+                }
                 <td>@Quando(u.UltimaEntradaEm, "nunca entrou")</td>
                 <td>
                     @if (!u.Ativo)
@@ -200,7 +205,7 @@ else
                     <div class="secao__cab"><h3 class="t-16">Outras ações</h3></div>
                     <div class="linha linha--quebra g-8">
                         <button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="RedefinirSenhaAsync">Criar senha provisória</button>
-                        <button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="EmitirCodigoAsync">Emitir código de recuperação</button>
+                        @if (Politica.SegundoFator) {<button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="EmitirCodigoAsync">Emitir código de recuperação</button>}
                         @if (_pessoa.BloqueadoAte is not null)
                         {
                             <button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="DesbloquearAsync">Desbloquear</button>
@@ -246,7 +251,7 @@ else
     <div class="sobreposto">
         <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="() => _convite = null"></button>
         <section class="lateral" role="dialog" aria-modal="true" aria-labelledby="convidar-t">
-            <header class="flutua__cab"><div><h2 class="t-20" id="convidar-t">Convidar pessoa</h2><p>Recebe uma senha provisória e, ao entrar, cria a sua e cadastra o aplicativo.</p></div></header>
+            <header class="flutua__cab"><div><h2 class="t-20" id="convidar-t">Convidar pessoa</h2><p>Recebe uma senha provisória e, ao entrar, cria a sua@(Politica.SegundoFator ? " e cadastra o aplicativo" : string.Empty).</p></div></header>
             <div class="flutua__corpo">
                 <AvisoDaEntrada Tom="erro" Texto="@_erroDoPainel" />
                 <div class="campo">
@@ -269,7 +274,7 @@ else
                     </span>
                     <p class="dica" id="cv-p-dica" data-convite-oqueve>@(_perfis?.FirstOrDefault(p => p.Id == _convite.PerfilId)?.OQueVe)</p>
                 </div>
-                <AvisoDaEntrada Texto="Segundo fator obrigatório: aplicativo autenticador, cadastrado no primeiro acesso." />
+                @if (Politica.SegundoFator) {<AvisoDaEntrada Texto="Segundo fator obrigatório: aplicativo autenticador, cadastrado no primeiro acesso." />}
             </div>
             <footer class="flutua__pe">
                 <button type="button" class="botao botao--secundario" @onclick="() => _convite = null">Cancelar</button>

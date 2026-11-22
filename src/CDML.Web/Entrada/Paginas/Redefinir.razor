@@ -4,6 +4,7 @@
 @attribute [EnableRateLimiting(RegistroDoAcesso.LimiteDaEntrada)]
 @inherits PaginaDaEntrada
 @inject ServicoDeEntrada Entrada
+@inject CDML.Aplicacao.Acesso.PoliticaDaEntrada Politica
 
 <PageTitle>Senha nova · CDML</PageTitle>
 
@@ -12,7 +13,7 @@
     <MarcaDaEntrada />
     <div>
         <h1>Crie uma senha nova</h1>
-        <p class="suave">Depois, entre com ela. O código do aplicativo continua sendo pedido.</p>
+        <p class="suave">Depois, entre com ela.@(Politica.SegundoFator ? " O código do aplicativo continua sendo pedido." : string.Empty)</p>
     </div>
 
     @if (_feito)
