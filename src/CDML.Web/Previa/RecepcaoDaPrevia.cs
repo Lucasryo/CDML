@@ -134,14 +134,6 @@ public sealed partial class RecepcaoDaPrevia
 
     /// <summary>O WhatsApp da recepção na prévia: o motor de verdade, sobre os mesmos dados, com um envio que nunca fala com a Meta.</summary>
     /// <summary>
-    /// A agenda que a triagem da prévia lê (B15): a fila de quem chegou. A enfermagem não tem a permissão de ver a recepção, e
-    /// no sistema real o serviço da triagem lê o banco direto (com a permissão de triar); aqui a leitura ganha só a permissão de
-    /// ver a recepção. Quem chama confere a de triar antes.
-    /// </summary>
-    public IAgendaNaTela AgendaParaATriagem(IServiceProvider sp)
-        => AgendaComMaisUmaPermissao(sp, CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver);
-
-    /// <summary>
     /// A agenda que o consultório da prévia usa para levar o "em atendimento" e o "atendido" à recepção (B26). No sistema real o
     /// serviço do consultório grava o horário direto (com a permissão de atender); aqui o ato da recepção ganha só a permissão de
     /// registrar a chegada. Quem chama confere a de atender antes.
@@ -459,12 +451,12 @@ public sealed partial class RecepcaoDaPrevia
         WhatsAppDaPrevia.Semear(d, hoje, calendario, agora);
         SemearAgendaDeVerdade(d, hoje, calendario, autor, agora);
         SemearAutorizacoes(d, hoje, calendario, autor, agora, agoraReal);
-        SemearParceria(d, hoje, autor, agora);
         WhatsAppDaPrevia.SemearPedidos(d, hoje, calendario, agora);
         SemearPendencias(d, hoje, autor, agora);
         SemearMesa(d, hoje, agoraReal, autor, agora);
         SemearRetencao(d, hoje, agora);
         SemearCrm(d, autor, agora);
+        SemearPedidosDoPortal(d, hoje, calendario, agora);
         SemearTermoEDocumentos(d, autor, agora);
         return d;
     }

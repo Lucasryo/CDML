@@ -56,7 +56,7 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
             paraConvidar = todos.Count(p => p.Estado == EstadoNaRetencao.ParaConvidar);
             profissionais = todos.GroupBy(p => p.UltimoProfissionalId).Select(g => new ProfissionalNaRetencao(g.Key, g.First().UltimoCom, g.First().UltimaEspecialidade))
                 .OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).ToList();
-            pacientes = todos.Where(filtro.Aceita).ToList();
+            pacientes = todos.Where((filtro with { DiasDaRegra = escolhida.Dias }).Aceita).ToList();
             fora = lista.Where(a => a.Avaliacao.Fora is not null).GroupBy(a => a.Avaliacao.Fora!.Value).OrderBy(g => g.Key)
                 .Select(g => new ForaDaLista(g.Key, g.Count())).ToList();
         }

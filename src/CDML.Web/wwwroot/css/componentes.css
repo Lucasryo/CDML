@@ -35,7 +35,7 @@ kbd { display: inline-grid; place-items: center; min-width: var(--esp-24); heigh
 .forte { font-weight: var(--peso-forte); }
 .medio { font-weight: var(--peso-medio); }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Parágrafo inteiro com números (os sinais da triagem, "PA 112/70 mmHg · FC 88 bpm · …") quebra linha: o nowrap é para o valor solto, não para a frase (vídeo do dono, 20/11). */
+/* Parágrafo inteiro com números (os sinais do atendimento, "PA 112/70 mmHg · FC 88 bpm · …") quebra linha: o nowrap é para o valor solto, não para a frase (vídeo do dono, 20/11). */
 p.num { white-space: normal; }
 .direita { text-align: right; }
 .cor-erro { color: var(--cor-erro); }
@@ -185,6 +185,10 @@ p.num { white-space: normal; }
 /* Recolhida: ícone com o nome por baixo, em 12 px; o grupo com pendência ganha um ponto no ícone. */
 .app--recolhida .nav__secao-cab { flex-direction: column; justify-content: center; gap: var(--esp-4); width: 100%; height: var(--alt-64); padding: 0; text-align: center; }
 .app--recolhida .nav__secao-cab .nav__secao-nome { flex: none; width: 100%; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+/* O nome longo ("Pedidos para você") quebra em até duas linhas no trilho de 80 px, em vez de sair cortado dos dois lados
+   ("edidos para vo"): o ícone (16) + 4 + duas linhas de 16 cabem nos 64 do item (QA de Design, 22/11/2026). */
+.app--recolhida .nav__secao-cab .nav__secao-nome { white-space: normal; text-overflow: clip; overflow-wrap: break-word; padding: 0 var(--esp-4);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .app--recolhida .nav__secao-cab[aria-current="true"], .app--recolhida .nav__secao-cab[aria-current="page"] { background: var(--cor-acao-suave); }
 /* Recolhida: o mesmo indicador do aberto (fundo lagoa clara + ícone e nome em lagoa forte), sem faixa lateral. */
 .app--recolhida .nav__secao-cab:is([aria-current="true"], [aria-current="page"]) :is(.nav__secao-icone, .nav__secao-nome) { color: var(--cor-acao-texto); }
@@ -1540,6 +1544,8 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .nav__item:has(.nav__conta) .nav__tecla, .app--recolhida .nav__tecla { display: none; }
 /* A tecla da dica de recolher aparece mesmo com o menu recolhido (sem ela a frase ficava "O menu fica aqui. abre de novo."). */
 .app--recolhida .nav__dica .nav__tecla--sempre { display: inline; }
+/* Com um pop-out aberto (diálogo, detalhe, formulário), a dica sai: ela ficava no trilho, por trás do véu, ao lado do pop-out. */
+.app:has(.sobreposto) .nav__dica { display: none; }
 /* A lista de atalhos (tecla "?"): a tecla à esquerda, o que faz à direita. */
 .atalhos { display: grid; grid-template-columns: minmax(var(--larg-160), auto) 1fr; gap: var(--esp-8) var(--esp-16); margin: 0; align-items: center; font: var(--tipo-corpo); }
 .atalhos dt { display: flex; gap: var(--esp-4); }

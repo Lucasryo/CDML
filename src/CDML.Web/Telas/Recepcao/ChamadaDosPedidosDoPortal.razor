@@ -1,0 +1,37 @@
+@using CDML.Aplicacao.Portal
+@inject IServicoDosPedidosDoPortal Servico
+@inject ILogger<ChamadaDosPedidosDoPortal> Log
+@* Os pedidos do portal que esperam a recepção (dono, 22/11/2026), na Recepção do dia e em Pedidos para você: uma linha com o
+   número e o caminho para responder. Nada quando não há pedido, o recurso está desligado ou a pessoa não vê a recepção. A falha
+   de leitura não some calada: diz que não leu (o sino continua avisando). *@
+
+@if (_falhou)
+{
+    <p class="t-12 suave" role="status" data-pedidos-portal-falhou>Pedidos do portal: não consegui ler agora.</p>
+}
+else if (_esperando > 0)
+{
+    <Aviso Tipo="atencao" Compacto="true" data-pedidos-portal-esperando="@_esperando">
+        <span class="linha g-8 linha--quebra"><span class="cresce forte">@Formato.Quantos(_esperando, "pedido do portal esperando você", "pedidos do portal esperando você")</span>
+            <Botao Tipo="texto" Compacto="true" Href="recepcao/pedidos-do-portal" data-acao="responder-pedidos">Responder</Botao></span>
+    </Aviso>
+}
+
+@code {
+    private int _esperando;
+    private bool _falhou;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (!await Servico.LigadoAsync()) return;
+            _esperando = await Servico.EsperamARecepcaoAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Pedidos do portal: contagem não lida");
+            _falhou = true;
+        }
+    }
+}

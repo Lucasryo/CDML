@@ -273,9 +273,28 @@ public sealed class BloqueioDaAgenda
         };
     }
 
+    /// <summary>
+    /// O pedido do portal que reserva este horário (dono, 22/11/2026). Só no bloqueio montado em memória a partir do pedido
+    /// (<see cref="DaReserva"/>), nunca gravado: a reserva vem do pedido (uma fonte só), e assim os horários livres, a
+    /// conferência ao marcar e a grade a respeitam pelo mesmo caminho dos bloqueios.
+    /// </summary>
+    public Guid? PedidoDoPortalId { get; private set; }
+
+    /// <summary>A reserva do pedido do portal como bloqueio em memória (não se grava).</summary>
+    public static BloqueioDaAgenda DaReserva(Guid pedidoId, Guid profissionalId, DateOnly data, TimeOnly de, TimeOnly ate, string motivo, DateTimeOffset criadoEm) => new()
+    {
+        Id = pedidoId, ProfissionalId = profissionalId, De = data, Ate = data, HoraDe = de, HoraAte = ate, Motivo = motivo, Ativo = true,
+        CriadoEm = criadoEm, CriadoPorNome = "Portal do paciente", PedidoDoPortalId = pedidoId,
+    };
+
     public void Remover(Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(autor);
+        if (PedidoDoPortalId is not null)
+        {
+            throw new RegraVioladaException("Esta é a reserva de um pedido do portal: responda ao pedido.", "bloqueio");
+        }
+
         if (!Ativo)
         {
             throw new RegraVioladaException("Este bloqueio já foi removido.", "bloqueio");

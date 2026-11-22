@@ -44,6 +44,7 @@
         @if (Usuario.Pode(P.Agendar)) {<Botao Icone="calendario" Href="@($"recepcao/agenda?acao=encaixe&dia={_dia:yyyy-MM-dd}")" data-acao="encaixe">Encaixar paciente</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
+<ChamadaDosPedidosDoPortal />
 
 @switch (_leitura.Estado)
 {

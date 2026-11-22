@@ -17,13 +17,15 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<Portal.IServicoDeAcessoDoPaciente, Portal.ServicoDeAcessoDoPaciente>();
         // O portal do paciente (entrar, consultas, documentos, pagar e marcar), só sobre o paciente da sessão.
         servicos.AddScoped<Portal.IServicoDoPortalDoPaciente, Portal.ServicoDoPortalDoPaciente>();
+        // O pedido de agendamento pelo portal (dono, 22/11/2026): pedir, reservar, a recepção responder, expirar; e os avisos.
+        servicos.AddScoped<Portal.IAvisoDoPedidoAoPaciente, Portal.AvisoDoPedidoAoPaciente>();
+        servicos.AddScoped<Portal.IServicoDosPedidosDoPortal, Portal.ServicoDosPedidosDoPortal>();
         // Implantação: pacientes e tabela do particular trazidos por planilha, com prévia, pelos serviços de sempre.
         servicos.AddScoped<Implantacao.IImportacaoPorPlanilha, Implantacao.ImportacaoPorPlanilha>();
         servicos.AddScoped<IServicoDoTermoEDosDocumentos, ServicoDoTermoEDosDocumentos>();
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
         servicos.AddScoped<IServicoDoAtendimentoSeguro, ServicoDoAtendimentoSeguro>();
         servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
-        servicos.AddScoped<IServicoDosExamesEmParceria, ServicoDosExamesEmParceria>();
         servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();
         servicos.AddScoped<IServicoDaFila, ServicoDaFila>();
         // Recepção v8, parte A: orçamento, foto, responsável e espera do dia (a senha saiu na rodada v13).

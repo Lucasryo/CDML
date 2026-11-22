@@ -15,7 +15,7 @@ namespace CDML.Testes.Recepcao;
 /// <summary>
 /// As especialidades e os exames sobre o motor e um PostgreSQL de verdade (dados fictícios): o catálogo carregado duas vezes
 /// cria uma vez só, os cinco lugares escolhem do cadastro (e guardam o nome dele), o texto gravado antes do cadastro continua
-/// valendo enquanto não muda, renomear leva o nome junto e o exame em parceria não entra na grade nem na espera. Configurar é da
+/// valendo enquanto não muda, renomear leva o nome junto e o tipo antigo em parceria não entra em lista, grade nem espera. Configurar é da
 /// gerência ("gerência configura", 16/11/2026): a recepção que configura a agenda não configura especialidades nem tipos.
 /// Hoje é quinta, 12/11/2026, 10h.
 /// </summary>
@@ -46,20 +46,19 @@ public class EspecialidadesNoBancoTests
 
         var primeira = await servico.CarregarCatalogoInicialAsync();
         primeira.Sucesso.Should().BeTrue(primeira.Mensagem);
-        (primeira.Valor!.Criados, primeira.Valor.JaExistiam).Should().Be((28, 0));
+        (primeira.Valor!.Criados, primeira.Valor.JaExistiam).Should().Be((19, 0));
         var segunda = await servico.CarregarCatalogoInicialAsync();
-        (segunda.Valor!.Criados, segunda.Valor.JaExistiam).Should().Be((0, 28));
+        (segunda.Valor!.Criados, segunda.Valor.JaExistiam).Should().Be((0, 19));
 
         var banco = a.Banco();
         (await banco.Set<EspecialidadeDaClinica>().CountAsync()).Should().Be(12);
         (await banco.Set<EspecialidadeDaClinica>().AsNoTracking().Select(e => e.Nome).ToListAsync()).Should().Contain(["Psicologia", "Coleta de exames"])
             .And.NotContain("Psicologia infantil", "psicologia atende adultos (16/11/2026)");
         var tipos = await banco.Set<TipoDeAtendimentoDaAgenda>().AsNoTracking().ToListAsync();
-        tipos.Should().HaveCount(16);
-        tipos.Count(t => t.Local == LocalDoAtendimento.EmParceria).Should().Be(9);
+        tipos.Should().HaveCount(7);
+        tipos.Should().OnlyContain(t => t.Local == LocalDoAtendimento.NaClinica, "todo exame do catálogo é feito na clínica");
         tipos.Single(t => t.Nome == "Colposcopia").Especialidade.Should().Be("Ginecologia");
         tipos.Should().OnlyContain(t => t.CodigoDoProcedimento == null, "nenhum código TUSS inventado");
-        tipos.Should().OnlyContain(t => t.ConveniosParceiros.Length == 0, "a clínica liga os convênios parceiros ao cadastrá-los");
         tipos.Where(t => t.Especialidade == "Coleta de exames").Select(t => (t.Nome, t.DuracaoEmMinutos)).Should()
             .BeEquivalentTo([("Análise de biópsia", 15), ("Exame de sangue", 10), ("Urina e fezes", 10)], "a coleta ocupa a agenda de quem coleta");
         var trilha = await banco.Set<RegistroDeAuditoria>().AsNoTracking().Where(r => r.Acao == "catalogo.carregado").ToListAsync();
@@ -67,7 +66,7 @@ public class EspecialidadesNoBancoTests
 
         var lista = await servico.ListarAsync();
         lista.Select(e => e.Nome).Should().StartWith(["Alergologia", "Angiologia", "Clínica geral"], "na ordem do catálogo");
-        lista.Single(e => e.Nome == "Fonoaudiologia").Tipos.Should().Be(6);
+        lista.Single(e => e.Nome == "Fonoaudiologia").Tipos.Should().Be(0, "os exames de fonoaudiologia do catálogo eram em parceria e saíram");
     }
 
     [FatoComBanco]
@@ -187,42 +186,33 @@ public class EspecialidadesNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Exame_em_parceria_liga_convenios_do_cadastro_e_nao_entra_na_grade_nem_na_espera_nem_no_achar_horario()
+    public async Task Tipo_antigo_em_parceria_fica_fora_das_listas_da_grade_da_espera_e_do_achar_horario()
     {
         await using var a = await AmbienteAsync();
         await a.EspecialidadesDoCatalogoAsync();
         var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Fga. Exemplo Parceria", "CREFONO", "200030", "SP", "223810", "Fonoaudiologia"));
-        var contraparte = await a.ContraparteAsync("Convênio Gama Exemplo", TipoDeContraparte.Convenio);
-        var convenio = await a.Servico<IServicoDeConvenios>().CriarAsync(new DadosDoConvenioDeFaturamento(contraparte, "123458", await a.CategoriaAsync("1.03")));
-        convenio.Sucesso.Should().BeTrue(convenio.Mensagem);
         a.Usuario.Entrar("Gerente Exemplo", DaGerencia);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(12, 0))).ToList();
         (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof.Valor, 30, turnos, null, null))).Sucesso.Should().BeTrue();
         var paciente = await PacienteAsync(a, "Paciente Exemplo Parceria");
         var marcacao = a.Servico<IServicoDaMarcacao>();
 
-        (await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Teste da linguinha", TipoDeAgendamento.Exame, null, null, null, null, LocalDoAtendimento.EmParceria,
-            [Guid.NewGuid()]))).Campo.Should().Be("convenios", "o parceiro é um convênio do cadastro");
-        var orelhinha = await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Teste da orelhinha", TipoDeAgendamento.Exame, null, "Fonoaudiologia", "40103455",
-            "Traga a caderneta da criança.", LocalDoAtendimento.EmParceria, [convenio.Valor]));
-        orelhinha.Sucesso.Should().BeTrue("em parceria, a duração não é pedida: {0}", orelhinha.Mensagem);
-        (await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Audiometria", TipoDeAgendamento.Exame, null, null, null, null))).Campo.Should().Be("duracao", "na clínica, é");
-        (await a.Banco().Set<RegistroDeAuditoria>().AsNoTracking().Where(r => r.Acao == "agenda.tipo-criado").SingleAsync()).Resumo
-            .Should().Be("Tipo de atendimento Teste da orelhinha: em parceria (Convênio Gama Exemplo)");
+        var orelhinha = await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Teste da orelhinha", TipoDeAgendamento.Exame, 20, "Fonoaudiologia", "40103455",
+            "Traga a caderneta da criança."));
+        orelhinha.Sucesso.Should().BeTrue(orelhinha.Mensagem);
+        (await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Audiometria", TipoDeAgendamento.Exame, null, null, null, null))).Campo.Should().Be("duracao", "a duração é sempre pedida");
+        // A linha antiga, de antes de os exames em parceria saírem (22/11/2026): a produção pode ter. Só o banco a grava assim.
+        await a.Banco().Database.ExecuteSqlRawAsync("UPDATE cdml.\"TiposDeAtendimentoDaAgenda\" SET \"Local\" = 1");
 
         var marcar = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, prof.Valor, Sexta, new TimeOnly(9, 0), TipoDeAgendamento.Exame, null,
             TipoDeAtendimentoId: orelhinha.Valor));
         (marcar.Sucesso, marcar.Campo).Should().Be((false, "tipo"));
-        marcar.Mensagem.Should().Be("Teste da orelhinha é feito em parceria, via convênio: não ocupa a agenda da clínica. Registre o pedido em Recepção › Exames em parceria (gera a guia para o convênio).");
+        marcar.Mensagem.Should().Be("Teste da orelhinha não é mais oferecido: era um exame feito fora da clínica. Escolha outro tipo de atendimento.");
         (await marcacao.IncluirNaEsperaAsync(new DadosDaEspera(paciente, prof.Valor, null, orelhinha.Valor, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, null)))
             .Campo.Should().Be("tipo");
         (await a.Servico<IConsultasDaAgenda>().ProximosHorariosAsync(new BuscaDeHorario(null, null, orelhinha.Valor, Sexta))).Should().BeEmpty();
         (await a.Banco().Set<Agendamento>().CountAsync()).Should().Be(0, "nada pela metade");
-
-        var naTela = (await a.Servico<IConsultasDaAgenda>().TiposAsync()).Single();
-        (naTela.EmParceria, naTela.InstrucoesDePreparo).Should().Be((true, "Traga a caderneta da criança."));
-        naTela.ConveniosParceiros.Should().Equal(new ConvenioDaRecepcao(convenio.Valor, "Convênio Gama Exemplo"));
-        (await a.Banco().Set<TipoDeAtendimentoDaAgenda>().AsNoTracking().SingleAsync()).ConveniosParceiros.Should().Equal(convenio.Valor);
+        (await a.Servico<IConsultasDaAgenda>().TiposAsync(true)).Should().BeEmpty("o tipo antigo some de toda lista e escolha, inclusive do cadastro");
     }
 
     private static async Task<Guid> PacienteAsync(AmbienteComBanco a, string nome)

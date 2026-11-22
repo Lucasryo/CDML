@@ -10,7 +10,7 @@ public sealed record LoteNaTela(ResultadoDaAcao Resultado, LoteDeConvites? Lote)
 public sealed record PreviaNaTela(ResultadoDaAcao Resultado, PreviaDoLote? Previa);
 
 /// <summary>
-/// Recepção › Retenção: as regras da clínica, quem caiu em cada uma, o convite pelo WhatsApp (um ou em lote), o contato registrado,
+/// Recepção › Pacientes para voltar (antiga Retenção): as regras da clínica, quem caiu em cada uma, o convite pelo WhatsApp (um ou em lote), o contato registrado,
 /// a dispensa, o "não receber mais", o aceite do convite e o resultado. Só tradução: a regra está no motor
 /// (<see cref="IServicoDaRetencao"/>).
 /// </summary>

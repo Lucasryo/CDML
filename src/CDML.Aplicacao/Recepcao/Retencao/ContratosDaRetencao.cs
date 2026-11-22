@@ -77,7 +77,14 @@ public sealed record FiltroDaRetencao
 
     public string? Paciente { get; init; }
 
-    public bool Ativo => Profissionais.Count > 0 || !string.IsNullOrWhiteSpace(Especialidade) || Estados.Count > 0 || Canais.Count > 0 || !string.IsNullOrWhiteSpace(Paciente);
+    /// <summary>Há quanto tempo, a partir do X da regra (<see cref="FaixasSemVoltar"/>). Vazio é sem filtro.</summary>
+    public IReadOnlyCollection<FaixaSemVoltar> Faixas { get; init; } = [];
+
+    /// <summary>O X da regra aberta: o serviço preenche antes de filtrar; sem ele, a faixa não filtra.</summary>
+    public int? DiasDaRegra { get; init; }
+
+    public bool Ativo => Profissionais.Count > 0 || !string.IsNullOrWhiteSpace(Especialidade) || Estados.Count > 0 || Canais.Count > 0 || Faixas.Count > 0
+        || !string.IsNullOrWhiteSpace(Paciente);
 
     public bool Aceita(PacienteDaRetencaoNaTela p)
     {
@@ -86,7 +93,61 @@ public sealed record FiltroDaRetencao
             && (string.IsNullOrWhiteSpace(Especialidade) || string.Equals(Especialidade.Trim(), p.UltimaEspecialidade?.Trim(), StringComparison.OrdinalIgnoreCase))
             && Filtros.Escolha.Aceita(Estados, p.Estado)
             && Filtros.Escolha.Aceita(Canais, p.Canal)
+            && (DiasDaRegra is not { } x || Filtros.Escolha.Aceita(Faixas, FaixasSemVoltar.Da(p.DiasSem, x)))
             && Filtros.TextoDaBusca.Contem(Paciente, p.Paciente);
+    }
+}
+
+/// <summary>
+/// A faixa de "há quanto tempo" do filtro, CONTADA A PARTIR DO X DA REGRA (Chefe e Design, 22/11/2026): quem está na lista já passou
+/// do X, então faixa absoluta ("até 6 meses") numa regra de 1 ano nunca traria ninguém. As três: até 1,5 vez o X, de 1,5 a 2 vezes,
+/// mais do dobro. Com a regra de 1 ano: "1 ano a 1,5 ano", "1,5 ano a 2 anos", "mais de 2 anos".
+/// </summary>
+public enum FaixaSemVoltar
+{
+    AteUmaVezEMeia = 1,
+    AteODobro = 2,
+    MaisDoDobro = 3,
+}
+
+/// <summary>Onde cai cada "há N dias" diante do X da regra, e o rótulo da faixa (uma regra, um lugar).</summary>
+public static class FaixasSemVoltar
+{
+    public static FaixaSemVoltar Da(int diasSem, int diasDaRegra)
+    {
+        var x = Math.Max(1, diasDaRegra);
+        if (diasSem * 2 <= x * 3) return FaixaSemVoltar.AteUmaVezEMeia;
+        return diasSem <= x * 2 ? FaixaSemVoltar.AteODobro : FaixaSemVoltar.MaisDoDobro;
+    }
+
+    public static string Rotulo(FaixaSemVoltar f, int diasDaRegra)
+    {
+        var x = Math.Max(1, diasDaRegra);
+        return f switch
+        {
+            FaixaSemVoltar.AteUmaVezEMeia => $"{Duracao(x)} a {Duracao(x * 3 / 2)}",
+            FaixaSemVoltar.AteODobro => $"{Duracao(x * 3 / 2)} a {Duracao(x * 2)}",
+            _ => $"mais de {Duracao(x * 2)}",
+        };
+    }
+
+    /// <summary>Dias em palavras curtas: "45 dias", "6 meses", "4,5 meses", "1 ano", "1,5 ano", "2 anos".</summary>
+    public static string Duracao(int dias)
+    {
+        var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        if (dias >= 360)
+        {
+            var anos = Math.Round(dias / 365m * 2, MidpointRounding.AwayFromZero) / 2;
+            return $"{anos.ToString("0.#", pt)} {(anos >= 2 ? "anos" : "ano")}";
+        }
+
+        if (dias >= 60)
+        {
+            var meses = Math.Round(dias / 30m * 2, MidpointRounding.AwayFromZero) / 2;
+            return $"{meses.ToString("0.#", pt)} meses";
+        }
+
+        return $"{dias} dias";
     }
 }
 

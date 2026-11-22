@@ -4,7 +4,10 @@
    branco com fio fino); nenhum azul-marinho fora do logo, nenhuma faixa lateral.
    ===================================================================================================================== */
 
-.portal { min-height: var(--alt-tela); display: flex; flex-direction: column; background: var(--cor-fundo); color: var(--cor-texto); overflow-x: hidden; }
+.portal { min-height: var(--alt-tela); display: flex; flex-direction: column; background: var(--cor-fundo); color: var(--cor-texto); overflow-x: clip; }
+/* clip, não hidden: hidden fazia do .portal um contêiner de rolagem e o topo "sticky" ia embora com a página (QA, 22/11). */
+/* Âncoras (#marcar, "Meus pedidos") param abaixo do topo fixo, não escondidas atrás dele. */
+.portal__conteudo [id] { scroll-margin-top: calc(var(--alt-64) + var(--esp-16)); }
 
 /* Topo: logo, nome e Sair. As abas do topo só aparecem na tela larga. */
 .portal__topo { position: sticky; top: 0; z-index: var(--z-topo); display: flex; align-items: center; gap: var(--esp-16);
@@ -39,7 +42,9 @@
 .portal__cartao h2 { margin: 0; font-size: var(--texto-16); }
 .portal__destaque { background: var(--cor-acao-suave); border-color: transparent; }
 .portal__destaque .botao { align-self: flex-start; }
-.portal__quando { font-family: var(--fonte-titulo); font-size: var(--texto-20); line-height: var(--esp-24); margin: 0; text-transform: capitalize; }
+.portal__quando { font-family: var(--fonte-titulo); font-size: var(--texto-20); line-height: var(--esp-24); margin: 0; }
+/* "Terça-feira, 24/11": só a primeira letra em maiúscula (capitalize fazia "Terça-Feira"). */
+.portal__quando::first-letter { text-transform: uppercase; }
 .portal__numeros { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--esp-16); }
 .portal__numero { color: var(--cor-texto); text-decoration: none; min-height: var(--alt-64); }
 .portal__numero:hover { background: var(--cor-hover); text-decoration: none; }
@@ -53,6 +58,17 @@
 .portal__item--link { color: var(--cor-texto); text-decoration: none; min-height: var(--alt-64); }
 .portal__item--link:hover { background: var(--cor-hover); text-decoration: none; }
 .portal__selos { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+/* O pedido de horário (dono, 22/11/2026): o cartão do pedido com o estado; a proposta da clínica com as duas respostas, a
+   principal à direita; no celular, os botões na largura toda (toque de 48). */
+.portal__pedido { display: flex; flex-direction: column; gap: var(--esp-8); }
+.portal__pedido > p { margin: 0; }
+.portal__proposta { display: flex; flex-direction: column; gap: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }
+.portal__proposta p { margin: 0; overflow-wrap: anywhere; }
+.portal__acoes-proposta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--esp-8); }
+@media (max-width: 599px) {
+  .portal__acoes-proposta { flex-direction: column-reverse; align-items: stretch; }
+  .portal__acoes-proposta .botao { width: 100%; }
+}
 .portal__valor { font-size: var(--texto-20); }
 .portal__total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--esp-16); margin: 0; }
 .portal__total strong { font-family: var(--fonte-titulo); font-size: var(--texto-32); }
@@ -90,8 +106,9 @@
   .portal__numeros { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .portal__pix { flex-direction: row; align-items: flex-start; }
   .portal__pix-qr { flex: none; align-self: flex-start; width: var(--larg-160); }
-  .portal__escolha { flex-direction: row; align-items: flex-end; flex-wrap: wrap; }
+  .portal__escolha { flex-direction: row; align-items: flex-start; flex-wrap: wrap; } /* rótulos na mesma linha, mesmo com a dica embaixo do Dia */
   .portal__escolha .campo { flex: 1 1 var(--larg-240); }
+  .portal__escolha .portal__campo-largo { flex-grow: 2; } /* o profissional com a especialidade não corta o nome */
 }
 
 /* Tela larga (1152 px ou mais): as abas sobem para o topo e as de baixo somem. */

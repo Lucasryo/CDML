@@ -9,8 +9,8 @@ namespace CDML.Aplicacao.Cadastros.Especialidades;
 /// <summary>Uma especialidade do catálogo: o nome e, para exibição, como se chama quem atende.</summary>
 public sealed record EspecialidadeDoCatalogo(string Nome, string? Profissional);
 
-/// <summary>Um exame do catálogo: onde é feito, como vai para a guia, a duração sugerida (só na clínica) e a especialidade sugerida.</summary>
-public sealed record ExameDoCatalogo(string Nome, LocalDoAtendimento Onde, TipoDeAgendamento Natureza, int? Duracao, string? Especialidade);
+/// <summary>Um exame do catálogo: como vai para a guia, a duração sugerida e a especialidade sugerida.</summary>
+public sealed record ExameDoCatalogo(string Nome, TipoDeAgendamento Natureza, int Duracao, string? Especialidade);
 
 /// <summary>
 /// O catálogo inicial do que a clínica atende, lido do arquivo versionado <c>CatalogoInicialDaClinica.json</c> (embutido no
@@ -53,23 +53,13 @@ public sealed class CatalogoInicialDaClinica
         var exames = (arquivo.Exames ?? []).Select(x =>
         {
             var nome = (x.Nome ?? string.Empty).Trim();
-            var onde = x.Onde switch
-            {
-                "clinica" => LocalDoAtendimento.NaClinica,
-                "parceria" => LocalDoAtendimento.EmParceria,
-                _ => throw new InvalidDataException($"\"{nome}\": onde é feito tem de ser \"clinica\" ou \"parceria\"."),
-            };
             if (!Enum.TryParse<TipoDeAgendamento>(x.Natureza, out var natureza) || !Enum.IsDefined(natureza))
             {
                 throw new InvalidDataException($"\"{nome}\": natureza desconhecida ({x.Natureza}).");
             }
 
-            if (onde == LocalDoAtendimento.NaClinica && x.Duracao is null)
-            {
-                throw new InvalidDataException($"\"{nome}\": o exame feito na clínica precisa da duração sugerida.");
-            }
-
-            return new ExameDoCatalogo(nome, onde, natureza, x.Duracao, EspecialidadeDaClinica.Limpar(x.Especialidade));
+            var duracao = x.Duracao ?? throw new InvalidDataException($"\"{nome}\": o exame precisa da duração sugerida.");
+            return new ExameDoCatalogo(nome, natureza, duracao, EspecialidadeDaClinica.Limpar(x.Especialidade));
         }).ToList();
 
         var catalogo = new CatalogoInicialDaClinica(arquivo.Versao, especialidades, exames);
@@ -99,8 +89,7 @@ public sealed class CatalogoInicialDaClinica
     public static TipoDeAtendimentoDaAgenda TipoDe(ExameDoCatalogo exame, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(exame);
-        return TipoDeAtendimentoDaAgenda.Criar(exame.Nome, exame.Natureza, exame.Duracao ?? TipoDeAtendimentoDaAgenda.DuracaoDaParceria, exame.Especialidade, null, null,
-            autor, agora, exame.Onde);
+        return TipoDeAtendimentoDaAgenda.Criar(exame.Nome, exame.Natureza, exame.Duracao, exame.Especialidade, null, null, autor, agora);
     }
 
     private void Conferir()
@@ -178,8 +167,6 @@ public sealed class CatalogoInicialDaClinica
     private sealed class ExameNoArquivo
     {
         public string? Nome { get; set; }
-
-        public string? Onde { get; set; }
 
         public string? Natureza { get; set; }
 

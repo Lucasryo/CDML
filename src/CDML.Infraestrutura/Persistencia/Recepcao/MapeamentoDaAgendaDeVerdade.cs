@@ -19,9 +19,8 @@ internal sealed class MapeamentoDoTipoDeAtendimentoDaAgenda : IEntityTypeConfigu
         b.Property(t => t.Especialidade).HasMaxLength(TipoDeAtendimentoDaAgenda.EspecialidadeMaxima);
         b.Property(t => t.CodigoDoProcedimento).HasMaxLength(10);
         b.Property(t => t.InstrucoesDePreparo).HasMaxLength(TipoDeAtendimentoDaAgenda.PreparoMaximo);
-        // Onde é feito (0 = na clínica, que é o que já estava gravado; 1 = em parceria) e os convênios parceiros (vazio no que já
-        // estava gravado): colunas novas. Os convênios são uma lista de Ids do cadastro do faturamento, como os procedimentos
-        // que exigem autorização no convênio.
+        // Onde é feito (0 = na clínica; 1 = o antigo exame em parceria) e os antigos convênios parceiros: os exames em parceria
+        // saíram do sistema (22/11/2026); as colunas ficam (migração só acrescenta) e o código não as grava mais.
         b.Property(t => t.Local).HasConversion<int>();
         b.Property(t => t.ConveniosParceiros).HasColumnType("uuid[]").IsRequired().HasDefaultValueSql("'{}'::uuid[]");
         // Mapa do corpo, fase 2 (20/11/2026): colunas novas, todas opcionais (o que já estava gravado fica fora do mapa).
@@ -30,7 +29,7 @@ internal sealed class MapeamentoDoTipoDeAtendimentoDaAgenda : IEntityTypeConfigu
         b.Property(t => t.UnidadeDaSerie).HasMaxLength(TipoDeAtendimentoDaAgenda.UnidadeMaxima);
         b.Property(t => t.ReferenciaDaSerie).HasPrecision(12, 2);
         b.Property(t => t.ReferenciaEhMinima).HasDefaultValue(false);
-        b.Ignore(t => t.EmParceria);
+        b.Ignore(t => t.ForaDoSistema);
         b.Property(t => t.CriadoPorNome).HasMaxLength(200).IsRequired();
         b.Property(t => t.AlteradoPorNome).HasMaxLength(200);
         Convencoes.Versionar(b);

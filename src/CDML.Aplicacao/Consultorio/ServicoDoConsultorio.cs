@@ -359,7 +359,7 @@ public sealed class ServicoDoConsultorio(
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
             await PedirExameAsync(OrigemDoDocumento.DoAtendimento(await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false)), pedido, ct).ConfigureAwait(false), ct);
 
-    /// <summary>O pedido de exame sem atendimento: o mesmo catálogo e a mesma parceria (a recepção encaminha).</summary>
+    /// <summary>O pedido de exame sem atendimento: o mesmo catálogo (a recepção encaminha).</summary>
     public Task<Resultado<Guid>> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
             await PedirExameAsync(await SemAtendimentoAsync(pacienteId, ct).ConfigureAwait(false), pedido, ct).ConfigureAwait(false), ct);
@@ -368,22 +368,22 @@ public sealed class ServicoDoConsultorio(
     {
         ArgumentNullException.ThrowIfNull(pedido);
         var exame = pedido.Exame;
-        var emParceria = false;
         if (pedido.TipoDeAtendimentoId is { } tipoId)
         {
-            var tipo = await ObterAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoId && t.Ativo), "Este exame saiu do catálogo: escolha outro ou escreva o nome.", "exame", ct)
+            // O antigo exame em parceria (saiu do sistema) não está mais no catálogo.
+            var tipo = await ObterAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoId && t.Ativo && t.Local != LocalDoAtendimento.EmParceria),
+                    "Este exame saiu do catálogo: escolha outro ou escreva o nome.", "exame", ct)
                 .ConfigureAwait(false);
             exame = string.IsNullOrWhiteSpace(exame) ? tipo.Nome : exame;
-            emParceria = tipo.EmParceria;
         }
 
-        var p = PedidoDeExame.Registrar(o, pedido.TipoDeAtendimentoId, exame, emParceria, pedido.Indicacao, AutorClinico, Agora);
+        var p = PedidoDeExame.Registrar(o, pedido.TipoDeAtendimentoId, exame, pedido.Indicacao, AutorClinico, Agora);
         Dados.Adicionar(p);
         var (pacienteDoExame, _) = await PacienteAsync(o.PacienteId, ct).ConfigureAwait(false);
         await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.PedidoDeExame, p.Id, o.AtendimentoId, o.PacienteId, $"Pedido de exame: {p.Exame}",
             CentralDeDocumentos.Conteudo("Pedido de exame", pacienteDoExame, Hoje, [p.Exame + (p.Indicacao is null ? string.Empty : $" — {p.Indicacao}")], AutorClinico.Nome),
             AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
-        AuditarDocumento("consultorio.exame", o, "Pedido de exame registrado" + (emParceria ? " (em parceria: a recepção encaminha)" : string.Empty)
+        AuditarDocumento("consultorio.exame", o, "Pedido de exame registrado"
             + (o.AtendimentoId is null ? " sem atendimento" : string.Empty));
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
         return p.Id;
@@ -440,16 +440,6 @@ public sealed class ServicoDoConsultorio(
             Auditar("consultorio.resultado-de-exame", nameof(AtendimentoClinico), at.Id, $"{tipo.Nome} de {r.RealizadoEm:dd/MM/yyyy} lançado");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return r.Id;
-        }, ct);
-
-    public Task<Resultado> LigarExameEmParceriaAsync(Guid pedidoDeExameId, Guid pedidoEmParceriaId, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.PedirExameEmParceria, async () =>
-        {
-            var p = await ObterAsync(Dados.Consultar<PedidoDeExame>().Where(x => x.Id == pedidoDeExameId), "Pedido de exame não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
-            var parceria = await ObterAsync(Dados.Ler<PedidoDeExameEmParceria>().Where(x => x.Id == pedidoEmParceriaId), "Pedido em parceria não encontrado.", "pedido", ct).ConfigureAwait(false);
-            p.LigarAoPedidoEmParceria(parceria, Agora);
-            Auditar("consultorio.exame-encaminhado", nameof(PedidoDeExame), p.Id, "Pedido de exame encaminhado em parceria");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
     public Task<Resultado<Guid>> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default) =>
@@ -594,7 +584,6 @@ public sealed class ServicoDoConsultorio(
     protected override string FraseDeRepetido(string? indice) => indice switch
     {
         _ when indice?.Contains("AgendamentoId", StringComparison.Ordinal) == true => "Este atendimento acabou de ser aberto (clique repetido). Recarregue a fila.",
-        _ when indice?.Contains("PedidoEmParceriaId", StringComparison.Ordinal) == true => "Este pedido em parceria já está ligado a outro pedido de exame.",
         _ => base.FraseDeRepetido(indice),
     };
 }

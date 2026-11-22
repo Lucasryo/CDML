@@ -10,7 +10,7 @@ namespace CDML.Aplicacao.Implantacao;
 /// <item>o recado "sobre saúde": o assunto vira <see cref="RegrasDosRecados.AssuntoReservado"/> e o texto sai vazio, como na
 /// tela de quem não é o autor nem o profissional (<see cref="RegrasDosRecados.LeOConteudo"/>); o texto dos andamentos dele
 /// também;</item>
-/// <item>a trilha das ações clínicas (consultório, triagem, sala de procedimentos): a ação, a data e o registro ficam; o
+/// <item>a trilha das ações clínicas (consultório, sala de procedimentos e a antiga triagem, cujas linhas de antes de 22/11/2026 continuam no banco): a ação, a data e o registro ficam; o
 /// resumo e o motivo, que trazem procedimento e alergia, saem trocados.</item>
 /// </list>
 /// A exportação completa (Financeiro.Exportar) mascara; os dados do paciente (Recepção) tiram as linhas, porque a cópia do

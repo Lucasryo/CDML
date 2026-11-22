@@ -124,7 +124,7 @@ public sealed record ExtrasDoAtendimento(
     string? EspecialidadeDoProfissional = null)
 {
     /// <summary>
-    /// O que o sistema já sabe para o modelo da evolução (a triagem de hoje): pelo nome do campo ("Peso", "Altura", "IMC",
+    /// O que o sistema já sabe para o modelo da evolução (o medido neste atendimento): pelo nome do campo ("Peso", "Altura", "IMC",
     /// "Glicemia", "Pressão arterial"…). A ficha nova vem com isso; o profissional confere.
     /// </summary>
     public IReadOnlyDictionary<string, string> Medido => JaMedido ?? new Dictionary<string, string>();

@@ -8,22 +8,20 @@
 @using CDML.Web.Telas.Recepcao
 @inject IEspecialidadesNaTela Servico
 @inject IMarcacaoNaTela Marcacao
-@inject IPacientesNaTela Pacientes
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<Especialidades> Log
 @* O que a clínica atende, numa porta só (docs/decisoes/especialidades-e-exames.md): as especialidades (que o profissional,
-   o tipo, a lista de espera, a retenção e o retorno escolhem) e os tipos de atendimento, separados em "na clínica" (ocupam a
-   grade de um profissional, ou de quem coleta) e "em parceria" (feitos via convênio: não ocupam a grade; o pedido, em
-   Recepção › Exames em parceria, gera a guia para um dos convênios parceiros ligados aqui). A ação "Carregar o catálogo inicial" cria o que
+   o tipo, a lista de espera, a retenção e o retorno escolhem) e os tipos de atendimento (ocupam a grade de um profissional, ou
+   de quem coleta). O tipo antigo fora da clínica não aparece (docs/decisoes/remocao-triagem-e-exames-em-parceria.md). A ação "Carregar o catálogo inicial" cria o que
    falta do catálogo versionado, sem duplicar. É da gerência ("gerência configura", decisão do dono, 16/11/2026): abrir e mudar
-   pedem Especialidades e exames › configurar. As regras (nome único, escolha do cadastro, renomear levando o nome novo,
-   convênio parceiro do cadastro, parceria fora da grade) são do motor; a tela só desenha e mostra a recusa junto do campo. *@
+   pedem Especialidades e exames › configurar. As regras (nome único, escolha do cadastro, renomear levando o nome novo)
+   são do motor; a tela só desenha e mostra a recusa junto do campo. *@
 
 <PageTitle>Especialidades e exames · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Especialidades e exames" Serve="O que a clínica atende: as especialidades e os tipos de atendimento (consultas, exames, sessões, coletas), feitos na clínica ou em parceria via convênio.">
+<CabecalhoDaPagina Titulo="Especialidades e exames" Serve="O que a clínica atende: as especialidades e os tipos de atendimento (consultas, exames, sessões, coletas).">
     <Acoes>@if (PodeConfigurar)
     {
         <Botao Tipo="secundario" OnClick="AbrirCatalogo" data-acao="abrir-catalogo">Carregar o catálogo inicial</Botao>
@@ -96,28 +94,21 @@ else
             var daAba = DaAba(_tipos.Dado!);
             if (daAba.Count == 0)
             {
-                <EstadoVazio Titulo="@(_aba == "parceria" ? "Nenhum exame em parceria" : "Nenhum tipo de atendimento na clínica")"
-                             Texto="@(_aba == "parceria" ? "Exame em parceria é feito via convênio: não ocupa a agenda, e o pedido gera a guia para o convênio parceiro." : "Cadastre consulta, retorno, exame, sessão e coleta: a duração vira a do agendamento e o preparo é o que a recepção lê ao paciente.")">
+                <EstadoVazio Titulo="Nenhum tipo de atendimento"
+                             Texto="Cadastre consulta, retorno, exame, sessão e coleta: a duração vira a do agendamento e o preparo é o que a recepção lê ao paciente.">
                     <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="NovoTipo">Novo tipo</Botao>}</Acoes>
                 </EstadoVazio>
                 break;
             }
-            <TabelaExtrato TItem="TipoDeAtendimentoNaTela" Itens="daAba" Chave="t => t.TipoId" Legenda="@(_aba == "parceria" ? "Exames em parceria" : "Tipos de atendimento na clínica")">
+            <TabelaExtrato TItem="TipoDeAtendimentoNaTela" Itens="daAba" Chave="t => t.TipoId" Legenda="Tipos de atendimento">
                 <Ferramentas><div class="barra-ferramentas"><div class="filtros">
                     <label class="marca"><input type="checkbox" checked="@_inativas" @onchange="e => _inativas = e.Value is true" data-filtro-inativas />Mostrar desativados</label>
                 </div></div></Ferramentas>
-                <Cabecalho><th scope="col" class="col-folga">Tipo</th><th scope="col">Especialidade</th><th scope="col">@(_aba == "parceria" ? "Convênios parceiros" : "Duração")</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
+                <Cabecalho><th scope="col" class="col-folga">Tipo</th><th scope="col">Especialidade</th><th scope="col">Duração</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
                 <Linha Context="t">
                     <td class="col-folga" data-tipo="@t.Nome"><Celula Sub="@SubDoTipo(t)">@t.Nome</Celula></td>
                     <td>@(t.Especialidade ?? "Qualquer")</td>
-                    @if (t.EmParceria)
-                    {
-                        <td data-convenios>@if (t.ConveniosParceiros.Count > 0) {@string.Join(", ", t.ConveniosParceiros.Select(c => c.Nome))} else {<span class="suave">Nenhum ligado</span>}</td>
-                    }
-                    else
-                    {
-                        <td class="num">@t.DuracaoEmMinutos min</td>
-                    }
+                    <td class="num">@t.DuracaoEmMinutos min</td>
                     <td><Selo Texto="@(t.Ativo ? "Ativo" : "Desativado")" Tipo="@(t.Ativo ? "sucesso" : "")" /></td>
                     <td class="col-acao">@if (PodeConfigurar)
                     {
@@ -155,56 +146,24 @@ else
 @* ───────────── Tipo de atendimento ───────────── *@
 <Flutuante Aberto="_tipo is not null" OnFechar="() => _tipo = null" Id="tipo" Tipo="modal modal--acao modal--detalhe"
            Titulo="@(_tipo?.TipoId is null ? "Novo tipo de atendimento" : $"Editar {_tipo.NomeOriginal}")"
-           Subtitulo="Na clínica, a duração vira a do agendamento. Em parceria, não ocupa a agenda e o pedido gera a guia.">
+           Subtitulo="A duração vira a do agendamento.">
     <Miniatura><Icone Nome="estetoscopio" /></Miniatura>
     <ChildContent>
         @if (_tipo is { } t)
         {
             @if (_rTipo is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
             <CampoTexto Rotulo="Nome" Id="tp-nome" Valor="@t.Nome" ValorChanged="v => t.Nome = v" Maximo="80" Erro="@_rTipo?.Erro("Nome")" Exemplo="Ultrassonografia" data-foco />
-            <fieldset class="escolha-em-linha" data-onde>
-                <legend class="rotulo">Onde é feito</legend>
-                <div class="linha linha--quebra g-8">
-                    <label class="marca marca--chip"><input type="radio" name="tp-onde" checked="@(t.Local == LocalDoAtendimento.NaClinica)" @onchange="() => t.Local = LocalDoAtendimento.NaClinica" data-onde-clinica />Na clínica</label>
-                    <label class="marca marca--chip"><input type="radio" name="tp-onde" checked="@(t.Local == LocalDoAtendimento.EmParceria)" @onchange="() => t.Local = LocalDoAtendimento.EmParceria" data-onde-parceria />Em parceria</label>
-                </div>
-            </fieldset>
             <div class="grade grade--2">
-                @if (t.Local == LocalDoAtendimento.NaClinica)
-                {
-                    <CampoTexto Rotulo="Duração (minutos)" Id="tp-duracao" Valor="@t.Duracao" ValorChanged="v => t.Duracao = v" Numerico="true" Maximo="3" Erro="@_rTipo?.Erro("Duracao")" />
-                }
+                <CampoTexto Rotulo="Duração (minutos)" Id="tp-duracao" Valor="@t.Duracao" ValorChanged="v => t.Duracao = v" Numerico="true" Maximo="3" Erro="@_rTipo?.Erro("Duracao")" />
                 <CampoSegmentado Rotulo="Como vai para a guia" Id="tp-natureza" Opcoes="RotulosDaRecepcao.Tipos" Valor="@t.Natureza.ToString()"
                               ValorChanged="v => t.Natureza = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rTipo?.Erro("Natureza")" />
             </div>
-            @if (t.Local == LocalDoAtendimento.EmParceria)
-            {
-                <fieldset class="escolha-em-linha" id="tp-convenios" data-convenios-parceiros aria-describedby="@Campo.Descricao("tp-convenios", "x", _rTipo?.Erro("Convenios"))">
-                    <legend class="rotulo">Convênios parceiros<span class="opcional">opcional</span></legend>
-                    @if (OpcoesDeConvenio(t) is { Count: > 0 } opcoes)
-                    {
-                        <div class="linha linha--quebra g-8">
-                            @foreach (var c in opcoes)
-                            {
-                                <label class="marca marca--chip"><input type="checkbox" checked="@t.Convenios.Contains(c.ConvenioId)" @onchange="e => MarcarConvenio(t, c.ConvenioId, e.Value is true)"
-                                                                        data-convenio="@c.Nome" />@c.Nome</label>
-                            }
-                        </div>
-                    }
-                    else
-                    {
-                        <p class="t-14 suave">Nenhum convênio ativo no cadastro. Cadastre em Convênios e preços.</p>
-                    }
-                    <p class="dica" id="tp-convenios-dica">Os convênios que fazem o exame. O pedido, em Recepção › Exames em parceria, escolhe um deles e gera a guia para ele.</p>
-                    @if (_rTipo?.Erro("Convenios") is { } erroCv) {<p class="erro-msg" id="tp-convenios-erro" data-erro-campo><Icone Nome="erro" /><span>@erroCv</span></p>}
-                </fieldset>
-            }
             <div class="grade grade--2">
                 <CampoSelecao Rotulo="Especialidade" Id="tp-especialidade" Opcoes="OpcoesDeEspecialidadeDoTipo(t)" Valor="@(t.Especialidade ?? "qualquer")"
                               ValorChanged="v => TrocarEspecialidadeDoTipo(t, v)" Erro="@_rTipo?.Erro("Especialidade")"
-                              Dica="@(t.Local == LocalDoAtendimento.EmParceria ? "Só para organizar: o exame em parceria não entra na agenda." : "Achar horário procura entre os profissionais dela.")" />
+                              Dica="Achar horário procura entre os profissionais dela." />
                 <CampoTexto Rotulo="Código TUSS" Id="tp-procedimento" Valor="@t.Procedimento" ValorChanged="v => t.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
-                            Erro="@_rTipo?.Erro("Procedimento")" Dica="@(t.Local == LocalDoAtendimento.EmParceria ? "Vai na guia do convênio parceiro: sem ele, o pedido não sai." : "Vai na guia. Vazio: na consulta, o da agenda do profissional; no exame, o faturamento escolhe.")" />
+                            Erro="@_rTipo?.Erro("Procedimento")" Dica="Vai na guia. Vazio: na consulta, o da agenda do profissional; no exame, o faturamento escolhe." />
             </div>
             <Campo Rotulo="Instruções de preparo" Id="tp-preparo" Opcional="true" Erro="@_rTipo?.Erro("Preparo")" Dica="O que a recepção lê ao paciente (jejum, roupa, o que trazer).">
                 <textarea class="entrada" id="tp-preparo" rows="4" maxlength="@TipoDeAtendimentoDaAgenda.PreparoMaximo" value="@t.Preparo" @oninput="ev => t.Preparo = ev.Value?.ToString()"
@@ -269,7 +228,6 @@ else
     private bool _inativas, _catalogoAberto;
     private FormularioDaEspecialidade? _especialidade;
     private FormularioDoTipo? _tipo;
-    private IReadOnlyList<CDML.Aplicacao.Recepcao.ConvenioDaRecepcao> _convenios = [];
     private CatalogoNaTela? _catalogo;
     private ResultadoDaAcao? _rEsp, _rTipo;
 
@@ -279,16 +237,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        if (AbaNaUrl is "clinica" or "parceria") _aba = AbaNaUrl;
-        await Task.WhenAll(CarregarAsync(), CarregarTiposAsync(), CarregarConveniosAsync());
-    }
-
-    /// <summary>Os convênios ativos (para ligar ao exame em parceria). Se não ler, a escolha mostra só os já ligados.</summary>
-    private async Task CarregarConveniosAsync()
-    {
-        try { _convenios = await Pacientes.ConveniosAsync(); }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { Log.LogWarning(ex, "Especialidades: convênios não lidos"); }
+        if (AbaNaUrl is "clinica") _aba = AbaNaUrl;
+        await Task.WhenAll(CarregarAsync(), CarregarTiposAsync());
     }
 
     private Task CarregarAsync() =>
@@ -305,17 +255,16 @@ else
         return
         [
             new("especialidades", "Especialidades", _lista.Dado?.Count(e => e.Ativa)),
-            new("clinica", "Na clínica", tipos?.Count(t => !t.EmParceria)),
-            new("parceria", "Em parceria", tipos?.Count(t => t.EmParceria)),
+            new("clinica", "Tipos de atendimento", tipos?.Count),
         ];
     }
 
     private List<EspecialidadeNaTela> DaLista(IReadOnlyList<EspecialidadeNaTela> itens) => itens.Where(e => _inativas || e.Ativa).ToList();
 
     private List<TipoDeAtendimentoNaTela> DaAba(IReadOnlyList<TipoDeAtendimentoNaTela> tipos) =>
-        tipos.Where(t => t.EmParceria == (_aba == "parceria") && (_inativas || t.Ativo)).ToList();
+        tipos.Where(t => _inativas || t.Ativo).ToList();
 
-    /// <summary>A natureza, o código TUSS (vai na guia: a do atendimento na clínica e a do pedido em parceria) e se há preparo.</summary>
+    /// <summary>A natureza, o código TUSS (vai na guia) e se há preparo.</summary>
     private static string SubDoTipo(TipoDeAtendimentoNaTela t) =>
         RotulosDaRecepcao.Tipo(t.Natureza)
         + (t.CodigoDoProcedimento is { } c ? $" · TUSS {c}" : " · sem código TUSS")
@@ -383,9 +332,7 @@ else
     private void NovoTipo()
     {
         _rTipo = null;
-        _tipo = _aba == "parceria"
-            ? new FormularioDoTipo { Local = LocalDoAtendimento.EmParceria, Natureza = TipoDeAgendamento.Exame }
-            : new FormularioDoTipo();
+        _tipo = new FormularioDoTipo();
     }
 
     private void EditarTipo(TipoDeAtendimentoNaTela t)
@@ -394,8 +341,7 @@ else
         _tipo = new FormularioDoTipo
         {
             TipoId = t.TipoId, NomeOriginal = t.Nome, Nome = t.Nome, Natureza = t.Natureza, Duracao = t.DuracaoEmMinutos.ToString(CultureInfo.InvariantCulture),
-            Especialidade = t.Especialidade, Procedimento = t.CodigoDoProcedimento, Preparo = t.InstrucoesDePreparo, Local = t.Local,
-            Convenios = t.ConveniosParceiros.Select(c => c.ConvenioId).ToList(), JaLigados = t.ConveniosParceiros,
+            Especialidade = t.Especialidade, Procedimento = t.CodigoDoProcedimento, Preparo = t.InstrucoesDePreparo,
             Regiao = t.Mapa?.Regiao, Medida = t.Mapa?.Medida, Unidade = t.Mapa?.Unidade, RefMinima = t.Mapa?.ReferenciaEhMinima ?? false,
             Referencia = t.Mapa?.Referencia?.ToString("0.##", Formato.PtBr),
         };
@@ -405,7 +351,6 @@ else
     {
         if (_tipo is not { } t) return;
         int? duracao = int.TryParse(t.Duracao, NumberStyles.None, CultureInfo.InvariantCulture, out var d) ? d : null;
-        var parceria = t.Local == LocalDoAtendimento.EmParceria;
         decimal? referencia = decimal.TryParse(t.Referencia, NumberStyles.Number, Formato.PtBr, out var rf) ? rf : null;
         if (t.Natureza == TipoDeAgendamento.Exame && t.Regiao is not null && !string.IsNullOrWhiteSpace(t.Referencia) && referencia is null)
         {
@@ -414,8 +359,7 @@ else
         }
 
         var mapa = t.Natureza == TipoDeAgendamento.Exame ? new ExameNoMapaDoCorpo(t.Regiao, t.Regiao is null ? null : t.Medida, t.Unidade, referencia, t.RefMinima) : null;
-        _rTipo = await Marcacao.SalvarTipoAsync(t.TipoId, new DadosDoTipoDeAtendimento(t.Nome, t.Natureza, parceria ? null : duracao, t.Especialidade, t.Procedimento, t.Preparo,
-            t.Local, parceria ? t.Convenios.ToList() : null, mapa));
+        _rTipo = await Marcacao.SalvarTipoAsync(t.TipoId, new DadosDoTipoDeAtendimento(t.Nome, t.Natureza, duracao, t.Especialidade, t.Procedimento, t.Preparo, mapa));
         if (!_rTipo.Ok) return;
         Notificacoes.Sucesso(_rTipo.Mensagem);
         _tipo = null;
@@ -441,16 +385,6 @@ else
     }
 
     private static void TrocarEspecialidadeDoTipo(FormularioDoTipo t, string? v) => t.Especialidade = v is null or "qualquer" ? null : v;
-
-    /// <summary>Os convênios ativos e, marcados, os já ligados que deixaram de estar ativos (para a gerência ver e tirar).</summary>
-    private List<CDML.Aplicacao.Recepcao.ConvenioDaRecepcao> OpcoesDeConvenio(FormularioDoTipo t) =>
-        [.. _convenios, .. t.JaLigados.Where(j => !_convenios.Any(c => c.ConvenioId == j.ConvenioId))];
-
-    private static void MarcarConvenio(FormularioDoTipo t, Guid convenioId, bool marcado)
-    {
-        t.Convenios.Remove(convenioId);
-        if (marcado) t.Convenios.Add(convenioId);
-    }
 
     // ───── Catálogo inicial ─────
 
@@ -483,9 +417,6 @@ else
         public string? Especialidade { get; set; }
         public string? Procedimento { get; set; }
         public string? Preparo { get; set; }
-        public LocalDoAtendimento Local { get; set; } = LocalDoAtendimento.NaClinica;
-        public List<Guid> Convenios { get; set; } = [];
-        public IReadOnlyList<CDML.Aplicacao.Recepcao.ConvenioDaRecepcao> JaLigados { get; set; } = [];
         public string? Regiao { get; set; }
         public string? Medida { get; set; }
         public string? Unidade { get; set; }

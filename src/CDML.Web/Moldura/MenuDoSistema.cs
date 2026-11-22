@@ -32,15 +32,15 @@ public static class MenuDoSistema
         [
             new("recepcao", "Recepção do dia", "recepcao", Atalho: 'R'),
             new("recepcao/agenda", "Agenda", "calendario", Atalho: 'A'),
+            new("recepcao/pedidos-do-portal", "Pedidos do portal", "calendario", "pedidos-do-portal"),
             new("recepcao/orcamentos", "Orçamentos", "dinheiro"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
-            new("recepcao/retencao", "Retenção", "retencao"),
-            new("recepcao/crm", "CRM", "usuarios"),
+            // Dono, 22/11/2026: CRM + Retenção numa tela só (/recepcao/crm redireciona para cá).
+            new("recepcao/retencao", "Pacientes para voltar", "retencao"),
             new("recepcao/conversas", "Conversas", "chat"),
             new("recepcao/rodada", "Rodada do dia", "sino"),
             new("recepcao/pacientes", "Pacientes", "pessoa", Atalho: 'P'),
             new("recepcao/caixa", "Caixa do balcão", "dinheiro", Atalho: 'B'),
-            new("recepcao/exames-em-parceria", "Exames em parceria", "estetoscopio"),
             new("recepcao/salas", "Salas e painel", "predio"),
         ]),
         // O consultório (v7 §c): o Meu dia (a fila de hoje, chamar e atender) e a agenda da semana. O atendimento abre do Meu dia;
@@ -49,7 +49,6 @@ public static class MenuDoSistema
         [
             new("consultorio", "Meu dia", "estetoscopio", Atalho: 'M'),
             new("minha-agenda", "Minha agenda", "calendario"),
-            new("consultorio/triagem", "Triagem", "pessoa"),
             new("consultorio/sala", "Procedimentos", "material"),
             new("consultorio/documentos", "Documentos", "arquivo", Atalho: 'D'),
             new("consultorio/conferir", "Conferir documento", "escudo"),
@@ -131,7 +130,6 @@ public static class MenuDoSistema
     {
         ["consultorio/documentos"] = ["receita", "receituário", "atestado", "declaração", "pedido de exame", "laudo", "encaminhamento", "novo documento", "controle especial"],
         ["consultorio"] = ["atender", "chamar paciente", "consulta", "atendimento", "evolução", "prontuário"],
-        ["consultorio/triagem"] = ["sinais vitais", "pressão", "saturação", "peso"],
         ["recepcao/agenda"] = ["agendar", "marcar consulta", "horário", "encaixe", "remarcar", "desmarcar"],
         ["recepcao"] = ["chegada", "check-in", "fila", "espera"],
         ["recepcao/pacientes"] = ["ficha", "cadastro de paciente", "novo paciente", "prontuário"],

@@ -113,7 +113,7 @@ public sealed partial class DetalheNoCelularTests(AmbienteDosRobos ambiente) : R
                 await Expect(p.Locator("main [data-achado-regiao=coracao]")).ToBeVisibleAsync();
             }
 
-            // O atendimento finalizado (o vídeo do dono, 20/11): lido como resumo, com triagem, sinais, receita e retorno.
+            // O atendimento finalizado (o vídeo do dono, 20/11): lido como resumo, com sinais, receita e retorno.
             await s.IrParaAsync("/consultorio");
             var ver = p.Locator("main [data-acao=ver]");
             if (await ver.CountAsync() > 0)

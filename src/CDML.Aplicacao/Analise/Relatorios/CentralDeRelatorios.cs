@@ -459,7 +459,7 @@ public sealed class CentralDeRelatorios(
             }
             else
             {
-                avisos.Add("Quem parou de vir: a clínica ainda não tem regra de retenção. Cadastre uma em Recepção › Retenção.");
+                avisos.Add("Quem parou de vir: a clínica ainda não tem regra de retenção. Cadastre uma em Recepção › Pacientes para voltar.");
             }
         }
         else

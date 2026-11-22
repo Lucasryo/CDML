@@ -6,7 +6,7 @@ namespace CDML.Robos.Roteiro;
 
 /// <summary>
 /// O dia de um médico, de ponta a ponta, em cada aparelho (Chefe, 20/11/2026: a UX do Consultório até a nota 9): Meu dia →
-/// Chamar → Atender (com a triagem à vista) → evolução → receita, atestado e pedido de exame → a folha → Finalizar → Novo documento
+/// Chamar → Atender → evolução → receita, atestado e pedido de exame → a folha → Finalizar → Novo documento
 /// (sem atendimento) → Minha agenda, em 390, 768, 1024 e 1366. Só roda com CDML_CAPTURAS: salva &lt;passo&gt;/&lt;largura&gt;.png e
 /// mede por dentro (espremido, cortado pela janela) num relatório; é a ferramenta de quem revisa. A régua que barra o PR continua
 /// nos robôs Toda_tela_abre_inteira_*, Telas_de_detalhe_inteiras_* e O_dia_da_clinica.
@@ -70,7 +70,7 @@ public sealed class DiaDoMedicoResponsivoTests(AmbienteDosRobos ambiente) : Robo
 
                 if (!await ClicarSeHouverAsync("main [data-acao=atender]:not([disabled]), main [data-acao=atender-proximo]:not([disabled])", "03-atender")) return;
                 if (!Regex.IsMatch(p.Url, "/consultorio/atendimento/")) { relatorio.Add($"{largura} 03-atender: não abriu o atendimento ({p.Url})"); return; }
-                await FotoAsync("03-atendimento-e-triagem");
+                await FotoAsync("03-atendimento");
 
                 if (await p.Locator("#at-texto").CountAsync() > 0)
                 {

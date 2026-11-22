@@ -10,72 +10,35 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CDML.Testes.Telas;
 
 /// <summary>
-/// O CRM na prévia (dados fictícios, envio simulado): a lista de relacionamento (sem funil) com as abas úteis, o contato no pop-out grande com a
-/// linha do tempo, o "Novo contato" com os erros juntos, o pedido de confirmação que diz "simulado" e a aba CRM da ficha.
+/// O CRM na prévia (dados fictícios, envio simulado). Desde 22/11/2026 a lista do CRM é Pacientes para voltar (o endereço antigo redireciona);
+/// ficam a linha do tempo (no detalhe de Pacientes para voltar e na aba CRM da ficha), o pedido de confirmação que diz "simulado" e a Rodada do dia.
 /// </summary>
 public class CrmTelaTests : ContextoDasTelas
 {
     public CrmTelaTests() => VerComoMaster();
 
-    private IRenderedComponent<CrmDaClinica> Abrir()
+    [Fact]
+    public void O_endereco_antigo_do_crm_leva_a_pacientes_para_voltar()
     {
+        // Dono, 22/11/2026: CRM + Retenção numa tela só. Link e favorito antigos chegam na tela nova, sem a lista de contatos.
+        var nav = Services.GetRequiredService<NavigationManager>();
         var t = RenderComponent<CrmDaClinica>();
-        Esperar(t, () => t.FindAll("tr[data-contato]").Count > 0);
-        return t;
+        nav.Uri.Should().EndWith("/" + CrmDaClinica.Destino);
+        t.FindAll("tr[data-contato], [data-acao=novo-contato], [role=tab]").Should().BeEmpty("a lista de contatos e as abas do CRM saíram");
+        t.Find("[data-acao=ir-para-voltar]").GetAttribute("href").Should().Be(CrmDaClinica.Destino, "se a navegação não andar, o link leva");
     }
 
     [Fact]
-    public void A_lista_e_de_relacionamento_sem_funil_de_venda()
+    public void O_historico_do_crm_aparece_no_detalhe_de_pacientes_para_voltar_so_para_ler()
     {
-        var t = Abrir();
-        t.FindAll("[data-envio-simulado]").Should().ContainSingle("sem chave do WhatsApp, a tela diz que nada sai");
-        var abas = t.FindAll("[role=tab]").Select(a => a.TextContent).ToList();
-        abas.Select(x => new string(x.TakeWhile(ch => !char.IsAsciiDigit(ch)).ToArray()).Trim())
-            .Should().Equal("Todos", "Aguardando confirmação", "Em retenção", "Sem consentimento");
-        // A lista é paginada e vem pelo contato mais recente: o lead aparece pela busca.
-        NaFila(t, () => t.Find("#crm-busca").Input("Helena Duarte"));
-        Esperar(t, () => t.Markup.Contains("Helena Duarte Fictícia", StringComparison.Ordinal));
-        t.Markup.Should().Contain("ainda não é paciente");
-        NaFila(t, () => t.Find("#crm-busca").Input(""));
-        Esperar(t, () => t.FindAll("tr[data-contato]").Count > 1);
-        t.FindAll(".crm-etapa, [data-etapa], [data-mudar-etapa], [data-acao=funil], [data-acao=etapas]").Should().BeEmpty("dono, 21/11: relacionamento, não funil de venda");
-        t.Markup.Should().NotContain("funil").And.NotContain("Etapas do funil");
-        NaFila(t, () => t.FindAll("[role=tab]").First(a => a.TextContent.StartsWith("Sem consentimento", StringComparison.Ordinal)).Click());
-        t.FindAll("tr[data-contato]").Should().NotBeEmpty("a prévia tem pacientes sem consentimento")
-            .And.OnlyContain(l => l.QuerySelector("[data-consentimento=nao]") != null);
-        NaFila(t, () => t.FindAll("[role=tab]").First(a => a.TextContent.StartsWith("Aguardando", StringComparison.Ordinal)).Click());
-        t.FindAll("tr[data-contato]").Should().OnlyContain(l => l.QuerySelector("[data-aguardando]") != null);
-    }
-
-    [Fact]
-    public void O_contato_abre_com_a_linha_do_tempo_e_a_ligacao_entra_nela()
-    {
-        var t = Abrir();
-        NaFila(t, () => t.Find("#crm-busca").Input("Beatriz Campos"));
-        Esperar(t, () => t.FindAll("tr[data-contato]").Any(l => l.TextContent.Contains("Beatriz Campos Fictícia", StringComparison.Ordinal)));
-        NaFila(t, () => t.FindAll("tr[data-contato]").First(l => l.TextContent.Contains("Beatriz Campos Fictícia", StringComparison.Ordinal)).Click());
-        Esperar(t, () => t.FindAll("[data-contato-crm] [data-linha-crm]").Count == 1);
-        t.FindAll("[data-contato-crm] [data-etapa], [data-contato-crm] [data-mudar-etapa]").Should().BeEmpty("sem funil na cara");
-        NaFila(t, () => t.Find("[data-campo-interacao]").Input("Ligou: quer dermatologia na sexta."));
-        NaFila(t, () => t.Find("[data-acao=registrar-interacao]").Click());
-        Esperar(t, () => t.Find("[data-linha-crm]").TextContent.Contains("Ligou: quer dermatologia na sexta.", StringComparison.Ordinal));
-        t.Find("[data-linha-crm]").TextContent.Should().NotContain("Etapa:", "a mudança de etapa não aparece na linha do tempo");
-    }
-
-    [Fact]
-    public void Novo_contato_mostra_os_erros_juntos_e_cria()
-    {
-        var t = Abrir();
-        NaFila(t, () => t.Find("[data-acao=novo-contato]").Click());
-        Esperar(t, () => t.FindAll("#crm-nome").Count == 1);
-        NaFila(t, () => t.Find("[data-acao=salvar-contato]").Click());
-        Esperar(t, () => t.Markup.Contains("Escreva o nome do contato.", StringComparison.Ordinal));
-        t.Markup.Should().Contain("Diga um telefone ou um e-mail");
-        NaFila(t, () => t.Find("#crm-nome").Input("Caio Exemplo Fictício"));
-        NaFila(t, () => t.Find("#crm-telefone").Input("(99) 99811-0099"));
-        NaFila(t, () => t.Find("[data-acao=salvar-contato]").Click());
-        Esperar(t, () => t.FindAll("#crm-nome").Count == 0);
-        Esperar(t, () => t.Markup.Contains("Caio Exemplo Fictício", StringComparison.Ordinal));
+        var t = RenderComponent<Retencao>();
+        Esperar(t, () => t.FindAll("tr[data-paciente]").Count > 0);
+        NaFila(t, () => t.FindAll("tr[data-paciente]")[0].Click());
+        Esperar(t, () => t.FindAll("[data-detalhe] [data-contato-crm]").Count == 1 || t.FindAll("[data-detalhe] [data-sem-historico]").Count == 1);
+        t.FindAll("[data-detalhe] [data-contato-crm]").Should().ContainSingle("a linha do tempo é a mesma da ficha (uma fonte só)");
+        t.FindAll("[data-detalhe] [data-campo-interacao], [data-detalhe] [data-acao=registrar-interacao]")
+            .Should().BeEmpty("no detalhe, registrar é o \"Registrar contato\" do rodapé: um botão para uma coisa");
+        t.FindAll("[data-detalhe-grande] [data-acao=registrar-contato]").Should().NotBeEmpty("o rodapé do pop-out grande tem o registro");
     }
 
     [Fact]
@@ -102,7 +65,7 @@ public class CrmTelaTests : ContextoDasTelas
         Esperar(f, () => f.FindAll("[data-crm-da-ficha] [data-linha-crm]").Count == 1);
         f.Find("[data-crm-da-ficha] [data-linha-crm]").TextContent.Should().Contain("Pedido de confirmação");
         f.Find("[data-crm-da-ficha] [data-consulta='" + ag + "'] [data-resposta]").Should().NotBeNull("pedida e sem resposta: a recepção registra a resposta");
-        f.FindAll("[data-acao=ver-no-crm]").Should().ContainSingle();
+        f.FindAll("[data-acao=ver-no-crm]").Should().BeEmpty("a lista do CRM saiu; com consulta marcada o paciente não está em Pacientes para voltar");
     }
     [Fact]
     public async Task A_rodada_do_dia_le_a_mesma_confirmacao_da_agenda_e_confirma_pela_agenda()
@@ -148,5 +111,6 @@ public class CrmTelaTests : ContextoDasTelas
         var f = RenderComponent<FichaCompleta>(x => x.Add(p => p.Id, paciente.PacienteId));
         Esperar(f, () => f.FindAll("[data-selo-retencao]").Count == 1);
         f.Find("[data-selo-retencao]").TextContent.Should().Contain("Retenção ·").And.Contain("dias");
+        f.Find("[data-acao=ver-para-voltar]").GetAttribute("href").Should().Contain("recepcao/retencao?regra=").And.Contain($"paciente={paciente.PacienteId}");
     }
 }

@@ -37,7 +37,6 @@ public sealed record LinhaDaFilaDoConsultorio(
     int EsperaEmMinutos,
     int NivelDePrioridade,
     IReadOnlyList<string> Prioridades,
-    ClassificacaoDeRisco? Classificacao = null,
     string? Profissional = null,
     bool DoUsuario = true);
 
@@ -124,20 +123,14 @@ public sealed record AtestadoNaTela(
     DateTimeOffset EmitidoEm);
 
 /// <summary>
-/// Pedido de exame feito pelo profissional. <paramref name="TipoDeAtendimentoId"/> é o exame do catálogo da clínica (na
-/// clínica ou em parceria), quando há; o texto vale para o que o catálogo não tem.
+/// Pedido de exame feito pelo profissional. <paramref name="TipoDeAtendimentoId"/> é o exame do catálogo da clínica quando
+/// há; o texto vale para o que o catálogo não tem.
 /// </summary>
 public sealed record PedidoDeExameInformado(Guid? TipoDeAtendimentoId, string? Exame, string? Indicacao);
 
-/// <summary>
-/// Um pedido de exame. <paramref name="EmParceria"/>: o exame do catálogo é feito via convênio parceiro; a recepção registra o
-/// pedido em parceria (Recepção › Exames em parceria) e o liga aqui (<see cref="IServicoDoConsultorio.LigarExameEmParceriaAsync"/>).
-/// </summary>
+/// <summary>Um pedido de exame.</summary>
 /// <param name="Conselho">O registro de quem pediu, para o papel; nulo quando o cadastro não tem (B34).</param>
-public sealed record PedidoDeExameNaTela(Guid Id, string Exame, string? Indicacao, bool EmParceria, Guid? PedidoEmParceriaId, string Profissional, DateTimeOffset PedidoEm, string? Conselho = null);
-
-/// <summary>Os pedidos de exame que a recepção ainda precisa encaminhar (sem a indicação clínica: só o nome do exame).</summary>
-public sealed record ExameParaEncaminhar(Guid PedidoId, Guid PacienteId, string Paciente, string Exame, bool EmParceria, string Profissional, DateTimeOffset PedidoEm);
+public sealed record PedidoDeExameNaTela(Guid Id, string Exame, string? Indicacao, string Profissional, DateTimeOffset PedidoEm, string? Conselho = null);
 
 /// <summary>Que tipo de arquivo foi anexado à ficha.</summary>
 public sealed record AnexoInformado(Guid PacienteId, Guid? AtendimentoId, TipoDeAnexo Tipo, string? Descricao, DateOnly? DataDoDocumento, string NomeOriginal, string TipoDeConteudo);
@@ -330,9 +323,6 @@ public interface IServicoDoConsultorio
 
     Task<Resultado<Guid>> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, CancellationToken ct = default);
 
-    /// <summary>A recepção liga o pedido do profissional ao pedido em parceria que ela registrou (mesmo paciente).</summary>
-    Task<Resultado> LigarExameEmParceriaAsync(Guid pedidoDeExameId, Guid pedidoEmParceriaId, CancellationToken ct = default);
-
     /// <summary>Guarda o arquivo (pela porta de arquivos) e o registra na ficha do paciente.</summary>
     Task<Resultado<Guid>> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default);
 
@@ -362,8 +352,6 @@ public interface IConsultasDoConsultorio
     /// <summary>Os modelos de prescrição do profissional logado.</summary>
     Task<IReadOnlyList<ModeloDePrescricaoNaTela>> ModelosAsync(CancellationToken ct = default);
 
-    /// <summary>Para a recepção: pedidos de exame ainda sem encaminhamento (sem a indicação clínica).</summary>
-    Task<IReadOnlyList<ExameParaEncaminhar>> ExamesParaEncaminharAsync(CancellationToken ct = default);
 
     /// <summary>Verdadeiro quando a pessoa logada lê o prontuário (a tela esconde o que não pode mostrar).</summary>
     Task<bool> LeProntuarioAsync(CancellationToken ct = default);

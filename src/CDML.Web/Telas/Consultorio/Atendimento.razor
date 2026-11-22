@@ -12,7 +12,6 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
-@inject ITriagemNaTela Triagens
 @inject NavigationManager Nav
 @inject CDML.Web.Moldura.TituloDaTela TituloDaTela
 @inject ILogger<Atendimento> Log
@@ -154,26 +153,8 @@ else
                         <p class="t-12 suave" data-sem-remedios>Nenhum remédio informado.@(a.PodeEditar ? " Use Atualizar para anotar." : null)</p>
                     }
                 </section>
-                <CDML.Web.Telas.Consultorio.Painel.SinaisDeHoje PacienteId="a.PacienteId" Triagem="_triagem" Id="at-painel" />
+                <CDML.Web.Telas.Consultorio.Painel.SinaisDeHoje PacienteId="a.PacienteId" Id="at-painel" />
             </div>
-            @* A triagem da enfermagem, quando houve: o risco, os sinais aferidos e quem assinou. Sem triagem, o cartão não aparece. *@
-            @if (_falhouTriagem)
-            {
-                <Aviso Tipo="atencao" data-falha-triagem><span class="linha g-8"><span class="cresce">A triagem não abriu. Confira os sinais com a enfermagem.</span><Botao Tipo="texto" Compacto="true" OnClick="TentarTriagemDeNovoAsync" data-acao="tentar-triagem">Tentar de novo</Botao></span></Aviso>
-            }
-            else if (_triagem is { } tr)
-            {
-                <section class="cartao pilha g-8" aria-labelledby="at-triagem" data-triagem>
-                    <div class="linha g-8"><h2 id="at-triagem" class="cartao__titulo cresce">Triagem</h2>
-                        <span data-risco="@tr.Classificacao"><span class="so-leitor">Risco: </span><Selo Texto="@RotulosDaTriagem.Rotulo(tr.Classificacao)" Tipo="@RotulosDaTriagem.Tom(tr.Classificacao)" /></span></div>
-                    <p data-queixa-da-triagem>@tr.Queixa</p>
-                    @* A linha assinada pela enfermagem, inteira (o painel acima destaca PA, pulso, peso e glicemia com a tendência). *@
-                    @if (SinaisDaTriagem(tr) is { Length: > 0 } sinais) {<p class="num" data-sinais-da-triagem>@sinais</p>}
-                    @if (tr.JustificativaAbaixoDoSugerido is { } j) {<p class="t-12"><span class="suave">Abaixo do sugerido (@RotulosDaTriagem.Rotulo(tr.Sugerida)): </span>@j</p>}
-                    @if (tr.Observacao is { } obs) {<p class="t-12">@obs</p>}
-                    <p class="t-12 suave" data-assinou>@tr.RegistradaPor · @tr.RegistroNoConselho · @Formato.Hora(tr.RegistradaEm)</p>
-                </section>
-            }
             <SinaisNoTempoDoPaciente PacienteId="a.PacienteId" AtendimentoId="@(a.PodeEditar ? a.Id : null)" PodeRegistrar="a.PodeEditar" Id="atendimento" />
             <section class="cartao pilha g-8" aria-labelledby="at-ultimo" data-ultimo>
                 <h2 id="at-ultimo" class="cartao__titulo">Último atendimento</h2>
@@ -213,21 +194,21 @@ else
             <div class="cartao"><Trilha Estado="TrilhaDoAtendimento.De(a)" /></div>
 
             @* v8: a ficha estruturada (anamnese e evolução pelo modelo do profissional ou da especialidade). *@
-            <FichasDoAtendimento AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" Triagem="_triagem" AoSalvar="CarregarExtrasAsync" />
+            <FichasDoAtendimento AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" AoSalvar="CarregarExtrasAsync" />
 
             <section class="cartao pilha g-16" aria-labelledby="at-evolucao" data-evolucao>
                 <h2 id="at-evolucao" class="cartao__titulo">Evolução</h2>
                 @if (a.PodeEditar)
                 {
-                    <CampoTexto Rotulo="Queixa principal" Id="at-queixa" Dica="@DicaDaTriagem(nameof(Evolucao.Queixa))" Valor="@_ev.Queixa" ValorChanged="v => Mudou(() => _ev.Queixa = v)" Opcional="true" Erro="@_rEvolucao?.Erro("Queixa")" />
+                    <CampoTexto Rotulo="Queixa principal" Id="at-queixa" Valor="@_ev.Queixa" ValorChanged="v => Mudou(() => _ev.Queixa = v)" Opcional="true" Erro="@_rEvolucao?.Erro("Queixa")" />
                     <fieldset class="atendimento-sinais">
                         <legend class="t-12 suave">Sinais vitais (só o que mediu)</legend>
-                        <CampoTexto Rotulo="PA máx." Id="at-pas" Dica="@DicaDaTriagem(nameof(Evolucao.Pas))" Numerico="true" Valor="@_ev.Pas" ValorChanged="v => Mudou(() => _ev.Pas = v)" Opcional="true" Exemplo="120" Erro="@_rEvolucao?.Erro("PressaoSistolica")" />
-                        <CampoTexto Rotulo="PA mín." Id="at-pad" Dica="@DicaDaTriagem(nameof(Evolucao.Pad))" Numerico="true" Valor="@_ev.Pad" ValorChanged="v => Mudou(() => _ev.Pad = v)" Opcional="true" Exemplo="80" Erro="@_rEvolucao?.Erro("PressaoDiastolica")" />
-                        <CampoTexto Rotulo="Pulso" Id="at-fc" Dica="@DicaDaTriagem(nameof(Evolucao.Fc))" Numerico="true" Valor="@_ev.Fc" ValorChanged="v => Mudou(() => _ev.Fc = v)" Opcional="true" Exemplo="72" Erro="@_rEvolucao?.Erro("FrequenciaCardiaca")" />
-                        <CampoTexto Rotulo="Temp. °C" Id="at-temp" Dica="@DicaDaTriagem(nameof(Evolucao.Temp))" Numerico="true" Valor="@_ev.Temp" ValorChanged="v => Mudou(() => _ev.Temp = v)" Opcional="true" Exemplo="36,5" Erro="@_rEvolucao?.Erro("Temperatura")" />
-                        <CampoTexto Rotulo="Sat. %" Id="at-sat" Dica="@DicaDaTriagem(nameof(Evolucao.Sat))" Numerico="true" Valor="@_ev.Sat" ValorChanged="v => Mudou(() => _ev.Sat = v)" Opcional="true" Exemplo="98" Erro="@_rEvolucao?.Erro("Saturacao")" />
-                        <CampoTexto Rotulo="Peso kg" Id="at-peso" Dica="@DicaDaTriagem(nameof(Evolucao.Peso))" Numerico="true" Valor="@_ev.Peso" ValorChanged="v => Mudou(() => _ev.Peso = v)" Opcional="true" Exemplo="70,5" Erro="@_rEvolucao?.Erro("Peso")" />
+                        <CampoTexto Rotulo="PA máx." Id="at-pas" Numerico="true" Valor="@_ev.Pas" ValorChanged="v => Mudou(() => _ev.Pas = v)" Opcional="true" Exemplo="120" Erro="@_rEvolucao?.Erro("PressaoSistolica")" />
+                        <CampoTexto Rotulo="PA mín." Id="at-pad" Numerico="true" Valor="@_ev.Pad" ValorChanged="v => Mudou(() => _ev.Pad = v)" Opcional="true" Exemplo="80" Erro="@_rEvolucao?.Erro("PressaoDiastolica")" />
+                        <CampoTexto Rotulo="Pulso" Id="at-fc" Numerico="true" Valor="@_ev.Fc" ValorChanged="v => Mudou(() => _ev.Fc = v)" Opcional="true" Exemplo="72" Erro="@_rEvolucao?.Erro("FrequenciaCardiaca")" />
+                        <CampoTexto Rotulo="Temp. °C" Id="at-temp" Numerico="true" Valor="@_ev.Temp" ValorChanged="v => Mudou(() => _ev.Temp = v)" Opcional="true" Exemplo="36,5" Erro="@_rEvolucao?.Erro("Temperatura")" />
+                        <CampoTexto Rotulo="Sat. %" Id="at-sat" Numerico="true" Valor="@_ev.Sat" ValorChanged="v => Mudou(() => _ev.Sat = v)" Opcional="true" Exemplo="98" Erro="@_rEvolucao?.Erro("Saturacao")" />
+                        <CampoTexto Rotulo="Peso kg" Id="at-peso" Numerico="true" Valor="@_ev.Peso" ValorChanged="v => Mudou(() => _ev.Peso = v)" Opcional="true" Exemplo="70,5" Erro="@_rEvolucao?.Erro("Peso")" />
                     </fieldset>
                     <Campo Rotulo="Evolução" Id="at-texto" Erro="@_rEvolucao?.Erro("Texto")" Dica="Salva sozinha a cada pausa. Depois de finalizar, a correção entra como adendo.">
                         <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
@@ -342,8 +323,8 @@ else
                 <h2 id="at-exames" class="cartao__titulo">Pedido de exame</h2>
                 @foreach (var e in a.Exames)
                 {
-                    <div class="atendimento-doc" data-exame><Celula Sub="@(e.Indicacao ?? (e.EmParceria ? "em parceria" : null))">@e.Exame</Celula>
-                        <Selo Texto="@(e.EmParceria ? "Em parceria" : "A recepção encaminha")" Tipo="@(e.EmParceria ? "info" : "")" /></div>
+                    <div class="atendimento-doc" data-exame><Celula Sub="@e.Indicacao">@e.Exame</Celula>
+                        <Selo Texto="A recepção encaminha" Tipo="" /></div>
                 }
                 @if (a.Exames.Count > 0) {<Botao Compacto="true" Tipo="texto" Icone="arquivo" Href="@($"consultorio/imprimir/{a.Id}?doc=exames")" data-acao="imprimir-exames">Imprimir pedido</Botao>}
                 @if (a.PodeEditar)
@@ -477,11 +458,6 @@ else
         Enum.GetValues<TipoDeAnexo>().Select(t => new Opcao(t.ToString(), RotulosDoConsultorio.Rotulo(t))).ToList();
 
     private AtendimentoNaTela? _a;
-    private TriagemNaTela? _triagem;
-    private bool _falhouTriagem;
-    // A triagem preenche a evolução só na PRIMEIRA carga: depois de uma receita ou um adendo, o que o médico apagou não volta.
-    private bool _triagemJaPreencheu;
-    private readonly HashSet<string> _daTriagem = [];
     private HistoricoDoPaciente? _historico;
     private IReadOnlyList<AnexoNaTela> _anexos = [];
     private IReadOnlyList<ModeloDePrescricaoNaTela> _modelos = [];
@@ -499,66 +475,9 @@ else
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
-    /// <summary>
-    /// Lê a triagem do agendamento (em sequência, nunca junto com outra leitura). Sem nada gravado ainda na evolução, os sinais e a
-    /// queixa vêm da triagem: o sistema preenche o que sabe e o médico confere (só vai ao prontuário quando a evolução grava).
-    /// </summary>
-    private async Task LerTriagemAsync(AtendimentoNaTela a)
-    {
-        _falhouTriagem = false;
-        try { _triagem = await Triagens.TriagemAsync(a.AgendamentoId); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: triagem não lida"); _triagem = null; _falhouTriagem = true; return; }
-
-        var nadaGravado = a.Queixa is null && a.Sinais.PressaoSistolica is null && a.Sinais.PressaoDiastolica is null && a.Sinais.FrequenciaCardiaca is null
-            && a.Sinais.Temperatura is null && a.Sinais.Saturacao is null && a.Sinais.Peso is null;
-        if (_triagem is { } t && nadaGravado && !_pendente && a.PodeEditar && !_triagemJaPreencheu)
-        {
-            _triagemJaPreencheu = true;
-            void Vem(string campo, string? valor) { if (valor is not null) _daTriagem.Add(campo); }
-            Vem(nameof(Evolucao.Queixa), _ev.Queixa is null ? t.Queixa : null);
-            Vem(nameof(Evolucao.Pas), _ev.Pas is null ? t.PressaoSistolica?.ToString(Formato.PtBr) : null);
-            Vem(nameof(Evolucao.Pad), _ev.Pad is null ? t.PressaoDiastolica?.ToString(Formato.PtBr) : null);
-            Vem(nameof(Evolucao.Fc), _ev.Fc is null ? t.FrequenciaCardiaca?.ToString(Formato.PtBr) : null);
-            Vem(nameof(Evolucao.Temp), _ev.Temp is null ? t.Temperatura?.ToString(Formato.PtBr) : null);
-            Vem(nameof(Evolucao.Sat), _ev.Sat is null ? t.Saturacao?.ToString(Formato.PtBr) : null);
-            Vem(nameof(Evolucao.Peso), _ev.Peso is null ? t.Peso?.ToString(Formato.PtBr) : null);
-            _ev.Queixa ??= t.Queixa;
-            _ev.Pas ??= t.PressaoSistolica?.ToString(Formato.PtBr);
-            _ev.Pad ??= t.PressaoDiastolica?.ToString(Formato.PtBr);
-            _ev.Fc ??= t.FrequenciaCardiaca?.ToString(Formato.PtBr);
-            _ev.Temp ??= t.Temperatura?.ToString(Formato.PtBr);
-            _ev.Sat ??= t.Saturacao?.ToString(Formato.PtBr);
-            _ev.Peso ??= t.Peso?.ToString(Formato.PtBr);
-        }
-    }
-
-    /// <summary>A dica curta nos campos que a triagem preencheu nesta tela ("confira": o médico revisa antes de gravar).</summary>
-    private string? DicaDaTriagem(string campo) => _daTriagem.Contains(campo) ? "Veio da triagem; confira." : null;
-
-    private async Task TentarTriagemDeNovoAsync()
-    {
-        if (_a is { } a) await LerTriagemAsync(a);
-    }
-
-    /// <summary>Os sinais aferidos numa linha só, na ordem do exame ("PA 120/80 mmHg · FC 80 bpm · …"); vazio quando não houve sinal.</summary>
     /// <summary>Os remédios em uso, um por linha (quebra de linha ou ponto e vírgula), como foram anotados.</summary>
     private static List<string> RemediosEmUso(string? texto) =>
         (texto ?? string.Empty).Split(['\n', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-
-    private static string SinaisDaTriagem(TriagemNaTela t)
-    {
-        var partes = new List<string>();
-        if (t.PressaoSistolica is { } ps && t.PressaoDiastolica is { } pd) partes.Add($"PA {ps}/{pd} mmHg");
-        if (t.FrequenciaCardiaca is { } fc) partes.Add($"FC {fc} bpm");
-        if (t.FrequenciaRespiratoria is { } fr) partes.Add($"FR {fr} irpm");
-        if (t.Temperatura is { } temp) partes.Add($"T {temp.ToString("0.0", Formato.PtBr)} °C");
-        if (t.Saturacao is { } sat) partes.Add($"Sat {sat}%");
-        if (t.Glicemia is { } gl) partes.Add($"Glicemia {gl} mg/dL");
-        if (t.Peso is { } peso) partes.Add($"{peso.ToString("0.#", Formato.PtBr)} kg");
-        if (t.Altura is { } alt) partes.Add($"{alt} cm");
-        if (t.Dor is { } dor) partes.Add($"Dor {dor}/10");
-        return string.Join(" · ", partes);
-    }
 
     private async Task CarregarAsync()
     {
@@ -589,7 +508,6 @@ else
 
                 _salvoEm = a.EvolucaoAlteradaEm;
                 await LerAlergiasAsync();
-                await LerTriagemAsync(a);
                 var historico = Servico.HistoricoAsync(a.PacienteId);
                 var anexos = Servico.AnexosAsync(a.PacienteId);
                 var modelos = Servico.ModelosAsync();

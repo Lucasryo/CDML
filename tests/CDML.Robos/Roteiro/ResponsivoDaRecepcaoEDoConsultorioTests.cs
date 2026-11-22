@@ -29,7 +29,6 @@ public sealed class ResponsivoDaRecepcaoEDoConsultorioTests(AmbienteDosRobos amb
         ("pacientes-detalhe", "recepcao", "/recepcao/pacientes", "main tbody tr[data-linha]"),
         ("caixa-do-balcao", "recepcao", "/recepcao/caixa", null),
         ("salas-e-painel", "recepcao", "/recepcao/salas", null),
-        ("exames-em-parceria", "recepcao", "/recepcao/exames-em-parceria", null),
         ("busca", "recepcao", "/recepcao", "[data-acao=busca-movel]:visible, .comando-gatilho:visible"),
         ("recados-e-pendencias", "recepcao", "/recepcao/pendencias", null),
         ("recados", "recepcao", "/recados", null),
@@ -38,7 +37,7 @@ public sealed class ResponsivoDaRecepcaoEDoConsultorioTests(AmbienteDosRobos amb
         ("atendimento", "profissional", "/consultorio", "main [data-acao=atender]:not([disabled]), main [data-acao=continuar]"),
         ("atendimento-finalizado", "profissional", "/consultorio", "@finalizar"),
         ("minha-agenda", "profissional", "/minha-agenda", null),
-        ("triagem", "enfermagem", "/consultorio/triagem", null),
+        ("procedimentos", "enfermagem", "/consultorio/sala", null),
         ("documentos", "profissional", "/consultorio/documentos", null),
     ];
 

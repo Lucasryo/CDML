@@ -78,8 +78,8 @@ public sealed class CatalogoDeModelosDeEvolucao
     }
 
     /// <summary>
-    /// O que a triagem já mediu, pelo nome do campo do modelo (uma regra para o motor e para a tela): peso, altura, IMC (do peso e
-    /// da altura), glicemia e pressão. Só o medido; sem triagem, vazio (nunca um palpite).
+    /// O que já foi medido, pelo nome do campo do modelo (uma regra só): peso, altura, IMC (do peso e da altura), glicemia e
+    /// pressão. Só o medido; sem medida, vazio (nunca um palpite).
     /// </summary>
     public static IReadOnlyDictionary<string, string> JaMedido(decimal? peso, int? altura, int? glicemia, int? sistolica, int? diastolica)
     {

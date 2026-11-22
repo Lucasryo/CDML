@@ -18,7 +18,7 @@ public static class FiltrosNaTela
     public const string Profissional = "profissional", Especialidade = "especialidade", Tipo = "tipo", Convenio = "convenio", Situacao = "situacao",
         Encaixe = "encaixe", PrimeiraVez = "primeira-vez", Prioridade = "prioridade", Pedido = "tipo-de-pedido", Recebido = "recebido", Prazo = "prazo",
         Motivo = "motivo", Periodo = "periodo", AtendidaPor = "atendida-por", Destino = "destino", Urgencia = "urgencia", Faltas = "faltas",
-        SemWhatsApp = "sem-whatsapp", SemCelular = "sem-celular", Incompleto = "incompleto", UltimoAtendimento = "ultimo-atendimento", WhatsApp = "whatsapp";
+        SemWhatsApp = "sem-whatsapp", SemCelular = "sem-celular", Incompleto = "incompleto", UltimoAtendimento = "ultimo-atendimento", WhatsApp = "whatsapp", SemVoltar = "tempo";
 
     /// <summary>O "convênio" particular no filtro (o horário sem convênio).</summary>
     public const string Particular = "particular";
@@ -71,6 +71,10 @@ public static class FiltrosNaTela
     /// <summary>O canal do convite: pode receber pelo WhatsApp, sem aceite, sem consentimento, sem celular.</summary>
     public static IReadOnlyList<Opcao> CanaisDoConvite { get; } =
         Enum.GetValues<CanalDoConvite>().Select(c => new Opcao(c.ToString(), RegrasDaRetencao.Rotulo(c))).ToList();
+
+    /// <summary>Há quanto tempo: três faixas contadas a partir do X da regra aberta (Pacientes para voltar, 22/11/2026).</summary>
+    public static IReadOnlyList<Opcao> FaixasSemVoltar(int diasDaRegra) =>
+        Enum.GetValues<FaixaSemVoltar>().Select(f => new Opcao(f.ToString(), CDML.Aplicacao.Recepcao.Retencao.FaixasSemVoltar.Rotulo(f, diasDaRegra))).ToList();
 
     public static IReadOnlyList<Opcao> ProfissionaisDaRetencao(IEnumerable<ProfissionalNaRetencao> ps) =>
         ps.OrderBy(p => p.Nome, StringComparer.Create(Formato.PtBr, true)).Select(p => new Opcao(p.Id.ToString(), p.Nome)).ToList();
@@ -135,7 +139,7 @@ public static class FiltrosNaTela
         ArgumentNullException.ThrowIfNull(e);
         return new FiltroDaRetencao
         {
-            Estados = e.Enums<EstadoNaRetencao>(Situacao), Canais = e.Enums<CanalDoConvite>(WhatsApp), Profissionais = e.Guids(Profissional),
+            Estados = e.Enums<EstadoNaRetencao>(Situacao), Canais = e.Enums<CanalDoConvite>(WhatsApp), Profissionais = e.Guids(Profissional), Faixas = e.Enums<FaixaSemVoltar>(SemVoltar),
             Especialidade = e.Um(Especialidade), Paciente = e.Busca,
         };
     }

@@ -71,7 +71,19 @@
                 @if (tf < Grade.Ate) {<div class="grade-agenda__fechado" style="--topo: @(Topo(tf)); --altura: @(Linhas - Topo(tf))" aria-hidden="true"></div>}
                 @foreach (var f in col.Fechados)
                 {
-                    <div class="grade-agenda__fechado grade-agenda__fechado--trecho" style="--topo: @(Topo(f.Inicio)); --altura: @(Altura(f.Inicio, f.Fim))" data-fechado><span>@f.Motivo</span></div>
+                    @if (f.PedidoDoPortal is { } pedido)
+                    {
+                        @* Dono, 22/11/2026: o horário reservado por um pedido do portal é um bloco de atenção, sem conta prevista; abre a
+                           decisão (aceitar, propor, recusar) no pop-out grande da tela dos pedidos. A reserva vem do pedido. *@
+                        <a class="grade-agenda__pedido-portal" href="@($"recepcao/pedidos-do-portal?pedido={pedido}")" style="--topo: @(Topo(f.Inicio)); --altura: @(Altura(f.Inicio, f.Fim))"
+                           data-pedido-portal="@pedido" aria-label="@($"{f.Motivo}, {f.Inicio.ToString("HH:mm", Formato.PtBr)}: abrir o pedido")">
+                            <span class="grade-agenda__pedido-hora num">@f.Inicio.ToString("HH:mm", Formato.PtBr)</span><span class="grade-agenda__pedido-texto">@f.Motivo</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <div class="grade-agenda__fechado grade-agenda__fechado--trecho" style="--topo: @(Topo(f.Inicio)); --altura: @(Altura(f.Inicio, f.Fim))" data-fechado><span>@f.Motivo</span></div>
+                    }
                 }
             }
             @foreach (var l in col.Livres)

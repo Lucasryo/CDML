@@ -33,8 +33,8 @@ internal sealed class MapeamentoDaAutorizacaoDoAgendamento : IEntityTypeConfigur
 }
 
 /// <summary>
-/// O pedido de exame em parceria (feito via convênio): nasce com o rascunho da guia, no mesmo salvamento. Uma guia por pedido
-/// (índice único). Nada se apaga: o pedido errado se corrige cancelando a guia no faturamento.
+/// A tabela do antigo pedido de exame em parceria: a função saiu do sistema (22/11/2026) e o código não lê nem grava mais. O
+/// mapeamento fica para o EF não gerar migração que a apague (docs/decisoes/remocao-triagem-e-exames-em-parceria.md).
 /// </summary>
 internal sealed class MapeamentoDoPedidoDeExameEmParceria : IEntityTypeConfiguration<PedidoDeExameEmParceria>
 {

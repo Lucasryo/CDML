@@ -1,0 +1,93 @@
+@using CDML.Aplicacao.Portal
+@using CDML.Dominio.Portal
+@using CDML.Dominio.Recepcao
+@inject IServicoDosPedidosDoPortal Servico
+@inject Notificacoes Notificacoes
+@inject ILogger<ConfiguracaoDoPedidoPeloPortal> Log
+@* Configurar a agenda › Pedidos do portal (dono, 22/11/2026): por quantas horas o pedido reserva o horário e quais tipos o
+   paciente pode pedir (a consulta sempre). Grava com a trilha (portal.pedido.configuracao); a regra é do motor. *@
+
+<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="config-pedido-portal" Tipo="modal modal--dialogo" Titulo="Pedidos do portal"
+           Subtitulo="O horário pedido fica reservado até a recepção responder ou o prazo acabar.">
+    <ChildContent>
+        @if (_falhou)
+        {
+            <FalhaAoCarregar Titulo="Não consegui ler a configuração" Texto="Nada foi alterado." OnTentarDeNovo="LerAsync" />
+        }
+        else if (_horas is null)
+        {
+            <Esqueleto Tamanho="longo" />
+        }
+        else
+        {
+            @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+            <CampoTexto Rotulo="Reserva do horário (horas)" Id="pedido-horas" Numerico="true" Valor="@_horas" ValorChanged="v => _horas = v"
+                        Dica="@($"De {PedidoDeAgendamento.HorasDeReservaMinimas} a {PedidoDeAgendamento.HorasDeReservaMaximas} horas. Padrão: {PedidoDeAgendamento.HorasDeReservaPadrao}.")"
+                        Erro="@_r?.Erro("Horas")" data-campo-horas />
+            <fieldset class="pilha g-8 config-pedido__tipos">
+                <legend class="rotulo">O paciente pode pedir</legend>
+                <Interruptor Rotulo="Consulta (sempre)" Valor="true" Desabilitado="true" />
+                <Interruptor Rotulo="Retorno" Valor="_retorno" ValorChanged="v => _retorno = v" data-tipo-portal="Retorno" />
+                <Interruptor Rotulo="Exame" Valor="_exame" ValorChanged="v => _exame = v" data-tipo-portal="Exame" />
+            </fieldset>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="FecharAsync">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" Desabilitado="@(_horas is null)" data-acao="salvar-pedido-portal">Salvar</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    private string? _horas;
+    private bool _retorno, _exame, _falhou, _lido;
+    private ResultadoDaAcao? _r;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Aberto && !_lido) await LerAsync();
+        if (!Aberto) _lido = false;
+    }
+
+    private async Task LerAsync()
+    {
+        _falhou = false;
+        _r = null;
+        try
+        {
+            var p = await Servico.PreferenciasAsync();
+            _horas = p.HorasDeReserva.ToString(Formato.PtBr);
+            _retorno = p.Tipos.Contains(TipoDeAgendamento.Retorno);
+            _exame = p.Tipos.Contains(TipoDeAgendamento.Exame);
+            _lido = true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Pedidos do portal: configuração não lida");
+            _falhou = true;
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        var horas = int.TryParse(_horas, System.Globalization.NumberStyles.Integer, Formato.PtBr, out var h) ? h : 0;
+        var tipos = new List<TipoDeAgendamento>();
+        if (_retorno) tipos.Add(TipoDeAgendamento.Retorno);
+        if (_exame) tipos.Add(TipoDeAgendamento.Exame);
+        _r = CDML.Web.Ligacoes.Traducao.Acao(await Servico.DefinirPreferenciasAsync(horas, tipos), $"Pedidos do portal: reserva de {horas} h.");
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await FecharAsync();
+    }
+
+    private async Task FecharAsync()
+    {
+        _horas = null;
+        _lido = false;
+        await OnFechar.InvokeAsync();
+    }
+}

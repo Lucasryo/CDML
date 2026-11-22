@@ -24,6 +24,7 @@ public static class CatalogoDeRecursos
 {
     public const string PortalDoPaciente = "portal-do-paciente";
     public const string MarcarPeloPortal = "marcar-pelo-portal";
+    public const string PedidoPeloPortal = "pedido-pelo-portal";
     public const string PixNoPortal = "pix-no-portal";
     public const string RecadosInternos = "recados-internos";
     public const string ChatDaEquipe = "chat-da-equipe";
@@ -43,11 +44,9 @@ public static class CatalogoDeRecursos
     public const string Retencao = "retencao";
     public const string Pacientes = "pacientes";
     public const string CaixaDoBalcao = "caixa-do-balcao";
-    public const string ExamesEmParceria = "exames-em-parceria";
     public const string SalasEPainel = "salas-e-painel";
     public const string MeuDia = "meu-dia";
     public const string MinhaAgenda = "minha-agenda";
-    public const string Triagem = "triagem";
     public const string Procedimentos = "procedimentos";
     public const string Documentos = "documentos";
     public const string ConferirDocumento = "conferir-documento";
@@ -87,6 +86,9 @@ public static class CatalogoDeRecursos
     [
         new(PortalDoPaciente, "Portal do paciente", "O paciente entra pelo celular para ver consultas, documentos e pagar.", "Portal", "Portal do paciente, inteiro"),
         new(MarcarPeloPortal, "Marcar pelo portal", "O paciente marca a própria consulta no portal: profissional, dia e horário livre.", "Portal", "Portal › Consultas › Marcar consulta"),
+        new(PedidoPeloPortal, "Pedido de agendamento pelo portal",
+            "O paciente PEDE o horário no portal e a recepção aceita, recusa ou propõe outro; o horário fica reservado até a resposta. Desligado, o portal marca direto, como antes.",
+            "Portal", "Portal › Consultas · Recepção › Pedidos do portal"),
         new(PixNoPortal, "PIX no portal", "O paciente paga as contas em aberto com PIX pelo portal.", "Portal", "Portal › Pagar"),
         new(RecadosInternos, "Recados internos", "Recados da equipe para a equipe, com aviso de quem leu.", "Equipe", "Início › Recados"),
         new(DocumentoSemAtendimento, "Documento sem atendimento", "Emitir receita, atestado ou pedido para um paciente sem abrir um atendimento.", "Consultório", "Consultório › Documentos › Novo documento"),
@@ -100,14 +102,12 @@ public static class CatalogoDeRecursos
         new(Agenda, "Agenda", "A agenda de marcação de consultas.", "Recepção", "Recepção › Agenda"),
         new(Orcamentos, "Orçamentos", "Orçamentos de particular para o paciente.", "Recepção", "Recepção › Orçamentos"),
         new(RecadosEPendencias, "Recados e pendências", "Os recados e pendências da recepção.", "Recepção", "Recepção › Recados e pendências"),
-        new(Retencao, "Retenção", "Quem faltou ou sumiu, para chamar de volta.", "Recepção", "Recepção › Retenção"),
+        new(Retencao, "Pacientes para voltar", "Quem está há X dias sem voltar (regra da clínica, padrão 90 dias), para convidar, ligar ou marcar. Junta a antiga Retenção e a lista do CRM.", "Recepção", "Recepção › Pacientes para voltar"),
         new(Pacientes, "Pacientes", "O cadastro e a ficha dos pacientes.", "Recepção", "Recepção › Pacientes"),
         new(CaixaDoBalcao, "Caixa do balcão", "Receber, sangria e fechar o caixa do balcão.", "Recepção", "Recepção › Caixa do balcão"),
-        new(ExamesEmParceria, "Exames em parceria", "Exames feitos em parceria com outro serviço.", "Recepção", "Recepção › Exames em parceria"),
         new(SalasEPainel, "Salas e painel de chamada", "As salas e o painel de chamada na TV.", "Recepção", "Recepção › Salas e painel"),
         new(MeuDia, "Meu dia (consultório)", "A fila de hoje do profissional: chamar e atender.", "Consultório", "Consultório › Meu dia"),
         new(MinhaAgenda, "Minha agenda", "A agenda da semana do profissional.", "Consultório", "Consultório › Minha agenda"),
-        new(Triagem, "Triagem", "A triagem da enfermagem antes do atendimento.", "Consultório", "Consultório › Triagem"),
         new(Procedimentos, "Procedimentos", "Os procedimentos feitos na sala.", "Consultório", "Consultório › Procedimentos"),
         new(Documentos, "Documentos do consultório", "Emitir e reimprimir receita, atestado, pedido e laudo.", "Consultório", "Consultório › Documentos"),
         new(ConferirDocumento, "Conferir documento", "Conferir a validade de um documento pelo código.", "Consultório", "Consultório › Conferir documento"),
@@ -143,8 +143,8 @@ public static class CatalogoDeRecursos
         new(ImportarPlanilhas, "Importar planilhas", "Importar pacientes e preços por planilha.", "Cadastros", "Cadastros › Importar planilhas"),
         new(ExportarOsDados, "Exportar os dados", "A exportação completa dos dados da clínica.", "Cadastros", "Cadastros › Exportar os dados"),
         new(ChatDaEquipe, "Chat da equipe", "Conversa privada e em grupo entre a equipe, em tempo real, no ícone do alto. Os recados internos antigos ficam no chat, só para ler.", "Equipe", "Ícone do chat, ao lado do sino"),
-        new(Crm, "CRM", "Relacionamento com pacientes e contatos: a próxima consulta e a confirmação, a retenção, o consentimento de WhatsApp e a linha do tempo.",
-            "Recepção", "Recepção › CRM e ficha do paciente › CRM"),
+        new(Crm, "CRM", "Relacionamento com o paciente: a confirmação na Rodada do dia, a caixa de Conversas e a linha do tempo na ficha. A lista de quem está sem voltar é Pacientes para voltar.",
+            "Recepção", "Recepção › Rodada do dia, Conversas e ficha do paciente › CRM"),
         new(CrmWhatsApp, "WhatsApp do CRM",
             "O CRM manda os modelos aprovados (confirmação e lembrete de consulta) pela API oficial do WhatsApp. Enquanto a chave da API não estiver configurada no servidor, nada sai: os envios ficam simulados.",
             "Recepção", "Configuração › Integrações › Modelos do WhatsApp"),

@@ -107,7 +107,7 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
                 var t = CatalogoInicialDaClinica.TipoDe(x, Autor, Agora);
                 Dados.Adicionar(t);
                 Auditar("agenda.tipo-criado", nameof(TipoDeAtendimentoDaAgenda), t.Id,
-                    $"Tipo de atendimento {t.Nome} ({(t.EmParceria ? "em parceria" : $"na clínica, {t.DuracaoEmMinutos} min")}) cadastrado pelo catálogo inicial");
+                    $"Tipo de atendimento {t.Nome} ({t.DuracaoEmMinutos} min) cadastrado pelo catálogo inicial");
             }
 
             var resumo = new ResumoDoCatalogo(plano.EspecialidadesNovas.Select(e => e.Nome).ToList(), plano.EspecialidadesQueJaExistiam,

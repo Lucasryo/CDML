@@ -230,8 +230,8 @@ public sealed class Atestado
 }
 
 /// <summary>
-/// O pedido de exame do profissional. Se o exame é do catálogo e feito em parceria, a recepção registra o pedido em parceria
-/// (que cria o rascunho da guia) e o liga aqui, uma vez.
+/// O pedido de exame do profissional. <see cref="EmParceria"/>, <see cref="PedidoEmParceriaId"/> e <see cref="LigadoEm"/> são
+/// colunas dos antigos exames em parceria (saíram do sistema em 22/11/2026): o código não lê nem grava mais.
 /// </summary>
 public sealed class PedidoDeExame
 {
@@ -266,15 +266,14 @@ public sealed class PedidoDeExame
 
     public DateTimeOffset PedidoEm { get; private set; }
 
-    /// <summary>O <see cref="Recepcao.PedidoDeExameEmParceria"/> que a recepção registrou para este pedido.</summary>
     public Guid? PedidoEmParceriaId { get; private set; }
 
     public DateTimeOffset? LigadoEm { get; private set; }
 
-    public static PedidoDeExame Registrar(AtendimentoClinico atendimento, Guid? tipoDeAtendimentoId, string? exame, bool emParceria, string? indicacao, Autor autor, DateTimeOffset agora) =>
-        Registrar(OrigemDoDocumento.DoAtendimento(atendimento), tipoDeAtendimentoId, exame, emParceria, indicacao, autor, agora);
+    public static PedidoDeExame Registrar(AtendimentoClinico atendimento, Guid? tipoDeAtendimentoId, string? exame, string? indicacao, Autor autor, DateTimeOffset agora) =>
+        Registrar(OrigemDoDocumento.DoAtendimento(atendimento), tipoDeAtendimentoId, exame, indicacao, autor, agora);
 
-    public static PedidoDeExame Registrar(OrigemDoDocumento origem, Guid? tipoDeAtendimentoId, string? exame, bool emParceria, string? indicacao, Autor autor, DateTimeOffset agora)
+    public static PedidoDeExame Registrar(OrigemDoDocumento origem, Guid? tipoDeAtendimentoId, string? exame, string? indicacao, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(origem);
         ArgumentNullException.ThrowIfNull(autor);
@@ -283,26 +282,9 @@ public sealed class PedidoDeExame
         return new PedidoDeExame
         {
             Id = Guid.NewGuid(), AtendimentoId = origem.AtendimentoId, PacienteId = origem.PacienteId, ProfissionalId = origem.ProfissionalId,
-            TipoDeAtendimentoId = tipoDeAtendimentoId, Exame = nome, EmParceria = emParceria,
+            TipoDeAtendimentoId = tipoDeAtendimentoId, Exame = nome,
             Indicacao = RegrasDoConsultorio.Texto(indicacao, IndicacaoMaxima, "indicacao", "A indicação"), ProfissionalNome = autor.Nome, PedidoEm = agora,
         };
-    }
-
-    public void LigarAoPedidoEmParceria(Recepcao.PedidoDeExameEmParceria pedido, DateTimeOffset agora)
-    {
-        ArgumentNullException.ThrowIfNull(pedido);
-        if (PedidoEmParceriaId is not null)
-        {
-            throw new RegraVioladaException("Este pedido já foi encaminhado.", "pedido");
-        }
-
-        if (pedido.PacienteId != PacienteId)
-        {
-            throw new RegraVioladaException("O pedido em parceria é de outro paciente.", "pedido");
-        }
-
-        PedidoEmParceriaId = pedido.Id;
-        LigadoEm = agora;
     }
 
     /// <summary>Só pela mescla de cadastros duplicados.</summary>

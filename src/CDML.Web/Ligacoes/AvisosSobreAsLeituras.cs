@@ -30,7 +30,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     IPendenciasNaTela? pendencias = null,
     IMesaNaTela? mesa = null,
     IRecadosInternosNaTela? recadosInternos = null,
-    CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null) : IAvisosDaCentral
+    CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null,
+    CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? pedidos = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -119,6 +120,21 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "a recepção"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // Os pedidos do portal que esperam a recepção (dono, 22/11/2026): o horário está reservado e o prazo corre.
+        if (pedidos is not null && usuario.Pode(PermissoesDaRecepcao.Ver))
+        {
+            try
+            {
+                var n = await pedidos.EsperamARecepcaoAsync(ct);
+                if (n > 0)
+                    itens.Add(new AvisoDaCentral("recepcao:pedidos-do-portal", "atencao", $"{n} {(n == 1 ? "pedido do portal esperando" : "pedidos do portal esperando")}",
+                        "O horário está reservado até você responder", "recepcao/pedidos-do-portal", n));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "os pedidos do portal"); incompleto = true; }
 #pragma warning restore CA1031
         }
 

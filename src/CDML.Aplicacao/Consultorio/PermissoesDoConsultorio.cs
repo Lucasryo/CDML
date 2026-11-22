@@ -34,11 +34,11 @@ public static class PermissoesDoConsultorio
 
     /// <summary>
     /// Ver o consultório de todos os profissionais (decisão do dono, 19/11/2026: "o Master vê tudo, mesmo sem ser profissional"):
-    /// Meu dia, Minha agenda, Documentos, Triagem e Procedimentos de qualquer profissional, com o seletor "Profissional". Ver não
+    /// Meu dia, Minha agenda, Documentos e Procedimentos de qualquer profissional, com o seletor "Profissional". Ver não
     /// é atender: atender, escrever, prescrever e emitir continuam só do profissional ligado. Toda leitura de prontuário vai
     /// para o registro de leituras (LGPD). É configuração sensível: nasce só com o Master, que pode dar a outra pessoa.
     /// </summary>
     [Permissao("Consultório", "ver o de todos os profissionais",
-        Descricao = "Ver o Meu dia, a agenda, os documentos, a triagem e os procedimentos de todos os profissionais, escolhendo quem ver. Não atende nem assina por ninguém; cada leitura de prontuário fica registrada.")]
+        Descricao = "Ver o Meu dia, a agenda, os documentos e os procedimentos de todos os profissionais, escolhendo quem ver. Não atende nem assina por ninguém; cada leitura de prontuário fica registrada.")]
     public const string VerTodos = "Consultorio.VerTodos";
 }

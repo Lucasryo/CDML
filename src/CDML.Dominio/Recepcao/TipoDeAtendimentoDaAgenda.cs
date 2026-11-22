@@ -3,8 +3,8 @@ using CDML.Dominio.Financeiro;
 namespace CDML.Dominio.Recepcao;
 
 /// <summary>
-/// Onde o atendimento acontece: na clínica (ocupa a grade de um profissional; a coleta ocupa a de quem coleta) ou em parceria (feito
-/// via convênio, fora da grade: a recepção registra o pedido e ele gera a guia para o convênio parceiro).
+/// Onde o atendimento acontece. Hoje só na clínica: os exames em parceria saíram do sistema (dono, 22/11/2026,
+/// docs/decisoes/remocao-triagem-e-exames-em-parceria.md). O 1 fica porque a coluna guarda o número dos tipos antigos.
 /// </summary>
 public enum LocalDoAtendimento
 {
@@ -23,12 +23,6 @@ public sealed class TipoDeAtendimentoDaAgenda
     public const int NomeMaximo = 80;
     public const int EspecialidadeMaxima = 120;
     public const int PreparoMaximo = 1000;
-    /// <summary>Quantos convênios parceiros um exame em parceria aceita (a lista é escolha, não cadastro).</summary>
-    public const int ConveniosMaximos = 30;
-
-    /// <summary>O exame em parceria não ocupa a grade: a duração não é usada, e guarda-se este padrão porque a coluna é obrigatória.</summary>
-    public const int DuracaoDaParceria = 30;
-
     private TipoDeAtendimentoDaAgenda()
     {
         Nome = string.Empty;
@@ -54,20 +48,23 @@ public sealed class TipoDeAtendimentoDaAgenda
     /// <summary>O que a recepção lê ao paciente ao marcar (jejum, roupa, exames a trazer). Texto da clínica, igual para todos.</summary>
     public string? InstrucoesDePreparo { get; private set; }
 
-    /// <summary>Feito na clínica (marca-se na grade) ou em parceria (não ocupa a agenda; o pedido gera a guia para o convênio parceiro).</summary>
+    /// <summary>
+    /// Só o tipo antigo pode estar fora da clínica (o antigo exame em parceria, que saiu do sistema em 22/11/2026). O código não
+    /// grava mais esta coluna: o tipo novo nasce na clínica.
+    /// </summary>
     public LocalDoAtendimento Local { get; private set; }
 
-    /// <summary>
-    /// Os convênios do cadastro do faturamento que fazem o exame em parceria ("os parceiros são os convênios", decisão do dono,
-    /// 16/11/2026). Vazia: ninguém ligado ainda (o pedido recusa até a gerência ligar). Só com <see cref="LocalDoAtendimento.EmParceria"/>.
-    /// </summary>
+    /// <summary>Coluna dos antigos convênios parceiros: o código não lê nem grava mais (a tabela só acrescenta).</summary>
     public Guid[] ConveniosParceiros { get; private set; }
 
-    /// <summary>Feito em parceria: não se marca na grade de nenhum profissional da clínica.</summary>
-    public bool EmParceria => Local == LocalDoAtendimento.EmParceria;
+    /// <summary>
+    /// O antigo exame em parceria: fica fora das listas e das escolhas (agenda, cadastro, pedido de exame) e não se marca.
+    /// </summary>
+    public bool ForaDoSistema => Local == LocalDoAtendimento.EmParceria;
 
-    /// <summary>O convênio faz este exame em parceria (está entre os ligados).</summary>
-    public bool FeitoPor(Guid convenioId) => EmParceria && ConveniosParceiros.Contains(convenioId);
+    /// <summary>A recusa de marcar ou pedir um tipo antigo que estava em parceria (a função saiu do sistema).</summary>
+    public static string FraseForaDoSistema(string nome) =>
+        $"{nome} não é mais oferecido: era um exame feito fora da clínica. Escolha outro tipo de atendimento.";
 
     public bool Ativo { get; private set; }
 
@@ -80,20 +77,19 @@ public sealed class TipoDeAtendimentoDaAgenda
     public string? AlteradoPorNome { get; private set; }
 
     public static TipoDeAtendimentoDaAgenda Criar(string? nome, TipoDeAgendamento natureza, int duracaoEmMinutos, string? especialidade, string? codigo,
-        string? preparo, Autor autor, DateTimeOffset agora, LocalDoAtendimento local = LocalDoAtendimento.NaClinica, IEnumerable<Guid>? convenios = null)
+        string? preparo, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(autor);
         var t = new TipoDeAtendimentoDaAgenda { Id = Guid.NewGuid(), Ativo = true, CriadoEm = agora, CriadoPorNome = autor.Nome };
-        t.Definir(nome, natureza, duracaoEmMinutos, especialidade, codigo, preparo, local, convenios);
+        t.Definir(nome, natureza, duracaoEmMinutos, especialidade, codigo, preparo);
         return t;
     }
 
     /// <summary>Muda o cadastro. O que já foi marcado guarda a duração com que foi marcado. Onde é feito vai sempre explícito (nunca volta à clínica por esquecimento).</summary>
-    public void Alterar(string? nome, TipoDeAgendamento natureza, int duracaoEmMinutos, string? especialidade, string? codigo, string? preparo, Autor autor, DateTimeOffset agora,
-        LocalDoAtendimento local, IEnumerable<Guid>? convenios)
+    public void Alterar(string? nome, TipoDeAgendamento natureza, int duracaoEmMinutos, string? especialidade, string? codigo, string? preparo, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(autor);
-        Definir(nome, natureza, duracaoEmMinutos, especialidade, codigo, preparo, local, convenios);
+        Definir(nome, natureza, duracaoEmMinutos, especialidade, codigo, preparo);
         AlteradoEm = agora;
         AlteradoPorNome = autor.Nome;
     }
@@ -167,8 +163,7 @@ public sealed class TipoDeAtendimentoDaAgenda
     /// <summary>A especialidade foi renomeada no cadastro: o tipo passa a guardar o nome novo (no mesmo salvamento da renomeação).</summary>
     public void RenomearEspecialidade(string novoNome) => Especialidade = novoNome;
 
-    private void Definir(string? nome, TipoDeAgendamento natureza, int duracaoEmMinutos, string? especialidade, string? codigo, string? preparo,
-        LocalDoAtendimento local, IEnumerable<Guid>? convenios)
+    private void Definir(string? nome, TipoDeAgendamento natureza, int duracaoEmMinutos, string? especialidade, string? codigo, string? preparo)
     {
         var n = (nome ?? string.Empty).Trim();
         if (n.Length == 0)
@@ -213,25 +208,11 @@ public sealed class TipoDeAtendimentoDaAgenda
             throw new RegraVioladaException($"As instruções de preparo passam de {PreparoMaximo} caracteres: resuma.", "preparo");
         }
 
-        if (!Enum.IsDefined(local))
-        {
-            throw new RegraVioladaException("Escolha onde é feito: na clínica ou em parceria.", "local");
-        }
-
-        // O convênio parceiro só existe no exame em parceria; a ordem é a da escolha, sem repetir.
-        var cv = local == LocalDoAtendimento.EmParceria ? (convenios ?? []).Where(c => c != Guid.Empty).Distinct().ToArray() : [];
-        if (cv.Length > ConveniosMaximos)
-        {
-            throw new RegraVioladaException($"Escolha até {ConveniosMaximos} convênios parceiros.", "convenios");
-        }
-
         Nome = n;
         Natureza = natureza;
         DuracaoEmMinutos = duracaoEmMinutos;
         Especialidade = e;
         CodigoDoProcedimento = c;
         InstrucoesDePreparo = p;
-        Local = local;
-        ConveniosParceiros = cv;
     }
 }

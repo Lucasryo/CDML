@@ -87,6 +87,33 @@ public class UsuariosEAcessosTests
     }
 
     [FatoComPostgres]
+    public async Task Perfil_com_codigo_de_funcao_que_saiu_do_sistema_abre_e_salva_sem_desconhecida()
+    {
+        // A triagem e os exames em parceria saíram em 22/11/2026: o perfil gravado antes ainda guarda os códigos antigos.
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        var (gestor, _, _) = await ambiente.GestorProntoAsync();
+        const string antiga = "Recepcao.PedirExameEmParceria";
+        await ambiente.LerAsync(async b =>
+        {
+            var recepcao = await b.Set<Perfil>().SingleAsync(p => p.Partida == PerfilDePartida.Recepcao);
+            recepcao.DefinirPermissoes([.. recepcao.Permissoes, antiga]);
+            return await b.SaveChangesAsync();
+        });
+        await ambiente.SerAsync(gestor);
+
+        var linha = (await ambiente.UsuariosAsync(s => s.PerfisAsync())).Single(p => p.Partida == PerfilDePartida.Recepcao);
+        linha.Permissoes.Should().NotContain(antiga, "a tela não mostra o que saiu do sistema");
+        var salvar = await ambiente.UsuariosAsync(s => s.DefinirPermissoesDoPerfilAsync(linha.Id, linha.Permissoes));
+        salvar.Ok.Should().BeTrue("salvar o perfil como a tela o mostra não recusa por \"Permissão desconhecida\": {0}", salvar.Frase);
+
+        await ambiente.UsuariosAsync(s => s.CriarAsync("Pessoa Recepção", "r@clinica.exemplo", linha.Id));
+        var pessoa = await ambiente.UsuarioAsync("r@clinica.exemplo");
+        var acessos = (await ambiente.UsuariosAsync(s => s.AcessosAsync(pessoa.Id)))!;
+        (acessos.DoPerfil.Contains(antiga) || acessos.Efetivas.Contains(antiga)).Should().BeFalse();
+        (await ambiente.UsuariosAsync(s => s.DefinirAcessosAsync(pessoa.Id, linha.Id, acessos.Efetivas))).Ok.Should().BeTrue();
+    }
+
+    [FatoComPostgres]
     public async Task Sem_permissao_o_servico_recusa_mesmo_que_a_tela_deixe_passar()
     {
         await using var ambiente = await AmbienteDeAcesso.CriarAsync();

@@ -180,7 +180,7 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
         t.Append("  profissional responsável, não por esta exportação;\r\n");
         t.Append("- toda coluna com nome de senha, hash, token, chave, carimbo ou segredo sai vazia;\r\n");
         t.Append("- o recado marcado como assunto de saúde sai com o assunto trocado e sem o texto (nem o dos andamentos), e as ações\r\n");
-        t.Append("  clínicas da trilha de auditoria (consultório, triagem, sala) saem sem o resumo e o motivo.\r\n");
+        t.Append("  clínicas da trilha de auditoria (consultório, sala e a antiga triagem) saem sem o resumo e o motivo.\r\n");
         t.Append("Texto que começa com = + - @ ganha um apóstrofo na frente, para a planilha não o executar como fórmula.\r\n\r\n");
         foreach (var x in tabelas)
         {

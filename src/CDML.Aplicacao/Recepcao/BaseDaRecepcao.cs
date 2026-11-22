@@ -25,8 +25,43 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
     /// <summary>O nome do feriado na data, pelo calendário da clínica (nacional calculado e municipal cadastrado); nulo se não é.</summary>
     protected string? Feriado(DateOnly data) => Calendario.FeriadosDoAno(data.Year).FirstOrDefault(f => f.Data == data)?.Nome;
 
-    protected async Task<List<BloqueioDaAgenda>> BloqueiosAtivosAsync(DateOnly de, DateOnly ate, CancellationToken ct) =>
-        await Dados.ListarAsync(Dados.Ler<BloqueioDaAgenda>().Where(b => b.Ativo && b.De <= ate && b.Ate >= de), ct).ConfigureAwait(false);
+    /// <summary>
+    /// Os bloqueios ativos no período e, junto, as RESERVAS dos pedidos do portal ainda abertos (dono, 22/11/2026): cada uma vira
+    /// um bloqueio em memória (<see cref="BloqueioDaAgenda.DaReserva"/>), e assim os horários livres, a conferência ao marcar, o
+    /// "Achar horário" e a grade a respeitam sem uma segunda regra. <paramref name="ignorarPedido"/>: o pedido que está sendo
+    /// aceito não reserva contra si mesmo. <paramref name="comReservas"/> falso: só os bloqueios de verdade (a lista de bloqueios).
+    /// </summary>
+    protected async Task<List<BloqueioDaAgenda>> BloqueiosAtivosAsync(DateOnly de, DateOnly ate, CancellationToken ct, bool comReservas = true, Guid? ignorarPedido = null)
+    {
+        var lista = await Dados.ListarAsync(Dados.Ler<BloqueioDaAgenda>().Where(b => b.Ativo && b.De <= ate && b.Ate >= de), ct).ConfigureAwait(false);
+        if (comReservas) lista.AddRange(await ReservasDoPortalAsync(de, ate, ignorarPedido, ct).ConfigureAwait(false));
+        return lista;
+    }
+
+    /// <summary>As reservas dos pedidos do portal abertos (no prazo) que caem no período, como bloqueios em memória.</summary>
+    protected async Task<List<BloqueioDaAgenda>> ReservasDoPortalAsync(DateOnly de, DateOnly ate, Guid? ignorarPedido, CancellationToken ct)
+    {
+        var agora = Agora;
+        var abertos = await Dados.ListarAsync(
+            from p in Dados.Ler<CDML.Dominio.Portal.PedidoDeAgendamento>()
+                .Where(p => (p.Situacao == CDML.Dominio.Portal.SituacaoDoPedidoDoPortal.Pendente || p.Situacao == CDML.Dominio.Portal.SituacaoDoPedidoDoPortal.Proposto)
+                    && p.ExpiraEm > agora
+                    && ((p.Data >= de && p.Data <= ate) || (p.DataProposta != null && p.DataProposta >= de && p.DataProposta <= ate)))
+            join c in Dados.Ler<CDML.Dominio.Cadastros.Contraparte>() on p.PacienteId equals c.Id
+            select new { P = p, c.Nome }, ct).ConfigureAwait(false);
+        var reservas = new List<BloqueioDaAgenda>();
+        foreach (var x in abertos.Where(x => x.P.Id != ignorarPedido))
+        {
+            if (x.P.Reserva(agora) is not { } r || r.Data < de || r.Data > ate) continue;
+            reservas.Add(BloqueioDaAgenda.DaReserva(x.P.Id, r.ProfissionalId, r.Data, r.Inicio, r.Fim, MotivoDaReserva(x.P.Situacao, x.Nome), x.P.CriadoEm));
+        }
+
+        return reservas;
+    }
+
+    /// <summary>O que a grade escreve no horário reservado: o pedido (a recepção responde) ou a proposta (o paciente responde).</summary>
+    public static string MotivoDaReserva(CDML.Dominio.Portal.SituacaoDoPedidoDoPortal situacao, string paciente) =>
+        situacao == CDML.Dominio.Portal.SituacaoDoPedidoDoPortal.Proposto ? $"Proposta do portal · {paciente}" : $"Pedido do portal · {paciente}";
 
     /// <summary>As preferências da fila (limite de espera e tolerância de atraso); o padrão, enquanto a clínica não configurou.</summary>
     protected async Task<PreferenciasDaRecepcao> PreferenciasAsync(CancellationToken ct, bool paraAlterar = false)
@@ -58,10 +93,10 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
     }
 
     /// <summary>
-    /// A carteirinha conferida (na chegada, no pedido em parceria): a mesma (nova validade) ou uma nova (a anterior do convênio se
-    /// desativa, sem apagar). Uma regra para os dois lugares; quem chama salva junto do ato.
+    /// A carteirinha conferida na chegada: a mesma (nova validade) ou uma nova (a anterior do convênio se desativa, sem apagar).
+    /// Quem chama salva junto do ato.
     /// </summary>
-    /// <param name="onde">Para a trilha: "na chegada", "no pedido em parceria".</param>
+    /// <param name="onde">Para a trilha: "na chegada".</param>
     protected async Task<string> ConferirCarteirinhaAsync(Guid pacienteId, Guid convenioId, string numero, DateOnly? validade, string onde, CancellationToken ct)
     {
         var ativas = await Dados.ListarAsync(Dados.Consultar<CarteirinhaDoPaciente>().Where(c => c.PacienteId == pacienteId && c.ConvenioId == convenioId && c.Ativa), ct).ConfigureAwait(false);
