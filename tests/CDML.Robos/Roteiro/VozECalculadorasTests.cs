@@ -25,6 +25,21 @@ public sealed class VozECalculadorasTests(AmbienteDosRobos ambiente) : RoboBase(
             await RodarAsync($"Voz e calculadoras em {largura}", async s =>
             {
                 var p = s.Pagina;
+                // Um reconhecedor de voz de mentira (a fala não se testa aqui): ao começar, devolve um parcial; com
+                // window.__semMicrofone, responde "not-allowed", como o navegador quando a pessoa nega o microfone. Assim os três
+                // estados do botão (parado, ouvindo, sem permissão) aparecem nas capturas (QA de Design, 22/11/2026).
+                await p.AddInitScriptAsync("""
+                    (() => {
+                      class ReconhecedorDeMentira {
+                        start() { const r = this; setTimeout(() => {
+                          if (window.__semMicrofone) { r.onerror && r.onerror({ error: 'not-allowed' }); return; }
+                          const parcial = Object.assign([{ transcript: 'paciente refere dor lombar há três dias' }], { isFinal: false });
+                          r.onresult && r.onresult({ resultIndex: 0, results: [parcial] }); }, 150); }
+                        stop() {} abort() {}
+                      }
+                      window.SpeechRecognition = ReconhecedorDeMentira; window.webkitSpeechRecognition = ReconhecedorDeMentira;
+                    })();
+                    """);
                 await p.GotoAsync("/previa/ver-como?perfil=profissional");
                 await s.EsperarAsync();
                 await Menu.IrAsync(s, "Consultório", "Meu dia");
@@ -41,6 +56,18 @@ public sealed class VozECalculadorasTests(AmbienteDosRobos ambiente) : RoboBase(
                 (await p.Locator("[data-ditar='at-texto']").CountAsync()).Should().Be(temVoz ? 1 : 0, "sem suporte, o botão some (e não dá erro)");
                 if (temVoz) (await p.Locator("[data-ditar='at-texto']").GetAttributeAsync("aria-keyshortcuts")).Should().Be("Alt+V");
                 await Medir(s, "microfone");
+
+                s.Passo("O microfone ouvindo e sem permissão");
+                await p.Locator("[data-ditar='at-texto']").ClickAsync();
+                await Expect(p.Locator("[data-ditado='at-texto'][data-estado=ouvindo]")).ToBeVisibleAsync();
+                await Expect(p.Locator("[data-ditado-parcial='at-texto']")).ToHaveTextAsync("paciente refere dor lombar há três dias");
+                await Medir(s, "microfone-ouvindo");
+                await p.Locator("[data-ditar='at-texto']").ClickAsync();
+                await p.EvaluateAsync("() => { window.__semMicrofone = true; }");
+                await p.Locator("[data-ditar='at-texto']").ClickAsync();
+                await Expect(p.Locator("[data-ditado-sem-permissao]")).ToBeVisibleAsync();
+                await Medir(s, "microfone-sem-permissao");
+                await p.EvaluateAsync("() => { window.__semMicrofone = false; }");
 
                 s.Passo("Calculadoras: IMC e inserir na evolução");
                 await p.Locator("[data-acao=calculadoras]").ClickAsync();
