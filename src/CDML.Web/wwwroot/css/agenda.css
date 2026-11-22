@@ -225,3 +225,6 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-
 @media (max-width: 767px) {
   .pedido-portal__dados { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Pedidos do portal: o prazo ("expira em 23 h") na linha de baixo da data, para não sair da folha no celular. */
+.pedido-portal__prazo { display: block; }

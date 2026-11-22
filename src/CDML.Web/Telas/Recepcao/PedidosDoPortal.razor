@@ -199,7 +199,7 @@ else if (_painel is { } p)
                     <dt>Situação</dt><dd><Selo Texto="@Rotulo(x.Estado)" Tipo="@Tom(x.Estado)" /></dd>
                     @if (x.Estado is SituacaoDoPedidoDoPortal.Pendente or SituacaoDoPedidoDoPortal.Proposto)
                     {
-                        <dt>Reservado até</dt><dd class="num" data-reservado-ate>@Formato.DataHora(x.ExpiraEm) <span class="suave">(@Prazo(x))</span></dd>
+                        <dt>Reservado até</dt><dd class="num" data-reservado-ate>@Formato.DataHora(x.ExpiraEm) <span class="suave pedido-portal__prazo">(@Prazo(x))</span></dd>
                     }
                 </dl>
             </div>
