@@ -120,5 +120,8 @@ public class LinhaDoTempoTelaTests : ContextoDasTelas
         Esperar(f, () => f.FindAll("[data-linha-do-tempo]").Count == 1);
         f.FindAll("[role=tab]").Select(a => a.TextContent).Should().Contain(x => x.StartsWith("Linha do tempo", StringComparison.Ordinal))
             .And.NotContain(x => x.StartsWith("Evoluções", StringComparison.Ordinal), "um fio só, sem duplicar");
+        // A junção com as evoluções (22/11/2026): as ferramentas delas ficam ao lado dos filtros da linha do tempo.
+        f.FindAll("[data-linha-do-tempo] [data-acao=ver-evolucoes]").Should().ContainSingle();
+        f.FindAll("[data-linha-do-tempo] [data-acao=imprimir-evolucoes-da-ficha]").Should().ContainSingle();
     }
 }

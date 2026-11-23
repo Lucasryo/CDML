@@ -84,8 +84,25 @@ else
             case "atendimentos":
                 @Atendimentos()
                 break;
-            case "evolucoes" when _linhaLigada:
-                <CDML.Web.Telas.Consultorio.Clinico.LinhaDoTempoDoPaciente PacienteId="f.PacienteId" Historico="_historico" Id="ficha-ldt" />
+            case "evolucoes" when LinhaNaFicha:
+                @* A linha do tempo (UX) e as evoluções (Clínica) juntas: o item da evolução abre no pop-out das evoluções anteriores,
+                   e as ferramentas delas ficam ao lado dos filtros. Quem não lê o prontuário mas pode ver e imprimir evoluções
+                   (a recepção) fica com a lista das evoluções, abaixo; a linha do tempo só lhe mostraria consultas e faltas. *@
+                <CDML.Web.Telas.Consultorio.Clinico.LinhaDoTempoDoPaciente PacienteId="f.PacienteId" Historico="_historico" Id="ficha-ldt"
+                                                                       OnAbrirEvolucao="id => _evolucaoAberta = id">
+                    <Ferramentas>
+                        @if (Prontuario)
+                        {
+                            <Botao Tipo="texto" Icone="arquivo" OnClick="() => _verEvolucoes = true" data-acao="ver-evolucoes">Ver e comparar</Botao>
+                            <Botao Tipo="texto" Icone="arquivo" Href="@($"pacientes/{Id}/evolucoes/imprimir")" data-acao="imprimir-evolucoes-da-ficha">Imprimir evoluções</Botao>
+                        }
+                    </Ferramentas>
+                </CDML.Web.Telas.Consultorio.Clinico.LinhaDoTempoDoPaciente>
+                @if (Prontuario)
+                {
+                    <CDML.Web.Telas.Consultorio.Evolucoes.EvolucoesAnteriores Aberto="_verEvolucoes || _evolucaoAberta is not null"
+                        OnFechar="() => { _verEvolucoes = false; _evolucaoAberta = null; }" PacienteId="f.PacienteId" Inicial="_evolucaoAberta" />
+                }
                 break;
             case "evolucoes":
                 @Evolucoes()
@@ -153,7 +170,7 @@ else
             new("resumo", "Resumo"),
             new("atendimentos", "Atendimentos", ItensDe(TipoNoHistorico.Atendimento).Count()),
             // A linha do tempo única (dono, 22/11/2026) ocupa o lugar de "Evoluções": um fio só, sem duplicar; o endereço antigo abre nela.
-            _linhaLigada ? new("evolucoes", "Linha do tempo", _historico?.Itens.Count) : new("evolucoes", "Evoluções", Prontuario ? ItensDe(TipoNoHistorico.Evolucao).Count() : null),
+            LinhaNaFicha ? new("evolucoes", "Linha do tempo", _historico?.Itens.Count) : new("evolucoes", "Evoluções", Prontuario ? ItensDe(TipoNoHistorico.Evolucao).Count() : null),
             new("arquivos", "Arquivos", _anexos.Count),
         };
         if (VeFinanceiro) abas.Add(new("financeiro", "Financeiro", _financeiro?.Titulos.Count));
@@ -168,6 +185,10 @@ else
 
     /// <summary>A aba Evoluções › "Ver e comparar": o pop-out grande das evoluções anteriores.</summary>
     private bool _verEvolucoes;
+    private Guid? _evolucaoAberta;
+
+    /// <summary>A aba mostra a linha do tempo, salvo para quem só vê e imprime evoluções (a recepção), que fica com a lista delas.</summary>
+    private bool LinhaNaFicha => _linhaLigada && (Prontuario || !Usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes));
 
     private bool CrmNaFicha => _crmLigado && Usuario.Pode(CDML.Aplicacao.Crm.PermissoesDoCrm.Ver);
 
