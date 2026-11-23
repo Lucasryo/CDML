@@ -172,6 +172,13 @@ public class LeitorEConversaoDaAmplimedTests
         ImportadorDaAmplimed.CodigoDoCid("xx").Should().BeNull();
     }
 
+    [Fact]
+    public void Pedido_sem_item_e_sem_resultado_tem_zero_exames()
+    {
+        var (_, exames) = ImportadorDaAmplimed.TextoDoPedido([], [], new Dictionary<string, string?>(), "Indicação fictícia", "Observação fictícia");
+        exames.Should().Be(0);
+    }
+
     [Theory]
     [InlineData("img-1.jpeg", "image/jpeg")]
     [InlineData("IMG.JPG", "image/jpeg")]
