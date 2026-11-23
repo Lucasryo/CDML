@@ -164,7 +164,25 @@ public class ImportacaoDaAmplimedTests
         (await banco.Set<DocumentoImportado>().AsNoTracking().SingleAsync(x => x.Id == o["documentosprescricoes/2"])).Titulo.Should().Be("Atestado Fictício");
         (await banco.Set<OrigemImportada>().AnyAsync(o => o.Tabela == "documentosprescricoes" && o.IdDeOrigem == "3")).Should().BeFalse();
         var pedido = await banco.Set<DocumentoImportado>().AsNoTracking().SingleAsync(x => x.Id == o["pedidos_exames/1"]);
-        pedido.Texto.Should().Contain("Exame TUSS 40304361: 13,5 (20/03/2025)").And.Contain("Exame Fictício Personalizado: Normal").And.Contain("Check-up fictício");
+        pedido.Texto.Should().Contain("• Exame Fictício Com Resultado (TUSS 40304361) — resultado: 13,5 (20/03/2025)")
+            .And.Contain("• Exame Fictício Personalizado — resultado: Normal (20/03/2025)").And.Contain("Indicação clínica\nCheck-up fictício");
+        // Os exames do pedido vêm de tiss_autorizacoes_proc (pelo id_pedido): nome, TUSS e quantidade; a indicação do item quando a do pedido é vazia.
+        var soItens = await banco.Set<DocumentoImportado>().AsNoTracking().SingleAsync(x => x.Id == o["pedidos_exames/3"]);
+        soItens.Titulo.Should().Be("Pedido de exames (2)");
+        soItens.Texto.Should().Be("Exames\n• Hemograma fictício (TUSS 40301630)\n• Glicemia fictícia (TUSS 40302040, 2x)\n\nIndicação clínica\nControle fictício anual",
+            "o item apagado lá fica fora");
+        o.Should().NotContainKey("pedidos_exames/4", "pedido sem item continua recusado");
+        relatorio.Should().Contain("**pedidos_exames** · sem exame").And.Contain("tiss_autorizacoes_proc: 1 linha(s) com id_pedido 0 ou vazio");
+        relatorio.Should().NotContain("Consulta de guia fictícia sem pedido");
+
+        // As quebras do relatório.
+        relatorio.Should().Contain("| Agendamentos passados | Atendido | 2 |").And.Contain("| Agendamentos passados | Falta | 2 |")
+            .And.Contain("| Agendamentos passados | Cancelado | 2 |").And.Contain("| Agendamentos futuros | Agendado | 1 |")
+            .And.Contain("| Agendamentos futuros | Confirmado | 1 |").And.Contain("| Agendamentos futuros | Dos quais entraram como encaixe | 2 |")
+            .And.Contain("| Documentos importados | Receitas | 1 |").And.Contain("| Documentos importados | Documentos | 1 |")
+            .And.Contain("| Documentos importados | Pedidos de exame | 2 |").And.Contain("| Atendimentos | Adendos de continuação (evolução longa) |")
+            .And.Contain("| Profissionais | Ativos | 1 |").And.Contain("| Profissionais | \"A INFORMAR\" (cadastro incompleto, desativados) | 1 |")
+            .And.Contain("| Profissionais | Inativos lá (desativados aqui) | 1 |");
         (await banco.Set<OrigemImportada>().AnyAsync(o => o.Tabela == "pedidos_exames" && o.IdDeOrigem == "2")).Should().BeFalse("apagado lá");
         (await banco.Set<Prescricao>().CountAsync()).Should().Be(0, "não vira receita nova");
         (await banco.Set<DocumentoNaCentralDeDocumentos>().CountAsync()).Should().Be(0, "não conta no controle de emitidos");

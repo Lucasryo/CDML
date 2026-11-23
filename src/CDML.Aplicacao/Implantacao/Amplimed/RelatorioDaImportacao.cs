@@ -35,6 +35,9 @@ public sealed class RelatorioDaImportacao
 
     public List<OcorrenciaDaImportacao> Recusas { get; } = [];
 
+    /// <summary>As quebras das contagens (agendamentos por situação, documentos por tipo, adendos, profissionais), na ordem do grupo.</summary>
+    public List<(string Grupo, string Item, int Quantidade)> Quebras { get; } = [];
+
     public List<OcorrenciaDaImportacao> Ressalvas { get; } = [];
 
     /// <summary>O que ficou de fora de propósito e por quê ("pacsimg: as imagens não vieram").</summary>
@@ -83,6 +86,19 @@ public sealed class RelatorioDaImportacao
         foreach (var (_, (nome, c)) in Entidades)
         {
             sb.AppendLine(CultureInfo.InvariantCulture, $"| {nome} | {c.Lidos} | {c.Importados} | {c.JaImportados} | {c.Recusados} |");
+        }
+
+        if (Quebras.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## Quebras");
+            sb.AppendLine();
+            sb.AppendLine("| Grupo | Item | Quantidade |");
+            sb.AppendLine("|---|---|---:|");
+            foreach (var (grupo, item, quantidade) in Quebras)
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"| {grupo} | {item} | {quantidade} |");
+            }
         }
 
         Secao(sb, "Recusados (não entraram)", Recusas);
