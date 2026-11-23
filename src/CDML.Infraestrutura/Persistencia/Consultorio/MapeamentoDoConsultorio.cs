@@ -28,6 +28,7 @@ internal sealed class MapeamentoDoAtendimentoClinico : IEntityTypeConfiguration<
         b.Property(a => a.Anamnese).HasMaxLength(AtendimentoClinico.AnamneseMaxima);
         b.Property(a => a.Evolucao).HasMaxLength(AtendimentoClinico.EvolucaoMaxima);
         b.Property(a => a.Cid).HasMaxLength(5);
+        b.Property(a => a.ImportadoDe).HasMaxLength(AtendimentoClinico.SistemaDeOrigemMaximo);
         b.Property(a => a.Temperatura).HasPrecision(4, 1);
         b.Property(a => a.Peso).HasPrecision(5, 1);
         b.HasIndex(a => a.AgendamentoId).IsUnique();

@@ -125,6 +125,8 @@ public sealed class ConsultorioSobreOMotor(IServicoDoConsultorio servico, IConsu
     public Task<AtendimentoNaTela?> FolhaSemAtendimentoAsync(string documento, Guid documentoId, CancellationToken ct = default) =>
         consultas.FolhaSemAtendimentoAsync(documento, documentoId, ct);
 
+    public Task<DocumentoImportadoNaTela?> DocumentoImportadoAsync(Guid documentoId, CancellationToken ct = default) => consultas.DocumentoImportadoAsync(documentoId, ct);
+
     public async Task<ResultadoDaAcao> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default)
     {
         var r = await servico.AnexarAsync(anexo, conteudo, ct);

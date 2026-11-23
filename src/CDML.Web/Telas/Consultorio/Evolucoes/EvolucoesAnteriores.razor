@@ -40,6 +40,7 @@
                     <header class="pilha g-4">
                         <h3 id="ea-anterior" class="forte num">@Formato.DataHora(atual.Em)</h3>
                         <p class="t-12 suave">@atual.Tipo · @atual.Profissional@(atual.Minha ? " (você)" : null)@(atual.Modelo is { } m ? $" · modelo {m}" : null)</p>
+                        @if (atual.Selo is { } selo) {<span><Selo Texto="@selo" Tipo="contorno" data-importado="@atual.ImportadoDe" /></span>}
                     </header>
                     @if (atual.Queixa is { Length: > 0 } q) {<p><span class="t-12 suave">Queixa · </span>@q</p>}
                     @if (atual.Sinais is { Length: > 0 } s) {<p class="t-12 suave num">@s</p>}
