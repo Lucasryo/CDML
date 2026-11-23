@@ -368,7 +368,8 @@ public sealed partial class ConsultorioDaPrevia
                 r.Adendos.ToList(), r.Prescricoes.ToList(), r.Atestados.ToList(), r.Exames.ToList(),
                 banco.Anexos.Values.Where(a => a.Dados.AtendimentoId == r.Id).Select(a => a.Dados).ToList(), Atende && r.Situacao != SituacaoDoAtendimentoClinico.Finalizado,
                 null, r.Achados.Values.Concat(r.AdendosDoExame).OrderBy(x => x.Ordem).ThenBy(x => x.Adendo).ThenBy(x => x.Em).ToList(),
-                Atende && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado);
+                Atende && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado,
+                (await FichaAsync(r.PacienteId, ct))?.Dados.Sexo ?? CDML.Dominio.Recepcao.SexoDoPaciente.NaoInformado);
         }
 
         private ResultadoDaAcao? Editavel(Guid id, out Registro? r)

@@ -12,3 +12,19 @@
   .procedimento-novo, .glicemia-nova { grid-template-columns: minmax(0, 1fr) auto; }
   .procedimento-novo > :first-child, .glicemia-nova > :first-child { grid-column: 1 / -1; }
 }
+
+/* ── Ditado por voz (22/11/2026): o microfone fica logo abaixo do campo; o parcial aparece em cinza até virar texto. Ouvindo,
+   um ponto na cor de erro pulsa devagar (é o "gravando" que toda pessoa reconhece); com "reduzir movimento", fica parado. ── */
+.ditado { display: flex; flex-direction: column; gap: var(--esp-4); margin-top: calc(-1 * var(--esp-8)); }
+.ditado__ouvindo { display: inline-flex; align-items: center; gap: var(--esp-8); color: var(--cor-texto-suave); }
+.ditado__ponto { width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-erro); animation: ditado-pulso var(--mov-espera) ease-in-out infinite; }
+.ditado__parcial { color: var(--cor-texto-suave); font-style: italic; min-height: 0; margin: 0; }
+.ditado__parcial:empty { display: none; }
+@keyframes ditado-pulso { 0%, 100% { opacity: 1; } 50% { opacity: 0.32; } }
+@media (prefers-reduced-motion: reduce) { .ditado__ponto { animation: none; } }
+[data-movimento="reduzido"] .ditado__ponto { animation: none; }
+
+/* ── Calculadoras clínicas (22/11/2026): o resultado em destaque, a conta embaixo, em texto corrido. ── */
+.calculadora__resultado { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.calculadora__valor { font-family: var(--fonte-titulo); font-size: var(--texto-32); line-height: var(--linha-32); margin: 0; }
+@media (max-width: 767px) { .calculadora__campos.grade--2 { grid-template-columns: minmax(0, 1fr); } }

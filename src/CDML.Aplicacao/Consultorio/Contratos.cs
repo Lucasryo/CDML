@@ -199,7 +199,8 @@ public sealed record AtendimentoNaTela(
     bool PodeEditar,
     IReadOnlyList<string>? Condicoes = null,
     IReadOnlyList<AchadoPorRegiaoNaTela>? Achados = null,
-    bool PodeAdendar = false)
+    bool PodeAdendar = false,
+    CDML.Dominio.Recepcao.SexoDoPaciente Sexo = CDML.Dominio.Recepcao.SexoDoPaciente.NaoInformado)
 {
     /// <summary>
     /// O exame físico por região (mapa do corpo), na ordem do corpo: o assinado e, depois dele, cada adendo (Adendo = true),

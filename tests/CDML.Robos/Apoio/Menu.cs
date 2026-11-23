@@ -17,7 +17,7 @@ public static class Menu
     {
         ArgumentNullException.ThrowIfNull(s);
         s.Passo($"menu {modulo} › {item}");
-        await s.Pagina.Locator("[data-menu-do-sistema] .nav__secao[data-secao]").First.WaitForAsync(new() { Timeout = 15_000 });
+        await s.Pagina.Locator("[data-menu-do-sistema] .nav__secao[data-secao]").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }); // em 390 o menu mora na gaveta fechada
         await ClicarAsync(s.Pagina, $"{modulo} > {item}");
         await s.EsperarAsync();
     }

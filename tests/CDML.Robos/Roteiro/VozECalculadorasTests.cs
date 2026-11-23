@@ -1,0 +1,86 @@
+using CDML.Robos.Apoio;
+using FluentAssertions;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace CDML.Robos.Roteiro;
+
+/// <summary>
+/// O ditado por voz e as calculadoras no atendimento (pedido do dono, 22/11/2026), num navegador de verdade, pelo menu, em
+/// 390, 1024 e 1366: o microfone aparece só se o navegador tem reconhecimento de voz (a fala em si não se testa aqui); as
+/// calculadoras abrem em pop-out grande, calculam o IMC e inserem o texto na evolução. Nada cortado nem espremido. Com
+/// CDML_CAPTURAS, guarda &lt;largura&gt;-{microfone,calculadoras-imc,calculadoras-clearance,inserido-na-evolucao}.png.
+/// </summary>
+public sealed class VozECalculadorasTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
+{
+    private static readonly (int Largura, int Altura)[] Tamanhos = [(390, 844), (1024, 768), (1366, 800)];
+
+    [FatoDoRoteiro]
+    public async Task Microfone_aparece_conforme_o_navegador_e_calculadoras_inserem_na_evolucao()
+    {
+        var pasta = Environment.GetEnvironmentVariable("CDML_CAPTURAS");
+        var problemas = new List<string>();
+        foreach (var (largura, altura) in Tamanhos)
+        {
+            await RodarAsync($"Voz e calculadoras em {largura}", async s =>
+            {
+                var p = s.Pagina;
+                await p.GotoAsync("/previa/ver-como?perfil=profissional");
+                await s.EsperarAsync();
+                await Menu.IrAsync(s, "Consultório", "Meu dia");
+                var abrir = p.Locator("main [data-acao=continuar], main [data-acao=atender]:not([disabled])");
+                (await abrir.CountAsync()).Should().BeGreaterThan(0, "a prévia tem paciente para atender");
+                await abrir.First.ClickAsync();
+                await s.EsperarAsync();
+
+                s.Passo("O microfone: aparece só com reconhecimento de voz no navegador");
+                var evolucao = p.Locator("#at-texto");
+                await evolucao.ScrollIntoViewIfNeededAsync();
+                var temVoz = await p.EvaluateAsync<bool>("() => !!(window.SpeechRecognition || window.webkitSpeechRecognition)");
+                await p.WaitForTimeoutAsync(300);
+                (await p.Locator("[data-ditar='at-texto']").CountAsync()).Should().Be(temVoz ? 1 : 0, "sem suporte, o botão some (e não dá erro)");
+                if (temVoz) (await p.Locator("[data-ditar='at-texto']").GetAttributeAsync("aria-keyshortcuts")).Should().Be("Alt+V");
+                await Medir(s, "microfone");
+
+                s.Passo("Calculadoras: IMC e inserir na evolução");
+                await p.Locator("[data-acao=calculadoras]").ClickAsync();
+                await p.Locator("[data-calculadoras]").WaitForAsync();
+                await p.Locator("#calc-peso").FillAsync("70");
+                await p.Locator("#calc-altura").FillAsync("175");
+                await Expect(p.Locator("[data-valor-do-calculo]")).ToHaveTextAsync("22,9 kg/m²");
+                await Medir(s, "calculadoras-imc");
+
+                await p.Locator("[data-calculadora=clearance]").ClickAsync();
+                await p.Locator("#calc-creatinina").FillAsync("1,0");
+                await Medir(s, "calculadoras-clearance");
+                await p.Locator("[data-calculadora=imc]").ClickAsync();
+
+                var antes = await evolucao.InputValueAsync();
+                await p.Locator("[data-acao=inserir-na-evolucao]").ClickAsync();
+                await p.Locator("[data-calculadoras]").WaitForAsync(new() { State = WaitForSelectorState.Detached });
+                await Expect(evolucao).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("IMC: 22,9 kg/m²"));
+                (await evolucao.InputValueAsync()).Should().StartWith(antes, "o resultado entra no fim; o que estava escrito fica");
+                await evolucao.ScrollIntoViewIfNeededAsync();
+                await Medir(s, "inserido-na-evolucao");
+                await p.GotoAsync("/previa/ver-como?perfil=master");
+            }, largura, altura, toque: largura < 1024);
+
+            async Task Medir(Sessao s, string nome)
+            {
+                var p = s.Pagina;
+                await p.WaitForTimeoutAsync(300);
+                if (pasta is { Length: > 0 })
+                {
+                    Directory.CreateDirectory(pasta);
+                    await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}-{nome}.png"), FullPage = false });
+                }
+
+                var achados = new List<string>(await TelaCortada.EspremidoPorDentroAsync(p));
+                achados.AddRange(await TelaCortada.CortadoPelaJanelaAsync(p));
+                problemas.AddRange(achados.Select(a => $"{largura} {nome}: {a}"));
+            }
+        }
+
+        problemas.Should().BeEmpty("nada cortado nem espremido em 390, 1024 e 1366");
+    }
+}
