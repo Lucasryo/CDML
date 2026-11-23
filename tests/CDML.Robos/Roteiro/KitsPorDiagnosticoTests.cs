@@ -38,7 +38,12 @@ public sealed class KitsPorDiagnosticoTests(AmbienteDosRobos ambiente) : RoboBas
                 if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pasta)
                 {
                     Directory.CreateDirectory(pasta);
-                    await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}-{onde}.png"), FullPage = true });
+                    // Do tamanho da TELA, sem os avisos de passos anteriores; com o que o passo mostra na vista (QA de Design, 23/11/2026).
+                    await p.EvaluateAsync("() => document.querySelectorAll('[data-pilha-de-avisos] .notificacao button').forEach(b => { if (b.textContent.trim() === 'Fechar') b.click(); })");
+                    var foco = onde switch { "kit-aplicado" => "main [data-campo-evolucao]", "kit-novo" => "#kit-nome", _ => null };
+                    if (foco is not null) await p.EvaluateAsync($"() => document.querySelector('{foco}')?.scrollIntoView({{ block: 'center' }})");
+                    await p.WaitForTimeoutAsync(300);
+                    await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}-{onde}.png"), FullPage = false });
                 }
 
                 if (problemas.Count == 0) return;
