@@ -86,4 +86,31 @@ public static class RotulosDoClinico
 
     /// <summary>"Dipirona · grave" para o selo e o alerta.</summary>
     public static string Curto(string descricao, GravidadeDaAlergia? g) => g is { } x ? $"{descricao} · {Rotulo(x)}" : descricao;
+
+    /// <summary>O item da receita sem a posologia: "Dipirona 500 mg — 1 comprimido de 6/6 h" vira "Dipirona 500 mg".</summary>
+    public static string ItemSemPosologia(string item)
+    {
+        var t = (item ?? string.Empty).Trim();
+        foreach (var separador in new[] { " — ", " – ", " - ", "," })
+        {
+            var i = t.IndexOf(separador, StringComparison.Ordinal);
+            if (i > 0) t = t[..i];
+        }
+
+        return t.Trim();
+    }
+
+    /// <summary>
+    /// A frase curta do alerta de alergia (QA do Design, 23/11/2026), a mesma na prévia do kit e na emissão da receita: a
+    /// substância e o item afetado, sem repetir a posologia. "Alergia registrada: Dipirona · grave. Confira o item Dipirona 500 mg."
+    /// </summary>
+    public static string FraseDoAlerta(IEnumerable<AlertaDeAlergia> alertas)
+    {
+        var lista = (alertas ?? []).ToList();
+        if (lista.Count == 0) return string.Empty;
+        var substancias = lista.Select(a => Curto(a.Alergia, a.Gravidade)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var itens = lista.Select(a => ItemSemPosologia(a.Item)).Where(i => i.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var confira = itens.Count switch { 0 => string.Empty, 1 => $" Confira o item {itens[0]}.", _ => $" Confira os itens {string.Join(", ", itens)}." };
+        return $"Alergia registrada: {string.Join(", ", substancias)}.{confira}";
+    }
 }
