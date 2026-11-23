@@ -171,6 +171,29 @@ public class LeitorEConversaoDaAmplimedTests
         ImportadorDaAmplimed.CodigoDoCid("J069").Should().Be("J06.9");
         ImportadorDaAmplimed.CodigoDoCid("xx").Should().BeNull();
     }
+
+    [Theory]
+    [InlineData("img-1.jpeg", "image/jpeg")]
+    [InlineData("IMG.JPG", "image/jpeg")]
+    [InlineData("img-3.bmp", "image/bmp")]
+    [InlineData("doc.pdf", "application/pdf")]
+    [InlineData("exame.dcm", "application/dicom")]
+    [InlineData("sem-extensao", "application/octet-stream")]
+    public void Tipo_de_conteudo_pela_extensao_e_bmp_fica_como_veio(string nome, string esperado) =>
+        ImportadorDaAmplimed.TipoDeConteudo(nome).Should().Be(esperado);
+
+    [Fact]
+    public async Task Ensaio_le_o_arquivo_em_fluxo_e_calcula_o_mesmo_sha_sem_guardar()
+    {
+        // 24 MB fictícios lidos em pedaços (o ensaio não copia o arquivo para a memória nem grava nada).
+        var dados = new byte[24 * 1024 * 1024];
+        new Random(7).NextBytes(dados);
+        await using var fluxo = new MemoryStream(dados, writable: false);
+        var g = await new CDML.Web.Implantacao.ComandosDaImportacao.ArmazenamentoDoEnsaio().GuardarAsync(fluxo, "img.jpeg", "image/jpeg");
+        g.Tamanho.Should().Be(dados.Length);
+        g.Sha256.Should().Be(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dados)).ToLowerInvariant());
+        g.Chave.Should().StartWith("ensaio-");
+    }
 }
 
 /// <summary>Onde está o mini-dump FICTÍCIO (os CREATE TABLE do esquema da Amplimed, com linhas inventadas).</summary>

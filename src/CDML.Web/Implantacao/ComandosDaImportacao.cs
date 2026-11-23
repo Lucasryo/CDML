@@ -179,10 +179,19 @@ public static class ComandosDaImportacao
         public async Task<ArquivoGuardado> GuardarAsync(Stream conteudo, string nomeOriginal, string tipoDeConteudo, CancellationToken ct = default)
         {
             ArgumentNullException.ThrowIfNull(conteudo);
-            using var copia = new MemoryStream();
-            await conteudo.CopyToAsync(copia, ct).ConfigureAwait(false);
-            var hash = Convert.ToHexString(SHA256.HashData(copia.ToArray())).ToLowerInvariant();
-            return new ArquivoGuardado("ensaio-" + hash[..16], nomeOriginal, tipoDeConteudo, copia.Length, hash);
+            // Em fluxo, um pedaço por vez: centenas de MB de imagens nunca ficam inteiros na memória.
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[81920];
+            long tamanho = 0;
+            int lidos;
+            while ((lidos = await conteudo.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+            {
+                hash.AppendData(buffer, 0, lidos);
+                tamanho += lidos;
+            }
+
+            var sha = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+            return new ArquivoGuardado("ensaio-" + sha[..16], nomeOriginal, tipoDeConteudo, tamanho, sha);
         }
 
         public Task<Stream?> AbrirAsync(string chave, CancellationToken ct = default) => Task.FromResult<Stream?>(null);

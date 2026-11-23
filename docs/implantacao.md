@@ -366,7 +366,10 @@ o id de lá e o motivo (nenhum nome, CPF, e-mail ou telefone).
 4. As pastas na máquina:
    - `--tabelas`: os `.sql` do dump (um por tabela, ou o dump inteiro), com pelo menos `pacientes.sql`. Para os CIDs das
      consultas, traga também `cid10_subcategorias.sql`; para cidade e UF, `cidade.sql` e `estado.sql`.
-   - `--midia`: os zips extraídos, com `amplimedfilespron/` (os PDFs, pelo nome de `pacsdoc.enddoc`) e `amplimedfotospac/` (as fotos).
+   - `--midia`: os zips extraídos, com `amplimedfilespron/` (os PDFs, pelo nome de `pacsdoc.enddoc`), `amplimedfotospac/` (as fotos
+     do cadastro) e `amplimedfotospron/` (as imagens do prontuário, pelo nome de `pacsimg.endimg`, sem a parte depois do "?").
+     Os arquivos são lidos um por vez, em fluxo: centenas de MB de imagens não vão inteiros para a memória (ensaio com ~460 MB
+     de imagens fictícias: a memória do processo subiu ~50 MB).
 
 ### Rodar
 
@@ -402,10 +405,11 @@ dotnet CDML.Web.dll importar-amplimed --tabelas /caminho/sql --midia /caminho/mi
 | `consulta` + `consulta_cid10` | Atendimentos finalizados (só leitura) | Ligados ao horário atendido do dia (ou a um horário histórico só para a consulta). Evolução montada de queixa, antecedentes, exame físico, conduta, plano, sinais vitais medidos (0 = não medido) e CIDs, em texto limpo (sem HTML nem script, com parágrafos e listas). Texto longo: o resto em adendos com a data de lá. Selo "Importado da Amplimed" nas Evoluções anteriores, na linha do tempo e na folha A4. Não reabre, não se reassina, não conta como emitido. |
 | `documentosprescricoes` | Documentos importados | `docpresc` 2 = receita, 1 = documento (título do modelo em `documentos`). Texto limpo; ler e imprimir pela linha do tempo. Não vira receita nova nem entra na central de documentos. |
 | `pedidos_exames` + resultados | Documentos importados (pedido de exame) | Cada exame com o resultado e a data; nome de `exames_personalizados` ou "Exame TUSS código". Apagado lá: fora. |
-| `pacsdoc` não apagados | Anexos do paciente (PDF) | O arquivo de `amplimedfilespron/`, com a data. O que não veio no zip vai para o relatório. |
+| `pacsdoc` não apagados | Anexos do paciente (PDF) | O arquivo de `amplimedfilespron/`, com a data e o profissional de lá. O que não veio no zip vai para o relatório. |
+| `pacsimg` não apagadas | Anexos do paciente (imagem) | O arquivo de `amplimedfotospron/`, com a data, a legenda e o profissional de lá; só no paciente (sem atendimento). JPEG e BMP ficam como vieram (o visor do CDML mostra toda imagem; o navegador abre BMP). DICOM entra como anexo genérico, sem prévia (abre pelo Baixar). A miniatura de lá é ignorada. Arquivo que não está na pasta vai para o relatório com o id. |
 
-Fica de fora (e o relatório diz): o financeiro (`faturamento*`: só as contagens), `eventos_excluidos`, `pacsimg` (as imagens
-não vieram), `evolucoes` (só ligam horário a consulta), `consulta_configuracao`, as grades (`escalas_agenda`), os preços e o
+Fica de fora (e o relatório diz): o financeiro (`faturamento*`: só as contagens), `eventos_excluidos`, as imagens apagadas e as
+miniaturas de `pacsimg`, `evolucoes` (só ligam horário a consulta), `consulta_configuracao`, as grades (`escalas_agenda`), os preços e o
 consentimento de comunicação.
 
 ### Conferir

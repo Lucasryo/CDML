@@ -26,5 +26,9 @@ CREATE TABLE `pacsimg` (
 
 LOCK TABLES `pacsimg` WRITE;
 INSERT INTO `pacsimg` VALUES
-(1,1,1000001,'2025-03-10','img-1.jpg','','0',0,NULL,'false',NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+(1,1,1000001,'2025-03-10','https://exemplo.invalid/pron/img-1.jpeg?v=2','Lesão fictícia no braço','0',0,NULL,'false','https://exemplo.invalid/pron/thumb-1.jpeg',NULL,NULL,NULL,NULL,NULL,NULL),
+(2,1,1000001,'2025-03-10','https://outro-dominio.invalid/x/nao-veio.jpeg','','0',0,NULL,'false','https://exemplo.invalid/pron/thumb-2.jpeg',NULL,NULL,NULL,NULL,NULL,NULL),
+(3,1,1000001,'2025-04-02','https://exemplo.invalid/pron/img-3.bmp','','0',0,NULL,'false','https://exemplo.invalid/pron/thumb-3.jpeg',NULL,NULL,NULL,NULL,NULL,NULL),
+(4,1,1000001,'2025-03-10','https://exemplo.invalid/pron/img-4.dcm','','1',0,NULL,'false','https://exemplo.invalid/pron/thumb-4.jpeg',NULL,NULL,NULL,NULL,NULL,NULL),
+(5,1,1000001,'2025-03-10','https://exemplo.invalid/pron/img-5.jpeg','','0',0,NULL,'true','https://exemplo.invalid/pron/thumb-5.jpeg',NULL,NULL,NULL,NULL,NULL,NULL);
 UNLOCK TABLES;

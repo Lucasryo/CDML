@@ -105,6 +105,7 @@ public sealed class ImportadorDaAmplimed(
         await ExamesAsync(T("pedidos_exames"), T("pedidos_exames_resultados"), T("exames_personalizados"), ct).ConfigureAwait(false);
         await AnexosAsync(T("pacsdoc"), pastaDeMidia, ct).ConfigureAwait(false);
         await FotosAsync(T("pacientes"), pastaDeMidia, ct).ConfigureAwait(false);
+        await ImagensAsync(T("pacsimg"), pastaDeMidia, ct).ConfigureAwait(false);
         await DesativarInativosAsync(ct).ConfigureAwait(false);
         Fora(tabelas, T);
 
@@ -1246,11 +1247,81 @@ public sealed class ImportadorDaAmplimed(
             var data = RegrasDaAmplimed.Data(d.Texto("datacad"));
             var atendimento = d.Texto("codConsulta") is { } cc && cc != "0" && _consultas.TryGetValue(cc, out var x) ? x.Atendimento : (Guid?)null;
             var anexo = await AnexarAsync(c, "pacsdoc", id, paciente, atendimento, TipoDeAnexo.Documento, descricao, data,
-                pasta is null || arquivo is null ? null : Path.Combine(pasta, "amplimedfilespron", arquivo), d.Texto("nomedoc") ?? arquivo, ct).ConfigureAwait(false);
+                pasta is null || arquivo is null ? null : Path.Combine(pasta, "amplimedfilespron", arquivo), d.Texto("nomedoc") ?? arquivo, ct, d.Texto("codu")).ConfigureAwait(false);
             if (anexo is { } a)
             {
                 Origem("pacsdoc", id, nameof(AnexoDoPaciente), a);
                 c.Importados++;
+                await SalvarLoteAsync(false, ct).ConfigureAwait(false);
+            }
+        }
+
+        await SalvarLoteAsync(true, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>O tipo de conteúdo pela extensão. O BMP fica como veio (o visor mostra toda imagem; o navegador abre BMP).</summary>
+    public static string TipoDeConteudo(string caminho) => Path.GetExtension(caminho).ToUpperInvariant() switch
+    {
+        ".PDF" => "application/pdf",
+        ".PNG" => "image/png",
+        ".JPG" or ".JPEG" => "image/jpeg",
+        ".BMP" => "image/bmp",
+        ".DCM" => "application/dicom",
+        _ => "application/octet-stream",
+    };
+
+    /// <summary>
+    /// As imagens do prontuário (pacsimg não apagado; Chefe, 23/11/2026): anexo de imagem do paciente, com o arquivo de
+    /// &lt;midia&gt;/amplimedfotospron/&lt;nome de endimg&gt;, a data, a legenda e o profissional de lá. A miniatura de lá é ignorada (o
+    /// visor do CDML mostra a imagem inteira). DICOM entra como anexo genérico ("Outro"), sem prévia. Sem vínculo com atendimento
+    /// (codConsulta vem 0). Um arquivo por vez, em fluxo: o volume (centenas de MB) nunca vai inteiro para a memória.
+    /// </summary>
+    private async Task ImagensAsync(TabelaDoDump pacsimg, string? pasta, CancellationToken ct)
+    {
+        var c = _r.De(12, "Imagens do prontuário (anexo)");
+        foreach (var i in pacsimg.Linhas)
+        {
+            var id = i.Texto("codimg");
+            if (id is null)
+            {
+                continue;
+            }
+
+            if (RegrasDaAmplimed.Verdadeiro(i.Texto("deleted")))
+            {
+                continue; // apagada lá: fora (só contada no fim)
+            }
+
+            c.Lidos++;
+            if (JaImportado("pacsimg", id, out _))
+            {
+                c.JaImportados++;
+                continue;
+            }
+
+            if (PacienteDe(i.Texto("codp")) is not { } paciente)
+            {
+                _r.Recusar(c, "pacsimg", id, "o paciente não entrou");
+                continue;
+            }
+
+            var arquivo = RegrasDaAmplimed.NomeDoArquivo(i.Texto("endimg"));
+            var dicom = RegrasDaAmplimed.Verdadeiro(i.Texto("dicom"));
+            var legenda = i.Texto("legenda");
+            var descricao = legenda ?? (dicom ? "Imagem DICOM do prontuário (Amplimed)" : "Imagem do prontuário (Amplimed)");
+            var atendimento = i.Texto("codConsulta") is { } cc && cc != "0" && _consultas.TryGetValue(cc, out var x) ? x.Atendimento : (Guid?)null;
+            var anexo = await AnexarAsync(c, "pacsimg", id, paciente, atendimento, dicom ? TipoDeAnexo.Outro : TipoDeAnexo.Imagem, descricao,
+                RegrasDaAmplimed.Data(i.Texto("datacad")), pasta is null || arquivo is null ? null : Path.Combine(pasta, "amplimedfotospron", arquivo), arquivo, ct,
+                i.Texto("codu"), dicom ? "application/dicom" : null).ConfigureAwait(false);
+            if (anexo is { } a)
+            {
+                Origem("pacsimg", id, nameof(AnexoDoPaciente), a);
+                c.Importados++;
+                if (dicom)
+                {
+                    _r.Ressalvar("pacsimg", id, "DICOM: entrou como anexo genérico, sem prévia (abre pelo Baixar)");
+                }
+
                 await SalvarLoteAsync(false, ct).ConfigureAwait(false);
             }
         }
@@ -1298,7 +1369,7 @@ public sealed class ImportadorDaAmplimed(
     }
 
     private async Task<Guid?> AnexarAsync(ContagemDaEntidade c, string tabela, string id, Guid paciente, Guid? atendimento, TipoDeAnexo tipo, string descricao,
-        DateOnly? data, string? caminho, string? nomeOriginal, CancellationToken ct)
+        DateOnly? data, string? caminho, string? nomeOriginal, CancellationToken ct, string? codu = null, string? tipoForcado = null)
     {
         if (caminho is null || !File.Exists(caminho))
         {
@@ -1308,13 +1379,7 @@ public sealed class ImportadorDaAmplimed(
 
         var tamanho = new FileInfo(caminho).Length;
         var nome = nomeOriginal ?? Path.GetFileName(caminho);
-        var tipoDeConteudo = Path.GetExtension(caminho).ToUpperInvariant() switch
-        {
-            ".PDF" => "application/pdf",
-            ".PNG" => "image/png",
-            ".JPG" or ".JPEG" => "image/jpeg",
-            _ => "application/octet-stream",
-        };
+        var tipoDeConteudo = tipoForcado ?? TipoDeConteudo(caminho);
         try
         {
             AnexoDoPaciente.ConferirAntes(tipo, data is { } d && d > Hoje ? Hoje : data, Hoje, tamanho);
@@ -1324,8 +1389,11 @@ public sealed class ImportadorDaAmplimed(
                 guardado = await arquivos.GuardarAsync(conteudo, nome, tipoDeConteudo, ct).ConfigureAwait(false);
             }
 
+            // Quem enviou lá (o profissional de codu), quando se sabe; senão, a importação.
+            var autor = ProfissionalDe(codu) is { } prof && _nomeDoProfissional.TryGetValue(prof, out var nomeProf)
+                ? new Autor(null, Cortar($"{nomeProf} (Amplimed)", 200)) : Autor;
             var anexo = AnexoDoPaciente.Registrar(paciente, atendimento, tipo, Cortar(descricao, AnexoDoPaciente.DescricaoMaxima), data is { } dd && dd > Hoje ? Hoje : data,
-                guardado.Chave, nome, guardado.TipoDeConteudo, guardado.Tamanho, guardado.Sha256, Hoje, Autor, relogio.Agora);
+                guardado.Chave, nome, guardado.TipoDeConteudo, guardado.Tamanho, guardado.Sha256, Hoje, autor, relogio.Agora);
             dados.Adicionar(anexo);
             return anexo.Id;
         }
@@ -1378,7 +1446,8 @@ public sealed class ImportadorDaAmplimed(
     {
         int N(string nome) => t(nome).Linhas.Count;
         _r.DeFora.Add($"eventos_excluidos ({N("eventos_excluidos")}): marcações apagadas lá; não entram (decisão do Chefe, 23/11/2026).");
-        _r.DeFora.Add($"pacsimg ({N("pacsimg")}): as imagens não vieram no zip.");
+        var apagadas = t("pacsimg").Linhas.Count(l => RegrasDaAmplimed.Verdadeiro(l.Texto("deleted")));
+        _r.DeFora.Add($"pacsimg: {apagadas} imagem(ns) apagada(s) lá não entram; as miniaturas (thumbnail) de lá são ignoradas (o visor do CDML mostra a imagem inteira).");
         _r.DeFora.Add($"evolucoes ({N("evolucoes")}): só ligam horário a consulta (sem texto); o conteúdo entra pela consulta.");
         _r.DeFora.Add("consulta_configuracao: configuração do modelo de prontuário da Amplimed.");
         _r.DeFora.Add("Contas de acesso (usuarios): nenhuma foi criada; o dono cria em Acessos. O \"Atendente\" não vira profissional.");
