@@ -66,6 +66,20 @@ public sealed class ImportadorDaAmplimed(
     private readonly Dictionary<string, (Guid Atendimento, Guid Paciente, Guid Profissional, DateTimeOffset Em)> _consultas = new(StringComparer.Ordinal);
     private readonly HashSet<Guid> _agendamentosComAtendimento = [];
     private Func<Task>? _aposLote;
+    private readonly List<(string Grupo, string Item)> _ordemDasQuebras = [];
+    private readonly Dictionary<(string Grupo, string Item), int> _quebras = [];
+
+    /// <summary>Soma 1 (ou n) numa quebra do relatório ("Agendamentos passados" › "Atendido").</summary>
+    private void Q(string grupo, string item, int n = 1)
+    {
+        if (!_quebras.ContainsKey((grupo, item)))
+        {
+            _ordemDasQuebras.Add((grupo, item));
+            _quebras[(grupo, item)] = 0;
+        }
+
+        _quebras[(grupo, item)] += n;
+    }
     private int _pendentes;
     private RelatorioDaImportacao _r = new();
 
@@ -102,12 +116,17 @@ public sealed class ImportadorDaAmplimed(
         await AgendaAsync(T("eventos"), T("consulta"), T("cancel_reasons"), ct).ConfigureAwait(false);
         await ConsultasAsync(T("consulta"), T("consulta_cid10"), T("cid10_subcategorias"), ct).ConfigureAwait(false);
         await DocumentosAsync(T("documentosprescricoes"), T("documentos"), ct).ConfigureAwait(false);
-        await ExamesAsync(T("pedidos_exames"), T("pedidos_exames_resultados"), T("exames_personalizados"), ct).ConfigureAwait(false);
+        await ExamesAsync(T("pedidos_exames"), T("pedidos_exames_resultados"), T("exames_personalizados"), T("tiss_autorizacoes_proc"), ct).ConfigureAwait(false);
         await AnexosAsync(T("pacsdoc"), pastaDeMidia, ct).ConfigureAwait(false);
         await FotosAsync(T("pacientes"), pastaDeMidia, ct).ConfigureAwait(false);
         await ImagensAsync(T("pacsimg"), pastaDeMidia, ct).ConfigureAwait(false);
         await DesativarInativosAsync(ct).ConfigureAwait(false);
+        await QuebraDosProfissionaisAsync(ct).ConfigureAwait(false);
         Fora(tabelas, T);
+        foreach (var chave in _ordemDasQuebras.OrderBy(k => k.Grupo, StringComparer.Ordinal))
+        {
+            _r.Quebras.Add((chave.Grupo, chave.Item, _quebras[chave]));
+        }
 
         _r.Fim = relogio.Agora;
         dados.Adicionar(RegistroDeAuditoria.Novo(AcaoDaTrilha, "Importacao", null, "Fim da importação da Amplimed: " + Cortar(_r.Resumo(), 900),
@@ -810,6 +829,12 @@ public sealed class ImportadorDaAmplimed(
                     null, obs, situacao, motivo, Autor, quando, tipoId);
                 dados.Adicionar(a);
                 Origem("eventos", id, nameof(Agendamento), a.Id);
+                Q(passado ? "Agendamentos passados" : "Agendamentos futuros", situacao switch
+                {
+                    SituacaoDoAgendamento.Atendido => "Atendido",
+                    SituacaoDoAgendamento.Faltou => "Falta",
+                    _ => "Cancelado",
+                });
                 LembrarAtendido(id, a.Id, e, a);
                 c.Importados++;
             }
@@ -846,6 +871,7 @@ public sealed class ImportadorDaAmplimed(
         TipoDeAgendamento natureza, Guid? tipoId, Guid? convenio, string? obs, DestinoDoEvento destino, CancellationToken ct)
     {
         await GravarPendentesAsync(ct).ConfigureAwait(false);
+        var encaixe = false;
         var pedido = new DadosDoAgendamento(paciente, profissional, DateOnly.FromDateTime(ini), TimeOnly.FromDateTime(ini), natureza, convenio, false, duracao, null, obs, tipoId);
         var r = await agenda.MarcarAsync(pedido, ct).ConfigureAwait(false);
         if (!r.Sucesso && tipoId is not null && r.Campo == "tipo")
@@ -874,6 +900,7 @@ public sealed class ImportadorDaAmplimed(
             r = await agenda.MarcarAsync(pedido with { Encaixe = true }, ct).ConfigureAwait(false);
             if (r.Sucesso)
             {
+                encaixe = true;
                 _r.Ressalvar("eventos", id, "futuro entrou como encaixe: " + motivo);
             }
         }
@@ -895,6 +922,12 @@ public sealed class ImportadorDaAmplimed(
         }
 
         Origem("eventos", id, nameof(Agendamento), agendamento);
+        Q("Agendamentos futuros", destino == DestinoDoEvento.Confirmado ? "Confirmado" : "Agendado");
+        if (encaixe)
+        {
+            Q("Agendamentos futuros", "Dos quais entraram como encaixe");
+        }
+
         await SalvarLoteAsync(true, ct).ConfigureAwait(false);
         c.Importados++;
     }
@@ -1035,6 +1068,7 @@ public sealed class ImportadorDaAmplimed(
                 foreach (var parte in partes.Skip(1))
                 {
                     dados.Adicionar(AdendoDaEvolucao.ContinuacaoImportada(at, parte));
+                    Q("Atendimentos", "Adendos de continuação (evolução longa)");
                 }
 
                 if (partes.Count > 1)
@@ -1048,6 +1082,7 @@ public sealed class ImportadorDaAmplimed(
                 }
 
                 Origem("consulta", codcon, nameof(AtendimentoClinico), at.Id);
+                Q("Atendimentos", candidatos.Count > 0 ? "Ligados ao horário atendido do dia" : "Com horário histórico criado só para a consulta");
                 _agendamentosComAtendimento.Add(agendamentoId);
                 _consultas[codcon] = (at.Id, at.PacienteId, at.ProfissionalId, em);
                 c.Importados++;
@@ -1119,6 +1154,7 @@ public sealed class ImportadorDaAmplimed(
                 _nomeDoProfissional.GetValueOrDefault(consulta.Profissional), RegrasDaAmplimed.NomeDoSistema, relogio.Agora);
             dados.Adicionar(doc);
             Origem("documentosprescricoes", id, nameof(DocumentoImportado), doc.Id);
+            Q("Documentos importados", receita ? "Receitas" : "Documentos");
             c.Importados++;
             await SalvarLoteAsync(false, ct).ConfigureAwait(false);
         }
@@ -1126,9 +1162,19 @@ public sealed class ImportadorDaAmplimed(
         await SalvarLoteAsync(true, ct).ConfigureAwait(false);
     }
 
-    private async Task ExamesAsync(TabelaDoDump pedidos, TabelaDoDump resultados, TabelaDoDump personalizados, CancellationToken ct)
+    private async Task ExamesAsync(TabelaDoDump pedidos, TabelaDoDump resultados, TabelaDoDump personalizados, TabelaDoDump itensDaTiss, CancellationToken ct)
     {
         var c = _r.De(9, "Pedidos de exame (com resultados)");
+        // Os exames de cada pedido (Chefe, 23/11/2026, com o dado real): tiss_autorizacoes_proc pelo id_pedido. id_pedido 0 ou vazio é
+        // autorização de guia sem pedido: fica fora. O item apagado lá (deleted) também.
+        var itens = itensDaTiss.Linhas.Where(i => i.Inteiro("id_pedido") is > 0 && i.Texto("deleted") is null)
+            .GroupBy(i => i.Texto("id_pedido")!).ToDictionary(g => g.Key, g => g.OrderBy(i => i.Inteiro("id") ?? 0).ToList(), StringComparer.Ordinal);
+        var semPedido = itensDaTiss.Linhas.Count(i => i.Inteiro("id_pedido") is null or <= 0);
+        if (semPedido > 0)
+        {
+            _r.DeFora.Add($"tiss_autorizacoes_proc: {semPedido} linha(s) com id_pedido 0 ou vazio (autorização de guia sem pedido) não entram.");
+        }
+
         var nomeDoExame = personalizados.Linhas.Where(p => p.Texto("codpro") is not null).GroupBy(p => p.Texto("codpro")!)
             .ToDictionary(g => g.Key, g => g.First().Texto("descpro"), StringComparer.Ordinal);
         var doPedido = resultados.Linhas.Where(r => r.Texto("data_delecao") is null && r.Texto("id_pedido") is not null).GroupBy(r => r.Texto("id_pedido")!)
@@ -1162,52 +1208,95 @@ public sealed class ImportadorDaAmplimed(
 
             (Guid Atendimento, Guid Paciente, Guid Profissional, DateTimeOffset Em)? consulta = p.Texto("codcon") is { } cc && _consultas.TryGetValue(cc, out var x) ? x : null;
             var profissional = ProfissionalDe(p.Texto("codu_criacao")) ?? consulta?.Profissional;
-            var linhas = new List<string>();
-            foreach (var r in doPedido.GetValueOrDefault(id) ?? [])
+            var (texto, exames) = TextoDoPedido(itens.GetValueOrDefault(id) ?? [], doPedido.GetValueOrDefault(id) ?? [], nomeDoExame,
+                p["indicacoes_clinicas"], p["observacao_pedido"]);
+            if (exames == 0)
             {
-                var codigo = r.Texto("codpro");
-                var nome = codigo is not null && nomeDoExame.TryGetValue(codigo, out var n) && n is not null ? n : codigo is null ? "Exame" : $"Exame TUSS {codigo}";
-                var valor = r.Texto("resultado_numerico") is { } num && decimal.TryParse(num, NumberStyles.Number, Inv, out var v)
-                    ? v.ToString("0.##", CultureInfo.GetCultureInfo("pt-BR")) : null;
-                var texto = TextoDoHtml.Limpar(r["resultado_texto"])?.Replace("\n", " ", StringComparison.Ordinal);
-                var quando = RegrasDaAmplimed.Data(r.Texto("data_resultado")) is { } dr ? $" ({dr.ToString("dd/MM/yyyy", Inv)})" : string.Empty;
-                var resultado = string.Join(" · ", new[] { valor, texto }.Where(s => s is not null));
-                linhas.Add($"• {nome}{(resultado.Length > 0 ? $": {resultado}" : string.Empty)}{quando}");
-            }
-
-            var partes = new List<string>();
-            if (linhas.Count > 0)
-            {
-                partes.Add("Exames e resultados\n" + string.Join('\n', linhas));
-            }
-
-            if (TextoDoHtml.Limpar(p["indicacoes_clinicas"]) is { } ind)
-            {
-                partes.Add("Indicação clínica\n" + ind);
-            }
-
-            if (TextoDoHtml.Limpar(p["observacao_pedido"]) is { } ob)
-            {
-                partes.Add("Observação\n" + ob);
-            }
-
-            if (partes.Count == 0)
-            {
-                _r.Recusar(c, "pedidos_exames", id, "sem exame, sem indicação e sem observação");
+                _r.Recusar(c, "pedidos_exames", id, "sem exame (nenhum item em tiss_autorizacoes_proc e nenhum resultado)");
                 continue;
             }
 
             var em = RegrasDaAmplimed.DataHora(p.Texto("data_criacao")) is { } dc ? RegrasDaAmplimed.Instante(dc) : consulta?.Em ?? relogio.Agora;
             var doc = DocumentoImportado.Registrar(paciente, consulta?.Atendimento, profissional, TipoDeDocumentoImportado.PedidoDeExame, em,
-                linhas.Count == 1 ? "Pedido de exame (1 exame)" : $"Pedido de exames ({linhas.Count})", string.Join("\n\n", partes),
+                exames == 1 ? "Pedido de exame (1 exame)" : $"Pedido de exames ({exames})", texto,
                 profissional is { } pr ? _nomeDoProfissional.GetValueOrDefault(pr) : null, RegrasDaAmplimed.NomeDoSistema, relogio.Agora);
             dados.Adicionar(doc);
             Origem("pedidos_exames", id, nameof(DocumentoImportado), doc.Id);
             c.Importados++;
+            Q("Documentos importados", "Pedidos de exame");
             await SalvarLoteAsync(false, ct).ConfigureAwait(false);
         }
 
         await SalvarLoteAsync(true, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// O texto do pedido histórico: cada exame (descpro, o código TUSS e a quantidade) com o resultado do mesmo código, quando há;
+    /// os resultados sem item no fim; a indicação clínica do pedido ou, vazia, a do primeiro item que tem; e a observação. Devolve
+    /// também quantos exames o pedido tem (zero: o pedido é recusado).
+    /// </summary>
+    public static (string Texto, int Exames) TextoDoPedido(IReadOnlyList<LinhaDoDump> itens, IReadOnlyList<LinhaDoDump> resultados,
+        IReadOnlyDictionary<string, string?> nomeDoExame, string? indicacaoDoPedido, string? observacao)
+    {
+        ArgumentNullException.ThrowIfNull(itens);
+        ArgumentNullException.ThrowIfNull(resultados);
+        ArgumentNullException.ThrowIfNull(nomeDoExame);
+        var ptBr = CultureInfo.GetCultureInfo("pt-BR");
+        string Resultado(LinhaDoDump r)
+        {
+            var valor = r.Texto("resultado_numerico") is { } num && decimal.TryParse(num, NumberStyles.Number, Inv, out var v) ? v.ToString("0.##", ptBr) : null;
+            var texto = TextoDoHtml.Limpar(r["resultado_texto"])?.Replace("\n", " ", StringComparison.Ordinal);
+            var quando = RegrasDaAmplimed.Data(r.Texto("data_resultado")) is { } dr ? $" ({dr.ToString("dd/MM/yyyy", Inv)})" : string.Empty;
+            var juntos = string.Join(" · ", new[] { valor, texto }.Where(x => x is not null));
+            return juntos.Length == 0 && quando.Length == 0 ? string.Empty : $"{juntos}{quando}".Trim();
+        }
+
+        var usados = new HashSet<LinhaDoDump>();
+        var linhas = new List<string>();
+        foreach (var i in itens)
+        {
+            var codigo = i.Texto("codpro");
+            var nome = TextoDoHtml.Limpar(i["descpro"])?.Replace("\n", " ", StringComparison.Ordinal)
+                ?? (codigo is not null && nomeDoExame.TryGetValue(codigo, out var n) && n is not null ? n : "Exame");
+            var detalhes = new List<string>();
+            if (codigo is not null) detalhes.Add($"TUSS {codigo}");
+            if (i.Inteiro("quantia_sol") is > 1 and var q) detalhes.Add($"{q}x");
+            var linha = $"• {nome}{(detalhes.Count > 0 ? $" ({string.Join(", ", detalhes)})" : string.Empty)}";
+            var doItem = resultados.Where(r => !usados.Contains(r) && codigo is not null && string.Equals(r.Texto("codpro"), codigo, StringComparison.Ordinal)).ToList();
+            foreach (var r in doItem)
+            {
+                usados.Add(r);
+                if (Resultado(r) is { Length: > 0 } res) linha += $" — resultado: {res}";
+            }
+
+            linhas.Add(linha);
+        }
+
+        foreach (var r in resultados.Where(r => !usados.Contains(r)))
+        {
+            var codigo = r.Texto("codpro");
+            var nome = codigo is not null && nomeDoExame.TryGetValue(codigo, out var n) && n is not null ? n : codigo is null ? "Exame" : $"Exame TUSS {codigo}";
+            linhas.Add($"• {nome}{(Resultado(r) is { Length: > 0 } res ? $" — resultado: {res}" : string.Empty)}");
+        }
+
+        var partes = new List<string>();
+        if (linhas.Count > 0)
+        {
+            partes.Add("Exames" + (resultados.Count > 0 ? " e resultados" : string.Empty) + "\n" + string.Join('\n', linhas));
+        }
+
+        var indicacao = TextoDoHtml.Limpar(indicacaoDoPedido) ?? itens.Select(i => TextoDoHtml.Limpar(i["indicacao_clinica_individual"])).FirstOrDefault(x => x is not null);
+        if (indicacao is not null)
+        {
+            partes.Add("Indicação clínica\n" + indicacao);
+        }
+
+        if (TextoDoHtml.Limpar(observacao) is { } ob)
+        {
+            partes.Add("Observação\n" + ob);
+        }
+
+        return (string.Join("\n\n", partes), linhas.Count);
     }
 
     // ───────────────────────── 8. arquivos ─────────────────────────
@@ -1439,6 +1528,29 @@ public sealed class ImportadorDaAmplimed(
             {
                 _r.Ressalvar("usuarios", codu, "inativo lá: entrou desativado (o histórico aparece normalmente)");
             }
+        }
+    }
+
+    /// <summary>
+    /// Os profissionais de lá, cada um uma vez só: "A INFORMAR" (cadastro incompleto, desativado) vem antes de "inativo lá", que vem
+    /// antes de "ativo". O inativo lá que ficou ativo por ter horário futuro aparece à parte.
+    /// </summary>
+    private async Task QuebraDosProfissionaisAsync(CancellationToken ct)
+    {
+        var porCodu = _profissionais.ToList();
+        var ids = porCodu.Select(p => p.Value).Distinct().ToList();
+        var lidos = (await dados.ListarAsync(dados.Ler<ProfissionalDaClinica>().Where(p => ids.Contains(p.Id)), ct).ConfigureAwait(false)).ToDictionary(p => p.Id);
+        foreach (var id in ids)
+        {
+            if (!lidos.TryGetValue(id, out var p))
+            {
+                continue;
+            }
+
+            var inativoLa = porCodu.Any(x => x.Value == id && _inativosDeLa.Contains(x.Key));
+            Q("Profissionais", p.Incompleto ? "\"A INFORMAR\" (cadastro incompleto, desativados)"
+                : !p.Ativo ? (inativoLa ? "Inativos lá (desativados aqui)" : "Desativados")
+                : inativoLa ? "Ativos (inativos lá, mantidos por horário futuro)" : "Ativos");
         }
     }
 
