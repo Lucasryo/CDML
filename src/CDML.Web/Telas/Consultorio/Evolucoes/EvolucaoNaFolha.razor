@@ -9,6 +9,7 @@
         <span class="t-12 suave num">@Formato.DataHora(E.Em)</span>
     </header>
     <h2 class="documento-clinico__titulo">Evolução</h2>
+    @if (E.Selo is { } selo) {<p class="t-12 suave" data-importado="@E.ImportadoDe">@selo · registro só de leitura, feito no sistema anterior</p>}
     <dl class="dados">
         <dt>Paciente</dt><dd data-paciente>@Paciente</dd>
         @if (Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}

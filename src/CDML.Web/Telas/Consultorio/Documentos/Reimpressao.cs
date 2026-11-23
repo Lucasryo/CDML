@@ -21,6 +21,7 @@ public static class Reimpressao
                 TipoNoHistorico.Atestado => $"consultorio/imprimir/documento/{item.Id}?doc=atestado",
                 TipoNoHistorico.PedidoDeExame => $"consultorio/imprimir/documento/{item.Id}?doc=exames",
                 TipoNoHistorico.Documento => $"consultorio/documento/{item.Id}",
+                TipoNoHistorico.DocumentoImportado => $"consultorio/importado/{item.Id}",
                 _ => null,
             };
         }
@@ -34,6 +35,7 @@ public static class Reimpressao
             TipoNoHistorico.Atestado => $"consultorio/imprimir/{at}?doc=atestado&id={item.Id}",
             TipoNoHistorico.PedidoDeExame => $"consultorio/imprimir/{at}?doc=exames",
             TipoNoHistorico.Documento => $"consultorio/documento/{item.Id}",
+            TipoNoHistorico.DocumentoImportado => $"consultorio/importado/{item.Id}",
             _ => null,
         };
     }

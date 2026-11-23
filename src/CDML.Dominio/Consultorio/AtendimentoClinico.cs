@@ -76,6 +76,49 @@ public sealed class AtendimentoClinico
     public bool Finalizado => Situacao == SituacaoDoAtendimentoClinico.Finalizado;
 
     /// <summary>
+    /// O sistema de onde o atendimento veio ("Amplimed"), quando foi importado; nulo no atendimento feito aqui. O importado é SÓ
+    /// LEITURA: já nasce finalizado, não reabre, não se reassina e não conta como emitido no CDML; a tela mostra o selo.
+    /// </summary>
+    public string? ImportadoDe { get; private set; }
+
+    public const int SistemaDeOrigemMaximo = 40;
+
+    /// <summary>
+    /// O atendimento histórico de outro sistema, já finalizado na data de lá, ligado ao agendamento histórico (atendido) do mesmo
+    /// paciente e profissional. A evolução chega em texto limpo (até <see cref="EvolucaoMaxima"/>; o resto entra como adendo, por
+    /// quem importa). Sinais vitais só os medidos (os que passam na conferência de sempre).
+    /// </summary>
+    public static AtendimentoClinico Importar(Agendamento agendamento, string? evolucao, SinaisInformados sinais, string? cid, DateTimeOffset em,
+        string profissionalNome, string sistema)
+    {
+        ArgumentNullException.ThrowIfNull(agendamento);
+        ArgumentNullException.ThrowIfNull(sinais);
+        if (agendamento.Situacao != SituacaoDoAgendamento.Atendido)
+        {
+            throw new RegraVioladaException("O atendimento importado precisa de um agendamento atendido.", "situacao");
+        }
+
+        var s = sistema?.Trim();
+        if (string.IsNullOrEmpty(s) || s.Length > SistemaDeOrigemMaximo)
+        {
+            throw new RegraVioladaException("Diga de que sistema o atendimento veio.", "sistema");
+        }
+
+        var ev = RegrasDoConsultorio.Texto(evolucao, EvolucaoMaxima, "evolucao", "A evolução")
+            ?? throw new RegraVioladaException("O atendimento importado veio sem evolução.", "evolucao");
+        RegrasDoConsultorio.ConferirSinais(sinais);
+        var nome = string.IsNullOrWhiteSpace(profissionalNome) ? "Profissional" : profissionalNome.Trim();
+        return new AtendimentoClinico
+        {
+            Id = Guid.NewGuid(), AgendamentoId = agendamento.Id, PacienteId = agendamento.PacienteId, ProfissionalId = agendamento.ProfissionalId,
+            Situacao = SituacaoDoAtendimentoClinico.Finalizado, CriadoEm = em, CriadoPorNome = nome.Length > 200 ? nome[..200] : nome, IniciadoEm = em,
+            FinalizadoEm = em, FinalizadoPorNome = nome.Length > 200 ? nome[..200] : nome, Evolucao = ev, Cid = RegrasDoConsultorio.Cid(cid),
+            PressaoSistolica = sinais.PressaoSistolica, PressaoDiastolica = sinais.PressaoDiastolica, FrequenciaCardiaca = sinais.FrequenciaCardiaca,
+            Temperatura = sinais.Temperatura, Saturacao = sinais.Saturacao, Peso = sinais.Peso, Altura = sinais.Altura, EvolucaoAlteradaEm = em, ImportadoDe = s,
+        };
+    }
+
+    /// <summary>
     /// Abre o atendimento do agendamento. O paciente precisa estar presente (chegou ou já em atendimento na recepção) e o
     /// agendamento ser de hoje.
     /// </summary>
@@ -236,6 +279,23 @@ public sealed class AdendoDaEvolucao
         var t = RegrasDoConsultorio.Texto(texto, TextoMaximo, "texto", "O adendo")
             ?? throw new RegraVioladaException("Escreva o adendo.", "texto");
         return new AdendoDaEvolucao { Id = Guid.NewGuid(), AtendimentoId = atendimento.Id, Texto = t, AutorId = autor.Id, AutorNome = autor.Nome, Em = agora };
+    }
+
+    /// <summary>
+    /// A continuação do texto de um atendimento IMPORTADO que passou do tamanho da evolução: o mesmo texto de lá, em partes, com a
+    /// data e o profissional de lá. Só para atendimento importado.
+    /// </summary>
+    public static AdendoDaEvolucao ContinuacaoImportada(AtendimentoClinico atendimento, string? texto)
+    {
+        ArgumentNullException.ThrowIfNull(atendimento);
+        if (atendimento.ImportadoDe is null || atendimento.FinalizadoEm is not { } em)
+        {
+            throw new RegraVioladaException("A continuação só existe no atendimento importado.", "texto");
+        }
+
+        var t = RegrasDoConsultorio.Texto(texto, TextoMaximo, "texto", "O adendo")
+            ?? throw new RegraVioladaException("A continuação veio vazia.", "texto");
+        return new AdendoDaEvolucao { Id = Guid.NewGuid(), AtendimentoId = atendimento.Id, Texto = t, AutorNome = atendimento.FinalizadoPorNome ?? atendimento.CriadoPorNome, Em = em };
     }
 }
 

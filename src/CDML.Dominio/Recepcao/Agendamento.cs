@@ -185,6 +185,49 @@ public sealed class Agendamento
     }
 
     /// <summary>
+    /// O horário de outro sistema que JÁ PASSOU (importação, dono, 23/11/2026): nasce na situação final de lá (atendido, faltou ou
+    /// cancelado), com a data e a hora de lá, sem passar pelas regras do dia (grade, passado, chegada no dia) e SEM conta: é
+    /// histórico. No convênio, a guia não fica pendente (o faturamento de lá não vem para cá).
+    /// </summary>
+    public static Agendamento DoHistorico(Guid pacienteId, Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, TipoDeAgendamento tipo,
+        Guid? convenioId, string? codigoDoProcedimento, string? observacao, SituacaoDoAgendamento situacao, string? motivoDoCancelamento, Autor autor,
+        DateTimeOffset criadoEm, Guid? tipoDeAtendimentoId = null)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (situacao is not (SituacaoDoAgendamento.Atendido or SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado))
+        {
+            throw new RegraVioladaException("O histórico importado entra atendido, com falta ou cancelado.", "situacao");
+        }
+
+        var a = Marcar(pacienteId, profissionalId, data, inicio, duracaoEmMinutos, tipo, convenioId, false, codigoDoProcedimento, observacao, autor, criadoEm,
+            tipoDeAtendimentoId);
+        var quando = criadoEm;
+        switch (situacao)
+        {
+            case SituacaoDoAgendamento.Atendido:
+                a.Situacao = SituacaoDoAgendamento.Atendido;
+                a.AtendimentoIniciadoEm = quando;
+                a.AtendidoEm = quando;
+                a.AtendidoPorNome = autor.Nome;
+                break;
+            case SituacaoDoAgendamento.Faltou:
+                a.Situacao = SituacaoDoAgendamento.Faltou;
+                a.FaltaEm = quando;
+                a.FaltaPorNome = autor.Nome;
+                break;
+            default:
+                var m = string.IsNullOrWhiteSpace(motivoDoCancelamento) ? "Cancelado no sistema anterior" : motivoDoCancelamento.Trim();
+                a.Situacao = SituacaoDoAgendamento.Cancelado;
+                a.CanceladoEm = quando;
+                a.CanceladoPorNome = autor.Nome;
+                a.MotivoDoCancelamento = m.Length > 300 ? m[..300] : m;
+                break;
+        }
+
+        return a;
+    }
+
+    /// <summary>
     /// Quem chegou sem horário para um profissional que atende por ordem de chegada: o atendimento nasce já com a chegada
     /// registrada, na hora em que a pessoa chegou. Quem chama confere antes que o profissional atende assim.
     /// </summary>

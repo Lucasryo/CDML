@@ -18,7 +18,12 @@ public sealed record CampoDaEvolucao(string Rotulo, string Valor, string? Unidad
 /// do profissional logado. A fonte é uma só: o atendimento (o texto) e a ficha preenchida (os campos).
 /// </summary>
 public sealed record EvolucaoAnterior(Guid AtendimentoId, DateTimeOffset Em, Guid ProfissionalId, string Profissional, string Tipo, Guid? ModeloId, string? Modelo,
-    string? Queixa, string? Sinais, string? Texto, IReadOnlyList<CampoDaEvolucao> Campos, IReadOnlyList<AdendoNaCopia> Adendos, bool Minha);
+    string? Queixa, string? Sinais, string? Texto, IReadOnlyList<CampoDaEvolucao> Campos, IReadOnlyList<AdendoNaCopia> Adendos, bool Minha,
+    string? ImportadoDe = null)
+{
+    /// <summary>O selo do atendimento que veio de outro sistema ("Importado da Amplimed"); nulo no feito aqui.</summary>
+    public string? Selo => ImportadoDe is { } s ? CDML.Dominio.Consultorio.DocumentoImportado.Selo(s) : null;
+}
 
 /// <summary>As evoluções do paciente, da mais nova para a mais antiga.</summary>
 public sealed record EvolucoesDoPaciente(Guid PacienteId, string Paciente, int? Idade, IReadOnlyList<EvolucaoAnterior> Itens);
@@ -204,7 +209,8 @@ public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual 
                 .Select(r => new CampoDaEvolucao(r.Rotulo, r.Valor!, r.Unidade)).ToList() ?? [];
             return new EvolucaoAnterior(x.At.Id, x.At.FinalizadoEm ?? x.At.IniciadoEm ?? x.At.CriadoEm, x.At.ProfissionalId, autor(x.Profissional)!,
                 CDML.Dominio.Recepcao.Agendamento.Rotulo(x.Tipo), ficha?.ModeloId, ficha?.ModeloNome, x.At.Queixa, ServicoDoClinico.SinaisEmLinha(x.At), x.At.Evolucao,
-                campos, adendos[x.At.Id].OrderBy(d => d.Em).Select(d => new AdendoNaCopia(d.Em, autor(d.AutorNome)!, d.Texto)).ToList(), eu?.Id == x.At.ProfissionalId);
+                campos, adendos[x.At.Id].OrderBy(d => d.Em).Select(d => new AdendoNaCopia(d.Em, autor(d.AutorNome)!, d.Texto)).ToList(), eu?.Id == x.At.ProfissionalId,
+                x.At.ImportadoDe);
         }).ToList();
     }
 }

@@ -76,6 +76,12 @@ if (await CDML.Web.Implantacao.ComandosDoSemeador.ExecutarComandoDoSemeadorAsync
     return;
 }
 
+// "importar-amplimed": a importação da base da Amplimed, na máquina do servidor, com o OK do dono (docs/implantacao.md).
+if (await CDML.Web.Implantacao.ComandosDaImportacao.ExecutarComandoDaImportacaoAsync(app, args))
+{
+    return;
+}
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
