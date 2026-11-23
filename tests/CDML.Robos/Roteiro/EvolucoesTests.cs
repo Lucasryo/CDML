@@ -38,7 +38,21 @@ public sealed class EvolucoesTests(AmbienteDosRobos ambiente) : RoboBase(ambient
                 if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pasta)
                 {
                     Directory.CreateDirectory(pasta);
-                    await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}-{onde}.png"), FullPage = true });
+                    // Do tamanho da TELA, como a pessoa vê (a página inteira desenhava o topo fixo no meio), sem os avisos de passos
+                    // anteriores; na impressão, a primeira folha A4 no alto (QA de Design, 22/11/2026).
+                    await p.EvaluateAsync("() => document.querySelectorAll('[data-pilha-de-avisos] .notificacao button').forEach(b => { if (b.textContent.trim() === 'Fechar') b.click(); })");
+                    if (onde is "imprimir-varias" or "recepcao-imprimindo")
+                        await p.EvaluateAsync("() => { const f = document.querySelector('main [data-folha-evolucao]'); if (f) { f.scrollIntoView({ block: 'start' }); const c = document.querySelector('main .declaracao-acoes'); const h = c && getComputedStyle(c).position === 'sticky' ? c.getBoundingClientRect().height : 0; window.scrollBy(0, -(h + 88)); } }");
+                    var foco = onde switch
+                    {
+                        "copiar-a-ultima" => "main [data-aviso-da-copia]",
+                        "meus-modelos-novo" => "main #mt-nome",
+                        "meus-modelos" => "main [data-grupo-texto=ModeloDaEvolucao]",
+                        _ => null,
+                    };
+                    if (foco is not null) await p.EvaluateAsync($"() => document.querySelector('{foco}')?.scrollIntoView({{ block: 'center' }})");
+                    await p.WaitForTimeoutAsync(300);
+                    await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}-{onde}.png"), FullPage = false });
                 }
 
                 if (problemas.Count == 0) return;
