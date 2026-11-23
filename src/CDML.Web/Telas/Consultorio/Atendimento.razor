@@ -207,6 +207,10 @@ else
                     {
                         <Botao Tipo="texto" Compacto="true" Icone="relogio" OnClick="CopiarUltimaAsync" RotuloAoGravar="Copiando…" data-acao="copiar-ultima">Copiar a última evolução</Botao>
                     }
+                    @if (a.PodeEditar && _kitsLigado)
+                    {
+                        <Botao Tipo="texto" Compacto="true" Icone="lote" OnClick="() => _aplicandoKit = true" data-acao="aplicar-kit">Aplicar kit</Botao>
+                    }
                     @if (a.PodeEditar && _modelosLigado && OpcoesDeModelo() is { Count: > 0 } opcoes)
                     {
                         <span data-usar-modelo><CampoEscolha ComoAcao="true" IconeDaAcao="arquivo" Rotulo="Modelos da evolução" Id="at-modelo-evolucao" Escolha="Usar modelo"
@@ -214,6 +218,10 @@ else
                     }
                 </div>
                 @if (_avisoDaCopia is { } avisoCopia) {<p class="t-12 suave" role="status" data-aviso-da-copia>@avisoCopia</p>}
+                @if (a.PodeEditar && _kitsLigado)
+                {
+                    <AplicarKit Aberto="_aplicandoKit" OnFechar="() => _aplicandoKit = false" PacienteId="a.PacienteId" CidSugerido="@_ev.Cid" OnAplicar="AplicarKitAsync" />
+                }
                 <EvolucoesAnteriores Aberto="_anteriores" OnFechar="() => _anteriores = false" PacienteId="a.PacienteId"
                                      TextoDeHoje="@(a.PodeEditar ? (_ev.Texto ?? string.Empty) : a.Evolucao ?? string.Empty)" />
                 @if (a.PodeEditar)
@@ -356,7 +364,7 @@ else
             </section>
 
             <ProcedimentosDoAtendimento Atendimento="a" />
-            <RetornoDoAtendimento Atendimento="a" />
+            <RetornoDoAtendimento Atendimento="a" DiasSugeridos="_retornoDoKit" />
             @* v8: laudo, encaminhamento, termo de consentimento e receita de controle especial. *@
             <DocumentosDoAtendimento AtendimentoId="a.Id" Paciente="@a.Paciente" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
 
@@ -496,7 +504,50 @@ else
     // ───────── As evoluções anteriores, copiar a última e os modelos do médico (dono, 22/11/2026). ─────────
     private FichasDoAtendimento? _fichas;
     private int _revisaoDaFicha;
-    private bool _anteriores, _copiarLigado = true, _modelosLigado = true;
+    private bool _anteriores, _copiarLigado = true, _modelosLigado = true, _kitsLigado = true, _aplicandoKit;
+    private int? _retornoDoKit;
+
+    [Inject] private IKitsNaTela Kits { get; set; } = default!;
+
+    /// <summary>
+    /// Aplicar kit (dono, 22/11/2026): só preenche rascunhos, tudo editável. O texto do kit vai DEPOIS do que já foi escrito (nada se
+    /// perde); a receita e as orientações entram no formulário da receita (a alergia avisa ao emitir); os exames, no pedido de exame;
+    /// o retorno, no "Em quantos dias". Nada é emitido nem assinado; a aplicação fica na trilha.
+    /// </summary>
+    private async Task AplicarKitAsync((CDML.Aplicacao.Consultorio.KitNaTela Kit, CDML.Aplicacao.Consultorio.PartesDoKit Partes) escolha)
+    {
+        var (k, partes) = escolha;
+        var r = await Kits.RegistrarAplicacaoAsync(Id, k.Id, partes);
+        if (!r.Ok)
+        {
+            Notificacoes.Erro(r.FraseSemCampo);
+            return;
+        }
+
+        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Evolucao) && k.TextoDaEvolucao is { } texto)
+        {
+            Mudou(() => _ev.Texto = string.IsNullOrWhiteSpace(_ev.Texto) ? texto : $"{_ev.Texto.TrimEnd()}\n{texto}");
+        }
+
+        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Receita))
+        {
+            _itens = string.Join('\n', new[] { _itens?.TrimEnd() }.Where(x => !string.IsNullOrEmpty(x)).Concat(k.ItensDaReceita));
+            if (k.Orientacoes is { } o) _orientacoes = string.IsNullOrWhiteSpace(_orientacoes) ? o : $"{_orientacoes.TrimEnd()} {o}";
+            _itensMudou = true;
+            _alertas = [];
+        }
+
+        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Exames) && k.Exames.Count > 0)
+        {
+            var exames = string.Join("; ", k.Exames);
+            _exame = string.IsNullOrWhiteSpace(_exame) ? exames : $"{_exame.TrimEnd()}; {exames}";
+            _indicacao ??= k.Cids.Count > 0 ? $"{k.Nome} ({string.Join(", ", k.Cids)})" : k.Nome;
+        }
+
+        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Retorno) && k.RetornoEmDias is { } dias) _retornoDoKit = dias;
+        _aplicandoKit = false;
+        Notificacoes.Sucesso($"Kit \"{k.Nome}\" aplicado como rascunho: confira e ajuste. Nada foi emitido.");
+    }
     private string? _avisoDaCopia;
     private IReadOnlyList<CDML.Aplicacao.Consultorio.ModeloDaEvolucaoNaTela> _modelosDaEvolucao = [];
 
@@ -585,6 +636,7 @@ else
             {
                 _copiarLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.CopiarUltimaEvolucao);
                 _modelosLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.ModelosDoMedico);
+                _kitsLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.KitsPorDiagnostico);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recursos da evolução não lidos"); }
             if (_a is { } a)

@@ -45,6 +45,7 @@ else
         {
             case "textos": @Textos(m) break;
             case "cids": @Cids(m) break;
+            case "kits" when _kitsLigado: <CDML.Web.Telas.Consultorio.Evolucoes.KitsDoMedico /> break;
             default: @Fichas(m) break;
         }
     </div>
@@ -80,7 +81,7 @@ else
         public bool Compartilhado { get; set; }
     }
 
-    private static readonly string[] Ids = ["fichas", "textos", "cids"];
+    private static readonly string[] Ids = ["fichas", "textos", "cids", "kits"];
 
     private static readonly IReadOnlyList<Opcao> TiposDeCampo =
         Enum.GetValues<TipoDeCampo>().Select(t => new Opcao(t.ToString(), RotulosDosDocumentos.Rotulo(t))).ToList();
@@ -101,14 +102,22 @@ else
 
     private string AbaAtiva => Ids.Contains(AbaNaUrl) ? AbaNaUrl! : "fichas";
 
-    private static IReadOnlyList<Aba> AsAbas(ModelosDoProfissional m) =>
+    private IReadOnlyList<Aba> AsAbas(ModelosDoProfissional m) =>
     [
         new("fichas", "Fichas", m.Fichas.Count), new("textos", "Textos prontos", m.Textos.Count), new("cids", "CIDs favoritos", m.Cids.Count),
+        // Os kits por diagnóstico (dono, 22/11/2026): a mesma tela, outra aba; some com o recurso desligado.
+        .. _kitsLigado ? [new Aba("kits", "Kits")] : Array.Empty<Aba>(),
     ];
+
+    private bool _kitsLigado = true;
 
     protected override async Task OnInitializedAsync()
     {
-        try { _modelosDaEvolucao = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.ModelosDoMedico); }
+        try
+        {
+            _modelosDaEvolucao = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.ModelosDoMedico);
+            _kitsLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.KitsPorDiagnostico);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Meus modelos: recurso dos modelos da evolução não lido"); }
         await CarregarAsync();
     }
@@ -262,8 +271,10 @@ else
                 </Campo>
                 @if (t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao))
                 {
-                    <Interruptor Rotulo="Compartilhar com a clínica" Valor="t.Compartilhado" ValorChanged="v => t.Compartilhado = v" data-compartilhar />
-                    <p class="t-12 suave">Compartilhado, os outros profissionais o veem em "Usar modelo", depois dos deles. Só você edita.</p>
+                    <div class="linha g-16 linha--quebra compartilhar">
+                        <span class="pilha g-4 cresce"><span class="forte">Compartilhar com a clínica</span><span class="t-12 suave">Os colegas o veem em "Usar modelo", depois dos deles. Só você edita.</span></span>
+                        <Interruptor Rotulo="Compartilhar com a clínica" Valor="t.Compartilhado" ValorChanged="v => t.Compartilhado = v" data-compartilhar />
+                    </div>
                 }
                 <div class="linha g-8">
                     <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…" data-acao="salvar-texto">Salvar</Botao>

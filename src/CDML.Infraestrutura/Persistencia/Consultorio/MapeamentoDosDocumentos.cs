@@ -125,3 +125,27 @@ internal sealed class MapeamentoDaFichaPreenchida : IEntityTypeConfiguration<Fic
         Convencoes.AplicarPadroes(b);
     }
 }
+
+/// <summary>
+/// O kit por diagnóstico do médico (dono, 22/11/2026): tabela nova "KitsDeDiagnostico" (migração só acrescenta). As listas (CIDs,
+/// itens da receita, exames) em text[], como as permissões do perfil.
+/// </summary>
+internal sealed class MapeamentoDoKitDeDiagnostico : IEntityTypeConfiguration<KitDeDiagnostico>
+{
+    public void Configure(EntityTypeBuilder<KitDeDiagnostico> b)
+    {
+        b.ToTable("KitsDeDiagnostico");
+        b.HasKey(k => k.Id);
+        b.Property(k => k.Id).ValueGeneratedNever();
+        b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(k => k.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(k => k.Nome).HasMaxLength(KitDeDiagnostico.NomeMaximo).IsRequired();
+        b.Property(k => k.Cids).HasColumnType("text[]");
+        b.Property(k => k.ItensDaReceita).HasColumnType("text[]");
+        b.Property(k => k.Exames).HasColumnType("text[]");
+        b.Property(k => k.TextoDaEvolucao).HasMaxLength(KitDeDiagnostico.TextoMaximo);
+        b.Property(k => k.Orientacoes).HasMaxLength(KitDeDiagnostico.OrientacoesMaximas);
+        b.HasIndex(k => new { k.ProfissionalId, k.Ativo });
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}

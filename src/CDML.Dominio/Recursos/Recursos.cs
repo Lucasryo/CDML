@@ -26,6 +26,7 @@ public static class CatalogoDeRecursos
     public const string MarcarPeloPortal = "marcar-pelo-portal";
     public const string CopiarUltimaEvolucao = "copiar-ultima-evolucao";
     public const string ModelosDoMedico = "modelos-do-medico";
+    public const string KitsPorDiagnostico = "kits-por-diagnostico";
     public const string PedidoPeloPortal = "pedido-pelo-portal";
     public const string PixNoPortal = "pix-no-portal";
     public const string RecadosInternos = "recados-internos";
@@ -98,6 +99,8 @@ public static class CatalogoDeRecursos
             "Consultório", "Consultório › Atendimento › Copiar a última evolução"),
         new(ModelosDoMedico, "Modelos da evolução do médico", "O médico cria os próprios modelos de evolução e pode compartilhar com a clínica; no atendimento, \"Usar modelo\" lista os dele, os da clínica e os da especialidade.",
             "Consultório", "Consultório › Meus modelos · Atendimento › Usar modelo"),
+        new(KitsPorDiagnostico, "Kits por diagnóstico", "O médico salva kits (evolução, receita, exames, orientações e retorno) e aplica no atendimento como rascunho editável; nada é emitido sozinho.",
+            "Consultório", "Consultório › Meus modelos › Kits · Atendimento › Aplicar kit"),
         new(BuscaDePacientesNoComando, "Busca de pacientes no Ctrl K",
             "Ao digitar no Ctrl K, a busca traz pacientes pelo nome, CPF ou telefone, além das telas.", "Equipe", "Ctrl K, em todas as telas"),
         new(LeituraDoBoleto, "Leitura do boleto",

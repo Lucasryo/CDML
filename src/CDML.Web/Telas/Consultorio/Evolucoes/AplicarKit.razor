@@ -1,0 +1,162 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Web.Telas.Consultorio.Clinico
+@inject IKitsNaTela Kits
+@inject IClinicoNaTela Clinico
+@inject ILogger<AplicarKit> Log
+@* "Aplicar kit" no atendimento (dono, 22/11/2026): busca pelo nome ou pelo CID da hipótese (já vem o CID escrito na evolução),
+   a PRÉVIA do kit no pop-out grande e cada parte marcada ou desmarcada (evolução, receita com as orientações, exames,
+   retorno). Aplicar só preenche rascunhos editáveis no atendimento; nada é emitido nem assinado. A alergia avisa já na prévia
+   (a mesma conferência da receita) e de novo ao emitir. *@
+
+<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="aplicar-kit" Tipo="modal modal--acao modal--detalhe" Titulo="Aplicar kit"
+           Subtitulo="Escolha o kit, confira e marque o que entra. Tudo continua editável; nada é emitido." data-aplicar-kit>
+    <Miniatura><Icone Nome="lote" /></Miniatura>
+    <ChildContent>
+        <Busca Rotulo="Buscar kit pelo nome ou CID" Id="kit-busca" Valor="@_busca" ValorChanged="BuscarAsync" Larga="true" />
+        @if (_falhou)
+        {
+            <FalhaAoCarregar Titulo="Não consegui ler os kits" Texto="Nada foi alterado." OnTentarDeNovo="() => BuscarAsync(_busca)" />
+        }
+        else if (_kits is null)
+        {
+            <Esqueleto Tamanho="longo" />
+        }
+        else if (_kits.Count == 0)
+        {
+            <EstadoVazio Titulo="@(string.IsNullOrWhiteSpace(_busca) ? "Nenhum kit ainda" : "Nenhum kit com esta busca")"
+                         Texto="Crie kits em Meus modelos › Kits: o texto da evolução, a receita, os exames e o retorno do que você repete." />
+        }
+        else
+        {
+            <div class="kit-escolha" role="group" aria-label="Kits" data-lista-de-kits>
+                @foreach (var k in _kits)
+                {
+                    <button type="button" class="filtro" aria-pressed="@(_escolhido?.Id == k.Id ? "true" : "false")" @onclick="() => EscolherAsync(k)" data-kit="@k.Nome">
+                        @k.Nome@if (k.Cids.Count > 0) {<span class="suave"> · @string.Join(", ", k.Cids)</span>}@if (!k.Meu) {<span class="suave"> · @k.Autor</span>}
+                    </button>
+                }
+            </div>
+            @if (_escolhido is { } kit)
+            {
+                <div class="pilha g-16 kit-previa" data-previa-do-kit="@kit.Nome">
+                    @if (kit.TextoDaEvolucao is { } texto)
+                    {
+                        @Parte(PartesDoKit.Evolucao, "Evolução", @<p class="evolucao-lida__texto">@texto</p>)
+                    }
+                    @if (kit.ItensDaReceita.Count > 0 || kit.Orientacoes is not null)
+                    {
+                        @Parte(PartesDoKit.Receita, "Receita (rascunho)", @<div class="pilha g-8">
+                            @if (kit.ItensDaReceita.Count > 0) {<ol class="atendimento-doc__itens">@foreach (var i in kit.ItensDaReceita) {<li>@i</li>}</ol>}
+                            @if (kit.Orientacoes is { } o) {<p class="t-12"><span class="suave">Orientações · </span>@o</p>}
+                            @if (_alertas.Count > 0)
+                            {
+                                <Aviso Tipo="erro" data-alerta-do-kit>Alergia registrada: @string.Join("; ", _alertas.Select(a => $"{a.Item} ({a.Alergia})")). A receita avisa de novo ao emitir.</Aviso>
+                            }
+                        </div>)
+                    }
+                    @if (kit.Exames.Count > 0)
+                    {
+                        @Parte(PartesDoKit.Exames, "Pedido de exames (rascunho)", @<ul class="lista-simples">@foreach (var e in kit.Exames) {<li>@e</li>}</ul>)
+                    }
+                    @if (kit.RetornoEmDias is { } dias)
+                    {
+                        @Parte(PartesDoKit.Retorno, "Retorno sugerido", @<p>Em @dias dias</p>)
+                    }
+                </div>
+            }
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="FecharAsync">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="AplicarAsync" RotuloAoGravar="Aplicando…" Desabilitado="@(_escolhido is null || _partes == PartesDoKit.Nenhuma)" data-acao="aplicar-o-kit">Aplicar no atendimento</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    /// <summary>O CID da hipótese já escrito na evolução: a busca começa por ele.</summary>
+    [Parameter] public string? CidSugerido { get; set; }
+
+    /// <summary>O kit e as partes marcadas: quem hospeda preenche os rascunhos.</summary>
+    [Parameter] public EventCallback<(KitNaTela Kit, PartesDoKit Partes)> OnAplicar { get; set; }
+
+    private IReadOnlyList<KitNaTela>? _kits;
+    private KitNaTela? _escolhido;
+    private PartesDoKit _partes;
+    private string _busca = string.Empty;
+    private bool _falhou, _aberto;
+    private IReadOnlyList<AlertaDeAlergia> _alertas = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Aberto && !_aberto)
+        {
+            _aberto = true;
+            _busca = CidSugerido?.Trim() ?? string.Empty;
+            await BuscarAsync(_busca);
+            // A busca pelo CID que não acha nada abre a lista inteira (o médico escolhe pelo nome).
+            if (_kits is { Count: 0 } && _busca.Length > 0) await BuscarAsync(string.Empty);
+        }
+        else if (!Aberto)
+        {
+            _aberto = false;
+        }
+    }
+
+    private RenderFragment Parte(PartesDoKit parte, string titulo, RenderFragment conteudo) => __builder =>
+    {
+        var marcada = _partes.HasFlag(parte);
+        <section class="kit-parte @(marcada ? null : "kit-parte--fora")" data-parte-do-kit="@parte">
+            <div class="linha g-8">
+                <h3 class="t-14 forte cresce">@titulo</h3>
+                <button type="button" class="filtro" aria-pressed="@(marcada ? "true" : "false")" @onclick="() => Alternar(parte)" data-marcar-parte="@parte">@(marcada ? "Entra" : "Fica de fora")</button>
+            </div>
+            @conteudo
+        </section>
+    };
+
+    private async Task BuscarAsync(string busca)
+    {
+        _busca = busca;
+        _falhou = false;
+        try { _kits = await Kits.KitsAsync(string.IsNullOrWhiteSpace(busca) ? null : busca); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Kits não lidos");
+            _falhou = true;
+        }
+
+        if (_kits is { Count: 1 } um && _escolhido?.Id != um[0].Id) await EscolherAsync(um[0]);
+    }
+
+    private async Task EscolherAsync(KitNaTela k)
+    {
+        _escolhido = k;
+        _partes = (k.TextoDaEvolucao is null ? 0 : PartesDoKit.Evolucao) | (k.ItensDaReceita.Count > 0 || k.Orientacoes is not null ? PartesDoKit.Receita : 0)
+            | (k.Exames.Count > 0 ? PartesDoKit.Exames : 0) | (k.RetornoEmDias is null ? 0 : PartesDoKit.Retorno);
+        _alertas = [];
+        if (k.ItensDaReceita.Count == 0) return;
+        try { _alertas = await Clinico.AlertasDeAlergiaAsync(PacienteId, k.ItensDaReceita); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Kit: alergias não conferidas na prévia"); }
+    }
+
+    private void Alternar(PartesDoKit parte) => _partes ^= parte;
+
+    private async Task AplicarAsync()
+    {
+        if (_escolhido is not { } k || _partes == PartesDoKit.Nenhuma) return;
+        await OnAplicar.InvokeAsync((k, _partes));
+    }
+
+    private async Task FecharAsync()
+    {
+        _escolhido = null;
+        _kits = null;
+        await OnFechar.InvokeAsync();
+    }
+}

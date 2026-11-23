@@ -109,4 +109,43 @@ public class EvolucoesTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#mt-tipo").Change(nameof(TipoDeModeloDeTexto.ModeloDaEvolucao)));
         t.FindAll("[data-compartilhar]").Should().ContainSingle();
     }
+
+    [Fact]
+    public async Task Aplicar_kit_mostra_a_previa_deixa_tirar_parte_e_so_preenche_rascunhos()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
+        Esperar(t, () => t.FindAll("[data-acao=aplicar-kit]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=aplicar-kit]").Click());
+        Esperar(t, () => t.FindAll("[data-lista-de-kits] [data-kit]").Count >= 2);
+        NaFila(t, () => t.FindAll("[data-lista-de-kits] [data-kit]").First(b => b.TextContent.Contains("Hipertensão", StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("[data-previa-do-kit] [data-parte-do-kit]").Count == 4);
+        NaFila(t, () => t.Find("[data-marcar-parte=Exames]").Click());
+        t.Find("[data-parte-do-kit=Exames]").ClassList.Should().Contain("kit-parte--fora");
+        NaFila(t, () => t.Find("[data-acao=aplicar-o-kit]").Click());
+        Esperar(t, () => t.FindAll("[data-previa-do-kit]").Count == 0);
+        t.Find("[data-campo-itens]").GetAttribute("value").Should().Contain("Losartana 50 mg");
+        t.Find("[data-campo-evolucao]").GetAttribute("value").Should().Contain("Hipertensão em acompanhamento");
+        t.Find("#at-exame").GetAttribute("value").Should().BeNullOrEmpty("os exames ficaram de fora");
+        t.Find("#at-retorno-dias").GetAttribute("value").Should().Be("90");
+    }
+
+    [Fact]
+    public void Meus_modelos_tem_a_aba_kits_com_os_erros_juntos_e_salva()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("consultorio/modelos?aba=kits");
+        var t = RenderComponent<MeusModelos>();
+        Esperar(t, () => t.FindAll("[data-grupo-kits=meus] [data-kit]").Count == 2);
+        t.Find("[data-grupo-kits=clinica]").TextContent.Should().Contain("IVAS").And.Contain("Dr. Caio Bittencourt");
+        NaFila(t, () => t.Find("[data-acao=novo-kit]").Click());
+        NaFila(t, () => t.Find("#kit-retorno").Input("0"));
+        NaFila(t, () => t.Find("[data-acao=salvar-kit]").Click());
+        Esperar(t, () => t.Markup.Contains("Dê um nome ao kit", StringComparison.Ordinal));
+        t.Markup.Should().Contain("O retorno vai de 1 a 365 dias");
+        NaFila(t, () => t.Find("#kit-nome").Input("Lombalgia"));
+        NaFila(t, () => t.Find("#kit-retorno").Input("15"));
+        NaFila(t, () => t.Find("[data-kit-texto]").Input("Dor lombar há ___ dias."));
+        NaFila(t, () => t.Find("[data-acao=salvar-kit]").Click());
+        Esperar(t, () => t.FindAll("[data-grupo-kits=meus] [data-kit]").Count == 3);
+    }
 }

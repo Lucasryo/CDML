@@ -26,6 +26,8 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IServicoDoClinico, ServicoDoClinico>();
         // As evoluções anteriores (dono, 22/11/2026): ver, comparar, imprimir, copiar a última e os modelos do médico.
         servicos.AddScoped<IServicoDasEvolucoes, ServicoDasEvolucoes>();
+        // Os kits por diagnóstico do médico (dono, 22/11/2026).
+        servicos.AddScoped<IServicoDosKits, ServicoDosKits>();
         servicos.AddScoped<IConsultasDoClinico, ConsultasDoClinico>();
         servicos.AddScoped<IServicoDaSala, ServicoDaSala>();
         servicos.TryAddSingleton<Portas.ICatalogoDeMedicamentos, Portas.CatalogoDeMedicamentosInicial>();

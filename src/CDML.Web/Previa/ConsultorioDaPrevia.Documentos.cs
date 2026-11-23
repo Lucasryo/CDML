@@ -19,6 +19,9 @@ public sealed partial class ConsultorioDaPrevia
 
     /// <summary>O nome do colega da prévia que compartilhou um modelo da evolução com a clínica (fictício).</summary>
     internal const string NomeDoColegaDaPrevia = "Dr. Caio Bittencourt";
+
+    /// <summary>O id do colega da prévia (dono dos modelos e kits compartilhados com a clínica).</summary>
+    internal static Guid ColegaIdDaPrevia => ColegaDaPrevia;
     private static readonly Guid ColegaDaPrevia = new("a3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
     private const string EspecialidadeDaPrevia = "Clínica geral";
 

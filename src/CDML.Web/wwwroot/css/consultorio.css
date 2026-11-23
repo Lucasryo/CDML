@@ -385,3 +385,12 @@
   .folha-evolucao:last-of-type { break-after: auto; page-break-after: auto; }
   .evolucoes-escolha { display: none; }
 }
+
+/* Os kits por diagnóstico (dono, 22/11/2026): a escolha do kit em filtros e a prévia das partes; a parte que fica de fora
+   esmaece (o texto continua legível). */
+.kit-escolha { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.kit-parte { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.kit-parte h3, .kit-parte p { margin: 0; }
+.kit-parte--fora { background: var(--cor-hover); color: var(--cor-texto-suave); }
+.kit-linha { min-width: 0; overflow-wrap: anywhere; }
+.compartilhar { align-items: center; }

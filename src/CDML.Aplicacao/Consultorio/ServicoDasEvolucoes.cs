@@ -145,8 +145,8 @@ public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual 
 
     public async Task<IReadOnlyList<ModeloDaEvolucaoNaTela>> ModelosAsync(CancellationToken ct = default)
     {
-        ExigirLeitura(PermissoesDoConsultorio.Atender);
-        if (await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) is not { } eu) return [];
+        // Quem não atende (a recepção) não tem modelo da evolução: lista vazia, sem erro.
+        if (!Usuario.Pode(PermissoesDoConsultorio.Atender) || await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) is not { } eu) return [];
         var linhas = await Dados.ListarAsync(
             from m in Dados.Ler<ModeloDeTexto>().Where(m => m.Ativo && m.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao && (m.ProfissionalId == eu.Id || m.Compartilhado))
             join p in Dados.Ler<ProfissionalDaClinica>() on m.ProfissionalId equals p.Id
