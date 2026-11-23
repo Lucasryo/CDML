@@ -99,18 +99,22 @@ for (const id of ids) {
 }
 fs.mkdirSync(SAIDA, { recursive: true });
 const pacote = await bundle({ entryPoint: path.join(aqui, 'src', 'index.ts'), publicDir: publico });
-// O vídeo do paciente (só o perfil "Paciente") não entra na aba da equipe: vai para um catálogo à parte, para o Chefe decidir
-// onde publicar.
+// Os vídeos do portal do paciente ficam na aba da EQUIPE, para a recepção mandar ao paciente (dono, 22/11/2026). Roteiro só
+// com o perfil "Paciente" entra no catalogo.json com os perfis da recepção, em "Agenda e recepção"; nunca há catálogo à parte.
 const ehDoPaciente = (roteiro) => (roteiro.perfis ?? []).length > 0 && roteiro.perfis.every((p) => p === 'Paciente');
+const FRASE_DO_PACIENTE = 'Para a recepção mandar ao paciente.';
+const paraAEquipe = (roteiro) => !ehDoPaciente(roteiro) ? roteiro : { ...roteiro, perfis: ['Recepção', 'Gerente', 'Master'], categoria: 'Agenda e recepção',
+  tema: roteiro.tema ?? 'Portal do paciente',
+  resumo: (roteiro.resumo ?? '').includes(FRASE_DO_PACIENTE) ? roteiro.resumo : `${(roteiro.resumo ?? '').trim()} ${FRASE_DO_PACIENTE}`.trim() };
 const lerCatalogo = (arq) => (fs.existsSync(arq) ? JSON.parse(fs.readFileSync(arq, 'utf8')) : []);
 
 for (const id of ids) {
   const pastaCap = path.join(RAIZ, 'capturas', id);
   const manifesto = JSON.parse(fs.readFileSync(path.join(pastaCap, 'manifesto.json'), 'utf8'));
-  const roteiro = roteiroDe(id);
+  const roteiro = paraAEquipe(roteiroDe(id));
   // No vídeo (abertura e barra da janela) vai o tema da tela ("Contas a pagar"); no catálogo e na capa, a categoria de tarefa.
   const dados = {
-    id, titulo: roteiro.titulo ?? id, resumo: roteiro.resumo ?? '', categoria: ehDoPaciente(roteiro) ? 'Portal do paciente' : roteiro.tema ?? roteiro.categoria ?? 'Treinamento', proximo: proximoDe(roteiro),
+    id, titulo: roteiro.titulo ?? id, resumo: roteiro.resumo ?? '', categoria: roteiro.tema ?? roteiro.categoria ?? 'Treinamento', proximo: proximoDe(roteiro),
     largura: manifesto.largura, altura: manifesto.altura, pasta: `capturas/${id}`, passos: manifesto.passos,
   };
   const inputProps = { dados };
@@ -124,8 +128,7 @@ for (const id of ids) {
   const { inicios, total } = linhaDoTempo(manifesto.passos);
   // Pôster: a capa própria (1280×720), não um quadro do vídeo.
   const categoria = roteiro.categoria ?? 'Primeiros passos';
-  const doPaciente = ehDoPaciente(roteiro);
-  const capa = { titulo: dados.titulo, categoria: doPaciente ? 'Portal do paciente' : categoria, perfil: doPaciente ? 'Paciente' : seloDoPerfil(roteiro), passos: manifesto.passos.length,
+  const capa = { titulo: dados.titulo, categoria, perfil: seloDoPerfil(roteiro), passos: manifesto.passos.length,
     duracao: duracaoLegivel(Math.round(total / FPS)), pasta: dados.pasta, largura: manifesto.largura, altura: manifesto.altura, ...passoDaCapa(manifesto, roteiro.capa) };
   const still = await selectComposition({ serveUrl: pacote, id: 'Capa', inputProps: { capa }, browserExecutable: NAVEGADOR });
   await renderStill({ composition: still, serveUrl: pacote, output: path.join(SAIDA, `${id}.jpg`), imageFormat: 'jpeg', jpegQuality: 82,
@@ -138,7 +141,7 @@ for (const id of ids) {
   const item = { id, titulo: dados.titulo, resumo: dados.resumo, perfis: roteiro.perfis ?? [], categoria, ordem: ordemNoCatalogo(roteiro),
     duracaoEmSegundos: Math.round(total / FPS), video: `${id}.mp4`, poster: `${id}.jpg`, legendas: `${id}.vtt` };
   if (id.startsWith('piloto')) { console.log(`[${id}] piloto: fora do catálogo`); continue; }
-  const catalogoArq = path.join(SAIDA, doPaciente ? 'catalogo-paciente.json' : 'catalogo.json');
+  const catalogoArq = path.join(SAIDA, 'catalogo.json');
   const catalogo = lerCatalogo(catalogoArq);
   const i = catalogo.findIndex((c) => c.id === id);
   if (i >= 0) catalogo[i] = item; else catalogo.push(item);
