@@ -50,7 +50,7 @@
                             @if (kit.Orientacoes is { } o) {<p class="t-12"><span class="suave">Orientações · </span>@o</p>}
                             @if (_alertas.Count > 0)
                             {
-                                <Aviso Tipo="erro" data-alerta-do-kit>Alergia registrada: @string.Join("; ", _alertas.Select(a => $"{a.Item} ({a.Alergia})")). A receita avisa de novo ao emitir.</Aviso>
+                                <Aviso Tipo="erro" data-alerta-do-kit>@RotulosDoClinico.FraseDoAlerta(_alertas)</Aviso>
                             }
                         </div>)
                     }
