@@ -149,7 +149,20 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         {
             var em = x.At?.FinalizadoEm ?? x.A.AtendidoEm ?? x.At?.IniciadoEm ?? x.A.ChegouEm ?? x.A.CriadoEm;
             var titulo = $"{Agendamento.Rotulo(x.A.Tipo)} com {x.Profissional}" + (x.At is { Finalizado: false } ? " · em aberto" : string.Empty);
-            itens.Add(new ItemDoHistorico(TipoNoHistorico.Atendimento, x.A.Id, x.At?.Id, em, titulo, prontuario ? Trecho(x.At?.Evolucao) : null, x.Profissional));
+            itens.Add(new ItemDoHistorico(TipoNoHistorico.Atendimento, x.A.Id, x.At?.Id, em, titulo, prontuario ? Trecho(x.At?.Evolucao) : null, x.Profissional,
+                x.At is { Finalizado: false }));
+        }
+
+        // As faltas (linha do tempo, 22/11/2026): administrativas, todos que veem o histórico veem.
+        var faltas = await Dados.ListarAsync(
+            from a in Dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.Situacao == SituacaoDoAgendamento.Faltou)
+            join p in Dados.Ler<ProfissionalDaClinica>() on a.ProfissionalId equals p.Id
+            select new { A = a, Profissional = p.Nome }, ct).ConfigureAwait(false);
+        foreach (var f in faltas)
+        {
+            var em = f.A.FaltaEm ?? new DateTimeOffset(f.A.Data.ToDateTime(f.A.Inicio), Agora.Offset);
+            itens.Add(new ItemDoHistorico(TipoNoHistorico.Falta, f.A.Id, null, em, $"Faltou: {Agendamento.Rotulo(f.A.Tipo)} com {f.Profissional}",
+                $"{f.A.Data.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)} às {f.A.Inicio.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)}", f.Profissional));
         }
 
         ResumoClinico? resumo = null;
@@ -384,6 +397,20 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
 
         // v8: os documentos novos (laudo, encaminhamento, termo, controle especial) e as fichas estruturadas.
         await ConsultasDosDocumentos.AcrescentarAoHistoricoAsync(Dados, pacienteId, itens, ct).ConfigureAwait(false);
+
+        // Linha do tempo (22/11/2026): o que a Sala de procedimentos registrou e as avaliações do mapa do corpo.
+        var sala = await Dados.ListarAsync(
+            from e in Dados.Ler<ExecucaoNaSala>()
+            join pr in Dados.Ler<ProcedimentoNoAtendimento>() on e.ProcedimentoId equals pr.Id
+            join at in Dados.Ler<AtendimentoClinico>().Where(a => a.PacienteId == pacienteId) on pr.AtendimentoId equals at.Id
+            select new { E = e, pr.Descricao, pr.AtendimentoId }, ct).ConfigureAwait(false);
+        itens.AddRange(sala.Select(x => new ItemDoHistorico(TipoNoHistorico.ProcedimentoNaSala, x.E.Id, x.AtendimentoId, x.E.RegistradaEm,
+            x.E.Desfecho == DesfechoNaSala.Feito ? $"Procedimento: {x.Descricao}" : $"Procedimento não realizado: {x.Descricao}",
+            Trecho(x.E.Observacao), x.E.RegistradaPorNome)));
+
+        var achados = await Dados.ListarAsync(Dados.Ler<AchadoPorRegiao>().Where(a => a.PacienteId == pacienteId), ct).ConfigureAwait(false);
+        itens.AddRange(achados.Select(a => new ItemDoHistorico(TipoNoHistorico.AvaliacaoNoMapa, a.Id, a.AtendimentoId, a.AlteradoEm ?? a.RegistradoEm,
+            $"Mapa do corpo: {RegioesDoCorpo.Achar(a.Regiao)?.Nome ?? a.Regiao}", Trecho(a.Achado), autor(a.RegistradoPorNome)!)));
     }
 
     private static AnexoNaTela ParaTela(AnexoDoPaciente a) =>

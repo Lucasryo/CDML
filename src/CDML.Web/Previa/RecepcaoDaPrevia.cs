@@ -226,6 +226,22 @@ public sealed partial class RecepcaoDaPrevia
             .Where(c => c.Id == pacienteId && c.Tipo == CDML.Dominio.Cadastros.TipoDeContraparte.Paciente).Select(c => c.Nome).FirstOrDefault();
     }
 
+    /// <summary>As faltas do paciente na agenda da prévia, como itens do histórico (linha do tempo, 22/11/2026).</summary>
+    internal IReadOnlyList<CDML.Aplicacao.Consultorio.ItemDoHistorico> FaltasDoPaciente(IServiceProvider sp, Guid pacienteId)
+    {
+        var (d, _, _) = Partes(sp);
+        var nomes = d.Ler<ProfissionalDaClinica>().ToDictionary(p => p.Id, p => p.Nome);
+        return d.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.Situacao == SituacaoDoAgendamento.Faltou).AsEnumerable()
+            .Select(a =>
+            {
+                var quem = nomes.GetValueOrDefault(a.ProfissionalId) ?? "profissional";
+                var em = a.FaltaEm ?? new DateTimeOffset(a.Data.ToDateTime(a.Inicio), TimeSpan.FromHours(-3));
+                return new CDML.Aplicacao.Consultorio.ItemDoHistorico(CDML.Aplicacao.Consultorio.TipoNoHistorico.Falta, a.Id, null, em,
+                    $"Faltou: {Agendamento.Rotulo(a.Tipo)} com {quem}",
+                    $"{a.Data.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)} às {a.Inicio.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)}", quem);
+            }).ToList();
+    }
+
     private (DadosEmMemoria, IUsuarioAtual, IRelogio) Partes(IServiceProvider sp)
     {
         var relogio = sp.GetRequiredService<IRelogio>();

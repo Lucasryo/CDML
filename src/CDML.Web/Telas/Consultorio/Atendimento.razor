@@ -195,6 +195,12 @@ else
         </aside>
 
         <div class="atendimento-principal pilha g-16">
+            @* O que mudou desde a última consulta (dono, 22/11/2026): no topo, curto; some quando não há nada. "Ver tudo" abre a linha do tempo. *@
+            @if (_oQueMudouLigado && _historico is { Prontuario: true } hist)
+            {
+                <CDML.Web.Telas.Consultorio.Clinico.OQueMudouNoAtendimento PacienteId="a.PacienteId" AtendimentoId="a.Id" Historico="hist" Id="at-oqm"
+                                                                       MostrarVerTudo="_linhaLigada" OnVerTudo="() => _linhaAberta = true" />
+            }
             <div class="cartao"><Trilha Estado="TrilhaDoAtendimento.De(a)" /></div>
 
             @* v8: a ficha estruturada (anamnese e evolução pelo modelo do profissional ou da especialidade). *@
@@ -402,6 +408,18 @@ else
     }
 }
 
+@* A linha do tempo no atendimento: pop-out GRANDE (sem painel lateral estreito), a mesma da ficha. *@
+@if (_a is { } pa && _linhaLigada)
+{
+    <Flutuante Aberto="_linhaAberta" OnFechar="() => _linhaAberta = false" Id="at-linha" Tipo="modal modal--acao modal--detalhe" Titulo="Linha do tempo"
+               Subtitulo="@pa.Paciente" Atributos="@(new Dictionary<string, object> { ["data-linha-no-atendimento"] = "" })">
+        <Miniatura><Icone Nome="relogio" /></Miniatura>
+        <ChildContent>
+            @if (_linhaAberta) {<CDML.Web.Telas.Consultorio.Clinico.LinhaDoTempoDoPaciente PacienteId="pa.PacienteId" Historico="_historico" Id="at-ldt" DetalheNoLugar="true" />}
+        </ChildContent>
+    </Flutuante>
+}
+
 <VisorDeArquivo Arquivo="_visto" OnFechar="() => _visto = null" />
 
 @code {
@@ -421,6 +439,7 @@ else
     private bool _mapaLigado = true;
     // Configuração › Recursos: "ditado-por-voz" e "calculadoras-clinicas", lidos junto com o mapa (uma leitura de cada vez).
     private bool _ditadoLigado = true, _calculadorasLigadas = true;
+    private bool _oQueMudouLigado = true, _linhaLigada = true, _linhaAberta;
 
     private static IReadOnlyList<Aba> AbasDoAtendimento(AtendimentoNaTela a) =>
         [new(AbaAtendimento, "Atendimento"), new(AbaMapa, "Mapa do corpo", a.ExameAtualPorRegiao.Count > 0 ? a.ExameAtualPorRegiao.Count : null), new(AbaEvolucoes, "Evoluções")];
@@ -652,6 +671,13 @@ else
                 _kitsLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.KitsPorDiagnostico);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recursos da evolução não lidos"); }
+            // O que mudou e a linha do tempo (22/11/2026): recursos que nascem ligados; desligados, a tela é a de sempre.
+            try
+            {
+                _oQueMudouLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.OQueMudou);
+                _linhaLigada = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LinhaDoTempo);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recursos do O que mudou e da linha do tempo não lidos"); }
             if (_a is { } a)
             {
                 // D023: na barra de cima do celular, o nome do paciente (não "Meu dia", a seção do menu).

@@ -1,0 +1,160 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Aplicacao.Recepcao
+@using CDML.Web.Telas.Consultorio
+@inject IConsultorioNaTela Consultorio
+@inject IConsultorioV8NaTela V8
+@inject IClinicoNaTela Clinico
+@inject IPendenciasNaTela Pendencias
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<OQueMudouNoAtendimento> Log
+@* "O que mudou desde a última consulta" (dono, 22/11/2026): um cartão curto no topo do atendimento, que SOME quando não há nada.
+   A regra é RegrasDoQueMudou (Aplicação): compara com o último atendimento finalizado, sem o de agora. Os dados são os que o
+   sistema já guarda (o histórico, os sinais no tempo, as alergias e os retornos devidos); o que não existe não aparece. A leitura do
+   histórico entra em "Quem leu o prontuário" (o próprio HistoricoAsync registra). "Ver tudo" abre a linha do tempo. *@
+
+@if (_mudou is { Vazio: false } m)
+{
+    <section class="cartao o-que-mudou" aria-labelledby="@($"{Id}-titulo")" data-o-que-mudou>
+        <header class="o-que-mudou__cab">
+            <div class="pilha g-4 cresce">
+                <h2 id="@($"{Id}-titulo")" class="cartao__titulo">O que mudou desde a última consulta</h2>
+                <p class="t-12 suave" data-desde>@Desde(m)</p>
+            </div>
+            @if (MostrarVerTudo && OnVerTudo.HasDelegate) {<Botao Tipo="texto" Compacto="true" Icone="direita" OnClick="OnVerTudo" data-acao="ver-tudo">Ver tudo</Botao>}
+        </header>
+        <dl class="o-que-mudou__lista">
+            @if (m.Medidas.Count > 0)
+            {
+                <dt>Medidas</dt>
+                <dd class="o-que-mudou__medidas" data-mudou="medidas">
+                    @foreach (var x in m.Medidas)
+                    {
+                        <span class="o-que-mudou__medida" data-medida="@x.Nome">
+                            <span class="suave">@x.Nome</span>
+                            <span class="num">@x.Antes → <strong>@x.Agora</strong></span>
+                            <span class="num o-que-mudou__dif" aria-label="@Seta(x.Sentido)">@SetaVisual(x.Sentido) @x.Diferenca</span>
+                        </span>
+                    }
+                </dd>
+            }
+            @if (m.AlergiasNovas.Count > 0)
+            {
+                <dt>Alergias novas</dt>
+                <dd data-mudou="alergias"><span class="cor-erro forte">@string.Join(" · ", m.AlergiasNovas)</span></dd>
+            }
+            @if (m.Receitados.Count > 0 || m.RemediosEmUso.Count > 0)
+            {
+                <dt>Remédios</dt>
+                <dd class="pilha g-4" data-mudou="remedios">
+                    @if (m.Receitados.Count > 0) {<span><span class="suave">Receitados: </span>@string.Join(" · ", m.Receitados)</span>}
+                    @if (m.RemediosEmUso.Count > 0)
+                    {
+                        <span><span class="suave">Em uso (atualizado @(m.RemediosAtualizadosEm is { } em ? Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(em).DateTime)) : null)@(m.RemediosAtualizadosPor is { } por ? $" por {por}" : null)): </span>@string.Join(" · ", m.RemediosEmUso)</span>
+                    }
+                </dd>
+            }
+            @if (m.ExamesEAnexos.Count > 0)
+            {
+                <dt>Exames e arquivos</dt>
+                <dd data-mudou="exames">@Lista(m.ExamesEAnexos)</dd>
+            }
+            @if (m.Documentos.Count > 0)
+            {
+                <dt>Documentos</dt>
+                <dd data-mudou="documentos">@Lista(m.Documentos)</dd>
+            }
+            @if (m.Retornos.Count > 0)
+            {
+                <dt>Retorno sem horário</dt>
+                <dd data-mudou="retornos">
+                    @foreach (var r in m.Retornos)
+                    {
+                        <span class="o-que-mudou__item">@r.ComQuem · prazo <span class="num">@Formato.Data(r.Prazo)</span>@if (r.Vencido) {<Selo Texto="Vencido" Tipo="erro" />}</span>
+                    }
+                </dd>
+            }
+            @if (m.Faltas.Count > 0)
+            {
+                <dt>Faltas</dt>
+                <dd data-mudou="faltas"><span class="cor-atencao forte num">@m.Faltas.Count</span> @(m.Faltas.Count == 1 ? "falta" : "faltas") desde então · @string.Join(" · ", m.Faltas.Select(f => f.Detalhe))</dd>
+            }
+        </dl>
+    </section>
+}
+else if (_falhou)
+{
+    @* Falha não some calada: o médico precisa saber que a comparação não foi lida. *@
+    <p class="t-12 suave" role="status" data-o-que-mudou-falhou>Não consegui comparar com a última consulta. O resto do atendimento segue normal.</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    /// <summary>O atendimento de agora (fica fora da comparação).</summary>
+    [Parameter] public Guid? AtendimentoId { get; set; }
+
+    /// <summary>O histórico já lido pela tela (evita ler e registrar a leitura duas vezes). Nulo: o cartão lê.</summary>
+    [Parameter] public HistoricoDoPaciente? Historico { get; set; }
+
+    [Parameter] public EventCallback OnVerTudo { get; set; }
+
+    /// <summary>Com o recurso "linha-do-tempo" desligado, o "Ver tudo" não aparece.</summary>
+    [Parameter] public bool MostrarVerTudo { get; set; } = true;
+
+    [Parameter] public string Id { get; set; } = "oqm";
+
+    private OQueMudou? _mudou;
+    private bool _falhou;
+    private (Guid, Guid?, HistoricoDoPaciente?)? _lido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == (PacienteId, AtendimentoId, Historico)) return;
+        _lido = (PacienteId, AtendimentoId, Historico);
+        _falhou = false;
+        try
+        {
+            // Uma leitura por vez (licoes.md: nada de leituras em paralelo no mesmo DbContext).
+            var historico = Historico ?? await Consultorio.HistoricoAsync(PacienteId);
+            if (historico is not { Prontuario: true })
+            {
+                _mudou = null;
+                return;
+            }
+
+            var sinais = await V8.SinaisNoTempoAsync(PacienteId);
+            var problemas = await Clinico.ProblemasAsync(PacienteId);
+            IReadOnlyList<RetornoNaTela> retornos = [];
+            try { retornos = await Pendencias.RetornosAsync(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Sem a lista de retornos (permissão ou falha), o resto do cartão segue; os retornos só não aparecem.
+                Log.LogInformation(ex, "O que mudou: retornos não lidos");
+            }
+
+            _mudou = RegrasDoQueMudou.Montar(historico, AtendimentoId, Relogio.Hoje, sinais, problemas, retornos);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "O que mudou: não lido para o paciente {Paciente}", PacienteId);
+            _mudou = null;
+            _falhou = true;
+        }
+    }
+
+    private static string Desde(OQueMudou m) =>
+        $"Última consulta {Formato.Data(m.UltimaConsulta)}, há {(m.DiasDesde == 1 ? "1 dia" : $"{m.DiasDesde} dias")}, com {m.ComQuem}";
+
+    private static string Seta(int sentido) => sentido switch { > 0 => "subiu", < 0 => "desceu", _ => "igual" };
+
+    private static string SetaVisual(int sentido) => sentido switch { > 0 => "↑", < 0 => "↓", _ => "=" };
+
+    private static RenderFragment Lista(IReadOnlyList<ItemDoHistorico> itens) => __builder =>
+    {
+        @foreach (var i in itens.Take(4))
+        {
+            <span class="o-que-mudou__item"><span class="num suave">@Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(i.Em).DateTime))</span> @i.Titulo</span>
+        }
+        @if (itens.Count > 4) {<span class="t-12 suave">e mais @(itens.Count - 4)</span>}
+    };
+}

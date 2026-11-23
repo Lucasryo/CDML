@@ -623,7 +623,7 @@ public sealed partial class ConsultorioDaPrevia
                 {
                     // Como no motor (ConsultasDoConsultorio): o item do atendimento leva o id do agendamento, quando veio da agenda.
                     itens.Add(new ItemDoHistorico(TipoNoHistorico.Atendimento, r.AgendamentoId == Guid.Empty ? r.Id : r.AgendamentoId, r.Id, quando, $"{r.Tipo} com {r.Profissional}",
-                        prontuario ? r.Evolucao.Queixa : null, r.Profissional));
+                        prontuario ? r.Evolucao.Queixa : null, r.Profissional, r.Situacao != SituacaoDoAtendimentoClinico.Finalizado));
                 }
 
                 if (!prontuario) continue;
@@ -638,7 +638,12 @@ public sealed partial class ConsultorioDaPrevia
                 itens.AddRange(r.Atestados.Select(a => new ItemDoHistorico(TipoNoHistorico.Atestado, a.Id, doAtendimento, a.EmitidoEm,
                     a.Dias == 1 ? "Atestado de 1 dia" : $"Atestado de {a.Dias} dias", a.Observacao, a.Profissional)));
                 itens.AddRange(r.Exames.Select(e => new ItemDoHistorico(TipoNoHistorico.PedidoDeExame, e.Id, doAtendimento, e.PedidoEm, $"Exame: {e.Exame}", e.Indicacao, e.Profissional)));
+                // Linha do tempo (22/11/2026): as avaliações do mapa do corpo, como no motor.
+                itens.AddRange(r.Achados.Values.Select(a => new ItemDoHistorico(TipoNoHistorico.AvaliacaoNoMapa, a.Id, r.Id, a.Em, $"Mapa do corpo: {a.Nome}", a.Achado, a.Autor)));
             }
+
+            // As faltas da agenda da prévia (administrativas, como no motor).
+            itens.AddRange(recepcao.FaltasDoPaciente(sp, pacienteId));
 
             if (prontuario)
             {

@@ -37,6 +37,8 @@ public static class CatalogoDeRecursos
     public const string MapaDoCorpo = "mapa-do-corpo";
     public const string DitadoPorVoz = "ditado-por-voz";
     public const string CalculadorasClinicas = "calculadoras-clinicas";
+    public const string OQueMudou = "o-que-mudou";
+    public const string LinhaDoTempo = "linha-do-tempo";
     public const string Crm = "crm";
     public const string CrmWhatsApp = "crm-whatsapp";
     public const string Treinamento = "treinamento";
@@ -115,6 +117,12 @@ public static class CatalogoDeRecursos
         new(CalculadorasClinicas, "Calculadoras clínicas",
             "No atendimento, IMC, dose por peso, clearance de creatinina, idade gestacional e superfície corporal, com o resultado inserido na evolução. Apoio ao cálculo: o profissional confere.",
             "Consultório", "Consultório › Atendimento › Calculadoras"),
+        new(OQueMudou, "O que mudou desde a última consulta",
+            "No topo do atendimento, o que aconteceu desde a última consulta: exames, documentos, remédios, alergias, medidas, retornos e faltas.",
+            "Consultório", "Consultório › Atendimento, no topo"),
+        new(LinhaDoTempo, "Linha do tempo do paciente",
+            "Um fio só com consultas, evoluções, documentos, arquivos, procedimentos, mapa do corpo e faltas, com filtros.",
+            "Consultório", "Consultório › Atendimento › Ver tudo e ficha do paciente › Linha do tempo"),
         new(RecepcaoDoDia, "Recepção do dia", "A fila e os atendimentos do dia na recepção.", "Recepção", "Recepção › Recepção do dia"),
         new(Agenda, "Agenda", "A agenda de marcação de consultas.", "Recepção", "Recepção › Agenda"),
         new(Orcamentos, "Orçamentos", "Orçamentos de particular para o paciente.", "Recepção", "Recepção › Orçamentos"),
