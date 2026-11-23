@@ -162,7 +162,7 @@ public sealed class EvolucoesTests(AmbienteDosRobos ambiente) : RoboBase(ambient
             if (await p.Locator("main [data-acao=copiar-ultima], main [data-campo-evolucao]").CountAsync() > 0) falhas.Add("A recepção vê controle de edição clínica");
             await ConferirAsync("recepcao-evolucoes");
             await p.Locator("main [data-acao=imprimir-evolucoes-da-ficha]").ClickAsync();
-            await Expect(p.Locator("main [data-escolha-evolucoes], main [data-recusa-evolucoes], main .estado-vazio").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(p.Locator("main [data-escolha-evolucoes], main [data-recusa-evolucoes], main [data-estado=vazio]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
             if (await p.Locator("main [data-acao=imprimir-evolucoes]:not([disabled])").CountAsync() > 0)
             {
                 await p.Locator("main [data-acao=imprimir-evolucoes]").ClickAsync();
