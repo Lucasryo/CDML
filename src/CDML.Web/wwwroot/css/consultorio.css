@@ -354,6 +354,11 @@
    de 1024 para cima; uma embaixo da outra no tablet e no celular). O texto inteiro, com quebras de linha; a de hoje em fundo
    suave, sem faixa lateral. A escolha do que imprimir e as folhas A4, uma evolução por folha. */
 .evolucoes-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8); flex-wrap: wrap; }
+/* Celular: Anterior e Próxima na mesma linha, a posição embaixo, no meio (quebrando, a "Próxima" caía sozinha numa linha). */
+@media (max-width: 767px) {
+  .evolucoes-nav { display: grid; grid-template-columns: auto auto; justify-content: space-between; row-gap: var(--esp-4); }
+  .evolucoes-nav [data-posicao] { grid-column: 1 / -1; grid-row: 2; text-align: center; }
+}
 .evolucoes-uma, .evolucoes-lado-a-lado { display: grid; gap: var(--esp-16); grid-template-columns: minmax(0, 1fr); }
 .evolucao-lida { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; padding: var(--esp-16);
   border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); }

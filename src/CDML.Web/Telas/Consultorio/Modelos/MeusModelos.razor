@@ -262,7 +262,8 @@ else
                 </Campo>
                 @if (t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao))
                 {
-                    <Interruptor Rotulo="Compartilhar com a clínica" Valor="t.Compartilhado" ValorChanged="v => t.Compartilhado = v" data-compartilhar />
+                    @* O nome à vista: só "Ligado" não dizia o que liga (o rótulo do interruptor é só para o leitor de tela). *@
+                    <div class="linha g-16 linha--quebra"><span class="t-14 forte" aria-hidden="true">Compartilhar com a clínica</span><Interruptor Rotulo="Compartilhar com a clínica" Valor="t.Compartilhado" ValorChanged="v => t.Compartilhado = v" data-compartilhar /></div>
                     <p class="t-12 suave">Compartilhado, os outros profissionais o veem em "Usar modelo", depois dos deles. Só você edita.</p>
                 }
                 <div class="linha g-8">
