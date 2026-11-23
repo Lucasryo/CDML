@@ -74,6 +74,20 @@ public class LinhaDoTempoTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void A_evolucao_pode_abrir_pelo_caminho_das_evolucoes_anteriores_e_as_ferramentas_ficam_ao_lado_dos_filtros()
+    {
+        VerComoProfissional();
+        Guid? aberta = null;
+        var t = RenderComponent<LinhaDoTempoDoPaciente>(p => p.Add(x => x.PacienteId, Paciente).Add(x => x.Historico, Historico(true)).Add(x => x.Id, "t")
+            .Add(x => x.OnAbrirEvolucao, (Guid id) => aberta = id)
+            .Add(x => x.Ferramentas, (RenderFragment)(b => { b.OpenElement(0, "button"); b.AddAttribute(1, "data-ferramenta", "ver-e-comparar"); b.CloseElement(); })));
+        t.FindAll("[data-filtros-linha] [data-ferramenta=ver-e-comparar]").Should().ContainSingle();
+        NaFila(t, () => t.FindAll("[data-item-linha=Atendimento] button")[0].Click());
+        aberta.Should().Be(Anterior, "a consulta abre no pop-out das evoluções anteriores, pelo AtendimentoId");
+        t.FindAll(".sobreposto [data-item-aberto]").Should().BeEmpty();
+    }
+
+    [Fact]
     public void O_cartao_some_sem_novidade_e_mostra_o_que_mudou()
     {
         VerComoProfissional();

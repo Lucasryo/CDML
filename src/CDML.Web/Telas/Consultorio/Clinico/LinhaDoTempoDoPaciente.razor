@@ -44,6 +44,8 @@
             }
             <MenuDeChip Filtro="true" Id="@($"{Id}-periodo")" Rotulo="Período" Opcoes="Periodos" Valor="@_periodo.ToString()" ValorChanged="TrocarPeriodo" />
             <span class="cresce"></span>
+            @* Encaixe para as ferramentas das evoluções (ramo da Clínica: "Ver e comparar" e "Imprimir evoluções"), sem duplicar a aba. *@
+            @Ferramentas
             <span class="t-12 suave num" data-contagem-linha>@(itens.Count == 1 ? "1 item" : $"{itens.Count} itens")</span>
         </div>
         @if (!h.Prontuario)
@@ -181,6 +183,15 @@
 
     [Parameter] public string Id { get; set; } = "ldt";
 
+    /// <summary>Ferramentas da tela ao lado dos filtros (na ficha: as das evoluções). Nulo: nada.</summary>
+    [Parameter] public RenderFragment? Ferramentas { get; set; }
+
+    /// <summary>
+    /// Abre a evolução (o AtendimentoId) por outro caminho, por exemplo o pop-out de evoluções anteriores. Sem ele, a linha do tempo
+    /// abre a consulta e a evolução no próprio pop-out grande.
+    /// </summary>
+    [Parameter] public EventCallback<Guid> OnAbrirEvolucao { get; set; }
+
     private HistoricoDoPaciente? _historico;
     private bool _carregando = true, _falhou, _lendoAtendimento, _falhouAtendimento;
     private GrupoDaLinhaDoTempo? _grupo;
@@ -256,6 +267,14 @@
 
     private async Task AbrirAsync(ItemDoHistorico i)
     {
+        // A evolução abre pelo mesmo caminho das evoluções anteriores (ramo da Clínica), quando a tela liga esse caminho.
+        if (OnAbrirEvolucao.HasDelegate && _historico is { Prontuario: true } && i.AtendimentoId is { } evolucao
+            && i.Tipo is TipoNoHistorico.Atendimento or TipoNoHistorico.Evolucao or TipoNoHistorico.Adendo or TipoNoHistorico.Ficha && !i.EmAberto)
+        {
+            await OnAbrirEvolucao.InvokeAsync(evolucao);
+            return;
+        }
+
         _focarItem = true;
         _aberto = i;
         _atendimento = null;
