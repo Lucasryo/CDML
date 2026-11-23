@@ -176,7 +176,21 @@ public class ImportacaoDaAmplimedTests
         relatorio.Should().Contain("o arquivo não veio no zip");
 
         // 9. Financeiro e o que ficou de fora: só no relatório.
-        relatorio.Should().Contain("faturamentoentrada: 2 linha(s)").And.Contain("eventos_excluidos (1)").And.Contain("pacsimg (1)");
+        relatorio.Should().Contain("faturamentoentrada: 2 linha(s)").And.Contain("eventos_excluidos (1)").And.Contain("pacsimg: 1 imagem(ns) apagada(s)");
+
+        // Imagens do prontuário (pacsimg): a achada (sem a query do endereço), a BMP como veio, a DICOM genérica; a que falta e a apagada ficam fora.
+        var img = await banco.Set<AnexoDoPaciente>().AsNoTracking().SingleAsync(x => x.Id == o["pacsimg/1"]);
+        (img.Tipo, img.TipoDeConteudo, img.Descricao, img.NomeOriginal, img.AtendimentoId, img.DataDoDocumento)
+            .Should().Be((TipoDeAnexo.Imagem, "image/jpeg", "Lesão fictícia no braço", "img-1.jpeg", (Guid?)null, new DateOnly(2025, 3, 10)));
+        img.EnviadoPorNome.Should().Be("Dra. Alfa Fictícia (Amplimed)");
+        var bmp = await banco.Set<AnexoDoPaciente>().AsNoTracking().SingleAsync(x => x.Id == o["pacsimg/3"]);
+        (bmp.Tipo, bmp.TipoDeConteudo, bmp.Descricao).Should().Be((TipoDeAnexo.Imagem, "image/bmp", "Imagem do prontuário (Amplimed)"));
+        (await banco.Set<AnexoDoPaciente>().AsNoTracking().SingleAsync(x => x.Id == o["pacsimg/4"])).Should()
+            .Match<AnexoDoPaciente>(x => x.Tipo == TipoDeAnexo.Outro && x.TipoDeConteudo == "application/dicom");
+        o.Should().NotContainKey("pacsimg/2").And.NotContainKey("pacsimg/5");
+        relatorio.Should().Contain("**pacsimg** · o arquivo não veio no zip · 1 · ids: 2").And.Contain("DICOM: entrou como anexo genérico");
+        Directory.EnumerateFiles(t.Arquivos, "*", SearchOption.AllDirectories).Count(f => !Path.GetFileName(f).StartsWith('.')).Should().Be(5,
+            "o PDF, a foto do cadastro e as três imagens; a miniatura de lá não é guardada");
         (await banco.Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == ImportadorDaAmplimed.AcaoDaTrilha)).Should().Be(2, "trilha no início e no fim");
         foreach (var p in Pessoais)
         {
@@ -246,6 +260,11 @@ public class ImportacaoDaAmplimedTests
             Directory.CreateDirectory(Arquivos);
             File.WriteAllText(Path.Combine(Midia, "amplimedfilespron", "doc-1.pdf"), "%PDF-1.4 documento fictício");
             File.WriteAllBytes(Path.Combine(Midia, "amplimedfotospac", "foto-1.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3]);
+            var pron = Directory.CreateDirectory(Path.Combine(Midia, "amplimedfotospron")).FullName;
+            File.WriteAllBytes(Path.Combine(pron, "img-1.jpeg"), [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+            File.WriteAllBytes(Path.Combine(pron, "thumb-1.jpeg"), [0xFF, 0xD8, 0xFF, 0xE0, 9]);
+            File.WriteAllBytes(Path.Combine(pron, "img-3.bmp"), [0x42, 0x4D, 4, 5, 6]);
+            File.WriteAllBytes(Path.Combine(pron, "img-4.dcm"), [0, 0, 0, 0, 0x44, 0x49, 0x43, 0x4D, 7]);
         }
 
         public string Midia => Path.Combine(_raiz, "midia");
