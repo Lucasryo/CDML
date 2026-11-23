@@ -36,7 +36,11 @@ public sealed class LinhaDoTempoTests(AmbienteDosRobos ambiente) : RoboBase(ambi
                 {
                     var dir = Path.Combine(pasta, largura.ToString(System.Globalization.CultureInfo.InvariantCulture));
                     Directory.CreateDirectory(dir);
-                    await p.ScreenshotAsync(new() { Path = Path.Combine(dir, $"{string.Concat(onde.Where(char.IsLetterOrDigit))}.png"), FullPage = true });
+                    // Do tamanho da TELA, sem avisos de passos anteriores, com o cartão "O que mudou" na vista (QA de Design, 23/11/2026).
+                    await p.EvaluateAsync("() => document.querySelectorAll('[data-pilha-de-avisos] .notificacao button').forEach(b => { if (b.textContent.trim() === 'Fechar') b.click(); })");
+                    if (onde == "atendimento o que mudou") await p.EvaluateAsync("() => { const c = document.querySelector('[data-o-que-mudou]'); if (c) { c.scrollIntoView({ block: 'start' }); window.scrollBy(0, -96); } }");
+                    await p.WaitForTimeoutAsync(300);
+                    await p.ScreenshotAsync(new() { Path = Path.Combine(dir, $"{string.Concat(onde.Where(char.IsLetterOrDigit))}.png"), FullPage = false });
                 }
 
                 var problemas = new List<string>(await TelaCortada.EspremidoPorDentroAsync(p));
