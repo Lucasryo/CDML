@@ -60,6 +60,8 @@
 .grade-agenda__vaga, .grade-agenda__bloco { position: absolute; top: calc(var(--topo) * var(--faixa)); height: calc(var(--altura) * var(--faixa));
   padding: var(--traco-1) var(--esp-4); }
 .grade-agenda__vaga { left: 0; right: 0; z-index: 1; }
+/* Abaixo de 1024 (toque): o livre de 30 min ocupa a faixa inteira, 48 px, sem o respiro de 1 px em cima e embaixo (D010). */
+@media (max-width: 1023px) { .grade-agenda__vaga { padding-block: 0; } }
 .grade-agenda__bloco { z-index: 1; left: calc(var(--raia, 0) * 100% / var(--raias, 1)); width: calc(100% / var(--raias, 1)); }
 .grade-agenda__bloco:has([aria-expanded="true"]), .grade-agenda__vaga:has([aria-expanded="true"]) { z-index: 5; }
 
