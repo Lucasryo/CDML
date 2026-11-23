@@ -1,0 +1,158 @@
+@using CDML.Aplicacao.Consultorio
+@inject IEvolucoesNaTela Servico
+@inject ILogger<EvolucoesAnteriores> Log
+@* As evoluções anteriores do paciente num pop-out GRANDE (dono, 22/11/2026): o texto inteiro, a data, o profissional, o modelo e
+   os campos; anterior/próxima; e, no atendimento, "Comparar com a de hoje" põe a anterior LADO A LADO com o que está sendo
+   escrito (no tablet e no celular, uma embaixo da outra). Imprimir esta, as marcadas ou todas vai para a folha A4. Só lê: cada
+   abertura fica em "Quem leu o prontuário" (no motor). *@
+
+<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="evolucoes-anteriores" Tipo="modal modal--detalhe evolucoes-popout" Titulo="Evoluções anteriores"
+           Subtitulo="@(_lista is { } l0 ? $"{l0.Paciente} · {Formato.Quantos(l0.Itens.Count, "evolução", "evoluções")}" : null)" data-evolucoes-anteriores>
+    <Miniatura><Icone Nome="arquivo" /></Miniatura>
+    <ChildContent>
+        @if (_falhou)
+        {
+            <FalhaAoCarregar Titulo="Não consegui ler as evoluções" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+        }
+        else if (_recusa is { } rec)
+        {
+            <Aviso Tipo="erro" data-recusa-evolucoes>@rec</Aviso>
+        }
+        else if (_lista is null)
+        {
+            <p class="so-leitor" role="status">Lendo as evoluções…</p>
+            <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+        }
+        else if (_lista.Itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma evolução anterior" Texto="A evolução aparece aqui quando o atendimento é finalizado." />
+        }
+        else
+        {
+            var atual = _lista.Itens[_indice];
+            <nav class="evolucoes-nav" aria-label="Navegar pelas evoluções">
+                <Botao Tipo="texto" Compacto="true" Icone="esquerda" OnClick="() => Ir(_indice + 1)" Desabilitado="@(_indice >= _lista.Itens.Count - 1)" data-acao="evolucao-anterior">Anterior</Botao>
+                <span class="t-12 suave num" data-posicao>@(_indice + 1) de @_lista.Itens.Count · da mais nova para a mais antiga</span>
+                <Botao Tipo="texto" Compacto="true" OnClick="() => Ir(_indice - 1)" Desabilitado="@(_indice == 0)" data-acao="evolucao-proxima">Próxima <Icone Nome="direita" /></Botao>
+            </nav>
+            <div class="@(_comparando && TextoDeHoje is not null ? "evolucoes-lado-a-lado" : "evolucoes-uma")" data-comparando="@(_comparando ? "sim" : null)">
+                <section class="evolucao-lida" aria-labelledby="ea-anterior" data-evolucao-anterior="@atual.AtendimentoId">
+                    <header class="pilha g-4">
+                        <h3 id="ea-anterior" class="forte num">@Formato.DataHora(atual.Em)</h3>
+                        <p class="t-12 suave">@atual.Tipo · @atual.Profissional@(atual.Minha ? " (você)" : null)@(atual.Modelo is { } m ? $" · modelo {m}" : null)</p>
+                    </header>
+                    @if (atual.Queixa is { Length: > 0 } q) {<p><span class="t-12 suave">Queixa · </span>@q</p>}
+                    @if (atual.Sinais is { Length: > 0 } s) {<p class="t-12 suave num">@s</p>}
+                    <p class="evolucao-lida__texto" data-texto-anterior>@(atual.Texto ?? "Sem evolução escrita.")</p>
+                    @if (atual.Campos.Count > 0)
+                    {
+                        <dl class="dados dados--compactos" data-campos-anteriores>
+                            @foreach (var c in atual.Campos) {<dt>@c.Rotulo</dt><dd>@c.Valor@(c.Unidade is null ? null : $" {c.Unidade}")</dd>}
+                        </dl>
+                    }
+                    @foreach (var ad in atual.Adendos)
+                    {
+                        <div class="atendimento-adendo"><span class="t-12 suave">Adendo · @Formato.DataHora(ad.Em) · @ad.Autor</span><p>@ad.Texto</p></div>
+                    }
+                    <label class="evolucoes-marcar t-12">
+                        <input type="checkbox" checked="@_marcadas.Contains(atual.AtendimentoId)" @onchange="e => Marcar(atual.AtendimentoId, e.Value is true)" data-marcar-para-imprimir />
+                        Marcar para imprimir
+                    </label>
+                </section>
+                @if (_comparando && TextoDeHoje is not null)
+                {
+                    <section class="evolucao-lida evolucao-lida--hoje" aria-labelledby="ea-hoje" data-evolucao-de-hoje>
+                        <header class="pilha g-4">
+                            <h3 id="ea-hoje" class="forte">Hoje</h3>
+                            <p class="t-12 suave">O que está escrito agora, ainda editável no atendimento.</p>
+                        </header>
+                        <p class="evolucao-lida__texto">@(string.IsNullOrWhiteSpace(TextoDeHoje) ? "Nada escrito ainda." : TextoDeHoje)</p>
+                    </section>
+                }
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_lista is { Itens.Count: > 0 } l)
+        {
+            var atual = l.Itens[_indice];
+            <Botao Tipo="texto" Icone="arquivo" Href="@Imprimir([atual.AtendimentoId])" target="_blank" data-acao="imprimir-esta">Imprimir esta</Botao>
+            @if (_marcadas.Count > 0) {<Botao Tipo="texto" Href="@Imprimir(_marcadas)" target="_blank" data-acao="imprimir-marcadas">@($"Imprimir as marcadas ({_marcadas.Count})")</Botao>}
+            <Botao Tipo="texto" Href="@Imprimir([])" target="_blank" data-acao="imprimir-todas">Imprimir todas</Botao>
+            @if (TextoDeHoje is not null)
+            {
+                <Botao Tipo="principal" Icone="ajustes" OnClick="() => _comparando = !_comparando" aria-pressed="@(_comparando ? "true" : "false")" data-acao="comparar">@(_comparando ? "Ver só a anterior" : "Comparar com a de hoje")</Botao>
+            }
+        }
+        else
+        {
+            <Botao OnClick="FecharAsync">Fechar</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    /// <summary>No atendimento: o texto de hoje, para comparar lado a lado. Nulo fora do atendimento (ficha, recepção).</summary>
+    [Parameter] public string? TextoDeHoje { get; set; }
+
+    /// <summary>Abrir já nesta evolução (a linha clicada na ficha).</summary>
+    [Parameter] public Guid? Inicial { get; set; }
+
+    private EvolucoesDoPaciente? _lista;
+    private string? _recusa;
+    private bool _falhou, _comparando, _lido;
+    private int _indice;
+    private readonly HashSet<Guid> _marcadas = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Aberto && !_lido) await CarregarAsync();
+        if (Aberto && Inicial is { } id && _lista?.Itens.ToList().FindIndex(e => e.AtendimentoId == id) is >= 0 and var i) _indice = i;
+        if (!Aberto) _lido = false;
+    }
+
+    private async Task CarregarAsync()
+    {
+        _falhou = false;
+        _lido = true;
+        try
+        {
+            var r = await Servico.DoPacienteAsync(PacienteId);
+            _lista = r.Resultado.Ok ? r.Evolucoes : null;
+            _recusa = r.Resultado.Ok ? null : r.Resultado.FraseSemCampo;
+            _indice = 0;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Evoluções anteriores não lidas");
+            _falhou = true;
+        }
+    }
+
+    private void Ir(int i)
+    {
+        if (_lista is { } l && i >= 0 && i < l.Itens.Count) _indice = i;
+    }
+
+    private void Marcar(Guid id, bool marcado)
+    {
+        if (marcado) _marcadas.Add(id); else _marcadas.Remove(id);
+    }
+
+    private string Imprimir(IEnumerable<Guid> ids) =>
+        ids.Any() ? $"pacientes/{PacienteId}/evolucoes/imprimir?ids={string.Join(',', ids)}" : $"pacientes/{PacienteId}/evolucoes/imprimir";
+
+    private async Task FecharAsync()
+    {
+        _comparando = false;
+        _lista = null;
+        _marcadas.Clear();
+        await OnFechar.InvokeAsync();
+    }
+}

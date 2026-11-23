@@ -1,0 +1,82 @@
+@using CDML.Aplicacao.Consultorio
+@inject IEvolucoesNaTela Servico
+@inject ILogger<EvolucoesDaFicha> Log
+@* A aba Evoluções da ficha para quem tem "Ver e imprimir evoluções" e não é profissional (a recepção; dono, 22/11/2026, ciente
+   do sigilo): a lista das evoluções finalizadas, a evolução inteira no pop-out grande e a impressão em A4. Só ler e imprimir:
+   nada se edita. Cada abertura e impressão fica em "Quem leu o prontuário" (no motor). *@
+
+<div class="linha g-8 linha--quebra evolucoes-ficha__acoes">
+    <p class="t-12 suave cresce">Só leitura. Cada abertura e impressão fica registrada em Quem leu o prontuário.</p>
+    <Botao Tipo="principal" Icone="arquivo" Href="@($"pacientes/{PacienteId}/evolucoes/imprimir")" data-acao="imprimir-evolucoes-da-ficha">Imprimir evoluções</Botao>
+</div>
+@if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Não consegui ler as evoluções" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_recusa is { } rec)
+{
+    <Aviso Tipo="erro" data-recusa-evolucoes>@rec</Aviso>
+}
+else if (_lista is null)
+{
+    <p class="so-leitor" role="status">Lendo as evoluções…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_lista.Itens.Count == 0)
+{
+    <EstadoVazio Titulo="Nenhuma evolução" Texto="A evolução aparece aqui quando o atendimento é finalizado." />
+}
+else
+{
+    <ul class="ficha-lista cartao" aria-label="Evoluções do paciente" data-evolucoes-da-ficha>
+        @foreach (var e in _lista.Itens)
+        {
+            <li class="ficha-lista__item">
+                <button type="button" class="ficha-lista__linha evolucoes-ficha__linha" @onclick="() => Abrir(e.AtendimentoId)" data-evolucao="@e.AtendimentoId">
+                    <span class="pilha g-4 evolucoes-ficha__texto">
+                        <span><span class="num forte">@Formato.DataHora(e.Em)</span> · @e.Tipo · @e.Profissional</span>
+                        <span class="t-12 suave">@Trecho(e.Texto)</span>
+                    </span>
+                </button>
+            </li>
+        }
+    </ul>
+}
+
+<EvolucoesAnteriores Aberto="_aberta is not null" OnFechar="() => _aberta = null" PacienteId="PacienteId" Inicial="_aberta" />
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    private EvolucoesDoPaciente? _lista;
+    private string? _recusa;
+    private bool _falhou;
+    private Guid? _aberta;
+
+    protected override Task OnParametersSetAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _falhou = false;
+        try
+        {
+            var r = await Servico.DoPacienteAsync(PacienteId);
+            _lista = r.Resultado.Ok ? r.Evolucoes : null;
+            _recusa = r.Resultado.Ok ? null : r.Resultado.FraseSemCampo;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Ficha: evoluções não lidas");
+            _falhou = true;
+        }
+    }
+
+    private void Abrir(Guid id) => _aberta = id;
+
+    private static string? Trecho(string? t)
+    {
+        if (string.IsNullOrWhiteSpace(t)) return "Sem evolução escrita.";
+        var linha = t.ReplaceLineEndings(" ").Trim();
+        return linha.Length <= 120 ? linha : string.Concat(linha.AsSpan(0, 119), "…");
+    }
+}

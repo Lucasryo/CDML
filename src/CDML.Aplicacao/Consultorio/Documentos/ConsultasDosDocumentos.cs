@@ -149,7 +149,7 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
                 m.Campos.OrderBy(c => c.Ordem).Select(c => new CampoNaTela(c.Rotulo, c.Tipo, c.Unidade)).ToList()))
             .ToList();
         var textos = (await Dados.ListarAsync(Dados.Ler<ModeloDeTexto>().Where(m => m.ProfissionalId == eu && m.Ativo).OrderBy(m => m.Tipo).ThenBy(m => m.Nome), ct).ConfigureAwait(false))
-            .Select(m => new ModeloDeTextoNaTela(m.Id, m.Tipo, m.Nome, m.Texto)).ToList();
+            .Select(m => new ModeloDeTextoNaTela(m.Id, m.Tipo, m.Nome, m.Texto, m.Compartilhado)).ToList();
         var cids = (await Dados.ListarAsync(Dados.Ler<CidFavorito>().Where(c => c.ProfissionalId == eu).OrderBy(c => c.Cid), ct).ConfigureAwait(false))
             .Select(c => new CidFavoritoNaTela(c.Id, c.Cid, c.Descricao)).ToList();
         return (modelos, textos, cids);

@@ -161,6 +161,9 @@ else
 
     private bool _crmLigado;
 
+    /// <summary>A aba Evoluções › "Ver e comparar": o pop-out grande das evoluções anteriores.</summary>
+    private bool _verEvolucoes;
+
     private bool CrmNaFicha => _crmLigado && Usuario.Pode(CDML.Aplicacao.Crm.PermissoesDoCrm.Ver);
 
     protected override async Task OnInitializedAsync()
@@ -348,9 +351,22 @@ else
     {
         if (!Prontuario)
         {
+            // Dono, 22/11/2026: com "Ver e imprimir evoluções" (a recepção), a aba mostra as evoluções para ler e imprimir.
+            if (Usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes))
+            {
+                <CDML.Web.Telas.Consultorio.Evolucoes.EvolucoesDaFicha PacienteId="Id" />
+                return;
+            }
+
             <EstadoVazio Titulo="Restrito ao profissional" Texto="Evolução, receita e atestado são do prontuário: só o profissional de saúde ligado a um usuário lê." />
             return;
         }
+
+        <div class="linha g-8 linha--quebra evolucoes-ficha__acoes">
+            <Botao Tipo="texto" Icone="arquivo" OnClick="() => _verEvolucoes = true" data-acao="ver-evolucoes">Ver e comparar</Botao>
+            <Botao Tipo="texto" Icone="arquivo" Href="@($"pacientes/{Id}/evolucoes/imprimir")" data-acao="imprimir-evolucoes-da-ficha">Imprimir evoluções</Botao>
+        </div>
+        <CDML.Web.Telas.Consultorio.Evolucoes.EvolucoesAnteriores Aberto="_verEvolucoes" OnFechar="() => _verEvolucoes = false" PacienteId="Id" />
 
         var clinicos = _historico!.Itens.Where(i => i.Tipo is not TipoNoHistorico.Atendimento and not TipoNoHistorico.Anexo).ToList();
         var profissionais = clinicos.Select(i => i.Autor).Distinct().OrderBy(n => n).ToList();

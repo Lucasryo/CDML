@@ -6,6 +6,7 @@
 @using CDML.Web.Telas.Consultorio.Documentos
 @using CDML.Web.Telas.Consultorio.Modelos
 @using CDML.Web.Telas.Consultorio.Clinico
+@using CDML.Web.Telas.Consultorio.Evolucoes
 @implements IDisposable
 @inject IConsultorioNaTela Servico
 @inject IDocumentosNaTela Documentos
@@ -16,6 +17,7 @@
 @inject CDML.Web.Moldura.TituloDaTela TituloDaTela
 @inject ILogger<Atendimento> Log
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject CDML.Web.Telas.Consultorio.Evolucoes.IEvolucoesNaTela Evolucoes
 @* O atendimento (v7 §c): faixa fixa do paciente (alergia em coral, o tempo, Finalizar), à esquerda o que importa do histórico e,
    à direita, este atendimento com a Trilha viva: evolução (salva sozinha a cada pausa), receita com modelos, atestado e
    declaração, pedido de exame e arquivos. Finalizar é a única ação principal e não tem volta: a evolução fica imutável (a
@@ -194,10 +196,34 @@ else
             <div class="cartao"><Trilha Estado="TrilhaDoAtendimento.De(a)" /></div>
 
             @* v8: a ficha estruturada (anamnese e evolução pelo modelo do profissional ou da especialidade). *@
-            <FichasDoAtendimento AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" AoSalvar="CarregarExtrasAsync" />
+            <FichasDoAtendimento @ref="_fichas" AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" AoSalvar="CarregarExtrasAsync" Revisao="_revisaoDaFicha" />
 
             <section class="cartao pilha g-16" aria-labelledby="at-evolucao" data-evolucao>
                 <h2 id="at-evolucao" class="cartao__titulo">Evolução</h2>
+                @* Dono, 22/11/2026: as evoluções anteriores (ver, comparar, imprimir), copiar a última e os modelos do médico. *@
+                <div class="linha linha--quebra g-8" data-ferramentas-da-evolucao>
+                    <Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="() => _anteriores = true" data-acao="evolucoes-anteriores">Evoluções anteriores</Botao>
+                    @if (a.PodeEditar && _copiarLigado)
+                    {
+                        <Botao Tipo="texto" Compacto="true" Icone="relogio" OnClick="CopiarUltimaAsync" RotuloAoGravar="Copiando…" data-acao="copiar-ultima">Copiar a última evolução</Botao>
+                    }
+                    @if (a.PodeEditar && _kitsLigado)
+                    {
+                        <Botao Tipo="texto" Compacto="true" Icone="lote" OnClick="() => _aplicandoKit = true" data-acao="aplicar-kit">Aplicar kit</Botao>
+                    }
+                    @if (a.PodeEditar && _modelosLigado && OpcoesDeModelo() is { Count: > 0 } opcoes)
+                    {
+                        <span data-usar-modelo><CampoEscolha ComoAcao="true" IconeDaAcao="arquivo" Rotulo="Modelos da evolução" Id="at-modelo-evolucao" Escolha="Usar modelo"
+                                      Procurar="Nome do modelo" Opcoes="opcoes" ValorChanged="UsarModeloAsync" /></span>
+                    }
+                </div>
+                @if (_avisoDaCopia is { } avisoCopia) {<p class="t-12 suave" role="status" data-aviso-da-copia>@avisoCopia</p>}
+                @if (a.PodeEditar && _kitsLigado)
+                {
+                    <AplicarKit Aberto="_aplicandoKit" OnFechar="() => _aplicandoKit = false" PacienteId="a.PacienteId" CidSugerido="@_ev.Cid" OnAplicar="AplicarKitAsync" />
+                }
+                <EvolucoesAnteriores Aberto="_anteriores" OnFechar="() => _anteriores = false" PacienteId="a.PacienteId"
+                                     TextoDeHoje="@(a.PodeEditar ? (_ev.Texto ?? string.Empty) : a.Evolucao ?? string.Empty)" />
                 @if (a.PodeEditar)
                 {
                     <CampoTexto Rotulo="Queixa principal" Id="at-queixa" Valor="@_ev.Queixa" ValorChanged="v => Mudou(() => _ev.Queixa = v)" Opcional="true" Erro="@_rEvolucao?.Erro("Queixa")" />
@@ -338,7 +364,7 @@ else
             </section>
 
             <ProcedimentosDoAtendimento Atendimento="a" />
-            <RetornoDoAtendimento Atendimento="a" />
+            <RetornoDoAtendimento Atendimento="a" DiasSugeridos="_retornoDoKit" />
             @* v8: laudo, encaminhamento, termo de consentimento e receita de controle especial. *@
             <DocumentosDoAtendimento AtendimentoId="a.Id" Paciente="@a.Paciente" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
 
@@ -475,6 +501,123 @@ else
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
+    // ───────── As evoluções anteriores, copiar a última e os modelos do médico (dono, 22/11/2026). ─────────
+    private FichasDoAtendimento? _fichas;
+    private int _revisaoDaFicha;
+    private bool _anteriores, _copiarLigado = true, _modelosLigado = true, _kitsLigado = true, _aplicandoKit;
+    private int? _retornoDoKit;
+
+    [Inject] private IKitsNaTela Kits { get; set; } = default!;
+
+    /// <summary>
+    /// Aplicar kit (dono, 22/11/2026): só preenche rascunhos, tudo editável. O texto do kit vai DEPOIS do que já foi escrito (nada se
+    /// perde); a receita e as orientações entram no formulário da receita (a alergia avisa ao emitir); os exames, no pedido de exame;
+    /// o retorno, no "Em quantos dias". Nada é emitido nem assinado; a aplicação fica na trilha.
+    /// </summary>
+    private async Task AplicarKitAsync((CDML.Aplicacao.Consultorio.KitNaTela Kit, CDML.Aplicacao.Consultorio.PartesDoKit Partes) escolha)
+    {
+        var (k, partes) = escolha;
+        var r = await Kits.RegistrarAplicacaoAsync(Id, k.Id, partes);
+        if (!r.Ok)
+        {
+            Notificacoes.Erro(r.FraseSemCampo);
+            return;
+        }
+
+        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Evolucao) && k.TextoDaEvolucao is { } texto)
+        {
+            Mudou(() => _ev.Texto = string.IsNullOrWhiteSpace(_ev.Texto) ? texto : $"{_ev.Texto.TrimEnd()}\n{texto}");
+        }
+
+        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Receita))
+        {
+            _itens = string.Join('\n', new[] { _itens?.TrimEnd() }.Where(x => !string.IsNullOrEmpty(x)).Concat(k.ItensDaReceita));
+            if (k.Orientacoes is { } o) _orientacoes = string.IsNullOrWhiteSpace(_orientacoes) ? o : $"{_orientacoes.TrimEnd()} {o}";
+            _itensMudou = true;
+            _alertas = [];
+        }
+
+        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Exames) && k.Exames.Count > 0)
+        {
+            var exames = string.Join("; ", k.Exames);
+            _exame = string.IsNullOrWhiteSpace(_exame) ? exames : $"{_exame.TrimEnd()}; {exames}";
+            _indicacao ??= k.Cids.Count > 0 ? $"{k.Nome} ({string.Join(", ", k.Cids)})" : k.Nome;
+        }
+
+        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Retorno) && k.RetornoEmDias is { } dias) _retornoDoKit = dias;
+        _aplicandoKit = false;
+        Notificacoes.Sucesso($"Kit \"{k.Nome}\" aplicado como rascunho: confira e ajuste. Nada foi emitido.");
+    }
+    private string? _avisoDaCopia;
+    private IReadOnlyList<CDML.Aplicacao.Consultorio.ModeloDaEvolucaoNaTela> _modelosDaEvolucao = [];
+
+    /// <summary>"Usar modelo": os do médico, depois os compartilhados com a clínica, depois os modelos de ficha da especialidade.</summary>
+    private List<OpcaoDeEscolha> OpcoesDeModelo()
+    {
+        var lista = _modelosDaEvolucao.Select(m => new OpcaoDeEscolha($"texto:{m.Id}", m.Nome, Apoio: Resumo(m.Texto),
+            Selo: m.Meu ? null : m.Autor, Grupo: m.Meu ? "Seus modelos" : "Da clínica")).ToList();
+        lista.AddRange((_extras?.ModelosDe(UsoDoModeloDeFicha.Evolucao) ?? []).Select(m => new OpcaoDeEscolha($"ficha:{m.Id}", m.Nome,
+            Apoio: string.Join(", ", m.Campos.Take(4).Select(c => c.Rotulo)), Grupo: "Da especialidade")));
+        return lista;
+    }
+
+    private async Task UsarModeloAsync(string? valor)
+    {
+        var partes = (valor ?? string.Empty).Split(':', 2);
+        if (partes.Length != 2 || !Guid.TryParse(partes[1], out var id)) return;
+        if (partes[0] == "ficha")
+        {
+            _fichas?.UsarModelo(id);
+            return;
+        }
+
+        if (_modelosDaEvolucao.FirstOrDefault(m => m.Id == id) is not { } modelo) return;
+        if (!string.IsNullOrWhiteSpace(_ev.Texto)
+            && !await Dialogos.ConfirmarAsync($"Usar o modelo \"{modelo.Nome}\"?", "O texto que você já escreveu hoje dá lugar ao do modelo. Tudo continua editável.", "Usar o modelo")) return;
+        Mudou(() => _ev.Texto = modelo.Texto);
+        Notificacoes.Sucesso($"Modelo \"{modelo.Nome}\" no texto: complete os campos.");
+    }
+
+    /// <summary>
+    /// Copiar a última evolução (dono, 22/11/2026): o texto da última evolução FINALIZADA do paciente (do mesmo profissional, senão
+    /// de qualquer um, com o aviso de quem) e os campos do modelo, se tiver. Com texto já escrito, pergunta antes. Tudo fica
+    /// editável; a cópia fica na trilha (no motor).
+    /// </summary>
+    private async Task CopiarUltimaAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(_ev.Texto)
+            && !await Dialogos.ConfirmarAsync("Substituir a evolução de hoje?", "O texto que você já escreveu dá lugar ao da última evolução. Tudo continua editável.", "Substituir")) return;
+        var r = await Evolucoes.CopiarUltimaAsync(Id);
+        if (!r.Resultado.Ok || r.Ultima is not { } u)
+        {
+            Notificacoes.Erro(r.Resultado.FraseSemCampo);
+            return;
+        }
+
+        var e = u.Evolucao;
+        Mudou(() =>
+        {
+            _ev.Texto = e.Texto;
+            if (string.IsNullOrWhiteSpace(_ev.Queixa)) _ev.Queixa = e.Queixa;
+        });
+        if (e.ModeloId is { } modeloId && e.Campos.Count > 0)
+        {
+            var rf = await Documentos.PreencherFichaAsync(Id, modeloId, e.Campos.ToDictionary(c => c.Rotulo, c => (string?)c.Valor, StringComparer.OrdinalIgnoreCase));
+            if (rf.Ok)
+            {
+                await CarregarExtrasAsync();
+                _revisaoDaFicha++;
+            }
+            else
+            {
+                Notificacoes.Erro($"O texto foi copiado; os campos do modelo não: {rf.FraseSemCampo}");
+            }
+        }
+
+        _avisoDaCopia = u.Aviso;
+        Notificacoes.Sucesso(u.Aviso);
+    }
+
     /// <summary>Os remédios em uso, um por linha (quebra de linha ou ponto e vírgula), como foram anotados.</summary>
     private static List<string> RemediosEmUso(string? texto) =>
         (texto ?? string.Empty).Split(['\n', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
@@ -489,6 +632,13 @@ else
             // Configuração › Recursos: "Mapa do corpo" desligado tira a aba e o exame por região (o que já foi gravado fica no banco).
             try { _mapaLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.MapaDoCorpo); }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recurso do mapa do corpo não lido"); }
+            try
+            {
+                _copiarLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.CopiarUltimaEvolucao);
+                _modelosLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.ModelosDoMedico);
+                _kitsLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.KitsPorDiagnostico);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recursos da evolução não lidos"); }
             if (_a is { } a)
             {
                 // D023: na barra de cima do celular, o nome do paciente (não "Meu dia", a seção do menu).
@@ -517,6 +667,11 @@ else
                 _anexos = anexos.Result;
                 _modelos = modelos.Result;
                 _extras = extras.Result;
+                if (a.PodeEditar && _modelosLigado)
+                {
+                    try { _modelosDaEvolucao = await Evolucoes.ModelosAsync(); }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: modelos da evolução não lidos"); }
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
