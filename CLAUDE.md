@@ -116,6 +116,8 @@ Princípios:
 O design system fica em `docs/design-system/` (princípios, tokens e componentes) e nos tokens do
 código. Componente novo entra nos dois.
 
+Vídeo de anúncio ou divulgação (Reels, Stories, Feed) segue [`docs/padrao-de-video-anuncio.md`](docs/padrao-de-video-anuncio.md) (aprovado pelo dono em 23/11/2026).
+
 ## DX — como se escreve e se testa
 
 1. **Regra de negócio fora da tela.** A tela desenha; quem decide é a camada de aplicação, com
