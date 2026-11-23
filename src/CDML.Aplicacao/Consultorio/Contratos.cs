@@ -255,7 +255,14 @@ public enum TipoNoHistorico
 
     /// <summary>A falta a um horário marcado. Administrativa: todos que veem o histórico veem a falta (linha do tempo, 22/11/2026).</summary>
     Falta = 12,
+
+    /// <summary>Receita, documento ou pedido de exame que veio de outro sistema (importação da Amplimed, 23/11/2026): só leitura.</summary>
+    DocumentoImportado = 13,
 }
+
+/// <summary>Um documento importado de outro sistema, para ler e imprimir (só leitura; não conta como emitido no CDML).</summary>
+public sealed record DocumentoImportadoNaTela(Guid Id, Guid PacienteId, string Paciente, int? Idade, CDML.Dominio.Consultorio.TipoDeDocumentoImportado Tipo,
+    string Titulo, string Texto, DateTimeOffset Em, string Profissional, string Selo);
 
 /// <summary>
 /// Um item da linha do tempo do paciente. Para quem não lê o prontuário, só itens Atendimento chegam, e
@@ -355,6 +362,9 @@ public interface IConsultasDoConsultorio
 
     /// <summary>O histórico do paciente: completo para o profissional de saúde, administrativo para os demais.</summary>
     Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>Um documento importado de outro sistema, inteiro; nulo se não existe ou se quem lê não lê o prontuário (a leitura fica registrada).</summary>
+    Task<DocumentoImportadoNaTela?> DocumentoImportadoAsync(Guid documentoId, CancellationToken ct = default);
 
     Task<IReadOnlyList<AnexoNaTela>> AnexosAsync(Guid pacienteId, CancellationToken ct = default);
 

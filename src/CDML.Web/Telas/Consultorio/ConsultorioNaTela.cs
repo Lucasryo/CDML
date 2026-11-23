@@ -77,6 +77,9 @@ public interface IConsultorioNaTela
     /// <summary>A folha de um documento emitido sem atendimento ("receita", "atestado" ou "exames"), para a página limpa de impressão.</summary>
     Task<AtendimentoNaTela?> FolhaSemAtendimentoAsync(string documento, Guid documentoId, CancellationToken ct = default);
 
+    /// <summary>Um documento importado de outro sistema (Amplimed), para ler e imprimir; nulo se não existe ou não lê o prontuário.</summary>
+    Task<DocumentoImportadoNaTela?> DocumentoImportadoAsync(Guid documentoId, CancellationToken ct = default);
+
     /// <summary>Campos: Arquivo, Descricao.</summary>
     Task<ResultadoDaAcao> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default);
 

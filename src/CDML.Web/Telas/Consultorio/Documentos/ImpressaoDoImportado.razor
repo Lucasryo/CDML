@@ -1,0 +1,88 @@
+@page "/consultorio/importado/{Id:guid}"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.VerProntuario)]
+@using CDML.Aplicacao.Consultorio
+@inject IConsultorioNaTela Servico
+@inject IJSRuntime JS
+@inject ILogger<ImpressaoDoImportado> Log
+@* A folha A4 de um documento que veio de outro sistema (importação da Amplimed, dono, 23/11/2026): a receita, o documento ou o
+   pedido de exame com os resultados, como texto, com o selo "Importado da Amplimed". SÓ LEITURA: não tem número da central, não
+   conta como emitido e não se reassina; a folha diz isso. Só quem lê o prontuário abre, e a leitura fica registrada. *@
+
+<PageTitle>@Titulo · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="@Titulo" Serve="O documento do sistema anterior, para ler e imprimir em folha A4. Só leitura." Voltar="@Volta" RotuloDoVoltar="Voltar à ficha" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Preparando o documento…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao preparar o documento" Texto="O documento não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_d is not { } d)
+{
+    <EstadoVazio Titulo="Documento não encontrado" Texto="Ele não existe, ou é do prontuário e o seu usuário não lê o prontuário.">
+        <Acoes><Botao Href="consultorio">Voltar ao Meu dia</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <Botao Href="@Volta">Voltar à ficha</Botao>
+    </div>
+    <article class="declaracao documento-clinico" aria-label="@d.Titulo" data-documento-importado="@d.Tipo">
+        <header class="declaracao__cab documento-clinico__cab">
+            <Logotipo />
+            <span class="t-12 suave num">@Formato.DataHora(d.Em)</span>
+        </header>
+        <h2 class="documento-clinico__titulo">@d.Titulo</h2>
+        <p><Selo Texto="@d.Selo" Tipo="contorno" data-importado /></p>
+        <dl class="dados">
+            <dt>Paciente</dt><dd data-paciente>@d.Paciente</dd>
+            @if (d.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
+            <dt>Profissional</dt><dd>@d.Profissional</dd>
+        </dl>
+        <p class="declaracao__texto doc-v8__texto" data-texto>@d.Texto</p>
+        <p class="t-12 suave" data-so-leitura>@d.Selo em @Formato.DataHora(d.Em). Registro só de leitura do sistema anterior: não foi emitido nem assinado no CDML.</p>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private DocumentoImportadoNaTela? _d;
+    private bool _carregando = true, _falhou;
+
+    private string Titulo => _d?.Titulo ?? "Documento importado";
+
+    private string Volta => _d is { } d ? $"pacientes/{d.PacienteId}" : "consultorio";
+
+    protected override Task OnParametersSetAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            _d = await Servico.DocumentoImportadoAsync(Id);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Documento importado {Id}: não lido", Id);
+            _falhou = true;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+    }
+}

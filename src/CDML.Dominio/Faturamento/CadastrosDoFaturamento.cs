@@ -116,6 +116,41 @@ public sealed class ProfissionalDaClinica
         return p;
     }
 
+    /// <summary>O marcador do que o sistema de origem não trouxe (conselho, número, UF ou CBO): o dono completa em Cadastros.</summary>
+    public const string AInformar = "A INFORMAR";
+
+    /// <summary>
+    /// O profissional que veio de outro sistema SEM conselho ou sem número (importação, dono e Chefe, 23/11/2026): entra DESATIVADO,
+    /// com "A INFORMAR" no que faltou, para o histórico dele não se perder. Não marca agenda nem vai em guia enquanto não for
+    /// completado (Alterar confere tudo de novo) e ativado. O número leva a referência de lá ("A INF 1234567"), para não repetir.
+    /// </summary>
+    public static ProfissionalDaClinica ImportarIncompleto(string nome, string? conselho, string? uf, string? cbo, string? especialidade, string referencia,
+        DateTimeOffset agora)
+    {
+        var n = (nome ?? string.Empty).Trim();
+        if (n.Length == 0)
+        {
+            throw new RegraVioladaException("Informe o nome do profissional.", "nome");
+        }
+
+        var c = (conselho ?? string.Empty).Trim().ToUpperInvariant();
+        var u = (uf ?? string.Empty).Trim().ToUpperInvariant();
+        var cb = (cbo ?? string.Empty).Trim();
+        var r = (referencia ?? string.Empty).Trim();
+        return new ProfissionalDaClinica
+        {
+            Id = Guid.NewGuid(), Ativo = false, CriadoEm = agora, Nome = n.Length > 70 ? n[..70] : n,
+            Conselho = TabelasTiss.Conselhos.ContainsKey(c) ? c : AInformar,
+            NumeroNoConselho = ("A INF " + r) is var num && num.Length > 15 ? num[..15] : "A INF " + r,
+            UfDoConselho = TabelasTiss.Ufs.ContainsKey(u) ? u : "--",
+            Cbo = cb.Length == 6 && cb.All(char.IsAsciiDigit) ? cb : "000000",
+            Especialidade = string.IsNullOrWhiteSpace(especialidade) ? null : especialidade.Trim(),
+        };
+    }
+
+    /// <summary>Verdadeiro quando o cadastro veio incompleto de outro sistema e ainda falta o conselho, o número, a UF ou o CBO.</summary>
+    public bool Incompleto => Conselho == AInformar || NumeroNoConselho.StartsWith("A INF ", StringComparison.Ordinal) || UfDoConselho == "--" || Cbo == "000000";
+
     public void Alterar(string nome, string conselho, string numero, string uf, string cbo, string? especialidade, Guid? contraparteId)
     {
         var n = (nome ?? string.Empty).Trim();

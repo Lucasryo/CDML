@@ -351,6 +351,79 @@ pasta da máquina, lida pela aba Treinamento (no fim do menu). Cada perfil vê o
 O nome dos perfis no catálogo (`"perfis": ["Recepção", "Profissional"]`) é o nome do perfil no sistema. Perfil criado pela
 clínica com outro nome vê todos os vídeos.
 
+## 15. Importar a base da Amplimed
+
+A base antiga da clínica (dump do MySQL da Amplimed) entra no CDML por um comando na máquina de produção, com o OK do dono.
+São DADOS REAIS de pacientes: os arquivos ficam só na máquina, nunca no repositório, no chat ou em e-mail; o relatório só leva
+o id de lá e o motivo (nenhum nome, CPF, e-mail ou telefone).
+
+### Antes
+
+1. **Backup completo** (`docs/decisoes/implantacao-02-backup-e-restauracao.md`). Sem ele, não rode o `--confirmar`.
+2. **Banco migrado** com a migração que traz as tabelas `OrigensImportadas` e `DocumentosImportados` e a coluna
+   `AtendimentosClinicos.ImportadoDe` (só acrescenta; gerada na integração).
+3. **Plano de contas criado** (a categoria de receita dos convênios vem dele).
+4. As pastas na máquina:
+   - `--tabelas`: os `.sql` do dump (um por tabela, ou o dump inteiro), com pelo menos `pacientes.sql`. Para os CIDs das
+     consultas, traga também `cid10_subcategorias.sql`; para cidade e UF, `cidade.sql` e `estado.sql`.
+   - `--midia`: os zips extraídos, com `amplimedfilespron/` (os PDFs, pelo nome de `pacsdoc.enddoc`) e `amplimedfotospac/` (as fotos).
+
+### Rodar
+
+```bash
+# 1. Ensaio: faz tudo numa transação e DESFAZ no fim (o banco fica como estava; nenhum arquivo é guardado)
+dotnet CDML.Web.dll importar-amplimed --tabelas /caminho/sql --midia /caminho/midia --ensaio --relatorio /caminho/ensaio.md
+
+# 2. Leia o relatório do ensaio. Se estiver certo, grave:
+dotnet CDML.Web.dll importar-amplimed --tabelas /caminho/sql --midia /caminho/midia --confirmar AMPLIMED --relatorio /caminho/importacao.md
+```
+
+- Tudo numa transação só: se algo parar no meio, NADA fica gravado (a mensagem diz só o tipo do erro, sem valor de linha).
+- Rodar de novo não duplica: cada linha de lá ganha uma linha em `OrigensImportadas` (sistema, tabela, id de lá → entidade e id
+  daqui). Corrigiu um dado lá e quer trazer o que faltou? Rode de novo: o que já entrou fica, o que foi recusado tenta de novo.
+- Recusa se o banco já tiver pacientes que NÃO vieram da importação, salvo `--forcar` (aí o CPF igual se liga ao cadastro existente).
+- E-mail e WhatsApp ficam desligados no comando; o passado não vira conta; nenhuma cobrança sai. O consentimento de comunicação
+  não vem de lá, então nenhuma confirmação automática por WhatsApp sai depois para os importados até a recepção registrar.
+- Trilha `importacao.amplimed` no início e no fim (Auditoria).
+- O relatório fica com permissão 0600 (só o dono da conta lê).
+
+### O que entra e como
+
+| Lá (Amplimed) | Aqui (CDML) | Como |
+|---|---|---|
+| `usuarios` com permissão "Médico" | Profissionais | Pelo cadastro de profissionais. Conselho, número e UF de lá; CBO pelo conselho (CRM 225125, CRP 251510, CRN 223710). Sem conselho ou número: entra DESATIVADO com "A INFORMAR" e vai para a lista "Profissionais a completar". Inativo lá: desativado aqui (salvo se tiver horário futuro). Nenhuma conta de acesso; o "Atendente" fica fora. |
+| `procedimentos` | Tipos de atendimento | Pelo nome; a natureza sai do nome (retorno, consulta, o resto procedimento); duração de `tempoproc`; inativo lá, inativo aqui. Sem preço. |
+| `convenios` | Convênios | "Particular" não é convênio: quem o tinha entra particular. Sem tabela de preços. |
+| `pacientes` | Pacientes | Pelo cadastro da recepção. Nome; `nome_registro` diferente vai para a observação; nascimento, sexo, CPF validado (inválido entra sem CPF; repetido junta no primeiro), RG na observação, celular com DDI, endereço com cidade/UF por `idcidade`. Menor: responsável de `nresp` ou a mãe (`nmae`); sem nenhum, "Não informado na Amplimed". Convênio com número de carteirinha vira carteirinha; sem número, fica na observação. Campo que a ficha recusa (e-mail inválido...) sai e o paciente entra (vai para as ressalvas). |
+| `pacientes.alergias`, `allergies_patients` + `allergies` | Alergias (lista do paciente) | O texto e a lista, sem repetir; a apagada lá fica fora. |
+| `pacientes.fotopac` | Anexo do paciente (imagem) | O CDML não guarda foto no cadastro. |
+| `eventos` passados | Agenda (histórico) | Finalizado e Em atendimento: atendido. Esperando, Agendado e Confirmado: atendido se houve consulta do paciente no dia, senão falta. Ncompareceu: falta. Reagendado: cancelado ("Reagendado na Amplimed"). Cancelado: cancelado com o motivo (`cancel_reasons`). Sem conta a receber e sem guia. Bloqueado: fora. |
+| `eventos` futuros | Agenda (marcação normal) | Pela regra do particular (conta prevista, a receber no dia). Sem grade no CDML, entram como encaixe. Confirmado lá, confirmado aqui (sem WhatsApp). |
+| `consulta` + `consulta_cid10` | Atendimentos finalizados (só leitura) | Ligados ao horário atendido do dia (ou a um horário histórico só para a consulta). Evolução montada de queixa, antecedentes, exame físico, conduta, plano, sinais vitais medidos (0 = não medido) e CIDs, em texto limpo (sem HTML nem script, com parágrafos e listas). Texto longo: o resto em adendos com a data de lá. Selo "Importado da Amplimed" nas Evoluções anteriores, na linha do tempo e na folha A4. Não reabre, não se reassina, não conta como emitido. |
+| `documentosprescricoes` | Documentos importados | `docpresc` 2 = receita, 1 = documento (título do modelo em `documentos`). Texto limpo; ler e imprimir pela linha do tempo. Não vira receita nova nem entra na central de documentos. |
+| `pedidos_exames` + resultados | Documentos importados (pedido de exame) | Cada exame com o resultado e a data; nome de `exames_personalizados` ou "Exame TUSS código". Apagado lá: fora. |
+| `pacsdoc` não apagados | Anexos do paciente (PDF) | O arquivo de `amplimedfilespron/`, com a data. O que não veio no zip vai para o relatório. |
+
+Fica de fora (e o relatório diz): o financeiro (`faturamento*`: só as contagens), `eventos_excluidos`, `pacsimg` (as imagens
+não vieram), `evolucoes` (só ligam horário a consulta), `consulta_configuracao`, as grades (`escalas_agenda`), os preços e o
+consentimento de comunicação.
+
+### Conferir
+
+1. No relatório: a tabela de contagens (lidos, importados, já estavam, recusados) contra os volumes do dump; leia os
+   recusados (tabela, id de lá e motivo) e as ressalvas; complete os "Profissionais a completar" em Cadastros > Profissionais.
+2. Na tela, com um usuário do consultório: abra três pacientes pela busca, a ficha (dados, alergias, anexos), a linha do tempo
+   (consultas com o selo, receitas e documentos que abrem e imprimem) e as Evoluções anteriores; abra a agenda de um dia
+   passado e dos próximos dias.
+3. Quem precisar ver um caso recusado pelo nome olha o dado na própria Amplimed, pelo id do relatório.
+
+### Desfazer
+
+- **Antes de a clínica usar:** restaure o backup feito no passo 1 (o caminho certo; desfaz tudo de uma vez, arquivos inclusive).
+- **Depois que a clínica começou a usar:** não apague nada à mão. Correção é pela tela (cadastro, mescla de pacientes duplicados,
+  cancelar horário). Os registros importados se acham por `OrigensImportadas` (sistema `amplimed`).
+- Os arquivos guardados (PDFs e fotos) ficam na pasta de arquivos do CDML (`Arquivos__Pasta`); o backup dela vai junto.
+
 ## Metas: são realistas?
 
 **Perder no máximo 5 minutos: sim, com folga, se o vigia estiver ligado.** A replicação é contínua

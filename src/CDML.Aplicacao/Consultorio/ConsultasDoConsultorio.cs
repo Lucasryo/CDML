@@ -148,7 +148,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         foreach (var x in atendidos)
         {
             var em = x.At?.FinalizadoEm ?? x.A.AtendidoEm ?? x.At?.IniciadoEm ?? x.A.ChegouEm ?? x.A.CriadoEm;
-            var titulo = $"{Agendamento.Rotulo(x.A.Tipo)} com {x.Profissional}" + (x.At is { Finalizado: false } ? " · em aberto" : string.Empty);
+            var titulo = $"{Agendamento.Rotulo(x.A.Tipo)} com {x.Profissional}" + (x.At is { Finalizado: false } ? " · em aberto" : string.Empty)
+                + (x.At?.ImportadoDe is { } origem ? " · " + DocumentoImportado.Selo(origem) : string.Empty);
             itens.Add(new ItemDoHistorico(TipoNoHistorico.Atendimento, x.A.Id, x.At?.Id, em, titulo, prontuario ? Trecho(x.At?.Evolucao) : null, x.Profissional,
                 x.At is { Finalizado: false }));
         }
@@ -183,6 +184,25 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         }
 
         return new HistoricoDoPaciente(pacienteId, paciente, prontuario, resumo, itens.OrderByDescending(i => i.Em).ToList());
+    }
+
+    public async Task<DocumentoImportadoNaTela?> DocumentoImportadoAsync(Guid documentoId, CancellationToken ct = default)
+    {
+        if (!await LeProntuarioInternoAsync(ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var d = await Dados.PrimeiroAsync(Dados.Ler<DocumentoImportado>().Where(x => x.Id == documentoId), ct).ConfigureAwait(false);
+        if (d is null)
+        {
+            return null;
+        }
+
+        var (paciente, idade) = await PacienteAsync(d.PacienteId, ct).ConfigureAwait(false);
+        RegistrarLeitura(d.PacienteId, OndeFoiLido.Documento, d.Id, "Documento importado");
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        return new DocumentoImportadoNaTela(d.Id, d.PacienteId, paciente, idade, d.Tipo, d.Titulo, d.Texto, d.Em, d.AutorNome, DocumentoImportado.Selo(d.Sistema));
     }
 
     public async Task<IReadOnlyList<AnexoNaTela>> AnexosAsync(Guid pacienteId, CancellationToken ct = default)
@@ -394,6 +414,11 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         itens.AddRange(anexos.Select(a => new ItemDoHistorico(TipoNoHistorico.Anexo, a.Id, a.AtendimentoId,
             a.DataDoDocumento is { } d ? new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), a.EnviadoEm.Offset) : a.EnviadoEm,
             $"{RotulosDoConsultorio.Rotulo(a.Tipo)}: {a.Descricao}", a.NomeOriginal, a.EnviadoPorNome)));
+
+        // Importação (23/11/2026): receitas, documentos e pedidos de exame de outro sistema, com o texto inteiro (abre para ler e imprimir).
+        var importados = await Dados.ListarAsync(Dados.Ler<DocumentoImportado>().Where(d => d.PacienteId == pacienteId), ct).ConfigureAwait(false);
+        itens.AddRange(importados.Select(d => new ItemDoHistorico(TipoNoHistorico.DocumentoImportado, d.Id, d.AtendimentoId, d.Em,
+            $"{d.Titulo} · {DocumentoImportado.Selo(d.Sistema)}", d.Texto, d.AutorNome)));
 
         // v8: os documentos novos (laudo, encaminhamento, termo, controle especial) e as fichas estruturadas.
         await ConsultasDosDocumentos.AcrescentarAoHistoricoAsync(Dados, pacienteId, itens, ct).ConfigureAwait(false);
