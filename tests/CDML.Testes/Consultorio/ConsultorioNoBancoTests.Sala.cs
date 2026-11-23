@@ -78,6 +78,11 @@ public partial class ConsultorioNoBancoTests
         (await a.Banco().Set<RegistroDeAuditoria>().Where(r => r.Acao == "sala.registrado").Select(r => r.Resumo).ToListAsync())
             .Should().HaveCount(2).And.NotContain(r => r.Contains("joelho") || r.Contains("recusou"), "a trilha diz o que aconteceu, não o detalhe clínico");
 
+        // A linha do tempo (22/11/2026): o que a sala registrou entra no histórico do paciente, feito e não realizado.
+        Dra(c);
+        (await Leituras(a).HistoricoAsync(c.Paciente))!.Itens.Where(i => i.Tipo == TipoNoHistorico.ProcedimentoNaSala).Select(i => i.Titulo)
+            .Should().BeEquivalentTo(["Procedimento: Curativo simples", "Procedimento não realizado: Medicação intramuscular"]);
+
         // A recepção não vê a sala.
         Recepcao(c);
         var semSala = () => Sala(a).FilaAsync();

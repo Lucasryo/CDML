@@ -37,6 +37,7 @@
 .atendimento-principal { grid-column: span 8; min-width: 0; }
 .atendimento-lado__evolucao, .atendimento-evolucao-lida, .ficha-tempo__texto { white-space: pre-line; }
 .corta-3 { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.corta-1 { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .atendimento-sinais { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--esp-8) var(--esp-16); margin: 0; padding: 0; border: 0; }
 .atendimento-sinais > legend { grid-column: 1 / -1; margin-bottom: var(--esp-8); }
 .atendimento-texto { min-height: var(--alt-160); resize: vertical; }
@@ -349,3 +350,103 @@
 
 /* Adendo ao exame por região (depois de finalizado): fica embaixo do assinado, com data, hora e autor; nada se apaga. */
 .folha-exame__registro + .folha-exame__registro { margin-top: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) dashed var(--cor-borda); }
+
+/* As evoluções anteriores (dono, 22/11/2026): no pop-out grande, a anterior sozinha ou LADO A LADO com a de hoje (duas colunas
+   de 1024 para cima; uma embaixo da outra no tablet e no celular). O texto inteiro, com quebras de linha; a de hoje em fundo
+   suave, sem faixa lateral. A escolha do que imprimir e as folhas A4, uma evolução por folha. */
+.evolucoes-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8); flex-wrap: wrap; }
+/* Celular: Anterior e Próxima na mesma linha, a posição embaixo, no meio (quebrando, a "Próxima" caía sozinha numa linha). */
+@media (max-width: 767px) {
+  .evolucoes-nav { display: grid; grid-template-columns: auto auto; justify-content: space-between; row-gap: var(--esp-4); }
+  .evolucoes-nav [data-posicao] { grid-column: 1 / -1; grid-row: 2; text-align: center; }
+}
+.evolucoes-uma, .evolucoes-lado-a-lado { display: grid; gap: var(--esp-16); grid-template-columns: minmax(0, 1fr); }
+.evolucao-lida { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; padding: var(--esp-16);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); }
+.evolucao-lida--hoje { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); }
+.evolucao-lida h3, .evolucao-lida p { margin: 0; }
+.evolucao-lida__texto { white-space: pre-wrap; overflow-wrap: anywhere; }
+.evolucoes-marcar { display: inline-flex; align-items: center; gap: var(--esp-8); margin-top: var(--esp-8); }
+.evolucoes-escolha__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-4); max-height: calc(var(--esp-64) * 4); overflow-y: auto; }
+.evolucoes-escolha__item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); width: 100%; min-height: var(--controle-40);
+  padding: 0 var(--esp-8); border: 0; border-radius: var(--raio-8); background: none; color: var(--cor-texto); font: inherit; text-align: left; cursor: pointer; }
+.evolucoes-escolha__item:hover { background: var(--cor-hover); }
+.evolucoes-escolha__item[aria-pressed="true"] { background: var(--cor-acao-suave); }
+.evolucoes-escolha__item:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); }
+.evolucoes-escolha__marca { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--esp-16); height: var(--esp-16);
+  border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-4); color: var(--cor-acao); }
+.evolucoes-escolha__marca .icone { width: var(--esp-16); height: var(--esp-16); }
+.evolucoes-ficha__acoes { justify-content: flex-end; }
+/* A linha da evolução na ficha: a linha inteira clica e o texto quebra (nada de reticências com espaço sobrando). */
+.evolucoes-ficha__linha { width: 100%; border: 0; background: none; color: var(--cor-texto); font: inherit; text-align: left; cursor: pointer; }
+.evolucoes-ficha__linha:hover { background: var(--cor-hover); }
+.evolucoes-ficha__linha:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
+.evolucoes-ficha__texto { min-width: 0; overflow-wrap: anywhere; }
+.evolucoes-lado-a-lado { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+@media (max-width: 1023px) {
+  .evolucoes-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .folha-evolucao { break-after: page; page-break-after: always; }
+  .folha-evolucao:last-of-type { break-after: auto; page-break-after: auto; }
+  .evolucoes-escolha { display: none; }
+}
+
+/* Os kits por diagnóstico (dono, 22/11/2026): a escolha do kit em filtros e a prévia das partes; a parte que fica de fora
+   esmaece (o texto continua legível). */
+.kit-escolha { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.kit-parte { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.kit-parte h3, .kit-parte p { margin: 0; }
+.kit-parte--fora { background: var(--cor-hover); color: var(--cor-texto-suave); }
+.kit-linha { min-width: 0; overflow-wrap: anywhere; }
+.compartilhar { align-items: center; }
+
+/* ───── O que mudou desde a última consulta (dono, 22/11/2026): curto, no topo do atendimento. Sem faixa lateral (proibida):
+   o cartão é o de sempre, com fio; as medidas são pílulas com a seta e a diferença. ───── */
+.o-que-mudou { display: flex; flex-direction: column; gap: var(--esp-16); }
+.o-que-mudou__cab { display: flex; align-items: flex-start; gap: var(--esp-16); }
+.o-que-mudou__lista { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); column-gap: var(--esp-24); row-gap: var(--esp-8); margin: 0; }
+.o-que-mudou__lista > dt { color: var(--cor-texto-suave); font-size: var(--texto-12); line-height: var(--esp-24); }
+.o-que-mudou__lista > dd { margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--esp-4) var(--esp-16); align-items: baseline; }
+.o-que-mudou__medidas { gap: var(--esp-8); }
+.o-que-mudou__medida { display: inline-flex; align-items: baseline; gap: var(--esp-8); padding: 0 var(--esp-16); min-height: var(--controle-32); align-items: center;
+  border: var(--traco-1) solid var(--cor-fio); border-radius: var(--raio-pilula); }
+.o-que-mudou__dif { color: var(--cor-texto-suave); }
+.o-que-mudou__item { display: inline-flex; gap: var(--esp-8); align-items: center; }
+@media (max-width: 767px) {
+  .o-que-mudou__lista { grid-template-columns: minmax(0, 1fr); }
+  .o-que-mudou__lista > dt { margin-top: var(--esp-8); }
+}
+
+/* ───── A linha do tempo única do paciente (22/11/2026): ficha › Linha do tempo e atendimento › Ver tudo. O fio é o da ficha
+   (ponto + fio fino), agrupado por mês; cada item abre no pop-out grande. ───── */
+.linha-do-tempo__filtros { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
+.linha-do-tempo__fio { list-style: none; margin: 0; padding: var(--esp-16) var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-16); }
+.linha-do-tempo__mes { display: flex; flex-direction: column; gap: var(--esp-8); }
+.linha-do-tempo__mes > h3 { margin: 0; text-transform: none; }
+.linha-do-tempo__itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.linha-do-tempo__item { position: relative; }
+.linha-do-tempo__item:not(:last-child)::before { content: ""; position: absolute; left: calc(var(--esp-8) - var(--traco-1) / 2); top: var(--esp-32); bottom: 0;
+  border-left: var(--traco-1) solid var(--cor-fio); }
+.linha-do-tempo__linha { display: grid; grid-template-columns: var(--esp-16) var(--larg-96) minmax(0, 1fr) var(--esp-16); gap: var(--esp-16); align-items: start;
+  width: 100%; padding: var(--esp-8) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--raio-8); }
+.linha-do-tempo__linha:hover { background: var(--cor-hover); }
+.linha-do-tempo__linha:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--esp-4); }
+.linha-do-tempo__ponto { width: var(--esp-16); height: var(--esp-16); margin-top: var(--esp-4); border-radius: var(--raio-pilula); border: var(--traco-2) solid var(--cor-acao);
+  background: var(--cor-superficie); position: relative; z-index: 1; }
+.linha-do-tempo__item--consultas .linha-do-tempo__ponto { background: var(--cor-acao); }
+.linha-do-tempo__item--faltas .linha-do-tempo__ponto { border-color: var(--cor-atencao); background: var(--cor-atencao-fundo); }
+.linha-do-tempo__item--arquivos .linha-do-tempo__ponto, .linha-do-tempo__item--mapadocorpo .linha-do-tempo__ponto { border-color: var(--cor-fio-forte); }
+.linha-do-tempo__quando { color: var(--cor-texto-suave); font-size: var(--texto-12); line-height: var(--esp-24); }
+.linha-do-tempo__texto { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
+.linha-do-tempo__abre { color: var(--cor-texto-suave); margin-top: var(--esp-4); }
+.linha-do-tempo__pe { justify-content: flex-end; }
+.texto-corrido { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+@media (max-width: 767px) {
+  .linha-do-tempo__fio { padding: var(--esp-16); }
+  .linha-do-tempo__linha { grid-template-columns: var(--esp-16) minmax(0, 1fr); }
+  .linha-do-tempo__quando { grid-column: 2; }
+  .linha-do-tempo__texto { grid-column: 2; }
+  .linha-do-tempo__abre { display: none; }
+  .linha-do-tempo__linha { min-height: var(--controle-48); }
+}

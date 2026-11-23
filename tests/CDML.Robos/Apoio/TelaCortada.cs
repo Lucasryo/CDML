@@ -170,6 +170,8 @@ public static class TelaCortada
                 if (e.matches('.popout-fora, .veu, .veu-da-gaveta, .so-leitor')) continue;
                 // O bloco da grade da Agenda tem a altura do horário (20 min = 30 px): é a régua do tempo, não um botão solto.
                 if (e.closest('.grade-agenda') && e.matches('.detalhe-lugar__gatilho')) continue;
+                // O livre da grade também segue a régua (10 min = 16 px); o de 30 min tem 48 no toque e o "Agendar" do topo marca qualquer horário.
+                if (e.closest('.grade-agenda') && e.matches('.livre')) continue;
                 // O trecho da linha do tempo (Meu dia, Recepção) tem a largura da duração; a mesma ação está na lista embaixo, com 48.
                 if (e.matches('.trecho')) continue;
                 const r = e.getBoundingClientRect();

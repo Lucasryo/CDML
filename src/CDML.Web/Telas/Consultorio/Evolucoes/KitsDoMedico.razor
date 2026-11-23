@@ -1,0 +1,164 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IKitsNaTela Servico
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<KitsDoMedico> Log
+@* Meus modelos › Kits (dono, 22/11/2026): os kits por diagnóstico do médico. Nome e CIDs; o texto da evolução, a receita (um
+   item por linha, com a posologia), as orientações, os exames e o retorno em dias; "Compartilhar com a clínica". O formulário
+   no pop-out grande (mais de dois campos); arquivar tira da lista do atendimento. Os kits da clínica aparecem só para ler. *@
+
+<div class="linha g-8">
+    <p class="t-12 suave cresce">No atendimento, "Aplicar kit" acha pelo nome ou pelo CID e preenche rascunhos; nada é emitido sozinho.</p>
+    <Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="novo-kit">Novo kit</Botao>
+</div>
+@if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Não consegui ler os kits" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_kits is null)
+{
+    <Esqueleto Tamanho="longo" />
+}
+else if (_kits.Count == 0)
+{
+    <EstadoVazio Titulo="Nenhum kit ainda" Texto="Guarde o que você repete num diagnóstico: o texto da evolução, a receita, os exames e o retorno." />
+}
+else
+{
+    @foreach (var g in _kits.GroupBy(k => k.Meu).OrderByDescending(g => g.Key))
+    {
+        <section class="pilha g-8" data-grupo-kits="@(g.Key ? "meus" : "clinica")">
+            <h2 class="cartao__titulo">@(g.Key ? "Seus kits" : "Da clínica")</h2>
+            <ul class="ficha-lista cartao">
+                @foreach (var k in g)
+                {
+                    <li class="ficha-lista__item" data-kit="@k.Nome">
+                        <div class="ficha-lista__linha doc-v8__linha-modelo">
+                            <span class="pilha g-4 cresce kit-linha">
+                                <span class="forte">@k.Nome@if (k.Cids.Count > 0) {<span class="suave t-12"> · @string.Join(", ", k.Cids)</span>}</span>
+                                <span class="t-12 suave">@Resumo(k)</span>
+                            </span>
+                            @if (k.Compartilhado && k.Meu) {<Selo Texto="Compartilhado" Tipo="info" />}
+                            @if (!k.Meu) {<span class="t-12 suave">@k.Autor</span>}
+                            @if (k.Meu)
+                            {
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => Editar(k)" data-acao="editar-kit">Editar</Botao>
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => ArquivarAsync(k)" data-acao="arquivar-kit">Arquivar</Botao>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="kit-form" Tipo="modal modal--acao modal--detalhe" Titulo="@(_form?.Id is null ? "Novo kit" : "Editar o kit")"
+           Subtitulo="Tudo é opcional, menos o nome: guarde só as partes que você repete.">
+    <Miniatura><Icone Nome="lote" /></Miniatura>
+    <ChildContent>
+        @if (_form is { } f)
+        {
+            @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+            <div class="grade grade--2">
+                <CampoTexto Rotulo="Nome" Id="kit-nome" @bind-Valor="f.Nome" Maximo="@KitDeDiagnostico.NomeMaximo" Exemplo="Hipertensão – controle" Erro="@_r?.Erro("Nome")" data-foco />
+                <CampoTexto Rotulo="CIDs" Id="kit-cids" @bind-Valor="f.Cids" Opcional="true" Exemplo="I10, I11.9" Dica="Separe por vírgula. A busca do atendimento acha pelo CID." Erro="@_r?.Erro("Cids")" />
+            </div>
+            <Campo Rotulo="Texto da evolução" Id="kit-texto" Opcional="true" Erro="@_r?.Erro("TextoDaEvolucao")" Dica="Com os campos a preencher (ex.: PA: ___ mmHg).">
+                <textarea class="entrada atendimento-texto" id="kit-texto" rows="4" value="@f.Texto" @oninput="e => f.Texto = e.Value?.ToString()" data-kit-texto></textarea>
+            </Campo>
+            <div class="grade grade--2">
+                <Campo Rotulo="Receita (um item por linha)" Id="kit-itens" Opcional="true" Erro="@_r?.Erro("ItensDaReceita")" Dica="Medicamento, dose, como tomar e por quantos dias.">
+                    <textarea class="entrada" id="kit-itens" rows="4" value="@f.Itens" @oninput="e => f.Itens = e.Value?.ToString()" data-kit-itens></textarea>
+                </Campo>
+                <Campo Rotulo="Exames (um por linha)" Id="kit-exames" Opcional="true" Erro="@_r?.Erro("Exames")">
+                    <textarea class="entrada" id="kit-exames" rows="4" value="@f.Exames" @oninput="e => f.Exames = e.Value?.ToString()" data-kit-exames></textarea>
+                </Campo>
+                <CampoTexto Rotulo="Orientações" Id="kit-orientacoes" @bind-Valor="f.Orientacoes" Opcional="true" Erro="@_r?.Erro("Orientacoes")" />
+                <CampoTexto Rotulo="Retorno em quantos dias" Id="kit-retorno" Numerico="true" Maximo="3" @bind-Valor="f.Retorno" Opcional="true" Erro="@_r?.Erro("RetornoEmDias")" />
+            </div>
+            <div class="linha g-16 linha--quebra compartilhar">
+                <span class="pilha g-4 cresce"><span class="forte">Compartilhar com a clínica</span><span class="t-12 suave">Os colegas veem e aplicam; só você edita.</span></span>
+                <Interruptor Rotulo="Compartilhar com a clínica" Valor="f.Compartilhado" ValorChanged="v => f.Compartilhado = v" data-compartilhar-kit />
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _form = null">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-kit">Salvar o kit</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    private IReadOnlyList<KitNaTela>? _kits;
+    private bool _falhou;
+    private Formulario? _form;
+    private ResultadoDaAcao? _r;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _falhou = false;
+        try { _kits = await Servico.KitsAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Kits do médico não lidos"); _falhou = true; }
+    }
+
+    private static string Resumo(KitNaTela k) => string.Join(" · ", new[]
+    {
+        k.TextoDaEvolucao is null ? null : "evolução",
+        k.ItensDaReceita.Count == 0 ? null : (k.ItensDaReceita.Count == 1 ? "1 item de receita" : $"{k.ItensDaReceita.Count} itens de receita"),
+        k.Exames.Count == 0 ? null : (k.Exames.Count == 1 ? "1 exame" : $"{k.Exames.Count} exames"),
+        k.RetornoEmDias is { } d ? $"retorno em {d} dias" : null,
+    }.Where(x => x is not null));
+
+    private void Novo() => (_form, _r) = (new Formulario(), null);
+
+    private void Editar(KitNaTela k) => (_form, _r) = (new Formulario
+    {
+        Id = k.Id, Nome = k.Nome, Cids = string.Join(", ", k.Cids), Texto = k.TextoDaEvolucao, Itens = string.Join('\n', k.ItensDaReceita),
+        Orientacoes = k.Orientacoes, Exames = string.Join('\n', k.Exames), Retorno = k.RetornoEmDias?.ToString(Formato.PtBr), Compartilhado = k.Compartilhado,
+    }, null);
+
+    private async Task SalvarAsync()
+    {
+        if (_form is not { } f) return;
+        int? retorno = int.TryParse(f.Retorno, System.Globalization.NumberStyles.Integer, Formato.PtBr, out var d) ? d : null;
+        if (!string.IsNullOrWhiteSpace(f.Retorno) && retorno is null)
+        {
+            _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["RetornoEmDias"] = "Escreva os dias em número (ex.: 30)." });
+            return;
+        }
+
+        var dados = new DadosDoKit(f.Nome, (f.Cids ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), f.Texto,
+            [f.Itens ?? string.Empty], f.Orientacoes, [f.Exames ?? string.Empty], retorno, f.Compartilhado);
+        _r = await Servico.SalvarAsync(f.Id, dados);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _form = null;
+        await CarregarAsync();
+    }
+
+    private async Task ArquivarAsync(KitNaTela k)
+    {
+        if (!await Dialogos.ConfirmarAsync($"Arquivar o kit \"{k.Nome}\"?", "Ele sai da lista do atendimento. O que já foi aplicado não muda.", "Arquivar")) return;
+        var r = await Servico.ArquivarAsync(k.Id);
+        if (!r.Ok) { Notificacoes.Erro(r.FraseSemCampo); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    private sealed class Formulario
+    {
+        public Guid? Id { get; set; }
+        public string? Nome { get; set; }
+        public string? Cids { get; set; }
+        public string? Texto { get; set; }
+        public string? Itens { get; set; }
+        public string? Orientacoes { get; set; }
+        public string? Exames { get; set; }
+        public string? Retorno { get; set; }
+        public bool Compartilhado { get; set; }
+    }
+}

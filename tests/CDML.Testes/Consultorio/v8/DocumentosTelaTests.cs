@@ -196,7 +196,7 @@ public class DocumentosTelaTests : ContextoDasTelas
     public void Meus_modelos_tem_as_tres_abas_e_cria_um_modelo_de_ficha()
     {
         var t = Abrir<MeusModelos>(x => x.FindAll("[data-modelo-ficha]").Count > 0);
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-fichas", "aba-textos", "aba-cids");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-fichas", "aba-textos", "aba-cids", "aba-kits");
         t.FindAll("[data-da-especialidade]").Should().ContainSingle("o Check-up adulto é da especialidade");
 
         NaFila(t, () => t.Find("[data-acao=nova-ficha]").Click());

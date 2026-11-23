@@ -107,6 +107,20 @@
 
     [Parameter] public EventCallback AoSalvar { get; set; }
 
+    /// <summary>Muda quando a ficha foi gravada de fora (a "Copiar a última evolução"): o modelo e as respostas são relidos.</summary>
+    [Parameter] public int Revisao { get; set; }
+
+    private int _revisaoPreparada;
+
+    /// <summary>"Usar modelo" da evolução (dono, 22/11/2026): escolher um dos modelos de ficha da especialidade pelo id.</summary>
+    public void UsarModelo(Guid modeloId)
+    {
+        if (Extras?.ModelosDe(UsoDoModeloDeFicha.Evolucao).FirstOrDefault(m => m.Id == modeloId) is not { } m) return;
+        _uso = UsoDoModeloDeFicha.Evolucao;
+        Escolher(m);
+        StateHasChanged();
+    }
+
     /// <summary>O que o sistema já sabe: o medido neste atendimento (os sinais gravados na evolução).</summary>
     private IReadOnlyDictionary<string, string> Medido() => Extras?.Medido ?? new Dictionary<string, string>();
 
@@ -148,9 +162,10 @@
     protected override void OnParametersSet()
     {
         // Ao abrir (ou quando os extras chegam), já vem o modelo: o da ficha gravada, senão o sugerido.
-        if (Extras is { } x && _preparadoPara != x.AtendimentoId)
+        if (Extras is { } x && (_preparadoPara != x.AtendimentoId || _revisaoPreparada != Revisao))
         {
             _preparadoPara = x.AtendimentoId;
+            _revisaoPreparada = Revisao;
             Preparar();
         }
     }

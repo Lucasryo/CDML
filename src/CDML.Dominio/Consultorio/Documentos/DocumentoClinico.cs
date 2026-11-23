@@ -176,6 +176,12 @@ public enum TipoDeModeloDeTexto
 
     /// <summary>Uma frase pronta da evolução ("Exame físico sem alterações"): um clique e ela entra no texto.</summary>
     FraseDaEvolucao = 4,
+
+    /// <summary>
+    /// O modelo da evolução do próprio médico (dono, 22/11/2026): o texto inteiro que ele repete, com os campos a preencher
+    /// ("PA: ___"). No atendimento, "Usar modelo" lista os dele, depois os da clínica (compartilhados) e os da especialidade.
+    /// </summary>
+    ModeloDaEvolucao = 5,
 }
 
 /// <summary>
@@ -206,6 +212,23 @@ public sealed class ModeloDeTexto
     public bool Ativo { get; private set; }
 
     public DateTimeOffset AlteradoEm { get; private set; }
+
+    /// <summary>
+    /// Compartilhado com a clínica (só o modelo da evolução): os outros profissionais o veem em "Usar modelo", depois dos deles.
+    /// Só quem criou edita, compartilha ou arquiva.
+    /// </summary>
+    public bool Compartilhado { get; private set; }
+
+    public void Compartilhar(bool compartilhar, DateTimeOffset agora)
+    {
+        if (compartilhar && Tipo != TipoDeModeloDeTexto.ModeloDaEvolucao)
+        {
+            throw new RegraVioladaException("Só o modelo da evolução se compartilha com a clínica.", "compartilhado");
+        }
+
+        Compartilhado = compartilhar;
+        AlteradoEm = agora;
+    }
 
     public static ModeloDeTexto Criar(Guid profissionalId, TipoDeModeloDeTexto tipo, string? nome, string? texto, DateTimeOffset agora)
     {

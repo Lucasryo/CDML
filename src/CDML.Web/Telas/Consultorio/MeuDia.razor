@@ -130,7 +130,9 @@
             <Cabecalho><th scope="col" class="num">Hora</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Atendimento</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ação</span></th></Cabecalho>
             <Linha Context="d">
                 <td class="num">@(d.Agendamento.SemHorario ? "—" : RotulosDaRecepcao.Hora(d.Agendamento.Inicio))</td>
-                <td class="col-folga"><Celula Sub="@(d.Linha is { } apoio ? ApoioDe(apoio) : null)"><span class="forte" data-paciente>@d.Agendamento.Paciente</span></Celula></td>
+                <td class="col-folga"><span class="linha g-8 linha--quebra"><Celula Sub="@(d.Linha is { } apoio ? ApoioDe(apoio) : null)"><span class="forte" data-paciente>@d.Agendamento.Paciente</span></Celula>
+                    @* Dono, 22/11/2026: as evoluções do paciente em A4, pelo paciente, sem abrir o atendimento. *@
+                    @if (LeEvolucoes) {<a class="link t-12" href="@($"pacientes/{d.Agendamento.PacienteId}/evolucoes/imprimir")" data-acao="evolucoes-do-paciente">Evoluções</a>}</span></td>
                 <td>@RotulosDaRecepcao.Tipo(d.Agendamento.Tipo) · @(d.Agendamento.ConvenioId is null ? "Particular" : d.Agendamento.Convenio)</td>
                 <td><span class="linha g-8"><Selo Texto="@Situacao(d)" Tipo="@Tom(d)" />@if (d.Agendamento.AReceber) {<span class="t-12 suave" data-a-receber>A receber na recepção</span>}<MarcaDoWhatsApp Estado="_marcas.Do(d.Agendamento.AgendamentoId)" SoLeitura="true" /></span></td>
                 <td class="consultorio-acoes">
@@ -168,6 +170,9 @@
 }
 
 @code {
+    private bool LeEvolucoes => Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerProntuario)
+        || Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerEImprimirEvolucoes);
+
     /// <summary>Uma linha do dia: o agendamento (da agenda) e, se o paciente já chegou, a linha da fila do consultório.</summary>
     private sealed record NoDia(AgendamentoNaTela Agendamento, LinhaDaFilaDoConsultorio? Linha);
 

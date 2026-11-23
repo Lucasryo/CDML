@@ -1,0 +1,215 @@
+@using System.Globalization
+@using CDML.Dominio.Consultorio
+@using CDML.Dominio.Financeiro
+@using CDML.Dominio.Recepcao
+@inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@* As calculadoras clínicas do atendimento (pedido do dono, 22/11/2026): IMC, dose por peso, clearance de creatinina
+   (Cockcroft-Gault), idade gestacional e DPP pela DUM, e superfície corporal (Mosteller). As fórmulas moram no domínio
+   (CalculadorasClinicas, com teste); a tela só desenha, calcula enquanto a pessoa digita e insere o texto na evolução pelo
+   evento "input", como se a pessoa digitasse (ponto de extensão pequeno: a lógica da evolução não muda). O que o atendimento
+   já sabe (peso, altura, idade, sexo) vem preenchido; o que não sabe fica em branco. Pop-out grande, uma ação principal. *@
+
+@if (Ligado)
+{
+    // Uma conta por desenho, ANTES dos campos: a frase do erro aparece na mesma tecla que o causou.
+    _resultado = _aberto ? Calcular() : null;
+    <Botao Tipo="secundario" Compacto="true" Icone="calculadora" OnClick="Abrir" data-acao="calculadoras">Calculadoras</Botao>
+
+    <Flutuante Aberto="_aberto" OnFechar="() => _aberto = false" Id="calculadoras" Tipo="modal modal--acao modal--detalhe" Titulo="Calculadoras"
+               Subtitulo="Apoio ao cálculo; confira antes de prescrever." Atributos="@(new Dictionary<string, object> { ["data-calculadoras"] = "" })">
+        <Miniatura><Icone Nome="calculadora" /></Miniatura>
+        <ChildContent>
+            <div class="pilha g-24">
+                <div class="linha linha--quebra g-8" role="group" aria-label="Calculadora" data-escolha-de-calculadora>
+                    @foreach (var (chave, nome) in Tipos)
+                    {
+                        <button type="button" class="filtro" aria-pressed="@(_tipo == chave ? "true" : "false")" @onclick="() => _tipo = chave" data-calculadora="@chave">@nome</button>
+                    }
+                </div>
+
+                <div class="grade grade--2 calculadora__campos" data-campos-da-calculadora="@_tipo">
+                    @switch (_tipo)
+                    {
+                        case "imc":
+                        case "superficie":
+                            @CampoPeso
+                            @CampoAltura
+                            break;
+                        case "dose":
+                            @CampoPeso
+                            <CampoTexto Rotulo="Dose (mg/kg)" Id="calc-mgkg" Numerico="true" Valor="@_mgPorKg" ValorChanged="v => _mgPorKg = v" Exemplo="15" Erro="@Erro("mgPorKg")" />
+                            <CampoTexto Rotulo="Dose máxima (mg)" Id="calc-max" Numerico="true" Opcional="true" Valor="@_doseMaxima" ValorChanged="v => _doseMaxima = v" Exemplo="1000"
+                                        Erro="@Erro("doseMaxima")" Dica="Se a conta passar dela, o resultado fica nela." />
+                            break;
+                        case "clearance":
+                            <CampoTexto Rotulo="Idade (anos)" Id="calc-idade" Numerico="true" Valor="@_idade" ValorChanged="v => _idade = v" Erro="@Erro("idade")" Dica="@DaFicha(Idade is not null)" />
+                            @CampoPeso
+                            <CampoTexto Rotulo="Creatinina sérica (mg/dL)" Id="calc-creatinina" Numerico="true" Valor="@_creatinina" ValorChanged="v => _creatinina = v" Exemplo="1,1" Erro="@Erro("creatinina")" />
+                            <CampoSegmentado Rotulo="Sexo" Id="calc-sexo" Opcoes="Sexos" Valor="@_sexo" ValorChanged="v => _sexo = v" Erro="@Erro("sexo")"
+                                             Dica="@(Sexo == SexoDoPaciente.NaoInformado ? "A ficha não diz: escolha." : "Da ficha do paciente.")" />
+                            break;
+                        case "gestacao":
+                            <CampoData Rotulo="Data da última menstruação (DUM)" Id="calc-dum" Valor="_dum" ValorChanged="v => _dum = v" Erro="@Erro("dum")" />
+                            break;
+                    }
+                </div>
+
+                <section class="calculadora__resultado" aria-live="polite" aria-labelledby="calc-resultado-t" data-resultado-do-calculo>
+                    <h3 id="calc-resultado-t" class="t-12 suave">Resultado</h3>
+                    @if (_resultado is { } r)
+                    {
+                        <p class="calculadora__valor num" data-valor-do-calculo>@r.Valor</p>
+                        <p class="t-14" data-texto-do-calculo>@r.Texto</p>
+                        @if (r.Alerta is { } alerta) {<Aviso Tipo="atencao" data-alerta-do-calculo>@alerta</Aviso>}
+                    }
+                    else
+                    {
+                        <p class="t-14 suave" data-falta-para-calcular>@FaltaParaCalcular()</p>
+                    }
+                </section>
+            </div>
+        </ChildContent>
+        <Rodape>
+            <Botao OnClick="() => _aberto = false">Fechar</Botao>
+            <Botao Tipo="principal" Icone="mais" OnClick="InserirAsync" Desabilitado="@(_resultado is null)" data-acao="inserir-na-evolucao">Inserir na evolução</Botao>
+        </Rodape>
+    </Flutuante>
+}
+
+@code {
+    /// <summary>O id do campo da evolução em que o resultado entra.</summary>
+    [Parameter, EditorRequired] public string Alvo { get; set; } = string.Empty;
+
+    /// <summary>O recurso "calculadoras-clinicas" (Configuração › Recursos). Desligado, o botão não aparece.</summary>
+    [Parameter] public bool Ligado { get; set; } = true;
+
+    /// <summary>O peso que o atendimento já tem (o digitado no cartão da evolução ou o gravado), em texto pt-BR.</summary>
+    [Parameter] public string? Peso { get; set; }
+
+    [Parameter] public int? AlturaCm { get; set; }
+
+    [Parameter] public int? Idade { get; set; }
+
+    [Parameter] public SexoDoPaciente Sexo { get; set; }
+
+    [Parameter, EditorRequired] public DateOnly Hoje { get; set; }
+
+    private static readonly (string Chave, string Nome)[] Tipos =
+        [("imc", "IMC"), ("dose", "Dose por peso"), ("clearance", "Clearance de creatinina"), ("gestacao", "Idade gestacional"), ("superficie", "Superfície corporal")];
+
+    private static readonly IReadOnlyList<Opcao> Sexos = [new("feminino", "Feminino"), new("masculino", "Masculino")];
+
+    private bool _aberto;
+    private string _tipo = "imc";
+    private string? _peso, _altura, _mgPorKg, _doseMaxima, _idade, _creatinina, _sexo;
+    private DateOnly? _dum;
+    private bool _pesoDoAtendimento, _alturaDoAtendimento;
+    private IReadOnlyList<ErroDeCampo> _erros = [];
+    private CalculoClinico? _resultado;
+
+    /// <summary>Abre já com o que o atendimento sabe (a pessoa confere e digita só o que falta).</summary>
+    private void Abrir()
+    {
+        _peso = string.IsNullOrWhiteSpace(Peso) ? _peso : Peso.Trim();
+        _pesoDoAtendimento = !string.IsNullOrWhiteSpace(Peso);
+        _altura = AlturaCm is { } a ? a.ToString(CultureInfo.InvariantCulture) : _altura;
+        _alturaDoAtendimento = AlturaCm is not null;
+        _idade ??= Idade?.ToString(CultureInfo.InvariantCulture);
+        _sexo ??= Sexo switch { SexoDoPaciente.Feminino => "feminino", SexoDoPaciente.Masculino => "masculino", _ => null };
+        _aberto = true;
+    }
+
+    private RenderFragment CampoPeso => @<CampoTexto Rotulo="Peso (kg)" Id="calc-peso" Numerico="true" Valor="@_peso" ValorChanged="v => { _peso = v; _pesoDoAtendimento = false; }"
+                                                Exemplo="70,5" Erro="@Erro("peso")" Dica="@(_pesoDoAtendimento ? "Do atendimento; confira." : null)" />;
+
+    private RenderFragment CampoAltura => @<CampoTexto Rotulo="Altura (cm)" Id="calc-altura" Numerico="true" Valor="@_altura" ValorChanged="v => { _altura = v; _alturaDoAtendimento = false; }"
+                                                  Exemplo="168" Erro="@Erro("altura")" Dica="@(_alturaDoAtendimento ? "Do atendimento; confira." : null)" />;
+
+    private static string? DaFicha(bool veio) => veio ? "Da ficha do paciente." : null;
+
+    /// <summary>
+    /// A conta do momento (pela regra do domínio). Campo em branco não vira erro: só diz o que falta; o valor que a pessoa
+    /// digitou e a regra recusa mostra a frase junto do campo.
+    /// </summary>
+    private CalculoClinico? Calcular()
+    {
+        try
+        {
+            var r = _tipo switch
+            {
+                "imc" => CalculadorasClinicas.Imc(Dec(_peso), Int(_altura)),
+                "dose" => CalculadorasClinicas.DosePorPeso(Dec(_peso), Dec(_mgPorKg), Dec(_doseMaxima)),
+                "clearance" => CalculadorasClinicas.ClearanceDeCreatinina(Int(_idade), Dec(_peso), Dec(_creatinina), _sexo is null ? null : _sexo == "feminino"),
+                "gestacao" => CalculadorasClinicas.IdadeGestacional(_dum, Hoje),
+                _ => CalculadorasClinicas.SuperficieCorporal(Dec(_peso), Int(_altura)),
+            };
+            _erros = [];
+            return r;
+        }
+        catch (RegrasVioladasException ex)
+        {
+            _erros = ex.Erros;
+            return null;
+        }
+    }
+
+    private string? Erro(string campo)
+    {
+        var e = _erros.FirstOrDefault(x => x.Campo == campo);
+        return e is not null && Preenchido(campo) ? e.Frase : null;
+    }
+
+    private bool Preenchido(string campo) => campo switch
+    {
+        "peso" => !string.IsNullOrWhiteSpace(_peso),
+        "altura" => !string.IsNullOrWhiteSpace(_altura),
+        "mgPorKg" => !string.IsNullOrWhiteSpace(_mgPorKg),
+        "doseMaxima" => !string.IsNullOrWhiteSpace(_doseMaxima),
+        "idade" => !string.IsNullOrWhiteSpace(_idade),
+        "creatinina" => !string.IsNullOrWhiteSpace(_creatinina),
+        "dum" => _dum is not null,
+        _ => false,
+    };
+
+    private string FaltaParaCalcular()
+    {
+        var faltam = _erros.Where(e => !Preenchido(e.Campo)).Select(e => e.Campo switch
+        {
+            "peso" => "o peso",
+            "altura" => "a altura",
+            "mgPorKg" => "a dose em mg/kg",
+            "idade" => "a idade",
+            "creatinina" => "a creatinina",
+            "sexo" => "o sexo",
+            "dum" => "a DUM",
+            _ => null,
+        }).OfType<string>().ToList();
+        return faltam.Count == 0 ? "Confira o campo marcado." : $"Preencha {Juntar(faltam)} para calcular.";
+    }
+
+    private static string Juntar(IReadOnlyList<string> partes) =>
+        partes.Count == 1 ? partes[0] : $"{string.Join(", ", partes.Take(partes.Count - 1))} e {partes[^1]}";
+
+    private async Task InserirAsync()
+    {
+        if (Calcular() is not { } r) return;
+        bool foi;
+        try { foi = await JS.InvokeAsync<bool>("cdmlDitado.inserir", Alvo, r.Texto, true); }
+        catch (JSException) { foi = false; }
+        if (!foi)
+        {
+            Notificacoes.Erro("O resultado não entrou na evolução. Copie o texto do resultado e cole no campo.");
+            return;
+        }
+
+        _aberto = false;
+        Notificacoes.Sucesso("Resultado inserido na evolução.");
+    }
+
+    private static decimal? Dec(string? v) =>
+        decimal.TryParse(v?.Trim(), NumberStyles.Number, Formato.PtBr, out var d) ? d : null;
+
+    private static int? Int(string? v) =>
+        int.TryParse(v?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) ? i : null;
+}

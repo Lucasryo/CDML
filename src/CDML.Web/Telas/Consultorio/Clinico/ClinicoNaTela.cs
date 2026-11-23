@@ -78,6 +78,9 @@ public static class RotulosDoClinico
         OndeFoiLido.Documento => "Documento",
         OndeFoiLido.Anexo => "Anexo",
         OndeFoiLido.CopiaDoProntuario => "Cópia do prontuário",
+        OndeFoiLido.Evolucoes => "Evoluções",
+        OndeFoiLido.ImpressaoDeEvolucoes => "Impressão das evoluções",
+        OndeFoiLido.EvolucaoCopiada => "Evolução copiada",
         _ => "Alergias e problemas",
     };
 

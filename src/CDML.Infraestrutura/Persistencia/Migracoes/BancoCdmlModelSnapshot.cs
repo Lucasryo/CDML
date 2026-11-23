@@ -1634,6 +1634,64 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("GlicemiasNosAtendimentos", "cdml");
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Consultorio.KitDeDiagnostico", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AlteradoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<string[]>("Cids")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<bool>("Compartilhado")
+                        .HasColumnType("boolean");
+
+                    b.Property<string[]>("Exames")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string[]>("ItensDaReceita")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Orientacoes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("ProfissionalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("RetornoEmDias")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TextoDaEvolucao")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<uint>("Versao")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfissionalId", "Ativo");
+
+                    b.ToTable("KitsDeDiagnostico", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Consultorio.LeituraDoProntuario", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1767,6 +1825,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<bool>("Ativo")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("Compartilhado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Nome")
                         .IsRequired()
@@ -8501,6 +8564,15 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.HasOne("CDML.Dominio.Cadastros.Contraparte", null)
                         .WithMany()
                         .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Consultorio.KitDeDiagnostico", b =>
+                {
+                    b.HasOne("CDML.Dominio.Faturamento.ProfissionalDaClinica", null)
+                        .WithMany()
+                        .HasForeignKey("ProfissionalId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -66,7 +66,9 @@
             <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Etapa</th><th scope="col">Situação</th>@if (PodeChamar || PodeAtender) {<th scope="col"><span class="so-leitor">Ações</span></th>}</Cabecalho>
             <Linha Context="a">
                 <td class="num">@(_aba == "semana" ? $"{RotulosDaRecepcao.DiaDaSemana(a.Data)} · " : null)@RotulosDaRecepcao.Hora(a.Inicio)</td>
-                <td class="col-folga"><Celula Sub="@($"{(minha.Todos ? a.Profissional + " · " : null)}{RotulosDaRecepcao.Tipo(a.Tipo)} · {RotulosDaRecepcao.Pagador(a)}")"><span class="forte">@a.Paciente</span></Celula></td>
+                <td class="col-folga"><span class="linha g-8 linha--quebra"><Celula Sub="@($"{(minha.Todos ? a.Profissional + " · " : null)}{RotulosDaRecepcao.Tipo(a.Tipo)} · {RotulosDaRecepcao.Pagador(a)}")"><span class="forte">@a.Paciente</span></Celula>
+                    @* Dono, 22/11/2026: as evoluções do paciente em A4, pelo paciente. *@
+                    @if (LeEvolucoes) {<a class="link t-12" href="@($"pacientes/{a.PacienteId}/evolucoes/imprimir")" data-acao="evolucoes-do-paciente">Evoluções</a>}</span></td>
                 <td><span class="etapa-na-linha"><Passos Feitos="a.Passos" /><span class="t-12 suave">@RotulosDaRecepcao.Etapa(a, Relogio.Agora)</span></span></td>
                 <td><span class="linha linha--quebra g-4">@* QA de Design (21/11): com o "Confirmou" do WhatsApp na linha, o selo "Confirmado" repetia a mesma coisa (e a Etapa já diz "Confirmado"): fica um selo só, o do paciente. *@@if (!(a.Situacao == SituacaoDoAgendamento.Confirmado && MarcaDoWhatsApp.De(_marcas.Do(a.AgendamentoId), true, true) is { Tom: "sucesso" })) {<Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" />}@if (RotulosDaRecepcao.Pagamento(a) is { } pg) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}<MarcaDoWhatsApp Estado="_marcas.Do(a.AgendamentoId)" SoLeitura="true" /></span></td>
                 @if (PodeChamar || PodeAtender)
@@ -88,6 +90,9 @@
 
 @code {
     private readonly Leitura<AgendaLida> _leitura = new();
+
+    private bool LeEvolucoes => Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerProntuario)
+        || Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerEImprimirEvolucoes);
     private string _aba = "hoje";
 
     protected override Task OnInitializedAsync() => CarregarAsync();

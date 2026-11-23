@@ -112,7 +112,7 @@ jobs:
     needs: mudancas
     if: needs.mudancas.outputs.robos == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       issues: write   # a falha na main vira issue (tools/robos-para-issues.py)

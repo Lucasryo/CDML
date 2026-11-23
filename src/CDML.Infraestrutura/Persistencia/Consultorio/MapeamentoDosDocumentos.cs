@@ -46,6 +46,8 @@ internal sealed class MapeamentoDoModeloDeTexto : IEntityTypeConfiguration<Model
         b.Property(m => m.Tipo).HasConversion<int>();
         b.Property(m => m.Nome).HasMaxLength(ModeloDeTexto.NomeMaximo).IsRequired();
         b.Property(m => m.Texto).HasMaxLength(ModeloDeTexto.TextoMaximo).IsRequired();
+        // Modelo da evolução compartilhado com a clínica (dono, 22/11/2026): coluna nova, falso para os que já existem.
+        b.Property(m => m.Compartilhado).HasDefaultValue(false);
         b.HasIndex(m => new { m.ProfissionalId, m.Tipo });
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
@@ -119,6 +121,30 @@ internal sealed class MapeamentoDaFichaPreenchida : IEntityTypeConfiguration<Fic
             r.Property(x => x.Valor).HasMaxLength(FichaPreenchida.TextoMaximo);
         });
         b.Navigation(f => f.Respostas).HasField("_respostas").UsePropertyAccessMode(PropertyAccessMode.Field);
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+/// <summary>
+/// O kit por diagnóstico do médico (dono, 22/11/2026): tabela nova "KitsDeDiagnostico" (migração só acrescenta). As listas (CIDs,
+/// itens da receita, exames) em text[], como as permissões do perfil.
+/// </summary>
+internal sealed class MapeamentoDoKitDeDiagnostico : IEntityTypeConfiguration<KitDeDiagnostico>
+{
+    public void Configure(EntityTypeBuilder<KitDeDiagnostico> b)
+    {
+        b.ToTable("KitsDeDiagnostico");
+        b.HasKey(k => k.Id);
+        b.Property(k => k.Id).ValueGeneratedNever();
+        b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(k => k.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(k => k.Nome).HasMaxLength(KitDeDiagnostico.NomeMaximo).IsRequired();
+        b.Property(k => k.Cids).HasColumnType("text[]");
+        b.Property(k => k.ItensDaReceita).HasColumnType("text[]");
+        b.Property(k => k.Exames).HasColumnType("text[]");
+        b.Property(k => k.TextoDaEvolucao).HasMaxLength(KitDeDiagnostico.TextoMaximo);
+        b.Property(k => k.Orientacoes).HasMaxLength(KitDeDiagnostico.OrientacoesMaximas);
+        b.HasIndex(k => new { k.ProfissionalId, k.Ativo });
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
     }

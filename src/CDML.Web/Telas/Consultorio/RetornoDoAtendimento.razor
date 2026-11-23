@@ -38,6 +38,11 @@
 
     [Parameter, EditorRequired] public AtendimentoNaTela Atendimento { get; set; } = null!;
 
+    /// <summary>O retorno sugerido por um kit (dono, 22/11/2026): entra no campo "Em quantos dias", editável; nada é pedido sozinho.</summary>
+    [Parameter] public int? DiasSugeridos { get; set; }
+
+    private int? _sugeridoAplicado;
+
     private RetornoPedido? _pedido;
     private string? _dias;
     private string? _orientacao;
@@ -46,6 +51,12 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        if (DiasSugeridos is { } sugerido && sugerido != _sugeridoAplicado)
+        {
+            _sugeridoAplicado = sugerido;
+            _dias = sugerido.ToString(Formato.PtBr);
+        }
+
         if (_carregado == Atendimento.Id) return;
         _carregado = Atendimento.Id;
         _pedido = await Servico.RetornoAsync(Atendimento.Id);

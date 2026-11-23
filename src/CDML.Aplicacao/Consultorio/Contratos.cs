@@ -199,7 +199,8 @@ public sealed record AtendimentoNaTela(
     bool PodeEditar,
     IReadOnlyList<string>? Condicoes = null,
     IReadOnlyList<AchadoPorRegiaoNaTela>? Achados = null,
-    bool PodeAdendar = false)
+    bool PodeAdendar = false,
+    CDML.Dominio.Recepcao.SexoDoPaciente Sexo = CDML.Dominio.Recepcao.SexoDoPaciente.NaoInformado)
 {
     /// <summary>
     /// O exame físico por região (mapa do corpo), na ordem do corpo: o assinado e, depois dele, cada adendo (Adendo = true),
@@ -245,6 +246,15 @@ public enum TipoNoHistorico
 
     /// <summary>A ficha estruturada de anamnese ou de evolução (v8).</summary>
     Ficha = 9,
+
+    /// <summary>O procedimento feito (ou não realizado) na Sala de procedimentos, com quem registrou (linha do tempo, 22/11/2026).</summary>
+    ProcedimentoNaSala = 10,
+
+    /// <summary>A avaliação de uma região no mapa do corpo 3D (linha do tempo, 22/11/2026).</summary>
+    AvaliacaoNoMapa = 11,
+
+    /// <summary>A falta a um horário marcado. Administrativa: todos que veem o histórico veem a falta (linha do tempo, 22/11/2026).</summary>
+    Falta = 12,
 }
 
 /// <summary>
@@ -253,7 +263,9 @@ public enum TipoNoHistorico
 /// </summary>
 /// <param name="Titulo">"Consulta com Dra. Ana Exemplo", "Prescrição (3 itens)", "Exame: hemograma".</param>
 /// <param name="Detalhe">O trecho clínico (início da evolução, itens da prescrição); nulo na versão administrativa.</param>
-public sealed record ItemDoHistorico(TipoNoHistorico Tipo, Guid Id, Guid? AtendimentoId, DateTimeOffset Em, string Titulo, string? Detalhe, string Autor);
+/// <param name="EmAberto">Atendimento ainda não finalizado (o "O que mudou" compara só com o último FINALIZADO).</param>
+public sealed record ItemDoHistorico(TipoNoHistorico Tipo, Guid Id, Guid? AtendimentoId, DateTimeOffset Em, string Titulo, string? Detalhe, string Autor,
+    bool EmAberto = false);
 
 /// <summary>
 /// O histórico do paciente, em ordem de data (o mais novo primeiro). <paramref name="Prontuario"/> falso: versão administrativa

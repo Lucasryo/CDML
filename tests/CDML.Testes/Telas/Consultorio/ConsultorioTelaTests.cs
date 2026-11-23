@@ -221,8 +221,9 @@ public class ConsultorioTelaTests : ContextoDasTelas
         t.FindAll(".ficha-cab .botao--principal").Should().ContainSingle("uma ação cheia, pelo estado");
 
         Nav.NavigateTo($"pacientes/{linha.PacienteId}?aba=evolucoes");
-        var evolucoes = Abrir<FichaCompleta>(x => x.FindAll("[data-linha-evolucoes]").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
-        evolucoes.FindAll("[data-tipo=Evolucao]").Should().HaveCountGreaterThanOrEqualTo(3, "as consultas antigas têm evolução");
+        // A linha do tempo única (22/11/2026) ocupa a aba das evoluções: as evoluções estão no fio, com os outros itens.
+        var evolucoes = Abrir<FichaCompleta>(x => x.FindAll("[data-linha-do-tempo] [data-item-linha]").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
+        evolucoes.FindAll("[data-item-linha=Evolucao]").Should().HaveCountGreaterThanOrEqualTo(3, "as consultas antigas têm evolução");
 
         Nav.NavigateTo($"pacientes/{linha.PacienteId}?aba=arquivos");
         var arquivos = Abrir<FichaCompleta>(x => x.FindAll("[data-arquivo]").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));

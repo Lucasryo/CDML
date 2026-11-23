@@ -24,6 +24,9 @@ public static class CatalogoDeRecursos
 {
     public const string PortalDoPaciente = "portal-do-paciente";
     public const string MarcarPeloPortal = "marcar-pelo-portal";
+    public const string CopiarUltimaEvolucao = "copiar-ultima-evolucao";
+    public const string ModelosDoMedico = "modelos-do-medico";
+    public const string KitsPorDiagnostico = "kits-por-diagnostico";
     public const string PedidoPeloPortal = "pedido-pelo-portal";
     public const string PixNoPortal = "pix-no-portal";
     public const string RecadosInternos = "recados-internos";
@@ -32,6 +35,10 @@ public static class CatalogoDeRecursos
     public const string BuscaDePacientesNoComando = "busca-de-pacientes-no-comando";
     public const string LeituraDoBoleto = "leitura-do-boleto";
     public const string MapaDoCorpo = "mapa-do-corpo";
+    public const string DitadoPorVoz = "ditado-por-voz";
+    public const string CalculadorasClinicas = "calculadoras-clinicas";
+    public const string OQueMudou = "o-que-mudou";
+    public const string LinhaDoTempo = "linha-do-tempo";
     public const string Crm = "crm";
     public const string CrmWhatsApp = "crm-whatsapp";
     public const string Treinamento = "treinamento";
@@ -92,12 +99,30 @@ public static class CatalogoDeRecursos
         new(PixNoPortal, "PIX no portal", "O paciente paga as contas em aberto com PIX pelo portal.", "Portal", "Portal › Pagar"),
         new(RecadosInternos, "Recados internos", "Recados da equipe para a equipe, com aviso de quem leu.", "Equipe", "Início › Recados"),
         new(DocumentoSemAtendimento, "Documento sem atendimento", "Emitir receita, atestado ou pedido para um paciente sem abrir um atendimento.", "Consultório", "Consultório › Documentos › Novo documento"),
+        new(CopiarUltimaEvolucao, "Copiar a última evolução", "No atendimento, traz o texto e os campos da última evolução finalizada do paciente para editar.",
+            "Consultório", "Consultório › Atendimento › Copiar a última evolução"),
+        new(ModelosDoMedico, "Modelos da evolução do médico", "O médico cria os próprios modelos de evolução e pode compartilhar com a clínica; no atendimento, \"Usar modelo\" lista os dele, os da clínica e os da especialidade.",
+            "Consultório", "Consultório › Meus modelos · Atendimento › Usar modelo"),
+        new(KitsPorDiagnostico, "Kits por diagnóstico", "O médico salva kits (evolução, receita, exames, orientações e retorno) e aplica no atendimento como rascunho editável; nada é emitido sozinho.",
+            "Consultório", "Consultório › Meus modelos › Kits · Atendimento › Aplicar kit"),
         new(BuscaDePacientesNoComando, "Busca de pacientes no Ctrl K",
             "Ao digitar no Ctrl K, a busca traz pacientes pelo nome, CPF ou telefone, além das telas.", "Equipe", "Ctrl K, em todas as telas"),
         new(LeituraDoBoleto, "Leitura do boleto",
             "Colar a linha digitável ao lançar uma conta a pagar preenche o valor e o vencimento.", "Financeiro", "Financeiro › Contas a pagar › Lançar conta"),
         new(MapaDoCorpo, "Mapa do corpo",
             "No atendimento, o corpo em 3D para avaliar cada região; o exame por região entra na evolução e na folha A4.", "Consultório", "Consultório › Atendimento › Mapa do corpo"),
+        new(DitadoPorVoz, "Ditado por voz",
+            "No atendimento, o microfone ao lado da evolução e do adendo escreve o que o profissional fala. O reconhecimento é do navegador (no Chrome, o Google processa o áudio); o sistema não grava nem envia áudio. Sem suporte no navegador, o botão não aparece.",
+            "Consultório", "Consultório › Atendimento › Evolução"),
+        new(CalculadorasClinicas, "Calculadoras clínicas",
+            "No atendimento, IMC, dose por peso, clearance de creatinina, idade gestacional e superfície corporal, com o resultado inserido na evolução. Apoio ao cálculo: o profissional confere.",
+            "Consultório", "Consultório › Atendimento › Calculadoras"),
+        new(OQueMudou, "O que mudou desde a última consulta",
+            "No topo do atendimento, o que aconteceu desde a última consulta: exames, documentos, remédios, alergias, medidas, retornos e faltas.",
+            "Consultório", "Consultório › Atendimento, no topo"),
+        new(LinhaDoTempo, "Linha do tempo do paciente",
+            "Um fio só com consultas, evoluções, documentos, arquivos, procedimentos, mapa do corpo e faltas, com filtros.",
+            "Consultório", "Consultório › Atendimento › Ver tudo e ficha do paciente › Linha do tempo"),
         new(RecepcaoDoDia, "Recepção do dia", "A fila e os atendimentos do dia na recepção.", "Recepção", "Recepção › Recepção do dia"),
         new(Agenda, "Agenda", "A agenda de marcação de consultas.", "Recepção", "Recepção › Agenda"),
         new(Orcamentos, "Orçamentos", "Orçamentos de particular para o paciente.", "Recepção", "Recepção › Orçamentos"),

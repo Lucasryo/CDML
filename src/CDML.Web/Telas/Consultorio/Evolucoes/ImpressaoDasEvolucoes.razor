@@ -1,0 +1,176 @@
+@page "/pacientes/{PacienteId:guid}/evolucoes/imprimir"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.VerProntuario + "|" + PermissoesDoConsultorio.VerEImprimirEvolucoes)]
+@using CDML.Aplicacao.Consultorio
+@inject IEvolucoesNaTela Servico
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject Notificacoes Notificacoes
+@inject ILogger<ImpressaoDasEvolucoes> Log
+@* Imprimir as evoluções em A4 (dono, 22/11/2026): uma, várias (por período ou escolhendo) ou todas, na folha A4 da evolução, uma
+   por folha. Abre do atendimento, da ficha › Evoluções e do Meu dia/Minha agenda. Escolher não grava nada; o "Imprimir" pede ao
+   motor o recorte (que registra a impressão em "Quem leu o prontuário", com quem, quando e o quê) e só então abre o diálogo. *@
+
+<PageTitle>Imprimir evoluções · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Imprimir evoluções" Serve="Escolha as evoluções (uma, um período ou todas) e imprima em A4. Cada impressão fica registrada em Quem leu o prontuário."
+                   Voltar="@($"pacientes/{PacienteId}?aba=evolucoes")" RotuloDoVoltar="Voltar à ficha" />
+
+@if (_carregando && _lista is null)
+{
+    <p class="so-leitor" role="status">Lendo as evoluções…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Não consegui ler as evoluções" Texto="Nada foi impresso nem alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_recusa is { } rec)
+{
+    <Aviso Tipo="erro" data-recusa-evolucoes>@rec</Aviso>
+}
+else if (_lista is { } l)
+{
+    @if (l.Itens.Count == 0)
+    {
+        <EstadoVazio Titulo="Nenhuma evolução para imprimir" Texto="A evolução aparece aqui quando o atendimento é finalizado." />
+    }
+    else
+    {
+        <section class="cartao pilha g-16 declaracao-acoes evolucoes-escolha" aria-labelledby="ie-escolha" data-escolha-evolucoes>
+            <h2 id="ie-escolha" class="cartao__titulo">O que imprimir · @l.Paciente</h2>
+            <CampoSegmentado Rotulo="Imprimir" Id="ie-modo" Opcoes="Modos" Valor="@_modo" ValorChanged="v => TrocarModo(v)" />
+            @if (_modo == "periodo")
+            {
+                <div class="grade grade--2">
+                    <CampoData Rotulo="De" Id="ie-de" Valor="_de" ValorChanged="d => _de = d" Erro="@_r?.Erro("De")" />
+                    <CampoData Rotulo="Até" Id="ie-ate" Valor="_ate" ValorChanged="d => _ate = d" Erro="@_r?.Erro("Ate")" />
+                </div>
+            }
+            else if (_modo == "escolher")
+            {
+                <ul class="evolucoes-escolha__lista" aria-label="Evoluções para escolher">
+                    @foreach (var e in l.Itens)
+                    {
+                        <li>
+                            @* Botão que alterna (aria-pressed), como os filtros: um toque marca, outro desmarca; teclado e leitor de tela. *@
+                            <button type="button" class="evolucoes-escolha__item" aria-pressed="@(_escolhidas.Contains(e.AtendimentoId) ? "true" : "false")"
+                                    @onclick="() => Alternar(e.AtendimentoId)" data-escolher="@e.AtendimentoId">
+                                <span class="evolucoes-escolha__marca" aria-hidden="true">@if (_escolhidas.Contains(e.AtendimentoId)) {<Icone Nome="check" />}</span>
+                                <span class="num forte">@Formato.DataHora(e.Em)</span><span class="suave">@e.Tipo · @e.Profissional</span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (_r is { Ok: false } r && r.Erro("De") is null && r.Erro("Ate") is null) {<Aviso Tipo="erro">@r.FraseSemCampo</Aviso>}
+            <div class="linha g-8 linha--quebra">
+                <span class="cresce t-12 suave num" data-quantas>@Formato.Quantos(Escolhidas(l).Count, "evolução", "evoluções") na impressão</span>
+                <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" RotuloAoGravar="Preparando…" Desabilitado="@(Escolhidas(l).Count == 0)" data-acao="imprimir-evolucoes">Imprimir</Botao>
+            </div>
+        </section>
+
+        <div class="pilha g-24" data-folhas-evolucoes>
+            @foreach (var e in (_impressao?.Itens ?? Escolhidas(l).OrderBy(x => x.Em).ToList()))
+            {
+                <EvolucaoNaFolha E="e" Paciente="@l.Paciente" Idade="l.Idade"
+                                 Rodape="@(_impressao is { } im ? $"Impresso por {im.GeradaPor} em {Formato.DataHora(im.GeradaEm)} ({im.Recorte})." : null)" />
+            }
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public Guid PacienteId { get; set; }
+
+    /// <summary>As escolhidas pelo endereço (?ids=a,b): "Imprimir esta" no atendimento e "Imprimir as marcadas".</summary>
+    [SupplyParameterFromQuery(Name = "ids")] public string? IdsNoEndereco { get; set; }
+
+    /// <summary>O modo no endereço (?modo=periodo|escolher): a escolha fica no endereço e sobrevive a recarregar.</summary>
+    [SupplyParameterFromQuery(Name = "modo")] public string? ModoNoEndereco { get; set; }
+
+    private static readonly IReadOnlyList<Opcao> Modos = [new("todas", "Todas"), new("periodo", "Período"), new("escolher", "Escolher")];
+
+    private EvolucoesDoPaciente? _lista;
+    private ImpressaoDeEvolucoes? _impressao;
+    private string? _recusa;
+    private bool _carregando = true, _falhou;
+    private string _modo = "todas";
+    private DateOnly? _de, _ate;
+    private readonly HashSet<Guid> _escolhidas = [];
+    private ResultadoDaAcao? _r;
+
+    private Guid _carregadoPara;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // O estado da escolha mora no endereço: lido de novo a cada mudança (uma fonte só para o que vai à folha).
+        _escolhidas.Clear();
+        foreach (var parte in (IdsNoEndereco ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (Guid.TryParse(parte, out var id)) _escolhidas.Add(id);
+        }
+
+        _modo = ModoNoEndereco is "periodo" or "escolher" ? ModoNoEndereco : _escolhidas.Count > 0 ? "escolher" : "todas";
+        _impressao = null;
+        if (_carregadoPara != PacienteId || _lista is null)
+        {
+            _carregadoPara = PacienteId;
+            await CarregarAsync();
+        }
+    }
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            var r = await Servico.DoPacienteAsync(PacienteId);
+            _lista = r.Resultado.Ok ? r.Evolucoes : null;
+            _recusa = r.Resultado.Ok ? null : r.Resultado.FraseSemCampo;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Evoluções para imprimir não lidas");
+            _falhou = true;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private void TrocarModo(string? v)
+    {
+        _r = null;
+        Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["modo"] = v is "periodo" or "escolher" ? v : null, ["ids"] = v == "escolher" ? IdsNoEndereco : null }),
+            replace: true);
+    }
+
+    /// <summary>Marca ou desmarca (o estado é o da tela, não o valor que o navegador manda).</summary>
+    private void Alternar(Guid id)
+    {
+        var novas = new HashSet<Guid>(_escolhidas);
+        if (!novas.Add(id)) novas.Remove(id);
+        Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["modo"] = "escolher", ["ids"] = novas.Count == 0 ? null : string.Join(',', novas) }),
+            replace: true);
+    }
+
+    /// <summary>A prévia do que vai sair, pela MESMA regra do recorte do motor (escolher não grava nada).</summary>
+    private List<EvolucaoAnterior> Escolhidas(EvolucoesDoPaciente l) => _modo switch
+    {
+        "escolher" => ServicoDasEvolucoes.Recortar(l.Itens, _escolhidas.Count == 0 ? [Guid.Empty] : _escolhidas, null, null).Itens,
+        "periodo" => ServicoDasEvolucoes.Recortar(l.Itens, null, _de, _ate).Itens,
+        _ => l.Itens.ToList(),
+    };
+
+    private async Task ImprimirAsync()
+    {
+        var r = await Servico.ImprimirAsync(PacienteId, _modo == "escolher" ? _escolhidas : null, _modo == "periodo" ? _de : null, _modo == "periodo" ? _ate : null);
+        _r = r.Resultado;
+        if (!r.Resultado.Ok || r.Impressao is null) return;
+        _impressao = r.Impressao;
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException ex) { Log.LogWarning(ex, "Impressão das evoluções"); }
+    }
+}
