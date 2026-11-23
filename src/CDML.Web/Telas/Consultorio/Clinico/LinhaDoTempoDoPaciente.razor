@@ -140,7 +140,7 @@
                             @if (at.ExameAtualPorRegiao.Count > 0)
                             {
                                 <div class="pilha g-4"><h3 class="t-12 forte suave">Mapa do corpo</h3>
-                                    <ul class="lista-simples">@foreach (var r in at.ExameAtualPorRegiao) {<li><span class="forte">@r.Nome</span>: @r.Achado</li>}</ul></div>
+                                    <ul class="lista-simples">@foreach (var r in at.ExameAtualPorRegiao) {<li><span class="texto-corrido"><span class="forte">@r.Nome:</span> @r.Achado</span></li>}</ul></div>
                             }
                         </div>
                     </div>
