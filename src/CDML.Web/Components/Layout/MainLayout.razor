@@ -243,13 +243,12 @@
     private IReadOnlyList<GrupoDoMenu> _grupos = [];
 
     /// <summary>
-    /// D018: o nome do item solto. Grupo de um item só (para a pessoa) leva o nome do GRUPO, aberto e recolhido ("Análise",
-    /// não "Relatórios"); a dica do recolhido junta o item ("Análise · Relatórios"). Início e Recados ficam com o nome do item.
+    /// D018: o nome do item solto é o MESMO do título da tela que ele abre, aberto e recolhido (teste de uso, 24/11/2026: o médico
+    /// via "Análise" no menu e "Relatórios" na tela). Grupo de um item só (para a pessoa) mantém o ícone do grupo, e a dica junta
+    /// o grupo ao item ("Análise · Relatórios").
     /// </summary>
     private static string NomeDoSolto(GrupoDoMenu grupo, ItemDoMenu item, bool comItem) =>
-        grupo.Itens.Count(i => !i.Fase2) == 1 && grupo.Titulo != item.Rotulo
-            ? (comItem ? $"{grupo.Titulo} · {item.Rotulo}" : grupo.Titulo)
-            : item.Rotulo;
+        comItem && grupo.Itens.Count(i => !i.Fase2) == 1 && grupo.Titulo != item.Rotulo ? $"{grupo.Titulo} · {item.Rotulo}" : item.Rotulo;
 
     /// <summary>Os módulos da barra de baixo: os três primeiros que a pessoa vê, fora o Início (que já tem a sua aba).</summary>
     private IEnumerable<GrupoDoMenu> AbasDoApp => _grupos.Where(g => g.Titulo != "Início").Take(3);

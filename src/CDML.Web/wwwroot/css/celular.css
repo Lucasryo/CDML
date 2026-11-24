@@ -275,7 +275,7 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
    fora da caixa de lista também vira cartão (regra acima). O robô Telas_de_detalhe_inteiras_no_celular confere. */
 @media (max-width: 767px) {
   .atendimento-grade > *, .ficha-resumo > *, .ficha-resumo > .cartao { grid-column: 1 / -1; }
-  .atendimento-lado { position: static; }
+  .atendimento-lado { position: static; max-height: none; overflow: visible; }
   .atendimento-sinais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .retorno-campos { grid-template-columns: minmax(0, 1fr); }
   .dados--duas { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
