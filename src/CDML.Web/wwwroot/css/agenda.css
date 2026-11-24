@@ -114,15 +114,20 @@
 .bloco__marca--sucesso { color: var(--cor-sucesso-texto); font-weight: var(--peso-medio); }
 .marca-wa-selo { display: inline-flex; min-width: 0; }
 
-/* ---------- O livre: discreto até o mouse ou o foco; com gente da lista de espera, marcado ---------- */
+/* ---------- O livre: sempre à vista (dono, 24/11/2026: todo horário do dia aparece), com fio tracejado; o mouse e o foco destacam;
+   com gente da lista de espera, marcado; sem grade, o mesmo livre com "sem grade" no texto (marca como encaixe) ---------- */
 .livre { display: flex; align-items: center; gap: var(--esp-8); width: 100%; height: 100%; padding: 0 var(--esp-8); overflow: hidden;
-  border: var(--traco-1) dashed transparent; border-radius: var(--raio-8); background: none; color: var(--cor-texto-suave); font: var(--tipo-meta);
+  border: var(--traco-1) dashed var(--cor-borda); border-radius: var(--raio-8); background: none; color: var(--cor-texto-suave); font: var(--tipo-meta);
   text-align: left; cursor: pointer; transition: border-color var(--mov-rapido) var(--curva-padrao), color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao); }
 .livre__hora { flex: none; }
 .livre__texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-color: var(--cor-acao); color: var(--cor-acao-texto); background: var(--cor-acao-suave); }
 .livre:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); }
 .livre--leitura { cursor: default; }
+.livre--sem-grade .livre__texto { color: var(--cor-texto-suave); }
+/* O aviso pequeno de quem não tem grade, no cabeçalho da coluna (o link "Defina a grade" só para quem configura). */
+.grade-agenda__sem-grade { font: var(--tipo-meta); }
+.grade-agenda__sem-grade .link { font: inherit; }
 .livre--espera { border-color: var(--cor-atencao); color: var(--cor-atencao-texto); background: var(--cor-atencao-fundo); }
 .livre--espera .livre__texto { display: none; }
 .livre__espera { flex: none; margin-left: auto; padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie); font: var(--tipo-meta);

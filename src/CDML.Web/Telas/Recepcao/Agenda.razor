@@ -1049,7 +1049,7 @@
     {
         if (Usuario.Pode(P.ConfigurarAgenda))
         {
-            <button type="button" class="link" @onclick="() => AbrirGrade(col.ProfissionalId)" data-acao="definir-grade">Definir a grade</button>
+            <button type="button" class="link" @onclick="() => AbrirGrade(col.ProfissionalId)" data-acao="definir-grade">Defina a grade</button>
         }
     };
 
@@ -1145,8 +1145,10 @@
         {
             if (Usuario.Pode(P.Agendar))
             {
-                <button type="button" class="livre" @onclick="() => AbrirAgendar(col.ProfissionalId, col.Data, l.Inicio, false)" aria-label="@($"Agendar com {col.Profissional} em {RotulosDaRecepcao.DiaDaSemana(col.Data)} às {RotulosDaRecepcao.Hora(l.Inicio)}")" data-livre="@RotulosDaRecepcao.Hora(l.Inicio)">
-                    <span class="livre__hora num">@RotulosDaRecepcao.Hora(l.Inicio)</span><span class="livre__texto">Livre</span>
+                <button type="button" class="livre@(l.SemGrade ? " livre--sem-grade" : null)" @onclick="() => AbrirAgendar(col.ProfissionalId, col.Data, l.Inicio, l.SemGrade)"
+                        aria-label="@($"Agendar com {col.Profissional} em {RotulosDaRecepcao.DiaDaSemana(col.Data)} às {RotulosDaRecepcao.Hora(l.Inicio)}{(l.SemGrade ? ", encaixe (sem grade)" : string.Empty)}")"
+                        data-livre="@RotulosDaRecepcao.Hora(l.Inicio)" data-livre-sem-grade="@(l.SemGrade ? "" : null)">
+                    <span class="livre__hora num">@RotulosDaRecepcao.Hora(l.Inicio)</span><span class="livre__texto">@(l.SemGrade ? "Livre · sem grade" : "Livre")</span>
                 </button>
             }
             else
@@ -1575,7 +1577,8 @@
             Convenio = "particular",
             TipoId = (RetornoPedido == 1 && Acao == "agendar" ? TipoDeRetorno(p) : null)?.TipoId ?? TipoPadrao(p)?.TipoId,
         };
-        if (encaixe) _form.Hora = RotulosDaRecepcao.Hora(TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime.AddMinutes(5)));
+        // O encaixe sem hora escolhida nasce daqui a 5 minutos; o livre de quem não tem grade traz a hora clicada.
+        if (encaixe && hora is null) _form.Hora = RotulosDaRecepcao.Hora(TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime.AddMinutes(5)));
         if (PacientePedido is { } paciente && Acao is "agendar" or "encaixe")
         {
             _form.PacienteId = paciente;

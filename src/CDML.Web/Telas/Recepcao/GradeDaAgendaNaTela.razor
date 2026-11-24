@@ -29,6 +29,8 @@
                 <Dica Texto="@col.Profissional"><span class="grade-agenda__nome">@col.Profissional</span></Dica>
             }
             <span class="grade-agenda__apoio">@Apoio(col)</span>
+            @* Sem grade: os horários do expediente aparecem livres (encaixe); o aviso pequeno leva à grade, para quem pode configurar. *@
+            @if (!col.TemGrade && col.BloqueioDoDia is null && SemGrade is not null) {<span class="grade-agenda__sem-grade" data-sem-grade>@SemGrade(col)</span>}
         </div>
     }
 
@@ -53,13 +55,6 @@
             @if (col.BloqueioDoDia is { } motivoDoDia)
             {
                 <div class="grade-agenda__fechado grade-agenda__fechado--dia" style="--topo: 0; --altura: @(Linhas)" data-fechado><span class="@rotuloDoFundo">@motivoDoDia</span></div>
-            }
-            else if (!col.TemGrade)
-            {
-                <div class="grade-agenda__fechado grade-agenda__fechado--dia" style="--topo: 0; --altura: @(Linhas)" data-sem-grade>
-                    <span class="@rotuloDoFundo">Sem grade de atendimento.</span>
-                    @if (SemGrade is not null) {@SemGrade(col)}
-                </div>
             }
             else if (col.TurnoInicio is not { } ti || col.TurnoFim is not { } tf)
             {
@@ -134,7 +129,7 @@
     /// B32: quem não atende no dia (sem grade, fora do turno ou com o dia bloqueado) e não tem horário marcado ganha uma coluna
     /// estreita; a largura vai para quem atende. Assim cabem mais colunas em 1024 e 1366 antes da rolagem de lado.
     /// </summary>
-    private static bool Fechada(ColunaDaGrade c) => c.Blocos.Count == 0 && (!c.TemGrade || c.TurnoInicio is null || c.BloqueioDoDia is not null);
+    private static bool Fechada(ColunaDaGrade c) => c.Blocos.Count == 0 && c.Livres.Count == 0 && (c.TurnoInicio is null || c.BloqueioDoDia is not null);
 
     private string Modelo => "var(--larg-64) " + string.Join(' ', Grade.Colunas.Select(c => Fechada(c)
         ? "minmax(var(--larg-128), 0.5fr)"
@@ -143,9 +138,8 @@
     private string Apoio(ColunaDaGrade c)
     {
         if (c.BloqueioDoDia is { } b) return b;
-        if (!c.TemGrade) return PorDia ? "Sem grade" : c.Especialidade ?? "Sem grade";
         if (c.TurnoInicio is null) return "Não atende";
-        var livres = Formato.Quantos(c.Livres.Count, "livre", "livres");
+        var livres = Formato.Quantos(c.Livres.Count, "livre", "livres") + (c.TemGrade ? string.Empty : " · sem grade");
         return PorDia || c.Especialidade is null ? livres : $"{c.Especialidade} · {livres}";
     }
 }

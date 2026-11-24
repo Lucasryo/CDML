@@ -96,10 +96,11 @@ public class RecepcaoTelaTests : ContextoDasTelas
     {
         var t = Abrir<Agenda>(x => x.FindAll(".grade-agenda__col").Count > 0);
         t.FindAll(".grade-agenda__cab .grade-agenda__nome").Select(c => c.TextContent).Should().Contain(["Dra. Lívia Moraes", "Psic. Rafael Queiroz", "Fga. Marina Albuquerque Sampaio"]);
-        t.FindAll("[data-sem-grade]").Should().ContainSingle("o psicólogo ainda não tem grade").Which.TextContent.Should().Contain("Definir a grade");
-        // B32: quem não atende no dia fica numa coluna estreita (a largura vai para quem atende).
-        t.FindAll(".grade-agenda__cab[data-fechada]").Select(c => c.TextContent).Should().Contain(c => c.Contains("Psic. Rafael Queiroz", StringComparison.Ordinal));
-        t.Find(".grade-agenda").GetAttribute("style").Should().Contain("minmax(var(--larg-128), 0.5fr)").And.Contain("minmax(var(--larg-160), 1fr)");
+        t.FindAll("[data-sem-grade]").Should().ContainSingle("o psicólogo ainda não tem grade").Which.TextContent.Should().Contain("Defina a grade");
+        // Dono, 24/11/2026: sem grade, os horários do expediente aparecem livres e clicáveis (encaixe); a coluna não fica estreita.
+        var colunaSemGrade = t.FindAll(".grade-agenda__col").Single(c => c.GetAttribute("aria-label") == "Agenda de Psic. Rafael Queiroz");
+        colunaSemGrade.QuerySelectorAll("button.livre--sem-grade[data-livre-sem-grade]").Should().NotBeEmpty("todo horário do dia aparece, também sem grade");
+        t.FindAll(".grade-agenda__cab[data-fechada]").Select(c => c.TextContent).Should().NotContain(c => c.Contains("Psic. Rafael Queiroz", StringComparison.Ordinal));
         t.FindAll("[data-agora]").Should().NotBeEmpty("hoje, a linha do agora corta a grade");
         t.FindAll(".grade-agenda__bloco").Should().NotBeEmpty();
         t.FindAll(".grade-agenda__bloco [data-agendamento]").Should().OnlyContain(b => !string.IsNullOrEmpty(b.GetAttribute("aria-label")), "o nome inteiro fica acessível");

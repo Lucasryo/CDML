@@ -354,8 +354,14 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
                     b.PedidoDoPortalId)));
         }
 
+        // Sem grade (o profissional importado, por exemplo), os horários do expediente aparecem livres e clicáveis, como encaixe:
+        // nada trava a recepção (dono, 24/11/2026). A coluna ganha o expediente como "turno" só para o desenho.
+        var doDia = c.Agendamentos.Where(a => a.ProfissionalId == p.ProfissionalId).ToList();
         var livres = bloqueioDoDia is not null ? []
-            : Livres(agenda, data, null, c).Select(h => new LivreNaGrade(h.Inicio, h.Fim, QuemCombinaNaVaga(p, agenda, data, h.Inicio, c).Count)).ToList();
+            : agenda is null
+                ? ProcuraDeHorario.LivresSemGrade(p.ProfissionalId, data, ProcuraDeHorario.DuracaoSemAgenda(doDia), doDia, c.Bloqueios, Feriado(data), AgoraNaClinica)
+                    .Select(h => new LivreNaGrade(h.Inicio, h.Fim, 0, SemGrade: true)).ToList()
+                : Livres(agenda, data, null, c).Select(h => new LivreNaGrade(h.Inicio, h.Fim, QuemCombinaNaVaga(p, agenda, data, h.Inicio, c).Count)).ToList();
         var entidades = c.Agendamentos.Where(a => a.ProfissionalId == p.ProfissionalId && a.Data == data).ToDictionary(a => a.Id);
         var naGrade = c.NaTela[p.ProfissionalId].Where(a => a.Data == data && a.Situacao != SituacaoDoAgendamento.Cancelado)
             .Select(a => (A: a, E: entidades[a.AgendamentoId], Pedido: PedidoDe(a, c), PrimeiraVez: PrimeiraVez(a, c)))
@@ -372,7 +378,8 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
             return new BlocoNaGrade(a, tipo, e.TipoDeAtendimentoId, raia, total, e.SerieId, sessao, contatos.Count == 0 ? null : ParaTela(contatos[0]), contatos.Count,
                 c.Faltas.GetValueOrDefault(a.PacienteId), x.Pedido, x.PrimeiraVez);
         }).ToList();
-        return new ColunaDaGrade(p.ProfissionalId, p.Nome, p.Especialidade, data, agenda is not null, turno?.Inicio, turno?.Fim, bloqueioDoDia, fechados, livres, blocos);
+        var (turnoDe, turnoAte) = agenda is null ? ((TimeOnly?)ProcuraDeHorario.ExpedienteDe, (TimeOnly?)ProcuraDeHorario.ExpedienteAte) : (turno?.Inicio, turno?.Fim);
+        return new ColunaDaGrade(p.ProfissionalId, p.Nome, p.Especialidade, data, agenda is not null, turnoDe, turnoAte, bloqueioDoDia, fechados, livres, blocos);
     }
 
     /// <summary>O pedido aberto do paciente para o horário (remarcar, cancelar), se há.</summary>
