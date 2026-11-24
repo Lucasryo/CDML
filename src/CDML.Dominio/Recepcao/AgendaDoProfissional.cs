@@ -155,6 +155,25 @@ public sealed class AgendaDoProfissional
         AlteradaPorNome = autor.Nome;
     }
 
+    /// <summary>Só a ligação com o usuário do sistema, ainda sem grade (dono, 24/11/2026: criar o acesso e ligar o médico num lugar
+    /// só, em Usuários e acessos). Sem dias de atendimento a agenda não oferece horário: a grade vem depois, na Agenda.</summary>
+    public static AgendaDoProfissional SoComUsuario(Guid profissionalId, Guid usuarioId, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        var a = new AgendaDoProfissional { Id = profissionalId, DuracaoEmMinutos = 30 };
+        a.LigarUsuario(usuarioId, autor, agora);
+        return a;
+    }
+
+    /// <summary>Liga, troca ou desliga o usuário do sistema que é este profissional. Não mexe na grade.</summary>
+    public void LigarUsuario(Guid? usuarioId, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        UsuarioId = usuarioId;
+        AlteradaEm = agora;
+        AlteradaPorNome = autor.Nome;
+    }
+
     public TurnoDaAgenda? TurnoDo(DateOnly data) => _turnos.FirstOrDefault(t => t.Dia == data.DayOfWeek);
 
     /// <summary>O horário cabe na grade daquele dia (fora dela, só como encaixe).</summary>
