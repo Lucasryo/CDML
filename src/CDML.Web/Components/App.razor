@@ -33,6 +33,7 @@
         @* D015 (dossiê, 20/11): o portal do paciente carrega só o que usa: tokens, componentes, a folha do documento
            (recepcao.css: .declaracao), o celular, o portal e a impressão. Não as 25 folhas do sistema interno. *@
         <link rel="stylesheet" href="css/tokens.css" />
+        <link rel="stylesheet" href="css/reconexao.css" />@* a reconexão com o servidor, em português *@
         <link rel="stylesheet" href="css/componentes.css" />
         <link rel="stylesheet" href="css/recepcao.css" />
         <link rel="stylesheet" href="css/chat.css" />@* o chat da equipe (ícone ao lado do sino e o painel) *@
@@ -43,6 +44,7 @@
     else
     {
         <link rel="stylesheet" href="css/tokens.css" />
+        <link rel="stylesheet" href="css/reconexao.css" />@* a reconexão com o servidor, em português *@
         <link rel="stylesheet" href="css/componentes.css" />
         <link rel="stylesheet" href="css/faturamento.css" />
         <link rel="stylesheet" href="css/guias.css" />
@@ -73,7 +75,6 @@
         <link rel="stylesheet" href="css/financeiro-telas.css" />@* o desenho de cada tela do financeiro no celular e no tablet (depois do padrão do celular.css) *@
         <link rel="stylesheet" href="css/impressao-a4.css" />@* a impressão em A4, por último (vence as regras de impressão de cada tela) *@
     }
-    <link rel="stylesheet" href="css/reconexao.css" />@* a reconexão com o servidor, em português, em toda página *@
     <HeadOutlet @rendermode="CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(HttpContext)" />
 </head>
 <body>
