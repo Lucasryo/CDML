@@ -7291,11 +7291,18 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("Especialidade")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<Guid?>("ProfissionalId")
                         .HasColumnType("uuid");
 
                     b.Property<int>("Tipo")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("TipoDeAtendimentoId")
+                        .HasColumnType("uuid");
 
                     b.Property<decimal>("Valor")
                         .HasPrecision(14, 2)

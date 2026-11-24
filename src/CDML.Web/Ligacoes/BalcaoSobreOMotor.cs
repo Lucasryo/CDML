@@ -13,6 +13,7 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
         ["valor"] = "Valor", ["desconto"] = "Desconto", ["motivo"] = "Motivo", ["formas"] = "Formas", ["dinheiro"] = "Dinheiro", ["pix"] = "Pix",
         ["debito"] = "Debito", ["credito"] = "Credito", ["entregue"] = "Entregue", ["parcelas"] = "Parcelas", ["autorizacao"] = "Autorizacao",
         ["pixConferido"] = "PixConferido", ["gaveta"] = "Gaveta", ["contado"] = "Contado", ["observacao"] = "Observacao",
+        ["especialidade"] = "Especialidade", ["tipoDeAtendimento"] = "TipoDeAtendimento",
     };
 
     public Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default) => servico.CobrancaAsync(agendamentoId, ct);
@@ -75,11 +76,12 @@ public sealed class TabelaDoParticularSobreOMotor(IServicoDaTabelaDoParticular s
     public Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default) => servico.LerAsync(ct);
 
     public async Task<ResultadoDaAcao> IncluirPrecoAsync(TipoDeAgendamento? tipo, string? codigo, Guid? profissionalId, string? descricao, decimal? valor, DateOnly? vigenteDe,
-        CancellationToken ct = default)
+        string? especialidade = null, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default)
     {
         if (Traducao.Faltando((tipo is null, "Tipo", "Escolha o tipo de atendimento."), (string.IsNullOrWhiteSpace(descricao), "Descricao", "Descreva como sai no recibo."),
                 (valor is not > 0, "Valor", "Informe o preço."), (vigenteDe is null, "VigenteDe", "Informe desde quando o preço vale.")) is { } falta) return falta;
-        var r = await servico.IncluirPrecoAsync(new NovoPrecoDoParticular(tipo!.Value, codigo, profissionalId, descricao!, valor!.Value, vigenteDe!.Value), ct);
+        var r = await servico.IncluirPrecoAsync(new NovoPrecoDoParticular(tipo!.Value, codigo, profissionalId, descricao!, valor!.Value, vigenteDe!.Value,
+            string.IsNullOrWhiteSpace(especialidade) ? null : especialidade.Trim(), tipoDeAtendimentoId), ct);
         return DaRecepcao.Traduzir(r, $"Preço incluído: {Formato.Dinheiro(valor.Value)} a partir de {Formato.Data(vigenteDe.Value)}.", Campos, r.Valor);
     }
 
