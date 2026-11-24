@@ -49,8 +49,9 @@ public class ConsultorioV8TelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#at-procedimento-erro").Count == 1);
         t.Find("#at-procedimento-erro").TextContent.Should().Be("Escolha o procedimento feito.");
 
-        var select = t.Find("#at-procedimento");
-        select.Change(select.QuerySelectorAll("option").First(o => o.TextContent.StartsWith("Curativo simples", StringComparison.Ordinal)).GetAttribute("value"));
+        // A escolha com busca das outras do atendimento (teste de uso 24/11, M8).
+        NaFila(t, () => t.Find("#at-procedimento").Click());
+        NaFila(t, () => t.FindAll("[data-escolha-popout=at-procedimento] [role=option]").First(o => o.TextContent.StartsWith("Curativo simples", StringComparison.Ordinal)).Click());
         t.Find("#at-quantidade").Input("2");
         t.Find("[data-acao=marcar-procedimento]").Click();
 
