@@ -221,13 +221,14 @@ public sealed record NovoPrecoDoParticular(TipoDeAgendamento Tipo, string? Codig
 public sealed record ContasDoBalcao(Guid? ContaDoPixId, Guid? ContaDosCartoesId, Guid? CategoriaDaReceitaId, IReadOnlyList<OpcaoDeLista> Contas,
     IReadOnlyList<OpcaoDeLista> Categorias, IReadOnlyList<OpcaoDeLista> Gavetas, bool PixConfigurado, string? AlteradaPor, DateTimeOffset? AlteradaEm);
 
-public sealed record TabelaDoParticularNaTela(IReadOnlyList<PrecoNaTabela> Precos, IReadOnlyList<OpcaoDeLista> Profissionais, ContasDoBalcao Contas)
+/// <param name="Especialidades">As especialidades do cadastro (ativas), para o "Novo preço".</param>
+/// <param name="TiposDeAtendimento">Os tipos de atendimento da agenda (ativos), para o "Novo preço".</param>
+public sealed record TabelaDoParticularNaTela(IReadOnlyList<PrecoNaTabela> Precos, IReadOnlyList<OpcaoDeLista> Profissionais, ContasDoBalcao Contas,
+    IReadOnlyList<string>? Especialidades = null, IReadOnlyList<OpcaoDeLista>? TiposDeAtendimento = null)
 {
-    /// <summary>As especialidades do cadastro (ativas), para o "Novo preço".</summary>
-    public IReadOnlyList<string> Especialidades { get; init; } = [];
+    public IReadOnlyList<string> Especialidades { get; init; } = Especialidades ?? [];
 
-    /// <summary>Os tipos de atendimento da agenda (ativos), para o "Novo preço".</summary>
-    public IReadOnlyList<OpcaoDeLista> TiposDeAtendimento { get; init; } = [];
+    public IReadOnlyList<OpcaoDeLista> TiposDeAtendimento { get; init; } = TiposDeAtendimento ?? [];
 }
 
 public interface IServicoDaTabelaDoParticular
