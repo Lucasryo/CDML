@@ -48,8 +48,7 @@ public sealed class ConsultorioV8DaPrevia(ConsultorioDaPrevia consultorio, Recep
             if (!c.Atendimentos.TryGetValue(atendimentoId, out var r)) return null;
             if (!r.Particular) return new ContaDoAtendimento(false, null, null, [], null, r.Situacao == SituacaoDoAtendimentoClinico.Finalizado);
             var ag = dados.Ler<Agendamento>().FirstOrDefault(a => a.Id == r.AgendamentoId);
-            var preco = ag is null ? null : TabelaDoParticular.PrecoPara(dados.Ler<PrecoDoParticular>().ToList(), ag.Tipo, ag.CodigoDoProcedimento, ag.ProfissionalId, ag.Data,
-                dados.Ler<CDML.Dominio.Faturamento.ProfissionalDaClinica>().FirstOrDefault(p => p.Id == ag.ProfissionalId)?.Especialidade, ag.TipoDeAtendimentoId);
+            var preco = ag is null ? null : TabelaDoParticular.PrecoPara(dados.Ler<PrecoDoParticular>().ToList(), ag.Tipo, ag.CodigoDoProcedimento, ag.ProfissionalId, ag.Data);
             var feitos = v8.Procedimentos.Values.Where(p => p.AtendimentoId == atendimentoId).OrderBy(p => p.Em)
                 .Select(p => new ProcedimentoMarcado(p.Id, p.Codigo, p.Descricao, p.Quantidade, p.Unitario, p.Valor, p.Por, p.Em)).ToList();
             var soma = feitos.Sum(p => p.Valor);
