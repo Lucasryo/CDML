@@ -21,6 +21,8 @@ internal sealed class MapeamentoDoPrecoDoParticular : IEntityTypeConfiguration<P
         b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(p => p.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
         b.Property(p => p.Tipo).HasConversion<int>();
         b.Property(p => p.CodigoDoProcedimento).HasMaxLength(10);
+        // Preço por especialidade e tipo de atendimento (dono, 24/11/2026): duas colunas anuláveis, sem chave estrangeira (só AddColumn).
+        b.Property(p => p.Especialidade).HasMaxLength(PrecoDoParticular.EspecialidadeMaxima);
         b.Property(p => p.Descricao).HasMaxLength(PrecoDoParticular.DescricaoMaxima).IsRequired();
         b.Property(p => p.CriadoPorNome).HasMaxLength(200).IsRequired();
         b.Property(p => p.EncerradoPorNome).HasMaxLength(200);

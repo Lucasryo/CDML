@@ -24,6 +24,8 @@ public sealed class PrecoDoParticular
 {
     public const int DescricaoMaxima = 150;
 
+    public const int EspecialidadeMaxima = 120;
+
     private PrecoDoParticular()
     {
         Descricao = string.Empty;
@@ -39,6 +41,12 @@ public sealed class PrecoDoParticular
 
     /// <summary>O profissional (<c>ProfissionalDaClinica</c>). Nulo: vale para todos.</summary>
     public Guid? ProfissionalId { get; private set; }
+
+    /// <summary>A especialidade (o mesmo nome do cadastro de especialidades, que é o do profissional). Nulo: todas.</summary>
+    public string? Especialidade { get; private set; }
+
+    /// <summary>O tipo de atendimento da agenda (<c>TipoDeAtendimentoDaAgenda</c>, a "modalidade"). Nulo: todos.</summary>
+    public Guid? TipoDeAtendimentoId { get; private set; }
 
     public string Descricao { get; private set; }
 
@@ -57,21 +65,31 @@ public sealed class PrecoDoParticular
 
     public string? EncerradoPorNome { get; private set; }
 
-    /// <summary>0 (o tipo inteiro) a 3 (código e profissional): o mais específico vence.</summary>
-    public int Especificidade => (CodigoDoProcedimento is null ? 0 : 2) + (ProfissionalId is null ? 0 : 1);
+    /// <summary>
+    /// O mais específico vence (dono, 24/11/2026): profissional + tipo de atendimento &gt; profissional &gt; especialidade + tipo de
+    /// atendimento &gt; especialidade &gt; tipo de atendimento &gt; o geral. O código do procedimento continua acima de tudo, como antes
+    /// (código e profissional &gt; código &gt; profissional).
+    /// </summary>
+    public int Especificidade => (CodigoDoProcedimento is null ? 0 : 10) + (ProfissionalId is not null
+        ? (TipoDeAtendimentoId is null ? 4 : 5)
+        : Especialidade is not null ? (TipoDeAtendimentoId is null ? 2 : 3)
+        : TipoDeAtendimentoId is null ? 0 : 1);
 
     public bool VigenteEm(DateOnly data) => data >= VigenteDe && (VigenteAte is null || data <= VigenteAte);
 
     /// <summary>Mesma chave: o preço novo fecha este.</summary>
-    public bool MesmaChave(TipoDeAgendamento tipo, string? codigo, Guid? profissionalId) =>
-        Tipo == tipo && CodigoDoProcedimento == LimparCodigo(codigo) && ProfissionalId == profissionalId;
+    public bool MesmaChave(TipoDeAgendamento tipo, string? codigo, Guid? profissionalId, string? especialidade = null, Guid? tipoDeAtendimentoId = null) =>
+        Tipo == tipo && CodigoDoProcedimento == LimparCodigo(codigo) && ProfissionalId == profissionalId
+        && string.Equals(Especialidade, LimparEspecialidade(especialidade), StringComparison.OrdinalIgnoreCase) && TipoDeAtendimentoId == (tipoDeAtendimentoId == Guid.Empty ? null : tipoDeAtendimentoId);
 
-    /// <summary>Serve para o atendimento: mesmo tipo e, se o preço tem código ou profissional, os mesmos.</summary>
-    public bool ServePara(TipoDeAgendamento tipo, string? codigo, Guid profissionalId) =>
-        Tipo == tipo && (CodigoDoProcedimento is null || CodigoDoProcedimento == LimparCodigo(codigo)) && (ProfissionalId is null || ProfissionalId == profissionalId);
+    /// <summary>Serve para o atendimento: mesmo tipo e, se o preço tem código, profissional, especialidade ou tipo de atendimento, os mesmos.</summary>
+    public bool ServePara(TipoDeAgendamento tipo, string? codigo, Guid profissionalId, string? especialidade = null, Guid? tipoDeAtendimentoId = null) =>
+        Tipo == tipo && (CodigoDoProcedimento is null || CodigoDoProcedimento == LimparCodigo(codigo)) && (ProfissionalId is null || ProfissionalId == profissionalId)
+        && (Especialidade is null || string.Equals(Especialidade, LimparEspecialidade(especialidade), StringComparison.OrdinalIgnoreCase))
+        && (TipoDeAtendimentoId is null || TipoDeAtendimentoId == tipoDeAtendimentoId);
 
     public static PrecoDoParticular Criar(TipoDeAgendamento tipo, string? codigo, Guid? profissionalId, string descricao, decimal valor, DateOnly vigenteDe,
-        Autor autor, DateTimeOffset agora)
+        Autor autor, DateTimeOffset agora, string? especialidade = null, Guid? tipoDeAtendimentoId = null)
     {
         ArgumentNullException.ThrowIfNull(autor);
         if (!Enum.IsDefined(tipo))
@@ -95,9 +113,15 @@ public sealed class PrecoDoParticular
             throw new RegraVioladaException($"A descrição tem até {DescricaoMaxima} caracteres.", "descricao");
         }
 
-        if (valor <= 0 || !Dinheiro.TemDuasCasas(valor))
+        // Zero vale (dono, 24/11: "Cardiologia · Retorno R$ 0"): o atendimento sai sem cobrança, com o preço na tabela.
+        if (valor < 0 || !Dinheiro.TemDuasCasas(valor))
         {
-            throw new RegraVioladaException("Informe o preço (maior que zero, duas casas).", "valor");
+            throw new RegraVioladaException("Informe o preço (zero ou mais, duas casas).", "valor");
+        }
+
+        if (LimparEspecialidade(especialidade) is { Length: > EspecialidadeMaxima })
+        {
+            throw new RegraVioladaException($"A especialidade tem até {EspecialidadeMaxima} caracteres.", "especialidade");
         }
 
         return new PrecoDoParticular
@@ -106,6 +130,8 @@ public sealed class PrecoDoParticular
             Tipo = tipo,
             CodigoDoProcedimento = limpo,
             ProfissionalId = profissionalId == Guid.Empty ? null : profissionalId,
+            Especialidade = LimparEspecialidade(especialidade),
+            TipoDeAtendimentoId = tipoDeAtendimentoId == Guid.Empty ? null : tipoDeAtendimentoId,
             Descricao = descricao.Trim(),
             Valor = valor,
             VigenteDe = vigenteDe,
@@ -147,6 +173,8 @@ public sealed class PrecoDoParticular
         EncerradoPorNome = autor.Nome;
     }
 
+    internal static string? LimparEspecialidade(string? especialidade) => string.IsNullOrWhiteSpace(especialidade) ? null : especialidade.Trim();
+
     internal static string? LimparCodigo(string? codigo)
     {
         var digitos = new string((codigo ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
@@ -158,13 +186,16 @@ public sealed class PrecoDoParticular
 public static class TabelaDoParticular
 {
     /// <summary>
-    /// O preço vigente na data que serve para o atendimento; entre vários, o mais específico (código e profissional &gt; código
-    /// &gt; profissional &gt; o tipo inteiro). Nulo: a tabela não tem preço, e a recepção não inventa um.
+    /// O preço vigente na data que serve para o atendimento; entre vários, o mais específico (<see cref="PrecoDoParticular.Especificidade"/>).
+    /// <paramref name="especialidade"/> é a do profissional; <paramref name="tipoDeAtendimentoId"/>, o tipo de atendimento do
+    /// agendamento. Sem eles, só os preços que não pedem especialidade nem tipo de atendimento servem (o comportamento de antes).
+    /// Nulo: a tabela não tem preço, e a recepção não inventa um.
     /// </summary>
-    public static PrecoDoParticular? PrecoPara(IEnumerable<PrecoDoParticular> precos, TipoDeAgendamento tipo, string? codigo, Guid profissionalId, DateOnly data)
+    public static PrecoDoParticular? PrecoPara(IEnumerable<PrecoDoParticular> precos, TipoDeAgendamento tipo, string? codigo, Guid profissionalId, DateOnly data,
+        string? especialidade = null, Guid? tipoDeAtendimentoId = null)
     {
         ArgumentNullException.ThrowIfNull(precos);
-        return precos.Where(p => p.VigenteEm(data) && p.ServePara(tipo, codigo, profissionalId))
+        return precos.Where(p => p.VigenteEm(data) && p.ServePara(tipo, codigo, profissionalId, especialidade, tipoDeAtendimentoId))
             .OrderByDescending(p => p.Especificidade).ThenByDescending(p => p.VigenteDe).FirstOrDefault();
     }
 }

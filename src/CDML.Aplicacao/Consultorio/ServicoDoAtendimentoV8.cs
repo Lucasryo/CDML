@@ -57,8 +57,7 @@ public sealed class ServicoDoAtendimentoV8(IDadosDoFinanceiro dados, IUsuarioAtu
             return new ContaDoAtendimento(false, null, null, [], null, finalizado);
         }
 
-        var precos = await dados.ListarAsync(dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == ag.Tipo), ct).ConfigureAwait(false);
-        var consulta = TabelaDoParticular.PrecoPara(precos, ag.Tipo, ag.CodigoDoProcedimento, ag.ProfissionalId, ag.Data);
+        var consulta = await Recepcao.ContaDoAgendamento.PrecoDoAgendamentoAsync(dados, ag, ct).ConfigureAwait(false);
         var feitos = await dados.ListarAsync(dados.Ler<ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == ag.Id && p.Ativo).OrderBy(p => p.MarcadoEm), ct).ConfigureAwait(false);
         var marcados = feitos.Select(p => new ProcedimentoMarcado(p.Id, p.Codigo, p.Descricao, p.Quantidade, p.ValorUnitario, p.Valor, p.MarcadoPorNome, p.MarcadoEm)).ToList();
         return new ContaDoAtendimento(true, consulta?.Valor, consulta?.Descricao, marcados, RegrasDosProcedimentos.ValorNoBalcao(consulta?.Valor, feitos), finalizado);
