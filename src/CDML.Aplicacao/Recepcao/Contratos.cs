@@ -341,6 +341,9 @@ public interface IServicoDaAgenda
     /// <summary>Recepcao.ConfigurarAgenda. Mudar a grade não mexe no que já foi marcado.</summary>
     Task<Resultado> DefinirGradeAsync(DadosDaGrade dados, CancellationToken ct = default);
 
+    /// <summary>Acesso.Gerenciar (o Master). Liga, troca ou desliga o usuário do sistema que é o profissional; sem grade, guarda só a ligação.</summary>
+    Task<Resultado> LigarUsuarioAsync(Guid profissionalId, Guid? usuarioId, CancellationToken ct = default);
+
     Task<Resultado<Guid>> BloquearAsync(DadosDoBloqueio dados, CancellationToken ct = default);
 
     /// <summary>O bloqueio removido fica guardado (quem e quando).</summary>

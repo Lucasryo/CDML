@@ -29,33 +29,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
                 "Profissional não encontrado: recarregue a tela.", "profissional", ct).ConfigureAwait(false);
             if (dados.UsuarioId is { } usuarioId)
             {
-                var existe = await Dados.ExisteAsync(Dados.Ler<Usuario>().Where(u => u.Id == usuarioId && u.Ativo), ct).ConfigureAwait(false);
-                if (!existe)
-                {
-                    throw new RegraVioladaException("Este usuário não existe mais ou está desativado: escolha outro.", "usuario");
-                }
-
-                // Segurança: a gestão não se liga a um profissional (assinaria receita e atestado em nome dele). Salvar a grade sem
-                // mudar a ligação (o profissional já ligado a si mesmo) continua.
-                var ligadoHoje = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == dados.ProfissionalId).Select(a => a.UsuarioId), ct).ConfigureAwait(false);
-                if (usuarioId == Usuario.Id && ligadoHoje != usuarioId)
-                {
-                    throw new RegraVioladaException(GestaoNaoAssina.FraseDoProprioUsuario, "usuario");
-                }
-
-                if (await Dados.ExisteAsync(GestaoNaoAssina.UsuariosDaGestao(Dados).Where(id => id == usuarioId), ct).ConfigureAwait(false))
-                {
-                    throw new RegraVioladaException(GestaoNaoAssina.Frase, "usuario");
-                }
-
-                var outro = await Dados.PrimeiroAsync(
-                    from a in Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId == usuarioId && a.Id != dados.ProfissionalId)
-                    join p in Dados.Ler<ProfissionalDaClinica>() on a.Id equals p.Id
-                    select p.Nome, ct).ConfigureAwait(false);
-                if (outro is not null)
-                {
-                    throw new RegraVioladaException($"Este usuário já está ligado a {outro}: um usuário é um profissional só.", "usuario");
-                }
+                await ConferirUsuarioParaLigarAsync(dados.ProfissionalId, usuarioId, ct).ConfigureAwait(false);
             }
 
             var turnos = (dados.Turnos ?? []).Select(t => new TurnoDaAgenda(t.Dia, t.Inicio, t.Fim, t.PausaDe, t.PausaAte)).ToList();
@@ -83,6 +57,71 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             Auditar("agenda.grade", nameof(AgendaDoProfissional), dados.ProfissionalId, $"Grade de {profissional.Nome}: {dados.DuracaoEmMinutos} min; {dias}{ligacao}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
+
+    /// <summary>Usuários e acessos (dono, 24/11/2026): criar o acesso e ligar o médico num lugar só. Só quem administra os acessos
+    /// (o Master) liga, troca ou desliga; as mesmas travas da grade (a gestão não assina como médico; um usuário, um profissional).
+    /// Sem grade ainda, a ligação fica guardada e a grade vem depois, na Agenda.</summary>
+    public Task<Resultado> LigarUsuarioAsync(Guid profissionalId, Guid? usuarioId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoAcesso.Gerenciar, async () =>
+        {
+            var profissional = await ObterAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == profissionalId),
+                "Profissional não encontrado: recarregue a tela.", "profissional", ct).ConfigureAwait(false);
+            if (usuarioId is { } u)
+            {
+                await ConferirUsuarioParaLigarAsync(profissionalId, u, ct).ConfigureAwait(false);
+            }
+
+            var agenda = await Dados.PrimeiroAsync(Dados.Consultar<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false);
+            var antes = agenda?.UsuarioId;
+            if (antes == usuarioId)
+            {
+                return;
+            }
+
+            if (agenda is null)
+            {
+                Dados.Adicionar(AgendaDoProfissional.SoComUsuario(profissionalId, usuarioId!.Value, Autor, Agora));
+            }
+            else
+            {
+                agenda.LigarUsuario(usuarioId, Autor, Agora);
+            }
+
+            Auditar("agenda.usuario", nameof(AgendaDoProfissional), profissionalId,
+                $"Usuário de {profissional.Nome}: {(antes is null ? "nenhum" : antes.ToString())} → {(usuarioId is null ? "nenhum" : usuarioId.ToString())}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    private async Task ConferirUsuarioParaLigarAsync(Guid profissionalId, Guid usuarioId, CancellationToken ct)
+    {
+        var existe = await Dados.ExisteAsync(Dados.Ler<Usuario>().Where(u => u.Id == usuarioId && u.Ativo), ct).ConfigureAwait(false);
+        if (!existe)
+        {
+            throw new RegraVioladaException("Este usuário não existe mais ou está desativado: escolha outro.", "usuario");
+        }
+
+        // Segurança: a gestão não se liga a um profissional (assinaria receita e atestado em nome dele). Salvar a grade sem
+        // mudar a ligação (o profissional já ligado a si mesmo) continua.
+        var ligadoHoje = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId).Select(a => a.UsuarioId), ct).ConfigureAwait(false);
+        if (usuarioId == Usuario.Id && ligadoHoje != usuarioId)
+        {
+            throw new RegraVioladaException(GestaoNaoAssina.FraseDoProprioUsuario, "usuario");
+        }
+
+        if (await Dados.ExisteAsync(GestaoNaoAssina.UsuariosDaGestao(Dados).Where(id => id == usuarioId), ct).ConfigureAwait(false))
+        {
+            throw new RegraVioladaException(GestaoNaoAssina.Frase, "usuario");
+        }
+
+        var outro = await Dados.PrimeiroAsync(
+            from a in Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId == usuarioId && a.Id != profissionalId)
+            join p in Dados.Ler<ProfissionalDaClinica>() on a.Id equals p.Id
+            select p.Nome, ct).ConfigureAwait(false);
+        if (outro is not null)
+        {
+            throw new RegraVioladaException($"Este usuário já está ligado a {outro}: um usuário é um profissional só.", "usuario");
+        }
+    }
 
     public Task<Resultado<Guid>> BloquearAsync(DadosDoBloqueio dados, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>

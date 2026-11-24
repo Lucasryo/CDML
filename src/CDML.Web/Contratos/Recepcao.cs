@@ -127,6 +127,9 @@ public interface IAgendaNaTela
     /// <summary>Campos: Duracao, Turnos, Procedimento, Usuario.</summary>
     Task<ResultadoDaAcao> DefinirGradeAsync(DadosDaGrade dados, CancellationToken ct = default);
 
+    /// <summary>Usuários e acessos: liga, troca ou desliga o usuário do sistema que é o profissional (só o Master). Campos: Usuario.</summary>
+    Task<ResultadoDaAcao> LigarUsuarioAsync(Guid profissionalId, Guid? usuarioId, CancellationToken ct = default);
+
     /// <summary>Campos: Profissional, De, Ate, HoraAte, Motivo.</summary>
     Task<ResultadoDaAcao> BloquearAsync(DadosDoBloqueio dados, CancellationToken ct = default);
 

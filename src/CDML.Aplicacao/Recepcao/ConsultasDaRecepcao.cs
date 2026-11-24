@@ -322,7 +322,7 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         return profissionais.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).Select(p =>
         {
             agendas.TryGetValue(p.Id, out var a);
-            return new ProfissionalNaAgenda(p.Id, p.Nome, p.Especialidade, a is not null, a?.DuracaoEmMinutos ?? 30,
+            return new ProfissionalNaAgenda(p.Id, p.Nome, p.Especialidade, a is not null && a.Turnos.Count > 0, a?.DuracaoEmMinutos ?? 30,
                 a?.Turnos.Select(t => new TurnoInformado(t.Dia, t.Inicio, t.Fim, t.PausaDe, t.PausaAte)).ToList() ?? [],
                 a?.ProcedimentoDaConsulta, a?.UsuarioId, a?.UsuarioId is { } u ? nomes.GetValueOrDefault(u) : null);
         }).ToList();
