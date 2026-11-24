@@ -51,14 +51,14 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         s.Passo("a tabela tem as colunas Especialidade e Tipo de atendimento");
         var cabecalho = p.Locator("main thead th");
         await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Especialidade\s*$") })).ToHaveCountAsync(1);
-        await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Tipo de atendimento\s*$") })).ToHaveCountAsync(1);
+        await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Modalidade\s*$") })).ToHaveCountAsync(1);
 
         s.Passo("a linha nova traz a especialidade e o tipo de atendimento, nas colunas certas");
         var linha = p.Locator("main tbody tr").Filter(new() { HasText = descricao });
         await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 10_000 });
         await Expect(linha).ToContainTextAsync("230,00");
         await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Especialidade"))).ToContainTextAsync(especialidade);
-        await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Tipo de atendimento"))).ToContainTextAsync(tipoDeAtendimento);
+        await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Modalidade"))).ToContainTextAsync(tipoDeAtendimento);
     });
 
     /// <summary>
