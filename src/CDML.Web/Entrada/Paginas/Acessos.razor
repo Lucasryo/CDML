@@ -182,16 +182,13 @@ else
     }
 }
 
-@if (_pessoa is not null)
-{
-    <div class="sobreposto">
-        <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="Fechar"></button>
-        @* Teste de uso, 24/11/2026 (G9): detalhe e formulário em pop-out GRANDE (telas-grandes.md), não no painel estreito ao lado. *@
-        <section class="modal modal--detalhe" role="dialog" aria-modal="true" aria-labelledby="pessoa-t" @onkeydown="FecharComEsc">
-            <header class="flutua__cab">
-                <div><h2 class="t-20" id="pessoa-t">Acessos de @_pessoa.Nome</h2><p>@_pessoa.Email</p></div>
-            </header>
-            <div class="flutua__corpo">
+@* Teste de uso, 24/11/2026 (G9): os acessos da pessoa no pop-out GRANDE do design system (Flutuante): foco, Esc e devolução do
+   foco iguais às outras telas. Antes, um painel estreito feito à mão ao lado. *@
+<Flutuante Aberto="_pessoa is not null" OnFechar="Fechar" Id="pessoa" Tipo="modal modal--detalhe"
+           Titulo="@(_pessoa is { } pt ? $"Acessos de {pt.Nome}" : "Acessos")" Subtitulo="@_pessoa?.Email">
+    <ChildContent>
+        @if (_pessoa is not null)
+        {
                 <AvisoDaEntrada Tom="erro" Texto="@_erroDoPainel" />
                 <div class="campo">
                     <label class="rotulo" for="pe-perfil">Perfil</label>
@@ -241,14 +238,13 @@ else
                     </div>
                     <p class="dica">Aparecem só uma vez. Passe à pessoa em mãos ou por telefone, nunca por e-mail ou mensagem.</p>
                 </div>
-            </div>
-            <footer class="flutua__pe">
+        }
+    </ChildContent>
+    <Rodape>
                 <button type="button" class="botao botao--secundario" @onclick="Fechar">Cancelar</button>
                 <button type="button" class="botao botao--principal" disabled="@(_ocupado || !_podeGerenciar)" @onclick="SalvarAcessosAsync">Salvar acessos</button>
-            </footer>
-        </section>
-    </div>
-}
+            </Rodape>
+</Flutuante>
 
 @if (_confirmarDesativar && _pessoa is not null)
 {
@@ -707,14 +703,6 @@ else
         _pessoa = null;
         _acessosDaPessoa = null;
         _confirmarDesativar = false;
-    }
-
-    private void FecharComEsc(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape")
-        {
-            Fechar();
-        }
     }
 
     private static string Iniciais(string nome) =>
