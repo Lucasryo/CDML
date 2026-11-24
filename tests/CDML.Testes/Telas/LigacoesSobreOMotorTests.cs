@@ -256,7 +256,9 @@ public sealed class LigacoesSobreOMotorTests
         var fluxo = new FluxoSobreOMotor(a.Servico<IRelatoriosDoFinanceiro>());
         (await fluxo.FluxoAsync(hoje.Year, hoje.Month)).Semanas.Should().NotBeEmpty();
         (await fluxo.ResultadoAsync(hoje.Year, hoje.Month)).Mes.Should().Be(hoje.Month);
-        (await fluxo.PrevisaoAsync()).Horizontes.Select(h => h.Dias).Should().Equal(30, 60, 90);
+        var previsao = await fluxo.PrevisaoAsync();
+        previsao.Horizontes.Select(h => h.Dias).Should().Equal(30, 60, 90);
+        previsao.Horizontes.Should().OnlyContain(h => h.MenorSaldo <= previsao.SaldoHoje, "G17: o menor saldo nunca passa do saldo de agora");
         var fechamento = new FechamentoSobreOMotor(a.Servico<IServicoDeFechamentoDeMes>(), a.Servico<IServicoDoPacoteDoContador>());
         var conferencia = await fechamento.LerAsync(hoje.Year, hoje.Month);
         conferencia.Itens.Should().NotBeEmpty();
@@ -372,6 +374,14 @@ public sealed class LigacoesSobreOMotorTests
         aberto.Movimentos.Should().ContainSingle(m => m.Tipo == TipoDeMovimentoDeCaixa.DiferencaDeCaixa && m.Valor == 200m);
         aberto.Movimentos.Should().ContainSingle(m => m.Tipo == TipoDeMovimentoDeCaixa.Sangria && m.Valor == -150m);
         aberto.Saidas.Should().Be(150m);
+
+        // G2/G8 (teste do gestor, 24/11): a gaveta é uma da clínica; quem não abriu vê a gaveta aberta, de quem e desde quando.
+        var (quemAbriu, idDeQuemAbriu) = (a.Usuario.Nome, a.Usuario.Id);
+        a.Usuario.Entrar("Gestora Fictícia", [.. UsuarioFalso.TodasAsPermissoes]);
+        var visto = await tela.LerAsync(a.Relogio.Hoje);
+        (visto.Estado, visto.AbertoPor).Should().Be((EstadoDoCaixa.Aberto, quemAbriu), "não \"não aberto\" com o saldo da conta");
+        visto.EsperadoEmDinheiro.Should().Be(50m);
+        a.Usuario.Entrar(quemAbriu, [.. UsuarioFalso.TodasAsPermissoes], idDeQuemAbriu);
 
         (await tela.FecharAsync(50m, null)).Ok.Should().BeTrue();
         (await tela.LerAsync(a.Relogio.Hoje)).Estado.Should().Be(EstadoDoCaixa.Fechado);

@@ -32,8 +32,10 @@ public sealed class RelatoriosDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtu
 
         var pontos = new List<PontoDaPrevisao>();
         var saldo = saldoHoje;
-        decimal? menor = null;
-        DateOnly? diaMenor = null;
+        // Teste do gestor (24/11, G17): o menor saldo parte do saldo de agora; antes, contava só o fim de cada dia, e o "menor"
+        // podia sair maior que o saldo de hoje (o que entra hoje já somado).
+        decimal? menor = saldoHoje;
+        DateOnly? diaMenor = hoje;
         for (var d = hoje; d <= fim; d = d.AddDays(1))
         {
             var (entradas, saidas) = eventos.GetValueOrDefault(d);

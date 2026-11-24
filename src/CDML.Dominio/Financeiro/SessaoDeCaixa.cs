@@ -109,14 +109,25 @@ public sealed class SessaoDeCaixa
     }
 
     /// <summary>Movimento em espécie só no caixa aberto e pelo próprio operador.</summary>
-    public void ConferirMovimento(Autor autor)
+    public void ConferirMovimento(Autor autor) => ConferirMovimento(autor, false);
+
+    /// <summary>
+    /// Movimento em espécie no caixa aberto. A gaveta é uma da clínica (decisão do Chefe, 24/11/2026): quem tem a permissão de
+    /// operar o caixa lança também na gaveta aberta por outra pessoa (a trilha diz quem lançou); sem ela, só o próprio operador.
+    /// </summary>
+    /// <returns>Verdadeiro quando o lançamento é na gaveta de outra pessoa (para a trilha).</returns>
+    public bool ConferirMovimento(Autor autor, bool podeNaGavetaDaClinica)
     {
+        ArgumentNullException.ThrowIfNull(autor);
         if (!Aberta)
         {
             throw new RegraVioladaException("Este caixa está fechado: abra o seu caixa para lançar em dinheiro.", "caixa");
         }
 
+        if (OperadorId == autor.Id) return false;
+        if (podeNaGavetaDaClinica) return true;
         ConferirOperador(autor);
+        return false;
     }
 
     private void ConferirOperador(Autor autor)

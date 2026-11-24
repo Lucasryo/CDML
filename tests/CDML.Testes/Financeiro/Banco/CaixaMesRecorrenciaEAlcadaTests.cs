@@ -52,6 +52,30 @@ public class CaixaMesRecorrenciaEAlcadaTests
     }
 
     [FatoComBanco]
+    public async Task A_gaveta_e_uma_da_clinica_quem_opera_caixa_recebe_na_gaveta_aberta_por_outra_pessoa_com_trilha()
+    {
+        // Teste do gestor (24/11, G10; decisão do Chefe): a gaveta é UMA; o gestor recebe nela com o nome dele na trilha.
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var caixa = await a.ContaAsync("Gaveta fictícia da recepção", TipoDeContaFinanceira.CaixaFisico, 0m);
+        var paciente = await a.ContraparteAsync("Paciente Teste Gaveta");
+        var receita = await a.CategoriaAsync("1.01");
+        var (_, p1) = await a.TituloAsync(new NovoTitulo(NaturezaDoTitulo.Receber, paciente, "Consulta", null, receita, new DateOnly(2026, 11, 1), [new ParcelaInformada(120m, new DateOnly(2026, 11, 12))]));
+        var (_, p2) = await a.TituloAsync(new NovoTitulo(NaturezaDoTitulo.Receber, paciente, "Retorno", null, receita, new DateOnly(2026, 11, 1), [new ParcelaInformada(80m, new DateOnly(2026, 11, 12))]));
+        a.Usuario.Entrar("Ana Recepção", PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"]);
+        (await a.Servico<IServicoDeCaixa>().AbrirAsync(caixa, 0m)).Sucesso.Should().BeTrue();
+
+        a.Usuario.Entrar("Bia Gestora", [PermissoesDoFinanceiro.Ver, PermissoesDoFinanceiro.Receber, PermissoesDoFinanceiro.OperarCaixa]);
+        var gestora = await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(p1, caixa, a.Relogio.Hoje, 120m));
+        gestora.Sucesso.Should().BeTrue(gestora.Mensagem);
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "caixa.lancamento-na-gaveta-da-clinica" && r.Resumo.Contains("Bia Gestora") && r.Resumo.Contains("Ana Recepção"))).Should().Be(1);
+
+        a.Usuario.Entrar("Carla Sem Caixa", [PermissoesDoFinanceiro.Ver, PermissoesDoFinanceiro.Receber]);
+        var semPermissao = await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(p2, caixa, a.Relogio.Hoje, 80m));
+        semPermissao.Mensagem.Should().Contain("Este caixa é de Ana Recepção");
+    }
+
+    [FatoComBanco]
     public async Task Mes_fechado_recusa_lancamento_e_correcao_entra_como_ajuste_no_mes_aberto()
     {
         await using var a = await AmbienteComBanco.CriarAsync();

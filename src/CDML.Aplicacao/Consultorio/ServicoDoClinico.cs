@@ -276,7 +276,7 @@ public sealed class ConsultasDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual u
             join c in Dados.Ler<Contraparte>() on l.PacienteId equals c.Id
             orderby l.Em descending
             select new { L = l, c.Nome }, ct).ConfigureAwait(false);
-        return linhas.Select(x => new LeituraDoProntuarioNaTela(x.L.Id, x.L.Em, x.L.UsuarioId, x.L.UsuarioNome, x.L.PacienteId, x.Nome, x.L.Onde, x.L.Detalhe)).ToList();
+        return LeituraDoProntuarioNaTela.JuntarRepetidas(linhas.Select(x => new LeituraDoProntuarioNaTela(x.L.Id, x.L.Em, x.L.UsuarioId, x.L.UsuarioNome, x.L.PacienteId, x.Nome, x.L.Onde, x.L.Detalhe)));
     }
 
     internal static DocumentoNaCentral NaTela(DocumentoNaCentralDeDocumentos d, string paciente, Func<string?, string?>? autor = null) =>
