@@ -11,6 +11,7 @@ namespace CDML.Robos.Roteiro;
 /// caminho real: menu Recepção › Pacientes, a linha do paciente, "Abrir a ficha" no pop-out, a aba "Arquivos" da ficha
 /// (/pacientes/{id}) e o campo de anexo (#fa-arquivo). Envia um PDF fictício e confere que ele entra na lista de arquivos.
 /// Correção da v66: o campo não fica no pop-out da lista (.sobreposto), e o tipo (#fa-tipo) é um select nativo.
+/// Correção da v68: o perfil da prévia é escolhido pelo robô (Master), não herdado do robô anterior.
 /// </summary>
 public sealed class AnexoNaFichaTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -19,8 +20,13 @@ public sealed class AnexoNaFichaTests(AmbienteDosRobos ambiente) : RoboBase(ambi
     {
         var p = s.Pagina;
 
-        // A página do robô nasce em branco: abre o Início (com o menu) antes de usar o menu, como o RoteiroDaImportacao.
-        await s.IrParaAsync("/");
+        // O "ver como" da prévia fica guardado NO SERVIDOR, por usuário (VerComoNaPrevia._escolhas), e todos os robôs entram
+        // com a mesma gestora fictícia: o robô anterior do job pode deixar "Recepção" escolhida (CI v68: a captura mostra
+        // "Prévia · ver como: Recepção"). A Recepção não nasce com Consultorio.Anexar (só o Profissional; o Master tem todas),
+        // e a FichaCompleta só desenha o #fa-arquivo com Usuario.Pode(Anexar). Por isso o robô escolhe o Master antes de tudo.
+        // O endereço redireciona para o Início, com o menu (a página do robô nasce em branco).
+        s.Passo("prévia: ver como Master (tem a permissão Anexar)");
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
         await Menu.IrAsync(s, "Recepção", "Pacientes");
         s.Passo("abrir o pop-out do primeiro paciente da lista");
         await p.Locator("main tbody tr[data-linha]").First.ClickAsync();
