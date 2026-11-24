@@ -4,6 +4,13 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Rodada manual: "completo" (padrão) roda a bateria inteira; desmarcado, roda o seletivo contra a main.
+  workflow_dispatch:
+    inputs:
+      completo:
+        description: "Bateria completa de robôs"
+        type: boolean
+        default: true
 
 # Custo (decisão de 19/11/2026, docs/decisoes/custo-do-ci.md): um push novo no mesmo PR cancela a execução anterior,
 # que já não vale; na main nada se cancela (cada merge é conferido inteiro e a falha vira issue).
@@ -19,27 +26,35 @@ concurrency:
 jobs:
   # O que mudou no PR (o diff inteiro contra a base, não só o último commit). Na main, tudo roda sempre.
   # Sem ação de terceiros: git diff puro. Filtro de caminho em "on:" não serve aqui: deixaria o check obrigatório pendente.
+  # CI seletivo (dono, 24/11/2026: "30 min de CI para falhar é foda"): no PR, só os robôs afetados + a fumaça
+  # (tools/robos-afetados.py explica a escolha no log deste job); na main e na rodada manual "completo", a bateria inteira.
   mudancas:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       codigo: ${{ steps.f.outputs.codigo }}
       robos: ${{ steps.f.outputs.robos }}
+      modo: ${{ steps.r.outputs.modo }}
+      matriz: ${{ steps.r.outputs.matriz }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - id: f
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "codigo=true" >> "$GITHUB_OUTPUT"; echo "robos=true" >> "$GITHUB_OUTPUT"; exit 0
+          : > mudou.txt
+          if [ "${{ github.event_name }}" = "push" ] || { [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.completo }}" = "true" ]; }; then
+            echo "codigo=true" >> "$GITHUB_OUTPUT"; echo "robos=true" >> "$GITHUB_OUTPUT"; echo "completo=--completo" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          git diff --name-only "origin/${{ github.base_ref }}...HEAD" > mudou.txt
+          git diff --name-only "origin/${{ github.base_ref || 'main' }}...HEAD" > mudou.txt
           cat mudou.txt
           # Código: o que compila ou testa. Docs sozinhas não rodam build nem robôs (as conferências rodam sempre).
           if grep -qE '^(src/|tests/|tools/|\.github/|global\.json$|Directory\.|[^/]*\.sln$)' mudou.txt; then echo "codigo=true" >> "$GITHUB_OUTPUT"; else echo "codigo=false" >> "$GITHUB_OUTPUT"; fi
           # Robôs: só quando muda o sistema ou os próprios robôs (teste de unidade e documentação não mudam a tela).
-          if grep -qE '^(src/|tests/CDML\.Robos/|\.github/|global\.json$|Directory\.|[^/]*\.sln$)' mudou.txt; then echo "robos=true" >> "$GITHUB_OUTPUT"; else echo "robos=false" >> "$GITHUB_OUTPUT"; fi
+          if grep -qE '^(src/|tests/CDML\.Robos/|\.github/|tools/robos-|global\.json$|Directory\.|[^/]*\.sln$)' mudou.txt; then echo "robos=true" >> "$GITHUB_OUTPUT"; else echo "robos=false" >> "$GITHUB_OUTPUT"; fi
+      - id: r
+        name: Robôs afetados
+        run: python3 tools/robos-afetados.py mudou.txt ${{ steps.f.outputs.completo }}
 
   # Dado real, segredo e regra de 8: rodam em todo PR, inclusive no só de documentação (é onde mais aparece dado real).
   conferencias:
@@ -54,11 +69,24 @@ jobs:
             [ -f "$s" ] && python3 "$s"
           done
 
+  # Os testes de unidade em 2 partes ao mesmo tempo (~69 min de CPU somados em 24/11: Recepção + Telas ≈ 30, o resto ≈ 38).
+  # No PR, a primeira parte vermelha derruba a outra e o resto do run (falhar rápido).
   build-e-testes:
     needs: mudancas
     if: needs.mudancas.outputs.codigo == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: ${{ github.event_name == 'pull_request' }}
+      matrix:
+        include:
+          - parte: recepcao-e-telas
+            filtro: "FullyQualifiedName~CDML.Testes.Recepcao.|FullyQualifiedName~CDML.Testes.Telas."
+          - parte: demais
+            filtro: "FullyQualifiedName!~CDML.Testes.Recepcao.&FullyQualifiedName!~CDML.Testes.Telas."
+    permissions:
+      contents: read
+      actions: write   # falhar rápido: cancelar o resto do run do PR
     services:
       postgres:
         image: postgres:16
@@ -80,6 +108,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Pacotes NuGet em cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.*.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
       - name: Build (aviso é erro)
         run: dotnet build CDML.sln -c Release -warnaserror
       # O Postgres de teste é descartável: sem fsync e com mais conexões. Com o padrão (100 conexões, fsync a cada transação)
@@ -96,15 +130,21 @@ jobs:
           for i in $(seq 1 30); do pg_isready -h localhost -U cdml && break; sleep 1; done
           psql -h localhost -U cdml -d cdml_testes -tAc "SHOW max_connections"
       - name: Testes
-        run: dotnet test CDML.sln -c Release --no-build --logger "console;verbosity=normal"
+        run: dotnet test CDML.sln -c Release --no-build --filter "${{ matrix.filtro }}" --logger "console;verbosity=normal"
       # Pacotes com vulnerabilidade conhecida, inclusive os indiretos (o NuGetAudit do .NET 8 só olha os diretos).
       # Segundos no mesmo job. Por ora vira AVISO no PR; depois da primeira execução limpa, trocar o aviso por "exit 1".
       - name: Pacotes vulneráveis
+        if: matrix.parte == 'demais'
         run: |
           dotnet list CDML.sln package --vulnerable --include-transitive 2>&1 | tee vulneraveis.txt
           if grep -q "has the following vulnerable packages" vulneraveis.txt; then
             echo "::warning title=Pacotes vulneráveis::Há pacote com vulnerabilidade conhecida; veja o passo 'Pacotes vulneráveis'."
           fi
+      - name: Falhar rápido (só no PR)
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} --repo ${{ github.repository }} || true
 
   # O robô do roteiro: um navegador de verdade faz o dia da recepção, do faturamento e do financeiro e abre
   # todas as telas em 1366 e 1024 px, sobre a prévia (dados fictícios). Ver docs/decisoes/robos-de-teste.md.
@@ -113,23 +153,16 @@ jobs:
     if: needs.mudancas.outputs.robos == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Os robôs em 4 partes ao mesmo tempo (dono, 24/11: "~10 min"). Cada parte tem banco e prévia próprios.
-    # Mapa do corpo e folhas A4 ficam juntos: a evolução impressa usa o exame por região que o robô do mapa grava.
+    # Na main e na rodada manual "completo": as 4 partes de sempre (dono, 24/11: "~10 min"). No PR: a fumaça (todas as telas em
+    # 1366 e o login) e os robôs afetados, em até 3 partes (tools/robos-afetados.py). Cada parte tem banco e prévia próprios.
+    # No PR, a primeira parte vermelha cancela as outras (falhar rápido); na main todas vão até o fim (a falha vira issue).
     strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - parte: telas-1024
-            filtro: "FullyQualifiedName~TodasAsTelasTests&FullyQualifiedName~1024"
-          - parte: telas-demais
-            filtro: "FullyQualifiedName~TodasAsTelasTests&FullyQualifiedName!~1024"
-          - parte: mapa-a4-financeiro
-            filtro: "FullyQualifiedName~MapaDoCorpoTests|FullyQualifiedName~DocumentosA4EmPdfTests|FullyQualifiedName~FinanceiroResponsivoTests|FullyQualifiedName~RoteiroDaRecepcaoTests"
-          - parte: demais
-            filtro: "FullyQualifiedName!~TodasAsTelasTests&FullyQualifiedName!~MapaDoCorpoTests&FullyQualifiedName!~DocumentosA4EmPdfTests&FullyQualifiedName!~FinanceiroResponsivoTests&FullyQualifiedName!~RoteiroDaRecepcaoTests"
+      fail-fast: ${{ github.event_name == 'pull_request' }}
+      matrix: ${{ fromJSON(needs.mudancas.outputs.matriz) }}
     permissions:
       contents: read
       issues: write   # a falha na main vira issue (tools/robos-para-issues.py)
+      actions: write  # falhar rápido: cancelar o resto do run do PR
     services:
       postgres:
         image: postgres:16
@@ -152,12 +185,23 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Build (aviso é erro)
-        run: dotnet build CDML.sln -c Release -warnaserror
+      - name: Pacotes NuGet em cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.*.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Build dos robôs (aviso é erro; só o projeto dos robôs e o que ele usa)
+        run: dotnet build tests/CDML.Robos -c Release -warnaserror
       - name: Navegador dos robôs (Chromium do Playwright)
         run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
       - name: Robô do roteiro
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "${{ matrix.filtro }}" --logger "console;verbosity=normal"
+      - name: Falhar rápido (só no PR)
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} --repo ${{ github.repository }} || true
       - name: Falha vira issue (só na main)
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
