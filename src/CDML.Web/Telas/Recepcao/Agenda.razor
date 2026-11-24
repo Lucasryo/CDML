@@ -1578,6 +1578,8 @@
         _form = new FormularioDoAgendamento
         {
             ProfissionalId = p, Data = data ?? (_dia < Relogio.Hoje ? Relogio.Hoje : _dia), Hora = hora is { } h ? RotulosDaRecepcao.Hora(h) : null, Encaixe = encaixe,
+            // O livre de quem não tem grade é um horário livre: o pop-out é o "Agendar" de sempre, com o encaixe já marcado.
+            DoLivreSemGrade = encaixe && hora is not null,
             // Clínica popular, foco no particular: o horário nasce particular; o convênio é a exceção, escolhida no campo.
             Convenio = "particular",
             TipoId = (RetornoPedido == 1 && Acao == "agendar" ? TipoDeRetorno(p) : null)?.TipoId ?? TipoPadrao(p)?.TipoId,
@@ -1919,7 +1921,7 @@
         { Marcada: not null } => "Série marcada",
         { AReceber: not null } => "Agendado",
         { Serie: true } => "Marcar série",
-        { Encaixe: true } => "Encaixar paciente",
+        { Encaixe: true, DoLivreSemGrade: false } => "Encaixar paciente",
         _ => "Agendar",
     };
 
@@ -1928,6 +1930,7 @@
         { Marcada: not null } => null,
         { AReceber: not null } => "O particular paga ao marcar ou na chegada.",
         { Serie: true } => "Confira as sessões antes: só as que cabem são marcadas; as outras ficam listadas.",
+        { Encaixe: true, DoLivreSemGrade: true } => "Horário livre de quem ainda não tem grade: entra como encaixe.",
         { Encaixe: true } => "Fora da grade ou por cima de outro horário, marcado como encaixe.",
         _ => "Um horário livre da grade do profissional.",
     };
@@ -1936,7 +1939,7 @@
     {
         { Serie: true, Previa: null } => "Ver as sessões",
         { Serie: true, Previa: { } p } => $"Marcar {Formato.Quantos(p.Count(s => s.Cabe), "sessão", "sessões")}",
-        { Encaixe: true } => "Encaixar",
+        { Encaixe: true, DoLivreSemGrade: false } => "Encaixar",
         _ => "Agendar",
     };
 
@@ -2364,6 +2367,8 @@
         public DateOnly? Data { get; set; }
         public string? Hora { get; set; }
         public bool Encaixe { get; set; }
+        /// <summary>Veio do clique num livre de quem não tem grade: título e botão de "Agendar", encaixe marcado.</summary>
+        public bool DoLivreSemGrade { get; set; }
         public TipoDeAgendamento Natureza { get; set; } = TipoDeAgendamento.Consulta;
         public Guid? TipoId { get; set; }
         public string? Convenio { get; set; }
