@@ -18,7 +18,12 @@ public sealed class CaixaSobreOMotor(IServicoDeCaixa caixa, IServicoDeCadastrosF
     public async Task<CaixaDoDia> LerAsync(DateOnly dia, CancellationToken ct = default)
     {
         var s = await caixa.ObterMeuCaixaAsync(ct);
-        if (s is null && (await caixa.ListarSessoesAsync(dia, dia, null, ct)).Where(x => x.FechadaEm is not null).OrderByDescending(x => x.AbertaEm).FirstOrDefault() is { } fechada)
+        // G2/G8 (teste do gestor, 24/11; decisão do Chefe: a gaveta é UMA da clínica): sem caixa próprio, a tela mostra a gaveta
+        // aberta por outra pessoa (quem e desde quando), não "não aberto" com o saldo da conta como se fosse a abertura.
+        IReadOnlyList<ItemDeSessaoDeCaixa> doDia = s is null ? await caixa.ListarSessoesAsync(dia, dia, null, ct) : [];
+        if (s is null && doDia.Where(x => x.FechadaEm is null).OrderByDescending(x => x.AbertaEm).FirstOrDefault() is { } aberta)
+            s = await caixa.ObterSessaoAsync(aberta.SessaoId, ct);
+        if (s is null && doDia.Where(x => x.FechadaEm is not null).OrderByDescending(x => x.AbertaEm).FirstOrDefault() is { } fechada)
             s = await caixa.ObterSessaoAsync(fechada.SessaoId, ct);
         if (s is null)
         {
@@ -233,7 +238,9 @@ public sealed class FluxoSobreOMotor(IRelatoriosDoFinanceiro relatorios) : IFlux
         {
             var parte = dias.Where(d => d.Dia <= p.Hoje.AddDays(n)).ToList();
             var menor = parte.Count == 0 ? null : parte.MinBy(d => d.Saldo);
-            return new(n, parte.Sum(d => d.Entradas), parte.Sum(d => d.Saidas), saldoFinal, menor?.Saldo ?? saldoFinal, menor?.Dia);
+            // G17: o menor saldo do horizonte nunca passa do saldo de agora.
+            if (menor is null || p.SaldoHoje <= menor.Saldo) return new(n, parte.Sum(d => d.Entradas), parte.Sum(d => d.Saidas), saldoFinal, p.SaldoHoje, p.Hoje);
+            return new(n, parte.Sum(d => d.Entradas), parte.Sum(d => d.Saidas), saldoFinal, menor.Saldo, menor.Dia);
         }
         var serie = dias.Select(d => d.Saldo).ToList();
         if (serie.Count < 2) serie = [p.SaldoHoje, p.SaldoEm90Dias];

@@ -105,7 +105,17 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
         .Where(p => p.CanRead && p.GetIndexParameters().Length == 0 && Simples(Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType))
         .ToList();
 
-    public static bool Segredo(string coluna) => NomeDeSegredo().IsMatch(coluna);
+    public static bool Segredo(string coluna) => NomeDeSegredo().IsMatch(coluna) && !CodigoDaOperadora.Contains(coluna);
+
+    /// <summary>A coluna, na tabela dela: a "senha" de autorização da operadora (TISS) é dado da clínica, não segredo de acesso.</summary>
+    public static bool Segredo(Type tipo, string coluna)
+    {
+        ArgumentNullException.ThrowIfNull(tipo);
+        return Segredo(coluna) && !(tipo == typeof(Dominio.Recepcao.AutorizacaoDoAgendamento) && coluna == nameof(Dominio.Recepcao.AutorizacaoDoAgendamento.Senha));
+    }
+
+    // Teste do gestor (24/11): o código de autorização da guia e a validade dele saíam em branco, como se fossem senha de acesso.
+    private static readonly HashSet<string> CodigoDaOperadora = new(StringComparer.Ordinal) { "SenhaDaAutorizacao", "ValidadeDaSenha" };
 
     public static string Csv(Type tipo, IEnumerable<object> linhas) => Csv(tipo, linhas, (_, _, v) => v);
 
@@ -120,7 +130,7 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
         csv.Append(string.Join(';', colunas.Select(c => Celula(c.Name)))).Append("\r\n");
         foreach (var l in linhas)
         {
-            csv.Append(string.Join(';', colunas.Select(c => Segredo(c.Name) ? string.Empty : Celula(Valor(valorQueSai(l, c.Name, c.GetValue(l))))))).Append("\r\n");
+            csv.Append(string.Join(';', colunas.Select(c => Segredo(tipo, c.Name) ? string.Empty : Celula(Valor(valorQueSai(l, c.Name, c.GetValue(l))))))).Append("\r\n");
         }
 
         return csv.ToString();

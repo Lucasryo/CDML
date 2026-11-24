@@ -43,7 +43,7 @@ else if (_lista.Count == 0)
 else
 {
     <div class="leituras-numeros" data-numeros-leituras>
-        <div class="cartao"><span class="t-12 suave">Leituras</span><span class="ficha-resumo__numero num" data-total-leituras>@_lista.Count</span></div>
+        <div class="cartao"><span class="t-12 suave">Leituras</span><span class="ficha-resumo__numero num" data-total-leituras>@_lista.Sum(l => l.Vezes)</span></div>
         <div class="cartao"><span class="t-12 suave">Pacientes</span><span class="ficha-resumo__numero num">@_lista.Select(l => l.PacienteId).Distinct().Count()</span></div>
         <div class="cartao"><span class="t-12 suave">Usuários</span><span class="ficha-resumo__numero num">@_lista.Select(l => l.Usuario).Distinct().Count()</span></div>
     </div>
@@ -54,7 +54,7 @@ else
         <section class="cartao pilha g-8" aria-label="@grupo.Nome" data-grupo-leituras="@grupo.Nome">
             <div class="linha g-8">
                 <h2 class="cartao__titulo cresce">@grupo.Nome</h2>
-                <span class="t-12 suave num">@grupo.Itens.Count @(grupo.Itens.Count == 1 ? "leitura" : "leituras")</span>
+                <span class="t-12 suave num">@grupo.Itens.Sum(l => l.Vezes) @(grupo.Itens.Sum(l => l.Vezes) == 1 ? "leitura" : "leituras")</span>
                 @if (grupo.Id is { } gid && (_porPaciente ? _paciente is null : _usuario is null))
                 {
                     <Botao Tipo="texto" Compacto="true" OnClick="() => FiltrarPorGrupoAsync(gid, grupo.Nome)" data-acao="so-este">Só este</Botao>
@@ -67,7 +67,7 @@ else
                         @foreach (var l in _abertos.Contains(grupo.Nome) ? grupo.Itens : grupo.Itens.Take(LeiturasPorGrupo))
                         {
                             <tr data-leitura>
-                                <td class="num">@Formato.DataHora(l.Quando)</td>
+                                <td class="num">@Formato.DataHora(l.Quando)@if (l.Vezes > 1 && l.Desde is { } desde) {<span class="t-12 suave" data-vezes="@l.Vezes"> · @l.Vezes vezes desde @Formato.Hora(desde)</span>}</td>
                                 <td>
                                     @if (_porPaciente)
                                     {

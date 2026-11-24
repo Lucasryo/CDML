@@ -301,7 +301,7 @@ public sealed class CentralDeRelatorios(
             new("Recebido no balcão", p.Forma is null ? recebido.Total : totalFormas, TipoDaColuna.Dinheiro, Quantos(recebido.Recebimentos, "recebimento", "recebimentos")),
             new("Entrou nas contas", fluxo.Entraram, TipoDaColuna.Dinheiro, "entradas em conta, sem transferências"),
             new("Saiu das contas", fluxo.Sairam, TipoDaColuna.Dinheiro),
-            new($"Resultado de {nomeDoMes}", dre.Resultado, TipoDaColuna.Dinheiro, dre.MesFechado ? "mês fechado" : "mês aberto: ainda pode mudar"),
+            new($"Resultado de {nomeDoMes}", dre.Resultado, TipoDaColuna.Dinheiro, dre.MesFechado ? "pela competência (DRE), mês fechado" : "pela competência (DRE), não é o caixa; mês aberto"),
         };
         var avisos = new List<string>();
         if (p.Forma is not null)

@@ -65,7 +65,39 @@ public sealed record ConferenciaDoDocumento(TipoNaCentral Tipo, string Titulo, s
     SituacaoNaCentral Situacao, DateOnly? CanceladoEm);
 
 /// <summary>Uma leitura do prontuário registrada (LGPD).</summary>
-public sealed record LeituraDoProntuarioNaTela(Guid Id, DateTimeOffset Quando, Guid? UsuarioId, string Usuario, Guid PacienteId, string Paciente, OndeFoiLido Onde, string? Detalhe);
+/// <param name="Vezes">Quantas leituras iguais (mesma pessoa, paciente e lugar, poucos minutos entre uma e outra) esta linha junta.
+/// O registro de cada leitura fica no banco; só a lista as junta (teste do gestor, 24/11, G14).</param>
+public sealed record LeituraDoProntuarioNaTela(Guid Id, DateTimeOffset Quando, Guid? UsuarioId, string Usuario, Guid PacienteId, string Paciente, OndeFoiLido Onde, string? Detalhe,
+    int Vezes = 1, DateTimeOffset? Desde = null)
+{
+    /// <summary>A janela em que leituras iguais seguidas viram uma linha.</summary>
+    public static readonly TimeSpan JanelaDeRepeticao = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Junta as leituras repetidas: mesma pessoa, mesmo paciente e mesmo lugar, cada uma até <see cref="JanelaDeRepeticao"/> da
+    /// anterior. A linha guarda a mais recente, quantas foram (<see cref="Vezes"/>) e a primeira (<see cref="Desde"/>). Ordem: mais recente primeiro.
+    /// </summary>
+    public static IReadOnlyList<LeituraDoProntuarioNaTela> JuntarRepetidas(IEnumerable<LeituraDoProntuarioNaTela> leituras)
+    {
+        ArgumentNullException.ThrowIfNull(leituras);
+        var juntas = new List<LeituraDoProntuarioNaTela>();
+        foreach (var l in leituras.OrderByDescending(x => x.Quando))
+        {
+            var ultima = juntas.Count == 0 ? null : juntas[^1];
+            if (ultima is not null && ultima.UsuarioId == l.UsuarioId && ultima.Usuario == l.Usuario && ultima.PacienteId == l.PacienteId && ultima.Onde == l.Onde
+                && (ultima.Desde ?? ultima.Quando) - l.Quando <= JanelaDeRepeticao)
+            {
+                juntas[^1] = ultima with { Vezes = ultima.Vezes + l.Vezes, Desde = l.Desde ?? l.Quando };
+            }
+            else
+            {
+                juntas.Add(l);
+            }
+        }
+
+        return juntas;
+    }
+}
 
 /// <summary>O filtro da leitura do registro: por paciente, por usuário e período (o período é obrigatório, até 92 dias).</summary>
 public sealed record FiltroDeLeituras(DateOnly De, DateOnly Ate, Guid? PacienteId = null, Guid? UsuarioId = null);

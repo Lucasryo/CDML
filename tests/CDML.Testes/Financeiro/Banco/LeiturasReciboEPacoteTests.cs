@@ -121,6 +121,7 @@ public class LeiturasReciboEPacoteTests
         p.SaldoEm90Dias.Should().Be(1187.10m - 478.35m + 218.90m - 1850m + 8615.50m - 1850m - 1850m, "dezembro foi gerado e janeiro vem da recorrência ainda não gerada");
         p.MenorSaldo.Should().Be(1187.10m - 478.35m + 218.90m - 1850m);
         p.DiaDoMenorSaldo.Should().Be(new DateOnly(2026, 11, 12));
+        p.MenorSaldo.Should().BeLessThanOrEqualTo(p.SaldoHoje, "G17: o menor saldo parte do saldo de agora");
     }
 
     [FatoComBanco]

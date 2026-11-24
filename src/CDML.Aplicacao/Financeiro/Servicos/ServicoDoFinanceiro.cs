@@ -213,7 +213,12 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
 
         var sessao = await Dados.PrimeiroAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.ContaFinanceiraId == contaId && s.FechadaEm == null), ct).ConfigureAwait(false)
             ?? throw new RegraVioladaException($"O caixa \"{conta.Nome}\" está fechado: abra o seu caixa antes de lançar em dinheiro.", campoConta);
-        sessao.ConferirMovimento(Autor);
+        if (sessao.ConferirMovimento(Autor, Usuario.Pode(PermissoesDoFinanceiro.OperarCaixa)))
+        {
+            Auditar("caixa.lancamento-na-gaveta-da-clinica", nameof(SessaoDeCaixa), sessao.Id,
+                $"{Autor.Nome} lançou em dinheiro na gaveta aberta por {sessao.OperadorNome}");
+        }
+
         return (conta, sessao.Id);
     }
 

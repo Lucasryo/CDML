@@ -182,15 +182,13 @@ else
     }
 }
 
-@if (_pessoa is not null)
-{
-    <div class="sobreposto">
-        <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="Fechar"></button>
-        <section class="lateral lateral--larga" role="dialog" aria-modal="true" aria-labelledby="pessoa-t" @onkeydown="FecharComEsc">
-            <header class="flutua__cab">
-                <div><h2 class="t-20" id="pessoa-t">Acessos de @_pessoa.Nome</h2><p>@_pessoa.Email</p></div>
-            </header>
-            <div class="flutua__corpo">
+@* Teste de uso, 24/11/2026 (G9): os acessos da pessoa no pop-out GRANDE do design system (Flutuante): foco, Esc e devolução do
+   foco iguais às outras telas. Antes, um painel estreito feito à mão ao lado. *@
+<Flutuante Aberto="_pessoa is not null" OnFechar="Fechar" Id="pessoa" Tipo="modal modal--detalhe"
+           Titulo="@(_pessoa is { } pt ? $"Acessos de {pt.Nome}" : "Acessos")" Subtitulo="@_pessoa?.Email">
+    <ChildContent>
+        @if (_pessoa is not null)
+        {
                 <AvisoDaEntrada Tom="erro" Texto="@_erroDoPainel" />
                 <div class="campo">
                     <label class="rotulo" for="pe-perfil">Perfil</label>
@@ -240,14 +238,13 @@ else
                     </div>
                     <p class="dica">Aparecem só uma vez. Passe à pessoa em mãos ou por telefone, nunca por e-mail ou mensagem.</p>
                 </div>
-            </div>
-            <footer class="flutua__pe">
+        }
+    </ChildContent>
+    <Rodape>
                 <button type="button" class="botao botao--secundario" @onclick="Fechar">Cancelar</button>
                 <button type="button" class="botao botao--principal" disabled="@(_ocupado || !_podeGerenciar)" @onclick="SalvarAcessosAsync">Salvar acessos</button>
-            </footer>
-        </section>
-    </div>
-}
+            </Rodape>
+</Flutuante>
 
 @if (_confirmarDesativar && _pessoa is not null)
 {
@@ -264,13 +261,13 @@ else
     </div>
 }
 
-@if (_convite is not null)
-{
-    <div class="sobreposto">
-        <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="() => _convite = null"></button>
-        <section class="lateral" role="dialog" aria-modal="true" aria-labelledby="convidar-t">
-            <header class="flutua__cab"><div><h2 class="t-20" id="convidar-t">Convidar pessoa</h2><p>Recebe uma senha provisória e, ao entrar, cria a sua@(Politica.SegundoFator ? " e cadastra o aplicativo" : string.Empty).</p></div></header>
-            <div class="flutua__corpo">
+@* Teste de uso, 24/11/2026 (G9): o convite é o pop-out GRANDE do design system (Flutuante): foco no primeiro campo, Esc fecha e
+   devolve o foco, um por vez. Antes, um painel estreito feito à mão ao lado. *@
+<Flutuante Aberto="_convite is not null" OnFechar="() => _convite = null" Id="convidar" Tipo="modal modal--acao modal--detalhe" Titulo="Convidar pessoa"
+           Subtitulo="@($"Recebe uma senha provisória e, ao entrar, cria a sua{(Politica.SegundoFator ? " e cadastra o aplicativo" : string.Empty)}.")">
+    <ChildContent>
+        @if (_convite is not null)
+        {
                 <AvisoDaEntrada Tom="erro" Texto="@_erroDoPainel" />
                 <div class="campo">
                     <label class="rotulo" for="cv-n">Nome</label>
@@ -344,14 +341,13 @@ else
                     </div>
                 }
                 @if (Politica.SegundoFator) {<AvisoDaEntrada Texto="Segundo fator obrigatório: aplicativo autenticador, cadastrado no primeiro acesso." />}
-            </div>
-            <footer class="flutua__pe">
+        }
+    </ChildContent>
+    <Rodape>
                 <button type="button" class="botao botao--secundario" @onclick="() => _convite = null">Cancelar</button>
                 <button type="button" class="botao botao--principal" disabled="@_ocupado" @onclick="CriarAsync">Criar acesso</button>
-            </footer>
-        </section>
-    </div>
-}
+            </Rodape>
+</Flutuante>
 
 @code {
     private enum Aba { Pessoas, Perfis, Historico }
@@ -707,14 +703,6 @@ else
         _pessoa = null;
         _acessosDaPessoa = null;
         _confirmarDesativar = false;
-    }
-
-    private void FecharComEsc(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape")
-        {
-            Fechar();
-        }
     }
 
     private static string Iniciais(string nome) =>
