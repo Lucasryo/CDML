@@ -47,7 +47,9 @@
             else
             {
                 <form class="procedimento-novo" @onsubmit="MarcarAsync" @onsubmit:preventDefault data-marcar-procedimento>
-                    <CampoSelecao Rotulo="Procedimento feito" Id="at-procedimento" Opcoes="_opcoes" @bind-Valor="_escolhido" Erro="@_r?.Erro("Procedimento")" />
+                    @* Teste de uso, 24/11/2026 (M8): a mesma escolha com busca das outras do atendimento (antes, a lista nativa do navegador). *@
+                    <CampoEscolha Rotulo="Procedimento feito" Id="at-procedimento" Opcoes="_opcoes" @bind-Valor="_escolhido" Escolha="Escolha o procedimento"
+                                  Procurar="Nome ou código do procedimento" Vazio="Nenhum procedimento na tabela" Erro="@_r?.Erro("Procedimento")" />
                     <CampoTexto Rotulo="Quantidade" Id="at-quantidade" Numerico="true" Maximo="2" @bind-Valor="_quantidade" Erro="@_r?.Erro("Quantidade")" />
                     <Botao Enviar="true" Icone="mais" RotuloAoGravar="Marcando…" data-acao="marcar-procedimento">Marcar</Botao>
                 </form>
@@ -60,7 +62,7 @@
     [Parameter, EditorRequired] public AtendimentoNaTela Atendimento { get; set; } = null!;
 
     private ContaDoAtendimento? _conta;
-    private List<Opcao> _opcoes = [];
+    private List<OpcaoDeEscolha> _opcoes = [];
     private string? _escolhido;
     private string? _quantidade = "1";
     private ResultadoDaAcao? _r;
@@ -84,7 +86,7 @@
             _conta = await Servico.ContaAsync(Atendimento.Id);
             if (Atendimento.PodeEditar && _conta is { Particular: true } && _opcoes.Count == 0)
             {
-                _opcoes = (await Servico.ProcedimentosDaTabelaAsync()).Select(p => new Opcao(p.PrecoId.ToString(), $"{p.Descricao} · {Formato.Dinheiro(p.Valor)}")).ToList();
+                _opcoes = (await Servico.ProcedimentosDaTabelaAsync()).Select(p => new OpcaoDeEscolha(p.PrecoId.ToString(), p.Descricao, $"{p.Codigo} · {Formato.Dinheiro(p.Valor)}")).ToList();
             }
         }
 #pragma warning disable CA1031 // a tela mostra a falha

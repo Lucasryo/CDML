@@ -2,7 +2,8 @@
 @using CDML.Dominio.Consultorio
 @inject IConsultorioV8NaTela Servico
 @inject ILogger<SinaisDeHoje> Log
-@* Painel do paciente · Sinais de hoje (fase 2 da nova evolução, dono 20/11/2026). PA, peso/IMC e glicemia: o último medido, com
+@* Painel do paciente · Sinais de hoje (fase 2 da nova evolução, dono 20/11/2026). No atendimento, os sinais gravados na evolução de
+   hoje (PA, pulso, temperatura, saturação e peso), que se atualizam a cada salvamento. PA, peso/IMC e glicemia: senão, o último medido, com
    a data (nunca um palpite). A mini linha é a das medidas anteriores (do consultório). O que sai da faixa de adulto (FaixasDosSinais, no domínio) fica em cor de erro, com o texto
    "fora da faixa" para o leitor de tela. *@
 
@@ -37,6 +38,15 @@
 
     [Parameter] public string Id { get; set; } = "painel";
 
+    /// <summary>
+    /// Os sinais da evolução de hoje, como estão gravados (o Atendimento passa ao abrir e a cada salvamento; teste de uso,
+    /// 24/11/2026: o painel só relia ao abrir a página e não mostrava pulso, temperatura nem saturação). Nulo fora do atendimento.
+    /// </summary>
+    [Parameter] public SinaisVitais? Hoje { get; set; }
+
+    /// <summary>Quando os sinais de hoje foram gravados.</summary>
+    [Parameter] public DateTimeOffset? HojeEm { get; set; }
+
     private SinaisNoTempo? _serie;
     private bool _falhou;
     private Guid _lido;
@@ -58,13 +68,24 @@
     private List<Sinal> Sinais()
     {
         var lista = new List<Sinal>();
+        var h = Hoje;
+        var hoje = HojeEm is { } em ? $"hoje, {Formato.Hora(em)}" : "hoje";
 
-        // Pressão: a última medida, com a data.
-        if (_serie?.Pressao.LastOrDefault() is { Valor2: { } d2 } up)
+        // Pressão: a de hoje (gravada na evolução), senão a última medida, com a data.
+        if (h is { PressaoSistolica: { } hs, PressaoDiastolica: { } hd })
+            lista.Add(new("pa", "PA", $"{hs}/{hd}", FaixasDosSinais.PressaoFora(hs, hd), Ultimos(_serie?.Pressao), hoje));
+        else if (_serie?.Pressao.LastOrDefault() is { Valor2: { } d2 } up)
             lista.Add(new("pa", "PA", $"{up.Valor:0}/{d2:0}", FaixasDosSinais.PressaoFora((int)up.Valor, (int)d2), Ultimos(_serie.Pressao), Dia(up.Em)));
 
-        // Peso e IMC: o IMC só com a altura.
-        if (_serie?.Peso.LastOrDefault() is { } upeso)
+        // Pulso, temperatura e saturação: só os de hoje (a série do painel não guarda esses três).
+        if (h?.FrequenciaCardiaca is { } fc) lista.Add(new("pulso", "Pulso", $"{fc} bpm", FaixasDosSinais.PulsoFora(fc), [], hoje));
+        if (h?.Temperatura is { } t) lista.Add(new("temperatura", "Temp.", $"{t.ToString("0.0", Formato.PtBr)} °C", FaixasDosSinais.TemperaturaFora(t), [], hoje));
+        if (h?.Saturacao is { } sat) lista.Add(new("saturacao", "Sat.", $"{sat}%", FaixasDosSinais.SaturacaoFora(sat), [], hoje));
+
+        // Peso e IMC: o de hoje, senão o último; o IMC só com a altura.
+        if (h?.Peso is { } hp)
+            lista.Add(new("peso", "Peso", hp.ToString("0.0", Formato.PtBr), false, Ultimos(_serie?.Peso), hoje));
+        else if (_serie?.Peso.LastOrDefault() is { } upeso)
         {
             var imc = _serie.Imc.LastOrDefault();
             lista.Add(new("peso", imc is not null ? $"Peso · IMC {imc.Valor.ToString("0.0", Formato.PtBr)}" : "Peso", upeso.Valor.ToString("0.0", Formato.PtBr), false, Ultimos(_serie.Peso), Dia(upeso.Em)));

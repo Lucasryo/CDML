@@ -98,10 +98,11 @@
 
 /* A assinatura, como nos documentos brasileiros: a data por extenso e, embaixo, o espaço do carimbo, a linha, o nome e o
    registro, tudo centrado no terço direito da folha. Fica junta, nunca partida. */
-.assinatura-da-folha { display: flex; flex-direction: column; align-items: center; align-self: flex-end; width: 80mm; gap: var(--esp-4);
-  margin-top: auto; padding-top: var(--esp-32); text-align: center; break-inside: avoid; }
-.assinatura-da-folha__data { font-size: var(--folha-corpo); line-height: var(--linha-20); color: var(--cor-texto); }
-.assinatura-da-folha__quem { display: flex; flex-direction: column; align-items: center; width: 100%; gap: var(--esp-4); }
+.assinatura-da-folha { display: flex; flex-direction: column; align-items: center; align-self: flex-end; width: max-content; min-width: 80mm;
+  max-width: 100%; gap: var(--esp-4); margin-top: auto; padding-top: var(--esp-32); text-align: center; break-inside: avoid; }
+/* "Cidade/UF, 24 de novembro de 2026" numa linha só (teste de uso, 24/11/2026: quebrava o ano). */
+.assinatura-da-folha__data { font-size: var(--folha-corpo); line-height: var(--linha-20); color: var(--cor-texto); white-space: nowrap; }
+.assinatura-da-folha__quem { display: flex; flex-direction: column; align-items: center; width: 80mm; max-width: 100%; gap: var(--esp-4); }
 .assinatura-da-folha__carimbo { height: 24mm; width: 100%; }
 .assinatura-da-folha__linha { width: 100%; border-top: var(--traco-1) solid var(--cor-texto); margin-bottom: var(--esp-4); }
 .assinatura-da-folha__nome { font-weight: var(--peso-forte); font-size: var(--folha-corpo); line-height: var(--linha-20); }

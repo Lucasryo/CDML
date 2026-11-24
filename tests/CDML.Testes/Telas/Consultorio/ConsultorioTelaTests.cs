@@ -94,6 +94,23 @@ public class ConsultorioTelaTests : ContextoDasTelas
         t.Find("[data-escolha-popout=at-modelos]").TextContent.Should().Contain("Ibuprofeno 400 mg", "cada modelo mostra o começo dos itens para reconhecer sem abrir");
     }
 
+    /// <summary>Teste de uso, 24/11/2026 (M2): o "Sinais de hoje" seguia "Nenhum sinal medido" até recarregar e não mostrava pulso,
+    /// temperatura nem saturação. Gravada a evolução (a pausa de 1,2 s), o painel mostra os sinais de hoje, com o fora da faixa marcado.</summary>
+    [Fact]
+    public async Task O_painel_sinais_de_hoje_acompanha_o_que_se_grava_na_evolucao()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = Abrir<Atendimento>(x => x.FindAll("[data-sinais-de-hoje]").Count > 0, p => p.Add(a => a.Id, id));
+        NaFila(t, () => t.Find("#at-fc").Input("112"));
+        NaFila(t, () => t.Find("#at-temp").Input("38,2"));
+        NaFila(t, () => t.Find("#at-sat").Input("97"));
+        Esperar(t, () => t.FindAll("[data-sinais-de-hoje] [data-sinal=saturacao]").Count == 1);
+        t.Find("[data-sinal=pulso]").TextContent.Should().Contain("112 bpm");
+        t.Find("[data-sinal=pulso]").GetAttribute("data-fora").Should().Be("sim", "112 bpm passa de 100");
+        t.Find("[data-sinal=temperatura]").TextContent.Should().Contain("38,2 °C");
+        t.Find("[data-sinal=saturacao]").GetAttribute("data-fora").Should().Be("nao");
+    }
+
     /// <summary>Achado do robô "o dia da clínica" (defeitos.md D2): a evolução digitada sumia ao gerar a receita antes da pausa de 1,2 s.</summary>
     [Fact]
     public async Task Evolucao_digitada_nao_some_ao_gerar_a_receita_logo_em_seguida()
@@ -164,6 +181,7 @@ public class ConsultorioTelaTests : ContextoDasTelas
         NaFila(t, () => dialogos.Responder(true));
         Esperar(t, () => t.FindAll("[data-erro-campo]").Count > 0);
         t.Find("[data-erro-campo]").TextContent.Should().Contain("Escreva a evolução");
+        t.Find("#at-texto").GetAttribute("aria-invalid").Should().Be("true", "a recusa fica junto do campo Evolução (teste de uso, 24/11/2026: M4)");
 
         NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Dor lombar mecânica, sem sinais de alerta. Analgesia e retorno em 30 dias."));
         NaFila(t, () => t.Find("[data-acao=finalizar]").Click());
@@ -269,7 +287,10 @@ public class ConsultorioTelaTests : ContextoDasTelas
         var evolucao = RenderComponent<FolhaDoAtendimento>(p => p.Add(x => x.Id, id).Add(x => x.Parte, "evolucao"));
         Esperar(evolucao, () => evolucao.FindAll("[data-folha=evolucao]").Count == 1);
         evolucao.Find("h2").TextContent.Should().Be("Evolução");
-        evolucao.FindAll("[data-parte=receitas], [data-parte=sinais]").Should().BeEmpty("a folha da evolução é só a evolução e os adendos");
+        evolucao.FindAll("[data-parte=receitas]").Should().BeEmpty("a folha da evolução não traz os documentos");
+        // Teste de uso, 24/11/2026 (M3): a queixa e os sinais saem também na Evolução em A4, como na impressão de várias evoluções.
+        evolucao.Find("[data-parte=queixa]").TextContent.Should().Contain("Dor de garganta");
+        evolucao.Find("[data-parte=sinais]").TextContent.Should().Contain("PA 120×80 mmHg");
     }
 }
 

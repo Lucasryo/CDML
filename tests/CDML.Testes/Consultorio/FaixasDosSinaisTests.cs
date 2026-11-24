@@ -28,6 +28,18 @@ public class FaixasDosSinaisTests
     [InlineData(65, null, true)]
     public void Glicemia(int g, bool? jejum, bool fora) => FaixasDosSinais.GlicemiaFora(g, jejum).Should().Be(fora);
 
+    [Theory]
+    [InlineData(36.5, false)]
+    [InlineData(37.8, true)]
+    [InlineData(34.9, true)]
+    public void Temperatura(decimal t, bool fora) => FaixasDosSinais.TemperaturaFora(t).Should().Be(fora);
+
+    [Theory]
+    [InlineData(98, false)]
+    [InlineData(94, false)]
+    [InlineData(93, true)]
+    public void Saturacao(int s, bool fora) => FaixasDosSinais.SaturacaoFora(s).Should().Be(fora);
+
     [Fact]
     public void Imc_com_uma_casa_e_nulo_sem_altura()
     {

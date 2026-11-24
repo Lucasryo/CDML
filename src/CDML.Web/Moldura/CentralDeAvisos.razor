@@ -82,11 +82,23 @@
         await LerAsync();
     }
 
+    /// <summary>O sino lê num escopo próprio (com o mesmo usuário do circuito): ele relê a cada troca de tela, junto com a tela
+    /// nova, e o banco do circuito não aceita duas leituras ao mesmo tempo ("A second operation was started", teste de 24/11).</summary>
     private async Task LerAsync()
     {
-        if (Servicos.GetService(typeof(IAvisosDaCentral)) is not IAvisosDaCentral avisos) return;
         _falhou = false;
-        try { _leitura = await avisos.LerAsync(); }
+        try
+        {
+            if (Servicos.GetService(typeof(CDML.Web.Entrada.Sessao.EscopoDeOperacao)) is CDML.Web.Entrada.Sessao.EscopoDeOperacao operacao)
+            {
+                await using var escopo = operacao.Abrir();
+                if (escopo.ServiceProvider.GetService(typeof(IAvisosDaCentral)) is IAvisosDaCentral proprios) _leitura = await proprios.LerAsync();
+                return;
+            }
+
+            if (Servicos.GetService(typeof(IAvisosDaCentral)) is not IAvisosDaCentral avisos) return;
+            _leitura = await avisos.LerAsync();
+        }
 #pragma warning disable CA1031 // a central que falha diz que falhou, com o "Tentar de novo"; o resto da moldura continua
         catch (Exception) { _falhou = true; }
 #pragma warning restore CA1031
