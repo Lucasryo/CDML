@@ -301,6 +301,13 @@ public class RecepcaoNoBancoTests
         lia.Configurada.Should().BeFalse("sem grade: nenhum horário oferecido até a Agenda acertar os dias");
         (await a.Servico<IServicoDaAgenda>().CadastrarProfissionalComUsuarioAsync(new DadosDoProfissional("Dra. Lia Exemplo", "CRM", "998877", "RJ", "225125"), usuario.Id))
             .Sucesso.Should().BeFalse("registro único no conselho");
+
+        // A agenda só com a ligação (sem dias) conta como "sem grade": a semana dela tem os livres do expediente, não "não atende".
+        var segunda = Hoje.AddDays(((int)DayOfWeek.Monday - (int)Hoje.DayOfWeek + 7) % 7 + 7);
+        var semana = await a.Servico<IConsultasDaAgenda>().GradeDaSemanaAsync(r.Valor, segunda);
+        semana.Should().NotBeNull();
+        semana!.Colunas.Should().OnlyContain(c => !c.TemGrade);
+        semana.Colunas.Where(c => c.Data.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)).Should().OnlyContain(c => c.Livres.Count > 0);
     }
 
     [FatoComBanco]
