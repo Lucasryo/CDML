@@ -109,7 +109,8 @@ else
 
             <div class="declaracao__assina">
                 <span class="forte">@r.EmitidoPor</span>
-                <span class="t-12 suave">Recepção · @r.Clinica</span>
+                @* Teste do gestor (24/11): quem emite pode ser o gerente ou o financeiro; o cargo não é chutado. *@
+                <span class="t-12 suave">@r.Clinica</span>
             </div>
             <footer class="declaracao__rodape pilha g-4">
                 <span>Emitido em @Formato.DataHora(r.EmitidoEm). Valores pagos no ano, descontos já abatidos; estornos não entram.</span>
