@@ -34,6 +34,10 @@
 .atendimento-faixa__nome { font: var(--tipo-titulo-cartao); font-size: var(--texto-20); line-height: var(--linha-24); }
 .atendimento-grade { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
 .atendimento-lado { grid-column: span 4; position: sticky; top: var(--alt-120); }
+/* Teste de uso, 24/11/2026: a coluna presa era mais alta que a janela e o fim dela (Sinais de hoje, Último atendimento) só
+   aparecia no fim da página. Ela cabe na janela e rola por dentro; a rolagem não passa para a página. */
+.atendimento-lado { max-height: calc(var(--alt-tela) - var(--alt-120) - var(--esp-16)); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-gutter: stable; }
 .atendimento-principal { grid-column: span 8; min-width: 0; }
 .atendimento-lado__evolucao, .atendimento-evolucao-lida, .ficha-tempo__texto { white-space: pre-line; }
 .corta-3 { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
