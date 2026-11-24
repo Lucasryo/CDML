@@ -157,7 +157,7 @@ else
                         <p class="t-12 suave" data-sem-remedios>Nenhum remédio informado.@(a.PodeEditar ? " Use Atualizar para anotar." : null)</p>
                     }
                 </section>
-                <CDML.Web.Telas.Consultorio.Painel.SinaisDeHoje PacienteId="a.PacienteId" Id="at-painel" />
+                <CDML.Web.Telas.Consultorio.Painel.SinaisDeHoje PacienteId="a.PacienteId" Id="at-painel" Hoje="_sinaisGravados" HojeEm="_salvoEm" />
             </div>
             <SinaisNoTempoDoPaciente PacienteId="a.PacienteId" AtendimentoId="@(a.PodeEditar ? a.Id : null)" PodeRegistrar="a.PodeEditar" Id="atendimento" />
             <section class="cartao pilha g-8" aria-labelledby="at-ultimo" data-ultimo>
@@ -517,6 +517,8 @@ else
     private ExtrasDoAtendimento? _extras;
     private bool _carregando = true, _falhou, _pessoaAberta, _ultimaInteira, _cidAutorizado;
     private DateTimeOffset? _falhouEm, _salvoEm;
+    /// <summary>Os sinais da evolução de hoje como estão GRAVADOS (ao abrir e a cada salvamento): o painel "Sinais de hoje" os mostra.</summary>
+    private SinaisVitais? _sinaisGravados;
     private Evolucao _ev = new();
     private CancellationTokenSource? _pausa;
     /// <summary>Há mudança na evolução ainda não gravada (entre a tecla e a gravação da pausa).</summary>
@@ -696,6 +698,7 @@ else
                 }
 
                 _salvoEm = a.EvolucaoAlteradaEm;
+                _sinaisGravados = a.Sinais;
                 await LerAlergiasAsync();
                 var historico = Servico.HistoricoAsync(a.PacienteId);
                 var anexos = Servico.AnexosAsync(a.PacienteId);
@@ -758,8 +761,9 @@ else
     private async Task SalvarEvolucaoAsync()
     {
         if (_a is not { PodeEditar: true } a) return;
-        _rEvolucao = await Servico.SalvarEvolucaoAsync(a.Id, Informada());
-        if (_rEvolucao.Ok) { _pendente = false; _salvoEm = Relogio.Agora; _rEvolucao = null; _a = a with { Evolucao = Vazio(_ev.Texto), EvolucaoAlteradaEm = _salvoEm }; }
+        var informada = Informada();
+        _rEvolucao = await Servico.SalvarEvolucaoAsync(a.Id, informada);
+        if (_rEvolucao.Ok) { _sinaisGravados = informada.Sinais; _pendente = false; _salvoEm = Relogio.Agora; _rEvolucao = null; _a = a with { Evolucao = Vazio(_ev.Texto), EvolucaoAlteradaEm = _salvoEm }; }
     }
 
     private async Task FinalizarAsync()
