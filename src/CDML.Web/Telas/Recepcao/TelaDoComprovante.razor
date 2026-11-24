@@ -71,10 +71,7 @@ else
                 }
             </tbody>
         </table>
-        <div class="declaracao__assina">
-            <span class="forte">@c.RecebidoPor</span>
-            <span class="t-12 suave">Caixa · @c.Clinica</span>
-        </div>
+        <AssinaturaDaFolha Profissional="@c.RecebidoPor" Registro="@($"Caixa · {c.Clinica}")" Data="DateOnly.FromDateTime(Formato.NaClinica(c.RecebidoEm).DateTime)" />
         <footer class="declaracao__rodape">
             Recebido em @Formato.DataHora(c.RecebidoEm). Código de conferência <strong class="num">@c.Codigo</strong>. Este documento não informa o motivo do atendimento.
         </footer>

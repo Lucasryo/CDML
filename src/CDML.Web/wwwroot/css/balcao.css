@@ -37,6 +37,7 @@
 .comprovante__valor { display: flex; flex-direction: column; gap: var(--esp-4); }
 .comprovante__valor .valor { font: var(--peso-numero) var(--texto-32)/var(--linha-32) var(--fonte-titulo); letter-spacing: var(--espacamento-numero); }
 .comprovante__itens tbody th, .balcao-conferencia tbody th { background: none; color: var(--cor-texto); font: var(--tipo-corpo); white-space: normal; }
+.comprovante__itens { width: 100%; }
 .comprovante__itens th { text-align: left; }
 .comprovante__itens td { text-align: right; }
 .comprovante__itens .comprovante__total th, .comprovante__itens .comprovante__total td { font-weight: var(--peso-forte); border-top: var(--traco-1) solid var(--cor-texto); }
