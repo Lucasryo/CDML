@@ -102,11 +102,14 @@
 .declaracao__rodape { font: var(--tipo-meta); color: var(--cor-texto-suave); }
 .declaracao-acoes { display: flex; flex-wrap: wrap; gap: var(--esp-8); margin-bottom: var(--esp-24); } /* no celular os botões descem em vez de sair da barra */
 /* Prévia do documento na tela (decisão do dono, 19/11, telas-grandes.md): a folha A4 em tamanho real, centrada sobre o
-   cinza claro, com a sombra de papel; as ações (Imprimir, 2ª via) numa barra presa no topo. Só na tela: no papel valem
-   as regras de impressao-a4.css. */
+   cinza claro, com a sombra de papel; as ações (Imprimir, 2ª via, o que imprimir) num cartão ACIMA da folha, que rola junto
+   com a página: nunca preso no topo por cima da folha (teste de uso, 24/11/2026: o "O que imprimir" cobria a evolução ao
+   rolar). Só na tela: no papel valem as regras de impressao-a4.css. */
 @media screen {
-  .pagina:has(.declaracao) { background: var(--cor-superficie-2); }
-  .declaracao-acoes { position: sticky; top: 0; z-index: var(--z-topo); justify-content: center; margin: 0 0 var(--esp-32); border-radius: var(--raio-16);
+  /* O cinza é da área de conteúdo inteira: em tela larga a .pagina tem largura máxima, e o cinza só nela deixava faixas
+     brancas dos lados (teste de uso, 24/11/2026, 1920). */
+  .app__conteudo:has(.declaracao), .pagina:has(.declaracao) { background: var(--cor-superficie-2); }
+  .declaracao-acoes { position: static; justify-content: center; margin: 0 0 var(--esp-32); border-radius: var(--raio-16);
     padding: var(--esp-16) var(--esp-24); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); }
   .declaracao { box-sizing: border-box; width: var(--folha-a4-largura); min-height: var(--folha-a4-altura); max-width: none;
     margin: 0 auto var(--esp-48); padding: var(--folha-a4-margem); border: 0; border-radius: 0; box-shadow: var(--sombra-popout); }
