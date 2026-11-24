@@ -85,6 +85,13 @@
 /* Lado a lado (dono, 24/11/2026: nada esconde o nome nem a hora): a hora fica, menor, e o nome corta com reticências depois dela. */
 .grade-agenda__bloco[data-dividido] .bloco { padding: 0 var(--esp-4); }
 .grade-agenda__bloco[data-dividido] .bloco__hora { font-size: var(--texto-12); }
+/* Na raia estreita, a hora fica numa linha e o nome na seguinte, com a largura toda da raia (o bloco de 15 min mostra só a hora; o
+   nome inteiro está na dica e no leitor de tela). */
+.grade-agenda__bloco[data-dividido] .bloco__linha { flex-wrap: wrap; row-gap: 0; }
+.grade-agenda__bloco[data-dividido] .bloco__nome { flex: 1 0 100%; }
+.grade-agenda__bloco[data-dividido] .bloco__dica.dica-alvo { justify-content: flex-start; padding-top: var(--esp-4); }
+/* O resto (situação, pagamento) fica na dica e no detalhe: na raia estreita só cabem a hora e o nome inteiros. */
+.grade-agenda__bloco[data-dividido] :is(.bloco__apoio, .bloco__pagamento) { display: none; }
 .bloco__nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-medio); font-size: var(--texto-12); }
 .bloco__pagamento { display: flex; min-width: 0; }
 .bloco__pagamento .selo { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
