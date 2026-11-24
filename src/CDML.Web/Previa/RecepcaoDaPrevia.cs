@@ -302,7 +302,7 @@ public sealed partial class RecepcaoDaPrevia
         var livia = d.Por(ProfissionalDaClinica.Criar("Dra. Lívia Moraes", "CRM", "100201", "SP", "225125", "Clínica geral", null, agora));
         var caio = d.Por(ProfissionalDaClinica.Criar("Dr. Caio Bittencourt", "CRM", "100202", "SP", "225250", "Ginecologia", null, agora));
         var teresa = d.Por(ProfissionalDaClinica.Criar("Dra. Teresa Aguiar", "CRM", "100203", "SP", "225155", "Endocrinologia", null, agora));
-        d.Por(ProfissionalDaClinica.Criar("Psic. Rafael Queiroz", "CRP", "100204", "SP", "251510", "Psicologia", null, agora));
+        var rafael = d.Por(ProfissionalDaClinica.Criar("Psic. Rafael Queiroz", "CRP", "100204", "SP", "251510", "Psicologia", null, agora));
 
         var gestora = UsuarioDaPrevia.IdFixo;
         d.Por(UsuarioDeMentira("Dra. Lívia Moraes", gestora, agora));
@@ -428,6 +428,11 @@ public sealed partial class RecepcaoDaPrevia
         var cecilia = Paciente("Cecília Duarte Moura", new DateOnly(1994, 10, 2));
         var nair = Paciente("Nair Fontes Abreu", new DateOnly(1944, 3, 28));
         var gustavo = Paciente("Gustavo Ramos Teles", new DateOnly(1986, 1, 15));
+        // A agenda de 15 em 15, sem grade, como a do profissional importado (dono, 24/11/2026): horários curtos e dois ao mesmo tempo.
+        foreach (var (paciente, h, m) in new[] { (tiago, 9, 0), (nair, 9, 15), (cecilia, 9, 15), (gustavo, 9, 30), (lia, 9, 45), (davi, 10, 0) })
+        {
+            Marcar(paciente, rafael, amanha, h, m, TipoDeAgendamento.Consulta, null, 15, encaixe: true);
+        }
         var x1 = Marcar(bento, livia, hoje, HoraDe(Ha(50)).Hour, HoraDe(Ha(50)).Minute, TipoDeAgendamento.Consulta, aurora, encaixe: true);
         x1.RegistrarChegada(hoje, autor, Ha(41));
         var x2 = Marcar(cecilia, livia, hoje, HoraDe(Ha(20)).Hour, HoraDe(Ha(20)).Minute, TipoDeAgendamento.Consulta, null, encaixe: true);

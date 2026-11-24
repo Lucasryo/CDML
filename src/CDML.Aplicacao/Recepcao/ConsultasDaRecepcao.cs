@@ -301,8 +301,13 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
             var dia = d;
             var bloqueio = feriado is not null ? $"Feriado: {feriado}"
                 : bloqueios.FirstOrDefault(b => b.DiaInteiro && b.Cobre(profissionalId, dia, TimeOnly.MinValue, TimeOnly.MaxValue))?.Motivo;
-            var livres = RegrasDaAgenda.HorariosLivres(agenda, d, agendamentos.Where(a => a.Data == dia), bloqueios, feriado, AgoraNaClinica).Count;
-            dias.Add(new DiaNaSemana(d, agenda?.TurnoDo(d) is not null, bloqueio, livres, naTela[d].ToList()));
+            // Sem grade, os horários do expediente (dono, 24/11/2026), como na grade da Agenda.
+            var horarios = bloqueio is not null ? []
+                : agenda is null
+                    ? ProcuraDeHorario.LivresSemGrade(profissionalId, d, ProcuraDeHorario.DuracaoSemAgenda(agendamentos), agendamentos, bloqueios, feriado, AgoraNaClinica)
+                        .Select(h => h.Inicio).ToList()
+                    : RegrasDaAgenda.HorariosLivres(agenda, d, agendamentos.Where(a => a.Data == dia), bloqueios, feriado, AgoraNaClinica).Select(h => h.Inicio).ToList();
+            dias.Add(new DiaNaSemana(d, agenda?.TurnoDo(d) is not null, bloqueio, horarios.Count, naTela[d].ToList(), horarios, agenda is null));
         }
 
         return dias;

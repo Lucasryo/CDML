@@ -39,8 +39,11 @@ public sealed record ContatoNaTela(Guid ContatoId, MeioDoContato Meio, Resultado
 /// </summary>
 public sealed record TrechoFechado(TimeOnly Inicio, TimeOnly Fim, string Motivo, Guid? PedidoDoPortal = null);
 
-/// <summary>Um horário livre da grade. <paramref name="NaEspera"/>: quantos da lista de espera combinam com ele.</summary>
-public sealed record LivreNaGrade(TimeOnly Inicio, TimeOnly Fim, int NaEspera);
+/// <summary>
+/// Um horário livre da grade. <paramref name="NaEspera"/>: quantos da lista de espera combinam com ele. <paramref name="SemGrade"/>:
+/// o profissional não tem grade; o horário vem do expediente e se marca como encaixe (dono, 24/11/2026).
+/// </summary>
+public sealed record LivreNaGrade(TimeOnly Inicio, TimeOnly Fim, int NaEspera, bool SemGrade = false);
 
 /// <summary>
 /// Um agendamento como bloco da grade: o agendamento, o tipo de atendimento (nome e Id, para o preparo), a raia (encaixe por cima

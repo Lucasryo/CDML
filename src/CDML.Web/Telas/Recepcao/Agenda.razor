@@ -589,6 +589,9 @@
 @code {
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
     [SupplyParameterFromQuery(Name = "dia")] public string? DiaPedido { get; set; }
+    [SupplyParameterFromQuery(Name = "hora")] public string? HoraNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "semgrade")] public int? SemGradePedido { get; set; }
+    private TimeOnly? HoraPedida => TimeOnly.TryParseExact(HoraNaUrl, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var h) ? h : null;
     [SupplyParameterFromQuery(Name = "ag")] public Guid? AgendamentoPedido { get; set; }
     [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacientePedido { get; set; }
     [SupplyParameterFromQuery(Name = "visao")] public string? VisaoPedida { get; set; }
@@ -671,7 +674,9 @@
         await RecarregarAsync();
         switch (Acao)
         {
-            case "agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, false); break;
+            // Da Minha agenda (dono, 24/11/2026): o horário livre clicado chega com o dia e a hora; sem grade, como encaixe.
+            case "agendar" when Usuario.Pode(P.Agendar):
+                await AbrirAgendar(null, DiaPedido is null ? null : _dia, HoraPedida, HoraPedida is not null && SemGradePedido == 1); break;
             case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
             // A Primeira configuração (passo "Grade da agenda") leva direto à grade dos profissionais.
             case "grade" when Usuario.Pode(P.ConfigurarAgenda): await AbrirGrade(null); break;
@@ -1049,7 +1054,7 @@
     {
         if (Usuario.Pode(P.ConfigurarAgenda))
         {
-            <button type="button" class="link" @onclick="() => AbrirGrade(col.ProfissionalId)" data-acao="definir-grade">Definir a grade</button>
+            <button type="button" class="link" @onclick="() => AbrirGrade(col.ProfissionalId)" data-acao="definir-grade">Defina a grade</button>
         }
     };
 
@@ -1145,7 +1150,9 @@
         {
             if (Usuario.Pode(P.Agendar))
             {
-                <button type="button" class="livre" @onclick="() => AbrirAgendar(col.ProfissionalId, col.Data, l.Inicio, false)" aria-label="@($"Agendar com {col.Profissional} em {RotulosDaRecepcao.DiaDaSemana(col.Data)} às {RotulosDaRecepcao.Hora(l.Inicio)}")" data-livre="@RotulosDaRecepcao.Hora(l.Inicio)">
+                <button type="button" class="livre@(l.SemGrade ? " livre--sem-grade" : null)" @onclick="() => AbrirAgendar(col.ProfissionalId, col.Data, l.Inicio, l.SemGrade)"
+                        aria-label="@($"Agendar com {col.Profissional} em {RotulosDaRecepcao.DiaDaSemana(col.Data)} às {RotulosDaRecepcao.Hora(l.Inicio)}{(l.SemGrade ? ", encaixe (sem grade)" : string.Empty)}")"
+                        data-livre="@RotulosDaRecepcao.Hora(l.Inicio)" data-livre-sem-grade="@(l.SemGrade ? "" : null)">
                     <span class="livre__hora num">@RotulosDaRecepcao.Hora(l.Inicio)</span><span class="livre__texto">Livre</span>
                 </button>
             }
@@ -1571,11 +1578,14 @@
         _form = new FormularioDoAgendamento
         {
             ProfissionalId = p, Data = data ?? (_dia < Relogio.Hoje ? Relogio.Hoje : _dia), Hora = hora is { } h ? RotulosDaRecepcao.Hora(h) : null, Encaixe = encaixe,
+            // O livre de quem não tem grade é um horário livre: o pop-out é o "Agendar" de sempre, com o encaixe já marcado.
+            DoLivreSemGrade = encaixe && hora is not null,
             // Clínica popular, foco no particular: o horário nasce particular; o convênio é a exceção, escolhida no campo.
             Convenio = "particular",
             TipoId = (RetornoPedido == 1 && Acao == "agendar" ? TipoDeRetorno(p) : null)?.TipoId ?? TipoPadrao(p)?.TipoId,
         };
-        if (encaixe) _form.Hora = RotulosDaRecepcao.Hora(TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime.AddMinutes(5)));
+        // O encaixe sem hora escolhida nasce daqui a 5 minutos; o livre de quem não tem grade traz a hora clicada.
+        if (encaixe && hora is null) _form.Hora = RotulosDaRecepcao.Hora(TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime.AddMinutes(5)));
         if (PacientePedido is { } paciente && Acao is "agendar" or "encaixe")
         {
             _form.PacienteId = paciente;
@@ -1911,7 +1921,7 @@
         { Marcada: not null } => "Série marcada",
         { AReceber: not null } => "Agendado",
         { Serie: true } => "Marcar série",
-        { Encaixe: true } => "Encaixar paciente",
+        { Encaixe: true, DoLivreSemGrade: false } => "Encaixar paciente",
         _ => "Agendar",
     };
 
@@ -1920,6 +1930,7 @@
         { Marcada: not null } => null,
         { AReceber: not null } => "O particular paga ao marcar ou na chegada.",
         { Serie: true } => "Confira as sessões antes: só as que cabem são marcadas; as outras ficam listadas.",
+        { Encaixe: true, DoLivreSemGrade: true } => "Horário livre de quem ainda não tem grade: entra como encaixe.",
         { Encaixe: true } => "Fora da grade ou por cima de outro horário, marcado como encaixe.",
         _ => "Um horário livre da grade do profissional.",
     };
@@ -1928,7 +1939,7 @@
     {
         { Serie: true, Previa: null } => "Ver as sessões",
         { Serie: true, Previa: { } p } => $"Marcar {Formato.Quantos(p.Count(s => s.Cabe), "sessão", "sessões")}",
-        { Encaixe: true } => "Encaixar",
+        { Encaixe: true, DoLivreSemGrade: false } => "Encaixar",
         _ => "Agendar",
     };
 
@@ -2356,6 +2367,8 @@
         public DateOnly? Data { get; set; }
         public string? Hora { get; set; }
         public bool Encaixe { get; set; }
+        /// <summary>Veio do clique num livre de quem não tem grade: título e botão de "Agendar", encaixe marcado.</summary>
+        public bool DoLivreSemGrade { get; set; }
         public TipoDeAgendamento Natureza { get; set; } = TipoDeAgendamento.Consulta;
         public Guid? TipoId { get; set; }
         public string? Convenio { get; set; }
