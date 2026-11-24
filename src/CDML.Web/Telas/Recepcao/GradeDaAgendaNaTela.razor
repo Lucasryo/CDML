@@ -89,7 +89,7 @@
             {
                 <div class="grade-agenda__bloco" style="--topo: @(Topo(b.Agendamento.Inicio)); --altura: @(Altura(b.Agendamento.Inicio, b.Agendamento.Fim)); --raia: @(b.Raia); --raias: @(b.Raias)"
                      data-situacao="@RotulosDaRecepcao.Chave(b.Agendamento.Situacao)" data-encaixe="@(b.Agendamento.Encaixe ? "" : null)"
-                     data-dividido="@(b.Raias > 1 ? "" : null)">@Bloco(b)</div>
+                     data-dividido="@(b.Raias > 1 ? "" : null)" data-curto="@(Minutos(b.Agendamento.Inicio, b.Agendamento.Fim) <= 20 ? "" : null)">@Bloco(b)</div>
             }
             @if (col.Data == Hoje && Agora is { } agora && agora >= Grade.De && agora < Grade.Ate)
             {
@@ -139,7 +139,8 @@
     {
         if (c.BloqueioDoDia is { } b) return b;
         if (c.TurnoInicio is null) return "Não atende";
-        var livres = Formato.Quantos(c.Livres.Count, "livre", "livres") + (c.TemGrade ? string.Empty : " · sem grade");
+        // Sem grade: na semana, o dia diz "sem grade"; no dia, o "Defina a grade" embaixo já diz (QA de Design, 24/11/2026).
+        var livres = Formato.Quantos(c.Livres.Count, "livre", "livres") + (c.TemGrade || !PorDia ? string.Empty : " · sem grade");
         return PorDia || c.Especialidade is null ? livres : $"{c.Especialidade} · {livres}";
     }
 }

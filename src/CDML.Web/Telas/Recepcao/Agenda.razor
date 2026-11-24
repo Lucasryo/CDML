@@ -1153,7 +1153,7 @@
                 <button type="button" class="livre@(l.SemGrade ? " livre--sem-grade" : null)" @onclick="() => AbrirAgendar(col.ProfissionalId, col.Data, l.Inicio, l.SemGrade)"
                         aria-label="@($"Agendar com {col.Profissional} em {RotulosDaRecepcao.DiaDaSemana(col.Data)} às {RotulosDaRecepcao.Hora(l.Inicio)}{(l.SemGrade ? ", encaixe (sem grade)" : string.Empty)}")"
                         data-livre="@RotulosDaRecepcao.Hora(l.Inicio)" data-livre-sem-grade="@(l.SemGrade ? "" : null)">
-                    <span class="livre__hora num">@RotulosDaRecepcao.Hora(l.Inicio)</span><span class="livre__texto">@(l.SemGrade ? "Livre · sem grade" : "Livre")</span>
+                    <span class="livre__hora num">@RotulosDaRecepcao.Hora(l.Inicio)</span><span class="livre__texto">Livre</span>
                 </button>
             }
             else

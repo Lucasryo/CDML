@@ -58,8 +58,11 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         var fim = inicio.AddDays(6);
         var contexto = await ContextoDaGradeAsync([profissionalId], inicio, fim, ct).ConfigureAwait(false);
         contexto.Agendas.TryGetValue(profissionalId, out var agenda);
+        // Sem grade: a semana útil inteira aparece (os livres do expediente), mais o fim de semana que tiver horário marcado; um horário
+        // marcado na semana não esconde os outros dias.
         var dias = Enumerable.Range(0, 7).Select(inicio.AddDays)
-            .Where(d => agenda?.TurnoDo(d) is not null || contexto.Agendamentos.Any(a => a.Data == d && a.Situacao != SituacaoDoAgendamento.Cancelado))
+            .Where(d => (agenda is null ? d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) : agenda.TurnoDo(d) is not null)
+                || contexto.Agendamentos.Any(a => a.Data == d && a.Situacao != SituacaoDoAgendamento.Cancelado))
             .ToList();
         if (dias.Count == 0)
         {

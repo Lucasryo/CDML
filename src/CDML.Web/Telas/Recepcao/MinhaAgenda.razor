@@ -61,14 +61,22 @@
         {
             <section class="horarios-livres pilha g-8" aria-labelledby="ma-livres" data-horarios-livres>
                 <h2 id="ma-livres" class="t-12 suave">Horários livres hoje · @livresHoje.Count@(diaDeHoje.SemGrade ? " · sem grade (encaixe)" : null)</h2>
-                <ul class="horarios-livres__lista">
-                    @foreach (var h in livresHoje)
-                    {
-                        <li>@if (PodeAgendar)
-                            {<a class="filtro" href="@($"recepcao/agenda?acao=agendar&profissional={minha.Eu}&dia={minha.Hoje:yyyy-MM-dd}&hora={RotulosDaRecepcao.Hora(h)}{(diaDeHoje.SemGrade ? "&semgrade=1" : null)}")" data-livre="@RotulosDaRecepcao.Hora(h)"><span class="num">@RotulosDaRecepcao.Hora(h)</span></a>}
-                            else {<span class="filtro filtro--leitura num" data-livre="@RotulosDaRecepcao.Hora(h)">@RotulosDaRecepcao.Hora(h)</span>}</li>
-                    }
-                </ul>
+                @* QA de Design (24/11/2026): para quem marca, a pílula de horário do Agendar (o mesmo gesto de "escolher este horário");
+                   para o médico, que não marca, texto simples. *@
+                @if (PodeAgendar)
+                {
+                    <ul class="campo-escolha__lista campo-escolha__lista--grade horarios-livres__lista">
+                        @foreach (var h in livresHoje)
+                        {
+                            <li><a class="campo-escolha__opcao" href="@($"recepcao/agenda?acao=agendar&profissional={minha.Eu}&dia={minha.Hoje:yyyy-MM-dd}&hora={RotulosDaRecepcao.Hora(h)}{(diaDeHoje.SemGrade ? "&semgrade=1" : null)}")"
+                                   data-livre="@RotulosDaRecepcao.Hora(h)"><span class="campo-escolha__texto num">@RotulosDaRecepcao.Hora(h)</span></a></li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p class="num" data-livres-texto>@string.Join(" · ", livresHoje.Select(RotulosDaRecepcao.Hora))</p>
+                }
             </section>
         }
         if (itens.Count == 0)
