@@ -61,9 +61,10 @@ public class PacotesTelaTests : ContextoDasTelas
         // Receber agora (vem em Sim): pede a forma; PIX pede a conferência antes de gravar.
         t.Find("[data-acao=confirmar-venda]").TextContent.Trim().Should().Be("Escolha a forma do pagamento");
         NaFila(t, () => t.Find("#v-forma-Pix").Click());
-        NaFila(t, () => t.Find("[data-acao=confirmar-venda]").Click());
-        Esperar(t, () => t.FindAll(".erro-msg").Any(e => e.TextContent.Contains("Confira que o PIX", StringComparison.Ordinal)));
-        t.FindAll("[data-pacote]").Should().HaveCount(1, "recusado: nada foi vendido");
+        // Teste de uso 24/11 (R3): o botão diz que falta a conferência do PIX e espera; nada é vendido antes.
+        t.Find("[data-acao=confirmar-venda]").TextContent.Trim().Should().Be("Marque que o PIX apareceu como pago");
+        t.Find("[data-acao=confirmar-venda]").HasAttribute("disabled").Should().BeTrue();
+        t.FindAll("[data-pacote]").Should().HaveCount(1, "nada foi vendido");
         NaFila(t, () => t.Find("[data-pix-conferido] input").Change(true));
         t.Find("[data-acao=confirmar-venda]").TextContent.Trim().Should().StartWith("Vender e receber");
         NaFila(t, () => t.Find("[data-acao=confirmar-venda]").Click());
