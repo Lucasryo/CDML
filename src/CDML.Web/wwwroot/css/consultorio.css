@@ -390,6 +390,13 @@
 @media (max-width: 1023px) {
   .evolucoes-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
 }
+/* Teste de uso 24/11 (dono): o cartão "O que imprimir" leva .declaracao-acoes (para sumir no papel e ter o fundo da barra),
+   mas a barra é presa no topo (sticky); um cartão com a lista de evoluções preso ficava POR CIMA da folha ao rolar. Na tela,
+   ele rola com a página, alinhado à folha; só a barra de botões das outras folhas fica presa. */
+@media screen {
+  .declaracao-acoes.evolucoes-escolha { position: static; z-index: auto; justify-content: initial; box-sizing: border-box;
+    width: var(--folha-a4-largura); max-width: 100%; margin: 0 auto var(--esp-32); }
+}
 @media print {
   .evolucoes-escolha { display: none; }
 }

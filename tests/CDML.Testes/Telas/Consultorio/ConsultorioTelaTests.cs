@@ -181,6 +181,7 @@ public class ConsultorioTelaTests : ContextoDasTelas
         NaFila(t, () => dialogos.Responder(true));
         Esperar(t, () => t.FindAll("[data-erro-campo]").Count > 0);
         t.Find("[data-erro-campo]").TextContent.Should().Contain("Escreva a evolução");
+        t.Find("#at-texto").GetAttribute("aria-invalid").Should().Be("true", "a recusa fica junto do campo Evolução (teste de uso, 24/11/2026: M4)");
 
         NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Dor lombar mecânica, sem sinais de alerta. Analgesia e retorno em 30 dias."));
         NaFila(t, () => t.Find("[data-acao=finalizar]").Click());
@@ -286,7 +287,10 @@ public class ConsultorioTelaTests : ContextoDasTelas
         var evolucao = RenderComponent<FolhaDoAtendimento>(p => p.Add(x => x.Id, id).Add(x => x.Parte, "evolucao"));
         Esperar(evolucao, () => evolucao.FindAll("[data-folha=evolucao]").Count == 1);
         evolucao.Find("h2").TextContent.Should().Be("Evolução");
-        evolucao.FindAll("[data-parte=receitas], [data-parte=sinais]").Should().BeEmpty("a folha da evolução é só a evolução e os adendos");
+        evolucao.FindAll("[data-parte=receitas]").Should().BeEmpty("a folha da evolução não traz os documentos");
+        // Teste de uso, 24/11/2026 (M3): a queixa e os sinais saem também na Evolução em A4, como na impressão de várias evoluções.
+        evolucao.Find("[data-parte=queixa]").TextContent.Should().Contain("Dor de garganta");
+        evolucao.Find("[data-parte=sinais]").TextContent.Should().Contain("PA 120×80 mmHg");
     }
 }
 
