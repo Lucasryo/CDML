@@ -63,7 +63,9 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
 
             await p.Locator("#or-obs").FillAsync("Orçamento fictício para a prova do documento A4. Valores da Tabela do particular de hoje.");
             await p.Locator("[data-acao=salvar-orcamento]").ClickAsync();
-            await p.WaitForURLAsync("**/recepcao/orcamentos/*/imprimir");
+            // A tela navega sem recarregar (Blazor): o "Load" não vem de novo. Confere o endereço, não o evento (CI v67, 08h46).
+            await Expect(p).ToHaveURLAsync(OrcamentoImprimir(), new() { Timeout = 20_000 });
+            await s.EsperarAsync();
             await Expect(p.Locator("[data-form-orcamento]")).ToHaveCountAsync(0, new() { Timeout = 10_000 });
             await ProvarAsync(s, "orcamento");
 
@@ -222,7 +224,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             s.Passo($"menu → {tela}");
             var antes = s.Pagina.Url;
             await item.EvaluateAsync("e => e.click()");
-            try { await s.Pagina.WaitForURLAsync(u => u != antes, new() { Timeout = 10_000 }); }
+            try { await s.Pagina.WaitForURLAsync(u => u != antes, new() { Timeout = 10_000, WaitUntil = WaitUntilState.Commit }); }
             catch (TimeoutException) { }
             await s.EsperarAsync();
             return;
@@ -240,6 +242,13 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
         {
             await p.Locator(linhas).Nth(i).ClickAsync();
             await s.EsperarAsync();
+
+            // O pop-out da linha pode chegar depois da ida e volta ao servidor. Sem esperar por ele, o robô decidia "não tem
+            // a ação", não achava nada para fechar e o clique seguinte caía na camada do clique-fora do pop-out que abriu
+            // atrasado (CI v67, 09h05: "popout-fora ... intercepts pointer events"). Espera o pop-out (ou a ação) aparecer.
+            try { await p.Locator($"{AbertosVisiveis}, {acao}").First.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 5_000 }); }
+            catch (TimeoutException) { }
+
             var achada = p.Locator(acao).First;
             if (await achada.CountAsync() > 0 && await achada.IsVisibleAsync())
             {
@@ -271,7 +280,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             var link = p.Locator(".sobreposto [data-acao=recibo-ir]").First;
             if (await link.CountAsync() == 0) continue;
             await link.EvaluateAsync("e => e.click()");
-            await p.WaitForURLAsync("**/recibo-ir**");
+            await Expect(p).ToHaveURLAsync(ReciboIr(), new() { Timeout = 20_000 });
             await s.EsperarAsync();
             foreach (var ano in await p.Locator("[data-ano] option").EvaluateAllAsync<string[]>("o => o.map(x => x.value)"))
             {
@@ -308,14 +317,20 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
     /// <summary>Fecha os pop-outs abertos (pelo × de cada um; sem ele, Esc), para a próxima linha receber o clique.</summary>
     private static async Task FecharTudoAsync(IPage p)
     {
-        for (var i = 0; i < 4 && await p.Locator(".sobreposto, .flutua, [data-detalhe-grande], .popout--detalhe").CountAsync() > 0; i++)
+        // Só o que está à vista conta (um × escondido de outro pop-out não fecha nada); sem ×, a camada do clique-fora; por fim, Esc.
+        for (var i = 0; i < 6 && await p.Locator(AbertosVisiveis).CountAsync() > 0; i++)
         {
-            var fechar = p.Locator(".sobreposto [aria-label=Fechar]:not(.veu), .flutua [aria-label=Fechar], [data-detalhe-grande] [aria-label=Fechar], .popout--detalhe [aria-label=Fechar]").Last;
-            if (await fechar.CountAsync() > 0 && await fechar.IsVisibleAsync()) await fechar.ClickAsync();
+            var fechar = p.Locator(".sobreposto [aria-label=Fechar]:not(.veu):visible, .flutua [aria-label=Fechar]:visible, [data-detalhe-grande] [aria-label=Fechar]:visible, .popout--detalhe [aria-label=Fechar]:visible").Last;
+            var fora = p.Locator("[data-clique-fora]").Last;
+            if (await fechar.CountAsync() > 0) await fechar.ClickAsync(new() { Timeout = 5_000 });
+            else if (await fora.CountAsync() > 0) await fora.ClickAsync(new() { Force = true, Timeout = 5_000 });
             else await p.Keyboard.PressAsync("Escape");
             await p.WaitForTimeoutAsync(400);
         }
     }
+
+    /// <summary>Os pop-outs, detalhes e flutuantes abertos e à vista.</summary>
+    private const string AbertosVisiveis = ".sobreposto:visible, .flutua:visible, [data-detalhe-grande]:visible, .popout--detalhe:visible";
 
     private async Task AbrirAsync(Sessao s, ILocator botao, string nome)
     {
@@ -323,7 +338,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
         if (await botao.CountAsync() == 0) { _falhas.Add($"{nome}: o caminho até a folha não apareceu na prévia"); return; }
         var antes = p.Url;
         await botao.ClickAsync();
-        try { await p.WaitForURLAsync(u => u != antes, new() { Timeout = 15_000 }); }
+        try { await p.WaitForURLAsync(u => u != antes, new() { Timeout = 15_000, WaitUntil = WaitUntilState.Commit }); }
         catch (TimeoutException) { }
         await s.EsperarAsync();
         await ProvarAsync(s, nome);
@@ -402,6 +417,12 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
 
     [GeneratedRegex(@"\bde 1\b(?! de)")]
     private static partial Regex DeUm();
+
+    [GeneratedRegex("/recepcao/orcamentos/[^/]+/imprimir")]
+    private static partial Regex OrcamentoImprimir();
+
+    [GeneratedRegex("/recibo-ir")]
+    private static partial Regex ReciboIr();
 
     [GeneratedRegex(@"/MediaBox \[0 0 59[45]\.\d+ 84[12]\.\d+\]")]
     private static partial Regex MediaBoxA4();
