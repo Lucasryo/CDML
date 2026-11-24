@@ -179,6 +179,8 @@
   body:has(.sobreposto :is(.declaracao, .recibo-ir)) *:has(:is(.declaracao, .recibo-ir)) { position: static !important; display: block !important; width: auto !important;
     max-width: none !important; max-height: none !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; border: 0 !important;
     box-shadow: none !important; background: none !important; transform: none !important; }
+  /* Pop-out sem folha dentro (um formulário fechando, um aviso): nunca vai ao papel por cima do documento. */
+  .sobreposto:not(:has(:is(.declaracao, .recibo-ir))), .popout:not(:has(:is(.declaracao, .recibo-ir))) { display: none !important; }
   /* Preto e cinza no papel; só o logo leva cor. */
   :is(.declaracao, .recibo-ir) :is(.selo, a, .recibo-ir__falta) { color: var(--cor-texto); background: none; }
 }

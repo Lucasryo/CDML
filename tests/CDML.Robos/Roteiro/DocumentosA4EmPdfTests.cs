@@ -64,6 +64,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             await p.Locator("#or-obs").FillAsync("Orçamento fictício para a prova do documento A4. Valores da Tabela do particular de hoje.");
             await p.Locator("[data-acao=salvar-orcamento]").ClickAsync();
             await p.WaitForURLAsync("**/recepcao/orcamentos/*/imprimir");
+            await Expect(p.Locator("[data-form-orcamento]")).ToHaveCountAsync(0, new() { Timeout = 10_000 });
             await ProvarAsync(s, "orcamento");
 
             s.Passo("termo, recibo de IR e folha de acesso (Pacientes › paciente)");

@@ -55,10 +55,7 @@ else
                 <span data-acompanhante>, acompanhado(a) de <strong>@r.Nome</strong>@(r.Parentesco is { } p ? $" ({p})" : null)@(r.Documento is { } doc ? $", CPF {doc}" : null).</span>
             }
         </p>
-        <div class="declaracao__assina">
-            <span class="forte">@d.EmitidaPor</span>
-            <span class="t-12 suave">Recepção · @d.Clinica</span>
-        </div>
+        <AssinaturaDaFolha Profissional="@d.EmitidaPor" Registro="@($"Recepção · {d.Clinica}")" Data="DateOnly.FromDateTime(Formato.NaClinica(d.EmitidaEm).DateTime)" />
         <footer class="declaracao__rodape pilha g-4">
             <span>Emitida em @Formato.DataHora(d.EmitidaEm). Este documento não informa o motivo do atendimento.</span>
             <span data-rodape-da-clinica>@(string.Join(" · ", new[] { d.Endereco, d.Telefone, d.Cnpj is null ? null : $"CNPJ {d.Cnpj}" }.Where(x => x is not null)) is { Length: > 0 } dados ? dados : null)</span>
