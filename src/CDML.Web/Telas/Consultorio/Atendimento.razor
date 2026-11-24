@@ -246,9 +246,9 @@ else
                         <CampoTexto Rotulo="Sat. %" Id="at-sat" Numerico="true" Valor="@_ev.Sat" ValorChanged="v => Mudou(() => _ev.Sat = v)" Opcional="true" Exemplo="98" Erro="@_rEvolucao?.Erro("Saturacao")" />
                         <CampoTexto Rotulo="Peso kg" Id="at-peso" Numerico="true" Valor="@_ev.Peso" ValorChanged="v => Mudou(() => _ev.Peso = v)" Opcional="true" Exemplo="70,5" Erro="@_rEvolucao?.Erro("Peso")" />
                     </fieldset>
-                    <Campo Rotulo="Evolução" Id="at-texto" Erro="@_rEvolucao?.Erro("Texto")" Dica="Salva sozinha a cada pausa. Depois de finalizar, a correção entra como adendo.">
+                    <Campo Rotulo="Evolução" Id="at-texto" Erro="@ErroDaEvolucao" Dica="Salva sozinha a cada pausa. Depois de finalizar, a correção entra como adendo.">
                         <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
-                                  aria-invalid="@(_rEvolucao?.Erro("Texto") is not null ? "true" : null)" data-campo-evolucao></textarea>
+                                  aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
                     </Campo>
                     <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" />
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
@@ -762,6 +762,11 @@ else
         if (_rEvolucao.Ok) { _pendente = false; _salvoEm = Relogio.Agora; _rEvolucao = null; _a = a with { Evolucao = Vazio(_ev.Texto), EvolucaoAlteradaEm = _salvoEm }; }
     }
 
+    private ElementReference _campoDaEvolucao;
+
+    /// <summary>O erro do campo Evolução: o do salvamento ("Texto") ou o da finalização ("evolucao", do domínio).</summary>
+    private string? ErroDaEvolucao => _rEvolucao?.Erro("Texto") ?? _rEvolucao?.Erro("evolucao") ?? _rEvolucao?.Erro("Evolucao");
+
     private async Task FinalizarAsync()
     {
         if (_a is not { } a) return;
@@ -769,7 +774,20 @@ else
         var cobranca = a.Particular ? "O que faltar pagar (o que você acrescentou) se recebe na saída, na recepção." : "A guia fica pendente para o faturamento.";
         if (!await Dialogos.ConfirmarAsync("Finalizar o atendimento?", $"A evolução não muda mais (a correção entra como adendo). {cobranca}", "Finalizar", perigo: true)) return;
         var r = await Servico.FinalizarAsync(a.Id, Informada());
-        if (!r.Resultado.Ok) { _rEvolucao = r.Resultado; Notificacoes.Erro(r.Resultado.Erros.Count > 0 ? r.Resultado.Erros.Values.First() : r.Resultado.Mensagem); return; }
+        if (!r.Resultado.Ok)
+        {
+            _rEvolucao = r.Resultado;
+            Notificacoes.Erro(r.Resultado.Erros.Count > 0 ? r.Resultado.Erros.Values.First() : r.Resultado.Mensagem);
+            // Teste de uso, 24/11/2026 (M4): a recusa por falta de evolução fica junto do campo, e o foco vai para ele.
+            if (ErroDaEvolucao is not null)
+            {
+                StateHasChanged();
+                try { await _campoDaEvolucao.FocusAsync(); }
+                catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
+            }
+
+            return;
+        }
         var frase = r.Finalizado?.Frase ?? "Atendimento finalizado.";
         // A frase da cobrança vem primeiro; o kit, quando saiu, só ganha um complemento curto (revisão do UX).
         if (r.Finalizado?.Insumos is { Count: > 0 }) frase += " Kit baixado do estoque.";
