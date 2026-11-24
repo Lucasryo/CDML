@@ -374,7 +374,7 @@ public class RepassesTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-profissional]").Click());
         Esperar(t, () => t.FindAll("[data-detalhe] [data-regra]").Count == 1);
 
-        t.Find("[data-aviso=sem-regra]").TextContent.Should().Contain("2 guias sem regra de repasse").And.Contain("ficam de fora até a regra ser cadastrada");
+        t.Find("[data-aviso=sem-regra]").TextContent.Should().Contain("2 atendimentos sem regra de repasse").And.Contain("ficam de fora até a regra ser cadastrada");
         t.Find("[data-aviso=sem-cadastro]").TextContent.Should().Contain("1 guia baixada tem executante fora do cadastro de profissionais").And.Contain("não entra em repasse");
         t.Find("[data-fora=SemRegra]").ClassList.Should().Contain("aviso--atencao");
         t.Find("#rp-quem").ClassList.Should().Contain("escolha--vazia", "nunca um palpite de quem recebe");
