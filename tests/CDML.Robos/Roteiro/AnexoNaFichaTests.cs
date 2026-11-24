@@ -19,6 +19,8 @@ public sealed class AnexoNaFichaTests(AmbienteDosRobos ambiente) : RoboBase(ambi
     {
         var p = s.Pagina;
 
+        // A página do robô nasce em branco: abre o Início (com o menu) antes de usar o menu, como o RoteiroDaImportacao.
+        await s.IrParaAsync("/");
         await Menu.IrAsync(s, "Recepção", "Pacientes");
         s.Passo("abrir o pop-out do primeiro paciente da lista");
         await p.Locator("main tbody tr[data-linha]").First.ClickAsync();
