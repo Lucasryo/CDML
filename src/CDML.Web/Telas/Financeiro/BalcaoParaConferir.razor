@@ -24,38 +24,31 @@
             if (c.Fechamentos.Count == 0 && c.Pedidos.Count == 0) break;
             <section class="balcao-conferencia pilha g-16" aria-labelledby="balcao-conferencia-titulo" data-balcao-conferencia>
                 <h2 id="balcao-conferencia-titulo" class="balcao-conferencia__titulo">Balcão da recepção</h2>
-                @foreach (var f in c.Fechamentos)
+                @* Teste de uso, 24/11/2026 (G3): os fechamentos eram ~30 cartões grandes, a página inteira. Agora são uma lista na
+                   largura toda, paginada; a linha abre o detalhe (esperado × contado por forma e o "Conferido…") em pop-out grande. *@
+                @if (c.Fechamentos.Count > 0)
                 {
-                    <article class="cartao pilha g-16" data-fechamento="@f.SessaoId">
-                        <header class="balcao-cab">
-                            <div class="pilha g-4"><span class="forte">Caixa de @f.Operador · @Formato.Data(f.Data)</span>
-                                <span class="t-12 suave">@f.Gaveta · aberto às @Formato.Hora(f.AbertoEm), fechado às cegas às @Formato.Hora(f.FechadoEm) · @Formato.Quantos(f.Recebimentos, "recebimento", "recebimentos")</span></div>
-                            <Selo Texto="@(f.Bateu ? "Bateu" : "Com diferença")" Tipo="@(f.Bateu ? "sucesso" : "atencao")" />
-                        </header>
-                        <table class="tabela tabela--conferencia tabela--comparacao">
-                            <caption class="so-leitor">Esperado e contado por forma no caixa de @f.Operador, @Formato.Data(f.Data), aberto às @Formato.Hora(f.AbertoEm)</caption>
-                            <thead><tr><th scope="col">Forma</th><th scope="col" class="num">Esperado</th><th scope="col" class="num">Contado</th><th scope="col" class="num">Diferença</th></tr></thead>
+                    <div class="tabela-caixa">
+                        <table class="tabela tabela--clicavel" data-fechamentos>
+                            <caption class="so-leitor">Caixas da recepção fechados às cegas, para conferir</caption>
+                            <thead><tr><th scope="col">Caixa</th><th scope="col" class="num">Recebimentos</th><th scope="col" class="num">Diferença</th><th scope="col">Situação</th></tr></thead>
                             <tbody>
-                                @foreach (var l in f.Linhas)
+                                @foreach (var f in c.Fechamentos.Skip((_pagina - 1) * Paginacao.TamanhoPadrao).Take(Paginacao.TamanhoPadrao))
                                 {
-                                    <tr><th scope="row">@Forma(l.Forma)</th><td class="num" data-rotulo="Esperado"><Valor Quantia="l.Esperado" /></td><td class="num" data-rotulo="Contado"><Valor Quantia="l.Contado" /></td>
-                                        <td class="num" data-rotulo="Diferença">@if (l.Diferenca != 0) {<Valor Quantia="l.Diferenca" ComSinal="true" />} else {<span class="suave">—</span>}</td></tr>
+                                    <tr @key="f.SessaoId" data-fechamento="@f.SessaoId" @onclick="() => _detalhe = f">
+                                        <td><button type="button" class="link-linha" @onclick="() => _detalhe = f" @onclick:stopPropagation="true"><Celula Sub="@($"{f.Gaveta} · {Formato.Hora(f.AbertoEm)} às {Formato.Hora(f.FechadoEm)}")"><span class="forte">Caixa de @f.Operador · @Formato.Data(f.Data)</span></Celula></button></td>
+                                        <td class="num">@f.Recebimentos</td>
+                                        <td class="num">@if (f.Diferenca != 0) {<Valor Quantia="f.Diferenca" ComSinal="true" />} else {<span class="suave">—</span>}</td>
+                                        <td><Selo Texto="@(f.Bateu ? "Bateu" : "Com diferença")" Tipo="@(f.Bateu ? "sucesso" : "atencao")" /></td>
+                                    </tr>
                                 }
                             </tbody>
                         </table>
-                        @if (f.DiferencaNaAbertura != 0)
+                        @if (c.Fechamentos.Count > Paginacao.TamanhoPadrao)
                         {
-                            <p class="t-12 suave">Na abertura, contou @Formato.Dinheiro(f.ContadoNaAbertura): diferença de @Formato.Dinheiro(f.DiferencaNaAbertura) (já lançada como diferença de caixa).</p>
+                            <Paginacao Pagina="_pagina" Total="c.Fechamentos.Count" TamanhoDaPagina="Paginacao.TamanhoPadrao" PaginaChanged="p => _pagina = p" Rotulo="Páginas dos caixas fechados" />
                         }
-                        @if (f.Linhas.First(l => l.Forma == FormaNoBalcao.Dinheiro).Diferenca != 0)
-                        {
-                            <p class="t-12 suave">A diferença em dinheiro já entrou como diferença de caixa: o saldo da gaveta é o contado.</p>
-                        }
-                        @if (Usuario.Pode(F.OperarCaixa))
-                        {
-                            <div class="linha g-8"><Botao Compacto="true" OnClick="() => AbrirConferir(f)" data-acao="conferir">Conferido…</Botao></div>
-                        }
-                    </article>
+                    </div>
                 }
                 @foreach (var p in c.Pedidos)
                 {
@@ -83,6 +76,38 @@
     }
 }
 
+<Flutuante Aberto="_detalhe is not null" OnFechar="() => _detalhe = null" Id="fechamento-balcao" Tipo="modal modal--detalhe"
+           Titulo="@(_detalhe is { } d ? $"Caixa de {d.Operador} · {Formato.Data(d.Data)}" : "Caixa")"
+           Subtitulo="@(_detalhe is { } d1 ? $"{d1.Gaveta} · aberto às {Formato.Hora(d1.AbertoEm)}, fechado às cegas às {Formato.Hora(d1.FechadoEm)} · {Formato.Quantos(d1.Recebimentos, "recebimento", "recebimentos")}" : null)">
+    <ChildContent>
+        @if (_detalhe is { } f)
+        {
+            <div class="linha g-8"><Selo Texto="@(f.Bateu ? "Bateu" : "Com diferença")" Tipo="@(f.Bateu ? "sucesso" : "atencao")" /></div>
+            <table class="tabela tabela--conferencia tabela--comparacao" data-detalhe-do-fechamento>
+                <caption class="so-leitor">Esperado e contado por forma no caixa de @f.Operador, @Formato.Data(f.Data)</caption>
+                <thead><tr><th scope="col">Forma</th><th scope="col" class="num">Esperado</th><th scope="col" class="num">Contado</th><th scope="col" class="num">Diferença</th></tr></thead>
+                <tbody>
+                    @foreach (var l in f.Linhas)
+                    {
+                        <tr><th scope="row">@Forma(l.Forma)</th><td class="num" data-rotulo="Esperado"><Valor Quantia="l.Esperado" /></td><td class="num" data-rotulo="Contado"><Valor Quantia="l.Contado" /></td>
+                            <td class="num" data-rotulo="Diferença">@if (l.Diferenca != 0) {<Valor Quantia="l.Diferenca" ComSinal="true" />} else {<span class="suave">—</span>}</td></tr>
+                    }
+                </tbody>
+            </table>
+            @if (f.DiferencaNaAbertura != 0)
+            {
+                <p class="t-12 suave">Na abertura, contou @Formato.Dinheiro(f.ContadoNaAbertura): diferença de @Formato.Dinheiro(f.DiferencaNaAbertura) (já lançada como diferença de caixa).</p>
+            }
+            @if (f.Linhas.First(l => l.Forma == FormaNoBalcao.Dinheiro).Diferenca != 0)
+            {
+                <p class="t-12 suave">A diferença em dinheiro já entrou como diferença de caixa: o saldo da gaveta é o contado.</p>
+            }
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _detalhe = null">Fechar</Botao>
+        @if (_detalhe is { } fc && Usuario.Pode(F.OperarCaixa)) {<Botao Tipo="principal" OnClick="() => { _detalhe = null; AbrirConferir(fc); }" data-acao="conferir">Conferido…</Botao>}</Rodape>
+</Flutuante>
+
 <Flutuante Aberto="_conferindo is not null" OnFechar="() => _conferindo = null" Id="conferir-balcao" Tipo="modal modal--dialogo" Titulo="Fechamento conferido?"
            Subtitulo="@(_conferindo is { } f0 ? $"Caixa de {f0.Operador} em {Formato.Data(f0.Data)}" + (f0.Bateu ? ": bateu." : $": diferença de {Formato.Dinheiro(f0.Diferenca)}.") : null)">
     <ChildContent>
@@ -105,6 +130,8 @@
 @code {
     private readonly Leitura<ConferenciaDoBalcao> _leitura = new();
     private FechamentoParaConferir? _conferindo;
+    private FechamentoParaConferir? _detalhe;
+    private int _pagina = 1;
     private PedidoDeEstornoNoBalcao? _estornando;
     private string? _texto;
     private ResultadoDaAcao? _r;

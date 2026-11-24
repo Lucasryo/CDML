@@ -186,7 +186,8 @@ else
 {
     <div class="sobreposto">
         <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="Fechar"></button>
-        <section class="lateral lateral--larga" role="dialog" aria-modal="true" aria-labelledby="pessoa-t" @onkeydown="FecharComEsc">
+        @* Teste de uso, 24/11/2026 (G9): detalhe e formulário em pop-out GRANDE (telas-grandes.md), não no painel estreito ao lado. *@
+        <section class="modal modal--detalhe" role="dialog" aria-modal="true" aria-labelledby="pessoa-t" @onkeydown="FecharComEsc">
             <header class="flutua__cab">
                 <div><h2 class="t-20" id="pessoa-t">Acessos de @_pessoa.Nome</h2><p>@_pessoa.Email</p></div>
             </header>
@@ -268,7 +269,7 @@ else
 {
     <div class="sobreposto">
         <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="() => _convite = null"></button>
-        <section class="lateral" role="dialog" aria-modal="true" aria-labelledby="convidar-t">
+        <section class="modal modal--acao modal--detalhe" role="dialog" aria-modal="true" aria-labelledby="convidar-t" @onkeydown="FecharConviteComEsc">
             <header class="flutua__cab"><div><h2 class="t-20" id="convidar-t">Convidar pessoa</h2><p>Recebe uma senha provisória e, ao entrar, cria a sua@(Politica.SegundoFator ? " e cadastra o aplicativo" : string.Empty).</p></div></header>
             <div class="flutua__corpo">
                 <AvisoDaEntrada Tom="erro" Texto="@_erroDoPainel" />
@@ -707,6 +708,11 @@ else
         _pessoa = null;
         _acessosDaPessoa = null;
         _confirmarDesativar = false;
+    }
+
+    private void FecharConviteComEsc(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _convite = null;
     }
 
     private void FecharComEsc(KeyboardEventArgs e)
