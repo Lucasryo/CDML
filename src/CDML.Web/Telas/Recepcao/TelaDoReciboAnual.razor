@@ -48,6 +48,7 @@ else
     else
     {
         <article class="recibo-ir" aria-label="Recibo anual para o Imposto de Renda" data-recibo-ir="@r.Ano">
+            <TimbreDaFolha />
             <header class="recibo-ir__cab">
                 <span class="pilha g-4"><h2>Recibo de pagamentos · @r.Ano</h2><span class="t-12 suave">Serviços de saúde pagos no particular</span></span>
                 <span class="recibo-ir__total pilha g-4"><span class="t-12 suave">Total pago no ano</span><strong class="num" data-total>@Formato.Dinheiro(r.Total)</strong></span>

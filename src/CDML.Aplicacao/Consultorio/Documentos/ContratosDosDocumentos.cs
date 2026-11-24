@@ -50,8 +50,11 @@ public sealed record DocumentoClinicoNaTela(
 /// A clínica no rodapé de todo documento impresso do consultório: nome, endereço, telefone e CNPJ, da configuração (Configuração ›
 /// Clínica). O que a configuração não tem não aparece (nunca um texto no lugar do dado).
 /// </summary>
-public sealed record ClinicaNoDocumento(string Nome, string? Endereco, string? Telefone, string? Cnpj)
+public sealed record ClinicaNoDocumento(string Nome, string? Endereco, string? Telefone, string? Cnpj, string? Cidade = null, string? Uf = null)
 {
+    /// <summary>"Rio de Janeiro/RJ" (ou só a cidade); nulo sem a cidade. Vai na data da assinatura dos documentos.</summary>
+    public string? Local => string.IsNullOrWhiteSpace(Cidade) ? null : string.IsNullOrWhiteSpace(Uf) ? Cidade : $"{Cidade}/{Uf}";
+
     /// <summary>"Clínica Exemplo · Rua A, 10 · (21) 3000-0000 · CNPJ 00.000.000/0000-00", só com o que existe.</summary>
     public string Rodape => string.Join(" · ", new[] { Nome, Endereco, Telefone, Cnpj is null ? null : $"CNPJ {Cnpj}" }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
@@ -59,7 +62,7 @@ public sealed record ClinicaNoDocumento(string Nome, string? Endereco, string? T
     {
         ArgumentNullException.ThrowIfNull(config);
         return new ClinicaNoDocumento(config.NomeDaClinica ?? config.RazaoSocial ?? "Clínica", config.EnderecoNoRecibo, config.TelefoneDaClinica,
-            config.DocumentoDoRecebedor is { } doc ? Dominio.Cadastros.DocumentoFiscal.Ler(doc).Formatado : null);
+            config.DocumentoDoRecebedor is { } doc ? Dominio.Cadastros.DocumentoFiscal.Ler(doc).Formatado : null, config.CidadeDaClinica, config.UfDaClinica);
     }
 }
 

@@ -37,6 +37,7 @@ else
         <Botao Href="@($"recepcao?ag={Id}")">Voltar à recepção</Botao>
     </div>
     <article class="declaracao" aria-label="Declaração de comparecimento" data-declaracao="@d.Codigo">
+        <TimbreDaFolha />
         <header class="declaracao__cab">
             <h2>Declaração de comparecimento</h2>
             <span class="t-12 suave num">Nº @d.Codigo</span>
@@ -60,7 +61,7 @@ else
         </div>
         <footer class="declaracao__rodape pilha g-4">
             <span>Emitida em @Formato.DataHora(d.EmitidaEm). Este documento não informa o motivo do atendimento.</span>
-            <span>@(string.Join(" · ", new[] { d.Endereco, d.Telefone, d.Cnpj is null ? null : $"CNPJ {d.Cnpj}" }.Where(x => x is not null)) is { Length: > 0 } dados ? dados : null)</span>
+            <span data-rodape-da-clinica>@(string.Join(" · ", new[] { d.Endereco, d.Telefone, d.Cnpj is null ? null : $"CNPJ {d.Cnpj}" }.Where(x => x is not null)) is { Length: > 0 } dados ? dados : null)</span>
         </footer>
     </article>
 }

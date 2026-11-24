@@ -45,9 +45,9 @@ else
     else
     {
         <article class="declaracao documento-clinico" aria-label="@d.Titulo" data-documento="@d.Tipo">
+            <TimbreDaFolha />
             @Cabecalho(d)
-            <h2 class="documento-clinico__titulo">@d.Titulo</h2>
-            @if (SegundaVia) {<p class="t-12 suave" data-segunda-via>2ª via</p>}
+            @if (SegundaVia) {<span class="so-leitor" data-segunda-via>2ª via</span>}
             @Paciente(d)
             @if (d.Tipo == TipoDeDocumentoClinico.Encaminhamento)
             {
@@ -64,7 +64,7 @@ else
             }
             else
             {
-                <div class="declaracao__assina"><span class="forte">@d.Profissional</span><span class="t-12 suave">@string.Join(" · ", new[] { d.Conselho, "assinatura e carimbo" }.Where(x => x is not null))</span></div>
+                <AssinaturaDaFolha Profissional="@d.Profissional" Registro="@d.Conselho" Especialidade="@d.Especialidade" Data="d.Data" />
             }
             @Rodape(d)
         </article>
@@ -113,8 +113,8 @@ else
     private RenderFragment Cabecalho(DocumentoClinicoNaTela d) => __builder =>
     {
         <header class="declaracao__cab documento-clinico__cab">
-            <Logotipo />
-            <span class="t-12 suave num">@Numero(d) · @Formato.Data(d.Data)</span>
+            <h2 class="documento-clinico__titulo">@d.Titulo</h2>
+            <span class="t-12 suave num">@if (SegundaVia) {<strong class="folha-via">2ª via</strong>}@Numero(d) · @Formato.Data(d.Data)</span>
         </header>
     };
 
@@ -136,7 +136,8 @@ else
     private RenderFragment Via(DocumentoClinicoNaTela d, string via) => __builder =>
     {
         <article class="declaracao documento-clinico doc-v8__via" aria-label="@($"Receita de controle especial, {via}")" data-via="@via">
-            <header class="doc-v8__via-cab">
+            <TimbreDaFolha />
+            <header class="declaracao__cab doc-v8__via-cab">
                 <h2 class="documento-clinico__titulo">Receita de Controle Especial</h2>
                 <span class="doc-v8__via-nome forte" data-via-nome>@via</span>
             </header>
@@ -158,10 +159,7 @@ else
                 <span class="t-12 suave">Prescrição</span>
                 <ol class="documento-clinico__itens" data-itens>@foreach (var it in d.Itens) {<li>@it</li>}</ol>
             </div>
-            <div class="doc-v8__data-assina">
-                <span class="num">@Formato.Data(d.Data)</span>
-                <div class="declaracao__assina"><span class="forte">@d.Profissional</span><span class="t-12 suave">Assinatura e carimbo</span></div>
-            </div>
+            <AssinaturaDaFolha Profissional="@d.Profissional" Registro="@d.Conselho" Data="d.Data" />
             <div class="doc-v8__quadros">
                 <section class="doc-v8__quadro" aria-label="Identificação do comprador" data-comprador>
                     <h3 class="doc-v8__quadro-titulo">Identificação do comprador</h3>

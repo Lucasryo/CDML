@@ -200,9 +200,15 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         }
 
         var (paciente, idade) = await PacienteAsync(d.PacienteId, ct).ConfigureAwait(false);
+        // O profissional do documento (o do atendimento importado, quando o documento não diz): o registro vai no carimbo.
+        var profissionalId = d.ProfissionalId ?? (d.AtendimentoId is { } atId
+            ? await Dados.PrimeiroAsync(Dados.Ler<AtendimentoClinico>().Where(a => a.Id == atId).Select(a => (Guid?)a.ProfissionalId), ct).ConfigureAwait(false)
+            : null);
+        var prof = profissionalId is { } pid ? await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == pid), ct).ConfigureAwait(false) : null;
         RegistrarLeitura(d.PacienteId, OndeFoiLido.Documento, d.Id, "Documento importado");
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        return new DocumentoImportadoNaTela(d.Id, d.PacienteId, paciente, idade, d.Tipo, d.Titulo, d.Texto, d.Em, d.AutorNome, DocumentoImportado.Selo(d.Sistema));
+        return new DocumentoImportadoNaTela(d.Id, d.PacienteId, paciente, idade, d.Tipo, d.Titulo, d.Texto, d.Em, d.AutorNome, DocumentoImportado.Selo(d.Sistema),
+            RegistroNaAssinatura(prof));
     }
 
     public async Task<IReadOnlyList<AnexoNaTela>> AnexosAsync(Guid pacienteId, CancellationToken ct = default)
@@ -385,6 +391,12 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         Func<string?, string?>? autor = null) =>
         new(e.Id, e.Codigo, paciente, e.Data, e.Dias, e.Cid, e.Observacao, autor?.Invoke(e.ProfissionalNome) ?? e.ProfissionalNome, RegistroNoConselho(prof),
             config.NomeDaClinica ?? config.RazaoSocial ?? "Clínica", e.EmitidoEm);
+
+    /// <summary>
+    /// O registro no carimbo da folha (evolução e documento importado; Chefe, 24/11/2026): "CRM 123/RJ" como nas outras folhas;
+    /// nulo para o profissional que veio incompleto da importação ("A INFORMAR"): aí o carimbo leva só o nome.
+    /// </summary>
+    internal static string? RegistroNaAssinatura(ProfissionalDaClinica? prof) => prof is null || prof.Incompleto ? null : RegistroNoConselho(prof);
 
     /// <summary>O registro no conselho como vai no papel ("CRM 123/RJ"). Um lugar só para atestado, receita e pedido de exame (B34).</summary>
     internal static string? RegistroNoConselho(ProfissionalDaClinica? prof) =>

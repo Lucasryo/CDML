@@ -17,7 +17,8 @@ public sealed record FeriadoNaTela(Guid? Id, DateOnly Data, string Nome, TipoDeF
 /// cobrança sai ao paciente (CDC art. 42-A). O logotipo, até chegar o arquivo original, é o monograma. O CNES vai no lote TISS:
 /// sem ele, nenhum lote de guias é gerado.
 /// </summary>
-public sealed record DadosDaClinica(string? RazaoSocial, string? NomeDeExibicao, string? Cnpj, string? Endereco, string? Telefone, string? Cnes = null);
+public sealed record DadosDaClinica(string? RazaoSocial, string? NomeDeExibicao, string? Cnpj, string? Endereco, string? Telefone, string? Cnes = null,
+    string? Cidade = null, string? Uf = null);
 
 public sealed record ConfiguracoesDeIntegracao(ChavePixDaClinica Pix, IReadOnlyList<FeriadoNaTela> Feriados, DadosDaClinica Clinica);
 

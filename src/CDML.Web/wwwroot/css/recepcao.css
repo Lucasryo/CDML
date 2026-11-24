@@ -118,7 +118,6 @@
 
 @media print {
   .declaracao-acoes, .pagina__cab { display: none; }
-  .declaracao { max-width: none; padding: 0; border: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

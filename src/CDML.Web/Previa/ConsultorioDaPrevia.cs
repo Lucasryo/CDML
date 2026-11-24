@@ -594,8 +594,8 @@ public sealed partial class ConsultorioDaPrevia
         public async Task<AtendimentoNaTela?> FolhaSemAtendimentoAsync(string documento, Guid documentoId, CancellationToken ct = default) =>
             banco.DocumentosSemAtendimento.TryGetValue(documentoId, out var registro) ? await AtendimentoAsync(registro, ct) : null;
 
-        /// <summary>A prévia não tem base importada: nenhum documento importado.</summary>
-        public Task<DocumentoImportadoNaTela?> DocumentoImportadoAsync(Guid documentoId, CancellationToken ct = default) => Task.FromResult<DocumentoImportadoNaTela?>(null);
+        /// <summary>O registro importado fictício da prévia (um paciente só); os demais não têm base importada.</summary>
+        public Task<DocumentoImportadoNaTela?> DocumentoImportadoAsync(Guid documentoId, CancellationToken ct = default) => Task.FromResult(banco.Importado(documentoId));
 
         public async Task<ResultadoDaAcao> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default)
         {

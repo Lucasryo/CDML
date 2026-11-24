@@ -139,7 +139,9 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         var raiz = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(raiz, "CDML.sln"))) raiz = Path.GetDirectoryName(raiz)!;
         var css = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "wwwroot", "css", "impressao-a4.css"));
-        css.Should().Contain("@page { size: A4; margin: 20mm; }");
+        // Documento, não página da web (dono, 23/11/2026): A4 com margens reais e caixas de margem (sem o cabeçalho e o rodapé do
+        // navegador; "Página X de Y" e o pé da clínica).
+        css.Should().Contain("size: A4;").And.Contain("margin: 18mm 20mm 24mm;").And.Contain("@top-center").And.Contain("counter(pages)");
         css.Should().NotContain("termica", "a senha de chegada saiu: não há mais papel de 80 mm");
         var app = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "Components", "App.razor"));
         app.Split('\n').Last(l => l.Contains("rel=\"stylesheet\"", StringComparison.Ordinal)).Should().Contain("impressao-a4.css", "a folha A4 vence as regras de impressão de cada tela");

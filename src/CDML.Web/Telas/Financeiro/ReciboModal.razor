@@ -8,6 +8,8 @@
             @* O recibo formal do particular: número no ano, CPF completo de quem pagou e do beneficiário, valor por extenso e código
                de conferência. Em papel, ocupa a folha A4 (impressao-a4.css, classe recibo-ir). A 2ª via é este mesmo recibo. *@
             <article class="recibo-ir pilha g-16" data-recibo-formal>
+                <TimbreDaFolha />
+                <header class="recibo-ir__cab"><h2>Recibo</h2><span class="num">nº @r.Numero</span></header>
                 @if (r.Cancelado) {<Aviso Tipo="erro" data-recibo-cancelado><strong>Recibo cancelado.</strong> @r.MotivoDoCancelamento</Aviso>}
                 <dl class="dados">
                     <dt>Recebedor</dt><dd>@r.Recebedor@if (r.DocumentoDoRecebedor is not null) {<span class="t-12 suave"> · @r.DocumentoDoRecebedor</span>}</dd>
@@ -21,6 +23,7 @@
                     <dt class="total">Valor</dt><dd class="total"><Valor Quantia="r.Valor" Tamanho="medio" />@if (r.ValorPorExtenso is not null) {<span class="t-12 suave" data-recibo-extenso> (@r.ValorPorExtenso)</span>}</dd>
                 </dl>
                 @if (r.CodigoDeConferencia is not null) {<p class="t-12 suave" data-recibo-codigo>Código de conferência <span class="num forte">@r.CodigoDeConferencia</span></p>}
+                <AssinaturaDaFolha Profissional="@r.Recebedor" Data="r.Data" />
             </article>
             @if (r.PixCopiaECola is not null)
             {

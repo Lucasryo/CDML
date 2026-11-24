@@ -262,7 +262,7 @@ public sealed class ServicoDeConfiguracaoDoFinanceiro(IDadosDoFinanceiro dados, 
         var c = await ConfiguracaoAsync(ct).ConfigureAwait(false);
         return new ConfiguracaoDoFinanceiroVista(c.LimiteDeAprovacao, c.ChavePix, c.NomeDoRecebedor, c.CidadeDoRecebedor, c.DocumentoDoRecebedor, c.EnderecoNoRecibo,
             c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.PixConfigurado, c.AlteradaEm, c.AlteradaPorNome, c.LimitesDasFaixasDeAtraso,
-            c.NomeDaClinica, c.RazaoSocial, c.TelefoneDaClinica, c.Cnes);
+            c.NomeDaClinica, c.RazaoSocial, c.TelefoneDaClinica, c.Cnes, c.CidadeDaClinica, c.UfDaClinica);
     }
 
     public Task<Resultado> SalvarAsync(DadosDaConfiguracaoDoFinanceiro dados, CancellationToken ct = default) =>
@@ -276,6 +276,7 @@ public sealed class ServicoDeConfiguracaoDoFinanceiro(IDadosDoFinanceiro dados, 
             c.DefinirConciliacaoERecorrencia(dados.ToleranciaDeDiasNaConciliacao, dados.HorizonteDeRecorrenciaEmMeses);
             c.DefinirClinica(dados.NomeDaClinica, dados.RazaoSocial, dados.TelefoneDaClinica);
             c.DefinirCnes(dados.Cnes);
+            c.DefinirLocalDaClinica(dados.CidadeDaClinica, dados.UfDaClinica);
             if (dados.LimitesDasFaixasDeAtraso is { } limites)
             {
                 c.DefinirFaixasDeAtraso(limites);

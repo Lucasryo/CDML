@@ -21,5 +21,4 @@
 
 @media print {
   .recibo-ir-acoes { display: none; }
-  .recibo-ir { max-width: none; padding: 0; border: 0; }
 }

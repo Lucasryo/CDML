@@ -152,7 +152,7 @@ public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro co
     {
         var c = await configuracao.ObterAsync(ct);
         return new(new(c.ChavePix, c.NomeDoRecebedor, c.CidadeDoRecebedor), await FeriadosAsync(ct),
-            new(c.RazaoSocial, c.NomeDaClinica, c.DocumentoDoRecebedor, c.EnderecoNoRecibo, c.TelefoneDaClinica, c.Cnes));
+            new(c.RazaoSocial, c.NomeDaClinica, c.DocumentoDoRecebedor, c.EnderecoNoRecibo, c.TelefoneDaClinica, c.Cnes, c.CidadeDaClinica, c.UfDaClinica));
     }
 
     private async Task<IReadOnlyList<FeriadoNaTela>> FeriadosAsync(CancellationToken ct)
@@ -173,7 +173,9 @@ public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro co
         c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.LimitesDasFaixasDeAtraso,
         clinica is null ? c.NomeDaClinica : clinica.NomeDeExibicao, clinica is null ? c.RazaoSocial : clinica.RazaoSocial, clinica is null ? c.TelefoneDaClinica : clinica.Telefone,
         // CNES em branco apaga (nulo manteria o atual): sem ele, o lote TISS fica bloqueado, e a tela diz isso.
-        clinica is null ? null : clinica.Cnes ?? string.Empty);
+        clinica is null ? null : clinica.Cnes ?? string.Empty,
+        // Cidade e UF em branco apagam (nulo manteria); fora desta tela, ficam como estão.
+        clinica is null ? c.CidadeDaClinica : clinica.Cidade ?? string.Empty, clinica is null ? c.UfDaClinica : clinica.Uf ?? string.Empty);
 
     private static string? Limpo(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
@@ -190,12 +192,14 @@ public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro co
     {
         ArgumentNullException.ThrowIfNull(clinica);
         var c = await configuracao.ObterAsync(ct);
-        var limpo = new DadosDaClinica(Limpo(clinica.RazaoSocial), Limpo(clinica.NomeDeExibicao), Limpo(clinica.Cnpj), Limpo(clinica.Endereco), Limpo(clinica.Telefone), Limpo(clinica.Cnes));
+        var limpo = new DadosDaClinica(Limpo(clinica.RazaoSocial), Limpo(clinica.NomeDeExibicao), Limpo(clinica.Cnpj), Limpo(clinica.Endereco), Limpo(clinica.Telefone), Limpo(clinica.Cnes),
+            Limpo(clinica.Cidade), Limpo(clinica.Uf));
         var r = await configuracao.SalvarAsync(Com(c, clinica: limpo), ct);
         return Traducao.Acao(r, "Dados da clínica salvos. Menu, recibos e mensagens já usam os novos.",
             new Dictionary<string, string>
             {
                 ["DocumentoDoRecebedor"] = "Cnpj", ["EnderecoNoRecibo"] = "Endereco", ["NomeDaClinica"] = "NomeDeExibicao", ["TelefoneDaClinica"] = "Telefone", ["cnes"] = "Cnes",
+                ["cidadeDaClinica"] = "Cidade", ["ufDaClinica"] = "Uf",
             });
     }
 

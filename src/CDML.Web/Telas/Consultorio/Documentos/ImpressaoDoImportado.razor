@@ -33,19 +33,20 @@ else
         <Botao Href="@Volta">Voltar à ficha</Botao>
     </div>
     <article class="declaracao documento-clinico" aria-label="@d.Titulo" data-documento-importado="@d.Tipo">
+        <TimbreDaFolha />
         <header class="declaracao__cab documento-clinico__cab">
-            <Logotipo />
+            <h2 class="documento-clinico__titulo">@d.Titulo</h2>
             <span class="t-12 suave num">@Formato.DataHora(d.Em)</span>
         </header>
-        <h2 class="documento-clinico__titulo">@d.Titulo</h2>
-        <p><Selo Texto="@d.Selo" Tipo="contorno" data-importado /></p>
         <dl class="dados">
             <dt>Paciente</dt><dd data-paciente>@d.Paciente</dd>
             @if (d.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
             <dt>Profissional</dt><dd>@d.Profissional</dd>
         </dl>
         <p class="declaracao__texto doc-v8__texto" data-texto>@d.Texto</p>
-        <p class="t-12 suave" data-so-leitura>@d.Selo em @Formato.DataHora(d.Em). Registro só de leitura do sistema anterior: não foi emitido nem assinado no CDML.</p>
+        <AssinaturaDaFolha Profissional="@d.Profissional" Registro="@d.Registro" Data="DateOnly.FromDateTime(Formato.NaClinica(d.Em).DateTime)" />
+        @* O aviso do registro importado fica discreto, no pé da folha (dono, 23/11/2026). *@
+        <p class="folha-aviso" data-so-leitura data-importado>@d.Selo em @Formato.DataHora(d.Em). Registro só de leitura do sistema anterior: não foi emitido nem assinado no CDML.</p>
     </article>
 }
 

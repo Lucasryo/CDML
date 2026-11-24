@@ -387,8 +387,6 @@
   .evolucoes-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
 }
 @media print {
-  .folha-evolucao { break-after: page; page-break-after: always; }
-  .folha-evolucao:last-of-type { break-after: auto; page-break-after: auto; }
   .evolucoes-escolha { display: none; }
 }
 

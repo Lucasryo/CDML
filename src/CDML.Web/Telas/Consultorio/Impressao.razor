@@ -41,12 +41,12 @@ else
         <Botao Href="@Voltar">@RotuloDoVoltar</Botao>
     </div>
     <article class="declaracao documento-clinico" aria-label="@Titulo" data-documento="@Doc">
+        <TimbreDaFolha />
         <header class="declaracao__cab documento-clinico__cab">
-            <Logotipo />
-            <span class="t-12 suave num">@Formato.Data(a.Data)</span>
+            <h2 class="documento-clinico__titulo">@Titulo</h2>
+            <span class="t-12 suave num">@if (SegundaVia) {<strong class="folha-via">2ª via</strong>}@Formato.Data(a.Data)</span>
         </header>
-        <h2 class="documento-clinico__titulo">@Titulo</h2>
-        @if (SegundaVia) {<p class="t-12 suave" data-segunda-via>2ª via</p>}
+        @if (SegundaVia) {<span class="so-leitor" data-segunda-via>2ª via</span>}
         <dl class="dados">
             <dt>Paciente</dt><dd data-paciente>@a.Paciente</dd>
             @if (a.Idade is { } i && Doc != "declaracao") {<dt>Idade</dt><dd>@i anos</dd>}
@@ -83,10 +83,7 @@ else
                 <p class="t-12 suave num">Nº @d.Codigo · este documento não informa o motivo do atendimento.</p>
                 break;
         }
-        <div class="declaracao__assina">
-            <span class="forte">@Assinatura(a)</span>
-            <span class="t-12 suave">@Conselho(a)</span>
-        </div>
+        <AssinaturaDaFolha Profissional="@Assinatura(a)" Registro="@Conselho(a)" Data="a.Data" />
         @* v8: o rodapé de todo documento é a clínica da configuração (nome, endereço, telefone, CNPJ), só com o que existe. *@
         @if (_clinica is { } clinica) {<footer class="declaracao__rodape" data-rodape>@clinica.Rodape</footer>}
     </article>

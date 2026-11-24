@@ -33,11 +33,11 @@ else
         <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
     </div>
     <article class="declaracao documento-clinico" aria-label="Cópia do prontuário" data-copia-do-prontuario>
+        <TimbreDaFolha />
         <header class="declaracao__cab documento-clinico__cab">
-            <Logotipo />
+            <h2 class="documento-clinico__titulo">Cópia do prontuário</h2>
             <span class="t-12 suave num">@Formato.DataHora(c.GeradaEm)</span>
         </header>
-        <h2 class="documento-clinico__titulo">Cópia do prontuário</h2>
         <dl class="dados">
             <dt>Paciente</dt><dd data-paciente>@c.Paciente</dd>
             @if (c.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
