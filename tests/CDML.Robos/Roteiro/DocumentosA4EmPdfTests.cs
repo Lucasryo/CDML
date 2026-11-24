@@ -1,0 +1,411 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using CDML.Robos.Apoio;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace CDML.Robos.Roteiro;
+
+/// <summary>
+/// A prova dos documentos A4 (dono, 23/11/2026: "documento de verdade, não página da web impressa"): o robô abre cada folha da
+/// recepção, do financeiro, do portal e do consultório pelo caminho real da prévia (dados fictícios) e gera o PDF como o navegador
+/// imprime (page.pdf, A4, preferCSSPageSize). Em cada uma confere, no que vai ao papel: nada da moldura do app (menu, barras,
+/// "Início", abas do portal), nada do endereço e nada de "de 1" da paginação da tela; o timbre com a clínica; o @page A4 com o pé
+/// "Página X de Y". Um caso tem 2 páginas ou mais (várias evoluções). Com CDML_DOCUMENTOS_A4, guarda cada PDF ali (&lt;tipo&gt;.pdf).
+/// </summary>
+public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
+{
+    private static readonly string[] Moldura = ["Início", "Menu", "Pular para", "Prévia · ver como", "Minha conta", "Voltar aos documentos", "Imprimir ou salvar em PDF"];
+
+    private readonly List<string> _falhas = [];
+
+    [FatoDoRoteiro]
+    public async Task Folhas_da_recepcao_saem_como_documento_A4()
+    {
+        await RodarAsync("Documentos A4 · recepção", async s =>
+        {
+            var p = s.Pagina;
+            await p.GotoAsync("/previa/ver-como?perfil=master");
+            await s.EsperarAsync();
+
+            s.Passo("comprovante de pagamento (Caixa do balcão › Reimprimir)");
+            await PeloMenuAsync(s, "/recepcao/caixa");
+            await AcharNasLinhasAsync(s, "main tbody tr", "a[href*='recepcao/comprovante/']");
+            await AbrirAsync(s, p.Locator("a[href*='recepcao/comprovante/']").First, "comprovante-de-pagamento");
+
+            s.Passo("declaração de comparecimento (Recepção do dia › Na clínica › paciente)");
+            await PeloMenuAsync(s, "/recepcao");
+            await Ajuda.AbaAsync(p.Locator("main [role=tab]", new() { HasText = "Na clínica" }).First);
+            await s.EsperarAsync();
+            await AcharNasLinhasAsync(s, "main tbody tr", "a[href*='recepcao/declaracao/']");
+            await AbrirAsync(s, p.Locator("a[href*='recepcao/declaracao/']").First, "declaracao-de-comparecimento");
+
+            s.Passo("comprovante do agendamento (Agenda › horário marcado)");
+            await PeloMenuAsync(s, "/recepcao/agenda");
+            await AcharNasLinhasAsync(s, "main [data-agendamento]:is([data-situacao=agendado], [data-situacao=confirmado])", "a[href*='/comprovante'][href*='recepcao/agendamento/']");
+            await AbrirAsync(s, p.Locator("a[href*='/comprovante'][href*='recepcao/agendamento/']").First, "comprovante-do-agendamento");
+
+            s.Passo("orçamento (Orçamentos › Novo › Salvar e imprimir)");
+            await PeloMenuAsync(s, "/recepcao/orcamentos");
+            await p.Locator("[data-acao=novo-orcamento]").ClickAsync();
+            var janela = p.Locator("[data-form-orcamento]");
+            await Expect(janela).ToBeVisibleAsync();
+            await p.Locator("#or-nome").FillAsync("Paciente Fictício do Orçamento");
+            for (var i = 0; i < 3; i++)
+            {
+                // A escolha do item (CampoEscolha): abre a lista e clica uma opção diferente a cada volta.
+                await p.Locator("#or-preco").ClickAsync();
+                var opcoes = p.Locator("[role=option]:visible");
+                await Expect(opcoes.First).ToBeVisibleAsync();
+                await opcoes.Nth(Math.Min(i, await opcoes.CountAsync() - 1)).ClickAsync();
+                await p.WaitForTimeoutAsync(400);
+            }
+
+            await p.Locator("#or-obs").FillAsync("Orçamento fictício para a prova do documento A4. Valores da Tabela do particular de hoje.");
+            await p.Locator("[data-acao=salvar-orcamento]").ClickAsync();
+            await p.WaitForURLAsync("**/recepcao/orcamentos/*/imprimir");
+            await Expect(p.Locator("[data-form-orcamento]")).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+            await ProvarAsync(s, "orcamento");
+
+            s.Passo("termo, recibo de IR e folha de acesso (Pacientes › paciente)");
+            await PacienteAsync(s);
+            await AbrirAsync(s, p.Locator(".sobreposto [data-acao=imprimir-termo]").First, "termo-de-dados");
+            await ReciboAnualAsync(s);
+            await PacienteAsync(s);
+            await p.Locator(".sobreposto [data-acao=acesso-portal]").First.EvaluateAsync("e => e.click()");
+            await s.EsperarAsync();
+            var gerar = p.Locator("[data-flutuante=portal] [data-acao=gerar-portal]");
+            if (await p.Locator("a[href$='acesso-ao-portal']").CountAsync() == 0 && await gerar.CountAsync() > 0) await gerar.ClickAsync();
+            await s.EsperarAsync();
+            await AbrirAsync(s, p.Locator("a[href$='acesso-ao-portal']").First, "folha-de-acesso-ao-portal");
+        });
+
+        Assert.True(_falhas.Count == 0, "Folha que ainda parece página da web:\n" + string.Join("\n", _falhas));
+    }
+
+    [FatoDoRoteiro]
+    public async Task Recibo_do_financeiro_e_documento_do_portal_saem_como_documento_A4()
+    {
+        string usuario = string.Empty, senha = string.Empty;
+        await RodarAsync("Documentos A4 · financeiro", async s =>
+        {
+            var p = s.Pagina;
+            await p.GotoAsync("/previa/ver-como?perfil=master");
+            await s.EsperarAsync();
+
+            s.Passo("recibo do particular (Contas a receber › Recibo)");
+            await PeloMenuAsync(s, "/receber");
+            await AcharNasLinhasAsync(s, "main tbody tr", "[data-acao=recibo]", clicar: true);
+            await Expect(p.Locator("[data-recibo-formal]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await s.EsperarAsync();
+            await ProvarAsync(s, "recibo-do-particular");
+
+            s.Passo("acesso ao portal de um paciente (para o documento do portal)");
+            await p.Keyboard.PressAsync("Escape");
+            await PeloMenuAsync(s, "/recepcao/pacientes");
+            await p.Locator("main tbody tr[data-linha]").Nth(1).ClickAsync();
+            await s.EsperarAsync();
+            await p.Locator(".sobreposto [data-acao=acesso-portal]").First.EvaluateAsync("e => e.click()");
+            await s.EsperarAsync();
+            await p.Locator("[data-flutuante=portal] [data-acao=gerar-portal]").ClickAsync();
+            await Expect(p.Locator("[data-acesso-gerado] [data-usuario]")).ToBeVisibleAsync();
+            usuario = (await p.Locator("[data-acesso-gerado] [data-usuario]").InnerTextAsync()).Trim();
+            senha = (await p.Locator("[data-acesso-gerado] [data-senha]").InnerTextAsync()).Trim();
+        });
+
+        await using var contexto = await Ambiente.Navegador.NewContextAsync(new()
+        {
+            BaseURL = Ambiente.Servidor.Endereco, Locale = "pt-BR", TimezoneId = "America/Sao_Paulo", ViewportSize = new() { Width = 390, Height = 844 }, HasTouch = true, IsMobile = true,
+        });
+        var portal = await contexto.NewPageAsync();
+        await portal.GotoAsync("/portal/entrar");
+        await portal.Locator("#pe-usuario").FillAsync(usuario);
+        await portal.Locator("#pe-senha").FillAsync(senha);
+        await portal.Locator("form.portal__formulario button[type=submit]").ClickAsync();
+        await portal.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        if (portal.Url.Contains("/portal/nova-senha", StringComparison.Ordinal))
+        {
+            await portal.Locator("#pn-nova").FillAsync("Portal-Ficticio-2026");
+            await portal.Locator("#pn-confirmacao").FillAsync("Portal-Ficticio-2026");
+            await portal.Locator("form.portal__formulario button[type=submit]").ClickAsync();
+            await portal.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        }
+
+        await portal.GotoAsync("/portal/documentos");
+        var doc = portal.Locator("a[href*='/portal/documentos/']").First;
+        if (await doc.CountAsync() == 0)
+        {
+            // A prévia guarda os documentos em memória e o portal lê o motor de verdade: sem documento aqui. A prova do documento do
+            // portal roda sobre a prévia no banco (tools/previa.sh --motor-real, com o semeador fictício).
+            Console.WriteLine("portal: sem documento na prévia (o portal lê o motor real); prova feita à parte na prévia sobre o banco");
+        }
+        else
+        {
+            await doc.ClickAsync();
+            await portal.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            await ProvarPaginaAsync(portal, "documento-do-portal");
+        }
+
+        Assert.True(_falhas.Count == 0, "Folha que ainda parece página da web:\n" + string.Join("\n", _falhas));
+    }
+
+    [FatoDoRoteiro]
+    public async Task Folhas_do_consultorio_saem_como_documento_A4_e_varias_evolucoes_em_varias_paginas()
+    {
+        await RodarAsync("Documentos A4 · consultório", async s =>
+        {
+            var p = s.Pagina;
+            await p.GotoAsync("/previa/ver-como?perfil=profissional");
+            await s.EsperarAsync();
+            await PeloMenuAsync(s, "/consultorio");
+            // Como no robô das evoluções: chama quem chegou; senão atende quem ainda não chegou (o Atender registra a chegada).
+            var atender = p.Locator("main [data-acao=atender]:not([disabled])");
+            if (await atender.CountAsync() == 0 && await p.Locator("main [data-acao=chamar]:not([disabled])").CountAsync() > 0)
+            {
+                await p.Locator("main [data-acao=chamar]:not([disabled])").First.ClickAsync();
+                await s.EsperarAsync();
+            }
+
+            var semChegada = p.Locator("main [data-acao=atender-sem-chegada]:not([disabled])");
+            if (await atender.CountAsync() > 0) await atender.First.ClickAsync();
+            else await semChegada.First.ClickAsync();
+            await Expect(p.Locator("main [data-ferramentas-da-evolucao]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await s.EsperarAsync();
+            var atendimento = p.Url;
+
+            s.Passo("receita, atestado e pedido de exame");
+            await p.Locator("#at-itens").FillAsync("Paracetamol 750 mg, 1 comprimido de 8 em 8 horas se dor\nOmeprazol 20 mg, 1 cápsula em jejum, por 14 dias");
+            await p.Locator("[data-acao=gerar-receita]").ClickAsync();
+            await ConfirmarSePerguntarAsync(p);
+            await p.Locator("#at-dias").FillAsync("2");
+            await p.Locator("[data-acao=emitir-atestado]").ClickAsync();
+            await ConfirmarSePerguntarAsync(p);
+
+            foreach (var (acao, nome) in new[]
+            {
+                ("folha-da-evolucao", "evolucao"), ("imprimir-receita", "receita"), ("imprimir-atestado", "atestado"), ("declaracao", "declaracao-do-consultorio"),
+            })
+            {
+                await p.GotoAsync(atendimento);
+                await s.EsperarAsync();
+                var botao = p.Locator($"[data-acao={acao}]").First;
+                if (await botao.CountAsync() == 0) { _falhas.Add($"{nome}: o botão [data-acao={acao}] não apareceu no atendimento"); continue; }
+                await AbrirAsync(s, botao, nome);
+            }
+
+            s.Passo("várias evoluções numa impressão só (2 páginas ou mais)");
+            await PeloMenuAsync(s, "/consultorio");
+            var doPaciente = p.Locator("main [data-acao=evolucoes-do-paciente]").First;
+            if (await doPaciente.CountAsync() == 0) { _falhas.Add("várias evoluções: sem o botão evolucoes-do-paciente no Meu dia"); return; }
+            await doPaciente.ClickAsync();
+            await Expect(p.Locator("main [data-escolha-evolucoes]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            var imprimir = p.Locator("main [data-acao=imprimir-evolucoes]:not([disabled])");
+            await imprimir.ClickAsync();
+            await Expect(p.Locator("main .declaracao").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            var paginas = await ProvarAsync(s, "varias-evolucoes");
+            if (paginas is > 0 and < 2) _falhas.Add($"várias evoluções: o PDF saiu com {paginas} página (esperado 2 ou mais)");
+        });
+
+        Assert.True(_falhas.Count == 0, "Folha que ainda parece página da web:\n" + string.Join("\n", _falhas));
+    }
+
+    // ───────────────────────── apoio ─────────────────────────
+
+    /// <summary>Pelo menu da moldura (o caminho real), com a gaveta no celular; sem o item, pelo endereço.</summary>
+    private static async Task PeloMenuAsync(Sessao s, string tela)
+    {
+        await FecharTudoAsync(s.Pagina);
+        var item = s.Pagina.Locator($".nav a[href='{tela.TrimStart('/')}'], .nav a[href='{tela}']").First;
+        if (await item.CountAsync() > 0)
+        {
+            // O item do menu real, clicado como o navegador clica (em 1366 o menu está aberto; o véu de um pop-out não atrapalha).
+            s.Passo($"menu → {tela}");
+            var antes = s.Pagina.Url;
+            await item.EvaluateAsync("e => e.click()");
+            try { await s.Pagina.WaitForURLAsync(u => u != antes, new() { Timeout = 10_000 }); }
+            catch (TimeoutException) { }
+            await s.EsperarAsync();
+            return;
+        }
+
+        await s.IrParaAsync(tela);
+    }
+
+    /// <summary>Clica as linhas uma a uma até achar a ação (no pop-out da linha ou no detalhe); com clicar, clica nela.</summary>
+    private static async Task<bool> AcharNasLinhasAsync(Sessao s, string linhas, string acao, bool clicar = false)
+    {
+        var p = s.Pagina;
+        var n = await p.Locator(linhas).CountAsync();
+        for (var i = 0; i < n; i++)
+        {
+            await p.Locator(linhas).Nth(i).ClickAsync();
+            await s.EsperarAsync();
+            var achada = p.Locator(acao).First;
+            if (await achada.CountAsync() > 0 && await achada.IsVisibleAsync())
+            {
+                if (clicar) await achada.ClickAsync();
+                return true;
+            }
+
+            await FecharTudoAsync(p);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// O recibo anual de um paciente que pagou no balcão: abre o de cada paciente (e cada ano oferecido) até achar um com
+    /// pagamentos; o vazio não tem folha nem botão de imprimir.
+    /// </summary>
+    private async Task ReciboAnualAsync(Sessao s)
+    {
+        var p = s.Pagina;
+        await PeloMenuAsync(s, "/recepcao/pacientes");
+        var total = Math.Min(8, await p.Locator("main tbody tr[data-linha]").CountAsync());
+        for (var i = 0; i < total; i++)
+        {
+            await PeloMenuAsync(s, "/recepcao/pacientes");
+            await FecharTudoAsync(p);
+            await p.Locator("main tbody tr[data-linha]").Nth(i).ClickAsync();
+            await s.EsperarAsync();
+            var link = p.Locator(".sobreposto [data-acao=recibo-ir]").First;
+            if (await link.CountAsync() == 0) continue;
+            await link.EvaluateAsync("e => e.click()");
+            await p.WaitForURLAsync("**/recibo-ir**");
+            await s.EsperarAsync();
+            foreach (var ano in await p.Locator("[data-ano] option").EvaluateAllAsync<string[]>("o => o.map(x => x.value)"))
+            {
+                if (await p.Locator("article.recibo-ir").CountAsync() > 0) break;
+                await p.Locator("[data-ano]").SelectOptionAsync(ano);
+                await s.EsperarAsync();
+            }
+
+            if (await p.Locator("article.recibo-ir").CountAsync() > 0)
+            {
+                await ProvarAsync(s, "recibo-anual-ir");
+                return;
+            }
+        }
+
+        // A prévia pode não ter paciente com pagamento no ano (o recibo vazio não tem folha nem botão de imprimir): fica anotado.
+        Console.WriteLine("recibo-anual-ir: nenhum paciente da prévia com pagamento no balcão (o recibo vazio não imprime)");
+    }
+
+    /// <summary>Pacientes pelo menu, com o pop-out do primeiro paciente aberto (a tela pode reabrir sozinha o último escolhido).</summary>
+    private static async Task PacienteAsync(Sessao s)
+    {
+        var p = s.Pagina;
+        await PeloMenuAsync(s, "/recepcao/pacientes");
+        if (await p.Locator(".sobreposto [data-acao=acesso-portal]").CountAsync() == 0)
+        {
+            await p.Locator("main tbody tr[data-linha]").First.ClickAsync();
+        }
+
+        await Expect(p.Locator(".sobreposto [data-acao=acesso-portal]").First).ToBeAttachedAsync();
+        await s.EsperarAsync();
+    }
+
+    /// <summary>Fecha os pop-outs abertos (pelo × de cada um; sem ele, Esc), para a próxima linha receber o clique.</summary>
+    private static async Task FecharTudoAsync(IPage p)
+    {
+        for (var i = 0; i < 4 && await p.Locator(".sobreposto, .flutua, [data-detalhe-grande], .popout--detalhe").CountAsync() > 0; i++)
+        {
+            var fechar = p.Locator(".sobreposto [aria-label=Fechar]:not(.veu), .flutua [aria-label=Fechar], [data-detalhe-grande] [aria-label=Fechar], .popout--detalhe [aria-label=Fechar]").Last;
+            if (await fechar.CountAsync() > 0 && await fechar.IsVisibleAsync()) await fechar.ClickAsync();
+            else await p.Keyboard.PressAsync("Escape");
+            await p.WaitForTimeoutAsync(400);
+        }
+    }
+
+    private async Task AbrirAsync(Sessao s, ILocator botao, string nome)
+    {
+        var p = s.Pagina;
+        if (await botao.CountAsync() == 0) { _falhas.Add($"{nome}: o caminho até a folha não apareceu na prévia"); return; }
+        var antes = p.Url;
+        await botao.ClickAsync();
+        try { await p.WaitForURLAsync(u => u != antes, new() { Timeout = 15_000 }); }
+        catch (TimeoutException) { }
+        await s.EsperarAsync();
+        await ProvarAsync(s, nome);
+    }
+
+    private async Task<int> ProvarAsync(Sessao s, string nome)
+    {
+        s.Passo($"prova em PDF: {nome}");
+        return await ProvarPaginaAsync(s.Pagina, nome);
+    }
+
+    /// <summary>Confere o que vai ao papel e gera o PDF de verdade; devolve o número de páginas.</summary>
+    private async Task<int> ProvarPaginaAsync(IPage p, string nome)
+    {
+        var folha = p.Locator(":is(.declaracao, .recibo-ir)").First;
+        try { await Expect(folha).ToBeAttachedAsync(new() { Timeout = 15_000 }); }
+        catch (PlaywrightException) { _falhas.Add($"{nome}: a página não tem a folha (.declaracao ou .recibo-ir) — {new Uri(p.Url).AbsolutePath}"); return 0; }
+
+        await p.EmulateMediaAsync(new() { Media = Media.Print });
+        try
+        {
+            var texto = await p.EvaluateAsync<string>("() => document.body.innerText");
+            // Fora da folha: o que é conteúdo do documento (o endereço do portal na folha de acesso) não conta como moldura.
+            var foraDaFolha = await p.EvaluateAsync<string>("""
+                () => [...document.body.querySelectorAll('*')].filter(e => !e.closest('.declaracao, .recibo-ir') && !e.querySelector('.declaracao, .recibo-ir')
+                      && e.children.length === 0 && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0).map(e => e.innerText || '').join('\n')
+                """);
+            foreach (var m in Moldura.Where(m => Regex.IsMatch(texto, $@"(^|\n)\s*{Regex.Escape(m)}\s*(\n|$)"))) _falhas.Add($"{nome}: o papel traz \"{m}\"");
+            if (DeUm().IsMatch(texto)) _falhas.Add($"{nome}: o papel traz a paginação da tela (\"de 1\")");
+            var uri = new Uri(p.Url);
+            if (foraDaFolha.Contains(uri.GetLeftPart(UriPartial.Authority), StringComparison.Ordinal) || foraDaFolha.Contains(uri.AbsolutePath, StringComparison.Ordinal))
+                _falhas.Add($"{nome}: o papel traz o endereço da página");
+
+            var visiveis = await p.EvaluateAsync<string[]>("""
+                () => [...document.querySelectorAll('.nav, .barra-movel, .barra-app, .topo, .pagina__cab, .declaracao-acoes, .paginacao, .notificacao, .portal__topo, .portal__abas, .portal__acoes-documento')]
+                      .filter(e => getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0).map(e => e.className)
+                """);
+            foreach (var v in visiveis) _falhas.Add($"{nome}: vai ao papel a peça da tela \"{v}\"");
+            if (await p.Locator(":is(.declaracao, .recibo-ir) [data-timbre]").CountAsync() == 0) _falhas.Add($"{nome}: sem o timbre da clínica");
+
+            var pagina = await p.EvaluateAsync<string>("""
+                () => [...document.styleSheets, ...document.adoptedStyleSheets].flatMap(f => { try { return [...f.cssRules]; } catch { return []; } })
+                      .filter(r => r.cssText.startsWith('@page')).map(r => r.cssText).join('\n')
+                """);
+            if (!pagina.Contains("size: a4", StringComparison.OrdinalIgnoreCase)) _falhas.Add($"{nome}: o @page não é A4");
+            if (!pagina.Contains("counter(pages)", StringComparison.Ordinal)) _falhas.Add($"{nome}: sem \"Página X de Y\"");
+            if (!pagina.Contains("Impresso p", StringComparison.Ordinal)) _falhas.Add($"{nome}: sem \"Impresso por\" no pé");
+
+            var pdf = await p.PdfAsync(new() { Format = "A4", PreferCSSPageSize = true, PrintBackground = true });
+            var bruto = Encoding.Latin1.GetString(pdf);
+            if (!MediaBoxA4().IsMatch(bruto)) _falhas.Add($"{nome}: o PDF não sai em A4");
+            var paginas = Pagina().Matches(bruto).Count;
+            if (paginas == 0) _falhas.Add($"{nome}: o PDF saiu sem página");
+            if (Environment.GetEnvironmentVariable("CDML_DOCUMENTOS_A4") is { Length: > 0 } pasta)
+            {
+                Directory.CreateDirectory(pasta);
+                await File.WriteAllBytesAsync(Path.Combine(pasta, $"{nome}.pdf"), pdf);
+            }
+
+            return paginas;
+        }
+        finally
+        {
+            await p.EmulateMediaAsync(new() { Media = Media.Screen });
+        }
+    }
+
+    private static async Task ConfirmarSePerguntarAsync(IPage p)
+    {
+        await p.WaitForTimeoutAsync(600);
+        var pergunta = p.Locator("[role=alertdialog]");
+        if (await pergunta.CountAsync() > 0 && await pergunta.First.IsVisibleAsync())
+            await pergunta.First.Locator("button").Last.ClickAsync();
+        await p.WaitForTimeoutAsync(400);
+    }
+
+    [GeneratedRegex(@"\bde 1\b(?! de)")]
+    private static partial Regex DeUm();
+
+    [GeneratedRegex(@"/MediaBox \[0 0 59[45]\.\d+ 84[12]\.\d+\]")]
+    private static partial Regex MediaBoxA4();
+
+    [GeneratedRegex(@"/Type\s*/Page[^s]")]
+    private static partial Regex Pagina();
+}

@@ -88,6 +88,14 @@ public sealed class ConfiguracaoDoFinanceiro
 
     public string? TelefoneDaClinica { get; private set; }
 
+    /// <summary>A cidade da clínica, por extenso e com acento ("Rio de Janeiro"): vai na data da assinatura dos documentos.</summary>
+    public string? CidadeDaClinica { get; private set; }
+
+    /// <summary>A UF da clínica (sigla, "RJ"), ao lado da cidade.</summary>
+    public string? UfDaClinica { get; private set; }
+
+    public const int CidadeMaxima = 80;
+
     /// <summary>
     /// Código CNES da clínica (Cadastro Nacional de Estabelecimentos de Saúde, 7 algarismos). Vai no cabeçalho de cada guia do
     /// lote TISS; sem ele, nenhum lote é gerado. Dado da instalação, nunca do repositório.
@@ -159,6 +167,27 @@ public sealed class ConfiguracaoDoFinanceiro
         NomeDaClinica = nome is null ? NomeDaClinica : Limpo(nome);
         RazaoSocial = razaoSocial is null ? RazaoSocial : Limpo(razaoSocial);
         TelefoneDaClinica = telefone is null ? TelefoneDaClinica : Limpo(telefone);
+    }
+
+    /// <summary>
+    /// A cidade e a UF da clínica (dono e Chefe, 24/11/2026: a assinatura sai "Cidade/UF, 24 de novembro de 2026"). Opcionais.
+    /// Cada valor nulo mantém o atual; texto vazio apaga. A UF é a sigla de um estado.
+    /// </summary>
+    public void DefinirLocalDaClinica(string? cidade, string? uf)
+    {
+        if (cidade is not null && cidade.Trim().Length > CidadeMaxima)
+        {
+            throw new RegraVioladaException($"A cidade tem até {CidadeMaxima} caracteres.", "cidadeDaClinica");
+        }
+
+        var u = uf?.Trim().ToUpperInvariant();
+        if (!string.IsNullOrEmpty(u) && !Faturamento.TabelasTiss.Ufs.ContainsKey(u))
+        {
+            throw new RegraVioladaException("UF inválida: use a sigla do estado (RJ, SP…).", "ufDaClinica");
+        }
+
+        CidadeDaClinica = cidade is null ? CidadeDaClinica : Limpo(cidade);
+        UfDaClinica = uf is null ? UfDaClinica : (string.IsNullOrEmpty(u) ? null : u);
     }
 
     /// <summary>O CNES da clínica: 7 algarismos. Nulo mantém o atual; texto vazio apaga.</summary>

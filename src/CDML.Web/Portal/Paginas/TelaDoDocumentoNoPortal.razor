@@ -2,6 +2,7 @@
 @layout LayoutDoPortal
 @attribute [AllowAnonymous]
 @inherits PaginaDoPortal
+@inject CDML.Web.Design.ClinicaDaFolha Clinica
 @* Um documento do paciente na folha A4, para ver e imprimir (ou salvar em PDF). Só abre o documento do próprio paciente. *@
 
 <PageTitle>Documento · Portal do paciente</PageTitle>
@@ -21,7 +22,8 @@ else if (_doc is { } d)
         <button type="button" class="botao botao--principal botao--toque" onclick="window.print()">Imprimir ou salvar em PDF</button>
     </div>
     <article class="declaracao portal__folha" aria-label="@d.Titulo" data-folha="@d.Tipo">
-        <header class="declaracao__cab"><Logotipo />@if (d.Codigo is { } cod) {<span class="t-12 suave num">@cod</span>}</header>
+        <TimbreDaFolha />
+        <header class="declaracao__cab"><span></span>@if (d.Codigo is { } cod) {<span class="t-12 suave num">@cod</span>}</header>
         <h2>@d.Titulo</h2>
         <dl class="dados">
             <dt>Paciente</dt><dd>@d.Paciente</dd>
@@ -38,6 +40,8 @@ else if (_doc is { } d)
         }
         <footer class="declaracao__rodape">Cópia para consulta do paciente, emitida pelo portal.</footer>
     </article>
+    @* O pé de cada página impressa (impressao-a4.css): a clínica e quem imprimiu. Página sem Blazor interativo: o cdml.js lê daqui. *@
+    <div hidden data-rodape-da-impressao="@_rodape"></div>
 }
 
 @code {
@@ -53,5 +57,9 @@ else if (_doc is { } d)
         try { _doc = await Portal.DocumentoAsync(sessao.PacienteId, Tipo, Id, Http.RequestAborted); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: documento não lido"); }
         _carregado = true;
+        var clinica = (await Clinica.LerAsync())?.Rodape;
+        _rodape = string.IsNullOrWhiteSpace(clinica) ? "Impresso pelo portal do paciente" : $"{clinica}\nImpresso pelo portal do paciente";
     }
+
+    private string _rodape = "Impresso pelo portal do paciente";
 }

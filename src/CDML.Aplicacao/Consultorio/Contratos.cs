@@ -262,7 +262,7 @@ public enum TipoNoHistorico
 
 /// <summary>Um documento importado de outro sistema, para ler e imprimir (só leitura; não conta como emitido no CDML).</summary>
 public sealed record DocumentoImportadoNaTela(Guid Id, Guid PacienteId, string Paciente, int? Idade, CDML.Dominio.Consultorio.TipoDeDocumentoImportado Tipo,
-    string Titulo, string Texto, DateTimeOffset Em, string Profissional, string Selo);
+    string Titulo, string Texto, DateTimeOffset Em, string Profissional, string Selo, string? Registro = null);
 
 /// <summary>
 /// Um item da linha do tempo do paciente. Para quem não lê o prontuário, só itens Atendimento chegam, e

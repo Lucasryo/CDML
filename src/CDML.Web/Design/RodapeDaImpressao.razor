@@ -1,0 +1,27 @@
+@inject ClinicaDaFolha Clinica
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject IJSRuntime JS
+@inject ILogger<RodapeDaImpressao> Log
+@* O pé de TODA página impressa (dono, 23/11/2026): os dados da clínica e "Impresso por X em dd/mm/aaaa às hh:mm", na caixa de
+   margem do @page (impressao-a4.css), ao lado de "Página X de Y". O texto vem da configuração e de quem está logado; o cdml.js
+   põe na regra de impressão e atualiza a hora no "beforeprint". Nada aparece na tela. *@
+
+@code {
+    private string? _texto;
+    private bool _enviado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var clinica = (await Clinica.LerAsync())?.Rodape;
+        var quem = Usuario.Nome is { Length: > 0 } n ? $"Impresso por {n}" : "Impresso";
+        _texto = string.IsNullOrWhiteSpace(clinica) ? quem : $"{clinica}\n{quem}";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool primeira)
+    {
+        if (_enviado || _texto is null) return;
+        _enviado = true;
+        try { await JS.InvokeVoidAsync("cdml.folha.rodape", _texto); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { Log.LogDebug(ex, "Rodapé da impressão"); }
+    }
+}

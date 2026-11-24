@@ -40,9 +40,30 @@ public sealed partial class ConsultorioDaPrevia
         sp.GetRequiredService<IAgendaNaTela>(), sp.GetRequiredService<IPacientesNaTela>(), sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>(),
         sp.GetRequiredService<RecepcaoDaPrevia>(), sp);
 
+    /// <summary>
+    /// Um registro importado do sistema anterior (Amplimed), fictício, só para um paciente da prévia: para a folha do importado
+    /// abrir pelo histórico, como na clínica depois da importação.
+    /// </summary>
+    internal readonly ConcurrentDictionary<Guid, DocumentoImportadoNaTela> Importados = new();
+    private const string PacienteComImportado = "José Roberto Alves";
+
+    internal DocumentoImportadoNaTela? Importado(Guid id) => Importados.Values.FirstOrDefault(d => d.Id == id);
+
+    private DocumentoImportadoNaTela? ImportadoDoPaciente(Guid pacienteId)
+    {
+        if (Atendimentos.Values.FirstOrDefault(r => r.PacienteId == pacienteId) is not { Paciente: PacienteComImportado } r) return null;
+        return Importados.GetOrAdd(pacienteId, _ => new DocumentoImportadoNaTela(Guid.NewGuid(), pacienteId, r.Paciente, r.Idade,
+            TipoDeDocumentoImportado.Documento, "Atestado",
+            "Atesto, para os devidos fins, que o paciente esteve sob meus cuidados nesta data, necessitando de 2 (dois) dias de afastamento de suas atividades.",
+            new DateTimeOffset(2025, 8, 14, 10, 20, 0, TimeSpan.FromHours(-3)), "Dr. Henrique Prado", "Importado da Amplimed"));
+    }
+
     /// <summary>Os documentos e as fichas no histórico do paciente (a mesma forma do motor).</summary>
     internal IEnumerable<ItemDoHistorico> ItensDosDocumentos(Guid pacienteId)
     {
+        if (ImportadoDoPaciente(pacienteId) is { } imp)
+            yield return new ItemDoHistorico(TipoNoHistorico.DocumentoImportado, imp.Id, null, imp.Em, $"{imp.Titulo} · {imp.Selo}", imp.Texto, imp.Profissional);
+
         foreach (var d in Documentos.Values.Where(d => d.PacienteId == pacienteId).Select(d => d.Dados))
         {
             var detalhe = d.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? string.Join(" · ", d.Itens) : d.Texto;
@@ -136,7 +157,8 @@ public sealed partial class ConsultorioDaPrevia
         }
 
         /// <summary>A clínica da prévia (fictícia; o CNPJ entra pela configuração na instalação).</summary>
-        private static readonly ClinicaNoDocumento Clinica = new("Centro Médico Lagomar (prévia)", "Rua das Acácias, 120 · Centro (fictício)", "(21) 3000-0000", null);
+        private static readonly ClinicaNoDocumento Clinica = new("Centro Médico Lagomar (prévia)", "Rua das Acácias, 120 · Centro (fictício)", "(21) 3000-0000", null,
+            "Cidade Fictícia", "RJ");
 
         public Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default) => Task.FromResult(Clinica);
 

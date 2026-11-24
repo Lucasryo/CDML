@@ -279,8 +279,9 @@ public sealed class IntegracoesDaPrevia(BancoDaPrevia b) : IIntegracoesDaClinica
         if (string.IsNullOrWhiteSpace(clinica.NomeDeExibicao)) e[nameof(clinica.NomeDeExibicao)] = "Informe o nome que aparece no menu, nos recibos e nas mensagens.";
         if (clinica.Cnpj is { Length: > 0 } cnpj && cnpj.Count(char.IsLetterOrDigit) != 14) e[nameof(clinica.Cnpj)] = "O CNPJ tem 14 números.";
         if (clinica.Cnes is { Length: > 0 } cnes && (cnes.Trim().Length != 7 || !cnes.Trim().All(char.IsAsciiDigit))) e[nameof(clinica.Cnes)] = "O CNES tem 7 números (está no cadastro do estabelecimento no CNES/DataSUS).";
+        if (clinica.Uf is { Length: > 0 } uf && !CDML.Dominio.Faturamento.TabelasTiss.Ufs.ContainsKey(uf.Trim())) e[nameof(clinica.Uf)] = "UF inválida: use a sigla do estado (RJ, SP…).";
         if (e.Count > 0) return ResultadoDaAcao.Recusado("Nada foi salvo.", e);
-        lock (b.Trava) b.Clinica = clinica;
+        lock (b.Trava) b.Clinica = clinica with { Uf = clinica.Uf?.Trim().ToUpperInvariant() };
         return ResultadoDaAcao.Feito("Dados da clínica salvos. Menu, recibos e mensagens já usam os novos.");
     }
 

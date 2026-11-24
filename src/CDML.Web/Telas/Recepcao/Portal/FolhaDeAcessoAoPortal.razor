@@ -26,8 +26,8 @@ else
         <Botao Href="recepcao/pacientes">Voltar aos pacientes</Botao>
     </div>
     <article class="declaracao folha-de-acesso" aria-label="@($"Folha de acesso ao portal de {a.Paciente}")" data-folha-de-acesso>
-        <header class="declaracao__cab"><Logotipo /><span class="t-12 suave">Portal do paciente</span></header>
-        <h2>Seu acesso ao portal</h2>
+        <TimbreDaFolha />
+        <header class="declaracao__cab"><h2>Seu acesso ao portal</h2><span class="t-12 suave">Portal do paciente</span></header>
         <p class="declaracao__texto">@a.Paciente, pelo portal você vê e marca consultas, baixa receitas, atestados e recibos e paga por PIX.</p>
         <dl class="dados folha-de-acesso__dados">
             <dt>Endereço</dt><dd class="num">@Endereco</dd>

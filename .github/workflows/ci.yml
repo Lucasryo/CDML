@@ -132,6 +132,7 @@ jobs:
       DOTNET_NOLOGO: "1"
       CDML_TESTES_POSTGRES: "Host=localhost;Port=5432;Username=cdml;Password=cdml-ci;Database=cdml_testes"
       CDML_ROBOS: roteiro
+      CDML_DOCUMENTOS_A4: ${{ github.workspace }}/TestResults/robos/documentos-a4
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
