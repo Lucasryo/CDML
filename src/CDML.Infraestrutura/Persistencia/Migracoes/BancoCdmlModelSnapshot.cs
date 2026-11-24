@@ -3714,6 +3714,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(77)
                         .HasColumnType("character varying(77)");
 
+                    b.Property<string>("CidadeDaClinica")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<string>("CidadeDoRecebedor")
                         .HasMaxLength(15)
                         .HasColumnType("character varying(15)");
@@ -3759,6 +3763,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<int>("ToleranciaDeDiasNaConciliacao")
                         .HasColumnType("integer");
+
+                    b.Property<string>("UfDaClinica")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
 
                     b.Property<uint>("Versao")
                         .IsConcurrencyToken()
