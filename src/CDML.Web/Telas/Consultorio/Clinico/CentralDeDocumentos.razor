@@ -14,10 +14,11 @@
             <Botao Tipo="principal" Compacto="true" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir-segunda-via">Imprimir</Botao>
         </div>
         <article class="declaracao segunda-via entra" aria-labelledby="@($"{Id}-via")" data-segunda-via>
-            <div class="linha g-8">
-                <h2 id="@($"{Id}-via")" class="cresce">@RotulosDoClinico.Rotulo(v.Documento.Tipo) nº @v.Documento.Numero</h2>
+            <TimbreDaFolha />
+            <header class="declaracao__cab">
+                <h2 id="@($"{Id}-via")">@RotulosDoClinico.Rotulo(v.Documento.Tipo) nº @v.Documento.Numero</h2>
                 <Selo Texto="2ª via" Tipo="contorno" />
-            </div>
+            </header>
             <pre class="declaracao__texto segunda-via__texto">@v.Conteudo</pre>
             <p class="declaracao__rodape">Código de conferência <code>@v.Documento.Codigo</code> · emitido em @Formato.DataHora(v.Documento.EmitidoEm) · @v.Documento.Profissional</p>
         </article>

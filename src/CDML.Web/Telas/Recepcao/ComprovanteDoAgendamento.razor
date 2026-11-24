@@ -38,6 +38,7 @@ else
         <Botao Href="@Voltar">Voltar à agenda</Botao>
     </div>
     <article class="declaracao" aria-label="Comprovante de agendamento" data-comprovante="@c.Codigo">
+        <TimbreDaFolha />
         <header class="declaracao__cab">
             <h2>Comprovante de agendamento</h2>
             <span class="t-12 suave num">Nº @c.Codigo</span>
@@ -51,7 +52,7 @@ else
         </dl>
         <p class="declaracao__texto">Se não puder vir, avise a recepção para remarcar.</p>
         <footer class="declaracao__rodape pilha g-4">
-            <span>@c.Clinica@(c.Telefone is { } t ? $" · {t}" : null)</span>
+            <span data-rodape-da-clinica>@c.Clinica@(c.Telefone is { } t ? $" · {t}" : null)</span>
             <span>Emitido em @Formato.DataHora(c.EmitidoEm) por @c.EmitidoPor.</span>
         </footer>
     </article>

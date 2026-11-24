@@ -39,11 +39,11 @@ else
         <Botao Href="@($"consultorio/atendimento/{Id}")">Voltar ao atendimento</Botao>
     </div>
     <article class="declaracao documento-clinico" aria-label="@Titulo" data-folha="@(SoEvolucao ? "evolucao" : "atendimento")">
+        <TimbreDaFolha />
         <header class="declaracao__cab documento-clinico__cab">
-            <Logotipo />
+            <h2 class="documento-clinico__titulo">@Titulo</h2>
             <span class="t-12 suave num">@Formato.Data(a.Data)</span>
         </header>
-        <h2 class="documento-clinico__titulo">@Titulo</h2>
         <dl class="dados">
             <dt>Paciente</dt><dd data-paciente>@a.Paciente</dd>
             @if (a.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
@@ -145,10 +145,7 @@ else
             }
         }
 
-        <div class="declaracao__assina">
-            <span class="forte">@a.Profissional</span>
-            <span class="t-12 suave">@(Conselho(a) is { } c ? $"{c} · assinatura e carimbo" : "Assinatura e carimbo")</span>
-        </div>
+        <AssinaturaDaFolha Profissional="@a.Profissional" Registro="@Conselho(a)" Data="a.Data" />
         @if (_clinica is { } clinica) {<footer class="declaracao__rodape" data-rodape>@clinica.Rodape</footer>}
     </article>
 }

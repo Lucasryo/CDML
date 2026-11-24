@@ -4,12 +4,11 @@
    evolução começa numa folha nova. Nada de CID: a folha vai também para a recepção. *@
 
 <article class="declaracao documento-clinico folha-evolucao" aria-label="@($"Evolução de {Formato.DataHora(E.Em)}")" data-folha-evolucao="@E.AtendimentoId">
+    <TimbreDaFolha />
     <header class="declaracao__cab documento-clinico__cab">
-        <Logotipo />
+        <h2 class="documento-clinico__titulo">Evolução</h2>
         <span class="t-12 suave num">@Formato.DataHora(E.Em)</span>
     </header>
-    <h2 class="documento-clinico__titulo">Evolução</h2>
-    @if (E.Selo is { } selo) {<p class="t-12 suave" data-importado="@E.ImportadoDe">@selo · registro só de leitura, feito no sistema anterior</p>}
     <dl class="dados">
         <dt>Paciente</dt><dd data-paciente>@Paciente</dd>
         @if (Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
@@ -38,6 +37,9 @@
             @foreach (var ad in E.Adendos) {<p><span class="t-12 suave num">@Formato.DataHora(ad.Em) · @ad.Autor</span><br />@ad.Texto</p>}
         </section>
     }
+    <AssinaturaDaFolha Profissional="@E.Profissional" Data="DateOnly.FromDateTime(Formato.NaClinica(E.Em).DateTime)" />
+    @* Registro importado: o aviso fica discreto no pé da folha, não no meio do texto. *@
+    @if (E.Selo is { } selo) {<p class="folha-aviso" data-importado="@E.ImportadoDe">@selo · registro só de leitura, feito no sistema anterior</p>}
     @if (Rodape is { } r) {<p class="t-12 suave" data-gerada-por>@r</p>}
 </article>
 

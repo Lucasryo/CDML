@@ -1,0 +1,32 @@
+@using CDML.Aplicacao.Consultorio
+@inject IServiceProvider Servicos
+@inject ILogger<TimbreDaFolha> Log
+@* O timbre de TODA folha de documento (dono, 23/11/2026): o logo da clínica à esquerda e, à direita, os dados da clínica da
+   configuração (Configuração › Clínica): nome, CNPJ, endereço e telefone. A linha que a configuração não tem não aparece. *@
+
+<div class="timbre" data-timbre>
+    <Logotipo Tamanho="config" />
+    @if (_clinica is { } c)
+    {
+        <div class="timbre__clinica" data-timbre-clinica>
+            <span class="timbre__nome">@c.Nome</span>
+            @if (Tem(c.Cnpj)) {<span>CNPJ @c.Cnpj</span>}
+            @if (Tem(c.Endereco)) {<span>@c.Endereco</span>}
+            @if (Tem(c.Telefone)) {<span>@c.Telefone</span>}
+        </div>
+    }
+</div>
+
+@code {
+    private ClinicaNoDocumento? _clinica;
+
+    private static bool Tem(string? s) => !string.IsNullOrWhiteSpace(s);
+
+    protected override async Task OnInitializedAsync()
+    {
+        // O serviço é opcional: a folha renderizada sozinha (teste, prévia de componente) sai só com o logo.
+        if (Servicos.GetService(typeof(CDML.Web.Contratos.IDocumentosNaTela)) is not CDML.Web.Contratos.IDocumentosNaTela documentos) return;
+        try { _clinica = await documentos.ClinicaAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Timbre: configuração da clínica não lida"); }
+    }
+}

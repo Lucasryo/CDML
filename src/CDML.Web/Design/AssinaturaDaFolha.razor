@@ -1,0 +1,27 @@
+@* A assinatura de toda folha do profissional (dono, 23/11/2026): o espaço do carimbo, a linha, o nome, o registro no
+   conselho (número e UF) e a especialidade, e a data por extenso à esquerda. Nunca partida entre duas páginas. *@
+
+<div class="assinatura-da-folha" data-assinatura>
+    <span class="assinatura-da-folha__data" data-assinatura-data>@(Data is { } d ? PorExtenso(d) : null)</span>
+    <div class="assinatura-da-folha__quem">
+        <span class="assinatura-da-folha__carimbo" aria-hidden="true"></span>
+        <span class="assinatura-da-folha__linha" aria-hidden="true"></span>
+        @if (!string.IsNullOrWhiteSpace(Profissional)) {<span class="assinatura-da-folha__nome" data-assinatura-nome>@Profissional</span>}
+        @if (!string.IsNullOrWhiteSpace(Registro)) {<span class="assinatura-da-folha__registro" data-assinatura-registro>@Registro</span>}
+        @if (!string.IsNullOrWhiteSpace(Especialidade)) {<span class="assinatura-da-folha__registro">@Especialidade</span>}
+        @if (string.IsNullOrWhiteSpace(Profissional)) {<span class="assinatura-da-folha__registro">Assinatura e carimbo</span>}
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Profissional { get; set; }
+
+    /// <summary>"CRM 12345/RJ": o conselho, o número e a UF, como o cadastro do profissional diz.</summary>
+    [Parameter] public string? Registro { get; set; }
+
+    [Parameter] public string? Especialidade { get; set; }
+
+    [Parameter] public DateOnly? Data { get; set; }
+
+    private static string PorExtenso(DateOnly d) => d.ToString("d 'de' MMMM 'de' yyyy", Formato.PtBr);
+}

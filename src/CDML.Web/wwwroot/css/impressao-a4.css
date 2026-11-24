@@ -1,26 +1,189 @@
-/* A impressão em folha A4 (pedido do dono, 17/11): todo documento do consultório e da recepção ocupa a folha inteira, com
-   margens de 2 cm, o texto na largura útil e o corpo em 12 pt (o --texto-16 do design system). Nada de cartão estreito no
-   meio da folha. Carrega por último. */
+/* =====================================================================================================================
+   A FOLHA DE DOCUMENTO A4: uma só para todo papel do sistema (dono, 23/11/2026: "sair como de fato um documento e não
+   parecendo que tô imprimindo uma página web"). Vale para toda folha marcada com .declaracao ou .recibo-ir: evolução (uma e
+   várias), folha do atendimento, receita, atestado, declaração, pedido de exame, laudo, termo, documento sem atendimento,
+   cópia do prontuário, importados, recibos, comprovantes, orçamento e acesso ao portal. Carrega por último.
 
-@page { size: A4; margin: 20mm; }
+   - @page com margens reais (as mesmas em TODAS as páginas, inclusive nas de continuação) e caixas de margem: qualquer caixa
+     no topo e no pé tira o cabeçalho e o rodapé do navegador (título, endereço, data e "1/1"). No pé: os dados da clínica e
+     "Impresso por" (o texto vem da configuração, pelo cdml.js) e "Página X de Y".
+   - Na tela, a prévia é a MESMA folha: 210 × 297 mm, branca, com as mesmas margens.
+   ===================================================================================================================== */
 
-@media print {
-  /* Só o documento vai para o papel: a moldura, o cabeçalho da tela e os botões somem. */
-  .nav, .topo, .notificacao, .comando, .comando-gatilho, .pagina__cab, .declaracao-acoes, .so-leitor, .reload { display: none; }
-  .app::before { display: none; } /* o fundo da sidebar deixava um fio na folha */
-  html, body, .app, .pagina, main { display: block; width: auto; max-width: none; margin: 0; padding: 0; background: none; box-shadow: none; }
-
-  /* O documento na largura útil da folha, com tipografia de documento. */
-  .declaracao, .recibo-ir {
-    width: 100%; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none;
-    font-size: var(--texto-16); line-height: var(--linha-24); color: var(--cor-texto); gap: var(--esp-24);
+@page {
+  size: A4;
+  margin: 18mm 20mm 24mm;
+  @top-center { content: ""; }
+  @bottom-left {
+    content: "";
+    font-family: var(--fonte);
+    font-size: var(--texto-12);
+    line-height: var(--linha-16);
+    color: var(--cor-texto-suave);
+    white-space: pre-wrap;
+    vertical-align: top;
+    padding-top: 4mm;
   }
-  .declaracao h2, .recibo-ir h2, .documento-clinico__titulo { font-size: var(--texto-24); line-height: var(--linha-32); }
-  .declaracao .t-12, .recibo-ir .t-12, .declaracao__rodape { font-size: var(--texto-14); line-height: var(--linha-20); }
-  .declaracao .dados, .recibo-ir .dados { font-size: var(--texto-16); line-height: var(--linha-24); }
-  .declaracao__texto, .documento-clinico__itens { font-size: var(--texto-16); line-height: var(--linha-32); }
-  .declaracao__assina { margin-top: var(--esp-64); }
-  .declaracao__rodape { margin-top: var(--esp-48); }
-  .orcamento-papel__itens th, .orcamento-papel__itens td { font-size: var(--texto-16); }
+  @bottom-right {
+    content: "Página " counter(page) " de " counter(pages);
+    font-family: var(--fonte);
+    font-size: var(--texto-12);
+    line-height: var(--linha-16);
+    color: var(--cor-texto-suave);
+    vertical-align: top;
+    padding-top: 4mm;
+    white-space: nowrap;
+  }
+}
 
+/* ── A folha, na tela (prévia) e no papel ─────────────────────────────────────────────────────────────────────────── */
+:is(.declaracao, .recibo-ir) {
+  --folha-corpo: var(--texto-14);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--folha-a4-largura);
+  min-height: var(--folha-a4-altura);
+  margin: 0 auto var(--esp-32);
+  padding: 18mm 20mm 24mm;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-24);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  border: var(--traco-1) solid var(--cor-borda);
+  border-radius: 0;
+  box-shadow: var(--sombra-flutua);
+  font-family: var(--fonte);
+  font-size: var(--folha-corpo);
+  line-height: var(--linha-24);
+}
+/* Várias folhas seguidas (evoluções): uma embaixo da outra na tela, uma por página no papel. */
+:is(.declaracao, .recibo-ir) + :is(.declaracao, .recibo-ir) { margin-top: var(--esp-32); }
+
+/* O timbre: logo à esquerda, os dados da clínica à direita, um fio fino embaixo. */
+.timbre { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--esp-24);
+  padding-bottom: var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.timbre .logotipo { flex: none; }
+.timbre__clinica { display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-size: var(--texto-12);
+  line-height: var(--linha-16); color: var(--cor-texto-suave); font-variant-numeric: tabular-nums; }
+.timbre__nome { font-weight: var(--peso-forte); color: var(--cor-texto); }
+
+/* O cabeçalho do documento: o título grande e, à direita, data ou número. */
+:is(.declaracao, .recibo-ir) :is(.declaracao__cab, .recibo-ir__cab) { display: flex; justify-content: space-between; align-items: baseline;
+  gap: var(--esp-16); padding: 0; border: 0; }
+:is(.declaracao, .recibo-ir) :is(h2, .documento-clinico__titulo, .comprovante__titulo) { margin: 0; font-family: var(--fonte-titulo);
+  font-size: var(--texto-24); line-height: var(--linha-32); font-weight: var(--peso-forte); color: var(--cor-texto); letter-spacing: 0; }
+:is(.declaracao, .recibo-ir) h3 { margin: 0 0 var(--esp-4); font-size: var(--texto-12); line-height: var(--linha-16);
+  font-weight: var(--peso-forte); color: var(--cor-texto-suave); text-transform: none; letter-spacing: 0; }
+
+/* Os dados do paciente (e da folha): um bloco limpo de "rótulo  valor", o valor junto do rótulo e alinhado à esquerda (sem
+   a linha de tabela da web com o valor lá na outra ponta). */
+:is(.declaracao, .recibo-ir) .dados { display: grid; grid-template-columns: max-content 1fr; gap: var(--esp-4) var(--esp-24); margin: 0;
+  padding: var(--esp-16) 0; border-top: var(--traco-1) solid var(--cor-borda); border-bottom: var(--traco-1) solid var(--cor-borda); }
+:is(.declaracao, .recibo-ir) .dados > dt { margin: 0; font-size: var(--texto-12); line-height: var(--linha-24); color: var(--cor-texto-suave); text-align: left; }
+:is(.declaracao, .recibo-ir) .dados > dd { margin: 0; font-size: var(--folha-corpo); line-height: var(--linha-24); color: var(--cor-texto);
+  font-weight: var(--peso-medio); text-align: left; overflow-wrap: anywhere; }
+/* Dentro de uma seção (campos do modelo, por exemplo), sem os fios de cima e de baixo. */
+:is(.declaracao, .recibo-ir) .documento-clinico__parte .dados { border: 0; padding: 0; }
+
+/* O corpo: texto corrido de documento, na largura útil. */
+:is(.declaracao, .recibo-ir) :is(p, li, .declaracao__texto, .documento-clinico__texto, .documento-clinico__itens) {
+  font-size: var(--folha-corpo); line-height: var(--linha-20); }
+.documento-clinico__texto { white-space: pre-line; margin: 0; }
+/* O texto guardado da 2ª via: a mesma letra do documento, não a de código. */
+:is(.declaracao, .recibo-ir) pre.declaracao__texto { margin: 0; font-family: var(--fonte); white-space: pre-wrap; overflow-wrap: anywhere; }
+.documento-clinico__parte { display: flex; flex-direction: column; gap: var(--esp-4); }
+.documento-clinico__itens { margin: 0; padding-left: var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-8); }
+:is(.declaracao, .recibo-ir) .t-12 { font-size: var(--texto-12); line-height: var(--linha-16); }
+
+/* A assinatura, como nos documentos brasileiros: a data por extenso e, embaixo, o espaço do carimbo, a linha, o nome e o
+   registro, tudo centrado no terço direito da folha. Fica junta, nunca partida. */
+.assinatura-da-folha { display: flex; flex-direction: column; align-items: center; align-self: flex-end; width: 80mm; gap: var(--esp-4);
+  margin-top: auto; padding-top: var(--esp-32); text-align: center; break-inside: avoid; }
+.assinatura-da-folha__data { font-size: var(--folha-corpo); line-height: var(--linha-20); color: var(--cor-texto); }
+.assinatura-da-folha__quem { display: flex; flex-direction: column; align-items: center; width: 100%; gap: var(--esp-4); }
+.assinatura-da-folha__carimbo { height: 24mm; width: 100%; }
+.assinatura-da-folha__linha { width: 100%; border-top: var(--traco-1) solid var(--cor-texto); margin-bottom: var(--esp-4); }
+.assinatura-da-folha__nome { font-weight: var(--peso-forte); font-size: var(--folha-corpo); line-height: var(--linha-20); }
+.assinatura-da-folha__registro { font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
+/* A assinatura antiga das folhas da recepção (declaração, termo, recibos): a mesma linha e o mesmo peso. */
+:is(.declaracao, .recibo-ir) .declaracao__assina { margin-top: auto; padding-top: var(--esp-48); align-self: flex-end; width: 80mm;
+  text-align: center; align-items: center; break-inside: avoid; }
+:is(.declaracao, .recibo-ir) .declaracao__assina::before { content: ""; display: block; width: 100%; height: 24mm; border-top: 0;
+  border-bottom: var(--traco-1) solid var(--cor-texto); margin-bottom: var(--esp-4); }
+
+/* Tabela de documento (recibo, orçamento): na largura útil, sem rolagem nem corte; o texto quebra, o dinheiro nunca. Cabeçalho
+   sem fundo, só fios. */
+:is(.declaracao, .recibo-ir) .tabela { width: 100%; min-width: 0; table-layout: auto; border-collapse: collapse; background: none; border: 0; border-radius: 0; }
+:is(.declaracao, .recibo-ir) .tabela :is(th, td) { white-space: normal; overflow-wrap: anywhere; padding: var(--esp-4) var(--esp-8); font-size: var(--texto-12);
+  line-height: var(--linha-16); background: none; border-bottom: var(--traco-1) solid var(--cor-borda); }
+:is(.declaracao, .recibo-ir) .tabela :is(th, td):first-child { padding-left: 0; }
+:is(.declaracao, .recibo-ir) .tabela :is(th, td):last-child { padding-right: 0; }
+:is(.declaracao, .recibo-ir) .tabela :is(th, td).num { white-space: nowrap; overflow-wrap: normal; }
+:is(.declaracao, .recibo-ir) .tabela th { color: var(--cor-texto-suave); font-weight: var(--peso-medio); }
+:is(.declaracao, .recibo-ir) .tabela tfoot td { font-weight: var(--peso-forte); border-bottom: 0; }
+:is(.declaracao, .recibo-ir) :has(> .tabela) { overflow: visible; max-width: 100%; }
+
+/* A marca da 2ª via, ao lado da data no cabeçalho. */
+.folha-via { margin-right: var(--esp-8); color: var(--cor-texto); }
+
+/* O aviso discreto no pé da folha (registro importado, 2ª via): pequeno e cinza, nunca no meio do texto. */
+.folha-aviso { margin: 0; font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
+:is(.declaracao, .recibo-ir) .declaracao__rodape { margin-top: var(--esp-24); padding-top: var(--esp-8);
+  border-top: var(--traco-1) solid var(--cor-borda); font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
+
+/* A receita de controle especial: cada via numa página só (o formulário da Vigilância), então tudo mais junto. */
+.doc-v8__via { gap: var(--esp-16); }
+.doc-v8__via .doc-v8__via-cab { padding-bottom: 0; border: 0; }
+.doc-v8__via .doc-v8__quadro { gap: var(--esp-4); padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-4); }
+.doc-v8__via .doc-v8__quadro .dados { border: 0; padding: 0; gap: 0 var(--esp-24); }
+.doc-v8__via .dados > :is(dt, dd) { line-height: var(--linha-20); }
+.doc-v8__via .assinatura-da-folha { padding-top: var(--esp-8); }
+.doc-v8__via .assinatura-da-folha__carimbo { height: 16mm; }
+.doc-v8__via .doc-v8__linha { padding-top: var(--esp-16); }
+.doc-v8__via .documento-clinico__itens { gap: var(--esp-4); }
+.doc-v8__via { break-inside: avoid; }
+
+/* Quebras: bloco inteiro numa página; título de seção nunca sozinho no pé. */
+:is(.declaracao, .recibo-ir) :is(.timbre, .dados, .declaracao__assina, .assinatura-da-folha, tr, li) { break-inside: avoid; }
+/* Uma seção longa (a evolução de várias páginas) quebra entre as linhas, nunca deixa a página de cima vazia; o título fica
+   com pelo menos três linhas do texto. */
+:is(.declaracao, .recibo-ir) .documento-clinico__parte { orphans: 3; widows: 3; }
+:is(.declaracao, .recibo-ir) :is(h2, h3, .documento-clinico__titulo) { break-after: avoid; }
+
+/* Celular: a folha encolhe na largura, mantendo as margens proporcionais. */
+@media (max-width: 767px) {
+  :is(.declaracao, .recibo-ir) { padding: var(--esp-24) var(--esp-16); min-height: 0; }
+  .timbre { flex-direction: column; }
+  .timbre__clinica { align-items: flex-start; text-align: left; }
+  .assinatura-da-folha { width: 100%; max-width: 80mm; align-self: center; }
+}
+
+/* ── No papel: só a folha ─────────────────────────────────────────────────────────────────────────────────────────── */
+@media print {
+  /* A moldura do app e tudo o que é tela some: menu, barras do topo e de baixo (celular), cabeçalho da página, botões,
+     escolhas ("O que imprimir"), avisos, toasts, paginação e a linha "gerada por" (que vai para o pé da folha). */
+  .nav, .barra-app, .barra-movel, .topo, .notificacao, .pilha-de-avisos, .comando, .comando-gatilho, .pagina__cab,
+  .declaracao-acoes, .evolucoes-escolha, .paginacao, .so-leitor, .reload, .veu, .nav__dica, [data-gerada-por],
+  .ajuda-tela, .instalar-app, #blazor-error-ui { display: none !important; }
+  .app::before { display: none; }
+  html, body, .app, .app__conteudo, .pagina, main { display: block !important; width: auto !important; min-width: 0 !important;
+    max-width: none !important; margin: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important;
+    border: 0 !important; overflow: visible !important; }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  /* A folha ocupa a área útil da página: as margens são as do @page. */
+  :is(.declaracao, .recibo-ir) { width: auto; max-width: none; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none;
+    background: none; color: var(--cor-texto); }
+  :is(.declaracao, .recibo-ir) + :is(.declaracao, .recibo-ir) { margin-top: 0; break-before: page; }
+  /* No papel, o timbre e o pé de cada página já trazem a clínica: só a linha que repete os dados dela sai (o resto do rodapé,
+     como o código de conferência, fica). */
+  :is(.declaracao, .recibo-ir) :is([data-rodape-da-clinica], footer[data-rodape]) { display: none; }
+  /* Folha aberta num pop-out (o recibo do particular): no papel, só ela; o que está atrás some e o pop-out vira a página. */
+  body:has(.sobreposto :is(.declaracao, .recibo-ir)) *:not(:has(:is(.declaracao, .recibo-ir))):not(:is(.declaracao, .recibo-ir)):not(:is(.declaracao, .recibo-ir) *) { display: none !important; }
+  body:has(.sobreposto :is(.declaracao, .recibo-ir)) *:has(:is(.declaracao, .recibo-ir)) { position: static !important; display: block !important; width: auto !important;
+    max-width: none !important; max-height: none !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; border: 0 !important;
+    box-shadow: none !important; background: none !important; transform: none !important; }
+  /* Preto e cinza no papel; só o logo leva cor. */
+  :is(.declaracao, .recibo-ir) :is(.selo, a, .recibo-ir__falta) { color: var(--cor-texto); background: none; }
 }

@@ -449,3 +449,29 @@
   function iniciar() { new MutationObserver(conferir).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-conversa-aberta'] }); conferir(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
+
+/* O pé de toda página impressa (dono, 23/11/2026; impressao-a4.css): os dados da clínica e "Impresso por X em dd/mm/aaaa às
+   hh:mm" na caixa de margem do @page, ao lado de "Página X de Y". O RodapeDaImpressao (Blazor) manda o texto; a hora é a do
+   momento de imprimir (beforeprint). Uma folha de estilo adotada (CSSOM): nada de <style> escrito na tela. */
+(function () {
+  'use strict';
+  var base = null, folha = null;
+  function dois(n) { return (n < 10 ? '0' : '') + n; }
+  function agora() {
+    var d = new Date();
+    return dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + dois(d.getHours()) + ':' + dois(d.getMinutes());
+  }
+  function aspas(t) { return '"' + t.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\A ') + '"'; }
+  function aplicar() {
+    if (base === null || typeof CSSStyleSheet === 'undefined') return;
+    var texto = base + ' em ' + agora();
+    var css = '@page { @bottom-left { content: ' + aspas(texto) + '; } }';
+    try {
+      if (!folha) { folha = new CSSStyleSheet(); document.adoptedStyleSheets = document.adoptedStyleSheets.concat([folha]); }
+      folha.replaceSync(css);
+    } catch (e) { /* navegador sem folha adotada: fica o pé só com a página */ }
+  }
+  window.cdml = window.cdml || {};
+  window.cdml.folha = { rodape: function (texto) { base = String(texto || ''); aplicar(); } };
+  window.addEventListener('beforeprint', aplicar);
+})();

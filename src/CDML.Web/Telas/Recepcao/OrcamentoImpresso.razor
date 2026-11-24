@@ -26,8 +26,8 @@ else
         <Botao Href="recepcao/orcamentos">Voltar aos orçamentos</Botao>
     </div>
     <article class="declaracao orcamento-papel" aria-label="@($"Orçamento nº {o.Numero}")" data-orcamento-impresso="@o.Numero">
-        <header class="declaracao__cab"><Logotipo /><span class="t-12 suave num">Nº @o.Numero · @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(o.CriadoEm).DateTime))</span></header>
-        <h2>Orçamento</h2>
+        <TimbreDaFolha />
+        <header class="declaracao__cab"><h2>Orçamento</h2><span class="t-12 suave num">Nº @o.Numero · @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(o.CriadoEm).DateTime))</span></header>
         <dl class="dados"><dt>Para</dt><dd>@o.Nome</dd>@if (o.Telefone is not null) {<dt>Telefone</dt><dd class="num">@o.Telefone</dd>}</dl>
         <table class="orcamento-papel__itens">
             <thead><tr><th scope="col">Procedimento</th><th scope="col" class="num">Qtd</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Total</th></tr></thead>

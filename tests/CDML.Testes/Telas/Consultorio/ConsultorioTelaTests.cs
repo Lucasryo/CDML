@@ -147,7 +147,7 @@ public class ConsultorioTelaTests : ContextoDasTelas
         var pagina = Abrir<Impressao>(x => x.FindAll("[data-conferencia]").Count > 0, p => p.Add(a => a.Id, id).Add(a => a.Copia, "2a-via"));
         pagina.Find("[data-codigo]").TextContent.Should().Contain(central.Numero, "o número do papel é o da central (o que a recepção vê e procura)");
         pagina.Find("[data-conferencia]").TextContent.Should().Be(central.Codigo, "só o código da central passa em 'Conferir documento'");
-        pagina.Find(".declaracao__assina").TextContent.Should().Contain("CRM", "receita sai com o registro de quem assina, como o atestado");
+        pagina.Find("[data-assinatura]").TextContent.Should().Contain("CRM", "receita sai com o registro de quem assina, como o atestado");
         pagina.FindAll("[data-segunda-via]").Should().ContainSingle();
     }
 

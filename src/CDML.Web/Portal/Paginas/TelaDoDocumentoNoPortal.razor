@@ -21,7 +21,8 @@ else if (_doc is { } d)
         <button type="button" class="botao botao--principal botao--toque" onclick="window.print()">Imprimir ou salvar em PDF</button>
     </div>
     <article class="declaracao portal__folha" aria-label="@d.Titulo" data-folha="@d.Tipo">
-        <header class="declaracao__cab"><Logotipo />@if (d.Codigo is { } cod) {<span class="t-12 suave num">@cod</span>}</header>
+        <TimbreDaFolha />
+        <header class="declaracao__cab"><span></span>@if (d.Codigo is { } cod) {<span class="t-12 suave num">@cod</span>}</header>
         <h2>@d.Titulo</h2>
         <dl class="dados">
             <dt>Paciente</dt><dd>@d.Paciente</dd>
