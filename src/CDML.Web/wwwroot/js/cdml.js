@@ -471,7 +471,15 @@
       folha.replaceSync(css);
     } catch (e) { /* navegador sem folha adotada: fica o pé só com a página */ }
   }
+  // A página sem Blazor interativo (o documento do portal do paciente) deixa o texto num marcador escondido.
+  function doMarcador() {
+    var m = document.querySelector('[data-rodape-da-impressao]');
+    if (m) { base = m.getAttribute('data-rodape-da-impressao') || ''; aplicar(); }
+  }
   window.cdml = window.cdml || {};
   window.cdml.folha = { rodape: function (texto) { base = String(texto || ''); aplicar(); } };
-  window.addEventListener('beforeprint', aplicar);
+  window.addEventListener('beforeprint', function () { if (base === null) doMarcador(); aplicar(); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', doMarcador); else doMarcador();
+  if (window.Blazor && window.Blazor.addEventListener) window.Blazor.addEventListener('enhancedload', doMarcador);
+  else document.addEventListener('DOMContentLoaded', function () { if (window.Blazor && window.Blazor.addEventListener) window.Blazor.addEventListener('enhancedload', doMarcador); });
 })();

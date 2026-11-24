@@ -114,7 +114,8 @@ public sealed class EvolucoesDaPrevia(ConsultorioDaPrevia banco)
                 }.Where(x => x is not null));
                 lista.Add(new EvolucaoAnterior(r.Id, em, IdDoProfissional(r.Profissional), r.Profissional, r.Tipo, ficha?.ModeloId, ficha?.Modelo, r.Evolucao.Queixa,
                     string.IsNullOrEmpty(sinais) ? null : sinais, r.Evolucao.Texto, campos,
-                    r.Adendos.Select(a => new AdendoNaCopia(a.Em, a.Autor, a.Texto)).ToList(), r.Profissional == eu));
+                    r.Adendos.Select(a => new AdendoNaCopia(a.Em, a.Autor, a.Texto)).ToList(), r.Profissional == eu, null,
+                    ConsultorioDaPrevia.ConselhoDaPrevia));
             }
 
             return lista;

@@ -37,7 +37,7 @@
             @foreach (var ad in E.Adendos) {<p><span class="t-12 suave num">@Formato.DataHora(ad.Em) · @ad.Autor</span><br />@ad.Texto</p>}
         </section>
     }
-    <AssinaturaDaFolha Profissional="@E.Profissional" Data="DateOnly.FromDateTime(Formato.NaClinica(E.Em).DateTime)" />
+    <AssinaturaDaFolha Profissional="@E.Profissional" Registro="@E.Registro" Data="DateOnly.FromDateTime(Formato.NaClinica(E.Em).DateTime)" />
     @* Registro importado: o aviso fica discreto no pé da folha, não no meio do texto. *@
     @if (E.Selo is { } selo) {<p class="folha-aviso" data-importado="@E.ImportadoDe">@selo · registro só de leitura, feito no sistema anterior</p>}
     @if (Rodape is { } r) {<p class="t-12 suave" data-gerada-por>@r</p>}

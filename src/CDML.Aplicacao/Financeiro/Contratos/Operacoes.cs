@@ -533,7 +533,9 @@ public sealed record ConfiguracaoDoFinanceiroVista(
     string? NomeDaClinica,
     string? RazaoSocial,
     string? TelefoneDaClinica,
-    string? Cnes = null);
+    string? Cnes = null,
+    string? CidadeDaClinica = null,
+    string? UfDaClinica = null);
 
 public sealed record DadosDaConfiguracaoDoFinanceiro(
     decimal? LimiteDeAprovacao,
@@ -548,7 +550,9 @@ public sealed record DadosDaConfiguracaoDoFinanceiro(
     string? NomeDaClinica = null,
     string? RazaoSocial = null,
     string? TelefoneDaClinica = null,
-    string? Cnes = null);
+    string? Cnes = null,
+    string? CidadeDaClinica = null,
+    string? UfDaClinica = null);
 
 public interface IServicoDeConfiguracaoDoFinanceiro
 {

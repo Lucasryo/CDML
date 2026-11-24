@@ -1,8 +1,9 @@
 @* A assinatura de toda folha do profissional (dono, 23/11/2026): o espaço do carimbo, a linha, o nome, o registro no
    conselho (número e UF) e a especialidade, e a data por extenso à esquerda. Nunca partida entre duas páginas. *@
 
+@inject ClinicaDaFolha Clinica
 <div class="assinatura-da-folha" data-assinatura>
-    <span class="assinatura-da-folha__data" data-assinatura-data>@(Data is { } d ? PorExtenso(d) : null)</span>
+    <span class="assinatura-da-folha__data" data-assinatura-data>@(Data is { } d ? (_local is { } l ? $"{l}, {PorExtenso(d)}" : PorExtenso(d)) : null)</span>
     <div class="assinatura-da-folha__quem">
         <span class="assinatura-da-folha__carimbo" aria-hidden="true"></span>
         <span class="assinatura-da-folha__linha" aria-hidden="true"></span>
@@ -22,6 +23,11 @@
     [Parameter] public string? Especialidade { get; set; }
 
     [Parameter] public DateOnly? Data { get; set; }
+
+    /// <summary>"Cidade/UF" da configuração da clínica (Configuração › Dados da clínica), quando há.</summary>
+    private string? _local;
+
+    protected override async Task OnInitializedAsync() => _local = (await Clinica.LerAsync())?.Local;
 
     private static string PorExtenso(DateOnly d) => d.ToString("d 'de' MMMM 'de' yyyy", Formato.PtBr);
 }

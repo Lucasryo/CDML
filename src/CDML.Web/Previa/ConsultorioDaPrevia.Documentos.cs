@@ -157,7 +157,8 @@ public sealed partial class ConsultorioDaPrevia
         }
 
         /// <summary>A clínica da prévia (fictícia; o CNPJ entra pela configuração na instalação).</summary>
-        private static readonly ClinicaNoDocumento Clinica = new("Centro Médico Lagomar (prévia)", "Rua das Acácias, 120 · Centro (fictício)", "(21) 3000-0000", null);
+        private static readonly ClinicaNoDocumento Clinica = new("Centro Médico Lagomar (prévia)", "Rua das Acácias, 120 · Centro (fictício)", "(21) 3000-0000", null,
+            "Cidade Fictícia", "RJ");
 
         public Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default) => Task.FromResult(Clinica);
 

@@ -43,6 +43,8 @@ else
         </table>
         @if (o.Observacao is not null) {<p>@o.Observacao</p>}
         <p class="declaracao__texto">Válido até <strong class="num">@Formato.Data(o.ValidoAte)</strong>. Depois disso, valem os preços do dia.</p>
+        @* Quem entrega o orçamento assina pela clínica (dono, 23/11/2026: documento de verdade, com local e data). *@
+        <AssinaturaDaFolha Data="DateOnly.FromDateTime(Formato.NaClinica(o.CriadoEm).DateTime)" />
         <footer class="declaracao__rodape pilha g-4"><span>Feito por @o.CriadoPor.</span><RodapeDaClinica /></footer>
     </article>
 }

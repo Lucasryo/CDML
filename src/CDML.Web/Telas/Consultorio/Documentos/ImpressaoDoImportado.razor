@@ -44,7 +44,7 @@ else
             <dt>Profissional</dt><dd>@d.Profissional</dd>
         </dl>
         <p class="declaracao__texto doc-v8__texto" data-texto>@d.Texto</p>
-        <AssinaturaDaFolha Profissional="@d.Profissional" Data="DateOnly.FromDateTime(Formato.NaClinica(d.Em).DateTime)" />
+        <AssinaturaDaFolha Profissional="@d.Profissional" Registro="@d.Registro" Data="DateOnly.FromDateTime(Formato.NaClinica(d.Em).DateTime)" />
         @* O aviso do registro importado fica discreto, no pé da folha (dono, 23/11/2026). *@
         <p class="folha-aviso" data-so-leitura data-importado>@d.Selo em @Formato.DataHora(d.Em). Registro só de leitura do sistema anterior: não foi emitido nem assinado no CDML.</p>
     </article>

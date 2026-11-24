@@ -19,7 +19,7 @@ public sealed record CampoDaEvolucao(string Rotulo, string Valor, string? Unidad
 /// </summary>
 public sealed record EvolucaoAnterior(Guid AtendimentoId, DateTimeOffset Em, Guid ProfissionalId, string Profissional, string Tipo, Guid? ModeloId, string? Modelo,
     string? Queixa, string? Sinais, string? Texto, IReadOnlyList<CampoDaEvolucao> Campos, IReadOnlyList<AdendoNaCopia> Adendos, bool Minha,
-    string? ImportadoDe = null)
+    string? ImportadoDe = null, string? Registro = null)
 {
     /// <summary>O selo do atendimento que veio de outro sistema ("Importado da Amplimed"); nulo no feito aqui.</summary>
     public string? Selo => ImportadoDe is { } s ? CDML.Dominio.Consultorio.DocumentoImportado.Selo(s) : null;
@@ -196,7 +196,7 @@ public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual 
             from at in Dados.Ler<AtendimentoClinico>().Where(x => x.PacienteId == pacienteId && x.Situacao == SituacaoDoAtendimentoClinico.Finalizado)
             join ag in Dados.Ler<CDML.Dominio.Recepcao.Agendamento>() on at.AgendamentoId equals ag.Id
             join p in Dados.Ler<ProfissionalDaClinica>() on at.ProfissionalId equals p.Id
-            select new { At = at, ag.Tipo, Profissional = p.Nome }, ct).ConfigureAwait(false);
+            select new { At = at, ag.Tipo, Profissional = p.Nome, Prof = p }, ct).ConfigureAwait(false);
         var ids = atendimentos.Select(a => a.At.Id).ToList();
         var fichas = ids.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<FichaPreenchida>()
             .Where(f => ids.Contains(f.AtendimentoId) && f.Uso == UsoDoModeloDeFicha.Evolucao), ct).ConfigureAwait(false)).ToDictionary(f => f.AtendimentoId);
@@ -210,7 +210,7 @@ public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual 
             return new EvolucaoAnterior(x.At.Id, x.At.FinalizadoEm ?? x.At.IniciadoEm ?? x.At.CriadoEm, x.At.ProfissionalId, autor(x.Profissional)!,
                 CDML.Dominio.Recepcao.Agendamento.Rotulo(x.Tipo), ficha?.ModeloId, ficha?.ModeloNome, x.At.Queixa, ServicoDoClinico.SinaisEmLinha(x.At), x.At.Evolucao,
                 campos, adendos[x.At.Id].OrderBy(d => d.Em).Select(d => new AdendoNaCopia(d.Em, autor(d.AutorNome)!, d.Texto)).ToList(), eu?.Id == x.At.ProfissionalId,
-                x.At.ImportadoDe);
+                x.At.ImportadoDe, ConsultasDoConsultorio.RegistroNaAssinatura(x.Prof));
         }).ToList();
     }
 }

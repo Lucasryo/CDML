@@ -1,4 +1,4 @@
-@inject IServiceProvider Servicos
+@inject ClinicaDaFolha Clinica
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IJSRuntime JS
 @inject ILogger<RodapeDaImpressao> Log
@@ -12,9 +12,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        string? clinica = null;
-        try { if (Servicos.GetService(typeof(CDML.Web.Contratos.IDocumentosNaTela)) is CDML.Web.Contratos.IDocumentosNaTela documentos) clinica = (await documentos.ClinicaAsync()).Rodape; }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Rodapé da impressão: configuração não lida"); }
+        var clinica = (await Clinica.LerAsync())?.Rodape;
         var quem = Usuario.Nome is { Length: > 0 } n ? $"Impresso por {n}" : "Impresso";
         _texto = string.IsNullOrWhiteSpace(clinica) ? quem : $"{clinica}\n{quem}";
     }
