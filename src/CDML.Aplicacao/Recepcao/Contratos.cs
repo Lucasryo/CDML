@@ -265,7 +265,10 @@ public sealed record ColunaDoProfissional(Guid ProfissionalId, string Nome, stri
 
 public sealed record DiaDaAgenda(DateOnly Data, string? Feriado, IReadOnlyList<ColunaDoProfissional> Profissionais);
 
-public sealed record DiaNaSemana(DateOnly Data, bool Atende, string? Bloqueio, int Livres, IReadOnlyList<AgendamentoNaTela> Agendamentos);
+/// <remarks><paramref name="HorariosLivres"/>: os horários livres do dia (dono, 24/11/2026: todo horário aparece, também na Minha agenda);
+/// <paramref name="SemGrade"/>: vêm do expediente, porque o profissional não tem grade (marca-se como encaixe).</remarks>
+public sealed record DiaNaSemana(DateOnly Data, bool Atende, string? Bloqueio, int Livres, IReadOnlyList<AgendamentoNaTela> Agendamentos,
+    IReadOnlyList<TimeOnly>? HorariosLivres = null, bool SemGrade = false);
 
 public sealed record SemanaDaAgenda(DateOnly Inicio, Guid ProfissionalId, string Profissional, IReadOnlyList<DiaNaSemana> Dias);
 

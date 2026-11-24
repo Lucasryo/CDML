@@ -131,6 +131,24 @@ public class AgendaDeVerdadeNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Semana_de_quem_nao_tem_grade_mostra_os_dias_uteis_mesmo_com_um_horario_marcado()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Usuario.EntrarComoGestor();
+        var semGrade = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Psic. Exemplo Sem Grade", "CRP", "654321", "SP", "251510", "Psicologia"));
+        semGrade.Sucesso.Should().BeTrue(semGrade.Mensagem);
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao);
+        var quarta = Segunda.AddDays(2);
+        var marcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, semGrade.Valor, quarta, new TimeOnly(9, 15), TipoDeAgendamento.Consulta, null, Encaixe: true, DuracaoEmMinutos: 15));
+        marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
+
+        var grade = (await a.Servico<IConsultasDaAgenda>().GradeDaSemanaAsync(semGrade.Valor, Segunda))!;
+        grade.Colunas.Select(col => col.Data).Should().Equal(Enumerable.Range(0, 5).Select(Segunda.AddDays), "sem grade, o horário da quarta não esconde os outros dias úteis");
+        grade.Colunas.Single(col => col.Data == quarta).Blocos.Should().ContainSingle();
+    }
+
+    [FatoComBanco]
     public async Task Contato_fica_registrado_com_quem_e_quando_e_confirmou_confirma_o_horario()
     {
         var c = await CenarioAsync();

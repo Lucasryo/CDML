@@ -17,6 +17,69 @@ public static class ProcuraDeHorario
     /// <summary>Até quantos dias à frente a procura olha.</summary>
     public const int DiasDeProcura = 90;
 
+    /// <summary>
+    /// O expediente da clínica quando o profissional não tem grade (dono, 24/11/2026): a clínica ainda não guarda o horário de
+    /// funcionamento, então vale 07:00 às 19:00, todos os dias. Só serve para a recepção VER e clicar os horários; nada bloqueia.
+    /// </summary>
+    public static readonly TimeOnly ExpedienteDe = new(7, 0);
+
+    public static readonly TimeOnly ExpedienteAte = new(19, 0);
+
+    public const int DuracaoSemGrade = 30;
+
+    /// <summary>
+    /// A duração dos horários de quem não tem grade: o passo mais comum dos agendamentos dele (entre 10 e 120 minutos), ou 30.
+    /// O importado da Amplimed, por exemplo, marcava de 15 em 15.
+    /// </summary>
+    public static int DuracaoSemAgenda(IEnumerable<Agendamento> doProfissional)
+    {
+        ArgumentNullException.ThrowIfNull(doProfissional);
+        var comum = doProfissional.Where(a => !a.SemHorario && a.DuracaoEmMinutos is >= 10 and <= 120)
+            .GroupBy(a => a.DuracaoEmMinutos).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => (int?)g.Key).FirstOrDefault();
+        return comum ?? DuracaoSemGrade;
+    }
+
+    /// <summary>
+    /// Os horários livres de quem NÃO tem grade (dono, 24/11/2026: todo horário do dia aparece e se clica): do começo ao fim do
+    /// expediente, no passo da duração, sem tocar agendamento que ocupa, bloqueio nem feriado, e sem o que já passou. A recepção
+    /// marca como encaixe (sem grade, a agenda não tem turno para conferir).
+    /// </summary>
+    public static IReadOnlyList<(TimeOnly Inicio, TimeOnly Fim)> LivresSemGrade(Guid profissionalId, DateOnly data, int duracaoEmMinutos,
+        IEnumerable<Agendamento> doProfissional, IEnumerable<BloqueioDaAgenda> bloqueios, string? feriado, DateTime agoraNaClinica,
+        TimeOnly? de = null, TimeOnly? ate = null)
+    {
+        ArgumentNullException.ThrowIfNull(doProfissional);
+        ArgumentNullException.ThrowIfNull(bloqueios);
+        if (feriado is not null || duracaoEmMinutos <= 0)
+        {
+            return [];
+        }
+
+        var inicioDoDia = de ?? ExpedienteDe;
+        var fimDoDia = ate ?? ExpedienteAte;
+        var limite = agoraNaClinica.AddSeconds(-agoraNaClinica.Second);
+        var ocupados = doProfissional.Where(a => a.Ocupa && a.Data == data).ToList();
+        var bs = bloqueios.ToList();
+        var lista = new List<(TimeOnly, TimeOnly)>();
+        for (var inicio = inicioDoDia; inicio < fimDoDia; inicio = inicio.AddMinutes(duracaoEmMinutos))
+        {
+            var fim = inicio.AddMinutes(duracaoEmMinutos);
+            if (fim <= inicio || fim > fimDoDia)
+            {
+                break;
+            }
+
+            if (data.ToDateTime(inicio) < limite || bs.Any(b => b.Cobre(profissionalId, data, inicio, fim)) || ocupados.Any(a => a.Inicio < fim && a.Fim > inicio))
+            {
+                continue;
+            }
+
+            lista.Add((inicio, fim));
+        }
+
+        return lista;
+    }
+
     /// <summary>Os horários livres de um profissional num dia, para a duração pedida (nula: a da grade).</summary>
     public static IReadOnlyList<(TimeOnly Inicio, TimeOnly Fim)> Livres(AgendaDoProfissional? agenda, DateOnly data, int? duracaoEmMinutos,
         IEnumerable<Agendamento> doProfissional, IEnumerable<BloqueioDaAgenda> bloqueios, string? feriado, DateTime agoraNaClinica)

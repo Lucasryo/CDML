@@ -82,8 +82,22 @@
 .bloco__dica.dica-alvo { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 0; width: 100%; min-width: 0; }
 .bloco__linha { display: flex; align-items: baseline; gap: var(--esp-4); min-width: 0; }
 .bloco__hora { flex: none; color: var(--cor-texto-suave); }
-/* B32: na raia dividida (encaixe por cima), a hora sai do bloco (o eixo e a dica já dizem) e o nome fica com o espaço. */
-.grade-agenda__bloco[data-dividido] .bloco__hora { display: none; }
+/* Lado a lado (dono, 24/11/2026: nada esconde o nome nem a hora): a hora fica, menor, e o nome corta com reticências depois dela. */
+.grade-agenda__bloco[data-dividido] .bloco { padding: 0 var(--esp-4); }
+.grade-agenda__bloco[data-dividido] .bloco__hora { font-size: var(--texto-12); }
+/* Na raia estreita, a hora fica numa linha e o nome na seguinte, com a largura toda da raia (o bloco de 15 min mostra só a hora; o
+   nome inteiro está na dica e no leitor de tela). */
+.grade-agenda__bloco[data-dividido] .bloco__linha { flex-wrap: wrap; row-gap: 0; }
+.grade-agenda__bloco[data-dividido] .bloco__nome { flex: 1 0 100%; }
+.grade-agenda__bloco[data-dividido] .bloco__dica.dica-alvo { justify-content: flex-start; padding-top: var(--esp-4); }
+/* O resto (situação, pagamento) fica na dica e no detalhe: na raia estreita só cabem a hora e o nome inteiros. */
+.grade-agenda__bloco[data-dividido] :is(.bloco__apoio, .bloco__pagamento) { display: none; }
+/* O horário curto (15 min, como o do profissional importado; dono, 24/11/2026): SEMPRE "09:00 Nome" numa linha, também lado a lado;
+   o nome corta com reticências, nunca sai. O resto fica na dica e no detalhe. */
+.grade-agenda__bloco[data-curto] .bloco__dica.dica-alvo { justify-content: center; padding-top: 0; }
+.grade-agenda__bloco[data-curto] .bloco__linha { flex-wrap: nowrap; }
+.grade-agenda__bloco[data-curto] .bloco__nome { flex: 1 1 auto; }
+.grade-agenda__bloco[data-curto] :is(.bloco__apoio, .bloco__pagamento) { display: none; }
 .bloco__nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-medio); font-size: var(--texto-12); }
 .bloco__pagamento { display: flex; min-width: 0; }
 .bloco__pagamento .selo { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -114,15 +128,20 @@
 .bloco__marca--sucesso { color: var(--cor-sucesso-texto); font-weight: var(--peso-medio); }
 .marca-wa-selo { display: inline-flex; min-width: 0; }
 
-/* ---------- O livre: discreto até o mouse ou o foco; com gente da lista de espera, marcado ---------- */
+/* ---------- O livre: sempre à vista (dono, 24/11/2026: todo horário do dia aparece), leve: a hora e "Livre" em cinza, sem contorno
+   (o tracejado é da lista de espera); o mouse e o foco dão o fundo de linha clicável (QA de Design, 24/11/2026). Sem grade, o mesmo
+   livre; o "sem grade" fica uma vez, no cabeçalho ---------- */
 .livre { display: flex; align-items: center; gap: var(--esp-8); width: 100%; height: 100%; padding: 0 var(--esp-8); overflow: hidden;
-  border: var(--traco-1) dashed transparent; border-radius: var(--raio-8); background: none; color: var(--cor-texto-suave); font: var(--tipo-meta);
+  border: var(--traco-1) solid transparent; border-radius: var(--raio-8); background: none; color: var(--cor-texto-suave); font: var(--tipo-meta);
   text-align: left; cursor: pointer; transition: border-color var(--mov-rapido) var(--curva-padrao), color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao); }
 .livre__hora { flex: none; }
 .livre__texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-color: var(--cor-acao); color: var(--cor-acao-texto); background: var(--cor-acao-suave); }
+button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { color: var(--cor-texto); background: var(--cor-hover); }
 .livre:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); }
 .livre--leitura { cursor: default; }
+/* O aviso pequeno de quem não tem grade, no cabeçalho da coluna (o link "Defina a grade" só para quem configura). */
+.grade-agenda__sem-grade { font: var(--tipo-meta); }
+.grade-agenda__sem-grade .link { font: inherit; }
 .livre--espera { border-color: var(--cor-atencao); color: var(--cor-atencao-texto); background: var(--cor-atencao-fundo); }
 .livre--espera .livre__texto { display: none; }
 .livre__espera { flex: none; margin-left: auto; padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie); font: var(--tipo-meta);
@@ -230,3 +249,8 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-
 
 /* Pedidos do portal: o prazo ("expira em 23 h") na linha de baixo da data, para não sair da folha no celular. */
 .pedido-portal__prazo { display: block; }
+
+/* Minha agenda: os horários livres de hoje, em fichas (dono, 24/11/2026: todo horário aparece). */
+.horarios-livres { margin-bottom: var(--esp-16); }
+.horarios-livres__lista { margin: 0; padding: 0; list-style: none; }
+.horarios-livres__lista .campo-escolha__opcao { text-decoration: none; color: var(--cor-texto); }

@@ -1,0 +1,67 @@
+using CDML.Robos.Apoio;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace CDML.Robos.Roteiro;
+
+/// <summary>
+/// Todo horário do dia na grade da agenda (dono, 24/11/2026): o profissional SEM grade (como o importado) tem, na semana dele, os
+/// horários do expediente livres e clicáveis; o clique abre o agendar com o profissional, o dia e a hora preenchidos, como encaixe,
+/// e salvar marca. Também confere que a coluna do dia não fica coberta por "Sem grade". Na prévia, com dados fictícios.
+/// </summary>
+public sealed class GradeSemGradeTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
+{
+    [FatoDoRoteiro]
+    public Task Semana_sem_grade_tem_livres_e_o_clique_agenda_em_1366() => PassarAsync(1366, 768);
+
+    [FatoDoRoteiro]
+    public Task Semana_sem_grade_tem_livres_e_o_clique_agenda_em_1920() => PassarAsync(1920, 1080);
+
+    private async Task PassarAsync(int largura, int altura)
+    {
+        await RodarAsync($"Grade sem grade em {largura}", async s =>
+        {
+            var p = s.Pagina;
+            await p.GotoAsync("/previa/ver-como?perfil=master");
+            await s.EsperarAsync();
+            await s.IrParaAsync("/recepcao/agenda");
+            await Ajuda.SairDoFeriadoNaAgendaAsync(p);
+
+            s.Passo("a coluna do profissional sem grade no dia");
+            var coluna = p.Locator(".grade-agenda__col[aria-label='Agenda de Psic. Rafael Queiroz']");
+            await Expect(coluna).ToBeVisibleAsync();
+            await Expect(p.Locator(".grade-agenda__cab [data-sem-grade]")).ToContainTextAsync("Defina a grade");
+
+            s.Passo("a semana dele, pelo nome no cabeçalho");
+            await p.Locator(".grade-agenda__nome--botao", new() { HasText = "Psic. Rafael Queiroz" }).ClickAsync();
+            await s.EsperarAsync();
+            await Expect(p.Locator(".grade-agenda[data-grade=semana]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            var livres = p.Locator(".grade-agenda[data-grade=semana] button.livre--sem-grade");
+            await Expect(livres.First).ToBeVisibleAsync();
+            Assert.True(await livres.CountAsync() > 10, "a semana sem grade tem os horários do expediente livres");
+            if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pasta)
+            {
+                Directory.CreateDirectory(pasta);
+                await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"grade-sem-grade-semana-{largura}.png") });
+            }
+
+            s.Passo("clique num livre: o agendar abre preenchido, como encaixe");
+            var alvo = livres.Nth(Math.Min(3, await livres.CountAsync() - 1));
+            var hora = (await alvo.GetAttributeAsync("data-livre"))!;
+            await alvo.ClickAsync();
+            var agendar = Ajuda.Janela(p, "Agendar");
+            await Expect(agendar.Locator("#ag-hora")).ToHaveValueAsync(hora);
+            await Expect(agendar.Locator("[data-encaixe]")).ToBeCheckedAsync();
+            await Expect(agendar.Locator("#ag-profissional")).ToContainTextAsync("Rafael Queiroz");
+
+            s.Passo("paciente e salvar");
+            await agendar.Locator("#ep-busca").FillAsync("Ana");
+            await agendar.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).First.ClickAsync();
+            await Ajuda.EscolherAsync(agendar, "ag-convenio", "Particular");
+            await agendar.Locator("[data-acao=salvar-agendamento]").ClickAsync();
+            await s.EsperarAsync();
+            await Expect(p.Locator($".grade-agenda[data-grade=semana] .grade-agenda__bloco[data-encaixe]").Filter(new() { HasText = hora }).First)
+                .ToBeVisibleAsync(new() { Timeout = 15_000 });
+        }, largura, altura);
+    }
+}
