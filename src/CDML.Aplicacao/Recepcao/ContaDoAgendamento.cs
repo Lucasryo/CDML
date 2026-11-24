@@ -98,10 +98,26 @@ public static class ContaDoAgendamento
         auditar("titulo.lancado", nameof(Titulo), novo.Id, $"Conta a receber prevista lançada na marcação: {referente}, {Dinheiro.Formatar(valor.Value)}", null);
     }
 
-    internal static async Task<PrecoDoParticular?> PrecoAsync(IDadosDoFinanceiro dados, Agendamento a, CancellationToken ct)
+    internal static Task<PrecoDoParticular?> PrecoAsync(IDadosDoFinanceiro dados, Agendamento a, CancellationToken ct) => PrecoDoAgendamentoAsync(dados, a, ct);
+
+    /// <summary>
+    /// O preço da tabela para o agendamento, num lugar só (a conta prevista, o balcão, o consultório e o portal): com a especialidade
+    /// do profissional e o tipo de atendimento da agenda (dono, 24/11/2026: preço por especialidade e por tipo de atendimento).
+    /// </summary>
+    public static async Task<PrecoDoParticular?> PrecoDoAgendamentoAsync(IDadosDoFinanceiro dados, Agendamento a, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(a);
         var precos = await dados.ListarAsync(dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == a.Tipo), ct).ConfigureAwait(false);
-        return TabelaDoParticular.PrecoPara(precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data);
+        var especialidade = await EspecialidadeAsync(dados, a.ProfissionalId, ct).ConfigureAwait(false);
+        return TabelaDoParticular.PrecoPara(precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, especialidade, a.TipoDeAtendimentoId);
+    }
+
+    /// <summary>A especialidade do profissional (a do cadastro de especialidades); nula sem cadastro.</summary>
+    public static async Task<string?> EspecialidadeAsync(IDadosDoFinanceiro dados, Guid profissionalId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        return await dados.PrimeiroAsync(dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == profissionalId).Select(p => p.Especialidade), ct).ConfigureAwait(false);
     }
 
     /// <summary>O valor da tabela para o balcão: a consulta mais os procedimentos marcados no consultório (mesma conta da finalização).</summary>

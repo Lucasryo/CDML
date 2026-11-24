@@ -209,15 +209,27 @@ public interface IServicoDoBalcao
 // ═════════════ A tabela do particular (financeiro) ═════════════
 
 public sealed record PrecoNaTabela(Guid PrecoId, TipoDeAgendamento Tipo, string? CodigoDoProcedimento, Guid? ProfissionalId, string? Profissional,
-    string Descricao, decimal Valor, DateOnly VigenteDe, DateOnly? VigenteAte, bool Vigente, string CriadoPor);
+    string Descricao, decimal Valor, DateOnly VigenteDe, DateOnly? VigenteAte, bool Vigente, string CriadoPor, string? Especialidade = null,
+    Guid? TipoDeAtendimentoId = null, string? TipoDeAtendimento = null);
 
-public sealed record NovoPrecoDoParticular(TipoDeAgendamento Tipo, string? CodigoDoProcedimento, Guid? ProfissionalId, string Descricao, decimal Valor, DateOnly VigenteDe);
+/// <param name="Especialidade">O nome do cadastro de especialidades (o do profissional); nulo: todas.</param>
+/// <param name="TipoDeAtendimentoId">O tipo de atendimento da agenda (a "modalidade"); nulo: todos.</param>
+public sealed record NovoPrecoDoParticular(TipoDeAgendamento Tipo, string? CodigoDoProcedimento, Guid? ProfissionalId, string Descricao, decimal Valor, DateOnly VigenteDe,
+    string? Especialidade = null, Guid? TipoDeAtendimentoId = null);
 
 /// <summary>As contas do balcão (onde entram o PIX e o cartão) e a categoria da receita; as opções vêm do cadastro do financeiro.</summary>
 public sealed record ContasDoBalcao(Guid? ContaDoPixId, Guid? ContaDosCartoesId, Guid? CategoriaDaReceitaId, IReadOnlyList<OpcaoDeLista> Contas,
     IReadOnlyList<OpcaoDeLista> Categorias, IReadOnlyList<OpcaoDeLista> Gavetas, bool PixConfigurado, string? AlteradaPor, DateTimeOffset? AlteradaEm);
 
-public sealed record TabelaDoParticularNaTela(IReadOnlyList<PrecoNaTabela> Precos, IReadOnlyList<OpcaoDeLista> Profissionais, ContasDoBalcao Contas);
+/// <param name="Especialidades">As especialidades do cadastro (ativas), para o "Novo preço".</param>
+/// <param name="TiposDeAtendimento">Os tipos de atendimento da agenda (ativos), para o "Novo preço".</param>
+public sealed record TabelaDoParticularNaTela(IReadOnlyList<PrecoNaTabela> Precos, IReadOnlyList<OpcaoDeLista> Profissionais, ContasDoBalcao Contas,
+    IReadOnlyList<string>? Especialidades = null, IReadOnlyList<OpcaoDeLista>? TiposDeAtendimento = null)
+{
+    public IReadOnlyList<string> Especialidades { get; init; } = Especialidades ?? [];
+
+    public IReadOnlyList<OpcaoDeLista> TiposDeAtendimento { get; init; } = TiposDeAtendimento ?? [];
+}
 
 public interface IServicoDaTabelaDoParticular
 {

@@ -54,9 +54,12 @@ public interface ITabelaDoParticularNaTela
 {
     Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default);
 
-    /// <summary>Campos: Tipo, Codigo, Profissional, Descricao, Valor, VigenteDe.</summary>
+    /// <summary>
+    /// Campos: Tipo, Codigo, Profissional, Descricao, Valor, VigenteDe, Especialidade, TipoDeAtendimento. A especialidade e o tipo de
+    /// atendimento (dono, 24/11/2026) são opcionais: preenchidos, o preço vale só para eles.
+    /// </summary>
     Task<ResultadoDaAcao> IncluirPrecoAsync(TipoDeAgendamento? tipo, string? codigo, Guid? profissionalId, string? descricao, decimal? valor, DateOnly? vigenteDe,
-        CancellationToken ct = default);
+        string? especialidade = null, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
 
     /// <summary>Campo: VigenteAte.</summary>
     Task<ResultadoDaAcao> EncerrarPrecoAsync(Guid precoId, DateOnly? ultimoDia, CancellationToken ct = default);

@@ -64,6 +64,49 @@ public class ContaPrevistaNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Preco_por_especialidade_e_tipo_de_atendimento_a_conta_prevista_sai_com_o_preco_certo()
+    {
+        // Dono, 24/11/2026: "Cardiologia · Consulta R$ 250; Cardiologia · Retorno R$ 0". Aqui, com a Clínica geral do cenário.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var gestora = new Autor(null, "Renata Gestora");
+        var consultaDaAgenda = TipoDeAtendimentoDaAgenda.Criar("Consulta clínica (teste)", TipoDeAgendamento.Consulta, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var retornoDaAgenda = TipoDeAtendimentoDaAgenda.Criar("Retorno clínico (teste)", TipoDeAgendamento.Consulta, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var banco = a.Banco();
+        banco.AddRange(consultaDaAgenda, retornoDaAgenda);
+        await banco.SaveChangesAsync();
+
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+        var tabela = a.Servico<IServicoDaTabelaDoParticular>();
+        foreach (var (valor, especialidade, tipo) in new (decimal, string?, Guid?)[] { (250m, "Clínica geral", consultaDaAgenda.Id), (0m, "clínica geral", retornoDaAgenda.Id), (230m, "Clínica geral", null) })
+        {
+            var r = await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório", valor, new DateOnly(2026, 1, 1), especialidade, tipo));
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+        }
+
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta", 100m, new DateOnly(2026, 1, 1), null, Guid.NewGuid())))
+            .Campo.Should().Be("tipoDeAtendimento");
+        var lida = await tabela.LerAsync();
+        lida.Especialidades.Should().Contain("Clínica geral");
+        lida.TiposDeAtendimento.Select(t => t.Rotulo).Should().Contain(["Consulta clínica (teste)", "Retorno clínico (teste)"]);
+        lida.Precos.Should().ContainSingle(p => p.Valor == 250m).Which.Should().Match<PrecoNaTabela>(p => p.Especialidade == "Clínica geral" && p.TipoDeAtendimento == "Consulta clínica (teste)");
+        lida.Precos.Count(p => p.Vigente).Should().Be(4, "o geral de antes segue; cada chave tem o seu preço");
+
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+        async Task<decimal?> PrevistaAsync(DateOnly dia, int hora, Guid? tipoDaAgenda)
+        {
+            var r = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, dia, new TimeOnly(hora, 0), TipoDeAgendamento.Consulta, null,
+                TipoDeAtendimentoId: tipoDaAgenda));
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            return (await TitulosAsync(a, r.Valor!.AgendamentoId)).SingleOrDefault()?.Parcelas.Single().Valor;
+        }
+
+        (await PrevistaAsync(Hoje.AddDays(4), 9, consultaDaAgenda.Id)).Should().Be(250m, "especialidade do profissional + tipo de atendimento");
+        (await PrevistaAsync(Hoje.AddDays(4), 10, null)).Should().Be(230m, "só a especialidade");
+        (await PrevistaAsync(Hoje.AddDays(4), 11, retornoDaAgenda.Id)).Should().BeNull("retorno a R$ 0: o preço existe, e não nasce conta de zero");
+    }
+
+    [FatoComBanco]
     public async Task Marcar_sem_pagar_lanca_a_conta_prevista_e_o_balcao_recebe_a_mesma_conta()
     {
         var c = await CenarioAsync();

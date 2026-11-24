@@ -25,6 +25,9 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().OrderBy(p => p.Nome).Select(p => new { p.Id, p.Nome, p.Ativo }), ct).ConfigureAwait(false);
         var nomes = profissionais.ToDictionary(p => p.Id, p => p.Nome);
         var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>(), ct).ConfigureAwait(false);
+        var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().OrderBy(t => t.Nome).Select(t => new { t.Id, t.Nome, t.Ativo }), ct).ConfigureAwait(false);
+        var nomesDosTipos = tipos.ToDictionary(t => t.Id, t => t.Nome);
+        var especialidades = await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>().Where(e => e.Ativa).OrderBy(e => e.Nome).Select(e => e.Nome), ct).ConfigureAwait(false);
         var contas = await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Ativa).OrderBy(c => c.Nome).Select(c => new { c.Id, c.Nome, c.Tipo }), ct).ConfigureAwait(false);
         var categorias = await Dados.ListarAsync(Dados.Ler<Categoria>().Where(c => c.Ativa && c.AceitaLancamento && c.Natureza == NaturezaDaCategoria.Receita)
             .OrderBy(c => c.Codigo).Select(c => new OpcaoDeLista(c.Id, c.Codigo + " " + c.Nome, null)), ct).ConfigureAwait(false);
@@ -32,10 +35,12 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
         var pix = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).PixConfigurado;
 
         var linhas = precos
-            .OrderBy(p => p.Tipo).ThenBy(p => p.ProfissionalId is null ? string.Empty : nomes.GetValueOrDefault(p.ProfissionalId.Value)).ThenBy(p => p.CodigoDoProcedimento)
+            .OrderBy(p => p.Tipo).ThenBy(p => p.Especialidade ?? string.Empty).ThenBy(p => p.TipoDeAtendimentoId is { } t ? nomesDosTipos.GetValueOrDefault(t) : string.Empty)
+            .ThenBy(p => p.ProfissionalId is null ? string.Empty : nomes.GetValueOrDefault(p.ProfissionalId.Value)).ThenBy(p => p.CodigoDoProcedimento)
             .ThenByDescending(p => p.VigenteDe)
             .Select(p => new PrecoNaTabela(p.Id, p.Tipo, p.CodigoDoProcedimento, p.ProfissionalId, p.ProfissionalId is { } id ? nomes.GetValueOrDefault(id) : null,
-                p.Descricao, p.Valor, p.VigenteDe, p.VigenteAte, p.VigenteEm(Hoje), p.CriadoPorNome))
+                p.Descricao, p.Valor, p.VigenteDe, p.VigenteAte, p.VigenteEm(Hoje), p.CriadoPorNome, p.Especialidade, p.TipoDeAtendimentoId,
+                p.TipoDeAtendimentoId is { } t ? nomesDosTipos.GetValueOrDefault(t) : null))
             .ToList();
         return new TabelaDoParticularNaTela(linhas,
             profissionais.Where(p => p.Ativo).Select(p => new OpcaoDeLista(p.Id, p.Nome)).ToList(),
@@ -43,7 +48,11 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
                 contas.Where(c => c.Tipo == TipoDeContaFinanceira.Banco).Select(c => new OpcaoDeLista(c.Id, c.Nome)).ToList(),
                 categorias,
                 contas.Where(c => c.Tipo == TipoDeContaFinanceira.CaixaFisico).Select(c => new OpcaoDeLista(c.Id, c.Nome)).ToList(),
-                pix, config?.AlteradaPorNome, config?.AlteradaEm));
+                pix, config?.AlteradaPorNome, config?.AlteradaEm))
+        {
+            Especialidades = especialidades,
+            TiposDeAtendimento = tipos.Where(t => t.Ativo).Select(t => new OpcaoDeLista(t.Id, t.Nome)).ToList(),
+        };
     }
 
     public Task<Resultado<Guid>> IncluirPrecoAsync(NovoPrecoDoParticular preco, CancellationToken ct = default) =>
@@ -56,10 +65,19 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
                 throw new RegraVioladaException("Profissional não encontrado: escolha de novo.", "profissional");
             }
 
-            var novo = PrecoDoParticular.Criar(preco.Tipo, preco.CodigoDoProcedimento, preco.ProfissionalId, preco.Descricao, preco.Valor, preco.VigenteDe, Autor, Agora);
-            var (tipo, codigo, profissional) = (novo.Tipo, novo.CodigoDoProcedimento, novo.ProfissionalId);
-            var abertos = await Dados.ListarAsync(Dados.Consultar<PrecoDoParticular>().Where(p => p.Tipo == tipo && p.CodigoDoProcedimento == codigo
-                && p.ProfissionalId == profissional && (p.VigenteAte == null || p.VigenteAte >= novo.VigenteDe)), ct).ConfigureAwait(false);
+            if (preco.TipoDeAtendimentoId is { } tipoDaAgenda && tipoDaAgenda != Guid.Empty
+                && !await Dados.ExisteAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoDaAgenda), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException("Tipo de atendimento não encontrado: escolha de novo.", "tipoDeAtendimento");
+            }
+
+            var novo = PrecoDoParticular.Criar(preco.Tipo, preco.CodigoDoProcedimento, preco.ProfissionalId, preco.Descricao, preco.Valor, preco.VigenteDe, Autor, Agora,
+                preco.Especialidade, preco.TipoDeAtendimentoId);
+            var (tipo, codigo, profissional, tipoDeAtendimento) = (novo.Tipo, novo.CodigoDoProcedimento, novo.ProfissionalId, novo.TipoDeAtendimentoId);
+            // A mesma chave (agora também especialidade e tipo de atendimento): o preço novo fecha o anterior; os de outra chave seguem.
+            var abertos = (await Dados.ListarAsync(Dados.Consultar<PrecoDoParticular>().Where(p => p.Tipo == tipo && p.CodigoDoProcedimento == codigo
+                && p.ProfissionalId == profissional && p.TipoDeAtendimentoId == tipoDeAtendimento && (p.VigenteAte == null || p.VigenteAte >= novo.VigenteDe)), ct).ConfigureAwait(false))
+                .Where(p => p.MesmaChave(novo.Tipo, novo.CodigoDoProcedimento, novo.ProfissionalId, novo.Especialidade, novo.TipoDeAtendimentoId)).ToList();
             foreach (var aberto in abertos)
             {
                 aberto.EncerrarAntesDe(novo.VigenteDe, Autor, Agora);
