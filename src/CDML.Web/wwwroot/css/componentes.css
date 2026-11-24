@@ -699,7 +699,8 @@ h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
 .balcao-forma[aria-checked="true"] .icone, .balcao-forma[aria-pressed="true"] .icone { color: var(--cor-acao-texto); }
 .balcao-forma--dividir { border-style: dashed; }
 /* Pé do recebimento embutido: numa coluna estreita (celular) a ação principal (a última) sobe para a linha de cima. */
-.balcao-pe { flex-wrap: wrap-reverse; }
+.balcao-pe { flex-wrap: wrap-reverse; align-items: center; }
+.balcao-pe__falta { order: 2; flex: 1 1 100%; text-align: right; } /* wrap-reverse: a linha da dica fica logo acima do Receber */
 /* Teste de uso, 24/11/2026: no pop-out da recepção o "Receber … e registrar chegada" ficava abaixo da dobra (até em 1920×1080),
    no fim da coluna do pagamento. O pé do receber fica preso no fim da área que rola: a ação principal sempre à vista, com
    o fio por cima separando do que rola por baixo. */
