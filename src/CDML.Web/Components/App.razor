@@ -33,6 +33,7 @@
         @* D015 (dossiê, 20/11): o portal do paciente carrega só o que usa: tokens, componentes, a folha do documento
            (recepcao.css: .declaracao), o celular, o portal e a impressão. Não as 25 folhas do sistema interno. *@
         <link rel="stylesheet" href="css/tokens.css" />
+        <link rel="stylesheet" href="css/reconexao.css" />@* a reconexão com o servidor, em português *@
         <link rel="stylesheet" href="css/componentes.css" />
         <link rel="stylesheet" href="css/recepcao.css" />
         <link rel="stylesheet" href="css/chat.css" />@* o chat da equipe (ícone ao lado do sino e o painel) *@
@@ -43,6 +44,7 @@
     else
     {
         <link rel="stylesheet" href="css/tokens.css" />
+        <link rel="stylesheet" href="css/reconexao.css" />@* a reconexão com o servidor, em português *@
         <link rel="stylesheet" href="css/componentes.css" />
         <link rel="stylesheet" href="css/faturamento.css" />
         <link rel="stylesheet" href="css/guias.css" />
@@ -86,7 +88,16 @@
     <script src="js/webcam.js"></script>@* a foto do paciente pela webcam do balcão, sem serviço externo (window.cdmlWebcam) *@
     <script src="js/cdml-ditado.js"></script>@* o ditado por voz do atendimento, pelo reconhecimento do próprio navegador (window.cdmlDitado) *@
     <script src="js/cdml-pwa.js"></script>@* o app no celular: service worker (só HTTPS, só estático e a página "sem internet") e o "Instalar no celular" *@
-    <script src="_framework/blazor.web.js"></script>
+    @* A reconexão em português (dono, 24/11/2026): o Blazor liga as classes; o cdml-reconexao.js inicia o Blazor e recarrega
+       quando a versão nova está no ar. *@
+    <div id="components-reconnect-modal" role="status" aria-live="polite">
+        <span class="reconexao__giro" aria-hidden="true"></span>
+        <span data-estado="tentando">Reconectando ao servidor… o que você salvou está guardado.</span>
+        <span data-estado="falhou">Sem conexão com o servidor. <button type="button" data-recarregar>Recarregar a página</button></span>
+        <span data-estado="nova">Versão nova no ar: recarregando…</span>
+    </div>
+    <script src="_framework/blazor.web.js" autostart="false"></script>
+    <script src="js/cdml-reconexao.js"></script>
 </body>
 </html>
 
