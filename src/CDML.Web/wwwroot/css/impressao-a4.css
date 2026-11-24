@@ -182,6 +182,17 @@
     box-shadow: none !important; background: none !important; transform: none !important; }
   /* Pop-out sem folha dentro (um formulário fechando, um aviso): nunca vai ao papel por cima do documento. */
   .sobreposto:not(:has(:is(.declaracao, .recibo-ir))), .popout:not(:has(:is(.declaracao, .recibo-ir))) { display: none !important; }
+  /* O recibo para o IR no papel: com poucos pagamentos, numa folha só (teste de uso, 24/11/2026: 1 pagamento saía em 2 folhas,
+     a assinatura sozinha na 2ª). Menos respiro entre os blocos e dentro dos dados; o espaço do carimbo fica menor. */
+  .recibo-ir { gap: var(--esp-8); }
+  .recibo-ir .recibo-ir__bloco { gap: var(--esp-4); }
+  .recibo-ir .dados { padding: var(--esp-4) 0; gap: 0 var(--esp-24); }
+  .recibo-ir .dados > :is(dt, dd) { line-height: var(--linha-16); }
+  .recibo-ir .recibo-ir__cab { padding-bottom: var(--esp-4); }
+  .recibo-ir .timbre { padding-bottom: var(--esp-8); }
+  .recibo-ir :is(.assinatura-da-folha, .declaracao__assina) { padding-top: var(--esp-8); }
+  .recibo-ir .declaracao__assina::before { height: 10mm; }
+  .recibo-ir .declaracao__rodape { margin-top: 0; }
   /* Preto e cinza no papel; só o logo leva cor. */
   :is(.declaracao, .recibo-ir) :is(.selo, a, .recibo-ir__falta) { color: var(--cor-texto); background: none; }
   /* A assinatura cabe no fim da folha em vez de ir sozinha para a página seguinte: o mapa do corpo fica menor no papel e o
