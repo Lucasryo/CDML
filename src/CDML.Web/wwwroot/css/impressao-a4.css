@@ -189,4 +189,12 @@
   .folha-exame__mapa { width: var(--larg-160); }
   .assinatura-da-folha { padding-top: var(--esp-16); }
   .assinatura-da-folha__carimbo { height: 18mm; }
+
+  /* Edge e Firefox (cdml.js marca html.impressao-sem-caixas e zera a margem do @page, o que tira o cabeçalho e o rodapé do
+     navegador): a margem real vem da própria folha, repetida em cada página, e o pé da clínica é um rodapé fixo, que o
+     navegador repete em toda página. */
+  html.impressao-sem-caixas :is(.declaracao, .recibo-ir) { padding: 18mm 20mm 24mm !important;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  html.impressao-sem-caixas body::after { position: fixed; left: 20mm; right: 20mm; bottom: 8mm; font-family: var(--fonte);
+    font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); white-space: pre-wrap; }
 }

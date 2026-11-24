@@ -456,6 +456,8 @@
 (function () {
   'use strict';
   var base = null, folha = null;
+  var semCaixas = typeof window.CSSMarginRule === 'undefined' || /Edg\//.test(navigator.userAgent);
+  if (semCaixas) document.documentElement.classList.add('impressao-sem-caixas');
   function dois(n) { return (n < 10 ? '0' : '') + n; }
   function agora() {
     var d = new Date();
@@ -463,9 +465,13 @@
   }
   function aspas(t) { return '"' + t.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\A ') + '"'; }
   function aplicar() {
-    if (base === null || typeof CSSStyleSheet === 'undefined') return;
-    var texto = base + ' em ' + agora();
+    if (typeof CSSStyleSheet === 'undefined') return;
+    if (base === null) base = '';
+    var texto = base ? base + ' em ' + agora() : '';
     var css = '@page { @bottom-left { content: ' + aspas(texto) + '; } }';
+    // Edge e Firefox (dono, 24/11/2026): sem caixas de margem, eles põem título, endereço, data e "1 of 1" na folha. Com a
+    // margem do @page em zero não sobra lugar para isso; a margem passa para a folha e o pé vira um rodapé fixo.
+    if (semCaixas) css = '@page { margin: 0; } html.impressao-sem-caixas body::after { content: ' + aspas(texto) + '; }';
     try {
       if (!folha) { folha = new CSSStyleSheet(); document.adoptedStyleSheets = document.adoptedStyleSheets.concat([folha]); }
       folha.replaceSync(css);
@@ -479,6 +485,7 @@
   window.cdml = window.cdml || {};
   window.cdml.folha = { rodape: function (texto) { base = String(texto || ''); aplicar(); } };
   window.addEventListener('beforeprint', function () { if (base === null) doMarcador(); aplicar(); });
+  if (semCaixas) aplicar();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', doMarcador); else doMarcador();
   if (window.Blazor && window.Blazor.addEventListener) window.Blazor.addEventListener('enhancedload', doMarcador);
   else document.addEventListener('DOMContentLoaded', function () { if (window.Blazor && window.Blazor.addEventListener) window.Blazor.addEventListener('enhancedload', doMarcador); });
