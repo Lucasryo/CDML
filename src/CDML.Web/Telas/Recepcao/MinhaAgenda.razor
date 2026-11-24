@@ -56,6 +56,21 @@
         </FaixaDeIndicadores>
         <Abas Itens="@([new("hoje", "Hoje", hoje.Count), new("semana", "Semana", semana.Count)])" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Período" />
         var itens = _aba == "hoje" ? hoje : semana;
+        @* Dono, 24/11/2026: todo horário aparece, também os livres (sem grade, os do expediente). Para quem marca, cada um abre o agendar. *@
+        @if (_aba == "hoje" && !minha.Todos && minha.Dias.FirstOrDefault(d => d.Data == minha.Hoje) is { HorariosLivres: { Count: > 0 } livresHoje } diaDeHoje)
+        {
+            <section class="horarios-livres pilha g-8" aria-labelledby="ma-livres" data-horarios-livres>
+                <h2 id="ma-livres" class="t-12 suave">Horários livres hoje · @livresHoje.Count@(diaDeHoje.SemGrade ? " · sem grade (encaixe)" : null)</h2>
+                <ul class="horarios-livres__lista">
+                    @foreach (var h in livresHoje)
+                    {
+                        <li>@if (PodeAgendar)
+                            {<a class="filtro" href="@($"recepcao/agenda?acao=agendar&profissional={minha.Eu}&dia={minha.Hoje:yyyy-MM-dd}&hora={RotulosDaRecepcao.Hora(h)}{(diaDeHoje.SemGrade ? "&semgrade=1" : null)}")" data-livre="@RotulosDaRecepcao.Hora(h)"><span class="num">@RotulosDaRecepcao.Hora(h)</span></a>}
+                            else {<span class="filtro filtro--leitura num" data-livre="@RotulosDaRecepcao.Hora(h)">@RotulosDaRecepcao.Hora(h)</span>}</li>
+                    }
+                </ul>
+            </section>
+        }
         if (itens.Count == 0)
         {
             <EstadoVazio Titulo="@(_aba == "hoje" ? "Nenhum paciente hoje" : "Nenhum paciente nos próximos 7 dias")" Texto="Os pacientes aparecem aqui assim que a recepção marca o horário com você." />
@@ -98,6 +113,8 @@
     protected override Task OnInitializedAsync() => CarregarAsync();
 
     private bool PodeChamar => Usuario.Pode(P.Chamar);
+
+    private bool PodeAgendar => Usuario.Pode(P.Agendar);
 
     private bool PodeAtender => Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender);
 

@@ -589,6 +589,9 @@
 @code {
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
     [SupplyParameterFromQuery(Name = "dia")] public string? DiaPedido { get; set; }
+    [SupplyParameterFromQuery(Name = "hora")] public string? HoraNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "semgrade")] public int? SemGradePedido { get; set; }
+    private TimeOnly? HoraPedida => TimeOnly.TryParseExact(HoraNaUrl, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var h) ? h : null;
     [SupplyParameterFromQuery(Name = "ag")] public Guid? AgendamentoPedido { get; set; }
     [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacientePedido { get; set; }
     [SupplyParameterFromQuery(Name = "visao")] public string? VisaoPedida { get; set; }
@@ -671,7 +674,9 @@
         await RecarregarAsync();
         switch (Acao)
         {
-            case "agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, false); break;
+            // Da Minha agenda (dono, 24/11/2026): o horário livre clicado chega com o dia e a hora; sem grade, como encaixe.
+            case "agendar" when Usuario.Pode(P.Agendar):
+                await AbrirAgendar(null, DiaPedido is null ? null : _dia, HoraPedida, HoraPedida is not null && SemGradePedido == 1); break;
             case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
             // A Primeira configuração (passo "Grade da agenda") leva direto à grade dos profissionais.
             case "grade" when Usuario.Pode(P.ConfigurarAgenda): await AbrirGrade(null); break;

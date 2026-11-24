@@ -82,8 +82,9 @@
 .bloco__dica.dica-alvo { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 0; width: 100%; min-width: 0; }
 .bloco__linha { display: flex; align-items: baseline; gap: var(--esp-4); min-width: 0; }
 .bloco__hora { flex: none; color: var(--cor-texto-suave); }
-/* B32: na raia dividida (encaixe por cima), a hora sai do bloco (o eixo e a dica já dizem) e o nome fica com o espaço. */
-.grade-agenda__bloco[data-dividido] .bloco__hora { display: none; }
+/* Lado a lado (dono, 24/11/2026: nada esconde o nome nem a hora): a hora fica, menor, e o nome corta com reticências depois dela. */
+.grade-agenda__bloco[data-dividido] .bloco { padding: 0 var(--esp-4); }
+.grade-agenda__bloco[data-dividido] .bloco__hora { font-size: var(--texto-12); }
 .bloco__nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--peso-medio); font-size: var(--texto-12); }
 .bloco__pagamento { display: flex; min-width: 0; }
 .bloco__pagamento .selo { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -235,3 +236,8 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { border-
 
 /* Pedidos do portal: o prazo ("expira em 23 h") na linha de baixo da data, para não sair da folha no celular. */
 .pedido-portal__prazo { display: block; }
+
+/* Minha agenda: os horários livres de hoje, em fichas (dono, 24/11/2026: todo horário aparece). */
+.horarios-livres { margin-bottom: var(--esp-16); }
+.horarios-livres__lista { display: flex; flex-wrap: wrap; gap: var(--esp-8); margin: 0; padding: 0; list-style: none; }
+.filtro--leitura { cursor: default; }
