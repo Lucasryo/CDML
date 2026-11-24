@@ -98,7 +98,7 @@ public sealed partial class FolhasA4DeVerdadeTests(AmbienteDosRobos ambiente) : 
                 () => [...document.styleSheets, ...document.adoptedStyleSheets].flatMap(f => { try { return [...f.cssRules]; } catch { return []; } })
                       .filter(r => r.cssText.startsWith('@page')).map(r => r.cssText).join('\n')
                 """);
-            if (!pagina.Contains("size: A4", StringComparison.Ordinal)) falhas.Add($"{nome}: o @page não é A4");
+            if (!pagina.Contains("size: A4", StringComparison.OrdinalIgnoreCase)) falhas.Add($"{nome}: o @page não é A4");
             if (!pagina.Contains("counter(pages)", StringComparison.Ordinal)) falhas.Add($"{nome}: sem \"Página X de Y\"");
             if (!pagina.Contains("@top-center", StringComparison.Ordinal)) falhas.Add($"{nome}: o navegador imprime o título no topo");
             if (!pagina.Contains("Impresso por", StringComparison.Ordinal)) falhas.Add($"{nome}: sem \"Impresso por\" no pé");

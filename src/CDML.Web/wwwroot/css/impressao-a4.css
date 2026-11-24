@@ -151,13 +151,8 @@
 :is(.declaracao, .recibo-ir) .documento-clinico__parte { orphans: 3; widows: 3; }
 :is(.declaracao, .recibo-ir) :is(h2, h3, .documento-clinico__titulo) { break-after: avoid; }
 
-/* Celular: a folha encolhe na largura, mantendo as margens proporcionais. */
-@media (max-width: 767px) {
-  :is(.declaracao, .recibo-ir) { padding: var(--esp-24) var(--esp-16); min-height: 0; }
-  .timbre { flex-direction: column; }
-  .timbre__clinica { align-items: flex-start; text-align: left; }
-  .assinatura-da-folha { width: 100%; max-width: 80mm; align-self: center; }
-}
+/* Celular e tablet: a folha continua A4 de verdade (as mesmas margens e o mesmo timbre); ela inteira encolhe por zoom para
+   caber na largura (celular.css, responsivo.md), e o "Imprimir ou salvar PDF" entrega o papel. */
 
 /* ── No papel: só a folha ─────────────────────────────────────────────────────────────────────────────────────────── */
 @media print {
