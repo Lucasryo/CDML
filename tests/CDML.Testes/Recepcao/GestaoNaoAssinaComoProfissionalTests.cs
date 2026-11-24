@@ -107,4 +107,31 @@ public class GestaoNaoAssinaComoProfissionalTests
         await c.Dados.SalvarAsync();
         (await CDML.Aplicacao.Consultorio.ProfissionalEmVista.DoUsuarioAsync(c.Dados, logado, default)).Should().BeNull("Master e Gerente não são o profissional (GestaoNaoAssina)");
     }
+
+    // Dono, 24/11/2026: criar o acesso e ligar o médico num lugar só (Usuários e acessos), sem precisar da grade antes.
+    [Fact]
+    public async Task Master_liga_o_usuario_ao_profissional_sem_grade_e_a_agenda_continua_sem_horario()
+    {
+        var c = await MontarAsync(PermissoesDoAcesso.Gerenciar);
+
+        (await c.Servico.LigarUsuarioAsync(c.Medico.Id, c.MedicoA.Id)).Sucesso.Should().BeTrue();
+
+        var agenda = c.Dados.Ler<AgendaDoProfissional>().Single();
+        agenda.UsuarioId.Should().Be(c.MedicoA.Id);
+        agenda.Turnos.Should().BeEmpty("a grade vem depois, na Agenda: sem dias, nenhum horário é oferecido");
+        (await c.Servico.LigarUsuarioAsync(c.Medico.Id, null)).Sucesso.Should().BeTrue("desligar também é do Master");
+        c.Dados.Ler<AgendaDoProfissional>().Single().UsuarioId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Ligar_pelo_acesso_tem_as_mesmas_travas_da_grade()
+    {
+        var c = await MontarAsync(PermissoesDoAcesso.Gerenciar);
+
+        (await c.Servico.LigarUsuarioAsync(c.Medico.Id, c.Gerente.Id)).Mensagem.Should().Be(GestaoNaoAssina.Frase);
+        c.Dados.Ler<AgendaDoProfissional>().Should().BeEmpty();
+
+        var semMaster = await MontarAsync(PermissoesDaRecepcao.ConfigurarAgenda);
+        (await semMaster.Servico.LigarUsuarioAsync(semMaster.Medico.Id, semMaster.MedicoA.Id)).Sucesso.Should().BeFalse("só quem administra os acessos liga");
+    }
 }

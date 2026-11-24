@@ -47,16 +47,19 @@ public static class ComandosDoSemeador
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(args);
-        if (args.Length == 0 || args[0] is not ("semear-ficticio" or "criar-usuarios-de-teste"))
+        if (args.Length == 0 || args[0] is not ("semear-ficticio" or "criar-usuarios-de-teste" or "semear-clinico"))
         {
             return false;
         }
 
         try
         {
-            Environment.ExitCode = args[0] == "semear-ficticio"
-                ? await SemearAsync(app.Configuration, args[1..], Console.Out, Console.Error)
-                : await CriarUsuariosAsync(app.Configuration, app.Services, args[1..], Console.Out, Console.Error);
+            Environment.ExitCode = args[0] switch
+            {
+                "semear-ficticio" => await SemearAsync(app.Configuration, args[1..], Console.Out, Console.Error),
+                "semear-clinico" => await SemearClinicoAsync(app.Configuration, args[1..], Console.Out, Console.Error),
+                _ => await CriarUsuariosAsync(app.Configuration, app.Services, args[1..], Console.Out, Console.Error),
+            };
         }
         catch (Exception e) when (e is System.Data.Common.DbException or InvalidOperationException)
         {
@@ -77,7 +80,7 @@ public static class ComandosDoSemeador
     /// O contêiner do semeador: os mesmos registros do Program.cs (infraestrutura, integrações e módulos), com três trocas — o relógio
     /// que anda pelos dias, o usuário "Semeador fictício" (pode tudo, como o Master) e o e-mail SEMPRE desligado (nada sai daqui).
     /// </summary>
-    public static ServiceProvider Conteiner(IConfiguration configuracao, RelogioDoSemeador relogio)
+    public static ServiceProvider Conteiner(IConfiguration configuracao, RelogioDoSemeador relogio, IUsuarioAtual? usuario = null)
     {
         var servicos = new ServiceCollection();
         servicos.AddLogging();
@@ -91,7 +94,7 @@ public static class ComandosDoSemeador
         servicos.AddAnalise();
         servicos.AddRecursos();
         servicos.Replace(ServiceDescriptor.Singleton<IRelogio>(relogio));
-        servicos.Replace(ServiceDescriptor.Singleton<IUsuarioAtual>(new UsuarioDoSemeador()));
+        servicos.Replace(ServiceDescriptor.Singleton(usuario ?? new UsuarioDoSemeador()));
         servicos.Replace(ServiceDescriptor.Singleton<IEnvioDeEmail>(new EmailDoSemeador()));
         servicos.TryAddSingleton<IHashDeSenha>(new CDML.Infraestrutura.Identidade.HashDeSenhaPbkdf2());
         return servicos.BuildServiceProvider();
@@ -125,6 +128,35 @@ public static class ComandosDoSemeador
 
         await saida.WriteLineAsync("Semeando dados fictícios pelos serviços de verdade (nada é enviado para fora)…");
         var resumo = await new SemeadorFicticio(escopo.ServiceProvider, relogio, saida).SemearAsync();
+        await saida.WriteLineAsync("Pronto. " + resumo);
+        return 0;
+    }
+
+    /// <summary>
+    /// O histórico clínico fictício numa base já semeada (teste de uso de 24/11/2026): consultas passadas atendidas pelo serviço do
+    /// consultório, como o profissional do horário. Uma vez por base, salvo --forcar.
+    /// </summary>
+    public static async Task<int> SemearClinicoAsync(IConfiguration configuracao, string[] args, TextWriter saida, TextWriter erro)
+    {
+        if (Opcao(args, "--confirmar") != SemeadorFicticio.PalavraDeConfirmacao)
+        {
+            await erro.WriteLineAsync($"Recusado: este comando cria histórico clínico FICTÍCIO. Para rodar, confirme com --confirmar {SemeadorFicticio.PalavraDeConfirmacao} (e tenha o backup do banco antes).");
+            return 2;
+        }
+
+        var relogio = new RelogioDoSemeador(DateTimeOffset.UtcNow);
+        var usuario = new UsuarioTrocavel();
+        await using var provedor = Conteiner(configuracao, relogio, usuario);
+        await using var escopo = provedor.CreateAsyncScope();
+        var dados = escopo.ServiceProvider.GetRequiredService<IDadosDoFinanceiro>();
+        if (!args.Contains("--forcar") && await SemeadorClinico.JaSemeadoAsync(dados))
+        {
+            await erro.WriteLineAsync("Recusado: esta base já recebeu o histórico clínico fictício. Para rodar de novo, use --forcar.");
+            return 3;
+        }
+
+        await saida.WriteLineAsync("Criando o histórico clínico fictício pelo serviço do consultório (nada é enviado para fora)…");
+        var resumo = await new SemeadorClinico(escopo.ServiceProvider, relogio, usuario, saida).SemearAsync();
         await saida.WriteLineAsync("Pronto. " + resumo);
         return 0;
     }

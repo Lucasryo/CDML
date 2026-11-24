@@ -534,10 +534,11 @@
                         }
                     </div>
                 </fieldset>
-                <CampoSelecao Rotulo="Usuário do sistema" Id="gr-usuario" Opcoes="OpcoesDeUsuario(g.ProfissionalId.Value)" Valor="@(g.UsuarioId?.ToString() ?? "nenhum")"
-                              ValorChanged="@(v => g.UsuarioId = v is null or "nenhum" ? null : Guid.Parse(v))" Erro="@_rGrade?.Erro("Usuario")" Opcional="true"
-                              disabled="@(!PodeLigarUsuario)"
-                              Dica="@(PodeLigarUsuario ? "Quem entra com este usuário vê a própria agenda em Minha agenda." : "Ligar ou trocar o usuário de um profissional é do Master (Usuários e acessos): ele assina como este profissional.")" />
+                @* Dono, 24/11/2026: ligar o usuário ao profissional é em Usuários e acessos (num lugar só, junto com o acesso). Aqui só aparece. *@
+                <p class="dica" data-usuario-da-grade>
+                    Usuário do sistema: <span class="forte">@(OpcoesDeUsuario(g.ProfissionalId.Value).FirstOrDefault(o => o.Valor == g.UsuarioId?.ToString())?.Rotulo ?? "nenhum")</span>.
+                    @if (PodeLigarUsuario) {<a href="acessos">Ligar ou trocar em Usuários e acessos</a>} else {<span>Ligar ou trocar é do Master, em Usuários e acessos.</span>}
+                </p>
             }
         }
     </ChildContent>
