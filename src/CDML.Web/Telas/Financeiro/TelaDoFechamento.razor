@@ -60,12 +60,13 @@
         </section>
         <section class="secao" aria-labelledby="conferencia" data-conferencia>
             <div class="secao__cab"><h2 id="conferencia">@(f.Estado == EstadoDoMes.Fechado ? $"Conferência de {NomeDoMes}" : $"Antes de fechar {NomeDoMes}")</h2>
-                <span class="suave num">@(f.Itens.Count - faltam) de @Formato.Quantos(f.Itens.Count, "item conferido", "itens conferidos")</span></div>
+                @* Teste do gestor (24/11): aviso não é item conferido; conta só o que se confere, e o aviso tem selo próprio. *@
+                <span class="suave num">@(Conferiveis(f) - faltam) de @Formato.Quantos(Conferiveis(f), "item conferido", "itens conferidos")</span></div>
             <ul class="lista-fio lista-fio--linhas" data-itens-do-mes>
                 @foreach (var i in f.Itens)
                 {
-                    <li class="acao-item" data-item="@(i.Pronto ? "pronto" : "pendente")">
-                        <span class="acao-item__estado" data-cascata-marca><Selo Texto="@(i.Pronto ? "Pronto" : "Pendente")" Tipo="@(i.Pronto ? "sucesso" : "atencao")" /></span>
+                    <li class="acao-item" data-item="@(EhAviso(i) ? "aviso" : i.Pronto ? "pronto" : "pendente")">
+                        <span class="acao-item__estado" data-cascata-marca><Selo Texto="@(EhAviso(i) ? "Aviso" : i.Pronto ? "Pronto" : "Pendente")" Tipo="@(EhAviso(i) ? "info" : i.Pronto ? "sucesso" : "atencao")" /></span>
                         <span class="acao-item__texto"><span class="forte">@i.Texto</span>@if (i.Pendencia is not null) {<span class="t-12 suave">@i.Pendencia</span>}</span>
                         @if (i.Href is not null && (!i.Pronto || i.Pendencia is not null)) {<Botao Tipo="texto" Compacto="true" Href="@i.Href">@(i.Pronto ? "Abrir" : "Resolver")</Botao>}
                     </li>
@@ -143,6 +144,10 @@
     }
 
     /// <summary>Por que o mês ainda não fecha (os itens pendentes da lista); nulo quando fecha (B18: o botão diz antes de perguntar).</summary>
+    private static bool EhAviso(ItemDoFechamento i) => i.Pronto && i.Pendencia is not null;
+
+    private static int Conferiveis(FechamentoDoMes f) => f.Itens.Count(i => !EhAviso(i));
+
     private string? MotivoParaNaoFechar => _leitura.Dado is { Estado: EstadoDoMes.Aberto } f && f.Itens.Count(i => !i.Pronto) is > 0 and var n
         ? $"Falta{(n == 1 ? "" : "m")} {Formato.Quantos(n, "item", "itens")} da lista: resolva antes de fechar."
         : null;
