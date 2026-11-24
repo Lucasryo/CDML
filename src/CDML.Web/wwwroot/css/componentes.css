@@ -323,6 +323,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .entrada--codigo { height: var(--controle-48); text-align: center; font-size: var(--texto-24); line-height: var(--linha-24); font-variant-numeric: tabular-nums; letter-spacing: var(--esp-8); font-weight: var(--peso-forte); }
 .dica { color: var(--cor-texto-suave); font-size: var(--texto-12); line-height: var(--linha-12); }
 .erro-msg { color: var(--cor-erro); font-size: var(--texto-12); line-height: var(--linha-12); display: flex; gap: var(--esp-4); align-items: flex-start; animation: aparece var(--mov-normal) var(--curva-entrada); }
+/* A frase do erro quebra dentro do que a contém (teste de uso, 24/11/2026: passava da borda do cartão de receber). */
+.erro-msg > span { min-width: 0; overflow-wrap: anywhere; }
+.frase-recebimento > .erro-msg { flex: 1 1 100%; min-width: 0; }
 .campo--erro .entrada { border-color: var(--cor-erro); box-shadow: 0 0 0 var(--traco-1) var(--cor-erro); }
 .select { position: relative; display: block; }
 .select select { appearance: none; padding-right: var(--esp-40); }
