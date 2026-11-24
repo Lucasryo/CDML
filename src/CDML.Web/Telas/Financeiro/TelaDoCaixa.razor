@@ -282,7 +282,12 @@
     private async Task Concluir(Func<Task<ResultadoDaAcao>> acao, Action fechar)
     {
         _r = await acao();
-        if (!_r.Ok) return;
+        if (!_r.Ok)
+        {
+            // Teste do gestor (24/11): recusa sem campo na tela (permissão, caixa já aberto…) não pode deixar o botão mudo.
+            if (!_r.Erros.Keys.Any(CamposDaTela.Contains)) Notificacoes.Erro(_r.FraseSemCampo);
+            return;
+        }
         var feito = _r;
         Notificacoes.Sucesso(_r.Mensagem);
         fechar();
@@ -290,6 +295,8 @@
         _acao = _acao.Depois(feito.Valor);   // antes de reler: os números giram; o suprimento mostra o "+ R$" na gaveta
         await CarregarAsync();
     }
+
+    private static readonly HashSet<string> CamposDaTela = new(StringComparer.Ordinal) { "Conta", "Contado", "Justificativa", "Motivo", "SaldoInicial", "Valor" };
 
     private Task AbrirAsync() => Concluir(() => Servico.AbrirAsync(_valor, _motivo), () => _abrir = false);
     private Task MovimentarAsync() => Concluir(() => _movimento == "sangria" ? Servico.SangriaAsync(_valor, _motivo, Guid.TryParse(_conta, out var d) ? d : null, _chave) : Servico.SuprimentoAsync(_valor, _motivo, Guid.TryParse(_conta, out var o) ? o : null, _chave), () => _movimento = null);

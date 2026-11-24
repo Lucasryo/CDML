@@ -218,7 +218,8 @@ else
             <TabelaExtrato TItem="FaixaDeAtraso" Itens="p.Faixas" Chave="f => f.Faixa" Legenda="Inadimplência por faixa de atraso" Paginada="false">
                 <Cabecalho><th scope="col">Atraso</th><th scope="col" class="num">Devedores</th><th scope="col" class="num">Parcelas</th><th scope="col" class="num">Valor</th></Cabecalho>
                 <Linha Context="f"><td>@f.Faixa</td><td class="num">@f.Devedores</td><td class="num">@f.Parcelas</td><td class="num"><Valor Quantia="f.Valor" /></td></Linha>
-                <Total><td>Total vencido</td><td class="num">@p.Faixas.Sum(f => f.Devedores)</td><td class="num">@p.Faixas.Sum(f => f.Parcelas)</td><td class="num"><Valor Quantia="p.Total" Tamanho="medio" /></td></Total>
+                @* Teste do gestor (24/11): quem tem parcela em duas faixas é um devedor só; a soma das faixas contava duas vezes. *@
+                <Total><td>Total vencido</td><td class="num">@p.QuantidadeDeDevedores</td><td class="num">@p.Faixas.Sum(f => f.Parcelas)</td><td class="num"><Valor Quantia="p.Total" Tamanho="medio" /></td></Total>
             </TabelaExtrato>
             <section class="secao" aria-labelledby="devedores">
                 <div class="secao__cab"><h2 id="devedores">Devedores em atraso</h2><span class="suave num">@p.Devedores.Count</span></div>

@@ -27,7 +27,18 @@ public class ExportacaoCompletaTests
     [InlineData("CarimboDeSeguranca", true)]   // G19: o carimbo do acesso do portal invalida a sessão; é segredo como o hash
     [InlineData("Nome", false)]
     [InlineData("Documento", false)]
+    [InlineData("SenhaDaAutorizacao", false)]  // teste do gestor (24/11): código de autorização da operadora é dado da clínica
+    [InlineData("ValidadeDaSenha", false)]
+    [InlineData("Senha", true)]
     public void Coluna_com_nome_de_segredo_sai_vazia(string coluna, bool segredo) => ServicoDaExportacaoCompleta.Segredo(coluna).Should().Be(segredo);
+
+    [Fact]
+    public void A_senha_de_autorizacao_da_operadora_sai_e_a_senha_do_portal_nao()
+    {
+        ServicoDaExportacaoCompleta.Segredo(typeof(CDML.Dominio.Recepcao.AutorizacaoDoAgendamento), "Senha").Should().BeFalse();
+        ServicoDaExportacaoCompleta.Segredo(typeof(CDML.Dominio.Portal.AcessoDoPaciente), "HashDaSenha").Should().BeTrue();
+        ServicoDaExportacaoCompleta.Segredo(typeof(CDML.Dominio.Portal.AcessoDoPaciente), "CarimboDeSeguranca").Should().BeTrue();
+    }
 
     private sealed class Linha
     {
