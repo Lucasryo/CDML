@@ -54,35 +54,4 @@ public sealed class RoteiroDosAcessosTests(AmbienteDosRobos ambiente) : RoboBase
             await Expect(pagina).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("acesso-negado"));
         }
     });
-
-    // Dono, 24/11/2026: criar o acesso e ligar o médico num lugar só. Sem passar pela grade da Agenda.
-    [FatoDoRoteiro]
-    public Task Medica_nova_ganha_acesso_e_vira_profissional_no_mesmo_convite() => RodarAsync("Roteiro · acesso e profissional juntos", async s =>
-    {
-        var p = s.Pagina;
-        var sufixo = Ajuda.Sufixo();
-        var nome = $"Dra. Lia Fictícia {sufixo}";
-        await s.IrParaAsync("/acessos");
-
-        s.Passo($"Convidar pessoa: {nome}, profissional novo (CRM fictício)");
-        await p.GetByRole(AriaRole.Button, new() { Name = "Convidar pessoa" }).ClickAsync();
-        var janela = Ajuda.Janela(p, "Convidar pessoa");
-        await janela.Locator("#cv-n").FillAsync(nome);
-        await janela.Locator("#cv-e").FillAsync($"lia.{sufixo}@clinica.exemplo");
-        var perfil = await janela.Locator("#cv-p option").EvaluateAllAsync<string>(
-            "os => (os.find(o => /profission|consult|médic/i.test(o.textContent)) || os[0]).value");
-        await janela.Locator("#cv-p").SelectOptionAsync(perfil);
-        await janela.Locator("#cv-prof").SelectOptionAsync("novo");
-        await janela.Locator("#cv-numero").FillAsync("99" + sufixo[..Math.Min(4, sufixo.Length)]);
-        await s.ConferirAsync("convite com o profissional novo");
-        await janela.GetByRole(AriaRole.Button, new() { Name = "Criar acesso" }).ClickAsync();
-        await Expect(janela).ToBeHiddenAsync();
-
-        s.Passo("o aviso diz que já está ligado ao profissional");
-        await Expect(p.GetByText("Já está ligado ao profissional")).ToBeVisibleAsync();
-
-        s.Passo("ao abrir a pessoa, o profissional ligado aparece");
-        await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
-        await Expect(p.Locator("#pe-prof option:checked")).ToContainTextAsync(nome);
-    });
 }

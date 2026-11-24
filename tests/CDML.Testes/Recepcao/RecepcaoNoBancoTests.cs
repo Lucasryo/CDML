@@ -279,6 +279,30 @@ public class RecepcaoNoBancoTests
         (await consultas.AtendimentosSemGuiaAsync()).Should().BeEmpty();
     }
 
+    // Dono, 24/11/2026: Usuários e acessos › Convidar pessoa › "profissional novo": cadastra e liga num salvamento só, no banco.
+    [FatoComBanco]
+    public async Task Convite_cadastra_o_profissional_novo_e_liga_o_usuario_sem_grade()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var banco = a.Banco();
+        var perfil = new Perfil("Profissional convite", false, PerfilDePartida.Profissional, [PermissoesDaRecepcao.VerPropriaAgenda]);
+        var usuario = new Usuario("Dra. Lia Exemplo", "lia@clinica.exemplo", perfil.Id, "hash", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
+        banco.Add(perfil);
+        banco.Add(usuario);
+        await banco.SaveChangesAsync();
+        a.Usuario.Entrar("Dona Master", [.. DaRecepcao, CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar]);
+
+        var r = await a.Servico<IServicoDaAgenda>().CadastrarProfissionalComUsuarioAsync(new DadosDoProfissional("Dra. Lia Exemplo", "CRM", "998877", "RJ", "225125"), usuario.Id);
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var lista = await a.Servico<IConsultasDaRecepcao>().ProfissionaisAsync();
+        var lia = lista.Single(p => p.ProfissionalId == r.Valor);
+        lia.UsuarioId.Should().Be(usuario.Id);
+        lia.Configurada.Should().BeFalse("sem grade: nenhum horário oferecido até a Agenda acertar os dias");
+        (await a.Servico<IServicoDaAgenda>().CadastrarProfissionalComUsuarioAsync(new DadosDoProfissional("Dra. Lia Exemplo", "CRM", "998877", "RJ", "225125"), usuario.Id))
+            .Sucesso.Should().BeFalse("registro único no conselho");
+    }
+
     [FatoComBanco]
     public async Task Minha_agenda_mostra_so_o_profissional_ligado_ao_usuario_e_a_declaracao_nao_tem_dado_clinico()
     {

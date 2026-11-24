@@ -130,6 +130,9 @@ public interface IAgendaNaTela
     /// <summary>Usuários e acessos: liga, troca ou desliga o usuário do sistema que é o profissional (só o Master). Campos: Usuario.</summary>
     Task<ResultadoDaAcao> LigarUsuarioAsync(Guid profissionalId, Guid? usuarioId, CancellationToken ct = default);
 
+    /// <summary>Convidar pessoa › profissional novo: cadastra e liga no mesmo salvamento. Campos: NumeroNoConselho, Especialidade, Usuario…</summary>
+    Task<ResultadoDaAcao> CadastrarProfissionalComUsuarioAsync(CDML.Aplicacao.Faturamento.DadosDoProfissional dados, Guid usuarioId, CancellationToken ct = default);
+
     /// <summary>Campos: Profissional, De, Ate, HoraAte, Motivo.</summary>
     Task<ResultadoDaAcao> BloquearAsync(DadosDoBloqueio dados, CancellationToken ct = default);
 

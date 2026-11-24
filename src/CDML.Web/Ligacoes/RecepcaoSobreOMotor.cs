@@ -182,6 +182,12 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
     public async Task<ResultadoDaAcao> DefinirGradeAsync(DadosDaGrade dados, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await agenda.DefinirGradeAsync(dados, ct), "Grade salva. O que já estava marcado continua como está.", Campos);
 
+    public async Task<ResultadoDaAcao> CadastrarProfissionalComUsuarioAsync(CDML.Aplicacao.Faturamento.DadosDoProfissional dados, Guid usuarioId, CancellationToken ct = default)
+    {
+        var r = await agenda.CadastrarProfissionalComUsuarioAsync(dados, usuarioId, ct);
+        return DaRecepcao.Traduzir(r, "Profissional cadastrado e ligado ao usuário.", Campos, r.Valor);
+    }
+
     public async Task<ResultadoDaAcao> LigarUsuarioAsync(Guid profissionalId, Guid? usuarioId, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await agenda.LigarUsuarioAsync(profissionalId, usuarioId, ct),
             usuarioId is null ? "Profissional sem usuário do sistema." : "Usuário ligado ao profissional: ele vê a própria agenda e assina como ele.", Campos);

@@ -32,6 +32,7 @@
         {
             <span class="copia-cola"><code class="linha-digitavel">@_segredo</code></span>
         }
+        @if (_avisoDoProfissional is not null) {<span data-aviso-profissional><br />@_avisoDoProfissional</span>}
     </AvisoDaEntrada>
 }
 
@@ -322,9 +323,16 @@ else
                         <div class="campo">
                             <label class="rotulo" for="cv-uf">UF do conselho</label>
                             <span class="select"><select class="entrada" id="cv-uf" @bind="_convite.Uf">
+                                <option value="">Escolha a UF</option>
                                 @foreach (var o in EscolhasDoConselho.Ufs(_convite.Uf)) {<option value="@o.Valor">@o.Valor · @o.Rotulo</option>}
                             </select></span>
                         </div>
+                    </div>
+                    <div class="grade grade--2">
+                    <div class="campo">
+                        <label class="rotulo" for="cv-cbo">CBO</label>
+                        <input class="entrada" type="text" inputmode="numeric" id="cv-cbo" maxlength="6" @bind="_convite.Cbo" autocomplete="off" aria-describedby="cv-cbo-dica" />
+                        <p class="dica" id="cv-cbo-dica">6 números da ocupação na guia TISS. 225125 é médico clínico.</p>
                     </div>
                     <div class="campo">
                         <label class="rotulo" for="cv-esp">Especialidade</label>
@@ -332,6 +340,7 @@ else
                             <option value="">Nenhuma</option>
                             @foreach (var e in _especialidades) {<option value="@e">@e</option>}
                         </select></span>
+                    </div>
                     </div>
                 }
                 @if (Politica.SegundoFator) {<AvisoDaEntrada Texto="Segundo fator obrigatório: aplicativo autenticador, cadastrado no primeiro acesso." />}
@@ -365,6 +374,8 @@ else
         public string? Uf { get; set; }
 
         public string? Especialidade { get; set; }
+
+        public string? Cbo { get; set; } = "225125";
     }
 
     private IReadOnlyList<ProfissionalNaAgenda> _profissionais = [];
@@ -383,6 +394,8 @@ else
     private string? _aviso;
     private string? _tom;
     private string? _segredo;
+    private string? _avisoDoProfissional;
+    private string? _ufComum;
     private string? _erroDoPainel;
     private bool _ocupado;
     private bool _podeGerenciar;
@@ -425,6 +438,10 @@ else
                 _profissionais = await escopo.ServiceProvider.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync();
                 _especialidades = (await escopo.ServiceProvider.GetRequiredService<IEspecialidadesNaTela>().ListarAsync())
                     .Where(e => e.Ativa).Select(e => e.Nome).ToList();
+                // A UF que a clínica mais usa no cadastro dos profissionais já vem marcada (a pessoa confere).
+                _ufComum = (await escopo.ServiceProvider.GetRequiredService<IProfissionaisDaClinica>().ListarAsync(false))
+                    .Where(p => !string.IsNullOrWhiteSpace(p.UfDoConselho)).GroupBy(p => p.UfDoConselho.ToUpperInvariant())
+                    .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
             }
         }
         catch (AcessoNegadoException e)
@@ -456,7 +473,7 @@ else
                 return false;
             }
 
-            (_aviso, _tom, _segredo) = (sucesso, "sucesso", resultado.SegredoParaMostrarUmaVez);
+            _avisoDoProfissional = null; (_aviso, _tom, _segredo) = (sucesso, "sucesso", resultado.SegredoParaMostrarUmaVez);
             if (!mantemPainel)
             {
                 Fechar();
@@ -478,7 +495,7 @@ else
         _acessosDaPessoa = await escopo.ServiceProvider.GetRequiredService<ServicoDeUsuarios>().AcessosAsync(pessoa.Id);
         if (_acessosDaPessoa is null)
         {
-            (_aviso, _tom, _segredo) = ("Usuário não encontrado. A lista foi recarregada.", "atencao", null);
+            _avisoDoProfissional = null; (_aviso, _tom, _segredo) = ("Usuário não encontrado. A lista foi recarregada.", "atencao", null);
             await CarregarAsync();
             return;
         }
@@ -557,7 +574,7 @@ else
     private void AbrirConvite()
     {
         _erroDoPainel = null;
-        _convite = new Convite { PerfilId = _perfis?.FirstOrDefault(p => p.Partida == PerfilDePartida.Financeiro)?.Id ?? _perfis?.FirstOrDefault()?.Id ?? Guid.Empty };
+        _convite = new Convite { Uf = _ufComum, PerfilId = _perfis?.FirstOrDefault(p => p.Partida == PerfilDePartida.Financeiro)?.Id ?? _perfis?.FirstOrDefault()?.Id ?? Guid.Empty };
     }
 
     private async Task CriarAsync()
@@ -566,6 +583,12 @@ else
         if (convite.Profissional == "novo" && string.IsNullOrWhiteSpace(convite.Numero))
         {
             _erroDoPainel = "Informe o número no conselho do profissional novo (até 15 caracteres).";
+            return;
+        }
+
+        if (convite.Profissional == "novo" && string.IsNullOrWhiteSpace(convite.Uf))
+        {
+            _erroDoPainel = "Escolha a UF do conselho do profissional novo.";
             return;
         }
 
@@ -585,7 +608,7 @@ else
         var usuario = _usuarios?.FirstOrDefault(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase));
         if (usuario is null)
         {
-            _aviso += " Não achei o acesso novo para ligar ao profissional: abra a pessoa e escolha o profissional.";
+            _avisoDoProfissional = "Não achei o acesso novo para ligar ao profissional: abra a pessoa e escolha o profissional.";
             return;
         }
 
@@ -593,28 +616,28 @@ else
         if (convite.Profissional == "novo")
         {
             await using var escopo = Operacao.Abrir();
-            var cadastro = escopo.ServiceProvider.GetRequiredService<IProfissionaisDaClinica>();
-            var r = await cadastro.SalvarAsync(null, new DadosDoProfissional(convite.Nome.Trim(), convite.Conselho ?? "CRM", convite.Numero!.Trim(),
-                convite.Uf ?? string.Empty, string.Empty, string.IsNullOrEmpty(convite.Especialidade) ? null : convite.Especialidade));
+            var agenda = escopo.ServiceProvider.GetRequiredService<IAgendaNaTela>();
+            var r = await agenda.CadastrarProfissionalComUsuarioAsync(new DadosDoProfissional(convite.Nome.Trim(), convite.Conselho ?? "CRM", convite.Numero!.Trim(),
+                convite.Uf ?? string.Empty, convite.Cbo?.Trim() ?? string.Empty, string.IsNullOrEmpty(convite.Especialidade) ? null : convite.Especialidade), usuario.Id);
             if (!r.Ok)
             {
-                _aviso += $" O profissional não foi cadastrado ({r.Erros.Values.FirstOrDefault() ?? r.Mensagem}): cadastre em Configuração › Profissionais e ligue abrindo a pessoa.";
+                _avisoDoProfissional = $"O profissional não foi cadastrado ({r.Erros.Values.FirstOrDefault() ?? r.Mensagem}): cadastre em Configuração › Profissionais e ligue abrindo a pessoa.";
                 return;
             }
 
-            var numero = convite.Numero!.Trim();
-            profissional = (await cadastro.ListarAsync(false)).FirstOrDefault(p => p.NumeroNoConselho == numero
-                && string.Equals(p.Nome, convite.Nome.Trim(), StringComparison.CurrentCultureIgnoreCase))?.ProfissionalId;
+            _profissionais = await agenda.ProfissionaisAsync();
+            _avisoDoProfissional = "Já está ligado ao profissional: acerte os dias e horários na Agenda › Grade do profissional.";
+            return;
         }
 
         if (profissional is null || !await LigarAsync(usuario.Id, null, profissional))
         {
-            _aviso += $" A ligação com o profissional não foi feita{(_erroDoPainel is { } e ? $" ({e})" : string.Empty)}: abra a pessoa e escolha o profissional.";
+            _avisoDoProfissional = $"A ligação com o profissional não foi feita{(_erroDoPainel is { } e ? $" ({e})" : string.Empty)}: abra a pessoa e escolha o profissional.";
             _erroDoPainel = null;
             return;
         }
 
-        _aviso += " Já está ligado ao profissional: acerte os dias e horários na Agenda › Grade do profissional.";
+        _avisoDoProfissional = "Já está ligado ao profissional: acerte os dias e horários na Agenda › Grade do profissional.";
     }
 
     private void AbrirPerfis()
@@ -642,7 +665,7 @@ else
         }
         else
         {
-            (_aviso, _tom, _segredo) = (_erroDoPainel, "erro", null);
+            _avisoDoProfissional = null; (_aviso, _tom, _segredo) = (_erroDoPainel, "erro", null);
         }
     }
 
@@ -675,7 +698,7 @@ else
         }
         catch (AcessoNegadoException e)
         {
-            (_aviso, _tom, _segredo, _historico) = (e.Message, "erro", null, []);
+            _avisoDoProfissional = null; (_aviso, _tom, _segredo, _historico) = (e.Message, "erro", null, []);
         }
     }
 

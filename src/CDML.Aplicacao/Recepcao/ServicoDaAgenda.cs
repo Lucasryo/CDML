@@ -92,6 +92,27 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
+    /// <summary>Usuários e acessos › Convidar pessoa › "profissional novo": cadastra o profissional e liga o usuário no mesmo
+    /// salvamento (as mesmas regras do cadastro: especialidade do cadastro e registro único no conselho).</summary>
+    public Task<Resultado<Guid>> CadastrarProfissionalComUsuarioAsync(CDML.Aplicacao.Faturamento.DadosDoProfissional dados, Guid usuarioId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoAcesso.Gerenciar, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(dados);
+            var especialidade = await CDML.Aplicacao.Cadastros.Especialidades.EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, null, ct).ConfigureAwait(false);
+            var p = ProfissionalDaClinica.Criar(dados.Nome, dados.Conselho, dados.NumeroNoConselho, dados.UfDoConselho, dados.Cbo, especialidade, null, Agora);
+            if (await Dados.ExisteAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => x.Conselho == p.Conselho && x.NumeroNoConselho == p.NumeroNoConselho && x.UfDoConselho == p.UfDoConselho), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException($"Já existe profissional com {p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}: escolha-o na lista.", "numeroNoConselho");
+            }
+
+            await ConferirUsuarioParaLigarAsync(p.Id, usuarioId, ct).ConfigureAwait(false);
+            Dados.Adicionar(p);
+            Dados.Adicionar(AgendaDoProfissional.SoComUsuario(p.Id, usuarioId, Autor, Agora));
+            Auditar("profissional.criado", nameof(ProfissionalDaClinica), p.Id, $"Profissional {p.Nome} ({p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}) cadastrado ao criar o acesso; usuário ligado: {usuarioId}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return p.Id;
+        }, ct);
+
     private async Task ConferirUsuarioParaLigarAsync(Guid profissionalId, Guid usuarioId, CancellationToken ct)
     {
         var existe = await Dados.ExisteAsync(Dados.Ler<Usuario>().Where(u => u.Id == usuarioId && u.Ativo), ct).ConfigureAwait(false);
