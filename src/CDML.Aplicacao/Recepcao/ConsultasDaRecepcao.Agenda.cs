@@ -102,7 +102,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         }
 
         var ids = candidatos.Select(p => p.ProfissionalId).ToList();
-        var porId = await AgendasAsync(ids, ct).ConfigureAwait(false);
+        var porId = await GradesAsync(ids, ct).ConfigureAwait(false);
         var agendas = candidatos.Where(p => porId.ContainsKey(p.ProfissionalId)).Select(p => porId[p.ProfissionalId]).ToList();
         var hoje = Hoje;
         var de = busca.APartirDe is { } pedida && pedida > hoje ? pedida : hoje;
@@ -124,7 +124,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
     public async Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false);
+        var agenda = ComGrade(await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false));
         int? duracao = null;
         if (tipoDeAtendimentoId is { } tipoId)
         {
@@ -260,7 +260,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
 
     private async Task<ContextoDaGrade> ContextoDaGradeAsync(List<Guid> ids, DateOnly de, DateOnly ate, CancellationToken ct)
     {
-        var agendas = await AgendasAsync(ids, ct).ConfigureAwait(false);
+        var agendas = await GradesAsync(ids, ct).ConfigureAwait(false);
         var consulta = Dados.Ler<Agendamento>().Where(a => ids.Contains(a.ProfissionalId) && a.Data >= de && a.Data <= ate);
         var agendamentos = await Dados.ListarAsync(consulta, ct).ConfigureAwait(false);
         var naTela = (await NaTelaAsync(consulta, ct).ConfigureAwait(false)).ToLookup(a => a.ProfissionalId);
