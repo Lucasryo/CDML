@@ -76,26 +76,47 @@ public static class ContaDoAgendamento
             return;
         }
 
+        await LancarPrevistaSemSalvarAsync(dados, a, autor, agora, auditar, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A conta a receber prevista do particular, pelo preço da tabela, sem salvar (no mesmo ato de quem chama: a marcação, ou o
+    /// pacote cancelado que deixa o horário sem cobertura). Não lança sem preço, sem a categoria do balcão, em mês fechado ou com o
+    /// cadastro fora de uso: aí o balcão cobra na chegada. Devolve o título lançado, ou nulo.
+    /// </summary>
+    public static async Task<Titulo?> LancarPrevistaSemSalvarAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, Trilha auditar, CancellationToken ct,
+        string quando = "na marcação")
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(auditar);
+        var chave = ServicoDoBalcao.ChaveDoAtendimento(a.Id);
+        if (a.ConvenioId is not null || await dados.ExisteAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null), ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
         var preco = await PrecoAsync(dados, a, ct).ConfigureAwait(false);
         var valor = await ValorDaTabelaAsync(dados, a, preco, ct).ConfigureAwait(false);
-        if (valor is not > 0m) return;
+        if (valor is not > 0m) return null;
         var categoria = await dados.PrimeiroAsync(dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico).Select(c => c.CategoriaDaReceitaId), ct).ConfigureAwait(false);
-        if (categoria is not { } categoriaId) return;
-        if (await MesFechadoAsync(dados, a.Data, ct).ConfigureAwait(false)) return;
+        if (categoria is not { } categoriaId) return null;
+        if (await MesFechadoAsync(dados, a.Data, ct).ConfigureAwait(false)) return null;
         try
         {
             await ValidacaoDeCadastros.ConferirAsync(dados, NaturezaDoTitulo.Receber, a.PacienteId, categoriaId, null, ct).ConfigureAwait(false);
         }
         catch (RegraVioladaException)
         {
-            return; // cadastro do paciente ou categoria fora de uso: a marcação segue e o balcão cobra na chegada
+            return null; // cadastro do paciente ou categoria fora de uso: a marcação segue e o balcão cobra na chegada
         }
 
         var referente = Referente(a, preco, await NomeDoProfissionalAsync(dados, a.ProfissionalId, ct).ConfigureAwait(false));
         var novo = Titulo.Criar(NaturezaDoTitulo.Receber, a.PacienteId, referente, null, categoriaId, a.Data, [new ParcelaPlanejada(valor.Value, a.Data, a.Data)], null, null,
             OrigemDoTitulo.Atendimento, autor, agora, chave);
         dados.Adicionar(novo);
-        auditar("titulo.lancado", nameof(Titulo), novo.Id, $"Conta a receber prevista lançada na marcação: {referente}, {Dinheiro.Formatar(valor.Value)}", null);
+        auditar("titulo.lancado", nameof(Titulo), novo.Id, $"Conta a receber prevista lançada {quando}: {referente}, {Dinheiro.Formatar(valor.Value)}", null);
+        return novo;
     }
 
     internal static Task<PrecoDoParticular?> PrecoAsync(IDadosDoFinanceiro dados, Agendamento a, CancellationToken ct) => PrecoDoAgendamentoAsync(dados, a, ct);

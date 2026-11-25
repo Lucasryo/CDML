@@ -16,22 +16,24 @@ public sealed partial class ServicoDePacotes
     public const string OrigemDoAjuste = "Cancelamento do pacote";
     public const string ObservacaoDoRetido = "Retido no cancelamento do pacote";
 
-    private sealed record Montagem(PacoteDoPaciente Pacote, Titulo Titulo, List<Movimento> Baixas, ContaDoCancelamento Conta, List<Agendamento> ADesmarcar, string Paciente);
+    private sealed record Montagem(PacoteDoPaciente Pacote, Titulo Titulo, List<Movimento> Baixas, ContaDoCancelamento Conta, List<Agendamento> FicamSemPacote, string Paciente);
 
     public Task<Resultado<CancelamentoPrevisto>> PreverCancelamentoAsync(Guid pacoteId, CancellationToken ct = default) =>
         ExecutarAsync(PodeVerOCancelamento(), async () =>
         {
             var m = await MontarAsync(pacoteId, rastrear: false, ct).ConfigureAwait(false);
             var pagamentos = await PagamentosAsync(m.Baixas, ct).ConfigureAwait(false);
-            var desmarcar = new List<SessaoADesmarcar>();
-            foreach (var a in m.ADesmarcar)
+            var semPacote = new List<HorarioSemPacote>();
+            foreach (var a in m.FicamSemPacote)
             {
-                desmarcar.Add(new SessaoADesmarcar(a.Id, a.Data, a.Inicio, await ContaDoAgendamento.NomeDoProfissionalAsync(Dados, a.ProfissionalId, ct).ConfigureAwait(false)));
+                var preco = await ContaDoAgendamento.PrecoAsync(Dados, a, ct).ConfigureAwait(false);
+                semPacote.Add(new HorarioSemPacote(a.Id, a.Data, a.Inicio, await ContaDoAgendamento.NomeDoProfissionalAsync(Dados, a.ProfissionalId, ct).ConfigureAwait(false),
+                    await ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, preco, ct).ConfigureAwait(false)));
             }
 
             var p = m.Pacote;
             return new CancelamentoPrevisto(p.Id, m.Paciente, p.Nome, p.Sessoes, m.Conta.Usadas, p.Preco, m.Conta.PorSessao, m.Conta.Pago, m.Conta.Usado,
-                m.Conta.ADevolver, m.Conta.AindaDevido, pagamentos, desmarcar, p.CancelamentoPedido ? p.CancelamentoPedidoPorNome : null,
+                m.Conta.ADevolver, m.Conta.AindaDevido, pagamentos, semPacote, p.CancelamentoPedido ? p.CancelamentoPedidoPorNome : null,
                 p.CancelamentoPedido ? p.MotivoDoPedidoDeCancelamento : null);
         }, ct);
 
@@ -83,18 +85,24 @@ public sealed partial class ServicoDePacotes
                 }
             }
 
-            // 3. Os horários que o pacote cobriria saem da agenda (o pop-out avisou antes).
-            foreach (var a in m.ADesmarcar)
+            // 3. Decisão do dono (25/11/2026): cancelar o pacote NUNCA desmarca horário. Os horários que ele cobriria ficam na agenda e
+            //    passam a particular a receber: a conta prevista pelo preço da tabela (sem preço, o balcão pede na chegada). O pop-out avisou.
+            foreach (var a in m.FicamSemPacote)
             {
-                a.Cancelar(motivoDoEstorno, Autor, agora);
-                Auditar("agenda.cancelado", nameof(Agendamento), a.Id, $"Horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} desmarcado com o pacote cancelado", motivoDoEstorno);
+                await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, agora, Auditar, ct, "com o pacote cancelado").ConfigureAwait(false);
+                Auditar("agenda.sem-pacote", nameof(Agendamento), a.Id, $"Horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} ficou sem pacote ({p.Nome}): passa a ser cobrado à parte", motivoDoEstorno);
             }
 
             Auditar("pacote.cancelado", nameof(PacoteDoPaciente), p.Id,
                 $"Pacote cancelado: {p.Nome}. Pago {Moeda(conta.Pago)}, usado {Moeda(conta.Usado)} ({conta.Usadas} de {conta.Sessoes} sessões), devolvido {Moeda(devolver)} pelo estorno"
                 + (p.MotivoDoAjusteDaDevolucao is { } aj ? $" (a conta dava {Moeda(conta.ADevolver)}; ajuste: {aj})" : string.Empty)
                 + (conta.AindaDevido > 0 ? $"; continua devido {Moeda(conta.AindaDevido)}" : string.Empty)
-                + (m.ADesmarcar.Count > 0 ? $"; {Plural.Contagem(m.ADesmarcar.Count, "horário desmarcado", "horários desmarcados")}" : string.Empty),
+                + (m.FicamSemPacote.Count switch
+                {
+                    0 => string.Empty,
+                    1 => "; 1 horário fica sem pacote e passa a ser cobrado à parte",
+                    var n => $"; {n} horários ficam sem pacote e passam a ser cobrados à parte",
+                }),
                 p.MotivoDoCancelamento);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
@@ -177,13 +185,22 @@ public sealed partial class ServicoDePacotes
 
         // Os horários por acontecer que ESTE pacote cobriria (a regra única de cobertura), sem sessão baixada.
         var hoje = Hoje;
-        var abertos = await Dados.ListarAsync((rastrear ? Dados.Consultar<Agendamento>() : Dados.Ler<Agendamento>()).Where(a => a.PacienteId == p.PacienteId && a.ConvenioId == null
+        var abertos = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.PacienteId == p.PacienteId && a.ConvenioId == null
             && a.Data >= hoje && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado)).OrderBy(a => a.Data).ThenBy(a => a.Inicio), ct)
             .ConfigureAwait(false);
         var cobertura = await PacoteQueCobre.DosAtendimentosAsync(Dados, abertos, hoje, ct).ConfigureAwait(false);
-        var desmarcar = abertos.Where(a => cobertura.TryGetValue(a.Id, out var c) && c.PacoteId == p.Id && !c.SessaoJaBaixada).ToList();
+        var deste = abertos.Where(a => cobertura.TryGetValue(a.Id, out var c) && c.PacoteId == p.Id && !c.SessaoJaBaixada).ToList();
+
+        // O horário que outro pacote ativo do paciente cobre segue coberto por ele: não fica sem pacote.
+        var outros = await Dados.ListarAsync(Dados.Ler<PacoteDoPaciente>().Where(x => x.PacienteId == p.PacienteId && x.Id != p.Id && x.CanceladoEm == null), ct).ConfigureAwait(false);
+        var idsDosOutros = outros.Select(x => x.Id).ToList();
+        var usadasDosOutros = idsDosOutros.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<ConsumoDePacote>()
+            .Where(c => idsDosOutros.Contains(c.PacoteId) && c.DevolvidoEm == null).Select(c => c.PacoteId), ct).ConfigureAwait(false))
+            .GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+        var semPacote = deste.Where(a => !outros.Any(o => o.Cobre(a.Tipo, a.CodigoDoProcedimento)
+            && o.Situacao(a.Data > hoje ? a.Data : hoje, usadasDosOutros.GetValueOrDefault(o.Id)) == SituacaoDoPacote.Ativo)).ToList();
         var paciente = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == p.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false) ?? "Paciente";
-        return new Montagem(p, titulo, baixas, conta, desmarcar, paciente);
+        return new Montagem(p, titulo, baixas, conta, semPacote, paciente);
     }
 
     private async Task<IReadOnlyList<PagamentoDoPacote>> PagamentosAsync(IReadOnlyList<Movimento> baixas, CancellationToken ct)

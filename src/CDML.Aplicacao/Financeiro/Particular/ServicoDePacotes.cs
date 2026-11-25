@@ -50,15 +50,18 @@ public sealed record PacoteDoPacienteNaTela(Guid Id, string Nome, int Usadas, in
 /// <summary>Um pagamento do pacote que o cancelamento estorna (a conta, a forma, o valor e o dia em que entrou).</summary>
 public sealed record PagamentoDoPacote(DateOnly Data, decimal Valor, string Conta, string? Forma);
 
-/// <summary>Um horário marcado que o pacote cobriria e que o cancelamento desmarca.</summary>
-public sealed record SessaoADesmarcar(Guid AgendamentoId, DateOnly Data, TimeOnly Inicio, string Profissional);
+/// <summary>
+/// Um horário marcado que o pacote cobriria (decisão do dono, 25/11/2026: o cancelamento NUNCA desmarca): fica na agenda e passa a
+/// particular a receber, pelo preço da tabela (<paramref name="Preco"/>; nulo = sem preço, o balcão pede na chegada).
+/// </summary>
+public sealed record HorarioSemPacote(Guid AgendamentoId, DateOnly Data, TimeOnly Inicio, string Profissional, decimal? Preco);
 
 /// <summary>
 /// A conta do cancelamento antes de cancelar (dono, 25/11/2026): quanto foi pago, quanto foi usado, quanto volta, o que fica devido,
-/// os pagamentos que o estorno alcança e os horários que serão desmarcados.
+/// os pagamentos que o estorno alcança e os horários que ficam sem pacote (cobrados à parte).
 /// </summary>
 public sealed record CancelamentoPrevisto(Guid PacoteId, string Paciente, string Nome, int Sessoes, int Usadas, decimal Preco, decimal PorSessao, decimal Pago,
-    decimal Usado, decimal ADevolver, decimal AindaDevido, IReadOnlyList<PagamentoDoPacote> Pagamentos, IReadOnlyList<SessaoADesmarcar> ADesmarcar,
+    decimal Usado, decimal ADevolver, decimal AindaDevido, IReadOnlyList<PagamentoDoPacote> Pagamentos, IReadOnlyList<HorarioSemPacote> FicamSemPacote,
     string? PedidoPor, string? MotivoDoPedido)
 {
     public int NaoUsadas => Math.Max(0, Sessoes - Usadas);
@@ -113,7 +116,7 @@ public interface IServicoDePacotes
     /// <summary>
     /// Cancela com a devolução, num salvamento só: estorna os pagamentos até o valor a devolver (o que sobra do último volta a ser
     /// recebido na mesma conta), a conta a receber desce ao que foi retido mais o usado ainda devido, os horários marcados que o
-    /// pacote cobriria são desmarcados, e tudo vai à trilha. Só quem tem a permissão de estornar.
+    /// pacote cobriria ficam na agenda como particular a receber (conta prevista pela tabela), e tudo vai à trilha. Só quem tem a permissão de estornar.
     /// </summary>
     Task<Resultado> CancelarComDevolucaoAsync(CancelamentoDoPacote cancelamento, CancellationToken ct = default);
 

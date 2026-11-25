@@ -282,12 +282,16 @@ public class PacotesNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Cancelar_o_pacote_pago_devolve_pelo_estorno_o_nao_usado_com_multa_e_motivo_e_desmarca_os_horarios()
+    public async Task Cancelar_o_pacote_pago_devolve_pelo_estorno_o_nao_usado_com_multa_e_motivo_e_os_horarios_ficam_a_receber_pela_tabela()
     {
         // Dono, 25/11/2026: devolve as sessões não usadas × o preço por sessão; a pessoa pode devolver menos, com motivo (a multa).
         var (a, prof, paciente) = await MontarAsync();
         await using var _a = a;
+        (await a.Servico<IServicoDaTabelaDoParticular>().IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório", 280m,
+            new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
         var (pacote, futuros) = await VenderEUsarQuatroAsync(a, prof, paciente, parcelas: 1);
+        var chaves = futuros.Select(ServicoDoBalcao.ChaveDoAtendimento).ToList();
+        (await a.Banco().Set<Titulo>().CountAsync(t => chaves.Contains(t.ChaveDeOrigem!) && t.CanceladoEm == null)).Should().Be(0, "cobertos pelo pacote, não têm conta");
         var pacotes = a.Servico<IServicoDePacotes>();
 
         // A recepção só pede (como no cancelamento da consulta paga); quem estorna faz.
@@ -300,7 +304,7 @@ public class PacotesNoBancoTests
 
         var previsto = (await pacotes.PreverCancelamentoAsync(pacote)).Valor!;
         (previsto.Pago, previsto.Usado, previsto.ADevolver, previsto.AindaDevido, previsto.PorSessao, previsto.NaoUsadas).Should().Be((1000m, 400m, 600m, 0m, 100m, 6));
-        previsto.ADesmarcar.Select(x => x.AgendamentoId).Should().Equal(futuros);
+        previsto.FicamSemPacote.Select(x => (x.AgendamentoId, x.Preco)).Should().Equal((futuros[0], (decimal?)280m), (futuros[1], (decimal?)280m));
         previsto.Pagamentos.Should().ContainSingle().Which.Valor.Should().Be(1000m);
         previsto.MotivoDoPedido.Should().Be("Paciente mudou de cidade");
 
@@ -322,9 +326,15 @@ public class PacotesNoBancoTests
         var titulo = await banco.Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.Id == p.TituloId);
         (titulo.Parcelas.Sum(x => x.Valor), titulo.Parcelas.Sum(x => x.Saldo)).Should().Be((500m, 0m), "a conta a receber fica no retido, quitada");
         (await banco.Set<AjusteDeValorDoTitulo>().Where(x => x.TituloId == titulo.Id).Select(x => x.Valor).SingleAsync()).Should().Be(-500m);
-        (await banco.Set<Agendamento>().Where(x => futuros.Contains(x.Id)).Select(x => x.Situacao).ToListAsync()).Should().OnlyContain(s => s == SituacaoDoAgendamento.Cancelado);
+        // Decisão do dono (25/11/2026): cancelar o pacote NUNCA desmarca; os horários ficam e passam a particular a receber pela tabela.
+        (await banco.Set<Agendamento>().Where(x => futuros.Contains(x.Id)).Select(x => x.Situacao).ToListAsync()).Should().OnlyContain(s => s == SituacaoDoAgendamento.Agendado);
+        var previstas = await banco.Set<Titulo>().Include(t => t.Parcelas).Where(t => chaves.Contains(t.ChaveDeOrigem!) && t.CanceladoEm == null).ToListAsync();
+        previstas.Select(t => (t.Parcelas.Sum(x => x.Valor), t.Parcelas.Sum(x => x.Saldo))).Should().Equal((280m, 280m), (280m, 280m));
+        (await banco.Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "agenda.sem-pacote")).Should().Be(2);
+        var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(futuros[0]))!;
+        (cobranca.Pacote, cobranca.ValorSugerido).Should().Be((null, 280m), "no dia, a recepção cobra como qualquer particular");
         (await banco.Set<RegistroDeAuditoria>().Where(r => r.Acao == "pacote.cancelado").Select(r => r.Resumo).SingleAsync())
-            .Should().Be("Pacote cancelado: Fisioterapia fictícia · 10 sessões. Pago R$ 1.000,00, usado R$ 400,00 (4 de 10 sessões), devolvido R$ 500,00 pelo estorno (a conta dava R$ 600,00; ajuste: Multa de 10% do contrato); 2 horários desmarcados");
+            .Should().Be("Pacote cancelado: Fisioterapia fictícia · 10 sessões. Pago R$ 1.000,00, usado R$ 400,00 (4 de 10 sessões), devolvido R$ 500,00 pelo estorno (a conta dava R$ 600,00; ajuste: Multa de 10% do contrato); 2 horários ficam sem pacote e passam a ser cobrados à parte");
 
         var comprovante = (await pacotes.ComprovanteDaDevolucaoAsync(pacote))!;
         (comprovante.Pago, comprovante.Usado, comprovante.Devolvido, comprovante.Usadas, comprovante.DevolvidoPorExtenso).Should().Be((1000m, 400m, 500m, 4, "quinhentos reais"));

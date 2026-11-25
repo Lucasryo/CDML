@@ -60,13 +60,18 @@
                             <p class="t-12 suave">Do mais recente para o mais antigo, na mesma conta e forma. O que sobra do último fica recebido.</p>
                         </section>
                     }
-                    @if (c.ADesmarcar.Count > 0)
+                    @if (c.FicamSemPacote.Count > 0)
                     {
-                        <Aviso Tipo="atencao" data-horarios-a-desmarcar>
-                            <strong>@($"{Formato.Quantos(c.ADesmarcar.Count, "horário marcado sai", "horários marcados saem")} da agenda:")</strong>
+                        @* Decisão do dono (25/11/2026): cancelar não desmarca; os horários ficam e passam a particular a receber. *@
+                        <Aviso Tipo="atencao" data-horarios-sem-pacote>
+                            <strong>@(c.FicamSemPacote.Count == 1 ? "1 horário fica sem pacote e passa a ser cobrado à parte:" : $"{c.FicamSemPacote.Count} horários ficam sem pacote e passam a ser cobrados à parte:")</strong>
                             <ul class="lista-simples">
-                                @foreach (var h in c.ADesmarcar) {<li class="num">@($"{Formato.Data(h.Data)} às {h.Inicio:HH\\:mm} com {h.Profissional}")</li>}
+                                @foreach (var h in c.FicamSemPacote)
+                                {
+                                    <li class="num">@($"{Formato.Data(h.Data)} às {h.Inicio:HH\\:mm} com {h.Profissional} · {(h.Preco is { } preco ? Formato.Dinheiro(preco) : "sem preço na tabela")}")</li>
+                                }
                             </ul>
+                            <p class="t-12">Continuam na agenda; a recepção recebe no dia, como qualquer particular.</p>
                         </Aviso>
                     }
                 </div>
