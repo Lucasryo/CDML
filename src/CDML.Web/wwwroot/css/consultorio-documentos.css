@@ -105,13 +105,19 @@
 .auditoria-tabela tbody tr:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
 /* O texto da ação quebra (a linha não estica a tabela para o lado). */
 .auditoria-tabela .auditoria-tabela__texto { white-space: normal; min-width: var(--larg-240); }
-.auditoria-detalhe { margin: 0; }
+/* O detalhe: rótulo e valor lado a lado, o valor junto do rótulo (alinhado à esquerda, quebra em texto longo). */
+.auditoria-detalhe.dados { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--esp-8) var(--esp-24); margin: 0; }
+.auditoria-detalhe.dados > dd { margin: 0; text-align: left; overflow-wrap: anywhere; }
 /* O antes → depois: dois blocos lado a lado, a seta no meio; o "depois" em destaque. */
 .auditoria-troca { display: flex; align-items: center; gap: var(--esp-16); margin-top: var(--esp-24); padding: var(--esp-16);
   border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
 .auditoria-troca > .pilha { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 /* A folha A4: a tabela na largura útil (no papel a página tem menos de 1024 px: a regra do celular não vale aqui). */
 .auditoria-folha.declaracao { gap: var(--esp-16); }
+/* Na folha, a palavra não se parte no meio (nome, área); só o texto da ação quebra onde precisar. */
+.auditoria-folha.declaracao .auditoria-folha__tabela :is(th, td) { overflow-wrap: normal; vertical-align: top; }
+.auditoria-folha.declaracao .auditoria-folha__tabela td:nth-child(3) { white-space: nowrap; }
+.auditoria-folha.declaracao .auditoria-folha__tabela td:nth-child(4) { overflow-wrap: anywhere; }
 @media print {
   .auditoria-folha.declaracao .auditoria-folha__tabela { display: table !important; max-width: none; overflow: visible; }
 }

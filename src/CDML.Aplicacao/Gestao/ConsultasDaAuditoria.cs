@@ -122,10 +122,12 @@ public sealed class ConsultasDaAuditoria(IDadosDoFinanceiro dados, IUsuarioAtual
                 var agendamentos = Dados.Ler<Agendamento>().Where(x => x.PacienteId == pacienteId).Select(x => (Guid?)x.Id);
                 var atendimentos = Dados.Ler<AtendimentoClinico>().Where(x => x.PacienteId == pacienteId).Select(x => (Guid?)x.Id);
                 var carteirinhas = Dados.Ler<CarteirinhaDoPaciente>().Where(x => x.PacienteId == pacienteId).Select(x => (Guid?)x.Id);
+                var pacotes = Dados.Ler<PacoteDoPaciente>().Where(x => x.PacienteId == pacienteId).Select(x => (Guid?)x.Id);
                 q = q.Where(r => r.EntidadeId == pacienteId
                     || (r.Entidade == nameof(Agendamento) && agendamentos.Contains(r.EntidadeId))
                     || (r.Entidade == nameof(AtendimentoClinico) && atendimentos.Contains(r.EntidadeId))
-                    || (r.Entidade == nameof(CarteirinhaDoPaciente) && carteirinhas.Contains(r.EntidadeId)));
+                    || (r.Entidade == nameof(CarteirinhaDoPaciente) && carteirinhas.Contains(r.EntidadeId))
+                    || (r.Entidade == nameof(PacoteDoPaciente) && pacotes.Contains(r.EntidadeId)));
             }
 
             if (padrao is not null)
@@ -224,6 +226,13 @@ public sealed class ConsultasDaAuditoria(IDadosDoFinanceiro dados, IUsuarioAtual
         if (carteirinhas.Length > 0)
         {
             foreach (var x in await Dados.ListarAsync(Dados.Ler<CarteirinhaDoPaciente>().Where(a => carteirinhas.Contains(a.Id)).Select(a => new { a.Id, a.PacienteId }), ct).ConfigureAwait(false))
+                pacienteDe[x.Id] = x.PacienteId;
+        }
+
+        var pacotes = Ids(nameof(PacoteDoPaciente));
+        if (pacotes.Length > 0)
+        {
+            foreach (var x in await Dados.ListarAsync(Dados.Ler<PacoteDoPaciente>().Where(a => pacotes.Contains(a.Id)).Select(a => new { a.Id, a.PacienteId }), ct).ConfigureAwait(false))
                 pacienteDe[x.Id] = x.PacienteId;
         }
 
