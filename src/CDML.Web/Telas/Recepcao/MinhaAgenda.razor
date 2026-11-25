@@ -21,7 +21,15 @@
    da sala de espera mostra o primeiro nome e a sala); o resto fica com a recepção. *@
 
 <PageTitle>Minha agenda · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Minha agenda" Serve="Os seus pacientes do dia e da semana, e quem já chegou à recepção. Chame quem chegou: o painel da sala de espera mostra o primeiro nome e a sala." />
+<CabecalhoDaPagina Titulo="Minha agenda" Serve="Os seus pacientes do dia e da semana, e quem já chegou à recepção. Chame quem chegou: o painel da sala de espera mostra o primeiro nome e a sala.">
+    <Acoes>
+        @* Dono, 25/11/2026: a agenda em folha A4 (o dia ou a semana, conforme a aba; "todos" só no dia, um profissional por página). *@
+        @if (LinkDeImprimir() is { } imprimir)
+        {
+            <Botao Tipo="texto" Icone="arquivo" Href="@imprimir" data-acao="imprimir-agenda">Imprimir agenda</Botao>
+        }
+    </Acoes>
+</CabecalhoDaPagina>
 <CDML.Web.Telas.Consultorio.ProfissionalEmVistaSeletor Id="ma" OnMudou="CarregarAsync" />
 
 @switch (_leitura.Estado)
@@ -117,6 +125,14 @@
     private bool LeEvolucoes => Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerProntuario)
         || Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerEImprimirEvolucoes);
     private string _aba = "hoje";
+
+    /// <summary>A agenda impressa da aba: o dia de hoje ou a semana (de segunda a domingo) do profissional em vista.</summary>
+    private string? LinkDeImprimir()
+    {
+        if (_leitura.Dado is not { Ligado: true } m || (m.Todos && _aba == "semana")) return null;
+        var dia = m.Hoje.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        return $"recepcao/agenda/imprimir?de=minha-agenda&dia={dia}{(_aba == "semana" ? "&semana=1" : string.Empty)}{(m.ProfissionalId is { } p ? $"&profissional={p}" : string.Empty)}";
+    }
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 

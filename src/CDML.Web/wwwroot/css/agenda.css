@@ -254,3 +254,28 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { color: 
 .horarios-livres { margin-bottom: var(--esp-16); }
 .horarios-livres__lista { margin: 0; padding: 0; list-style: none; }
 .horarios-livres__lista .campo-escolha__opcao { text-decoration: none; color: var(--cor-texto); }
+
+/* ── A agenda impressa (dono, 25/11/2026): a folha A4 de documento (impressao-a4.css) com uma tabela por dia ────────────── */
+.folha-agenda.declaracao { gap: var(--esp-16); }
+.folha-agenda.declaracao .folha-agenda__dia { align-self: stretch; width: 100%; break-inside: avoid; }
+/* Linha de papel, não de tela: a altura do texto (a da tabela da tela é a de toque). */
+.folha-agenda.declaracao .folha-agenda__dia :is(th, td) { height: auto; }
+.folha-agenda.declaracao .folha-agenda__dia td.num { text-align: left; }
+.folha-agenda.declaracao .folha-agenda__dia + .folha-agenda__dia { margin-top: var(--esp-8); }
+/* O cabeçalho do dia: repete no alto da página quando o dia continua na página seguinte (thead). */
+.folha-agenda.declaracao .folha-agenda__dia thead { display: table-header-group; }
+.folha-agenda.declaracao .folha-agenda__cab-dia th { padding-top: var(--esp-8); color: var(--cor-texto); font-weight: var(--peso-forte);
+  font-size: var(--texto-14); line-height: var(--linha-14); border-bottom: var(--traco-1) solid var(--cor-texto); }
+.folha-agenda.declaracao .folha-agenda__dia :is(th, td) { vertical-align: top; }
+.folha-agenda.declaracao .folha-agenda__dia td:first-child { width: var(--larg-48); }
+.folha-agenda.declaracao .folha-agenda__paciente { font-weight: var(--peso-medio); color: var(--cor-texto); }
+/* O livre: uma linha discreta, com espaço e o fio tracejado para a recepção anotar o encaixe à mão. */
+.folha-agenda.declaracao .folha-agenda__livre td { height: var(--controle-32); color: var(--cor-texto-suave);
+  border-bottom-style: dashed; }
+.folha-agenda.declaracao .folha-agenda__fechado td { color: var(--cor-texto-suave); }
+.folha-agenda.declaracao tr { break-inside: avoid; }
+/* No papel a página tem menos de 1024 px: a regra do celular (toda tabela solta vira bloco que rola de lado, celular.css) não
+   vale para a folha; a tabela do dia ocupa a largura útil inteira. */
+@media print {
+  .folha-agenda.declaracao .folha-agenda__dia { display: table !important; max-width: none; overflow: visible; }
+}

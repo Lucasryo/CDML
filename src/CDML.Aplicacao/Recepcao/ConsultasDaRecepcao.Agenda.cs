@@ -18,10 +18,16 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
     public Task<GradeDaAgenda> GradeDoDiaAsync(DateOnly data, Guid? profissionalId = null, string? especialidade = null, CancellationToken ct = default) =>
         GradeDoDiaAsync(data, new FiltroDaAgenda { Profissionais = profissionalId is { } p ? [p] : [], Especialidade = especialidade }, ct);
 
-    public async Task<GradeDaAgenda> GradeDoDiaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct = default)
+    public Task<GradeDaAgenda> GradeDoDiaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         ArgumentNullException.ThrowIfNull(filtro);
+        return MontarDiaAsync(data, filtro, ct);
+    }
+
+    /// <summary>A grade do dia, sem conferir a permissão (quem chama confere: a grade da tela e a agenda impressa).</summary>
+    private async Task<GradeDaAgenda> MontarDiaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct)
+    {
         var todos = await ProfissionaisAtivosAsync(ct).ConfigureAwait(false);
         var profissionais = todos.Where(p => filtro.AceitaProfissional(p.ProfissionalId, p.Especialidade)).ToList();
         var ids = profissionais.Select(p => p.ProfissionalId).ToList();
@@ -43,10 +49,16 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
     public Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct = default) =>
         GradeDaSemanaAsync(profissionalId, inicio, FiltroDaAgenda.Nenhum, ct);
 
-    public async Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, FiltroDaAgenda filtro, CancellationToken ct = default)
+    public Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, FiltroDaAgenda filtro, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         ArgumentNullException.ThrowIfNull(filtro);
+        return MontarSemanaAsync(profissionalId, inicio, filtro, ct);
+    }
+
+    /// <summary>A grade da semana, sem conferir a permissão (quem chama confere).</summary>
+    private async Task<GradeDaAgenda?> MontarSemanaAsync(Guid profissionalId, DateOnly inicio, FiltroDaAgenda filtro, CancellationToken ct)
+    {
         var todos = await ProfissionaisAtivosAsync(ct).ConfigureAwait(false);
         if (todos.FirstOrDefault(p => p.ProfissionalId == profissionalId) is not { } p)
         {
