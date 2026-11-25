@@ -51,11 +51,13 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         s.Passo("registrar a chegada (sem cobrança)");
         await detalhe.Locator("[data-acao=chegada]").ClickAsync();
         await s.EsperarAsync();
+        await FecharAsync(p);
         await Ajuda.AbaAsync(p.Locator("#aba-na-clinica"));
         await Expect(p.Locator("main tbody tr").Filter(new() { HasText = nome })).ToHaveCountAsync(1, new() { Timeout = 15_000 });
         await s.ConferirAsync("depois da chegada coberta pelo pacote");
 
         s.Passo("Agenda › Agendar a próxima: coberta pelo pacote, oferece \"Marcar as próximas sessões\"");
+        await FecharAsync(p);
         await Menu.IrAsync(s, "Recepção", "Agenda");
         await Ajuda.SairDoFeriadoNaAgendaAsync(p);
         await p.Locator("[data-acao=agendar]").First.ClickAsync();
@@ -114,7 +116,8 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await Expect(linha).ToContainTextAsync(Restam);
 
         s.Passo("o sino avisa: \"Pacote de … restam N sessões\"");
-        await p.Locator(".central__sino").First.ClickAsync();
+        // O sino de avisos (data-sino); o do chat também tem a classe central__sino (CI v73).
+        await p.Locator("[data-sino]").First.ClickAsync();
         var central = p.Locator("#central-avisos");
         await Expect(central).ToBeVisibleAsync();
         await Expect(central).ToContainTextAsync($"Pacote de {nome}", new() { Timeout = 15_000 });
@@ -122,6 +125,7 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await Expect(central).ToBeHiddenAsync();
 
         s.Passo("o cartão da agenda traz o pacote, em atenção");
+        await FecharAsync(p);
         await Menu.IrAsync(s, "Recepção", "Agenda");
         var cartao = p.Locator("main [data-agendamento]").Filter(new() { HasText = nome }).First;
         await Expect(cartao).ToBeAttachedAsync(new() { Timeout = 15_000 });
@@ -134,6 +138,7 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         }
 
         s.Passo("a chegada: coberta pelo pacote, sem cobrança");
+        await FecharAsync(p);
         await Menu.IrAsync(s, "Recepção", "Recepção do dia");
         await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
         await p.Locator("main tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
@@ -145,6 +150,7 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await s.ConferirAsync("depois da chegada do pacote acabando");
 
         s.Passo("a ficha › aba Pacotes: o saldo e o aviso de acabando");
+        await FecharAsync(p);
         await Menu.IrAsync(s, "Recepção", "Pacientes");
         await p.Locator("#pa-busca").FillAsync(nome);
         await p.Locator("main tbody tr[data-linha]").Filter(new() { HasText = nome }).First.ClickAsync();
@@ -159,6 +165,24 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await Expect(pacotes.Locator("[data-pacote-acabando]").First).ToBeVisibleAsync();
         await s.ConferirAsync("ficha, aba Pacotes");
     });
+
+    /// <summary>
+    /// Fecha o que ficou aberto (o check-in que volta depois da venda, o detalhe grande depois da chegada, um pop-out) antes de usar
+    /// o menu ou trocar de aba: o véu deles segura o clique (CI v73: "waiting for element to be visible, enabled and stable").
+    /// </summary>
+    private static async Task FecharAsync(IPage p)
+    {
+        const string Abertos = "[data-detalhe-grande]:visible, [role=dialog]:visible, .sobreposto:visible";
+        for (var i = 0; i < 4 && await p.Locator(Abertos).CountAsync() > 0; i++)
+        {
+            var fechar = p.Locator("[data-detalhe-grande] [aria-label=Fechar]:visible, [role=dialog] [aria-label=Fechar]:visible, .sobreposto [aria-label=Fechar]:not(.veu):visible").Last;
+            if (await fechar.CountAsync() > 0) await fechar.ClickAsync(new() { Timeout = 5_000 });
+            else await p.Keyboard.PressAsync("Escape");
+            await p.WaitForTimeoutAsync(400);
+        }
+
+        await Expect(p.Locator(Abertos)).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+    }
 
     /// <summary>O "ver como" da prévia fica no servidor, por usuário: o robô anterior pode ter deixado outro perfil. Fixa o Master.</summary>
     private static async Task MasterAsync(Sessao s)
