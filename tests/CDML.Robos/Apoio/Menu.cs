@@ -1,14 +1,14 @@
-using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 
 namespace CDML.Robos.Apoio;
 
-/// <summary>O item pedido não está no menu do perfil (ou está só como fase 2). A mensagem diz o que o menu tem.</summary>
+/// <summary>O item pedido não está no menu do perfil. A mensagem diz o que o menu tem.</summary>
 public sealed class ItemForaDoMenuException(string mensagem) : PlaywrightException(mensagem);
 
 /// <summary>
-/// Chegar a uma tela PELO MENU, como a pessoa: a seção na barra lateral (abre a gaveta) e o item; com a barra recolhida, abre e
-/// recolhe de volta. Uma regra para os robôs e para a captura (tools/capturar-pelo-menu.sh).
+/// Chegar a uma tela PELO MENU, como a pessoa, na navegação por setor (dono, 25/11/2026): o setor no trilho (no celular, na barra
+/// flutuante ou na gaveta "Setores") e a função na barra do setor (em "Mais", se não coube). Uma regra para os robôs e para a
+/// captura (tools/capturar-pelo-menu.sh).
 /// </summary>
 public static class Menu
 {
@@ -17,166 +17,150 @@ public static class Menu
     {
         ArgumentNullException.ThrowIfNull(s);
         s.Passo($"menu {modulo} › {item}");
-        await s.Pagina.Locator("[data-menu-do-sistema] .nav__secao[data-secao]").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }); // em 390 o menu mora na gaveta fechada
         await ClicarAsync(s.Pagina, $"{modulo} > {item}");
         await s.EsperarAsync();
     }
 
     /// <summary>
-    /// "Módulo &gt; Item" como uma pessoa, na sidebar única (rumo v7): o grupo do módulo, aberto se estiver fechado, e o item
-    /// dentro dele. Com a sidebar recolhida (1024 nasce assim), abre pelo botão do pé, clica e recolhe de novo, para a captura
-    /// sair como a pessoa vê.
+    /// Os nomes de antes da navegação por setor continuam valendo nos roteiros: o Particular entrou na Recepção, Cadastros virou
+    /// Configuração, os dois caixas viraram um "Caixa", e Usuários e acessos foi para a Gestão.
     /// </summary>
+    public static (string Setor, string? Funcao) Traduzir(string setor, string? funcao)
+    {
+        var f = funcao switch
+        {
+            "Caixa do balcão" or "Caixa do dia" => "Caixa",
+            _ => funcao,
+        };
+        var s = setor switch
+        {
+            "Particular" => "Recepção",
+            "Cadastros" => f == "Usuários e acessos" ? "Gestão" : "Configuração",
+            "Configuração" when f == "Usuários e acessos" => "Gestão",
+            _ => setor,
+        };
+        return (s, f);
+    }
+
+    /// <summary>"Setor &gt; Função" (ou só "Setor") como uma pessoa. Devolve o endereço aberto.</summary>
     public static async Task<string> ClicarAsync(IPage pagina, string caminho)
     {
+        ArgumentNullException.ThrowIfNull(pagina);
         var partes = caminho.Split('>', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (partes.Length is < 1 or > 2)
         {
-            throw new ItemForaDoMenuException($"caminho inválido: use \"Módulo > Item\" (veio \"{caminho}\")");
+            throw new ItemForaDoMenuException($"caminho inválido: use \"Setor > Função\" (veio \"{caminho}\")");
         }
 
-        // Abaixo de 1024 o menu é a gaveta (botão "Menu" da barra do topo): abre a gaveta e escolhe dentro dela, como a pessoa
-        // faz no celular e no tablet (dossiê onda 4: a captura pelo menu falhava em 390, 428 e 768).
-        var abrirGaveta = pagina.Locator("[data-acao=abrir-gaveta]");
-        var naGaveta = await abrirGaveta.CountAsync() > 0 && await abrirGaveta.First.IsVisibleAsync();
-        if (naGaveta)
-        {
-            if (await pagina.Locator("[data-menu-do-sistema][data-gaveta=\"aberta\"]").CountAsync() == 0)
-            {
-                await abrirGaveta.First.ClickAsync();
-                await pagina.Locator("[data-menu-do-sistema][data-gaveta=\"aberta\"]").WaitForAsync(new() { Timeout = 15_000 });
-                await pagina.WaitForTimeoutAsync(250);   // a gaveta entra em 200 ms
-            }
-        }
-
-        var recolhido = !naGaveta && await ProntoNoComputadorAsync(pagina);
-
-        await EscolherAsync(pagina, partes);
-        if (recolhido)
-        {
-            await pagina.Locator("#botao-do-menu").ClickAsync();
-            await pagina.Locator("#botao-do-menu[aria-expanded=\"false\"]").WaitForAsync(new() { Timeout = 15_000 });
-        }
-
+        var (setor, funcao) = Traduzir(partes[0], partes.Length == 2 ? partes[1] : null);
+        await pagina.Locator("[data-menu-do-sistema] [data-setor]").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 30_000 });
+        await IrAoSetorAsync(pagina, setor);
+        if (funcao is not null) await EscolherFuncaoAsync(pagina, setor, funcao);
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
         return new Uri(pagina.Url).PathAndQuery;
     }
 
-    /// <summary>Do computador (1024 para cima): espera o estado do menu assentar e abre o menu recolhido.</summary>
-    private static async Task<bool> ProntoNoComputadorAsync(IPage pagina)
+    private static async Task<bool> NoCelularAsync(IPage pagina)
     {
-        // Até o primeiro OnAfterRender do circuito, abaixo de 1152 px e sem escolha gravada, o servidor desenha o menu "aberto"
-        // (aria-expanded=true) enquanto o CSS já mostra o trilho de 80 px: o estado e a tela discordam. Espera concordarem
-        // (defeito D7 em Shared/CDML/v11/defeitos.md; achado na captura da recepção em 1024).
-        await pagina.WaitForFunctionAsync(
-            """
-            () => {
-              const app = document.querySelector('.app'), nav = document.querySelector('[data-menu-do-sistema]');
-              if (!app || !nav) return false;
-              return app.classList.contains('app--recolhida') === (nav.getBoundingClientRect().width < 160);
-            }
-            """, null, new() { Timeout = 30_000 });
-        var botao = pagina.Locator("#botao-do-menu");
-        var recolhido = await pagina.Locator(".app--recolhida").CountAsync() > 0;
-        if (recolhido)
-        {
-            await botao.ClickAsync();
-            await pagina.Locator("#botao-do-menu[aria-expanded=\"true\"]").WaitForAsync(new() { Timeout = 15_000 });
-        }
-
-        return recolhido;
+        var setores = pagina.Locator("[data-acao=setores]");
+        return await setores.CountAsync() > 0 && await setores.First.IsVisibleAsync();
     }
 
-    /// <summary>Com o menu à vista (aberto no computador ou a gaveta no celular): escolhe o módulo e o item e clica.</summary>
-    private static async Task EscolherAsync(IPage pagina, string[] partes)
+    /// <summary>O setor da tela aberta, pelo nome na barra do setor.</summary>
+    private static async Task<string> SetorAtualAsync(IPage pagina) =>
+        (await pagina.Locator("[data-setor-atual]").First.TextContentAsync() ?? string.Empty).Trim();
+
+    private static async Task IrAoSetorAsync(IPage pagina, string setor)
     {
-        var secoes = pagina.Locator("[data-menu-do-sistema] .nav__secao[data-secao]");
-        var modulos = new List<string>();
-        for (var i = 0; i < await secoes.CountAsync(); i++)
+        var existentes = await pagina.Locator("[data-menu-do-sistema] [data-setor]").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-setor'))");
+        if (!existentes.Contains(setor))
         {
-            modulos.Add(await secoes.Nth(i).GetAttributeAsync("data-secao") ?? "");
+            throw new ItemForaDoMenuException($"o setor \"{setor}\" não está no menu. Setores no menu: {string.Join(", ", existentes)}");
         }
 
-        if (!modulos.Contains(partes[0]))
-        {
-            throw new ItemForaDoMenuException($"o módulo \"{partes[0]}\" não está no menu. Módulos no menu: {string.Join(", ", modulos)}");
-        }
+        if (await SetorAtualAsync(pagina) == setor) return;
 
-        var secao = pagina.Locator($"[data-menu-do-sistema] .nav__secao[data-secao=\"{partes[0]}\"]");
-        var cabecalho = secao.Locator(".nav__secao-cab").First;
-        var solto = await secao.Locator(".nav__secao-cab--solto").CountAsync() > 0;
         ILocator alvo;
-        if (partes.Length == 1)
+        if (await NoCelularAsync(pagina))
         {
-            alvo = cabecalho;
-        }
-        else if (solto)
-        {
-            // Seção de itens soltos (cada item é um link no próprio cabeçalho, como em Cadastros): o link é o do item pedido.
-            var soltos = secao.Locator($".nav__secao-cab--solto[data-solto=\"{partes[1]}\"]");
-            if (await soltos.CountAsync() == 0 && await secao.Locator(".nav__secao-cab--solto").CountAsync() > 1)
+            var naBarra = pagina.Locator($".barra-app [data-setor=\"{setor}\"]");
+            if (await naBarra.CountAsync() > 0)
             {
-                var itens = new List<string>();
-                var todos = secao.Locator(".nav__secao-cab--solto");
-                for (var i = 0; i < await todos.CountAsync(); i++)
-                {
-                    itens.Add(await todos.Nth(i).GetAttributeAsync("data-solto") ?? "");
-                }
-
-                throw new ItemForaDoMenuException($"\"{partes[1]}\" não está no menu de {partes[0]}. Itens no menu: {string.Join(", ", itens)}");
+                alvo = naBarra.First;
             }
-
-            // Grupo de um item só vira item solto: o cabeçalho já é o link do item.
-            alvo = await soltos.CountAsync() > 0 ? soltos.First : cabecalho;
+            else
+            {
+                await pagina.Locator("[data-acao=setores]").ClickAsync();
+                alvo = pagina.Locator($"[data-gaveta-setores] [data-setor=\"{setor}\"]").First;
+                await alvo.WaitForAsync(new() { Timeout = 15_000 });
+            }
         }
         else
         {
-            if (await cabecalho.GetAttributeAsync("aria-expanded") == "false")
-            {
-                await cabecalho.ClickAsync();
-                await secao.Locator(".nav__gaveta[data-aberta=\"true\"]").WaitForAsync(new() { Timeout = 15_000 });
-            }
-
-            var gaveta = secao.Locator(".nav__gaveta");
-            var itens = (await gaveta.Locator(".nav__item > span:first-child").AllTextContentsAsync())
-                .Select(i => i.Trim()).Where(i => i.Length > 0).ToList();
-            var item = gaveta.Locator("a.nav__item").Filter(new() { Has = pagina.Locator("span", new() { HasTextRegex = new($"^{Regex.Escape(partes[1])}$") }) });
-            if (await item.CountAsync() == 0)
-            {
-                var desabilitado = await gaveta.Locator("[data-fase2]").Filter(new() { HasText = partes[1] }).CountAsync() > 0;
-                throw new ItemForaDoMenuException(desabilitado
-                    ? $"\"{partes[1]}\" está no menu de {partes[0]} só como fase 2 (desabilitado, sem link)"
-                    : $"\"{partes[1]}\" não está no menu de {partes[0]}. Itens no menu: {string.Join(", ", itens)}");
-            }
-
-            alvo = item.First;
-            await alvo.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+            alvo = pagina.Locator($"[data-menu-do-sistema] a[data-setor=\"{setor}\"]").First;
         }
 
         await alvo.ClickAsync();
-        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await pagina.WaitForFunctionAsync(
+            "s => (document.querySelector('[data-setor-atual]')?.textContent || '').trim() === s", setor, new() { Timeout = 30_000 });
     }
 
+    private static async Task EscolherFuncaoAsync(IPage pagina, string setor, string funcao) =>
+        await (await FuncaoAsync(pagina, setor, funcao)).ClickAsync();
+
+    /// <summary>
+    /// A função do setor à vista, sem clicar (a captura do treinamento destaca antes de agir): leva ao setor, se preciso, e abre
+    /// o "Mais" quando a função não coube na barra. Aceita os nomes de antes (Traduzir).
+    /// </summary>
+    public static async Task<ILocator> FuncaoAsync(IPage pagina, string setor, string? funcao)
+    {
+        ArgumentNullException.ThrowIfNull(pagina);
+        (setor, funcao) = Traduzir(setor, funcao);
+        await pagina.Locator("[data-menu-do-sistema] [data-setor]").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 30_000 });
+        if (funcao is null)
+        {
+            var noTrilho = pagina.Locator($"[data-menu-do-sistema] a[data-setor=\"{setor}\"]");
+            if (await noTrilho.CountAsync() == 0) throw new ItemForaDoMenuException($"o setor \"{setor}\" não está no menu deste perfil");
+            return await NoCelularAsync(pagina) ? pagina.Locator("[data-acao=setores]") : noTrilho.First;
+        }
+
+        await IrAoSetorAsync(pagina, setor);
+        var lista = pagina.Locator(".funcoes__lista");
+        var rotulos = await lista.Locator("[data-funcao]").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-funcao'))");
+        if (!rotulos.Contains(funcao) && funcao == "Recados" && rotulos.Contains("Pedidos para você")) funcao = "Pedidos para você";   // com o chat da equipe
+        if (!rotulos.Contains(funcao))
+        {
+            throw new ItemForaDoMenuException($"\"{funcao}\" não está no menu de {setor}. Funções no menu: {string.Join(", ", rotulos)}");
+        }
+
+        var celular = await NoCelularAsync(pagina);
+        if (!celular)
+        {
+            // No computador, o navegador mede o que cabe na barra (cdml.funcoes) antes de a pílula ter lugar certo.
+            await pagina.Locator("[data-funcoes][data-medido]").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 });
+        }
+
+        var pilula = lista.Locator($"[data-funcao=\"{funcao}\"]").First;
+        if (celular || await pilula.IsVisibleAsync()) return pilula;
+
+        await pagina.Locator("[data-acao=mais-funcoes]").ClickAsync();
+        var noMais = pagina.Locator($".funcoes__mais-lista [data-funcao=\"{funcao}\"]").First;
+        await noMais.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+        return noMais;
+    }
 }
 
-/// <summary>Os itens do menu como a pessoa logada os vê: "Módulo &gt; Item" e o endereço do link, para a varredura passar por todos.</summary>
+/// <summary>Os itens do menu como a pessoa logada os vê: "Setor &gt; Função" e o endereço do link, para a varredura passar por todos.</summary>
 public static class ItensDoMenu
 {
     public static async Task<IReadOnlyList<(string Caminho, string Endereco)>> ListarAsync(IPage pagina)
     {
         ArgumentNullException.ThrowIfNull(pagina);
+        await pagina.Locator("[data-mapa-do-menu] a").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 30_000 });
         var itens = await pagina.EvaluateAsync<string[][]>(
             """
-            () => {
-              const r = [];
-              for (const s of document.querySelectorAll('[data-menu-do-sistema] .nav__secao[data-secao]')) {
-                const m = s.getAttribute('data-secao');
-                for (const a of s.querySelectorAll('a[href]')) {
-                  const rotulo = a.getAttribute('data-solto') || (a.querySelector('span') || a).textContent.trim();
-                  if (rotulo) r.push([m + ' > ' + rotulo, new URL(a.href).pathname + new URL(a.href).search]);
-                }
-              }
-              return r;
-            }
+            () => [...document.querySelectorAll('[data-mapa-do-menu] a[data-funcao]')].map(a =>
+              [a.getAttribute('data-item-de') + ' > ' + a.getAttribute('data-funcao'), new URL(a.href).pathname + new URL(a.href).search])
             """);
         return itens.Select(i => (i[0], i[1])).DistinctBy(i => i.Item2).ToList();
     }

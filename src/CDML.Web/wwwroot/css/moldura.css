@@ -1,0 +1,160 @@
+/* ==========================================================================================================================
+   A moldura: navegação por setor (dono, 25/11/2026, proposta aprovada, opção A; docs/design-system/moldura.md).
+   - Trilho de 96 à esquerda: os setores, ícone de 24 com o nome em 12 embaixo e a soma do que pede ação. No pé, a Ajuda e a conta.
+   - Barra do setor no alto do conteúdo (64): o nome do setor, as funções em pílulas (32) com o contador e, quando não cabem,
+     "Mais"; à direita, a busca (Ctrl K), o chat e os avisos.
+   - Abaixo de 1024 (celular e tablet): o trilho sai; a barra do setor ganha o logo e as pílulas rolam de lado (48 de toque);
+     embaixo flutua a barra em pílula com quatro setores e "Setores", que abre a gaveta com todos.
+   Item ativo: fundo lagoa claro e texto lagoa, ícone cheio (dois sinais; nunca faixa lateral, item-ativo.md). Só tokens.
+   Vem depois do celular.css: as regras da moldura vencem as genéricas do celular.
+   ========================================================================================================================== */
+
+.app { display: grid; grid-template-columns: var(--larg-96) minmax(0, 1fr); min-height: var(--alt-janela); }
+/* O que a página chama de "altura da janela" é o que sobra embaixo da barra do setor (as listas de altura fixa cabem inteiras). */
+.app__conteudo { grid-column: 2; min-width: 0; --alt-tela: calc(var(--alt-janela) - var(--alt-barra-setor)); --alt-barra-presa: var(--alt-barra-setor); }
+
+/* ── O trilho dos setores ─────────────────────────────────────────────────────────────────────────────────────────────── */
+.trilho { grid-column: 1; grid-row: 1; position: sticky; top: 0; z-index: var(--z-menu); height: var(--alt-janela); box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; gap: var(--esp-4); padding: var(--esp-16) var(--esp-8);
+  background: var(--cor-superficie); border-right: var(--traco-1) solid var(--cor-borda); }
+.trilho:has(.trilho__conta[open]) { z-index: var(--z-paleta); }
+.trilho__marca { display: grid; place-items: center; flex: none; width: var(--controle-48); height: var(--controle-48); margin-bottom: var(--esp-16); border-radius: var(--raio-8); }
+.trilho__marca:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); }
+.trilho__setores { list-style: none; margin: 0; padding: var(--esp-8) 0; display: flex; flex-direction: column; gap: var(--esp-4); width: 100%;
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.trilho__setores::-webkit-scrollbar { display: none; }
+.trilho__pe { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--esp-8); width: 100%; }
+
+/* Um setor (no trilho, na barra flutuante e na gaveta). */
+.setor { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-4);
+  width: 100%; min-height: var(--alt-64); padding: 0; border: 0; border-radius: var(--raio-16); background: none; color: var(--cor-texto-suave);
+  font: var(--peso-medio) var(--texto-12)/var(--linha-12) var(--fonte); text-align: center; text-decoration: none; cursor: pointer;
+  transition: background-color var(--mov-120) var(--curva-padrao), color var(--mov-120) var(--curva-padrao); }
+.setor:hover { background: var(--cor-hover); color: var(--cor-texto); text-decoration: none; }
+.setor[aria-current="page"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+.setor:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
+.setor__icone { position: relative; display: grid; place-items: center; }
+/* 24 de verdade: o svg.icone do CSS crítico (16) vence o .icone--24 sozinho. */
+.setor__icone .icone { width: var(--esp-24); height: var(--esp-24); }
+.setor__nome { max-width: 100%; overflow-wrap: anywhere; }
+.setor__num { position: absolute; top: calc(-1 * var(--esp-8)); left: calc(100% - var(--esp-8)); min-width: var(--esp-16); height: var(--esp-16);
+  padding: 0 var(--esp-4); box-sizing: border-box; border-radius: var(--raio-pilula); background: var(--cor-acao); color: var(--cor-sobre-acao);
+  font: var(--peso-forte) var(--texto-12)/var(--esp-16) var(--fonte-titulo); text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* A conta, no pé do trilho: as iniciais; o menu (ver como, modo escuro, sair) abre ao lado do trilho. */
+.trilho__conta > summary { list-style: none; display: grid; place-items: center; width: var(--controle-48); height: var(--controle-48); border-radius: var(--raio-pilula); cursor: pointer; }
+.trilho__conta > summary::-webkit-details-marker { display: none; }
+.trilho__conta > summary:hover, .trilho__conta[open] > summary { background: var(--cor-hover); }
+.trilho__conta > summary:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
+.trilho__conta .iniciais { width: var(--controle-40); height: var(--controle-40); }
+.nav__menu.trilho__menu { position: fixed; left: calc(var(--larg-96) + var(--esp-8)); right: auto; bottom: var(--esp-16); width: var(--larg-240); margin: 0; }
+
+/* ── A barra do setor ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+.barra-setor { position: sticky; top: 0; z-index: var(--z-menu); display: flex; align-items: center; gap: var(--esp-16); height: var(--alt-barra-setor);
+  padding: 0 var(--respiro-pagina); box-sizing: border-box; background: var(--cor-superficie); border-bottom: var(--traco-1) solid var(--cor-borda); }
+/* Com um flutuante aberto dentro dela (avisos, "Mais"), a barra sobe acima do conteúdo, para nada ficar por baixo. */
+.barra-setor:has(.central__painel, [data-mais-funcoes][open]) { z-index: var(--z-paleta); }
+.barra-setor__marca { display: none; }
+.barra-setor__nome { flex: none; display: flex; align-items: center; gap: var(--esp-16); margin: 0; color: var(--cor-texto);
+  font: var(--peso-forte) var(--texto-16)/var(--linha-24) var(--fonte-titulo); white-space: nowrap; }
+.barra-setor__nome::after { content: ""; width: var(--traco-1); height: var(--esp-24); background: var(--cor-borda); }
+
+.funcoes { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--esp-4); }
+.funcoes__lista { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: var(--esp-4); min-width: 0; }
+.funcoes__lista > li { flex: none; }
+.funcoes__lista > li[data-fora] { display: none; }
+.funcao { display: inline-flex; align-items: center; gap: var(--esp-8); height: var(--controle-32); padding: 0 var(--esp-16); box-sizing: border-box;
+  border: 0; border-radius: var(--raio-pilula); background: none; color: var(--cor-texto-suave); font: var(--peso-medio) var(--texto-14)/var(--linha-16) var(--fonte);
+  white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: background-color var(--mov-120) var(--curva-padrao), color var(--mov-120) var(--curva-padrao); }
+.funcao:hover { background: var(--cor-hover); color: var(--cor-texto); text-decoration: none; }
+.funcao[aria-current="page"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+.funcao:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
+.funcao__num { min-width: var(--esp-16); padding: 0 var(--esp-4); box-sizing: border-box; border-radius: var(--raio-pilula); background: var(--cor-superficie-2);
+  color: var(--cor-texto); font: var(--peso-forte) var(--texto-12)/var(--esp-16) var(--fonte-titulo); text-align: center; font-variant-numeric: tabular-nums; }
+.funcao[aria-current="page"] .funcao__num { background: var(--cor-superficie); color: var(--cor-acao-texto); }
+
+/* "Mais": só quando alguma função não coube (cdml.funcoes.caber põe data-com-mais e data-fora). */
+.funcoes__mais { position: relative; flex: none; display: none; }
+.funcoes[data-com-mais] .funcoes__mais { display: block; }
+.funcoes__mais > summary { list-style: none; }
+.funcoes__mais > summary::-webkit-details-marker { display: none; }
+.funcao--mais .icone { transition: transform var(--mov-160) var(--curva-padrao); }
+.funcoes__mais[open] > .funcao--mais { background: var(--cor-hover); color: var(--cor-texto); }
+.funcoes__mais[open] > .funcao--mais .icone { transform: rotate(180deg); }
+/* A função aberta está no "Mais": ele acende como a função acenderia. */
+.funcoes__mais:has(li[data-fora] [aria-current="page"]) > .funcao--mais { background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+.funcoes__mais-lista { position: absolute; top: calc(100% + var(--esp-8)); left: 0; z-index: var(--z-popout); min-width: var(--larg-240); list-style: none; margin: 0;
+  display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-8); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda);
+  border-radius: var(--raio-16); box-shadow: var(--sombra-popout); }
+.funcoes__mais-lista > li:not([data-fora]) { display: none; }
+.funcoes__mais-lista .funcao { width: 100%; height: var(--controle-40); justify-content: space-between; border-radius: var(--raio-8); }
+
+.barra-setor__acoes { flex: none; display: flex; align-items: center; gap: var(--esp-8); margin-left: auto; }
+.barra-setor .comando-gatilho { width: auto; height: var(--controle-32); padding: 0 var(--esp-8) 0 var(--esp-16); border-radius: var(--raio-pilula); }
+.barra-setor .comando-gatilho span { flex: none; }
+.barra-setor .central { margin-left: 0; }
+/* A dica do sino e do chat cai para baixo e encosta à direita: em cima sairia da janela, centrada passaria da borda. */
+.barra-setor__acoes .dica-balao { top: calc(100% + var(--esp-8)); bottom: auto; left: auto; right: 0; transform: none; }
+
+/* Só no celular e no tablet. */
+.barra-app, .gaveta-setores { display: none; }
+
+/* ── Celular e tablet (abaixo de 1024): parece e age como aplicativo (dono, 19/11/2026) ───────────────────────────────────── */
+@media (max-width: 1023px) {
+  .app { display: block; min-height: var(--alt-tela-dinamica); }
+  .app__conteudo { --alt-tela: var(--alt-tela-dinamica); --alt-barra-presa: var(--alt-zero); }
+  .trilho { display: none; }
+
+  /* A barra do setor: o logo, o nome do setor e as ações na primeira linha; as funções rolam de lado embaixo. Não fica presa no
+     alto: a barra de baixo já leva a qualquer setor, e a tela ganha a altura. */
+  .barra-setor { position: relative; flex-wrap: wrap; height: auto; gap: 0;
+    padding: var(--seguro-topo) var(--seguro-direita) 0 var(--seguro-esquerda); }
+  .barra-setor__marca { order: 0; display: grid; place-items: center; flex: none; width: var(--controle-48); height: var(--controle-48); margin: var(--esp-8) 0 var(--esp-8) var(--esp-8); }
+  .barra-setor__marca .logotipo { height: var(--controle-32); }
+  .barra-setor__nome { order: 1; flex: 1; min-width: 0; padding-left: var(--esp-8); font-size: var(--texto-20); line-height: var(--linha-24); overflow: hidden; text-overflow: ellipsis; }
+  .barra-setor__nome::after { display: none; }
+  .barra-setor__acoes { order: 2; gap: 0; padding-right: var(--esp-8); }
+  .barra-setor .comando-gatilho { width: var(--controle-48); height: var(--controle-48); padding: 0; justify-content: center; border: 0; background: none; }
+  .barra-setor .comando-gatilho :is(span, kbd) { display: none; }
+  .barra-setor :is(.central__sino, .chat__abrir) { width: var(--controle-48); height: var(--controle-48); min-width: var(--controle-48); }
+  .barra-setor__acoes .icone { width: var(--esp-24); height: var(--esp-24); }
+  .funcoes { order: 3; flex: 1 1 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 0 var(--esp-16) var(--esp-16); }
+  .funcoes::-webkit-scrollbar { display: none; }
+  .funcoes__lista { gap: var(--esp-8); }
+  .funcoes__lista > li[data-fora] { display: block; }
+  .funcao { height: var(--controle-48); border: var(--traco-1) solid var(--cor-borda); }
+  .funcao[aria-current="page"] { border-color: transparent; }
+  .funcoes[data-com-mais] .funcoes__mais, .funcoes__mais { display: none; }
+
+  /* A barra de baixo, flutuante, em pílula: quatro setores e "Setores". */
+  .barra-app { position: fixed; left: calc(var(--esp-16) + var(--seguro-esquerda)); right: calc(var(--esp-16) + var(--seguro-direita)); bottom: calc(var(--esp-16) + var(--seguro-base));
+    z-index: var(--z-menu); display: flex; height: var(--alt-64); padding: 0 var(--esp-8); box-sizing: border-box; border-radius: var(--raio-pilula);
+    background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-flutua); }
+  .barra-app .setor { flex: 1; min-width: 0; min-height: 0; height: 100%; border-radius: var(--raio-pilula); }
+  .barra-app .setor[aria-current="page"] { background: none; color: var(--cor-acao-texto); }
+  .barra-app .setor__nome { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+
+  /* A gaveta "Setores": folha que sobe de baixo, com todos os setores em três colunas, a Ajuda e a conta. */
+  .gaveta-setores { position: fixed; inset: 0; z-index: var(--z-comando); display: flex; flex-direction: column; justify-content: flex-end; }
+  .veu-da-gaveta { position: absolute; inset: 0; padding: 0; border: 0; background: var(--cor-veu); }
+  .gaveta-setores__folha { position: relative; display: flex; flex-direction: column; gap: var(--esp-16); max-height: calc(var(--alt-tela-dinamica) - var(--esp-48));
+    overflow-y: auto; overscroll-behavior: contain; padding: var(--esp-16) calc(var(--esp-16) + var(--seguro-direita)) calc(var(--esp-32) + var(--seguro-base)) calc(var(--esp-16) + var(--seguro-esquerda));
+    border-radius: var(--raio-24) var(--raio-24) 0 0; background: var(--cor-superficie); box-shadow: var(--sombra-popout); }
+  .gaveta-setores__cab { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8); }
+  .gaveta-setores__titulo { margin: 0; font: var(--tipo-titulo-cartao); }
+  .gaveta-setores__cab .botao--icone { min-width: var(--controle-48); min-height: var(--controle-48); }
+  .gaveta-setores__grade { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--esp-8); }
+  .gaveta-setores__grade .setor { min-height: var(--alt-64); background: var(--cor-superficie-2); }
+  .gaveta-setores__grade .setor[aria-current="page"] { background: var(--cor-acao-suave); }
+  .gaveta-setores__conta { display: flex; flex-direction: column; gap: var(--esp-8); padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
+  .gaveta-setores__conta .botao { justify-content: flex-start; min-height: var(--controle-48); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setor, .funcao, .funcao--mais .icone { transition: none; }
+}
+
+@media print {
+  .app { display: block; }
+}

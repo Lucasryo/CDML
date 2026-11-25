@@ -44,7 +44,7 @@ public class AchadosDoBotRecepcaoTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-confirmacao-do-agendar]").Count == 1);
         t.Find("[data-agendado]").TextContent.Should().Contain("Agendado: Paciente Inventada Sem Caixa");
         t.Find("[data-confirmacao-do-agendar] dl").TextContent.Should().Contain("R$", "o valor do particular aparece mesmo sem caixa");
-        t.Find("[data-caixa-fechado]").TextContent.Should().Contain("abra o seu caixa do balcão");
+        t.Find("[data-caixa-fechado]").TextContent.Should().Contain("abra o seu caixa (Caixa)");
         t.Find("[data-acao=receber-agora]").HasAttribute("disabled").Should().BeTrue("sem caixa aberto, \"Pago agora\" fica à vista e diz por quê");
         t.Find("[data-acao=receber-na-chegada]").TextContent.Trim().Should().Be("A receber no dia");
         t.Find("[data-acao=receber-na-chegada]").ClassList.Should().Contain("botao--principal");

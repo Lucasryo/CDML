@@ -98,7 +98,7 @@
 
 <Flutuante Aberto="_comprovanteAoMarcar is not null && _form is null" OnFechar="() => _comprovanteAoMarcar = null" Id="comprovante-ao-marcar" Tipo="modal modal--dialogo"
            Titulo="Recebido" Subtitulo="@(_comprovanteAoMarcar?.Paciente is { } quem ? $"{quem}: agendado e pago." : "Agendado e pago.")">
-    <ChildContent><p class="t-12 suave">O comprovante também fica no Caixa do balcão.</p></ChildContent>
+    <ChildContent><p class="t-12 suave">O comprovante também fica no Caixa.</p></ChildContent>
     <Rodape><Botao OnClick="() => _comprovanteAoMarcar = null">Fechar</Botao>
         <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{_comprovanteAoMarcar?.Id}")" data-acao="imprimir-comprovante">Imprimir o comprovante</Botao></Rodape>
 </Flutuante>
@@ -149,7 +149,7 @@
                 }
                 @if (cob.Impedimento is not null)
                 {
-                    <Aviso Tipo="atencao" data-caixa-fechado>Para "Pago agora", abra o seu caixa do balcão (<a href="recepcao/caixa">Caixa do balcão</a>).</Aviso>
+                    <Aviso Tipo="atencao" data-caixa-fechado>Para "Pago agora", abra o seu caixa (<a href="recepcao/caixa">Caixa</a>).</Aviso>
                 }
             </div>
         }
@@ -1563,7 +1563,7 @@
         var balcao = (IBalcaoNaTela?)Servicos.GetService(typeof(IBalcaoNaTela));
         var estorno = balcao is null ? null : PodeEstornar ? await balcao.EstornarAsync(recebimento, _motivo) : await balcao.PedirEstornoAsync(recebimento, _motivo);
         if (estorno is { Ok: true }) Notificacoes.Sucesso($"Horário de {a.Paciente} cancelado; {(PodeEstornar ? "pagamento estornado" : "estorno pedido ao financeiro")}.");
-        else Notificacoes.Erro($"Horário de {a.Paciente} cancelado, mas o estorno não foi feito: {estorno?.Mensagem ?? "tente pelo Caixa do balcão"}");
+        else Notificacoes.Erro($"Horário de {a.Paciente} cancelado, mas o estorno não foi feito: {estorno?.Mensagem ?? "tente pelo Caixa"}");
         _cancelando = null;
         await RecarregarAsync();
         await MostrarVagaAbertaAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio));

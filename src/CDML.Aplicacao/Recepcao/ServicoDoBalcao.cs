@@ -336,7 +336,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         if (titulo is null)
         {
             var categoria = config?.CategoriaDaReceitaId
-                ?? throw new RegraVioladaException("O financeiro ainda não definiu a categoria da receita do particular (Cadastros > Tabela do particular).", "atendimento");
+                ?? throw new RegraVioladaException("O financeiro ainda não definiu a categoria da receita do particular (Configuração > Tabela do particular).", "atendimento");
             await ValidacaoDeCadastros.ConferirAsync(Dados, NaturezaDoTitulo.Receber, a.PacienteId, categoria, null, ct).ConfigureAwait(false);
             await ConferirPeriodoAsync(a.Data, "data", ct).ConfigureAwait(false);
             titulo = Titulo.Criar(NaturezaDoTitulo.Receber, a.PacienteId, referente, null, categoria, a.Data, [new ParcelaPlanejada(valor, Hoje, Hoje)], null, null,

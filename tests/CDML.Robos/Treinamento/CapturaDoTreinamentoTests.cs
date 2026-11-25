@@ -129,7 +129,7 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
         {
             // O perfil da prévia ("ver como") e o Início: daqui em diante, só o menu real e a própria tela.
             await pagina.GotoAsync($"/previa/ver-como?perfil={Uri.EscapeDataString(roteiro.PerfilDaPrevia)}");
-            await pagina.Locator("[data-menu-do-sistema] .nav__secao[data-secao]").First.WaitForAsync(new() { Timeout = 30_000 });
+            await pagina.Locator("[data-menu-do-sistema] [data-setor]").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 30_000 });
             await AssentarAsync(pagina);
 
             var capturados = new List<PassoCapturado>();
@@ -389,35 +389,12 @@ public sealed partial class CapturaDoTreinamentoTests(AmbienteDosRobos ambiente)
         }
     }
 
-    /// <summary>O item do menu real (módulo e item), com o grupo aberto, à vista para a foto. Não clica no item: isso é a ação.</summary>
-    private static async Task<ILocator> ItemDoMenuAsync(IPage pagina, IReadOnlyList<string> menu)
-    {
-        var secao = pagina.Locator($"[data-menu-do-sistema] .nav__secao[data-secao=\"{menu[0]}\"]");
-        if (await secao.CountAsync() == 0)
-        {
-            throw new ItemForaDoMenuException($"o módulo \"{menu[0]}\" não está no menu deste perfil");
-        }
-
-        var cabecalho = secao.Locator(".nav__secao-cab").First;
-        if (menu.Count == 1) return cabecalho;
-        var solto = secao.Locator($".nav__secao-cab--solto[data-solto=\"{menu[1]}\"]");
-        if (await solto.CountAsync() > 0) return solto.First;
-        if (await secao.Locator(".nav__secao-cab--solto").CountAsync() == 1) return cabecalho;
-        if (await cabecalho.GetAttributeAsync("aria-expanded") == "false")
-        {
-            await cabecalho.ClickAsync();
-            await secao.Locator(".nav__gaveta[data-aberta=\"true\"]").WaitForAsync(new() { Timeout = 15_000 });
-        }
-
-        var item = secao.Locator(".nav__gaveta a.nav__item")
-            .Filter(new() { Has = pagina.Locator("span", new() { HasTextRegex = new Regex($"^{Regex.Escape(menu[1])}$") }) });
-        if (await item.CountAsync() == 0)
-        {
-            throw new ItemForaDoMenuException($"\"{menu[1]}\" não está no menu de {menu[0]} deste perfil");
-        }
-
-        return item.First;
-    }
+    /// <summary>
+    /// A função do menu real (setor e função) à vista para a foto: o setor já aberto pelo trilho e, se a função não coube na barra,
+    /// o "Mais" aberto. Não clica na função: isso é a ação.
+    /// </summary>
+    private static Task<ILocator> ItemDoMenuAsync(IPage pagina, IReadOnlyList<string> menu) =>
+        Menu.FuncaoAsync(pagina, menu[0], menu.Count > 1 ? menu[1] : null);
 
     private static async Task AgirAsync(IPage pagina, string acao, ILocator? alvo, string? texto)
     {

@@ -1,0 +1,21 @@
+@* Um Caixa só (dono, 25/11/2026: "Caixa" dentro da Recepção, juntando o do balcão e o do dia). Quem abre as duas visões (a
+   gerência) troca aqui entre o seu caixa do balcão e o caixa do dia da clínica; quem abre uma só não vê as abas. Os dois
+   endereços continuam: recepcao/caixa e caixa. *@
+@using CDML.Web.Moldura
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@if (PermissaoDasTelas.PodeAbrir(Usuario, Balcao) && PermissaoDasTelas.PodeAbrir(Usuario, Dia))
+{
+    <div data-abas-do-caixa>
+        <Abas Itens="Itens" Ativa="@Ativa" Seletor="true" Rotulo="Caixa" />
+    </div>
+}
+
+@code {
+    private const string Balcao = "recepcao/caixa";
+    private const string Dia = "caixa";
+
+    /// <summary>"balcao" ou "dia": a visão aberta.</summary>
+    [Parameter, EditorRequired] public string Ativa { get; set; } = "balcao";
+
+    private static readonly IReadOnlyList<Aba> Itens = [new("balcao", "Meu caixa do balcão", Href: Balcao), new("dia", "Caixa do dia", Href: Dia)];
+}

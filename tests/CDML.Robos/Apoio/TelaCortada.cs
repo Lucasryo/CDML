@@ -13,7 +13,7 @@ public static class TelaCortada
 {
     /// <summary>O que é texto que a pessoa precisa ler inteiro (rótulos curtos, não parágrafos).</summary>
     private const string Rotulos =
-        "button, a, th, td, label, .selo, .segmento, .nav__item, .nav__secao-cab, h1, h2, h3, .cartao__titulo, .contagem__item, [role=tab]";
+        "button, a, th, td, label, .selo, .segmento, .setor, .funcao, h1, h2, h3, .cartao__titulo, .contagem__item, [role=tab]";
 
     private const string Acoes = "button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab]";
 
@@ -36,7 +36,7 @@ public static class TelaCortada
               const rolavel = (e) => { for (let p = e.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll') && p !== document.documentElement && p !== document.body) return p; } return null; };
               // O primeiro ancestral que corta o que passa dele (overflow hidden ou clip).
               const recorte = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (['hidden', 'clip'].includes(s.overflowX) || ['hidden', 'clip'].includes(s.overflow)) return p; } return null; };
-              const onde = (e) => e.closest('[data-menu-do-sistema], nav.nav, .nav') ? 'menu' : 'conteúdo';
+              const onde = (e) => e.closest('[data-menu-do-sistema], .barra-setor, .barra-app, .gaveta-setores') ? 'menu' : 'conteúdo';
               const texto = (e) => (e.innerText || e.getAttribute('aria-label') || e.value || '').replace(/\s+/g, ' ').trim().substring(0, 60);
               const achados = [];
               const vistos = new Set();
@@ -166,7 +166,7 @@ public static class TelaCortada
                   && r.bottom > 0 && r.top < innerHeight * 4 && r.right > 0 && r.left < innerWidth; };
               for (const e of document.querySelectorAll('a[href], button:not([disabled]), [role=button], summary, label:has(> input[type=checkbox]), label:has(> input[type=radio])')) {
                 if (!vis(e)) continue;
-                if (e.closest('.nav[data-gaveta=fechada], .popout-fora, .veu, .veu-da-gaveta')) continue;
+                if (e.closest('.popout-fora, .veu, .veu-da-gaveta')) continue;
                 if (e.matches('.popout-fora, .veu, .veu-da-gaveta, .so-leitor')) continue;
                 // O bloco da grade da Agenda tem a altura do horário (20 min = 30 px): é a régua do tempo, não um botão solto.
                 if (e.closest('.grade-agenda') && e.matches('.detalhe-lugar__gatilho')) continue;

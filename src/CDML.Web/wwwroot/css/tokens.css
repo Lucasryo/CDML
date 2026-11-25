@@ -96,6 +96,10 @@
   /* Pop-out */
   --larg-popout: 400px; --larg-popout-max: 480px;
   --alt-tela: 100vh;      /* altura da janela */
+  --alt-janela: 100vh;    /* a janela inteira (a moldura troca o --alt-tela do conteúdo pelo que sobra embaixo da barra do setor) */
+  --alt-zero: 0px;        /* altura nula com unidade (o calc de uma reserva sem unidade derruba a regra) */
+  --alt-barra-presa: var(--alt-zero); /* o quanto a barra presa no alto cobre (a moldura troca no computador) */
+  --alt-barra-setor: var(--alt-64); /* a barra do setor no alto do conteúdo (navegação por setor, 25/11/2026) */
   --alt-tela-dinamica: 100dvh; /* celular: a altura que sobra entre as barras do navegador (muda quando elas somem) */
   /* Celular e tablet (moldura.md, "Celular e tablet"): as bordas seguras do aparelho (entalhe, barra de gestos). */
   --seguro-topo: env(safe-area-inset-top); --seguro-base: env(safe-area-inset-bottom);

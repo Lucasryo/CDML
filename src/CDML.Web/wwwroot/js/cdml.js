@@ -1,5 +1,5 @@
-/* CDML · o mínimo de navegador que o Blazor não faz sozinho: tema e menu recolhido guardados, atalhos de teclado
-   (Ctrl K, Ctrl \, /, j/k, Enter, G e a letra do menu), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
+/* CDML · o mínimo de navegador que o Blazor não faz sozinho: o tema guardado, atalhos de teclado
+   (Ctrl K, /, j/k, Enter, G e a letra do menu), foco ao abrir e fechar o que flutua, e a contagem do valor na primeira carga.
    Todo tempo vem do CSS (tokens): com "reduzir movimento" ligado, a contagem não acontece. */
 (function () {
   'use strict';
@@ -25,47 +25,31 @@
     return achados.length === 1 ? achados[0] : null;
   }
 
-  /* A sidebar (aberta ou só com ícones). Com escolha gravada, vale o data-menu do <html> (posto pelo servidor a
-     partir do cookie); sem escolha, a largura: recolhido abaixo de 1152 px (o mesmo ponto de quebra do CSS). */
-  var estreita = window.matchMedia ? window.matchMedia('(max-width: 1151px)') : null;
-  function menuRecolhido() {
-    var m = raiz.getAttribute('data-menu');
-    if (m === 'recolhido' || m === 'aberto') return m === 'recolhido';
-    return !!(estreita && estreita.matches);
+  /* Abaixo de 1024: celular e tablet (o trilho sai, a barra do setor rola de lado e a barra flutuante aparece). */
+  var estreita = window.matchMedia('(max-width: 1023px)');
+
+  /* O "Mais" das funções (details): fecha com Esc (o foco volta para ele), com clique fora e ao escolher uma função. */
+  function fecharMais(focar) {
+    var aberto = document.querySelector('[data-mais-funcoes][open]');
+    if (!aberto) return false;
+    aberto.removeAttribute('open');
+    if (focar) aberto.querySelector('summary').focus();
+    return true;
   }
-  function estadoDoMenu() { return menuRecolhido() ? 'recolhido' : 'aberto'; }
-  /* D7: sem cookie, o servidor desenha o botão do pé como "aberto", e o CSS já recolheu em 1024. Até o Blazor responder, o
-     leitor de tela ouviria o estado errado. O botão segue o mesmo critério do CSS desde a carga e a cada troca de largura. */
-  function acertarBotaoDoMenu() {
-    var botao = document.querySelector('[data-alternar-menu]');
-    if (!botao) return;
-    var recolhido = menuRecolhido();
-    var rotulo = recolhido ? 'Abrir o menu' : 'Recolher o menu';
-    botao.setAttribute('aria-expanded', recolhido ? 'false' : 'true');
-    botao.setAttribute('aria-label', rotulo);
-    botao.setAttribute('title', rotulo + ' (Ctrl \\)');
-  }
-  acertarBotaoDoMenu();
-  document.addEventListener('DOMContentLoaded', acertarBotaoDoMenu);
-  if (estreita && estreita.addEventListener) {
-    estreita.addEventListener('change', function () {
-      if (!raiz.getAttribute('data-menu')) acertarBotaoDoMenu();
-      if (!raiz.getAttribute('data-menu') && moldura) moldura.invokeMethodAsync('MenuMudou', estadoDoMenu());
-    });
-  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && fecharMais(true)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener('click', function (e) {
+    var aberto = document.querySelector('[data-mais-funcoes][open]');
+    if (!aberto) return;
+    if (!aberto.contains(e.target) || (e.target.closest && e.target.closest('.funcoes__mais-lista a'))) aberto.removeAttribute('open');
+  }, true);
 
   var atalhoG = 0;
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       if (moldura) moldura.invokeMethodAsync('AbrirComando');
-      return;
-    }
-    /* Ctrl \ (⌘ \ no Mac): abre e recolhe o menu. No teclado ABNT2 a barra invertida é a tecla ao lado do Shift esquerdo
-       (IntlBackslash); no americano, acima do Enter (Backslash). Vale até digitando: é combinação, não letra solta. */
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '\\' || e.code === 'Backslash' || e.code === 'IntlBackslash')) {
-      e.preventDefault();
-      if (moldura && !algoFlutuando()) moldura.invokeMethodAsync('AlternarMenu');
       return;
     }
     /* No campo segmentado (CampoSegmentado), setas, Home e End trocam a escolha: não rolam a página nem a janela em volta.
@@ -253,27 +237,49 @@
       moldura = ref;
       return raiz.getAttribute('data-tema') || 'claro';
     },
-    menu: {
-      estado: estadoDoMenu,
-      /* Troca, grava a escolha (cookie de um ano, como o tema) e cuida do foco: quem estava dentro do menu que recolheu
-         vai para o botão do pé, que não sai do lugar. */
-      alternar: function () {
-        var novo = menuRecolhido() ? 'aberto' : 'recolhido';
-        raiz.setAttribute('data-menu', novo);
-        document.cookie = 'cdml-menu=' + novo + '; path=/; max-age=31536000; samesite=lax';
-        var painel = document.querySelector('[data-menu-do-sistema]');
-        if (novo === 'recolhido' && painel && painel.contains(document.activeElement)) {
-          var botao = document.querySelector('[data-alternar-menu]');
-          if (botao) botao.focus();
+    /* As funções do setor (MainLayout, barra do setor): no computador, o que não cabe na barra vai para "Mais". Marca
+       data-fora na pílula e no item igual da lista do "Mais" (o CSS esconde uma e mostra o outro). Abaixo de 1024 as pílulas
+       rolam de lado e nada é medido. Recalcula a cada desenho da moldura e quando a barra muda de largura. */
+    funcoes: {
+      caber: function () {
+        var nav = document.querySelector('[data-funcoes]');
+        if (!nav) return;
+        if (!nav._observado && window.ResizeObserver) {
+          nav._observado = true;
+          new ResizeObserver(function () { cdml.funcoes.caber(); }).observe(nav);
         }
-        return novo;
-      },
-      /* Verdadeiro só na primeira vez neste navegador (a dica única do menu recolhido; cookie de um ano, como o menu); depois, falso. */
-      primeiraVez: function (chave) {
-        var nome = 'cdml-visto-' + chave;
-        if (document.cookie.split('; ').some(function (c) { return c.indexOf(nome + '=') === 0; })) return false;
-        document.cookie = nome + '=1; path=/; max-age=31536000; samesite=lax';
-        return true;
+        var itens = nav.querySelectorAll('.funcoes__lista > li');
+        var mais = nav.querySelectorAll('.funcoes__mais-lista > li');
+        var caixaMais = nav.querySelector('.funcoes__mais');
+        function marcar(i, fora) {
+          [itens[i], mais[i]].forEach(function (el) { if (!el) return; if (fora) el.setAttribute('data-fora', ''); else el.removeAttribute('data-fora'); });
+        }
+        for (var i = 0; i < itens.length; i++) marcar(i, false);
+        nav.removeAttribute('data-com-mais');
+        nav.setAttribute('data-medido', '');
+        if (estreita.matches) {
+          // No celular as pílulas rolam de lado: a função aberta fica à vista (quem chega por um favorito vê onde está).
+          var ativa = nav.querySelector('.funcoes__lista [aria-current="page"]');
+          if (ativa) {
+            var a = ativa.getBoundingClientRect(), n = nav.getBoundingClientRect();
+            if (a.left < n.left || a.right > n.right) nav.scrollLeft += a.left - n.left - (n.width - a.width) / 2;
+          }
+          return;
+        }
+        if (!itens.length) return;
+        var lista = nav.querySelector('.funcoes__lista');
+        var vao = parseFloat(getComputedStyle(lista).columnGap) || 0;
+        var larguras = Array.prototype.map.call(itens, function (li) { return li.getBoundingClientRect().width; });
+        var total = larguras.reduce(function (a, b) { return a + b; }, 0) + vao * (itens.length - 1);
+        var cabe = nav.clientWidth;
+        if (total <= cabe) return;
+        nav.setAttribute('data-com-mais', '');
+        var livre = cabe - (caixaMais ? caixaMais.getBoundingClientRect().width + vao : 0);
+        var usado = 0;
+        for (var k = 0; k < itens.length; k++) {
+          usado += larguras[k] + (k ? vao : 0);
+          if (usado > livre) { for (var m = k; m < itens.length; m++) marcar(m, true); break; }
+        }
       }
     },
     trocarTema: function () {
@@ -353,17 +359,8 @@
    Marca a faixa com data-mais-antes / data-mais-depois conforme o que ficou fora da vista; o CSS esmaece a borda desse
    lado (celular.css). Recalcula ao rolar a faixa, ao mudar o tamanho e quando a tela troca (Blazor reescreve o DOM). */
 (function () {
-  var SELETOR = '.segmentado--abas, .abas, .filtros, .grade:has(> .indicador), .barra-filtros__pilulas, .nav__secoes';
+  var SELETOR = '.segmentado--abas, .abas, .filtros, .grade:has(> .indicador), .barra-filtros__pilulas, .funcoes__lista';
   function marcar(el) {
-    // D034 (onda 5): a lista do menu rola de cima para baixo; as faixas, de lado.
-    if (el.classList.contains('nav__secoes')) {
-      var maisV = el.scrollHeight - el.clientHeight > 1;
-      var acima = maisV && el.scrollTop > 1;
-      var abaixo = maisV && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
-      if (acima) el.setAttribute('data-mais-acima', ''); else el.removeAttribute('data-mais-acima');
-      if (abaixo) el.setAttribute('data-mais-abaixo', ''); else el.removeAttribute('data-mais-abaixo');
-      return;
-    }
     var mais = el.scrollWidth - el.clientWidth > 1;
     var antes = mais && el.scrollLeft > 1;
     var depois = mais && el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
@@ -407,7 +404,7 @@
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
     if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
-    if (!a.closest('.barra-app, .nav, .app__conteudo')) return;
+    if (!a.closest('.barra-app, .trilho, .gaveta-setores, .app__conteudo')) return;
     var destino;
     try { destino = new URL(a.href, location.href); } catch (x) { return; }
     if (destino.origin !== location.origin || (destino.pathname === location.pathname && destino.search === location.search)) return;

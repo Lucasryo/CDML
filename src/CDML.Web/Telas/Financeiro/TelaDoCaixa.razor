@@ -10,10 +10,10 @@
    o Pix e o cartão abrem o detalhe no lugar, com os movimentos que somam o número), os movimentos em tabela com fio e
    UMA ação principal: abrir o caixa ou, aberto, fechar contando. Suprimento e sangria são secundárias. A tela só desenha. *@
 
-<PageTitle>Caixa do dia · CDML</PageTitle>
+<PageTitle>Caixa · CDML</PageTitle>
 <header class="painel-cab">
     <div class="linha g-8">
-        <h1>Caixa do dia</h1>
+        <h1>Caixa</h1>
         <AjudaDaTela @ref="_ajuda" Tela="Caixa do dia" Serve="Acompanha o dinheiro, o Pix e o cartão recebidos na recepção no dia: abrir com o que há na gaveta, movimentar e fechar contando." Termos="Termos" AoAbrir="FecharPopouts" />
         <span class="suave num" data-dia-do-caixa>@Formato.Data(Relogio.Hoje)</span>
     </div>
@@ -31,6 +31,7 @@
         }
     </div>
 </header>
+<CDML.Web.Telas.Recepcao.AbasDoCaixa Ativa="dia" />
 
 @switch (_leitura.Estado)
 {
