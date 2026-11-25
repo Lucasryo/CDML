@@ -21,4 +21,17 @@ public interface IPacotesNaTela
     Task<ResultadoDaAcao> DevolverSessaoAsync(Guid consumoId, string? motivo, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> ConverterOrcamentoAsync(Guid orcamentoId, Guid catalogoId, int parcelas, CancellationToken ct = default);
+
+    /// <summary>A conta do cancelamento antes de cancelar (só quem estorna); recusada, o resultado diz por quê.</summary>
+    Task<CancelamentoNaTela> PreverCancelamentoAsync(Guid pacoteId, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> CancelarComDevolucaoAsync(CancelamentoDoPacote cancelamento, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> PedirCancelamentoAsync(Guid pacoteId, string? motivo, CancellationToken ct = default);
+
+    Task<IReadOnlyList<PacoteComPedidoDeCancelamento>> PedidosDeCancelamentoAsync(CancellationToken ct = default);
+
+    Task<DevolucaoDoPacote?> ComprovanteDaDevolucaoAsync(Guid pacoteId, CancellationToken ct = default);
 }
+
+public sealed record CancelamentoNaTela(ResultadoDaAcao Resultado, CancelamentoPrevisto? Conta);

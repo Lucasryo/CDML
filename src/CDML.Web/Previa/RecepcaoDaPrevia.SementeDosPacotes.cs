@@ -21,6 +21,9 @@ public sealed partial class RecepcaoDaPrevia
     public const string PacienteComPacote = "Paciente Fictícia do Pacote";
     public const string PacienteSemPacote = "Paciente Fictício sem Pacote";
 
+    /// <summary>Para o robô do cancelamento com devolução (dono, 25/11/2026): Fisioterapia paga inteira no PIX, 3 de 10 usadas.</summary>
+    public const string PacienteDoCancelamento = "Paciente Fictícia do Cancelamento";
+
     private static void SemearPacotes(DadosEmMemoria d, IRelogio relogio, ICalendarioDeDiasUteis calendario)
     {
         var hoje = relogio.Hoje;
@@ -46,6 +49,23 @@ public sealed partial class RecepcaoDaPrevia
 
         var beatriz = d.Ler<Contraparte>().FirstOrDefault(c => c.Nome == "Beatriz Montenegro Vasconcelos");
         if (beatriz is not null) EmUso(beatriz.Id, 4);
+
+        // O do robô do cancelamento: vendido à vista, pago no PIX (a baixa de verdade no título), 3 de 10 usadas.
+        var balcao = d.Ler<ConfiguracaoDoBalcao>().FirstOrDefault(c => c.Id == ConfiguracaoDoBalcao.IdUnico);
+        var formaPix = d.Ler<FormaDePagamento>().FirstOrDefault(f => f.Tipo == TipoDeFormaDePagamento.Pix);
+        if (balcao?.ContaDoPixId is { } contaPix && formaPix is not null)
+        {
+            var cancela = Contraparte.Criar(TipoDeContraparte.Paciente, PacienteDoCancelamento, Cpf("693314720"), agora);
+            cancela.DefinirContato(null, "(00) 90000-0095", null);
+            d.Por(cancela);
+            d.Por(Paciente.Criar(cancela, new FichaInformada(null, new DateOnly(1979, 8, 21), SexoDoPaciente.NaoInformado, null, null, null, null, null, null), hoje, autor, agora));
+            var id = Valor(servico.VenderAsync(new VendaDePacote(cancela.Id, fisioterapia)).GetAwaiter().GetResult(), "venda paga");
+            var pacote = d.Ler<PacoteDoPaciente>().First(p => p.Id == id);
+            var titulo = d.Ler<Titulo>().First(t => t.Id == pacote.TituloId);
+            var parcela = titulo.Parcelas[0];
+            d.Por(titulo.Baixar(new DadosDaBaixa(parcela.Id, contaPix, hoje, parcela.Valor, 0m, 0m, 0m, formaPix.Id, null, null, null, "Recebido na venda"), null, autor, agora));
+            for (var i = 0; i < 3; i++) d.Por(pacote.Consumir(Guid.NewGuid(), hoje.AddDays(-7 * (3 - i)), i, hoje, autor, agora));
+        }
 
         // Os dois do robô: uma Consulta particular hoje, cada um num horário livre da Dra. Teresa a partir das 10h.
         var teresa = d.Ler<ProfissionalDaClinica>().FirstOrDefault(p => p.Nome == "Dra. Teresa Aguiar");

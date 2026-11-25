@@ -4690,6 +4690,13 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTimeOffset?>("CancelamentoPedidoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CancelamentoPedidoPorNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<Guid>("CatalogoId")
                         .HasColumnType("uuid");
 
@@ -4697,7 +4704,15 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<string>("MotivoDoAjusteDaDevolucao")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<string>("MotivoDoCancelamento")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("MotivoDoPedidoDeCancelamento")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
@@ -4727,6 +4742,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<DateOnly>("ValidoAte")
                         .HasColumnType("date");
+
+                    b.Property<decimal?>("ValorDevolvido")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
 
                     b.Property<DateTimeOffset>("VendidoEm")
                         .HasColumnType("timestamp with time zone");

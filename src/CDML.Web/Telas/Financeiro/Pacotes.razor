@@ -26,6 +26,23 @@
     <Acoes>@if (PodeVender) {<Botao Tipo="principal" Icone="mais" OnClick="VenderDoTopoAsync" data-acao="vender">Vender pacote</Botao>}</Acoes>
 </CabecalhoDaPagina>
 
+@if (PodeEstornar && _pedidos.Count > 0)
+{
+    @* Dono, 25/11/2026: a recepção pede o cancelamento; o pedido chega a quem estorna, sem depender de alguém lembrar. *@
+    <Aviso Tipo="atencao" data-pedidos-de-cancelamento>
+        <strong>@Formato.Quantos(_pedidos.Count, "pedido de cancelamento", "pedidos de cancelamento")</strong>
+        <ul class="lista-curta">
+            @foreach (var pd in _pedidos)
+            {
+                <li class="lista-curta__linha" data-pedido="@pd.PacoteId">
+                    <span class="lista-curta__texto"><span class="forte">@pd.Paciente</span> · @pd.Nome<span class="t-12 suave">@($" · {pd.PedidoPor}: {pd.Motivo}")</span></span>
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPedidoAsync(pd)" data-acao="abrir-pedido">Abrir</Botao>
+                </li>
+            }
+        </ul>
+    </Aviso>
+}
+
 <section class="pilha g-16" aria-labelledby="pac-paciente" data-pacotes-do-paciente>
     <h2 id="pac-paciente" class="so-leitor">Pacotes do paciente</h2>
     <div class="linha g-8" @ref="_trechoDaBusca">
@@ -68,7 +85,8 @@
                 <div class="grade grade--2">
                     @foreach (var p in lista)
                     {
-                        @if (PodeDevolver) {<CartaoDoPacote P="p" OnDevolver="AbrirDevolucao" />} else {<CartaoDoPacote P="p" />}
+                        <CartaoDoPacote P="p" OnDevolver="@(PodeDevolver ? EventCallback.Factory.Create<SessaoDoPacote>(this, AbrirDevolucao) : default)"
+                                        OnCancelar="@(PodeCancelar && (PodeEstornar || p.PedidoDeCancelamento is null) ? EventCallback.Factory.Create<PacoteDoPacienteNaTela>(this, p => _cancelando = p) : default)" RotuloDoCancelar="@RotuloDoCancelar" />
                     }
                 </div>
                 break;
@@ -121,6 +139,8 @@
             break;
     }
 </section>
+
+<CancelarPacote Pacote="_cancelando" OnFechar="() => _cancelando = null" OnFeito="CanceladoAsync" />
 
 @* Vender: o componente único (o mesmo da chegada da Recepção do dia). *@
 @if (_paciente is { } pv)
@@ -175,11 +195,39 @@
     private bool PodeDevolver => Usuario.Pode(F.Lancar);
     private bool PodeCatalogo => Usuario.Pode(T.ConfigurarTabelaDoParticular);
 
+    /// <summary>Cancelar com a devolução é de quem estorna; a recepção (quem recebe no balcão) só pede.</summary>
+    private bool PodeEstornar => Usuario.Pode(F.Estornar);
+    private bool PodeCancelar => PodeEstornar || Usuario.Pode(R.ReceberNoBalcao);
+    private string RotuloDoCancelar => PodeEstornar ? "Cancelar pacote" : "Pedir cancelamento";
+    private PacoteDoPacienteNaTela? _cancelando;
+    private IReadOnlyList<PacoteComPedidoDeCancelamento> _pedidos = [];
+
+    private async Task CarregarPedidosAsync()
+    {
+        if (!PodeEstornar) return;
+        try { _pedidos = await Servico.PedidosDeCancelamentoAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Pacotes: pedidos de cancelamento não lidos"); _pedidos = []; }
+    }
+
+    private async Task AbrirPedidoAsync(PacoteComPedidoDeCancelamento pd)
+    {
+        await EscolherAsync(new PacienteNaLista(pd.PacienteId, pd.Paciente, pd.Paciente, null, null, null, null, null, false));
+        _cancelando = _doPaciente.Dado?.FirstOrDefault(p => p.Id == pd.PacoteId);
+    }
+
+    private async Task CanceladoAsync()
+    {
+        _cancelando = null;
+        await CarregarDoPacienteAsync();
+        await CarregarPedidosAsync();
+    }
+
     private static readonly IReadOnlyList<Opcao> TiposDeAtendimento = Enum.GetValues<TipoDeAgendamento>().Select(t => new Opcao(t.ToString(), Agendamento.Rotulo(t))).ToList();
 
     protected override async Task OnInitializedAsync()
     {
         await CarregarCatalogoAsync();
+        await CarregarPedidosAsync();
         FichaDoPaciente? ficha = null;
         try { ficha = PacienteNaUrl is { } pid ? await Pacientes.ObterAsync(pid) : null; }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogError(ex, "Pacotes: paciente do endereço não lido"); _falhaDaBusca = true; }
