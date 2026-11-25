@@ -26,10 +26,10 @@ tools/capturar-pelo-menu.sh --porta <porta> --saida /caminho/das/capturas \
 tools/capturar-pelo-menu.sh --porta <porta> --saida /caminho --larguras 1366,1024 --lista caminhos.txt
 ```
 
-- O caminho é **Módulo > Item**, com os nomes como aparecem na sidebar única: o grupo do módulo (o robô abre se estiver fechado) e o item dentro dele.
-  Só o módulo ("Início") também vale.
-- Clica como uma pessoa. Em 1024 a sidebar nasce recolhida: o robô abre pelo botão "Recolher" do pé, clica e recolhe de novo,
-  para a captura sair como a pessoa vê.
+- O caminho é **Setor > Função**, com os nomes como aparecem na navegação por setor (25/11/2026): o setor do trilho e a função
+  da barra do setor. Só o setor ("Início") também vale. Os nomes de antes (Particular, Cadastros, Caixa do dia) ainda valem.
+- Clica como uma pessoa: o setor no trilho (abaixo de 1024, na barra de baixo ou na gaveta "Setores") e a função na barra; se a
+  função não coube, abre o "Mais".
 - PNG da página inteira em `<saida>/<largura>/<modulo-item>.png`, e `<saida>/resumo.txt` com uma linha por captura.
 - **Item fora do menu** (ou só como "fase 2"): a linha diz `FALHA`, lista os itens que o menu tem, salva
   `*.FALHA.png` e o script sai com código 1. As outras capturas continuam.

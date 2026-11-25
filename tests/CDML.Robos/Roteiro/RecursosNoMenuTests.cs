@@ -24,10 +24,10 @@ public sealed class RecursosNoMenuTests(AmbienteDosRobos ambiente) : RoboBase(am
                 await s.EsperarAsync();
                 await s.IrParaAsync("/");
                 await s.EsperarAsync();
-                // Abaixo de 1024 o menu é a gaveta: espera o botão dela assentar antes de ir pelo menu, como a pessoa.
-                if (largura < 1024) await p.Locator("[data-acao=abrir-gaveta]").First.WaitForAsync(new() { Timeout = 15_000 });
-                s.Passo("menu Cadastros › Recursos");
-                await Menu.ClicarAsync(p, "Cadastros > Recursos");   // abre a gaveta no celular e no tablet; no computador, a sidebar
+                // Abaixo de 1024 os setores moram na barra de baixo e na gaveta "Setores": espera a barra assentar, como a pessoa.
+                if (largura < 1024) await p.Locator("[data-acao=setores]").First.WaitForAsync(new() { Timeout = 15_000 });
+                s.Passo("menu Configuração › Recursos");
+                await Menu.ClicarAsync(p, "Configuração > Recursos");   // no celular e no tablet pela gaveta "Setores"; no computador, pelo trilho
                 await s.EsperarAsync();
                 await p.Locator("[data-recurso]").First.WaitForAsync(new() { Timeout = 15_000 });
                 var problemas = new List<string>(await TelaCortada.EspremidoPorDentroAsync(p));

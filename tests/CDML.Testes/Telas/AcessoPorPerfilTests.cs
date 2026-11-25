@@ -103,7 +103,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         foreach (var g in MenuDoSistema.Setores(visiveis))
             m.Find($".trilho__setores [data-setor='{g.Titulo}']").GetAttribute("href").Should().Be(MenuDoSistema.Entrada(g).Href, $"o setor {g.Titulo} abre a primeira função dele");
         m.FindAll(".trilho__pe [data-setor]").Select(t => t.GetAttribute("data-setor")).Should().Equal(visiveis.Any(g => g.Titulo == MenuDoSistema.Ajuda) ? [MenuDoSistema.Ajuda] : Array.Empty<string>());
-        m.FindAll("[data-atalhos] a").Select(a => a.GetAttribute("href")).Should().BeEquivalentTo(
+        m.FindAll("[data-mapa-do-menu] a").Select(a => a.GetAttribute("data-funcao")).Should().Equal(visiveis.SelectMany(g => g.Itens).Select(i => i.Rotulo), "o mapa do menu tem tudo o que a pessoa vê");
+        m.FindAll("[data-mapa-do-menu] a[data-atalho]").Select(a => a.GetAttribute("href")).Should().BeEquivalentTo(
             visiveis.SelectMany(g => g.Itens).Where(i => i.Atalho is not null).Select(i => i.Href), "G e a letra só levam às telas que a pessoa vê");
         NaFila(m, () => m.Find(".comando-gatilho").Click());
         var noComando = m.FindAll(".comando__item").Select(i => i.TextContent).ToList();

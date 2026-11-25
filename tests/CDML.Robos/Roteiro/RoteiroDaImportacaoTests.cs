@@ -26,7 +26,7 @@ public sealed class RoteiroDaImportacaoTests(AmbienteDosRobos ambiente) : RoboBa
         var sufixo = Ajuda.Sufixo();
         await p.GotoAsync("/");
         await s.EsperarAsync();
-        await Menu.IrAsync(s, "Cadastros", "Importar planilhas");
+        await Menu.IrAsync(s, "Configuração", "Importar planilhas");
         await Expect(p.Locator("[data-importacao='pacientes']")).ToBeVisibleAsync();
         await CapturarAsync(p, largura, "1-escolher");
 

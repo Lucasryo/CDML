@@ -36,11 +36,15 @@
                 </div>
             </details>
         </div>
-        @* Os atalhos G e a letra de todas as telas que a pessoa vê, de qualquer setor (cdml.js clica no link). *@
-        <div hidden data-atalhos>
-            @foreach (var item in _grupos.SelectMany(g => g.Itens).Where(i => i.TeclasDoAtalho is not null))
+        @* O mapa de todas as funções que a pessoa vê, de todo setor, escondido: o G e a letra clicam aqui (cdml.js), de qualquer tela,
+           e os robôs listam o menu inteiro por aqui (ItensDoMenu). *@
+        <div hidden data-mapa-do-menu>
+            @foreach (var g in _grupos)
             {
-                <a href="@item.Href" tabindex="-1" data-atalho="@item.TeclasDoAtalho">@item.Rotulo</a>
+                @foreach (var item in g.Itens)
+                {
+                    <a href="@item.Href" tabindex="-1" data-item-de="@g.Titulo" data-funcao="@item.Rotulo" data-atalho="@item.TeclasDoAtalho">@item.Rotulo</a>
+                }
             }
         </div>
     </nav>

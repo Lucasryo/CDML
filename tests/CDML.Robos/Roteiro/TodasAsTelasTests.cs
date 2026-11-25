@@ -14,11 +14,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
     public Task Toda_tela_abre_inteira_em_1366() => PassarPorTodasAsync(1366);
 
     [FatoDoRoteiro]
-    public Task Toda_tela_abre_inteira_em_1024() => PassarPorTodasAsync(1024, menuAberto: false);
-
-    /// <summary>Em 1024 o menu nasce recolhido; quem o abre perde 200 px. O explorador achou ações cortadas assim.</summary>
-    [FatoDoRoteiro]
-    public Task Toda_tela_abre_inteira_em_1024_com_o_menu_aberto() => PassarPorTodasAsync(1024, menuAberto: true);
+    public Task Toda_tela_abre_inteira_em_1024() => PassarPorTodasAsync(1024);
 
     /// <summary>Celular (390 × 844, toque): toda tela abre sem rolagem de lado e sem ação cortada (dono, 19/11/2026).</summary>
     [FatoDoRoteiro]
@@ -33,32 +29,36 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
     public Task Toda_tela_abre_inteira_no_tablet() => PassarPorTodasAsync(768, altura: 1024, toque: true);
 
     /// <summary>
-    /// A gaveta do menu no celular: o botão "Abrir o menu" da barra do topo abre, o menu aparece inteiro e cabe na tela, o resto
-    /// fica inerte; Esc fecha e devolve a tela; escolher um item leva à tela e fecha a gaveta. Campos com texto de 16 (sem zoom).
+    /// A gaveta "Setores" no celular (navegação por setor, 25/11/2026): o trilho não aparece; o botão "Setores" da barra flutuante
+    /// abre a folha com todos os setores, que cabe na tela, e o resto fica inerte; Esc fecha; escolher um setor leva à primeira
+    /// função dele e fecha a gaveta. As funções do setor rolam de lado com 48 de toque. Campos com texto de 16 (sem zoom).
     /// </summary>
     [FatoDoRoteiro]
-    public Task Gaveta_do_menu_no_celular_abre_fecha_e_navega() => RodarAsync("Roteiro · gaveta do menu no celular", async s =>
+    public Task Gaveta_do_menu_no_celular_abre_fecha_e_navega() => RodarAsync("Roteiro · gaveta Setores no celular", async s =>
     {
         var p = s.Pagina;
         await s.IrParaAsync("/recepcao/pacientes");
-        var menu = p.Locator("nav[data-menu-do-sistema]");
-        await Expect(menu).ToBeHiddenAsync();
-        s.Passo("Abrir o menu pela barra do topo");
-        await p.Locator("[data-acao=abrir-gaveta]").ClickAsync();
-        await Expect(menu).ToBeVisibleAsync();
+        await Expect(p.Locator("nav[data-menu-do-sistema]")).ToBeHiddenAsync();
+        var gaveta = p.Locator("[data-gaveta-setores] [role=dialog]");
+        s.Passo("Abrir os setores pela barra de baixo");
+        await p.Locator("[data-acao=setores]").ClickAsync();
+        await Expect(gaveta).ToBeVisibleAsync();
         await Expect(p.Locator(".app__conteudo")).ToHaveAttributeAsync("inert", "");
-        var caixa = await menu.BoundingBoxAsync();
+        var caixa = await gaveta.BoundingBoxAsync();
         (caixa!.X + caixa.Width).Should().BeLessThanOrEqualTo(390, "a gaveta cabe na tela");
         s.Passo("Esc fecha");
         await p.Keyboard.PressAsync("Escape");
-        await Expect(menu).ToBeHiddenAsync();
+        await Expect(gaveta).ToHaveCountAsync(0);
         s.Passo("Abrir de novo e escolher Início");
-        await p.Locator("[data-acao=abrir-gaveta]").ClickAsync();
-        await menu.Locator("a[data-solto='Início']").ClickAsync();
+        await p.Locator("[data-acao=setores]").ClickAsync();
+        await gaveta.Locator("[data-setor='Início']").ClickAsync();
         await Expect(p).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/$"));
-        await Expect(menu).ToBeHiddenAsync();
-        s.Passo("Campo de busca da lista: texto de 16 (o celular não amplia ao tocar)");
+        await Expect(gaveta).ToHaveCountAsync(0);
+        s.Passo("As funções do setor: pílulas de 48 que rolam de lado");
         await s.IrParaAsync("/recepcao/pacientes");
+        var pilula = await p.Locator(".funcoes__lista .funcao").First.BoundingBoxAsync();
+        pilula!.Height.Should().BeGreaterThanOrEqualTo(47.5f);
+        s.Passo("Campo de busca da lista: texto de 16 (o celular não amplia ao tocar)");
         var tamanho = await p.Locator(".barra-filtros .entrada").First.EvaluateAsync<string>("e => getComputedStyle(e).fontSize");
         tamanho.Should().Be("16px");
         await CapturarAsync(p, "pacientes-390");
@@ -115,9 +115,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
             await RodarAsync($"Busca em {largura}", async s =>
             {
                 await s.IrParaAsync("/");
-                var movel = s.Pagina.Locator("[data-acao=busca-movel]");
-                if (await movel.IsVisibleAsync()) await movel.ClickAsync();
-                else await s.Pagina.Locator(".comando-gatilho").First.ClickAsync();
+                await s.Pagina.Locator("[data-acao=busca]").ClickAsync();
                 var campo = s.Pagina.Locator(".comando__busca input");
                 await campo.WaitForAsync(new() { Timeout = 15_000 });
                 await campo.FillAsync("bento");   // paciente fictício da prévia dos robôs
@@ -160,7 +158,7 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
                 s.Passo("menu aberto");
                 if (largura < 1024)
                 {
-                    await s.Pagina.Locator("[data-acao=abrir-gaveta]").ClickAsync();
+                    await s.Pagina.Locator("[data-acao=setores]").ClickAsync();
                     await s.Pagina.WaitForTimeoutAsync(400);
                     await CapturarAsync(s.Pagina, $"menu-{largura}");
                 }
@@ -206,19 +204,12 @@ public sealed class TodasAsTelasTests(AmbienteDosRobos ambiente) : RoboBase(ambi
         Assert.True(falhas.Count == 0, string.Join("\n", falhas));
     }
 
-    private async Task PassarPorTodasAsync(int largura, bool menuAberto = false, int altura = 800, bool toque = false)
+    private async Task PassarPorTodasAsync(int largura, int altura = 800, bool toque = false)
     {
-        var robo = $"Roteiro · todas as telas em {largura}" + (menuAberto ? " com o menu aberto" : "") + (toque ? " (toque)" : "");
+        var robo = $"Roteiro · todas as telas em {largura}" + (toque ? " (toque)" : "");
         var falhas = new List<string>();
         await RodarAsync(robo, async s =>
         {
-            if (menuAberto)
-            {
-                await s.IrParaAsync("/");
-                s.Passo("Abrir o menu");
-                await s.Pagina.GetByRole(Microsoft.Playwright.AriaRole.Button, new() { Name = "Abrir o menu" }).ClickAsync();
-            }
-
             foreach (var tela in Telas.Todas)
             {
                 await s.IrParaAsync(tela);

@@ -23,7 +23,7 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         // O endereço redireciona ao Início, com o menu (a página do robô nasce em branco).
         s.Passo("prévia: ver como Master");
         await s.IrParaAsync("/previa/ver-como?perfil=master");
-        await Menu.IrAsync(s, "Cadastros", "Tabela do particular");
+        await Menu.IrAsync(s, "Configuração", "Tabela do particular");
         await Expect(p).ToHaveURLAsync(new Regex("/configuracao/particular"), new() { Timeout = 15_000 });
 
         s.Passo("Novo preço");

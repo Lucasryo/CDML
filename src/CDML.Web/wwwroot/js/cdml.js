@@ -256,6 +256,7 @@
         }
         for (var i = 0; i < itens.length; i++) marcar(i, false);
         nav.removeAttribute('data-com-mais');
+        nav.setAttribute('data-medido', '');
         if (estreita.matches || !itens.length) return;
         var lista = nav.querySelector('.funcoes__lista');
         var vao = parseFloat(getComputedStyle(lista).columnGap) || 0;
