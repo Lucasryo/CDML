@@ -85,6 +85,22 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         return pessoa;
     }
 
+    [Theory]
+    [InlineData("Recepção", "recepcao/caixa")]
+    [InlineData("Financeiro", "caixa")]
+    [InlineData("Master", "caixa")]
+    public void Favorito_antigo_do_caixa_leva_ao_caixa_que_a_pessoa_tem(string perfil, string destino)
+    {
+        var pessoa = Entrar(perfil);
+        PermissaoDasTelas.PodeAbrir(pessoa, "caixa").Should().BeTrue("o favorito antigo /caixa nunca dá acesso negado a quem tem um dos caixas");
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("caixa");
+        RenderComponent<CDML.Web.Telas.Financeiro.TelaDoCaixa>();
+        nav.ToBaseRelativePath(nav.Uri).Should().Be(destino, "quem só tem o caixa do balcão vai para o dele (achado da homologação, 25/11)");
+        var abas = RenderComponent<CDML.Web.Telas.Recepcao.AbasDoCaixa>(p => p.Add(x => x.Ativa, "balcao"));
+        abas.FindAll("[data-abas-do-caixa]").Count.Should().Be(perfil == "Master" ? 1 : 0, "as abas só aparecem para quem tem os dois caixas");
+    }
+
     private static string Menu(IReadOnlyList<GrupoDoMenu> grupos) =>
         string.Join(" | ", grupos.Select(g => $"{g.Titulo}: {string.Join(", ", g.Itens.Select(i => i.Rotulo))}"));
 

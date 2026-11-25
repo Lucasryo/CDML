@@ -323,6 +323,10 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .botao--compacto, .botao--icone, .segmentado .segmento, .segmentado--abas .segmento, .filtro, .chip-filtro, button.link, a.link, .botao--texto,
   .tabela-rodape .paginacao__pag, .paginacao button, .chip[role="button"], .ajuda-tela__botao { min-height: var(--controle-48); }
   .botao--icone, .paginacao__pag, .paginacao button { min-width: var(--controle-48); }
+  /* 48 também na largura (achado da Qualidade, 25/11): a aba curta da ficha ("CRM", "Dados") e o botão de texto curto
+     ("Abrir" do pedido de cancelamento em Pacotes) ficavam com 32 a 43 de largura. O texto fica no meio da área de toque. */
+  .botao--compacto, .botao--texto, .segmentado .segmento, .segmentado--abas .segmento, .filtro, .chip-filtro, button.link { min-width: var(--controle-48); }
+  .segmentado--abas .segmento, .botao--texto, button.link { justify-content: center; text-align: center; }
   .marca { min-height: var(--controle-48); }
   .marca input[type="checkbox"], .marca input[type="radio"] { width: var(--icone-24); height: var(--icone-24); flex: none; }
 }
