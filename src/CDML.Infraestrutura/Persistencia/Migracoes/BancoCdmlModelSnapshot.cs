@@ -1782,6 +1782,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Em");
+
                     b.HasIndex("PacienteId", "Em");
 
                     b.HasIndex("UsuarioId", "Em");

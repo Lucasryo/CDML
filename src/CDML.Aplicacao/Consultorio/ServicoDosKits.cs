@@ -107,7 +107,8 @@ public sealed class ServicoDosKits(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
             var k = await ObterAsync(Dados.Ler<KitDeDiagnostico>().Where(x => x.Id == kitId && x.Ativo && (x.ProfissionalId == eu.Id || x.Compartilhado)),
                 "Kit não encontrado: recarregue a tela.", "kit", ct).ConfigureAwait(false);
-            Auditar("consultorio.kit-aplicado", nameof(AtendimentoClinico), at.Id, $"Kit \"{k.Nome}\" aplicado como rascunho ({Descrever(partes)}); nada emitido");
+            // Sem o nome do kit na trilha: ele é o do diagnóstico (a auditoria da gestão não mostra conteúdo clínico).
+            Auditar("consultorio.kit-aplicado", nameof(AtendimentoClinico), at.Id, $"Kit aplicado como rascunho ({Descrever(partes)}); nada emitido");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

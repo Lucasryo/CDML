@@ -47,6 +47,7 @@ public static class RotasDosRecursos
         ("faturamento/lotes", CatalogoDeRecursos.AuditoriaELotes),
         ("faturamento/glosas", CatalogoDeRecursos.GlosasERecursos),
         ("gestao/leituras-do-prontuario", CatalogoDeRecursos.QuemLeuOProntuario),
+        ("gestao/auditoria", CatalogoDeRecursos.Auditoria),
         ("indicadores", CatalogoDeRecursos.Indicadores),
         ("relatorios", CatalogoDeRecursos.Relatorios),
         ("configuracao/inicial", CatalogoDeRecursos.PrimeiraConfiguracao),

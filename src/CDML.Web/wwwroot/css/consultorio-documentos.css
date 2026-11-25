@@ -95,3 +95,46 @@
 @media (prefers-reduced-motion: reduce) {
   .clinico-busca__opcao { transition: none; }
 }
+
+/* ── Gestão › Auditoria (dono, 25/11/2026) ─────────────────────────────────────────────────────────────────────────────── */
+.auditoria-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-16); margin-bottom: var(--esp-16); }
+.auditoria-filtros__busca { display: flex; align-items: flex-end; gap: var(--esp-8); margin: 0; }
+.auditoria-ativos { margin-bottom: var(--esp-16); }
+.auditoria-total { margin: 0 0 var(--esp-8); }
+.auditoria-tabela tbody tr { cursor: pointer; }
+.auditoria-tabela tbody tr:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
+/* O texto da ação quebra (a linha não estica a tabela para o lado). */
+.auditoria-tabela .auditoria-tabela__texto { white-space: normal; min-width: var(--larg-240); }
+/* Quem e o paciente quebram por palavra: um nome longo não empurra a tabela para fora da caixa (CI v74, 768 px). */
+.auditoria-tabela td:is(:nth-child(2), .auditoria-tabela__paciente) { white-space: normal; overflow-wrap: break-word; }
+/* Abaixo de 1024 (tablet e celular), cada registro é um cartão, como as listas do celular.css: o texto da ação em cima, na
+   largura toda; quando, quem, área e paciente embaixo, lado a lado. O cabeçalho fica só para o leitor de tela. */
+@media (max-width: 1023px) {
+  .tabela-caixa:has(> .auditoria-tabela) { overflow: visible; }
+  .auditoria-tabela, .auditoria-tabela tbody { display: block; width: 100%; }
+  .auditoria-tabela thead { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .auditoria-tabela tbody tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--esp-16); row-gap: var(--esp-4);
+    padding: var(--esp-8) var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+  .auditoria-tabela td { display: block; flex: 0 1 auto; height: auto; min-width: 0; max-width: 100%; padding: 0; border: 0; text-align: left;
+    white-space: normal; overflow-wrap: anywhere; }
+  .auditoria-tabela .auditoria-tabela__texto { flex: 1 1 100%; order: -1; min-width: 0; color: var(--cor-texto); }
+  .auditoria-tabela td:not(.auditoria-tabela__texto) { font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-texto-suave); }
+  .auditoria-tabela .auditoria-tabela__paciente--sem { display: none; }
+}
+/* O detalhe: rótulo e valor lado a lado, o valor junto do rótulo (alinhado à esquerda, quebra em texto longo). */
+.auditoria-detalhe.dados { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--esp-8) var(--esp-24); margin: 0; }
+.auditoria-detalhe.dados > dd { margin: 0; text-align: left; overflow-wrap: anywhere; }
+/* O antes → depois: dois blocos lado a lado, a seta no meio; o "depois" em destaque. */
+.auditoria-troca { display: flex; align-items: center; gap: var(--esp-16); margin-top: var(--esp-24); padding: var(--esp-16);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.auditoria-troca > .pilha { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+/* A folha A4: a tabela na largura útil (no papel a página tem menos de 1024 px: a regra do celular não vale aqui). */
+.auditoria-folha.declaracao { gap: var(--esp-16); }
+/* Na folha, a palavra não se parte no meio (nome, área); só o texto da ação quebra onde precisar. */
+.auditoria-folha.declaracao .auditoria-folha__tabela :is(th, td) { overflow-wrap: normal; vertical-align: top; }
+.auditoria-folha.declaracao .auditoria-folha__tabela td:nth-child(3) { white-space: nowrap; }
+.auditoria-folha.declaracao .auditoria-folha__tabela td:nth-child(2) { min-width: var(--larg-96); }
+.auditoria-folha.declaracao .auditoria-folha__tabela td:nth-child(4) { overflow-wrap: anywhere; }
+@media print {
+  .auditoria-folha.declaracao .auditoria-folha__tabela { display: table !important; max-width: none; overflow: visible; }
+}

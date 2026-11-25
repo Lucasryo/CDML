@@ -77,6 +77,7 @@ public static class CatalogoDeRecursos
     public const string AuditoriaELotes = "auditoria-e-lotes";
     public const string GlosasERecursos = "glosas-e-recursos";
     public const string QuemLeuOProntuario = "quem-leu-o-prontuario";
+    public const string Auditoria = "auditoria";
     public const string Indicadores = "indicadores";
     public const string Relatorios = "relatorios";
     public const string PrimeiraConfiguracao = "primeira-configuracao";
@@ -156,6 +157,7 @@ public static class CatalogoDeRecursos
         new(AuditoriaELotes, "Auditoria e lotes", "A auditoria e os lotes TISS.", "Faturamento", "Faturamento › Auditoria e lotes"),
         new(GlosasERecursos, "Glosas e recursos", "As glosas e os recursos de glosa.", "Faturamento", "Faturamento › Glosas e recursos"),
         new(QuemLeuOProntuario, "Quem leu o prontuário", "A trilha de quem leu o prontuário (LGPD).", "Gestão", "Gestão › Quem leu o prontuário"),
+        new(Auditoria, "Auditoria", "A linha do tempo de todas as ações, leituras do prontuário e acessos.", "Gestão", "Gestão › Auditoria"),
         new(Indicadores, "Indicadores", "Os indicadores do particular, convênios e metas.", "Análise", "Análise › Indicadores"),
         new(Relatorios, "Relatórios", "Os relatórios de atendimentos, produção e financeiro.", "Análise", "Análise › Relatórios"),
         new(PrimeiraConfiguracao, "Primeira configuração", "O roteiro da primeira configuração da clínica.", "Cadastros", "Cadastros › Primeira configuração"),
