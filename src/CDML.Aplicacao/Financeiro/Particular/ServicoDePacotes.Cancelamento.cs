@@ -156,7 +156,8 @@ public sealed partial class ServicoDePacotes
 
     // ───────────── Apoio ─────────────
 
-    private string PodeVerOCancelamento() => Usuario.Pode(PermissoesDoFinanceiro.Estornar) ? PermissoesDoFinanceiro.Estornar : PermissoesDaRecepcao.ReceberNoBalcao;
+    /// <summary>A conta do cancelamento é de quem estorna: a recepção só pede, sem ver valores.</summary>
+    private static string PodeVerOCancelamento() => PermissoesDoFinanceiro.Estornar;
 
     private async Task<Montagem> MontarAsync(Guid pacoteId, bool rastrear, CancellationToken ct)
     {

@@ -166,6 +166,43 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await s.ConferirAsync("ficha, aba Pacotes");
     });
 
+    [FatoDoRoteiro]
+    public Task Cancelar_pacote_pago_devolve_pelo_estorno_e_emite_o_comprovante() => RodarAsync("Roteiro · cancelar pacote com estorno", async s =>
+    {
+        // Dono, 25/11/2026: a semente vende Fisioterapia (R$ 900, 10 sessões) paga no PIX, com 3 usadas: a conta devolve 7 × R$ 90.
+        var p = s.Pagina;
+        var nome = RecepcaoDaPrevia.PacienteDoCancelamento;
+        await MasterAsync(s);
+
+        await Menu.IrAsync(s, "Particular", "Pacotes");
+        s.Passo($"buscar {nome} e abrir \"Cancelar pacote\"");
+        await p.Locator("#pac-busca").FillAsync(nome);
+        await p.Locator("[data-achados] [data-paciente]").Filter(new() { HasText = nome }).First.ClickAsync();
+        var cartao = p.Locator("[data-pacote]").Filter(new() { HasText = "Fisioterapia" }).First;
+        await Expect(cartao).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await cartao.Locator("[data-acao=cancelar-pacote]").ClickAsync();
+        var janela = Ajuda.Janela(p, "Cancelar pacote");
+        await Expect(janela.Locator("[data-conta-do-cancelamento]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(janela.Locator("[data-a-devolver]")).ToContainTextAsync("630,00");
+        await Expect(janela.Locator("[data-pagamentos-do-pacote]")).ToBeVisibleAsync();
+        await s.ConferirAsync("pop-out do cancelamento com a conta");
+
+        s.Passo("motivo e confirmar: devolve R$ 630 pelo estorno");
+        await janela.Locator("#cp-motivo").FillAsync("Paciente mudou de cidade");
+        await janela.Locator("[data-acao=confirmar-cancelamento-do-pacote]").ClickAsync();
+        await Expect(janela).ToBeHiddenAsync(new() { Timeout = 15_000 });
+        await Expect(cartao.Locator("[data-situacao]")).ToHaveTextAsync("Cancelado", new() { Timeout = 15_000 });
+        await Expect(cartao.Locator("[data-devolvido]")).ToContainTextAsync("630,00");
+
+        s.Passo("o comprovante da devolução");
+        await cartao.Locator("[data-acao=comprovante-da-devolucao]").ClickAsync();
+        await Expect(p).ToHaveURLAsync(new Regex("/pacotes/devolucao/[0-9a-f-]{36}"), new() { Timeout = 10_000 });
+        var comprovante = p.Locator("[data-comprovante-da-devolucao]");
+        await Expect(comprovante).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(comprovante.Locator("[data-extenso]")).ToHaveTextAsync("seiscentos e trinta reais");
+        await s.ConferirAsync("comprovante da devolução do pacote");
+    });
+
     /// <summary>
     /// Fecha o que ficou aberto (o check-in que volta depois da venda, o detalhe grande depois da chegada, um pop-out) antes de usar
     /// o menu ou trocar de aba: o véu deles segura o clique (CI v73: "waiting for element to be visible, enabled and stable").

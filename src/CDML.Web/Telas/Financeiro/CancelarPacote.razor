@@ -1,0 +1,148 @@
+@using CDML.Aplicacao.Financeiro.Particular
+@inject IPacotesNaTela Servico
+@inject Notificacoes Notificacoes
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<CancelarPacote> Log
+@* Cancelar o pacote com a devolução (dono, 25/11/2026). Um componente só (Particular › Pacotes e a aba Pacotes da ficha).
+   Quem estorna vê a conta antes (pago, usado, a devolver), os pagamentos que o estorno alcança e os horários que serão
+   desmarcados; pode devolver menos, com o motivo (a multa do contrato). A recepção só pede, com o motivo, sem ver valores (como
+   no cancelamento da consulta paga). A regra está em ContaDoCancelamento e ServicoDePacotes. *@
+<Flutuante Aberto="Pacote is not null" OnFechar="OnFechar" Id="cancelar-pacote" Tipo="@(PodeEstornar ? "modal modal--acao modal--detalhe" : "modal modal--dialogo")"
+           Titulo="@(PodeEstornar ? "Cancelar pacote" : "Pedir o cancelamento")" Subtitulo="@Pacote?.Nome">
+    <Miniatura><Icone Nome="lote" /></Miniatura>
+    <ChildContent>
+        @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+        @if (!PodeEstornar)
+        {
+            <p>O financeiro confere a conta e faz a devolução pelo estorno. O pedido fica no pacote, com o seu nome.</p>
+            <CampoTexto Rotulo="Motivo" Id="cp-motivo" @bind-Valor="_motivo" Erro="@_r?.Erro("motivo")" Exemplo="Paciente mudou de cidade" Maximo="300" data-foco />
+        }
+        else if (_conta is null && _lendo)
+        {
+            <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        }
+        else if (_conta is { } c)
+        {
+            <div class="detalhe-grande__colunas" data-conta-do-cancelamento>
+                <div class="detalhe-grande__bloco pilha g-16">
+                    <dl class="dados">
+                        <dt>Pago</dt><dd class="num" data-pago>@Formato.Dinheiro(c.Pago)</dd>
+                        <dt>Usado</dt><dd class="num" data-usado>@($"{c.Usadas} de {c.Sessoes} sessões × {Formato.Dinheiro(c.PorSessao)} = {Formato.Dinheiro(c.Usado)}")</dd>
+                        <dt>A devolver pela conta</dt><dd class="num forte" data-a-devolver>@Formato.Dinheiro(c.ADevolver)</dd>
+                    </dl>
+                    @if (c.AindaDevido > 0)
+                    {
+                        <Aviso Tipo="atencao" data-ainda-devido>@($"O usado passa do pago: {Formato.Dinheiro(c.AindaDevido)} continuam a receber na conta do pacote.")</Aviso>
+                    }
+                    @if (c.MotivoDoPedido is { } pedido) {<p class="t-12 suave" data-pedido>@($"Pedido por {c.PedidoPor}: {pedido}")</p>}
+                    <CampoTexto Rotulo="Motivo do cancelamento" Id="cp-motivo" @bind-Valor="_motivo" Erro="@_r?.Erro("motivo")" Exemplo="Paciente mudou de cidade" Maximo="300" />
+                    @if (c.ADevolver > 0)
+                    {
+                        <CampoDinheiro Rotulo="Devolver" Id="cp-valor" Valor="_valor" ValorChanged="v => _valor = v" Erro="@_r?.Erro("valor")"
+                                       Dica="@($"Até {Formato.Dinheiro(c.ADevolver)}. Menos que isso pede o motivo (a multa do contrato).")" />
+                        @if (Ajustado)
+                        {
+                            <CampoTexto Rotulo="Por que devolver menos" Id="cp-ajuste" @bind-Valor="_motivoDoAjuste" Erro="@_r?.Erro("motivoDoAjuste")" Exemplo="Multa de 10% do contrato" Maximo="300" />
+                        }
+                    }
+                </div>
+                <div class="detalhe-grande__bloco pilha g-16">
+                    @if (c.ADevolver > 0 && c.Pagamentos.Count > 0)
+                    {
+                        <section aria-labelledby="cp-pagamentos" data-pagamentos-do-pacote>
+                            <h3 id="cp-pagamentos">O estorno sai destes pagamentos</h3>
+                            <ul class="lista-curta">
+                                @foreach (var pg in c.Pagamentos)
+                                {
+                                    <li class="lista-curta__linha"><span class="lista-curta__texto"><span class="num">@Formato.Data(pg.Data)</span> · @pg.Conta@(pg.Forma is null ? "" : $" · {pg.Forma}")</span><span class="num">@Formato.Dinheiro(pg.Valor)</span></li>
+                                }
+                            </ul>
+                            <p class="t-12 suave">Do mais recente para o mais antigo, na mesma conta e forma. O que sobra do último fica recebido.</p>
+                        </section>
+                    }
+                    @if (c.ADesmarcar.Count > 0)
+                    {
+                        <Aviso Tipo="atencao" data-horarios-a-desmarcar>
+                            <strong>@($"{Formato.Quantos(c.ADesmarcar.Count, "horário marcado sai", "horários marcados saem")} da agenda:")</strong>
+                            <ul class="lista-simples">
+                                @foreach (var h in c.ADesmarcar) {<li class="num">@($"{Formato.Data(h.Data)} às {h.Inicio:HH\\:mm} com {h.Profissional}")</li>}
+                            </ul>
+                        </Aviso>
+                    }
+                </div>
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnFechar">Voltar</Botao>
+        @if (!PodeEstornar)
+        {
+            <Botao Tipo="principal" OnClick="PedirAsync" RotuloAoGravar="Pedindo…" data-acao="confirmar-pedido-de-cancelamento">Pedir o cancelamento</Botao>
+        }
+        else if (_conta is not null)
+        {
+            <Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento-do-pacote">@TextoDoCancelar</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O pacote a cancelar; nulo, o pop-out fica fechado.</summary>
+    [Parameter] public PacoteDoPacienteNaTela? Pacote { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>Depois de cancelar ou pedir: quem chamou relê.</summary>
+    [Parameter] public EventCallback OnFeito { get; set; }
+
+    private CancelamentoPrevisto? _conta;
+    private bool _lendo;
+    private string? _motivo, _motivoDoAjuste;
+    private decimal? _valor;
+    private ResultadoDaAcao? _r;
+    private Guid? _aberto;
+
+    private bool PodeEstornar => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Estornar);
+    private bool Ajustado => _conta is { } c && _valor is { } v && v < c.ADevolver;
+    private string TextoDoCancelar => _conta is { ADevolver: > 0 } && (_valor ?? 0m) > 0 ? $"Cancelar e devolver {Formato.Dinheiro(_valor!.Value)}" : "Cancelar o pacote";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Pacote?.Id == _aberto) return;
+        _aberto = Pacote?.Id;
+        (_conta, _r, _motivoDoAjuste, _valor) = (null, null, null, null);
+        _motivo = Pacote?.PedidoDeCancelamento is { } pedido && pedido.IndexOf(": ", StringComparison.Ordinal) is var i and >= 0 ? pedido[(i + 2)..] : null;
+        if (Pacote is null || !PodeEstornar) return;
+        _lendo = true;
+        try
+        {
+            var lido = await Servico.PreverCancelamentoAsync(Pacote.Id);
+            _r = lido.Resultado.Ok ? null : lido.Resultado;
+            _conta = lido.Conta;
+            _valor = _conta?.ADevolver;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Cancelar pacote: a conta não foi lida");
+            _r = ResultadoDaAcao.Recusado("A conta do cancelamento não foi lida. Nada foi alterado; feche e tente de novo.");
+        }
+        finally { _lendo = false; }
+    }
+
+    private async Task CancelarAsync()
+    {
+        if (Pacote is null || _conta is null) return;
+        _r = await Servico.CancelarComDevolucaoAsync(new CancelamentoDoPacote(Pacote.Id, _motivo ?? string.Empty, _conta.ADevolver > 0 ? _valor ?? 0m : 0m, Ajustado ? _motivoDoAjuste : null));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await OnFeito.InvokeAsync();
+    }
+
+    private async Task PedirAsync()
+    {
+        if (Pacote is null) return;
+        _r = await Servico.PedirCancelamentoAsync(Pacote.Id, _motivo);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await OnFeito.InvokeAsync();
+    }
+}

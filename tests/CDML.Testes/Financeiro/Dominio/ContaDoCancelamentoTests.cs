@@ -29,4 +29,7 @@ public class ContaDoCancelamentoTests
         FluentActions.Invoking(() => c.ConferirDevolucao(-1m, "x")).Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("valor");
         FluentActions.Invoking(() => c.ConferirDevolucao(10.001m, "Multa")).Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("valor");
     }
+
+    [Fact]
+    public void O_valor_do_robo_do_cancelamento_por_extenso() => Extenso.Reais(630m).Should().Be("seiscentos e trinta reais");
 }
