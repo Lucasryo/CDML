@@ -68,27 +68,7 @@
                 <div class="grade grade--2">
                     @foreach (var p in lista)
                     {
-                        <article class="cartao pilha g-8" data-pacote="@p.Id">
-                            <div class="linha g-8 entre">
-                                <h3 class="forte">@p.Nome</h3>
-                                <Selo Texto="@NomeDa(p.Situacao)" Tipo="@TomDa(p.Situacao)" data-situacao="@p.Situacao" />
-                            </div>
-                            <p class="num" data-saldo><span class="valor-grande">@p.Usadas</span><span class="suave"> de @p.Sessoes</span> <span class="t-14 suave">sessões usadas</span></p>
-                            <Medidor Percentual="@(p.Sessoes == 0 ? 0 : p.Usadas * 100 / p.Sessoes)" Tipo="@(p.Situacao == SituacaoDoPacote.Ativo ? "entrada" : "")" Rotulo="@($"{p.Usadas} de {p.Sessoes} sessões usadas")" />
-                            <p class="t-12 suave">Vale até @Formato.Data(p.ValidoAte) · @Formato.Dinheiro(p.Preco)@if (p.SaldoAPagar > 0) {<span data-a-pagar> · falta pagar @Formato.Dinheiro(p.SaldoAPagar)</span>}</p>
-                            @if (p.Historico.Count > 0)
-                            {
-                                <ul class="lista-curta" data-sessoes>
-                                    @foreach (var s in p.Historico.OrderByDescending(x => x.Dia).Take(5))
-                                    {
-                                        <li class="lista-curta__linha" data-sessao="@s.ConsumoId">
-                                            <span class="lista-curta__texto"><span class="num">@Formato.Data(s.Dia)</span>@if (s.Devolvida) {<span class="t-12 suave"> · devolvida: @s.Motivo</span>}</span>
-                                            @if (!s.Devolvida && PodeDevolver) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirDevolucao(s)" data-acao="devolver">Devolver</Botao>}
-                                        </li>
-                                    }
-                                </ul>
-                            }
-                        </article>
+                        @if (PodeDevolver) {<CartaoDoPacote P="p" OnDevolver="AbrirDevolucao" />} else {<CartaoDoPacote P="p" />}
                     }
                 </div>
                 break;
@@ -294,19 +274,4 @@
         await CarregarCatalogoAsync();
     }
 
-    /// <summary>As parcelas como o motor divide (Dinheiro.Dividir: o centavo que sobra vai para a primeira).</summary>
-    private static string NomeDa(SituacaoDoPacote s) => s switch
-    {
-        SituacaoDoPacote.Ativo => "Em uso",
-        SituacaoDoPacote.Esgotado => "Sessões usadas",
-        SituacaoDoPacote.Vencido => "Vencido",
-        _ => "Cancelado",
-    };
-
-    private static string TomDa(SituacaoDoPacote s) => s switch
-    {
-        SituacaoDoPacote.Ativo => "sucesso",
-        SituacaoDoPacote.Vencido => "atencao",
-        _ => "",
-    };
 }

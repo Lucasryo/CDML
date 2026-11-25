@@ -1,0 +1,60 @@
+@using CDML.Aplicacao.Financeiro.Particular
+@using CDML.Dominio.Financeiro
+@* O cartão de um pacote do paciente (um componente só: Particular › Pacotes e a aba Pacotes da ficha). Saldo "N de M", o medidor,
+   a validade, o que falta pagar e as sessões usadas (data; devolvida com o motivo). Acabando ou vencendo: o selo em atenção
+   (dono, 25/11/2026). *@
+<article class="cartao pilha g-8" data-pacote="@P.Id">
+    <div class="linha linha--quebra g-8 entre">
+        <h3 class="forte">@P.Nome</h3>
+        <span class="linha g-8">
+            @if (P.Acabando || P.Vencendo)
+            {
+                <Selo Texto="@AvisoDe(P)" Tipo="atencao" data-pacote-acabando />
+            }
+            <Selo Texto="@NomeDa(P.Situacao)" Tipo="@TomDa(P.Situacao)" data-situacao="@P.Situacao" />
+        </span>
+    </div>
+    <p class="num" data-saldo><span class="valor-grande">@P.Usadas</span><span class="suave"> de @P.Sessoes</span> <span class="t-14 suave">sessões usadas</span></p>
+    <Medidor Percentual="@(P.Sessoes == 0 ? 0 : P.Usadas * 100 / P.Sessoes)" Tipo="@(P.Situacao == SituacaoDoPacote.Ativo ? "entrada" : "")" Rotulo="@($"{P.Usadas} de {P.Sessoes} sessões usadas")" />
+    <p class="t-12 suave">Vale até @Formato.Data(P.ValidoAte) · @Formato.Dinheiro(P.Preco)@if (P.SaldoAPagar > 0) {<span data-a-pagar> · falta pagar @Formato.Dinheiro(P.SaldoAPagar)</span>}</p>
+    @if (P.Historico.Count > 0)
+    {
+        <ul class="lista-curta" data-sessoes>
+            @foreach (var s in P.Historico.OrderByDescending(x => x.Dia).Take(MaximoDeSessoes))
+            {
+                <li class="lista-curta__linha" data-sessao="@s.ConsumoId">
+                    <span class="lista-curta__texto"><span class="num">@Formato.Data(s.Dia)</span>@if (s.Devolvida) {<span class="t-12 suave"> · devolvida: @s.Motivo</span>}</span>
+                    @if (!s.Devolvida && OnDevolver.HasDelegate) {<Botao Tipo="texto" Compacto="true" OnClick="() => OnDevolver.InvokeAsync(s)" data-acao="devolver">Devolver</Botao>}
+                </li>
+            }
+        </ul>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public PacoteDoPacienteNaTela P { get; set; } = null!;
+
+    /// <summary>Quantas sessões aparecem (a ficha mostra todas; a tela de Pacotes, as 5 últimas).</summary>
+    [Parameter] public int MaximoDeSessoes { get; set; } = 5;
+
+    /// <summary>Só para quem pode devolver (o Financeiro): sem ele, o botão não aparece.</summary>
+    [Parameter] public EventCallback<SessaoDoPacote> OnDevolver { get; set; }
+
+    private static string AvisoDe(PacoteDoPacienteNaTela p) =>
+        p.Acabando ? (p.Restantes == 1 ? "Resta 1 sessão" : $"Restam {p.Restantes} sessões") : $"Vence em {Formato.Data(p.ValidoAte)}";
+
+    public static string NomeDa(SituacaoDoPacote s) => s switch
+    {
+        SituacaoDoPacote.Ativo => "Em uso",
+        SituacaoDoPacote.Esgotado => "Sessões usadas",
+        SituacaoDoPacote.Vencido => "Vencido",
+        _ => "Cancelado",
+    };
+
+    public static string TomDa(SituacaoDoPacote s) => s switch
+    {
+        SituacaoDoPacote.Ativo => "sucesso",
+        SituacaoDoPacote.Vencido => "atencao",
+        _ => "",
+    };
+}
