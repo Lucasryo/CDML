@@ -1,0 +1,110 @@
+@page "/pacotes/devolucao/{Id:guid}"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(R.ReceberNoBalcao + "|" + F.Ver)]
+@using R = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using F = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Financeiro.Particular
+@inject IPacotesNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<ComprovanteDaDevolucao> Log
+@inject IJSRuntime JS
+@* O comprovante do estorno do pacote cancelado (dono, 25/11/2026): a conta (pago, usado, devolvido), o ajuste com o motivo e de
+   onde o dinheiro saiu. Imprime pela janela do navegador (e "salvar como PDF"). Dados da clínica do timbre; CPF mascarado; nenhum
+   dado clínico. *@
+
+<PageTitle>Comprovante da devolução · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Comprovante da devolução" Serve="O que voltou ao paciente no cancelamento do pacote. Imprima ou salve em PDF." Voltar="pacotes" RotuloDoVoltar="Pacotes" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Carregando o comprovante…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao carregar o comprovante" Texto="O comprovante não foi lido. O cancelamento continua gravado." OnTentarDeNovo="CarregarAsync" Quando="_falhouEm" />
+}
+else if (_d is not { } d)
+{
+    <EstadoVazio Titulo="Sem devolução" Texto="Este pacote não foi cancelado com devolução.">
+        <Acoes><Botao Href="pacotes">Voltar a Pacotes</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <Botao Href="pacotes">Voltar</Botao>
+    </div>
+    <article class="declaracao comprovante" aria-label="Comprovante da devolução" data-comprovante-da-devolucao="@d.PacoteId">
+        <TimbreDaFolha />
+        <header class="declaracao__cab">
+            <h2 class="comprovante__titulo">Comprovante de devolução</h2>
+            <span class="t-12 suave">Cancelamento de pacote</span>
+        </header>
+        <dl class="dados">
+            <dt>Devolvemos a</dt><dd data-paciente>@d.Paciente</dd>
+            @if (d.CpfMascarado is { } cpf) {<dt>CPF</dt><dd class="num">@cpf</dd>}
+            <dt>Pacote</dt><dd>@d.Nome</dd>
+            <dt>Data</dt><dd class="num">@Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(d.CanceladoEm).DateTime))</dd>
+        </dl>
+        <div class="comprovante__valor">
+            <span class="t-12 suave">Valor devolvido</span>
+            <Valor Quantia="d.Devolvido" Tamanho="grande" />
+            <span class="t-12 suave" data-extenso>@d.DevolvidoPorExtenso</span>
+        </div>
+        <table class="tabela comprovante__itens">
+            <caption class="so-leitor">A conta da devolução</caption>
+            <tbody>
+                <tr><th scope="row">Pago pelo pacote</th><td class="num"><Valor Quantia="d.Pago" /></td></tr>
+                <tr><th scope="row">@($"Sessões usadas ({d.Usadas} de {d.Sessoes})")</th><td class="num"><Valor Quantia="-d.Usado" /></td></tr>
+                @if (d.Pago - d.Usado - d.Devolvido is > 0 and var retido)
+                {
+                    <tr data-retido><th scope="row">Retido@(d.MotivoDoAjuste is { } aj ? $" ({aj})" : null)</th><td class="num"><Valor Quantia="-retido" /></td></tr>
+                }
+                <tr class="comprovante__total"><th scope="row">Devolvido</th><td class="num"><Valor Quantia="d.Devolvido" Tamanho="medio" /></td></tr>
+                @foreach (var s in d.Saidas)
+                {
+                    <tr data-saida><th scope="row">@(s.Forma is null ? s.Conta : $"{s.Forma} · {s.Conta}")</th><td class="num"><Valor Quantia="s.Valor" /></td></tr>
+                }
+            </tbody>
+        </table>
+        <AssinaturaDaFolha Profissional="@d.CanceladoPor" Registro="Financeiro" Data="DateOnly.FromDateTime(Formato.NaClinica(d.CanceladoEm).DateTime)" />
+        <footer class="declaracao__rodape">
+            Cancelado em @Formato.DataHora(d.CanceladoEm). Motivo: @d.Motivo. Este documento não informa o motivo do atendimento.
+        </footer>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private DevolucaoDoPacote? _d;
+    private bool _carregando = true, _falhou;
+    private DateTimeOffset? _falhouEm;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try { _d = await Servico.ComprovanteDaDevolucaoAsync(Id); }
+#pragma warning disable CA1031 // "não consegui ler" é diferente de "não existe": a tela mostra a falha com "tentar de novo"
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Comprovante da devolução do pacote: leitura falhou");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+#pragma warning restore CA1031
+        finally { _carregando = false; }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}

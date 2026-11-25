@@ -82,8 +82,74 @@ public class PacotesTelaTests : ContextoDasTelas
         Saldo(t, "Fisioterapia").Should().Contain("3").And.Contain("de 10");
     }
 
+    [Fact]
+    public void Cancelar_o_pacote_pago_mostra_a_conta_devolve_menos_com_motivo_e_o_comprovante_da_devolucao()
+    {
+        // Dono, 25/11/2026: Fisioterapia de R$ 900 paga no PIX, 3 de 10 usadas: a conta devolve 7 × R$ 90 = R$ 630.
+        var t = Abrir();
+        EscolherPaciente(t, CDML.Web.Previa.RecepcaoDaPrevia.PacienteDoCancelamento);
+        NaFila(t, () => t.Find("[data-acao=cancelar-pacote]").Click());
+        Esperar(t, () => t.FindAll("[data-conta-do-cancelamento]").Count == 1);
+        t.Find("[data-a-devolver]").TextContent.Should().Be(Dinheiro(630m));
+        t.Find("[data-usado]").TextContent.Should().Be($"3 de 10 sessões × {Dinheiro(90m)} = {Dinheiro(270m)}");
+        t.FindAll("[data-pagamentos-do-pacote] li").Should().ContainSingle();
+        t.Find("[data-acao=confirmar-cancelamento-do-pacote]").TextContent.Trim().Should().Be($"Cancelar e devolver {Dinheiro(630m)}");
+
+        // Devolver menos pede o motivo do ajuste; sem ele, nada é gravado.
+        NaFila(t, () => t.Find("#cp-motivo").Input("Paciente mudou de cidade"));
+        NaFila(t, () => t.Find("#cp-valor").Change("600,00"));
+        Esperar(t, () => t.FindAll("#cp-ajuste").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=confirmar-cancelamento-do-pacote]").Click());
+        Esperar(t, () => t.FindAll("#cp-ajuste-erro").Count == 1);
+        NaFila(t, () => t.Find("#cp-ajuste").Input("Multa de R$ 30 do contrato"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-cancelamento-do-pacote]").Click());
+        Esperar(t, () => t.FindAll("[data-devolvido]").Count == 1);
+        t.Find("[data-pacote] [data-situacao]").TextContent.Should().Be("Cancelado");
+        t.Find("[data-devolvido]").TextContent.Should().Contain(Dinheiro(600m));
+        t.FindAll("[data-acao=cancelar-pacote]").Should().BeEmpty("cancelado não cancela de novo");
+
+        var id = Guid.Parse(t.Find("[data-pacote]").GetAttribute("data-pacote")!);
+        var c = RenderComponent<ComprovanteDaDevolucao>(p => p.Add(x => x.Id, id));
+        Esperar(c, () => c.FindAll("[data-comprovante-da-devolucao]").Count == 1);
+        c.Find("[data-extenso]").TextContent.Should().Be("seiscentos reais");
+        c.Find("[data-retido]").TextContent.Should().Contain("Multa de R$ 30 do contrato");
+        c.FindAll("[data-saida]").Should().ContainSingle().Which.TextContent.Should().Contain("Pix").And.Contain("600,00");
+    }
+
+    private static string Dinheiro(decimal v) => CDML.Web.Design.Formato.Dinheiro(v);
+
     private static string Saldo(IRenderedComponent<Pacotes> t, string nome) =>
         t.FindAll("[data-pacote]").First(p => p.TextContent.Contains(nome, StringComparison.Ordinal)).QuerySelector("[data-saldo]")!.TextContent;
+
+    /// <summary>Quem entra com o perfil Recepção de partida (as permissões de verdade da preparação do acesso): recebe no balcão, não estorna.</summary>
+    private sealed class PerfilRecepcao : CDML.Aplicacao.Portas.IUsuarioAtual
+    {
+        private static readonly CDML.Aplicacao.Acesso.CatalogoDePermissoes Catalogo = new(CDML.Aplicacao.Acesso.CatalogoDePermissoes.AssembliesDoSistema()
+            .Concat([typeof(CDML.Aplicacao.Acesso.PerfisDoSistema).Assembly, typeof(CDML.Web.RegistroDasTelas).Assembly]).Distinct());
+
+        private readonly HashSet<string> _permissoes = CDML.Aplicacao.Acesso.PerfisDoSistema.PermissoesDePartida(CDML.Dominio.Acesso.PerfilDePartida.Recepcao, Catalogo).ToHashSet(StringComparer.Ordinal);
+        public Guid? Id { get; } = Guid.NewGuid();
+        public string Nome => "Camila Recepção";
+        public bool Pode(string permissao) => _permissoes.Contains(permissao);
+    }
+
+    [Fact]
+    public void Recepcao_pede_o_cancelamento_sem_ver_valores_e_o_botao_sai_depois_do_pedido()
+    {
+        // Conferência na tela (25/11/2026): depois do pedido, o cartão seguia com "Pedir cancelamento" (pedir de novo).
+        Services.AddScoped<CDML.Aplicacao.Portas.IUsuarioAtual, PerfilRecepcao>();
+        var t = Abrir();
+        EscolherPaciente(t, "Beatriz");
+        var botao = t.Find("[data-pacote] [data-acao=cancelar-pacote]");
+        botao.TextContent.Trim().Should().Be("Pedir cancelamento");
+        NaFila(t, () => botao.Click());
+        Esperar(t, () => t.FindAll("[data-acao=confirmar-pedido-de-cancelamento]").Count == 1);
+        t.Find("[data-flutuante=cancelar-pacote]").TextContent.Should().NotContain("R$", "a recepção pede sem ver a conta");
+        NaFila(t, () => t.Find("#cp-motivo").Input("Paciente vai se mudar"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-pedido-de-cancelamento]").Click());
+        Esperar(t, () => t.FindAll("[data-pacote] [data-cancelamento-pedido]").Count == 1);
+        t.FindAll("[data-pacote] [data-acao=cancelar-pacote]").Should().BeEmpty("o pedido já foi feito: o selo fica, o botão sai");
+    }
 
     /// <summary>Quem entra com o perfil Financeiro de partida (sem Recepção.Ver).</summary>
     private sealed class PerfilFinanceiro : CDML.Aplicacao.Portas.IUsuarioAtual

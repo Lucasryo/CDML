@@ -48,7 +48,7 @@ public class RelatoriosTests
     public void Cada_perfil_ve_os_seus_relatorios_a_recepcao_sem_dinheiro_e_o_profissional_so_o_proprio()
     {
         var gerente = AcessoAosRelatorios.De(new Pessoa(PermissoesDoFinanceiro.Ver, PermissoesDoFaturamento.Ver, PermissoesDaRecepcao.Ver));
-        gerente.Disponiveis.Should().Equal(TipoDeRelatorio.Atendimentos, TipoDeRelatorio.Producao, TipoDeRelatorio.Financeiro, TipoDeRelatorio.Particular, TipoDeRelatorio.Pacientes, TipoDeRelatorio.Convenios);
+        gerente.Disponiveis.Should().Equal(TipoDeRelatorio.Atendimentos, TipoDeRelatorio.Producao, TipoDeRelatorio.Financeiro, TipoDeRelatorio.Particular, TipoDeRelatorio.ReceitaPrevista, TipoDeRelatorio.Pacientes, TipoDeRelatorio.Convenios);
         (gerente.VeDinheiro, gerente.SoOProprio).Should().Be((true, false));
 
         var recepcao = AcessoAosRelatorios.De(new Pessoa(PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.VerPropriaAgenda));

@@ -152,6 +152,21 @@ public sealed class PacoteDoPaciente
 
     public string? MotivoDoCancelamento { get; private set; }
 
+    /// <summary>A recepção pede o cancelamento (como no cancelamento da consulta paga); quem tem a permissão de estornar faz.</summary>
+    public DateTimeOffset? CancelamentoPedidoEm { get; private set; }
+
+    public string? CancelamentoPedidoPorNome { get; private set; }
+
+    public string? MotivoDoPedidoDeCancelamento { get; private set; }
+
+    /// <summary>O que voltou ao paciente no cancelamento (pelo estorno). Nulo: cancelado antes desta regra, ou sem pagamento.</summary>
+    public decimal? ValorDevolvido { get; private set; }
+
+    /// <summary>Por que o valor devolvido ficou abaixo da conta (a multa do contrato). Nulo quando devolveu a conta inteira.</summary>
+    public string? MotivoDoAjusteDaDevolucao { get; private set; }
+
+    public bool CancelamentoPedido => CancelamentoPedidoEm is not null && CanceladoEm is null;
+
     /// <summary>A venda: copia o catálogo; <paramref name="preco"/> é o do catálogo, ou o combinado num orçamento válido.</summary>
     public static PacoteDoPaciente Vender(PacoteDoCatalogo catalogo, Guid pacienteId, decimal preco, Guid tituloId, Guid? orcamentoId, DateOnly hoje, Autor autor, DateTimeOffset agora)
     {
@@ -229,12 +244,90 @@ public sealed class PacoteDoPaciente
         MotivoDoCancelamento = Motivo(motivo);
     }
 
+    /// <summary>
+    /// Cancela com a devolução (dono, 25/11/2026): grava o que voltou ao paciente e, quando ficou abaixo da conta, o motivo do ajuste.
+    /// O dinheiro sai pelo estorno, no mesmo salvamento (quem chama).
+    /// </summary>
+    public void CancelarComDevolucao(string motivo, ContaDoCancelamento conta, decimal devolvido, string? motivoDoAjuste, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(conta);
+        var ajuste = conta.ConferirDevolucao(devolvido, motivoDoAjuste);
+        Cancelar(motivo, autor, agora);
+        ValorDevolvido = devolvido;
+        MotivoDoAjusteDaDevolucao = ajuste;
+    }
+
+    /// <summary>A recepção pede; o pedido fica no pacote até quem estorna cancelar. Pedir de novo troca o motivo.</summary>
+    public void PedirCancelamento(string motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (CanceladoEm is not null)
+        {
+            throw new RegraVioladaException("Este pacote já foi cancelado.", "pacote");
+        }
+
+        MotivoDoPedidoDeCancelamento = Motivo(motivo);
+        CancelamentoPedidoEm = agora;
+        CancelamentoPedidoPorNome = autor.Nome;
+    }
+
     internal static string Motivo(string? motivo)
     {
         var m = motivo?.Trim() ?? string.Empty;
         if (m.Length < 3 || m.Length > MotivoMaximo)
         {
             throw new RegraVioladaException($"Escreva o motivo (de 3 a {MotivoMaximo} letras).", "motivo");
+        }
+
+        return m;
+    }
+}
+
+/// <summary>
+/// A conta do cancelamento do pacote (dono, 25/11/2026), num lugar só. Cada sessão vale o preço do pacote ÷ sessões (a divisão
+/// exata de <see cref="Dinheiro.Dividir"/>: os centavos que sobram vão nas primeiras). O usado é a soma das sessões usadas.
+/// Devolve-se o que foi pago além do usado; o que foi usado além do pago continua devido. Com o pacote pago inteiro, é o mesmo
+/// que "sessões não usadas × preço por sessão".
+/// </summary>
+public sealed record ContaDoCancelamento(decimal Preco, int Sessoes, int Usadas, decimal Pago)
+{
+    public decimal PorSessao => Dinheiro.Dividir(Preco, Sessoes)[0];
+
+    public int NaoUsadas => Math.Max(0, Sessoes - Usadas);
+
+    public decimal Usado => Dinheiro.Dividir(Preco, Sessoes).Take(Math.Min(Usadas, Sessoes)).Sum();
+
+    /// <summary>A devolução que a conta dá: o pago além do usado.</summary>
+    public decimal ADevolver => Math.Max(0m, Pago - Usado);
+
+    /// <summary>O usado além do pago: fica em aberto na conta a receber do pacote.</summary>
+    public decimal AindaDevido => Math.Max(0m, Usado - Pago);
+
+    /// <summary>
+    /// A devolução informada: de zero até a conta, com duas casas; abaixo da conta pede o motivo (a multa do contrato). Devolve o
+    /// motivo do ajuste já limpo (nulo quando devolve a conta inteira).
+    /// </summary>
+    public string? ConferirDevolucao(decimal devolvido, string? motivoDoAjuste)
+    {
+        if (devolvido < 0 || !Dinheiro.TemDuasCasas(devolvido))
+        {
+            throw new RegraVioladaException("O valor a devolver é zero ou mais, com duas casas.", "valor");
+        }
+
+        if (devolvido > ADevolver)
+        {
+            throw new RegraVioladaException($"A devolução não passa da conta ({Dinheiro.Formatar(ADevolver)}): o que foi usado não volta.", "valor");
+        }
+
+        if (devolvido == ADevolver)
+        {
+            return null;
+        }
+
+        var m = motivoDoAjuste?.Trim() ?? string.Empty;
+        if (m.Length < 3 || m.Length > PacoteDoPaciente.MotivoMaximo)
+        {
+            throw new RegraVioladaException($"Devolvendo menos que a conta, diga por quê (a multa do contrato), de 3 a {PacoteDoPaciente.MotivoMaximo} letras.", "motivoDoAjuste");
         }
 
         return m;

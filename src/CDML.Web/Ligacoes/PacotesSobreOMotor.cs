@@ -33,4 +33,23 @@ public sealed class PacotesSobreOMotor(IServicoDePacotes servico) : IPacotesNaTe
         var r = await servico.ConverterOrcamentoAsync(orcamentoId, catalogoId, parcelas, ct);
         return PendenciasSobreOMotor.Traduzir(r, "O orçamento virou pacote. A conta a receber já está no financeiro.", r.Sucesso ? r.Valor : null);
     }
+
+    public async Task<CancelamentoNaTela> PreverCancelamentoAsync(Guid pacoteId, CancellationToken ct = default)
+    {
+        var r = await servico.PreverCancelamentoAsync(pacoteId, ct);
+        return new(PendenciasSobreOMotor.Traduzir(r, string.Empty, pacoteId), r.Sucesso ? r.Valor : null);
+    }
+
+    public async Task<ResultadoDaAcao> CancelarComDevolucaoAsync(CancelamentoDoPacote cancelamento, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cancelamento);
+        return PendenciasSobreOMotor.Traduzir(await servico.CancelarComDevolucaoAsync(cancelamento, ct), "Pacote cancelado. A devolução saiu pelo estorno.", cancelamento.PacoteId);
+    }
+
+    public async Task<ResultadoDaAcao> PedirCancelamentoAsync(Guid pacoteId, string? motivo, CancellationToken ct = default) =>
+        PendenciasSobreOMotor.Traduzir(await servico.PedirCancelamentoAsync(pacoteId, motivo ?? string.Empty, ct), "Cancelamento pedido. O financeiro faz a devolução.", pacoteId);
+
+    public Task<IReadOnlyList<PacoteComPedidoDeCancelamento>> PedidosDeCancelamentoAsync(CancellationToken ct = default) => servico.PedidosDeCancelamentoAsync(ct);
+
+    public Task<DevolucaoDoPacote?> ComprovanteDaDevolucaoAsync(Guid pacoteId, CancellationToken ct = default) => servico.ComprovanteDaDevolucaoAsync(pacoteId, ct);
 }

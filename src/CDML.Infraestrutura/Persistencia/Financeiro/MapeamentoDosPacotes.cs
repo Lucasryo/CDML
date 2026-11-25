@@ -34,6 +34,10 @@ internal sealed class MapeamentoDoPacoteDoPaciente : IEntityTypeConfiguration<Pa
         b.Property(p => p.VendidoPorNome).HasMaxLength(200).IsRequired();
         b.Property(p => p.CanceladoPorNome).HasMaxLength(200);
         b.Property(p => p.MotivoDoCancelamento).HasMaxLength(PacoteDoPaciente.MotivoMaximo);
+        b.Property(p => p.CancelamentoPedidoPorNome).HasMaxLength(200);
+        b.Property(p => p.MotivoDoPedidoDeCancelamento).HasMaxLength(PacoteDoPaciente.MotivoMaximo);
+        b.Property(p => p.MotivoDoAjusteDaDevolucao).HasMaxLength(PacoteDoPaciente.MotivoMaximo);
+        b.Ignore(p => p.CancelamentoPedido);
         b.HasOne<Contraparte>().WithMany().HasForeignKey(p => p.PacienteId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PacoteDoCatalogo>().WithMany().HasForeignKey(p => p.CatalogoId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Titulo>().WithMany().HasForeignKey(p => p.TituloId).OnDelete(DeleteBehavior.Restrict);
