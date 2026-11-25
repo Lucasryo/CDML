@@ -211,33 +211,16 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
     public async Task<SessaoDebitada?> BaixarSessaoSemSalvarAsync(Guid agendamentoId, CancellationToken ct = default) =>
         (await BaixarAsync(agendamentoId, ct).ConfigureAwait(false)).Sessao;
 
-    /// <summary>A regra da baixa, sem salvar: a já feita para o atendimento, ou a nova do pacote que cobre e vence primeiro.</summary>
+    /// <summary>A regra da baixa, sem salvar: a mesma do balcão e da recepção (<see cref="SessaoNoAtendimento"/>).</summary>
     private async Task<(SessaoDebitada? Sessao, bool Nova)> BaixarAsync(Guid agendamentoId, CancellationToken ct)
     {
-        var ja = await Dados.PrimeiroAsync(Dados.Ler<ConsumoDePacote>().Where(c => c.AgendamentoId == agendamentoId && c.DevolvidoEm == null), ct).ConfigureAwait(false);
-        if (ja is not null) return (await SessaoAsync(ja, ct).ConfigureAwait(false), false);
-
         var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false)
             ?? throw new NaoEncontradoException("Atendimento não encontrado.");
-        if (a.ConvenioId is not null) return (null, false);
-
-        // O mesmo pacote que o balcão mostrou ao marcar e na chegada (B55): a regra única PacoteQueCobre.
-        if (await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false) is not { } cobertura) return (null, false);
-        var p = await ObterAsync(Dados.Consultar<PacoteDoPaciente>().Where(x => x.Id == cobertura.PacoteId), "Pacote não encontrado.", null, ct).ConfigureAwait(false);
-        var usadas = cobertura.Usadas;
-        var consumo = p.Consumir(a.Id, a.Data, usadas, Hoje, Autor, Agora);
-        Dados.Adicionar(consumo);
-        Auditar("pacote.sessao.consumida", nameof(ConsumoDePacote), consumo.Id, $"Sessão {usadas + 1} de {p.Sessoes} do pacote {p.Nome} (atendimento de {a.Data:dd/MM/yyyy})");
-        return (new SessaoDebitada(consumo.Id, p.Id, p.Nome, usadas + 1, p.Sessoes), true);
+        return await SessaoNoAtendimento.BaixarSemSalvarAsync(Dados, a, Hoje, Autor, Agora, (acao, entidade, id, resumo, motivo) => Auditar(acao, entidade, id, resumo, motivo), ct)
+            .ConfigureAwait(false);
     }
 
-    private async Task<SessaoDebitada> SessaoAsync(ConsumoDePacote c, CancellationToken ct)
-    {
-        var p = await Dados.PrimeiroAsync(Dados.Ler<PacoteDoPaciente>().Where(x => x.Id == c.PacoteId), ct).ConfigureAwait(false)
-            ?? throw new NaoEncontradoException("Pacote não encontrado.");
-        var usadas = await Dados.ContarAsync(Dados.Ler<ConsumoDePacote>().Where(x => x.PacoteId == p.Id && x.DevolvidoEm == null), ct).ConfigureAwait(false);
-        return new SessaoDebitada(c.Id, p.Id, p.Nome, usadas, p.Sessoes);
-    }
+    private Task<SessaoDebitada> SessaoAsync(ConsumoDePacote c, CancellationToken ct) => SessaoNoAtendimento.SessaoAsync(Dados, c, ct);
 
     private async Task<PacoteDoCatalogo> CatalogoAtivoAsync(Guid id, CancellationToken ct)
     {
