@@ -1,11 +1,13 @@
 @page "/caixa"
-@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.OperarCaixa)]
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Web.Moldura.EnderecoDoCaixa.QuemEntraNoDoDia)]
 @using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @inject ICaixaDoDia Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<TelaDoCaixa> Log
+@inject NavigationManager Nav
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @* O caixa da recepção no desenho da v6: título com o "?" e o dia, faixa de indicadores com fio (o dinheiro esperado,
    o Pix e o cartão abrem o detalhe no lugar, com os movimentos que somam o número), os movimentos em tabela com fio e
    UMA ação principal: abrir o caixa ou, aberto, fechar contando. Suprimento e sangria são secundárias. A tela só desenha. *@
@@ -231,6 +233,12 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // O favorito antigo /caixa: quem só tem o caixa do balcão vai para o dele (EnderecoDoCaixa), sem ler o caixa do dia.
+        if (CDML.Web.Moldura.EnderecoDoCaixa.AoAbrirODoDia(Usuario) is { } destino)
+        {
+            Nav.NavigateTo(destino, replace: true);
+            return;
+        }
         await CarregarAsync();
         if (Acao == "abrir" && _leitura.Dado is { Estado: EstadoDoCaixa.NaoAberto }) IrAbrir();
     }

@@ -3,7 +3,7 @@
    endereços continuam: recepcao/caixa e caixa. *@
 @using CDML.Web.Moldura
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
-@if (PermissaoDasTelas.PodeAbrir(Usuario, Balcao) && PermissaoDasTelas.PodeAbrir(Usuario, Dia))
+@if (EnderecoDoCaixa.VeODoBalcao(Usuario) && EnderecoDoCaixa.VeODoDia(Usuario))
 {
     <div data-abas-do-caixa>
         <Abas Itens="Itens" Ativa="@Ativa" Seletor="true" Rotulo="Caixa" />
@@ -11,8 +11,8 @@
 }
 
 @code {
-    private const string Balcao = "recepcao/caixa";
-    private const string Dia = "caixa";
+    private const string Balcao = EnderecoDoCaixa.DoBalcao;
+    private const string Dia = EnderecoDoCaixa.DoDia;
 
     /// <summary>"balcao" ou "dia": a visão aberta.</summary>
     [Parameter, EditorRequired] public string Ativa { get; set; } = "balcao";
