@@ -361,7 +361,7 @@ public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioA
             ?? throw new NaoEncontradoException("Paciente não encontrado.", "paciente");
         var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
         var categoria = config?.CategoriaDaReceitaId
-            ?? throw new RegraVioladaException("O financeiro ainda não definiu a categoria da receita do particular (Cadastros > Tabela do particular).", "pacote");
+            ?? throw new RegraVioladaException("O financeiro ainda não definiu a categoria da receita do particular (Configuração > Tabela do particular).", "pacote");
         await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
 
         var inicio = primeiro ?? Hoje;

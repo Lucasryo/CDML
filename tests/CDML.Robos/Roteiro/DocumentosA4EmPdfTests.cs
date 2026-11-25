@@ -429,7 +429,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
                 _falhas.Add($"{nome}: o papel traz o endereço da página");
 
             var visiveis = await p.EvaluateAsync<string[]>("""
-                () => [...document.querySelectorAll('.nav, .barra-movel, .barra-app, .topo, .pagina__cab, .declaracao-acoes, .paginacao, .notificacao, .portal__topo, .portal__abas, .portal__acoes-documento')]
+                () => [...document.querySelectorAll('.trilho, .barra-setor, .barra-app, .gaveta-setores, .topo, .pagina__cab, .declaracao-acoes, .paginacao, .notificacao, .portal__topo, .portal__abas, .portal__acoes-documento')]
                       .filter(e => getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0).map(e => e.className)
                 """);
             foreach (var v in visiveis) _falhas.Add($"{nome}: vai ao papel a peça da tela \"{v}\"");

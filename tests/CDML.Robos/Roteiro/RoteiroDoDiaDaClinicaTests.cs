@@ -150,7 +150,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 
         await Etapa("recepção registra a chegada e cobra", async () =>
         {
-            await Menu.IrAsync(s, "Recepção", "Caixa do balcão");
+            await Menu.IrAsync(s, "Recepção", "Caixa");
             if (await p.Locator("[data-acao=abrir]").CountAsync() > 0)
             {
                 s.Passo("Abrir o caixa com R$ 100,00 na gaveta");
@@ -327,7 +327,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
         await Etapa("caixa fecha", async () =>
         {
             await PerfilAsync(s, "recepcao");
-            await Menu.IrAsync(s, "Recepção", "Caixa do balcão");
+            await Menu.IrAsync(s, "Recepção", "Caixa");
             s.Passo("Fechar o caixa com a contagem cega");
             await p.Locator("[data-acao=fechar]").ClickAsync();
             await p.Locator("#fc-dinheiro").WaitForAsync();

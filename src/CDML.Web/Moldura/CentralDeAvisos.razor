@@ -3,14 +3,13 @@
    tela): nenhuma regra aqui. Do mais urgente ao menos. O aviso aberto leva à tela que resolve e sai da lista.
    "Lido" = aberto NESTA sessão do navegador (guardado só aqui, em memória; não vai ao banco): recarregar a página ou
    entrar de novo traz o aviso de volta se a pendência continuar. Se a quantidade do aviso mudar, ele volta a ser novo.
-   Relê a cada troca de tela. Com a sidebar recolhida (NoTrilho), o sino fica no alto, em ícone, e o painel abre ao lado
-   dela; os lidos ficam em LidosDaCentral (por circuito), para nada voltar a parecer novo. Movimento (data-mov="central"): o painel cai do sino em 200 ms, os avisos entram com
+   Relê a cada troca de tela. Mora na barra do setor, à direita; o painel cai do sino. Os lidos ficam em LidosDaCentral (por circuito), para nada voltar a parecer novo. Movimento (data-mov="central"): o painel cai do sino em 200 ms, os avisos entram com
    40 ms entre eles, o aberto desliza e fecha a linha; fecha em 160 ms com Esc, clique fora ou o próprio sino. *@
 @implements IDisposable
 @inject NavigationManager Nav
 @inject IServiceProvider Servicos
 
-<div class="@(NoTrilho ? "central central--trilho ancora" : "central ancora")" @onkeydown="TeclaAsync">
+<div class="central ancora" @onkeydown="TeclaAsync">
     <Dica Texto="Avisos que pedem ação" Id="central-dica">
         <button type="button" class="botao botao--icone botao--compacto central__sino" @ref="_sino" aria-label="@RotuloDoSino" aria-describedby="central-dica"
                 aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" aria-controls="@(_aberto ? "central-avisos" : null)" @onclick="AlternarAsync" data-sino>
@@ -60,9 +59,6 @@
 </div>
 
 @code {
-    /// <summary>O sino no pé do trilho (menu recolhido): o painel abre ao lado, preso ao pé da janela.</summary>
-    [Parameter] public bool NoTrilho { get; set; }
-
     private LidosDaCentral _lidos = new();
     private AvisosDaCentral? _leitura;
     private bool _aberto, _falhou;

@@ -70,8 +70,8 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
    "triar", não "ver a recepção"). Teste a tela com o perfil que a usa, pelo "ver como".
 9. **Tela que mente** (B23: "a cobrança vai ao balcão" para quem já pagou). **Regra:** a frase descreve o que o código faz
    agora. Mudou a regra, procure os textos antigos.
-10. **Corte em 1024 e janela baixa** (B29, B32, `/recepcao` na v21). **Regra:** confira em 1024×768 com o menu aberto e com o
-    menu recolhido. Nada de rolagem de lado na página.
+10. **Corte em 1024 e janela baixa** (B29, B32, `/recepcao` na v21). **Regra:** confira em 1024×768 (o trilho dos setores tem 96
+    e a barra do setor manda para "Mais" o que não cabe). Nada de rolagem de lado na página.
 11. **Nome de outra clínica ou "Clínica Exemplo"** (B13). **Regra:** recibo, documento e tela leem a mesma
     `ConfiguracaoDoFinanceiro`. A prévia semeia a mesma clínica fictícia em todos os lugares.
 12. **Texto de máquina** (B9, B14: "1 exame(s)", tela técnica em inglês). **Regra:** use `Formato.Quantos`. Todo erro chega
@@ -168,7 +168,7 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 ## 5. Antes de abrir o PR
 
 - [ ] A regra está no serviço, com teste; a tela só antecipa.
-- [ ] A tela foi aberta **pelo menu**, com o perfil que a usa, em 1024 (menu aberto e recolhido) e em 1366, e no celular (390)
+- [ ] A tela foi aberta **pelo menu**, com o perfil que a usa, em 1024 e em 1366, e no celular (390)
       e no tablet (768) pelos robôs. Não há corte nem rolagem de lado; os campos têm texto de 16 no celular.
 - [ ] Os três estados existem (carregando, vazio, erro). O botão que não age diz por quê.
 - [ ] Todos os erros do formulário aparecem de uma vez, junto do campo.

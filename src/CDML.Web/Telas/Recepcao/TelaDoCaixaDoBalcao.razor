@@ -14,8 +14,8 @@
    conferir e reimprimir o comprovante) e UMA ação principal: abrir o caixa com o troco ou fechar contando às cegas. A
    recepção nunca vê saldo, esperado, total do dia, outros dias nem o caixa dos outros: o motor não manda (TurnoNoBalcao). *@
 
-<PageTitle>Caixa do balcão · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Caixa do balcão" Serve="O seu caixa do dia: abrir com o troco, receber o particular e fechar contando. Você vê só os recebimentos que você fez hoje.">
+<PageTitle>Caixa · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Caixa" Serve="O seu caixa do dia: abrir com o troco, receber o particular e fechar contando. Você vê só os recebimentos que você fez hoje.">
     <Acoes>
         @if (_leitura.Dado is { Estado: EstadoDoCaixaDoBalcao.Aberto } && Usuario.Pode(P.ReceberNoBalcao))
         {
@@ -37,6 +37,7 @@
     </Acoes>
 </CabecalhoDaPagina>
 <p class="suave t-12 recepcao-data">@Formato.DiaPorExtenso(Relogio.Hoje).TrimEnd('.')</p>
+<AbasDoCaixa Ativa="balcao" />
 
 @switch (_leitura.Estado)
 {

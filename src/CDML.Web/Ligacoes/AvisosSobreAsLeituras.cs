@@ -137,7 +137,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
                 {
                     var resto = acabando.Count - Detalhados;
                     itens.Add(new AvisoDaCentral("pacote:acabando:outros", "atencao", $"Mais {resto} {(resto == 1 ? "pacote acabando" : "pacotes acabando")}",
-                        "Veja em Particular › Pacotes", "pacotes", resto));
+                        "Veja em Recepção › Pacotes", "pacotes", resto));
                 }
             }
 #pragma warning disable CA1031 // idem
@@ -201,7 +201,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
                 if (c.Pedidos.Count > 0 && usuario.Pode(PermissoesDoFinanceiro.Estornar))
                     itens.Add(new AvisoDaCentral("balcao:estornos", "atencao",
                         $"{c.Pedidos.Count} {(c.Pedidos.Count == 1 ? "pedido de estorno do balcão" : "pedidos de estorno do balcão")}",
-                        "A recepção pediu; confira e estorne no Caixa do dia", PortaDoBalcao, c.Pedidos.Count));
+                        "A recepção pediu; confira e estorne no Caixa", PortaDoBalcao, c.Pedidos.Count));
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "o balcão"); incompleto = true; }

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Captura telas da prévia PELO MENU, como uma pessoa: clica no módulo do trilho e no item do painel (abre o painel
-# recolhido, como em 1024, e recolhe de volta), espera a tela assentar e salva o PNG da página inteira.
-# Se o item não está no menu (ou só como "fase 2"), falha e diz quais itens o menu tem.
+# Captura telas da prévia PELO MENU, como uma pessoa: clica no setor do trilho (no celular, na barra de baixo ou na gaveta
+# "Setores") e na função da barra do setor (em "Mais", se não coube), espera a tela assentar e salva o PNG da página inteira.
+# Se a função não está no menu, falha e diz quais funções o setor tem. Os nomes de antes (Particular, Cadastros, Caixa do dia)
+# ainda valem.
 #
 # Uso:
 #   tools/capturar-pelo-menu.sh --porta 5400 --saida /tmp/capturas "Recepção > Recepção do dia" "Financeiro > Contas a pagar"

@@ -1,6 +1,6 @@
 ﻿<!DOCTYPE html>
-@* O tema e o menu recolhido vêm dos cookies da pessoa já no primeiro desenho: nada pisca de claro para escuro nem de aberto para recolhido. *@
-<html lang="pt-BR" data-tema="@Tema" data-menu="@Menu">
+@* O tema vem do cookie da pessoa já no primeiro desenho: nada pisca de claro para escuro. *@
+<html lang="pt-BR" data-tema="@Tema">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />@* viewport-fit: o app ocupa até as bordas do aparelho (as bordas seguras vêm dos tokens). O zoom da pessoa fica livre. *@
@@ -71,7 +71,8 @@
         <link rel="stylesheet" href="css/treinamento.css" />@* a aba Treinamento (vídeos por perfil) *@
         <link rel="stylesheet" href="css/painel-do-paciente.css" />@* o painel do paciente no atendimento (fase 2 da nova evolução) *@
         <link rel="stylesheet" href="css/chat.css" />@* o chat da equipe (ícone ao lado do sino e o painel) *@
-        <link rel="stylesheet" href="css/celular.css" />@* celular e tablet (abaixo de 1024): gaveta, pop-out em tela cheia, sem zoom ao digitar *@
+        <link rel="stylesheet" href="css/celular.css" />@* celular e tablet (abaixo de 1024): pop-out em tela cheia, sem zoom ao digitar *@
+        <link rel="stylesheet" href="css/moldura.css" />@* a moldura: trilho dos setores, barra do setor, barra flutuante e gaveta do celular *@
         <link rel="stylesheet" href="css/financeiro-telas.css" />@* o desenho de cada tela do financeiro no celular e no tablet (depois do padrão do celular.css) *@
         <link rel="stylesheet" href="css/impressao-a4.css" />@* a impressão em A4, por último (vence as regras de impressão de cada tela) *@
     }
@@ -112,5 +113,4 @@
 
     private string Manifesto => EhPortal ? "portal.webmanifest" : "manifest.webmanifest";
 
-    private string? Menu => PreferenciaDoMenu.Ler(HttpContext?.Request.Cookies[PreferenciaDoMenu.Cookie]);
 }

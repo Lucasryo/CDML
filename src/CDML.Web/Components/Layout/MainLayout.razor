@@ -5,153 +5,115 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IServiceProvider Servicos
 @inject ILogger<MainLayout> Log
-@inject CDML.Web.Moldura.TituloDaTela TituloDaTela
-@* A moldura: UMA sidebar (pedido do dono, 16/11/2026: "não faz sentido ter 2 sidebar"; rumo v7 (a)). Aberta (240 px): no
-   alto, a marca, a clínica, o sino e a busca (Ctrl K); no meio, os módulos em grupos acordeão, com os itens embaixo, só o
-   grupo da tela atual aberto ao entrar (abrir outro não fecha o atual) e a soma das contagens no grupo; grupo de um item só
-   vira item solto; no pé, o "ver como" da prévia, a conta e "Recolher". Recolhida (88 px; botão do pé ou Ctrl \): ícones
-   com o nome por baixo; passar o mouse ou focar abre um pop-out ao lado com os itens; clicar leva ao primeiro item. A busca,
-   o sino e a conta descem para o pé, em ícone. Nada some. A escolha mora no data-menu do <html> (cookie, PreferenciaDoMenu).
-   O conteúdo ocupa toda a largura que sobra, de 1024 a 1920+ (rumo v7 (b)). *@
+@* A moldura (navegação por setor, aprovada pelo dono em 25/11/2026, opção A; docs/design-system/moldura.md):
+   - à esquerda, o TRILHO de 96 px com os setores (ícone com o nome embaixo e a soma do que pede ação); no pé, a Ajuda
+     (Treinamento) e a conta. O setor abre a primeira função dele.
+   - no alto do conteúdo, a BARRA DO SETOR: o nome do setor, as funções em pílulas com o contador e, quando não cabem, "Mais",
+     com as que sobraram (cdml.funcoes mede); à direita, a busca (Ctrl K), o chat e os avisos.
+   - abaixo de 1024 (celular e tablet, que parecem e agem como aplicativo): o trilho some; a barra do setor ganha o logo, as
+     pílulas rolam de lado com 48 de toque, e embaixo flutua a barra com até quatro setores e "Setores", que abre a gaveta
+     com todos, a Ajuda e a conta.
+   Os atalhos G e a letra leem os links escondidos do trilho (data-atalho): valem para todo setor que a pessoa vê. *@
 
 <a class="so-leitor" href="#conteudo">Pular para o conteúdo</a>
-@* Celular e tablet (abaixo de 1024): a sidebar vira gaveta, aberta pelo botão "Menu" da barra do topo (moldura.md, "Celular e
-   tablet"). Aberta, o resto da tela fica inerte (o foco não sai da gaveta); fecha com Esc, com o véu ou ao trocar de tela. *@
 <div class="@ClasseDoApp" @onkeydown="TeclaNaMolduraAsync">
-    <header class="barra-movel" data-barra-movel inert="@_gaveta">
-        <button type="button" class="barra-movel__menu" aria-controls="menu-do-sistema" aria-expanded="@(_gaveta ? "true" : "false")" aria-label="Menu"
-                @onclick="AbrirGaveta" data-acao="abrir-gaveta"><Icone Nome="menu-abrir" Classe="icone--24" /></button>
-        <a class="barra-movel__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="assinatura" Tamanho="nav" Classe="barra-movel__assinatura" /><Logotipo Tipo="simbolo" Tamanho="nav" Classe="barra-movel__simbolo" /></a>
-        @* D023: o título da tela aberta (TituloDaTela), não o da seção do menu; sem título, só a marca. Quebra em duas linhas, não corta. *@
-        <span class="barra-movel__titulo" data-titulo-movel>@TituloDaTela.Para(CDML.Web.Moldura.TituloDaTela.Caminho(Nav.Uri))</span>
-        @if (ChatLigado) {<ChatDaEquipe NoCelular="true" />}
-        <button type="button" class="barra-movel__busca" aria-label="Buscar ou ir para" @onclick="AbrirComando" data-acao="busca-movel"><Icone Nome="busca" Classe="icone--24" /></button>
-    </header>
-    @if (_gaveta) {<button type="button" class="veu-da-gaveta" aria-label="Fechar o menu" tabindex="-1" @onclick="FecharGaveta" data-veu-da-gaveta></button>}
-    <nav class="nav" id="menu-do-sistema" aria-label="Menu" data-menu-do-sistema data-gaveta="@(_gaveta ? "aberta" : "fechada")">
-        <button type="button" class="nav__fechar-gaveta" aria-label="Fechar o menu" @onclick="FecharGaveta" @ref="_fecharGaveta" data-acao="fechar-gaveta"><Icone Nome="fechar" Classe="icone--24" /></button>
-        <div class="nav__topo">
-            <a class="nav__marca" href="" aria-label="Centro Médico Lagomar · início" title="Início"><Logotipo Tipo="simbolo" Tamanho="nav" Classe="nav__marca-simbolo" /><Logotipo Tipo="assinatura" Tamanho="nav" Classe="nav__marca-assinatura" /></a>
-            @if (!Recolhido) {<CentralDeAvisos />}
-        </div>
-        @* O chat da equipe, com a sidebar aberta: na linha da busca (no alto, ao lado do logo, o sino e o chat não cabem juntos
-           em 240 sem cobrir a marca). Recolhida, fica no trilho, embaixo do sino; no celular, na barra do alto. *@
-        @if (!Recolhido) {<div class="nav__busca-e-chat">@BotaoDeBusca@if (ChatLigado) {<ChatDaEquipe />}</div>}
-        <ul class="nav__secoes">
-            @foreach (var grupo in _grupos)
+    <nav class="trilho" id="menu-do-sistema" aria-label="Setores" data-menu-do-sistema inert="@_gaveta">
+        <a class="trilho__marca" href="" aria-label="Centro Médico Lagomar · início" title="Início"><Logotipo Tipo="simbolo" Tamanho="nav" /></a>
+        <ul class="trilho__setores">
+            @foreach (var g in Setores)
             {
-                var atual = grupo == _grupo;
-                var soma = MenuDoSistema.Pendencias(grupo, _contagens);
-                var id = "secao-" + Ancora(grupo.Titulo);
-                var soltos = Recolhido ? MenuDoSistema.ItensSoltosNoTrilho(grupo) : MenuDoSistema.ItensSoltos(grupo);
-                <li class="nav__secao" data-secao="@grupo.Titulo">
-                    @if (soltos.Count > 0)
-                    {
-                        @* Item solto (grupo de um item, ou o Início): leva direto. Recolhida, ícone com o nome por baixo e a dica
-                           do navegador; sem pop-out, que repetiria o nome. *@
-                        @foreach (var item in soltos)
-                        {
-                            var n = item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var c) ? c : 0;
-                            <a class="nav__secao-cab nav__secao-cab--solto" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-solto="@item.Rotulo" data-atalho="@item.TeclasDoAtalho" aria-keyshortcuts="@item.TeclasDoAtalho"
-                               title="@(Recolhido ? NomeDoSolto(grupo, item, comItem: true) : null)" aria-label="@(Recolhido ? NomeDoSolto(grupo, item, comItem: false) : null)">
-                                <span class="nav__secao-icone"><Icone Nome="@(item == soltos[0] ? grupo.Icone : item.Icone)" Classe="icone--20" Cheio="@(item == _atual)" />
-                                    @if (Recolhido && n > 0) {<span class="nav__ponto nav__ponto--numero" data-pendentes="@item.Rotulo"><span aria-hidden="true">@Numero(n)</span><span class="so-leitor">@n pedem ação</span></span>}
-                                </span>
-                                <span class="nav__secao-nome" aria-hidden="@(Recolhido ? "true" : null)">@NomeDoSolto(grupo, item, comItem: false)</span>
-                                @if (!Recolhido) {@ContagemDoItem(item)}
-                            </a>
-                        }
-                    }
-                    else if (Recolhido)
-                    {
-                        <a class="nav__secao-cab" href="@MenuDoSistema.Entrada(grupo).Href" aria-current="@(atual ? "true" : null)" aria-label="@grupo.Titulo">
-                            <span class="nav__secao-icone"><Icone Nome="@grupo.Icone" Classe="icone--20" Cheio="@atual" />
-                                @if (soma > 0) {<span class="nav__ponto nav__ponto--numero" data-pendentes="@grupo.Titulo"><span aria-hidden="true">@Numero(soma)</span><span class="so-leitor">@soma pedem ação</span></span>}
-                            </span>
-                            <span class="nav__secao-nome" aria-hidden="true">@grupo.Titulo</span>
-                        </a>
-                        @* O pop-out lateral: aparece com o mouse ou o foco no ícone (CSS, 160 ms; some em 120 ms). *@
-                        <div class="nav__voo" data-voo="@grupo.Titulo">
-                            @* Grupo com um item do mesmo nome (Cadastros › Cadastros): o título do pop-out é o subtítulo, para não repetir o item. *@
-                            <p class="nav__voo-titulo">@(grupo.Itens.Any(i => i.Rotulo == grupo.Titulo) ? grupo.Subtitulo : grupo.Titulo)</p>
-                            @Itens(grupo, id + "-voo")
-                        </div>
-                    }
-                    else
-                    {
-                        var aberta = atual || _abertas.Contains(grupo.Titulo);
-                        <button type="button" class="nav__secao-cab" aria-expanded="@(aberta ? "true" : "false")" aria-controls="@id" data-atual="@(atual ? "true" : null)" @onclick="() => AlternarSecao(grupo)">
-                            <span class="nav__secao-icone"><Icone Nome="@grupo.Icone" Classe="icone--20" Cheio="@atual" /></span>
-                            <span class="nav__secao-nome">@grupo.Titulo</span>
-                            @if (soma > 0) {<span class="nav__soma" data-pendentes="@grupo.Titulo">@soma<span class="so-leitor"> pedem ação</span></span>}
-                            <Icone Nome="seta" Classe="nav__seta" />
-                        </button>
-                        @* A gaveta abre e fecha em 200 ms (altura); fechada, os itens ficam fora do Tab e do leitor de tela (inert). *@
-                        <div class="nav__gaveta" data-aberta="@(aberta ? "true" : "false")" inert="@(!aberta)">
-                            <div class="nav__gaveta-dentro">@Itens(grupo, id)</div>
-                        </div>
-                    }
-                </li>
+                <li>@Setor(g, "trilho")</li>
             }
         </ul>
-        <div class="nav__pe">
-            @if (Recolhido)
-            {
-                @BotaoDeBusca
-                <CentralDeAvisos NoTrilho="true" />
-                @if (ChatLigado) {<ChatDaEquipe NoTrilho="true" />}
-            }
-            else
-            {
-                @VerComo
-            }
-            <details class="nav__conta-pessoa" data-conta-pessoa>
-                <summary class="usuario" aria-label="@($"{Usuario.Nome}: minha conta e sair")" title="Minha conta e sair"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="pilha usuario__nome"><span class="medio">@Usuario.Nome</span><span class="suave nav__perfil">Minha conta e sair</span></span><span class="nav__mais" aria-hidden="true"><Icone Nome="mais-acoes" /></span></summary>
-                <div class="nav__menu">
-                    @if (Recolhido) {<p class="nav__menu-nome medio">@Usuario.Nome</p>@VerComo}
+        <div class="trilho__pe">
+            @if (Ajuda is { } ajuda) {@Setor(ajuda, "trilho")}
+            <details class="trilho__conta" data-conta-pessoa>
+                <summary class="trilho__pessoa" aria-label="@($"{Usuario.Nome}: minha conta e sair")" title="Minha conta e sair"><span class="iniciais" aria-hidden="true">@Iniciais</span></summary>
+                <div class="nav__menu trilho__menu">
+                    <p class="nav__menu-nome medio">@Usuario.Nome</p>
+                    @VerComo
                     @MenuDaConta
                 </div>
             </details>
-            @if (_dicaRecolhida && Recolhido)
+        </div>
+        @* O mapa de todas as funções que a pessoa vê, de todo setor, escondido: o G e a letra clicam aqui (cdml.js), de qualquer tela,
+           e os robôs listam o menu inteiro por aqui (ItensDoMenu). *@
+        <div hidden data-mapa-do-menu>
+            @foreach (var g in _grupos)
             {
-                @* A dica única da primeira vez que o menu recolhe (UX, R12): fica DENTRO do trilho, logo acima do "Recolher", e não
-                   cobre o conteúdo. Some em "Entendi", ao abrir o menu ou sozinha em 8 s. *@
-                <div class="nav__dica" role="status" data-dica-recolhida>
-                    <kbd class="nav__tecla nav__tecla--sempre">@PreferenciaDoMenu.AtalhoNaTela</kbd>
-                    <span>abre o menu</span>
-                    <button type="button" class="link" @onclick="() => _dicaRecolhida = false" data-acao="entendi-dica">Entendi</button>
-                </div>
+                @foreach (var item in g.Itens)
+                {
+                    <a href="@item.Href" tabindex="-1" data-item-de="@g.Titulo" data-funcao="@item.Rotulo" data-atalho="@item.TeclasDoAtalho">@item.Rotulo</a>
+                }
             }
-            <button type="button" class="nav__recolhe" id="botao-do-menu" data-alternar-menu aria-controls="menu-do-sistema" aria-expanded="@(Recolhido ? "false" : "true")"
-                    aria-label="@PreferenciaDoMenu.Rotulo(Recolhido)" aria-keyshortcuts="@PreferenciaDoMenu.AtalhoAria" title="@($"{PreferenciaDoMenu.Rotulo(Recolhido)} ({PreferenciaDoMenu.AtalhoNaTela})")"
-                    @onclick="AlternarMenu"><Icone Nome="@(Recolhido ? "menu-abrir" : "menu-recolher")" Classe="icone--20" /><span class="nav__texto">Recolher</span></button>
         </div>
     </nav>
     <div class="app__conteudo" inert="@_gaveta">
+        <header class="barra-setor" data-barra-setor>
+            <a class="barra-setor__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="simbolo" Tamanho="nav" /></a>
+            <p class="barra-setor__nome" data-setor-atual>@_grupo.Titulo</p>
+            <nav class="funcoes" aria-label="@($"Funções de {_grupo.Titulo}")" data-funcoes="@_grupo.Titulo">
+                <ul class="funcoes__lista">
+                    @foreach (var item in _grupo.Itens)
+                    {
+                        <li @key="item.Href" data-funcao-item="@item.Rotulo">@Funcao(item)</li>
+                    }
+                </ul>
+                @* O que não cabe na barra (cdml.funcoes.caber marca data-fora) aparece aqui. Abre e fecha no navegador; Esc fecha. *@
+                <details class="funcoes__mais" data-mais-funcoes>
+                    <summary class="funcao funcao--mais" data-acao="mais-funcoes"><span>Mais</span><Icone Nome="abre" /></summary>
+                    <ul class="funcoes__mais-lista" aria-label="@($"Mais funções de {_grupo.Titulo}")">
+                        @foreach (var item in _grupo.Itens)
+                        {
+                            <li @key="item.Href" data-funcao-mais="@item.Rotulo">@Funcao(item)</li>
+                        }
+                    </ul>
+                </details>
+            </nav>
+            <div class="barra-setor__acoes">
+                <button type="button" class="comando-gatilho" aria-keyshortcuts="Control+K" aria-label="Buscar ou ir para (Ctrl K)" title="Buscar ou ir para (Ctrl K)" @onclick="AbrirComando" data-acao="busca"><Icone Nome="busca" /><span>Buscar</span><kbd>Ctrl K</kbd></button>
+                @if (ChatLigado) {<ChatDaEquipe />}
+                <CentralDeAvisos />
+            </div>
+        </header>
         <main class="pagina" id="conteudo">
             @if (RotaDesligada) {<RecursoDesligado />} else {@Body}
         </main>
     </div>
-    @* A barra de baixo do aplicativo (celular e tablet, abaixo de 1024; responsivo.md, "Moldura"): Início, os três primeiros
-       módulos que a pessoa vê (na ordem do menu, a do uso do dia) e "Menu", que abre a gaveta com o resto. Ao alcance do
-       polegar, 48 de toque, o módulo atual com o fundo lagoa claro e o ponto. Acima de 1023 não aparece. *@
-    <nav class="barra-app" aria-label="Atalhos do aplicativo" data-barra-app inert="@_gaveta">
-        <a class="barra-app__item" href="" aria-current="@(_atual?.Href == "" ? "page" : null)" data-aba-app="inicio">
-            <span class="barra-app__icone"><Icone Nome="inicio" Classe="icone--24" /></span><span class="barra-app__rotulo">Início</span>
-        </a>
-        @foreach (var g in AbasDoApp)
+    @* Celular e tablet: a barra flutuante com os quatro primeiros setores da pessoa e "Setores" (a gaveta com todos). *@
+    <nav class="barra-app" aria-label="Setores principais" data-barra-app inert="@_gaveta">
+        @foreach (var g in Setores.Take(SetoresNaBarra))
         {
-            var noGrupo = g == _grupo && _atual?.Href != "";
-            var pendentes = MenuDoSistema.Pendencias(g, _contagens);
-            <a class="barra-app__item" href="@MenuDoSistema.Entrada(g).Href" aria-current="@(noGrupo ? "true" : null)" data-aba-app="@Ancora(g.Titulo)">
-                <span class="barra-app__icone"><Icone Nome="@g.Icone" Classe="icone--24" />@if (pendentes > 0) {<span class="barra-app__conta" aria-label="@($"{pendentes} pendentes")">@(pendentes > 99 ? "99+" : pendentes)</span>}</span>
-                <span class="barra-app__rotulo">@g.Titulo</span>
-            </a>
+            @Setor(g, "barra")
         }
-        <button type="button" class="barra-app__item" aria-controls="menu-do-sistema" aria-expanded="@(_gaveta ? "true" : "false")" @onclick="AbrirGaveta" data-acao="menu-inferior">
-            <span class="barra-app__icone"><Icone Nome="menu-abrir" Classe="icone--24" /></span><span class="barra-app__rotulo">Menu</span>
+        <button type="button" class="setor" aria-haspopup="dialog" aria-expanded="@(_gaveta ? "true" : "false")" @onclick="AbrirGaveta" data-acao="setores">
+            <span class="setor__icone"><Icone Nome="setores" Classe="icone--24" /></span><span class="setor__nome">Setores</span>
         </button>
     </nav>
+    @if (_gaveta)
+    {
+        <div class="gaveta-setores" data-gaveta-setores>
+            <button type="button" class="veu-da-gaveta" aria-label="Fechar os setores" tabindex="-1" @onclick="FecharGaveta" data-veu-da-gaveta></button>
+            <div class="gaveta-setores__folha" role="dialog" aria-modal="true" aria-labelledby="gaveta-setores-titulo">
+                <div class="gaveta-setores__cab">
+                    <p class="gaveta-setores__titulo" id="gaveta-setores-titulo">Setores</p>
+                    <button type="button" class="botao botao--icone" aria-label="Fechar os setores" @onclick="FecharGaveta" @ref="_fecharGaveta" data-acao="fechar-gaveta"><Icone Nome="fechar" Classe="icone--24" /></button>
+                </div>
+                <ul class="gaveta-setores__grade">
+                    @foreach (var g in Setores)
+                    {
+                        <li>@Setor(g, "gaveta")</li>
+                    }
+                    @if (Ajuda is { } ajudaNaGaveta) {<li>@Setor(ajudaNaGaveta, "gaveta")</li>}
+                </ul>
+                <div class="gaveta-setores__conta">
+                    <div class="usuario"><span class="iniciais" aria-hidden="true">@Iniciais</span><span class="medio">@Usuario.Nome</span></div>
+                    @VerComo
+                    @MenuDaConta
+                </div>
+            </div>
+        </div>
+    }
 </div>
 <Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" Recentes="_recentes" />
 <ListaDeAtalhos Aberto="_atalhosAberto" OnFechar="() => _atalhosAberto = false" Grupos="_grupos" />
@@ -167,56 +129,54 @@
 @code {
     [CascadingParameter] public string? Tema { get; set; }
 
-    /// <summary>Modo escuro e sair: o menu da conta, no pé da sidebar (aberta ou recolhida).</summary>
+    /// <summary>Modo escuro e sair: o menu da conta (no pé do trilho e na gaveta do celular).</summary>
     private RenderFragment MenuDaConta => @<div class="topo__fim pilha g-4">
         <button type="button" class="botao botao--texto botao--compacto" aria-pressed="@(_escuro ? "true" : "false")" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /><span>Modo escuro</span></button>
         <CDML.Web.Entrada.Componentes.BotoesDeSaida MostrarTodas="false" />
     </div>;
 
-    /// <summary>A busca (Ctrl K): no alto da sidebar aberta; no pé, em ícone, com ela recolhida.</summary>
-    private RenderFragment BotaoDeBusca => @<button type="button" class="comando-gatilho" aria-keyshortcuts="Control+K" aria-label="Buscar ou ir para (Ctrl K)" title="Buscar ou ir para (Ctrl K)" @onclick="AbrirComando"><Icone Nome="busca" /><span class="nav__texto">Buscar</span><kbd class="nav__texto">Ctrl K</kbd></button>;
+    /// <summary>
+    /// Um setor: ícone com o nome embaixo e a soma do que pede ação (número, "99+" acima de 99). Leva à primeira função dele.
+    /// O setor da tela aberta fica com o fundo lagoa claro e o ícone cheio (dois sinais, item-ativo.md).
+    /// </summary>
+    private RenderFragment Setor(GrupoDoMenu g, string onde) => __builder =>
+    {
+        var atual = g == _grupo;
+        var soma = MenuDoSistema.Pendencias(g, _contagens);
+        var nome = g.Titulo == MenuDoSistema.Ajuda ? "Ajuda" : g.Titulo;
+        <a class="setor" href="@MenuDoSistema.Entrada(g).Href" aria-current="@(atual ? "page" : null)" data-setor="@g.Titulo" title="@(g.Titulo == MenuDoSistema.Ajuda ? "Ajuda e treinamento" : null)">
+            <span class="setor__icone"><Icone Nome="@g.Icone" Classe="icone--24" Cheio="@atual" />
+                @if (soma > 0) {<span class="setor__num" data-pendentes="@g.Titulo"><span aria-hidden="true">@Numero(soma)</span><span class="so-leitor">, @soma pedem ação</span></span>}
+            </span>
+            <span class="setor__nome">@nome</span>
+        </a>
+    };
 
-    /// <summary>A contagem do que pede ação num item: número simples à direita, com o texto para o leitor de tela.</summary>
-    private RenderFragment ContagemDoItem(ItemDoMenu item) => @<text>@if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
-        {<span class="nav__conta" data-conta="@chave"><span data-conta-n>@n</span><span class="so-leitor"> pedem ação</span></span>}</text>;
+    /// <summary>Uma função do setor, em pílula, com o contador do que pede ação.</summary>
+    private RenderFragment Funcao(ItemDoMenu item) => @<a class="funcao" href="@item.Href" aria-current="@(EhAtual(item) ? "page" : null)" data-funcao="@item.Rotulo" aria-keyshortcuts="@item.TeclasDoAtalho"><span>@item.Rotulo</span>@if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
+        {<span class="funcao__num nav__conta" data-conta="@chave"><span data-conta-n>@n</span><span class="so-leitor"> pedem ação</span></span>}</a>;
 
-    /// <summary>A tecla do atalho (G e a letra), à direita do item; o Design decide quando aparece (hover e foco, sem contagem).</summary>
-    private RenderFragment Tecla(ItemDoMenu item) => @<text>@if (item.TeclasDoAtalho is { } t) {<kbd class="nav__tecla" aria-hidden="true">@t</kbd>}</text>;
-    /// <summary>Os itens de um grupo (na gaveta aberta ou no pop-out da sidebar recolhida).</summary>
-    private RenderFragment Itens(GrupoDoMenu grupo, string id) => @<ul class="nav__itens" id="@id" aria-label="@grupo.Subtitulo">
-        @foreach (var item in grupo.Itens.Where(i => !i.Fase2))
-        {
-            @* D018: o que ainda não tem tela não aparece no menu (nada de "fase 2" para o cliente). *@
-            <li>
-                @if (item.Fase2)
-                {
-                    <span class="nav__item" aria-disabled="true" data-fase2><span>@item.Rotulo</span><span class="nav__fase">fase 2</span></span>
-                }
-                else
-                {
-                    <a class="nav__item" href="@item.Href" aria-current="@(item == _atual ? "page" : null)" data-atalho="@item.TeclasDoAtalho" aria-keyshortcuts="@item.TeclasDoAtalho"><span>@item.Rotulo</span>@ContagemDoItem(item)@Tecla(item)</a>
-                }
-            </li>
-        }
-    </ul>;
-
-    /// <summary>"Ver como" da prévia (só com Telas__Previa=true), no pé, junto da conta.</summary>
+    /// <summary>"Ver como" da prévia (só com Telas__Previa=true), no menu da conta.</summary>
     private RenderFragment VerComo => @<text>@if (Servicos.GetService(typeof(CDML.Web.Previa.VerComoNaPrevia)) is CDML.Web.Previa.VerComoNaPrevia verComo)
         {
             <CDML.Web.Previa.SeletorDaPrevia VerComo="verComo" />
         }</text>;
 
-    /// <summary>O menu do módulo recolhido. Começa pelo cookie (no primeiro desenho) e o navegador confirma o que vale na tela.</summary>
-    private bool _recolhido;
+    /// <summary>Quantos setores a barra flutuante do celular mostra antes de "Setores" (a proposta aprovada: quatro).</summary>
+    private const int SetoresNaBarra = 4;
 
-    /// <summary>A gaveta do menu no celular e no tablet (abaixo de 1024). Aberta, o menu aparece inteiro, mesmo que a pessoa o tenha recolhido.</summary>
+    /// <summary>A gaveta "Setores" do celular e do tablet. Aberta, o resto da tela fica inerte; fecha com Esc, o véu ou ao trocar de tela.</summary>
     private bool _gaveta;
     private ElementReference _fecharGaveta;
 
-    /// <summary>O desenho do menu: recolhido só fora da gaveta.</summary>
-    private bool Recolhido => _recolhido && !_gaveta;
+    private string ClasseDoApp => "app" + (_gaveta ? " app--gaveta" : string.Empty);
 
-    private string ClasseDoApp => "app" + (Recolhido ? " app--recolhida" : string.Empty) + (_gaveta ? " app--gaveta" : string.Empty);
+    private IEnumerable<GrupoDoMenu> Setores => MenuDoSistema.Setores(_grupos);
+
+    private GrupoDoMenu? Ajuda => _grupos.FirstOrDefault(g => g.Titulo == MenuDoSistema.Ajuda);
+
+    /// <summary>A função da tela aberta (o item vem da mesma lista da pessoa que a moldura desenha).</summary>
+    private bool EhAtual(ItemDoMenu item) => _atual is { } a && a.Href == item.Href;
 
     private async Task AbrirGaveta()
     {
@@ -241,18 +201,6 @@
     private readonly List<ItemDoMenu> _recentes = [];
     private const int QuantosRecentes = 5;
     private IReadOnlyList<GrupoDoMenu> _grupos = [];
-
-    /// <summary>
-    /// D018: o nome do item solto é o MESMO do título da tela que ele abre, aberto e recolhido (teste de uso, 24/11/2026: o médico
-    /// via "Análise" no menu e "Relatórios" na tela). Grupo de um item só (para a pessoa) mantém o ícone do grupo, e a dica junta
-    /// o grupo ao item ("Análise · Relatórios").
-    /// </summary>
-    private static string NomeDoSolto(GrupoDoMenu grupo, ItemDoMenu item, bool comItem) =>
-        comItem && grupo.Itens.Count(i => !i.Fase2) == 1 && grupo.Titulo != item.Rotulo ? $"{grupo.Titulo} · {item.Rotulo}" : item.Rotulo;
-
-    /// <summary>Os módulos da barra de baixo: os três primeiros que a pessoa vê, fora o Início (que já tem a sua aba).</summary>
-    private IEnumerable<GrupoDoMenu> AbasDoApp => _grupos.Where(g => g.Titulo != "Início").Take(3);
-    private readonly HashSet<string> _abertas = new(StringComparer.Ordinal);   // seções que a pessoa abriu além da atual (nesta sessão)   // só os módulos e itens que a pessoa pode abrir (MenuDoSistema.VisiveisPara)
     private GrupoDoMenu _grupo = MenuDoSistema.Grupos[0];
     private IReadOnlyDictionary<string, int> _contagens = new Dictionary<string, int>();
     private bool _contagensLidas;   // a primeira leitura (ou a que vem depois de uma falha) não tem "antes": nada se move
@@ -266,12 +214,9 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _recolhido = Servicos.GetService(typeof(IHttpContextAccessor)) is IHttpContextAccessor http
-            && PreferenciaDoMenu.Ler(http.HttpContext?.Request.Cookies[PreferenciaDoMenu.Cookie]) == PreferenciaDoMenu.Recolhido;
         await LerRecursosAsync();
         LerMenu(Nav.Uri);
         Nav.LocationChanged += Mudou;
-        TituloDaTela.Mudou += TituloMudou;
         await LerContagensAsync();
     }
 
@@ -282,32 +227,29 @@
         _grupos = RotasDosRecursos.ComOChat(RotasDosRecursos.SemDesligados(MenuDoSistema.VisiveisPara(Usuario), _desligados), _desligados);
         var caminho = Nav.ToBaseRelativePath(endereco);
         _caminho = caminho;
-        var atual = MenuDoSistema.Do(caminho);
+        var atual = Daqui(caminho);
         // O médico abre a ficha pelo atendimento e não vê Recepção › Pacientes: a página fica marcada no Meu dia.
-        if ((atual is null || !_grupos.Any(g => g.Itens.Contains(atual))) && caminho.StartsWith("pacientes/", StringComparison.Ordinal))
-        {
-            atual = MenuDoSistema.Do("consultorio");
-        }
+        if (atual is null && caminho.StartsWith("pacientes/", StringComparison.Ordinal)) atual = Daqui("consultorio");
 
-        _atual = atual is not null && _grupos.Any(g => g.Itens.Contains(atual)) ? atual : null;
+        _atual = atual;
         if (_atual is { } aberta)
         {
-            _recentes.Remove(aberta);
+            _recentes.RemoveAll(r => r.Href == aberta.Href);
             _recentes.Insert(0, aberta);
             if (_recentes.Count > QuantosRecentes + 1) _recentes.RemoveAt(_recentes.Count - 1);
         }
-        _grupo = MenuDoSistema.GrupoDe(_atual, _grupos);
+        _grupo = _atual is null ? _grupos.FirstOrDefault() ?? MenuDoSistema.Grupos[0] : _grupos.First(g => g.Itens.Contains(_atual));
     }
 
-    /// <summary>Abre ou fecha uma seção. A seção da tela atual não fecha: a pessoa sempre vê onde está.</summary>
-    private void AlternarSecao(GrupoDoMenu grupo)
+    /// <summary>
+    /// O item da pessoa para um endereço: o mesmo que MenuDoSistema.Do acha, mas entre os itens que ela vê, pelo endereço (o item
+    /// dela pode ter o Href trocado, como o Caixa do Financeiro, que abre /caixa, ou o rótulo, como Recados com o chat ligado).
+    /// </summary>
+    private ItemDoMenu? Daqui(string caminho)
     {
-        if (grupo == _grupo) return;
-        if (!_abertas.Remove(grupo.Titulo)) _abertas.Add(grupo.Titulo);
+        if (MenuDoSistema.Do(caminho) is not { } doMenu) return null;
+        return _grupos.SelectMany(g => g.Itens).FirstOrDefault(i => doMenu.Enderecos.Contains(i.Href));
     }
-
-    private static string Ancora(string titulo) =>
-        new string(titulo.Normalize(System.Text.NormalizationForm.FormD).Where(c => char.IsAsciiLetterOrDigit(c)).ToArray()).ToLowerInvariant();
 
     private async Task LerContagensAsync()
     {
@@ -335,10 +277,10 @@
     private IReadOnlySet<string> _desligados = new HashSet<string>();
     private string _caminho = string.Empty;
 
-    /// <summary>A rota da tela é de um recurso desligado: no lugar da tela, o aviso (sem erro).</summary>
     /// <summary>O chat da equipe ligado (recurso "chat-da-equipe"): o ícone aparece no alto.</summary>
     private bool ChatLigado => !_desligados.Contains(CDML.Dominio.Recursos.CatalogoDeRecursos.ChatDaEquipe);
 
+    /// <summary>A rota da tela é de um recurso desligado: no lugar da tela, o aviso (sem erro).</summary>
     private bool RotaDesligada => RotasDosRecursos.ChaveDa(_caminho) is { } c && _desligados.Contains(c);
 
     private async Task LerRecursosAsync()
@@ -361,13 +303,22 @@
             catch (JSException) { }
             catch (InvalidOperationException) { }
         }
-        if (_jsIniciado || _tentativasDoJs >= TentativasDoJs) return;
+        if (_jsIniciado)
+        {
+            // As funções do setor: o navegador mede o que cabe na barra e manda o resto para "Mais" (a cada desenho, porque o
+            // setor e as contagens mudam).
+            try { await JS.InvokeVoidAsync("cdml.funcoes.caber"); }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { }
+            catch (InvalidOperationException) { }
+            return;
+        }
+        if (_tentativasDoJs >= TentativasDoJs) return;
         _tentativasDoJs++;
         _ref ??= DotNetObjectReference.Create(this);
         try
         {
             _escuro = await JS.InvokeAsync<string>("cdml.iniciar", _ref) == "escuro";
-            _recolhido = await JS.InvokeAsync<string>("cdml.menu.estado") == PreferenciaDoMenu.Recolhido;
             _jsIniciado = true;
             StateHasChanged();
         }
@@ -401,51 +352,8 @@
         return InvokeAsync(StateHasChanged);
     }
 
-    private bool _dicaRecolhida;
-
-    /// <summary>A dica única some sozinha depois de alguns segundos: não fica cobrindo o pé da lista (UX, nota no #113).</summary>
-    private async Task EsconderDicaDepoisAsync()
-    {
-        await Task.Delay(TempoDaDica);
-        if (!_dicaRecolhida) return;
-        _dicaRecolhida = false;
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private static readonly TimeSpan TempoDaDica = TimeSpan.FromSeconds(8);
-
-    /// <summary>A contagem na recolhida: o número, e "99+" acima de 99 (o ponto escondia o tamanho do problema).</summary>
+    /// <summary>A contagem no setor: o número, e "99+" acima de 99.</summary>
     private static string Numero(int n) => n > 99 ? "99+" : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    /// <summary>O botão do pé da sidebar e o Ctrl \ (cdml.js): o navegador troca o data-menu e grava o cookie; a moldura acompanha.</summary>
-    [JSInvokable]
-    public async Task AlternarMenu()
-    {
-        try { _recolhido = await JS.InvokeAsync<string>("cdml.menu.alternar") == PreferenciaDoMenu.Recolhido; }
-        catch (JSDisconnectedException) { }
-        catch (JSException) { _recolhido = !_recolhido; }
-        catch (InvalidOperationException) { _recolhido = !_recolhido; }
-        // A dica aparece uma vez por navegador, na primeira vez que a pessoa recolhe o menu.
-        if (_recolhido)
-        {
-            try { _dicaRecolhida = await JS.InvokeAsync<bool>("cdml.menu.primeiraVez", "dica-recolhida"); }
-            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException) { _dicaRecolhida = false; }
-            if (_dicaRecolhida) _ = EsconderDicaDepoisAsync();
-        }
-        else
-        {
-            _dicaRecolhida = false;
-        }
-        await InvokeAsync(StateHasChanged);
-    }
-
-    /// <summary>A janela mudou de largura sem escolha gravada: o CSS já recolheu ou abriu; a moldura acompanha.</summary>
-    [JSInvokable]
-    public Task MenuMudou(string estado)
-    {
-        _recolhido = estado == PreferenciaDoMenu.Recolhido;
-        return InvokeAsync(StateHasChanged);
-    }
 
     private async Task TrocarTemaAsync()
     {
@@ -455,12 +363,9 @@
         catch (InvalidOperationException) { _escuro = !_escuro; }
     }
 
-    private void TituloMudou() => _ = InvokeAsync(StateHasChanged);
-
     public void Dispose()
     {
         Nav.LocationChanged -= Mudou;
-        TituloDaTela.Mudou -= TituloMudou;
         _ref?.Dispose();
     }
 }

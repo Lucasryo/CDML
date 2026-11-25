@@ -82,18 +82,19 @@ public class AplicativoNoCelularTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Gaveta_abre_pelo_botao_do_topo_deixa_o_resto_inerte_e_fecha_com_esc()
+    public void Gaveta_Setores_abre_pela_barra_de_baixo_deixa_o_resto_inerte_e_fecha_com_esc()
     {
         var t = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
-        t.Find("nav[data-menu-do-sistema]").GetAttribute("data-gaveta").Should().Be("fechada");
+        t.FindAll("[data-gaveta-setores]").Should().BeEmpty();
         t.Find(".app__conteudo").HasAttribute("inert").Should().BeFalse();
-        NaFila(t, () => t.Find("[data-acao=abrir-gaveta]").Click());
-        Esperar(t, () => t.Find("nav[data-menu-do-sistema]").GetAttribute("data-gaveta") == "aberta");
-        t.Find("[data-acao=abrir-gaveta]").GetAttribute("aria-expanded").Should().Be("true");
+        NaFila(t, () => t.Find("[data-acao=setores]").Click());
+        Esperar(t, () => t.FindAll("[data-gaveta-setores]").Count == 1);
+        t.Find("[data-acao=setores]").GetAttribute("aria-expanded").Should().Be("true");
         t.Find(".app__conteudo").HasAttribute("inert").Should().BeTrue("o foco fica na gaveta");
+        t.Find("nav[data-menu-do-sistema]").HasAttribute("inert").Should().BeTrue();
         t.FindAll("[data-veu-da-gaveta]").Should().ContainSingle();
         NaFila(t, () => t.Find(".app").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" }));
-        Esperar(t, () => t.Find("nav[data-menu-do-sistema]").GetAttribute("data-gaveta") == "fechada");
+        Esperar(t, () => t.FindAll("[data-gaveta-setores]").Count == 0);
         t.FindAll("[data-veu-da-gaveta]").Should().BeEmpty();
     }
 }

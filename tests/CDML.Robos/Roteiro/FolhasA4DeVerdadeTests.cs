@@ -85,7 +85,7 @@ public sealed partial class FolhasA4DeVerdadeTests(AmbienteDosRobos ambiente) : 
                 falhas.Add($"{nome}: o papel traz o endereço da página");
 
             var visiveis = await p.EvaluateAsync<int>("""
-                () => [...document.querySelectorAll('.nav, .barra-movel, .barra-app, .topo, .pagina__cab, .declaracao-acoes, .paginacao, .notificacao')]
+                () => [...document.querySelectorAll('.trilho, .barra-setor, .barra-app, .gaveta-setores, .topo, .pagina__cab, .declaracao-acoes, .paginacao, .notificacao')]
                       .filter(e => getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0).length
                 """);
             if (visiveis > 0) falhas.Add($"{nome}: {visiveis} peça(s) da moldura do app vão ao papel");

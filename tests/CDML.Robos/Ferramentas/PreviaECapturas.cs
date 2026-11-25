@@ -106,7 +106,7 @@ public sealed class PreviaECapturas
             Directory.CreateDirectory(Path.Combine(saida, largura.ToString(CultureInfo.InvariantCulture)));
             foreach (var caminho in caminhos)
             {
-                // Um contexto por captura: cada tela nasce como a pessoa a vê naquela largura (menu aberto ou recolhido pelo padrão).
+                // Um contexto por captura: cada tela nasce como a pessoa a vê naquela largura.
                 await using var contexto = await navegador.NewContextAsync(new()
                 {
                     BaseURL = endereco,

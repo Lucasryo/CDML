@@ -16,7 +16,7 @@
     <Dica Texto="Chat da equipe" Id="@($"{Prefixo}-dica")">
         <button type="button" class="botao botao--icone botao--compacto central__sino chat__abrir" aria-label="@RotuloDoBotao" aria-describedby="@($"{Prefixo}-dica")"
                 aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" @onclick="AlternarAsync" data-chat-abrir>
-            <Icone Nome="chat" Cheio="_aberto" Classe="@(NoCelular ? "icone--24" : null)" />
+            <Icone Nome="chat" Cheio="_aberto" />
             @if (_naoLidas > 0) {<span @key="_naoLidas" class="central__conta" aria-hidden="true" data-chat-contador data-subiu="@(_subiu ? "sim" : null)">@(_naoLidas > 9 ? "9+" : _naoLidas.ToString(Formato.PtBr))</span>}
         </button>
     </Dica>
@@ -51,14 +51,8 @@
 @code {
     private enum Modo { Lista, Nova }
 
-    /// <summary>Com a sidebar recolhida: o ícone no trilho.</summary>
-    [Parameter] public bool NoTrilho { get; set; }
-
-    /// <summary>Na barra do celular (abaixo de 1024): ícone de 24.</summary>
-    [Parameter] public bool NoCelular { get; set; }
-
-    private string Prefixo => NoCelular ? "chat-celular" : NoTrilho ? "chat-trilho" : "chat";
-    private string Classes => NoTrilho ? "central central--trilho chat" : NoCelular ? "chat chat--celular" : "central chat";
+    private const string Prefixo = "chat";
+    private const string Classes = "central chat";
     private string RotuloDoBotao => _naoLidas == 0 ? "Chat da equipe" : $"Chat, {Formato.Quantos(_naoLidas, "não lida", "não lidas")}";
 
     private bool _aberto, _falhou, _enviando;

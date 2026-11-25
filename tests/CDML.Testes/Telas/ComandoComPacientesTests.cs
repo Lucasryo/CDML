@@ -38,10 +38,10 @@ public class ComandoComPacientesTests : ContextoDasTelas
     [Fact]
     public void Sem_nada_digitado_as_telas_recentes_vem_primeiro_sem_a_atual()
     {
-        IReadOnlyList<ItemDoMenu> recentes = [MenuDoSistema.Todos.Single(i => i.Href == "recepcao/agenda"), MenuDoSistema.Todos.Single(i => i.Href == "recepcao/pacientes"), MenuDoSistema.Todos.Single(i => i.Href == "caixa")];
+        IReadOnlyList<ItemDoMenu> recentes = [MenuDoSistema.Todos.Single(i => i.Href == "recepcao/agenda"), MenuDoSistema.Todos.Single(i => i.Href == "recepcao/pacientes"), MenuDoSistema.Todos.Single(i => i.Href == "recepcao/caixa")];
         var c = RenderComponent<Comando>(p => p.Add(x => x.Aberto, true).Add(x => x.Recentes, recentes));
         c.FindAll("[data-mov-grupo]").Select(g => g.GetAttribute("aria-label")).First().Should().Be("Recentes");
-        c.FindAll("[data-comando-item=Recentes]").Select(i => i.TextContent).Should().Equal(["Pacientes", "Caixa do dia"], "a primeira é a tela atual e não entra");
+        c.FindAll("[data-comando-item=Recentes]").Select(i => i.TextContent).Should().Equal(["Pacientes", "Caixa"], "a primeira é a tela atual e não entra");
         NaFila(c, () => c.Find(".comando__busca input").Input("agen"));
         c.FindAll("[data-comando-item=Recentes]").Should().BeEmpty("digitando, a busca manda");
     }
@@ -61,7 +61,7 @@ public class ComandoComPacientesTests : ContextoDasTelas
     [Fact]
     public void Todo_sinonimo_aponta_para_uma_tela_do_menu()
     {
-        var enderecos = MenuDoSistema.Todos.Select(i => i.Href).ToHashSet(StringComparer.Ordinal);
+        var enderecos = MenuDoSistema.Todos.SelectMany(i => i.Enderecos).ToHashSet(StringComparer.Ordinal);
         MenuDoSistema.Sinonimos.Keys.Should().OnlyContain(h => enderecos.Contains(h));
     }
 

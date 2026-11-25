@@ -138,7 +138,7 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Abrir<TelaDoCaixa>("caixa");
 
-        TemAAjuda(t, "Caixa do dia", "Acompanha o dinheiro, o Pix e o cartão recebidos na recepção no dia", "Suprimento", "Sangria", "Esperado na gaveta");
+        TemAAjuda(t, "Caixa", "Acompanha o dinheiro, o Pix e o cartão recebidos na recepção no dia", "Suprimento", "Sangria", "Esperado na gaveta");
         t.Find("[data-dia-do-caixa]").TextContent.Should().Be("12/11/2026");
         t.FindAll("[data-estado=vazio]").Should().ContainSingle("caixa não aberto tem cara de vazio, com a saída");
         t.FindAll(".botao--principal").Should().ContainSingle("a ação principal é a do estado vazio").Which.TextContent.Should().Contain("Abrir o caixa");

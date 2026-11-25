@@ -6,12 +6,6 @@
    gradiente no balão; sem faixa lateral (a conversa ativa tem fundo, não borda). */
 
 .central.chat { margin-left: 0; }
-/* Sidebar aberta: a busca e o chat na mesma linha (a busca cresce; o chat fica com o botão de 40). */
-.nav__busca-e-chat { display: flex; align-items: center; gap: var(--esp-8); }
-.nav__busca-e-chat > .comando-gatilho { flex: 1 1 auto; width: auto; min-width: 0; }
-.nav__busca-e-chat > .chat { flex: none; }
-.chat.chat--celular { display: inline-flex; }
-.chat--celular .chat__abrir { width: var(--controle-48); height: var(--controle-48); }
 
 /* A janela: altura fixa no computador, para cada coluna rolar por dentro. */
 .modal.chat__janela { height: calc(var(--alt-tela) - var(--alt-120)); }
@@ -77,9 +71,9 @@ textarea.entrada.chat__campo { flex: 1 1 auto; min-width: 0; min-height: var(--c
   textarea.entrada.chat__campo { font-size: var(--texto-16); line-height: var(--linha-16); min-height: var(--controle-48); }
 }
 
-/* O painel nasce dentro do menu (computador) ou da barra do alto (celular), que são camadas próprias: com o chat aberto, a
-   camada sobe acima da barra de baixo e da ação da página, para a caixa de escrever e o "Enviar" ficarem à vista. */
-.nav:has(.chat__janela), .barra-movel:has(.chat__janela) { z-index: var(--z-comando); }
+/* O painel nasce dentro da barra do setor, que é camada própria: com o chat aberto, a camada sobe acima da barra de baixo e
+   da ação da página, para a caixa de escrever e o "Enviar" ficarem à vista. */
+.barra-setor:has(.chat__janela) { z-index: var(--z-comando); }
 
 /* Acabamento (Design, 21/11): o contador de não lidas pulsa uma vez quando sobe. A escala vem do token de pressionar
    (0,98 → 1,2); com "reduzir movimento" o token vale 1, a escala fica 1 e o tempo é zero: nada se mexe. Sem laço. */
