@@ -173,12 +173,21 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
     private static async Task FecharAsync(IPage p)
     {
         const string Abertos = "[data-detalhe-grande]:visible, [role=dialog]:visible, .sobreposto:visible";
-        for (var i = 0; i < 4 && await p.Locator(Abertos).CountAsync() > 0; i++)
+        for (var i = 0; i < 6 && await p.Locator(Abertos).CountAsync() > 0; i++)
         {
+            // Esc fecha o pop-out de cima (o Flutuante e o detalhe grande escutam a tecla): clicar no × durante a animação de
+            // entrada ou saída falha ("not stable" / "detached"). Se o Esc não fechar, o × com Force, que não espera a animação.
+            await p.Keyboard.PressAsync("Escape");
+            await p.WaitForTimeoutAsync(500);
+            if (await p.Locator(Abertos).CountAsync() == 0) break;
             var fechar = p.Locator("[data-detalhe-grande] [aria-label=Fechar]:visible, [role=dialog] [aria-label=Fechar]:visible, .sobreposto [aria-label=Fechar]:not(.veu):visible").Last;
-            if (await fechar.CountAsync() > 0) await fechar.ClickAsync(new() { Timeout = 5_000 });
-            else await p.Keyboard.PressAsync("Escape");
-            await p.WaitForTimeoutAsync(400);
+            if (await fechar.CountAsync() > 0)
+            {
+                try { await fechar.ClickAsync(new() { Timeout = 3_000, Force = true }); }
+                catch (PlaywrightException) { /* saiu do DOM entre a contagem e o clique: a próxima volta confere */ }
+            }
+
+            await p.WaitForTimeoutAsync(500);
         }
 
         await Expect(p.Locator(Abertos)).ToHaveCountAsync(0, new() { Timeout = 10_000 });
