@@ -11,6 +11,7 @@ public sealed partial class RecepcaoDaPrevia
     public ServicoDePacotes PacotesDaRecepcao(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
-        return new ServicoDePacotes(dados, usuario, relogio, _calendario);
+        // "Receber agora" na venda (a chegada e Particular › Pacotes): o mesmo balcão da prévia, como no registro do motor.
+        return new ServicoDePacotes(dados, usuario, relogio, _calendario, new CDML.Aplicacao.Recepcao.ServicoDoBalcao(dados, usuario, relogio, _calendario, Pix(sp)));
     }
 }

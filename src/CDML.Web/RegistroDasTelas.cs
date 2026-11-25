@@ -137,8 +137,9 @@ public static class RegistroDasTelas
     public static IServiceCollection AddPreviaDasTelas(this IServiceCollection servicos)
     {
         servicos.AddSingleton<BancoDaPrevia>();
-        servicos.AddSingleton<BancoDosPacotesDaPrevia>();
-        servicos.AddScoped<IPacotesNaTela, PacotesDaPrevia>();
+        // Pacotes (25/11/2026): a tela usa o motor de verdade sobre os dados da recepção da prévia (o mesmo IServicoDePacotes da
+        // chegada e do sino), para a venda na tela ser vista pela cobertura. Antes era um banco em memória à parte (PacotesDaPrevia).
+        servicos.AddScoped<IPacotesNaTela>(sp => new Ligacoes.PacotesSobreOMotor(sp.GetRequiredService<CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes>()));
         // "Ver como" outro perfil: só existe aqui. O mesmo objeto é o teto da barreira de cada tela (ILimiteDePermissoes).
         servicos.TryAddSingleton(_ => CatalogoDaPrevia.Value);
         servicos.AddSingleton<VerComoNaPrevia>();

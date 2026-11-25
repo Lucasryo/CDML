@@ -232,6 +232,10 @@ public class ConsultorioTelaTests : ContextoDasTelas
     {
         var (_, linha) = await AtendimentoAbertoAsync();
         VerComoMaster(); // a ficha completa, com a aba do financeiro, é a do Master
+        // A aba Pacotes só aparece para quem tem pacote: vende um pelo motor da prévia (o mesmo da tela), sem semente à parte.
+        var pacotes = Services.GetRequiredService<CDML.Web.Contratos.IPacotesNaTela>();
+        var catalogo = (await pacotes.CatalogoAsync())[0];
+        (await pacotes.VenderAsync(new CDML.Aplicacao.Financeiro.Particular.VendaDePacote(linha.PacienteId, catalogo.Id))).Ok.Should().BeTrue();
         var t = Abrir<FichaCompleta>(x => x.FindAll("[data-ficha-cab]").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
         t.Find("[data-nome]").TextContent.Should().Be(linha.Paciente);
         t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-resumo", "aba-atendimentos", "aba-evolucoes", "aba-arquivos", "aba-financeiro", "aba-pacotes", "aba-crm", "aba-dados");
