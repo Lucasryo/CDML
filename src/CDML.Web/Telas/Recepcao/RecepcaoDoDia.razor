@@ -239,6 +239,15 @@
                         }
                         <MarcasDePrioridade Id="ch-prioridade" @bind-Valor="_prioridade" Nascimento="_chegada?.DataDeNascimento" Erro="@_r?.Erro("Prioridade")" />
                     </div>
+                    @if (_vendidoNaChegada == a.AgendamentoId && Usuario.Pode(P.Agendar))
+                    {
+                        @* Pacotes (dono, 25/11/2026): vendido o pacote no check-in, o próximo passo de sempre é marcar as próximas sessões. *@
+                        <p class="linha linha--quebra g-8" data-pacote-vendido-na-chegada>
+                            <span class="t-12 suave">Pacote vendido: esta vinda já é a primeira sessão.</span>
+                            <Botao Tipo="secundario" Compacto="true" Icone="calendario" Href="@($"recepcao/agenda?acao=proximas&ag={a.AgendamentoId}")"
+                                   data-acao="marcar-proximas-sessoes-na-chegada">Marcar as próximas sessões</Botao>
+                        </p>
+                    }
                     @if (ReceberNaChegada(a) && PodeVenderPacote)
                     {
                         @* Pacotes (dono, 25/11/2026): a clínica vende o pacote no check-in da primeira sessão. Vendido, o pacote cobre esta
@@ -397,6 +406,8 @@
     private const string Particular = "particular";
     private AgendamentoNaTela? _recebendo;
     private AgendamentoNaTela? _vendendoPacote;
+    /// <summary>O horário em que o pacote acabou de ser vendido na chegada: mostra o atalho "Marcar as próximas sessões".</summary>
+    private Guid? _vendidoNaChegada;
 
     /// <summary>Vende pacote na chegada quem recebe no balcão (a mesma permissão do "Vender pacote" do Particular).</summary>
     private bool PodeVenderPacote => Usuario.Pode(P.ReceberNoBalcao);
@@ -405,6 +416,7 @@
     private async Task PacoteVendidoAsync(AgendamentoNaTela a)
     {
         _vendendoPacote = null;
+        _vendidoNaChegada = a.AgendamentoId;
         await CarregarAsync();
         if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } novo) await SelecionarAsync(novo);
     }
