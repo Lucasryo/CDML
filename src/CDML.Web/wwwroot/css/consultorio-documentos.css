@@ -95,3 +95,23 @@
 @media (prefers-reduced-motion: reduce) {
   .clinico-busca__opcao { transition: none; }
 }
+
+/* ── Gestão › Auditoria (dono, 25/11/2026) ─────────────────────────────────────────────────────────────────────────────── */
+.auditoria-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-16); margin-bottom: var(--esp-16); }
+.auditoria-filtros__busca { display: flex; align-items: flex-end; gap: var(--esp-8); margin: 0; }
+.auditoria-ativos { margin-bottom: var(--esp-16); }
+.auditoria-total { margin: 0 0 var(--esp-8); }
+.auditoria-tabela tbody tr { cursor: pointer; }
+.auditoria-tabela tbody tr:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
+/* O texto da ação quebra (a linha não estica a tabela para o lado). */
+.auditoria-tabela .auditoria-tabela__texto { white-space: normal; min-width: var(--larg-240); }
+.auditoria-detalhe { margin: 0; }
+/* O antes → depois: dois blocos lado a lado, a seta no meio; o "depois" em destaque. */
+.auditoria-troca { display: flex; align-items: center; gap: var(--esp-16); margin-top: var(--esp-24); padding: var(--esp-16);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.auditoria-troca > .pilha { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+/* A folha A4: a tabela na largura útil (no papel a página tem menos de 1024 px: a regra do celular não vale aqui). */
+.auditoria-folha.declaracao { gap: var(--esp-16); }
+@media print {
+  .auditoria-folha.declaracao .auditoria-folha__tabela { display: table !important; max-width: none; overflow: visible; }
+}

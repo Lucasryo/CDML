@@ -399,9 +399,8 @@ public sealed class ServicoDoConsultorio(
                 // Depois de assinado: adendo ao exame (registro novo, com data, hora e autor). O assinado fica como estava.
                 var adendo = AdendoAoExamePorRegiao.Registrar(at, avaliacao.Regiao, avaliacao.Achado, avaliacao.Lado, avaliacao.Estado, avaliacao.Conduta, AutorClinico, Agora);
                 Dados.Adicionar(adendo);
-                var nomeDoAdendo = RegioesDoCorpo.Achar(adendo.Regiao)?.Nome ?? adendo.Regiao;
-                Auditar("consultorio.regiao-adendo", nameof(AtendimentoClinico), at.Id,
-                    $"Adendo ao exame por região: {nomeDoAdendo}: {RegioesDoCorpo.Rotulo(adendo.Estado).ToLowerInvariant()}");
+                // Sem a região nem o achado na trilha (conteúdo clínico): a auditoria da gestão mostra só que houve o adendo.
+                Auditar("consultorio.regiao-adendo", nameof(AtendimentoClinico), at.Id, "Adendo ao exame por região");
                 await Dados.SalvarAsync(ct).ConfigureAwait(false);
                 return adendo.Id;
             }
@@ -420,10 +419,10 @@ public sealed class ServicoDoConsultorio(
                 achado = existente;
             }
 
-            // A trilha diz a região e o estado; o achado (dado clínico) fica só no prontuário.
-            var nome = RegioesDoCorpo.Achar(achado.Regiao)?.Nome ?? achado.Regiao;
+            // A trilha diz só que houve o exame por região: a região, o estado e o achado (dado clínico) ficam no prontuário (a
+            // auditoria da gestão não mostra conteúdo clínico, dono 25/11/2026).
             Auditar(existente is null ? "consultorio.regiao-avaliada" : "consultorio.regiao-corrigida", nameof(AtendimentoClinico), at.Id,
-                $"{nome}: {RegioesDoCorpo.Rotulo(achado.Estado).ToLowerInvariant()}");
+                existente is null ? "Exame por região registrado" : "Exame por região corrigido");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return achado.Id;
         }, ct);
@@ -437,7 +436,7 @@ public sealed class ServicoDoConsultorio(
             var r = ResultadoDeExame.Registrar(at.PacienteId, tipo, at.Id, resultado.RealizadoEm, resultado.Valor, resultado.Resumo, resultado.LaudadoPor, AutorClinico, Agora, Hoje);
             Dados.Adicionar(r);
             // A trilha diz o exame e a data; o valor e a leitura (dado clínico) ficam só no prontuário.
-            Auditar("consultorio.resultado-de-exame", nameof(AtendimentoClinico), at.Id, $"{tipo.Nome} de {r.RealizadoEm:dd/MM/yyyy} lançado");
+            Auditar("consultorio.resultado-de-exame", nameof(AtendimentoClinico), at.Id, $"Resultado de exame de {r.RealizadoEm:dd/MM/yyyy} lançado");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return r.Id;
         }, ct);

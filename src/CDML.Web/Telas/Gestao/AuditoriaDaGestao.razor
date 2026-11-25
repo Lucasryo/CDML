@@ -1,0 +1,242 @@
+@page "/gestao/auditoria"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDaGestao.VerAuditoria)]
+@using System.Globalization
+@using System.Text
+@using CDML.Aplicacao.Gestao
+@inject IConsultasDaAuditoria Auditoria
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject ILogger<AuditoriaDaGestao> Log
+@* Gestão › Auditoria (dono, 25/11/2026): a linha do tempo de tudo o que se fez no sistema, quem leu o prontuário e quem entrou,
+   saiu ou trocou a senha, numa lista só, paginada no banco. Filtros: período, pessoa, área, paciente (clicando no nome, ou pela
+   ficha com ?paciente=) e texto. A linha abre o detalhe num pop-out grande, com o "antes → depois" quando o registro traz a troca.
+   Exporta em CSV e em folha A4 (PDF pela impressão). Só a gestão (Gestao.VerAuditoria). Nunca conteúdo clínico: o motor já
+   devolve o texto neutro (RegrasDaAuditoria). *@
+
+<PageTitle>Auditoria · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Auditoria" Serve="Quem fez o quê e quando: as ações do sistema, quem leu o prontuário e quem entrou, saiu ou trocou a senha. Nunca o conteúdo clínico.">
+    <Acoes>
+        <Botao Tipo="texto" Icone="baixar" OnClick="ExportarCsvAsync" Desabilitado="@(_exportando || _pagina is not { Total: > 0 })" data-acao="exportar-csv">Exportar CSV</Botao>
+        <Botao Tipo="texto" Icone="arquivo" Href="@LinkDaFolha()" Desabilitado="@(_pagina is not { Total: > 0 })" data-acao="exportar-pdf">Imprimir ou PDF</Botao>
+    </Acoes>
+</CabecalhoDaPagina>
+
+<div class="auditoria-filtros" data-filtros-auditoria>
+    <CampoData Rotulo="De" Id="au-de" Valor="_de" ValorChanged="v => { _de = v; return FiltrarAsync(); }" Erro="@_erroPeriodo" />
+    <CampoData Rotulo="Até" Id="au-ate" Valor="_ate" ValorChanged="v => { _ate = v; return FiltrarAsync(); }" />
+    <CampoEscolha Rotulo="Pessoa" Id="au-pessoa" Opcoes="_pessoas" Valor="@_usuario?.ToString()" ValorChanged="v => { _usuario = Guid.TryParse(v, out var g) ? g : null; return FiltrarAsync(); }"
+                  Opcional="true" Escolha="Todas" Busca="true" />
+    <CampoEscolha Rotulo="Área" Id="au-area" Opcoes="Areas" Valor="@(_area is { } a ? ((int)a).ToString(CultureInfo.InvariantCulture) : null)"
+                  ValorChanged="v => { _area = int.TryParse(v, out var n) ? (AreaDaAuditoria)n : null; return FiltrarAsync(); }" Opcional="true" Escolha="Todas" />
+    <form class="auditoria-filtros__busca" @onsubmit="FiltrarAsync" role="search">
+        <CampoTexto Rotulo="Buscar no texto" Id="au-busca" Valor="@_busca" ValorChanged="v => _busca = v" Exemplo="estorno, nome, código" Opcional="true" />
+        <Botao Enviar="true" data-acao="buscar">Buscar</Botao>
+    </form>
+</div>
+@if (_paciente is { } pac)
+{
+    <div class="linha g-8 auditoria-ativos">
+        <button type="button" class="filtro" aria-pressed="true" @onclick="() => { _paciente = null; return FiltrarAsync(); }" data-filtro-ativo="paciente">Paciente: @pac.Nome <Icone Nome="fechar" /></button>
+    </div>
+}
+
+@if (_falhou)
+{
+    <FalhaAoCarregar Titulo="A auditoria não foi lida" Texto="Nada foi alterado. Tente de novo em instantes." OnTentarDeNovo="CarregarAsync" Quando="_falhouEm" />
+}
+else if (_erroPeriodo is not null && _pagina is null)
+{
+    <EstadoVazio Titulo="Escolha o período" Texto="@_erroPeriodo" />
+}
+else if (_pagina is null)
+{
+    <p class="so-leitor" role="status">Carregando a auditoria…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_pagina.Total == 0)
+{
+    <EstadoVazio Titulo="Nada registrado com estes filtros" Texto="Amplie o período ou tire um filtro. Toda ação, leitura do prontuário e entrada no sistema aparece aqui." />
+}
+else
+{
+    <p class="t-12 suave auditoria-total" role="status" data-total-auditoria="@_pagina.Total">@Formato.Quantos(_pagina.Total, "registro", "registros") · do mais novo ao mais antigo</p>
+    <div class="tabela-caixa">
+        <table class="tabela auditoria-tabela" data-auditoria>
+            <thead><tr><th scope="col">Quando</th><th scope="col">Quem</th><th scope="col">Área</th><th scope="col">O quê</th><th scope="col">Paciente</th></tr></thead>
+            <tbody>
+                @foreach (var l in _pagina.Itens)
+                {
+                    <tr data-linha="@l.Chave" data-fonte="@l.Fonte" tabindex="0" @onclick="() => _aberta = l" @onkeydown="e => AbrirPeloTeclado(e, l)" aria-label="@($"{Formato.DataHora(l.Quando)}, {l.Quem}: {l.Texto}")">
+                        <td class="num">@Formato.DataHora(l.Quando)</td>
+                        <td>@l.Quem</td>
+                        <td><Selo Texto="@RegrasDaAuditoria.Rotulo(l.Area)" Tipo="@TipoDoSelo(l.Area)" /></td>
+                        <td class="auditoria-tabela__texto">@l.Texto</td>
+                        <td>@(l.Paciente ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <Paginacao Pagina="_pagina.Pagina" Total="_pagina.Total" TamanhoDaPagina="_pagina.PorPagina" PaginaChanged="IrParaAsync" Rotulo="Páginas da auditoria" />
+}
+
+<Flutuante Aberto="_aberta is not null" OnFechar="() => _aberta = null" Id="detalhe-auditoria" Tipo="modal modal--detalhe" Titulo="@(_aberta?.Texto ?? string.Empty)"
+           Subtitulo="@(_aberta is { } s ? $"{Formato.DataHora(s.Quando)} · {s.Quem}" : null)">
+    @if (_aberta is { } d)
+    {
+        <dl class="dados auditoria-detalhe" data-detalhe-auditoria>
+            <dt>Quando</dt><dd class="num">@Formato.DataHora(d.Quando)</dd>
+            <dt>Quem</dt><dd>@d.Quem</dd>
+            <dt>Área</dt><dd><Selo Texto="@RegrasDaAuditoria.Rotulo(d.Area)" Tipo="@TipoDoSelo(d.Area)" /></dd>
+            <dt>Tipo</dt><dd>@RegrasDaAuditoria.Fonte(d.Fonte)</dd>
+            <dt>O quê</dt><dd>@d.Texto</dd>
+            @if (d.Paciente is { } nome && d.PacienteId is { } pid)
+            {
+                <dt>Paciente</dt>
+                <dd class="linha g-8">@nome <Botao Tipo="texto" Compacto="true" OnClick="() => SoDestePacienteAsync(pid, nome)" data-acao="so-este-paciente">Ver só deste paciente</Botao></dd>
+            }
+            @if (d.Motivo is { Length: > 0 } motivo) {<dt>Motivo</dt><dd>@motivo</dd>}
+            @if (d.Entidade is { Length: > 0 } entidade) {<dt>Registro</dt><dd class="suave">@entidade</dd>}
+            <dt>Código</dt><dd class="suave num">@d.Acao</dd>
+            @if (d.Origem is { Length: > 0 } origem) {<dt>Origem</dt><dd class="suave num">@origem</dd>}
+        </dl>
+        @if (d.Antes is { } antes && d.Depois is { } depois)
+        {
+            <section class="auditoria-troca" aria-label="Antes e depois" data-antes-depois>
+                <div class="pilha g-4"><span class="t-12 suave">Antes</span><span>@antes</span></div>
+                <Icone Nome="direita" />
+                <div class="pilha g-4"><span class="t-12 suave">Depois</span><span class="forte">@depois</span></div>
+            </section>
+        }
+    }
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacienteNaUrl { get; set; }
+
+    private static readonly IReadOnlyList<OpcaoDeEscolha> Areas = Enum.GetValues<AreaDaAuditoria>()
+        .Select(a => new OpcaoDeEscolha(((int)a).ToString(CultureInfo.InvariantCulture), RegrasDaAuditoria.Rotulo(a))).ToList();
+
+    private DateOnly? _de, _ate;
+    private Guid? _usuario;
+    private AreaDaAuditoria? _area;
+    private (Guid Id, string Nome)? _paciente;
+    private string? _busca, _erroPeriodo;
+    private int _numero = 1;
+    private PaginaDaAuditoria? _pagina;
+    private LinhaDaAuditoria? _aberta;
+    private IReadOnlyList<OpcaoDeEscolha> _pessoas = [];
+    private bool _falhou, _exportando;
+    private DateTimeOffset? _falhouEm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ate = Relogio.Hoje;
+        _de = Relogio.Hoje.AddDays(-7);
+        if (PacienteNaUrl is { } p) _paciente = (p, "o escolhido");
+        try
+        {
+            _pessoas = (await Auditoria.PessoasAsync()).Select(x => new OpcaoDeEscolha(x.Id.ToString(), x.Nome, x.Ativo ? null : "desativado")).ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Auditoria: pessoas não lidas");
+        }
+
+        await CarregarAsync();
+        // Vindo da ficha: o nome do paciente sai da primeira linha que o traz.
+        if (_paciente is { } pac && _pagina?.Itens.FirstOrDefault(l => l.PacienteId == pac.Id)?.Paciente is { } nome) _paciente = (pac.Id, nome);
+    }
+
+    private FiltroDaAuditoria? Filtro(int pagina, int porPagina = 50)
+    {
+        _erroPeriodo = _de is not { } de || _ate is not { } ate ? "Escolha o início e o fim do período."
+            : de > ate ? "O início vem antes do fim."
+            : ate.DayNumber - de.DayNumber > ConsultasDaAuditoria.PeriodoMaximoEmDias ? $"Até {ConsultasDaAuditoria.PeriodoMaximoEmDias} dias por vez." : null;
+        return _erroPeriodo is null ? new FiltroDaAuditoria(_de!.Value, _ate!.Value, _usuario, _area, _paciente?.Id, _busca, pagina, porPagina) : null;
+    }
+
+    private Task FiltrarAsync()
+    {
+        _numero = 1;
+        return CarregarAsync();
+    }
+
+    private Task IrParaAsync(int pagina)
+    {
+        _numero = pagina;
+        return CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        if (Filtro(_numero) is not { } filtro) return;
+        try
+        {
+            _pagina = await Auditoria.ListarAsync(filtro);
+            _falhou = false;
+        }
+        catch (CDML.Dominio.Financeiro.RegraVioladaException ex)
+        {
+            _erroPeriodo = ex.Message;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Auditoria não lida");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+    }
+
+    private Task SoDestePacienteAsync(Guid id, string nome)
+    {
+        _aberta = null;
+        _paciente = (id, nome);
+        return FiltrarAsync();
+    }
+
+    private void AbrirPeloTeclado(KeyboardEventArgs e, LinhaDaAuditoria l)
+    {
+        if (e.Key is "Enter" or " ") _aberta = l;
+    }
+
+    private static string TipoDoSelo(AreaDaAuditoria a) => a switch
+    {
+        AreaDaAuditoria.Estornos => "atencao",
+        AreaDaAuditoria.Acesso => "info",
+        AreaDaAuditoria.Prontuario => "contorno",
+        _ => string.Empty,
+    };
+
+    /// <summary>A folha A4 com o mesmo filtro (a impressão dá o PDF).</summary>
+    private string LinkDaFolha()
+    {
+        var q = new StringBuilder("gestao/auditoria/imprimir?");
+        q.Append(CultureInfo.InvariantCulture, $"de={_de:yyyy-MM-dd}&ate={_ate:yyyy-MM-dd}");
+        if (_usuario is { } u) q.Append(CultureInfo.InvariantCulture, $"&pessoa={u}");
+        if (_area is { } a) q.Append(CultureInfo.InvariantCulture, $"&area={(int)a}");
+        if (_paciente is { } p) q.Append(CultureInfo.InvariantCulture, $"&paciente={p.Id}");
+        if (!string.IsNullOrWhiteSpace(_busca)) q.Append("&busca=").Append(Uri.EscapeDataString(_busca.Trim()));
+        return q.ToString();
+    }
+
+    private async Task ExportarCsvAsync()
+    {
+        if (Filtro(1) is not { } filtro || _exportando) return;
+        _exportando = true;
+        try
+        {
+            var linhas = await Auditoria.ExportarAsync(filtro, "CSV");
+            var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(RegrasDaAuditoria.Csv(linhas))).ToArray();
+            await JS.InvokeVoidAsync("cdml.baixar", $"auditoria-{_de:yyyy-MM-dd}-a-{_ate:yyyy-MM-dd}.csv", "text/csv;charset=utf-8", Convert.ToBase64String(bytes));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Auditoria: CSV não exportado");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+        finally { _exportando = false; }
+    }
+}

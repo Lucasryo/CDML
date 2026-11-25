@@ -71,6 +71,8 @@ internal sealed class MapeamentoDaLeituraDoProntuario : IEntityTypeConfiguration
         b.Property(l => l.Detalhe).HasMaxLength(LeituraDoProntuario.DetalheMaximo);
         b.HasIndex(l => new { l.PacienteId, l.Em });
         b.HasIndex(l => new { l.UsuarioId, l.Em });
+        // A auditoria (Gestão › Auditoria) lê as leituras de todos os pacientes por data.
+        b.HasIndex(l => l.Em);
         Convencoes.AplicarPadroes(b);
     }
 }

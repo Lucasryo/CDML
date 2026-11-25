@@ -83,9 +83,10 @@ public static class MenuDoSistema
             new("faturamento/lotes", "Auditoria e lotes", "lote"),
             new("faturamento/glosas", "Glosas e recursos", "atencao", "glosas"),
         ]),
-        // A gestão (núcleo clínico, 18/11): o registro LGPD de quem leu o prontuário, só para quem tem a permissão.
+        // A gestão (núcleo clínico, 18/11): a auditoria (25/11) e o registro LGPD de quem leu o prontuário, só para quem tem a permissão.
         new("Gestão", "escudo", "Controle e LGPD",
         [
+            new("gestao/auditoria", "Auditoria", "relogio"),
             new("gestao/leituras-do-prontuario", "Quem leu o prontuário", "escudo"),
         ]),
         new("Análise", "barras", "Números",

@@ -24,6 +24,8 @@ public static class RegistroDoConsultorio
         // O núcleo clínico: alergias e problemas, central de documentos e leituras do prontuário (LGPD). A base de medicamentos é
         // o catálogo inicial até a DCB da ANVISA entrar.
         servicos.AddScoped<IServicoDoClinico, ServicoDoClinico>();
+        // A auditoria da gestão (dono, 25/11/2026): as trilhas de ações, leituras do prontuário e acesso numa linha do tempo.
+        servicos.AddScoped<Gestao.IConsultasDaAuditoria, Gestao.ConsultasDaAuditoria>();
         // As evoluções anteriores (dono, 22/11/2026): ver, comparar, imprimir, copiar a última e os modelos do médico.
         servicos.AddScoped<IServicoDasEvolucoes, ServicoDasEvolucoes>();
         // Os kits por diagnóstico do médico (dono, 22/11/2026).
