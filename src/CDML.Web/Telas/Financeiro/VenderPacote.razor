@@ -49,7 +49,7 @@
             }
         }
     </ChildContent>
-    <Rodape><Botao OnClick="OnFechar">Cancelar</Botao><Botao Tipo="principal" OnClick="VenderAsync" RotuloAoGravar="Vendendo…" Desabilitado="@(MotivoParaNaoVender is not null)" Dica="@MotivoParaNaoVender" data-acao="confirmar-venda">@TextoDaVenda</Botao></Rodape>
+    <Rodape><Botao OnClick="OnFechar">Cancelar</Botao><Botao Tipo="principal" OnClick="VenderAsync" RotuloAoGravar="Vendendo…" Desabilitado="@(MotivoParaNaoVender is not null)" data-acao="confirmar-venda">@TextoDaVenda</Botao></Rodape>
 </Flutuante>
 
 @code {

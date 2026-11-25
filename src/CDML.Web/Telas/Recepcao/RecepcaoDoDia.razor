@@ -15,6 +15,7 @@
 @inject ILogger<RecepcaoDoDia> Log
 @inject IJSRuntime JS
 @inject NavigationManager Nav
+@inject IPacotesNaTela Pacotes
 @* A recepção do dia (a tela inicial da recepção), no esqueleto da v6: título com o "?", os números do dia, o que importa
    AGORA (próximos a chegar, quem espera há mais tempo, o que pede ação), abas com contagem, a fila como LISTA com a barra de
    passos na linha (sem kanban) e, ao lado, o painel do paciente escolhido com a ação principal no pé. A espera e o atraso
@@ -239,13 +240,22 @@
                         }
                         <MarcasDePrioridade Id="ch-prioridade" @bind-Valor="_prioridade" Nascimento="_chegada?.DataDeNascimento" Erro="@_r?.Erro("Prioridade")" />
                     </div>
-                    @if (ReceberNaChegada(a) && PodeVenderPacote)
+                    @if (_vendidoNaChegada == a.AgendamentoId && Usuario.Pode(P.Agendar))
+                    {
+                        @* Pacotes (dono, 25/11/2026): vendido o pacote no check-in, o próximo passo de sempre é marcar as próximas sessões. *@
+                        <p class="linha linha--quebra g-8" data-pacote-vendido-na-chegada>
+                            <span class="t-12 suave">Pacote vendido: esta vinda já é a primeira sessão.</span>
+                            <Botao Tipo="secundario" Compacto="true" Icone="calendario" Href="@($"recepcao/agenda?acao=proximas&ag={a.AgendamentoId}")"
+                                   data-acao="marcar-proximas-sessoes-na-chegada">Marcar as próximas sessões</Botao>
+                        </p>
+                    }
+                    @if (ReceberNaChegada(a) && PodeVenderPacote && HaPacoteQueCobre(a))
                     {
                         @* Pacotes (dono, 25/11/2026): a clínica vende o pacote no check-in da primeira sessão. Vendido, o pacote cobre esta
                            vinda: a chegada não cobra e a sessão sai pela regra de sempre. *@
                         <p class="linha linha--quebra g-8 t-12 suave" data-vender-na-chegada>
                             <span>Vai fazer um pacote de sessões?</span>
-                            <Botao Tipo="texto" Compacto="true" Icone="lote" OnClick="() => _vendendoPacote = a" data-acao="vender-pacote-na-chegada">Vender pacote</Botao>
+                            <Botao Tipo="texto" Compacto="true" Icone="lote" OnClick="() => AbrirVendaDoPacote(a)" data-acao="vender-pacote-na-chegada">Vender pacote</Botao>
                         </p>
                     }
                     @if (ReceberNaChegada(a))
@@ -389,7 +399,7 @@
 @if (_vendendoPacote is { } vp)
 {
     <CDML.Web.Telas.Financeiro.VenderPacote Aberto="true" PacienteId="vp.PacienteId" Paciente="@vp.Paciente" Tipo="vp.Tipo"
-                                           OnFechar="() => _vendendoPacote = null" OnVendido="() => PacoteVendidoAsync(vp)" />
+                                           OnFechar="() => VoltarDaVendaAsync(vp)" OnVendido="() => PacoteVendidoAsync(vp)" />
 }
 
 
@@ -397,6 +407,30 @@
     private const string Particular = "particular";
     private AgendamentoNaTela? _recebendo;
     private AgendamentoNaTela? _vendendoPacote;
+    /// <summary>O catálogo de pacotes (os ativos), lido uma vez: o "Vender pacote" só aparece quando algum cobre o atendimento.</summary>
+    private IReadOnlyList<CDML.Aplicacao.Financeiro.Particular.PacoteNoCatalogo>? _catalogoDePacotes;
+
+    private bool HaPacoteQueCobre(AgendamentoNaTela a) =>
+        _catalogoDePacotes?.Any(c => CDML.Dominio.Financeiro.PacoteDoCatalogo.Cobre(c.Tipo, c.CodigoDoProcedimento, a.Tipo, null)) == true;
+
+    /// <summary>
+    /// Um pop-out por vez (regra do dono): a venda abre NO LUGAR do check-in; ao cancelar ou ao vender, o check-in volta
+    /// (teste de tela, 25/11/2026: a venda abria por cima do check-in).
+    /// </summary>
+    private void AbrirVendaDoPacote(AgendamentoNaTela a)
+    {
+        _escolhido = null;
+        _vendendoPacote = a;
+    }
+
+    private async Task VoltarDaVendaAsync(AgendamentoNaTela a)
+    {
+        _vendendoPacote = null;
+        if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } atual) await SelecionarAsync(atual);
+    }
+
+    /// <summary>O horário em que o pacote acabou de ser vendido na chegada: mostra o atalho "Marcar as próximas sessões".</summary>
+    private Guid? _vendidoNaChegada;
 
     /// <summary>Vende pacote na chegada quem recebe no balcão (a mesma permissão do "Vender pacote" do Particular).</summary>
     private bool PodeVenderPacote => Usuario.Pode(P.ReceberNoBalcao);
@@ -405,6 +439,7 @@
     private async Task PacoteVendidoAsync(AgendamentoNaTela a)
     {
         _vendendoPacote = null;
+        _vendidoNaChegada = a.AgendamentoId;
         await CarregarAsync();
         if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } novo) await SelecionarAsync(novo);
     }
@@ -448,6 +483,11 @@
         // O filtro vem do endereço (as opções ainda não chegaram: o valor fica, a consulta confere).
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDaFila());
         await Task.WhenAll(LerApoioAsync(), CarregarAsync());
+        if (PodeVenderPacote)
+        {
+            try { _catalogoDePacotes = await Pacotes.CatalogoAsync(true); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Recepção do dia: catálogo de pacotes não lido"); }
+        }
     }
 
     protected override void OnAfterRender(bool firstRender)

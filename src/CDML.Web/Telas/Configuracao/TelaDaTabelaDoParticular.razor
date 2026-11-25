@@ -52,6 +52,18 @@
                     @if (t.Contas.AlteradaPor is { } quem) {<span> Alterado por @quem em @Formato.DataHora(t.Contas.AlteradaEm!.Value).</span>}</p>
                 <div class="linha g-8"><Botao Tipo="secundario" OnClick="SalvarContasAsync" RotuloAoGravar="Salvando…" data-acao="salvar-contas">Salvar as contas</Botao></div>
             </section>
+            @* Pacotes de sessões (dono, 25/11/2026): com quantas sessões restantes o pacote começa a avisar na chegada, no cartão da
+               agenda e no sino. Em branco, o padrão (2). *@
+            <section class="cartao pilha g-16" aria-labelledby="tp-aviso-titulo" data-aviso-do-pacote>
+                <h2 id="tp-aviso-titulo" class="cartao__titulo">Pacotes de sessões</h2>
+                @if (_rAviso is { Ok: false, Erros.Count: 0 } ra) {<Aviso Tipo="erro">@ra.Mensagem</Aviso>}
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Avisar quando restarem" Id="tp-aviso-pacote" Numerico="true" Maximo="2" Valor="@_avisoDoPacote" ValorChanged="v => _avisoDoPacote = v"
+                                Opcional="true" Exemplo="2" Erro="@_rAviso?.Erro("AvisoDoPacote")" Dica="Sessões restantes no pacote. Em branco: 2." />
+                </div>
+                <p class="t-12 suave">O aviso aparece na chegada, no cartão da agenda e no sino da recepção.</p>
+                <div class="linha g-8"><Botao Tipo="secundario" OnClick="SalvarAvisoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-aviso-do-pacote">Salvar o aviso</Botao></div>
+            </section>
             break;
         }
         if (t.Precos.Count == 0)
@@ -125,7 +137,8 @@
     private decimal? _valor;
     private DateOnly? _de, _ate;
     private PrecoNaTabela? _encerrando;
-    private ResultadoDaAcao? _r, _rContas;
+    private ResultadoDaAcao? _r, _rContas, _rAviso;
+    private string? _avisoDoPacote;
 
     private static readonly IReadOnlyList<Opcao> Tipos = Enum.GetValues<TipoDeAgendamento>().Select(t => new Opcao(t.ToString(), Agendamento.Rotulo(t))).ToList();
 
@@ -146,6 +159,7 @@
         if (_leitura.Dado is { } t)
         {
             (_contaDoPix, _contaDosCartoes, _categoria) = (t.Contas.ContaDoPixId?.ToString(), t.Contas.ContaDosCartoesId?.ToString(), t.Contas.CategoriaDaReceitaId?.ToString());
+            _avisoDoPacote = t.Contas.AvisoDoPacoteComSessoes?.ToString(Formato.PtBr);
         }
     }
 
@@ -195,6 +209,24 @@
             Guid.TryParse(_categoria, out var c) ? c : null);
         if (!_rContas.Ok) return;
         Notificacoes.Sucesso(_rContas.Mensagem);
+        await CarregarAsync();
+    }
+
+    private async Task SalvarAvisoAsync()
+    {
+        int? sessoes = null;
+        if (!string.IsNullOrWhiteSpace(_avisoDoPacote))
+        {
+            if (!int.TryParse(_avisoDoPacote, System.Globalization.NumberStyles.Integer, Formato.PtBr, out var n))
+            {
+                _rAviso = ResultadoDaAcao.Recusado("Escreva um número de 0 a 20.", new Dictionary<string, string> { ["AvisoDoPacote"] = "Escreva um número de 0 a 20 (em branco: 2)." });
+                return;
+            }
+            sessoes = n;
+        }
+        _rAviso = await Servico.DefinirAvisoDoPacoteAsync(sessoes);
+        if (!_rAviso.Ok) return;
+        Notificacoes.Sucesso(_rAviso.Mensagem);
         await CarregarAsync();
     }
 
