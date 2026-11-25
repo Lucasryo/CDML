@@ -157,6 +157,21 @@
 
 /* ── No papel: só a folha ─────────────────────────────────────────────────────────────────────────────────────────── */
 @media print {
+  /* As tabelas das folhas são tabelas de verdade no papel (Clínica, 24/11/2026). A área útil da A4 (~643 px) fica abaixo de
+     1024 e de 768, então o celular.css valia no papel: a tabela solta virava um bloco que rola, mais estreito que a folha, e a
+     de dentro de cartão virava linhas em cartão. Aqui, só nas folhas e só no papel, volta tudo a tabela na largura útil. */
+  :is(.declaracao, .recibo-ir) :is(.tabela-caixa, .tabela-rolagem, .lista__corpo) { display: block !important; width: 100% !important; max-width: none !important;
+    overflow: visible !important; border: 0 !important; background: none !important; }
+  :is(.declaracao, .recibo-ir) .tabela { display: table !important; width: 100% !important; max-width: none !important; overflow: visible !important; }
+  :is(.declaracao, .recibo-ir) .tabela thead { display: table-header-group !important; position: static !important; width: auto !important; height: auto !important;
+    overflow: visible !important; clip-path: none !important; white-space: normal !important; }
+  :is(.declaracao, .recibo-ir) .tabela tbody { display: table-row-group !important; }
+  :is(.declaracao, .recibo-ir) .tabela tfoot { display: table-footer-group !important; }
+  :is(.declaracao, .recibo-ir) .tabela tr { display: table-row !important; }
+  :is(.declaracao, .recibo-ir) .tabela :is(th, td) { display: table-cell !important; position: static !important; width: auto !important; min-width: 0 !important;
+    max-width: none !important; height: auto !important; }
+  :is(.declaracao, .recibo-ir) .tabela :is(th, td)::before { content: none !important; }
+
   /* A moldura do app e tudo o que é tela some: menu, barras do topo e de baixo (celular), cabeçalho da página, botões,
      escolhas ("O que imprimir"), avisos, toasts, paginação e a linha "gerada por" (que vai para o pé da folha). */
   .nav, .barra-app, .barra-movel, .topo, .notificacao, .pilha-de-avisos, .comando, .comando-gatilho, .pagina__cab,
