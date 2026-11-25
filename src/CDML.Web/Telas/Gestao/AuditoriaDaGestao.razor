@@ -72,7 +72,7 @@ else
                         <td>@l.Quem</td>
                         <td><Selo Texto="@RegrasDaAuditoria.Rotulo(l.Area)" Tipo="@TipoDoSelo(l.Area)" /></td>
                         <td class="auditoria-tabela__texto">@l.Texto</td>
-                        <td>@(l.Paciente ?? "—")</td>
+                        <td class="auditoria-tabela__paciente@(l.Paciente is null ? " auditoria-tabela__paciente--sem" : null)">@(l.Paciente ?? "—")</td>
                     </tr>
                 }
             </tbody>
