@@ -57,9 +57,11 @@
             <section class="cartao pilha g-16" aria-labelledby="tp-aviso-titulo" data-aviso-do-pacote>
                 <h2 id="tp-aviso-titulo" class="cartao__titulo">Pacotes de sessões</h2>
                 @if (_rAviso is { Ok: false, Erros.Count: 0 } ra) {<Aviso Tipo="erro">@ra.Mensagem</Aviso>}
-                <CampoTexto Rotulo="Avisar quando restarem" Id="tp-aviso-pacote" Numerico="true" Maximo="2" Valor="@_avisoDoPacote" ValorChanged="v => _avisoDoPacote = v"
-                            Opcional="true" Exemplo="2" Classe="larg-campo-curto" Erro="@_rAviso?.Erro("AvisoDoPacote")"
-                            Dica="Sessões restantes no pacote. O aviso aparece na chegada, no cartão da agenda e no sino da recepção. Em branco: 2." />
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Avisar quando restarem" Id="tp-aviso-pacote" Numerico="true" Maximo="2" Valor="@_avisoDoPacote" ValorChanged="v => _avisoDoPacote = v"
+                                Opcional="true" Exemplo="2" Erro="@_rAviso?.Erro("AvisoDoPacote")" Dica="Sessões restantes no pacote. Em branco: 2." />
+                </div>
+                <p class="t-12 suave">O aviso aparece na chegada, no cartão da agenda e no sino da recepção.</p>
                 <div class="linha g-8"><Botao Tipo="secundario" OnClick="SalvarAvisoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-aviso-do-pacote">Salvar o aviso</Botao></div>
             </section>
             break;

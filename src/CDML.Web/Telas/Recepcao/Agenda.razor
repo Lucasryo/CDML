@@ -705,6 +705,11 @@
                         TipoId = bp.TipoDeAtendimentoId, Hora = RotulosDaRecepcao.Hora(ap.Inicio), Observacao = ap.Observacao,
                     }, saldo);
                 }
+                else
+                {
+                    // Sem o saldo do pacote (o horário não está na grade de hoje ou o pacote não cobre mais), o atalho não fica mudo.
+                    Notificacoes.Erro("Não achei sessões do pacote sem horário para este paciente. Marque pelo Agendar.");
+                }
                 break;
             case "cancelar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
                 // O endereço com o horário (ex.: do sino) chega aqui: abre a confirmação do cancelamento, com o motivo.
