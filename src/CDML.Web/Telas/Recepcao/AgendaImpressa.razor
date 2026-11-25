@@ -1,0 +1,167 @@
+@page "/recepcao/agenda/imprimir"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver + "|" + P.VerPropriaAgenda + "|" + CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerTodos)]
+@using System.Globalization
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@inject IMarcacaoNaTela Marcacao
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<AgendaImpressa> Log
+@inject IJSRuntime JS
+@* A agenda impressa (dono, 25/11/2026): a folha A4 de documento (timbre, pé da clínica, "Página X de Y", impressao-a4.css) com
+   a agenda de um profissional no dia ou na semana, ou o dia de todos (um profissional por página). Uma linha por horário: hora,
+   paciente, atendimento, convênio ou particular, situação e telefone; o livre numa linha discreta, para a recepção anotar o
+   encaixe à mão; o trecho fechado com o motivo. Na semana, um bloco por dia com o cabeçalho do dia repetido na quebra de página.
+   Sem dado clínico. O que entra e quem pode imprimir vêm do motor (RegrasDaFolhaDaAgenda, FolhaDaAgendaAsync). *@
+
+<PageTitle>Agenda impressa · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Imprimir agenda" Serve="A agenda em folha A4, para a recepção ter no balcão e o profissional, na sala." Voltar="@Voltar" RotuloDoVoltar="Voltar à agenda" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Montando a agenda…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao montar a agenda" Texto="Os horários não foram lidos agora. Nada foi alterado." OnTentarDeNovo="LerAsync" Quando="_falhouEm" />
+}
+else if (_folha is not { } f)
+{
+    <EstadoVazio Titulo="Agenda não disponível" Texto="Esta agenda não pode ser impressa com o seu acesso. O profissional imprime só a própria agenda.">
+        <Acoes><Botao Href="@Voltar">Voltar à agenda</Botao></Acoes>
+    </EstadoVazio>
+}
+else if (f.Paginas.Count == 0)
+{
+    <EstadoVazio Titulo="Ninguém atende neste dia" Texto="Nenhum profissional tem turno nem horário marcado no dia. Escolha outro dia na agenda.">
+        <Acoes><Botao Href="@Voltar">Voltar à agenda</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <Botao Href="@Voltar">Voltar à agenda</Botao>
+        <span class="t-12 suave" data-paginas>@(f.Paginas.Count == 1 ? "1 profissional" : $"{f.Paginas.Count} profissionais, um por página")</span>
+    </div>
+    @foreach (var pagina in f.Paginas)
+    {
+        <article class="declaracao folha-agenda" aria-label="@Titulo(pagina, f)" data-folha-agenda="@pagina.ProfissionalId" data-semana="@(f.Semana ? "" : null)">
+            <TimbreDaFolha />
+            @* O título na largura toda; embaixo, a especialidade e quantos horários (sem disputar a linha do título). *@
+            <header class="pilha g-4 folha-agenda__cab">
+                <h2>@Titulo(pagina, f)</h2>
+                <span class="t-12 suave" data-marcados>@(pagina.Especialidade is { } e ? $"{e} · " : null)@Formato.Quantos(pagina.Dias.Sum(d => d.Linhas.Count(l => l.Tipo == TipoDeLinhaDaFolha.Horario)), "horário marcado", "horários marcados")</span>
+            </header>
+            @foreach (var dia in pagina.Dias)
+            {
+                var marcados = dia.Linhas.Count(l => l.Tipo == TipoDeLinhaDaFolha.Horario);
+                <table class="tabela folha-agenda__dia" data-dia="@dia.Data.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">
+                    <thead>
+                        @if (f.Semana)
+                        {
+                            <tr class="folha-agenda__cab-dia"><th scope="colgroup" colspan="6">@Maiuscula(DiaPorExtenso(dia.Data)) · @Formato.Quantos(marcados, "horário", "horários")</th></tr>
+                        }
+                        <tr><th scope="col">Hora</th><th scope="col">Paciente</th><th scope="col">Atendimento</th><th scope="col">Convênio</th><th scope="col">Situação</th><th scope="col">Telefone</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (dia.Fechado is { } motivo)
+                        {
+                            <tr class="folha-agenda__fechado" data-dia-fechado><td colspan="6">Dia fechado: @motivo</td></tr>
+                        }
+                        else if (dia.Linhas.Count == 0)
+                        {
+                            <tr class="folha-agenda__fechado"><td colspan="6">Sem horários neste dia.</td></tr>
+                        }
+                        @foreach (var l in dia.Linhas)
+                        {
+                            @switch (l.Tipo)
+                            {
+                                case TipoDeLinhaDaFolha.Horario:
+                                    <tr data-horario>
+                                        <td class="num">@RotulosDaRecepcao.Hora(l.Inicio)</td>
+                                        <td class="folha-agenda__paciente">@l.Paciente</td>
+                                        <td>@l.Atendimento@(l.Encaixe ? " · encaixe" : null)</td>
+                                        <td>@l.Convenio</td>
+                                        <td>@l.Situacao</td>
+                                        <td class="num">@l.Telefone</td>
+                                    </tr>
+                                    break;
+                                case TipoDeLinhaDaFolha.Livre:
+                                    <tr class="folha-agenda__livre" data-livre><td class="num">@RotulosDaRecepcao.Hora(l.Inicio)</td><td colspan="5">livre</td></tr>
+                                    break;
+                                default:
+                                    <tr class="folha-agenda__fechado" data-fechado><td class="num">@RotulosDaRecepcao.Hora(l.Inicio)</td><td colspan="5">@l.Motivo · até @RotulosDaRecepcao.Hora(l.Fim)</td></tr>
+                                    break;
+                            }
+                        }
+                    </tbody>
+                </table>
+            }
+        </article>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "dia")] public string? DiaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "profissional")] public Guid? ProfissionalNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "semana")] public int? SemanaNaUrl { get; set; }
+    /// <summary>De onde veio: "minha-agenda" volta à Minha agenda; senão, à Agenda.</summary>
+    [SupplyParameterFromQuery(Name = "de")] public string? De { get; set; }
+
+    private FolhaDaAgenda? _folha;
+    private bool _carregando = true, _falhou;
+    private DateTimeOffset? _falhouEm;
+
+    private DateOnly Dia => DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : Relogio.Hoje;
+
+    private bool Semana => SemanaNaUrl == 1;
+
+    private string Voltar => De == "minha-agenda"
+        ? "minha-agenda"
+        : $"recepcao/agenda?dia={Dia:yyyy-MM-dd}{(Semana ? "&visao=semana" : string.Empty)}{(ProfissionalNaUrl is { } p ? $"&profissional={p}" : string.Empty)}";
+
+    private static string DiaPorExtenso(DateOnly d) => d.ToString("dddd, dd/MM/yyyy", Formato.PtBr);
+
+    private static string Maiuscula(string s) => s.Length == 0 ? s : char.ToUpper(s[0], Formato.PtBr) + s[1..];
+
+    private static string Titulo(PaginaDaAgenda p, FolhaDaAgenda f) => f.Semana
+        ? $"Agenda de {p.Profissional} · semana de {f.Inicio.ToString("dd/MM", Formato.PtBr)} a {f.Fim.ToString("dd/MM/yyyy", Formato.PtBr)}"
+        : $"Agenda de {p.Profissional} · {DiaPorExtenso(f.Inicio)}";
+
+    protected override Task OnParametersSetAsync() => LerAsync();
+
+    private async Task LerAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            // A semana começa na segunda (a mesma da grade da semana).
+            var inicio = Semana ? Dia.AddDays(-(((int)Dia.DayOfWeek + 6) % 7)) : Dia;
+            _folha = await Marcacao.FolhaDaAgendaAsync(new PedidoDaFolhaDaAgenda(inicio, Semana, ProfissionalNaUrl));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _folha = null;
+        }
+#pragma warning disable CA1031 // "não consegui ler" é diferente de "não pode imprimir": a tela mostra a falha com "tentar de novo"
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Agenda impressa: leitura falhou");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+#pragma warning restore CA1031
+        finally { _carregando = false; }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}
