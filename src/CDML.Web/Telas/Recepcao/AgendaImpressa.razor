@@ -43,7 +43,6 @@ else
     <div class="declaracao-acoes">
         <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
         <Botao Href="@Voltar">Voltar à agenda</Botao>
-        <span class="t-12 suave" data-paginas>@(f.Paginas.Count == 1 ? "1 profissional" : $"{f.Paginas.Count} profissionais, um por página")</span>
     </div>
     @foreach (var pagina in f.Paginas)
     {
