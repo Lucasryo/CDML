@@ -257,7 +257,16 @@
         for (var i = 0; i < itens.length; i++) marcar(i, false);
         nav.removeAttribute('data-com-mais');
         nav.setAttribute('data-medido', '');
-        if (estreita.matches || !itens.length) return;
+        if (estreita.matches) {
+          // No celular as pílulas rolam de lado: a função aberta fica à vista (quem chega por um favorito vê onde está).
+          var ativa = nav.querySelector('.funcoes__lista [aria-current="page"]');
+          if (ativa) {
+            var a = ativa.getBoundingClientRect(), n = nav.getBoundingClientRect();
+            if (a.left < n.left || a.right > n.right) nav.scrollLeft += a.left - n.left - (n.width - a.width) / 2;
+          }
+          return;
+        }
+        if (!itens.length) return;
         var lista = nav.querySelector('.funcoes__lista');
         var vao = parseFloat(getComputedStyle(lista).columnGap) || 0;
         var larguras = Array.prototype.map.call(itens, function (li) { return li.getBoundingClientRect().width; });
