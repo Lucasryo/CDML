@@ -1,0 +1,120 @@
+@page "/gestao/auditoria/imprimir"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDaGestao.VerAuditoria)]
+@using System.Globalization
+@using CDML.Aplicacao.Gestao
+@inject IConsultasDaAuditoria Auditoria
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject IJSRuntime JS
+@inject ILogger<AuditoriaImpressa> Log
+@* A auditoria em folha A4 (dono, 25/11/2026): o mesmo filtro da tela, na folha de documento (timbre, pé da clínica, "Página X de
+   Y", impressao-a4.css); o PDF sai pela impressão. Até ConsultasDaAuditoria.MaximoNaExportacao linhas; a exportação fica na
+   própria trilha. Sem conteúdo clínico. *@
+
+<PageTitle>Auditoria impressa · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Auditoria em A4" Serve="A auditoria do filtro escolhido, em folha A4. Imprima ou salve em PDF." Voltar="gestao/auditoria" RotuloDoVoltar="Voltar à auditoria" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Montando a folha…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="A folha não foi montada" Texto="@(_recusa ?? "A auditoria não foi lida agora. Nada foi alterado.")" OnTentarDeNovo="LerAsync" Quando="_falhouEm" />
+}
+else if (_linhas is not { Count: > 0 } linhas)
+{
+    <EstadoVazio Titulo="Nada para imprimir" Texto="O filtro não achou registro. Volte e amplie o período.">
+        <Acoes><Botao Href="gestao/auditoria">Voltar à auditoria</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir ou salvar em PDF</Botao>
+        <Botao Href="gestao/auditoria">Voltar à auditoria</Botao>
+    </div>
+    <article class="declaracao auditoria-folha" aria-label="Auditoria" data-auditoria-folha>
+        <TimbreDaFolha />
+        <header class="pilha g-4">
+            <h2>Auditoria · @Formato.Data(De) a @Formato.Data(Ate)</h2>
+            <span class="t-12 suave" data-recorte>@Recorte(linhas.Count)</span>
+        </header>
+        <table class="tabela auditoria-folha__tabela">
+            <thead><tr><th scope="col">Quando</th><th scope="col">Quem</th><th scope="col">Área</th><th scope="col">O quê</th><th scope="col">Paciente</th></tr></thead>
+            <tbody>
+                @foreach (var l in linhas)
+                {
+                    <tr><td class="num">@Formato.DataHora(l.Quando)</td><td>@l.Quem</td><td>@RegrasDaAuditoria.Rotulo(l.Area)</td><td>@l.Texto</td><td>@(l.Paciente ?? "—")</td></tr>
+                }
+            </tbody>
+        </table>
+    </article>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "de")] public string? DeNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "ate")] public string? AteNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "pessoa")] public Guid? Pessoa { get; set; }
+    [SupplyParameterFromQuery(Name = "area")] public int? AreaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "paciente")] public Guid? Paciente { get; set; }
+    [SupplyParameterFromQuery(Name = "busca")] public string? Busca { get; set; }
+
+    private IReadOnlyList<LinhaDaAuditoria>? _linhas;
+    private bool _carregando = true, _falhou;
+    private string? _recusa;
+    private DateTimeOffset? _falhouEm;
+
+    private DateOnly Ate => Dia(AteNaUrl) ?? Relogio.Hoje;
+
+    private DateOnly De => Dia(DeNaUrl) ?? Ate.AddDays(-7);
+
+    private AreaDaAuditoria? Area => AreaNaUrl is { } a && Enum.IsDefined(typeof(AreaDaAuditoria), a) ? (AreaDaAuditoria)a : null;
+
+    private static DateOnly? Dia(string? s) => DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+
+    private string Recorte(int quantas)
+    {
+        var partes = new List<string> { Formato.Quantos(quantas, "registro", "registros") };
+        if (Area is { } a) partes.Add(RegrasDaAuditoria.Rotulo(a));
+        if (Pessoa is not null && _linhas?.FirstOrDefault(l => l.QuemId == Pessoa)?.Quem is { } quem) partes.Add($"feitos por {quem}");
+        if (Paciente is not null && _linhas?.FirstOrDefault(l => l.PacienteId == Paciente)?.Paciente is { } pac) partes.Add($"do paciente {pac}");
+        if (!string.IsNullOrWhiteSpace(Busca)) partes.Add($"com \"{Busca.Trim()}\"");
+        if (quantas >= ConsultasDaAuditoria.MaximoNaExportacao) partes.Add($"as {ConsultasDaAuditoria.MaximoNaExportacao:N0} mais novas");
+        return string.Join(" · ", partes);
+    }
+
+    protected override Task OnParametersSetAsync() => LerAsync();
+
+    private async Task LerAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        _recusa = null;
+        try
+        {
+            _linhas = await Auditoria.ExportarAsync(new FiltroDaAuditoria(De, Ate, Pessoa, Area, Paciente, Busca), "PDF");
+        }
+        catch (CDML.Dominio.Financeiro.RegraVioladaException ex)
+        {
+            _falhou = true;
+            _recusa = ex.Message;
+            _falhouEm = Relogio.Agora;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Auditoria impressa: leitura falhou");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+        finally { _carregando = false; }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}

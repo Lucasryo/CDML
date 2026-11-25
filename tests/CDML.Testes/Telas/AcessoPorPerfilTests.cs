@@ -46,7 +46,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private const string ConferirNaRecepcao = " | Consultório: Conferir documento";
 
     /// <summary>A gestão lê quem abriu o prontuário (LGPD), sem ler o prontuário.</summary>
-    private const string Gestao = " | Gestão: Quem leu o prontuário";
+    private const string Gestao = " | Gestão: Auditoria, Quem leu o prontuário";
 
     /// <summary>Quem RECEBE recado (profissional, faturamento, financeiro, gerência) tem a porta "Recados" no Início; a recepção, não (ela tem Recados e pendências).</summary>
     private const string InicioComRecados = "Início: Início, Recados";

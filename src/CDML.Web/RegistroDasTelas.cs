@@ -38,6 +38,9 @@ public static class RegistroDasTelas
         // as outras ligações. Replace: o AddRecursos() do motor registra antes, sem o escopo por chamada.
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recursos.IServicoDeRecursos, CDML.Aplicacao.Recursos.ServicoDeRecursos>(sp)));
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recursos.IAdministracaoDeRecursos, CDML.Aplicacao.Recursos.ServicoDeRecursos>(sp)));
+        // A auditoria da gestão: o serviço de aplicação é o contrato; um escopo por chamada, como as outras.
+        servicos.TryAddScoped<CDML.Aplicacao.Gestao.ConsultasDaAuditoria>();
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Gestao.IConsultasDaAuditoria, CDML.Aplicacao.Gestao.ConsultasDaAuditoria>(sp)));
         Ligar<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>(servicos);
         Ligar<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>(servicos);
         Ligar<IPainelVivo, Ligacoes.PainelVivoSobreOMotor>(servicos);
@@ -198,6 +201,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<ITermoEDocumentosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TermoEDocumentos(sp));
         servicos.AddScoped<IEspecialidadesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Especialidades(sp));
         servicos.AddScoped<IFaltasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Faltas(sp));
+        servicos.AddScoped<CDML.Aplicacao.Gestao.IConsultasDaAuditoria>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Auditoria(sp));
         servicos.AddScoped<IReciboAnualNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ReciboAnual(sp));
         servicos.AddScoped<IVisaoDoConsultorioNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().VisaoDoConsultorio(sp));
         servicos.AddScoped<IAcessoDoPortalNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().AcessoDoPortal(sp));
