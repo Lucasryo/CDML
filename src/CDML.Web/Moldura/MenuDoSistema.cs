@@ -20,7 +20,7 @@ public sealed record ItemDoMenu(string Href, string Rotulo, string Icone, string
     public string? TeclasDoAtalho => Atalho is { } a ? $"G {a}" : null;
 }
 
-/// <summary>Uma seção da sidebar: nome curto, ícone, o subtítulo (rótulo do grupo para o leitor de tela) e os itens dela.</summary>
+/// <summary>Um setor: nome curto (no trilho), ícone, o subtítulo (para o leitor de tela) e as funções dele (na barra do topo).</summary>
 public sealed record GrupoDoMenu(string Titulo, string Icone, string Subtitulo, IReadOnlyList<ItemDoMenu> Itens);
 
 /// <summary>Uma ação do comando Ctrl K que não é só "ir para": abre a tela já no formulário.</summary>
@@ -28,8 +28,8 @@ public sealed record GrupoDoMenu(string Titulo, string Icone, string Subtitulo, 
 public sealed record AcaoDoComando(string Href, string Rotulo, string Icone, string? Permissao = null);
 
 /// <summary>
-/// O menu, numa sidebar só (pedido do dono, 16/11/2026): cada módulo é uma seção recolhível com os itens embaixo. Todo item
-/// leva a uma tela de verdade; o que ainda não existe aparece só como "fase 2", desabilitado.
+/// O menu do sistema: os setores e as funções de cada um. Todo item leva a uma tela de verdade; o que ainda não existe
+/// (Fase2) não aparece.
 /// </summary>
 public static class MenuDoSistema
 {
@@ -168,7 +168,7 @@ public static class MenuDoSistema
     /// <summary>
     /// O menu de quem está na tela: só o item cuja tela a pessoa pode abrir (a permissão é a que a PRÓPRIA tela exige,
     /// <see cref="PermissaoDasTelas"/>; nunca o nome do perfil). O item "fase 2" (sem tela) fica só no módulo que sobrou
-    /// com algum item de verdade; módulo sem item que abra some da sidebar. Vale para a sidebar e o Ctrl K.
+    /// com algum item de verdade; setor sem item que abra some do trilho. Vale para o trilho, a barra do topo e o Ctrl K.
     /// </summary>
     public static IReadOnlyList<GrupoDoMenu> VisiveisPara(IUsuarioAtual usuario) => VisiveisPara(href => PermissaoDasTelas.PodeAbrir(usuario, href));
 
@@ -197,14 +197,14 @@ public static class MenuDoSistema
         return Acoes.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href) && (a.Permissao is null || usuario.Pode(a.Permissao))).ToList();
     }
 
-    /// <summary>O primeiro item que abre de verdade (o ícone da seção, com a sidebar recolhida, leva a ele).</summary>
+    /// <summary>O primeiro item que abre de verdade (o setor, no trilho e na barra do celular, leva a ele).</summary>
     public static ItemDoMenu Entrada(GrupoDoMenu grupo)
     {
         ArgumentNullException.ThrowIfNull(grupo);
         return grupo.Itens.FirstOrDefault(i => !i.Fase2) ?? grupo.Itens[0];
     }
 
-    /// <summary>A seção de um item (a sidebar abre esta e marca o item).</summary>
+    /// <summary>O setor de um item (o trilho marca este e a barra do topo mostra as funções dele).</summary>
     public static GrupoDoMenu GrupoDe(ItemDoMenu? item) => GrupoDe(item, Grupos);
 
     /// <summary>O módulo de um item entre os que a pessoa vê (o primeiro, se o item não está entre eles).</summary>
@@ -213,38 +213,6 @@ public static class MenuDoSistema
         ArgumentNullException.ThrowIfNull(grupos);
         return grupos.FirstOrDefault(g => item is not null && g.Itens.Contains(item)) ?? (grupos.Count > 0 ? grupos[0] : Grupos[0]);
     }
-
-    /// <summary>
-    /// Os itens que a sidebar desenha SOLTOS, sem cabeçalho de grupo (pedido do dono, 17/11/2026: "side bar de início sem
-    /// sentido"). Grupo com um item só (entre os que a pessoa vê) vira esse item; grupo cujo item tem o mesmo nome do grupo
-    /// (Início › Início, Recados) vira os itens dele, um embaixo do outro, para o nome não se repetir. Vazio: o grupo é
-    /// acordeão (aberto) ou pop-out (recolhido). Vale aberto e recolhido; recolhido, o item solto só leva e mostra a dica.
-    /// </summary>
-    public static IReadOnlyList<ItemDoMenu> ItensSoltos(GrupoDoMenu grupo)
-    {
-        ArgumentNullException.ThrowIfNull(grupo);
-        var abrem = grupo.Itens.Where(i => !i.Fase2).ToList();
-        if (abrem.Count == 0) return [];
-        if (grupo.Itens.Count == 1) return abrem;
-        // Só grupo pequeno (até 2 itens, como Início › Início e Recados) vira itens soltos. Grupo grande com um item de mesmo nome
-        // (Cadastros › Cadastros) continua grupo, com o título (D041, dossiê 20/11: os itens de Cadastros ficavam soltos no fim).
-        return grupo.Itens.Count <= MaximoDeSoltosNoTrilho && grupo.Itens.Any(i => i.Rotulo == grupo.Titulo) ? abrem : [];
-    }
-
-    /// <summary>
-    /// Os itens soltos no trilho (sidebar recolhida, 88 px). Lá cada item solto é um ícone com o nome por baixo, e nome longo
-    /// não cabe ("Primeira configuração" saía "eira configur"; defeito D3 da v11). Por isso o trilho só solta grupo de até
-    /// dois itens (Início e Recados; o grupo de um item mostra o nome do grupo). Grupo maior, como Cadastros, vira um ícone
-    /// com o nome do grupo e o pop-out com os itens, igual aos outros módulos.
-    /// </summary>
-    public static IReadOnlyList<ItemDoMenu> ItensSoltosNoTrilho(GrupoDoMenu grupo)
-    {
-        var soltos = ItensSoltos(grupo);
-        return soltos.Count <= MaximoDeSoltosNoTrilho ? soltos : [];
-    }
-
-    /// <summary>Até quantos itens soltos o trilho mostra antes de agrupar no pop-out.</summary>
-    public const int MaximoDeSoltosNoTrilho = 2;
 
     /// <summary>Quantas pendências o módulo soma, pelas contagens dos itens dele.</summary>
     public static int Pendencias(GrupoDoMenu grupo, IReadOnlyDictionary<string, int> contagens)

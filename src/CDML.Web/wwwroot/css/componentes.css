@@ -92,145 +92,18 @@ p.num { white-space: normal; }
 @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
 .entra { animation: entra var(--mov-entrada) var(--curva-entrada) both; animation-delay: calc(var(--i, 0) * var(--mov-escalonar)); }
 
-/* ================= Estrutura ================= */
-/* A sidebar única (pedido do dono, 16/11/2026; rumo v7 (a); docs/design-system/moldura.md). Aberta, 240 px; recolhida, 80 px,
-   só ícones com o nome por baixo. O estado mora no data-menu do <html> (cookie da pessoa); sem escolha, abaixo de 1152 px
-   ela nasce recolhida. Fundo branco, fio à direita, sem sombra; rola por dentro e o pé fica fixo. Tempos dos tokens
-   (zero com "reduzir movimento"). O conteúdo ocupa todo o resto da largura. */
-:root { --larg-nav-atual: var(--larg-nav); --nav-texto: inline; }
-:root[data-menu="recolhido"] { --larg-nav-atual: var(--larg-nav-recolhida); }
-/* O desenho da recolhida vem da classe que a moldura põe (com cookie ou pela largura, sem cookie): os dois casos ficam iguais. */
-.app--recolhida { --nav-texto: none; }
-/* Primeira carga: o data-menu (ou a largura, sem cookie) já pede a recolhida, mas o .app--recolhida só chega quando a moldura
-   conecta. Até lá a sidebar fica invisível, em vez de mostrar o desenho de aberta espremido em 80 px (o lampejo, QA v10). */
-:root[data-menu="recolhido"] .app:not(.app--recolhida) .nav { visibility: hidden; }
-.app { display: grid; grid-template-columns: var(--larg-nav-atual) minmax(0, 1fr); min-height: var(--alt-tela);
-  transition: grid-template-columns var(--mov-200) var(--curva-padrao); }
-.app::before { content: ""; grid-column: 1; grid-row: 1; background: var(--cor-superficie); border-right: var(--traco-1) solid var(--cor-fio); }
-.app > .nav { grid-column: 1; grid-row: 1; align-self: start; }
-.app > .app__conteudo { grid-column: 2; grid-row: 1; min-width: 0; }
-/* Só o meio (os grupos) rola: o topo e o pé ficam sempre à vista, e nada do topo (a dica do sino) alarga a rolagem. */
-.nav { position: sticky; top: 0; z-index: var(--z-menu); height: var(--alt-tela);
-  display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-16) var(--esp-16) 0; }
-.app--recolhida .nav { align-items: center; padding: var(--esp-16) var(--esp-4) 0; }
-.nav__texto { display: var(--nav-texto); }
-.nav__topo { display: flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-40); }
-/* D038 (dossiê, 20/11): com o menu aberto, o logo inteiro (40 de altura, ~200 de largura) não deixava lugar ao sino e o selo
-   "11" caía em cima do "MÉDICO". O logo do menu aberto tem 32 de altura e encolhe se preciso; o sino nunca encolhe. */
-.app:not(.app--recolhida) .nav__topo .nav__marca { flex: 1 1 auto; min-width: 0; }
-.app:not(.app--recolhida) .nav__topo .nav__marca .nav__marca-assinatura { height: var(--controle-32); }
-.nav__topo > .central { flex: none; }
-.nav__marca { display: flex; align-items: center; gap: var(--esp-8); min-width: 0; color: var(--cor-texto); font: var(--tipo-nome); }
-.nav__marca:hover { text-decoration: none; }
-.nav__marca-nome { display: var(--nav-texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A marca inteira (símbolo + CENTRO MÉDICO LAGOMAR) com o menu aberto; só o símbolo no trilho recolhido (dono, 19/11/2026). */
-.nav__marca .nav__marca-assinatura { display: var(--nav-texto); min-width: 0; } /* .nav__marca na frente: vence o .logotipo { display: block } que vem depois (o logo inteiro saía do trilho recolhido) */
-.nav__marca-assinatura svg { max-width: 100%; }
-.app:not(.app--recolhida) .nav__marca .nav__marca-simbolo { display: none; }
-.central.central--trilho { margin-left: 0; }
+/* ================= Estrutura =================
+/* A moldura (trilho, barra do setor, barra flutuante do celular) mora em moldura.css. Aqui, o que ela divide com outras peças. */
 /* A marca: o símbolo em 40 px, com a área de proteção da regra da marca. */
 .logotipo { display: block; flex: none; color: var(--cor-logo); line-height: 0; }
 .logotipo svg { display: block; height: 100%; width: auto; max-width: 100%; }
-/* Menu recolhido: só o símbolo. A regra da assinatura (display: var(--nav-texto)) vinha antes do .logotipo { display: block }
-   e perdia: o logotipo inteiro (202 px) vazava do trilho em 1024 e cobria o título (dossiê D033) e empurrava os itens de
-   baixo para trás do rodapé (D034). */
-.app--recolhida .nav__marca-assinatura { display: none; }
 .logotipo--nav { height: var(--controle-40); }
 .logotipo--config { height: var(--controle-48); }
-.app--recolhida .comando-gatilho { width: var(--controle-40); padding: 0; justify-content: center; border-radius: var(--raio-pilula); }
-
-/* Os grupos (acordeão): o módulo é o cabeçalho; os itens descem dele, recuados e sem ícone (menos tinta). */
-.nav__secoes { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; align-self: stretch; display: flex; flex-direction: column; gap: var(--esp-4); padding-bottom: var(--esp-16); }
-.app--recolhida .nav__secoes { gap: var(--esp-4); align-items: center; }
-/* B29: no trilho, a barra de rolagem comia a largura do nome ("aturament"). Os módulos rolam com a roda e o teclado, sem a
-   barra; o último item cortado embaixo já diz que há mais. */
-.app--recolhida .nav__secoes { scrollbar-width: none; }
-.app--recolhida .nav__secoes::-webkit-scrollbar { display: none; }
-.nav__secao { position: relative; }
-.nav__secao-cab {
-  position: relative; display: flex; align-items: center; gap: var(--esp-8); width: 100%; height: var(--controle-40); padding: 0 var(--esp-8);
-  border: 0; border-radius: var(--raio-8); background: transparent; color: var(--cor-nav-texto); font: var(--tipo-corpo); font-weight: var(--peso-medio); text-align: left; cursor: pointer;
-  transition: background-color var(--mov-120) var(--curva-padrao), color var(--mov-120) var(--curva-padrao);
-}
-.nav__secao-cab:hover { background: var(--cor-hover); color: var(--cor-texto); text-decoration: none; }
-.nav__secao-cab[data-atual="true"] { color: var(--cor-texto); font-weight: var(--peso-forte); }
-.nav__secao-icone { position: relative; display: grid; place-items: center; width: var(--esp-24); height: var(--esp-24); flex: none; }
-.nav__secao-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav__seta { flex: none; color: var(--cor-texto-suave); transform: rotate(-90deg); transition: transform var(--mov-160) var(--curva-padrao); }
-.nav__secao-cab[aria-expanded="true"] .nav__seta { transform: none; }
-/* A gaveta do grupo: a altura vai de 0 ao conteúdo em 200 ms; fechada, fica fora do Tab (inert) e invisível. */
-.nav__gaveta { display: grid; grid-template-rows: 0fr; visibility: hidden;
-  transition: grid-template-rows var(--mov-200) var(--curva-padrao), visibility var(--mov-200); }
-.nav__gaveta[data-aberta="true"] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--mov-200) var(--curva-padrao); }
-.nav__gaveta-dentro { min-height: 0; overflow: hidden; }
-.nav__itens { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-4) 0 var(--esp-8) var(--esp-32); }
-/* Item: normal · hover (120 ms) · ativo (fundo lagoa clara, texto lagoa forte; sem faixa lateral) · com contagem · fase 2. */
-.nav__item, .nav__secao-cab--solto {
-  position: relative; display: flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-32); padding: var(--esp-4) var(--esp-8);
-  border-radius: var(--raio-8); color: var(--cor-nav-texto); font-weight: var(--peso-normal);
-  transition: background-color var(--mov-120) var(--curva-padrao), color var(--mov-120) var(--curva-padrao);
-}
-.nav__secao-cab--solto { min-height: var(--controle-40); font-weight: var(--peso-medio); }
-.nav__item > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: break-word; line-height: var(--linha-16); } /* D041: nome inteiro, em até duas linhas ("Primeira configuração", "Especialidades e exames") */
-.nav__item:hover { background: var(--cor-hover); color: var(--cor-texto); text-decoration: none; }
-.nav__item[aria-current="page"], .nav__secao-cab--solto[aria-current="page"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-forte); }
-/* Sem faixa lateral (proibida pelo dono, 19/11: borda num lado de retângulo arredondado é sinal genérico de IA). O ativo é o
-   fundo lagoa clara + o texto em lagoa forte (docs/design-system/item-ativo.md). */
-.nav__item[aria-disabled="true"] { color: var(--cor-texto-suave); cursor: default; }
-.nav__item[aria-disabled="true"]:hover { background: none; color: var(--cor-texto-suave); }
-.nav__fase { font: var(--tipo-rotulo); padding: 0 var(--esp-8); border-radius: var(--raio-chip); background: var(--cor-superficie-3); color: var(--cor-texto-suave); }
-/* A contagem: número simples à direita (no item e, somada, no grupo). */
-.nav__conta, .nav__soma { flex: none; color: var(--cor-texto-suave); font: var(--tipo-rotulo); font-weight: var(--peso-forte); font-variant-numeric: tabular-nums; }
-.nav__item[aria-current="page"] .nav__conta { color: var(--cor-acao-texto); }
-/* Recolhida: ícone com o nome por baixo, em 12 px; o grupo com pendência ganha um ponto no ícone. */
-.app--recolhida .nav__secao-cab { flex-direction: column; justify-content: center; gap: var(--esp-4); width: 100%; height: var(--alt-64); padding: 0; text-align: center; }
-.app--recolhida .nav__secao-cab .nav__secao-nome { flex: none; width: 100%; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
-/* O nome longo ("Pedidos para você") quebra em até duas linhas no trilho de 80 px, em vez de sair cortado dos dois lados
-   ("edidos para vo"): o ícone (16) + 4 + duas linhas de 16 cabem nos 64 do item (QA de Design, 22/11/2026). */
-.app--recolhida .nav__secao-cab .nav__secao-nome { white-space: normal; text-overflow: clip; overflow-wrap: break-word; padding: 0 var(--esp-4);
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-.app--recolhida .nav__secao-cab[aria-current="true"], .app--recolhida .nav__secao-cab[aria-current="page"] { background: var(--cor-acao-suave); }
-/* Recolhida: o mesmo indicador do aberto (fundo lagoa clara + ícone e nome em lagoa forte), sem faixa lateral. */
-.app--recolhida .nav__secao-cab:is([aria-current="true"], [aria-current="page"]) :is(.nav__secao-icone, .nav__secao-nome) { color: var(--cor-acao-texto); }
-.nav__ponto { position: absolute; top: calc(-1 * var(--esp-4)); right: calc(-1 * var(--esp-4)); width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-hoje-vivo); }
-/* O pop-out lateral da recolhida: preso à janela, na altura do ícone (posição estática), ao lado da sidebar. A borda
-   esquerda transparente é a área segura: o caminho do ícone até o pop-out não o fecha. Abre em 160 ms, fecha em 120 ms. */
-.nav__voo { position: fixed; left: calc(var(--larg-trilho) - var(--esp-16)); top: auto; margin-top: calc(-1 * var(--alt-64)); z-index: var(--z-popout);
-  min-width: var(--larg-240); padding-left: var(--esp-24); visibility: hidden; opacity: 0; transform: translateX(calc(-1 * var(--esp-4)));
-  transition: opacity var(--mov-120) var(--curva-padrao), transform var(--mov-120) var(--curva-padrao), visibility var(--mov-120); }
-.nav__voo > * { position: relative; }
-.nav__voo::before { content: ""; position: absolute; inset: 0 0 0 var(--esp-24); border-radius: var(--raio-popout); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); }
-.nav__voo-titulo { padding: var(--esp-16) var(--esp-16) var(--esp-4); font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
-.nav__voo .nav__itens { padding: 0 var(--esp-8) var(--esp-8); }
-.nav__secao:hover > .nav__voo, .nav__secao:focus-within > .nav__voo { visibility: visible; opacity: 1; transform: none;
-  transition: opacity var(--mov-160) var(--curva-entrada), transform var(--mov-160) var(--curva-entrada); }
-/* O pé: "ver como" da prévia, a conta (o menu abre para cima) e "Recolher"; fixo no fim, o meio rola. */
-.nav__pe { flex: none; display: flex; flex-direction: column; gap: var(--esp-8); align-self: stretch;
-  padding: var(--esp-16) 0; border-top: var(--traco-1) solid var(--cor-fio); background: var(--cor-superficie); }
-.app--recolhida .nav__pe { align-items: center; }
-.nav__conta-pessoa { position: relative; }
-.nav__conta-pessoa > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--esp-8); padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-8); }
-.app--recolhida .nav__conta-pessoa > summary { padding: var(--esp-4); border-radius: var(--raio-pilula); }
-.nav__conta-pessoa > summary::-webkit-details-marker { display: none; }
-.nav__conta-pessoa > summary:hover, .nav__conta-pessoa[open] > summary { background: var(--cor-hover); }
-.usuario__nome { flex: 1; min-width: 0; display: var(--nav-texto); }
-.usuario__nome > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav__mais { display: var(--nav-texto); color: var(--cor-texto-suave); }
-.nav__perfil { font-size: var(--texto-12); line-height: var(--linha-12); }
-.nav__recolhe { display: flex; align-items: center; gap: var(--esp-8); height: var(--controle-32); padding: 0 var(--esp-8); border: 0; border-radius: var(--raio-8);
-  background: transparent; color: var(--cor-texto-suave); font-weight: var(--peso-medio); cursor: pointer; transition: background-color var(--mov-120) var(--curva-padrao), color var(--mov-120) var(--curva-padrao); }
-.nav__recolhe:hover { background: var(--cor-hover); color: var(--cor-texto); }
-.app--recolhida .nav__recolhe { width: var(--controle-40); height: var(--controle-40); justify-content: center; padding: 0; }
-/* Só na prévia (Telas__Previa=true): "ver como" outro perfil. Âmbar de atenção, para nunca parecer parte do sistema. */
 .nav__previa { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-8); border-radius: var(--raio-8); background: var(--cor-atencao-fundo); }
 .nav__previa-rotulo { color: var(--cor-atencao-texto); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-medio); }
 .nav__menu { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 var(--esp-8); display: flex; flex-direction: column; align-items: stretch; gap: var(--esp-4); padding: var(--esp-8); border-radius: var(--raio-popout); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); box-shadow: var(--sombra-popout); z-index: var(--z-popout); }
-/* Recolhida, a sidebar é estreita e rola: o menu da conta fica preso à janela, ao lado do pé. */
-.app--recolhida .nav__menu { position: fixed; left: calc(var(--larg-nav-recolhida) + var(--esp-8)); right: auto; bottom: var(--esp-16); width: var(--larg-240); margin: 0; }
 .nav__menu-nome { padding: var(--esp-4) var(--esp-8); }
 .nav__menu .botao { justify-content: flex-start; width: 100%; }
-/* Com algo aberto nela (sino, conta, pop-out), a sidebar sobe acima do conteúdo e dos diálogos de tela. */
-.nav:has(.central__painel), .nav:has(.nav__conta-pessoa[open]) { z-index: var(--z-paleta); }
 
 /* ================= Grade de 12 colunas (rumo v7 (b)) ================= */
 /* O conteúdo monta em 12 colunas, com o vão do token; span-N ocupa N colunas. Abaixo de 1152, tudo vira uma coluna. */
@@ -853,10 +726,7 @@ label.soltar:hover { border-color: var(--cor-acao); }
 @media (max-width: 1679px) { :root { --respiro-pagina: var(--esp-32); } }
 @media (max-width: 1439px) { :root { --respiro-pagina: var(--esp-24); --vao-grade: var(--esp-16); } }
 @media (max-width: 1151px) {
-  /* Sem escolha gravada, a janela estreita (1024) nasce com o menu recolhido: o conteúdo ganha 200 px. */
-  :root:not([data-menu]) { --larg-nav-atual: var(--larg-nav-recolhida); }
-  :root:not([data-menu]) .app:not(.app--recolhida) .nav { visibility: hidden; }
-  .grade--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grade--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grade--4:has(> .indicador) > .indicador:nth-child(3) { border-left: 0; }
   .grade--4:has(> .indicador) > .indicador:nth-child(n+3) { border-top: var(--traco-1) solid var(--cor-borda); }
   .grade--lado { grid-template-columns: minmax(0, 1fr); }
@@ -867,7 +737,7 @@ label.soltar:hover { border-color: var(--cor-acao); }
   .indice, .doc__sumario { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media print {
-  .nav, .topo, .notificacao { display: none; }
+  .trilho, .barra-setor, .topo, .notificacao { display: none; }
   .app { display: block; }
   .doc { padding: 0; gap: var(--esp-32); }
   .doc__secao { break-inside: avoid-page; }
@@ -1381,9 +1251,8 @@ tr[data-anima-oculta] { display: none; }
 .central__conta { position: absolute; top: calc(-1 * var(--esp-4)); right: calc(-1 * var(--esp-4)); min-width: var(--esp-16); height: var(--esp-16); padding: 0 var(--esp-4);
   border-radius: var(--raio-pilula); background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); font: var(--tipo-rotulo); font-weight: var(--peso-forte);
   font-variant-numeric: tabular-nums; display: grid; place-items: center; }
-.popout.central__painel { position: fixed; top: calc(var(--esp-16) + var(--controle-40) + var(--esp-8)); left: calc(var(--larg-nav-atual) + var(--esp-8)); right: auto; bottom: auto;
+.popout.central__painel { position: fixed; top: calc(var(--alt-barra-setor) + var(--esp-8)); left: auto; right: var(--esp-16); bottom: auto;
   width: var(--larg-popout); max-height: calc(var(--alt-tela) - var(--esp-64) - var(--esp-32)); overflow-y: auto; z-index: var(--z-paleta); }
-/* o menu é sticky (um contexto de empilhamento): com a central aberta, ele sobe acima do conteúdo, para o painel não ficar por baixo */
 .central__cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--esp-8); }
 .central__cab .popout__titulo { padding-right: 0; }
 .central__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -1532,29 +1401,6 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 /* Cadastro na hora: o pé do pop-out, separado da lista por um fio, com "+ Cadastrar “o digitado”". */
 .campo-escolha__cadastrar { display: flex; margin-top: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }
 @media (prefers-reduced-motion: reduce) { .campo-escolha__opcao { transition: none; } }
-/* ================= Sidebar: atalhos (comportamento do UX; o visual final é do Design) =================
-   A tecla do atalho (G e a letra) aparece só no hover e no foco, à direita, e nunca junto da contagem (a contagem vence).
-   Recolhida, nada disso aparece. O bloco "Fixos" do alto saiu (B2 da v13: repetia o menu logo abaixo). */
-.nav__tecla { display: none; margin-left: auto; padding: 0 var(--esp-4); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-4);
-  background: var(--cor-superficie); font: var(--tipo-meta); color: var(--cor-texto-suave); white-space: nowrap; }
-.nav__tecla--sempre { display: inline; margin: 0; }
-/* Recolhida: a contagem é o número (16 px de altura, "99+" acima de 99), não o ponto. */
-.nav__ponto--numero { display: grid; place-items: center; width: auto; min-width: var(--esp-16); height: var(--esp-16); padding: 0 var(--esp-4);
-  top: calc(-1 * var(--esp-8)); right: calc(-1 * var(--esp-8)); font: var(--tipo-rotulo); font-size: var(--texto-12); line-height: var(--esp-16);
-  font-variant-numeric: tabular-nums; color: var(--cor-texto); }
-/* A dica única ao recolher (R12): cartão dentro do trilho, logo acima de "Recolher", no fluxo do pé; nunca cobre o conteúdo.
-   Cabe nos 80 px do trilho (64 úteis): a tecla, "abre o menu" e "Entendi", um embaixo do outro. Some sozinha em 8 s. */
-.nav__dica { display: flex; flex-direction: column; align-items: center; gap: var(--esp-4); width: calc(var(--larg-trilho) - 2 * var(--esp-8));
-  padding: var(--esp-8) var(--esp-4); border-radius: var(--raio-8); background: var(--cor-acao-suave); font: var(--tipo-meta); color: var(--cor-acao-texto);
-  text-align: center; }
-.nav__dica .nav__tecla { margin: 0; color: var(--cor-texto); background: var(--cor-superficie); }
-.nav__dica .link { font: var(--tipo-rotulo); }
-.nav__item:hover .nav__tecla, .nav__item:focus-visible .nav__tecla { display: inline; }
-.nav__item:has(.nav__conta) .nav__tecla, .app--recolhida .nav__tecla { display: none; }
-/* A tecla da dica de recolher aparece mesmo com o menu recolhido (sem ela a frase ficava "O menu fica aqui. abre de novo."). */
-.app--recolhida .nav__dica .nav__tecla--sempre { display: inline; }
-/* Com um pop-out aberto (diálogo, detalhe, formulário), a dica sai: ela ficava no trilho, por trás do véu, ao lado do pop-out. */
-.app:has(.sobreposto) .nav__dica { display: none; }
 /* A lista de atalhos (tecla "?"): a tecla à esquerda, o que faz à direita. */
 .atalhos { display: grid; grid-template-columns: minmax(var(--larg-160), auto) 1fr; gap: var(--esp-8) var(--esp-16); margin: 0; align-items: center; font: var(--tipo-corpo); }
 .atalhos dt { display: flex; gap: var(--esp-4); }

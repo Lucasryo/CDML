@@ -90,32 +90,21 @@ public class AcessoPorPerfilTests : ContextoDasTelas
 
     [Theory]
     [MemberData(nameof(Perfis))]
-    public void Cada_perfil_ve_exatamente_o_menu_dele_na_sidebar_e_no_Ctrl_K(string perfil, string menuEsperado)
+    public void Cada_perfil_ve_exatamente_o_menu_dele_no_trilho_e_no_Ctrl_K(string perfil, string menuEsperado)
     {
         var pessoa = Entrar(perfil);
 
         Menu(MenuDoSistema.VisiveisPara(pessoa)).Should().Be(menuEsperado);
 
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
-        m.FindAll(".nav__secao").Select(t => t.GetAttribute("data-secao"))
-            .Should().Equal(MenuDoSistema.VisiveisPara(pessoa).Select(g => g.Titulo), "a sidebar mostra só os módulos que sobram");
-        m.FindAll(".nav__secao-cab:not(.nav__secao-cab--solto) .nav__secao-nome").Select(t => t.TextContent)
-            .Where(nome => MenuDoSistema.ItensSoltos(MenuDoSistema.VisiveisPara(pessoa).Single(g => g.Titulo == nome)).Count > 0).Should().BeEmpty(
-                "grupo de um item só, ou com item do mesmo nome, vira item solto: nenhum cabeçalho repete o item (pedido do dono, 17/11/2026)");
-
-        JSInterop.Setup<string>("cdml.menu.alternar").SetResult(PreferenciaDoMenu.Recolhido);
-        NaFila(m, () => m.Find("[data-alternar-menu]").Click());
-        foreach (var voo in m.FindAll(".nav__voo"))
-        {
-            var titulo = voo.QuerySelector(".nav__voo-titulo")!.TextContent;
-            var itens = voo.QuerySelectorAll(".nav__item > span:first-of-type").Select(i => i.TextContent).ToList();
-            itens.Count.Should().BeGreaterThan(1, $"recolhida, o pop-out de «{titulo}» só existe com mais de um item");
-            itens.Should().NotContain(titulo, "o pop-out não repete o nome do grupo num item");
-        }
-
-        m.FindAll("a.nav__secao-cab--solto").Should().OnlyContain(a => !string.IsNullOrEmpty(a.GetAttribute("title")), "recolhido, o item solto tem só a dica com o nome");
-        JSInterop.Setup<string>("cdml.menu.alternar").SetResult(PreferenciaDoMenu.Aberto);
-        NaFila(m, () => m.Find("[data-alternar-menu]").Click());
+        var visiveis = RotasDosRecursos.ComOChat(MenuDoSistema.VisiveisPara(pessoa), new HashSet<string>());
+        m.FindAll(".trilho__setores [data-setor]").Select(t => t.GetAttribute("data-setor"))
+            .Should().Equal(MenuDoSistema.Setores(visiveis).Select(g => g.Titulo), "o trilho mostra só os setores que sobram");
+        foreach (var g in MenuDoSistema.Setores(visiveis))
+            m.Find($".trilho__setores [data-setor='{g.Titulo}']").GetAttribute("href").Should().Be(MenuDoSistema.Entrada(g).Href, $"o setor {g.Titulo} abre a primeira função dele");
+        m.FindAll(".trilho__pe [data-setor]").Select(t => t.GetAttribute("data-setor")).Should().Equal(visiveis.Any(g => g.Titulo == MenuDoSistema.Ajuda) ? [MenuDoSistema.Ajuda] : Array.Empty<string>());
+        m.FindAll("[data-atalhos] a").Select(a => a.GetAttribute("href")).Should().BeEquivalentTo(
+            visiveis.SelectMany(g => g.Itens).Where(i => i.Atalho is not null).Select(i => i.Href), "G e a letra só levam às telas que a pessoa vê");
         NaFila(m, () => m.Find(".comando-gatilho").Click());
         var noComando = m.FindAll(".comando__item").Select(i => i.TextContent).ToList();
         // Com o chat da equipe ligado (o padrão), "Recados" vira "Pedidos para você" no menu e no Ctrl K (RotasDosRecursos.ComOChat).
