@@ -350,6 +350,58 @@ public class RecepcaoNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Agenda_impressa_a_recepcao_imprime_qualquer_uma_e_o_profissional_so_a_propria_sem_o_pagamento()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var banco = a.Banco();
+        var perfil = new Perfil("Profissional teste", false, PerfilDePartida.Profissional, [PermissoesDaRecepcao.VerPropriaAgenda]);
+        var usuario = new Usuario("Dra. Exemplo Agenda", "dra@clinica.exemplo", perfil.Id, "hash", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
+        banco.Add(perfil);
+        banco.Add(usuario);
+        await banco.SaveChangesAsync();
+        a.Usuario.EntrarComoGestor();
+        var outro = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dr. Outro Exemplo", "CRM", "111222", "SP", "225125"))).Valor;
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao);
+        var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
+        await a.Usuario.ComAsync(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar, async () => { (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(c.Profissional, 30, turnos, Consulta, usuario.Id))).Sucesso.Should().BeTrue(); });
+        (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(14, 0), TipoDeAgendamento.Consulta, null))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, outro, Hoje, new TimeOnly(15, 0), TipoDeAgendamento.Consulta, null, Encaixe: true))).Sucesso.Should().BeTrue();
+        var consultas = a.Servico<IConsultasDaAgenda>();
+
+        // A recepção: o dia de todos, um profissional por página, com o livre e a situação do pagamento do particular.
+        var todos = (await consultas.FolhaDaAgendaAsync(new PedidoDaFolhaDaAgenda(Hoje, false, null)))!;
+        todos.ComPagamento.Should().BeTrue();
+        todos.Paginas.Select(p => p.ProfissionalId).Should().Contain([c.Profissional, outro]);
+        var dela = todos.Paginas.Single(p => p.ProfissionalId == c.Profissional).Dias.Single();
+        dela.Linhas.Select(l => l.Inicio).Should().BeInAscendingOrder();
+        dela.Linhas.Should().Contain(l => l.Tipo == TipoDeLinhaDaFolha.Livre, "o livre vai ao papel, para anotar o encaixe à mão");
+        var linha = dela.Linhas.Single(l => l.Tipo == TipoDeLinhaDaFolha.Horario);
+        (linha.Inicio, linha.Paciente, linha.Convenio, linha.Situacao).Should().Be((new TimeOnly(14, 0), "Paciente Exemplo Agenda", "Particular", "A confirmar · a receber"));
+        todos.Paginas.Single(p => p.ProfissionalId == outro).Dias.Single().Linhas.Single(l => l.Tipo == TipoDeLinhaDaFolha.Horario).Encaixe.Should().BeTrue();
+
+        // A semana: um bloco por dia em que atende (segunda a sexta).
+        var segunda = Hoje.AddDays(-(((int)Hoje.DayOfWeek + 6) % 7));
+        var semana = (await consultas.FolhaDaAgendaAsync(new PedidoDaFolhaDaAgenda(segunda, true, c.Profissional)))!;
+        (semana.Semana, semana.Fim).Should().Be((true, segunda.AddDays(6)));
+        semana.Paginas.Single().Dias.Select(d => d.Data).Should().Equal(Enumerable.Range(0, 5).Select(segunda.AddDays));
+        (await consultas.FolhaDaAgendaAsync(new PedidoDaFolhaDaAgenda(segunda, true, null))).Should().BeNull("a semana é de um profissional");
+
+        // O profissional: só a própria agenda (mesmo pedindo todos), sem o pagamento; a de outro não sai.
+        a.Usuario.Entrar("Dra. Exemplo Agenda", [PermissoesDaRecepcao.VerPropriaAgenda], usuario.Id);
+        var propria = (await consultas.FolhaDaAgendaAsync(new PedidoDaFolhaDaAgenda(Hoje, false, null)))!;
+        propria.ComPagamento.Should().BeFalse();
+        propria.Paginas.Should().ContainSingle().Which.ProfissionalId.Should().Be(c.Profissional);
+        propria.Paginas[0].Dias.Single().Linhas.Single(l => l.Tipo == TipoDeLinhaDaFolha.Horario).Situacao.Should().Be("A confirmar");
+        (await consultas.FolhaDaAgendaAsync(new PedidoDaFolhaDaAgenda(Hoje, false, outro))).Should().BeNull();
+        a.Usuario.Entrar("Outro Profissional", [PermissoesDaRecepcao.VerPropriaAgenda]);
+        (await consultas.FolhaDaAgendaAsync(new PedidoDaFolhaDaAgenda(Hoje, false, null))).Should().BeNull("sem profissional ligado, nada");
+        a.Usuario.Entrar("Sem acesso", []);
+        var semAcesso = () => consultas.FolhaDaAgendaAsync(new PedidoDaFolhaDaAgenda(Hoje, false, null));
+        await semAcesso.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [FatoComBanco]
     public async Task Avisos_contam_amanha_sem_confirmar_e_carteirinha_vencida_de_quem_esta_agendado()
     {
         var c = await CenarioAsync();
