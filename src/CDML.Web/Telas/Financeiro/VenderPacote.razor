@@ -1,0 +1,134 @@
+@using CDML.Aplicacao.Financeiro.Particular
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Financeiro
+@using CDML.Dominio.Recepcao
+@inject IPacotesNaTela Servico
+@inject Notificacoes Notificacoes
+@inject ILogger<VenderPacote> Log
+@* Vender e receber no mesmo pop-out grande (achado nº 4 do UX): o particular paga na hora, sem trocar de tela nem buscar o
+   paciente de novo. "Receber agora" leva a primeira parcela pelas regras do balcão (dinheiro no seu caixa; PIX e cartão nas
+   contas do financeiro), no mesmo ato da venda. Um componente só (Particular › Pacotes e a chegada da Recepção do dia; dono,
+   25/11/2026: a clínica vende o pacote no check-in da primeira sessão). Com Tipo, só os pacotes que cobrem aquele atendimento. *@
+<Flutuante Aberto="Aberto" OnFechar="OnFechar" Id="vender" Tipo="modal modal--acao modal--detalhe" Titulo="Vender pacote" Subtitulo="@Paciente">
+    <Miniatura><Icone Nome="lote" /></Miniatura>
+    <ChildContent>
+        @if (_rVenda is { Ok: false, Erros.Count: 0 } rv) {<Aviso Tipo="erro">@rv.Mensagem</Aviso>}
+        @if (_catalogo.Estado == EstadoDaLeitura.Falha)
+        {
+            <FalhaAoCarregar Titulo="Falha ao carregar o catálogo" Texto="O catálogo não foi lido. Nada foi vendido." OnTentarDeNovo="CarregarAsync" Quando="_catalogo.FalhouEm" />
+        }
+        else if (_catalogo.Dado is { Count: 0 } && Tipo is not null)
+        {
+            <EstadoVazio Titulo="Nenhum pacote cobre este atendimento" Texto="Inclua no catálogo em Particular › Pacotes, ou receba esta vinda avulsa." />
+        }
+        else
+        {
+            <div class="grade grade--2">
+                <CampoEscolha Rotulo="Pacote" Id="v-pacote" Opcoes="EscolhasDoCatalogo" Valor="@_vPacote" ValorChanged="v => _vPacote = v" Erro="@_rVenda?.Erro("pacote")"
+                              Escolha="Escolha o pacote" Procurar="Nome do pacote" Vazio="O catálogo está vazio" MostrarApoioNoCampo="true" />
+                <CampoEscolha Rotulo="Parcelas" Id="v-parcelas" Opcoes="EscolhasDeParcelas" Valor="@_vParcelas" ValorChanged="EscolherParcelas" Erro="@_rVenda?.Erro("parcelas")" Escolha="À vista" />
+            </div>
+            @if (Escolhido is { } e)
+            {
+                <dl class="dados" data-resumo-da-venda>
+                    <dt>Total</dt><dd class="num forte">@Formato.Dinheiro(e.Preco)</dd>
+                    <dt>@(Parcelas == 1 ? "À vista" : $"{Parcelas} parcelas")</dt><dd class="num">@ResumoDasParcelas(e.Preco, Parcelas)</dd>
+                    <dt>Sessões</dt><dd class="num">@e.Sessoes, válidas por @Formato.Quantos(e.ValidadeEmDias, "dia", "dias")</dd>
+                </dl>
+                <CampoSegmentado Rotulo="Receber agora?" Id="v-receber" Opcoes="SimOuNao" Valor="@_vReceber" ValorChanged="EscolherReceber"
+                                 Dica="@(ReceberAgora ? $"Entra agora {(Parcelas == 1 ? "o total" : "a 1ª parcela")}: {Formato.Dinheiro(PrimeiraParcela(e.Preco))}." : "A conta a receber nasce junto; o pagamento fica para o balcão ou Contas a receber.")" />
+                @if (ReceberAgora)
+                {
+                    <CampoSegmentado Rotulo="Forma" Id="v-forma" Opcoes="FormasDoBalcao" Valor="@_vForma" ValorChanged="v => _vForma = v" Erro="@(_rVenda?.Erro("forma") ?? _rVenda?.Erro("dinheiro") ?? _rVenda?.Erro("pix") ?? _rVenda?.Erro("debito") ?? _rVenda?.Erro("credito"))" />
+                    @if (_vForma == nameof(FormaNoBalcao.Pix))
+                    {
+                        <label class="marca" data-pix-conferido><input type="checkbox" id="v-pix-conferido" checked="@_vPixConferido" @onchange="e => _vPixConferido = e.Value is true" />O PIX apareceu como pago (no celular do paciente ou no aplicativo do banco)</label>
+                        @if (_rVenda?.Erro("pixConferido") is { } ep) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@ep</span></p>}
+                    }
+                }
+            }
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="OnFechar">Cancelar</Botao><Botao Tipo="principal" OnClick="VenderAsync" RotuloAoGravar="Vendendo…" Desabilitado="@(MotivoParaNaoVender is not null)" data-acao="confirmar-venda">@TextoDaVenda</Botao></Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+    [Parameter] public string? Paciente { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>Depois da venda: quem chamou relê (a chegada registra sem cobrar; a lista do paciente mostra o pacote novo).</summary>
+    [Parameter] public EventCallback OnVendido { get; set; }
+
+    /// <summary>O atendimento que o pacote deve cobrir (a chegada): só os do mesmo tipo, e do mesmo código quando o pacote tem código.</summary>
+    [Parameter] public TipoDeAgendamento? Tipo { get; set; }
+    [Parameter] public string? Codigo { get; set; }
+
+    private readonly Leitura<IReadOnlyList<PacoteNoCatalogo>> _catalogo = new();
+    private string? _vPacote, _vParcelas = "1", _vForma;
+    private string _vReceber = "sim";
+    private bool _vPixConferido, _estavaAberto;
+    private Guid _chave = Guid.NewGuid();
+    private ResultadoDaAcao? _rVenda;
+
+    private void EscolherParcelas(string? v) => _vParcelas = v ?? "1";
+    private void EscolherReceber(string? v) => _vReceber = v ?? "sim";
+    private int Parcelas => int.TryParse(_vParcelas, out var n) ? n : 1;
+    private PacoteNoCatalogo? Escolhido => _catalogo.Dado?.FirstOrDefault(c => c.Id.ToString() == _vPacote);
+    private bool ReceberAgora => _vReceber == "sim";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Cada abertura é uma venda nova: a chave de idempotência e os campos começam de novo.
+        if (Aberto && !_estavaAberto)
+        {
+            (_vPacote, _vParcelas, _vReceber, _vForma, _vPixConferido, _rVenda, _chave) = (null, "1", "sim", null, false, null, Guid.NewGuid());
+            await CarregarAsync();
+            if (_catalogo.Dado is { Count: 1 } unico) _vPacote = unico[0].Id.ToString(); // o sistema preenche o que sabe
+        }
+
+        _estavaAberto = Aberto;
+    }
+
+    private Task CarregarAsync() =>
+        _catalogo.CarregarAsync(async ct =>
+        {
+            var todos = await Servico.CatalogoAsync(true, ct);
+            return Tipo is { } t ? todos.Where(c => PacoteDoCatalogo.Cobre(c.Tipo, c.CodigoDoProcedimento, t, Codigo)).ToList() : todos;
+        }, null, () => DateTimeOffset.Now, ex => Log.LogError(ex, "Vender pacote: catálogo não lido"));
+
+    private static readonly IReadOnlyList<Opcao> SimOuNao = [new("sim", "Sim"), new("nao", "Não, depois")];
+    private static readonly IReadOnlyList<Opcao> FormasDoBalcao = [new(nameof(FormaNoBalcao.Pix), "PIX"), new(nameof(FormaNoBalcao.CartaoDeDebito), "Débito"),
+        new(nameof(FormaNoBalcao.CartaoDeCredito), "Crédito"), new(nameof(FormaNoBalcao.Dinheiro), "Dinheiro")];
+    private IReadOnlyList<OpcaoDeEscolha> EscolhasDoCatalogo => (_catalogo.Dado ?? []).Select(c => new OpcaoDeEscolha(c.Id.ToString(), c.Nome, $"{Formato.Dinheiro(c.Preco)} · {c.Sessoes} sessões")).ToList();
+    private static readonly IReadOnlyList<OpcaoDeEscolha> EscolhasDeParcelas = Enumerable.Range(1, 12).Select(n => new OpcaoDeEscolha(n.ToString(Formato.PtBr), n == 1 ? "À vista" : $"{n} vezes")).ToList();
+    private decimal PrimeiraParcela(decimal preco) => Dinheiro.Dividir(preco, Parcelas)[0];
+
+    private static string ResumoDasParcelas(decimal total, int n)
+    {
+        var v = Dinheiro.Dividir(total, n);
+        return n == 1 ? Formato.Dinheiro(total) : v[0] == v[^1] ? $"{n} × {Formato.Dinheiro(v[0])}" : $"{Formato.Dinheiro(v[0])} + {n - 1} × {Formato.Dinheiro(v[^1])}";
+    }
+
+    /// <summary>O botão diz o que vai acontecer; desligado, diz o que falta (o botão mudo é defeito conhecido).</summary>
+    private string? MotivoParaNaoVender => Escolhido is null ? "Escolha o pacote" : ReceberAgora && _vForma is null ? "Escolha a forma do pagamento"
+        : ReceberAgora && _vForma == nameof(FormaNoBalcao.Pix) && !_vPixConferido ? "Marque que o PIX apareceu como pago" : null;
+
+    private string TextoDaVenda => MotivoParaNaoVender ?? (ReceberAgora ? $"Vender e receber {Formato.Dinheiro(PrimeiraParcela(Escolhido!.Preco))}" : "Vender");
+
+    private async Task VenderAsync()
+    {
+        if (!Guid.TryParse(_vPacote, out var cat))
+        {
+            _rVenda = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["pacote"] = "Escolha o pacote." });
+            return;
+        }
+
+        var recebimento = ReceberAgora && Enum.TryParse<FormaNoBalcao>(_vForma, out var forma) ? new RecebimentoNaVenda(forma, _vPixConferido) : null;
+        _rVenda = await Servico.VenderAsync(new VendaDePacote(PacienteId, cat, Parcelas, null, _chave, recebimento));
+        if (!_rVenda.Ok) return;
+        Notificacoes.Sucesso(_rVenda.Mensagem);
+        await OnVendido.InvokeAsync();
+    }
+}

@@ -13,7 +13,7 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
         ["valor"] = "Valor", ["desconto"] = "Desconto", ["motivo"] = "Motivo", ["formas"] = "Formas", ["dinheiro"] = "Dinheiro", ["pix"] = "Pix",
         ["debito"] = "Debito", ["credito"] = "Credito", ["entregue"] = "Entregue", ["parcelas"] = "Parcelas", ["autorizacao"] = "Autorizacao",
         ["pixConferido"] = "PixConferido", ["gaveta"] = "Gaveta", ["contado"] = "Contado", ["observacao"] = "Observacao",
-        ["especialidade"] = "Especialidade", ["tipoDeAtendimento"] = "TipoDeAtendimento",
+        ["especialidade"] = "Especialidade", ["avisoDoPacote"] = "AvisoDoPacote", ["tipoDeAtendimento"] = "TipoDeAtendimento",
     };
 
     public Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default) => servico.CobrancaAsync(agendamentoId, ct);
@@ -93,4 +93,8 @@ public sealed class TabelaDoParticularSobreOMotor(IServicoDaTabelaDoParticular s
 
     public async Task<ResultadoDaAcao> DefinirContasAsync(Guid? contaDoPix, Guid? contaDosCartoes, Guid? categoriaDaReceita, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await servico.DefinirContasAsync(contaDoPix, contaDosCartoes, categoriaDaReceita, ct), "Contas do balcão salvas.", Campos);
+
+    public async Task<ResultadoDaAcao> DefinirAvisoDoPacoteAsync(int? sessoes, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.DefinirAvisoDoPacoteAsync(sessoes, ct),
+            sessoes is { } n ? $"O pacote avisa quando restarem {n} sessões." : "O pacote avisa quando restarem 2 sessões (o padrão).", Campos);
 }

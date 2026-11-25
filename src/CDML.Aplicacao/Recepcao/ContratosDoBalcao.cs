@@ -42,8 +42,11 @@ public sealed record CobrancaNoBalcao(
     /// <summary>O que se cobra, item a item ("Consulta · R$ 180,00", "Curativo · R$ 60,00"); na saída, só o extra.</summary>
     public IReadOnlyList<ItemDaCobranca> Itens { get; init; } = [];
 
-    /// <summary>B55: o pacote que cobre ("Pacote X · N sessões restantes"); a tela mostra isso no lugar do valor e não cobra.</summary>
+    /// <summary>B55: o pacote que cobre ("Pacote X · sessão 3 de 10", com "resta 1" ou "vence em dd/MM" quando acaba); a tela mostra isso no lugar do valor e não cobra.</summary>
     public string? Pacote { get; init; }
+
+    /// <summary>As sessões do pacote ainda sem horário (dono, 25/11/2026): com 2 ou mais, a confirmação oferece "Marcar as próximas sessões".</summary>
+    public int? SessoesSemHorario { get; init; }
 
     /// <summary>D073: o caixa aberto de quem recebe é de outro dia (esqueceu de fechar). A tela avisa "Caixa de 19/11 ainda aberto".</summary>
     public DateOnly? CaixaDeOutroDia { get; init; }
@@ -219,7 +222,8 @@ public sealed record NovoPrecoDoParticular(TipoDeAgendamento Tipo, string? Codig
 
 /// <summary>As contas do balcão (onde entram o PIX e o cartão) e a categoria da receita; as opções vêm do cadastro do financeiro.</summary>
 public sealed record ContasDoBalcao(Guid? ContaDoPixId, Guid? ContaDosCartoesId, Guid? CategoriaDaReceitaId, IReadOnlyList<OpcaoDeLista> Contas,
-    IReadOnlyList<OpcaoDeLista> Categorias, IReadOnlyList<OpcaoDeLista> Gavetas, bool PixConfigurado, string? AlteradaPor, DateTimeOffset? AlteradaEm);
+    IReadOnlyList<OpcaoDeLista> Categorias, IReadOnlyList<OpcaoDeLista> Gavetas, bool PixConfigurado, string? AlteradaPor, DateTimeOffset? AlteradaEm,
+    int? AvisoDoPacoteComSessoes = null);
 
 /// <param name="Especialidades">As especialidades do cadastro (ativas), para o "Novo preço".</param>
 /// <param name="TiposDeAtendimento">Os tipos de atendimento da agenda (ativos), para o "Novo preço".</param>
@@ -241,6 +245,12 @@ public interface IServicoDaTabelaDoParticular
     Task<Resultado> EncerrarPrecoAsync(Guid precoId, DateOnly ultimoDia, CancellationToken ct = default);
 
     Task<Resultado> DefinirContasAsync(Guid? contaDoPix, Guid? contaDosCartoes, Guid? categoriaDaReceita, CancellationToken ct = default);
+
+    /// <summary>
+    /// Com quantas sessões restantes o pacote do paciente começa a avisar (na chegada, no cartão da agenda e no sino).
+    /// Nulo volta ao padrão (2). Campo de erro: "avisoDoPacote".
+    /// </summary>
+    Task<Resultado> DefinirAvisoDoPacoteAsync(int? sessoes, CancellationToken ct = default);
 }
 
 /// <summary>

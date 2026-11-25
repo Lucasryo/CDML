@@ -232,9 +232,13 @@ public class ConsultorioTelaTests : ContextoDasTelas
     {
         var (_, linha) = await AtendimentoAbertoAsync();
         VerComoMaster(); // a ficha completa, com a aba do financeiro, é a do Master
+        // A aba Pacotes só aparece para quem tem pacote: vende um pelo motor da prévia (o mesmo da tela), sem semente à parte.
+        var pacotes = Services.GetRequiredService<CDML.Web.Contratos.IPacotesNaTela>();
+        var catalogo = (await pacotes.CatalogoAsync())[0];
+        (await pacotes.VenderAsync(new CDML.Aplicacao.Financeiro.Particular.VendaDePacote(linha.PacienteId, catalogo.Id))).Ok.Should().BeTrue();
         var t = Abrir<FichaCompleta>(x => x.FindAll("[data-ficha-cab]").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
         t.Find("[data-nome]").TextContent.Should().Be(linha.Paciente);
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-resumo", "aba-atendimentos", "aba-evolucoes", "aba-arquivos", "aba-financeiro", "aba-crm", "aba-dados");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-resumo", "aba-atendimentos", "aba-evolucoes", "aba-arquivos", "aba-financeiro", "aba-pacotes", "aba-crm", "aba-dados");
         t.FindAll("[data-resumo-ultimo] [data-ultima-evolucao]").Should().ContainSingle();
         t.FindAll(".ficha-cab .botao--principal").Should().ContainSingle("uma ação cheia, pelo estado");
 
@@ -248,6 +252,10 @@ public class ConsultorioTelaTests : ContextoDasTelas
         NaFila(arquivos, () => arquivos.Find("[data-arquivo]").Click());
         Esperar(arquivos, () => arquivos.FindAll("[data-visor=imagem]").Count == 1);
         arquivos.Find("[data-visor=imagem]").GetAttribute("src").Should().StartWith("data:image/svg+xml;base64,");
+        // Pacotes (dono, 25/11/2026): a aba mostra o saldo e as sessões usadas de cada pacote do paciente.
+        NaFila(t, () => t.Find("#aba-pacotes").Click());
+        Esperar(t, () => t.FindAll("[data-pacotes-da-ficha] [data-pacote]").Count > 0);
+        t.FindAll("[data-pacotes-da-ficha] [data-saldo]").Should().NotBeEmpty();
     }
 
     [Fact]

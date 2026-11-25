@@ -17,6 +17,7 @@
 @inject NavigationManager Nav
 @inject ILogger<FichaCompleta> Log
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject IPacotesNaTela PacotesNaTela
 @* A ficha do paciente (v7 §d), página própria: o cabeçalho com quem é, o alerta de alergia, o que deve e o próximo horário;
    as abas Resumo · Atendimentos · Evoluções · Arquivos · Financeiro · Dados, com a aba no endereço (?aba=). LGPD: evolução,
    prescrição e arquivos só para quem lê o prontuário (o núcleo devolve a versão administrativa aos demais: a tela diz
@@ -116,6 +117,30 @@ else
             case "dados":
                 @Dados(f)
                 break;
+            case "pacotes" when VePacotes:
+                @* Pacotes (dono, 25/11/2026): o saldo, as sessões usadas (data) e a validade de cada pacote, com o aviso de acabando. *@
+                <section class="pilha g-16" aria-label="Pacotes de sessões" data-pacotes-da-ficha>
+                    @switch (_pacotes.Estado)
+                    {
+                        case EstadoDaLeitura.Carregando when _pacotes.Dado is null:
+                            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /></div>
+                            break;
+                        case EstadoDaLeitura.Falha:
+                            <FalhaAoCarregar Titulo="Falha ao carregar os pacotes" Texto="Os pacotes do paciente não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarPacotesAsync" Quando="_pacotes.FalhouEm" />
+                            break;
+                        default:
+                            @if (_pacotes.Dado is not { Count: > 0 } lista)
+                            {
+                                <EstadoVazio Titulo="Nenhum pacote" Texto="Este paciente ainda não comprou pacote de sessões. A venda fica na chegada ou em Particular › Pacotes." />
+                            }
+                            else
+                            {
+                                <div class="grade grade--2">@foreach (var p in lista) {<CDML.Web.Telas.Financeiro.CartaoDoPacote P="p" MaximoDeSessoes="int.MaxValue" />}</div>
+                            }
+                            break;
+                    }
+                </section>
+                break;
             case "crm" when CrmNaFicha:
                 <CDML.Web.Telas.Recepcao.Crm.CrmDoPaciente PacienteId="f.PacienteId" />
                 break;
@@ -136,7 +161,7 @@ else
     /// <summary>O financeiro do paciente no particular: o que deve e o que já pagou (Contas a receber, origem particular).</summary>
     private sealed record FinanceiroDoPaciente(decimal EmAberto, decimal Pago, IReadOnlyList<TituloAReceber> Titulos);
 
-    private static readonly string[] AsAbas = ["resumo", "atendimentos", "evolucoes", "arquivos", "financeiro", "dados", "crm"];
+    private static readonly string[] AsAbas = ["resumo", "atendimentos", "evolucoes", "arquivos", "financeiro", "pacotes", "dados", "crm"];
 
     private FichaDoPaciente? _ficha;
     private HistoricoDoPaciente? _historico;
@@ -149,7 +174,7 @@ else
     private ResultadoDaAcao? _rAnexo;
     private VisorDeArquivo.ArquivoAberto? _visto;
 
-    private string AbaAtiva => AsAbas.Contains(AbaNaUrl) && (AbaNaUrl != "financeiro" || VeFinanceiro) && (AbaNaUrl != "crm" || CrmNaFicha) ? AbaNaUrl! : "resumo";
+    private string AbaAtiva => AsAbas.Contains(AbaNaUrl) && (AbaNaUrl != "financeiro" || VeFinanceiro) && (AbaNaUrl != "crm" || CrmNaFicha) && (AbaNaUrl != "pacotes" || VePacotes) ? AbaNaUrl! : "resumo";
 
     // R27 (Bot Recepção, 19/11): a leitura é a de Contas a receber, que pede Financeiro.Ver; com só "receber no balcão" a aba
     // aparecia e falhava ("Falha ao ler o financeiro"). Permissão que falta não quebra a tela (lição 8): a aba fica para quem lê o
@@ -174,6 +199,7 @@ else
             new("arquivos", "Arquivos", _anexos.Count),
         };
         if (VeFinanceiro) abas.Add(new("financeiro", "Financeiro", _financeiro?.Titulos.Count));
+        if (VePacotes && _pacotes.Dado is { Count: > 0 } pacotes) abas.Add(new("pacotes", "Pacotes", pacotes.Count));
         // CRM (dono, 21/11/2026): uma aba a mais da ficha, com a linha do tempo e "Ver no CRM". Some com o recurso "crm" desligado.
         if (CrmNaFicha) abas.Add(new("crm", "CRM"));
         abas.Add(new("dados", "Dados"));
@@ -190,6 +216,15 @@ else
     /// <summary>A aba mostra a linha do tempo, salvo para quem só vê e imprime evoluções (a recepção), que fica com a lista delas.</summary>
     private bool LinhaNaFicha => _linhaLigada && (Prontuario || !Usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes));
 
+    /// <summary>Quem vende ou acompanha pacote (o balcão e o financeiro) vê a aba; ela só aparece se o paciente tiver pacote.</summary>
+    private bool VePacotes => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao) || Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver);
+
+    private readonly Leitura<IReadOnlyList<CDML.Aplicacao.Financeiro.Particular.PacoteDoPacienteNaTela>> _pacotes = new();
+
+    private Task CarregarPacotesAsync() => VePacotes
+        ? _pacotes.CarregarAsync(ct => PacotesNaTela.DoPacienteAsync(Id, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Ficha: pacotes não lidos"))
+        : Task.CompletedTask;
+
     private bool CrmNaFicha => _crmLigado && Usuario.Pode(CDML.Aplicacao.Crm.PermissoesDoCrm.Ver);
 
     protected override async Task OnInitializedAsync()
@@ -198,6 +233,7 @@ else
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Ficha: recurso do CRM não lido"); }
         try { _linhaLigada = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LinhaDoTempo); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Ficha: recurso da linha do tempo não lido"); }
+        await CarregarPacotesAsync();
 
         await CarregarAsync();
     }

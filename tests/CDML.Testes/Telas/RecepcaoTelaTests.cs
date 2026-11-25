@@ -65,6 +65,23 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.FindAll("[data-acao=receber]").Where(b => b.Closest("[data-receber-na-chegada]") is null).Should().BeEmpty("o recebimento já está no pop-out");
         NaFila(t, () => t.Find("[data-acao=por-convenio]").Click());
         Esperar(t, () => t.FindAll("#ch-convenio").Count == 1);
+
+        // Pacotes (dono, 25/11/2026): quem chega sem pacote pode comprar ali mesmo, quando algum pacote do catálogo cobre o
+        // atendimento (consulta, na prévia; o exame não tem pacote e não mostra o botão). A venda abre NO LUGAR do check-in
+        // (um pop-out por vez) e, ao cancelar, o check-in volta.
+        NaFila(t, () => t.FindAll(".segmentado--abas [role=tab]").First(a => a.TextContent.StartsWith("A chegar", StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
+        var consulta = t.FindAll("tr[data-linha]").FirstOrDefault(l => l.TextContent.Contains("Particular", StringComparison.Ordinal) && l.TextContent.Contains("Consulta", StringComparison.Ordinal)
+            && l.QuerySelector("[data-acao-rapida=receber]") is not null);
+        consulta.Should().NotBeNull("a prévia tem consulta particular a chegar e a receber");
+        NaFila(t, () => consulta!.Click());
+        Esperar(t, () => t.FindAll("[data-acao=vender-pacote-na-chegada]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=vender-pacote-na-chegada]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=confirmar-venda]").Count == 1);
+        t.FindAll("[data-chegada]").Should().BeEmpty("um pop-out por vez: a venda abre no lugar do check-in");
+        t.Find("[data-acao=confirmar-venda]").TextContent.Should().NotBeNullOrWhiteSpace("o botão diz o que falta ou o que vai acontecer");
+        NaFila(t, () => t.FindAll("[data-flutuante] button").First(b => b.TextContent.Trim() == "Cancelar").Click());
+        Esperar(t, () => t.FindAll("[data-chegada]").Count == 1);
     }
 
     [Fact]

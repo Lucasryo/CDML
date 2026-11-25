@@ -48,7 +48,7 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
                 contas.Where(c => c.Tipo == TipoDeContaFinanceira.Banco).Select(c => new OpcaoDeLista(c.Id, c.Nome)).ToList(),
                 categorias,
                 contas.Where(c => c.Tipo == TipoDeContaFinanceira.CaixaFisico).Select(c => new OpcaoDeLista(c.Id, c.Nome)).ToList(),
-                pix, config?.AlteradaPorNome, config?.AlteradaEm))
+                pix, config?.AlteradaPorNome, config?.AlteradaEm, config?.AvisoDoPacoteComSessoes))
         {
             Especialidades = especialidades,
             TiposDeAtendimento = tipos.Where(t => t.Ativo).Select(t => new OpcaoDeLista(t.Id, t.Nome)).ToList(),
@@ -125,6 +125,22 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
 
             config.Definir(contaDoPix, contaDosCartoes, categoriaDaReceita, Autor, Agora);
             Auditar("particular.contas-do-balcao", nameof(ConfiguracaoDoBalcao), config.Id, "Contas do balcão (PIX, cartões) e categoria da receita do particular definidas");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado> DefinirAvisoDoPacoteAsync(int? sessoes, CancellationToken ct = default) =>
+        ExecutarAsync(Permissao, async () =>
+        {
+            var config = await Dados.PrimeiroAsync(Dados.Consultar<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+            if (config is null)
+            {
+                config = ConfiguracaoDoBalcao.Padrao();
+                Dados.Adicionar(config);
+            }
+
+            config.DefinirAvisoDoPacote(sessoes, Autor, Agora);
+            Auditar("particular.aviso-do-pacote", nameof(ConfiguracaoDoBalcao), config.Id,
+                sessoes is { } n ? $"Aviso de pacote acabando com {n} sessões restantes" : "Aviso de pacote acabando de volta ao padrão (2 sessões)");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 }

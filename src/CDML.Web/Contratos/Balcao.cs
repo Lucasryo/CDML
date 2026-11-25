@@ -66,4 +66,7 @@ public interface ITabelaDoParticularNaTela
 
     /// <summary>Campos: ContaDoPix, ContaDosCartoes, Categoria.</summary>
     Task<ResultadoDaAcao> DefinirContasAsync(Guid? contaDoPix, Guid? contaDosCartoes, Guid? categoriaDaReceita, CancellationToken ct = default);
+
+    /// <summary>Campo: AvisoDoPacote. Em branco volta ao padrão (2 sessões).</summary>
+    Task<ResultadoDaAcao> DefinirAvisoDoPacoteAsync(int? sessoes, CancellationToken ct = default);
 }

@@ -6069,6 +6069,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<int?>("AvisoDoPacoteComSessoes")
+                        .HasColumnType("integer");
+
                     b.Property<Guid?>("CategoriaDaReceitaId")
                         .HasColumnType("uuid");
 

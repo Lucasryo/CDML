@@ -82,8 +82,18 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
 
             a.RegistrarChegada(Hoje, Autor, Agora);
             Auditar("recepcao.chegada", nameof(Agendamento), a.Id, $"Chegada de {paciente.Nome} às {Agora:HH\\:mm}" + (conferido.Count > 0 ? $" ({string.Join(", ", conferido)})" : string.Empty));
+            // Pacote (dono, 25/11/2026): quando o profissional não usa o sistema (ex.: fisioterapia), ninguém vai finalizar o
+            // atendimento: a sessão sai na chegada. Com médico no sistema, sai no finalizar (ou no "atendido" da recepção).
+            if (a.ConvenioId is null && !await ProfissionalUsaOSistemaAsync(a.ProfissionalId, ct).ConfigureAwait(false))
+            {
+                await BaixarSessaoDoPacoteAsync(a, ct).ConfigureAwait(false);
+            }
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
+
+    /// <summary>O profissional usa o sistema quando a agenda dele está ligada a um usuário (é ele quem finaliza o atendimento).</summary>
+    private Task<bool> ProfissionalUsaOSistemaAsync(Guid profissionalId, CancellationToken ct) =>
+        Dados.ExisteAsync(Dados.Ler<AgendaDoProfissional>().Where(g => g.Id == profissionalId && g.UsuarioId != null), ct);
 
     public Task<Resultado> IniciarAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
@@ -151,6 +161,7 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             {
                 a.MarcarAtendido(Autor, Agora);
                 Auditar("recepcao.atendido", nameof(Agendamento), a.Id, $"Atendido às {Agora:HH\\:mm}");
+                if (a.ConvenioId is null) await BaixarSessaoDoPacoteAsync(a, ct).ConfigureAwait(false); // idempotente: a da chegada não sai de novo
                 await RetornoDoAtendimento.GerarSemSalvarAsync(Dados, a, Autor, Agora, ct).ConfigureAwait(false);
             }
             else if (a.Guia != GuiaDoAtendimento.Pendente)

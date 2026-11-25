@@ -137,8 +137,9 @@ public static class RegistroDasTelas
     public static IServiceCollection AddPreviaDasTelas(this IServiceCollection servicos)
     {
         servicos.AddSingleton<BancoDaPrevia>();
-        servicos.AddSingleton<BancoDosPacotesDaPrevia>();
-        servicos.AddScoped<IPacotesNaTela, PacotesDaPrevia>();
+        // Pacotes (25/11/2026): a tela usa o motor de verdade sobre os dados da recepção da prévia (o mesmo IServicoDePacotes da
+        // chegada e do sino), para a venda na tela ser vista pela cobertura. Antes era um banco em memória à parte (PacotesDaPrevia).
+        servicos.AddScoped<IPacotesNaTela>(sp => new Ligacoes.PacotesSobreOMotor(sp.GetRequiredService<CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes>()));
         // "Ver como" outro perfil: só existe aqui. O mesmo objeto é o teto da barreira de cada tela (ILimiteDePermissoes).
         servicos.TryAddSingleton(_ => CatalogoDaPrevia.Value);
         servicos.AddSingleton<VerComoNaPrevia>();
@@ -203,6 +204,7 @@ public static class RegistroDasTelas
         // O portal do paciente na prévia: o mesmo serviço, sobre os dados fictícios da recepção (quem ganhou acesso na prévia entra).
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PortalDoPaciente(sp));
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PedidosDoPortal(sp));
+        servicos.AddScoped<CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PacotesDaRecepcao(sp));
         servicos.AddScoped<IRecadosInternosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().RecadosInternos(sp));
         servicos.AddScoped<IChatNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Chat(sp));
         servicos.AddScoped<ITreinamentoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Treinamento(sp));
