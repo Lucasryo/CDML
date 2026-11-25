@@ -13,7 +13,7 @@ public class ListaDeAtalhosTests : ContextoDasTelas
         IReadOnlyList<GrupoDoMenu> soRecepcao = [MenuDoSistema.Grupos.Single(g => g.Titulo == "Recepção")];
         var t = RenderComponent<ListaDeAtalhos>(p => p.Add(x => x.Aberto, true).Add(x => x.Grupos, soRecepcao));
         t.Find("[data-atalho-de=recepcao]").TextContent.Should().Be("Recepção do dia");
-        t.FindAll("[data-atalho-de]").Select(d => d.TextContent).Should().Equal(["Recepção do dia", "Agenda", "Pacientes", "Caixa do balcão"]);
+        t.FindAll("[data-atalho-de]").Select(d => d.TextContent).Should().Equal(["Recepção do dia", "Agenda", "Pacientes", "Caixa"]);
         t.Markup.Should().NotContain("Meu dia", "quem não vê o consultório não recebe o atalho dele");
         t.Markup.Should().Contain("Ctrl").And.Contain("Esta lista");
         t.Find("[data-atalho-n]").TextContent.Should().StartWith("O botão principal da tela");

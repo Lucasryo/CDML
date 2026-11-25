@@ -12,7 +12,7 @@ public class MolduraTests : ContextoDasTelas
 {
     private static readonly string[] ItensDaAnalise = ["indicadores", "relatorios"];
 
-    private static readonly string[] OrdemDosModulos = ["Início", "Recepção", "Consultório", "Particular", "Financeiro", "Faturamento", "Gestão", "Análise", "Cadastros", "Treinamento"];
+    private static readonly string[] OrdemDosModulos = ["Início", "Recepção", "Consultório", "Financeiro", "Faturamento", "Análise", "Gestão", "Configuração", "Treinamento"];
 
     private IRenderedComponent<MainLayout> Moldura() => RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
 
@@ -25,7 +25,7 @@ public class MolduraTests : ContextoDasTelas
         m.FindAll(".trilho, .trilho__item").Should().BeEmpty("uma sidebar só (pedido do dono, 16/11/2026)");
         m.FindAll("nav[data-menu-do-sistema]").Should().ContainSingle("um menu só; a barra de baixo do celular repete só os atalhos");
         m.FindAll("nav").Where(n => !n.HasAttribute("data-menu-do-sistema")).Should().OnlyContain(n => n.HasAttribute("data-barra-app"));
-        m.FindAll(".nav__secao").Select(t => t.GetAttribute("data-secao")).Should().Equal(OrdemDosModulos, "o particular vem antes do convênio (rumo v7)");
+        m.FindAll(".nav__secao").Select(t => t.GetAttribute("data-secao")).Should().Equal(OrdemDosModulos, "os 8 setores da navegação aprovada pelo dono (25/11/2026), com o particular dentro da Recepção");
         MenuDoSistema.Grupos.Single(g => g.Titulo == "Análise").Should().Match<GrupoDoMenu>(g => g.Icone == "barras" && g.Subtitulo == "Números" && g.Itens.Select(i => i.Href).SequenceEqual(ItensDaAnalise));
         var atual = m.Find(".nav__secao-cab[data-atual=true]");
         atual.TextContent.Should().Contain("Financeiro");
@@ -34,7 +34,7 @@ public class MolduraTests : ContextoDasTelas
         m.FindAll(".nav__gaveta[data-aberta=false]").Should().OnlyContain(g => g.HasAttribute("inert"), "item de gaveta fechada fica fora do Tab");
         m.FindAll(".nav__gaveta[data-aberta=true] .nav__item > span:first-of-type").Select(i => i.TextContent.Trim())
             .Should().Equal("Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Estoque", "Notas fiscais", "Fechamento do mês", "DMED");
-        MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Caixa do dia", "Régua de cobrança", "Guias", "Início"], "nenhuma tela some do menu");
+        MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Caixa", "Régua de cobrança", "Guias", "Início"], "nenhuma tela some do menu");
         var marca = m.Find(".nav__marca .logotipo");
         marca.GetAttribute("aria-label").Should().Be("Centro Médico Lagomar");
         var desenho = marca.QuerySelector("svg")!.InnerHtml;
@@ -101,7 +101,7 @@ public class MolduraTests : ContextoDasTelas
         financeiro.QuerySelector(".nav__ponto")!.TextContent.Should().MatchRegex(@"^\d+ pedem ação$");
         m.Find(".nav__voo[data-voo=Financeiro]").TextContent.Should().Contain("Conciliação", "o pop-out lateral mostra os itens do módulo");
         MenuDoSistema.GrupoDe(MenuDoSistema.Do("faturamento/guias")).Titulo.Should().Be("Faturamento");
-        MenuDoSistema.GrupoDe(MenuDoSistema.Do("cobranca")).Titulo.Should().Be("Particular", "o particular fica perto da Recepção (rumo v7)");
+        MenuDoSistema.GrupoDe(MenuDoSistema.Do("cobranca")).Titulo.Should().Be("Recepção", "o particular fica dentro da Recepção (navegação por setor, 25/11/2026)");
         MenuDoSistema.GrupoDe(null).Titulo.Should().Be("Início", "endereço fora do menu abre a seção do Início");
     }
 
