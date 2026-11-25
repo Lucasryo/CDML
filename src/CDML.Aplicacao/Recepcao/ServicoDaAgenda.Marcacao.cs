@@ -1,5 +1,6 @@
 using CDML.Aplicacao.Cadastros.Especialidades;
 using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Particular;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
@@ -175,6 +176,7 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
 
         await ProfissionalAtivoAsync(p.ProfissionalId, ct).ConfigureAwait(false);
         var datas = RegrasDaSerie.Datas(p.Data, dados.Dias ?? [], dados.ACadaSemanas, dados.Quantidade);
+        var pacote = dados.PeloPacote ? await SaldoDoPacoteParaASerieAsync(dados, ct).ConfigureAwait(false) : null;
         var agenda = await AgendaAsync(p.ProfissionalId, ct).ConfigureAwait(false);
         int? duracaoDoTipo = null;
         if (p.TipoDeAtendimentoId is { } tipoId)
@@ -209,10 +211,39 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
                 motivo = e.Message;
             }
 
+            if (motivo is null && pacote is not null && data > pacote.ValidoAte)
+            {
+                motivo = $"Depois da validade do pacote ({pacote.ValidoAte:dd/MM/yyyy}).";
+            }
+
             lista.Add(new SessaoPrevista(i + 1, data, p.Inicio, motivo is null, motivo));
         }
 
         return lista;
+    }
+
+    /// <summary>
+    /// A série do pacote: só particular, com pacote ativo que cobre, e no máximo as sessões dele ainda sem horário (PacoteQueCobre.ParaMarcarAsync,
+    /// a mesma conta da confirmação do Agendar).
+    /// </summary>
+    private async Task<SaldoParaMarcar> SaldoDoPacoteParaASerieAsync(DadosDaSerie dados, CancellationToken ct)
+    {
+        var p = dados.Primeira;
+        if (p.ConvenioId is not null)
+        {
+            throw new RegraVioladaException("As sessões do pacote são do particular: escolha Particular.", "convenio");
+        }
+
+        var saldo = await PacoteQueCobre.ParaMarcarAsync(Dados, p.PacienteId, p.Tipo, p.CodigoDoProcedimento, Hoje, ct).ConfigureAwait(false)
+            ?? throw new RegraVioladaException("Este paciente não tem pacote ativo que cubra este atendimento: marque a série sem o pacote ou venda o pacote.", "quantidade");
+        if (dados.Quantidade > saldo.SemHorario)
+        {
+            throw new RegraVioladaException(saldo.SemHorario == 0
+                ? $"Todas as sessões do pacote {saldo.Nome} já têm horário."
+                : $"O pacote {saldo.Nome} tem {(saldo.SemHorario == 1 ? "1 sessão" : $"{saldo.SemHorario} sessões")} sem horário: marque até {saldo.SemHorario}.", "quantidade");
+        }
+
+        return saldo;
     }
 
     // ───────────── Lista de espera ─────────────

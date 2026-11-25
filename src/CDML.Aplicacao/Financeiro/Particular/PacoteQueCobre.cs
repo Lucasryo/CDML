@@ -33,6 +33,16 @@ public sealed record CoberturaDoPacote(Guid PacoteId, string Nome, int Usadas, i
 }
 
 /// <summary>
+/// O saldo para marcar (dono, 25/11/2026: "Marcar as próximas sessões"): as sessões que restam no pacote menos os horários já
+/// marcados que ele vai cobrir (do paciente, particular, de hoje em diante, ainda sem a sessão baixada).
+/// </summary>
+public sealed record SaldoParaMarcar(Guid PacoteId, string Nome, int Restantes, int JaMarcadas, DateOnly ValidoAte)
+{
+    /// <summary>Quantas sessões ainda não têm horário: o máximo que a série do pacote marca.</summary>
+    public int SemHorario => Math.Max(0, Restantes - JaMarcadas);
+}
+
+/// <summary>
 /// A regra, num lugar só (B55, rodada v13): o particular com pacote ATIVO que cobre o atendimento (mesmo tipo e procedimento,
 /// com saldo e dentro da validade no dia do atendimento) não paga ao marcar nem na chegada; a sessão baixa no atendimento.
 /// Sem saldo ou vencido, cobra normal. Usada pelo balcão (cobrança e a trava do Chamar/Iniciar), pela linha da recepção e pela
@@ -84,6 +94,34 @@ public static class PacoteQueCobre
         }
 
         return resultado;
+    }
+
+    /// <summary>
+    /// O saldo para marcar do pacote que cobre o tipo e o procedimento: o mesmo pacote que a regra acima escolhe (ativo, o que vence
+    /// primeiro). Nulo quando nenhum pacote ativo cobre.
+    /// </summary>
+    public static async Task<SaldoParaMarcar?> ParaMarcarAsync(IDadosDoFinanceiro dados, Guid pacienteId, TipoDeAgendamento tipo, string? codigo, DateOnly hoje,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        var pacotes = await dados.ListarAsync(dados.Ler<PacoteDoPaciente>().Where(p => p.PacienteId == pacienteId && p.CanceladoEm == null)
+            .OrderBy(p => p.ValidoAte).ThenBy(p => p.VendidoEm), ct).ConfigureAwait(false);
+        var ids = pacotes.Select(p => p.Id).ToList();
+        if (ids.Count == 0) return null;
+        var usadas = (await dados.ListarAsync(dados.Ler<ConsumoDePacote>().Where(c => ids.Contains(c.PacoteId) && c.DevolvidoEm == null).Select(c => c.PacoteId), ct)
+            .ConfigureAwait(false)).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+        var p = pacotes.FirstOrDefault(p => p.Cobre(tipo, codigo) && p.Situacao(hoje, usadas.GetValueOrDefault(p.Id)) == SituacaoDoPacote.Ativo);
+        if (p is null) return null;
+
+        // Os horários por acontecer que este pacote vai cobrir (a sessão sai no atendimento): de hoje em diante, abertos, sem sessão baixada.
+        var abertos = await dados.ListarAsync(dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.ConvenioId == null && a.Data >= hoje
+                && a.Data <= p.ValidoAte
+                && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado
+                    || a.Situacao == SituacaoDoAgendamento.Chegou || a.Situacao == SituacaoDoAgendamento.EmAtendimento)
+                && !dados.Ler<ConsumoDePacote>().Any(c => c.AgendamentoId == a.Id && c.DevolvidoEm == null))
+            .Select(a => new { a.Tipo, a.CodigoDoProcedimento }), ct).ConfigureAwait(false);
+        var marcadas = abertos.Count(a => p.Cobre(a.Tipo, a.CodigoDoProcedimento));
+        return new SaldoParaMarcar(p.Id, p.Nome, p.Sessoes - usadas.GetValueOrDefault(p.Id), marcadas, p.ValidoAte);
     }
 
     /// <summary>A cobertura de um atendimento; nulo quando nenhum pacote cobre (convênio, sem pacote, esgotado ou vencido).</summary>

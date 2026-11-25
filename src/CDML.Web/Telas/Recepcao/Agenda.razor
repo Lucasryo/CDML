@@ -119,6 +119,10 @@
                 <Aviso Tipo="sucesso" data-agendado>@fp.Confirmacao</Aviso>
                 <dl class="dados"><dt>@fp.AReceber!.Referente</dt><dd data-pacote-do-agendar><Selo Texto="@pacote" Tipo="sucesso" /></dd></dl>
                 <p class="t-12 suave">Nada a receber: a sessão sai do pacote no atendimento.</p>
+                @if (fp.AReceber!.SessoesSemHorario is >= 2 and var semHorario && Usuario.Pode(P.Agendar))
+                {
+                    <p class="t-14" data-sessoes-sem-horario>@($"O pacote tem {semHorario} sessões ainda sem horário.")</p>
+                }
             </div>
         }
         else if (_form is { AReceber: { } cob } fc)
@@ -219,7 +223,7 @@
                     <div class="grade grade--2">
                         <CampoSegmentado Rotulo="Repete" Id="ag-frequencia" Opcoes="Frequencias" Valor="@g.ACada.ToString(CultureInfo.InvariantCulture)" ValorChanged="TrocarFrequencia" />
                         <CampoTexto Rotulo="Quantas sessões" Id="ag-quantidade" Valor="@g.Quantidade" ValorChanged="v => { g.Quantidade = v; g.Previa = null; }" Numerico="true" Maximo="2"
-                                    Erro="@_rForm?.Erro("Quantidade")" Dica="@($"De 2 a {RegrasDaSerie.Maximo}.")" />
+                                    Erro="@_rForm?.Erro("Quantidade")" Dica="@(g.SaldoDoPacote is { } saldoDaSerie ? $"Até {saldoDaSerie}: as sessões do pacote ainda sem horário." : $"De 2 a {RegrasDaSerie.Maximo}.")" />
                     </div>
                     @if (g.Previa is { } previa)
                     {
@@ -262,8 +266,13 @@
         {
             @* o pé vem do recebimento embutido *@
         }
-        else if (_form is { AReceber: { Pacote: not null } })
+        else if (_form is { AReceber: { Pacote: not null } } fpr)
         {
+            @* Dono, 25/11/2026: do horário coberto pelo pacote, marcar as próximas sessões numa série (dias, horário e quantidade até o saldo). *@
+            @if (fpr.AReceber!.SessoesSemHorario is >= 2 and var saldoDoPacote && Usuario.Pode(P.Agendar))
+            {
+                <Botao OnClick="() => MarcarProximasSessoesAsync(fpr, saldoDoPacote)" data-acao="marcar-proximas-sessoes">Marcar as próximas sessões</Botao>
+            }
             <Botao Tipo="principal" OnClick="() => _form = null" data-acao="fechar-confirmacao">Concluir</Botao>
         }
         else if (_form is { AReceber: { Impedimento: { } porque } cobf })
@@ -1736,11 +1745,32 @@
         if (!encaixe && f.Hora is not null && !_livres.Any(h => RotulosDaRecepcao.Hora(h) == f.Hora)) f.Hora = null;
     }
 
+    /// <summary>
+    /// Dono, 25/11/2026: do horário coberto pelo pacote, a série das próximas sessões já vem preenchida (mesmo paciente, profissional,
+    /// tipo e horário; a semana seguinte; a quantidade é o saldo sem horário). A pessoa troca dias, horário e quantidade e confere.
+    /// </summary>
+    private async Task MarcarProximasSessoesAsync(FormularioDoAgendamento f, int saldo)
+    {
+        var proxima = f.Data!.Value.AddDays(7);
+        var novo = new FormularioDoAgendamento
+        {
+            PacienteId = f.PacienteId, Paciente = f.Paciente, Faltas = f.Faltas, ProfissionalId = f.ProfissionalId, Data = proxima, Natureza = f.Natureza,
+            TipoId = f.TipoId, Convenio = "particular", Procedimento = f.Procedimento, Observacao = f.Observacao, Serie = true,
+            Quantidade = saldo.ToString(CultureInfo.InvariantCulture), SaldoDoPacote = saldo,
+        };
+        novo.DiasDaSerie.Add(proxima.DayOfWeek);
+        _rForm = null;
+        _form = novo;
+        await LerLivresAsync();
+        if (_livres.Any(h => RotulosDaRecepcao.Hora(h) == f.Hora)) novo.Hora = f.Hora; // o mesmo horário, se estiver livre na semana seguinte
+    }
+
     private void TrocarSerie(bool serie)
     {
         if (_form is not { } f) return;
         f.Serie = serie;
         f.Previa = null;
+        if (!serie) f.SaldoDoPacote = null;
         if (serie && f.DiasDaSerie.Count == 0 && f.Data is { } d) f.DiasDaSerie.Add(d.DayOfWeek);
     }
 
@@ -1859,7 +1889,7 @@
             CodigoDoProcedimento: natureza == TipoDeAgendamento.Exame ? f.Procedimento : null, Observacao: f.Observacao, TipoDeAtendimentoId: f.TipoId);
         if (f.Serie)
         {
-            var pedido = new DadosDaSerie(dados, [.. f.DiasDaSerie], f.ACada, quantidade);
+            var pedido = new DadosDaSerie(dados, [.. f.DiasDaSerie], f.ACada, quantidade, f.SaldoDoPacote is not null);
             if (f.Previa is null)
             {
                 var previa = await Marcacao.PreverSerieAsync(pedido);
@@ -1920,6 +1950,7 @@
     {
         { Marcada: not null } => "Série marcada",
         { AReceber: not null } => "Agendado",
+        { Serie: true, SaldoDoPacote: not null } => "Marcar as próximas sessões",
         { Serie: true } => "Marcar série",
         { Encaixe: true, DoLivreSemGrade: false } => "Encaixar paciente",
         _ => "Agendar",
@@ -1929,6 +1960,7 @@
     {
         { Marcada: not null } => null,
         { AReceber: not null } => "O particular paga ao marcar ou na chegada.",
+        { Serie: true, SaldoDoPacote: not null } => "Do pacote: só as que cabem na agenda e na validade são marcadas; as outras ficam listadas.",
         { Serie: true } => "Confira as sessões antes: só as que cabem são marcadas; as outras ficam listadas.",
         { Encaixe: true, DoLivreSemGrade: true } => "Horário livre de quem ainda não tem grade: entra como encaixe.",
         { Encaixe: true } => "Fora da grade ou por cima de outro horário, marcado como encaixe.",
@@ -2379,6 +2411,9 @@
         public HashSet<DayOfWeek> DiasDaSerie { get; } = [];
         public int ACada { get; set; } = 1;
         public string? Quantidade { get; set; } = "10";
+
+        /// <summary>A série das próximas sessões do pacote: as sessões ainda sem horário (o teto da quantidade; o serviço confere de novo).</summary>
+        public int? SaldoDoPacote { get; set; }
         public IReadOnlyList<SessaoPrevista>? Previa { get; set; }
         public IReadOnlyList<SessaoPrevista>? Marcada { get; set; }
 

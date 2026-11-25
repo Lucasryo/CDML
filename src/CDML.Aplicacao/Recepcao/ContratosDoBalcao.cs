@@ -45,6 +45,9 @@ public sealed record CobrancaNoBalcao(
     /// <summary>B55: o pacote que cobre ("Pacote X · sessão 3 de 10", com "resta 1" ou "vence em dd/MM" quando acaba); a tela mostra isso no lugar do valor e não cobra.</summary>
     public string? Pacote { get; init; }
 
+    /// <summary>As sessões do pacote ainda sem horário (dono, 25/11/2026): com 2 ou mais, a confirmação oferece "Marcar as próximas sessões".</summary>
+    public int? SessoesSemHorario { get; init; }
+
     /// <summary>D073: o caixa aberto de quem recebe é de outro dia (esqueceu de fechar). A tela avisa "Caixa de 19/11 ainda aberto".</summary>
     public DateOnly? CaixaDeOutroDia { get; init; }
 }

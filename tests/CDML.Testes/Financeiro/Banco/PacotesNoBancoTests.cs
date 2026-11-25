@@ -215,4 +215,46 @@ public class PacotesNoBancoTests
         (semSaldo.Pacote, semSaldo.ValorSugerido > 0).Should().Be((null, true), "pacote esgotado: cobra normal");
         (await a.Servico<IPagamentoDoAtendimento>().FaltaReceberParaEntrarAsync(terceiro)).Should().BeGreaterThan(0m);
     }
+
+    [FatoComBanco]
+    public async Task Marcar_as_proximas_sessoes_vai_ate_o_saldo_sem_horario_e_deixa_de_fora_o_que_passa_da_validade()
+    {
+        // Dono, 25/11/2026: "Marcar as próximas sessões" do pacote, com a série que já existe e a conferência de conflito.
+        var (a, prof, paciente) = await MontarAsync();
+        await using var _a = a;
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 4 sessões", TipoDeAgendamento.Consulta, null, 4, 800m, 20))).Valor;
+        (await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo))).Sucesso.Should().BeTrue();
+        var hoje = await MarcarAsync(a, prof, paciente, 15);
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(hoje))!.SessoesSemHorario.Should().Be(3, "4 sessões, uma já tem horário hoje");
+
+        var marcacao = a.Servico<IServicoDaMarcacao>();
+        var quinta = Hoje.AddDays(7);
+        DadosDaSerie Pedido(int quantidade) => new(new DadosDoAgendamento(paciente, prof, quinta, new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null),
+            [DayOfWeek.Thursday], 1, quantidade, PeloPacote: true);
+
+        var demais = await marcacao.PreverSerieAsync(Pedido(4));
+        (demais.Sucesso, demais.Campo).Should().Be((false, "quantidade"));
+        demais.Mensagem.Should().Be("O pacote Consultas · 4 sessões tem 3 sessões sem horário: marque até 3.");
+
+        // A validade vai até 02/12: a terceira quinta (03/12) fica de fora, com o motivo.
+        var previa = await marcacao.PreverSerieAsync(Pedido(3));
+        previa.Sucesso.Should().BeTrue(previa.Mensagem);
+        previa.Valor!.Select(s => s.Cabe).Should().Equal(true, true, false);
+        previa.Valor![2].Motivo.Should().Be("Depois da validade do pacote (02/12/2026).");
+
+        var serie = await marcacao.MarcarSerieAsync(Pedido(3));
+        serie.Sucesso.Should().BeTrue(serie.Mensagem);
+        serie.Valor!.Marcadas.Should().Be(2);
+        var dados = a.Servico<CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro>();
+        (await PacoteQueCobre.ParaMarcarAsync(dados, paciente, TipoDeAgendamento.Consulta, null, Hoje, default))!.SemHorario.Should().Be(1);
+        (await marcacao.PreverSerieAsync(Pedido(2))).Mensagem.Should().Be("O pacote Consultas · 4 sessões tem 1 sessão sem horário: marque até 1.");
+
+        // Sem pacote que cubra (outro paciente): a série do pacote recusa; a série comum continua.
+        var outro = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo Sem Pacote", null, new DateOnly(1990, 1, 2),
+            RecepcaoNoBancoTests.Cpf("518237463"), SexoDoPaciente.Masculino, "(11) 90000-0003", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
+        var semPacote = await marcacao.PreverSerieAsync(Pedido(2) with { Primeira = Pedido(2).Primeira with { PacienteId = outro } });
+        (semPacote.Sucesso, semPacote.Campo).Should().Be((false, "quantidade"));
+        (await marcacao.PreverSerieAsync(Pedido(2) with { Primeira = Pedido(2).Primeira with { PacienteId = outro }, PeloPacote = false })).Sucesso.Should().BeTrue();
+    }
 }
