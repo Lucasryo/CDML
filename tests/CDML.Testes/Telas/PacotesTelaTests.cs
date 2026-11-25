@@ -69,7 +69,8 @@ public class PacotesTelaTests : ContextoDasTelas
         t.Find("[data-acao=confirmar-venda]").TextContent.Trim().Should().StartWith("Vender e receber");
         NaFila(t, () => t.Find("[data-acao=confirmar-venda]").Click());
         Esperar(t, () => t.FindAll("[data-pacote]").Count == 2);
-        t.FindAll("[data-pacote] [data-saldo]")[0].TextContent.Should().Contain("0").And.Contain("de 4");
+        // Na prévia o relógio é fixo: a venda nova e a semeada têm a mesma hora, então cada pacote é achado pelo nome, não pela ordem.
+        Saldo(t, "Retornos").Should().Contain("0").And.Contain("de 4");
 
         NaFila(t, () => t.Find("[data-acao=devolver]").Click());
         Esperar(t, () => t.FindAll("#d-motivo").Count == 1);
@@ -78,8 +79,11 @@ public class PacotesTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#d-motivo").Input("Atendimento lançado por engano"));
         NaFila(t, () => t.Find("[data-acao=confirmar-devolver]").Click());
         Esperar(t, () => t.FindAll("[data-sessao]").Any(s => s.TextContent.Contains("devolvida: Atendimento lançado por engano", StringComparison.Ordinal)));
-        t.FindAll("[data-pacote] [data-saldo]")[1].TextContent.Should().Contain("3").And.Contain("de 10");
+        Saldo(t, "Fisioterapia").Should().Contain("3").And.Contain("de 10");
     }
+
+    private static string Saldo(IRenderedComponent<Pacotes> t, string nome) =>
+        t.FindAll("[data-pacote]").First(p => p.TextContent.Contains(nome, StringComparison.Ordinal)).QuerySelector("[data-saldo]")!.TextContent;
 
     /// <summary>Quem entra com o perfil Financeiro de partida (sem Recepção.Ver).</summary>
     private sealed class PerfilFinanceiro : CDML.Aplicacao.Portas.IUsuarioAtual

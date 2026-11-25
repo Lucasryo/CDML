@@ -63,6 +63,10 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.Find("[data-receber-na-chegada] [data-pe-do-receber]").TextContent.Should().Contain("e registrar chegada").And.Contain("Só registrar a chegada");
         t.FindAll("[data-acao=chegada]").Should().BeEmpty();
         t.FindAll("[data-acao=receber]").Where(b => b.Closest("[data-receber-na-chegada]") is null).Should().BeEmpty("o recebimento já está no pop-out");
+        // Pacotes (dono, 25/11/2026): quem chega sem pacote pode comprar ali mesmo; o pop-out de venda abre com o paciente.
+        NaFila(t, () => t.Find("[data-acao=vender-pacote-na-chegada]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=confirmar-venda]").Count == 1);
+        t.Find("[data-acao=confirmar-venda]").TextContent.Should().NotBeNullOrWhiteSpace("o botão diz o que falta ou o que vai acontecer");
         NaFila(t, () => t.Find("[data-acao=por-convenio]").Click());
         Esperar(t, () => t.FindAll("#ch-convenio").Count == 1);
     }

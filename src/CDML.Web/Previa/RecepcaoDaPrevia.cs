@@ -254,6 +254,7 @@ public sealed partial class RecepcaoDaPrevia
                 SemearAniversarios(_dados, relogio.Hoje, relogio.Agora);
                 RecibosDaPrevia.Semear(_dados, relogio.Hoje);
                 EstoqueDaPrevia.Semear(_dados, relogio.Hoje, relogio.Agora);
+                SemearPacotes(_dados, relogio, _calendario);
                 _dados.Por(ConfiguracaoDaNfse.Definir(null, "4.01", "040101", 2m, "Serviço médico: {atendimento}", new Autor(null, "Joana Exemplo"), relogio.Agora));
                 _pacientesDaSemente = _dados.Ler<CDML.Dominio.Recepcao.Paciente>().Select(p => p.Id).ToHashSet();
             }

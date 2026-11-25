@@ -188,6 +188,52 @@ public class ContaPrevistaNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Pacote_sem_medico_no_sistema_a_sessao_sai_na_chegada_uma_vez_e_falta_ou_cancelamento_nao_gastam()
+    {
+        // Dono, 25/11/2026: a clínica vende 10 sessões e desconta uma a cada vinda. Aqui a profissional não usa o sistema (a agenda
+        // não tem usuário): ninguém finaliza, a sessão sai na chegada. O "atendido" da recepção não baixa outra.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 3 sessões", TipoDeAgendamento.Consulta, null, 3, 600m, 90))).Valor;
+        (await pacotes.VenderAsync(new VendaDePacote(c.Paciente, catalogo))).Sucesso.Should().BeTrue();
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+        a.Relogio.Hoje = Hoje.AddDays(-1);
+        var veio = await MarcarAsync(c, Hoje, 8);
+        var faltou = await MarcarAsync(c, Hoje, 9);
+        a.Relogio.Hoje = Hoje;
+        var futuro = await MarcarAsync(c, Hoje.AddDays(6), 9);
+        Task<int> UsadasAsync() => a.Banco().Set<ConsumoDePacote>().CountAsync(x => x.DevolvidoEm == null);
+
+        var atendimento = a.Servico<IServicoDoAtendimento>();
+        (await atendimento.RegistrarChegadaAsync(veio, new ConferenciaDaChegada(null, null, null))).Sucesso.Should().BeTrue();
+        (await UsadasAsync()).Should().Be(1, "sem médico no sistema, a sessão sai na chegada");
+        var atendido = await atendimento.MarcarAtendidoAsync(veio);
+        atendido.Sucesso.Should().BeTrue(atendido.Mensagem);
+        (await UsadasAsync()).Should().Be(1, "o atendido não baixa a mesma vinda de novo");
+        (await atendimento.RegistrarFaltaAsync(faltou)).Sucesso.Should().BeTrue();
+        (await UsadasAsync()).Should().Be(1, "falta não gasta sessão");
+
+        // Uma sessão que já saiu (pela porta do consultório) volta ao pacote se o horário for cancelado, com o motivo e a trilha.
+        (await a.Servico<CDML.Aplicacao.Financeiro.Particular.IConsumoDePacote>().ConsumirPorAtendimentoAsync(futuro)).Valor.Should().NotBeNull();
+        (await UsadasAsync()).Should().Be(2);
+        (await a.Servico<IServicoDaAgenda>().CancelarAsync(futuro, "Paciente viajou")).Sucesso.Should().BeTrue();
+        (await UsadasAsync()).Should().Be(1, "cancelamento devolve a sessão");
+        (await a.Banco().Set<ConsumoDePacote>().SingleAsync(x => x.AgendamentoId == futuro)).MotivoDaDevolucao
+            .Should().Be(CDML.Aplicacao.Financeiro.Particular.SessaoNoAtendimento.MotivoDoCancelamento);
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "pacote.sessao.consumida")).Should().Be(2);
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "pacote.sessao.devolvida")).Should().Be(1);
+
+        // Aviso: das 3 sessões, 1 usada; restam 2 (o padrão avisa com 2): a recepção vê no sino e na ficha.
+        var acabando = await pacotes.AcabandoAsync();
+        acabando.Should().ContainSingle().Which.Frase.Should().Be("Pacote de Paciente Exemplo Prevista: restam 2 sessões");
+        (await pacotes.DoPacienteAsync(c.Paciente)).Single().Should().Match<PacoteDoPacienteNaTela>(p => p.Acabando && !p.Vencendo && p.Saldo == "1 de 3");
+        var linha = (await a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == veio);
+        linha.Pacote.Should().Be("Pacote Consultas · 3 sessões · sessão 1 de 3 · restam 2");
+    }
+
+    [FatoComBanco]
     public async Task Pacote_que_cobre_nao_gera_conta()
     {
         var c = await CenarioAsync();

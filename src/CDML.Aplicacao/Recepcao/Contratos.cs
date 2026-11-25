@@ -227,10 +227,13 @@ public sealed record AgendamentoNaTela(
     public bool AReceber => Particular && !Pago && Pacote is null && Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou);
 
     /// <summary>
-    /// B55: o pacote ativo que cobre este atendimento ("Pacote X · N sessões restantes"), da regra única PacoteQueCobre. Com pacote,
+    /// B55: o pacote ativo que cobre este atendimento ("Pacote X · sessão 3 de 10", com "resta 1" ou "vence em dd/MM" quando acaba), da regra única PacoteQueCobre. Com pacote,
     /// não se cobra ao marcar nem na chegada: a sessão baixa no atendimento.
     /// </summary>
     public string? Pacote { get; init; }
+
+    /// <summary>O pacote que cobre está acabando (restam poucas sessões) ou vencendo em até 7 dias: o selo vem em atenção.</summary>
+    public bool PacoteAcabando { get; init; }
 
     /// <summary>O recebimento do balcão (vivo) deste atendimento: o que "Cancelar e estornar o pagamento" devolve.</summary>
     public Guid? RecebimentoId { get; init; }

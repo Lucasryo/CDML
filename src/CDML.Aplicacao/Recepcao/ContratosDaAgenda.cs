@@ -89,7 +89,9 @@ public sealed record HorarioSugerido(Guid ProfissionalId, string Profissional, s
 /// O pedido de série: o agendamento da primeira sessão (paciente, profissional, data, hora, tipo, convênio) e a repetição
 /// (dias da semana, toda semana ou a cada duas, quantas sessões).
 /// </summary>
-public sealed record DadosDaSerie(DadosDoAgendamento Primeira, IReadOnlyList<DayOfWeek> Dias, int ACadaSemanas, int Quantidade);
+/// <param name="PeloPacote">"Marcar as próximas sessões" do pacote (dono, 25/11/2026): a quantidade vai até as sessões do pacote ainda
+/// sem horário, e a sessão depois da validade fica de fora.</param>
+public sealed record DadosDaSerie(DadosDoAgendamento Primeira, IReadOnlyList<DayOfWeek> Dias, int ACadaSemanas, int Quantidade, bool PeloPacote = false);
 
 /// <summary>Uma sessão da série na prévia: cabe ou não, e por quê (a frase da regra da agenda).</summary>
 public sealed record SessaoPrevista(int Numero, DateOnly Data, TimeOnly Inicio, bool Cabe, string? Motivo);

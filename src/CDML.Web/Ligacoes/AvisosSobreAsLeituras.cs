@@ -31,7 +31,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     IMesaNaTela? mesa = null,
     IRecadosInternosNaTela? recadosInternos = null,
     CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null,
-    CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? pedidos = null) : IAvisosDaCentral
+    CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? pedidos = null,
+    CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes? pacotes = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -120,6 +121,27 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "a recepção"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // Pacote acabando ou vencendo (dono, 25/11/2026): "Pacote de Fulano: resta 1 sessão", para a recepção oferecer a renovação.
+        if (pacotes is not null && usuario.Pode(PermissoesDaRecepcao.Ver))
+        {
+            try
+            {
+                var acabando = await pacotes.AcabandoAsync(ct);
+                const int Detalhados = 5;
+                itens.AddRange(acabando.Take(Detalhados).Select(x => new AvisoDaCentral($"pacote:acabando:{x.PacoteId:N}:{x.Restantes}", "atencao", x.Frase,
+                    $"{x.Nome} · ofereça a renovação na próxima vinda", $"recepcao/pacientes?paciente={x.PacienteId}", 1)));
+                if (acabando.Count > Detalhados)
+                {
+                    var resto = acabando.Count - Detalhados;
+                    itens.Add(new AvisoDaCentral("pacote:acabando:outros", "atencao", $"Mais {resto} {(resto == 1 ? "pacote acabando" : "pacotes acabando")}",
+                        "Veja em Particular › Pacotes", "pacotes", resto));
+                }
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "os pacotes"); incompleto = true; }
 #pragma warning restore CA1031
         }
 

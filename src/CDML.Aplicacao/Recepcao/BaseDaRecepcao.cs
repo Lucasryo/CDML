@@ -75,8 +75,24 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
     /// este horário: cancelar ou remarcar na agenda responde ao pedido, e o selo "Pediu para…" sai do horário. Quem chama salva.
     /// </summary>
     /// <summary>A conta a receber do atendimento acompanha o agendamento (ContaDoAgendamento): chame antes do salvar do ato.</summary>
-    protected Task AlinharContaDoAtendimentoAsync(Agendamento a, CancellationToken ct) =>
-        ContaDoAgendamento.AlinharAsync(Dados, a, Autor, Agora, Hoje, (acao, entidade, id, resumo, motivo) => Auditar(acao, entidade, id, resumo, motivo), ct);
+    protected async Task AlinharContaDoAtendimentoAsync(Agendamento a, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await ContaDoAgendamento.AlinharAsync(Dados, a, Autor, Agora, Hoje, Trilha, ct).ConfigureAwait(false);
+        // Pacote (dono, 25/11/2026): falta e cancelamento não gastam sessão; se alguma já saiu (chegada sem médico no sistema), volta.
+        if (a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)
+        {
+            await CDML.Aplicacao.Financeiro.Particular.SessaoNoAtendimento.DevolverSemSalvarAsync(Dados, a.Id,
+                a.Situacao == SituacaoDoAgendamento.Faltou ? CDML.Aplicacao.Financeiro.Particular.SessaoNoAtendimento.MotivoDaFalta
+                    : CDML.Aplicacao.Financeiro.Particular.SessaoNoAtendimento.MotivoDoCancelamento, Autor, Agora, Trilha, ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A sessão do pacote sai no atendimento (a regra única SessaoNoAtendimento), no mesmo salvamento do ato.</summary>
+    protected Task BaixarSessaoDoPacoteAsync(Agendamento a, CancellationToken ct) =>
+        CDML.Aplicacao.Financeiro.Particular.SessaoNoAtendimento.BaixarSemSalvarAsync(Dados, a, Hoje, Autor, Agora, Trilha, ct);
+
+    private void Trilha(string acao, string entidade, Guid? id, string resumo, string? motivo) => Auditar(acao, entidade, id, resumo, motivo);
 
     protected async Task FecharPedidosDoHorarioAsync(Agendamento a, DesfechoDoPedido desfecho, CancellationToken ct)
     {
@@ -195,6 +211,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                     a.ChamadoEm, a.SalaId is { } sala ? salas.GetValueOrDefault(sala) : null, a.Chamadas, a.SaiuEm, pagos.Contains(a.Id), comExtra.Contains(a.Id))
                 {
                     Pacote = pacotes.GetValueOrDefault(a.Id)?.Frase,
+                    PacoteAcabando = pacotes.GetValueOrDefault(a.Id) is { } cobertura && (cobertura.Acabando || cobertura.Vencendo),
                     FormaPaga = formas.GetValueOrDefault(a.Id),
                     RecebimentoId = recebimentos.Where(r => r.AgendamentoId == a.Id).OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id).FirstOrDefault(),
                     ValorAReceber = saldos.TryGetValue(a.Id, out var saldo) && saldo > 0m ? saldo : null,

@@ -164,6 +164,9 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         {
             Itens = await ItensAsync(a, preco, titulo, ct).ConfigureAwait(false),
             Pacote = (await CoberturaAsync(a.Id, ct).ConfigureAwait(false))?.Frase,
+            SessoesSemHorario = a.ConvenioId is null
+                ? (await CDML.Aplicacao.Financeiro.Particular.PacoteQueCobre.ParaMarcarAsync(Dados, a.PacienteId, a.Tipo, a.CodigoDoProcedimento, Hoje, ct).ConfigureAwait(false))?.SemHorario
+                : null,
             CaixaDeOutroDia = sessao is { } s && s.DataDeAbertura < Hoje ? s.DataDeAbertura : null,
         };
     }

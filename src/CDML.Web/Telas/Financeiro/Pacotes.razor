@@ -68,27 +68,7 @@
                 <div class="grade grade--2">
                     @foreach (var p in lista)
                     {
-                        <article class="cartao pilha g-8" data-pacote="@p.Id">
-                            <div class="linha g-8 entre">
-                                <h3 class="forte">@p.Nome</h3>
-                                <Selo Texto="@NomeDa(p.Situacao)" Tipo="@TomDa(p.Situacao)" data-situacao="@p.Situacao" />
-                            </div>
-                            <p class="num" data-saldo><span class="valor-grande">@p.Usadas</span><span class="suave"> de @p.Sessoes</span> <span class="t-14 suave">sessões usadas</span></p>
-                            <Medidor Percentual="@(p.Sessoes == 0 ? 0 : p.Usadas * 100 / p.Sessoes)" Tipo="@(p.Situacao == SituacaoDoPacote.Ativo ? "entrada" : "")" Rotulo="@($"{p.Usadas} de {p.Sessoes} sessões usadas")" />
-                            <p class="t-12 suave">Vale até @Formato.Data(p.ValidoAte) · @Formato.Dinheiro(p.Preco)@if (p.SaldoAPagar > 0) {<span data-a-pagar> · falta pagar @Formato.Dinheiro(p.SaldoAPagar)</span>}</p>
-                            @if (p.Historico.Count > 0)
-                            {
-                                <ul class="lista-curta" data-sessoes>
-                                    @foreach (var s in p.Historico.OrderByDescending(x => x.Dia).Take(5))
-                                    {
-                                        <li class="lista-curta__linha" data-sessao="@s.ConsumoId">
-                                            <span class="lista-curta__texto"><span class="num">@Formato.Data(s.Dia)</span>@if (s.Devolvida) {<span class="t-12 suave"> · devolvida: @s.Motivo</span>}</span>
-                                            @if (!s.Devolvida && PodeDevolver) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirDevolucao(s)" data-acao="devolver">Devolver</Botao>}
-                                        </li>
-                                    }
-                                </ul>
-                            }
-                        </article>
+                        @if (PodeDevolver) {<CartaoDoPacote P="p" OnDevolver="AbrirDevolucao" />} else {<CartaoDoPacote P="p" />}
                     }
                 </div>
                 break;
@@ -142,40 +122,11 @@
     }
 </section>
 
-@* Vender e receber no mesmo pop-out grande (achado nº 4 do UX): o particular paga na hora, sem trocar de tela nem buscar o
-   paciente de novo. "Receber agora" leva a primeira parcela pelas regras do balcão (dinheiro no seu caixa; PIX e cartão nas
-   contas do financeiro), no mesmo ato da venda. *@
-<Flutuante Aberto="_vendendo" OnFechar="() => _vendendo = false" Id="vender" Tipo="modal modal--acao modal--detalhe" Titulo="Vender pacote" Subtitulo="@_paciente?.Nome">
-    <Miniatura><Icone Nome="lote" /></Miniatura>
-    <ChildContent>
-        @if (_rVenda is { Ok: false, Erros.Count: 0 } rv) {<Aviso Tipo="erro">@rv.Mensagem</Aviso>}
-        <div class="grade grade--2">
-            <CampoEscolha Rotulo="Pacote" Id="v-pacote" Opcoes="EscolhasDoCatalogo" Valor="@_vPacote" ValorChanged="v => _vPacote = v" Erro="@_rVenda?.Erro("pacote")"
-                          Escolha="Escolha o pacote" Procurar="Nome do pacote" Vazio="O catálogo está vazio" MostrarApoioNoCampo="true" />
-            <CampoEscolha Rotulo="Parcelas" Id="v-parcelas" Opcoes="EscolhasDeParcelas" Valor="@_vParcelas" ValorChanged="EscolherParcelas" Erro="@_rVenda?.Erro("parcelas")" Escolha="À vista" />
-        </div>
-        @if (Escolhido is { } e)
-        {
-            <dl class="dados" data-resumo-da-venda>
-                <dt>Total</dt><dd class="num forte">@Formato.Dinheiro(e.Preco)</dd>
-                <dt>@(Parcelas == 1 ? "À vista" : $"{Parcelas} parcelas")</dt><dd class="num">@ResumoDasParcelas(e.Preco, Parcelas)</dd>
-                <dt>Sessões</dt><dd class="num">@e.Sessoes, válidas por @Formato.Quantos(e.ValidadeEmDias, "dia", "dias")</dd>
-            </dl>
-            <CampoSegmentado Rotulo="Receber agora?" Id="v-receber" Opcoes="SimOuNao" Valor="@_vReceber" ValorChanged="EscolherReceber"
-                             Dica="@(ReceberAgora ? $"Entra agora {(Parcelas == 1 ? "o total" : "a 1ª parcela")}: {Formato.Dinheiro(PrimeiraParcela(e.Preco))}." : "A conta a receber nasce junto; o pagamento fica para o balcão ou Contas a receber.")" />
-            @if (ReceberAgora)
-            {
-                <CampoSegmentado Rotulo="Forma" Id="v-forma" Opcoes="FormasDoBalcao" Valor="@_vForma" ValorChanged="v => _vForma = v" Erro="@(_rVenda?.Erro("forma") ?? _rVenda?.Erro("dinheiro") ?? _rVenda?.Erro("pix") ?? _rVenda?.Erro("debito") ?? _rVenda?.Erro("credito"))" />
-                @if (_vForma == nameof(FormaNoBalcao.Pix))
-                {
-                    <label class="marca" data-pix-conferido><input type="checkbox" id="v-pix-conferido" checked="@_vPixConferido" @onchange="e => _vPixConferido = e.Value is true" />O PIX apareceu como pago (no celular do paciente ou no aplicativo do banco)</label>
-                    @if (_rVenda?.Erro("pixConferido") is { } ep) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@ep</span></p>}
-                }
-            }
-        }
-    </ChildContent>
-    <Rodape><Botao OnClick="() => _vendendo = false">Cancelar</Botao><Botao Tipo="principal" OnClick="VenderAsync" RotuloAoGravar="Vendendo…" Desabilitado="@(MotivoParaNaoVender is not null)" Dica="@MotivoParaNaoVender" data-acao="confirmar-venda">@TextoDaVenda</Botao></Rodape>
-</Flutuante>
+@* Vender: o componente único (o mesmo da chegada da Recepção do dia). *@
+@if (_paciente is { } pv)
+{
+    <VenderPacote Aberto="_vendendo" PacienteId="pv.PacienteId" Paciente="@pv.Nome" OnFechar="() => _vendendo = false" OnVendido="VendidoAsync" />
+}
 
 <Flutuante Aberto="_devolvendo is not null" OnFechar="() => _devolvendo = null" Id="devolver" Tipo="modal modal--dialogo" Titulo="Devolver sessão" Subtitulo="@(_devolvendo is { } d ? $"Sessão de {Formato.Data(d.Dia)}" : null)">
     <ChildContent>
@@ -206,9 +157,6 @@
     private PacienteNaLista? _paciente;
 
     private bool _vendendo;
-    private string? _vPacote, _vParcelas = "1";
-    private Guid _chave = Guid.NewGuid();
-    private ResultadoDaAcao? _rVenda;
 
     private SessaoDoPacote? _devolvendo;
     private string? _motivo;
@@ -226,8 +174,6 @@
     /// <summary>Devolver sessão é só do Financeiro (decisão do dono, 19/11): a recepção não vê o botão.</summary>
     private bool PodeDevolver => Usuario.Pode(F.Lancar);
     private bool PodeCatalogo => Usuario.Pode(T.ConfigurarTabelaDoParticular);
-    private int Parcelas => int.TryParse(_vParcelas, out var n) ? n : 1;
-    private PacoteNoCatalogo? Escolhido => _catalogo.Dado?.FirstOrDefault(c => c.Id.ToString() == _vPacote);
 
     private static readonly IReadOnlyList<Opcao> TiposDeAtendimento = Enum.GetValues<TipoDeAgendamento>().Select(t => new Opcao(t.ToString(), Agendamento.Rotulo(t))).ToList();
 
@@ -288,40 +234,10 @@
         catch (InvalidOperationException) { }
     }
 
-    private void AbrirVenda() { _pedirPaciente = false; _vendendo = true; _vPacote = null; _vParcelas = "1"; _vReceber = "sim"; _vForma = null; _vPixConferido = false; _rVenda = null; _chave = Guid.NewGuid(); }
+    private void AbrirVenda() { _pedirPaciente = false; _vendendo = true; }
 
-    private string _vReceber = "sim";
-    private void EscolherParcelas(string? v) => _vParcelas = v ?? "1";
-    private void EscolherReceber(string? v) => _vReceber = v ?? "sim";
-    private string? _vForma;
-    private bool _vPixConferido;
-    private bool ReceberAgora => _vReceber == "sim";
-    private static readonly IReadOnlyList<Opcao> SimOuNao = [new("sim", "Sim"), new("nao", "Não, depois")];
-    private static readonly IReadOnlyList<Opcao> FormasDoBalcao = [new(nameof(FormaNoBalcao.Pix), "PIX"), new(nameof(FormaNoBalcao.CartaoDeDebito), "Débito"),
-        new(nameof(FormaNoBalcao.CartaoDeCredito), "Crédito"), new(nameof(FormaNoBalcao.Dinheiro), "Dinheiro")];
-    private IReadOnlyList<OpcaoDeEscolha> EscolhasDoCatalogo => (_catalogo.Dado ?? []).Select(c => new OpcaoDeEscolha(c.Id.ToString(), c.Nome, $"{Formato.Dinheiro(c.Preco)} · {c.Sessoes} sessões")).ToList();
-    private static readonly IReadOnlyList<OpcaoDeEscolha> EscolhasDeParcelas = Enumerable.Range(1, 12).Select(n => new OpcaoDeEscolha(n.ToString(Formato.PtBr), n == 1 ? "À vista" : $"{n} vezes")).ToList();
-    private decimal PrimeiraParcela(decimal preco) => CDML.Dominio.Financeiro.Dinheiro.Dividir(preco, Parcelas)[0];
-
-    /// <summary>O botão diz o que vai acontecer; desligado, diz o que falta (o botão mudo é defeito conhecido).</summary>
-    // Teste de uso, 24/11/2026 (R3): com PIX, o botão diz que falta a confirmação, em vez de recusar só depois do clique.
-    private string? MotivoParaNaoVender => Escolhido is null ? "Escolha o pacote" : ReceberAgora && _vForma is null ? "Escolha a forma do pagamento"
-        : ReceberAgora && _vForma == nameof(FormaNoBalcao.Pix) && !_vPixConferido ? "Marque que o PIX apareceu como pago" : null;
-    private string TextoDaVenda => MotivoParaNaoVender ?? (ReceberAgora ? $"Vender e receber {Formato.Dinheiro(PrimeiraParcela(Escolhido!.Preco))}" : "Vender");
-
-    private async Task VenderAsync()
+    private async Task VendidoAsync()
     {
-        if (_paciente is not { } p) return;
-        if (!Guid.TryParse(_vPacote, out var cat))
-        {
-            _rVenda = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["pacote"] = "Escolha o pacote." });
-            return;
-        }
-
-        var recebimento = ReceberAgora && Enum.TryParse<FormaNoBalcao>(_vForma, out var forma) ? new RecebimentoNaVenda(forma, _vPixConferido) : null;
-        _rVenda = await Servico.VenderAsync(new VendaDePacote(p.PacienteId, cat, Parcelas, null, _chave, recebimento));
-        if (!_rVenda.Ok) return;
-        Notificacoes.Sucesso(_rVenda.Mensagem);
         _vendendo = false;
         await CarregarDoPacienteAsync();
     }
@@ -358,25 +274,4 @@
         await CarregarCatalogoAsync();
     }
 
-    /// <summary>As parcelas como o motor divide (Dinheiro.Dividir: o centavo que sobra vai para a primeira).</summary>
-    private static string ResumoDasParcelas(decimal total, int n)
-    {
-        var v = Dinheiro.Dividir(total, n);
-        return n == 1 ? Formato.Dinheiro(total) : v[0] == v[^1] ? $"{n} × {Formato.Dinheiro(v[0])}" : $"{Formato.Dinheiro(v[0])} + {n - 1} × {Formato.Dinheiro(v[^1])}";
-    }
-
-    private static string NomeDa(SituacaoDoPacote s) => s switch
-    {
-        SituacaoDoPacote.Ativo => "Em uso",
-        SituacaoDoPacote.Esgotado => "Sessões usadas",
-        SituacaoDoPacote.Vencido => "Vencido",
-        _ => "Cancelado",
-    };
-
-    private static string TomDa(SituacaoDoPacote s) => s switch
-    {
-        SituacaoDoPacote.Ativo => "sucesso",
-        SituacaoDoPacote.Vencido => "atencao",
-        _ => "",
-    };
 }
