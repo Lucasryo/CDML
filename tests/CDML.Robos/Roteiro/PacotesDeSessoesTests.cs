@@ -191,7 +191,7 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await janela.Locator("#cp-motivo").FillAsync("Paciente mudou de cidade");
         await janela.Locator("[data-acao=confirmar-cancelamento-do-pacote]").ClickAsync();
         await Expect(janela).ToBeHiddenAsync(new() { Timeout = 15_000 });
-        await Expect(cartao.Locator("[data-situacao]")).ToHaveTextAsync("Cancelado", new() { Timeout = 15_000 });
+        await Expect(cartao.Locator("[data-situacao]:not([data-anima-fantasma])")).ToHaveTextAsync("Cancelado", new() { Timeout = 15_000 });
         await Expect(cartao.Locator("[data-devolvido]")).ToContainTextAsync("630,00");
 
         s.Passo("o comprovante da devolução");
