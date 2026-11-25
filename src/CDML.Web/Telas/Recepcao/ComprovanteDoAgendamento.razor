@@ -48,7 +48,7 @@ else
             <dt>Dia</dt><dd data-dia-do-comprovante>@c.Data.ToString("dddd, dd/MM/yyyy", PtBr)</dd>
             <dt>Hora</dt><dd class="num" data-hora-do-comprovante>@RotulosDaRecepcao.Hora(c.Inicio)</dd>
             <dt>Profissional</dt><dd>@c.Profissional@if (c.Especialidade is { } e) {<span class="suave"> · @e</span>}</dd>
-            <dt>Endereço</dt><dd>@(c.Endereco ?? "Endereço não configurado: a gerência cadastra em Cadastros › Integrações › Dados da clínica.")</dd>
+            <dt>Endereço</dt><dd>@(c.Endereco ?? "Endereço não configurado: a gerência cadastra em Configuração › Integrações › Dados da clínica.")</dd>
         </dl>
         <p class="declaracao__texto">Se não puder vir, avise a recepção para remarcar.</p>
         <footer class="declaracao__rodape pilha g-4">

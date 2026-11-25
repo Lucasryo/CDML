@@ -175,8 +175,8 @@
 
     private GrupoDoMenu? Ajuda => _grupos.FirstOrDefault(g => g.Titulo == MenuDoSistema.Ajuda);
 
-    /// <summary>A função da tela aberta (pelo endereço: o item da pessoa pode ter o Href trocado pelo endereço que ela abre).</summary>
-    private bool EhAtual(ItemDoMenu item) => _atual is { } a && a.Rotulo == item.Rotulo && a.Enderecos.Contains(item.Href);
+    /// <summary>A função da tela aberta (o item vem da mesma lista da pessoa que a moldura desenha).</summary>
+    private bool EhAtual(ItemDoMenu item) => _atual is { } a && a.Href == item.Href;
 
     private async Task AbrirGaveta()
     {
@@ -234,7 +234,7 @@
         _atual = atual;
         if (_atual is { } aberta)
         {
-            _recentes.RemoveAll(r => r.Rotulo == aberta.Rotulo);
+            _recentes.RemoveAll(r => r.Href == aberta.Href);
             _recentes.Insert(0, aberta);
             if (_recentes.Count > QuantosRecentes + 1) _recentes.RemoveAt(_recentes.Count - 1);
         }
@@ -242,13 +242,13 @@
     }
 
     /// <summary>
-    /// O item da pessoa para um endereço: o mesmo que MenuDoSistema.Do acha, mas entre os itens que ela vê (o item dela pode ter
-    /// o Href trocado, como o Caixa do Financeiro, que abre /caixa).
+    /// O item da pessoa para um endereço: o mesmo que MenuDoSistema.Do acha, mas entre os itens que ela vê, pelo endereço (o item
+    /// dela pode ter o Href trocado, como o Caixa do Financeiro, que abre /caixa, ou o rótulo, como Recados com o chat ligado).
     /// </summary>
     private ItemDoMenu? Daqui(string caminho)
     {
         if (MenuDoSistema.Do(caminho) is not { } doMenu) return null;
-        return _grupos.SelectMany(g => g.Itens).FirstOrDefault(i => i.Rotulo == doMenu.Rotulo && doMenu.Enderecos.Contains(i.Href));
+        return _grupos.SelectMany(g => g.Itens).FirstOrDefault(i => doMenu.Enderecos.Contains(i.Href));
     }
 
     private async Task LerContagensAsync()

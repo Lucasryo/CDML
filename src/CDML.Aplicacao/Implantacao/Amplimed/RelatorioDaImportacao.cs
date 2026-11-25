@@ -108,7 +108,7 @@ public sealed class RelatorioDaImportacao
             sb.AppendLine();
             sb.AppendLine("## Profissionais a completar em Cadastros");
             sb.AppendLine();
-            sb.AppendLine("Entraram DESATIVADOS, com \"A INFORMAR\" no conselho, no número, na UF ou no CBO. Complete e ative em Cadastros > Profissionais.");
+            sb.AppendLine("Entraram DESATIVADOS, com \"A INFORMAR\" no conselho, no número, na UF ou no CBO. Complete e ative em Configuração > Profissionais da clínica.");
             sb.AppendLine();
             foreach (var p in ProfissionaisACompletar)
             {
