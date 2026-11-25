@@ -239,6 +239,15 @@
                         }
                         <MarcasDePrioridade Id="ch-prioridade" @bind-Valor="_prioridade" Nascimento="_chegada?.DataDeNascimento" Erro="@_r?.Erro("Prioridade")" />
                     </div>
+                    @if (ReceberNaChegada(a) && PodeVenderPacote)
+                    {
+                        @* Pacotes (dono, 25/11/2026): a clínica vende o pacote no check-in da primeira sessão. Vendido, o pacote cobre esta
+                           vinda: a chegada não cobra e a sessão sai pela regra de sempre. *@
+                        <p class="linha linha--quebra g-8 t-12 suave" data-vender-na-chegada>
+                            <span>Vai fazer um pacote de sessões?</span>
+                            <Botao Tipo="texto" Compacto="true" Icone="lote" OnClick="() => _vendendoPacote = a" data-acao="vender-pacote-na-chegada">Vender pacote</Botao>
+                        </p>
+                    }
                     @if (ReceberNaChegada(a))
                     {
                         @* Rodada v13 (dono): o particular paga ao marcar ou na chegada. A conferência em cima, o recebimento embaixo, no mesmo
@@ -377,11 +386,28 @@
 }
 
 <ReceberNoBalcao AgendamentoId="@_recebendo?.AgendamentoId" Paciente="@_recebendo?.Paciente" OnFechar="() => _recebendo = null" OnRecebido="CarregarAsync" />
+@if (_vendendoPacote is { } vp)
+{
+    <CDML.Web.Telas.Financeiro.VenderPacote Aberto="true" PacienteId="vp.PacienteId" Paciente="@vp.Paciente" Tipo="vp.Tipo"
+                                           OnFechar="() => _vendendoPacote = null" OnVendido="() => PacoteVendidoAsync(vp)" />
+}
 
 
 @code {
     private const string Particular = "particular";
     private AgendamentoNaTela? _recebendo;
+    private AgendamentoNaTela? _vendendoPacote;
+
+    /// <summary>Vende pacote na chegada quem recebe no balcão (a mesma permissão do "Vender pacote" do Particular).</summary>
+    private bool PodeVenderPacote => Usuario.Pode(P.ReceberNoBalcao);
+
+    /// <summary>Vendido na chegada: relê a fila; o pacote agora cobre esta vinda ("Pacote X · sessão 1 de 10") e a chegada não cobra.</summary>
+    private async Task PacoteVendidoAsync(AgendamentoNaTela a)
+    {
+        _vendendoPacote = null;
+        await CarregarAsync();
+        if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } novo) await SelecionarAsync(novo);
+    }
 
     /// <summary>O agendamento a abrir no painel (vindo da agenda ou da "Minha agenda").</summary>
     [SupplyParameterFromQuery(Name = "ag")] public Guid? Ag { get; set; }
