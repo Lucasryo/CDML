@@ -743,7 +743,25 @@ public sealed class ConfiguracaoDoBalcao
 
     public string? AlteradaPorNome { get; private set; }
 
+    /// <summary>Avisar do pacote quando restarem estas sessões ou menos (dono, 25/11/2026); nulo: o padrão (2).</summary>
+    public int? AvisoDoPacoteComSessoes { get; private set; }
+
+    public int AvisoDoPacote => AvisoDoPacoteComSessoes ?? Dominio.Financeiro.PacoteDoPaciente.AvisoPadraoComSessoes;
+
     public static ConfiguracaoDoBalcao Padrao() => new() { Id = IdUnico };
+
+    public void DefinirAvisoDoPacote(int? sessoes, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (sessoes is < 0 or > 20)
+        {
+            throw new Dominio.Financeiro.RegraVioladaException("Avise com 0 a 20 sessões restantes (em branco: 2).", "avisoDoPacote");
+        }
+
+        AvisoDoPacoteComSessoes = sessoes;
+        AlteradaEm = agora;
+        AlteradaPorNome = autor.Nome;
+    }
 
     public void Definir(Guid? contaDoPix, Guid? contaDosCartoes, Guid? categoriaDaReceita, Autor autor, DateTimeOffset agora)
     {

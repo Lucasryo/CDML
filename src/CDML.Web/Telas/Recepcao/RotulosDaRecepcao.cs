@@ -53,7 +53,7 @@ public static class RotulosDaRecepcao
         !a.Particular || a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou ? null
         : a.ExtraAReceber ? ("Extra a receber", "atencao")
         : a.Pago ? (a.FormaPaga is { Length: > 0 } forma ? $"Pago · {char.ToUpperInvariant(forma[0])}{forma[1..]}" : "Pago", "sucesso")
-        : a.Pacote is { } pacote ? (pacote, "sucesso")   // B55: coberto por pacote ativo, nada a receber
+        : a.Pacote is { } pacote ? (pacote, a.PacoteAcabando ? "atencao" : "sucesso")   // B55: coberto por pacote; acabando ou vencendo, em atenção (dono, 25/11)
         : a.Aberto ? (a.ValorAReceber is { } v ? $"A receber {Formato.Dinheiro(v)}" : "A receber", "")
         : a.SaiuEm is not null ? (a.ValorAReceber is { } s ? $"Saiu sem pagar {Formato.Dinheiro(s)}" : "Saiu sem pagar", "erro")
         : (a.ValorAReceber is { } c ? $"Cobrar {Formato.Dinheiro(c)}" : "Cobrar", "atencao");

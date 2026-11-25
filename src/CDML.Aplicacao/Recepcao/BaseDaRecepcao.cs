@@ -211,6 +211,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                     a.ChamadoEm, a.SalaId is { } sala ? salas.GetValueOrDefault(sala) : null, a.Chamadas, a.SaiuEm, pagos.Contains(a.Id), comExtra.Contains(a.Id))
                 {
                     Pacote = pacotes.GetValueOrDefault(a.Id)?.Frase,
+                    PacoteAcabando = pacotes.GetValueOrDefault(a.Id) is { } cobertura && (cobertura.Acabando || cobertura.Vencendo),
                     FormaPaga = formas.GetValueOrDefault(a.Id),
                     RecebimentoId = recebimentos.Where(r => r.AgendamentoId == a.Id).OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id).FirstOrDefault(),
                     ValorAReceber = saldos.TryGetValue(a.Id, out var saldo) && saldo > 0m ? saldo : null,

@@ -199,11 +199,11 @@ public class PacotesNoBancoTests
 
         // B55: marcado com pacote ativo, o balcão não cobra (nem a trava do Chamar/Iniciar) e a linha diz o pacote.
         var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(primeiro))!;
-        cobranca.Pacote.Should().Be("Pacote Consultas fictícias · 2 sessões restantes");
+        cobranca.Pacote.Should().Be("Pacote Consultas fictícias · sessão 1 de 2 · resta 1");
         cobranca.Impedimento.Should().Contain("nada a cobrar");
         (await a.Servico<IPagamentoDoAtendimento>().FaltaReceberParaEntrarAsync(primeiro)).Should().BeNull("com pacote, o Chamar/Iniciar não trava");
         var linha = (await a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == primeiro);
-        (linha.AReceber, linha.Pacote).Should().Be((false, "Pacote Consultas fictícias · 2 sessões restantes"));
+        (linha.AReceber, linha.Pacote).Should().Be((false, "Pacote Consultas fictícias · sessão 1 de 2 · resta 1"));
 
         // As duas sessões se usam; o terceiro horário já não tem saldo e cobra normal.
         var consumo = a.Servico<IConsumoDePacote>();

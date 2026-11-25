@@ -175,6 +175,20 @@ public sealed class PacoteDoPaciente
         };
     }
 
+    /// <summary>Sem configuração, o aviso de "pacote acabando" vem quando restam 2 sessões ou menos (dono, 25/11/2026).</summary>
+    public const int AvisoPadraoComSessoes = 2;
+
+    /// <summary>O pacote que vence em até 7 dias também avisa.</summary>
+    public const int DiasParaAvisarDoVencimento = 7;
+
+    /// <summary>
+    /// Acabando: ativo e com <paramref name="restantes"/> (as que ainda sobram) até <paramref name="avisoComSessoes"/>. Vencendo:
+    /// ativo, ainda com sessão, e a validade cai nos próximos <see cref="DiasParaAvisarDoVencimento"/> dias. A regra do aviso, num lugar só.
+    /// </summary>
+    public static (bool Acabando, bool Vencendo) Aviso(int restantes, DateOnly validoAte, DateOnly hoje, int avisoComSessoes) =>
+        (restantes <= Math.Max(0, avisoComSessoes),
+         restantes > 0 && validoAte >= hoje && validoAte.DayNumber - hoje.DayNumber <= DiasParaAvisarDoVencimento);
+
     /// <summary>Calculada: cancelado, esgotado (todas as sessões usadas), vencido (passou da validade) ou ativo.</summary>
     public SituacaoDoPacote Situacao(DateOnly hoje, int usadas) =>
         CanceladoEm is not null ? SituacaoDoPacote.Cancelado

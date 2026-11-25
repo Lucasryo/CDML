@@ -224,6 +224,13 @@ public class ContaPrevistaNoBancoTests
             .Should().Be(CDML.Aplicacao.Financeiro.Particular.SessaoNoAtendimento.MotivoDoCancelamento);
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "pacote.sessao.consumida")).Should().Be(2);
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "pacote.sessao.devolvida")).Should().Be(1);
+
+        // Aviso: das 3 sessões, 1 usada; restam 2 (o padrão avisa com 2): a recepção vê no sino e na ficha.
+        var acabando = await pacotes.AcabandoAsync();
+        acabando.Should().ContainSingle().Which.Frase.Should().Be("Pacote de Paciente Exemplo Prevista: restam 2 sessões");
+        (await pacotes.DoPacienteAsync(c.Paciente)).Single().Should().Match<PacoteDoPacienteNaTela>(p => p.Acabando && !p.Vencendo && p.Saldo == "1 de 3");
+        var linha = (await a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == veio);
+        linha.Pacote.Should().Be("Pacote Consultas · 3 sessões · sessão 1 de 3 · restam 2");
     }
 
     [FatoComBanco]

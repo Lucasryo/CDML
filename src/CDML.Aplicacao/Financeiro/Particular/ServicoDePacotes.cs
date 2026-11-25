@@ -33,6 +33,19 @@ public sealed record PacoteDoPacienteNaTela(Guid Id, string Nome, int Usadas, in
     public int Restantes => Math.Max(0, Sessoes - Usadas);
 
     public string Saldo => $"{Usadas} de {Sessoes}";
+
+    /// <summary>Ativo e com poucas sessões (a configuração do balcão; padrão 2).</summary>
+    public bool Acabando { get; init; }
+
+    /// <summary>Ativo, com sessão, e vence em até 7 dias.</summary>
+    public bool Vencendo { get; init; }
+}
+
+/// <summary>Um pacote que pede atenção da recepção (o sino): "Pacote de Fulano: resta 1 sessão" ou "vence em dd/MM".</summary>
+public sealed record PacoteAcabando(Guid PacienteId, string Paciente, Guid PacoteId, string Nome, int Restantes, DateOnly ValidoAte, bool Acabando, bool Vencendo)
+{
+    public string Frase => $"Pacote de {Paciente}: " + (Restantes == 0 ? "sem sessões" : Restantes == 1 ? "resta 1 sessão" : $"restam {Restantes} sessões")
+        + (Vencendo ? $", vence em {ValidoAte:dd/MM}" : string.Empty);
 }
 
 public interface IServicoDePacotes
@@ -50,6 +63,9 @@ public interface IServicoDePacotes
     Task<Resultado<Guid>> ConverterOrcamentoAsync(Guid orcamentoId, Guid catalogoId, int parcelas = 1, CancellationToken ct = default);
 
     Task<IReadOnlyList<PacoteDoPacienteNaTela>> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>Os pacotes ativos acabando (poucas sessões) ou vencendo em até 7 dias, para o sino da recepção.</summary>
+    Task<IReadOnlyList<PacoteAcabando>> AcabandoAsync(CancellationToken ct = default);
 
     /// <summary>A sessão volta ao saldo (baixa por engano, atendimento desfeito), com motivo. O consumo fica na trilha como devolvido.</summary>
     Task<Resultado> DevolverSessaoAsync(Guid consumoId, string motivo, CancellationToken ct = default);
@@ -142,14 +158,50 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
         var titulos = pacotes.Select(p => p.TituloId).ToList();
         var saldos = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => titulos.Contains(t.Id)), ct).ConfigureAwait(false))
             .ToDictionary(t => t.Id, t => t.Parcelas.Sum(p => p.Saldo));
+        var limiar = await LimiarDoAvisoAsync(ct).ConfigureAwait(false);
         return pacotes.Select(p =>
         {
             var deste = consumos.Where(c => c.PacoteId == p.Id).ToList();
             var usadas = deste.Count(c => c.Vivo);
-            return new PacoteDoPacienteNaTela(p.Id, p.Nome, usadas, p.Sessoes, p.Situacao(Hoje, usadas), p.ValidoAte, p.Preco, saldos.GetValueOrDefault(p.TituloId), p.TituloId,
-                deste.Select(c => new SessaoDoPacote(c.Id, c.Dia, c.AgendamentoId, !c.Vivo, c.MotivoDaDevolucao)).ToList());
+            var situacao = p.Situacao(Hoje, usadas);
+            var (acabando, vencendo) = situacao == SituacaoDoPacote.Ativo ? PacoteDoPaciente.Aviso(p.Sessoes - usadas, p.ValidoAte, Hoje, limiar) : (false, false);
+            return new PacoteDoPacienteNaTela(p.Id, p.Nome, usadas, p.Sessoes, situacao, p.ValidoAte, p.Preco, saldos.GetValueOrDefault(p.TituloId), p.TituloId,
+                deste.Select(c => new SessaoDoPacote(c.Id, c.Dia, c.AgendamentoId, !c.Vivo, c.MotivoDaDevolucao)).ToList())
+            { Acabando = acabando, Vencendo = vencendo };
         }).ToList();
     }
+
+    public async Task<IReadOnlyList<PacoteAcabando>> AcabandoAsync(CancellationToken ct = default)
+    {
+        if (!Usuario.Pode(PermissoesDaRecepcao.Ver) && !Usuario.Pode(PermissoesDoFinanceiro.Ver))
+        {
+            throw new UnauthorizedAccessException(FraseSemPermissao(PermissoesDoFinanceiro.Ver));
+        }
+
+        var hoje = Hoje;
+        var vivos = await Dados.ListarAsync(Dados.Ler<PacoteDoPaciente>().Where(p => p.CanceladoEm == null && p.ValidoAte >= hoje), ct).ConfigureAwait(false);
+        if (vivos.Count == 0) return [];
+        var ids = vivos.Select(p => p.Id).ToList();
+        var usadas = (await Dados.ListarAsync(Dados.Ler<ConsumoDePacote>().Where(c => ids.Contains(c.PacoteId) && c.DevolvidoEm == null).Select(c => c.PacoteId), ct)
+            .ConfigureAwait(false)).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+        var limiar = await LimiarDoAvisoAsync(ct).ConfigureAwait(false);
+        var avisos = vivos
+            .Select(p => (P: p, Usadas: usadas.GetValueOrDefault(p.Id)))
+            .Where(x => x.P.Situacao(hoje, x.Usadas) == SituacaoDoPacote.Ativo)
+            .Select(x => (x.P, Restantes: x.P.Sessoes - x.Usadas, Aviso: PacoteDoPaciente.Aviso(x.P.Sessoes - x.Usadas, x.P.ValidoAte, hoje, limiar)))
+            .Where(x => x.Aviso.Acabando || x.Aviso.Vencendo).ToList();
+        if (avisos.Count == 0) return [];
+        var pacientes = avisos.Select(x => x.P.PacienteId).Distinct().ToList();
+        var nomes = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => pacientes.Contains(c.Id)).Select(c => new { c.Id, c.Nome }), ct).ConfigureAwait(false))
+            .ToDictionary(c => c.Id, c => c.Nome);
+        return avisos.OrderBy(x => x.Restantes).ThenBy(x => x.P.ValidoAte)
+            .Select(x => new PacoteAcabando(x.P.PacienteId, nomes.GetValueOrDefault(x.P.PacienteId, "Paciente"), x.P.Id, x.P.Nome, x.Restantes, x.P.ValidoAte, x.Aviso.Acabando, x.Aviso.Vencendo))
+            .ToList();
+    }
+
+    private async Task<int> LimiarDoAvisoAsync(CancellationToken ct) =>
+        await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico).Select(c => c.AvisoDoPacoteComSessoes), ct)
+            .ConfigureAwait(false) ?? PacoteDoPaciente.AvisoPadraoComSessoes;
 
     /// <summary>Devolver uma sessão ao pacote é só do Financeiro (decisão do dono, 19/11): a recepção não devolve.</summary>
     public Task<Resultado> DevolverSessaoAsync(Guid consumoId, string motivo, CancellationToken ct = default) =>

@@ -119,6 +119,7 @@ internal sealed class MapeamentoDaConfiguracaoDoBalcao : IEntityTypeConfiguratio
         b.HasOne<ContaFinanceira>().WithMany().HasForeignKey(c => c.ContaDosCartoesId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Categoria>().WithMany().HasForeignKey(c => c.CategoriaDaReceitaId).OnDelete(DeleteBehavior.Restrict);
         b.Property(c => c.AlteradaPorNome).HasMaxLength(200);
+        b.Ignore(c => c.AvisoDoPacote); // calculado; a coluna é AvisoDoPacoteComSessoes (anulável: só acrescenta)
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
     }

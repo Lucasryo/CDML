@@ -42,7 +42,7 @@ public sealed record CobrancaNoBalcao(
     /// <summary>O que se cobra, item a item ("Consulta · R$ 180,00", "Curativo · R$ 60,00"); na saída, só o extra.</summary>
     public IReadOnlyList<ItemDaCobranca> Itens { get; init; } = [];
 
-    /// <summary>B55: o pacote que cobre ("Pacote X · N sessões restantes"); a tela mostra isso no lugar do valor e não cobra.</summary>
+    /// <summary>B55: o pacote que cobre ("Pacote X · sessão 3 de 10", com "resta 1" ou "vence em dd/MM" quando acaba); a tela mostra isso no lugar do valor e não cobra.</summary>
     public string? Pacote { get; init; }
 
     /// <summary>D073: o caixa aberto de quem recebe é de outro dia (esqueceu de fechar). A tela avisa "Caixa de 19/11 ainda aberto".</summary>
