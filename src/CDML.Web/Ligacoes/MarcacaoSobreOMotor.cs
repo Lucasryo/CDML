@@ -27,6 +27,8 @@ public sealed class MarcacaoSobreOMotor(IServicoDaMarcacao servico, IConsultasDa
     public Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, FiltroDaAgenda filtro, CancellationToken ct = default) =>
         consultas.GradeDaSemanaAsync(profissionalId, inicio, filtro, ct);
 
+    public Task<FolhaDaAgenda?> FolhaDaAgendaAsync(PedidoDaFolhaDaAgenda pedido, CancellationToken ct = default) => consultas.FolhaDaAgendaAsync(pedido, ct);
+
     public Task<ListaFiltrada<EsperaNaTela>> ListaDeEsperaAsync(FiltroDaEspera filtro, CancellationToken ct = default) => consultas.ListaDeEsperaAsync(filtro, ct);
 
     public Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default) =>

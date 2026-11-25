@@ -167,7 +167,7 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
 
         if (vista.ProfissionalId is { } um)
         {
-            return new MinhaAgenda(true, vista.Nome, hoje, inicio, await DiasAsync(um, inicio, ct).ConfigureAwait(false), false, vista.Eu);
+            return new MinhaAgenda(true, vista.Nome, hoje, inicio, await DiasAsync(um, inicio, ct).ConfigureAwait(false), false, vista.Eu, um);
         }
 
         // Todos: o mesmo dia de cada profissional com agenda, junto (os horários de todos, pelo horário; a coluna Profissional diz de quem).

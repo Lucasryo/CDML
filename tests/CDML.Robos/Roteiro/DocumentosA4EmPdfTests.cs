@@ -211,6 +211,62 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
         Assert.True(_falhas.Count == 0, "Folha que ainda parece página da web:\n" + string.Join("\n", _falhas));
     }
 
+    /// <summary>
+    /// A agenda impressa (dono, 25/11/2026), pelo botão "Imprimir agenda": o dia de todos (um profissional por página), a semana de
+    /// um profissional (um bloco por dia) e o dia de um profissional; e a Minha agenda do profissional. Sem dado clínico na folha.
+    /// </summary>
+    [FatoDoRoteiro]
+    public async Task Agenda_impressa_sai_como_documento_A4()
+    {
+        await RodarAsync("Documentos A4 · agenda", async s =>
+        {
+            var p = s.Pagina;
+            await p.GotoAsync("/previa/ver-como?perfil=recepcao");
+            await s.EsperarAsync();
+
+            s.Passo("Agenda › Dia › Imprimir agenda (todos, um por página)");
+            await PeloMenuAsync(s, "/recepcao/agenda");
+            await Ajuda.SairDoFeriadoNaAgendaAsync(p);
+            await AbrirAsync(s, p.Locator("[data-acao=imprimir-agenda]").First, "agenda-dia-todos");
+            var paginas = await p.Locator("article.folha-agenda").CountAsync();
+            if (paginas < 2) _falhas.Add($"agenda do dia de todos: {paginas} folha (esperado um profissional por página)");
+            await ConferirSemDadoClinicoAsync(p, "agenda-dia-todos");
+
+            s.Passo("Agenda › Semana de um profissional › Imprimir agenda");
+            await PeloMenuAsync(s, "/recepcao/agenda");
+            await Ajuda.SairDoFeriadoNaAgendaAsync(p);
+            await p.Locator(".grade-agenda__nome--botao").First.ClickAsync();
+            await s.EsperarAsync();
+            var semana = await p.Locator("[data-acao=imprimir-agenda]").First.GetAttributeAsync("href") ?? string.Empty;
+            await AbrirAsync(s, p.Locator("[data-acao=imprimir-agenda]").First, "agenda-semana");
+            if (await p.Locator("article.folha-agenda[data-semana] .folha-agenda__cab-dia").CountAsync() < 2) _falhas.Add("agenda da semana: sem um bloco por dia");
+
+            s.Passo("o dia de um profissional");
+            await s.IrParaAsync("/" + semana.Replace("&semana=1", string.Empty, StringComparison.Ordinal));
+            await Expect(p.Locator("article.folha-agenda")).ToHaveCountAsync(1);
+            await ProvarAsync(s, "agenda-dia-um-profissional");
+
+            s.Passo("Minha agenda do profissional › Imprimir agenda");
+            await p.GotoAsync("/previa/ver-como?perfil=profissional");
+            await s.EsperarAsync();
+            await PeloMenuAsync(s, "/minha-agenda");
+            await AbrirAsync(s, p.Locator("[data-acao=imprimir-agenda]").First, "agenda-minha-agenda");
+            if (await p.Locator("article.folha-agenda").CountAsync() != 1) _falhas.Add("Minha agenda: a folha não é só a do profissional");
+        });
+
+        Assert.True(_falhas.Count == 0, "Agenda impressa que ainda parece página da web:\n" + string.Join("\n", _falhas));
+    }
+
+    /// <summary>A agenda no papel não leva dado clínico: nem evolução, nem CID, nem queixa.</summary>
+    private async Task ConferirSemDadoClinicoAsync(IPage p, string nome)
+    {
+        var texto = await p.Locator("article.folha-agenda").First.InnerTextAsync();
+        foreach (var proibido in new[] { "CID", "Evolução", "Queixa", "Diagnóstico" })
+        {
+            if (texto.Contains(proibido, StringComparison.OrdinalIgnoreCase)) _falhas.Add($"{nome}: a folha traz \"{proibido}\"");
+        }
+    }
+
     // ───────────────────────── apoio ─────────────────────────
 
     /// <summary>Pelo menu da moldura (o caminho real), com a gaveta no celular; sem o item, pelo endereço.</summary>

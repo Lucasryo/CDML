@@ -39,6 +39,11 @@
     </Navegacao>
     <Acoes>
         <Botao Tipo="texto" Icone="busca" OnClick="() => AbrirProcura(null)" data-acao="achar-horario">Achar horário</Botao>
+        @* Dono, 25/11/2026: a agenda em folha A4 (o dia do profissional escolhido ou de todos, um por página; a semana do profissional). *@
+        @if (_visao is "dia" or "semana" && LinkDeImprimir() is { } imprimir)
+        {
+            <Botao Tipo="texto" Icone="arquivo" Href="@imprimir" data-acao="imprimir-agenda">Imprimir agenda</Botao>
+        }
         @if (Usuario.Pode(P.ConfigurarAgenda))
         {
             <MenuDaLinha Rotulo="Configurar a agenda" Chave="configurar" Acoes="AcoesDeConfigurar()" />
@@ -858,6 +863,11 @@
         if (g.HorariosEscondidos > 0) partes.Add(Formato.Quantos(g.HorariosEscondidos, "horário", "horários"));
         return partes.Count == 0 ? null : $"O filtro esconde {string.Join(" e ", partes)}.";
     }
+
+    /// <summary>A agenda impressa do que está na tela: no dia, o profissional do filtro (um só) ou todos; na semana, o da semana.</summary>
+    private string? LinkDeImprimir() => _visao == "semana"
+        ? _semanaDe is { } p ? $"recepcao/agenda/imprimir?dia={_dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&semana=1&profissional={p}" : null
+        : $"recepcao/agenda/imprimir?dia={_dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}{(_filtro is { } um ? $"&profissional={um}" : string.Empty)}";
 
     private static DateOnly InicioDaSemana(DateOnly d) => d.AddDays(-(((int)d.DayOfWeek + 6) % 7));
 

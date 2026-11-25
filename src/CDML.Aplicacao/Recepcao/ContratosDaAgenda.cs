@@ -208,6 +208,14 @@ public interface IConsultasDaAgenda
     /// <summary>A semana com o filtro dos blocos (o profissional da semana é o escolhido; o filtro de profissional não vale aqui).</summary>
     Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, FiltroDaAgenda filtro, CancellationToken ct = default);
 
+    /// <summary>
+    /// A agenda impressa (dono, 25/11/2026): o dia de um profissional, o dia de todos (um profissional por página) ou a semana de um
+    /// profissional (um bloco por dia). Recepcao.Ver e a gestão (Consultorio.VerTodos) imprimem a de qualquer um; o profissional
+    /// (Recepcao.VerPropriaAgenda), só a própria, e sem a situação do pagamento. Nunca dado clínico. Nula: sem permissão para
+    /// essa agenda ou profissional não achado.
+    /// </summary>
+    Task<FolhaDaAgenda?> FolhaDaAgendaAsync(PedidoDaFolhaDaAgenda pedido, CancellationToken ct = default);
+
     /// <summary>Os horários livres de um profissional num dia, com a duração do tipo (sem tipo: a da grade).</summary>
     Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
 
@@ -235,3 +243,38 @@ public interface IConsultasDaAgenda
     /// <summary>As vagas dos próximos dias que combinam com alguém da lista (para o aviso). Zerado para quem não tem Recepcao.ListaDeEspera.</summary>
     Task<VagasComEspera> VagasComEsperaAsync(CancellationToken ct = default);
 }
+
+// ═════════════ A agenda impressa ═════════════
+
+/// <summary>O que imprimir: o dia ou a semana que começa em <paramref name="Inicio"/>; sem <paramref name="ProfissionalId"/>, todos (só no dia).</summary>
+public sealed record PedidoDaFolhaDaAgenda(DateOnly Inicio, bool Semana, Guid? ProfissionalId);
+
+/// <summary>
+/// A agenda impressa: uma página por profissional, cada uma com os dias (um no dia, os da semana na semana).
+/// <paramref name="ComPagamento"/>: a situação diz "pago" ou "a receber" (a recepção e a gestão; o profissional não vê).
+/// </summary>
+public sealed record FolhaDaAgenda(DateOnly Inicio, DateOnly Fim, bool Semana, bool ComPagamento, IReadOnlyList<PaginaDaAgenda> Paginas);
+
+public sealed record PaginaDaAgenda(Guid ProfissionalId, string Profissional, string? Especialidade, IReadOnlyList<DiaDaFolha> Dias);
+
+/// <summary>Um dia da folha. <paramref name="Fechado"/>: o dia inteiro fechado (feriado, férias), com o motivo.</summary>
+public sealed record DiaDaFolha(DateOnly Data, string? Fechado, IReadOnlyList<LinhaDaFolha> Linhas);
+
+public enum TipoDeLinhaDaFolha
+{
+    /// <summary>Um paciente marcado.</summary>
+    Horario = 1,
+
+    /// <summary>Um horário livre: a linha discreta onde a recepção anota o encaixe à mão.</summary>
+    Livre = 2,
+
+    /// <summary>Um trecho fechado dentro do turno (pausa, bloqueio, pedido do portal reservado).</summary>
+    Fechado = 3,
+}
+
+/// <summary>
+/// Uma linha da folha: a hora e, no horário marcado, o paciente, o atendimento, o convênio (ou "Particular"), a situação e o
+/// telefone. Nada de evolução, CID ou observação clínica.
+/// </summary>
+public sealed record LinhaDaFolha(TimeOnly Inicio, TimeOnly Fim, TipoDeLinhaDaFolha Tipo, string? Paciente = null, string? Atendimento = null,
+    string? Convenio = null, string? Situacao = null, string? Telefone = null, bool Encaixe = false, string? Motivo = null);
