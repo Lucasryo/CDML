@@ -499,6 +499,41 @@ public sealed class Titulo
         return AjusteDeValorDoTitulo.Novo(this, p, -valor, data, competencia, origem, referenciaId, motivo, autor, agora);
     }
 
+    /// <summary>
+    /// Baixa o valor do título (de qualquer número de parcelas) até <paramref name="novoTotal"/>, da última parcela para a primeira,
+    /// nunca abaixo do que cada uma já recebeu (o cancelamento do pacote: o que não foi usado nem pago deixa de ser devido). Um
+    /// ajuste gravado por parcela que mudou. Recusa título cancelado e total abaixo do já recebido.
+    /// </summary>
+    public IReadOnlyList<AjusteDeValorDoTitulo> ReduzirParaOValor(decimal novoTotal, DateOnly data, DateOnly competencia, string origem, Guid? referenciaId, string motivo,
+        Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (Cancelado)
+        {
+            throw new RegraVioladaException("Este título está cancelado: o valor dele não muda mais.", "titulo");
+        }
+
+        var baixado = _parcelas.Sum(p => p.ValorBaixado);
+        if (novoTotal < baixado || !Dinheiro.TemDuasCasas(novoTotal))
+        {
+            throw new RegraVioladaException($"O valor do título não fica abaixo do que já foi recebido ({Dinheiro.Formatar(baixado)}).", "valor");
+        }
+
+        var excesso = _parcelas.Sum(p => p.Valor) - novoTotal;
+        var ajustes = new List<AjusteDeValorDoTitulo>();
+        foreach (var p in _parcelas.OrderByDescending(p => p.Numero))
+        {
+            if (excesso <= 0) break;
+            var corte = Math.Min(excesso, p.Valor - p.ValorBaixado);
+            if (corte <= 0) continue;
+            p.AjustarValor(p.Valor - corte);
+            ajustes.Add(AjusteDeValorDoTitulo.Novo(this, p, -corte, data, competencia, origem, referenciaId, motivo, autor, agora));
+            excesso -= corte;
+        }
+
+        return ajustes;
+    }
+
     /// <summary>Devolve <paramref name="valor"/> ao título de uma parcela (o recurso acatado), com o ajuste gravado. Título cancelado não recebe.</summary>
     public AjusteDeValorDoTitulo DevolverAoValor(decimal valor, DateOnly data, DateOnly competencia, string origem, Guid? referenciaId, string motivo, Autor autor, DateTimeOffset agora)
     {

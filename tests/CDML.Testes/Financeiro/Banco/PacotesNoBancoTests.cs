@@ -8,6 +8,7 @@ using CDML.Dominio.Recepcao;
 using CDML.Testes.Financeiro.Apoio;
 using CDML.Testes.Recepcao;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 
 namespace CDML.Testes.Financeiro.Banco;
 
@@ -256,5 +257,96 @@ public class PacotesNoBancoTests
         var semPacote = await marcacao.PreverSerieAsync(Pedido(2) with { Primeira = Pedido(2).Primeira with { PacienteId = outro } });
         (semPacote.Sucesso, semPacote.Campo).Should().Be((false, "quantidade"));
         (await marcacao.PreverSerieAsync(Pedido(2) with { Primeira = Pedido(2).Primeira with { PacienteId = outro }, PeloPacote = false })).Sucesso.Should().BeTrue();
+    }
+    private static async Task<Guid> MarcarNoDiaAsync(AmbienteComBanco a, Guid prof, Guid paciente, DateOnly dia, int hora)
+    {
+        var r = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, prof, dia, new TimeOnly(hora, 0), TipoDeAgendamento.Consulta, null));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        return r.Valor!.AgendamentoId;
+    }
+
+    /// <summary>Vende o pacote de 10 sessões por R$ 1.000 e gasta 4 (hoje, marcadas na véspera); marca 2 horários para as próximas semanas.</summary>
+    private static async Task<(Guid Pacote, Guid[] Futuros)> VenderEUsarQuatroAsync(AmbienteComBanco a, Guid prof, Guid paciente, int parcelas)
+    {
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Fisioterapia fictícia · 10 sessões", TipoDeAgendamento.Consulta, null, 10, 1000m, 90))).Valor;
+        var venda = await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo, Parcelas: parcelas, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Pix, PixConferido: true)));
+        venda.Sucesso.Should().BeTrue(venda.Mensagem);
+        a.Relogio.Hoje = Hoje.AddDays(-1);
+        var hoje = new List<Guid>();
+        for (var h = 9; h <= 12; h++) hoje.Add(await MarcarAsync(a, prof, paciente, h));
+        var futuros = new[] { await MarcarNoDiaAsync(a, prof, paciente, Hoje.AddDays(7), 9), await MarcarNoDiaAsync(a, prof, paciente, Hoje.AddDays(14), 9) };
+        a.Relogio.Hoje = Hoje;
+        foreach (var at in hoje) (await a.Servico<IConsumoDePacote>().ConsumirPorAtendimentoAsync(at)).Sucesso.Should().BeTrue();
+        return (venda.Valor, futuros);
+    }
+
+    [FatoComBanco]
+    public async Task Cancelar_o_pacote_pago_devolve_pelo_estorno_o_nao_usado_com_multa_e_motivo_e_desmarca_os_horarios()
+    {
+        // Dono, 25/11/2026: devolve as sessões não usadas × o preço por sessão; a pessoa pode devolver menos, com motivo (a multa).
+        var (a, prof, paciente) = await MontarAsync();
+        await using var _a = a;
+        var (pacote, futuros) = await VenderEUsarQuatroAsync(a, prof, paciente, parcelas: 1);
+        var pacotes = a.Servico<IServicoDePacotes>();
+
+        // A recepção só pede (como no cancelamento da consulta paga); quem estorna faz.
+        a.Usuario.Entrar("Joana Recepção", [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.ReceberNoBalcao]);
+        (await pacotes.PedirCancelamentoAsync(pacote, "Paciente mudou de cidade")).Sucesso.Should().BeTrue();
+        (await pacotes.CancelarComDevolucaoAsync(new CancelamentoDoPacote(pacote, "Paciente mudou de cidade"))).Sucesso.Should().BeFalse("a recepção não estorna");
+        (await pacotes.DoPacienteAsync(paciente)).Single().PedidoDeCancelamento.Should().Be("Pedido por Joana Recepção: Paciente mudou de cidade");
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.Agendar]);
+        (await pacotes.PedidosDeCancelamentoAsync()).Should().ContainSingle(p => p.PacoteId == pacote && p.PedidoPor == "Joana Recepção");
+
+        var previsto = (await pacotes.PreverCancelamentoAsync(pacote)).Valor!;
+        (previsto.Pago, previsto.Usado, previsto.ADevolver, previsto.AindaDevido, previsto.PorSessao, previsto.NaoUsadas).Should().Be((1000m, 400m, 600m, 0m, 100m, 6));
+        previsto.ADesmarcar.Select(x => x.AgendamentoId).Should().Equal(futuros);
+        previsto.Pagamentos.Should().ContainSingle().Which.Valor.Should().Be(1000m);
+        previsto.MotivoDoPedido.Should().Be("Paciente mudou de cidade");
+
+        var demais = await pacotes.CancelarComDevolucaoAsync(new CancelamentoDoPacote(pacote, "Paciente mudou de cidade", 700m));
+        (demais.Sucesso, demais.Campo).Should().Be((false, "valor"));
+        var semMotivo = await pacotes.CancelarComDevolucaoAsync(new CancelamentoDoPacote(pacote, "Paciente mudou de cidade", 500m));
+        (semMotivo.Sucesso, semMotivo.Campo).Should().Be((false, "motivoDoAjuste"));
+
+        var feito = await pacotes.CancelarComDevolucaoAsync(new CancelamentoDoPacote(pacote, "Paciente mudou de cidade", 500m, "Multa de 10% do contrato"));
+        feito.Sucesso.Should().BeTrue(feito.Mensagem);
+        (await pacotes.CancelarComDevolucaoAsync(new CancelamentoDoPacote(pacote, "De novo"))).Sucesso.Should().BeFalse("não cancela duas vezes");
+
+        var banco = a.Banco();
+        var p = await banco.Set<PacoteDoPaciente>().SingleAsync(x => x.Id == pacote);
+        (p.CanceladoEm is not null, p.ValorDevolvido, p.MotivoDoAjusteDaDevolucao, p.CancelamentoPedido).Should().Be((true, 500m, "Multa de 10% do contrato", false));
+        var movimentos = await banco.Set<Movimento>().Where(m => m.TituloId == p.TituloId).OrderBy(m => m.RegistradoEm).ThenBy(m => m.Valor).ToListAsync();
+        movimentos.Sum(m => m.Valor).Should().Be(500m, "entrou 1.000 e voltaram 500");
+        movimentos.Should().Contain(m => m.Tipo == TipoDeMovimento.Estorno && m.Valor == -1000m && m.MotivoDoEstorno == "Pacote cancelado: Paciente mudou de cidade");
+        var titulo = await banco.Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.Id == p.TituloId);
+        (titulo.Parcelas.Sum(x => x.Valor), titulo.Parcelas.Sum(x => x.Saldo)).Should().Be((500m, 0m), "a conta a receber fica no retido, quitada");
+        (await banco.Set<AjusteDeValorDoTitulo>().Where(x => x.TituloId == titulo.Id).Select(x => x.Valor).SingleAsync()).Should().Be(-500m);
+        (await banco.Set<Agendamento>().Where(x => futuros.Contains(x.Id)).Select(x => x.Situacao).ToListAsync()).Should().OnlyContain(s => s == SituacaoDoAgendamento.Cancelado);
+        (await banco.Set<RegistroDeAuditoria>().Where(r => r.Acao == "pacote.cancelado").Select(r => r.Resumo).SingleAsync())
+            .Should().Be("Pacote cancelado: Fisioterapia fictícia · 10 sessões. Pago R$ 1.000,00, usado R$ 400,00 (4 de 10 sessões), devolvido R$ 500,00 pelo estorno (a conta dava R$ 600,00; ajuste: Multa de 10% do contrato); 2 horários desmarcados");
+
+        var comprovante = (await pacotes.ComprovanteDaDevolucaoAsync(pacote))!;
+        (comprovante.Pago, comprovante.Usado, comprovante.Devolvido, comprovante.Usadas, comprovante.DevolvidoPorExtenso).Should().Be((1000m, 400m, 500m, 4, "quinhentos reais"));
+        comprovante.Saidas.Should().ContainSingle().Which.Valor.Should().Be(500m);
+        comprovante.CpfMascarado.Should().MatchRegex(@"^\*\*\*\.\d{3}\.\d{3}-\*\*$");
+    }
+
+    [FatoComBanco]
+    public async Task Cancelar_o_pacote_pago_em_parte_nao_devolve_e_o_usado_alem_do_pago_continua_devido()
+    {
+        var (a, prof, paciente) = await MontarAsync();
+        await using var _a = a;
+        var (pacote, _) = await VenderEUsarQuatroAsync(a, prof, paciente, parcelas: 4); // entrou só a 1ª parcela (250); usado 400
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var previsto = (await pacotes.PreverCancelamentoAsync(pacote)).Valor!;
+        (previsto.Pago, previsto.ADevolver, previsto.AindaDevido).Should().Be((250m, 0m, 150m));
+
+        (await pacotes.CancelarComDevolucaoAsync(new CancelamentoDoPacote(pacote, "Paciente desistiu do tratamento"))).Sucesso.Should().BeTrue();
+        var banco = a.Banco();
+        var p = await banco.Set<PacoteDoPaciente>().SingleAsync(x => x.Id == pacote);
+        var titulo = await banco.Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.Id == p.TituloId);
+        (titulo.Parcelas.Sum(x => x.Valor), titulo.Parcelas.Sum(x => x.Saldo), titulo.Cancelado).Should().Be((400m, 150m, false), "o usado além do pago continua a receber");
+        (await banco.Set<Movimento>().CountAsync(m => m.TituloId == p.TituloId && m.Tipo == TipoDeMovimento.Estorno)).Should().Be(0, "nada a devolver, nada estornado");
     }
 }

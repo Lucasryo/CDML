@@ -39,6 +39,40 @@ public sealed record PacoteDoPacienteNaTela(Guid Id, string Nome, int Usadas, in
 
     /// <summary>Ativo, com sessão, e vence em até 7 dias.</summary>
     public bool Vencendo { get; init; }
+
+    /// <summary>A recepção pediu o cancelamento: "Pedido por Fulano: motivo". Nulo sem pedido aberto.</summary>
+    public string? PedidoDeCancelamento { get; init; }
+
+    /// <summary>Cancelado com devolução: o que voltou ao paciente.</summary>
+    public decimal? ValorDevolvido { get; init; }
+}
+
+/// <summary>Um pagamento do pacote que o cancelamento estorna (a conta, a forma, o valor e o dia em que entrou).</summary>
+public sealed record PagamentoDoPacote(DateOnly Data, decimal Valor, string Conta, string? Forma);
+
+/// <summary>Um horário marcado que o pacote cobriria e que o cancelamento desmarca.</summary>
+public sealed record SessaoADesmarcar(Guid AgendamentoId, DateOnly Data, TimeOnly Inicio, string Profissional);
+
+/// <summary>
+/// A conta do cancelamento antes de cancelar (dono, 25/11/2026): quanto foi pago, quanto foi usado, quanto volta, o que fica devido,
+/// os pagamentos que o estorno alcança e os horários que serão desmarcados.
+/// </summary>
+public sealed record CancelamentoPrevisto(Guid PacoteId, string Paciente, string Nome, int Sessoes, int Usadas, decimal Preco, decimal PorSessao, decimal Pago,
+    decimal Usado, decimal ADevolver, decimal AindaDevido, IReadOnlyList<PagamentoDoPacote> Pagamentos, IReadOnlyList<SessaoADesmarcar> ADesmarcar,
+    string? PedidoPor, string? MotivoDoPedido)
+{
+    public int NaoUsadas => Math.Max(0, Sessoes - Usadas);
+}
+
+/// <summary>O cancelamento informado: o motivo, e o valor a devolver quando fica abaixo da conta (com o motivo do ajuste).</summary>
+public sealed record CancelamentoDoPacote(Guid PacoteId, string Motivo, decimal? Devolver = null, string? MotivoDoAjuste = null);
+
+/// <summary>O comprovante da devolução: o que o paciente recebeu de volta, de onde saiu, e a conta.</summary>
+public sealed record DevolucaoDoPacote(Guid PacoteId, string Paciente, string? CpfMascarado, string Nome, int Sessoes, int Usadas, decimal Preco, decimal Pago,
+    decimal Usado, decimal Devolvido, string? MotivoDoAjuste, string Motivo, DateTimeOffset CanceladoEm, string CanceladoPor,
+    IReadOnlyList<PagamentoDoPacote> Saidas)
+{
+    public string DevolvidoPorExtenso => Extenso.Reais(Devolvido);
 }
 
 /// <summary>Um pacote que pede atenção da recepção (o sino): "Pacote de Fulano: resta 1 sessão" ou "vence em dd/MM".</summary>
@@ -72,13 +106,34 @@ public interface IServicoDePacotes
 
     /// <summary>Cancela a venda com motivo. O dinheiro não muda aqui: a conta a receber se cancela (ou estorna) em Contas a receber.</summary>
     Task<Resultado> CancelarAsync(Guid pacoteId, string motivo, CancellationToken ct = default);
+
+    /// <summary>A conta do cancelamento, sem gravar nada (o pop-out mostra antes de confirmar).</summary>
+    Task<Resultado<CancelamentoPrevisto>> PreverCancelamentoAsync(Guid pacoteId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Cancela com a devolução, num salvamento só: estorna os pagamentos até o valor a devolver (o que sobra do último volta a ser
+    /// recebido na mesma conta), a conta a receber desce ao que foi retido mais o usado ainda devido, os horários marcados que o
+    /// pacote cobriria são desmarcados, e tudo vai à trilha. Só quem tem a permissão de estornar.
+    /// </summary>
+    Task<Resultado> CancelarComDevolucaoAsync(CancelamentoDoPacote cancelamento, CancellationToken ct = default);
+
+    /// <summary>A recepção pede o cancelamento, com motivo (como no cancelamento da consulta paga); o financeiro faz.</summary>
+    Task<Resultado> PedirCancelamentoAsync(Guid pacoteId, string motivo, CancellationToken ct = default);
+
+    /// <summary>Os pacotes com cancelamento pedido e ainda não feito (para o financeiro).</summary>
+    Task<IReadOnlyList<PacoteComPedidoDeCancelamento>> PedidosDeCancelamentoAsync(CancellationToken ct = default);
+
+    /// <summary>O comprovante da devolução do pacote cancelado; nulo quando o pacote não foi cancelado com devolução.</summary>
+    Task<DevolucaoDoPacote?> ComprovanteDaDevolucaoAsync(Guid pacoteId, CancellationToken ct = default);
 }
+
+public sealed record PacoteComPedidoDeCancelamento(Guid PacoteId, Guid PacienteId, string Paciente, string Nome, DateTimeOffset PedidoEm, string PedidoPor, string Motivo);
 
 /// <summary>
 /// Pacotes de sessões do particular (pacote é venda da clínica; cota é do convênio, outra coisa). A regra mora no domínio
 /// (<see cref="PacoteDoPaciente"/>); aqui: permissão, a conta a receber da venda, a baixa por atendimento e a trilha.
 /// </summary>
-public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
+public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
     IRecebimentoNaVenda? recebimentoNaVenda = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDePacotes, IConsumoDePacote
 {
@@ -167,7 +222,10 @@ public sealed class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioAtual usu
             var (acabando, vencendo) = situacao == SituacaoDoPacote.Ativo ? PacoteDoPaciente.Aviso(p.Sessoes - usadas, p.ValidoAte, Hoje, limiar) : (false, false);
             return new PacoteDoPacienteNaTela(p.Id, p.Nome, usadas, p.Sessoes, situacao, p.ValidoAte, p.Preco, saldos.GetValueOrDefault(p.TituloId), p.TituloId,
                 deste.Select(c => new SessaoDoPacote(c.Id, c.Dia, c.AgendamentoId, !c.Vivo, c.MotivoDaDevolucao)).ToList())
-            { Acabando = acabando, Vencendo = vencendo };
+            {
+                Acabando = acabando, Vencendo = vencendo, ValorDevolvido = p.ValorDevolvido,
+                PedidoDeCancelamento = p.CancelamentoPedido ? $"Pedido por {p.CancelamentoPedidoPorNome}: {p.MotivoDoPedidoDeCancelamento}" : null,
+            };
         }).ToList();
     }
 
