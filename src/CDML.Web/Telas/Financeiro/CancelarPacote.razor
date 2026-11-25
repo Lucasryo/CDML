@@ -27,7 +27,7 @@
                 <div class="detalhe-grande__bloco pilha g-16">
                     <dl class="dados">
                         <dt>Pago</dt><dd class="num" data-pago>@Formato.Dinheiro(c.Pago)</dd>
-                        <dt>Usado</dt><dd class="num" data-usado>@($"{c.Usadas} de {c.Sessoes} sessões × {Formato.Dinheiro(c.PorSessao)} = {Formato.Dinheiro(c.Usado)}")</dd>
+                        <dt>Usado</dt><dd data-usado>@($"{c.Usadas} de {c.Sessoes} sessões × {Formato.Dinheiro(c.PorSessao)} = {Formato.Dinheiro(c.Usado)}")</dd>
                         <dt>A devolver pela conta</dt><dd class="num forte" data-a-devolver>@Formato.Dinheiro(c.ADevolver)</dd>
                     </dl>
                     @if (c.AindaDevido > 0)

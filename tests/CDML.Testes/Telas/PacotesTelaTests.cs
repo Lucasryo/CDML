@@ -121,6 +121,36 @@ public class PacotesTelaTests : ContextoDasTelas
     private static string Saldo(IRenderedComponent<Pacotes> t, string nome) =>
         t.FindAll("[data-pacote]").First(p => p.TextContent.Contains(nome, StringComparison.Ordinal)).QuerySelector("[data-saldo]")!.TextContent;
 
+    /// <summary>Quem entra com o perfil Recepção de partida (as permissões de verdade da preparação do acesso): recebe no balcão, não estorna.</summary>
+    private sealed class PerfilRecepcao : CDML.Aplicacao.Portas.IUsuarioAtual
+    {
+        private static readonly CDML.Aplicacao.Acesso.CatalogoDePermissoes Catalogo = new(CDML.Aplicacao.Acesso.CatalogoDePermissoes.AssembliesDoSistema()
+            .Concat([typeof(CDML.Aplicacao.Acesso.PerfisDoSistema).Assembly, typeof(CDML.Web.RegistroDasTelas).Assembly]).Distinct());
+
+        private readonly HashSet<string> _permissoes = CDML.Aplicacao.Acesso.PerfisDoSistema.PermissoesDePartida(CDML.Dominio.Acesso.PerfilDePartida.Recepcao, Catalogo).ToHashSet(StringComparer.Ordinal);
+        public Guid? Id { get; } = Guid.NewGuid();
+        public string Nome => "Camila Recepção";
+        public bool Pode(string permissao) => _permissoes.Contains(permissao);
+    }
+
+    [Fact]
+    public void Recepcao_pede_o_cancelamento_sem_ver_valores_e_o_botao_sai_depois_do_pedido()
+    {
+        // Conferência na tela (25/11/2026): depois do pedido, o cartão seguia com "Pedir cancelamento" (pedir de novo).
+        Services.AddScoped<CDML.Aplicacao.Portas.IUsuarioAtual, PerfilRecepcao>();
+        var t = Abrir();
+        EscolherPaciente(t, "Beatriz");
+        var botao = t.Find("[data-pacote] [data-acao=cancelar-pacote]");
+        botao.TextContent.Trim().Should().Be("Pedir cancelamento");
+        NaFila(t, () => botao.Click());
+        Esperar(t, () => t.FindAll("[data-acao=confirmar-pedido-de-cancelamento]").Count == 1);
+        t.Find("[data-flutuante=cancelar-pacote]").TextContent.Should().NotContain("R$", "a recepção pede sem ver a conta");
+        NaFila(t, () => t.Find("#cp-motivo").Input("Paciente vai se mudar"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-pedido-de-cancelamento]").Click());
+        Esperar(t, () => t.FindAll("[data-pacote] [data-cancelamento-pedido]").Count == 1);
+        t.FindAll("[data-pacote] [data-acao=cancelar-pacote]").Should().BeEmpty("o pedido já foi feito: o selo fica, o botão sai");
+    }
+
     /// <summary>Quem entra com o perfil Financeiro de partida (sem Recepção.Ver).</summary>
     private sealed class PerfilFinanceiro : CDML.Aplicacao.Portas.IUsuarioAtual
     {

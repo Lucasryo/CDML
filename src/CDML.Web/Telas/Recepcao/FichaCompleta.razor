@@ -136,8 +136,8 @@ else
                             else
                             {
                                 <div class="grade grade--2">@foreach (var p in lista) {<CDML.Web.Telas.Financeiro.CartaoDoPacote P="p" MaximoDeSessoes="int.MaxValue"
-                                    OnCancelar="EventCallback.Factory.Create<CDML.Aplicacao.Financeiro.Particular.PacoteDoPacienteNaTela>(this, x => _cancelandoPacote = x)"
-                                    RotuloDoCancelar="@(Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Estornar) ? "Cancelar pacote" : "Pedir cancelamento")" />}</div>
+                                    OnCancelar="@(PodeEstornarPacote || p.PedidoDeCancelamento is null ? EventCallback.Factory.Create<CDML.Aplicacao.Financeiro.Particular.PacoteDoPacienteNaTela>(this, x => _cancelandoPacote = x) : default)"
+                                    RotuloDoCancelar="@(PodeEstornarPacote ? "Cancelar pacote" : "Pedir cancelamento")" />}</div>
                                 <CDML.Web.Telas.Financeiro.CancelarPacote Pacote="_cancelandoPacote" OnFechar="() => _cancelandoPacote = null" OnFeito="PacoteCanceladoAsync" />
                             }
                             break;
@@ -228,6 +228,9 @@ else
         _cancelandoPacote = null;
         await CarregarPacotesAsync();
     }
+
+    /// <summary>Quem estorna cancela o pacote; a recepção só pede, e uma vez: com o pedido feito, o botão sai (o selo "Cancelamento pedido" fica).</summary>
+    private bool PodeEstornarPacote => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Estornar);
 
     private bool VePacotes => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao) || Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver);
 

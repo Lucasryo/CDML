@@ -71,7 +71,7 @@ public sealed partial class CentralDeRelatorios
         var avisos = new List<string>();
         if (semPreco > 0)
         {
-            avisos.Add($"{Plural(semPreco, "horário sem preço", "horários sem preço")} na tabela do particular ou do convênio: conta(m) nos horários, fora do valor. Cadastre o preço para entrar.");
+            avisos.Add($"{Plural(semPreco, "horário sem preço", "horários sem preço")} na tabela do particular ou do convênio: entram na contagem de horários, mas não no valor. Cadastre o preço para entrarem no valor.");
         }
 
         if (horarios.Any(h => h.Modalidade == ModalidadePacote))

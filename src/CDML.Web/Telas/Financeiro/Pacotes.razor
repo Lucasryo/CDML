@@ -86,7 +86,7 @@
                     @foreach (var p in lista)
                     {
                         <CartaoDoPacote P="p" OnDevolver="@(PodeDevolver ? EventCallback.Factory.Create<SessaoDoPacote>(this, AbrirDevolucao) : default)"
-                                        OnCancelar="@(PodeCancelar ? EventCallback.Factory.Create<PacoteDoPacienteNaTela>(this, p => _cancelando = p) : default)" RotuloDoCancelar="@RotuloDoCancelar" />
+                                        OnCancelar="@(PodeCancelar && (PodeEstornar || p.PedidoDeCancelamento is null) ? EventCallback.Factory.Create<PacoteDoPacienteNaTela>(this, p => _cancelando = p) : default)" RotuloDoCancelar="@RotuloDoCancelar" />
                     }
                 </div>
                 break;
