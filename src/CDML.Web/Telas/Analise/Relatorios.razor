@@ -1,4 +1,5 @@
 @page "/relatorios"
+@using System.Globalization
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(Fin.Ver + "|" + Fat.Ver + "|" + Rec.Ver + "|" + Rec.VerPropriaAgenda)]
 @using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @using Fat = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
@@ -53,13 +54,19 @@
                                   Valor="@_pedido.ProfissionalId?.ToString()" ValorChanged="v => MudarAsync(_pedido with { ProfissionalId = Guid.TryParse(v, out var g) ? g : null })"
                                   disabled="@(o.SoOProprio is not null)" />
                 }
-                @if (_pedido.Tipo is TipoDeRelatorio.Atendimentos or TipoDeRelatorio.Producao or TipoDeRelatorio.Pacientes)
+                @if (_pedido.Tipo is TipoDeRelatorio.Atendimentos or TipoDeRelatorio.Producao or TipoDeRelatorio.Pacientes or TipoDeRelatorio.ReceitaPrevista)
                 {
                     <CampoSelecao Rotulo="Procedimento" Id="rel-proc" Opcoes="@o.Procedimentos.Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList()" Escolha="Todos"
                                   Valor="@_pedido.TipoDeAtendimentoId?.ToString()" ValorChanged="v => MudarAsync(_pedido with { TipoDeAtendimentoId = Guid.TryParse(v, out var g) ? g : null })" />
                     <CampoSelecao Rotulo="Pagamento" Id="rel-pag" Opcoes="Pagamentos" Escolha="Particular e convênio"
                                   Valor="@(_pedido.Pagamento == PagamentoDoRelatorio.Todos ? null : _pedido.Pagamento.ToString())"
                                   ValorChanged="v => MudarAsync(_pedido with { Pagamento = Enum.TryParse<PagamentoDoRelatorio>(v, out var p) ? p : PagamentoDoRelatorio.Todos })" />
+                }
+                @if (_pedido.Tipo == TipoDeRelatorio.ReceitaPrevista)
+                {
+                    @* Os horizontes da receita prevista (dono, 25/11/2026): os próximos 7, 15 e 30 dias; as datas acima servem para outro período. *@
+                    <CampoSegmentado Rotulo="Próximos" Id="rel-horizonte" Opcoes="Horizontes" Valor="@Horizonte?.ToString(CultureInfo.InvariantCulture)"
+                                     ValorChanged="v => int.TryParse(v, out var dias) ? HorizonteAsync(dias) : Task.CompletedTask" data-horizontes />
                 }
                 @if (_pedido.Tipo == TipoDeRelatorio.Financeiro)
                 {
@@ -158,6 +165,7 @@
 
 @code {
     private static readonly IReadOnlyList<string> ClassesDoGrafico = ["grafico__barra", "grafico__barra--saida"];
+    private static readonly IReadOnlyList<Opcao> Horizontes = [new("7", "7 dias"), new("15", "15 dias"), new("30", "30 dias")];
     private static readonly IReadOnlyList<Opcao> Pagamentos = [new(nameof(PagamentoDoRelatorio.Particular), "Particular"), new(nameof(PagamentoDoRelatorio.Convenio), "Convênio")];
     private static readonly IReadOnlyList<Opcao> Formas =
         [new(nameof(FormaNoBalcao.Dinheiro), "Dinheiro"), new(nameof(FormaNoBalcao.Pix), "PIX"), new(nameof(FormaNoBalcao.CartaoDeDebito), "Cartão de débito"), new(nameof(FormaNoBalcao.CartaoDeCredito), "Cartão de crédito")];
@@ -203,8 +211,20 @@
         }
     }
 
-    private Task TrocarTipoAsync(string tipo) =>
-        Enum.TryParse<TipoDeRelatorio>(tipo, out var t) ? MudarAsync(_pedido with { Tipo = t }) : Task.CompletedTask;
+    private Task TrocarTipoAsync(string tipo)
+    {
+        if (!Enum.TryParse<TipoDeRelatorio>(tipo, out var t)) return Task.CompletedTask;
+        // A receita prevista olha para a frente: vindo de um período que começa antes de hoje, abre nos próximos 30 dias.
+        var hoje = Relogio.Hoje;
+        var novo = _pedido with { Tipo = t };
+        if (t == TipoDeRelatorio.ReceitaPrevista && novo.Inicio < hoje) novo = novo with { Inicio = hoje, Fim = hoje.AddDays(29) };
+        return MudarAsync(novo);
+    }
+
+    /// <summary>O horizonte escolhido (7, 15 ou 30 dias a partir de hoje); nulo quando as datas são outras.</summary>
+    private int? Horizonte => _pedido.Inicio == Relogio.Hoje && _pedido.Fim.DayNumber - _pedido.Inicio.DayNumber + 1 is var n && n is 7 or 15 or 30 ? n : null;
+
+    private Task HorizonteAsync(int dias) => MudarAsync(_pedido with { Inicio = Relogio.Hoje, Fim = Relogio.Hoje.AddDays(dias - 1) });
 
     private Task MudarAsync(PedidoDeRelatorio novo)
     {

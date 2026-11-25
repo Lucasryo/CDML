@@ -1,6 +1,7 @@
 using Bunit;
 using CDML.Aplicacao.Analise.Relatorios;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Tela = CDML.Web.Telas.Analise.Relatorios;
 
 namespace CDML.Testes.Telas;
@@ -38,5 +39,22 @@ public class RelatoriosTelaTests : ContextoDasTelas
         t.Find("#rel-ate-erro").TextContent.Should().Contain("antes da inicial");
         t.Find("[data-acao=csv]").HasAttribute("disabled").Should().BeTrue();
         t.Find("[data-acao=pdf]").HasAttribute("disabled").Should().BeTrue();
+    }
+    [Fact]
+    public void Receita_prevista_abre_nos_proximos_30_dias_troca_o_horizonte_e_mostra_as_tres_tabelas()
+    {
+        var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll("[data-relatorio]").Count == 1 && t.FindAll("[data-estado=carregando]").Count == 0);
+        NaFila(t, () => t.Find($"#aba-{TipoDeRelatorio.ReceitaPrevista}").Click());
+        Esperar(t, () => t.FindAll($"[data-relatorio={TipoDeRelatorio.ReceitaPrevista}]").Count == 1 && t.FindAll("[data-estado=carregando]").Count == 0);
+        var hoje = Services.GetRequiredService<CDML.Aplicacao.Portas.IRelogio>().Hoje;
+        t.Find("#rel-de").GetAttribute("value").Should().Be(hoje.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture));
+        t.Find("#rel-horizonte-30").GetAttribute("aria-checked").Should().Be("true", "abre nos próximos 30 dias");
+        NaFila(t, () => t.Find("#rel-horizonte-7").Click());
+        Esperar(t, () => t.Find("#rel-ate").GetAttribute("value") == hoje.AddDays(6).ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture));
+        var tabelas = t.FindAll("[data-relatorio-tabela]").Select(x => x.TextContent).ToList();
+        tabelas.Should().Contain(x => x.Contains("Por profissional", StringComparison.Ordinal));
+        tabelas.Should().Contain(x => x.Contains("Por especialidade", StringComparison.Ordinal));
+        tabelas.Should().Contain(x => x.Contains("Por modalidade", StringComparison.Ordinal));
     }
 }

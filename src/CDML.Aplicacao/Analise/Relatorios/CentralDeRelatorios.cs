@@ -27,7 +27,7 @@ namespace CDML.Aplicacao.Analise.Relatorios;
 /// mora num registro à parte (AddCobranca, com a infraestrutura): sem ela, o atraso vem de
 /// <see cref="IRelatoriosDoFinanceiro.InadimplenciaAsync"/>, a mesma base de parcelas, sem pausa da régua.
 /// </summary>
-public sealed class CentralDeRelatorios(
+public sealed partial class CentralDeRelatorios(
     IDadosDoFinanceiro dados,
     IUsuarioAtual usuario,
     IRelogio relogio,
@@ -90,6 +90,7 @@ public sealed class CentralDeRelatorios(
             TipoDeRelatorio.Financeiro => await FinanceiroAsync(pedido, ct).ConfigureAwait(false),
             TipoDeRelatorio.Particular => await ParticularAsync(pedido, ct).ConfigureAwait(false),
             TipoDeRelatorio.Pacientes => await PacientesAsync(pedido, ct).ConfigureAwait(false),
+            TipoDeRelatorio.ReceitaPrevista => await ReceitaPrevistaAsync(pedido, ct).ConfigureAwait(false),
             _ => await ConveniosAsync(pedido, ct).ConfigureAwait(false),
         };
         var filtros = await ResumoDosFiltrosAsync(pedido, ct).ConfigureAwait(false);
@@ -573,7 +574,7 @@ public sealed class CentralDeRelatorios(
     private async Task<IReadOnlyList<string>> ResumoDosFiltrosAsync(PedidoDeRelatorio p, CancellationToken ct)
     {
         var resumo = new List<string> { $"{p.Inicio:dd/MM/yyyy} a {p.Fim:dd/MM/yyyy}" };
-        var usaAgenda = p.Tipo is TipoDeRelatorio.Atendimentos or TipoDeRelatorio.Producao or TipoDeRelatorio.Pacientes;
+        var usaAgenda = p.Tipo is TipoDeRelatorio.Atendimentos or TipoDeRelatorio.Producao or TipoDeRelatorio.Pacientes or TipoDeRelatorio.ReceitaPrevista;
         if (p.ProfissionalId is { } prof && p.Tipo != TipoDeRelatorio.Financeiro)
         {
             resumo.Add((await NomesDosProfissionaisAsync([prof], ct).ConfigureAwait(false)).GetValueOrDefault(prof, "Profissional"));
