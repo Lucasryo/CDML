@@ -20,7 +20,7 @@
              Rodape="@Rodape" RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync"
              PrincipalDesabilitado="@(MotivoDesabilitado is not null)" MotivoDesabilitado="@MotivoDesabilitado" RotuloAoGravar="@RotuloAoGravar"
              OnVoltar="@(_passo == 2 && _vendido is null ? EventCallback.Factory.Create(this, () => IrPara(1)) : default)"
-             OnPular="@(_passo == 3 && !_concluido ? EventCallback.Factory.Create(this, ConcluirSemMarcar) : default)"
+             OnPular="@(_passo == 3 && !_concluido && Marcaveis.Count > 0 ? EventCallback.Factory.Create(this, ConcluirSemMarcar) : default)"
              OnFechar="FecharAsync" Lado="Resumo">
     <Miniatura>@Iniciais</Miniatura>
     <ChildContent>
@@ -75,12 +75,12 @@
         }
         else
         {
-            <SugestaoDoFluxo Rotulo="Sugestão pelo horário do atendimento" RotuloDaAcao="Aplicar" TipoDaAcao="secundario" AcaoId="fp-aplicar" OnAcao="SugerirAsync">
+            <SugestaoDoFluxo Rotulo="@(_ritmo.APartirDe == Relogio.Hoje.AddDays(1) ? "Pelo horário de hoje:" : "Pelo último horário:")" RotuloDaAcao="Aplicar" TipoDaAcao="secundario" AcaoId="fp-aplicar" OnAcao="SugerirAsync">
                 <strong>@DiasPorExtenso(_ritmo.Dias), @_ritmo.Inicio.ToString("HH\\:mm", CultureInfo.InvariantCulture)</strong>, com @_ritmo.Profissional
             </SugestaoDoFluxo>
             @if (_sessoes.Count > 0)
             {
-                <PilulasDoFluxo Id="fp-sessoes" Rotulo="@($"As {_sessoes.Count} sessões")" Itens="PilulasDasSessoes" Selos="SelosDasSessoes" />
+                <PilulasDoFluxo Id="fp-sessoes" Rotulo="@RotuloDasSessoes" Itens="PilulasDasSessoes" Selos="SelosDasSessoes" SoLeitura="true" />
                 @if (Trocadas.Count > 0) {<ConferidosDoFluxo Itens="Trocadas" RotuloAcessivel="As datas trocadas" />}
             }
         }
@@ -152,6 +152,7 @@
     private string? RotuloPrincipal => _concluido ? "Abrir a ficha do paciente"
         : _passo == 1 ? "Próximo: receber"
         : _passo == 2 ? (ReceberAgora && Escolhido is { } e ? $"Vender e receber {Formato.Dinheiro(PrimeiraParcela(e.Preco))}" : "Vender")
+        : Marcaveis.Count == 0 ? "Concluir sem marcar"
         : Marcaveis.Count == 1 ? "Marcar a sessão" : $"Marcar as {Marcaveis.Count} sessões";
 
     private string? RotuloAoGravar => _passo == 2 ? "Vendendo…" : _passo == 3 ? "Marcando…" : null;
@@ -160,9 +161,20 @@
     private string? MotivoDesabilitado => _concluido ? null
         : _passo == 1 ? (Escolhido is null ? "Escolha o pacote" : null)
         : _passo == 2 ? (ReceberAgora && _forma is null ? "Escolha a forma do pagamento" : ReceberAgora && _forma == nameof(FormaNoBalcao.Pix) && !_pixConferido ? "Marque que o PIX apareceu como pago" : null)
-        : _ritmo is null || Marcaveis.Count == 0 ? "Sem sessão para marcar: pule e marque pela Agenda" : null;
+        : null; // com 0 datas para marcar, a ação é "Concluir sem marcar" (o que o Pular fazia): nunca "Marcar as 0 sessões"
 
-    private string? Rodape => _vendido is not null ? $"Vendido por {Usuario.Nome} · desfazer: cancelar o pacote em Particular › Pacotes" : null;
+    private string? Rodape => _vendido is not null ? $"Vendido por {Usuario.Nome}" : null;
+
+    /// <summary>"8 a marcar · 2 já têm horário": a mesma conta do saldo do resumo (QA de design, 26/11/2026).</summary>
+    private string RotuloDasSessoes
+    {
+        get
+        {
+            var total = Escolhido?.Sessoes ?? _sessoes.Count;
+            var comHorario = Math.Max(0, total - _sessoes.Count);
+            return $"{_sessoes.Count} {(_sessoes.Count == 1 ? "sessão a marcar" : "sessões a marcar")}" + (comHorario > 0 ? $" · {comHorario} já {(comHorario == 1 ? "tem" : "têm")} horário" : string.Empty);
+        }
+    }
 
     private async Task PrincipalAsync()
     {
@@ -176,6 +188,7 @@
 
         if (_passo == 1) { IrPara(2); return; }
         if (_passo == 2) { await VenderAsync(); return; }
+        if (Marcaveis.Count == 0) { await ConcluirAsync(); return; }
         await MarcarAsync();
     }
 
@@ -277,6 +290,7 @@
         _marcadas.Count > 0
             ? new($"{_marcadas.Count} {(_marcadas.Count == 1 ? "sessão marcada" : "sessões marcadas")}", string.Join(", ", _marcadas.Select(d => Dia(d))))
             : new("Sessões ainda sem horário", "Marque pela Agenda (Marcar as próximas sessões).", false),
+        new("Para desfazer: cancele o pacote, aqui em Pacotes", "A devolução sai pelo estorno, com o comprovante."),
     ];
 
     private IReadOnlyList<Opcao> PilulasDasSessoes => _sessoes.Select(s => new Opcao(Chave(s), Dia(s.Original ?? s.Data))).ToList();
@@ -289,10 +303,16 @@
             _ => "sem vaga",
         });
 
+    /// <summary>
+    /// As trocas, uma por linha; as que ficam de fora, agrupadas pelo motivo numa linha só (QA de design, 26/11/2026: nada de parede
+    /// de texto). "8 datas ficam de fora: fora da grade… Escolha outro horário ou marque como encaixe."
+    /// </summary>
     private IReadOnlyList<ItemConferido> Trocadas =>
     [
         .. _sessoes.Where(s => s.Original is not null).Select(s => new ItemConferido($"{Dia(s.Original!.Value)} virou {Dia(s.Data)}, {s.Inicio:HH\\:mm}", s.Motivo)),
-        .. _sessoes.Where(s => !s.Marcavel).Select(s => new ItemConferido($"{Dia(s.Data)} fica de fora", s.Motivo, false)),
+        .. _sessoes.Where(s => !s.Marcavel).GroupBy(s => s.Motivo ?? "Sem vaga.").Select(g => new ItemConferido(
+            $"{(g.Count() == 1 ? $"{Dia(g.First().Data)} fica de fora" : $"{g.Count()} datas ficam de fora")}: {g.Key.TrimEnd('.')}.",
+            "Escolha outro horário ou marque como encaixe, pela Agenda.", false)),
     ];
 
     private static string Chave(SessaoSugerida s) => (s.Original ?? s.Data).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -301,7 +321,8 @@
 
     private static string DiasPorExtenso(IReadOnlyList<DayOfWeek> dias)
     {
-        var nomes = dias.Select(d => TurnoDaAgenda.NomeDoDia(d).ToLowerInvariant() + "s").ToList();
+        // Na ordem da semana, de segunda a domingo ("segundas e quintas").
+        var nomes = dias.OrderBy(d => ((int)d + 6) % 7).Select(d => TurnoDaAgenda.NomeDoDia(d).ToLowerInvariant() + "s").ToList();
         return nomes.Count == 1 ? nomes[0] : $"{string.Join(", ", nomes.Take(nomes.Count - 1))} e {nomes[^1]}";
     }
 

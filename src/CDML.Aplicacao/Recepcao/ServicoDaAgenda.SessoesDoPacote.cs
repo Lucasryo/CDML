@@ -20,7 +20,17 @@ public sealed partial class ServicoDaAgenda
             var agenda = await AgendaAsync(a.ProfissionalId, ct).ConfigureAwait(false);
             var diasDaGrade = agenda is null ? [] : Enum.GetValues<DayOfWeek>().Where(d => agenda.TurnoDo(ProximoDia(a.Data, d)) is not null).ToList();
             var dias = RegrasDasSessoesDoPacote.RitmoSugerido(a.Data.DayOfWeek, diasDaGrade);
-            return new RitmoDasSessoes(a.PacienteId, a.ProfissionalId, nome, dias, a.Inicio, a.Tipo, a.TipoDeAtendimentoId, a.CodigoDoProcedimento, a.Data.AddDays(1));
+            // QA de design (26/11/2026): nada de palpite. Fora da grade (um encaixe às 02:30), vale o horário da grade mais perto no mesmo
+            // dia da semana; sem grade nesse dia, não há ritmo a sugerir (a tela mostra "Marque pela Agenda").
+            var horarios = agenda?.Horarios(a.Data) ?? [];
+            if (horarios.Count == 0)
+            {
+                throw new RegraVioladaException($"{nome} não tem grade neste dia da semana: marque as sessões pela Agenda.", "ritmo");
+            }
+
+            var inicio = horarios.Any(h => h.Inicio == a.Inicio) ? a.Inicio
+                : horarios.OrderBy(h => Math.Abs((h.Inicio.ToTimeSpan() - a.Inicio.ToTimeSpan()).TotalMinutes)).ThenBy(h => h.Inicio).First().Inicio;
+            return new RitmoDasSessoes(a.PacienteId, a.ProfissionalId, nome, dias, inicio, a.Tipo, a.TipoDeAtendimentoId, a.CodigoDoProcedimento, a.Data.AddDays(1));
         }, ct);
 
     public Task<Resultado<RitmoDasSessoes?>> RitmoDoPacienteAsync(Guid pacienteId, CancellationToken ct = default) =>
@@ -34,7 +44,7 @@ public sealed partial class ServicoDaAgenda
                 ?? await Dados.PrimeiroAsync(validos.Where(a => a.Data > hoje).OrderBy(a => a.Data).ThenBy(a => a.Inicio).Select(a => (Guid?)a.Id), ct).ConfigureAwait(false);
             if (perto is not { } id) return (RitmoDasSessoes?)null;
             var r = await RitmoSugeridoAsync(id, ct).ConfigureAwait(false);
-            if (!r.Sucesso) throw new RegraVioladaException(r.Mensagem ?? "O ritmo não foi lido.", r.Campo);
+            if (!r.Sucesso) return null; // sem grade no dia (ou sem permissão de ler a agenda): sem sugestão, nunca um palpite
             return r.Valor! with { APartirDe = r.Valor.APartirDe < hoje.AddDays(1) ? hoje.AddDays(1) : r.Valor.APartirDe };
         }, ct);
 

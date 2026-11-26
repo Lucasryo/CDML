@@ -405,5 +405,11 @@ public class PacotesNoBancoTests
         var outroCatalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Fisioterapia fictícia · mais 6", TipoDeAgendamento.Consulta, null, 6, 600m, 90))).Valor;
         (await pacotes.VenderAsync(new VendaDePacote(paciente, outroCatalogo))).Sucesso.Should().BeTrue();
         (await marcacao.SugerirSessoesAsync(pedido)).Valor!.Should().HaveCount(6, "as 6 do pacote novo");
+
+        // QA de design (26/11/2026): um encaixe fora da grade (07:00, a grade abre às 08:00) não vira palpite: o ritmo usa o horário
+        // da grade mais perto no mesmo dia da semana.
+        var encaixe = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, prof, Hoje.AddDays(7), new TimeOnly(7, 0), TipoDeAgendamento.Consulta, null,
+            Encaixe: true))).Valor!.AgendamentoId;
+        (await marcacao.RitmoSugeridoAsync(encaixe)).Valor!.Inicio.Should().Be(new TimeOnly(8, 0));
     }
 }
