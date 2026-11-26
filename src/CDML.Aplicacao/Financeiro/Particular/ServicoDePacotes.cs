@@ -371,7 +371,14 @@ public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioA
 
         // Dono, 26/11/2026: os padrões do primeiro uso (a categoria da receita, as formas, as contas do PIX e dos cartões) no começo
         // do ato, antes de mexer em qualquer coisa, e salvos logo: a venda nunca trava por cadastro com padrão seguro.
-        if (await CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.GarantirDoBalcaoAsync(Dados, Autor, Agora, Hoje, Auditar, gaveta: false, ct).ConfigureAwait(false))
+        var emDinheiro = recebimento?.Forma == FormaNoBalcao.Dinheiro;
+        if (await CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.GarantirDoBalcaoAsync(Dados, Autor, Agora, Hoje, Auditar, gaveta: emDinheiro, ct).ConfigureAwait(false))
+        {
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }
+
+        // Caixa simples (26/11/2026): em dinheiro, a sessão interna do dia nasce antes (receber nunca pede caixa).
+        if (emDinheiro && (await CaixaDoDia.GarantirAsync(Dados, Hoje, Agora, Auditar, ct).ConfigureAwait(false)).Mudou)
         {
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }

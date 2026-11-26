@@ -75,7 +75,7 @@ public class ParticularNoBancoTests
         dia.Dia.Should().Be(Hoje);
         dia.Recebido.Should().Be(new RecebidoNoDia(350m, 200m, 150m, 0m, 0m, 0m, 1));
         dia.Caixas.AlgumAberto.Should().BeTrue();
-        dia.Caixas.Gavetas.Should().ContainSingle().Which.Should().Match<CaixaNoDia>(g => g.Gaveta == "Gaveta da recepção" && g.Aberto && g.Operador == "Renata Gestora");
+        dia.Caixas.Gavetas.Should().ContainSingle().Which.Should().Match<CaixaNoDia>(g => g.Gaveta == "Gaveta da recepção" && g.Aberto && g.Operador == CaixaDoDia.NomeDaSessaoDoDia);
         dia.Atendimentos.Should().Be(new AtendimentosDoDia(Total: 3, Atendidos: 1, Pagos: 1, EmAberto: 1, Faltas: 0, APorVir: 1, ValorEmAberto: 350m, Aguardando: 1, EmAtendimento: 0),
             "o que chegou e não pagou já tem a conta prevista desde a marcação (dono, 20/11/2026)");
         // O pacote (2 × 120) e as contas previstas de hoje: quem chegou sem pagar e o das 15h (350 cada). A da falta foi cancelada.
