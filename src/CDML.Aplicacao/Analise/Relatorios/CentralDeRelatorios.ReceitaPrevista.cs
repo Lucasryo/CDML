@@ -124,8 +124,8 @@ public sealed partial class CentralDeRelatorios
         var chaves = particulares.ToDictionary(a => ServicoDoBalcao.ChaveDoAtendimento(a.Id), a => a.Id);
         var chavesLista = chaves.Keys.ToList();
         var contas = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => t.CanceladoEm == null && t.ChaveDeOrigem != null && chavesLista.Contains(t.ChaveDeOrigem))
-                .Select(t => new { Chave = t.ChaveDeOrigem!, Valor = Dados.Ler<Parcela>().Where(x => x.TituloId == t.Id).Sum(x => x.Valor),
-                    Pago = Dados.Ler<Parcela>().Where(x => x.TituloId == t.Id).Sum(x => x.ValorBaixado) }), ct).ConfigureAwait(false))
+                // Pelas parcelas do próprio título (no banco e na prévia em memória, onde a parcela não é um conjunto à parte).
+                .Select(t => new { Chave = t.ChaveDeOrigem!, Valor = t.Parcelas.Sum(x => x.Valor), Pago = t.Parcelas.Sum(x => x.ValorBaixado) }), ct).ConfigureAwait(false))
             .ToDictionary(t => chaves[t.Chave], t => (t.Valor, t.Pago));
         var tipos = particulares.Select(a => a.Tipo).Distinct().ToList();
         var precosDoParticular = tipos.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(x => tipos.Contains(x.Tipo)), ct).ConfigureAwait(false);

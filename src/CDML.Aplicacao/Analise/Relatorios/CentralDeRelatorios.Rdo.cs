@@ -43,7 +43,7 @@ public sealed partial class CentralDeRelatorios
 
     /// <summary>Um recorte do período (o dia ou o acumulado): os horários, as linhas do balcão e a oferta da grade.</summary>
     private sealed class Corte(DateOnly de, DateOnly ate, List<HorarioDoRdo> horarios, List<EntradaOuSaida> linhas, int ofertados, int bloqueados,
-        IReadOnlyDictionary<Guid, AtendimentoDoRecebimento> atendimentos)
+        int ocupadosNaGrade, IReadOnlyDictionary<Guid, AtendimentoDoRecebimento> atendimentos)
     {
         public DateOnly De => de;
         public DateOnly Ate => ate;
@@ -51,6 +51,15 @@ public sealed partial class CentralDeRelatorios
         public List<EntradaOuSaida> Linhas => linhas;
         public int Ofertados => ofertados;
         public int Bloqueados => bloqueados;
+
+        /// <summary>Os horários da grade ofertada que têm um marcado (falta ocupa); por profissional e dia, nunca mais que a oferta.</summary>
+        public int OcupadosNaGrade => ocupadosNaGrade;
+
+        /// <summary>Ofertados = ocupados na grade + vagos (regra do Chefe, 26/11/2026): a conta da frequência fecha.</summary>
+        public int Vagos => Ofertados - OcupadosNaGrade;
+
+        /// <summary>Os marcados que não cabem num horário ofertado da grade: encaixes, sem horário e o que passa da oferta do dia.</summary>
+        public int ForaDaGrade => Agendados - OcupadosNaGrade;
         public List<HorarioDoRdo> NaoCancelados { get; } = horarios.Where(h => !h.Cancelado).ToList();
         public List<HorarioDoRdo> Realizados { get; } = horarios.Where(h => h.Realizado).ToList();
         public List<EntradaOuSaida> Entradas { get; } = linhas.Where(l => l.Lancamento.Tipo is TipoDoLancamentoDoDia.Entrada or TipoDoLancamentoDoDia.Estorno).ToList();
@@ -114,10 +123,14 @@ public sealed partial class CentralDeRelatorios
         string NomeDo(Guid id) => profs.TryGetValue(id, out var x) ? x.Nome : "Profissional";
         string EspecialidadeDo(Guid id) => profs.TryGetValue(id, out var x) && !string.IsNullOrWhiteSpace(x.Especialidade) ? x.Especialidade! : "Sem especialidade";
 
+        int OcupadosNaGrade(DateOnly de, DateOnly ate) => horarios
+            .Where(h => h.A.Data >= de && h.A.Data <= ate && !h.Cancelado && !h.A.Encaixe && !h.A.SemHorario)
+            .GroupBy(h => (h.A.ProfissionalId, h.A.Data))
+            .Sum(g => Math.Min(g.Count(), ofertados.GetValueOrDefault((g.Key.ProfissionalId, g.Key.Data))));
         Corte Cortar(DateOnly de, DateOnly ate) => new(de, ate, horarios.Where(h => h.A.Data >= de && h.A.Data <= ate).ToList(),
             linhas.Where(l => l.Data >= de && l.Data <= ate).ToList(),
             ofertados.Where(k => k.Key.Dia >= de && k.Key.Dia <= ate).Sum(k => k.Value), bloqueados.Where(k => k.Key.Dia >= de && k.Key.Dia <= ate).Sum(k => k.Value),
-            atendimentos);
+            OcupadosNaGrade(de, ate), atendimentos);
         var periodo = Cortar(p.Inicio, p.Fim);
         var d = Cortar(dia, dia);
         var acc = Cortar(desde, dia);
@@ -177,9 +190,10 @@ public sealed partial class CentralDeRelatorios
         tabelas.Add(new TabelaDoRelatorio("Frequência e ocupação", colunasItem,
         [
             Item("Horários ofertados", c => c.Ofertados, TipoDaColuna.Inteiro),
-            Item("Horários bloqueados (bloqueio ou feriado)", c => c.Bloqueados, TipoDaColuna.Inteiro),
-            Item("Horários vagos", c => Math.Max(0, c.Ofertados - c.NaoCancelados.Count(h => !h.A.Encaixe && !h.A.SemHorario)), TipoDaColuna.Inteiro),
-            Item("Horários ocupados", c => c.Agendados, TipoDaColuna.Inteiro),
+            Item("Ocupados na grade", c => c.OcupadosNaGrade, TipoDaColuna.Inteiro),
+            Item("Vagos", c => c.Vagos, TipoDaColuna.Inteiro),
+            Item("Encaixes e fora da grade (à parte)", c => c.ForaDaGrade, TipoDaColuna.Inteiro),
+            Item("Bloqueados (bloqueio ou feriado; fora dos ofertados)", c => c.Bloqueados, TipoDaColuna.Inteiro),
             Item("Pacientes atendidos", c => c.Realizados.Select(h => h.A.PacienteId).Distinct().Count(), TipoDaColuna.Inteiro),
             Item("Ocupação", c => c.Ocupacao, TipoDaColuna.Percentual),
             Item("Ticket médio", c => c.Ticket, TipoDaColuna.Dinheiro),
@@ -312,7 +326,8 @@ public sealed partial class CentralDeRelatorios
             $"Dia: {dia:dd/MM/yyyy}. Acumulado: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}.",
             "Ticket médio: recebido ÷ atendimentos realizados com valor (sessão de pacote e convênio sem valor ficam fora).",
             "Faturado (produzido): o valor dos atendimentos realizados. No particular, a conta do atendimento (tabela ou ajuste); sessão de pacote, o preço do pacote ÷ sessões, quando a sessão foi usada; no convênio, o valor da guia ou, sem guia, o preço do convênio.",
-            "Ocupação: horários ocupados ÷ horários ofertados na grade (sem bloqueio nem feriado). O encaixe conta como ocupado e não aumenta a oferta; pode passar de 100%. A falta ocupa; o cancelado libera.",
+            "Ocupação: horários ocupados (agendados) ÷ horários ofertados na grade (sem bloqueio nem feriado). O encaixe conta como ocupado e não aumenta a oferta; pode passar de 100%. A falta ocupa; o cancelado libera.",
+            "Frequência: Horários ofertados = Ocupados na grade + Vagos. Encaixes, sem horário e o que passa da oferta ficam à parte (Agendados = Ocupados na grade + Encaixes e fora da grade). Bloqueados ficam fora dos ofertados.",
             "Recebido: toda entrada do período pela data do recebimento (balcão, pacotes, Contas a receber, convênio e outras receitas), menos os estornos do período; saídas e transferências não entram. O \"Entrou\" da tela Entradas e saídas é só o do balcão.",
             "Receita por horário ofertado: o faturado ÷ os horários ofertados.",
             "Procedimento: a agenda não separa procedimento de exame; os dois estão em Exame.",

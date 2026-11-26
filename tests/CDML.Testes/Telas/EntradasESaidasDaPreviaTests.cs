@@ -27,4 +27,23 @@ public class EntradasESaidasDaPreviaTests : ContextoDasTelas
             .Match<LancamentoDoDia>(l => l.Valor == 25m && l.Descricao == "Compra de material de limpeza" && l.LancadoPor == "Camila Rocha" && l.Categoria == "8.99 Outras despesas");
         inicio.Recebido.Dinheiro.Should().Be(dia.PorForma.Single(f => f.Forma == CDML.Dominio.Recepcao.FormaNoBalcao.Dinheiro).Entrou);
     }
+
+    /// <summary>
+    /// O RDO de exemplo da prévia (revisão do Chefe, 26/11/2026): o faturado do dia não sai zerado (a conta do atendimento realizado é lida
+    /// pelas parcelas do próprio título) e a frequência fecha (ofertados = ocupados na grade + vagos).
+    /// </summary>
+    [Fact]
+    public async Task O_rdo_da_previa_tem_faturado_e_a_frequencia_fecha()
+    {
+        var hoje = Services.GetRequiredService<IRelogio>().Hoje;
+        var rdo = await Services.GetRequiredService<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios>()
+            .GerarAsync(new CDML.Aplicacao.Analise.Relatorios.PedidoDeRelatorio(CDML.Aplicacao.Analise.Relatorios.TipoDeRelatorio.Rdo, hoje, hoje));
+        ((decimal)rdo.Numeros.Single(n => n.Rotulo == "Faturado").Valor!).Should().BeGreaterThan(0m, "o retorno particular recebido hoje tem a conta dele");
+        var freq = rdo.Tabelas.Single(t => t.Titulo == "Frequência e ocupação");
+        int V(string item, int coluna) => (int)((CDML.Aplicacao.Analise.Relatorios.CelulaTipada)freq.Linhas.Single(l => (string)l[0]! == item)[coluna]!).Valor!;
+        foreach (var c in new[] { 1, 2 })
+        {
+            V("Horários ofertados", c).Should().Be(V("Ocupados na grade", c) + V("Vagos", c));
+        }
+    }
 }
