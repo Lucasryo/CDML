@@ -170,7 +170,7 @@ public sealed partial class CentralDeRelatorios(
         var chaves = agenda.Where(a => a.ConvenioId is null).ToDictionary(a => ServicoDoBalcao.ChaveDoAtendimento(a.Id), a => a.Id);
         var chavesLista = chaves.Keys.ToList();
         var contas = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => t.CanceladoEm == null && t.ChaveDeOrigem != null && chavesLista.Contains(t.ChaveDeOrigem))
-                .Select(t => new { Chave = t.ChaveDeOrigem!, Valor = Dados.Ler<Parcela>().Where(x => x.TituloId == t.Id).Sum(x => x.Valor) }), ct).ConfigureAwait(false))
+                .Select(t => new { Chave = t.ChaveDeOrigem!, Valor = t.Parcelas.Sum(x => x.Valor) }), ct).ConfigureAwait(false))
             .GroupBy(t => chaves[t.Chave]).ToDictionary(g => g.Key, g => g.Sum(t => t.Valor));
         var guiasIds = agenda.Where(a => a.GuiaId is not null).Select(a => a.GuiaId!.Value).ToList();
         var guias = (await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => guiasIds.Contains(g.Id) && g.Situacao != SituacaoDaGuia.Cancelada), ct).ConfigureAwait(false))
