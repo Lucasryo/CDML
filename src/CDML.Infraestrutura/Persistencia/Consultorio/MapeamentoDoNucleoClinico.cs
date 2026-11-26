@@ -54,6 +54,8 @@ internal sealed class MapeamentoDaCentralDeDocumentos : IEntityTypeConfiguration
         b.HasIndex(d => d.Codigo).IsUnique().HasDatabaseName("IX_CentralDeDocumentos_CodigoDeConferencia");
         b.HasIndex(d => new { d.Tipo, d.OrigemId }).IsUnique();
         b.HasIndex(d => d.PacienteId);
+        // O sino do profissional: os emitidos em nome dele ainda não vistos.
+        b.HasIndex(d => new { d.AssinanteId, d.EmitidoEmNome, d.VistoPeloAssinanteEm });
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);
     }

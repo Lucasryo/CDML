@@ -51,4 +51,15 @@ public static class PermissoesDoConsultorio
     [Permissao("Consultório", "ver o de todos os profissionais",
         Descricao = "Ver o Meu dia, a agenda, os documentos e os procedimentos de todos os profissionais, escolhendo quem ver. Não atende nem assina por ninguém; cada leitura de prontuário fica registrada.")]
     public const string VerTodos = "Consultorio.VerTodos";
+
+    /// <summary>
+    /// Emitir documento (laudo, atestado, declaração, pedido de exame, receita, encaminhamento, termo) EM NOME de um profissional
+    /// (documentos profissionais, dono 26/11/2026): quem emite prepara; quem assina continua o profissional, com o carimbo e a linha
+    /// de assinatura dele; ele recebe o aviso e pode cancelar com motivo. Configuração sensível: nasce só com o Master (o Gerente
+    /// NÃO recebe), que pode dar a uma pessoa. Não vale dentro do atendimento (evolução e prescrição seguem só do profissional),
+    /// nem para a receita de controle especial, nem para assinatura com certificado digital.
+    /// </summary>
+    [Permissao("Consultório", "emitir documento em nome do profissional",
+        Descricao = "Preparar e imprimir laudo, atestado e afins em nome de um profissional de saúde, que assina, recebe o aviso e pode cancelar. A trilha guarda quem emitiu.")]
+    public const string EmitirEmNome = "Consultorio.EmitirEmNome";
 }

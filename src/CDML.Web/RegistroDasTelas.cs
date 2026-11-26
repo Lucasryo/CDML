@@ -210,6 +210,8 @@ public static class RegistroDasTelas
         // O portal do paciente na prévia: o mesmo serviço, sobre os dados fictícios da recepção (quem ganhou acesso na prévia entra).
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PortalDoPaciente(sp));
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PedidosDoPortal(sp));
+        // Documentos profissionais (dono, 26/11/2026): o serviço de verdade sobre os dados fictícios; o Master emite em nome da Dra. Lívia.
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IDocumentosProfissionais>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DocumentosProfissionais(sp)));
         servicos.AddScoped<CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PacotesDaRecepcao(sp));
         servicos.AddScoped<IRecadosInternosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().RecadosInternos(sp));
         servicos.AddScoped<IChatNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Chat(sp));
