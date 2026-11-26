@@ -84,7 +84,7 @@ public sealed partial class ServicoDaAgenda
         DateOnly? validoAte = null;
         if (pedido.PeloPacote)
         {
-            var saldo = await PacoteQueCobre.ParaMarcarAsync(Dados, pedido.PacienteId, pedido.Tipo, pedido.CodigoDoProcedimento, Hoje, ct).ConfigureAwait(false)
+            var saldo = await PacoteQueCobre.ParaMarcarAsync(Dados, pedido.PacienteId, pedido.Tipo, pedido.CodigoDoProcedimento, Hoje, ct, todos: true).ConfigureAwait(false)
                 ?? throw new RegraVioladaException("Este paciente não tem pacote ativo que cubra este atendimento.", "quantidade");
             if (saldo.SemHorario == 0)
             {

@@ -400,5 +400,10 @@ public class PacotesNoBancoTests
         var dados = a.Servico<CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro>();
         (await PacoteQueCobre.ParaMarcarAsync(dados, paciente, TipoDeAgendamento.Consulta, null, Hoje, default))!.SemHorario.Should().Be(0);
         (await marcacao.MarcarSessoesAsync(pedido)).Mensagem.Should().Be("Todas as sessões do pacote Fisioterapia fictícia · 6 sessões já têm horário.");
+
+        // Um pacote novo do mesmo tipo: o saldo para marcar soma os dois (o antigo, sem sessão sem horário, e as 6 do novo).
+        var outroCatalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Fisioterapia fictícia · mais 6", TipoDeAgendamento.Consulta, null, 6, 600m, 90))).Valor;
+        (await pacotes.VenderAsync(new VendaDePacote(paciente, outroCatalogo))).Sucesso.Should().BeTrue();
+        (await marcacao.SugerirSessoesAsync(pedido)).Valor!.Should().HaveCount(6, "as 6 do pacote novo");
     }
 }
