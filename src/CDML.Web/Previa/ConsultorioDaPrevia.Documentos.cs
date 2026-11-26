@@ -144,7 +144,7 @@ public sealed partial class ConsultorioDaPrevia
                 return new DocumentoEmitido(ResultadoDaAcao.Recusado("Emitir em nome de um profissional é do Master (ou de quem ele autorizar)."), null);
             if (documento.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial)
                 return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
-                    new Dictionary<string, string> { ["Tipo"] = "Receita de controle especial só o próprio profissional emite." }), null);
+                    new Dictionary<string, string> { ["Tipo"] = RotulosDosDocumentos.ControleEspecialSoDoPrescritor }), null);
             if (recepcao.AssinanteDaPrevia(sp, assinanteId.Value) is not { } assinante)
                 return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
                     new Dictionary<string, string> { ["Assinante"] = "Escolha quem assina: um profissional ativo e com registro no conselho." }), null);
@@ -231,12 +231,23 @@ public sealed partial class ConsultorioDaPrevia
                 var nome = documento.Titulo;
                 if (documento.ModeloId is { } mid && banco.Textos.TryGetValue(mid, out var modelo))
                 {
-                    texto = ModeloDeTexto.Preencher(string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto, r.Paciente, r.Profissional, r.Data);
+                    texto = string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto;
                     nome = string.IsNullOrWhiteSpace(nome) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento ? ModeloDeTexto.TituloDoTermo(modelo.Nome) : nome;
                 }
 
                 // Como o núcleo (B54): os marcadores se trocam em todo documento, também sem o modelo escolhido.
-                if (texto is not null && texto.Contains('{', StringComparison.Ordinal)) texto = ModeloDeTexto.Preencher(texto, r.Paciente, r.Profissional, r.Data);
+                // Documentos profissionais (26/11/2026): a mesma regra do motor ({nome}, {idade}, {cpf}, {convênio}...), com a ficha fictícia.
+                if (texto is not null && texto.Contains('{', StringComparison.Ordinal))
+                {
+                    var fichaDoDocumento = await recepcao.FichaParaDocumentoAsync(sp, r.PacienteId, ct);
+                    var valores = fichaDoDocumento?.Valores(r.Profissional, r.Data, documento.CidAutorizadoPeloPaciente ? documento.Cid : null)
+                        ?? new Dictionary<string, string?>(StringComparer.Ordinal)
+                        {
+                            [MarcadoresDoDocumento.Nome] = r.Paciente, [MarcadoresDoDocumento.Profissional] = r.Profissional,
+                            [MarcadoresDoDocumento.Data] = r.Data.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
+                        };
+                    texto = MarcadoresDoDocumento.Preencher(texto, valores).Texto;
+                }
 
                 var (titulo, t, esp, cid, itens) = DocumentoClinico.Conferir(documento.Tipo, nome, texto, documento.Especialidade, documento.Cid,
                     documento.CidAutorizadoPeloPaciente, documento.Itens);

@@ -52,6 +52,13 @@ public sealed partial class RecepcaoDaPrevia
         return dados.Ler<ProfissionalDaClinica>().FirstOrDefault(p => p.Id == assinanteId && p.Ativo && p.Conselho != "" && p.NumeroNoConselho != "")?.Nome;
     }
 
+    /// <summary>A ficha fictícia para os marcadores do documento (a mesma leitura do motor).</summary>
+    public Task<FichaNoDocumento?> FichaParaDocumentoAsync(IServiceProvider sp, Guid pacienteId, CancellationToken ct)
+    {
+        var (dados, _, relogio) = Partes(sp);
+        return FichaDoDocumento.LerAsync(dados, pacienteId, null, relogio.Hoje, ct);
+    }
+
     private bool _emNomeSemeado;
 
     private void SemearDocumentosEmNome(DadosEmMemoria d, DateTimeOffset agora)

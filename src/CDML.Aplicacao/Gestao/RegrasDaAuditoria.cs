@@ -18,7 +18,7 @@ public static class RegrasDaAuditoria
         [AreaDaAuditoria.Financeiro] = ["titulo", "parcela", "movimento", "caixa", "conciliacao", "balcao", "particular", "recibo", "recorrencia", "repasse",
             "pacote", "preco", "categoria", "centro", "conta", "forma", "mes", "meta", "extrato", "nfse", "plano", "orcamento", "financeiro"],
         [AreaDaAuditoria.Faturamento] = ["guia", "lote", "autorizacao", "convenio"],
-        [AreaDaAuditoria.Prontuario] = ["consultorio", "anexo", "lgpd"],
+        [AreaDaAuditoria.Prontuario] = ["consultorio", "anexo", "lgpd", "documento"],
         [AreaDaAuditoria.Cadastros] = ["paciente", "contraparte", "profissional", "especialidade", "catalogo", "configuracao", "recurso", "implantacao", "estoque", "gestao"],
         [AreaDaAuditoria.Relacionamento] = ["crm", "retencao", "whatsapp", "chat"],
     };

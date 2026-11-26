@@ -453,7 +453,7 @@ public class DocumentosNoBancoTests
             .Should().Be(((Guid?)c.Profissional, true, (Guid?)IdDoMaster, "Master Exemplo", "Dra. Ana Exemplo"));
         central.Conteudo.Should().NotContain("Master", "o papel é do médico: só a trilha e a lista dizem quem emitiu");
         (await banco.Set<RegistroDeAuditoria>().Where(x => x.Acao == "documento.emitido-em-nome").Select(x => x.Resumo).SingleAsync())
-            .Should().Contain("em nome de Dra. Ana Exemplo").And.Contain(central.Numero);
+            .Should().Be($"Documento emitido em nome de Dra. Ana Exemplo: Atestado nº {central.Numero} (código {central.Codigo}), emitido por Master Exemplo");
         (await a.Servico<IConsultasDoClinico>().DocumentosAsync(c.Paciente)).Should().ContainSingle(d => d.EmitidoEmNome && d.EmitidoPorNome == "Master Exemplo" && d.Profissional == "Dra. Ana Exemplo");
 
         // A Dra. vê no sino, confere e cancela com motivo.
@@ -471,6 +471,17 @@ public class DocumentosNoBancoTests
         // O colega não cancela o que não assina.
         Colega(c);
         (await Pro(a).CancelarEmitidoEmMeuNomeAsync(central.Id, "Outro motivo qualquer")).Sucesso.Should().BeFalse();
+
+        // Gestão › Auditoria: quem emitiu, em nome de quem, qual documento e o paciente; na área do prontuário.
+        a.Usuario.Entrar("Gerente Exemplo", [CDML.Aplicacao.Gestao.PermissoesDaGestao.VerAuditoria], Guid.NewGuid());
+        var trilha = await a.Servico<CDML.Aplicacao.Gestao.IConsultasDaAuditoria>().ListarAsync(
+            new CDML.Aplicacao.Gestao.FiltroDaAuditoria(Hoje, Hoje, Area: CDML.Aplicacao.Gestao.AreaDaAuditoria.Prontuario));
+        var emitido = trilha.Itens.Single(l => l.Acao == "documento.emitido-em-nome");
+        (emitido.Quem, emitido.Paciente).Should().Be(("Master Exemplo", "Lívia Exemplo Prado"));
+        emitido.Texto.Should().Contain("em nome de Dra. Ana Exemplo").And.Contain($"Atestado nº {central.Numero}");
+        var cancelou = trilha.Itens.Single(l => l.Acao == "documento.cancelado-pelo-assinante");
+        (cancelou.Quem, cancelou.Paciente, cancelou.Motivo).Should().Be(("Dra. Ana Exemplo", "Lívia Exemplo Prado", "Não autorizei este atestado"));
+        cancelou.Texto.Should().Be($"Documento cancelado pelo assinante, Dra. Ana Exemplo: Atestado nº {central.Numero} (código {central.Codigo}), emitido em nome dele por Master Exemplo");
     }
 
     [FatoComBanco]
@@ -509,6 +520,7 @@ public class DocumentosNoBancoTests
         var controle = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.ReceitaDeControleEspecial,
             Itens: ["Medicamento fictício 10 mg"]), c.Profissional);
         (controle.Sucesso, controle.Campo).Should().Be((false, "tipo"));
+        controle.Mensagem.Should().Contain("só do próprio prescritor", "decisão do Chefe (26/11): regulatória");
         (await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "x"), Guid.NewGuid())).Campo
             .Should().Be("assinante", "quem assina é um profissional ativo e com conselho");
         (await a.Banco().Set<DocumentoNaCentralDeDocumentos>().CountAsync()).Should().Be(0, "nada pela metade");
@@ -540,14 +552,16 @@ public class DocumentosNoBancoTests
         await using var a = c.A;
         Master(c);
         var ficha = (await Pro(a).FichaAsync(c.Paciente, null))!;
-        ficha.Faltando.Select(f => f.Marcador).Should().BeEquivalentTo(["cpf", "endereco"], "a paciente fictícia não tem CPF nem endereço");
+        ficha.Faltando.Select(f => f.Marcador).Should().BeEquivalentTo(["cpf", "endereço"], "a paciente fictícia não tem CPF nem endereço");
         ficha.Faltando.Should().OnlyContain(f => f.OndeCompletar == $"/pacientes/{c.Paciente}");
-        ficha.Campos.Single(f => f.Marcador == "convenio").Valor.Should().Be("Particular");
+        ficha.Campos.Single(f => f.Marcador == "convênio").Valor.Should().Be("Particular");
+        ficha.Campos.Select(f => f.Marcador).Should().BeSubsetOf(MarcadoresDoDocumento.Todos.Select(t => t.Marcador),
+            "a ficha e o menu \"Inserir campo\" usam a mesma grafia (achado do Qualidade: endereco × endereço)");
 
         var laudo = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo,
-            Texto: "{nome}, {idade}, {sexo}, nascida em {nascimento}, CPF {cpf}. CID {cid}. {profissional}."), c.Profissional);
+            Texto: "{nome}, {idade}, {sexo}, nascida em {nascimento}, CPF {cpf}, mora em {endereço}. CID {cid}. {profissional}."), c.Profissional);
         laudo.Sucesso.Should().BeTrue(laudo.Mensagem);
-        laudo.Valor!.Texto.Should().Be("Lívia Exemplo Prado, 36 anos, Feminino, nascida em 20/05/1990, CPF [falta CPF]. CID . Dra. Ana Exemplo.",
+        laudo.Valor!.Texto.Should().Be("Lívia Exemplo Prado, 36 anos, Feminino, nascida em 20/05/1990, CPF [falta CPF], mora em [falta Endereço]. CID . Dra. Ana Exemplo.",
             "o CID sem autorização some; o que a ficha não tem sai marcado");
 
         Recepcao(c);
@@ -574,6 +588,44 @@ public class DocumentosNoBancoTests
         (await Pro(a).DuplicarAsync(central.Id)).Should().BeNull("o colega não duplica o documento de outro");
         Master(c);
         (await Pro(a).DuplicarAsync(central.Id))!.AssinanteId.Should().Be(c.Profissional, "o Master duplica e mantém quem assina");
+    }
+
+    [FatoComBanco]
+    public async Task DocPro_o_servico_preenche_os_marcadores_em_todo_tipo_antes_de_gravar_e_a_folha_nunca_sai_com_chaves()
+    {
+        // Chefe (26/11): o laudo emitido saía com {nome} e {idade} crus; o preenchimento é do serviço, nunca da tela.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var atendimento = await AtendimentoAsync(c, 14);
+        const string Texto = "Paciente {nome}, {idade}, {sexo}, endereço {endereco}, {convênio}. {profissional}.";
+        const string Esperado = "Paciente Lívia Exemplo Prado, 36 anos, Feminino, endereço [falta Endereço], Particular. Dra. Ana Exemplo.";
+
+        var laudo = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: Texto));
+        var laudoNoAtendimento = await Atos(a).EmitirAsync(atendimento, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: Texto));
+        var encaminhamento = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Texto: Texto,
+            Especialidade: "Ortopedia"));
+        var encaminhamentoNoAtendimento = await Atos(a).EmitirAsync(atendimento, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Texto: Texto,
+            Especialidade: "Ortopedia"));
+        foreach (var r in new[] { laudo, laudoNoAtendimento, encaminhamento, encaminhamentoNoAtendimento })
+        {
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            r.Valor!.Texto.Should().Be(Esperado);
+            (await Leituras(a).DocumentoAsync(r.Valor.Id))!.Texto.Should().Be(Esperado, "o que se grava é o texto já preenchido");
+        }
+
+        var atestado = await Nucleo(a).EmitirAtestadoSemAtendimentoAsync(c.Paciente, new AtestadoInformado(2, null, false, "{nome} afastada por {dias}."));
+        atestado.Sucesso.Should().BeTrue(atestado.Mensagem);
+        var receita = await Nucleo(a).PrescreverSemAtendimentoAsync(c.Paciente, ["Paracetamol 750 mg"], "Orientações para {nome}.", false);
+        receita.Sucesso.Should().BeTrue(receita.Mensagem);
+        var exame = await Nucleo(a).PedirExameSemAtendimentoAsync(c.Paciente, new PedidoDeExameInformado(null, "Hemograma completo", "Rotina de {nome}"));
+        exame.Sucesso.Should().BeTrue(exame.Mensagem);
+
+        var banco = a.Banco();
+        (await banco.Set<Atestado>().SingleAsync()).Observacao.Should().Be("Lívia Exemplo Prado afastada por 2 dias.");
+        (await banco.Set<Prescricao>().SingleAsync()).Orientacoes.Should().Be("Orientações para Lívia Exemplo Prado.");
+        (await banco.Set<PedidoDeExame>().SingleAsync()).Indicacao.Should().Be("Rotina de Lívia Exemplo Prado");
+        (await banco.Set<DocumentoNaCentralDeDocumentos>().Select(d => d.Conteudo).ToListAsync()).Should().NotContain(x => x.Contains('{'),
+            "nenhuma folha guardada (2ª via) sai com marcador cru");
     }
 }
 

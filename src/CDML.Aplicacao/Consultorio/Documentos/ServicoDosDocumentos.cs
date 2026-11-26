@@ -41,7 +41,7 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
             var o = await SemAtendimentoAsync(pacienteId, assinanteId, ct).ConfigureAwait(false);
             if (EmNome && documento.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial)
             {
-                throw new RegraVioladaException("Receita de controle especial só o próprio profissional emite.", "tipo");
+                throw new RegraVioladaException(RotulosDosDocumentos.ControleEspecialSoDoPrescritor, "tipo");
             }
 
             return await EmitirAsync(o, Hoje, documento, ct).ConfigureAwait(false);
@@ -66,13 +66,8 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
         // B54 e documentos profissionais (26/11): os marcadores ({nome}, {cpf}, {endereço}, {convênio}, {cid}...) são trocados na
         // emissão de QUALQUER documento, com ou sem modelo; a folha nunca sai com "{paciente}" escrito. O que a ficha não tem sai
         // "[falta CPF]" (a prévia avisou); o CID só com a autorização do paciente.
-        if (texto is not null && texto.Contains('{', StringComparison.Ordinal))
-        {
-            var ficha = await FichaDoDocumento.LerAsync(Dados, o.PacienteId, o.AtendimentoId, Hoje, ct).ConfigureAwait(false);
-            var valores = ficha?.Valores(AutorClinico.Nome, data, documento.CidAutorizadoPeloPaciente ? documento.Cid : null)
-                ?? new Dictionary<string, string?>(StringComparer.Ordinal) { [MarcadoresDoDocumento.Profissional] = AutorClinico.Nome };
-            texto = MarcadoresDoDocumento.Preencher(texto, valores).Texto;
-        }
+        texto = await PreencherMarcadoresAsync(texto, o, data, documento.CidAutorizadoPeloPaciente ? documento.Cid : null, null, documento.Itens, ct)
+            .ConfigureAwait(false);
 
         var d = DocumentoClinico.Emitir(o, documento.Tipo, titulo, texto, documento.Especialidade, documento.Cid,
             documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, AutorClinico, Agora);
@@ -303,6 +298,23 @@ public static class RotulosDosDocumentos
     };
 
     /// <summary>O tipo do documento clínico na central de documentos.</summary>
+    /// <summary>O nome do tipo, sem conteúdo clínico (a trilha e a auditoria usam este, nunca o título do pedido de exame).</summary>
+    public static string Rotulo(TipoNaCentral t) => t switch
+    {
+        TipoNaCentral.Receita => "Receita",
+        TipoNaCentral.Atestado => "Atestado",
+        TipoNaCentral.PedidoDeExame => "Pedido de exame",
+        TipoNaCentral.DeclaracaoDeComparecimento => "Declaração de comparecimento",
+        TipoNaCentral.Laudo => "Laudo",
+        TipoNaCentral.Encaminhamento => "Encaminhamento",
+        TipoNaCentral.TermoDeConsentimento => "Termo de consentimento",
+        _ => "Receita de controle especial",
+    };
+
+    /// <summary>A recusa do controle especial em nome de outro (decisão do Chefe, 26/11/2026, regulatória).</summary>
+    public const string ControleEspecialSoDoPrescritor =
+        "A receita de controle especial é só do próprio prescritor: ela não se emite em nome de outro profissional.";
+
     public static TipoNaCentral ParaCentral(TipoDeDocumentoClinico t) => t switch
     {
         TipoDeDocumentoClinico.Laudo => TipoNaCentral.Laudo,

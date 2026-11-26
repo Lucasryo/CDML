@@ -12,8 +12,8 @@ public class MarcadoresDoDocumentoTests
         new("nome", "Nome", "Paciente Inventada", false, null),
         new("idade", "Idade", "36 anos", false, null),
         new("cpf", "CPF", null, true, "/pacientes/x"),
-        new("endereco", "Endereço", null, true, "/pacientes/x"),
-        new("convenio", "Convênio e carteirinha", "Convênio Fictício E · carteirinha 0000", false, null),
+        new(MarcadoresDoDocumento.Endereco, "Endereço", null, true, "/pacientes/x"),
+        new(MarcadoresDoDocumento.Convenio, "Convênio e carteirinha", "Convênio Fictício E · carteirinha 0000", false, null),
     ]);
 
     [Fact]

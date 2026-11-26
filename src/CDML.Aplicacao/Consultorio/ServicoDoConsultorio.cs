@@ -258,6 +258,7 @@ public sealed class ServicoDoConsultorio(
 
     private async Task<Guid> PrescreverAsync(OrigemDoDocumento o, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia, CancellationToken ct)
     {
+        orientacoes = await PreencherMarcadoresAsync(orientacoes, o, Hoje, null, null, null, ct).ConfigureAwait(false);
         var p = Prescricao.Emitir(o, itens, orientacoes, AutorClinico, Agora);
         var alertas = await ConsultasDoClinico.AlergiasQueBatemAsync(Dados, o.PacienteId, p.Itens, ct).ConfigureAwait(false);
         if (alertas.Count > 0 && !confirmouAlergia)
@@ -330,7 +331,9 @@ public sealed class ServicoDoConsultorio(
     private async Task<AtestadoNaTela> EmitirAtestadoAsync(OrigemDoDocumento o, DateOnly data, AtestadoInformado atestado, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(atestado);
-        var e = Atestado.Emitir(o, data, atestado.Dias, atestado.Cid, atestado.CidAutorizadoPeloPaciente, atestado.Observacao, AutorClinico, Agora);
+        var observacao = await PreencherMarcadoresAsync(atestado.Observacao, o, data, Atestado.CidQueVai(atestado.Cid, atestado.CidAutorizadoPeloPaciente),
+            atestado.Dias, null, ct).ConfigureAwait(false);
+        var e = Atestado.Emitir(o, data, atestado.Dias, atestado.Cid, atestado.CidAutorizadoPeloPaciente, observacao, AutorClinico, Agora);
         Dados.Adicionar(e);
         var (pacienteDoAtestado, _) = await PacienteAsync(o.PacienteId, ct).ConfigureAwait(false);
         await RegistrarNaCentralAsync(TipoNaCentral.Atestado, e.Id, o, "Atestado médico",
@@ -390,7 +393,8 @@ public sealed class ServicoDoConsultorio(
             exame = string.IsNullOrWhiteSpace(exame) ? tipo.Nome : exame;
         }
 
-        var p = PedidoDeExame.Registrar(o, pedido.TipoDeAtendimentoId, exame, pedido.Indicacao, AutorClinico, Agora);
+        var indicacao = await PreencherMarcadoresAsync(pedido.Indicacao, o, Hoje, null, null, string.IsNullOrWhiteSpace(exame) ? null : [exame], ct).ConfigureAwait(false);
+        var p = PedidoDeExame.Registrar(o, pedido.TipoDeAtendimentoId, exame, indicacao, AutorClinico, Agora);
         Dados.Adicionar(p);
         var (pacienteDoExame, _) = await PacienteAsync(o.PacienteId, ct).ConfigureAwait(false);
         await RegistrarNaCentralAsync(TipoNaCentral.PedidoDeExame, p.Id, o, $"Pedido de exame: {p.Exame}",
