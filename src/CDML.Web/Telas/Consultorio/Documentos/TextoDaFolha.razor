@@ -1,0 +1,55 @@
+@using System.Text.RegularExpressions
+@using CDML.Dominio.Consultorio
+@* O texto do documento na folha, já preenchido pelos marcadores (MarcadoresDoDocumento.Preencher, a regra do domínio). Na prévia,
+   cada "[falta CPF]" vira um destaque escrito (estado nunca só por cor), com [data-campo-faltando] para o robô; o resto é texto
+   comum, como sai no papel. *@
+
+<p class="declaracao__texto doc-v8__texto" data-texto>@foreach (var (texto, falta) in Partes(Texto))
+{
+    if (falta is null) {@texto}
+    else {<span class="folha-falta" data-campo-faltando="@MarcadorDe(falta)">@FraseDaFalta(falta)</span>}
+}</p>
+
+@code {
+    /// <summary>O texto depois do Preencher ("[falta X]" onde a ficha não tem o dado).</summary>
+    [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
+
+    private static readonly Regex Falta = new(@"\[falta ([^\]]+)\]", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+
+    /// <summary>O texto em pedaços: (texto, null) ou (null, o rótulo que falta).</summary>
+    public static IEnumerable<(string? Texto, string? Falta)> Partes(string texto)
+    {
+        var i = 0;
+        foreach (Match m in Falta.Matches(texto ?? string.Empty))
+        {
+            if (m.Index > i) yield return (texto![i..m.Index], null);
+            yield return (null, m.Groups[1].Value);
+            i = m.Index + m.Length;
+        }
+        if (i < (texto?.Length ?? 0)) yield return (texto![i..], null);
+    }
+
+    /// <summary>"falta CPF na ficha", "falta endereço na ficha": a sigla fica em maiúsculas.</summary>
+    public static string FraseDaFalta(string rotulo) =>
+        $"falta {(rotulo.Length > 1 && rotulo == rotulo.ToUpperInvariant() ? rotulo : rotulo.ToLowerInvariant())} na ficha";
+
+    /// <summary>
+    /// O marcador do rótulo ("CPF" → "cpf", "Endereço" → "endereco"), pela lista oficial, sem acento e em minúsculas: a ficha usa as
+    /// constantes sem acento (MarcadoresDoDocumento.Endereco) e a lista do menu escreve "endereço" (Qualidade, 26/11/2026).
+    /// </summary>
+    public static string MarcadorDe(string rotulo) =>
+        Normalizar(MarcadoresDoDocumento.Todos.FirstOrDefault(t => Normalizar(t.Rotulo) == Normalizar(rotulo) || Normalizar(t.Marcador) == Normalizar(rotulo)).Marcador
+            ?? rotulo);
+
+    /// <summary>Sem acento, sem caixa e sem espaço nas pontas: "Endereço" e "endereco" são o mesmo campo.</summary>
+    public static string Normalizar(string texto)
+    {
+        var d = (texto ?? string.Empty).Trim().Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder(d.Length);
+        foreach (var c in d)
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark) sb.Append(char.ToLowerInvariant(c));
+        }
+        return sb.ToString();
+    }
+}

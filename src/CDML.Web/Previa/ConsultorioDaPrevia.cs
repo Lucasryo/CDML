@@ -503,7 +503,7 @@ public sealed partial class ConsultorioDaPrevia
             if (limpos.Count == 0) return Task.FromResult(Campo("Itens", "Escreva ao menos um medicamento, com a dose."));
             try { CDML.Dominio.Consultorio.RegrasDaNotificacaoDeReceita.Conferir(limpos); }
             catch (CDML.Dominio.Financeiro.RegraVioladaException e) { return Task.FromResult(Campo("Itens", e.Message)); }
-            var p = new PrescricaoNaTela(Guid.NewGuid(), limpos, string.IsNullOrWhiteSpace(orientacoes) ? null : orientacoes.Trim(), r!.Profissional, relogio.Agora, ConselhoDaPrevia);
+            var p = new PrescricaoNaTela(Guid.NewGuid(), limpos, string.IsNullOrWhiteSpace(orientacoes) ? null : orientacoes.Trim(), r!.Profissional, relogio.Agora, recepcao.ConselhoNaPrevia(sp, r.Profissional) ?? ConselhoDaPrevia);
             r.Prescricoes.Add(p);
             return Task.FromResult(ResultadoDaAcao.Feito("Receita pronta para imprimir", p.Id));
         }
@@ -525,7 +525,7 @@ public sealed partial class ConsultorioDaPrevia
             if (Editavel(atendimentoId, out var r) is { } recusa) return Task.FromResult(new AtestadoEmitido(recusa, null));
             if (atestado.Dias is < 1 or > 90) return Task.FromResult(new AtestadoEmitido(Campo("Dias", "De 1 a 90 dias."), null));
             var a = new AtestadoNaTela(Guid.NewGuid(), $"AT-{r!.Atestados.Count + 1:000}{Math.Abs(r.Id.GetHashCode() % 1000):000}", r.Paciente, r.Data, atestado.Dias,
-                atestado.CidAutorizadoPeloPaciente ? atestado.Cid : null, atestado.Observacao, r.Profissional, ConselhoDaPrevia, Clinica, relogio.Agora);
+                atestado.CidAutorizadoPeloPaciente ? atestado.Cid : null, atestado.Observacao, r.Profissional, recepcao.ConselhoNaPrevia(sp, r.Profissional) ?? ConselhoDaPrevia, Clinica, relogio.Agora);
             r.Atestados.Add(a);
             return Task.FromResult(new AtestadoEmitido(ResultadoDaAcao.Feito("Atestado pronto para imprimir", a.Id), a));
         }
@@ -554,7 +554,7 @@ public sealed partial class ConsultorioDaPrevia
         {
             if (Editavel(atendimentoId, out var r) is { } recusa) return Task.FromResult(recusa);
             if (string.IsNullOrWhiteSpace(pedido.Exame)) return Task.FromResult(Campo("Exame", "Diga qual exame."));
-            var p = new PedidoDeExameNaTela(Guid.NewGuid(), pedido.Exame.Trim(), string.IsNullOrWhiteSpace(pedido.Indicacao) ? null : pedido.Indicacao.Trim(), r!.Profissional, relogio.Agora, ConselhoDaPrevia);
+            var p = new PedidoDeExameNaTela(Guid.NewGuid(), pedido.Exame.Trim(), string.IsNullOrWhiteSpace(pedido.Indicacao) ? null : pedido.Indicacao.Trim(), r!.Profissional, relogio.Agora, recepcao.ConselhoNaPrevia(sp, r.Profissional) ?? ConselhoDaPrevia);
             r.Exames.Add(p);
             return Task.FromResult(ResultadoDaAcao.Feito("Exame pedido: a recepção encaminha", p.Id));
         }
@@ -564,7 +564,9 @@ public sealed partial class ConsultorioDaPrevia
             if (!Atende) return (null, ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário emite documento."));
             if (recepcao.NomeDoPaciente(sp, pacienteId) is not { } nome) return (null, Campo("Paciente", "Escolha o paciente: busque pelo nome ou cadastre na hora."));
             var minha = await MinhaAsync(ct);
-            return (banco.AbrirSemAtendimento(pacienteId, nome, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje), null);
+            var registro = banco.AbrirSemAtendimento(pacienteId, nome, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
+            registro.Idade = await recepcao.IdadeNaPreviaAsync(sp, pacienteId, ct);
+            return (registro, null);
         }
 
         public async Task<ResultadoDaAcao> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia,
@@ -612,7 +614,9 @@ public sealed partial class ConsultorioDaPrevia
                 return (null, ResultadoDaAcao.Recusado("Emitir em nome de um profissional é do Master (ou de quem ele autorizar)."));
             if (recepcao.AssinanteDaPrevia(sp, assinanteId.Value) is not { } assinante) return (null, Campo("Assinante", "Escolha quem assina: um profissional ativo e com registro no conselho."));
             if (recepcao.NomeDoPaciente(sp, pacienteId) is not { } nome) return (null, Campo("Paciente", "Escolha o paciente: busque pelo nome ou cadastre na hora."));
-            return (banco.AbrirSemAtendimento(pacienteId, nome, assinante, relogio.Hoje, emNome: true), null);
+            var registro = banco.AbrirSemAtendimento(pacienteId, nome, assinante, relogio.Hoje, emNome: true);
+            registro.Idade = await recepcao.IdadeNaPreviaAsync(sp, pacienteId, ct);
+            return (registro, null);
         }
 
         public async Task<ResultadoDaAcao> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default)

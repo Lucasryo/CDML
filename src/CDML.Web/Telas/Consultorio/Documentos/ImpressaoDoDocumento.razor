@@ -35,8 +35,10 @@ else
 {
     <div class="declaracao-acoes">
         <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">@(d.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? "Imprimir as 2 vias" : "Imprimir")</Botao>
-        <Botao Href="@Volta">@RotuloDaVolta</Botao>
+        @if (PacienteNaUrl is not null) {<Botao Icone="mais" OnClick="() => _outro = true" data-acao="emitir-outro">Emitir outro para o mesmo paciente</Botao>}
+        <Botao Tipo="texto" Href="@Volta">@RotuloDaVolta</Botao>
     </div>
+    @if (PacienteNaUrl is { } paraQuem) {<FluxoDoDocumento Aberto="_outro" PacienteId="paraQuem" Paciente="@d.Paciente" OnFechar="() => _outro = false" />}
     @if (d.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial)
     {
         @Via(d, "1ª via · farmácia")
@@ -44,30 +46,17 @@ else
     }
     else
     {
-        <article class="declaracao documento-clinico" aria-label="@d.Titulo" data-documento="@d.Tipo">
-            <TimbreDaFolha />
-            @Cabecalho(d)
-            @if (SegundaVia) {<span class="so-leitor" data-segunda-via>2ª via</span>}
-            @Paciente(d)
+        <FolhaDoDocumento Titulo="@d.Titulo" Linha="@($"{Numero(d)} · {Formato.Data(d.Data)}")" SegundaVia="SegundaVia" Paciente="@d.Paciente"
+                          Cpf="@d.CpfDoPaciente" Idade="@(d.Idade is { } i ? $"{i} anos" : null)" Assinante="@d.Profissional" Registro="@d.Conselho"
+                          Especialidade="@(d.Tipo == TipoDeDocumentoClinico.Encaminhamento ? null : d.Especialidade)" Data="d.Data"
+                          Termo="@(d.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento)" Rodape="@d.Clinica.Rodape" data-documento="@d.Tipo">
             @if (d.Tipo == TipoDeDocumentoClinico.Encaminhamento)
             {
                 <p class="declaracao__texto" data-destino>Encaminho para <strong>@d.Especialidade</strong>.</p>
             }
-            <p class="declaracao__texto doc-v8__texto" data-texto>@d.Texto</p>
+            <TextoDaFolha Texto="@(d.Texto ?? string.Empty)" />
             @if (d.Cid is not null) {<p class="declaracao__texto">CID: <strong>@d.Cid</strong> (informado com a concordância do paciente).</p>}
-            @if (d.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
-            {
-                <div class="doc-v8__assinaturas">
-                    <div class="declaracao__assina" data-assina-paciente><span class="forte">@d.Paciente</span><span class="t-12 suave">Paciente ou responsável</span></div>
-                    <div class="declaracao__assina"><span class="forte">@d.Profissional</span><span class="t-12 suave">@d.Conselho</span></div>
-                </div>
-            }
-            else
-            {
-                <AssinaturaDaFolha Profissional="@d.Profissional" Registro="@d.Conselho" Especialidade="@d.Especialidade" Data="d.Data" />
-            }
-            @Rodape(d)
-        </article>
+        </FolhaDoDocumento>
     }
 }
 
@@ -78,6 +67,14 @@ else
     [Parameter] public string? Copia { get; set; }
 
     private bool SegundaVia => Copia == "2a-via";
+
+    /// <summary>Recém-emitido pelo fluxo: a impressão abre sozinha ("Emitir e imprimir").</summary>
+    [SupplyParameterFromQuery(Name = "imprimir")] public int? ImprimirNaUrl { get; set; }
+
+    /// <summary>O paciente do documento recém-emitido: "Emitir outro para o mesmo paciente".</summary>
+    [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacienteNaUrl { get; set; }
+
+    private bool _outro, _imprimiu;
 
     private DocumentoClinicoNaTela? _d;
     private bool _carregando = true, _falhou;
@@ -109,23 +106,6 @@ else
             _carregando = false;
         }
     }
-
-    private RenderFragment Cabecalho(DocumentoClinicoNaTela d) => __builder =>
-    {
-        <header class="declaracao__cab documento-clinico__cab">
-            <h2 class="documento-clinico__titulo">@d.Titulo</h2>
-            <span class="t-12 suave num">@if (SegundaVia) {<strong class="folha-via">2ª via</strong>}@Numero(d) · @Formato.Data(d.Data)</span>
-        </header>
-    };
-
-    private RenderFragment Paciente(DocumentoClinicoNaTela d) => __builder =>
-    {
-        <dl class="dados">
-            <dt>Paciente</dt><dd data-paciente>@d.Paciente</dd>
-            @if (d.CpfDoPaciente is { } cpf) {<dt>CPF</dt><dd class="num" data-cpf>@cpf</dd>}
-            @if (d.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
-        </dl>
-    };
 
     private RenderFragment Rodape(DocumentoClinicoNaTela d) => __builder =>
     {
@@ -178,6 +158,13 @@ else
             @Rodape(d)
         </article>
     };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_imprimiu || ImprimirNaUrl != 1 || _carregando || _d is null) return;
+        _imprimiu = true;
+        await ImprimirAsync();
+    }
 
     private async Task ImprimirAsync()
     {

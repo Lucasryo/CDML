@@ -1,0 +1,68 @@
+@using CDML.Aplicacao.Consultorio
+@inject ClinicaDaFolha Clinica
+@* A folha A4 de um documento do profissional (Documentos profissionais, 26/11/2026): UMA peça para a prévia do fluxo e para a
+   impressão, para que a prévia seja exatamente o que sai. Timbre, título com número e data, o paciente, o corpo (o documento
+   escreve), a assinatura do ASSINANTE (o carimbo e o conselho dele; nunca quem preparou) e o pé da clínica. *@
+
+<article class="declaracao documento-clinico" aria-label="@Titulo" @attributes="Atributos">
+    <TimbreDaFolha />
+    <header class="declaracao__cab documento-clinico__cab">
+        <h2 class="documento-clinico__titulo">@Titulo</h2>
+        <span class="t-12 suave num" data-folha-numero>@if (SegundaVia) {<strong class="folha-via">2ª via</strong>}@Linha</span>
+    </header>
+    @if (SegundaVia) {<span class="so-leitor" data-segunda-via>2ª via</span>}
+    <dl class="dados">
+        <dt>Paciente</dt><dd data-paciente>@Paciente</dd>
+        @if (Cpf is not null) {<dt>CPF</dt><dd class="num" data-cpf>@Cpf</dd>}
+        @if (Idade is not null) {<dt>Idade</dt><dd>@Idade</dd>}
+    </dl>
+    @ChildContent
+    @if (Termo)
+    {
+        <div class="doc-v8__assinaturas">
+            <div class="declaracao__assina" data-assina-paciente><span class="forte">@Paciente</span><span class="t-12 suave">Paciente ou responsável</span></div>
+            <div class="declaracao__assina"><span class="forte">@Assinante</span><span class="t-12 suave">@Registro</span></div>
+        </div>
+    }
+    else
+    {
+        <AssinaturaDaFolha Profissional="@Assinante" Registro="@Registro" Especialidade="@Especialidade" Data="Data" />
+    }
+    @if ((Rodape ?? _clinica?.Rodape) is { Length: > 0 } pe) {<footer class="declaracao__rodape" data-rodape>@pe</footer>}
+</article>
+
+@code {
+    [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
+
+    /// <summary>"Nº 123 · código de conferência X · 26/11/2026"; na prévia, só a data (o número nasce na emissão).</summary>
+    [Parameter] public string? Linha { get; set; }
+
+    [Parameter, EditorRequired] public string Paciente { get; set; } = string.Empty;
+    [Parameter] public string? Cpf { get; set; }
+    [Parameter] public string? Idade { get; set; }
+
+    /// <summary>O corpo: o texto, os itens, o destino, o CID.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Quem assina (o profissional; no "em nome", o escolhido pelo Master). Vazio: a linha "Assinatura e carimbo".</summary>
+    [Parameter] public string? Assinante { get; set; }
+    [Parameter] public string? Registro { get; set; }
+    [Parameter] public string? Especialidade { get; set; }
+    [Parameter] public DateOnly? Data { get; set; }
+
+    /// <summary>Termo de consentimento: duas assinaturas (paciente e profissional).</summary>
+    [Parameter] public bool Termo { get; set; }
+    [Parameter] public bool SegundaVia { get; set; }
+
+    /// <summary>O pé gravado com o documento; sem ele, o da configuração da clínica.</summary>
+    [Parameter] public string? Rodape { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private ClinicaNoDocumento? _clinica;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Rodape is null) _clinica = await Clinica.LerAsync();
+    }
+}

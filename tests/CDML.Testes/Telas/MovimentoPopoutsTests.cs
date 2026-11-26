@@ -250,9 +250,11 @@ public class MovimentoPopoutsTests : ContextoDasTelas
         urgencias.Should().BeInAscendingOrder("do mais urgente ao menos");
 
         m.FindAll("[data-aviso] a")[0].Click();
-        m.FindAll("[data-aviso]").Should().HaveCount(total - 1, "o aviso aberto sai da lista (lido nesta sessão)");
+        m.FindAll("#central-avisos").Should().BeEmpty("abrir o aviso leva à tela e fecha o painel (Chefe, 26/11/2026)");
         m.Find("[data-sino]").GetAttribute("aria-label").Should().Be(total - 1 == 0 ? "Avisos, nenhum novo" : $"Avisos, {Formato.Quantos(total - 1, "novo", "novos")}");
 
+        m.Find("[data-sino]").Click();
+        m.FindAll("[data-aviso]").Should().HaveCount(total - 1, "o aviso aberto sai da lista (lido nesta sessão)");
         m.Find("#central-avisos").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
         m.FindAll("#central-avisos").Should().BeEmpty();
     }

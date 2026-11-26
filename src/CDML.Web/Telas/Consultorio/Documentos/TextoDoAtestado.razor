@@ -1,0 +1,14 @@
+@* A frase do atestado, uma só para a impressão (Impressao.razor) e para a prévia do fluxo (FluxoDoDocumento): a prévia diz
+   exatamente o que sai. O CID só aparece com a autorização do paciente (a regra é do núcleo: Atestado.CidQueVai). *@
+<p class="declaracao__texto" data-texto>
+    Atesto, para os devidos fins, que <strong>@Paciente</strong> esteve sob meus cuidados em <strong>@Formato.Data(Data)</strong>
+    e necessita de <strong>@(Dias == 1 ? "1 (um) dia" : $"{Dias} dias")</strong> de afastamento de suas atividades a partir desta data.
+    @if (Cid is not null) {<span> CID: <strong>@Cid</strong> (informado com a autorização do paciente).</span>}
+</p>
+
+@code {
+    [Parameter, EditorRequired] public string Paciente { get; set; } = string.Empty;
+    [Parameter] public DateOnly Data { get; set; }
+    [Parameter] public int Dias { get; set; } = 1;
+    [Parameter] public string? Cid { get; set; }
+}

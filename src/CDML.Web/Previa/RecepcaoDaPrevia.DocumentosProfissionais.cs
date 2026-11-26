@@ -45,6 +45,29 @@ public sealed partial class RecepcaoDaPrevia
         }
     }
 
+    /// <summary>
+    /// A idade do paciente para a folha do documento sem atendimento (o núcleo a calcula do nascimento; a prévia lê a mesma ficha
+    /// do documento): sem ela, a prévia mostrava a idade e a folha emitida não (Design, 26/11/2026).
+    /// </summary>
+    public async Task<int?> IdadeNaPreviaAsync(IServiceProvider sp, Guid pacienteId, CancellationToken ct = default)
+    {
+        var ficha = await DocumentosProfissionais(sp).FichaAsync(pacienteId, null, ct);
+        var valor = ficha?.Campos.FirstOrDefault(c => c.Marcador == MarcadoresDoDocumento.Idade && !c.Falta)?.Valor;
+        var numero = new string((valor ?? string.Empty).TakeWhile(char.IsDigit).ToArray());
+        return int.TryParse(numero, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var i) ? i : null;
+    }
+
+    /// <summary>
+    /// O conselho de quem assina, como a lista de assinantes formata ("CRM 100201/SP"), pelo nome; nulo sem cadastro. A folha
+    /// emitida na prévia sai com o mesmo carimbo que a prévia do fluxo mostrou (Design, 26/11/2026).
+    /// </summary>
+    public string? ConselhoNaPrevia(IServiceProvider sp, string profissional)
+    {
+        var (dados, _, _) = Partes(sp);
+        return dados.Ler<ProfissionalDaClinica>().Where(p => p.Nome == profissional && p.Conselho != "" && p.NumeroNoConselho != "")
+            .Select(p => $"{p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}").FirstOrDefault();
+    }
+
     /// <summary>O nome de quem assina (ativo e com conselho), ou nulo.</summary>
     public string? AssinanteDaPrevia(IServiceProvider sp, Guid assinanteId)
     {

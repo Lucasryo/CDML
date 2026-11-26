@@ -1,0 +1,113 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IDocumentosProfissionais Profissionais
+@inject Notificacoes Notificacoes
+@inject ILogger<EmitidosEmMeuNome> Log
+@* Documentos emitidos em seu nome (Documentos profissionais, dono, 26/11/2026): o profissional vê o que o Master preparou e
+   imprimiu com o carimbo dele e cancela com motivo. O aviso do sino traz para cá (?emitidos-em-meu-nome=1); ao abrir, os avisos
+   ficam vistos. Cancelar não apaga: o papel continua conferível, como cancelado. Ação sem volta não fica em pop-out: o motivo
+   abre na própria linha. *@
+
+<section class="cartao pilha g-16" aria-labelledby="dc-em-meu-nome" data-emitidos-em-meu-nome>
+    <h2 id="dc-em-meu-nome" class="cartao__titulo">Emitidos em seu nome</h2>
+    @if (_falhou)
+    {
+        <FalhaAoCarregar Titulo="Falha ao ler os documentos" Texto="A lista não foi lida. Nada foi cancelado." OnTentarDeNovo="CarregarAsync" />
+    }
+    else if (_lista is null)
+    {
+        <div data-estado="carregando"><p class="so-leitor" role="status">Carregando…</p><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+    }
+    else if (_lista.Count == 0)
+    {
+        <EstadoVazio Titulo="Nenhum documento em seu nome" Texto="Quando alguém emitir um documento com o seu carimbo, ele aparece aqui e no sino." />
+    }
+    else
+    {
+        <div class="tabela-rolagem">
+            <table class="tabela central-documentos" data-lista-em-meu-nome>
+                <thead><tr><th scope="col" class="num">Nº</th><th scope="col">Documento</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
+                <tbody>
+                    @foreach (var d in _lista)
+                    {
+                        <tr data-em-nome="@d.Id" data-situacao="@d.Situacao">
+                            <td class="num">@d.Numero</td>
+                            <td class="quebra"><Celula Sub="@($"{d.Paciente} · por {d.EmitidoPorNome} em {Formato.DataHora(d.EmitidoEm)}")">@d.Titulo</Celula></td>
+                            <td>
+                                @if (d.Situacao == SituacaoNaCentral.Cancelado) {<Selo Texto="Cancelado" Tipo="erro" />}
+                                else {<Selo Texto="Válido" Tipo="sucesso" />}
+                                @if (!d.Visto) {<span class="t-12 suave"> · novo</span>}
+                            </td>
+                            <td class="central-documentos__acoes">
+                                @if (d.Situacao == SituacaoNaCentral.Valido && _cancelando != d.Id)
+                                {
+                                    <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => { _cancelando = d.Id; _motivo = null; _erro = null; }" data-acao="cancelar-em-meu-nome">Cancelar</Botao>
+                                }
+                            </td>
+                        </tr>
+                        @if (_cancelando == d.Id)
+                        {
+                            <tr class="central-documentos__cancelar">
+                                <td colspan="4">
+                                    <form class="pilha g-8 entra" @onsubmit="() => CancelarAsync(d)" @onsubmit:preventDefault data-form-cancelar-em-meu-nome>
+                                        <CampoTexto Rotulo="@($"Motivo do cancelamento de {d.Numero}")" Id="em-nome-motivo" @bind-Valor="_motivo" Exemplo="Não pedi este laudo"
+                                                    Erro="@_erro" Dica="Não tem volta: quem conferir o código vê que foi cancelado, e o motivo." />
+                                        <div class="linha g-8">
+                                            <Botao Tipo="texto" Compacto="true" OnClick="() => _cancelando = null">Voltar</Botao>
+                                            <Botao Tipo="perigo" Compacto="true" Enviar="true" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento-em-meu-nome">Cancelar o documento</Botao>
+                                        </div>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<DocumentoEmMeuNome>? _lista;
+    private bool _falhou, _cancelandoAgora;
+    private Guid? _cancelando;
+    private string? _motivo, _erro;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _falhou = false;
+        try
+        {
+            _lista = await Profissionais.EmitidosEmMeuNomeAsync(false);
+            // Abriu a lista: os avisos do sino ficam vistos (o "novo" da linha continua até a próxima leitura).
+            if (_lista.Any(d => !d.Visto)) await Profissionais.MarcarComoVistosAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Documentos: emitidos em meu nome não lidos");
+            _falhou = true;
+        }
+    }
+
+    private async Task CancelarAsync(DocumentoEmMeuNome d)
+    {
+        if (_cancelandoAgora) return;
+        _cancelandoAgora = true;
+        try
+        {
+            var r = await Profissionais.CancelarEmitidoEmMeuNomeAsync(d.Id, _motivo?.Trim() ?? string.Empty);
+            if (!r.Sucesso) { _erro = r.Mensagem; return; }
+            Notificacoes.Sucesso($"{d.Titulo} {d.Numero} cancelado.");
+            _cancelando = null;
+            _lista = await Profissionais.EmitidosEmMeuNomeAsync(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Documentos: cancelar {Id} em meu nome falhou", d.Id);
+            _erro = "O cancelamento não foi gravado. Tente de novo.";
+        }
+        finally { _cancelandoAgora = false; }
+    }
+}
