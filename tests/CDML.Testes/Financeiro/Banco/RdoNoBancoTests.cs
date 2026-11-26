@@ -139,7 +139,7 @@ public class RdoNoBancoTests
 
         // Recebimentos × antecipações, por forma, saídas e o que ficou a receber.
         Dia(Tabela(rdo, "Recebimentos × antecipações"), "Recebido de atendimentos do próprio período").Should().Be(400m);
-        Dia(Tabela(rdo, "Recebimentos × antecipações"), "Recebido de atendimentos anteriores").Should().Be(0m);
+        Dia(Tabela(rdo, "Recebimentos × antecipações"), "Recebido de dias anteriores").Should().Be(0m);
         var formas = Tabela(rdo, "Recebimentos por forma");
         (Dia(formas, "Dinheiro"), Dia(formas, "PIX")).Should().Be((200m, 200m));
         Tabela(rdo, "Saídas do balcão").Linhas.Should().ContainSingle(l => l.OfType<decimal>().Contains(30m), "a saída lançada, com o valor");
