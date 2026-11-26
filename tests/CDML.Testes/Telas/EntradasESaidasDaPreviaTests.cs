@@ -1,0 +1,28 @@
+using CDML.Aplicacao.Recepcao;
+using CDML.Aplicacao.Portas;
+using CDML.Web.Contratos;
+using CDML.Web.Telas.Financeiro;
+using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Telas;
+
+/// <summary>
+/// Caixa simples na prévia (achados do Design, 26/11/2026): o "Lançar saída" abre em "Outras despesas", e o "Recebido hoje" do
+/// Início é o "Entrou" da tela Entradas e saídas, da mesma fonte.
+/// </summary>
+public class EntradasESaidasDaPreviaTests : ContextoDasTelas
+{
+    [Fact]
+    public async Task A_categoria_padrao_da_saida_e_outras_despesas_e_o_recebido_do_inicio_e_o_entrou_do_dia()
+    {
+        var es = Services.GetRequiredService<IEntradasESaidasNaTela>();
+        (await es.CategoriasDeSaidaAsync())[0].Should().Match<CategoriaDeSaida>(c => c.Codigo == "8.99" && c.Nome == "Outras despesas");
+
+        var hoje = Services.GetRequiredService<IRelogio>().Hoje;
+        var dia = await es.DiaAsync(new FiltroDoDia(hoje));
+        var inicio = await Services.GetRequiredService<IInicioDoParticular>().DiaAsync();
+        inicio.Recebido.Total.Should().Be(dia.Entrou, "uma regra, um lugar: o Início e as Entradas e saídas");
+        inicio.Recebido.Dinheiro.Should().Be(dia.PorForma.Single(f => f.Forma == CDML.Dominio.Recepcao.FormaNoBalcao.Dinheiro).Entrou);
+    }
+}

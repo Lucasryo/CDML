@@ -29,6 +29,9 @@ internal static class BalcaoDaPrevia
         var consultas = d.Por(Categoria.Criar("1.01", "Consultas particulares", NaturezaDaCategoria.Receita, receitas, true));
         var despesas = d.Por(Categoria.Criar("9", "Despesas financeiras", NaturezaDaCategoria.Despesa, null, false));
         d.Por(Categoria.Criar("9.04", "Diferenças de caixa", NaturezaDaCategoria.Despesa, despesas, true, PapelDaCategoria.DiferencaDeCaixa));
+        // A categoria padrão do "Lançar saída" (caixa simples, 26/11/2026), a mesma do plano inicial.
+        var outras = d.Por(Categoria.Criar("8", "Outras despesas", NaturezaDaCategoria.Despesa, null, false));
+        d.Por(Categoria.Criar("8.99", "Outras despesas", NaturezaDaCategoria.Despesa, outras, true));
         foreach (var (nome, tipo) in new[] { ("Dinheiro", TipoDeFormaDePagamento.Dinheiro), ("Pix", TipoDeFormaDePagamento.Pix),
                      ("Cartão de débito", TipoDeFormaDePagamento.CartaoDeDebito), ("Cartão de crédito", TipoDeFormaDePagamento.CartaoDeCredito) })
         {

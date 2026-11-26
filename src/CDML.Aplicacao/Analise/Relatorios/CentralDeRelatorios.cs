@@ -35,7 +35,8 @@ public sealed partial class CentralDeRelatorios(
     IRelatoriosDoFinanceiro financeiro,
     IConsultasDoFaturamento faturamento,
     IServicoDaRetencao retencao,
-    ConsultasDaCobranca? cobranca = null)
+    ConsultasDaCobranca? cobranca = null,
+    ICalendarioDeDiasUteis? calendario = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), ICentralDeRelatorios
 {
     public const int MaximoDeDias = 366;
@@ -91,6 +92,7 @@ public sealed partial class CentralDeRelatorios(
             TipoDeRelatorio.Particular => await ParticularAsync(pedido, ct).ConfigureAwait(false),
             TipoDeRelatorio.Pacientes => await PacientesAsync(pedido, ct).ConfigureAwait(false),
             TipoDeRelatorio.ReceitaPrevista => await ReceitaPrevistaAsync(pedido, ct).ConfigureAwait(false),
+            TipoDeRelatorio.Rdo => await RdoAsync(pedido, ct).ConfigureAwait(false),
             _ => await ConveniosAsync(pedido, ct).ConfigureAwait(false),
         };
         var filtros = await ResumoDosFiltrosAsync(pedido, ct).ConfigureAwait(false);
@@ -574,7 +576,7 @@ public sealed partial class CentralDeRelatorios(
     private async Task<IReadOnlyList<string>> ResumoDosFiltrosAsync(PedidoDeRelatorio p, CancellationToken ct)
     {
         var resumo = new List<string> { $"{p.Inicio:dd/MM/yyyy} a {p.Fim:dd/MM/yyyy}" };
-        var usaAgenda = p.Tipo is TipoDeRelatorio.Atendimentos or TipoDeRelatorio.Producao or TipoDeRelatorio.Pacientes or TipoDeRelatorio.ReceitaPrevista;
+        var usaAgenda = p.Tipo is TipoDeRelatorio.Atendimentos or TipoDeRelatorio.Producao or TipoDeRelatorio.Pacientes or TipoDeRelatorio.ReceitaPrevista or TipoDeRelatorio.Rdo;
         if (p.ProfissionalId is { } prof && p.Tipo != TipoDeRelatorio.Financeiro)
         {
             resumo.Add((await NomesDosProfissionaisAsync([prof], ct).ConfigureAwait(false)).GetValueOrDefault(prof, "Profissional"));

@@ -12,7 +12,7 @@ namespace CDML.Aplicacao.Recepcao;
 public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
 {
     /// <summary>A observação da baixa da primeira parcela na venda de pacote (é ela que faz do movimento uma entrada do balcão).</summary>
-    public const string ObservacaoDaVendaDePacote = "Recebido na venda";
+    public const string ObservacaoDaVendaDePacote = LeituraDasEntradasESaidas.ObservacaoDaVendaDePacote;
 
     public const string NomeDaCategoriaPadraoDeSaida = "Outras despesas";
 
@@ -27,51 +27,13 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
         }
 
         var dia = filtro.Dia;
-        var linhas = new List<LancamentoDoDia>();
-        var formas = (await Dados.ListarAsync(Dados.Ler<FormaDePagamento>().Select(f => new { f.Id, f.Tipo }), ct).ConfigureAwait(false)).ToDictionary(f => f.Id, f => f.Tipo);
-
-        // 1. Os recebimentos do balcão: uma linha por forma.
-        var recebimentos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data == dia), ct).ConfigureAwait(false);
-        var nomes = await NomesParaChamarAsync(recebimentos.Select(r => r.PacienteId), ct).ConfigureAwait(false);
-        foreach (var r in recebimentos)
+        var linhas = (await LeituraDasEntradasESaidas.DoPeriodoAsync(Dados, dia, dia, ct).ConfigureAwait(false)).Select(l => l.Lancamento).ToList();
+        var porForma = FormasDoDia.Select(f =>
         {
-            var situacao = r.Estornado ? SituacaoDoLancamento.Estornado : r.EstornoPedido ? SituacaoDoLancamento.EstornoPedido : SituacaoDoLancamento.Valido;
-            foreach (var p in r.Partes)
-            {
-                linhas.Add(new LancamentoDoDia(r.Id, TipoDoLancamentoDoDia.Entrada, r.RecebidoEm, r.Referente, nomes.GetValueOrDefault(r.PacienteId), p.Forma, p.Valor,
-                    r.RecebidoPorNome, situacao, r.Id, null, r.NumeroFormatado));
-            }
-        }
-
-        // 2. A primeira parcela recebida na venda do pacote (sem comprovante do balcão) e 3. as saídas.
-        var movimentos = await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => m.Data == dia && m.EstornoDeId == null
-            && (m.Tipo == TipoDeMovimento.SaidaDoBalcao || (m.Tipo == TipoDeMovimento.Recebimento && m.Observacao == ObservacaoDaVendaDePacote))), ct).ConfigureAwait(false);
-        var contasEmDinheiro = (await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Tipo == TipoDeContaFinanceira.CaixaFisico).Select(c => c.Id), ct)
-            .ConfigureAwait(false)).ToHashSet();
-        var categoriaIds = movimentos.Where(m => m.CategoriaId != null).Select(m => m.CategoriaId!.Value).Distinct().ToList();
-        var categorias = categoriaIds.Count == 0
-            ? []
-            : (await Dados.ListarAsync(Dados.Ler<Categoria>().Where(c => categoriaIds.Contains(c.Id)).Select(c => new { c.Id, c.Codigo, c.Nome }), ct).ConfigureAwait(false))
-                .ToDictionary(c => c.Id, c => $"{c.Codigo} {c.Nome}");
-        var daVenda = await NomesParaChamarAsync(movimentos.Where(m => m.ContraparteId != null).Select(m => m.ContraparteId!.Value), ct).ConfigureAwait(false);
-        foreach (var m in movimentos)
-        {
-            var forma = m.FormaDePagamentoId is { } f && formas.TryGetValue(f, out var tipo) ? DoTipo(tipo)
-                : contasEmDinheiro.Contains(m.ContaFinanceiraId) ? FormaNoBalcao.Dinheiro : FormaNoBalcao.Pix;
-            var situacao = m.EstornadoPorId is null ? SituacaoDoLancamento.Valido : SituacaoDoLancamento.Estornado;
-            linhas.Add(m.Tipo == TipoDeMovimento.SaidaDoBalcao
-                ? new LancamentoDoDia(m.Id, TipoDoLancamentoDoDia.Saida, m.RegistradoEm, m.Descricao, null, forma, -m.Valor, m.RegistradoPorNome, situacao, null,
-                    m.CategoriaId is { } c ? categorias.GetValueOrDefault(c) : null, null)
-                : new LancamentoDoDia(m.Id, TipoDoLancamentoDoDia.Entrada, m.RegistradoEm, m.Descricao, m.ContraparteId is { } pac ? daVenda.GetValueOrDefault(pac) : null,
-                    forma, m.Valor, m.RegistradoPorNome, situacao, null, null, null));
-        }
-
-        var validas = linhas.Where(l => l.Situacao != SituacaoDoLancamento.Estornado).ToList();
-        var porForma = FormasDoDia.Select(f => new TotalPorForma(f,
-            validas.Where(l => l.Forma == f && l.Tipo == TipoDoLancamentoDoDia.Entrada).Sum(l => l.Valor),
-            validas.Where(l => l.Forma == f && l.Tipo == TipoDoLancamentoDoDia.Saida).Sum(l => l.Valor))).ToList();
-        var entrou = porForma.Sum(f => f.Entrou);
-        var saiu = porForma.Sum(f => f.Saiu);
+            var (e, s) = LeituraDasEntradasESaidas.Totais(linhas.Where(l => l.Forma == f));
+            return new TotalPorForma(f, e, s);
+        }).ToList();
+        var (entrou, saiu) = LeituraDasEntradasESaidas.Totais(linhas);
 
         var sessao = await Dados.PrimeiroAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.OperadorId == null && s.DataDeAbertura == dia).OrderByDescending(s => s.AbertaEm), ct)
             .ConfigureAwait(false);
@@ -94,7 +56,9 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
 
         var lista = await Dados.ListarAsync(Dados.Ler<Categoria>().Where(c => c.Natureza == NaturezaDaCategoria.Despesa && c.AceitaLancamento && c.Ativa)
             .OrderBy(c => c.Codigo).Select(c => new CategoriaDeSaida(c.Id, c.Codigo, c.Nome)), ct).ConfigureAwait(false);
-        return [.. lista.Where(c => c.Nome == NomeDaCategoriaPadraoDeSaida), .. lista.Where(c => c.Nome != NomeDaCategoriaPadraoDeSaida)];
+        // A padrão primeiro: "Outras despesas"; sem ela no plano, a primeira "outras" (código terminado em .99).
+        var padrao = lista.FirstOrDefault(c => c.Nome == NomeDaCategoriaPadraoDeSaida) ?? lista.FirstOrDefault(c => c.Codigo.EndsWith(".99", StringComparison.Ordinal));
+        return padrao is null ? lista : [padrao, .. lista.Where(c => c.Id != padrao.Id)];
     }
 
     public Task<Resultado<Guid>> LancarSaidaAsync(SaidaInformada saida, CancellationToken ct = default) =>
@@ -155,22 +119,4 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return movimento.Id;
         }, ct);
-
-    private static FormaNoBalcao DoTipo(TipoDeFormaDePagamento tipo) => tipo switch
-    {
-        TipoDeFormaDePagamento.Dinheiro => FormaNoBalcao.Dinheiro,
-        TipoDeFormaDePagamento.CartaoDeDebito => FormaNoBalcao.CartaoDeDebito,
-        TipoDeFormaDePagamento.CartaoDeCredito => FormaNoBalcao.CartaoDeCredito,
-        _ => FormaNoBalcao.Pix,
-    };
-
-    private async Task<Dictionary<Guid, string>> NomesParaChamarAsync(IEnumerable<Guid> ids, CancellationToken ct)
-    {
-        var lista = ids.Distinct().ToList();
-        if (lista.Count == 0) return [];
-        var civis = await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => lista.Contains(c.Id)).Select(c => new { c.Id, c.Nome }), ct).ConfigureAwait(false);
-        var sociais = (await Dados.ListarAsync(Dados.Ler<Paciente>().Where(p => lista.Contains(p.Id)).Select(p => new { p.Id, p.NomeSocial }), ct).ConfigureAwait(false))
-            .ToDictionary(p => p.Id, p => p.NomeSocial);
-        return civis.ToDictionary(c => c.Id, c => Paciente.NomeParaChamar(c.Nome, sociais.GetValueOrDefault(c.Id)));
-    }
 }

@@ -13,7 +13,10 @@ public enum TipoDeRelatorio
     Convenios = 6,
 
     /// <summary>A receita prevista da agenda (dono, 25/11/2026): os horários marcados × o preço, separando o já pago do a receber.</summary>
-    ReceitaPrevista = 7
+    ReceitaPrevista = 7,
+
+    /// <summary>O RDO, relatório diário de operações (dono, 26/11/2026): dia ou mês, ocupação, produção, faturado × recebido, formas e saídas.</summary>
+    Rdo = 8
 }
 
 /// <summary>Particular ou convênio: o filtro de pagamento dos relatórios de atendimento e produção.</summary>
