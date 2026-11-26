@@ -19,7 +19,7 @@ else if (_chamadas.Count > 0)
             {
                 <li class="chamadas-agora__item" data-chamada-recente="@c.AgendamentoId">
                     <span class="num suave">@Formato.Hora(c.Em)</span>
-                    <span class="cresce"><span class="forte">@c.ChamadaPor</span> chamou <span class="forte" data-paciente>@c.Paciente</span> · @c.Sala</span>
+                    <span class="cresce"><span class="forte">@c.ChamadaPor</span> chamou <a class="link forte" href="@($"recepcao?ag={c.AgendamentoId}")" data-paciente>@c.Paciente</a> · @c.Sala</span>
                     @if (c.AReceber) {<Selo Texto="A receber" Tipo="atencao" data-a-receber />}
                 </li>
             }
