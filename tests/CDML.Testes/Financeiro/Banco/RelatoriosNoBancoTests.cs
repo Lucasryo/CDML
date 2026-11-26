@@ -202,6 +202,57 @@ public class RelatoriosNoBancoTests
         await semAcesso.Should().ThrowAsync<UnauthorizedAccessException>();
     }
 
+    /// <summary>
+    /// A frequência do RDO fecha (Chefe, 26/11/2026): ofertados = ocupados na grade + vagos; o encaixe fica à parte (agendados =
+    /// ocupados na grade + encaixes e fora da grade); o cancelado libera o horário; a falta ocupa.
+    /// </summary>
+    [FatoComBanco]
+    public async Task A_frequencia_do_rdo_fecha_ofertados_sao_ocupados_na_grade_mais_vagos_e_o_encaixe_fica_a_parte()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync(Hoje);
+        await a.PlanoInicialAsync();
+        await a.EspecialidadesDoCatalogoAsync();
+        var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Frequência", "CRM", "654336", "SP", "225125", "Clínica geral"))).Valor;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar,
+            PermissoesDaRecepcao.RegistrarChegada, PermissoesDaRecepcao.ConfigurarAgenda]);
+        // Grade das 8h às 10h, de 30 em 30 minutos: 4 horários ofertados por dia útil.
+        var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(10, 0), null, null)).ToList();
+        (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, "10101012", null))).Sucesso.Should().BeTrue();
+        var paciente = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo Frequência", null, new DateOnly(1979, 2, 3),
+            RecepcaoNoBancoTests.Cpf("518237468"), SexoDoPaciente.Feminino, "(11) 90000-0008", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
+        a.Relogio.Hoje = Hoje.AddDays(-2);
+        async Task<Guid> Marcar(int hora, int minuto, bool encaixe = false)
+        {
+            var r = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, prof, Hoje, new TimeOnly(hora, minuto), TipoDeAgendamento.Consulta, null, Encaixe: encaixe));
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            return r.Valor!.AgendamentoId;
+        }
+
+        await Marcar(8, 0);
+        await Marcar(8, 30);
+        var falta = await Marcar(9, 0);
+        var cancelado = await Marcar(9, 30);
+        await Marcar(8, 0, encaixe: true);
+        a.Relogio.Hoje = Hoje;
+        (await a.Servico<IServicoDoAtendimento>().RegistrarFaltaAsync(falta)).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDaAgenda>().CancelarAsync(cancelado, "Paciente pediu")).Sucesso.Should().BeTrue();
+
+        var rdo = await a.Servico<ICentralDeRelatorios>().GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, Hoje, Hoje));
+        var freq = rdo.Tabelas.Single(t => t.Titulo == "Frequência e ocupação");
+        int Dia(string item) => (int)((CelulaTipada)freq.Linhas.Single(l => (string)l[0]! == item)[1]!).Valor!;
+        int Acc(string item) => (int)((CelulaTipada)freq.Linhas.Single(l => (string)l[0]! == item)[2]!).Valor!;
+        (Dia("Horários ofertados"), Dia("Ocupados na grade"), Dia("Vagos"), Dia("Encaixes e fora da grade (à parte)")).Should().Be((4, 3, 1, 1),
+            "8h, 8h30 e a falta das 9h ocupam a grade; o cancelado das 9h30 libera; o encaixe fica à parte");
+        foreach (var f in new Func<string, int>[] { Dia, Acc })
+        {
+            f("Horários ofertados").Should().Be(f("Ocupados na grade") + f("Vagos"), "a conta fecha, no dia e no acumulado");
+        }
+
+        rdo.Numeros.Single(n => n.Rotulo == "Agendados").Valor.Should().Be(Dia("Ocupados na grade") + Dia("Encaixes e fora da grade (à parte)"));
+        rdo.Numeros.Single(n => n.Rotulo == "Ocupação").Valor.Should().Be(100.0m, "4 agendados (com o encaixe) ÷ 4 ofertados");
+        rdo.Avisos.Should().Contain(x => x.StartsWith("Frequência: Horários ofertados = Ocupados na grade + Vagos", StringComparison.Ordinal));
+    }
+
     [FatoComBanco]
     public async Task Receita_prevista_da_agenda_separa_o_ja_pago_e_o_pacote_do_a_receber_com_o_preco_do_particular_e_do_convenio()
     {
