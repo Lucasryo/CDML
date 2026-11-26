@@ -83,13 +83,13 @@
             <Cabecalho><th scope="col" class="num">Hora</th><th scope="col" class="col-folga">Paciente ou descrição</th><th scope="col">Forma</th><th scope="col">Quem lançou</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th></Cabecalho>
             <Linha Context="l">
                 <td class="num">@Formato.Hora(l.Em)</td>
-                <td class="col-folga"><Celula Sub="@(l.Tipo == TipoDoLancamentoDoDia.Entrada ? l.Descricao : l.Categoria)"><span class="forte" data-paciente>@(l.Paciente ?? l.Descricao)</span></Celula></td>
+                <td class="col-folga"><Celula Sub="@SubDa(l)"><span class="forte" data-paciente>@(l.Paciente ?? l.Descricao)</span></Celula></td>
                 <td data-forma="@l.Forma">@Rotulo(l.Forma)</td>
                 <td data-lancado-por>@l.LancadoPor</td>
                 <td><Selo Texto="@RotuloDa(l)" Tipo="@TomDa(l)" /></td>
                 <td class="num" data-valor-do-lancamento>@if (l.Situacao == SituacaoDoLancamento.Estornado) {<s><Valor Quantia="Sinal(l)" ComSinal="true" /></s>} else {<Valor Quantia="Sinal(l)" ComSinal="true" />}</td>
             </Linha>
-            <MiniaturaDoDetalhe Context="l"><Icone Nome="@(l.Tipo == TipoDoLancamentoDoDia.Entrada ? "receber" : "pagar")" /></MiniaturaDoDetalhe>
+            <MiniaturaDoDetalhe Context="l"><Icone Nome="@(l.Tipo == TipoDoLancamentoDoDia.Entrada ? "receber" : l.Tipo == TipoDoLancamentoDoDia.Estorno ? "recurso" : "pagar")" /></MiniaturaDoDetalhe>
             <ApoioDoDetalhe Context="l"><Selo Texto="@RotuloDa(l)" Tipo="@TomDa(l)" /><span class="suave t-12">@Formato.Hora(l.Em) · lançado por @l.LancadoPor</span></ApoioDoDetalhe>
             <Detalhe Context="l">
                 <div class="detalhe-grande__colunas">
@@ -99,9 +99,15 @@
                             <dt>Referente</dt><dd>@l.Descricao</dd>
                             @if (l.NumeroDoComprovante is { } n) {<dt>Comprovante</dt><dd class="num">@n</dd>}
                         }
+                        else if (l.Tipo == TipoDoLancamentoDoDia.Estorno)
+                        {
+                            <dt>Estorno de</dt><dd>@(l.Paciente is { } pe ? $"{pe} · {l.Descricao}" : l.Descricao)</dd>
+                            @if (l.Motivo is { } me) {<dt>Motivo</dt><dd>@me</dd>}
+                            @if (l.NumeroDoComprovante is { } ne) {<dt>Comprovante</dt><dd class="num">@ne</dd>}
+                        }
                         else
                         {
-                            <dt>Motivo</dt><dd>@l.Descricao</dd>
+                            <dt>Motivo</dt><dd>@(l.Motivo ?? l.Descricao)</dd>
                             @if (l.Categoria is { } c) {<dt>Categoria</dt><dd>@c</dd>}
                         }
                         <dt>Forma</dt><dd>@Rotulo(l.Forma)</dd>
@@ -109,7 +115,7 @@
                         <dt>Hora</dt><dd class="num">@Formato.Hora(l.Em)</dd>
                     </dl>
                     <div class="detalhe-grande__bloco">
-                        <div class="pilha g-4"><span class="t-12 suave">@(l.Tipo == TipoDoLancamentoDoDia.Entrada ? "Entrou" : "Saiu")</span>
+                        <div class="pilha g-4"><span class="t-12 suave">@(l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Devolvido (estorno)", _ => "Saiu" })</span>
                             @if (l.Situacao == SituacaoDoLancamento.Estornado) {<s><Valor Quantia="l.Valor" Tamanho="destaque" /></s>} else {<Valor Quantia="l.Valor" Tamanho="destaque" />}</div>
                         @if (l.Situacao == SituacaoDoLancamento.EstornoPedido) {<Aviso Tipo="atencao">Estorno pedido: quem tem a permissão de estornar confere e estorna.</Aviso>}
                         @if (l.Situacao == SituacaoDoLancamento.Estornado) {<Aviso Tipo="info">Estornado. Não entra no saldo do dia.</Aviso>}
@@ -270,6 +276,14 @@
 
     private static decimal Sinal(LancamentoDoDia l) => l.Tipo == TipoDoLancamentoDoDia.Entrada ? l.Valor : -l.Valor;
 
+    /// <summary>A linha de apoio: o referente da entrada, a categoria da saída, o motivo do estorno.</summary>
+    private static string? SubDa(LancamentoDoDia l) => l.Tipo switch
+    {
+        TipoDoLancamentoDoDia.Entrada => l.Descricao,
+        TipoDoLancamentoDoDia.Estorno => l.Motivo is { } m ? $"Estorno · {m}" : "Estorno",
+        _ => l.Categoria,
+    };
+
     internal static string Rotulo(FormaNoBalcao f) => f switch
     {
         FormaNoBalcao.Dinheiro => "Dinheiro",
@@ -283,7 +297,7 @@
     {
         SituacaoDoLancamento.EstornoPedido => "Estorno pedido",
         SituacaoDoLancamento.Estornado => "Estornado",
-        _ => l.Tipo == TipoDoLancamentoDoDia.Entrada ? "Entrou" : "Saiu",
+        _ => l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Estorno", _ => "Saiu" },
     };
 
     private static string TomDa(LancamentoDoDia l) => l.Situacao switch
@@ -295,7 +309,7 @@
 
     private static IReadOnlyDictionary<string, object> AtributosDa(LancamentoDoDia l) => new Dictionary<string, object>
     {
-        ["data-lancamento"] = l.Tipo == TipoDoLancamentoDoDia.Entrada ? "entrada" : "saida",
+        ["data-lancamento"] = l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "entrada", TipoDoLancamentoDoDia.Estorno => "estorno", _ => "saida" },
         ["data-situacao"] = l.Situacao.ToString(),
     };
 

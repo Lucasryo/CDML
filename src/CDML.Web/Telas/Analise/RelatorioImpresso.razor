@@ -39,11 +39,9 @@
             <TimbreDaFolha />
             <header class="declaracao__cab relatorio-a4__cab">
                 <h2 id="ra-titulo">@r.Titulo</h2>
-                <span class="relatorio-a4__quando">
-                    <span class="t-12 forte" data-periodo>@Periodo</span>
-                    <span class="t-12 suave" data-gerado>Gerado em @Formato.DataHora(r.GeradoEm) por @r.GeradoPor</span>
-                </span>
+                <span class="t-12 forte relatorio-a4__quando" data-periodo>@Periodo</span>
             </header>
+            <p class="folha-aviso" data-gerado>Gerado em @Formato.DataHora(r.GeradoEm) por @r.GeradoPor.</p>
             @if (FiltrosAlemDoPeriodo(r) is { Count: > 0 } filtros) {<p class="folha-aviso" data-filtros>@string.Join(" · ", filtros)</p>}
 
             @if (r.Numeros.Count > 0)
@@ -55,16 +53,17 @@
                         {
                             <div class="relatorio-a4__numero" data-numero="@n.Rotulo">
                                 <dt>@n.Rotulo</dt>
-                                <dd class="num">@if (n.Valor is null) {<span class="suave" data-sem-dado>sem dado</span>} else {@FormatoDoRelatorio.Celula(n.Valor, n.Tipo)}</dd>
+                                <dd class="num">@if (n.Valor is null) {<span class="suave" data-sem-dado>sem dado</span>} else {@FormatoDoRelatorio.Celula(n.Valor, n.Tipo)}@if (n.Apoio is { } apoio) {<span class="relatorio-a4__apoio">@apoio</span>}</dd>
                             </div>
                         }
                     </dl>
                 </section>
             }
 
-            @for (var i = 0; i < r.Tabelas.Count; i++)
+            @{ var tabelas = r.Tabelas.SelectMany(PartesDaTabela.Dividir).ToList(); }
+            @for (var i = 0; i < tabelas.Count; i++)
             {
-                var t = r.Tabelas[i];
+                var t = tabelas[i];
                 var id = $"ra-t{i}";
                 <section class="relatorio-a4__secao" aria-labelledby="@id" data-tabela-da-folha="@t.Titulo">
                     <h3 id="@id" class="relatorio-a4__titulo">@t.Titulo</h3>

@@ -31,3 +31,8 @@
 /* As cores da legenda, pela ordem da série (as mesmas das barras do GraficoDeBarras). */
 .relatorio__serie--1 { --c: var(--graf-1); }
 .relatorio__serie--2 { --c: var(--graf-6); }
+
+/* O período do RDO (Dia · Mês · Intervalo) e o mês por extenso cabem inteiros na linha dos filtros. */
+.relatorios__filtros .campo:has(#rel-rdo-periodo), .relatorios__filtros .campo:has(#rel-rdo-mes) { grid-column: span 2; }
+/* RDO com Dia e Acumulado (até 9 colunas): o cabeçalho quebra em linhas para a tabela caber na largura, sem rolar de lado no computador. */
+.relatorio .tabela th { white-space: normal; vertical-align: bottom; }
