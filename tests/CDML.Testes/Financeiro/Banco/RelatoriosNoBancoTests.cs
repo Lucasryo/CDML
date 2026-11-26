@@ -151,8 +151,8 @@ public class RelatoriosNoBancoTests
             "A receber", "Ticket médio", "Espera média");
         (N("Atendimentos realizados"), N("Agendados"), N("Faltas"), N("Cancelamentos"), N("Encaixes")).Should().Be((2, 3, 1, 1, 0));
         N("Ocupação").Should().Be(16.7m, "3 ocupados de 18 horários ofertados (8h às 17h, de 30 em 30 minutos)");
-        (N("Faturado"), N("Recebido"), N("A receber"), N("Ticket médio")).Should().Be((700m, 1370m, 350m, 685m),
-            "recebido = 350 do atendimento + 900 do pacote + 120 do Contas a receber; ticket = 1370 ÷ 2 realizados com valor; a saída não abate");
+        (N("Faturado"), N("Recebido"), N("A receber"), N("Ticket médio")).Should().Be((700m, 1370m, 350m, 350m),
+            "recebido = 350 do atendimento + 900 do pacote + 120 do Contas a receber; ticket = faturado 700 ÷ 2 realizados com valor (Chefe, 26/11); a saída não abate");
 
         TabelaDoRelatorio T(RelatorioPronto r, string titulo) => r.Tabelas.Single(t => t.Titulo == titulo);
         IReadOnlyList<object?> L(RelatorioPronto r, string titulo, string item) => T(r, titulo).Linhas.Single(l => (string)l[0]! == item);
@@ -174,12 +174,41 @@ public class RelatoriosNoBancoTests
         V(L(dia, "Movimento", "% cancelamento")[1]).Should().Be(25.0m);
         T(dia, "Próximos 7 dias").Linhas.Should().HaveCount(7);
         L(dia, "Segmentação", "Particular").Should().Equal("Particular", 2, 700m, 2, 700m);
-        L(dia, "Segmentação", "Primeira vez").Should().Equal("Primeira vez", 2, 700m, 2, 700m);
+        // Cada realizado é Primeira vez OU Retorno (Chefe, 26/11): a paciente nova veio às 9h (primeira vez) e às 15h (retorno).
+        L(dia, "Segmentação", "Primeira vez").Should().Equal("Primeira vez", 1, 350m, 1, 350m);
+        L(dia, "Segmentação", "Retorno").Should().Equal("Retorno", 1, 350m, 1, 350m);
+        foreach (var coluna in new[] { 1, 2, 3, 4 })
+        {
+            var total = Convert.ToDecimal(T(dia, "Segmentação").Total![coluna], System.Globalization.CultureInfo.InvariantCulture);
+            (Convert.ToDecimal(L(dia, "Segmentação", "Retorno")[coluna], System.Globalization.CultureInfo.InvariantCulture)
+                + Convert.ToDecimal(L(dia, "Segmentação", "Primeira vez")[coluna], System.Globalization.CultureInfo.InvariantCulture))
+                .Should().Be(total, "Retorno + Primeira vez = Total realizado, no Dia e no Acumulado");
+        }
+
+        V(L(dia, "Frequência e ocupação", "Ticket médio")[1]).Should().Be(350m, "o mesmo ticket no bloco de frequência");
+        T(dia, "Produção por profissional").Total![4].Should().Be(350m, "e no total da produção por profissional");
         L(dia, "Origem do agendamento", "Recepção").Should().Equal("Recepção", 3, 700m, 3, 700m);
         L(dia, "Recebimentos × antecipações", "Recebido de atendimentos do próprio período").Skip(1).Should().Equal(350m, 350m, 25.5m);
         L(dia, "Recebimentos × antecipações", "Recebido de dias anteriores (atendimentos passados e contas a receber)").Skip(1).Should().Equal(120m, 120m, 8.8m);
         L(dia, "Recebimentos × antecipações", "Antecipado: pacotes vendidos").Skip(1).Should().Equal(900m, 900m, 65.7m);
         T(dia, "Produção por profissional").Linhas.Should().HaveCount(3, "a profissional, a venda de pacote e a entrada sem atendimento");
+
+        // Todas as tabelas de produção leem o MESMO faturado (Chefe, 26/11): o total produzido do Dia e do Acumulado é igual em
+        // especialidade, modalidade, profissional e segmentação, e é o Faturado do resumo.
+        foreach (var r in new[] { dia })
+        {
+            var esperado = (decimal)r.Numeros.Single(n => n.Rotulo == "Faturado").Valor!;
+            T(r, "Produção por especialidade").Total![1].Should().Be(esperado);
+            T(r, "Produção por modalidade").Total![1].Should().Be(esperado);
+            T(r, "Produção por profissional").Total![2].Should().Be(esperado, "Dia: produzido");
+            T(r, "Segmentação").Total![2].Should().Be(esperado, "Dia (valor)");
+            T(r, "Produção por especialidade").Linhas.Sum(l => (decimal)l[1]!).Should().Be(esperado, "a soma das linhas fecha com o total");
+            T(r, "Produção por modalidade").Linhas.Where(l => l[1] is not null).Sum(l => (decimal)l[1]!).Should().Be(esperado);
+            T(r, "Produção por profissional").Linhas.Sum(l => (decimal)l[2]!).Should().Be(esperado);
+            var acc = (decimal)T(r, "Produção por especialidade").Total![2]!;
+            new[] { (decimal)T(r, "Produção por modalidade").Total![2]!, (decimal)T(r, "Produção por profissional").Total![6]!, (decimal)T(r, "Segmentação").Total![4]! }
+                .Should().OnlyContain(x => x == acc, "o acumulado também é o mesmo");
+        }
         T(dia, "Saídas do balcão").Linhas.Single().Should().Match<IReadOnlyList<object?>>(l => (string)l[1]! == "Material de limpeza" && (decimal)l[5]! == 30m);
         T(dia, "A receber do período").Linhas.Single()[4].Should().Be(350m, "quem saiu sem pagar");
         dia.Avisos.Should().Contain(x => x.StartsWith("Ticket médio:", StringComparison.Ordinal));
@@ -192,6 +221,17 @@ public class RelatoriosNoBancoTests
         // O mês: os mesmos números do dinheiro e a tabela por dia.
         var mes = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)));
         mes.Numeros.Single(n => n.Rotulo == "Recebido").Valor.Should().Be(1370m);
+        // RDO do mês (Chefe, 26/11): sem a coluna Dia; só o Mês (até hoje no mês corrente), com o %.
+        mes.Avisos[0].Should().Be("Mês: 01/11/2026 a 12/11/2026.");
+        T(mes, "Recebimentos por forma").Colunas.Select(c => c.Rotulo).Should().Equal("Forma", "Mês", "% do mês");
+        L(mes, "Recebimentos por forma", "Dinheiro").Should().Equal("Dinheiro", 1100m, 80.3m);
+        T(mes, "Segmentação").Colunas.Select(c => c.Rotulo).Should().Equal("Segmento", "Mês (qtd)", "Mês (valor)");
+        T(mes, "Produção por profissional").Colunas.Select(c => c.Rotulo).Should().Equal("Profissional", "Mês: atendimentos", "Mês: produzido", "Mês: recebido", "Mês: ticket");
+        T(mes, "Frequência e ocupação").Colunas.Select(c => c.Rotulo).Should().Equal("Item", "Mês");
+        mes.Tabelas.SelectMany(t => t.Colunas).Should().NotContain(c => c.Rotulo.StartsWith("Acumulado", StringComparison.Ordinal));
+        T(mes, "Próximos 7 dias").Colunas[0].Rotulo.Should().Be("Dia", "a data da linha fica");
+        var outubro = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31)));
+        outubro.Avisos[0].Should().Be("Mês: 01/10/2026 a 31/10/2026.", "mês passado: o mês inteiro");
         var porDia = T(mes, "Por dia");
         porDia.Linhas.Should().HaveCount(30);
         porDia.Linhas.Single(l => (DateOnly)l[0]! == Hoje).Should().Equal(Hoje, 2, 16.7m, 700m, 1370m);

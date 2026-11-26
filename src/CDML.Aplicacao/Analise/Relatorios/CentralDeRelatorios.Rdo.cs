@@ -8,8 +8,8 @@ namespace CDML.Aplicacao.Analise.Relatorios;
 
 /// <summary>
 /// 8. RDO, o relatório diário de operações (dono, 26/11/2026). Os DADOS seguem o modelo que o dono usa no hotel, traduzido para a
-/// clínica: cada número em duas colunas, <b>Dia</b> (o dia escolhido, o último do período) e <b>Acumulado</b> (do dia 1º do mês até o
-/// dia; num intervalo livre, o intervalo), com o % quando é valor; 11 blocos (CONTRATO.md do caixa simples). Definições do Chefe:
+/// clínica: cada número em duas colunas, <b>Dia</b> (o dia escolhido; num período, hoje se cai nele, senão o último dia) e
+/// <b>Acumulado</b> (do dia 1º do mês, ou do início do período, até o Dia), com o % quando é valor; 11 blocos (CONTRATO.md do caixa simples). Definições do Chefe:
 /// <list type="bullet">
 /// <item>Agendados = marcados menos cancelados (falta e encaixe contam). Ocupados = agendados. Realizados = atendidos.</item>
 /// <item>Ocupação = ocupados ÷ horários ofertados na grade (sem bloqueio nem feriado); o encaixe não soma na oferta; pode passar de 100%.</item>
@@ -18,7 +18,8 @@ namespace CDML.Aplicacao.Analise.Relatorios;
 /// conta da tela Entradas e saídas e do Início) mais as que entram por Contas a receber, convênio ou outra receita
 /// (<see cref="BaseDeLeitura.EntrouNoPeriodo"/>), menos os estornos do período; saídas e transferências não entram.</item>
 /// <item>Faturado = o valor dos atendimentos realizados (<see cref="PrevisaoDosHorariosAsync"/>, a regra da receita prevista).</item>
-/// <item>Ticket médio = recebido ÷ realizados com valor maior que zero (sessão de pacote e convênio sem valor fora).</item>
+/// <item>Ticket médio = faturado ÷ realizados com valor maior que zero (a "diária média" do hotel; Chefe, 26/11/2026): o faturado é o
+/// desses mesmos atendimentos; sessão de pacote e convênio sem valor ficam fora.</item>
 /// <item>Receita por horário ofertado = faturado ÷ horários ofertados (o "RevPAR" do hotel).</item>
 /// </list>
 /// Os números de topo são os do período pedido (Inicio a Fim); as tabelas trazem Dia e Acumulado.
@@ -71,7 +72,7 @@ public sealed partial class CentralDeRelatorios
         public decimal Recebido => LeituraDasEntradasESaidas.Totais(Linhas.Select(l => l.Lancamento)).Entrou;
         public decimal Saiu => LeituraDasEntradasESaidas.Totais(Linhas.Select(l => l.Lancamento)).Saiu;
         public int Divisor => Realizados.Count(h => h.NoDivisor);
-        public decimal? Ticket => Divisor == 0 ? null : Math.Round(Recebido / Divisor, 2, MidpointRounding.AwayFromZero);
+        public decimal? Ticket => TicketDe(Realizados);
         public decimal? Ocupacao => Pct(Agendados, Ofertados);
         public decimal? ReceitaPorHorario => Ofertados == 0 ? null : Math.Round(Faturado / Ofertados, 2, MidpointRounding.AwayFromZero);
 
@@ -80,12 +81,20 @@ public sealed partial class CentralDeRelatorios
         public AtendimentoDoRecebimento? Atendimento(EntradaOuSaida l) => l.AgendamentoId is { } a && atendimentos.TryGetValue(a, out var x) ? x : null;
     }
 
+    /// <summary>Ticket médio (Chefe, 26/11/2026): o faturado dos realizados com valor maior que zero ÷ quantos são; sem nenhum, sem dado.</summary>
+    private static decimal? TicketDe(IEnumerable<HorarioDoRdo> realizados)
+    {
+        var comValor = realizados.Where(h => h.NoDivisor).ToList();
+        return comValor.Count == 0 ? null : Math.Round(comValor.Sum(h => h.Faturado ?? 0m) / comValor.Count, 2, MidpointRounding.AwayFromZero);
+    }
+
     private static decimal Sinal(EntradaOuSaida l) => l.Lancamento.Tipo == TipoDoLancamentoDoDia.Estorno ? -l.Lancamento.Valor : l.Lancamento.Valor;
 
     private async Task<Montado> RdoAsync(PedidoDeRelatorio p, CancellationToken ct)
     {
-        // O dia é o último do período; o acumulado vai do dia 1º do mês até ele (num intervalo livre de mais de um dia, o intervalo).
-        var dia = p.Fim;
+        // O Dia: no RDO do dia, ele; num período (mês ou intervalo), hoje se hoje cai nele, senão o último dia (QA do Design, 26/11:
+        // o mês corrente mostrava o dia 30, vazio). O Acumulado vai do dia 1º do mês (no RDO do dia) ou do início do período até o Dia.
+        var dia = p.Inicio == p.Fim || Hoje < p.Inicio || Hoje > p.Fim ? p.Fim : Hoje;
         var desde = p.Inicio == p.Fim ? new DateOnly(dia.Year, dia.Month, 1) : p.Inicio;
         var carga = p with { Inicio = desde < p.Inicio ? desde : p.Inicio, Fim = p.Fim };
 
@@ -97,8 +106,11 @@ public sealed partial class CentralDeRelatorios
         var doPortal = (await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Portal.PedidoDeAgendamento>().Where(x => x.AgendamentoId != null && ids.Contains(x.AgendamentoId!.Value))
             .Select(x => x.AgendamentoId!.Value), ct).ConfigureAwait(false)).ToHashSet();
         var pacientes = agenda.Where(a => RegraDosAtendimentos.Atendido(a.Situacao)).Select(a => a.PacienteId).Distinct().ToList();
+        // Primeira vez (Chefe, 26/11/2026): o PRIMEIRO atendimento realizado do paciente (o mais cedo; um só por paciente). Todo outro
+        // realizado é Retorno: Retorno + Primeira vez = Total realizado.
         var primeiroAtendimento = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.Situacao == SituacaoDoAgendamento.Atendido && pacientes.Contains(a.PacienteId))
-            .GroupBy(a => a.PacienteId).Select(g => new { PacienteId = g.Key, Primeiro = g.Min(a => a.Data) }), ct).ConfigureAwait(false)).ToDictionary(x => x.PacienteId, x => x.Primeiro);
+                .Select(a => new { a.Id, a.PacienteId, a.Data, a.Inicio }), ct).ConfigureAwait(false))
+            .GroupBy(a => a.PacienteId).ToDictionary(g => g.Key, g => g.OrderBy(a => a.Data).ThenBy(a => a.Inicio).ThenBy(a => a.Id).First().Id);
 
         var horarios = agenda.Select(a =>
         {
@@ -107,7 +119,7 @@ public sealed partial class CentralDeRelatorios
             var modalidade = pacote ? ModalidadeSessaoDePacote : a.Tipo switch { TipoDeAgendamento.Retorno => "Retorno", TipoDeAgendamento.Exame => "Exame", _ => "Consulta" };
             var segmento = a.ConvenioId is not null ? prev?.Modalidade ?? "Convênio" : pacote ? "Pacote" : "Particular";
             var origem = doPortal.Contains(a.Id) ? "Portal do paciente" : a.Encaixe ? "Encaixe" : a.Tipo == TipoDeAgendamento.Retorno ? "Retorno marcado" : "Recepção";
-            return new HorarioDoRdo(a, prev, modalidade, segmento, primeiroAtendimento.TryGetValue(a.PacienteId, out var pr) && pr == a.Data, origem);
+            return new HorarioDoRdo(a, prev, modalidade, segmento, RegraDosAtendimentos.Atendido(a.Situacao) && primeiroAtendimento.TryGetValue(a.PacienteId, out var pr) && pr == a.Id, origem);
         }).ToList();
 
         var linhas = await LeituraDasEntradasESaidas.DoPeriodoAsync(Dados, carga.Inicio, carga.Fim, ct).ConfigureAwait(false);
@@ -150,7 +162,7 @@ public sealed partial class CentralDeRelatorios
             new("Faturado", periodo.Faturado, TipoDaColuna.Dinheiro, semValor > 0 ? Quantos(semValor, "atendimento sem valor", "atendimentos sem valor") : umDia ? $"{Dinheiro(acc.Faturado)} no mês até o dia" : "dos atendimentos realizados"),
             new("Recebido", periodo.Recebido, TipoDaColuna.Dinheiro, umDia ? $"{Dinheiro(acc.Recebido)} no mês até o dia" : "toda entrada do período menos estornos"),
             new("A receber", periodo.AReceber, TipoDaColuna.Dinheiro, "dos atendimentos realizados, inclui quem saiu sem pagar"),
-            new("Ticket médio", periodo.Ticket, TipoDaColuna.Dinheiro, periodo.Divisor == 0 ? "sem atendimento com valor" : $"recebido ÷ {Quantos(periodo.Divisor, "atendimento com valor", "atendimentos com valor")}"),
+            new("Ticket médio", periodo.Ticket, TipoDaColuna.Dinheiro, periodo.Divisor == 0 ? "sem atendimento com valor" : $"faturado ÷ {Quantos(periodo.Divisor, "atendimento com valor", "atendimentos com valor")}"),
             new("Espera média", espera, TipoDaColuna.Minutos, "da chegada ao início do atendimento"),
         };
 
@@ -226,7 +238,7 @@ public sealed partial class CentralDeRelatorios
         segmentos.AddRange(acc.Realizados.Where(h => h.A.ConvenioId is not null).Select(h => h.Segmento).Distinct().OrderBy(n => n, StringComparer.Create(PtBr, true)));
         segmentos.Add("Pacote");
         var segmentacao = segmentos.Select(s => QtdValor(s, c => c.Realizados.Where(h => h.Segmento == s).ToList(), h => h.Faturado)).ToList();
-        segmentacao.Add(QtdValor("Retorno", c => c.Realizados.Where(h => h.A.Tipo == TipoDeAgendamento.Retorno).ToList(), h => h.Faturado));
+        segmentacao.Add(QtdValor("Retorno", c => c.Realizados.Where(h => !h.PrimeiraVez).ToList(), h => h.Faturado));
         segmentacao.Add(QtdValor("Primeira vez", c => c.Realizados.Where(h => h.PrimeiraVez).ToList(), h => h.Faturado));
         tabelas.Add(new TabelaDoRelatorio("Segmentação", [new ColunaDoRelatorio("Segmento"), .. colunasQtdValor], segmentacao,
             QtdValor("Total realizado", c => c.Realizados, h => h.Faturado)));
@@ -249,15 +261,13 @@ public sealed partial class CentralDeRelatorios
         ]));
 
         // Bloco 9. Produção por profissional.
-        decimal? Ticket(decimal recebido, int divisor) => divisor == 0 ? null : Math.Round(recebido / divisor, 2, MidpointRounding.AwayFromZero);
         IReadOnlyList<object?> DoProfissional(string nome, Func<HorarioDoRdo, bool> deQuem, Func<Corte, EntradaOuSaida, bool> recebeu)
         {
             var rd = d.Realizados.Where(deQuem).ToList();
             var ra = acc.Realizados.Where(deQuem).ToList();
             var recD = d.RecebidoDe(l => recebeu(d, l));
             var recA = acc.RecebidoDe(l => recebeu(acc, l));
-            return Linha(nome, rd.Count, rd.Sum(h => h.Faturado ?? 0m), recD, Ticket(recD, rd.Count(h => h.NoDivisor)),
-                ra.Count, ra.Sum(h => h.Faturado ?? 0m), recA, Ticket(recA, ra.Count(h => h.NoDivisor)));
+            return Linha(nome, rd.Count, rd.Sum(h => h.Faturado ?? 0m), recD, TicketDe(rd), ra.Count, ra.Sum(h => h.Faturado ?? 0m), recA, TicketDe(ra));
         }
 
         var producao = profIds.Where(id => acc.Realizados.Any(h => h.A.ProfissionalId == id) || acc.Entradas.Any(l => acc.Atendimento(l)?.ProfissionalId == id))
@@ -323,8 +333,9 @@ public sealed partial class CentralDeRelatorios
 
         var avisos = new List<string>
         {
-            $"Dia: {dia:dd/MM/yyyy}. Acumulado: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}.",
-            "Ticket médio: recebido ÷ atendimentos realizados com valor (sessão de pacote e convênio sem valor ficam fora).",
+            umDia ? $"Dia: {dia:dd/MM/yyyy}. Acumulado: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}." : $"Mês: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}.",
+            "Ticket médio: faturado ÷ atendimentos realizados com valor maior que zero (como a diária média do hotel); sessão de pacote e convênio sem valor ficam fora.",
+            "Segmentação: Primeira vez é o primeiro atendimento realizado do paciente; todo outro é Retorno (Retorno + Primeira vez = Total realizado). Particular, convênios e Pacote também somam o Total realizado.",
             "Faturado (produzido): o valor dos atendimentos realizados. No particular, a conta do atendimento (tabela ou ajuste); sessão de pacote, o preço do pacote ÷ sessões, quando a sessão foi usada; no convênio, o valor da guia ou, sem guia, o preço do convênio.",
             "Ocupação: horários ocupados (agendados) ÷ horários ofertados na grade (sem bloqueio nem feriado). O encaixe conta como ocupado e não aumenta a oferta; pode passar de 100%. A falta ocupa; o cancelado libera.",
             "Frequência: Horários ofertados = Ocupados na grade + Vagos. Encaixes, sem horário e o que passa da oferta ficam à parte (Agendados = Ocupados na grade + Encaixes e fora da grade). Bloqueados ficam fora dos ofertados.",
@@ -335,7 +346,25 @@ public sealed partial class CentralDeRelatorios
         if (p.ProfissionalId is not null) avisos.Add("O profissional filtra a agenda; o dinheiro do balcão (recebido, formas, saídas, antecipações) é o da clínica inteira.");
         if (periodo.Saiu > 0) avisos.Add($"Saídas do balcão no período: {Dinheiro(periodo.Saiu)} (não abatem o recebido).");
 
-        return new Montado(numeros, tabelas, avisos);
+        // RDO do mês (decisão do Chefe, 26/11/2026): sem a coluna Dia; cada bloco mostra só o "Mês" (o acumulado do período, até hoje
+        // no mês corrente), com o %. O "Por dia" e as listas com data ficam como estão.
+        return new Montado(numeros, umDia ? tabelas : tabelas.Select(SoOMes).ToList(), avisos);
+    }
+
+    /// <summary>Tira as colunas do Dia e chama o Acumulado de "Mês", na tabela que tem as duas (Dia… e Acumulado…).</summary>
+    private static TabelaDoRelatorio SoOMes(TabelaDoRelatorio t)
+    {
+        static bool DoDia(string r) => r == "Dia" || r.StartsWith("Dia ", StringComparison.Ordinal) || r.StartsWith("Dia:", StringComparison.Ordinal);
+        if (!t.Colunas.Any(c => DoDia(c.Rotulo)) || !t.Colunas.Any(c => c.Rotulo.StartsWith("Acumulado", StringComparison.Ordinal))) return t;
+        var ficam = Enumerable.Range(0, t.Colunas.Count).Where(i => !DoDia(t.Colunas[i].Rotulo)).ToList();
+        static string Renomear(string r) => r.StartsWith("Acumulado", StringComparison.Ordinal) ? "Mês" + r["Acumulado".Length..] : r == "% do acumulado" ? "% do mês" : r;
+        IReadOnlyList<object?> Cortar(IReadOnlyList<object?> l) => ficam.Select(i => l[i]).ToList();
+        return t with
+        {
+            Colunas = ficam.Select(i => t.Colunas[i] with { Rotulo = Renomear(t.Colunas[i].Rotulo) }).ToList(),
+            Linhas = t.Linhas.Select(Cortar).ToList(),
+            Total = t.Total is { } total ? Cortar(total) : null,
+        };
     }
 
     private static IQueryable<Agendamento> FiltrarAgenda(IQueryable<Agendamento> q, PedidoDeRelatorio p)
