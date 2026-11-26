@@ -215,6 +215,19 @@ public class FluxoGuiadoTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Pilulas_so_de_leitura_nao_sao_botao()
+    {
+        var c = RenderComponent<PilulasDoFluxo>(p => p
+            .Add(x => x.Id, "sessoes").Add(x => x.Rotulo, "As 2 sessões").Add(x => x.SoLeitura, true)
+            .Add(x => x.Itens, new[] { new Opcao("a", "Ter 02/12"), new Opcao("b", "Qui 25/12") })
+            .Add(x => x.Selos, new Dictionary<string, string> { ["b"] = "feriado" }));
+
+        c.FindAll("button").Should().BeEmpty("pílula que é botão faz algo; esta só mostra");
+        c.FindAll(".fluxo-pilula--leitura").Should().HaveCount(2);
+        c.Find("[data-valor=b] .selo").TextContent.Trim().Should().Be("feriado");
+    }
+
+    [Fact]
     public void Sugestao_mostra_o_dado_em_destaque_e_usa_com_um_clique()
     {
         var usou = false;
