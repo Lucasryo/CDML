@@ -359,4 +359,46 @@ public class PacotesNoBancoTests
         (titulo.Parcelas.Sum(x => x.Valor), titulo.Parcelas.Sum(x => x.Saldo), titulo.Cancelado).Should().Be((400m, 150m, false), "o usado além do pago continua a receber");
         (await banco.Set<Movimento>().CountAsync(m => m.TituloId == p.TituloId && m.Tipo == TipoDeMovimento.Estorno)).Should().Be(0, "nada a devolver, nada estornado");
     }
+    [FatoComBanco]
+    public async Task Fluxo_do_pacote_sugere_o_ritmo_de_hoje_troca_feriado_e_conflito_e_marca_as_sessoes_ate_o_saldo_numa_serie()
+    {
+        // Dono, 26/11/2026 (catálogo de fluxos, onda 1): "Vender pacote + marcar as sessões". Hoje é quinta, 12/11/2026.
+        var (a, prof, paciente) = await MontarAsync();
+        await using var _a = a;
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Fisioterapia fictícia · 6 sessões", TipoDeAgendamento.Consulta, null, 6, 600m, 60))).Valor;
+        (await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo))).Sucesso.Should().BeTrue();
+        var hoje = await MarcarAsync(a, prof, paciente, 15);
+        var marcacao = a.Servico<IServicoDaMarcacao>();
+
+        // O ritmo sugerido: o dia de hoje (quinta) e outro da grade a 2–4 dias (segunda), às 15h, com a mesma profissional.
+        var ritmo = (await marcacao.RitmoSugeridoAsync(hoje)).Valor!;
+        (ritmo.Dias, ritmo.Inicio, ritmo.ProfissionalId, ritmo.APartirDe).Should().BeEquivalentTo((new[] { DayOfWeek.Thursday, DayOfWeek.Monday }, new TimeOnly(15, 0), prof, Hoje.AddDays(1)));
+
+        // Outra paciente na segunda 16/11 às 15h (conflito); sexta 20/11 é feriado (Consciência Negra).
+        var outra = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo Ocupa", null, new DateOnly(1990, 1, 2),
+            RecepcaoNoBancoTests.Cpf("518237467"), SexoDoPaciente.Feminino, "(11) 90000-0007", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
+        (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(outra, prof, new DateOnly(2026, 11, 16), new TimeOnly(15, 0), TipoDeAgendamento.Consulta, null))).Sucesso.Should().BeTrue();
+
+        var pedido = new PedidoDeSessoes(paciente, prof, [DayOfWeek.Monday, DayOfWeek.Friday], new TimeOnly(15, 0), 10, ritmo.APartirDe, PeloPacote: true);
+        var sugestao = (await marcacao.SugerirSessoesAsync(pedido)).Valor!;
+        sugestao.Select(x => (x.Data, x.Situacao)).Should().Equal(
+            (new DateOnly(2026, 11, 13), SituacaoDaSessaoSugerida.NoRitmo),
+            (new DateOnly(2026, 11, 17), SituacaoDaSessaoSugerida.TrocadaPorConflito),
+            (new DateOnly(2026, 11, 24), SituacaoDaSessaoSugerida.TrocadaPorFeriado),
+            (new DateOnly(2026, 11, 23), SituacaoDaSessaoSugerida.NoRitmo),
+            (new DateOnly(2026, 11, 27), SituacaoDaSessaoSugerida.NoRitmo));
+        sugestao.Should().HaveCount(5, "o saldo sem horário: 6 sessões menos a de hoje, já marcada");
+
+        var marcadas = await marcacao.MarcarSessoesAsync(pedido);
+        marcadas.Sucesso.Should().BeTrue(marcadas.Mensagem);
+        marcadas.Valor!.Marcadas.Should().HaveCount(5);
+        var banco = a.Banco();
+        (await banco.Set<Agendamento>().CountAsync(x => x.SerieId == marcadas.Valor.SerieId)).Should().Be(5);
+        (await banco.Set<RegistroDeAuditoria>().Where(r => r.Acao == "agenda.sessoes-do-pacote").Select(r => r.Resumo).SingleAsync())
+            .Should().Be("5 de 5 sessões marcadas a partir de 13/11/2026 às 15:00; trocadas: 16/11→17/11, 20/11→24/11");
+        var dados = a.Servico<CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro>();
+        (await PacoteQueCobre.ParaMarcarAsync(dados, paciente, TipoDeAgendamento.Consulta, null, Hoje, default))!.SemHorario.Should().Be(0);
+        (await marcacao.MarcarSessoesAsync(pedido)).Mensagem.Should().Be("Todas as sessões do pacote Fisioterapia fictícia · 6 sessões já têm horário.");
+    }
 }
