@@ -4,6 +4,7 @@ using CDML.Aplicacao.Portas;
 using CDML.Infraestrutura.Arquivos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CDML.Infraestrutura.Persistencia.Financeiro;
 
@@ -32,6 +33,9 @@ public static class RegistroDaPersistenciaDoFinanceiro
         // Tarefa diária das recorrências; Financeiro__TarefasLigadas=false desliga (ex.: máquina reserva).
         servicos.AddSingleton(new OpcoesDasTarefasDoFinanceiro(!bool.TryParse(configuracao["Financeiro:TarefasLigadas"], out var ligadas) || ligadas));
         servicos.AddHostedService<TarefaDasRecorrencias>();
+        // Caixa simples (26/11/2026): o caixa dos dias anteriores fecha sozinho às 00h05 de Brasília (e ao subir).
+        servicos.TryAddSingleton(TimeProvider.System);
+        servicos.AddHostedService<TarefaDoFechamentoAutomatico>();
         return servicos;
     }
 }
