@@ -2,6 +2,7 @@
 @* Navegação dentro do circuito para uma tela que a pessoa não pode abrir: sem sessão vai para a entrada (e volta depois);
    com sessão e sem a permissão, para "acesso negado". A primeira carga já é barrada no servidor pelas políticas da entrada. *@
 @inject NavigationManager Navegacao
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 
 @code {
     [CascadingParameter] private Task<AuthenticationState>? Estado { get; set; }
@@ -11,7 +12,8 @@
         var usuario = Estado is null ? null : (await Estado).User;
         if (usuario?.Identity?.IsAuthenticated == true)
         {
-            Navegacao.NavigateTo("/acesso-negado", forceLoad: true);
+            // Rota negada com alternativa para esta pessoa (RotaAlternativa): vai direto a ela, sem a tela negada desenhar.
+            Navegacao.NavigateTo(RotaAlternativa.Para(Navegacao.ToBaseRelativePath(Navegacao.Uri), Usuario) ?? "/acesso-negado", forceLoad: true);
             return;
         }
         var voltar = "/" + Navegacao.ToBaseRelativePath(Navegacao.Uri);

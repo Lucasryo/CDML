@@ -86,17 +86,27 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     }
 
     [Theory]
-    [InlineData("Recepção", "recepcao/caixa")]
-    [InlineData("Financeiro", "caixa")]
-    [InlineData("Master", "caixa")]
-    public void Favorito_antigo_do_caixa_leva_ao_caixa_que_a_pessoa_tem(string perfil, string destino)
+    [InlineData("Recepção", "/recepcao/caixa")]
+    [InlineData("Financeiro", null)]
+    [InlineData("Master", null)]
+    public void Favorito_antigo_do_caixa_leva_ao_caixa_que_a_pessoa_tem(string perfil, string? alternativa)
     {
         var pessoa = Entrar(perfil);
-        PermissaoDasTelas.PodeAbrir(pessoa, "caixa").Should().BeTrue("o favorito antigo /caixa nunca dá acesso negado a quem tem um dos caixas");
-        var nav = Services.GetRequiredService<NavigationManager>();
-        nav.NavigateTo("caixa");
-        RenderComponent<CDML.Web.Telas.Financeiro.TelaDoCaixa>();
-        nav.ToBaseRelativePath(nav.Uri).Should().Be(destino, "quem só tem o caixa do balcão vai para o dele (achado da homologação, 25/11)");
+        typeof(CDML.Web.Telas.Financeiro.TelaDoCaixa).GetCustomAttribute<ExigePermissaoAttribute>()!.Permissao
+            .Should().Be(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.OperarCaixa, "a tela do caixa do dia só abre para quem opera o caixa");
+        PermissaoDasTelas.PodeAbrir(pessoa, "caixa").Should().Be(alternativa is null, "a recepção nunca entra na tela do caixa do dia");
+        // A barreira (cookie na primeira carga, SemPermissao no circuito) pergunta à RotaAlternativa antes do "acesso negado".
+        RotaAlternativa.Para("/caixa", pessoa).Should().Be(alternativa, "quem só tem o caixa do balcão vai para o dele (achado da homologação, 25/11)");
+        RotaAlternativa.Para("/pagar", pessoa).Should().BeNull("só rota com alternativa conhecida muda de destino");
+        if (alternativa is not null)
+        {
+            var nav = Services.GetRequiredService<NavigationManager>();
+            nav.NavigateTo("caixa");
+            var identidade = new System.Security.Claims.ClaimsIdentity([new System.Security.Claims.Claim("sub", "x")], "teste");
+            RenderComponent<SemPermissao>(p => p.AddCascadingValue(Task.FromResult(new Microsoft.AspNetCore.Components.Authorization.AuthenticationState(new System.Security.Claims.ClaimsPrincipal(identidade)))));
+            nav.ToBaseRelativePath(nav.Uri).Should().Be("recepcao/caixa", "no circuito, a negação de /caixa leva ao caixa do balcão, não ao acesso negado");
+        }
+
         var abas = RenderComponent<CDML.Web.Telas.Recepcao.AbasDoCaixa>(p => p.Add(x => x.Ativa, "balcao"));
         abas.FindAll("[data-abas-do-caixa]").Count.Should().Be(perfil == "Master" ? 1 : 0, "as abas só aparecem para quem tem os dois caixas");
     }
