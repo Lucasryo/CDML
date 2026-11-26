@@ -734,7 +734,8 @@
 
         // B28: a ação pedida pelo endereço vale UMA vez. Aberto o pop-out, ela sai do endereço (sem nova entrada no histórico): recarregar
         // ou voltar não reabre o Agendar já preenchido e não marca outro horário sem querer.
-        if (Acao is not null)
+        // Só se a pessoa ainda está na Agenda: quem já trocou de tela durante a leitura não volta para cá (v80, anel do trilho).
+        if (Acao is not null && Nav.ToBaseRelativePath(Nav.Uri).StartsWith("recepcao/agenda", StringComparison.Ordinal) && Nav.Uri.Contains("acao=", StringComparison.Ordinal))
         {
             var limpo = Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["acao"] = null, ["paciente"] = null, ["retorno"] = null, ["ag"] = null });
             if (limpo != Nav.Uri) Nav.NavigateTo(limpo, replace: true);

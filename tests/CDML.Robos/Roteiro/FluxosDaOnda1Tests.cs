@@ -105,6 +105,19 @@ public sealed class FluxosDaOnda1Tests(AmbienteDosRobos ambiente) : RoboBase(amb
             await cartao.Locator("[data-acao=proximo-passo]").ClickAsync();
             await p.WaitForURLAsync(u => new Uri(u).PathAndQuery.TrimStart('/').StartsWith(destino!.Split('?')[0], StringComparison.Ordinal), new() { Timeout = 15_000 });
 
+            // A tela do passo tira o "?acao=" do endereço quando termina de abrir (a ação vale uma vez): espera assentar antes do
+            // próximo clique, como uma pessoa que olha a tela (v80: o anel clicado antes voltava para a tela do passo).
+            await s.EsperarAsync();
+            try { await p.WaitForURLAsync(u => !u.Contains("acao=", StringComparison.Ordinal), new() { Timeout = 10_000 }); }
+            catch (TimeoutException) { }
+            // O passo pode abrir uma janela (a grade dos profissionais): fecha com Esc, como uma pessoa, antes de ir ao trilho.
+            var janela = p.Locator("[role=dialog]:visible, [role=alertdialog]:visible");
+            if (await janela.CountAsync() > 0)
+            {
+                await p.Keyboard.PressAsync("Escape");
+                await Expect(janela).ToHaveCountAsync(0);
+            }
+
             s.Passo("o anel do trilho leva à lista inteira");
             await p.Locator("[data-anel-da-configuracao]").ClickAsync();
             await p.WaitForURLAsync(new Regex("/configuracao/inicial"), new() { Timeout = 15_000 });
