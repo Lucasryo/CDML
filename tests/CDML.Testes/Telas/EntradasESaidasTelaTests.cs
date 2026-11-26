@@ -90,3 +90,28 @@ public class EntradasESaidasTelaTests : ContextoDasTelas
         RelatorioImpresso.PeriodoDaFolha(DateOnly.Parse(de, System.Globalization.CultureInfo.InvariantCulture), DateOnly.Parse(ate, System.Globalization.CultureInfo.InvariantCulture))
             .Should().Be(esperado);
 }
+
+/// <summary>A tabela larga do RDO (Dia e Acumulado lado a lado) vira duas, para o nome não quebrar na folha nem a tabela rolar em 1024.</summary>
+public class PartesDaTabelaTests
+{
+    [Fact]
+    public void Dia_e_acumulado_lado_a_lado_viram_duas_tabelas_com_o_nome_em_cada()
+    {
+        var t = new TabelaDoRelatorio("Produção por profissional",
+            [new("Profissional"), new("Dia: atendimentos", TipoDaColuna.Inteiro), new("Dia: produzido", TipoDaColuna.Dinheiro),
+             new("Acumulado: atendimentos", TipoDaColuna.Inteiro), new("Acumulado: produzido", TipoDaColuna.Dinheiro)],
+            [["Dra. Lívia Moraes", 2, 0m, 6, 700m]], ["Total", 2, 0m, 6, 700m]);
+        var partes = PartesDaTabela.Dividir(t);
+        partes.Select(p => p.Titulo).Should().Equal("Produção por profissional · Dia", "Produção por profissional · Acumulado");
+        partes[0].Colunas.Select(c => c.Rotulo).Should().Equal("Profissional", "Atendimentos", "Produzido");
+        partes[1].Linhas[0].Should().Equal("Dra. Lívia Moraes", 6, 700m);
+        partes[1].Total.Should().Equal("Total", 6, 700m);
+    }
+
+    [Fact]
+    public void Tabela_de_outro_formato_passa_inteira()
+    {
+        var t = new TabelaDoRelatorio("Recebimentos por forma", [new("Forma"), new("Dia", TipoDaColuna.Dinheiro), new("Acumulado", TipoDaColuna.Dinheiro)], []);
+        PartesDaTabela.Dividir(t).Should().ContainSingle().Which.Should().BeSameAs(t);
+    }
+}
