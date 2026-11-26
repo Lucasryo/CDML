@@ -33,7 +33,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null,
     CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? pedidos = null,
     CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes? pacotes = null,
-    IPrimeiraConfiguracao? primeiraConfiguracao = null) : IAvisosDaCentral
+    IPrimeiraConfiguracao? primeiraConfiguracao = null,
+    IFilaNaTela? fila = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -143,6 +144,23 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "os pacotes"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // Quem foi chamado agora (dono, 26/11/2026: o médico só chama e atende; "assim aparece aviso para a recepção"): as chamadas
+        // dos últimos 15 minutos, uma por aviso (a chave é a chamada: a lida não volta), com o "A receber" para a recepção cobrar.
+        if (fila is not null && usuario.Pode(PermissoesDaRecepcao.Ver))
+        {
+            try
+            {
+                foreach (var c in (await fila.ChamadasRecentesAsync(15, ct)).Take(3))
+                {
+                    itens.Add(new AvisoDaCentral($"recepcao:chamada:{c.ChamadaId:N}", c.AReceber ? "atencao" : "info", $"{c.ChamadaPor} chamou {c.Paciente}",
+                        $"{c.Sala} · {Formato.Hora(c.Em)}{(c.AReceber ? " · A receber: cobre na recepção" : string.Empty)}", "recepcao", 1));
+                }
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "as chamadas"); incompleto = true; }
 #pragma warning restore CA1031
         }
 

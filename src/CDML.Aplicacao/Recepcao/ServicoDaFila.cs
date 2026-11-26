@@ -239,6 +239,24 @@ public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuari
         return new PainelDeChamada(hoje, chamadas);
     }
 
+    public async Task<IReadOnlyList<ChamadaRecente>> ChamadasRecentesAsync(int minutos = 30, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var agora = Agora;
+        var desde = agora.AddMinutes(-Math.Clamp(minutos, 1, 240));
+        var chamadas = await Dados.ListarAsync(Dados.Ler<ChamadaDoPaciente>()
+            .Where(c => c.ChamadaEm >= desde && c.ChamadaEm <= agora)
+            .OrderByDescending(c => c.ChamadaEm).Take(10), ct).ConfigureAwait(false);
+        if (chamadas.Count == 0) return [];
+        var ids = chamadas.Select(c => c.AgendamentoId).Distinct().ToList();
+        var agendamentos = (await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => ids.Contains(a.Id)), ct).ConfigureAwait(false)).ToDictionary(a => a.AgendamentoId);
+        return chamadas.Where(c => agendamentos.ContainsKey(c.AgendamentoId)).Select(c =>
+        {
+            var a = agendamentos[c.AgendamentoId];
+            return new ChamadaRecente(c.Id, c.ChamadaEm, c.ChamadaPorNome, c.AgendamentoId, a.Paciente, a.Profissional, c.Sala, a.AReceber);
+        }).ToList();
+    }
+
     private async Task<List<SalaNaRecepcao>> SalasLidasAsync(bool soAtivas, CancellationToken ct)
     {
         var salas = await Dados.ListarAsync(Dados.Ler<SalaDeAtendimento>().Where(s => !soAtivas || s.Ativa).Select(s => new SalaNaRecepcao(s.Id, s.Nome, s.Ativa)), ct).ConfigureAwait(false);
