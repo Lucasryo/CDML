@@ -141,6 +141,11 @@
 .relatorio-a4__definicoes ul { margin: 0; padding-left: var(--esp-16); font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
 .relatorio-a4__definicoes li + li { margin-top: var(--esp-4); }
 .relatorio-a4__secao > .relatorio-a4__titulo { break-after: avoid; }
+/* Tabela larga do RDO (Dia e Acumulado em muitas colunas, como a produção por profissional): o cabeçalho quebra em linhas, o nome
+   (1ª coluna) tem largura mínima e quebra por palavra, nunca letra a letra; os números não quebram. */
+.relatorio-a4 .tabela th { white-space: normal; overflow-wrap: normal; vertical-align: bottom; }
+.relatorio-a4 .tabela :is(th, td):first-child { min-width: var(--larg-120); overflow-wrap: normal; word-break: normal; }
+.relatorio-a4 .tabela:has(th:nth-child(7)) :is(th, td) { padding-left: var(--esp-4); padding-right: var(--esp-4); }
 
 /* A marca da 2ª via, ao lado da data no cabeçalho. */
 .folha-via { margin-right: var(--esp-8); color: var(--cor-texto); }
