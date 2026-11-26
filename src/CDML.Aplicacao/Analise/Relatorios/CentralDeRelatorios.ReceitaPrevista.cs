@@ -110,8 +110,15 @@ public sealed partial class CentralDeRelatorios
         var especialidades = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => profs.Contains(x.Id)).Select(x => new { x.Id, x.Especialidade }), ct).ConfigureAwait(false))
             .ToDictionary(x => x.Id, x => x.Especialidade);
         var particulares = agenda.Where(a => a.ConvenioId is null).ToList();
-        var cobertura = await PacoteQueCobre.DosAtendimentosAsync(Dados, particulares, Hoje, ct).ConfigureAwait(false); // sem particular, vem vazio
-        var pacotesIds = cobertura.Values.Select(c => c.PacoteId).Distinct().ToList();
+        var cobertura = (await PacoteQueCobre.DosAtendimentosAsync(Dados, particulares, Hoje, ct).ConfigureAwait(false)).ToDictionary(x => x.Key, x => x.Value); // sem particular, vem vazio
+        // O atendimento já realizado só é sessão de pacote se a sessão foi usada nele (o pacote vendido depois não cobre o que já foi
+        // atendido e pago; RDO, 26/11/2026).
+        var realizados = particulares.Where(a => a.Situacao == SituacaoDoAgendamento.Atendido).Select(a => a.Id).ToList();
+        var consumidos = realizados.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<ConsumoDePacote>()
+            .Where(c => c.DevolvidoEm == null && realizados.Contains(c.AgendamentoId)).Select(c => new { c.AgendamentoId, c.PacoteId }), ct).ConfigureAwait(false))
+            .GroupBy(c => c.AgendamentoId).ToDictionary(g => g.Key, g => g.First().PacoteId);
+        foreach (var id in realizados.Where(id => !consumidos.ContainsKey(id))) cobertura.Remove(id);
+        var pacotesIds = cobertura.Values.Select(c => c.PacoteId).Concat(consumidos.Values).Distinct().ToList();
         var precoDosPacotes = (await Dados.ListarAsync(Dados.Ler<PacoteDoPaciente>().Where(x => pacotesIds.Contains(x.Id)).Select(x => new { x.Id, x.Preco, x.Sessoes }), ct).ConfigureAwait(false))
             .ToDictionary(x => x.Id, x => CDML.Dominio.Financeiro.Dinheiro.Dividir(x.Preco, x.Sessoes)[0]);
         var chaves = particulares.ToDictionary(a => ServicoDoBalcao.ChaveDoAtendimento(a.Id), a => a.Id);
@@ -164,7 +171,8 @@ public sealed partial class CentralDeRelatorios
                 continue;
             }
 
-            if (cobertura.TryGetValue(a.Id, out var c) && precoDosPacotes.TryGetValue(c.PacoteId, out var porSessao))
+            if ((consumidos.TryGetValue(a.Id, out var usado) ? usado : cobertura.TryGetValue(a.Id, out var c) ? c.PacoteId : (Guid?)null) is { } pacoteId
+                && precoDosPacotes.TryGetValue(pacoteId, out var porSessao))
             {
                 lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, especialidade, ModalidadePacote, porSessao, porSessao));
                 continue;

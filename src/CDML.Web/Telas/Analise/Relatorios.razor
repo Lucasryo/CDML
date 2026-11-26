@@ -210,7 +210,7 @@
     private static readonly IReadOnlyList<Opcao> PeriodosDoRdo = [new("dia", "Dia"), new("mes", "Mês"), new("intervalo", "Intervalo")];
     private string? _modoDoRdo;
 
-    private bool EhRdo => _pedido.Tipo == CDML.Web.Provisorio.RdoProvisorio.Rdo;
+    private bool EhRdo => _pedido.Tipo == TipoDeRelatorio.Rdo;
 
     /// <summary>O modo pelo período: um dia só é "dia"; do dia 1 ao último do mês é "mes"; o resto, "intervalo" (ou o que a pessoa escolheu).</summary>
     private string PeriodoDoRdo => _modoDoRdo
@@ -280,7 +280,7 @@
         var hoje = Relogio.Hoje;
         var novo = _pedido with { Tipo = t };
         if (t == TipoDeRelatorio.ReceitaPrevista && novo.Inicio < hoje) novo = novo with { Inicio = hoje, Fim = hoje.AddDays(29) };
-        if (t == CDML.Web.Provisorio.RdoProvisorio.Rdo) { _modoDoRdo = null; novo = novo with { Inicio = hoje, Fim = hoje }; }   // o RDO abre no dia de hoje
+        if (t == TipoDeRelatorio.Rdo) { _modoDoRdo = null; novo = novo with { Inicio = hoje, Fim = hoje }; }   // o RDO abre no dia de hoje
         return MudarAsync(novo);
     }
 

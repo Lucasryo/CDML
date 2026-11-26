@@ -174,14 +174,21 @@ public sealed class LeiturasDoParticular(IDadosDoFinanceiro dados, IUsuarioAtual
 
     // ───────────── Peças ─────────────
 
+    /// <summary>
+    /// O recebido no balcão (caixa simples, 26/11/2026): a mesma conta do "Entrou" da tela Entradas e saídas e do RDO
+    /// (<see cref="CDML.Aplicacao.Recepcao.LeituraDasEntradasESaidas"/>): os recebimentos e a venda de pacote pela data, menos os
+    /// estornos feitos no período. A quantidade é a de recebimentos (um por comprovante ou venda).
+    /// </summary>
     private async Task<RecebidoNoDia> RecebidoNoPeriodoAsync(DateOnly de, DateOnly ate, CancellationToken ct)
     {
-        var recebimentos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data >= de && r.Data <= ate && r.EstornadoEm == null), ct).ConfigureAwait(false);
-        var partes = recebimentos.SelectMany(r => r.Partes).ToList();
-        decimal De(FormaNoBalcao f) => partes.Where(p => p.Forma == f).Sum(p => p.Valor);
+        var linhas = (await CDML.Aplicacao.Recepcao.LeituraDasEntradasESaidas.DoPeriodoAsync(Dados, de, ate, ct).ConfigureAwait(false)).Select(l => l.Lancamento).ToList();
+        decimal De(FormaNoBalcao f) => CDML.Aplicacao.Recepcao.LeituraDasEntradasESaidas.Totais(linhas.Where(l => l.Forma == f)).Entrou;
         var debito = De(FormaNoBalcao.CartaoDeDebito);
         var credito = De(FormaNoBalcao.CartaoDeCredito);
-        return new RecebidoNoDia(partes.Sum(p => p.Valor), De(FormaNoBalcao.Dinheiro), De(FormaNoBalcao.Pix), debito + credito, debito, credito, recebimentos.Count);
+        var quantos = linhas.Where(l => l.Tipo == CDML.Aplicacao.Recepcao.TipoDoLancamentoDoDia.Entrada && l.Situacao != CDML.Aplicacao.Recepcao.SituacaoDoLancamento.Estornado)
+            .Select(l => l.Id).Distinct().Count();
+        return new RecebidoNoDia(CDML.Aplicacao.Recepcao.LeituraDasEntradasESaidas.Totais(linhas).Entrou, De(FormaNoBalcao.Dinheiro), De(FormaNoBalcao.Pix), debito + credito,
+            debito, credito, quantos);
     }
 
     private async Task<CaixasDoDia> CaixasAsync(DateOnly dia, CancellationToken ct)
