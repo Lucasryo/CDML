@@ -34,7 +34,7 @@ tipos em `PassoDoFluxo.cs`. Estilo: `componentes.css` (`.fluxo*`). Testes: `test
   (no fim, "Vender pacote" ao lado de "Próximo paciente").
 - **`PilulasDoFluxo`**: recentes e escolhas curtas à vista (o dia, o horário, os profissionais mais marcados). A escolhida
   leva o visto e `aria-pressed`, porque o estado nunca fica só na cor. `SoAplica` serve aos atalhos que só preenchem.
-  `Pequenas` serve ao apoio em linha. `Selos` põe o aviso numa pílula, pelo valor ("feriado"). No celular, toda pílula tem 48.
+  `Pequenas` serve ao apoio em linha. `Selos` põe o aviso numa pílula, pelo valor ("feriado"). `SoLeitura` só mostra (as datas sugeridas): sem botão, porque pílula que é botão faz algo. No celular, toda pílula tem 48.
 - **`ConferidosDoFluxo`**: a validação na hora ("CPF confere", "Sem outro cadastro com esse nome e nascimento") e, no fim, a
   lista do que foi feito ("R$ 280,00 recebido · PIX"). Cada linha leva o visto ou o alerta, mais o texto para o leitor de
   tela, e a lista usa `aria-live`. Item com `Ok: false` diz o que fazer.

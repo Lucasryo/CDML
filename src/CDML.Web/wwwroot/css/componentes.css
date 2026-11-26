@@ -644,6 +644,8 @@ button.fluxo__etapa-ir:hover { background: var(--cor-hover); }
 .fluxo-pilula[aria-pressed="true"] { border-color: var(--cor-acao); background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-medio); }
 .fluxo-pilula .icone { width: var(--esp-16); height: var(--esp-16); }
 .fluxo-pilula .selo { margin-left: var(--esp-4); }
+.fluxo-pilula--leitura { cursor: default; }
+.fluxo-pilula--leitura:hover { border-color: var(--cor-borda-controle); }
 .fluxo-pilulas--pequenas { flex-direction: row; flex-wrap: wrap; align-items: center; }
 .fluxo-pilulas--pequenas .fluxo-pilulas__rotulo { font-size: var(--texto-12); font-weight: normal; color: var(--cor-texto-suave); }
 .fluxo-pilulas--pequenas .fluxo-pilula { min-height: var(--controle-32); padding: 0 var(--esp-8); font-size: var(--texto-12); font-weight: var(--peso-medio); }
