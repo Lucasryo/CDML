@@ -50,6 +50,9 @@ public sealed partial class ConsultorioDaPrevia
 
         /// <summary>Documento sem atendimento (Documentos › Novo documento): registro só para guardar o papel; não é consulta.</summary>
         public bool SemAtendimento { get; init; }
+
+        /// <summary>Emitido pelo Master em nome do profissional (documentos profissionais, dono 26/11/2026).</summary>
+        public bool EmNome { get; init; }
     }
 
     /// <summary>O documento emitido sem atendimento → o registro que o guarda na prévia (a folha abre pelo id do documento).</summary>
@@ -59,12 +62,12 @@ public sealed partial class ConsultorioDaPrevia
     /// O registro que guarda um documento sem atendimento na prévia (no sistema real o documento fica com AtendimentoId nulo).
     /// Nasce "em atendimento" para a emissão passar pelas mesmas regras e fecha logo depois.
     /// </summary>
-    internal Registro AbrirSemAtendimento(Guid pacienteId, string paciente, string profissional, DateOnly hoje)
+    internal Registro AbrirSemAtendimento(Guid pacienteId, string paciente, string profissional, DateOnly hoje, bool emNome = false)
     {
         var r = new Registro
         {
             Id = Guid.NewGuid(), AgendamentoId = Guid.Empty, PacienteId = pacienteId, Paciente = paciente, Profissional = profissional, Data = hoje,
-            Tipo = "Documento", Particular = true, Situacao = SituacaoDoAtendimentoClinico.EmAtendimento, SemAtendimento = true,
+            Tipo = "Documento", Particular = true, Situacao = SituacaoDoAtendimentoClinico.EmAtendimento, SemAtendimento = true, EmNome = emNome,
         };
         Atendimentos[r.Id] = r;
         return r;
@@ -375,7 +378,7 @@ public sealed partial class ConsultorioDaPrevia
         private ResultadoDaAcao? Editavel(Guid id, out Registro? r)
         {
             if (!banco.Atendimentos.TryGetValue(id, out r)) return ResultadoDaAcao.Recusado("Atendimento não encontrado.");
-            if (!Atende) return ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário atende.");
+            if (!Atende && !r.EmNome) return ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário atende.");
             return r.Situacao == SituacaoDoAtendimentoClinico.Finalizado ? ResultadoDaAcao.Recusado("O atendimento já foi finalizado: a correção entra como adendo.") : null;
         }
 
@@ -562,6 +565,54 @@ public sealed partial class ConsultorioDaPrevia
             if (recepcao.NomeDoPaciente(sp, pacienteId) is not { } nome) return (null, Campo("Paciente", "Escolha o paciente: busque pelo nome ou cadastre na hora."));
             var minha = await MinhaAsync(ct);
             return (banco.AbrirSemAtendimento(pacienteId, nome, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje), null);
+        }
+
+        public async Task<ResultadoDaAcao> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia,
+            Guid? assinanteId, CancellationToken ct = default)
+        {
+            if (assinanteId is null) return await PrescreverSemAtendimentoAsync(pacienteId, itens, orientacoes, confirmouAlergia, ct);
+            var (r, recusa) = await SemAtendimentoAsync(pacienteId, assinanteId, ct);
+            if (recusa is not null) return recusa;
+            var feito = await PrescreverAsync(r!.Id, itens, orientacoes, confirmouAlergia, ct);
+            banco.FecharSemAtendimento(r, feito.Ok ? feito.Id : null, relogio.Agora);
+            if (feito.Ok && r.EmNome && feito.Id is { } id) recepcao.RegistrarEmNomeNaPrevia(sp, TipoNaCentral.Receita, id, pacienteId, "Receita", assinanteId.Value, usuario.Nome);
+            return feito;
+        }
+
+        public async Task<AtestadoEmitido> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, Guid? assinanteId, CancellationToken ct = default)
+        {
+            if (assinanteId is null) return await EmitirAtestadoSemAtendimentoAsync(pacienteId, atestado, ct);
+            var (r, recusa) = await SemAtendimentoAsync(pacienteId, assinanteId, ct);
+            if (recusa is not null) return new AtestadoEmitido(recusa, null);
+            var feito = await EmitirAtestadoAsync(r!.Id, atestado, ct);
+            banco.FecharSemAtendimento(r, feito.Atestado?.Id, relogio.Agora);
+            if (r.EmNome && feito.Atestado is { } a) recepcao.RegistrarEmNomeNaPrevia(sp, TipoNaCentral.Atestado, a.Id, pacienteId, "Atestado médico", assinanteId.Value, usuario.Nome);
+            return feito;
+        }
+
+        public async Task<ResultadoDaAcao> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, Guid? assinanteId, CancellationToken ct = default)
+        {
+            if (assinanteId is null) return await PedirExameSemAtendimentoAsync(pacienteId, pedido, ct);
+            var (r, recusa) = await SemAtendimentoAsync(pacienteId, assinanteId, ct);
+            if (recusa is not null) return recusa;
+            var feito = await PedirExameAsync(r!.Id, pedido, ct);
+            banco.FecharSemAtendimento(r, feito.Ok ? feito.Id : null, relogio.Agora);
+            if (feito.Ok && r.EmNome && feito.Id is { } id) recepcao.RegistrarEmNomeNaPrevia(sp, TipoNaCentral.PedidoDeExame, id, pacienteId, $"Pedido de exame: {pedido.Exame}", assinanteId.Value, usuario.Nome);
+            return feito.Ok ? ResultadoDaAcao.Feito("Pedido de exame pronto para imprimir", feito.Id) : feito;
+        }
+
+        /// <summary>
+        /// Com quem assina escolhido: o profissional (Dra. Lívia) só emite por si; o Master, com a permissão, em nome de um profissional
+        /// ativo com conselho. A folha sai com o nome do assinante.
+        /// </summary>
+        private async Task<(Registro? Registro, ResultadoDaAcao? Recusa)> SemAtendimentoAsync(Guid pacienteId, Guid? assinanteId, CancellationToken ct)
+        {
+            if (Atende || assinanteId is null) return await SemAtendimentoAsync(pacienteId, ct);
+            if (!usuario.Pode(PermissoesDoConsultorio.EmitirEmNome) || !usuario.Pode(PermissoesDoConsultorio.Atender))
+                return (null, ResultadoDaAcao.Recusado("Emitir em nome de um profissional é do Master (ou de quem ele autorizar)."));
+            if (recepcao.AssinanteDaPrevia(sp, assinanteId.Value) is not { } assinante) return (null, Campo("Assinante", "Escolha quem assina: um profissional ativo e com registro no conselho."));
+            if (recepcao.NomeDoPaciente(sp, pacienteId) is not { } nome) return (null, Campo("Paciente", "Escolha o paciente: busque pelo nome ou cadastre na hora."));
+            return (banco.AbrirSemAtendimento(pacienteId, nome, assinante, relogio.Hoje, emNome: true), null);
         }
 
         public async Task<ResultadoDaAcao> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default)
