@@ -185,6 +185,9 @@ public interface IServicoDaMarcacao
     /// <summary>Recepcao.Ver. O ritmo sugerido pelo horário de um atendimento (o de hoje): o profissional, os dias e a hora.</summary>
     Task<Resultado<RitmoDasSessoes>> RitmoSugeridoAsync(Guid agendamentoId, CancellationToken ct = default);
 
+    /// <summary>Recepcao.Ver. O ritmo pelo atendimento do paciente mais perto de hoje (o de hoje, o último, ou o próximo); nulo sem nenhum.</summary>
+    Task<Resultado<RitmoDasSessoes?>> RitmoDoPacienteAsync(Guid pacienteId, CancellationToken ct = default);
+
     /// <summary>Recepcao.Ver. As datas das sessões, com o feriado e o horário ocupado trocados sozinhos. Não grava nada.</summary>
     Task<Resultado<IReadOnlyList<SessaoSugerida>>> SugerirSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default);
 

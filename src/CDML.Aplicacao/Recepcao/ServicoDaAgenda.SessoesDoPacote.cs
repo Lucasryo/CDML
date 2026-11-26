@@ -23,6 +23,21 @@ public sealed partial class ServicoDaAgenda
             return new RitmoDasSessoes(a.PacienteId, a.ProfissionalId, nome, dias, a.Inicio, a.Tipo, a.TipoDeAtendimentoId, a.CodigoDoProcedimento, a.Data.AddDays(1));
         }, ct);
 
+    public Task<Resultado<RitmoDasSessoes?>> RitmoDoPacienteAsync(Guid pacienteId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.Ver, async () =>
+        {
+            var hoje = Hoje;
+            var validos = Dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.ConvenioId == null
+                && a.Situacao != SituacaoDoAgendamento.Cancelado && a.Situacao != SituacaoDoAgendamento.Faltou);
+            var perto = await Dados.PrimeiroAsync(validos.Where(a => a.Data <= hoje).OrderByDescending(a => a.Data).ThenByDescending(a => a.Inicio).Select(a => (Guid?)a.Id), ct)
+                .ConfigureAwait(false)
+                ?? await Dados.PrimeiroAsync(validos.Where(a => a.Data > hoje).OrderBy(a => a.Data).ThenBy(a => a.Inicio).Select(a => (Guid?)a.Id), ct).ConfigureAwait(false);
+            if (perto is not { } id) return (RitmoDasSessoes?)null;
+            var r = await RitmoSugeridoAsync(id, ct).ConfigureAwait(false);
+            if (!r.Sucesso) throw new RegraVioladaException(r.Mensagem ?? "O ritmo não foi lido.", r.Campo);
+            return r.Valor! with { APartirDe = r.Valor.APartirDe < hoje.AddDays(1) ? hoje.AddDays(1) : r.Valor.APartirDe };
+        }, ct);
+
     public Task<Resultado<IReadOnlyList<SessaoSugerida>>> SugerirSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.Ver, async () => await SessoesAsync(pedido, ct).ConfigureAwait(false), ct);
 
