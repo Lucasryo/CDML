@@ -1488,6 +1488,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<int>("Ano")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("AssinanteId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("AtendimentoId")
                         .HasColumnType("uuid");
 
@@ -1509,6 +1512,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<DateTimeOffset>("EmitidoEm")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("EmitidoEmNome")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid?>("EmitidoPorId")
                         .HasColumnType("uuid");
@@ -1553,6 +1559,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<DateTimeOffset?>("VistoPeloAssinanteEm")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AtendimentoId");
@@ -1569,6 +1578,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.HasIndex("Tipo", "OrigemId")
                         .IsUnique();
+
+                    b.HasIndex("AssinanteId", "EmitidoEmNome", "VistoPeloAssinanteEm");
 
                     b.ToTable("CentralDeDocumentos", "cdml");
                 });
