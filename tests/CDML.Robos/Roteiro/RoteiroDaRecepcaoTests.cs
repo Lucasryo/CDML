@@ -193,11 +193,17 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
                 texto.Should().NotContain("R$", $"a recepção não vê dinheiro em {tela} (docs/modulos/recepcao.md)");
             }
 
-            foreach (var tela in TelasDoDinheiro)
+            foreach (var tela in TelasDoDinheiro.Where(t => t is not "/caixa"))
             {
                 await s.IrParaAsync(tela);
                 (await p.Locator("main").InnerTextAsync()).Should().NotContain("R$", $"a recepção não abre {tela}");
             }
+
+            // O favorito antigo /caixa (navegação por setor, 25/11): a barreira leva a recepção ao caixa DELA (o do balcão), nunca ao
+            // caixa do dia do financeiro.
+            s.Passo("/caixa leva a recepção ao caixa do balcão");
+            await p.GotoAsync("/caixa");
+            await Expect(p).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/recepcao/caixa"));
         }
         finally
         {
