@@ -264,7 +264,7 @@
                            pop-out; o pé dele faz os dois atos: "Receber R$ X e registrar chegada" ou "Só registrar a chegada". *@
                         <section class="pilha g-8" aria-label="Receber na chegada" data-receber-na-chegada>
                             <ReceberNoBalcao AgendamentoId="@a.AgendamentoId" Paciente="@a.Paciente" Embutido="true"
-                                             RotuloDaAcao="@(t => $"Receber {t} e registrar chegada")" RotuloDoCancelar="Só registrar a chegada"
+                                             RotuloDaAcao="@(t => $"Receber {t} e registrar chegada")" RotuloDoCancelar="Só registrar a chegada" RotuloComCaixaFechado="Registrar chegada (receber depois)"
                                              OnRecebido="() => RegistrarChegadaDepoisAsync(a, pago: true)" OnFechar="() => RegistrarChegadaDepoisAsync(a, pago: false)" />
                         </section>
                     }
@@ -279,7 +279,7 @@
                        continua como conta a receber do paciente (régua), não some. *@
                     <section class="pilha g-8" aria-label="Receber o extra na saída" data-receber-extra>
                         <ReceberNoBalcao AgendamentoId="@a.AgendamentoId" Paciente="@a.Paciente" Embutido="true"
-                                         RotuloDaAcao="@(t => $"Receber {t} e dar saída")" RotuloDoCancelar="Dar saída sem receber"
+                                         RotuloDaAcao="@(t => $"Receber {t} e dar saída")" RotuloDoCancelar="Dar saída sem receber" RotuloComCaixaFechado="Dar saída (receber depois)"
                                          OnRecebido="() => DarSaidaAsync(a, pago: true)" OnFechar="() => DarSaidaAsync(a, pago: false)" />
                     </section>
                 }
