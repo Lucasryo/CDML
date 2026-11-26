@@ -14,12 +14,16 @@ namespace CDML.Web.Previa;
 /// - o catálogo (Fisioterapia 10, Retornos 4, Acupuntura 8);
 /// - Beatriz Montenegro Vasconcelos com Fisioterapia em uso, 4 de 10 (a tela de Pacotes não abre vazia);
 /// - para o robô do fluxo: "Paciente Fictícia do Pacote" com 8 de 10 (o aviso "restam 2" já aparece) e "Paciente Fictício sem
-///   Pacote" (vende no check-in), cada um com uma Consulta particular hoje, com a Dra. Teresa Aguiar, a partir das 10h.
+///   Pacote" (vende no check-in), cada um com uma Consulta particular hoje, a partir das 10h, com a Dra. Teresa Aguiar (ou, no dia em que ela não
+///   atende, o Dr. Caio ou a Fga. Marina).
 /// </summary>
 public sealed partial class RecepcaoDaPrevia
 {
     public const string PacienteComPacote = "Paciente Fictícia do Pacote";
     public const string PacienteSemPacote = "Paciente Fictício sem Pacote";
+
+    /// <summary>Com quem os dois do robô são marcados hoje: o primeiro desta lista que atende no dia (nunca a Dra. Lívia).</summary>
+    private static readonly string[] ProfissionaisDosPacotes = ["Dra. Teresa Aguiar", "Dr. Caio Bittencourt", "Fga. Marina Albuquerque Sampaio"];
 
     /// <summary>Para o robô do cancelamento com devolução (dono, 25/11/2026): Fisioterapia paga inteira no PIX, 3 de 10 usadas.</summary>
     public const string PacienteDoCancelamento = "Paciente Fictícia do Cancelamento";
@@ -67,16 +71,25 @@ public sealed partial class RecepcaoDaPrevia
             for (var i = 0; i < 3; i++) d.Por(pacote.Consumir(Guid.NewGuid(), hoje.AddDays(-7 * (3 - i)), i, hoje, autor, agora));
         }
 
-        // Os dois do robô: uma Consulta particular hoje, cada um num horário livre da Dra. Teresa a partir das 10h.
-        var teresa = d.Ler<ProfissionalDaClinica>().FirstOrDefault(p => p.Nome == "Dra. Teresa Aguiar");
+        // Os dois do robô: uma Consulta particular hoje, cada um num horário livre a partir das 10h. A Dra. Teresa atende só às
+        // segundas, quartas e sextas: nos outros dias úteis (CI v78, numa quinta) ela não tinha horário e os dois não eram marcados.
+        // Fica com o primeiro que atende hoje: a Dra. Teresa, o Dr. Caio ou a Fga. Marina. Nunca a Dra. Lívia, a do "ver como
+        // Profissional", que o robô do Chamar próximo chama (o paciente dele sairia da aba "A chegar").
         var consulta = d.Ler<TipoDeAtendimentoDaAgenda>().FirstOrDefault(t => t.Nome == "Consulta");
-        var agenda = teresa is null ? null : d.Ler<AgendaDoProfissional>().FirstOrDefault(a => a.Id == teresa.Id);
-        if (teresa is null || consulta is null || agenda is null || !calendario.EhDiaUtil(hoje)) return;
-        var livres = agenda.Horarios(hoje)
-            .Where(h => h.Inicio >= new TimeOnly(10, 0))
-            .Where(h => !d.Ler<Agendamento>().Any(a => a.ProfissionalId == teresa.Id && a.Data == hoje && a.Ocupa
-                && a.Inicio < h.Inicio.AddMinutes(consulta.DuracaoEmMinutos) && a.Fim > h.Inicio))
-            .Select(h => h.Inicio).ToList();
+        if (consulta is null || !calendario.EhDiaUtil(hoje)) return;
+        List<TimeOnly> LivresDe(ProfissionalDaClinica p) =>
+            d.Ler<AgendaDoProfissional>().FirstOrDefault(a => a.Id == p.Id) is not { } ag ? []
+            : ag.Horarios(hoje)
+                .Where(h => h.Inicio >= new TimeOnly(10, 0))
+                .Where(h => !d.Ler<Agendamento>().Any(a => a.ProfissionalId == p.Id && a.Data == hoje && a.Ocupa
+                    && a.Inicio < h.Inicio.AddMinutes(consulta.DuracaoEmMinutos) && a.Fim > h.Inicio))
+                .Select(h => h.Inicio).ToList();
+        var (profissional, livres) = ProfissionaisDosPacotes
+            .Select(nome => d.Ler<ProfissionalDaClinica>().FirstOrDefault(p => p.Nome == nome))
+            .Where(p => p is not null)
+            .Select(p => (Profissional: p!, Livres: LivresDe(p!)))
+            .FirstOrDefault(x => x.Livres.Count >= 2);
+        if (profissional is null) return;
         var n = 0;
         foreach (var (nome, usadas) in new[] { (PacienteComPacote, 8), (PacienteSemPacote, -1) })
         {
@@ -85,7 +98,7 @@ public sealed partial class RecepcaoDaPrevia
             c.DefinirContato(null, $"(00) 90000-00{90 + n}", null);
             d.Por(c);
             d.Por(Paciente.Criar(c, new FichaInformada(null, new DateOnly(1980 + n, 3, 12), SexoDoPaciente.NaoInformado, null, null, null, null, null, null), hoje, autor, agora));
-            d.Por(Agendamento.Marcar(c.Id, teresa.Id, hoje, livres[n], consulta.DuracaoEmMinutos, consulta.Natureza, null, false, null, null, autor, agora, consulta.Id));
+            d.Por(Agendamento.Marcar(c.Id, profissional.Id, hoje, livres[n], consulta.DuracaoEmMinutos, consulta.Natureza, null, false, null, null, autor, agora, consulta.Id));
             if (usadas >= 0) EmUso(c.Id, usadas);
             n++;
         }
