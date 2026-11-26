@@ -10,7 +10,7 @@ guarda a história).
 ## Os setores
 
 - Ordem: Início · Recepção · Consultório · Financeiro · Faturamento · Análise · Gestão · Configuração. O Particular entrou na
-  Recepção, com **um Caixa só** ("Caixa", `recepcao/caixa`; quem só vê o caixa do dia abre `/caixa`, e os dois endereços
+  Recepção, com **um Caixa só**, que desde o caixa simples (26/11/2026) é **"Entradas e saídas"** (`recepcao/caixa`; o `/caixa` antigo leva a ela, e os dois endereços
   continuam abrindo). Usuários e acessos foi para a Gestão; Cadastros virou Configuração.
 - O **Treinamento** não é setor: mora no pé do trilho, como "Ajuda" (`MenuDoSistema.Ajuda`).
 - Cada setor some do trilho quando a pessoa não abre nenhuma função dele (`MenuDoSistema.VisiveisPara`, `PermissaoDasTelas`).
@@ -49,7 +49,7 @@ coluna inteira e o texto e os campos dentro dele ficam em até 720 px de linha.
 | `j` / `k` ou ↓ / ↑ | Anda pelas linhas da lista | Fora de campo de texto |
 | `Enter` | Abre a linha escolhida | Fora de botão, link e aba |
 | `Esc` | Fecha o que flutua e devolve o foco | Pop-out, janela, comando, sino, "Mais", gaveta "Setores" |
-| `G` e a letra | Vai à função com esse atalho, de qualquer setor: G I Início, G R Recepção do dia, G A Agenda, G P Pacientes, G B Caixa, G M Meu dia, G D Documentos (`MenuDoSistema.Atalho`; só a tela que a pessoa abre; o cdml.js clica no mapa escondido do menu, `[data-mapa-do-menu]`) | Fora de campo de texto, até 1,5 s entre as teclas |
+| `G` e a letra | Vai à função com esse atalho, de qualquer setor: G I Início, G R Recepção do dia, G A Agenda, G P Pacientes, G B Entradas e saídas, G M Meu dia, G D Documentos (`MenuDoSistema.Atalho`; só a tela que a pessoa abre; o cdml.js clica no mapa escondido do menu, `[data-mapa-do-menu]`) | Fora de campo de texto, até 1,5 s entre as teclas |
 | `?` | Abre a lista dos atalhos (`ListaDeAtalhos`) | Fora de campo de texto |
 
 Todo atalho novo entra nesta tabela e no `aria-keyshortcuts` do controle que ele aciona. **Testes:**

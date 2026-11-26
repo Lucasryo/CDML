@@ -168,7 +168,7 @@ else
                            pop-out; o pé dele faz os dois atos: "Receber R$ X e registrar chegada" ou "Só registrar a chegada". *@
                         <section class="pilha g-8" aria-label="Receber na chegada" data-receber-na-chegada>
                             <ReceberNoBalcao AgendamentoId="@a.AgendamentoId" Paciente="@a.Paciente" Embutido="true"
-                                             RotuloDaAcao="@(t => $"Receber {t} e registrar chegada")" RotuloDoCancelar="Só registrar a chegada" RotuloComCaixaFechado="Registrar chegada (receber depois)"
+                                             RotuloDaAcao="@(t => $"Receber {t} e registrar chegada")" RotuloDoCancelar="Só registrar a chegada" RotuloSemPreco="Registrar a chegada"
                                              OnRecebido="() => RegistrarChegadaDepoisAsync(a, pago: true)" OnFechar="() => RegistrarChegadaDepoisAsync(a, pago: false)" />
                         </section>
                     }
@@ -183,7 +183,7 @@ else
                        continua como conta a receber do paciente (régua), não some. *@
                     <section class="pilha g-8" aria-label="Receber o extra na saída" data-receber-extra>
                         <ReceberNoBalcao AgendamentoId="@a.AgendamentoId" Paciente="@a.Paciente" Embutido="true"
-                                         RotuloDaAcao="@(t => $"Receber {t} e dar saída")" RotuloDoCancelar="Dar saída sem receber" RotuloComCaixaFechado="Dar saída (receber depois)"
+                                         RotuloDaAcao="@(t => $"Receber {t} e dar saída")" RotuloDoCancelar="Dar saída sem receber" RotuloSemPreco="Dar saída"
                                          OnRecebido="() => DarSaidaAsync(a, pago: true)" OnFechar="() => DarSaidaAsync(a, pago: false)" />
                     </section>
                 }
@@ -330,7 +330,7 @@ else
         {
             <section class="pilha g-8" aria-label="Receber na chegada" data-receber-no-fluxo>
                 <ReceberNoBalcao AgendamentoId="@ch.AgendamentoId" Paciente="@ch.Paciente" Embutido="true"
-                                 RotuloDaAcao="@(t => $"Receber {t} e registrar chegada")" RotuloDoCancelar="Só registrar a chegada"
+                                 RotuloDaAcao="@(t => $"Receber {t} e registrar chegada")" RotuloDoCancelar="Só registrar a chegada" RotuloSemPreco="Registrar a chegada"
                                  OnComprovante="id => _comprovanteId = id"
                                  OnRecebido="() => ConcluirChegadaAsync(ch, pago: true)" OnFechar="() => ConcluirChegadaAsync(ch, pago: false)" />
             </section>
@@ -499,7 +499,7 @@ else
             if (pago && _comprovanteId is { } id)
             {
                 try { _comprovanteDaChegada = await Balcao.ComprovanteAsync(id); }
-#pragma warning disable CA1031 // sem o comprovante lido, o fim diz o recebido sem o número; o recibo continua no Caixa do balcão
+#pragma warning disable CA1031 // sem o comprovante lido, o fim diz o recebido sem o número; o recibo continua em Entradas e saídas
                 catch (Exception ex) { Log.LogWarning(ex, "Recepção do dia: comprovante da chegada não lido"); }
 #pragma warning restore CA1031
             }
@@ -519,7 +519,7 @@ else
         _passoDaChegada == PassoPronto && !a.SemHorario && a.ChamadoEm is null && a.Situacao == SituacaoDoAgendamento.Chegou
         && a.ChegouEm is { } chegou && Relogio.Agora - chegou <= TimeSpan.FromMinutes(CDML.Dominio.Recepcao.Agendamento.MinutosParaDesfazerAChegada);
 
-    /// <summary>Desfaz a chegada registrada por engano. O recebimento não volta junto: devolver é Estornar, no Caixa, com motivo.</summary>
+    /// <summary>Desfaz a chegada registrada por engano. O recebimento não volta junto: devolver é Estornar, em Entradas e saídas, com motivo.</summary>
     private async Task DesfazerChegadaAsync(AgendamentoNaTela a)
     {
         if (_gravando) return;
@@ -535,7 +535,7 @@ else
 
             Notificacoes.Sucesso(_comprovanteDaChegada is null
                 ? $"Chegada desfeita: {a.Paciente}."
-                : $"Chegada desfeita: {a.Paciente}. O pagamento fica: para devolver, Estornar no Caixa.");
+                : $"Chegada desfeita: {a.Paciente}. O pagamento fica: para devolver, estorne em Entradas e saídas.");
             await FecharChegadaAsync();
             await CarregarAsync();
         }

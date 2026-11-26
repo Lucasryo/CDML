@@ -1,0 +1,361 @@
+@page "/recepcao/caixa"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.ReceberNoBalcao + "|" + Fin.Ver)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@using TotalPorForma = CDML.Aplicacao.Recepcao.TotalPorForma
+@inject IEntradasESaidasNaTela Servico
+@inject IBalcaoNaTela Balcao
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject NavigationManager Nav
+@inject ILogger<EntradasESaidas> Log
+@* Entradas e saídas (caixa simples, dono, 26/11/2026: "apenas ter entrada e saída sem isso de caixa … saber o que entrou e quem
+   lançou"). Substitui o caixa do balcão e o caixa do dia: nada de abrir, fechar, contar ou gaveta. O dia (com troca de dia), o que
+   entrou, saiu e o saldo, por forma; a lista com hora, paciente ou descrição, forma, QUEM LANÇOU, situação e valor; o filtro só
+   por quem lançou e forma. Ações: Receber (a Recepção do dia), Lançar saída (pop-out), Estornar (no detalhe) e Imprimir o dia
+   (o RDO do dia, para quem vê o financeiro). O fechamento é automático, às 00h05. Os totais são os do dia, sem o filtro (batem
+   com o RDO). A regra mora no motor (IServicoDasEntradasESaidas); a tela só desenha. *@
+
+<PageTitle>Entradas e saídas · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Entradas e saídas" Serve="O que entrou e saiu no dia, por forma, e quem lançou cada um. Receba pela Recepção do dia; a saída (troco, compra pequena, devolução) se lança aqui. O dia fecha sozinho à meia-noite.">
+    <Navegacao>
+        <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => IrParaDiaAsync(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
+        <h2 class="pagina__nav-dia" data-dia>@RotulosDaRecepcao.DiaDaSemana(_dia)</h2>
+        @* O dia de amanhã ainda não tem entradas: a seta só aparece em dia passado. *@
+        @if (_dia < Relogio.Hoje) {<Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => IrParaDiaAsync(_dia.AddDays(1))" RotuloAcessivel="Próximo dia" data-acao="dia-seguinte" />}
+        @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
+    </Navegacao>
+    <Acoes>
+        @if (Usuario.Pode(Fin.Ver)) {<Botao Icone="arquivo" Href="@($"relatorios/imprimir?tipo=Rdo&de={_dia:yyyy-MM-dd}&ate={_dia:yyyy-MM-dd}")" data-acao="imprimir-dia">Imprimir o dia</Botao>}
+        @if (Usuario.Pode(P.ReceberNoBalcao) && _dia == Relogio.Hoje) {<Botao Icone="pagar" OnClick="AbrirSaidaAsync" data-acao="lancar-saida">Lançar saída</Botao>}
+        @if (Usuario.Pode(P.ReceberNoBalcao) && _dia == Relogio.Hoje) {<Botao Tipo="principal" Icone="receber" Href="recepcao" data-acao="receber">Receber</Botao>}
+    </Acoes>
+</CabecalhoDaPagina>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando o dia…</p>
+        <FaixaDeIndicadores Colunas="3" Rotulo="O dia">@foreach (var r in new[] { "Entrou", "Saiu", "Saldo" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar as entradas e saídas" Texto="O dia não foi lido. Nenhum lançamento foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var d = _leitura.Dado!;
+        <FaixaDeIndicadores Colunas="3" Rotulo="O dia">
+            <Indicador Rotulo="Entrou" Indice="0" Apoio="@ApoioDasFormas(d, f => f.Entrou)" data-numero="entrou"><Valor Quantia="d.Entrou" /></Indicador>
+            <Indicador Rotulo="Saiu" Indice="1" Apoio="@ApoioDasFormas(d, f => f.Saiu)" data-numero="saiu"><Valor Quantia="d.Saiu" /></Indicador>
+            <Indicador Rotulo="Saldo do dia" Indice="2" Apoio="@ApoioDoFechamento(d)" data-numero="saldo"><Valor Quantia="d.Saldo" /></Indicador>
+        </FaixaDeIndicadores>
+        <div class="es-por-forma" data-por-forma>
+        <FaixaDeIndicadores Colunas="4" Rotulo="Saldo do dia por forma" Compacta="true">
+            @{ var k = 3; }
+            @foreach (var f in Ordem.Select(o => d.PorForma.FirstOrDefault(x => x.Forma == o) ?? new TotalPorForma(o, 0m, 0m)))
+            {
+                <Indicador Rotulo="@Rotulo(f.Forma)" Indice="k++" Apoio="@(f.Saiu > 0 ? $"entrou {Formato.Dinheiro(f.Entrou)} · saiu {Formato.Dinheiro(f.Saiu)}" : $"entrou {Formato.Dinheiro(f.Entrou)}")" data-forma="@f.Forma"><Valor Quantia="f.Saldo" /></Indicador>
+            }
+        </FaixaDeIndicadores>
+        </div>
+        <BarraDeFiltros Id="es" Rotulo="Filtros do dia" Definicoes="Definicoes(d)" Estado="_filtros" EstadoChanged="FiltrarAsync" NoEndereco="false"
+                        Encontrados="d.Lancamentos.Count" Unidade="lançamentos" UnidadeNoSingular="lançamento" />
+        if (d.Lancamentos.Count == 0)
+        {
+            if (!_filtros.Vazio)
+            {
+                <VazioDoFiltro OnLimpar="LimparFiltrosAsync" />
+            }
+            else
+            {
+                <EstadoVazio Titulo="@($"Nada entrou nem saiu {(_dia == Relogio.Hoje ? "hoje" : $"em {_dia:dd/MM}")}")"
+                             Texto="@(_dia == Relogio.Hoje ? "O que a recepção receber e as saídas lançadas aparecem aqui, com quem lançou." : "Nenhum recebimento nem saída neste dia.")">
+                    <Acoes>@if (_dia == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao)) {<Botao Href="recepcao">Abrir a recepção do dia</Botao>}</Acoes>
+                </EstadoVazio>
+            }
+            break;
+        }
+        <TabelaExtrato DetalheGrande="true" TItem="LancamentoDoDia" Itens="d.Lancamentos" Chave="l => ChaveDa(l)" Legenda="@($"Entradas e saídas de {_dia:dd/MM/yyyy}")" AtributosDaLinha="AtributosDa"
+                       RotuloDoDetalhe="Lançamento escolhido" TituloDoDetalhe="l => l.Paciente ?? l.Descricao" Selecionado="Escolhido(d)" SelecionadoChanged="l => _escolhido = l is null ? null : ChaveDa(l)">
+            <Cabecalho><th scope="col" class="num">Hora</th><th scope="col" class="col-folga">Paciente ou descrição</th><th scope="col">Forma</th><th scope="col">Quem lançou</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th></Cabecalho>
+            <Linha Context="l">
+                <td class="num">@Formato.Hora(l.Em)</td>
+                <td class="col-folga"><Celula Sub="@SubDa(l)"><span class="forte" data-paciente>@(l.Paciente ?? l.Descricao)</span></Celula></td>
+                <td data-forma="@l.Forma">@Rotulo(l.Forma)</td>
+                <td data-lancado-por>@l.LancadoPor</td>
+                <td><Selo Texto="@RotuloDa(l)" Tipo="@TomDa(l)" /></td>
+                <td class="num" data-valor-do-lancamento>@if (l.Situacao == SituacaoDoLancamento.Estornado) {<s><Valor Quantia="Sinal(l)" ComSinal="true" /></s>} else {<Valor Quantia="Sinal(l)" ComSinal="true" />}</td>
+            </Linha>
+            <MiniaturaDoDetalhe Context="l"><Icone Nome="@(l.Tipo == TipoDoLancamentoDoDia.Entrada ? "receber" : l.Tipo == TipoDoLancamentoDoDia.Estorno ? "recurso" : "pagar")" /></MiniaturaDoDetalhe>
+            <ApoioDoDetalhe Context="l"><Selo Texto="@RotuloDa(l)" Tipo="@TomDa(l)" /><span class="suave t-12">@Formato.Hora(l.Em) · lançado por @l.LancadoPor</span></ApoioDoDetalhe>
+            <Detalhe Context="l">
+                <div class="detalhe-grande__colunas">
+                    <dl class="dados">
+                        @if (l.Tipo == TipoDoLancamentoDoDia.Entrada)
+                        {
+                            <dt>Referente</dt><dd>@l.Descricao</dd>
+                            @if (l.NumeroDoComprovante is { } n) {<dt>Comprovante</dt><dd class="num">@n</dd>}
+                        }
+                        else if (l.Tipo == TipoDoLancamentoDoDia.Estorno)
+                        {
+                            <dt>Estorno de</dt><dd>@(l.Paciente is { } pe ? $"{pe} · {l.Descricao}" : l.Descricao)</dd>
+                            @if (l.Motivo is { } me) {<dt>Motivo</dt><dd>@me</dd>}
+                            @if (l.NumeroDoComprovante is { } ne) {<dt>Comprovante</dt><dd class="num">@ne</dd>}
+                        }
+                        else
+                        {
+                            <dt>Motivo</dt><dd>@(l.Motivo ?? l.Descricao)</dd>
+                            @if (l.Categoria is { } c) {<dt>Categoria</dt><dd>@c</dd>}
+                        }
+                        <dt>Forma</dt><dd>@Rotulo(l.Forma)</dd>
+                        <dt>Lançado por</dt><dd>@l.LancadoPor</dd>
+                        <dt>Hora</dt><dd class="num">@Formato.Hora(l.Em)</dd>
+                    </dl>
+                    <div class="detalhe-grande__bloco">
+                        <div class="pilha g-4"><span class="t-12 suave">@(l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Devolvido (estorno)", _ => "Saiu" })</span>
+                            @if (l.Situacao == SituacaoDoLancamento.Estornado) {<s><Valor Quantia="l.Valor" Tamanho="destaque" /></s>} else {<Valor Quantia="l.Valor" Tamanho="destaque" />}</div>
+                        @if (l.Situacao == SituacaoDoLancamento.EstornoPedido) {<Aviso Tipo="atencao">Estorno pedido: quem tem a permissão de estornar confere e estorna.</Aviso>}
+                        @if (l.Situacao == SituacaoDoLancamento.Estornado) {<Aviso Tipo="info">Estornado. Não entra no saldo do dia.</Aviso>}
+                    </div>
+                </div>
+            </Detalhe>
+            <RodapeDoDetalhe Context="l">
+                @if (l.Tipo == TipoDoLancamentoDoDia.Entrada && l.RecebimentoId is { } rid)
+                {
+                    @if (l.Situacao == SituacaoDoLancamento.Valido && (PodeEstornar || Usuario.Pode(P.ReceberNoBalcao)))
+                    {
+                        <Botao Tipo="perigo-contorno" Compacto="true" OnClick="() => AbrirEstorno(l)" data-acao="estornar">@(PodeEstornar ? "Estornar…" : "Pedir estorno…")</Botao>
+                    }
+                    <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{rid}")" data-acao="comprovante">Reimprimir o comprovante</Botao>
+                }
+            </RodapeDoDetalhe>
+        </TabelaExtrato>
+        break;
+}
+
+@* Lançar saída: valor, forma, categoria e motivo (4 campos: pop-out grande de ação). O resumo diz o saldo do dia na forma depois
+   da saída; a chave evita o duplo clique. *@
+<Flutuante Aberto="_saida is not null" OnFechar="() => _saida = null" Id="lancar-saida" Tipo="modal modal--acao modal--detalhe" Titulo="Lançar saída"
+           Subtitulo="@($"Sai de {RotulosDaRecepcao.DiaDaSemana(Relogio.Hoje).ToLowerInvariant()}, lançada por {Usuario.Nome}")">
+    <Miniatura><Icone Nome="pagar" /></Miniatura>
+    <ChildContent>
+        @if (_saida is { } s)
+        {
+            @if (_rSaida is { Ok: false, Erros.Count: 0 } rs) {<Aviso Tipo="erro" data-recusa>@rs.Mensagem</Aviso>}
+            <div class="acao-campos">
+                <CampoDinheiro Rotulo="Valor" Id="ls-valor" Valor="s.Valor" ValorChanged="v => s.Valor = v" Erro="@_rSaida?.Erro("Valor")" data-foco />
+                @if (_categorias is null)
+                {
+                    <div data-estado="carregando"><Esqueleto Tamanho="longo" /></div>
+                }
+                else if (_categorias.Count == 0)
+                {
+                    <Aviso Tipo="atencao" data-sem-categoria>Nenhuma categoria de despesa aceita lançamento. Peça ao financeiro para incluir no plano de contas.</Aviso>
+                }
+                else
+                {
+                    <CampoSelecao Rotulo="Categoria" Id="ls-categoria" Opcoes="@_categorias.Select(c => new Opcao(c.Id.ToString(), $"{c.Codigo} {c.Nome}")).ToList()"
+                                  Valor="@s.Categoria" ValorChanged="v => s.Categoria = v" Erro="@_rSaida?.Erro("Categoria")" />
+                }
+                <div class="acao-campos__largo">
+                    <CampoSegmentado Rotulo="Forma" Id="ls-forma" Opcoes="OpcoesDeForma" Valor="@s.Forma" ValorChanged="v => s.Forma = v" Erro="@_rSaida?.Erro("Forma")" />
+                </div>
+                <div class="acao-campos__largo">
+                    <CampoTexto Rotulo="Motivo" Id="ls-motivo" Valor="@s.Motivo" ValorChanged="v => s.Motivo = v" Maximo="200" Erro="@_rSaida?.Erro("Motivo")"
+                                Dica="Por exemplo: troco para o caixa, compra de material, devolução em dinheiro." />
+                </div>
+            </div>
+            @if (_leitura.Dado is { } dia && Enum.TryParse<FormaNoBalcao>(s.Forma, out var forma))
+            {
+                var naForma = dia.PorForma.FirstOrDefault(x => x.Forma == forma)?.Saldo ?? 0m;
+                <ResumoDaAcao>
+                    <LinhaDoResumo Rotulo="@($"Saldo em {Rotulo(forma).ToLowerInvariant()} agora")">@Formato.Dinheiro(naForma)</LinhaDoResumo>
+                    <LinhaDoResumo Rotulo="Sai">− @Formato.Dinheiro(s.Valor ?? 0m)</LinhaDoResumo>
+                    <LinhaDoResumo Rotulo="Fica" Forte="true" Selo="@(naForma - (s.Valor ?? 0m) < 0 ? "Fica negativo" : null)">@Formato.Dinheiro(naForma - (s.Valor ?? 0m))</LinhaDoResumo>
+                </ResumoDaAcao>
+            }
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _saida = null">Cancelar</Botao>
+        <Botao Tipo="principal" OnClick="LancarSaidaAsync" RotuloAoGravar="Lançando…" Desabilitado="@(_categorias is not { Count: > 0 })" data-acao="confirmar-saida">Lançar saída</Botao>
+    </Rodape>
+</Flutuante>
+
+<Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@(PodeEstornar ? "Estornar o recebimento?" : "Pedir o estorno?")"
+           Subtitulo="@(_estornando is { } e ? PodeEstornar ? $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. O dinheiro volta pela mesma forma; a conta do atendimento reabre e o estorno fica na trilha." : $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. Quem tem a permissão de estornar confere e estorna." : null)">
+    <ChildContent>
+        @if (_rEstorno is { Ok: false, Erros.Count: 0 } re) {<Aviso Tipo="erro">@re.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="es-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rEstorno?.Erro("Motivo")"
+                    Dica="Por exemplo: cobrado em dobro, valor errado, o paciente desistiu." data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="@(PodeEstornar ? "perigo" : "principal")" OnClick="EstornarAsync" RotuloAoGravar="@(PodeEstornar ? "Estornando…" : "Pedindo…")" data-acao="confirmar-estorno">@(PodeEstornar ? "Estornar" : "Pedir o estorno")</Botao></Rodape>
+</Flutuante>
+
+@code {
+    [SupplyParameterFromQuery(Name = "dia")] public string? DiaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
+
+    private static readonly FormaNoBalcao[] Ordem = [FormaNoBalcao.Dinheiro, FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, FormaNoBalcao.CartaoDeCredito];
+    private static readonly IReadOnlyList<Opcao> OpcoesDeForma = Ordem.Select(f => new Opcao(f.ToString(), Rotulo(f))).ToList();
+    private const string FiltroQuem = "quem", FiltroForma = "forma";
+
+    private readonly Leitura<DiaDasEntradasESaidas> _leitura = new();
+    private DateOnly _dia;
+    private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
+    private string? _escolhido;
+    private SaidaNoFormulario? _saida;
+    private IReadOnlyList<CategoriaDeSaida>? _categorias;
+    private ResultadoDaAcao? _rSaida, _rEstorno;
+    private LancamentoDoDia? _estornando;
+    private string? _motivo;
+
+    /// <summary>O formulário da saída, mutável enquanto a pessoa digita; a chave fica a mesma até lançar (duplo clique não lança duas).</summary>
+    private sealed class SaidaNoFormulario
+    {
+        public decimal? Valor { get; set; }
+        public string? Forma { get; set; } = nameof(FormaNoBalcao.Dinheiro);
+        public string? Categoria { get; set; }
+        public string? Motivo { get; set; }
+        public Guid Chave { get; } = Guid.NewGuid();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _dia = DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", out var d) && d <= Relogio.Hoje ? d : Relogio.Hoje;
+        await CarregarAsync();
+        if (Acao == "saida" && _dia == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao)) await AbrirSaidaAsync();
+    }
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.DiaAsync(Filtro(), ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Entradas e saídas: o dia não foi lido"));
+
+    private FiltroDoDia Filtro() => new(_dia, _filtros.Um(FiltroQuem), Enum.TryParse<FormaNoBalcao>(_filtros.Um(FiltroForma), out var f) ? f : null);
+
+    private IReadOnlyList<DefinicaoDeFiltro> Definicoes(DiaDasEntradasESaidas d) =>
+    [
+        new(FiltroQuem, "Quem lançou", d.QuemLancou.Select(q => new Opcao(q, q)).ToList(), Varios: false, Principal: true),
+        new(FiltroForma, "Forma", OpcoesDeForma, Varios: false, Principal: true),
+    ];
+
+    private async Task FiltrarAsync(EstadoDosFiltros estado)
+    {
+        _filtros = estado;
+        _escolhido = null;
+        await CarregarAsync();
+    }
+
+    private Task LimparFiltrosAsync() => FiltrarAsync(EstadoDosFiltros.Nenhum);
+
+    private async Task IrParaDiaAsync(DateOnly dia)
+    {
+        if (dia > Relogio.Hoje) return;
+        _dia = dia;
+        _escolhido = null;
+        Nav.NavigateTo(dia == Relogio.Hoje ? "recepcao/caixa" : $"recepcao/caixa?dia={dia:yyyy-MM-dd}", replace: true);
+        await CarregarAsync();
+    }
+
+    private string? ApoioDoFechamento(DiaDasEntradasESaidas d) =>
+        d.Fechado ? d.FechadoEm is { } em ? $"fechado sozinho às {Formato.Hora(em)} de {Formato.NaClinica(em):dd/MM}" : "dia fechado"
+        : d.Dia == Relogio.Hoje ? "fecha sozinho à meia-noite" : null;
+
+    /// <summary>"PIX R$ 1.150,00 · dinheiro R$ 420,00" (só as formas com valor; nenhuma: nada).</summary>
+    private static string? ApoioDasFormas(DiaDasEntradasESaidas d, Func<TotalPorForma, decimal> valor)
+    {
+        var partes = Ordem.Select(o => d.PorForma.FirstOrDefault(x => x.Forma == o)).Where(x => x is not null && valor(x) > 0)
+            .Select(x => $"{Rotulo(x!.Forma)} {Formato.Dinheiro(valor(x))}").ToList();
+        return partes.Count == 0 ? null : string.Join(" · ", partes);
+    }
+
+    private static string ChaveDa(LancamentoDoDia l) => $"{l.Id}:{l.Forma}";
+
+    private LancamentoDoDia? Escolhido(DiaDasEntradasESaidas d) => _escolhido is { } k ? d.Lancamentos.FirstOrDefault(l => ChaveDa(l) == k) : null;
+
+    private static decimal Sinal(LancamentoDoDia l) => l.Tipo == TipoDoLancamentoDoDia.Entrada ? l.Valor : -l.Valor;
+
+    /// <summary>A linha de apoio: o referente da entrada, a categoria da saída, o motivo do estorno.</summary>
+    private static string? SubDa(LancamentoDoDia l) => l.Tipo switch
+    {
+        TipoDoLancamentoDoDia.Entrada => l.Descricao,
+        TipoDoLancamentoDoDia.Estorno => l.Motivo is { } m ? $"Estorno · {m}" : "Estorno",
+        _ => l.Categoria,
+    };
+
+    internal static string Rotulo(FormaNoBalcao f) => f switch
+    {
+        FormaNoBalcao.Dinheiro => "Dinheiro",
+        FormaNoBalcao.Pix => "PIX",
+        FormaNoBalcao.CartaoDeDebito => "Débito",
+        FormaNoBalcao.CartaoDeCredito => "Crédito",
+        _ => f.ToString(),
+    };
+
+    private static string RotuloDa(LancamentoDoDia l) => l.Situacao switch
+    {
+        SituacaoDoLancamento.EstornoPedido => "Estorno pedido",
+        SituacaoDoLancamento.Estornado => "Estornado",
+        _ => l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Estorno", _ => "Saiu" },
+    };
+
+    private static string TomDa(LancamentoDoDia l) => l.Situacao switch
+    {
+        SituacaoDoLancamento.EstornoPedido => "atencao",
+        SituacaoDoLancamento.Estornado => "neutro",
+        _ => l.Tipo == TipoDoLancamentoDoDia.Entrada ? "sucesso" : "neutro",
+    };
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(LancamentoDoDia l) => new Dictionary<string, object>
+    {
+        ["data-lancamento"] = l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "entrada", TipoDoLancamentoDoDia.Estorno => "estorno", _ => "saida" },
+        ["data-situacao"] = l.Situacao.ToString(),
+    };
+
+    // ───── Lançar saída ─────
+
+    private async Task AbrirSaidaAsync()
+    {
+        _saida = new SaidaNoFormulario();
+        _rSaida = null;
+        if (_categorias is null)
+        {
+            try { _categorias = await Servico.CategoriasDeSaidaAsync(); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.LogError(ex, "Entradas e saídas: categorias de saída não lidas");
+                _categorias = [];
+            }
+        }
+        _saida.Categoria ??= _categorias.FirstOrDefault()?.Id.ToString();
+    }
+
+    private async Task LancarSaidaAsync()
+    {
+        if (_saida is not { } s) return;
+        _rSaida = await Servico.LancarSaidaAsync(s.Valor, Enum.TryParse<FormaNoBalcao>(s.Forma, out var f) ? f : null, s.Motivo,
+            Guid.TryParse(s.Categoria, out var c) ? c : null, s.Chave);
+        if (!_rSaida.Ok) return;
+        Notificacoes.Sucesso(_rSaida.Mensagem);
+        _saida = null;
+        await CarregarAsync();
+    }
+
+    // ───── Estornar (no detalhe) ─────
+
+    /// <summary>Quem tem Financeiro.Estornar estorna; a recepção pede (o financeiro faz).</summary>
+    private bool PodeEstornar => Usuario.Pode(Fin.Estornar);
+
+    private void AbrirEstorno(LancamentoDoDia l) => (_estornando, _motivo, _rEstorno) = (l, null, null);
+
+    private async Task EstornarAsync()
+    {
+        if (_estornando is not { RecebimentoId: { } id }) return;
+        _rEstorno = PodeEstornar ? await Balcao.EstornarAsync(id, _motivo) : await Balcao.PedirEstornoAsync(id, _motivo);
+        if (!_rEstorno.Ok) return;
+        Notificacoes.Sucesso(_rEstorno.Mensagem);
+        _estornando = null;
+        await CarregarAsync();
+    }
+}

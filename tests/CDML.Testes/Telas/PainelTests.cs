@@ -31,7 +31,7 @@ public class PainelTests : ContextoDasTelas
     /// <summary>Com movimento, mas sem nada vencido, a vencer ou a fazer: o painel de um dia calmo.</summary>
     private static readonly PainelDoFinanceiro Calmo = Vazio with { SemMovimento = false };
 
-    private static readonly string[] BlocosNaOrdem = ["data-destaque-particular", "data-particular=\"caixa\"", "data-agora", "data-indicador-abre=\"vencido\"", "data-notou", "data-fila", "data-por-convenio"];
+    private static readonly string[] BlocosNaOrdem = ["data-destaque-particular", "data-particular=\"saiu\"", "data-agora", "data-indicador-abre=\"vencido\"", "data-notou", "data-fila", "data-por-convenio"];
 
     private static void EsperarPronto(IRenderedComponent<Painel> tela) =>
         Esperar(tela, () => tela.FindAll("[data-destaque-particular]").Count == 1 && tela.FindAll("[data-convenios-resumo]").Count == 1);
@@ -52,7 +52,9 @@ public class PainelTests : ContextoDasTelas
         tela.Find("[data-forma=dinheiro]").TextContent.Should().Be(CDML.Web.Design.Formato.Dinheiro(dia.Recebido.Dinheiro));
         tela.Find("[data-forma=pix]").TextContent.Should().Be(CDML.Web.Design.Formato.Dinheiro(dia.Recebido.Pix));
         tela.Find("[data-forma=cartao]").TextContent.Should().Be(CDML.Web.Design.Formato.Dinheiro(dia.Recebido.Cartao));
-        tela.Find("[data-caixa-estado]").TextContent.Should().Be("Aberto");
+        // Caixa simples (dono, 26/11/2026): no lugar do caixa aberto/fechado, o que saiu hoje e a porta de Entradas e saídas.
+        tela.FindAll("[data-caixa-estado]").Should().BeEmpty();
+        tela.Find("[data-porta-caixa]").GetAttribute("href").Should().Be("recepcao/caixa");
         tela.Find("[data-atendimentos-total]").TextContent.Should().Be($"{dia.Atendimentos.Total} marcados hoje");
         tela.FindAll("[data-agora-linha]").Select(l => l.GetAttribute("data-agora-linha")).Should().Equal("aguardando", "em-atendimento", "atendidos", "faltaram");
         tela.Find("[data-porta-a-receber]").GetAttribute("href").Should().Contain("receber");
@@ -64,7 +66,7 @@ public class PainelTests : ContextoDasTelas
         tela.Find("[data-por-convenio] [data-convenios-resumo]").TextContent.Should().Be($"{convenios.Guias} guias baixadas em {convenios.Convenios.Count} convênios");
         tela.Find("[data-por-convenio] [data-porta-convenios]").GetAttribute("href").Should().Be("faturamento");
 
-        tela.FindAll("[data-particular] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Particular vencido", "A receber hoje", "Caixa do balcão");
+        tela.FindAll("[data-particular] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Particular vencido", "A receber hoje", "Saiu hoje");
         tela.FindAll(".indicador--abre .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Vencido", "Entrou em novembro", "Saldo em contas", "A pagar hoje");
         tela.FindAll(".indicador .quadrado-icone, .indicador [class*=estado-v5__icone]").Should().BeEmpty("a v6 tirou a pastilha de ícone do indicador");
         tela.Find("[data-indicador-abre=vencido] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ títulos, o mais antigo há \\d+ dias$");
@@ -581,14 +583,4 @@ public class PainelTests : ContextoDasTelas
         public Task<PainelDoFinanceiro> LerAsync(int ano, int mes, CancellationToken ct = default) => t;
     }
 
-    [Fact]
-    public void A_porta_do_caixa_leva_ao_balcao_da_recepcao_e_com_fechamento_a_conferir_ao_caixa_do_dia()
-    {
-        var gaveta = new CDML.Aplicacao.Financeiro.Particular.CaixaNoDia(Guid.NewGuid(), "Gaveta", true, "Joana Exemplo", null, null);
-        var aberto = new CDML.Aplicacao.Financeiro.Particular.CaixasDoDia([gaveta], 0);
-        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(aberto, podeOBalcao: true).Should().Be("recepcao/caixa");
-        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(aberto, podeOBalcao: false).Should().Be("caixa", "quem não opera o balcão não entra na recepção");
-        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(aberto with { ParaConferir = 1 }, podeOBalcao: true).Should().Be("caixa");
-        CDML.Web.Telas.Financeiro.HojeNoParticular.HrefDoCaixa(new([], 0), podeOBalcao: true).Should().Be("configuracao/cadastros");
-    }
 }

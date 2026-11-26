@@ -28,7 +28,15 @@
     </div>
     <div class="linha g-8 relatorios__acoes">
         <Botao Icone="baixar" OnClick="BaixarCsvAsync" Desabilitado="@(_relatorio.Dado is null || _erroDoPeriodo is not null)" Dica="Baixa a planilha (CSV) do relatório na tela" data-acao="csv">Baixar planilha</Botao>
-        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" Desabilitado="@(_relatorio.Dado is null || _erroDoPeriodo is not null)" Dica="Abre a impressão em folha A4: salve como PDF ou imprima" data-acao="pdf">Imprimir em A4</Botao>
+        @if (EhRdo)
+        {
+            @* O RDO sai como documento A4 de verdade (timbre, pé da clínica, "Página X de Y"): a folha própria, com os mesmos números. *@
+            <Botao Tipo="principal" Icone="arquivo" Href="@FolhaDoRdo" Desabilitado="@(_relatorio.Dado is null || _erroDoPeriodo is not null)" Dica="Abre a folha A4 do RDO: imprima ou salve em PDF" data-acao="pdf">Imprimir em A4</Botao>
+        }
+        else
+        {
+            <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" Desabilitado="@(_relatorio.Dado is null || _erroDoPeriodo is not null)" Dica="Abre a impressão em folha A4: salve como PDF ou imprima" data-acao="pdf">Imprimir em A4</Botao>
+        }
     </div>
 </header>
 
@@ -46,8 +54,25 @@
         <div class="relatorios__escolha" data-relatorios-escolha>
             <Abas Itens="@o.Disponiveis.Select(t => new Aba(t.ToString(), AcessoAosRelatorios.Titulo(t))).ToList()" Ativa="@_pedido.Tipo.ToString()" AtivaChanged="TrocarTipoAsync" Rotulo="Relatório" Seletor="true" />
             <div class="relatorios__filtros" data-relatorios-filtros>
-                <CampoData Rotulo="De" Id="rel-de" Valor="_pedido.Inicio" ValorChanged="d => MudarAsync(_pedido with { Inicio = d ?? _pedido.Inicio })" />
-                <CampoData Rotulo="Até" Id="rel-ate" Valor="_pedido.Fim" ValorChanged="d => MudarAsync(_pedido with { Fim = d ?? _pedido.Fim })" Erro="@_erroDoPeriodo" />
+                @if (EhRdo)
+                {
+                    @* RDO (caixa simples, dono, 26/11/2026): "retirado documentado diariamente quanto mensalmente". Dia ou Mês num
+                       toque; Intervalo abre o De e o Até (até o máximo da Central). *@
+                    <CampoSegmentado Rotulo="Período" Id="rel-rdo-periodo" Opcoes="PeriodosDoRdo" Valor="@PeriodoDoRdo" ValorChanged="TrocarPeriodoDoRdoAsync" data-periodo-do-rdo />
+                    @if (PeriodoDoRdo == "dia")
+                    {
+                        <CampoData Rotulo="Dia" Id="rel-rdo-dia" Valor="_pedido.Inicio" ValorChanged="d => d is { } dia ? MudarAsync(_pedido with { Inicio = dia, Fim = dia }) : Task.CompletedTask" />
+                    }
+                    else if (PeriodoDoRdo == "mes")
+                    {
+                        <CampoSelecao Rotulo="Mês" Id="rel-rdo-mes" Opcoes="MesesDoRdo" Valor="@_pedido.Inicio.ToString("yyyy-MM", CultureInfo.InvariantCulture)" ValorChanged="MudarMesDoRdoAsync" />
+                    }
+                }
+                @if (!EhRdo || PeriodoDoRdo == "intervalo")
+                {
+                    <CampoData Rotulo="De" Id="rel-de" Valor="_pedido.Inicio" ValorChanged="d => MudarAsync(_pedido with { Inicio = d ?? _pedido.Inicio })" />
+                    <CampoData Rotulo="Até" Id="rel-ate" Valor="_pedido.Fim" ValorChanged="d => MudarAsync(_pedido with { Fim = d ?? _pedido.Fim })" Erro="@_erroDoPeriodo" />
+                }
                 @if (_pedido.Tipo != TipoDeRelatorio.Financeiro)
                 {
                     <CampoSelecao Rotulo="Profissional" Id="rel-prof" Opcoes="@o.Profissionais.Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList()" Escolha="@(o.SoOProprio is null ? "Todos" : "Só o meu")"
@@ -94,7 +119,7 @@
                         <Logotipo />
                         <div>
                             <p class="relatorio__nome">@r.Titulo</p>
-                            <p class="t-12 suave">@string.Join(" · ", r.Filtros) · gerado em @r.GeradoEm.ToString("dd/MM/yyyy HH:mm", Formato.PtBr) por @r.GeradoPor</p>
+                            <p class="t-12 suave">@string.Join(" · ", r.Filtros) · gerado em @Formato.DataHora(r.GeradoEm) por @r.GeradoPor</p>
                         </div>
                     </header>
                     <h2 id="rel-titulo" class="so-leitor">@r.Titulo</h2>
@@ -181,6 +206,43 @@
         new("Faltoso", "Quem faltou o mínimo de vezes na janela da regra da recepção."),
     ];
 
+    // ───── RDO: Dia, Mês ou Intervalo ─────
+    private static readonly IReadOnlyList<Opcao> PeriodosDoRdo = [new("dia", "Dia"), new("mes", "Mês"), new("intervalo", "Intervalo")];
+    private string? _modoDoRdo;
+
+    private bool EhRdo => _pedido.Tipo == TipoDeRelatorio.Rdo;
+
+    /// <summary>O modo pelo período: um dia só é "dia"; do dia 1 ao último do mês é "mes"; o resto, "intervalo" (ou o que a pessoa escolheu).</summary>
+    private string PeriodoDoRdo => _modoDoRdo
+        ?? (_pedido.Inicio == _pedido.Fim ? "dia" : _pedido.Inicio.Day == 1 && _pedido.Fim == _pedido.Inicio.AddMonths(1).AddDays(-1) ? "mes" : "intervalo");
+
+    /// <summary>Os últimos 12 meses, do atual para trás ("Novembro de 2026").</summary>
+    private IReadOnlyList<Opcao> MesesDoRdo => Enumerable.Range(0, 12).Select(i => new DateOnly(Relogio.Hoje.Year, Relogio.Hoje.Month, 1).AddMonths(-i))
+        .Select(m => new Opcao(m.ToString("yyyy-MM", CultureInfo.InvariantCulture), Maiuscula(m.ToString("MMMM 'de' yyyy", Formato.PtBr)))).ToList();
+
+    private static string Maiuscula(string s) => s.Length == 0 ? s : char.ToUpper(s[0], Formato.PtBr) + s[1..];
+
+    private string FolhaDoRdo => $"relatorios/imprimir?tipo={_pedido.Tipo}&de={_pedido.Inicio:yyyy-MM-dd}&ate={_pedido.Fim:yyyy-MM-dd}"
+        + (_pedido.ProfissionalId is { } p ? $"&profissional={p}" : string.Empty);
+
+    private Task TrocarPeriodoDoRdoAsync(string? modo)
+    {
+        _modoDoRdo = modo;
+        var hoje = Relogio.Hoje;
+        return modo switch
+        {
+            "dia" => MudarAsync(_pedido with { Inicio = hoje, Fim = hoje }),
+            "mes" => MudarAsync(_pedido with { Inicio = new DateOnly(hoje.Year, hoje.Month, 1), Fim = new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(1).AddDays(-1) }),
+            _ => Task.CompletedTask,
+        };
+    }
+
+    private Task MudarMesDoRdoAsync(string? valor)
+    {
+        if (!DateOnly.TryParseExact($"{valor}-01", "yyyy-MM-dd", out var inicio)) return Task.CompletedTask;
+        return MudarAsync(_pedido with { Inicio = inicio, Fim = inicio.AddMonths(1).AddDays(-1) });
+    }
+
     private readonly Leitura<OpcoesDosRelatorios> _opcoes = new();
     private readonly Leitura<RelatorioPronto> _relatorio = new();
     private PedidoDeRelatorio _pedido = new(TipoDeRelatorio.Atendimentos, default, default);
@@ -218,6 +280,7 @@
         var hoje = Relogio.Hoje;
         var novo = _pedido with { Tipo = t };
         if (t == TipoDeRelatorio.ReceitaPrevista && novo.Inicio < hoje) novo = novo with { Inicio = hoje, Fim = hoje.AddDays(29) };
+        if (t == TipoDeRelatorio.Rdo) { _modoDoRdo = null; novo = novo with { Inicio = hoje, Fim = hoje }; }   // o RDO abre no dia de hoje
         return MudarAsync(novo);
     }
 

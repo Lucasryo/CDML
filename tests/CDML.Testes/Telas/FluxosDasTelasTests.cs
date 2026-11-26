@@ -279,44 +279,6 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Caixa_abre_recusa_sangria_maior_que_a_gaveta_e_fechar_com_diferenca_pede_motivo()
-    {
-        var perguntas = ResponderSimATudo();
-        var t = RenderComponent<TelaDoCaixa>();
-        Pronto(t);
-        t.Find("[data-acao=abrir]").Click();
-        t.WaitForElement("#a-saldo").GetAttribute("value").Should().NotBeNullOrEmpty("o troco do último fechamento já vem preenchido; quem abre muda só a exceção");
-        t.Find("#a-saldo").Change("200,00");
-        t.Find("[data-acao=confirmar-abrir]").Click();
-        Esperar(t, () => t.FindAll("[data-acao=sangria]").Count == 1);
-
-        t.Find("[data-acao=sangria]").Click();
-        t.WaitForElement("#m-valor").Change("5.000,00");
-        EscolherNoChip(t, "m-conta", "Banco Pioneiro");
-        t.Find("#m-motivo").Input("Depósito");
-        t.Find("[data-acao=confirmar-movimento]").Click();
-        Esperar(t, () => t.FindAll("#m-valor-erro").Count == 1);
-        t.Find("#m-valor-erro").TextContent.Should().Contain("Maior que o dinheiro na gaveta");
-        t.Find(".sobreposto .flutua__pe button:not([data-mais-acoes])").Click();
-
-        t.Find("[data-acao=fechar]").Click();
-        t.WaitForElement("#f-contado").Change("440,00");
-        Contem(t, ".sobreposto", "Motivo da diferença de " + Formato.Dinheiro(10m));
-        t.Find("[data-acao=confirmar-fechar]").Click();
-        Esperar(t, () => t.FindAll("#f-conferir-erro").Count == 1);   // Pix e cartão ainda não conferidos: nada vai ao motor
-        foreach (var forma in t.FindAll("[data-conferir]").Select(e => e.GetAttribute("data-conferir")).ToList()) t.Find($"[data-conferir={forma}]").Change(true);
-        t.Find("[data-acao=confirmar-fechar]").Click();
-        Esperar(t, () => t.FindAll("#f-motivo-erro").Count == 1);
-        perguntas.Should().BeEmpty("faltando conferência ou motivo, o erro vem no campo, sem pergunta antes");
-        t.Find("#f-motivo").Input("Troco dado a mais");
-        t.Find("[data-acao=confirmar-fechar]").TextContent.Should().Be("Fechar o caixa com " + Formato.Dinheiro(440m));
-        t.Find("[data-acao=confirmar-fechar]").Click();
-        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
-        perguntas.Should().Equal(["Fechar o caixa de hoje?"], "fechar não tem volta para quem opera: pede confirmação");
-        t.Find("[role=status].aviso, .aviso").TextContent.Should().Contain("Caixa fechado");
-    }
-
-    [Fact]
     public void Consulta_de_CNPJ_preenche_e_pede_conferencia_e_documento_errado_e_recusado_no_campo()
     {
         NavegarPara("configuracao/cadastros?aba=contrapartes");

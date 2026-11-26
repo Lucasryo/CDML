@@ -142,16 +142,11 @@
                     @if (cob.Itens.Count == 0) {<dt>@cob.Referente</dt><dd class="num">@Formato.Dinheiro(cob.ValorSugerido ?? 0m)</dd>}
                 </dl>
                 @* Dono, 20/11: uma escolha só, explícita, no pé: "Pago agora" (a forma em pílulas, no recebimento embutido) ou "A receber
-                   no dia" (a conta prevista já está em Contas a receber, vencendo no dia). Caixa fechado: o "Pago agora" diz por quê. *@
+                   no dia" (a conta prevista já está em Contas a receber, vencendo no dia). Caixa simples (dono, 26/11/2026): receber nunca pede caixa. *@
                 <p class="t-12 suave" data-a-receber-no-dia>A receber no dia: a conta fica em Contas a receber, vencendo em @Formato.Data(fc.Data!.Value).</p>
-                @if (cob.CaixaDeOutroDia is { } diaDoCaixa && cob.Impedimento is null)
+                @if (cob.Impedimento is { } impedimento)
                 {
-                    @* D073: "Pago agora" entraria num caixa esquecido aberto de outro dia: diz antes. *@
-                    <Aviso Tipo="atencao" data-caixa-de-outro-dia>Caixa de @diaDoCaixa.ToString("dd/MM") ainda aberto: "Pago agora" entra nele. <a href="recepcao/caixa?acao=fechar">Fechar e abrir o de hoje</a>.</Aviso>
-                }
-                @if (cob.Impedimento is not null)
-                {
-                    <Aviso Tipo="atencao" data-caixa-fechado>Para "Pago agora", abra o seu caixa (<a href="recepcao/caixa">Caixa</a>).</Aviso>
+                    <Aviso Tipo="atencao" data-impedimento>@impedimento</Aviso>
                 }
             </div>
         }
@@ -1852,10 +1847,9 @@
         try
         {
             var c = await Balcao.CobrancaAsync(agendamentoId);
-            // Caixa fechado não esconde a confirmação (B42): ela mostra o valor, diz para abrir o caixa e oferece receber na chegada.
             // B55: coberto por pacote ativo, a confirmação mostra o pacote (e não cobra).
             if (c is { Pacote: not null }) return c;
-            return c is { Comprovante: null, ValorSugerido: > 0m } && (c.Impedimento is null || c.Impedimento == ServicoDoBalcao.FraseDoCaixaFechado) ? c : null;
+            return c is { Comprovante: null, ValorSugerido: > 0m } && c.Impedimento is null ? c : null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
