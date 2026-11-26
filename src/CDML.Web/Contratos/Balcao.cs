@@ -34,11 +34,6 @@ public interface IBalcaoNaTela
     /// <summary>Campos: Gaveta, Contado. Nunca diz o esperado.</summary>
     Task<ResultadoDaAcao> AbrirCaixaAsync(Guid? gavetaId, decimal? contado, CancellationToken ct = default);
 
-    /// <summary>Sem gaveta, quem cadastra contas cria a gaveta e abre o caixa nela no mesmo ato (dono, 26/11/2026).</summary>
-    Task<ResultadoDaAcao> CadastrarGavetaEAbrirAsync(string? nome, decimal? contado, CancellationToken ct = default);
-
-    Task<GavetaPedida?> GavetaPedidaAsync(CancellationToken ct = default);
-
     /// <summary>Campos: Dinheiro, Pix, Debito, Credito. A resposta nunca diz o esperado nem a diferença.</summary>
     Task<ResultadoDaAcao> FecharCaixaAsync(decimal? dinheiro, decimal? pix, decimal? debito, decimal? credito, CancellationToken ct = default);
 

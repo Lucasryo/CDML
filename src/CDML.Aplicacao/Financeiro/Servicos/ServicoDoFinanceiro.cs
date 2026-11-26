@@ -224,8 +224,8 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
 
     protected async Task<Guid> CategoriaDoPapelAsync(PapelDaCategoria papel, CancellationToken ct)
     {
-        var id = await Dados.PrimeiroAsync(Dados.Ler<Categoria>().Where(c => c.Papel == papel && c.Ativa).Select(c => (Guid?)c.Id), ct).ConfigureAwait(false);
-        return id ?? throw new RegraVioladaException("O plano de contas não tem a categoria para este lançamento (tarifa, diferença de caixa…): peça ao gestor para carregar o plano inicial em Configuração › Cadastros › Plano de contas.", "categoria");
+        // Dono, 26/11/2026: sem a categoria do papel, nasce a do plano inicial (com a trilha), no mesmo salvamento do lançamento.
+        return await CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.CategoriaDoPapelAsync(Dados, papel, Auditar, ct).ConfigureAwait(false);
     }
 
     protected static string Moeda(decimal valor) => Dinheiro.Formatar(valor);
