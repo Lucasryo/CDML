@@ -159,9 +159,14 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     /// <summary>A sessão interna do dia (sem operador), já gravada; nula sem gaveta (os padrões a criam antes).</summary>
     private Task<SessaoDeCaixa?> SessaoDoDiaAsync(CancellationToken ct)
     {
+        // Só a sessão do dia numa gaveta ATIVA: a de uma conta desativada nunca recebe (o GarantirAsync já a fechou).
         var hoje = Hoje;
-        return Dados.PrimeiroAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.FechadaEm == null && s.OperadorId == null && s.DataDeAbertura == hoje)
-            .OrderBy(s => s.AbertaEm), ct);
+        return Dados.PrimeiroAsync(
+            from s in Dados.Ler<SessaoDeCaixa>()
+            join c in Dados.Ler<ContaFinanceira>() on s.ContaFinanceiraId equals c.Id
+            where s.FechadaEm == null && s.OperadorId == null && s.DataDeAbertura == hoje && c.Ativa && c.Tipo == TipoDeContaFinanceira.CaixaFisico
+            orderby s.AbertaEm
+            select s, ct);
     }
 
     public async Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default)

@@ -42,11 +42,14 @@ public static class CaixaDoDia
         if (gaveta is null) return (null, false);
 
         var mudou = false;
-        var abertas = await dados.ListarAsync(dados.Consultar<SessaoDeCaixa>().Where(s => s.ContaFinanceiraId == gaveta.Id && s.FechadaEm == null), ct).ConfigureAwait(false);
+        // Todas as sessões abertas, de qualquer conta: a de outro dia, a aberta à mão e a que ficou numa gaveta desativada fecham
+        // sozinhas (achado do Qualidade, 26/11/2026: a sessão do dia numa gaveta desativada recusava o recebimento). Só fica a do dia
+        // na gaveta ativa; conta desativada nunca recebe sessão nova.
+        var abertas = await dados.ListarAsync(dados.Consultar<SessaoDeCaixa>().Where(s => s.FechadaEm == null), ct).ConfigureAwait(false);
         SessaoDeCaixa? doDia = null;
         foreach (var s in abertas)
         {
-            if (s.DoDia && s.DataDeAbertura == hoje && doDia is null)
+            if (s.ContaFinanceiraId == gaveta.Id && s.DoDia && s.DataDeAbertura == hoje && doDia is null)
             {
                 doDia = s;
                 continue;
