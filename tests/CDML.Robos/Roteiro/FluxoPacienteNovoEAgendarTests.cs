@@ -39,7 +39,7 @@ public sealed class FluxoPacienteNovoEAgendarTests(AmbienteDosRobos ambiente) : 
         s.Passo("1 · quem: cadastro na hora");
         await fluxo.Locator("#ep-busca").FillAsync(nome);
         await fluxo.Locator("[data-acao=pre-cadastro]").ClickAsync();
-        // O nome digitado na busca chega ao cadastro com um atraso (a busca espera a pessoa parar de digitar): confere e preenche.
+        // O nome com algarismos (o desta largura) não vira o nome do cadastro: algarismo é busca por telefone ou CPF. Preenche.
         await fluxo.Locator("#pr-nome").FillAsync(nome);
         await fluxo.Locator("#pr-nascimento").FillAsync("10/03/1990");
         await fluxo.Locator("#pr-nascimento").PressAsync("Tab");
@@ -57,7 +57,7 @@ public sealed class FluxoPacienteNovoEAgendarTests(AmbienteDosRobos ambiente) : 
         await Expect(fluxo).ToHaveAttributeAsync("data-passo", "3", new() { Timeout = 10_000 });
 
         s.Passo("3 · confirmar: A receber no dia");
-        await fluxo.Locator("[data-fluxo-pilulas=fa-pagamento] [data-valor=areceber]").ClickAsync();
+        await fluxo.Locator("#fa-pagamento [data-valor=areceber]").ClickAsync();
         await s.ConferirAsync("fluxo passo 3");
         await fluxo.Locator("[data-acao=fluxo-principal]").ClickAsync();
         await Expect(fluxo).ToHaveAttributeAsync("data-concluido", "true", new() { Timeout = 15_000 });
@@ -65,7 +65,6 @@ public sealed class FluxoPacienteNovoEAgendarTests(AmbienteDosRobos ambiente) : 
         await Expect(fluxo).ToContainTextAsync("Cadastro novo criado");
 
         s.Passo("fim: a mensagem do WhatsApp pronta (sem envio) e o comprovante");
-        await fluxo.Locator("[data-acao=fluxo-whatsapp]").ClickAsync();
         await Expect(fluxo.Locator("[data-mensagem-whatsapp]")).ToContainTextAsync("Olá, Paciente!", new() { Timeout = 10_000 });
         await s.ConferirAsync("fluxo concluido");
         await fluxo.Locator("[data-acao=fluxo-principal]").ClickAsync();

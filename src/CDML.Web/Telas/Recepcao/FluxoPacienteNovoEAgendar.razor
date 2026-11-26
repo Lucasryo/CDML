@@ -12,6 +12,7 @@
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
 @inject ILogger<FluxoPacienteNovoEAgendar> Log
+@inject IJSRuntime JS
 @* Fluxo guiado "Paciente novo + agendar" (catálogo de fluxos, onda 1, dono 26/11/2026; desenho na Parte 2 da proposta do Design):
    1 quem (a busca; sem achar, o cadastro ali mesmo, com nome, celular e nascimento) → 2 quando (profissional ou especialidade, o
    próximo horário livre sugerido, outro dia se precisar) → 3 confirmar (Pago agora ou A receber no dia, no particular). No fim, a
@@ -23,7 +24,7 @@
              RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync" OnVoltar="@(_agendamentoId is null ? EventCallback.Factory.Create(this, Voltar) : default)" OnFechar="FecharAsync"
              PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" Concluido="_concluido"
              OnDesfazer="@(PodeDesfazer ? EventCallback.Factory.Create(this, DesfazerAsync) : default)" RotuloDesfazer="Desfazer: cancelar este horário">
-    <Miniatura>@TitulosDoPopout.Iniciais(_paciente ?? "?")</Miniatura>
+    <Miniatura>@if (_paciente is null) {<Icone Nome="pessoa" />} else {@TitulosDoPopout.Iniciais(_paciente)}</Miniatura>
     <ChildContent>
         @if (_erro is { Ok: false } erro) {<Aviso Tipo="erro" data-recusa>@erro.FraseSemCampo</Aviso>}
         @if (_concluido)
@@ -45,6 +46,7 @@
             <LinhaDoResumo Rotulo="Paciente" Selo="@(_novo ? "cadastro novo" : null)" TipoDoSelo="sucesso">@(_paciente ?? "—")</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Quando">@(_horario is { } h ? RegrasDoFluxoDeAgendar.Quando(h.Data, h.Inicio, Relogio.Hoje) : "—")</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Com">@(_horario is { } hp ? $"{hp.Profissional}{(TipoEscolhido is { } t ? $" · {t.Nome}" : null)}" : "—")</LinhaDoResumo>
+            @if (Particular && ValorExibido is { } valor && _cobranca?.Pacote is null) {<LinhaDoResumo Rotulo="Valor" data-valor-do-fluxo>@Formato.Dinheiro(valor)</LinhaDoResumo>}
             <LinhaDoResumo Rotulo="Pagamento" Forte="true">@Pagamento()</LinhaDoResumo>
         </ResumoDaAcao>
         @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" />}
@@ -80,6 +82,8 @@
     private string _pagamento = "pago";
     private Guid? _agendamentoId;
     private CobrancaNoBalcao? _cobranca;
+    private decimal? _preco;
+    private bool _copiada;
 
     private string Titulo => _concluido ? $"Pronto: {_paciente} agendado" : "Agendar";
 
@@ -96,12 +100,11 @@
 
     private TipoDeAtendimentoNaTela? TipoEscolhido => _tipos.FirstOrDefault(t => t.TipoId == _tipoId);
 
-    private string? RodapeDoPasso => _concluido ? null : _passo switch
-    {
-        1 => "Sem achar, cadastre ali mesmo: nome, celular e nascimento.",
-        2 => "No passo 3: Pago agora ou A receber no dia.",
-        _ => Particular ? "O particular paga ao marcar ou na chegada, nunca depois." : "Convênio: a guia vai para o faturamento depois do atendimento.",
-    };
+    // QA de Design (26/11): o passo 1 já tem o "pré-cadastro rápido" à vista e o passo 3 fica com um texto só; o rodapé fica no passo 2.
+    private string? RodapeDoPasso => !_concluido && _passo == 2 ? "No passo 3: Pago agora ou A receber no dia." : null;
+
+    /// <summary>O preço da tabela antes de marcar; depois de marcar, o da cobrança do balcão (que já conta o que mudou).</summary>
+    private decimal? ValorExibido => _cobranca?.ValorSugerido ?? _preco;
 
     /// <summary>O que falta para seguir (a ação desligada diz por quê, à vista).</summary>
     private string? Faltando => _concluido || _recebendo ? null : _passo switch
@@ -116,7 +119,7 @@
     {
         1 => "Próximo: quando",
         2 => "Próximo: confirmar",
-        _ => Particular && _pagamento == "pago" && PodeReceber ? "Agendar e receber" : "Agendar",
+        _ => Particular && _pagamento == "pago" && PodeReceber ? $"Agendar e receber{(ValorExibido is { } v ? $" {Formato.Dinheiro(v)}" : null)}" : "Agendar",
     };
 
     /// <summary>Desfazer só o horário que não foi pago (o pago se desfaz pelo estorno, no caixa).</summary>
@@ -181,13 +184,13 @@
             else if (_sugestoes.Count > 0)
             {
                 var primeiro = _sugestoes[0];
-                <SugestaoDoFluxo Rotulo="Próximo horário livre" RotuloDaAcao="Usar" OnAcao="() => Usar(primeiro)" AcaoId="fluxo-usar-horario"
+                <SugestaoDoFluxo Rotulo="Próximo horário livre" RotuloDaAcao="Usar" OnAcao="() => UsarAsync(primeiro)" AcaoId="fluxo-usar-horario"
                                  TipoDaAcao="@(_horario == primeiro ? "secundario" : "principal")" data-proximo-livre>
                     @primeiro.Profissional, @RegrasDoFluxoDeAgendar.Quando(primeiro.Data, primeiro.Inicio, Relogio.Hoje)
                 </SugestaoDoFluxo>
                 @if (_sugestoes.Count > 1)
                 {
-                    <PilulasDoFluxo Id="fa-horarios" Rotulo="Ou escolha" Itens="OutrasSugestoes()" Escolhido="@ChaveDaSugestao(_horario)" OnEscolher="EscolherSugestao" />
+                    <PilulasDoFluxo Id="fa-horarios" Rotulo="Ou escolha" Itens="OutrasSugestoes()" Escolhido="@ChaveDaSugestao(_horario)" OnEscolher="EscolherSugestaoAsync" />
                 }
             }
             @if (_escolha is not null)
@@ -209,10 +212,10 @@
                     else
                     {
                         <PilulasDoFluxo Id="fa-hora" Rotulo="@($"Livres em {RotulosDaRecepcao.DiaDaSemana(dia)}")" Itens="HorasDoDia()" Escolhido="@(_horario is { } hh && hh.Data == dia ? RotulosDaRecepcao.Hora(hh.Inicio) : null)"
-                                        OnEscolher="EscolherHora" />
+                                        OnEscolher="EscolherHoraAsync" />
                     }
                 }
-                <CampoEscolha Rotulo="Convênio" Id="fa-convenio" Opcoes="EscolhaDoConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenio" />
+                <CampoEscolha Rotulo="Convênio" Id="fa-convenio" Opcoes="EscolhaDoConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />
             }
         </div>
     };
@@ -224,7 +227,11 @@
             .Select(e => new OpcaoDeEscolha($"e:{e}", e, Apoio: "o primeiro livre de quem atende", Grupo: "Especialidades")),
     ];
 
-    private void TrocarConvenio(string? valor) => _convenio = valor ?? "particular";
+    private async Task TrocarConvenioAsync(string? valor)
+    {
+        _convenio = valor ?? "particular";
+        await PrecoAsync();
+    }
 
     private List<OpcaoDeEscolha> EscolhaDoConvenio() =>
         [new("particular", "Particular", Apoio: "Paga no balcão"), .. _convenios.Select(c => new OpcaoDeEscolha(c.ConvenioId.ToString(), c.Nome, Grupo: "Convênios"))];
@@ -301,16 +308,17 @@
         finally { _procurando = false; }
     }
 
-    private void Usar(HorarioSugerido s)
+    private async Task UsarAsync(HorarioSugerido s)
     {
         _horario = s;
         _outroDia = null;
         _tipoId ??= TipoPadrao(s.ProfissionalId);
+        await PrecoAsync();
     }
 
-    private void EscolherSugestao(string chave)
+    private async Task EscolherSugestaoAsync(string chave)
     {
-        if (_sugestoes.FirstOrDefault(s => ChaveDaSugestao(s) == chave) is { } s) Usar(s);
+        if (_sugestoes.FirstOrDefault(s => ChaveDaSugestao(s) == chave) is { } s) await UsarAsync(s);
     }
 
     private async Task OutroDiaAsync(DateOnly? dia)
@@ -322,12 +330,13 @@
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: livres do dia não lidos"); }
     }
 
-    private void EscolherHora(string hora)
+    private async Task EscolherHoraAsync(string hora)
     {
         if (_outroDia is not { } dia || ProfissionalDaVez() is not { } prof || Formato.LerHora(hora) is not { } h) return;
         var p = _profissionais.FirstOrDefault(x => x.ProfissionalId == prof);
         var duracao = TipoEscolhido?.DuracaoEmMinutos ?? p?.DuracaoEmMinutos ?? 30;
         _horario = new HorarioSugerido(prof, p?.Nome ?? "Profissional", p?.Especialidade, dia, h, h.AddMinutes(duracao));
+        await PrecoAsync();
     }
 
     // ───────────────────────── Passo 3: confirmar ─────────────────────────
@@ -343,28 +352,48 @@
             }
             else
             {
-                @* O resumo ao lado já diz quem, quando e com quem (QA próprio: repetir aqui era a mesma informação duas vezes). *@
-                <p class="t-12 suave" data-confirmacao>@(Particular
-                    ? "Confira o resumo e escolha como fica o pagamento."
-                    : $"{_convenios.FirstOrDefault(c => c.ConvenioId.ToString() == _convenio)?.Nome ?? "Convênio"}: nada a cobrar agora; a guia vai para o faturamento depois do atendimento.")</p>
-                @if (Particular && PodeReceber)
-                {
-                    <PilulasDoFluxo Id="fa-pagamento" Rotulo="Pagamento" Itens="FormasDePagar" Escolhido="@_pagamento" OnEscolher="v => _pagamento = v" />
-                    <p class="t-12 suave" data-a-receber-no-dia>A receber no dia: a conta fica em Contas a receber e a recepção cobra na chegada.</p>
-                }
+                @* O resumo ao lado já diz quem, quando, com quem e o valor; aqui só a escolha do pagamento (QA de Design, 26/11: um texto
+                   só, e escolha de duas opções em CampoSegmentado, que é grupo de rádio com as setas). *@
+                <div class="pilha g-8" data-confirmacao>
+                    @if (Particular && PodeReceber)
+                    {
+                        <CampoSegmentado Rotulo="Pagamento" Id="fa-pagamento" Opcoes="FormasDePagar" Valor="@_pagamento" ValorChanged="TrocarPagamento" />
+                        @if (_pagamento == "areceber") {<p class="t-12 suave" data-a-receber-no-dia>A conta fica em Contas a receber e a recepção cobra na chegada.</p>}
+                    }
+                    else if (!Particular)
+                    {
+                        <p class="t-12 suave">@(_convenios.FirstOrDefault(c => c.ConvenioId.ToString() == _convenio)?.Nome ?? "Convênio"): nada a cobrar agora; a guia vai para o faturamento depois do atendimento.</p>
+                    }
+                </div>
             }
         </div>
     };
 
     private static readonly IReadOnlyList<Opcao> FormasDePagar = [new("pago", "Pago agora"), new("areceber", "A receber no dia")];
 
+    private void TrocarPagamento(string? valor) => _pagamento = valor ?? "pago";
+
+    /// <summary>
+    /// O pagamento no resumo, sem palpite (QA de Design, 26/11): "—" até o passo 3; "A pagar agora" até receber de fato; "Pago" depois;
+    /// o pacote que cobre, quando a cobrança diz; no convênio, "Convênio".
+    /// </summary>
     private string Pagamento() =>
-        !Particular ? "Convênio"
-        : _recebido ? $"Pago{(_cobranca?.ValorSugerido is { } v ? $" · {Formato.Dinheiro(v)}" : null)}"
-        : _recebendo ? $"Pago agora{(_cobranca?.ValorSugerido is { } vr ? $" · {Formato.Dinheiro(vr)}" : null)}"
+        !Particular ? (_passo < 3 && !_concluido ? "—" : "Convênio")
+        : _recebido ? "Pago"
         : _cobranca?.Pacote is { } pacote ? pacote
-        : _concluido || _agendamentoId is not null ? $"A receber no dia{(_cobranca?.ValorSugerido is { } a ? $" · {Formato.Dinheiro(a)}" : null)}"
-        : _pagamento == "pago" && PodeReceber ? "Pago agora" : "A receber no dia";
+        : _recebendo ? "A pagar agora"
+        : _concluido || _agendamentoId is not null ? "A receber no dia"
+        : _passo < 3 ? "—"
+        : _pagamento == "pago" && PodeReceber ? "A pagar agora" : "A receber no dia";
+
+    /// <summary>O preço da tabela do horário escolhido (particular), para o resumo e o botão; nulo sem preço ou no convênio.</summary>
+    private async Task PrecoAsync()
+    {
+        _preco = null;
+        if (!Particular || _horario is not { } h) return;
+        try { _preco = await Marcacao.PrecoPrevistoAsync(h.ProfissionalId, TipoEscolhido?.Natureza ?? TipoDeAgendamento.Consulta, _tipoId, h.Data); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: preço não lido"); }
+    }
 
     private async Task PrincipalAsync()
     {
@@ -445,22 +474,35 @@
     private RenderFragment Fim() => __builder =>
     {
         <div class="pilha g-16" data-fluxo-fim>
-            @if (_horario is { } h)
+            @* O quem/quando/com quem fica no Lado (QA de Design, 26/11): aqui, a próxima ação. A mensagem pronta (modelo aprovado do
+               WhatsApp) se copia com um clique; nada é enviado daqui. *@
+            @if (_horario is not null)
             {
-                <p data-agendado>@_paciente, @RegrasDoFluxoDeAgendar.Quando(h.Data, h.Inicio, Relogio.Hoje), com @h.Profissional.</p>
-                <SugestaoDoFluxo Rotulo="Enviar a confirmação pelo WhatsApp?" RotuloDaAcao="@(_whatsapp ? "Esconder a mensagem" : "Ver a mensagem")"
-                                 OnAcao="() => _whatsapp = !_whatsapp" AcaoId="fluxo-whatsapp" TipoDaAcao="secundario" data-sugestao-whatsapp>
-                    A mensagem fica pronta com o modelo aprovado. Nada é enviado daqui: o envio é do WhatsApp da clínica, quando ligado.
+                <SugestaoDoFluxo Rotulo="Enviar a confirmação pelo WhatsApp?" RotuloDaAcao="@(_copiada ? "Copiada" : "Copiar a mensagem")"
+                                 OnAcao="CopiarAsync" AcaoId="fluxo-whatsapp" TipoDaAcao="secundario" data-sugestao-whatsapp>
+                    A mensagem está pronta: copie e envie pelo WhatsApp da clínica.
                 </SugestaoDoFluxo>
-                @if (_whatsapp)
-                {
-                    <blockquote class="fluxo-mensagem" data-mensagem-whatsapp>@_mensagem</blockquote>
-                }
+                @if (_mensagem is not null) {<blockquote class="fluxo-mensagem" data-mensagem-whatsapp>@_mensagem</blockquote>}
             }
         </div>
     };
 
     private string? _mensagem;
+
+    private async Task CopiarAsync()
+    {
+        if (_mensagem is null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _mensagem);
+            _copiada = true;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            Log.LogDebug(ex, "Fluxo de agendar: a mensagem não foi copiada");
+            _erro = ResultadoDaAcao.Recusado("O navegador não deixou copiar: selecione o texto da mensagem e copie.");
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool primeira)
     {
@@ -501,7 +543,8 @@
     private void Reiniciar()
     {
         _passo = 1;
-        _concluido = _novo = _recebendo = _recebido = _whatsapp = false;
+        _concluido = _novo = _recebendo = _recebido = _whatsapp = _copiada = false;
+        _preco = null;
         _pacienteId = null;
         _paciente = _preCadastro = _escolha = _mensagem = null;
         _sugestoes = [];

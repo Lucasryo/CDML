@@ -135,6 +135,3 @@
    leria, num fio fino (nada é enviado daqui). */
 .fluxo-mensagem { margin: 0; padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16);
   font: var(--tipo-corpo); color: var(--cor-texto); white-space: pre-line; overflow-wrap: anywhere; }
-/* O nome longo no resumo do fluxo quebra em vez de passar da caixa (390 px). */
-[data-resumo-do-fluxo] .resumo-acao__linha dd { flex-wrap: wrap; justify-content: flex-end; min-width: 0; text-align: right; }
-[data-resumo-do-fluxo] .resumo-acao__linha dd .num { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
