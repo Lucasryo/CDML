@@ -4,8 +4,8 @@
    fecha. A ação sem volta fica separada, em vermelho, e só abre a confirmação (AcaoDoMenu.SemVolta). Movimento: 160 ms
    abrindo, 120 ms fechando, a partir do botão (data-mov="menu"). *@
 <span class="ancora menu-linha" @onkeydown="TeclaAsync" @onclick:stopPropagation="true">
-    <button type="button" class="botao botao--icone botao--compacto menu-linha__botao" @ref="_botao" aria-label="@Rotulo" aria-haspopup="menu"
-            aria-expanded="@(_aberto ? "true" : "false")" aria-controls="@(_aberto ? _id : null)" @onclick="AlternarAsync" data-menu-da-linha="@Chave"><Icone Nome="mais-acoes" /></button>
+    <button type="button" class="@(Texto is null ? "botao botao--icone botao--compacto menu-linha__botao" : "botao botao--texto menu-linha__botao menu-linha__botao--texto")" @ref="_botao" aria-label="@Rotulo" aria-haspopup="menu"
+            aria-expanded="@(_aberto ? "true" : "false")" aria-controls="@(_aberto ? _id : null)" @onclick="AlternarAsync" data-menu-da-linha="@Chave"><Icone Nome="mais-acoes" />@if (Texto is not null) {<span>@Texto</span>}</button>
     @if (_aberto)
     {
         <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="() => FecharAsync(false)" data-menu-fora></button>
@@ -32,6 +32,11 @@
     [Parameter, EditorRequired] public IReadOnlyList<AcaoDoMenu> Acoes { get; set; } = [];
     /// <summary>Identifica o menu em teste (data-menu-da-linha).</summary>
     [Parameter] public string Chave { get; set; } = string.Empty;
+    /// <summary>
+    /// O texto ao lado do ícone ("Mais"), para o menu do cabeçalho de uma tela (QA de Design, 26/11/2026: o ícone solto no canto era
+    /// pouco descobrível). Sem texto, é o botão de reticências da linha.
+    /// </summary>
+    [Parameter] public string? Texto { get; set; }
 
     private readonly string _id = "menu-" + Guid.NewGuid().ToString("N")[..8];
     private ElementReference _botao;

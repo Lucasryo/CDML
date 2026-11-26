@@ -233,6 +233,20 @@
       var el = id && document.getElementById(id);
       if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
     },
+    /* A Recepção do dia abre na marca "Agora": a lista (que rola por dentro no computador) leva a linha para o alto, com a
+       linha de cima ainda à vista; no celular (cartões, a página rola), a linha vem para o meio da tela. */
+    rolarAte: function (seletor) {
+      var el = document.querySelector(seletor);
+      if (!el) return;
+      var rol = el.closest('[data-lista-rolagem]');
+      if (rol && rol.scrollHeight > rol.clientHeight + 1) {
+        var cab = rol.querySelector('thead');
+        var anterior = el.previousElementSibling;
+        rol.scrollTop = Math.max(0, el.offsetTop - (cab ? cab.offsetHeight : 0) - (anterior ? anterior.offsetHeight : 0));
+      } else if (el.getBoundingClientRect().top > window.innerHeight * 0.6) {
+        el.scrollIntoView({ block: 'center' });
+      }
+    },
     iniciar: function (ref) {
       moldura = ref;
       return raiz.getAttribute('data-tema') || 'claro';
@@ -347,6 +361,12 @@
       if (!trecho) return;
       var foco = trecho.querySelector('[data-foco]') || trecho.querySelector('input:not([type=hidden]), select, textarea, button');
       if (foco) foco.focus();
+    },
+    /** A janela continua aberta e o foco caiu no body (o botão clicado sumiu na releitura): volta para a janela, para o Esc e o Tab seguirem nela. */
+    manterFocoNoFlutuante: function (caixa) {
+      var ativo = document.activeElement;
+      if (!caixa || !document.body.contains(caixa) || (ativo && ativo !== document.body && ativo !== document.documentElement)) return;
+      caixa.focus({ preventScroll: true });
     },
     devolverFoco: function () {
       if (ultimoFoco && document.body.contains(ultimoFoco)) ultimoFoco.focus();

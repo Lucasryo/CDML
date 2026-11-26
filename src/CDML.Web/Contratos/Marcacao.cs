@@ -9,6 +9,9 @@ namespace CDML.Web.Contratos;
 // As ações devolvem ResultadoDaAcao: recusado = nada gravado, com a frase junto do campo.
 
 /// <summary>A prévia ou a marcação da série: o resultado e cada sessão (cabe ou não, e por quê).</summary>
+/// <summary>As sessões do pacote na tela (sugeridas, ou as que foram marcadas: <see cref="Marcadas"/>).</summary>
+public sealed record SessoesNaTela(ResultadoDaAcao Resultado, IReadOnlyList<SessaoSugerida> Sessoes, IReadOnlyList<DateOnly> Marcadas);
+
 public sealed record SerieNaTela(ResultadoDaAcao Resultado, IReadOnlyList<SessaoPrevista> Sessoes);
 
 public interface IMarcacaoNaTela
@@ -27,6 +30,9 @@ public interface IMarcacaoNaTela
     Task<FolhaDaAgenda?> FolhaDaAgendaAsync(PedidoDaFolhaDaAgenda pedido, CancellationToken ct = default);
 
     Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
+
+    /// <summary>O preço da tabela do particular antes de marcar (nulo: sem preço).</summary>
+    Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default);
 
     Task<IReadOnlyList<HorarioSugerido>> ProximosHorariosAsync(BuscaDeHorario busca, CancellationToken ct = default);
 
@@ -54,6 +60,15 @@ public interface IMarcacaoNaTela
     Task<SerieNaTela> PreverSerieAsync(DadosDaSerie dados, CancellationToken ct = default);
 
     Task<SerieNaTela> MarcarSerieAsync(DadosDaSerie dados, CancellationToken ct = default);
+
+    /// <summary>O ritmo das sessões do pacote pelo atendimento do paciente mais perto de hoje; nulo sem atendimento (marca-se pela Agenda).</summary>
+    Task<RitmoDasSessoes?> RitmoDoPacienteAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>As datas sugeridas das sessões (feriado e conflito trocados). Não grava nada.</summary>
+    Task<SessoesNaTela> SugerirSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default);
+
+    /// <summary>Marca as sessões sugeridas numa série. Campo: Quantidade, Sessoes.</summary>
+    Task<SessoesNaTela> MarcarSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default);
 
     /// <summary>Campo: Motivo.</summary>
     Task<ResultadoDaAcao> CancelarSerieAsync(Guid serieId, string? motivo, CancellationToken ct = default);

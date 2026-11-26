@@ -142,7 +142,7 @@ public class ConsultorioV8NoBancoTests
         // no mesmo salvamento, a conta do que ficou devendo (porta do Financeiro), e a frase diz que se recebe na saída.
         var c = await CenarioAsync();
         await using var a = c.A;
-        var (_, id) = await EmAtendimentoAsync(c, 14);
+        var (id2, id) = await EmAtendimentoAsync(c, 14);
         var curativo = (await V8(a).ProcedimentosDaTabelaAsync()).Single(o => o.Codigo == Curativo).PrecoId;
         (await V8(a).MarcarProcedimentoAsync(id, curativo, 1)).Sucesso.Should().BeTrue();
         // O balcão com a categoria da receita configurada (sem ela, a porta não lança e o balcão cobra o todo na saída).
@@ -162,7 +162,11 @@ public class ConsultorioV8NoBancoTests
         fim.Sucesso.Should().BeTrue(fim.Mensagem);
         fim.Valor!.Cobranca!.ValorDaTabela.Should().Be(280m + 45.5m, "a consulta e o curativo, nada pago antes");
         fim.Valor.Cobranca.Frase.Should().Be("R$ 325,50 a receber na saída, na recepção.");
-        (await a.Banco().Set<CDML.Dominio.Financeiro.Titulo>().CountAsync()).Should().Be(titulosAntes + 1, "a conta do atendimento nasce no mesmo salvamento");
+        // Regra nova (26/11/2026): a conta prevista da consulta já nasceu na chegada; o finalizar soma o curativo NELA (uma cobrança
+        // só no balcão, sem duplicar), e a frase do médico diz o total em aberto, a consulta mais o extra.
+        (await a.Banco().Set<CDML.Dominio.Financeiro.Titulo>().CountAsync()).Should().Be(titulosAntes, "o extra soma na conta da chegada, não abre outra");
+        var conta = await a.Banco().Set<CDML.Dominio.Financeiro.Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.ChaveDeOrigem == ServicoDoBalcao.ChaveDoAtendimento(id2));
+        conta.Parcelas.Sum(p => p.Saldo).Should().Be(325.5m);
     }
 
     [FatoComBancoV8]

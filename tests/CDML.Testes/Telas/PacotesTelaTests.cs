@@ -39,39 +39,14 @@ public class PacotesTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Paciente_escolhido_mostra_n_de_m_vende_com_parcelas_e_devolve_sessao_com_motivo()
+    public void Paciente_escolhido_mostra_n_de_m_e_devolve_sessao_com_motivo()
     {
         var t = Abrir();
         EscolherPaciente(t, "Beatriz");
         t.Find("[data-pacote] [data-saldo]").TextContent.Should().Contain("4").And.Contain("de 10");
         t.Find("[data-pacote] [data-situacao]").TextContent.Should().Be("Em uso");
 
-        NaFila(t, () => t.Find("[data-acao=vender]").Click());
-        Esperar(t, () => t.FindAll("#v-pacote").Count == 1);
-        // O botão que não age diz o que falta (achado nº 4 do UX: vender e receber no mesmo pop-out grande).
-        var botao = t.Find("[data-acao=confirmar-venda]");
-        (botao.HasAttribute("disabled"), botao.TextContent.Trim()).Should().Be((true, "Escolha o pacote"));
-
-        EscolherNoChip(t, "v-pacote", "Retornos");
-        EscolherNoChip(t, "v-parcelas", "4 vezes");
-        Esperar(t, () => t.FindAll("[data-resumo-da-venda]").Count == 1);
-
-        t.Find("[data-resumo-da-venda]").TextContent.Replace(" ", " ", StringComparison.Ordinal).Should().Contain("4 × R$ 130,00");
-
-        // Receber agora (vem em Sim): pede a forma; PIX pede a conferência antes de gravar.
-        t.Find("[data-acao=confirmar-venda]").TextContent.Trim().Should().Be("Escolha a forma do pagamento");
-        NaFila(t, () => t.Find("#v-forma-Pix").Click());
-        // Teste de uso 24/11 (R3): o botão diz que falta a conferência do PIX e espera; nada é vendido antes.
-        t.Find("[data-acao=confirmar-venda]").TextContent.Trim().Should().Be("Marque que o PIX apareceu como pago");
-        t.Find("[data-acao=confirmar-venda]").HasAttribute("disabled").Should().BeTrue();
-        t.FindAll("[data-pacote]").Should().HaveCount(1, "nada foi vendido");
-        NaFila(t, () => t.Find("[data-pix-conferido] input").Change(true));
-        t.Find("[data-acao=confirmar-venda]").TextContent.Trim().Should().StartWith("Vender e receber");
-        NaFila(t, () => t.Find("[data-acao=confirmar-venda]").Click());
-        Esperar(t, () => t.FindAll("[data-pacote]").Count == 2);
-        // Na prévia o relógio é fixo: a venda nova e a semeada têm a mesma hora, então cada pacote é achado pelo nome, não pela ordem.
-        Saldo(t, "Retornos").Should().Contain("0").And.Contain("de 4");
-
+        // A venda é o fluxo guiado (catálogo de fluxos, 26/11/2026): teste próprio abaixo.
         NaFila(t, () => t.Find("[data-acao=devolver]").Click());
         Esperar(t, () => t.FindAll("#d-motivo").Count == 1);
         NaFila(t, () => t.Find("[data-acao=confirmar-devolver]").Click());
@@ -117,6 +92,51 @@ public class PacotesTelaTests : ContextoDasTelas
     }
 
     private static string Dinheiro(decimal v) => CDML.Web.Design.Formato.Dinheiro(v);
+
+    [Fact]
+    public async Task Vender_pacote_e_o_fluxo_guiado_de_tres_passos_com_o_resumo_ao_vivo_o_recebimento_e_as_sessoes_sugeridas()
+    {
+        // Catálogo de fluxos, onda 1 (dono, 26/11/2026): 1 o pacote, 2 receber, 3 marcar as sessões; no fim, a próxima ação.
+        var t = Abrir();
+        // Um particular com Consulta na agenda de hoje (o ritmo das sessões vem do atendimento dele).
+        var hoje = Services.GetRequiredService<CDML.Aplicacao.Portas.IRelogio>().Hoje;
+        var fila = await Services.GetRequiredService<CDML.Web.Contratos.IAgendaNaTela>().FilaAsync(hoje);
+        var nome = fila.Itens.First(a => a.ConvenioId is null && a.Tipo == CDML.Dominio.Recepcao.TipoDeAgendamento.Consulta).Paciente;
+        NaFila(t, () => t.Find("#pac-busca").Input(nome));
+        Esperar(t, () => t.FindAll("[data-achados] [data-paciente]").Count > 0);
+        NaFila(t, () => t.FindAll("[data-achados] [data-paciente]").First(b => b.TextContent.Contains(nome, StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("[data-paciente-escolhido]").Count == 1);
+
+        NaFila(t, () => t.Find("[data-acao=vender]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=vender-pacote]").Count == 1 && t.FindAll("[data-fluxo-pilulas=fp-pacote]").Count == 1);
+        var fluxo = () => t.Find("[data-fluxo=vender-pacote]");
+        fluxo().GetAttribute("data-passo").Should().Be("1");
+        t.Find("[data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem pacote, a ação diz o que falta");
+        NaFila(t, () => t.FindAll("[data-fluxo-pilulas=fp-pacote] [data-valor]").First(b => b.TextContent.Contains("Fisioterapia", StringComparison.Ordinal)).Click());
+        t.Find("[data-resumo-do-pacote]").TextContent.Should().Contain("Fisioterapia").And.Contain("até");
+
+        NaFila(t, () => t.Find("[data-acao=fluxo-principal]").Click());
+        Esperar(t, () => fluxo().GetAttribute("data-passo") == "2");
+        NaFila(t, () => t.Find("#fp-forma-Pix").Click());
+        t.Find("[data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("o PIX pede a conferência antes de gravar");
+        NaFila(t, () => t.Find("#fp-pix-conferido").Change(true));
+        t.Find("[data-acao=fluxo-principal]").TextContent.Trim().Should().StartWith("Vender e receber");
+        NaFila(t, () => t.Find("[data-acao=fluxo-principal]").Click());
+
+        // Passo 3: as datas sugeridas pelo horário de hoje; o resumo já diz o que foi pago.
+        Esperar(t, () => fluxo().GetAttribute("data-passo") == "3" && t.FindAll("[data-fluxo-pilulas=fp-sessoes] [data-valor]").Count > 0);
+        t.Find("[data-pago]").TextContent.Should().Contain("PIX");
+        t.FindAll("[data-acao=fluxo-voltar]").Should().BeEmpty("vendido, não se volta: desfaz-se cancelando o pacote");
+        t.FindAll("[data-acao=fluxo-pular]").Should().ContainSingle("as sessões podem ficar para depois");
+        var rotulo = t.Find("[data-acao=fluxo-principal]").TextContent.Trim();
+        rotulo.Should().MatchRegex(@"^Marcar (a sessão|as \d+ sessões)$");
+        NaFila(t, () => t.Find("[data-acao=fluxo-principal]").Click());
+
+        Esperar(t, () => fluxo().GetAttribute("data-concluido") == "true");
+        t.Find("[data-fluxo=vender-pacote]").TextContent.Should().Contain("Pronto: pacote vendido").And.Contain("recebido").And.Contain("marcada");
+        t.Find("[data-acao=fluxo-principal]").TextContent.Trim().Should().Be("Abrir a ficha do paciente");
+        Esperar(t, () => t.FindAll("[data-pacote]").Any(p => p.TextContent.Contains("Fisioterapia", StringComparison.Ordinal)));
+    }
 
     private static string Saldo(IRenderedComponent<Pacotes> t, string nome) =>
         t.FindAll("[data-pacote]").First(p => p.TextContent.Contains(nome, StringComparison.Ordinal)).QuerySelector("[data-saldo]")!.TextContent;

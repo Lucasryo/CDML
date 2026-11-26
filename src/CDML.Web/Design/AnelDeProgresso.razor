@@ -1,0 +1,27 @@
+@* O anel de progresso ("7/9"): um traço lagoa sobre o fio, aceso na proporção do que está feito, com o número dentro. Só desenha;
+   quem conta é a tela. Para o leitor de tela, o rótulo diz "7 de 9 prontos" (o número dentro é só visual). Pequeno: 32, no
+   trilho. *@
+<svg class="anel@(Pequeno ? " anel--pequeno" : null)" viewBox="0 0 48 48" role="img" aria-label="@($"{Feitos} de {Total} prontos")" data-anel="@Feitos">
+    <circle class="anel__fundo" cx="24" cy="24" r="20" />
+    <circle class="anel__feito" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="@Traco" transform="rotate(-90 24 24)" />
+    @if (!Pequeno) {@Numero}
+</svg>
+
+@code {
+    [Parameter] public int Feitos { get; set; }
+    [Parameter] public int Total { get; set; } = 1;
+    [Parameter] public bool Pequeno { get; set; }
+
+    // <text> é palavra reservada do Razor: o número vai como marcação (só inteiros, nada vindo de fora).
+    private MarkupString Numero => new(FormattableString.Invariant(
+        $"<text class=\"anel__texto\" x=\"24\" y=\"24\" text-anchor=\"middle\" dominant-baseline=\"central\" aria-hidden=\"true\">{Feitos}/{Total}</text>"));
+
+    private string Traco
+    {
+        get
+        {
+            var feito = Total <= 0 ? 0 : Math.Clamp(Feitos * 100 / Total, 0, 100);
+            return FormattableString.Invariant($"{feito} 100");
+        }
+    }
+}

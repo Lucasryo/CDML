@@ -25,7 +25,7 @@ public sealed partial class RecepcaoDaPrevia
         // Os convênios que pedem autorização (é cadastro do convênio: o código da recepção não sabe nome de operadora).
         var nomes = d.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Convenio).ToDictionary(c => c.Id, c => c.Nome);
         var convenios = d.Ler<ConvenioDeFaturamento>().ToDictionary(c => nomes[c.ContraparteId]);
-        var vitalis = convenios["Vitalis"];
+        var vitalis = convenios["Convênio Fictício G"];
         var costa = convenios["Convênio Fictício F"];
         vitalis.Alterar(vitalis.RegistroAns, vitalis.PrazoDeEnvioEmDias, vitalis.PrazoDePagamentoEmDias, ExigenciaDeAutorizacao.SoNosProcedimentos,
             [CodigoDoUltrassom, CodigoDoEletro], vitalis.CategoriaDeReceitaId);

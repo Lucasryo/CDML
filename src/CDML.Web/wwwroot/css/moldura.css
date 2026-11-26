@@ -37,6 +37,12 @@
 /* 24 de verdade: o svg.icone do CSS crítico (16) vence o .icone--24 sozinho. */
 .setor__icone .icone { width: var(--esp-24); height: var(--esp-24); }
 .setor__nome { max-width: 100%; overflow-wrap: anywhere; }
+/* O anel de "Termine a configuração" no pé do trilho (AnelDaConfiguracao): como um setor, com o anel no lugar do ícone. */
+.trilho__guia { display: flex; flex-direction: column; align-items: center; gap: var(--esp-4); width: 100%; padding: var(--esp-8) 0; border-radius: var(--raio-16);
+  color: var(--cor-acao-texto); font: var(--peso-medio) var(--texto-12)/var(--linha-16) var(--fonte); text-decoration: none; }
+.trilho__guia:hover { background: var(--cor-hover); text-decoration: none; }
+.trilho__guia[aria-current="page"] { background: var(--cor-acao-suave); }
+.trilho__guia:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }
 .setor__num { position: absolute; top: calc(-1 * var(--esp-8)); left: calc(100% - var(--esp-8)); min-width: var(--esp-16); height: var(--esp-16);
   padding: 0 var(--esp-4); box-sizing: border-box; border-radius: var(--raio-pilula); background: var(--cor-acao); color: var(--cor-sobre-acao);
   font: var(--peso-forte) var(--texto-12)/var(--esp-16) var(--fonte-titulo); text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }

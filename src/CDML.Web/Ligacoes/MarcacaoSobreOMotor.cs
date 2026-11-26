@@ -31,6 +31,9 @@ public sealed class MarcacaoSobreOMotor(IServicoDaMarcacao servico, IConsultasDa
 
     public Task<ListaFiltrada<EsperaNaTela>> ListaDeEsperaAsync(FiltroDaEspera filtro, CancellationToken ct = default) => consultas.ListaDeEsperaAsync(filtro, ct);
 
+    public Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default) =>
+        consultas.PrecoPrevistoAsync(profissionalId, tipo, tipoDeAtendimentoId, data, ct);
+
     public Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default) =>
         consultas.LivresDoDiaAsync(profissionalId, data, tipoDeAtendimentoId, ct);
 
@@ -70,6 +73,26 @@ public sealed class MarcacaoSobreOMotor(IServicoDaMarcacao servico, IConsultasDa
         var r = await servico.RegistrarContatoAsync(agendamentoId, meio, resultado, observacao, ct);
         var feito = resultado == ResultadoDoContato.Confirmou ? "Contato registrado e presença confirmada." : $"Contato registrado: {ContatoDoAgendamento.Rotulo(resultado).ToLowerInvariant()}.";
         return DaRecepcao.Traduzir(r, feito, Campos, agendamentoId);
+    }
+
+    public async Task<RitmoDasSessoes?> RitmoDoPacienteAsync(Guid pacienteId, CancellationToken ct = default)
+    {
+        var r = await servico.RitmoDoPacienteAsync(pacienteId, ct);
+        return r.Sucesso ? r.Valor : null;
+    }
+
+    public async Task<SessoesNaTela> SugerirSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default)
+    {
+        var r = await servico.SugerirSessoesAsync(pedido, ct);
+        return new(DaRecepcao.Traduzir(r, string.Empty, Campos), r.Sucesso ? r.Valor! : [], []);
+    }
+
+    public async Task<SessoesNaTela> MarcarSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default)
+    {
+        var r = await servico.MarcarSessoesAsync(pedido, null, ct);
+        if (!r.Sucesso) return new(DaRecepcao.Traduzir(r, string.Empty, Campos), [], []);
+        var s = r.Valor!;
+        return new(ResultadoDaAcao.Feito($"{s.Marcadas.Count} {(s.Marcadas.Count == 1 ? "sessão marcada" : "sessões marcadas")}.", s.SerieId), s.Sessoes, s.Marcadas);
     }
 
     public async Task<SerieNaTela> PreverSerieAsync(DadosDaSerie dados, CancellationToken ct = default)

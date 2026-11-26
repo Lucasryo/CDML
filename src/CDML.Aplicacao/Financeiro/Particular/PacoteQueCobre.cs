@@ -100,8 +100,12 @@ public static class PacoteQueCobre
     /// O saldo para marcar do pacote que cobre o tipo e o procedimento: o mesmo pacote que a regra acima escolhe (ativo, o que vence
     /// primeiro). Nulo quando nenhum pacote ativo cobre.
     /// </summary>
+    /// <param name="todos">
+    /// Fluxo "Vender pacote + marcar as sessões" (26/11/2026): soma o saldo de TODOS os pacotes ativos que cobrem (o que acabou de ser
+    /// vendido e o antigo, se ainda tem sessão), até a validade mais longe; o nome é o do pacote mais novo.
+    /// </param>
     public static async Task<SaldoParaMarcar?> ParaMarcarAsync(IDadosDoFinanceiro dados, Guid pacienteId, TipoDeAgendamento tipo, string? codigo, DateOnly hoje,
-        CancellationToken ct)
+        CancellationToken ct, bool todos = false)
     {
         ArgumentNullException.ThrowIfNull(dados);
         var pacotes = await dados.ListarAsync(dados.Ler<PacoteDoPaciente>().Where(p => p.PacienteId == pacienteId && p.CanceladoEm == null)
@@ -110,8 +114,21 @@ public static class PacoteQueCobre
         if (ids.Count == 0) return null;
         var usadas = (await dados.ListarAsync(dados.Ler<ConsumoDePacote>().Where(c => ids.Contains(c.PacoteId) && c.DevolvidoEm == null).Select(c => c.PacoteId), ct)
             .ConfigureAwait(false)).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
-        var p = pacotes.FirstOrDefault(p => p.Cobre(tipo, codigo) && p.Situacao(hoje, usadas.GetValueOrDefault(p.Id)) == SituacaoDoPacote.Ativo);
+        var ativos = pacotes.Where(p => p.Cobre(tipo, codigo) && p.Situacao(hoje, usadas.GetValueOrDefault(p.Id)) == SituacaoDoPacote.Ativo).ToList();
+        var p = ativos.FirstOrDefault();
         if (p is null) return null;
+        if (todos && ativos.Count > 1)
+        {
+            var ate = ativos.Max(x => x.ValidoAte);
+            var abertosDeTodos = await dados.ListarAsync(dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.ConvenioId == null && a.Data >= hoje && a.Data <= ate
+                    && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado
+                        || a.Situacao == SituacaoDoAgendamento.Chegou || a.Situacao == SituacaoDoAgendamento.EmAtendimento)
+                    && !dados.Ler<ConsumoDePacote>().Any(c => c.AgendamentoId == a.Id && c.DevolvidoEm == null))
+                .Select(a => new { a.Tipo, a.CodigoDoProcedimento }), ct).ConfigureAwait(false);
+            var novo = ativos.MaxBy(x => x.VendidoEm)!;
+            return new SaldoParaMarcar(novo.Id, novo.Nome, ativos.Sum(x => x.Sessoes - usadas.GetValueOrDefault(x.Id)),
+                abertosDeTodos.Count(a => novo.Cobre(a.Tipo, a.CodigoDoProcedimento)), ate);
+        }
 
         // Os horários por acontecer que este pacote vai cobrir (a sessão sai no atendimento): de hoje em diante, abertos, sem sessão baixada.
         var abertos = await dados.ListarAsync(dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.ConvenioId == null && a.Data >= hoje

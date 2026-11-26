@@ -1,0 +1,21 @@
+@* O que o fluxo conferiu na hora ("CPF confere", "Sem outro cadastro com esse nome e nascimento") e, no fim, o que ele fez ("R$
+   280,00 recebido · PIX"). Cada linha com o visto ou o alerta e o texto (estado nunca só por cor); o detalhe em cinza. A lista
+   avisa o leitor de tela quando muda (aria-live), porque muda enquanto a pessoa digita. *@
+@if (Itens.Count > 0)
+{
+    <ul class="fluxo-conferidos" aria-live="@(Vivo ? "polite" : null)" aria-label="@RotuloAcessivel" data-fluxo-conferidos>
+        @foreach (var i in Itens)
+        {
+            <li class="fluxo-conferidos__item@(i.Ok ? "" : " fluxo-conferidos__item--nao")" data-ok="@(i.Ok ? "true" : "false")">
+                <Icone Nome="@(i.Ok ? "check" : "atencao")" /><span class="so-leitor">@(i.Ok ? "Conferido: " : "Atenção: ")</span><span>@i.Texto@if (i.Apoio is not null) {@(" ")<span class="fluxo-conferidos__apoio">@i.Apoio</span>}</span>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<ItemConferido> Itens { get; set; } = [];
+    /// <summary>Falso na lista do fim (já não muda): o leitor de tela lê com o resto.</summary>
+    [Parameter] public bool Vivo { get; set; } = true;
+    [Parameter] public string? RotuloAcessivel { get; set; }
+}

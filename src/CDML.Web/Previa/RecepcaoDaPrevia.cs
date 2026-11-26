@@ -290,7 +290,7 @@ public sealed partial class RecepcaoDaPrevia
         }
 
         var aurora = Convenio("Convênio Fictício E", "300001");
-        var vitalis = Convenio("Vitalis", "300002");
+        var vitalis = Convenio("Convênio Fictício G", "300002");
         var costa = Convenio("Convênio Fictício F", "300003");
 
         // Profissionais e grades.

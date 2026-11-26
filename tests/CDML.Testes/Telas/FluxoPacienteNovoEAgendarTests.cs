@@ -1,0 +1,152 @@
+using Bunit;
+using CDML.Aplicacao.Recepcao;
+using CDML.Web.Contratos;
+using CDML.Web.Telas.Recepcao;
+using FluentAssertions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Telas;
+
+/// <summary>
+/// O fluxo guiado "Paciente novo + agendar" (catálogo de fluxos, onda 1, dono 26/11/2026), sobre a prévia (quinta, 12/11/2026,
+/// 10h): da Agenda, quem (busca ou cadastro na hora) → quando (o próximo livre sugerido) → confirmar (Pago agora ou A receber), e no
+/// fim a mensagem do WhatsApp pronta (sem envio), o comprovante e o desfazer.
+/// </summary>
+public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
+{
+    private const string Fluxo = "[data-fluxo=paciente-agendar]";
+
+    private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();
+
+    private IRenderedComponent<Agenda> AbrirOFluxo()
+    {
+        var t = RenderComponent<Agenda>();
+        Esperar(t, () => t.FindAll("[data-acao=fluxo-paciente-agendar]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=fluxo-paciente-agendar]").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='1'] #ep-busca").Count == 1);
+        return t;
+    }
+
+    private static void Principal(IRenderedComponent<Agenda> t) => NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-principal]").Click());
+
+    /// <summary>Passo 2: com a Dra. Lívia, usa o próximo horário livre sugerido e segue para o passo 3.</summary>
+    private static void QuandoComOProximoLivre(IRenderedComponent<Agenda> t)
+    {
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] #fa-com").Count == 1);
+        EscolherNoChip(t, "fa-com", "Dra. Lívia Moraes");
+        Esperar(t, () => t.FindAll($"{Fluxo} [data-proximo-livre]").Count == 1);
+        NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-usar-horario]").Click());
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Principal(t);
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='3'] [data-confirmacao]").Count == 1);
+    }
+
+    [Fact]
+    public void Paciente_novo_cadastrado_na_hora_agendado_a_receber_com_a_mensagem_pronta_e_o_comprovante()
+    {
+        var t = AbrirOFluxo();
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem paciente não se segue");
+        t.Find($"{Fluxo} [data-motivo-do-botao]").TextContent.Should().Be("Escolha o paciente ou cadastre.");
+        t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Should().NotContain("Pago agora", "o pagamento só aparece no passo 3: antes é palpite");
+
+        // Passo 1: a busca não acha; o cadastro na hora, com nome, celular e nascimento, já leva ao passo 2.
+        NaFila(t, () => t.Find("#ep-busca").Input("Paciente Inventada do Fluxo"));
+        NaFila(t, () => t.Find("[data-acao=pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll("[data-pre-cadastro]").Count == 1);
+        NaFila(t, () => t.Find("#pr-nascimento").Change("10/03/1990"));
+        NaFila(t, () => t.Find("#pr-telefone").Input("(00) 90000-4390"));
+        NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
+
+        QuandoComOProximoLivre(t);
+        t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Should().Contain("Paciente Inventada do Fluxo").And.Contain("cadastro novo").And.Contain("Dra. Lívia Moraes");
+
+        // Passo 3: A receber no dia.
+        NaFila(t, () => t.Find("#fa-pagamento [data-valor=areceber]").Click());
+        Esperar(t, () => t.FindAll("[data-a-receber-no-dia]").Count == 1);
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").TextContent.Should().Contain("Agendar");
+        Principal(t);
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-concluido=true]").Count == 1);
+
+        var fim = t.Find(Fluxo);
+        fim.TextContent.Should().Contain("Pronto: Paciente Inventada do Fluxo agendado").And.Contain("Cadastro novo criado").And.Contain("Horário marcado")
+            .And.Contain("A receber no dia");
+        t.FindAll($"{Fluxo} [data-acao=fluxo-desfazer]").Should().ContainSingle("o horário não pago se desfaz (cancela com motivo)");
+
+        // A próxima ação: a mensagem do WhatsApp pronta (nada é enviado) e o comprovante.
+        Esperar(t, () => t.FindAll("[data-mensagem-whatsapp]").Count == 1 && t.Find("[data-mensagem-whatsapp]").TextContent.Length > 0);
+        t.Find("[data-mensagem-whatsapp]").TextContent.Should().StartWith("Olá, Paciente!").And.Contain("Dra. Lívia Moraes");
+        NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-whatsapp]").Click());
+        Esperar(t, () => t.Find($"{Fluxo} [data-acao=fluxo-whatsapp]").TextContent.Contains("Copiada", StringComparison.Ordinal));
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").TextContent.Should().Contain("Imprimir o comprovante");
+        Principal(t);
+        t.WaitForAssertion(() => Nav.Uri.Should().MatchRegex("/recepcao/agendamento/[0-9a-f-]{36}/comprovante$"), TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task Paciente_cadastrado_pago_agora_abre_o_recebimento_no_proprio_fluxo_e_a_receber_conclui()
+    {
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
+        var t = AbrirOFluxo();
+        NaFila(t, () => t.Find("#ep-busca").Input("Helena"));
+        Esperar(t, () => t.FindAll($"[data-achado='{helena.PacienteId}']").Count == 1);
+        NaFila(t, () => t.Find($"[data-achado='{helena.PacienteId}']").Click());
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Principal(t);
+
+        QuandoComOProximoLivre(t);
+        t.Find("#fa-pagamento [data-valor=pago]").GetAttribute("aria-checked").Should().Be("true", "o particular paga ao marcar: Pago agora já vem escolhido");
+        t.FindAll("[data-a-receber-no-dia]").Should().BeEmpty("a dica do A receber só aparece quando ele é escolhido");
+        var valor = t.Find($"{Fluxo} [data-valor-do-fluxo]").TextContent;
+        valor.Should().Contain("R$", "o preço da tabela aparece no resumo antes de marcar");
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").TextContent.Should().Contain("Agendar e receber R$");
+        t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Should().Contain("A pagar agora");
+        Principal(t);
+
+        // O recebimento do balcão, embutido no fluxo; "A receber no dia" conclui sem cobrar.
+        Esperar(t, () => t.FindAll($"{Fluxo} [data-receber-embutido]").Count == 1);
+        var naoAgora = t.FindAll($"{Fluxo} [data-pe-do-receber] button").First(b => b.TextContent.Contains("A receber no dia", StringComparison.Ordinal));
+        NaFila(t, () => naoAgora.Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-concluido=true]").Count == 1);
+        t.Find(Fluxo).TextContent.Should().Contain($"Pronto: {helena.Nome} agendado").And.Contain("A receber no dia").And.NotContain("Cadastro novo criado");
+    }
+
+    [Fact]
+    public void Voltar_mantem_o_que_ja_foi_escolhido_e_Fechar_recomeca()
+    {
+        var t = AbrirOFluxo();
+        NaFila(t, () => t.Find("#ep-busca").Input("Paciente Inventada Volta"));
+        NaFila(t, () => t.Find("[data-acao=pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll("[data-pre-cadastro]").Count == 1);
+        NaFila(t, () => t.Find("#pr-nascimento").Change("10/03/1991"));
+        NaFila(t, () => t.Find("#pr-telefone").Input("(00) 90000-4391"));
+        NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2']").Count == 1);
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem horário não se segue");
+
+        NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-voltar]").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='1'] [data-paciente-escolhido]").Count == 1);
+
+        NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-fechar], {Fluxo} [aria-label=Fechar]").Click());
+        Esperar(t, () => t.FindAll(Fluxo).Count == 0);
+        NaFila(t, () => t.Find("[data-acao=fluxo-paciente-agendar]").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='1'] #ep-busca").Count == 1);
+        t.FindAll($"{Fluxo} [data-paciente-escolhido]").Should().BeEmpty("fechar recomeça o fluxo do zero");
+    }
+
+    [Theory]
+    [InlineData(12, "hoje, 12/11, às 08:20")]
+    [InlineData(13, "amanhã, 13/11, às 08:20")]
+    [InlineData(16, "seg, 16/11, às 08:20")]
+    public void Quando_diz_hoje_amanha_ou_o_dia_da_semana(int dia, string esperado) =>
+        RegrasDoFluxoDeAgendar.Quando(new DateOnly(2026, 11, dia), new TimeOnly(8, 20), new DateOnly(2026, 11, 12)).Should().Be(esperado);
+
+    [Fact]
+    public void A_mensagem_de_confirmacao_usa_o_modelo_aprovado_com_o_primeiro_nome()
+    {
+        var m = RegrasDoFluxoDeAgendar.MensagemDeConfirmacao("Laura Inventada Campos", "Clínica Exemplo", "Dra. Lívia Moraes", new DateOnly(2026, 11, 27), new TimeOnly(8, 20));
+        m.Should().Be("Olá, Laura! Seu horário na Clínica Exemplo com Dra. Lívia Moraes está marcado para 27/11/2026, às 08:20. Você confirma a presença? "
+            + "Se precisar remarcar ou cancelar, toque no botão e a recepção cuida do seu pedido.");
+        RegrasDoFluxoDeAgendar.MensagemDeConfirmacao("Laura", null, "Dr. X", new DateOnly(2026, 11, 27), new TimeOnly(9, 0)).Should().Contain("na clínica com Dr. X");
+    }
+}

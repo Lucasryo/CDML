@@ -55,6 +55,12 @@ else
     /// <summary>Embutido: o "Cancelar" do pé (quem hospeda decide o que fazer, como "Receber na chegada"); nulo, sem botão.</summary>
     [Parameter] public string? RotuloDoCancelar { get; set; }
 
+    /// <summary>Embutido, com o caixa fechado: o rótulo do ato sem receber ("Registrar chegada (receber depois)"); nulo, o do cancelar.</summary>
+    [Parameter] public string? RotuloComCaixaFechado { get; set; }
+
+    /// <summary>O único impedimento é o caixa fechado (o recebimento em espécie exige caixa aberto; a chegada, nunca).</summary>
+    private bool CaixaFechado => _cobranca is { Comprovante: null } c && c.Impedimento == CDML.Aplicacao.Recepcao.ServicoDoBalcao.FraseDoCaixaFechado;
+
     private string TextoDaAcao => RotuloDaAcao is { } f ? f(Formato.Dinheiro(Total)) : $"Receber {Formato.Dinheiro(Total)}";
 
     private RenderFragment Corpo() => __builder =>
@@ -98,6 +104,12 @@ else
             {
                 <Aviso Tipo="sucesso" data-ja-recebido><ChildContent>Este atendimento já foi recebido.</ChildContent>
                     <Acao><Botao Compacto="true" Href="@($"recepcao/comprovante/{ja}")">Ver o comprovante</Botao></Acao></Aviso>
+            }
+            else if (Embutido && CaixaFechado && RotuloDoCancelar is not null)
+            {
+                <Aviso Tipo="atencao" data-impedimento data-caixa-fechado>
+                    <ChildContent>O caixa está fechado. Registre sem receber (fica a receber, com o aviso de cobrar) ou abra o caixa e receba agora.</ChildContent>
+                </Aviso>
             }
             else if (cb.Impedimento is { } impedimento)
             {
@@ -215,6 +227,17 @@ else
         {
             <Botao OnClick="FecharAsync">Fechar</Botao>
             <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{feito.RecebimentoId}")" data-acao="comprovante">Imprimir o comprovante</Botao>
+        }
+        else if (Embutido && RotuloDoCancelar is not null && CaixaFechado)
+        {
+            @* Decisão do Chefe (26/11/2026, regra do dono: nunca travar): caixa fechado não trava a chegada nem a saída. Duas saídas:
+               o ato de quem hospeda sem receber (fica a receber, com o aviso de cobrar) ou abrir o caixa e voltar para receber. *@
+            <Botao OnClick="FecharAsync" data-acao="sem-receber">@(RotuloComCaixaFechado ?? RotuloDoCancelar)</Botao>
+            @if (Usuario.Pode(P.AbrirFecharCaixaDoBalcao)) {<Botao Tipo="principal" Href="recepcao/caixa?acao=abrir" data-acao="abrir-caixa-e-receber">Abrir o caixa e receber</Botao>}
+        }
+        else if (Embutido && RotuloDoCancelar is not null && _cobranca is { Impedimento: not null })
+        {
+            <Botao OnClick="FecharAsync" data-acao="sem-receber">@RotuloDoCancelar</Botao>
         }
         else if (_carregando || _falhou || _cobranca is not { Impedimento: null, Comprovante: null })
         {

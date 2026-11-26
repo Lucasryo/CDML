@@ -46,7 +46,8 @@ public static class RotulosDaRecepcao
 
     /// <summary>
     /// O selo do pagamento do particular, igual na Agenda, na Recepção do dia, no Meu dia e na ficha (dono, 20/11/2026): "Pago · PIX"
-    /// ou "A receber R$ X" à vista, sem abrir. Quem chegou (ou foi atendido) sem pagar vira "Cobrar R$ X"; quem saiu sem pagar,
+    /// ou "A receber R$ X" à vista, sem abrir. Quem chegou (ou foi atendido) sem pagar continua "A receber R$ X", em atenção (a mesma
+    /// palavra do botão Receber; recepção simples, dono, 26/11/2026); quem saiu sem pagar,
     /// "Saiu sem pagar". Convênio, cancelado e falta não levam selo (a conta prevista deles já foi cancelada).
     /// </summary>
     public static (string Texto, string Tom)? Pagamento(AgendamentoNaTela a) =>
@@ -56,7 +57,7 @@ public static class RotulosDaRecepcao
         : a.Pacote is { } pacote ? (pacote, a.PacoteAcabando ? "atencao" : "sucesso")   // B55: coberto por pacote; acabando ou vencendo, em atenção (dono, 25/11)
         : a.Aberto ? (a.ValorAReceber is { } v ? $"A receber {Formato.Dinheiro(v)}" : "A receber", "")
         : a.SaiuEm is not null ? (a.ValorAReceber is { } s ? $"Saiu sem pagar {Formato.Dinheiro(s)}" : "Saiu sem pagar", "erro")
-        : (a.ValorAReceber is { } c ? $"Cobrar {Formato.Dinheiro(c)}" : "Cobrar", "atencao");
+        : (a.ValorAReceber is { } c ? $"A receber {Formato.Dinheiro(c)}" : "A receber", "atencao");
 
     /// <summary>Chegou (ou foi atendido) e ainda não pagou: o alerta de cobrar do dia.</summary>
     public static bool ACobrar(AgendamentoNaTela a) =>

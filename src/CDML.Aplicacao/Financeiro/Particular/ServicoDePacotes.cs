@@ -14,6 +14,12 @@ public sealed record PacoteNoCatalogo(Guid Id, string Nome, TipoDeAgendamento Ti
 {
     /// <summary>Quanto sai cada sessão (só para mostrar; o que vale é o preço do pacote).</summary>
     public decimal PorSessao => Math.Round(Preco / Sessoes, 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>O preço avulso da tabela do particular para o mesmo atendimento (o geral, sem profissional); nulo sem preço.</summary>
+    public decimal? PrecoAvulso { get; init; }
+
+    /// <summary>Quanto o paciente economiza em relação às sessões avulsas; nulo sem preço avulso ou sem economia.</summary>
+    public decimal? Economia => PrecoAvulso is { } avulso && avulso * Sessoes - Preco is > 0 and var e ? e : null;
 }
 
 /// <summary>A venda no balcão: à vista (1 parcela, vence hoje) ou parcelada (uma por mês a partir do primeiro vencimento).</summary>
@@ -150,7 +156,13 @@ public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioA
         var q = Dados.Ler<PacoteDoCatalogo>();
         if (soAtivos) q = q.Where(p => p.EncerradoEm == null);
         var lista = await Dados.ListarAsync(q.OrderBy(p => p.Nome), ct).ConfigureAwait(false);
-        return lista.Select(p => new PacoteNoCatalogo(p.Id, p.Nome, p.Tipo, p.CodigoDoProcedimento, p.Sessoes, p.Preco, p.ValidadeEmDias, p.Ativo)).ToList();
+        // O avulso para a economia do resumo (fluxo do pacote, 26/11/2026): a regra única do preço, sem profissional.
+        var tipos = lista.Select(p => p.Tipo).Distinct().ToList();
+        var precos = tipos.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => tipos.Contains(p.Tipo)), ct).ConfigureAwait(false);
+        return lista.Select(p => new PacoteNoCatalogo(p.Id, p.Nome, p.Tipo, p.CodigoDoProcedimento, p.Sessoes, p.Preco, p.ValidadeEmDias, p.Ativo)
+        {
+            PrecoAvulso = TabelaDoParticular.PrecoPara(precos, p.Tipo, p.CodigoDoProcedimento, Guid.Empty, Hoje)?.Valor,
+        }).ToList();
     }
 
     public Task<Resultado<Guid>> IncluirNoCatalogoAsync(NovoPacoteDoCatalogo pacote, CancellationToken ct = default) =>

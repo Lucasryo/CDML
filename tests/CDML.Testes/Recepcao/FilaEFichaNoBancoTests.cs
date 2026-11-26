@@ -110,6 +110,36 @@ public class FilaEFichaNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Desfazer_a_chegada_por_engano_volta_o_horario_e_fica_na_trilha_e_depois_de_chamado_nao_desfaz()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var agenda = a.Servico<IServicoDaAgenda>();
+        var atendimento = a.Servico<IServicoDoAtendimento>();
+        var marcado = (await agenda.MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(14, 0), TipoDeAgendamento.Consulta, null))).Valor!;
+        (await agenda.ConfirmarAsync(marcado.AgendamentoId)).Sucesso.Should().BeTrue();
+        (await atendimento.RegistrarChegadaAsync(marcado.AgendamentoId, new ConferenciaDaChegada(null, null, null))).Sucesso.Should().BeTrue();
+
+        var desfeita = await atendimento.DesfazerChegadaAsync(marcado.AgendamentoId);
+        desfeita.Sucesso.Should().BeTrue(desfeita.Mensagem);
+        var banco = a.Banco();
+        var ag = await banco.Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == marcado.AgendamentoId);
+        (ag.Situacao, ag.ChegouEm).Should().Be((SituacaoDoAgendamento.Confirmado, (DateTimeOffset?)null), "volta ao que era antes da chegada");
+        var trilha = await banco.Set<RegistroDeAuditoria>().AsNoTracking().SingleAsync(r => r.Acao == "recepcao.chegada-desfeita");
+        (trilha.UsuarioNome, trilha.EntidadeId).Should().Be(("Joana Recepção", marcado.AgendamentoId));
+        trilha.Resumo.Should().Be("Chegada desfeita (registrada às 10:00 por Joana Recepção); o horário volta a confirmado");
+
+        // Chegou de novo e foi chamado: a chegada fica.
+        (await atendimento.RegistrarChegadaAsync(marcado.AgendamentoId, new ConferenciaDaChegada(null, null, null))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDaFila>().ChamarAsync(marcado.AgendamentoId, c.Sala)).Sucesso.Should().BeTrue();
+        var depoisDeChamado = await atendimento.DesfazerChegadaAsync(marcado.AgendamentoId);
+        (depoisDeChamado.Sucesso, depoisDeChamado.Campo, depoisDeChamado.Mensagem).Should().Be((false, "situacao", "O paciente já foi chamado: a chegada fica."));
+
+        a.Usuario.Entrar("Sem a chegada", [PermissoesDaRecepcao.Ver]);
+        (await atendimento.DesfazerChegadaAsync(marcado.AgendamentoId)).Sucesso.Should().BeFalse("desfazer a chegada pede a mesma permissão de registrar a chegada");
+    }
+
+    [FatoComBanco]
     public async Task Chegada_confere_endereco_convenio_e_prioridade_num_salvamento_e_a_proxima_ja_vem_preenchida()
     {
         var c = await CenarioAsync();

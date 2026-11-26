@@ -96,6 +96,20 @@ public sealed record DadosDaSerie(DadosDoAgendamento Primeira, IReadOnlyList<Day
 /// <summary>Uma sessão da série na prévia: cabe ou não, e por quê (a frase da regra da agenda).</summary>
 public sealed record SessaoPrevista(int Numero, DateOnly Data, TimeOnly Inicio, bool Cabe, string? Motivo);
 
+/// <summary>O ritmo sugerido para as sessões (fluxo "Vender pacote + marcar as sessões"): o do atendimento de hoje.</summary>
+public sealed record RitmoDasSessoes(Guid PacienteId, Guid ProfissionalId, string Profissional, IReadOnlyList<DayOfWeek> Dias, TimeOnly Inicio, TipoDeAgendamento Tipo,
+    Guid? TipoDeAtendimentoId, string? CodigoDoProcedimento, DateOnly APartirDe);
+
+/// <summary>
+/// O pedido das sessões: quem, com quem, os dias da semana, a hora e quantas, a partir de quando. <paramref name="PeloPacote"/>: a
+/// quantidade vai até o saldo sem horário do pacote que cobre, e nada passa da validade dele.
+/// </summary>
+public sealed record PedidoDeSessoes(Guid PacienteId, Guid ProfissionalId, IReadOnlyList<DayOfWeek> Dias, TimeOnly Inicio, int Quantidade, DateOnly APartirDe,
+    TipoDeAgendamento Tipo = TipoDeAgendamento.Consulta, Guid? TipoDeAtendimentoId = null, string? CodigoDoProcedimento = null, bool PeloPacote = false);
+
+/// <summary>O que foi marcado: a série e cada sessão (as marcadas e as que ficaram de fora, com o motivo).</summary>
+public sealed record SessoesMarcadas(Guid SerieId, IReadOnlyList<SessaoSugerida> Sessoes, IReadOnlyList<DateOnly> Marcadas);
+
 /// <summary>O que a série marcou: as que couberam e as que ficaram de fora, com o motivo.</summary>
 public sealed record SerieMarcada(Guid SerieId, IReadOnlyList<SessaoPrevista> Sessoes, IReadOnlyList<string> Avisos)
 {
@@ -168,6 +182,21 @@ public interface IServicoDaMarcacao
     /// <summary>Recepcao.Agendar. Marca, num salvamento só, as sessões que cabem; as outras voltam listadas com o motivo.</summary>
     Task<Resultado<SerieMarcada>> MarcarSerieAsync(DadosDaSerie dados, CancellationToken ct = default);
 
+    /// <summary>Recepcao.Ver. O ritmo sugerido pelo horário de um atendimento (o de hoje): o profissional, os dias e a hora.</summary>
+    Task<Resultado<RitmoDasSessoes>> RitmoSugeridoAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>Recepcao.Ver. O ritmo pelo atendimento do paciente mais perto de hoje (o de hoje, o último, ou o próximo); nulo sem nenhum.</summary>
+    Task<Resultado<RitmoDasSessoes?>> RitmoDoPacienteAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>Recepcao.Ver. As datas das sessões, com o feriado e o horário ocupado trocados sozinhos. Não grava nada.</summary>
+    Task<Resultado<IReadOnlyList<SessaoSugerida>>> SugerirSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default);
+
+    /// <summary>
+    /// Recepcao.Agendar. Marca, num salvamento só (uma série), as sessões sugeridas que cabem (as mesmas de <see cref="SugerirSessoesAsync"/>);
+    /// com <paramref name="apenas"/>, só os dias que a pessoa deixou marcados. Pelo pacote, no máximo o saldo sem horário.
+    /// </summary>
+    Task<Resultado<SessoesMarcadas>> MarcarSessoesAsync(PedidoDeSessoes pedido, IReadOnlyCollection<DateOnly>? apenas = null, CancellationToken ct = default);
+
     /// <summary>Recepcao.Agendar. Cancela as sessões ainda por acontecer da série (cada uma guarda o motivo). Devolve quantas.</summary>
     Task<Resultado<int>> CancelarSerieAsync(Guid serieId, string? motivo, CancellationToken ct = default);
 
@@ -220,6 +249,13 @@ public interface IConsultasDaAgenda
 
     /// <summary>Os horários livres de um profissional num dia, com a duração do tipo (sem tipo: a da grade).</summary>
     Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// O preço da tabela do particular para um horário ainda não marcado (o resumo do fluxo de agendar mostra antes de marcar): a mesma
+    /// regra da conta do agendamento (TabelaDoParticular.PrecoPara, com a especialidade do profissional e o tipo de atendimento). Nulo:
+    /// sem preço na tabela. O pacote que cobre só aparece depois de marcar.
+    /// </summary>
+    Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default);
 
     /// <summary>Os próximos horários livres (até 5), do mais cedo ao mais tarde.</summary>
     Task<IReadOnlyList<HorarioSugerido>> ProximosHorariosAsync(BuscaDeHorario busca, CancellationToken ct = default);

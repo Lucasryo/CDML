@@ -70,8 +70,20 @@ public sealed class RoteiroDaImportacaoTests(AmbienteDosRobos ambiente) : RoboBa
         await Expect(p.Locator("[data-resultado]")).ToContainTextAsync("1 preço importado");
 
         s.Passo("arquivo que não é CSV: a frase diz o que fazer");
-        await p.SetInputFilesAsync("#imp-arquivo", new FilePayload { Name = "tabela.xlsx", MimeType = "application/octet-stream", Buffer = [1, 2, 3] });
-        await Expect(p.Locator("[data-falha]")).ToContainTextAsync("Salvar como");
+        // Depois de importar, a tela troca o campo do arquivo por um novo (InputFile), que só ouve a escolha depois de o Blazor ligá-lo.
+        // Escolher logo em seguida às vezes caía no campo ainda sem ouvinte e nada acontecia (CI v79, 1024): espera o campo novo
+        // e, se a frase não vier, escolhe de novo (como a pessoa que escolhe outra vez).
+        await Expect(p.Locator("#imp-arquivo")).ToBeAttachedAsync();
+        await s.EsperarAsync();
+        var falha = p.Locator("[data-falha]");
+        for (var tentativa = 0; tentativa < 3 && await falha.CountAsync() == 0; tentativa++)
+        {
+            await p.SetInputFilesAsync("#imp-arquivo", new FilePayload { Name = "tabela.xlsx", MimeType = "application/octet-stream", Buffer = [1, 2, 3] });
+            try { await falha.WaitForAsync(new() { Timeout = 5_000 }); }
+            catch (TimeoutException) { }
+        }
+
+        await Expect(falha).ToContainTextAsync("Salvar como");
         await CapturarAsync(p, largura, "5-erro");
     }, largura);
 

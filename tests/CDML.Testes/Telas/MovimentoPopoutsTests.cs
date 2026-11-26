@@ -244,7 +244,9 @@ public class MovimentoPopoutsTests : ContextoDasTelas
         painel.GetAttribute("role").Should().Be("dialog");
         var itens = m.FindAll("[data-aviso]");
         itens.Should().HaveCount(total).And.OnlyContain(i => i.GetAttribute("data-mov") == "aviso-item");
-        var urgencias = itens.Select(i => i.QuerySelector(".central__ponto")!.ClassName!.Split("--")[^1] switch { "erro" => 0, "atencao" => 1, _ => 2 }).ToList();
+        // A Primeira configuração pendente vem no topo (decisão do Chefe, 26/11/2026); o resto, do mais urgente ao menos.
+        var urgencias = itens.Where(i => !i.TextContent.Contains("Primeira configuração", StringComparison.Ordinal))
+            .Select(i => i.QuerySelector(".central__ponto")!.ClassName!.Split("--")[^1] switch { "erro" => 0, "atencao" => 1, _ => 2 }).ToList();
         urgencias.Should().BeInAscendingOrder("do mais urgente ao menos");
 
         m.FindAll("[data-aviso] a")[0].Click();

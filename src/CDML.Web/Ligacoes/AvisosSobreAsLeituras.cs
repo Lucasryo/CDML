@@ -216,7 +216,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
                 {
                     var faltam = roteiro.Passos.Count(p => p.Situacao == CDML.Aplicacao.Implantacao.SituacaoDoPasso.Falta);
                     if (faltam > 0)
-                        itens.Add(new AvisoDaCentral("configuracao:inicial", "atencao",
+                        itens.Add(new AvisoDaCentral(ChaveDaPrimeiraConfiguracao, "atencao",
                             $"Primeira configuração: {(faltam == 1 ? "falta 1 passo" : $"faltam {faltam} passos")}", $"{proximo.Rotulo}: {proximo.Frase}", "configuracao/inicial", faltam));
                 }
             }
@@ -322,11 +322,15 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
-        // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila).
+        // Do mais urgente ao menos; dentro do mesmo tom, a ordem de quem leu (o motor já ordena a fila). A Primeira configuração
+        // vem no TOPO enquanto houver passo pendente (decisão do Chefe, 26/11/2026): no primeiro uso é o que destrava o resto.
         var ordenados = itens.Where(a => PermissaoDasTelas.PodeAbrir(usuario, a.Href))
-            .Select((a, i) => (a, i)).OrderBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i).Select(x => x.a).ToList();
+            .Select((a, i) => (a, i)).OrderBy(x => x.a.Chave == ChaveDaPrimeiraConfiguracao ? 0 : 1).ThenBy(x => Urgencia(x.a.Tom)).ThenBy(x => x.i)
+            .Select(x => x.a).ToList();
         return new(ordenados, incompleto);
     }
+
+    public const string ChaveDaPrimeiraConfiguracao = "configuracao:inicial";
 
     /// <summary>A aba Lotes de Auditoria e lotes, onde o lote gerado é baixado e a entrega registrada.</summary>
     public const string PortaDosLotes = "faturamento/lotes?aba=lotes";
@@ -338,7 +342,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     public const string PortaDaConfirmacao = "recepcao/agenda";
 
     /// <summary>A recepção do dia, com a mesa da secretária (profissionais e imprevistos).</summary>
-    public const string PortaDaMesa = "recepcao";
+    public const string PortaDaMesa = "recepcao/mesa";
 
     /// <summary>O Caixa do dia, onde o financeiro confere o balcão da recepção.</summary>
     public const string PortaDoBalcao = "caixa";

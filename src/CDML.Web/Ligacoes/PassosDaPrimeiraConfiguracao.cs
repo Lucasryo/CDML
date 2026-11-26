@@ -51,6 +51,28 @@ public static class PassosDaPrimeiraConfiguracao
         return faltam == 0 ? ("Pronta para abrir", "sucesso") : (faltam == 1 ? "Falta 1 passo" : $"Faltam {faltam} passos", "atencao");
     }
 
+    /// <summary>
+    /// "Termine a configuração" (catálogo de fluxos, 26/11/2026): o passo que o cartão do Início sugere. É o primeiro que falta,
+    /// que a pessoa pode abrir e que ela não pulou. Pular só adia. Quando todos os que faltam foram pulados, a volta recomeça do
+    /// primeiro que falta. Nulo quando nada falta ou quando o que falta é de outra pessoa (o Master).
+    /// </summary>
+    public static PassoDaConfiguracao? ProximoDoGuia(RoteiroAvaliado roteiro, IReadOnlySet<string> pulados, Func<string, bool> podeAbrir)
+    {
+        ArgumentNullException.ThrowIfNull(roteiro);
+        ArgumentNullException.ThrowIfNull(pulados);
+        ArgumentNullException.ThrowIfNull(podeAbrir);
+        var dela = roteiro.Passos.Where(p => !p.Pronto && podeAbrir(p.Endereco)).ToList();
+        return dela.FirstOrDefault(p => !pulados.Contains(p.Id)) ?? dela.FirstOrDefault();
+    }
+
+    /// <summary>Quantos passos que faltam a pessoa resolve: o Pular só aparece quando há outro para onde ir.</summary>
+    public static int QueFaltamParaElaResolver(RoteiroAvaliado roteiro, Func<string, bool> podeAbrir)
+    {
+        ArgumentNullException.ThrowIfNull(roteiro);
+        ArgumentNullException.ThrowIfNull(podeAbrir);
+        return roteiro.Passos.Count(p => !p.Pronto && podeAbrir(p.Endereco));
+    }
+
     public static (string Texto, string Tipo) Situacao(PassoDaConfiguracao passo)
     {
         ArgumentNullException.ThrowIfNull(passo);

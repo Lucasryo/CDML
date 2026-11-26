@@ -358,7 +358,9 @@ public class BalcaoNoBancoTests
         await ExtraDoMedicoAsync(a, c.Agendamento, "Curativo simples", 60m);
         var escopo = a.Servico<IServiceProvider>();
         var porta = (IContaDoAtendimento)escopo.GetService(typeof(IContaDoAtendimento))!;
-        (await porta.LancarNaFinalizacaoSemSalvarAsync(c.Agendamento)).Should().Be(60m, "a conta prevista da marcação (350) recebe o curativo (60): uma conta só, que entra em Contas a receber e na régua");
+        // Rodada v79: a conta prevista da marcação (350) recebe o curativo (60), uma conta só; o que fica a receber na saída (a frase do
+        // médico) é o saldo inteiro dela, 410, e não só o acréscimo (nada foi pago antes).
+        (await porta.LancarNaFinalizacaoSemSalvarAsync(c.Agendamento)).Should().Be(410m, "uma conta só: a consulta (350) mais o curativo (60), nada pago antes");
         await ((CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro)escopo.GetService(typeof(CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro))!).SalvarAsync();
 
         var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!;
@@ -377,6 +379,14 @@ public class BalcaoNoBancoTests
 
         var cobranca = (await balcao.CobrancaAsync(c.Agendamento))!;
         cobranca.Formas.Should().OnlyContain(f => f.Disponivel, "nenhuma forma fica fora por falta de cadastro");
+
+        // Conferência do primeiro uso (26/11/2026): marcado antes de existir a configuração, a conta prevista não nasceu na marcação;
+        // na chegada (o cenário já registrou), nasce pelo preço vigente da tabela (R$ 350 da Dra.), com a trilha.
+        var chave = ServicoDoBalcao.ChaveDoAtendimento(c.Agendamento);
+        var prevista = await a.Banco().Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null);
+        prevista.Parcelas.Sum(p => p.Valor).Should().Be(350m);
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "titulo.lancado" && r.EntidadeId == prevista.Id && r.Resumo.Contains("na chegada"))).Should().Be(1);
+        cobranca.EmAberto.Should().Be(350m, "o Cobrar tem valor");
 
         var abrir = await balcao.AbrirCaixaAsync(null, 0m);
         abrir.Sucesso.Should().BeTrue(abrir.Mensagem);

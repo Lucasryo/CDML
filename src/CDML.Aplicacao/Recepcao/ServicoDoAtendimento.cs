@@ -22,10 +22,28 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
     /// <summary>Quantas vezes o salvamento tenta de novo quando outra guia pegou o mesmo número no mesmo instante.</summary>
     private const int Tentativas = 5;
 
+    public Task<Resultado> DesfazerChegadaAsync(Guid agendamentoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
+        {
+            var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+            var registrada = a.ChegouEm?.ToOffset(Agora.Offset);
+            var porQuem = a.ChegadaPorNome;
+            a.DesfazerChegada(Autor, Agora);
+            Auditar("recepcao.chegada-desfeita", nameof(Agendamento), a.Id,
+                $"Chegada desfeita (registrada às {registrada:HH\\:mm}{(porQuem is null ? null : $" por {porQuem}")}); o horário volta a {(a.Situacao == SituacaoDoAgendamento.Confirmado ? "confirmado" : "agendado")}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
     public Task<Resultado> RegistrarChegadaAsync(Guid agendamentoId, ConferenciaDaChegada conferencia, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
         {
             ArgumentNullException.ThrowIfNull(conferencia);
+            // Os padrões do primeiro uso antes de qualquer mudança (a categoria da receita da conta prevista abaixo), salvos logo.
+            if (await CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.GarantirDoBalcaoAsync(Dados, Autor, Agora, Hoje, Trilha, gaveta: false, ct).ConfigureAwait(false))
+            {
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            }
+
             var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
 
             // Tudo o que pode recusar vem antes de qualquer mudança: a chegada, o telefone e a carteirinha entram juntos ou nada entra.
@@ -88,6 +106,14 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             {
                 await BaixarSessaoDoPacoteAsync(a, ct).ConfigureAwait(false);
             }
+
+            // Conferência do primeiro uso (26/11/2026): marcado ANTES de existir preço, a conta prevista não nasceu e o "Cobrar" ficava sem
+            // valor. Na chegada, o particular sem conta (e sem pacote que cubra) ganha a conta prevista pelo preço vigente, com a trilha.
+            if (a.ConvenioId is null && await CDML.Aplicacao.Financeiro.Particular.PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false) is null)
+            {
+                await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "na chegada, pelo preço vigente da tabela").ConfigureAwait(false);
+            }
+
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

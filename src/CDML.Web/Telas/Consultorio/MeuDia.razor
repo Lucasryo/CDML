@@ -21,7 +21,7 @@
 <PageTitle>Meu dia · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Meu dia" Serve="Seus pacientes de hoje. Chamar próximo chama quem é a vez, põe o nome no painel da TV e avisa a recepção; Atender abre o atendimento.">
     @* Dono, 26/11/2026: o médico precisa SÓ de Chamar próximo e Atender; o resto fica no "Mais", sem perder função. *@
-    <Acoes><MenuDaLinha Rotulo="Mais opções do Meu dia" Chave="meu-dia" Acoes="AcoesDoCabecalho()" /></Acoes>
+    <Acoes><MenuDaLinha Rotulo="Mais ações do Meu dia" Texto="Mais" Chave="meu-dia" Acoes="AcoesDoCabecalho()" /></Acoes>
 </CabecalhoDaPagina>
 <ProfissionalEmVistaSeletor Id="md" OnMudou="CarregarAsync" />
 
@@ -100,7 +100,7 @@
                     {
                         <div class="consultorio-heroi__acoes">
                             <Botao Tipo="principal" Icone="sino" OnClick="ChamarProximoAsync" RotuloAoGravar="Chamando…" data-acao="chamar-proximo">Chamar próximo</Botao>
-                            <Botao MotivoVisivel="false" OnClick="() => AtenderDoDiaAsync(n)" RotuloAoGravar="Abrindo…" Desabilitado="@(n.Linha is { } ln && BloqueioDeAtender(ln) is not null)" Dica="@(n.Linha is { } lb ? BloqueioDeAtender(lb) : null)" data-acao="atender-proximo">Atender</Botao>
+                            <Botao MotivoVisivel="false" OnClick="() => AtenderDoDiaAsync(n)" RotuloAoGravar="Abrindo…" Desabilitado="@((n.Linha is { } ln ? BloqueioDeAtender(ln) : BloqueioSemChegada()) is not null)" Dica="@(n.Linha is { } lb ? BloqueioDeAtender(lb) : BloqueioSemChegada())" data-acao="atender-proximo">Atender</Botao>
                         </div>
                     }
                 }
@@ -164,7 +164,8 @@
                     else if (Assina && d.Agendamento.Aberto)
                     {
                         @* Ainda não chegou: o Atender do médico registra a chegada (pago ou não; a cobrança é da recepção, que recebe o aviso). *@
-                        <Botao Compacto="true" OnClick="() => AtenderSemChegadaAsync(d.Agendamento)" RotuloAoGravar="Abrindo…" data-acao="atender-sem-chegada">Atender</Botao>
+                        <Botao Compacto="true" MotivoVisivel="false" OnClick="() => AtenderSemChegadaAsync(d.Agendamento)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioSemChegada() is not null)"
+                               Dica="@BloqueioSemChegada()" data-acao="atender-sem-chegada">Atender</Botao>
                     }
                     @if (AcoesDaLinha(d) is { Count: > 0 } mais) {<MenuDaLinha Rotulo="@($"Mais opções de {d.Agendamento.Paciente}")" Chave="@d.Agendamento.AgendamentoId.ToString()" Acoes="mais" />}
                     </span>
@@ -357,6 +358,15 @@
         !l.DoUsuario ? $"Só {(l.Profissional ?? "o profissional do atendimento")} chama e atende este paciente; você vê."
         : l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? null
         : _fila?.Linhas.FirstOrDefault(x => x.DoUsuario && x.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento && x.AgendamentoId != l.AgendamentoId) is { } emAtendimento
+            ? $"Finalize o atendimento de {emAtendimento.Paciente} antes."
+            : null;
+
+    /// <summary>
+    /// O mesmo B22 para quem ainda não chegou (QA de Design, 26/11/2026: o Atender de quem não chegou ficava aceso com outro paciente
+    /// em atendimento, e o de quem chegou, apagado). Nulo quando pode.
+    /// </summary>
+    private string? BloqueioSemChegada() =>
+        _fila?.Linhas.FirstOrDefault(x => x.DoUsuario && x.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento) is { } emAtendimento
             ? $"Finalize o atendimento de {emAtendimento.Paciente} antes."
             : null;
 

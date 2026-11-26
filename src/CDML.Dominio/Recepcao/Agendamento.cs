@@ -381,6 +381,45 @@ public sealed class Agendamento
         ChegadaPorNome = autor.Nome;
     }
 
+    /// <summary>Por quanto tempo a chegada registrada por engano ainda se desfaz (fluxo da chegada, onda 1, dono 26/11/2026).</summary>
+    public const int MinutosParaDesfazerAChegada = 5;
+
+    /// <summary>
+    /// Desfaz a chegada registrada por engano: só de quem está como "Chegou", ainda não chamado, até
+    /// <see cref="MinutosParaDesfazerAChegada"/> minutos depois da chegada. Volta ao que era antes (Confirmado, se tinha confirmado;
+    /// senão, Agendado). O recebimento, se houve, não se desfaz aqui (o estorno é do balcão, com motivo); a chegada sem horário,
+    /// que nasce na chegada, não volta: cancela-se com o motivo. Quem chama registra na trilha quem desfez e quando.
+    /// </summary>
+    public void DesfazerChegada(Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (Situacao != SituacaoDoAgendamento.Chegou)
+        {
+            throw new RegraVioladaException(Situacao is SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido
+                ? "O atendimento já começou: a chegada fica."
+                : "Só se desfaz a chegada de quem está como chegou.", "situacao");
+        }
+
+        if (SemHorario)
+        {
+            throw new RegraVioladaException("A chegada sem horário não se desfaz: cancele o atendimento, com o motivo.", "situacao");
+        }
+
+        if (Chamadas > 0 || ChamadoEm is not null)
+        {
+            throw new RegraVioladaException("O paciente já foi chamado: a chegada fica.", "situacao");
+        }
+
+        if (ChegouEm is not { } chegou || agora - chegou > TimeSpan.FromMinutes(MinutosParaDesfazerAChegada))
+        {
+            throw new RegraVioladaException($"Passaram {MinutosParaDesfazerAChegada} minutos: a chegada fica. Se foi engano, peça ajuda ao gerente.", "prazo");
+        }
+
+        Situacao = ConfirmadoEm is null ? SituacaoDoAgendamento.Agendado : SituacaoDoAgendamento.Confirmado;
+        ChegouEm = null;
+        ChegadaPorNome = null;
+    }
+
     /// <summary>Recusa (sem mudar nada) a chegada que não pode ser registrada: quem chama confere antes de gravar o resto.</summary>
     public void ConferirChegada(DateOnly hoje)
     {

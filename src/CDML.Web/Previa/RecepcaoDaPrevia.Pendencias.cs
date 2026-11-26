@@ -37,10 +37,10 @@ public sealed partial class RecepcaoDaPrevia
         var joana = autor;
         var caioUsuario = new Autor(null, "Dr. Caio Bittencourt");
 
-        // O cadastro do prazo de retorno: a consulta dá retorno em 30 dias; pela Convênio Fictício E, 20; a Vitalis não dá retorno.
+        // O cadastro do prazo de retorno: a consulta dá retorno em 30 dias; pela Convênio Fictício E, 20; a Convênio Fictício G não dá retorno.
         d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, null, 30, joana, agora.AddDays(-60)));
         d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, convenios["Convênio Fictício E"], 20, joana, agora.AddDays(-60)));
-        d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, convenios["Vitalis"], 0, joana, agora.AddDays(-60)));
+        d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, convenios["Convênio Fictício G"], 0, joana, agora.AddDays(-60)));
         d.Por(PrazoDeRetorno.Definir(tipos["Sessão de psicologia"].Id, null, 15, joana, agora.AddDays(-60)));
 
         // Recados.
@@ -54,7 +54,7 @@ public sealed partial class RecepcaoDaPrevia
             DestinoDoRecado.Profissional, caio.Id, UrgenciaDoRecado.Normal, Em(hoje.AddDays(1), 18, 0)), Em(hoje, 7, 45));
         Recado(new DadosDoRecado(null, "Laboratório Fictício Análises", "(00) 3333-0001", "Confirmar recebimento dos tubos de coleta", null, false, DestinoDoRecado.Recepcao,
             null, UrgenciaDoRecado.Normal, Em(hoje, 17, 0)), Em(hoje, 7, 50));
-        Recado(new DadosDoRecado(Pessoa("Tiago Leal Pires"), null, null, "Guia do exame negada pelo convênio", "A Vitalis disse que falta a senha. Quer saber o que fazer.",
+        Recado(new DadosDoRecado(Pessoa("Tiago Leal Pires"), null, null, "Guia do exame negada pelo convênio", "A Convênio Fictício G disse que falta a senha. Quer saber o que fazer.",
             false, DestinoDoRecado.Faturamento, null, UrgenciaDoRecado.Normal, Em(hoje.AddDays(1), 18, 0)), Em(hoje, 7, 55));
         Recado(new DadosDoRecado(null, "Fornecedor Exemplo de Materiais", "(00) 3333-0002", "Boleto de outubro em aberto", "Pede retorno do financeiro sobre o pagamento.",
             false, DestinoDoRecado.Financeiro, null, UrgenciaDoRecado.Normal, Em(hoje.AddDays(-1), 18, 0)), Em(hoje.AddDays(-2), 15, 10));

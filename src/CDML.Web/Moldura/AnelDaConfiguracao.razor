@@ -1,0 +1,66 @@
+@using CDML.Aplicacao.Implantacao
+@implements IDisposable
+@inject IServiceProvider Servicos
+@inject NavigationManager Nav
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<AnelDaConfiguracao> Log
+@* O anel de "Termine a configuração" no pé do trilho (catálogo de fluxos, onda 1): quantos passos da primeira configuração estão
+   prontos, de qualquer tela, levando à lista inteira (Configuração › Primeira configuração). A mesma avaliação do cartão do
+   Início. Relido a cada troca de tela enquanto falta algo (o passo feito numa tela aparece no anel ao sair dela); some quando a
+   clínica está pronta e não é lido de novo. Abaixo de 1024 o trilho sai, e o cartão do Início continua. *@
+
+@if (_roteiro is { ProntoParaAbrir: false } r)
+{
+    <a class="trilho__guia" href="configuracao/inicial" data-anel-da-configuracao aria-current="@(_naLista ? "page" : null)"
+       aria-label="@($"Termine a configuração: {r.Prontos} de {r.Passos.Count} prontos")" title="Termine a configuração">
+        <AnelDeProgresso Feitos="r.Prontos" Total="r.Passos.Count" Pequeno="true" />
+        <span class="trilho__guia-conta" aria-hidden="true">@r.Prontos de @r.Passos.Count</span>
+    </a>
+}
+
+@code {
+    private RoteiroAvaliado? _roteiro;
+    private bool _naLista;
+    private bool _pronta;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += Mudou;
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        _naLista = Nav.ToBaseRelativePath(Nav.Uri).StartsWith("configuracao/inicial", StringComparison.Ordinal);
+        if (_pronta || !PermissaoDasTelas.PodeAbrir(Usuario, "configuracao/inicial")) return;
+        try
+        {
+            // Lido no próprio escopo (como o sino): a cada troca de tela o anel relê junto com a página que abre, e o mesmo DbContext
+            // em duas leituras ao mesmo tempo derrubava a página nova (robô do Termine a configuração, v80).
+            if (Servicos.GetService(typeof(CDML.Web.Entrada.Sessao.EscopoDeOperacao)) is CDML.Web.Entrada.Sessao.EscopoDeOperacao operacao)
+            {
+                await using var escopo = operacao.Abrir();
+                if (escopo.ServiceProvider.GetService(typeof(IPrimeiraConfiguracao)) is not IPrimeiraConfiguracao proprio) return;
+                _roteiro = await proprio.AvaliarAsync();
+            }
+            else if (Servicos.GetService(typeof(IPrimeiraConfiguracao)) is IPrimeiraConfiguracao servico)
+            {
+                _roteiro = await servico.AvaliarAsync();
+            }
+            else return;
+            _pronta = _roteiro.ProntoParaAbrir;
+        }
+#pragma warning disable CA1031 // o anel é dica: leitura que falha só some do trilho
+        catch (Exception e)
+        {
+            Log.LogWarning(e, "Trilho: o anel da primeira configuração não foi lido.");
+            _roteiro = null;
+        }
+#pragma warning restore CA1031
+    }
+
+    private void Mudou(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(async () => { await LerAsync(); StateHasChanged(); });
+
+    public void Dispose() => Nav.LocationChanged -= Mudou;
+}
