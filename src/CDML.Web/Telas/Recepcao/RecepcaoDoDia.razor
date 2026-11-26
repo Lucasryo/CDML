@@ -766,7 +766,9 @@
         {
             <Aviso Tipo="atencao" data-cobrar-no-dia>
                 <span class="pilha g-8">
-                    <strong>Cobrar @Formato.Dinheiro(naClinica.Sum(a => a.ValorAReceber ?? 0m)): @Formato.Quantos(naClinica.Count, "paciente chegou", "pacientes chegaram") sem pagar</strong>
+                    @* Conferência na tela (26/11/2026): sem valor na conta (atendimento sem preço), a soma dava "Cobrar R$ 0,00". O valor só
+                       aparece quando é conhecido; quem está sem valor é contado à parte. *@
+                    <strong>@TituloDoCobrar(naClinica)</strong>
                     <span class="linha linha--quebra g-8">
                         @foreach (var a in naClinica.Take(4))
                         {
@@ -786,6 +788,16 @@
             </Aviso>
         }
     };
+
+    /// <summary>"Cobrar R$ X: N pacientes chegaram sem pagar", com o valor só quando há valor na conta; os sem valor vêm contados à parte.</summary>
+    private static string TituloDoCobrar(IReadOnlyList<AgendamentoNaTela> naClinica)
+    {
+        var comValor = naClinica.Where(a => a.ValorAReceber is > 0m).ToList();
+        var chegaram = $"{Formato.Quantos(naClinica.Count, "paciente chegou", "pacientes chegaram")} sem pagar";
+        if (comValor.Count == 0) return $"{chegaram}: confira o valor ao receber";
+        var semValor = naClinica.Count - comValor.Count;
+        return $"Cobrar {Formato.Dinheiro(comValor.Sum(a => a.ValorAReceber!.Value))}: {chegaram}" + (semValor > 0 ? $" ({semValor} sem valor na conta)" : string.Empty);
+    }
 
     private bool ReceberNaLinha(AgendamentoNaTela a) => a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao)
         && (a.Aberto ? Usuario.Pode(P.RegistrarChegada) : a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido);
