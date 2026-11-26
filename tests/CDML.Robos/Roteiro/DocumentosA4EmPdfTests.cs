@@ -162,9 +162,9 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             await PeloMenuAsync(s, "/consultorio");
             // Como no robô das evoluções: chama quem chegou; senão atende quem ainda não chegou (o Atender registra a chegada).
             var atender = p.Locator("main [data-acao=atender]:not([disabled])");
-            if (await atender.CountAsync() == 0 && await p.Locator("main [data-acao=chamar]:not([disabled])").CountAsync() > 0)
+            if (await atender.CountAsync() == 0 && await p.Locator("main [data-acao=chamar-proximo]:not([disabled])").CountAsync() > 0)
             {
-                await p.Locator("main [data-acao=chamar]:not([disabled])").First.ClickAsync();
+                await p.Locator("main [data-acao=chamar-proximo]:not([disabled])").First.ClickAsync();
                 await s.EsperarAsync();
             }
 
@@ -200,10 +200,8 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             // As evoluções do paciente ficam no "Mais" da linha do Meu dia (dono, 26/11/2026: só Chamar próximo e Atender à vista).
             var maisDaLinha = p.Locator("main tbody [data-menu-da-linha]").First;
             if (await maisDaLinha.CountAsync() == 0) { _falhas.Add("várias evoluções: sem o Mais da linha no Meu dia"); return; }
-            await maisDaLinha.ClickAsync();
-            var doPaciente = p.Locator("[data-item-do-menu=evolucoes-do-paciente]").First;
-            if (await doPaciente.CountAsync() == 0) { _falhas.Add("várias evoluções: sem Evoluções do paciente no Mais da linha"); return; }
-            await doPaciente.ClickAsync();
+            // CI v78: o item só existe com o menu aberto; contar logo depois do clique dava zero. Espera o menu abrir.
+            if (!await MaisDaTela.EscolherAsync(p, maisDaLinha, "evolucoes-do-paciente")) { _falhas.Add("várias evoluções: sem Evoluções do paciente no Mais da linha"); return; }
             await Expect(p.Locator("main [data-escolha-evolucoes]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             var imprimir = p.Locator("main [data-acao=imprimir-evolucoes]:not([disabled])");
             await imprimir.ClickAsync();

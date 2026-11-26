@@ -228,7 +228,8 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 
             var linha = p.Locator("tr[data-situacao]").Filter(new() { HasText = nome }).First;
             s.Passo($"Chamar {nome}");
-            await linha.Locator("[data-acao=chamar]").ClickAsync();
+            // Dono, 26/11/2026: chamar um paciente fora da vez fica no "…" da linha do Meu dia.
+            Assert.True(await MaisDaTela.EscolherAsync(p, linha.Locator("[data-menu-da-linha]"), "chamar", "chamar-sem-chegada"), $"o … da linha de {nome} tem Chamar");
             await s.EsperarAsync();
             s.Passo("Atender");
             await p.Locator("tr[data-situacao]").Filter(new() { HasText = nome }).First.Locator("[data-acao=atender]").ClickAsync();

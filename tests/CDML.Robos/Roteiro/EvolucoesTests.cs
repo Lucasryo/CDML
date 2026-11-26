@@ -83,9 +83,9 @@ public sealed class EvolucoesTests(AmbienteDosRobos ambiente) : RoboBase(ambient
             await s.EsperarAsync();
             await PeloMenuAsync("Consultório > Meu dia");
             var atender = p.Locator("main [data-acao=atender]:not([disabled])");
-            if (await atender.CountAsync() == 0 && await p.Locator("main [data-acao=chamar]:not([disabled])").CountAsync() > 0)
+            if (await atender.CountAsync() == 0 && await p.Locator("main [data-acao=chamar-proximo]:not([disabled])").CountAsync() > 0)
             {
-                await p.Locator("main [data-acao=chamar]:not([disabled])").First.ClickAsync();
+                await p.Locator("main [data-acao=chamar-proximo]:not([disabled])").First.ClickAsync();
                 await s.EsperarAsync();
             }
 
@@ -121,8 +121,7 @@ public sealed class EvolucoesTests(AmbienteDosRobos ambiente) : RoboBase(ambient
             s.Passo("Imprimir várias pelo Meu dia");
             await PeloMenuAsync("Consultório > Meu dia");
             // Dono, 26/11/2026: no Meu dia só Chamar próximo e Atender ficam à vista; as evoluções estão no "Mais" da linha.
-            await p.Locator("main tbody [data-menu-da-linha]").First.ClickAsync();
-            await p.Locator("[data-item-do-menu=evolucoes-do-paciente]").First.ClickAsync();
+            Assert.True(await MaisDaTela.EscolherAsync(p, p.Locator("main tbody [data-menu-da-linha]").First, "evolucoes-do-paciente"), "o … da linha tem as evoluções");
             await Expect(p.Locator("main [data-escolha-evolucoes]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await p.Locator("main [data-escolha-evolucoes] [role=radio]", new() { HasText = "Escolher" }).ClickAsync();
             var caixas = p.Locator("main [data-escolher]");
@@ -139,8 +138,7 @@ public sealed class EvolucoesTests(AmbienteDosRobos ambiente) : RoboBase(ambient
 
             s.Passo("Meus modelos: um modelo da evolução compartilhado");
             await PeloMenuAsync("Consultório > Meu dia");
-            await p.Locator("[data-menu-da-linha=meu-dia]").ClickAsync();
-            await p.Locator("[data-item-do-menu=meus-modelos]").ClickAsync();
+            Assert.True(await MaisDaTela.DoMeuDiaAsync(p, "meus-modelos"), "o … do Meu dia tem Meus modelos");
             await s.EsperarAsync();
             await p.Locator("main [role=tab]", new() { HasText = "Textos prontos" }).First.ClickAsync();
             await p.Locator("main [data-acao=novo-texto]").ClickAsync();

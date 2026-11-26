@@ -44,10 +44,10 @@ public sealed class VozECalculadorasTests(AmbienteDosRobos ambiente) : RoboBase(
                 await s.EsperarAsync();
                 await Menu.IrAsync(s, "Consultório", "Meu dia");
                 var abrir = p.Locator("main [data-acao=continuar], main [data-acao=atender]:not([disabled])");
-                if (await abrir.CountAsync() == 0 && await p.Locator("main [data-acao=chamar]:not([disabled])").CountAsync() > 0)
+                if (await abrir.CountAsync() == 0 && await p.Locator("main [data-acao=chamar-proximo]:not([disabled])").CountAsync() > 0)
                 {
                     // Outros robôs já atenderam quem esperava: o médico chama o próximo (Chamar registra a chegada).
-                    await p.Locator("main [data-acao=chamar]:not([disabled])").First.ClickAsync();
+                    await p.Locator("main [data-acao=chamar-proximo]:not([disabled])").First.ClickAsync();
                     await s.EsperarAsync();
                 }
                 if (await abrir.CountAsync() == 0) abrir = p.Locator("main [data-acao=atender-sem-chegada]:not([disabled])");
