@@ -1,4 +1,5 @@
 @page "/recepcao"
+@page "/recepcao/mesa"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
 @implements IAsyncDisposable
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
@@ -16,21 +17,19 @@
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 @inject IPacotesNaTela Pacotes
-@* A recepção do dia (a tela inicial da recepção), no esqueleto da v6: título com o "?", os números do dia, o que importa
-   AGORA (próximos a chegar, quem espera há mais tempo, o que pede ação), abas com contagem, a fila como LISTA com a barra de
-   passos na linha (sem kanban) e, ao lado, o painel do paciente escolhido com a ação principal no pé. A espera e o atraso
-   andam sozinhos (a tela relê a cada minuto e recalcula a cada 30 s, sem recarregar). Na aba "Na clínica" a ordem é a
-   SUGERIDA pela regra da prioridade legal (RegrasDaFila); "Chamar" leva o primeiro nome e a sala ao painel da TV.
-   Nenhum valor aparece aqui (decisão do dono). A tela só desenha: situação, prioridade, ordem, espera e atraso vêm do motor.
-   A MESA DA SECRETÁRIA (docs/decisoes/recepcao-mesa-da-secretaria.md): os profissionais do dia (chegada, pausa, atraso,
-   ocupação, quem espera por cada um) e a linha do tempo são abas ao lado das etapas da fila; o imprevisto do profissional
-   abre no painel com as ações em lote. O que pede ação vira faixa aqui (uma linha) e aviso no sino.
-   LAYOUT FIXO (docs/decisoes/listas-e-paginacao.md, "Recepção do dia"): a janela não rola. O dia fica ao lado do título; os
-   números numa linha só, e dois deles abrem o "agora" em pop-out (Agendados: os próximos a chegar; Aguardando: quem espera
-   há mais tempo); "Pede ação" é um pop-out à direita dos números; a fila pagina em 10 com o painel ao lado. *@
+@* A RECEPÇÃO DO DIA SIMPLES (dono, 26/11/2026: "SOMENTE dos botões Receber, Chegou e Faltou e tudo num único lugar"):
+   UMA lista do dia, por horário, com todos os pacientes; em cada linha três lugares, Pagamento · Chegada · Falta. A ação já
+   feita vira o estado no mesmo lugar ("Chegou 09:12", "Pago · PIX", "Faltou"); a próxima fica em destaque (botão cheio). Quem
+   já terminou ocupa uma linha só; a marca "Agora" separa quem ainda vai chegar. Atraso, prioridade e "a receber" em selo
+   discreto. Busca por paciente e profissional, nada mais. Clicar na linha abre o detalhe (pop-out grande) com o resto das
+   ações (chamar, iniciar, atendido, declaração, remarcar, cancelar, prioridade, saída, ficha): nenhuma função saiu.
+   A MESA DO DIA (/recepcao/mesa, no "Mais" da Recepção): os profissionais do dia, a linha do tempo, os retornos a marcar e os
+   avisos da mesa, que antes eram abas e faixas aqui (docs/decisoes/recepcao-simples.md). Um componente, duas rotas: as duas
+   vistas dividem a leitura do dia e o pop-out do imprevisto. Nenhum valor aparece aqui além do "a receber" (decisão do dono).
+   A tela só desenha: situação, prioridade, ordem, espera e atraso vêm do motor. *@
 
-<PageTitle>Recepção · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Recepção" Serve="A mesa do dia: como está cada profissional (chegou, atrasou, avisou, em pausa) e quem espera por ele; o imprevisto do profissional com os pacientes afetados; a fila (quem está marcado, quem chegou e espera na ordem sugerida pela prioridade legal, quem está em atendimento e quem já foi); e a linha do tempo com os horários livres para encaixe.">
+<PageTitle>@(EhMesa ? "Mesa do dia" : "Recepção") · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="@(EhMesa ? "Mesa do dia" : "Recepção")" Serve="@(EhMesa ? "Como está cada profissional hoje (chegou, atrasou, avisou, em pausa), o imprevisto com os pacientes afetados, a linha do tempo com os horários livres e os retornos a marcar." : "Todos os pacientes do dia, pelo horário: receber, registrar a chegada e a falta. Clique no paciente para o resto (chamar, declaração, remarcar, cancelar).")">
     <Navegacao>
         <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => IrParaDiaAsync(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
         @* D045 (dossiê, 20/11): só o dia. A hora parada ("agora são · 22:06" que não andava) mentia, e o texto do leitor de tela
@@ -40,18 +39,21 @@
         @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
     </Navegacao>
     <Acoes>
-        <Botao Tipo="texto" Icone="pessoa" Href="recepcao/pacientes" data-acao="pacientes">Buscar paciente</Botao>
-        @if (Usuario.Pode(P.RegistrarChegada)) {<Botao Icone="mais" OnClick="AbrirSemHorarioAsync" data-acao="sem-horario">Chegou sem horário</Botao>}
-        @if (Usuario.Pode(P.Agendar)) {<Botao Icone="calendario" Href="@($"recepcao/agenda?acao=encaixe&dia={_dia:yyyy-MM-dd}")" data-acao="encaixe">Encaixar paciente</Botao>}
+        @if (!EhMesa && Usuario.Pode(P.RegistrarChegada)) {<Botao Icone="mais" OnClick="AbrirSemHorarioAsync" data-acao="sem-horario">Chegou sem horário</Botao>}
+        @if (!EhMesa && Usuario.Pode(P.Agendar)) {<Botao Icone="calendario" Href="@($"recepcao/agenda?acao=encaixe&dia={_dia:yyyy-MM-dd}")" data-acao="encaixe">Encaixar paciente</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
-<ChamadaDosPedidosDoPortal />
 
+@if (EhMesa)
+{
+    @MesaDoDia()
+}
+else
+{
 @switch (_leitura.Estado)
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando a fila do dia…</p>
-        <FaixaDeIndicadores Rotulo="Números do dia">@foreach (var r in new[] { "Agendados hoje", "Chegaram", "Aguardando", "Faltas" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
@@ -69,120 +71,44 @@
         }
         if (fila.Itens.Count == 0)
         {
-            @AlertasDaMesa()
-            @ProfissionaisDaMesa()
             <EstadoVazio Titulo="@(_dia == Relogio.Hoje ? "Ninguém marcado para hoje" : "Ninguém marcado neste dia")" Texto="Os pacientes aparecem aqui assim que são agendados para o dia. Use a agenda para marcar ou encaixar.">
                 <Acoes><Botao Href="recepcao/agenda">Abrir a agenda</Botao></Acoes>
             </EstadoVazio>
             break;
         }
         var ordem = Ordem(fila);
-        var longas = fila.Itens.Count(a => RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera));
         var hoje = _dia == Relogio.Hoje;
-        <div class="linha-de-numeros" data-numeros-da-recepcao>
-            <FaixaDeIndicadores Rotulo="Números do dia" Compacta="true">
-                @if (hoje)
-                {
-                    <Indicador Rotulo="Agendados hoje" Indice="0" Apoio="@Formato.Quantos(n.AChegar, "a chegar", "a chegar")" data-numero="agendados"
-                               Detalhe="Proximos(fila, agora)" Aberto="@(_numeroAberto == "proximos")" AoAlternar="@(() => AlternarNumero("proximos"))" RotuloDoDetalhe="Próximos a chegar" Chave="proximos"><span data-conta>@n.Agendados</span></Indicador>
-                }
-                else
-                {
-                    <Indicador Rotulo="Agendados no dia" Indice="0" Apoio="@Formato.Quantos(n.AChegar, "a chegar", "a chegar")" data-numero="agendados"><span data-conta>@n.Agendados</span></Indicador>
-                }
-                <Indicador Rotulo="Chegaram" Indice="1" Apoio="@($"{n.EmAtendimento} em atendimento · {n.Atendidos} atendidos")" data-numero="chegaram"><span data-conta>@n.Chegaram</span></Indicador>
-                @if (hoje)
-                {
-                    <Indicador Rotulo="Aguardando" Indice="2" Apoio="@(longas > 0 ? $"{Formato.Quantos(longas, "espera", "esperam")} há mais de {fila.LimiteDeEspera} min" : "chegaram e ainda não entraram")" data-numero="aguardando"
-                               Detalhe="Esperando(fila, agora)" Aberto="@(_numeroAberto == "esperando")" AoAlternar="@(() => AlternarNumero("esperando"))" RotuloDoDetalhe="Esperando há mais tempo" Chave="esperando"><span class="@(n.Aguardando > 0 ? "cor-atencao" : null)" data-conta>@n.Aguardando</span></Indicador>
-                }
-                else
-                {
-                    <Indicador Rotulo="Aguardando" Indice="2" Apoio="chegaram e ainda não entraram" data-numero="aguardando"><span class="@(n.Aguardando > 0 ? "cor-atencao" : null)" data-conta>@n.Aguardando</span></Indicador>
-                }
-                <Indicador Rotulo="Faltas" Indice="3" Apoio="@Formato.Quantos(n.Cancelados, "cancelado", "cancelados")" data-numero="faltas"><span class="@(n.Faltas > 0 ? "cor-erro" : null)" data-conta>@n.Faltas</span></Indicador>
-            </FaixaDeIndicadores>
+        var itens = fila.Itens.ToList();
+        var agoraId = hoje ? PrimeiroDepoisDeAgora(itens, agora) : null;
+        <div class="recepcao-resumo" data-numeros-da-recepcao>
+            <p class="recepcao-resumo__numeros">
+                <span data-numero="agendados"><strong class="num" data-conta>@n.Agendados</strong> no dia</span>
+                <span data-numero="chegaram"><strong class="num" data-conta>@n.Chegaram</strong> @(n.Chegaram == 1 ? "chegou" : "chegaram")</span>
+                <span data-numero="faltas"><strong class="num @(n.Faltas > 0 ? "cor-erro" : null)" data-conta>@n.Faltas</strong> @(n.Faltas == 1 ? "faltou" : "faltaram")</span>
+                <span data-numero="a-receber"><strong class="num" data-conta>@AReceberNoDia(fila)</strong> a receber</span>
+            </p>
             @if (hoje) {<div class="linha-de-numeros__mais">@PedeAcao(fila, agora)<AniversariantesDoDia /></div>}
-            @if (hoje) {<EsperaDoDiaNaRecepcao Versao="_versaoDaLeitura" />}
             @* Dono, 26/11/2026: quem o médico (ou a recepção) chamou nos últimos minutos, com o "A receber" para cobrar. *@
             @if (hoje) {<ChamadasAgoraNaRecepcao Versao="_versaoDaLeitura" />}
         </div>
-        @AlertasDaMesa()
-        @if (hoje) {@ACobrarNoDia(fila)}
-        <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapas da fila e a mesa do dia" />
-        @* Os retornos a marcar viraram aba (UX, item 4): a fila sobe para cima da dobra em 1024. *@
-        if (_aba == "retornos")
-        {
-            <div class="area-fixa" data-area="retornos"><RetornosAMarcar /></div>
-            break;
-        }
-        if (_aba == "profissionais")
-        {
-            <div class="area-fixa" data-area="profissionais">@ProfissionaisDaMesa()</div>
-            break;
-        }
         @BarraDaFila(fila)
-        if (_aba == "linha")
-        {
-            <div class="area-fixa" data-area="linha">
-                @if (_mesa.Dado is { } mesaDaLinha) {<LinhaDoTempoDoDia Linha="mesaDaLinha.Linha" Data="_dia" OnEscolher="EscolherNaLinhaAsync" />}
-                else {<FalhaAoCarregar Titulo="Falha ao carregar a linha do tempo" Texto="A fila continua valendo. Tente de novo." OnTentarDeNovo="CarregarMesaAsync" Quando="_mesa.FalhouEm" />}
-            </div>
-            break;
-        }
-        var itens = DaAba(fila.Itens, ordem);
-        if (itens.Count == 0)
-        {
-            <EstadoVazio Titulo="Ninguém nesta etapa" Texto="@($"Há {Formato.Quantos(fila.Itens.Count, "paciente", "pacientes")} na fila de hoje.")">
-                <Acoes><Botao OnClick="@(() => TrocarAba("todos"))">Ver todos</Botao></Acoes>
-            </EstadoVazio>
-            break;
-        }
-        <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Contexto="_dia" Legenda="@(_aba == "na-clinica" ? "Quem está na clínica, na ordem sugerida de atendimento" : "A fila do dia, pelo horário")" AtributosDaLinha="AtributosDa"
-                       RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente"
-                       DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" Resolvido="_resolvido">
-            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col" class="col-profissional">Profissional</th><th scope="col" class="col-etapa">Etapa</th><th scope="col">Situação</th><th scope="col" class="acao-na-linha"><span class="so-leitor">Próxima ação</span></th></Cabecalho>
+        <div class="recepcao-lista" data-recepcao-lista>
+        <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Contexto="_dia" Legenda="Os pacientes do dia, pelo horário" AtributosDaLinha="a => AtributosDa(a, agoraId)"
+                       RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente" TamanhoDaPagina="DiaInteiro"
+                       DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync">
+            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col" class="col-profissional">Profissional</th><th scope="col" class="slot-recepcao">Pagamento</th><th scope="col" class="slot-recepcao">Chegada</th><th scope="col" class="slot-recepcao">Falta</th></Cabecalho>
             <Linha Context="a">
-                <td class="num col-hora" data-horario>@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
+                <td class="num col-hora" data-horario>@if (a.AgendamentoId == agoraId) {<span class="marca-agora" data-marca-agora>Agora</span>}@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
                 <td class="col-folga">
-                    <Celula Sub="@RotulosDaRecepcao.Pagador(a)"><span class="forte" data-paciente>@a.Paciente</span></Celula>
+                    <span class="recepcao-paciente"><span class="forte" data-paciente>@a.Paciente</span>@SelosDaLinha(a, fila, agora)</span>
+                    <span class="t-12 suave recepcao-paciente__apoio">@RotulosDaRecepcao.Tipo(a.Tipo) · @RotulosDaRecepcao.Pagador(a)</span>
                 </td>
-                <td class="col-profissional"><Celula Sub="@RotulosDaRecepcao.Tipo(a.Tipo)">@a.Profissional</Celula>@if (DoProfissional(a) is { } doProf) {<span class="t-12 cor-atencao" data-selo-do-profissional>@doProf</span>}</td>
-                <td class="col-etapa" data-etapa="@a.Passos"><span class="etapa-na-linha"><Passos Feitos="a.Passos" />
-                    <span class="t-12 @(RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera) ? "cor-atencao" : "suave")" data-etapa-texto>@RotulosDaRecepcao.Etapa(a, agora)</span></span></td>
-                <td class="situacao-na-fila">
-                    @if (RotulosDaRecepcao.Prioridade(a) is { } prioridade) {<Selo Texto="@prioridade" Tipo="info" data-selo-prioridade />}
-                    @if (RotulosDaRecepcao.Atraso(a, agora, fila.ToleranciaDeAtraso) is { } atraso) {<Selo Texto="@atraso" Tipo="atencao" data-atrasado />}
-                    else if (RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera)) {<Selo Texto="Espera longa" Tipo="atencao" data-espera-longa />}
-                    else {<Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" />}
-                    @* Pagou ou não, na mesma célula (sem coluna a mais: a fila cabe com o painel ao lado em 1366 e 1024). *@
-                    @if (RotulosDaRecepcao.Pagamento(a) is { } pg) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
-                </td>
-                @* A próxima ação, 1 clique, sem abrir a janela (UX CDML, #49). A chegada pede a conferência dos dados: abre o detalhe. *@
-                <td class="acao-na-linha" @onclick:stopPropagation="true">
-                    @* Rodada v13: quem está a receber tem UMA ação, "Receber" (antes da chegada, abre a conferência com o recebimento
-                       embaixo; depois, o recebimento). O pagamento vem antes de chamar. *@
-                    @if (ReceberExtra(a))
-                    {
-                        @* Rodada v13: o que o médico acrescentou se recebe na saída. *@
-                        <Botao Tipo="texto" Compacto="true" OnClick="() => SelecionarAsync(a)" RotuloAcessivel="@($"Receber o extra de {a.Paciente}")" data-acao-rapida="receber-extra">Receber extra</Botao>
-                    }
-                    else if (ReceberNaLinha(a))
-                    {
-                        <Botao Tipo="texto" Compacto="true" OnClick="() => ReceberDaLinhaAsync(a)" RotuloAcessivel="@($"Receber de {a.Paciente}")" data-acao-rapida="receber">@(a.ValorAReceber is { } vr ? $"Receber {Formato.Dinheiro(vr)}" : "Receber")</Botao>
-                    }
-                    else if (Acoes(a).FirstOrDefault(x => x.Tipo == "principal") is { } proxima)
-                    {
-                        @if (proxima.Chave == "chegada")
-                        {
-                            <Botao Tipo="texto" Compacto="true" OnClick="() => SelecionarAsync(a)" RotuloAcessivel="@($"Registrar a chegada de {a.Paciente}")" data-acao-rapida="chegada">Chegou</Botao>
-                        }
-                        else
-                        {
-                            <Botao Tipo="texto" Compacto="true" OnClick="proxima.Fazer" Href="@proxima.Href" RotuloAoGravar="@proxima.Gravando" RotuloAcessivel="@($"{proxima.Rotulo}: {a.Paciente}")" data-acao-rapida="@proxima.Chave">@proxima.Rotulo</Botao>
-                        }
-                    }
-                </td>
+                <td class="col-profissional"><span class="t-12">@a.Profissional</span>@if (DoProfissional(a) is { } doProf) {<span class="t-12 cor-atencao recepcao-paciente__apoio" data-selo-do-profissional>@doProf</span>}</td>
+                @* Os três lugares (dono, 26/11): o botão até a ação ser feita; depois, o estado. Um clique, sem abrir o detalhe (a chegada
+                   abre a conferência dos dados, como antes). *@
+                <td class="slot-recepcao" data-slot="pagamento" @onclick:stopPropagation="true">@LugarDoPagamento(a)</td>
+                <td class="slot-recepcao" data-slot="chegada" @onclick:stopPropagation="true">@LugarDaChegada(a, agora)</td>
+                <td class="slot-recepcao" data-slot="falta" @onclick:stopPropagation="true">@LugarDaFalta(a)</td>
             </Linha>
             <ApoioDoDetalhe Context="a"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="suave t-12">@(a.SemHorario ? "Sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) com @a.Profissional</span></ApoioDoDetalhe>
             <MiniaturaDoDetalhe Context="a">@TitulosDoPopout.Iniciais(a.Paciente)</MiniaturaDoDetalhe>
@@ -295,7 +221,9 @@
                 </div>
             </Detalhe>
         </TabelaExtrato>
+        </div>
         break;
+}
 }
 
 <Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar" Tipo="modal modal--dialogo" Titulo="Cancelar o horário?"
@@ -452,9 +380,11 @@
     private readonly Leitura<FilaDoDia> _leitura = new();
     private readonly CancellationTokenSource _fim = new();
     private DateOnly _dia;
-    private string _aba = "a-chegar";
-    /// <summary>A pessoa escolheu a aba (ou veio um paciente pelo endereço): a tela não troca mais sozinha.</summary>
-    private bool _abaDaPessoa, _abaDecidida;
+    /// <summary>A vista da Mesa do dia (/recepcao/mesa): "profissionais", "linha" ou "retornos".</summary>
+    private string _vistaDaMesa = "profissionais";
+
+    /// <summary>A rota /recepcao/mesa: a Mesa do dia (os profissionais, a linha do tempo, os retornos e os avisos da mesa).</summary>
+    private bool EhMesa => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/').Equals("recepcao/mesa", StringComparison.OrdinalIgnoreCase);
     private bool _verConvenio;
     private Guid? _escolhido;
     private DadosDaChegada? _chegada;
@@ -464,7 +394,6 @@
     private CondicaoDePrioridade _prioridade, _prioridadeCorrigida;
     private ResultadoDaAcao? _r, _rCancelar, _rPrioridade, _rSemHorario;
     private AgendamentoNaTela? _cancelando, _corrigindo;
-    private Guid? _resolvido;
     private bool _gravando;
     private AvisosDaRecepcao? _avisos;
     private ConfiguracaoDaChamada? _config;
@@ -481,7 +410,11 @@
     protected override async Task OnInitializedAsync()
     {
         _dia = Relogio.Hoje;
-        if (Ag is { } id) { _escolhido = id; _aba = "todos"; _abaDaPessoa = true; }
+        _rolarParaAgora = true;
+        if (Ag is { } id) (_escolhido, _agVisto) = (id, id);
+        // As duas rotas (/recepcao e /recepcao/mesa) usam este componente: o menu troca uma pela outra sem recriá-lo. A troca de
+        // endereço redesenha a vista (sem isso, a Mesa do dia mostrava a lista até a próxima releitura).
+        Nav.LocationChanged += AoMudarDeEndereco;
         // O filtro vem do endereço (as opções ainda não chegaram: o valor fica, a consulta confere).
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDaFila());
         await Task.WhenAll(LerApoioAsync(), CarregarAsync());
@@ -554,42 +487,21 @@
         await Task.WhenAll(_leitura.CarregarAsync(ct => Servico.FilaAsync(_dia, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recepção do dia: fila não lida")),
             CarregarMesaAsync());
         if (_escolhido is { } id && _chegada?.AgendamentoId != id && _leitura.Dado?.Itens.FirstOrDefault(a => a.AgendamentoId == id) is { } a) await PrepararAsync(a);
-        // Só na primeira leitura do dia: a recarga de 30 em 30 s não troca a aba debaixo da mão de quem está olhando.
-        if (!_abaDaPessoa && !_abaDecidida && _leitura.Dado is { } f) { _aba = AbaInicial(AbasDaFila(f)); _abaDecidida = true; }
-    }
-
-    /// <summary>
-    /// D039 (dossiê, 20/11): a tela nunca abre numa etapa vazia quando há gente no dia. Enquanto a pessoa não escolhe a aba, abre
-    /// na primeira etapa com pacientes (A chegar, Na clínica, A receber, Atendidos, Faltas); sem ninguém em nenhuma, em "Todos".
-    /// Às 22h, com todos atendidos, abre em "Atendidos", não em "A chegar 0" com meia tela branca.
-    /// </summary>
-    public static string AbaInicial(IEnumerable<Aba> abas)
-    {
-        string[] etapas = ["a-chegar", "na-clinica", "a-receber", "atendidos", "faltas"];
-        var lista = abas.ToList();
-        foreach (var e in etapas)
-        {
-            if (lista.FirstOrDefault(x => x.Id == e) is { Contagem: > 0 }) return e;
-        }
-
-        return lista.Any(x => x.Id == "todos" && x.Contagem > 0) ? "todos" : "a-chegar";
     }
 
     /// <summary>A ordem sugerida (regra da prioridade legal, no domínio) de quem chegou e espera, com a hora de agora.</summary>
     private Dictionary<Guid, int> Ordem(FilaDoDia f) =>
         RegrasDaFila.OrdemSugerida(f.Esperando, TimeOnly.FromDateTime(Relogio.Agora.DateTime)).ToDictionary(x => x.AgendamentoId, x => x.Posicao);
 
-    // ───── Os filtros da fila (profissional, convênio, situação, prioridade), no endereço ─────
+    // ───── Os filtros da fila (a busca por paciente e o profissional), no endereço ─────
 
     private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
     private BarraDeFiltros? _barra;
 
     private IReadOnlyList<DefinicaoDeFiltro> DefinicoesDaFila() =>
     [
+        // Dono, 26/11: "sem esses filtros todos". Ficam a busca por paciente (na barra) e o profissional.
         new(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.Profissionais(_profissionais), Principal: true),
-        new(FiltrosNaTela.Convenio, "Convênio", FiltrosNaTela.Convenios(_convenios), Principal: true),
-        new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.SituacoesNaFila),
-        DefinicaoDeFiltro.Marca(FiltrosNaTela.Prioridade, "Só prioridade legal"),
     ];
 
     private RenderFragment BarraDaFila(FilaDoDia fila) => __builder =>
@@ -611,99 +523,12 @@
 
     private bool _alertasAbertos;
 
-    private List<Aba> AbasDaFila(FilaDoDia f) =>
-    [
-        new("a-chegar", "A chegar", f.Itens.Count(a => a.Aberto)),
-        new("na-clinica", "Na clínica", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)),
-        // D044: a aba conta só quem já chegou e não pagou; o rótulo diz isso (o selo "A receber" da linha vale também para quem ainda vai chegar).
-        new("a-receber", "Chegou sem pagar", f.Itens.Count(a => a.AReceber && a.Situacao is not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado))),
-        new("atendidos", "Atendidos", f.Itens.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido)),
-        new("faltas", "Faltas", f.Itens.Count(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado)),
-        new("todos", "Todos", f.Itens.Count),
-        // D044: a linha do tempo é outra vista do mesmo dia, não um filtro: sem número próprio, para não contar diferente de "Todos".
-        new("linha", "Linha do tempo"),
-        new("profissionais", "Profissionais", _mesa.Dado?.Profissionais.Count),
-        new("retornos", "Retornos"),
-    ];
-
-    /// <summary>Na clínica: quem espera, na ordem sugerida de cada profissional; depois quem já está em atendimento.</summary>
-    private List<AgendamentoNaTela> DaAba(IReadOnlyList<AgendamentoNaTela> itens, Dictionary<Guid, int> ordem) => _aba switch
-    {
-        "a-chegar" => itens.Where(a => a.Aberto).ToList(),
-        "na-clinica" => itens.Where(a => a.Situacao == SituacaoDoAgendamento.Chegou)
-            .OrderBy(a => a.Profissional, StringComparer.Create(Formato.PtBr, true)).ThenBy(a => ordem.GetValueOrDefault(a.AgendamentoId, int.MaxValue))
-            .Concat(itens.Where(a => a.Situacao == SituacaoDoAgendamento.EmAtendimento)).ToList(),
-        // Particular que já chegou e ainda não pagou: o que o balcão tem a cobrar agora (quem só está marcado paga ao chegar).
-        "a-receber" => itens.Where(a => a.AReceber && a.Situacao is not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado)).ToList(),
-        "atendidos" => itens.Where(a => a.Situacao == SituacaoDoAgendamento.Atendido).ToList(),
-        "faltas" => itens.Where(a => a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado).ToList(),
-        _ => itens.ToList(),
-    };
-
-    private void TrocarAba(string aba)
-    {
-        _abaDaPessoa = true;
-        _aba = aba;
-        _numeroAberto = null;
-    }
-
-    /// <summary>O pop-out aberto nos números (um por vez): "proximos", "esperando" ou "pede-acao".</summary>
+    /// <summary>O pop-out aberto ao lado dos números: "pede-acao".</summary>
     private string? _numeroAberto;
 
     private void AlternarNumero(string chave) => _numeroAberto = _numeroAberto == chave ? null : chave;
 
     private AgendamentoNaTela? Escolhido(List<AgendamentoNaTela> itens) => _escolhido is { } id ? itens.FirstOrDefault(a => a.AgendamentoId == id) : null;
-
-    /// <summary>
-    /// O que importa AGORA, em três pop-outs que nascem dos números (layout fixo: nada disso empurra a fila para baixo): os
-    /// próximos a chegar (com quem está atrasado), quem espera há mais tempo (com o alerta suave do limite) e o que pede ação
-    /// (os avisos do sino da recepção). Um clique leva à linha na fila.
-    /// </summary>
-    private RenderFragment Proximos(FilaDoDia fila, DateTimeOffset agora) => __builder =>
-    {
-        var proximos = fila.Itens.Where(a => a.Aberto).OrderBy(a => a.Inicio).Take(4).ToList();
-        <div class="agora-bloco" data-agora-bloco="proximos">
-            <h3 class="popout__titulo">Próximos a chegar</h3>
-            @if (proximos.Count == 0) {<p class="t-12 suave">Ninguém mais a chegar hoje.</p>}
-            else
-            {
-                <ul class="agora-bloco__lista">
-                    @foreach (var a in proximos)
-                    {
-                        <li><button type="button" class="agora-item" @onclick='() => IrParaAsync(a, "a-chegar")' data-agora-item="@a.AgendamentoId">
-                            <span class="agora-item__hora num">@RotulosDaRecepcao.Hora(a.Inicio)</span>
-                            <span class="agora-item__nome">@a.Paciente</span>
-                            @if (RotulosDaRecepcao.Atraso(a, agora, fila.ToleranciaDeAtraso) is { } atraso) {<span class="agora-item__apoio cor-atencao">@atraso</span>}
-                            else {<span class="agora-item__apoio suave">@a.Profissional</span>}
-                        </button></li>
-                    }
-                </ul>
-            }
-        </div>
-    };
-
-    private RenderFragment Esperando(FilaDoDia fila, DateTimeOffset agora) => __builder =>
-    {
-        var esperando = fila.Itens.Where(a => a.Situacao == SituacaoDoAgendamento.Chegou && a.ChegouEm is not null).OrderBy(a => a.ChegouEm).Take(4).ToList();
-        <div class="agora-bloco" data-agora-bloco="esperando">
-            <h3 class="popout__titulo">Esperando há mais tempo</h3>
-            @if (esperando.Count == 0) {<p class="t-12 suave">Ninguém esperando agora.</p>}
-            else
-            {
-                <ul class="agora-bloco__lista">
-                    @foreach (var a in esperando)
-                    {
-                        var longa = RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera);
-                        <li><button type="button" class="agora-item" @onclick='() => IrParaAsync(a, "na-clinica")' data-agora-item="@a.AgendamentoId">
-                            <span class="agora-item__hora num @(longa ? "cor-atencao" : null)" data-espera>@RotulosDaRecepcao.Minutos(RegrasDaFila.Espera(a.ChegouEm!.Value, agora))</span>
-                            <span class="agora-item__nome">@a.Paciente</span>
-                            <span class="agora-item__apoio suave">@a.Profissional</span>
-                        </button></li>
-                    }
-                </ul>
-            }
-        </div>
-    };
 
     /// <summary>O que pede ação agora, em linhas curtas: as mesmas do sino da recepção, com a porta de cada uma.</summary>
     private List<RenderFragment> PedidosDeAcao(FilaDoDia fila, DateTimeOffset agora)
@@ -715,7 +540,7 @@
         if (atrasados > 0) itens.Add(@<li class="agora-aviso"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(atrasados, "paciente atrasado", "pacientes atrasados") para o horário</li>);
         if (_mesa.Dado is { ProfissionaisAtrasados: > 0 } ma) itens.Add(@<li class="agora-aviso" data-pede-acao="profissional"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(ma.ProfissionaisAtrasados, "profissional atrasado", "profissionais atrasados") sem aviso</li>);
         if (_mesa.Dado is { AfetadosPendentes: > 0 } mi) itens.Add(@<li class="agora-aviso" data-pede-acao="afetados"><span class="ponto-aviso" aria-hidden="true"></span>@Formato.Quantos(mi.AfetadosPendentes, "paciente afetado por imprevisto", "pacientes afetados por imprevisto") sem decisão</li>);
-        if (_avisos is { AmanhaSemConfirmar: > 0 } av) itens.Add(@<li class="agora-aviso"><a href="recepcao/agenda">@Formato.Quantos(av.AmanhaSemConfirmar, "horário", "horários") de @RotulosDaRecepcao.DiaDaSemana(av.Amanha) sem confirmação</a></li>);
+        if (_avisos is { AmanhaSemConfirmar: > 0 } av) itens.Add(@<li class="agora-aviso"><a href="recepcao/agenda?visao=acao">@Formato.Quantos(av.AmanhaSemConfirmar, "horário", "horários") de @RotulosDaRecepcao.DiaDaSemana(av.Amanha) sem confirmação</a></li>);
         if (_avisos is { CarteirinhasComProblema: > 0 } ac) itens.Add(@<li class="agora-aviso"><a href="recepcao/agenda?visao=acao">@Formato.Quantos(ac.CarteirinhasComProblema, "carteirinha vencida ou ausente", "carteirinhas vencidas ou ausentes") nos próximos dias</a></li>);
         return itens;
     }
@@ -735,13 +560,6 @@
         </DetalheNoLugar>
     };
 
-    private async Task IrParaAsync(AgendamentoNaTela a, string aba)
-    {
-        TrocarAba(aba);
-        _numeroAberto = null;
-        await SelecionarAsync(a);
-    }
-
     /// <summary>O extra que o médico acrescentou, ainda a receber: a recepção recebe na saída (rodada v13).</summary>
     private bool ReceberExtra(AgendamentoNaTela a) => a.ExtraAReceber && a.Data == Relogio.Hoje && a.SaiuEm is null && Usuario.Pode(P.ReceberNoBalcao)
         && a.Situacao is SituacaoDoAgendamento.Atendido or SituacaoDoAgendamento.EmAtendimento;
@@ -752,42 +570,6 @@
         if (a.Situacao != SituacaoDoAgendamento.Atendido) { await CarregarAsync(); return; }
         await AgirAsync(a, () => Fila.RegistrarSaidaAsync(a.AgendamentoId), pago ? "Extra recebido e saída registrada" : "Saída registrada · extra a receber", null);
     }
-
-    /// <summary>A linha a receber de hoje tem uma ação só, "Receber" (UX, R2; desenho v13 §2).</summary>
-    /// <summary>
-    /// Dono, 20/11: o médico nunca trava por pagamento; quem cuida é a recepção. Quem chegou (ou foi atendido) sem pagar vira o
-    /// alerta "Cobrar R$ X", com "Receber" em 1 clique; quem já saiu, "Saiu sem pagar" (no fim do dia é a lista do que ficou).
-    /// </summary>
-    private RenderFragment ACobrarNoDia(FilaDoDia fila) => __builder =>
-    {
-        var aCobrar = fila.Itens.Where(RotulosDaRecepcao.ACobrar).ToList();
-        if (aCobrar.Count == 0) return;
-        var naClinica = aCobrar.Where(a => a.SaiuEm is null).ToList();
-        var saiu = aCobrar.Where(a => a.SaiuEm is not null).ToList();
-        if (naClinica.Count > 0)
-        {
-            <Aviso Tipo="atencao" data-cobrar-no-dia>
-                <span class="pilha g-8">
-                    <strong>Cobrar @Formato.Dinheiro(naClinica.Sum(a => a.ValorAReceber ?? 0m)): @Formato.Quantos(naClinica.Count, "paciente chegou", "pacientes chegaram") sem pagar</strong>
-                    <span class="linha linha--quebra g-8">
-                        @foreach (var a in naClinica.Take(4))
-                        {
-                            <Botao Compacto="true" OnClick="() => ReceberDaLinhaAsync(a)" Desabilitado="@(!Usuario.Pode(P.ReceberNoBalcao))" Dica="@(Usuario.Pode(P.ReceberNoBalcao) ? null : "Só quem recebe no balcão")"
-                                   data-acao="cobrar">@($"{a.Paciente} · Receber {(a.ValorAReceber is { } v ? Formato.Dinheiro(v) : string.Empty)}".Trim())</Botao>
-                        }
-                    </span>
-                </span>
-            </Aviso>
-        }
-
-        if (saiu.Count > 0)
-        {
-            <Aviso Tipo="erro" data-saiu-sem-pagar>
-                <strong>Saiu sem pagar:</strong> @string.Join(", ", saiu.Select(a => a.ValorAReceber is { } v ? $"{a.Paciente} ({Formato.Dinheiro(v)})" : a.Paciente)).
-                A conta segue em Contas a receber.
-            </Aviso>
-        }
-    };
 
     private bool ReceberNaLinha(AgendamentoNaTela a) => a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao)
         && (a.Aberto ? Usuario.Pode(P.RegistrarChegada) : a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido);
@@ -947,7 +729,6 @@
                 catch (JSDisconnectedException) { }
                 catch (InvalidOperationException) { }
             }
-            if (sai is not null && sai != _aba && _aba != "todos") _resolvido = a.AgendamentoId;
             _chegada = null;
             _feito = null;
             await CarregarAsync();
@@ -965,7 +746,6 @@
         if (!_rCancelar.Ok) return;
         Notificacoes.Sucesso($"{_rCancelar.Mensagem} {a.Paciente}.");
         _cancelando = null;
-        if (_aba != "todos") _resolvido = a.AgendamentoId;
         await CarregarAsync();
     }
 
@@ -1019,7 +799,6 @@
             if (!_rSemHorario.Ok) return;
             Notificacoes.Sucesso($"{_rSemHorario.Mensagem} {sh.Paciente}.");
             _semHorario = null;
-            TrocarAba("na-clinica");
             _escolhido = _rSemHorario.Id;
             _chegada = null;
             await CarregarAsync();
@@ -1027,8 +806,152 @@
         finally { _gravando = false; }
     }
 
-    private static IReadOnlyDictionary<string, object> AtributosDa(AgendamentoNaTela a) =>
-        new Dictionary<string, object> { ["data-situacao"] = RotulosDaRecepcao.Chave(a.Situacao), ["data-agendamento"] = a.AgendamentoId, ["data-nivel"] = a.Prioridade.ToString() };
+    private IReadOnlyDictionary<string, object> AtributosDa(AgendamentoNaTela a, Guid? agoraId)
+    {
+        var d = new Dictionary<string, object> { ["data-situacao"] = RotulosDaRecepcao.Chave(a.Situacao), ["data-agendamento"] = a.AgendamentoId, ["data-nivel"] = a.Prioridade.ToString() };
+        if (Concluida(a)) d["data-concluida"] = "";
+        if (a.AgendamentoId == agoraId) d["data-agora"] = "";
+        return d;
+    }
+
+    // ───── A lista única (dono, 26/11/2026): os três lugares, os selos e a marca "Agora" ─────
+
+    /// <summary>Para a recepção não há mais nada a fazer na linha: faltou, cancelou, ou chegou e não há o que receber (uma linha só, suave).</summary>
+    private bool Concluida(AgendamentoNaTela a) =>
+        a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado || (!a.Aberto && !a.AReceber && !ReceberExtra(a));
+
+    /// <summary>A marca "Agora": o primeiro marcado a partir da hora de agora (quem não tem horário não entra na conta).</summary>
+    private Guid? PrimeiroDepoisDeAgora(IReadOnlyList<AgendamentoNaTela> itens, DateTimeOffset agora)
+    {
+        var hora = TimeOnly.FromDateTime(Formato.NaClinica(agora).DateTime);
+        return itens.FirstOrDefault(a => !a.SemHorario && a.Inicio >= hora)?.AgendamentoId;
+    }
+
+    /// <summary>Quantos ainda têm o que pagar hoje (particular a receber, extra ou quem saiu sem pagar).</summary>
+    private int AReceberNoDia(FilaDoDia f) => f.Itens.Count(a => a.Situacao is not (SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado) && (a.AReceber || a.ExtraAReceber));
+
+    /// <summary>O que já foi feito, no lugar do botão: o visto e o texto (estado nunca só por cor).</summary>
+    private static RenderFragment Feito(string texto, string tom = "sucesso", string? apoio = null) => __builder =>
+    {
+        <span class="feito-na-linha feito-na-linha--@tom" data-feito="@texto"><Icone Nome="check" /><span>@texto</span></span>
+        @if (apoio is not null) {<span class="t-12 suave feito-na-linha__apoio" data-etapa-texto>@apoio</span>}
+    };
+
+    /// <summary>O dia inteiro numa página só (dono: "tudo num único lugar"); a lista continua no layout fixo e rola por dentro.</summary>
+    private const int DiaInteiro = 500;
+
+    private static RenderFragment Nada(string texto = "—") => __builder => { <span class="suave t-12" data-nada>@texto</span> };
+
+    /// <summary>Selos discretos ao lado do nome: prioridade legal, atraso ou espera longa, e o que falta pagar (a receber, extra, saiu sem pagar, pacote).</summary>
+    private RenderFragment SelosDaLinha(AgendamentoNaTela a, FilaDoDia fila, DateTimeOffset agora) => __builder =>
+    {
+        @if (RotulosDaRecepcao.Prioridade(a) is { } prioridade) {<Selo Texto="@prioridade" Tipo="info" data-selo-prioridade />}
+        @if (RotulosDaRecepcao.Atraso(a, agora, fila.ToleranciaDeAtraso) is { } atraso) {<Selo Texto="@atraso" Tipo="atencao" data-atrasado />}
+        else if (RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera)) {<Selo Texto="Espera longa" Tipo="atencao" data-espera-longa />}
+        @if (RotulosDaRecepcao.Pagamento(a) is { } pg && !a.Pago) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
+    };
+
+    /// <summary>Pagamento: "Receber" (cheio quando é o próximo passo: já chegou) ou o estado ("Pago · PIX", pacote, "Convênio").</summary>
+    private RenderFragment LugarDoPagamento(AgendamentoNaTela a) => __builder =>
+    {
+        if (a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado) { @Nada(); return; }
+        if (ReceberExtra(a))
+        {
+            <Botao Tipo="principal" Compacto="true" OnClick="() => SelecionarAsync(a)" RotuloAcessivel="@($"Receber o extra de {a.Paciente}")" data-acao-rapida="receber-extra">Receber extra</Botao>
+            return;
+        }
+        if (a.Particular && a.Pago) { @Feito(RotulosDaRecepcao.Pagamento(a)?.Texto ?? "Pago"); return; }
+        if (a.Pacote is { } pacote) { @Feito(pacote, a.PacoteAcabando ? "atencao" : "sucesso"); return; }
+        if (ReceberNaLinha(a))
+        {
+            <Botao Tipo="@(a.Aberto ? "secundario" : "principal")" Compacto="true" OnClick="() => ReceberDaLinhaAsync(a)" RotuloAcessivel="@($"Receber de {a.Paciente}")" data-acao-rapida="receber">Receber</Botao>
+            return;
+        }
+        @Nada(a.Particular ? "A receber" : "Convênio");
+    };
+
+    /// <summary>Chegada: "Chegou" (cheio: é o próximo passo de quem está marcado) ou "Chegou 09:12", com a etapa embaixo.</summary>
+    private RenderFragment LugarDaChegada(AgendamentoNaTela a, DateTimeOffset agora) => __builder =>
+    {
+        if (a.Aberto && a.Data == Relogio.Hoje && Usuario.Pode(P.RegistrarChegada))
+        {
+            <Botao Tipo="principal" Compacto="true" OnClick="() => SelecionarAsync(a)" RotuloAcessivel="@($"Registrar a chegada de {a.Paciente}")" data-acao-rapida="chegada">Chegou</Botao>
+            return;
+        }
+        if (a.ChegouEm is { } chegou)
+        {
+            var etapa = a.Situacao switch
+            {
+                SituacaoDoAgendamento.Chegou when a.ChamadoEm is { } ch => $"chamado às {Formato.Hora(ch)}",
+                SituacaoDoAgendamento.Chegou => $"espera {RotulosDaRecepcao.Minutos(RegrasDaFila.Espera(chegou, agora))}",
+                SituacaoDoAgendamento.EmAtendimento => "em atendimento",
+                SituacaoDoAgendamento.Atendido when a.SaiuEm is { } saiu => $"saiu às {Formato.Hora(saiu)}",
+                SituacaoDoAgendamento.Atendido => "atendido",
+                _ => null,
+            };
+            @Feito($"Chegou {Formato.Hora(chegou)}", "sucesso", etapa);
+            return;
+        }
+        if (a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado) { @Nada(); return; }
+        @Nada(a.Aberto ? RotulosDaRecepcao.De(a.Situacao) : RotulosDaRecepcao.Etapa(a, agora));
+    };
+
+    /// <summary>Falta: "Faltou" só depois do horário (regra do domínio), com a confirmação; ou o estado ("Faltou", "Cancelado").</summary>
+    private RenderFragment LugarDaFalta(AgendamentoNaTela a) => __builder =>
+    {
+        if (a.Situacao == SituacaoDoAgendamento.Faltou) { @Feito("Faltou", "erro"); return; }
+        if (a.Situacao == SituacaoDoAgendamento.Cancelado) { @Nada("Cancelado"); return; }
+        if (a.Aberto && Usuario.Pode(P.RegistrarChegada) && JaPassouDoHorario(a))
+        {
+            <Botao Tipo="texto" Compacto="true" OnClick="() => RegistrarFaltaAsync(a)" RotuloAcessivel="@($"Registrar a falta de {a.Paciente}")" data-acao-rapida="falta">Faltou</Botao>
+        }
+    };
+
+    // ───── A Mesa do dia (/recepcao/mesa): o que eram abas e faixas da Recepção do dia ─────
+
+    private RenderFragment MesaDoDia() => __builder =>
+    {
+        var hoje = _dia == Relogio.Hoje;
+        @AlertasDaMesa()
+        @if (hoje) {<div class="linha-de-numeros"><EsperaDoDiaNaRecepcao Versao="_versaoDaLeitura" /></div>}
+        <Abas Itens="AbasDaMesa" Ativa="@_vistaDaMesa" AtivaChanged="v => _vistaDaMesa = v" Rotulo="A mesa do dia" />
+        @switch (_vistaDaMesa)
+        {
+            case "retornos":
+                <div class="area-fixa" data-area="retornos"><RetornosAMarcar /></div>
+                break;
+            case "linha":
+                <div class="area-fixa" data-area="linha">
+                    @if (_mesa.Dado is { } mesaDaLinha) {<LinhaDoTempoDoDia Linha="mesaDaLinha.Linha" Data="_dia" OnEscolher="EscolherNaLinha" />}
+                    else if (_mesa.Estado == EstadoDaLeitura.Falha) {<FalhaAoCarregar Titulo="Falha ao carregar a linha do tempo" Texto="A recepção do dia continua valendo. Tente de novo." OnTentarDeNovo="CarregarMesaAsync" Quando="_mesa.FalhouEm" />}
+                    else {<div data-estado="carregando"><p class="so-leitor" role="status">Carregando a linha do tempo…</p><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>}
+                </div>
+                break;
+            default:
+                <div class="area-fixa" data-area="profissionais">@ProfissionaisDaMesa()</div>
+                break;
+        }
+    };
+
+    private List<Aba> AbasDaMesa =>
+    [
+        new("profissionais", "Profissionais", _mesa.Dado?.Profissionais.Count),
+        new("linha", "Linha do tempo"),
+        new("retornos", "Retornos"),
+    ];
+
+    /// <summary>Ao abrir o dia, a lista rola até a marca "Agora" (uma vez ao abrir ou trocar de dia, não a cada releitura de 60 s).</summary>
+    private bool _rolarParaAgora;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_rolarParaAgora || EhMesa || _leitura.Dado is null || _escolhido is not null) return;
+        _rolarParaAgora = false;
+        try { await JS.InvokeVoidAsync("cdml.rolarAte", "[data-recepcao-lista] tr[data-agora]"); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
 
     // ───────────── A mesa da secretária ─────────────
 
@@ -1118,8 +1041,7 @@
     {
         _dia = dia;
         (_escolhido, _chegada, _r) = (null, null, null);
-        if (_aba == "na-clinica" && dia != Relogio.Hoje) _aba = "todos";
-        _abaDecidida = false;
+        _rolarParaAgora = true;
         _numeroAberto = null;
         await CarregarAsync();
     }
@@ -1142,12 +1064,8 @@
         AbrirImprevisto(imprevistoId);
     }
 
-    /// <summary>O clique num atendimento da linha do tempo abre o paciente na fila (aba Todos).</summary>
-    private async Task EscolherNaLinhaAsync(Guid agendamentoId)
-    {
-        TrocarAba("todos");
-        if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == agendamentoId) is { } a) await SelecionarAsync(a);
-    }
+    /// <summary>O clique num atendimento da linha do tempo (Mesa do dia) abre o paciente na lista da Recepção do dia.</summary>
+    private void EscolherNaLinha(Guid agendamentoId) => Nav.NavigateTo($"recepcao?ag={agendamentoId}");
 
     /// <summary>O selo do profissional na linha do paciente que ainda vai ser atendido: atrasado, avisou atraso, não vem, saiu.</summary>
     private string? DoProfissional(AgendamentoNaTela a)
@@ -1164,8 +1082,26 @@
         };
     }
 
+    /// <summary>O ?ag= que já abriu o paciente (vindo da Mesa do dia pela linha do tempo, o componente não é recriado).</summary>
+    private Guid? _agVisto;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Ag is not { } id || id == _agVisto) return;
+        _agVisto = id;
+        _escolhido = id;
+        if (_leitura.Dado?.Itens.FirstOrDefault(a => a.AgendamentoId == id) is { } a) await PrepararAsync(a);
+    }
+
+    private void AoMudarDeEndereco(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (!EhMesa) _rolarParaAgora = _escolhido is null;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     public async ValueTask DisposeAsync()
     {
+        Nav.LocationChanged -= AoMudarDeEndereco;
         await _fim.CancelAsync();
         _fim.Dispose();
     }

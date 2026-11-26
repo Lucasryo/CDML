@@ -33,11 +33,10 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             await AcharNasLinhasAsync(s, "main tbody tr", "a[href*='recepcao/comprovante/']");
             await AbrirAsync(s, p.Locator("a[href*='recepcao/comprovante/']").First, "comprovante-de-pagamento");
 
-            s.Passo("declaração de comparecimento (Recepção do dia › Na clínica › paciente)");
+            s.Passo("declaração de comparecimento (Recepção do dia › paciente que chegou)");
             await PeloMenuAsync(s, "/recepcao");
-            await Ajuda.AbaAsync(p.Locator("main [role=tab]", new() { HasText = "Na clínica" }).First);
             await s.EsperarAsync();
-            await AcharNasLinhasAsync(s, "main tbody tr", "a[href*='recepcao/declaracao/']");
+            await AcharNasLinhasAsync(s, "main tbody tr:has([data-slot=chegada] [data-feito])", "a[href*='recepcao/declaracao/']");
             await AbrirAsync(s, p.Locator("a[href*='recepcao/declaracao/']").First, "declaracao-de-comparecimento");
 
             s.Passo("comprovante do agendamento (Agenda › horário marcado)");

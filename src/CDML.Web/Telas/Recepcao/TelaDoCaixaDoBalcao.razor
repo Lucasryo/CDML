@@ -27,7 +27,7 @@
             if (t.Estado == EstadoDoCaixaDoBalcao.Aberto)
             {
                 <Botao Icone="cadeado" OnClick="AbrirFechar" data-acao="fechar">Fechar o caixa</Botao>
-                @if (Usuario.Pode(P.ReceberNoBalcao)) {<Botao Tipo="principal" Icone="dinheiro" Href="recepcao?aba=a-receber" data-acao="receber-do-dia">Receber</Botao>}
+                @if (Usuario.Pode(P.ReceberNoBalcao)) {<Botao Tipo="principal" Icone="dinheiro" Href="recepcao" data-acao="receber-do-dia">Receber</Botao>}
             }
             else
             {
@@ -65,7 +65,7 @@
         if (t.Recebimentos.Count == 0)
         {
             <EstadoVazio Titulo="Nenhum recebimento seu hoje" Texto="Os pacientes particulares que você receber aparecem aqui, para conferir e reimprimir o comprovante. Receba pelo painel do paciente, na recepção do dia.">
-                <Acoes><Botao Href="recepcao?aba=atendidos">Abrir a recepção do dia</Botao></Acoes>
+                <Acoes><Botao Href="recepcao">Abrir a recepção do dia</Botao></Acoes>
             </EstadoVazio>
             break;
         }

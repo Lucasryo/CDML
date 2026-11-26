@@ -162,18 +162,17 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             }
 
             await Menu.IrAsync(s, "Recepção", "Recepção do dia");
-            await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
             await s.EsperarAsync();
             if (!etapasOk.Contains("recepção agenda"))
             {
                 // O encaixe falhou (já anotado): o dia segue com um particular da Dra. Lívia que a prévia marcou para hoje.
-                var dela = p.Locator("tbody tr").Filter(new() { HasText = "Lívia" }).Filter(new() { HasText = "Particular" }).First;
+                var dela = p.Locator("tbody tr").Filter(new() { HasText = "Lívia" }).Filter(new() { HasText = "Particular" }).Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).First;
                 nome = (await dela.Locator("td").Nth(1).InnerTextAsync()).Split('\n')[0].Trim();
                 s.Passo($"sem o encaixe, segue com {nome} (particular da Dra. Lívia marcado para hoje)");
             }
 
             s.Passo($"abrir {nome}: conferência e recebimento no mesmo pop-out (rodada v13: o particular paga na chegada)");
-            await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
+            await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.Locator("[data-paciente]").ClickAsync();
             var receber = p.Locator("[data-receber-na-chegada]");
             await Ajuda.AbaAsync(receber.Locator("#aba-dinheiro"));
             var valor = await receber.Locator("#rb-valor").CountAsync() > 0 ? await receber.Locator("#rb-valor").InputValueAsync() : "da tabela";
