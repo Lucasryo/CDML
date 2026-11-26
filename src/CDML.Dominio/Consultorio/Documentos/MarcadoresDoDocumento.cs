@@ -21,8 +21,10 @@ public static partial class MarcadoresDoDocumento
     public const string Cpf = "cpf";
     public const string Nascimento = "nascimento";
     public const string Sexo = "sexo";
-    public const string Endereco = "endereco";
-    public const string Convenio = "convenio";
+    // Uma grafia só, a do menu "Inserir campo" e a do CampoDaFicha (achado do Qualidade, 26/11: "endereco" × "endereço").
+    // Quem compara marcadores usa Chave(), que tira acento e maiúscula.
+    public const string Endereco = "endereço";
+    public const string Convenio = "convênio";
     public const string Data = "data";
     public const string DataDoAtendimento = "data do atendimento";
     public const string Cid = "cid";
@@ -33,8 +35,8 @@ public static partial class MarcadoresDoDocumento
     /// <summary>A lista oficial, na ordem do menu "Inserir campo": o marcador (sem chaves) e o rótulo da tela.</summary>
     public static IReadOnlyList<(string Marcador, string Rotulo)> Todos { get; } =
     [
-        (Nome, "Nome"), (Idade, "Idade"), (Cpf, "CPF"), (Nascimento, "Nascimento"), (Sexo, "Sexo"), ("endereço", "Endereço"),
-        ("convênio", "Convênio e carteirinha"), (Data, "Data de hoje"), (DataDoAtendimento, "Data do atendimento"), (Cid, "CID"),
+        (Nome, "Nome"), (Idade, "Idade"), (Cpf, "CPF"), (Nascimento, "Nascimento"), (Sexo, "Sexo"), (Endereco, "Endereço"),
+        (Convenio, "Convênio e carteirinha"), (Data, "Data de hoje"), (DataDoAtendimento, "Data do atendimento"), (Cid, "CID"),
         (Dias, "Dias de afastamento"), (Exames, "Exames"), (Profissional, "Profissional"),
     ];
 

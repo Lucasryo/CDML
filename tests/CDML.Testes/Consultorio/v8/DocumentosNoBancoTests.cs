@@ -552,14 +552,16 @@ public class DocumentosNoBancoTests
         await using var a = c.A;
         Master(c);
         var ficha = (await Pro(a).FichaAsync(c.Paciente, null))!;
-        ficha.Faltando.Select(f => f.Marcador).Should().BeEquivalentTo(["cpf", "endereco"], "a paciente fictícia não tem CPF nem endereço");
+        ficha.Faltando.Select(f => f.Marcador).Should().BeEquivalentTo(["cpf", "endereço"], "a paciente fictícia não tem CPF nem endereço");
         ficha.Faltando.Should().OnlyContain(f => f.OndeCompletar == $"/pacientes/{c.Paciente}");
-        ficha.Campos.Single(f => f.Marcador == "convenio").Valor.Should().Be("Particular");
+        ficha.Campos.Single(f => f.Marcador == "convênio").Valor.Should().Be("Particular");
+        ficha.Campos.Select(f => f.Marcador).Should().BeSubsetOf(MarcadoresDoDocumento.Todos.Select(t => t.Marcador),
+            "a ficha e o menu \"Inserir campo\" usam a mesma grafia (achado do Qualidade: endereco × endereço)");
 
         var laudo = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo,
-            Texto: "{nome}, {idade}, {sexo}, nascida em {nascimento}, CPF {cpf}. CID {cid}. {profissional}."), c.Profissional);
+            Texto: "{nome}, {idade}, {sexo}, nascida em {nascimento}, CPF {cpf}, mora em {endereço}. CID {cid}. {profissional}."), c.Profissional);
         laudo.Sucesso.Should().BeTrue(laudo.Mensagem);
-        laudo.Valor!.Texto.Should().Be("Lívia Exemplo Prado, 36 anos, Feminino, nascida em 20/05/1990, CPF [falta CPF]. CID . Dra. Ana Exemplo.",
+        laudo.Valor!.Texto.Should().Be("Lívia Exemplo Prado, 36 anos, Feminino, nascida em 20/05/1990, CPF [falta CPF], mora em [falta Endereço]. CID . Dra. Ana Exemplo.",
             "o CID sem autorização some; o que a ficha não tem sai marcado");
 
         Recepcao(c);
