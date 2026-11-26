@@ -189,6 +189,8 @@
     overflow: visible !important; clip-path: none !important; white-space: normal !important; }
   :is(.declaracao, .recibo-ir) .tabela tbody { display: table-row-group !important; }
   :is(.declaracao, .recibo-ir) .tabela tfoot { display: table-footer-group !important; }
+  /* No relatório, o total vem só no fim da tabela: repetido no pé de cada página, parecia a soma das linhas daquela página. */
+  .relatorio-a4 .tabela tfoot { display: table-row-group !important; }
   :is(.declaracao, .recibo-ir) .tabela tr { display: table-row !important; }
   :is(.declaracao, .recibo-ir) .tabela :is(th, td) { display: table-cell !important; position: static !important; width: auto !important; min-width: 0 !important;
     max-width: none !important; height: auto !important; }
