@@ -250,6 +250,13 @@ public interface IConsultasDaAgenda
     /// <summary>Os horários livres de um profissional num dia, com a duração do tipo (sem tipo: a da grade).</summary>
     Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
 
+    /// <summary>
+    /// O preço da tabela do particular para um horário ainda não marcado (o resumo do fluxo de agendar mostra antes de marcar): a mesma
+    /// regra da conta do agendamento (TabelaDoParticular.PrecoPara, com a especialidade do profissional e o tipo de atendimento). Nulo:
+    /// sem preço na tabela. O pacote que cobre só aparece depois de marcar.
+    /// </summary>
+    Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default);
+
     /// <summary>Os próximos horários livres (até 5), do mais cedo ao mais tarde.</summary>
     Task<IReadOnlyList<HorarioSugerido>> ProximosHorariosAsync(BuscaDeHorario busca, CancellationToken ct = default);
 
