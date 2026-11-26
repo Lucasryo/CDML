@@ -117,8 +117,12 @@
         }
         @if (RotuloPrincipal is not null)
         {
-            <Botao Tipo="principal" OnClick="OnPrincipal" Desabilitado="PrincipalDesabilitado" Dica="@(PrincipalDesabilitado ? MotivoDesabilitado : null)"
-                   Gravando="Gravando" RotuloAoGravar="@RotuloAoGravar" data-acao="fluxo-principal">@RotuloPrincipal</Botao>
+            @* A ação e o motivo dela num embrulho só: no celular, o motivo não conta como mais uma ação do pé (o "Mais ações" do
+               D014 escondia o Voltar). *@
+            <span class="fluxo__acao">
+                <Botao Tipo="principal" OnClick="OnPrincipal" Desabilitado="PrincipalDesabilitado" Dica="@(PrincipalDesabilitado ? MotivoDesabilitado : null)"
+                       Gravando="Gravando" RotuloAoGravar="@RotuloAoGravar" data-acao="fluxo-principal">@RotuloPrincipal</Botao>
+            </span>
         }
     };
 
