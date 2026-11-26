@@ -23,7 +23,9 @@ public sealed class FluxosDaOnda1Tests(AmbienteDosRobos ambiente) : RoboBase(amb
         await Menu.IrAsync(s, "Recepção", "Recepção do dia");
 
         s.Passo("o primeiro particular a chegar e a receber, cujo profissional vem hoje");
-        var linha = p.Locator("tbody tr").Filter(new() { HasText = "Particular" }).Filter(new() { HasNotText = "não vem" }).Filter(new() { HasNotText = "Pacote" })
+        // Consulta (tem preço na tabela da semente): o exame sem preço só registra a chegada para a Recepção (sem a permissão de cobrar
+        // fora da tabela), e a ordem das linhas muda com a hora do dia (CI das 11h49Z pegou o exame das 09:10).
+        var linha = p.Locator("tbody tr").Filter(new() { HasText = "Particular" }).Filter(new() { HasTextRegex = new Regex("Consulta") }).Filter(new() { HasNotText = "não vem" }).Filter(new() { HasNotText = "Pacote" })
             .Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).Filter(new() { Has = p.Locator("[data-acao-rapida=receber]") }).First;
         var nome = (await linha.Locator("[data-paciente]").InnerTextAsync()).Trim();
 
