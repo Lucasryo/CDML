@@ -601,6 +601,10 @@ h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
 .resumo-acao__linha dt { color: var(--cor-texto-suave); }
 .resumo-acao__linha dd { display: flex; align-items: center; gap: var(--esp-8); margin: 0; font-variant-numeric: tabular-nums; }
 .resumo-acao__linha--forte dt, .resumo-acao__linha--forte dd { color: var(--cor-texto); font-weight: var(--peso-forte); }
+/* O valor longo (nome, profissional · tipo) quebra dentro da linha em vez de passar da caixa (390); a palavra inteira (o dinheiro) não parte. */
+.resumo-acao__linha dt { flex: none; }
+.resumo-acao__linha dd { flex-wrap: wrap; justify-content: flex-end; min-width: 0; text-align: right; }
+.resumo-acao__linha dd .num { min-width: 0; white-space: normal; overflow-wrap: break-word; }
 
 /* Fluxo guiado (FluxoGuiado, docs/design-system/fluxo-guiado.md; catálogo de fluxos aprovado em 26/11/2026): o pop-out grande de
    ação com "Passo N de M", a barra na largura toda ou a lista dos passos à esquerda, o miolo e o lado (resumo ao vivo), e o pé
@@ -630,6 +634,7 @@ button.fluxo__etapa-ir:hover { background: var(--cor-hover); }
 .fluxo__desfazer { align-self: flex-start; }
 .fluxo__desfazer .botao { padding-inline: 0; }
 .fluxo__quem { flex: 1; min-width: 0; font-size: var(--texto-12); color: var(--cor-texto-suave); }
+.fluxo__acao { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--esp-4); }
 .fluxo-sugestao { display: flex; align-items: center; gap: var(--esp-16); padding: var(--esp-16); border-radius: var(--raio-16); background: var(--cor-acao-suave); }
 .fluxo-sugestao__texto { flex: 1; min-width: 0; margin: 0; color: var(--cor-texto); }
 .fluxo-sugestao__texto strong { color: var(--cor-acao-texto); font-weight: var(--peso-medio); }
@@ -661,6 +666,8 @@ button.fluxo__etapa-ir:hover { background: var(--cor-hover); }
   .fluxo__etapa:not(.fluxo__etapa--agora) .fluxo__nome { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .fluxo-pilula, .fluxo-pilulas--pequenas .fluxo-pilula { min-height: var(--controle-48); }
   .fluxo__quem { flex: 1 1 100%; }
+  .fluxo__acao { flex: 1 1 0; align-items: stretch; }
+  .fluxo__acao .botao { justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .fluxo-pilula, button.fluxo__etapa-ir { transition: none; } }
 /* Anel de progresso (AnelDeProgresso): o traço lagoa sobre o fio, na proporção do que está feito; 48 no cartão, 32 no trilho. */
