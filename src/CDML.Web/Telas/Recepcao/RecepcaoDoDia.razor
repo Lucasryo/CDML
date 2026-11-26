@@ -409,7 +409,10 @@ else
     {
         _dia = Relogio.Hoje;
         _rolarParaAgora = true;
-        if (Ag is { } id) _escolhido = id;
+        if (Ag is { } id) (_escolhido, _agVisto) = (id, id);
+        // As duas rotas (/recepcao e /recepcao/mesa) usam este componente: o menu troca uma pela outra sem recriá-lo. A troca de
+        // endereço redesenha a vista (sem isso, a Mesa do dia mostrava a lista até a próxima releitura).
+        Nav.LocationChanged += AoMudarDeEndereco;
         // O filtro vem do endereço (as opções ainda não chegaram: o valor fica, a consulta confere).
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDaFila());
         await Task.WhenAll(LerApoioAsync(), CarregarAsync());
@@ -1077,8 +1080,26 @@ else
         };
     }
 
+    /// <summary>O ?ag= que já abriu o paciente (vindo da Mesa do dia pela linha do tempo, o componente não é recriado).</summary>
+    private Guid? _agVisto;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Ag is not { } id || id == _agVisto) return;
+        _agVisto = id;
+        _escolhido = id;
+        if (_leitura.Dado?.Itens.FirstOrDefault(a => a.AgendamentoId == id) is { } a) await PrepararAsync(a);
+    }
+
+    private void AoMudarDeEndereco(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (!EhMesa) _rolarParaAgora = _escolhido is null;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     public async ValueTask DisposeAsync()
     {
+        Nav.LocationChanged -= AoMudarDeEndereco;
         await _fim.CancelAsync();
         _fim.Dispose();
     }

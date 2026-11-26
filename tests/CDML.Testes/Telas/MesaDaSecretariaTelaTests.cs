@@ -82,6 +82,20 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void O_menu_troca_a_lista_pela_mesa_sem_recriar_a_tela()
+    {
+        var t = AbrirLista();
+        var nav = Services.GetRequiredService<NavigationManager>();
+        NaFila(t, () => nav.NavigateTo("recepcao/mesa"));
+        Esperar(t, () => t.FindAll("#aba-profissionais").Count == 1);
+        t.Find("h1").TextContent.Should().Be("Mesa do dia");
+        t.FindAll("[data-recepcao-lista]").Should().BeEmpty("a mesma tela, agora na vista da mesa");
+        NaFila(t, () => nav.NavigateTo("recepcao"));
+        Esperar(t, () => t.FindAll("[data-recepcao-lista]").Count == 1);
+        t.Find("h1").TextContent.Should().Be("Recepção");
+    }
+
+    [Fact]
     public void Chegada_do_profissional_se_registra_no_popout_e_a_faixa_some()
     {
         var t = Abrir();

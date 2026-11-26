@@ -152,7 +152,8 @@
   .recepcao-lista thead th.col-profissional { width: var(--larg-160); }
   .recepcao-lista thead th.slot-recepcao { width: var(--larg-96); }
   .recepcao-lista thead th.slot-recepcao:nth-last-child(2) { width: var(--larg-128); }
-  .recepcao-lista td.slot-recepcao { padding-left: var(--esp-4); padding-right: var(--esp-4); }
+  .recepcao-lista td.slot-recepcao { padding-left: var(--esp-4); padding-right: var(--esp-4); white-space: normal; }
+  .recepcao-lista .feito-na-linha { align-items: flex-start; gap: var(--esp-4); font-size: var(--texto-12); line-height: var(--linha-16); }
 }
 .feito-na-linha { display: inline-flex; align-items: center; gap: var(--esp-8); font: var(--tipo-corpo); font-weight: var(--peso-medio); }
 .feito-na-linha .icone { flex: none; }
