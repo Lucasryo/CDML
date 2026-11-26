@@ -6,7 +6,10 @@ using CDML.Dominio.Recepcao;
 namespace CDML.Aplicacao.Recepcao;
 
 /// <summary>Uma linha de entrada, saída ou estorno com o dia dela, o atendimento (quando há) e, no estorno, quem tinha lançado a entrada.</summary>
-public sealed record EntradaOuSaida(DateOnly Data, LancamentoDoDia Lancamento, Guid? AgendamentoId, string? LancadaOriginalmentePor = null);
+/// <param name="ForaDoBalcao">Entrada que não passou pelo balcão (contas a receber, convênio, outra receita): só o RDO a soma.</param>
+/// <param name="OutraForma">A forma não é dinheiro, PIX nem cartão (transferência, boleto, sem forma): "Outras formas" no RDO.</param>
+public sealed record EntradaOuSaida(DateOnly Data, LancamentoDoDia Lancamento, Guid? AgendamentoId, string? LancadaOriginalmentePor = null, bool ForaDoBalcao = false,
+    bool OutraForma = false);
 
 /// <summary>
 /// As entradas e saídas do balcão num período, numa regra só para a tela "Entradas e saídas" e o RDO (caixa simples, 26/11/2026):
