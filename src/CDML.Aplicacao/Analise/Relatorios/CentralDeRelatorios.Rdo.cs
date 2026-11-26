@@ -334,7 +334,7 @@ public sealed partial class CentralDeRelatorios
         var avisos = new List<string>
         {
             umDia ? $"Dia: {dia:dd/MM/yyyy}. Acumulado: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}." : $"Mês: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}.",
-            "Ticket médio: faturado ÷ atendimentos realizados com valor maior que zero (como a diária média do hotel); sessão de pacote e convênio sem valor ficam fora.",
+            "Ticket médio: faturado ÷ atendimentos realizados com valor maior que zero; sessão de pacote e convênio sem valor ficam fora.",
             "Segmentação: Primeira vez é o primeiro atendimento realizado do paciente; todo outro é Retorno (Retorno + Primeira vez = Total realizado). Particular, convênios e Pacote também somam o Total realizado.",
             "Faturado (produzido): o valor dos atendimentos realizados. No particular, a conta do atendimento (tabela ou ajuste); sessão de pacote, o preço do pacote ÷ sessões, quando a sessão foi usada; no convênio, o valor da guia ou, sem guia, o preço do convênio.",
             "Ocupação: horários ocupados (agendados) ÷ horários ofertados na grade (sem bloqueio nem feriado). O encaixe conta como ocupado e não aumenta a oferta; pode passar de 100%. A falta ocupa; o cancelado libera.",
