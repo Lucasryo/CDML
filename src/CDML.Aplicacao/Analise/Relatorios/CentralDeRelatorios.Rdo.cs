@@ -324,7 +324,7 @@ public sealed partial class CentralDeRelatorios
 
         var avisos = new List<string>
         {
-            $"Dia: {dia:dd/MM/yyyy}. Acumulado: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}.",
+            umDia ? $"Dia: {dia:dd/MM/yyyy}. Acumulado: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}." : $"Mês: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}.",
             "Ticket médio: recebido ÷ atendimentos realizados com valor (sessão de pacote e convênio sem valor ficam fora).",
             "Faturado (produzido): o valor dos atendimentos realizados. No particular, a conta do atendimento (tabela ou ajuste); sessão de pacote, o preço do pacote ÷ sessões, quando a sessão foi usada; no convênio, o valor da guia ou, sem guia, o preço do convênio.",
             "Ocupação: horários ocupados (agendados) ÷ horários ofertados na grade (sem bloqueio nem feriado). O encaixe conta como ocupado e não aumenta a oferta; pode passar de 100%. A falta ocupa; o cancelado libera.",
@@ -336,7 +336,25 @@ public sealed partial class CentralDeRelatorios
         if (p.ProfissionalId is not null) avisos.Add("O profissional filtra a agenda; o dinheiro do balcão (recebido, formas, saídas, antecipações) é o da clínica inteira.");
         if (periodo.Saiu > 0) avisos.Add($"Saídas do balcão no período: {Dinheiro(periodo.Saiu)} (não abatem o recebido).");
 
-        return new Montado(numeros, tabelas, avisos);
+        // RDO do mês (decisão do Chefe, 26/11/2026): sem a coluna Dia; cada bloco mostra só o "Mês" (o acumulado do período, até hoje
+        // no mês corrente), com o %. O "Por dia" e as listas com data ficam como estão.
+        return new Montado(numeros, umDia ? tabelas : tabelas.Select(SoOMes).ToList(), avisos);
+    }
+
+    /// <summary>Tira as colunas do Dia e chama o Acumulado de "Mês", na tabela que tem as duas (Dia… e Acumulado…).</summary>
+    private static TabelaDoRelatorio SoOMes(TabelaDoRelatorio t)
+    {
+        static bool DoDia(string r) => r == "Dia" || r.StartsWith("Dia ", StringComparison.Ordinal) || r.StartsWith("Dia:", StringComparison.Ordinal);
+        if (!t.Colunas.Any(c => DoDia(c.Rotulo)) || !t.Colunas.Any(c => c.Rotulo.StartsWith("Acumulado", StringComparison.Ordinal))) return t;
+        var ficam = Enumerable.Range(0, t.Colunas.Count).Where(i => !DoDia(t.Colunas[i].Rotulo)).ToList();
+        static string Renomear(string r) => r.StartsWith("Acumulado", StringComparison.Ordinal) ? "Mês" + r["Acumulado".Length..] : r == "% do acumulado" ? "% do mês" : r;
+        IReadOnlyList<object?> Cortar(IReadOnlyList<object?> l) => ficam.Select(i => l[i]).ToList();
+        return t with
+        {
+            Colunas = ficam.Select(i => t.Colunas[i] with { Rotulo = Renomear(t.Colunas[i].Rotulo) }).ToList(),
+            Linhas = t.Linhas.Select(Cortar).ToList(),
+            Total = t.Total is { } total ? Cortar(total) : null,
+        };
     }
 
     private static IQueryable<Agendamento> FiltrarAgenda(IQueryable<Agendamento> q, PedidoDeRelatorio p)
