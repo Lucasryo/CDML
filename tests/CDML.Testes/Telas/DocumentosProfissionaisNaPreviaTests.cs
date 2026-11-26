@@ -47,4 +47,18 @@ public class DocumentosProfissionaisNaPreviaTests : ContextoDasTelas
         (await Pro.MarcarComoVistosAsync()).Sucesso.Should().BeTrue();
         (await Pro.EmitidosEmMeuNomeAsync(true)).Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task O_laudo_emitido_pelo_profissional_sai_com_os_marcadores_preenchidos_e_nunca_com_chaves()
+    {
+        // Achado do Qualidade (26/11): a prévia mostrava o nome, mas a folha emitida saía com "{nome}, {idade}" crus.
+        VerComoProfissional();
+        var bento = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Bento Arruda"))[0];
+        var laudo = await Services.GetRequiredService<IDocumentosNaTela>().EmitirSemAtendimentoAsync(bento.PacienteId,
+            new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "Laudo fictício do robô: paciente {nome}, {idade}, avaliado nesta data. CPF {cpf}. {profissional}."));
+        laudo.Resultado.Ok.Should().BeTrue(laudo.Resultado.Mensagem);
+        var texto = (await Services.GetRequiredService<IDocumentosNaTela>().DocumentoAsync(laudo.Resultado.Id!.Value))!.Texto;
+        texto.Should().NotContain("{").And.StartWith($"Laudo fictício do robô: paciente {bento.Nome}, 85 anos, avaliado nesta data.")
+            .And.EndWith("Dra. Lívia Moraes.");
+    }
 }

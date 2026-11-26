@@ -231,12 +231,23 @@ public sealed partial class ConsultorioDaPrevia
                 var nome = documento.Titulo;
                 if (documento.ModeloId is { } mid && banco.Textos.TryGetValue(mid, out var modelo))
                 {
-                    texto = ModeloDeTexto.Preencher(string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto, r.Paciente, r.Profissional, r.Data);
+                    texto = string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto;
                     nome = string.IsNullOrWhiteSpace(nome) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento ? ModeloDeTexto.TituloDoTermo(modelo.Nome) : nome;
                 }
 
                 // Como o núcleo (B54): os marcadores se trocam em todo documento, também sem o modelo escolhido.
-                if (texto is not null && texto.Contains('{', StringComparison.Ordinal)) texto = ModeloDeTexto.Preencher(texto, r.Paciente, r.Profissional, r.Data);
+                // Documentos profissionais (26/11/2026): a mesma regra do motor ({nome}, {idade}, {cpf}, {convênio}...), com a ficha fictícia.
+                if (texto is not null && texto.Contains('{', StringComparison.Ordinal))
+                {
+                    var fichaDoDocumento = await recepcao.FichaParaDocumentoAsync(sp, r.PacienteId, ct);
+                    var valores = fichaDoDocumento?.Valores(r.Profissional, r.Data, documento.CidAutorizadoPeloPaciente ? documento.Cid : null)
+                        ?? new Dictionary<string, string?>(StringComparer.Ordinal)
+                        {
+                            [MarcadoresDoDocumento.Nome] = r.Paciente, [MarcadoresDoDocumento.Profissional] = r.Profissional,
+                            [MarcadoresDoDocumento.Data] = r.Data.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
+                        };
+                    texto = MarcadoresDoDocumento.Preencher(texto, valores).Texto;
+                }
 
                 var (titulo, t, esp, cid, itens) = DocumentoClinico.Conferir(documento.Tipo, nome, texto, documento.Especialidade, documento.Cid,
                     documento.CidAutorizadoPeloPaciente, documento.Itens);
