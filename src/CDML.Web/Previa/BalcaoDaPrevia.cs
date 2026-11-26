@@ -31,7 +31,7 @@ internal static class BalcaoDaPrevia
         d.Por(Categoria.Criar("9.04", "Diferenças de caixa", NaturezaDaCategoria.Despesa, despesas, true, PapelDaCategoria.DiferencaDeCaixa));
         // A categoria padrão do "Lançar saída" (caixa simples, 26/11/2026), a mesma do plano inicial.
         var outras = d.Por(Categoria.Criar("8", "Outras despesas", NaturezaDaCategoria.Despesa, null, false));
-        d.Por(Categoria.Criar("8.99", "Outras despesas", NaturezaDaCategoria.Despesa, outras, true));
+        var outrasDespesas = d.Por(Categoria.Criar("8.99", "Outras despesas", NaturezaDaCategoria.Despesa, outras, true));
         foreach (var (nome, tipo) in new[] { ("Dinheiro", TipoDeFormaDePagamento.Dinheiro), ("Pix", TipoDeFormaDePagamento.Pix),
                      ("Cartão de débito", TipoDeFormaDePagamento.CartaoDeDebito), ("Cartão de crédito", TipoDeFormaDePagamento.CartaoDeCredito) })
         {
@@ -76,6 +76,10 @@ internal static class BalcaoDaPrevia
         var retorno = d.Ler<Agendamento>().Single(a => a.PacienteId == otavio && a.Data == hoje);
         Exigir(Servico(d, eu, Em(hoje, 8, 35), calendario, pix).ReceberAsync(new PagamentoNoBalcao(retorno.Id, null, 0m, null,
             [new ParteInformada(FormaNoBalcao.Dinheiro, 150m, Entregue: 200m)], false, Guid.NewGuid())));
+
+        // Hoje: uma saída fixa (caixa simples), para a tela Entradas e saídas e o RDO terem o que conferir.
+        Exigir(Servico(d, eu, Em(hoje, 9, 10), calendario, pix).LancarSaidaAsync(new SaidaInformada(25m, FormaNoBalcao.Dinheiro, "Compra de material de limpeza",
+            outrasDespesas.Id, Guid.NewGuid())));
     }
 
     private static ServicoDoBalcao Servico(DadosEmMemoria d, IUsuarioAtual quem, DateTimeOffset agora, ICalendarioDeDiasUteis calendario, IGeradorDePix pix) =>

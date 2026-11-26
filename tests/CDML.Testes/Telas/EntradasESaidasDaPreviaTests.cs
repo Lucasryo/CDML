@@ -23,6 +23,8 @@ public class EntradasESaidasDaPreviaTests : ContextoDasTelas
         var dia = await es.DiaAsync(new FiltroDoDia(hoje));
         var inicio = await Services.GetRequiredService<IInicioDoParticular>().DiaAsync();
         inicio.Recebido.Total.Should().Be(dia.Entrou, "uma regra, um lugar: o Início e as Entradas e saídas");
+        dia.Lancamentos.Should().ContainSingle(l => l.Tipo == TipoDoLancamentoDoDia.Saida).Which.Should()
+            .Match<LancamentoDoDia>(l => l.Valor == 25m && l.Descricao == "Compra de material de limpeza" && l.LancadoPor == "Camila Rocha" && l.Categoria == "8.99 Outras despesas");
         inicio.Recebido.Dinheiro.Should().Be(dia.PorForma.Single(f => f.Forma == CDML.Dominio.Recepcao.FormaNoBalcao.Dinheiro).Entrou);
     }
 }

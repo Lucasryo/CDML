@@ -54,6 +54,12 @@ public enum TipoDaColuna
     Dias = 6
 }
 
+/// <summary>
+/// Uma célula com o próprio tipo, para a tabela em que cada linha é de um tipo (RDO: horários, %, R$ na mesma coluna). O valor
+/// segue as regras de célula (nulo = sem dado); quem desenha usa <see cref="FormatoDoRelatorio.Celula"/>, que já entende.
+/// </summary>
+public sealed record CelulaTipada(object? Valor, TipoDaColuna Tipo);
+
 public sealed record ColunaDoRelatorio(string Rotulo, TipoDaColuna Tipo = TipoDaColuna.Texto);
 
 /// <summary>

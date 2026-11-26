@@ -150,16 +150,35 @@ public class RelatoriosNoBancoTests
             "recebido = 350 do atendimento + 900 do pacote; ticket = 1250 ÷ 2 realizados com valor; a saída não abate");
 
         TabelaDoRelatorio T(RelatorioPronto r, string titulo) => r.Tabelas.Single(t => t.Titulo == titulo);
-        dia.Tabelas.Select(t => t.Titulo).Should().Equal("Ocupação por profissional", "Produção por profissional", "Por especialidade", "Por modalidade",
-            "Recebimentos por forma", "Recebimentos por quem lançou", "Faturado × recebido", "Particular × convênio", "Pacientes e pacotes", "Saídas e estornos");
-        T(dia, "Ocupação por profissional").Linhas.Single().Should().Equal("Dra. Exemplo RDO", 18, 3, 2, 16.7m, 1, 33.3m, 1, 25.0m);
-        T(dia, "Recebimentos por forma").Linhas.Select(l => (l[0], l[1])).Should().Equal(("Dinheiro", (object)1100m), ("PIX", (object)150m), ("Cartão de débito", (object)0m), ("Cartão de crédito", (object)0m));
-        T(dia, "Recebimentos por quem lançou").Linhas.Single().Should().Equal("Renata Gestora", 2, 1250m);
+        IReadOnlyList<object?> L(RelatorioPronto r, string titulo, string item) => T(r, titulo).Linhas.Single(l => (string)l[0]! == item);
+        static object? V(object? celula) => celula is CelulaTipada t ? t.Valor : celula;
+        dia.Tabelas.Select(t => t.Titulo).Should().Equal("Produção por especialidade", "Produção por modalidade", "Recebimentos por forma", "Frequência e ocupação",
+            "Movimento", "Próximos 7 dias", "Segmentação", "Origem do agendamento", "Desconto e estorno", "Produção por profissional", "Recebimentos × antecipações",
+            "Saídas do balcão", "A receber do período");
+
+        // Dia e Acumulado (do dia 1º até o dia): o movimento é todo de hoje, então o acumulado só muda na oferta da grade.
+        L(dia, "Recebimentos por forma", "Dinheiro").Should().Equal("Dinheiro", 1100m, 1100m, 88.0m);
+        L(dia, "Recebimentos por forma", "PIX").Should().Equal("PIX", 150m, 150m, 12.0m);
+        L(dia, "Recebimentos por forma", "Outras formas").Skip(1).Should().OnlyContain(x => x == null, "não existe no balcão: sem dado");
+        T(dia, "Recebimentos por forma").Total.Should().Equal("Total recebido", 1250m, 1250m, 100m);
+        L(dia, "Produção por modalidade", "Consulta").Should().Equal("Consulta", 700m, 700m, 100.0m);
+        V(L(dia, "Frequência e ocupação", "Horários ofertados")[1]).Should().Be(18);
+        V(L(dia, "Frequência e ocupação", "Ocupação")[1]).Should().Be(16.7m);
+        V(L(dia, "Frequência e ocupação", "Receita por horário ofertado")[1]).Should().Be(38.89m, "700 ÷ 18");
+        ((int)V(L(dia, "Frequência e ocupação", "Horários ofertados")[2])!).Should().BeGreaterThan(18, "o acumulado soma os dias úteis do mês até hoje");
+        V(L(dia, "Movimento", "% cancelamento")[1]).Should().Be(25.0m);
+        T(dia, "Próximos 7 dias").Linhas.Should().HaveCount(7);
+        L(dia, "Segmentação", "Particular").Should().Equal("Particular", 2, 700m, 2, 700m);
+        L(dia, "Segmentação", "Primeira vez").Should().Equal("Primeira vez", 2, 700m, 2, 700m);
+        L(dia, "Origem do agendamento", "Recepção").Should().Equal("Recepção", 3, 700m, 3, 700m);
+        L(dia, "Recebimentos × antecipações", "Recebido de atendimentos do próprio período").Should().Equal("Recebido de atendimentos do próprio período", 350m, 350m, 28.0m);
+        L(dia, "Recebimentos × antecipações", "Antecipado: pacotes vendidos").Should().Equal("Antecipado: pacotes vendidos", 900m, 900m, 72.0m);
         T(dia, "Produção por profissional").Linhas.Should().HaveCount(2, "a profissional e a venda de pacote, que não é de ninguém");
-        T(dia, "Pacientes e pacotes").Linhas.Select(l => l[1]).Should().Equal(1, 0, 1, 0, 3);
-        T(dia, "Saídas e estornos").Linhas.Single().Should().Match<IReadOnlyList<object?>>(l => (string)l[1]! == "Saída" && (string)l[3]! == "Material de limpeza" && (decimal)l[5]! == 30m);
+        T(dia, "Saídas do balcão").Linhas.Single().Should().Match<IReadOnlyList<object?>>(l => (string)l[1]! == "Material de limpeza" && (decimal)l[5]! == 30m);
+        T(dia, "A receber do período").Linhas.Single()[4].Should().Be(350m, "quem saiu sem pagar");
         dia.Avisos.Should().Contain(x => x.StartsWith("Ticket médio:", StringComparison.Ordinal));
-        FormatoDoRelatorio.Csv(dia).Should().Contain("Ocupação por profissional");
+        FormatoDoRelatorio.Csv(dia).Should().Contain("Frequência e ocupação").And.Contain("Ocupação;16,70;");
+        FormatoDoRelatorio.Celula(new CelulaTipada(16.7m, TipoDaColuna.Percentual), TipoDaColuna.Inteiro).Should().Be("16,7%");
 
         // A tela "Entradas e saídas" do mesmo dia: o mesmo recebido.
         (await es.DiaAsync(new FiltroDoDia(Hoje))).Entrou.Should().Be(1250m);
