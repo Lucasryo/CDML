@@ -65,6 +65,8 @@ else
         <span class="cresce"></span>
         @* A cópia do prontuário para o paciente (LGPD, art. 18): só para quem lê o prontuário; botão de texto, nunca a ação cheia. *@
         @if (Prontuario) {<Botao Tipo="texto" Icone="arquivo" Href="@($"consultorio/prontuario/{f.PacienteId}/copia")" data-acao="copia-do-prontuario">Cópia do prontuário</Botao>}
+        @* Documentos profissionais (dono, 26/11/2026): o laudo, o atestado e afins saem daqui, já com este paciente. *@
+        @if (EmiteDocumento) {<Botao Tipo="texto" Icone="mais" OnClick="() => _documento = true" data-acao="novo-documento-da-ficha">Novo documento</Botao>}
         @* Uma ação cheia, pelo estado: deve → Receber; não deve → Agendar. *@
         @if (_financeiro is { EmAberto: > 0 } && (Usuario.Pode(P.ReceberNoBalcao) || Usuario.Pode(Fin.Receber)))
         {
@@ -77,6 +79,7 @@ else
         }
     </header>
 
+    @if (EmiteDocumento) {<CDML.Web.Telas.Consultorio.Documentos.FluxoDoDocumento Aberto="_documento" PacienteId="f.PacienteId" Paciente="@d.Nome" OnFechar="() => _documento = false" />}
     <Abas Itens="Abas(f)" Ativa="@AbaAtiva" AtivaChanged="TrocarAba" Rotulo="Ficha do paciente" />
 
     <div class="ficha-corpo entra" @key="AbaAtiva" data-aba="@AbaAtiva">
@@ -187,6 +190,12 @@ else
     private bool Prontuario => _historico?.Prontuario == true;
 
     /// <summary>v8: quem lê o prontuário e atende reimprime receita, atestado, pedido de exame e os documentos novos.</summary>
+    /// <summary>Quem emite documento: o profissional que atende (não a gestão) ou quem emite em nome dele (o Master).</summary>
+    private bool EmiteDocumento => (Usuario.Pode(PermissoesDoConsultorio.Atender) && !Usuario.Pode(PermissoesDoConsultorio.VerTodos))
+        || Usuario.Pode(PermissoesDoConsultorio.EmitirEmNome);
+
+    private bool _documento;
+
     private bool PodeReimprimir => Prontuario && Usuario.Pode(PermissoesDoConsultorio.Atender);
 
     private IEnumerable<ItemDoHistorico> ItensDe(TipoNoHistorico tipo) => _historico?.Itens.Where(i => i.Tipo == tipo) ?? [];

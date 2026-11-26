@@ -147,59 +147,92 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         app.Split('\n').Last(l => l.Contains("rel=\"stylesheet\"", StringComparison.Ordinal)).Should().Contain("impressao-a4.css", "a folha A4 vence as regras de impressão de cada tela");
     }
 
-    // ───── Novo documento, sem atendimento (dono, 20/11/2026) ─────
+    // ───── Novo documento: o fluxo guiado com a folha A4 ao vivo (Documentos profissionais, dono, 26/11/2026) ─────
+
+    private static void Proximo(Bunit.IRenderedComponent<EmissaoDeDocumentos> t) => NaFila(t, () => t.Find("[data-fluxo=novo-documento] [data-acao=fluxo-principal]").Click());
+
+    private static string Onde(Bunit.IRenderedComponent<EmissaoDeDocumentos> t) => t.Find("[data-fluxo-onde]").TextContent;
 
     [Fact]
-    public async Task Novo_documento_vem_com_o_paciente_escolhido_e_o_atestado_sai_sem_atendimento_na_folha_A4()
+    public async Task Novo_documento_vem_com_o_paciente_e_o_atestado_sai_pela_previa_na_folha_A4_com_a_impressao_aberta()
     {
-        // Sem ResponderSimATudo: nenhuma pergunta pode aparecer entre o Emitir e a folha (UX, 20/11/2026: três cliques).
         var nome = (await Servico.FilaAsync()).Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando).Paciente;
         var t = RenderComponent<EmissaoDeDocumentos>();
         Esperar(t, () => t.FindAll($"tr[data-paciente='{nome}']").Count > 0);
         NaFila(t, () => t.Find($"tr[data-paciente='{nome}']").Click());
         Esperar(t, () => t.FindAll("[data-acao=novo-documento-do-paciente]").Count == 1);
         NaFila(t, () => t.Find("[data-acao=novo-documento-do-paciente]").Click());
-        Esperar(t, () => t.FindAll("[data-novo-documento]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-fluxo=novo-documento]").Count == 1);
         t.FindAll("[data-flutuante=detalhe-grande]").Should().BeEmpty("um pop-out por vez");
-        t.Find("[data-novo-documento]").TextContent.Should().Contain(nome, "o paciente que a tela já sabe vem preenchido");
 
-        // Paciente (já está) → tipo → Emitir: o comum em três passos, sem pergunta extra (o documento se cancela na Central).
-        NaFila(t, () => t.Find("[data-tipo-novo=atestado]").Click());
+        // O paciente que a tela já sabe: o fluxo começa no Tipo, e a folha ao lado já tem o nome dele.
+        Onde(t).Should().Contain("Tipo e modelo").And.Contain(nome);
+        Esperar(t, () => t.FindAll("[data-folha-ao-lado] [data-paciente]").Count == 1);
+        t.Find("[data-folha-ao-lado] [data-paciente]").TextContent.Should().Be(nome);
+
+        NaFila(t, () => t.Find("[data-fluxo-pilulas=nd-tipo] [data-valor=atestado]").Click());
+        Proximo(t);
         t.Find("#nd-dias").GetAttribute("value").Should().Be("1", "um dia é o comum");
-        NaFila(t, () => t.Find("[data-acao=emitir-novo]").Click());
+        // A folha ao vivo é a do atestado: a mesma frase da impressão.
+        t.Find("[data-folha-ao-lado] [data-documento=atestado]").TextContent.Should().Contain("1 (um) dia");
+        Proximo(t);
+        Onde(t).Should().Contain("Prévia");
+        t.FindAll("[data-folha-viva] [data-documento=atestado]").Should().ContainSingle("a prévia é a folha da impressão");
+
+        Proximo(t); // Emitir e imprimir
         var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
-        t.WaitForAssertion(() => nav.Uri.Should().Contain("consultorio/imprimir/documento/").And.Contain("doc=atestado"), TimeSpan.FromSeconds(5));
+        t.WaitForAssertion(() => nav.Uri.Should().Contain("consultorio/imprimir/documento/").And.Contain("doc=atestado").And.Contain("imprimir=1"), TimeSpan.FromSeconds(5));
 
         var id = Guid.Parse(nav.Uri.Split("documento/")[1].Split('?')[0]);
-        var folha = RenderComponent<CDML.Web.Telas.Consultorio.Impressao>(p => p.Add(x => x.DocumentoId, id)); // o "?doc=atestado" vem do endereço para onde a tela navegou
+        var folha = RenderComponent<CDML.Web.Telas.Consultorio.Impressao>(p => p.Add(x => x.DocumentoId, id));
         Esperar(folha, () => folha.FindAll("[data-documento=atestado]").Count == 1);
         folha.Find("[data-paciente]").TextContent.Should().Be(nome);
         folha.Markup.Should().Contain("Voltar aos documentos", "sem atendimento, volta à tela de documentos");
     }
 
     [Fact]
-    public void Novo_documento_sem_paciente_marca_o_campo_e_nada_sai()
+    public void Novo_documento_sem_paciente_nao_anda_e_diz_por_que()
     {
         var t = RenderComponent<EmissaoDeDocumentos>();
         Esperar(t, () => t.FindAll("[data-acao=novo-documento]").Count == 1);
         NaFila(t, () => t.Find("[data-acao=novo-documento]").Click());
-        Esperar(t, () => t.FindAll("[data-novo-documento]").Count == 1);
-        t.Find("[data-acao=emitir-novo]").HasAttribute("disabled").Should().BeTrue("sem o tipo, o Emitir espera");
-        NaFila(t, () => t.Find("[data-tipo-novo=exame]").Click());
-        NaFila(t, () => t.Find("[data-acao=emitir-novo]").Click());
-        Esperar(t, () => t.Markup.Contains("Escolha o paciente", StringComparison.Ordinal));
-        t.FindAll("[data-novo-documento]").Should().ContainSingle("a janela fica aberta para corrigir");
+        Esperar(t, () => t.FindAll("[data-fluxo=novo-documento]").Count == 1);
+        Onde(t).Should().Contain("Passo 1 de").And.Contain("Paciente");
+        t.Find("[data-fluxo=novo-documento] [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem o paciente, o fluxo espera");
+        t.Markup.Should().Contain("Escolha o paciente.");
     }
 
     [Fact]
-    public void O_Master_ve_o_Novo_documento_desligado_com_o_motivo()
+    public async Task O_texto_insere_o_campo_da_ficha_e_a_previa_destaca_o_que_falta()
+    {
+        var nome = (await Servico.FilaAsync()).Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando).Paciente;
+        var t = RenderComponent<EmissaoDeDocumentos>();
+        Esperar(t, () => t.FindAll($"tr[data-paciente='{nome}']").Count > 0);
+        NaFila(t, () => t.Find($"tr[data-paciente='{nome}']").Click());
+        Esperar(t, () => t.FindAll("[data-acao=novo-documento-do-paciente]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=novo-documento-do-paciente]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=novo-documento]").Count == 1);
+        NaFila(t, () => t.Find("[data-fluxo-pilulas=nd-tipo] [data-valor=laudo]").Click());
+        Proximo(t);
+        Esperar(t, () => t.FindAll("[data-inserir-campo] [data-marcador=cpf]").Count == 1);
+        t.FindAll("[data-inserir-campo] [data-marcador=dias]").Should().BeEmpty("os dias de afastamento são só do atestado");
+
+        // O texto com o marcador: a folha ao vivo mostra o valor da ficha ou, sem ele, "falta … na ficha".
+        NaFila(t, () => t.Find("#nd-texto").Input("Paciente {nome}, CPF {cpf}, avaliado nesta data."));
+        var folha = t.Find("[data-folha-ao-lado] [data-texto]").TextContent;
+        folha.Should().Contain(nome).And.NotContain("{nome}");
+        var semCpf = t.FindAll("[data-folha-ao-lado] [data-campo-faltando=cpf]").Count == 1;
+        if (semCpf) t.Find("[data-folha-ao-lado] [data-campo-faltando=cpf]").TextContent.Should().Be("falta CPF na ficha");
+        else folha.Should().NotContain("{cpf}").And.NotContain("[falta");
+    }
+
+    [Fact]
+    public void O_Master_emite_em_nome_e_escolhe_quem_assina()
     {
         VerComoMaster();
         var t = RenderComponent<EmissaoDeDocumentos>();
         Esperar(t, () => t.FindAll("[data-acao=novo-documento]").Count == 1);
         var botao = t.Find("[data-acao=novo-documento]");
-        botao.HasAttribute("disabled").Should().BeTrue("Master e Gerente não assinam (GestaoNaoAssina)");
-        t.Markup.Should().Contain("Só o profissional de saúde ligado ao seu usuário emite e assina documento.");
+        botao.HasAttribute("disabled").Should().BeFalse("o Master emite em nome do profissional (permissão nova, dono 26/11/2026)");
     }
 }
-

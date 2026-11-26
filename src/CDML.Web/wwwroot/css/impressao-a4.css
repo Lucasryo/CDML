@@ -249,3 +249,22 @@
   html.impressao-sem-caixas body::after { position: fixed; left: 20mm; right: 20mm; bottom: 8mm; font-family: var(--fonte);
     font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); white-space: pre-wrap; }
 }
+
+/* ── A folha ao vivo (Documentos profissionais, 26/11/2026) ─────────────────────────────────────────────────────────────
+   A MESMA folha da impressão, reduzida na coluna do fluxo (cdml.js mede a coluna e põe --folha-escala e a altura). Com
+   data-folha-zoom="real", o tamanho de verdade, e a coluna rola. O dado que falta na ficha aparece no lugar, escrito ("falta
+   CPF na ficha"), em atenção; no papel, sem o destaque. */
+.folha-viva { position: relative; width: 100%; overflow: hidden; }
+.folha-viva > .declaracao { width: var(--folha-a4-largura); max-width: none; margin: 0 0 0 var(--folha-recuo, 0); transform: scale(var(--folha-escala, 1));
+  transform-origin: top left; box-shadow: none; }
+.folha-viva[data-folha-zoom="real"] { overflow: visible; }
+.folha-viva-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8); min-height: var(--controle-32);
+  font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); font-variant-numeric: tabular-nums; }
+.folha-falta { padding: 0 var(--esp-4); border: var(--traco-1) dashed var(--cor-atencao); border-radius: var(--raio-4);
+  background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); font-weight: var(--peso-medio); white-space: nowrap; }
+@media print {
+  .folha-viva { height: auto !important; overflow: visible; }
+  .folha-viva > .declaracao { width: auto; margin: 0; transform: none; }
+  .folha-falta { padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; }
+  .folha-viva-cab { display: none !important; }
+}

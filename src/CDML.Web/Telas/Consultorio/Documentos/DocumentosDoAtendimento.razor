@@ -11,7 +11,16 @@
     <div class="linha g-8">
         <h2 id="at-docs-v8" class="cartao__titulo cresce">Laudo, encaminhamento e termo</h2>
         <Botao Tipo="texto" Compacto="true" Href="consultorio/modelos?aba=textos" data-acao="meus-modelos">Meus modelos</Botao>
+        @if (PodeEditar && PacienteId is not null)
+        {
+            @* Documentos profissionais (26/11/2026): o fluxo com a folha ao vivo e a prévia, para o documento deste atendimento. *@
+            <Botao Tipo="secundario" Compacto="true" Icone="mais" OnClick="() => _fluxo = true" data-acao="novo-documento-do-atendimento">Novo documento</Botao>
+        }
     </div>
+    @if (PacienteId is { } paciente)
+    {
+        <FluxoDoDocumento Aberto="_fluxo" PacienteId="paciente" Paciente="@Paciente" AtendimentoId="AtendimentoId" NoAtendimento="true" OnFechar="() => _fluxo = false" />
+    }
     @foreach (var d in Extras?.Documentos ?? [])
     {
         <div class="atendimento-doc" data-documento-emitido="@d.Tipo">
@@ -89,6 +98,11 @@
     [Parameter] public string? Paciente { get; set; }
 
     [Parameter] public ExtrasDoAtendimento? Extras { get; set; }
+
+    /// <summary>O paciente do atendimento: com ele, o "Novo documento" (o fluxo com a prévia A4) aparece.</summary>
+    [Parameter] public Guid? PacienteId { get; set; }
+
+    private bool _fluxo;
 
     /// <summary>Depois de emitir: quem usa recarrega os extras (a lista mostra o documento novo).</summary>
     [Parameter] public EventCallback AoEmitir { get; set; }
