@@ -54,10 +54,11 @@ public class RevisaoDasTelasDaRecepcaoTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Caixa_do_balcao_so_tem_dado_nos_numeros_e_a_gaveta_vai_no_apoio()
+    public void Entradas_e_saidas_tem_entrou_saiu_e_saldo_e_a_lista_diz_quem_lancou()
     {
-        var t = Abrir<TelaDoCaixaDoBalcao>(x => x.FindAll("[data-numero]").Count > 0);
-        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Seu caixa", "Recebimentos hoje", "Estornos pedidos");
+        var t = Abrir<EntradasESaidas>(x => x.FindAll("[data-numero]").Count > 0);
+        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Entrou", "Saiu", "Saldo do dia");
+        t.FindAll("thead th").Select(h => h.TextContent).Should().Contain("Quem lançou");
         t.Markup.Should().NotContain("Recebido às", "rótulo curto: Hora");
     }
 }

@@ -35,7 +35,7 @@ public class MolduraTests : ContextoDasTelas
         m.FindAll(".funcoes__lista .funcao").Select(f => f.GetAttribute("data-funcao")).Should().Equal(funcoes);
         m.FindAll(".funcoes__mais-lista .funcao").Select(f => f.GetAttribute("data-funcao")).Should().Equal(funcoes, "o \"Mais\" tem todas; o navegador mostra só as que não couberam");
         m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(f => f.GetAttribute("data-funcao")).Should().Equal("Contas a receber");
-        MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Caixa", "Régua de cobrança", "Guias", "Início"], "nenhuma tela some do menu");
+        MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Entradas e saídas", "Régua de cobrança", "Guias", "Início"], "nenhuma tela some do menu");
 
         var marca = m.Find(".trilho__marca .logotipo");
         marca.GetAttribute("aria-label").Should().Be("Centro Médico Lagomar");
@@ -58,17 +58,13 @@ public class MolduraTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Um_Caixa_so_com_as_duas_visoes_para_quem_abre_as_duas_e_os_enderecos_antigos_acendem_o_Caixa()
+    public void Entradas_e_saidas_e_a_porta_unica_do_dinheiro_do_dia_e_o_endereco_antigo_acende_a_Recepcao()
     {
-        var abas = RenderComponent<CDML.Web.Telas.Recepcao.AbasDoCaixa>(p => p.Add(x => x.Ativa, "dia"));
-        abas.FindAll("[data-abas-do-caixa] a").Select(a => (a.GetAttribute("href"), a.TextContent)).Should().Equal(
-            [("recepcao/caixa", "Meu caixa do balcão"), ("caixa", "Caixa do dia")], "a gerência troca entre o seu caixa do balcão e o caixa do dia");
-        abas.Find("[data-abas-do-caixa] a[aria-current=page]").GetAttribute("href").Should().Be("caixa");
-
-        Services.GetRequiredService<NavigationManager>().NavigateTo("caixa");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("recepcao/caixa");
         var m = Moldura();
-        m.Find("[data-setor-atual]").TextContent.Should().Be("Recepção", "o /caixa de antes abre no setor da Recepção");
-        m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(a => a.GetAttribute("data-funcao")).Should().Equal("Caixa");
+        m.Find("[data-setor-atual]").TextContent.Should().Be("Recepção", "Entradas e saídas mora na Recepção");
+        m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(a => a.GetAttribute("data-funcao")).Should().Equal("Entradas e saídas");
+        MenuDoSistema.Acoes.Should().NotContain(a => a.Rotulo.Contains("caixa", StringComparison.OrdinalIgnoreCase), "abrir e fechar caixa saíram de toda tela (caixa simples)");
     }
 
     [Fact]
