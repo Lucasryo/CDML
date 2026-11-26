@@ -120,8 +120,6 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
         t.FindAll("[data-popout-ajuda]").Should().BeEmpty("abrir um número fecha a ajuda");
     }
 
-    // ───────────────────────────── Caixa ─────────────────────────────
-
     // ───────────────────────────── Fechamento ─────────────────────────────
 
     [Fact]

@@ -58,16 +58,13 @@ public class MolduraTests : ContextoDasTelas
     }
 
     [Fact]
-    public void O_endereco_antigo_do_caixa_acende_Entradas_e_saidas_na_Recepcao()
+    public void Entradas_e_saidas_e_a_porta_unica_do_dinheiro_do_dia_e_o_endereco_antigo_acende_a_Recepcao()
     {
-        // O /caixa de antes é uma página que leva a Entradas e saídas (TelaDoCaixa, caixa simples): segue o redirecionamento.
-        var nav = Services.GetRequiredService<NavigationManager>();
-        nav.NavigateTo("caixa");
-        RenderComponent<CDML.Web.Telas.Financeiro.TelaDoCaixa>();
-        nav.ToBaseRelativePath(nav.Uri).Should().Be("recepcao/caixa");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("recepcao/caixa");
         var m = Moldura();
-        m.Find("[data-setor-atual]").TextContent.Should().Be("Recepção", "o /caixa de antes abre no setor da Recepção");
-        m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(a => a.GetAttribute("data-funcao")).Should().Equal(["Entradas e saídas"], "caixa simples (26/11/2026): o Caixa virou Entradas e saídas");
+        m.Find("[data-setor-atual]").TextContent.Should().Be("Recepção", "Entradas e saídas mora na Recepção");
+        m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(a => a.GetAttribute("data-funcao")).Should().Equal("Entradas e saídas");
+        MenuDoSistema.Acoes.Should().NotContain(a => a.Rotulo.Contains("caixa", StringComparison.OrdinalIgnoreCase), "abrir e fechar caixa saíram de toda tela (caixa simples)");
     }
 
     [Fact]

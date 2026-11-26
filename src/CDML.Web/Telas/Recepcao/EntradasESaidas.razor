@@ -84,7 +84,7 @@
             <Linha Context="l">
                 <td class="num">@Formato.Hora(l.Em)</td>
                 <td class="col-folga"><Celula Sub="@(l.Tipo == TipoDoLancamentoDoDia.Entrada ? l.Descricao : l.Categoria)"><span class="forte" data-paciente>@(l.Paciente ?? l.Descricao)</span></Celula></td>
-                <td>@Rotulo(l.Forma)</td>
+                <td data-forma="@l.Forma">@Rotulo(l.Forma)</td>
                 <td data-lancado-por>@l.LancadoPor</td>
                 <td><Selo Texto="@RotuloDa(l)" Tipo="@TomDa(l)" /></td>
                 <td class="num" data-valor-do-lancamento>@if (l.Situacao == SituacaoDoLancamento.Estornado) {<s><Valor Quantia="Sinal(l)" ComSinal="true" /></s>} else {<Valor Quantia="Sinal(l)" ComSinal="true" />}</td>

@@ -52,8 +52,9 @@ public class PainelTests : ContextoDasTelas
         tela.Find("[data-forma=dinheiro]").TextContent.Should().Be(CDML.Web.Design.Formato.Dinheiro(dia.Recebido.Dinheiro));
         tela.Find("[data-forma=pix]").TextContent.Should().Be(CDML.Web.Design.Formato.Dinheiro(dia.Recebido.Pix));
         tela.Find("[data-forma=cartao]").TextContent.Should().Be(CDML.Web.Design.Formato.Dinheiro(dia.Recebido.Cartao));
-        // Caixa simples (26/11/2026): no lugar do "Caixa aberto/fechado", o que saiu hoje e a porta para Entradas e saídas.
-        tela.Find("[data-particular=saiu] [data-porta-caixa]").GetAttribute("href").Should().Be("recepcao/caixa");
+        // Caixa simples (dono, 26/11/2026): no lugar do caixa aberto/fechado, o que saiu hoje e a porta de Entradas e saídas.
+        tela.FindAll("[data-caixa-estado]").Should().BeEmpty();
+        tela.Find("[data-porta-caixa]").GetAttribute("href").Should().Be("recepcao/caixa");
         tela.Find("[data-atendimentos-total]").TextContent.Should().Be($"{dia.Atendimentos.Total} marcados hoje");
         tela.FindAll("[data-agora-linha]").Select(l => l.GetAttribute("data-agora-linha")).Should().Equal("aguardando", "em-atendimento", "atendidos", "faltaram");
         tela.Find("[data-porta-a-receber]").GetAttribute("href").Should().Contain("receber");
@@ -581,4 +582,5 @@ public class PainelTests : ContextoDasTelas
     {
         public Task<PainelDoFinanceiro> LerAsync(int ano, int mes, CancellationToken ct = default) => t;
     }
+
 }

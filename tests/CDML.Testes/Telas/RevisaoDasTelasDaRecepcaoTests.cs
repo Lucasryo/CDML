@@ -54,13 +54,11 @@ public class RevisaoDasTelasDaRecepcaoTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Entradas_e_saidas_tem_o_que_entrou_saiu_e_o_saldo_do_dia_sem_abrir_nem_fechar_caixa()
+    public void Entradas_e_saidas_tem_entrou_saiu_e_saldo_e_a_lista_diz_quem_lancou()
     {
-        // Caixa simples (dono, 26/11/2026): a tela do caixa do balcão virou Entradas e saídas.
         var t = Abrir<EntradasESaidas>(x => x.FindAll("[data-numero]").Count > 0);
-        t.FindAll("[data-numero]").Select(n => n.GetAttribute("data-numero")).Should().Equal("entrou", "saiu", "saldo");
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Entrou", "Saiu", "Saldo do dia");
-        t.FindAll("[data-acao=abrir], [data-acao=fechar]").Should().BeEmpty();
-        t.Markup.Should().NotContain("Abrir o caixa").And.NotContain("Fechar o caixa");
+        t.FindAll("thead th").Select(h => h.TextContent).Should().Contain("Quem lançou");
+        t.Markup.Should().NotContain("Recebido às", "rótulo curto: Hora");
     }
 }

@@ -116,7 +116,7 @@
     /// <summary>"Dia 26/11/2026 (quinta-feira)", "Novembro de 2026" ou "01/11/2026 a 15/11/2026".</summary>
     private string Periodo => PeriodoDaFolha(_pedido.Inicio, _pedido.Fim);
 
-    internal static string PeriodoDaFolha(DateOnly de, DateOnly ate)
+    public static string PeriodoDaFolha(DateOnly de, DateOnly ate)
     {
         if (de == ate) return $"Dia {de.ToString("dd/MM/yyyy", Formato.PtBr)} ({de.ToString("dddd", Formato.PtBr)})";
         if (de.Day == 1 && ate == de.AddMonths(1).AddDays(-1))

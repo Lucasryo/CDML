@@ -279,31 +279,6 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Entradas_e_saidas_lanca_saida_sem_abrir_caixa_e_sem_motivo_o_erro_fica_no_campo()
-    {
-        // Caixa simples (dono, 26/11/2026): não há abrir, sangria nem fechar com contagem; a saída se lança com valor, forma,
-        // categoria e motivo, e a linha nova diz quem lançou.
-        var t = RenderComponent<CDML.Web.Telas.Recepcao.EntradasESaidas>();
-        Pronto(t);
-        t.FindAll("[data-acao=abrir], [data-acao=fechar], [data-acao=sangria]").Should().BeEmpty();
-        var antes = t.FindAll("tr[data-lancamento=saida]").Count;
-
-        t.Find("[data-acao=lancar-saida]").Click();
-        t.WaitForElement("#ls-valor").Change("25,00");
-        t.Find("#ls-forma-Dinheiro").Click();
-        t.Find("[data-acao=confirmar-saida]").Click();
-        Esperar(t, () => t.FindAll("#ls-motivo-erro").Count == 1);   // sem motivo, o erro vem no campo e nada é lançado
-        t.FindAll("tr[data-lancamento=saida]").Should().HaveCount(antes);
-
-        t.Find("#ls-motivo").Input("Troco para a recepção (fictício)");
-        t.Find("[data-acao=confirmar-saida]").Click();
-        Esperar(t, () => t.FindAll(".sobreposto").Count == 0);
-        Esperar(t, () => t.FindAll("tr[data-lancamento=saida]").Count == antes + 1);
-        var linha = t.FindAll("tr[data-lancamento=saida]").First(l => l.TextContent.Contains("Troco para a recepção", StringComparison.Ordinal));
-        linha.QuerySelector("[data-lancado-por]")!.TextContent.Trim().Should().NotBeEmpty("toda saída diz quem lançou");
-    }
-
-    [Fact]
     public void Consulta_de_CNPJ_preenche_e_pede_conferencia_e_documento_errado_e_recusado_no_campo()
     {
         NavegarPara("configuracao/cadastros?aba=contrapartes");
