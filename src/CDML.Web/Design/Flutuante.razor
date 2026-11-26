@@ -11,7 +11,7 @@
     <div class="sobreposto" @onkeydown="TeclaAsync" data-mov="camada">
         @if (!EhDialogo) {<button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="FecharAsync"></button>}
         else {<div class="veu"></div>}
-        <section class="@Tipo" role="@(EhDialogo ? "alertdialog" : "dialog")" aria-modal="true" aria-labelledby="@(Id)-t" @ref="_caixa" data-flutuante="@Id" data-mov-caixa="@(Tipo.StartsWith("lateral", StringComparison.Ordinal) ? "lateral" : "modal")" @attributes="Atributos">
+        <section class="@Tipo" role="@(EhDialogo ? "alertdialog" : "dialog")" aria-modal="true" tabindex="-1" aria-labelledby="@(Id)-t" @ref="_caixa" data-flutuante="@Id" data-mov-caixa="@(Tipo.StartsWith("lateral", StringComparison.Ordinal) ? "lateral" : "modal")" @attributes="Atributos">
             <header class="flutua__cab">
                 @if (Miniatura is not null) {<span class="flutua__miniatura" aria-hidden="true">@Miniatura</span>}
                 <div class="flutua__titulos">@if (Selos is null) {<h2 class="t-20" id="@(Id)-t">@Titulo</h2>} else {<div class="linha linha--quebra g-8"><h2 class="t-20" id="@(Id)-t">@Titulo</h2>@Selos</div>}@if (Subtitulo is not null) {<p>@Subtitulo</p>}@if (Apoio is not null) {<div class="flutua__apoio">@Apoio</div>}</div>
@@ -57,6 +57,15 @@
             catch (JSDisconnectedException) { }
             catch (InvalidOperationException) { }
             catch (JSException) { } // sem o cdml.js, o pop-out abre sem o foco preso: nunca derruba a tela (B44/B52)
+        }
+        else if (Aberto)
+        {
+            // Rodada v80 (robôs vermelhos): depois de um ato, a tela relê e o botão clicado some ("Marcar atendido" vira "Dar saída");
+            // o foco caía no body e o Esc (que mora no sobreposto) não fechava mais. O foco volta para a janela, só se tiver caído fora.
+            try { await JS.InvokeVoidAsync("cdml.manterFocoNoFlutuante", _caixa); }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }
+            catch (JSException) { }
         }
         else if (!Aberto && _estavaAberto)
         {

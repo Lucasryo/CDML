@@ -362,6 +362,12 @@
       var foco = trecho.querySelector('[data-foco]') || trecho.querySelector('input:not([type=hidden]), select, textarea, button');
       if (foco) foco.focus();
     },
+    /** A janela continua aberta e o foco caiu no body (o botão clicado sumiu na releitura): volta para a janela, para o Esc e o Tab seguirem nela. */
+    manterFocoNoFlutuante: function (caixa) {
+      var ativo = document.activeElement;
+      if (!caixa || !document.body.contains(caixa) || (ativo && ativo !== document.body && ativo !== document.documentElement)) return;
+      caixa.focus({ preventScroll: true });
+    },
     devolverFoco: function () {
       if (ultimoFoco && document.body.contains(ultimoFoco)) ultimoFoco.focus();
       ultimoFoco = null;
