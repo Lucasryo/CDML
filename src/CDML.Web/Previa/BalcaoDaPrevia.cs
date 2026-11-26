@@ -29,6 +29,9 @@ internal static class BalcaoDaPrevia
         var consultas = d.Por(Categoria.Criar("1.01", "Consultas particulares", NaturezaDaCategoria.Receita, receitas, true));
         var despesas = d.Por(Categoria.Criar("9", "Despesas financeiras", NaturezaDaCategoria.Despesa, null, false));
         d.Por(Categoria.Criar("9.04", "Diferenças de caixa", NaturezaDaCategoria.Despesa, despesas, true, PapelDaCategoria.DiferencaDeCaixa));
+        // A categoria padrão do "Lançar saída" (caixa simples, 26/11/2026), a mesma do plano inicial.
+        var outras = d.Por(Categoria.Criar("8", "Outras despesas", NaturezaDaCategoria.Despesa, null, false));
+        var outrasDespesas = d.Por(Categoria.Criar("8.99", "Outras despesas", NaturezaDaCategoria.Despesa, outras, true));
         foreach (var (nome, tipo) in new[] { ("Dinheiro", TipoDeFormaDePagamento.Dinheiro), ("Pix", TipoDeFormaDePagamento.Pix),
                      ("Cartão de débito", TipoDeFormaDePagamento.CartaoDeDebito), ("Cartão de crédito", TipoDeFormaDePagamento.CartaoDeCredito) })
         {
@@ -55,26 +58,28 @@ internal static class BalcaoDaPrevia
         var antigo = d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Retorno, null, null, "Retorno em até 30 dias", 120m, hoje.AddDays(-400), autor, inicio));
         antigo.EncerrarAntesDe(hoje.AddDays(-30), autor, inicio);
 
-        // Ontem: a Joana (outra recepcionista) abriu, recebeu, pediu um estorno e fechou às cegas contando R$ 10 a menos.
+        // Ontem: a Joana (outra recepcionista) recebeu e pediu um estorno. Caixa simples (dono, 26/11/2026): ninguém abre nem fecha
+        // caixa; o dinheiro entra na sessão interna do dia, e o dia de ontem fecha sozinho no primeiro recebimento de hoje.
         var joana = new SemeadorDaPrevia(Guid.NewGuid(), "Joana Matos");
         var irene = d.Ler<Contraparte>().Single(c => c.Nome == "Irene Castro Lobo").Id;
         var deOntem = d.Por(Agendamento.Marcar(irene, livia.Id, ontem, new TimeOnly(9, 0), 30, TipoDeAgendamento.Consulta, null, false, null, null, autor, Em(ontem.AddDays(-7), 10, 0)));
         deOntem.RegistrarChegada(ontem, autor, Em(ontem, 8, 52));
         deOntem.MarcarAtendido(autor, Em(ontem, 9, 34));
-        Exigir(Servico(d, joana, Em(ontem, 7, 45), calendario, pix).AbrirCaixaAsync(gaveta.Id, 150m));
         var deIrene = Exigir(Servico(d, joana, Em(ontem, 9, 40), calendario, pix).ReceberAsync(new PagamentoNoBalcao(deOntem.Id, null, 0m, null,
             [new ParteInformada(FormaNoBalcao.Dinheiro, 350m, Entregue: 400m)], false, Guid.NewGuid())));
         Exigir(Servico(d, joana, Em(ontem, 16, 10), calendario, pix).PedirEstornoAsync(deIrene.RecebimentoId,
             "A paciente já tinha pago por PIX no agendamento: cobrado em dobro."));
-        Exigir(Servico(d, joana, Em(ontem, 18, 2), calendario, pix).FecharCaixaAsync(new ContagemDoCaixa(490m, 0m, 0m, 0m)));
 
-        // Hoje: o caixa da pessoa da prévia (o mesmo id de quem entra, em qualquer "ver como") aberto às 07:50, com um recebimento.
+        // Hoje: um recebimento da pessoa da prévia (o mesmo id de quem entra, em qualquer "ver como").
         var eu = new SemeadorDaPrevia(UsuarioDaPrevia.IdFixo, "Camila Rocha");
-        Exigir(Servico(d, eu, Em(hoje, 7, 50), calendario, pix).AbrirCaixaAsync(gaveta.Id, 490m));
         var otavio = d.Ler<Contraparte>().Single(c => c.Nome == "Otávio Rezende Lima").Id;
         var retorno = d.Ler<Agendamento>().Single(a => a.PacienteId == otavio && a.Data == hoje);
         Exigir(Servico(d, eu, Em(hoje, 8, 35), calendario, pix).ReceberAsync(new PagamentoNoBalcao(retorno.Id, null, 0m, null,
             [new ParteInformada(FormaNoBalcao.Dinheiro, 150m, Entregue: 200m)], false, Guid.NewGuid())));
+
+        // Hoje: uma saída fixa (caixa simples), para a tela Entradas e saídas e o RDO terem o que conferir.
+        Exigir(Servico(d, eu, Em(hoje, 9, 10), calendario, pix).LancarSaidaAsync(new SaidaInformada(25m, FormaNoBalcao.Dinheiro, "Compra de material de limpeza",
+            outrasDespesas.Id, Guid.NewGuid())));
     }
 
     private static ServicoDoBalcao Servico(DadosEmMemoria d, IUsuarioAtual quem, DateTimeOffset agora, ICalendarioDeDiasUteis calendario, IGeradorDePix pix) =>

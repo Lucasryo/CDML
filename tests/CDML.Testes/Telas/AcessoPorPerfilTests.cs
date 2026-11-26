@@ -194,10 +194,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         caixa.Markup.Should().NotContain("Irene").And.NotContain("Esperado").And.NotContain("Saldo").And.NotContain("Diferença");
         caixa.FindAll("[data-numero]").Select(n => n.TextContent).Should().NotContain(t => t.Contains("R$", StringComparison.Ordinal));
         caixa.FindAll("[data-valor]").Should().HaveCount(1, "o único R$ é o do recebimento dela, na linha");
-        NaFila(caixa, () => caixa.Find("[data-acao=fechar]").Click());
-        Esperar(caixa, () => caixa.FindAll("[data-contagem-cega]").Count == 1);
-        caixa.Find(".modal").QuerySelectorAll("[data-valor]").Should().BeEmpty("o fechamento é cego: ela conta sem ver o esperado (só os campos para digitar)");
-        caixa.Find(".modal").QuerySelectorAll("input:not([data-mais-acoes])").Should().HaveCount(4, "dinheiro, PIX, débito e crédito");
+        // Caixa simples (26/11/2026): sem fechamento pela recepção (o dia fecha sozinho), não há mais a contagem cega.
 
         // Receber: o valor DESTA cobrança, preenchido da tabela; sem campo de desconto nem de valor (permissões do gerente).
         var marta = (await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Services.GetRequiredService<IRelogio>().Hoje))

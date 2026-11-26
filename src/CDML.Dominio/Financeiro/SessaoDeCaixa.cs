@@ -86,6 +86,25 @@ public sealed class SessaoDeCaixa
         return contado - saldoEsperado;
     }
 
+    public const string JustificativaDoFechamentoAutomatico = "Fechamento automático do dia (sem contagem).";
+
+    /// <summary>
+    /// Caixa simples (dono, 26/11/2026): o fechamento automático do dia, sem contagem e sem operador (o contado é o esperado). Quem
+    /// lançou cada valor fica no movimento. Fechada, não faz nada (idempotente); devolve se fechou agora.
+    /// </summary>
+    public bool FecharAutomaticamente(decimal saldoEsperado, DateTimeOffset agora)
+    {
+        if (!Aberta) return false;
+        FechadaEm = agora;
+        SaldoEsperadoNoFechamento = saldoEsperado;
+        ContadoNoFechamento = saldoEsperado;
+        JustificativaNoFechamento = JustificativaDoFechamentoAutomatico;
+        return true;
+    }
+
+    /// <summary>A sessão interna do dia (caixa simples): sem operador, qualquer pessoa da recepção lança; quem lançou fica no movimento.</summary>
+    public bool DoDia => OperadorId is null;
+
     public void Reabrir(string motivo, Autor gestor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(gestor);
@@ -124,7 +143,7 @@ public sealed class SessaoDeCaixa
             throw new RegraVioladaException("Este caixa está fechado: abra o seu caixa para lançar em dinheiro.", "caixa");
         }
 
-        if (OperadorId == autor.Id) return false;
+        if (OperadorId == autor.Id || DoDia) return false; // a sessão do dia é da clínica: qualquer um lança, sem trilha de "gaveta de outra pessoa"
         if (podeNaGavetaDaClinica) return true;
         ConferirOperador(autor);
         return false;

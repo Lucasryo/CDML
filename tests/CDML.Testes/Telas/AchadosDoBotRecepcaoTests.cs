@@ -33,9 +33,9 @@ public class AchadosDoBotRecepcaoTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task B42_com_o_caixa_fechado_o_agendar_particular_ainda_confirma_o_valor_e_diz_para_abrir_o_caixa()
+    public async Task B42_sem_caixa_para_abrir_o_agendar_particular_confirma_o_valor_e_o_pago_agora_fica_livre()
     {
-        // Na produção de teste o caixa do balcão não estava aberto: o pop-out fechava só com "Consulta marcada", sem o valor.
+        // Caixa simples (dono, 26/11/2026): mesmo com o caixa antigo fechado, nada trava o "Pago agora" e não há aviso de caixa.
         var fechou = await Services.GetRequiredService<IBalcaoNaTela>().FecharCaixaAsync(490m, 0m, 0m, 0m);
         fechou.Ok.Should().BeTrue(fechou.Mensagem);
 
@@ -43,12 +43,9 @@ public class AchadosDoBotRecepcaoTests : ContextoDasTelas
 
         Esperar(t, () => t.FindAll("[data-confirmacao-do-agendar]").Count == 1);
         t.Find("[data-agendado]").TextContent.Should().Contain("Agendado: Paciente Inventada Sem Caixa");
-        t.Find("[data-confirmacao-do-agendar] dl").TextContent.Should().Contain("R$", "o valor do particular aparece mesmo sem caixa");
-        t.Find("[data-caixa-fechado]").TextContent.Should().Contain("abra o seu caixa (Caixa)");
-        t.Find("[data-acao=receber-agora]").HasAttribute("disabled").Should().BeTrue("sem caixa aberto, \"Pago agora\" fica à vista e diz por quê");
-        t.Find("[data-acao=receber-na-chegada]").TextContent.Trim().Should().Be("A receber no dia");
-        t.Find("[data-acao=receber-na-chegada]").ClassList.Should().Contain("botao--principal");
-        ServicoDoBalcao.FraseDoCaixaFechado.Should().Be("Abra o seu caixa do balcão para receber.");
+        t.Find("[data-confirmacao-do-agendar] dl").TextContent.Should().Contain("R$", "o valor do particular aparece");
+        t.FindAll("[data-caixa-fechado]").Should().BeEmpty();
+        t.Find("[data-acao=receber-agora]").HasAttribute("disabled").Should().BeFalse("sem caixa para abrir, o Pago agora fica livre");
     }
 
     /// <summary>A fila de uma clínica que ainda não cadastrou sala: chamar é recusado com o erro no campo "sala".</summary>

@@ -17,6 +17,7 @@ public static class FormatoDoRelatorio
     public static string Celula(object? valor, TipoDaColuna tipo) => valor switch
     {
         null => SemDado,
+        CelulaTipada t => Celula(t.Valor, t.Tipo),
         string s => s,
         DateOnly d => d.ToString("dd/MM/yyyy", PtBr),
         // Explícito, e não "C2": o separador da moeda muda com a versão do ICU de cada máquina (espaço, NBSP ou NNBSP).
@@ -90,6 +91,7 @@ public static class FormatoDoRelatorio
     private static string CelulaCsv(object? valor, TipoDaColuna tipo) => valor switch
     {
         null => string.Empty,
+        CelulaTipada t => CelulaCsv(t.Valor, t.Tipo),
         string s => s,
         DateOnly d => d.ToString("dd/MM/yyyy", PtBr),
         decimal m => m.ToString("0.00", PtBr),

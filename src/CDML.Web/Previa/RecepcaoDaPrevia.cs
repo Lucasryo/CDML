@@ -182,6 +182,13 @@ public sealed partial class RecepcaoDaPrevia
         return new BalcaoSobreOMotor(new ServicoDoBalcao(dados, usuario, relogio, _calendario, Pix(sp)));
     }
 
+    /// <summary>As entradas e saídas na prévia (caixa simples): o mesmo motor do balcão sobre os dados fictícios.</summary>
+    public IEntradasESaidasNaTela EntradasESaidas(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new EntradasESaidasSobreOMotor(new ServicoDoBalcao(dados, usuario, relogio, _calendario, Pix(sp)));
+    }
+
     public ITabelaDoParticularNaTela TabelaDoParticular(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);

@@ -72,29 +72,33 @@ public class BalcaoNoBancoTests
         new(agendamento, null, 0m, null, formas, PixConferido: true, Guid.NewGuid());
 
     /// <summary>
-    /// D073 (avaliação final, 20/11): o "Pago agora" logo depois de agendar entra no caixa aberto de outro dia. A cobrança que a
-    /// Agenda lê ao marcar (CobrancaAsync) traz o dia desse caixa, e a tela avisa com o atalho para fechar; com o caixa de hoje, não.
+    /// Caixa simples (dono, 26/11/2026): sem caixa para abrir, o "Pago agora" nunca mais cai no caixa de outro dia nem é impedido. A
+    /// sessão interna de ontem que ficou aberta fecha sozinha (sem contagem, com trilha), e rodar de novo não fecha nada a mais.
     /// </summary>
     [FatoComBanco]
-    public async Task A_cobranca_ao_marcar_diz_o_dia_do_caixa_esquecido_aberto_e_nada_com_o_caixa_de_hoje()
+    public async Task Sem_caixa_para_abrir_a_cobranca_nao_impede_e_o_dia_anterior_fecha_sozinho_uma_vez()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
         a.Relogio.Hoje = Hoje.AddDays(-1);
-        (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(c.Gaveta, 100m)).Sucesso.Should().BeTrue();
+        var ontem = await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(null, 0m);
+        ontem.Sucesso.Should().BeTrue("compatibilidade: devolve a sessão interna do dia, criada sozinha");
         a.Relogio.Hoje = Hoje;
 
         var marcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje.AddDays(1), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null));
         marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
         var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(marcado.Valor!.AgendamentoId))!;
-        cobranca.Impedimento.Should().BeNull("o caixa está aberto: o Pago agora segue possível");
-        cobranca.CaixaDeOutroDia.Should().Be(Hoje.AddDays(-1), "a Agenda avisa antes de o recebimento entrar no caixa de ontem");
+        (cobranca.Impedimento, cobranca.CaixaDeOutroDia).Should().Be((null, (DateOnly?)null));
 
-        // Fechado o de ontem e aberto o de hoje, o aviso some.
-        var fechar = await a.Servico<IServicoDoBalcao>().FecharCaixaAsync(new ContagemDoCaixa(100m, 0m, 0m, 0m));
-        fechar.Sucesso.Should().BeTrue(fechar.Mensagem);
-        (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(c.Gaveta, 100m)).Sucesso.Should().BeTrue();
-        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(marcado.Valor.AgendamentoId))!.CaixaDeOutroDia.Should().BeNull();
+        (await a.Servico<IFechamentoAutomatico>().FecharDiasAnterioresAsync()).Should().Be(1);
+        (await a.Servico<IFechamentoAutomatico>().FecharDiasAnterioresAsync()).Should().Be(0, "idempotente");
+        var banco = a.Banco();
+        var sessao = await banco.Set<SessaoDeCaixa>().SingleAsync();
+        (sessao.Aberta, sessao.DoDia, sessao.ContadoNoFechamento, sessao.SaldoEsperadoNoFechamento, sessao.JustificativaNoFechamento)
+            .Should().Be((false, true, 100m, 100m, SessaoDeCaixa.JustificativaDoFechamentoAutomatico), "o saldo da gaveta; sem contagem, sem diferença");
+        sessao.Id.Should().Be(ontem.Valor);
+        (await banco.Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == CaixaDoDia.AcaoDoFechamentoAutomatico)).Should().Be(1);
+        (await banco.Set<Movimento>().AnyAsync(m => m.Tipo == TipoDeMovimento.DiferencaDeCaixa)).Should().BeFalse();
     }
 
     [FatoComBanco]
@@ -104,11 +108,7 @@ public class BalcaoNoBancoTests
         await using var a = c.A;
         var balcao = a.Servico<IServicoDoBalcao>();
 
-        var semCaixa = (await balcao.CobrancaAsync(c.Agendamento))!;
-        semCaixa.Impedimento.Should().Be("Abra o seu caixa do balcão para receber.");
-        (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 350m)))).Mensagem.Should().Be("Abra o seu caixa do balcão para receber.");
-
-        (await balcao.AbrirCaixaAsync(null, 100m)).Sucesso.Should().BeTrue("uma gaveta só: não precisa escolher");
+        // Caixa simples (26/11/2026): nada de abrir caixa antes de receber.
         var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!;
         (cobranca.Impedimento, cobranca.ValorSugerido, cobranca.PodeDarDesconto, cobranca.PodeCobrarForaDaTabela).Should().Be((null, 350m, false, false),
             "o preço da profissional vence o geral; a recepção não dá desconto nem cobra fora da tabela");
@@ -139,7 +139,7 @@ public class BalcaoNoBancoTests
         (titulo.Origem, titulo.ContraparteId, titulo.Parcelas.Single().Saldo).Should().Be((OrigemDoTitulo.Atendimento, c.Paciente, 0m));
         var movimentos = await banco.Set<Movimento>().Where(m => m.TituloId == titulo.Id).ToListAsync();
         movimentos.Should().HaveCount(2);
-        movimentos.Single(m => m.ContaFinanceiraId == c.Gaveta).Should().Match<Movimento>(m => m.Valor == 200m && m.SessaoDeCaixaId != null, "o dinheiro entra no caixa aberto dela");
+        movimentos.Single(m => m.ContaFinanceiraId == c.Gaveta).Should().Match<Movimento>(m => m.Valor == 200m && m.SessaoDeCaixaId != null, "o dinheiro entra na sessão interna do dia");
         movimentos.Single(m => m.ContaFinanceiraId == c.Banco).Valor.Should().Be(150m, "o PIX entra na conta que o financeiro definiu");
         (await banco.Set<RegistroDeAuditoria>().Where(x => x.Acao == "balcao.recebido").Select(x => x.UsuarioNome).SingleAsync()).Should().Be("Joana Recepção");
 
@@ -148,11 +148,64 @@ public class BalcaoNoBancoTests
         a.Usuario.Entrar("Maria Recepção", DaRecepcao, MariaId);
         (await a.Servico<IServicoDoBalcao>().TurnoAsync()).Recebimentos.Should().BeEmpty();
         (await a.Servico<IServicoDoBalcao>().ComprovanteAsync(comprovante.RecebimentoId)).Should().BeNull("nunca o recebimento de outra pessoa");
-        var semCaixaDela = (await a.Servico<IServicoDoBalcao>().TurnoAsync()).Gavetas.Single();
-        semCaixaDela.AbertaPor.Should().Be("Joana Recepção");
-        (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(null, 0m)).Mensagem.Should().Contain("aberta por Joana Recepção");
         a.Usuario.EntrarComoGestor();
         (await a.Servico<IServicoDoBalcao>().ComprovanteAsync(comprovante.RecebimentoId))!.Total.Should().Be(350m, "o financeiro abre qualquer comprovante");
+    }
+
+    /// <summary>
+    /// Caixa simples (dono, 26/11/2026): "Lançar saída" (valor, forma, motivo e categoria) e o dia das entradas e saídas, com quem
+    /// lançou. Os totais batem com os movimentos; o duplo clique não lança duas vezes; a virada do dia fecha sozinha.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Lancar_saida_e_o_dia_das_entradas_e_saidas_com_quem_lancou_e_os_totais_por_forma()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var pedido = Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 150m), new ParteInformada(FormaNoBalcao.Dinheiro, 200m));
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(pedido)).Sucesso.Should().BeTrue();
+
+        var es = a.Servico<IServicoDasEntradasESaidas>();
+        var categorias = await es.CategoriasDeSaidaAsync();
+        categorias[0].Nome.Should().Be("Outras despesas", "a padrão vem primeiro");
+        var outras = categorias[0].Id;
+        (await es.LancarSaidaAsync(new SaidaInformada(0m, FormaNoBalcao.Dinheiro, "Troco", outras))).Campo.Should().Be("valor");
+        (await es.LancarSaidaAsync(new SaidaInformada(10m, FormaNoBalcao.Dinheiro, " ", outras))).Campo.Should().Be("motivo");
+        (await es.LancarSaidaAsync(new SaidaInformada(10m, FormaNoBalcao.Dinheiro, "Troco", (await a.Banco().Set<Categoria>().SingleAsync(x => x.Codigo == "1.01")).Id))).Campo.Should().Be("categoria", "receita não é saída");
+        (await es.LancarSaidaAsync(new SaidaInformada(10m, (FormaNoBalcao)99, "Troco", outras))).Campo.Should().Be("forma");
+
+        var chave = Guid.NewGuid();
+        var saida = await es.LancarSaidaAsync(new SaidaInformada(30m, FormaNoBalcao.Dinheiro, "Compra de material de limpeza", outras, chave));
+        saida.Sucesso.Should().BeTrue(saida.Mensagem);
+        (await es.LancarSaidaAsync(new SaidaInformada(30m, FormaNoBalcao.Dinheiro, "Compra de material de limpeza", outras, chave))).Valor.Should().Be(saida.Valor, "duplo clique");
+        a.Usuario.Entrar("Maria Recepção", DaRecepcao, MariaId);
+        (await es.LancarSaidaAsync(new SaidaInformada(20m, FormaNoBalcao.Pix, "Devolução ao paciente", outras))).Sucesso.Should().BeTrue();
+
+        var dia = await es.DiaAsync(new FiltroDoDia(Hoje));
+        (dia.Entrou, dia.Saiu, dia.Saldo, dia.Fechado).Should().Be((350m, 50m, 300m, false));
+        dia.PorForma.Should().HaveCount(4);
+        dia.PorForma.Single(f => f.Forma == FormaNoBalcao.Dinheiro).Should().Be(new TotalPorForma(FormaNoBalcao.Dinheiro, 200m, 30m));
+        dia.PorForma.Single(f => f.Forma == FormaNoBalcao.Pix).Should().Be(new TotalPorForma(FormaNoBalcao.Pix, 150m, 20m));
+        dia.Lancamentos.Should().HaveCount(4);
+        dia.Lancamentos.Single(l => l.LancadoPor == "Maria Recepção").Should().Match<LancamentoDoDia>(l => l.Tipo == TipoDoLancamentoDoDia.Saida && l.Valor == 20m && l.Categoria == "8.99 Outras despesas");
+        dia.Lancamentos.Where(l => l.Tipo == TipoDoLancamentoDoDia.Entrada).Should().OnlyContain(l => l.Paciente == "Paciente Exemplo Balcão" && l.NumeroDoComprovante == "2026-000001");
+        dia.QuemLancou.Should().Equal("Joana Recepção", "Maria Recepção");
+        (await es.DiaAsync(new FiltroDoDia(Hoje, "Joana Recepção", FormaNoBalcao.Dinheiro))).Lancamentos.Select(l => (l.Tipo, l.Valor))
+            .Should().BeEquivalentTo([(TipoDoLancamentoDoDia.Saida, 30m), (TipoDoLancamentoDoDia.Entrada, 200m)]);
+
+        var banco = a.Banco();
+        var mov = await banco.Set<Movimento>().SingleAsync(m => m.Id == saida.Valor);
+        var sessao = await banco.Set<SessaoDeCaixa>().SingleAsync();
+        (mov.Tipo, mov.Valor, mov.ContaFinanceiraId, mov.SessaoDeCaixaId, mov.RegistradoPorNome, mov.TituloId).Should()
+            .Be((TipoDeMovimento.SaidaDoBalcao, -30m, c.Gaveta, (Guid?)sessao.Id, "Joana Recepção", (Guid?)null));
+        (await banco.Set<Movimento>().CountAsync(m => m.Tipo == TipoDeMovimento.SaidaDoBalcao)).Should().Be(2);
+        (await banco.Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "balcao.saida")).Should().Be(2);
+
+        // A virada do dia: fecha sozinha, e o dia de ontem diz que fechou.
+        a.Relogio.Hoje = Hoje.AddDays(1);
+        (await a.Servico<IFechamentoAutomatico>().FecharDiasAnterioresAsync()).Should().Be(1);
+        var ontem = await a.Servico<IServicoDasEntradasESaidas>().DiaAsync(new FiltroDoDia(Hoje));
+        (ontem.Fechado, ontem.FechadoEm is not null, ontem.Saldo).Should().Be((true, true, 300m));
+        (await banco.Set<SessaoDeCaixa>().AsNoTracking().SingleAsync()).SaldoEsperadoNoFechamento.Should().Be(270m, "100 de saldo + 200 − 30");
     }
 
     [FatoComBanco]
@@ -189,7 +242,7 @@ public class BalcaoNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Fechamento_cego_nao_mostra_o_esperado_a_diferenca_vai_para_o_financeiro_e_o_estorno_e_pedido_e_feito_pelo_financeiro()
+    public async Task O_estorno_e_pedido_pela_recepcao_e_feito_pelo_financeiro_e_o_dia_fecha_sozinho_sem_contagem()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -210,41 +263,22 @@ public class BalcaoNoBancoTests
         estorno.Sucesso.Should().BeTrue(estorno.Mensagem);
         (await a.Servico<IServicoDoBalcao>().ConferenciaAsync()).Pedidos.Should().BeEmpty();
 
-        // Recebe de novo (a conta está em aberto) e fecha às cegas, contando 10 a menos.
+        // Recebe de novo (a conta está em aberto). Caixa simples (26/11/2026): não há fechamento cego; o dia fecha sozinho na virada.
         Joana(a);
         var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!;
         (cobranca.Impedimento, cobranca.EmAberto).Should().Be((null, 350m), "o estorno devolveu o saldo à conta do atendimento");
         (await a.Servico<IServicoDoBalcao>().ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 250m), new ParteInformada(FormaNoBalcao.CartaoDeCredito, 100m, Parcelas: 2, Autorizacao: "AB1234"))))
             .Sucesso.Should().BeTrue();
-        var fechar = await a.Servico<IServicoDoBalcao>().FecharCaixaAsync(new ContagemDoCaixa(340m, 0m, 0m, 100m));
-        fechar.Sucesso.Should().BeTrue(fechar.Mensagem);
-        var turno = await a.Servico<IServicoDoBalcao>().TurnoAsync();
-        turno.Estado.Should().Be(EstadoDoCaixaDoBalcao.FechadoHoje);
-        typeof(TurnoNoBalcao).GetProperties().Select(p => p.Name).Should().NotContain(n => n.Contains("Esperado") || n.Contains("Saldo") || n.Contains("Diferenca"),
-            "o que a recepção lê do caixa não tem esperado, saldo nem diferença");
 
-        a.Usuario.EntrarComoGestor();
-        var fechamento = (await a.Servico<IServicoDoBalcao>().ConferenciaAsync()).Fechamentos.Single();
-        fechamento.Linhas.Single(l => l.Forma == FormaNoBalcao.Dinheiro).Should().Be(new LinhaDoFechamentoCego(FormaNoBalcao.Dinheiro, 350m, 340m),
-            "esperado na gaveta: 100 de troco + 350 − 350 estornado + 250");
-        fechamento.Linhas.Single(l => l.Forma == FormaNoBalcao.CartaoDeCredito).Diferenca.Should().Be(0m);
-        (fechamento.Diferenca, fechamento.Recebimentos, fechamento.Operador).Should().Be((-10m, 2, "Joana Recepção"));
-        {
-            var banco = a.Banco();
-            (await banco.Set<Movimento>().Where(m => m.Tipo == TipoDeMovimento.DiferencaDeCaixa).Select(m => m.Valor).SingleAsync()).Should().Be(-10m, "a falta já entra como diferença de caixa: o saldo fica verdadeiro");
-            (await banco.Set<SessaoDeCaixa>().SingleAsync()).Aberta.Should().BeFalse();
-        }
-
-        (await a.Servico<IServicoDoBalcao>().ConferirFechamentoAsync(fechamento.SessaoId, null)).Campo.Should().Be("observacao");
-        (await a.Servico<IServicoDoBalcao>().ConferirFechamentoAsync(fechamento.SessaoId, "Troco dado a mais; conversado com a Joana.")).Sucesso.Should().BeTrue();
-        (await a.Servico<IServicoDoBalcao>().ConferenciaAsync()).Fechamentos.Should().BeEmpty();
-
-        // No dia seguinte, a abertura cega com diferença também vai para a conferência.
         a.Relogio.Hoje = Hoje.AddDays(1);
-        Joana(a);
-        (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(null, 330m)).Sucesso.Should().BeTrue("a recepção não vê que deveriam ser 340");
-        var depois = a.Banco();
-        (await depois.Set<Movimento>().Where(m => m.Tipo == TipoDeMovimento.DiferencaDeCaixa).SumAsync(m => m.Valor)).Should().Be(-20m);
+        (await a.Servico<IFechamentoAutomatico>().FecharDiasAnterioresAsync()).Should().Be(1);
+        var banco = a.Banco();
+        var sessao = await banco.Set<SessaoDeCaixa>().SingleAsync();
+        (sessao.Aberta, sessao.SaldoEsperadoNoFechamento, sessao.ContadoNoFechamento).Should().Be((false, 350m, 350m),
+            "na gaveta: 100 de saldo + 350 − 350 estornado + 250; sem contagem");
+        (await banco.Set<Movimento>().AnyAsync(m => m.Tipo == TipoDeMovimento.DiferencaDeCaixa)).Should().BeFalse("sem contagem não há diferença");
+        a.Usuario.EntrarComoGestor();
+        (await a.Servico<IServicoDoBalcao>().ConferenciaAsync()).Fechamentos.Should().BeEmpty("o fechamento automático não pede conferência");
     }
 
     [FatoComBanco]

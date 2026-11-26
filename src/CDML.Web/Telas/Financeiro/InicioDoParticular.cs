@@ -3,6 +3,7 @@ using CDML.Aplicacao.Financeiro.Particular;
 using CDML.Aplicacao.Portas;
 using CDML.Web.Contratos;
 using CDML.Web.Previa;
+using CDML.Dominio.Recepcao;
 
 namespace CDML.Web.Telas.Financeiro;
 
@@ -26,11 +27,12 @@ public sealed class InicioDoParticularSobreOMotor(ILeiturasDoParticular leituras
 }
 
 /// <summary>
-/// A prévia (dados fictícios): o recebido no balcão é fixo; os atendimentos do dia vêm da Recepção do dia da prévia (os
+/// A prévia (dados fictícios): o recebido no balcão é o "Entrou" da tela Entradas e saídas da prévia (o mesmo motor, caixa simples);
+/// os atendimentos do dia vêm da Recepção do dia da prévia (os
 /// particulares, como no sistema real), para os números baterem com a recepção (B4); o a receber do particular e dos convênios
 /// vem dos títulos fictícios do banco da prévia, para bater com Contas a receber.
 /// </summary>
-public sealed class InicioDoParticularDaPrevia(BancoDaPrevia b, IRelogio relogio, IAgendaNaTela agenda) : IInicioDoParticular
+public sealed class InicioDoParticularDaPrevia(BancoDaPrevia b, IRelogio relogio, IAgendaNaTela agenda, CDML.Web.Contratos.IEntradasESaidasNaTela entradas) : IInicioDoParticular
 {
     private static readonly (string Nome, int Peso)[] Profissionais = [("Dra. Ana Exemplo", 5), ("Dr. Bruno Exemplo", 4), ("Dra. Carla Exemplo", 3)];
 
@@ -53,6 +55,21 @@ public sealed class InicioDoParticularDaPrevia(BancoDaPrevia b, IRelogio relogio
             emAberto * ConsultaDaPrevia,
             Aguardando: doDia.Count(x => x.Situacao == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Chegou),
             EmAtendimento: doDia.Count(x => x.Situacao == CDML.Dominio.Recepcao.SituacaoDoAgendamento.EmAtendimento));
+        RecebidoNoDia recebido;
+        try
+        {
+            var dia = await entradas.DiaAsync(new CDML.Aplicacao.Recepcao.FiltroDoDia(hoje), ct);
+            decimal De(FormaNoBalcao f) => dia.PorForma.Where(x => x.Forma == f).Sum(x => x.Entrou);
+            recebido = new RecebidoNoDia(dia.Entrou, De(FormaNoBalcao.Dinheiro), De(FormaNoBalcao.Pix), De(FormaNoBalcao.CartaoDeDebito) + De(FormaNoBalcao.CartaoDeCredito),
+                De(FormaNoBalcao.CartaoDeDebito), De(FormaNoBalcao.CartaoDeCredito),
+                dia.Lancamentos.Where(l => l.Tipo == CDML.Aplicacao.Recepcao.TipoDoLancamentoDoDia.Entrada && l.Situacao != CDML.Aplicacao.Recepcao.SituacaoDoLancamento.Estornado)
+                    .Select(l => l.Id).Distinct().Count());
+        }
+        catch (UnauthorizedAccessException)
+        {
+            recebido = new RecebidoNoDia(0m, 0m, 0m, 0m, 0m, 0m, 0); // quem não vê dinheiro do balcão não vê o recebido
+        }
+
         TotalComQuantidade Total(IEnumerable<TituloAReceber> t)
         {
             var l = t.ToList();
@@ -68,7 +85,7 @@ public sealed class InicioDoParticularDaPrevia(BancoDaPrevia b, IRelogio relogio
             var abertoEm = new DateTimeOffset(hoje.ToDateTime(new TimeOnly(10, 58)), TimeSpan.Zero);
             var dia = new DiaDoParticular(
                 hoje,
-                new RecebidoNoDia(2550m, 420m, 1150m, 980m, 380m, 600m, 9),
+                recebido,
                 new CaixasDoDia([new CaixaNoDia(Guid.Parse("7d3c0b2e-1a40-4c0e-9c55-000000000001"), "Gaveta da recepção", true, "Joana Exemplo", abertoEm, null)], 1),
                 atendimentos,
                 aReceber,
