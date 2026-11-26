@@ -81,6 +81,15 @@ public static class RegistroDoAcesso
                 o.LogoutPath = "/sair";
                 o.AccessDeniedPath = "/acesso-negado";
                 o.ReturnUrlParameter = "voltar";
+                // Primeira carga negada (favorito, endereço digitado): antes do "acesso negado", a rota alternativa desta pessoa
+                // (Moldura.RotaAlternativa: o /caixa de antes leva quem só tem o caixa do balcão ao caixa dele). A tela negada não desenha.
+                o.Events.OnRedirectToAccessDenied = contexto =>
+                {
+                    var usuario = contexto.HttpContext.RequestServices.GetService<CDML.Aplicacao.Portas.IUsuarioAtual>();
+                    var alternativa = usuario is null ? null : CDML.Web.Moldura.RotaAlternativa.Para(contexto.Request.Path.Value ?? string.Empty, usuario);
+                    contexto.Response.Redirect(alternativa is null ? contexto.RedirectUri : contexto.Request.PathBase + alternativa);
+                    return Task.CompletedTask;
+                };
                 o.Events.OnValidatePrincipal = async contexto =>
                 {
                     var servicosDoPedido = contexto.HttpContext.RequestServices;
