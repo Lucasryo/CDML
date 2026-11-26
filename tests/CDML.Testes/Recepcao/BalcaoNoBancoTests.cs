@@ -358,7 +358,9 @@ public class BalcaoNoBancoTests
         await ExtraDoMedicoAsync(a, c.Agendamento, "Curativo simples", 60m);
         var escopo = a.Servico<IServiceProvider>();
         var porta = (IContaDoAtendimento)escopo.GetService(typeof(IContaDoAtendimento))!;
-        (await porta.LancarNaFinalizacaoSemSalvarAsync(c.Agendamento)).Should().Be(60m, "a conta prevista da marcação (350) recebe o curativo (60): uma conta só, que entra em Contas a receber e na régua");
+        // Rodada v79: a conta prevista da marcação (350) recebe o curativo (60), uma conta só; o que fica a receber na saída (a frase do
+        // médico) é o saldo inteiro dela, 410, e não só o acréscimo (nada foi pago antes).
+        (await porta.LancarNaFinalizacaoSemSalvarAsync(c.Agendamento)).Should().Be(410m, "uma conta só: a consulta (350) mais o curativo (60), nada pago antes");
         await ((CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro)escopo.GetService(typeof(CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro))!).SalvarAsync();
 
         var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!;
