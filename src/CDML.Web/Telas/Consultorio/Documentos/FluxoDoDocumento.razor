@@ -162,7 +162,7 @@
     private AssinanteNaLista? Assinante => _quem?.Assinantes.FirstOrDefault(a => a.ProfissionalId == _assinanteId) ?? (_quem?.Assinantes is [var unico] ? unico : null);
 
     /// <summary>"Em nome de Dra. Lívia Moraes" quando quem prepara não é quem assina; vazio quando o profissional emite por si.</summary>
-    private string? Rodape => EscolheAssinante && Assinante is { } a ? $"Em nome de {a.Nome} · a folha sai com o carimbo dela ou dele" : null;
+    private string? Rodape => EscolheAssinante && Assinante is { } a ? $"Em nome de {a.Nome}" : null;
 
     private string RotuloPrincipal => Passo switch
     {
@@ -299,14 +299,16 @@
     /// <summary>Os marcadores que valem para o tipo, na ordem do menu oficial, com o valor da ficha ao lado.</summary>
     private IEnumerable<(string Marcador, string Rotulo, string? Valor)> CamposParaInserir()
     {
-        var valores = Valores();
+        // Sem acento na chave: a ficha usa "endereco" e o menu "endereço" (o mesmo campo).
+        var valores = Valores().GroupBy(k => TextoDaFolha.Normalizar(k.Key))
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Value).FirstOrDefault(v => v is not null), StringComparer.Ordinal);
         foreach (var (m, rotulo) in MarcadoresDoDocumento.Todos)
         {
             if (m == "dias") continue; // o atestado tem a frase fixa com os dias (Clínica, 26/11/2026)
             if (m == "exames" && _tipo != "exame") continue;
-            if (m == "cid" && !ComCid) continue;
+            if (m == "cid") continue; // o CID autorizado já sai na linha própria da folha, abaixo do texto
             if (m == "data do atendimento" && AtendimentoId is null) continue;
-            valores.TryGetValue(m, out var v);
+            valores.TryGetValue(TextoDaFolha.Normalizar(m), out var v);
             yield return (m, rotulo, v);
         }
     }
@@ -327,8 +329,8 @@
     /// <summary>O que falta na ficha e aparece na folha: do texto (o marcador usado) e do cabeçalho (CPF, que a folha sempre mostra).</summary>
     private List<CampoDaFicha> FaltandoNaFolha()
     {
-        var usados = ComTexto ? Preenchido.Faltando.Select(f => TextoDaFolha.MarcadorDe(f)).ToHashSet(StringComparer.OrdinalIgnoreCase) : [];
-        return (_ficha?.Faltando ?? []).Where(c => usados.Contains(c.Marcador)).ToList();
+        var usados = ComTexto ? Preenchido.Faltando.Select(TextoDaFolha.MarcadorDe).ToHashSet(StringComparer.Ordinal) : [];
+        return (_ficha?.Faltando ?? []).Where(c => usados.Contains(TextoDaFolha.Normalizar(c.Marcador))).ToList();
     }
 
     private async Task InserirAsync(string marcador)
@@ -551,7 +553,7 @@
     };
 
     private static IReadOnlyList<ItemConferido> ItensDaFicha(FichaNoDocumento f) =>
-        f.Campos.Where(c => c.Marcador is "cpf" or "nascimento" or "endereço" or "convênio")
+        f.Campos.Where(c => TextoDaFolha.Normalizar(c.Marcador) is "cpf" or "nascimento" or "endereco" or "convenio")
             .Select(c => c.Falta ? new ItemConferido(TextoDaFolha.FraseDaFalta(c.Rotulo).Replace("falta", "Falta", StringComparison.Ordinal), "complete para sair na folha", false) : new ItemConferido(c.Rotulo, c.Valor)).ToList();
 
     private RenderFragment Completar(IReadOnlyList<CampoDaFicha> faltando) => __builder =>
@@ -561,7 +563,7 @@
             @if (primeiro?.OndeCompletar is { } onde)
             {
                 <a class="botao botao--texto botao--compacto" href="@onde" target="_blank" rel="noopener" data-acao="completar-ficha">
-                    <Icone Nome="externo" /><span>Completar a ficha</span></a>
+                    <Icone Nome="pessoa" /><span>Completar a ficha</span></a>
             }
             <Botao Tipo="texto" Compacto="true" OnClick="LerAFichaDeNovoAsync" data-acao="ler-ficha-de-novo">Já completei: ler de novo</Botao>
         </div>
@@ -689,10 +691,10 @@
         var faltando = FaltandoNaFolha();
         @if (faltando.Count > 0)
         {
-            <Aviso Tipo="atencao" data-previa-falta>
-                <ChildContent>@(faltando.Count == 1 ? $"Falta {faltando[0].Rotulo.ToLowerInvariant()} na ficha" : $"Faltam {faltando.Count} dados na ficha"): sai escrito "falta" na folha. Complete a ficha ou apague o campo do texto.</ChildContent>
-                <Acao>@Completar(faltando)</Acao>
-            </Aviso>
+            <div class="pilha g-8" data-previa-falta>
+                <Aviso Tipo="atencao">@(faltando.Count == 1 ? "F" + TextoDaFolha.FraseDaFalta(faltando[0].Rotulo)[1..] : $"Faltam {faltando.Count} dados na ficha"). Na folha sai escrito "falta".</Aviso>
+                @Completar(faltando)
+            </div>
         }
         @if (_tipo == "receita" && _alertas.Count > 0)
         {
@@ -727,14 +729,17 @@
         </div>
     };
 
-    /// <summary>A folha: a MESMA da impressão (FolhaDoDocumento), com o corpo do tipo e o assinante escolhido.</summary>
+    /// <summary>
+    /// A folha: a MESMA da impressão (FolhaDoDocumento), com o corpo do tipo e o assinante escolhido (nome e conselho; a folha
+    /// gravada não guarda a especialidade de quem assina, então a prévia também não a mostra).
+    /// </summary>
     private RenderFragment Folha => __builder =>
     {
         // O cabeçalho é o da folha impressa de cada tipo: laudo, encaminhamento, termo e controle levam o CPF; atestado, receita e
         // pedido de exame, não (Impressao.razor).
         var cpf = _tipo is "laudo" or "encaminhamento" or "termo" or "controle" ? Campo("cpf") : null;
         <FolhaDoDocumento Titulo="@TituloDaFolha" Linha="@Formato.Data(Relogio.Hoje)" Paciente="@(_paciente ?? "Paciente")" Cpf="@cpf" Idade="@Campo("idade")"
-                          Assinante="@Assinante?.Nome" Registro="@Assinante?.Conselho" Especialidade="@Assinante?.Especialidade" Data="Relogio.Hoje"
+                          Assinante="@Assinante?.Nome" Registro="@Assinante?.Conselho" Data="Relogio.Hoje"
                           Termo="@(_tipo == "termo")" data-documento="@(_tipo ?? "novo")">
             @switch (_tipo)
             {
