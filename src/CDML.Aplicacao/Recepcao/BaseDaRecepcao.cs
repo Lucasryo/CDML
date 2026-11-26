@@ -92,7 +92,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
     protected Task BaixarSessaoDoPacoteAsync(Agendamento a, CancellationToken ct) =>
         CDML.Aplicacao.Financeiro.Particular.SessaoNoAtendimento.BaixarSemSalvarAsync(Dados, a, Hoje, Autor, Agora, Trilha, ct);
 
-    private void Trilha(string acao, string entidade, Guid? id, string resumo, string? motivo) => Auditar(acao, entidade, id, resumo, motivo);
+    protected void Trilha(string acao, string entidade, Guid? id, string resumo, string? motivo) => Auditar(acao, entidade, id, resumo, motivo);
 
     protected async Task FecharPedidosDoHorarioAsync(Agendamento a, DesfechoDoPedido desfecho, CancellationToken ct)
     {
