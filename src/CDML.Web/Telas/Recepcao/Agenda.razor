@@ -39,6 +39,8 @@
     </Navegacao>
     <Acoes>
         <Botao Tipo="texto" Icone="busca" OnClick="() => AbrirProcura(null)" data-acao="achar-horario">Achar horário</Botao>
+        @* Catálogo de fluxos, onda 1 (dono, 26/11/2026): o caminho guiado do paciente novo ao horário marcado (e pago). O Agendar de sempre continua. *@
+        @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Icone="pessoa" OnClick="() => _fluxoAgendar = true" data-acao="fluxo-paciente-agendar">Paciente novo + agendar</Botao>}
         @* Dono, 25/11/2026: a agenda em folha A4 (o dia do profissional escolhido ou de todos, um por página; a semana do profissional). *@
         @if (_visao is "dia" or "semana" && LinkDeImprimir() is { } imprimir)
         {
@@ -298,6 +300,11 @@
         }
     </Rodape>
 </Flutuante>
+
+@if (Usuario.Pode(P.Agendar))
+{
+    <FluxoPacienteNovoEAgendar Aberto="_fluxoAgendar" OnFechar="() => _fluxoAgendar = false" OnAgendado="RecarregarAsync" />
+}
 
 @* ───────────── Remarcar ───────────── *@
 <Flutuante Aberto="_remarcar is not null" OnFechar="() => _remarcar = null" Id="remarcar" Tipo="modal modal--acao modal--detalhe" Titulo="Remarcar" Subtitulo="@(_remarcar is { } rm ? $"{rm.Agendamento.Paciente}, com {rm.Agendamento.Profissional}" : null)">
@@ -643,6 +650,8 @@
     private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
     private BarraDeFiltros? _barra;
     private Guid? _semanaDe;
+    /// <summary>O fluxo guiado "Paciente novo + agendar" aberto.</summary>
+    private bool _fluxoAgendar;
     private (int Encontrados, int Total) _contagemDaEspera, _contagemDoQuePedeAcao;
     private FiltroDaAgenda FiltroDosHorarios => FiltrosNaTela.Agenda(_filtros);
 
@@ -692,6 +701,7 @@
             case "agendar" when Usuario.Pode(P.Agendar):
                 await AbrirAgendar(null, DiaPedido is null ? null : _dia, HoraPedida, HoraPedida is not null && SemGradePedido == 1); break;
             case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
+            case "fluxo-agendar" when Usuario.Pode(P.Agendar): _fluxoAgendar = true; break;
             // A Primeira configuração (passo "Grade da agenda") leva direto à grade dos profissionais.
             case "grade" when Usuario.Pode(P.ConfigurarAgenda): await AbrirGrade(null); break;
             case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):

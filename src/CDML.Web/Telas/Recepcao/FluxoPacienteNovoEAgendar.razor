@@ -1,0 +1,518 @@
+@using System.Globalization
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IAgendaNaTela Agenda
+@inject IMarcacaoNaTela Marcacao
+@inject IPacientesNaTela Pacientes
+@inject IBalcaoNaTela Balcao
+@inject CDML.Web.Design.ClinicaDaFolha Clinica
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject NavigationManager Nav
+@inject ILogger<FluxoPacienteNovoEAgendar> Log
+@* Fluxo guiado "Paciente novo + agendar" (catálogo de fluxos, onda 1, dono 26/11/2026; desenho na Parte 2 da proposta do Design):
+   1 quem (a busca; sem achar, o cadastro ali mesmo, com nome, celular e nascimento) → 2 quando (profissional ou especialidade, o
+   próximo horário livre sugerido, outro dia se precisar) → 3 confirmar (Pago agora ou A receber no dia, no particular). No fim, a
+   próxima ação: a mensagem de confirmação pelo WhatsApp (o texto pronto; nada é enviado daqui) e o comprovante. O resumo fica ao
+   lado o tempo todo. Os atos são os de sempre (PreCadastroRapido, ProximosHorarios, MarcarAsync, ReceberNoBalcao): o fluxo só
+   encadeia; o Agendar de antes continua abrindo. *@
+
+<FluxoGuiado Aberto="Aberto" Id="paciente-agendar" Titulo="@Titulo" Passo="_passo" Total="3" Contexto="@Contexto" Rodape="@RodapeDoPasso"
+             RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync" OnVoltar="@(_agendamentoId is null ? EventCallback.Factory.Create(this, Voltar) : default)" OnFechar="FecharAsync"
+             PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" Concluido="_concluido"
+             OnDesfazer="@(PodeDesfazer ? EventCallback.Factory.Create(this, DesfazerAsync) : default)" RotuloDesfazer="Desfazer: cancelar este horário">
+    <Miniatura>@TitulosDoPopout.Iniciais(_paciente ?? "?")</Miniatura>
+    <ChildContent>
+        @if (_erro is { Ok: false } erro) {<Aviso Tipo="erro" data-recusa>@erro.FraseSemCampo</Aviso>}
+        @if (_concluido)
+        {
+            @Fim()
+        }
+        else
+        {
+            @switch (_passo)
+            {
+                case 1: @Quem() break;
+                case 2: @QuandoEhOPasso() break;
+                default: @Confirmar() break;
+            }
+        }
+    </ChildContent>
+    <Lado>
+        <ResumoDaAcao data-resumo-do-fluxo>
+            <LinhaDoResumo Rotulo="Paciente" Selo="@(_novo ? "cadastro novo" : null)" TipoDoSelo="sucesso">@(_paciente ?? "—")</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Quando">@(_horario is { } h ? RegrasDoFluxoDeAgendar.Quando(h.Data, h.Inicio, Relogio.Hoje) : "—")</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Com">@(_horario is { } hp ? $"{hp.Profissional}{(TipoEscolhido is { } t ? $" · {t.Nome}" : null)}" : "—")</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Pagamento" Forte="true">@Pagamento()</LinhaDoResumo>
+        </ResumoDaAcao>
+        @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" />}
+    </Lado>
+</FluxoGuiado>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Agendou (e talvez recebeu): quem hospeda relê a agenda.</summary>
+    [Parameter] public EventCallback OnAgendado { get; set; }
+
+    private int _passo = 1;
+    private bool _concluido, _novo, _recebendo, _recebido, _whatsapp, _carregado;
+    private Guid? _pacienteId;
+    private string? _paciente, _preCadastro;
+    private ResultadoDaAcao? _erro;
+
+    // Passo 2
+    private IReadOnlyList<ProfissionalNaAgenda> _profissionais = [];
+    private IReadOnlyList<TipoDeAtendimentoNaTela> _tipos = [];
+    private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
+    private string? _escolha;
+    private IReadOnlyList<HorarioSugerido> _sugestoes = [];
+    private HorarioSugerido? _horario;
+    private DateOnly? _outroDia;
+    private IReadOnlyList<TimeOnly> _livresDoDia = [];
+    private Guid? _tipoId;
+    private string _convenio = "particular";
+    private bool _procurando;
+
+    // Passo 3 e fim
+    private string _pagamento = "pago";
+    private Guid? _agendamentoId;
+    private CobrancaNoBalcao? _cobranca;
+
+    private string Titulo => _concluido ? $"Pronto: {_paciente} agendado" : "Agendar";
+
+    private string? Contexto => _concluido ? null : _passo switch
+    {
+        1 => "quem",
+        2 => _paciente is null ? "quando" : $"quando · {_paciente}",
+        _ => "confirmar",
+    };
+
+    private bool Particular => _convenio == "particular";
+
+    private bool PodeReceber => Usuario.Pode(P.ReceberNoBalcao);
+
+    private TipoDeAtendimentoNaTela? TipoEscolhido => _tipos.FirstOrDefault(t => t.TipoId == _tipoId);
+
+    private string? RodapeDoPasso => _concluido ? null : _passo switch
+    {
+        1 => "Sem achar, cadastre ali mesmo: nome, celular e nascimento.",
+        2 => "No passo 3: Pago agora ou A receber no dia.",
+        _ => Particular ? "O particular paga ao marcar ou na chegada, nunca depois." : "Convênio: a guia vai para o faturamento depois do atendimento.",
+    };
+
+    /// <summary>O que falta para seguir (a ação desligada diz por quê, à vista).</summary>
+    private string? Faltando => _concluido || _recebendo ? null : _passo switch
+    {
+        1 when _pacienteId is null => "Escolha o paciente ou cadastre.",
+        2 when _horario is null => "Escolha o horário.",
+        2 when _tipos.Count > 0 && _tipoId is null => "Escolha o tipo de atendimento.",
+        _ => null,
+    };
+
+    private string? RotuloPrincipal => _recebendo ? null : _concluido ? "Imprimir o comprovante" : _passo switch
+    {
+        1 => "Próximo: quando",
+        2 => "Próximo: confirmar",
+        _ => Particular && _pagamento == "pago" && PodeReceber ? "Agendar e receber" : "Agendar",
+    };
+
+    /// <summary>Desfazer só o horário que não foi pago (o pago se desfaz pelo estorno, no caixa).</summary>
+    private bool PodeDesfazer => _concluido && _agendamentoId is not null && !_recebido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Aberto || _carregado) return;
+        _carregado = true;
+        // Uma leitura de cada vez (um DbContext por circuito).
+        try { _profissionais = (await Agenda.ProfissionaisAsync()).Where(p => p.Configurada || p.Turnos.Count == 0).ToList(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: profissionais não lidos"); }
+        try { _tipos = await Marcacao.TiposAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: tipos não lidos"); }
+        try { _convenios = await Pacientes.ConveniosAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: convênios não lidos"); }
+    }
+
+    // ───────────────────────── Passo 1: quem ─────────────────────────
+
+    private RenderFragment Quem() => __builder =>
+    {
+        <div class="pilha g-16" data-passo-quem>
+            @if (_preCadastro is { } digitado && _pacienteId is null)
+            {
+                <PreCadastroRapido Digitado="@digitado" AoCadastrar="CadastradoAsync" OnVoltar="() => _preCadastro = null" />
+            }
+            else
+            {
+                <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => _pacienteId = v" Nome="@_paciente" NomeChanged="v => _paciente = v"
+                                   AoPreCadastrar="v => _preCadastro = v ?? string.Empty" />
+            }
+        </div>
+    };
+
+    private Task CadastradoAsync((Guid Id, string Nome) novo)
+    {
+        _pacienteId = novo.Id;
+        _paciente = novo.Nome;
+        _novo = true;
+        _preCadastro = null;
+        _passo = 2;
+        return Task.CompletedTask;
+    }
+
+    // ───────────────────────── Passo 2: quando ─────────────────────────
+
+    private RenderFragment QuandoEhOPasso() => __builder =>
+    {
+        <div class="pilha g-16" data-passo-quando>
+            <CampoEscolha Rotulo="Profissional ou especialidade" Id="fa-com" Opcoes="EscolhaDoCom()" Valor="@_escolha" ValorChanged="EscolherComAsync"
+                          Escolha="Com quem?" Procurar="Nome ou especialidade" />
+            @if (_procurando)
+            {
+                <p class="so-leitor" role="status">Procurando o próximo horário livre…</p>
+                <Esqueleto Tamanho="longo" />
+            }
+            else if (_escolha is not null && _sugestoes.Count == 0 && _outroDia is null)
+            {
+                <EstadoVazio Titulo="Sem horário livre nas próximas semanas" Texto="Escolha outro profissional ou outro dia." />
+            }
+            else if (_sugestoes.Count > 0)
+            {
+                var primeiro = _sugestoes[0];
+                <SugestaoDoFluxo Rotulo="Próximo horário livre" RotuloDaAcao="Usar" OnAcao="() => Usar(primeiro)" AcaoId="fluxo-usar-horario"
+                                 TipoDaAcao="@(_horario == primeiro ? "secundario" : "principal")" data-proximo-livre>
+                    @primeiro.Profissional, @RegrasDoFluxoDeAgendar.Quando(primeiro.Data, primeiro.Inicio, Relogio.Hoje)
+                </SugestaoDoFluxo>
+                @if (_sugestoes.Count > 1)
+                {
+                    <PilulasDoFluxo Id="fa-horarios" Rotulo="Ou escolha" Itens="OutrasSugestoes()" Escolhido="@ChaveDaSugestao(_horario)" OnEscolher="EscolherSugestao" />
+                }
+            }
+            @if (_escolha is not null)
+            {
+                <div class="grade grade--2">
+                    <CampoData Rotulo="Outro dia" Id="fa-dia" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true"
+                               Dica="@(ProfissionalDaVez() is null ? "Escolha um horário sugerido antes: ele diz o profissional." : null)" />
+                    @if (_tipos.Count > 0)
+                    {
+                        <CampoEscolha Rotulo="Tipo de atendimento" Id="fa-tipo" Opcoes="EscolhaDoTipo()" Valor="@_tipoId?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o tipo" />
+                    }
+                </div>
+                @if (_outroDia is { } dia)
+                {
+                    @if (_livresDoDia.Count == 0)
+                    {
+                        <p class="t-12 suave" data-sem-livre-no-dia>Sem horário livre em @Formato.Data(dia) com @(NomeDe(ProfissionalDaVez()) ?? "esse profissional").</p>
+                    }
+                    else
+                    {
+                        <PilulasDoFluxo Id="fa-hora" Rotulo="@($"Livres em {RotulosDaRecepcao.DiaDaSemana(dia)}")" Itens="HorasDoDia()" Escolhido="@(_horario is { } hh && hh.Data == dia ? RotulosDaRecepcao.Hora(hh.Inicio) : null)"
+                                        OnEscolher="EscolherHora" />
+                    }
+                }
+                <CampoEscolha Rotulo="Convênio" Id="fa-convenio" Opcoes="EscolhaDoConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenio" />
+            }
+        </div>
+    };
+
+    private List<OpcaoDeEscolha> EscolhaDoCom() =>
+    [
+        .. _profissionais.OrderBy(p => p.Nome).Select(p => new OpcaoDeEscolha($"p:{p.ProfissionalId}", p.Nome, Apoio: p.Especialidade, Grupo: "Profissionais")),
+        .. _profissionais.Where(p => p.Especialidade is not null).Select(p => p.Especialidade!).Distinct().Order()
+            .Select(e => new OpcaoDeEscolha($"e:{e}", e, Apoio: "o primeiro livre de quem atende", Grupo: "Especialidades")),
+    ];
+
+    private void TrocarConvenio(string? valor) => _convenio = valor ?? "particular";
+
+    private List<OpcaoDeEscolha> EscolhaDoConvenio() =>
+        [new("particular", "Particular", Apoio: "Paga no balcão"), .. _convenios.Select(c => new OpcaoDeEscolha(c.ConvenioId.ToString(), c.Nome, Grupo: "Convênios"))];
+
+    private List<OpcaoDeEscolha> EscolhaDoTipo()
+    {
+        var especialidade = EspecialidadeDe(ProfissionalDaVez());
+        return [.. _tipos.Where(t => especialidade is null || t.Especialidade is null || string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase))
+            .Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min"))];
+    }
+
+    private List<Opcao> OutrasSugestoes() =>
+        [.. _sugestoes.Skip(1).Select(s => new Opcao(ChaveDaSugestao(s)!,
+            $"{RotulosDaRecepcao.DiaDaSemana(s.Data)} · {RotulosDaRecepcao.Hora(s.Inicio)}{(_escolha?.StartsWith("e:", StringComparison.Ordinal) == true ? $" · {s.Profissional}" : null)}"))];
+
+    private static string? ChaveDaSugestao(HorarioSugerido? s) =>
+        s is null ? null : $"{s.ProfissionalId:N}|{s.Data:yyyyMMdd}|{s.Inicio:HHmm}";
+
+    private List<Opcao> HorasDoDia() => [.. _livresDoDia.Select(h => new Opcao(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h)))];
+
+    private Guid? ProfissionalDaVez() =>
+        _escolha is { } e && e.StartsWith("p:", StringComparison.Ordinal) && Guid.TryParse(e[2..], out var id) ? id : _horario?.ProfissionalId;
+
+    private string? NomeDe(Guid? id) => _profissionais.FirstOrDefault(p => p.ProfissionalId == id)?.Nome;
+
+    private string? EspecialidadeDe(Guid? id) =>
+        id is null ? _escolha is { } e && e.StartsWith("e:", StringComparison.Ordinal) ? e[2..] : null : _profissionais.FirstOrDefault(p => p.ProfissionalId == id)?.Especialidade;
+
+    /// <summary>O tipo que o profissional (ou a especialidade) usa: o único da especialidade; senão, a consulta geral, se for uma só.</summary>
+    private Guid? TipoPadrao(Guid? profissional)
+    {
+        var especialidade = EspecialidadeDe(profissional);
+        var daEspecialidade = _tipos.Where(t => especialidade is not null && string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (daEspecialidade.Count >= 1) return daEspecialidade[0].TipoId;
+        var gerais = _tipos.Where(t => t.Especialidade is null && t.Natureza == TipoDeAgendamento.Consulta).ToList();
+        return gerais.Count >= 1 ? gerais[0].TipoId : null;
+    }
+
+    private async Task EscolherComAsync(string? valor)
+    {
+        _escolha = valor;
+        _horario = null;
+        _outroDia = null;
+        _livresDoDia = [];
+        _tipoId = TipoPadrao(ProfissionalDaVez());
+        await ProcurarAsync();
+    }
+
+    private async Task TrocarTipoAsync(string? valor)
+    {
+        _tipoId = Guid.TryParse(valor, out var id) ? id : null;
+        _horario = null;
+        await ProcurarAsync();
+        if (_outroDia is { } dia) await OutroDiaAsync(dia);
+    }
+
+    /// <summary>Os próximos horários livres (a mesma procura do "Achar horário"): por profissional ou pela especialidade.</summary>
+    private async Task ProcurarAsync()
+    {
+        _sugestoes = [];
+        if (_escolha is not { } e) return;
+        _procurando = true;
+        try
+        {
+            var profissional = e.StartsWith("p:", StringComparison.Ordinal) && Guid.TryParse(e[2..], out var id) ? id : (Guid?)null;
+            var especialidade = profissional is null && e.StartsWith("e:", StringComparison.Ordinal) ? e[2..] : null;
+            _sugestoes = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(profissional, especialidade, _tipoId, Relogio.Hoje));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Fluxo de agendar: próximos horários não lidos");
+            _erro = ResultadoDaAcao.Recusado("Não consegui procurar os horários agora. Tente de novo.");
+        }
+        finally { _procurando = false; }
+    }
+
+    private void Usar(HorarioSugerido s)
+    {
+        _horario = s;
+        _outroDia = null;
+        _tipoId ??= TipoPadrao(s.ProfissionalId);
+    }
+
+    private void EscolherSugestao(string chave)
+    {
+        if (_sugestoes.FirstOrDefault(s => ChaveDaSugestao(s) == chave) is { } s) Usar(s);
+    }
+
+    private async Task OutroDiaAsync(DateOnly? dia)
+    {
+        _outroDia = dia;
+        _livresDoDia = [];
+        if (dia is not { } d || ProfissionalDaVez() is not { } prof) return;
+        try { _livresDoDia = await Marcacao.LivresDoDiaAsync(prof, d, _tipoId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: livres do dia não lidos"); }
+    }
+
+    private void EscolherHora(string hora)
+    {
+        if (_outroDia is not { } dia || ProfissionalDaVez() is not { } prof || Formato.LerHora(hora) is not { } h) return;
+        var p = _profissionais.FirstOrDefault(x => x.ProfissionalId == prof);
+        var duracao = TipoEscolhido?.DuracaoEmMinutos ?? p?.DuracaoEmMinutos ?? 30;
+        _horario = new HorarioSugerido(prof, p?.Nome ?? "Profissional", p?.Especialidade, dia, h, h.AddMinutes(duracao));
+    }
+
+    // ───────────────────────── Passo 3: confirmar ─────────────────────────
+
+    private RenderFragment Confirmar() => __builder =>
+    {
+        <div class="pilha g-16" data-passo-confirmar>
+            @if (_recebendo && _agendamentoId is { } id)
+            {
+                @* "Pago agora": o recebimento do balcão embutido (o mesmo do Agendar); o pé dele recebe. *@
+                <ReceberNoBalcao AgendamentoId="@id" Paciente="@_paciente" Embutido="true" RotuloDaAcao="@(t => $"Receber {t}")"
+                                 RotuloDoCancelar="A receber no dia" OnRecebido="RecebidoAsync" OnFechar="NaoRecebeuAsync" />
+            }
+            else
+            {
+                @* O resumo ao lado já diz quem, quando e com quem (QA próprio: repetir aqui era a mesma informação duas vezes). *@
+                <p class="t-12 suave" data-confirmacao>@(Particular
+                    ? "Confira o resumo e escolha como fica o pagamento."
+                    : $"{_convenios.FirstOrDefault(c => c.ConvenioId.ToString() == _convenio)?.Nome ?? "Convênio"}: nada a cobrar agora; a guia vai para o faturamento depois do atendimento.")</p>
+                @if (Particular && PodeReceber)
+                {
+                    <PilulasDoFluxo Id="fa-pagamento" Rotulo="Pagamento" Itens="FormasDePagar" Escolhido="@_pagamento" OnEscolher="v => _pagamento = v" />
+                    <p class="t-12 suave" data-a-receber-no-dia>A receber no dia: a conta fica em Contas a receber e a recepção cobra na chegada.</p>
+                }
+            }
+        </div>
+    };
+
+    private static readonly IReadOnlyList<Opcao> FormasDePagar = [new("pago", "Pago agora"), new("areceber", "A receber no dia")];
+
+    private string Pagamento() =>
+        !Particular ? "Convênio"
+        : _recebido ? $"Pago{(_cobranca?.ValorSugerido is { } v ? $" · {Formato.Dinheiro(v)}" : null)}"
+        : _recebendo ? $"Pago agora{(_cobranca?.ValorSugerido is { } vr ? $" · {Formato.Dinheiro(vr)}" : null)}"
+        : _cobranca?.Pacote is { } pacote ? pacote
+        : _concluido || _agendamentoId is not null ? $"A receber no dia{(_cobranca?.ValorSugerido is { } a ? $" · {Formato.Dinheiro(a)}" : null)}"
+        : _pagamento == "pago" && PodeReceber ? "Pago agora" : "A receber no dia";
+
+    private async Task PrincipalAsync()
+    {
+        _erro = null;
+        if (_concluido)
+        {
+            if (_agendamentoId is { } id) Nav.NavigateTo($"recepcao/agendamento/{id}/comprovante");
+            return;
+        }
+
+        switch (_passo)
+        {
+            case 1:
+                _passo = 2;
+                return;
+            case 2:
+                _passo = 3;
+                return;
+            default:
+                await AgendarAsync();
+                return;
+        }
+    }
+
+    private async Task AgendarAsync()
+    {
+        if (_pacienteId is not { } paciente || _horario is not { } h) return;
+        if (_agendamentoId is null)
+        {
+            var convenio = Particular ? (Guid?)null : Guid.Parse(_convenio);
+            var natureza = TipoEscolhido?.Natureza ?? TipoDeAgendamento.Consulta;
+            var r = await Agenda.MarcarAsync(new DadosDoAgendamento(paciente, h.ProfissionalId, h.Data, h.Inicio, natureza, convenio, TipoDeAtendimentoId: _tipoId));
+            if (!r.Ok || r.Id is not { } novo) { _erro = r; return; }
+            _agendamentoId = novo;
+            await OnAgendado.InvokeAsync();
+        }
+
+        // Particular: a cobrança do horário (o valor da tabela, o pacote que cobre ou o caixa fechado). Nunca trava: sem ela, fica a receber.
+        if (Particular && _agendamentoId is { } ag)
+        {
+            try { _cobranca = await Balcao.CobrancaAsync(ag); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: cobrança não lida"); }
+            if (_pagamento == "pago" && PodeReceber && _cobranca is { Pacote: null, Comprovante: null, ValorSugerido: > 0m, Impedimento: null })
+            {
+                _recebendo = true;
+                return;
+            }
+        }
+
+        _concluido = true;
+    }
+
+    private async Task RecebidoAsync()
+    {
+        _recebendo = false;
+        _recebido = true;
+        _concluido = true;
+        await OnAgendado.InvokeAsync();
+    }
+
+    private Task NaoRecebeuAsync()
+    {
+        // "A receber no dia" no recebimento embutido: o horário já está marcado; a conta fica a receber.
+        _recebendo = false;
+        _pagamento = "areceber";
+        _concluido = true;
+        return Task.CompletedTask;
+    }
+
+    private void Voltar()
+    {
+        if (_concluido || _passo <= 1 || _agendamentoId is not null) return;
+        _passo--;
+    }
+
+    // ───────────────────────── Fim ─────────────────────────
+
+    private RenderFragment Fim() => __builder =>
+    {
+        <div class="pilha g-16" data-fluxo-fim>
+            @if (_horario is { } h)
+            {
+                <p data-agendado>@_paciente, @RegrasDoFluxoDeAgendar.Quando(h.Data, h.Inicio, Relogio.Hoje), com @h.Profissional.</p>
+                <SugestaoDoFluxo Rotulo="Enviar a confirmação pelo WhatsApp?" RotuloDaAcao="@(_whatsapp ? "Esconder a mensagem" : "Ver a mensagem")"
+                                 OnAcao="() => _whatsapp = !_whatsapp" AcaoId="fluxo-whatsapp" TipoDaAcao="secundario" data-sugestao-whatsapp>
+                    A mensagem fica pronta com o modelo aprovado. Nada é enviado daqui: o envio é do WhatsApp da clínica, quando ligado.
+                </SugestaoDoFluxo>
+                @if (_whatsapp)
+                {
+                    <blockquote class="fluxo-mensagem" data-mensagem-whatsapp>@_mensagem</blockquote>
+                }
+            }
+        </div>
+    };
+
+    private string? _mensagem;
+
+    protected override async Task OnAfterRenderAsync(bool primeira)
+    {
+        if (_concluido && _mensagem is null && _horario is { } h && _paciente is { } p)
+        {
+            var clinica = (await Clinica.LerAsync())?.Nome;
+            _mensagem = RegrasDoFluxoDeAgendar.MensagemDeConfirmacao(p, clinica, h.Profissional, h.Data, h.Inicio);
+            StateHasChanged();
+        }
+    }
+
+    private IReadOnlyList<ItemConferido> Conferidos()
+    {
+        var itens = new List<ItemConferido>();
+        if (_novo) itens.Add(new("Cadastro novo criado", "nome, celular e nascimento; o resto a recepção completa na chegada"));
+        if (_agendamentoId is not null && _horario is { } h) itens.Add(new("Horário marcado", $"{RotulosDaRecepcao.DiaDaSemana(h.Data)} às {RotulosDaRecepcao.Hora(h.Inicio)}"));
+        if (_recebido) itens.Add(new("Pagamento recebido", "o comprovante fica no Caixa do balcão"));
+        else if (_concluido && Particular && _cobranca?.Pacote is null) itens.Add(new("A receber no dia", "a recepção cobra na chegada"));
+        return itens;
+    }
+
+    private async Task DesfazerAsync()
+    {
+        if (_agendamentoId is not { } id) return;
+        var r = await Agenda.CancelarAsync(id, "Marcado por engano (desfeito no fluxo de agendar)");
+        if (!r.Ok) { _erro = r; return; }
+        Notificacoes.Sucesso($"Horário de {_paciente} cancelado.");
+        await OnAgendado.InvokeAsync();
+        await FecharAsync();
+    }
+
+    private async Task FecharAsync()
+    {
+        Reiniciar();
+        await OnFechar.InvokeAsync();
+    }
+
+    private void Reiniciar()
+    {
+        _passo = 1;
+        _concluido = _novo = _recebendo = _recebido = _whatsapp = false;
+        _pacienteId = null;
+        _paciente = _preCadastro = _escolha = _mensagem = null;
+        _sugestoes = [];
+        _horario = null;
+        _outroDia = null;
+        _livresDoDia = [];
+        _tipoId = null;
+        _convenio = "particular";
+        _pagamento = "pago";
+        _agendamentoId = null;
+        _cobranca = null;
+        _erro = null;
+    }
+}
