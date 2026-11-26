@@ -73,4 +73,41 @@ public class PrimeiroUsoSemTravasTelaTests : ContextoDasTelas
         var fila = await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Services.GetRequiredService<IRelogio>().Hoje);
         fila.Itens.Should().Contain(a => paciente.Contains(a.Paciente, StringComparison.Ordinal) && a.Situacao == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Chegou);
     }
+
+    /// <summary>
+    /// Achado do Qualidade (26/11/2026): no primeiro uso, a gaveta da semente (com a sessão do dia aberta) é desativada. O dinheiro
+    /// na chegada caía na sessão da gaveta desativada ("conta desativada") e derrubava a tela. Agora a sessão órfã fecha sozinha e o
+    /// dinheiro entra na "Caixa da recepção", criada na hora.
+    /// </summary>
+    [Fact]
+    public async Task No_primeiro_uso_o_dinheiro_na_chegada_recebe_na_caixa_da_recepcao_criada_na_hora()
+    {
+        var previa = Services.GetRequiredService<RecepcaoDaPrevia>();
+        await previa.ComecarPrimeiroUsoAsync(Services);
+        try
+        {
+            var hoje = Services.GetRequiredService<IRelogio>().Hoje;
+            var balcao = Services.GetRequiredService<IBalcaoNaTela>();
+            var fila = await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(hoje);
+            PagamentoNoBalcao? pedido = null;
+            foreach (var a in fila.Itens.Where(x => x.ConvenioId is null && x.Aberto))
+            {
+                if ((await balcao.CobrancaAsync(a.AgendamentoId)) is { Impedimento: null, ValorSugerido: { } valor })
+                {
+                    pedido = new PagamentoNoBalcao(a.AgendamentoId, null, 0m, null, [new CDML.Dominio.Recepcao.ParteInformada(CDML.Dominio.Recepcao.FormaNoBalcao.Dinheiro, valor)], false, Guid.NewGuid());
+                    break;
+                }
+            }
+
+            pedido.Should().NotBeNull("a prévia tem um particular a chegar com preço");
+            var r = await balcao.ReceberAsync(pedido!);
+            r.Resultado.Ok.Should().BeTrue(r.Resultado.Mensagem + " " + string.Join(" ", r.Resultado.Erros.Values));
+            var dia = await Services.GetRequiredService<IEntradasESaidasNaTela>().DiaAsync(new FiltroDoDia(hoje));
+            dia.Lancamentos.Should().Contain(l => l.RecebimentoId == r.Comprovante!.RecebimentoId && l.Forma == CDML.Dominio.Recepcao.FormaNoBalcao.Dinheiro);
+        }
+        finally
+        {
+            await previa.DesfazerPrimeiroUsoAsync(Services);
+        }
+    }
 }

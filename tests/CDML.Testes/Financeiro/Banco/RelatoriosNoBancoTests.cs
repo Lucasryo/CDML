@@ -138,6 +138,11 @@ public class RelatoriosNoBancoTests
         var es = a.Servico<IServicoDasEntradasESaidas>();
         (await es.LancarSaidaAsync(new SaidaInformada(30m, FormaNoBalcao.Dinheiro, "Material de limpeza", (await es.CategoriasDeSaidaAsync())[0].Id))).Sucesso.Should().BeTrue();
 
+        // E uma conta a receber de outubro, paga hoje pelo Contas a receber (fora do balcão, sem forma): o RDO soma toda entrada (Chefe, 26/11).
+        var (_, parcelaAntiga) = await a.TituloAsync(new NovoTitulo(NaturezaDoTitulo.Receber, paciente, "Consulta de outubro", null, await a.CategoriaAsync("1.01"),
+            new DateOnly(2026, 10, 20), [new ParcelaInformada(120m, Hoje)]));
+        (await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(parcelaAntiga, banco, Hoje, 120m))).Sucesso.Should().BeTrue();
+
         var central = a.Servico<ICentralDeRelatorios>();
         var dia = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, Hoje, Hoje));
         dia.Titulo.Should().Be("RDO · Relatório diário de operações");
@@ -146,8 +151,8 @@ public class RelatoriosNoBancoTests
             "A receber", "Ticket médio", "Espera média");
         (N("Atendimentos realizados"), N("Agendados"), N("Faltas"), N("Cancelamentos"), N("Encaixes")).Should().Be((2, 3, 1, 1, 0));
         N("Ocupação").Should().Be(16.7m, "3 ocupados de 18 horários ofertados (8h às 17h, de 30 em 30 minutos)");
-        (N("Faturado"), N("Recebido"), N("A receber"), N("Ticket médio")).Should().Be((700m, 1250m, 350m, 625m),
-            "recebido = 350 do atendimento + 900 do pacote; ticket = 1250 ÷ 2 realizados com valor; a saída não abate");
+        (N("Faturado"), N("Recebido"), N("A receber"), N("Ticket médio")).Should().Be((700m, 1370m, 350m, 685m),
+            "recebido = 350 do atendimento + 900 do pacote + 120 do Contas a receber; ticket = 1370 ÷ 2 realizados com valor; a saída não abate");
 
         TabelaDoRelatorio T(RelatorioPronto r, string titulo) => r.Tabelas.Single(t => t.Titulo == titulo);
         IReadOnlyList<object?> L(RelatorioPronto r, string titulo, string item) => T(r, titulo).Linhas.Single(l => (string)l[0]! == item);
@@ -157,10 +162,10 @@ public class RelatoriosNoBancoTests
             "Saídas do balcão", "A receber do período");
 
         // Dia e Acumulado (do dia 1º até o dia): o movimento é todo de hoje, então o acumulado só muda na oferta da grade.
-        L(dia, "Recebimentos por forma", "Dinheiro").Should().Equal("Dinheiro", 1100m, 1100m, 88.0m);
-        L(dia, "Recebimentos por forma", "PIX").Should().Equal("PIX", 150m, 150m, 12.0m);
-        L(dia, "Recebimentos por forma", "Outras formas").Skip(1).Should().OnlyContain(x => x == null, "não existe no balcão: sem dado");
-        T(dia, "Recebimentos por forma").Total.Should().Equal("Total recebido", 1250m, 1250m, 100m);
+        L(dia, "Recebimentos por forma", "Dinheiro").Should().Equal("Dinheiro", 1100m, 1100m, 80.3m);
+        L(dia, "Recebimentos por forma", "PIX").Should().Equal("PIX", 150m, 150m, 10.9m);
+        L(dia, "Recebimentos por forma", "Outras formas (transferência, boleto, sem forma)").Skip(1).Should().Equal(120m, 120m, 8.8m);
+        T(dia, "Recebimentos por forma").Total.Should().Equal("Total recebido", 1370m, 1370m, 100m);
         L(dia, "Produção por modalidade", "Consulta").Should().Equal("Consulta", 700m, 700m, 100.0m);
         V(L(dia, "Frequência e ocupação", "Horários ofertados")[1]).Should().Be(18);
         V(L(dia, "Frequência e ocupação", "Ocupação")[1]).Should().Be(16.7m);
@@ -171,24 +176,25 @@ public class RelatoriosNoBancoTests
         L(dia, "Segmentação", "Particular").Should().Equal("Particular", 2, 700m, 2, 700m);
         L(dia, "Segmentação", "Primeira vez").Should().Equal("Primeira vez", 2, 700m, 2, 700m);
         L(dia, "Origem do agendamento", "Recepção").Should().Equal("Recepção", 3, 700m, 3, 700m);
-        L(dia, "Recebimentos × antecipações", "Recebido de atendimentos do próprio período").Should().Equal("Recebido de atendimentos do próprio período", 350m, 350m, 28.0m);
-        L(dia, "Recebimentos × antecipações", "Antecipado: pacotes vendidos").Should().Equal("Antecipado: pacotes vendidos", 900m, 900m, 72.0m);
-        T(dia, "Produção por profissional").Linhas.Should().HaveCount(2, "a profissional e a venda de pacote, que não é de ninguém");
+        L(dia, "Recebimentos × antecipações", "Recebido de atendimentos do próprio período").Skip(1).Should().Equal(350m, 350m, 25.5m);
+        L(dia, "Recebimentos × antecipações", "Recebido de dias anteriores (atendimentos passados e contas a receber)").Skip(1).Should().Equal(120m, 120m, 8.8m);
+        L(dia, "Recebimentos × antecipações", "Antecipado: pacotes vendidos").Skip(1).Should().Equal(900m, 900m, 65.7m);
+        T(dia, "Produção por profissional").Linhas.Should().HaveCount(3, "a profissional, a venda de pacote e a entrada sem atendimento");
         T(dia, "Saídas do balcão").Linhas.Single().Should().Match<IReadOnlyList<object?>>(l => (string)l[1]! == "Material de limpeza" && (decimal)l[5]! == 30m);
         T(dia, "A receber do período").Linhas.Single()[4].Should().Be(350m, "quem saiu sem pagar");
         dia.Avisos.Should().Contain(x => x.StartsWith("Ticket médio:", StringComparison.Ordinal));
         FormatoDoRelatorio.Csv(dia).Should().Contain("Frequência e ocupação").And.Contain("Ocupação;16,70;");
         FormatoDoRelatorio.Celula(new CelulaTipada(16.7m, TipoDaColuna.Percentual), TipoDaColuna.Inteiro).Should().Be("16,7%");
 
-        // A tela "Entradas e saídas" do mesmo dia: o mesmo recebido.
+        // A tela "Entradas e saídas" é só o balcão: 1370 − 120 do Contas a receber.
         (await es.DiaAsync(new FiltroDoDia(Hoje))).Entrou.Should().Be(1250m);
 
         // O mês: os mesmos números do dinheiro e a tabela por dia.
         var mes = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)));
-        mes.Numeros.Single(n => n.Rotulo == "Recebido").Valor.Should().Be(1250m);
+        mes.Numeros.Single(n => n.Rotulo == "Recebido").Valor.Should().Be(1370m);
         var porDia = T(mes, "Por dia");
         porDia.Linhas.Should().HaveCount(30);
-        porDia.Linhas.Single(l => (DateOnly)l[0]! == Hoje).Should().Equal(Hoje, 2, 16.7m, 700m, 1250m);
+        porDia.Linhas.Single(l => (DateOnly)l[0]! == Hoje).Should().Equal(Hoje, 2, 16.7m, 700m, 1370m);
 
         // A recepção não abre o RDO (é dinheiro).
         a.Usuario.Entrar("Joana Recepção", [PermissoesDaRecepcao.Ver]);
