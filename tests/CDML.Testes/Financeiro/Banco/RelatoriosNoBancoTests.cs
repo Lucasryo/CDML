@@ -151,8 +151,8 @@ public class RelatoriosNoBancoTests
             "A receber", "Ticket médio", "Espera média");
         (N("Atendimentos realizados"), N("Agendados"), N("Faltas"), N("Cancelamentos"), N("Encaixes")).Should().Be((2, 3, 1, 1, 0));
         N("Ocupação").Should().Be(16.7m, "3 ocupados de 18 horários ofertados (8h às 17h, de 30 em 30 minutos)");
-        (N("Faturado"), N("Recebido"), N("A receber"), N("Ticket médio")).Should().Be((700m, 1370m, 350m, 685m),
-            "recebido = 350 do atendimento + 900 do pacote + 120 do Contas a receber; ticket = 1370 ÷ 2 realizados com valor; a saída não abate");
+        (N("Faturado"), N("Recebido"), N("A receber"), N("Ticket médio")).Should().Be((700m, 1370m, 350m, 350m),
+            "recebido = 350 do atendimento + 900 do pacote + 120 do Contas a receber; ticket = faturado 700 ÷ 2 realizados com valor (Chefe, 26/11); a saída não abate");
 
         TabelaDoRelatorio T(RelatorioPronto r, string titulo) => r.Tabelas.Single(t => t.Titulo == titulo);
         IReadOnlyList<object?> L(RelatorioPronto r, string titulo, string item) => T(r, titulo).Linhas.Single(l => (string)l[0]! == item);
@@ -174,7 +174,19 @@ public class RelatoriosNoBancoTests
         V(L(dia, "Movimento", "% cancelamento")[1]).Should().Be(25.0m);
         T(dia, "Próximos 7 dias").Linhas.Should().HaveCount(7);
         L(dia, "Segmentação", "Particular").Should().Equal("Particular", 2, 700m, 2, 700m);
-        L(dia, "Segmentação", "Primeira vez").Should().Equal("Primeira vez", 2, 700m, 2, 700m);
+        // Cada realizado é Primeira vez OU Retorno (Chefe, 26/11): a paciente nova veio às 9h (primeira vez) e às 15h (retorno).
+        L(dia, "Segmentação", "Primeira vez").Should().Equal("Primeira vez", 1, 350m, 1, 350m);
+        L(dia, "Segmentação", "Retorno").Should().Equal("Retorno", 1, 350m, 1, 350m);
+        foreach (var coluna in new[] { 1, 2, 3, 4 })
+        {
+            var total = Convert.ToDecimal(T(dia, "Segmentação").Total![coluna], System.Globalization.CultureInfo.InvariantCulture);
+            (Convert.ToDecimal(L(dia, "Segmentação", "Retorno")[coluna], System.Globalization.CultureInfo.InvariantCulture)
+                + Convert.ToDecimal(L(dia, "Segmentação", "Primeira vez")[coluna], System.Globalization.CultureInfo.InvariantCulture))
+                .Should().Be(total, "Retorno + Primeira vez = Total realizado, no Dia e no Acumulado");
+        }
+
+        V(L(dia, "Frequência e ocupação", "Ticket médio")[1]).Should().Be(350m, "o mesmo ticket no bloco de frequência");
+        T(dia, "Produção por profissional").Total![4].Should().Be(350m, "e no total da produção por profissional");
         L(dia, "Origem do agendamento", "Recepção").Should().Equal("Recepção", 3, 700m, 3, 700m);
         L(dia, "Recebimentos × antecipações", "Recebido de atendimentos do próprio período").Skip(1).Should().Equal(350m, 350m, 25.5m);
         L(dia, "Recebimentos × antecipações", "Recebido de dias anteriores (atendimentos passados e contas a receber)").Skip(1).Should().Equal(120m, 120m, 8.8m);
