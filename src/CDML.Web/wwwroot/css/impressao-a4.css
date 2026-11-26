@@ -130,7 +130,7 @@
 .relatorio-a4__secao { display: flex; flex-direction: column; gap: var(--esp-4); }
 .relatorio-a4__quando { flex: none; white-space: nowrap; }
 /* O apoio do número (no RDO do dia, o acumulado do mês), menor e cinza, embaixo do número. */
-.relatorio-a4__apoio { display: block; font-family: var(--fonte); font-size: var(--texto-12); line-height: var(--linha-16); font-weight: var(--peso-normal); color: var(--cor-texto-suave); }
+.relatorio-a4__apoio { display: block; white-space: normal; font-family: var(--fonte); font-size: var(--texto-12); line-height: var(--linha-16); font-weight: var(--peso-normal); color: var(--cor-texto-suave); }
 .relatorio-a4__secao + .relatorio-a4__secao { padding-top: var(--esp-8); }
 .relatorio-a4 .relatorio-a4__titulo { margin: 0; font-size: var(--texto-14); line-height: var(--linha-20); font-weight: var(--peso-forte); color: var(--cor-texto); }
 .relatorio-a4__numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--esp-8) var(--esp-24); margin: 0; }
