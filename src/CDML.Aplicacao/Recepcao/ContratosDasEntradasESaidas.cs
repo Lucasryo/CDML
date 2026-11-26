@@ -10,6 +10,9 @@ public enum TipoDoLancamentoDoDia
 {
     Entrada = 1,
     Saida = 2,
+
+    /// <summary>O estorno de uma entrada, no dia em que o financeiro estornou: abate o que entrou (o "Entrou" é líquido).</summary>
+    Estorno = 3,
 }
 
 /// <summary>Recebido; estorno pedido (a recepção pediu, o financeiro faz); estornado.</summary>
@@ -36,14 +39,18 @@ public sealed record LancamentoDoDia(
     SituacaoDoLancamento Situacao,
     Guid? RecebimentoId,
     string? Categoria,
-    string? NumeroDoComprovante);
+    string? NumeroDoComprovante,
+    string? Motivo = null);
 
 public sealed record TotalPorForma(FormaNoBalcao Forma, decimal Entrou, decimal Saiu)
 {
     public decimal Saldo => Entrou - Saiu;
 }
 
-/// <summary>O dia inteiro. Os totais ignoram o filtro (o rodapé da tela e o RDO batem); a lista vem filtrada, da mais nova para a mais antiga.</summary>
+/// <summary>
+/// O dia inteiro. Os totais ignoram o filtro (o rodapé da tela e o RDO batem); a lista vem filtrada, da mais nova para a mais antiga.
+/// Entrou = as entradas lançadas no dia − os estornos feitos no dia (regra do Chefe, 26/11/2026); Saiu = as saídas não estornadas.
+/// </summary>
 public sealed record DiaDasEntradasESaidas(
     DateOnly Dia,
     decimal Entrou,

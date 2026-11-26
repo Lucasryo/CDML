@@ -86,6 +86,97 @@ public class RelatoriosNoBancoTests
         var financeiro = () => a.Servico<ICentralDeRelatorios>().GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Financeiro, inicio, Hoje));
         await financeiro.Should().ThrowAsync<UnauthorizedAccessException>();
     }
+    /// <summary>
+    /// O RDO (dono, 26/11/2026) com as definições do Chefe: agendados sem os cancelados, ocupação pela grade, faturado dos
+    /// realizados, recebido = entradas do balcão (atendimento e pacote) menos estornos, ticket = recebido ÷ realizados com valor.
+    /// Os números batem com a tela "Entradas e saídas" do mesmo dia.
+    /// </summary>
+    [FatoComBanco]
+    public async Task O_rdo_do_dia_e_do_mes_mostra_ocupacao_faturado_recebido_e_ticket_e_bate_com_as_entradas_e_saidas()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync(Hoje);
+        await a.PlanoInicialAsync();
+        await a.ContaAsync("Gaveta da recepção", TipoDeContaFinanceira.CaixaFisico, 100m);
+        var banco = await a.ContaAsync("Banco · conta movimento");
+        await a.EspecialidadesDoCatalogoAsync();
+        var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo RDO", "CRM", "654335", "SP", "225125", "Clínica geral"))).Valor;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular,
+            PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
+            PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.ReceberNoBalcao]);
+        (await a.Servico<IServicoDaTabelaDoParticular>().IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta", 350m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDaTabelaDoParticular>().DefinirContasAsync(banco, banco, await a.CategoriaAsync("1.01"))).Sucesso.Should().BeTrue();
+        var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), null, null)).ToList();
+        (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, "10101012", null))).Sucesso.Should().BeTrue();
+        var paciente = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo RDO", null, new DateOnly(1979, 2, 3),
+            RecepcaoNoBancoTests.Cpf("518237467"), SexoDoPaciente.Feminino, "(11) 90000-0007", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
+
+        // Marcados na terça: hoje (quinta) 9h atendido e pago, 10h falta, 11h cancelado, 15h atendido e saiu sem pagar.
+        a.Relogio.Hoje = Hoje.AddDays(-2);
+        async Task<Guid> Marcar(int hora) =>
+            (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, prof, Hoje, new TimeOnly(hora, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;
+        var pago = await Marcar(9);
+        var falta = await Marcar(10);
+        var cancelado = await Marcar(11);
+        var semPagar = await Marcar(15);
+        a.Relogio.Hoje = Hoje;
+        var atendimento = a.Servico<IServicoDoAtendimento>();
+        foreach (var id in new[] { pago, semPagar })
+        {
+            (await atendimento.RegistrarChegadaAsync(id, new ConferenciaDaChegada("(11) 90000-0007", null, null))).Sucesso.Should().BeTrue();
+            (await atendimento.MarcarAtendidoAsync(id)).Sucesso.Should().BeTrue();
+        }
+
+        (await atendimento.RegistrarFaltaAsync(falta)).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDaAgenda>().CancelarAsync(cancelado, "Paciente pediu")).Sucesso.Should().BeTrue();
+
+        // O dinheiro: 200 em dinheiro + 150 no PIX do atendimento, um pacote de 900 em dinheiro e uma saída de 30.
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(pago, null, 0m, null,
+            [new ParteInformada(FormaNoBalcao.Dinheiro, 200m), new ParteInformada(FormaNoBalcao.Pix, 150m)], true, Guid.NewGuid()))).Sucesso.Should().BeTrue();
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 3", TipoDeAgendamento.Consulta, null, 3, 900m, 90))).Valor;
+        (await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Dinheiro)))).Sucesso.Should().BeTrue();
+        var es = a.Servico<IServicoDasEntradasESaidas>();
+        (await es.LancarSaidaAsync(new SaidaInformada(30m, FormaNoBalcao.Dinheiro, "Material de limpeza", (await es.CategoriasDeSaidaAsync())[0].Id))).Sucesso.Should().BeTrue();
+
+        var central = a.Servico<ICentralDeRelatorios>();
+        var dia = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, Hoje, Hoje));
+        dia.Titulo.Should().Be("RDO · Relatório diário de operações");
+        object? N(string rotulo) => dia.Numeros.Single(n => n.Rotulo == rotulo).Valor;
+        dia.Numeros.Select(n => n.Rotulo).Should().Equal("Atendimentos realizados", "Agendados", "Faltas", "Cancelamentos", "Encaixes", "Ocupação", "Faturado", "Recebido",
+            "A receber", "Ticket médio", "Espera média");
+        (N("Atendimentos realizados"), N("Agendados"), N("Faltas"), N("Cancelamentos"), N("Encaixes")).Should().Be((2, 3, 1, 1, 0));
+        N("Ocupação").Should().Be(16.7m, "3 ocupados de 18 horários ofertados (8h às 17h, de 30 em 30 minutos)");
+        (N("Faturado"), N("Recebido"), N("A receber"), N("Ticket médio")).Should().Be((700m, 1250m, 350m, 625m),
+            "recebido = 350 do atendimento + 900 do pacote; ticket = 1250 ÷ 2 realizados com valor; a saída não abate");
+
+        TabelaDoRelatorio T(RelatorioPronto r, string titulo) => r.Tabelas.Single(t => t.Titulo == titulo);
+        dia.Tabelas.Select(t => t.Titulo).Should().Equal("Ocupação por profissional", "Produção por profissional", "Por especialidade", "Por modalidade",
+            "Recebimentos por forma", "Recebimentos por quem lançou", "Faturado × recebido", "Particular × convênio", "Pacientes e pacotes", "Saídas e estornos");
+        T(dia, "Ocupação por profissional").Linhas.Single().Should().Equal("Dra. Exemplo RDO", 18, 3, 2, 16.7m, 1, 33.3m, 1, 25.0m);
+        T(dia, "Recebimentos por forma").Linhas.Select(l => (l[0], l[1])).Should().Equal(("Dinheiro", (object)1100m), ("PIX", (object)150m), ("Cartão de débito", (object)0m), ("Cartão de crédito", (object)0m));
+        T(dia, "Recebimentos por quem lançou").Linhas.Single().Should().Equal("Renata Gestora", 2, 1250m);
+        T(dia, "Produção por profissional").Linhas.Should().HaveCount(2, "a profissional e a venda de pacote, que não é de ninguém");
+        T(dia, "Pacientes e pacotes").Linhas.Select(l => l[1]).Should().Equal(1, 0, 1, 0, 3);
+        T(dia, "Saídas e estornos").Linhas.Single().Should().Match<IReadOnlyList<object?>>(l => (string)l[1]! == "Saída" && (string)l[3]! == "Material de limpeza" && (decimal)l[5]! == 30m);
+        dia.Avisos.Should().Contain(x => x.StartsWith("Ticket médio:", StringComparison.Ordinal));
+        FormatoDoRelatorio.Csv(dia).Should().Contain("Ocupação por profissional");
+
+        // A tela "Entradas e saídas" do mesmo dia: o mesmo recebido.
+        (await es.DiaAsync(new FiltroDoDia(Hoje))).Entrou.Should().Be(1250m);
+
+        // O mês: os mesmos números do dinheiro e a tabela por dia.
+        var mes = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)));
+        mes.Numeros.Single(n => n.Rotulo == "Recebido").Valor.Should().Be(1250m);
+        var porDia = T(mes, "Por dia");
+        porDia.Linhas.Should().HaveCount(30);
+        porDia.Linhas.Single(l => (DateOnly)l[0]! == Hoje).Should().Equal(Hoje, 2, 16.7m, 700m, 1250m);
+
+        // A recepção não abre o RDO (é dinheiro).
+        a.Usuario.Entrar("Joana Recepção", [PermissoesDaRecepcao.Ver]);
+        var semAcesso = () => a.Servico<ICentralDeRelatorios>().GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, Hoje, Hoje));
+        await semAcesso.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
     [FatoComBanco]
     public async Task Receita_prevista_da_agenda_separa_o_ja_pago_e_o_pacote_do_a_receber_com_o_preco_do_particular_e_do_convenio()
     {
