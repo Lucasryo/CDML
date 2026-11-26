@@ -1,0 +1,30 @@
+@* Pílulas do fluxo guiado: os recentes (pacientes, profissionais mais marcados hoje) e as escolhas curtas à vista (o dia, o
+   horário), sem abrir nada. Cada pílula é um botão; a escolhida leva o visto e aria-pressed (estado nunca só por cor). Com
+   SoAplica, as pílulas são atalhos (preenchem e somem do foco): sem aria-pressed. Pequenas: 32 de altura, para o apoio em linha
+   ("Profissionais mais marcados hoje: …"); no celular, toda pílula tem 48. Selos: o aviso de uma pílula ("feriado"). *@
+<div class="fluxo-pilulas@(Pequenas ? " fluxo-pilulas--pequenas" : "")" role="group" aria-labelledby="@(Rotulo is null ? null : Id + "-r")"
+     aria-label="@(Rotulo is null ? RotuloAcessivel : null)" data-fluxo-pilulas="@Id">
+    @if (Rotulo is not null) {<span class="fluxo-pilulas__rotulo" id="@(Id)-r">@Rotulo</span>}
+    <div class="fluxo-pilulas__lista">
+        @foreach (var o in Itens)
+        {
+            var sim = !SoAplica && Escolhido is not null && o.Valor == Escolhido;
+            <button type="button" class="fluxo-pilula" aria-pressed="@(SoAplica ? null : sim ? "true" : "false")" data-valor="@o.Valor" @key="o.Valor"
+                    @onclick="() => OnEscolher.InvokeAsync(o.Valor)">@if (sim) {<Icone Nome="check" />}@o.Rotulo@if (Selos is not null && Selos.TryGetValue(o.Valor, out var selo)) {<Selo Texto="@selo" Tipo="atencao" />}</button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public string? Rotulo { get; set; }
+    /// <summary>Sem rótulo à vista, o nome do grupo para o leitor de tela.</summary>
+    [Parameter] public string? RotuloAcessivel { get; set; }
+    [Parameter] public IReadOnlyList<Opcao> Itens { get; set; } = [];
+    [Parameter] public string? Escolhido { get; set; }
+    [Parameter] public EventCallback<string> OnEscolher { get; set; }
+    [Parameter] public bool SoAplica { get; set; }
+    [Parameter] public bool Pequenas { get; set; }
+    /// <summary>O selo de uma pílula, pelo valor ("feriado" na sessão que caiu num feriado), em atenção.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string>? Selos { get; set; }
+}
