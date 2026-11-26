@@ -376,6 +376,12 @@ public interface IServicoDoAtendimento
     /// <summary>Recepcao.RegistrarChegada. A chegada e o que a recepção conferiu (telefone, carteirinha) num salvamento só.</summary>
     Task<Resultado> RegistrarChegadaAsync(Guid agendamentoId, ConferenciaDaChegada conferencia, CancellationToken ct = default);
 
+    /// <summary>
+    /// Recepcao.RegistrarChegada. Desfaz a chegada registrada por engano (Agendamento.DesfazerChegada: só "Chegou", sem chamada, até 5
+    /// minutos). O recebimento, se houve, fica (o estorno é do balcão). A trilha guarda quem desfez e quando.
+    /// </summary>
+    Task<Resultado> DesfazerChegadaAsync(Guid agendamentoId, CancellationToken ct = default);
+
     Task<Resultado> IniciarAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default);
 
     /// <summary>"Liberar sem pagamento" (rodada v13): o particular que ainda não pagou pode ser chamado e atendido; campo "motivo".</summary>

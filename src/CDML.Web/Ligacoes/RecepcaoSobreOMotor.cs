@@ -230,6 +230,9 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
     public async Task<ResultadoDaAcao> RegistrarChegadaAsync(Guid agendamentoId, ConferenciaDaChegada conferencia, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await atendimento.RegistrarChegadaAsync(agendamentoId, conferencia, ct), "Chegada registrada.", Campos, agendamentoId);
 
+    public async Task<ResultadoDaAcao> DesfazerChegadaAsync(Guid agendamentoId, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await atendimento.DesfazerChegadaAsync(agendamentoId, ct), "Chegada desfeita.", Campos, agendamentoId);
+
     public async Task<ResultadoDaAcao> IniciarAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await atendimento.IniciarAtendimentoAsync(agendamentoId, ct), "Em atendimento.", Campos, agendamentoId);
 
