@@ -76,6 +76,14 @@ public static class EnderecoDaPrevia
 
             return Results.LocalRedirect("/");
         }).RequireAuthorization();
+
+        // A prévia sem gaveta (dono, 26/11/2026): para ver e testar o "Cadastrar a gaveta agora" do Abrir o caixa.
+        if (app.Services.GetService<RecepcaoDaPrevia>() is not null)
+            app.MapGet(RecepcaoDaPrevia.EnderecoSemGaveta, (HttpContext http, RecepcaoDaPrevia previa) =>
+        {
+            previa.TirarAsGavetas(http.RequestServices);
+            return Results.LocalRedirect("/recepcao/caixa");
+        }).RequireAuthorization();
         return app;
     }
 }
