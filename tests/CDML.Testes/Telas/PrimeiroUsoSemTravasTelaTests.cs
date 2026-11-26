@@ -42,6 +42,7 @@ public class PrimeiroUsoSemTravasTelaTests : ContextoDasTelas
         // O que pede decisão humana (a conta de verdade do PIX e dos cartões) vai ao sino de quem configura, com o link.
         var avisos = await Services.GetRequiredService<IAvisosDaCentral>().LerAsync();
         avisos.Itens.Should().Contain(a => a.Chave == "configuracao:inicial" && a.Href == "configuracao/inicial");
+        avisos.Itens[0].Chave.Should().Be(CDML.Web.Ligacoes.AvisosSobreAsLeituras.ChaveDaPrimeiraConfiguracao, "no primeiro uso, no topo do sino (decisão do Chefe, 26/11)");
     }
 
     [Fact]
@@ -58,5 +59,27 @@ public class PrimeiroUsoSemTravasTelaTests : ContextoDasTelas
         (depois.Estado, depois.Gaveta).Should().Be((antes.Estado, antes.Gaveta), "o caixa volta aberto na gaveta de antes");
         depois.Gavetas.Select(g => g.Nome).Should().BeEquivalentTo(antes.Gavetas.Select(g => g.Nome), "a gaveta criada sozinha sai; as de antes voltam");
         (await Services.GetRequiredService<ITabelaDoParticularNaTela>().LerAsync()).Contas.ContaDoPixId.Should().NotBeNull("a configuração do balcão volta");
+    }
+
+    [Fact]
+    public async Task Com_o_caixa_fechado_a_chegada_do_particular_tem_as_duas_saidas_e_registra_sem_receber()
+    {
+        // Decisão do Chefe (26/11/2026, regra do dono: nunca travar): o caixa fechado não trava a chegada.
+        var balcao = Services.GetRequiredService<IBalcaoNaTela>();
+        if ((await balcao.TurnoAsync()).Estado == EstadoDoCaixaDoBalcao.Aberto) (await balcao.FecharCaixaAsync(490m, 0m, 0m, 0m)).Ok.Should().BeTrue();
+
+        var t = RenderComponent<RecepcaoDoDia>();
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
+        var linha = t.FindAll("tr[data-linha]").First(l => l.QuerySelector("[data-acao-rapida=receber]") is not null);
+        var paciente = linha.QuerySelector("td:nth-child(2)")!.TextContent;
+        NaFila(t, () => linha.Click());
+        Esperar(t, () => t.FindAll("[data-receber-na-chegada] [data-caixa-fechado]").Count == 1);
+        t.Find("[data-acao=sem-receber]").TextContent.Trim().Should().Be("Registrar chegada (receber depois)");
+        t.FindAll("[data-acao=abrir-caixa-e-receber]").Should().ContainSingle();
+
+        NaFila(t, () => t.Find("[data-acao=sem-receber]").Click());
+        Esperar(t, () => t.FindAll("[data-receber-na-chegada]").Count == 0);
+        var fila = await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Services.GetRequiredService<IRelogio>().Hoje);
+        fila.Itens.Should().Contain(a => paciente.Contains(a.Paciente, StringComparison.Ordinal) && a.Situacao == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Chegou);
     }
 }

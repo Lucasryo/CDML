@@ -26,6 +26,12 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
         ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
         {
             ArgumentNullException.ThrowIfNull(conferencia);
+            // Os padrões do primeiro uso antes de qualquer mudança (a categoria da receita da conta prevista abaixo), salvos logo.
+            if (await CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.GarantirDoBalcaoAsync(Dados, Autor, Agora, Hoje, Trilha, gaveta: false, ct).ConfigureAwait(false))
+            {
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            }
+
             var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
 
             // Tudo o que pode recusar vem antes de qualquer mudança: a chegada, o telefone e a carteirinha entram juntos ou nada entra.
@@ -88,6 +94,14 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             {
                 await BaixarSessaoDoPacoteAsync(a, ct).ConfigureAwait(false);
             }
+
+            // Conferência do primeiro uso (26/11/2026): marcado ANTES de existir preço, a conta prevista não nasceu e o "Cobrar" ficava sem
+            // valor. Na chegada, o particular sem conta (e sem pacote que cubra) ganha a conta prevista pelo preço vigente, com a trilha.
+            if (a.ConvenioId is null && await CDML.Aplicacao.Financeiro.Particular.PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false) is null)
+            {
+                await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "na chegada, pelo preço vigente da tabela").ConfigureAwait(false);
+            }
+
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

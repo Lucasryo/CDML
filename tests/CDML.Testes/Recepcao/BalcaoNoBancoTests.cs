@@ -378,6 +378,14 @@ public class BalcaoNoBancoTests
         var cobranca = (await balcao.CobrancaAsync(c.Agendamento))!;
         cobranca.Formas.Should().OnlyContain(f => f.Disponivel, "nenhuma forma fica fora por falta de cadastro");
 
+        // Conferência do primeiro uso (26/11/2026): marcado antes de existir a configuração, a conta prevista não nasceu na marcação;
+        // na chegada (o cenário já registrou), nasce pelo preço vigente da tabela (R$ 350 da Dra.), com a trilha.
+        var chave = ServicoDoBalcao.ChaveDoAtendimento(c.Agendamento);
+        var prevista = await a.Banco().Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null);
+        prevista.Parcelas.Sum(p => p.Valor).Should().Be(350m);
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "titulo.lancado" && r.EntidadeId == prevista.Id && r.Resumo.Contains("na chegada"))).Should().Be(1);
+        cobranca.EmAberto.Should().Be(350m, "o Cobrar tem valor");
+
         var abrir = await balcao.AbrirCaixaAsync(null, 0m);
         abrir.Sucesso.Should().BeTrue(abrir.Mensagem);
         var receber = await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 350m)));
