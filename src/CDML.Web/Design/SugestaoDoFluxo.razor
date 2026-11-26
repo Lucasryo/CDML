@@ -1,0 +1,20 @@
+@* A sugestão do fluxo guiado: o sistema propõe o que já sabe (o próximo horário livre, o pacote para a 3ª sessão do mês), a
+   pessoa usa com um clique. Só aparece quando há dado de verdade por trás; a tela não mostra palpite. O texto é curto, com o
+   dado em destaque (<strong>). *@
+<div class="fluxo-sugestao" data-fluxo-sugestao @attributes="Atributos">
+    <p class="fluxo-sugestao__texto">@if (Rotulo is not null) {<strong>@Rotulo</strong>@(" ")}@ChildContent</p>
+    @if (RotuloDaAcao is not null) {<Botao Tipo="@TipoDaAcao" OnClick="OnAcao" data-acao="@AcaoId">@RotuloDaAcao</Botao>}
+</div>
+
+@code {
+    /// <summary>O começo em destaque ("Próxima ação sugerida:").</summary>
+    [Parameter] public string? Rotulo { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>"Usar", "Aplicar", "Vender pacote".</summary>
+    [Parameter] public string? RotuloDaAcao { get; set; }
+    [Parameter] public EventCallback OnAcao { get; set; }
+    /// <summary>Cheio, como no desenho aprovado; "secundario" quando a ação do passo já é a principal da vista.</summary>
+    [Parameter] public string TipoDaAcao { get; set; } = "principal";
+    [Parameter] public string AcaoId { get; set; } = "fluxo-usar-sugestao";
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}

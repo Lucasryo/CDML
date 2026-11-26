@@ -17,6 +17,7 @@
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 @inject IPacotesNaTela Pacotes
+@inject IBalcaoNaTela Balcao
 @* A RECEPÇÃO DO DIA SIMPLES (dono, 26/11/2026: "SOMENTE dos botões Receber, Chegou e Faltou e tudo num único lugar"):
    UMA lista do dia, por horário, com todos os pacientes; em cada linha três lugares, Pagamento · Chegada · Falta. A ação já
    feita vira o estado no mesmo lugar ("Chegou 09:12", "Pago · PIX", "Faltou"); a próxima fica em destaque (botão cheio). Quem
@@ -142,32 +143,7 @@ else
                 <div class="detalhe-grande__bloco" data-coluna="chegada">
                 @if (a.Aberto && a.Data == Relogio.Hoje && Usuario.Pode(P.RegistrarChegada))
                 {
-                    <div class="pilha g-16" data-chegada>
-                        <p class="t-12 suave">Confira com o paciente. O que já está no cadastro vem preenchido.</p>
-                        @if (_chegada is { FichaIncompleta: true }) {<Aviso Tipo="atencao" data-ficha-incompleta>Ficha incompleta: depois do atendimento, complete em Pacientes.</Aviso>}
-                        @if (_chegada is { Aviso: { } avisoDaCarteirinha } && _convenioEscolhido == a.ConvenioId) {<Aviso Tipo="atencao" data-aviso-carteirinha>@avisoDaCarteirinha</Aviso>}
-                        <CampoTexto Rotulo="Telefone" Id="ch-telefone" Valor="@_telefone" ValorChanged="v => _telefone = v" Tipo="tel" Erro="@_r?.Erro("Telefone")" Opcional="true" />
-                        <CampoTexto Rotulo="Endereço" Id="ch-endereco" Valor="@_endereco" ValorChanged="v => _endereco = v" Maximo="400" Erro="@_r?.Erro("Endereco")" Opcional="true" />
-                        @* Particular é o caminho principal (clínica popular): o convênio fica atrás de um clique, ou aberto se o horário já é de convênio. *@
-                        @if (_convenios.Count > 0 && !_verConvenio && a.ConvenioId is null && _convenioEscolhido is null)
-                        {
-                            <Botao Tipo="texto" Compacto="true" OnClick="() => _verConvenio = true" data-acao="por-convenio">É por convênio?</Botao>
-                        }
-                        else if (_convenios.Count > 0)
-                        {
-                            <CampoEscolha Rotulo="Vai por" Id="ch-convenio" Opcoes="@(OpcoesDeConvenio().Select(OpcaoDeEscolha.De).ToList())" Valor="@(_convenioEscolhido?.ToString() ?? Particular)" ValorChanged="TrocarConvenio"
-                                          Erro="@_r?.Erro("Convenio")" Dica="@(_convenioEscolhido != a.ConvenioId ? "Muda o convênio deste atendimento." : null)" />
-                        }
-                        @if (_convenioEscolhido is not null)
-                        {
-                            <div class="grade grade--2">
-                                <CampoTexto Rotulo="Carteirinha" Id="ch-carteirinha" Valor="@_carteirinha" ValorChanged="v => _carteirinha = v" Maximo="20" Erro="@_r?.Erro("Carteirinha")"
-                                            Dica="@(_convenios.FirstOrDefault(c => c.ConvenioId == _convenioEscolhido)?.Nome ?? a.Convenio)" Opcional="true" />
-                                <CampoData Rotulo="Validade" Id="ch-validade" Valor="_validade" ValorChanged="v => _validade = v" Erro="@_r?.Erro("Validade")" Opcional="true" />
-                            </div>
-                        }
-                        <MarcasDePrioridade Id="ch-prioridade" @bind-Valor="_prioridade" Nascimento="_chegada?.DataDeNascimento" Erro="@_r?.Erro("Prioridade")" />
-                    </div>
+                    @ConferenciaNaTela(a)
                     @if (_vendidoNaChegada == a.AgendamentoId && Usuario.Pode(P.Agendar))
                     {
                         @* Pacotes (dono, 25/11/2026): vendido o pacote no check-in, o próximo passo de sempre é marcar as próximas sessões. *@
@@ -325,6 +301,53 @@ else
                         OnMudou="CarregarAsync" OnRegistrado="ImprevistoRegistradoAsync" />
 }
 
+@* Chegada + receber + recibo (catálogo de fluxos, onda 1, 26/11/2026): o "Chegou" da linha abre o fluxo. 1 conferir os dados
+   (a mesma conferência do detalhe) → 2 receber (o particular a receber; o recebimento embutido do balcão) → 3 pronto (o que foi
+   feito, o recibo, o próximo a chegar). Clicar na linha continua abrindo o detalhe com tudo: nenhuma função saiu. *@
+@if (_chegando is { } ch)
+{
+    var total = ReceberNaChegada(ch) || _passoDaChegada == PassoPronto && _comprovanteDaChegada is not null ? 3 : 2;
+    var passo = _passoDaChegada == PassoPronto ? total : _passoDaChegada;
+    <FluxoGuiado Aberto="true" Id="fluxo-chegada" OnFechar="FecharChegadaAsync" Miniatura="@((RenderFragment)(b => b.AddContent(0, TitulosDoPopout.Iniciais(ch.Paciente))))"
+                 Titulo="@(_passoDaChegada == PassoPronto ? $"Pronto: {ch.Paciente} na sala de espera" : _passoDaChegada == PassoReceber ? $"Receber de {ch.Paciente}" : $"Chegada de {ch.Paciente}")"
+                 Contexto="@ContextoDaChegada(ch)" Passo="passo" Total="total" Concluido="_passoDaChegada == PassoPronto"
+                 Rodape="@(_passoDaChegada == PassoPronto ? $"Lançado por {Usuario.Nome}" : _passoDaChegada == PassoConferir && ReceberNaChegada(ch) ? "No passo 2: receber agora (PIX, cartão ou dinheiro) ou deixar a receber" : null)"
+                 OnVoltar="@(_passoDaChegada == PassoReceber ? Cb(() => { _passoDaChegada = PassoConferir; return Task.CompletedTask; }) : default)"
+                 RotuloPrincipal="@RotuloDaChegada(ch)" OnPrincipal="() => PrincipalDaChegadaAsync(ch)" Gravando="@(_gravando ? true : null)"
+                 RotuloAoGravar="Registrando…" Lado="@LadoDaChegada(ch)"
+                 OnDesfazer="@(PodeDesfazerAChegada(ch) ? Cb(() => DesfazerChegadaAsync(ch)) : default)"
+                 RotuloDesfazer="@($"Desfazer a chegada (até {CDML.Dominio.Recepcao.Agendamento.MinutosParaDesfazerAChegada} min)")">
+        @if (_passoDaChegada == PassoConferir)
+        {
+            @if (ReceberNaChegada(ch) && PodeVenderPacote && HaPacoteQueCobre(ch))
+            {
+                <SugestaoDoFluxo RotuloDaAcao="Vender pacote" TipoDaAcao="secundario" AcaoId="vender-pacote-no-fluxo" OnAcao="() => VenderPacoteNoFluxo(ch)">Vai fazer um pacote de sessões? Vendido agora, ele já cobre esta vinda.</SugestaoDoFluxo>
+            }
+            @ConferenciaNaTela(ch)
+            @if (_r is { Ok: false, Erros.Count: 0 } recusaNaChegada) {<Aviso Tipo="erro" data-recusa>@recusaNaChegada.Mensagem</Aviso>}
+        }
+        else if (_passoDaChegada == PassoReceber)
+        {
+            <section class="pilha g-8" aria-label="Receber na chegada" data-receber-no-fluxo>
+                <ReceberNoBalcao AgendamentoId="@ch.AgendamentoId" Paciente="@ch.Paciente" Embutido="true"
+                                 RotuloDaAcao="@(t => $"Receber {t} e registrar chegada")" RotuloDoCancelar="Só registrar a chegada"
+                                 OnComprovante="id => _comprovanteId = id"
+                                 OnRecebido="() => ConcluirChegadaAsync(ch, pago: true)" OnFechar="() => ConcluirChegadaAsync(ch, pago: false)" />
+            </section>
+        }
+        else
+        {
+            <ConferidosDoFluxo Vivo="false" RotuloAcessivel="O que foi feito" Itens="FeitosDaChegada(ch)" />
+            @if (_comprovanteDaChegada is { } recibo)
+            {
+                <p class="linha linha--quebra g-8" data-recibo-da-chegada>
+                    <Botao Tipo="secundario" Compacto="true" Icone="arquivo" Href="@($"recepcao/comprovante/{recibo.RecebimentoId}")" data-acao="imprimir-recibo">Imprimir o recibo</Botao>
+                </p>
+            }
+        }
+    </FluxoGuiado>
+}
+
 <ReceberNoBalcao AgendamentoId="@_recebendo?.AgendamentoId" Paciente="@_recebendo?.Paciente" OnFechar="() => _recebendo = null" OnRecebido="CarregarAsync" />
 @if (_vendendoPacote is { } vp)
 {
@@ -356,6 +379,12 @@ else
     private async Task VoltarDaVendaAsync(AgendamentoNaTela a)
     {
         _vendendoPacote = null;
+        if (_vendaDoFluxo && _leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } doFluxo)
+        {
+            _vendaDoFluxo = false;
+            await AbrirChegadaAsync(doFluxo);
+            return;
+        }
         if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } atual) await SelecionarAsync(atual);
     }
 
@@ -371,7 +400,226 @@ else
         _vendendoPacote = null;
         _vendidoNaChegada = a.AgendamentoId;
         await CarregarAsync();
+        if (_vendaDoFluxo && _leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } doFluxo)
+        {
+            _vendaDoFluxo = false;
+            await AbrirChegadaAsync(doFluxo);   // coberta pelo pacote, a chegada não cobra: o fluxo segue em 2 passos
+            return;
+        }
         if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } novo) await SelecionarAsync(novo);
+    }
+
+    // ───── Chegada + receber + recibo (catálogo de fluxos, onda 1): o "Chegou" da linha abre o fluxo guiado ─────
+    private const int PassoConferir = 1, PassoReceber = 2, PassoPronto = 3;
+    private AgendamentoNaTela? _chegando;
+    private int _passoDaChegada = PassoConferir;
+    private Guid? _comprovanteId;
+    private CDML.Aplicacao.Recepcao.ComprovanteDoBalcao? _comprovanteDaChegada;
+    /// <summary>A venda do pacote saiu do fluxo (um pop-out por vez): ao voltar, o fluxo reabre no passo 1.</summary>
+    private bool _vendaDoFluxo;
+
+    /// <summary>Abre o fluxo no lugar do detalhe (um pop-out por vez), com a conferência já preenchida.</summary>
+    private async Task AbrirChegadaAsync(AgendamentoNaTela a)
+    {
+        _escolhido = null;
+        _r = null;
+        _feito = null;
+        _chegada = null;
+        _comprovanteId = null;
+        _comprovanteDaChegada = null;
+        _passoDaChegada = PassoConferir;
+        _chegando = a;
+        await PrepararAsync(a);
+    }
+
+    private Task FecharChegadaAsync()
+    {
+        _chegando = null;
+        _passoDaChegada = PassoConferir;
+        _r = null;
+        return Task.CompletedTask;
+    }
+
+    private string ContextoDaChegada(AgendamentoNaTela a) =>
+        $"{RotulosDaRecepcao.Tipo(a.Tipo)} com {a.Profissional} · {(a.SemHorario ? "sem horário" : RotulosDaRecepcao.Hora(a.Inicio))}";
+
+    /// <summary>Passo 1: "Próximo: receber" (o particular a receber) ou "Registrar chegada"; passo 2: o pé do recebimento faz o ato; fim: "Próximo paciente".</summary>
+    private string? RotuloDaChegada(AgendamentoNaTela a) => _passoDaChegada switch
+    {
+        PassoConferir => ReceberNaChegada(a) ? "Próximo: receber" : "Registrar chegada",
+        PassoReceber => null,
+        _ => ProximoAChegar(a) is null ? null : "Próximo paciente",
+    };
+
+    private async Task PrincipalDaChegadaAsync(AgendamentoNaTela a)
+    {
+        switch (_passoDaChegada)
+        {
+            case PassoConferir when ReceberNaChegada(a):
+                _r = null;
+                _passoDaChegada = PassoReceber;
+                break;
+            case PassoConferir:
+                await ConcluirChegadaAsync(a, pago: false);
+                break;
+            case PassoPronto:
+                var proximo = ProximoAChegar(a);
+                await FecharChegadaAsync();
+                if (proximo is not null)
+                {
+                    try { await JS.InvokeVoidAsync("cdml.rolarAte", $"[data-recepcao-lista] tr[data-agendamento='{proximo.AgendamentoId}']"); }
+                    catch (JSException) { }
+                    catch (JSDisconnectedException) { }
+                    catch (InvalidOperationException) { }
+                }
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Registra a chegada com o que foi conferido (depois do recebimento embutido, ou sem receber). Recusada, o fluxo volta à
+    /// conferência com o erro junto do campo; aceita, o fim mostra o que foi feito e o recibo.
+    /// </summary>
+    private async Task ConcluirChegadaAsync(AgendamentoNaTela a, bool pago)
+    {
+        if (_gravando) return;
+        _gravando = true;
+        try
+        {
+            _r = await Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a));
+            if (!_r.Ok)
+            {
+                _passoDaChegada = PassoConferir;
+                if (RecusaSemCampo(a, _r) is { } frase && _r.Erros.Count > 0) Notificacoes.Erro(frase);
+                return;
+            }
+
+            // Recebido, o aviso do balcão já disse o valor e o comprovante; o fim do fluxo é a confirmação (sem um segundo aviso).
+            if (!pago) Notificacoes.Sucesso($"Chegada registrada: {a.Paciente}.");
+            if (pago && _comprovanteId is { } id)
+            {
+                try { _comprovanteDaChegada = await Balcao.ComprovanteAsync(id); }
+#pragma warning disable CA1031 // sem o comprovante lido, o fim diz o recebido sem o número; o recibo continua no Caixa do balcão
+                catch (Exception ex) { Log.LogWarning(ex, "Recepção do dia: comprovante da chegada não lido"); }
+#pragma warning restore CA1031
+            }
+
+            _passoDaChegada = PassoPronto;
+            await CarregarAsync();
+            if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } nova) _chegando = nova;
+        }
+        finally { _gravando = false; }
+    }
+
+    /// <summary>
+    /// O Desfazer do fim (a regra é do motor: Agendamento.DesfazerChegada): aparece enquanto ela pode valer, ou seja, chegada com
+    /// horário, sem chamada e dentro do prazo. Passado o prazo, o motor recusa com a frase dele.
+    /// </summary>
+    private bool PodeDesfazerAChegada(AgendamentoNaTela a) =>
+        _passoDaChegada == PassoPronto && !a.SemHorario && a.ChamadoEm is null && a.Situacao == SituacaoDoAgendamento.Chegou
+        && a.ChegouEm is { } chegou && Relogio.Agora - chegou <= TimeSpan.FromMinutes(CDML.Dominio.Recepcao.Agendamento.MinutosParaDesfazerAChegada);
+
+    /// <summary>Desfaz a chegada registrada por engano. O recebimento não volta junto: devolver é Estornar, no Caixa, com motivo.</summary>
+    private async Task DesfazerChegadaAsync(AgendamentoNaTela a)
+    {
+        if (_gravando) return;
+        _gravando = true;
+        try
+        {
+            var r = await Servico.DesfazerChegadaAsync(a.AgendamentoId);
+            if (!r.Ok)
+            {
+                Notificacoes.Erro(r.Erros.Values.FirstOrDefault() ?? r.Mensagem);
+                return;
+            }
+
+            Notificacoes.Sucesso(_comprovanteDaChegada is null
+                ? $"Chegada desfeita: {a.Paciente}."
+                : $"Chegada desfeita: {a.Paciente}. O pagamento fica: para devolver, Estornar no Caixa.");
+            await FecharChegadaAsync();
+            await CarregarAsync();
+        }
+        finally { _gravando = false; }
+    }
+
+    /// <summary>O próximo paciente que ainda vai chegar hoje, depois deste (pelo horário).</summary>
+    private AgendamentoNaTela? ProximoAChegar(AgendamentoNaTela a) =>
+        _leitura.Dado?.Itens.Where(x => x.AgendamentoId != a.AgendamentoId && x.Aberto && x.Data == Relogio.Hoje && !x.SemHorario)
+            .OrderBy(x => x.Inicio).FirstOrDefault(x => x.Inicio >= a.Inicio)
+        ?? _leitura.Dado?.Itens.Where(x => x.AgendamentoId != a.AgendamentoId && x.Aberto && x.Data == Relogio.Hoje).OrderBy(x => x.Inicio).FirstOrDefault();
+
+    /// <summary>O fim: o que o fluxo fez, com o detalhe em cinza. A receber fica dito (a linha continua com o Receber).</summary>
+    private List<ItemConferido> FeitosDaChegada(AgendamentoNaTela a)
+    {
+        var convenio = a.Convenio is { } c ? c : "sem convênio";
+        var feitos = new List<ItemConferido> { new("Dados conferidos", string.IsNullOrWhiteSpace(_telefone) ? convenio : $"telefone {_telefone}, {convenio}") };
+        if (_comprovanteDaChegada is { } r)
+        {
+            var formas = string.Join(" + ", r.Formas.Select(f => FormaNoRecibo(f.Forma)));
+            var troco = r.Formas.Sum(f => f.Troco ?? 0m);
+            feitos.Add(new($"{Formato.Dinheiro(r.Total)} recebido", troco > 0 ? $"{formas} · troco {Formato.Dinheiro(troco)}" : formas));
+            feitos.Add(new($"Recibo {r.NumeroFormatado}", $"no nome de {r.Paciente}"));
+        }
+        else if (a.AReceber)
+        {
+            feitos.Add(new(RotulosDaRecepcao.Pagamento(a)?.Texto ?? "A receber", "fica na linha, com o Receber", Ok: false));
+        }
+        else if (RotulosDaRecepcao.Pagamento(a) is { } pg)
+        {
+            feitos.Add(new(pg.Texto));
+        }
+        feitos.Add(new($"Na sala de espera de {a.Profissional}", a.ChegouEm is { } em ? $"chegou às {Formato.Hora(em)}" : null));
+        return feitos;
+    }
+
+    private static string FormaNoRecibo(CDML.Dominio.Recepcao.FormaNoBalcao f) => f switch
+    {
+        CDML.Dominio.Recepcao.FormaNoBalcao.Pix => "PIX",
+        CDML.Dominio.Recepcao.FormaNoBalcao.Dinheiro => "dinheiro",
+        CDML.Dominio.Recepcao.FormaNoBalcao.CartaoDeDebito => "cartão de débito",
+        CDML.Dominio.Recepcao.FormaNoBalcao.CartaoDeCredito => "cartão de crédito",
+        _ => f.ToString().ToLowerInvariant(),
+    };
+
+    /// <summary>O lado do fluxo: o resumo ao vivo (quem, quando, por onde, quanto) e, no fim, o próximo a chegar.</summary>
+    private RenderFragment LadoDaChegada(AgendamentoNaTela a) => __builder =>
+    {
+        if (_passoDaChegada == PassoPronto)
+        {
+            var proximo = ProximoAChegar(a);
+            <ResumoDaAcao>
+                @if (_comprovanteDaChegada is { } r) {<LinhaDoResumo Rotulo="Recebido agora" Forte="true">@Formato.Dinheiro(r.Total)</LinhaDoResumo>}
+                <LinhaDoResumo Rotulo="Próximo a chegar">@(proximo is null ? "ninguém mais hoje" : $"{proximo.Paciente} · {RotulosDaRecepcao.Hora(proximo.Inicio)}")</LinhaDoResumo>
+            </ResumoDaAcao>
+            return;
+        }
+        var nome = _convenioEscolhido is { } cv ? _convenios.FirstOrDefault(x => x.ConvenioId == cv)?.Nome ?? a.Convenio ?? "Convênio" : "Particular";
+        <ResumoDaAcao>
+            <LinhaDoResumo Rotulo="Paciente">@a.Paciente</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Quando">@(a.SemHorario ? "sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) · @a.Profissional</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Vai por">@nome</LinhaDoResumo>
+            @if (RotulosDaRecepcao.Pagamento(a) is { } pg) {<LinhaDoResumo Rotulo="Pagamento" Forte="true">@pg.Texto</LinhaDoResumo>}
+        </ResumoDaAcao>
+        <ConferidosDoFluxo Itens="ConferidosDaChegada()" RotuloAcessivel="O que o sistema conferiu" />
+    };
+
+    /// <summary>O que o sistema conferiu da ficha, na hora (sem ler, nada: nunca um palpite).</summary>
+    private List<ItemConferido> ConferidosDaChegada()
+    {
+        if (_chegada is not { } c) return [];
+        var itens = new List<ItemConferido>
+        {
+            c.FichaIncompleta ? new("Ficha incompleta", "complete em Pacientes depois do atendimento", Ok: false) : new("Ficha completa"),
+        };
+        if (c.Aviso is { } aviso && _convenioEscolhido == c.ConvenioId) itens.Add(new(aviso, null, Ok: false));
+        return itens;
+    }
+
+    private void VenderPacoteNoFluxo(AgendamentoNaTela a)
+    {
+        _chegando = null;
+        _vendaDoFluxo = true;
+        AbrirVendaDoPacote(a);
     }
 
     /// <summary>O agendamento a abrir no painel (vindo da agenda ou da "Minha agenda").</summary>
@@ -664,6 +912,40 @@ else
         yield return new("ficha", "Abrir a ficha", "texto", default, $"recepcao/pacientes?paciente={a.PacienteId}");
     }
 
+    /// <summary>
+    /// A conferência da chegada (o sistema preenche o que sabe): no detalhe do paciente e no passo 1 do fluxo "Chegada + receber +
+    /// recibo". Um desenho só para os dois.
+    /// </summary>
+    private RenderFragment ConferenciaNaTela(AgendamentoNaTela a) => __builder =>
+    {
+        <div class="pilha g-16" data-chegada>
+            <p class="t-12 suave">Confira com o paciente. O que já está no cadastro vem preenchido.</p>
+            @if (_chegada is { FichaIncompleta: true }) {<Aviso Tipo="atencao" data-ficha-incompleta>Ficha incompleta: depois do atendimento, complete em Pacientes.</Aviso>}
+            @if (_chegada is { Aviso: { } avisoDaCarteirinha } && _convenioEscolhido == a.ConvenioId) {<Aviso Tipo="atencao" data-aviso-carteirinha>@avisoDaCarteirinha</Aviso>}
+            <CampoTexto Rotulo="Telefone" Id="ch-telefone" Valor="@_telefone" ValorChanged="v => _telefone = v" Tipo="tel" Erro="@_r?.Erro("Telefone")" Opcional="true" />
+            <CampoTexto Rotulo="Endereço" Id="ch-endereco" Valor="@_endereco" ValorChanged="v => _endereco = v" Maximo="400" Erro="@_r?.Erro("Endereco")" Opcional="true" />
+            @* Particular é o caminho principal (clínica popular): o convênio fica atrás de um clique, ou aberto se o horário já é de convênio. *@
+            @if (_convenios.Count > 0 && !_verConvenio && a.ConvenioId is null && _convenioEscolhido is null)
+            {
+                <Botao Tipo="texto" Compacto="true" OnClick="() => _verConvenio = true" data-acao="por-convenio">É por convênio?</Botao>
+            }
+            else if (_convenios.Count > 0)
+            {
+                <CampoEscolha Rotulo="Vai por" Id="ch-convenio" Opcoes="@(OpcoesDeConvenio().Select(OpcaoDeEscolha.De).ToList())" Valor="@(_convenioEscolhido?.ToString() ?? Particular)" ValorChanged="TrocarConvenio"
+                              Erro="@_r?.Erro("Convenio")" Dica="@(_convenioEscolhido != a.ConvenioId ? "Muda o convênio deste atendimento." : null)" />
+            }
+            @if (_convenioEscolhido is not null)
+            {
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Carteirinha" Id="ch-carteirinha" Valor="@_carteirinha" ValorChanged="v => _carteirinha = v" Maximo="20" Erro="@_r?.Erro("Carteirinha")"
+                                Dica="@(_convenios.FirstOrDefault(c => c.ConvenioId == _convenioEscolhido)?.Nome ?? a.Convenio)" Opcional="true" />
+                    <CampoData Rotulo="Validade" Id="ch-validade" Valor="_validade" ValorChanged="v => _validade = v" Erro="@_r?.Erro("Validade")" Opcional="true" />
+                </div>
+            }
+            <MarcasDePrioridade Id="ch-prioridade" @bind-Valor="_prioridade" Nascimento="_chegada?.DataDeNascimento" Erro="@_r?.Erro("Prioridade")" />
+        </div>
+    };
+
     private ConferenciaDaChegada Conferencia(AgendamentoNaTela a) =>
         new(_telefone, _convenioEscolhido is null ? null : _carteirinha, _convenioEscolhido is null ? null : _validade, _endereco, _prioridade,
             _convenioEscolhido != a.ConvenioId, _convenioEscolhido);
@@ -875,7 +1157,7 @@ else
     {
         if (a.Aberto && a.Data == Relogio.Hoje && Usuario.Pode(P.RegistrarChegada))
         {
-            <Botao Tipo="principal" Compacto="true" OnClick="() => SelecionarAsync(a)" RotuloAcessivel="@($"Registrar a chegada de {a.Paciente}")" data-acao-rapida="chegada">Chegou</Botao>
+            <Botao Tipo="principal" Compacto="true" OnClick="() => AbrirChegadaAsync(a)" RotuloAcessivel="@($"Registrar a chegada de {a.Paciente}")" data-acao-rapida="chegada">Chegou</Botao>
             return;
         }
         if (a.ChegouEm is { } chegou)

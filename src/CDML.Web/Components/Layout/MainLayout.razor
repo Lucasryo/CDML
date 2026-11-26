@@ -26,6 +26,7 @@
             }
         </ul>
         <div class="trilho__pe">
+            <CDML.Web.Moldura.AnelDaConfiguracao />
             @if (Ajuda is { } ajuda) {@Setor(ajuda, "trilho")}
             <details class="trilho__conta" data-conta-pessoa>
                 <summary class="trilho__pessoa" aria-label="@($"{Usuario.Nome}: minha conta e sair")" title="Minha conta e sair"><span class="iniciais" aria-hidden="true">@Iniciais</span></summary>

@@ -1,0 +1,69 @@
+@using CDML.Aplicacao.Implantacao
+@using CDML.Web.Ligacoes
+@inject IPrimeiraConfiguracao Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<TermineAConfiguracao> Log
+@* "Termine a configuração" no Início (catálogo de fluxos, onda 1, 26/11/2026): o anel com quantos passos estão prontos, o próximo
+   passo com a frase do que falta, Pular e Próximo. Lê a MESMA avaliação do roteiro (RoteiroDaPrimeiraConfiguracao), sem regra nova.
+   Próximo abre a tela do passo, num clique. Pular só adia: o passo continua faltando e volta na próxima visita ao Início. A lista
+   inteira continua em Configuração › Primeira configuração (e no anel do trilho). Some quando tudo está pronto. É dica, não
+   bloqueio: se a leitura falhar, o Início segue sem o cartão. *@
+
+@if (_roteiro is { ProntoParaAbrir: false } r)
+{
+    var proximo = PassosDaPrimeiraConfiguracao.ProximoDoGuia(r, _pulados, PodeAbrir);
+    var dela = PassosDaPrimeiraConfiguracao.QueFaltamParaElaResolver(r, PodeAbrir);
+    <section class="guia-config entra" aria-labelledby="guia-config-t" data-termine-a-configuracao>
+        <AnelDeProgresso Feitos="r.Prontos" Total="r.Passos.Count" />
+        <div class="guia-config__texto">
+            <h2 class="guia-config__titulo" id="guia-config-t">Termine a configuração <span class="guia-config__conta">· @r.Prontos de @r.Passos.Count</span></h2>
+            @if (proximo is not null)
+            {
+                <p class="guia-config__proximo" data-proximo-passo="@proximo.Id">Próximo: <strong>@proximo.Rotulo</strong> · @proximo.Frase</p>
+            }
+            else
+            {
+                <p class="guia-config__proximo" data-proximo-passo>@PassosDaPrimeiraConfiguracao.Progresso(r).Texto: quem administra os acessos (o Master) resolve.</p>
+            }
+        </div>
+        <div class="guia-config__acoes">
+            @if (proximo is not null && dela > 1) {<Botao Tipo="texto" OnClick="() => Pular(proximo)" data-acao="pular-passo">Pular</Botao>}
+            @if (proximo is not null)
+            {
+                <Botao Tipo="principal" Href="@proximo.Endereco" RotuloAcessivel="@($"Próximo: {proximo.Rotulo}")" data-acao="proximo-passo">Próximo</Botao>
+            }
+            else
+            {
+                <Botao Tipo="secundario" Href="configuracao/inicial" data-acao="ver-primeira-configuracao">Ver a primeira configuração</Botao>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private RoteiroAvaliado? _roteiro;
+    private readonly HashSet<string> _pulados = [];
+
+    private bool PodeAbrir(string endereco) => PermissaoDasTelas.PodeAbrir(Usuario, endereco);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!PermissaoDasTelas.PodeAbrir(Usuario, "configuracao/inicial")) return;
+        try
+        {
+            _roteiro = await Servico.AvaliarAsync();
+        }
+        catch (Exception e) when (e is InvalidOperationException or TimeoutException or System.Data.Common.DbException)
+        {
+            Log.LogWarning(e, "Início: o cartão \"Termine a configuração\" não foi lido.");
+        }
+    }
+
+    private void Pular(PassoDaConfiguracao passo)
+    {
+        if (_roteiro is null) return;
+        var dela = _roteiro.Passos.Where(p => !p.Pronto && PodeAbrir(p.Endereco)).Select(p => p.Id).ToList();
+        _pulados.Add(passo.Id);
+        if (dela.All(_pulados.Contains)) { _pulados.Clear(); _pulados.Add(passo.Id); }   // deu a volta: recomeça depois deste
+    }
+}

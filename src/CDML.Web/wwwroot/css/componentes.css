@@ -601,6 +601,97 @@ h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
 .resumo-acao__linha dt { color: var(--cor-texto-suave); }
 .resumo-acao__linha dd { display: flex; align-items: center; gap: var(--esp-8); margin: 0; font-variant-numeric: tabular-nums; }
 .resumo-acao__linha--forte dt, .resumo-acao__linha--forte dd { color: var(--cor-texto); font-weight: var(--peso-forte); }
+/* O valor longo (nome, profissional · tipo) quebra dentro da linha em vez de passar da caixa (390); a palavra inteira (o dinheiro) não parte. */
+.resumo-acao__linha dt { flex: none; }
+.resumo-acao__linha dd { flex-wrap: wrap; justify-content: flex-end; min-width: 0; text-align: right; }
+.resumo-acao__linha dd .num { min-width: 0; white-space: normal; overflow-wrap: break-word; }
+
+/* Fluxo guiado (FluxoGuiado, docs/design-system/fluxo-guiado.md; catálogo de fluxos aprovado em 26/11/2026): o pop-out grande de
+   ação com "Passo N de M", a barra na largura toda ou a lista dos passos à esquerda, o miolo e o lado (resumo ao vivo), e o pé
+   com quem lança, Voltar, Pular e a ação do passo. Sem cartão dentro de cartão: a sugestão é fundo lagoa suave, o resumo é a
+   superfície 2; a lista de passos marca o passo de agora com fundo, nunca com faixa lateral. */
+.passos.passos--largo { width: 100%; margin-bottom: 0; }
+.fluxo__onde { margin: 0; color: var(--cor-texto-suave); }
+.fluxo__n { color: var(--cor-acao-texto); font-weight: var(--peso-medio); }
+.fluxo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--esp-24); align-items: start; }
+.fluxo--lado { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fluxo--trilha { grid-template-columns: var(--larg-200) minmax(0, 1fr); }
+.fluxo--trilha.fluxo--lado { grid-template-columns: var(--larg-200) repeat(2, minmax(0, 1fr)); }
+.fluxo__principal, .fluxo__lado { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
+.fluxo__trilha { display: flex; flex-direction: column; gap: var(--esp-4); margin: 0; padding: 0; list-style: none; }
+.fluxo__etapa-ir { display: flex; align-items: center; gap: var(--esp-8); width: 100%; min-height: var(--controle-40); padding: var(--esp-8);
+  border: 0; border-radius: var(--raio-8); background: none; color: var(--cor-texto-suave); font: var(--tipo-corpo); text-align: left; }
+button.fluxo__etapa-ir { cursor: pointer; transition: background-color var(--mov-rapido) var(--curva-padrao); }
+button.fluxo__etapa-ir:hover { background: var(--cor-hover); }
+.fluxo__marca { flex: none; display: grid; place-items: center; width: var(--esp-24); height: var(--esp-24); border: var(--traco-1) solid var(--cor-borda);
+  border-radius: var(--raio-pilula); font-size: var(--texto-12); font-weight: var(--peso-forte); font-variant-numeric: tabular-nums; }
+.fluxo__marca .icone { width: var(--esp-16); height: var(--esp-16); }
+.fluxo__etapa--feito .fluxo__etapa-ir { color: var(--cor-texto); }
+.fluxo__etapa--feito .fluxo__marca { border-color: var(--cor-acao); background: var(--cor-acao); color: var(--cor-sobre-acao); }
+.fluxo__etapa--agora .fluxo__etapa-ir { background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-medio); }
+.fluxo__etapa--agora .fluxo__marca { border-color: var(--cor-acao); }
+.fluxo__etapa--pulado .fluxo__nome { text-decoration: line-through; }
+.fluxo__desfazer { align-self: flex-start; }
+.fluxo__desfazer .botao { padding-inline: 0; }
+.fluxo__quem { flex: 1; min-width: 0; font-size: var(--texto-12); color: var(--cor-texto-suave); }
+.fluxo__acao { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--esp-4); }
+.fluxo-sugestao { display: flex; align-items: center; gap: var(--esp-16); padding: var(--esp-16); border-radius: var(--raio-16); background: var(--cor-acao-suave); }
+.fluxo-sugestao__texto { flex: 1; min-width: 0; margin: 0; color: var(--cor-texto); }
+.fluxo-sugestao__texto strong { color: var(--cor-acao-texto); font-weight: var(--peso-medio); }
+.fluxo-sugestao .botao { flex: none; }
+.fluxo-pilulas { display: flex; flex-direction: column; gap: var(--esp-8); }
+.fluxo-pilulas__rotulo { font: var(--tipo-rotulo); color: var(--cor-texto); }
+.fluxo-pilulas__lista { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.fluxo-pilula { display: inline-flex; align-items: center; gap: var(--esp-4); min-height: var(--controle-40); padding: 0 var(--esp-16); border: var(--traco-1) solid var(--cor-borda-controle);
+  border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto); font: var(--tipo-corpo); cursor: pointer;
+  transition: background-color var(--mov-rapido) var(--curva-padrao), border-color var(--mov-rapido) var(--curva-padrao); }
+.fluxo-pilula:hover { border-color: var(--cor-acao); }
+.fluxo-pilula[aria-pressed="true"] { border-color: var(--cor-acao); background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-medio); }
+.fluxo-pilula .icone { width: var(--esp-16); height: var(--esp-16); }
+.fluxo-pilula .selo { margin-left: var(--esp-4); }
+.fluxo-pilula--leitura { cursor: default; }
+.fluxo-pilula--leitura:hover { border-color: var(--cor-borda-controle); }
+.fluxo-pilulas--pequenas { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.fluxo-pilulas--pequenas .fluxo-pilulas__rotulo { font-size: var(--texto-12); font-weight: normal; color: var(--cor-texto-suave); }
+.fluxo-pilulas--pequenas .fluxo-pilula { min-height: var(--controle-32); padding: 0 var(--esp-8); font-size: var(--texto-12); font-weight: var(--peso-medio); }
+.fluxo-conferidos { display: flex; flex-direction: column; gap: var(--esp-8); margin: 0; padding: 0; list-style: none; }
+.fluxo-conferidos__item { display: flex; align-items: baseline; gap: var(--esp-8); color: var(--cor-texto); }
+.fluxo-conferidos__item > .icone { flex: none; align-self: center; width: var(--esp-16); height: var(--esp-16); color: var(--cor-sucesso-texto); }
+.fluxo-conferidos__item--nao > .icone { color: var(--cor-atencao-texto); }
+.fluxo-conferidos__apoio { color: var(--cor-texto-suave); }
+@media (max-width: 767px) {
+  .fluxo, .fluxo--lado, .fluxo--trilha, .fluxo--trilha.fluxo--lado { grid-template-columns: minmax(0, 1fr); gap: var(--esp-16); }
+  .fluxo__trilha { flex-direction: row; gap: var(--esp-8); overflow-x: auto; }
+  .fluxo__etapa { flex: none; }
+  .fluxo__etapa:not(.fluxo__etapa--agora) .fluxo__nome { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fluxo-pilula, .fluxo-pilulas--pequenas .fluxo-pilula { min-height: var(--controle-48); }
+  .fluxo__quem { flex: 1 1 100%; }
+  .fluxo__acao { flex: 1 1 0; align-items: stretch; }
+  .fluxo__acao .botao { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .fluxo-pilula, button.fluxo__etapa-ir { transition: none; } }
+/* Anel de progresso (AnelDeProgresso): o traço lagoa sobre o fio, na proporção do que está feito; 48 no cartão, 32 no trilho. */
+.anel { flex: none; width: var(--controle-48); height: var(--controle-48); }
+.anel--pequeno { width: var(--esp-32); height: var(--esp-32); }
+.anel__fundo, .anel__feito { fill: none; stroke-width: var(--esp-4); }
+.anel__fundo { stroke: var(--cor-borda); }
+.anel__feito { stroke: var(--cor-acao); stroke-linecap: round; }
+.anel__texto { fill: var(--cor-acao-texto); font: var(--peso-forte) var(--texto-12)/1 var(--fonte-titulo); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) { .anel__feito { transition: stroke-dasharray var(--mov-320) var(--curva-padrao); } }
+/* Termine a configuração (TermineAConfiguracao, no Início): o anel, o título com a conta, o próximo passo e Pular · Próximo. */
+.guia-config { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--esp-8) var(--esp-24);
+  padding: var(--esp-16) var(--esp-24); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); }
+.guia-config__texto { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
+.guia-config__titulo { margin: 0; font: var(--peso-forte) var(--texto-16)/var(--linha-24) var(--fonte-titulo); color: var(--cor-texto); }
+.guia-config__conta { color: var(--cor-texto-suave); font-weight: var(--peso-medio); }
+.guia-config__proximo { margin: 0; color: var(--cor-texto-suave); }
+.guia-config__proximo strong { color: var(--cor-texto); font-weight: var(--peso-medio); }
+.guia-config__acoes { display: flex; align-items: center; gap: var(--esp-8); }
+@media (max-width: 767px) {
+  .guia-config { grid-template-columns: auto minmax(0, 1fr); padding: var(--esp-16); }
+  .guia-config__acoes { grid-column: 1 / -1; }
+  .guia-config__acoes .botao { flex: 1 1 0; justify-content: center; }
+}
 
 /* Comando global (Ctrl+K / ⌘K) */
 .comando { position: fixed; inset: 0; z-index: var(--z-comando); display: flex; justify-content: center; align-items: flex-start; padding-top: var(--alt-120); }
