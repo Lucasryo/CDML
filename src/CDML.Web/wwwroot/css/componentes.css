@@ -661,6 +661,28 @@ button.fluxo__etapa-ir:hover { background: var(--cor-hover); }
   .fluxo__quem { flex: 1 1 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .fluxo-pilula, button.fluxo__etapa-ir { transition: none; } }
+/* Anel de progresso (AnelDeProgresso): o traço lagoa sobre o fio, na proporção do que está feito; 48 no cartão, 32 no trilho. */
+.anel { flex: none; width: var(--controle-48); height: var(--controle-48); }
+.anel--pequeno { width: var(--esp-32); height: var(--esp-32); }
+.anel__fundo, .anel__feito { fill: none; stroke-width: var(--esp-4); }
+.anel__fundo { stroke: var(--cor-borda); }
+.anel__feito { stroke: var(--cor-acao); stroke-linecap: round; }
+.anel__texto { fill: var(--cor-acao-texto); font: var(--peso-forte) var(--texto-12)/1 var(--fonte-titulo); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) { .anel__feito { transition: stroke-dasharray var(--mov-320) var(--curva-padrao); } }
+/* Termine a configuração (TermineAConfiguracao, no Início): o anel, o título com a conta, o próximo passo e Pular · Próximo. */
+.guia-config { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--esp-8) var(--esp-24);
+  padding: var(--esp-16) var(--esp-24); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); }
+.guia-config__texto { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
+.guia-config__titulo { margin: 0; font: var(--peso-forte) var(--texto-16)/var(--linha-24) var(--fonte-titulo); color: var(--cor-texto); }
+.guia-config__conta { color: var(--cor-texto-suave); font-weight: var(--peso-medio); }
+.guia-config__proximo { margin: 0; color: var(--cor-texto-suave); }
+.guia-config__proximo strong { color: var(--cor-texto); font-weight: var(--peso-medio); }
+.guia-config__acoes { display: flex; align-items: center; gap: var(--esp-8); }
+@media (max-width: 767px) {
+  .guia-config { grid-template-columns: auto minmax(0, 1fr); padding: var(--esp-16); }
+  .guia-config__acoes { grid-column: 1 / -1; }
+  .guia-config__acoes .botao { flex: 1 1 0; justify-content: center; }
+}
 
 /* Comando global (Ctrl+K / ⌘K) */
 .comando { position: fixed; inset: 0; z-index: var(--z-comando); display: flex; justify-content: center; align-items: flex-start; padding-top: var(--alt-120); }
