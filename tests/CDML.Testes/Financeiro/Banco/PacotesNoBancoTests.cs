@@ -174,10 +174,13 @@ public class PacotesNoBancoTests
         var lido = (await pacotes.DoPacienteAsync(paciente)).Should().ContainSingle().Subject;
         lido.SaldoAPagar.Should().Be(600m, "a primeira parcela (300) entrou na hora; faltam duas");
 
-        // Dinheiro sem o caixa do balcão aberto: recusa, sem vender.
-        var semCaixa = await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Dinheiro)));
-        (semCaixa.Sucesso, semCaixa.Campo).Should().Be((false, "forma"));
-        (await pacotes.DoPacienteAsync(paciente)).Should().ContainSingle();
+        // Dinheiro sem abrir caixa (caixa simples, 26/11/2026): vende e entra na sessão interna do dia da gaveta.
+        var emDinheiro = await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Dinheiro)));
+        emDinheiro.Sucesso.Should().BeTrue(emDinheiro.Mensagem);
+        (await pacotes.DoPacienteAsync(paciente)).Should().HaveCount(2);
+        (await a.Banco().Set<SessaoDeCaixa>().SingleAsync()).Should().Match<SessaoDeCaixa>(s => s.Aberta && s.DoDia);
+        var dia = await a.Servico<IServicoDasEntradasESaidas>().DiaAsync(new FiltroDoDia(Hoje));
+        (dia.Entrou, dia.Lancamentos.Count).Should().Be((1200m, 2), "as duas vendas entram na lista do dia: 300 no PIX e 900 em dinheiro");
     }
 
     [FatoComBanco]

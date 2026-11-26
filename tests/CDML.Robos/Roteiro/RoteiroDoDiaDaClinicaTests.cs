@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using FluentAssertions;
 using CDML.Robos.Apoio;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
@@ -8,13 +9,12 @@ namespace CDML.Robos.Roteiro;
 /// <summary>
 /// "O dia da clínica", por perfil e PELO MENU (trilho e painel do módulo, como a pessoa), sobre a prévia: a recepção cadastra,
 /// agenda, registra a chegada e cobra; a enfermagem tria (sinais vitais, queixa e risco); o médico chama, atende, escreve a evolução, a receita e o atestado, pede o retorno e
-/// finaliza; a recepção marca o retorno; o caixa fecha; o gestor vê repasses e indicadores. Cada etapa que falha vira achado no
+/// finaliza; a recepção marca o retorno; as entradas do dia mostram quem lançou (o dia fecha sozinho); o gestor vê repasses e indicadores. Cada etapa que falha vira achado no
 /// relatório (com captura e passos) e o dia segue, para a varredura mostrar todos os defeitos de uma vez.
 /// </summary>
 public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
     private const string Robo = "Roteiro · o dia da clínica";
-    private static readonly string[] CamposDaContagem = ["#fc-dinheiro", "#fc-pix", "#fc-debito", "#fc-credito"];
 
     /// <summary>Telas do Financeiro que entraram na v17; o nome é o do item do menu e o do título da tela.</summary>
     private static readonly string[] TelasNovasDoFinanceiro = ["Estoque", "Notas fiscais", "Fechamento do mês", "DMED"];
@@ -150,17 +150,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 
         await Etapa("recepção registra a chegada e cobra", async () =>
         {
-            await Menu.IrAsync(s, "Recepção", "Caixa");
-            if (await p.Locator("[data-acao=abrir]").CountAsync() > 0)
-            {
-                s.Passo("Abrir o caixa com R$ 100,00 na gaveta");
-                await p.Locator("[data-acao=abrir]").ClickAsync();
-                await p.Locator("#cx-gaveta").FillAsync("100,00");
-                await p.Locator("#cx-gaveta").PressAsync("Tab");
-                await p.Locator("[data-acao=confirmar-abrir]").ClickAsync();
-                await Expect(p.Locator("[data-acao=fechar]")).ToBeVisibleAsync();
-            }
-
+            // Caixa simples (dono, 26/11/2026): receber não pede caixa aberto; nada de abrir caixa antes.
             await Menu.IrAsync(s, "Recepção", "Recepção do dia");
             await s.EsperarAsync();
             if (!etapasOk.Contains("recepção agenda"))
@@ -323,25 +313,17 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await Expect(agendar).ToBeHiddenAsync();
         }, "médico atende e finaliza");
 
-        // ───── 4. O caixa fecha ─────
-        await Etapa("caixa fecha", async () =>
+        // ───── 4. Entradas e saídas do dia (caixa simples, 26/11/2026: sem fechar caixa; o dia fecha sozinho à meia-noite) ─────
+        await Etapa("entradas e saídas do dia", async () =>
         {
             await PerfilAsync(s, "recepcao");
             await Menu.IrAsync(s, "Recepção", "Caixa");
-            s.Passo("Fechar o caixa com a contagem cega");
-            await p.Locator("[data-acao=fechar]").ClickAsync();
-            await p.Locator("#fc-dinheiro").WaitForAsync();
-            foreach (var campo in CamposDaContagem)
-            {
-                if (await p.Locator(campo).CountAsync() > 0)
-                {
-                    await p.Locator(campo).FillAsync(campo == "#fc-dinheiro" ? "450,00" : "0,00");
-                    await p.Locator(campo).PressAsync("Tab");
-                }
-            }
-
-            await p.Locator("[data-acao=confirmar-fechar]").ClickAsync();
-            await Expect(p.Locator("[data-acao=abrir]")).ToBeVisibleAsync();
+            s.Passo($"o recebimento de {nome} está nas entradas do dia, com quem lançou; nada de fechar ou contar caixa");
+            await Expect(p.Locator("[data-acao=fechar], [data-acao=abrir], #fc-dinheiro")).ToHaveCountAsync(0);
+            var entrada = p.Locator("tbody tr[data-lancamento]").Filter(new() { HasText = nome }).First;
+            await Expect(entrada).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            (await entrada.Locator("[data-lancado-por]").InnerTextAsync()).Trim().Should().NotBeEmpty();
+            Ajuda.Dinheiro(await p.Locator("[data-numero=entrou]").First.InnerTextAsync()).Should().BeGreaterThan(0m);
         }, "recepção registra a chegada e cobra");
 
         // ───── 5. Gestor vê repasses e indicadores ─────

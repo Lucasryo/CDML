@@ -9,7 +9,10 @@ public enum TipoDeMovimento
 
     /// <summary>Diferença entre o contado e o esperado na abertura ou no fechamento do caixa.</summary>
     DiferencaDeCaixa = 5,
-    Estorno = 6
+    Estorno = 6,
+
+    /// <summary>Caixa simples (26/11/2026): a saída lançada no balcão (troco, compra pequena, devolução), com motivo e categoria.</summary>
+    SaidaDoBalcao = 7
 }
 
 /// <summary>Para que serve uma transferência: comum entre contas, sangria (sai do caixa) ou suprimento (entra no caixa).</summary>
@@ -135,6 +138,39 @@ public sealed class Movimento
 
         var m = Novo(contaId, data, -valor, TipoDeMovimento.Tarifa, string.IsNullOrWhiteSpace(descricao) ? "Tarifa bancária" : descricao, autor, agora);
         m.CategoriaId = categoriaId;
+        m.ChaveDeIdempotencia = chave;
+        return m;
+    }
+
+    /// <summary>Tamanho máximo do motivo da saída do balcão.</summary>
+    public const int MotivoDaSaidaMaximo = 200;
+
+    /// <summary>
+    /// A saída do balcão (caixa simples, 26/11/2026): sai da conta da forma (gaveta, PIX ou cartões), com o motivo como descrição, a
+    /// categoria de despesa (entra no resultado pela data) e quem lançou. No dinheiro, na sessão interna do dia.
+    /// </summary>
+    public static Movimento DeSaidaDoBalcao(Guid contaId, DateOnly data, decimal valor, string motivo, Guid categoriaId, Guid? formaDePagamentoId, Guid? sessaoId,
+        Autor autor, DateTimeOffset agora, Guid? chave)
+    {
+        if (valor <= 0 || !Dinheiro.TemDuasCasas(valor))
+        {
+            throw new RegraVioladaException("Informe o valor da saída (maior que zero, duas casas).", "valor");
+        }
+
+        if (string.IsNullOrWhiteSpace(motivo))
+        {
+            throw new RegraVioladaException("Diga o motivo da saída (ex.: troco, compra de material, devolução): ele fica na lista e na trilha.", "motivo");
+        }
+
+        if (motivo.Trim().Length > MotivoDaSaidaMaximo)
+        {
+            throw new RegraVioladaException($"O motivo passa de {MotivoDaSaidaMaximo} letras: resuma.", "motivo");
+        }
+
+        var m = Novo(contaId, data, -valor, TipoDeMovimento.SaidaDoBalcao, motivo.Trim(), autor, agora);
+        m.CategoriaId = categoriaId;
+        m.FormaDePagamentoId = formaDePagamentoId;
+        m.SessaoDeCaixaId = sessaoId;
         m.ChaveDeIdempotencia = chave;
         return m;
     }

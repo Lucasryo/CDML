@@ -35,7 +35,8 @@ public sealed partial class CentralDeRelatorios(
     IRelatoriosDoFinanceiro financeiro,
     IConsultasDoFaturamento faturamento,
     IServicoDaRetencao retencao,
-    ConsultasDaCobranca? cobranca = null)
+    ConsultasDaCobranca? cobranca = null,
+    ICalendarioDeDiasUteis? calendario = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), ICentralDeRelatorios
 {
     public const int MaximoDeDias = 366;
@@ -91,6 +92,7 @@ public sealed partial class CentralDeRelatorios(
             TipoDeRelatorio.Particular => await ParticularAsync(pedido, ct).ConfigureAwait(false),
             TipoDeRelatorio.Pacientes => await PacientesAsync(pedido, ct).ConfigureAwait(false),
             TipoDeRelatorio.ReceitaPrevista => await ReceitaPrevistaAsync(pedido, ct).ConfigureAwait(false),
+            TipoDeRelatorio.Rdo => await RdoAsync(pedido, ct).ConfigureAwait(false),
             _ => await ConveniosAsync(pedido, ct).ConfigureAwait(false),
         };
         var filtros = await ResumoDosFiltrosAsync(pedido, ct).ConfigureAwait(false);
@@ -168,7 +170,7 @@ public sealed partial class CentralDeRelatorios(
         var chaves = agenda.Where(a => a.ConvenioId is null).ToDictionary(a => ServicoDoBalcao.ChaveDoAtendimento(a.Id), a => a.Id);
         var chavesLista = chaves.Keys.ToList();
         var contas = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => t.CanceladoEm == null && t.ChaveDeOrigem != null && chavesLista.Contains(t.ChaveDeOrigem))
-                .Select(t => new { Chave = t.ChaveDeOrigem!, Valor = Dados.Ler<Parcela>().Where(x => x.TituloId == t.Id).Sum(x => x.Valor) }), ct).ConfigureAwait(false))
+                .Select(t => new { Chave = t.ChaveDeOrigem!, Valor = t.Parcelas.Sum(x => x.Valor) }), ct).ConfigureAwait(false))
             .GroupBy(t => chaves[t.Chave]).ToDictionary(g => g.Key, g => g.Sum(t => t.Valor));
         var guiasIds = agenda.Where(a => a.GuiaId is not null).Select(a => a.GuiaId!.Value).ToList();
         var guias = (await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => guiasIds.Contains(g.Id) && g.Situacao != SituacaoDaGuia.Cancelada), ct).ConfigureAwait(false))
@@ -574,7 +576,7 @@ public sealed partial class CentralDeRelatorios(
     private async Task<IReadOnlyList<string>> ResumoDosFiltrosAsync(PedidoDeRelatorio p, CancellationToken ct)
     {
         var resumo = new List<string> { $"{p.Inicio:dd/MM/yyyy} a {p.Fim:dd/MM/yyyy}" };
-        var usaAgenda = p.Tipo is TipoDeRelatorio.Atendimentos or TipoDeRelatorio.Producao or TipoDeRelatorio.Pacientes or TipoDeRelatorio.ReceitaPrevista;
+        var usaAgenda = p.Tipo is TipoDeRelatorio.Atendimentos or TipoDeRelatorio.Producao or TipoDeRelatorio.Pacientes or TipoDeRelatorio.ReceitaPrevista or TipoDeRelatorio.Rdo;
         if (p.ProfissionalId is { } prof && p.Tipo != TipoDeRelatorio.Financeiro)
         {
             resumo.Add((await NomesDosProfissionaisAsync([prof], ct).ConfigureAwait(false)).GetValueOrDefault(prof, "Profissional"));

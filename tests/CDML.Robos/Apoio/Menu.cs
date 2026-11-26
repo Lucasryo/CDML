@@ -23,13 +23,14 @@ public static class Menu
 
     /// <summary>
     /// Os nomes de antes da navegação por setor continuam valendo nos roteiros: o Particular entrou na Recepção, Cadastros virou
-    /// Configuração, os dois caixas viraram um "Caixa", e Usuários e acessos foi para a Gestão.
+    /// Configuração, os dois caixas viraram um "Caixa" (e o Caixa, "Entradas e saídas"), e Usuários e acessos foi para a Gestão.
     /// </summary>
     public static (string Setor, string? Funcao) Traduzir(string setor, string? funcao)
     {
         var f = funcao switch
         {
-            "Caixa do balcão" or "Caixa do dia" => "Caixa",
+            // Caixa simples (26/11/2026): o Caixa virou "Entradas e saídas" (a mesma rota /recepcao/caixa).
+            "Caixa do balcão" or "Caixa do dia" or "Caixa" => "Entradas e saídas",
             _ => funcao,
         };
         var s = setor switch

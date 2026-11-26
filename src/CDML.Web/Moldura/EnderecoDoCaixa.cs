@@ -5,8 +5,8 @@ using Recepcao = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao;
 namespace CDML.Web.Moldura;
 
 /// <summary>
-/// Um Caixa só (navegação por setor, 25/11/2026): o caixa do dia (/caixa, só com Financeiro.OperarCaixa) e o caixa do balcão
-/// (/recepcao/caixa). Quem tem os dois troca pelas abas (AbasDoCaixa).
+/// Um Caixa só (navegação por setor, 25/11/2026), e desde o caixa simples (dono, 26/11/2026) uma tela só: Entradas e saídas
+/// (/recepcao/caixa). O endereço antigo do caixa do dia (/caixa) só leva a ela.
 /// </summary>
 public static class EnderecoDoCaixa
 {
@@ -22,7 +22,7 @@ public static class EnderecoDoCaixa
     public static bool VeODoBalcao(IUsuarioAtual usuario)
     {
         ArgumentNullException.ThrowIfNull(usuario);
-        return usuario.Pode(Recepcao.ReceberNoBalcao) || usuario.Pode(Recepcao.AbrirFecharCaixaDoBalcao);
+        return usuario.Pode(Recepcao.ReceberNoBalcao) || usuario.Pode(Financeiro.Ver);
     }
 }
 

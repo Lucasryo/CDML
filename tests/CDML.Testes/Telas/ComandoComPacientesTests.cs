@@ -41,7 +41,7 @@ public class ComandoComPacientesTests : ContextoDasTelas
         IReadOnlyList<ItemDoMenu> recentes = [MenuDoSistema.Todos.Single(i => i.Href == "recepcao/agenda"), MenuDoSistema.Todos.Single(i => i.Href == "recepcao/pacientes"), MenuDoSistema.Todos.Single(i => i.Href == "recepcao/caixa")];
         var c = RenderComponent<Comando>(p => p.Add(x => x.Aberto, true).Add(x => x.Recentes, recentes));
         c.FindAll("[data-mov-grupo]").Select(g => g.GetAttribute("aria-label")).First().Should().Be("Recentes");
-        c.FindAll("[data-comando-item=Recentes]").Select(i => i.TextContent).Should().Equal(["Pacientes", "Caixa"], "a primeira é a tela atual e não entra");
+        c.FindAll("[data-comando-item=Recentes]").Select(i => i.TextContent).Should().Equal(["Pacientes", "Entradas e saídas"], "a primeira é a tela atual e não entra");
         NaFila(c, () => c.Find(".comando__busca input").Input("agen"));
         c.FindAll("[data-comando-item=Recentes]").Should().BeEmpty("digitando, a busca manda");
     }

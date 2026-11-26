@@ -16,10 +16,18 @@ namespace CDML.Aplicacao.Recepcao;
 /// troco e fecha às cegas: a recepção conta sem ver o esperado; a diferença vai para o financeiro conferir. Estorno: a recepção
 /// pede, o financeiro estorna.
 /// </summary>
-public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix geradorDePix)
-    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao, IContaDoAtendimento, IPagamentoDoAtendimento, IRecebimentoNaVenda
+public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix geradorDePix)
+    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao, IContaDoAtendimento, IPagamentoDoAtendimento, IRecebimentoNaVenda, IFechamentoAutomatico
 {
     private const string JustificativaCega = "Contagem cega do balcão: a diferença vai para a conferência do financeiro.";
+
+    /// <inheritdoc/>
+    public async Task<int> FecharDiasAnterioresAsync(CancellationToken ct = default)
+    {
+        var fechadas = await CaixaDoDia.FecharDiasAnterioresAsync(Dados, Hoje, Agora, Auditar, ct).ConfigureAwait(false);
+        if (fechadas > 0) await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        return fechadas;
+    }
 
     /// <summary>A chave da conta a receber de um atendimento: um atendimento, uma conta (o banco recusa a segunda).</summary>
     public static string ChaveDoAtendimento(Guid agendamentoId) => $"atendimento:{agendamentoId:N}";
@@ -49,8 +57,8 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         Guid contaId;
         if (forma == FormaNoBalcao.Dinheiro)
         {
-            var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: false, ct).ConfigureAwait(false)
-                ?? throw new RegraVioladaException("Abra o seu caixa do balcão para receber em dinheiro.", "forma");
+            var sessao = await SessaoDoDiaAsync(ct).ConfigureAwait(false)
+                ?? throw new RegraVioladaException("A gaveta da recepção está desativada: reative em Configuração › Cadastros › Contas financeiras.", "forma");
             contaId = sessao.ContaFinanceiraId;
         }
         else
@@ -61,7 +69,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var (_, sessaoDoMovimento) = await PrepararMovimentoAsync(contaId, Hoje, ct, RegrasDoBalcao.Campo(forma)).ConfigureAwait(false);
         var parcela = titulo.Parcelas.OrderBy(p => p.Numero).First();
         var movimento = titulo.Baixar(
-            new DadosDaBaixa(parcela.Id, contaId, Hoje, parcela.Valor, 0m, 0m, 0m, formasCadastradas[TipoDaForma(forma)], null, sessaoDoMovimento, null, "Recebido na venda"),
+            new DadosDaBaixa(parcela.Id, contaId, Hoje, parcela.Valor, 0m, 0m, 0m, formasCadastradas[TipoDaForma(forma)], null, sessaoDoMovimento, null, ObservacaoDaVendaDePacote),
             null, Autor, Agora);
         Dados.Adicionar(movimento);
         Auditar("movimento.baixa", nameof(Titulo), titulo.Id, $"Recebido na venda: {Moeda(parcela.Valor)} em {RegrasDoBalcao.Nome(forma)} · {titulo.Descricao}");
@@ -140,6 +148,25 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         {
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }
+
+        // Caixa simples (dono, 26/11/2026): receber nunca pede caixa. A sessão interna do dia nasce sozinha (e a de outro dia fecha).
+        if (gaveta && (await CaixaDoDia.GarantirAsync(Dados, Hoje, Agora, Auditar, ct).ConfigureAwait(false)).Mudou)
+        {
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A sessão interna do dia (sem operador), já gravada; nula sem gaveta (os padrões a criam antes).</summary>
+    private Task<SessaoDeCaixa?> SessaoDoDiaAsync(CancellationToken ct)
+    {
+        // Só a sessão do dia numa gaveta ATIVA: a de uma conta desativada nunca recebe (o GarantirAsync já a fechou).
+        var hoje = Hoje;
+        return Dados.PrimeiroAsync(
+            from s in Dados.Ler<SessaoDeCaixa>()
+            join c in Dados.Ler<ContaFinanceira>() on s.ContaFinanceiraId equals c.Id
+            where s.FechadaEm == null && s.OperadorId == null && s.DataDeAbertura == hoje && c.Ativa && c.Tipo == TipoDeContaFinanceira.CaixaFisico
+            orderby s.AbertaEm
+            select s, ct);
     }
 
     public async Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default)
@@ -160,13 +187,11 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         if (titulo is not null && await FaltaNaPrevistaAsync(titulo, a, preco, ct).ConfigureAwait(false) is { } falta) emAberto += falta;
         var recebido = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null)
             .OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id), ct).ConfigureAwait(false);
-        var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: false, ct).ConfigureAwait(false);
-
         string? impedimento = ImpedimentoDoAtendimento(a)
             ?? await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false)
             ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : "Este atendimento já foi recebido.") : null)
-            ?? (titulo is { Parcelas.Count: > 1 } ? "Este atendimento tem conta parcelada no financeiro: o recebimento é por lá." : null)
-            ?? (sessao is null ? FraseDoCaixaFechado : null);
+            ?? (titulo is { Parcelas.Count: > 1 } ? "Este atendimento tem conta parcelada no financeiro: o recebimento é por lá." : null);
+        // Caixa simples (26/11/2026): receber nunca pede caixa aberto; a sessão do dia nasce no recebimento.
 
         var foraDaTabela = Usuario.Pode(PermissoesDaRecepcao.CobrarForaDaTabela);
         var semPreco = preco is null && emAberto is null
@@ -188,7 +213,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
             SessoesSemHorario = a.ConvenioId is null
                 ? (await CDML.Aplicacao.Financeiro.Particular.PacoteQueCobre.ParaMarcarAsync(Dados, a.PacienteId, a.Tipo, a.CodigoDoProcedimento, Hoje, ct).ConfigureAwait(false))?.SemHorario
                 : null,
-            CaixaDeOutroDia = sessao is { } s && s.DataDeAbertura < Hoje ? s.DataDeAbertura : null,
+            CaixaDeOutroDia = null, // caixa simples: não há caixa esquecido aberto (o dia fecha sozinho)
         };
     }
 
@@ -290,8 +315,9 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
             throw new RegraVioladaException(impedimento, "atendimento");
         }
 
-        var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: false, ct).ConfigureAwait(false)
-            ?? throw new RegraVioladaException(FraseDoCaixaFechado, "caixa");
+        // Caixa simples: a sessão interna do dia (ReceberAsync a garante antes). Sem gaveta ativa, a frase diz onde reativar.
+        var sessao = await SessaoDoDiaAsync(ct).ConfigureAwait(false)
+            ?? throw new RegraVioladaException("A gaveta da recepção está desativada: reative em Configuração › Cadastros › Contas financeiras.", "caixa");
         var titulo = await TituloParaReceberAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
         var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
         var profissional = await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false);
@@ -475,83 +501,22 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
                 m.R.Estornado ? SituacaoDoRecebimento.Estornado : m.R.EstornoPedido ? SituacaoDoRecebimento.EstornoPedido : SituacaoDoRecebimento.Recebido)).ToList());
     }
 
+    /// <summary>
+    /// Caixa simples (dono, 26/11/2026): não se abre mais caixa. Fica por compatibilidade (sem uso na tela): garante os padrões e a
+    /// sessão interna do dia e devolve o Id dela. O troco informado não muda nada (o dinheiro da gaveta é o saldo da conta).
+    /// </summary>
     public Task<Resultado<Guid>> AbrirCaixaAsync(Guid? gavetaId, decimal contado, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao, async () =>
         {
-            // Dono, 26/11/2026: sem gaveta, nasce a "Caixa da recepção" (saldo zero, com a trilha) e o caixa abre nela.
             await GarantirPadroesAsync(gaveta: true, ct).ConfigureAwait(false);
-            var gavetas = await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Tipo == TipoDeContaFinanceira.CaixaFisico && c.Ativa), ct).ConfigureAwait(false);
-            var conta = gavetaId is { } id
-                ? gavetas.FirstOrDefault(g => g.Id == id) ?? throw new RegraVioladaException("Gaveta não encontrada: escolha de novo.", "gaveta")
-                : gavetas.Count switch
-                {
-                    0 => throw new RegraVioladaException($"A gaveta da recepção está desativada: reative em Configuração › Cadastros › Contas financeiras (Primeira configuração: {EnderecoDaPrimeiraConfiguracao}).", "gaveta"),
-                    1 => gavetas[0],
-                    _ => throw new RegraVioladaException("Escolha a gaveta que você vai usar.", "gaveta"),
-                };
-
-            conta.ConferirMovimento(Hoje);
-            await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
-            var aberta = await Dados.PrimeiroAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.FechadaEm == null && (s.ContaFinanceiraId == conta.Id || s.OperadorId == Usuario.Id)), ct).ConfigureAwait(false);
-            if (aberta is not null)
-            {
-                throw new RegraVioladaException(
-                    aberta.OperadorId == Usuario.Id
-                        ? "Você já tem um caixa aberto: feche-o antes de abrir outro."
-                        : $"Esta gaveta está aberta por {aberta.OperadorNome}: ela precisa fechar antes.",
-                    "gaveta");
-            }
-
-            if (contado < 0 || !Dinheiro.TemDuasCasas(contado))
-            {
-                throw new RegraVioladaException("Conte o troco da gaveta e informe o valor (zero ou mais, duas casas).", "contado");
-            }
-
-            // Abertura cega: a recepção não vê o que deveria haver na gaveta. A diferença, se houver, vira diferença de caixa
-            // (o saldo fica verdadeiro) e vai para a conferência do financeiro.
-            var esperado = await SaldoAsync(conta, ct).ConfigureAwait(false);
-            var sessao = SessaoDeCaixa.Abrir(conta.Id, Autor, esperado, contado, contado == esperado ? null : JustificativaCega, Hoje, Agora);
-            Dados.Adicionar(sessao);
-            Dados.Adicionar(CaixaDoBalcao.Abrir(sessao.Id, Autor, Hoje, Agora));
-            if (sessao.DiferencaNaAbertura != 0)
-            {
-                var categoria = await CategoriaDoPapelAsync(PapelDaCategoria.DiferencaDeCaixa, ct).ConfigureAwait(false);
-                Dados.Adicionar(Movimento.DeDiferencaDeCaixa(conta.Id, Hoje, sessao.DiferencaNaAbertura, categoria, sessao.Id, JustificativaCega + " (na abertura)", Autor, Agora));
-            }
-
-            Auditar("balcao.caixa-aberto", nameof(SessaoDeCaixa), sessao.Id,
-                $"Caixa do balcão {conta.Nome} aberto por {Autor.Nome} com {Moeda(contado)} contados às cegas"
-                + (sessao.DiferencaNaAbertura != 0 ? $" (esperado {Moeda(esperado)}, diferença {Moeda(sessao.DiferencaNaAbertura)} a conferir)" : string.Empty));
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            var sessao = await SessaoDoDiaAsync(ct).ConfigureAwait(false)
+                ?? throw new RegraVioladaException("A gaveta da recepção está desativada: reative em Configuração › Cadastros › Contas financeiras.", "gaveta");
             return sessao.Id;
         }, ct);
 
+    /// <summary>Caixa simples: não se fecha mais caixa; o dia fecha sozinho às 00h05 (IFechamentoAutomatico). Fica por compatibilidade.</summary>
     public Task<Resultado> FecharCaixaAsync(ContagemDoCaixa contado, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao, async () =>
-        {
-            ArgumentNullException.ThrowIfNull(contado);
-            var sessao = await MinhaSessaoDoBalcaoAsync(rastrear: true, ct).ConfigureAwait(false)
-                ?? throw new RegraVioladaException("Você não tem caixa do balcão aberto.", "caixa");
-            var caixa = await ObterAsync(Dados.Consultar<CaixaDoBalcao>().Where(c => c.Id == sessao.Id), "Caixa do balcão não encontrado.", "caixa", ct).ConfigureAwait(false);
-            RegrasDoBalcao.ConferirContagem(contado);
-            var conta = await ObterAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Id == sessao.ContaFinanceiraId), "Gaveta não encontrada.", "caixa", ct).ConfigureAwait(false);
-            await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
-
-            var esperado = await EsperadoAsync(sessao, conta, ct).ConfigureAwait(false);
-            var diferenca = sessao.Fechar(esperado.Dinheiro, contado.Dinheiro, contado.Dinheiro == esperado.Dinheiro ? null : JustificativaCega, Autor, Agora);
-            if (diferenca != 0)
-            {
-                var categoria = await CategoriaDoPapelAsync(PapelDaCategoria.DiferencaDeCaixa, ct).ConfigureAwait(false);
-                Dados.Adicionar(Movimento.DeDiferencaDeCaixa(conta.Id, Hoje, diferenca, categoria, sessao.Id, JustificativaCega, Autor, Agora));
-            }
-
-            caixa.FecharCego(contado, esperado, Autor, Agora);
-            var dif = caixa.Diferenca!;
-            Auditar("balcao.caixa-fechado", nameof(SessaoDeCaixa), sessao.Id,
-                $"Caixa do balcão {conta.Nome} fechado às cegas por {Autor.Nome}: contado {Moeda(contado.Total)}, esperado {Moeda(esperado.Total)}"
-                + (dif.Zerada ? ", sem diferença" : $", diferença de {Moeda(dif.Total)} a conferir pelo financeiro"));
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        }, ct);
+        ExecutarAsync(PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao, () => Task.CompletedTask, ct);
 
     public Task<Resultado> PedirEstornoAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>

@@ -45,7 +45,7 @@
                     <tr data-passo="@p.Id">
                         <td><strong>@p.Rotulo</strong></td>
                         <td><Selo Texto="@situacao" Tipo="@tom" /></td>
-                        @* Conferência na tela (26/11/2026): a frase do "Pagamento e caixa" é longa; sem quebrar, a tabela rolava de lado e escondia a ação em 1366. *@
+                        @* Conferência na tela (26/11/2026): a frase do "Pagamento" é longa; sem quebrar, a tabela rolava de lado e escondia a ação em 1366. *@
                         <td class="@(p.Pronto ? "suave quebra" : "quebra")">@p.Frase</td>
                         <td class="num">
                             @if (roteiro.PlanoDeContasVazio && p.Id == RoteiroDaPrimeiraConfiguracao.Pagamento)

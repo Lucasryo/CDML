@@ -62,6 +62,9 @@ public static class RegistroDaRecepcao
         // A trava do pagamento (rodada v13): quanto falta receber para o atendimento começar.
         servicos.AddScoped<IPagamentoDoAtendimento>(sp => (IPagamentoDoAtendimento)sp.GetRequiredService<IServicoDoBalcao>());
         servicos.AddScoped<IRecebimentoNaVenda>(sp => (IRecebimentoNaVenda)sp.GetRequiredService<IServicoDoBalcao>());
+        // Caixa simples (26/11/2026): o fechamento automático do dia, chamado pela tarefa das 00h05.
+        servicos.AddScoped<IFechamentoAutomatico>(sp => (IFechamentoAutomatico)sp.GetRequiredService<IServicoDoBalcao>());
+        servicos.AddScoped<IServicoDasEntradasESaidas>(sp => (IServicoDasEntradasESaidas)sp.GetRequiredService<IServicoDoBalcao>());
         servicos.AddScoped<IServicoDaTabelaDoParticular, ServicoDaTabelaDoParticular>();
         servicos.AddScoped<IServicoDaMarcacao, ServicoDaAgenda>();
         servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();

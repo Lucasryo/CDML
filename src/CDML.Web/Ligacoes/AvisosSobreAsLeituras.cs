@@ -225,22 +225,18 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
-        // O balcão da recepção, para o financeiro: caixa fechado às cegas com diferença a conferir e pedido de estorno (regra de UX 6).
+        // O balcão da recepção, para o financeiro: o pedido de estorno (regra de UX 6). Caixa simples (dono, 26/11/2026): sem contagem
+        // nem fechamento a conferir (o dia fecha sozinho), o aviso da diferença de caixa saiu.
         if (balcao is not null && usuario.Pode(PermissoesDoFinanceiro.Ver))
         {
             try
             {
                 var c = await balcao.ConferenciaAsync(ct);
-                var comDiferenca = c.Fechamentos.Count(f => !f.Bateu);
-                if (comDiferenca > 0)
-                    itens.Add(new AvisoDaCentral("balcao:fechamentos", "atencao",
-                        $"{comDiferenca} {(comDiferenca == 1 ? "caixa do balcão fechou" : "caixas do balcão fecharam")} com diferença",
-                        "Contagem cega da recepção: confira e marque conferido", PortaDoBalcao, comDiferenca));
                 // Só para quem estorna (B5, v13): quem só vê não encontraria o botão.
                 if (c.Pedidos.Count > 0 && usuario.Pode(PermissoesDoFinanceiro.Estornar))
                     itens.Add(new AvisoDaCentral("balcao:estornos", "atencao",
                         $"{c.Pedidos.Count} {(c.Pedidos.Count == 1 ? "pedido de estorno do balcão" : "pedidos de estorno do balcão")}",
-                        "A recepção pediu; confira e estorne no Caixa", PortaDoBalcao, c.Pedidos.Count));
+                        "A recepção pediu; confira e estorne em Entradas e saídas", PortaDoBalcao, c.Pedidos.Count));
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "o balcão"); incompleto = true; }
@@ -344,8 +340,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     /// <summary>A recepção do dia, com a mesa da secretária (profissionais e imprevistos).</summary>
     public const string PortaDaMesa = "recepcao/mesa";
 
-    /// <summary>O Caixa do dia, onde o financeiro confere o balcão da recepção.</summary>
-    public const string PortaDoBalcao = "caixa";
+    /// <summary>Entradas e saídas, onde quem estorna acha o pedido da recepção (o detalhe do recebimento).</summary>
+    public const string PortaDoBalcao = "recepcao/caixa";
 
     /// <summary>A lista de espera na agenda, com as vagas que combinam.</summary>
     public const string PortaDaEspera = "recepcao/agenda?visao=espera";

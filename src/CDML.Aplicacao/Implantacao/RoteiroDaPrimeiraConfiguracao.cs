@@ -130,27 +130,27 @@ public static class RoteiroDaPrimeiraConfiguracao
         "configuracao/particular");
 
     /// <summary>
-    /// Pagamento e caixa (dono, 26/11/2026: nada trava a recepção). O que tem padrão seguro nasce sozinho no primeiro uso e não é
-    /// "falta": a gaveta "Caixa da recepção", o plano de contas inicial, as formas e a categoria da receita (1.01). Fica para a
+    /// Pagamento (dono, 26/11/2026: nada trava a recepção; caixa simples: sem abrir nem fechar caixa). O que tem padrão seguro nasce
+    /// sozinho no primeiro uso e não é "falta": a conta "Caixa da recepção", o plano de contas inicial, as formas e a categoria da receita (1.01). Fica para a
     /// decisão humana só a conta de verdade do PIX e dos cartões: enquanto não definida, ou enquanto for a do padrão sem conferir.
     /// </summary>
     private static PassoDaConfiguracao FormasDePagamento(bool? caixa, IReadOnlyList<string>? faltam, bool? planoVazio, string? porPadrao)
     {
         const string Porta = "configuracao/particular?aba=contas";
         if (caixa is null || faltam is null)
-            return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.NaoLido, NaoLido, Porta);
+            return new(Pagamento, "Pagamento", SituacaoDoPasso.NaoLido, NaoLido, Porta);
         var sozinhos = new List<string>();
-        if (!caixa.Value) sozinhos.Add("a gaveta \"Caixa da recepção\" nasce no primeiro Abrir o caixa");
+        // Caixa simples (dono, 26/11/2026): não há caixa para abrir; a conta "Caixa da recepção" nasce no primeiro recebimento, sem dizer.
         if (planoVazio == true) sozinhos.Add("o plano de contas inicial nasce no primeiro recebimento");
         var nota = sozinhos.Count == 0 ? string.Empty : $" Sem travar a recepção: {Lista(sozinhos)}.";
         var contasQueFaltam = faltam.Where(x => x != "a categoria da receita").ToList();
         if (porPadrao is not null)
-            return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.Falta,
+            return new(Pagamento, "Pagamento", SituacaoDoPasso.Falta,
                 $"Confira: o PIX e os cartões caem em \"{porPadrao}\", escolhida sozinha no primeiro uso. Troque pela conta de verdade, se for outra.{nota}", Porta);
         if (contasQueFaltam.Count > 0)
-            return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.Falta,
+            return new(Pagamento, "Pagamento", SituacaoDoPasso.Falta,
                 $"Defina {Lista(contasQueFaltam)}. Enquanto isso, o primeiro recebimento usa o banco cadastrado (ou cria \"Recebimentos no banco\").{nota}", Porta);
-        return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.Pronto, $"Dinheiro, PIX e cartões já têm conta de destino.{nota}", Porta);
+        return new(Pagamento, "Pagamento", SituacaoDoPasso.Pronto, $"Dinheiro, PIX e cartões já têm conta de destino.{nota}", Porta);
     }
 
     /// <summary>

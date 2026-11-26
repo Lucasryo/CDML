@@ -1,0 +1,154 @@
+@page "/relatorios/imprimir"
+@using System.Globalization
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(Fin.Ver + "|" + Fat.Ver + "|" + Rec.Ver + "|" + Rec.VerPropriaAgenda)]
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using Fat = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using Rec = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Analise.Relatorios
+@inject ICentralDeRelatorios Central
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<RelatorioImpresso> Log
+@inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@* O relatório como DOCUMENTO A4 de verdade (dono, 23/11/2026: "sair como de fato um documento"): a folha de toda folha do sistema
+   (impressao-a4.css: .declaracao, timbre, margens reais, pé com os dados da clínica e "Página X de Y", sem a moldura do navegador).
+   Nasceu para o RDO (caixa simples, 26/11/2026: "o RDO pode ser retirado documentado diariamente quanto mensalmente") e serve a
+   qualquer relatório da Central: lê o MESMO RelatorioPronto da tela de Relatórios (os números batem). A acessibilidade e o que cada
+   perfil vê são os da Central (AcessoAosRelatorios). Tabela sem linha diz "sem dado"; número nulo diz "sem dado", nunca zero. *@
+
+<PageTitle>@(_relatorio.Dado?.Titulo ?? "Relatório") · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="@(_relatorio.Dado?.Titulo ?? "Relatório")" Serve="A folha A4 do relatório, para imprimir ou salvar em PDF: os mesmos números da tela de Relatórios."
+                   Voltar="@VoltarAosRelatorios" RotuloDoVoltar="Voltar aos relatórios" />
+
+@switch (_relatorio.Estado)
+{
+    case EstadoDaLeitura.Carregando when _relatorio.Dado is null:
+        <p class="so-leitor" role="status">Montando a folha…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao montar a folha" Texto="Os números não foram lidos. Nada foi alterado." OnTentarDeNovo="GerarAsync" Quando="_relatorio.FalhouEm" />
+        break;
+    default:
+        var r = _relatorio.Dado!;
+        <div class="declaracao-acoes">
+            <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir ou salvar em PDF</Botao>
+            <Botao Href="@VoltarAosRelatorios">Voltar aos relatórios</Botao>
+        </div>
+        <article class="declaracao relatorio-a4" aria-labelledby="ra-titulo" data-relatorio-a4="@r.Tipo">
+            <TimbreDaFolha />
+            <header class="declaracao__cab relatorio-a4__cab">
+                <h2 id="ra-titulo">@r.Titulo</h2>
+                <span class="t-12 forte relatorio-a4__quando" data-periodo>@Periodo</span>
+            </header>
+            <p class="folha-aviso" data-gerado>Gerado em @Formato.DataHora(r.GeradoEm) por @r.GeradoPor.</p>
+            @if (FiltrosAlemDoPeriodo(r) is { Count: > 0 } filtros) {<p class="folha-aviso" data-filtros>@string.Join(" · ", filtros)</p>}
+
+            @if (r.Numeros.Count > 0)
+            {
+                <section class="relatorio-a4__secao" aria-labelledby="ra-resumo">
+                    <h3 id="ra-resumo" class="relatorio-a4__titulo">Resumo</h3>
+                    <dl class="relatorio-a4__numeros" data-resumo>
+                        @foreach (var n in r.Numeros)
+                        {
+                            <div class="relatorio-a4__numero" data-numero="@n.Rotulo">
+                                <dt>@n.Rotulo</dt>
+                                <dd class="num">@if (n.Valor is null) {<span class="suave" data-sem-dado>sem dado</span>} else {@FormatoDoRelatorio.Celula(n.Valor, n.Tipo)}@if (n.Apoio is { } apoio) {<span class="relatorio-a4__apoio">@apoio</span>}</dd>
+                            </div>
+                        }
+                    </dl>
+                </section>
+            }
+
+            @{ var tabelas = r.Tabelas.SelectMany(PartesDaTabela.Dividir).ToList(); }
+            @for (var i = 0; i < tabelas.Count; i++)
+            {
+                var t = tabelas[i];
+                var id = $"ra-t{i}";
+                <section class="relatorio-a4__secao" aria-labelledby="@id" data-tabela-da-folha="@t.Titulo">
+                    <h3 id="@id" class="relatorio-a4__titulo">@t.Titulo</h3>
+                    @if (t.Linhas.Count == 0)
+                    {
+                        <p class="folha-aviso" data-tabela-vazia>@(t.Vazio ?? "Sem dado no período.")</p>
+                    }
+                    else
+                    {
+                        <table class="tabela">
+                            <thead><tr>@foreach (var c in t.Colunas) {<th scope="col" class="@(c.Tipo == TipoDaColuna.Texto ? null : "num")">@c.Rotulo</th>}</tr></thead>
+                            <tbody>
+                                @foreach (var l in t.Linhas)
+                                {
+                                    <tr>@for (var k = 0; k < t.Colunas.Count; k++) {var c = t.Colunas[k];<td class="@(c.Tipo == TipoDaColuna.Texto ? null : "num")">@Celula(l[k], c.Tipo)</td>}</tr>
+                                }
+                            </tbody>
+                            @if (t.Total is { } tot)
+                            {
+                                <tfoot><tr>@for (var k = 0; k < t.Colunas.Count; k++) {var c = t.Colunas[k];<td class="@(c.Tipo == TipoDaColuna.Texto ? null : "num")">@(k == 0 || tot[k] is not null ? Celula(tot[k], c.Tipo) : "")</td>}</tr></tfoot>
+                            }
+                        </table>
+                    }
+                </section>
+            }
+
+            @if (r.Avisos.Count > 0)
+            {
+                <section class="relatorio-a4__secao relatorio-a4__definicoes" aria-labelledby="ra-def" data-definicoes>
+                    <h3 id="ra-def" class="relatorio-a4__titulo">Definições</h3>
+                    <ul>@foreach (var a in r.Avisos) {<li>@a</li>}</ul>
+                </section>
+            }
+        </article>
+        break;
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "tipo")] public string? TipoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "de")] public string? DeNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "ate")] public string? AteNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "profissional")] public Guid? ProfissionalNaUrl { get; set; }
+
+    private readonly Leitura<RelatorioPronto> _relatorio = new();
+    private PedidoDeRelatorio _pedido = new(TipoDeRelatorio.Atendimentos, default, default);
+
+    private string VoltarAosRelatorios => $"relatorios?tipo={_pedido.Tipo}&de={_pedido.Inicio:yyyy-MM-dd}&ate={_pedido.Fim:yyyy-MM-dd}";
+
+    /// <summary>"Dia 26/11/2026 (quinta-feira)", "Novembro de 2026" ou "01/11/2026 a 15/11/2026".</summary>
+    private string Periodo => PeriodoDaFolha(_pedido.Inicio, _pedido.Fim);
+
+    public static string PeriodoDaFolha(DateOnly de, DateOnly ate)
+    {
+        if (de == ate) return $"Dia {de.ToString("dd/MM/yyyy", Formato.PtBr)} ({de.ToString("dddd", Formato.PtBr)})";
+        if (de.Day == 1 && ate == de.AddMonths(1).AddDays(-1))
+        {
+            var mes = de.ToString("MMMM 'de' yyyy", Formato.PtBr);
+            return char.ToUpper(mes[0], Formato.PtBr) + mes[1..];
+        }
+        return $"{de.ToString("dd/MM/yyyy", Formato.PtBr)} a {ate.ToString("dd/MM/yyyy", Formato.PtBr)}";
+    }
+
+    /// <summary>Os filtros que a Central escreveu, menos o período (já está no cabeçalho, por extenso).</summary>
+    private static List<string> FiltrosAlemDoPeriodo(RelatorioPronto r) =>
+        r.Filtros.Where(f => !System.Text.RegularExpressions.Regex.IsMatch(f, @"^\d{2}/\d{2}/\d{4}( a \d{2}/\d{2}/\d{4})?$")).ToList();
+
+    protected override Task OnInitializedAsync()
+    {
+        var hoje = Relogio.Hoje;
+        var tipo = Enum.TryParse<TipoDeRelatorio>(TipoNaUrl, out var t) ? t : _pedido.Tipo;
+        var de = DateOnly.TryParseExact(DeNaUrl, "yyyy-MM-dd", out var d1) ? d1 : hoje;
+        var ate = DateOnly.TryParseExact(AteNaUrl, "yyyy-MM-dd", out var d2) ? d2 : de;
+        _pedido = new PedidoDeRelatorio(tipo, de, ate, ProfissionalNaUrl);
+        return GerarAsync();
+    }
+
+    private Task GerarAsync() =>
+        _relatorio.CarregarAsync(ct => Central.GerarAsync(_pedido, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Relatório impresso: {Tipo} não gerado", _pedido.Tipo));
+
+    /// <summary>Na folha, número nulo é "sem dado" (nunca um traço que parece zero).</summary>
+    private static string Celula(object? valor, TipoDaColuna tipo) => valor is null ? "sem dado" : FormatoDoRelatorio.Celula(valor, tipo);
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException ex) { Log.LogWarning(ex, "Relatório impresso: o navegador recusou a impressão"); Notificacoes.Erro("A impressão não abriu. Use Ctrl P."); }
+    }
+}

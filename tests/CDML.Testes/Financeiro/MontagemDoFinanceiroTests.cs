@@ -95,6 +95,7 @@ public class MontagemDoFinanceiroTests
             }
 
             app.Services.GetServices<IHostedService>().Should().ContainSingle(h => h is TarefaDasRecorrencias);
+            app.Services.GetServices<IHostedService>().Should().ContainSingle(h => h is TarefaDoFechamentoAutomatico);
             app.Services.GetRequiredService<OpcoesDasTarefasDoFinanceiro>().TarefasLigadas.Should().BeFalse();
         }
         finally
@@ -102,6 +103,15 @@ public class MontagemDoFinanceiroTests
             Directory.Delete(pasta, recursive: true);
         }
     }
+
+    /// <summary>Caixa simples (26/11/2026): a rodada é às 00h05 de Brasília (UTC−3), sempre no futuro.</summary>
+    [Theory]
+    [InlineData("2026-11-26T03:00:00Z", 5)]          // 00h00 em Brasília: faltam 5 min
+    [InlineData("2026-11-26T03:05:00Z", 24 * 60)]    // exatamente 00h05: a próxima é amanhã
+    [InlineData("2026-11-26T22:00:00Z", 5 * 60 + 5)] // 19h00 em Brasília: faltam 5h05
+    public void A_tarefa_do_fechamento_roda_as_00h05_de_brasilia(string agora, int minutos) =>
+        TarefaDoFechamentoAutomatico.AteAProximaRodada(DateTimeOffset.Parse(agora, System.Globalization.CultureInfo.InvariantCulture))
+            .Should().Be(TimeSpan.FromMinutes(minutos));
 
     [Theory]
     [InlineData(null, true)]
