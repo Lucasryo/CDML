@@ -270,7 +270,11 @@
     private void Mudou(object? sender, LocationChangedEventArgs e)
     {
         LerMenu(e.Location);
-        _gaveta = false;   // trocou de tela: a gaveta do celular fecha
+        // Trocou de tela: a gaveta do celular fecha JÁ, antes das leituras do menu (robô da gaveta, v82: com as leituras lentas
+        // ou presas, a gaveta ficava desenhada aberta até a contagem terminar).
+        var fechouGaveta = _gaveta;
+        _gaveta = false;
+        if (fechouGaveta) _ = InvokeAsync(StateHasChanged);
         _ = InvokeAsync(async () => { await LerRecursosAsync(); LerMenu(Nav.Uri); await LerContagensAsync(); StateHasChanged(); });
     }
 

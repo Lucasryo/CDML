@@ -8,8 +8,10 @@
    O que já foi emitido fica listado com "Imprimir". A regra (o que cada tipo exige, o CID só com a concordância) é do domínio. *@
 
 <section class="cartao pilha g-16" aria-labelledby="at-docs-v8" data-documentos-v8>
-    <div class="linha g-8">
-        <h2 id="at-docs-v8" class="cartao__titulo cresce">Laudo, encaminhamento e termo</h2>
+    @* O título não divide a linha com os botões no celular: com a base de 200, os botões descem para a linha de baixo (robô
+       DetalheNoCelularTests, v82: o título ficava com 10 px em 390). *@
+    <div class="linha linha--quebra g-8 atendimento-docs__cab">
+        <h2 id="at-docs-v8" class="cartao__titulo atendimento-docs__titulo">Laudo, encaminhamento e termo</h2>
         <Botao Tipo="texto" Compacto="true" Href="consultorio/modelos?aba=textos" data-acao="meus-modelos">Meus modelos</Botao>
         @if (PodeEditar && PacienteId is not null)
         {

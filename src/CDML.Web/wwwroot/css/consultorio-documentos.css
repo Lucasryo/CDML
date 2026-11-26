@@ -175,3 +175,7 @@
   .doc-editor { font-size: var(--texto-16); }
 }
 @media (prefers-reduced-motion: reduce) { .doc-campo, .doc-assinante { transition: none; } }
+
+/* O cabeçalho do bloco de documentos do atendimento: título com base de 200; sem espaço, os botões descem (390 e 428). */
+.atendimento-docs__titulo { flex: 1 1 var(--larg-200); min-width: 0; }
+@media (max-width: 767px) { .atendimento-docs__titulo { flex-basis: 100%; } }
