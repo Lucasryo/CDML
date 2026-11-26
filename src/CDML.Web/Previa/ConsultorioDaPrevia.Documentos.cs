@@ -136,6 +136,31 @@ public sealed partial class ConsultorioDaPrevia
     private sealed class Docs(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio,
         RecepcaoDaPrevia recepcao, IServiceProvider sp) : IDocumentosNaTela
     {
+        /// <summary>Com quem assina escolhido (documentos profissionais): o Master em nome de um profissional; controle especial, nunca.</summary>
+        public async Task<DocumentoEmitido> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, Guid? assinanteId, CancellationToken ct = default)
+        {
+            if (Atende || assinanteId is null) return await EmitirSemAtendimentoAsync(pacienteId, documento, ct);
+            if (!usuario.Pode(PermissoesDoConsultorio.EmitirEmNome) || !usuario.Pode(PermissoesDoConsultorio.Atender))
+                return new DocumentoEmitido(ResultadoDaAcao.Recusado("Emitir em nome de um profissional é do Master (ou de quem ele autorizar)."), null);
+            if (documento.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial)
+                return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
+                    new Dictionary<string, string> { ["Tipo"] = "Receita de controle especial só o próprio profissional emite." }), null);
+            if (recepcao.AssinanteDaPrevia(sp, assinanteId.Value) is not { } assinante)
+                return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
+                    new Dictionary<string, string> { ["Assinante"] = "Escolha quem assina: um profissional ativo e com registro no conselho." }), null);
+            if (recepcao.NomeDoPaciente(sp, pacienteId) is not { } nome)
+                return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
+                    new Dictionary<string, string> { ["Paciente"] = "Escolha o paciente: busque pelo nome ou cadastre na hora." }), null);
+            var r = banco.AbrirSemAtendimento(pacienteId, nome, assinante, relogio.Hoje, emNome: true);
+            var feito = await EmitirAsync(r.Id, documento, ct);
+            banco.FecharSemAtendimento(r, feito.Documento?.Id, relogio.Agora);
+            if (feito.Documento is not { } d) return feito;
+            var sem = d with { AtendimentoId = null };
+            banco.Documentos[d.Id] = new DocumentoGuardado(sem, pacienteId);
+            recepcao.RegistrarEmNomeNaPrevia(sp, RotulosDosDocumentos.ParaCentral(d.Tipo), d.Id, pacienteId, d.Titulo, assinanteId.Value, usuario.Nome);
+            return new DocumentoEmitido(feito.Resultado, sem);
+        }
+
         public async Task<DocumentoEmitido> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, CancellationToken ct = default)
         {
             if (!Atende) return new DocumentoEmitido(ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário emite documento."), null);
@@ -199,7 +224,7 @@ public sealed partial class ConsultorioDaPrevia
 
         public async Task<DocumentoEmitido> EmitirAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct = default)
         {
-            if (!Atende || !banco.Atendimentos.TryGetValue(atendimentoId, out var r)) return new DocumentoEmitido(ResultadoDaAcao.Recusado("Atendimento não encontrado."), null);
+            if (!banco.Atendimentos.TryGetValue(atendimentoId, out var r) || (!Atende && !r.EmNome)) return new DocumentoEmitido(ResultadoDaAcao.Recusado("Atendimento não encontrado."), null);
             try
             {
                 var texto = documento.Texto;

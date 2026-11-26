@@ -338,9 +338,18 @@ public interface IServicoDoConsultorio
     /// </summary>
     Task<Resultado<Guid>> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia, CancellationToken ct = default);
 
+    /// <summary>Com quem assina escolhido (documentos profissionais, dono 26/11/2026): outro profissional pede EmitirEmNome.</summary>
+    Task<Resultado<Guid>> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia, Guid? assinanteId, CancellationToken ct = default);
+
     Task<Resultado<AtestadoNaTela>> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, CancellationToken ct = default);
 
+    /// <summary>Com quem assina escolhido (documentos profissionais, dono 26/11/2026): outro profissional pede EmitirEmNome.</summary>
+    Task<Resultado<AtestadoNaTela>> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, Guid? assinanteId, CancellationToken ct = default);
+
     Task<Resultado<Guid>> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, CancellationToken ct = default);
+
+    /// <summary>Com quem assina escolhido (documentos profissionais, dono 26/11/2026): outro profissional pede EmitirEmNome.</summary>
+    Task<Resultado<Guid>> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, Guid? assinanteId, CancellationToken ct = default);
 
     /// <summary>Guarda o arquivo (pela porta de arquivos) e o registra na ficha do paciente.</summary>
     Task<Resultado<Guid>> AnexarAsync(AnexoInformado anexo, Stream conteudo, CancellationToken ct = default);

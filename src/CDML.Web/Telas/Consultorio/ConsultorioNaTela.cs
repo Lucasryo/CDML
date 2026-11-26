@@ -74,6 +74,15 @@ public interface IConsultorioNaTela
 
     Task<ResultadoDaAcao> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, CancellationToken ct = default);
 
+    /// <summary>Com quem assina escolhido (documentos profissionais, dono 26/11/2026): o Master emite em nome do profissional.</summary>
+    Task<ResultadoDaAcao> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia, Guid? assinanteId, CancellationToken ct = default);
+
+    /// <summary>Com quem assina escolhido (documentos profissionais, dono 26/11/2026): o Master emite em nome do profissional.</summary>
+    Task<AtestadoEmitido> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, Guid? assinanteId, CancellationToken ct = default);
+
+    /// <summary>Com quem assina escolhido (documentos profissionais, dono 26/11/2026): o Master emite em nome do profissional.</summary>
+    Task<ResultadoDaAcao> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, Guid? assinanteId, CancellationToken ct = default);
+
     /// <summary>A folha de um documento emitido sem atendimento ("receita", "atestado" ou "exames"), para a página limpa de impressão.</summary>
     Task<AtendimentoNaTela?> FolhaSemAtendimentoAsync(string documento, Guid documentoId, CancellationToken ct = default);
 

@@ -35,7 +35,11 @@ public sealed record AlertaDeAlergia(int IndiceDoItem, string Item, Guid Alergia
 /// <summary>Um medicamento da base (DCB ou o catálogo da clínica). O texto livre na receita continua valendo.</summary>
 public sealed record MedicamentoNaBusca(string Id, string Nome, string? Apresentacao, string? PrincipioAtivo);
 
-/// <summary>Uma linha da central de documentos. <paramref name="Numero"/>: "2026/0042", sequencial por ano.</summary>
+/// <summary>
+/// Uma linha da central de documentos. <paramref name="Numero"/>: "2026/0042", sequencial por ano. <paramref name="Profissional"/> é quem
+/// ASSINA; <paramref name="EmitidoEmNome"/> diz que outra pessoa (<paramref name="EmitidoPorNome"/>, o Master) emitiu em nome dele: a lista
+/// mostra, a folha não.
+/// </summary>
 public sealed record DocumentoNaCentral(
     Guid Id,
     TipoNaCentral Tipo,
@@ -52,7 +56,10 @@ public sealed record DocumentoNaCentral(
     string? MotivoDoCancelamento,
     int SegundasVias,
     Guid? OrigemId = null,
-    Guid? AtendimentoId = null);
+    Guid? AtendimentoId = null,
+    bool EmitidoEmNome = false,
+    string? EmitidoPorNome = null,
+    Guid? AssinanteId = null);
 
 /// <summary>A 2ª via: o conteúdo guardado na emissão, igual ao papel original (mais a marca "2ª via").</summary>
 public sealed record SegundaVia(DocumentoNaCentral Documento, string Conteudo);
