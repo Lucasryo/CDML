@@ -39,7 +39,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
 
         var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
         var formasCadastradas = await FormasCadastradasAsync(ct).ConfigureAwait(false);
-        var disponivel = Disponibilidade(forma, config, formasCadastradas);
+        var disponivel = Disponibilidade(forma, await FormasDesativadasAsync(ct).ConfigureAwait(false));
         if (!disponivel.Disponivel) throw new RegraVioladaException(disponivel.Motivo!, "forma");
         if (forma == FormaNoBalcao.Pix && !pixConferido)
         {
@@ -124,6 +124,21 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
     /// </summary>
     public const string FraseDoCaixaFechado = "Abra o seu caixa do balcão para receber.";
 
+    /// <summary>O lugar único do que pede decisão humana (dono, 26/11/2026): as mensagens que sobram apontam para ele.</summary>
+    public const string EnderecoDaPrimeiraConfiguracao = "configuracao/inicial";
+
+    /// <summary>
+    /// Os padrões do primeiro uso no começo do ato (PadroesDoPrimeiroUso: plano, formas, categoria da receita, contas do PIX e dos
+    /// cartões, diferença de caixa e, se pedida, a gaveta), salvos logo: o resto do ato lê o que foi criado. Nada trava a recepção.
+    /// </summary>
+    private async Task GarantirPadroesAsync(bool gaveta, CancellationToken ct)
+    {
+        if (await CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.GarantirDoBalcaoAsync(Dados, Autor, Agora, Hoje, Auditar, gaveta, ct).ConfigureAwait(false))
+        {
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }
+    }
+
     public async Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.ReceberNoBalcao);
@@ -156,7 +171,8 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
 
         var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
         var formasCadastradas = await FormasCadastradasAsync(ct).ConfigureAwait(false);
-        var formas = Enum.GetValues<FormaNoBalcao>().Select(f => Disponibilidade(f, config, formasCadastradas)).ToList();
+        var desativadas = await FormasDesativadasAsync(ct).ConfigureAwait(false);
+        var formas = Enum.GetValues<FormaNoBalcao>().Select(f => Disponibilidade(f, desativadas)).ToList();
         var pix = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).PixConfigurado;
         return new CobrancaNoBalcao(a.Id, paciente, Referente(a, preco, profissional), profissional, a.Data, await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false), semPreco, emAberto,
             emAberto == 0 ? recebido : null, impedimento, foraDaTabela && (titulo is null || ContaPrevistaIntocada(titulo, a.Id)), Usuario.Pode(PermissoesDaRecepcao.DarDesconto), formas, pix,
@@ -237,6 +253,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
         {
             ArgumentNullException.ThrowIfNull(pagamento);
+            await GarantirPadroesAsync(gaveta: true, ct).ConfigureAwait(false);
             for (var tentativa = 1; ; tentativa++)
             {
                 // Duplo clique (ou a resposta perdida e o "receber" de novo): a mesma chave devolve o mesmo comprovante.
@@ -295,7 +312,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
             sugerido = await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false);
         }
 
-        var valor = p.Valor ?? sugerido ?? throw new RegraVioladaException("A tabela do particular não tem preço para este atendimento: peça ao financeiro para cadastrar.", "valor");
+        var valor = p.Valor ?? sugerido ?? throw new RegraVioladaException("A tabela do particular não tem preço para este atendimento: registre a chegada e deixe a receber, ou peça a quem administra (Configuração › Primeira configuração › Tabela do particular).", "valor");
         if (valor != sugerido)
         {
             var prevista = titulo is { Parcelas.Count: 1 } && titulo.ChaveDeOrigem == ChaveDoAtendimento(a.Id) && titulo.Parcelas[0].ValorBaixado == 0;
@@ -330,13 +347,14 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
 
         var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
         var formasCadastradas = await FormasCadastradasAsync(ct).ConfigureAwait(false);
+        var desativadasDoRecebimento = await FormasDesativadasAsync(ct).ConfigureAwait(false);
         await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
 
         var chave = ChaveDoAtendimento(a.Id);
         if (titulo is null)
         {
             var categoria = config?.CategoriaDaReceitaId
-                ?? throw new RegraVioladaException("O financeiro ainda não definiu a categoria da receita do particular (Configuração > Tabela do particular).", "atendimento");
+                ?? throw new RegraVioladaException("A categoria da receita do particular está desativada: escolha outra em Configuração › Primeira configuração › Pagamento e caixa.", "atendimento");
             await ValidacaoDeCadastros.ConferirAsync(Dados, NaturezaDoTitulo.Receber, a.PacienteId, categoria, null, ct).ConfigureAwait(false);
             await ConferirPeriodoAsync(a.Data, "data", ct).ConfigureAwait(false);
             titulo = Titulo.Criar(NaturezaDoTitulo.Receber, a.PacienteId, referente, null, categoria, a.Data, [new ParcelaPlanejada(valor, Hoje, Hoje)], null, null,
@@ -349,7 +367,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var baixas = new List<(ParteConferida, Guid)>(partes.Count);
         foreach (var parte in partes)
         {
-            var disponivel = Disponibilidade(parte.Forma, config, formasCadastradas);
+            var disponivel = Disponibilidade(parte.Forma, desativadasDoRecebimento);
             if (!disponivel.Disponivel)
             {
                 throw new RegraVioladaException(disponivel.Motivo!, RegrasDoBalcao.Campo(parte.Forma));
@@ -447,12 +465,14 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
     public Task<Resultado<Guid>> AbrirCaixaAsync(Guid? gavetaId, decimal contado, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao, async () =>
         {
+            // Dono, 26/11/2026: sem gaveta, nasce a "Caixa da recepção" (saldo zero, com a trilha) e o caixa abre nela.
+            await GarantirPadroesAsync(gaveta: true, ct).ConfigureAwait(false);
             var gavetas = await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Tipo == TipoDeContaFinanceira.CaixaFisico && c.Ativa), ct).ConfigureAwait(false);
             var conta = gavetaId is { } id
                 ? gavetas.FirstOrDefault(g => g.Id == id) ?? throw new RegraVioladaException("Gaveta não encontrada: escolha de novo.", "gaveta")
                 : gavetas.Count switch
                 {
-                    0 => throw new RegraVioladaException("Não há gaveta (caixa em espécie) cadastrada: peça ao financeiro para cadastrar o caixa da recepção.", "gaveta"),
+                    0 => throw new RegraVioladaException($"A gaveta da recepção está desativada: reative em Configuração › Cadastros › Contas financeiras (Primeira configuração: {EnderecoDaPrimeiraConfiguracao}).", "gaveta"),
                     1 => gavetas[0],
                     _ => throw new RegraVioladaException("Escolha a gaveta que você vai usar.", "gaveta"),
                 };
@@ -680,20 +700,19 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         (await Dados.ListarAsync(Dados.Ler<FormaDePagamento>().Where(f => f.Ativa).OrderBy(f => f.Nome).Select(f => new { f.Tipo, f.Id }), ct).ConfigureAwait(false))
             .GroupBy(f => f.Tipo).ToDictionary(g => g.Key, g => g.First().Id);
 
-    private static FormaDisponivel Disponibilidade(FormaNoBalcao forma, ConfiguracaoDoBalcao? config, Dictionary<TipoDeFormaDePagamento, Guid> cadastradas)
-    {
-        if (!cadastradas.ContainsKey(TipoDaForma(forma)))
-        {
-            return new(forma, false, $"A forma \"{RegrasDoBalcao.Nome(forma)}\" não está cadastrada (ou está desativada) no financeiro.");
-        }
+    /// <summary>Os tipos de forma que existem mas o financeiro desativou todas (a forma que nunca existiu nasce no primeiro uso).</summary>
+    private async Task<HashSet<TipoDeFormaDePagamento>> FormasDesativadasAsync(CancellationToken ct) =>
+        (await Dados.ListarAsync(Dados.Ler<FormaDePagamento>().Select(f => new { f.Tipo, f.Ativa }), ct).ConfigureAwait(false))
+            .GroupBy(f => f.Tipo).Where(g => !g.Any(f => f.Ativa)).Select(g => g.Key).ToHashSet();
 
-        return forma switch
-        {
-            FormaNoBalcao.Pix when config?.ContaDoPixId is null => new(forma, false, "O financeiro ainda não definiu a conta do PIX do balcão."),
-            FormaNoBalcao.CartaoDeDebito or FormaNoBalcao.CartaoDeCredito when config?.ContaDosCartoesId is null => new(forma, false, "O financeiro ainda não definiu a conta dos cartões do balcão."),
-            _ => new(forma, true, null),
-        };
-    }
+    /// <summary>
+    /// A forma no balcão (dono, 26/11/2026: nada trava a recepção). Só fica fora a forma que o financeiro desativou; a que ainda não
+    /// existe e a conta do PIX ou dos cartões ainda não definida nascem no primeiro recebimento (PadroesDoPrimeiroUso).
+    /// </summary>
+    private static FormaDisponivel Disponibilidade(FormaNoBalcao forma, HashSet<TipoDeFormaDePagamento> desativadas) =>
+        desativadas.Contains(TipoDaForma(forma))
+            ? new(forma, false, $"A forma \"{RegrasDoBalcao.Nome(forma)}\" foi desativada no financeiro (Configuração › Cadastros › Formas de pagamento).")
+            : new(forma, true, null);
 
     private static TipoDeFormaDePagamento TipoDaForma(FormaNoBalcao forma) => forma switch
     {

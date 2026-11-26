@@ -93,6 +93,8 @@ public sealed class FilaSobreOMotor(IServicoDaFila servico) : IFilaNaTela
 
     public Task<PainelDeChamada> PainelAsync(CancellationToken ct = default) => servico.PainelAsync(7, ct);
 
+    public Task<IReadOnlyList<ChamadaRecente>> ChamadasRecentesAsync(int minutos = 30, CancellationToken ct = default) => servico.ChamadasRecentesAsync(minutos, ct);
+
     public async Task<ResultadoDaAcao> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default)
     {
         var r = await servico.ChamarAsync(agendamentoId, salaId, ct);

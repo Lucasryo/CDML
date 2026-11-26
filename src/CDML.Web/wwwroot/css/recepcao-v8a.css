@@ -31,3 +31,11 @@
 @media (max-width: 1151px) {
   .orcamento-quem { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* As chamadas de agora na Recepção do dia (dono, 26/11/2026): uma linha por chamada, fio fino, sem caixa colorida. */
+.chamadas-agora { display: flex; flex-direction: column; gap: var(--esp-4); margin: var(--esp-8) 0; padding: var(--esp-8) var(--esp-16);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); background: var(--cor-superficie); }
+.chamadas-agora__titulo { margin: 0; font-weight: var(--peso-medio); }
+.chamadas-agora__lista { display: flex; flex-direction: column; gap: var(--esp-4); margin: 0; padding: 0; list-style: none; }
+.chamadas-agora__item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-4) var(--esp-16); font: var(--tipo-corpo); min-width: 0; }
+.chamadas-agora__item > .cresce { min-width: 0; overflow-wrap: anywhere; }

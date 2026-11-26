@@ -54,20 +54,47 @@ public class ConsultorioTelaTests : ContextoDasTelas
         t.Find("[data-proximo-nome]").TextContent.Should().NotBeNullOrWhiteSpace("quem está na sala, ou chegou primeiro, é o próximo");
         t.FindAll("[data-proximo] .botao--principal").Should().ContainSingle("uma ação cheia no herói");
         t.FindAll("[data-hoje] [data-conta-de]").Select(l => l.GetAttribute("data-conta-de")).Should().Equal("atendido", "aguardando", "em-atendimento", "faltou");
-        t.FindAll("[data-linha-do-tempo] [data-trecho=agendamento]").Should().NotBeEmpty("a linha do tempo mostra um bloco por paciente");
+        // Dono, 26/11/2026: só Chamar próximo e Atender à vista; a linha do tempo e os modelos ficam no "Mais" do cabeçalho.
+        t.FindAll("[data-proximo] [data-acao=chamar-proximo], [data-proximo] [data-acao=atender-proximo]").Should().HaveCount(2);
+        t.FindAll("tbody [data-acao=chamar], tbody [data-acao=evolucoes-do-paciente]").Should().BeEmpty("chamar fora da vez e as evoluções ficam no Mais da linha");
+        t.FindAll("[data-linha-do-tempo]").Should().BeEmpty("a linha do tempo só aparece quando pedida");
+        t.Find("[data-menu-da-linha=meu-dia]").Click();
+        t.Find("[data-item-do-menu=linha-do-tempo]").Click();
+        t.WaitForAssertion(() => t.FindAll("[data-linha-do-tempo] [data-trecho=agendamento]").Should().NotBeEmpty("pedida, a linha do tempo mostra um bloco por paciente"));
         t.FindAll("tr[data-situacao=chegou]").Should().NotBeEmpty();
         t.Markup.Should().NotContain("R$", "o Meu dia não mostra dinheiro");
     }
 
     [Fact]
-    public void Chamar_o_proximo_poe_no_painel_e_a_linha_vira_chamado()
+    public void Chamar_proximo_chama_quem_e_a_vez_e_a_linha_vira_chamado()
     {
-        var t = Abrir<MeuDia>(x => x.FindAll("tr[data-situacao=chegou] [data-acao=chamar]").Count > 0);
+        var t = Abrir<MeuDia>(x => x.FindAll("[data-proximo] [data-acao=chamar-proximo]").Count > 0 && x.FindAll("tr[data-situacao=chegou]").Count > 0);
+        // A vez é de quem chegou primeiro na fila (RegraDoProximo); quem está na sala continua no destaque.
         var nome = t.Find("tr[data-situacao=chegou] [data-paciente]").TextContent;
-        NaFila(t, () => t.Find("tr[data-situacao=chegou] [data-acao=chamar]").Click());
+        var naSala = t.FindAll("tr[data-situacao=em-atendimento] [data-paciente]").Select(x => x.TextContent).FirstOrDefault();
+        NaFila(t, () => t.Find("[data-acao=chamar-proximo]").Click());
         Esperar(t, () => t.FindAll("tr[data-situacao=chamado]").Count > 0);
         t.Find("tr[data-situacao=chamado]").TextContent.Should().Contain(nome).And.Contain("Chamado 10:00", "o selo diz a hora da chamada");
         t.FindAll("tr[data-situacao=chamado] [data-acao=atender]").Should().ContainSingle("chamado, o próximo passo é Atender");
+        if (naSala is not null) t.Find("[data-proximo-nome]").TextContent.Should().Be(naSala, "quem está na sala fica no destaque");
+        t.FindAll("[data-proximo] [data-acao=chamar-proximo]").Should().ContainSingle("o Chamar próximo continua à mão");
+    }
+
+    [Fact]
+    public void Chamar_fora_da_vez_fica_no_mais_da_linha_e_a_recepcao_ve_a_chamada()
+    {
+        var t = Abrir<MeuDia>(x => x.FindAll("tr[data-situacao=chegou] [data-menu-da-linha]").Count > 0);
+        var chegaram = t.FindAll("tr[data-situacao=chegou]");
+        var linha = chegaram[^1];
+        var nome = linha.QuerySelector("[data-paciente]")!.TextContent;
+        linha.QuerySelector("[data-menu-da-linha]")!.Click();
+        NaFila(t, () => t.Find("[data-item-do-menu=chamar]").Click());
+        Esperar(t, () => t.FindAll("tr[data-situacao=chamado]").Any(x => x.TextContent.Contains(nome, StringComparison.Ordinal)));
+
+        // A recepção (o Master da prévia vê a recepção) vê na Recepção do dia quem foi chamado, com a sala.
+        VerComoMaster();
+        var recepcao = Abrir<CDML.Web.Telas.Recepcao.RecepcaoDoDia>(x => x.FindAll("[data-chamadas-agora]").Count > 0);
+        recepcao.Find("[data-chamadas-agora]").TextContent.Should().Contain("chamou").And.Contain(nome);
     }
 
     [Fact]

@@ -46,7 +46,8 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
             usuario.Pode(PermissoesDoAcesso.Gerenciar),
             planoVazio,
             pix,
-            notaFiscal));
+            notaFiscal,
+            tabela is null ? null : ContaPorPadrao(tabela.Contas)));
     }
 
     /// <summary>Os campos que vão para os documentos impressos e os recibos, na ordem da tela de dados da clínica.</summary>
@@ -58,6 +59,15 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
                 (c.NomeDeExibicao, "o nome da clínica"), (c.RazaoSocial, "a razão social"), (c.Cnpj, "o CNPJ"), (c.Endereco, "o endereço"), (c.Telefone, "o telefone"),
             }
             .Where(x => string.IsNullOrWhiteSpace(x.Valor)).Select(x => x.Nome).ToList();
+    }
+
+    /// <summary>A conta do PIX que o padrão do primeiro uso escolheu e ninguém conferiu (o nome), ou nula.</summary>
+    public static string? ContaPorPadrao(CDML.Aplicacao.Recepcao.ContasDoBalcao c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return c.AlteradaPor == PadroesDoPrimeiroUso.NomeDoAutorDoPadrao && c.ContaDoPixId is { } id
+            ? c.Contas.FirstOrDefault(x => x.Id == id)?.Rotulo ?? PadroesDoPrimeiroUso.NomeDaContaDeRecebimentos
+            : null;
     }
 
     public static IReadOnlyList<string> FormasQueFaltam(CDML.Aplicacao.Recepcao.ContasDoBalcao c)

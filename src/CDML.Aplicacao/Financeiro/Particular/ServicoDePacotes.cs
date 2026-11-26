@@ -357,11 +357,18 @@ public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioA
             throw new RegraVioladaException("Escolha de 1 a 12 parcelas.", "parcelas");
         }
 
+        // Dono, 26/11/2026: os padrões do primeiro uso (a categoria da receita, as formas, as contas do PIX e dos cartões) no começo
+        // do ato, antes de mexer em qualquer coisa, e salvos logo: a venda nunca trava por cadastro com padrão seguro.
+        if (await CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.GarantirDoBalcaoAsync(Dados, Autor, Agora, Hoje, Auditar, gaveta: false, ct).ConfigureAwait(false))
+        {
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }
+
         var paciente = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId && c.Tipo == TipoDeContraparte.Paciente), ct).ConfigureAwait(false)
             ?? throw new NaoEncontradoException("Paciente não encontrado.", "paciente");
         var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
         var categoria = config?.CategoriaDaReceitaId
-            ?? throw new RegraVioladaException("O financeiro ainda não definiu a categoria da receita do particular (Configuração > Tabela do particular).", "pacote");
+            ?? throw new RegraVioladaException("A categoria da receita do particular está desativada: escolha outra em Configuração › Primeira configuração › Pagamento e caixa.", "pacote");
         await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
 
         var inicio = primeiro ?? Hoje;

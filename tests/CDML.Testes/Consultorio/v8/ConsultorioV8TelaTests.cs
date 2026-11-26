@@ -101,7 +101,12 @@ public class ConsultorioV8TelaTests : ContextoDasTelas
     public void Minha_agenda_avisa_ausencia_com_os_pacientes_afetados_e_fecha_o_dia_com_o_resumo()
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo("minha-agenda");
-        var t = Abrir<MinhaAgenda>(x => x.FindAll("[data-agenda-do-medico] [data-acao=avisar-ausencia]").Count == 1 && x.FindAll("[data-agenda-do-medico] .esqueleto").Count == 0);
+        // Dono, 26/11/2026: os bloqueios e ausências ficam no "Mais" da Minha agenda.
+        var t = Abrir<MinhaAgenda>(x => x.FindAll("[data-menu-da-linha=minha-agenda]").Count == 1);
+        t.FindAll("[data-agenda-do-medico]").Should().BeEmpty("à vista, só Chamar próximo e Atender");
+        t.Find("[data-menu-da-linha=minha-agenda]").Click();
+        t.Find("[data-item-do-menu=bloqueios]").Click();
+        Esperar(t, () => t.FindAll("[data-agenda-do-medico] [data-acao=avisar-ausencia]").Count == 1 && t.FindAll("[data-agenda-do-medico] .esqueleto").Count == 0);
 
         t.Find("[data-acao=avisar-ausencia]").Click();
         Esperar(t, () => t.FindAll("[data-previsao-ausencia]").Count == 1);

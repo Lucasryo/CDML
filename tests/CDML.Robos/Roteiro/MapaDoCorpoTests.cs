@@ -56,7 +56,7 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
             {
                 // Outra largura já finalizou o atendimento em curso (o passo do adendo): o médico chama o próximo da agenda
                 // (Chamar registra a chegada) e atende.
-                var chamar = p.Locator("main [data-acao=chamar]:not([disabled])");
+                var chamar = p.Locator("main [data-acao=chamar-proximo]:not([disabled])");
                 if (await chamar.CountAsync() > 0)
                 {
                     await chamar.First.ClickAsync();

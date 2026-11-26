@@ -233,36 +233,9 @@ public sealed class ServicoDeCadastrosFinanceiros(IDadosDoFinanceiro dados, IUsu
     public Task<Resultado<int>> CriarPlanoInicialAsync(CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFinanceiro.Configurar, async () =>
         {
-            var existentes = await Dados.ListarAsync(Dados.Ler<Categoria>().Select(c => new { c.Codigo, c.Id }), ct).ConfigureAwait(false);
-            var porCodigo = existentes.ToDictionary(c => c.Codigo, c => c.Id);
-            var criadasAgora = new Dictionary<string, Categoria>();
-            var criadas = 0;
-            foreach (var item in PlanoDeContasInicial.Itens)
-            {
-                if (porCodigo.ContainsKey(item.Codigo))
-                {
-                    continue;
-                }
-
-                Categoria? pai = null;
-                if (item.CodigoDoPai is { } codigoDoPai)
-                {
-                    if (!criadasAgora.TryGetValue(codigoDoPai, out pai))
-                    {
-                        pai = await Dados.PrimeiroAsync(Dados.Ler<Categoria>().Where(c => c.Codigo == codigoDoPai), ct).ConfigureAwait(false);
-                    }
-
-                    if (pai is null || pai.AceitaLancamento)
-                    {
-                        continue;
-                    }
-                }
-
-                var categoria = Categoria.Criar(item.Codigo, item.Nome, item.Natureza, pai, item.AceitaLancamento, item.Papel);
-                Dados.Adicionar(categoria);
-                criadasAgora[item.Codigo] = categoria;
-                criadas++;
-            }
+            // A mesma regra dos padrões do primeiro uso (um lugar só): o que falta do plano inicial, por código.
+            var existentes = await Dados.ListarAsync(Dados.Ler<Categoria>(), ct).ConfigureAwait(false);
+            var criadas = CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.CriarPlanoInicial(Dados, existentes).Count;
 
             var formas = (await Dados.ListarAsync(Dados.Ler<FormaDePagamento>().Select(f => f.Nome), ct).ConfigureAwait(false)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var (nome, tipo) in PlanoDeContasInicial.FormasDePagamento.Where(f => !formas.Contains(f.Nome)))
