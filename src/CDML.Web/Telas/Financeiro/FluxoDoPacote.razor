@@ -1,0 +1,342 @@
+@using CDML.Aplicacao.Financeiro.Particular
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Financeiro
+@using CDML.Dominio.Recepcao
+@using System.Globalization
+@inject IPacotesNaTela Pacotes
+@inject IMarcacaoNaTela Marcacao
+@inject Notificacoes Notificacoes
+@inject NavigationManager Nav
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<FluxoDoPacote> Log
+@* Fluxo guiado "Vender pacote + marcar as sessões" (catálogo de fluxos, onda 1, aprovado pelo dono em 26/11/2026; desenho em
+   Shared/CDML/fluxos/catalogo-de-fluxos-proposta.pdf, Parte 2). Três passos no FluxoGuiado: 1 o pacote, 2 receber (a venda e o
+   recebimento gravam juntos, aqui), 3 marcar as sessões (as datas sugeridas pelo ritmo do atendimento do paciente, com o feriado e
+   o horário ocupado trocados sozinhos: RegrasDasSessoesDoPacote). O resumo ao vivo à direita: preço, economia, validade, pago e
+   saldo. No fim, o que foi feito e a próxima ação. A tela só desenha: a regra está em ServicoDePacotes e ServicoDaAgenda. *@
+<FluxoGuiado Aberto="Aberto" Id="vender-pacote" Titulo="@(_concluido ? "Pronto: pacote vendido" : "Vender pacote")"
+             Passo="_passo" Total="3" Contexto="@ContextoDoPasso" Concluido="_concluido"
+             Rodape="@Rodape" RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync"
+             PrincipalDesabilitado="@(MotivoDesabilitado is not null)" MotivoDesabilitado="@MotivoDesabilitado" RotuloAoGravar="@RotuloAoGravar"
+             OnVoltar="@(_passo == 2 && _vendido is null ? EventCallback.Factory.Create(this, () => IrPara(1)) : default)"
+             OnPular="@(_passo == 3 && !_concluido && Marcaveis.Count > 0 ? EventCallback.Factory.Create(this, ConcluirSemMarcar) : default)"
+             OnFechar="FecharAsync" Lado="Resumo">
+    <Miniatura>@Iniciais</Miniatura>
+    <ChildContent>
+    @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+    @if (_concluido)
+    {
+        <ConferidosDoFluxo Itens="FeitoNoFim" RotuloAcessivel="O que foi feito" />
+    }
+    else if (_passo == 1)
+    {
+        @if (_catalogo is null)
+        {
+            <div data-estado="carregando"><Esqueleto Tamanho="longo" /></div>
+        }
+        else if (_falhaDoCatalogo)
+        {
+            <FalhaAoCarregar Titulo="Falha ao carregar o catálogo" Texto="O catálogo não foi lido. Nada foi vendido." OnTentarDeNovo="CarregarCatalogoAsync" />
+        }
+        else if (_catalogo.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum pacote no catálogo" Texto="Inclua no catálogo em Particular › Pacotes (procedimento, sessões, preço e validade)." />
+        }
+        else
+        {
+            <PilulasDoFluxo Id="fp-pacote" Rotulo="Pacote" Itens="@_catalogo.Select(c => new Opcao(c.Id.ToString(), $"{c.Nome} · {Formato.Dinheiro(c.Preco)}")).ToList()"
+                            Escolhido="@_pacote" OnEscolher="v => _pacote = v" />
+            <CampoEscolha Rotulo="Parcelas" Id="fp-parcelas" Opcoes="EscolhasDeParcelas" Valor="@_parcelas" ValorChanged="EscolherParcelas" Escolha="À vista" />
+        }
+    }
+    else if (_passo == 2 && Escolhido is { } e)
+    {
+        <CampoSegmentado Rotulo="Receber agora?" Id="fp-receber" Opcoes="SimOuNao" Valor="@_receber" ValorChanged="EscolherReceber"
+                         Dica="@(ReceberAgora ? $"Entra agora {(Parcelas == 1 ? "o total" : "a 1ª parcela")}: {Formato.Dinheiro(PrimeiraParcela(e.Preco))}." : "A conta a receber nasce junto; o pagamento fica para o balcão ou Contas a receber.")" />
+        @if (ReceberAgora)
+        {
+            <CampoSegmentado Rotulo="Forma" Id="fp-forma" Opcoes="FormasDoBalcao" Valor="@_forma" ValorChanged="v => _forma = v" Erro="@ErroDaForma" />
+            @if (_forma == nameof(FormaNoBalcao.Pix))
+            {
+                <label class="marca" data-pix-conferido><input type="checkbox" id="fp-pix-conferido" checked="@_pixConferido" @onchange="x => _pixConferido = x.Value is true" />O PIX apareceu como pago (no celular do paciente ou no aplicativo do banco)</label>
+            }
+        }
+    }
+    else if (_passo == 3)
+    {
+        @if (_carregandoSessoes)
+        {
+            <div data-estado="carregando"><Esqueleto Tamanho="longo" /></div>
+        }
+        else if (_ritmo is null)
+        {
+            <EstadoVazio Titulo="Sem horário para sugerir" Texto="O paciente ainda não tem atendimento para dar o ritmo das sessões. Marque pela Agenda (Marcar as próximas sessões) ou pule." />
+        }
+        else
+        {
+            <SugestaoDoFluxo Rotulo="@(_ritmo.APartirDe == Relogio.Hoje.AddDays(1) ? "Pelo horário de hoje:" : "Pelo último horário:")" RotuloDaAcao="Aplicar" TipoDaAcao="secundario" AcaoId="fp-aplicar" OnAcao="SugerirAsync">
+                <strong>@DiasPorExtenso(_ritmo.Dias), @_ritmo.Inicio.ToString("HH\\:mm", CultureInfo.InvariantCulture)</strong>, com @_ritmo.Profissional
+            </SugestaoDoFluxo>
+            @if (_sessoes.Count > 0)
+            {
+                <PilulasDoFluxo Id="fp-sessoes" Rotulo="@RotuloDasSessoes" Itens="PilulasDasSessoes" Selos="SelosDasSessoes" SoLeitura="true" />
+                @if (Trocadas.Count > 0) {<ConferidosDoFluxo Itens="Trocadas" RotuloAcessivel="As datas trocadas" />}
+            }
+        }
+    }
+    </ChildContent>
+</FluxoGuiado>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+    [Parameter] public string? Paciente { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>Depois de vender (e marcar, ou pular): quem chamou relê.</summary>
+    [Parameter] public EventCallback OnConcluido { get; set; }
+
+    private IReadOnlyList<PacoteNoCatalogo>? _catalogo;
+    private bool _falhaDoCatalogo, _estavaAberto, _concluido, _carregandoSessoes, _pixConferido;
+    private int _passo = 1;
+    private string? _pacote, _forma;
+    private string _parcelas = "1", _receber = "sim";
+    private Guid _chave = Guid.NewGuid();
+    private Guid? _vendido;
+    private string? _pago;
+    private ResultadoDaAcao? _r;
+    private RitmoDasSessoes? _ritmo;
+    private IReadOnlyList<SessaoSugerida> _sessoes = [];
+    private IReadOnlyList<DateOnly> _marcadas = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Cada abertura é uma venda nova: a chave de idempotência e o estado começam de novo.
+        if (Aberto && !_estavaAberto)
+        {
+            (_passo, _concluido, _pacote, _forma, _parcelas, _receber, _pixConferido, _vendido, _pago, _r, _ritmo, _sessoes, _marcadas, _chave) =
+                (1, false, null, null, "1", "sim", false, null, null, null, null, [], [], Guid.NewGuid());
+            await CarregarCatalogoAsync();
+            if (_catalogo is { Count: 1 } unico) _pacote = unico[0].Id.ToString(); // o sistema preenche o que sabe
+        }
+
+        _estavaAberto = Aberto;
+    }
+
+    private async Task CarregarCatalogoAsync()
+    {
+        _falhaDoCatalogo = false;
+        try { _catalogo = await Pacotes.CatalogoAsync(true); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Fluxo do pacote: catálogo não lido");
+            (_catalogo, _falhaDoCatalogo) = ([], true);
+        }
+    }
+
+    private PacoteNoCatalogo? Escolhido => _catalogo?.FirstOrDefault(c => c.Id.ToString() == _pacote);
+    private int Parcelas => int.TryParse(_parcelas, out var n) ? n : 1;
+    private bool ReceberAgora => _receber == "sim";
+    private decimal PrimeiraParcela(decimal preco) => Dinheiro.Dividir(preco, Parcelas)[0];
+    private void EscolherParcelas(string? v) => _parcelas = v ?? "1";
+    private void EscolherReceber(string? v) => _receber = v ?? "sim";
+    private string? ErroDaForma => _r?.Erro("forma") ?? _r?.Erro("dinheiro") ?? _r?.Erro("pix") ?? _r?.Erro("debito") ?? _r?.Erro("credito") ?? _r?.Erro("pixConferido");
+
+    private string Iniciais => string.Concat((Paciente ?? "Paciente").Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => p.Length > 2).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+
+    private string? ContextoDoPasso => _concluido ? null : _passo switch { 1 => "o pacote", 2 => "receber", _ => "marcar as sessões" };
+
+    private IReadOnlyList<SessaoSugerida> Marcaveis => _sessoes.Where(s => s.Marcavel).ToList();
+
+    private string? RotuloPrincipal => _concluido ? "Abrir a ficha do paciente"
+        : _passo == 1 ? "Próximo: receber"
+        : _passo == 2 ? (ReceberAgora && Escolhido is { } e ? $"Vender e receber {Formato.Dinheiro(PrimeiraParcela(e.Preco))}" : "Vender")
+        : Marcaveis.Count == 0 ? "Concluir sem marcar"
+        : Marcaveis.Count == 1 ? "Marcar a sessão" : $"Marcar as {Marcaveis.Count} sessões";
+
+    private string? RotuloAoGravar => _passo == 2 ? "Vendendo…" : _passo == 3 ? "Marcando…" : null;
+
+    /// <summary>A ação desligada diz o que falta (o botão mudo é defeito conhecido).</summary>
+    private string? MotivoDesabilitado => _concluido ? null
+        : _passo == 1 ? (Escolhido is null ? "Escolha o pacote" : null)
+        : _passo == 2 ? (ReceberAgora && _forma is null ? "Escolha a forma do pagamento" : ReceberAgora && _forma == nameof(FormaNoBalcao.Pix) && !_pixConferido ? "Marque que o PIX apareceu como pago" : null)
+        : null; // com 0 datas para marcar, a ação é "Concluir sem marcar" (o que o Pular fazia): nunca "Marcar as 0 sessões"
+
+    private string? Rodape => _vendido is not null ? $"Vendido por {Usuario.Nome}" : null;
+
+    /// <summary>"8 a marcar · 2 já têm horário": a mesma conta do saldo do resumo (QA de design, 26/11/2026).</summary>
+    private string RotuloDasSessoes
+    {
+        get
+        {
+            var total = Escolhido?.Sessoes ?? _sessoes.Count;
+            var comHorario = Math.Max(0, total - _sessoes.Count);
+            return $"{_sessoes.Count} {(_sessoes.Count == 1 ? "sessão a marcar" : "sessões a marcar")}" + (comHorario > 0 ? $" · {comHorario} já {(comHorario == 1 ? "tem" : "têm")} horário" : string.Empty);
+        }
+    }
+
+    private async Task PrincipalAsync()
+    {
+        _r = null;
+        if (_concluido)
+        {
+            await FecharAsync();
+            Nav.NavigateTo($"recepcao/pacientes?paciente={PacienteId}");
+            return;
+        }
+
+        if (_passo == 1) { IrPara(2); return; }
+        if (_passo == 2) { await VenderAsync(); return; }
+        if (Marcaveis.Count == 0) { await ConcluirAsync(); return; }
+        await MarcarAsync();
+    }
+
+    private void IrPara(int passo) { _r = null; _passo = passo; }
+
+    private async Task VenderAsync()
+    {
+        if (Escolhido is not { } e) return;
+        var recebimento = ReceberAgora && Enum.TryParse<FormaNoBalcao>(_forma, out var forma) ? new RecebimentoNaVenda(forma, _pixConferido) : null;
+        _r = await Pacotes.VenderAsync(new VendaDePacote(PacienteId, e.Id, Parcelas, null, _chave, recebimento));
+        if (!_r.Ok) return;
+        _vendido = _r.Id;
+        _pago = recebimento is null ? null : $"{Formato.Dinheiro(PrimeiraParcela(e.Preco))} · {NomeDaForma(recebimento.Forma)}";
+        Notificacoes.Sucesso(_r.Mensagem);
+        _passo = 3;
+        await CarregarRitmoAsync();
+    }
+
+    private async Task CarregarRitmoAsync()
+    {
+        _carregandoSessoes = true;
+        try { _ritmo = await Marcacao.RitmoDoPacienteAsync(PacienteId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo do pacote: ritmo não lido"); _ritmo = null; }
+        finally { _carregandoSessoes = false; }
+        if (_ritmo is not null) await SugerirAsync();
+    }
+
+    private PedidoDeSessoes? Pedido => _ritmo is { } r && Escolhido is { } e
+        ? new PedidoDeSessoes(PacienteId, r.ProfissionalId, r.Dias, r.Inicio, e.Sessoes, r.APartirDe, e.Tipo, r.Tipo == e.Tipo ? r.TipoDeAtendimentoId : null, e.CodigoDoProcedimento, PeloPacote: true)
+        : null;
+
+    private async Task SugerirAsync()
+    {
+        if (Pedido is not { } pedido) return;
+        _carregandoSessoes = true;
+        try
+        {
+            var s = await Marcacao.SugerirSessoesAsync(pedido);
+            _r = s.Resultado.Ok ? null : s.Resultado;
+            _sessoes = s.Sessoes;
+        }
+        finally { _carregandoSessoes = false; }
+    }
+
+    private async Task MarcarAsync()
+    {
+        if (Pedido is not { } pedido) return;
+        var m = await Marcacao.MarcarSessoesAsync(pedido);
+        _r = m.Resultado;
+        if (!m.Resultado.Ok) return;
+        (_sessoes, _marcadas) = (m.Sessoes, m.Marcadas);
+        Notificacoes.Sucesso(m.Resultado.Mensagem);
+        await ConcluirAsync();
+    }
+
+    private Task ConcluirSemMarcar() => ConcluirAsync();
+
+    private async Task ConcluirAsync()
+    {
+        _concluido = true;
+        _r = null;
+        await OnConcluido.InvokeAsync();
+    }
+
+    private async Task FecharAsync()
+    {
+        var concluido = _vendido is not null && !_concluido;
+        await OnFechar.InvokeAsync();
+        if (concluido) await OnConcluido.InvokeAsync(); // vendido e fechado no passo 3: quem chamou relê o pacote novo
+    }
+
+    // ───────────── O resumo ao vivo e o que foi feito ─────────────
+
+    private RenderFragment Resumo => __builder =>
+    {
+        var e = Escolhido;
+        <ResumoDaAcao data-resumo-do-pacote>
+            <LinhaDoResumo Rotulo="Pacote">@(e is null ? "—" : $"{e.Nome}")</LinhaDoResumo>
+            @if (e is not null)
+            {
+                <LinhaDoResumo Rotulo="Preço">@Formato.Dinheiro(e.Preco)@(Parcelas > 1 ? $" em {Parcelas}x" : string.Empty)</LinhaDoResumo>
+                @if (e.Economia is { } economia) {<LinhaDoResumo Rotulo="Economia" data-economia>@($"{Formato.Dinheiro(economia)} sobre {e.Sessoes} avulsas")</LinhaDoResumo>}
+                <LinhaDoResumo Rotulo="Validade">@($"{e.ValidadeEmDias} dias, até {Formato.Data(Relogio.Hoje.AddDays(e.ValidadeEmDias))}")</LinhaDoResumo>
+                @if (_vendido is not null) {<LinhaDoResumo Rotulo="Pago" data-pago>@(_pago ?? "a receber (conta criada)")</LinhaDoResumo>}
+                @if (_passo == 3 && _sessoes.Count > 0)
+                {
+                    var trocadas = _sessoes.Count(s => s.Original is not null);
+                    <LinhaDoResumo Rotulo="Marcadas" data-marcadas>@($"{(_concluido ? _marcadas.Count : Marcaveis.Count)} de {_sessoes.Count}" + (trocadas > 0 ? $" ({trocadas} trocada{(trocadas == 1 ? "" : "s")})" : string.Empty))</LinhaDoResumo>
+                }
+                <LinhaDoResumo Rotulo="Saldo" Forte="true" data-saldo>@($"{e.Sessoes} sessões até {Formato.Data(Relogio.Hoje.AddDays(e.ValidadeEmDias))}")</LinhaDoResumo>
+            }
+        </ResumoDaAcao>
+    };
+
+    private IReadOnlyList<ItemConferido> FeitoNoFim =>
+    [
+        new($"Pacote {Escolhido?.Nome} vendido a {Paciente}"),
+        new(_pago is { } p ? $"{p} recebido" : "Conta a receber criada", _pago is null ? "O pagamento fica para o balcão ou Contas a receber." : null),
+        _marcadas.Count > 0
+            ? new($"{_marcadas.Count} {(_marcadas.Count == 1 ? "sessão marcada" : "sessões marcadas")}", string.Join(", ", _marcadas.Select(d => Dia(d))))
+            : new("Sessões ainda sem horário", "Marque pela Agenda (Marcar as próximas sessões).", false),
+        new("Para desfazer: cancele o pacote, aqui em Pacotes", "A devolução sai pelo estorno, com o comprovante."),
+    ];
+
+    private IReadOnlyList<Opcao> PilulasDasSessoes => _sessoes.Select(s => new Opcao(Chave(s), Dia(s.Original ?? s.Data))).ToList();
+
+    private IReadOnlyDictionary<string, string> SelosDasSessoes => _sessoes.Where(s => s.Situacao != SituacaoDaSessaoSugerida.NoRitmo)
+        .ToDictionary(Chave, s => s.Situacao switch
+        {
+            SituacaoDaSessaoSugerida.TrocadaPorFeriado => "feriado",
+            SituacaoDaSessaoSugerida.TrocadaPorConflito => "ocupado",
+            _ => "sem vaga",
+        });
+
+    /// <summary>
+    /// As trocas, uma por linha; as que ficam de fora, agrupadas pelo motivo numa linha só (QA de design, 26/11/2026: nada de parede
+    /// de texto). "8 datas ficam de fora: fora da grade… Escolha outro horário ou marque como encaixe."
+    /// </summary>
+    private IReadOnlyList<ItemConferido> Trocadas =>
+    [
+        .. _sessoes.Where(s => s.Original is not null).Select(s => new ItemConferido($"{Dia(s.Original!.Value)} virou {Dia(s.Data)}, {s.Inicio:HH\\:mm}",
+            s.Situacao == SituacaoDaSessaoSugerida.TrocadaPorFeriado ? "feriado" : "horário ocupado")), // a troca já resolveu: motivo curto
+        .. _sessoes.Where(s => !s.Marcavel).GroupBy(s => s.Motivo ?? "Sem vaga.").Select(g => new ItemConferido(
+            $"{(g.Count() == 1 ? $"{Dia(g.First().Data)} fica de fora" : $"{g.Count()} datas ficam de fora")}: {g.Key.TrimEnd('.')}.",
+            "Escolha outro horário ou marque como encaixe, pela Agenda.", false)),
+    ];
+
+    private static string Chave(SessaoSugerida s) => (s.Original ?? s.Data).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string Dia(DateOnly d) => $"{TurnoDaAgenda.NomeDoDia(d.DayOfWeek)[..3]} {d:dd/MM}";
+
+    private static string DiasPorExtenso(IReadOnlyList<DayOfWeek> dias)
+    {
+        // Na ordem da semana, de segunda a domingo ("segundas e quintas").
+        var nomes = dias.OrderBy(d => ((int)d + 6) % 7).Select(d => TurnoDaAgenda.NomeDoDia(d).ToLowerInvariant() + "s").ToList();
+        return nomes.Count == 1 ? nomes[0] : $"{string.Join(", ", nomes.Take(nomes.Count - 1))} e {nomes[^1]}";
+    }
+
+    private static string NomeDaForma(FormaNoBalcao f) => f switch
+    {
+        FormaNoBalcao.Pix => "PIX",
+        FormaNoBalcao.CartaoDeDebito => "débito",
+        FormaNoBalcao.CartaoDeCredito => "crédito",
+        _ => "dinheiro",
+    };
+
+    private static readonly IReadOnlyList<Opcao> SimOuNao = [new("sim", "Sim"), new("nao", "Não, depois")];
+    private static readonly IReadOnlyList<Opcao> FormasDoBalcao = [new(nameof(FormaNoBalcao.Pix), "PIX"), new(nameof(FormaNoBalcao.CartaoDeDebito), "Débito"),
+        new(nameof(FormaNoBalcao.CartaoDeCredito), "Crédito"), new(nameof(FormaNoBalcao.Dinheiro), "Dinheiro")];
+    private static readonly IReadOnlyList<OpcaoDeEscolha> EscolhasDeParcelas = Enumerable.Range(1, 12).Select(n => new OpcaoDeEscolha(n.ToString(Formato.PtBr), n == 1 ? "À vista" : $"{n} vezes")).ToList();
+}

@@ -142,10 +142,11 @@
 
 <CancelarPacote Pacote="_cancelando" OnFechar="() => _cancelando = null" OnFeito="CanceladoAsync" />
 
-@* Vender: o componente único (o mesmo da chegada da Recepção do dia). *@
+@* Vender: o fluxo guiado (a chegada da Recepção do dia continua com o VenderPacote, no lugar do check-in). *@
 @if (_paciente is { } pv)
 {
-    <VenderPacote Aberto="_vendendo" PacienteId="pv.PacienteId" Paciente="@pv.Nome" OnFechar="() => _vendendo = false" OnVendido="VendidoAsync" />
+    @* Catálogo de fluxos, onda 1 (dono, 26/11/2026): a porta da frente é o fluxo guiado "Vender pacote + marcar as sessões". *@
+    <FluxoDoPacote Aberto="_vendendo" PacienteId="pv.PacienteId" Paciente="@pv.Nome" OnFechar="() => _vendendo = false" OnConcluido="CarregarDoPacienteAsync" />
 }
 
 <Flutuante Aberto="_devolvendo is not null" OnFechar="() => _devolvendo = null" Id="devolver" Tipo="modal modal--dialogo" Titulo="Devolver sessão" Subtitulo="@(_devolvendo is { } d ? $"Sessão de {Formato.Data(d.Dia)}" : null)">
@@ -283,12 +284,6 @@
     }
 
     private void AbrirVenda() { _pedirPaciente = false; _vendendo = true; }
-
-    private async Task VendidoAsync()
-    {
-        _vendendo = false;
-        await CarregarDoPacienteAsync();
-    }
 
     private void AbrirDevolucao(SessaoDoPacote s) { _devolvendo = s; _motivo = null; _rDevolver = null; }
 

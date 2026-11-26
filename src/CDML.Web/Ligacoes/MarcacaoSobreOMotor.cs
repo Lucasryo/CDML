@@ -72,6 +72,26 @@ public sealed class MarcacaoSobreOMotor(IServicoDaMarcacao servico, IConsultasDa
         return DaRecepcao.Traduzir(r, feito, Campos, agendamentoId);
     }
 
+    public async Task<RitmoDasSessoes?> RitmoDoPacienteAsync(Guid pacienteId, CancellationToken ct = default)
+    {
+        var r = await servico.RitmoDoPacienteAsync(pacienteId, ct);
+        return r.Sucesso ? r.Valor : null;
+    }
+
+    public async Task<SessoesNaTela> SugerirSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default)
+    {
+        var r = await servico.SugerirSessoesAsync(pedido, ct);
+        return new(DaRecepcao.Traduzir(r, string.Empty, Campos), r.Sucesso ? r.Valor! : [], []);
+    }
+
+    public async Task<SessoesNaTela> MarcarSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default)
+    {
+        var r = await servico.MarcarSessoesAsync(pedido, null, ct);
+        if (!r.Sucesso) return new(DaRecepcao.Traduzir(r, string.Empty, Campos), [], []);
+        var s = r.Valor!;
+        return new(ResultadoDaAcao.Feito($"{s.Marcadas.Count} {(s.Marcadas.Count == 1 ? "sessão marcada" : "sessões marcadas")}.", s.SerieId), s.Sessoes, s.Marcadas);
+    }
+
     public async Task<SerieNaTela> PreverSerieAsync(DadosDaSerie dados, CancellationToken ct = default)
     {
         var r = await servico.PreverSerieAsync(dados, ct);
