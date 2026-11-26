@@ -145,7 +145,7 @@
 
     private string Iniciais => string.Concat((Paciente ?? "Paciente").Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => p.Length > 2).Take(2).Select(p => char.ToUpperInvariant(p[0])));
 
-    private string ContextoDoPasso => _passo switch { 1 => "o pacote", 2 => "receber", _ => "marcar as sessões" };
+    private string? ContextoDoPasso => _concluido ? null : _passo switch { 1 => "o pacote", 2 => "receber", _ => "marcar as sessões" };
 
     private IReadOnlyList<SessaoSugerida> Marcaveis => _sessoes.Where(s => s.Marcavel).ToList();
 
@@ -309,7 +309,8 @@
     /// </summary>
     private IReadOnlyList<ItemConferido> Trocadas =>
     [
-        .. _sessoes.Where(s => s.Original is not null).Select(s => new ItemConferido($"{Dia(s.Original!.Value)} virou {Dia(s.Data)}, {s.Inicio:HH\\:mm}", s.Motivo)),
+        .. _sessoes.Where(s => s.Original is not null).Select(s => new ItemConferido($"{Dia(s.Original!.Value)} virou {Dia(s.Data)}, {s.Inicio:HH\\:mm}",
+            s.Situacao == SituacaoDaSessaoSugerida.TrocadaPorFeriado ? "feriado" : "horário ocupado")), // a troca já resolveu: motivo curto
         .. _sessoes.Where(s => !s.Marcavel).GroupBy(s => s.Motivo ?? "Sem vaga.").Select(g => new ItemConferido(
             $"{(g.Count() == 1 ? $"{Dia(g.First().Data)} fica de fora" : $"{g.Count()} datas ficam de fora")}: {g.Key.TrimEnd('.')}.",
             "Escolha outro horário ou marque como encaixe, pela Agenda.", false)),
