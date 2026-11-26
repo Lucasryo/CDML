@@ -19,6 +19,7 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IServicoDoAtendimentoV8, ServicoDoAtendimentoV8>();
         servicos.AddScoped<IAgendaDoMedico, ServicoDaAgendaDoMedico>();
         servicos.AddScoped<IServicoDosDocumentos, ServicoDosDocumentos>();
+        servicos.AddScoped<IDocumentosProfissionais, DocumentosProfissionais>();
         servicos.AddScoped<IConsultasDosDocumentos, ConsultasDosDocumentos>();
 
         // O núcleo clínico: alergias e problemas, central de documentos e leituras do prontuário (LGPD). A base de medicamentos é

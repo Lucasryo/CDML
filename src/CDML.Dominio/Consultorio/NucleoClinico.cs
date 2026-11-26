@@ -290,6 +290,18 @@ public sealed class DocumentoNaCentralDeDocumentos
 
     public string? MotivoDoCancelamento { get; private set; }
 
+    /// <summary>
+    /// O profissional que ASSINA (documentos profissionais, dono 26/11/2026): o do carimbo e da linha de assinatura. Nulo nos
+    /// documentos de antes. Quem emitiu é <see cref="EmitidoPorId"/>; os dois diferem quando o Master emite em nome do profissional.
+    /// </summary>
+    public Guid? AssinanteId { get; private set; }
+
+    /// <summary>Verdadeiro quando quem emitiu (o Master) não é quem assina. A folha não diz; a trilha e a lista dizem.</summary>
+    public bool EmitidoEmNome { get; private set; }
+
+    /// <summary>Quando o assinante viu o aviso "documentos emitidos em seu nome" (nulo: ainda não viu; o sino conta).</summary>
+    public DateTimeOffset? VistoPeloAssinanteEm { get; private set; }
+
     public SituacaoNaCentral Situacao => CanceladoEm is null ? SituacaoNaCentral.Valido : SituacaoNaCentral.Cancelado;
 
     public static string Formatar(int ano, int sequencia) => $"{ano}/{sequencia:D4}";
@@ -329,6 +341,38 @@ public sealed class DocumentoNaCentralDeDocumentos
             Codigo = codigo, Titulo = t.Length > TituloMaximo ? t[..TituloMaximo] : t, Conteudo = conteudo, ProfissionalNome = profissional, EmitidoEm = agora,
             EmitidoPorId = autor.Id, EmitidoPorNome = autor.Nome,
         };
+    }
+
+    /// <summary>
+    /// Grava quem assina. <paramref name="emitidoPor"/> preenchido = emitido EM NOME do assinante: quem emitiu passa a ser essa pessoa
+    /// (o login real), e o aviso nasce não visto. Sem ele, o próprio profissional emitiu.
+    /// </summary>
+    public void Assinar(Guid assinanteId, Autor? emitidoPor)
+    {
+        if (assinanteId == Guid.Empty)
+        {
+            throw new RegraVioladaException("Escolha quem assina o documento.", "assinante");
+        }
+
+        AssinanteId = assinanteId;
+        if (emitidoPor is null)
+        {
+            return;
+        }
+
+        EmitidoEmNome = true;
+        EmitidoPorId = emitidoPor.Id;
+        EmitidoPorNome = emitidoPor.Nome;
+        VistoPeloAssinanteEm = null;
+    }
+
+    /// <summary>O assinante viu o aviso. Só vale para o emitido em nome dele; a segunda vez não muda a hora.</summary>
+    public void MarcarVisto(DateTimeOffset agora)
+    {
+        if (EmitidoEmNome && VistoPeloAssinanteEm is null)
+        {
+            VistoPeloAssinanteEm = agora;
+        }
     }
 
     public void ContarSegundaVia()
