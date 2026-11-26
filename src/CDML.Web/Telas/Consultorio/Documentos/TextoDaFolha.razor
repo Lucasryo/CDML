@@ -33,8 +33,23 @@
     public static string FraseDaFalta(string rotulo) =>
         $"falta {(rotulo.Length > 1 && rotulo == rotulo.ToUpperInvariant() ? rotulo : rotulo.ToLowerInvariant())} na ficha";
 
-    /// <summary>O marcador do rótulo ("CPF" → "cpf"), pela lista oficial; sem par, o próprio rótulo em minúsculas.</summary>
+    /// <summary>
+    /// O marcador do rótulo ("CPF" → "cpf", "Endereço" → "endereco"), pela lista oficial, sem acento e em minúsculas: a ficha usa as
+    /// constantes sem acento (MarcadoresDoDocumento.Endereco) e a lista do menu escreve "endereço" (Qualidade, 26/11/2026).
+    /// </summary>
     public static string MarcadorDe(string rotulo) =>
-        MarcadoresDoDocumento.Todos.FirstOrDefault(t => string.Equals(t.Rotulo, rotulo, StringComparison.CurrentCultureIgnoreCase)).Marcador
-        ?? rotulo.ToLowerInvariant();
+        Normalizar(MarcadoresDoDocumento.Todos.FirstOrDefault(t => Normalizar(t.Rotulo) == Normalizar(rotulo) || Normalizar(t.Marcador) == Normalizar(rotulo)).Marcador
+            ?? rotulo);
+
+    /// <summary>Sem acento, sem caixa e sem espaço nas pontas: "Endereço" e "endereco" são o mesmo campo.</summary>
+    public static string Normalizar(string texto)
+    {
+        var d = (texto ?? string.Empty).Trim().Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder(d.Length);
+        foreach (var c in d)
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark) sb.Append(char.ToLowerInvariant(c));
+        }
+        return sb.ToString();
+    }
 }

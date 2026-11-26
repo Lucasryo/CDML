@@ -227,6 +227,28 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public async Task Endereco_que_falta_na_ficha_aparece_na_folha_e_a_previa_avisa_com_o_atalho()
+    {
+        // Qualidade, 26/11/2026: a ficha escreve "endereco" (constante) e o menu "endereço"; os dois são o mesmo campo.
+        var bento = (await Servico.FilaAsync()).Linhas.FirstOrDefault(l => l.Paciente == "Bento Arruda Lins");
+        bento.Should().NotBeNull("a prévia tem Bento Arruda Lins sem endereço na ficha");
+        var t = RenderComponent<EmissaoDeDocumentos>();
+        Esperar(t, () => t.FindAll("tr[data-paciente='Bento Arruda Lins']").Count > 0);
+        NaFila(t, () => t.Find("tr[data-paciente='Bento Arruda Lins']").Click());
+        Esperar(t, () => t.FindAll("[data-acao=novo-documento-do-paciente]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=novo-documento-do-paciente]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=novo-documento]").Count == 1);
+        NaFila(t, () => t.Find("[data-fluxo-pilulas=nd-tipo] [data-valor=laudo]").Click());
+        Proximo(t);
+        NaFila(t, () => t.Find("#nd-texto").Input("Residente em {endereço}."));
+        t.Find("[data-folha-ao-lado] [data-campo-faltando=endereco]").TextContent.Should().Be("falta endereço na ficha");
+        Proximo(t);
+        Onde(t).Should().Contain("Prévia");
+        t.FindAll("[data-previa-falta]").Should().ContainSingle("a prévia avisa o que sai escrito \"falta\"");
+        t.FindAll("[data-previa-falta] [data-acao=completar-ficha]").Should().ContainSingle("com o atalho para completar a ficha");
+    }
+
+    [Fact]
     public void O_Master_emite_em_nome_e_escolhe_quem_assina()
     {
         VerComoMaster();

@@ -179,7 +179,8 @@ else
 
     private string Conselho(AtendimentoNaTela a) => Doc switch
     {
-        "atestado" => a.Atestados.First(x => x.Id == Alvo) is { } t ? string.Join(" · ", new[] { t.Conselho, t.Clinica }.Where(x => x is not null)) : string.Empty,
+        // O carimbo é de quem assina: nome e conselho. A clínica já está no timbre e no pé (Documentos profissionais, 26/11/2026).
+        "atestado" => a.Atestados.First(x => x.Id == Alvo).Conselho ?? string.Empty,
         "declaracao" => _declaracao!.Clinica,
         "receita" => ComCarimbo(a.Prescricoes.First(x => x.Id == Alvo).Conselho),
         _ => ComCarimbo(ExamesDaFolha(a).Select(e => e.Conselho).FirstOrDefault(c => c is not null)),
