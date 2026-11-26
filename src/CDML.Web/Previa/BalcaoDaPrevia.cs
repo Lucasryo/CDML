@@ -55,22 +55,20 @@ internal static class BalcaoDaPrevia
         var antigo = d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Retorno, null, null, "Retorno em até 30 dias", 120m, hoje.AddDays(-400), autor, inicio));
         antigo.EncerrarAntesDe(hoje.AddDays(-30), autor, inicio);
 
-        // Ontem: a Joana (outra recepcionista) abriu, recebeu, pediu um estorno e fechou às cegas contando R$ 10 a menos.
+        // Ontem: a Joana (outra recepcionista) recebeu e pediu um estorno. Caixa simples (dono, 26/11/2026): ninguém abre nem fecha
+        // caixa; o dinheiro entra na sessão interna do dia, e o dia de ontem fecha sozinho no primeiro recebimento de hoje.
         var joana = new SemeadorDaPrevia(Guid.NewGuid(), "Joana Matos");
         var irene = d.Ler<Contraparte>().Single(c => c.Nome == "Irene Castro Lobo").Id;
         var deOntem = d.Por(Agendamento.Marcar(irene, livia.Id, ontem, new TimeOnly(9, 0), 30, TipoDeAgendamento.Consulta, null, false, null, null, autor, Em(ontem.AddDays(-7), 10, 0)));
         deOntem.RegistrarChegada(ontem, autor, Em(ontem, 8, 52));
         deOntem.MarcarAtendido(autor, Em(ontem, 9, 34));
-        Exigir(Servico(d, joana, Em(ontem, 7, 45), calendario, pix).AbrirCaixaAsync(gaveta.Id, 150m));
         var deIrene = Exigir(Servico(d, joana, Em(ontem, 9, 40), calendario, pix).ReceberAsync(new PagamentoNoBalcao(deOntem.Id, null, 0m, null,
             [new ParteInformada(FormaNoBalcao.Dinheiro, 350m, Entregue: 400m)], false, Guid.NewGuid())));
         Exigir(Servico(d, joana, Em(ontem, 16, 10), calendario, pix).PedirEstornoAsync(deIrene.RecebimentoId,
             "A paciente já tinha pago por PIX no agendamento: cobrado em dobro."));
-        Exigir(Servico(d, joana, Em(ontem, 18, 2), calendario, pix).FecharCaixaAsync(new ContagemDoCaixa(490m, 0m, 0m, 0m)));
 
-        // Hoje: o caixa da pessoa da prévia (o mesmo id de quem entra, em qualquer "ver como") aberto às 07:50, com um recebimento.
+        // Hoje: um recebimento da pessoa da prévia (o mesmo id de quem entra, em qualquer "ver como").
         var eu = new SemeadorDaPrevia(UsuarioDaPrevia.IdFixo, "Camila Rocha");
-        Exigir(Servico(d, eu, Em(hoje, 7, 50), calendario, pix).AbrirCaixaAsync(gaveta.Id, 490m));
         var otavio = d.Ler<Contraparte>().Single(c => c.Nome == "Otávio Rezende Lima").Id;
         var retorno = d.Ler<Agendamento>().Single(a => a.PacienteId == otavio && a.Data == hoje);
         Exigir(Servico(d, eu, Em(hoje, 8, 35), calendario, pix).ReceberAsync(new PagamentoNoBalcao(retorno.Id, null, 0m, null,

@@ -667,6 +667,17 @@ public sealed class CaixaDoBalcao
     }
 
     /// <summary>O fechamento cego: grava o contado e o esperado (que a recepção não viu). Só quem abriu fecha.</summary>
+    /// <summary>Caixa simples (26/11/2026): o fechamento automático do turno antigo, sem contagem (o contado é o esperado). Idempotente.</summary>
+    public bool FecharAutomaticamente(ContagemDoCaixa esperado, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(esperado);
+        if (Fechado) return false;
+        (ContadoEmDinheiro, ContadoEmPix, ContadoEmDebito, ContadoEmCredito) = (esperado.Dinheiro, esperado.Pix, esperado.CartaoDeDebito, esperado.CartaoDeCredito);
+        (EsperadoEmDinheiro, EsperadoEmPix, EsperadoEmDebito, EsperadoEmCredito) = (esperado.Dinheiro, esperado.Pix, esperado.CartaoDeDebito, esperado.CartaoDeCredito);
+        FechadoEm = agora;
+        return true;
+    }
+
     public void FecharCego(ContagemDoCaixa contado, ContagemDoCaixa esperado, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(contado);

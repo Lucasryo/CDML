@@ -199,7 +199,7 @@ public partial class ConsultorioNoBancoTests
         // O balcão já tem o atendimento a receber, com o preço da tabela.
         Recepcao(c);
         var noBalcao = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(ag))!;
-        (noBalcao.ValorSugerido, noBalcao.Impedimento).Should().Be((280m, "Abra o seu caixa do balcão para receber."), "só falta a recepção abrir o caixa");
+        (noBalcao.ValorSugerido, noBalcao.Impedimento).Should().Be((280m, (string?)null), "caixa simples: nada a abrir, a recepção recebe direto");
 
         // Depois de finalizada, a evolução não muda; a correção é adendo, com autor e hora.
         Dra(c);
