@@ -229,6 +229,14 @@ public sealed class ConsultasDaAuditoria(IDadosDoFinanceiro dados, IUsuarioAtual
                 pacienteDe[x.Id] = x.PacienteId;
         }
 
+        // Documentos profissionais (26/11/2026): "documento.emitido-em-nome" e "documento.cancelado-pelo-assinante" apontam para a central.
+        var documentos = Ids(nameof(DocumentoNaCentralDeDocumentos));
+        if (documentos.Length > 0)
+        {
+            foreach (var x in await Dados.ListarAsync(Dados.Ler<DocumentoNaCentralDeDocumentos>().Where(a => documentos.Contains(a.Id)).Select(a => new { a.Id, a.PacienteId }), ct).ConfigureAwait(false))
+                pacienteDe[x.Id] = x.PacienteId;
+        }
+
         var pacotes = Ids(nameof(PacoteDoPaciente));
         if (pacotes.Length > 0)
         {

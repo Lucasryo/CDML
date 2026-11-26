@@ -144,7 +144,7 @@ public sealed partial class ConsultorioDaPrevia
                 return new DocumentoEmitido(ResultadoDaAcao.Recusado("Emitir em nome de um profissional é do Master (ou de quem ele autorizar)."), null);
             if (documento.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial)
                 return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
-                    new Dictionary<string, string> { ["Tipo"] = "Receita de controle especial só o próprio profissional emite." }), null);
+                    new Dictionary<string, string> { ["Tipo"] = RotulosDosDocumentos.ControleEspecialSoDoPrescritor }), null);
             if (recepcao.AssinanteDaPrevia(sp, assinanteId.Value) is not { } assinante)
                 return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
                     new Dictionary<string, string> { ["Assinante"] = "Escolha quem assina: um profissional ativo e com registro no conselho." }), null);

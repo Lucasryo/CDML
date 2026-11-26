@@ -453,7 +453,7 @@ public class DocumentosNoBancoTests
             .Should().Be(((Guid?)c.Profissional, true, (Guid?)IdDoMaster, "Master Exemplo", "Dra. Ana Exemplo"));
         central.Conteudo.Should().NotContain("Master", "o papel é do médico: só a trilha e a lista dizem quem emitiu");
         (await banco.Set<RegistroDeAuditoria>().Where(x => x.Acao == "documento.emitido-em-nome").Select(x => x.Resumo).SingleAsync())
-            .Should().Contain("em nome de Dra. Ana Exemplo").And.Contain(central.Numero);
+            .Should().Be($"Documento emitido em nome de Dra. Ana Exemplo: Atestado nº {central.Numero} (código {central.Codigo}), emitido por Master Exemplo");
         (await a.Servico<IConsultasDoClinico>().DocumentosAsync(c.Paciente)).Should().ContainSingle(d => d.EmitidoEmNome && d.EmitidoPorNome == "Master Exemplo" && d.Profissional == "Dra. Ana Exemplo");
 
         // A Dra. vê no sino, confere e cancela com motivo.
@@ -471,6 +471,17 @@ public class DocumentosNoBancoTests
         // O colega não cancela o que não assina.
         Colega(c);
         (await Pro(a).CancelarEmitidoEmMeuNomeAsync(central.Id, "Outro motivo qualquer")).Sucesso.Should().BeFalse();
+
+        // Gestão › Auditoria: quem emitiu, em nome de quem, qual documento e o paciente; na área do prontuário.
+        a.Usuario.Entrar("Gerente Exemplo", [CDML.Aplicacao.Gestao.PermissoesDaGestao.VerAuditoria], Guid.NewGuid());
+        var trilha = await a.Servico<CDML.Aplicacao.Gestao.IConsultasDaAuditoria>().ListarAsync(
+            new CDML.Aplicacao.Gestao.FiltroDaAuditoria(Hoje, Hoje, Area: CDML.Aplicacao.Gestao.AreaDaAuditoria.Prontuario));
+        var emitido = trilha.Itens.Single(l => l.Acao == "documento.emitido-em-nome");
+        (emitido.Quem, emitido.Paciente).Should().Be(("Master Exemplo", "Lívia Exemplo Prado"));
+        emitido.Texto.Should().Contain("em nome de Dra. Ana Exemplo").And.Contain($"Atestado nº {central.Numero}");
+        var cancelou = trilha.Itens.Single(l => l.Acao == "documento.cancelado-pelo-assinante");
+        (cancelou.Quem, cancelou.Paciente, cancelou.Motivo).Should().Be(("Dra. Ana Exemplo", "Lívia Exemplo Prado", "Não autorizei este atestado"));
+        cancelou.Texto.Should().Be($"Documento cancelado pelo assinante, Dra. Ana Exemplo: Atestado nº {central.Numero} (código {central.Codigo}), emitido em nome dele por Master Exemplo");
     }
 
     [FatoComBanco]
@@ -509,6 +520,7 @@ public class DocumentosNoBancoTests
         var controle = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.ReceitaDeControleEspecial,
             Itens: ["Medicamento fictício 10 mg"]), c.Profissional);
         (controle.Sucesso, controle.Campo).Should().Be((false, "tipo"));
+        controle.Mensagem.Should().Contain("só do próprio prescritor", "decisão do Chefe (26/11): regulatória");
         (await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "x"), Guid.NewGuid())).Campo
             .Should().Be("assinante", "quem assina é um profissional ativo e com conselho");
         (await a.Banco().Set<DocumentoNaCentralDeDocumentos>().CountAsync()).Should().Be(0, "nada pela metade");

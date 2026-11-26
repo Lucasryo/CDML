@@ -298,7 +298,8 @@ public sealed class DocumentosProfissionais(IDadosDoFinanceiro dados, IUsuarioAt
             d.Cancelar(motivo, AutorClinico, Agora);
             d.MarcarVisto(Agora);
             Auditar("documento.cancelado-pelo-assinante", nameof(DocumentoNaCentralDeDocumentos), d.Id,
-                $"Documento {d.Numero} ({d.Codigo}) cancelado pelo assinante" + (d.EmitidoEmNome ? $"; emitido por {d.EmitidoPorNome}" : string.Empty), d.MotivoDoCancelamento);
+                $"Documento cancelado pelo assinante, {d.ProfissionalNome}: {RotulosDosDocumentos.Rotulo(d.Tipo)} nº {d.Numero} (código {d.Codigo})"
+                + (d.EmitidoEmNome ? $", emitido em nome dele por {d.EmitidoPorNome}" : string.Empty), d.MotivoDoCancelamento);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 }

@@ -151,7 +151,8 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
         {
             registro.Assinar(assinante.Id, Autor);
             Auditar("documento.emitido-em-nome", nameof(DocumentoNaCentralDeDocumentos), registro.Id,
-                $"Documento {registro.Numero} ({registro.Codigo}) em nome de {assinante.Nome}");
+                $"Documento emitido em nome de {assinante.Nome}: {RotulosDosDocumentos.Rotulo(registro.Tipo)} nº {registro.Numero} (código {registro.Codigo}), "
+                + $"emitido por {Autor.Nome}");
         }
         else
         {
