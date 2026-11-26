@@ -31,7 +31,7 @@ public class PainelTests : ContextoDasTelas
     /// <summary>Com movimento, mas sem nada vencido, a vencer ou a fazer: o painel de um dia calmo.</summary>
     private static readonly PainelDoFinanceiro Calmo = Vazio with { SemMovimento = false };
 
-    private static readonly string[] BlocosNaOrdem = ["data-destaque-particular", "data-particular=\"caixa\"", "data-agora", "data-indicador-abre=\"vencido\"", "data-notou", "data-fila", "data-por-convenio"];
+    private static readonly string[] BlocosNaOrdem = ["data-destaque-particular", "data-particular=\"saiu\"", "data-agora", "data-indicador-abre=\"vencido\"", "data-notou", "data-fila", "data-por-convenio"];
 
     private static void EsperarPronto(IRenderedComponent<Painel> tela) =>
         Esperar(tela, () => tela.FindAll("[data-destaque-particular]").Count == 1 && tela.FindAll("[data-convenios-resumo]").Count == 1);

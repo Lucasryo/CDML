@@ -170,7 +170,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Pedidos do portal", "Orçamentos", "Pacotes", "Recados e pendências", "Pacientes para voltar", "Conversas", "Rodada do dia", "Salas e painel", "Mesa do dia", "Conferir documento", "Relatórios", "Treinamento");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Pedidos do portal", "Orçamentos", "Pacotes", "Recados e pendências", "Pacientes para voltar", "Conversas", "Rodada do dia", "Salas e painel", "Mesa do dia", "Conferir documento", "Relatórios", "Treinamento", "Lançar saída");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -207,6 +207,37 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         receber.Find("[data-valor-da-tabela]").TextContent.Should().Contain("350,00");
         receber.FindAll("#rb-desconto, #rb-valor").Should().BeEmpty("desconto e valor fora da tabela só com a permissão própria");
         pessoa.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.DarDesconto).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Achado da v80 (o dono vê): sem preço na tabela e sem a permissão de cobrar fora dela, o Receber embutido não mostra valor,
+    /// forma nem o botão apagado "Receber R$ 0,00"; só a frase de pedir o preço e "Registrar a chegada".
+    /// </summary>
+    [Fact]
+    public async Task Recepcao_sem_preco_na_tabela_so_registra_a_chegada_com_a_frase_de_pedir_o_preco()
+    {
+        Entrar("Recepção");
+        var balcao = Services.GetRequiredService<IBalcaoNaTela>();
+        var fila = await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Services.GetRequiredService<IRelogio>().Hoje);
+        Guid? semPreco = null;
+        foreach (var a in fila.Itens.Where(a => a.Aberto && a.AReceber))
+        {
+            if (await balcao.CobrancaAsync(a.AgendamentoId) is { Comprovante: null, Impedimento: null, ValorSugerido: null, PodeCobrarForaDaTabela: false }) { semPreco = a.AgendamentoId; break; }
+        }
+        semPreco.Should().NotBeNull("a prévia tem um particular sem preço na tabela (o exame)");
+
+        var fechou = false;
+        var r = RenderComponent<CDML.Web.Telas.Recepcao.ReceberNoBalcao>(p => p.Add(x => x.AgendamentoId, semPreco).Add(x => x.Embutido, true)
+            .Add(x => x.RotuloDaAcao, t => $"Receber {t} e registrar chegada").Add(x => x.RotuloDoCancelar, "Só registrar a chegada").Add(x => x.RotuloSemPreco, "Registrar a chegada")
+            .Add(x => x.OnFechar, () => fechou = true));
+        Esperar(r, () => r.FindAll("[data-sem-preco]").Count == 1);
+        r.Find("[data-sem-preco]").TextContent.Should().Contain("Peça ao financeiro para cadastrar o preço");
+        r.FindAll("[data-acao=receber], [data-formas], [data-falta-pix]").Should().BeEmpty("sem preço não há valor, forma nem botão apagado de R$ 0,00");
+        var unico = r.FindAll("[data-pe-do-receber] button").Should().ContainSingle().Which;
+        unico.TextContent.Trim().Should().Be("Registrar a chegada");
+        unico.ClassList.Should().Contain("botao--principal");
+        NaFila(r, () => unico.Click());
+        fechou.Should().BeTrue("o ato de quem hospeda segue sem receber");
     }
 
     [Fact]
