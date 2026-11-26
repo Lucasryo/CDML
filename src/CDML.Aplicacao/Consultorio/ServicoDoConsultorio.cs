@@ -248,11 +248,17 @@ public sealed class ServicoDoConsultorio(
 
     /// <summary>A receita sem atendimento (Documentos › Novo documento): a mesma regra, inclusive o alerta de alergia.</summary>
     public Task<Resultado<Guid>> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia, CancellationToken ct = default) =>
+        PrescreverSemAtendimentoAsync(pacienteId, itens, orientacoes, confirmouAlergia, null, ct);
+
+    /// <summary>Com quem assina escolhido (documentos profissionais): o Master emite em nome do profissional.</summary>
+    public Task<Resultado<Guid>> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia, Guid? assinanteId,
+        CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
-            await PrescreverAsync(await SemAtendimentoAsync(pacienteId, ct).ConfigureAwait(false), itens, orientacoes, confirmouAlergia, ct).ConfigureAwait(false), ct);
+            await PrescreverAsync(await SemAtendimentoAsync(pacienteId, assinanteId, ct).ConfigureAwait(false), itens, orientacoes, confirmouAlergia, ct).ConfigureAwait(false), ct);
 
     private async Task<Guid> PrescreverAsync(OrigemDoDocumento o, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia, CancellationToken ct)
     {
+        orientacoes = await PreencherMarcadoresAsync(orientacoes, o, Hoje, null, null, null, ct).ConfigureAwait(false);
         var p = Prescricao.Emitir(o, itens, orientacoes, AutorClinico, Agora);
         var alertas = await ConsultasDoClinico.AlergiasQueBatemAsync(Dados, o.PacienteId, p.Itens, ct).ConfigureAwait(false);
         if (alertas.Count > 0 && !confirmouAlergia)
@@ -268,9 +274,9 @@ public sealed class ServicoDoConsultorio(
 
         Dados.Adicionar(p);
         var (pac, _) = await PacienteAsync(o.PacienteId, ct).ConfigureAwait(false);
-        await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.Receita, p.Id, o.AtendimentoId, o.PacienteId, "Receita",
+        await RegistrarNaCentralAsync(TipoNaCentral.Receita, p.Id, o, "Receita",
             CentralDeDocumentos.Conteudo("Receita", pac, Hoje, CentralDeDocumentos.Numerados(p.Itens).Concat(p.Orientacoes is null ? [] : [string.Empty, "Orientações: " + p.Orientacoes]), AutorClinico.Nome),
-            AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
+            ct).ConfigureAwait(false);
         AuditarDocumento("consultorio.prescricao", o, $"Prescrição emitida ({p.Itens.Count} {(p.Itens.Count == 1 ? "item" : "itens")})"
             + (o.AtendimentoId is null ? " sem atendimento" : string.Empty));
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -315,20 +321,26 @@ public sealed class ServicoDoConsultorio(
 
     /// <summary>O atestado sem atendimento: data de hoje; o CID só com a autorização, como no atendimento.</summary>
     public Task<Resultado<AtestadoNaTela>> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, CancellationToken ct = default) =>
+        EmitirAtestadoSemAtendimentoAsync(pacienteId, atestado, null, ct);
+
+    /// <summary>Com quem assina escolhido (documentos profissionais): o Master emite em nome do profissional.</summary>
+    public Task<Resultado<AtestadoNaTela>> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, Guid? assinanteId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
-            await EmitirAtestadoAsync(await SemAtendimentoAsync(pacienteId, ct).ConfigureAwait(false), Hoje, atestado, ct).ConfigureAwait(false), ct);
+            await EmitirAtestadoAsync(await SemAtendimentoAsync(pacienteId, assinanteId, ct).ConfigureAwait(false), Hoje, atestado, ct).ConfigureAwait(false), ct);
 
     private async Task<AtestadoNaTela> EmitirAtestadoAsync(OrigemDoDocumento o, DateOnly data, AtestadoInformado atestado, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(atestado);
-        var e = Atestado.Emitir(o, data, atestado.Dias, atestado.Cid, atestado.CidAutorizadoPeloPaciente, atestado.Observacao, AutorClinico, Agora);
+        var observacao = await PreencherMarcadoresAsync(atestado.Observacao, o, data, Atestado.CidQueVai(atestado.Cid, atestado.CidAutorizadoPeloPaciente),
+            atestado.Dias, null, ct).ConfigureAwait(false);
+        var e = Atestado.Emitir(o, data, atestado.Dias, atestado.Cid, atestado.CidAutorizadoPeloPaciente, observacao, AutorClinico, Agora);
         Dados.Adicionar(e);
         var (pacienteDoAtestado, _) = await PacienteAsync(o.PacienteId, ct).ConfigureAwait(false);
-        await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.Atestado, e.Id, o.AtendimentoId, o.PacienteId, "Atestado médico",
+        await RegistrarNaCentralAsync(TipoNaCentral.Atestado, e.Id, o, "Atestado médico",
             CentralDeDocumentos.Conteudo("Atestado médico", pacienteDoAtestado, data,
                 [$"Afastamento: {(e.Dias == 1 ? "1 dia" : $"{e.Dias} dias")}" + (e.Cid is null ? string.Empty : $" · CID {e.Cid} (autorizado pelo paciente)"), e.Observacao ?? string.Empty],
                 AutorClinico.Nome, $"Nº {e.Codigo}"),
-            AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
+            ct).ConfigureAwait(false);
         AuditarDocumento("consultorio.atestado", o, $"Atestado {e.Codigo} emitido" + (o.AtendimentoId is null ? " sem atendimento" : string.Empty));
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
         return await NaTelaAsync(e, o.ProfissionalId, ct).ConfigureAwait(false);
@@ -346,10 +358,10 @@ public sealed class ServicoDoConsultorio(
             // A regra da recepção (ServicoDoAtendimento.EmitirDeclaracaoAsync): quem veio, da chegada à saída, sem dado clínico.
             var declaracao = RegrasDaDeclaracao.Montar(a, Paciente.NomeParaChamar(c.Nome, f?.NomeSocial), f?.DataDeNascimento, config, AutorClinico.Nome, Agora);
             Dados.Adicionar(DeclaracaoEmitida.Registrar(a, declaracao.Codigo, Autor, Agora));
-            await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.DeclaracaoDeComparecimento, a.Id, at.Id, a.PacienteId, "Declaração de comparecimento",
+            await RegistrarNaCentralAsync(TipoNaCentral.DeclaracaoDeComparecimento, a.Id, OrigemDoDocumento.DoAtendimento(at), "Declaração de comparecimento",
                 CentralDeDocumentos.Conteudo("Declaração de comparecimento", declaracao.Paciente, declaracao.Data,
                     [$"Compareceu das {declaracao.Chegada:HH\\:mm} às {declaracao.Saida:HH\\:mm}."], AutorClinico.Nome, $"Nº {declaracao.Codigo}"),
-                AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
+                ct).ConfigureAwait(false);
             Auditar("recepcao.declaracao", nameof(Agendamento), a.Id, $"Declaração de comparecimento {declaracao.Codigo} emitida pelo consultório");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return declaracao;
@@ -361,8 +373,12 @@ public sealed class ServicoDoConsultorio(
 
     /// <summary>O pedido de exame sem atendimento: o mesmo catálogo (a recepção encaminha).</summary>
     public Task<Resultado<Guid>> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, CancellationToken ct = default) =>
+        PedirExameSemAtendimentoAsync(pacienteId, pedido, null, ct);
+
+    /// <summary>Com quem assina escolhido (documentos profissionais): o Master emite em nome do profissional.</summary>
+    public Task<Resultado<Guid>> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, Guid? assinanteId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
-            await PedirExameAsync(await SemAtendimentoAsync(pacienteId, ct).ConfigureAwait(false), pedido, ct).ConfigureAwait(false), ct);
+            await PedirExameAsync(await SemAtendimentoAsync(pacienteId, assinanteId, ct).ConfigureAwait(false), pedido, ct).ConfigureAwait(false), ct);
 
     private async Task<Guid> PedirExameAsync(OrigemDoDocumento o, PedidoDeExameInformado pedido, CancellationToken ct)
     {
@@ -377,12 +393,13 @@ public sealed class ServicoDoConsultorio(
             exame = string.IsNullOrWhiteSpace(exame) ? tipo.Nome : exame;
         }
 
-        var p = PedidoDeExame.Registrar(o, pedido.TipoDeAtendimentoId, exame, pedido.Indicacao, AutorClinico, Agora);
+        var indicacao = await PreencherMarcadoresAsync(pedido.Indicacao, o, Hoje, null, null, string.IsNullOrWhiteSpace(exame) ? null : [exame], ct).ConfigureAwait(false);
+        var p = PedidoDeExame.Registrar(o, pedido.TipoDeAtendimentoId, exame, indicacao, AutorClinico, Agora);
         Dados.Adicionar(p);
         var (pacienteDoExame, _) = await PacienteAsync(o.PacienteId, ct).ConfigureAwait(false);
-        await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, TipoNaCentral.PedidoDeExame, p.Id, o.AtendimentoId, o.PacienteId, $"Pedido de exame: {p.Exame}",
+        await RegistrarNaCentralAsync(TipoNaCentral.PedidoDeExame, p.Id, o, $"Pedido de exame: {p.Exame}",
             CentralDeDocumentos.Conteudo("Pedido de exame", pacienteDoExame, Hoje, [p.Exame + (p.Indicacao is null ? string.Empty : $" — {p.Indicacao}")], AutorClinico.Nome),
-            AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
+            ct).ConfigureAwait(false);
         AuditarDocumento("consultorio.exame", o, "Pedido de exame registrado"
             + (o.AtendimentoId is null ? " sem atendimento" : string.Empty));
         await Dados.SalvarAsync(ct).ConfigureAwait(false);

@@ -162,6 +162,15 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
                 await outro.First.ClickAsync();
                 await p.Locator(".sobreposto [data-acao=propor]").ClickAsync();
                 await Expect(p.Locator("#proposta-hora")).ToBeVisibleAsync();
+                // O dia sugerido pode não ter mais horário livre (CI à noite, v82): a recepção passa para o dia seguinte, até uma semana.
+                var dia = DateOnly.ParseExact(await p.Locator("#proposta-dia").InputValueAsync(), "dd/MM/yyyy", Ajuda.PtBr);
+                for (var tentativa = 1; tentativa <= 7 && await p.Locator("#proposta-hora option").CountAsync() < 2; tentativa++)
+                {
+                    dia = dia.AddDays(1);
+                    await p.Locator("#proposta-dia").FillAsync(dia.ToString("dd/MM/yyyy", Ajuda.PtBr));
+                    await p.Locator("#proposta-dia").PressAsync("Tab");
+                    await s.EsperarAsync();
+                }
                 await p.Locator("#proposta-hora").SelectOptionAsync(new SelectOptionValue { Index = 1 });
                 await p.Locator("#proposta-recado").FillAsync("Às 14h a doutora atende (robô, fictício)");
                 await ConferirAsync(p, 1366, "recepcao-propor");

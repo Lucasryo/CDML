@@ -259,7 +259,9 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // O sino do profissional: só o que a recepção pede a ELE (recados e documentos), com o número e nunca o assunto (LGPD).
         var avisos = (await Services.GetRequiredService<IAvisosDaCentral>().LerAsync()).Itens;
         avisos.Should().NotBeEmpty("a prévia tem recados e documentos pedidos à Dra. Lívia");
-        avisos.Should().OnlyContain(a => a.Href.StartsWith("recados", StringComparison.Ordinal));
+        // Os documentos emitidos em nome dela pelo Master (documentos profissionais, dono 26/11/2026) também chegam a ela.
+        avisos.Should().OnlyContain(a => a.Href.StartsWith("recados", StringComparison.Ordinal) || a.Href.StartsWith("consultorio/documentos", StringComparison.Ordinal));
+        avisos.Should().Contain(a => a.Chave == "consultorio:documentos-em-meu-nome", "a semente da prévia deixa um laudo emitido em nome da Dra. Lívia");
         avisos.Should().OnlyContain(a => !(a.Titulo + a.Apoio).Contains("remédio", StringComparison.OrdinalIgnoreCase) && !(a.Titulo + a.Apoio).Contains("perícia", StringComparison.OrdinalIgnoreCase),
             "o aviso leva só a contagem, nunca o assunto do recado");
     }

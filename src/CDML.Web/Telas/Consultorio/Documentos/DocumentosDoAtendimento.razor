@@ -8,10 +8,21 @@
    O que já foi emitido fica listado com "Imprimir". A regra (o que cada tipo exige, o CID só com a concordância) é do domínio. *@
 
 <section class="cartao pilha g-16" aria-labelledby="at-docs-v8" data-documentos-v8>
-    <div class="linha g-8">
-        <h2 id="at-docs-v8" class="cartao__titulo cresce">Laudo, encaminhamento e termo</h2>
+    @* O título não divide a linha com os botões no celular: com a base de 200, os botões descem para a linha de baixo (robô
+       DetalheNoCelularTests, v82: o título ficava com 10 px em 390). *@
+    <div class="linha linha--quebra g-8 atendimento-docs__cab">
+        <h2 id="at-docs-v8" class="cartao__titulo atendimento-docs__titulo">Laudo, encaminhamento e termo</h2>
         <Botao Tipo="texto" Compacto="true" Href="consultorio/modelos?aba=textos" data-acao="meus-modelos">Meus modelos</Botao>
+        @if (PodeEditar && PacienteId is not null)
+        {
+            @* Documentos profissionais (26/11/2026): o fluxo com a folha ao vivo e a prévia, para o documento deste atendimento. *@
+            <Botao Tipo="secundario" Compacto="true" Icone="mais" OnClick="() => _fluxo = true" data-acao="novo-documento-do-atendimento">Novo documento</Botao>
+        }
     </div>
+    @if (PacienteId is { } paciente)
+    {
+        <FluxoDoDocumento Aberto="_fluxo" PacienteId="paciente" Paciente="@Paciente" AtendimentoId="AtendimentoId" NoAtendimento="true" OnFechar="() => _fluxo = false" />
+    }
     @foreach (var d in Extras?.Documentos ?? [])
     {
         <div class="atendimento-doc" data-documento-emitido="@d.Tipo">
@@ -89,6 +100,11 @@
     [Parameter] public string? Paciente { get; set; }
 
     [Parameter] public ExtrasDoAtendimento? Extras { get; set; }
+
+    /// <summary>O paciente do atendimento: com ele, o "Novo documento" (o fluxo com a prévia A4) aparece.</summary>
+    [Parameter] public Guid? PacienteId { get; set; }
+
+    private bool _fluxo;
 
     /// <summary>Depois de emitir: quem usa recarrega os extras (a lista mostra o documento novo).</summary>
     [Parameter] public EventCallback AoEmitir { get; set; }

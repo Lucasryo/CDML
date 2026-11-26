@@ -6,7 +6,8 @@ namespace CDML.Robos.Roteiro;
 
 /// <summary>
 /// Documentos › Novo documento (dono, 20/11/2026: "o médico prescreve um documento sem entrar em atendimento"), como o médico faz,
-/// em cada largura: busca o paciente, escolhe o atestado, emite (três cliques) e cai na folha A4 para imprimir. Com
+/// em cada largura, pelo fluxo guiado (Documentos profissionais, 26/11/2026): busca o paciente, escolhe o atestado, confere a
+/// prévia (a mesma folha da impressão) e "Emitir e imprimir" cai na folha A4. Com
 /// CDML_CAPTURAS, guarda o pop-out e a folha (dados fictícios da prévia).
 /// </summary>
 public sealed class DocumentoSemAtendimentoTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
@@ -26,16 +27,21 @@ public sealed class DocumentoSemAtendimentoTests(AmbienteDosRobos ambiente) : Ro
                 var nome = await p.Locator("[data-pacientes-do-dia] [data-paciente]").First.GetAttributeAsync("data-paciente")
                     ?? throw new InvalidOperationException("a prévia tem pacientes da Dra. Lívia hoje");
 
-                s.Passo("Novo documento");
+                s.Passo("Novo documento: o fluxo guiado com a folha ao vivo (Documentos profissionais, 26/11/2026)");
                 await p.Locator("[data-acao=novo-documento]").First.ClickAsync();
-                var janela = Ajuda.Janela(p, "Novo documento");
+                var janela = p.Locator("[data-fluxo=novo-documento]");
                 await Expect(janela).ToBeVisibleAsync();
+                var proximo = janela.Locator("[data-acao=fluxo-principal]");
                 s.Passo($"paciente \"{nome}\" pela busca");
                 await janela.Locator("#ep-busca").FillAsync(nome);
                 await janela.GetByRole(AriaRole.Option).Filter(new() { HasText = nome }).First.ClickAsync();   // os achados são opções de uma lista (D046)
+                await Expect(janela.Locator("[data-fluxo-onde]")).ToContainTextAsync(nome);
+                await proximo.ClickAsync();
                 s.Passo("Atestado");
-                await janela.Locator("[data-tipo-novo=atestado]").ClickAsync();
+                await janela.Locator("[data-fluxo-pilulas=nd-tipo] [data-valor=atestado]").ClickAsync();
+                await proximo.ClickAsync();
                 await Expect(janela.Locator("#nd-dias")).ToHaveValueAsync("1");
+                await Expect(janela.Locator("[data-folha-ao-lado] [data-documento=atestado]")).ToBeVisibleAsync();
                 await s.EsperarAsync();
                 await CapturarAsync(p, $"novo-documento-{largura}");
 
@@ -43,14 +49,21 @@ public sealed class DocumentoSemAtendimentoTests(AmbienteDosRobos ambiente) : Ro
                 cortado.AddRange(await TelaCortada.CortadoPelaJanelaAsync(p));
                 Assert.True(cortado.Count == 0, $"Em {largura}, o Novo documento sai espremido ou cortado: {string.Join(" · ", cortado)}");
 
-                s.Passo("Emitir atestado: o terceiro clique, sem pergunta extra");
-                await janela.Locator("[data-acao=emitir-novo]").ClickAsync();
+                s.Passo("Prévia: a mesma folha da impressão");
+                await proximo.ClickAsync();
+                await Expect(janela.Locator("[data-fluxo-onde]")).ToContainTextAsync("Prévia");
+                await Expect(janela.Locator("[data-folha-viva] [data-documento=atestado]")).ToBeVisibleAsync();
+                await p.EvaluateAsync("() => { window.print = () => { window.__imprimiu = true; }; }"); // o diálogo de impressão não abre no robô
+
+                s.Passo("Emitir e imprimir");
+                await proximo.ClickAsync();
                 await p.WaitForURLAsync("**/consultorio/imprimir/documento/**");
                 await Expect(p.Locator("[data-documento=atestado]")).ToBeVisibleAsync();
                 await Expect(p.Locator("[data-documento=atestado] [data-paciente]")).ToHaveTextAsync(nome);
+                await Expect(p.Locator("[data-acao=emitir-outro]")).ToBeVisibleAsync();
                 // A cópia de saída do pop-out (camada de movimento) some em até 160 ms; nada do "Novo documento" fica sobre a folha (D063).
                 await Expect(p.Locator("[data-fantasma]")).ToHaveCountAsync(0);
-                await Expect(p.Locator("[data-novo-documento]")).ToHaveCountAsync(0);
+                await Expect(p.Locator("[data-fluxo=novo-documento]")).ToHaveCountAsync(0);
                 await CapturarAsync(p, $"folha-sem-atendimento-{largura}");
             }, largura, altura, toque: largura < 1024);
         }

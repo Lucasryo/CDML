@@ -281,5 +281,5 @@ public sealed class ConsultasDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual u
 
     internal static DocumentoNaCentral NaTela(DocumentoNaCentralDeDocumentos d, string paciente, Func<string?, string?>? autor = null) =>
         new(d.Id, d.Tipo, d.Titulo, d.Numero, d.Codigo, d.PacienteId, paciente, autor?.Invoke(d.ProfissionalNome) ?? d.ProfissionalNome, d.EmitidoEm, d.Situacao, d.CanceladoEm, d.CanceladoPorNome,
-            d.MotivoDoCancelamento, d.SegundasVias, d.OrigemId, d.AtendimentoId);
+            d.MotivoDoCancelamento, d.SegundasVias, d.OrigemId, d.AtendimentoId, d.EmitidoEmNome, d.EmitidoPorNome, d.AssinanteId);
 }

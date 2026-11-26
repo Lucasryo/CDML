@@ -151,6 +151,9 @@ public interface IServicoDosDocumentos
     /// <summary>O mesmo documento sem atendimento (Documentos › Novo documento; dono, 20/11/2026): assina o profissional ligado ao usuário.</summary>
     Task<Resultado<DocumentoClinicoNaTela>> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, CancellationToken ct = default);
 
+    /// <summary>Com quem assina escolhido (documentos profissionais, dono 26/11/2026): outro profissional pede EmitirEmNome; controle especial, nunca.</summary>
+    Task<Resultado<DocumentoClinicoNaTela>> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, Guid? assinanteId, CancellationToken ct = default);
+
     /// <summary>Grava a ficha estruturada (anamnese ou evolução) pelo modelo escolhido. Só enquanto o atendimento está aberto.</summary>
     Task<Resultado<Guid>> PreencherFichaAsync(Guid atendimentoId, Guid modeloId, IReadOnlyDictionary<string, string?> respostas, CancellationToken ct = default);
 

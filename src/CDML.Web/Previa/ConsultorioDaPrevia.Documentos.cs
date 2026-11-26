@@ -136,6 +136,32 @@ public sealed partial class ConsultorioDaPrevia
     private sealed class Docs(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio,
         RecepcaoDaPrevia recepcao, IServiceProvider sp) : IDocumentosNaTela
     {
+        /// <summary>Com quem assina escolhido (documentos profissionais): o Master em nome de um profissional; controle especial, nunca.</summary>
+        public async Task<DocumentoEmitido> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, Guid? assinanteId, CancellationToken ct = default)
+        {
+            if (Atende || assinanteId is null) return await EmitirSemAtendimentoAsync(pacienteId, documento, ct);
+            if (!usuario.Pode(PermissoesDoConsultorio.EmitirEmNome) || !usuario.Pode(PermissoesDoConsultorio.Atender))
+                return new DocumentoEmitido(ResultadoDaAcao.Recusado("Emitir em nome de um profissional é do Master (ou de quem ele autorizar)."), null);
+            if (documento.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial)
+                return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
+                    new Dictionary<string, string> { ["Tipo"] = RotulosDosDocumentos.ControleEspecialSoDoPrescritor }), null);
+            if (recepcao.AssinanteDaPrevia(sp, assinanteId.Value) is not { } assinante)
+                return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
+                    new Dictionary<string, string> { ["Assinante"] = "Escolha quem assina: um profissional ativo e com registro no conselho." }), null);
+            if (recepcao.NomeDoPaciente(sp, pacienteId) is not { } nome)
+                return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
+                    new Dictionary<string, string> { ["Paciente"] = "Escolha o paciente: busque pelo nome ou cadastre na hora." }), null);
+            var r = banco.AbrirSemAtendimento(pacienteId, nome, assinante, relogio.Hoje, emNome: true);
+            r.Idade = await recepcao.IdadeNaPreviaAsync(sp, pacienteId, ct);
+            var feito = await EmitirAsync(r.Id, documento, ct);
+            banco.FecharSemAtendimento(r, feito.Documento?.Id, relogio.Agora);
+            if (feito.Documento is not { } d) return feito;
+            var sem = d with { AtendimentoId = null };
+            banco.Documentos[d.Id] = new DocumentoGuardado(sem, pacienteId);
+            recepcao.RegistrarEmNomeNaPrevia(sp, RotulosDosDocumentos.ParaCentral(d.Tipo), d.Id, pacienteId, d.Titulo, assinanteId.Value, usuario.Nome);
+            return new DocumentoEmitido(feito.Resultado, sem);
+        }
+
         public async Task<DocumentoEmitido> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, CancellationToken ct = default)
         {
             if (!Atende) return new DocumentoEmitido(ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário emite documento."), null);
@@ -147,6 +173,7 @@ public sealed partial class ConsultorioDaPrevia
 
             var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
             var r = banco.AbrirSemAtendimento(pacienteId, nome, minha.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
+            r.Idade = await recepcao.IdadeNaPreviaAsync(sp, pacienteId, ct);
             var feito = await EmitirAsync(r.Id, documento, ct);
             banco.FecharSemAtendimento(r, feito.Documento?.Id, relogio.Agora);
             if (feito.Documento is not { } d) return feito;
@@ -199,19 +226,30 @@ public sealed partial class ConsultorioDaPrevia
 
         public async Task<DocumentoEmitido> EmitirAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct = default)
         {
-            if (!Atende || !banco.Atendimentos.TryGetValue(atendimentoId, out var r)) return new DocumentoEmitido(ResultadoDaAcao.Recusado("Atendimento não encontrado."), null);
+            if (!banco.Atendimentos.TryGetValue(atendimentoId, out var r) || (!Atende && !r.EmNome)) return new DocumentoEmitido(ResultadoDaAcao.Recusado("Atendimento não encontrado."), null);
             try
             {
                 var texto = documento.Texto;
                 var nome = documento.Titulo;
                 if (documento.ModeloId is { } mid && banco.Textos.TryGetValue(mid, out var modelo))
                 {
-                    texto = ModeloDeTexto.Preencher(string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto, r.Paciente, r.Profissional, r.Data);
+                    texto = string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto;
                     nome = string.IsNullOrWhiteSpace(nome) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento ? ModeloDeTexto.TituloDoTermo(modelo.Nome) : nome;
                 }
 
-                // Como o núcleo (B54): os marcadores se trocam em todo documento, também sem o modelo escolhido.
-                if (texto is not null && texto.Contains('{', StringComparison.Ordinal)) texto = ModeloDeTexto.Preencher(texto, r.Paciente, r.Profissional, r.Data);
+                // Como o núcleo (B54 e documentos profissionais, 26/11/2026): os marcadores se trocam em todo documento, com a ficha do
+                // paciente (o mesmo FichaNoDocumento.Valores + MarcadoresDoDocumento.Preencher da emissão de verdade); o que falta sai "[falta X]".
+                var profissionais = recepcao.DocumentosProfissionais(sp);
+                if (texto is not null && texto.Contains('{', StringComparison.Ordinal))
+                {
+                    var dadosDaFicha = await profissionais.FichaAsync(r.PacienteId, null, ct);
+                    var valores = dadosDaFicha?.Valores(r.Profissional, r.Data, documento.CidAutorizadoPeloPaciente ? documento.Cid : null)
+                        ?? new Dictionary<string, string?>(StringComparer.Ordinal) { [MarcadoresDoDocumento.Profissional] = r.Profissional };
+                    texto = MarcadoresDoDocumento.Preencher(texto, valores).Texto;
+                }
+
+                // O carimbo de quem assina, como a lista de assinantes mostra (conselho e especialidade do cadastro fictício).
+                var quem = (await profissionais.AssinantesAsync(r.PacienteId, ct)).Assinantes.FirstOrDefault(a => a.Nome == r.Profissional);
 
                 var (titulo, t, esp, cid, itens) = DocumentoClinico.Conferir(documento.Tipo, nome, texto, documento.Especialidade, documento.Cid,
                     documento.CidAutorizadoPeloPaciente, documento.Itens);
@@ -220,7 +258,7 @@ public sealed partial class ConsultorioDaPrevia
                 try { ficha = await pacientes.ObterAsync(r.PacienteId, ct); }
                 catch (UnauthorizedAccessException) { ficha = null; } // o profissional não tem Recepcao.Ver: o documento sai sem o CPF
                 var d = new DocumentoClinicoNaTela(id, r.Id, documento.Tipo, DocumentoClinico.Gerar(documento.Tipo, id, relogio.Agora), titulo, t, esp, cid, itens,
-                    r.Paciente, r.Idade, ficha?.Dados.Cpf, r.Profissional, "CRM 000000/RJ (fictício)", Clinica, r.Data, relogio.Agora);
+                    r.Paciente, r.Idade ?? IdadeDa(ficha, r.Data), ficha?.Dados.Cpf, r.Profissional, quem?.Conselho ?? "CRM 000000/RJ (fictício)", Clinica, r.Data, relogio.Agora);
                 banco.Documentos[id] = new DocumentoGuardado(d, r.PacienteId);
                 return new DocumentoEmitido(ResultadoDaAcao.Feito($"{RotulosDosDocumentos.Rotulo(d.Tipo)} pronto para imprimir", id), d);
             }
@@ -229,6 +267,10 @@ public sealed partial class ConsultorioDaPrevia
                 return new DocumentoEmitido(Recusa(e), null);
             }
         }
+
+        /// <summary>Sem atendimento, a idade vem do nascimento da ficha (como o núcleo, PacienteAsync), na data do documento.</summary>
+        private static int? IdadeDa(FichaDoPaciente? ficha, DateOnly data) =>
+            ficha?.Dados.DataDeNascimento is { } n && n <= data ? CDML.Dominio.Recepcao.Paciente.Idade(n, data) : null;
 
         public async Task<DocumentoClinicoNaTela?> DocumentoAsync(Guid documentoId, CancellationToken ct = default) =>
             await LeAsync(ct) && banco.Documentos.TryGetValue(documentoId, out var d) ? d.Dados : null;

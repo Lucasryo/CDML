@@ -38,19 +38,13 @@ else
 {
     <div class="declaracao-acoes">
         <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
-        <Botao Href="@Voltar">@RotuloDoVoltar</Botao>
+        @if (PacienteNaUrl is not null) {<Botao Icone="mais" OnClick="() => _outro = true" data-acao="emitir-outro">Emitir outro para o mesmo paciente</Botao>}
+        <Botao Tipo="texto" Href="@Voltar">@RotuloDoVoltar</Botao>
     </div>
-    <article class="declaracao documento-clinico" aria-label="@Titulo" data-documento="@Doc">
-        <TimbreDaFolha />
-        <header class="declaracao__cab documento-clinico__cab">
-            <h2 class="documento-clinico__titulo">@Titulo</h2>
-            <span class="t-12 suave num">@if (SegundaVia) {<strong class="folha-via">2ª via</strong>}@Formato.Data(a.Data)</span>
-        </header>
-        @if (SegundaVia) {<span class="so-leitor" data-segunda-via>2ª via</span>}
-        <dl class="dados">
-            <dt>Paciente</dt><dd data-paciente>@a.Paciente</dd>
-            @if (a.Idade is { } i && Doc != "declaracao") {<dt>Idade</dt><dd>@i anos</dd>}
-        </dl>
+    @if (PacienteNaUrl is { } paraQuem) {<CDML.Web.Telas.Consultorio.Documentos.FluxoDoDocumento Aberto="_outro" PacienteId="paraQuem" Paciente="@a.Paciente" OnFechar="() => _outro = false" />}
+    <CDML.Web.Telas.Consultorio.Documentos.FolhaDoDocumento Titulo="@Titulo" Linha="@Formato.Data(a.Data)" SegundaVia="SegundaVia" Paciente="@a.Paciente"
+                          Idade="@(a.Idade is { } i && Doc != "declaracao" ? $"{i} anos" : null)" Assinante="@Assinatura(a)" Registro="@Conselho(a)" Data="a.Data"
+                          Rodape="@(_clinica?.Rodape ?? string.Empty)" data-documento="@Doc">
         @switch (Doc)
         {
             case "receita":
@@ -61,11 +55,7 @@ else
                 break;
             case "atestado":
                 var t = a.Atestados.First(x => x.Id == Alvo);
-                <p class="declaracao__texto" data-texto>
-                    Atesto, para os devidos fins, que <strong>@t.Paciente</strong> esteve sob meus cuidados em <strong>@Formato.Data(t.Data)</strong>
-                    e necessita de <strong>@(t.Dias == 1 ? "1 (um) dia" : $"{t.Dias} dias")</strong> de afastamento de suas atividades a partir desta data.
-                    @if (t.Cid is not null) {<span> CID: <strong>@t.Cid</strong> (informado com a autorização do paciente).</span>}
-                </p>
+                <CDML.Web.Telas.Consultorio.Documentos.TextoDoAtestado Paciente="@t.Paciente" Data="t.Data" Dias="t.Dias" Cid="@t.Cid" />
                 @if (_responsavel is { } resp) {<p data-acompanhante>Acompanhado(a) de <strong>@resp.Nome</strong>@(resp.Parentesco is { } par ? $" ({par})" : null)@(resp.Documento is { } doc ? $", CPF {doc}" : null).</p>}
                 @if (t.Observacao is not null) {<p>@t.Observacao</p>}
                 @Numeracao(t.Codigo)
@@ -83,10 +73,7 @@ else
                 <p class="t-12 suave num">Nº @d.Codigo · este documento não informa o motivo do atendimento.</p>
                 break;
         }
-        <AssinaturaDaFolha Profissional="@Assinatura(a)" Registro="@Conselho(a)" Data="a.Data" />
-        @* v8: o rodapé de todo documento é a clínica da configuração (nome, endereço, telefone, CNPJ), só com o que existe. *@
-        @if (_clinica is { } clinica) {<footer class="declaracao__rodape" data-rodape>@clinica.Rodape</footer>}
-    </article>
+    </CDML.Web.Telas.Consultorio.Documentos.FolhaDoDocumento>
 }
 
 @code {
@@ -192,7 +179,8 @@ else
 
     private string Conselho(AtendimentoNaTela a) => Doc switch
     {
-        "atestado" => a.Atestados.First(x => x.Id == Alvo) is { } t ? string.Join(" · ", new[] { t.Conselho, t.Clinica }.Where(x => x is not null)) : string.Empty,
+        // O carimbo é de quem assina: nome e conselho. A clínica já está no timbre e no pé (Documentos profissionais, 26/11/2026).
+        "atestado" => a.Atestados.First(x => x.Id == Alvo).Conselho ?? string.Empty,
         "declaracao" => _declaracao!.Clinica,
         "receita" => ComCarimbo(a.Prescricoes.First(x => x.Id == Alvo).Conselho),
         _ => ComCarimbo(ExamesDaFolha(a).Select(e => e.Conselho).FirstOrDefault(c => c is not null)),
@@ -235,6 +223,21 @@ else
             <p class="t-12 suave num" data-codigo>Nº @string.Join(" · ", central.Select(d => d.Numero)) · código de conferência <span data-conferencia>@string.Join(" · ", central.Select(d => d.Codigo))</span></p>
         }
     };
+
+    /// <summary>Recém-emitido pelo fluxo (Novo documento): a impressão abre sozinha.</summary>
+    [SupplyParameterFromQuery(Name = "imprimir")] public int? ImprimirNaUrl { get; set; }
+
+    /// <summary>O paciente do documento recém-emitido: "Emitir outro para o mesmo paciente".</summary>
+    [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacienteNaUrl { get; set; }
+
+    private bool _outro, _imprimiu;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_imprimiu || ImprimirNaUrl != 1 || _carregando || _a is null) return;
+        _imprimiu = true;
+        await ImprimirAsync();
+    }
 
     private async Task ImprimirAsync()
     {

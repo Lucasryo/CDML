@@ -4,7 +4,7 @@
    "Lido" = aberto NESTA sessão do navegador (guardado só aqui, em memória; não vai ao banco): recarregar a página ou
    entrar de novo traz o aviso de volta se a pendência continuar. Se a quantidade do aviso mudar, ele volta a ser novo.
    Relê a cada troca de tela. Mora na barra do setor, à direita; o painel cai do sino. Os lidos ficam em LidosDaCentral (por circuito), para nada voltar a parecer novo. Movimento (data-mov="central"): o painel cai do sino em 200 ms, os avisos entram com
-   40 ms entre eles, o aberto desliza e fecha a linha; fecha em 160 ms com Esc, clique fora ou o próprio sino. *@
+   40 ms entre eles, fecha em 160 ms com Esc, clique fora, o próprio sino ou ao abrir um aviso (que leva à tela e sai da lista). *@
 @implements IDisposable
 @inject NavigationManager Nav
 @inject IServiceProvider Servicos
@@ -109,15 +109,14 @@
         if (_leitura is null || _falhou) await LerAsync();
     }
 
-    /// <summary>A pessoa abriu o aviso: o link leva à tela e o aviso sai da lista (lido nesta sessão). O foco, que estava no
-    /// link que saiu, fica no painel: Esc continua fechando e devolvendo o foco ao sino.</summary>
-    private async Task Abrir(AvisoDaCentral a)
+    /// <summary>
+    /// A pessoa abriu o aviso: o link leva à tela que resolve, o aviso sai da lista (lido nesta sessão) e o painel FECHA (Chefe,
+    /// 26/11/2026: o painel aberto ficava por cima da tela nova). O foco vai com a navegação para a tela nova.
+    /// </summary>
+    private void Abrir(AvisoDaCentral a)
     {
         _lidos.Marcar(Lido(a));
-        try { await _painel.FocusAsync(); }
-        catch (JSDisconnectedException) { }
-        catch (JSException) { }
-        catch (InvalidOperationException) { }
+        _aberto = false;
     }
 
     private async Task FecharAsync(bool devolverFoco)

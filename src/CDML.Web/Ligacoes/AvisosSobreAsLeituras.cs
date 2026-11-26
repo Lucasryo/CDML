@@ -34,7 +34,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? pedidos = null,
     CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes? pacotes = null,
     IPrimeiraConfiguracao? primeiraConfiguracao = null,
-    IFilaNaTela? fila = null) : IAvisosDaCentral
+    IFilaNaTela? fila = null,
+    CDML.Aplicacao.Consultorio.IDocumentosProfissionais? documentosPro = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -176,6 +177,22 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "os pedidos do portal"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // Os documentos que o Master emitiu em nome deste profissional (documentos profissionais, dono 26/11/2026): ele confere e,
+        // se não reconhecer, cancela com motivo. Só chega ao profissional ligado (a leitura devolve vazio para os outros).
+        if (documentosPro is not null && usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender))
+        {
+            try
+            {
+                var n = (await documentosPro.EmitidosEmMeuNomeAsync(true, ct)).Count;
+                if (n > 0)
+                    itens.Add(new AvisoDaCentral("consultorio:documentos-em-meu-nome", "atencao", "Documentos emitidos em seu nome",
+                        n == 1 ? "1 para conferir" : $"{n} para conferir", "consultorio/documentos?emitidos-em-meu-nome=1", n));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "os documentos emitidos em nome do profissional"); incompleto = true; }
 #pragma warning restore CA1031
         }
 

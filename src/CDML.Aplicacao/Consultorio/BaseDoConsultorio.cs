@@ -92,6 +92,96 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
         return OrigemDoDocumento.SemAtendimento(pacienteId, eu.Id);
     }
 
+    /// <summary>
+    /// Documento sem atendimento com quem assina escolhido (documentos profissionais, dono 26/11/2026). Sem
+    /// <paramref name="assinanteId"/>, ou com o próprio profissional, é o de sempre. Com outro profissional: só quem tem
+    /// <see cref="PermissoesDoConsultorio.EmitirEmNome"/> (o Master de partida; o Gerente não), para um profissional ativo e com
+    /// conselho. Daí em diante o ato sai com o nome, o conselho e o carimbo do ASSINANTE; quem emitiu fica na central e na trilha.
+    /// </summary>
+    protected async Task<OrigemDoDocumento> SemAtendimentoAsync(Guid pacienteId, Guid? assinanteId, CancellationToken ct)
+    {
+        if (assinanteId is not { } escolhido || escolhido == Guid.Empty)
+        {
+            return await SemAtendimentoAsync(pacienteId, ct).ConfigureAwait(false);
+        }
+
+        var eu = await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false);
+        if (eu?.Id == escolhido)
+        {
+            return await SemAtendimentoAsync(pacienteId, ct).ConfigureAwait(false);
+        }
+
+        if (!Usuario.Pode(PermissoesDoConsultorio.EmitirEmNome))
+        {
+            throw new SemPermissaoException(eu is null
+                ? "Emitir em nome de um profissional é do Master (ou de quem ele autorizar)."
+                : "Você emite só em seu nome: o documento sai com o seu carimbo.");
+        }
+
+        var assinante = await Dados.PrimeiroAsync(Dados.Ler<Dominio.Faturamento.ProfissionalDaClinica>()
+                .Where(p => p.Id == escolhido && p.Ativo && p.Conselho != "" && p.NumeroNoConselho != "").Select(p => new { p.Id, p.Nome }), ct)
+            .ConfigureAwait(false)
+            ?? throw new Dominio.Financeiro.RegraVioladaException("Escolha quem assina: um profissional ativo e com registro no conselho.", "assinante");
+        if (!await Dados.ExisteAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId && c.Tipo == TipoDeContraparte.Paciente), ct).ConfigureAwait(false))
+        {
+            throw new Dominio.Financeiro.RegraVioladaException("Escolha o paciente: busque pelo nome ou cadastre na hora.", "paciente");
+        }
+
+        _nomeDoProfissional = assinante.Nome;
+        _emNomeDe = (assinante.Id, assinante.Nome);
+        return OrigemDoDocumento.SemAtendimento(pacienteId, assinante.Id);
+    }
+
+    private (Guid Id, string Nome)? _emNomeDe;
+
+    /// <summary>Verdadeiro depois de <see cref="SemAtendimentoAsync(Guid, Guid?, CancellationToken)"/> com outro assinante.</summary>
+    protected bool EmNome => _emNomeDe is not null;
+
+    /// <summary>
+    /// Registra o documento na central (número, código, conteúdo congelado) com quem ASSINA. Emitido em nome: quem emitiu é o login
+    /// real (o Master), e a trilha ganha "documento.emitido-em-nome". Quem chama salva.
+    /// </summary>
+    protected async Task<DocumentoNaCentralDeDocumentos> RegistrarNaCentralAsync(TipoNaCentral tipo, Guid origemId, OrigemDoDocumento o, string titulo,
+        string conteudo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(o);
+        var registro = await CentralDeDocumentos.RegistrarSemSalvarAsync(Dados, tipo, origemId, o.AtendimentoId, o.PacienteId, titulo, conteudo,
+            AutorClinico.Nome, AutorClinico, Agora, ct).ConfigureAwait(false);
+        if (_emNomeDe is { } assinante && assinante.Id == o.ProfissionalId)
+        {
+            registro.Assinar(assinante.Id, Autor);
+            Auditar("documento.emitido-em-nome", nameof(DocumentoNaCentralDeDocumentos), registro.Id,
+                $"Documento emitido em nome de {assinante.Nome}: {RotulosDosDocumentos.Rotulo(registro.Tipo)} nº {registro.Numero} (código {registro.Codigo}), "
+                + $"emitido por {Autor.Nome}");
+        }
+        else
+        {
+            registro.Assinar(o.ProfissionalId, null);
+        }
+
+        return registro;
+    }
+
+    /// <summary>
+    /// Os marcadores ({nome}, {idade}, {cpf}, {endereço}, {convênio}, {cid}, {dias}, {exames}, {profissional}...) trocados pelo SERVIÇO
+    /// antes de gravar, em todo tipo de documento (Chefe, 26/11/2026): a folha nunca depende da tela. Um lugar só: a regra é
+    /// <see cref="MarcadoresDoDocumento"/> sobre <see cref="FichaDoDocumento"/>. Texto sem "{" volta igual.
+    /// </summary>
+    protected async Task<string?> PreencherMarcadoresAsync(string? texto, OrigemDoDocumento o, DateOnly data, string? cidAutorizado, int? dias,
+        IEnumerable<string>? exames, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(o);
+        if (texto is null || !texto.Contains('{', StringComparison.Ordinal))
+        {
+            return texto;
+        }
+
+        var ficha = await FichaDoDocumento.LerAsync(Dados, o.PacienteId, o.AtendimentoId, Hoje, ct).ConfigureAwait(false);
+        var valores = ficha?.Valores(AutorClinico.Nome, data, cidAutorizado, dias, exames)
+            ?? new Dictionary<string, string?>(StringComparer.Ordinal) { [MarcadoresDoDocumento.Profissional] = AutorClinico.Nome };
+        return MarcadoresDoDocumento.Preencher(texto, valores).Texto;
+    }
+
     /// <summary>A trilha do documento: no atendimento, quando há; sem atendimento, no paciente.</summary>
     protected void AuditarDocumento(string acao, OrigemDoDocumento origem, string resumo, string? motivo = null)
     {

@@ -102,23 +102,32 @@ public sealed class ConsultorioSobreOMotor(IServicoDoConsultorio servico, IConsu
         return Acao(r, "Exame pedido: a recepção encaminha", r.Sucesso ? r.Valor : null);
     }
 
-    public async Task<ResultadoDaAcao> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default)
+    public Task<ResultadoDaAcao> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default) =>
+        PrescreverSemAtendimentoAsync(pacienteId, itens, orientacoes, confirmouAlergia, null, ct);
+
+    public async Task<ResultadoDaAcao> PrescreverSemAtendimentoAsync(Guid pacienteId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia, Guid? assinanteId, CancellationToken ct = default)
     {
-        var r = await servico.PrescreverSemAtendimentoAsync(pacienteId, itens, orientacoes, confirmouAlergia, ct);
+        var r = await servico.PrescreverSemAtendimentoAsync(pacienteId, itens, orientacoes, confirmouAlergia, assinanteId, ct);
         return Acao(r, "Receita pronta para imprimir", r.Sucesso ? r.Valor : null);
     }
 
-    public async Task<AtestadoEmitido> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, CancellationToken ct = default)
+    public Task<AtestadoEmitido> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, CancellationToken ct = default) =>
+        EmitirAtestadoSemAtendimentoAsync(pacienteId, atestado, null, ct);
+
+    public async Task<AtestadoEmitido> EmitirAtestadoSemAtendimentoAsync(Guid pacienteId, AtestadoInformado atestado, Guid? assinanteId, CancellationToken ct = default)
     {
-        var r = await servico.EmitirAtestadoSemAtendimentoAsync(pacienteId, atestado, ct);
+        var r = await servico.EmitirAtestadoSemAtendimentoAsync(pacienteId, atestado, assinanteId, ct);
         return r.Sucesso && r.Valor is { } a
             ? new AtestadoEmitido(ResultadoDaAcao.Feito("Atestado pronto para imprimir", a.Id), a)
             : new AtestadoEmitido(Acao(r, string.Empty), null);
     }
 
-    public async Task<ResultadoDaAcao> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, CancellationToken ct = default)
+    public Task<ResultadoDaAcao> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, CancellationToken ct = default) =>
+        PedirExameSemAtendimentoAsync(pacienteId, pedido, null, ct);
+
+    public async Task<ResultadoDaAcao> PedirExameSemAtendimentoAsync(Guid pacienteId, PedidoDeExameInformado pedido, Guid? assinanteId, CancellationToken ct = default)
     {
-        var r = await servico.PedirExameSemAtendimentoAsync(pacienteId, pedido, ct);
+        var r = await servico.PedirExameSemAtendimentoAsync(pacienteId, pedido, assinanteId, ct);
         return Acao(r, "Pedido de exame pronto para imprimir", r.Sucesso ? r.Valor : null);
     }
 

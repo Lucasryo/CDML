@@ -61,8 +61,16 @@ própria. Com 5 ou mais peças no pé, o "Mais ações" do sistema recolhe as se
 |---|---|---|---|---|
 | Termine a configuração | Cartão do Início (`TermineAConfiguracao`) e anel no pé do trilho (`AnelDaConfiguracao`) | O próximo passo do roteiro (`PassosDaPrimeiraConfiguracao.ProximoDoGuia`); Próximo abre a tela do passo; Pular só adia | Some quando a clínica está pronta | `TermineAConfiguracaoTests` · `FluxosDaOnda1Tests` |
 | Chegada + receber + recibo | "Chegou" da linha na Recepção do dia | 1 conferir os dados (a mesma conferência do detalhe) → 2 receber (só o particular a receber; o recebimento embutido do balcão) → pronto | O que foi feito, "Imprimir o recibo", o próximo a chegar, "Próximo paciente" | `FluxoDaChegadaTests` · `FluxosDaOnda1Tests` |
+| Novo documento (Documentos profissionais, 26/11/2026) | "Novo documento" em Documentos, na ficha do paciente e no atendimento; "Emitir outro" na folha; "Duplicar" na central | 1 paciente (a ficha conferida, o que falta) → 2 tipo e modelo → 3 texto (campos da ficha para inserir, ditado) → 4 quem assina (só quem emite em nome) → 5 prévia (a folha A4 da impressão, "Página inteira" e "Tamanho real") | "Emitir e imprimir": a folha abre com a impressão aberta (`?imprimir=1`) e "Emitir outro para o mesmo paciente" | `DocumentosDoConsultorioTelaTests` · `DocumentoSemAtendimentoTests` |
 
 - Clicar na linha continua abrindo o detalhe do paciente com tudo (chamar, iniciar, declaração, remarcar, cancelar). O fluxo
   é a porta da frente, e nenhuma função saiu.
 - "Desfazer a chegada (até 5 min)": a regra é do motor (`Agendamento.DesfazerChegada`: com horário, sem chamada, no prazo). O recebimento não volta junto; o aviso diz "para devolver, Estornar no Caixa".
 - Quem não paga na chegada (convênio, pacote, sem preço para a recepção) faz 2 passos: conferir → pronto.
+
+### A folha ao vivo (Novo documento)
+
+O lado do fluxo é a **mesma** folha da impressão (`FolhaDoDocumento`), reduzida: `[data-folha-viva]` recebe a escala pela largura
+da coluna (`cdml.js`) e diz quantas páginas dá (`[data-folha-paginas]`). Com `data-folha-zoom="pagina"`, a página inteira cabe na
+altura; com `"real"`, tamanho de verdade. O dado que falta na ficha sai escrito no lugar ("falta CPF na ficha",
+`[data-campo-faltando]`), em atenção na tela e como texto comum no papel. A prévia não mostra nada que a folha emitida não traga.
