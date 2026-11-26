@@ -25,34 +25,40 @@ public class RecepcaoTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Recepcao_do_dia_tem_os_numeros_as_abas_e_a_fila_com_a_barra_de_passos_e_nenhum_valor()
+    public void Recepcao_do_dia_e_uma_lista_so_com_receber_chegou_e_faltou_e_nenhum_valor_de_convenio()
     {
         var t = Abrir<RecepcaoDoDia>(x => x.FindAll("tr[data-linha]").Count > 0);
         t.Find("h1").TextContent.Should().Be("Recepção");
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle("toda tela tem o ? que diz para que ela serve");
-        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Agendados hoje", "Chegaram", "Aguardando", "Faltas");
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-a-chegar", "aba-na-clinica", "aba-a-receber", "aba-atendidos", "aba-faltas", "aba-todos", "aba-linha", "aba-profissionais", "aba-retornos");
-        t.Find("[data-numeros-da-recepcao] .grade").ClassList.Should().Contain("grade--compacta", "os números numa linha só: a fila fica com a altura");
+        // Dono, 26/11/2026: "SOMENTE dos botões Receber, Chegou e Faltou e tudo num único lugar".
+        t.FindAll("[data-numeros-da-recepcao] [data-numero]").Select(n => n.GetAttribute("data-numero")).Should().Equal("agendados", "chegaram", "faltas", "a-receber");
+        t.FindAll(".segmentado--abas, [role=tablist]").Should().BeEmpty("uma lista só, sem abas");
+        t.FindAll("[data-faixa-profissional], [data-cobrar-no-dia], [data-alertas-da-mesa]").Should().BeEmpty("sem faixas antes da lista: a mesa mora na Mesa do dia, e o sino avisa");
         t.FindAll(".pagina__cab [data-dia]").Should().ContainSingle("o dia fica ao lado do título");
-        t.FindAll(".lista--fixa").Should().ContainSingle("a fila é lista de layout fixo: pagina em 10 e a janela não rola");
-        t.FindAll("tr[data-linha] [data-passos]").Should().NotBeEmpty("a fila com etapas é lista com a barra de passos (sem kanban)");
+        t.FindAll(".lista--fixa").Should().ContainSingle("a lista rola por dentro: os números e a busca ficam à vista");
+        t.FindAll("[data-paginacao] button, .paginacao button").Should().BeEmpty("o dia inteiro numa página só");
+        var linhas = t.FindAll("tr[data-linha]");
+        linhas.Should().OnlyContain(l => l.QuerySelectorAll("[data-slot]").Length == 3, "em cada linha os três lugares: Pagamento, Chegada, Falta");
+        t.FindAll("tr[data-linha] [data-acao-rapida]").Select(b => b.GetAttribute("data-acao-rapida")).Distinct()
+            .Should().BeSubsetOf(["receber", "receber-extra", "chegada", "falta"], "só Receber, Chegou e Faltou na linha");
+        t.FindAll(".botao--principal").Should().OnlyContain(b => b.Closest("[data-slot]") != null, "o destaque é o próximo passo de cada paciente, na linha");
+        t.FindAll("tr[data-agora]").Count.Should().BeLessThanOrEqualTo(1, "a marca Agora é uma só");
+        t.FindAll("tr[data-concluida]").Should().OnlyContain(l => l.QuerySelector("[data-acao-rapida=chegada]") == null, "quem já terminou não tem o que fazer na linha");
         SoParticularMostraValor(t);
-        t.FindAll(".botao--principal").Should().BeEmpty("sem paciente escolhido não há ação principal");
     }
 
     [Fact]
     public void Particular_mostra_se_pagou_tem_a_aba_a_receber_e_o_convenio_fica_atras_de_um_clique()
     {
         var t = Abrir<RecepcaoDoDia>(x => x.FindAll("tr[data-linha]").Count > 0);
-        NaFila(t, () => t.FindAll(".segmentado--abas [role=tab]").First(a => a.TextContent.StartsWith("Todos", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("tr[data-linha] [data-pagamento]").Count > 0);
         var selos = t.FindAll("tr[data-linha] [data-pagamento]").Select(c => c.GetAttribute("data-pagamento")).ToList();
         selos.Should().Contain(x => x.StartsWith("A receber", StringComparison.Ordinal), "particular sem recebimento no balcão");
         SoParticularMostraValor(t);
 
         // Um particular marcado: a chegada não abre o convênio; ele fica atrás de "É por convênio?".
-        var particular = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Particular", StringComparison.Ordinal) && l.QuerySelector("[data-pagamento]")!.GetAttribute("data-pagamento")!.StartsWith("A receber", StringComparison.Ordinal)
-            && l.TextContent.Contains("Agendado", StringComparison.Ordinal) | l.TextContent.Contains("Confirmado", StringComparison.Ordinal));
+        var particular = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Particular", StringComparison.Ordinal) && l.QuerySelector("[data-pagamento]")?.GetAttribute("data-pagamento")?.StartsWith("A receber", StringComparison.Ordinal) == true
+            && l.QuerySelector("[data-acao-rapida=chegada]") is not null);
         NaFila(t, () => particular.Click());
         Esperar(t, () => t.FindAll("[data-chegada]").Count == 1);
         t.FindAll("#ch-convenio").Should().BeEmpty("particular é o caminho principal");
@@ -69,10 +75,8 @@ public class RecepcaoTelaTests : ContextoDasTelas
         // Pacotes (dono, 25/11/2026): quem chega sem pacote pode comprar ali mesmo, quando algum pacote do catálogo cobre o
         // atendimento (consulta, na prévia; o exame não tem pacote e não mostra o botão). A venda abre NO LUGAR do check-in
         // (um pop-out por vez) e, ao cancelar, o check-in volta.
-        NaFila(t, () => t.FindAll(".segmentado--abas [role=tab]").First(a => a.TextContent.StartsWith("A chegar", StringComparison.Ordinal)).Click());
-        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
         var consulta = t.FindAll("tr[data-linha]").FirstOrDefault(l => l.TextContent.Contains("Particular", StringComparison.Ordinal) && l.TextContent.Contains("Consulta", StringComparison.Ordinal)
-            && l.QuerySelector("[data-acao-rapida=receber]") is not null);
+            && l.QuerySelector("[data-acao-rapida=receber]") is not null && l.QuerySelector("[data-acao-rapida=chegada]") is not null);   // ainda a chegar
         consulta.Should().NotBeNull("a prévia tem consulta particular a chegar e a receber");
         NaFila(t, () => consulta!.Click());
         Esperar(t, () => t.FindAll("[data-acao=vender-pacote-na-chegada]").Count == 1);
@@ -98,7 +102,6 @@ public class RecepcaoTelaTests : ContextoDasTelas
         var notificacoes = Services.GetRequiredService<Notificacoes>();
         Esperar(t, () => notificacoes.Itens.Any(n => n.Texto.StartsWith("Chegada registrada", StringComparison.Ordinal)));
 
-        NaFila(t, () => t.FindAll(".segmentado--abas [role=tab]").First(a => a.TextContent.StartsWith("Na clínica", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("tr[data-linha]").Any(l => l.TextContent.Contains("José Roberto Alves", StringComparison.Ordinal)));
         NaFila(t, () => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("José Roberto Alves", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-acao=atendido]").Count == 1);

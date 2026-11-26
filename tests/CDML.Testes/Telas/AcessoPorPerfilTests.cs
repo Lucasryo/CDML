@@ -40,7 +40,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private static readonly string[] Financeiro = ["Contas a receber", "Contas a pagar", "Contas recorrentes", "Conciliação", "Previsão de caixa", "Fluxo e resultado", "Repasses", "Estoque", "Notas fiscais", "Fechamento do mês", "DMED"];
 
     /// <summary>A Recepção com o Particular dentro (dono, 25/11/2026): o Caixa único e os Pacotes; a Régua de cobrança só para quem cobra.</summary>
-    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, Caixa, Pedidos do portal, Orçamentos, Pacotes, Recados e pendências, Pacientes para voltar, Conversas, Rodada do dia, Salas e painel";
+    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, Caixa, Pedidos do portal, Orçamentos, Pacotes, Recados e pendências, Pacientes para voltar, Conversas, Rodada do dia, Salas e painel, Mesa do dia";
     private const string RecepcaoComCobranca = Recepcao + ", Régua de cobrança";
     private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Procedimentos, Documentos, Conferir documento";
 
@@ -165,7 +165,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Caixa", "Pedidos do portal", "Orçamentos", "Pacotes", "Recados e pendências", "Pacientes para voltar", "Conversas", "Rodada do dia", "Salas e painel", "Conferir documento", "Relatórios", "Treinamento");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Caixa", "Pedidos do portal", "Orçamentos", "Pacotes", "Recados e pendências", "Pacientes para voltar", "Conversas", "Rodada do dia", "Salas e painel", "Mesa do dia", "Conferir documento", "Relatórios", "Treinamento");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 

@@ -128,3 +128,75 @@
   .pagina__cab:has([data-acao=encaixe]) [data-acoes-da-pagina] .botao { flex: 1 1 0; min-height: var(--controle-48); justify-content: center; }
   .app__conteudo:has([data-acao=encaixe]) { padding-bottom: calc(var(--altura-barra-de-baixo) + var(--controle-48) + var(--esp-32)); }
 }
+
+/* ── A Recepção do dia simples (dono, 26/11/2026): uma lista, três lugares (Pagamento · Chegada · Falta) ──────────────────
+   O botão até a ação ser feita; depois, o estado com o visto ("Chegou 09:12", "Pago · PIX", "Faltou"). Quem terminou ocupa
+   uma linha só, suave; a marca "Agora" é um fio lagoa em cima da primeira linha a partir da hora (fio na largura toda, não
+   faixa lateral). No celular, cada paciente é um cartão com os três lugares embaixo, em 48. */
+.recepcao-resumo { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--esp-8) var(--esp-24); }
+.recepcao-resumo__numeros { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--esp-8) var(--esp-24); margin: 0; font: var(--tipo-corpo); color: var(--cor-texto-suave); }
+.recepcao-resumo__numeros strong { margin-right: var(--esp-4); font: var(--peso-forte) var(--texto-20)/var(--linha-24) var(--fonte-titulo); color: var(--cor-texto); }
+.recepcao-resumo__numeros strong.cor-erro { color: var(--cor-erro-texto); }
+.recepcao-paciente { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--esp-4) var(--esp-8); }
+.recepcao-paciente__apoio { display: block; }
+/* Largura fixa por coluna: o paciente fica com o resto (o layout automático dava a sobra ao Pagamento). */
+.recepcao-lista .tabela { table-layout: fixed; }
+.recepcao-lista thead th:first-child { width: var(--larg-96); }
+.recepcao-lista thead th.col-profissional { width: var(--larg-200); }
+.recepcao-lista thead th.slot-recepcao { width: var(--larg-128); }
+.recepcao-lista thead th.slot-recepcao:nth-last-child(2) { width: var(--larg-160); }
+.recepcao-lista .slot-recepcao { white-space: nowrap; }
+.recepcao-lista td.col-profissional, .recepcao-lista td.col-folga { overflow-wrap: break-word; }
+@media (max-width: 1279px) {
+  .recepcao-lista thead th:first-child { width: var(--larg-64); }
+  .recepcao-lista thead th.col-profissional { width: var(--larg-160); }
+  .recepcao-lista thead th.slot-recepcao { width: var(--larg-96); }
+  .recepcao-lista thead th.slot-recepcao:nth-last-child(2) { width: var(--larg-128); }
+  .recepcao-lista td.slot-recepcao { padding-left: var(--esp-4); padding-right: var(--esp-4); }
+}
+.feito-na-linha { display: inline-flex; align-items: center; gap: var(--esp-8); font: var(--tipo-corpo); font-weight: var(--peso-medio); }
+.feito-na-linha .icone { flex: none; }
+.feito-na-linha--sucesso { color: var(--cor-sucesso-texto); }
+.feito-na-linha--erro { color: var(--cor-erro-texto); }
+.feito-na-linha--atencao { color: var(--cor-atencao-texto); }
+.feito-na-linha--neutro { color: var(--cor-texto-suave); }
+.feito-na-linha__apoio { display: block; }
+.recepcao-lista tr[data-concluida] > td { padding-top: var(--esp-4); padding-bottom: var(--esp-4); color: var(--cor-texto-suave); }
+.recepcao-lista tr[data-concluida] .recepcao-paciente__apoio, .recepcao-lista tr[data-concluida] .feito-na-linha__apoio { display: none; }
+.recepcao-lista tr[data-concluida] [data-paciente] { font-weight: var(--peso-medio); color: var(--cor-texto-suave); }
+.recepcao-lista tr[data-agora] > td { border-top: var(--traco-2) solid var(--cor-acao); }
+.marca-agora { display: block; font: var(--tipo-rotulo); font-weight: var(--peso-forte); color: var(--cor-acao-texto); }
+
+@media (max-width: 767px) {
+  .recepcao-lista .tabela thead { display: none; }
+  .recepcao-lista .tabela, .recepcao-lista .tabela tbody { display: block; }
+  .recepcao-lista .tabela tbody tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--esp-4) var(--esp-8); padding: var(--esp-16);
+    border-bottom: var(--traco-1) solid var(--cor-borda); }
+  .recepcao-lista .tabela tbody td { display: block; min-width: 0; padding: 0; border: 0; height: auto; }
+  .recepcao-lista tr > td.col-hora { grid-column: 1 / 2; grid-row: 1 / 3; text-align: left; }
+  .recepcao-lista tr > td.col-folga { grid-column: 2 / 7; }
+  .recepcao-lista tr > td.col-profissional { grid-column: 2 / 7; }
+  .recepcao-lista tr > td.slot-recepcao { width: auto; white-space: normal; display: flex; align-items: center; justify-content: center; text-align: center; }
+  .recepcao-lista tr > td[data-slot="pagamento"] { grid-column: 1 / 3; }
+  .recepcao-lista tr > td[data-slot="chegada"] { grid-column: 3 / 5; }
+  .recepcao-lista tr > td[data-slot="falta"] { grid-column: 5 / 7; }
+  .recepcao-lista tr > td.slot-recepcao .botao { width: 100%; min-height: var(--controle-48); justify-content: center; }
+  .recepcao-lista .feito-na-linha { font-size: var(--texto-12); line-height: var(--linha-16); white-space: nowrap; }
+  .recepcao-lista .feito-na-linha__apoio { display: none; }
+  /* Quem terminou: uma linha, o nome e o estado; os lugares vazios somem. */
+  .recepcao-lista tr[data-concluida] { padding-top: var(--esp-8); padding-bottom: var(--esp-8); }
+  .recepcao-lista tr[data-concluida] > td.col-hora { grid-row: 1; }
+  .recepcao-lista tr[data-concluida] > td.col-profissional, .recepcao-lista tr[data-concluida] > td.slot-recepcao:has([data-nada]),
+  .recepcao-lista tr[data-concluida] > td.slot-recepcao:empty { display: none; }
+  .recepcao-lista tr[data-concluida] > td.col-folga { grid-column: 2 / 5; }
+  .recepcao-lista tr[data-concluida] > td.slot-recepcao { grid-row: 1; grid-column: 5 / 7; justify-content: flex-end; }
+  .recepcao-lista tr[data-concluida] > td.slot-recepcao ~ td.slot-recepcao:not(:has([data-nada])) { grid-row: 2; }
+}
+/* A lista do dia abre na marca "Agora" e rola POR DENTRO também na janela baixa (768 de altura): os números e a busca ficam
+   sempre à vista. Exceção à regra B29/B32 das listas de 10 linhas (lá a página rola inteira), só nesta tela e no computador. */
+@media (max-height: 800px) { @media not all and (max-width: 1023px) {
+  .pagina:has([data-recepcao-lista]) { height: var(--alt-tela); overflow: hidden; }
+  .pagina [data-recepcao-lista] .lista--fixa, .pagina [data-recepcao-lista] .lista--fixa > .lista__corpo { flex: 1 1 auto; min-height: 0; }
+  .pagina [data-recepcao-lista] .lista--fixa .tabela-caixa { flex: 0 1 auto; min-height: 0; max-height: 100%; }
+  .pagina [data-recepcao-lista] .lista--fixa .tabela-rolagem { flex: 1 1 auto; min-height: 0; overflow: auto; }
+} }

@@ -17,14 +17,25 @@ namespace CDML.Testes.Telas;
 /// </summary>
 public class MesaDaSecretariaTelaTests : ContextoDasTelas
 {
+    /// <summary>A Mesa do dia (/recepcao/mesa; dono, 26/11/2026): os profissionais, a linha do tempo, os retornos e os avisos da mesa.</summary>
     private IRenderedComponent<RecepcaoDoDia> Abrir()
     {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("recepcao/mesa");
         var t = RenderComponent<RecepcaoDoDia>();
-        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0 && t.FindAll("#aba-profissionais").Count == 1);
+        Esperar(t, () => t.FindAll("#aba-profissionais").Count == 1 && t.FindAll("[data-profissional]").Count > 0);
         return t;
     }
 
-    /// <summary>Layout fixo: os profissionais do dia são uma aba ao lado das etapas da fila (a fila sai de cena).</summary>
+    /// <summary>A lista da Recepção do dia (/recepcao).</summary>
+    private IRenderedComponent<RecepcaoDoDia> AbrirLista()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("recepcao");
+        var t = RenderComponent<RecepcaoDoDia>();
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
+        return t;
+    }
+
+    /// <summary>Os profissionais do dia são a vista inicial da Mesa do dia.</summary>
     private static void AbrirProfissionais(IRenderedComponent<RecepcaoDoDia> t)
     {
         NaFila(t, () => t.Find("#aba-profissionais").Click());
@@ -45,11 +56,8 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         t.Find("[data-faixa-profissional]").TextContent.Should().Contain("Fga. Marina Albuquerque Sampaio: 30 min de atraso, sem aviso: 1 paciente espera");
         t.Find("[data-faixa-imprevisto]").TextContent.Should().Contain("Dr. Hélio Prates: não vem hoje").And.Contain("4 de 5 pacientes sem decisão");
         t.FindAll("[data-alertas-da-mesa] .aviso--compacto").Should().HaveCount(2, "o que pede ação fica à vista, em faixas de uma linha (layout fixo)");
-        t.FindAll("tr[data-linha] [data-selo-do-profissional]").Select(s => s.TextContent).Should().Contain("Profissional atrasado", "o paciente da fisioterapeuta vê o atraso dela");
-        t.FindAll(".botao--principal").Should().BeEmpty("sem paciente escolhido não há ação principal na tela");
-        NaFila(t, () => t.Find("[data-acao=pede-acao]").Click());
-        Esperar(t, () => t.FindAll("[data-agora-bloco=avisos]").Count == 1);
-        t.Find("[data-agora-bloco=avisos]").TextContent.Should().Contain("1 profissional atrasado sem aviso").And.Contain("4 pacientes afetados por imprevisto sem decisão");
+        t.FindAll(".botao--principal").Should().BeEmpty("a Mesa do dia não tem ação principal: o imprevisto abre pelo profissional");
+        t.FindAll("tr[data-linha], [data-recepcao-lista]").Should().BeEmpty("a lista dos pacientes mora na Recepção do dia");
 
         AbrirProfissionais(t);
         t.FindAll("[data-faixa-profissional]").Should().ContainSingle("a faixa continua à vista em qualquer aba");
@@ -60,8 +68,17 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         var marina = Linha(t, "Fga. Marina Albuquerque Sampaio");
         (marina.GetAttribute("data-estado"), marina.HasAttribute("data-pede-acao")).Should().Be(("Atrasado", true), "a sessão das 09:30 começou e ninguém registrou a chegada");
         marina.QuerySelector("[data-esperando]")!.TextContent.Should().Be("1");
-        t.FindAll("tr[data-linha]").Where(l => !l.TextContent.Contains("Particular", StringComparison.Ordinal))
+
+        // Na lista da Recepção do dia: o paciente vê o atraso do profissional, e o "Pede ação" resume a mesa.
+        var lista = AbrirLista();
+        lista.FindAll("[data-alertas-da-mesa]").Should().BeEmpty("as faixas da mesa saíram da lista (dono, 26/11: tudo num lugar só); o sino avisa");
+        lista.FindAll("tr[data-linha] [data-selo-do-profissional]").Select(s => s.TextContent).Should().Contain("Profissional atrasado", "o paciente da fisioterapeuta vê o atraso dela");
+        NaFila(lista, () => lista.Find("[data-acao=pede-acao]").Click());
+        Esperar(lista, () => lista.FindAll("[data-agora-bloco=avisos]").Count == 1);
+        lista.Find("[data-agora-bloco=avisos]").TextContent.Should().Contain("1 profissional atrasado sem aviso").And.Contain("4 pacientes afetados por imprevisto sem decisão");
+        lista.FindAll("tr[data-linha]").Where(l => !l.TextContent.Contains("Particular", StringComparison.Ordinal))
             .All(l => !l.TextContent.Contains("R$", StringComparison.Ordinal)).Should().BeTrue("convênio nunca mostra valor (dono, 20/11: só o particular mostra o a receber)");
+
     }
 
     [Fact]
@@ -166,8 +183,7 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
 
         var algum = t.FindAll("[data-trecho=agendamento]").First(b => b.GetAttribute("aria-label")!.Contains("Helena", StringComparison.Ordinal));
         NaFila(t, () => algum.Click());
-        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
-        t.Find("[data-detalhe-grande]").TextContent.Should().Contain("Helena", "o clique na linha do tempo abre o paciente na fila");
+        Services.GetRequiredService<NavigationManager>().Uri.Should().Contain("/recepcao?ag=", "o clique na linha do tempo abre o paciente na lista da Recepção do dia");
     }
 
     [Fact]
