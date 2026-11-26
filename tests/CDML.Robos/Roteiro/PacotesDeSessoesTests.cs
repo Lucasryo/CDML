@@ -24,9 +24,8 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await MasterAsync(s);
 
         await Menu.IrAsync(s, "Recepção", "Recepção do dia");
-        await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
         s.Passo($"abrir {nome} (Consulta particular hoje, sem pacote)");
-        await p.Locator("main tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
+        await p.Locator("main tbody tr").Filter(new() { HasText = nome }).First.Locator("[data-paciente]").ClickAsync();   // no nome: a linha tem os botões Receber, Chegou e Faltou
         var detalhe = p.Locator("[data-detalhe-grande]");
         await Expect(detalhe.Locator("[data-vender-na-chegada]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
@@ -52,7 +51,6 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await detalhe.Locator("[data-acao=chegada]").ClickAsync();
         await s.EsperarAsync();
         await FecharAsync(p);
-        await Ajuda.AbaAsync(p.Locator("#aba-na-clinica"));
         await Expect(p.Locator("main tbody tr").Filter(new() { HasText = nome })).ToHaveCountAsync(1, new() { Timeout = 15_000 });
         await s.ConferirAsync("depois da chegada coberta pelo pacote");
 
@@ -109,7 +107,6 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await MasterAsync(s);
 
         await Menu.IrAsync(s, "Recepção", "Recepção do dia");
-        await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
         s.Passo($"{nome} (8 de 10 usadas): a linha diz o pacote e quantas restam");
         var linha = p.Locator("main tbody tr").Filter(new() { HasText = nome }).First;
         await Expect(linha).ToContainTextAsync(SessaoDe10, new() { Timeout = 15_000 });
@@ -140,8 +137,7 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         s.Passo("a chegada: coberta pelo pacote, sem cobrança");
         await FecharAsync(p);
         await Menu.IrAsync(s, "Recepção", "Recepção do dia");
-        await Ajuda.AbaAsync(p.Locator("#aba-a-chegar"));
-        await p.Locator("main tbody tr").Filter(new() { HasText = nome }).First.ClickAsync();
+        await p.Locator("main tbody tr").Filter(new() { HasText = nome }).First.Locator("[data-paciente]").ClickAsync();   // no nome: a linha tem os botões Receber, Chegou e Faltou
         var detalhe = p.Locator("[data-detalhe-grande]");
         await Expect(detalhe.Locator("[data-acao=chegada]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(detalhe.Locator("[data-receber-na-chegada]")).ToHaveCountAsync(0);

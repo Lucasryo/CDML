@@ -103,7 +103,7 @@ falsos do faturamento e dos repasses trocaram Cardiologia/Clínica médica/Psico
 Psicologia. A lista de espera, a retenção ("Clínica geral particular: 6 meses"), os retornos e os filtros seguem
 coerentes. Desde 16/11/2026: a **Téc. Sílvia Arantes Prado** (COREN, "Coleta de exames") tem a agenda de coleta das 7h às 10h,
 de 10 em 10 minutos, com coletas marcadas a partir do segundo dia útil (o primeiro é o das confirmações pelo WhatsApp); os
-exames em parceria estão ligados a convênios fictícios (Convênio Fictício E, Vitalis, Convênio Fictício F — esta exige autorização sempre),
+exames em parceria estão ligados a convênios fictícios (Convênio Fictício E, Convênio Fictício G, Convênio Fictício F — esta exige autorização sempre),
 com código TUSS fictício (9990xxxx) e preparo de exemplo, e há dois pedidos já feitos (um aguardando a autorização); a
 Psicomotricidade fica sem convênio, para a tela mostrar o "Nenhum ligado". Na prévia, o rascunho da guia do pedido fica nos
 dados da recepção: a tela de Guias da prévia é outra semente (o caminho até o Faturamento foi visto no banco de verdade).

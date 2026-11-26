@@ -131,7 +131,10 @@ public class RecepcaoTelaTests : ContextoDasTelas
 
         // Layout fixo: o dia ao lado do título, os números numa linha só, a legenda e os cancelados em pop-out (fora da altura da grade).
         t.FindAll(".pagina__cab [data-dia]").Should().ContainSingle("o dia fica ao lado do título");
-        t.Find("[data-numeros-da-agenda] .grade").ClassList.Should().Contain("grade--compacta");
+        t.FindAll("[data-numeros-da-agenda] [data-numero]").Should().BeEmpty("a agenda simples não repete os números do dia (dono, 26/11/2026)");
+        t.FindAll(".barra-filtros button").Select(b => b.TextContent.Trim()).Should().NotContain(x => x.StartsWith("Tipo de atendimento", StringComparison.Ordinal) || x.StartsWith("Situação", StringComparison.Ordinal) || x.StartsWith("Mais filtros", StringComparison.Ordinal),
+            "na agenda ficam a busca por paciente e o profissional");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent).Should().NotContain(x => x.StartsWith("Pedem ação", StringComparison.Ordinal), "o que pede ação abre pelo \"Pede ação\" da Recepção do dia");
         t.FindAll(".legenda-da-agenda, [data-cancelados]").Should().BeEmpty("a legenda e os cancelados não ocupam a altura da grade");
         NaFila(t, () => t.Find("[data-acao=legenda]").Click());
         Esperar(t, () => t.FindAll("[data-popout-detalhe=legenda] .legenda-da-agenda").Count == 1);

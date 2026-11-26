@@ -15,9 +15,9 @@ namespace CDML.Robos.Roteiro;
 /// </summary>
 public sealed class CliquesRapidosNaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
-    private static readonly string[] AbasDaAgenda = ["Semana", "Dia", "Pedem ação", "Dia"];
-    private static readonly string[] AbasDaFila = ["Na clínica", "Chegou sem pagar", "Atendidos", "Todos", "A chegar"];
-    private static readonly string[] TelasDaRecepcao = ["/recepcao/pacientes", "/recepcao/caixa", "/recepcao/agenda", "/recepcao", "/recepcao/pendencias", "/recepcao"];
+    private static readonly string[] AbasDaAgenda = ["Semana", "Dia", "Lista de espera", "Dia"];
+    private static readonly string[] AbasDaMesa = ["Linha do tempo", "Retornos", "Profissionais", "Linha do tempo"];
+    private static readonly string[] TelasDaRecepcao = ["/recepcao/pacientes", "/recepcao/caixa", "/recepcao/agenda", "/recepcao", "/recepcao/mesa", "/recepcao/pendencias", "/recepcao"];
 
     [FatoDoRoteiro]
     public Task Cliques_rapidos_na_recepcao_nao_derrubam_o_circuito() => RodarAsync("Cliques rápidos · recepção", async s =>
@@ -39,7 +39,7 @@ public sealed class CliquesRapidosNaRecepcaoTests(AmbienteDosRobos ambiente) : R
             await s.ConferirAsync($"abre/fecha Agendar {i + 1}");
         }
 
-        // 2) Trocar de aba da agenda rapidamente (Dia/Semana/Lista de espera/Pedem ação).
+        // 2) Trocar de aba da agenda rapidamente (Dia/Semana/Lista de espera).
         foreach (var aba in AbasDaAgenda)
         {
             var t = p.GetByRole(AriaRole.Tab, new() { NameRegex = new Regex("^" + Regex.Escape(aba)) });
@@ -50,7 +50,7 @@ public sealed class CliquesRapidosNaRecepcaoTests(AmbienteDosRobos ambiente) : R
             }
         }
 
-        // 3) Recepção do dia: abrir e fechar o pop-out de Receber, e alternar as abas da fila rápido.
+        // 3) Recepção do dia: abrir e fechar o pop-out de Receber rápido; depois, as abas da Mesa do dia.
         await s.IrParaAsync("/recepcao");
         var receber = p.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Receber de ") });
         var quantosReceber = await receber.CountAsync();
@@ -65,13 +65,15 @@ public sealed class CliquesRapidosNaRecepcaoTests(AmbienteDosRobos ambiente) : R
             await s.ConferirAsync($"abre/fecha Receber {i + 1}");
         }
 
-        foreach (var aba in AbasDaFila)
+        // A Recepção do dia é uma lista só (26/11/2026): as abas rápidas agora são as da Mesa do dia.
+        await s.IrParaAsync("/recepcao/mesa");
+        foreach (var aba in AbasDaMesa)
         {
             var t = p.GetByRole(AriaRole.Tab, new() { NameRegex = new Regex("^" + Regex.Escape(aba)) });
             if (await t.CountAsync() > 0)
             {
                 await t.First.ClickAsync();
-                await s.ConferirAsync($"aba fila {aba}");
+                await s.ConferirAsync($"aba da mesa {aba}");
             }
         }
 
