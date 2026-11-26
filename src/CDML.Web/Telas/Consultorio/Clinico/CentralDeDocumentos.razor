@@ -59,9 +59,9 @@
                         <tbody>
                             @foreach (var d in linhas)
                             {
-                                <tr data-documento-central="@d.Tipo" data-situacao="@d.Situacao">
+                                <tr data-documento-central="@d.Tipo" data-situacao="@d.Situacao" data-em-nome="@(d.EmitidoEmNome ? "true" : null)">
                                     <td class="num">@d.Numero</td>
-                                    <td class="quebra"><Celula Sub="@($"{Formato.DataHora(d.EmitidoEm)} · {d.Profissional}")">@RotulosDoClinico.Rotulo(d.Tipo)@(d.Titulo != RotulosDoClinico.Rotulo(d.Tipo) ? $" · {d.Titulo}" : null)</Celula></td>
+                                    <td class="quebra"><Celula Sub="@SubDoDocumento(d)">@RotulosDoClinico.Rotulo(d.Tipo)@(d.Titulo != RotulosDoClinico.Rotulo(d.Tipo) ? $" · {d.Titulo}" : null)</Celula></td>
                                     <td><code class="central-documentos__codigo" data-codigo>@d.Codigo</code></td>
                                     <td>
                                         @if (d.Situacao == SituacaoNaCentral.Cancelado)
@@ -79,6 +79,10 @@
                                         @if (d.Situacao == SituacaoNaCentral.Valido && _cancelando != d.Id)
                                         {
                                             <Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="() => SegundaViaAsync(d)" RotuloAoGravar="Gerando…" data-acao="segunda-via">2ª via</Botao>
+                                            @if (AoDuplicar.HasDelegate && d.Tipo != TipoNaCentral.DeclaracaoDeComparecimento)
+                                            {
+                                                <Botao Tipo="texto" Compacto="true" OnClick="() => AoDuplicar.InvokeAsync(d.Id)" RotuloAoGravar="Abrindo…" data-acao="duplicar-documento">Duplicar</Botao>
+                                            }
                                             @if (PodeCancelar)
                                             {
                                                 <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => { _cancelando = d.Id; _motivo = null; _r = null; }" data-acao="cancelar-documento">Cancelar</Botao>
@@ -119,6 +123,14 @@
     [Parameter] public string Id { get; set; } = "cd";
     /// <summary>A 2ª via abriu (true) ou fechou (false): quem hospeda a central esconde o resto enquanto a folha está à vista.</summary>
     [Parameter] public EventCallback<bool> AoTrocarVia { get; set; }
+    /// <summary>"Duplicar": o fluxo Novo documento abre com o rascunho deste (Documentos profissionais). Sem isso, não aparece.</summary>
+    [Parameter] public EventCallback<Guid> AoDuplicar { get; set; }
+
+    /// <summary>"26/11/2026 14:10 · Dra. Lívia Moraes", ou, emitido em nome (Documentos profissionais): "… · por Ana Gestora, em nome de Dra. Lívia Moraes". A folha impressa não diz; a lista diz.</summary>
+    private static string SubDoDocumento(DocumentoNaCentral d) =>
+        d.EmitidoEmNome && d.EmitidoPorNome is { } por
+            ? $"{Formato.DataHora(d.EmitidoEm)} · por {por}, em nome de {d.Profissional}"
+            : $"{Formato.DataHora(d.EmitidoEm)} · {d.Profissional}";
     [Inject] private IJSRuntime Js { get; set; } = default!;
 
     private static readonly IReadOnlyList<Opcao> FiltroDeTipo = Enum.GetValues<TipoNaCentral>().Select(t => new Opcao(t.ToString(), RotulosDoClinico.Rotulo(t))).ToList();

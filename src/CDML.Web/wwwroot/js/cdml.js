@@ -516,3 +516,51 @@
   if (window.Blazor && window.Blazor.addEventListener) window.Blazor.addEventListener('enhancedload', doMarcador);
   else document.addEventListener('DOMContentLoaded', function () { if (window.Blazor && window.Blazor.addEventListener) window.Blazor.addEventListener('enhancedload', doMarcador); });
 })();
+
+/* A folha ao vivo (Documentos profissionais, 26/11/2026): a MESMA folha A4 da impressão (.declaracao, 210 × 297 mm), reduzida
+   para caber na coluna do fluxo. Todo [data-folha-viva] ganha a escala (--folha-escala) pela largura da coluna, a altura reduzida
+   e, no [data-folha-paginas] dele, "1 página" ou "2 páginas" pela altura útil da folha impressa (297 mm menos as margens do @page,
+   18 e 24 mm). Com data-folha-zoom="real", a folha fica no tamanho de verdade (a coluna rola); com "pagina", a página A4 inteira
+   cabe na altura que sobra na janela, centrada. Sem interop: observa o DOM. */
+(function () {
+  'use strict';
+  var MM = 96 / 25.4, LARGURA = 210 * MM, ALTURA = 297 * MM, UTIL = (297 - 18 - 24) * MM, MARGENS = (18 + 24) * MM;
+  var vistos = new WeakSet(), medidor = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { ajustar(e.target); }); }) : null;
+  function ajustar(caixa) {
+    var folha = caixa.querySelector(':scope > .declaracao');
+    if (!folha) return;
+    var zoom = caixa.getAttribute('data-folha-zoom');
+    var escala = zoom === 'real' ? 1 : Math.min(1, caixa.clientWidth / LARGURA);
+    if (zoom === 'pagina') {
+      var janela = caixa.closest('[role=dialog]'), pe = janela ? janela.querySelector('.flutua__pe') : null;
+      var fim = pe ? pe.getBoundingClientRect().top : window.innerHeight;
+      var sobra = fim - caixa.getBoundingClientRect().top - 16;
+      if (sobra > 160) escala = Math.min(escala, sobra / ALTURA);
+    }
+    caixa.style.setProperty('--folha-escala', String(escala));
+    caixa.style.setProperty('--folha-recuo', zoom === 'pagina' ? Math.max(0, (caixa.clientWidth - LARGURA * escala) / 2) + 'px' : '0px');
+    var alta = folha.offsetHeight;
+    caixa.style.height = Math.ceil(alta * escala) + 'px';
+    var paginas = Math.max(1, Math.ceil((alta - MARGENS - 1) / UTIL));
+    var rotulo = caixa.parentElement && caixa.parentElement.querySelector('[data-folha-paginas]');
+    var texto = paginas === 1 ? '1 página' : paginas + ' páginas';
+    if (rotulo && rotulo.textContent !== texto) rotulo.textContent = texto;
+    caixa.setAttribute('data-paginas', String(paginas));
+  }
+  function conferir() {
+    document.querySelectorAll('[data-folha-viva]').forEach(function (caixa) {
+      if (!vistos.has(caixa)) {
+        vistos.add(caixa);
+        if (medidor) { medidor.observe(caixa); var f = caixa.querySelector(':scope > .declaracao'); if (f) medidor.observe(f); }
+      }
+      ajustar(caixa);
+    });
+  }
+  function iniciar() {
+    var pendente = false;
+    new MutationObserver(function () { if (pendente) return; pendente = true; requestAnimationFrame(function () { pendente = false; conferir(); }); })
+      .observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-folha-zoom'] });
+    conferir();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();

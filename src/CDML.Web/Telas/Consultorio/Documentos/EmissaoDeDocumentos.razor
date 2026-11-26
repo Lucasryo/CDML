@@ -11,6 +11,7 @@
 @inject IClinicoNaTela Clinico
 @inject Dialogos Dialogos
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject IDocumentosProfissionais Profissionais
 @using CDML.Web.Telas.Consultorio.Clinico
 @* Consultório › Documentos (pedido do dono, 17/11): emitir receita, atestado, declaração, pedido de exame, laudo, encaminhamento,
    termo e receita de controle especial sem abrir a tela do atendimento, e reimprimir o que já saiu. "Novo documento" (dono,
@@ -25,12 +26,14 @@
         @* Configuração › Recursos: "Documento sem atendimento" desligado tira o "Novo documento" e o "Emitir sem atendimento". *@
         @if (_semAtendimento)
         {
-            <Botao Tipo="principal" Icone="mais" OnClick="() => AbrirNovo(null)" Desabilitado="@(!Assina)" Dica="@(Assina ? null : "Só o profissional de saúde ligado ao seu usuário emite e assina documento.")"
+            <Botao Tipo="principal" Icone="mais" OnClick="() => AbrirNovo(null)" Desabilitado="@(!PodeEmitir)" Dica="@(PodeEmitir ? null : "Só o profissional de saúde, ou quem emite em nome dele, emite documento.")"
                    data-acao="novo-documento">Novo documento</Botao>
         }
     </Acoes>
 </CabecalhoDaPagina>
-<NovoDocumento Aberto="_novo" PacienteId="@_novoPara?.PacienteId" Paciente="@_novoPara?.Paciente" OnFechar="() => _novo = false" />
+<FluxoDoDocumento Aberto="_novo" PacienteId="@(_novoPara?.PacienteId ?? _rascunho?.PacienteId)" Paciente="@_novoPara?.Paciente" AtendimentoId="@_novoPara?.AtendimentoId"
+                  Rascunho="_rascunho" Recentes="Recentes" OnFechar="FecharNovo" />
+@if (EmitidosNaUrl == 1 && Assina) {<EmitidosEmMeuNome />}
 <ProfissionalEmVistaSeletor Id="dc" OnMudou="CarregarAsync" />
 
 @switch (_leitura.Estado)
@@ -87,7 +90,11 @@
                         @if (!p.DoUsuario)
                         {
                             @* Ver não é emitir (decisão do dono, 19/11/2026): só o profissional do paciente emite e assina. *@
-                            <Aviso Tipo="info" data-so-ver>Você vê os documentos de @p.Paciente; só @(p.Profissional ?? "o profissional do paciente") emite e assina.</Aviso>
+                            @* Documentos profissionais (dono, 26/11/2026): quem emite em nome (o Master) prepara o documento do profissional. *@
+                            <Aviso Tipo="info" data-so-ver>
+                                <ChildContent>@(EmNome ? $"{p.Profissional ?? "O profissional do paciente"} assina os documentos de {p.Paciente}." : $"Você vê os documentos de {p.Paciente}; só {p.Profissional ?? "o profissional do paciente"} emite e assina.")</ChildContent>
+                                <Acao>@if (EmNome && _semAtendimento) {<Botao Tipo="principal" Compacto="true" Icone="arquivo" OnClick="() => AbrirNovo(p)" data-acao="emitir-em-nome">Emitir em nome de @(p.Profissional ?? "quem assina")</Botao>}</Acao>
+                            </Aviso>
                         }
                         else if (_atendimento is null)
                         {
@@ -95,7 +102,7 @@
                             <Aviso Tipo="info" data-sem-atendimento>
                                 <ChildContent>@p.Paciente ainda não está em atendimento: emita sem abrir, ou abra o atendimento de hoje.</ChildContent>
                                 <Acao>
-                                    @if (_semAtendimento) {<Botao Tipo="principal" Compacto="true" Icone="arquivo" OnClick="() => AbrirNovo(p)" Desabilitado="@(!Assina)" data-acao="novo-documento-do-paciente">Emitir sem atendimento</Botao>}
+                                    @if (_semAtendimento) {<Botao Tipo="principal" Compacto="true" Icone="arquivo" OnClick="() => AbrirNovo(p)" Desabilitado="@(!PodeEmitir)" data-acao="novo-documento-do-paciente">Emitir sem atendimento</Botao>}
                                     <Botao Tipo="texto" Compacto="true" OnClick="AbrirAtendimentoAsync" RotuloAoGravar="Abrindo…" data-acao="abrir-para-emitir">Abrir o atendimento</Botao>
                                 </Acao>
                             </Aviso>
@@ -133,7 +140,8 @@
                     </section>
                     }
 
-                    <CentralDeDocumentos @ref="_central" PacienteId="p.PacienteId" Paciente="@p.Paciente" PodeCancelar="true" Id="dc" AoTrocarVia="v => _viaAberta = v" />
+                    <CentralDeDocumentos @ref="_central" PacienteId="p.PacienteId" Paciente="@p.Paciente" PodeCancelar="true" Id="dc" AoTrocarVia="v => _viaAberta = v"
+                                         AoDuplicar="@(PodeEmitir && _semAtendimento ? EventCallback.Factory.Create<Guid>(this, DuplicarAsync) : default)" />
                 </Detalhe>
             </TabelaExtrato>
         </div>
@@ -228,6 +236,35 @@
 
     private LinhaDaFilaDoConsultorio? _novoPara;
 
+    /// <summary>"Duplicar" um documento antigo: o rascunho dele abre o fluxo no Texto (nada é gravado antes de emitir).</summary>
+    private RascunhoDoDocumento? _rascunho;
+
+    /// <summary>Quem emite em nome do profissional (o Master, pela permissão nova).</summary>
+    private bool EmNome => Usuario.Pode(PermissoesDoConsultorio.EmitirEmNome);
+
+    private bool PodeEmitir => Assina || EmNome;
+
+    /// <summary>Os pacientes de hoje, em pílulas no passo Paciente do fluxo.</summary>
+    private IReadOnlyList<Opcao> Recentes => (_leitura.Dado?.Linhas ?? []).DistinctBy(l => l.PacienteId).Take(8).Select(l => new Opcao(l.PacienteId.ToString(), l.Paciente)).ToList();
+
+    private void FecharNovo() => (_novo, _rascunho, _novoPara) = (false, null, null);
+
+    private async Task DuplicarAsync(Guid documentoNaCentralId)
+    {
+        try
+        {
+            _rascunho = await Profissionais.DuplicarAsync(documentoNaCentralId);
+            if (_rascunho is null) { Notificacoes.Erro("Esse documento não pode ser duplicado."); return; }
+            (_novoPara, _novo) = (null, true);
+            (_escolhido, _atendimento, _extras, _tipo, _viaAberta) = (null, null, null, null, false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Documentos: duplicar {Id} falhou", documentoNaCentralId);
+            Notificacoes.Erro("O documento não foi lido para duplicar. Tente de novo.");
+        }
+    }
+
     /// <summary>Um pop-out por vez: o detalhe do paciente fecha e o "Novo documento" abre já com ele.</summary>
     private void AbrirNovo(LinhaDaFilaDoConsultorio? paciente)
     {
@@ -241,6 +278,9 @@
     private static readonly (string Chave, string Nome)[] TiposSimples = [("receita", "Receita"), ("atestado", "Atestado"), ("declaracao", "Declaração"), ("exame", "Pedido de exame")];
 
     [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacienteNaUrl { get; set; }
+
+    /// <summary>O aviso do sino ("Documentos emitidos em seu nome") abre a lista no topo.</summary>
+    [SupplyParameterFromQuery(Name = "emitidos-em-meu-nome")] public int? EmitidosNaUrl { get; set; }
 
     private readonly Leitura<FilaDoConsultorio> _leitura = new();
     private LinhaDaFilaDoConsultorio? _escolhido;
