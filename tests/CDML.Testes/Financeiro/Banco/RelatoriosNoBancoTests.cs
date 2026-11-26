@@ -192,6 +192,10 @@ public class RelatoriosNoBancoTests
         // O mês: os mesmos números do dinheiro e a tabela por dia.
         var mes = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)));
         mes.Numeros.Single(n => n.Rotulo == "Recebido").Valor.Should().Be(1370m);
+        mes.Avisos[0].Should().Be("Dia: 12/11/2026. Acumulado: 01/11/2026 a 12/11/2026.", "no mês corrente, o Dia é hoje (não o dia 30, vazio) e o acumulado vai até hoje");
+        L(mes, "Recebimentos por forma", "Dinheiro").Should().Equal("Dinheiro", 1100m, 1100m, 80.3m);
+        var outubro = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31)));
+        outubro.Avisos[0].Should().Be("Dia: 31/10/2026. Acumulado: 01/10/2026 a 31/10/2026.", "mês passado: o último dia");
         var porDia = T(mes, "Por dia");
         porDia.Linhas.Should().HaveCount(30);
         porDia.Linhas.Single(l => (DateOnly)l[0]! == Hoje).Should().Equal(Hoje, 2, 16.7m, 700m, 1370m);

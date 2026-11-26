@@ -8,8 +8,8 @@ namespace CDML.Aplicacao.Analise.Relatorios;
 
 /// <summary>
 /// 8. RDO, o relatório diário de operações (dono, 26/11/2026). Os DADOS seguem o modelo que o dono usa no hotel, traduzido para a
-/// clínica: cada número em duas colunas, <b>Dia</b> (o dia escolhido, o último do período) e <b>Acumulado</b> (do dia 1º do mês até o
-/// dia; num intervalo livre, o intervalo), com o % quando é valor; 11 blocos (CONTRATO.md do caixa simples). Definições do Chefe:
+/// clínica: cada número em duas colunas, <b>Dia</b> (o dia escolhido; num período, hoje se cai nele, senão o último dia) e
+/// <b>Acumulado</b> (do dia 1º do mês, ou do início do período, até o Dia), com o % quando é valor; 11 blocos (CONTRATO.md do caixa simples). Definições do Chefe:
 /// <list type="bullet">
 /// <item>Agendados = marcados menos cancelados (falta e encaixe contam). Ocupados = agendados. Realizados = atendidos.</item>
 /// <item>Ocupação = ocupados ÷ horários ofertados na grade (sem bloqueio nem feriado); o encaixe não soma na oferta; pode passar de 100%.</item>
@@ -84,8 +84,9 @@ public sealed partial class CentralDeRelatorios
 
     private async Task<Montado> RdoAsync(PedidoDeRelatorio p, CancellationToken ct)
     {
-        // O dia é o último do período; o acumulado vai do dia 1º do mês até ele (num intervalo livre de mais de um dia, o intervalo).
-        var dia = p.Fim;
+        // O Dia: no RDO do dia, ele; num período (mês ou intervalo), hoje se hoje cai nele, senão o último dia (QA do Design, 26/11:
+        // o mês corrente mostrava o dia 30, vazio). O Acumulado vai do dia 1º do mês (no RDO do dia) ou do início do período até o Dia.
+        var dia = p.Inicio == p.Fim || Hoje < p.Inicio || Hoje > p.Fim ? p.Fim : Hoje;
         var desde = p.Inicio == p.Fim ? new DateOnly(dia.Year, dia.Month, 1) : p.Inicio;
         var carga = p with { Inicio = desde < p.Inicio ? desde : p.Inicio, Fim = p.Fim };
 
