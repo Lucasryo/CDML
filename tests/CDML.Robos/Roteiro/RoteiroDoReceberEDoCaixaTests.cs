@@ -97,7 +97,7 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         await p.Locator("[data-acao=imprimir-dia]").First.ClickAsync();
         await Expect(p).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/relatorios/imprimir\\?tipo=Rdo"), new() { Timeout = 15_000 });
         await Expect(p.Locator("[data-relatorio-a4]")).ToBeVisibleAsync(new() { Timeout = 20_000 });
-        await Expect(p.Locator("[data-tabela-da-folha=\"Saídas e estornos\"]")).ToContainTextAsync(motivo);
+        await Expect(p.Locator("[data-tabela-da-folha=\"Saídas do balcão\"]")).ToContainTextAsync(motivo);
     });
 
     /// <summary>A forma da saída: segmentado (#ls-forma-Dinheiro) ou escolha (pop-out), o que a tela desenhar.</summary>

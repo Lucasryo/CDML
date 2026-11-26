@@ -21,10 +21,12 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
         "Ticket médio", "Espera média",
     ];
 
+    /// <summary>As 13 tabelas do modelo do dono (CONTRATOS.md, c7a9ec48: Dia e Acumulado), na ordem.</summary>
     private static readonly string[] TabelasDoDia =
     [
-        "Ocupação por profissional", "Produção por profissional", "Por especialidade", "Por modalidade", "Recebimentos por forma",
-        "Recebimentos por quem lançou", "Faturado × recebido", "Particular × convênio", "Pacientes e pacotes", "Saídas e estornos",
+        "Produção por especialidade", "Produção por modalidade", "Recebimentos por forma", "Frequência e ocupação", "Movimento",
+        "Próximos 7 dias", "Segmentação", "Origem do agendamento", "Desconto e estorno", "Produção por profissional",
+        "Recebimentos × antecipações", "Saídas do balcão", "A receber do período",
     ];
 
     [FatoDoRoteiro]

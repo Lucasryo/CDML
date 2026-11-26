@@ -117,26 +117,33 @@ public class RdoNoBancoTests
         Numero(rdo, "A receber").Should().Be(200m, "o que saiu sem pagar");
         Numero(rdo, "Ticket médio").Should().Be(Math.Round(400m / 3m, 2), "recebido ÷ realizados com faturado > 0 (inclui quem saiu sem pagar)");
 
-        // Ocupação por profissional: ofertados 4, ocupados 4, realizados 3, 100%, falta 25%, cancelamento 20%.
-        var ocupacao = Tabela(rdo, "Ocupação por profissional");
-        var linha = ocupacao.Linhas.Single(l => Equals(l[0], "Dra. Fictícia do RDO"));
-        Valores(linha).Should().StartWith([4m, 4m, 3m]);
-        Porcento(Coluna(ocupacao, linha, "Ocupação")).Should().Be(100m);
-        (Coluna(ocupacao, linha, "Faltas"), Coluna(ocupacao, linha, "Cancelamentos")).Should().Be((1, 1));
-        Porcento(Coluna(ocupacao, linha, "% falta")).Should().Be(25m, "faltas ÷ agendados = 1 ÷ 4");
-        Porcento(Coluna(ocupacao, linha, "% cancelamento")).Should().Be(20m, "cancelados ÷ (agendados + cancelados) = 1 ÷ 5");
+        // As 13 tabelas do modelo do dono (CONTRATOS.md, c7a9ec48), com Dia e Acumulado.
+        rdo.Tabelas.Select(t => t.Titulo).Should().Equal("Produção por especialidade", "Produção por modalidade", "Recebimentos por forma",
+            "Frequência e ocupação", "Movimento", "Próximos 7 dias", "Segmentação", "Origem do agendamento", "Desconto e estorno",
+            "Produção por profissional", "Recebimentos × antecipações", "Saídas do balcão", "A receber do período");
 
-        // Faturado × recebido.
-        var fxr = Tabela(rdo, "Faturado × recebido");
-        Item(fxr, "Faturado no período").Should().Be(600m);
-        Item(fxr, "A receber").Should().Be(200m);
-        Item(fxr, "Recebido dos atendimentos do período").Should().Be(400m);
+        // Frequência e ocupação (Dia): 4 ofertados, 4 ocupados, 3 atendidos, 100%; ticket 133,33; receita por horário = 600 ÷ 4 = 150.
+        var freq = Tabela(rdo, "Frequência e ocupação");
+        Dia(freq, "Horários ofertados").Should().Be(4m);
+        Dia(freq, "Horários ocupados").Should().Be(4m, "a falta ocupa; o cancelado libera; o encaixe ocupa");
+        Dia(freq, "Pacientes atendidos").Should().Be(3m);
+        Porcento(Dia(freq, "Ocupação")).Should().Be(100m, "o encaixe não soma na oferta");
+        Dia(freq, "Ticket médio").Should().Be(Math.Round(400m / 3m, 2));
+        Dia(freq, "Receita por horário ofertado").Should().Be(150m, "faturado ÷ ofertados = 600 ÷ 4");
 
-        // Recebimentos por forma e por quem lançou.
+        // Movimento (Dia): agendados 4, atendidos 3, faltas 1 (25%), cancelados 1 (20%), encaixes 1.
+        var mov = Tabela(rdo, "Movimento");
+        (Dia(mov, "Agendados"), Dia(mov, "Atendidos"), Dia(mov, "Faltas"), Dia(mov, "Cancelados"), Dia(mov, "Encaixes")).Should().Be((4m, 3m, 1m, 1m, 1m));
+        Porcento(Dia(mov, "% falta")).Should().Be(25m, "faltas ÷ agendados = 1 ÷ 4");
+        Porcento(Dia(mov, "% cancelamento")).Should().Be(20m, "cancelados ÷ (agendados + cancelados) = 1 ÷ 5");
+
+        // Recebimentos × antecipações, por forma, saídas e o que ficou a receber.
+        Dia(Tabela(rdo, "Recebimentos × antecipações"), "Recebido de atendimentos do próprio período").Should().Be(400m);
+        Dia(Tabela(rdo, "Recebimentos × antecipações"), "Recebido de atendimentos anteriores").Should().Be(0m);
         var formas = Tabela(rdo, "Recebimentos por forma");
-        formas.Total.Should().NotBeNull();
-        formas.Total!.OfType<decimal>().Should().Contain(400m);
-        Tabela(rdo, "Saídas e estornos").Linhas.Should().ContainSingle(l => l.OfType<decimal>().Contains(30m));
+        (Dia(formas, "Dinheiro"), Dia(formas, "PIX")).Should().Be((200m, 200m));
+        Tabela(rdo, "Saídas do balcão").Linhas.Should().ContainSingle(l => l.OfType<decimal>().Contains(30m), "a saída lançada, com o valor");
+        Tabela(rdo, "A receber do período").Total!.OfType<decimal>().Should().Contain(200m, "quem saiu sem pagar");
 
         // O dia não tem a linha por dia (só o mês).
         rdo.Tabelas.Should().NotContain(t => t.Titulo == "Por dia");
@@ -177,20 +184,20 @@ public class RdoNoBancoTests
 
     private static TabelaDoRelatorio Tabela(RelatorioPronto r, string titulo) => r.Tabelas.Single(t => t.Titulo == titulo);
 
-    private static IEnumerable<decimal> Valores(IReadOnlyList<object?> linha) => linha.Skip(1).Select(v => v switch
+    /// <summary>A coluna "Dia" da linha que começa com o item (a célula pode vir tipada: CelulaTipada).</summary>
+    private static decimal? Dia(TabelaDoRelatorio t, string item)
     {
-        int i => i,
-        long l => l,
-        decimal d => d,
-        _ => -1m,
-    });
-
-    private static object? Coluna(TabelaDoRelatorio t, IReadOnlyList<object?> linha, string coluna)
-    {
-        var i = t.Colunas.Select((c, n) => (c, n)).Single(x => x.c.Rotulo == coluna).n;
-        return linha[i];
+        var coluna = t.Colunas.Select((c, n) => (c, n)).First(x => x.c.Rotulo == "Dia").n;
+        var linha = t.Linhas.Single(l => l[0] is string s && (s == item || s.StartsWith(item + " (", StringComparison.Ordinal)));
+        return (linha[coluna] is CelulaTipada c ? c.Valor : linha[coluna]) switch
+        {
+            null => null,
+            decimal d => d,
+            int i => i,
+            long l => l,
+            double x => (decimal)x,
+            _ => null,
+        };
     }
 
-    private static decimal? Item(TabelaDoRelatorio t, string comeco) =>
-        t.Linhas.Single(l => l[0] is string s && s.StartsWith(comeco, StringComparison.Ordinal))[1] as decimal?;
 }
