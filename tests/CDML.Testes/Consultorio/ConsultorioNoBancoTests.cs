@@ -191,7 +191,10 @@ public partial class ConsultorioNoBancoTests
         var agendamento = await banco.Set<Agendamento>().SingleAsync(x => x.Id == ag);
         (agendamento.Situacao, agendamento.AtendidoPorNome).Should().Be((SituacaoDoAgendamento.Atendido, "Dra. Ana Exemplo"));
         (await banco.Set<AtendimentoClinico>().SingleAsync()).Evolucao.Should().Be(Evolucao().Texto, "a última versão enviada na finalização vale");
-        (await banco.Set<Titulo>().CountAsync()).Should().Be(0, "o financeiro não muda: quem recebe é o balcão");
+        // Regra nova (conferência do primeiro uso, 26/11/2026): a conta prevista nasce na chegada, pelo preço da tabela, e a finalização
+        // sem extra não lança outra. Uma conta só, a da consulta, em aberto: quem recebe continua sendo o balcão.
+        var contas = await banco.Set<Titulo>().Include(t => t.Parcelas).ToListAsync();
+        contas.Should().ContainSingle().Which.Parcelas.Sum(p => p.Saldo).Should().Be(280m, "uma conta só, a da consulta, ainda a receber no balcão");
 
         // O balcão já tem o atendimento a receber, com o preço da tabela.
         Recepcao(c);
