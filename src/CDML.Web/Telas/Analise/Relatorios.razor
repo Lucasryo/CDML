@@ -149,7 +149,7 @@
                         </div>
                     }
 
-                    @foreach (var t in r.Tabelas)
+                    @foreach (var t in r.Tabelas.SelectMany(PartesDaTabela.Dividir))
                     {
                         <section class="secao relatorio__tabela" data-relatorio-tabela="@t.Titulo">
                             <h3 class="t-16 forte">@t.Titulo <span class="suave t-14">@(t.Linhas.Count == 0 ? "" : $"· {t.Linhas.Count.ToString("N0", Formato.PtBr)}")</span></h3>

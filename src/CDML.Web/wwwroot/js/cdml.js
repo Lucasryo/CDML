@@ -476,9 +476,18 @@
   var semCaixas = typeof window.CSSMarginRule === 'undefined' || /Edg\//.test(navigator.userAgent);
   if (semCaixas) document.documentElement.classList.add('impressao-sem-caixas');
   function dois(n) { return (n < 10 ? '0' : '') + n; }
+  // A hora da clínica (America/Sao_Paulo, a mesma do Formato.DataHora no servidor), nunca a do aparelho: um navegador em UTC
+  // (o servidor da prévia, o PDF de prova) punha 15:15 no pé de uma folha gerada às 12:15 de Brasília (Chefe, 26/11/2026).
   function agora() {
     var d = new Date();
-    return dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + dois(d.getHours()) + ':' + dois(d.getMinutes());
+    try {
+      var partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
+      var p = function (t) { var x = partes.find(function (y) { return y.type === t; }); return x ? x.value : ''; };
+      return p('day') + '/' + p('month') + '/' + p('year') + ' às ' + p('hour') + ':' + p('minute');
+    } catch (e) {
+      return dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + dois(d.getHours()) + ':' + dois(d.getMinutes());
+    }
   }
   function aspas(t) { return '"' + t.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\A ') + '"'; }
   function aplicar() {

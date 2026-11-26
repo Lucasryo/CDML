@@ -60,9 +60,10 @@
                 </section>
             }
 
-            @for (var i = 0; i < r.Tabelas.Count; i++)
+            @{ var tabelas = r.Tabelas.SelectMany(PartesDaTabela.Dividir).ToList(); }
+            @for (var i = 0; i < tabelas.Count; i++)
             {
-                var t = r.Tabelas[i];
+                var t = tabelas[i];
                 var id = $"ra-t{i}";
                 <section class="relatorio-a4__secao" aria-labelledby="@id" data-tabela-da-folha="@t.Titulo">
                     <h3 id="@id" class="relatorio-a4__titulo">@t.Titulo</h3>
