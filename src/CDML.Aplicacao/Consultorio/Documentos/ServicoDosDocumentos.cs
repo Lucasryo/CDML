@@ -66,13 +66,8 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
         // B54 e documentos profissionais (26/11): os marcadores ({nome}, {cpf}, {endereço}, {convênio}, {cid}...) são trocados na
         // emissão de QUALQUER documento, com ou sem modelo; a folha nunca sai com "{paciente}" escrito. O que a ficha não tem sai
         // "[falta CPF]" (a prévia avisou); o CID só com a autorização do paciente.
-        if (texto is not null && texto.Contains('{', StringComparison.Ordinal))
-        {
-            var ficha = await FichaDoDocumento.LerAsync(Dados, o.PacienteId, o.AtendimentoId, Hoje, ct).ConfigureAwait(false);
-            var valores = ficha?.Valores(AutorClinico.Nome, data, documento.CidAutorizadoPeloPaciente ? documento.Cid : null)
-                ?? new Dictionary<string, string?>(StringComparer.Ordinal) { [MarcadoresDoDocumento.Profissional] = AutorClinico.Nome };
-            texto = MarcadoresDoDocumento.Preencher(texto, valores).Texto;
-        }
+        texto = await PreencherMarcadoresAsync(texto, o, data, documento.CidAutorizadoPeloPaciente ? documento.Cid : null, null, documento.Itens, ct)
+            .ConfigureAwait(false);
 
         var d = DocumentoClinico.Emitir(o, documento.Tipo, titulo, texto, documento.Especialidade, documento.Cid,
             documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, AutorClinico, Agora);

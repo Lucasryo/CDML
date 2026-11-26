@@ -589,5 +589,43 @@ public class DocumentosNoBancoTests
         Master(c);
         (await Pro(a).DuplicarAsync(central.Id))!.AssinanteId.Should().Be(c.Profissional, "o Master duplica e mantém quem assina");
     }
+
+    [FatoComBanco]
+    public async Task DocPro_o_servico_preenche_os_marcadores_em_todo_tipo_antes_de_gravar_e_a_folha_nunca_sai_com_chaves()
+    {
+        // Chefe (26/11): o laudo emitido saía com {nome} e {idade} crus; o preenchimento é do serviço, nunca da tela.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var atendimento = await AtendimentoAsync(c, 14);
+        const string Texto = "Paciente {nome}, {idade}, {sexo}, endereço {endereco}, {convênio}. {profissional}.";
+        const string Esperado = "Paciente Lívia Exemplo Prado, 36 anos, Feminino, endereço [falta Endereço], Particular. Dra. Ana Exemplo.";
+
+        var laudo = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: Texto));
+        var laudoNoAtendimento = await Atos(a).EmitirAsync(atendimento, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: Texto));
+        var encaminhamento = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Texto: Texto,
+            Especialidade: "Ortopedia"));
+        var encaminhamentoNoAtendimento = await Atos(a).EmitirAsync(atendimento, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Texto: Texto,
+            Especialidade: "Ortopedia"));
+        foreach (var r in new[] { laudo, laudoNoAtendimento, encaminhamento, encaminhamentoNoAtendimento })
+        {
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            r.Valor!.Texto.Should().Be(Esperado);
+            (await Leituras(a).DocumentoAsync(r.Valor.Id))!.Texto.Should().Be(Esperado, "o que se grava é o texto já preenchido");
+        }
+
+        var atestado = await Nucleo(a).EmitirAtestadoSemAtendimentoAsync(c.Paciente, new AtestadoInformado(2, null, false, "{nome} afastada por {dias}."));
+        atestado.Sucesso.Should().BeTrue(atestado.Mensagem);
+        var receita = await Nucleo(a).PrescreverSemAtendimentoAsync(c.Paciente, ["Paracetamol 750 mg"], "Orientações para {nome}.", false);
+        receita.Sucesso.Should().BeTrue(receita.Mensagem);
+        var exame = await Nucleo(a).PedirExameSemAtendimentoAsync(c.Paciente, new PedidoDeExameInformado(null, "Hemograma completo", "Rotina de {nome}"));
+        exame.Sucesso.Should().BeTrue(exame.Mensagem);
+
+        var banco = a.Banco();
+        (await banco.Set<Atestado>().SingleAsync()).Observacao.Should().Be("Lívia Exemplo Prado afastada por 2 dias.");
+        (await banco.Set<Prescricao>().SingleAsync()).Orientacoes.Should().Be("Orientações para Lívia Exemplo Prado.");
+        (await banco.Set<PedidoDeExame>().SingleAsync()).Indicacao.Should().Be("Rotina de Lívia Exemplo Prado");
+        (await banco.Set<DocumentoNaCentralDeDocumentos>().Select(d => d.Conteudo).ToListAsync()).Should().NotContain(x => x.Contains('{'),
+            "nenhuma folha guardada (2ª via) sai com marcador cru");
+    }
 }
 

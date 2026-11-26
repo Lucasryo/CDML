@@ -61,4 +61,19 @@ public class DocumentosProfissionaisNaPreviaTests : ContextoDasTelas
         texto.Should().NotContain("{").And.StartWith($"Laudo fictício do robô: paciente {bento.Nome}, 85 anos, avaliado nesta data.")
             .And.EndWith("Dra. Lívia Moraes.");
     }
+
+    [Fact]
+    public async Task Endereco_faltando_aparece_uma_vez_com_o_atalho_para_a_ficha_e_aceita_as_duas_grafias()
+    {
+        // Achado do Qualidade (26/11): "endereco" na ficha × "endereço" no menu; o aviso e o "Completar a ficha" não apareciam.
+        VerComoProfissional();
+        var bento = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Bento Arruda"))[0];
+        var ficha = (await Pro.FichaAsync(bento.PacienteId, null))!;
+        var endereco = ficha.Faltando.Single(f => MarcadoresDoDocumento.Chave(f.Marcador) == MarcadoresDoDocumento.Chave("endereco"));
+        (endereco.Marcador, endereco.Rotulo, endereco.OndeCompletar).Should().Be(("endereço", "Endereço", $"/pacientes/{bento.PacienteId}"));
+        MarcadoresDoDocumento.Todos.Should().Contain(t => t.Marcador == endereco.Marcador, "a ficha e o menu usam a mesma chave");
+
+        var preenchido = MarcadoresDoDocumento.Preencher("{endereço} e {endereco}", ficha.Valores("Dra. Lívia Moraes", new DateOnly(2026, 11, 12)));
+        (preenchido.Texto, preenchido.Faltando.Single()).Should().Be(("[falta Endereço] e [falta Endereço]", "Endereço"));
+    }
 }

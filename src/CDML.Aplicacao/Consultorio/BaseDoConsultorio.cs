@@ -162,6 +162,26 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
         return registro;
     }
 
+    /// <summary>
+    /// Os marcadores ({nome}, {idade}, {cpf}, {endereço}, {convênio}, {cid}, {dias}, {exames}, {profissional}...) trocados pelo SERVIÇO
+    /// antes de gravar, em todo tipo de documento (Chefe, 26/11/2026): a folha nunca depende da tela. Um lugar só: a regra é
+    /// <see cref="MarcadoresDoDocumento"/> sobre <see cref="FichaDoDocumento"/>. Texto sem "{" volta igual.
+    /// </summary>
+    protected async Task<string?> PreencherMarcadoresAsync(string? texto, OrigemDoDocumento o, DateOnly data, string? cidAutorizado, int? dias,
+        IEnumerable<string>? exames, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(o);
+        if (texto is null || !texto.Contains('{', StringComparison.Ordinal))
+        {
+            return texto;
+        }
+
+        var ficha = await FichaDoDocumento.LerAsync(Dados, o.PacienteId, o.AtendimentoId, Hoje, ct).ConfigureAwait(false);
+        var valores = ficha?.Valores(AutorClinico.Nome, data, cidAutorizado, dias, exames)
+            ?? new Dictionary<string, string?>(StringComparer.Ordinal) { [MarcadoresDoDocumento.Profissional] = AutorClinico.Nome };
+        return MarcadoresDoDocumento.Preencher(texto, valores).Texto;
+    }
+
     /// <summary>A trilha do documento: no atendimento, quando há; sem atendimento, no paciente.</summary>
     protected void AuditarDocumento(string acao, OrigemDoDocumento origem, string resumo, string? motivo = null)
     {
