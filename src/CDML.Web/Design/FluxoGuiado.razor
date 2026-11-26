@@ -1,0 +1,144 @@
+@* Fluxo guiado (catálogo de fluxos aprovado pelo dono em 26/11/2026; docs/design-system/fluxo-guiado.md): o caminho principal de
+   uma tarefa de vários passos, num pop-out grande de ação (Flutuante "modal modal--acao modal--detalhe"). Desenha; quem decide é a
+   tela, sobre o serviço. Peças:
+   - o cabeçalho: miniatura com dado, título e "Passo N de M · contexto" (anunciado ao trocar de passo);
+   - a barra de passos na largura toda (Passos Largo) ou, com Passos, a lista dos passos à esquerda (feito, agora, pulado);
+   - o miolo (ChildContent) e, com Lado, a segunda coluna: o resumo ao vivo (ResumoDaAcao) e o que o sistema conferiu;
+   - o pé: quem lança, Voltar, Pular, e a ação do passo (uma só cheia); concluído, Fechar e a próxima ação;
+   - concluído: Desfazer (o que a tela permitir, no prazo que ela mostra no rótulo).
+   As peças do miolo: SugestaoDoFluxo (o sistema propõe, a pessoa usa com um clique), PilulasDoFluxo (recentes e escolhas
+   curtas à vista) e ConferidosDoFluxo (validação na hora e a lista do que foi feito). Esc fecha (Flutuante); no celular, a
+   tela inteira com o pé preso embaixo (celular.css). *@
+<Flutuante Aberto="Aberto" OnFechar="OnFechar" Titulo="@Titulo" Tipo="modal modal--acao modal--detalhe modal--fluxo" Id="@Id"
+           Miniatura="Miniatura" Apoio="LinhaDoPasso" Rodape="Pe" EscFecha="EscFecha"
+           data-fluxo="@Id" data-passo="@Passo" data-total="@TotalDePassos" data-concluido="@(Concluido ? "true" : null)">
+    @if (Passos is null) {<Passos Feitos="@(Concluido ? TotalDePassos : Passo)" Total="@TotalDePassos" Largo="true" />}
+    <div class="@ClassesDoMiolo">
+        @if (Passos is not null)
+        {
+            <ol class="fluxo__trilha" aria-label="Passos" data-fluxo-trilha>
+                @for (var i = 0; i < Passos.Count; i++)
+                {
+                    var p = Passos[i];
+                    var n = i + 1;
+                    var agora = n == Passo && !Concluido;
+                    var vai = OnIrPara.HasDelegate && !agora;
+                    <li class="fluxo__etapa fluxo__etapa--@(agora ? "agora" : Classe(p.Situacao))" aria-current="@(agora ? "step" : null)" data-passo-do-fluxo="@p.Id" @key="p.Id">
+                        @if (vai)
+                        {
+                            <button type="button" class="fluxo__etapa-ir" aria-label="@NomeAcessivel(p, n, agora)" @onclick="() => OnIrPara.InvokeAsync(n)">@Marca(p, n)<span class="fluxo__nome">@p.Nome</span></button>
+                        }
+                        else
+                        {
+                            <span class="fluxo__etapa-ir" aria-label="@NomeAcessivel(p, n, agora)">@Marca(p, n)<span class="fluxo__nome">@p.Nome</span></span>
+                        }
+                    </li>
+                }
+            </ol>
+        }
+        <div class="fluxo__principal" data-fluxo-corpo>
+            @ChildContent
+            @if (Concluido && OnDesfazer.HasDelegate)
+            {
+                <span class="fluxo__desfazer"><Botao Tipo="texto" Compacto="true" OnClick="OnDesfazer" data-acao="fluxo-desfazer">@RotuloDesfazer</Botao></span>
+            }
+        </div>
+        @if (Lado is not null) {<div class="fluxo__lado" data-fluxo-lado>@Lado</div>}
+    </div>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    /// <summary>O X, o Esc, o véu e o Fechar do fim. Fechar no meio não grava nada que o passo ainda não gravou.</summary>
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
+    [Parameter] public string Id { get; set; } = "fluxo";
+    /// <summary>As iniciais do paciente, "7/9" da configuração: dado, nunca enfeite.</summary>
+    [Parameter] public RenderFragment? Miniatura { get; set; }
+    /// <summary>O que vem depois de "Passo N de M ·" (o nome do passo, o paciente e o horário).</summary>
+    [Parameter] public string? Contexto { get; set; }
+
+    /// <summary>O passo aberto, a partir de 1.</summary>
+    [Parameter] public int Passo { get; set; } = 1;
+    /// <summary>Quantos passos, sem lista (a barra). Com Passos, vale o tamanho da lista.</summary>
+    [Parameter] public int Total { get; set; } = 1;
+    /// <summary>Com a lista, os passos aparecem à esquerda, cada um com a situação (a primeira configuração).</summary>
+    [Parameter] public IReadOnlyList<PassoDoFluxo>? Passos { get; set; }
+    /// <summary>Clique num passo da lista: a tela abre aquele passo. Sem isso, a lista só mostra.</summary>
+    [Parameter] public EventCallback<int> OnIrPara { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>A segunda coluna: o resumo ao vivo (ResumoDaAcao) e o que o sistema conferiu. No celular, desce para baixo do miolo.</summary>
+    [Parameter] public RenderFragment? Lado { get; set; }
+
+    /// <summary>A frase do pé, à esquerda: quem lança e onde ("Lançado por Camila Rodrigues · Caixa da recepção"), ou o que vem depois.</summary>
+    [Parameter] public string? Rodape { get; set; }
+    [Parameter] public EventCallback OnVoltar { get; set; }
+    /// <summary>Pular só adia: o passo continua faltando e volta na próxima vez. Sem isso, não há Pular.</summary>
+    [Parameter] public EventCallback OnPular { get; set; }
+    /// <summary>A ação do passo ("Próximo: confirmar", "Salvar e próximo", "Receber R$ 280,00"); concluído, a próxima ação ("Próximo paciente").</summary>
+    [Parameter] public string? RotuloPrincipal { get; set; }
+    [Parameter] public EventCallback OnPrincipal { get; set; }
+    [Parameter] public bool PrincipalDesabilitado { get; set; }
+    /// <summary>Por que a ação está desligada, à vista embaixo do botão ("Escolha o horário").</summary>
+    [Parameter] public string? MotivoDesabilitado { get; set; }
+    [Parameter] public bool? Gravando { get; set; }
+    [Parameter] public string? RotuloAoGravar { get; set; }
+
+    /// <summary>O fim: a barra cheia, sem Voltar nem Pular; o pé traz Fechar e a próxima ação.</summary>
+    [Parameter] public bool Concluido { get; set; }
+    /// <summary>Desfazer o que o fluxo fez, enquanto a tela deixar (ela some quando passa o prazo).</summary>
+    [Parameter] public EventCallback OnDesfazer { get; set; }
+    [Parameter] public string RotuloDesfazer { get; set; } = "Desfazer";
+
+    /// <summary>Falso enquanto há uma escolha aberta dentro (um calendário): o Esc fecha só ela.</summary>
+    [Parameter] public bool EscFecha { get; set; } = true;
+
+    private int TotalDePassos => Passos?.Count ?? Math.Max(Total, 1);
+
+    private string ClassesDoMiolo => "fluxo" + (Passos is not null ? " fluxo--trilha" : "") + (Lado is not null ? " fluxo--lado" : "");
+
+    private RenderFragment LinhaDoPasso => __builder =>
+    {
+        <p class="fluxo__onde" aria-live="polite" data-fluxo-onde><span class="fluxo__n">Passo @Passo de @TotalDePassos</span>@if (!string.IsNullOrWhiteSpace(Contexto)) {<span> · @Contexto</span>}</p>
+    };
+
+    private RenderFragment Pe => __builder =>
+    {
+        <span class="fluxo__quem" data-fluxo-quem>@Rodape</span>
+        @if (Concluido)
+        {
+            <Botao Tipo="texto" OnClick="OnFechar" data-acao="fluxo-fechar">Fechar</Botao>
+        }
+        else
+        {
+            @if (Passo > 1 && OnVoltar.HasDelegate) {<Botao Tipo="texto" OnClick="OnVoltar" data-acao="fluxo-voltar">Voltar</Botao>}
+            @if (OnPular.HasDelegate) {<Botao Tipo="texto" OnClick="OnPular" data-acao="fluxo-pular">Pular</Botao>}
+        }
+        @if (RotuloPrincipal is not null)
+        {
+            <Botao Tipo="principal" OnClick="OnPrincipal" Desabilitado="PrincipalDesabilitado" Dica="@(PrincipalDesabilitado ? MotivoDesabilitado : null)"
+                   Gravando="Gravando" RotuloAoGravar="@RotuloAoGravar" data-acao="fluxo-principal">@RotuloPrincipal</Botao>
+        }
+    };
+
+    private static RenderFragment Marca(PassoDoFluxo p, int n) => __builder =>
+    {
+        <span class="fluxo__marca" aria-hidden="true">@if (p.Situacao == SituacaoNoFluxo.Feito) {<Icone Nome="check" />} else {@n}</span>
+    };
+
+    private static string Classe(SituacaoNoFluxo s) => s switch
+    {
+        SituacaoNoFluxo.Feito => "feito",
+        SituacaoNoFluxo.Pulado => "pulado",
+        _ => "falta",
+    };
+
+    private static string NomeAcessivel(PassoDoFluxo p, int n, bool agora) =>
+        $"{n}. {p.Nome}, " + (agora ? "agora" : p.Situacao switch
+        {
+            SituacaoNoFluxo.Feito => "pronto",
+            SituacaoNoFluxo.Pulado => "pulado, ainda falta",
+            _ => "falta",
+        });
+}

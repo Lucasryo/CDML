@@ -68,3 +68,8 @@ tokens do CDML. É o padrão para todo ato curto que grava: receber, emitir, age
 O mesmo pop-out, em `modal--acao modal--detalhe` (960 px), é o detalhe de toda lista: `TabelaExtrato DetalheGrande="true"`
 com `MiniaturaDoDetalhe`, `ApoioDoDetalhe`, `Detalhe` (o miolo em `.detalhe-grande__colunas`) e `RodapeDoDetalhe`. Ver
 [`docs/decisoes/telas-grandes.md`](../decisoes/telas-grandes.md).
+
+## O fluxo guiado (26/11)
+
+Tarefa de vários passos (Agendar, Chegada, Pacote, Primeira configuração) usa o mesmo pop-out com "Passo N de M", a barra
+ou a lista dos passos, o resumo ao vivo e o fim com a próxima ação e Desfazer: [`fluxo-guiado.md`](fluxo-guiado.md).
