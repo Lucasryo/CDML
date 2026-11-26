@@ -54,7 +54,7 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
 
         s.Passo("as definições fixas (ticket médio, faturado, ocupação) vêm no relatório");
         var texto = await p.Locator("[data-relatorio]").First.InnerTextAsync();
-        texto.Should().Contain("Ticket médio").And.Contain("recebido ÷ atendimentos realizados com valor");
+        texto.Should().Contain("Ticket médio").And.Contain("faturado ÷ atendimentos realizados com valor");
         texto.Should().Contain("Ocupação").And.Contain("÷ horários ofertados");
 
         await ImprimirAsync(s, "rdo-do-dia");
