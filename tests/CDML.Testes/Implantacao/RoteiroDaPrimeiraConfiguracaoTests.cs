@@ -36,8 +36,9 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         r.Proximo!.Id.Should().Be("clinica");
         r.Passos[0].Frase.Should().Be("Falta o nome da clínica, a razão social, o CNPJ, o endereço e o telefone.");
         r.Passos.Single(p => p.Id == "agenda").Frase.Should().Be("A grade vem depois do primeiro profissional.");
-        r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p =>
-            p.Endereco == "configuracao/cadastros" && p.Frase == "Falta a conta do caixa, a conta do PIX, a conta dos cartões e a categoria da receita.");
+        // Dono, 26/11/2026: a gaveta e a categoria da receita nascem sozinhas; o passo pede só a conta do PIX e dos cartões.
+        r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p => p.Endereco == "configuracao/particular?aba=contas"
+            && p.Frase == "Defina a conta do PIX e a conta dos cartões. Enquanto isso, o primeiro recebimento usa o banco cadastrado (ou cria \"Recebimentos no banco\"). Sem travar a recepção: a gaveta \"Caixa da recepção\" nasce no primeiro Abrir o caixa.");
         r.Passos.Single(p => p.Id == "usuarios").Frase.Should().Contain("Convide a equipe");
     }
 
@@ -54,7 +55,10 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     public void Com_a_conta_do_caixa_o_que_falta_do_pagamento_se_resolve_na_tabela_do_particular()
     {
         var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { FormasDoBalcaoQueFaltam = ["a conta do PIX"] });
-        r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p => p.Endereco == "configuracao/particular?aba=contas" && p.Frase == "Falta a conta do PIX.");
+        r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p => p.Endereco == "configuracao/particular?aba=contas"
+            && p.Frase == "Defina a conta do PIX. Enquanto isso, o primeiro recebimento usa o banco cadastrado (ou cria \"Recebimentos no banco\").");
+        // Só a categoria da receita faltando: nasce sozinha (1.01), o passo não segura.
+        RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { FormasDoBalcaoQueFaltam = ["a categoria da receita"] }).Passos.Single(p => p.Id == "pagamento").Pronto.Should().BeTrue();
         // B20 (bug bounty v13): cada passo abre na aba ou no editor que resolve o passo, não na primeira aba da tela.
         r.Passos.Single(p => p.Id == "clinica").Endereco.Should().Be("configuracao/integracoes?aba=clinica");
         r.Passos.Single(p => p.Id == "agenda").Endereco.Should().Be("recepcao/agenda?acao=grade");
@@ -77,17 +81,20 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Plano_de_contas_vazio_faz_o_passo_do_pagamento_pedir_o_plano_inicial()
+    public void Plano_de_contas_vazio_nasce_no_primeiro_recebimento_e_a_conta_por_padrao_pede_conferencia()
     {
-        // B43: sem plano de contas não há categoria da receita nem do caixa.
+        // Dono, 26/11/2026: o plano inicial nasce sozinho no primeiro recebimento (o botão "Carregar o plano inicial" continua na tela).
         var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { PlanoDeContasVazio = true });
         r.PlanoDeContasVazio.Should().BeTrue();
         var passo = r.Passos.Single(p => p.Id == RoteiroDaPrimeiraConfiguracao.Pagamento);
-        passo.Situacao.Should().Be(SituacaoDoPasso.Falta);
-        passo.Frase.Should().StartWith("Falta o plano de contas");
-        passo.Endereco.Should().Be("configuracao/cadastros?aba=categorias");
-        r.ProntoParaAbrir.Should().BeFalse();
+        passo.Situacao.Should().Be(SituacaoDoPasso.Pronto, "não trava a recepção");
+        passo.Frase.Should().EndWith("Sem travar a recepção: o plano de contas inicial nasce no primeiro recebimento.");
         RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo).PlanoDeContasVazio.Should().BeFalse();
+
+        // A conta do PIX e dos cartões escolhida pelo padrão segura o passo até alguém conferir.
+        var porPadrao = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { ContaDoBalcaoPorPadrao = "Recebimentos no banco" });
+        porPadrao.Passos.Single(p => p.Id == RoteiroDaPrimeiraConfiguracao.Pagamento).Situacao.Should().Be(SituacaoDoPasso.Falta);
+        porPadrao.ProntoParaAbrir.Should().BeFalse();
     }
 
     [Fact]

@@ -471,6 +471,14 @@ public sealed record ChamadaNoPainel(Guid ChamadaId, string Nome, string Sala, D
 /// <summary>O painel da sala de espera: as chamadas de hoje, da mais recente para a mais antiga (a primeira em destaque).</summary>
 public sealed record PainelDeChamada(DateOnly Dia, IReadOnlyList<ChamadaNoPainel> Chamadas);
 
+/// <summary>
+/// Uma chamada recente, para a recepção saber na hora quem foi chamado (dono, 26/11/2026: "assim aparece aviso para a recepção"):
+/// quem chamou, o paciente (nome completo: é a recepção, não o painel), o profissional, a sala e se o particular ainda está a
+/// receber (a recepção cobra; nunca trava o atendimento).
+/// </summary>
+public sealed record ChamadaRecente(Guid ChamadaId, DateTimeOffset Em, string ChamadaPor, Guid AgendamentoId, string Paciente, string Profissional, string Sala,
+    bool AReceber);
+
 /// <summary>Quem chegou sem horário para um profissional que atende por ordem de chegada.</summary>
 public sealed record DadosDaChegadaSemHorario(Guid PacienteId, Guid ProfissionalId, TipoDeAgendamento Tipo, Guid? ConvenioId,
     CondicaoDePrioridade Prioridade = CondicaoDePrioridade.Nenhuma, string? Observacao = null);
@@ -519,6 +527,9 @@ public interface IServicoDaFila
 
     /// <summary>Recepcao.VerPainel. As chamadas de hoje para o painel da sala de espera (LGPD: só primeiro nome, inicial e sala).</summary>
     Task<PainelDeChamada> PainelAsync(int quantas = 7, CancellationToken ct = default);
+
+    /// <summary>Recepcao.Ver. As chamadas dos últimos <paramref name="minutos"/> (da mais nova à mais antiga, até 10), de qualquer sala.</summary>
+    Task<IReadOnlyList<ChamadaRecente>> ChamadasRecentesAsync(int minutos = 30, CancellationToken ct = default);
 }
 
 // ═════════════ Ficha: mescla de cadastros duplicados ═════════════

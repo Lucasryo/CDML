@@ -63,7 +63,8 @@ public sealed class KitsPorDiagnosticoTests(AmbienteDosRobos ambiente) : RoboBas
 
             s.Passo("Meus modelos › Kits: um kit novo");
             await PeloMenuAsync("Consultório > Meu dia");
-            await p.Locator("main [data-acao=meus-modelos]").First.ClickAsync();
+            // Dono, 26/11/2026: Meus modelos fica no "…" do cabeçalho do Meu dia.
+            Assert.True(await MaisDaTela.DoMeuDiaAsync(p, "meus-modelos"), "o … do Meu dia tem Meus modelos");
             await s.EsperarAsync();
             await p.Locator("main [role=tab]", new() { HasText = "Kits" }).First.ClickAsync();
             await p.Locator("main [data-acao=novo-kit]").ClickAsync();

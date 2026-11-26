@@ -63,6 +63,9 @@ public interface IFilaNaTela
     /// <summary>Só as chamadas de hoje: primeiro nome com a inicial e a sala (LGPD).</summary>
     Task<PainelDeChamada> PainelAsync(CancellationToken ct = default);
 
+    /// <summary>As chamadas dos últimos minutos, para a recepção (quem chamou, o paciente, a sala e se está a receber).</summary>
+    Task<IReadOnlyList<ChamadaRecente>> ChamadasRecentesAsync(int minutos = 30, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ChamadaRecente>>([]);
+
     /// <summary>Campo: Sala. A mensagem do feito diz o nome que o painel mostra e a sala.</summary>
     Task<ResultadoDaAcao> ChamarAsync(Guid agendamentoId, Guid? salaId, CancellationToken ct = default);
 

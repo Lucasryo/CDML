@@ -306,7 +306,9 @@ public class RecepcaoTelaTests : ContextoDasTelas
         var t = Abrir<MinhaAgenda>(x => x.FindAll("tr[data-linha]").Count > 0);
         t.Find(".recepcao-data").TextContent.Should().StartWith("Dra. Lívia Moraes");
         t.FindAll("tr[data-situacao=chegou]").Should().NotBeEmpty("ela vê quem já chegou");
-        t.FindAll(".botao--principal").Should().BeEmpty("a agenda não tem ação principal: Atender e Chamar ficam na linha");
+        // Dono, 26/11/2026: a agenda do médico tem só Chamar próximo (a ação principal) e o Atender da linha; chamar fora da vez fica no "Mais".
+        t.FindAll(".botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("chamar-proximo");
+        t.FindAll("tbody [data-acao=chamar], tbody [data-acao=evolucoes-do-paciente]").Should().BeEmpty();
         t.FindAll("tr[data-situacao=chegou] [data-acao=atender]").Should().NotBeEmpty("quem chegou se atende direto da agenda (pedido do dono, 17/11/2026)");
         t.FindAll("tr[data-situacao=agendado] [data-acao=atender]").Should().BeEmpty("quem não chegou ainda não se atende");
     }

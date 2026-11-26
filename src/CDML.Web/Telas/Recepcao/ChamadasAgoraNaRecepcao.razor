@@ -1,0 +1,53 @@
+@using CDML.Aplicacao.Recepcao
+@inject IFilaNaTela Fila
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<ChamadasAgoraNaRecepcao> Log
+@* As chamadas dos últimos 30 minutos na Recepção do dia (dono, 26/11/2026: o médico só chama e atende; "assim aparece aviso para
+   a recepção"): quem chamou, o paciente, a sala e, no particular ainda sem pagamento, "A receber" para a recepção cobrar. Nunca
+   trava nada: é aviso. Relê a cada leitura da fila (Versao). Nada quando não há chamada; a falha diz que não leu. *@
+
+@if (_falhou)
+{
+    <p class="t-12 suave" role="status" data-chamadas-agora-falhou>Chamadas: não consegui ler agora.</p>
+}
+else if (_chamadas.Count > 0)
+{
+    <section class="chamadas-agora" aria-label="Chamadas agora" data-chamadas-agora="@_chamadas.Count">
+        <h2 class="t-12 suave chamadas-agora__titulo">Chamadas agora</h2>
+        <ul class="chamadas-agora__lista">
+            @foreach (var c in _chamadas.Take(3))
+            {
+                <li class="chamadas-agora__item" data-chamada-recente="@c.AgendamentoId">
+                    <span class="num suave">@Formato.Hora(c.Em)</span>
+                    <span class="cresce"><span class="forte">@c.ChamadaPor</span> chamou <span class="forte" data-paciente>@c.Paciente</span> · @c.Sala</span>
+                    @if (c.AReceber) {<Selo Texto="A receber" Tipo="atencao" data-a-receber />}
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    /// <summary>Muda a cada leitura da fila da Recepção do dia: as chamadas são relidas junto.</summary>
+    [Parameter] public int Versao { get; set; }
+
+    private IReadOnlyList<ChamadaRecente> _chamadas = [];
+    private bool _falhou;
+    private int? _versaoLida;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_versaoLida == Versao || !Usuario.Pode(PermissoesDaRecepcao.Ver)) return;
+        _versaoLida = Versao;
+        try
+        {
+            _chamadas = await Fila.ChamadasRecentesAsync(30);
+            _falhou = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Chamadas recentes não lidas");
+            _falhou = true;
+        }
+    }
+}

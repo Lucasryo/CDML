@@ -41,12 +41,14 @@ public class BalcaoNoBancoTests
         return marcado.Valor.AgendamentoId;
     }
 
-    private static async Task<Cenario> CenarioAsync()
+    /// <param name="comGaveta">Sem ela, o primeiro Abrir o caixa cria a "Caixa da recepção".</param>
+    /// <param name="primeiroUso">Nada além do profissional, do preço e do paciente: sem plano de contas, sem conta e sem a configuração do balcão.</param>
+    private static async Task<Cenario> CenarioAsync(bool comGaveta = true, bool primeiroUso = false)
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
-        await a.PlanoInicialAsync();
-        var gaveta = await a.ContaAsync("Gaveta da recepção", TipoDeContaFinanceira.CaixaFisico, 100m);
-        var banco = await a.ContaAsync("Banco · conta movimento");
+        if (!primeiroUso) await a.PlanoInicialAsync();
+        var gaveta = comGaveta && !primeiroUso ? await a.ContaAsync("Gaveta da recepção", TipoDeContaFinanceira.CaixaFisico, 100m) : Guid.Empty;
+        var banco = primeiroUso ? Guid.Empty : await a.ContaAsync("Banco · conta movimento");
         await a.EspecialidadesDoCatalogoAsync();
         var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Balcão", "CRM", "654322", "SP", "225125", "Clínica geral"))).Valor;
 
@@ -55,7 +57,7 @@ public class BalcaoNoBancoTests
         var tabela = a.Servico<IServicoDaTabelaDoParticular>();
         (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório", 280m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
         (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, prof, "Consulta em consultório", 350m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
-        (await tabela.DefinirContasAsync(banco, banco, await a.CategoriaAsync("1.01"))).Sucesso.Should().BeTrue();
+        if (!primeiroUso) (await tabela.DefinirContasAsync(banco, banco, await a.CategoriaAsync("1.01"))).Sucesso.Should().BeTrue();
 
         Joana(a);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), null, null)).ToList();
@@ -362,5 +364,61 @@ public class BalcaoNoBancoTests
         var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!;
         (cobranca.EmAberto, cobranca.Momento).Should().Be((410m, MomentoDoPagamento.PendenteNaSaida));
         cobranca.Itens.Select(i => i.Descricao).Should().Equal("Consulta em consultório", "Curativo simples");
+    }
+    [FatoComBanco]
+    public async Task Primeiro_uso_sem_nada_cadastrado_a_recepcao_abre_o_caixa_e_recebe_e_os_padroes_nascem_com_a_trilha()
+    {
+        // Dono, 26/11/2026: "esses impedimentos não podem travar a recepção". Banco novo: sem plano de contas, sem conta, sem gaveta e
+        // sem a configuração do balcão. A recepção abre o caixa e recebe; o que tem padrão seguro nasce sozinho, com a trilha.
+        var c = await CenarioAsync(primeiroUso: true);
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+        Joana(a);
+
+        var cobranca = (await balcao.CobrancaAsync(c.Agendamento))!;
+        cobranca.Formas.Should().OnlyContain(f => f.Disponivel, "nenhuma forma fica fora por falta de cadastro");
+
+        var abrir = await balcao.AbrirCaixaAsync(null, 0m);
+        abrir.Sucesso.Should().BeTrue(abrir.Mensagem);
+        var receber = await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 350m)));
+        receber.Sucesso.Should().BeTrue(receber.Mensagem);
+
+        var banco = a.Banco();
+        var gaveta = await banco.Set<ContaFinanceira>().SingleAsync(x => x.Tipo == TipoDeContaFinanceira.CaixaFisico);
+        (gaveta.Nome, gaveta.SaldoInicial, gaveta.Ativa).Should().Be((CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.NomeDaGaveta, 0m, true));
+        var contaDoBanco = await banco.Set<ContaFinanceira>().SingleAsync(x => x.Tipo == TipoDeContaFinanceira.Banco);
+        contaDoBanco.Nome.Should().Be(CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.NomeDaContaDeRecebimentos);
+        var config = await banco.Set<ConfiguracaoDoBalcao>().SingleAsync();
+        (config.ContaDoPixId, config.ContaDosCartoesId, config.AlteradaPorNome).Should().Be((contaDoBanco.Id, contaDoBanco.Id, CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.NomeDoAutorDoPadrao));
+        (await banco.Set<Categoria>().SingleAsync(x => x.Id == config.CategoriaDaReceitaId)).Codigo.Should().Be("1.01");
+        (await banco.Set<Categoria>().CountAsync(x => x.Papel == PapelDaCategoria.DiferencaDeCaixa)).Should().Be(1);
+        (await banco.Set<FormaDePagamento>().CountAsync()).Should().Be(PlanoDeContasInicial.FormasDePagamento.Count, "as formas do plano inicial");
+        (await banco.Set<RegistroDeAuditoria>().Where(r => r.Acao == CDML.Aplicacao.Implantacao.PadroesDoPrimeiroUso.AcaoCriadoSozinho).Select(r => r.Resumo).ToListAsync())
+            .Should().Contain(x => x.Contains("Caixa da recepção", StringComparison.Ordinal)).And.Contain(x => x.Contains("Plano de contas inicial", StringComparison.Ordinal));
+        (await banco.Set<Movimento>().SumAsync(m => m.Valor)).Should().Be(350m, "o PIX entrou na conta de recebimentos");
+
+        // Fica para a decisão humana só a conta de verdade do PIX e dos cartões (a Primeira configuração pede para conferir).
+        var roteiro = CDML.Aplicacao.Implantacao.RoteiroDaPrimeiraConfiguracao.Avaliar(new CDML.Aplicacao.Implantacao.FatosDaClinica([], 1, 0, 1, 0, 1, true, [], 1, true, false, true, true,
+            ContaDoBalcaoPorPadrao: contaDoBanco.Nome));
+        var pagamento = roteiro.Passos.Single(p => p.Id == CDML.Aplicacao.Implantacao.RoteiroDaPrimeiraConfiguracao.Pagamento);
+        (pagamento.Situacao, pagamento.Frase).Should().Be((CDML.Aplicacao.Implantacao.SituacaoDoPasso.Falta,
+            "Confira: o PIX e os cartões caem em \"Recebimentos no banco\", escolhida sozinha no primeiro uso. Troque pela conta de verdade, se for outra."));
+    }
+
+    [FatoComBanco]
+    public async Task Venda_de_pacote_no_primeiro_uso_nao_trava_pela_categoria_da_receita()
+    {
+        // A segunda trava que o dono viu na produção: "O financeiro ainda não definiu a categoria da receita do particular".
+        var c = await CenarioAsync(primeiroUso: true);
+        await using var a = c.A;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+        var pacotes = a.Servico<CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new CDML.Aplicacao.Financeiro.Particular.NovoPacoteDoCatalogo("Consultas · 2", TipoDeAgendamento.Consulta, null, 2, 500m, 60))).Valor;
+        Joana(a);
+        var venda = await pacotes.VenderAsync(new CDML.Aplicacao.Financeiro.Particular.VendaDePacote(c.Paciente, catalogo,
+            Recebimento: new CDML.Aplicacao.Financeiro.Particular.RecebimentoNaVenda(FormaNoBalcao.Pix, PixConferido: true)));
+        venda.Sucesso.Should().BeTrue(venda.Mensagem);
+        var config = await a.Banco().Set<ConfiguracaoDoBalcao>().SingleAsync();
+        (await a.Banco().Set<Categoria>().SingleAsync(x => x.Id == config.CategoriaDaReceitaId)).Codigo.Should().Be("1.01");
     }
 }

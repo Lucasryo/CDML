@@ -17,6 +17,13 @@ namespace CDML.Testes.Telas;
 /// </summary>
 public class MeuDiaRecusaTests : ContextoDasTelas
 {
+    // Quem chama e atende é o profissional (o Master vê, sem botões: a gestão nunca assina).
+    public MeuDiaRecusaTests()
+    {
+        Services.AddSingleton(DispatchProxy.Create<IConsultorioNaTela, ConsultorioQueRecusa>());
+        VerComoProfissional();
+    }
+
     public const string Frase = "Você ainda não tem sala padrão para chamar o paciente: peça à recepção para escolher a sua em Recepção › Salas e painel.";
 
     /// <summary>O consultório com uma paciente particular que chegou sem pagar: o motor recusa chamar e iniciar.</summary>
@@ -42,7 +49,6 @@ public class MeuDiaRecusaTests : ContextoDasTelas
     [InlineData("atender-proximo")]
     public void Recusa_do_motor_aparece_com_a_frase_e_nao_com_corrija_o_campo(string acao)
     {
-        Services.AddSingleton(DispatchProxy.Create<IConsultorioNaTela, ConsultorioQueRecusa>());
         var t = RenderComponent<MeuDia>();
         Esperar(t, () => t.FindAll($"[data-acao={acao}]").Count == 1);
 

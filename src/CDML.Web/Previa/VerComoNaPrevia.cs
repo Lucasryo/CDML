@@ -76,6 +76,14 @@ public static class EnderecoDaPrevia
 
             return Results.LocalRedirect("/");
         }).RequireAuthorization();
+
+        // A prévia como no primeiro uso (dono, 26/11/2026), e o desfazer: para ver e testar o sistema sem travas de cadastro.
+        if (app.Services.GetService<RecepcaoDaPrevia>() is not null)
+            app.MapGet(RecepcaoDaPrevia.EnderecoPrimeiroUso, async (HttpContext http, RecepcaoDaPrevia previa, string? desfazer) =>
+            {
+                if (desfazer is "1") await previa.DesfazerPrimeiroUsoAsync(http.RequestServices); else await previa.ComecarPrimeiroUsoAsync(http.RequestServices);
+                return Results.LocalRedirect("/recepcao/caixa");
+            }).RequireAuthorization();
         return app;
     }
 }
