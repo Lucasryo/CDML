@@ -23,7 +23,7 @@ public static class Menu
 
     /// <summary>
     /// Os nomes de antes da navegação por setor continuam valendo nos roteiros: o Particular entrou na Recepção, Cadastros virou
-    /// Configuração, os dois caixas viraram um "Caixa", e Usuários e acessos foi para a Gestão.
+    /// Configuração, os dois caixas viraram um "Caixa" (e o Caixa, "Entradas e saídas"), e Usuários e acessos foi para a Gestão.
     /// </summary>
     public static (string Setor, string? Funcao) Traduzir(string setor, string? funcao)
     {

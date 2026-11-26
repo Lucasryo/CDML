@@ -6,7 +6,7 @@
 @inject Notificacoes Notificacoes
 @inject ILogger<VenderPacote> Log
 @* Vender e receber no mesmo pop-out grande (achado nº 4 do UX): o particular paga na hora, sem trocar de tela nem buscar o
-   paciente de novo. "Receber agora" leva a primeira parcela pelas regras do balcão (dinheiro no seu caixa; PIX e cartão nas
+   paciente de novo. "Receber agora" leva a primeira parcela pelas regras do balcão (dinheiro na conta do caixa da recepção; PIX e cartão nas
    contas do financeiro), no mesmo ato da venda. Um componente só (Recepção › Pacotes e a chegada da Recepção do dia; dono,
    25/11/2026: a clínica vende o pacote no check-in da primeira sessão). Com Tipo, só os pacotes que cobrem aquele atendimento. *@
 <Flutuante Aberto="Aberto" OnFechar="OnFechar" Id="vender" Tipo="modal modal--acao modal--detalhe" Titulo="Vender pacote" Subtitulo="@Paciente">

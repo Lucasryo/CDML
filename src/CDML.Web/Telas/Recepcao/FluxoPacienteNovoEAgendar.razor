@@ -122,7 +122,7 @@
         _ => Particular && _pagamento == "pago" && PodeReceber ? $"Agendar e receber{(ValorExibido is { } v ? $" {Formato.Dinheiro(v)}" : null)}" : "Agendar",
     };
 
-    /// <summary>Desfazer só o horário que não foi pago (o pago se desfaz pelo estorno, no caixa).</summary>
+    /// <summary>Desfazer só o horário que não foi pago (o pago se desfaz pelo estorno, em Entradas e saídas).</summary>
     private bool PodeDesfazer => _concluido && _agendamentoId is not null && !_recebido;
 
     protected override async Task OnParametersSetAsync()
@@ -431,7 +431,7 @@
             await OnAgendado.InvokeAsync();
         }
 
-        // Particular: a cobrança do horário (o valor da tabela, o pacote que cobre ou o caixa fechado). Nunca trava: sem ela, fica a receber.
+        // Particular: a cobrança do horário (o valor da tabela ou o pacote que cobre). Nunca trava: sem ela, fica a receber.
         if (Particular && _agendamentoId is { } ag)
         {
             try { _cobranca = await Balcao.CobrancaAsync(ag); }
