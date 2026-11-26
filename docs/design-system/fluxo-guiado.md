@@ -54,3 +54,15 @@ própria. Com 5 ou mais peças no pé, o "Mais ações" do sistema recolhe as se
 - **CX:** menos treino. O fluxo novo não tira nenhuma porta de quem já usava as telas.
 - **UI:** só tokens, uma ação cheia por vista e nenhum cartão dentro de cartão. O passo de agora fica marcado por fundo, nunca
   por faixa lateral.
+
+## Os fluxos da onda 1
+
+| Fluxo | Começa em | Passos | Fim | Testes · robô |
+|---|---|---|---|---|
+| Termine a configuração | Cartão do Início (`TermineAConfiguracao`) e anel no pé do trilho (`AnelDaConfiguracao`) | O próximo passo do roteiro (`PassosDaPrimeiraConfiguracao.ProximoDoGuia`); Próximo abre a tela do passo; Pular só adia | Some quando a clínica está pronta | `TermineAConfiguracaoTests` · `FluxosDaOnda1Tests` |
+| Chegada + receber + recibo | "Chegou" da linha na Recepção do dia | 1 conferir os dados (a mesma conferência do detalhe) → 2 receber (só o particular a receber; o recebimento embutido do balcão) → pronto | O que foi feito, "Imprimir o recibo", o próximo a chegar, "Próximo paciente" | `FluxoDaChegadaTests` · `FluxosDaOnda1Tests` |
+
+- Clicar na linha continua abrindo o detalhe do paciente com tudo (chamar, iniciar, declaração, remarcar, cancelar). O fluxo
+  é a porta da frente, e nenhuma função saiu.
+- "Desfazer a chegada (até 5 min)" entra quando o motor tiver a regra (pedida à Clínica). Até lá, o fim não mostra o botão.
+- Quem não paga na chegada (convênio, pacote, sem preço para a recepção) faz 2 passos: conferir → pronto.
