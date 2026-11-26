@@ -3,8 +3,10 @@
 @inject ILogger<HojeNoParticular> Log
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject IServiceProvider Servicos
 @* O particular primeiro (pedido do dono, 16/11/2026): o Início abre com o dinheiro de hoje no balcão, por forma, e com a
-   faixa do dia (caixa, atendimentos, o que os pacientes devem). Tudo vem pronto de ILeiturasDoParticular; a tela só desenha.
+   faixa do dia (o que saiu, atendimentos, o que os pacientes devem). Caixa simples (dono, 26/11/2026): o indicador do caixa (aberto,
+   fechado, gaveta, conferir) virou "Saiu hoje", com o saldo do dia e a porta de Entradas e saídas. Tudo vem pronto de ILeiturasDoParticular; a tela só desenha.
    Três estados próprios: carregando, falha (com "Tentar de novo") e o dia sem nada, que diz o primeiro passo. A falha aqui
    não derruba o resto do Início. *@
 
@@ -49,24 +51,15 @@
                             <a href="@Enderecos.Receber(SituacaoDoTitulo.VenceHoje, OrigemDoTitulo.Particular)" data-porta-hoje>Ver</a>
                         </ApoioRico>
                     </Indicador>
-                    <Indicador Rotulo="Caixa do balcão" Indice="3" data-particular="caixa">
+                    <Indicador Rotulo="Saiu hoje" Indice="3" data-particular="saiu">
                         <ChildContent>
-                            @if (d.Caixas.Gavetas.Count == 0)
-                            {
-                                <span class="suave" data-caixa-estado="sem-gaveta">Sem gaveta</span>
-                            }
-                            else if (d.Caixas.AlgumAberto)
-                            {
-                                <Selo Tipo="sucesso" Texto="Aberto" data-caixa-estado="aberto" />
-                            }
-                            else
-                            {
-                                <Selo Texto="Fechado" data-caixa-estado="fechado" />
-                            }
+                            @if (_entradas is { } es) {<span data-particular-saiu><Valor Quantia="es.Saiu" /></span>}
+                            else if (_entradasFalhou) {<span class="suave" data-sem-dado>Sem dado</span>}
+                            else {<Esqueleto Tamanho="valor" />}
                         </ChildContent>
                         <ApoioRico>
-                            <span>@ApoioDoCaixa(d.Caixas, Relogio.Agora)</span><span aria-hidden="true"> · </span>
-                            <a href="@HrefDoCaixa(d.Caixas, PodeOBalcao)" data-porta-caixa>@AcaoDoCaixa(d.Caixas)</a>
+                            @if (_entradas is { } es2) {<span>saldo do dia @Formato.Dinheiro(es2.Saldo)</span><span aria-hidden="true"> · </span>}
+                            <a href="recepcao/caixa" data-porta-caixa>Entradas e saídas</a>
                         </ApoioRico>
                     </Indicador>
                 </FaixaDeIndicadores>
@@ -99,7 +92,26 @@
     /// <summary>O total de convênio a receber, para o bloco secundário do Início (lido junto, na mesma leitura).</summary>
     [Parameter] public EventCallback<DiaDoParticular> AoLer { get; set; }
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        await LerEntradasAsync();
+    }
+
+    private CDML.Aplicacao.Recepcao.DiaDasEntradasESaidas? _entradas;
+    private bool _entradasFalhou;
+
+    /// <summary>O dia de Entradas e saídas (o que saiu e o saldo), para o quarto indicador. Falhou: "Sem dado", o resto do Início fica.</summary>
+    private async Task LerEntradasAsync()
+    {
+        if (Servicos.GetService(typeof(IEntradasESaidasNaTela)) is not IEntradasESaidasNaTela es) { _entradasFalhou = true; return; }
+        try { _entradas = await es.DiaAsync(new CDML.Aplicacao.Recepcao.FiltroDoDia(Relogio.Hoje)); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Início: entradas e saídas do dia não lidas");
+            _entradasFalhou = true;
+        }
+    }
 
     public async Task CarregarAsync()
     {
@@ -110,35 +122,6 @@
     internal static string ApoioDoRecebido(RecebidoNoDia r) => r.Recebimentos == 0
         ? "Nenhum recebimento no balcão ainda"
         : Formato.Quantos(r.Recebimentos, "recebimento no balcão", "recebimentos no balcão");
-
-    internal static string ApoioDoCaixa(CaixasDoDia c, DateTimeOffset agora)
-    {
-        var aberto = c.Gavetas.FirstOrDefault(g => g.Aberto);
-        if (c.Gavetas.Count == 0)
-        {
-            return "Cadastre a gaveta do balcão";
-        }
-
-        // Com uma gaveta só, o nome dela não diz nada: fica quem abriu e desde quando.
-        var nome = c.Gavetas.Count > 1 ? aberto?.Gaveta : null;
-        var texto = aberto is not null
-            ? string.Join(", ", new[] { nome, aberto.Operador, aberto.AbertoEm is { } em ? $"desde {Formato.HoraOuDia(em, agora)}" : null }.Where(x => x is not null))
-            : c.Gavetas.FirstOrDefault(g => g.FechadoEm is not null) is { FechadoEm: { } f } ? $"Fechado às {Formato.Hora(f)}" : "Ninguém abriu hoje";
-        if (texto.Length == 0) texto = aberto?.Gaveta ?? "";
-        return c.ParaConferir > 0 ? $"{texto} · {Formato.Quantos(c.ParaConferir, "a conferir", "a conferir")}" : texto;
-    }
-
-    private bool PodeOBalcao => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao) || Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao);
-
-    /// <summary>
-    /// Para onde a porta do caixa leva: sem gaveta, ao cadastro; com fechamento a conferir, ao Caixa do dia (onde o financeiro
-    /// confere o balcão); senão, ao caixa do balcão na recepção, onde se abre, recebe e fecha (quem não opera o balcão vai ao
-    /// Caixa do dia).
-    /// </summary>
-    public static string HrefDoCaixa(CaixasDoDia c, bool podeOBalcao) =>
-        c.Gavetas.Count == 0 ? "configuracao/cadastros" : c.ParaConferir > 0 || !podeOBalcao ? "caixa" : "recepcao/caixa";
-
-    internal static string AcaoDoCaixa(CaixasDoDia c) => c.Gavetas.Count == 0 ? "Cadastrar" : c.ParaConferir > 0 ? "Conferir" : c.AlgumAberto ? "Ver o caixa" : "Abrir o caixa";
 
     internal static string ResumoDosAtendimentos(AtendimentosDoDia a)
     {

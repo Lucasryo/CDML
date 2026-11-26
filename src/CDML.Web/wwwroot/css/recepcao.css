@@ -135,3 +135,10 @@
    leria, num fio fino (nada é enviado daqui). */
 .fluxo-mensagem { margin: 0; padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16);
   font: var(--tipo-corpo); color: var(--cor-texto); white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Entradas e saídas (caixa simples, 26/11/2026): o saldo do dia por forma numa linha só, na largura toda (quatro colunas iguais;
+   duas no celular). */
+.es-por-forma > .grade.grade--compacta:has(> .indicador) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-self: stretch; width: 100%; }
+@media (max-width: 767px) {
+  .es-por-forma > .grade.grade--compacta:has(> .indicador) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -36,9 +36,9 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         r.Proximo!.Id.Should().Be("clinica");
         r.Passos[0].Frase.Should().Be("Falta o nome da clínica, a razão social, o CNPJ, o endereço e o telefone.");
         r.Passos.Single(p => p.Id == "agenda").Frase.Should().Be("A grade vem depois do primeiro profissional.");
-        // Dono, 26/11/2026: a gaveta e a categoria da receita nascem sozinhas; o passo pede só a conta do PIX e dos cartões.
+        // Dono, 26/11/2026: a conta do caixa e a categoria da receita nascem sozinhas (caixa simples: nada de abrir caixa); o passo pede só a conta do PIX e dos cartões.
         r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p => p.Endereco == "configuracao/particular?aba=contas"
-            && p.Frase == "Defina a conta do PIX e a conta dos cartões. Enquanto isso, o primeiro recebimento usa o banco cadastrado (ou cria \"Recebimentos no banco\"). Sem travar a recepção: a gaveta \"Caixa da recepção\" nasce no primeiro Abrir o caixa.");
+            && p.Frase == "Defina a conta do PIX e a conta dos cartões. Enquanto isso, o primeiro recebimento usa o banco cadastrado (ou cria \"Recebimentos no banco\").");
         r.Passos.Single(p => p.Id == "usuarios").Frase.Should().Contain("Convide a equipe");
     }
 

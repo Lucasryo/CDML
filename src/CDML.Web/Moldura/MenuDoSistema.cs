@@ -47,8 +47,8 @@ public static class MenuDoSistema
             new("recepcao", "Recepção do dia", "recepcao", Atalho: 'R'),
             new("recepcao/agenda", "Agenda", "calendario", Atalho: 'A'),
             new("recepcao/pacientes", "Pacientes", "pessoa", Atalho: 'P'),
-            // O Caixa único (dono, 25/11/2026): a gaveta da recepção e, para quem só opera o caixa do financeiro, o caixa do dia.
-            new("recepcao/caixa", "Caixa", "dinheiro", Atalho: 'B', Outros: ["caixa"]),
+            // Caixa simples (dono, 26/11/2026): o Caixa virou Entradas e saídas, uma tela só, sem abrir nem fechar. O /caixa antigo leva a ela.
+            new("recepcao/caixa", "Entradas e saídas", "dinheiro", Atalho: 'B'),
             new("recepcao/pedidos-do-portal", "Pedidos do portal", "calendario", "pedidos-do-portal"),
             new("recepcao/orcamentos", "Orçamentos", "dinheiro"),
             new("pacotes", "Pacotes", "lote"),
@@ -134,7 +134,7 @@ public static class MenuDoSistema
     [
         new("receber?acao=receber", "Registrar recebimento", "receber", Fin.Receber),
         new("pagar?acao=lancar", "Lançar conta a pagar", "pagar", Fin.Lancar),
-        new("caixa?acao=abrir", "Abrir o caixa", "dinheiro", Fin.OperarCaixa),
+        new("recepcao/caixa?acao=saida", "Lançar saída", "pagar", CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao),
         new("recorrentes?acao=nova", "Nova conta recorrente", "recurso", Fin.Lancar),
         new("conciliacao?acao=importar", "Importar extrato", "enviar", Fin.Conciliar),
         new("configuracao/cadastros?aba=contrapartes&acao=nova", "Cadastrar cliente ou fornecedor", "pessoa", Fin.EditarCadastros),
@@ -153,8 +153,7 @@ public static class MenuDoSistema
         ["recepcao"] = ["chegada", "check-in", "fila", "espera", "receber", "faltou"],
         ["recepcao/mesa"] = ["profissionais do dia", "linha do tempo", "retornos", "imprevisto", "atraso do médico"],
         ["recepcao/pacientes"] = ["ficha", "cadastro de paciente", "novo paciente", "prontuário"],
-        ["recepcao/caixa"] = ["recebimento", "receber do paciente", "pix", "cartão", "dinheiro", "troco", "recibo"],
-        ["caixa"] = ["caixa", "fechar o caixa", "abrir o caixa", "sangria", "recibo"],
+        ["recepcao/caixa"] = ["caixa", "entradas", "saídas", "recebimento", "receber do paciente", "pix", "cartão", "dinheiro", "troco", "recibo", "quem lançou", "saída"],
         ["receber"] = ["recebimento", "a receber", "cobrar", "boleto", "inadimplente"],
         ["pagar"] = ["boleto", "fornecedor", "despesa", "conta de luz"],
         ["cobranca"] = ["atraso", "devedor", "inadimplente", "cobrar"],

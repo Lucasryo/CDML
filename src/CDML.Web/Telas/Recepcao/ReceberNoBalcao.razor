@@ -55,11 +55,14 @@ else
     /// <summary>Embutido: o "Cancelar" do pé (quem hospeda decide o que fazer, como "Receber na chegada"); nulo, sem botão.</summary>
     [Parameter] public string? RotuloDoCancelar { get; set; }
 
-    /// <summary>Embutido, com o caixa fechado: o rótulo do ato sem receber ("Registrar chegada (receber depois)"); nulo, o do cancelar.</summary>
-    [Parameter] public string? RotuloComCaixaFechado { get; set; }
+    /// <summary>
+    /// Embutido, sem preço na tabela e sem a permissão de cobrar fora dela (achado da v80): o ato de quem hospeda sem receber
+    /// ("Registrar a chegada"); nulo, o do cancelar. Caixa simples (dono, 26/11/2026): receber nunca pede caixa.
+    /// </summary>
+    [Parameter] public string? RotuloSemPreco { get; set; }
 
-    /// <summary>O único impedimento é o caixa fechado (o recebimento em espécie exige caixa aberto; a chegada, nunca).</summary>
-    private bool CaixaFechado => _cobranca is { Comprovante: null } c && c.Impedimento == CDML.Aplicacao.Recepcao.ServicoDoBalcao.FraseDoCaixaFechado;
+    /// <summary>Sem preço na tabela e sem quem possa cobrar fora dela: não há o que receber agora; a frase diz a quem pedir o preço.</summary>
+    private bool SemPrecoParaEla => _cobranca is { Comprovante: null, Impedimento: null, ValorSugerido: null, PodeCobrarForaDaTabela: false };
 
     private string TextoDaAcao => RotuloDaAcao is { } f ? f(Formato.Dinheiro(Total)) : $"Receber {Formato.Dinheiro(Total)}";
 
@@ -94,29 +97,20 @@ else
         else
         {
             var cb = _cobranca;
-            @* D073: o caixa aberto é de outro dia (esqueceram de fechar): avisa antes de o recebimento entrar nele. *@
-            if (cb.CaixaDeOutroDia is { } diaDoCaixa && cb.Comprovante is null && cb.Impedimento is null)
-            {
-                <Aviso Tipo="atencao" data-caixa-de-outro-dia><ChildContent>@($"Caixa de {diaDoCaixa:dd/MM} ainda aberto: o recebimento entra nele.")</ChildContent>
-                    <Acao>@if (Usuario.Pode(P.AbrirFecharCaixaDoBalcao)) {<Botao Compacto="true" Href="recepcao/caixa?acao=fechar" data-acao="fechar-caixa-antigo">Fechar e abrir o de hoje</Botao>}</Acao></Aviso>
-            }
             if (cb.Comprovante is { } ja)
             {
                 <Aviso Tipo="sucesso" data-ja-recebido><ChildContent>Este atendimento já foi recebido.</ChildContent>
                     <Acao><Botao Compacto="true" Href="@($"recepcao/comprovante/{ja}")">Ver o comprovante</Botao></Acao></Aviso>
             }
-            else if (Embutido && CaixaFechado && RotuloDoCancelar is not null)
-            {
-                <Aviso Tipo="atencao" data-impedimento data-caixa-fechado>
-                    <ChildContent>O caixa está fechado. Registre sem receber (fica a receber, com o aviso de cobrar) ou abra o caixa e receba agora.</ChildContent>
-                </Aviso>
-            }
             else if (cb.Impedimento is { } impedimento)
             {
-                <Aviso Tipo="atencao" data-impedimento>
-                    <ChildContent>@impedimento</ChildContent>
-                    <Acao>@if (impedimento.StartsWith("Abra", StringComparison.Ordinal) && Usuario.Pode(P.AbrirFecharCaixaDoBalcao)) {<Botao Compacto="true" Href="recepcao/caixa?acao=abrir">Abrir o caixa</Botao>}</Acao>
-                </Aviso>
+                <Aviso Tipo="atencao" data-impedimento>@impedimento</Aviso>
+            }
+            else if (SemPrecoParaEla)
+            {
+                @* Achado da v80: sem preço e sem a permissão de cobrar fora da tabela não há valor, forma nem botão apagado de R$ 0,00;
+                   só a frase de pedir o preço, e o pé faz o ato de quem hospeda sem receber. *@
+                <Aviso Tipo="atencao" data-sem-preco>@cb.SemPreco</Aviso>
             }
             else
             {
@@ -228,12 +222,13 @@ else
             <Botao OnClick="FecharAsync">Fechar</Botao>
             <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{feito.RecebimentoId}")" data-acao="comprovante">Imprimir o comprovante</Botao>
         }
-        else if (Embutido && RotuloDoCancelar is not null && CaixaFechado)
+        else if (Embutido && RotuloDoCancelar is not null && SemPrecoParaEla)
         {
-            @* Decisão do Chefe (26/11/2026, regra do dono: nunca travar): caixa fechado não trava a chegada nem a saída. Duas saídas:
-               o ato de quem hospeda sem receber (fica a receber, com o aviso de cobrar) ou abrir o caixa e voltar para receber. *@
-            <Botao OnClick="FecharAsync" data-acao="sem-receber">@(RotuloComCaixaFechado ?? RotuloDoCancelar)</Botao>
-            @if (Usuario.Pode(P.AbrirFecharCaixaDoBalcao)) {<Botao Tipo="principal" Href="recepcao/caixa?acao=abrir" data-acao="abrir-caixa-e-receber">Abrir o caixa e receber</Botao>}
+            <Botao Tipo="principal" OnClick="FecharAsync" data-acao="sem-receber">@(RotuloSemPreco ?? RotuloDoCancelar)</Botao>
+        }
+        else if (SemPrecoParaEla)
+        {
+            <Botao OnClick="FecharAsync">Fechar</Botao>
         }
         else if (Embutido && RotuloDoCancelar is not null && _cobranca is { Impedimento: not null })
         {
