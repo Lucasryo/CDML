@@ -342,7 +342,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     public const string PortaDaConfirmacao = "recepcao/agenda";
 
     /// <summary>A recepção do dia, com a mesa da secretária (profissionais e imprevistos).</summary>
-    public const string PortaDaMesa = "recepcao";
+    public const string PortaDaMesa = "recepcao/mesa";
 
     /// <summary>O Caixa do dia, onde o financeiro confere o balcão da recepção.</summary>
     public const string PortaDoBalcao = "caixa";

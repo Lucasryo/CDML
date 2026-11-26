@@ -233,6 +233,20 @@
       var el = id && document.getElementById(id);
       if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
     },
+    /* A Recepção do dia abre na marca "Agora": a lista (que rola por dentro no computador) leva a linha para o alto, com a
+       linha de cima ainda à vista; no celular (cartões, a página rola), a linha vem para o meio da tela. */
+    rolarAte: function (seletor) {
+      var el = document.querySelector(seletor);
+      if (!el) return;
+      var rol = el.closest('[data-lista-rolagem]');
+      if (rol && rol.scrollHeight > rol.clientHeight + 1) {
+        var cab = rol.querySelector('thead');
+        var anterior = el.previousElementSibling;
+        rol.scrollTop = Math.max(0, el.offsetTop - (cab ? cab.offsetHeight : 0) - (anterior ? anterior.offsetHeight : 0));
+      } else if (el.getBoundingClientRect().top > window.innerHeight * 0.6) {
+        el.scrollIntoView({ block: 'center' });
+      }
+    },
     iniciar: function (ref) {
       moldura = ref;
       return raiz.getAttribute('data-tema') || 'claro';

@@ -68,9 +68,14 @@ public class PedidosDoPortalTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void A_recepcao_do_dia_avisa_quantos_esperam()
+    public void O_aviso_diz_quantos_esperam_e_a_recepcao_do_dia_nao_o_repete()
     {
-        var t = RenderComponent<RecepcaoDoDia>();
+        // Recepção simples (dono, 26/11/2026): a lista do dia não leva faixas; o pedido do portal está no contador da pílula
+        // "Pedidos do portal", no sino e nos Meus recados (onde a chamada continua).
+        var lista = RenderComponent<RecepcaoDoDia>();
+        Esperar(lista, () => lista.FindAll("tr[data-linha]").Count > 0);
+        lista.FindAll("[data-pedidos-portal-esperando]").Should().BeEmpty();
+        var t = RenderComponent<ChamadaDosPedidosDoPortal>();
         Esperar(t, () => t.FindAll("[data-pedidos-portal-esperando]").Count == 1);
         t.Find("[data-pedidos-portal-esperando]").GetAttribute("data-pedidos-portal-esperando").Should().Be("2");
         t.Find("[data-acao=responder-pedidos]").GetAttribute("href").Should().Be("recepcao/pedidos-do-portal");

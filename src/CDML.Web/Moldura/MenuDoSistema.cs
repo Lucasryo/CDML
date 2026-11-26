@@ -58,6 +58,8 @@ public static class MenuDoSistema
             new("recepcao/conversas", "Conversas", "chat"),
             new("recepcao/rodada", "Rodada do dia", "sino"),
             new("recepcao/salas", "Salas e painel", "predio"),
+            // Recepção simples (dono, 26/11/2026): os profissionais do dia, a linha do tempo e os retornos saíram das abas da Recepção do dia.
+            new("recepcao/mesa", "Mesa do dia", "usuarios"),
             new("cobranca", "Régua de cobrança", "relogio", "cobranca"),
         ]),
         // O consultório (v7 §c): o Meu dia (a fila de hoje, chamar e atender) e a agenda da semana. O atendimento abre do Meu dia;
@@ -148,7 +150,8 @@ public static class MenuDoSistema
         ["consultorio/documentos"] = ["receita", "receituário", "atestado", "declaração", "pedido de exame", "laudo", "encaminhamento", "novo documento", "controle especial"],
         ["consultorio"] = ["atender", "chamar paciente", "consulta", "atendimento", "evolução", "prontuário"],
         ["recepcao/agenda"] = ["agendar", "marcar consulta", "horário", "encaixe", "remarcar", "desmarcar"],
-        ["recepcao"] = ["chegada", "check-in", "fila", "espera"],
+        ["recepcao"] = ["chegada", "check-in", "fila", "espera", "receber", "faltou"],
+        ["recepcao/mesa"] = ["profissionais do dia", "linha do tempo", "retornos", "imprevisto", "atraso do médico"],
         ["recepcao/pacientes"] = ["ficha", "cadastro de paciente", "novo paciente", "prontuário"],
         ["recepcao/caixa"] = ["recebimento", "receber do paciente", "pix", "cartão", "dinheiro", "troco", "recibo"],
         ["caixa"] = ["caixa", "fechar o caixa", "abrir o caixa", "sangria", "recibo"],

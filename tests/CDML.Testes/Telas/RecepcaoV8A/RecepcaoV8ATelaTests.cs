@@ -72,8 +72,9 @@ public class RecepcaoV8ATelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void A_recepcao_do_dia_mostra_a_espera_media_e_a_maior_espera_contra_o_limite()
+    public void A_mesa_do_dia_mostra_a_espera_media_e_a_maior_espera_contra_o_limite()
     {
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("recepcao/mesa");   // saiu da lista do dia (26/11/2026)
         var t = Abrir<RecepcaoDoDia>(x => x.FindAll("[data-espera-do-dia]").Count > 0);
         t.Find("[data-espera-media]").TextContent.Should().MatchRegex("^([0-9]+ min|—)$");
         t.Find("[data-maior-espera]").TextContent.Should().NotBeNullOrWhiteSpace();

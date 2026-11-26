@@ -70,7 +70,6 @@ public class AchadosDoBotRecepcaoTests : ContextoDasTelas
         Services.AddSingleton(DispatchProxy.Create<IFilaNaTela, FilaSemSala>());
         var t = RenderComponent<RecepcaoDoDia>();
         Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
-        NaFila(t, () => t.FindAll(".segmentado--abas [role=tab]").First(a => a.TextContent.StartsWith("Na clínica", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("tr[data-linha]").Any(l => l.TextContent.Contains("Bento Arruda Lins", StringComparison.Ordinal)));
         NaFila(t, () => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Bento Arruda Lins", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-acao=chamar]").Count == 1);

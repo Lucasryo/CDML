@@ -829,18 +829,13 @@
     {
         var ps = _profissionais.Dado ?? [];
         var profissional = new DefinicaoDeFiltro(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.Profissionais(ps), Principal: true);
-        var especialidade = new DefinicaoDeFiltro(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(_especialidades), Varios: false);
-        var tipo = new DefinicaoDeFiltro(FiltrosNaTela.Tipo, "Tipo de atendimento", FiltrosNaTela.Tipos(_tipos), Principal: true);
-        var convenio = new DefinicaoDeFiltro(FiltrosNaTela.Convenio, "Convênio", FiltrosNaTela.Convenios(_convenios));
-        var situacao = new DefinicaoDeFiltro(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.OpcoesDeSituacao, Principal: true);
-        var encaixe = DefinicaoDeFiltro.Marca(FiltrosNaTela.Encaixe, "Só encaixes");
-        var primeira = DefinicaoDeFiltro.Marca(FiltrosNaTela.PrimeiraVez, "Só primeira vez");
+        // Recepção simples (dono, 26/11/2026: "sem esses filtros todos"): a busca por paciente e o profissional. A lista de espera
+        // guarda a prioridade (é a ordem dela).
         return _visao switch
         {
-            "semana" => [tipo, situacao, convenio, encaixe, primeira],
-            "espera" => [profissional, tipo, new(FiltrosNaTela.Prioridade, "Prioridade", FiltrosNaTela.PrioridadesDaEspera, Principal: true), especialidade, convenio],
-            "acao" => [profissional, convenio with { Principal = true }],
-            _ => [profissional, tipo, situacao, especialidade, convenio, encaixe, primeira],
+            "semana" => [],
+            "espera" => [profissional, new(FiltrosNaTela.Prioridade, "Prioridade", FiltrosNaTela.PrioridadesDaEspera, Principal: true)],
+            _ => [profissional],
         };
     }
 
@@ -851,13 +846,7 @@
         return
         [
             new(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.Profissionais(ps)),
-            new(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(_especialidades), Varios: false),
-            new(FiltrosNaTela.Tipo, "Tipo de atendimento", FiltrosNaTela.Tipos(_tipos)),
-            new(FiltrosNaTela.Convenio, "Convênio", FiltrosNaTela.Convenios(_convenios)),
-            new(FiltrosNaTela.Situacao, "Situação", FiltrosNaTela.OpcoesDeSituacao),
             new(FiltrosNaTela.Prioridade, "Prioridade", FiltrosNaTela.PrioridadesDaEspera),
-            DefinicaoDeFiltro.Marca(FiltrosNaTela.Encaixe, "Só encaixes"),
-            DefinicaoDeFiltro.Marca(FiltrosNaTela.PrimeiraVez, "Só primeira vez"),
         ];
     }
 
@@ -910,7 +899,7 @@
         new("dia", "Dia"),
         new("semana", "Semana"),
         new("espera", "Lista de espera", _leituraDaEspera.Dado?.Count ?? (_filtros.Vazio ? _gradeDoDia.Dado?.NaListaDeEspera : null)),
-        new("acao", "Pedem ação", _leituraDoQuePedeAcao.Dado?.Count),
+        // "Pedem ação" não é mais aba (dono, 26/11/2026): a vista continua em ?visao=acao, aberta pelo "Pede ação" da Recepção do dia.
     ];
 
     /// <summary>O menu chama o delegado de dentro dele: a página se redesenha aqui (o delegado não é um EventCallback).</summary>
@@ -985,7 +974,6 @@
         {
             case EstadoDaLeitura.Carregando when _gradeDoDia.Dado is null:
                 <p class="so-leitor" role="status">Carregando a agenda do dia…</p>
-                <FaixaDeIndicadores Rotulo="Números do dia">@foreach (var r in new[] { "Agendados", "Horários livres", "Sem confirmação", "Lista de espera" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
                 <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
                 break;
             case EstadoDaLeitura.Falha:
@@ -1006,17 +994,7 @@
                     </EstadoVazio>
                     break;
                 }
-                var todos = grade.Colunas.SelectMany(c => c.Blocos).Select(b => b.Agendamento).ToList();
-                var vagasComEspera = grade.Colunas.Sum(c => c.Livres.Count(l => l.NaEspera > 0));
                 <div class="linha-de-numeros" data-numeros-da-agenda>
-                    <FaixaDeIndicadores Rotulo="Números do dia" Compacta="true">
-                        <Indicador Rotulo="Agendados" Indice="0" Apoio="@Formato.Quantos(todos.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido), "já atendido", "já atendidos")" data-numero="agendados"><span data-conta>@todos.Count</span></Indicador>
-                        <Indicador Rotulo="Horários livres" Indice="1" Apoio="@(grade.Feriado is { } fer ? $"feriado: {fer}" : "na grade, a partir de agora")" data-numero="livres"><span data-conta>@grade.Colunas.Sum(c => c.Livres.Count)</span></Indicador>
-                        <Indicador Rotulo="Sem confirmação" Indice="2" Apoio="ainda não confirmaram a presença" data-numero="sem-confirmacao">
-                            <span class="@(todos.Any(a => a.Situacao == SituacaoDoAgendamento.Agendado) ? "cor-atencao" : null)" data-conta>@todos.Count(a => a.Situacao == SituacaoDoAgendamento.Agendado)</span></Indicador>
-                        <Indicador Rotulo="Lista de espera" Indice="3" Apoio="@(vagasComEspera > 0 ? Formato.Quantos(vagasComEspera, "vaga combina hoje", "vagas combinam hoje") : "pacientes esperando vaga")" data-numero="espera">
-                            <span data-conta>@grade.NaListaDeEspera</span></Indicador>
-                    </FaixaDeIndicadores>
                     @MaisDaGrade(grade.Feriado, grade.Cancelados)
                 </div>
                 @if (Escondidos(grade) is { } escondidos) {<Aviso Tipo="info" Compacto="true" data-filtro-esconde>@escondidos <Botao Tipo="texto" Compacto="true" OnClick="LimparFiltrosAsync" data-acao="mostrar-tudo">Mostrar tudo</Botao></Aviso>}
@@ -1338,16 +1316,9 @@
                     <EstadoVazio Titulo="Profissional não encontrado" Texto="Ele pode ter sido desativado. Escolha outro profissional." />
                     break;
                 }
-                var todos = semana.Colunas.SelectMany(c => c.Blocos).Select(b => b.Agendamento).ToList();
                 var nome = semana.Colunas.FirstOrDefault()?.Profissional ?? string.Empty;
                 <div class="linha-de-numeros" data-numeros-da-agenda>
                     @EscolhaDaSemana()
-                    <FaixaDeIndicadores Rotulo="Números da semana" Compacta="true">
-                        <Indicador Rotulo="Agendados" Indice="0" Apoio="@nome" data-numero="agendados-semana"><span data-conta>@todos.Count</span></Indicador>
-                        <Indicador Rotulo="Horários livres" Indice="1" Apoio="na grade, a partir de agora" data-numero="livres-semana"><span data-conta>@semana.Colunas.Sum(c => c.Livres.Count)</span></Indicador>
-                        <Indicador Rotulo="Sem confirmação" Indice="2" Apoio="ainda não confirmaram" data-numero="sem-confirmacao-semana"><span data-conta>@todos.Count(a => a.Situacao == SituacaoDoAgendamento.Agendado)</span></Indicador>
-                        <Indicador Rotulo="Dias fechados" Indice="3" Apoio="férias, feriado, congresso" data-numero="bloqueados"><span data-conta>@semana.Colunas.Count(d => d.BloqueioDoDia is not null)</span></Indicador>
-                    </FaixaDeIndicadores>
                     @MaisDaGrade(null, semana.Cancelados)
                 </div>
                 @if (Escondidos(semana) is { } escondidosNaSemana) {<Aviso Tipo="info" Compacto="true" data-filtro-esconde>@escondidosNaSemana <Botao Tipo="texto" Compacto="true" OnClick="LimparFiltrosAsync" data-acao="mostrar-tudo">Mostrar tudo</Botao></Aviso>}

@@ -19,7 +19,7 @@ public sealed class ResponsivoDaRecepcaoEDoConsultorioTests(AmbienteDosRobos amb
     [
         ("recepcao-do-dia-carregando", "recepcao", "/recepcao", "@carregando"),
         ("recepcao-do-dia", "recepcao", "/recepcao", null),
-        ("recepcao-do-dia-profissionais", "recepcao", "/recepcao", "#aba-profissionais"),
+        ("mesa-do-dia", "recepcao", "/recepcao/mesa", null),
         ("fechamento-do-mes", "financeiro", "/fechamento", null),
         ("recepcao-do-dia-detalhe", "recepcao", "/recepcao", "main tbody tr[data-linha]"),
         ("agenda-carregando", "recepcao", "/recepcao/agenda", "@carregando"),

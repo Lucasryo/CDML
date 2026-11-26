@@ -119,13 +119,13 @@ public class ContaPrevistaNoBancoTests
         prevista.Parcelas.Single().Should().Match<Parcela>(p => p.Valor == 280m && p.Saldo == 280m && p.Vencimento == dia);
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "titulo.lancado" && x.EntidadeId == prevista.Id)).Should().Be(1);
 
-        // O selo da agenda e da fila: "A receber R$ 280,00" antes de chegar; "Cobrar R$ 280,00" depois de chegar sem pagar.
+        // O selo da agenda e da fila: "A receber R$ 280,00" antes e depois de chegar sem pagar (depois, em atenção; dono, 26/11/2026).
         a.Relogio.Hoje = dia;
         string Selo() => CDML.Web.Telas.Recepcao.RotulosDaRecepcao.Pagamento(
             a.Servico<IConsultasDaRecepcao>().FilaAsync(dia).GetAwaiter().GetResult().Itens.Single(x => x.AgendamentoId == id))!.Value.Texto;
         Selo().Should().Be($"A receber {CDML.Web.Design.Formato.Dinheiro(280m)}");
         (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(id, new ConferenciaDaChegada("(11) 90000-0002", null, null))).Sucesso.Should().BeTrue();
-        Selo().Should().Be($"Cobrar {CDML.Web.Design.Formato.Dinheiro(280m)}", "chegou sem pagar: o alerta de cobrar do dia (o médico atende do mesmo jeito)");
+        Selo().Should().Be($"A receber {CDML.Web.Design.Formato.Dinheiro(280m)}", "chegou sem pagar: o alerta de cobrar do dia (o médico atende do mesmo jeito)");
 
         // O balcão recebe a MESMA conta: nada de segunda conta.
         var balcao = a.Servico<IServicoDoBalcao>();

@@ -71,12 +71,13 @@ public class PainelTrocaNaChamadaTests : ContextoDasTelas
     }
 }
 
-/// <summary>Os retornos que o médico pediu aparecem na Recepção do dia, com "Agendar" que abre a agenda já preenchida.</summary>
+/// <summary>Os retornos que o médico pediu aparecem na Mesa do dia (Recepção), com "Agendar" que abre a agenda já preenchida.</summary>
 public class RetornosAMarcarTelaTests : ContextoDasTelas
 {
     [Fact]
-    public void A_recepcao_do_dia_mostra_os_retornos_pedidos_com_medico_prazo_orientacao_e_agendar()
+    public void A_mesa_do_dia_mostra_os_retornos_pedidos_com_medico_prazo_orientacao_e_agendar()
     {
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("recepcao/mesa");   // os retornos moram na Mesa do dia (26/11/2026)
         var t = RenderComponent<RecepcaoDoDia>();
         Esperar(t, () => t.FindAll("#aba-retornos").Count == 1);
         NaFila(t, () => t.Find("#aba-retornos").Click());
@@ -94,6 +95,7 @@ public class RetornosAMarcarTelaTests : ContextoDasTelas
     public void Agendar_pelo_endereco_abre_uma_vez_e_tira_a_acao_do_endereco()
     {
         // B28: depois de abrir o Agendar pelo endereço (do "Agendar retorno"), recarregar ou voltar não reabre nem marca outro.
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("recepcao/mesa");   // os retornos moram na Mesa do dia (26/11/2026)
         var t = RenderComponent<RecepcaoDoDia>();
         Esperar(t, () => t.FindAll("#aba-retornos").Count == 1);
         NaFila(t, () => t.Find("#aba-retornos").Click());
