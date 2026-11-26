@@ -35,21 +35,27 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
         var p = s.Pagina;
         await s.IrParaAsync("/previa/ver-como?perfil=master");
 
-        s.Passo("Entradas e saídas: o que entrou hoje (a mesma regra do RDO)");
+        s.Passo("Entradas e saídas: o que entrou e o que saiu hoje no balcão");
         await Menu.IrAsync(s, "Recepção", "Caixa");
         var entrou = Ajuda.Dinheiro(await p.Locator("[data-numero=entrou]").First.InnerTextAsync());
+        var saiu = Ajuda.Dinheiro(await p.Locator("[data-numero=saiu]").First.InnerTextAsync());
 
         await AbrirRdoAsync(s, "dia");
         await ConferirResumoETabelasAsync(p, mes: false);
 
-        s.Passo($"o Recebido do dia é o mesmo \"Entrou\" das Entradas e saídas ({Ajuda.ParaDigitar(entrou)})");
+        // O Recebido do RDO é TODA entrada do período (decisão do Chefe, 26/11: balcão + contas a receber + convênio), e a tela
+        // Entradas e saídas é só o balcão: o RDO recebe pelo menos o que entrou no balcão, e as saídas do balcão batem exatas.
+        s.Passo($"o Recebido do dia cobre o Entrou do balcão ({Ajuda.ParaDigitar(entrou)}) e as saídas do balcão batem ({Ajuda.ParaDigitar(saiu)})");
         var recebido = Ajuda.Dinheiro(await p.Locator("[data-relatorio-numero=\"Recebido\"]").First.InnerTextAsync());
-        recebido.Should().Be(entrou, "o RDO e a tela do dia leem o mesmo dinheiro");
+        recebido.Should().BeGreaterThanOrEqualTo(entrou, "o RDO soma o balcão e as outras entradas do período");
+        var saidas = Tabela(p, "Saídas do balcão");
+        var totalDasSaidas = saiu == 0m ? 0m : Ajuda.Dinheiro(await saidas.Locator("tfoot, tr").Filter(new() { HasText = "Total" }).Last.InnerTextAsync());
+        totalDasSaidas.Should().Be(saiu, "as saídas do RDO são as do balcão, as mesmas da tela Entradas e saídas");
 
         s.Passo("as definições fixas (ticket médio, faturado, ocupação) vêm no relatório");
         var texto = await p.Locator("[data-relatorio]").First.InnerTextAsync();
         texto.Should().Contain("Ticket médio").And.Contain("recebido ÷ atendimentos realizados com valor");
-        texto.Should().Contain("horários ocupados ÷ horários ofertados");
+        texto.Should().Contain("Ocupação").And.Contain("÷ horários ofertados");
 
         await ImprimirAsync(s, "rdo-do-dia");
     });

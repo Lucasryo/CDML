@@ -122,10 +122,13 @@ public class RdoNoBancoTests
             "Frequência e ocupação", "Movimento", "Próximos 7 dias", "Segmentação", "Origem do agendamento", "Desconto e estorno",
             "Produção por profissional", "Recebimentos × antecipações", "Saídas do balcão", "A receber do período");
 
-        // Frequência e ocupação (Dia): 4 ofertados, 4 ocupados, 3 atendidos, 100%; ticket 133,33; receita por horário = 600 ÷ 4 = 150.
+        // Frequência e ocupação (Dia): 4 ofertados (3 ocupados na grade + 1 vago), 1 encaixe à parte, 3 atendidos, ocupação 4 agendados ÷ 4 = 100%; ticket 133,33; receita por horário = 600 ÷ 4 = 150.
         var freq = Tabela(rdo, "Frequência e ocupação");
         Dia(freq, "Horários ofertados").Should().Be(4m);
-        Dia(freq, "Horários ocupados").Should().Be(4m, "a falta ocupa; o cancelado libera; o encaixe ocupa");
+        // 8f00d23e: ofertados = ocupados na grade + vagos; o encaixe fica à parte (não soma na oferta).
+        Dia(freq, "Ocupados na grade").Should().Be(3m, "08:00, 08:30 e a falta das 09:00 (a falta ocupa)");
+        Dia(freq, "Vagos").Should().Be(1m, "o cancelado das 09:30 libera o horário");
+        Dia(freq, "Encaixes e fora da grade").Should().Be(1m, "o encaixe das 08:00, à parte");
         Dia(freq, "Pacientes atendidos").Should().Be(3m);
         Porcento(Dia(freq, "Ocupação")).Should().Be(100m, "o encaixe não soma na oferta");
         Dia(freq, "Ticket médio").Should().Be(Math.Round(400m / 3m, 2));
