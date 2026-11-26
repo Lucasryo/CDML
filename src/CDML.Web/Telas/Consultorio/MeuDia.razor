@@ -157,7 +157,8 @@
                         else
                         {
                             @* Uma ação na linha: Atender (ou Continuar). Chamar este paciente fora da vez fica no "Mais". *@
-                            <Botao Compacto="true" OnClick="() => AtenderAsync(l)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(l) is not null)" Dica="@BloqueioDeAtender(l)" data-acao="atender">@(l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? "Continuar" : "Atender")</Botao>
+                            @* O porquê do botão desligado fica na dica (o destaque já diz "Finalize o atendimento de … antes"); escrito na linha, vazava sobre a de baixo. *@
+                            <Botao Compacto="true" MotivoVisivel="false" OnClick="() => AtenderAsync(l)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(l) is not null)" Dica="@BloqueioDeAtender(l)" data-acao="atender">@(l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? "Continuar" : "Atender")</Botao>
                         }
                     }
                     else if (Assina && d.Agendamento.Aberto)
