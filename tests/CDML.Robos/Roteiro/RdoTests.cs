@@ -102,7 +102,11 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
     {
         var rotulos = await p.Locator("[data-relatorio-numero]").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-relatorio-numero'))");
         rotulos.Select(r => Regex.Replace(r, @"\s*\(.*\)$", string.Empty)).Should().Equal(NumerosDoResumo, "o resumo do RDO na ordem do contrato");
-        foreach (var t in TabelasDoDia)
+        // No mês (financeiro 63b34a6f) as colunas são só "Mês": a Produção por profissional não se divide (PartesDaTabela só divide Dia/Acumulado).
+        var esperadas = mes
+            ? TabelasDoDia.Where(t => !t.StartsWith("Produção por profissional · ", StringComparison.Ordinal)).Append("Produção por profissional")
+            : TabelasDoDia;
+        foreach (var t in esperadas)
         {
             await Expect(Tabela(p, t)).ToHaveCountAsync(1);
         }
