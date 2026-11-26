@@ -48,6 +48,9 @@ public sealed record CobrancaNoBalcao(
     /// <summary>As sessões do pacote ainda sem horário (dono, 25/11/2026): com 2 ou mais, a confirmação oferece "Marcar as próximas sessões".</summary>
     public int? SessoesSemHorario { get; init; }
 
+    /// <summary>Não há gaveta cadastrada (dono, 26/11/2026): quem resolve e onde. Nulo quando há gaveta ou o caixa está aberto.</summary>
+    public string? SemGaveta { get; init; }
+
     /// <summary>D073: o caixa aberto de quem recebe é de outro dia (esqueceu de fechar). A tela avisa "Caixa de 19/11 ainda aberto".</summary>
     public DateOnly? CaixaDeOutroDia { get; init; }
 }
@@ -147,7 +150,14 @@ public sealed record RecebimentoDoTurno(Guid RecebimentoId, long Numero, string 
 /// recebimentos que ELA fez hoje. Sem saldo, sem esperado, sem total do dia, sem outros dias, sem o caixa dos outros.
 /// </summary>
 public sealed record TurnoNoBalcao(EstadoDoCaixaDoBalcao Estado, string? Gaveta, DateTimeOffset? AbertoEm, DateTimeOffset? FechadoEm,
-    IReadOnlyList<GavetaDoBalcao> Gavetas, IReadOnlyList<RecebimentoDoTurno> Recebimentos);
+    IReadOnlyList<GavetaDoBalcao> Gavetas, IReadOnlyList<RecebimentoDoTurno> Recebimentos)
+{
+    /// <summary>Quem está logado cadastra contas: sem gaveta, o "Abrir o caixa" oferece "Cadastrar a gaveta agora".</summary>
+    public bool PodeCadastrarGaveta { get; init; }
+}
+
+/// <summary>A última tentativa de abrir o caixa sem gaveta cadastrada (quem e quando), para o sino de quem cadastra.</summary>
+public sealed record GavetaPedida(string Quem, DateTimeOffset Quando);
 
 // ═════════════ O financeiro confere ═════════════
 
@@ -194,6 +204,15 @@ public interface IServicoDoBalcao
 
     /// <summary>Abre o caixa com o troco contado (a recepção não vê o esperado; a diferença vai à conferência).</summary>
     Task<Resultado<Guid>> AbrirCaixaAsync(Guid? gavetaId, decimal contado, CancellationToken ct = default);
+
+    /// <summary>
+    /// Cadastro na hora (dono, 26/11/2026): sem gaveta cadastrada, quem cadastra contas cria a gaveta (Caixa em dinheiro, saldo
+    /// inicial = o troco contado) e abre o caixa nela, num salvamento só, com a trilha.
+    /// </summary>
+    Task<Resultado<Guid>> CadastrarGavetaEAbrirAsync(string? nome, decimal contado, CancellationToken ct = default);
+
+    /// <summary>Para o sino de quem cadastra contas: "A recepção tentou abrir o caixa: falta cadastrar a gaveta" (nulo quando não falta).</summary>
+    Task<GavetaPedida?> GavetaPedidaAsync(CancellationToken ct = default);
 
     /// <summary>Fecha às cegas: a recepção informa o que contou em cada forma. Devolve só "fechado" (nunca o esperado).</summary>
     Task<Resultado> FecharCaixaAsync(ContagemDoCaixa contado, CancellationToken ct = default);

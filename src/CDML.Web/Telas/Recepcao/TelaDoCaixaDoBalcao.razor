@@ -113,6 +113,27 @@
 <Flutuante Aberto="_abrir" OnFechar="() => _abrir = false" Id="abrir-caixa" Tipo="modal modal--dialogo" Titulo="Abrir o caixa" Subtitulo="Conte o dinheiro que está na gaveta agora.">
     <ChildContent>
         @if (_r is { Ok: false, Erros.Count: 0 } r0) {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
+        @if (_leitura.Dado is { Gavetas.Count: 0 } t0)
+        {
+            @* Dono, 26/11/2026: sem gaveta, quem cadastra contas cadastra na hora; a recepção sabe quem resolve, e quem cadastra é avisado. *@
+            @if (!t0.PodeCadastrarGaveta)
+            {
+                <Aviso Tipo="atencao" data-sem-gaveta>@ServicoDoBalcao.FraseSemGavetaParaARecepcao <span class="t-12">Ao tentar abrir, quem administra recebe o aviso no sino.</span></Aviso>
+            }
+            else if (!_cadastrandoGaveta)
+            {
+                <Aviso Tipo="atencao" data-sem-gaveta><ChildContent>Ainda não há gaveta cadastrada.</ChildContent>
+                    <Acao><Botao Compacto="true" OnClick="() => _cadastrandoGaveta = true" data-acao="cadastrar-gaveta">Cadastrar a gaveta agora</Botao></Acao></Aviso>
+            }
+            else
+            {
+                <fieldset class="secao-do-form pilha g-16" data-gaveta-nova>
+                    <legend class="so-leitor">A gaveta nova</legend>
+                    <CampoTexto Rotulo="Nome da gaveta" Id="cx-nome-gaveta" @bind-Valor="_nomeDaGaveta" Erro="@_r?.Erro("NomeDaGaveta")" Maximo="100" />
+                    <p class="t-12 suave">Tipo Caixa (dinheiro). O saldo inicial é o troco que você contar abaixo.</p>
+                </fieldset>
+            }
+        }
         @if (_leitura.Dado is { Gavetas.Count: > 1 } t2)
         {
             <CampoSelecao Rotulo="Gaveta" Id="cx-gaveta" Opcoes="@t2.Gavetas.Select(g => new Opcao(g.ContaId.ToString(), g.AbertaPor is null ? g.Nome : $"{g.Nome} (aberta por {g.AbertaPor})")).ToList()"
@@ -120,7 +141,17 @@
         }
         <CampoDinheiro Rotulo="Troco na gaveta" Id="cx-troco" Valor="_contado" ValorChanged="v => _contado = v" Erro="@(_r?.Erro("Contado") ?? _r?.Erro("Gaveta"))" Dica="O que você contou. Pode ser 0,00." data-foco />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _abrir = false">Cancelar</Botao><Botao Tipo="principal" OnClick="AbrirAsync" RotuloAoGravar="Abrindo…" data-acao="confirmar-abrir">Abrir o caixa</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _abrir = false">Cancelar</Botao>
+        @if (_cadastrandoGaveta)
+        {
+            <Botao Tipo="principal" OnClick="CadastrarEAbrirAsync" RotuloAoGravar="Cadastrando…" data-acao="cadastrar-e-abrir">Cadastrar e abrir o caixa</Botao>
+        }
+        else
+        {
+            <Botao Tipo="principal" OnClick="AbrirAsync" RotuloAoGravar="Abrindo…" data-acao="confirmar-abrir"
+                   Desabilitado="@(_leitura.Dado is { Gavetas.Count: 0, PodeCadastrarGaveta: true })" Dica="@(_leitura.Dado is { Gavetas.Count: 0, PodeCadastrarGaveta: true } ? "Cadastre a gaveta primeiro" : null)">Abrir o caixa</Botao>
+        }
+    </Rodape>
 </Flutuante>
 
 <Flutuante Aberto="_fechar" OnFechar="() => _fechar = false" Id="fechar-caixa" Tipo="modal modal--dialogo" Titulo="Fechar o caixa"
@@ -212,9 +243,21 @@
         _ => "sucesso",
     };
 
+    private bool _cadastrandoGaveta;
+    private string? _nomeDaGaveta;
+
+    private async Task CadastrarEAbrirAsync()
+    {
+        _r = await Servico.CadastrarGavetaEAbrirAsync(_nomeDaGaveta, _contado);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        (_abrir, _cadastrandoGaveta) = (false, false);
+        await CarregarAsync();
+    }
+
     private void AbrirAbrir()
     {
-        (_abrir, _contado, _r) = (true, null, null);
+        (_abrir, _contado, _r, _cadastrandoGaveta, _nomeDaGaveta) = (true, null, null, false, ServicoDoBalcao.NomePadraoDaGaveta);
         _gaveta = _leitura.Dado?.Gavetas.FirstOrDefault(g => g.AbertaPor is null)?.ContaId.ToString();
     }
 

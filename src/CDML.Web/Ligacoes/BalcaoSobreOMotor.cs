@@ -13,7 +13,7 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
         ["valor"] = "Valor", ["desconto"] = "Desconto", ["motivo"] = "Motivo", ["formas"] = "Formas", ["dinheiro"] = "Dinheiro", ["pix"] = "Pix",
         ["debito"] = "Debito", ["credito"] = "Credito", ["entregue"] = "Entregue", ["parcelas"] = "Parcelas", ["autorizacao"] = "Autorizacao",
         ["pixConferido"] = "PixConferido", ["gaveta"] = "Gaveta", ["contado"] = "Contado", ["observacao"] = "Observacao",
-        ["especialidade"] = "Especialidade", ["avisoDoPacote"] = "AvisoDoPacote", ["tipoDeAtendimento"] = "TipoDeAtendimento",
+        ["especialidade"] = "Especialidade", ["avisoDoPacote"] = "AvisoDoPacote", ["tipoDeAtendimento"] = "TipoDeAtendimento", ["nome"] = "NomeDaGaveta",
     };
 
     public Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default) => servico.CobrancaAsync(agendamentoId, ct);
@@ -42,6 +42,15 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
         if (Traducao.Faltando((contado is not >= 0, "Contado", "Conte o troco da gaveta e informe o valor (pode ser 0,00).")) is { } falta) return falta;
         return DaRecepcao.Traduzir(await servico.AbrirCaixaAsync(gavetaId, contado!.Value, ct), "Caixa aberto. Bom trabalho!", Campos);
     }
+
+    public async Task<ResultadoDaAcao> CadastrarGavetaEAbrirAsync(string? nome, decimal? contado, CancellationToken ct = default)
+    {
+        if (Traducao.Faltando((contado is not >= 0, "Contado", "Conte o troco da gaveta e informe o valor (pode ser 0,00)."),
+                (string.IsNullOrWhiteSpace(nome), "NomeDaGaveta", "Dê um nome à gaveta (por exemplo, Gaveta da recepção).")) is { } falta) return falta;
+        return DaRecepcao.Traduzir(await servico.CadastrarGavetaEAbrirAsync(nome, contado!.Value, ct), "Gaveta cadastrada e caixa aberto. Bom trabalho!", Campos);
+    }
+
+    public Task<GavetaPedida?> GavetaPedidaAsync(CancellationToken ct = default) => servico.GavetaPedidaAsync(ct);
 
     public async Task<ResultadoDaAcao> FecharCaixaAsync(decimal? dinheiro, decimal? pix, decimal? debito, decimal? credito, CancellationToken ct = default)
     {

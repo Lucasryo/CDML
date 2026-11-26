@@ -102,7 +102,8 @@ else
             else if (cb.Impedimento is { } impedimento)
             {
                 <Aviso Tipo="atencao" data-impedimento>
-                    <ChildContent>@impedimento</ChildContent>
+                    @* Sem gaveta cadastrada (dono, 26/11/2026): diz quem resolve e onde; quem cadastra, cadastra no Abrir o caixa. *@
+                    <ChildContent>@(cb.SemGaveta ?? impedimento)</ChildContent>
                     <Acao>@if (impedimento.StartsWith("Abra", StringComparison.Ordinal) && Usuario.Pode(P.AbrirFecharCaixaDoBalcao)) {<Botao Compacto="true" Href="recepcao/caixa?acao=abrir">Abrir o caixa</Botao>}</Acao>
                 </Aviso>
             }

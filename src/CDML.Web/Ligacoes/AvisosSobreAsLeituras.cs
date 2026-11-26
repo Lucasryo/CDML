@@ -186,6 +186,20 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 #pragma warning restore CA1031
         }
 
+        // Sem gaveta cadastrada (dono, 26/11/2026): a recepção tentou abrir o caixa; avisa quem cadastra contas (o motor decide quem).
+        if (balcao is not null)
+        {
+            try
+            {
+                if (await balcao.GavetaPedidaAsync(ct) is { } pedida)
+                    itens.Add(new AvisoDaCentral("balcao:sem-gaveta", "atencao", "A recepção tentou abrir o caixa: falta cadastrar a gaveta",
+                        $"{pedida.Quem} · cadastre no Abrir o caixa ou em Cadastros › Contas financeiras", "recepcao/caixa?acao=abrir", 1));
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "a gaveta do balcão"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
         // O balcão da recepção, para o financeiro: caixa fechado às cegas com diferença a conferir e pedido de estorno (regra de UX 6).
         if (balcao is not null && usuario.Pode(PermissoesDoFinanceiro.Ver))
         {

@@ -41,11 +41,11 @@ public class BalcaoNoBancoTests
         return marcado.Valor.AgendamentoId;
     }
 
-    private static async Task<Cenario> CenarioAsync()
+    private static async Task<Cenario> CenarioAsync(bool comGaveta = true)
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
         await a.PlanoInicialAsync();
-        var gaveta = await a.ContaAsync("Gaveta da recepção", TipoDeContaFinanceira.CaixaFisico, 100m);
+        var gaveta = comGaveta ? await a.ContaAsync("Gaveta da recepção", TipoDeContaFinanceira.CaixaFisico, 100m) : Guid.Empty;
         var banco = await a.ContaAsync("Banco · conta movimento");
         await a.EspecialidadesDoCatalogoAsync();
         var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Balcão", "CRM", "654322", "SP", "225125", "Clínica geral"))).Valor;
@@ -362,5 +362,52 @@ public class BalcaoNoBancoTests
         var cobranca = (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!;
         (cobranca.EmAberto, cobranca.Momento).Should().Be((410m, MomentoDoPagamento.PendenteNaSaida));
         cobranca.Itens.Select(i => i.Descricao).Should().Equal("Consulta em consultório", "Curativo simples");
+    }
+    [FatoComBanco]
+    public async Task Sem_gaveta_a_recepcao_sabe_quem_resolve_e_avisa_e_quem_cadastra_cria_a_gaveta_e_abre_o_caixa_no_mesmo_ato()
+    {
+        // Dono, 26/11/2026 (produção sem conta Caixa em dinheiro): "cadastro na hora".
+        var c = await CenarioAsync(comGaveta: false);
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+
+        // A recepção: a frase diz quem resolve e onde; a tentativa fica na trilha para o sino de quem cadastra.
+        Joana(a);
+        var abrir = await balcao.AbrirCaixaAsync(null, 50m);
+        (abrir.Sucesso, abrir.Campo, abrir.Mensagem).Should().Be((false, "gaveta", ServicoDoBalcao.FraseSemGavetaParaARecepcao));
+        (await balcao.TurnoAsync()).PodeCadastrarGaveta.Should().BeFalse();
+        (await balcao.CadastrarGavetaEAbrirAsync("Gaveta da recepção", 50m)).Sucesso.Should().BeFalse("a recepção não cadastra conta");
+        (await balcao.CobrancaAsync(c.Agendamento))!.SemGaveta.Should().Be(ServicoDoBalcao.FraseSemGavetaParaARecepcao);
+        var receber = await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 350m, 350m)));
+        (receber.Sucesso, receber.Mensagem).Should().Be((false, ServicoDoBalcao.FraseSemGavetaParaARecepcao));
+        var pacotes = a.Servico<CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes>();
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new CDML.Aplicacao.Financeiro.Particular.NovoPacoteDoCatalogo("Consultas · 2", TipoDeAgendamento.Consulta, null, 2, 500m, 60))).Valor;
+        Joana(a);
+        var venda = await pacotes.VenderAsync(new CDML.Aplicacao.Financeiro.Particular.VendaDePacote(c.Paciente, catalogo,
+            Recebimento: new CDML.Aplicacao.Financeiro.Particular.RecebimentoNaVenda(FormaNoBalcao.Dinheiro)));
+        (venda.Sucesso, venda.Mensagem).Should().Be((false, ServicoDoBalcao.FraseSemGavetaParaARecepcao), "a venda de pacote em dinheiro diz o mesmo");
+        (await balcao.GavetaPedidaAsync()).Should().BeNull("o aviso é para quem cadastra");
+
+        // Quem cadastra (o financeiro): o sino avisa; cadastra a gaveta e abre o caixa no mesmo ato, sem diferença.
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, .. DaRecepcao], MariaId);
+        (await balcao.GavetaPedidaAsync())!.Quem.Should().Be("Joana Recepção");
+        (await balcao.TurnoAsync()).PodeCadastrarGaveta.Should().BeTrue();
+        (await balcao.AbrirCaixaAsync(null, 80m)).Mensagem.Should().Be(ServicoDoBalcao.FraseSemGavetaParaQuemCadastra);
+        (await balcao.CadastrarGavetaEAbrirAsync("Gaveta da recepção", -1m)).Campo.Should().Be("contado");
+        var feito = await balcao.CadastrarGavetaEAbrirAsync("Gaveta da recepção", 80m);
+        feito.Sucesso.Should().BeTrue(feito.Mensagem);
+        (await balcao.CadastrarGavetaEAbrirAsync("Outra gaveta", 10m)).Mensagem.Should().Be("Já há gaveta cadastrada: abra o caixa nela.");
+
+        var banco = a.Banco();
+        var conta = await banco.Set<ContaFinanceira>().SingleAsync(x => x.Tipo == TipoDeContaFinanceira.CaixaFisico);
+        (conta.Nome, conta.SaldoInicial, conta.DataDoSaldoInicial, conta.Ativa).Should().Be(("Gaveta da recepção", 80m, Hoje, true));
+        var sessao = await banco.Set<SessaoDeCaixa>().SingleAsync(s => s.Id == feito.Valor);
+        (sessao.ContaFinanceiraId, sessao.FechadaEm, sessao.DiferencaNaAbertura).Should().Be((conta.Id, (DateTimeOffset?)null, 0m));
+        (await banco.Set<RegistroDeAuditoria>().Where(r => r.Acao == "conta.criada" && r.EntidadeId == conta.Id).Select(r => r.Resumo).SingleAsync())
+            .Should().Contain("cadastrada na hora");
+        (await banco.Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "balcao.caixa-aberto" && r.EntidadeId == sessao.Id)).Should().Be(1);
+        (await balcao.GavetaPedidaAsync()).Should().BeNull("com a gaveta cadastrada, o aviso some");
+        (await balcao.TurnoAsync()).Estado.Should().Be(EstadoDoCaixaDoBalcao.Aberto);
     }
 }
