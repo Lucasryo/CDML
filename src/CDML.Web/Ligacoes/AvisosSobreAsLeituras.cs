@@ -32,7 +32,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     IRecadosInternosNaTela? recadosInternos = null,
     CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null,
     CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? pedidos = null,
-    CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes? pacotes = null) : IAvisosDaCentral
+    CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes? pacotes = null,
+    IPrimeiraConfiguracao? primeiraConfiguracao = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -183,6 +184,26 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "os recados internos"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // A primeira configuração (dono, 26/11/2026: um lugar só para o que pede decisão humana), no sino de quem configura (o Master
+        // e o Gerente) até terminar. O que tem padrão seguro nasce sozinho e não entra aqui.
+        if (primeiraConfiguracao is not null && usuario.Pode(PermissoesDoFinanceiro.Configurar))
+        {
+            try
+            {
+                var roteiro = await primeiraConfiguracao.AvaliarAsync(ct);
+                if (!roteiro.ProntoParaAbrir && roteiro.Proximo is { } proximo)
+                {
+                    var faltam = roteiro.Passos.Count(p => p.Situacao == CDML.Aplicacao.Implantacao.SituacaoDoPasso.Falta);
+                    if (faltam > 0)
+                        itens.Add(new AvisoDaCentral("configuracao:inicial", "atencao",
+                            $"Primeira configuração: {(faltam == 1 ? "falta 1 passo" : $"faltam {faltam} passos")}", $"{proximo.Rotulo}: {proximo.Frase}", "configuracao/inicial", faltam));
+                }
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "a primeira configuração"); incompleto = true; }
 #pragma warning restore CA1031
         }
 

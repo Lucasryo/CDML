@@ -14,6 +14,7 @@ namespace CDML.Aplicacao.Implantacao;
 /// <param name="FormasDoBalcaoQueFaltam">As contas do balcão ainda não definidas (PIX, cartões).</param>
 /// <param name="OutrosUsuariosAtivos">Pessoas ativas com acesso além do Master (a equipe).</param>
 /// <param name="PlanoDeContasVazio">B43: o plano de contas ainda não tem categoria (banco novo). Nulo: não consegui ler.</param>
+/// <param name="ContaDoBalcaoPorPadrao">A conta do PIX e dos cartões que o padrão do primeiro uso escolheu e ninguém conferiu ainda (o nome); nula quando conferida.</param>
 /// <param name="AdministraAcessos">Quem olha administra os acessos (o Master): só ele cria usuário; para os outros o passo é "feito pelo Master".</param>
 public sealed record FatosDaClinica(
     IReadOnlyList<string>? CamposDaClinicaQueFaltam,
@@ -28,7 +29,8 @@ public sealed record FatosDaClinica(
     bool AdministraAcessos = true,
     bool? PlanoDeContasVazio = false,
     bool? PixConfigurado = null,
-    bool? NfseConfigurada = null);
+    bool? NfseConfigurada = null,
+    string? ContaDoBalcaoPorPadrao = null);
 
 public enum SituacaoDoPasso
 {
@@ -86,7 +88,7 @@ public static class RoteiroDaPrimeiraConfiguracao
             SalasEPainel(f.SalasAtivas),
             GradeDaAgenda(f.ProfissionaisAtivos, f.ProfissionaisSemGrade),
             TabelaDoParticular(f.PrecosVigentes),
-            f.PlanoDeContasVazio == true ? PlanoDeContas() : FormasDePagamento(f.TemContaDeCaixa, f.FormasDoBalcaoQueFaltam),
+            FormasDePagamento(f.TemContaDeCaixa, f.FormasDoBalcaoQueFaltam, f.PlanoDeContasVazio, f.ContaDoBalcaoPorPadrao),
             UsuariosEPerfis(f.OutrosUsuariosAtivos, f.AdministraAcessos),
             // D052: os mesmos pendentes do Início e de Notas fiscais (uma fonte só). Sem leitura (nulo), o passo não entra.
             .. (f.PixConfigurado is { } pix ? [ChavePix(pix)] : Array.Empty<PassoDaConfiguracao>()),
@@ -127,20 +129,28 @@ public static class RoteiroDaPrimeiraConfiguracao
         precos is null ? NaoLido : precos > 0 ? $"{Quantos(precos.Value, "preço vigente", "preços vigentes")}." : "Nenhum preço do particular cadastrado.",
         "configuracao/particular");
 
-    /// <summary>B43: sem plano de contas não há categoria da receita nem do caixa; o plano inicial vem antes das contas do balcão.</summary>
-    private static PassoDaConfiguracao PlanoDeContas() => new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.Falta,
-        "Falta o plano de contas: carregue o plano inicial (grupos e categorias de uma clínica, que você ajusta depois).", "configuracao/cadastros?aba=categorias");
-
-    private static PassoDaConfiguracao FormasDePagamento(bool? caixa, IReadOnlyList<string>? faltam)
+    /// <summary>
+    /// Pagamento e caixa (dono, 26/11/2026: nada trava a recepção). O que tem padrão seguro nasce sozinho no primeiro uso e não é
+    /// "falta": a gaveta "Caixa da recepção", o plano de contas inicial, as formas e a categoria da receita (1.01). Fica para a
+    /// decisão humana só a conta de verdade do PIX e dos cartões: enquanto não definida, ou enquanto for a do padrão sem conferir.
+    /// </summary>
+    private static PassoDaConfiguracao FormasDePagamento(bool? caixa, IReadOnlyList<string>? faltam, bool? planoVazio, string? porPadrao)
     {
+        const string Porta = "configuracao/particular?aba=contas";
         if (caixa is null || faltam is null)
-            return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.NaoLido, NaoLido, "configuracao/particular?aba=contas");
-        var tudo = new List<string>(faltam);
-        if (!caixa.Value) tudo.Insert(0, "a conta do caixa");
-        // Sem a conta do caixa, a porta é o cadastro das contas; com ela, as contas do balcão (PIX e cartões) na tabela do particular.
-        return new(Pagamento, "Pagamento e caixa", tudo.Count == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
-            tudo.Count == 0 ? "Dinheiro, PIX e cartões já têm conta de destino." : $"Falta {Lista(tudo)}.",
-            caixa.Value ? "configuracao/particular?aba=contas" : "configuracao/cadastros");
+            return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.NaoLido, NaoLido, Porta);
+        var sozinhos = new List<string>();
+        if (!caixa.Value) sozinhos.Add("a gaveta \"Caixa da recepção\" nasce no primeiro Abrir o caixa");
+        if (planoVazio == true) sozinhos.Add("o plano de contas inicial nasce no primeiro recebimento");
+        var nota = sozinhos.Count == 0 ? string.Empty : $" Sem travar a recepção: {Lista(sozinhos)}.";
+        var contasQueFaltam = faltam.Where(x => x != "a categoria da receita").ToList();
+        if (porPadrao is not null)
+            return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.Falta,
+                $"Confira: o PIX e os cartões caem em \"{porPadrao}\", escolhida sozinha no primeiro uso. Troque pela conta de verdade, se for outra.{nota}", Porta);
+        if (contasQueFaltam.Count > 0)
+            return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.Falta,
+                $"Defina {Lista(contasQueFaltam)}. Enquanto isso, o primeiro recebimento usa o banco cadastrado (ou cria \"Recebimentos no banco\").{nota}", Porta);
+        return new(Pagamento, "Pagamento e caixa", SituacaoDoPasso.Pronto, $"Dinheiro, PIX e cartões já têm conta de destino.{nota}", Porta);
     }
 
     /// <summary>
