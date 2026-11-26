@@ -19,6 +19,7 @@ public class TodasAsTelasAbremTests
     // de verdade, e são abertas e percorridas por EntradaPeloNavegadorTests, pelo HTTP, sobre PostgreSQL.
     public static IEnumerable<object[]> Telas() => typeof(CDML.Web.RegistroDasTelas).Assembly.GetTypes()
         .Where(t => typeof(IComponent).IsAssignableFrom(t) && t.GetCustomAttributes<RouteAttribute>().Any() && t.Name != "Error"
+                    && t.Name != "TelaDoCaixa"   // caixa simples (26/11/2026): o /caixa antigo só leva a Entradas e saídas (sem ação própria)
                     && t.Namespace?.StartsWith("CDML.Web.Entrada", StringComparison.Ordinal) != true
                     && t.Namespace?.StartsWith("CDML.Web.Portal", StringComparison.Ordinal) != true)
         .OrderBy(t => t.Name)

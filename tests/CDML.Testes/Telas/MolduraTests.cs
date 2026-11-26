@@ -35,7 +35,7 @@ public class MolduraTests : ContextoDasTelas
         m.FindAll(".funcoes__lista .funcao").Select(f => f.GetAttribute("data-funcao")).Should().Equal(funcoes);
         m.FindAll(".funcoes__mais-lista .funcao").Select(f => f.GetAttribute("data-funcao")).Should().Equal(funcoes, "o \"Mais\" tem todas; o navegador mostra só as que não couberam");
         m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(f => f.GetAttribute("data-funcao")).Should().Equal("Contas a receber");
-        MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Caixa", "Régua de cobrança", "Guias", "Início"], "nenhuma tela some do menu");
+        MenuDoSistema.Todos.Select(i => i.Rotulo).Should().Contain(["Entradas e saídas", "Régua de cobrança", "Guias", "Início"], "nenhuma tela some do menu");
 
         var marca = m.Find(".trilho__marca .logotipo");
         marca.GetAttribute("aria-label").Should().Be("Centro Médico Lagomar");
@@ -60,10 +60,14 @@ public class MolduraTests : ContextoDasTelas
     [Fact]
     public void O_endereco_antigo_do_caixa_acende_Entradas_e_saidas_na_Recepcao()
     {
-        Services.GetRequiredService<NavigationManager>().NavigateTo("caixa");
+        // O /caixa de antes é uma página que leva a Entradas e saídas (TelaDoCaixa, caixa simples): segue o redirecionamento.
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("caixa");
+        RenderComponent<CDML.Web.Telas.Financeiro.TelaDoCaixa>();
+        nav.ToBaseRelativePath(nav.Uri).Should().Be("recepcao/caixa");
         var m = Moldura();
         m.Find("[data-setor-atual]").TextContent.Should().Be("Recepção", "o /caixa de antes abre no setor da Recepção");
-        m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(a => a.GetAttribute("data-funcao")).Should().Equal("Entradas e saídas", "caixa simples (26/11/2026): o Caixa virou Entradas e saídas");
+        m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(a => a.GetAttribute("data-funcao")).Should().Equal(["Entradas e saídas"], "caixa simples (26/11/2026): o Caixa virou Entradas e saídas");
     }
 
     [Fact]

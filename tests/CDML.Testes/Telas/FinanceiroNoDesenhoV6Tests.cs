@@ -122,60 +122,6 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
 
     // ───────────────────────────── Caixa ─────────────────────────────
 
-    private IRenderedComponent<TelaDoCaixa> CaixaAberto()
-    {
-        var t = Abrir<TelaDoCaixa>("caixa");
-        NaFila(t, () => t.Find("[data-acao=abrir]").Click());
-        Esperar(t, () => t.FindAll("#a-saldo").Count == 1);
-        NaFila(t, () => t.Find("#a-saldo").Change("200,00"));
-        NaFila(t, () => t.Find("[data-acao=confirmar-abrir]").Click());
-        Esperar(t, () => t.FindAll("[data-acao=fechar]").Count == 1 && t.FindAll(".sobreposto").Count == 0);
-        return t;
-    }
-
-    [Fact]
-    public void Caixa_tem_o_esqueleto_da_v6_e_uma_acao_principal_fechado_ou_aberto()
-    {
-        var t = Abrir<TelaDoCaixa>("caixa");
-
-        TemAAjuda(t, "Caixa", "Acompanha o dinheiro, o Pix e o cartão recebidos na recepção no dia", "Suprimento", "Sangria", "Esperado na gaveta");
-        t.Find("[data-dia-do-caixa]").TextContent.Should().Be("12/11/2026");
-        t.FindAll("[data-estado=vazio]").Should().ContainSingle("caixa não aberto tem cara de vazio, com a saída");
-        t.FindAll(".botao--principal").Should().ContainSingle("a ação principal é a do estado vazio").Which.TextContent.Should().Contain("Abrir o caixa");
-        t.Find("[data-acao=abrir]").ClassList.Should().Contain("botao--secundario", "o atalho do título é contorno");
-
-        t = CaixaAberto();
-        t.FindAll(".indicador").Should().HaveCount(4);
-        t.FindAll(".indicador__rotulo")[0].TextContent.Should().Be("Esperado na gaveta");
-        t.FindAll(".indicador .icone").Where(i => !i.ParentElement!.ClassList.Contains("indicador__rotulo")).Should().BeEmpty();
-        t.FindAll(".botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("fechar");
-        t.FindAll("[data-acao=suprimento], [data-acao=sangria]").Should().HaveCount(2).And.OnlyContain(b => b.ClassList.Contains("botao--secundario"));
-        (t.FindAll("table.tabela").Count(x => x.Closest("[data-balcao-conferencia]") is null) + t.FindAll("[data-estado=vazio]").Count)
-            .Should().Be(1, "os movimentos em tabela com fio; sem movimento, o estado vazio (o balcão da recepção para conferir vem à parte)");
-    }
-
-    [Fact]
-    public void No_caixa_o_dinheiro_esperado_abre_os_movimentos_em_dinheiro_um_pop_out_por_vez()
-    {
-        var t = CaixaAberto();
-
-        NaFila(t, () => t.Find("[data-indicador-abre=gaveta]").Click());
-        var pop = t.Find("[data-popout-detalhe=gaveta]");
-        pop.TextContent.Should().Contain("Esperado na gaveta").And.Contain("Troco na abertura");
-        SemEspaco(pop.QuerySelector(".popout__total")!.TextContent).Should().Be(SemEspaco(t.Find("[data-indicador=gaveta]").TextContent), "o pop-out mostra o mesmo número do indicador");
-        pop.QuerySelectorAll("button[data-acao], .botao").Should().BeEmpty("pop-out de número é só leitura");
-
-        if (t.FindAll("[data-indicador-abre=pix]").Count == 1)
-        {
-            NaFila(t, () => t.Find("[data-indicador-abre=pix]").Click());
-            t.FindAll("[data-popout-detalhe=gaveta]").Should().BeEmpty("um pop-out por vez");
-            t.Find("[data-popout-detalhe=pix]").TextContent.Should().Contain("Pix");
-        }
-
-        NaFila(t, () => t.Find("[data-ajuda-da-tela]").Click());
-        t.FindAll("[data-popout-detalhe]").Should().BeEmpty("a ajuda fecha o pop-out do número");
-    }
-
     // ───────────────────────────── Fechamento ─────────────────────────────
 
     [Fact]
