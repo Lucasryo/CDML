@@ -16,7 +16,7 @@ namespace CDML.Aplicacao.Recepcao;
 /// troco e fecha às cegas: a recepção conta sem ver o esperado; a diferença vai para o financeiro conferir. Estorno: a recepção
 /// pede, o financeiro estorna.
 /// </summary>
-public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix geradorDePix)
+public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix geradorDePix)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao, IContaDoAtendimento, IPagamentoDoAtendimento, IRecebimentoNaVenda, IFechamentoAutomatico
 {
     private const string JustificativaCega = "Contagem cega do balcão: a diferença vai para a conferência do financeiro.";
@@ -69,7 +69,7 @@ public sealed class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var (_, sessaoDoMovimento) = await PrepararMovimentoAsync(contaId, Hoje, ct, RegrasDoBalcao.Campo(forma)).ConfigureAwait(false);
         var parcela = titulo.Parcelas.OrderBy(p => p.Numero).First();
         var movimento = titulo.Baixar(
-            new DadosDaBaixa(parcela.Id, contaId, Hoje, parcela.Valor, 0m, 0m, 0m, formasCadastradas[TipoDaForma(forma)], null, sessaoDoMovimento, null, "Recebido na venda"),
+            new DadosDaBaixa(parcela.Id, contaId, Hoje, parcela.Valor, 0m, 0m, 0m, formasCadastradas[TipoDaForma(forma)], null, sessaoDoMovimento, null, ObservacaoDaVendaDePacote),
             null, Autor, Agora);
         Dados.Adicionar(movimento);
         Auditar("movimento.baixa", nameof(Titulo), titulo.Id, $"Recebido na venda: {Moeda(parcela.Valor)} em {RegrasDoBalcao.Nome(forma)} · {titulo.Descricao}");

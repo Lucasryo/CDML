@@ -179,6 +179,8 @@ public class PacotesNoBancoTests
         emDinheiro.Sucesso.Should().BeTrue(emDinheiro.Mensagem);
         (await pacotes.DoPacienteAsync(paciente)).Should().HaveCount(2);
         (await a.Banco().Set<SessaoDeCaixa>().SingleAsync()).Should().Match<SessaoDeCaixa>(s => s.Aberta && s.DoDia);
+        var dia = await a.Servico<IServicoDasEntradasESaidas>().DiaAsync(new FiltroDoDia(Hoje));
+        (dia.Entrou, dia.Lancamentos.Count).Should().Be((1200m, 2), "as duas vendas entram na lista do dia: 300 no PIX e 900 em dinheiro");
     }
 
     [FatoComBanco]
