@@ -107,8 +107,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
             nav.ToBaseRelativePath(nav.Uri).Should().Be("recepcao/caixa", "no circuito, a negação de /caixa leva ao caixa do balcão, não ao acesso negado");
         }
 
-        var abas = RenderComponent<CDML.Web.Telas.Recepcao.AbasDoCaixa>(p => p.Add(x => x.Ativa, "balcao"));
-        abas.FindAll("[data-abas-do-caixa]").Count.Should().Be(perfil == "Master" ? 1 : 0, "as abas só aparecem para quem tem os dois caixas");
+        // Caixa simples (26/11/2026): não há mais as duas visões (balcão e caixa do dia); é uma tela só, Entradas e saídas.
     }
 
     private static string Menu(IReadOnlyList<GrupoDoMenu> grupos) =>
@@ -170,13 +169,13 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     }
 
     /// <summary>
-    /// A exceção do balcão (decisão do dono, 15/11/2026), com precisão: a recepção vê dinheiro em DOIS lugares e só neles — o
-    /// valor da cobrança que ela está fazendo (receber no balcão) e os recebimentos que ELA fez HOJE (o caixa do balcão, para
-    /// conferir e reimprimir). Nunca saldo, esperado, diferença, total do dia, outro dia, o recebimento de outra pessoa, título,
-    /// indicador nem relatório. Fora dessas duas portas, continua sem R$ (Início, sino, Ctrl K, fila do dia, agenda, pacientes).
+    /// A exceção do balcão (decisão do dono, 15/11/2026; caixa simples, 26/11/2026), com precisão: a recepção vê dinheiro em DOIS
+    /// lugares e só neles — o valor da cobrança que ela está fazendo (receber no balcão) e as Entradas e saídas do dia do balcão,
+    /// com quem lançou. Nunca esperado, diferença, título, indicador nem relatório. Fora dessas duas portas, continua sem R$ (Início,
+    /// sino, Ctrl K, fila do dia, agenda, pacientes).
     /// </summary>
     [Fact]
-    public async Task Recepcao_ve_dinheiro_so_na_cobranca_dela_e_nos_recebimentos_dela_de_hoje()
+    public async Task Recepcao_ve_dinheiro_so_na_cobranca_dela_e_nas_entradas_e_saidas_do_dia()
     {
         var pessoa = Entrar("Recepção");
 
@@ -186,18 +185,15 @@ public class AcessoPorPerfilTests : ContextoDasTelas
                      typeof(CDML.Aplicacao.Recepcao.GavetaDoBalcao), typeof(CDML.Aplicacao.Recepcao.ComprovanteDoBalcao) })
             tipo.GetProperties().Select(p => p.Name).Should().NotContain(n => proibidos.Any(x => n.Contains(x, StringComparison.Ordinal)), $"{tipo.Name} é lido pela recepção");
 
-        // O caixa do balcão: só os recebimentos DELA de hoje (na prévia, o de Otávio; o de Irene foi ontem, por outra pessoa). Os
-        // números do topo não têm R$; cada R$ da página é o valor de um recebimento dela.
-        var caixa = RenderComponent<CDML.Web.Telas.Recepcao.TelaDoCaixaDoBalcao>();
-        Esperar(caixa, () => caixa.FindAll("tr[data-linha]").Count > 0);
-        caixa.FindAll("tr[data-linha]").Select(l => l.TextContent).Should().ContainSingle().Which.Should().Contain("Otávio Rezende Lima");
-        caixa.Markup.Should().NotContain("Irene").And.NotContain("Esperado").And.NotContain("Saldo").And.NotContain("Diferença");
-        caixa.FindAll("[data-numero]").Select(n => n.TextContent).Should().NotContain(t => t.Contains("R$", StringComparison.Ordinal));
-        caixa.FindAll("[data-valor]").Should().HaveCount(1, "o único R$ é o do recebimento dela, na linha");
-        NaFila(caixa, () => caixa.Find("[data-acao=fechar]").Click());
-        Esperar(caixa, () => caixa.FindAll("[data-contagem-cega]").Count == 1);
-        caixa.Find(".modal").QuerySelectorAll("[data-valor]").Should().BeEmpty("o fechamento é cego: ela conta sem ver o esperado (só os campos para digitar)");
-        caixa.Find(".modal").QuerySelectorAll("input:not([data-mais-acoes])").Should().HaveCount(4, "dinheiro, PIX, débito e crédito");
+        // Entradas e saídas (caixa simples, dono, 26/11/2026): a recepção vê o dia do balcão com os valores (decisão do dono) e quem
+        // lançou cada linha; não há abrir, fechar nem contagem (nada de "Esperado" ou "Diferença"); ela lança a saída.
+        var dia = RenderComponent<CDML.Web.Telas.Recepcao.EntradasESaidas>();
+        Esperar(dia, () => dia.FindAll("[data-numero]").Count > 0);
+        dia.FindAll("[data-numero]").Select(n => n.GetAttribute("data-numero")).Should().Contain(["entrou", "saiu", "saldo"]);
+        dia.FindAll("[data-acao=abrir], [data-acao=fechar], [data-contagem-cega]").Should().BeEmpty("sem abrir, fechar ou contar caixa");
+        dia.Markup.Should().NotContain("Esperado").And.NotContain("Diferença");
+        dia.FindAll("[data-acao=lancar-saida]").Should().ContainSingle("a recepção lança a saída");
+        dia.FindAll("tr[data-lancamento]").Should().OnlyContain(l => l.QuerySelector("[data-lancado-por]") != null, "toda linha diz quem lançou");
 
         // Receber: o valor DESTA cobrança, preenchido da tabela; sem campo de desconto nem de valor (permissões do gerente).
         var marta = (await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Services.GetRequiredService<IRelogio>().Hoje))

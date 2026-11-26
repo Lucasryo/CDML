@@ -58,17 +58,12 @@ public class MolduraTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Um_Caixa_so_com_as_duas_visoes_para_quem_abre_as_duas_e_os_enderecos_antigos_acendem_o_Caixa()
+    public void O_endereco_antigo_do_caixa_acende_Entradas_e_saidas_na_Recepcao()
     {
-        var abas = RenderComponent<CDML.Web.Telas.Recepcao.AbasDoCaixa>(p => p.Add(x => x.Ativa, "dia"));
-        abas.FindAll("[data-abas-do-caixa] a").Select(a => (a.GetAttribute("href"), a.TextContent)).Should().Equal(
-            [("recepcao/caixa", "Meu caixa do balcão"), ("caixa", "Caixa do dia")], "a gerência troca entre o seu caixa do balcão e o caixa do dia");
-        abas.Find("[data-abas-do-caixa] a[aria-current=page]").GetAttribute("href").Should().Be("caixa");
-
         Services.GetRequiredService<NavigationManager>().NavigateTo("caixa");
         var m = Moldura();
         m.Find("[data-setor-atual]").TextContent.Should().Be("Recepção", "o /caixa de antes abre no setor da Recepção");
-        m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(a => a.GetAttribute("data-funcao")).Should().Equal("Caixa");
+        m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(a => a.GetAttribute("data-funcao")).Should().Equal("Entradas e saídas", "caixa simples (26/11/2026): o Caixa virou Entradas e saídas");
     }
 
     [Fact]
