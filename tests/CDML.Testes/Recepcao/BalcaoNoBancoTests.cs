@@ -152,6 +152,62 @@ public class BalcaoNoBancoTests
         (await a.Servico<IServicoDoBalcao>().ComprovanteAsync(comprovante.RecebimentoId))!.Total.Should().Be(350m, "o financeiro abre qualquer comprovante");
     }
 
+    /// <summary>
+    /// Caixa simples (dono, 26/11/2026): "Lançar saída" (valor, forma, motivo e categoria) e o dia das entradas e saídas, com quem
+    /// lançou. Os totais batem com os movimentos; o duplo clique não lança duas vezes; a virada do dia fecha sozinha.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Lancar_saida_e_o_dia_das_entradas_e_saidas_com_quem_lancou_e_os_totais_por_forma()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var pedido = Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 150m), new ParteInformada(FormaNoBalcao.Dinheiro, 200m));
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(pedido)).Sucesso.Should().BeTrue();
+
+        var es = a.Servico<IServicoDasEntradasESaidas>();
+        var categorias = await es.CategoriasDeSaidaAsync();
+        categorias[0].Nome.Should().Be("Outras despesas", "a padrão vem primeiro");
+        var outras = categorias[0].Id;
+        (await es.LancarSaidaAsync(new SaidaInformada(0m, FormaNoBalcao.Dinheiro, "Troco", outras))).Campo.Should().Be("valor");
+        (await es.LancarSaidaAsync(new SaidaInformada(10m, FormaNoBalcao.Dinheiro, " ", outras))).Campo.Should().Be("motivo");
+        (await es.LancarSaidaAsync(new SaidaInformada(10m, FormaNoBalcao.Dinheiro, "Troco", (await a.Banco().Set<Categoria>().SingleAsync(x => x.Codigo == "1.01")).Id))).Campo.Should().Be("categoria", "receita não é saída");
+        (await es.LancarSaidaAsync(new SaidaInformada(10m, (FormaNoBalcao)99, "Troco", outras))).Campo.Should().Be("forma");
+
+        var chave = Guid.NewGuid();
+        var saida = await es.LancarSaidaAsync(new SaidaInformada(30m, FormaNoBalcao.Dinheiro, "Compra de material de limpeza", outras, chave));
+        saida.Sucesso.Should().BeTrue(saida.Mensagem);
+        (await es.LancarSaidaAsync(new SaidaInformada(30m, FormaNoBalcao.Dinheiro, "Compra de material de limpeza", outras, chave))).Valor.Should().Be(saida.Valor, "duplo clique");
+        a.Usuario.Entrar("Maria Recepção", DaRecepcao, MariaId);
+        (await es.LancarSaidaAsync(new SaidaInformada(20m, FormaNoBalcao.Pix, "Devolução ao paciente", outras))).Sucesso.Should().BeTrue();
+
+        var dia = await es.DiaAsync(new FiltroDoDia(Hoje));
+        (dia.Entrou, dia.Saiu, dia.Saldo, dia.Fechado).Should().Be((350m, 50m, 300m, false));
+        dia.PorForma.Should().HaveCount(4);
+        dia.PorForma.Single(f => f.Forma == FormaNoBalcao.Dinheiro).Should().Be(new TotalPorForma(FormaNoBalcao.Dinheiro, 200m, 30m));
+        dia.PorForma.Single(f => f.Forma == FormaNoBalcao.Pix).Should().Be(new TotalPorForma(FormaNoBalcao.Pix, 150m, 20m));
+        dia.Lancamentos.Should().HaveCount(4);
+        dia.Lancamentos.Single(l => l.LancadoPor == "Maria Recepção").Should().Match<LancamentoDoDia>(l => l.Tipo == TipoDoLancamentoDoDia.Saida && l.Valor == 20m && l.Categoria == "8.99 Outras despesas");
+        dia.Lancamentos.Where(l => l.Tipo == TipoDoLancamentoDoDia.Entrada).Should().OnlyContain(l => l.Paciente == "Paciente Exemplo Balcão" && l.NumeroDoComprovante == "2026-000001");
+        dia.QuemLancou.Should().Equal("Joana Recepção", "Maria Recepção");
+        (await es.DiaAsync(new FiltroDoDia(Hoje, "Joana Recepção", FormaNoBalcao.Dinheiro))).Lancamentos.Select(l => (l.Tipo, l.Valor))
+            .Should().BeEquivalentTo([(TipoDoLancamentoDoDia.Saida, 30m), (TipoDoLancamentoDoDia.Entrada, 200m)]);
+
+        var banco = a.Banco();
+        var mov = await banco.Set<Movimento>().SingleAsync(m => m.Id == saida.Valor);
+        var sessao = await banco.Set<SessaoDeCaixa>().SingleAsync();
+        (mov.Tipo, mov.Valor, mov.ContaFinanceiraId, mov.SessaoDeCaixaId, mov.RegistradoPorNome, mov.TituloId).Should()
+            .Be((TipoDeMovimento.SaidaDoBalcao, -30m, c.Gaveta, (Guid?)sessao.Id, "Joana Recepção", (Guid?)null));
+        (await banco.Set<Movimento>().CountAsync(m => m.Tipo == TipoDeMovimento.SaidaDoBalcao)).Should().Be(2);
+        (await banco.Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "balcao.saida")).Should().Be(2);
+
+        // A virada do dia: fecha sozinha, e o dia de ontem diz que fechou.
+        a.Relogio.Hoje = Hoje.AddDays(1);
+        (await a.Servico<IFechamentoAutomatico>().FecharDiasAnterioresAsync()).Should().Be(1);
+        var ontem = await a.Servico<IServicoDasEntradasESaidas>().DiaAsync(new FiltroDoDia(Hoje));
+        (ontem.Fechado, ontem.FechadoEm is not null, ontem.Saldo).Should().Be((true, true, 300m));
+        (await banco.Set<SessaoDeCaixa>().AsNoTracking().SingleAsync()).SaldoEsperadoNoFechamento.Should().Be(270m, "100 de saldo + 200 − 30");
+    }
+
     [FatoComBanco]
     public async Task Particular_paga_ao_marcar_ou_na_chegada_nunca_em_dia_passado_e_a_fila_diz_se_pagou()
     {
