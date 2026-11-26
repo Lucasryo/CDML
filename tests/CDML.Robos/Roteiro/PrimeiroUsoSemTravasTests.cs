@@ -7,7 +7,7 @@ using static Microsoft.Playwright.Assertions;
 namespace CDML.Robos.Roteiro;
 
 /// <summary>
-/// O primeiro uso sem travas (dono, 26/11/2026): o Master, sem gaveta e sem a configuração do balcão, abre o caixa, recebe e
+/// O primeiro uso sem travas (dono, 26/11/2026; caixa simples, 26/11): o Master, sem gaveta e sem a configuração do balcão, recebe sem abrir caixa e
 /// cadastra preço sem nenhuma trava de cadastro. ISOLADO: a prévia vira "primeiro uso" pelo endereço da prévia e volta como estava
 /// no finally (<see cref="RecepcaoDaPrevia.EnderecoPrimeiroUso"/>?desfazer=1): as gavetas, a configuração e o caixa aberto. Os
 /// robôs rodam em série (uma coleção só), então nenhum outro vê o estado do meio.
@@ -15,7 +15,7 @@ namespace CDML.Robos.Roteiro;
 public sealed class PrimeiroUsoSemTravasTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
     [FatoDoRoteiro]
-    public Task Master_sem_nada_cadastrado_abre_o_caixa_recebe_e_cadastra_preco() => RodarAsync("Roteiro · primeiro uso sem travas", async s =>
+    public Task Master_sem_nada_cadastrado_recebe_sem_abrir_caixa_e_cadastra_preco() => RodarAsync("Roteiro · primeiro uso sem travas", async s =>
     {
         var p = s.Pagina;
         s.Passo("prévia: ver como Master");
@@ -24,17 +24,8 @@ public sealed class PrimeiroUsoSemTravasTests(AmbienteDosRobos ambiente) : RoboB
         {
             s.Passo("a prévia vira primeiro uso: sem gaveta e sem a configuração do balcão");
             await s.IrParaAsync(RecepcaoDaPrevia.EnderecoPrimeiroUso);
-            await Expect(p.Locator("[data-acao=abrir]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-
-            s.Passo("Abrir o caixa: a gaveta \"Caixa da recepção\" nasce sozinha");
-            await p.Locator("[data-acao=abrir]").ClickAsync();
-            var abrir = Ajuda.Janela(p, "Abrir o caixa");
-            await abrir.Locator("#cx-troco").FillAsync("0,00");
-            await abrir.Locator("#cx-troco").PressAsync("Tab");
-            await abrir.Locator("[data-acao=confirmar-abrir]").ClickAsync();
-            await Expect(abrir).ToBeHiddenAsync(new() { Timeout = 15_000 });
-            await Expect(p.Locator("main")).ToContainTextAsync("Caixa da recepção", new() { Timeout = 15_000 });
-            await s.ConferirAsync("caixa aberto na gaveta criada sozinha");
+            // Caixa simples (dono, 26/11/2026): não existe mais abrir caixa; a primeira entrada cria sozinha o que precisa.
+            await Expect(p.Locator("[data-acao=abrir], [data-acao=confirmar-abrir], #cx-troco")).ToHaveCountAsync(0);
 
             s.Passo("Receber um particular na chegada, em dinheiro (a categoria e as contas nascem no recebimento)");
             await s.IrParaAsync("/recepcao");
@@ -58,6 +49,11 @@ public sealed class PrimeiroUsoSemTravasTests(AmbienteDosRobos ambiente) : RoboB
             await Expect(p.Locator("[data-receber-na-chegada]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
             await Expect(p.Locator("[role=alert], .erro-msg").Filter(new() { HasTextRegex = new Regex("cadastr|configur|definiu", RegexOptions.IgnoreCase) })).ToHaveCountAsync(0);
             await s.ConferirAsync("recebido sem trava de cadastro");
+
+            s.Passo("o recebimento entra em Entradas e saídas, com quem lançou");
+            await s.IrParaAsync("/recepcao/caixa");
+            await Expect(p.Locator("tbody tr[data-movimento] [data-quem-lancou]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(p.Locator("[data-entradas]").First).Not.ToContainTextAsync("R$ 0,00");
 
             s.Passo("Cadastrar preço na Tabela do particular");
             await s.IrParaAsync("/configuracao/particular");

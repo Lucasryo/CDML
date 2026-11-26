@@ -5,7 +5,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace CDML.Robos.Roteiro;
 
-/// <summary>O dinheiro que entra: o recebimento em parte de um título e o Caixa do dia, da abertura ao fechamento com diferença.</summary>
+/// <summary>O dinheiro que entra e sai: o recebimento em parte de um título e as Entradas e saídas do dia (caixa simples, 26/11/2026).</summary>
 public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
     [FatoDoRoteiro]
@@ -35,63 +35,71 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         await Expect(p.Locator("tbody tr").Filter(new() { HasText = devedor }).First).ToContainTextAsync("já recebido R$ 100,00");
     });
 
+    /// <summary>
+    /// Caixa simples (dono, 26/11/2026: "apenas entrada e saída, sem isso de caixa"): a tela "Entradas e saídas" não tem abrir, fechar
+    /// nem contagem; "Lançar saída" pede valor, forma, motivo e categoria, lança uma vez só (clique duplo) com QUEM LANÇOU, e o saldo do
+    /// dia é entrou − saiu. Sem motivo, não lança e o campo diz o que falta.
+    /// </summary>
     [FatoDoRoteiro]
-    public Task Caixa_do_dia_abre_registra_sangria_e_fecha_com_a_diferenca_explicada() => RodarAsync("Roteiro · caixa do dia", async s =>
+    public Task Entradas_e_saidas_lanca_saida_com_quem_lancou_e_o_saldo_do_dia() => RodarAsync("Roteiro · entradas e saídas", async s =>
     {
         var p = s.Pagina;
-        await s.IrParaAsync("/caixa");
-        var abrir = p.GetByRole(AriaRole.Button, new() { Name = "Abrir o caixa" }).First;
-        if (await abrir.IsVisibleAsync())
-        {
-            s.Passo("Abrir o caixa com R$ 300,00 (clique duplo: uma abertura só)");
-            await abrir.ClickAsync();
-            var janela = Ajuda.Janela(p, "Abrir o caixa");
-            await janela.Locator("#a-saldo").FillAsync("300,00");
-            await janela.GetByRole(AriaRole.Button, new() { Name = "Abrir o caixa" }).DblClickAsync();
-            await Expect(janela).ToBeHiddenAsync();
-            await Expect(p.Locator("tbody tr").Filter(new() { HasText = "Abertura do caixa" })).ToHaveCountAsync(1);
-        }
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
+        await Menu.IrAsync(s, "Recepção", "Caixa");
+        await Expect(p).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/recepcao/caixa"));
 
-        var esperado = p.GetByRole(AriaRole.Button).Filter(new() { HasText = "Esperado na gaveta" });
-        var antes = Ajuda.Dinheiro(await esperado.InnerTextAsync());
+        s.Passo("nada de abrir, fechar ou contar caixa");
+        await Expect(p.Locator("[data-acao=abrir], [data-acao=fechar], [data-acao=confirmar-abrir], #cx-troco, #cx-gaveta, #fc-dinheiro")).ToHaveCountAsync(0);
+        await Expect(p.Locator("main")).Not.ToContainTextAsync("Abrir o caixa");
 
-        s.Passo("Sangria de R$ 100,00 para a primeira conta, com motivo (clique duplo)");
-        await p.GetByRole(AriaRole.Button, new() { Name = "Sangria" }).ClickAsync();
-        var sangria = Ajuda.Janela(p, "Sangria");
-        await sangria.Locator("#m-valor").FillAsync("100,00");
-        await Ajuda.EscolherAsync(sangria, "m-conta");
-        await sangria.Locator("#m-motivo").FillAsync("Depósito no banco");
-        await sangria.GetByRole(AriaRole.Button, new() { Name = "Registrar" }).DblClickAsync();
-        await Expect(sangria).ToBeHiddenAsync();
-        await Expect(esperado).ToContainTextAsync("R$" + Ajuda.ParaDigitar(antes - 100));
-        var contado = antes - 100 - 10;
+        var saiuAntes = Ajuda.Dinheiro(await p.Locator("[data-saidas]").First.InnerTextAsync());
+        var saldoAntes = Ajuda.Dinheiro(await p.Locator("[data-saldo]").First.InnerTextAsync());
+        var motivo = $"Troco para a recepção (fictício {Ajuda.Sufixo()})";
 
-        s.Passo($"Fechar o caixa contando R$ {Ajuda.ParaDigitar(contado)} (R$ 10,00 a menos), Pix e cartão conferidos");
-        await p.GetByRole(AriaRole.Button, new() { Name = "Fechar o caixa" }).ClickAsync();
-        var fechar = p.GetByRole(AriaRole.Dialog).Filter(new() { Has = p.GetByRole(AriaRole.Heading, new() { NameRegex = new("^Fechar o caixa") }) });
-        await fechar.Locator("#f-contado").FillAsync(Ajuda.ParaDigitar(contado));
-        await fechar.Locator("#f-contado").PressAsync("Tab");
-        foreach (var marca in await fechar.GetByRole(AriaRole.Checkbox).AllAsync())
-        {
-            await marca.CheckAsync();
-        }
-
-        s.Passo("sem o motivo da diferença, o caixa não fecha");
-        await fechar.GetByRole(AriaRole.Button, new() { Name = "Fechar o caixa" }).ClickAsync();
+        s.Passo("Lançar saída sem motivo: não lança e diz o que falta");
+        await p.Locator("[data-acao=lancar-saida]").First.ClickAsync();
+        var saida = Ajuda.Janela(p, "Lançar saída");
+        await Expect(saida).ToBeVisibleAsync();
+        await saida.Locator("#sd-valor").FillAsync("25,00");
+        await saida.Locator("#sd-valor").PressAsync("Tab");
+        await EscolherFormaAsync(saida, "Dinheiro");
+        await saida.Locator("[data-acao=confirmar-saida]").ClickAsync();
         await s.EsperarAsync();
-        await Expect(fechar).ToBeVisibleAsync();
-        await Expect(fechar.Locator("#f-motivo")).ToBeVisibleAsync();
+        await Expect(saida).ToBeVisibleAsync();
+        await Expect(saida.Locator("[role=alert], .erro-msg").First).ToBeVisibleAsync();
 
-        s.Passo("escrever o motivo, Fechar o caixa e confirmar com clique DUPLO");
-        await fechar.Locator("#f-motivo").FillAsync("Troco dado a mais a um paciente");
-        await fechar.GetByRole(AriaRole.Button, new() { NameRegex = new("^Fechar o caixa") }).ClickAsync();
-        var confirmar = Ajuda.Confirmacao(p, "Fechar o caixa de hoje");
-        await confirmar.GetByRole(AriaRole.Button, new() { NameRegex = new("^Fechar com") }).DblClickAsync();
-        await Expect(fechar).ToBeHiddenAsync();
-        await s.ConferirAsync("depois de fechar o caixa");
+        s.Passo($"motivo \"{motivo}\", categoria e clique DUPLO em lançar (uma saída só)");
+        await saida.Locator("#sd-motivo").FillAsync(motivo);
+        await saida.Locator("#sd-motivo").PressAsync("Tab");
+        // A categoria pode já vir na padrão (9.99 Outras despesas); escolhe a primeira, do jeito que a tela desenhar.
+        if (await saida.Locator("select#sd-categoria").CountAsync() > 0)
+        {
+            var primeira = await saida.Locator("select#sd-categoria option:not([value=''])").First.GetAttributeAsync("value") ?? string.Empty;
+            await saida.Locator("select#sd-categoria").SelectOptionAsync(primeira);
+        }
+        else if (await saida.Locator("#sd-categoria").CountAsync() > 0)
+        {
+            await Ajuda.EscolherAsync(saida, "sd-categoria");
+        }
 
-        s.Passo("a tela diz que o caixa fechou, com o contado e a diferença");
-        await Expect(p.Locator("main")).ToContainTextAsync($"Caixa fechado. Contado R$ {Ajuda.ParaDigitar(contado)}; diferença de −R$ 10,00.");
-        await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Sangria" })).ToBeHiddenAsync();
+        await saida.Locator("[data-acao=confirmar-saida]").DblClickAsync();
+        await Expect(saida).ToBeHiddenAsync(new() { Timeout = 15_000 });
+        await s.ConferirAsync("depois de lançar a saída");
+
+        s.Passo("a saída aparece uma vez, com quem lançou; o total que saiu sobe R$ 25,00 e o saldo cai R$ 25,00");
+        var linha = p.Locator("tbody tr[data-movimento]").Filter(new() { HasText = motivo });
+        await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 10_000 });
+        (await linha.Locator("[data-quem-lancou]").InnerTextAsync()).Trim().Should().NotBeEmpty("toda entrada e saída diz quem lançou");
+        await Expect(p.Locator("[data-saidas]").First).ToContainTextAsync(Ajuda.ParaDigitar(saiuAntes + 25m));
+        await Expect(p.Locator("[data-saldo]").First).ToContainTextAsync(Ajuda.ParaDigitar(saldoAntes - 25m));
     });
+
+    /// <summary>A forma da saída: segmentado (#sd-forma-Dinheiro) ou escolha (pop-out), o que a tela desenhar.</summary>
+    private static async Task EscolherFormaAsync(ILocator janela, string forma)
+    {
+        var segmento = janela.Locator($"#sd-forma-{forma}");
+        if (await segmento.CountAsync() > 0) { await segmento.ClickAsync(); return; }
+        if (await janela.Locator("select#sd-forma").CountAsync() > 0) { await janela.Locator("select#sd-forma").SelectOptionAsync(new SelectOptionValue { Label = forma }); return; }
+        await Ajuda.EscolherAsync(janela, "sd-forma", forma);
+    }
 }
