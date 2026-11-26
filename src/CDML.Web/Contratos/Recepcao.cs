@@ -154,6 +154,9 @@ public interface IAgendaNaTela
     /// <summary>Campos: Telefone, Carteirinha, Validade.</summary>
     Task<ResultadoDaAcao> RegistrarChegadaAsync(Guid agendamentoId, ConferenciaDaChegada conferencia, CancellationToken ct = default);
 
+    /// <summary>Desfaz a chegada registrada por engano (até 5 minutos, sem chamada). Campos: situacao, prazo.</summary>
+    Task<ResultadoDaAcao> DesfazerChegadaAsync(Guid agendamentoId, CancellationToken ct = default);
+
     Task<ResultadoDaAcao> IniciarAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default);
 
     /// <summary>"Liberar sem pagamento" (rodada v13): campo Motivo; a recusa do pagamento chega no campo Pagamento.</summary>

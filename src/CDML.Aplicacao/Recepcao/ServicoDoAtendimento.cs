@@ -22,6 +22,18 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
     /// <summary>Quantas vezes o salvamento tenta de novo quando outra guia pegou o mesmo número no mesmo instante.</summary>
     private const int Tentativas = 5;
 
+    public Task<Resultado> DesfazerChegadaAsync(Guid agendamentoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
+        {
+            var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+            var registrada = a.ChegouEm?.ToOffset(Agora.Offset);
+            var porQuem = a.ChegadaPorNome;
+            a.DesfazerChegada(Autor, Agora);
+            Auditar("recepcao.chegada-desfeita", nameof(Agendamento), a.Id,
+                $"Chegada desfeita (registrada às {registrada:HH\\:mm}{(porQuem is null ? null : $" por {porQuem}")}); o horário volta a {(a.Situacao == SituacaoDoAgendamento.Confirmado ? "confirmado" : "agendado")}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
     public Task<Resultado> RegistrarChegadaAsync(Guid agendamentoId, ConferenciaDaChegada conferencia, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
         {
