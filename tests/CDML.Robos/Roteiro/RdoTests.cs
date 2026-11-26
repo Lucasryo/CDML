@@ -35,9 +35,9 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
 
         s.Passo("Entradas e saídas: o que entrou hoje (a mesma regra do RDO)");
         await Menu.IrAsync(s, "Recepção", "Caixa");
-        var entrou = Ajuda.Dinheiro(await p.Locator("[data-entradas]").First.InnerTextAsync());
+        var entrou = Ajuda.Dinheiro(await p.Locator("[data-numero=entrou]").First.InnerTextAsync());
 
-        await AbrirRdoAsync(s, "Dia");
+        await AbrirRdoAsync(s, "dia");
         await ConferirResumoETabelasAsync(p, mes: false);
 
         s.Passo($"o Recebido do dia é o mesmo \"Entrou\" das Entradas e saídas ({Ajuda.ParaDigitar(entrou)})");
@@ -57,7 +57,7 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
     {
         var p = s.Pagina;
         await s.IrParaAsync("/previa/ver-como?perfil=master");
-        await AbrirRdoAsync(s, "Mes");
+        await AbrirRdoAsync(s, "mes");
         await ConferirResumoETabelasAsync(p, mes: true);
 
         s.Passo("\"Por dia\": a linha Total soma o mesmo Recebido e os mesmos atendimentos do resumo");
@@ -73,7 +73,7 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
         await ImprimirAsync(s, "rdo-do-mes");
     });
 
-    /// <summary>Análise › Relatórios, a aba do RDO e o período (Dia ou Mes, o segmentado #rel-periodo).</summary>
+    /// <summary>Análise › Relatórios, a aba do RDO e o período (dia ou mes, o segmentado #rel-rdo-periodo da tela).</summary>
     private static async Task AbrirRdoAsync(Sessao s, string periodo)
     {
         var p = s.Pagina;
@@ -83,7 +83,7 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
         if (await aba.CountAsync() > 0 && await aba.First.IsVisibleAsync()) await Ajuda.AbaAsync(aba.First);
         else await p.Locator("[data-relatorios-escolha] select").First.SelectOptionAsync(new SelectOptionValue { Label = "RDO · Relatório diário de operações" });
         await Expect(p.Locator("[data-relatorio=\"Rdo\"]")).ToBeVisibleAsync(new() { Timeout = 20_000 });
-        var botao = p.Locator($"#rel-periodo-{periodo}");
+        var botao = p.Locator($"#rel-rdo-periodo-{periodo}");
         if (await botao.CountAsync() > 0) await botao.ClickAsync();
         await s.EsperarAsync();
         await Expect(p.Locator("[data-relatorio=\"Rdo\"]")).ToBeVisibleAsync(new() { Timeout = 20_000 });
@@ -106,13 +106,29 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
     /// <summary>A tabela do relatório pelo título exato (Relatorios.razor: section[data-relatorio-tabela="título"]).</summary>
     private static ILocator Tabela(IPage p, string titulo) => p.Locator($"[data-relatorio] [data-relatorio-tabela=\"{titulo}\"]");
 
-    /// <summary>O botão de imprimir chama a impressão do navegador; a folha sai em A4 (page.pdf com o CSS de impressão).</summary>
+    /// <summary>
+    /// "Imprimir em A4" abre a folha própria do RDO (/relatorios/imprimir), com os mesmos números e as mesmas tabelas da tela; o botão
+    /// da folha chama a impressão do navegador; a folha sai em A4 (page.pdf com o CSS de impressão).
+    /// </summary>
     private static async Task ImprimirAsync(Sessao s, string nome)
     {
         var p = s.Pagina;
-        s.Passo("Imprimir em A4: o botão chama a impressão");
+        var recebido = await p.Locator("[data-relatorio-numero=\"Recebido\"]").First.InnerTextAsync();
+        var tabelas = await p.Locator("[data-relatorio] [data-relatorio-tabela]").CountAsync();
+
+        s.Passo("Imprimir em A4: a folha do RDO, com os números da tela");
+        await p.Locator("[data-acao=pdf]").First.ClickAsync();
+        await Expect(p).ToHaveURLAsync(new Regex("/relatorios/imprimir"), new() { Timeout = 15_000 });
+        var folha = p.Locator("[data-relatorio-a4]");
+        await Expect(folha).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        await s.EsperarAsync();
+        Ajuda.Dinheiro(await folha.Locator("[data-numero=\"Recebido\"]").First.InnerTextAsync()).Should().Be(Ajuda.Dinheiro(recebido), "a folha e a tela leem o mesmo relatório");
+        (await folha.Locator("[data-tabela-da-folha]").CountAsync()).Should().Be(tabelas, "as mesmas tabelas na tela e na folha");
+        await s.ConferirAsync($"folha A4 do {nome}");
+
+        s.Passo("o botão da folha chama a impressão");
         await p.EvaluateAsync("() => { window.__impressoes = 0; window.print = () => { window.__impressoes++; }; }");
-        await p.Locator("[data-acao=pdf], [data-acao=imprimir]").First.ClickAsync();
+        await p.Locator("[data-acao=imprimir]").First.ClickAsync();
         await p.WaitForFunctionAsync("() => window.__impressoes >= 1", null, new() { Timeout = 10_000 });
         (await p.EvaluateAsync<int>("() => window.__impressoes")).Should().Be(1, "um clique, uma impressão");
 
@@ -120,8 +136,7 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
         await p.EmulateMediaAsync(new() { Media = Media.Print });
         var pdf = await p.PdfAsync(new() { Format = "A4", PrintBackground = true, PreferCSSPageSize = true });
         await p.EmulateMediaAsync(new() { Media = Media.Screen });
-        var bruto = Encoding.Latin1.GetString(pdf);
-        MediaBox().Matches(bruto).Should().NotBeEmpty("a folha do RDO é A4 (595 × 842 pt)");
+        MediaBox().Matches(Encoding.Latin1.GetString(pdf)).Should().NotBeEmpty("a folha do RDO é A4 (595 × 842 pt)");
         if (Environment.GetEnvironmentVariable("CDML_DOCUMENTOS_A4") is { Length: > 0 } pasta)
         {
             Directory.CreateDirectory(pasta);

@@ -320,10 +320,10 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await Menu.IrAsync(s, "Recepção", "Caixa");
             s.Passo($"o recebimento de {nome} está nas entradas do dia, com quem lançou; nada de fechar ou contar caixa");
             await Expect(p.Locator("[data-acao=fechar], [data-acao=abrir], #fc-dinheiro")).ToHaveCountAsync(0);
-            var entrada = p.Locator("tbody tr[data-movimento]").Filter(new() { HasText = nome }).First;
+            var entrada = p.Locator("tbody tr[data-lancamento]").Filter(new() { HasText = nome }).First;
             await Expect(entrada).ToBeVisibleAsync(new() { Timeout = 15_000 });
-            (await entrada.Locator("[data-quem-lancou]").InnerTextAsync()).Trim().Should().NotBeEmpty();
-            Ajuda.Dinheiro(await p.Locator("[data-entradas]").First.InnerTextAsync()).Should().BeGreaterThan(0m);
+            (await entrada.Locator("[data-lancado-por]").InnerTextAsync()).Trim().Should().NotBeEmpty();
+            Ajuda.Dinheiro(await p.Locator("[data-numero=entrou]").First.InnerTextAsync()).Should().BeGreaterThan(0m);
         }, "recepção registra a chegada e cobra");
 
         // ───── 5. Gestor vê repasses e indicadores ─────

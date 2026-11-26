@@ -52,16 +52,16 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         await Expect(p.Locator("[data-acao=abrir], [data-acao=fechar], [data-acao=confirmar-abrir], #cx-troco, #cx-gaveta, #fc-dinheiro")).ToHaveCountAsync(0);
         await Expect(p.Locator("main")).Not.ToContainTextAsync("Abrir o caixa");
 
-        var saiuAntes = Ajuda.Dinheiro(await p.Locator("[data-saidas]").First.InnerTextAsync());
-        var saldoAntes = Ajuda.Dinheiro(await p.Locator("[data-saldo]").First.InnerTextAsync());
+        var saiuAntes = Ajuda.Dinheiro(await p.Locator("[data-numero=saiu]").First.InnerTextAsync());
+        var saldoAntes = Ajuda.Dinheiro(await p.Locator("[data-numero=saldo]").First.InnerTextAsync());
         var motivo = $"Troco para a recepção (fictício {Ajuda.Sufixo()})";
 
         s.Passo("Lançar saída sem motivo: não lança e diz o que falta");
         await p.Locator("[data-acao=lancar-saida]").First.ClickAsync();
         var saida = Ajuda.Janela(p, "Lançar saída");
         await Expect(saida).ToBeVisibleAsync();
-        await saida.Locator("#sd-valor").FillAsync("25,00");
-        await saida.Locator("#sd-valor").PressAsync("Tab");
+        await saida.Locator("#ls-valor").FillAsync("25,00");
+        await saida.Locator("#ls-valor").PressAsync("Tab");
         await EscolherFormaAsync(saida, "Dinheiro");
         await saida.Locator("[data-acao=confirmar-saida]").ClickAsync();
         await s.EsperarAsync();
@@ -69,17 +69,17 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         await Expect(saida.Locator("[role=alert], .erro-msg").First).ToBeVisibleAsync();
 
         s.Passo($"motivo \"{motivo}\", categoria e clique DUPLO em lançar (uma saída só)");
-        await saida.Locator("#sd-motivo").FillAsync(motivo);
-        await saida.Locator("#sd-motivo").PressAsync("Tab");
+        await saida.Locator("#ls-motivo").FillAsync(motivo);
+        await saida.Locator("#ls-motivo").PressAsync("Tab");
         // A categoria pode já vir na padrão (9.99 Outras despesas); escolhe a primeira, do jeito que a tela desenhar.
-        if (await saida.Locator("select#sd-categoria").CountAsync() > 0)
+        if (await saida.Locator("select#ls-categoria").CountAsync() > 0)
         {
-            var primeira = await saida.Locator("select#sd-categoria option:not([value=''])").First.GetAttributeAsync("value") ?? string.Empty;
-            await saida.Locator("select#sd-categoria").SelectOptionAsync(primeira);
+            var primeira = await saida.Locator("select#ls-categoria option:not([value=''])").First.GetAttributeAsync("value") ?? string.Empty;
+            await saida.Locator("select#ls-categoria").SelectOptionAsync(primeira);
         }
-        else if (await saida.Locator("#sd-categoria").CountAsync() > 0)
+        else if (await saida.Locator("#ls-categoria").CountAsync() > 0)
         {
-            await Ajuda.EscolherAsync(saida, "sd-categoria");
+            await Ajuda.EscolherAsync(saida, "ls-categoria");
         }
 
         await saida.Locator("[data-acao=confirmar-saida]").DblClickAsync();
@@ -87,19 +87,25 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         await s.ConferirAsync("depois de lançar a saída");
 
         s.Passo("a saída aparece uma vez, com quem lançou; o total que saiu sobe R$ 25,00 e o saldo cai R$ 25,00");
-        var linha = p.Locator("tbody tr[data-movimento]").Filter(new() { HasText = motivo });
+        var linha = p.Locator("tbody tr[data-lancamento]").Filter(new() { HasText = motivo });
         await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 10_000 });
-        (await linha.Locator("[data-quem-lancou]").InnerTextAsync()).Trim().Should().NotBeEmpty("toda entrada e saída diz quem lançou");
-        await Expect(p.Locator("[data-saidas]").First).ToContainTextAsync(Ajuda.ParaDigitar(saiuAntes + 25m));
-        await Expect(p.Locator("[data-saldo]").First).ToContainTextAsync(Ajuda.ParaDigitar(saldoAntes - 25m));
+        (await linha.Locator("[data-lancado-por]").InnerTextAsync()).Trim().Should().NotBeEmpty("toda entrada e saída diz quem lançou");
+        await Expect(p.Locator("[data-numero=saiu]").First).ToContainTextAsync(Ajuda.ParaDigitar(saiuAntes + 25m));
+        await Expect(p.Locator("[data-numero=saldo]").First).ToContainTextAsync(Ajuda.ParaDigitar(saldoAntes - 25m));
+
+        s.Passo("Imprimir o dia: a folha A4 do RDO do dia, com a saída que acabou de entrar");
+        await p.Locator("[data-acao=imprimir-dia]").First.ClickAsync();
+        await Expect(p).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/relatorios/imprimir\\?tipo=Rdo"), new() { Timeout = 15_000 });
+        await Expect(p.Locator("[data-relatorio-a4]")).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        await Expect(p.Locator("[data-tabela-da-folha=\"Saídas e estornos\"]")).ToContainTextAsync(motivo);
     });
 
-    /// <summary>A forma da saída: segmentado (#sd-forma-Dinheiro) ou escolha (pop-out), o que a tela desenhar.</summary>
+    /// <summary>A forma da saída: segmentado (#ls-forma-Dinheiro) ou escolha (pop-out), o que a tela desenhar.</summary>
     private static async Task EscolherFormaAsync(ILocator janela, string forma)
     {
-        var segmento = janela.Locator($"#sd-forma-{forma}");
+        var segmento = janela.Locator($"#ls-forma-{forma}");
         if (await segmento.CountAsync() > 0) { await segmento.ClickAsync(); return; }
-        if (await janela.Locator("select#sd-forma").CountAsync() > 0) { await janela.Locator("select#sd-forma").SelectOptionAsync(new SelectOptionValue { Label = forma }); return; }
-        await Ajuda.EscolherAsync(janela, "sd-forma", forma);
+        if (await janela.Locator("select#ls-forma").CountAsync() > 0) { await janela.Locator("select#ls-forma").SelectOptionAsync(new SelectOptionValue { Label = forma }); return; }
+        await Ajuda.EscolherAsync(janela, "ls-forma", forma);
     }
 }

@@ -52,8 +52,8 @@ public sealed class PrimeiroUsoSemTravasTests(AmbienteDosRobos ambiente) : RoboB
 
             s.Passo("o recebimento entra em Entradas e saídas, com quem lançou");
             await s.IrParaAsync("/recepcao/caixa");
-            await Expect(p.Locator("tbody tr[data-movimento] [data-quem-lancou]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
-            await Expect(p.Locator("[data-entradas]").First).Not.ToContainTextAsync("R$ 0,00");
+            await Expect(p.Locator("tbody tr[data-lancamento] [data-lancado-por]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(p.Locator("[data-numero=entrou]").First).Not.ToContainTextAsync("R$ 0,00");
 
             s.Passo("Cadastrar preço na Tabela do particular");
             await s.IrParaAsync("/configuracao/particular");

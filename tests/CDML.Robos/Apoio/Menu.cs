@@ -29,7 +29,8 @@ public static class Menu
     {
         var f = funcao switch
         {
-            "Caixa do balcão" or "Caixa do dia" => "Caixa",
+            // Caixa simples (26/11/2026): o Caixa virou "Entradas e saídas" (a mesma rota /recepcao/caixa).
+            "Caixa do balcão" or "Caixa do dia" or "Caixa" => "Entradas e saídas",
             _ => funcao,
         };
         var s = setor switch
