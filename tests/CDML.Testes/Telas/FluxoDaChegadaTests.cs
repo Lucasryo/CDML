@@ -74,7 +74,7 @@ public class FluxoDaChegadaTests : ContextoDasTelas
         feitos.Should().Contain(i => i.TextContent.Contains("Na sala de espera de", StringComparison.Ordinal));
         t.FindAll("[data-recibo-da-chegada]").Should().BeEmpty("sem recebimento, não há recibo");
         t.FindAll("[data-acao=fluxo-voltar]").Should().BeEmpty();
-        t.FindAll("[data-acao=fluxo-desfazer]").Should().BeEmpty("o desfazer só aparece quando o motor tiver a regra");
+        t.Find("[data-acao=fluxo-desfazer]").TextContent.Trim().Should().Be("Desfazer a chegada (até 5 min)");
         t.Find("[data-fluxo-lado]").TextContent.Should().Contain("Próximo a chegar");
         t.Find($"tr[data-linha]:not([data-concluida])").Should().NotBeNull();
         t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(nome, StringComparison.Ordinal)).QuerySelector("[data-acao-rapida=chegada]")
@@ -82,6 +82,22 @@ public class FluxoDaChegadaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-acao=fluxo-fechar]").Click());
         Esperar(t, () => t.FindAll("[data-fluxo=fluxo-chegada]").Count == 0);
+    }
+
+    [Fact]
+    public void Desfazer_no_fim_volta_o_paciente_para_a_lista_com_o_chegou()
+    {
+        var t = Recepcao();
+        var linha = t.FindAll("tr[data-linha]").First(l => l.QuerySelector("[data-acao-rapida=chegada]") is not null && l.QuerySelector("[data-acao-rapida=receber]") is null);
+        var nome = linha.QuerySelector("[data-paciente]")!.TextContent.Trim();
+        NaFila(t, () => linha.QuerySelector("[data-acao-rapida=chegada]")!.Click());
+        Esperar(t, () => t.FindAll("[data-acao=fluxo-principal]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=fluxo-principal]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=fluxo-desfazer]").Count == 1);
+
+        NaFila(t, () => t.Find("[data-acao=fluxo-desfazer]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=fluxo-chegada]").Count == 0);
+        Esperar(t, () => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(nome, StringComparison.Ordinal)).QuerySelector("[data-acao-rapida=chegada]") is not null);
     }
 
     [Fact]

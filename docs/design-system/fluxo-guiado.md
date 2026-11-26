@@ -64,5 +64,5 @@ própria. Com 5 ou mais peças no pé, o "Mais ações" do sistema recolhe as se
 
 - Clicar na linha continua abrindo o detalhe do paciente com tudo (chamar, iniciar, declaração, remarcar, cancelar). O fluxo
   é a porta da frente, e nenhuma função saiu.
-- "Desfazer a chegada (até 5 min)" entra quando o motor tiver a regra (pedida à Clínica). Até lá, o fim não mostra o botão.
+- "Desfazer a chegada (até 5 min)": a regra é do motor (`Agendamento.DesfazerChegada`: com horário, sem chamada, no prazo). O recebimento não volta junto; o aviso diz "para devolver, Estornar no Caixa".
 - Quem não paga na chegada (convênio, pacote, sem preço para a recepção) faz 2 passos: conferir → pronto.

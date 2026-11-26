@@ -314,7 +314,9 @@ else
                  Rodape="@(_passoDaChegada == PassoPronto ? $"Lançado por {Usuario.Nome}" : _passoDaChegada == PassoConferir && ReceberNaChegada(ch) ? "No passo 2: receber agora (PIX, cartão ou dinheiro) ou deixar a receber" : null)"
                  OnVoltar="@(_passoDaChegada == PassoReceber ? Cb(() => { _passoDaChegada = PassoConferir; return Task.CompletedTask; }) : default)"
                  RotuloPrincipal="@RotuloDaChegada(ch)" OnPrincipal="() => PrincipalDaChegadaAsync(ch)" Gravando="@(_gravando ? true : null)"
-                 RotuloAoGravar="Registrando…" Lado="@LadoDaChegada(ch)">
+                 RotuloAoGravar="Registrando…" Lado="@LadoDaChegada(ch)"
+                 OnDesfazer="@(PodeDesfazerAChegada(ch) ? Cb(() => DesfazerChegadaAsync(ch)) : default)"
+                 RotuloDesfazer="@($"Desfazer a chegada (até {CDML.Dominio.Recepcao.Agendamento.MinutosParaDesfazerAChegada} min)")">
         @if (_passoDaChegada == PassoConferir)
         {
             @if (ReceberNaChegada(ch) && PodeVenderPacote && HaPacoteQueCobre(ch))
@@ -505,6 +507,37 @@ else
             _passoDaChegada = PassoPronto;
             await CarregarAsync();
             if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } nova) _chegando = nova;
+        }
+        finally { _gravando = false; }
+    }
+
+    /// <summary>
+    /// O Desfazer do fim (a regra é do motor: Agendamento.DesfazerChegada): aparece enquanto ela pode valer, ou seja, chegada com
+    /// horário, sem chamada e dentro do prazo. Passado o prazo, o motor recusa com a frase dele.
+    /// </summary>
+    private bool PodeDesfazerAChegada(AgendamentoNaTela a) =>
+        _passoDaChegada == PassoPronto && !a.SemHorario && a.ChamadoEm is null && a.Situacao == SituacaoDoAgendamento.Chegou
+        && a.ChegouEm is { } chegou && Relogio.Agora - chegou <= TimeSpan.FromMinutes(CDML.Dominio.Recepcao.Agendamento.MinutosParaDesfazerAChegada);
+
+    /// <summary>Desfaz a chegada registrada por engano. O recebimento não volta junto: devolver é Estornar, no Caixa, com motivo.</summary>
+    private async Task DesfazerChegadaAsync(AgendamentoNaTela a)
+    {
+        if (_gravando) return;
+        _gravando = true;
+        try
+        {
+            var r = await Servico.DesfazerChegadaAsync(a.AgendamentoId);
+            if (!r.Ok)
+            {
+                Notificacoes.Erro(r.Erros.Values.FirstOrDefault() ?? r.Mensagem);
+                return;
+            }
+
+            Notificacoes.Sucesso(_comprovanteDaChegada is null
+                ? $"Chegada desfeita: {a.Paciente}."
+                : $"Chegada desfeita: {a.Paciente}. O pagamento fica: para devolver, Estornar no Caixa.");
+            await FecharChegadaAsync();
+            await CarregarAsync();
         }
         finally { _gravando = false; }
     }
