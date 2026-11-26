@@ -120,7 +120,9 @@ public sealed class EvolucoesTests(AmbienteDosRobos ambiente) : RoboBase(ambient
 
             s.Passo("Imprimir várias pelo Meu dia");
             await PeloMenuAsync("Consultório > Meu dia");
-            await p.Locator("main [data-acao=evolucoes-do-paciente]").First.ClickAsync();
+            // Dono, 26/11/2026: no Meu dia só Chamar próximo e Atender ficam à vista; as evoluções estão no "Mais" da linha.
+            await p.Locator("main tbody [data-menu-da-linha]").First.ClickAsync();
+            await p.Locator("[data-item-do-menu=evolucoes-do-paciente]").First.ClickAsync();
             await Expect(p.Locator("main [data-escolha-evolucoes]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await p.Locator("main [data-escolha-evolucoes] [role=radio]", new() { HasText = "Escolher" }).ClickAsync();
             var caixas = p.Locator("main [data-escolher]");
@@ -137,7 +139,8 @@ public sealed class EvolucoesTests(AmbienteDosRobos ambiente) : RoboBase(ambient
 
             s.Passo("Meus modelos: um modelo da evolução compartilhado");
             await PeloMenuAsync("Consultório > Meu dia");
-            await p.Locator("main [data-acao=meus-modelos]").First.ClickAsync();
+            await p.Locator("[data-menu-da-linha=meu-dia]").ClickAsync();
+            await p.Locator("[data-item-do-menu=meus-modelos]").ClickAsync();
             await s.EsperarAsync();
             await p.Locator("main [role=tab]", new() { HasText = "Textos prontos" }).First.ClickAsync();
             await p.Locator("main [data-acao=novo-texto]").ClickAsync();

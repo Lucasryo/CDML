@@ -19,8 +19,9 @@
    primeiro nome e a sala no painel da TV; Atender abre a tela do atendimento. Só os pacientes deste profissional, sem valor. *@
 
 <PageTitle>Meu dia · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Meu dia" Serve="Seus pacientes de hoje: quem chegou, quem você chamou e quem está na sala. Chamar põe o primeiro nome e a sala no painel da TV.">
-    <Acoes><Botao Tipo="texto" Href="consultorio/modelos" data-acao="meus-modelos">Meus modelos</Botao></Acoes>
+<CabecalhoDaPagina Titulo="Meu dia" Serve="Seus pacientes de hoje. Chamar próximo chama quem é a vez, põe o nome no painel da TV e avisa a recepção; Atender abre o atendimento.">
+    @* Dono, 26/11/2026: o médico precisa SÓ de Chamar próximo e Atender; o resto fica no "Mais", sem perder função. *@
+    <Acoes><MenuDaLinha Rotulo="Mais opções do Meu dia" Chave="meu-dia" Acoes="AcoesDoCabecalho()" /></Acoes>
 </CabecalhoDaPagina>
 <ProfissionalEmVistaSeletor Id="md" OnMudou="CarregarAsync" />
 
@@ -44,66 +45,73 @@
             break;
         }
         var dia = Linhas();
-        var proximo = fila.Proximo;
-        // C41: quem passou da hora e ainda não chegou continua no cartão, como atrasado (antes sumia: "Nenhum paciente a chegar").
+        // A vez de agora: quem está chamado ou na sala (do usuário); senão, o próximo a chamar (RegraDoProximo: quem aguarda, na
+        // ordem da fila; sem ninguém aguardando, o primeiro marcado que não chegou). A gestão vê o próximo da fila, sem agir.
+        // Quem está na sala vem antes de quem foi chamado (chamar o próximo com alguém na sala não tira o da sala do destaque).
+        var daVez = fila.Linhas.Where(l => l.DoUsuario || !Assina).ToList();
+        var atual = daVez.FirstOrDefault(l => l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento)
+            ?? daVez.Where(l => l.Situacao == SituacaoDoAtendimentoClinico.Chamado).OrderByDescending(l => l.ChamadoEm).FirstOrDefault();
+        var proximoId = RegraDoProximo.AChamar(fila, _agenda);
+        var proximoNaFila = proximoId is { } pf ? fila.Linhas.FirstOrDefault(l => l.AgendamentoId == pf) : null;
+        var proximo = proximoId is { } pid ? dia.FirstOrDefault(d => d.Agendamento.AgendamentoId == pid) : null;
         var agoraNaClinica = TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime);
-        var naoChegaram = dia.Where(d => d.Linha is null && d.Agendamento.Aberto).OrderBy(d => d.Agendamento.Inicio).ToList();
-        var atrasado = naoChegaram.FirstOrDefault(d => d.Agendamento.Inicio < agoraNaClinica);
-        var aChegar = naoChegaram.FirstOrDefault(d => d.Agendamento.Inicio >= agoraNaClinica);
         <p class="suave t-12 recepcao-data">@fila.Profissional · @Formato.DiaPorExtenso(fila.Hoje).TrimEnd('.')</p>
         <div class="consultorio-topo">
             <section class="destaque entra consultorio-heroi" aria-labelledby="md-proximo" data-proximo>
-                <div class="destaque__cab"><h2 class="destaque__rotulo" id="md-proximo"><span class="destaque__icone" aria-hidden="true"><Icone Nome="sino" /></span>@(proximo?.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? "Em atendimento" : "Próximo")</h2></div>
-                @if (proximo is { } p)
+                <div class="destaque__cab"><h2 class="destaque__rotulo" id="md-proximo"><span class="destaque__icone" aria-hidden="true"><Icone Nome="sino" /></span>@(atual?.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? "Em atendimento" : atual is not null ? "Chamado" : "Próximo")</h2></div>
+                @if (atual is { } a)
                 {
                     <div class="consultorio-heroi__quem">
-                        <span class="consultorio-heroi__hora num">@(p.SemHorario ? "sem horário" : p.Horario.ToString("HH:mm"))</span>
-                        <span class="consultorio-heroi__nome" data-proximo-nome>@p.Paciente</span>
+                        <span class="consultorio-heroi__hora num">@(a.SemHorario ? "sem horário" : a.Horario.ToString("HH:mm"))</span>
+                        <span class="consultorio-heroi__nome" data-proximo-nome>@a.Paciente</span>
                     </div>
-                    <p class="destaque__apoio">@ApoioDoProximo(p)</p>
-                    <div class="consultorio-heroi__acoes">
-                        @if (p.Situacao == SituacaoDoAtendimentoClinico.Aguardando)
-                        {
-                            <Botao MotivoVisivel="false" Tipo="principal" Icone="sino" OnClick="() => ChamarAsync(p)" RotuloAoGravar="Chamando…" Desabilitado="@(!p.DoUsuario)" Dica="@(p.DoUsuario ? null : BloqueioDeAtender(p))" data-acao="chamar-proximo">Chamar</Botao>
-                            <Botao MotivoVisivel="false" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
-                        }
-                        else if (p.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento)
-                        {
-                            <Botao Tipo="principal" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" data-acao="atender-proximo">Continuar o atendimento</Botao>
-                        }
-                        else
-                        {
-                            <Botao MotivoVisivel="false" Tipo="principal" OnClick="() => AtenderAsync(p)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(p) is not null)" Dica="@BloqueioDeAtender(p)" data-acao="atender-proximo">Atender</Botao>
-                            <Botao Tipo="texto" Icone="sino" OnClick="() => ChamarAsync(p)" RotuloAoGravar="Chamando…" Desabilitado="@(!p.DoUsuario)" data-acao="chamar-de-novo">Chamar de novo</Botao>
-                        }
-                    </div>
-                    @* B22: o botão que não pode agir agora não fica mudo: diz o porquê (UX, padrões §3). *@
-                    @if (BloqueioDeAtender(p) is { } porque) {<p class="t-12 suave" data-bloqueio-atender>@porque</p>}
-                }
-                else
-                {
-                    <div class="consultorio-heroi__quem"><span class="consultorio-heroi__nome">Ninguém aguardando</span></div>
-                    @if (atrasado is { } t)
-                    {
-                        <p class="destaque__apoio" data-atrasado><span class="cor-atencao forte">Atrasado @Atraso(t.Agendamento.Inicio, agoraNaClinica):</span> @t.Agendamento.Paciente, marcado às @RotulosDaRecepcao.Hora(t.Agendamento.Inicio), ainda não chegou.</p>
-                    }
-                    @if (aChegar is { } c)
-                    {
-                        <p class="destaque__apoio" data-a-chegar>A seguir: @c.Agendamento.Paciente, às @RotulosDaRecepcao.Hora(c.Agendamento.Inicio)</p>
-                    }
-                    else if (atrasado is null)
-                    {
-                        <p class="destaque__apoio" data-a-chegar>Nenhum paciente a chegar hoje.</p>
-                    }
-                    @* Dono, 20/11/2026: o médico não depende da recepção marcar "Chegou" nem é travado por pagamento: o Atender registra
-                       a chegada (a cobrança é da recepção; aqui só a nota "A receber na recepção"). *@
-                    @if (Assina && (atrasado ?? aChegar) is { } proximoSemChegada)
+                    <p class="destaque__apoio">@ApoioDoProximo(a)</p>
+                    @if (Assina)
                     {
                         <div class="consultorio-heroi__acoes">
-                            <Botao Tipo="principal" OnClick="() => AtenderSemChegadaAsync(proximoSemChegada.Agendamento)" RotuloAoGravar="Abrindo…" data-acao="atender-sem-chegada">Atender @PrimeiroNome(proximoSemChegada.Agendamento.Paciente)</Botao>
+                            <Botao MotivoVisivel="false" Tipo="principal" OnClick="() => AtenderAsync(a)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(a) is not null)" Dica="@BloqueioDeAtender(a)" data-acao="atender-proximo">@(a.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? "Continuar o atendimento" : "Atender")</Botao>
+                            @if (proximoId is not null) {<Botao Icone="sino" OnClick="ChamarProximoAsync" RotuloAoGravar="Chamando…" data-acao="chamar-proximo">Chamar próximo</Botao>}
                         </div>
                     }
                 }
+                else if (proximoNaFila is { } pl)
+                {
+                    <div class="consultorio-heroi__quem">
+                        <span class="consultorio-heroi__hora num">@(pl.SemHorario ? "sem horário" : pl.Horario.ToString("HH:mm"))</span>
+                        <span class="consultorio-heroi__nome" data-proximo-nome>@pl.Paciente</span>
+                    </div>
+                    <p class="destaque__apoio" data-apoio-do-proximo>@ApoioDoProximo(pl)</p>
+                    @if (Assina)
+                    {
+                        <div class="consultorio-heroi__acoes">
+                            <Botao MotivoVisivel="false" Tipo="principal" Icone="sino" OnClick="ChamarProximoAsync" RotuloAoGravar="Chamando…" data-acao="chamar-proximo">Chamar próximo</Botao>
+                            <Botao MotivoVisivel="false" OnClick="() => AtenderAsync(pl)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(pl) is not null)" Dica="@BloqueioDeAtender(pl)" data-acao="atender-proximo">Atender</Botao>
+                        </div>
+                    }
+                }
+                else if (proximo is { } n)
+                {
+                    <div class="consultorio-heroi__quem">
+                        <span class="consultorio-heroi__hora num">@(n.Agendamento.SemHorario ? "sem horário" : RotulosDaRecepcao.Hora(n.Agendamento.Inicio))</span>
+                        <span class="consultorio-heroi__nome" data-proximo-nome>@n.Agendamento.Paciente</span>
+                    </div>
+                    <p class="destaque__apoio" data-apoio-do-proximo>@ApoioDaVez(n, agoraNaClinica)</p>
+                    @if (Assina)
+                    {
+                        <div class="consultorio-heroi__acoes">
+                            <Botao Tipo="principal" Icone="sino" OnClick="ChamarProximoAsync" RotuloAoGravar="Chamando…" data-acao="chamar-proximo">Chamar próximo</Botao>
+                            <Botao MotivoVisivel="false" OnClick="() => AtenderDoDiaAsync(n)" RotuloAoGravar="Abrindo…" Desabilitado="@(n.Linha is { } ln && BloqueioDeAtender(ln) is not null)" Dica="@(n.Linha is { } lb ? BloqueioDeAtender(lb) : null)" data-acao="atender-proximo">Atender</Botao>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="consultorio-heroi__quem"><span class="consultorio-heroi__nome">Ninguém para chamar</span></div>
+                    <p class="destaque__apoio" data-a-chegar>Nenhum paciente a chegar hoje.</p>
+                }
+                @* A gestão vê o consultório de todos, só leitura (dono): o porquê fica escrito, sem botão mudo. *@
+                @if (!Assina && (atual is not null || proximoNaFila is not null || proximo is not null)) {<p class="t-12 suave" data-bloqueio-atender>Só o profissional chama e atende; você vê.</p>}
+                else if (atual is { } b && BloqueioDeAtender(b) is { } porque) {<p class="t-12 suave" data-bloqueio-atender>@porque</p>}
             </section>
             <section class="cartao consultorio-hoje" aria-labelledby="md-hoje" data-hoje>
                 <h2 id="md-hoje" class="cartao__titulo">Hoje</h2>
@@ -116,7 +124,7 @@
                 </ul>
             </section>
         </div>
-        @if (_linhaDoTempo is { } lt && dia.Count > 0)
+        @if (_verLinhaDoTempo && _linhaDoTempo is { } lt && dia.Count > 0)
         {
             <div class="cartao consultorio-linha"><LinhaDoTempoDoDia Linha="lt" Data="fila.Hoje" OnEscolher="EscolherNaLinhaAsync" /></div>
         }
@@ -130,12 +138,11 @@
             <Cabecalho><th scope="col" class="num">Hora</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Atendimento</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ação</span></th></Cabecalho>
             <Linha Context="d">
                 <td class="num">@(d.Agendamento.SemHorario ? "—" : RotulosDaRecepcao.Hora(d.Agendamento.Inicio))</td>
-                <td class="col-folga"><span class="linha g-8 linha--quebra"><Celula Sub="@(d.Linha is { } apoio ? ApoioDe(apoio) : null)"><span class="forte" data-paciente>@d.Agendamento.Paciente</span></Celula>
-                    @* Dono, 22/11/2026: as evoluções do paciente em A4, pelo paciente, sem abrir o atendimento. *@
-                    @if (LeEvolucoes) {<a class="link t-12" href="@($"pacientes/{d.Agendamento.PacienteId}/evolucoes/imprimir")" data-acao="evolucoes-do-paciente">Evoluções</a>}</span></td>
+                <td class="col-folga"><Celula Sub="@(d.Linha is { } apoio ? ApoioDe(apoio) : null)"><span class="forte" data-paciente>@d.Agendamento.Paciente</span></Celula></td>
                 <td>@RotulosDaRecepcao.Tipo(d.Agendamento.Tipo) · @(d.Agendamento.ConvenioId is null ? "Particular" : d.Agendamento.Convenio)</td>
                 <td><span class="linha g-8"><Selo Texto="@Situacao(d)" Tipo="@Tom(d)" />@if (d.Agendamento.AReceber) {<span class="t-12 suave" data-a-receber>A receber na recepção</span>}<MarcaDoWhatsApp Estado="_marcas.Do(d.Agendamento.AgendamentoId)" SoLeitura="true" /></span></td>
                 <td class="consultorio-acoes">
+                    <span class="linha g-8">
                     @if (d.Linha is { DoUsuario: false } alheia)
                     {
                         @* Quem vê o consultório de todos lê o atendimento de outro profissional, mas não chama nem atende por ele. *@
@@ -143,26 +150,23 @@
                     }
                     else if (d.Linha is { } l)
                     {
-                        switch (l.Situacao)
+                        @if (l.Situacao is SituacaoDoAtendimentoClinico.Finalizado)
                         {
-                            case SituacaoDoAtendimentoClinico.Aguardando:
-                                <Botao Compacto="true" Icone="sino" OnClick="() => ChamarAsync(l)" RotuloAoGravar="Chamando…" data-acao="chamar">Chamar</Botao>
-                                break;
-                            case SituacaoDoAtendimentoClinico.Chamado:
-                            case SituacaoDoAtendimentoClinico.EmAtendimento:
-                                <Botao Compacto="true" OnClick="() => AtenderAsync(l)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(l) is not null)" Dica="@BloqueioDeAtender(l)" data-acao="atender">@(l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? "Continuar" : "Atender")</Botao>
-                                break;
-                            default:
-                                @if (l.AtendimentoId is { } id) {<Botao Compacto="true" Tipo="texto" Href="@($"consultorio/atendimento/{id}")" data-acao="ver">Ver</Botao>}
-                                break;
+                            @if (l.AtendimentoId is { } id) {<Botao Compacto="true" Tipo="texto" Href="@($"consultorio/atendimento/{id}")" data-acao="ver">Ver</Botao>}
+                        }
+                        else
+                        {
+                            @* Uma ação na linha: Atender (ou Continuar). Chamar este paciente fora da vez fica no "Mais". *@
+                            <Botao Compacto="true" OnClick="() => AtenderAsync(l)" RotuloAoGravar="Abrindo…" Desabilitado="@(BloqueioDeAtender(l) is not null)" Dica="@BloqueioDeAtender(l)" data-acao="atender">@(l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? "Continuar" : "Atender")</Botao>
                         }
                     }
                     else if (Assina && d.Agendamento.Aberto)
                     {
-                        @* Ainda não chegou: o Chamar e o Atender do médico registram a chegada (pago ou não; a cobrança é da recepção). *@
-                        <Botao Compacto="true" Icone="sino" OnClick="() => ChamarSemChegadaAsync(d.Agendamento)" RotuloAoGravar="Chamando…" data-acao="chamar-sem-chegada">Chamar</Botao>
-                        <Botao Compacto="true" Tipo="texto" OnClick="() => AtenderSemChegadaAsync(d.Agendamento)" RotuloAoGravar="Abrindo…" data-acao="atender-sem-chegada">Atender</Botao>
+                        @* Ainda não chegou: o Atender do médico registra a chegada (pago ou não; a cobrança é da recepção, que recebe o aviso). *@
+                        <Botao Compacto="true" OnClick="() => AtenderSemChegadaAsync(d.Agendamento)" RotuloAoGravar="Abrindo…" data-acao="atender-sem-chegada">Atender</Botao>
                     }
+                    @if (AcoesDaLinha(d) is { Count: > 0 } mais) {<MenuDaLinha Rotulo="@($"Mais opções de {d.Agendamento.Paciente}")" Chave="@d.Agendamento.AgendamentoId.ToString()" Acoes="mais" />}
+                    </span>
                 </td>
             </Linha>
         </TabelaExtrato>
@@ -177,6 +181,7 @@
     private sealed record NoDia(AgendamentoNaTela Agendamento, LinhaDaFilaDoConsultorio? Linha);
 
     private FilaDoConsultorio? _fila;
+    private bool _verLinhaDoTempo;
     private IReadOnlyList<AgendamentoNaTela> _agenda = [];
     private LinhaDoTempo? _linhaDoTempo;
     private EstadoDaLeitura _estado = EstadoDaLeitura.Carregando;
@@ -234,6 +239,65 @@
     }
 
 
+    /// <summary>Chamar próximo (dono, 26/11/2026): chama quem é a vez (RegraDoProximo), registra a chegada se faltar e avisa a recepção.</summary>
+    private async Task ChamarProximoAsync()
+    {
+        if (_fila is null || RegraDoProximo.AChamar(_fila, _agenda) is not { } id)
+        {
+            Notificacoes.Erro("Ninguém para chamar agora: quem chegar ou estiver marcado aparece aqui.");
+            await CarregarAsync();
+            return;
+        }
+
+        var r = await Servico.ChamarAsync(id);
+        if (r.Resultado.Ok) Notificacoes.Sucesso(r.Chamada is { } c ? $"Chamada feita: {c.NomeNoPainel} · {c.Sala}. O painel da TV mostra e a recepção foi avisada." : r.Resultado.Mensagem);
+        else Notificacoes.Erro(r.Resultado.FraseSemCampo);
+        await CarregarAsync();
+    }
+
+    /// <summary>Atender a vez mostrada no destaque: quem chegou abre direto; quem não chegou tem a chegada registrada.</summary>
+    private Task AtenderDoDiaAsync(NoDia d) => d.Linha is { } l ? AtenderAsync(l) : AtenderSemChegadaAsync(d.Agendamento);
+
+    /// <summary>O apoio da vez: "chegou há 12 min · Consulta · Particular" ou "ainda não chegou · atrasado 6 min".</summary>
+    private string ApoioDaVez(NoDia d, TimeOnly agora)
+    {
+        if (d.Linha is { } l) return ApoioDoProximo(l);
+        var a = d.Agendamento;
+        var quando = a.SemHorario ? "ainda não chegou" : a.Inicio < agora ? $"ainda não chegou · atrasado {Atraso(a.Inicio, agora)}" : "ainda não chegou";
+        return string.Join(" · ", new[] { quando, RotulosDaRecepcao.Tipo(a.Tipo), a.ConvenioId is null ? "Particular" : a.Convenio, a.AReceber ? "A receber na recepção" : null }
+            .Where(x => !string.IsNullOrEmpty(x)));
+    }
+
+    /// <summary>O "Mais" do cabeçalho: os modelos do médico e a linha do tempo do dia (antes sempre à vista).</summary>
+    private IReadOnlyList<AcaoDoMenu> AcoesDoCabecalho() =>
+    [
+        new("Meus modelos", () => { Nav.NavigateTo("consultorio/modelos"); return Task.CompletedTask; }, Chave: "meus-modelos"),
+        new(_verLinhaDoTempo ? "Esconder a linha do tempo" : "Ver a linha do tempo do dia", () => { _verLinhaDoTempo = !_verLinhaDoTempo; StateHasChanged(); return Task.CompletedTask; }, Chave: "linha-do-tempo"),
+    ];
+
+    /// <summary>O "Mais" da linha: chamar este paciente fora da vez, chamar de novo e as evoluções do paciente.</summary>
+    private IReadOnlyList<AcaoDoMenu> AcoesDaLinha(NoDia d)
+    {
+        var acoes = new List<AcaoDoMenu>();
+        if (Assina && d.Linha is { DoUsuario: true, Situacao: SituacaoDoAtendimentoClinico.Aguardando } aguarda)
+            acoes.Add(new("Chamar este paciente", () => NaTelaAsync(() => ChamarAsync(aguarda)), Chave: "chamar"));
+        else if (Assina && d.Linha is { DoUsuario: true, Situacao: SituacaoDoAtendimentoClinico.Chamado } chamado)
+            acoes.Add(new("Chamar de novo", () => NaTelaAsync(() => ChamarAsync(chamado)), Chave: "chamar-de-novo"));
+        else if (Assina && d.Linha is null && d.Agendamento.Aberto)
+            acoes.Add(new("Chamar este paciente", () => NaTelaAsync(() => ChamarSemChegadaAsync(d.Agendamento)), Chave: "chamar-sem-chegada"));
+        // Dono, 22/11/2026: as evoluções do paciente em A4, pelo paciente, sem abrir o atendimento.
+        if (LeEvolucoes)
+            acoes.Add(new("Evoluções do paciente", () => { Nav.NavigateTo($"pacientes/{d.Agendamento.PacienteId}/evolucoes/imprimir"); return Task.CompletedTask; }, Chave: "evolucoes-do-paciente"));
+        return acoes;
+    }
+
+    /// <summary>A ação do "Mais" (o menu chama uma Func, não um EventCallback desta tela): faz e re-desenha.</summary>
+    private async Task NaTelaAsync(Func<Task> acao)
+    {
+        await acao();
+        StateHasChanged();
+    }
+
     /// <summary>"6 min" ou "1 h 10 min": quanto passou da hora marcada.</summary>
     private static string Atraso(TimeOnly marcado, TimeOnly agora)
     {
@@ -254,8 +318,6 @@
 
     /// <summary>Quem assina: o profissional de saúde que não é da gestão (Master e Gerente veem todos e não atendem; GestaoNaoAssina).</summary>
     private bool Assina => Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender) && !Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerTodos);
-
-    private static string PrimeiroNome(string nome) => nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? nome;
 
     /// <summary>Atender quem ainda não chegou: o núcleo registra a chegada e abre o atendimento.</summary>
     private async Task AtenderSemChegadaAsync(AgendamentoNaTela a)

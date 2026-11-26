@@ -21,8 +21,13 @@
    da sala de espera mostra o primeiro nome e a sala); o resto fica com a recepção. *@
 
 <PageTitle>Minha agenda · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Minha agenda" Serve="Os seus pacientes do dia e da semana, e quem já chegou à recepção. Chame quem chegou: o painel da sala de espera mostra o primeiro nome e a sala.">
+<CabecalhoDaPagina Titulo="Minha agenda" Serve="Os seus pacientes do dia e da semana. Chamar próximo chama quem é a vez, põe o nome no painel da TV e avisa a recepção; Atender abre o atendimento.">
     <Acoes>
+        @* Dono, 26/11/2026: na agenda do médico, só Chamar próximo e Atender (o resto no "Mais" de cada linha). *@
+        @if (PodeChamarProximo)
+        {
+            <Botao Tipo="principal" Icone="sino" OnClick="ChamarProximoAsync" RotuloAoGravar="Chamando…" data-acao="chamar-proximo">Chamar próximo</Botao>
+        }
         @* Dono, 25/11/2026: a agenda em folha A4 (o dia ou a semana, conforme a aba; "todos" só no dia, um profissional por página). *@
         @if (LinkDeImprimir() is { } imprimir)
         {
@@ -94,25 +99,19 @@
         }
         @if (_marcas.Falhou) {<p class="t-12 suave" role="status" data-whatsapp-falhou>WhatsApp: não consegui ler as confirmações.</p>}
         <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Legenda="Seus pacientes, pelo horário" AtributosDaLinha="AtributosDa">
-            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Etapa</th><th scope="col">Situação</th>@if (PodeChamar || PodeAtender) {<th scope="col"><span class="so-leitor">Ações</span></th>}</Cabecalho>
+            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Etapa</th><th scope="col">Situação</th>@if (PodeChamar || PodeAtender || LeEvolucoes) {<th scope="col"><span class="so-leitor">Ações</span></th>}</Cabecalho>
             <Linha Context="a">
                 <td class="num">@(_aba == "semana" ? $"{RotulosDaRecepcao.DiaDaSemana(a.Data)} · " : null)@RotulosDaRecepcao.Hora(a.Inicio)</td>
-                <td class="col-folga"><span class="linha g-8 linha--quebra"><Celula Sub="@($"{(minha.Todos ? a.Profissional + " · " : null)}{RotulosDaRecepcao.Tipo(a.Tipo)} · {RotulosDaRecepcao.Pagador(a)}")"><span class="forte">@a.Paciente</span></Celula>
-                    @* Dono, 22/11/2026: as evoluções do paciente em A4, pelo paciente. *@
-                    @if (LeEvolucoes) {<a class="link t-12" href="@($"pacientes/{a.PacienteId}/evolucoes/imprimir")" data-acao="evolucoes-do-paciente">Evoluções</a>}</span></td>
+                <td class="col-folga"><Celula Sub="@($"{(minha.Todos ? a.Profissional + " · " : null)}{RotulosDaRecepcao.Tipo(a.Tipo)} · {RotulosDaRecepcao.Pagador(a)}")"><span class="forte">@a.Paciente</span></Celula></td>
                 <td><span class="etapa-na-linha"><Passos Feitos="a.Passos" /><span class="t-12 suave">@RotulosDaRecepcao.Etapa(a, Relogio.Agora)</span></span></td>
                 <td><span class="linha linha--quebra g-4">@* QA de Design (21/11): com o "Confirmou" do WhatsApp na linha, o selo "Confirmado" repetia a mesma coisa (e a Etapa já diz "Confirmado"): fica um selo só, o do paciente. *@@if (!(a.Situacao == SituacaoDoAgendamento.Confirmado && MarcaDoWhatsApp.De(_marcas.Do(a.AgendamentoId), true, true) is { Tom: "sucesso" })) {<Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" />}@if (RotulosDaRecepcao.Pagamento(a) is { } pg) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}<MarcaDoWhatsApp Estado="_marcas.Do(a.AgendamentoId)" SoLeitura="true" /></span></td>
-                @if (PodeChamar || PodeAtender)
+                @if (PodeChamar || PodeAtender || LeEvolucoes)
                 {
-                    <td>@if (a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento && a.Data == minha.Hoje && minha.Eu == a.ProfissionalId)
-                        {
-                            <span class="linha g-8">
-                                @if (PodeAtender)
-                                {<Botao Compacto="true" OnClick="() => AtenderAsync(a)" RotuloAoGravar="Abrindo…" data-acao="atender">@(a.Situacao == SituacaoDoAgendamento.EmAtendimento ? "Continuar" : "Atender")</Botao>}
-                                @if (PodeChamar && a.Situacao == SituacaoDoAgendamento.Chegou)
-                                {<Botao Compacto="true" Tipo="texto" Icone="sino" OnClick="() => ChamarAsync(a)" RotuloAoGravar="Chamando…" data-acao="chamar">@(a.ChamadoEm is null ? "Chamar" : "Chamar de novo")</Botao>}
-                            </span>
-                        }</td>
+                    <td><span class="linha g-8">
+                        @if (PodeAtender && a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento && a.Data == minha.Hoje && minha.Eu == a.ProfissionalId)
+                        {<Botao Compacto="true" OnClick="() => AtenderAsync(a)" RotuloAoGravar="Abrindo…" data-acao="atender">@(a.Situacao == SituacaoDoAgendamento.EmAtendimento ? "Continuar" : "Atender")</Botao>}
+                        @if (AcoesDaLinha(a, minha) is { Count: > 0 } mais) {<MenuDaLinha Rotulo="@($"Mais opções de {a.Paciente}")" Chave="@a.AgendamentoId.ToString()" Acoes="mais" />}
+                    </span></td>
                 }
             </Linha>
         </TabelaExtrato>
@@ -152,6 +151,38 @@
         if (r.Ok && r.Id is { } id) { Nav.NavigateTo($"consultorio/atendimento/{id}"); return; }
         Notificacoes.Erro(r.Mensagem);
         await CarregarAsync();
+    }
+
+    /// <summary>Quem atende e está ligado a um profissional (não a visão de todos): só ele chama o próximo.</summary>
+    private bool PodeChamarProximo => PodeAtender && _leitura.Dado is { Ligado: true, Todos: false, Eu: not null } m && m.ProfissionalId == m.Eu;
+
+    /// <summary>Chamar próximo (dono, 26/11/2026), a mesma regra do Meu dia (RegraDoProximo): chama, registra a chegada se faltar e avisa a recepção.</summary>
+    private async Task ChamarProximoAsync()
+    {
+        var fila = await Consultorio.FilaAsync();
+        var hoje = _leitura.Dado?.Dias.FirstOrDefault(d => d.Data == Relogio.Hoje)?.Agendamentos ?? [];
+        if (CDML.Aplicacao.Consultorio.RegraDoProximo.AChamar(fila, hoje) is not { } id)
+        {
+            Notificacoes.Erro("Ninguém para chamar agora: quem chegar ou estiver marcado hoje aparece aqui.");
+            return;
+        }
+
+        var r = await Consultorio.ChamarAsync(id);
+        if (r.Resultado.Ok) Notificacoes.Sucesso(r.Chamada is { } c ? $"Chamada feita: {c.NomeNoPainel} · {c.Sala}. O painel da TV mostra e a recepção foi avisada." : r.Resultado.Mensagem);
+        else Notificacoes.Erro(r.Resultado.FraseSemCampo);
+        await CarregarAsync();
+    }
+
+    /// <summary>O "Mais" da linha: chamar este paciente (fora da vez) e as evoluções do paciente.</summary>
+    private IReadOnlyList<AcaoDoMenu> AcoesDaLinha(AgendamentoNaTela a, AgendaLida minha)
+    {
+        var acoes = new List<AcaoDoMenu>();
+        if (PodeChamar && a.Situacao == SituacaoDoAgendamento.Chegou && a.Data == minha.Hoje && minha.Eu == a.ProfissionalId)
+            acoes.Add(new(a.ChamadoEm is null ? "Chamar este paciente" : "Chamar de novo", async () => { await ChamarAsync(a); StateHasChanged(); }, Chave: "chamar"));
+        // Dono, 22/11/2026: as evoluções do paciente em A4, pelo paciente.
+        if (LeEvolucoes)
+            acoes.Add(new("Evoluções do paciente", () => { Nav.NavigateTo($"pacientes/{a.PacienteId}/evolucoes/imprimir"); return Task.CompletedTask; }, Chave: "evolucoes-do-paciente"));
+        return acoes;
     }
 
     private async Task ChamarAsync(AgendamentoNaTela a)

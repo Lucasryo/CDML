@@ -104,6 +104,8 @@
             </FaixaDeIndicadores>
             @if (hoje) {<div class="linha-de-numeros__mais">@PedeAcao(fila, agora)<AniversariantesDoDia /></div>}
             @if (hoje) {<EsperaDoDiaNaRecepcao Versao="_versaoDaLeitura" />}
+            @* Dono, 26/11/2026: quem o médico (ou a recepção) chamou nos últimos minutos, com o "A receber" para cobrar. *@
+            @if (hoje) {<ChamadasAgoraNaRecepcao Versao="_versaoDaLeitura" />}
         </div>
         @AlertasDaMesa()
         @if (hoje) {@ACobrarNoDia(fila)}

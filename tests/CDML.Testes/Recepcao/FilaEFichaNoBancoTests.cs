@@ -72,6 +72,13 @@ public class FilaEFichaNoBancoTests
 
         var painel = await fila.PainelAsync();
         painel.Chamadas.Should().HaveCount(2).And.OnlyContain(x => x.Nome == "Helena P." && x.Sala == "Consultório 2");
+
+        // Dono, 26/11/2026: a recepção vê na hora quem foi chamado (nome completo, sala, profissional) e se o particular está a receber.
+        var recentes = await fila.ChamadasRecentesAsync();
+        recentes.Should().HaveCount(2);
+        (recentes[0].ChamadaPor, recentes[0].Paciente, recentes[0].Profissional, recentes[0].Sala, recentes[0].AReceber)
+            .Should().Be(("Joana Recepção", "Helena Exemplo Prado", "Dra. Exemplo Fila", "Consultório 2", true));
+        a.Relogio.Hoje.Should().Be(Hoje);
         var naTela = (await a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje)).Itens.Single();
         (naTela.Chamadas, naTela.Sala, naTela.ChamadoEm).Should().Be((2, "Consultório 2", a.Relogio.Agora));
 
@@ -80,6 +87,8 @@ public class FilaEFichaNoBancoTests
         (await fila.PainelAsync()).Chamadas.Should().HaveCount(2);
         var semFila = () => a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje);
         await semFila.Should().ThrowAsync<UnauthorizedAccessException>();
+        var semChamadas = () => fila.ChamadasRecentesAsync();
+        await semChamadas.Should().ThrowAsync<UnauthorizedAccessException>("a TV não vê o nome completo de quem foi chamado");
         (await fila.ChamarAsync(marcado.AgendamentoId, c.Sala)).Sucesso.Should().BeFalse();
 
         var perfil = new Perfil("Profissional fila", false, PerfilDePartida.Profissional, [PermissoesDaRecepcao.VerPropriaAgenda, PermissoesDaRecepcao.Chamar]);
