@@ -25,9 +25,9 @@ namespace CDML.Testes.Financeiro.Banco;
 /// </list>
 /// Agendados = marcados − cancelados = 4 (falta e encaixe contam); ocupados = agendados = 4; ocupação = 4 ÷ 4 = 100% (o encaixe não
 /// soma na oferta); realizados = 3; % falta = 1 ÷ 4 = 25%; % cancelamento = 1 ÷ (4 + 1) = 20%. Recebido (pela data do recebimento) =
-/// 200 + 200 = 400; faturado (realizados do dia) = 3 × 200 = 600; a receber = 200 (saiu sem pagar); ticket médio = 400 ÷ 3 (realizados com
-/// faturado &gt; 0, inclui quem saiu sem pagar) = 133,33. A saída lançada (R$ 30) não entra no recebido. No mês entra o Retorno de ontem:
-/// realizados 4, faturado 690, recebido 400, ticket 400 ÷ 4 = 100,00. Regras confirmadas pelo Financeiro (26/11).
+/// 200 + 200 = 400; faturado (realizados do dia) = 3 × 200 = 600; a receber = 200 (saiu sem pagar); ticket médio = faturado ÷ realizados com valor
+/// = 600 ÷ 3 = 200,00 (Chefe, 26/11). A saída lançada (R$ 30) não entra no recebido. No mês entra o Retorno de ontem:
+/// realizados 4, faturado 690, recebido 400, ticket 690 ÷ 4 = 172,50. Regras confirmadas pelo Financeiro (26/11).
 /// </summary>
 public class RdoNoBancoTests
 {
@@ -115,14 +115,14 @@ public class RdoNoBancoTests
         Numero(rdo, "Faturado").Should().Be(600m, "os 3 realizados de hoje a R$ 200");
         Numero(rdo, "Recebido").Should().Be(400m, "pela data do recebimento; a saída não entra");
         Numero(rdo, "A receber").Should().Be(200m, "o que saiu sem pagar");
-        Numero(rdo, "Ticket médio").Should().Be(Math.Round(400m / 3m, 2), "recebido ÷ realizados com faturado > 0 (inclui quem saiu sem pagar)");
+        Numero(rdo, "Ticket médio").Should().Be(200m, "faturado ÷ realizados com valor > 0 = 600 ÷ 3 (Chefe, 26/11: como a diária média do hotel)");
 
         // As 13 tabelas do modelo do dono (CONTRATOS.md, c7a9ec48), com Dia e Acumulado.
         rdo.Tabelas.Select(t => t.Titulo).Should().Equal("Produção por especialidade", "Produção por modalidade", "Recebimentos por forma",
             "Frequência e ocupação", "Movimento", "Próximos 7 dias", "Segmentação", "Origem do agendamento", "Desconto e estorno",
             "Produção por profissional", "Recebimentos × antecipações", "Saídas do balcão", "A receber do período");
 
-        // Frequência e ocupação (Dia): 4 ofertados (3 ocupados na grade + 1 vago), 1 encaixe à parte, 3 atendidos, ocupação 4 agendados ÷ 4 = 100%; ticket 133,33; receita por horário = 600 ÷ 4 = 150.
+        // Frequência e ocupação (Dia): 4 ofertados (3 ocupados na grade + 1 vago), 1 encaixe à parte, 3 atendidos, ocupação 4 agendados ÷ 4 = 100%; ticket 600 ÷ 3 = 200; receita por horário = 600 ÷ 4 = 150.
         var freq = Tabela(rdo, "Frequência e ocupação");
         Dia(freq, "Horários ofertados").Should().Be(4m);
         // 8f00d23e: ofertados = ocupados na grade + vagos; o encaixe fica à parte (não soma na oferta).
@@ -131,7 +131,7 @@ public class RdoNoBancoTests
         Dia(freq, "Encaixes e fora da grade").Should().Be(1m, "o encaixe das 08:00, à parte");
         Dia(freq, "Pacientes atendidos").Should().Be(3m);
         Porcento(Dia(freq, "Ocupação")).Should().Be(100m, "o encaixe não soma na oferta");
-        Dia(freq, "Ticket médio").Should().Be(Math.Round(400m / 3m, 2));
+        Dia(freq, "Ticket médio").Should().Be(200m);
         Dia(freq, "Receita por horário ofertado").Should().Be(150m, "faturado ÷ ofertados = 600 ÷ 4");
 
         // Movimento (Dia): agendados 4, atendidos 3, faltas 1 (25%), cancelados 1 (20%), encaixes 1.
@@ -148,16 +148,25 @@ public class RdoNoBancoTests
         Tabela(rdo, "Saídas do balcão").Linhas.Should().ContainSingle(l => l.OfType<decimal>().Contains(30m), "a saída lançada, com o valor");
         Tabela(rdo, "A receber do período").Total!.OfType<decimal>().Should().Contain(200m, "quem saiu sem pagar");
 
+        // Segmentação (Chefe, 26/11): cada realizado é Retorno OU Primeira vez; hoje as 3 pacientes vêm pela primeira vez.
+        var seg = Tabela(rdo, "Segmentação");
+        var qtd = seg.Colunas.Select((c, n) => (c, n)).First(x => x.c.Rotulo == "Dia (qtd)").n;
+        decimal Qtd(IReadOnlyList<object?> l) => l[qtd] switch { CelulaTipada c => Convert.ToDecimal(c.Valor ?? 0, System.Globalization.CultureInfo.InvariantCulture), null => 0m, var v => Convert.ToDecimal(v, System.Globalization.CultureInfo.InvariantCulture) };
+        var retorno = Qtd(seg.Linhas.Single(l => Equals(l[0], "Retorno")));
+        var primeira = Qtd(seg.Linhas.Single(l => Equals(l[0], "Primeira vez")));
+        (retorno, primeira).Should().Be((0m, 3m));
+        (retorno + primeira).Should().Be(Qtd(seg.Total!), "Retorno + Primeira vez = Total realizado");
+
         // O dia não tem a linha por dia (só o mês).
         rdo.Tabelas.Should().NotContain(t => t.Titulo == "Por dia");
-        rdo.Avisos.Should().Contain(x => x.Contains("recebido ÷ atendimentos realizados com valor", StringComparison.Ordinal));
+        rdo.Avisos.Should().Contain(x => x.Contains("faturado ÷ atendimentos realizados com valor", StringComparison.Ordinal));
 
         // O mês: o dia de hoje e o Retorno de ontem (atendido, não pago), com a linha "Por dia".
         var mes = await a.Servico<ICentralDeRelatorios>().GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)));
         Numero(mes, "Atendimentos realizados").Should().Be(4m, "os 3 de hoje e o Retorno de ontem");
         Numero(mes, "Recebido").Should().Be(400m);
         Numero(mes, "Faturado").Should().Be(690m, "600 de hoje + 90 de ontem");
-        Numero(mes, "Ticket médio").Should().Be(100m, "400 ÷ 4 realizados com valor");
+        Numero(mes, "Ticket médio").Should().Be(172.50m, "faturado ÷ realizados com valor = 690 ÷ 4");
         var porDia = Tabela(mes, "Por dia");
         porDia.Linhas.Should().HaveCountGreaterThanOrEqualTo(2);
         porDia.Total!.OfType<decimal>().Should().Contain(400m).And.Contain(690m);
