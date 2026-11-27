@@ -43,6 +43,12 @@ public sealed record TrechoFechado(TimeOnly Inicio, TimeOnly Fim, string Motivo,
 /// Um horário livre da grade. <paramref name="NaEspera"/>: quantos da lista de espera combinam com ele. <paramref name="SemGrade"/>:
 /// o profissional não tem grade; o horário vem do expediente e se marca como encaixe (dono, 24/11/2026).
 /// </summary>
+/// <summary>
+/// Os horários livres de um dia para marcar. <paramref name="SemGrade"/>: o profissional não tem grade e os horários vêm do
+/// expediente da clínica; marca-se como encaixe (a regra da agenda só confere o turno de quem tem grade).
+/// </summary>
+public sealed record LivresParaMarcar(IReadOnlyList<TimeOnly> Horarios, bool SemGrade = false);
+
 public sealed record LivreNaGrade(TimeOnly Inicio, TimeOnly Fim, int NaEspera, bool SemGrade = false);
 
 /// <summary>
@@ -247,8 +253,12 @@ public interface IConsultasDaAgenda
     /// </summary>
     Task<FolhaDaAgenda?> FolhaDaAgendaAsync(PedidoDaFolhaDaAgenda pedido, CancellationToken ct = default);
 
-    /// <summary>Os horários livres de um profissional num dia, com a duração do tipo (sem tipo: a da grade).</summary>
-    Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
+    /// <summary>
+    /// Os horários livres de um profissional num dia para marcar, na mesma regra e fonte da grade do dia: com grade, os passos da
+    /// grade em que cabe a duração do tipo (sem tipo: a da grade); sem grade, os do expediente da clínica, marcados SemGrade
+    /// (entram como encaixe), como na coluna da grade (dono, 24/11/2026).
+    /// </summary>
+    Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
 
     /// <summary>
     /// O preço da tabela do particular para um horário ainda não marcado (o resumo do fluxo de agendar mostra antes de marcar): a mesma

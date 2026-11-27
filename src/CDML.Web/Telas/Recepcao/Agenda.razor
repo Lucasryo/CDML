@@ -200,6 +200,11 @@
                                   Dica="@(g.Sugerido ? "O próximo horário livre. Troque se o paciente preferir." : _livres.Count == 0 && g.ProfissionalId is not null && g.Data is not null ? "Nenhum horário livre neste dia: use Achar horário, outro dia ou o encaixe." : null)" />
                 }
             </div>
+            @if (_livresSemGrade && !g.Encaixe && !g.Serie)
+            {
+                @* v86: quem não tem grade tem os livres do expediente da clínica (a mesma regra da grade); marcam como encaixe. *@
+                <p class="t-12 suave" data-livres-sem-grade>Sem grade: horários do expediente da clínica@if (Usuario.Pode(P.ConfigurarAgenda)) {<text> · </text><button type="button" class="link" @onclick="() => AbrirGrade(g.ProfissionalId)" data-acao="definir-grade-no-agendar">Definir a grade</button>}</p>
+            }
             @if (FeriadoQueImpede() is { } feriadoDoForm && g.Data is { } diaDoFeriado)
             {
                 @* D064 (dossiê 6): no feriado, o botão de marcar fica desligado com o motivo, e o atalho leva ao dia seguinte. *@
@@ -321,6 +326,10 @@
                                   ValorChanged="v => rm.Hora = v" Erro="@_rForm?.Erro("Inicio")" Escolha="Escolha o horário" Vazio="Sem horário livre" />
                 }
             </div>
+            @if (_livresSemGrade && !rm.Encaixe)
+            {
+                <p class="t-12 suave" data-livres-sem-grade>Sem grade: horários do expediente da clínica</p>
+            }
             <label class="marca"><input type="checkbox" checked="@rm.Encaixe" @onchange="e => rm.Encaixe = e.Value is true" />É encaixe</label>
         }
     </ChildContent>
@@ -637,6 +646,9 @@
     private IReadOnlyList<TipoDeAtendimentoNaTela> _tipos = [];
     private IReadOnlyList<CDML.Aplicacao.Cadastros.Especialidades.EspecialidadeNaTela> _especialidades = [];
     private IReadOnlyList<TimeOnly> _livres = [];
+
+    /// <summary>Os livres vieram do expediente (o profissional não tem grade): o horário escolhido entra como encaixe.</summary>
+    private bool _livresSemGrade;
     private IReadOnlyList<BloqueioNaAgenda>? _bloqueios;
     private IReadOnlyList<ContatoNaTela>? _contatosDoAberto;
     private string _visao = "dia";
@@ -1821,9 +1833,10 @@
     private async Task LerLivresAsync()
     {
         _livres = [];
+        _livresSemGrade = false;
         await LerFeriadoDoFormAsync();
         if (_form is not { ProfissionalId: { } p, Data: { } d } f) return;
-        try { _livres = await Marcacao.LivresDoDiaAsync(p, d, f.TipoId); }
+        try { (_livres, _livresSemGrade) = await Marcacao.LivresDoDiaAsync(p, d, f.TipoId); }
 #pragma warning disable CA1031 // sem a lista, o campo diz que não há horário livre; o encaixe continua possível
         catch (Exception ex) { Log.LogWarning(ex, "Agenda: horários livres não lidos"); }
 #pragma warning restore CA1031
@@ -1890,7 +1903,8 @@
 
         var convenio = f.Convenio == "particular" ? (Guid?)null : Guid.Parse(f.Convenio!);
         var natureza = NaturezaDe(f);
-        var dados = new DadosDoAgendamento(f.PacienteId!.Value, f.ProfissionalId!.Value, f.Data!.Value, hora, natureza, convenio, f.Encaixe,
+        // O livre de quem não tem grade entra como encaixe (a regra da agenda só confere o turno de quem tem grade).
+        var dados = new DadosDoAgendamento(f.PacienteId!.Value, f.ProfissionalId!.Value, f.Data!.Value, hora, natureza, convenio, f.Encaixe || (_livresSemGrade && !f.Serie),
             CodigoDoProcedimento: natureza == TipoDeAgendamento.Exame ? f.Procedimento : null, Observacao: f.Observacao, TipoDeAtendimentoId: f.TipoId);
         if (f.Serie)
         {
@@ -1969,6 +1983,7 @@
         { Serie: true } => "Confira as sessões antes: só as que cabem são marcadas; as outras ficam listadas.",
         { Encaixe: true, DoLivreSemGrade: true } => "Horário livre de quem ainda não tem grade: entra como encaixe.",
         { Encaixe: true } => "Fora da grade ou por cima de outro horário, marcado como encaixe.",
+        { Serie: false } when _livresSemGrade => "Horário livre de quem ainda não tem grade: entra como encaixe.",
         _ => "Um horário livre da grade do profissional.",
     };
 
@@ -1999,8 +2014,10 @@
     private async Task LerLivresDoRemarcarAsync(Guid profissional, DateOnly? data)
     {
         _livres = [];
+        _livresSemGrade = false;
         if (data is not { } d) return;
-        try { _livres = await Servico.HorariosLivresAsync(profissional, d); }
+        // A mesma leitura do Agendar: sem grade, os horários do expediente (v86).
+        try { (_livres, _livresSemGrade) = await Marcacao.LivresDoDiaAsync(profissional, d); }
 #pragma warning disable CA1031 // sem a lista, o campo diz que não há horário livre; o encaixe continua possível
         catch (Exception ex) { Log.LogWarning(ex, "Agenda: horários livres não lidos"); }
 #pragma warning restore CA1031
@@ -2010,7 +2027,7 @@
     {
         if (_remarcar is not { } rm) return;
         TimeOnly? hora = Formato.LerHora(rm.Hora);
-        _rForm = await Servico.RemarcarAsync(rm.Agendamento.AgendamentoId, rm.Data, hora, rm.Encaixe);
+        _rForm = await Servico.RemarcarAsync(rm.Agendamento.AgendamentoId, rm.Data, hora, rm.Encaixe || _livresSemGrade);
         if (!_rForm.Ok) return;
         Notificacoes.Sucesso($"{_rForm.Mensagem} {rm.Agendamento.Paciente}.");
         _remarcar = null;
