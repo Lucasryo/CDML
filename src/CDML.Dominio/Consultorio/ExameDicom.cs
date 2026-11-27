@@ -49,6 +49,9 @@ public sealed class ExameDicom
 
     public string? NomeNoExame { get; private set; }
 
+    /// <summary>O número do exame na máquina/no centro (AccessionNumber, 0008,0050): vai no cabeçalho da folha.</summary>
+    public string? NumeroDoExame { get; private set; }
+
     public Guid? GuardadoPorId { get; private set; }
 
     public string GuardadoPorNome { get; private set; }
@@ -58,12 +61,12 @@ public sealed class ExameDicom
     public IReadOnlyList<ImagemDoExameDicom> Imagens => _imagens;
 
     public static ExameDicom Guardar(Guid pacienteId, Guid? atendimentoId, string? descricao, string? modalidade, DateOnly? dataDoExame, int imagensPorFolha,
-        Guid anexoDoPdfId, bool noPortal, bool pacienteDiferenteConfirmado, string? nomeNoExame, Autor autor, DateTimeOffset agora)
+        Guid anexoDoPdfId, bool noPortal, bool pacienteDiferenteConfirmado, string? nomeNoExame, Autor autor, DateTimeOffset agora, string? numeroDoExame = null)
     {
         ArgumentNullException.ThrowIfNull(autor);
         if (!RegrasDoExameDicom.LayoutsPermitidos.Contains(imagensPorFolha))
         {
-            throw new RegraVioladaException("Escolha 1, 2, 4, 6 ou 9 imagens por folha.", "layout");
+            throw new RegraVioladaException(RegrasDoExameDicom.FraseDoLayout, "layout");
         }
 
         return new ExameDicom
@@ -73,13 +76,15 @@ public sealed class ExameDicom
             Modalidade = Cortar((modalidade ?? string.Empty).Trim(), 60), DataDoExame = dataDoExame, ImagensPorFolha = imagensPorFolha,
             AnexoDoPdfId = anexoDoPdfId, NoPortal = noPortal, PacienteDiferenteConfirmado = pacienteDiferenteConfirmado,
             NomeNoExame = nomeNoExame is null ? null : Cortar(nomeNoExame, NomeNoExameMaximo),
+            NumeroDoExame = string.IsNullOrWhiteSpace(numeroDoExame) ? null : Cortar(numeroDoExame.Trim(), 64),
             GuardadoPorId = autor.Id, GuardadoPorNome = autor.Nome, GuardadoEm = agora,
         };
     }
 
-    public ImagemDoExameDicom AdicionarImagem(string chave, string legenda, int largura, int altura)
+    /// <param name="serie">O rótulo da série ("Série 2 · Axial T2"): a folha agrupa por ele (uma página por série).</param>
+    public ImagemDoExameDicom AdicionarImagem(string chave, string legenda, int largura, int altura, string? serie = null)
     {
-        var imagem = ImagemDoExameDicom.Nova(Id, _imagens.Count + 1, chave, legenda, largura, altura);
+        var imagem = ImagemDoExameDicom.Nova(Id, _imagens.Count + 1, chave, legenda, largura, altura, serie);
         _imagens.Add(imagem);
         return imagem;
     }
@@ -118,9 +123,13 @@ public sealed class ImagemDoExameDicom
 
     public int Altura { get; private set; }
 
-    internal static ImagemDoExameDicom Nova(Guid exameId, int ordem, string chave, string legenda, int largura, int altura) => new()
+    /// <summary>O rótulo da série (nulo nos guardados antes de 28/11: viram uma série só, "Imagens").</summary>
+    public string? Serie { get; private set; }
+
+    internal static ImagemDoExameDicom Nova(Guid exameId, int ordem, string chave, string legenda, int largura, int altura, string? serie) => new()
     {
         Id = Guid.NewGuid(), ExameId = exameId, Ordem = ordem, Chave = chave,
+        Serie = serie is null ? null : serie.Length <= LegendaMaxima ? serie : serie[..LegendaMaxima],
         Legenda = legenda.Length <= LegendaMaxima ? legenda : legenda[..LegendaMaxima], Largura = largura, Altura = altura,
     };
 }
@@ -150,7 +159,14 @@ public static class RegrasDoExameDicom
 
     public static readonly TimeSpan ImportacaoEsquecida = TimeSpan.FromHours(2);
 
-    public static IReadOnlyList<int> LayoutsPermitidos { get; } = [1, 2, 4, 6, 9];
+    /// <summary>0 = automático (o padrão): a grade de cada série pela quantidade dela (<see cref="GradeAutomatica"/>).</summary>
+    public const int Automatico = 0;
+
+    public const int MaximoPorFolha = 20;
+
+    public const string FraseDoLayout = "Escolha Automático, ou 1, 2, 4, 6, 9 ou 20 imagens por folha.";
+
+    public static IReadOnlyList<int> LayoutsPermitidos { get; } = [Automatico, 1, 2, 4, 6, 9, MaximoPorFolha];
 
     /// <summary>
     /// O nome do DICOM (PN: "SOBRENOME^NOME^MEIO", ou "NOME SOBRENOME") bate com o da ficha: as mesmas palavras, sem acento e em
@@ -255,19 +271,7 @@ public static class RegrasDoExameDicom
         return Enumerable.Range(0, quantas).Select(k => (int)Math.Round(k * (total - 1) / (double)(quantas - 1))).ToHashSet();
     }
 
-    /// <summary>As imagens em folhas do layout (1, 2, 4, 6 ou 9 por folha).</summary>
-    public static IReadOnlyList<IReadOnlyList<T>> EmFolhas<T>(IReadOnlyList<T> imagens, int porFolha)
-    {
-        ArgumentNullException.ThrowIfNull(imagens);
-        if (!LayoutsPermitidos.Contains(porFolha))
-        {
-            throw new RegraVioladaException("Escolha 1, 2, 4, 6 ou 9 imagens por folha.", "layout");
-        }
-
-        return imagens.Chunk(porFolha).Select(c => (IReadOnlyList<T>)c).ToList();
-    }
-
-    /// <summary>Colunas e linhas da grade de cada layout (folha A4 em pé).</summary>
+    /// <summary>Colunas e linhas da grade de um layout escolhido (folha A4 em pé). Automático não tem grade fixa: ver <see cref="GradeAutomatica"/>.</summary>
     public static (int Colunas, int Linhas) Grade(int porFolha) => porFolha switch
     {
         1 => (1, 1),
@@ -275,8 +279,86 @@ public static class RegrasDoExameDicom
         4 => (2, 2),
         6 => (2, 3),
         9 => (3, 3),
-        _ => throw new RegraVioladaException("Escolha 1, 2, 4, 6 ou 9 imagens por folha.", "layout"),
+        MaximoPorFolha => (4, 5),
+        _ => throw new RegraVioladaException(FraseDoLayout, "layout"),
     };
+
+    /// <summary>
+    /// A grade densa pela quantidade (dono, 28/11/2026, modelo do centro de diagnóstico): 1 → 1×1; até 4 → 2×2; até 9 → 3×3; mais → 4×5
+    /// (o máximo da folha A4).
+    /// </summary>
+    public static (int Colunas, int Linhas) GradeAutomatica(int quantidade) => quantidade switch
+    {
+        <= 1 => (1, 1),
+        <= 4 => (2, 2),
+        <= 9 => (3, 3),
+        _ => (4, 5),
+    };
+
+    /// <summary>
+    /// As folhas do exame: uma página por série (a série longa continua na seguinte; duas séries não dividem a página). Séries seguidas
+    /// de UMA imagem só (a captura secundária manda cada imagem como série própria) juntam-se numa página ("Série 1 a Série 12").
+    /// Automático: a grade de cada página pela quantidade do grupo; layout escolhido: a grade fixa dele.
+    /// </summary>
+    /// <param name="itens">Na ordem da folha: a chave da série, o rótulo dela e a imagem.</param>
+    public static IReadOnlyList<PaginaDoExame<T>> PaginasPorSerie<T>(IReadOnlyList<(string SerieId, string Serie, T Imagem)> itens, int porFolha)
+    {
+        ArgumentNullException.ThrowIfNull(itens);
+        if (!LayoutsPermitidos.Contains(porFolha))
+        {
+            throw new RegraVioladaException(FraseDoLayout, "layout");
+        }
+
+        var series = new List<(string Id, string Rotulo, List<T> Imagens)>();
+        foreach (var (id, rotulo, imagem) in itens)
+        {
+            if (series.Count > 0 && series[^1].Id == id) series[^1].Imagens.Add(imagem);
+            else series.Add((id, rotulo, [imagem]));
+        }
+
+        var grupos = new List<(string Rotulo, List<T> Imagens)>();
+        for (var k = 0; k < series.Count; k++)
+        {
+            if (series[k].Imagens.Count == 1)
+            {
+                var fim = k;
+                while (fim + 1 < series.Count && series[fim + 1].Imagens.Count == 1) fim++;
+                if (fim > k)
+                {
+                    grupos.Add((RotuloDeVarias(series[k].Rotulo, series[fim].Rotulo), series.Skip(k).Take(fim - k + 1).Select(x => x.Imagens[0]).ToList()));
+                    k = fim;
+                    continue;
+                }
+            }
+
+            grupos.Add((series[k].Rotulo, series[k].Imagens));
+        }
+
+        var paginas = new List<PaginaDoExame<T>>();
+        foreach (var (rotulo, imagens) in grupos)
+        {
+            var (colunas, linhas) = porFolha == Automatico ? GradeAutomatica(imagens.Count) : Grade(porFolha);
+            var pedacos = imagens.Chunk(colunas * linhas).ToList();
+            for (var n = 0; n < pedacos.Count; n++)
+            {
+                paginas.Add(new PaginaDoExame<T>(pedacos.Count > 1 ? $"{rotulo} ({n + 1}/{pedacos.Count})" : rotulo, colunas, linhas, pedacos[n]));
+            }
+        }
+
+        return paginas;
+    }
+
+    /// <summary>"Séries 4 a 12" quando os rótulos começam por "Série N"; senão, "primeiro a último".</summary>
+    private static string RotuloDeVarias(string primeiro, string ultimo)
+    {
+        static int? Numero(string r)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(r, @"^Série (\d+)");
+            return m.Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+        }
+
+        return Numero(primeiro) is { } a && Numero(ultimo) is { } b ? $"Séries {a} a {b}" : $"{primeiro} a {ultimo}";
+    }
 
     /// <summary>O CPF só com os 6 dígitos do meio ("***.314.015-**"): separa homônimos sem expor o documento inteiro. Nulo sem CPF de 11 dígitos.</summary>
     public static string? CpfMascarado(string? documento)
@@ -310,3 +392,6 @@ public static class RegrasDoExameDicom
         return sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => !particulas.Contains(p)).ToHashSet(StringComparer.Ordinal);
     }
 }
+
+/// <summary>Uma folha do exame: o rótulo da série, a grade e as imagens dela.</summary>
+public sealed record PaginaDoExame<T>(string Serie, int Colunas, int Linhas, IReadOnlyList<T> Imagens);

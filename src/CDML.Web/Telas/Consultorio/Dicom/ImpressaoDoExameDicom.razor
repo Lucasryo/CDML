@@ -35,7 +35,7 @@ else
         <Botao Tipo="texto" Href="@Volta">Voltar à ficha</Botao>
     </div>
     <FolhaDicom Paciente="@NomeDe(f)" Nascimento="@ImportarExameDicom.NascimentoDe(f.DadosDoPaciente)" Descricao="@f.Descricao" Modalidade="@f.Modalidade"
-                DataDoExame="f.DataDoExame" Paginas="@Paginas(f)" />
+                DataDoExame="f.DataDoExame" NumeroDoExame="@f.NumeroDoExame" Paginas="@Paginas(f)" />
 }
 
 @code {
@@ -63,13 +63,10 @@ else
     private static string NomeDe(FolhaDoExameDicom f) =>
         f.DadosDoPaciente.FirstOrDefault(c => c.Marcador is "nome" or "paciente")?.Valor ?? "Paciente";
 
-    // PROVISÓRIO até o contrato novo da Clínica (páginas por série): cada página do servidor vira uma página da folha.
+    /// <summary>As páginas do servidor (uma por série, a grade já decidida), como a folha as desenha.</summary>
     private static IReadOnlyList<FolhaDicom.PaginaDaFolha> Paginas(FolhaDoExameDicom f) =>
-        f.Paginas.Select(p =>
-        {
-            var (c, l) = FolhaDicom.Grade(f.ImagensPorFolha, p.Count);
-            return new FolhaDicom.PaginaDaFolha("Imagens", c, l, p.OrderBy(i => i.Ordem).Select(i => new FolhaDicom.ImagemDaFolha(i.Url, i.Legenda)).ToList());
-        }).ToList();
+        f.Paginas.Select(p => new FolhaDicom.PaginaDaFolha(p.Serie, p.Colunas, p.Linhas,
+            p.Imagens.OrderBy(i => i.Ordem).Select(i => new FolhaDicom.ImagemDaFolha(i.Url, i.Legenda)).ToList())).ToList();
 
     private async Task ImprimirAsync()
     {

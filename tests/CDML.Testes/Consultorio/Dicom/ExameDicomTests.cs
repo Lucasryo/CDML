@@ -77,11 +77,49 @@ public sealed class ExameDicomTests : IDisposable
     }
 
     [Fact]
-    public void As_folhas_seguem_o_layout_e_layout_fora_da_lista_e_recusado()
+    public void Uma_pagina_por_serie_grade_densa_automatica_e_layout_fora_da_lista_e_recusado()
     {
-        RegrasDoExameDicom.EmFolhas(Enumerable.Range(1, 10).ToList(), 4).Select(p => p.Count).Should().Equal(4, 4, 2);
-        RegrasDoExameDicom.Grade(6).Should().Be((2, 3));
-        FluentActions.Invoking(() => RegrasDoExameDicom.EmFolhas([1], 3)).Should().Throw<CDML.Dominio.Financeiro.RegraVioladaException>();
+        // Dono, 28/11: o modelo do centro de diagnóstico. Até 4 → 2×2; até 9 → 3×3; mais → 4×5 (o máximo da A4).
+        RegrasDoExameDicom.GradeAutomatica(1).Should().Be((1, 1));
+        RegrasDoExameDicom.GradeAutomatica(4).Should().Be((2, 2));
+        RegrasDoExameDicom.GradeAutomatica(9).Should().Be((3, 3));
+        RegrasDoExameDicom.GradeAutomatica(10).Should().Be((4, 5));
+        RegrasDoExameDicom.Grade(20).Should().Be((4, 5));
+        RegrasDoExameDicom.LayoutsPermitidos.Should().Equal(0, 1, 2, 4, 6, 9, 20);
+
+        static List<(string, string, int)> Series(params int[] quantos) =>
+            quantos.SelectMany((n, s) => Enumerable.Range(1, n).Select(i => ($"s{s}", $"Série {s + 1}", i))).ToList();
+
+        // 3 séries (3, 9 e 45): uma página cada; a longa continua (20 + 20 + 5); duas séries nunca dividem a página.
+        var auto = RegrasDoExameDicom.PaginasPorSerie(Series(3, 9, 45), RegrasDoExameDicom.Automatico);
+        auto.Select(p => (p.Serie, p.Colunas, p.Linhas, p.Imagens.Count)).Should().Equal(
+            ("Série 1", 2, 2, 3), ("Série 2", 3, 3, 9), ("Série 3 (1/3)", 4, 5, 20), ("Série 3 (2/3)", 4, 5, 20), ("Série 3 (3/3)", 4, 5, 5));
+
+        // A captura secundária (cada imagem uma série): as séries de uma imagem, seguidas, viram uma página só.
+        var avulsas = RegrasDoExameDicom.PaginasPorSerie(Series(1, 1, 1, 1, 1, 6), RegrasDoExameDicom.Automatico);
+        avulsas.Select(p => (p.Serie, p.Imagens.Count)).Should().Equal(("Séries 1 a 5", 5), ("Série 6", 6));
+
+        // O exame de ~400 imagens (o de produção tinha 406): ~20 folhas, não 400.
+        RegrasDoExameDicom.PaginasPorSerie(Series(400), RegrasDoExameDicom.Automatico).Should().HaveCount(20);
+        RegrasDoExameDicom.PaginasPorSerie(Series(10), 4).Select(p => p.Imagens.Count).Should().Equal(4, 4, 2);
+        FluentActions.Invoking(() => RegrasDoExameDicom.PaginasPorSerie(Series(1), 3)).Should().Throw<CDML.Dominio.Financeiro.RegraVioladaException>();
+    }
+
+    [Fact]
+    public async Task Captura_secundaria_com_um_estudo_por_imagem_vira_um_exame_so_e_o_numero_do_exame_vem_do_dicom()
+    {
+        // Prova de 28/11: antes, 40 imagens (cada uma estudo e série próprios) viravam 40 estudos de 1 imagem.
+        var zip = DicomFicticio.Zip(Enumerable.Range(1, 40).Select(i => ($"IM{i}", DicomFicticio.Cinza16(
+            i.ToString(System.Globalization.CultureInfo.InvariantCulture), 1, "OT", estudo: $"1.2.826.0.1.9.{i}"))).ToArray());
+        var leitura = await LerAsync(zip);
+        leitura.Estudos.Should().ContainSingle().Which.Series.Should().HaveCount(40);
+
+        // Com o número do exame (AccessionNumber), o que tem o mesmo número é um exame, mesmo com estudos diferentes.
+        var comNumero = await LerAsync(DicomFicticio.Zip(
+            ("A1", DicomFicticio.Cinza16("1", 1, estudo: "1.2.826.0.1.8.1", acesso: "ACC-FICT-77")),
+            ("A2", DicomFicticio.Cinza16("1", 2, estudo: "1.2.826.0.1.8.1", acesso: "ACC-FICT-77")),
+            ("A3", DicomFicticio.Cinza16("2", 1, estudo: "1.2.826.0.1.8.2", acesso: "ACC-FICT-77"))));
+        comNumero.Estudos.Should().ContainSingle().Which.NumeroDoExame.Should().Be("ACC-FICT-77");
     }
 
     // ───── Leitura com fo-dicom ─────
@@ -109,9 +147,10 @@ public sealed class ExameDicomTests : IDisposable
         estudo.Descricao.Should().Be("Exame fictício de teste");
         estudo.Data.Should().Be(new DateOnly(2026, 11, 10));
         estudo.Series.Select(s => s.Numero).Should().Equal(1, 2, 3, 4, 5);
-        estudo.Series[0].Imagens.Select(i => i.Legenda).Should().Equal("Série 1 · Imagem 1", "Série 1 · Imagem 2");
+        estudo.Series[0].Imagens.Select(i => i.Legenda).Should().Equal("S1 · 1", "S1 · 2");
+        EstudoLidoDicom.RotuloDaSerie(estudo.Series[0]).Should().Be("Série 1 · Série fictícia 1");
         estudo.Series[2].Imagens.Should().HaveCount(5, "o clipe de 12 quadros dá 5 quadros-chave");
-        estudo.Series[2].Imagens[^1].Legenda.Should().Be("Série 3 · Imagem 1 · Quadro 12/12");
+        estudo.Series[2].Imagens[^1].Legenda.Should().Be("S3 · 1 · q12/12");
         estudo.Modalidades.Should().Be("CT, US, CR, MR");
 
         foreach (var im in estudo.Series.SelectMany(s => s.Imagens))
@@ -124,11 +163,15 @@ public sealed class ExameDicomTests : IDisposable
         PngSimples.Ler(await File.ReadAllBytesAsync(estudo.Series[0].Imagens[0].ArquivoPng)).Cinza.Should().BeTrue();
         Directory.GetFiles(Path.Combine(_pasta, "arquivos")).Should().BeEmpty("os DICOM extraídos não ficam: só as miniaturas");
 
-        // A folha em PDF com as imagens lidas (4 por folha). CDML_DICOM_PDF_SAIDA guarda o arquivo para conferir a olho.
-        var paraPdf = new List<ImagemParaPdf>();
-        foreach (var im in estudo.Series.SelectMany(s => s.Imagens))
+        // O PDF com as imagens lidas, no automático: uma página por série (as séries de 1 imagem juntas). CDML_DICOM_PDF_SAIDA guarda o
+        // arquivo para conferir a olho.
+        var paraPdf = new List<(string, string, ImagemParaPdf)>();
+        foreach (var s in estudo.Series)
         {
-            paraPdf.Add(new ImagemParaPdf(await File.ReadAllBytesAsync(im.ArquivoPng), im.Legenda));
+            foreach (var im in s.Imagens)
+            {
+                paraPdf.Add((s.Id, EstudoLidoDicom.RotuloDaSerie(s), new ImagemParaPdf(await File.ReadAllBytesAsync(im.ArquivoPng), im.Legenda)));
+            }
         }
 
         // O logo da própria clínica (ativo do produto, em wwwroot/marca), como no timbre da folha da tela.
@@ -140,11 +183,12 @@ public sealed class ExameDicomTests : IDisposable
              new("nascimento", "Data de nascimento", "10/03/1990", false, null), new("sexo", "Sexo", "Feminino", false, null),
              new("convênio", "Convênio e carteirinha", "Convênio Fictício de Saúde Suplementar Nacional · carteirinha AURORA-0000-1111-2222-3333-4444", false, null),
              new("endereço", "Endereço", "Rua Inventada, 10", false, null)],
-            estudo.Descricao, estudo.Modalidades, estudo.Data, 4, RegrasDoExameDicom.EmFolhas(paraPdf, 4), DateTimeOffset.UtcNow));
+            estudo.Descricao, estudo.Modalidades, estudo.Data, "ACC-FICT-1", RegrasDoExameDicom.PaginasPorSerie(paraPdf, RegrasDoExameDicom.Automatico), DateTimeOffset.UtcNow));
         var textoDoPdf = Encoding.Latin1.GetString(pdf);
-        textoDoPdf.Should().Contain("/Count 3").And.Contain("(Imagens do exame)").And.Contain("Folha 1 de 3");
-        textoDoPdf.Should().Contain("AURORA-0000-1111-2222-3333-4444", "o convênio longo quebra a linha, não é cortado");
-        textoDoPdf.Split("/Width 1187").Length.Should().Be(2, "o logo é embutido uma vez e usado nas 3 folhas");
+        // Séries 1 (2), 2 (1), 3 (5 quadros-chave), 4 (1) e 5 (1): páginas S1, S2, S3 e "Séries 4 a 5".
+        textoDoPdf.Should().Contain("/Count 4").And.Contain("(Página 1 de 4)").And.Contain("Nº ACC-FICT-1").And.Contain("(S1 · 1)");
+        textoDoPdf.Should().Contain("(Séries 4 a 5)");
+        textoDoPdf.Split("/Width 1187").Length.Should().Be(2, "o logo é embutido uma vez e usado em todas as folhas");
         if (Environment.GetEnvironmentVariable("CDML_DICOM_PDF_SAIDA") is { Length: > 0 } saida)
         {
             await File.WriteAllBytesAsync(saida, pdf);
@@ -226,7 +270,8 @@ public sealed class ExameDicomTests : IDisposable
         var imagens = Enumerable.Range(1, 3).Select(i => new ImagemParaPdf(i == 2 ? rgb : cinza, $"Série 1 · Imagem {i}")).ToList();
         var folha = new FolhaParaPdf("Clínica Fictícia (São José)", "Rua Inventada, 10 · (00) 0000-0000", "Clínica Fictícia · Rua Inventada, 10",
             [new("nome", "Nome do paciente", "Paciente Fictícia Ção", false, null), new("cpf", "CPF", null, true, "/pacientes/x")],
-            "Tomografia fictícia (crânio)", "CT", new DateOnly(2026, 11, 10), 2, RegrasDoExameDicom.EmFolhas(imagens, 2), DateTimeOffset.UtcNow);
+            "Tomografia fictícia (crânio)", "CT", new DateOnly(2026, 11, 10), null,
+            RegrasDoExameDicom.PaginasPorSerie(imagens.Select(i => ("s1", "Série 1", i)).ToList(), 2), DateTimeOffset.UtcNow);
 
         var pdf = new PdfDoExameDicom().Gerar(folha);
 

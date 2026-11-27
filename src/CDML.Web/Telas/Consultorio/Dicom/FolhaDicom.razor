@@ -1,4 +1,5 @@
 @using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
 @* As imagens do exame DICOM em folha A4, como o filme de um centro de diagnóstico (dono, 28/11/2026: "deveria aparecer mais
    imagens em um único arquivo"). Um arquivo por exame; uma página por série (a série longa continua na seguinte); a grade densa
    (2×2, 3×3 ou 4×5 pela quantidade, ou a escolhida), as imagens na folha toda sobre fundo preto, com o rótulo pequeno da série e do
@@ -62,31 +63,16 @@
     /// <summary>Uma página: a série, a grade (colunas × linhas) e as imagens dela.</summary>
     public sealed record PaginaDaFolha(string Serie, int Colunas, int Linhas, IReadOnlyList<ImagemDaFolha> Imagens);
 
-    /// <summary>Uma série escolhida, para montar as páginas na prévia (antes de guardar).</summary>
-    public sealed record SerieDaFolha(string Rotulo, IReadOnlyList<ImagemDaFolha> Imagens);
+    /// <summary>Uma imagem marcada na prévia, na ordem da folha: a série (chave e rótulo) e a imagem.</summary>
+    public sealed record ImagemDaSerie(string SerieId, string Serie, ImagemDaFolha Imagem);
 
-    /// <summary>0 = automático (a grade pela quantidade de cada série); os outros, o que o dono pediu.</summary>
-    public static readonly int[] Layouts = [0, 1, 2, 4, 6, 9, 20];
+    /// <summary>0 = automático (a grade pela quantidade de cada série); os outros, o que o dono pediu. A lista é a do domínio.</summary>
+    public static IReadOnlyList<int> Layouts => RegrasDoExameDicom.LayoutsPermitidos;
 
-    /// <summary>A grade de um layout: a escolhida, ou, no automático, pela quantidade da série (até 4 = 2×2, até 9 = 3×3, mais = 4×5).</summary>
-    public static (int Colunas, int Linhas) Grade(int porFolha, int naSerie) => porFolha switch
-    {
-        1 => (1, 1),
-        2 => (1, 2),
-        4 => (2, 2),
-        6 => (2, 3),
-        9 => (3, 3),
-        20 => (4, 5),
-        _ => naSerie <= 1 ? (1, 1) : naSerie <= 4 ? (2, 2) : naSerie <= 9 ? (3, 3) : (4, 5),
-    };
-
-    /// <summary>As páginas: uma série por página; a série que não cabe continua na seguinte. A mesma conta do PDF do servidor.</summary>
-    public static IReadOnlyList<PaginaDaFolha> Montar(IReadOnlyList<SerieDaFolha> series, int porFolha) =>
-        series.Where(s => s.Imagens.Count > 0).SelectMany(s =>
-        {
-            var (c, l) = Grade(porFolha, s.Imagens.Count);
-            return s.Imagens.Chunk(c * l).Select(p => new PaginaDaFolha(s.Rotulo, c, l, p));
-        }).ToList();
+    /// <summary>As páginas pela MESMA regra do PDF do servidor (RegrasDoExameDicom.PaginasPorSerie): uma série por página, a longa continua.</summary>
+    public static IReadOnlyList<PaginaDaFolha> Montar(IReadOnlyList<ImagemDaSerie> itens, int porFolha) =>
+        RegrasDoExameDicom.PaginasPorSerie(itens.Select(i => (i.SerieId, i.Serie, i.Imagem)).ToList(), porFolha)
+            .Select(p => new PaginaDaFolha(p.Serie, p.Colunas, p.Linhas, p.Imagens)).ToList();
 
     /// <summary>O nome do layout na tela.</summary>
     public static string NomeDoLayout(int porFolha) => porFolha == 0 ? "Automático" : porFolha.ToString(Formato.PtBr);

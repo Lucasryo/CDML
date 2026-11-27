@@ -21,6 +21,7 @@ internal sealed class MapeamentoDoExameDicom : IEntityTypeConfiguration<ExameDic
         b.Property(e => e.Descricao).HasMaxLength(ExameDicom.DescricaoMaxima).IsRequired();
         b.Property(e => e.Modalidade).HasMaxLength(60).IsRequired();
         b.Property(e => e.NomeNoExame).HasMaxLength(ExameDicom.NomeNoExameMaximo);
+        b.Property(e => e.NumeroDoExame).HasMaxLength(64); // 28/11: coluna nova (aditiva)
         b.Property(e => e.GuardadoPorNome).HasMaxLength(200).IsRequired();
         b.Ignore(e => e.Imagens);
         b.HasMany<ImagemDoExameDicom>("_imagens").WithOne().HasForeignKey(i => i.ExameId).OnDelete(DeleteBehavior.Cascade);
@@ -39,6 +40,7 @@ internal sealed class MapeamentoDaImagemDoExameDicom : IEntityTypeConfiguration<
         b.Property(i => i.Id).ValueGeneratedNever();
         b.Property(i => i.Chave).HasMaxLength(200).IsRequired();
         b.Property(i => i.Legenda).HasMaxLength(ImagemDoExameDicom.LegendaMaxima).IsRequired();
+        b.Property(i => i.Serie).HasMaxLength(ImagemDoExameDicom.LegendaMaxima); // 28/11: coluna nova (aditiva)
         b.HasIndex(i => new { i.ExameId, i.Ordem }).IsUnique();
         Convencoes.AplicarPadroes(b);
     }

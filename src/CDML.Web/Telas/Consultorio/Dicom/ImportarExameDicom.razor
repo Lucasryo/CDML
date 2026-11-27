@@ -409,21 +409,17 @@
     {
         get
         {
-            var series = SeriesEscolhidas().Count;
+            var series = SeriesEscolhidas().Select(i => i.SerieId).Distinct().Count();
             var grade = _porFolha == 0 ? "grade pela quantidade, até 4×5" : $"{_porFolha} por folha";
             return $"{Formato.Quantos(series, "série", "séries")}, cada uma na sua folha · {grade}";
         }
     }
 
-    /// <summary>As séries com imagens marcadas, na ordem do exame; o rótulo do canto é "S2 · 14" (série · posição na série).</summary>
-    private IReadOnlyList<FolhaDicom.SerieDaFolha> SeriesEscolhidas() =>
-        (_imp?.Estudos ?? []).SelectMany(e => e.Series).Select((s, k) =>
-        {
-            var numero = s.Numero ?? k + 1;
-            var imagens = s.Imagens.Select((im, j) => (im, j)).Where(x => _marcadas.Contains(x.im.Id))
-                .Select(x => new FolhaDicom.ImagemDaFolha(UrlDaMiniatura(x.im.Id), $"S{numero} · {x.j + 1}")).ToList();
-            return new FolhaDicom.SerieDaFolha(string.IsNullOrWhiteSpace(s.Descricao) ? $"Série {numero}" : $"Série {numero} · {s.Descricao}", imagens);
-        }).Where(x => x.Imagens.Count > 0).ToList();
+    /// <summary>As imagens marcadas na ordem do exame, com a série (o rótulo vem da leitura, o mesmo da folha do servidor).</summary>
+    private IReadOnlyList<FolhaDicom.ImagemDaSerie> SeriesEscolhidas() =>
+        (_imp?.Estudos ?? []).SelectMany(e => e.Series).SelectMany(s => s.Imagens.Where(im => _marcadas.Contains(im.Id))
+            .Select(im => new FolhaDicom.ImagemDaSerie(s.Id, string.IsNullOrWhiteSpace(s.Rotulo) ? s.Descricao : s.Rotulo,
+                new FolhaDicom.ImagemDaFolha(UrlDaMiniatura(im.Id), im.Legenda)))).ToList();
 
     private IReadOnlyList<FolhaDicom.PaginaDaFolha> PaginasDaPrevia() => FolhaDicom.Montar(SeriesEscolhidas(), _porFolha);
 
@@ -435,7 +431,7 @@
             <div class="folha-viva-cab"><span>Prévia</span><span class="num">Folha 1 de @Folhas</span></div>
             <div class="folha-viva" data-folha-viva>
                 <FolhaDicom Paciente="@_paciente" Nascimento="@NascimentoDe(_cabecalho)" Descricao="@(string.IsNullOrWhiteSpace(_descricao) ? estudo?.Descricao : _descricao)"
-                            Modalidade="@estudo?.Modalidades" DataDoExame="estudo?.Data" Paginas="@PaginasDaPrevia()" SoAPrimeira="true" />
+                            Modalidade="@estudo?.Modalidades" DataDoExame="estudo?.Data" NumeroDoExame="@estudo?.NumeroDoExame" Paginas="@PaginasDaPrevia()" SoAPrimeira="true" />
             </div>
         </div>
     };

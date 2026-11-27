@@ -20,9 +20,12 @@ public sealed record ImportacaoDicomNaTela(Guid Id, Guid? PacienteId, SituacaoDa
 public sealed record ConferenciaDoPacienteDicom(bool Bate, string? NomeNoExame, DateOnly? NascimentoNoExame, string NomeNaFicha, DateOnly? NascimentoNaFicha,
     string? Aviso);
 
-public sealed record EstudoDicomNaTela(string Id, string Descricao, string Modalidades, DateOnly? Data, IReadOnlyList<SerieDicomNaTela> Series);
+public sealed record EstudoDicomNaTela(string Id, string Descricao, string Modalidades, DateOnly? Data, IReadOnlyList<SerieDicomNaTela> Series,
+    string? NumeroDoExame = null);
 
-public sealed record SerieDicomNaTela(string Id, int? Numero, string Descricao, string Modalidade, bool SoAmostraMarcada, IReadOnlyList<ImagemDicomNaTela> Imagens);
+/// <summary><paramref name="Rotulo"/>: "Série 2 · Axial T2", o mesmo da folha (para a prévia montar as páginas com RegrasDoExameDicom.PaginasPorSerie).</summary>
+public sealed record SerieDicomNaTela(string Id, int? Numero, string Descricao, string Modalidade, bool SoAmostraMarcada, IReadOnlyList<ImagemDicomNaTela> Imagens,
+    string Rotulo = "");
 
 public sealed record ImagemDicomNaTela(string Id, string Legenda, bool MarcadaPorPadrao, int Largura, int Altura);
 
@@ -53,9 +56,17 @@ public sealed record ExameDicomRecente(Guid Id, Guid PacienteId, string Paciente
 public sealed record ExameDicomNaLista(Guid Id, string Descricao, string Modalidade, DateOnly? DataDoExame, int Imagens, int ImagensPorFolha, Guid AnexoDoPdfId,
     bool NoPortal, string GuardadoPor, DateTimeOffset GuardadoEm);
 
+/// <summary>
+/// A folha do exame (28/11/2026, "um PDF por exame", no formato do centro de diagnóstico): uma página por série, grade densa.
+/// <paramref name="ImagensPorFolha"/>: 0 = automático. <paramref name="NumeroDoExame"/>: o AccessionNumber, quando a máquina manda.
+/// </summary>
 public sealed record FolhaDoExameDicom(Guid ExameId, Guid PacienteId, IReadOnlyList<CampoDaFicha> DadosDoPaciente, string Descricao, string Modalidade,
-    DateOnly? DataDoExame, int ImagensPorFolha, IReadOnlyList<IReadOnlyList<ImagemNaFolhaDicom>> Paginas);
+    DateOnly? DataDoExame, int ImagensPorFolha, IReadOnlyList<PaginaDoExameDicom> Paginas, string? NumeroDoExame = null);
 
+/// <summary>Uma página: a série ("Série 2 · Axial T2"), a grade (colunas × linhas) e as imagens.</summary>
+public sealed record PaginaDoExameDicom(string Serie, int Colunas, int Linhas, IReadOnlyList<ImagemNaFolhaDicom> Imagens);
+
+/// <summary><paramref name="Legenda"/>: o rótulo curto do canto ("S2 · 14").</summary>
 public sealed record ImagemNaFolhaDicom(int Ordem, string Url, string Legenda, int Largura, int Altura);
 
 /// <summary>
