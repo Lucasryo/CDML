@@ -16,6 +16,15 @@ public sealed partial class RecepcaoDaPrevia
             new ServicoDeMovimentos(dados, usuario, relogio, _calendario)));
     }
 
+    /// <summary>O recibo formal das contas simples sobre os mesmos dados delas (o motor de produção, não a lista antiga da prévia).</summary>
+    public IReciboDaConta ReciboDaConta(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new ContasAReceberSobreOMotor(new ConsultasDoFinanceiro(dados, usuario, relogio), new ServicoDeMovimentos(dados, usuario, relogio, _calendario),
+            new ServicoDeTitulos(dados, usuario, relogio, _calendario), new ServicoDeRecibos(dados, usuario, relogio, Pix(sp)),
+            new CDML.Aplicacao.Cadastros.ServicoDeCadastrosFinanceiros(dados, usuario, relogio), relogio, new LeiturasDoPainel(dados, usuario, relogio, _calendario));
+    }
+
     public INotasFiscaisNaTela NotasFiscais(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);

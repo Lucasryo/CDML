@@ -82,6 +82,22 @@ public class ContasSimplesTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void O_recibo_formal_abre_da_linha_recebida_e_do_aviso_logo_depois_de_receber()
+    {
+        var t = Abrir<ContasAReceber>("receber?aba=Pagas");
+        Esperar(t, () => t.FindAll("tr[data-linha] [data-acao=recibo]").Count > 0);
+        NaFila(t, () => t.FindAll("tr[data-linha] [data-acao=recibo]")[0].Click());
+        Esperar(t, () => t.FindAll("[data-recibo-formal]").Count == 1);
+
+        var r = Abrir<ContasAReceber>("receber");
+        r.FindAll("tr[data-linha] [data-acao=recibo]").Should().BeEmpty("em aberto não há recibo de quitação na linha; o de cobrança com PIX fica no detalhe");
+        NaFila(r, () => r.FindAll("[data-acao=pagar-1-clique]")[0].Click());
+        Esperar(r, () => r.FindAll("[data-pago-agora] [data-acao=recibo-do-recebido]").Count == 1);
+        NaFila(r, () => r.Find("[data-acao=recibo-do-recebido]").Click());
+        Esperar(r, () => r.FindAll("[data-recibo-formal]").Count == 1);
+    }
+
+    [Fact]
     public void O_prazo_vem_escrito_na_linha_e_nao_so_na_cor()
     {
         var t = Abrir<ContasAPagar>("pagar?aba=Vencidas");

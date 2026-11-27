@@ -33,7 +33,7 @@
 {
     <Aviso Tipo="sucesso" data-pago-agora>
         <ChildContent>@(Pagar ? "Pago" : "Recebido"): <strong>@u.Quem</strong> · @Formato.Dinheiro(u.Valor)@(u.Forma is { } f ? $" · {f}" : null).</ChildContent>
-        <Acao><Botao Tipo="texto" Compacto="true" OnClick="DesfazerUltimoAsync" RotuloAoGravar="Desfazendo…" data-acao="desfazer-pagamento">Desfazer</Botao></Acao>
+        <Acao>@if (AcaoDoPagoAgora is not null) {@AcaoDoPagoAgora(u.MovimentoId)}<Botao Tipo="texto" Compacto="true" OnClick="DesfazerUltimoAsync" RotuloAoGravar="Desfazendo…" data-acao="desfazer-pagamento">Desfazer</Botao></Acao>
     </Aviso>
 }
 
@@ -181,6 +181,9 @@
 
     /// <summary>"Nova conta" do estado vazio: quem hospeda abre o formulário.</summary>
     [Parameter] public EventCallback OnNovaConta { get; set; }
+
+    /// <summary>Uma ação a mais no aviso "Recebido" logo depois do 1 clique (o "Recibo" de Contas a receber), com o movimento do recebimento.</summary>
+    [Parameter] public RenderFragment<Guid>? AcaoDoPagoAgora { get; set; }
 
     /// <summary>Uma ação a mais na linha, antes de Pagar/Receber (o "Cobrar" de Contas a receber).</summary>
     [Parameter] public RenderFragment<ContaNaLista>? AcoesDaLinha { get; set; }

@@ -38,4 +38,21 @@ public class ContasENotasDaPreviaTests : ContextoDasTelas
         deOutro.Previa!.Notas.Single().Motivo.Should().Contain("é o CNPJ da clínica (00.123.456/0001-49");
         NotasDeExemplo.ChaveNFe(NotasDeExemplo.Fornecedor, 123).Should().Be("35261144555666000181550010000001231000000010", "a chave semeada em BalcaoDaPrevia");
     }
+
+    [Fact]
+    public async Task O_recibo_formal_sai_da_parcela_recebida_e_da_em_aberto_na_previa()
+    {
+        var contas = Services.GetRequiredService<IContasSimplesNaTela>();
+        var recibos = Services.GetRequiredService<IReciboDaConta>();
+        var recebida = (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.Pagas))).Linhas[0];
+        recebida.MovimentoId.Should().NotBeNull("a semente recebe a conta por um movimento");
+        var recibo = await recibos.ReciboDoRecebimentoAsync(recebida.MovimentoId!.Value);
+        recibo.Should().NotBeNull("a parcela recebida tem o recibo do último recebimento");
+        recibo!.Pagador.Should().Be(recebida.Quem);
+
+        var aberta = (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber))).Linhas[0];
+        var pago = await contas.PagarAsync(aberta.ParcelaId, Guid.NewGuid());
+        pago.Ok.Should().BeTrue(pago.Mensagem);
+        (await recibos.ReciboDoRecebimentoAsync(pago.Id!.Value)).Should().NotBeNull("logo depois do 1 clique o recibo já sai");
+    }
 }

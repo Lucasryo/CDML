@@ -12,7 +12,7 @@ namespace CDML.Web.Ligacoes;
 
 /// <summary>Contas a receber sobre o motor: uma linha por parcela, baixa por IServicoDeMovimentos, recibo e PIX por IServicoDeRecibos.</summary>
 public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, IServicoDeMovimentos movimentos, IServicoDeTitulos titulos,
-    IServicoDeRecibos recibos, IServicoDeCadastrosFinanceiros cadastros, IRelogio relogio, ILeiturasDoPainel leituras) : IContasAReceber
+    IServicoDeRecibos recibos, IServicoDeCadastrosFinanceiros cadastros, IRelogio relogio, ILeiturasDoPainel leituras) : IContasAReceber, IReciboDaConta
 {
     public async Task<UltimaVezDoDevedor?> UltimaVezAsync(Guid contraparteId, CancellationToken ct = default)
     {
@@ -156,19 +156,22 @@ public sealed class ContasAReceberSobreOMotor(IConsultasDoFinanceiro consultas, 
         if (detalhe is null) return null;
         var d = await consultas.ObterTituloAsync(detalhe.Titulo.TituloId, ct);
         var ultimo = d?.Movimentos.Where(m => m.ParcelaId == id && m.Tipo == TipoDeMovimento.Recebimento && !m.Estornado && !m.EhEstorno).OrderByDescending(m => m.RegistradoEm).FirstOrDefault();
-        if (ultimo is not null)
-        {
-            var r = await recibos.EmitirAsync(ultimo.MovimentoId, ct);
-            if (!r.Sucesso || r.Valor is not { } rec) return null;
-            return new(rec.Identificacao ?? rec.Numero.ToString(Formato.PtBr), rec.Recebedor ?? "Clínica", rec.DocumentoDoRecebedor, rec.Pagador, rec.Referente, rec.Valor, rec.DataDoPagamento,
-                rec.PixDoSaldo?.CopiaECola, rec.PixDoSaldo?.QrCodeSvg, rec.PixDoSaldo is null ? (rec.SaldoRestanteDoTitulo > 0 ? "PIX do saldo indisponível: configure a chave PIX em Integrações." : null) : null,
-                rec.DocumentoDoPagador, rec.ValorPorExtenso, rec.Beneficiario, rec.DocumentoDoBeneficiario, rec.CodigoDeConferencia, rec.Cancelado || rec.SemEfeito,
-                rec.MotivoDoCancelamento ?? (rec.SemEfeito ? "Recebimento estornado" : null), rec.FormaDePagamento);
-        }
+        if (ultimo is not null) return await ReciboDoRecebimentoAsync(ultimo.MovimentoId, ct);
         var pix = await recibos.GerarPixAsync(id, ct);
         var t = detalhe.Titulo;
         return new("cobrança", "Clínica", null, t.Devedor, t.Descricao, t.Saldo, relogio.Hoje, pix.Valor?.Pix.CopiaECola, pix.Valor?.Pix.QrCodeSvg,
             pix.Sucesso ? null : pix.Mensagem ?? "O PIX não pôde ser gerado.");
+    }
+
+    /// <summary>O recibo formal de um recebimento (emitido uma vez; depois, o mesmo número).</summary>
+    public async Task<ReciboDoTitulo?> ReciboDoRecebimentoAsync(Guid movimentoId, CancellationToken ct = default)
+    {
+        var r = await recibos.EmitirAsync(movimentoId, ct);
+        if (!r.Sucesso || r.Valor is not { } rec) return null;
+        return new(rec.Identificacao ?? rec.Numero.ToString(Formato.PtBr), rec.Recebedor ?? "Clínica", rec.DocumentoDoRecebedor, rec.Pagador, rec.Referente, rec.Valor, rec.DataDoPagamento,
+                rec.PixDoSaldo?.CopiaECola, rec.PixDoSaldo?.QrCodeSvg, rec.PixDoSaldo is null ? (rec.SaldoRestanteDoTitulo > 0 ? "PIX do saldo indisponível: configure a chave PIX em Integrações." : null) : null,
+                rec.DocumentoDoPagador, rec.ValorPorExtenso, rec.Beneficiario, rec.DocumentoDoBeneficiario, rec.CodigoDeConferencia, rec.Cancelado || rec.SemEfeito,
+                rec.MotivoDoCancelamento ?? (rec.SemEfeito ? "Recebimento estornado" : null), rec.FormaDePagamento);
     }
 }
 

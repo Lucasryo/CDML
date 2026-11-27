@@ -6,6 +6,7 @@
 @using CDML.Aplicacao.Financeiro.Notas
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IContasAReceber Servico
+@inject IReciboDaConta Recibos
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
@@ -80,7 +81,13 @@ else
         <AcoesDaLinha Context="c">
             @if (c.PagaEm is null && c.DiasParaVencer < 0)
             {<Botao Tipo="texto" Compacto="true" OnClick="() => CobrarAsync(c)" data-acao="cobrar">Cobrar</Botao>}
+            @* O recibo formal fica à mão na conta recebida (aba Recebidas), sem abrir o detalhe. *@
+            @if (c.PagaEm is not null && c.MovimentoId is not null)
+            {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(c)" RotuloAcessivel="@($"Recibo de {c.Quem}")" data-acao="recibo">Recibo</Botao>}
         </AcoesDaLinha>
+        <AcaoDoPagoAgora Context="movimento">
+            <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboDoRecebimentoAsync(movimento)" data-acao="recibo-do-recebido">Recibo</Botao>
+        </AcaoDoPagoAgora>
         <AcoesDoDetalhe Context="c">
             <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(c)" data-acao="recibo">@(c.PagaEm is not null ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
             @if (Usuario.Pode(P.Estornar))
@@ -197,9 +204,19 @@ else
         if (_visao == "convenio") await CarregarConveniosAsync();
     }
 
-    private async Task AbrirReciboAsync(ContaNaLista c)
+    // Recebida: o recibo formal do último recebimento (o movimento que a lista traz). Em aberto: a cobrança PIX, pela PARCELA (antes da
+    // v84-ci a tela mandava o título, e o recibo não abria).
+    private Task AbrirReciboAsync(ContaNaLista c) => c.MovimentoId is { } m && c.PagaEm is not null ? AbrirReciboDoRecebimentoAsync(m) : AbrirCobrancaAsync(c.ParcelaId);
+
+    private async Task AbrirReciboDoRecebimentoAsync(Guid movimento)
     {
-        _recibo = await Servico.ReciboAsync(c.TituloId);
+        _recibo = await Recibos.ReciboDoRecebimentoAsync(movimento);
+        if (_recibo is null) Notificacoes.Erro("O recibo não pôde ser montado. O recebimento pode ter sido estornado.");
+    }
+
+    private async Task AbrirCobrancaAsync(Guid parcela)
+    {
+        _recibo = await Servico.ReciboAsync(parcela);
         if (_recibo is null) Notificacoes.Erro("O recibo não pôde ser montado. O título pode ter sido estornado.");
     }
 
