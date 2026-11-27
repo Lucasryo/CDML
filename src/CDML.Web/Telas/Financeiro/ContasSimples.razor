@@ -411,8 +411,21 @@
     /// <summary>"Energia elétrica · 2/3 · NF 1234"</summary>
     private static string SubDa(ContaNaLista c) => string.Join(" · ", new[]
     {
-        string.Equals(c.Descricao, c.Quem, StringComparison.CurrentCultureIgnoreCase) ? null : c.Descricao, c.Categoria, c.Parcelas > 1 ? $"{c.Parcela}/{c.Parcelas}" : null, c.TemNota ? (c.Documento ?? "com nota") : null,
+        SemOQuem(c.Descricao, c.Quem), SemCodigo(c.Categoria), c.Parcelas > 1 ? $"{c.Parcela}/{c.Parcelas}" : null, c.TemNota ? (c.Documento ?? "com nota") : null,
     }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    /// <summary>A descrição sem o nome de quem paga ou recebe, que já é o título da linha ("Energia Fictícia S.A. · fatura" → "fatura").</summary>
+    public static string? SemOQuem(string? descricao, string quem)
+    {
+        if (string.IsNullOrWhiteSpace(descricao)) return null;
+        var d = descricao.Trim();
+        if (string.Equals(d, quem, StringComparison.CurrentCultureIgnoreCase)) return null;
+        return d.StartsWith(quem, StringComparison.CurrentCultureIgnoreCase) ? d[quem.Length..].TrimStart(' ', '·', '-', '–', ':').Trim() is { Length: > 0 } resto ? resto : null : d;
+    }
+
+    /// <summary>A categoria sem o código do plano de contas ("8.99 Outras despesas" → "Outras despesas"): o código é do contador, não da linha.</summary>
+    public static string? SemCodigo(string? categoria) =>
+        categoria is null || categoria == "—" ? null : System.Text.RegularExpressions.Regex.Replace(categoria, @"^\d+(\.\d+)*\s+", "");
 
     /// <summary>O prazo escrito (estado nunca só por cor): "vence hoje", "em 3 dias", "atrasada há 4 dias".</summary>
     private static string PrazoDe(ContaNaLista c) => c.DiasParaVencer switch

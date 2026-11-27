@@ -25,6 +25,22 @@ public class ContasSimplesTelaTests : ContextoDasTelas
         return t;
     }
 
+    [Theory]
+    [InlineData("Energia Fictícia S.A. · fatura", "Energia Fictícia S.A.", "fatura")]
+    [InlineData("Energia Fictícia S.A.", "Energia Fictícia S.A.", null)]
+    [InlineData("Aluguel da sala 2", "Aluguel Exemplo Imóveis", "Aluguel da sala 2")]
+    [InlineData(null, "Quem", null)]
+    public void A_linha_nao_repete_o_nome_na_descricao(string? descricao, string quem, string? esperado) =>
+        ContasSimples.SemOQuem(descricao, quem).Should().Be(esperado);
+
+    [Theory]
+    [InlineData("8.99 Outras despesas", "Outras despesas")]
+    [InlineData("1.01 Consultas", "Consultas")]
+    [InlineData("Material de escritório", "Material de escritório")]
+    [InlineData("—", null)]
+    public void A_linha_mostra_a_categoria_sem_o_codigo_do_plano_de_contas(string categoria, string? esperado) =>
+        ContasSimples.SemCodigo(categoria).Should().Be(esperado);
+
     [Fact]
     public void Pagar_tem_as_tres_abas_com_contagem_e_soma_e_Nova_conta_e_a_acao_principal()
     {
