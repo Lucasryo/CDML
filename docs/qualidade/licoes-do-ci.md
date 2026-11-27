@@ -117,3 +117,24 @@ Job cancelado no PR, sem commit novo, = CI incompleto: rode de novo antes de jun
 ## 21. Esperas fixas têm trava
 tools/conferir-esperas-fixas.py reprova `WaitForTimeoutAsync` novo sem `// espera-fixa-justificada`; a base (tools/esperas-fixas.json)
 só pode descer.
+
+## 22. Tela que lê dado assíncrono não usa `!`
+Falhou: a aba Financeiro da ficha fazia `_financeiro!` e quebrava quando era aberta antes de as contas chegarem (NullReference só no CI
+lento). Toda leitura que ainda não chegou mostra o "carregando"; `!` em dado de leitura assíncrona é proibido.
+
+## 23. Teste com sorteio cobre todos os sorteios
+Falhou: o teste trocava a caixa do 1º caractere da senha sorteada; quando o sorteio começava com número, nada mudava e a senha certa
+entrava. Com dado aleatório, prove que a alteração mudou algo (`Should().NotBe(original)`) ou fixe a semente.
+
+## 24. "Instável no CI" pode ser defeito de concorrência de verdade
+Falhou: EntradaPeloNavegadorTests (v84 e v86). Não era o teste: o CacheDeAcessos gravava uma releitura VELHA (carimbo antigo) que
+terminava depois da troca de senha, e a sessão nova era recusada por até 1 minuto — também em produção, com o servidor carregado.
+- Antes de chamar de "instável", procure corrida: tarefa de fundo (Task.Run) que grava estado lido antes de uma mudança.
+- Cache com releitura em segundo plano usa versão/contador: só grava se nada mudou durante a leitura.
+- Prove com teste determinista (segurar a leitura no meio e mudar o estado), não com repetição.
+
+## 25. Se a "espera a tela assentar" não resolve, o defeito é real
+Falhou: o Painel mostrava DUAS ações principais quando a clínica ainda não estava configurada (o "Próximo" do Termine a
+configuração). Primeiro tratei como lentidão (v85); na v86 o teste esperou e falhou de novo — era a regra de UI quebrada.
+- Componente reaproveitado numa tela com ação principal recebe parâmetro para rebaixar a dele.
+- Teste de "uma ação principal só" roda nos dois estados (com e sem o componente opcional).
