@@ -238,7 +238,7 @@ public sealed partial class ConsultorioDaPrevia
                 }
 
                 // Como o núcleo (B54 e documentos profissionais, 26/11/2026): os marcadores se trocam em todo documento, com a ficha do
-                // paciente (o mesmo FichaNoDocumento.Valores + MarcadoresDoDocumento.Preencher da emissão de verdade); o que falta sai "[falta X]".
+                // paciente (o mesmo FichaNoDocumento.Valores + MarcadoresDoDocumento.Preencher da emissão de verdade); o que falta some do texto (dono, 27/11: nenhuma chave nem "[falta" em tela).
                 var profissionais = recepcao.DocumentosProfissionais(sp);
                 if (texto is not null && texto.Contains('{', StringComparison.Ordinal))
                 {

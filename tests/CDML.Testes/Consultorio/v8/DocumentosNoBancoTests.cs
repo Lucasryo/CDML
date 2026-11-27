@@ -561,8 +561,8 @@ public class DocumentosNoBancoTests
         var laudo = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo,
             Texto: "{nome}, {idade}, {sexo}, nascida em {nascimento}, CPF {cpf}, mora em {endereço}. CID {cid}. {profissional}."), c.Profissional);
         laudo.Sucesso.Should().BeTrue(laudo.Mensagem);
-        laudo.Valor!.Texto.Should().Be("Lívia Exemplo Prado, 36 anos, Feminino, nascida em 20/05/1990, CPF [falta CPF], mora em [falta Endereço]. CID . Dra. Ana Exemplo.",
-            "o CID sem autorização some; o que a ficha não tem sai marcado");
+        laudo.Valor!.Texto.Should().Be("Lívia Exemplo Prado, 36 anos, Feminino, nascida em 20/05/1990, CPF, mora em. CID. Dra. Ana Exemplo.",
+            "o CID sem autorização some; o que a ficha não tem some do texto (dono, 27/11: o aviso fica ao lado, nunca \"[falta X]\")");
 
         Recepcao(c);
         (await Pro(a).FichaAsync(c.Paciente, null)).Should().BeNull("a recepção não emite documento clínico");
@@ -598,7 +598,7 @@ public class DocumentosNoBancoTests
         await using var a = c.A;
         var atendimento = await AtendimentoAsync(c, 14);
         const string Texto = "Paciente {nome}, {idade}, {sexo}, endereço {endereco}, {convênio}. {profissional}.";
-        const string Esperado = "Paciente Lívia Exemplo Prado, 36 anos, Feminino, endereço [falta Endereço], Particular. Dra. Ana Exemplo.";
+        const string Esperado = "Paciente Lívia Exemplo Prado, 36 anos, Feminino, endereço, Particular. Dra. Ana Exemplo.";
 
         var laudo = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: Texto));
         var laudoNoAtendimento = await Atos(a).EmitirAsync(atendimento, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: Texto));
@@ -624,8 +624,40 @@ public class DocumentosNoBancoTests
         (await banco.Set<Atestado>().SingleAsync()).Observacao.Should().Be("Lívia Exemplo Prado afastada por 2 dias.");
         (await banco.Set<Prescricao>().SingleAsync()).Orientacoes.Should().Be("Orientações para Lívia Exemplo Prado.");
         (await banco.Set<PedidoDeExame>().SingleAsync()).Indicacao.Should().Be("Rotina de Lívia Exemplo Prado");
-        (await banco.Set<DocumentoNaCentralDeDocumentos>().Select(d => d.Conteudo).ToListAsync()).Should().NotContain(x => x.Contains('{'),
-            "nenhuma folha guardada (2ª via) sai com marcador cru");
+        (await banco.Set<DocumentoNaCentralDeDocumentos>().Select(d => d.Conteudo).ToListAsync()).Should().NotContain(x => x.Contains('{') || x.Contains("[falta"),
+            "nenhuma folha guardada (2ª via) sai com chave nem \"[falta\" (dono, 27/11)");
+        (await banco.Set<DocumentoClinico>().Select(d => d.Texto).ToListAsync()).Should().NotContain(x => x != null && (x.Contains('{') || x.Contains("[falta")));
+    }
+
+    [FatoComBanco]
+    public async Task DocPro_o_texto_do_modelo_chega_preenchido_com_o_que_falta_a_parte_e_o_modelo_antigo_e_convertido()
+    {
+        // Dono (27/11): "esse negócio de {nome}, {cpf} não vai dar certo! Simplifica." O texto chega com os dados; o que falta é aviso.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Dra(c);
+        var antigo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Laudo, "Declaração fictícia",
+            "Declaro que {paciente}, {Idade}, CPF {cpf}, residente em {Endereco}, esteve em consulta em {data de hoje}. {profissional}"));
+        antigo.Sucesso.Should().BeTrue(antigo.Mensagem);
+        var guardado = (await a.Banco().Set<ModeloDeTexto>().SingleAsync(m => m.Id == antigo.Valor)).Texto;
+        guardado.Should().Be("Declaro que {nome}, {idade}, CPF {cpf}, residente em {endereço}, esteve em consulta em {data}. {profissional}",
+            "o modelo é guardado na forma de hoje");
+
+        var preparado = (await Pro(a).PrepararTextoAsync(c.Paciente, guardado))!;
+        preparado.Texto.Should().Be("Declaro que Lívia Exemplo Prado, 36 anos, CPF, residente em, esteve em consulta em 12/11/2026. Dra. Ana Exemplo");
+        preparado.Faltando.Select(f => (f.Rotulo, f.OndeCompletar)).Should().Equal(("CPF", $"/pacientes/{c.Paciente}"), ("Endereço", $"/pacientes/{c.Paciente}"));
+
+        // O Master, em nome do colega: o "profissional" do texto é quem assina.
+        Master(c);
+        (await Pro(a).PrepararTextoAsync(c.Paciente, "{profissional}", c.Outro))!.Texto.Should().Be("Dr. Bruno Exemplo");
+        Recepcao(c);
+        (await Pro(a).PrepararTextoAsync(c.Paciente, "{nome}")).Should().BeNull("a recepção não emite documento clínico");
+
+        // A emissão aceita o texto puro, como veio do editor, e grava igual.
+        Dra(c);
+        var emitido = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: preparado.Texto));
+        emitido.Sucesso.Should().BeTrue(emitido.Mensagem);
+        emitido.Valor!.Texto.Should().Be(preparado.Texto);
     }
 }
 
