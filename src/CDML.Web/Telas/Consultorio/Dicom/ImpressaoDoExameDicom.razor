@@ -65,7 +65,7 @@ else
         f.DadosDoPaciente.FirstOrDefault(c => c.Marcador is "nome" or "paciente")?.Valor ?? "Paciente";
 
     private static IReadOnlyList<IReadOnlyList<FolhaDicom.ImagemDaFolha>> Paginas(FolhaDoExameDicom f) =>
-        f.Paginas.Select(p => (IReadOnlyList<FolhaDicom.ImagemDaFolha>)p.OrderBy(i => i.Ordem).Select(i => new FolhaDicom.ImagemDaFolha(i.Url, i.Legenda)).ToList()).ToList();
+        f.Paginas.Select(p => (IReadOnlyList<FolhaDicom.ImagemDaFolha>)p.Imagens.OrderBy(i => i.Ordem).Select(i => new FolhaDicom.ImagemDaFolha(i.Url, i.Legenda)).ToList()).ToList();
 
     private async Task ImprimirAsync()
     {

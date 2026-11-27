@@ -15,9 +15,9 @@ internal static class DicomFicticio
     public const string Estudo = "1.2.826.0.1.3680043.8.498.1";
 
     public static byte[] Cinza16(string serie, int numero, string modalidade = "CT", bool comJanela = true, string paciente = "FICTICIA^PACIENTE",
-        string? nascimento = "19900310", int lado = 64, int quadros = 1, bool monocromo1 = false)
+        string? nascimento = "19900310", int lado = 64, int quadros = 1, bool monocromo1 = false, string? estudo = null, string? acesso = null)
     {
-        var ds = Base(serie, numero, modalidade, paciente, nascimento);
+        var ds = Base(serie, numero, modalidade, paciente, nascimento, estudo, acesso);
         ds.AddOrUpdate(DicomTag.PhotometricInterpretation, monocromo1 ? "MONOCHROME1" : "MONOCHROME2");
         ds.AddOrUpdate(DicomTag.Rows, (ushort)lado);
         ds.AddOrUpdate(DicomTag.Columns, (ushort)lado);
@@ -117,15 +117,15 @@ internal static class DicomFicticio
         return s.ToArray();
     }
 
-    private static DicomDataset Base(string serie, int numero, string modalidade, string paciente, string? nascimento)
+    private static DicomDataset Base(string serie, int numero, string modalidade, string paciente, string? nascimento, string? estudo = null, string? acesso = null)
     {
         var ds = new DicomDataset(DicomTransferSyntax.ExplicitVRLittleEndian)
         {
             { DicomTag.SpecificCharacterSet, "ISO_IR 192" }, // UTF-8, como as máquinas declaram
             { DicomTag.SOPClassUID, DicomUID.SecondaryCaptureImageStorage },
             { DicomTag.SOPInstanceUID, DicomUIDGenerator.GenerateDerivedFromUUID() },
-            { DicomTag.StudyInstanceUID, Estudo },
-            { DicomTag.SeriesInstanceUID, $"{Estudo}.{serie}" },
+            { DicomTag.StudyInstanceUID, estudo ?? Estudo },
+            { DicomTag.SeriesInstanceUID, $"{estudo ?? Estudo}.{serie}" },
             { DicomTag.SeriesNumber, serie },
             { DicomTag.InstanceNumber, numero.ToString(System.Globalization.CultureInfo.InvariantCulture) },
             { DicomTag.Modality, modalidade },
@@ -137,6 +137,11 @@ internal static class DicomFicticio
         if (nascimento is not null)
         {
             ds.Add(DicomTag.PatientBirthDate, nascimento);
+        }
+
+        if (acesso is not null)
+        {
+            ds.Add(DicomTag.AccessionNumber, acesso);
         }
 
         return ds;
