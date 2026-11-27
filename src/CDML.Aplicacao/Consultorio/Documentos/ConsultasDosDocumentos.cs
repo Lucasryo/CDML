@@ -40,7 +40,8 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
             var cpf = await CpfDoPacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
             var prof = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == at.ProfissionalId), ct).ConfigureAwait(false);
             var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
-            documentos.AddRange(docs.Select(d => NaTela(d, paciente, idade, cpf, prof, config, autor)));
+            var cabecalho = await FichaDoDocumento.CabecalhoAsync(Dados, at.PacienteId, Hoje, ct).ConfigureAwait(false);
+            documentos.AddRange(docs.Select(d => NaTela(d, paciente, idade, cpf, prof, config, autor) with { DadosDoPaciente = cabecalho }));
         }
 
         var fichas = await Dados.ListarAsync(Dados.Ler<FichaPreenchida>().Where(f => f.AtendimentoId == at.Id), ct).ConfigureAwait(false);
@@ -85,7 +86,11 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
         var central = await Dados.PrimeiroAsync(Dados.Ler<DocumentoNaCentralDeDocumentos>().Where(c => c.OrigemId == d.Id), ct).ConfigureAwait(false);
         var autorDaFolha = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
         return NaTela(d, paciente, idade, await CpfDoPacienteAsync(d.PacienteId, ct).ConfigureAwait(false), prof, config, autorDaFolha)
-            with { NumeroNaCentral = central?.Numero, CodigoDeConferencia = central?.Codigo };
+            with
+            {
+                NumeroNaCentral = central?.Numero, CodigoDeConferencia = central?.Codigo,
+                DadosDoPaciente = await FichaDoDocumento.CabecalhoAsync(Dados, d.PacienteId, Hoje, ct).ConfigureAwait(false),
+            };
     }
 
     public async Task<ModelosDoProfissional> ModelosAsync(CancellationToken ct = default)

@@ -15,7 +15,7 @@ public class RegrasDosDocumentosTests
     [Fact]
     public void Cada_documento_exige_o_que_precisa_e_ganha_o_titulo_padrao()
     {
-        DocumentoClinico.Conferir(TipoDeDocumentoClinico.Laudo, null, "Texto do laudo.", null, null, false, null).Titulo.Should().Be("Relatório médico");
+        DocumentoClinico.Conferir(TipoDeDocumentoClinico.Laudo, null, "Texto do laudo.", null, null, false, null).Titulo.Should().Be("Laudo médico");
         Recusa(() => DocumentoClinico.Conferir(TipoDeDocumentoClinico.Laudo, null, "  ", null, null, false, null)).Campo.Should().Be("texto");
 
         Recusa(() => DocumentoClinico.Conferir(TipoDeDocumentoClinico.Encaminhamento, null, "Motivo.", null, null, false, null)).Campo.Should().Be("especialidade");
@@ -101,7 +101,8 @@ public class RegrasDosDocumentosTests
     public void O_historico_diz_o_documento_pelo_tipo()
     {
         RotulosDosDocumentos.TituloNoHistorico(TipoDeDocumentoClinico.ReceitaDeControleEspecial, "x", 2).Should().Be("Receita de controle especial (2 itens)");
-        RotulosDosDocumentos.TituloNoHistorico(TipoDeDocumentoClinico.Laudo, "Relatório médico", 0).Should().Be("Laudo: Relatório médico");
+        RotulosDosDocumentos.TituloNoHistorico(TipoDeDocumentoClinico.Laudo, "Laudo médico", 0).Should().Be("Laudo médico");
+        RotulosDosDocumentos.TituloNoHistorico(TipoDeDocumentoClinico.Laudo, "Relatório médico", 0).Should().Be("Laudo: Relatório médico", "o laudo antigo guarda o título com que saiu");
         RotulosDosDocumentos.TituloNoHistorico(TipoDeDocumentoClinico.TermoDeConsentimento, "Infiltração", 0).Should().Be("Termo: Infiltração");
     }
 }

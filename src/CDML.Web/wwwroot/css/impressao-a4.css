@@ -262,11 +262,8 @@
 .folha-viva-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--esp-8); min-height: var(--controle-32);
   font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); font-variant-numeric: tabular-nums; }
 .folha-viva-cab > .linha { flex-wrap: nowrap; }
-.folha-falta { padding: 0 var(--esp-4); border: var(--traco-1) dashed var(--cor-atencao); border-radius: var(--raio-4);
-  background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); font-weight: var(--peso-medio); white-space: nowrap; }
 @media print {
   .folha-viva { height: auto !important; overflow: visible; }
   .folha-viva > .declaracao { width: auto; margin: 0; transform: none; }
-  .folha-falta { padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; }
   .folha-viva-cab { display: none !important; }
 }

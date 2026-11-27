@@ -255,7 +255,7 @@ else
     private RenderFragment Textos(ModelosDoProfissional m) => __builder =>
     {
         <div class="linha g-8">
-            <p class="t-12 suave cresce">No termo, {paciente}, {profissional} e {data} saem preenchidos. A frase da evolução entra no texto com um clique.</p>
+            <span class="cresce"></span>
             <Botao Tipo="principal" Icone="mais" OnClick="() => { _rTexto = null; _texto = new FormularioDoTexto(); }" data-acao="novo-texto">Novo texto</Botao>
         </div>
         @if (_texto is { } t)
@@ -267,7 +267,7 @@ else
                 </div>
                 <Campo Rotulo="Texto" Id="mt-texto" Erro="@_rTexto?.Erro("Texto")"
                        Dica="@(t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao) ? "O texto inteiro da evolução, com os campos a preencher (ex.: PA: ___ mmHg)." : null)">
-                    <textarea class="entrada atendimento-texto" id="mt-texto" rows="6" value="@t.Texto" @oninput="e => t.Texto = e.Value?.ToString()"></textarea>
+                    <textarea class="entrada atendimento-texto" id="mt-texto" rows="6" value="@t.Texto" @oninput="e => t.Texto = e.Value?.ToString()" data-campo-texto-modelo></textarea>
                 </Campo>
                 @if (t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao))
                 {
@@ -297,10 +297,10 @@ else
                         {
                             <li class="ficha-lista__item" data-texto="@x.Nome">
                                 <div class="ficha-lista__linha doc-v8__linha-modelo">
-                                    <Celula Sub="@Encurtar(x.Texto)">@x.Nome</Celula>
+                                    <Celula Sub="@Encurtar(MarcadoresDoDocumento.SemChaves(x.Texto))">@x.Nome</Celula>
                                     <span class="cresce"></span>
                                     @if (x.Compartilhado) {<Selo Texto="Compartilhado" Tipo="info" />}
-                                    <Botao Tipo="texto" Compacto="true" OnClick="() => { _rTexto = null; _texto = new FormularioDoTexto { Id = x.Id, Tipo = x.Tipo.ToString(), Nome = x.Nome, Texto = x.Texto, Compartilhado = x.Compartilhado }; }" data-acao="editar-texto">Editar</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => { _rTexto = null; _texto = new FormularioDoTexto { Id = x.Id, Tipo = x.Tipo.ToString(), Nome = x.Nome, Texto = MarcadoresDoDocumento.SemChaves(x.Texto), Compartilhado = x.Compartilhado }; }" data-acao="editar-texto">Editar</Botao>
                                     <Botao Tipo="texto" Compacto="true" OnClick="() => ArquivarTextoAsync(x)" data-acao="arquivar-texto">Arquivar</Botao>
                                 </div>
                             </li>

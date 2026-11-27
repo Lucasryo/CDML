@@ -238,7 +238,7 @@ public sealed partial class ConsultorioDaPrevia
                 }
 
                 // Como o núcleo (B54 e documentos profissionais, 26/11/2026): os marcadores se trocam em todo documento, com a ficha do
-                // paciente (o mesmo FichaNoDocumento.Valores + MarcadoresDoDocumento.Preencher da emissão de verdade); o que falta sai "[falta X]".
+                // paciente (o mesmo FichaNoDocumento.Valores + MarcadoresDoDocumento.Preencher da emissão de verdade); o que falta some do texto (dono, 27/11: nenhuma chave nem "[falta" em tela).
                 var profissionais = recepcao.DocumentosProfissionais(sp);
                 if (texto is not null && texto.Contains('{', StringComparison.Ordinal))
                 {
@@ -258,7 +258,11 @@ public sealed partial class ConsultorioDaPrevia
                 try { ficha = await pacientes.ObterAsync(r.PacienteId, ct); }
                 catch (UnauthorizedAccessException) { ficha = null; } // o profissional não tem Recepcao.Ver: o documento sai sem o CPF
                 var d = new DocumentoClinicoNaTela(id, r.Id, documento.Tipo, DocumentoClinico.Gerar(documento.Tipo, id, relogio.Agora), titulo, t, esp, cid, itens,
-                    r.Paciente, r.Idade ?? IdadeDa(ficha, r.Data), ficha?.Dados.Cpf, r.Profissional, quem?.Conselho ?? "CRM 000000/RJ (fictício)", Clinica, r.Data, relogio.Agora);
+                    r.Paciente, r.Idade ?? IdadeDa(ficha, r.Data), ficha?.Dados.Cpf, r.Profissional, quem?.Conselho ?? "CRM 000000/RJ (fictício)", Clinica, r.Data, relogio.Agora)
+                {
+                    // Como o núcleo (dono, 27/11/2026): o cabeçalho do paciente vai com o documento; a folha emitida bate com a prévia.
+                    DadosDoPaciente = await profissionais.CabecalhoAsync(r.PacienteId, ct),
+                };
                 banco.Documentos[id] = new DocumentoGuardado(d, r.PacienteId);
                 return new DocumentoEmitido(ResultadoDaAcao.Feito($"{RotulosDosDocumentos.Rotulo(d.Tipo)} pronto para imprimir", id), d);
             }
@@ -337,12 +341,12 @@ public sealed partial class ConsultorioDaPrevia
         {
             if (modeloId is { } id && banco.Textos.TryGetValue(id, out var m))
             {
-                m.Alterar(modelo.Nome, modelo.Texto, relogio.Agora);
+                m.Alterar(modelo.Nome, MarcadoresDoDocumento.SemChaves(modelo.Texto), relogio.Agora); // modelo é texto puro (dono, 27/11)
                 m.Compartilhar(modelo.Compartilhado, relogio.Agora);
                 return ResultadoDaAcao.Feito("Modelo salvo", m.Id);
             }
 
-            var novo = ModeloDeTexto.Criar(ProfissionalDaPrevia, modelo.Tipo, modelo.Nome, modelo.Texto, relogio.Agora);
+            var novo = ModeloDeTexto.Criar(ProfissionalDaPrevia, modelo.Tipo, modelo.Nome, MarcadoresDoDocumento.SemChaves(modelo.Texto), relogio.Agora);
             novo.Compartilhar(modelo.Compartilhado, relogio.Agora);
             banco.Textos[novo.Id] = novo;
             return ResultadoDaAcao.Feito(novo.Tipo == TipoDeModeloDeTexto.FraseDaEvolucao ? "Frase salva" : "Modelo salvo", novo.Id);

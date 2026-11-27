@@ -63,9 +63,9 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
             }
         }
 
-        // B54 e documentos profissionais (26/11): os marcadores ({nome}, {cpf}, {endereço}, {convênio}, {cid}...) são trocados na
-        // emissão de QUALQUER documento, com ou sem modelo; a folha nunca sai com "{paciente}" escrito. O que a ficha não tem sai
-        // "[falta CPF]" (a prévia avisou); o CID só com a autorização do paciente.
+        // B54 e documentos profissionais (dono, 27/11: nenhuma chave em tela): a tela manda texto puro; se ainda vier um dado da
+        // ficha guardado como chave (modelo antigo), ele é escrito aqui, em QUALQUER documento. O que a ficha não tem some do texto
+        // (a tela avisou ao lado); o CID só com a autorização do paciente.
         texto = await PreencherMarcadoresAsync(texto, o, data, documento.CidAutorizadoPeloPaciente ? documento.Cid : null, null, documento.Itens, ct)
             .ConfigureAwait(false);
 
@@ -165,6 +165,8 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             ArgumentNullException.ThrowIfNull(modelo);
+            // Modelo é texto puro (dono, 27/11/2026): a chave de um modelo antigo não volta a ser gravada.
+            modelo = modelo with { Texto = modelo.Texto is null ? null : MarcadoresDoDocumento.SemChaves(modelo.Texto) };
             var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
             if (modeloId is { } id)
             {
@@ -255,7 +257,8 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
         var prof = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == d.ProfissionalId), ct).ConfigureAwait(false);
         var (paciente, idade) = await PacienteAsync(d.PacienteId, ct).ConfigureAwait(false);
         var cpf = await ConsultasDosDocumentos.CpfAsync(Dados, d.PacienteId, ct).ConfigureAwait(false);
-        return ConsultasDosDocumentos.NaTela(d, paciente, idade, cpf, prof, config);
+        return ConsultasDosDocumentos.NaTela(d, paciente, idade, cpf, prof, config)
+            with { DadosDoPaciente = await FichaDoDocumento.CabecalhoAsync(Dados, d.PacienteId, Hoje, ct).ConfigureAwait(false) };
     }
 }
 
@@ -292,7 +295,7 @@ public static class RotulosDosDocumentos
     public static string TituloNoHistorico(TipoDeDocumentoClinico tipo, string titulo, int itens) => tipo switch
     {
         TipoDeDocumentoClinico.ReceitaDeControleEspecial => $"Receita de controle especial ({itens} {(itens == 1 ? "item" : "itens")})",
-        TipoDeDocumentoClinico.Laudo => $"Laudo: {titulo}",
+        TipoDeDocumentoClinico.Laudo => titulo.StartsWith("Laudo", StringComparison.OrdinalIgnoreCase) ? titulo : $"Laudo: {titulo}",
         TipoDeDocumentoClinico.TermoDeConsentimento => titulo.StartsWith("Termo", StringComparison.OrdinalIgnoreCase) ? titulo : $"Termo: {titulo}",
         _ => titulo,
     };

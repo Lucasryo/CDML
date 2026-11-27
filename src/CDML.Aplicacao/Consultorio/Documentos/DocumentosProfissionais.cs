@@ -44,6 +44,12 @@ public sealed record FichaNoDocumento(Guid PacienteId, string Nome, IReadOnlyLis
     }
 }
 
+/// <summary>
+/// O texto do modelo JÁ com os dados do paciente escritos (dono, 27/11/2026: nenhuma chave em tela), e o que falta na ficha À
+/// PARTE, para o aviso ao lado ("Falta o CPF na ficha · Completar"). O texto nunca tem chave nem "[falta".
+/// </summary>
+public sealed record TextoPreparado(string Texto, IReadOnlyList<CampoDaFicha> Faltando);
+
 /// <summary>Duplicar: o documento antigo como rascunho do fluxo. Nada é gravado; emitir passa pelas regras de hoje.</summary>
 public sealed record RascunhoDoDocumento(Guid PacienteId, TipoNaCentral Tipo, string Titulo, string? Texto, string? Especialidade, string? Cid,
     IReadOnlyList<string> Itens, int? Dias, Guid? AssinanteId);
@@ -70,11 +76,33 @@ public interface IDocumentosProfissionais
     Task<Resultado> MarcarComoVistosAsync(CancellationToken ct = default);
 
     Task<Resultado> CancelarEmitidoEmMeuNomeAsync(Guid documentoNaCentralId, string motivo, CancellationToken ct = default);
+
+    /// <summary>
+    /// O texto (do modelo escolhido, ou já escrito) com os dados do paciente escritos, para o editor de texto puro da emissão.
+    /// <paramref name="assinanteId"/>: quem assina (o {profissional}); nulo, o profissional logado. Dias, CID (só o autorizado) e
+    /// exames valem para atestado e pedido. Nulo quando quem pede não emite documento.
+    /// </summary>
+    /// <summary>
+    /// O cabeçalho do paciente para qualquer folha (laudo, atestado, receita, pedido): os dados de cadastro, não clínicos. Para quem
+    /// emite, lê o prontuário ou atende no balcão; vazio para os outros.
+    /// </summary>
+    Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(Guid pacienteId, CancellationToken ct = default);
+
+    Task<TextoPreparado?> PrepararTextoAsync(Guid pacienteId, string? texto, Guid? assinanteId = null, Guid? atendimentoId = null, int? dias = null,
+        string? cidAutorizado = null, IReadOnlyList<string>? exames = null, CancellationToken ct = default);
 }
 
-/// <summary>A leitura da ficha para os marcadores, num lugar só (a prévia da tela e a emissão).</summary>
+/// <summary>A leitura da ficha para o cabeçalho da folha e para os modelos antigos, num lugar só (a prévia da tela e a emissão).</summary>
 public static class FichaDoDocumento
 {
+    /// <summary>
+    /// O cabeçalho do paciente em toda folha (dono, 27/11/2026): nome, idade, CPF, nascimento, sexo, endereço, convênio e carteirinha,
+    /// na ordem da folha. O que a ficha não tem vem com Falta = true (a tela avisa fora da folha). Vazio se o paciente não existe.
+    /// </summary>
+    public static async Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(IDadosDoFinanceiro dados, Guid pacienteId, DateOnly hoje, CancellationToken ct) =>
+        (await LerAsync(dados, pacienteId, null, hoje, ct).ConfigureAwait(false))?.Campos
+            .Where(c => c.Marcador != MarcadoresDoDocumento.DataDoAtendimento).ToList() ?? [];
+
     public static async Task<FichaNoDocumento?> LerAsync(IDadosDoFinanceiro dados, Guid pacienteId, Guid? atendimentoId, DateOnly hoje, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(dados);
@@ -119,10 +147,10 @@ public static class FichaDoDocumento
             new(marcador, rotulo, valor, daFicha && string.IsNullOrWhiteSpace(valor), daFicha ? ficha : null);
         return new FichaNoDocumento(pacienteId, nome,
         [
-            Campo(MarcadoresDoDocumento.Nome, "Nome", nome),
+            Campo(MarcadoresDoDocumento.Nome, "Nome do paciente", nome),
             Campo(MarcadoresDoDocumento.Idade, "Idade", nascimento is { } n && n <= hoje ? $"{Paciente.Idade(n, hoje)} anos" : null),
             Campo(MarcadoresDoDocumento.Cpf, "CPF", cpf),
-            Campo(MarcadoresDoDocumento.Nascimento, "Nascimento", nascimento?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)),
+            Campo(MarcadoresDoDocumento.Nascimento, "Data de nascimento", nascimento?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)),
             Campo(MarcadoresDoDocumento.Sexo, "Sexo", sexo),
             Campo(MarcadoresDoDocumento.Endereco, "Endereço", c.Endereco),
             Campo(MarcadoresDoDocumento.Convenio, "Convênio e carteirinha", convenio),
@@ -278,6 +306,30 @@ public sealed class DocumentosProfissionais(IDadosDoFinanceiro dados, IUsuarioAt
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
+
+    public async Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(Guid pacienteId, CancellationToken ct = default) =>
+        Usuario.Pode(PermissoesDoConsultorio.Atender) || Usuario.Pode(PermissoesDoConsultorio.VerProntuario)
+            || Usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes) || Usuario.Pode(Recepcao.PermissoesDaRecepcao.Ver)
+            ? await FichaDoDocumento.CabecalhoAsync(Dados, pacienteId, Hoje, ct).ConfigureAwait(false)
+            : [];
+
+    public async Task<TextoPreparado?> PrepararTextoAsync(Guid pacienteId, string? texto, Guid? assinanteId = null, Guid? atendimentoId = null, int? dias = null,
+        string? cidAutorizado = null, IReadOnlyList<string>? exames = null, CancellationToken ct = default)
+    {
+        var ficha = await FichaAsync(pacienteId, atendimentoId, ct).ConfigureAwait(false);
+        if (ficha is null)
+        {
+            return null;
+        }
+
+        var eu = await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false);
+        var quem = assinanteId is { } a && a != eu?.Id && Usuario.Pode(PermissoesDoConsultorio.EmitirEmNome)
+            ? await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == a).Select(p => p.Nome), ct).ConfigureAwait(false)
+            : eu?.Nome;
+        var preenchido = MarcadoresDoDocumento.Preencher(texto, ficha.Valores(quem, Hoje, cidAutorizado, dias, exames));
+        var faltando = ficha.Faltando.Where(f => preenchido.Faltando.Contains(MarcadoresDoDocumento.RotuloDe(f.Marcador), StringComparer.Ordinal)).ToList();
+        return new TextoPreparado(preenchido.Texto, faltando);
+    }
 
     public Task<Resultado> CancelarEmitidoEmMeuNomeAsync(Guid documentoNaCentralId, string motivo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>

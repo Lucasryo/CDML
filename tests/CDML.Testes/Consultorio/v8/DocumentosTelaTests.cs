@@ -62,7 +62,7 @@ public class DocumentosTelaTests : ContextoDasTelas
         ResponderSimATudo();
         NaFila(t, () => t.Find("[data-acao=emitir-documento]").Click());
         Esperar(t, () => t.FindAll("[data-documento-emitido]").Count == 1);
-        t.Find("[data-documento-emitido]").TextContent.Should().Contain("Laudo: Relatório médico").And.Contain("LD-2026-");
+        t.Find("[data-documento-emitido]").TextContent.Should().Contain("Laudo médico").And.Contain("LD-2026-");
         var href = t.Find("[data-acao=imprimir-documento]").GetAttribute("href")!;
         href.Should().StartWith("consultorio/documento/");
 
@@ -213,7 +213,7 @@ public class DocumentosTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task O_laudo_sem_atendimento_sai_do_modelo_em_folha_A4_com_os_marcadores_preenchidos()
+    public async Task O_laudo_sem_atendimento_sai_do_modelo_em_folha_A4_com_o_paciente_no_cabecalho_e_sem_chaves()
     {
         // Frente agenda-e-folhas, item 4 (dono, 20/11/2026): o laudo de Documentos (sem atendimento) sai em A4 como o do atendimento.
         var paciente = (await Services.GetRequiredService<IConsultorioNaTela>().FilaAsync()).Linhas[0];
@@ -227,7 +227,9 @@ public class DocumentosTelaTests : ContextoDasTelas
 
         var pagina = Abrir<ImpressaoDoDocumento>(x => x.FindAll("[data-documento]").Count > 0, p => p.Add(a => a.Id, emitido.Documento.Id));
         pagina.Find("[data-documento]").GetAttribute("data-documento").Should().Be(nameof(TipoDeDocumentoClinico.Laudo));
-        pagina.Find("[data-texto]").TextContent.Should().Contain(paciente.Paciente).And.NotContain("{", "os marcadores saem preenchidos");
+        // Dono (27/11): modelo é texto puro (a chave some ao gravar) e o paciente sai no cabeçalho da folha.
+        pagina.Find("[data-texto]").TextContent.Should().Contain("Atesto que está apto para atividade física em.").And.NotContain("{").And.NotContain("[falta");
+        pagina.Markup.Should().Contain(paciente.Paciente, "o paciente está no cabeçalho da folha");
         pagina.Markup.Should().Contain("Voltar aos documentos", "sem atendimento, a folha volta à tela de documentos");
     }
 

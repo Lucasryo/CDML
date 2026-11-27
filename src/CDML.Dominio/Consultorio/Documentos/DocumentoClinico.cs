@@ -149,7 +149,7 @@ public sealed class DocumentoClinico
 
     public static string TituloPadrao(TipoDeDocumentoClinico tipo, string? especialidade = null) => tipo switch
     {
-        TipoDeDocumentoClinico.Laudo => "Relatório médico",
+        TipoDeDocumentoClinico.Laudo => "Laudo médico", // dono, 27/11/2026: era "Relatório médico"
         TipoDeDocumentoClinico.Encaminhamento => especialidade is null ? "Encaminhamento" : $"Encaminhamento a {especialidade}",
         TipoDeDocumentoClinico.TermoDeConsentimento => "Termo de consentimento",
         _ => "Receita de controle especial",
