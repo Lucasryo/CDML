@@ -60,14 +60,14 @@ public sealed class FinanceiroResponsivoTests(AmbienteDosRobos ambiente) : RoboB
                 await s.IrParaAsync(endereco);
                 await p.WaitForTimeoutAsync(400);   // os números entram (800 ms, uma vez) e o layout assenta
                 // Dados como os da clínica (dono, 20/11, iPhone): a prévia tem nomes e valores curtos e escondia o valor passando
-                // da borda. Nas listas de contas, o robô estica nome, descrição e valor antes de medir.
+                // da borda. Nas listas de contas (a de antes e a simples da v84, tr[data-conta]), o robô estica nome, descrição e valor
+                // antes de medir.
                 await p.EvaluateAsync("""
-                    () => document.querySelectorAll('[data-lista-contas] tbody tr[data-linha]').forEach((tr, i) => {
+                    () => document.querySelectorAll('[data-lista-contas] tbody tr[data-linha], main tbody tr[data-conta]').forEach((tr, i) => {
                       if (i > 2) return;
-                      tr.querySelectorAll('td:first-child .forte').forEach(e => e.textContent = i === 0 ? 'Convênio Fictício Beta' : 'Convênio Fictício Beta Gama Delta Ômega');
-                      tr.querySelectorAll('td:first-child .celula__sub').forEach(e => e.textContent = 'Convênio · Repasse fictício do convênio de novembro, lote 0412');
-                      if (i === 0) tr.querySelectorAll('td:nth-child(2) .valor__int').forEach(e => e.textContent = '3.857');
-                      if (i > 0) tr.querySelectorAll('td:nth-child(2) .valor__int').forEach(e => e.textContent = '1.222.221');
+                      tr.querySelectorAll('td .forte').forEach(e => e.textContent = i === 0 ? 'Convênio Fictício Beta' : 'Convênio Fictício Beta Gama Delta Ômega');
+                      tr.querySelectorAll('td .celula__sub').forEach(e => e.textContent = 'Convênio · Repasse fictício do convênio de novembro, lote 0412');
+                      tr.querySelectorAll('.valor__int').forEach(e => e.textContent = i === 0 ? '3.857' : '1.222.221');
                     })
                     """);
                 var problemas = new List<string>(await s.Vigia.ConferirAsync(p));
