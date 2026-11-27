@@ -279,7 +279,7 @@
 .folha-dicom__grade--6 { grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
 .folha-dicom__grade--9 { grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
 .folha-dicom__imagem { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--esp-4); min-width: 0; min-height: 0; margin: 0; }
-.folha-dicom__imagem img { width: 100%; height: 100%; min-height: 0; object-fit: contain; background: var(--cor-texto); border-radius: var(--raio-4); }
+.folha-dicom__imagem img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .folha-dicom__imagem figcaption { font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); text-align: center;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media print {

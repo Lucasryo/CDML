@@ -237,6 +237,8 @@ public static class MenuDoSistema
         var c = caminho.Split('?', '#')[0].Trim('/');
         // A ficha do paciente (pacientes/{id}) mora em Recepção › Pacientes; quem não vê a Recepção cai no Meu dia (MainLayout).
         if (c.StartsWith("pacientes/", StringComparison.Ordinal)) c = "recepcao/pacientes";
+        // A folha A4 de um exame DICOM (consultorio/dicom/exame/{id}/folha) é de Exames de imagem, não do Meu dia.
+        if (c.StartsWith("consultorio/dicom/", StringComparison.Ordinal)) c = "exames/importar";
         return Todos.Select(i => (Item: i, Casa: i.Enderecos.Where(e => c == e || (e.Length > 0 && c.StartsWith(e + "/", StringComparison.Ordinal)))
                 .Select(e => e.Length).DefaultIfEmpty(-1).Max()))
             .Where(x => x.Casa >= 0).OrderByDescending(x => x.Casa).Select(x => x.Item).FirstOrDefault();

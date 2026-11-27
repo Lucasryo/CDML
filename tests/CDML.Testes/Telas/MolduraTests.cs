@@ -86,6 +86,7 @@ public class MolduraTests : ContextoDasTelas
 
         MenuDoSistema.GrupoDe(MenuDoSistema.Do("faturamento/guias")).Titulo.Should().Be("Faturamento");
         MenuDoSistema.GrupoDe(MenuDoSistema.Do("cobranca")).Titulo.Should().Be("Recepção", "o particular fica dentro da Recepção (navegação por setor, 25/11/2026)");
+        MenuDoSistema.Do($"consultorio/dicom/exame/{Guid.NewGuid()}/folha")!.Rotulo.Should().Be("Exames de imagem", "a folha A4 do exame é de Exames de imagem, não do Meu dia");
         MenuDoSistema.GrupoDe(null).Titulo.Should().Be("Início", "endereço fora do menu abre o setor do Início");
     }
 
