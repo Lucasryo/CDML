@@ -156,10 +156,10 @@
   border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-pilula); background: var(--cor-superficie);
   color: var(--cor-texto); font-size: var(--texto-12); line-height: var(--linha-16); cursor: pointer;
   transition: border-color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao); }
-.doc-campo:hover { border-color: var(--cor-acao); }
+.doc-campo:hover:not(:disabled) { border-color: var(--cor-acao); }
 .doc-campo__rotulo { font-weight: var(--peso-medio); }
 .doc-campo__valor { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cor-texto-suave); }
-.doc-campo--falta { border-style: dashed; border-color: var(--cor-atencao); }
+.doc-campo--falta { border-style: dashed; border-color: var(--cor-atencao); cursor: default; }
 .doc-campo--falta .doc-campo__valor { color: var(--cor-atencao-texto); }
 .doc-assinantes { display: flex; flex-direction: column; gap: var(--esp-8); margin: 0; padding: 0; border: 0; }
 .doc-assinante { display: flex; align-items: center; gap: var(--esp-16); min-height: var(--controle-48); padding: var(--esp-8) var(--esp-16);
@@ -179,3 +179,11 @@
 /* O cabeçalho do bloco de documentos do atendimento: título com base de 200; sem espaço, os botões descem (390 e 428). */
 .atendimento-docs__titulo { flex: 1 1 var(--larg-200); min-width: 0; }
 @media (max-width: 767px) { .atendimento-docs__titulo { flex-basis: 100%; } }
+
+/* Meus modelos: as etiquetas com nome humano (dono, 27/11/2026: nenhuma chave à vista). No "Como fica", cada etiqueta é uma pílula
+   lagoa suave no meio do texto; na emissão ela vira o dado do paciente. */
+.modelo-como-fica { margin: 0; padding: var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie-2); white-space: pre-line;
+  font: var(--tipo-corpo); color: var(--cor-texto); }
+.modelo-etiqueta { display: inline-flex; align-items: center; padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-acao-suave);
+  color: var(--cor-acao-texto); font-weight: var(--peso-medio); white-space: nowrap; }
+.doc-campo .icone { width: var(--esp-16); height: var(--esp-16); }

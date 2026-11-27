@@ -9,6 +9,8 @@
 @inject NavigationManager Nav
 @inject ILogger<MeusModelos> Log
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject IJSRuntime JS
+@using CDML.Web.Telas.Consultorio.Documentos
 @* Os modelos do médico num lugar só: fichas de anamnese e de evolução (campos texto, sim/não e número; só dele ou de toda a
    especialidade), textos prontos (laudo, encaminhamento, termo de consentimento e frases da evolução) e CIDs favoritos.
    A aba fica no endereço (?aba=). Arquivar tira da lista e não muda o que já foi preenchido. *@
@@ -255,7 +257,7 @@ else
     private RenderFragment Textos(ModelosDoProfissional m) => __builder =>
     {
         <div class="linha g-8">
-            <p class="t-12 suave cresce">No termo, {paciente}, {profissional} e {data} saem preenchidos. A frase da evolução entra no texto com um clique.</p>
+            <span class="cresce"></span>
             <Botao Tipo="principal" Icone="mais" OnClick="() => { _rTexto = null; _texto = new FormularioDoTexto(); }" data-acao="novo-texto">Novo texto</Botao>
         </div>
         @if (_texto is { } t)
@@ -267,8 +269,35 @@ else
                 </div>
                 <Campo Rotulo="Texto" Id="mt-texto" Erro="@_rTexto?.Erro("Texto")"
                        Dica="@(t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao) ? "O texto inteiro da evolução, com os campos a preencher (ex.: PA: ___ mmHg)." : null)">
-                    <textarea class="entrada atendimento-texto" id="mt-texto" rows="6" value="@t.Texto" @oninput="e => t.Texto = e.Value?.ToString()"></textarea>
+                    <textarea class="entrada atendimento-texto" id="mt-texto" rows="6" value="@t.Texto" @oninput="e => t.Texto = e.Value?.ToString()" data-campo-texto-modelo></textarea>
                 </Campo>
+                @if (ComDadosDaFicha(t.Tipo))
+                {
+                    @* Dono, 27/11/2026: nenhuma chave {xxx} à vista. O dado da ficha entra como etiqueta com nome humano, num clique; na
+                       emissão ela vira o dado do paciente. A gravação guarda a chave por dentro (TextoDoModelo.ParaGuardar). *@
+                    <div class="doc-campos" role="group" aria-labelledby="mt-etiquetas-r" data-etiquetas-do-modelo>
+                        <span class="doc-campos__rotulo" id="mt-etiquetas-r">Dados do paciente</span>
+                        <div class="doc-campos__lista">
+                            @foreach (var (chave, etiqueta) in TextoDoModelo.Etiquetas)
+                            {
+                                <button type="button" class="doc-campo" @onclick="() => InserirEtiquetaAsync(t, etiqueta)" data-etiqueta="@chave" aria-label="@($"Inserir {etiqueta}")">
+                                    <Icone Nome="mais" /><span class="doc-campo__rotulo">@etiqueta</span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(t.Texto))
+                    {
+                        <div class="pilha g-8" data-como-fica>
+                            <span class="doc-campos__rotulo">Como fica</span>
+                            <p class="modelo-como-fica">@foreach (var (texto, etiqueta) in Pedacos(t.Texto))
+                            {
+                                if (etiqueta is null) {@texto}
+                                else {<span class="modelo-etiqueta" data-etiqueta-no-texto>@etiqueta</span>}
+                            }</p>
+                        </div>
+                    }
+                }
                 @if (t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao))
                 {
                     <div class="linha g-16 linha--quebra compartilhar">
@@ -297,10 +326,10 @@ else
                         {
                             <li class="ficha-lista__item" data-texto="@x.Nome">
                                 <div class="ficha-lista__linha doc-v8__linha-modelo">
-                                    <Celula Sub="@Encurtar(x.Texto)">@x.Nome</Celula>
+                                    <Celula Sub="@Encurtar(TextoDoModelo.ParaEditar(x.Texto))">@x.Nome</Celula>
                                     <span class="cresce"></span>
                                     @if (x.Compartilhado) {<Selo Texto="Compartilhado" Tipo="info" />}
-                                    <Botao Tipo="texto" Compacto="true" OnClick="() => { _rTexto = null; _texto = new FormularioDoTexto { Id = x.Id, Tipo = x.Tipo.ToString(), Nome = x.Nome, Texto = x.Texto, Compartilhado = x.Compartilhado }; }" data-acao="editar-texto">Editar</Botao>
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => { _rTexto = null; _texto = new FormularioDoTexto { Id = x.Id, Tipo = x.Tipo.ToString(), Nome = x.Nome, Texto = TextoDoModelo.ParaEditar(x.Texto), Compartilhado = x.Compartilhado }; }" data-acao="editar-texto">Editar</Botao>
                                     <Botao Tipo="texto" Compacto="true" OnClick="() => ArquivarTextoAsync(x)" data-acao="arquivar-texto">Arquivar</Botao>
                                 </div>
                             </li>
@@ -311,13 +340,46 @@ else
         }
     };
 
+    /// <summary>Laudo, encaminhamento e termo levam dados do paciente; as frases e o modelo da evolução, não.</summary>
+    private static bool ComDadosDaFicha(string tipo) =>
+        tipo is nameof(TipoDeModeloDeTexto.Laudo) or nameof(TipoDeModeloDeTexto.Encaminhamento) or nameof(TipoDeModeloDeTexto.TermoDeConsentimento);
+
+    /// <summary>A etiqueta entra onde está o cursor (o mesmo inserir do ditado); sem o cursor, no fim do texto.</summary>
+    private async Task InserirEtiquetaAsync(FormularioDoTexto t, string etiqueta)
+    {
+        var texto = $"[{etiqueta}]";
+        try
+        {
+            if (await JS.InvokeAsync<bool>("cdmlDitado.inserir", "mt-texto", texto)) return;
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException) { }
+        t.Texto = string.IsNullOrEmpty(t.Texto) ? texto : $"{t.Texto.TrimEnd()} {texto}";
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex EtiquetaNoTexto = new(@"\[([^\[\]\r\n]{1,40})\]",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+
+    /// <summary>O texto em pedaços para o "Como fica": as etiquetas conhecidas viram pílula; o resto é texto.</summary>
+    private static IEnumerable<(string? Texto, string? Etiqueta)> Pedacos(string texto)
+    {
+        var i = 0;
+        foreach (System.Text.RegularExpressions.Match m in EtiquetaNoTexto.Matches(texto))
+        {
+            if (TextoDoModelo.Etiquetas.All(e => !string.Equals(e.Etiqueta, m.Groups[1].Value, StringComparison.CurrentCultureIgnoreCase))) continue;
+            if (m.Index > i) yield return (texto[i..m.Index], null);
+            yield return (null, m.Groups[1].Value);
+            i = m.Index + m.Length;
+        }
+        if (i < texto.Length) yield return (texto[i..], null);
+    }
+
     private static string Encurtar(string t) => t.Length <= 96 ? t : string.Concat(t.AsSpan(0, 95), "…");
 
     private async Task SalvarTextoAsync()
     {
         if (_texto is not { } t) return;
         var tipo = Enum.TryParse<TipoDeModeloDeTexto>(t.Tipo, out var x) ? x : TipoDeModeloDeTexto.Laudo;
-        _rTexto = await Servico.SalvarTextoAsync(t.Id, new ModeloDeTextoInformado(tipo, t.Nome, t.Texto, tipo == TipoDeModeloDeTexto.ModeloDaEvolucao && t.Compartilhado));
+        _rTexto = await Servico.SalvarTextoAsync(t.Id, new ModeloDeTextoInformado(tipo, t.Nome, TextoDoModelo.ParaGuardar(t.Texto), tipo == TipoDeModeloDeTexto.ModeloDaEvolucao && t.Compartilhado));
         if (!_rTexto.Ok) { if (_rTexto.Erros.Count == 0) Notificacoes.Erro(_rTexto.Mensagem); return; }
         Notificacoes.Sucesso(_rTexto.Mensagem);
         _texto = null;

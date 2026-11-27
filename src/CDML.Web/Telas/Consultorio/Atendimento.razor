@@ -378,7 +378,7 @@ else
             <ProcedimentosDoAtendimento Atendimento="a" />
             <RetornoDoAtendimento Atendimento="a" DiasSugeridos="_retornoDoKit" />
             @* v8: laudo, encaminhamento, termo de consentimento e receita de controle especial. *@
-            <DocumentosDoAtendimento AtendimentoId="a.Id" PacienteId="a.PacienteId" Paciente="@a.Paciente" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
+            <DocumentosDoAtendimento AtendimentoId="a.Id" PacienteId="a.PacienteId" Paciente="@a.Paciente" Profissional="@a.Profissional" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
 
             <section class="cartao pilha g-16" aria-labelledby="at-anexos" data-anexos>
                 <h2 id="at-anexos" class="cartao__titulo">Arquivos deste atendimento</h2>

@@ -1,6 +1,9 @@
 @using CDML.Aplicacao.Consultorio
 @using CDML.Dominio.Consultorio
 @inject IDocumentosNaTela Servico
+@inject IDocumentosProfissionais Profissionais
+@inject ILogger<DocumentosDoAtendimento> Log
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @* Os documentos v8 do atendimento: laudo, encaminhamento, termo de consentimento e receita de controle especial. Um tipo por
@@ -46,7 +49,7 @@
                     <span class="atendimento-modelos" role="group" aria-label="Modelos">
                         @foreach (var m in modelos)
                         {
-                            <button type="button" class="filtro" aria-pressed="@(_modeloId == m.Id ? "true" : "false")" @onclick="() => UsarModelo(m)" data-modelo-texto="@m.Nome">@m.Nome</button>
+                            <button type="button" class="filtro" aria-pressed="@(_modeloId == m.Id ? "true" : "false")" @onclick="() => UsarModeloAsync(m)" data-modelo-texto="@m.Nome">@m.Nome</button>
                         }
                     </span>
                 }
@@ -69,7 +72,7 @@
                             <CampoTexto Rotulo="Título" Id="doc-titulo" @bind-Valor="_titulo" Opcional="true" Exemplo="@DocumentoClinico.TituloPadrao(t)" Erro="@_r?.Erro("Titulo")" />
                         }
                         <Campo Rotulo="@(t == TipoDeDocumentoClinico.Encaminhamento ? "Motivo" : "Texto")" Id="doc-texto" Erro="@_r?.Erro("Texto")"
-                               Dica="@(t == TipoDeDocumentoClinico.TermoDeConsentimento || (_texto?.Contains('{') ?? false) ? "{paciente}, {profissional} e {data} saem preenchidos." : null)">
+                               Dica="@(_faltando.Count > 0 ? $"Falta na ficha: {string.Join(", ", _faltando)}. O texto sai sem esse dado." : null)">
                             <textarea class="entrada atendimento-texto" id="doc-texto" rows="6" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-doc></textarea>
                         </Campo>
                         @if (t != TipoDeDocumentoClinico.TermoDeConsentimento)
@@ -105,6 +108,11 @@
     [Parameter] public Guid? PacienteId { get; set; }
 
     private bool _fluxo;
+
+    /// <summary>Quem atende: o {profissional} do modelo.</summary>
+    [Parameter] public string? Profissional { get; set; }
+
+    private IReadOnlyList<string> _faltando = [];
 
     /// <summary>Depois de emitir: quem usa recarrega os extras (a lista mostra o documento novo).</summary>
     [Parameter] public EventCallback AoEmitir { get; set; }
@@ -146,10 +154,21 @@
         _r = null;
     }
 
-    private void UsarModelo(ModeloDeTextoNaTela m)
+    /// <summary>
+    /// O modelo chega escrito com os dados do paciente (dono, 27/11/2026: nenhuma chave em tela): a ficha deste atendimento preenche,
+    /// e o que ela não tem sai do texto e vira a dica embaixo do campo.
+    /// </summary>
+    private async Task UsarModeloAsync(ModeloDeTextoNaTela m)
     {
         _modeloId = m.Id;
-        _texto = m.Texto;
+        IReadOnlyDictionary<string, string?> valores = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase) { ["nome"] = Paciente, ["profissional"] = Profissional };
+        if (PacienteId is { } paciente)
+        {
+            try { if (await Profissionais.FichaAsync(paciente, AtendimentoId) is { } ficha) valores = ficha.Valores(Profissional, Relogio.Hoje); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Documento do atendimento: ficha não lida para o modelo"); }
+        }
+        var p = TextoDoModelo.ParaOPaciente(m.Texto, valores);
+        (_texto, _faltando) = (p.Texto, p.Faltando);
         if (_tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
         {
             _titulo = ModeloDeTexto.TituloDoTermo(m.Nome);
