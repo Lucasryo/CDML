@@ -155,7 +155,9 @@ public static class RegistroDasTelas
         servicos.AddScoped<IPainelFinanceiro, PainelDaPrevia>();
         servicos.AddScoped<IPainelVivo, PainelVivoDaPrevia>();
         servicos.AddScoped<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularDaPrevia>();
-        servicos.AddScoped<IContasAReceber, ContasAReceberDaPrevia>();
+        // v84: a lista nova de Contas a receber é do motor; Recibo, Estornar e Cancelar dela vão ao motor sobre os dados da prévia.
+        servicos.AddScoped<ContasAReceberDaPrevia>();
+        servicos.AddScoped<IContasAReceber>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ContasAReceber(sp, sp.GetRequiredService<ContasAReceberDaPrevia>()));
         servicos.AddScoped<IContasAPagar, ContasAPagarDaPrevia>();
         // Rodada v84: as contas simples e as notas usam o motor de verdade sobre os dados da prévia (semente em BalcaoDaPrevia).
         servicos.AddScoped<IContasSimplesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ContasSimples(sp));

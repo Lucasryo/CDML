@@ -65,7 +65,7 @@
     {
         if (Passo > PassoMinimo) _etapa = Etapas[Passo - 2];
     }
-    private bool _aberto, _gravando, _confirmouOutroPaciente, _portal;
+    private bool _aberto, _gravando, _confirmouOutroPaciente, _portal, _guardado;
     private int? _enviando;              // % do envio do zip (null: ainda não começou)
     private string? _nomeDoArquivo, _falhaDoEnvio, _descricao;
     private Guid? _importacaoId;
@@ -122,6 +122,7 @@
         (_etapa, _confirmouOutroPaciente, _portal, _enviando, _nomeDoArquivo, _falhaDoEnvio, _descricao, _importacaoId, _imp, _porFolha, _r) =
             ("arquivo", false, false, null, null, null, null, null, null, 4, null);
         _marcadas.Clear();
+        _guardado = false;
     }
 
     // ── 1. Arquivo: o envio por HTTP e o processamento ────────────────────────────────────────────────────────────────
@@ -373,6 +374,9 @@
         }
     };
 
+    /// <summary>Guardado, a folha abre em seguida: nada mais a desenhar aqui (as miniaturas da importação já não existem no servidor).</summary>
+    protected override bool ShouldRender() => !_guardado;
+
     private string UrlDaMiniatura(string imagemId) => $"consultorio/dicom/{_importacaoId}/miniatura/{Uri.EscapeDataString(imagemId)}.png";
 
     private void Alternar(string id)
@@ -424,7 +428,7 @@
         _r = null;
         if (_etapa == "paciente") { await ConfirmarPacienteAsync(); return; }
         if (_etapa != "folha") { _etapa = Etapas[Passo]; return; }
-        if (_importacaoId is not { } id || _gravando) return;
+        if (_importacaoId is not { } id || _gravando || _guardado) return;
         _gravando = true;
         try
         {
@@ -438,7 +442,9 @@
                 return;
             }
             Notificacoes.Sucesso(guardado.EnviadoAoPortal ? "Exame guardado e enviado ao portal do paciente" : "Exame guardado na ficha");
-            _importacaoId = null; // guardado: fechar não cancela mais nada
+            // Guardado: fechar não cancela mais nada, e a janela não se redesenha até a folha abrir (o servidor já apagou a pasta da
+            // importação; redesenhar pedia as miniaturas de novo e dava 404, achado do robô em 390, v84).
+            _guardado = true;
             Nav.NavigateTo($"consultorio/dicom/exame/{guardado.ExameId}/folha");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -455,7 +461,7 @@
         _consulta?.Cancel();
         try { await JS.InvokeVoidAsync("cdml.dicom.cancelar", IdDoArquivo); }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
-        if (_importacaoId is { } id)
+        if (_importacaoId is { } id && !_guardado)
         {
             try { await Dicom.CancelarAsync(id); }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "DICOM: cancelar a importação {Id} falhou", id); }
@@ -468,7 +474,7 @@
     {
         _consulta?.Cancel();
         _consulta?.Dispose();
-        if (_importacaoId is { } id)
+        if (_importacaoId is { } id && !_guardado)
         {
             try { await Dicom.CancelarAsync(id); }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "DICOM: cancelar ao sair"); }

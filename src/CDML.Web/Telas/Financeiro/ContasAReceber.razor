@@ -199,7 +199,9 @@ else
 
     private async Task AbrirReciboAsync(ContaNaLista c)
     {
-        _recibo = await Servico.ReciboAsync(c.TituloId);
+        // O recibo é da PARCELA (IContasAReceber.ReciboAsync: o Id da linha é o da parcela; o motor procura o recebimento dela).
+        // Com o Id do título, o recibo nunca abria (v84, achado da Qualidade; ContasSimplesTelaTests.O_recibo_pede_a_parcela_da_linha).
+        _recibo = await Servico.ReciboAsync(c.ParcelaId);
         if (_recibo is null) Notificacoes.Erro("O recibo não pôde ser montado. O título pode ter sido estornado.");
     }
 

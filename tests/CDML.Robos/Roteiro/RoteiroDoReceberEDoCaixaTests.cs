@@ -8,32 +8,40 @@ namespace CDML.Robos.Roteiro;
 /// <summary>O dinheiro que entra e sai: o recebimento em parte de um título e as Entradas e saídas do dia (caixa simples, 26/11/2026).</summary>
 public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
+    /// <summary>
+    /// Contas a receber simples (rodada v84: o recebimento em parte saiu desta tela; "Receber" na linha recebe o saldo, com a forma e a
+    /// conta sugeridas): clique DUPLO em Receber recebe uma vez só, a conta passa para Recebidas (contagem + 1) e Desfazer a devolve.
+    /// </summary>
     [FatoDoRoteiro]
-    public Task Recebimento_em_parte_deixa_o_titulo_recebido_em_parte() => RodarAsync("Roteiro · recebimento em parte", async s =>
+    public Task Receber_em_1_clique_recebe_uma_vez_e_desfazer_devolve() => RodarAsync("Roteiro · receber em 1 clique", async s =>
     {
         var p = s.Pagina;
-        await s.IrParaAsync("/receber");
-        var emParte = await Ajuda.NumeroDoBotaoAsync(p, "Recebidos em parte");
-        s.Passo("o primeiro título particular ainda sem recebimento: Receber");
-        var linha = p.Locator("tbody tr").Filter(new() { HasText = "Particular" }).Filter(new() { HasNotText = "já recebido" }).First;
-        var devedor = (await linha.Locator("td").First.InnerTextAsync()).Split('\n').Select(l => l.Trim()).First(l => l.Length > 2);
-        await linha.GetByRole(AriaRole.Button, new() { Name = "Receber" }).ClickAsync();
-
-        s.Passo($"{devedor}: R$ 100,00 em dinheiro, na primeira conta");
-        await p.Locator("#r-valor").FillAsync("100,00");
-        await p.Locator("#r-valor").PressAsync("Tab");
-        await Ajuda.EscolherNoChipAsync(p, "r-forma", "Dinheiro");
-        await Ajuda.EscolherNoChipAsync(p, "r-conta");
-        s.Passo("clique DUPLO em Registrar R$ 100,00");
-        await p.GetByRole(AriaRole.Button, new() { Name = "Registrar R$ 100,00" }).DblClickAsync();
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
+        await Menu.IrAsync(s, "Financeiro", "Contas a receber");
+        var vencidas = p.Locator("#aba-Vencidas");
+        await Ajuda.AbaAsync(vencidas);
         await s.EsperarAsync();
-        await s.ConferirAsync("depois de receber em parte");
+        var antes = await ContagemAsync(vencidas);
+        var recebidasAntes = await ContagemAsync(p.Locator("#aba-Pagas"));
+        var linha = p.Locator("main tbody tr[data-conta]").Filter(new() { Has = p.Locator("[data-acao=pagar-1-clique]") }).First;
+        var quem = await linha.GetAttributeAsync("data-conta") ?? string.Empty;
 
-        s.Passo("o título passa a Recebido em parte, com R$ 100,00 já recebido (uma vez)");
-        // A lista recarrega depois do ✓ de "Recebimento registrado": a conferência espera, em vez de ler na hora.
-        await Expect(p.GetByRole(AriaRole.Button, new() { NameRegex = new(@"^Recebidos em parte\s*\d") }).First).ToContainTextAsync((emParte + 1).ToString(Ajuda.PtBr));
-        await Expect(p.Locator("tbody tr").Filter(new() { HasText = devedor }).First).ToContainTextAsync("já recebido R$ 100,00");
+        s.Passo($"{quem}: clique DUPLO em Receber");
+        await linha.Locator("[data-acao=pagar-1-clique]").DblClickAsync();
+        await Expect(p.Locator("[data-pago-agora]")).ToBeVisibleAsync();
+        await Expect(p.Locator("[data-pago-agora]")).ToContainTextAsync(quem);
+        await Expect(vencidas.Locator("span.num.suave").First).ToHaveTextAsync(new System.Text.RegularExpressions.Regex($@"^\s*{antes - 1}\s*$"));
+        (await ContagemAsync(p.Locator("#aba-Pagas"))).Should().Be(recebidasAntes + 1, "um recebimento só, mesmo com clique duplo");
+        await s.ConferirAsync("recebido em 1 clique");
+
+        s.Passo("Desfazer: a conta volta para Vencidas");
+        await p.Locator("[data-pago-agora] [data-acao=desfazer-pagamento]").ClickAsync();
+        await Expect(vencidas.Locator("span.num.suave").First).ToHaveTextAsync(new System.Text.RegularExpressions.Regex($@"^\s*{antes}\s*$"));
+        (await ContagemAsync(p.Locator("#aba-Pagas"))).Should().Be(recebidasAntes);
     });
+
+    private static async Task<int> ContagemAsync(ILocator aba) =>
+        int.Parse(System.Text.RegularExpressions.Regex.Match(await aba.Locator("span.num.suave").First.InnerTextAsync(), @"\d+").Value, Ajuda.PtBr);
 
     /// <summary>
     /// Caixa simples (dono, 26/11/2026: "apenas entrada e saída, sem isso de caixa"): a tela "Entradas e saídas" não tem abrir, fechar
