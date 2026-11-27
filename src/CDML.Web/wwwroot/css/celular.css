@@ -62,7 +62,7 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   /* Folha A4 na tela (dono, 19/11: "documento A4 como folha A4 escalada"): a folha continua com 210 mm e a mesma quebra
      de linha do papel; ela inteira encolhe (zoom) para caber na largura. A impressão não muda (impressao-a4.css). */
   .folha-a4, .doc-a4 { max-width: 100%; }
-  .declaracao, .demonstrativo { width: var(--folha-a4-largura); max-width: none; zoom: var(--zoom-folha-tablet); }
+  .declaracao, .demonstrativo, .recibo-ir { width: var(--folha-a4-largura); max-width: none; zoom: var(--zoom-folha-tablet); }
 }
 
 @media (max-width: 767px) {
@@ -117,13 +117,13 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 
 @media (max-width: 1279px) {
   /* Com a sidebar aberta, 1024 deixa 720 de conteúdo: a folha também encolhe um pouco ali. */
-  .declaracao, .demonstrativo { zoom: var(--zoom-folha-tablet); }
+  .declaracao, .demonstrativo, .recibo-ir { zoom: var(--zoom-folha-tablet); }
 }
 @media (max-width: 767px) {
-  .declaracao, .demonstrativo { zoom: var(--zoom-folha-celular-largo); }
+  .declaracao, .demonstrativo, .recibo-ir { zoom: var(--zoom-folha-celular-largo); }
 }
 @media (max-width: 599px) {
-  .declaracao, .demonstrativo { zoom: var(--zoom-folha-celular); }
+  .declaracao, .demonstrativo, .recibo-ir { zoom: var(--zoom-folha-celular); }
   .grade--4, .grade--3 { grid-template-columns: minmax(0, 1fr); }
   .grade--4 > .indicador:nth-child(n+2), .grade--3 > .indicador:nth-child(n+2) { border-top: var(--traco-1) solid var(--cor-borda); }
 }

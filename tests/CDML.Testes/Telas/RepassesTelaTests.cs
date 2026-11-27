@@ -335,9 +335,11 @@ public class RepassesTelaTests : ContextoDasTelas
             b.Children[1].ClassList.Should().Contain("celula__sub");
             b.Children[1].TextContent.Should().BeOneOf("recebido", "faturado");
         });
-        t.Find("[data-flutuante=demonstrativo]").ClassList.Should().Contain("modal--documento");
+        // Nunca pop-out sobre pop-out: a folha abre NO LUGAR do repasse do profissional, no mesmo pop-out.
+        t.FindAll(".sobreposto").Should().ContainSingle("o demonstrativo abre no lugar do repasse, não num 2º pop-out");
+        t.Find("[data-flutuante=repasse-do-profissional] [data-no-lugar=demonstrativo]").Should().NotBeNull();
 
-        NaFila(t, () => t.Find("[data-flutuante=demonstrativo] .flutua__pe button:not([data-mais-acoes])").Click());
+        NaFila(t, () => t.Find("[data-no-lugar=demonstrativo] [data-acao=voltar-no-lugar]").Click());
         Esperar(t, () => t.FindAll("[data-demonstrativo]").Count == 0);
         t.FindAll("[data-flutuante=repasse-do-profissional]").Should().ContainSingle("Voltar volta ao detalhe do profissional");
     }

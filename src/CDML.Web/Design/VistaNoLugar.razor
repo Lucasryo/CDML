@@ -1,0 +1,37 @@
+@* Vista no lugar (regra do dono: nunca pop-out dentro de pop-out; abre no lugar, com "Voltar"). Dentro de um pop-out já aberto (a
+   ficha do paciente, um detalhe), a ação que pediria um segundo pop-out troca o CONTEÚDO dele: no alto, "Voltar" e o título; no
+   meio, o que a ação pede; no pé, as ações dela (o mesmo detalhe__pe do pop-out). O foco vai ao título quando a vista abre; o
+   "Voltar" devolve o conteúdo anterior. Esc continua fechando o pop-out inteiro, como sempre. *@
+<section class="no-lugar" aria-labelledby="@($"{Id}-t")" data-no-lugar="@Id">
+    <header class="no-lugar__cab">
+        <Botao Tipo="texto" Compacto="true" Icone="esquerda" OnClick="OnVoltar" data-acao="voltar-no-lugar">@RotuloDoVoltar</Botao>
+        <div class="no-lugar__titulos">
+            <h3 class="t-20" id="@($"{Id}-t")" tabindex="-1" @ref="_titulo">@Titulo</h3>
+            @if (Subtitulo is not null) {<p class="t-12 suave">@Subtitulo</p>}
+        </div>
+    </header>
+    <div class="no-lugar__corpo">@ChildContent</div>
+    @if (Rodape is not null) {<div class="detalhe__pe no-lugar__pe">@Rodape</div>}
+</section>
+
+@code {
+    /// <summary>Identifica a vista (data-no-lugar e o id do título).</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
+    [Parameter] public string? Subtitulo { get; set; }
+
+    /// <summary>"Voltar à ficha", "Voltar ao detalhe": para onde o botão leva.</summary>
+    [Parameter] public string RotuloDoVoltar { get; set; } = "Voltar";
+    [Parameter] public EventCallback OnVoltar { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Rodape { get; set; }
+
+    private ElementReference _titulo;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { await _titulo.FocusAsync(); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException) { /* sem foco, a vista funciona igual */ }
+    }
+}

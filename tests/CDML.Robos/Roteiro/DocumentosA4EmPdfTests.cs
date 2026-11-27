@@ -75,7 +75,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             await PacienteAsync(s);
             await p.Locator(".sobreposto [data-acao=acesso-portal]").First.EvaluateAsync("e => e.click()");
             await s.EsperarAsync();
-            var gerar = p.Locator("[data-flutuante=portal] [data-acao=gerar-portal]");
+            var gerar = p.Locator("[data-no-lugar=portal] [data-acao=gerar-portal], [data-flutuante=portal] [data-acao=gerar-portal]");
             if (await p.Locator("a[href$='acesso-ao-portal']").CountAsync() == 0 && await gerar.CountAsync() > 0) await Ajuda.GerarAcessoAoPortalAsync(p);
             await s.EsperarAsync();
             await AbrirAsync(s, p.Locator("a[href$='acesso-ao-portal']").First, "folha-de-acesso-ao-portal");

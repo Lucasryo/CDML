@@ -135,6 +135,13 @@ else
            Titulo="@(_detalhe.Dado?.Nome ?? "Repasse")" Subtitulo="@(_detalhe.Dado is { } dd ? $"{dd.Especialidade} · {_periodo.Rotulo}" : null)">
     <Miniatura>@Iniciais(_detalhe.Dado?.Nome ?? "?")</Miniatura>
     <ChildContent>
+        @if (VistaNoLugarDe_ajuste() is { } vistaNoLugar)
+        {
+            @vistaNoLugar
+        }
+        else
+        {
+
         <section class="pilha g-24" aria-label="Repasse do profissional escolhido" data-detalhe>
             @switch (_detalhe.Estado)
             {
@@ -263,8 +270,13 @@ else
                     break;
             }
         </section>
+    
+        }
     </ChildContent>
     <Rodape>
+        @if (!((_demonstrativo) || (_ajustando)))
+        {
+
         <Botao OnClick="FecharDetalhe">Voltar</Botao>
         @if (_detalhe.Dado is { } dem && dem.ProfissionalId == _escolhido && (dem.Total != 0 || dem.Guias.Count + dem.Producao.Count + dem.Origens.Count > 0))
         {
@@ -275,24 +287,20 @@ else
             @if (PodeFechar) {<Botao Icone="mais" OnClick="AbrirAjuste" data-acao="incluir-ajuste">Ajuste</Botao>}
             <Botao Tipo="principal" Icone="check" OnClick="FecharAsync" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="fechar-repasse">Fechar e gerar conta a pagar</Botao>
         }
+    
+        }
     </Rodape>
 </Flutuante>
 
-<DemonstrativoDoRepasse Repasse="@(_demonstrativo ? _detalhe.Dado : null)" Competencia="@_periodo.Rotulo" Agora="Relogio.Agora" OnFechar="() => _demonstrativo = false" />
+<DemonstrativoDoRepasse Repasse="@(_demonstrativo && _escolhido is null ? _detalhe.Dado : null)" Competencia="@_periodo.Rotulo" Agora="Relogio.Agora" OnFechar="() => _demonstrativo = false" />
 
-<Flutuante Aberto="_ajustando" OnFechar="() => _ajustando = false" Id="ajuste" Tipo="modal modal--dialogo" Titulo="Ajuste no repasse" Subtitulo="@_detalhe.Dado?.Nome">
-    <ChildContent>
-        <CampoDinheiro Rotulo="Valor (negativo para abater)" Id="aj-valor" @bind-Valor="_ajusteValor" Erro="@_rAjuste?.Erro("Valor")" data-foco />
-        <CampoTexto Rotulo="Motivo" Id="aj-motivo" @bind-Valor="_ajusteMotivo" Erro="@_rAjuste?.Erro("Motivo")" Exemplo="Plantão de sábado combinado" Maximo="300" />
-    </ChildContent>
+<Flutuante Aberto="@((_ajustando) && !(_escolhido is not null))" OnFechar="() => _ajustando = false" Id="ajuste" Tipo="modal modal--dialogo" Titulo="Ajuste no repasse" Subtitulo="@_detalhe.Dado?.Nome">
+    <ChildContent>@NoLugar_ajuste_Corpo</ChildContent>
     <Rodape><Botao OnClick="() => _ajustando = false">Cancelar</Botao><Botao Tipo="principal" OnClick="IncluirAjusteAsync" RotuloAoGravar="Salvando…" data-acao="salvar-ajuste">Incluir ajuste</Botao></Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_cancelandoAjuste is not null" OnFechar="() => _cancelandoAjuste = null" Id="cancelar-ajuste" Tipo="modal modal--dialogo" Titulo="Cancelar o ajuste">
-    <ChildContent>
-        <p>O ajuste sai do repasse e fica na trilha, com o motivo e o seu nome.</p>
-        <CampoTexto Rotulo="Motivo" Id="caj-motivo" @bind-Valor="_motivoDoCancelamento" Erro="@_rCancelarAjuste?.Erro("Motivo")" Maximo="300" data-foco />
-    </ChildContent>
+<Flutuante Aberto="@(_cancelandoAjuste is not null)" OnFechar="() => _cancelandoAjuste = null" Id="cancelar-ajuste" Tipo="modal modal--dialogo" Titulo="Cancelar o ajuste">
+    <ChildContent>@NoLugar_cancelar_ajuste_Corpo</ChildContent>
     <Rodape><Botao OnClick="() => _cancelandoAjuste = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAjusteAsync" data-acao="confirmar-cancelar-ajuste">Cancelar o ajuste</Botao></Rodape>
 </Flutuante>
 
@@ -352,15 +360,8 @@ else
     <Rodape><Botao OnClick="() => _encerrando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="EncerrarAsync" data-acao="confirmar-encerrar">Encerrar a regra</Botao></Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@($"Estornar o fechamento de {NomeDoMes}")">
-    <ChildContent>
-        @if (_estornando is not null)
-        {
-            <p>A conta a pagar gerada é cancelada junto, e as guias voltam a poder entrar em um fechamento novo. O fechamento estornado continua à vista, com o motivo.</p>
-            @if (_rEstornar is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-estorno>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
-            <CampoTexto Rotulo="Motivo" Id="es-motivo" @bind-Valor="_motivoDoEstorno" Maximo="500" Erro="@_rEstornar?.Erro("Motivo")" Exemplo="Regra cadastrada com o percentual errado" data-foco />
-        }
-    </ChildContent>
+<Flutuante Aberto="@(_estornando is not null)" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@($"Estornar o fechamento de {NomeDoMes}")">
+    <ChildContent>@NoLugar_estornar_Corpo</ChildContent>
     <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="EstornarAsync" data-acao="confirmar-estorno">Estornar o fechamento</Botao></Rodape>
 </Flutuante>
 
@@ -631,5 +632,63 @@ else
         public string? Origem { get; set; } = nameof(OrigemDaRegra.Todas);
         public string? TipoDoAtendimento { get; set; }
         public string? Calculo { get; set; } = nameof(CalculoDoParticular.Liquido);
+    }
+
+    // ───────────── Nunca pop-out sobre pop-out (regra do dono): de dentro do pop-out aberto, o passo abre NO LUGAR ─────────────
+    private RenderFragment NoLugar_ajuste_Corpo => __builder =>
+    {
+
+        <CampoDinheiro Rotulo="Valor (negativo para abater)" Id="aj-valor" @bind-Valor="_ajusteValor" Erro="@_rAjuste?.Erro("Valor")" data-foco />
+        <CampoTexto Rotulo="Motivo" Id="aj-motivo" @bind-Valor="_ajusteMotivo" Erro="@_rAjuste?.Erro("Motivo")" Exemplo="Plantão de sábado combinado" Maximo="300" />
+        };
+
+    private RenderFragment NoLugar_ajuste_Pe => __builder =>
+    {
+<Botao Tipo="principal" OnClick="IncluirAjusteAsync" RotuloAoGravar="Salvando…" data-acao="salvar-ajuste">Incluir ajuste</Botao>    };
+
+    private RenderFragment NoLugar_cancelar_ajuste_Corpo => __builder =>
+    {
+
+        <p>O ajuste sai do repasse e fica na trilha, com o motivo e o seu nome.</p>
+        <CampoTexto Rotulo="Motivo" Id="caj-motivo" @bind-Valor="_motivoDoCancelamento" Erro="@_rCancelarAjuste?.Erro("Motivo")" Maximo="300" data-foco />
+        };
+
+    private RenderFragment NoLugar_cancelar_ajuste_Pe => __builder =>
+    {
+<Botao Tipo="perigo" OnClick="CancelarAjusteAsync" data-acao="confirmar-cancelar-ajuste">Cancelar o ajuste</Botao>    };
+
+    private RenderFragment NoLugar_estornar_Corpo => __builder =>
+    {
+
+        @if (_estornando is not null)
+        {
+            <p>A conta a pagar gerada é cancelada junto, e as guias voltam a poder entrar em um fechamento novo. O fechamento estornado continua à vista, com o motivo.</p>
+            @if (_rEstornar is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-estorno>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
+            <CampoTexto Rotulo="Motivo" Id="es-motivo" @bind-Valor="_motivoDoEstorno" Maximo="500" Erro="@_rEstornar?.Erro("Motivo")" Exemplo="Regra cadastrada com o percentual errado" data-foco />
+        }
+        };
+
+    private RenderFragment NoLugar_estornar_Pe => __builder =>
+    {
+<Botao Tipo="perigo" OnClick="EstornarAsync" data-acao="confirmar-estorno">Estornar o fechamento</Botao>    };
+
+    /// <summary>A vista no lugar do pop-out aberto, com "Voltar"; nula, o conteúdo de sempre. Com ele fechado, o passo segue no seu
+    /// pop-out (o único na tela).</summary>
+    private RenderFragment? VistaNoLugarDe_ajuste()
+    {
+        if (_demonstrativo && _detalhe.Dado is not null)
+            return __builder =>
+            {
+                <DemonstrativoDoRepasse Repasse="_detalhe.Dado" Competencia="@_periodo.Rotulo" Agora="Relogio.Agora" OnFechar="() => _demonstrativo = false" NoLugar="true" />
+            };
+        if (_ajustando)
+            return __builder =>
+            {
+                <VistaNoLugar Id="ajuste" Titulo="Ajuste no repasse" Subtitulo="@_detalhe.Dado?.Nome" RotuloDoVoltar="Voltar" OnVoltar="() => _ajustando = false">
+                    <ChildContent>@NoLugar_ajuste_Corpo</ChildContent>
+                    <Rodape>@NoLugar_ajuste_Pe</Rodape>
+                </VistaNoLugar>
+            };
+        return null;
     }
 }

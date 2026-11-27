@@ -77,7 +77,7 @@
 }
 else
 {
-    <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Receber" OnNovaConta="() => _nova = true">
+    <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Receber" OnNovaConta="() => _nova = true" NoLugar="@((_lista?.DetalheAberto == true) ? VistaNoLugarDe_acao_na_conta() : null)">
         <AcoesDaLinha Context="c">
             @if (c.PagaEm is null && c.DiasParaVencer < 0)
             {<Botao Tipo="texto" Compacto="true" OnClick="() => CobrarAsync(c)" data-acao="cobrar">Cobrar</Botao>}
@@ -104,17 +104,13 @@ else
 <NovaContaSimples Aberto="_nova" Natureza="NaturezaDoTitulo.Receber" OnFechar="() => _nova = false" AoLancar="_ => RelerAsync()" />
 <ImportarNotas Aberto="_importar" OnFechar="() => _importar = false" AoImportar="RelerAsync" />
 <ExportarNotas Aberto="_exportar" Padrao="NotasParaExportar.AReceber" OnFechar="() => _exportar = false" />
-<ReciboModal Recibo="_recibo" OnFechar="() => _recibo = null" />
+<ReciboModal Recibo="@(_lista?.DetalheAberto == true ? null : _recibo)" OnFechar="() => _recibo = null" />
 
 @* ---------- Estornar o recebimento ou cancelar a conta: sem volta, com motivo ---------- *@
-<Flutuante Aberto="_semVolta is not null" OnFechar="() => _semVolta = null" Id="acao-na-conta" Tipo="modal modal--dialogo"
+<Flutuante Aberto="@(_semVolta is not null)" OnFechar="() => _semVolta = null" Id="acao-na-conta" Tipo="modal modal--dialogo"
            Titulo="@(_estornando ? "Estornar o recebimento?" : "Cancelar a conta?")"
            Subtitulo="@(_semVolta is null ? null : _estornando ? $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)} volta: a conta reabre e o estorno fica na trilha." : $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)}: sai do em aberto e continua na trilha, com o motivo.")">
-    <ChildContent>
-        @if (_rSemVolta is { Ok: false, Erros.Count: 0 } ra) {<Aviso Tipo="erro" data-recusa>@ra.Mensagem</Aviso>}
-        <CampoTexto Rotulo="Motivo" Id="cr-motivo-acao" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rSemVolta?.Erro("Motivo")"
-                    Dica="@(_estornando ? "Por exemplo: pago em duplicidade, devolvido ao paciente." : "Por exemplo: lançada por engano, consulta cancelada.")" data-foco />
-    </ChildContent>
+    <ChildContent>@NoLugar_acao_na_conta_Corpo</ChildContent>
     <Rodape><Botao OnClick="() => _semVolta = null">Voltar</Botao>
         <Botao Tipo="perigo" OnClick="ConfirmarSemVoltaAsync" RotuloAoGravar="@(_estornando ? "Estornando…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_estornando ? "Estornar" : "Cancelar a conta")</Botao></Rodape>
 </Flutuante>
@@ -230,5 +226,31 @@ else
         Notificacoes.Sucesso(_rSemVolta.Mensagem);
         _semVolta = null;
         await RelerAsync();
+    }
+
+    // ───────────── Nunca pop-out sobre pop-out (regra do dono): de dentro do pop-out aberto, o passo abre NO LUGAR ─────────────
+    private RenderFragment NoLugar_acao_na_conta_Corpo => __builder =>
+    {
+
+        @if (_rSemVolta is { Ok: false, Erros.Count: 0 } ra) {<Aviso Tipo="erro" data-recusa>@ra.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="cr-motivo-acao" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rSemVolta?.Erro("Motivo")"
+                    Dica="@(_estornando ? "Por exemplo: pago em duplicidade, devolvido ao paciente." : "Por exemplo: lançada por engano, consulta cancelada.")" data-foco />
+        };
+
+    private RenderFragment NoLugar_acao_na_conta_Pe => __builder =>
+    {
+
+        <Botao Tipo="perigo" OnClick="ConfirmarSemVoltaAsync" RotuloAoGravar="@(_estornando ? "Estornando…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_estornando ? "Estornar" : "Cancelar a conta")</Botao>    };
+
+    /// <summary>A vista no lugar do pop-out aberto, com "Voltar"; nula, o conteúdo de sempre. Com ele fechado, o passo segue no seu
+    /// pop-out (o único na tela).</summary>
+    private RenderFragment? VistaNoLugarDe_acao_na_conta()
+    {
+        if (_recibo is not null)
+            return __builder =>
+            {
+                <ReciboModal Recibo="_recibo" OnFechar="() => _recibo = null" NoLugar="true" />
+            };
+        return null;
     }
 }

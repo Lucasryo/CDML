@@ -1,8 +1,39 @@
 @inject IJSRuntime JS
 @inject Notificacoes Notificacoes
 @* O recibo do título, com o PIX copia e cola e o QR quando há saldo a cobrar. Imprime pela janela do navegador. *@
+@if (NoLugar)
+{
+    @* Dentro de um pop-out (o detalhe da conta): o recibo abre NO LUGAR do detalhe, com "Voltar"; a impressão pega a folha igual. *@
+    @if (Recibo is { } rn)
+    {
+        <VistaNoLugar Id="recibo" Titulo="@($"Recibo nº {rn.Numero}")" RotuloDoVoltar="Voltar à conta" OnVoltar="OnFechar">
+            <ChildContent>@CorpoDoRecibo</ChildContent>
+            <Rodape><Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir-recibo">Imprimir</Botao></Rodape>
+        </VistaNoLugar>
+    }
+}
+else
+{
 <Flutuante Aberto="Recibo is not null" OnFechar="OnFechar" Id="recibo" Tipo="modal" Titulo="@(Recibo is null ? "Recibo" : $"Recibo nº {Recibo.Numero}")">
     <ChildContent>
+        @CorpoDoRecibo
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnFechar">Fechar</Botao>
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync">Imprimir</Botao>
+    </Rodape>
+</Flutuante>
+}
+
+@code {
+    [Parameter] public ReciboDoTitulo? Recibo { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>Dentro de um pop-out: o recibo abre no lugar (VistaNoLugar), nunca como outro pop-out por cima.</summary>
+    [Parameter] public bool NoLugar { get; set; }
+
+    private RenderFragment CorpoDoRecibo => __builder =>
+    {
         @if (Recibo is { } r)
         {
             @* O recibo formal do particular: número no ano, CPF completo de quem pagou e do beneficiário, valor por extenso e código
@@ -41,16 +72,7 @@
                 <Aviso Tipo="info">@r.MotivoSemPix</Aviso>
             }
         }
-    </ChildContent>
-    <Rodape>
-        <Botao OnClick="OnFechar">Fechar</Botao>
-        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync">Imprimir</Botao>
-    </Rodape>
-</Flutuante>
-
-@code {
-    [Parameter] public ReciboDoTitulo? Recibo { get; set; }
-    [Parameter] public EventCallback OnFechar { get; set; }
+    };
 
     private async Task CopiarAsync()
     {

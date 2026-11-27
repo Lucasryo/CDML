@@ -109,6 +109,16 @@
            Subtitulo="@SubtituloDoFormulario()">
     <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
+        @if (_grade is not null)
+        {
+            @* Nunca pop-out sobre pop-out: "Definir a grade" do agendar abre a grade NO LUGAR, com "Voltar ao agendamento". *@
+            <VistaNoLugar Id="grade" Titulo="Grade do profissional" RotuloDoVoltar="Voltar ao agendamento" OnVoltar="() => _grade = null">
+                <ChildContent>@CorpoDaGrade</ChildContent>
+                <Rodape><Botao Tipo="principal" OnClick="SalvarGradeAsync" Desabilitado="@(_grade?.ProfissionalId is null)" RotuloAoGravar="Salvando…" data-acao="salvar-grade">Salvar a grade</Botao></Rodape>
+            </VistaNoLugar>
+        }
+        else
+        {
         @if (_form is { Marcada: { } feita } f)
         {
             @ResultadoDaSerie(feita)
@@ -263,8 +273,12 @@
             </div>
             </div>
         }
+        }
     </ChildContent>
     <Rodape>
+        @if (_grade is null)
+        {
+
         @if (_form is { Marcada: not null })
         {
             <Botao Tipo="principal" OnClick="() => _form = null" data-acao="fechar-serie">Fechar</Botao>
@@ -298,6 +312,7 @@
             <Botao Tipo="principal" OnClick="MarcarAsync" RotuloAoGravar="@(_form is { Serie: true, Previa: null } ? "Conferindo…" : "Marcando…")"
                    Desabilitado="@(FeriadoQueImpede() is not null)" Dica="@(FeriadoQueImpede() is not null ? MotivoDoFeriado : null)" data-acao="salvar-agendamento">@RotuloDoMarcar()</Botao>
         }
+            }
     </Rodape>
 </Flutuante>
 
@@ -525,48 +540,10 @@
 </Flutuante>
 
 @* ───────────── Grade do profissional ───────────── *@
-<Flutuante Aberto="_grade is not null" OnFechar="() => _grade = null" Id="grade" Tipo="modal modal--acao modal--detalhe" Titulo="Grade do profissional"
+<Flutuante Aberto="@(_grade is not null && _form is null)" OnFechar="() => _grade = null" Id="grade" Tipo="modal modal--acao modal--detalhe" Titulo="Grade do profissional"
            Subtitulo="Mudar a grade não mexe no que já foi marcado.">
     <Miniatura><Icone Nome="calendario" /></Miniatura>
-    <ChildContent>
-        @if (_grade is { } g)
-        {
-            @if (_rGrade is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-            <CampoEscolha Rotulo="Profissional" Id="gr-profissional" Opcoes="EscolhaDeProfissional()" Escolha="Escolha o profissional" Valor="@g.ProfissionalId?.ToString()"
-                          ValorChanged="v => CarregarGrade(v is null ? null : Guid.Parse(v))" />
-            @if (g.ProfissionalId is not null)
-            {
-                <div class="grade grade--2">
-                    <CampoTexto Rotulo="Duração da consulta (minutos)" Id="gr-duracao" Valor="@g.Duracao" ValorChanged="v => g.Duracao = v" Numerico="true" Maximo="3" Erro="@_rGrade?.Erro("Duracao")" />
-                    <CampoTexto Rotulo="Código da consulta (TUSS)" Id="gr-procedimento" Valor="@g.Procedimento" ValorChanged="v => g.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
-                                Erro="@_rGrade?.Erro("Procedimento")" Dica="Vai no rascunho da guia de consulta e retorno." />
-                </div>
-                <fieldset class="secao-do-form" data-turnos>
-                    <legend class="so-leitor">Dias de atendimento</legend>
-                    <h3>Dias de atendimento</h3>
-                    @if (_rGrade?.Erro("Turnos") is { } erroTurnos) {<Aviso Tipo="erro">@erroTurnos</Aviso>}
-                    <div class="grade-semanal">
-                        <div class="grade-semanal__dia grade-semanal__cab" aria-hidden="true"><span>Dia</span><span>Início</span><span>Fim</span><span>Pausa de</span><span>Pausa até</span></div>
-                        @foreach (var t in g.Turnos)
-                        {
-                            <div class="grade-semanal__dia" data-dia-da-grade="@t.Dia">
-                                <label class="marca"><input type="checkbox" checked="@t.Atende" @onchange="e => t.Atende = e.Value is true" />@TurnoDaAgenda.NomeDoDia(t.Dia)</label>
-                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: início")" Id="@($"gr-ini-{t.Dia}")" Tipo="time" Valor="@t.Inicio" ValorChanged="v => t.Inicio = v" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
-                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: fim")" Id="@($"gr-fim-{t.Dia}")" Tipo="time" Valor="@t.Fim" ValorChanged="v => t.Fim = v" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
-                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: começo da pausa")" Id="@($"gr-pde-{t.Dia}")" Tipo="time" Valor="@t.PausaDe" ValorChanged="v => t.PausaDe = v" Opcional="true" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
-                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: fim da pausa")" Id="@($"gr-pate-{t.Dia}")" Tipo="time" Valor="@t.PausaAte" ValorChanged="v => t.PausaAte = v" Opcional="true" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
-                            </div>
-                        }
-                    </div>
-                </fieldset>
-                @* Dono, 24/11/2026: ligar o usuário ao profissional é em Usuários e acessos (num lugar só, junto com o acesso). Aqui só aparece. *@
-                <p class="dica" data-usuario-da-grade>
-                    Usuário do sistema: <span class="forte">@(OpcoesDeUsuario(g.ProfissionalId.Value).FirstOrDefault(o => o.Valor == g.UsuarioId?.ToString())?.Rotulo ?? "nenhum")</span>.
-                    @if (PodeLigarUsuario) {<a href="acessos">Ligar ou trocar em Usuários e acessos</a>} else {<span>Ligar ou trocar é do Master, em Usuários e acessos.</span>}
-                </p>
-            }
-        }
-    </ChildContent>
+    <ChildContent>@CorpoDaGrade</ChildContent>
     <Rodape><Botao OnClick="() => _grade = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarGradeAsync" Desabilitado="@(_grade?.ProfissionalId is null)" RotuloAoGravar="Salvando…" data-acao="salvar-grade">Salvar a grade</Botao></Rodape>
 </Flutuante>
 
@@ -2220,6 +2197,47 @@
             : $"{t.DuracaoEmMinutos} minutos · vai para a guia como {RotulosDaRecepcao.Tipo(t.Natureza).ToLower(Formato.PtBr)}.";
 
     // ───────────── Grade e bloqueio ─────────────
+
+    private RenderFragment CorpoDaGrade => __builder =>
+    {
+        @if (_grade is { } g)
+        {
+            @if (_rGrade is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <CampoEscolha Rotulo="Profissional" Id="gr-profissional" Opcoes="EscolhaDeProfissional()" Escolha="Escolha o profissional" Valor="@g.ProfissionalId?.ToString()"
+                          ValorChanged="v => CarregarGrade(v is null ? null : Guid.Parse(v))" />
+            @if (g.ProfissionalId is not null)
+            {
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Duração da consulta (minutos)" Id="gr-duracao" Valor="@g.Duracao" ValorChanged="v => g.Duracao = v" Numerico="true" Maximo="3" Erro="@_rGrade?.Erro("Duracao")" />
+                    <CampoTexto Rotulo="Código da consulta (TUSS)" Id="gr-procedimento" Valor="@g.Procedimento" ValorChanged="v => g.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
+                                Erro="@_rGrade?.Erro("Procedimento")" Dica="Vai no rascunho da guia de consulta e retorno." />
+                </div>
+                <fieldset class="secao-do-form" data-turnos>
+                    <legend class="so-leitor">Dias de atendimento</legend>
+                    <h3>Dias de atendimento</h3>
+                    @if (_rGrade?.Erro("Turnos") is { } erroTurnos) {<Aviso Tipo="erro">@erroTurnos</Aviso>}
+                    <div class="grade-semanal">
+                        <div class="grade-semanal__dia grade-semanal__cab" aria-hidden="true"><span>Dia</span><span>Início</span><span>Fim</span><span>Pausa de</span><span>Pausa até</span></div>
+                        @foreach (var t in g.Turnos)
+                        {
+                            <div class="grade-semanal__dia" data-dia-da-grade="@t.Dia">
+                                <label class="marca"><input type="checkbox" checked="@t.Atende" @onchange="e => t.Atende = e.Value is true" />@TurnoDaAgenda.NomeDoDia(t.Dia)</label>
+                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: início")" Id="@($"gr-ini-{t.Dia}")" Tipo="time" Valor="@t.Inicio" ValorChanged="v => t.Inicio = v" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: fim")" Id="@($"gr-fim-{t.Dia}")" Tipo="time" Valor="@t.Fim" ValorChanged="v => t.Fim = v" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: começo da pausa")" Id="@($"gr-pde-{t.Dia}")" Tipo="time" Valor="@t.PausaDe" ValorChanged="v => t.PausaDe = v" Opcional="true" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: fim da pausa")" Id="@($"gr-pate-{t.Dia}")" Tipo="time" Valor="@t.PausaAte" ValorChanged="v => t.PausaAte = v" Opcional="true" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+                            </div>
+                        }
+                    </div>
+                </fieldset>
+                @* Dono, 24/11/2026: ligar o usuário ao profissional é em Usuários e acessos (num lugar só, junto com o acesso). Aqui só aparece. *@
+                <p class="dica" data-usuario-da-grade>
+                    Usuário do sistema: <span class="forte">@(OpcoesDeUsuario(g.ProfissionalId.Value).FirstOrDefault(o => o.Valor == g.UsuarioId?.ToString())?.Rotulo ?? "nenhum")</span>.
+                    @if (PodeLigarUsuario) {<a href="acessos">Ligar ou trocar em Usuários e acessos</a>} else {<span>Ligar ou trocar é do Master, em Usuários e acessos.</span>}
+                </p>
+            }
+        }
+    };
 
     private async Task AbrirGrade(Guid? profissional)
     {

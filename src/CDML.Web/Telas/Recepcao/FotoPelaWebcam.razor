@@ -8,13 +8,39 @@
    nada sai da clínica. "Tirar foto" congela o quadro; "Usar esta foto" grava (JPEG, até 512 KB). Sem câmera ou sem
    permissão, a frase diz o que fazer; a ficha continua com as iniciais. *@
 
+@if (!(NoLugar && _aberta))
+{
 <div class="foto-webcam" data-foto-webcam>
     <FotoOuIniciais Nome="@Nome" Endereco="@_foto" Tamanho="grande" />
     @if (PodeTirar) {<Botao Tipo="texto" Compacto="true" Icone="pessoa" OnClick="AbrirAsync" data-acao="tirar-foto">@(_foto is null ? "Tirar foto" : "Trocar a foto")</Botao>}
 </div>
+}
 
+@if (NoLugar)
+{
+    @* Dentro de um pop-out (a ficha na lista de pacientes): a câmera abre NO LUGAR da foto, com "Voltar", nunca outro pop-out. *@
+    @if (_aberta)
+    {
+        <VistaNoLugar Id="webcam" Titulo="Foto do paciente" Subtitulo="@Nome" RotuloDoVoltar="Voltar à ficha" OnVoltar="FecharAsync">
+            <ChildContent>@CorpoDaCamera</ChildContent>
+            <Rodape>@PeDaCamera</Rodape>
+        </VistaNoLugar>
+    }
+}
+else
+{
 <Flutuante Aberto="_aberta" OnFechar="FecharAsync" Id="webcam" Titulo="Foto do paciente" Subtitulo="@Nome">
-    <ChildContent>
+    <ChildContent>@CorpoDaCamera</ChildContent>
+    <Rodape>@PeDaCamera</Rodape>
+</Flutuante>
+}
+
+@code {
+    /// <summary>Dentro de um pop-out: a câmera abre no lugar da foto (VistaNoLugar), sem pop-out sobre pop-out.</summary>
+    [Parameter] public bool NoLugar { get; set; }
+
+    private RenderFragment CorpoDaCamera => __builder =>
+    {
         @if (_erro is not null)
         {
             <Aviso Tipo="erro" data-erro-camera>@_erro</Aviso>
@@ -23,8 +49,10 @@
             <video id="@Id" class="foto-webcam__video@(_capturada is null ? null : " so-leitor")" autoplay playsinline muted aria-label="Imagem da câmera"></video>
             @if (_capturada is not null) {<img class="foto-webcam__video" src="@_capturada" alt="Foto tirada agora" data-foto-capturada />}
         </div>
-    </ChildContent>
-    <Rodape>
+    };
+
+    private RenderFragment PeDaCamera => __builder =>
+    {
         @if (_capturada is null)
         {
             <Botao Tipo="principal" Icone="pessoa" OnClick="CapturarAsync" Desabilitado="!_camera" data-acao="capturar">Tirar foto</Botao>
@@ -34,10 +62,8 @@
             <Botao Tipo="principal" Icone="check" OnClick="SalvarAsync" RotuloAoGravar="Guardando…" data-acao="usar-foto">Usar esta foto</Botao>
             <Botao Tipo="texto" OnClick="() => _capturada = null" data-acao="tirar-de-novo">Tirar de novo</Botao>
         }
-    </Rodape>
-</Flutuante>
+    };
 
-@code {
     [Parameter, EditorRequired] public Guid PacienteId { get; set; }
     [Parameter, EditorRequired] public string Nome { get; set; } = string.Empty;
     [Parameter] public bool PodeTirar { get; set; } = true;

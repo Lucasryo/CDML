@@ -96,7 +96,7 @@ else
         <div class="recepcao-lista" data-recepcao-lista>
         <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Contexto="_dia" Legenda="Os pacientes do dia, pelo horário" AtributosDaLinha="a => AtributosDa(a, agoraId)"
                        RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente" TamanhoDaPagina="DiaInteiro"
-                       DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync">
+                       DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" NoLugar="@VistaNoLugarDoDia()">
             <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col" class="col-profissional">Profissional</th><th scope="col" class="slot-recepcao">Pagamento</th><th scope="col" class="slot-recepcao">Chegada</th><th scope="col" class="slot-recepcao">Falta</th></Cabecalho>
             <Linha Context="a">
                 <td class="num col-hora" data-horario>@if (a.AgendamentoId == agoraId) {<span class="marca-agora" data-marca-agora>Agora</span>}@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
@@ -202,6 +202,9 @@ else
 }
 }
 
+
+
+@* Cancelar o horário é sem volta: fica no diálogo de confirmação POR CIMA (regra do dono), não no lugar do detalhe. *@
 <Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar" Tipo="modal modal--dialogo" Titulo="Cancelar o horário?"
            Subtitulo="O registro fica, com o motivo, quem cancelou e quando. O horário volta a ficar livre.">
     <ChildContent>
@@ -209,16 +212,6 @@ else
         <CampoTexto Rotulo="Motivo" Id="ca-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rCancelar?.Erro("Motivo")" Dica="Por exemplo: o paciente pediu, o profissional não atende." data-foco />
     </ChildContent>
     <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Cancelar o horário</Botao></Rodape>
-</Flutuante>
-
-@* ───────────── Corrigir a prioridade de quem já chegou ───────────── *@
-<Flutuante Aberto="_corrigindo is not null" OnFechar="() => _corrigindo = null" Id="prioridade" Tipo="modal modal--dialogo" Titulo="Prioridade legal"
-           Subtitulo="A ordem sugerida da fila muda na hora. A idade vem do nascimento.">
-    <ChildContent>
-        @if (_rPrioridade is { Ok: false } rp) {<Aviso Tipo="erro">@rp.Mensagem</Aviso>}
-        <MarcasDePrioridade Id="co-prioridade" @bind-Valor="_prioridadeCorrigida" />
-    </ChildContent>
-    <Rodape><Botao OnClick="() => _corrigindo = null">Voltar</Botao><Botao Tipo="principal" OnClick="SalvarPrioridadeAsync" RotuloAoGravar="Salvando…" data-acao="salvar-prioridade">Salvar a prioridade</Botao></Rodape>
 </Flutuante>
 
 @* ───────────── Chegou sem horário (por ordem de chegada), com o pré-cadastro rápido ───────────── *@
@@ -837,6 +830,7 @@ else
 
     private async Task SelecionarAsync(AgendamentoNaTela? a)
     {
+        FecharVistasNoLugar();
         _escolhido = a?.AgendamentoId;
         _r = null;
         _feito = null;
@@ -908,7 +902,7 @@ else
         // O pagamento do particular no balcão (componente ReceberNoBalcao; docs/decisoes/pagamento-no-balcao.md).
         // Rodada v13: o particular paga ao marcar ou na chegada; quem ainda não pagou se recebe aqui (e só é chamado depois).
         if (a.AReceber && a.Data == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao) && !ReceberNaChegada(a))
-            yield return new("receber", "Receber", "secundario", Cb(() => { _recebendo = a; return Task.CompletedTask; }));
+            yield return new("receber", "Receber", "secundario", Cb(() => { FecharVistasNoLugar(); _recebendoNoLugar = a; return Task.CompletedTask; }));
         yield return new("ficha", "Abrir a ficha", "texto", default, $"recepcao/pacientes?paciente={a.PacienteId}");
     }
 
@@ -1019,7 +1013,44 @@ else
         finally { _gravando = false; }
     }
 
-    private void AbrirCancelar(AgendamentoNaTela a) { _cancelando = a; _motivo = null; _rCancelar = null; }
+    // ───────────── Nunca pop-out sobre pop-out: prioridade e receber abrem NO LUGAR do detalhe (cancelar, sem volta, confirma por cima) ─────────────
+    private AgendamentoNaTela? _recebendoNoLugar;
+
+    private void FecharVistasNoLugar() { _cancelando = null; _corrigindo = null; _recebendoNoLugar = null; }
+
+    private async Task RecebidoNoLugarAsync()
+    {
+        _recebendoNoLugar = null;
+        await CarregarAsync();
+    }
+
+    /// <summary>A vista no lugar do detalhe (TabelaExtrato.NoLugar), com "Voltar ao paciente"; nula, o detalhe de sempre.</summary>
+    private RenderFragment? VistaNoLugarDoDia()
+    {
+        if (_corrigindo is not null)
+            return __builder =>
+            {
+                <VistaNoLugar Id="prioridade" Titulo="Prioridade legal" Subtitulo="A ordem sugerida da fila muda na hora. A idade vem do nascimento."
+                              RotuloDoVoltar="Voltar ao paciente" OnVoltar="() => _corrigindo = null">
+                    <ChildContent>
+        @if (_rPrioridade is { Ok: false } rp) {<Aviso Tipo="erro">@rp.Mensagem</Aviso>}
+        <MarcasDePrioridade Id="co-prioridade" @bind-Valor="_prioridadeCorrigida" />
+                    </ChildContent>
+                    <Rodape><Botao Tipo="principal" OnClick="SalvarPrioridadeAsync" RotuloAoGravar="Salvando…" data-acao="salvar-prioridade">Salvar a prioridade</Botao></Rodape>
+                </VistaNoLugar>
+            };
+        if (_recebendoNoLugar is { } r)
+            return __builder =>
+            {
+                <VistaNoLugar Id="receber" Titulo="Receber" Subtitulo="@r.Paciente" RotuloDoVoltar="Voltar ao paciente" OnVoltar="() => _recebendoNoLugar = null">
+                    <ReceberNoBalcao AgendamentoId="@r.AgendamentoId" Paciente="@r.Paciente" Embutido="true" RotuloDaAcao="@(t => $"Receber {t}")"
+                                     OnRecebido="RecebidoNoLugarAsync" OnFechar="() => _recebendoNoLugar = null" />
+                </VistaNoLugar>
+            };
+        return null;
+    }
+
+    private void AbrirCancelar(AgendamentoNaTela a) { FecharVistasNoLugar(); _cancelando = a; _motivo = null; _rCancelar = null; }
 
     private async Task CancelarAsync()
     {
@@ -1031,7 +1062,7 @@ else
         await CarregarAsync();
     }
 
-    private void AbrirPrioridade(AgendamentoNaTela a) { _corrigindo = a; _prioridadeCorrigida = a.Condicoes; _rPrioridade = null; }
+    private void AbrirPrioridade(AgendamentoNaTela a) { FecharVistasNoLugar(); _corrigindo = a; _prioridadeCorrigida = a.Condicoes; _rPrioridade = null; }
 
     private async Task SalvarPrioridadeAsync()
     {

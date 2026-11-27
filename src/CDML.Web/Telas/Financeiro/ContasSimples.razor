@@ -65,7 +65,7 @@
             break;
         }
         <TabelaExtrato TItem="ContaNaLista" Itens="l.Linhas" Chave="c => c.ParcelaId" Legenda="@(Pagar ? "Contas a pagar" : "Contas a receber")" RotuloDoDetalhe="Detalhe da conta"
-                       TituloDoDetalhe="c => c.Quem" DetalheGrande="true" Selecionado="_selecionada" SelecionadoChanged="SelecionarAsync" Resolvido="_mudou"
+                       TituloDoDetalhe="c => c.Quem" DetalheGrande="true" Selecionado="_selecionada" SelecionadoChanged="SelecionarAsync" Resolvido="_mudou" NoLugar="NoLugar"
                        AtributosDaLinha="@(c => new Dictionary<string, object> { ["data-conta"] = c.Quem })">
             <Cabecalho>
                 <th scope="col" class="col-folga">@(Pagar ? "Credor" : "Quem paga")</th>
@@ -187,6 +187,15 @@
 
     /// <summary>Uma ação a mais na linha, antes de Pagar/Receber (o "Cobrar" de Contas a receber).</summary>
     [Parameter] public RenderFragment<ContaNaLista>? AcoesDaLinha { get; set; }
+
+    /// <summary>
+    /// Nunca pop-out sobre pop-out: a ação do detalhe que pediria outro pop-out (estornar, cancelar, recibo) abre NO LUGAR do
+    /// detalhe. Quem hospeda passa a vista (VistaNoLugar) aqui; nulo, o detalhe de sempre.
+    /// </summary>
+    [Parameter] public RenderFragment? NoLugar { get; set; }
+
+    /// <summary>O detalhe de uma conta está aberto: quem hospeda abre o passo no lugar, não num 2º pop-out.</summary>
+    public bool DetalheAberto => _selecionada is not null;
 
     // O endereço (portas do Painel, Ctrl K, ficha, faturamento): situacao, aba, busca, periodo, categoria e acao. Ver AplicarEndereco.
     [SupplyParameterFromQuery(Name = "situacao")] public string? SituacaoNaUrl { get; set; }

@@ -84,7 +84,7 @@ internal static partial class Ajuda
     /// </summary>
     public static async Task GerarAcessoAoPortalAsync(IPage p)
     {
-        var gerar = p.Locator("[data-flutuante=portal] [data-acao=gerar-portal]");
+        var gerar = p.Locator("[data-no-lugar=portal] [data-acao=gerar-portal], [data-flutuante=portal] [data-acao=gerar-portal]");
         await gerar.ClickAsync();
         var gerado = p.Locator("[data-acesso-gerado] [data-usuario]");
         await Assertions.Expect(p.Locator("[data-acesso-gerado] [data-usuario], [data-confirmar-nova-senha]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
