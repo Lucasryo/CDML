@@ -297,6 +297,8 @@
   line-height: var(--linha-16); color: var(--cor-imagem-medica-texto); background: var(--cor-imagem-medica-rotulo); border-radius: var(--raio-4);
   font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media print {
-  .folha-dicom { height: calc(var(--folha-a4-altura) - 20mm); padding: 0; break-inside: avoid; }
+  /* zoom: 1: no papel a largura útil fica abaixo de 1024 e o zoom da folha no tablet (celular.css) valia também na impressão, encolhendo
+     a folha a 90% e deixando uma faixa branca embaixo da grade. */
+  .folha-dicom { height: calc(var(--folha-a4-altura) - 20mm); padding: 0; break-inside: avoid; zoom: 1; }
   .folha-dicom__grade, .folha-dicom__imagem, .folha-dicom__imagem figcaption { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
