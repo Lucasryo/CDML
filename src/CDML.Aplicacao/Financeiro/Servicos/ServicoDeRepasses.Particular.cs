@@ -93,7 +93,7 @@ public sealed partial class ServicoDeRepasses
             from r in Dados.Ler<RecebimentoNoBalcao>()
             join a in Dados.Ler<Agendamento>() on r.AgendamentoId equals a.Id
             where a.ProfissionalId == profissionalId && a.ConvenioId == null && r.EstornadoEm == null && r.Data <= fim && r.Data >= desde
-            select new { r.Id, r.AgendamentoId, r.PacienteId, r.Numero, RecebidoEm = r.Data, r.ValorDaTabela, r.Valor, r.Desconto, a.Data, a.Tipo, a.CodigoDoProcedimento, a.Situacao, a.AtendidoEm },
+            select new { r.Id, r.AgendamentoId, r.PacienteId, r.Numero, RecebidoEm = r.Data, r.ValorDaTabela, r.Valor, r.Desconto, a.Data, a.Tipo, a.CodigoDoProcedimento, a.Situacao, a.AtendidoEm, a.TipoDeAtendimentoId },
             ct).ConfigureAwait(false);
         var atendidosSemDinheiro = await Dados.ListarAsync(
             Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.ConvenioId == null && a.Data >= inicio && a.Data <= fim
@@ -141,7 +141,7 @@ public sealed partial class ServicoDeRepasses
             var consulta = Math.Max(0m, (r.ValorDaTabela ?? r.Valor) - somaDosProcedimentos);
             if (consulta > 0 || procs.Count is 0)
             {
-                itens.Add(new ItemDaProducaoParticular("consulta", r.Tipo, r.CodigoDoProcedimento, NomeDoTipo(r.Tipo), 1, consulta));
+                itens.Add(new ItemDaProducaoParticular("consulta", r.Tipo, r.CodigoDoProcedimento, NomeDoTipo(r.Tipo), 1, consulta, r.TipoDeAtendimentoId));
             }
 
             itens.AddRange(procs.Select(p => new ItemDaProducaoParticular(p.Id.ToString("N"), null, p.Codigo, p.Descricao, p.Quantidade, p.Valor)));
@@ -164,7 +164,12 @@ public sealed partial class ServicoDeRepasses
 
         var ids = sessoes.Select(s => s.PacienteId).Distinct().ToList();
         var nomes = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.Nome }), ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Nome);
-        return sessoes.Select(s => new SessaoDePacoteNaProducao(s.ConsumoId, s.AgendamentoId, nomes.GetValueOrDefault(s.PacienteId, "Paciente"), s.Data, s.Pacote, s.CodigoDoProcedimento, s.Tipo, s.ValorDaSessao))
+        // O tipo de atendimento do cadastro de cada sessão (a regra por tipo vale também na sessão de pacote).
+        var agendamentos = sessoes.Select(s => s.AgendamentoId).Distinct().ToList();
+        var tipos = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => agendamentos.Contains(a.Id) && a.TipoDeAtendimentoId != null)
+            .Select(a => new { a.Id, a.TipoDeAtendimentoId }), ct).ConfigureAwait(false)).ToDictionary(a => a.Id, a => a.TipoDeAtendimentoId);
+        return sessoes.Select(s => new SessaoDePacoteNaProducao(s.ConsumoId, s.AgendamentoId, nomes.GetValueOrDefault(s.PacienteId, "Paciente"), s.Data, s.Pacote, s.CodigoDoProcedimento, s.Tipo, s.ValorDaSessao,
+                tipos.GetValueOrDefault(s.AgendamentoId)))
             .ToList();
     }
 

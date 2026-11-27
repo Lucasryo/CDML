@@ -124,7 +124,11 @@ public class RepassesTests
         var opcoes = await a.Servico<IServicoDeRepasses>().OpcoesParaRegraAsync();
         opcoes.Profissionais.Select(p => p.Rotulo).Should().BeEquivalentTo(["Dr. Exemplo Sem Regra", "Dra. Exemplo Repasse"]);
         opcoes.Convenios.Should().ContainSingle().Which.Should().Be(new OpcaoDeLista(c.Convenio, "Convênio Alfa Saúde"));
-        opcoes.Procedimentos.Should().Equal(new OpcaoDeProcedimento(Consulta, "Consulta em consultório"), new OpcaoDeProcedimento(Exame, "Exame fictício"));
+        opcoes.Procedimentos.Where(p => p.Grupo == GrupoDoProcedimento.Convenio).Should().Equal(
+            new OpcaoDeProcedimento(Consulta, "Consulta em consultório", GrupoDoProcedimento.Convenio, $"TUSS {Consulta}", NoParticular: false, NoConvenio: true),
+            new OpcaoDeProcedimento(Exame, "Exame fictício", GrupoDoProcedimento.Convenio, $"TUSS {Exame}", NoParticular: false, NoConvenio: true));
+        opcoes.Procedimentos.Where(p => p.Grupo == GrupoDoProcedimento.TipoDeAtendimento).Select(p => p.Descricao).Should().Contain(["Consulta", "Retorno", "Exame"],
+            "rodada v86: os tipos de atendimento entram na lista (a clínica é particular)");
     }
 
     [FatoComBanco]
