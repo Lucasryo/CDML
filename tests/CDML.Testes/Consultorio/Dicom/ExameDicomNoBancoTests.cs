@@ -143,9 +143,9 @@ public sealed class ExameDicomNoBancoTests
         await using var a = await AmbienteComBanco.CriarAsync(new DateOnly(2026, 11, 12));
         await a.PlanoInicialAsync();
         a.Usuario.Entrar("Joana Fictícia", Permissoes, Enviou);
-        async Task<Guid> PacienteAsync(string nome, DateOnly nasc, string fone)
+        async Task<Guid> PacienteAsync(string nome, DateOnly nasc, string fone, string? cpf = null)
         {
-            var r = await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente(nome, null, nasc, null, SexoDoPaciente.Feminino, fone, null, null, null,
+            var r = await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente(nome, null, nasc, cpf, SexoDoPaciente.Feminino, fone, null, null, null,
                 false, false, false, null, null, null, null, null, null, ConfirmarHomonimo: true));
             r.Sucesso.Should().BeTrue(r.Mensagem);
             return r.Valor;
@@ -182,10 +182,13 @@ public sealed class ExameDicomNoBancoTests
             guardado.Sucesso.Should().BeTrue(guardado.Mensagem);
 
             // Empate: outro cadastro com o mesmo nome e nascimento (homônimo) → nenhuma sugestão, os dois para escolher.
-            await PacienteAsync("Paciente Fictícia", new DateOnly(1990, 3, 10), "(00) 90000-0203");
+            // CPF de exemplo público (de documentação), só para separar os homônimos.
+            await PacienteAsync("Paciente Fictícia", new DateOnly(1990, 3, 10), "(00) 90000-0203", "529.982.247-25");
             var empate = (await servico.SugerirPacienteAsync(await ImportarAsync()))!;
             (empate.SugeridoId, empate.Candidatos.Count).Should().Be(((Guid?)null, 2));
             empate.Frase.Should().EndWith("Há 2 pacientes com esse nome e nascimento: escolha qual.");
+            empate.Candidatos.Select(c => c.CpfMascarado).Should().BeEquivalentTo([null, "***.982.247-**"], "o CPF mascarado separa os homônimos");
+            empate.Candidatos.Should().OnlyContain(c => c.UltimoAtendimento == null, "nenhum dos dois foi atendido");
 
             var recentes = await servico.RecentesAsync();
             recentes.Should().ContainSingle(r => r.Id == guardado.Valor!.ExameId && r.Paciente == "Paciente Fictícia" && r.Descricao == "Raio X fictício" && r.Imagens == 1);

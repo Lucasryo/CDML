@@ -40,7 +40,11 @@ public sealed record ExameDicomGuardado(Guid ExameId, Guid AnexoDoPdfId, int Ima
 public sealed record SugestaoDePacienteDicom(string? NomeNoExame, DateOnly? NascimentoNoExame, string? IdNoExame, Guid? SugeridoId,
     IReadOnlyList<PacienteCandidatoDicom> Candidatos, string Frase);
 
-public sealed record PacienteCandidatoDicom(Guid PacienteId, string Nome, DateOnly? Nascimento);
+/// <summary>
+/// Um paciente da clínica que bate com o DICOM. <paramref name="CpfMascarado"/> ("***.314.015-**") e <paramref name="UltimoAtendimento"/>
+/// separam os homônimos (QA do Design, 27/11): mesmo nome e nascimento, pessoas diferentes.
+/// </summary>
+public sealed record PacienteCandidatoDicom(Guid PacienteId, string Nome, DateOnly? Nascimento, string? CpfMascarado = null, DateOnly? UltimoAtendimento = null);
 
 /// <summary>Um exame importado recentemente (todos os pacientes), para a tela "Exames de imagem".</summary>
 public sealed record ExameDicomRecente(Guid Id, Guid PacienteId, string Paciente, string Descricao, string Modalidade, DateOnly? DataDoExame, int Imagens,

@@ -59,6 +59,8 @@ public sealed class ExameDicomTests : IDisposable
     {
         RegrasDoExameDicom.PacienteBate("PRADO^HELENA", new DateOnly(1985, 3, 14), "Helena Prado", new DateOnly(1985, 3, 15)).Should().BeFalse();
         RegrasDoExameDicom.NomeLegivel("PRADO^HELENA^NUNES").Should().Be("HELENA NUNES PRADO");
+        RegrasDoExameDicom.CpfMascarado("529.982.247-25").Should().Be("***.982.247-**");
+        RegrasDoExameDicom.CpfMascarado("12345").Should().BeNull();
         RegrasDoExameDicom.AvisoDePacienteDiferente("Maria Souza", new DateOnly(1970, 1, 2), "Helena Prado", null)
             .Should().Be("O exame é de MARIA SOUZA (nasc. 02/01/1970); a ficha é de HELENA PRADO. Confira antes de guardar.");
     }

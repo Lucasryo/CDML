@@ -278,6 +278,13 @@ public static class RegrasDoExameDicom
         _ => throw new RegraVioladaException("Escolha 1, 2, 4, 6 ou 9 imagens por folha.", "layout"),
     };
 
+    /// <summary>O CPF só com os 6 dígitos do meio ("***.314.015-**"): separa homônimos sem expor o documento inteiro. Nulo sem CPF de 11 dígitos.</summary>
+    public static string? CpfMascarado(string? documento)
+    {
+        var d = new string((documento ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
+        return d.Length == 11 ? $"***.{d[3..6]}.{d[6..9]}-**" : null;
+    }
+
     private static string Nascimento(DateOnly? d) => d is { } n ? $" (nasc. {n.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)})" : string.Empty;
 
     private static HashSet<string> Palavras(string? nome)
