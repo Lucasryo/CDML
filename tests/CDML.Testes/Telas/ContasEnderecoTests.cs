@@ -78,12 +78,14 @@ public class EnderecosTests
 }
 
 /// <summary>
-/// As portas do Painel chegam a Contas a receber (prévia, hoje 12/11/2026): cada parâmetro do endereço vira filtro, o
-/// filtro trocado na tela volta ao endereço com replace, e o que não se reconhece é ignorado.
+/// As portas chegam a Contas a receber (prévia, hoje 12/11/2026), agora a lista simples (rodada v84): situacao vira a aba, hoje vira o
+/// período "Vence hoje" em Mais filtros, busca preenche a busca, origem=Convenio sem busca abre Por convênio (a lista simples não filtra
+/// por origem), o filtro trocado na tela volta ao endereço com replace, e o que não se reconhece é ignorado.
 /// </summary>
 public class ContasAReceberEnderecoTests : ContextoDasTelas
 {
     private FakeNavigationManager Nav => Services.GetRequiredService<FakeNavigationManager>();
+    private DateOnly Hoje => Services.GetRequiredService<CDML.Aplicacao.Portas.IRelogio>().Hoje;
 
     private IRenderedComponent<ContasAReceber> Abrir(string consulta)
     {
@@ -93,315 +95,326 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
         return t;
     }
 
-    private static void Pronta(IRenderedFragment t) => Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && (t.FindAll("tr[data-linha]").Count > 0 || t.FindAll(".vazio").Count > 0));
-    /// <summary>As linhas da lista do filtro (todas as páginas: o "de N" do pé).</summary>
-    private static int Linhas(IRenderedFragment t) => TotalDaLista(t);
-    private static string? ChipAtivo(IRenderedFragment t) => t.FindAll("[data-chip][aria-pressed=true]").Select(c => c.GetAttribute("data-chip")).SingleOrDefault();
+    internal static void Pronta(IRenderedFragment t) => Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0
+        && (t.FindAll("tr[data-linha]").Count > 0 || t.FindAll("[data-contas-vazia], [data-por-convenio], .vazio, .falha").Count > 0));
+
+    internal static string? AbaAtiva(IRenderedFragment t, string prefixo = "aba-") =>
+        t.FindAll("[role=tab][aria-selected=true]").Select(a => a.Id).FirstOrDefault(id => id is not null && id.StartsWith(prefixo, StringComparison.Ordinal) && id != "aba-titulos");
+
+    /// <summary>O filtro que a lista pediu ao serviço (o último).</summary>
+    private List<CDML.Aplicacao.Financeiro.Contas.FiltroDasContas> Espiar()
+    {
+        var pedidos = new List<CDML.Aplicacao.Financeiro.Contas.FiltroDasContas>();
+        Services.AddScoped<IContasSimplesNaTela>(sp => Espia.De<IContasSimplesNaTela>(sp.GetRequiredService<CDML.Web.Previa.RecepcaoDaPrevia>().ContasSimples(sp),
+            nameof(IContasSimplesNaTela.ListarAsync), a => pedidos.Add((CDML.Aplicacao.Financeiro.Contas.FiltroDasContas)a[0]!)));
+        return pedidos;
+    }
 
     [Theory]
-    [InlineData("", "aberto", 10)]
-    [InlineData("?situacao=aberto", "aberto", 10)]
-    [InlineData("?situacao=em-aberto", "aberto", 10)]
-    [InlineData("?situacao=vencido", "vencido", 2)]
-    [InlineData("?situacao=hoje", "hoje", 2)]
-    [InlineData("?situacao=parcial", "parcial", 1)]
-    [InlineData("?situacao=recebido", "recebido", 1)]
-    [InlineData("?situacao=todas", "todas", 11)]
-    public void Situacao_no_endereco_filtra_a_lista_e_marca_o_filtro(string consulta, string chip, int linhas)
+    [InlineData("", "aba-AVencer")]
+    [InlineData("?situacao=aberto", "aba-AVencer")]
+    [InlineData("?situacao=em-aberto", "aba-AVencer")]
+    [InlineData("?situacao=parcial", "aba-AVencer")]
+    [InlineData("?situacao=todas", "aba-AVencer")]
+    [InlineData("?situacao=vencido", "aba-Vencidas")]
+    [InlineData("?situacao=VENCIDO", "aba-Vencidas")]
+    [InlineData("?situacao=recebido", "aba-Pagas")]
+    [InlineData("?aba=Vencidas", "aba-Vencidas")]
+    public void Situacao_no_endereco_abre_a_aba_que_responde(string consulta, string aba)
     {
+        var pedidos = Espiar();
         var t = Abrir(consulta);
-        Esperar(t, () => Linhas(t) == linhas);
-        ChipAtivo(t).Should().Be(chip);
+        AbaAtiva(t).Should().Be(aba);
+        pedidos[^1].Aba.ToString().Should().Be(aba["aba-".Length..], "a lista pede ao serviço a aba que a tela mostra");
+        t.FindAll("[data-chip-filtro=periodo]").Should().BeEmpty("só hoje vira período");
     }
 
     [Fact]
-    public void Vence_hoje_pede_a_situacao_com_a_data_de_hoje_e_as_contagens_continuam_as_da_clinica()
+    public void Vence_hoje_abre_A_vencer_com_o_periodo_de_hoje_em_Mais_filtros()
     {
-        var pedidos = new List<FiltroDeTitulos>();
-        Services.AddScoped<IContasAReceber>(sp => Espia.De<IContasAReceber>(ActivatorUtilities.CreateInstance<CDML.Web.Previa.ContasAReceberDaPrevia>(sp),
-            nameof(IContasAReceber.ListarAsync), a => pedidos.Add((FiltroDeTitulos)a[0]!)));
+        var pedidos = Espiar();
         var t = Abrir("?situacao=hoje");
-        Esperar(t, () => t.Find("[data-chip=aberto]").TextContent.EndsWith("10", StringComparison.Ordinal));
+        AbaAtiva(t).Should().Be("aba-AVencer");
+        pedidos[^1].Should().Match<CDML.Aplicacao.Financeiro.Contas.FiltroDasContas>(f => f.Aba == CDML.Aplicacao.Financeiro.Contas.AbaDasContas.AVencer && f.De == Hoje && f.Ate == Hoje);
+        t.Find("[data-chip-filtro=periodo]").TextContent.Should().Contain("Vence hoje", "o filtro aplicado aparece e sai com um clique");
+    }
 
-        var hoje = new DateOnly(2026, 11, 12);
-        pedidos.Should().Contain(new FiltroDeTitulos(string.Empty, SituacaoDoTitulo.VenceHoje, null, hoje, hoje), "sobre o motor, a situação sozinha traria tudo o que está em aberto");
-        t.Find("[data-chip=hoje]").TextContent.Should().EndWith("2");
-        t.Find("[data-chip=vencido]").TextContent.Should().EndWith("2", "as contagens vêm da leitura sem data");
-        t.Find("[data-chip=todas]").TextContent.Should().EndWith("11");
+    [Fact]
+    public void Busca_no_endereco_preenche_a_busca_e_filtra()
+    {
+        var pedidos = Espiar();
+        var t = Abrir("?busca=Fict%C3%ADcio%20A");
+        t.Find("#cs-busca").GetAttribute("value").Should().Be("Fictício A");
+        pedidos[^1].Busca.Should().Be("Fictício A");
+    }
+
+    [Fact]
+    public void Situacao_e_busca_combinam()
+    {
+        var pedidos = Espiar();
+        var t = Abrir("?situacao=vencido&busca=Carlos");
+        AbaAtiva(t).Should().Be("aba-Vencidas");
+        t.Find("#cs-busca").GetAttribute("value").Should().Be("Carlos");
+        pedidos[^1].Should().Match<CDML.Aplicacao.Financeiro.Contas.FiltroDasContas>(f => f.Aba == CDML.Aplicacao.Financeiro.Contas.AbaDasContas.Vencidas && f.Busca == "Carlos");
     }
 
     [Theory]
-    [InlineData("?origem=Convenio", "Convênio", 5)]
-    [InlineData("?origem=convenio", "Convênio", 5)]
-    [InlineData("?origem=Particular", "Particular", 4)]
-    [InlineData("?origem=OutrasReceitas", "Outras receitas", 1)]
-    public void Origem_no_endereco_filtra_pela_origem_e_aparece_no_filtro(string consulta, string rotulo, int linhas)
+    [InlineData("?origem=Convenio")]
+    [InlineData("?origem=convenio")]
+    public void Origem_convenio_sem_busca_abre_a_visao_Por_convenio(string consulta)
     {
         var t = Abrir(consulta);
-        Esperar(t, () => Linhas(t) == linhas);
-        t.Find("#filtro-cr-origem").TextContent.Should().Be(rotulo);
-        t.FindAll("tr[data-linha] .celula__sub").Where(s => s.TextContent.Contains(" · ", StringComparison.Ordinal)).Should().OnlyContain(s => s.TextContent.StartsWith(rotulo, StringComparison.Ordinal));
+        Esperar(t, () => t.FindAll("[data-por-convenio], .vazio").Count > 0);
+        t.Find("#aba-convenio").GetAttribute("aria-selected").Should().Be("true", "o Painel do faturamento promete as contas dos convênios");
     }
 
     [Fact]
-    public void Busca_no_endereco_filtra_e_aparece_no_campo()
+    public void Origem_convenio_com_busca_abre_a_lista_buscando_o_convenio()
     {
-        var t = Abrir("?busca=Fict%C3%ADcio%20A");
-        Esperar(t, () => Linhas(t) == 2);
-        t.Find("#cr-busca").GetAttribute("value").Should().Be("Fictício A");
-        t.FindAll("tr[data-linha] [data-devedor]").Should().OnlyContain(d => d.TextContent == "Convênio Fictício A");
-    }
-
-    [Fact]
-    public void Situacao_origem_e_busca_combinam()
-    {
-        var t = Abrir("?situacao=vencido&origem=Particular&busca=Carlos");
-        Esperar(t, () => Linhas(t) == 1);
-        t.Find("tr[data-linha] [data-devedor]").TextContent.Should().Be("Carlos Eduardo Silva");
-        ChipAtivo(t).Should().Be("vencido");
-        t.Find("#filtro-cr-origem").TextContent.Should().Be("Particular");
-
-        var nenhum = Abrir("?situacao=vencido&origem=OutrasReceitas");
-        Esperar(nenhum, () => nenhum.FindAll(".vazio").Count == 1);
-        nenhum.Find(".vazio").TextContent.Should().Contain("Nenhum título encontrado", "filtro sem resultado não é clínica sem título");
-        nenhum.FindAll("[data-chip]").Should().HaveCount(6, "os filtros continuam na tela para a pessoa sair do vazio");
+        var t = Abrir("?origem=Convenio&busca=Conv%C3%AAnio%20Fict%C3%ADcio%20A");
+        t.Find("#aba-titulos").GetAttribute("aria-selected").Should().Be("true");
+        t.Find("#cs-busca").GetAttribute("value").Should().Be("Convênio Fictício A");
     }
 
     [Theory]
     [InlineData("?situacao=xyz")]
     [InlineData("?origem=nada")]
-    [InlineData("?situacao=%3Cscript%3E&origem=7&visao=outra&acao=qualquer")]
+    [InlineData("?origem=Particular")]
+    [InlineData("?situacao=%3Cscript%3E&origem=7&visao=outra&acao=qualquer&aba=2&periodo=sempre")]
     public void Valor_invalido_no_endereco_e_ignorado_e_a_tela_abre_na_lista_de_partida(string consulta)
     {
         var t = Abrir(consulta);
-        Esperar(t, () => Linhas(t) == 10);
-        ChipAtivo(t).Should().Be("aberto");
-        t.Find("#filtro-cr-origem").TextContent.Should().Be("Origem", "sem origem escolhida, a pílula mostra só o rótulo");
-        t.FindAll("[data-estado=falha]").Should().BeEmpty();
+        t.Find("#aba-titulos").GetAttribute("aria-selected").Should().Be("true");
+        AbaAtiva(t).Should().Be("aba-AVencer");
+        t.FindAll("[data-chip-filtro]").Should().BeEmpty("valor desconhecido não vira filtro");
+        t.FindAll(".falha, [data-flutuante=nova-conta]").Should().BeEmpty();
     }
 
     [Fact]
     public void Filtro_trocado_na_tela_volta_ao_endereco_com_replace()
     {
         var t = Abrir("");
-        NaFila(t, () => t.Find("[data-chip=vencido]").Click());
-        Esperar(t, () => Linhas(t) == 2 && ChipAtivo(t) == "vencido");
-        Nav.Uri.Should().EndWith("/receber?situacao=vencido");
+        NaFila(t, () => t.Find("#aba-Vencidas").Click());
+        Esperar(t, () => AbaAtiva(t) == "aba-Vencidas");
+        Nav.Uri.Should().EndWith("/receber?situacao=vencido", "a aba escreve a mesma palavra que a porta do Painel");
 
-        EscolherNoChip(t, "filtro-cr-origem", "Particular");
-        Esperar(t, () => Linhas(t) == 1);
-        Nav.Uri.Should().Contain("situacao=vencido").And.Contain("origem=Particular");
-
-        NaFila(t, () => t.Find("#cr-busca").Input("Carlos"));
-        Esperar(t, () => Nav.Uri.Contains("busca=Carlos", StringComparison.Ordinal) && Linhas(t) == 1);
-        Nav.History.Take(3).Should().OnlyContain(h => h.Options.ReplaceHistoryEntry, "a troca de filtro não empilha o histórico: o voltar sai da tela");
+        NaFila(t, () => t.Find("#cs-busca").Input("Carlos"));
+        Esperar(t, () => Nav.Uri.Contains("busca=Carlos", StringComparison.Ordinal));
+        Nav.Uri.Should().Contain("situacao=vencido");
+        Nav.History.Take(2).Should().OnlyContain(h => h.Options.ReplaceHistoryEntry, "a troca de filtro não empilha o histórico: o voltar sai da tela");
 
         // De volta à lista de partida, o endereço fica limpo: só entra nele o que foge do padrão.
-        NaFila(t, () => t.Find("#cr-busca").Input(string.Empty));
+        NaFila(t, () => t.Find("#cs-busca").Input(string.Empty));
         Esperar(t, () => !Nav.Uri.Contains("busca=", StringComparison.Ordinal));
-        NaFila(t, () => t.Find("[data-chip-filtro=origem]").Click());
-        Esperar(t, () => !Nav.Uri.Contains("origem=", StringComparison.Ordinal));
-        NaFila(t, () => t.Find("[data-chip=aberto]").Click());
-        Esperar(t, () => Linhas(t) == 10);
+        NaFila(t, () => t.Find("#aba-AVencer").Click());
+        Esperar(t, () => AbaAtiva(t) == "aba-AVencer");
         Nav.Uri.Should().EndWith("/receber");
 
-        NaFila(t, () => t.Find("[data-chip=todas]").Click());
-        Esperar(t, () => Linhas(t) == 11);
-        Nav.Uri.Should().EndWith("/receber?situacao=todas");
+        NaFila(t, () => t.Find("#aba-Pagas").Click());
+        Esperar(t, () => AbaAtiva(t) == "aba-Pagas");
+        Nav.Uri.Should().EndWith("/receber?situacao=recebido");
+    }
+
+    [Fact]
+    public void Vence_hoje_que_sai_dos_filtros_sai_do_endereco()
+    {
+        var t = Abrir("?situacao=hoje");
+        NaFila(t, () => t.Find("[data-chip-filtro=periodo]").Click());
+        Esperar(t, () => t.FindAll("[data-chip-filtro=periodo]").Count == 0);
+        Nav.Uri.Should().EndWith("/receber", "a palavra hoje não volta a ligar o período depois que a pessoa o tirou");
     }
 
     [Fact]
     public void Endereco_que_muda_por_fora_e_reaplicado()
     {
         var t = Abrir("?situacao=vencido");
-        Esperar(t, () => Linhas(t) == 2);
+        AbaAtiva(t).Should().Be("aba-Vencidas");
 
-        Nav.NavigateTo("receber?origem=Convenio&busca=Operadora");   // o voltar do navegador, ou outra porta do Painel
-        Esperar(t, () => Linhas(t) == 1 && ChipAtivo(t) == "aberto");
-        t.Find("#cr-busca").GetAttribute("value").Should().Be("Operadora");
+        NaFila(t, () => Nav.NavigateTo("receber?busca=Operadora"));   // o voltar do navegador, ou outra porta
+        Esperar(t, () => AbaAtiva(t) == "aba-AVencer" && t.Find("#cs-busca").GetAttribute("value") == "Operadora");
 
-        Nav.NavigateTo("receber");   // o item do menu
-        Esperar(t, () => Linhas(t) == 10);
-        t.Find("#cr-busca").GetAttribute("value").Should().BeEmpty();
+        NaFila(t, () => Nav.NavigateTo("receber"));   // o item do menu
+        Esperar(t, () => string.IsNullOrEmpty(t.Find("#cs-busca").GetAttribute("value")));
     }
 
     [Fact]
-    public void A_visao_por_convenio_vem_do_endereco_e_volta_para_ele_e_Ver_titulos_escreve_o_filtro()
+    public void A_visao_por_convenio_vem_do_endereco_e_volta_para_ele_e_Ver_titulos_busca_o_convenio()
     {
         var t = Abrir("");
-        NaFila(t, () => t.FindAll("[role=tab]").First(a => a.TextContent.Contains("Por convênio", StringComparison.Ordinal)).Click());
+        NaFila(t, () => t.Find("#aba-convenio").Click());
         Esperar(t, () => t.FindAll("[data-por-convenio] tbody tr").Count > 0);
         Nav.Uri.Should().EndWith("/receber?visao=convenio");
 
         var nome = t.Find("[data-por-convenio] tbody tr td").TextContent.Trim();
         NaFila(t, () => t.Find("[data-por-convenio] tbody tr button").Click());
-        Esperar(t, () => t.FindAll("[data-por-convenio]").Count == 0 && Linhas(t) > 0 && t.FindAll("tr[data-linha] [data-devedor]").All(d => d.TextContent == nome));
-        Nav.Uri.Should().NotContain("visao=").And.Contain("origem=Convenio").And.Contain("busca=" + Uri.EscapeDataString(nome));
-        t.FindAll("tr[data-linha] [data-devedor]").Should().OnlyContain(d => d.TextContent == nome);
+        Esperar(t, () => t.FindAll("[data-por-convenio]").Count == 0 && t.FindAll("#cs-busca").Count == 1 && t.Find("#cs-busca").GetAttribute("value") == nome);
+        Nav.Uri.Should().NotContain("visao=").And.Contain("busca=" + Uri.EscapeDataString(nome));
     }
 
     [Fact]
-    public void Acao_receber_mostra_o_pedido_de_escolha_e_sai_do_endereco_na_primeira_troca_de_filtro()
+    public void Acao_receber_mostra_o_pedido_de_escolha_e_sai_do_endereco_na_primeira_troca_de_aba()
     {
         var t = Abrir("?acao=receber");
-        t.Markup.Should().Contain("Escolha na lista o título que foi pago");
-        NaFila(t, () => t.Find("[data-chip=vencido]").Click());
-        Esperar(t, () => Linhas(t) == 2);
+        t.FindAll("[data-pedido-de-escolha]").Should().ContainSingle().Which.TextContent.Should().Contain("Escolha na lista a conta que foi paga");
+        NaFila(t, () => t.Find("#aba-Vencidas").Click());
+        Esperar(t, () => AbaAtiva(t) == "aba-Vencidas");
         Nav.Uri.Should().EndWith("/receber?situacao=vencido", "o pedido de uma vez (acao) sai do endereço");
+        t.FindAll("[data-pedido-de-escolha]").Should().BeEmpty();
     }
 
-    /// <summary>A promessa da porta: "Abrir os N títulos…" no Painel abre Contas a receber com exatamente N títulos.</summary>
     [Fact]
-    public void Cada_porta_do_Painel_abre_em_Contas_a_receber_exatamente_os_titulos_que_promete()
+    public void Acao_nova_abre_a_Nova_conta()
+    {
+        var t = Abrir("?acao=nova");
+        Esperar(t, () => t.FindAll("[data-flutuante=nova-conta] #nc-quem").Count == 1);
+    }
+
+    /// <summary>As portas do Painel ("Abrir os N títulos…") abrem Contas a receber na aba e no período que prometem.</summary>
+    [Fact]
+    public void Cada_porta_do_Painel_abre_em_Contas_a_receber_a_aba_que_promete()
     {
         var painel = RenderComponent<Painel>();
         Esperar(painel, () => painel.FindAll("[data-indicador-abre]").Count == 4);
-        // v7: a tabela por convênio saiu do Início (o convênio é uma linha no pé); as portas são as dos números.
         var gatilhos = new List<string> { "[data-indicador-abre=vencido]", "[data-indicador-abre=entrou]" };   // "A receber hoje" mora no pop-out de "Entrou"
 
-        var portas = new List<(string Href, int Prometidos, string Texto)>();
+        var portas = new List<string>();
         foreach (var gatilho in gatilhos)
         {
             NaFila(painel, () => painel.Find(gatilho).Click());
-            Esperar(painel, () => painel.FindAll("[data-popout-detalhe] [data-porta]").Count == 1
-                                  && System.Text.RegularExpressions.Regex.IsMatch(painel.Find("[data-popout-detalhe] [data-porta]").TextContent, "^Abrir (o título|os \\d+ títulos) "));
-            var porta = painel.Find("[data-popout-detalhe] [data-porta]");
-            var n = System.Text.RegularExpressions.Regex.Match(porta.TextContent, "os (\\d+) títulos");
-            portas.Add((porta.GetAttribute("href")!, n.Success ? int.Parse(n.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 1, porta.TextContent));
+            Esperar(painel, () => painel.FindAll("[data-popout-detalhe] [data-porta]").Count == 1);
+            portas.Add(painel.Find("[data-popout-detalhe] [data-porta]").GetAttribute("href")!);
             NaFila(painel, () => painel.Find(gatilho).Click());   // fecha
             Esperar(painel, () => painel.FindAll("[data-popout-detalhe]").Count == 0);
         }
 
-        portas.Should().HaveCount(2);
-        portas[0].Should().Be(("receber?situacao=vencido", 2, "Abrir os 2 títulos vencidos"));
-        portas[1].Should().Be(("receber?situacao=hoje", 2, "Abrir os 2 títulos que vencem hoje"));
-        foreach (var (href, prometidos, texto) in portas)
-        {
-            var t = Abrir(href["receber".Length..]);
-            Esperar(t, () => Linhas(t) > 0);
-            Linhas(t).Should().Be(prometidos, $"a porta \"{texto}\" ({href}) abre o que promete");
-        }
+        portas.Should().Equal("receber?situacao=vencido", "receber?situacao=hoje");
+        var vencidas = Abrir("?situacao=vencido");
+        AbaAtiva(vencidas).Should().Be("aba-Vencidas");
+        var hoje = Abrir("?situacao=hoje");
+        (AbaAtiva(hoje), hoje.FindAll("[data-chip-filtro=periodo]").Count).Should().Be(("aba-AVencer", 1));
     }
 }
 
-/// <summary>O mesmo para Contas a pagar (prévia, hoje 12/11/2026): situação e busca vêm do endereço e voltam para ele.</summary>
+/// <summary>O mesmo para Contas a pagar (prévia, hoje 12/11/2026): situação e busca vêm do endereço e voltam para ele; aprovacao abre as aprovações.</summary>
 public class ContasAPagarEnderecoTests : ContextoDasTelas
 {
     private FakeNavigationManager Nav => Services.GetRequiredService<FakeNavigationManager>();
+    private DateOnly Hoje => Services.GetRequiredService<CDML.Aplicacao.Portas.IRelogio>().Hoje;
 
     private IRenderedComponent<ContasAPagar> Abrir(string consulta)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo($"pagar{consulta}");
         var t = RenderComponent<ContasAPagar>();
-        Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && (t.FindAll("tr[data-linha]").Count > 0 || t.FindAll(".vazio").Count > 0));
+        ContasAReceberEnderecoTests.Pronta(t);
         return t;
     }
 
-    /// <summary>As linhas da lista do filtro (todas as páginas: o "de N" do pé).</summary>
-    private static int Linhas(IRenderedFragment t) => TotalDaLista(t);
-    private static string? ChipAtivo(IRenderedFragment t) => t.FindAll("[data-chip][aria-pressed=true]").Select(c => c.GetAttribute("data-chip")).SingleOrDefault();
+    private static string? AbaAtiva(IRenderedFragment t) => ContasAReceberEnderecoTests.AbaAtiva(t);
+
+    private List<CDML.Aplicacao.Financeiro.Contas.FiltroDasContas> Espiar()
+    {
+        var pedidos = new List<CDML.Aplicacao.Financeiro.Contas.FiltroDasContas>();
+        Services.AddScoped<IContasSimplesNaTela>(sp => Espia.De<IContasSimplesNaTela>(sp.GetRequiredService<CDML.Web.Previa.RecepcaoDaPrevia>().ContasSimples(sp),
+            nameof(IContasSimplesNaTela.ListarAsync), a => pedidos.Add((CDML.Aplicacao.Financeiro.Contas.FiltroDasContas)a[0]!)));
+        return pedidos;
+    }
 
     [Theory]
-    [InlineData("", "aberto", 8)]
-    [InlineData("?situacao=aberto", "aberto", 8)]
-    [InlineData("?situacao=hoje", "hoje", 3)]
-    [InlineData("?situacao=vencida", "vencida", 3)]
-    [InlineData("?situacao=vencido", "vencida", 3)]
-    [InlineData("?situacao=aprovacao", "aprovacao", 1)]
-    [InlineData("?situacao=paga", "paga", 1)]
-    [InlineData("?situacao=todas", "todas", 10)]
-    public void Situacao_no_endereco_filtra_a_lista_e_marca_o_filtro(string consulta, string chip, int linhas)
+    [InlineData("", "aba-AVencer")]
+    [InlineData("?situacao=aberto", "aba-AVencer")]
+    [InlineData("?situacao=todas", "aba-AVencer")]
+    [InlineData("?situacao=vencida", "aba-Vencidas")]
+    [InlineData("?situacao=vencido", "aba-Vencidas")]
+    [InlineData("?situacao=paga", "aba-Pagas")]
+    public void Situacao_no_endereco_abre_a_aba_que_responde(string consulta, string aba)
     {
         var t = Abrir(consulta);
-        Esperar(t, () => Linhas(t) == linhas);
-        ChipAtivo(t).Should().Be(chip);
+        AbaAtiva(t).Should().Be(aba);
+        t.FindAll("[data-flutuante=aprovacoes]").Should().BeEmpty();
     }
 
     [Fact]
-    public void Vence_hoje_pede_a_situacao_com_a_data_de_hoje_e_as_contagens_continuam_as_da_clinica()
+    public void Vence_hoje_abre_A_vencer_com_o_periodo_de_hoje()
     {
-        var pedidos = new List<FiltroDeContas>();
-        Services.AddScoped<IContasAPagar>(sp => Espia.De<IContasAPagar>(ActivatorUtilities.CreateInstance<CDML.Web.Previa.ContasAPagarDaPrevia>(sp),
-            nameof(IContasAPagar.ListarAsync), a => pedidos.Add((FiltroDeContas)a[0]!)));
+        var pedidos = Espiar();
         var t = Abrir("?situacao=hoje");
-        Esperar(t, () => t.Find("[data-chip=aberto]").TextContent.EndsWith('8'));
-
-        var hoje = new DateOnly(2026, 11, 12);
-        pedidos.Should().Contain(new FiltroDeContas(string.Empty, SituacaoDaConta.VenceHoje, hoje, hoje), "sobre o motor, a situação sozinha traria tudo o que está em aberto");
-        t.Find("[data-chip=hoje]").TextContent.Should().EndWith("3");
-        t.Find("[data-chip=todas]").TextContent.Should().EndWith("10");
-        t.FindAll("tr[data-linha] .selo").Should().OnlyContain(s => s.TextContent == "Vence hoje");
+        AbaAtiva(t).Should().Be("aba-AVencer");
+        pedidos[^1].Should().Match<CDML.Aplicacao.Financeiro.Contas.FiltroDasContas>(f => f.De == Hoje && f.Ate == Hoje && f.Natureza == CDML.Dominio.Financeiro.NaturezaDoTitulo.Pagar);
+        t.Find("[data-chip-filtro=periodo]").TextContent.Should().Contain("Vence hoje");
     }
 
     [Fact]
-    public void Busca_no_endereco_filtra_aparece_no_campo_e_combina_com_a_situacao()
+    public void Aprovacao_no_endereco_abre_as_contas_que_aguardam_aprovacao()
     {
-        var t = Abrir("?busca=Medilar");
-        Esperar(t, () => Linhas(t) == 1);
-        t.Find("#cp-busca").GetAttribute("value").Should().Be("Medilar");
-        t.Find("tr[data-linha] [data-credor]").TextContent.Should().Be("Distribuidora Medilar");
+        var t = Abrir("?situacao=aprovacao");
+        Esperar(t, () => t.FindAll("[data-flutuante=aprovacoes]").Count == 1);
+        AbaAtiva(t).Should().Be("aba-AVencer");
+        t.FindAll("[data-lista-aprovacoes] [data-aprovacao], [data-flutuante=aprovacoes] .vazio").Should().NotBeEmpty();
+    }
 
-        var paga = Abrir("?situacao=paga&busca=Papelaria");
-        Esperar(paga, () => Linhas(paga) == 1);
-        paga.Find("tr[data-linha] .selo").TextContent.Should().Be("Paga");
-
-        var nenhuma = Abrir("?situacao=aprovacao&busca=Papelaria");
-        Esperar(nenhuma, () => nenhuma.FindAll(".vazio").Count == 1);
-        nenhuma.Find(".vazio").TextContent.Should().Contain("Nenhuma conta encontrada");
+    [Fact]
+    public void Busca_no_endereco_preenche_o_campo_e_combina_com_a_situacao()
+    {
+        var pedidos = Espiar();
+        var t = Abrir("?situacao=paga&busca=Papelaria");
+        AbaAtiva(t).Should().Be("aba-Pagas");
+        t.Find("#cs-busca").GetAttribute("value").Should().Be("Papelaria");
+        pedidos[^1].Should().Match<CDML.Aplicacao.Financeiro.Contas.FiltroDasContas>(f => f.Aba == CDML.Aplicacao.Financeiro.Contas.AbaDasContas.Pagas && f.Busca == "Papelaria");
     }
 
     [Theory]
     [InlineData("?situacao=xyz")]
     [InlineData("?situacao=estornada&acao=outra")]
+    [InlineData("?aba=7&categoria=nada")]
     public void Valor_invalido_no_endereco_e_ignorado_e_a_tela_abre_na_lista_de_partida(string consulta)
     {
         var t = Abrir(consulta);
-        Esperar(t, () => Linhas(t) == 8);
-        ChipAtivo(t).Should().Be("aberto");
-        t.FindAll("[data-estado=falha], .sobreposto").Should().BeEmpty();
+        AbaAtiva(t).Should().Be("aba-AVencer");
+        t.FindAll(".falha, [data-flutuante=nova-conta], [data-flutuante=aprovacoes], [data-chip-filtro]").Should().BeEmpty();
     }
 
     [Fact]
     public void Filtro_trocado_na_tela_volta_ao_endereco_com_replace_e_o_endereco_de_fora_e_reaplicado()
     {
         var t = Abrir("");
-        NaFila(t, () => t.Find("[data-chip=vencida]").Click());
-        Esperar(t, () => Linhas(t) == 3 && ChipAtivo(t) == "vencida");
+        NaFila(t, () => t.Find("#aba-Vencidas").Click());
+        Esperar(t, () => AbaAtiva(t) == "aba-Vencidas");
         Nav.Uri.Should().EndWith("/pagar?situacao=vencida");
 
-        NaFila(t, () => t.Find("#cp-busca").Input("NetFibra"));
-        Esperar(t, () => Linhas(t) == 1);
-        Nav.Uri.Should().Contain("situacao=vencida").And.Contain("busca=NetFibra");
+        NaFila(t, () => t.Find("#cs-busca").Input("NetFibra"));
+        Esperar(t, () => Nav.Uri.Contains("busca=NetFibra", StringComparison.Ordinal));
+        Nav.Uri.Should().Contain("situacao=vencida");
         Nav.History.Take(2).Should().OnlyContain(h => h.Options.ReplaceHistoryEntry, "a troca de filtro não empilha o histórico: o voltar sai da tela");
 
-        NaFila(t, () => t.Find("#cp-busca").Input(string.Empty));
-        Esperar(t, () => Linhas(t) == 3);
-        NaFila(t, () => t.Find("[data-chip=aberto]").Click());
-        Esperar(t, () => Linhas(t) == 8);
+        NaFila(t, () => t.Find("#cs-busca").Input(string.Empty));
+        NaFila(t, () => t.Find("#aba-AVencer").Click());
+        Esperar(t, () => AbaAtiva(t) == "aba-AVencer");
         Nav.Uri.Should().EndWith("/pagar");
 
-        Nav.NavigateTo("pagar?situacao=aprovacao");   // a porta "Aprovar" do Painel
-        Esperar(t, () => Linhas(t) == 1 && ChipAtivo(t) == "aprovacao");
+        NaFila(t, () => Nav.NavigateTo("pagar?situacao=paga"));   // outra porta, ou o voltar do navegador
+        Esperar(t, () => AbaAtiva(t) == "aba-Pagas");
+        NaFila(t, () => Nav.NavigateTo("pagar?situacao=aprovacao"));   // a porta "Aprovar" do Painel
+        Esperar(t, () => t.FindAll("[data-flutuante=aprovacoes]").Count == 1 && AbaAtiva(t) == "aba-AVencer");
     }
 
     [Fact]
-    public void O_aviso_de_aprovacao_filtra_e_escreve_o_endereco()
+    public void A_faixa_de_aprovacao_abre_as_contas_que_aguardam()
     {
         var t = Abrir("");
-        NaFila(t, () => t.Find(".aviso button").Click());
-        Esperar(t, () => Linhas(t) == 1 && ChipAtivo(t) == "aprovacao");
-        Nav.Uri.Should().EndWith("/pagar?situacao=aprovacao");
-        t.FindAll(".aviso").Should().BeEmpty("com o filtro aplicado, o aviso já foi atendido");
+        Esperar(t, () => t.FindAll("[data-aguardando-aprovacao]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=ver-aprovacoes]").Click());
+        Esperar(t, () => t.FindAll("[data-lista-aprovacoes] [data-aprovacao]").Count > 0);
     }
 
     [Fact]
-    public void Acao_lancar_abre_o_formulario_e_sai_do_endereco_na_primeira_troca_de_filtro()
+    public void Acao_lancar_abre_o_formulario_e_sai_do_endereco_na_primeira_troca_de_aba()
     {
         var t = Abrir("?acao=lancar&situacao=todas");
-        Esperar(t, () => t.FindAll("#l-boleto").Count == 1 && Linhas(t) == 10);
-        NaFila(t, () => t.Find("[data-chip=paga]").Click());
-        Esperar(t, () => Linhas(t) == 1);
-        Nav.Uri.Should().EndWith("/pagar?situacao=paga", "o pedido de uma vez (acao) sai do endereço");
+        Esperar(t, () => t.FindAll("[data-flutuante=nova-conta] #nc-quem").Count == 1);
+        NaFila(t, () => t.Find("#aba-Pagas").Click());
+        Esperar(t, () => AbaAtiva(t) == "aba-Pagas");
+        Nav.Uri.Should().EndWith("/pagar?situacao=paga", "o pedido de uma vez (acao) sai do endereço: o F5 não reabre o formulário");
+        t.FindAll("[data-flutuante=nova-conta]").Should().ContainSingle("continua um formulário só");
     }
 
     /// <summary>
@@ -414,13 +427,13 @@ public class ContasAPagarEnderecoTests : ContextoDasTelas
         var t = Abrir(string.Empty);
         NaFila(t, () => Nav.NavigateTo("pagar?acao=lancar"));
         t.SetParametersAndRender();
-        Esperar(t, () => t.FindAll("#l-boleto").Count == 1);
+        Esperar(t, () => t.FindAll("#nc-quem").Count == 1);
         Renderer.UnhandledException.IsCompleted.Should().BeFalse("nenhum erro sem tratamento derruba o circuito");
 
         // De novo pelo Ctrl K, com o formulário já aberto: continua um formulário só.
-        NaFila(t, () => Nav.NavigateTo("pagar?acao=lancar&situacao=todas"));
+        NaFila(t, () => Nav.NavigateTo("pagar?acao=lancar&situacao=vencida"));
         t.SetParametersAndRender();
-        Esperar(t, () => t.FindAll("#l-boleto").Count == 1 && Linhas(t) == 10);
+        Esperar(t, () => t.FindAll("#nc-quem").Count == 1 && AbaAtiva(t) == "aba-Vencidas");
         Renderer.UnhandledException.IsCompleted.Should().BeFalse();
     }
 
@@ -431,25 +444,23 @@ public class ContasAPagarEnderecoTests : ContextoDasTelas
         JSInterop.SetupVoid("cdml.abrirFlutuante", _ => true).SetException(new Microsoft.JSInterop.JSException("Could not find 'cdml.abrirFlutuante' ('cdml' was undefined)."));
         JSInterop.SetupVoid("cdml.devolverFoco", _ => true).SetException(new Microsoft.JSInterop.JSException("Could not find 'cdml.devolverFoco' ('cdml' was undefined)."));
         var t = Abrir("?acao=lancar");
-        Esperar(t, () => t.FindAll("#l-boleto").Count == 1);
+        Esperar(t, () => t.FindAll("#nc-quem").Count == 1);
         Renderer.UnhandledException.IsCompleted.Should().BeFalse("nenhum erro sem tratamento derruba o circuito");
     }
 
-    /// <summary>A promessa da porta: "Abrir as N contas que vencem hoje" no Painel abre Contas a pagar com exatamente N contas.</summary>
+    /// <summary>A promessa da porta: "Abrir as N contas que vencem hoje" no Painel abre Contas a pagar em A vencer, com o período de hoje.</summary>
     [Fact]
-    public void A_porta_do_Painel_abre_em_Contas_a_pagar_exatamente_as_contas_que_promete()
+    public void A_porta_do_Painel_abre_em_Contas_a_pagar_as_contas_que_vencem_hoje()
     {
+        var pedidos = Espiar();
         var painel = RenderComponent<Painel>();
         Esperar(painel, () => painel.FindAll("[data-indicador-abre]").Count == 4);
         NaFila(painel, () => painel.Find("[data-indicador-abre=pagar]").Click());
         Esperar(painel, () => painel.FindAll("[data-popout-detalhe=pagar] .lista-curta__linha").Count > 0);
-        var porta = painel.Find("[data-popout-detalhe=pagar] [data-porta]");
-        porta.TextContent.Should().Be("Abrir as 3 contas que vencem hoje");
-        porta.GetAttribute("href").Should().Be("pagar?situacao=hoje");
+        painel.Find("[data-popout-detalhe=pagar] [data-porta]").GetAttribute("href").Should().Be("pagar?situacao=hoje");
 
         var t = Abrir("?situacao=hoje");
-        Esperar(t, () => Linhas(t) > 0);
-        Linhas(t).Should().Be(3);
+        (AbaAtiva(t), pedidos[^1].De, pedidos[^1].Ate).Should().Be(("aba-AVencer", Hoje, Hoje));
     }
 
     [Fact]
