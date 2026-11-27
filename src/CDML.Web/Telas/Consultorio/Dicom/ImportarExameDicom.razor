@@ -266,7 +266,7 @@
             @if (s.Candidatos.Count > 0 && !_buscando)
             {
                 <PilulasDoFluxo Id="dicom-candidatos" Rotulo="@(s.Candidatos.Count == 1 ? "Paciente da clínica" : "Pacientes com esse nome")"
-                                Itens="@s.Candidatos.Select(c => new Opcao(c.PacienteId.ToString(), c.Nascimento is { } n ? $"{c.Nome} · nasc. {Formato.Data(n)}" : c.Nome)).ToList()"
+                                Itens="@s.Candidatos.Select(c => new Opcao(c.PacienteId.ToString(), RotuloDoCandidato(c))).ToList()"
                                 Escolhido="@_escolhido?.ToString()" OnEscolher="v => _escolhido = Guid.Parse(v)" />
             }
         }
@@ -283,6 +283,15 @@
             </div>
         }
     };
+
+    /// <summary>"Helena Prado Nunes · nasc. 14/03/1985 · CPF ***.982.247-** · última consulta 20/11/2026": o que separa os homônimos.</summary>
+    private static string RotuloDoCandidato(PacienteCandidatoDicom c) => string.Join(" · ", new[]
+    {
+        c.Nome,
+        c.Nascimento is { } n ? $"nasc. {Formato.Data(n)}" : null,
+        c.CpfMascarado is { } cpf ? $"CPF {cpf}" : null,
+        c.UltimoAtendimento is { } u ? $"última consulta {Formato.Data(u)}" : null,
+    }.OfType<string>());
 
     private Task CadastradoAsync((Guid Id, string Nome) novo)
     {
@@ -382,7 +391,10 @@
         <PilulasDoFluxo Id="dicom-layout" Rotulo="Imagens por folha" Itens="@FolhaDicom.Layouts.Select(n => new Opcao(n.ToString(Formato.PtBr), n.ToString(Formato.PtBr))).ToList()"
                         Escolhido="@_porFolha.ToString(Formato.PtBr)" OnEscolher="v => _porFolha = int.Parse(v, Formato.PtBr)" />
         <CampoTexto Rotulo="Descrição do exame" Id="dicom-descricao" @bind-Valor="_descricao" Opcional="true" Exemplo="Ressonância do joelho direito" Erro="@_r?.Erro("Descricao")" />
-        <Interruptor Rotulo="Enviar ao portal do paciente" @bind-Valor="_portal" data-enviar-ao-portal />
+        <div class="linha g-16 dicom-portal">
+            <span class="cresce pilha"><span class="forte">Enviar ao portal do paciente</span><span class="t-12 suave">O PDF aparece em Documentos, no portal.</span></span>
+            <Interruptor Rotulo="Enviar ao portal do paciente" @bind-Valor="_portal" data-enviar-ao-portal />
+        </div>
         <ConferidosDoFluxo Itens="@([new ItemConferido($"{_marcadas.Count} imagens em {Folhas} folhas A4", $"{_porFolha} por folha")])" />
     };
 
