@@ -64,7 +64,7 @@ public sealed class DossieSeisDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboB
     /// <summary>O próximo Natal (feriado nacional do calendário) e o dia útil depois dele (segunda a sexta, fora de 01/01).</summary>
     private static (DateOnly Natal, DateOnly Util) NatalEDiaUtil()
     {
-        var hoje = DateOnly.FromDateTime(DateTime.Today);
+        var hoje = DateOnly.FromDateTime(Ajuda.Hoje);
         var natal = new DateOnly(hoje.Year, 12, 25);
         if (natal <= hoje.AddDays(1)) natal = natal.AddYears(1);
         var util = natal.AddDays(1);

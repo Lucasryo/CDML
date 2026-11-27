@@ -85,7 +85,7 @@ public sealed class PortalDoPacienteResponsivoTests(AmbienteDosRobos ambiente) :
             if (await p.Locator("#pc-prof option").CountAsync() > 0)
             {
                 var prof = await p.Locator("#pc-prof option").First.GetAttributeAsync("value");
-                var dia = DateTime.Today.AddDays(1);
+                var dia = Ajuda.Hoje.AddDays(1);
                 while (dia.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) dia = dia.AddDays(1);
                 await p.GotoAsync($"/portal/consultas?profissional={prof}&dia={dia:yyyy-MM-dd}#marcar");
                 await ConferirAsync("portal-marcar");

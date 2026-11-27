@@ -49,6 +49,39 @@ public static class ConfiguracaoDosRobos
     }
 
     /// <summary>
+    /// Lição 1 do CI (Shared/CDML/LICOES-DO-CI.md: "o robô não pode depender do dia nem da hora"): CDML_RELOGIO fixa o relógio da
+    /// clínica (Previa__Agora) num momento difícil, para o lote "robôs no relógio" do CI: <c>sexta-17h</c> (fim da semana, quase sem
+    /// vaga), <c>domingo-10h</c> (a clínica fechada), <c>util-23h</c> (dia útil à noite, o dia já sem horário) ou uma data
+    /// <c>aaaa-MM-ddTHH:mm</c> (hora de Brasília). O próximo dia daquele tipo a partir de hoje (as sementes da prévia são relativas a
+    /// hoje). Nulo: o relógio de verdade.
+    /// </summary>
+    public static string? RelogioFixo => Ler("CDML_RELOGIO") is { } momento ? MomentoDoRelogio(momento, DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3))) : null;
+
+    /// <summary>"sexta-17h" e os outros momentos nomeados em "aaaa-MM-ddTHH:mm"; uma data já nesse formato passa como veio.</summary>
+    public static string MomentoDoRelogio(string momento, DateOnly hoje)
+    {
+        ArgumentNullException.ThrowIfNull(momento);
+        (DayOfWeek[] Dias, string Hora)? escolha = momento.Trim().ToLowerInvariant() switch
+        {
+            "sexta-17h" => ([DayOfWeek.Friday], "17:00"),
+            "domingo-10h" => ([DayOfWeek.Sunday], "10:00"),
+            // Quarta: dia útil comum, longe do fim de semana (sexta já tem o próprio momento).
+            "util-23h" => ([DayOfWeek.Wednesday], "23:00"),
+            _ => null,
+        };
+        if (escolha is not { } e)
+        {
+            return DateTime.TryParseExact(momento, "yyyy-MM-dd'T'HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)
+                ? momento
+                : throw new InvalidOperationException($"CDML_RELOGIO inválido: \"{momento}\" (use sexta-17h, domingo-10h, util-23h ou aaaa-MM-ddTHH:mm).");
+        }
+
+        var dia = hoje.AddDays(1);
+        while (!e.Dias.Contains(dia.DayOfWeek)) dia = dia.AddDays(1);
+        return dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "T" + e.Hora;
+    }
+
+    /// <summary>
     /// Quanto o relógio da clínica (Previa__Agora) está à frente do de verdade; zero fora do treinamento. O código do aplicativo
     /// autenticador sai deste relógio, porque o servidor confere o código pela hora da clínica.
     /// </summary>
