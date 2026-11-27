@@ -139,17 +139,6 @@ public class MovimentoDaFase2Tests : ContextoDasTelas
     }
 
     [Fact]
-    public void O6_a_acao_do_menu_redesenha_a_tela_em_Contas_a_pagar_recusar_abre_a_confirmacao()
-    {
-        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("pagar?situacao=aprovacao");
-        var t = RenderComponent<CDML.Web.Telas.Financeiro.ContasAPagar>();
-        Esperar(t, () => t.FindAll("tbody tr [data-menu-da-linha]").Count > 0);
-        NaFila(t, () => t.Find("tbody tr [data-menu-da-linha]").Click());
-        NaFila(t, () => t.Find("[data-item-do-menu=recusar]").Click());
-        Esperar(t, () => t.FindAll("[data-flutuante=recusar]").Count == 1);
-    }
-
-    [Fact]
     public void O3_sem_CNES_o_bloqueio_e_a_faixa_que_pede_acao()
     {
         var banco = Services.GetRequiredService<BancoDaPrevia>();

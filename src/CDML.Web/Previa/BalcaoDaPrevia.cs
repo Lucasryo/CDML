@@ -1,3 +1,4 @@
+using System.Globalization;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Portas;
 using CDML.Aplicacao.Recepcao;
@@ -80,7 +81,58 @@ internal static class BalcaoDaPrevia
         // Hoje: uma saída fixa (caixa simples), para a tela Entradas e saídas e o RDO terem o que conferir.
         Exigir(Servico(d, eu, Em(hoje, 9, 10), calendario, pix).LancarSaidaAsync(new SaidaInformada(25m, FormaNoBalcao.Dinheiro, "Compra de material de limpeza",
             outrasDespesas.Id, Guid.NewGuid())));
+
+        SemearContasSimples(d, hoje, autor, banco.Id, outrasDespesas.Id, consultas.Id, Em(hoje, 8, 0));
     }
+
+    /// <summary>
+    /// Rodada v84: as contas a pagar e a receber da prévia, relativas ao dia (6 em cada aba: a vencer, vencidas e pagas) e uma nota já
+    /// importada (a da chave de NotasDeExemplo: reimportar o mesmo XML mostra "Já importada"). Tudo fictício.
+    /// </summary>
+    private static void SemearContasSimples(DadosEmMemoria d, DateOnly hoje, Autor autor, Guid banco, Guid despesa, Guid receita, DateTimeOffset agora)
+    {
+        string[] fornecedores = ["Distribuidora Exemplo de Materiais Ltda", "Laboratório Exemplo de Análises", "Energia Fictícia S.A.", "Limpeza Exemplo ME",
+            "Aluguel Exemplo Imóveis", "Internet Fictícia Telecom"];
+        var pagadores = d.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Paciente).OrderBy(c => c.Nome).Take(6).Select(c => c.Id).ToList();
+        var pix = d.Ler<FormaDePagamento>().First(f => f.Tipo == TipoDeFormaDePagamento.Pix).Id;
+        var fornecedorIds = fornecedores.Select(n => d.Por(Contraparte.Criar(TipoDeContraparte.Fornecedor, n, null, agora)).Id).ToList();
+        Titulo? primeiraCompra = null;
+        for (var i = 0; i < 6; i++)
+        {
+            foreach (var (natureza, quem, categoria, nome) in new[]
+                     {
+                         (NaturezaDoTitulo.Pagar, fornecedorIds[i], despesa, fornecedores[i]),
+                         (NaturezaDoTitulo.Receber, pagadores.Count > 0 ? pagadores[i % pagadores.Count] : fornecedorIds[i], receita, "Consulta particular"),
+                     })
+            {
+                var valor = 90m + (i * 47.5m);
+                // A vencer (daqui a 2 a 12 dias), vencida (2 a 12 dias atrás) e paga (vencida e paga ontem).
+                foreach (var (dias, paga) in new[] { (2 + (i * 2), false), (-(2 + (i * 2)), false), (-(3 + i), true) })
+                {
+                    var venc = hoje.AddDays(dias);
+                    var t = d.Por(Titulo.Criar(natureza, quem, natureza == NaturezaDoTitulo.Pagar ? $"{nome} · fatura" : nome, (1000 + (i * 10) + dias).ToString(CultureInfo.InvariantCulture),
+                        categoria, new DateOnly(venc.Year, venc.Month, 1), [new ParcelaPlanejada(valor, venc, venc)], null, null, OrigemDoTitulo.Manual, autor, agora));
+                    if (paga)
+                    {
+                        d.Por(t.Baixar(new DadosDaBaixa(t.Parcelas[0].Id, banco, hoje.AddDays(-1), valor, 0m, 0m, 0m, pix, null, null, null, null), null, autor, agora));
+                    }
+
+                    if (natureza == NaturezaDoTitulo.Pagar && !paga && dias > 0) primeiraCompra ??= t;
+                }
+            }
+        }
+
+        if (primeiraCompra is { } compra)
+        {
+            d.Por(NotaFiscalImportada.Registrar(TipoDaNotaImportada.NFe, DirecaoDaNotaImportada.Compra, ChaveDaNotaJaImportada, "123", "1", hoje.AddDays(-5), compra.Parcelas[0].Valor,
+                CnpjDoFornecedorDeExemplo, fornecedores[0], null, null, compra.Id, autor, agora));
+        }
+    }
+
+    /// <summary>A chave da NF-e de exemplo (fictícia) já importada na prévia: a mesma do XML em Shared/CDML/rodada-v84/notas-de-exemplo.</summary>
+    public const string ChaveDaNotaJaImportada = "35261144555666000181550010000001231000000010";
+
+    public const string CnpjDoFornecedorDeExemplo = "44555666000181";
 
     private static ServicoDoBalcao Servico(DadosEmMemoria d, IUsuarioAtual quem, DateTimeOffset agora, ICalendarioDeDiasUteis calendario, IGeradorDePix pix) =>
         new(d, quem, new RelogioParado(agora), calendario, pix);

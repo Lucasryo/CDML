@@ -1,0 +1,332 @@
+@using CDML.Dominio.Financeiro
+@using CDML.Aplicacao.Financeiro.Contas
+@using CDML.Aplicacao.Financeiro.Notas
+@using PreviaDaImportacao = CDML.Aplicacao.Financeiro.Notas.PreviaDaImportacao
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject IContasSimplesNaTela Contas
+@inject INotasFiscaisNaTela Notas
+@inject ICadastros Cadastros
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject ILogger<ContasSimples> Log
+@* Contas a pagar e a receber, simples (dono, 27/11/2026: "melhore e simplifique"; Shared/CDML/rodada-v84/CONTRATO.md §3): uma lista
+   por tela, com as abas A vencer · Vencidas · Pagas (Recebidas), cada uma com a contagem e a soma; uma busca só; período e categoria
+   em "Mais filtros". Pagar ou receber em 1 clique na linha, com a forma e a conta sugeridas à vista, e "Desfazer" logo depois (só
+   quem pagou, até 15 min: o serviço decide). A linha abre o detalhe grande, com as notas da conta (XML e PDF) e as ações que a
+   tela de cada natureza tem (AcoesDoDetalhe). Nova conta, Importar e Exportar notas abrem pelo cabeçalho de quem hospeda. *@
+
+<Abas Itens="AbasNaTela" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="@(Pagar ? "Contas a pagar" : "Contas a receber")" />
+<BarraDeFiltros @ref="_barra" Id="cs" Rotulo="Filtros das contas" RotuloDaBusca="@(Pagar ? "Credor, descrição ou nota" : "Quem paga, descrição ou nota")" BuscaLarga="true"
+                Definicoes="Definicoes" Estado="_filtros" EstadoChanged="FiltrarAsync"
+                Encontrados="@_leitura.Dado?.Linhas.Count" Total="@_leitura.Dado?.TotalDeLinhas" Unidade="contas" UnidadeNoSingular="conta" />
+
+@if (_ultimo is { } u)
+{
+    <Aviso Tipo="sucesso" data-pago-agora>
+        <ChildContent>@(Pagar ? "Pago" : "Recebido"): <strong>@u.Quem</strong> · @Formato.Dinheiro(u.Valor)@(u.Forma is { } f ? $" · {f}" : null).</ChildContent>
+        <Acao><Botao Tipo="texto" Compacto="true" OnClick="DesfazerUltimoAsync" RotuloAoGravar="Desfazendo…" data-acao="desfazer-pagamento">Desfazer</Botao></Acao>
+    </Aviso>
+}
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando as contas…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar as contas" Texto="A lista não foi lida. Nenhuma conta foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var l = _leitura.Dado!;
+        if (l.Linhas.Count == 0)
+        {
+            <div data-contas-vazia>
+                @if (_filtros.Vazio)
+                {
+                    <EstadoVazio Titulo="@VazioDaAba" Texto="@(_aba == AbaDasContas.AVencer ? (Pagar ? "Lance a conta ou importe a nota do fornecedor." : "Lance a conta ou importe as notas que a clínica emitiu.") : null)">
+                        <Acoes>@if (_aba == AbaDasContas.AVencer && Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="() => OnNovaConta.InvokeAsync()">Nova conta</Botao>}</Acoes>
+                    </EstadoVazio>
+                }
+                else
+                {
+                    <EstadoVazio Titulo="Nenhuma conta com estes filtros" Texto="Revise a busca ou os filtros."><Acoes><Botao OnClick="LimparAsync">Limpar filtros</Botao></Acoes></EstadoVazio>
+                }
+            </div>
+            break;
+        }
+        <TabelaExtrato TItem="ContaNaLista" Itens="l.Linhas" Chave="c => c.ParcelaId" Legenda="@(Pagar ? "Contas a pagar" : "Contas a receber")" RotuloDoDetalhe="Detalhe da conta"
+                       TituloDoDetalhe="c => c.Quem" DetalheGrande="true" Selecionado="_selecionada" SelecionadoChanged="SelecionarAsync" Resolvido="_mudou"
+                       AtributosDaLinha="@(c => new Dictionary<string, object> { ["data-conta"] = c.Quem })">
+            <Cabecalho>
+                <th scope="col" class="col-folga">@(Pagar ? "Credor" : "Quem paga")</th>
+                <th scope="col">@(_aba == AbaDasContas.Pagas ? (Pagar ? "Pago em" : "Recebido em") : "Vencimento")</th>
+                <th scope="col" class="num">Valor</th>
+                <th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th>
+            </Cabecalho>
+            <Linha Context="c">
+                <td class="col-folga"><Celula Sub="@SubDa(c)"><span class="forte">@c.Quem</span></Celula></td>
+                <td>
+                    @if (c.PagaEm is { } pagaEm)
+                    {
+                        <span class="num">@Formato.Data(pagaEm)</span>
+                    }
+                    else
+                    {
+                        <Celula Sub="@PrazoDe(c)"><span class="num">@Formato.Data(c.Vencimento)</span></Celula>
+                    }
+                </td>
+                <td class="num"><Valor Quantia="@(Pagar ? -c.Saldo : c.Saldo)" />@if (c.Saldo != c.Valor && c.PagaEm is null) {<span class="celula__sub">de @Formato.Dinheiro(c.Valor)</span>}</td>
+                <td class="col-acao">
+                    <span class="linha g-8 fim" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                        @if (c.PagaEm is null && PodeBaixar)
+                        {
+                            <Botao Tipo="secundario" Compacto="true" Icone="check" OnClick="() => PagarAsync(c)" RotuloAoGravar="@(Pagar ? "Pagando…" : "Recebendo…")"
+                                   Dica="@ComoSai(c)" RotuloAcessivel="@($"{(Pagar ? "Pagar" : "Receber")} {Formato.Dinheiro(c.Saldo)} de {c.Quem}{(ComoSai(c) is { } como ? $", {como}" : null)}")"
+                                   data-acao="pagar-1-clique">@(Pagar ? "Pagar" : "Receber")</Botao>
+                        }
+                        else if (c.PodeDesfazer && c.MovimentoId is not null)
+                        {
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => DesfazerAsync(c)" RotuloAoGravar="Desfazendo…" data-acao="desfazer-na-linha">Desfazer</Botao>
+                        }
+                    </span>
+                </td>
+            </Linha>
+            <MiniaturaDoDetalhe Context="c"><Icone Nome="@(Pagar ? "pagar" : "receber")" /></MiniaturaDoDetalhe>
+            <ApoioDoDetalhe Context="c"><span class="suave t-12">@(c.PagaEm is { } pe ? $"{(Pagar ? "pago" : "recebido")} em {Formato.Data(pe)}" : PrazoDe(c))</span></ApoioDoDetalhe>
+            <Detalhe Context="c">
+                <div class="detalhe-grande__colunas" data-dados-da-conta>
+                    <dl class="dados">
+                        <dt>Descrição</dt><dd>@c.Descricao</dd>
+                        <dt>Categoria</dt><dd>@c.Categoria</dd>
+                        @if (c.Parcelas > 1) {<dt>Parcela</dt><dd class="num">@c.Parcela de @c.Parcelas</dd>}
+                        @if (c.Documento is { } doc) {<dt>Documento</dt><dd>@doc</dd>}
+                    </dl>
+                    <dl class="dados">
+                        <dt>Vencimento</dt><dd class="num">@Formato.Data(c.Vencimento)</dd>
+                        <dt>Valor</dt><dd class="num">@Formato.Dinheiro(c.Valor)</dd>
+                        @if (c.PagaEm is null) {<dt>Saldo</dt><dd class="num">@Formato.Dinheiro(c.Saldo)</dd>}
+                        @if (ComoSai(c) is { } como && c.PagaEm is null) {<dt>@(Pagar ? "Sai de" : "Entra em")</dt><dd>@como</dd>}
+                    </dl>
+                </div>
+                @if (c.TemNota)
+                {
+                    <section class="pilha g-8" aria-labelledby="cs-notas" data-notas-da-conta>
+                        <h3 id="cs-notas" class="detalhe-grande__titulo">Nota fiscal</h3>
+                        @if (_notas is null)
+                        {
+                            <Esqueleto Tamanho="longo" />
+                        }
+                        else if (_notas.Count == 0)
+                        {
+                            <p class="t-12 suave">A nota não foi lida. Feche e abra a conta de novo.</p>
+                        }
+                        else
+                        {
+                            @foreach (var n in _notas)
+                            {
+                                <div class="linha linha--quebra g-8" data-nota-da-conta="@n.Numero">
+                                    <span class="cresce"><span class="forte">@(n.Tipo == TipoDeNota.NFe ? "NF-e" : "NFS-e") @n.Numero</span> <span class="t-12 suave num">@Formato.Data(n.Emissao) · @Formato.Dinheiro(n.Valor)</span></span>
+                                    @if (n.XmlAnexoId is { } xml) {<Botao Tipo="texto" Compacto="true" Icone="baixar" OnClick="() => BaixarAsync(xml)" data-acao="baixar-xml">XML</Botao>}
+                                    @if (n.PdfAnexoId is { } pdf) {<Botao Tipo="texto" Compacto="true" Icone="baixar" OnClick="() => BaixarAsync(pdf)" data-acao="baixar-pdf">PDF</Botao>}
+                                </div>
+                            }
+                        }
+                    </section>
+                }
+                <div class="detalhe__pe"><MaisAcoes />
+                    @if (AcoesDoDetalhe is not null) {@AcoesDoDetalhe(c)}
+                    @if (c.PagaEm is null && PodeBaixar)
+                    {
+                        <Botao Tipo="principal" Icone="check" Largo="true" OnClick="() => PagarAsync(c)" RotuloAoGravar="@(Pagar ? "Pagando…" : "Recebendo…")" data-acao="pagar-no-detalhe">
+                            @(Pagar ? "Pagar" : "Receber") @Formato.Dinheiro(c.Saldo)</Botao>
+                    }
+                    else if (c.PodeDesfazer && c.MovimentoId is not null)
+                    {
+                        <Botao Tipo="secundario" OnClick="() => DesfazerAsync(c)" RotuloAoGravar="Desfazendo…" data-acao="desfazer-no-detalhe">Desfazer o @(Pagar ? "pagamento" : "recebimento")</Botao>
+                    }
+                </div>
+            </Detalhe>
+        </TabelaExtrato>
+        break;
+}
+
+@code {
+    [Parameter] public NaturezaDoTitulo Natureza { get; set; } = NaturezaDoTitulo.Pagar;
+
+    /// <summary>As ações que só a tela de cada natureza tem (estornar, cancelar, recibo), no pé do detalhe.</summary>
+    [Parameter] public RenderFragment<ContaNaLista>? AcoesDoDetalhe { get; set; }
+
+    /// <summary>"Nova conta" do estado vazio: quem hospeda abre o formulário.</summary>
+    [Parameter] public EventCallback OnNovaConta { get; set; }
+
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
+
+    private bool Pagar => Natureza == NaturezaDoTitulo.Pagar;
+    private bool PodeBaixar => Usuario.Pode(Pagar ? P.Pagar : P.Receber);
+
+    private readonly Leitura<ListaDasContas> _leitura = new();
+    private AbaDasContas _aba = AbaDasContas.AVencer;
+    private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
+    private BarraDeFiltros? _barra;
+    private IReadOnlyList<Opcao> _categorias = [];
+    private ContaNaLista? _selecionada;
+    private IReadOnlyList<NotaDaConta>? _notas;
+    private Guid? _mudou;
+    private int _geracao;
+
+    /// <summary>O último pagamento de 1 clique, para o "Desfazer" à vista (some ao trocar de aba ou ao desfazer).</summary>
+    private sealed record PagoAgora(Guid MovimentoId, string Quem, decimal Valor, string? Forma);
+    private PagoAgora? _ultimo;
+
+    private const string Periodo = "periodo", Categoria = "categoria";
+
+    private static readonly IReadOnlyList<Opcao> Periodos =
+        [new("este-mes", "Este mês"), new("proximo-mes", "Próximo mês"), new("mes-passado", "Mês passado"), new("30-dias", "Próximos 30 dias")];
+
+    private IReadOnlyList<DefinicaoDeFiltro> Definicoes =>
+    [
+        new(Periodo, "Período", Periodos, Varios: false),
+        new(Categoria, "Categoria", _categorias, Varios: false),
+    ];
+
+    private IReadOnlyList<Aba> AbasNaTela
+    {
+        get
+        {
+            var totais = _leitura.Dado?.Abas ?? [];
+            Aba A(AbaDasContas a, string rotulo) => totais.FirstOrDefault(t => t.Aba == a) is { } t
+                ? new Aba(a.ToString(), rotulo, t.Quantidade, Apoio: Formato.Dinheiro(t.Soma))
+                : new Aba(a.ToString(), rotulo);
+            return [A(AbaDasContas.AVencer, "A vencer"), A(AbaDasContas.Vencidas, "Vencidas"), A(AbaDasContas.Pagas, Pagar ? "Pagas" : "Recebidas")];
+        }
+    }
+
+    private string VazioDaAba => _aba switch
+    {
+        AbaDasContas.Vencidas => "Nenhuma conta vencida",
+        AbaDasContas.Pagas => Pagar ? "Nenhuma conta paga no período" : "Nenhuma conta recebida no período",
+        _ => Pagar ? "Nenhuma conta a pagar" : "Nenhuma conta a receber",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _aba = Enum.TryParse<AbaDasContas>(AbaNaUrl, ignoreCase: true, out var a) ? a : AbaDasContas.AVencer;
+        try
+        {
+            var tipo = Pagar ? TipoDeCategoria.Despesa : TipoDeCategoria.Receita;
+            _categorias = EscolhaDoLancamento.Categorias(await Cadastros.CategoriasAsync(), tipo).Select(o => new Opcao(o.Valor, o.Rotulo)).ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Contas: categorias do filtro não lidas"); }
+        _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, Definicoes);
+        await CarregarAsync();
+    }
+
+    /// <summary>Lê a lista da aba com a busca e os "Mais filtros"; relê depois de pagar, desfazer, lançar ou importar.</summary>
+    public async Task CarregarAsync()
+    {
+        var geracao = ++_geracao;
+        var (de, ate) = PeriodoDe(_filtros.Um(Periodo));
+        var filtro = new FiltroDasContas(Natureza, _aba, string.IsNullOrWhiteSpace(_filtros.Busca) ? null : _filtros.Busca.Trim(), de, ate,
+            Guid.TryParse(_filtros.Um(Categoria), out var cat) ? cat : null);
+        await _leitura.CarregarAsync(ct => Contas.ListarAsync(filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Contas: leitura da lista falhou"));
+        if (geracao != _geracao) return;
+        if (_selecionada is { } s) _selecionada = _leitura.Dado?.Linhas.FirstOrDefault(c => c.ParcelaId == s.ParcelaId);
+    }
+
+    private (DateOnly? De, DateOnly? Ate) PeriodoDe(string? periodo)
+    {
+        var hoje = Relogio.Hoje;
+        var mes = new DateOnly(hoje.Year, hoje.Month, 1);
+        return periodo switch
+        {
+            "este-mes" => (mes, mes.AddMonths(1).AddDays(-1)),
+            "proximo-mes" => (mes.AddMonths(1), mes.AddMonths(2).AddDays(-1)),
+            "mes-passado" => (mes.AddMonths(-1), mes.AddDays(-1)),
+            "30-dias" => (hoje, hoje.AddDays(30)),
+            _ => (null, null),
+        };
+    }
+
+    private async Task TrocarAbaAsync(string aba)
+    {
+        _aba = Enum.Parse<AbaDasContas>(aba);
+        (_selecionada, _ultimo) = (null, null);
+        var uri = Nav.GetUriWithQueryParameter("aba", _aba == AbaDasContas.AVencer ? null : _aba.ToString());
+        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+        await CarregarAsync();
+    }
+
+    private async Task FiltrarAsync(EstadoDosFiltros estado)
+    {
+        _filtros = estado;
+        _selecionada = null;
+        await CarregarAsync();
+    }
+
+    private Task LimparAsync() => FiltrarAsync(EstadoDosFiltros.Nenhum);
+
+    private async Task SelecionarAsync(ContaNaLista? c)
+    {
+        (_selecionada, _notas) = (c, null);
+        if (c is not { TemNota: true }) return;
+        try { _notas = await Notas.DaContaAsync(c.TituloId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Contas: notas da conta não lidas"); _notas = []; }
+    }
+
+    /// <summary>Pagar (ou receber) o saldo em 1 clique, com a forma e a conta sugeridas; a chave impede o duplo clique.</summary>
+    private async Task PagarAsync(ContaNaLista c)
+    {
+        var r = await Contas.PagarAsync(c.ParcelaId, Guid.NewGuid());
+        if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
+        _ultimo = r.Id is { } mov ? new PagoAgora(mov, c.Quem, c.Saldo, c.FormaSugerida) : null;
+        (_mudou, _selecionada) = (c.ParcelaId, null);
+        await CarregarAsync();
+    }
+
+    private Task DesfazerUltimoAsync() => _ultimo is { } u ? DesfazerMovimentoAsync(u.MovimentoId) : Task.CompletedTask;
+
+    private Task DesfazerAsync(ContaNaLista c) => c.MovimentoId is { } m ? DesfazerMovimentoAsync(m) : Task.CompletedTask;
+
+    private async Task DesfazerMovimentoAsync(Guid movimento)
+    {
+        var r = await Contas.DesfazerAsync(movimento);
+        if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
+        Notificacoes.Sucesso(Pagar ? "Pagamento desfeito: a conta voltou para em aberto." : "Recebimento desfeito: a conta voltou para em aberto.");
+        (_ultimo, _selecionada) = (null, null);
+        await CarregarAsync();
+    }
+
+    private async Task BaixarAsync(Guid anexo)
+    {
+        try
+        {
+            if (await Notas.BaixarAsync(anexo) is not { } a) { Notificacoes.Erro("O arquivo da nota não foi encontrado."); return; }
+            await JS.InvokeVoidAsync("cdml.baixar", a.Nome, a.TipoDeConteudo, Convert.ToBase64String(a.Conteudo));
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { Log.LogWarning(ex, "Contas: download da nota falhou"); Notificacoes.Erro("O arquivo não baixou. Tente de novo."); }
+    }
+
+    /// <summary>"Energia elétrica · 2/3 · NF 1234"</summary>
+    private static string SubDa(ContaNaLista c) => string.Join(" · ", new[]
+    {
+        string.Equals(c.Descricao, c.Quem, StringComparison.CurrentCultureIgnoreCase) ? null : c.Descricao, c.Categoria, c.Parcelas > 1 ? $"{c.Parcela}/{c.Parcelas}" : null, c.TemNota ? (c.Documento ?? "com nota") : null,
+    }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    /// <summary>O prazo escrito (estado nunca só por cor): "vence hoje", "em 3 dias", "atrasada há 4 dias".</summary>
+    private static string PrazoDe(ContaNaLista c) => c.DiasParaVencer switch
+    {
+        0 => "vence hoje",
+        1 => "vence amanhã",
+        > 1 => $"em {c.DiasParaVencer} dias",
+        -1 => "atrasada há 1 dia",
+        _ => $"atrasada há {-c.DiasParaVencer} dias",
+    };
+
+    /// <summary>"PIX · Banco Fictício · c/c 0001": a forma e a conta que o 1 clique usa.</summary>
+    private static string? ComoSai(ContaNaLista c) =>
+        c.FormaSugerida is null && c.ContaSugerida is null ? null : string.Join(" · ", new[] { c.FormaSugerida, c.ContaSugerida }.Where(x => x is not null));
+}
