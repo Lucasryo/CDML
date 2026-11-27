@@ -38,6 +38,15 @@ public sealed class GradeSemGradeTests(AmbienteDosRobos ambiente) : RoboBase(amb
             await Expect(p.Locator(".grade-agenda[data-grade=semana]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             var livres = p.Locator(".grade-agenda[data-grade=semana] button.livre--sem-grade");
             await Expect(livres.First).ToBeVisibleAsync();
+            // Os livres valem de agora em diante: numa sexta à tarde a semana atual só tem os de hoje (v85, CI de sexta). A recepção
+            // olha a semana seguinte, inteira.
+            if (await livres.CountAsync() <= 10)
+            {
+                s.Passo("a semana atual já está no fim: a próxima semana");
+                await p.Locator("[data-acao=proximo]").First.ClickAsync();
+                await s.EsperarAsync();
+                await Expect(livres.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            }
             Assert.True(await livres.CountAsync() > 10, "a semana sem grade tem os horários do expediente livres");
             if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pasta)
             {
