@@ -14,7 +14,7 @@
    (quem, valor e vencimento, e se é a pagar ou a receber quando o PDF não disse); a nota pode ficar de fora. *@
 
 <Flutuante Aberto="Aberto" OnFechar="Fechar" Id="importar-notas" Tipo="modal modal--acao modal--detalhe" Titulo="Importar notas fiscais"
-           Subtitulo="@(_previa is null ? "XML e PDF de NF-e ou NFS-e, ou um .zip." : $"{Formato.Quantos(_arquivos.Count, "arquivo", "arquivos")} lidos")">
+           Subtitulo="@(_previa is null ? "XML e PDF de NF-e ou NFS-e, ou um .zip." : Formato.Quantos(_arquivos.Count, "arquivo lido", "arquivos lidos"))">
     <Miniatura><Icone Nome="arquivo" /></Miniatura>
     <ChildContent>
         @if (_erro is { } erro) {<Aviso Tipo="erro" data-recusa>@erro</Aviso>}
@@ -49,7 +49,8 @@
                         </div>
                         <div class="previa-notas__acao">
                             <Selo Texto="@RotuloDa(n, ed)" Tipo="@TomDa(n, ed)" />
-                            @if (n.Motivo is { } m) {<span class="t-12 suave" data-motivo>@m</span>}
+                            @if (ed is not null && n.Entra && !Falta(ed)) { @* completa: a frase do que faltava sai *@ }
+                            else if (n.Motivo is { } m) {<span class="t-12 suave" data-motivo>@m</span>}
                             else if (n.Origem == OrigemDaNota.PdfSemTexto && entra) {<span class="t-12 suave" data-motivo>PDF sem texto (escaneado): preencha os dados.</span>}
                             else if (n.ContaExistente is { } ce) {<span class="t-12 suave">@ce</span>}
                             else if (n.ContraparteId is null && entra && !n.DoPdf) {<span class="t-12 suave">cadastro novo de @(n.Direcao == DirecaoDaNota.Compra ? "fornecedor" : "tomador")</span>}
@@ -68,7 +69,7 @@
                                     <CampoSegmentado Rotulo="Conta" Id="@($"{id}-direcao")" Opcoes="Direcoes" Valor="@ed.Direcao" ValorChanged="@(v => Mudar(ed, "direcao", () => ed.Direcao = v))"
                                                      Erro="@ed.Erro("direcao")" Selo="@SeloDe(n, CampoDaNota.Direcao, ed.Direcao == Original(n).Direcao, ed.Direcao is null, true).Texto"
                                                      SeloTipo="@SeloDe(n, CampoDaNota.Direcao, ed.Direcao == Original(n).Direcao, ed.Direcao is null, true).Tipo" />
-                                    <CampoTexto Rotulo="@(ed.Direcao == nameof(DirecaoDaNota.Emitida) ? "Quem paga" : "Quem recebe")" Id="@($"{id}-quem")" Valor="@ed.Nome"
+                                    <CampoTexto Rotulo="@(ed.Direcao switch { nameof(DirecaoDaNota.Emitida) => "Quem paga", nameof(DirecaoDaNota.Compra) => "Quem recebe", _ => "Quem" })" Id="@($"{id}-quem")" Valor="@ed.Nome"
                                                 ValorChanged="@(v => Mudar(ed, "quem", () => ed.Nome = v))" Erro="@ed.Erro("quem")" Exemplo="Nome ou razão social"
                                                 Selo="@SeloDe(n, CampoDaNota.Contraparte, ed.Nome == n.ContraparteNome, Vazio(ed.Nome) && Vazio(ed.Documento), true).Texto"
                                                 SeloTipo="@SeloDe(n, CampoDaNota.Contraparte, ed.Nome == n.ContraparteNome, Vazio(ed.Nome) && Vazio(ed.Documento), true).Tipo" />
@@ -240,6 +241,10 @@
 
     private static bool Vazio(string? s) => string.IsNullOrWhiteSpace(s);
 
+    /// <summary>Ainda falta algo para criar a conta (a conta, quem, valor ou vencimento), ou a nota ficou de fora.</summary>
+    private static bool Falta(Edicao ed) =>
+        ed.DeFora || ed.Direcao is null || (Vazio(ed.Nome) && Vazio(ed.Documento)) || ed.Valor is not > 0 || ed.Vencimento is null;
+
     private static bool Lido(NotaNaPrevia n, CampoDaNota c) => n.LidosDoPdf?.Contains(c) == true;
 
     /// <summary>"lido do PDF" enquanto vale o que o PDF deu; "preencher" no que falta para criar a conta; nada no que a pessoa mudou.</summary>
@@ -278,6 +283,9 @@
     private int Entrando => _previa?.Notas.Count(n => Entra(n) && !(n.DoPdf && _edicoes.TryGetValue(n.Referencia, out var ed) && ed.DeFora)) ?? 0;
 
     private static bool Entra(NotaNaPrevia n) => n.Entra;
+
+    /// <summary>"NF-e", "NFS-e" ou "Nota" (o escaneado não diz o tipo).</summary>
+    public static string NomeDoTipo(TipoDeNota tipo) => tipo switch { TipoDeNota.NFe => "NF-e", TipoDeNota.NFSe => "NFS-e", _ => "Nota" };
 
     private static string ClasseDaLinha(bool entra, bool doPdf) =>
         "previa-notas__item" + (entra ? null : " previa-notas__item--fora") + (doPdf ? " previa-notas__item--pdf" : null);
@@ -327,7 +335,7 @@
     /// <summary>"NF-e 4521 · 24/11/2026 · 2 parcelas · 4.10 Material médico"</summary>
     private static string Linha(NotaNaPrevia n) => string.Join(" · ", new[]
     {
-        n.Tipo is { } t ? $"{(t == TipoDeNota.NFe ? "NF-e" : "NFS-e")} {n.Numero}".TrimEnd() : n.Arquivo,
+        n.Tipo is { } t ? $"{NomeDoTipo(t)} {n.Numero}".TrimEnd() : n.DoPdf ? null : n.Arquivo,
         n.Emissao is { } d ? Formato.Data(d) : null,
         n.Parcelas.Count > 1 ? $"{n.Parcelas.Count} parcelas" : n.Parcelas is [var u] ? $"vence {Formato.Data(u.Vencimento)}" : null,
         n.CategoriaSugerida,
