@@ -761,6 +761,9 @@ label.soltar:hover { border-color: var(--cor-acao); }
 .entrar__lado { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-width: 0; padding: var(--esp-48) var(--esp-32); }
 .entrar__caixa { width: var(--larg-400); max-width: 100%; display: flex; flex-direction: column; gap: var(--esp-24);
   animation: entrar-surge var(--mov-320) var(--curva-entrada) both; }
+/* v86: o login do paciente digitado na entrada da equipe: o endereço em destaque e um botão de toque para o portal. */
+.entrar__caixa .aviso__endereco { font-weight: var(--peso-forte); overflow-wrap: anywhere; }
+.entrar__caixa .aviso__acao-larga { margin-top: var(--esp-16); }
 .entrar__caixa h1 { font: var(--peso-forte) var(--texto-32)/var(--linha-40) var(--fonte-titulo); letter-spacing: var(--espacamento-titulo); }
 .entrar__marca { display: none; flex-direction: column; gap: var(--esp-8); }
 /* As etapas nomeadas: o número na bolinha de 24, o nome ao lado, o fio entre elas acende até a atual. */
