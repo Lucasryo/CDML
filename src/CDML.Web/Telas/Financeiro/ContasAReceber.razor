@@ -1,47 +1,37 @@
 @page "/receber"
+@using CDML.Dominio.Financeiro
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
 @using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Financeiro.Contas
+@using CDML.Aplicacao.Financeiro.Notas
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IContasAReceber Servico
-@inject ICadastros Cadastros
-@inject ISugestoesDoLancamento Sugestoes
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
 @inject ILogger<ContasAReceber> Log
-@inject IJSRuntime JS
-@* Contas a receber no desenho da v6: título com o "?", faixa de indicadores com fio (Vencido e Vence hoje abrem o
-   detalhe no lugar), filtros de situação com contagem, a lista em tabela com fio e, ao lado, o painel de detalhe da
-   linha escolhida, com a ação principal no pé (Registrar recebimento). De 1024 a 1279 px o painel flutua à direita.
-   Nova conta: quem deve e categoria são pop-outs de escolha com busca e cadastro na hora; quem deve traz a origem e o
-   que a última conta diz (EscolhaDoLancamento, ISugestoesDoLancamento); vence hoje, a pessoa muda se for a prazo.
-   O recebimento em frase nasce do botão clicado. Os filtros (situação, origem, busca, visão) vêm do endereço e voltam para ele. A tela só desenha: saldo,
-   situação, contagens, totais e a regra do recebimento vêm do serviço. *@
+@* Contas a receber, simples (dono, 27/11/2026: "melhore e simplifique o contas a pagar/receber"; rodada v84, CONTRATO.md §3): na visão
+   Títulos, a lista única com as abas A vencer · Vencidas · Recebidas (ContasSimples), receber em 1 clique com desfazer, "Nova conta" e
+   "Importar notas" no topo. Ficam desta tela: a visão Por convênio (o saldo de cada um, com "Ver títulos"), e no detalhe o recibo,
+   o estorno do recebimento e o cancelamento da conta, com motivo (nada se apaga). *@
 
 <PageTitle>Contas a receber · CDML</PageTitle>
 <header class="painel-cab" data-tela-fin="receber">
     <div class="linha g-8">
         <h1>Contas a receber</h1>
-        <AjudaDaTela @ref="_ajuda" Tela="Contas a receber" Serve="Mostra o que a clínica tem a receber, por vencimento, e registra o que foi pago." Termos="Termos" AoAbrir="FecharPopouts" />
+        <AjudaDaTela Tela="Contas a receber" Serve="O que a clínica tem a receber, por vencimento. Recebe em 1 clique, com desfazer; as notas emitidas entram pelo Importar notas." Termos="Termos" />
     </div>
-    <div class="linha g-8">
-        @if (Usuario.Pode(P.Lancar)) {<span class="acao-do-polegar"><Botao Icone="mais" OnClick="AbrirNovo" data-acao="nova">Nova conta</Botao></span>}
+    <div class="linha linha--quebra g-8" data-acoes-da-pagina>
+        @if (Usuario.Pode(P.Lancar))
+        {
+            <Botao Tipo="texto" Icone="baixar" OnClick="() => _exportar = true" data-acao="exportar-notas">Exportar notas</Botao>
+            <Botao Icone="arquivo" OnClick="() => _importar = true" data-acao="importar-notas">Importar notas</Botao>
+            <span class="acao-do-polegar"><Botao Tipo="principal" Icone="mais" OnClick="() => _nova = true" data-acao="nova">Nova conta</Botao></span>
+        }
     </div>
 </header>
 
-@if (_pedirEscolha)
-{
-    <Aviso Tipo="info">Escolha na lista o título que foi pago (busca com <kbd>/</kbd>) e use <strong>Receber</strong> na linha.</Aviso>
-}
-
-<div class="barra-ferramentas">
-    <Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões de contas a receber" />
-    @if (_visao == "titulos")
-    {
-        <BarraDeFiltros Id="cr" Rotulo="Filtros dos títulos" RotuloDaBusca="Devedor, recibo ou lote" Definicoes="FiltrosDosTitulos" NoEndereco="false"
-                        Estado="EstadoDaBarra" EstadoChanged="FiltrarPelaBarraAsync" />
-    }
-</div>
+<Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões de contas a receber" />
 
 @if (_visao == "convenio")
 {
@@ -85,712 +75,108 @@
 }
 else
 {
-@switch (_leitura.Estado)
-{
-    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
-        <p class="so-leitor" role="status">Carregando as contas a receber…</p>
-        <FaixaDeIndicadores Rotulo="Números de contas a receber">@foreach (var r in new[] { "Em aberto", "Vencido", "Vence hoje", "Recebido" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
-        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
-        break;
-    case EstadoDaLeitura.Falha:
-        <FalhaAoCarregar Titulo="Falha ao carregar as contas a receber" Texto="A lista não foi carregada. Nenhum título foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
-        break;
-    default:
-        var lista = _leitura.Dado!;
-        var n = _numeros ?? Numeros.Da(lista, _situacao);
-        if (n.SemData && n.NaClinica == 0 && !ComBuscaOuOrigem)
-        {
-            <EstadoVazio Titulo="Nenhuma conta a receber" Texto="Nascem do atendimento particular, do lote de convênio entregue ou do lançamento à mão.">
-                <Acoes>@if (Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo">Nova conta a receber</Botao>}</Acoes>
-            </EstadoVazio>
-            break;
-        }
-        <FaixaDeIndicadores Rotulo="Números de contas a receber">
-            <Indicador Rotulo="Em aberto" Indice="0" Apoio="@ApoioDoEmAberto(n)"><span data-indicador="aberto">@Numero(n.TotalEmAberto, n.Contagens.EmAberto, true)</span></Indicador>
-            <Indicador Rotulo="Vencido" Indice="1" Chave="vencido" RotuloDoDetalhe="Títulos vencidos" Aberto="@(_aberto == "vencido")" AoAlternar="() => AlternarAsync(SituacaoDoTitulo.Vencido)"
-                       Apoio="@Formato.Quantos(n.Contagens.Vencidos, "título", "títulos")">
-                <ChildContent><span class="@(n.Contagens.Vencidos > 0 ? "indicador--vencido" : null)" data-indicador="vencido">@Numero(n.TotalVencido, n.Contagens.Vencidos)</span></ChildContent>
-                <Detalhe>@TitulosNoPopout("Vencido", n.TotalVencido, n.Contagens.Vencidos, SituacaoDoTitulo.Vencido, "vencidos")</Detalhe>
-            </Indicador>
-            <Indicador Rotulo="Vence hoje" Indice="2" Chave="hoje" RotuloDoDetalhe="Títulos que vencem hoje" Lado="baixo-esq" Aberto="@(_aberto == "hoje")" AoAlternar="() => AlternarAsync(SituacaoDoTitulo.VenceHoje)"
-                       Apoio="@Formato.Quantos(n.Hoje, "título", "títulos")">
-                <ChildContent><span data-indicador="hoje">@Numero(n.TotalHoje, n.Hoje)</span></ChildContent>
-                <Detalhe>@TitulosNoPopout("Vence hoje", n.TotalHoje, n.Hoje, SituacaoDoTitulo.VenceHoje, "que vencem hoje")</Detalhe>
-            </Indicador>
-            <Indicador Rotulo="Recebido" Indice="3" Apoio="@Formato.Quantos(n.Contagens.Recebidos, "título quitado", "títulos quitados")"><span data-indicador="recebido">@Numero(n.TotalRecebido, n.Contagens.Recebidos, delta: true)</span></Indicador>
-        </FaixaDeIndicadores>
-        <div class="filtros" role="group" aria-label="Situação">
-            @foreach (var (sit, rotulo, qtd) in Filtros(n))
+    <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Receber" OnNovaConta="() => _nova = true">
+        <AcoesDoDetalhe Context="c">
+            <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(c)" data-acao="recibo">@(c.PagaEm is not null ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
+            @if (Usuario.Pode(P.Estornar))
             {
-                <Filtro Texto="@rotulo" Contagem="qtd" Ativo="_situacao == sit" OnClick="() => FiltrarAsync(sit)" data-chip="@Enderecos.Palavra(sit)" />
+                @if (c.PagaEm is not null && c.MovimentoId is not null)
+                {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirSemVolta(c, true)" data-acao="estornar-recebimento">Estornar recebimento</Botao>}
+                else if (c.PagaEm is null)
+                {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirSemVolta(c, false)" data-acao="cancelar-conta">Cancelar conta</Botao>}
             }
-        </div>
-        @if (lista.Itens.Count == 0)
-        {
-            <EstadoVazio Titulo="Nenhum título encontrado" Texto="Revise a busca ou o filtro.">
-                <Acoes><Botao OnClick="LimparAsync">Limpar busca e filtros</Botao></Acoes>
-            </EstadoVazio>
-            break;
-        }
-        <div class="pilha g-16" @onkeydown="TeclaNaLista" data-lista-contas>
-            <TabelaExtrato TItem="TituloAReceber" Itens="lista.Itens" Chave="t => t.Id" Legenda="Contas a receber, por vencimento" Flutua="true"
-                           RotuloDoDetalhe="Detalhe do título" TituloDoDetalhe="t => t.Devedor" DetalheGrande="true"
-                           Selecionado="_selecionado" SelecionadoChanged="SelecionarAsync" OnAbrir="t => AbrirReceber(t, NaLinha)" Resolvido="_resolvido">
-                <Cabecalho><th scope="col" class="col-folga">Devedor</th><th scope="col" class="num">Valor</th><th scope="col">Vencimento</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
-                <Linha Context="t">
-                    <td class="col-folga">
-                        <span class="pessoa">
-                            @* O10 · quem é, sem sair da lista (CartaoDaPessoa: espera de 300 ms no hover, nenhuma no foco) *@
-                            <CartaoDaPessoa Nome="@t.Devedor" Tom="@(t.Origem == OrigemDoTitulo.Convenio ? "convenio" : t.Origem == OrigemDoTitulo.Particular ? "particular" : "outras")"
-                                            Aberto="@(_iniciaisDe == t.Id)" AoAbrir="() => AbrirIniciaisAsync(t)" AoFechar="() => _iniciaisDe = null" data-popout-iniciais>
-                                @{ var doDevedor = lista.Itens.Where(x => x.Devedor == t.Devedor && x.Saldo > 0).ToList(); }
-                                <dl class="popout__dados">
-                                    <dt>Telefone</dt><dd>@(_telefone is null ? "carregando…" : _telefone == "" ? "sem telefone" : Mascarar(_telefone))</dd>
-                                    <dt>Em aberto</dt><dd>@Formato.Quantos(doDevedor.Count, "título", "títulos") · @Formato.Dinheiro(doDevedor.Sum(x => x.Saldo))</dd>
-                                </dl>
-                            </CartaoDaPessoa>
-                            <Celula Sub="@SubDoTitulo(t)"><span class="forte" data-devedor>@t.Devedor</span></Celula>
-                        </span>
-                    </td>
-                    <td class="num">
-                        <span class="celula celula--num"><span><Valor Quantia="t.Saldo > 0 ? t.Saldo : t.Valor" /></span>
-                            @if (t.Recebido > 0 && t.Saldo > 0) {<span class="celula__sub" data-ja-recebido>já recebido @Formato.Dinheiro(t.Recebido)</span>}</span>
-                    </td>
-                    <td><Celula Sub="@Formato.Data(t.Vencimento)"><Dica Texto="@DicaDoPrazo(t)" Focavel="true" data-dica-do-prazo><ChipDePrazo Vencimento="t.Vencimento" Hoje="Relogio.Hoje" Situacao="t.Situacao" /></Dica></Celula></td>
-                    <td class="col-acao">
-                        <span class="linha g-8 fim ancora" @onclick:stopPropagation="true" @onkeydown="TeclaNoRecebimento" @onkeydown:stopPropagation="true">
-                            @if (t.Situacao == SituacaoDoTitulo.Vencido && t.Origem == OrigemDoTitulo.Particular) {<Botao Tipo="texto" Compacto="true" OnClick="() => CobrarAsync(t)" data-acao="cobrar">Cobrar</Botao>}
-                            @if (t.Saldo > 0 && Usuario.Pode(P.Receber)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReceber(t, NaLinha)" data-acao="receber">Receber</Botao>}
-                            @if (_receber?.Id == t.Id && _receberEm == NaLinha)
-                            {
-                                <RecebimentoEmFrase Titulo="t" OnFechar="FecharReceber" AntesDeGravar="MedirAsync" OnRecebido="v => _entrou = v" OnMudou="MudouAsync" />
-                            }
-                        </span>
-                    </td>
-                </Linha>
-                <Total><td class="quebra">Saldo desta lista (@Formato.Quantos(lista.Itens.Count, "título", "títulos"))</td><td class="num" data-saldo-da-lista><Valor Quantia="lista.SaldoDosItens" Tamanho="medio" /></td><td colspan="2"></td></Total>
-                <ApoioDoDetalhe Context="t"><ChipDePrazo Vencimento="t.Vencimento" Hoje="Relogio.Hoje" Situacao="t.Situacao" /><span class="suave t-12">@Rotulos.De(t.Origem)</span></ApoioDoDetalhe>
-                <MiniaturaDoDetalhe Context="t">@TitulosDoPopout.Iniciais(t.Devedor)</MiniaturaDoDetalhe>
-                <Detalhe Context="t">
-                    <div class="detalhe-grande__colunas">
-                    <dl class="dados" data-dados-do-titulo>
-                        <dt>Descrição</dt><dd>@t.Descricao</dd>
-                        <dt>Vencimento</dt><dd>@Formato.Data(t.Vencimento)</dd>
-                        <dt>Valor</dt><dd>@Formato.Dinheiro(t.Valor)</dd>
-                    </dl>
-                    <div class="detalhe-grande__bloco">
-                    <div class="pilha g-8">
-                        <div class="barra-titulo" role="img" aria-label="@($"{Formato.Dinheiro(t.Recebido)} recebidos de {Formato.Dinheiro(t.Valor)}")"
-                             style="--recebido: @(Pct(t.Recebido, t.Valor))%; --agora: 0%"><span class="barra-titulo__recebido"></span></div>
-                        <p class="t-12 suave">@Formato.Dinheiro(t.Recebido) recebidos · resta @Formato.Dinheiro(t.Saldo) · vence @Formato.Data(t.Vencimento)</p>
-                    </div>
-                    @if (_detalhe?.Titulo.Id == t.Id && _detalhe.Historico.Count > 0)
-                    {
-                        <ol class="historico">@foreach (var h in _detalhe.Historico.TakeLast(3)) {<li class="feito"><span class="pilha"><span>@h.Texto</span><span class="t-12 suave">@Formato.DataHora(h.Quando) · @h.Quem</span></span></li>}</ol>
-                    }
-                    </div>
-                    </div>
-                    <div class="detalhe__pe"><MaisAcoes />
-                        @if (t.Saldo > 0 && Usuario.Pode(P.Receber))
-                        {
-                            <span class="ancora" @onkeydown="TeclaNoRecebimento" @onkeydown:stopPropagation="true">
-                                <Botao Tipo="principal" Icone="receber" Largo="true" OnClick="() => AbrirReceber(t, NoDetalhe)" data-acao="registrar">Registrar recebimento</Botao>
-                                @if (_receber?.Id == t.Id && _receberEm == NoDetalhe)
-                                {
-                                    <RecebimentoEmFrase Titulo="t" OnFechar="FecharReceber" AntesDeGravar="MedirAsync" OnRecebido="v => _entrou = v" OnMudou="MudouAsync" />
-                                }
-                            </span>
-                        }
-                        <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(t)" data-acao="recibo">@(t.Recebido > 0 ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
-                        @* Dono, 20/11: estornar e cancelar à vista, com motivo e confirmação; nada se apaga (a trilha guarda quem, quando e por quê). *@
-                        @if (_detalhe?.Titulo.Id == t.Id && _detalhe.UltimoRecebimentoId is not null && Usuario.Pode(P.Estornar))
-                        {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirAcaoSemVolta(AcaoNaConta.Estornar)" data-acao="estornar-recebimento">Estornar recebimento</Botao>}
-                        @if (_detalhe?.Titulo.Id == t.Id && _detalhe.PodeCancelar && Usuario.Pode(P.Estornar))
-                        {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirAcaoSemVolta(AcaoNaConta.Cancelar)" data-acao="cancelar-conta">Cancelar conta</Botao>}
-                    </div>
-                </Detalhe>
-            </TabelaExtrato>
-        </div>
-        break;
-}
+        </AcoesDoDetalhe>
+    </ContasSimples>
 }
 
-@* ---------- Nova conta a receber ---------- *@
-<Flutuante Aberto="_acaoNaConta is not null" OnFechar="() => _acaoNaConta = null" Id="acao-na-conta" Tipo="modal modal--dialogo"
-           Titulo="@(_acaoNaConta == AcaoNaConta.Estornar ? "Estornar o recebimento?" : "Cancelar a conta?")"
-           Subtitulo="@(_acaoNaConta == AcaoNaConta.Estornar ? $"{_detalhe?.UltimoRecebimento} volta: a conta reabre e o estorno fica na trilha." : "A conta sai do em aberto e continua na trilha, com o motivo.")">
-    <ChildContent>
-        @if (_rAcaoNaConta is { Ok: false, Erros.Count: 0 } ra) {<Aviso Tipo="erro" data-recusa>@ra.Mensagem</Aviso>}
-        <CampoTexto Rotulo="Motivo" Id="cr-motivo-acao" Valor="@_motivoDaAcao" ValorChanged="v => _motivoDaAcao = v" Maximo="300" Erro="@_rAcaoNaConta?.Erro("Motivo")"
-                    Dica="@(_acaoNaConta == AcaoNaConta.Estornar ? "Por exemplo: pago em duplicidade, devolvido ao paciente." : "Por exemplo: lançada por engano, consulta cancelada.")" data-foco />
-    </ChildContent>
-    <Rodape><Botao OnClick="() => _acaoNaConta = null">Voltar</Botao>
-        <Botao Tipo="perigo" OnClick="ConfirmarAcaoSemVoltaAsync" RotuloAoGravar="@(_acaoNaConta == AcaoNaConta.Estornar ? "Estornando…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_acaoNaConta == AcaoNaConta.Estornar ? "Estornar" : "Cancelar a conta")</Botao></Rodape>
-</Flutuante>
-
-<Flutuante Aberto="_novo" OnFechar="FecharNovo" Id="nova" Tipo="modal modal--acao modal--detalhe" Titulo="@(_cadastro is null ? "Nova conta a receber" : TituloDoCadastro)"
-           Subtitulo="@(_cadastro is null ? "A conta fica em aberto até o recebimento ser registrado." : "Salvo, volta para a conta já escolhido. O que você digitou na conta fica.")">
-    <Miniatura><Icone Nome="@(_cadastro is null ? "receber" : "mais")" /></Miniatura>
-    <ChildContent>
-        @if (_cadastro is { } qual)
-        {
-            <CadastroNaHora @ref="_cadastroNaHora" @key="_chaveDoCadastro" Tipo="qual" Nome="@_nomeDoCadastro" Papel="PapelDaContraparte.Cliente"
-                            TipoDaCategoria="TipoDeCategoria.Receita" Grupos="_grupos" AoCriar="CadastradoAsync" />
-        }
-        else if (_falhaNasListas is { } falhou)
-        {
-            <FalhaAoCarregar Titulo="Falha ao carregar os cadastros" Texto="Pacientes, convênios e categorias não foram lidos. Nada foi lançado." OnTentarDeNovo="TentarListasAsync" Quando="falhou" />
-        }
-        else
-        {
-            @if (_resultadoNovo is { Ok: false } rn) {<Aviso Tipo="erro"><strong>@rn.Mensagem</strong></Aviso>}
-            <div class="grade grade--2">
-                <CampoEscolha Rotulo="Quem deve" Id="n-quem" Opcoes="_contrapartes" Valor="@_nQuem" ValorChanged="EscolherQuemDeveAsync" Busca="true"
-                              Escolha="Escolha quem deve" Procurar="Nome, CPF ou CNPJ" Vazio="Nenhum paciente ou convênio cadastrado" MostrarApoioNoCampo="true"
-                              Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.ContraparteId))" Dica="@_dicaDeQuemDeve"
-                              AoCadastrar="CadastrarQuemDeve" RotuloDoCadastro="Cadastrar" data-foco />
-                <CampoTexto Rotulo="Descrição" Id="n-desc" @bind-Valor="_nDescricao" Exemplo="Consulta de 12/11" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.Descricao))" />
-            </div>
-            <CampoEscolha Rotulo="Categoria" Id="n-cat" Opcoes="_categorias" Valor="@_nCategoria" ValorChanged="v => _nCategoria = v" Busca="true"
-                          Escolha="Escolha a categoria" Procurar="Nome ou grupo" Vazio="O plano de contas não tem categoria de receita"
-                          Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.CategoriaId))" AoCadastrar="CadastrarCategoria" RotuloDoCadastro="Cadastrar categoria" />
-            @* A origem em pílulas na linha dela: três rótulos não cabem num terço da janela sem quebrar. *@
-            <CampoSegmentado Rotulo="Origem" Id="n-origem" Opcoes="OrigensParaLancar" Valor="@_nOrigem" ValorChanged="v => _nOrigem = v" />
-            <div class="grade grade--2">
-                <CampoDinheiro Rotulo="Valor" Id="n-valor" @bind-Valor="_nValor" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.Valor))" />
-                <CampoData Rotulo="Vencimento" Id="n-venc" @bind-Valor="_nVencimento" Erro="@_resultadoNovo?.Erro(nameof(ComandoDeNovoTitulo.Vencimento))" />
-            </div>
-        }
-    </ChildContent>
-    <Rodape>
-        @if (_cadastro is not null)
-        {
-            <Botao OnClick="VoltarDoCadastro" data-acao="voltar-do-cadastro">Voltar à conta</Botao>
-            <Botao Tipo="principal" Icone="check" OnClick="SalvarCadastroAsync" RotuloAoGravar="Cadastrando…" data-acao="cadastrar-e-usar">Cadastrar e usar</Botao>
-        }
-        else
-        {
-            <Botao OnClick="() => _novo = false">Cancelar</Botao>
-            <Botao Tipo="principal" OnClick="CriarAsync" Desabilitado="_falhaNasListas is not null" data-acao="confirmar-nova">Lançar conta a receber</Botao>
-        }
-    </Rodape>
-</Flutuante>
-
+<NovaContaSimples Aberto="_nova" Natureza="NaturezaDoTitulo.Receber" OnFechar="() => _nova = false" AoLancar="_ => RelerAsync()" />
+<ImportarNotas Aberto="_importar" OnFechar="() => _importar = false" AoImportar="RelerAsync" />
+<ExportarNotas Aberto="_exportar" Padrao="NotasParaExportar.AReceber" OnFechar="() => _exportar = false" />
 <ReciboModal Recibo="_recibo" OnFechar="() => _recibo = null" />
 
+@* ---------- Estornar o recebimento ou cancelar a conta: sem volta, com motivo ---------- *@
+<Flutuante Aberto="_semVolta is not null" OnFechar="() => _semVolta = null" Id="acao-na-conta" Tipo="modal modal--dialogo"
+           Titulo="@(_estornando ? "Estornar o recebimento?" : "Cancelar a conta?")"
+           Subtitulo="@(_semVolta is null ? null : _estornando ? $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)} volta: a conta reabre e o estorno fica na trilha." : $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)}: sai do em aberto e continua na trilha, com o motivo.")">
+    <ChildContent>
+        @if (_rSemVolta is { Ok: false, Erros.Count: 0 } ra) {<Aviso Tipo="erro" data-recusa>@ra.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="cr-motivo-acao" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rSemVolta?.Erro("Motivo")"
+                    Dica="@(_estornando ? "Por exemplo: pago em duplicidade, devolvido ao paciente." : "Por exemplo: lançada por engano, consulta cancelada.")" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _semVolta = null">Voltar</Botao>
+        <Botao Tipo="perigo" OnClick="ConfirmarSemVoltaAsync" RotuloAoGravar="@(_estornando ? "Estornando…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_estornando ? "Estornar" : "Cancelar a conta")</Botao></Rodape>
+</Flutuante>
+
 @code {
-    // ───── Endereço: as portas do Painel chegam aqui; o filtro trocado na tela volta para o endereço ─────
-    [SupplyParameterFromQuery(Name = "situacao")] public string? SituacaoNaUrl { get; set; }
-    [SupplyParameterFromQuery(Name = "origem")] public string? OrigemNaUrl { get; set; }
-    [SupplyParameterFromQuery(Name = "busca")] public string? BuscaNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "visao")] public string? VisaoNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
 
-    private const string NaLinha = "linha", NoDetalhe = "detalhe";
-
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
-        new("Em aberto", "tudo o que ainda tem saldo a receber, vencido ou não."),
-        new("Vencido", "título que passou do vencimento e ainda tem saldo."),
-        new("Recebido em parte", "entrou uma parte; o resto continua em aberto, com vencimento novo."),
+        new("A vencer", "conta com saldo que ainda não venceu (vence hoje incluída)."),
+        new("Vencidas", "conta que passou do vencimento e ainda tem saldo."),
+        new("Receber em 1 clique", "recebe o saldo hoje, com a forma e a conta do último recebimento; dá para desfazer logo depois."),
     ];
 
-    private static readonly IReadOnlyList<Opcao> Origens =
-        [new("", "Origem: todas"), new(nameof(OrigemDoTitulo.Particular), "Particular"), new(nameof(OrigemDoTitulo.Convenio), "Convênio"), new(nameof(OrigemDoTitulo.OutrasReceitas), "Outras receitas")];
-    private static readonly IReadOnlyList<Opcao> OrigensParaLancar = Origens.Skip(1).ToList();
-    // A barra de filtros (o endereço continua com AtualizarEndereco: ?busca=, ?origem=, ?situacao=).
-    private static readonly IReadOnlyList<DefinicaoDeFiltro> FiltrosDosTitulos = [new("origem", "Origem", OrigensParaLancar, Varios: false, Principal: true)];
-    private EstadoDosFiltros EstadoDaBarra => new(_busca, _origem.Length == 0 ? null : new Dictionary<string, IReadOnlyList<string>> { ["origem"] = [_origem] });
     private static readonly IReadOnlyList<Aba> Visoes = [new("titulos", "Títulos"), new("convenio", "Por convênio")];
 
-    /// <summary>Os números do topo e dos filtros, todos do serviço: contagens e totais da busca (sem data), e o que vence hoje.</summary>
-    /// <param name="SemData">As contagens vieram de uma leitura sem data: só então "nenhum título" quer dizer clínica sem título.</param>
-    private sealed record Numeros(ContagemDeTitulos Contagens, int Hoje, int NaClinica, bool SemData, decimal? TotalEmAberto, decimal? TotalVencido, decimal? TotalHoje, decimal? TotalEmParte, decimal? TotalRecebido)
-    {
-        /// <summary>Só com a lista em mãos (a segunda leitura ainda não chegou ou falhou): o que ela sozinha garante.</summary>
-        public static Numeros Da(ListaDeTitulos l, SituacaoDoTitulo? situacao) => De(l, situacao == SituacaoDoTitulo.VenceHoje ? l : null, situacao) with { SemData = situacao != SituacaoDoTitulo.VenceHoje };
-
-        public static Numeros De(ListaDeTitulos geral, ListaDeTitulos? deHoje, SituacaoDoTitulo? situacaoDaGeral) => new(geral.Contagens, deHoje?.Itens.Count ?? 0, geral.TotalNaClinica, true,
-            geral.Totais?.EmAberto ?? (situacaoDaGeral == SituacaoDoTitulo.EmAberto ? geral.SaldoDosItens : null),
-            geral.Totais?.Vencidos ?? (situacaoDaGeral == SituacaoDoTitulo.Vencido ? geral.SaldoDosItens : null),
-            geral.Totais?.VenceHoje ?? deHoje?.SaldoDosItens,
-            geral.Totais?.RecebidosEmParte ?? (situacaoDaGeral == SituacaoDoTitulo.RecebidoEmParte ? geral.SaldoDosItens : null),
-            geral.Totais?.Recebidos);
-    }
-
-    private readonly Leitura<ListaDeTitulos> _leitura = new();
     private readonly Leitura<IReadOnlyList<SaldoDoConvenio>> _convenios = new();
-    private string? _enderecoAplicado;
     private string _visao = "titulos";
-    private string _busca = string.Empty;
-    private string _origem = string.Empty;
-    private SituacaoDoTitulo? _situacao = SituacaoDoTitulo.EmAberto;
-    private Numeros? _numeros;
-    private int _geracao;
-    private bool _pedirEscolha;
-
-    private TituloAReceber? _selecionado;
-    private DetalheDoTitulo? _detalhe;
-    private TituloAReceber? _receber;
-    private string _receberEm = NaLinha;
-    private bool _deslizar;
-    private AcaoNoTotal _acao;   // o último recebimento (ou o desfazer): os números do topo giram; "Recebido" mostra o "+ R$"
-    private decimal? _entrou;    // o que o último recebimento somou, como o serviço devolveu
-
-    // pop-outs dos indicadores: um por vez
-    private AjudaDaTela? _ajuda;
-    private string? _aberto;
-    private const int Mostrar = 5;
-    private IReadOnlyList<TituloAReceber>? _titulosDoPopout;
-    private bool _falhaNoPopout;
-
-    private bool _novo;
-    private IReadOnlyList<OpcaoDeEscolha> _contrapartes = [], _categorias = [];
-    private IReadOnlyList<Contraparte> _cadastrosDeQuemDeve = [];
-    private IReadOnlyList<string> _grupos = [];
-    private string? _nQuem, _nDescricao, _nCategoria, _nOrigem = nameof(OrigemDoTitulo.Particular);
-    /// <summary>Quando a leitura dos cadastros do formulário falhou (nulo: leu).</summary>
-    private DateTimeOffset? _falhaNasListas;
-    private string? _dicaDeQuemDeve;
-    /// <summary>O que o autopreenchimento pôs em cada campo: trocar quem deve troca só o que ainda está como veio.</summary>
-    private string? _autoDescricao, _autoCategoria, _autoOrigem;
-    private decimal? _autoValor;
-    private CadastroNaHora.Cadastro? _cadastro;
-    private CadastroNaHora? _cadastroNaHora;
-    private string? _nomeDoCadastro;
-    private int _chaveDoCadastro;
-    /// <summary>Gerada ao abrir cada formulário de dinheiro: o mesmo envio repetido grava uma vez só.</summary>
-    private Guid _chave = Guid.NewGuid();
-    private decimal? _nValor;
-    private DateOnly? _nVencimento;
-    private ResultadoDaAcao? _resultadoNovo;
+    private ContasSimples? _lista;
+    private bool _nova, _importar, _exportar, _estornando;
     private ReciboDoTitulo? _recibo;
+    private ContaNaLista? _semVolta;
+    private string? _motivo;
+    private ResultadoDaAcao? _rSemVolta;
 
-    /// <summary>A linha de baixo do devedor: a origem e a descrição, sem repetir a origem quando a descrição já começa com ela ("Particular · recibo 12").</summary>
-    private static string SubDoTitulo(TituloAReceber t)
+    protected override async Task OnInitializedAsync()
     {
-        var origem = Rotulos.De(t.Origem);
-        return t.Descricao.StartsWith(origem, StringComparison.OrdinalIgnoreCase) ? t.Descricao : $"{origem} · {t.Descricao}";
-    }
-
-    private bool ComBuscaOuOrigem => _busca.Trim().Length > 0 || _origem.Length > 0;
-    private OrigemDoTitulo? Origem => Enderecos.OrigemEm(_origem);
-
-    /// <summary>
-    /// Aplica o endereço quando ele muda por fora (porta do Painel, menu, voltar do navegador). O endereço que a própria
-    /// tela escreveu (filtro trocado) não é reaplicado. Valor desconhecido é ignorado: vale a lista de partida.
-    /// </summary>
-    protected override async Task OnParametersSetAsync()
-    {
-        if (Nav.Uri == _enderecoAplicado) return;
-        _enderecoAplicado = Nav.Uri;
-        _situacao = Enderecos.SituacaoDoTituloEm(SituacaoNaUrl);
-        _origem = Enderecos.OrigemEm(OrigemNaUrl)?.ToString() ?? string.Empty;
-        _busca = BuscaNaUrl?.Trim() ?? string.Empty;
         _visao = VisaoNaUrl == "convenio" ? "convenio" : "titulos";
-        _pedirEscolha = Acao == "receber";
-        _selecionado = null; _receber = null;
-        FecharPopouts();
         if (_visao == "convenio") await CarregarConveniosAsync();
-        else await CarregarAsync();
-    }
-
-    /// <summary>O endereço com os filtros de agora (replace: o voltar do navegador sai da tela, não refaz cada filtro).</summary>
-    private void AtualizarEndereco()
-    {
-        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
-        {
-            ["situacao"] = _situacao == SituacaoDoTitulo.EmAberto ? null : Enderecos.Palavra(_situacao),
-            ["origem"] = _origem.Length == 0 ? null : _origem,
-            ["busca"] = string.IsNullOrWhiteSpace(_busca) ? null : _busca.Trim(),
-            ["visao"] = _visao == "convenio" ? "convenio" : null,
-            ["acao"] = null,
-        });
-        _enderecoAplicado = uri;
-        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+        if (Acao == "nova" && Usuario.Pode(P.Lancar)) _nova = true;
     }
 
     private async Task TrocarVisaoAsync(string visao)
     {
         _visao = visao == "convenio" ? "convenio" : "titulos";
-        FecharPopouts();
-        AtualizarEndereco();
+        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["visao"] = _visao == "convenio" ? "convenio" : null, ["aba"] = null });
+        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
         if (_visao == "convenio") await CarregarConveniosAsync();
-        else await CarregarAsync();
     }
 
     private Task CarregarConveniosAsync() => _convenios.CarregarAsync(ct => Servico.PorConvenioAsync(ct), null, () => Relogio.Agora,
         ex => Log.LogError(ex, "Contas a receber por convênio: leitura falhou"));
 
-    /// <summary>Do saldo do convênio para os títulos dele, na lista de sempre (busca pelo nome, só convênio).</summary>
-    private async Task VerTitulosAsync(SaldoDoConvenio c)
+    /// <summary>Do saldo do convênio para os títulos dele: a lista de sempre, já buscando pelo nome do convênio.</summary>
+    private Task VerTitulosAsync(SaldoDoConvenio c)
     {
-        _busca = c.Convenio;
-        _origem = nameof(OrigemDoTitulo.Convenio);
-        await TrocarVisaoAsync("titulos");
+        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["visao"] = null, ["busca"] = c.Convenio });
+        Nav.NavigateTo(uri, replace: true);
+        _visao = "titulos";
+        return Task.CompletedTask;
     }
 
-    /// <summary>
-    /// Lê a lista do filtro e, em seguida, os números do topo. "Vence hoje" é situação com a data de hoje (sobre o motor,
-    /// a situação sozinha traria tudo o que está em aberto). As contagens e os totais vêm da leitura sem data; a contagem
-    /// de hoje, da leitura de hoje: são duas leituras, e a que não é a lista é apoio (se falhar, a lista continua).
-    /// </summary>
-    private async Task CarregarAsync()
+    private async Task RelerAsync()
     {
-        var geracao = ++_geracao;
-        var hoje = Relogio.Hoje;
-        var busca = _busca.Trim();
-        var origem = Origem;
-        var situacao = _situacao;
-        var deHoje = new FiltroDeTitulos(busca, SituacaoDoTitulo.VenceHoje, origem, hoje, hoje);
-        var daLista = situacao == SituacaoDoTitulo.VenceHoje ? deHoje : new FiltroDeTitulos(busca, situacao, origem, null, null);
-        await _leitura.CarregarAsync(ct => Servico.ListarAsync(daLista, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Contas a receber: leitura falhou"));
-        if (geracao != _geracao || _leitura.Estado != EstadoDaLeitura.Pronto || _leitura.Dado is not { } lista) return;
-        // A linha escolhida continua escolhida se ainda está na lista, já com os valores novos.
-        if (_selecionado is { } s) _selecionado = lista.Itens.FirstOrDefault(i => i.Id == s.Id);
-        if (_receber is { } r) _receber = lista.Itens.FirstOrDefault(i => i.Id == r.Id);
-        _numeros = Numeros.Da(lista, situacao);
-        StateHasChanged();   // a lista aparece já; os números do topo chegam em seguida
-        try
-        {
-            var outra = await Servico.ListarAsync(situacao == SituacaoDoTitulo.VenceHoje ? new FiltroDeTitulos(busca, SituacaoDoTitulo.EmAberto, origem, null, null) : deHoje);
-            if (geracao != _geracao) return;
-            _numeros = situacao == SituacaoDoTitulo.VenceHoje ? Numeros.De(outra, lista, SituacaoDoTitulo.EmAberto) : Numeros.De(lista, outra, situacao);
-        }
-#pragma warning disable CA1031 // os números do topo são apoio: sem a segunda leitura, ficam os que a lista garante
-        catch (Exception ex) { Log.LogWarning(ex, "Contas a receber: leitura dos números do topo falhou"); }
-#pragma warning restore CA1031
+        if (_lista is not null) await _lista.CarregarAsync();
+        if (_visao == "convenio") await CarregarConveniosAsync();
     }
 
-    private static IEnumerable<(SituacaoDoTitulo? Situacao, string Rotulo, int Quantos)> Filtros(Numeros n) =>
-    [
-        (SituacaoDoTitulo.EmAberto, "Em aberto", n.Contagens.EmAberto),
-        (SituacaoDoTitulo.Vencido, "Vencidos", n.Contagens.Vencidos),
-        (SituacaoDoTitulo.VenceHoje, "Vence hoje", n.Hoje),
-        (SituacaoDoTitulo.RecebidoEmParte, "Recebidos em parte", n.Contagens.RecebidosEmParte),
-        (SituacaoDoTitulo.Recebido, "Recebidos", n.Contagens.Recebidos),
-        (null, "Todos", n.Contagens.Todos),
-    ];
-
-    /// <summary>O número do indicador: o total em R$ quando o serviço o dá; sem ele, a contagem (nunca um palpite).</summary>
-    private RenderFragment Numero(decimal? total, int quantos, bool contar = false, bool delta = false) => @<text>@if (total is { } v) {<Valor Quantia="v" Contar="contar" Acao="_acao" ComDelta="delta" />} else {<span>@Formato.Quantos(quantos, "título", "títulos")</span>}</text>;
-
-    private static string ApoioDoEmAberto(Numeros n)
+    private async Task AbrirReciboAsync(ContaNaLista c)
     {
-        var titulos = Formato.Quantos(n.Contagens.EmAberto, "título", "títulos");
-        if (n.Contagens.RecebidosEmParte == 0) return titulos;
-        var emParte = n.Contagens.RecebidosEmParte == 1 ? "1 recebido em parte" : $"{n.Contagens.RecebidosEmParte} recebidos em parte";
-        return n.TotalEmParte is { } v ? $"{titulos} · {emParte} ({Formato.Dinheiro(v)})" : $"{titulos} · {emParte}";
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!_deslizar) return;
-        _deslizar = false;
-        try { await JS.InvokeVoidAsync("cdmlMovimento.deslizar", "tr[data-chave]"); }
-        catch (JSDisconnectedException) { }
-        catch (JSException) { }
-        catch (InvalidOperationException) { }
-    }
-
-    // ───── a linha escolhida e o detalhe dela ─────
-    private async Task SelecionarAsync(TituloAReceber? t)
-    {
-        _selecionado = t;
-        _pedirEscolha = false;
-        if (_receber is not null && _receber.Id != t?.Id) _receber = null;
-        if (t is null) return;
-        _detalhe = await Servico.DetalheAsync(t.Id);
-    }
-
-    /// <summary>Teclas com o foco na lista: R abre o recebimento da linha escolhida; Esc fecha o recebimento e o detalhe.</summary>
-    private void TeclaNaLista(KeyboardEventArgs e)
-    {
-        if (e.Key is "r" or "R" && _receber is null && _selecionado is { Saldo: > 0 } t && Usuario.Pode(P.Receber)) AbrirReceber(t, NaLinha);
-        else if (e.Key == "Escape") { _receber = null; _selecionado = null; }
-    }
-
-    /// <summary>Esc com o foco no botão que abriu o recebimento (ou dentro dele) fecha só o recebimento; o detalhe fica.</summary>
-    private void TeclaNoRecebimento(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape") _receber = null;
-    }
-
-    private async Task RecarregarAsync()
-    {
-        await CarregarAsync();
-        if (_selecionado is { } s) _detalhe = await Servico.DetalheAsync(s.Id);
-    }
-
-    private async Task FiltrarPelaBarraAsync(EstadoDosFiltros e)
-    {
-        _busca = e.Busca;
-        _origem = Enderecos.OrigemEm(e.Um("origem"))?.ToString() ?? string.Empty;
-        AtualizarEndereco();
-        await CarregarAsync();
-    }
-    private async Task FiltrarAsync(SituacaoDoTitulo? s) { _situacao = s; FecharPopouts(); AtualizarEndereco(); await CarregarAsync(); }
-    private async Task LimparAsync() { _busca = string.Empty; _origem = string.Empty; _situacao = null; AtualizarEndereco(); await CarregarAsync(); }
-
-    /// <summary>O recebimento em frase nasce do botão clicado: o da linha ou o do pé do detalhe. Um por vez; o mesmo botão fecha.</summary>
-    private void AbrirReceber(TituloAReceber t, string onde)
-    {
-        if (t.Saldo <= 0 || !Usuario.Pode(P.Receber)) return;
-        var fechar = _receber?.Id == t.Id && _receberEm == onde;
-        FecharPopouts();
-        _ajuda?.Fechar();
-        _receber = fechar ? null : t;
-        _receberEm = onde;
-        _pedirEscolha = false;
-    }
-
-    private void FecharReceber() => _receber = null;
-
-    // ───── pop-outs dos indicadores (Vencido e Vence hoje): um por vez ─────
-    private void FecharPopouts() { _aberto = null; _titulosDoPopout = null; _falhaNoPopout = false; _iniciaisDe = null; }
-
-    private async Task AlternarAsync(SituacaoDoTitulo situacao)
-    {
-        var qual = Enderecos.Palavra(situacao);
-        var abrir = _aberto != qual;
-        FecharPopouts();
-        if (!abrir) return;
-        _ajuda?.Fechar();
-        _receber = null;
-        _aberto = qual;
-        // Com a busca e a origem da tela: o pop-out mostra os mesmos títulos que o número conta.
-        DateOnly? dia = situacao == SituacaoDoTitulo.VenceHoje ? Relogio.Hoje : null;
-        try
-        {
-            var itens = (await Servico.ListarAsync(new(_busca.Trim(), situacao, Origem, dia, dia))).Itens;
-            if (_aberto == qual) _titulosDoPopout = itens;
-        }
-#pragma warning disable CA1031 // a falha fica dentro do pop-out, com cara de falha; a tela continua
-        catch (Exception ex) { Log.LogError(ex, "Contas a receber: leitura do pop-out {Qual} falhou", qual); if (_aberto == qual) _falhaNoPopout = true; }
-#pragma warning restore CA1031
-    }
-
-    /// <summary>O miolo do pop-out: o total do indicador, até 5 títulos e a porta para a lista filtrada (aqui mesmo).</summary>
-    private RenderFragment TitulosNoPopout(string titulo, decimal? total, int quantos, SituacaoDoTitulo situacao, string quais) => @<text>
-        <p class="popout__titulo">@titulo @if (total is { } v) {<span class="popout__total">@Formato.Dinheiro(v)</span>}</p>
-        @if (_falhaNoPopout)
-        {
-            <Aviso Tipo="erro" data-popout-falha>Não consegui ler os títulos. Nenhum lançamento foi alterado.</Aviso>
-        }
-        else
-        {
-            <TitulosDoPopout Titulos="_titulosDoPopout" Hoje="Relogio.Hoje" />
-            @if (_titulosDoPopout is { Count: > Mostrar } t) {<p class="suave t-12">Mostrando @Mostrar de @t.Count.</p>}
-        }
-        @if (_situacao == situacao) {<p class="suave t-12" data-popout-ja>A lista abaixo já mostra estes títulos.</p>}
-        else if (quantos > 0) {<button type="button" class="link popout__link" @onclick="() => FiltrarAsync(situacao)" data-popout-filtrar>@(quantos == 1 ? $"Mostrar na lista o título {Singular(quais)}" : $"Mostrar na lista os {quantos} títulos {quais}")</button>}</text>;
-
-    private static string Singular(string quais) => quais == "vencidos" ? "vencido" : "que vence hoje";
-
-    /// <summary>O5 · a dica do chip de prazo: a data e o que ele quer dizer, com o saldo da própria linha.</summary>
-    private string DicaDoPrazo(TituloAReceber t) => t.Situacao switch
-    {
-        SituacaoDoTitulo.Recebido => $"Vencimento em {Formato.Data(t.Vencimento)}. Recebido.",
-        SituacaoDoTitulo.Estornado => $"Vencimento em {Formato.Data(t.Vencimento)}. Título estornado.",
-        _ when t.Vencimento < Relogio.Hoje => $"Venceu em {Formato.Data(t.Vencimento)} ({Formato.DataRelativa(t.Vencimento, Relogio.Hoje)}). Saldo de {Formato.Dinheiro(t.Saldo)} em aberto.",
-        _ => $"Vence em {Formato.Data(t.Vencimento)} ({Formato.DataRelativa(t.Vencimento, Relogio.Hoje)}). Saldo de {Formato.Dinheiro(t.Saldo)}."
-    };
-
-    private Guid? _iniciaisDe;
-    private string? _telefone;
-
-    /// <summary>R8: hover/foco nas iniciais mostra o devedor, o telefone mascarado e o que ele tem em aberto.</summary>
-    private async Task AbrirIniciaisAsync(TituloAReceber t)
-    {
-        _iniciaisDe = t.Id;
-        _telefone = null;
-        var id = (await Servico.DetalheAsync(t.Id))?.ContraparteId;
-        var quem = id is { } c ? (await Cadastros.ContrapartesAsync(t.Devedor)).FirstOrDefault(x => x.Id == c) : null;
-        if (_iniciaisDe == t.Id) _telefone = quem?.Telefone ?? "";
-    }
-
-    /// <summary>Telefone com o miolo escondido: "(00) 9••••-0002" (só os 4 últimos dígitos aparecem).</summary>
-    private static string Mascarar(string tel)
-    {
-        var digitos = new string(tel.Where(char.IsDigit).ToArray());
-        if (digitos.Length < 8) return "••••";
-        return $"({digitos[..2]}) {new string('•', digitos.Length - 6)}-{digitos[^4..]}";
-    }
-
-    /// <summary>R7: Cobrar leva à régua de cobrança, no histórico deste devedor.</summary>
-    private async Task CobrarAsync(TituloAReceber t)
-    {
-        var id = (await Servico.DetalheAsync(t.Id))?.ContraparteId;
-        Nav.NavigateTo(id is { } c ? $"cobranca?devedor={c}" : "cobranca");
-    }
-
-    private static string Pct(decimal parte, decimal total) => total <= 0 ? "0" : Math.Round(Math.Clamp(parte / total * 100, 0, 100), 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    /// <summary>FLIP: guarda onde cada linha estava antes de gravar.</summary>
-    private async Task MedirAsync()
-    {
-        try { await JS.InvokeVoidAsync("cdmlMovimento.medir", "tr[data-chave]"); }
-        catch (JSException) { }
-        catch (InvalidOperationException) { }
-    }
-
-    /// <summary>L1: o título que acabou de receber; se ele sai do filtro, a tabela o tira com movimento.</summary>
-    private Guid? _resolvido;
-
-    private enum AcaoNaConta { Estornar, Cancelar }
-
-    private AcaoNaConta? _acaoNaConta;
-    private string? _motivoDaAcao;
-    private ResultadoDaAcao? _rAcaoNaConta;
-
-    private void AbrirAcaoSemVolta(AcaoNaConta acao) => (_acaoNaConta, _motivoDaAcao, _rAcaoNaConta) = (acao, null, null);
-
-    private async Task ConfirmarAcaoSemVoltaAsync()
-    {
-        if (_detalhe is not { } d || _acaoNaConta is not { } acao) return;
-        _rAcaoNaConta = acao == AcaoNaConta.Estornar
-            ? await Servico.EstornarRecebimentoAsync(d.UltimoRecebimentoId!.Value, _motivoDaAcao)
-            : await Servico.CancelarAsync(d.Titulo.TituloId, _motivoDaAcao);
-        if (!_rAcaoNaConta.Ok) return;
-        Notificacoes.Sucesso(_rAcaoNaConta.Mensagem);
-        _acaoNaConta = null;
-        await MudouAsync(d.Titulo.Id);
-    }
-
-    private async Task MudouAsync(Guid titulo)
-    {
-        _resolvido = titulo;
-        _acao = _acao.Depois(_entrou);   // antes de reler: os números do topo chegam já com a ação
-        _entrou = null;
-        await RecarregarAsync();
-        _deslizar = true;   // a linha que mudou de situação desliza ao novo lugar no próximo desenho
-    }
-
-    /// <summary>
-    /// Os cadastros do formulário, um depois do outro (o mesmo escopo não lê em paralelo). Quem deve: pacientes, convênios e
-    /// outros (fornecedor recebe da clínica, não deve), com os usados por último no topo. Os recentes são apoio.
-    /// </summary>
-    private async Task CarregarListasAsync()
-    {
-        _cadastrosDeQuemDeve = (await Cadastros.ContrapartesAsync(string.Empty)).Where(c => c.Papel != PapelDaContraparte.Fornecedor).ToList();
-        IReadOnlyList<Guid> recentes = [];
-        try { recentes = await Sugestoes.RecentesAsync(aPagar: false, EscolhaDoLancamento.Recentes); }
-#pragma warning disable CA1031 // os recentes são apoio: a lista continua por tipo
-        catch (Exception ex) { Log.LogWarning(ex, "Contas a receber: leitura de quem deve recentes falhou"); }
-#pragma warning restore CA1031
-        _contrapartes = EscolhaDoLancamento.Contrapartes(_cadastrosDeQuemDeve, recentes, EscolhaDoLancamento.OrdemParaReceber);
-        var categorias = await Cadastros.CategoriasAsync();
-        _categorias = EscolhaDoLancamento.Categorias(categorias, TipoDeCategoria.Receita);
-        _grupos = EscolhaDoLancamento.Grupos(categorias, TipoDeCategoria.Receita);
-    }
-
-    private async Task<bool> LerListasAsync()
-    {
-        try { await CarregarListasAsync(); _falhaNasListas = null; return true; }
-#pragma warning disable CA1031 // a falha aparece na janela, com cara de falha
-        catch (Exception ex) { Log.LogError(ex, "Contas a receber: leitura dos cadastros da nova conta falhou"); _falhaNasListas = Relogio.Agora; return false; }
-#pragma warning restore CA1031
-    }
-
-    private Task TentarListasAsync() => LerListasAsync();
-
-    /// <summary>A conta nova vence hoje (clínica popular: o particular paga na marcação ou na chegada); a prazo, a pessoa muda.</summary>
-    private async Task AbrirNovo()
-    {
-        _nQuem = null; _nDescricao = null; _nValor = null; _nVencimento = Relogio.Hoje; _nCategoria = null; _resultadoNovo = null;
-        _nOrigem = nameof(OrigemDoTitulo.Particular);
-        _dicaDeQuemDeve = _autoDescricao = _autoCategoria = _autoOrigem = null; _autoValor = null;
-        _cadastro = null;
-        _chave = Guid.NewGuid();
-        FecharPopouts();
-        await LerListasAsync();
-        _novo = true;
-    }
-
-    private void FecharNovo()
-    {
-        if (_cadastro is not null) VoltarDoCadastro();
-        else _novo = false;
-    }
-
-    /// <summary>A origem pelo tipo do cadastro: paciente é particular, convênio é convênio, o resto é outra receita.</summary>
-    private static string OrigemDe(TipoDeCadastro tipo) => tipo switch
-    {
-        TipoDeCadastro.Paciente => nameof(OrigemDoTitulo.Particular),
-        TipoDeCadastro.Convenio => nameof(OrigemDoTitulo.Convenio),
-        _ => nameof(OrigemDoTitulo.OutrasReceitas)
-    };
-
-    /// <summary>
-    /// Quem deve escolhido traz a origem (pelo tipo do cadastro) e o que a última conta dele diz: descrição, categoria e
-    /// valor. Só entra no campo vazio ou no que ainda está como o autopreenchimento deixou; o digitado fica.
-    /// </summary>
-    private async Task EscolherQuemDeveAsync(string? valor)
-    {
-        _nQuem = valor;
-        _dicaDeQuemDeve = null;
-        SugestaoDoLancamento? s = null;
-        var quem = Guid.TryParse(valor, out var id) ? _cadastrosDeQuemDeve.FirstOrDefault(c => c.Id == id) : null;
-        if (quem is not null)
-        {
-            try { s = await Sugestoes.UltimaContaAsync(id, aPagar: false); }
-#pragma warning disable CA1031 // a sugestão é apoio: sem ela, os campos ficam como estão
-            catch (Exception ex) { Log.LogWarning(ex, "Contas a receber: leitura da última conta de quem deve falhou"); }
-#pragma warning restore CA1031
-            if (_nOrigem == nameof(OrigemDoTitulo.Particular) || _nOrigem == _autoOrigem) _nOrigem = _autoOrigem = OrigemDe(quem.Tipo);
-        }
-        var categoria = s?.CategoriaId is { } c && _categorias.Any(o => o.Valor == c.ToString()) ? c.ToString() : null;
-        if (string.IsNullOrWhiteSpace(_nDescricao) || _nDescricao == _autoDescricao) _nDescricao = _autoDescricao = s?.Descricao;
-        if (string.IsNullOrEmpty(_nCategoria) || _nCategoria == _autoCategoria) _nCategoria = _autoCategoria = categoria;
-        if (_nValor is null || _nValor == _autoValor) _nValor = _autoValor = s?.ValorTotal;
-        if (s is not null) _dicaDeQuemDeve = $"Preenchido como na última conta, de {Formato.Data(s.LancadaEm)}. Confira.";
-    }
-
-    private EventCallback<string> CadastrarQuemDeve => Usuario.Pode(P.EditarCadastros) ? EventCallback.Factory.Create<string>(this, n => AbrirCadastro(CadastroNaHora.Cadastro.Contraparte, n)) : default;
-    private EventCallback<string> CadastrarCategoria => Usuario.Pode(P.Configurar) ? EventCallback.Factory.Create<string>(this, n => AbrirCadastro(CadastroNaHora.Cadastro.Categoria, n)) : default;
-
-    private string TituloDoCadastro => _cadastro == CadastroNaHora.Cadastro.Categoria ? "Nova categoria de receita" : "Novo cadastro de quem deve";
-
-    private void AbrirCadastro(CadastroNaHora.Cadastro qual, string nome)
-    {
-        _nomeDoCadastro = nome;
-        _chaveDoCadastro++;
-        _cadastro = qual;
-    }
-
-    private void VoltarDoCadastro() => _cadastro = null;
-
-    private Task SalvarCadastroAsync() => _cadastroNaHora?.SalvarAsync() ?? Task.CompletedTask;
-
-    /// <summary>Salvo o cadastro: as listas voltam lidas de novo e o novo vem escolhido no campo que pediu.</summary>
-    private async Task CadastradoAsync(Guid id)
-    {
-        var qual = _cadastro;
-        if (!await LerListasAsync()) { _cadastro = null; return; }
-        _cadastro = null;
-        if (qual == CadastroNaHora.Cadastro.Categoria)
-        {
-            Notificacoes.Sucesso("Categoria cadastrada e escolhida.");
-            _nCategoria = id.ToString();
-            return;
-        }
-        Notificacoes.Sucesso("Cadastro feito e escolhido.");
-        await EscolherQuemDeveAsync(id.ToString());
-    }
-
-    private async Task CriarAsync()
-    {
-        _resultadoNovo = await Servico.CriarAsync(new(Guid.TryParse(_nQuem, out var q) ? q : null, _nDescricao,
-            Enum.TryParse<OrigemDoTitulo>(_nOrigem, out var o) ? o : null, _nValor, _nVencimento, Guid.TryParse(_nCategoria, out var ca) ? ca : null, _chave));
-        if (!_resultadoNovo.Ok) return;
-        Notificacoes.Sucesso(_resultadoNovo.Mensagem);
-        _novo = false;
-        await RecarregarAsync();
-    }
-
-    private async Task AbrirReciboAsync(TituloAReceber t)
-    {
-        _recibo = await Servico.ReciboAsync(t.Id);
+        _recibo = await Servico.ReciboAsync(c.TituloId);
         if (_recibo is null) Notificacoes.Erro("O recibo não pôde ser montado. O título pode ter sido estornado.");
+    }
+
+    private void AbrirSemVolta(ContaNaLista c, bool estornar) => (_semVolta, _estornando, _motivo, _rSemVolta) = (c, estornar, null, null);
+
+    private async Task ConfirmarSemVoltaAsync()
+    {
+        if (_semVolta is not { } c) return;
+        _rSemVolta = _estornando && c.MovimentoId is { } mov ? await Servico.EstornarRecebimentoAsync(mov, _motivo) : await Servico.CancelarAsync(c.TituloId, _motivo);
+        if (!_rSemVolta.Ok) return;
+        Notificacoes.Sucesso(_rSemVolta.Mensagem);
+        _semVolta = null;
+        await RelerAsync();
     }
 }

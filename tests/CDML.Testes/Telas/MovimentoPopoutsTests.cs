@@ -189,22 +189,6 @@ public class MovimentoPopoutsTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Contas_a_pagar_tem_menu_na_linha_dica_no_selo_cartao_do_credor_e_a_faixa_da_aprovacao()
-    {
-        Services.GetRequiredService<NavigationManager>().NavigateTo("pagar");
-        var t = RenderComponent<CDML.Web.Telas.Financeiro.ContasAPagar>();
-        Esperar(t, () => t.FindAll("tbody tr").Count > 0);
-
-        t.FindAll("tbody tr").Should().OnlyContain(l => l.QuerySelectorAll("[data-menu-da-linha]").Length == 1);
-        t.FindAll("[data-dica-do-prazo]").Should().NotBeEmpty().And.OnlyContain(d => d.QuerySelector("[role=tooltip]")!.TextContent.Contains("/2026", StringComparison.Ordinal));
-        t.FindAll("tbody tr [data-iniciais]").Should().NotBeEmpty();
-        t.Find("[data-faixa-acao]").GetAttribute("data-mov").Should().Be("faixa");
-        t.Find("[data-faixa-acao] [data-aguardando-aprovacao]").TextContent.Should().Contain("aguarda");
-    }
-
-    // ───────── P3 · abas ─────────
-
-    [Fact]
     public void Abas_tem_um_traco_so_e_o_seletor_uma_pilula_so()
     {
         var itens = new List<Aba> { new("a", "Para agir", 3), new("b", "Todas", 5) };

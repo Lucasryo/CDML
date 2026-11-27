@@ -1,0 +1,165 @@
+@using CDML.Dominio.Financeiro
+@using CDML.Aplicacao.Financeiro.Notas
+@using PreviaDaImportacao = CDML.Aplicacao.Financeiro.Notas.PreviaDaImportacao
+@inject INotasFiscaisNaTela Notas
+@inject Notificacoes Notificacoes
+@inject ILogger<ImportarNotas> Log
+@* Importar notas fiscais (dono, 27/11/2026: "importar e exportar notas fiscais … para ficar salvo"; CONTRATO.md §2): XML de NF-e e NFS-e,
+   o PDF junto, um ou vários, ou um .zip. Primeiro a PRÉVIA (o que será criado, o que já existe, o que fica de fora e por quê), depois
+   "Importar". Nada é gravado na prévia; os arquivos ficam nesta janela entre a prévia e o Importar. A leitura, a segurança (XXE,
+   zip, limites) e a regra (compra × emitida, chave única) são do serviço. *@
+
+<Flutuante Aberto="Aberto" OnFechar="Fechar" Id="importar-notas" Tipo="modal modal--acao modal--detalhe" Titulo="Importar notas fiscais"
+           Subtitulo="@(_previa is null ? "XML e PDF de NF-e ou NFS-e, ou um .zip." : $"{Formato.Quantos(_arquivos.Count, "arquivo", "arquivos")} lidos")">
+    <Miniatura><Icone Nome="arquivo" /></Miniatura>
+    <ChildContent>
+        @if (_erro is { } erro) {<Aviso Tipo="erro" data-recusa>@erro</Aviso>}
+        @if (_previa is null)
+        {
+            <label class="soltar-arquivos@(_lendo ? " soltar-arquivos--lendo" : null)" for="in-arquivos" data-soltar-notas>
+                <Icone Nome="baixar" />
+                <span class="forte">@(_lendo ? "Lendo os arquivos…" : "Escolher ou arrastar os arquivos")</span>
+                <span class="t-12 suave">XML até 2 MB, PDF até 10 MB, .zip até 50 MB; até 200 arquivos.</span>
+                <InputFile id="in-arquivos" class="soltar-arquivos__entrada" multiple accept=".xml,.pdf,.zip" OnChange="EscolherAsync" disabled="@_lendo" data-arquivos-notas />
+            </label>
+        }
+        else
+        {
+            var p = _previa;
+            <div class="linha linha--quebra g-8" data-contagens-da-previa>
+                <Selo Texto="@Formato.Quantos(p.Novas, "nota nova", "notas novas")" Tipo="sucesso" />
+                @if (p.Ignoradas > 0) {<Selo Texto="@Formato.Quantos(p.Ignoradas, "fica de fora", "ficam de fora")" Tipo="contorno" />}
+            </div>
+            @foreach (var a in p.Avisos) {<Aviso Tipo="atencao" data-aviso-da-previa>@a</Aviso>}
+            <ul class="previa-notas" data-previa-notas>
+                @foreach (var n in p.Notas)
+                {
+                    var entra = Entra(n);
+                    <li class="previa-notas__item@(entra ? null : " previa-notas__item--fora")" data-nota="@n.Acao">
+                        <div class="previa-notas__quem">
+                            <span class="forte">@(n.ContraparteNome ?? n.Arquivo)</span>
+                            <span class="t-12 suave">@Linha(n)</span>
+                        </div>
+                        <div class="previa-notas__acao">
+                            <Selo Texto="@RotuloDa(n.Acao)" Tipo="@TomDa(n.Acao)" />
+                            @if (n.Motivo is { } m) {<span class="t-12 suave" data-motivo>@m</span>}
+                            else if (n.ContaExistente is { } ce) {<span class="t-12 suave">@ce</span>}
+                            else if (n.ContraparteId is null && entra) {<span class="t-12 suave">cadastro novo de @(n.Direcao == DirecaoDaNota.Compra ? "fornecedor" : "tomador")</span>}
+                        </div>
+                        <span class="previa-notas__valor num">@(n.Valor is { } v ? Formato.Dinheiro(v) : "")</span>
+                    </li>
+                }
+            </ul>
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_previa is null)
+        {
+            <Botao OnClick="Fechar">Cancelar</Botao>
+        }
+        else
+        {
+            <Botao Tipo="texto" OnClick="Recomecar" data-acao="outros-arquivos">Escolher outros arquivos</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="ImportarAsync" Desabilitado="@(_previa.Novas == 0)" Dica="@(_previa.Novas == 0 ? "Nenhuma nota nova para importar." : null)"
+                   RotuloAoGravar="Importando…" data-acao="confirmar-importar">@(_previa.Novas == 1 ? "Importar 1 nota" : $"Importar {_previa.Novas} notas")</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Importou: quem hospeda relê a lista.</summary>
+    [Parameter] public EventCallback AoImportar { get; set; }
+
+    private const int MaximoDeArquivos = 200;
+    private const long MaximoPorArquivo = 50L * 1024 * 1024;
+
+    private List<ArquivoEnviado> _arquivos = [];
+    private PreviaDaImportacao? _previa;
+    private string? _erro;
+    private bool _lendo, _aberto;
+
+    protected override void OnParametersSet()
+    {
+        if (Aberto && !_aberto) Recomecar();
+        _aberto = Aberto;
+    }
+
+    private void Recomecar() => (_arquivos, _previa, _erro, _lendo) = ([], null, null, false);
+
+    /// <summary>Os arquivos escolhidos: lidos aqui (o tamanho de cada um é conferido) e mandados à prévia, que não grava nada.</summary>
+    private async Task EscolherAsync(InputFileChangeEventArgs e)
+    {
+        _erro = null;
+        if (e.FileCount > MaximoDeArquivos) { _erro = $"São {e.FileCount} arquivos: o limite é {MaximoDeArquivos} por vez. Mande um .zip ou divida o lote."; return; }
+        _lendo = true;
+        try
+        {
+            var lidos = new List<ArquivoEnviado>();
+            foreach (var f in e.GetMultipleFiles(MaximoDeArquivos))
+            {
+                if (f.Size > MaximoPorArquivo) { _erro = $"{f.Name} passa de 50 MB. Nada foi lido."; return; }
+                await using var origem = f.OpenReadStream(MaximoPorArquivo);
+                using var memoria = new MemoryStream();
+                await origem.CopyToAsync(memoria);
+                lidos.Add(new ArquivoEnviado(f.Name, memoria.ToArray()));
+            }
+            var r = await Notas.PreverAsync(lidos);
+            if (!r.Resultado.Ok || r.Previa is null) { _erro = r.Resultado.Mensagem; return; }
+            (_arquivos, _previa) = (lidos, r.Previa);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or JSException)
+        {
+            Log.LogWarning(ex, "Importar notas: arquivos não lidos");
+            _erro = "Os arquivos não foram lidos. Escolha de novo; se persistir, mande um .zip.";
+        }
+        finally { _lendo = false; }
+    }
+
+    private async Task ImportarAsync()
+    {
+        _erro = null;
+        var r = await Notas.ImportarAsync(_arquivos, null);
+        if (!r.Ok) { _erro = r.Mensagem; return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        await AoImportar.InvokeAsync();
+        await Fechar();
+    }
+
+    private Task Fechar()
+    {
+        Recomecar();
+        return OnFechar.InvokeAsync();
+    }
+
+    private static bool Entra(NotaNaPrevia n) => n.Acao is AcaoDaImportacao.CriarContaAPagar or AcaoDaImportacao.CriarContaAReceber or AcaoDaImportacao.LigarAContaExistente;
+
+    private static string RotuloDa(AcaoDaImportacao a) => a switch
+    {
+        AcaoDaImportacao.CriarContaAPagar => "Nova conta a pagar",
+        AcaoDaImportacao.CriarContaAReceber => "Nova conta a receber",
+        AcaoDaImportacao.LigarAContaExistente => "Liga a conta existente",
+        AcaoDaImportacao.JaImportada => "Já importada",
+        AcaoDaImportacao.Cancelada => "Cancelada",
+        _ => "Não lida",
+    };
+
+    private static string TomDa(AcaoDaImportacao a) => a switch
+    {
+        AcaoDaImportacao.CriarContaAPagar or AcaoDaImportacao.CriarContaAReceber => "sucesso",
+        AcaoDaImportacao.LigarAContaExistente => "info",
+        AcaoDaImportacao.Ilegivel => "erro",
+        _ => "contorno",
+    };
+
+    /// <summary>"NF-e 4521 · 24/11/2026 · 2 parcelas · 4.10 Material médico"</summary>
+    private static string Linha(NotaNaPrevia n) => string.Join(" · ", new[]
+    {
+        n.Tipo is { } t ? $"{(t == TipoDeNota.NFe ? "NF-e" : "NFS-e")} {n.Numero}" : n.Arquivo,
+        n.Emissao is { } d ? Formato.Data(d) : null,
+        n.Parcelas.Count > 1 ? $"{n.Parcelas.Count} parcelas" : n.Parcelas is [var u] ? $"vence {Formato.Data(u.Vencimento)}" : null,
+        n.CategoriaSugerida,
+        n.ArquivoPdf is not null ? "com PDF" : null,
+    }.Where(x => !string.IsNullOrWhiteSpace(x)));
+}
