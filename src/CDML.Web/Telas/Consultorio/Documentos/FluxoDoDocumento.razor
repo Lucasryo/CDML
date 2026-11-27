@@ -649,6 +649,7 @@
                        Opcional="@(_tipo == "atestado")">
                     <textarea class="entrada doc-editor" id="@IdDoTexto" rows="@(_tipo == "atestado" ? 3 : 9)" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-novo></textarea>
                 </Campo>
+                @AvisoDoQueFalta
                 @if (ComTexto)
                 {
                 <div class="doc-campos" role="group" aria-labelledby="nd-campos-r" data-inserir-campo>
@@ -665,7 +666,6 @@
                 </div>
                 }
                 <BotaoDeDitado Alvo="@IdDoTexto" Ligado="_ditadoLigado" />
-                @AvisoDoQueFalta
                 @if (ComCid)
                 {
                     <div class="acao-campos">
