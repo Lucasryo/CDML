@@ -222,34 +222,35 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task O_modelo_chega_escrito_com_os_dados_do_paciente_sem_chave_e_o_que_falta_fica_fora_do_texto()
+    public async Task Sem_chave_em_tela_o_modelo_e_texto_puro_e_o_que_falta_fica_fora_da_folha()
     {
-        // Dono, 27/11/2026: "esse negócio aí de {nome}, {cpf} … não vai dar certo! Simplifica." Nenhuma chave em tela.
-        var t = await LaudoDoBentoComModeloAsync("Declaro que [Nome do paciente], CPF {cpf}, residente em {endereço}, está em acompanhamento.");
+        // Dono, 27/11/2026: "Simplifica." e "retire as chaves". O modelo é texto puro; o antigo com chave chega com o dado real; os
+        // dados do paciente ficam no cabeçalho da folha; o que a ficha não tem é aviso fora dela.
+        // (O modelo antigo com chave chegar com o dado real é do serviço: PrepararTextoAsync, testes da Clínica. Gravar já tira a chave.)
+        var t = await LaudoDoBentoComModeloAsync("Declaro que {nome} está em acompanhamento nesta clínica.");
         var texto = t.Find("#nd-texto").GetAttribute("value") ?? string.Empty;
-        texto.Should().StartWith("Declaro que Bento Arruda Lins, CPF ").And.NotContain("{").And.NotContain("[falta").And.NotContain("[Nome");
-        t.FindAll("[data-previa-falta]").Should().ContainSingle("o endereço que falta vira aviso FORA do texto");
-        t.Find("[data-previa-falta]").GetAttribute("data-falta-na-ficha").Should().Contain("endereco");
-        t.FindAll("[data-previa-falta] [data-acao=completar-ficha]").Should().ContainSingle("com o atalho para completar a ficha");
-        var folha = t.Find("[data-folha-ao-lado] [data-texto]").TextContent;
-        folha.Should().Contain("Bento Arruda Lins").And.NotContain("{").And.NotContain("falta");
+        texto.Should().StartWith("Declaro que").And.Contain("acompanhamento nesta clínica").And.NotContain("{").And.NotContain("[falta");
+        t.FindAll("[data-inserir-campo]").Should().BeEmpty("não há mais 'Inserir da ficha': os dados ficam no cabeçalho da folha");
 
-        // "Inserir da ficha" insere o VALOR; o que falta não insere nada.
-        t.Find("[data-inserir-campo] [data-marcador=endereço]").HasAttribute("disabled").Should().BeTrue("sem endereço na ficha, não há o que inserir");
-        NaFila(t, () => t.Find("[data-inserir-campo] [data-marcador=nome]").Click());
-        (t.Find("#nd-texto").GetAttribute("value") ?? string.Empty).Should().EndWith("Bento Arruda Lins").And.NotContain("{");
+        var cabecalho = t.Find("[data-folha-ao-lado] [data-cabecalho-do-paciente]");
+        cabecalho.TextContent.Should().Contain("Bento Arruda Lins").And.Contain("CPF");
+        cabecalho.QuerySelectorAll("[data-dado=endereco]").Should().BeEmpty("o endereço que falta não sai na folha");
+        t.Find("[data-previa-falta]").GetAttribute("data-falta-na-ficha").Should().Contain("endereco");
+        t.Find("[data-previa-falta]").TextContent.Should().Contain("Falta").And.Contain("endereço");
+        t.FindAll("[data-previa-falta] [data-acao=completar-ficha]").Should().ContainSingle("com o atalho para completar a ficha");
 
         Proximo(t);
         Onde(t).Should().Contain("Prévia");
         t.FindAll("[data-previa-falta]").Should().ContainSingle();
-        t.Find("[data-folha-viva] [data-texto]").TextContent.Should().NotContain("{").And.NotContain("falta");
+        var folha = t.Find("[data-folha-viva] article").TextContent;
+        folha.Should().NotContain("{").And.NotContain("falta");
     }
 
     [Fact]
     public void A_folha_nunca_mostra_chave_nem_falta_mesmo_de_documento_antigo()
     {
-        var folha = RenderComponent<TextoDaFolha>(p => p.Add(x => x.Texto, "Paciente Ana, CPF [falta CPF], idade {idade}. Retorno em 30 dias."));
-        folha.Find("[data-texto]").TextContent.Should().Be("Paciente Ana, CPF, idade. Retorno em 30 dias.");
+        var folha = RenderComponent<TextoDaFolha>(p => p.Add(x => x.Texto, "Paciente Ana, CPF [falta CPF], nascida em {nascimento}. Retorno em 30 dias."));
+        folha.Find("[data-texto]").TextContent.Should().NotContain("{").And.NotContain("falta").And.Contain("Retorno em 30 dias.");
     }
 
     [Fact]

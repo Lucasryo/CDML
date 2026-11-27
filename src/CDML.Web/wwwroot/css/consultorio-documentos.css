@@ -141,26 +141,14 @@
 
 /* ───────── Novo documento: o fluxo com a folha ao vivo (Documentos profissionais, 26/11/2026) ─────────
    Duas colunas no pop-out grande: o passo à esquerda e, à direita, a folha A4 ao vivo (a mesma da impressão, reduzida; ver
-   impressao-a4.css .folha-viva). Na Prévia, a folha ocupa o pop-out inteiro, com "Ajustar" e "Tamanho real". Os campos da
-   ficha são botões que inserem o marcador no cursor, com o valor à vista; o que falta diz "falta" (nunca só a cor). */
+   impressao-a4.css .folha-viva). Na Prévia, a folha ocupa o pop-out inteiro, com "Página inteira" e "Tamanho real". Os dados do
+   paciente ficam no cabeçalho da folha; o que falta na ficha é um aviso fora dela (dono, 27/11/2026: sem chaves). */
 .doc-ao-vivo { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; }
 .doc-ao-vivo .folha-viva { border-radius: var(--raio-8); }
 .doc-previa { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; }
 .doc-previa .folha-viva { background: var(--cor-superficie-2); }
 .doc-previa .folha-viva[data-folha-zoom="real"] { overflow-x: auto; }
 .doc-editor { min-height: calc(var(--esp-64) * 3); }
-.doc-campos { display: flex; flex-direction: column; gap: var(--esp-8); }
-.doc-campos__rotulo { font: var(--tipo-rotulo); color: var(--cor-texto); }
-.doc-campos__lista { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
-.doc-campo { display: inline-flex; align-items: center; gap: var(--esp-4); max-width: 100%; min-height: var(--controle-32); padding: 0 var(--esp-8);
-  border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-pilula); background: var(--cor-superficie);
-  color: var(--cor-texto); font-size: var(--texto-12); line-height: var(--linha-16); cursor: pointer;
-  transition: border-color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao); }
-.doc-campo:hover:not(:disabled) { border-color: var(--cor-acao); }
-.doc-campo__rotulo { font-weight: var(--peso-medio); }
-.doc-campo__valor { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cor-texto-suave); }
-.doc-campo--falta { border-style: dashed; border-color: var(--cor-atencao); cursor: default; }
-.doc-campo--falta .doc-campo__valor { color: var(--cor-atencao-texto); }
 .doc-assinantes { display: flex; flex-direction: column; gap: var(--esp-8); margin: 0; padding: 0; border: 0; }
 .doc-assinante { display: flex; align-items: center; gap: var(--esp-16); min-height: var(--controle-48); padding: var(--esp-8) var(--esp-16);
   border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); cursor: pointer;
@@ -171,19 +159,10 @@
 .doc-assinante__quem { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 @media (max-width: 767px) {
   .doc-ao-vivo { position: static; }
-  .doc-campo { min-height: var(--controle-48); padding: 0 var(--esp-16); font-size: var(--texto-14); }
   .doc-editor { font-size: var(--texto-16); }
 }
-@media (prefers-reduced-motion: reduce) { .doc-campo, .doc-assinante { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .doc-assinante { transition: none; } }
 
 /* O cabeçalho do bloco de documentos do atendimento: título com base de 200; sem espaço, os botões descem (390 e 428). */
 .atendimento-docs__titulo { flex: 1 1 var(--larg-200); min-width: 0; }
 @media (max-width: 767px) { .atendimento-docs__titulo { flex-basis: 100%; } }
-
-/* Meus modelos: as etiquetas com nome humano (dono, 27/11/2026: nenhuma chave à vista). No "Como fica", cada etiqueta é uma pílula
-   lagoa suave no meio do texto; na emissão ela vira o dado do paciente. */
-.modelo-como-fica { margin: 0; padding: var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie-2); white-space: pre-line;
-  font: var(--tipo-corpo); color: var(--cor-texto); }
-.modelo-etiqueta { display: inline-flex; align-items: center; padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-acao-suave);
-  color: var(--cor-acao-texto); font-weight: var(--peso-medio); white-space: nowrap; }
-.doc-campo .icone { width: var(--esp-16); height: var(--esp-16); }

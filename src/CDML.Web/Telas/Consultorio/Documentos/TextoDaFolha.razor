@@ -2,13 +2,18 @@
 @using CDML.Dominio.Consultorio
 @* O texto do documento na folha (prévia e impressão): texto puro, sempre. Nenhuma chave {xxx} nem "[falta X]" aparece (dono,
    27/11/2026: "Simplifica."); o que falta na ficha é aviso fora da folha, no fluxo. Documento antigo que tenha ficado com uma
-   chave ou um "[falta X]" sai sem eles (TextoDoModelo.Limpar). *@
+   chave ou um "[falta X]" sai sem eles (Limpar: MarcadoresDoDocumento.SemChaves, a regra do domínio). *@
 
-<p class="declaracao__texto doc-v8__texto" data-texto>@TextoDoModelo.Limpar(Texto)</p>
+<p class="declaracao__texto doc-v8__texto" data-texto>@Limpar(Texto)</p>
 
 @code {
     /// <summary>O texto do documento (o gravado, ou o do fluxo).</summary>
     [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
+
+    private static readonly Regex Falta = new(@"[ \t]*\[falta [^\]]*\]", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
+
+    /// <summary>Para mostrar: sem chave (a regra do domínio) e sem o "[falta X]" que documentos antigos gravaram.</summary>
+    public static string Limpar(string? texto) => MarcadoresDoDocumento.SemChaves(Falta.Replace(texto ?? string.Empty, string.Empty));
 
     /// <summary>"falta CPF na ficha", "falta endereço na ficha": a sigla fica em maiúsculas.</summary>
     public static string FraseDaFalta(string rotulo) =>

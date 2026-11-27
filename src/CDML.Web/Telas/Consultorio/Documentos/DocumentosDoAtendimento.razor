@@ -3,7 +3,6 @@
 @inject IDocumentosNaTela Servico
 @inject IDocumentosProfissionais Profissionais
 @inject ILogger<DocumentosDoAtendimento> Log
-@inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @* Os documentos v8 do atendimento: laudo, encaminhamento, termo de consentimento e receita de controle especial. Um tipo por
@@ -72,7 +71,7 @@
                             <CampoTexto Rotulo="Título" Id="doc-titulo" @bind-Valor="_titulo" Opcional="true" Exemplo="@DocumentoClinico.TituloPadrao(t)" Erro="@_r?.Erro("Titulo")" />
                         }
                         <Campo Rotulo="@(t == TipoDeDocumentoClinico.Encaminhamento ? "Motivo" : "Texto")" Id="doc-texto" Erro="@_r?.Erro("Texto")"
-                               Dica="@(_faltando.Count > 0 ? $"Falta na ficha: {string.Join(", ", _faltando)}. O texto sai sem esse dado." : null)">
+>
                             <textarea class="entrada atendimento-texto" id="doc-texto" rows="6" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-doc></textarea>
                         </Campo>
                         @if (t != TipoDeDocumentoClinico.TermoDeConsentimento)
@@ -112,7 +111,6 @@
     /// <summary>Quem atende: o {profissional} do modelo.</summary>
     [Parameter] public string? Profissional { get; set; }
 
-    private IReadOnlyList<string> _faltando = [];
 
     /// <summary>Depois de emitir: quem usa recarrega os extras (a lista mostra o documento novo).</summary>
     [Parameter] public EventCallback AoEmitir { get; set; }
@@ -154,21 +152,17 @@
         _r = null;
     }
 
-    /// <summary>
-    /// O modelo chega escrito com os dados do paciente (dono, 27/11/2026: nenhuma chave em tela): a ficha deste atendimento preenche,
-    /// e o que ela não tem sai do texto e vira a dica embaixo do campo.
-    /// </summary>
+    /// <summary>O modelo é texto puro (dono, 27/11/2026: sem chaves); o modelo antigo com chave chega com o dado real do paciente.</summary>
     private async Task UsarModeloAsync(ModeloDeTextoNaTela m)
     {
         _modeloId = m.Id;
-        IReadOnlyDictionary<string, string?> valores = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase) { ["nome"] = Paciente, ["profissional"] = Profissional };
+        string? texto = null;
         if (PacienteId is { } paciente)
         {
-            try { if (await Profissionais.FichaAsync(paciente, AtendimentoId) is { } ficha) valores = ficha.Valores(Profissional, Relogio.Hoje); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Documento do atendimento: ficha não lida para o modelo"); }
+            try { texto = (await Profissionais.PrepararTextoAsync(paciente, m.Texto, null, AtendimentoId))?.Texto; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Documento do atendimento: modelo não preparado"); }
         }
-        var p = TextoDoModelo.ParaOPaciente(m.Texto, valores);
-        (_texto, _faltando) = (p.Texto, p.Faltando);
+        _texto = texto ?? MarcadoresDoDocumento.SemChaves(m.Texto);
         if (_tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
         {
             _titulo = ModeloDeTexto.TituloDoTermo(m.Nome);
