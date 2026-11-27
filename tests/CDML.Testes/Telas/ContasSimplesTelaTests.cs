@@ -80,6 +80,7 @@ public class ContasSimplesTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=lancar]").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=nova-conta]").Count == 1);
         t.Find("[data-flutuante=nova-conta]").ClassList.Should().Contain("modal--detalhe", "formulário em pop-out grande");
+        Esperar(t, () => t.FindAll("#nc-quem").Count == 1);
         t.FindAll("[data-mais-detalhes] #nc-desc").Should().ContainSingle("descrição, documento e competência ficam em Mais detalhes");
         NaFila(t, () => t.Find("[data-acao=confirmar-nova-conta]").Click());
         Esperar(t, () => t.Markup.Contains("Escolha quem recebe", StringComparison.Ordinal));

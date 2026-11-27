@@ -24,6 +24,12 @@
                             Papel="@(Pagar ? PapelDaContraparte.Fornecedor : PapelDaContraparte.Cliente)"
                             TipoDaCategoria="@(Pagar ? TipoDeCategoria.Despesa : TipoDeCategoria.Receita)" Grupos="_grupos" AoCriar="CadastradoAsync" />
         }
+        else if (_lendo)
+        {
+            @* Os cadastros chegam antes dos campos: a escolha de quem nunca abre vazia ("Ninguém cadastrado") por ter sido clicada cedo. *@
+            <p class="so-leitor" role="status">Carregando os cadastros…</p>
+            <div class="pilha g-16" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        }
         else if (_falhou is { } quando)
         {
             <FalhaAoCarregar Titulo="Falha ao carregar os cadastros" Texto="Os cadastros não foram lidos. Nada foi lançado." OnTentarDeNovo="LerListasAsync" Quando="quando" />
@@ -98,7 +104,7 @@
     private decimal? _valor;
     private DateOnly? _vencimento, _competencia;
     private int _parcelas = 1;
-    private bool _maisDetalhes, _aberto, _leituraDoBoleto = true;
+    private bool _maisDetalhes, _aberto, _lendo, _leituraDoBoleto = true;
     private string? _boleto;
     private CDML.Web.Contratos.BoletoLido? _boletoLido;
     private ResultadoDaAcao? _r;
@@ -119,6 +125,7 @@
                 (null, null, null, null, null, null, null, 1, false, null, null);
             _vencimento = Relogio.Hoje;
             _chave = Guid.NewGuid();
+            _lendo = true;
             (_boleto, _boletoLido) = (null, null);
             if (Pagar)
             {
@@ -126,7 +133,8 @@
                 try { _leituraDoBoleto = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LeituraDoBoleto); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Nova conta: recurso do boleto não lido"); _leituraDoBoleto = true; }
             }
-            await LerListasAsync();
+            try { await LerListasAsync(); }
+            finally { _lendo = false; }
         }
 
         _aberto = Aberto;

@@ -8,6 +8,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IContasAPagar Servico
 @inject Notificacoes Notificacoes
+@inject NavigationManager Nav
 @inject ILogger<ContasAPagar> Log
 @* Contas a pagar, simples (dono, 27/11/2026: "melhore e simplifique o contas a pagar/receber"; rodada v84, CONTRATO.md §3): a lista
    única com as abas A vencer · Vencidas · Pagas (ContasSimples), "Nova conta" e "Importar notas" no topo, pagar em 1 clique com
@@ -102,6 +103,7 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
+    [SupplyParameterFromQuery(Name = "situacao")] public string? SituacaoNaUrl { get; set; }
 
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
@@ -120,11 +122,23 @@
     private ResultadoDaAcao? _rRecusa, _rSemVolta;
     private ContaNaLista? _semVolta;
     private bool _estornando;
+    private string? _enderecoAplicado;
 
     protected override async Task OnInitializedAsync()
     {
         await LerAguardandoAsync();
-        if (Acao == "lancar" && Usuario.Pode(P.Lancar)) _nova = true;
+    }
+
+    /// <summary>
+    /// O que o endereço pede de uma vez, também com a tela já aberta (Ctrl K › "Lançar conta a pagar", B58): acao=lancar abre a
+    /// Nova conta; situacao=aprovacao (a porta "Aprovar" do Painel) abre as contas que aguardam aprovação. Aba e filtros: ContasSimples.
+    /// </summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Nav.Uri == _enderecoAplicado) return;
+        _enderecoAplicado = Nav.Uri;
+        if (string.Equals(Acao, "lancar", StringComparison.Ordinal) && Usuario.Pode(P.Lancar)) _nova = true;
+        if (string.Equals(SituacaoNaUrl?.Trim(), "aprovacao", StringComparison.OrdinalIgnoreCase) && Usuario.Pode(P.Aprovar)) await AbrirAprovacoesAsync();
     }
 
     /// <summary>Quantas aguardam aprovação: apoio (sem a leitura, a faixa não aparece; a lista continua).</summary>

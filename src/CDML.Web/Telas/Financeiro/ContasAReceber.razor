@@ -9,6 +9,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
+@inject ICadastros Cadastros
 @inject ILogger<ContasAReceber> Log
 @* Contas a receber, simples (dono, 27/11/2026: "melhore e simplifique o contas a pagar/receber"; rodada v84, CONTRATO.md §3): na visão
    Títulos, a lista única com as abas A vencer · Vencidas · Recebidas (ContasSimples), receber em 1 clique com desfazer, "Nova conta" e
@@ -76,6 +77,10 @@
 else
 {
     <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Receber" OnNovaConta="() => _nova = true">
+        <AcoesDaLinha Context="c">
+            @if (c.PagaEm is null && c.DiasParaVencer < 0)
+            {<Botao Tipo="texto" Compacto="true" OnClick="() => CobrarAsync(c)" data-acao="cobrar">Cobrar</Botao>}
+        </AcoesDaLinha>
         <AcoesDoDetalhe Context="c">
             <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(c)" data-acao="recibo">@(c.PagaEm is not null ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
             @if (Usuario.Pode(P.Estornar))
@@ -110,6 +115,8 @@ else
 @code {
     [SupplyParameterFromQuery(Name = "visao")] public string? VisaoNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
+    [SupplyParameterFromQuery(Name = "origem")] public string? OrigemNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "busca")] public string? BuscaNaUrl { get; set; }
 
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
@@ -128,20 +135,49 @@ else
     private ContaNaLista? _semVolta;
     private string? _motivo;
     private ResultadoDaAcao? _rSemVolta;
+    private string? _enderecoAplicado;
 
-    protected override async Task OnInitializedAsync()
+    /// <summary>
+    /// O endereço, também quando muda por fora: visao=convenio abre Por convênio; origem=Convenio sem busca (o "Ver contas a
+    /// receber" do Painel do faturamento) também, porque a lista simples não filtra por origem; com busca (o nome do convênio), abre
+    /// a lista com a busca. Outras origens são ignoradas. acao=nova ou lancar abre a Nova conta. Aba, busca e filtros: ContasSimples.
+    /// </summary>
+    protected override async Task OnParametersSetAsync()
     {
-        _visao = VisaoNaUrl == "convenio" ? "convenio" : "titulos";
-        if (_visao == "convenio") await CarregarConveniosAsync();
-        if (Acao == "nova" && Usuario.Pode(P.Lancar)) _nova = true;
+        if (Nav.Uri == _enderecoAplicado) return;
+        _enderecoAplicado = Nav.Uri;
+        var convenio = VisaoNaUrl == "convenio" || (Enderecos.OrigemEm(OrigemNaUrl) == CDML.Web.Contratos.OrigemDoTitulo.Convenio && string.IsNullOrWhiteSpace(BuscaNaUrl));
+        _visao = convenio ? "convenio" : "titulos";
+        if (convenio) await CarregarConveniosAsync();
+        if (Acao is "nova" or "lancar" && Usuario.Pode(P.Lancar)) _nova = true;
     }
 
     private async Task TrocarVisaoAsync(string visao)
     {
         _visao = visao == "convenio" ? "convenio" : "titulos";
-        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["visao"] = _visao == "convenio" ? "convenio" : null, ["aba"] = null });
-        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+        IrPara(new Dictionary<string, object?> { ["visao"] = _visao == "convenio" ? "convenio" : null, ["origem"] = null, ["acao"] = null });
         if (_visao == "convenio") await CarregarConveniosAsync();
+    }
+
+    /// <summary>Escreve o endereço com replace e o marca como aplicado (a tela não reage ao que ela mesma escreveu).</summary>
+    private void IrPara(Dictionary<string, object?> parametros)
+    {
+        var uri = Nav.GetUriWithQueryParameters(parametros);
+        _enderecoAplicado = uri;
+        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+    }
+
+    /// <summary>
+    /// R7: Cobrar leva à régua de cobrança, no histórico deste devedor. Convênio não entra na régua (ele paga pelo lote): o
+    /// Cobrar de um convênio abre a visão Por convênio.
+    /// </summary>
+    private async Task CobrarAsync(ContaNaLista c)
+    {
+        Contraparte? quem = null;
+        try { quem = (await Cadastros.ContrapartesAsync(c.Quem)).FirstOrDefault(x => string.Equals(x.Nome, c.Quem, StringComparison.CurrentCultureIgnoreCase)); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Contas a receber: cadastro do devedor não lido"); }
+        if (quem is { Tipo: TipoDeCadastro.Convenio }) { await TrocarVisaoAsync("convenio"); return; }
+        Nav.NavigateTo(quem is { } q ? $"cobranca?devedor={q.Id}" : "cobranca");
     }
 
     private Task CarregarConveniosAsync() => _convenios.CarregarAsync(ct => Servico.PorConvenioAsync(ct), null, () => Relogio.Agora,
@@ -150,8 +186,7 @@ else
     /// <summary>Do saldo do convênio para os títulos dele: a lista de sempre, já buscando pelo nome do convênio.</summary>
     private Task VerTitulosAsync(SaldoDoConvenio c)
     {
-        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["visao"] = null, ["busca"] = c.Convenio });
-        Nav.NavigateTo(uri, replace: true);
+        IrPara(new Dictionary<string, object?> { ["visao"] = null, ["origem"] = null, ["acao"] = null, ["situacao"] = null, ["busca"] = c.Convenio });
         _visao = "titulos";
         return Task.CompletedTask;
     }
