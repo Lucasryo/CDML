@@ -208,6 +208,9 @@
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
   /* A folha ocupa a área útil da página: as margens são as do @page. */
+  /* A4 de verdade, a 100% (Chefe, 28/11/2026): no papel a largura útil (170 mm, ~643 px) fica abaixo de 1024, e o zoom da folha no
+     tablet e no celular (celular.css: .declaracao e .demonstrativo) valia também na impressão, encolhendo todo documento a 90%. */
+  :is(.declaracao, .recibo-ir, .demonstrativo) { zoom: 1; }
   :is(.declaracao, .recibo-ir) { width: auto; max-width: none; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none;
     background: none; color: var(--cor-texto); }
   :is(.declaracao, .recibo-ir) + :is(.declaracao, .recibo-ir) { margin-top: 0; break-before: page; }
@@ -297,8 +300,6 @@
   line-height: var(--linha-16); color: var(--cor-imagem-medica-texto); background: var(--cor-imagem-medica-rotulo); border-radius: var(--raio-4);
   font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media print {
-  /* zoom: 1: no papel a largura útil fica abaixo de 1024 e o zoom da folha no tablet (celular.css) valia também na impressão, encolhendo
-     a folha a 90% e deixando uma faixa branca embaixo da grade. */
-  .folha-dicom { height: calc(var(--folha-a4-altura) - 20mm); padding: 0; break-inside: avoid; zoom: 1; }
+  .folha-dicom { height: calc(var(--folha-a4-altura) - 20mm); padding: 0; break-inside: avoid; }
   .folha-dicom__grade, .folha-dicom__imagem, .folha-dicom__imagem figcaption { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
