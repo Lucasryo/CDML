@@ -29,6 +29,13 @@ public class ContasENotasDaPreviaTests : ContextoDasTelas
         var previa = await notas.PreverAsync([new ArquivoEnviado("nfe-123.xml", NotasDeExemplo.Bytes(NotasDeExemplo.NFe(NotasDeExemplo.Fornecedor, NotasDeExemplo.Clinica, 123, 90m)))]);
         previa.Resultado.Ok.Should().BeTrue(previa.Resultado.Mensagem);
         previa.Previa!.Notas.Single().Acao.Should().Be(AcaoDaImportacao.JaImportada);
+        // As notas de exemplo (Shared/CDML/rodada-v84/notas-de-exemplo) têm o destinatário = o CNPJ da clínica da prévia: entram como compra.
+        const string ClinicaDaPrevia = "00123456000149";
+        var nova = await notas.PreverAsync([new ArquivoEnviado("nfe-200.xml", NotasDeExemplo.Bytes(NotasDeExemplo.NFe(NotasDeExemplo.Fornecedor, ClinicaDaPrevia, 200, 600m,
+            [("2026-12-20", 300m), ("2027-01-20", 300m)])))]);
+        nova.Previa!.Notas.Single().Acao.Should().Be(AcaoDaImportacao.CriarContaAPagar, nova.Previa.Notas.Single().Motivo);
+        var deOutro = await notas.PreverAsync([new ArquivoEnviado("x.xml", NotasDeExemplo.Bytes(NotasDeExemplo.NFe(NotasDeExemplo.Fornecedor, NotasDeExemplo.Outra, 201, 10m)))]);
+        deOutro.Previa!.Notas.Single().Motivo.Should().Contain("é o CNPJ da clínica (00.123.456/0001-49");
         NotasDeExemplo.ChaveNFe(NotasDeExemplo.Fornecedor, 123).Should().Be("35261144555666000181550010000001231000000010", "a chave semeada em BalcaoDaPrevia");
     }
 }

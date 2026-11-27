@@ -184,7 +184,7 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
             if (!compra && !emitida)
             {
                 itens.Add(new ItemDaPrevia(Nota(AcaoDaImportacao.Ilegivel,
-                    $"A nota não é da clínica: nem o emitente ({FormatarDocumento(nota.EmitenteDocumento)}) nem o destinatário ({FormatarDocumento(nota.DestinatarioDocumento)}) é o CNPJ da clínica."),
+                    $"A nota não é da clínica: nem o emitente ({FormatarDocumento(nota.EmitenteDocumento)}) nem o destinatário ({FormatarDocumento(nota.DestinatarioDocumento)}) é o CNPJ da clínica ({FormatarDocumento(clinica)}, em Configuração › Financeiro)."),
                     null, null, null));
                 continue;
             }
