@@ -134,6 +134,7 @@
         {
             try { await JS.InvokeVoidAsync("cdmlTrilha.destruir", _id); }
             catch (JSDisconnectedException) { } // o circuito já caiu: não há o que destruir no navegador
+            catch (OperationCanceledException) { } // a tela fechou no meio da chamada (circuito saindo): nada a desfazer no navegador
             catch (JSException) { }
         }
 

@@ -431,6 +431,7 @@
         if (_ref is null) return;
         try { await JS.InvokeVoidAsync("cdml.soltarLista", _numeroDaLista); }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { } // a tela fechou no meio da chamada (circuito saindo): nada a desfazer no navegador
         catch (InvalidOperationException) { }
         catch (TaskCanceledException) { } // a tela fechou com a chamada ao navegador ainda pendente (visto pelos robôs)
         _ref.Dispose();
