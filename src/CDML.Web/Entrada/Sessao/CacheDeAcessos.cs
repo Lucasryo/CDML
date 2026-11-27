@@ -21,6 +21,14 @@ public sealed class CacheDeAcessos(IServiceScopeFactory escopos, CatalogoDePermi
 
     private readonly ConcurrentDictionary<Guid, FotoDeAcesso?> _fotos = new();
 
+    /// <summary>
+    /// Quantas mudanças cada pessoa já teve (<see cref="Mudou"/>). Uma leitura só grava a foto se nenhuma mudança chegou enquanto
+    /// ela ia ao banco: senão, a leitura que começou ANTES da troca do carimbo (senha nova, aplicativo, sair de todas) terminava
+    /// depois e gravava o carimbo velho com a hora de agora, e por um minuto a sessão nova era recusada (v86, só no CI lento).
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, long> _mudancas = new();
+    private readonly object _trava = new();
+
     /// <summary>A foto em memória, mesmo velha (nunca vai ao banco). Nula se ainda não foi lida.</summary>
     public FotoDeAcesso? Tentar(Guid id)
     {
@@ -55,9 +63,13 @@ public sealed class CacheDeAcessos(IServiceScopeFactory escopos, CatalogoDePermi
     /// </summary>
     public void Mudou(Guid usuarioId)
     {
-        if (_fotos.TryGetValue(usuarioId, out var foto) && foto is not null)
+        lock (_trava)
         {
-            _fotos[usuarioId] = foto with { LidaEm = DateTimeOffset.MinValue };
+            _mudancas.AddOrUpdate(usuarioId, 1, (_, n) => n + 1);
+            if (_fotos.TryGetValue(usuarioId, out var foto) && foto is not null)
+            {
+                _fotos[usuarioId] = foto with { LidaEm = DateTimeOffset.MinValue };
+            }
         }
 
         Reler(usuarioId);
@@ -83,7 +95,34 @@ public sealed class CacheDeAcessos(IServiceScopeFactory escopos, CatalogoDePermi
         }
     });
 
+    /// <summary>
+    /// Lê a foto e só a grava se nenhuma mudança chegou durante a leitura. Se chegou, lê de novo (a leitura do <see cref="Mudou"/>
+    /// já está a caminho; quem pediu agora precisa do que o banco tem depois da mudança, não do que tinha antes).
+    /// </summary>
     private async Task<FotoDeAcesso?> LerAsync(Guid id, CancellationToken ct)
+    {
+        const int Tentativas = 5;
+        for (var tentativa = 1; ; tentativa++)
+        {
+            var mudancas = _mudancas.GetValueOrDefault(id);
+            var foto = await LerDoBancoAsync(id, ct);
+            lock (_trava)
+            {
+                if (_mudancas.GetValueOrDefault(id) == mudancas)
+                {
+                    _fotos[id] = foto;
+                    return foto;
+                }
+            }
+
+            if (tentativa == Tentativas)
+            {
+                return foto; // mudanças sem parar: devolve a última leitura sem gravar; a próxima conferência vai ao banco de novo
+            }
+        }
+    }
+
+    private async Task<FotoDeAcesso?> LerDoBancoAsync(Guid id, CancellationToken ct)
     {
         await using var escopo = escopos.CreateAsyncScope();
         var repositorio = escopo.ServiceProvider.GetRequiredService<IRepositorioDeAcesso>();
@@ -93,7 +132,6 @@ public sealed class CacheDeAcessos(IServiceScopeFactory escopos, CatalogoDePermi
             ? null
             : new FotoDeAcesso(usuario.Id, usuario.Nome, usuario.Ativo, usuario.CarimboDeSeguranca,
                 usuario.PermissoesEfetivas(perfil, catalogo.Codigos), relogio.GetUtcNow());
-        _fotos[id] = foto;
         return foto;
     }
 }
