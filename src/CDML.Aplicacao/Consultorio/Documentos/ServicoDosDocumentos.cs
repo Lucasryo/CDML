@@ -63,9 +63,9 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
             }
         }
 
-        // B54 e documentos profissionais (26/11): os marcadores ({nome}, {cpf}, {endereço}, {convênio}, {cid}...) são trocados na
-        // emissão de QUALQUER documento, com ou sem modelo; a folha nunca sai com "{paciente}" escrito. O que a ficha não tem sai
-        // "[falta CPF]" (a prévia avisou); o CID só com a autorização do paciente.
+        // B54 e documentos profissionais (dono, 27/11: nenhuma chave em tela): a tela manda texto puro; se ainda vier um dado da
+        // ficha guardado como chave (modelo antigo), ele é escrito aqui, em QUALQUER documento. O que a ficha não tem some do texto
+        // (a tela avisou ao lado); o CID só com a autorização do paciente.
         texto = await PreencherMarcadoresAsync(texto, o, data, documento.CidAutorizadoPeloPaciente ? documento.Cid : null, null, documento.Itens, ct)
             .ConfigureAwait(false);
 
@@ -165,6 +165,8 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             ArgumentNullException.ThrowIfNull(modelo);
+            // Os dados da ficha guardados na forma de hoje ({paciente} → {nome}); a pessoa vê etiquetas, nunca a chave (dono, 27/11).
+            modelo = modelo with { Texto = modelo.Texto is null ? null : MarcadoresDoDocumento.Normalizar(modelo.Texto) };
             var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
             if (modeloId is { } id)
             {

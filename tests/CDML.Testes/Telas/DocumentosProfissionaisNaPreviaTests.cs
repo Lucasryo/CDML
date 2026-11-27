@@ -74,6 +74,9 @@ public class DocumentosProfissionaisNaPreviaTests : ContextoDasTelas
         MarcadoresDoDocumento.Todos.Should().Contain(t => t.Marcador == endereco.Marcador, "a ficha e o menu usam a mesma chave");
 
         var preenchido = MarcadoresDoDocumento.Preencher("{endereço} e {endereco}", ficha.Valores("Dra. Lívia Moraes", new DateOnly(2026, 11, 12)));
-        (preenchido.Texto, preenchido.Faltando.Single()).Should().Be(("[falta Endereço] e [falta Endereço]", "Endereço"));
+        (preenchido.Texto, preenchido.Faltando.Single()).Should().Be((" e", "Endereço"), "o que falta some do texto e vai só para a lista (dono, 27/11)");
+        var preparado = (await Pro.PrepararTextoAsync(bento.PacienteId, "Paciente {nome}, residente em {endereço}."))!;
+        preparado.Texto.Should().Be($"Paciente {bento.Nome}, residente em.");
+        preparado.Faltando.Should().ContainSingle(f => f.Rotulo == "Endereço" && f.OndeCompletar == $"/pacientes/{bento.PacienteId}");
     }
 }
