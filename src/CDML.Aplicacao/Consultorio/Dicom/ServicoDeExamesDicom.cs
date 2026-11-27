@@ -218,9 +218,19 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
             var mesmoDia = await Dados.ListarAsync(
                 from p in Dados.Ler<Paciente>().Where(p => p.DataDeNascimento == nasc && p.MescladoNoId == null)
                 join c in Dados.Ler<Contraparte>().Where(c => c.Ativa) on p.Id equals c.Id
-                select new { c.Id, c.Nome, p.DataDeNascimento }, ct).ConfigureAwait(false);
-            candidatos = mesmoDia.Where(c => RegrasDoExameDicom.PacienteBate(l.NomeNoExame, nasc, c.Nome, c.DataDeNascimento))
-                .Select(c => new PacienteCandidatoDicom(c.Id, c.Nome, c.DataDeNascimento)).OrderBy(c => c.Nome, StringComparer.Ordinal).ToList();
+                select new { c.Id, c.Nome, p.DataDeNascimento, c.Documento }, ct).ConfigureAwait(false);
+            var batem = mesmoDia.Where(c => RegrasDoExameDicom.PacienteBate(l.NomeNoExame, nasc, c.Nome, c.DataDeNascimento)).ToList();
+
+            // O que separa os homônimos: o CPF mascarado e o último atendimento (o dia do último agendamento atendido ou com chegada).
+            var ids = batem.Select(c => c.Id).ToArray();
+            var hoje = Hoje;
+            var ultimos = ids.Length == 0 ? [] : await Dados.ListarAsync(Dados.Ler<Agendamento>()
+                .Where(x => ids.Contains(x.PacienteId) && x.Data <= hoje
+                    && (x.Situacao == SituacaoDoAgendamento.Atendido || x.Situacao == SituacaoDoAgendamento.Chegou || x.Situacao == SituacaoDoAgendamento.EmAtendimento))
+                .GroupBy(x => x.PacienteId).Select(g => new { PacienteId = g.Key, Ultimo = g.Max(x => x.Data) }), ct).ConfigureAwait(false);
+            candidatos = batem.Select(c => new PacienteCandidatoDicom(c.Id, c.Nome, c.DataDeNascimento, RegrasDoExameDicom.CpfMascarado(c.Documento),
+                    ultimos.FirstOrDefault(u => u.PacienteId == c.Id)?.Ultimo))
+                .OrderBy(c => c.Nome, StringComparer.Ordinal).ThenByDescending(c => c.UltimoAtendimento).ToList();
         }
 
         var sugerido = candidatos.Count == 1 ? candidatos[0] : null;
