@@ -15,6 +15,19 @@ namespace CDML.Integracoes.Dicom;
 /// </summary>
 public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
 {
+    private readonly (int Largura, int Altura, byte[] Zlib)? _logo;
+
+    /// <summary><paramref name="logoPng"/>: o logo da clínica (o mesmo do timbre da tela); sem ele, o nome da clínica em texto.</summary>
+    public PdfDoExameDicom(byte[]? logoPng = null)
+    {
+        if (logoPng is { Length: > 0 })
+        {
+            var (l, a, rgb) = PngSimples.LerParaRgb(logoPng);
+            var (_, _, _, zlib) = PngSimples.Ler(PngSimples.Gravar(l, a, false, rgb));
+            _logo = (l, a, zlib);
+        }
+    }
+
     private const double Largura = 595.28;
     private const double Altura = 841.89;
     private const double Margem = 40;
@@ -26,6 +39,7 @@ public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
     {
         ArgumentNullException.ThrowIfNull(folha);
         var pdf = new EscritorDePdf();
+        (string Nome, int Largura, int Altura)? logo = _logo is { } lg ? pdf.ImagemFixa(lg.Largura, lg.Altura, false, lg.Zlib) : null;
         var paginas = folha.Paginas.Count == 0 ? [Array.Empty<ImagemParaPdf>()] : folha.Paginas;
         var (colunas, linhas) = RegrasDoExameDicom.Grade(folha.ImagensPorFolha);
         for (var p = 0; p < paginas.Count; p++)
@@ -33,9 +47,27 @@ public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
             var c = new Conteudo();
             var y = Altura - Margem;
 
-            // Timbre: a clínica e a linha de contato, com o fio embaixo.
-            c.Texto(Margem, y - 14, 14, true, Cortar(folha.Clinica, 14, true, Largura - 2 * Margem));
-            y -= 18;
+            // Timbre, como a folha da tela (TimbreDaFolha): o logo (ou o nome da clínica) à esquerda; "Imagens do exame" e
+            // "Folha n de N · data" à direita; a linha de contato embaixo e o fio.
+            const double AlturaDoLogo = 30;
+            var direita = Largura - Margem;
+            var titulo = "Imagens do exame";
+            c.Texto(direita - LarguraDoTexto(titulo, 13, true), y - 13, 13, true, titulo);
+            var folhaN = $"Folha {p + 1} de {paginas.Count} · {folha.GeradoEm.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy", Inv)}";
+            c.Texto(direita - LarguraDoTexto(folhaN, 8.5, false), y - 26, 8.5, false, folhaN);
+            var larguraDoTitulo = Math.Max(LarguraDoTexto(titulo, 13, true), LarguraDoTexto(folhaN, 8.5, false));
+            if (logo is { } l)
+            {
+                var w = Math.Min(AlturaDoLogo * l.Largura / l.Altura, Largura - 2 * Margem - larguraDoTitulo - 24);
+                c.Imagem(l.Nome, Margem, y - AlturaDoLogo, w, w * l.Altura / l.Largura);
+                y -= AlturaDoLogo + 4;
+            }
+            else
+            {
+                c.Texto(Margem, y - 14, 14, true, Cortar(folha.Clinica, 14, true, Largura - 2 * Margem - larguraDoTitulo - 24));
+                y -= 30;
+            }
+
             if (folha.LinhaDaClinica is { } linha)
             {
                 c.Texto(Margem, y - 10, 8.5, false, Cortar(linha, 8.5, false, Largura - 2 * Margem));
@@ -46,21 +78,44 @@ public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
             c.Fio(Margem, y, Largura - Margem, y, 0.6);
             y -= 16;
 
-            // O paciente (só o que a ficha tem), em duas colunas.
+            // O paciente (só o que a ficha tem): o nome na linha toda; o resto em duas colunas. O valor que não cabe na meia coluna
+            // ganha a linha toda e quebra em mais linhas (nunca "…": é o documento do paciente).
             var campos = folha.DadosDoPaciente.Where(x => !x.Falta && !string.IsNullOrWhiteSpace(x.Valor)).ToList();
-            var meia = (Largura - 2 * Margem) / 2;
+            var cheia = Largura - 2 * Margem;
+            var meia = cheia / 2;
+            var coluna = 0;
             for (var i = 0; i < campos.Count; i++)
             {
-                var col = i == 0 ? 0 : (i - 1) % 2;
-                var x = Margem + (i == 0 ? 0 : col * meia);
-                var larguraDoCampo = i == 0 ? Largura - 2 * Margem : meia - 8;
-                var rotulo = campos[i].Rotulo + ": ";
-                var wr = LarguraDoTexto(rotulo, 8.5, true);
+                var rotulo = campos[i].Rotulo + ":";
+                var wr = LarguraDoTexto(rotulo, 8.5, true) + 4;
+                var valor = campos[i].Valor!.Trim();
+                var linhaToda = i == 0 || LarguraDoTexto(valor, 9, false) > meia - 8 - wr;
+                if (linhaToda && coluna == 1)
+                {
+                    y -= 13; // fecha a linha de duas colunas pela metade
+                    coluna = 0;
+                }
+
+                var x = Margem + (coluna * meia);
                 c.Texto(x, y, 8.5, true, rotulo);
-                c.Texto(x + wr, y, 9, false, Cortar(campos[i].Valor!, 9, false, larguraDoCampo - wr));
-                if (i == 0 || col == 1 || i == campos.Count - 1)
+                var partes = Quebrar(valor, 9, (linhaToda ? cheia : meia - 8) - wr);
+                for (var k = 0; k < partes.Count; k++)
+                {
+                    c.Texto(x + wr, y - (k * 12), 9, false, partes[k]);
+                }
+
+                if (linhaToda)
+                {
+                    y -= 13 + ((partes.Count - 1) * 12);
+                }
+                else if (coluna == 1 || i == campos.Count - 1)
                 {
                     y -= 13;
+                    coluna = 0;
+                }
+                else
+                {
+                    coluna = 1;
                 }
             }
 
@@ -139,6 +194,29 @@ public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
         return soma * tamanho / 1000 * (negrito ? 1.06 : 1);
     }
 
+    /// <summary>O texto em linhas que cabem em <paramref name="maximo"/>, quebrando nos espaços (a palavra maior que a linha é cortada).</summary>
+    private static List<string> Quebrar(string texto, double tamanho, double maximo)
+    {
+        var linhas = new List<string>();
+        var atual = string.Empty;
+        foreach (var palavra in texto.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var tentativa = atual.Length == 0 ? palavra : $"{atual} {palavra}";
+            if (LarguraDoTexto(tentativa, tamanho, false) <= maximo || atual.Length == 0)
+            {
+                atual = LarguraDoTexto(tentativa, tamanho, false) <= maximo ? tentativa : Cortar(tentativa, tamanho, false, maximo);
+            }
+            else
+            {
+                linhas.Add(atual);
+                atual = LarguraDoTexto(palavra, tamanho, false) <= maximo ? palavra : Cortar(palavra, tamanho, false, maximo);
+            }
+        }
+
+        if (atual.Length > 0) linhas.Add(atual);
+        return linhas.Count == 0 ? [string.Empty] : linhas;
+    }
+
     private static string Cortar(string texto, double tamanho, bool negrito, double maximo)
     {
         if (LarguraDoTexto(texto, tamanho, negrito) <= maximo) return texto;
@@ -202,6 +280,7 @@ public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
         private readonly List<long> _posicoes = [0, 0, 0, 0, 0];
         private readonly List<int> _paginas = [];
         private readonly Dictionary<string, int> _imagensDaPagina = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _fixas = new(StringComparer.Ordinal);
 
         public EscritorDePdf()
         {
@@ -225,6 +304,15 @@ public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
             return nome;
         }
 
+        /// <summary>Uma imagem embutida uma vez e usada em todas as páginas (o logo).</summary>
+        public (string Nome, int Largura, int Altura) ImagemFixa(int largura, int altura, bool cinza, byte[] zlib)
+        {
+            var nome = Imagem(largura, altura, cinza, zlib);
+            _fixas[nome] = _imagensDaPagina[nome];
+            _imagensDaPagina.Remove(nome);
+            return (nome, largura, altura);
+        }
+
         public void Pagina(byte[] conteudo)
         {
             var c = Novo();
@@ -233,7 +321,7 @@ public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
             _s.Write(conteudo.AsSpan());
             Escrever("\nendstream\nendobj\n");
             var p = Novo();
-            var xobjetos = string.Join(' ', _imagensDaPagina.Select(i => $"/{i.Key} {i.Value} 0 R"));
+            var xobjetos = string.Join(' ', _imagensDaPagina.Concat(_fixas).Select(i => $"/{i.Key} {i.Value} 0 R"));
             Objeto(p, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {N(Largura)} {N(Altura)}] /Contents {c} 0 R "
                 + $"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << {xobjetos} >> >> >>");
             _imagensDaPagina.Clear();

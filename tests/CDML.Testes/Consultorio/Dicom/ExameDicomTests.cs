@@ -131,11 +131,20 @@ public sealed class ExameDicomTests : IDisposable
             paraPdf.Add(new ImagemParaPdf(await File.ReadAllBytesAsync(im.ArquivoPng), im.Legenda));
         }
 
-        var pdf = new PdfDoExameDicom().Gerar(new FolhaParaPdf("Clínica Fictícia", "Rua Inventada, 10 · (00) 0000-0000", "Clínica Fictícia · Rua Inventada, 10",
+        // O logo da própria clínica (ativo do produto, em wwwroot/marca), como no timbre da folha da tela.
+        var raiz = AppContext.BaseDirectory;
+        while (raiz is not null && !File.Exists(Path.Combine(raiz, "CDML.sln"))) raiz = Path.GetDirectoryName(raiz);
+        var logo = await File.ReadAllBytesAsync(Path.Combine(raiz!, "src", "CDML.Web", "wwwroot", "marca", "lagomar-logo-grafite.png"));
+        var pdf = new PdfDoExameDicom(logo).Gerar(new FolhaParaPdf("Clínica Fictícia", "Rua Inventada, 10 · (00) 0000-0000", "Clínica Fictícia · Rua Inventada, 10",
             [new("nome", "Nome do paciente", "Paciente Fictícia", false, null), new("idade", "Idade", "36 anos", false, null),
-             new("nascimento", "Data de nascimento", "10/03/1990", false, null), new("sexo", "Sexo", "Feminino", false, null)],
+             new("nascimento", "Data de nascimento", "10/03/1990", false, null), new("sexo", "Sexo", "Feminino", false, null),
+             new("convênio", "Convênio e carteirinha", "Convênio Fictício de Saúde Suplementar Nacional · carteirinha AURORA-0000-1111-2222-3333-4444", false, null),
+             new("endereço", "Endereço", "Rua Inventada, 10", false, null)],
             estudo.Descricao, estudo.Modalidades, estudo.Data, 4, RegrasDoExameDicom.EmFolhas(paraPdf, 4), DateTimeOffset.UtcNow));
-        Encoding.Latin1.GetString(pdf).Should().Contain("/Count 3");
+        var textoDoPdf = Encoding.Latin1.GetString(pdf);
+        textoDoPdf.Should().Contain("/Count 3").And.Contain("(Imagens do exame)").And.Contain("Folha 1 de 3");
+        textoDoPdf.Should().Contain("AURORA-0000-1111-2222-3333-4444", "o convênio longo quebra a linha, não é cortado");
+        textoDoPdf.Split("/Width 1187").Length.Should().Be(2, "o logo é embutido uma vez e usado nas 3 folhas");
         if (Environment.GetEnvironmentVariable("CDML_DICOM_PDF_SAIDA") is { Length: > 0 } saida)
         {
             await File.WriteAllBytesAsync(saida, pdf);
