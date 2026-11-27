@@ -168,96 +168,16 @@
     <Rodape><Botao OnClick="() => _form = null">Cancelar</Botao><Botao Tipo="principal" OnClick="() => SalvarAsync(false)" RotuloAoGravar="Salvando…" data-acao="salvar-paciente">@(_editando is null ? "Cadastrar" : "Salvar a ficha")</Botao></Rodape>
 </Flutuante>
 
-@* ───────────── Carteirinha ───────────── *@
-<Flutuante Aberto="_carteirinha is not null" OnFechar="() => _carteirinha = null" Id="carteirinha" Tipo="modal" Titulo="@(_carteirinha?.Id is null ? "Incluir carteirinha" : "Atualizar a carteirinha")"
-           Subtitulo="A mesma carteirinha que o faturamento usa na guia.">
-    <ChildContent>
-        @if (_carteirinha is { } c)
-        {
-            @if (_rCarteirinha is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
-            @if (c.Id is null)
-            {
-                <CampoEscolha Rotulo="Convênio" Id="ct-convenio" Opcoes="@(_convenios.Select(x => new OpcaoDeEscolha(x.ConvenioId.ToString(), x.Nome)).ToList())" Escolha="Escolha o convênio" Valor="@c.Convenio" ValorChanged="v => c.Convenio = v" Erro="@_rCarteirinha?.Erro("Convenio")" />
-            }
-            <div class="grade grade--2">
-                <CampoTexto Rotulo="Número" Id="ct-numero" @bind-Valor="c.Numero" Maximo="20" Erro="@_rCarteirinha?.Erro("Numero")" data-foco />
-                <CampoData Rotulo="Validade" Id="ct-validade" Valor="c.Validade" ValorChanged="v => c.Validade = v" Opcional="true" Erro="@_rCarteirinha?.Erro("Validade")" />
-            </div>
-        }
-    </ChildContent>
-    <Rodape><Botao OnClick="() => _carteirinha = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarCarteirinhaAsync" RotuloAoGravar="Salvando…" data-acao="salvar-carteirinha">Salvar</Botao></Rodape>
-</Flutuante>
 
-@* ───────────── Acesso ao portal do paciente (decisão do dono, 19/11/2026) ───────────── *@
-<Flutuante Aberto="_portalDe is not null" OnFechar="FecharPortal" Id="portal" Tipo="modal modal--acao" Titulo="Acesso ao portal"
+
+
+@* ───────────── Acesso ao portal do paciente (decisão do dono, 19/11/2026) ─────────────
+   Da ficha, abre NO LUGAR (VistaNoLugar, com "Voltar à ficha"); este pop-out só aparece quando o acesso é gerado logo depois do
+   cadastro, sem a ficha aberta (um pop-out só na tela). *@
+<Flutuante Aberto="@(_portalDe is not null && !_portalNoLugar)" OnFechar="FecharPortal" Id="portal" Tipo="modal modal--acao" Titulo="Acesso ao portal"
            Subtitulo="@_portalNome">
-    <ChildContent>
-        @if (_erroPortal is { } ep) {<Aviso Tipo="erro" data-erro-portal>@ep</Aviso>}
-        @if (_acessoGerado is { } g)
-        {
-            <div class="acesso-ao-portal" data-endereco-do-portal-gerado>
-                @((MarkupString)CDML.Web.Entrada.Componentes.Qr.Svg(EnderecoDoPortal, "Código QR da entrada do portal do paciente"))
-                <div class="pilha g-4">
-                    <span class="t-12 suave">O paciente entra por</span>
-                    <strong class="acesso-ao-portal__endereco" data-endereco-do-portal>@CDML.Web.Portal.EnderecoDoPortal.ParaLer(EnderecoDoPortal)</strong>
-                    <span class="t-12 suave">Não pela entrada da equipe.</span>
-                </div>
-            </div>
-            <dl class="dados acesso-ao-portal__dados" data-acesso-gerado>
-                <dt>Usuário</dt><dd class="num forte acesso-credencial" data-usuario>@g.Usuario</dd>
-                <dt>Senha provisória</dt><dd class="num forte acesso-credencial" data-senha>@g.Senha</dd>
-            </dl>
-            <Aviso Tipo="@(g.Entrega == EntregaDaSenha.EmailEnviado ? "sucesso" : "atencao")" data-entrega="@g.Entrega">@g.FraseDaEntrega</Aviso>
-            <p class="t-12 suave">A senha aparece só agora. No primeiro acesso, o paciente cria uma senha nova. Gerar outra senha invalida esta.</p>
-        }
-        else if (_situacaoDoPortal is { Existe: true } s)
-        {
-            <dl class="dados" data-situacao-portal>
-                <dt>Usuário</dt><dd class="num">@s.Usuario</dd>
-                <dt>Situação</dt><dd>@(s.Bloqueado ? "Bloqueado por tentativas erradas" : s.TrocarSenhaNoProximoAcesso ? "Aguardando o primeiro acesso (troca da senha)" : "Em uso")</dd>
-                <dt>Último acesso</dt><dd class="num">@(s.UltimaEntradaEm is { } u ? Formato.DataHora(u) : "Ainda não entrou")</dd>
-            </dl>
-            @if (_confirmarNovaSenha)
-            {
-                <Aviso Tipo="atencao" data-confirmar-nova-senha>A senha atual deixa de valer, também a da folha impressa ou do e-mail já entregue. Gere outra só se o paciente perdeu a senha ou está bloqueado.</Aviso>
-            }
-            else
-            {
-                <p class="t-12 suave">Esqueceu a senha ou bloqueou? Gere uma nova: a antiga deixa de valer.</p>
-            }
-        }
-        else if (_situacaoDoPortal is not null)
-        {
-            <p data-sem-acesso>Este paciente ainda não tem acesso ao portal.</p>
-        }
-    </ChildContent>
-    <Rodape>
-        @if (_acessoGerado is { } g2)
-        {
-            <Botao OnClick="FecharPortal">Pronto</Botao>
-            <Botao Href="@EnderecoDoPortal" target="_blank" rel="noopener" data-acao="abrir-portal">Abrir o portal</Botao>
-            <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/pacientes/{g2.PacienteId}/acesso-ao-portal")" data-acao="folha-de-acesso">Imprimir a folha de acesso</Botao>
-        }
-        else if (_situacaoDoPortal is { } s2)
-        {
-            <Botao OnClick="FecharPortal">Cancelar</Botao>
-            <Botao Tipo="principal" OnClick="GerarPortalAsync" RotuloAoGravar="Gerando…" data-acao="gerar-portal">@(!s2.Existe ? "Gerar acesso ao portal" : _confirmarNovaSenha ? "Gerar nova senha mesmo assim" : "Gerar nova senha")</Botao>
-        }
-    </Rodape>
-</Flutuante>
-
-@* ───────────── Contato registrado ───────────── *@
-<Flutuante Aberto="_contato is not null" OnFechar="() => _contato = null" Id="contato" Tipo="modal modal--dialogo" Titulo="Registrar contato"
-           Subtitulo="O que foi tratado com o paciente, em poucas palavras. Nunca dado clínico.">
-    <ChildContent>
-        @if (_contato is { } ct)
-        {
-            @if (_rContato is { Ok: false, Erros.Count: 0 } rct) {<Aviso Tipo="erro">@rct.Mensagem</Aviso>}
-            <CampoEscolha Rotulo="Como foi" Id="co-meio" Opcoes="@(Meios.Select(OpcaoDeEscolha.De).ToList())" Valor="@ct.Meio" ValorChanged="v => ct.Meio = v" Erro="@_rContato?.Erro("Meio")" />
-            <CampoTexto Rotulo="Resumo" Id="co-resumo" Valor="@ct.Resumo" ValorChanged="v => ct.Resumo = v" Maximo="300" Erro="@_rContato?.Erro("Resumo")" Exemplo="Confirmou o horário de amanhã" data-foco />
-        }
-    </ChildContent>
-    <Rodape><Botao OnClick="() => _contato = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarContatoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-contato">Registrar</Botao></Rodape>
+    <ChildContent>@CorpoDoPortal</ChildContent>
+    <Rodape>@PeDoPortal(false)</Rodape>
 </Flutuante>
 
 @* ───────────── Mesclar cadastros duplicados ───────────── *@
@@ -417,6 +337,7 @@
 
     private async Task SelecionarAsync(PacienteNaLista? p)
     {
+        FecharVistasNoLugar();
         _escolhido = p?.PacienteId;
         _ficha = null;
         if (p is not null) await LerFichaAsync(p.PacienteId);
@@ -431,6 +352,131 @@
 #pragma warning restore CA1031
     }
 
+
+    // ───────────── Vistas no lugar da ficha (nunca pop-out sobre pop-out) ─────────────
+    private RenderFragment CorpoDoPortal => __builder =>
+    {
+        @if (_erroPortal is { } ep) {<Aviso Tipo="erro" data-erro-portal>@ep</Aviso>}
+        @if (_acessoGerado is { } g)
+        {
+            <div class="acesso-ao-portal" data-endereco-do-portal-gerado>
+                @((MarkupString)CDML.Web.Entrada.Componentes.Qr.Svg(EnderecoDoPortal, "Código QR da entrada do portal do paciente"))
+                <div class="pilha g-4">
+                    <span class="t-12 suave">O paciente entra por</span>
+                    <strong class="acesso-ao-portal__endereco" data-endereco-do-portal>@CDML.Web.Portal.EnderecoDoPortal.ParaLer(EnderecoDoPortal)</strong>
+                    <span class="t-12 suave">Não pela entrada da equipe.</span>
+                </div>
+            </div>
+            <dl class="dados acesso-ao-portal__dados" data-acesso-gerado>
+                <dt>Usuário</dt><dd class="num forte acesso-credencial" data-usuario>@g.Usuario</dd>
+                <dt>Senha provisória</dt><dd class="num forte acesso-credencial" data-senha>@g.Senha</dd>
+            </dl>
+            <Aviso Tipo="@(g.Entrega == EntregaDaSenha.EmailEnviado ? "sucesso" : "atencao")" data-entrega="@g.Entrega">@g.FraseDaEntrega</Aviso>
+            <p class="t-12 suave">A senha aparece só agora. No primeiro acesso, o paciente cria uma senha nova. Gerar outra senha invalida esta.</p>
+        }
+        else if (_situacaoDoPortal is { Existe: true } s)
+        {
+            <dl class="dados" data-situacao-portal>
+                <dt>Usuário</dt><dd class="num">@s.Usuario</dd>
+                <dt>Situação</dt><dd>@(s.Bloqueado ? "Bloqueado por tentativas erradas" : s.TrocarSenhaNoProximoAcesso ? "Aguardando o primeiro acesso (troca da senha)" : "Em uso")</dd>
+                <dt>Último acesso</dt><dd class="num">@(s.UltimaEntradaEm is { } u ? Formato.DataHora(u) : "Ainda não entrou")</dd>
+            </dl>
+            @if (_confirmarNovaSenha)
+            {
+                <Aviso Tipo="atencao" data-confirmar-nova-senha>A senha atual deixa de valer, também a da folha impressa ou do e-mail já entregue. Gere outra só se o paciente perdeu a senha ou está bloqueado.</Aviso>
+            }
+            else
+            {
+                <p class="t-12 suave">Esqueceu a senha ou bloqueou? Gere uma nova: a antiga deixa de valer.</p>
+            }
+        }
+        else if (_situacaoDoPortal is not null)
+        {
+            <p data-sem-acesso>Este paciente ainda não tem acesso ao portal.</p>
+        }
+    };
+
+    private RenderFragment PeDoPortal(bool noLugar) => __builder =>
+    {
+        @if (_acessoGerado is { } g2)
+        {
+            @if (!noLugar) {<Botao OnClick="FecharPortal">Pronto</Botao>}
+            <Botao Href="@EnderecoDoPortal" target="_blank" rel="noopener" data-acao="abrir-portal">Abrir o portal</Botao>
+            <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/pacientes/{g2.PacienteId}/acesso-ao-portal")" data-acao="folha-de-acesso">Imprimir a folha de acesso</Botao>
+        }
+        else if (_situacaoDoPortal is { } s2)
+        {
+            @if (!noLugar) {<Botao OnClick="FecharPortal">Cancelar</Botao>}
+            <Botao Tipo="principal" OnClick="GerarPortalAsync" RotuloAoGravar="Gerando…" data-acao="gerar-portal">@(!s2.Existe ? "Gerar acesso ao portal" : _confirmarNovaSenha ? "Gerar nova senha mesmo assim" : "Gerar nova senha")</Botao>
+        }
+    };
+
+    private RenderFragment CorpoDaCarteirinha => __builder =>
+    {
+        @if (_carteirinha is { } c)
+        {
+            @if (_rCarteirinha is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
+            @if (c.Id is null)
+            {
+                <CampoEscolha Rotulo="Convênio" Id="ct-convenio" Opcoes="@(_convenios.Select(x => new OpcaoDeEscolha(x.ConvenioId.ToString(), x.Nome)).ToList())" Escolha="Escolha o convênio" Valor="@c.Convenio" ValorChanged="v => c.Convenio = v" Erro="@_rCarteirinha?.Erro("Convenio")" />
+            }
+            <div class="grade grade--2">
+                <CampoTexto Rotulo="Número" Id="ct-numero" @bind-Valor="c.Numero" Maximo="20" Erro="@_rCarteirinha?.Erro("Numero")" data-foco />
+                <CampoData Rotulo="Validade" Id="ct-validade" Valor="c.Validade" ValorChanged="v => c.Validade = v" Opcional="true" Erro="@_rCarteirinha?.Erro("Validade")" />
+            </div>
+        }
+    };
+
+    private RenderFragment CorpoDoContato => __builder =>
+    {
+        @if (_contato is { } ct)
+        {
+            @if (_rContato is { Ok: false, Erros.Count: 0 } rct) {<Aviso Tipo="erro">@rct.Mensagem</Aviso>}
+            <CampoEscolha Rotulo="Como foi" Id="co-meio" Opcoes="@(Meios.Select(OpcaoDeEscolha.De).ToList())" Valor="@ct.Meio" ValorChanged="v => ct.Meio = v" Erro="@_rContato?.Erro("Meio")" />
+            <CampoTexto Rotulo="Resumo" Id="co-resumo" Valor="@ct.Resumo" ValorChanged="v => ct.Resumo = v" Maximo="300" Erro="@_rContato?.Erro("Resumo")" Exemplo="Confirmou o horário de amanhã" data-foco />
+        }
+    };
+
+    /// <summary>A ação da ficha que pediria um 2º pop-out troca o conteúdo da ficha (VistaNoLugar); null: a ficha.</summary>
+    private RenderFragment? VistaNoLugarDa(PacienteNaLista p)
+    {
+        if (_portalNoLugar && _portalDe == p.PacienteId)
+            return __builder =>
+            {
+                <VistaNoLugar Id="portal" Titulo="Acesso ao portal" Subtitulo="@_portalNome" RotuloDoVoltar="Voltar à ficha" OnVoltar="FecharPortal">
+                    <ChildContent>@CorpoDoPortal</ChildContent>
+                    <Rodape>@PeDoPortal(true)</Rodape>
+                </VistaNoLugar>
+            };
+        if (_carteirinha is { } c)
+            return __builder =>
+            {
+                <VistaNoLugar Id="carteirinha" Titulo="@(c.Id is null ? "Incluir carteirinha" : "Atualizar a carteirinha")" Subtitulo="A mesma carteirinha que o faturamento usa na guia."
+                              RotuloDoVoltar="Voltar à ficha" OnVoltar="() => _carteirinha = null">
+                    <ChildContent>@CorpoDaCarteirinha</ChildContent>
+                    <Rodape><Botao Tipo="principal" OnClick="SalvarCarteirinhaAsync" RotuloAoGravar="Salvando…" data-acao="salvar-carteirinha">Salvar</Botao></Rodape>
+                </VistaNoLugar>
+            };
+        if (_contato is not null)
+            return __builder =>
+            {
+                <VistaNoLugar Id="contato" Titulo="Registrar contato" Subtitulo="O que foi tratado com o paciente, em poucas palavras. Nunca dado clínico."
+                              RotuloDoVoltar="Voltar à ficha" OnVoltar="() => _contato = null">
+                    <ChildContent>@CorpoDoContato</ChildContent>
+                    <Rodape><Botao Tipo="principal" OnClick="SalvarContatoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-contato">Registrar</Botao></Rodape>
+                </VistaNoLugar>
+            };
+        return null;
+    }
+
+    /// <summary>Trocou de paciente ou fechou a ficha: a vista no lugar (portal, carteirinha, contato) fecha junto.</summary>
+    private void FecharVistasNoLugar()
+    {
+        _carteirinha = null;
+        _contato = null;
+        if (_portalNoLugar) { FecharPortal(); _portalNoLugar = false; }
+    }
+
     private RenderFragment Ficha(PacienteNaLista p) => __builder =>
     {
         if (_fichaFalhou)
@@ -442,6 +488,12 @@
         if (_ficha is not { } f || f.PacienteId != p.PacienteId)
         {
             <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+            return;
+        }
+
+        if (VistaNoLugarDa(p) is { } vista)
+        {
+            @vista
             return;
         }
 
@@ -557,7 +609,7 @@
             @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={p.PacienteId}")" data-acao="agendar">Agendar</Botao>}
             @if (Usuario.Pode(P.MesclarPacientes)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMescla(f)" data-acao="mesclar">Mesclar com outro cadastro…</Botao>}
             @if (Usuario.Pode(CDML.Aplicacao.Recepcao.Recibos.PermissoesDosRecibos.EmitirReciboAnual)) {<Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"recepcao/pacientes/{p.PacienteId}/recibo-ir")" data-acao="recibo-ir">Recibo para IR</Botao>}
-            @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPortalAsync(p.PacienteId, p.Nome)" data-acao="acesso-portal">Acesso ao portal…</Botao>}
+            @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPortalNoLugarAsync(p.PacienteId, p.Nome)" data-acao="acesso-portal">Acesso ao portal…</Botao>}
         </div>
     };
 
@@ -645,7 +697,18 @@
 
     private string EnderecoDoPortal => CDML.Web.Portal.EnderecoDoPortal.Entrada(EnderecoPublico, Nav.BaseUri);
 
-    private void FecharPortal() { _portalDe = null; _acessoGerado = null; _situacaoDoPortal = null; _erroPortal = null; _confirmarNovaSenha = false; }
+    private bool _portalNoLugar;
+
+    private void FecharPortal() { _portalDe = null; _acessoGerado = null; _situacaoDoPortal = null; _erroPortal = null; _confirmarNovaSenha = false; _portalNoLugar = false; }
+
+    /// <summary>Da ficha aberta: o acesso ao portal no lugar da ficha, com "Voltar à ficha".</summary>
+    private async Task AbrirPortalNoLugarAsync(Guid pacienteId, string nome)
+    {
+        _carteirinha = null;
+        _contato = null;
+        await AbrirPortalAsync(pacienteId, nome);
+        _portalNoLugar = true;
+    }
 
     private async Task AbrirPortalAsync(Guid pacienteId, string nome)
     {
@@ -688,6 +751,7 @@
     private async Task AbrirCarteirinhaAsync(CarteirinhaNaFicha? c)
     {
         _rCarteirinha = null;
+        _contato = null;
         _carteirinha = new FormularioDaCarteirinha { Id = c?.CarteirinhaId, Numero = c?.Numero, Validade = c?.Validade };
         if (c is null && _convenios.Count == 0)
         {
@@ -750,7 +814,7 @@
         return string.Join(" · ", partes);
     }
 
-    private void AbrirContato() { _contato = new FormularioDoContato(); _rContato = null; }
+    private void AbrirContato() { _carteirinha = null; _contato = new FormularioDoContato(); _rContato = null; }
 
     private async Task SalvarContatoAsync()
     {

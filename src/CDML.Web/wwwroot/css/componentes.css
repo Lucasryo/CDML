@@ -1538,3 +1538,11 @@ html[data-navegando] body::before { content: ""; position: fixed; inset: 0 auto 
 .botao__motivo { flex: 1 1 100%; min-width: 0; max-width: var(--larg-400); white-space: normal; overflow-wrap: anywhere; font: var(--tipo-meta); color: var(--cor-texto-suave); }
 /* A linha que leva um motivo quebra: o motivo desce para baixo do botão, nunca passa da borda (robô de 768, Fechamento). */
 :has(> .botao__motivo) { flex-wrap: wrap; }
+
+/* Vista no lugar (VistaNoLugar): a ação que pediria um 2º pop-out troca o conteúdo do pop-out aberto; "Voltar" no alto, as ações no pé. */
+.no-lugar { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
+.no-lugar__cab { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-8); }
+.no-lugar__titulos { display: flex; flex-direction: column; gap: var(--esp-4); }
+.no-lugar__titulos > h3 { margin: 0; }
+.no-lugar__titulos > h3:focus { outline: none; }
+.no-lugar__corpo { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
