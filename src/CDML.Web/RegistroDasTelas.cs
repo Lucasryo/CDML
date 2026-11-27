@@ -22,6 +22,8 @@ public static class RegistroDasTelas
     public static IServiceCollection AddTelas(this IServiceCollection servicos)
     {
         servicos.TryAddScoped<Dialogos>();
+        // O endereço público (Acesso:EnderecoPublico) vem do Program; sem ele (testes de tela), o da tela aberta (EnderecoDoPortal).
+        servicos.TryAddSingleton(new CDML.Aplicacao.Email.EnderecoPublicoDoSistema(null));
         servicos.TryAddScoped<Notificacoes>();
         servicos.TryAddScoped<CDML.Web.Moldura.TituloDaTela>();
         // Os dados da clínica das peças da folha A4 (timbre, assinatura e pé), uma leitura por circuito.

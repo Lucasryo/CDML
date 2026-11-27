@@ -7,6 +7,7 @@
 @inject IJSRuntime JS
 @inject ILogger<FolhaDeAcessoAoPortal> Log
 @inject Notificacoes Notificacoes
+@inject CDML.Aplicacao.Email.EnderecoPublicoDoSistema EnderecoPublico
 @* A folha de acesso ao portal do paciente, em A4: usuário, senha provisória e o que fazer no primeiro acesso. A senha vem do
    cofre da conexão (só existe logo depois de gerada) e some ao sair desta página. *@
 
@@ -29,12 +30,21 @@ else
         <TimbreDaFolha />
         <header class="declaracao__cab"><h2>Seu acesso ao portal</h2><span class="t-12 suave">Portal do paciente</span></header>
         <p class="declaracao__texto">@a.Paciente, pelo portal você vê e marca consultas, baixa receitas, atestados e recibos e paga por PIX.</p>
+        @* v86: o endereço EXATO da entrada do portal, em destaque e no QR (a paciente entrou na tela da equipe). *@
+        <div class="folha-de-acesso__portal">
+            @((MarkupString)CDML.Web.Entrada.Componentes.Qr.Svg(Endereco, "Código QR da entrada do portal do paciente"))
+            <div class="pilha g-4">
+                <span class="t-12 suave">Entre por este endereço (aponte a câmera do celular para o código)</span>
+                <strong class="folha-de-acesso__endereco" data-endereco-do-portal>@CDML.Web.Portal.EnderecoDoPortal.ParaLer(Endereco)</strong>
+                <span class="t-12 suave">É o portal do paciente, não a entrada da equipe.</span>
+            </div>
+        </div>
         <dl class="dados folha-de-acesso__dados">
-            <dt>Endereço</dt><dd class="num">@Endereco</dd>
             <dt>Usuário</dt><dd class="num forte" data-usuario>@a.Usuario</dd>
             <dt>Senha provisória</dt><dd class="num forte folha-de-acesso__senha" data-senha>@a.Senha</dd>
         </dl>
-        <p class="declaracao__texto">No primeiro acesso, o portal pede para você criar uma senha nova, só sua. Depois disso, esta senha não vale mais. Ela vale 72 horas: depois, peça uma nova na recepção.</p>
+        <p class="declaracao__texto">No primeiro acesso, o portal pede para você criar uma senha nova, só sua. Depois disso, esta senha não vale mais. Ela vale 72 horas: depois, peça uma nova na recepção. Digite a senha como está, com os hífens, maiúsculas e minúsculas.</p>
+        <p class="declaracao__texto" data-aviso-nova-senha>Se a recepção gerar uma nova senha, esta folha deixa de valer.</p>
         <p class="declaracao__texto">Guarde esta folha em lugar seguro e não a entregue a outra pessoa. Esqueceu a senha? Peça uma nova na recepção.</p>
         <footer class="declaracao__rodape">Gerada para @a.Paciente. A clínica nunca pede a sua senha por telefone ou mensagem.</footer>
     </article>
@@ -45,7 +55,7 @@ else
 
     private AcessoGerado? _acesso;
 
-    private string Endereco => Nav.BaseUri.TrimEnd('/') + "/portal";
+    private string Endereco => CDML.Web.Portal.EnderecoDoPortal.Entrada(EnderecoPublico, Nav.BaseUri);
 
     protected override void OnParametersSet() => _acesso = Cofre.Ler(Id);
 

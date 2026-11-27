@@ -79,6 +79,20 @@ internal static partial class Ajuda
     }
 
     /// <summary>
+    /// Gera o acesso ao portal no pop-out aberto. v86: quando o paciente já tem acesso, o primeiro clique só avisa que a senha
+    /// anterior deixa de valer ([data-confirmar-nova-senha]); o segundo gera. Espera o estado, nunca o tempo.
+    /// </summary>
+    public static async Task GerarAcessoAoPortalAsync(IPage p)
+    {
+        var gerar = p.Locator("[data-flutuante=portal] [data-acao=gerar-portal]");
+        await gerar.ClickAsync();
+        var gerado = p.Locator("[data-acesso-gerado] [data-usuario]");
+        await Assertions.Expect(p.Locator("[data-acesso-gerado] [data-usuario], [data-confirmar-nova-senha]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        if (await gerado.CountAsync() == 0) await gerar.ClickAsync();
+        await Assertions.Expect(gerado).ToBeVisibleAsync(new() { Timeout = 15_000 });
+    }
+
+    /// <summary>
     /// Escolhe no pop-out de escolha (CampoEscolha) como uma pessoa: clica no campo e na primeira opção disponível cujo texto
     /// contém <paramref name="contem"/> (sem <paramref name="contem"/>, a primeira disponível). Devolve o rótulo escolhido.
     /// </summary>

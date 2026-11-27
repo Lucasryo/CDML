@@ -17,16 +17,28 @@
         <AntiforgeryToken />
         <div class="campo">
             <label class="rotulo" for="pe-usuario">Usuário</label>
-            <input class="entrada portal__entrada-texto" id="pe-usuario" name="Dados.Usuario" value="@Dados.Usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus />
+            <input class="entrada portal__entrada-texto" id="pe-usuario" name="Dados.Usuario" value="@Dados.Usuario" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required autofocus />
         </div>
         <div class="campo">
             <label class="rotulo" for="pe-senha">Senha</label>
-            <input class="entrada portal__entrada-texto" id="pe-senha" type="password" name="Dados.Senha" autocomplete="current-password" required />
+            <input class="entrada portal__entrada-texto" id="pe-senha" type="password" name="Dados.Senha" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required />
         </div>
+        @* v86: ver o que se digitou no celular (o teclado troca letra e põe maiúscula). *@
+        <label class="marca"><input type="checkbox" data-mostrar-senha="#pe-senha" />Mostrar senha</label>
         <button type="submit" class="botao botao--principal botao--toque botao--largo">Entrar</button>
     </form>
     <p class="t-12 suave">Esqueceu a senha? Peça uma nova na recepção. A clínica nunca pede a sua senha por telefone ou mensagem.</p>
 </section>
+@* "Mostrar senha": o mesmo comportamento da entrada da equipe; sem ele, tudo funciona igual. *@
+<script>
+    document.addEventListener('change', function (e) {
+        var alvo = e.target;
+        if (!alvo || !alvo.matches('[data-mostrar-senha]')) return;
+        document.querySelectorAll(alvo.getAttribute('data-mostrar-senha')).forEach(function (campo) {
+            campo.type = alvo.checked ? 'text' : 'password';
+        });
+    });
+</script>
 
 @code {
     [CascadingParameter] public HttpContext Http { get; set; } = default!;

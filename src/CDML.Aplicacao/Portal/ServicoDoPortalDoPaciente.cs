@@ -46,7 +46,8 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         var acesso = await Dados.PrimeiroAsync(Dados.Consultar<AcessoDoPaciente>().Where(a => a.Usuario == nome), ct).ConfigureAwait(false);
         if (acesso is null || !acesso.Ativo)
         {
-            hash.ConferirEmVao(senha);
+            // O mesmo número de conferências de quem existe (as formas digitadas): o tempo da resposta não revela a conta.
+            foreach (var _ in RegrasDoAcessoDoPaciente.FormasDigitadas(senha, provisoria: true)) hash.ConferirEmVao(senha);
             return new EntradaNoPortal(null, FraseDaEntradaRecusada);
         }
 
@@ -56,7 +57,17 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
             return new EntradaNoPortal(null, FraseDaEntradaRecusada);
         }
 
-        var conferencia = hash.Conferir(senha, acesso.HashDaSenha);
+        // v86: a senha colada com espaço, ou a provisória digitada sem os hífens, confere; cada forma é a mesma senha, então a
+        // tentativa conta uma vez só. A senha que vale (para recalcular o hash) é a forma que conferiu.
+        var conferencia = ConferenciaDeSenha.Errada;
+        foreach (var forma in RegrasDoAcessoDoPaciente.FormasDigitadas(senha, acesso.TrocarSenhaNoProximoAcesso))
+        {
+            conferencia = hash.Conferir(forma, acesso.HashDaSenha);
+            if (conferencia == ConferenciaDeSenha.Errada) continue;
+            senha = forma;
+            break;
+        }
+
         if (conferencia == ConferenciaDeSenha.Errada)
         {
             if (LimiteDeTentativas) await RegistrarFalhaAsync(acesso, ct).ConfigureAwait(false);

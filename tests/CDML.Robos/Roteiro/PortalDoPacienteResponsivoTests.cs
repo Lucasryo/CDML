@@ -30,8 +30,7 @@ public sealed class PortalDoPacienteResponsivoTests(AmbienteDosRobos ambiente) :
             await s.EsperarAsync();
             await p.Locator(".sobreposto [data-acao=acesso-portal]").First.ClickAsync();
             await s.EsperarAsync();
-            await p.Locator("[data-flutuante=portal] [data-acao=gerar-portal]").ClickAsync();
-            await Expect(p.Locator("[data-acesso-gerado] [data-usuario]")).ToBeVisibleAsync();
+            await Ajuda.GerarAcessoAoPortalAsync(p);
             usuario = (await p.Locator("[data-acesso-gerado] [data-usuario]").InnerTextAsync()).Trim();
             senha = (await p.Locator("[data-acesso-gerado] [data-senha]").InnerTextAsync()).Trim();
         });
