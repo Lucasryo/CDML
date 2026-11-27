@@ -62,6 +62,58 @@ Falhou: recibo corrigido pelo Design e pela Qualidade de jeitos diferentes; pré
 1. `dotnet build CDML.sln -warnaserror` limpo — nunca suba commit que não compila.
 2. Testes da área com filtro, verdes.
 3. `grep` dos seletores/textos que você mudou em `tests/` (item 3).
-4. Robô novo ou mexido: rode-o 2 vezes seguidas com `CDML_ROBOS=roteiro` e em 1366 e 390 (e 1920 se for agenda).
+4. Robô novo ou mexido: roda no CI (regra do dono, 23/11: robôs só no GitHub). Nesta máquina, só UM robô com filtro, e só quando o
+   Chefe pedir ou para reproduzir uma falha do CI. Escreva-o pensando em 1366, 390 (e 1920 se for agenda) e no CI lento.
 5. Pergunte: depende do dia/hora? (item 1) Espera estado ou tempo? (item 2) Fecha tela limpo? (item 6)
 6. Linha em `Shared/CDML/rodada/prontos.md` dizendo o que conferiu desta lista.
+
+## 11. A prévia não é o banco
+Falhou: imagens do exame DICOM (coleção filha) não voltavam na prévia; `Dados.Ler<Parcela>()` à parte voltava vazio (RDO com
+faturado R$ 0,00, lista de contas sem linha); serviço falso antigo (ContasAReceberDaPrevia) ao lado do motor novo; a semente
+usava Adicionar sem SalvarAsync.
+- Feature nova na prévia passa pelo MESMO motor e os mesmos dados da tela; nada de serviço falso paralelo.
+- Leia as filhas pelo agregado (`t.Parcelas`), não por consulta à parte.
+- Semente: `Por(...)`; serviço: Adicionar e depois SalvarAsync. Teste que grava e lê de novo (com a filha).
+
+## 12. Dado de exemplo que esconde o defeito
+Falhou: a semente das contas repetia os mesmos 6 valores em todas as abas (contagem errada parecia certa); notas de exemplo com o
+CNPJ diferente do da prévia ("não é da clínica").
+- Valores diferentes por aba/estado, e um teste que prova que os totais diferem.
+- Exemplo e teste usam as constantes da prévia (CNPJ, clínica, profissionais), nunca valor inventado à parte.
+
+## 13. Teste de banco "verde" que nem rodou
+Falhou: `[FatoComBanco]` sem o PostgreSQL carregado fica Skipped e o resumo diz "Passed!".
+- Antes: `eval "$(bash tools/postgres-local.sh --exportar)"`. Confira "Skipped: 0" nos testes de banco que a entrega cita.
+
+## 14. Arquivo compartilhado de outro agente
+Falhou: o CONTRATOS.md da v84 foi reescrito inteiro e a seção do DICOM sumiu.
+- Em Shared, só acrescente no fim do arquivo de outro, ou use um arquivo seu por frente. Nunca reescreva.
+- Nome novo de record/classe em CDML.Web.Contratos: `grep` antes de criar (colisões já aconteceram).
+
+## 15. O servidor também é parte da entrega
+Falhou (pego antes): limite de upload no Nginx, chave nova no cdml.env, pasta nova.
+- A entrega que precisa de algo no servidor (Nginx, chave, pasta, limite, serviço) avisa o Servidor CDML na mesma mensagem.
+- Chave nova nasce desligada por padrão e só é ligada depois que a versão que a lê está no ar.
+
+## 16. Migração só acrescenta
+- Up só com CreateTable/AddColumn/CreateIndex; Drop e Rename só no Down; coluna NOT NULL nova com valor padrão.
+- O Servidor confere o Up antes de publicar; se falhar, a rodada para.
+
+## 17. Robô lê o relógio da clínica, nunca o da máquina
+Falhou: PedidoPeloPortal, PortalDoPacienteResponsivo, DossieSeisDaRecepcao (DateTime.Today) e RoteiroDoDiaDaClinica (hora real) — o CI
+roda em UTC. Use sempre Ajuda.Hoje / Ajuda.Agora. O lote robos-no-relogio (main e "completo") roda agenda/recepção/pacotes/portal em
+sexta 17h, domingo 10h e dia útil 23h; falha vira issue.
+
+## 18. Teste novo precisa falhar sem a correção
+Desfaça a correção e veja o teste ficar vermelho antes de entregar (prova negativa). Sem isso o teste pode passar à toa.
+
+## 19. Link relativo e console
+- Com `<base href>`, o robô usa o `a.href` resolvido pelo navegador, nunca monta a URL à mão (deu 404).
+- Erro no console (404, exceção JS) é defeito até provar o contrário: ache a causa, não silencie (pegou `dicom//miniatura`).
+
+## 20. "Cancelled" não é verde
+Job cancelado no PR, sem commit novo, = CI incompleto: rode de novo antes de juntar.
+
+## 21. Esperas fixas têm trava
+tools/conferir-esperas-fixas.py reprova `WaitForTimeoutAsync` novo sem `// espera-fixa-justificada`; a base (tools/esperas-fixas.json)
+só pode descer.

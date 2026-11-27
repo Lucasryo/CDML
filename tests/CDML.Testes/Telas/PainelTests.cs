@@ -101,6 +101,9 @@ public class PainelTests : ContextoDasTelas
     {
         var tela = RenderComponent<Painel>();
         EsperarPronto(tela);
+        // Espera a tela assentar (no CI lento, o pop-out do recebimento passa um instante na carga, v85); dois principais que FICAM
+        // ainda falham aqui, pelo tempo esgotado (lições do CI, item 2).
+        Esperar(tela, () => tela.FindAll(".botao--principal").Count == 1);
 
         tela.FindAll(".botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Registrar recebimento");
     }
