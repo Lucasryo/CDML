@@ -70,7 +70,7 @@
     private string? _nomeDoArquivo, _falhaDoEnvio, _descricao;
     private Guid? _importacaoId;
     private ImportacaoDicomNaTela? _imp;
-    private int _porFolha = 4;
+    private int _porFolha = 0;
     private readonly HashSet<string> _marcadas = new(StringComparer.Ordinal);
     private IReadOnlyList<CampoDaFicha> _cabecalho = [];
     private ResultadoDaAcao? _r;
@@ -392,21 +392,40 @@
     // ── 3. Folha: o layout, a descrição, o portal e a prévia ─────────────────────────────────────────────────────────
     private RenderFragment PassoFolha => __builder =>
     {
-        <PilulasDoFluxo Id="dicom-layout" Rotulo="Imagens por folha" Itens="@FolhaDicom.Layouts.Select(n => new Opcao(n.ToString(Formato.PtBr), n.ToString(Formato.PtBr))).ToList()"
+        <PilulasDoFluxo Id="dicom-layout" Rotulo="Imagens por folha" Itens="@FolhaDicom.Layouts.Select(n => new Opcao(n.ToString(Formato.PtBr), FolhaDicom.NomeDoLayout(n))).ToList()"
                         Escolhido="@_porFolha.ToString(Formato.PtBr)" OnEscolher="v => _porFolha = int.Parse(v, Formato.PtBr)" />
         <CampoTexto Rotulo="Descrição do exame" Id="dicom-descricao" @bind-Valor="_descricao" Opcional="true" Exemplo="Ressonância do joelho direito" Erro="@_r?.Erro("Descricao")" />
         <div class="linha g-16 dicom-portal">
             <span class="cresce pilha"><span class="forte">Enviar ao portal do paciente</span><span class="t-12 suave">O PDF aparece em Documentos, no portal.</span></span>
             <Interruptor Rotulo="Enviar ao portal do paciente" @bind-Valor="_portal" data-enviar-ao-portal />
         </div>
-        <ConferidosDoFluxo Itens="@([new ItemConferido($"{_marcadas.Count} imagens em {Folhas} folhas A4", $"{_porFolha} por folha")])" />
+        <ConferidosDoFluxo Itens="@([new ItemConferido($"{Formato.Quantos(_marcadas.Count, "imagem", "imagens")} em um PDF de {Formato.Quantos(Folhas, "folha", "folhas")} A4", ResumoDoLayout)])" />
     };
 
-    private int Folhas => (int)Math.Ceiling(_marcadas.Count / (double)Math.Max(1, _porFolha));
+    private int Folhas => PaginasDaPrevia().Count;
 
-    private IReadOnlyList<FolhaDicom.ImagemDaFolha> ImagensEscolhidas() =>
-        (_imp?.Estudos ?? []).SelectMany(e => e.Series).SelectMany(s => s.Imagens).Where(i => _marcadas.Contains(i.Id))
-            .Select(i => new FolhaDicom.ImagemDaFolha(UrlDaMiniatura(i.Id), i.Legenda)).ToList();
+    /// <summary>"uma série por folha, até 4×5" no automático; "4 por folha" na escolha.</summary>
+    private string ResumoDoLayout
+    {
+        get
+        {
+            var series = SeriesEscolhidas().Count;
+            var grade = _porFolha == 0 ? "grade pela quantidade, até 4×5" : $"{_porFolha} por folha";
+            return $"{Formato.Quantos(series, "série", "séries")}, cada uma na sua folha · {grade}";
+        }
+    }
+
+    /// <summary>As séries com imagens marcadas, na ordem do exame; o rótulo do canto é "S2 · 14" (série · posição na série).</summary>
+    private IReadOnlyList<FolhaDicom.SerieDaFolha> SeriesEscolhidas() =>
+        (_imp?.Estudos ?? []).SelectMany(e => e.Series).Select((s, k) =>
+        {
+            var numero = s.Numero ?? k + 1;
+            var imagens = s.Imagens.Select((im, j) => (im, j)).Where(x => _marcadas.Contains(x.im.Id))
+                .Select(x => new FolhaDicom.ImagemDaFolha(UrlDaMiniatura(x.im.Id), $"S{numero} · {x.j + 1}")).ToList();
+            return new FolhaDicom.SerieDaFolha(string.IsNullOrWhiteSpace(s.Descricao) ? $"Série {numero}" : $"Série {numero} · {s.Descricao}", imagens);
+        }).Where(x => x.Imagens.Count > 0).ToList();
+
+    private IReadOnlyList<FolhaDicom.PaginaDaFolha> PaginasDaPrevia() => FolhaDicom.Montar(SeriesEscolhidas(), _porFolha);
 
     /// <summary>A folha ao lado: a primeira folha A4, a mesma peça da impressão, com as miniaturas escolhidas.</summary>
     private RenderFragment PreviaAoLado => __builder =>
@@ -415,11 +434,15 @@
         <div class="doc-ao-vivo" role="region" aria-label="Prévia da folha" data-previa-dicom>
             <div class="folha-viva-cab"><span>Prévia</span><span class="num">Folha 1 de @Folhas</span></div>
             <div class="folha-viva" data-folha-viva>
-                <FolhaDicom Paciente="@_paciente" Dados="_cabecalho" Descricao="@_descricao" Modalidade="@estudo?.Modalidades" DataDoExame="estudo?.Data"
-                            Hoje="Relogio.Hoje" PorFolha="_porFolha" Paginas="@FolhaDicom.Dividir(ImagensEscolhidas(), _porFolha)" SoAPrimeira="true" />
+                <FolhaDicom Paciente="@_paciente" Nascimento="@NascimentoDe(_cabecalho)" Descricao="@(string.IsNullOrWhiteSpace(_descricao) ? estudo?.Descricao : _descricao)"
+                            Modalidade="@estudo?.Modalidades" DataDoExame="estudo?.Data" Paginas="@PaginasDaPrevia()" SoAPrimeira="true" />
             </div>
         </div>
     };
+
+    /// <summary>A data de nascimento do cabeçalho da ficha (o mesmo dos documentos), para o cabeçalho compacto da folha.</summary>
+    internal static string? NascimentoDe(IReadOnlyList<CampoDaFicha>? dados) =>
+        dados?.FirstOrDefault(c => c.Marcador == "nascimento" && !c.Falta && !string.IsNullOrWhiteSpace(c.Valor))?.Valor;
 
     // ── Andar, guardar, fechar ───────────────────────────────────────────────────────────────────────────────────────
     private async Task PrincipalAsync()

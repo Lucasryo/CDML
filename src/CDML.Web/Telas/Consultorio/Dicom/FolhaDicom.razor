@@ -1,76 +1,93 @@
 @using CDML.Aplicacao.Consultorio
-@inject ClinicaDaFolha Clinica
-@* As imagens do exame DICOM em folha A4 (rodada v84, dono, 27/11/2026: "o sistema nos traga as imagens em PDF para que seja impresso
-   e entregue ao paciente"). O padrão de documento do CDML (impressao-a4.css): timbre, os dados do paciente no cabeçalho (como nos
-   documentos), a descrição, a modalidade e a data do exame, a grade de 1, 2, 4, 6 ou 9 imagens com a legenda curta, "Folha X de Y"
-   e o pé da clínica. Uma folha por página no papel. A mesma peça serve à prévia do fluxo (miniaturas) e à impressão (imagens). *@
+@* As imagens do exame DICOM em folha A4, como o filme de um centro de diagnóstico (dono, 28/11/2026: "deveria aparecer mais
+   imagens em um único arquivo"). Um arquivo por exame; uma página por série (a série longa continua na seguinte); a grade densa
+   (2×2, 3×3 ou 4×5 pela quantidade, ou a escolhida), as imagens na folha toda sobre fundo preto, com o rótulo pequeno da série e do
+   número no canto; o cabeçalho compacto em toda página: logo, paciente, data do exame, exame e número. O "Página X de Y" é do pé da
+   impressão (impressao-a4.css). A mesma peça serve à prévia do fluxo (miniaturas) e à impressão (imagens guardadas). *@
 
 @for (var i = 0; i < Paginas.Count; i++)
 {
     var n = i + 1;
     if (SoAPrimeira && n > 1) break;
-    <article class="declaracao folha-dicom" aria-label="@($"Imagens do exame, folha {n} de {Paginas.Count}")" data-folha-dicom="@n">
-        <TimbreDaFolha />
-        <header class="declaracao__cab documento-clinico__cab">
-            <h2 class="documento-clinico__titulo">Imagens do exame</h2>
-            <span class="t-12 suave num" data-folha-numero>Folha @n de @Paginas.Count · @Formato.Data(Hoje)</span>
+    var pg = Paginas[i];
+    <article class="declaracao folha-dicom" aria-label="@($"Imagens do exame, folha {n} de {Paginas.Count}, {pg.Serie}")" data-folha-dicom="@n"
+             data-grade="@($"{pg.Colunas}x{pg.Linhas}")">
+        <header class="folha-dicom__cab" data-cabecalho-do-paciente>
+            <Logotipo Tamanho="config" Classe="folha-dicom__logo" />
+            <dl class="folha-dicom__dados">
+                <div class="folha-dicom__dado folha-dicom__dado--largo"><dt>Paciente</dt><dd data-paciente>@Paciente@(Nascimento is { Length: > 0 } nasc ? $" · nasc. {nasc}" : null)</dd></div>
+                <div class="folha-dicom__dado folha-dicom__dado--largo"><dt>Exame</dt><dd data-exame>@(string.IsNullOrWhiteSpace(Descricao) ? "Exame de imagem" : Descricao)@(string.IsNullOrWhiteSpace(Modalidade) ? null : $" · {Modalidade}")</dd></div>
+                <div class="folha-dicom__dado"><dt>Data do exame</dt><dd class="num" data-data-do-exame>@(DataDoExame is { } d ? Formato.Data(d) : "—")</dd></div>
+                @if (!string.IsNullOrWhiteSpace(NumeroDoExame)) {<div class="folha-dicom__dado"><dt>Nº do exame</dt><dd class="num" data-numero-do-exame>@NumeroDoExame</dd></div>}
+            </dl>
+            <div class="folha-dicom__serie">
+                <span class="forte" data-serie>@pg.Serie</span>
+                <span class="num" data-folha-numero>Folha @n de @Paginas.Count</span>
+            </div>
         </header>
-        <dl class="dados" data-cabecalho-do-paciente>
-            <dt>Paciente</dt><dd data-paciente>@Paciente</dd>
-            @foreach (var c in (Dados ?? []).Where(c => !c.Falta && !string.IsNullOrWhiteSpace(c.Valor) && c.Marcador is not ("nome" or "paciente")))
-            {
-                <dt>@(c.Rotulo.StartsWith("Convênio", StringComparison.Ordinal) ? "Convênio" : c.Rotulo)</dt><dd class="@(c.Marcador is "cpf" or "nascimento" ? "num" : null)" data-dado="@c.Marcador">@c.Valor</dd>
-            }
-        </dl>
-        <p class="folha-dicom__exame" data-exame>
-            <strong>@(string.IsNullOrWhiteSpace(Descricao) ? "Exame de imagem" : Descricao)</strong>
-            @if (!string.IsNullOrWhiteSpace(Modalidade)) {<span> · @Modalidade</span>}
-            @if (DataDoExame is { } d) {<span class="num"> · realizado em @Formato.Data(d)</span>}
-        </p>
-        <div class="folha-dicom__grade folha-dicom__grade--@PorFolha" data-por-folha="@PorFolha">
-            @foreach (var img in Paginas[i])
+        <div class="@($"folha-dicom__grade folha-dicom__grade--{pg.Colunas}x{pg.Linhas}")" data-por-folha="@(pg.Colunas * pg.Linhas)">
+            @foreach (var img in pg.Imagens)
             {
                 <figure class="folha-dicom__imagem" @key="img.Url">
-                    <img src="@img.Url" alt="@img.Legenda" loading="eager" decoding="async" />
-                    <figcaption>@img.Legenda</figcaption>
+                    <img src="@img.Url" alt="@($"{pg.Serie}, imagem {img.Rotulo}")" loading="eager" decoding="async" />
+                    <figcaption>@img.Rotulo</figcaption>
                 </figure>
             }
         </div>
-        @if (_clinica?.Rodape is { Length: > 0 } pe) {<footer class="declaracao__rodape" data-rodape>@pe</footer>}
     </article>
 }
 
 @code {
     [Parameter, EditorRequired] public string Paciente { get; set; } = string.Empty;
 
-    /// <summary>O cabeçalho do paciente (o mesmo dos documentos): o que a ficha tem.</summary>
-    [Parameter] public IReadOnlyList<CampoDaFicha>? Dados { get; set; }
+    /// <summary>"14/03/1985", do cabeçalho da ficha; sem ele, só o nome.</summary>
+    [Parameter] public string? Nascimento { get; set; }
 
     [Parameter] public string? Descricao { get; set; }
     [Parameter] public string? Modalidade { get; set; }
     [Parameter] public DateOnly? DataDoExame { get; set; }
-    [Parameter] public DateOnly Hoje { get; set; }
 
-    /// <summary>1, 2, 4, 6 ou 9 imagens por folha.</summary>
-    [Parameter] public int PorFolha { get; set; } = 4;
+    /// <summary>O número do exame na máquina (AccessionNumber); sem ele, a linha some.</summary>
+    [Parameter] public string? NumeroDoExame { get; set; }
 
-    /// <summary>As folhas já divididas (as do servidor, FolhaAsync; ou as da prévia, montadas por <see cref="Dividir"/>).</summary>
-    [Parameter, EditorRequired] public IReadOnlyList<IReadOnlyList<ImagemDaFolha>> Paginas { get; set; } = [];
+    /// <summary>As páginas já montadas (uma série por página; a do servidor, FolhaAsync, ou a da prévia, por <see cref="Montar"/>).</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<PaginaDaFolha> Paginas { get; set; } = [];
 
     /// <summary>Na prévia do fluxo, só a primeira folha (o resto é contado).</summary>
     [Parameter] public bool SoAPrimeira { get; set; }
 
-    private ClinicaNoDocumento? _clinica;
+    /// <summary>Uma imagem na folha: o endereço (miniatura na prévia, imagem guardada na impressão) e o rótulo curto do canto ("S2 · 14").</summary>
+    public sealed record ImagemDaFolha(string Url, string Rotulo);
 
-    protected override async Task OnInitializedAsync() => _clinica = await Clinica.LerAsync();
+    /// <summary>Uma página: a série, a grade (colunas × linhas) e as imagens dela.</summary>
+    public sealed record PaginaDaFolha(string Serie, int Colunas, int Linhas, IReadOnlyList<ImagemDaFolha> Imagens);
 
-    /// <summary>Uma imagem na folha: o endereço (miniatura na prévia, imagem guardada na impressão) e a legenda curta.</summary>
-    public sealed record ImagemDaFolha(string Url, string Legenda);
+    /// <summary>Uma série escolhida, para montar as páginas na prévia (antes de guardar).</summary>
+    public sealed record SerieDaFolha(string Rotulo, IReadOnlyList<ImagemDaFolha> Imagens);
 
-    /// <summary>Os layouts que o dono pediu.</summary>
-    public static readonly int[] Layouts = [1, 2, 4, 6, 9];
+    /// <summary>0 = automático (a grade pela quantidade de cada série); os outros, o que o dono pediu.</summary>
+    public static readonly int[] Layouts = [0, 1, 2, 4, 6, 9, 20];
 
-    /// <summary>Divide as imagens em folhas de <paramref name="porFolha"/> (a mesma conta do servidor).</summary>
-    public static IReadOnlyList<IReadOnlyList<ImagemDaFolha>> Dividir(IReadOnlyList<ImagemDaFolha> imagens, int porFolha) =>
-        imagens.Chunk(Math.Max(1, porFolha)).Select(p => (IReadOnlyList<ImagemDaFolha>)p).ToList();
+    /// <summary>A grade de um layout: a escolhida, ou, no automático, pela quantidade da série (até 4 = 2×2, até 9 = 3×3, mais = 4×5).</summary>
+    public static (int Colunas, int Linhas) Grade(int porFolha, int naSerie) => porFolha switch
+    {
+        1 => (1, 1),
+        2 => (1, 2),
+        4 => (2, 2),
+        6 => (2, 3),
+        9 => (3, 3),
+        20 => (4, 5),
+        _ => naSerie <= 1 ? (1, 1) : naSerie <= 4 ? (2, 2) : naSerie <= 9 ? (3, 3) : (4, 5),
+    };
+
+    /// <summary>As páginas: uma série por página; a série que não cabe continua na seguinte. A mesma conta do PDF do servidor.</summary>
+    public static IReadOnlyList<PaginaDaFolha> Montar(IReadOnlyList<SerieDaFolha> series, int porFolha) =>
+        series.Where(s => s.Imagens.Count > 0).SelectMany(s =>
+        {
+            var (c, l) = Grade(porFolha, s.Imagens.Count);
+            return s.Imagens.Chunk(c * l).Select(p => new PaginaDaFolha(s.Rotulo, c, l, p));
+        }).ToList();
+
+    /// <summary>O nome do layout na tela.</summary>
+    public static string NomeDoLayout(int porFolha) => porFolha == 0 ? "Automático" : porFolha.ToString(Formato.PtBr);
 }

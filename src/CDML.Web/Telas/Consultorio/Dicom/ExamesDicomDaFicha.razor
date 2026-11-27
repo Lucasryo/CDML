@@ -25,7 +25,7 @@
     }
     else if (_exames.Count == 0)
     {
-        <p class="t-12 suave" data-sem-exames-dicom>Nenhum exame de imagem. O zip que sai da máquina vira folhas A4 para imprimir e entregar.</p>
+        <p class="t-12 suave" data-sem-exames-dicom>Nenhum exame de imagem. O zip que sai da máquina vira um PDF para imprimir e entregar.</p>
     }
     else
     {
@@ -34,7 +34,7 @@
             {
                 <li class="ficha-lista__item" data-exame-dicom="@x.Id" @key="x.Id">
                     <div class="ficha-lista__linha dicom-exame">
-                        <Celula Sub="@($"{x.Modalidade}{(x.DataDoExame is { } d ? $" · {Formato.Data(d)}" : null)} · {x.Imagens} imagens, {x.ImagensPorFolha} por folha · {x.GuardadoPor}")">@x.Descricao</Celula>
+                        <Celula Sub="@($"{x.Modalidade}{(x.DataDoExame is { } d ? $" · {Formato.Data(d)}" : null)} · {Formato.Quantos(x.Imagens, "imagem", "imagens")} num PDF · {x.GuardadoPor}")">@x.Descricao</Celula>
                         <span class="cresce"></span>
                         @if (x.NoPortal) {<Selo Texto="No portal" Tipo="sucesso" />}
                         <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/dicom/exame/{x.Id}/folha")" data-acao="abrir-folha-dicom">Folha A4</Botao>
@@ -53,6 +53,12 @@
     [Parameter] public Guid? AtendimentoId { get; set; }
     [Parameter] public string Id { get; set; } = "fd";
 
+    /// <summary>
+    /// Os anexos que são o PDF de um exame daqui (AnexoDoPdfId), a cada leitura: quem hospeda os tira da lista geral de arquivos, para
+    /// o exame aparecer UMA vez (dono, 28/11/2026).
+    /// </summary>
+    [Parameter] public EventCallback<IReadOnlySet<Guid>> AoLer { get; set; }
+
     private IReadOnlyList<ExameDicomNaLista>? _exames;
     private bool _falhou, _importar;
     private Guid _lido;
@@ -67,7 +73,11 @@
     private async Task CarregarAsync()
     {
         (_falhou, _exames) = (false, null);
-        try { _exames = await Dicom.ExamesAsync(PacienteId); }
+        try
+        {
+            _exames = await Dicom.ExamesAsync(PacienteId);
+            if (AoLer.HasDelegate) await AoLer.InvokeAsync(_exames.Select(x => x.AnexoDoPdfId).ToHashSet());
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "DICOM: exames do paciente {Id} não lidos", PacienteId);

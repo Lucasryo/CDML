@@ -3,11 +3,10 @@
 @using CDML.Aplicacao.Consultorio
 @using CDML.Aplicacao.Consultorio.Dicom
 @inject IServicoDeExamesDicom Dicom
-@inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject IJSRuntime JS
 @inject ILogger<ImpressaoDoExameDicom> Log
-@* As imagens do exame DICOM em folhas A4 para imprimir ou salvar em PDF pela impressão do navegador (a folha de documento do
-   sistema, impressao-a4.css), e o PDF gerado no servidor (o mesmo que fica na ficha e vai ao portal). Uma folha por página. *@
+@* As imagens do exame DICOM num arquivo só (dono, 28/11/2026): as folhas A4 densas, uma página por série, para imprimir ou salvar
+   em PDF pela impressão do navegador, e o PDF do servidor no mesmo formato (o que fica na ficha e vai ao portal). *@
 
 <PageTitle>Imagens do exame · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Imagens do exame" Serve="As imagens escolhidas em folhas A4, para imprimir ou salvar em PDF e entregar ao paciente."
@@ -35,8 +34,8 @@ else
         <Botao Icone="baixar" Href="@($"consultorio/dicom/exame/{f.ExameId}.pdf")" data-acao="baixar-pdf">Baixar o PDF</Botao>
         <Botao Tipo="texto" Href="@Volta">Voltar à ficha</Botao>
     </div>
-    <FolhaDicom Paciente="@NomeDe(f)" Dados="f.DadosDoPaciente" Descricao="@f.Descricao" Modalidade="@f.Modalidade" DataDoExame="f.DataDoExame"
-                Hoje="Relogio.Hoje" PorFolha="f.ImagensPorFolha" Paginas="@Paginas(f)" />
+    <FolhaDicom Paciente="@NomeDe(f)" Nascimento="@ImportarExameDicom.NascimentoDe(f.DadosDoPaciente)" Descricao="@f.Descricao" Modalidade="@f.Modalidade"
+                DataDoExame="f.DataDoExame" Paginas="@Paginas(f)" />
 }
 
 @code {
@@ -64,8 +63,13 @@ else
     private static string NomeDe(FolhaDoExameDicom f) =>
         f.DadosDoPaciente.FirstOrDefault(c => c.Marcador is "nome" or "paciente")?.Valor ?? "Paciente";
 
-    private static IReadOnlyList<IReadOnlyList<FolhaDicom.ImagemDaFolha>> Paginas(FolhaDoExameDicom f) =>
-        f.Paginas.Select(p => (IReadOnlyList<FolhaDicom.ImagemDaFolha>)p.OrderBy(i => i.Ordem).Select(i => new FolhaDicom.ImagemDaFolha(i.Url, i.Legenda)).ToList()).ToList();
+    // PROVISÓRIO até o contrato novo da Clínica (páginas por série): cada página do servidor vira uma página da folha.
+    private static IReadOnlyList<FolhaDicom.PaginaDaFolha> Paginas(FolhaDoExameDicom f) =>
+        f.Paginas.Select(p =>
+        {
+            var (c, l) = FolhaDicom.Grade(f.ImagensPorFolha, p.Count);
+            return new FolhaDicom.PaginaDaFolha("Imagens", c, l, p.OrderBy(i => i.Ordem).Select(i => new FolhaDicom.ImagemDaFolha(i.Url, i.Legenda)).ToList());
+        }).ToList();
 
     private async Task ImprimirAsync()
     {
