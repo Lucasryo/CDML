@@ -203,9 +203,9 @@
                     <span class="t-12 suave">Não pela entrada da equipe.</span>
                 </div>
             </div>
-            <dl class="dados" data-acesso-gerado>
-                <dt>Usuário</dt><dd class="num forte" data-usuario>@g.Usuario</dd>
-                <dt>Senha provisória</dt><dd class="num forte" data-senha>@g.Senha</dd>
+            <dl class="dados acesso-ao-portal__dados" data-acesso-gerado>
+                <dt>Usuário</dt><dd class="num forte acesso-credencial" data-usuario>@g.Usuario</dd>
+                <dt>Senha provisória</dt><dd class="num forte acesso-credencial" data-senha>@g.Senha</dd>
             </dl>
             <Aviso Tipo="@(g.Entrega == EntregaDaSenha.EmailEnviado ? "sucesso" : "atencao")" data-entrega="@g.Entrega">@g.FraseDaEntrega</Aviso>
             <p class="t-12 suave">A senha aparece só agora. No primeiro acesso, o paciente cria uma senha nova. Gerar outra senha invalida esta.</p>

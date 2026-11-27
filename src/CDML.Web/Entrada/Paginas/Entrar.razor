@@ -28,7 +28,9 @@
     {
         @* v86: o login da equipe é e-mail; sem "@", é o login do portal digitado aqui. Não consulta conta nenhuma: não revela nada. *@
         var portal = CDML.Web.Portal.EnderecoDoPortal.Entrada(EnderecoPublico, Nav.BaseUri);
-        <AvisoDaEntrada Tom="atencao"><span data-login-de-paciente>Login de paciente? O portal do paciente é em <a href="@portal" data-enhance-nav="false" data-acao="ir-ao-portal">@CDML.Web.Portal.EnderecoDoPortal.ParaLer(portal)</a>.</span></AvisoDaEntrada>
+        <AvisoDaEntrada Tom="atencao"><span data-login-de-paciente>Login de paciente? O portal do paciente é em <strong class="aviso__endereco">@CDML.Web.Portal.EnderecoDoPortal.ParaLer(portal)</strong>.</span>
+            @* Um botão de toque (48 no celular), não o link pequeno dentro da frase. *@
+            <a class="botao botao--secundario botao--toque botao--largo aviso__acao-larga" href="@portal" data-enhance-nav="false" data-acao="ir-ao-portal">Ir ao portal do paciente</a></AvisoDaEntrada>
     }
     <InstalarApp />
 
