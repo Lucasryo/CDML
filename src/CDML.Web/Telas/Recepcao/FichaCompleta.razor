@@ -172,6 +172,7 @@ else
     private FichaDoPaciente? _ficha;
     private HistoricoDoPaciente? _historico;
     private IReadOnlyList<AnexoNaTela> _anexos = [];
+    private IReadOnlySet<Guid> _pdfsDosExames = new HashSet<Guid>();
     private FinanceiroDoPaciente? _financeiro;
     private bool _financeiroFalhou, _carregando = true, _falhou, _pessoa;
     private DateTimeOffset? _falhouEm;
@@ -496,7 +497,7 @@ else
         @* Rodada v84: os exames de imagem (zip DICOM → folhas A4 e PDF), para quem lê o prontuário ou anexa. *@
         @if (Prontuario || Usuario.Pode(PermissoesDoConsultorio.Anexar))
         {
-            <CDML.Web.Telas.Consultorio.Dicom.ExamesDicomDaFicha PacienteId="f.PacienteId" Paciente="@f.Dados.Nome" Id="fa" />
+            <CDML.Web.Telas.Consultorio.Dicom.ExamesDicomDaFicha PacienteId="f.PacienteId" Paciente="@f.Dados.Nome" Id="fa" AoLer="v => _pdfsDosExames = v" />
         }
         @if (Usuario.Pode(PermissoesDoConsultorio.Anexar))
         {
@@ -509,14 +510,16 @@ else
                 @if (_rAnexo?.Erro("Arquivo") is { } erro) {<p class="erro-msg" role="alert" data-erro-campo><Icone Nome="erro" /><span>@erro</span></p>}
             </div>
         }
-        if (_anexos.Count == 0)
+        // O PDF de um exame de imagem já aparece em "Exames de imagem", acima: aqui não repete (um item por exame).
+        var anexos = _anexos.Where(x => !_pdfsDosExames.Contains(x.Id)).ToList();
+        if (anexos.Count == 0)
         {
             <EstadoVazio Titulo="Nenhum arquivo" Texto="Exames, laudos e fotos que o paciente traz ficam aqui, com quem enviou e quando." />
             return;
         }
 
         <ul class="ficha-arquivos" aria-label="Arquivos do paciente">
-            @foreach (var x in _anexos)
+            @foreach (var x in anexos)
             {
                 <li>
                     <button type="button" class="ficha-arquivo" @onclick="() => VerAsync(x)" data-arquivo="@x.Id">

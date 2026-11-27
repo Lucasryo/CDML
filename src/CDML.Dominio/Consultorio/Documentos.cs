@@ -339,7 +339,10 @@ public sealed class AnexoDoPaciente
     public DateTimeOffset EnviadoEm { get; private set; }
 
     /// <summary>Confere o que se pode conferir antes de guardar o arquivo (tipo e tamanho).</summary>
-    public static void ConferirAntes(TipoDeAnexo tipo, DateOnly? dataDoDocumento, DateOnly hoje, long? tamanho)
+    /// <summary>O PDF que o próprio sistema gera (as imagens do exame DICOM, 28/11/2026): pode passar dos 20 MB de um envio.</summary>
+    public const long TamanhoMaximoGerado = 100L * 1024 * 1024;
+
+    public static void ConferirAntes(TipoDeAnexo tipo, DateOnly? dataDoDocumento, DateOnly hoje, long? tamanho, long? tamanhoMaximo = null)
     {
         if (!Enum.IsDefined(tipo))
         {
@@ -356,18 +359,21 @@ public sealed class AnexoDoPaciente
             throw new RegraVioladaException("O arquivo está vazio.", "arquivo");
         }
 
-        if (tamanho > TamanhoMaximo)
+        if (tamanho > (tamanhoMaximo ?? TamanhoMaximo))
         {
-            throw new RegraVioladaException("O arquivo passa de 20 MB: envie uma versão menor (PDF ou foto com menos resolução).", "arquivo");
+            throw new RegraVioladaException(tamanhoMaximo is null
+                ? "O arquivo passa de 20 MB: envie uma versão menor (PDF ou foto com menos resolução)."
+                : "O PDF passa do limite: marque menos imagens.", "arquivo");
         }
     }
 
     public static AnexoDoPaciente Registrar(Guid pacienteId, Guid? atendimentoId, TipoDeAnexo tipo, string? descricao, DateOnly? dataDoDocumento,
-        string chave, string nomeOriginal, string tipoDeConteudo, long tamanho, string sha256, DateOnly hoje, Autor autor, DateTimeOffset agora)
+        string chave, string nomeOriginal, string tipoDeConteudo, long tamanho, string sha256, DateOnly hoje, Autor autor, DateTimeOffset agora,
+        long? tamanhoMaximo = null)
     {
         ArgumentNullException.ThrowIfNull(autor);
-        ConferirAntes(tipo, dataDoDocumento, hoje, tamanho);
-        if (tamanho > TamanhoMaximo)
+        ConferirAntes(tipo, dataDoDocumento, hoje, tamanho, tamanhoMaximo);
+        if (tamanho > (tamanhoMaximo ?? TamanhoMaximo))
         {
             throw new RegraVioladaException("O arquivo passa de 20 MB: envie uma versão menor.", "arquivo");
         }

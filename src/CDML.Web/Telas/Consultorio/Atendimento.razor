@@ -383,11 +383,11 @@ else
             <section class="cartao pilha g-16" aria-labelledby="at-anexos" data-anexos>
                 <h2 id="at-anexos" class="cartao__titulo">Arquivos deste atendimento</h2>
                 @* Rodada v84: o exame de imagem (zip DICOM) importado daqui fica ligado a este atendimento. *@
-                <CDML.Web.Telas.Consultorio.Dicom.ExamesDicomDaFicha PacienteId="a.PacienteId" Paciente="@a.Paciente" AtendimentoId="a.Id" Id="at" />
-                @if (a.Anexos.Count > 0)
+                <CDML.Web.Telas.Consultorio.Dicom.ExamesDicomDaFicha PacienteId="a.PacienteId" Paciente="@a.Paciente" AtendimentoId="a.Id" Id="at" AoLer="v => _pdfsDosExames = v" />
+                @if (a.Anexos.Where(x => !_pdfsDosExames.Contains(x.Id)).ToList() is { Count: > 0 } anexos)
                 {
                     <ul class="lista-simples">
-                        @foreach (var x in a.Anexos)
+                        @foreach (var x in anexos)
                         {
                             <li><Celula Sub="@($"{RotulosDoConsultorio.Rotulo(x.Tipo)} · {x.NomeOriginal}")">@x.Descricao</Celula><Botao Tipo="texto" Compacto="true" OnClick="() => VerAsync(x)">Ver</Botao></li>
                         }
@@ -526,6 +526,7 @@ else
     /// <summary>Há mudança na evolução ainda não gravada (entre a tecla e a gravação da pausa).</summary>
     private bool _pendente;
     private string? _itens, _orientacoes, _novoModelo, _dias = "1", _cidAtestado, _exame, _indicacao, _adendo, _tipoAnexo = nameof(TipoDeAnexo.ResultadoDeExame);
+    private IReadOnlySet<Guid> _pdfsDosExames = new HashSet<Guid>();
     private FormularioDoResumo? _resumo;
     private ResultadoDaAcao? _rEvolucao, _rReceita, _rModelo, _rAtestado, _rExame, _rAnexo, _rAdendo, _rResumo;
     private VisorDeArquivo.ArquivoAberto? _visto;

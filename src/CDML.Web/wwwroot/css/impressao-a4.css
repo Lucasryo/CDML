@@ -208,6 +208,9 @@
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
   /* A folha ocupa a área útil da página: as margens são as do @page. */
+  /* A4 de verdade, a 100% (Chefe, 28/11/2026): no papel a largura útil (170 mm, ~643 px) fica abaixo de 1024, e o zoom da folha no
+     tablet e no celular (celular.css: .declaracao e .demonstrativo) valia também na impressão, encolhendo todo documento a 90%. */
+  :is(.declaracao, .recibo-ir, .demonstrativo) { zoom: 1; }
   :is(.declaracao, .recibo-ir) { width: auto; max-width: none; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none;
     background: none; color: var(--cor-texto); }
   :is(.declaracao, .recibo-ir) + :is(.declaracao, .recibo-ir) { margin-top: 0; break-before: page; }
@@ -268,21 +271,35 @@
   .folha-viva-cab { display: none !important; }
 }
 
-/* ── As imagens do exame DICOM (rodada v84) ─────────────────────────────────────────────────────────────────────────────
-   A folha de documento do sistema com a grade de 1, 2, 4, 6 ou 9 imagens. A grade tem altura fixa (150 mm): a folha sempre cabe numa
-   página A4 (255 mm úteis, menos o timbre, o cabeçalho do paciente e a linha do exame). A imagem cabe inteira na célula, sem cortar. */
-.folha-dicom__exame { margin: 0; }
-.folha-dicom__grade { display: grid; gap: var(--esp-8); height: 150mm; }
-.folha-dicom__grade--1 { grid-template: 1fr / 1fr; }
-.folha-dicom__grade--2 { grid-template: repeat(2, minmax(0, 1fr)) / 1fr; }
-.folha-dicom__grade--4 { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
-.folha-dicom__grade--6 { grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
-.folha-dicom__grade--9 { grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
-.folha-dicom__imagem { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--esp-4); min-width: 0; min-height: 0; margin: 0; }
-.folha-dicom__imagem img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-.folha-dicom__imagem figcaption { font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); text-align: center;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ── As imagens do exame DICOM (dono, 28/11/2026: o filme do centro de diagnóstico) ──────────────────────────────────────────
+   Uma página por série, a grade densa (folha-dicom__grade--CxL) sobre fundo preto, as imagens na folha toda e o rótulo pequeno no
+   canto de cada uma. Margens mínimas: a página nomeada "dicom" (o pé "Página X de Y" das outras folhas continua). O cabeçalho é uma
+   linha: logo, paciente, exame, data, número, e à direita a série e a folha. A folha tem a altura exata da A4: a grade ocupa o resto. */
+@page dicom { size: A4; margin: 8mm 8mm 12mm; }
+.folha-dicom { page: dicom; height: var(--folha-a4-altura); min-height: 0; padding: 8mm 8mm 12mm; gap: var(--esp-8); }
+.folha-dicom__cab { flex: none; display: flex; align-items: center; gap: var(--esp-16); padding-bottom: var(--esp-8);
+  border-bottom: var(--traco-1) solid var(--cor-borda); }
+.folha-dicom .folha-dicom__logo { flex: none; height: var(--controle-32); }
+.folha-dicom__dados { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 var(--esp-16); margin: 0; font-size: var(--texto-12); line-height: var(--linha-16); }
+.folha-dicom__dado { display: flex; gap: var(--esp-4); min-width: 0; }
+.folha-dicom__dado--largo { flex-basis: 100%; }
+.folha-dicom__dado dt { flex: none; color: var(--cor-texto-suave); }
+.folha-dicom__dado dd { margin: 0; min-width: 0; font-weight: var(--peso-forte); overflow-wrap: anywhere; }
+.folha-dicom__serie { flex: none; display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-size: var(--texto-12); line-height: var(--linha-16); }
+.folha-dicom__serie .num { color: var(--cor-texto-suave); }
+.folha-dicom__grade { flex: 1; min-height: 0; display: grid; gap: var(--traco-2); padding: var(--traco-2); background: var(--cor-imagem-medica);
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+.folha-dicom__grade--1x1 { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.folha-dicom__grade--1x2 { grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr); }
+.folha-dicom__grade--2x3 { grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+.folha-dicom__grade--3x3 { grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
+.folha-dicom__grade--4x5 { grid-template: repeat(5, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); }
+.folha-dicom__imagem { position: relative; min-width: 0; min-height: 0; margin: 0; background: var(--cor-imagem-medica); }
+.folha-dicom__imagem img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.folha-dicom__imagem figcaption { position: absolute; top: var(--esp-4); left: var(--esp-4); padding: 0 var(--esp-4); font-size: var(--texto-12);
+  line-height: var(--linha-16); color: var(--cor-imagem-medica-texto); background: var(--cor-imagem-medica-rotulo); border-radius: var(--raio-4);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media print {
-  .folha-dicom { break-inside: avoid; }
-  .folha-dicom__imagem img { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .folha-dicom { height: calc(var(--folha-a4-altura) - 20mm); padding: 0; break-inside: avoid; }
+  .folha-dicom__grade, .folha-dicom__imagem, .folha-dicom__imagem figcaption { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }

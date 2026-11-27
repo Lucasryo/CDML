@@ -8,9 +8,9 @@ using CDML.Dominio.Consultorio;
 namespace CDML.Integracoes.Dicom;
 
 /// <summary>
-/// O PDF da folha do exame DICOM, gerado no servidor e sem biblioteca (v84): A4 em pé, timbre da clínica, os dados do paciente (o
-/// cabeçalho dos documentos; o que falta na ficha não sai), a linha do exame, a grade de 1, 2, 4, 6 ou 9 imagens com a legenda e o pé
-/// com a clínica e "Página X de Y". Fontes padrão do PDF (Helvetica, WinAnsi: o português sai com acento, sem embutir fonte); as
+/// O PDF do exame DICOM, gerado no servidor e sem biblioteca: UM arquivo por exame, no formato do centro de diagnóstico (dono,
+/// 28/11/2026): uma página por série (a longa continua), grade densa (até 4×5), as imagens na folha toda sobre o preto, o rótulo curto
+/// no canto de cada uma, o cabeçalho compacto (logo, paciente, exame, data e número) e "Página X de Y" no pé. Fontes padrão do PDF (Helvetica, WinAnsi: o português sai com acento, sem embutir fonte); as
 /// imagens são os PNG do sistema embutidos direto (Flate com Predictor 15).
 /// </summary>
 public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
@@ -30,8 +30,14 @@ public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
 
     private const double Largura = 595.28;
     private const double Altura = 841.89;
-    private const double Margem = 40;
-    private const double Rodape = 56;
+    private const double Borda = 18;
+    private const double Cabeca = 50;
+    private const double Pe = 22;
+    private const double Vao = 2;
+
+    /// <summary>A resolução das imagens no PDF: o bastante para imprimir a célula (200 dpi), sem o PDF pesar à toa.</summary>
+    private const double Dpi = 200;
+
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -40,132 +46,89 @@ public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
         ArgumentNullException.ThrowIfNull(folha);
         var pdf = new EscritorDePdf();
         (string Nome, int Largura, int Altura)? logo = _logo is { } lg ? pdf.ImagemFixa(lg.Largura, lg.Altura, false, lg.Zlib) : null;
-        var paginas = folha.Paginas.Count == 0 ? [Array.Empty<ImagemParaPdf>()] : folha.Paginas;
-        var (colunas, linhas) = RegrasDoExameDicom.Grade(folha.ImagensPorFolha);
+        var paginas = folha.Paginas.Count == 0 ? [new PaginaDoExame<ImagemParaPdf>(string.Empty, 1, 1, [])] : folha.Paginas;
+        var paciente = folha.DadosDoPaciente.FirstOrDefault(c => !c.Falta && c.Marcador == MarcadoresDoDocumento.Nome)?.Valor ?? string.Empty;
+        string? Dado(string marcador) => folha.DadosDoPaciente.FirstOrDefault(c => !c.Falta && MarcadoresDoDocumento.Chave(c.Marcador) == MarcadoresDoDocumento.Chave(marcador))?.Valor;
+        var sobrePaciente = string.Join(" · ", new[] { Dado(MarcadoresDoDocumento.Nascimento) is { } n ? $"nasc. {n}" : null, Dado(MarcadoresDoDocumento.Idade), Dado(MarcadoresDoDocumento.Sexo) }
+            .Where(s => !string.IsNullOrWhiteSpace(s)));
+        var exame = string.Join(" · ", new[]
+        {
+            folha.Descricao, string.IsNullOrWhiteSpace(folha.Modalidade) ? null : folha.Modalidade,
+            folha.DataDoExame is { } d ? $"Data {d.ToString("dd/MM/yyyy", Inv)}" : null,
+            string.IsNullOrWhiteSpace(folha.NumeroDoExame) ? null : $"Nº {folha.NumeroDoExame}",
+        }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
         for (var p = 0; p < paginas.Count; p++)
         {
+            var pagina = paginas[p];
             var c = new Conteudo();
-            var y = Altura - Margem;
+            var topo = Altura - Borda;
 
-            // Timbre, como a folha da tela (TimbreDaFolha): o logo (ou o nome da clínica) à esquerda; "Imagens do exame" e
-            // "Folha n de N · data" à direita; a linha de contato embaixo e o fio.
-            const double AlturaDoLogo = 30;
-            var direita = Largura - Margem;
-            var titulo = "Imagens do exame";
-            c.Texto(direita - LarguraDoTexto(titulo, 13, true), y - 13, 13, true, titulo);
-            var folhaN = $"Folha {p + 1} de {paginas.Count} · {folha.GeradoEm.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy", Inv)}";
-            c.Texto(direita - LarguraDoTexto(folhaN, 8.5, false), y - 26, 8.5, false, folhaN);
-            var larguraDoTitulo = Math.Max(LarguraDoTexto(titulo, 13, true), LarguraDoTexto(folhaN, 8.5, false));
+            // Cabeçalho compacto (modelo do centro de diagnóstico): o logo, o paciente e o exame; a série da página à direita.
+            var xTexto = Borda;
             if (logo is { } l)
             {
-                var w = Math.Min(AlturaDoLogo * l.Largura / l.Altura, Largura - 2 * Margem - larguraDoTitulo - 24);
-                c.Imagem(l.Nome, Margem, y - AlturaDoLogo, w, w * l.Altura / l.Largura);
-                y -= AlturaDoLogo + 4;
+                const double AlturaDoLogo = 22;
+                var w = AlturaDoLogo * l.Largura / l.Altura;
+                c.Imagem(l.Nome, Borda, topo - AlturaDoLogo - 2, w, AlturaDoLogo);
+                xTexto = Borda + w + 14;
             }
             else
             {
-                c.Texto(Margem, y - 14, 14, true, Cortar(folha.Clinica, 14, true, Largura - 2 * Margem - larguraDoTitulo - 24));
-                y -= 30;
+                c.Texto(Borda, topo - 14, 11, true, Cortar(folha.Clinica, 11, true, 150));
+                xTexto = Borda + Math.Min(150, LarguraDoTexto(folha.Clinica, 11, true)) + 14;
             }
 
+            var serie = string.IsNullOrWhiteSpace(pagina.Serie) ? "Imagens do exame" : pagina.Serie;
+            var larguraDaSerie = Math.Min(180, LarguraDoTexto(serie, 8.5, true));
+            var direita = Largura - Borda;
+            var espaco = direita - larguraDaSerie - 12 - xTexto;
+            c.Texto(xTexto, topo - 11, 10, true, Cortar(paciente, 10, true, espaco));
+            if (sobrePaciente.Length > 0)
+            {
+                c.Texto(xTexto + Math.Min(espaco, LarguraDoTexto(paciente, 10, true) + 8), topo - 11, 8, false,
+                    Cortar(sobrePaciente, 8, false, Math.Max(0, espaco - LarguraDoTexto(paciente, 10, true) - 8)));
+            }
+
+            c.Texto(xTexto, topo - 24, 8.5, false, Cortar(exame, 8.5, false, espaco));
+            c.Texto(direita - larguraDaSerie, topo - 11, 8.5, true, Cortar(serie, 8.5, true, 180));
             if (folha.LinhaDaClinica is { } linha)
             {
-                c.Texto(Margem, y - 10, 8.5, false, Cortar(linha, 8.5, false, Largura - 2 * Margem));
-                y -= 13;
+                c.Texto(xTexto, topo - 36, 7, false, Cortar(linha, 7, false, espaco));
             }
 
-            y -= 6;
-            c.Fio(Margem, y, Largura - Margem, y, 0.6);
-            y -= 16;
-
-            // O paciente (só o que a ficha tem): o nome na linha toda; o resto em duas colunas. O valor que não cabe na meia coluna
-            // ganha a linha toda e quebra em mais linhas (nunca "…": é o documento do paciente).
-            var campos = folha.DadosDoPaciente.Where(x => !x.Falta && !string.IsNullOrWhiteSpace(x.Valor)).ToList();
-            var cheia = Largura - 2 * Margem;
-            var meia = cheia / 2;
-            var coluna = 0;
-            for (var i = 0; i < campos.Count; i++)
+            // A grade: a folha toda, fundo preto entre as imagens; o rótulo curto no canto de cada uma.
+            var gradeTopo = Altura - Borda - Cabeca;
+            var gradeBaixo = Borda + Pe;
+            var gradeL = Largura - (2 * Borda);
+            var gradeA = gradeTopo - gradeBaixo;
+            c.Retangulo(Borda, gradeBaixo, gradeL, gradeA, 0);
+            var celulaL = (gradeL - ((pagina.Colunas + 1) * Vao)) / pagina.Colunas;
+            var celulaA = (gradeA - ((pagina.Linhas + 1) * Vao)) / pagina.Linhas;
+            var ladoEmPixels = (int)Math.Ceiling(Math.Max(celulaL, celulaA) * Dpi / 72);
+            for (var k = 0; k < pagina.Imagens.Count; k++)
             {
-                var rotulo = campos[i].Rotulo + ":";
-                var wr = LarguraDoTexto(rotulo, 8.5, true) + 4;
-                var valor = campos[i].Valor!.Trim();
-                var linhaToda = i == 0 || LarguraDoTexto(valor, 9, false) > meia - 8 - wr;
-                if (linhaToda && coluna == 1)
-                {
-                    y -= 13; // fecha a linha de duas colunas pela metade
-                    coluna = 0;
-                }
-
-                var x = Margem + (coluna * meia);
-                c.Texto(x, y, 8.5, true, rotulo);
-                var partes = Quebrar(valor, 9, (linhaToda ? cheia : meia - 8) - wr);
-                for (var k = 0; k < partes.Count; k++)
-                {
-                    c.Texto(x + wr, y - (k * 12), 9, false, partes[k]);
-                }
-
-                if (linhaToda)
-                {
-                    y -= 13 + ((partes.Count - 1) * 12);
-                }
-                else if (coluna == 1 || i == campos.Count - 1)
-                {
-                    y -= 13;
-                    coluna = 0;
-                }
-                else
-                {
-                    coluna = 1;
-                }
-            }
-
-            // O exame.
-            y -= 4;
-            var exame = string.Join(" · ", new[]
-            {
-                folha.Descricao, string.IsNullOrWhiteSpace(folha.Modalidade) ? null : folha.Modalidade,
-                folha.DataDoExame?.ToString("dd/MM/yyyy", Inv),
-            }.Where(s => !string.IsNullOrWhiteSpace(s)));
-            c.Texto(Margem, y, 11, true, Cortar(exame, 11, true, Largura - 2 * Margem));
-            y -= 10;
-            c.Fio(Margem, y, Largura - Margem, y, 0.4);
-            y -= 10;
-
-            // A grade das imagens.
-            var topo = y;
-            var baixo = Margem + Rodape;
-            var celulaL = (Largura - 2 * Margem) / colunas;
-            var celulaA = (topo - baixo) / linhas;
-            var imagens = paginas[p];
-            for (var k = 0; k < imagens.Count; k++)
-            {
-                var (larg, alt, cinza, zlib) = PngSimples.Ler(imagens[k].Png);
+                var (larg, alt, cinza, zlib) = PngSimples.Ler(PngSimples.Reduzir(pagina.Imagens[k].Png, ladoEmPixels));
                 var nome = pdf.Imagem(larg, alt, cinza, zlib);
-                var cx = Margem + (k % colunas) * celulaL;
-                var cyTopo = topo - (k / colunas) * celulaA;
-                var areaL = celulaL - 8;
-                var areaA = celulaA - 20;
-                var escala = Math.Min(areaL / larg, areaA / alt);
+                var cx = Borda + Vao + ((k % pagina.Colunas) * (celulaL + Vao));
+                var cyTopo = gradeTopo - Vao - ((k / pagina.Colunas) * (celulaA + Vao));
+                var escala = Math.Min(celulaL / larg, celulaA / alt);
                 var w = larg * escala;
                 var h = alt * escala;
-                var ix = cx + (celulaL - w) / 2;
-                var iy = cyTopo - 4 - h;
+                var ix = cx + ((celulaL - w) / 2);
+                var iy = cyTopo - celulaA + ((celulaA - h) / 2);
                 c.Imagem(nome, ix, iy, w, h);
-                var legenda = Cortar(imagens[k].Legenda, 8, false, celulaL - 8);
-                c.Texto(cx + (celulaL - LarguraDoTexto(legenda, 8, false)) / 2, iy - 11, 8, false, legenda);
+                var tamanho = pagina.Colunas >= 4 ? 6 : 7.5;
+                c.Texto(ix + 3, iy + h - tamanho - 2, tamanho, false, Cortar(pagina.Imagens[k].Legenda, tamanho, false, w - 6), branco: true);
             }
 
             // O pé: a clínica e "Página X de Y".
-            c.Fio(Margem, Margem + 26, Largura - Margem, Margem + 26, 0.4);
-            var pagina = $"Página {p + 1} de {paginas.Count}";
-            var wp = LarguraDoTexto(pagina, 8, false);
-            c.Texto(Largura - Margem - wp, Margem + 12, 8, false, pagina);
-            if (folha.Rodape is { } rodape)
-            {
-                c.Texto(Margem, Margem + 12, 7.5, false, Cortar(rodape, 7.5, false, Largura - 2 * Margem - wp - 16));
-            }
-
-            c.Texto(Margem, Margem, 7, false, $"Gerado em {folha.GeradoEm.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy 'às' HH:mm", Br)}");
+            var paginaN = $"Página {p + 1} de {paginas.Count}";
+            var wp = LarguraDoTexto(paginaN, 7.5, false);
+            c.Texto(direita - wp, Borda + 6, 7.5, false, paginaN);
+            var pe = string.Join(" · ", new[] { folha.Rodape, $"Gerado em {folha.GeradoEm.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy 'às' HH:mm", Br)}" }
+                .Where(s => !string.IsNullOrWhiteSpace(s)));
+            c.Texto(Borda, Borda + 6, 7, false, Cortar(pe, 7, false, gradeL - wp - 16));
             pdf.Pagina(c.Bytes());
         }
 
@@ -230,9 +193,9 @@ public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
     {
         private readonly ArrayBufferWriter<byte> _s = new();
 
-        public void Texto(double x, double y, double tamanho, bool negrito, string texto)
+        public void Texto(double x, double y, double tamanho, bool negrito, string texto, bool branco = false)
         {
-            Escrever($"BT /{(negrito ? "F2" : "F1")} {N(tamanho)} Tf 0.12 0.14 0.16 rg {N(x)} {N(y)} Td (");
+            Escrever($"BT /{(negrito ? "F2" : "F1")} {N(tamanho)} Tf {(branco ? "1 1 1" : "0.12 0.14 0.16")} rg {N(x)} {N(y)} Td (");
             var bytes = WinAnsi(texto);
             foreach (var b in bytes)
             {
@@ -245,6 +208,8 @@ public sealed class PdfDoExameDicom : IGeradorDePdfDoExameDicom
 
         public void Fio(double x1, double y1, double x2, double y2, double espessura) =>
             Escrever($"0.78 0.8 0.82 RG {N(espessura)} w {N(x1)} {N(y1)} m {N(x2)} {N(y2)} l S\n");
+
+        public void Retangulo(double x, double y, double w, double h, double cinza) => Escrever($"{N(cinza)} g {N(x)} {N(y)} {N(w)} {N(h)} re f\n");
 
         public void Imagem(string nome, double x, double y, double w, double h) => Escrever($"q {N(w)} 0 0 {N(h)} {N(x)} {N(y)} cm /{nome} Do Q\n");
 

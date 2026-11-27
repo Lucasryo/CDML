@@ -74,6 +74,8 @@
   --indicador-ativo: var(--esp-4);
   /* A folha A4 na tela (prévia do documento em tamanho real, telas-grandes.md) */
   --folha-a4-largura: 210mm; --folha-a4-altura: 297mm; --folha-a4-margem: 20mm;
+  /* A imagem médica (DICOM) é vista sobre preto, nos dois temas, como no filme: não é cor de ação nem de interface. */
+  --cor-imagem-medica: #000; --cor-imagem-medica-texto: #fff; --cor-imagem-medica-rotulo: rgb(0 0 0 / 0.6);
   --zoom-folha-tablet: 0.9; --zoom-folha-celular-largo: 0.7; --zoom-folha-celular: 0.4; /* a folha A4 inteira na tela menor (responsivo.md): 794 px × zoom cabe em 1024, 768, 600 e 360 */
   --indicador-ponto: var(--esp-8);
   --icone-traco: 1.5px;   /* ícone de linha em 16 px */

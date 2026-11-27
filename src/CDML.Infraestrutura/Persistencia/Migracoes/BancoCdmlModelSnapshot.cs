@@ -1629,6 +1629,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("NumeroDoExame")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<bool>("PacienteDiferenteConfirmado")
                         .HasColumnType("boolean");
 
@@ -1791,6 +1795,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<int>("Ordem")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Serie")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.HasKey("Id");
 
