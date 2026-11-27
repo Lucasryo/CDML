@@ -145,6 +145,16 @@ Fora do contêiner do projeto, instale antes o Chromium do Playwright:
 
 Sem `CDML_ROBOS`, todos aparecem como **pulados** no `dotnet test` de sempre. Nada muda para quem só roda os testes.
 
+**Num dia e numa hora difíceis (lição 1 do CI, 27/11/2026):** `CDML_RELOGIO=sexta-17h`, `domingo-10h` ou `util-23h` (ou uma data
+`aaaa-MM-ddTHH:mm`, hora de Brasília) fixa o relógio da clínica da prévia (`Previa__Agora`) no próximo dia daquele tipo, e o
+`Ajuda.Hoje`/`Ajuda.Agora` do robô andam juntos. O CI roda o lote `robos-no-relogio` (agenda, recepção, pacotes, portal e dia da
+clínica) nos três momentos, na main e na rodada manual "completo", fora do PR. O robô nunca lê o relógio da máquina
+(`DateTime.Today`, `DateTimeOffset.UtcNow`): usa `Ajuda.Hoje` e `Ajuda.Agora`. O relógio do navegador continua o de verdade
+(só o pé de impressão usa a hora do navegador).
+
+**Espera fixa (lição 2):** `tools/conferir-esperas-fixas.py` (no CI, com as outras conferências) reprova `WaitForTimeoutAsync`
+novo sem `// espera-fixa-justificada: <por quê>`. As antigas estão contadas em `tools/esperas-fixas.json`, que só desce.
+
 **Para manter:** tela nova não pede nada, porque já entra no "todas as telas" e no explorador. Um fluxo novo de dinheiro
 ganha um passo no roteiro, com clique duplo. Os roteiros escolhem o paciente, a guia e a conta pela **situação** (o primeiro
 particular a chegar, a primeira guia pronta), nunca pelo nome: a prévia guarda o que cada robô faz.

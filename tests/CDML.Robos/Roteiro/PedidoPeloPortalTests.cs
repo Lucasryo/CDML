@@ -120,7 +120,7 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
             await Expect(p.Locator("[data-meus-pedidos]")).ToBeVisibleAsync();
             if (await p.Locator("[data-pedido][data-estado=Expirado]").CountAsync() == 0) falhas.Add("O pedido expirado da semente não aparece como Expirou");
             var prof = await p.Locator("#pc-prof option").First.GetAttributeAsync("value");
-            var dia = DateTime.Today.AddDays(2);
+            var dia = Ajuda.Hoje.AddDays(2);
             for (var i = 0; i < 10; i++, dia = dia.AddDays(1))
             {
                 if (dia.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) continue;
