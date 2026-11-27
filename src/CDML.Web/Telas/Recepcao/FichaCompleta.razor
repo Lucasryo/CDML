@@ -542,7 +542,14 @@ else
             return;
         }
 
-        var fin = _financeiro!;
+        // Aberta antes de as contas chegarem (CI lento, v86: NullReference aqui): mostra o carregando, nunca quebra a ficha.
+        if (_financeiro is not { } fin)
+        {
+            <p class="so-leitor" role="status">Carregando o financeiro do paciente…</p>
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            return;
+        }
+
         <FaixaDeIndicadores Colunas="3" Rotulo="O financeiro do paciente">
             <Indicador Rotulo="Em aberto" Indice="0" Apoio="particular" data-numero="em-aberto"><span class="@(fin.EmAberto > 0 ? "cor-erro" : null)"><Valor Quantia="fin.EmAberto" /></span></Indicador>
             @* D071: o valor pelo componente Valor, que o D066 já escala no celular (R$ 1.000,00 não corta nem encosta na borda). *@
