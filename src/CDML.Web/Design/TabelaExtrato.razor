@@ -65,11 +65,11 @@
                    Titulo="@(Selecionado is not null && TituloDoDetalhe is not null ? TituloDoDetalhe(Selecionado) : RotuloDoDetalhe)"
                    Miniatura="@(Selecionado is not null && MiniaturaDoDetalhe is not null ? MiniaturaDoDetalhe(Selecionado) : null)"
                    Apoio="@(Selecionado is not null && ApoioDoDetalhe is not null ? ApoioDoDetalhe(Selecionado) : null)"
-                   Rodape="@(Selecionado is not null && RodapeDoDetalhe is not null ? RodapeDoDetalhe(Selecionado) : null)"
+                   Rodape="@(Selecionado is not null && RodapeDoDetalhe is not null && NoLugar is null ? RodapeDoDetalhe(Selecionado) : null)"
                    Atributos="@(new Dictionary<string, object> { ["aria-label"] = RotuloDoDetalhe, ["data-detalhe-grande"] = "" })">
             @if (Selecionado is not null)
             {
-                <div class="detalhe-grande" data-detalhe="@Chave(Selecionado)" @key="Chave(Selecionado)">@Detalhe(Selecionado)</div>
+                <div class="detalhe-grande" data-detalhe="@Chave(Selecionado)" @key="Chave(Selecionado)">@(NoLugar ?? Detalhe(Selecionado))</div>
             }
         </Flutuante>
     }
@@ -149,6 +149,13 @@
     [Parameter] public bool DetalheGrande { get; set; }
     /// <summary>No detalhe grande: as ações da linha, no rodapé (uma principal; as outras de contorno ou texto).</summary>
     [Parameter] public RenderFragment<TItem>? RodapeDoDetalhe { get; set; }
+
+    /// <summary>
+    /// Nunca pop-out sobre pop-out (regra do dono): a ação do detalhe grande que pediria outro pop-out abre NO LUGAR. Com isto
+    /// preenchido (em geral uma VistaNoLugar, com "Voltar" e as ações dela no pé), o detalhe mostra só isto, sem o rodapé do
+    /// detalhe; nulo, o detalhe de sempre.
+    /// </summary>
+    [Parameter] public RenderFragment? NoLugar { get; set; }
     /// <summary>No detalhe grande: a miniatura do cabeçalho (iniciais ou foto do paciente).</summary>
     [Parameter] public RenderFragment<TItem>? MiniaturaDoDetalhe { get; set; }
     /// <summary>Quantas colunas a tabela tem (a linha do detalhe atravessa todas).</summary>

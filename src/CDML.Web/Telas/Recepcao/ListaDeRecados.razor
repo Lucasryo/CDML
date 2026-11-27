@@ -23,7 +23,7 @@ else
     <TabelaExtrato DetalheGrande="true" TItem="RecadoNaTela" Itens="Recados" Chave="r => r.RecadoId" Legenda="@(SoOsMeus ? "Recados para você" : "Livro de recados")" RotuloDoDetalhe="Recado escolhido"
                    TituloDoDetalhe="r => r.Assunto"
                    Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
-                   Selecionado="@(_escolhido is { } e ? Recados.FirstOrDefault(r => r.RecadoId == e) : null)" SelecionadoChanged="r => { _escolhido = r?.RecadoId; _r = null; }">
+                   Selecionado="@(_escolhido is { } e ? Recados.FirstOrDefault(r => r.RecadoId == e) : null)" SelecionadoChanged="r => { _escolhido = r?.RecadoId; _r = null; }" NoLugar="@((_escolhido is not null) ? VistaNoLugarDoDetalhe() : null)">
         <Cabecalho><th scope="col" class="num">Prazo</th><th scope="col" class="col-folga">Recado</th><th scope="col">Situação</th></Cabecalho>
         <Linha Context="r">
             <td class="num"><span class="@(r.Atrasado ? "cor-erro" : null)">@RotulosDasPendencias.Prazo(r.Prazo, Relogio.Hoje)</span></td>
@@ -160,35 +160,10 @@ else
 </Flutuante>
 
 @* ───────────── Responder, ligar de volta e resolver ───────────── *@
-<Flutuante Aberto="_passo is not null" OnFechar="() => _passo = null" Id="passo-do-recado" Tipo="modal modal--dialogo" Titulo="@TituloDoPasso()"
+<Flutuante Aberto="@((_passo is not null) && !(_escolhido is not null))" OnFechar="() => _passo = null" Id="passo-do-recado" Tipo="modal modal--dialogo" Titulo="@TituloDoPasso()"
            Subtitulo="@(_daVez is { } dv ? $"{dv.DeQuem} · {dv.Assunto}" : null)">
-    <ChildContent>
-        @if (_daVez is { } r && _passo is { } passo)
-        {
-            @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
-            @if (passo == Passo.Retorno)
-            {
-                @if (r.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
-                @if (r.Andamentos.LastOrDefault(a => a.Tipo == TipoDeAndamentoDoRecado.Resposta) is { } resp) {<blockquote class="mensagem-do-paciente" data-resposta>@resp.Texto</blockquote>}
-                <fieldset class="escolha-em-linha" data-falou>
-                    <legend class="rotulo">Conseguiu falar?</legend>
-                    <div class="linha linha--quebra g-8">
-                        <label class="marca marca--chip"><input type="radio" name="rr-falou" checked="@_falou" @onchange="() => _falou = true" />Falei: resolver</label>
-                        <label class="marca marca--chip"><input type="radio" name="rr-falou" checked="@(!_falou)" @onchange="() => _falou = false" />Não atendeu</label>
-                    </div>
-                </fieldset>
-                <CampoSelecao Rotulo="Por onde" Id="rr-meio" Opcoes="RotulosDasPendencias.Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDeContato>(v ?? nameof(MeioDeContato.Telefone))" />
-            }
-            <div class="campo@(ErroDoTexto() is not null ? " campo--erro" : "")">
-                <label class="rotulo" for="rr-texto">@RotuloDoTexto(passo)@(passo == Passo.Retorno ? " (opcional)" : null)</label>
-                <textarea class="entrada" id="rr-texto" rows="3" maxlength="@(passo == Passo.Responder ? Recado.TextoMaximo : Recado.DesfechoMaximo)" value="@_texto"
-                          @oninput="e => _texto = e.Value?.ToString()" data-foco></textarea>
-                @if (ErroDoTexto() is { } e) {<p class="erro-msg" data-erro-campo><Icone Nome="erro" /><span>@e</span></p>}
-                @if (passo == Passo.Responder) {<p class="dica">A recepção lê esta resposta e passa a quem ligou. Escreva como quer que seja dito.</p>}
-            </div>
-        }
-    </ChildContent>
-    <Rodape><Botao OnClick="() => _passo = null">Voltar</Botao><Botao Tipo="principal" OnClick="ConfirmarPassoAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-passo">@(_passo == Passo.Responder ? "Enviar resposta" : "Registrar")</Botao></Rodape>
+    <ChildContent>@NoLugar_passo_do_recado_Corpo</ChildContent>
+    <Rodape>@NoLugar_passo_do_recado_Pe</Rodape>
 </Flutuante>
 
 @code {
@@ -343,5 +318,54 @@ else
         public UrgenciaDoRecado Urgencia { get; set; } = UrgenciaDoRecado.Normal;
         public DateOnly? PrazoDia { get; set; }
         public string? PrazoHora { get; set; }
+    }
+
+    // ───────────── Nunca pop-out sobre pop-out (regra do dono): do detalhe grande, o passo abre NO LUGAR ─────────────
+    private RenderFragment NoLugar_passo_do_recado_Corpo => __builder =>
+    {
+
+        @if (_daVez is { } r && _passo is { } passo)
+        {
+            @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
+            @if (passo == Passo.Retorno)
+            {
+                @if (r.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
+                @if (r.Andamentos.LastOrDefault(a => a.Tipo == TipoDeAndamentoDoRecado.Resposta) is { } resp) {<blockquote class="mensagem-do-paciente" data-resposta>@resp.Texto</blockquote>}
+                <fieldset class="escolha-em-linha" data-falou>
+                    <legend class="rotulo">Conseguiu falar?</legend>
+                    <div class="linha linha--quebra g-8">
+                        <label class="marca marca--chip"><input type="radio" name="rr-falou" checked="@_falou" @onchange="() => _falou = true" />Falei: resolver</label>
+                        <label class="marca marca--chip"><input type="radio" name="rr-falou" checked="@(!_falou)" @onchange="() => _falou = false" />Não atendeu</label>
+                    </div>
+                </fieldset>
+                <CampoSelecao Rotulo="Por onde" Id="rr-meio" Opcoes="RotulosDasPendencias.Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDeContato>(v ?? nameof(MeioDeContato.Telefone))" />
+            }
+            <div class="campo@(ErroDoTexto() is not null ? " campo--erro" : "")">
+                <label class="rotulo" for="rr-texto">@RotuloDoTexto(passo)@(passo == Passo.Retorno ? " (opcional)" : null)</label>
+                <textarea class="entrada" id="rr-texto" rows="3" maxlength="@(passo == Passo.Responder ? Recado.TextoMaximo : Recado.DesfechoMaximo)" value="@_texto"
+                          @oninput="e => _texto = e.Value?.ToString()" data-foco></textarea>
+                @if (ErroDoTexto() is { } e) {<p class="erro-msg" data-erro-campo><Icone Nome="erro" /><span>@e</span></p>}
+                @if (passo == Passo.Responder) {<p class="dica">A recepção lê esta resposta e passa a quem ligou. Escreva como quer que seja dito.</p>}
+            </div>
+        }
+        };
+
+    private RenderFragment NoLugar_passo_do_recado_Pe => __builder =>
+    {
+<Botao Tipo="principal" OnClick="ConfirmarPassoAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-passo">@(_passo == Passo.Responder ? "Enviar resposta" : "Registrar")</Botao>    };
+
+    /// <summary>A vista no lugar do detalhe (TabelaExtrato.NoLugar), com "Voltar ao detalhe"; nula, o detalhe de sempre. Sem o
+    /// detalhe aberto, o passo continua no seu pop-out (é o único na tela).</summary>
+    private RenderFragment? VistaNoLugarDoDetalhe()
+    {
+        if (_passo is not null)
+            return __builder =>
+            {
+                <VistaNoLugar Id="passo-do-recado" Titulo="@TituloDoPasso()" Subtitulo="@(_daVez is { } dv ? $"{dv.DeQuem} · {dv.Assunto}" : null)" RotuloDoVoltar="Voltar ao detalhe" OnVoltar="() => _passo = null">
+                    <ChildContent>@NoLugar_passo_do_recado_Corpo</ChildContent>
+                    <Rodape>@NoLugar_passo_do_recado_Pe</Rodape>
+                </VistaNoLugar>
+            };
+        return null;
     }
 }

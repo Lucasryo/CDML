@@ -3,8 +3,45 @@
 @* Pré-visualização grande de um arquivo da ficha (v7 §d): imagem ou PDF na própria janela, com "Baixar". Só abre o que a
    pessoa pode ler (o núcleo devolve nulo para quem não lê o prontuário: a tela diz "Restrito ao profissional"). *@
 
+@if (NoLugar)
+{
+    @* Dentro de um pop-out (o item da linha do tempo): o arquivo abre NO LUGAR do item, com "Voltar ao item". *@
+    @if (Arquivo is { } an)
+    {
+        <VistaNoLugar Id="visor-arquivo" Titulo="@an.Titulo" Subtitulo="@an.Apoio" RotuloDoVoltar="@RotuloDoVoltar" OnVoltar="OnFechar">
+            <ChildContent>@Previa</ChildContent>
+            <Rodape>@if (!an.Restrito) {<Botao Tipo="principal" Icone="baixar" Href="@an.Endereco" download="@an.Nome" data-acao="baixar-arquivo">Baixar</Botao>}</Rodape>
+        </VistaNoLugar>
+    }
+}
+else
+{
 <Flutuante Aberto="Arquivo is not null" OnFechar="OnFechar" Id="visor-arquivo" Tipo="lateral lateral--larga" Titulo="@(Arquivo?.Titulo ?? "Arquivo")" Subtitulo="@Arquivo?.Apoio">
     <ChildContent>
+        @Previa
+    </ChildContent>
+    <Rodape>
+        @if (Arquivo is { Restrito: false } a)
+        {
+            <Botao Tipo="principal" Icone="baixar" Href="@a.Endereco" download="@a.Nome" data-acao="baixar-arquivo">Baixar</Botao>
+        }
+        <Botao Tipo="texto" OnClick="OnFechar">Fechar</Botao>
+    </Rodape>
+</Flutuante>
+}
+
+@code {
+    /// <summary>O arquivo aberto, já lido (data: URL). Nulo: o visor fica fechado.</summary>
+    [Parameter] public ArquivoAberto? Arquivo { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>Dentro de um pop-out: o arquivo abre no lugar (VistaNoLugar), nunca como outro pop-out por cima.</summary>
+    [Parameter] public bool NoLugar { get; set; }
+
+    [Parameter] public string RotuloDoVoltar { get; set; } = "Voltar";
+
+    private RenderFragment Previa => __builder =>
+    {
         @if (Arquivo is { } a)
         {
             if (a.Restrito)
@@ -26,20 +63,7 @@
                 <EstadoVazio Titulo="Sem pré-visualização" Texto="Este tipo de arquivo não abre na tela: use Baixar." />
             }
         }
-    </ChildContent>
-    <Rodape>
-        @if (Arquivo is { Restrito: false } a)
-        {
-            <Botao Tipo="principal" Icone="baixar" Href="@a.Endereco" download="@a.Nome" data-acao="baixar-arquivo">Baixar</Botao>
-        }
-        <Botao Tipo="texto" OnClick="OnFechar">Fechar</Botao>
-    </Rodape>
-</Flutuante>
-
-@code {
-    /// <summary>O arquivo aberto, já lido (data: URL). Nulo: o visor fica fechado.</summary>
-    [Parameter] public ArquivoAberto? Arquivo { get; set; }
-    [Parameter] public EventCallback OnFechar { get; set; }
+    };
 
     public sealed record ArquivoAberto(string Titulo, string Apoio, string Nome, string Tipo, string? Endereco, bool Restrito)
     {

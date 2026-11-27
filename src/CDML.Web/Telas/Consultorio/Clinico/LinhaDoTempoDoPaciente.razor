@@ -104,11 +104,16 @@
     </Flutuante>
 }
 
-<VisorDeArquivo Arquivo="_visto" OnFechar="() => _visto = null" />
 
 @code {
     private RenderFragment CorpoDoItem() => __builder =>
     {
+            @* O arquivo do item abre NO LUGAR do item (nunca pop-out sobre pop-out), com "Voltar ao item". *@
+            @if (_visto is not null)
+            {
+                <VisorDeArquivo Arquivo="_visto" OnFechar="() => _visto = null" NoLugar="true" RotuloDoVoltar="Voltar ao item" />
+                return;
+            }
             @if (_aberto is { } x)
             {
                 @if (_historico is { Prontuario: false })
@@ -155,6 +160,7 @@
 
     private RenderFragment PeDoItem() => __builder =>
     {
+            @if (_visto is not null) { return; }
             <Botao OnClick="Fechar">Fechar</Botao>
             @if (_aberto is { } y && _historico is { Prontuario: true })
             {
@@ -298,6 +304,7 @@
 
     private void Fechar()
     {
+        _visto = null;
         _aberto = null;
         _atendimento = null;
     }

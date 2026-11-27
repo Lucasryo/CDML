@@ -500,7 +500,7 @@
         var d = f.Dados;
         <div class="detalhe-grande__colunas">
         <div class="detalhe-grande__bloco" data-coluna="cadastro">
-        <FotoPelaWebcam PacienteId="f.PacienteId" Nome="@(d.NomeSocial ?? d.Nome)" PodeTirar="Usuario.Pode(P.CadastrarPaciente)" />
+        <FotoPelaWebcam PacienteId="f.PacienteId" Nome="@(d.NomeSocial ?? d.Nome)" PodeTirar="Usuario.Pode(P.CadastrarPaciente)" NoLugar="true" />
         <dl class="dados" data-ficha>
             @if (d.NomeSocial is not null) {<dt>Nome civil</dt><dd>@d.Nome</dd>}
             <dt>Nascimento</dt><dd>@(d.DataDeNascimento is { } n ? $"{Formato.Data(n)} ({f.Idade} anos)" : "Não informado")</dd>

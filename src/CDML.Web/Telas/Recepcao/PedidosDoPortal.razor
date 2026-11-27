@@ -42,7 +42,7 @@ else if (_painel is { } p)
     {
         <TabelaExtrato DetalheGrande="true" TItem="PedidoNaRecepcao" Itens="Filtrados(p)" Chave="x => x.Id" Legenda="Pedidos de agendamento do portal" RotuloDoDetalhe="Pedido"
                        TituloDoDetalhe="x => x.Paciente" Selecionado="@(p.Pedidos.FirstOrDefault(x => x.Id == _escolhido))" SelecionadoChanged="Escolher"
-                       AtributosDaLinha="AtributosDe">
+                       AtributosDaLinha="AtributosDe" NoLugar="@((_escolhido is not null) ? VistaNoLugarDoDetalhe() : null)">
             <Cabecalho>
                 <th scope="col" class="col-folga">Paciente</th>
                 <th scope="col">Pediu</th>
@@ -74,47 +74,18 @@ else if (_painel is { } p)
 }
 
 @* Recusar: um campo só (o motivo curto que o paciente lê no portal); o pop-out pequeno de confirmação. *@
-<Flutuante Aberto="_recusa is not null" OnFechar="() => _recusa = null" Id="pedido-recusar" Tipo="modal modal--dialogo" Titulo="Recusar o pedido"
+<Flutuante Aberto="@((_recusa is not null) && !(_escolhido is not null))" OnFechar="() => _recusa = null" Id="pedido-recusar" Tipo="modal modal--dialogo" Titulo="Recusar o pedido"
            Subtitulo="@(_recusa is { } rx ? $"{rx.Paciente} · {QuandoDe(rx)}" : null)">
-    <ChildContent>
-        @if (_r is { Ok: false } rr && SemCampoNaTela(rr, "Motivo")) {<Aviso Tipo="erro" data-erro-recusa>@rr.FraseSemCampo</Aviso>}
-        <Campo Rotulo="Motivo" Id="pedido-motivo" Erro="@_r?.Erro("Motivo")" Dica="O paciente vê este motivo no portal. O horário volta a ficar livre.">
-            <textarea class="entrada" id="pedido-motivo" rows="2" maxlength="@PedidoDeAgendamento.MotivoMaximo" value="@_motivo" @oninput="e => _motivo = e.Value?.ToString()"
-                      placeholder="Ex.: a doutora estará em congresso neste dia" data-campo-motivo></textarea>
-        </Campo>
-    </ChildContent>
-    <Rodape>
-        <Botao OnClick="() => _recusa = null">Voltar</Botao>
-        <Botao Tipo="perigo" OnClick="RecusarAsync" RotuloAoGravar="Recusando…" data-acao="confirmar-recusa">Recusar o pedido</Botao>
-    </Rodape>
+    <ChildContent>@NoLugar_pedido_recusar_Corpo</ChildContent>
+    <Rodape>@NoLugar_pedido_recusar_Pe</Rodape>
 </Flutuante>
 
 @* Propor: profissional, dia e um horário livre de verdade (a proposta reserva o novo horário até o paciente responder). *@
-<Flutuante Aberto="_proposta is not null" OnFechar="() => _proposta = null" Id="pedido-propor" Tipo="modal modal--acao modal--detalhe" Titulo="Propor outro horário"
+<Flutuante Aberto="@((_proposta is not null) && !(_escolhido is not null))" OnFechar="() => _proposta = null" Id="pedido-propor" Tipo="modal modal--acao modal--detalhe" Titulo="Propor outro horário"
            Subtitulo="@(_proposta?.Pedido is { } px ? $"{px.Paciente} pediu {QuandoDe(px)} com {px.Profissional}" : null)">
     <Miniatura><Icone Nome="calendario" /></Miniatura>
-    <ChildContent>
-        @if (_proposta is { } f)
-        {
-            @if (_r is { Ok: false } rp && SemCampoNaTela(rp, "Profissional", "Data", "Inicio", "Motivo")) {<Aviso Tipo="erro" data-erro-proposta>@rp.FraseSemCampo</Aviso>}
-            <div class="grade grade--2">
-                <CampoSelecao Rotulo="Profissional" Id="proposta-prof" Opcoes="OpcoesDeProfissional" Valor="@f.Profissional?.ToString()" ValorChanged="v => TrocarProfissionalAsync(f, v)"
-                              Erro="@_r?.Erro("Profissional")" />
-                <CampoSelecao Rotulo="Tipo" Id="proposta-tipo" Opcoes="OpcoesDeTipo" Valor="@f.Tipo.ToString()" ValorChanged="v => f.Tipo = Enum.TryParse<TipoDeAgendamento>(v, out var t) ? t : f.Tipo" />
-                <CampoData Rotulo="Dia" Id="proposta-dia" Valor="f.Dia" ValorChanged="d => TrocarDiaAsync(f, d)" Erro="@_r?.Erro("Data")" />
-                <CampoSelecao Rotulo="Horário livre" Id="proposta-hora" Opcoes="@(f.Livres.Select(h => new Opcao(h.ToString("HH:mm", Formato.PtBr), h.ToString("HH:mm", Formato.PtBr))).ToList())"
-                              Valor="@f.Inicio?.ToString("HH:mm", Formato.PtBr)" ValorChanged="v => f.Inicio = TimeOnly.TryParse(v, out var h) ? h : null"
-                              Escolha="@(f.Livres.Count == 0 ? "Nenhum horário livre neste dia" : "Escolha…")" Erro="@_r?.Erro("Inicio")" />
-            </div>
-            <CampoTexto Rotulo="Recado ao paciente" Id="proposta-recado" @bind-Valor="f.Recado" Opcional="true" Maximo="@PedidoDeAgendamento.MotivoMaximo"
-                        Exemplo="Ex.: às 14h a doutora atende" Erro="@_r?.Erro("Motivo")" />
-            <p class="t-12 suave">O novo horário fica reservado até o paciente aceitar ou recusar no portal.</p>
-        }
-    </ChildContent>
-    <Rodape>
-        <Botao OnClick="() => _proposta = null">Cancelar</Botao>
-        <Botao Tipo="principal" Icone="check" OnClick="ProporAsync" RotuloAoGravar="Enviando…" data-acao="confirmar-proposta">Enviar a proposta</Botao>
-    </Rodape>
+    <ChildContent>@NoLugar_pedido_propor_Corpo</ChildContent>
+    <Rodape>@NoLugar_pedido_propor_Pe</Rodape>
 </Flutuante>
 
 @code {
@@ -350,5 +321,74 @@ else if (_painel is { } p)
         public TimeOnly? Inicio { get; set; }
         public IReadOnlyList<TimeOnly> Livres { get; set; } = [];
         public string? Recado { get; set; }
+    }
+
+    // ───────────── Nunca pop-out sobre pop-out (regra do dono): do detalhe grande, o passo abre NO LUGAR ─────────────
+    private RenderFragment NoLugar_pedido_recusar_Corpo => __builder =>
+    {
+
+        @if (_r is { Ok: false } rr && SemCampoNaTela(rr, "Motivo")) {<Aviso Tipo="erro" data-erro-recusa>@rr.FraseSemCampo</Aviso>}
+        <Campo Rotulo="Motivo" Id="pedido-motivo" Erro="@_r?.Erro("Motivo")" Dica="O paciente vê este motivo no portal. O horário volta a ficar livre.">
+            <textarea class="entrada" id="pedido-motivo" rows="2" maxlength="@PedidoDeAgendamento.MotivoMaximo" value="@_motivo" @oninput="e => _motivo = e.Value?.ToString()"
+                      placeholder="Ex.: a doutora estará em congresso neste dia" data-campo-motivo></textarea>
+        </Campo>
+        };
+
+    private RenderFragment NoLugar_pedido_recusar_Pe => __builder =>
+    {
+
+        
+        <Botao Tipo="perigo" OnClick="RecusarAsync" RotuloAoGravar="Recusando…" data-acao="confirmar-recusa">Recusar o pedido</Botao>
+        };
+
+    private RenderFragment NoLugar_pedido_propor_Corpo => __builder =>
+    {
+
+        @if (_proposta is { } f)
+        {
+            @if (_r is { Ok: false } rp && SemCampoNaTela(rp, "Profissional", "Data", "Inicio", "Motivo")) {<Aviso Tipo="erro" data-erro-proposta>@rp.FraseSemCampo</Aviso>}
+            <div class="grade grade--2">
+                <CampoSelecao Rotulo="Profissional" Id="proposta-prof" Opcoes="OpcoesDeProfissional" Valor="@f.Profissional?.ToString()" ValorChanged="v => TrocarProfissionalAsync(f, v)"
+                              Erro="@_r?.Erro("Profissional")" />
+                <CampoSelecao Rotulo="Tipo" Id="proposta-tipo" Opcoes="OpcoesDeTipo" Valor="@f.Tipo.ToString()" ValorChanged="v => f.Tipo = Enum.TryParse<TipoDeAgendamento>(v, out var t) ? t : f.Tipo" />
+                <CampoData Rotulo="Dia" Id="proposta-dia" Valor="f.Dia" ValorChanged="d => TrocarDiaAsync(f, d)" Erro="@_r?.Erro("Data")" />
+                <CampoSelecao Rotulo="Horário livre" Id="proposta-hora" Opcoes="@(f.Livres.Select(h => new Opcao(h.ToString("HH:mm", Formato.PtBr), h.ToString("HH:mm", Formato.PtBr))).ToList())"
+                              Valor="@f.Inicio?.ToString("HH:mm", Formato.PtBr)" ValorChanged="v => f.Inicio = TimeOnly.TryParse(v, out var h) ? h : null"
+                              Escolha="@(f.Livres.Count == 0 ? "Nenhum horário livre neste dia" : "Escolha…")" Erro="@_r?.Erro("Inicio")" />
+            </div>
+            <CampoTexto Rotulo="Recado ao paciente" Id="proposta-recado" @bind-Valor="f.Recado" Opcional="true" Maximo="@PedidoDeAgendamento.MotivoMaximo"
+                        Exemplo="Ex.: às 14h a doutora atende" Erro="@_r?.Erro("Motivo")" />
+            <p class="t-12 suave">O novo horário fica reservado até o paciente aceitar ou recusar no portal.</p>
+        }
+        };
+
+    private RenderFragment NoLugar_pedido_propor_Pe => __builder =>
+    {
+
+        
+        <Botao Tipo="principal" Icone="check" OnClick="ProporAsync" RotuloAoGravar="Enviando…" data-acao="confirmar-proposta">Enviar a proposta</Botao>
+        };
+
+    /// <summary>A vista no lugar do detalhe (TabelaExtrato.NoLugar), com "Voltar ao detalhe"; nula, o detalhe de sempre. Sem o
+    /// detalhe aberto, o passo continua no seu pop-out (é o único na tela).</summary>
+    private RenderFragment? VistaNoLugarDoDetalhe()
+    {
+        if (_recusa is not null)
+            return __builder =>
+            {
+                <VistaNoLugar Id="pedido-recusar" Titulo="Recusar o pedido" Subtitulo="@(_recusa is { } rx ? $"{rx.Paciente} · {QuandoDe(rx)}" : null)" RotuloDoVoltar="Voltar ao detalhe" OnVoltar="() => _recusa = null">
+                    <ChildContent>@NoLugar_pedido_recusar_Corpo</ChildContent>
+                    <Rodape>@NoLugar_pedido_recusar_Pe</Rodape>
+                </VistaNoLugar>
+            };
+        if (_proposta is not null)
+            return __builder =>
+            {
+                <VistaNoLugar Id="pedido-propor" Titulo="Propor outro horário" Subtitulo="@(_proposta?.Pedido is { } px ? $"{px.Paciente} pediu {QuandoDe(px)} com {px.Profissional}" : null)" RotuloDoVoltar="Voltar ao detalhe" OnVoltar="() => _proposta = null">
+                    <ChildContent>@NoLugar_pedido_propor_Corpo</ChildContent>
+                    <Rodape>@NoLugar_pedido_propor_Pe</Rodape>
+                </VistaNoLugar>
+            };
+        return null;
     }
 }
