@@ -299,6 +299,10 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             for (var dia = 1; dia <= 7; dia++)
             {
                 if (await agendar.Locator("[data-escolha-popout='ag-hora']").CountAsync() == 0) await agendar.Locator("#ag-hora").ClickAsync();
+                // A lista de horários relê depois de trocar o dia; no CI lento ela chega depois do clique (v84: 7 dias "sem horário"
+                // seguidos, inclusive dias úteis da Dra.). Espera até 5 s antes de concluir que o dia não tem vaga.
+                try { await Expect(livres.First).ToBeVisibleAsync(new() { Timeout = 5_000 }); }
+                catch (PlaywrightException) { }
                 if (await livres.CountAsync() > 0) break;
                 await agendar.Locator("[data-escolha-popout='ag-hora'] .popout__fechar").ClickAsync();
                 var data = DateOnly.ParseExact(await agendar.Locator("#ag-data").InputValueAsync(), "dd/MM/yyyy", Ajuda.PtBr).AddDays(1);
