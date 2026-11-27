@@ -95,7 +95,7 @@ public class RepasseTests
         Regra(50m, TipoDeRepasse.ValorFixo).EmFrase().Should().Be("R$ 50,00 por procedimento faturado nos convênios e por atendimento particular");
         var especifica = Regra(40m, convenio: ConvenioAlfa, procedimento: "4030.4361");
         especifica.CodigoDoProcedimento.Should().Be(Exame);
-        especifica.Especificidade.Should().Be(11, "procedimento (8) + convênio (2) + origem convênio (1): continua acima da regra só de convênio");
+        especifica.Especificidade.Should().Be(19, "procedimento (16) + convênio (2) + origem convênio (1): continua acima da regra só de convênio");
         especifica.TemOMesmoAlcance(Profissional, ConvenioAlfa, Exame).Should().BeTrue();
         especifica.TemOMesmoAlcance(Profissional, null, Exame).Should().BeFalse();
         Regra(40m).TemOMesmoAlcance(Profissional, null, "").Should().BeTrue();

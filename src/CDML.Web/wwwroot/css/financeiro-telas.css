@@ -235,12 +235,17 @@
 .previa-notas__quem > .forte { overflow-wrap: anywhere; }
 .previa-notas__item--fora .previa-notas__quem > .forte { color: var(--cor-texto-suave); font-weight: var(--peso-medio); }
 .previa-notas__valor { white-space: nowrap; text-align: right; }
+/* Rodada v86: a nota lida só do PDF abre os campos embaixo da linha, na largura toda (três por linha; uma no celular). */
+.previa-notas__item--pdf { padding-bottom: var(--esp-16); }
+.previa-notas__campos { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
+.previa-notas__acoes-da-nota, .previa-notas__fora-texto { grid-column: 1 / -1; margin: 0; }
 .mais-detalhes { border-top: var(--traco-1) solid var(--cor-fio); padding-top: var(--esp-8); }
 .mais-detalhes__resumo { display: inline-flex; align-items: center; min-height: var(--controle-40); color: var(--cor-acao-texto); font-weight: var(--peso-forte); cursor: pointer; }
 .mais-detalhes__corpo { padding-top: var(--esp-8); }
 @media (max-width: 767px) {
   .previa-notas__item { grid-template-columns: minmax(0, 1fr) auto; }
   .previa-notas__acao { grid-column: 1 / -1; grid-row: 2; }
+  .previa-notas__campos { grid-template-columns: minmax(0, 1fr); }
   .mais-detalhes__resumo { min-height: var(--controle-48); }
 }
 @media (prefers-reduced-motion: reduce) { .soltar-arquivos { transition: none; } }

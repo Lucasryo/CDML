@@ -148,7 +148,7 @@
                             @foreach (var n in _notas)
                             {
                                 <div class="linha linha--quebra g-8" data-nota-da-conta="@n.Numero">
-                                    <span class="cresce"><span class="forte">@(n.Tipo == TipoDeNota.NFe ? "NF-e" : "NFS-e") @n.Numero</span> <span class="t-12 suave num">@Formato.Data(n.Emissao) · @Formato.Dinheiro(n.Valor)</span></span>
+                                    <span class="cresce"><span class="forte">@ImportarNotas.NomeDoTipo(n.Tipo) @n.Numero</span> <span class="t-12 suave num">@Formato.Data(n.Emissao) · @Formato.Dinheiro(n.Valor)</span></span>
                                     @if (n.XmlAnexoId is { } xml) {<Botao Tipo="texto" Compacto="true" Icone="baixar" OnClick="() => BaixarAsync(xml)" data-acao="baixar-xml">XML</Botao>}
                                     @if (n.PdfAnexoId is { } pdf) {<Botao Tipo="texto" Compacto="true" Icone="baixar" OnClick="() => BaixarAsync(pdf)" data-acao="baixar-pdf">PDF</Botao>}
                                 </div>
