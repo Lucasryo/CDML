@@ -72,7 +72,10 @@ public class PortalSenhaFacilTests
         await using var _a = a;
         var portal = a.Servico<IServicoDoPortalDoPaciente>();
         // A maiúscula automática do teclado troca a primeira letra: a senha não perde força, então não entra (o campo agora desliga).
-        var trocada = (char.IsUpper(g.Senha[0]) ? char.ToLowerInvariant(g.Senha[0]) : char.ToUpperInvariant(g.Senha[0])) + g.Senha[1..];
+        // A senha pode começar por algarismo ("4Nat-2Uxp-67"): troca a PRIMEIRA LETRA, senão a "trocada" é a própria senha (instável, v86).
+        var i = g.Senha.IndexOf(g.Senha.First(char.IsLetter));
+        var trocada = g.Senha[..i] + (char.IsUpper(g.Senha[i]) ? char.ToLowerInvariant(g.Senha[i]) : char.ToUpperInvariant(g.Senha[i])) + g.Senha[(i + 1)..];
+        trocada.Should().NotBe(g.Senha);
         (await portal.EntrarAsync(g.Usuario, trocada)).Frase.Should().Be(ServicoDoPortalDoPaciente.FraseDaEntradaRecusada);
         (await portal.EntrarAsync(g.Usuario, "Abcd-Efgh-23")).Sessao.Should().BeNull();
         var acesso = await a.Banco().Set<AcessoDoPaciente>().AsNoTracking().SingleAsync(x => x.PacienteId == pacienteId);
