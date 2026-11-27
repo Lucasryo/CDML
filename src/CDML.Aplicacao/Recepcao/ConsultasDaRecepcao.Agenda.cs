@@ -141,7 +141,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         return achados.Select(h => new HorarioSugerido(h.ProfissionalId, nomes[h.ProfissionalId].Nome, nomes[h.ProfissionalId].Especialidade, h.Data, h.Inicio, h.Fim)).ToList();
     }
 
-    public async Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default)
+    public async Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         var agenda = ComGrade(await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false));
@@ -153,7 +153,15 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
 
         var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data == data), ct).ConfigureAwait(false);
         var bloqueios = await BloqueiosAtivosAsync(data, data, ct).ConfigureAwait(false);
-        return ProcuraDeHorario.Livres(agenda, data, duracao, doDia, bloqueios, Feriado(data), AgoraNaClinica).Select(h => h.Inicio).ToList();
+        // Sem grade (8 de 10 profissionais na implantação), a mesma regra da coluna da grade: o expediente da clínica, no passo dos
+        // agendamentos dele. Antes, a agenda nula dava lista vazia e o Agendar só deixava o encaixe (v86).
+        if (agenda is null)
+        {
+            return new LivresParaMarcar(ProcuraDeHorario.LivresSemGrade(profissionalId, data, ProcuraDeHorario.DuracaoSemAgenda(doDia), doDia, bloqueios, Feriado(data), AgoraNaClinica)
+                .Select(h => h.Inicio).ToList(), SemGrade: true);
+        }
+
+        return new LivresParaMarcar(ProcuraDeHorario.Livres(agenda, data, duracao, doDia, bloqueios, Feriado(data), AgoraNaClinica).Select(h => h.Inicio).ToList());
     }
 
     public async Task<IReadOnlyList<TipoDeAtendimentoNaTela>> TiposAsync(bool incluirInativos = false, CancellationToken ct = default)

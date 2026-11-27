@@ -29,7 +29,7 @@ public interface IMarcacaoNaTela
     /// <summary>A agenda impressa: o dia (de um ou de todos) ou a semana de um profissional. Nula: sem permissão para essa agenda.</summary>
     Task<FolhaDaAgenda?> FolhaDaAgendaAsync(PedidoDaFolhaDaAgenda pedido, CancellationToken ct = default);
 
-    Task<IReadOnlyList<TimeOnly>> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
+    Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
 
     /// <summary>O preço da tabela do particular antes de marcar (nulo: sem preço).</summary>
     Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default);
