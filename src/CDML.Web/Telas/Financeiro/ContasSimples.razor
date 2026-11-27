@@ -97,7 +97,7 @@
                         <Celula Sub="@PrazoDe(c)"><span class="num">@Formato.Data(c.Vencimento)</span></Celula>
                     }
                 </td>
-                <td class="num"><Valor Quantia="@(Pagar ? -c.Saldo : c.Saldo)" />@if (c.Saldo != c.Valor && c.PagaEm is null) {<span class="celula__sub">de @Formato.Dinheiro(c.Valor)</span>}</td>
+                <td class="num"><Valor Quantia="@(ValorDaLinha(c) * (Pagar ? -1 : 1))" />@if (c.Saldo != c.Valor && c.PagaEm is null) {<span class="celula__sub">de @Formato.Dinheiro(c.Valor)</span>}</td>
                 <td class="col-acao">
                     <span class="linha g-8 fim" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                         @if (AcoesDaLinha is not null) {@AcoesDaLinha(c)}
@@ -416,6 +416,9 @@
     {
         SemOQuem(c.Descricao, c.Quem), SemCodigo(c.Categoria), c.Parcelas > 1 ? $"{c.Parcela}/{c.Parcelas}" : null, c.TemNota ? (c.Documento ?? "com nota") : null,
     }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    /// <summary>Em aberto, o saldo; paga, o valor pago (o saldo dela é zero, e "R$ 0,00" na aba Pagas não diz nada).</summary>
+    public static decimal ValorDaLinha(ContaNaLista c) => c.PagaEm is null ? c.Saldo : c.Valor;
 
     /// <summary>A descrição sem o nome de quem paga ou recebe, que já é o título da linha ("Energia Fictícia S.A. · fatura" → "fatura").</summary>
     public static string? SemOQuem(string? descricao, string quem)

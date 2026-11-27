@@ -86,6 +86,7 @@ public class ContasSimplesTelaTests : ContextoDasTelas
     {
         var t = Abrir<ContasAReceber>("receber?aba=Pagas");
         Esperar(t, () => t.FindAll("tr[data-linha] [data-acao=recibo]").Count > 0);
+        t.FindAll("tr[data-linha]").Should().OnlyContain(l => !l.TextContent.Contains("R$ 0,00"), "a conta recebida mostra o valor recebido, não o saldo zero");
         NaFila(t, () => t.FindAll("tr[data-linha] [data-acao=recibo]")[0].Click());
         Esperar(t, () => t.FindAll("[data-recibo-formal]").Count == 1);
 
