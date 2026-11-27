@@ -21,8 +21,17 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
-    /// <summary>Uma nota da prévia com o que a importação precisa (o XML e o PDF crus, e a nota lida).</summary>
-    private sealed record ItemDaPrevia(NotaNaPrevia Nota, NotaLida? Lida, ArquivoDoLote? Xml, ArquivoDoLote? Pdf);
+    /// <summary>
+    /// Uma nota da prévia com o que a importação precisa: o XML e o PDF crus, a nota lida do XML ou, só com o PDF, o que o PDF deu
+    /// (<paramref name="DoPdf"/>); <paramref name="RegistroDoPdf"/> é a nota que entrou só pelo PDF e que este XML completa.
+    /// </summary>
+    private sealed record ItemDaPrevia(NotaNaPrevia Nota, NotaLida? Lida, ArquivoDoLote? Xml, ArquivoDoLote? Pdf, NotaDoPdf? DoPdf = null,
+        string? ChaveDoPdf = null, Guid? RegistroDoPdf = null, string Clinica = "");
+
+    /// <summary>O que a gravação precisa, venha do XML ou do PDF (com o que a pessoa conferiu na prévia).</summary>
+    private sealed record NotaParaGravar(TipoDaNotaImportada Tipo, DirecaoDaNotaImportada Direcao, string Chave, string Numero, string? Serie, DateOnly Emissao,
+        decimal Valor, string EmitenteDocumento, string EmitenteNome, string? DestinatarioDocumento, string? DestinatarioNome, string? ContraparteDocumento,
+        string ContraparteNome, Guid? ContraparteId, IReadOnlyList<DuplicataDaNota> Parcelas, Guid? CategoriaId, Guid? LigarA, bool SoPdf);
 
     public Task<Resultado<PreviaDaImportacao>> PreverAsync(IReadOnlyList<ArquivoEnviado> arquivos, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFinanceiro.Lancar, async () =>
@@ -43,8 +52,8 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
             var ignoradas = 0;
             foreach (var item in itens)
             {
-                var escolha = item.Nota.Chave is { } c ? porChave.GetValueOrDefault(c) : null;
-                if (!item.Nota.Entra || item.Lida is null || escolha is { Importar: false })
+                var escolha = porChave.GetValueOrDefault(item.Nota.Referencia);
+                if (!item.Nota.Entra || (item.Lida is null && item.DoPdf is null) || escolha is { Importar: false })
                 {
                     ignoradas++;
                     continue;
@@ -52,12 +61,14 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
 
                 try
                 {
-                    importadas.Add(await GravarAsync(item, escolha, ct).ConfigureAwait(false));
+                    importadas.Add(item.RegistroDoPdf is { } registro
+                        ? await CompletarComXmlAsync(item, registro, ct).ConfigureAwait(false)
+                        : await GravarAsync(item, escolha, ct).ConfigureAwait(false));
                 }
                 catch (RegraVioladaException e)
                 {
                     Dados.Descartar();
-                    recusadas.Add(new NotaRecusada(item.Lida.Chave, e.Message));
+                    recusadas.Add(new NotaRecusada(item.Nota.Referencia, e.Message));
                 }
                 catch (RegistroRepetidoException)
                 {
@@ -119,13 +130,27 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
             }
         }
 
-        // 2. Os PDF: pelo mesmo nome do XML ou pela chave no nome.
-        var pdfs = lote.Where(a => a.Pdf).ToList();
+        // 2. Os PDF: o texto de cada um (rodada v86: o PDF sozinho também entra). O que não é PDF fica de fora, com o motivo.
+        var pdfs = new List<(ArquivoDoLote Arquivo, NotaDoPdf Lido)>();
+        foreach (var arquivo in lote.Where(a => a.Pdf))
+        {
+            if (!LeitorDePdfDaNota.PareceUmPdf(arquivo.Conteudo))
+            {
+                itens.Add(Ilegivel(arquivo.Nome, "Não é um PDF (ou está corrompido): abra o arquivo e salve de novo como PDF."));
+                continue;
+            }
+
+            pdfs.Add((arquivo, LeitorDePdfDaNota.Ler(arquivo.Conteudo)));
+        }
+
+        // O PDF de um XML: o mesmo nome, a chave no nome, ou a chave (ou número + CNPJ) lida dentro do PDF.
         ArquivoDoLote? PdfDe(ArquivoDoLote xml, NotaLida nota)
         {
             var baseDoXml = Path.GetFileNameWithoutExtension(NomeDoArquivo(xml.Nome));
-            return pdfs.FirstOrDefault(p => string.Equals(Path.GetFileNameWithoutExtension(NomeDoArquivo(p.Nome)), baseDoXml, StringComparison.OrdinalIgnoreCase))
-                ?? (nota.Chave.Length >= 44 ? pdfs.FirstOrDefault(p => DocumentoFiscal.Limpar(p.Nome).Contains(nota.Chave, StringComparison.Ordinal)) : null);
+            var semAcesso = ChaveSemAcesso(nota);
+            return pdfs.FirstOrDefault(p => string.Equals(Path.GetFileNameWithoutExtension(NomeDoArquivo(p.Arquivo.Nome)), baseDoXml, StringComparison.OrdinalIgnoreCase)).Arquivo
+                ?? (nota.Chave.Length >= 44 ? pdfs.FirstOrDefault(p => DocumentoFiscal.Limpar(p.Arquivo.Nome).Contains(nota.Chave, StringComparison.Ordinal)).Arquivo : null)
+                ?? pdfs.FirstOrDefault(p => p.Lido.Chave == nota.Chave || (p.Lido.ChaveDeDuplicidade is { } d && d == semAcesso)).Arquivo;
         }
 
         // 3. O que o banco já sabe: a clínica, as notas já importadas, as contrapartes e as categorias.
@@ -134,15 +159,20 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
         if (clinica.Length is not (11 or 14))
         {
             clinica = string.Empty;
-            if (lidas.Count > 0) avisos.Add("Defina o CNPJ da clínica em Configuração › Financeiro: sem ele, toda nota é tratada como compra (conta a pagar).");
+            if (lidas.Count > 0 || pdfs.Count > 0) avisos.Add("Defina o CNPJ da clínica em Configuração › Financeiro: sem ele, toda nota é tratada como compra (conta a pagar).");
         }
 
-        var chaves = lidas.Select(l => l.Nota.Chave).Distinct().ToList();
-        var jaImportadas = (await Dados.ListarAsync(Dados.Ler<NotaFiscalImportada>().Where(n => chaves.Contains(n.Chave)).Select(n => new { n.Chave, n.ImportadaEm, n.ImportadaPorNome }), ct)
+        var chaves = lidas.SelectMany(l => new[] { l.Nota.Chave, ChaveSemAcesso(l.Nota) })
+            .Concat(pdfs.SelectMany(p => new[] { p.Lido.ChaveDeDuplicidade, ChaveDoArquivo(p.Arquivo) }))
+            .OfType<string>().Distinct().ToList();
+        var jaImportadas = (await Dados.ListarAsync(Dados.Ler<NotaFiscalImportada>().Where(n => chaves.Contains(n.Chave))
+                .Select(n => new NotaJaImportada(n.Id, n.Chave, n.ImportadaEm, n.ImportadaPorNome, n.XmlAnexoId == null, n.TituloId, n.Numero, n.Emissao, n.Valor)), ct)
             .ConfigureAwait(false)).ToDictionary(n => n.Chave, StringComparer.Ordinal);
-        var documentos = lidas.SelectMany(l => new[] { l.Nota.EmitenteDocumento, l.Nota.DestinatarioDocumento }).Where(d => !string.IsNullOrEmpty(d)).Distinct().ToList();
+        var documentos = lidas.SelectMany(l => new[] { l.Nota.EmitenteDocumento, l.Nota.DestinatarioDocumento })
+            .Concat(pdfs.SelectMany(p => new[] { p.Lido.EmitenteDocumento, p.Lido.DestinatarioDocumento }))
+            .Where(d => !string.IsNullOrEmpty(d)).Distinct().ToList();
         var contrapartes = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => c.Documento != null && documentos.Contains(c.Documento)).Select(c => new { c.Id, c.Documento, c.Nome }), ct)
-            .ConfigureAwait(false)).GroupBy(c => c.Documento!).ToDictionary(g => g.Key, g => g.First());
+            .ConfigureAwait(false)).GroupBy(c => c.Documento!).ToDictionary(g => g.Key, g => (g.First().Id, g.First().Nome));
 
         var vistas = new HashSet<string>(StringComparer.Ordinal);
         var pdfsUsados = new HashSet<ArquivoDoLote>();
@@ -155,7 +185,7 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
             var direcao = emitida ? DirecaoDaNota.Emitida : DirecaoDaNota.Compra;
             var docDaContraparte = emitida ? nota.DestinatarioDocumento : nota.EmitenteDocumento;
             var nomeDaContraparte = emitida ? nota.DestinatarioNome : nota.EmitenteNome;
-            var existente = docDaContraparte is { } d && contrapartes.TryGetValue(d, out var cp) ? cp : null;
+            (Guid Id, string Nome)? existente = docDaContraparte is { } d && contrapartes.TryGetValue(d, out var cp) ? cp : null;
 
             NotaNaPrevia Nota(AcaoDaImportacao acao, string? motivo, IReadOnlyList<DuplicataDaNota>? parcelas = null, (Guid Id, string Nome)? categoria = null,
                 (Guid Id, string Texto)? conta = null) =>
@@ -168,7 +198,19 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
                 continue;
             }
 
-            if (jaImportadas.TryGetValue(nota.Chave, out var ja))
+            var ja = jaImportadas.GetValueOrDefault(nota.Chave) ?? (ChaveSemAcesso(nota) is { } semAcesso ? jaImportadas.GetValueOrDefault(semAcesso) : null);
+            if (ja is { SoDoPdf: true } && !nota.Cancelada && !canceladasNoLote.Contains(nota.Chave))
+            {
+                // A nota entrou só pelo PDF: o XML completa os dados e confere com a conta (que não muda sozinha).
+                var confere = Diferencas(ja, nota);
+                var texto = $"Completa a nota que entrou só pelo PDF em {ja.ImportadaEm.ToOffset(TimeSpan.FromHours(-3)):dd/MM/yyyy}";
+                itens.Add(new ItemDaPrevia(Nota(AcaoDaImportacao.LigarAContaExistente,
+                        confere.Count == 0 ? "O XML confere com o que foi lançado pelo PDF." : $"O XML não confere com o lançado pelo PDF: {string.Join("; ", confere)}. Confira a conta.",
+                        null, null, (ja.TituloId, texto)), nota, arquivo, pdf, RegistroDoPdf: ja.Id));
+                continue;
+            }
+
+            if (ja is not null)
             {
                 itens.Add(new ItemDaPrevia(Nota(AcaoDaImportacao.JaImportada, $"Já importada em {ja.ImportadaEm.ToOffset(TimeSpan.FromHours(-3)):dd/MM/yyyy} por {ja.ImportadaPorNome}."),
                     null, null, null));
@@ -194,7 +236,7 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
             var parcelas = emitida || nota.Duplicatas.Count == 0 || nota.Duplicatas.Sum(x => x.Valor) != nota.Valor
                 ? [new DuplicataDaNota("1", nota.Emissao, nota.Valor)]
                 : nota.Duplicatas;
-            if (emitida && existente is not null && await ContaParaLigarAsync(existente.Id, nota.Valor, ct).ConfigureAwait(false) is { } ligar)
+            if (emitida && existente is not null && await ContaParaLigarAsync(existente.Value.Id, nota.Valor, ct).ConfigureAwait(false) is { } ligar)
             {
                 itens.Add(new ItemDaPrevia(Nota(AcaoDaImportacao.LigarAContaExistente, null, parcelas, categoria, ligar), nota, arquivo, pdf));
                 continue;
@@ -203,12 +245,109 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
             itens.Add(new ItemDaPrevia(Nota(emitida ? AcaoDaImportacao.CriarContaAReceber : AcaoDaImportacao.CriarContaAPagar, null, parcelas, categoria), nota, arquivo, pdf));
         }
 
-        foreach (var p in pdfs.Where(p => !pdfsUsados.Contains(p)))
+        // 4. Os PDF sem XML (rodada v86): entram com o que o texto deu; o resto em branco para preencher. Nunca há trava.
+        foreach (var (arquivo, lido) in pdfs.Where(p => !pdfsUsados.Contains(p.Arquivo)))
         {
-            avisos.Add($"{p.Nome}: PDF sem o XML da nota. O sistema lê os dados do XML; envie o XML junto.");
+            itens.Add(await ItemDoPdfAsync(arquivo, lido, clinica, jaImportadas, contrapartes, vistas, ct).ConfigureAwait(false));
         }
 
         return (itens.OrderBy(i => i.Nota.Acao is AcaoDaImportacao.Ilegivel ? 1 : 0).ThenBy(i => i.Nota.Emissao).ToList(), avisos);
+    }
+
+    private sealed record NotaJaImportada(Guid Id, string Chave, DateTimeOffset ImportadaEm, string ImportadaPorNome, bool SoDoPdf, Guid TituloId, string Numero,
+        DateOnly Emissao, decimal Valor);
+
+    /// <summary>
+    /// A nota de um PDF sem o XML. A direção sai do CNPJ da clínica, como no XML; sem achá-la (escaneado, ou a clínica não aparece), a nota
+    /// entra como <see cref="AcaoDaImportacao.Completar"/> e a pessoa diz se é compra ou emitida. A duplicidade é pela chave de acesso; sem
+    /// ela, por número + CNPJ do emitente; sem nada, pelo próprio arquivo (o mesmo PDF não entra duas vezes).
+    /// </summary>
+    private async Task<ItemDaPrevia> ItemDoPdfAsync(ArquivoDoLote arquivo, NotaDoPdf lido, string clinica, Dictionary<string, NotaJaImportada> jaImportadas,
+        Dictionary<string, (Guid Id, string Nome)> contrapartes, HashSet<string> vistas, CancellationToken ct)
+    {
+        var chaveNoBanco = lido.ChaveDeDuplicidade ?? ChaveDoArquivo(arquivo);
+        DirecaoDaNota? direcao = clinica.Length == 0 ? DirecaoDaNota.Compra
+            : lido.EmitenteDocumento == clinica ? DirecaoDaNota.Emitida
+            : lido.DestinatarioDocumento == clinica ? DirecaoDaNota.Compra
+            : null;
+        var emitida = direcao == DirecaoDaNota.Emitida;
+        var docDaContraparte = direcao is null ? null : emitida ? lido.DestinatarioDocumento : lido.EmitenteDocumento;
+        var nomeDaContraparte = direcao is null ? null : emitida ? lido.DestinatarioNome : lido.EmitenteNome;
+        (Guid Id, string Nome)? existente = docDaContraparte is { } d && contrapartes.TryGetValue(d, out var cp) ? cp : null;
+
+        var lidos = new List<CampoDaNota>();
+        if (lido.Chave is not null) lidos.Add(CampoDaNota.Chave);
+        if (lido.Numero is not null) lidos.Add(CampoDaNota.Numero);
+        if (lido.Serie is not null) lidos.Add(CampoDaNota.Serie);
+        if (lido.Emissao is not null) lidos.Add(CampoDaNota.Emissao);
+        if (lido.Valor is not null) lidos.Add(CampoDaNota.Valor);
+        if (lido.ValorBruto is not null) lidos.Add(CampoDaNota.ValorBruto);
+        if (lido.Vencimento is not null) lidos.Add(CampoDaNota.Vencimento);
+        if (docDaContraparte is not null || nomeDaContraparte is not null) lidos.Add(CampoDaNota.Contraparte);
+        if (direcao is not null && clinica.Length > 0) lidos.Add(CampoDaNota.Direcao);
+
+        var parcelas = lido.Valor is { } v && lido.Vencimento is { } venc ? new[] { new DuplicataDaNota("1", venc, v) } : [];
+        NotaNaPrevia Nota(AcaoDaImportacao acao, string? motivo, (Guid Id, string Nome)? categoria = null, (Guid Id, string Texto)? conta = null) =>
+            new(arquivo.Nome, arquivo.Nome, acao, motivo, lido.Tipo, direcao, lido.ChaveDeDuplicidade, lido.Numero, lido.Serie, lido.Emissao, lido.Valor,
+                docDaContraparte, existente?.Nome ?? nomeDaContraparte, existente?.Id, parcelas, categoria?.Id, categoria?.Nome, conta?.Id, conta?.Texto,
+                lido.TemTexto ? OrigemDaNota.Pdf : OrigemDaNota.PdfSemTexto, lidos, lido.ValorBruto, lido.Vencimento);
+
+        if (!vistas.Add(chaveNoBanco))
+        {
+            return new ItemDaPrevia(Nota(AcaoDaImportacao.Ilegivel, "A mesma nota veio duas vezes no lote: entra uma só."), null, null, null);
+        }
+
+        if (jaImportadas.GetValueOrDefault(chaveNoBanco) is { } ja)
+        {
+            return new ItemDaPrevia(Nota(AcaoDaImportacao.JaImportada, $"Já importada em {ja.ImportadaEm.ToOffset(TimeSpan.FromHours(-3)):dd/MM/yyyy} por {ja.ImportadaPorNome}."),
+                null, null, null);
+        }
+
+        var faltam = Faltam(existente?.Nome ?? nomeDaContraparte, lido.Valor, lido.Vencimento);
+        var motivo = !lido.TemTexto
+            ? "PDF sem texto (escaneado): preencha quem, valor e vencimento."
+            : faltam.Count > 0 ? $"Lemos o PDF. Falta preencher: {string.Join(", ", faltam)}." : "Lemos o PDF: confira os dados.";
+        if (direcao is null)
+        {
+            var texto = lido.TemTexto ? "O CNPJ da clínica não aparece no PDF: diga se é compra (a pagar) ou emitida (a receber)" : motivo;
+            return new ItemDaPrevia(Nota(AcaoDaImportacao.Completar, lido.TemTexto ? $"{texto}. {motivo}" : texto), null, null, arquivo, lido, chaveNoBanco, Clinica: clinica);
+        }
+
+        var natureza = emitida ? NaturezaDoTitulo.Receber : NaturezaDoTitulo.Pagar;
+        var categoria = await SugestaoDeCategoria.DaContraparteAsync(Dados, natureza, existente?.Id, ct).ConfigureAwait(false);
+        if (emitida && existente is not null && lido.Valor is { } valor && await ContaParaLigarAsync(existente.Value.Id, valor, ct).ConfigureAwait(false) is { } ligar)
+        {
+            return new ItemDaPrevia(Nota(AcaoDaImportacao.LigarAContaExistente, motivo, categoria, ligar), null, null, arquivo, lido, chaveNoBanco, Clinica: clinica);
+        }
+
+        return new ItemDaPrevia(Nota(emitida ? AcaoDaImportacao.CriarContaAReceber : AcaoDaImportacao.CriarContaAPagar, motivo, categoria), null, null, arquivo, lido,
+            chaveNoBanco, Clinica: clinica);
+    }
+
+    /// <summary>O que falta para criar a conta (quem, valor, vencimento), na ordem da tela.</summary>
+    private static List<string> Faltam(string? quem, decimal? valor, DateOnly? vencimento)
+    {
+        var faltam = new List<string>();
+        if (string.IsNullOrWhiteSpace(quem)) faltam.Add("quem");
+        if (valor is not > 0) faltam.Add("valor");
+        if (vencimento is null) faltam.Add("vencimento");
+        return faltam;
+    }
+
+    /// <summary>A chave sem a de acesso ("nfse:CNPJ:número"), a mesma do PDF, para achar a nota que entrou só pelo PDF.</summary>
+    private static string? ChaveSemAcesso(NotaLida nota) => NotaDoPdf.ChaveSemAcesso((TipoDeNota)nota.Tipo, nota.EmitenteDocumento, nota.Numero);
+
+    /// <summary>O PDF sem chave, sem número ou sem CNPJ: o próprio arquivo é a chave (o mesmo PDF não entra duas vezes).</summary>
+    private static string ChaveDoArquivo(ArquivoDoLote arquivo) => $"pdf:{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(arquivo.Conteudo)).ToLowerInvariant()}";
+
+    /// <summary>O que o XML diz de diferente do que foi lançado pelo PDF (número, data, valor).</summary>
+    private static List<string> Diferencas(NotaJaImportada ja, NotaLida xml)
+    {
+        var d = new List<string>();
+        if (!string.IsNullOrEmpty(ja.Numero) && LeitorDePdfDaNota.NumeroLimpo(ja.Numero) != LeitorDePdfDaNota.NumeroLimpo(xml.Numero)) d.Add($"número {ja.Numero} → {xml.Numero}");
+        if (ja.Emissao != xml.Emissao) d.Add($"emissão {ja.Emissao:dd/MM/yyyy} → {xml.Emissao:dd/MM/yyyy}");
+        if (ja.Valor != xml.Valor) d.Add($"valor {Moeda(ja.Valor)} → {Moeda(xml.Valor)}");
+        return d;
     }
 
     private static ItemDaPrevia Ilegivel(string arquivo, string motivo) =>
@@ -229,36 +368,116 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
 
     // ───────────── A gravação de uma nota ─────────────
 
-    private async Task<NotaImportada> GravarAsync(ItemDaPrevia item, EscolhaDaNota? escolha, CancellationToken ct)
+    private Task<NotaImportada> GravarAsync(ItemDaPrevia item, EscolhaDaNota? escolha, CancellationToken ct) =>
+        item.DoPdf is not null ? GravarDoPdfAsync(item, escolha, ct) : GravarAsync(item, DoXml(item, escolha), ct);
+
+    /// <summary>A nota do XML: os dados são os do documento fiscal (a escolha só decide importar, a categoria e ligar).</summary>
+    private static NotaParaGravar DoXml(ItemDaPrevia item, EscolhaDaNota? escolha)
     {
         var n = item.Nota;
         var lida = item.Lida!;
-        var emitida = n.Direcao == DirecaoDaNota.Emitida;
-        var natureza = emitida ? NaturezaDoTitulo.Receber : NaturezaDoTitulo.Pagar;
+        var ligar = n.Acao == AcaoDaImportacao.LigarAContaExistente && escolha is not { LigarAContaExistente: false } ? n.ContaExistenteId : null;
+        return new NotaParaGravar((TipoDaNotaImportada)lida.Tipo, n.Direcao == DirecaoDaNota.Emitida ? DirecaoDaNotaImportada.Emitida : DirecaoDaNotaImportada.Compra,
+            lida.Chave, lida.Numero, lida.Serie, lida.Emissao, lida.Valor, lida.EmitenteDocumento, lida.EmitenteNome, lida.DestinatarioDocumento, lida.DestinatarioNome,
+            n.ContraparteDocumento, n.ContraparteNome ?? string.Empty, n.ContraparteId, n.Parcelas, escolha?.CategoriaId ?? n.CategoriaSugeridaId, ligar, SoPdf: false);
+    }
 
-        // A contraparte: a que existe pelo CNPJ/CPF, ou criada na hora com o nome do XML.
+    /// <summary>
+    /// A nota só do PDF: o que o PDF deu, corrigido e completado pela escolha (direção, quem, valor, datas, número). Sem quem, valor ou
+    /// vencimento, a nota é recusada com a frase do que falta (as outras do lote seguem).
+    /// </summary>
+    private async Task<NotaImportada> GravarDoPdfAsync(ItemDaPrevia item, EscolhaDaNota? escolha, CancellationToken ct)
+    {
+        var n = item.Nota;
+        var lido = item.DoPdf!;
+        var direcao = escolha?.Direcao ?? n.Direcao
+            ?? throw new RegraVioladaException("Diga se a nota é uma compra (conta a pagar) ou emitida pela clínica (conta a receber).", "direcao");
+        var emitida = direcao == DirecaoDaNota.Emitida;
+        var mudouDirecao = direcao != n.Direcao;
+
+        // Quem: o CNPJ/CPF e o nome da escolha; sem eles, os do PDF do lado certo.
+        string? documento = null;
+        if (!string.IsNullOrWhiteSpace(escolha?.ContraparteDocumento))
+        {
+            if (!DocumentoFiscal.TentarLer(escolha.ContraparteDocumento, out var doc, out _))
+            {
+                throw new RegraVioladaException("O CNPJ/CPF de quem não confere: corrija ou deixe em branco.", "contraparteDocumento");
+            }
+
+            documento = doc!.Numero;
+        }
+
+        documento ??= emitida ? lido.DestinatarioDocumento : lido.EmitenteDocumento;
+        if (documento == item.Clinica && item.Clinica.Length > 0) documento = null; // a clínica não é a outra parte de si mesma
+        var existente = documento is null ? null
+            : await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Documento == documento).Select(c => new { c.Id, c.Nome }), ct).ConfigureAwait(false);
+        var nome = Limpo(escolha?.ContraparteNome) ?? existente?.Nome ?? Limpo(emitida ? lido.DestinatarioNome : lido.EmitenteNome);
+        var valor = escolha?.Valor ?? lido.Valor;
+        var vencimento = escolha?.Vencimento ?? lido.Vencimento;
+        var faltam = Faltam(nome, valor, vencimento);
+        if (faltam.Count > 0)
+        {
+            throw new RegraVioladaException($"Falta preencher {Lista(faltam)} para criar a conta.", faltam[0]);
+        }
+
+        var emissao = escolha?.Emissao ?? lido.Emissao ?? Hoje;
+        var numero = Limpo(escolha?.Numero) ?? lido.Numero ?? string.Empty;
+        var tipo = lido.Tipo is { } t ? (TipoDaNotaImportada)t : TipoDaNotaImportada.NaoIdentificada;
+        var emitenteDoc = emitida ? (lido.EmitenteDocumento ?? item.Clinica) : documento ?? string.Empty;
+        var emitenteNome = emitida ? (lido.EmitenteNome ?? emitenteDoc) : nome!;
+        var destinatarioDoc = emitida ? documento : (lido.DestinatarioDocumento ?? (item.Clinica.Length > 0 ? item.Clinica : null));
+        var destinatarioNome = emitida ? nome : lido.DestinatarioNome;
+
+        // A chave: a de acesso; sem ela, número + CNPJ do emitente (com o que a pessoa corrigiu); sem nada, o arquivo.
+        var chave = lido.Chave ?? NotaDoPdf.ChaveSemAcesso(lido.Tipo, emitenteDoc, numero) ?? item.ChaveDoPdf!;
+        if (await Dados.PrimeiroAsync(Dados.Ler<NotaFiscalImportada>().Where(x => x.Chave == chave).Select(x => new { x.ImportadaEm, x.ImportadaPorNome }), ct).ConfigureAwait(false) is { } ja)
+        {
+            throw new RegraVioladaException($"Esta nota já foi importada em {ja.ImportadaEm.ToOffset(TimeSpan.FromHours(-3)):dd/MM/yyyy} por {ja.ImportadaPorNome} (mesmo número e CNPJ do emitente).", "numero");
+        }
+
+        var natureza = emitida ? NaturezaDoTitulo.Receber : NaturezaDoTitulo.Pagar;
+        var categoria = escolha?.CategoriaId ?? (mudouDirecao || existente?.Id != n.ContraparteId ? null : n.CategoriaSugeridaId)
+            ?? (await SugestaoDeCategoria.DaContraparteAsync(Dados, natureza, existente?.Id, ct).ConfigureAwait(false))?.Id;
+        var ligar = !mudouDirecao && n.Acao == AcaoDaImportacao.LigarAContaExistente && escolha is not { LigarAContaExistente: false } ? n.ContaExistenteId : null;
+        var dados = new NotaParaGravar(tipo, emitida ? DirecaoDaNotaImportada.Emitida : DirecaoDaNotaImportada.Compra, chave, numero, lido.Serie, emissao, valor!.Value,
+            emitenteDoc, emitenteNome, destinatarioDoc, destinatarioNome, documento, nome!, existente?.Id, [new DuplicataDaNota("1", vencimento!.Value, valor.Value)], categoria,
+            ligar, SoPdf: true);
+        return await GravarAsync(item, dados, ct).ConfigureAwait(false);
+
+        static string? Limpo(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        static string Lista(List<string> itens) => itens.Count == 1 ? itens[0] : $"{string.Join(", ", itens.Take(itens.Count - 1))} e {itens[^1]}";
+    }
+
+    private async Task<NotaImportada> GravarAsync(ItemDaPrevia item, NotaParaGravar g, CancellationToken ct)
+    {
+        var emitida = g.Direcao == DirecaoDaNotaImportada.Emitida;
+        var natureza = emitida ? NaturezaDoTitulo.Receber : NaturezaDoTitulo.Pagar;
+        var rotulo = g.Tipo switch { TipoDaNotaImportada.NFe => "NF-e", TipoDaNotaImportada.NFSe => "NFS-e", _ => "Nota" };
+        var numeroNoTexto = string.IsNullOrEmpty(g.Numero) ? "(sem número)" : g.Numero;
+
+        // A contraparte: a que existe pelo CNPJ/CPF, ou criada na hora com o nome do XML (ou do PDF).
         var criada = false;
-        var contraparteId = n.ContraparteId;
+        var contraparteId = g.ContraparteId;
         if (contraparteId is null)
         {
-            var nome = string.IsNullOrWhiteSpace(n.ContraparteNome) ? (emitida ? "Tomador da nota " : "Fornecedor da nota ") + n.Numero : n.ContraparteNome!;
-            var nova = Contraparte.Criar(emitida ? TipoDeContraparte.Outro : TipoDeContraparte.Fornecedor, nome, n.ContraparteDocumento, Agora);
+            var nome = string.IsNullOrWhiteSpace(g.ContraparteNome) ? (emitida ? "Tomador da nota " : "Fornecedor da nota ") + numeroNoTexto : g.ContraparteNome;
+            var nova = Contraparte.Criar(emitida ? TipoDeContraparte.Outro : TipoDeContraparte.Fornecedor, nome, g.ContraparteDocumento, Agora);
             Dados.Adicionar(nova);
-            Auditar("contraparte.criada", nameof(Contraparte), nova.Id, $"Cadastro criado na importação da nota {n.Numero}: {nome}");
+            Auditar("contraparte.criada", nameof(Contraparte), nova.Id, $"Cadastro criado na importação da nota {numeroNoTexto}: {nome}");
             contraparteId = nova.Id;
             criada = true;
         }
 
         Guid tituloId;
         AcaoDaImportacao acao;
-        if (n.Acao == AcaoDaImportacao.LigarAContaExistente && n.ContaExistenteId is { } existente && escolha is not { LigarAContaExistente: false })
+        if (g.LigarA is { } existente)
         {
             tituloId = existente;
             acao = AcaoDaImportacao.LigarAContaExistente;
         }
         else
         {
-            var categoria = escolha?.CategoriaId ?? n.CategoriaSugeridaId
+            var categoria = g.CategoriaId
                 ?? throw new RegraVioladaException("Escolha a categoria da conta: o plano de contas não tem uma que sirva.", "categoria");
             if (criada)
             {
@@ -273,29 +492,53 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
             {
                 await ValidacaoDeCadastros.ConferirAsync(Dados, natureza, contraparteId.Value, categoria, null, ct).ConfigureAwait(false);
             }
-            var competencia = new DateOnly(lida.Emissao.Year, lida.Emissao.Month, 1);
-            await ConferirPeriodoAsync(lida.Emissao, "emissao", ct).ConfigureAwait(false);
-            var descricao = $"{(lida.Tipo == TipoDeNota.NFe ? "NF-e" : "NFS-e")} {lida.Numero}{(lida.Serie is { Length: > 0 } s ? $"/{s}" : string.Empty)} · {n.ContraparteNome}";
-            var titulo = Titulo.Criar(natureza, contraparteId.Value, descricao.Length > 200 ? descricao[..200] : descricao, lida.Numero, categoria, competencia,
-                n.Parcelas.Select(p => new ParcelaPlanejada(p.Valor, p.Vencimento, p.Vencimento)).ToList(), null, null, OrigemDoTitulo.Importacao, Autor, Agora,
-                $"nota:{lida.Chave}");
+
+            var competencia = new DateOnly(g.Emissao.Year, g.Emissao.Month, 1);
+            await ConferirPeriodoAsync(g.Emissao, "emissao", ct).ConfigureAwait(false);
+            var descricao = $"{rotulo} {numeroNoTexto}{(g.Serie is { Length: > 0 } s ? $"/{s}" : string.Empty)} · {g.ContraparteNome}";
+            var titulo = Titulo.Criar(natureza, contraparteId.Value, descricao.Length > 200 ? descricao[..200] : descricao, string.IsNullOrEmpty(g.Numero) ? null : g.Numero,
+                categoria, competencia, g.Parcelas.Select(p => new ParcelaPlanejada(p.Valor, p.Vencimento, p.Vencimento)).ToList(), null, null, OrigemDoTitulo.Importacao,
+                Autor, Agora, $"nota:{g.Chave}");
             Dados.Adicionar(titulo);
-            Auditar("titulo.lancado", nameof(Titulo), titulo.Id, $"Conta a {(emitida ? "receber" : "pagar")} criada pela nota {lida.Numero}: {n.ContraparteNome}, {Moeda(lida.Valor)}");
+            Auditar("titulo.lancado", nameof(Titulo), titulo.Id,
+                $"Conta a {(emitida ? "receber" : "pagar")} criada pela nota {numeroNoTexto}{(g.SoPdf ? " (só o PDF)" : string.Empty)}: {g.ContraparteNome}, {Moeda(g.Valor)}");
             tituloId = titulo.Id;
             acao = emitida ? AcaoDaImportacao.CriarContaAReceber : AcaoDaImportacao.CriarContaAPagar;
         }
 
-        var registro = NotaFiscalImportada.Registrar((TipoDaNotaImportada)lida.Tipo, emitida ? DirecaoDaNotaImportada.Emitida : DirecaoDaNotaImportada.Compra, lida.Chave,
-            lida.Numero, lida.Serie, lida.Emissao, lida.Valor, lida.EmitenteDocumento, lida.EmitenteNome, lida.DestinatarioDocumento, lida.DestinatarioNome, tituloId, Autor, Agora);
+        var registro = NotaFiscalImportada.Registrar(g.Tipo, g.Direcao, g.Chave, g.Numero, g.Serie, g.Emissao, g.Valor, g.EmitenteDocumento, g.EmitenteNome,
+            g.DestinatarioDocumento, g.DestinatarioNome, tituloId, Autor, Agora);
         Dados.Adicionar(registro);
 
         // O XML e o PDF ficam anexados à conta (a porta de arquivos guarda; o anexo aponta).
         registro.Anexar(await AnexarAsync(tituloId, item.Xml, "application/xml", ct).ConfigureAwait(false),
             await AnexarAsync(tituloId, item.Pdf, "application/pdf", ct).ConfigureAwait(false));
         Auditar("nota.importada", nameof(NotaFiscalImportada), registro.Id,
-            $"Nota {lida.Numero} ({lida.Chave}) importada e ligada à conta{(acao == AcaoDaImportacao.LigarAContaExistente ? " que já existia" : string.Empty)}");
+            $"Nota {numeroNoTexto} ({g.Chave}) importada{(g.SoPdf ? " só pelo PDF" : string.Empty)} e ligada à conta{(acao == AcaoDaImportacao.LigarAContaExistente ? " que já existia" : string.Empty)}");
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        return new NotaImportada(lida.Chave, tituloId, acao, criada);
+        return new NotaImportada(g.Chave, tituloId, acao, criada);
+    }
+
+    /// <summary>
+    /// O XML da nota que entrou só pelo PDF: os dados da nota passam a ser os do XML e o XML (e o PDF, se veio) é anexado à conta. A conta
+    /// não muda sozinha; a diferença fica na trilha e na prévia ("Confira a conta").
+    /// </summary>
+    private async Task<NotaImportada> CompletarComXmlAsync(ItemDaPrevia item, Guid registroId, CancellationToken ct)
+    {
+        var lida = item.Lida!;
+        var registro = await Dados.PrimeiroAsync(Dados.Consultar<NotaFiscalImportada>().Where(x => x.Id == registroId), ct).ConfigureAwait(false)
+            ?? throw new RegraVioladaException("A nota do PDF não foi achada: importe de novo.", "chave");
+        var xmlId = await AnexarAsync(registro.TituloId, item.Xml, "application/xml", ct).ConfigureAwait(false);
+        var pdfId = await AnexarAsync(registro.TituloId, item.Pdf, "application/pdf", ct).ConfigureAwait(false);
+        var antes = $"nº {registro.Numero}, {registro.Emissao:dd/MM/yyyy}, {Moeda(registro.Valor)}";
+        registro.CompletarComXml((TipoDaNotaImportada)lida.Tipo, lida.Chave, lida.Numero, lida.Serie, lida.Emissao, lida.Valor, lida.EmitenteDocumento, lida.EmitenteNome,
+            lida.DestinatarioDocumento, lida.DestinatarioNome, xmlId!.Value);
+        registro.Anexar(null, pdfId);
+        Auditar("nota.completada", nameof(NotaFiscalImportada), registro.Id,
+            $"XML da nota {lida.Numero} ({lida.Chave}) completou a nota que entrou só pelo PDF. Antes: {antes}. XML: {lida.Emissao:dd/MM/yyyy}, {Moeda(lida.Valor)}"
+            + (item.Nota.Motivo is { } m && m.StartsWith("O XML não confere", StringComparison.Ordinal) ? $". {m}" : string.Empty));
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        return new NotaImportada(lida.Chave, registro.TituloId, AcaoDaImportacao.LigarAContaExistente, false);
     }
 
     private async Task<Guid?> AnexarAsync(Guid tituloId, ArquivoDoLote? arquivo, string tipo, CancellationToken ct)
@@ -356,9 +599,9 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
                 {
                     var compra = n.Direcao == DirecaoDaNotaImportada.Compra;
                     var pasta = compra ? "a-pagar" : "a-receber";
-                    var xml = await GravarNoZipAsync(zip, usados, pasta, n.XmlAnexoId, arquivos, $"{n.Chave}.xml", ct).ConfigureAwait(false);
-                    var pdf = await GravarNoZipAsync(zip, usados, pasta, n.PdfAnexoId, arquivos, $"{n.Chave}.pdf", ct).ConfigureAwait(false);
-                    Linha(csv, n.Emissao.ToString("dd/MM/yyyy", PtBr), n.Tipo == TipoDaNotaImportada.NFe ? "NF-e" : "NFS-e", compra ? "Compra (a pagar)" : "Emitida (a receber)",
+                    var xml = await GravarNoZipAsync(zip, usados, pasta, n.XmlAnexoId, arquivos, $"{NomeNoZip(n.Chave)}.xml", ct).ConfigureAwait(false);
+                    var pdf = await GravarNoZipAsync(zip, usados, pasta, n.PdfAnexoId, arquivos, $"{NomeNoZip(n.Chave)}.pdf", ct).ConfigureAwait(false);
+                    Linha(csv, n.Emissao.ToString("dd/MM/yyyy", PtBr), n.Tipo switch { TipoDaNotaImportada.NFe => "NF-e", TipoDaNotaImportada.NFSe => "NFS-e", _ => "Nota (só PDF)" }, compra ? "Compra (a pagar)" : "Emitida (a receber)",
                         n.Numero, n.Serie, n.Chave, FormatarDocumento(compra ? n.EmitenteDocumento : n.DestinatarioDocumento), compra ? n.EmitenteNome : n.DestinatarioNome,
                         n.Valor.ToString("0.00", PtBr), Situacao(n.TituloId), xml, pdf);
                 }
@@ -400,6 +643,9 @@ public sealed class ServicoDeNotasFiscais(IDadosDoFinanceiro dados, IUsuarioAtua
         await origem.CopyToAsync(destino, ct).ConfigureAwait(false);
         return caminho;
     }
+
+    /// <summary>A chave como nome de arquivo: "nfse:CNPJ:número" tem dois-pontos, que o Windows não aceita no nome.</summary>
+    private static string NomeNoZip(string chave) => chave.Replace(':', '-');
 
     private static string? FormatarDocumento(string? doc) => DocumentoFiscal.TentarLer(doc, out var lido, out _) ? lido!.Formatado : doc;
 

@@ -10,6 +10,9 @@ public enum TipoDeNota
 {
     NFe = 1,
     NFSe = 2,
+
+    /// <summary>Rodada v86: o PDF sem texto (escaneado) não diz o tipo; a tela mostra "Nota".</summary>
+    NaoIdentificada = 3,
 }
 
 /// <summary>Compra: a clínica é destinatária/tomadora (conta a PAGAR). Emitida: a clínica é emitente/prestadora (conta a RECEBER).</summary>
