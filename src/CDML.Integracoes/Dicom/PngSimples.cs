@@ -87,6 +87,106 @@ public static class PngSimples
         return (largura, altura, cinza, idat.ToArray());
     }
 
+    /// <summary>
+    /// Lê um PNG qualquer de 8 bits (cinza, RGB, com ou sem transparência; não entrelaçado) para RGB sobre fundo branco: o logo da
+    /// clínica (RGBA) entra na folha em PDF.
+    /// </summary>
+    public static (int Largura, int Altura, byte[] Rgb) LerParaRgb(byte[] png)
+    {
+        ArgumentNullException.ThrowIfNull(png);
+        if (png.Length < 8 || !png.AsSpan(0, 8).SequenceEqual(Assinatura))
+        {
+            throw new ArgumentException("Não é um PNG.", nameof(png));
+        }
+
+        int largura = 0, altura = 0, tipo = 0;
+        using var idat = new MemoryStream();
+        var pos = 8;
+        while (pos + 8 <= png.Length)
+        {
+            var tamanho = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(pos));
+            var nome = System.Text.Encoding.ASCII.GetString(png, pos + 4, 4);
+            var corpo = png.AsSpan(pos + 8, tamanho);
+            if (nome == "IHDR")
+            {
+                largura = BinaryPrimitives.ReadInt32BigEndian(corpo);
+                altura = BinaryPrimitives.ReadInt32BigEndian(corpo[4..]);
+                tipo = corpo[9];
+                if (corpo[8] != 8 || tipo is not (0 or 2 or 4 or 6) || corpo[12] != 0)
+                {
+                    throw new ArgumentException("PNG não suportado (só 8 bits, sem paleta, sem entrelaçar).", nameof(png));
+                }
+            }
+            else if (nome == "IDAT")
+            {
+                idat.Write(corpo);
+            }
+
+            pos += 12 + tamanho;
+        }
+
+        var canais = tipo switch { 0 => 1, 2 => 3, 4 => 2, _ => 4 };
+        var linha = largura * canais;
+        var bruto = new byte[(linha + 1) * altura];
+        idat.Position = 0;
+        using (var z = new ZLibStream(idat, CompressionMode.Decompress))
+        {
+            var lidos = 0;
+            int n;
+            while (lidos < bruto.Length && (n = z.Read(bruto, lidos, bruto.Length - lidos)) > 0) lidos += n;
+        }
+
+        var pixels = new byte[linha * altura];
+        for (var y = 0; y < altura; y++)
+        {
+            var filtro = bruto[y * (linha + 1)];
+            for (var x = 0; x < linha; x++)
+            {
+                var v = bruto[(y * (linha + 1)) + 1 + x];
+                int a = x >= canais ? pixels[(y * linha) + x - canais] : 0;
+                int b = y > 0 ? pixels[((y - 1) * linha) + x] : 0;
+                int c = x >= canais && y > 0 ? pixels[((y - 1) * linha) + x - canais] : 0;
+                pixels[(y * linha) + x] = (byte)(filtro switch
+                {
+                    1 => v + a,
+                    2 => v + b,
+                    3 => v + ((a + b) / 2),
+                    4 => v + Paeth(a, b, c),
+                    _ => v,
+                });
+            }
+        }
+
+        var rgb = new byte[largura * altura * 3];
+        for (var i = 0; i < largura * altura; i++)
+        {
+            int r, g, bl, alfa;
+            switch (canais)
+            {
+                case 1: r = g = bl = pixels[i]; alfa = 255; break;
+                case 2: r = g = bl = pixels[2 * i]; alfa = pixels[(2 * i) + 1]; break;
+                case 3: r = pixels[3 * i]; g = pixels[(3 * i) + 1]; bl = pixels[(3 * i) + 2]; alfa = 255; break;
+                default: r = pixels[4 * i]; g = pixels[(4 * i) + 1]; bl = pixels[(4 * i) + 2]; alfa = pixels[(4 * i) + 3]; break;
+            }
+
+            // Sobre o branco do papel.
+            rgb[3 * i] = (byte)(((r * alfa) + (255 * (255 - alfa))) / 255);
+            rgb[(3 * i) + 1] = (byte)(((g * alfa) + (255 * (255 - alfa))) / 255);
+            rgb[(3 * i) + 2] = (byte)(((bl * alfa) + (255 * (255 - alfa))) / 255);
+        }
+
+        return (largura, altura, rgb);
+    }
+
+    private static int Paeth(int a, int b, int c)
+    {
+        var p = a + b - c;
+        var pa = Math.Abs(p - a);
+        var pb = Math.Abs(p - b);
+        var pc = Math.Abs(p - c);
+        return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+    }
+
     private static void Pedaco(Stream s, string tipo, ReadOnlySpan<byte> dados)
     {
         Span<byte> cabeca = stackalloc byte[8];

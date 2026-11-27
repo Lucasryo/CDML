@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using CDML.Aplicacao.Consultorio.Dicom;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
@@ -27,6 +28,13 @@ public static class DicomNaWeb
     public static IServiceCollection AddDicom(this IServiceCollection servicos)
     {
         servicos.AddSingleton(_ => new FilaDeExamesDicom());
+        // O PDF com o logo da clínica, o mesmo do timbre da folha da tela (wwwroot/marca).
+        servicos.Replace(ServiceDescriptor.Singleton<IGeradorDePdfDoExameDicom>(sp =>
+        {
+            var raiz = sp.GetService<IWebHostEnvironment>()?.WebRootPath;
+            var logo = raiz is null ? null : Path.Combine(raiz, "marca", "lagomar-logo-grafite.png");
+            return new CDML.Integracoes.Dicom.PdfDoExameDicom(logo is not null && File.Exists(logo) ? File.ReadAllBytes(logo) : null);
+        }));
         servicos.AddScoped<IServicoDeExamesDicom, ServicoDeExamesDicom>();
         servicos.AddHostedService<CDML.Integracoes.Dicom.TarefaDosExamesDicom>();
         return servicos;
