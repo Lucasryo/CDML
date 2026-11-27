@@ -161,7 +161,7 @@
             };
             return new EstadoTrilha("Lendo o exame",
             [
-                new("enviar", "Enviar o arquivo", Estado(0, atual), _imp is null ? $"{_enviando ?? 0}%" : _nomeDoArquivo),
+                new("enviar", "Enviar o arquivo", Estado(0, atual), _imp is null ? $"{_enviando ?? 0}%" : null),
                 new("ler", "Ler as imagens", Estado(1, atual), atual == 1 ? (falhou ? _imp?.Erro : $"{_imp?.Percentual ?? 0}% · {_imp?.Etapa}") : null),
                 new("miniaturas", "Gerar as miniaturas", Estado(2, atual), atual == 2 ? (falhou ? _imp?.Erro : $"{_imp?.Percentual ?? 0}%") : null),
             ], Contexto: _nomeDoArquivo, Anuncio: atual == 3 ? "Exame lido: escolha as imagens." : null);
