@@ -5,7 +5,17 @@ public sealed record ImagemLidaDicom(string Id, string Legenda, string ArquivoPn
 
 public sealed record SerieLidaDicom(string Id, int? Numero, string Descricao, string Modalidade, IReadOnlyList<ImagemLidaDicom> Imagens);
 
-public sealed record EstudoLidoDicom(string Id, string Descricao, string Modalidades, DateOnly? Data, IReadOnlyList<SerieLidaDicom> Series);
+public sealed record EstudoLidoDicom(string Id, string Descricao, string Modalidades, DateOnly? Data, IReadOnlyList<SerieLidaDicom> Series,
+    string? NumeroDoExame = null)
+{
+    /// <summary>"Série 2 · Axial T2" (ou só "Série 2"; sem número, a descrição).</summary>
+    public static string RotuloDaSerie(SerieLidaDicom s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        var desc = string.IsNullOrWhiteSpace(s.Descricao) || s.Descricao == $"Série {s.Numero}" ? null : s.Descricao.Trim();
+        return s.Numero is { } n ? desc is null ? $"Série {n}" : $"Série {n} · {desc}" : desc ?? "Série";
+    }
+}
 
 /// <summary>O que o zip trouxe: os estudos e o paciente que o DICOM diz (o primeiro com nome).</summary>
 public sealed record LeituraDoExameDicom(IReadOnlyList<EstudoLidoDicom> Estudos, int ArquivosLidos, int ArquivosIgnorados, string? NomeNoExame,
@@ -32,7 +42,7 @@ public sealed record ImagemParaPdf(byte[] Png, string Legenda);
 
 /// <summary>A folha do exame para o PDF gerado no servidor (o mesmo padrão da folha A4 dos documentos).</summary>
 public sealed record FolhaParaPdf(string Clinica, string? LinhaDaClinica, string? Rodape, IReadOnlyList<CampoDaFicha> DadosDoPaciente, string Descricao,
-    string Modalidade, DateOnly? DataDoExame, int ImagensPorFolha, IReadOnlyList<IReadOnlyList<ImagemParaPdf>> Paginas, DateTimeOffset GeradoEm);
+    string Modalidade, DateOnly? DataDoExame, string? NumeroDoExame, IReadOnlyList<Dominio.Consultorio.PaginaDoExame<ImagemParaPdf>> Paginas, DateTimeOffset GeradoEm);
 
 /// <summary>Gera o PDF da folha (A4 em pé, "Página X de Y"). Sem serviço externo.</summary>
 public interface IGeradorDePdfDoExameDicom

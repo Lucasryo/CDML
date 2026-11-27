@@ -87,10 +87,10 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
                 {
                     var marcadasDaSerie = marcadas[n++];
                     naTela.Add(new SerieDicomNaTela(s.Id, s.Numero, s.Descricao, s.Modalidade, marcadasDaSerie.Count < s.Imagens.Count,
-                        s.Imagens.Select((im, k) => new ImagemDicomNaTela(im.Id, im.Legenda, marcadasDaSerie.Contains(k), im.Largura, im.Altura)).ToList()));
+                        s.Imagens.Select((im, k) => new ImagemDicomNaTela(im.Id, im.Legenda, marcadasDaSerie.Contains(k), im.Largura, im.Altura)).ToList(), EstudoLidoDicom.RotuloDaSerie(s)));
                 }
 
-                estudos.Add(new EstudoDicomNaTela(e.Id, e.Descricao, e.Modalidades, e.Data, naTela));
+                estudos.Add(new EstudoDicomNaTela(e.Id, e.Descricao, e.Modalidades, e.Data, naTela, e.NumeroDoExame));
             }
         }
 
@@ -118,7 +118,7 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
 
             if (!RegrasDoExameDicom.LayoutsPermitidos.Contains(escolha.ImagensPorFolha))
             {
-                throw new RegraVioladaException("Escolha 1, 2, 4, 6 ou 9 imagens por folha.", "layout");
+                throw new RegraVioladaException(RegrasDoExameDicom.FraseDoLayout, "layout");
             }
 
             var todas = leitura.Estudos.SelectMany(e => e.Series).SelectMany(s => s.Imagens).ToList();
@@ -146,6 +146,8 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
                 .Select(s => s.Modalidade).Where(m => m.Length > 0).Distinct());
 
             // As imagens primeiro na porta de arquivos (que nunca apaga); o PDF com elas; o registro na ficha é o salvamento do ato.
+            var serieDe = leitura.Estudos.SelectMany(e => e.Series).SelectMany(s => s.Imagens.Select(im => (im.Id, Serie: (s.Id, Rotulo: EstudoLidoDicom.RotuloDaSerie(s)))))
+                .ToDictionary(x => x.Id, x => x.Serie, StringComparer.Ordinal);
             var guardadas = new List<(ImagemLidaDicom Imagem, ArquivoGuardado Arquivo, byte[] Png)>();
             foreach (var im in escolhidas)
             {
@@ -157,24 +159,27 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
             var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
             var clinica = ClinicaNoDocumento.De(config);
             var cabecalho = await FichaDoDocumento.CabecalhoAsync(Dados, pacienteId, Hoje, ct).ConfigureAwait(false);
-            var paginas = RegrasDoExameDicom.EmFolhas(guardadas.Select(g => new ImagemParaPdf(g.Png, g.Imagem.Legenda)).ToList(), escolha.ImagensPorFolha);
+            // UM PDF por exame (dono, 28/11/2026): uma página por série, a grade densa (automático até 4×5), na ordem da leitura.
+            var paginas = RegrasDoExameDicom.PaginasPorSerie(guardadas.Select(g => (serieDe[g.Imagem.Id].Id, serieDe[g.Imagem.Id].Rotulo,
+                new ImagemParaPdf(g.Png, g.Imagem.Legenda))).ToList(), escolha.ImagensPorFolha);
             var bytes = pdf.Gerar(new FolhaParaPdf(clinica.Nome, LinhaDaClinica(clinica), clinica.Rodape, cabecalho, descricao, modalidades, estudo.Data,
-                escolha.ImagensPorFolha, paginas, Agora));
-            if (bytes.LongLength > AnexoDoPaciente.TamanhoMaximo)
+                estudo.NumeroDoExame, paginas, Agora));
+            if (bytes.LongLength > AnexoDoPaciente.TamanhoMaximoGerado)
             {
-                throw new RegraVioladaException("O PDF passaria de 20 MB: marque menos imagens ou ponha mais imagens por folha.", "imagens");
+                throw new RegraVioladaException("O PDF passaria do limite: marque menos imagens.", "imagens");
             }
 
             using var corpoDoPdf = new MemoryStream(bytes, writable: false);
             var arquivoDoPdf = await arquivos.GuardarAsync(corpoDoPdf, NomeDoPdf(descricao, estudo.Data), "application/pdf", ct).ConfigureAwait(false);
             var anexo = AnexoDoPaciente.Registrar(pacienteId, i.AtendimentoId, TipoDeAnexo.Imagem, $"{descricao} (imagens em PDF)", estudo.Data is { } d && d <= Hoje ? d : null,
-                arquivoDoPdf.Chave, arquivoDoPdf.NomeOriginal, arquivoDoPdf.TipoDeConteudo, arquivoDoPdf.Tamanho, arquivoDoPdf.Sha256, Hoje, Autor, Agora);
+                arquivoDoPdf.Chave, arquivoDoPdf.NomeOriginal, arquivoDoPdf.TipoDeConteudo, arquivoDoPdf.Tamanho, arquivoDoPdf.Sha256, Hoje, Autor, Agora,
+                AnexoDoPaciente.TamanhoMaximoGerado);
             Dados.Adicionar(anexo);
             var exame = ExameDicom.Guardar(pacienteId, i.AtendimentoId, descricao, modalidades, estudo.Data, escolha.ImagensPorFolha, anexo.Id, escolha.EnviarAoPortal,
-                !conferencia.Bate, conferencia.NomeNoExame, Autor, Agora);
+                !conferencia.Bate, conferencia.NomeNoExame, Autor, Agora, estudo.NumeroDoExame);
             foreach (var g in guardadas)
             {
-                exame.AdicionarImagem(g.Arquivo.Chave, g.Imagem.Legenda, g.Imagem.Largura, g.Imagem.Altura);
+                exame.AdicionarImagem(g.Arquivo.Chave, g.Imagem.Legenda, g.Imagem.Largura, g.Imagem.Altura, serieDe[g.Imagem.Id].Rotulo);
             }
 
             Dados.Adicionar(exame);
@@ -302,11 +307,10 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
 
         var cabecalho = await FichaDoDocumento.CabecalhoAsync(Dados, e.PacienteId, Hoje, ct).ConfigureAwait(false);
         var guardadas = await Dados.ListarAsync(Dados.Ler<ImagemDoExameDicom>().Where(x => x.ExameId == e.Id).OrderBy(x => x.Ordem), ct).ConfigureAwait(false);
-        var imagens = guardadas
-            .Select(x => new ImagemNaFolhaDicom(x.Ordem, UrlDeImagem(e.Id, x.Ordem), x.Legenda, x.Largura, x.Altura))
-            .ToList();
+        var paginas = RegrasDoExameDicom.PaginasPorSerie(guardadas.Select(x => (x.Serie ?? "Imagens", x.Serie ?? "Imagens",
+            new ImagemNaFolhaDicom(x.Ordem, UrlDeImagem(e.Id, x.Ordem), x.Legenda, x.Largura, x.Altura))).ToList(), e.ImagensPorFolha);
         return new FolhaDoExameDicom(e.Id, e.PacienteId, cabecalho, e.Descricao, e.Modalidade, e.DataDoExame, e.ImagensPorFolha,
-            RegrasDoExameDicom.EmFolhas(imagens, e.ImagensPorFolha));
+            paginas.Select(p => new PaginaDoExameDicom(p.Serie, p.Colunas, p.Linhas, p.Imagens)).ToList(), e.NumeroDoExame);
     }
 
     public async Task<Stream?> ImagemAsync(Guid exameId, int ordem, CancellationToken ct = default)

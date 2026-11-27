@@ -63,7 +63,7 @@ public sealed class ProcessadorDeExameDicom : IProcessadorDeExameDicom
         var feitas = 0;
         var contador = 0;
         var estudos = new List<EstudoLidoDicom>();
-        foreach (var estudo in lidos.GroupBy(l => l.Estudo).OrderBy(g => g.Min(x => x.DataDoEstudo ?? DateOnly.MaxValue)))
+        foreach (var estudo in lidos.GroupBy(ChaveDoEstudo(lidos)).OrderBy(g => g.Min(x => x.DataDoEstudo ?? DateOnly.MaxValue)))
         {
             var series = new List<SerieLidaDicom>();
             foreach (var serie in estudo.GroupBy(l => l.Serie).OrderBy(g => g.First().NumeroDaSerie ?? int.MaxValue))
@@ -108,7 +108,8 @@ public sealed class ProcessadorDeExameDicom : IProcessadorDeExameDicom
             {
                 var p = estudo.First();
                 estudos.Add(new EstudoLidoDicom($"e{estudos.Count + 1}", p.DescricaoDoEstudo ?? DescricaoPadrao(series), string.Join(", ", series.Select(s => s.Modalidade)
-                    .Where(m => m.Length > 0).Distinct()), p.DataDoEstudo, series));
+                    .Where(m => m.Length > 0).Distinct()), p.DataDoEstudo, series,
+                    estudo.Select(x => x.Acesso).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))));
             }
         }
 
@@ -202,7 +203,8 @@ public sealed class ProcessadorDeExameDicom : IProcessadorDeExameDicom
     // ───── O DICOM ─────
 
     private sealed record Cabecalho(string Caminho, string Estudo, string Serie, int? NumeroDaSerie, int? NumeroDaImagem, int Quadros, string Modalidade,
-        string? DescricaoDaSerie, string? DescricaoDoEstudo, DateOnly? DataDoEstudo, string? Paciente, DateOnly? Nascimento, string? IdDoPaciente);
+        string? DescricaoDaSerie, string? DescricaoDoEstudo, DateOnly? DataDoEstudo, string? Paciente, DateOnly? Nascimento, string? IdDoPaciente,
+        string? Acesso = null);
 
     private static Cabecalho? LerCabecalho(string caminho)
     {
@@ -233,7 +235,8 @@ public sealed class ProcessadorDeExameDicom : IProcessadorDeExameDicom
                 Math.Max(1, Inteiro(ds, DicomTag.NumberOfFrames) ?? 1),
                 ds.GetSingleValueOrDefault(DicomTag.Modality, string.Empty).Trim().ToUpperInvariant(),
                 Texto(ds, DicomTag.SeriesDescription), Texto(ds, DicomTag.StudyDescription), Data(ds, DicomTag.StudyDate) ?? Data(ds, DicomTag.SeriesDate),
-                Texto(ds, DicomTag.PatientName), Data(ds, DicomTag.PatientBirthDate), Texto(ds, DicomTag.PatientID));
+                Texto(ds, DicomTag.PatientName), Data(ds, DicomTag.PatientBirthDate), Texto(ds, DicomTag.PatientID),
+                Texto(ds, DicomTag.AccessionNumber));
         }
 #pragma warning disable CA1031 // o que não abre como DICOM é ignorado (e contado)
         catch (Exception)
@@ -255,13 +258,31 @@ public sealed class ProcessadorDeExameDicom : IProcessadorDeExameDicom
     internal static IReadOnlyList<int> Quadros(int total) =>
         total <= RegrasDoExameDicom.QuadrosChave ? Enumerable.Range(0, total).ToList() : RegrasDoExameDicom.Amostra(total, RegrasDoExameDicom.QuadrosChave).Order().ToList();
 
-    private static string Legenda(int? serie, int? imagem, int quadro, int quadros)
+    /// <summary>
+    /// O rótulo curto do canto da imagem (modelo do centro de diagnóstico, 28/11): "S2 · 14" (série e número), "S3 · 1 · q4/12" no
+    /// multiframe.
+    /// </summary>
+    internal static string Legenda(int? serie, int? imagem, int quadro, int quadros)
     {
         var partes = new List<string>();
-        if (serie is { } s) partes.Add($"Série {s}");
-        if (imagem is { } i) partes.Add($"Imagem {i}");
-        if (quadros > 1) partes.Add($"Quadro {quadro + 1}/{quadros}");
+        if (serie is { } s) partes.Add($"S{s}");
+        if (imagem is { } i) partes.Add(i.ToString(CultureInfo.InvariantCulture));
+        if (quadros > 1) partes.Add($"q{quadro + 1}/{quadros}");
         return partes.Count == 0 ? "Imagem" : string.Join(" · ", partes);
+    }
+
+    /// <summary>
+    /// A chave do estudo. O número do exame (AccessionNumber) junta o que é o mesmo exame; sem ele, o StudyInstanceUID. A captura
+    /// secundária de algumas máquinas manda CADA imagem como estudo próprio (prova de 28/11: 40 imagens viravam 40 estudos de 1
+    /// imagem): se todo estudo tem 1 arquivo só e o paciente é o mesmo, é um exame só.
+    /// </summary>
+    private static Func<Cabecalho, string> ChaveDoEstudo(IReadOnlyList<Cabecalho> lidos)
+    {
+        string Basica(Cabecalho c) => string.IsNullOrWhiteSpace(c.Acesso) ? c.Estudo : "acesso:" + c.Acesso;
+        var grupos = lidos.GroupBy(Basica).ToList();
+        var soAvulsos = grupos.Count > 1 && grupos.All(g => g.Count() == 1)
+            && lidos.Select(l => (l.Paciente ?? string.Empty).Trim().ToUpperInvariant()).Distinct().Count() == 1;
+        return soAvulsos ? _ => "um-exame" : Basica;
     }
 
     private static string DescricaoPadrao(IReadOnlyList<SerieLidaDicom> series) =>

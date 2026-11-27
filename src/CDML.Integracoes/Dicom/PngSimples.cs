@@ -91,7 +91,8 @@ public static class PngSimples
     /// Lê um PNG qualquer de 8 bits (cinza, RGB, com ou sem transparência; não entrelaçado) para RGB sobre fundo branco: o logo da
     /// clínica (RGBA) entra na folha em PDF.
     /// </summary>
-    public static (int Largura, int Altura, byte[] Rgb) LerParaRgb(byte[] png)
+    /// <summary>Os pixels de um PNG de 8 bits (cinza, RGB, com ou sem transparência; não entrelaçado), já sem os filtros.</summary>
+    private static (int Largura, int Altura, int Canais, byte[] Pixels) Decodificar(byte[] png)
     {
         ArgumentNullException.ThrowIfNull(png);
         if (png.Length < 8 || !png.AsSpan(0, 8).SequenceEqual(Assinatura))
@@ -157,6 +158,12 @@ public static class PngSimples
             }
         }
 
+        return (largura, altura, canais, pixels);
+    }
+
+    public static (int Largura, int Altura, byte[] Rgb) LerParaRgb(byte[] png)
+    {
+        var (largura, altura, canais, pixels) = Decodificar(png);
         var rgb = new byte[largura * altura * 3];
         for (var i = 0; i < largura * altura; i++)
         {
@@ -176,6 +183,46 @@ public static class PngSimples
         }
 
         return (largura, altura, rgb);
+    }
+
+    /// <summary>
+    /// O PNG com o lado maior até <paramref name="ladoMaximo"/> (média de cada caixa de pixels), no mesmo formato: cinza fica cinza, RGB
+    /// fica RGB. Menor que isso, volta o mesmo. Para o PDF não carregar 1024 px numa célula de 4×5.
+    /// </summary>
+    public static byte[] Reduzir(byte[] png, int ladoMaximo)
+    {
+        var (l, a, canais, pixels) = Decodificar(png);
+        if (Math.Max(l, a) <= ladoMaximo || canais is 2 or 4)
+        {
+            return png;
+        }
+
+        var escala = ladoMaximo / (double)Math.Max(l, a);
+        var nl = Math.Max(1, (int)Math.Round(l * escala));
+        var na = Math.Max(1, (int)Math.Round(a * escala));
+        var saida = new byte[nl * na * canais];
+        for (var y = 0; y < na; y++)
+        {
+            var y0 = (int)((long)y * a / na);
+            var y1 = Math.Max(y0 + 1, (int)((long)(y + 1) * a / na));
+            for (var x = 0; x < nl; x++)
+            {
+                var x0 = (int)((long)x * l / nl);
+                var x1 = Math.Max(x0 + 1, (int)((long)(x + 1) * l / nl));
+                for (var k = 0; k < canais; k++)
+                {
+                    long soma = 0;
+                    for (var yy = y0; yy < y1; yy++)
+                    {
+                        for (var xx = x0; xx < x1; xx++) soma += pixels[(((yy * l) + xx) * canais) + k];
+                    }
+
+                    saida[(((y * nl) + x) * canais) + k] = (byte)(soma / ((y1 - y0) * (x1 - x0)));
+                }
+            }
+        }
+
+        return Gravar(nl, na, canais == 1, saida);
     }
 
     private static int Paeth(int a, int b, int c)
