@@ -17,20 +17,32 @@ public class MarcadoresDoDocumentoTests
     ]);
 
     [Fact]
-    public void Troca_os_marcadores_com_acento_ou_sem_e_marca_o_que_falta_uma_vez()
+    public void Escreve_os_dados_com_acento_ou_sem_e_o_que_falta_some_do_texto_e_vai_so_para_a_lista()
     {
-        var r = MarcadoresDoDocumento.Preencher("{Nome} ({IDADE}), CPF {cpf}, mora em {endereço}; {endereco}. {convênio}. {profissional}, {data}.",
+        // Dono (27/11): nenhuma chave nem "[falta X]" em tela; o que falta é aviso ao lado.
+        var r = MarcadoresDoDocumento.Preencher("{Nome} ({IDADE}), CPF {cpf}, mora em {endereço}. {endereco} {convênio}. {profissional}, {data}.",
             Ficha.Valores("Dra. Exemplo", new DateOnly(2026, 11, 26)));
 
-        r.Texto.Should().Be("Paciente Inventada (36 anos), CPF [falta CPF], mora em [falta Endereço]; [falta Endereço]. Convênio Fictício E · carteirinha 0000. Dra. Exemplo, 26/11/2026.");
+        r.Texto.Should().Be("Paciente Inventada (36 anos), CPF, mora em. Convênio Fictício E · carteirinha 0000. Dra. Exemplo, 26/11/2026.");
+        r.Texto.Should().NotContain("{").And.NotContain("[falta");
         r.Faltando.Should().Equal("CPF", "Endereço");
+    }
+
+    [Fact]
+    public void Sem_chaves_o_modelo_antigo_vira_texto_puro_e_o_desconhecido_fica()
+    {
+        // Dono (27/11): "retire as chaves". Fora de um paciente (e ao gravar o modelo), a chave some.
+        MarcadoresDoDocumento.SemChaves("Declaro que {paciente}, CPF {Cpf}, esteve em consulta em {data de hoje}. {cor favorita}")
+            .Should().Be("Declaro que, CPF, esteve em consulta em. {cor favorita}");
+        MarcadoresDoDocumento.SemChaves("Texto puro do médico.").Should().Be("Texto puro do médico.");
+        MarcadoresDoDocumento.SemChaves(null).Should().BeEmpty();
     }
 
     [Fact]
     public void Cid_sem_autorizacao_dias_e_exames_fora_do_tipo_somem_sem_falta()
     {
         var r = MarcadoresDoDocumento.Preencher("CID {cid}. Afastamento: {dias}. Exames: {exames}. {data do atendimento}", Ficha.Valores("Dra.", new DateOnly(2026, 11, 26)));
-        r.Texto.Should().Be("CID . Afastamento: . Exames: . ");
+        r.Texto.Should().Be("CID. Afastamento:. Exames:.");
         r.Faltando.Should().BeEmpty("o CID sem autorização nunca aparece, nem como falta");
 
         var atestado = MarcadoresDoDocumento.Preencher("{dias de afastamento} · CID {CID}", Ficha.Valores("Dra.", new DateOnly(2026, 11, 26), "M54.5", 1));
