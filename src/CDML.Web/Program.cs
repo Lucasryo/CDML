@@ -30,6 +30,7 @@ builder.Services.AddFinanceiro();
 builder.Services.AddFaturamento();
 builder.Services.AddRecepcao();
 builder.Services.AddConsultorio();
+builder.Services.AddDicom();           // imagens DICOM em PDF (v84): fila, serviço e segundo plano
 builder.Services.AddAnalise();
 builder.Services.AddRecursos(builder.Environment.EnvironmentName);
 builder.Services.AddCobranca();
@@ -116,6 +117,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 app.MapAcesso();
 app.MapWebhookDoWhatsApp();   // fora do login: só a Meta, com o token (GET) ou a assinatura do corpo (POST)
+app.MapDicom();          // o exame DICOM (v84): o zip por HTTP, as miniaturas, as imagens e o PDF (ficha e portal)
 app.MapTreinamento();      // os arquivos dos vídeos, só para quem está dentro e pode ver aquele vídeo
 app.MapPreviaDasTelas();   // só com Telas__Previa=true: o "ver como" outro perfil; fora da prévia não mapeia nada
 

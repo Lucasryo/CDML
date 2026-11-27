@@ -85,9 +85,15 @@ internal static partial class Ajuda
         if (await aberta.CountAsync() > 0 && await aberta.First.GetAttributeAsync("data-escolha-popout") != id)
         {
             // Pode já estar saindo (a animação de 160 ms): tenta o ×, e o que importa é não sobrar pop-out aberto.
-            try { await aberta.First.Locator(".popout__fechar").ClickAsync(new() { Timeout = 2_000 }); }
-            catch (TimeoutException) { }
-            catch (PlaywrightException) { }
+            // No CI lento o clique no × às vezes se perde enquanto o pop-out ainda redesenha (v84): até 3 tentativas.
+            for (var tentativa = 1; tentativa <= 3 && await janela.Locator("[data-escolha-popout]").CountAsync() > 0; tentativa++)
+            {
+                try { await janela.Locator("[data-escolha-popout]").First.Locator(".popout__fechar").ClickAsync(new() { Timeout = 2_000 }); }
+                catch (TimeoutException) { }
+                catch (PlaywrightException) { }
+                try { await Assertions.Expect(janela.Locator("[data-escolha-popout]")).ToHaveCountAsync(0, new() { Timeout = 2_000 }); }
+                catch (PlaywrightException) { }
+            }
             await Assertions.Expect(janela.Locator("[data-escolha-popout]")).ToHaveCountAsync(0);
         }
         if (await janela.Locator($"[data-escolha-popout='{id}']").CountAsync() == 0) await janela.Locator($"#{id}").ClickAsync();

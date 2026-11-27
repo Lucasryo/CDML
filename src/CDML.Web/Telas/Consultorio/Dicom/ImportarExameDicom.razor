@@ -1,0 +1,484 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Aplicacao.Consultorio.Dicom
+@using CDML.Web.Telas.Recepcao
+@implements IAsyncDisposable
+@inject IServicoDeExamesDicom Dicom
+@inject IDocumentosProfissionais Profissionais
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject ILogger<ImportarExameDicom> Log
+@* Importar exame (zip DICOM), rodada v84 (dono, 27/11/2026: "a gente coloca a pasta zip do paciente que sai das máquinas dicom e o
+   sistema nos traga as imagens em PDF para que seja impresso e entregue ao paciente"). Fluxo guiado em 3 passos:
+   1 Arquivo: o zip vai por HTTP (cdml.dicom.enviar, fora do circuito), e o processamento aparece na Trilha viva (enviar, ler,
+     miniaturas); a tela consulta a importação a cada 1 s.
+   2 Imagens: a conferência do paciente (se o exame é de outra pessoa, aviso forte e só segue com a confirmação) e as miniaturas por
+     estudo e série, marcadas como o servidor sugere, com "Marcar todas".
+   3 Folha: 1, 2, 4, 6 ou 9 por folha, a descrição, "Enviar ao portal do paciente" e a prévia A4 ao lado (a mesma folha da impressão).
+   Guardar abre a folha para imprimir. Fechar no meio cancela a importação (o servidor apaga a pasta). A regra é do núcleo. *@
+
+<FluxoGuiado Aberto="Aberto" Id="importar-dicom" Titulo="Importar exame de imagem" Passo="Passo" Total="Etapas.Count" Contexto="@Contexto"
+             RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync" PrincipalDesabilitado="@(Motivo is not null)" MotivoDesabilitado="@Motivo"
+             Gravando="_gravando" RotuloAoGravar="Guardando…" OnVoltar="@(Passo > PassoMinimo ? EventCallback.Factory.Create(this, Voltar) : default)"
+             OnFechar="FecharAsync" Lado="@(_etapa == "folha" ? PreviaAoLado : null)">
+    <Miniatura><Icone Nome="material" /></Miniatura>
+    <ChildContent>
+        @if (_r is { Ok: false } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+        @switch (_etapa)
+        {
+            case "arquivo": @PassoArquivo break;
+            case "paciente": @PassoPaciente break;
+            case "imagens": @PassoImagens break;
+            default: @PassoFolha break;
+        }
+    </ChildContent>
+</FluxoGuiado>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    /// <summary>
+    /// O paciente que a tela já sabe (a ficha, o atendimento). Nulo em Exames de imagem › Importar (dono, 27/11/2026: "importar exame
+    /// DICOM fora do atendimento também"): o zip sobe primeiro, o DICOM sugere o paciente da clínica e a pessoa confirma.
+    /// </summary>
+    [Parameter] public Guid? PacienteId { get; set; }
+    [Parameter] public string Paciente { get; set; } = string.Empty;
+    [Parameter] public Guid? AtendimentoId { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    private const string IdDoArquivo = "dicom-arquivo";
+
+    private string _etapa = "arquivo";
+    private Guid? _pacienteId;
+    private string _paciente = string.Empty;
+    private SugestaoDePacienteDicom? _sugestao;
+    private Guid? _escolhido;
+    private bool _buscando, _cadastrando;
+    private string? _cadastroDigitado;
+
+    /// <summary>Os passos: sem o paciente de antes, o passo Paciente entra depois do arquivo.</summary>
+    private List<string> Etapas => PacienteId is null ? ["arquivo", "paciente", "imagens", "folha"] : ["arquivo", "imagens", "folha"];
+
+    private int Passo => Etapas.IndexOf(_etapa) + 1;
+
+    private void Voltar()
+    {
+        if (Passo > PassoMinimo) _etapa = Etapas[Passo - 2];
+    }
+    private bool _aberto, _gravando, _confirmouOutroPaciente, _portal, _guardado;
+    private int? _enviando;              // % do envio do zip (null: ainda não começou)
+    private string? _nomeDoArquivo, _falhaDoEnvio, _descricao;
+    private Guid? _importacaoId;
+    private ImportacaoDicomNaTela? _imp;
+    private int _porFolha = 4;
+    private readonly HashSet<string> _marcadas = new(StringComparer.Ordinal);
+    private IReadOnlyList<CampoDaFicha> _cabecalho = [];
+    private ResultadoDaAcao? _r;
+    private DotNetObjectReference<ImportarExameDicom>? _ref;
+    private CancellationTokenSource? _consulta;
+
+    /// <summary>Lido o exame, não se volta ao envio (o zip já foi); com o paciente confirmado, também não ao passo Paciente.</summary>
+    private int PassoMinimo => _imp?.Situacao != SituacaoDaImportacaoDicom.Pronta ? 1 : PacienteId is null && _imp.PacienteId is not null ? 3 : 2;
+
+    private string Contexto => string.Join(" · ", new[] { _etapa switch { "arquivo" => "Arquivo", "paciente" => "Paciente", "imagens" => "Imagens", _ => "Folha" }, _paciente }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    private string RotuloPrincipal => _etapa switch
+    {
+        "arquivo" => PacienteId is null ? "Próximo: paciente" : "Próximo: imagens",
+        "paciente" => "Confirmar o paciente",
+        "imagens" => "Próximo: folha",
+        _ => _portal ? "Guardar e enviar ao portal" : "Guardar e abrir a folha",
+    };
+
+    private string? Motivo => _etapa switch
+    {
+        "arquivo" when _imp?.Situacao != SituacaoDaImportacaoDicom.Pronta => _enviando is null ? "Escolha o .zip do exame." : "Esperando o exame ser lido.",
+        "paciente" when _escolhido is null => "Escolha o paciente do exame.",
+        "imagens" when _imp?.Conferencia is { Bate: false } && !_confirmouOutroPaciente => "Confirme que o exame é deste paciente.",
+        "imagens" or "folha" when _marcadas.Count == 0 => "Marque ao menos uma imagem.",
+        _ => null,
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Aberto && !_aberto)
+        {
+            Limpar();
+            (_pacienteId, _paciente) = (PacienteId, Paciente);
+            if (PacienteId is { } id) await LerCabecalhoAsync(id);
+        }
+        _aberto = Aberto;
+    }
+
+    private async Task LerCabecalhoAsync(Guid pacienteId)
+    {
+        try { _cabecalho = await Profissionais.CabecalhoAsync(pacienteId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "DICOM: cabeçalho do paciente não lido"); _cabecalho = []; }
+    }
+
+    private void Limpar()
+    {
+        (_sugestao, _escolhido, _buscando, _cadastrando, _cadastroDigitado, _pacienteId, _paciente, _cabecalho) = (null, null, false, false, null, null, string.Empty, []);
+        (_etapa, _confirmouOutroPaciente, _portal, _enviando, _nomeDoArquivo, _falhaDoEnvio, _descricao, _importacaoId, _imp, _porFolha, _r) =
+            ("arquivo", false, false, null, null, null, null, null, null, 4, null);
+        _marcadas.Clear();
+        _guardado = false;
+    }
+
+    // ── 1. Arquivo: o envio por HTTP e o processamento ────────────────────────────────────────────────────────────────
+    private RenderFragment PassoArquivo => __builder =>
+    {
+        @if (_enviando is null || _falhaDoEnvio is not null)
+        {
+            <label class="soltar dicom-soltar" for="@IdDoArquivo" data-soltar-dicom>
+                <Icone Nome="enviar" /><span><strong>Escolher o .zip do exame</strong> ou soltar aqui · o arquivo que sai da máquina, até 500 MB</span>
+                <input type="file" id="@IdDoArquivo" class="so-leitor" accept=".zip,application/zip" @onchange="EnviarAsync" data-arquivo-dicom />
+            </label>
+            @if (_falhaDoEnvio is not null) {<p class="erro-msg" role="alert" data-erro-campo><Icone Nome="erro" /><span>@_falhaDoEnvio</span></p>}
+        }
+        else
+        {
+            <Trilha Estado="TrilhaDoProcessamento" />
+            @if (_imp?.Situacao == SituacaoDaImportacaoDicom.Pronta)
+            {
+                <ConferidosDoFluxo Itens="@([new ItemConferido($"{_imp.ArquivosLidos} imagens lidas", _imp.ArquivosIgnorados > 0 ? $"{_imp.ArquivosIgnorados} arquivos ignorados (não são DICOM)" : null)])" />
+            }
+        }
+    };
+
+    private EstadoTrilha TrilhaDoProcessamento
+    {
+        get
+        {
+            var s = _imp?.Situacao;
+            var falhou = s is SituacaoDaImportacaoDicom.Falhou or SituacaoDaImportacaoDicom.Cancelada;
+            EstadoDaEtapa Estado(int ordem, int atual) => falhou && ordem == atual ? EstadoDaEtapa.Falha : ordem < atual ? EstadoDaEtapa.Feita : ordem == atual ? EstadoDaEtapa.Atual : EstadoDaEtapa.Pendente;
+            var atual = _imp is null ? 0 : s switch
+            {
+                SituacaoDaImportacaoDicom.NaFila or SituacaoDaImportacaoDicom.Lendo => 1,
+                SituacaoDaImportacaoDicom.GerandoMiniaturas => 2,
+                SituacaoDaImportacaoDicom.Pronta => 3,
+                _ => _imp.Percentual >= 50 ? 2 : 1,
+            };
+            return new EstadoTrilha("Lendo o exame",
+            [
+                new("enviar", "Enviar o arquivo", Estado(0, atual), _imp is null ? $"{_enviando ?? 0}%" : null),
+                new("ler", "Ler as imagens", Estado(1, atual), atual == 1 ? (falhou ? _imp?.Erro : $"{_imp?.Percentual ?? 0}% · {_imp?.Etapa}") : null),
+                new("miniaturas", "Gerar as miniaturas", Estado(2, atual), atual == 2 ? (falhou ? _imp?.Erro : $"{_imp?.Percentual ?? 0}%") : null),
+            ], Contexto: _nomeDoArquivo, Anuncio: atual == 3 ? "Exame lido: escolha as imagens." : null);
+        }
+    }
+
+    private async Task EnviarAsync(ChangeEventArgs _)
+    {
+        _falhaDoEnvio = null;
+        _r = null;
+        _ref ??= DotNetObjectReference.Create(this);
+        var url = "consultorio/dicom/importar?" + string.Join('&', new[] { PacienteId is { } p ? $"pacienteId={p}" : null, AtendimentoId is { } at ? $"atendimentoId={at}" : null }.OfType<string>());
+        try
+        {
+            var f = await JS.InvokeAsync<ArquivoEscolhido?>("cdml.dicom.enviar", IdDoArquivo, url, _ref);
+            if (f is null) return;
+            (_nomeDoArquivo, _enviando) = (f.Nome, 0);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            Log.LogWarning(ex, "DICOM: o envio não começou");
+            _falhaDoEnvio = "O envio não começou. Recarregue a página e tente de novo.";
+        }
+    }
+
+    private sealed record ArquivoEscolhido(string Nome, long Bytes);
+
+    [JSInvokable]
+    public Task Enviando(int percentual) => InvokeAsync(() => { _enviando = percentual; StateHasChanged(); });
+
+    [JSInvokable]
+    public Task EnvioFalhou(string frase) => InvokeAsync(() => { (_falhaDoEnvio, _enviando) = (frase, null); StateHasChanged(); });
+
+    [JSInvokable]
+    public Task Enviado(string importacaoId) => InvokeAsync(async () =>
+    {
+        if (!Guid.TryParse(importacaoId, out var id)) { _falhaDoEnvio = "A resposta do servidor não foi lida. Tente de novo."; StateHasChanged(); return; }
+        (_importacaoId, _enviando) = (id, 100);
+        StateHasChanged();
+        await ConsultarAteFicarProntaAsync(id);
+    });
+
+    /// <summary>A cada 1 s, o andamento; pronta, as imagens marcadas como o servidor sugere e o passo 2.</summary>
+    private async Task ConsultarAteFicarProntaAsync(Guid id)
+    {
+        _consulta?.Cancel();
+        _consulta = new CancellationTokenSource();
+        var ct = _consulta.Token;
+        try
+        {
+            using var relogio = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            do
+            {
+                _imp = await Dicom.ImportacaoAsync(id, ct);
+                StateHasChanged();
+                if (_imp is null || _imp.Situacao is SituacaoDaImportacaoDicom.Falhou or SituacaoDaImportacaoDicom.Cancelada) return;
+                if (_imp.Situacao == SituacaoDaImportacaoDicom.Pronta)
+                {
+                    _marcadas.Clear();
+                    foreach (var img in _imp.Estudos.SelectMany(e => e.Series).SelectMany(s => s.Imagens).Where(i => i.MarcadaPorPadrao)) _marcadas.Add(img.Id);
+                    _descricao ??= _imp.Estudos.Select(e => e.Descricao).FirstOrDefault(d => !string.IsNullOrWhiteSpace(d));
+                    if (_imp.PacienteId is null) await SugerirAsync(id, ct);
+                    _etapa = _imp.PacienteId is null ? "paciente" : "imagens";
+                    StateHasChanged();
+                    return;
+                }
+            }
+            while (await relogio.WaitForNextTickAsync(ct));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "DICOM: andamento da importação {Id} não lido", id);
+            _falhaDoEnvio = "O andamento do exame não foi lido. Tente de novo.";
+            _enviando = null;
+            StateHasChanged();
+        }
+    }
+
+    // ── Paciente (só sem o paciente de antes): o DICOM sugere o paciente da clínica ───────────────────────────────────
+    private async Task SugerirAsync(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            _sugestao = await Dicom.SugerirPacienteAsync(id, ct);
+            _escolhido = _sugestao?.SugeridoId;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "DICOM: sugestão do paciente não lida"); _sugestao = null; }
+        _buscando = _sugestao is null || (_sugestao.SugeridoId is null && _sugestao.Candidatos.Count == 0);
+    }
+
+    private RenderFragment PassoPaciente => __builder =>
+    {
+        @if (_cadastrando)
+        {
+            <PreCadastroRapido Digitado="@_cadastroDigitado" AoCadastrar="CadastradoAsync" OnVoltar="() => _cadastrando = false" />
+            return;
+        }
+        @if (_sugestao is { } s)
+        {
+            <p class="dicom-sugestao" data-sugestao-dicom>@s.Frase</p>
+            @if (s.Candidatos.Count > 0 && !_buscando)
+            {
+                <PilulasDoFluxo Id="dicom-candidatos" Rotulo="@(s.Candidatos.Count == 1 ? "Paciente da clínica" : "Pacientes com esse nome")"
+                                Itens="@s.Candidatos.Select(c => new Opcao(c.PacienteId.ToString(), RotuloDoCandidato(c))).ToList()"
+                                Escolhido="@_escolhido?.ToString()" OnEscolher="v => _escolhido = Guid.Parse(v)" />
+            }
+        }
+        @if (_buscando)
+        {
+            <EscolhaDePaciente PacienteId="_escolhido" PacienteIdChanged="v => _escolhido = v" Nome="@_paciente" NomeChanged="v => _paciente = v ?? string.Empty"
+                               AoPreCadastrar="v => { _cadastroDigitado = v ?? _sugestao?.NomeNoExame; _cadastrando = true; }" />
+        }
+        else
+        {
+            <div class="linha linha--quebra g-8">
+                <Botao Tipo="texto" Compacto="true" Icone="busca" OnClick="() => { _buscando = true; _escolhido = null; }" data-acao="escolher-outro-paciente">Escolher outro</Botao>
+                <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="() => { _cadastroDigitado = _sugestao?.NomeNoExame; _cadastrando = true; }" data-acao="cadastrar-paciente-dicom">Cadastrar na hora</Botao>
+            </div>
+        }
+    };
+
+    /// <summary>"Helena Prado Nunes · nasc. 14/03/1985 · CPF ***.982.247-** · última consulta 20/11/2026": o que separa os homônimos.</summary>
+    private static string RotuloDoCandidato(PacienteCandidatoDicom c) => string.Join(" · ", new[]
+    {
+        c.Nome,
+        c.Nascimento is { } n ? $"nasc. {Formato.Data(n)}" : null,
+        c.CpfMascarado is { } cpf ? $"CPF {cpf}" : null,
+        c.UltimoAtendimento is { } u ? $"última consulta {Formato.Data(u)}" : null,
+    }.OfType<string>());
+
+    private Task CadastradoAsync((Guid Id, string Nome) novo)
+    {
+        (_escolhido, _paciente, _cadastrando, _buscando) = (novo.Id, novo.Nome, false, true);
+        Notificacoes.Sucesso($"{novo.Nome} pré-cadastrado. Complete a ficha depois, em Pacientes.");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Confirma o paciente (o sugerido, o da busca ou o cadastrado na hora): a conferência é refeita e o fluxo segue igual.</summary>
+    private async Task ConfirmarPacienteAsync()
+    {
+        if (_importacaoId is not { } id || _escolhido is not { } paciente) return;
+        try
+        {
+            var r = await Dicom.EscolherPacienteAsync(id, paciente);
+            if (!r.Sucesso) { _r = ResultadoDaAcao.Recusado(r.Mensagem ?? "O paciente não foi confirmado. Tente de novo."); return; }
+            _imp = await Dicom.ImportacaoAsync(id);
+            _pacienteId = paciente;
+            await LerCabecalhoAsync(paciente);
+            _paciente = _cabecalho.FirstOrDefault(c => c.Marcador is "nome")?.Valor
+                ?? _sugestao?.Candidatos.FirstOrDefault(c => c.PacienteId == paciente)?.Nome ?? _paciente;
+            _etapa = "imagens";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "DICOM: confirmar o paciente da importação {Id} falhou", id);
+            _r = ResultadoDaAcao.Recusado("O paciente não foi confirmado. Tente de novo.");
+        }
+    }
+
+    // ── 2. Imagens: o paciente e a escolha ───────────────────────────────────────────────────────────────────────────
+    private RenderFragment PassoImagens => __builder =>
+    {
+        if (_imp is not { } imp) return;
+        @if (imp.Conferencia is { Bate: false } c)
+        {
+            <div class="pilha g-8" data-paciente-diferente>
+                <Aviso Tipo="erro">@(c.Aviso ?? $"O exame é de {c.NomeNoExame ?? "outra pessoa"}; a ficha é de {c.NomeNaFicha}.")</Aviso>
+                <label class="marca"><input type="checkbox" checked="@_confirmouOutroPaciente" @onchange="e => _confirmouOutroPaciente = e.Value is true" data-confirmar-paciente />
+                    O exame é de @c.NomeNaFicha mesmo</label>
+            </div>
+        }
+        else if (imp.Conferencia is { } ok)
+        {
+            <ConferidosDoFluxo Itens="@([new ItemConferido("O paciente do exame confere", ok.NomeNoExame)])" />
+        }
+        var total = imp.Estudos.SelectMany(e => e.Series).Sum(s => s.Imagens.Count);
+        <p class="dicom-contagem" data-contagem-dicom><strong class="num">@_marcadas.Count</strong> de <span class="num">@total</span> imagens marcadas</p>
+        @foreach (var e in imp.Estudos)
+        {
+            <section class="dicom-estudo pilha g-16" aria-label="@e.Descricao" data-estudo="@e.Id" @key="e.Id">
+                <h3 class="dicom-estudo__titulo">@(string.IsNullOrWhiteSpace(e.Descricao) ? "Estudo" : e.Descricao)<span class="t-12 suave num"> · @e.Modalidades@(e.Data is { } d ? $" · {Formato.Data(d)}" : null)</span></h3>
+                @foreach (var s in e.Series)
+                {
+                    var marcadasNaSerie = s.Imagens.Count(i => _marcadas.Contains(i.Id));
+                    <div class="dicom-serie pilha g-8" data-serie="@s.Id" @key="s.Id">
+                        <div class="linha linha--quebra g-8">
+                            <span class="forte cresce">@(s.Numero is { } n ? $"Série {n}" : "Série") · @s.Descricao<span class="t-12 suave"> · @s.Modalidade</span></span>
+                            <span class="t-12 suave num">@marcadasNaSerie de @s.Imagens.Count@(s.SoAmostraMarcada && marcadasNaSerie < s.Imagens.Count ? " · amostra" : null)</span>
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => MarcarSerie(s, marcadasNaSerie < s.Imagens.Count)" data-acao="marcar-serie">
+                                @(marcadasNaSerie < s.Imagens.Count ? "Marcar todas" : "Desmarcar todas")</Botao>
+                        </div>
+                        <ul class="dicom-miniaturas" role="list">
+                            @foreach (var img in s.Imagens)
+                            {
+                                var sim = _marcadas.Contains(img.Id);
+                                <li @key="img.Id">
+                                    <button type="button" class="dicom-miniatura" aria-pressed="@(sim ? "true" : "false")" @onclick="() => Alternar(img.Id)" data-imagem="@img.Id">
+                                        <img src="@UrlDaMiniatura(img.Id)" alt="" loading="lazy" decoding="async" />
+                                        <span class="dicom-miniatura__marca" aria-hidden="true">@if (sim) {<Icone Nome="check" />}</span>
+                                        <span class="dicom-miniatura__legenda">@img.Legenda</span>
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                }
+            </section>
+        }
+    };
+
+    /// <summary>Guardado, a folha abre em seguida: nada mais a desenhar aqui (as miniaturas da importação já não existem no servidor).</summary>
+    protected override bool ShouldRender() => !_guardado;
+
+    private string UrlDaMiniatura(string imagemId) => $"consultorio/dicom/{_importacaoId}/miniatura/{Uri.EscapeDataString(imagemId)}.png";
+
+    private void Alternar(string id)
+    {
+        if (!_marcadas.Remove(id)) _marcadas.Add(id);
+    }
+
+    private void MarcarSerie(SerieDicomNaTela s, bool marcar)
+    {
+        foreach (var i in s.Imagens) { if (marcar) _marcadas.Add(i.Id); else _marcadas.Remove(i.Id); }
+    }
+
+    // ── 3. Folha: o layout, a descrição, o portal e a prévia ─────────────────────────────────────────────────────────
+    private RenderFragment PassoFolha => __builder =>
+    {
+        <PilulasDoFluxo Id="dicom-layout" Rotulo="Imagens por folha" Itens="@FolhaDicom.Layouts.Select(n => new Opcao(n.ToString(Formato.PtBr), n.ToString(Formato.PtBr))).ToList()"
+                        Escolhido="@_porFolha.ToString(Formato.PtBr)" OnEscolher="v => _porFolha = int.Parse(v, Formato.PtBr)" />
+        <CampoTexto Rotulo="Descrição do exame" Id="dicom-descricao" @bind-Valor="_descricao" Opcional="true" Exemplo="Ressonância do joelho direito" Erro="@_r?.Erro("Descricao")" />
+        <div class="linha g-16 dicom-portal">
+            <span class="cresce pilha"><span class="forte">Enviar ao portal do paciente</span><span class="t-12 suave">O PDF aparece em Documentos, no portal.</span></span>
+            <Interruptor Rotulo="Enviar ao portal do paciente" @bind-Valor="_portal" data-enviar-ao-portal />
+        </div>
+        <ConferidosDoFluxo Itens="@([new ItemConferido($"{_marcadas.Count} imagens em {Folhas} folhas A4", $"{_porFolha} por folha")])" />
+    };
+
+    private int Folhas => (int)Math.Ceiling(_marcadas.Count / (double)Math.Max(1, _porFolha));
+
+    private IReadOnlyList<FolhaDicom.ImagemDaFolha> ImagensEscolhidas() =>
+        (_imp?.Estudos ?? []).SelectMany(e => e.Series).SelectMany(s => s.Imagens).Where(i => _marcadas.Contains(i.Id))
+            .Select(i => new FolhaDicom.ImagemDaFolha(UrlDaMiniatura(i.Id), i.Legenda)).ToList();
+
+    /// <summary>A folha ao lado: a primeira folha A4, a mesma peça da impressão, com as miniaturas escolhidas.</summary>
+    private RenderFragment PreviaAoLado => __builder =>
+    {
+        var estudo = _imp?.Estudos.FirstOrDefault();
+        <div class="doc-ao-vivo" role="region" aria-label="Prévia da folha" data-previa-dicom>
+            <div class="folha-viva-cab"><span>Prévia</span><span class="num">Folha 1 de @Folhas</span></div>
+            <div class="folha-viva" data-folha-viva>
+                <FolhaDicom Paciente="@_paciente" Dados="_cabecalho" Descricao="@_descricao" Modalidade="@estudo?.Modalidades" DataDoExame="estudo?.Data"
+                            Hoje="Relogio.Hoje" PorFolha="_porFolha" Paginas="@FolhaDicom.Dividir(ImagensEscolhidas(), _porFolha)" SoAPrimeira="true" />
+            </div>
+        </div>
+    };
+
+    // ── Andar, guardar, fechar ───────────────────────────────────────────────────────────────────────────────────────
+    private async Task PrincipalAsync()
+    {
+        if (Motivo is not null) return;
+        _r = null;
+        if (_etapa == "paciente") { await ConfirmarPacienteAsync(); return; }
+        if (_etapa != "folha") { _etapa = Etapas[Passo]; return; }
+        if (_importacaoId is not { } id || _gravando || _guardado) return;
+        _gravando = true;
+        try
+        {
+            var r = await Dicom.GuardarAsync(id, new EscolhaDoExameDicom(_marcadas.ToList(), _porFolha, string.IsNullOrWhiteSpace(_descricao) ? null : _descricao.Trim(),
+                _confirmouOutroPaciente, _portal));
+            if (!r.Sucesso || r.Valor is not { } guardado)
+            {
+                _r = ResultadoDaAcao.Recusado(r.Mensagem ?? "O exame não foi guardado. Tente de novo.");
+                if (r.Campo is "paciente") _etapa = _imp?.PacienteId is null && PacienteId is null ? "paciente" : "imagens";
+                if (r.Campo is "imagens") _etapa = "imagens";
+                return;
+            }
+            Notificacoes.Sucesso(guardado.EnviadoAoPortal ? "Exame guardado e enviado ao portal do paciente" : "Exame guardado na ficha");
+            // Guardado: fechar não cancela mais nada, e a janela não se redesenha até a folha abrir (o servidor já apagou a pasta da
+            // importação; redesenhar pedia as miniaturas de novo e dava 404, achado do robô em 390, v84).
+            _guardado = true;
+            Nav.NavigateTo($"consultorio/dicom/exame/{guardado.ExameId}/folha");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "DICOM: guardar a importação {Id} falhou", id);
+            _r = ResultadoDaAcao.Recusado("O exame não foi guardado. Nada foi gravado; tente de novo.");
+        }
+        finally { _gravando = false; }
+    }
+
+    /// <summary>Fechar no meio: o envio para e a importação é cancelada (o servidor apaga a pasta). Guardado, nada a cancelar.</summary>
+    private async Task FecharAsync()
+    {
+        _consulta?.Cancel();
+        try { await JS.InvokeVoidAsync("cdml.dicom.cancelar", IdDoArquivo); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
+        if (_importacaoId is { } id && !_guardado)
+        {
+            try { await Dicom.CancelarAsync(id); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "DICOM: cancelar a importação {Id} falhou", id); }
+        }
+        Limpar();
+        await OnFechar.InvokeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _consulta?.Cancel();
+        _consulta?.Dispose();
+        if (_importacaoId is { } id && !_guardado)
+        {
+            try { await Dicom.CancelarAsync(id); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "DICOM: cancelar ao sair"); }
+        }
+        _ref?.Dispose();
+    }
+}

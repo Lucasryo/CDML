@@ -298,6 +298,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .segmentado--abas > .segmento { flex-shrink: 0; }
 .segmentado--abas::-webkit-scrollbar { display: none; }
 .segmentado--abas .segmento { flex: none; }
+/* A soma da aba (Contas a pagar e a receber, v84): depois da contagem, mais leve; na aba escolhida, a cor dela. */
+.segmento__apoio { font-weight: var(--peso-normal); color: var(--cor-texto-suave); }
+.segmento[aria-selected="true"] .segmento__apoio, .segmento[aria-current="page"] .segmento__apoio { color: inherit; }
 .segmentado--abas .segmento { height: var(--controle-40); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--cor-texto-suave); font-weight: var(--peso-medio); gap: var(--esp-4); }
 .segmentado--abas .segmento:hover { color: var(--cor-texto); }
 .segmentado--abas .segmento[aria-selected="true"], .segmentado--abas .segmento[aria-current="page"] { background: transparent; color: var(--cor-texto); font-weight: var(--peso-forte); box-shadow: inset 0 calc(-1 * var(--indicador-ativo)) 0 var(--cor-acao); }
@@ -377,7 +380,13 @@ h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
 /* ================= Aviso e notificação ================= */
 .aviso { display: flex; align-items: flex-start; gap: var(--esp-16); padding: var(--esp-16); border-radius: var(--raio-16); background: var(--cor-info-fundo); color: var(--cor-info-texto); }
 .aviso > .icone { margin-top: var(--traco-2); }
-.aviso__texto { flex: 1; min-width: 0; }
+.aviso { flex-wrap: wrap; }
+/* O texto do aviso nunca fica espremido (uma palavra por linha): base de 240; sem espaço, as ações descem (print do dono, 27/11). */
+.aviso__texto { flex: 1 1 var(--larg-240); min-width: 0; overflow-wrap: break-word; }
+.aviso__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); max-width: 100%; }
+.aviso__acoes .botao { max-width: 100%; }
+/* Botão com nome de pessoa ("Emitir em nome de …", "Gerar pacote de …"): quebra em linhas em vez de passar da tela. */
+.botao.botao--quebra { height: auto; min-height: var(--controle-40); padding-block: var(--esp-8); white-space: normal; text-align: center; overflow-wrap: anywhere; }
 .aviso__texto strong { font-weight: var(--peso-forte); }
 .aviso .botao--texto { color: inherit; font-weight: var(--peso-forte); }
 .aviso--atencao { background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); }
@@ -1431,7 +1440,7 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 /* A linha de números com o que fica à direita dela (legenda, cancelados, "pede ação"). */
 .linha-de-numeros { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8) var(--esp-16); min-width: 0; }
 .linha-de-numeros__mais { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); margin-left: auto; }
-.aviso--compacto { align-items: center; gap: var(--esp-8) var(--esp-16); min-height: var(--controle-40); padding: var(--esp-4) var(--esp-16); }
+.aviso--compacto { flex-wrap: nowrap; align-items: center; gap: var(--esp-8) var(--esp-16); min-height: var(--controle-40); padding: var(--esp-4) var(--esp-16); }
 .aviso--compacto > .icone { margin-top: 0; }
 .pagina:has(.area-fixa) { height: var(--alt-tela); overflow-y: auto; }
 .pagina:has(.area-fixa) :has(.area-fixa) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }

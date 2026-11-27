@@ -9,7 +9,7 @@
     <nav class="@Classe" aria-label="@Rotulo" data-abas>
         @foreach (var i in Itens)
         {
-            <a class="segmento" href="@i.Href" aria-current="@(i.Id == Ativa ? "page" : null)" @onclick="() => AvisarSeOutra(i.Id)">@i.Rotulo@if (i.Contagem is { } c) {<span class="num suave">&nbsp;@c</span>}</a>
+            <a class="segmento" href="@i.Href" aria-current="@(i.Id == Ativa ? "page" : null)" @onclick="() => AvisarSeOutra(i.Id)">@i.Rotulo@if (i.Contagem is { } c) {<span class="num suave">&nbsp;@c</span>}@if (i.Apoio is { } ap) {<span class="segmento__apoio num" data-aba-apoio>@ap</span>}</a>
         }
         <span class="@Marca" aria-hidden="true" hidden data-abas-marca></span>
     </nav>
@@ -20,7 +20,7 @@ else
         @foreach (var i in Itens)
         {
             <button type="button" class="segmento" role="tab" id="aba-@i.Id" aria-selected="@(i.Id == Ativa ? "true" : "false")" tabindex="@(i.Id == Ativa ? 0 : -1)"
-                    @onclick="() => TrocarAsync(i.Id)">@i.Rotulo@if (i.Contagem is { } c) {<span class="num suave">&nbsp;@c</span>}</button>
+                    @onclick="() => TrocarAsync(i.Id)">@i.Rotulo@if (i.Contagem is { } c) {<span class="num suave">&nbsp;@c</span>}@if (i.Apoio is { } ap) {<span class="segmento__apoio num" data-aba-apoio>@ap</span>}</button>
         }
         <span class="@Marca" aria-hidden="true" hidden data-abas-marca></span>
     </div>

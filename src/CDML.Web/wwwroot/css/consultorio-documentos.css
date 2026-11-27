@@ -166,3 +166,30 @@
 /* O cabeçalho do bloco de documentos do atendimento: título com base de 200; sem espaço, os botões descem (390 e 428). */
 .atendimento-docs__titulo { flex: 1 1 var(--larg-200); min-width: 0; }
 @media (max-width: 767px) { .atendimento-docs__titulo { flex-basis: 100%; } }
+
+/* ───────── Importar exame de imagem (DICOM, rodada v84) ─────────
+   O passo Imagens: as miniaturas por série numa grade que se ajusta à largura; a marcada tem o visto e o contorno lagoa (estado
+   nunca só por cor: aria-pressed e o visto). */
+.dicom-soltar { min-height: calc(var(--esp-64) * 2); }
+.dicom-contagem { margin: 0; color: var(--cor-texto-suave); }
+.dicom-contagem strong { color: var(--cor-texto); }
+.dicom-estudo__titulo { margin: 0; font-size: var(--texto-16); line-height: var(--linha-24); font-weight: var(--peso-forte); }
+.dicom-serie + .dicom-serie { padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-fio); }
+.dicom-miniaturas { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--larg-128), 1fr)); gap: var(--esp-8); margin: 0; padding: 0; list-style: none; }
+.dicom-miniatura { position: relative; display: flex; flex-direction: column; gap: var(--esp-4); width: 100%; padding: var(--esp-4); border: var(--traco-2) solid transparent;
+  border-radius: var(--raio-8); background: var(--cor-superficie-2); color: var(--cor-texto-suave); cursor: pointer;
+  transition: border-color var(--mov-rapido) var(--curva-padrao), opacity var(--mov-rapido) var(--curva-padrao); }
+.dicom-miniatura img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: var(--raio-4); background: var(--cor-texto); }
+.dicom-miniatura[aria-pressed="false"] img { opacity: 0.5; }
+.dicom-miniatura[aria-pressed="true"] { border-color: var(--cor-acao); color: var(--cor-texto); }
+.dicom-miniatura:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.dicom-miniatura__marca { position: absolute; top: var(--esp-8); right: var(--esp-8); display: grid; place-items: center; width: var(--esp-24); height: var(--esp-24);
+  border-radius: var(--raio-pilula); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda-controle); color: var(--cor-acao); }
+.dicom-miniatura[aria-pressed="true"] .dicom-miniatura__marca { background: var(--cor-acao); border-color: var(--cor-acao); color: var(--cor-sobre-acao); }
+.dicom-miniatura__marca .icone { width: var(--esp-16); height: var(--esp-16); }
+.dicom-miniatura__legenda { font-size: var(--texto-12); line-height: var(--linha-16); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dicom-da-ficha + * { margin-top: var(--esp-24); }
+@media (max-width: 767px) { .dicom-miniaturas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .dicom-miniatura { transition: none; } }
+/* A pergunta do passo Paciente ("Este exame é de FULANO (nasc. …). É X da clínica?"): o texto que decide, em destaque. */
+.dicom-sugestao { margin: 0; font-size: var(--texto-16); line-height: var(--linha-24); color: var(--cor-texto); }

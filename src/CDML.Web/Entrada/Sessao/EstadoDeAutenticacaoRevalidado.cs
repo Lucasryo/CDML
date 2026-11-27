@@ -15,8 +15,19 @@ public sealed class EstadoDeAutenticacaoRevalidado(ILoggerFactory log, CacheDeAc
 {
     protected override TimeSpan RevalidationInterval => TimeSpan.FromMinutes(1);
 
-    protected override async Task<bool> ValidateAuthenticationStateAsync(AuthenticationState authenticationState, CancellationToken cancellationToken) =>
-        await SessaoValeAsync(authenticationState.User, cache, relogio, cancellationToken);
+    protected override async Task<bool> ValidateAuthenticationStateAsync(AuthenticationState authenticationState, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await SessaoValeAsync(authenticationState.User, cache, relogio, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // O circuito está fechando (tela trocada ou fechada) no meio da conferência: o resultado não vale mais para ninguém.
+            // Sem isto o Blazor registra "An error occurred while revalidating authentication state" (v84, robô do DICOM no CI).
+            return true;
+        }
+    }
 
     /// <summary>A mesma conferência do cookie e do circuito: um lugar só decide se a sessão vale.</summary>
     public static async Task<bool> SessaoValeAsync(ClaimsPrincipal usuario, CacheDeAcessos cache, TimeProvider relogio, CancellationToken ct)

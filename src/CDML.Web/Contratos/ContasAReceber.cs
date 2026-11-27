@@ -96,3 +96,12 @@ public interface IContasAReceber
     Task<ResultadoDaAcao> CancelarAsync(Guid tituloId, string? motivo, CancellationToken ct = default);
     Task<ReciboDoTitulo?> ReciboAsync(Guid id, CancellationToken ct = default);
 }
+
+/// <summary>
+/// O recibo formal de UM recebimento (o movimento que a lista das contas simples já traz). Contrato à parte (rodada v84): em produção e na
+/// prévia é o mesmo serviço de recibos do motor, sobre os mesmos dados das contas simples.
+/// </summary>
+public interface IReciboDaConta
+{
+    Task<ReciboDoTitulo?> ReciboDoRecebimentoAsync(Guid movimentoId, CancellationToken ct = default);
+}

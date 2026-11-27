@@ -46,7 +46,10 @@ public static class RegistroDasTelas
         Ligar<IPainelVivo, Ligacoes.PainelVivoSobreOMotor>(servicos);
         Ligar<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularSobreOMotor>(servicos);
         Ligar<IContasAReceber, Ligacoes.ContasAReceberSobreOMotor>(servicos);
+        Ligar<IReciboDaConta, Ligacoes.ContasAReceberSobreOMotor>(servicos);
         Ligar<IContasAPagar, Ligacoes.ContasAPagarSobreOMotor>(servicos);
+        Ligar<IContasSimplesNaTela, Ligacoes.ContasSimplesSobreOMotor>(servicos);
+        Ligar<INotasFiscaisNaTela, Ligacoes.NotasFiscaisSobreOMotor>(servicos);
         Ligar<ISugestoesDoLancamento, Ligacoes.SugestoesSobreOMotor>(servicos);
         Ligar<ICaixaDoDia, Ligacoes.CaixaSobreOMotor>(servicos);
         Ligar<IConciliacao, Ligacoes.ConciliacaoSobreOMotor>(servicos);
@@ -153,8 +156,14 @@ public static class RegistroDasTelas
         servicos.AddScoped<IPainelFinanceiro, PainelDaPrevia>();
         servicos.AddScoped<IPainelVivo, PainelVivoDaPrevia>();
         servicos.AddScoped<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularDaPrevia>();
-        servicos.AddScoped<IContasAReceber, ContasAReceberDaPrevia>();
+        // v84: a lista nova de Contas a receber é do motor; Recibo, Estornar e Cancelar dela vão ao motor sobre os dados da prévia.
+        servicos.AddScoped<ContasAReceberDaPrevia>();
+        servicos.AddScoped<IContasAReceber>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ContasAReceber(sp, sp.GetRequiredService<ContasAReceberDaPrevia>()));
         servicos.AddScoped<IContasAPagar, ContasAPagarDaPrevia>();
+        // Rodada v84: as contas simples e as notas usam o motor de verdade sobre os dados da prévia (semente em BalcaoDaPrevia).
+        servicos.AddScoped<IContasSimplesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ContasSimples(sp));
+        servicos.AddScoped<IReciboDaConta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ReciboDaConta(sp));
+        servicos.AddScoped<INotasFiscaisNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().NotasFiscais(sp));
         servicos.AddScoped<ISugestoesDoLancamento, SugestoesDaPrevia>();
         servicos.AddScoped<ICaixaDoDia, CaixaDaPrevia>();
         servicos.AddSingleton<IConciliacao, ConciliacaoDaPrevia>();
@@ -212,6 +221,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PedidosDoPortal(sp));
         // Documentos profissionais (dono, 26/11/2026): o serviço de verdade sobre os dados fictícios; o Master emite em nome da Dra. Lívia.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IDocumentosProfissionais>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DocumentosProfissionais(sp)));
+        // Rodada v84: o exame DICOM na prévia, o serviço de verdade sobre os dados e os arquivos da prévia.
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.Dicom.IServicoDeExamesDicom>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ExamesDicom(sp)));
         servicos.AddScoped<CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PacotesDaRecepcao(sp));
         servicos.AddScoped<IRecadosInternosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().RecadosInternos(sp));
         servicos.AddScoped<IChatNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Chat(sp));

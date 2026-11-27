@@ -1,0 +1,241 @@
+@using CDML.Dominio.Financeiro
+@using CDML.Aplicacao.Financeiro.Contas
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject IContasSimplesNaTela Contas
+@inject IContasAPagar ContasAPagar
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject ICadastros Cadastros
+@inject ISugestoesDoLancamento Sugestoes
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<NovaContaSimples> Log
+@* Nova conta enxuta (dono, 27/11/2026: "melhore e simplifique o contas a pagar/receber"; Shared/CDML/rodada-v84/CONTRATO.md §3):
+   quem (com o cadastro na hora que já existe), valor, vencimento, categoria (a sugerida pela última conta de quem) e parcelas.
+   Descrição, documento e competência ficam em "Mais detalhes". A regra (parcelas, centavos na primeira, sugestão) é do serviço. *@
+
+<Flutuante Aberto="Aberto" OnFechar="Fechar" Id="nova-conta" Tipo="modal modal--acao modal--detalhe"
+           Titulo="@(_cadastro is null ? (Pagar ? "Nova conta a pagar" : "Nova conta a receber") : TituloDoCadastro)">
+    <Miniatura><Icone Nome="@(Pagar ? "pagar" : "receber")" /></Miniatura>
+    <ChildContent>
+        @if (_cadastro is { } qual)
+        {
+            <CadastroNaHora @ref="_cadastroNaHora" @key="_chaveDoCadastro" Tipo="qual" Nome="@_nomeDoCadastro"
+                            Papel="@(Pagar ? PapelDaContraparte.Fornecedor : PapelDaContraparte.Cliente)"
+                            TipoDaCategoria="@(Pagar ? TipoDeCategoria.Despesa : TipoDeCategoria.Receita)" Grupos="_grupos" AoCriar="CadastradoAsync" />
+        }
+        else if (_lendo)
+        {
+            @* Os cadastros chegam antes dos campos: a escolha de quem nunca abre vazia ("Ninguém cadastrado") por ter sido clicada cedo. *@
+            <p class="so-leitor" role="status">Carregando os cadastros…</p>
+            <div class="pilha g-16" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        }
+        else if (_falhou is { } quando)
+        {
+            <FalhaAoCarregar Titulo="Falha ao carregar os cadastros" Texto="Os cadastros não foram lidos. Nada foi lançado." OnTentarDeNovo="LerListasAsync" Quando="quando" />
+        }
+        else
+        {
+            @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+            <div class="grade grade--2">
+                <CampoEscolha Rotulo="@(Pagar ? "Quem recebe" : "Quem paga")" Id="nc-quem" Opcoes="_quem" Valor="@_quemId" ValorChanged="EscolherQuemAsync" Busca="true"
+                              Escolha="Escolha" Procurar="Nome, CPF ou CNPJ" Vazio="Ninguém cadastrado" MostrarApoioNoCampo="true" Erro="@_r?.Erro("Quem")"
+                              AoCadastrar="CadastrarQuem" RotuloDoCadastro="Cadastrar" data-foco />
+                <CampoDinheiro Rotulo="Valor" Id="nc-valor" @bind-Valor="_valor" Erro="@_r?.Erro("Valor")" />
+            </div>
+            <div class="grade grade--2">
+                <CampoData Rotulo="Vencimento" Id="nc-venc" @bind-Valor="_vencimento" Erro="@_r?.Erro("Vencimento")" />
+                <CampoSelecao Rotulo="Parcelas" Id="nc-parcelas" Opcoes="Vezes" Valor="@_parcelas.ToString(Formato.PtBr)"
+                              ValorChanged="v => _parcelas = int.TryParse(v, out var n) ? n : 1" Erro="@_r?.Erro("Parcelas")" />
+            </div>
+            <CampoEscolha Rotulo="Categoria" Id="nc-cat" Opcoes="_categorias" Valor="@_categoriaId" ValorChanged="v => _categoriaId = v" Busca="true"
+                          Escolha="Escolha a categoria" Procurar="Nome ou grupo" Dica="@_dicaDaCategoria" Erro="@_r?.Erro("Categoria")"
+                          AoCadastrar="CadastrarCategoria" RotuloDoCadastro="Cadastrar categoria" />
+            <details class="mais-detalhes" open="@_maisDetalhes" @ontoggle="() => _maisDetalhes = !_maisDetalhes" data-mais-detalhes>
+                <summary class="mais-detalhes__resumo">Mais detalhes</summary>
+                <div class="pilha g-16 mais-detalhes__corpo">
+                    <CampoTexto Rotulo="Descrição" Id="nc-desc" @bind-Valor="_descricao" Opcional="true" Exemplo="@(Pagar ? "Manutenção do autoclave" : "Exames admissionais")" />
+                    <div class="grade grade--2">
+                        <CampoTexto Rotulo="Documento" Id="nc-doc" @bind-Valor="_documento" Opcional="true" Exemplo="NF 1234" />
+                        <CampoData Rotulo="Competência" Id="nc-comp" @bind-Valor="_competencia" Opcional="true" Dica="Sem ela, vale o mês do vencimento." />
+                    </div>
+                    @if (Pagar && _leituraDoBoleto)
+                    {
+                        @* Configuração › Recursos: "Leitura do boleto" desligada tira o campo (a conta continua igual). *@
+                        <CampoTexto Rotulo="Linha digitável do boleto" Id="l-boleto" @bind-Valor="_boleto" Opcional="true" Numerico="true" Exemplo="Cole os 47 números"
+                                    Dica="Preenche valor e vencimento; confira." />
+                        <div class="linha g-8"><Botao Compacto="true" OnClick="LerBoleto" Desabilitado="string.IsNullOrWhiteSpace(_boleto)" data-acao="ler-boleto">Ler o boleto</Botao></div>
+                        @if (_boletoLido is { Valido: false } bl) {<Aviso Tipo="atencao">@bl.Motivo</Aviso>}
+                        @if (_boletoLido is { Valido: true } bv) {<Aviso Tipo="sucesso">Boleto lido: @(bv.Banco)@(bv.Valor is { } bvv ? $", {Formato.Dinheiro(bvv)}" : "")@(bv.Vencimento is { } bvd ? $", vence {Formato.Data(bvd)}" : ""). Confira acima.</Aviso>}
+                    }
+                </div>
+            </details>
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_cadastro is not null)
+        {
+            <Botao OnClick="() => _cadastro = null" data-acao="voltar-do-cadastro">Voltar à conta</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="() => _cadastroNaHora?.SalvarAsync() ?? Task.CompletedTask" RotuloAoGravar="Cadastrando…" data-acao="cadastrar-e-usar">Cadastrar e usar</Botao>
+        }
+        else
+        {
+            <Botao OnClick="Fechar">Cancelar</Botao>
+            <Botao Tipo="principal" OnClick="CriarAsync" RotuloAoGravar="Lançando…" Desabilitado="_falhou is not null" data-acao="confirmar-nova-conta">@RotuloDoLancar</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public NaturezaDoTitulo Natureza { get; set; } = NaturezaDoTitulo.Pagar;
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Lançada: quem hospeda relê a lista (o Id do título vem junto).</summary>
+    [Parameter] public EventCallback<Guid?> AoLancar { get; set; }
+
+    private bool Pagar => Natureza == NaturezaDoTitulo.Pagar;
+
+    private static readonly IReadOnlyList<Opcao> Vezes = new[] { 1, 2, 3, 4, 5, 6, 10, 12 }.Select(n => new Opcao(n.ToString(Formato.PtBr), n == 1 ? "À vista" : $"{n} vezes")).ToList();
+
+    private IReadOnlyList<OpcaoDeEscolha> _quem = [], _categorias = [];
+    private IReadOnlyList<string> _grupos = [];
+    private DateTimeOffset? _falhou;
+    private string? _quemId, _categoriaId, _descricao, _documento, _dicaDaCategoria;
+    private decimal? _valor;
+    private DateOnly? _vencimento, _competencia;
+    private int _parcelas = 1;
+    private bool _maisDetalhes, _aberto, _lendo, _leituraDoBoleto = true;
+    private string? _boleto;
+    private CDML.Web.Contratos.BoletoLido? _boletoLido;
+    private ResultadoDaAcao? _r;
+    private Guid _chave = Guid.NewGuid();
+
+    private CadastroNaHora.Cadastro? _cadastro;
+    private CadastroNaHora? _cadastroNaHora;
+    private string? _nomeDoCadastro;
+    private int _chaveDoCadastro;
+
+    private string RotuloDoLancar => _parcelas > 1 ? $"Lançar {_parcelas} parcelas" : "Lançar conta";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Aberto && !_aberto)
+        {
+            (_quemId, _categoriaId, _descricao, _documento, _dicaDaCategoria, _valor, _competencia, _parcelas, _maisDetalhes, _r, _cadastro) =
+                (null, null, null, null, null, null, null, 1, false, null, null);
+            _vencimento = Relogio.Hoje;
+            _chave = Guid.NewGuid();
+            _lendo = true;
+            (_boleto, _boletoLido) = (null, null);
+            if (Pagar)
+            {
+                // O recurso "Leitura do boleto" vale na hora: lido a cada abertura; sem resposta, fica ligado.
+                try { _leituraDoBoleto = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LeituraDoBoleto); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Nova conta: recurso do boleto não lido"); _leituraDoBoleto = true; }
+            }
+            try { await LerListasAsync(); }
+            finally { _lendo = false; }
+        }
+
+        _aberto = Aberto;
+    }
+
+    /// <summary>Os cadastros, um depois do outro (o mesmo escopo não lê em paralelo); os recentes de quem vêm primeiro.</summary>
+    private async Task LerListasAsync()
+    {
+        try
+        {
+            var cadastros = await Cadastros.ContrapartesAsync(string.Empty);
+            if (Pagar) cadastros = cadastros.Where(c => c.Papel != PapelDaContraparte.Cliente).ToList();
+            IReadOnlyList<Guid> recentes = [];
+            try { recentes = await Sugestoes.RecentesAsync(aPagar: Pagar, EscolhaDoLancamento.Recentes); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Nova conta: recentes não lidos"); }
+            _quem = EscolhaDoLancamento.Contrapartes(cadastros, recentes, Pagar ? EscolhaDoLancamento.OrdemParaPagar : EscolhaDoLancamento.OrdemParaReceber);
+            var categorias = await Cadastros.CategoriasAsync();
+            var tipo = Pagar ? TipoDeCategoria.Despesa : TipoDeCategoria.Receita;
+            _categorias = EscolhaDoLancamento.Categorias(categorias, tipo);
+            _grupos = EscolhaDoLancamento.Grupos(categorias, tipo);
+            _falhou = null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Nova conta: cadastros não lidos");
+            _falhou = Relogio.Agora;
+        }
+    }
+
+    /// <summary>Escolhido quem: a categoria da última conta dele vem marcada (só se a pessoa ainda não escolheu outra).</summary>
+    private async Task EscolherQuemAsync(string? valor)
+    {
+        _quemId = valor;
+        _dicaDaCategoria = null;
+        if (!Guid.TryParse(valor, out var id)) return;
+        try
+        {
+            var s = await Contas.SugerirAsync(Natureza, id);
+            if (_categoriaId is null && s.CategoriaId is { } c && _categorias.Any(o => o.Valor == c.ToString()))
+            {
+                _categoriaId = c.ToString();
+                _dicaDaCategoria = "A mesma da última conta. Confira.";
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Nova conta: sugestão não lida"); }
+    }
+
+    /// <summary>A linha digitável preenche o valor e o vencimento (a regra é do leitor de boleto, no domínio).</summary>
+    private void LerBoleto()
+    {
+        _boletoLido = ContasAPagar.LerBoleto(_boleto ?? string.Empty);
+        if (!_boletoLido.Valido) return;
+        if (_boletoLido.Valor is { } v) _valor = v;
+        if (_boletoLido.Vencimento is { } d) _vencimento = d;
+    }
+
+    private async Task CriarAsync()
+    {
+        _r = null;
+        if (!Guid.TryParse(_quemId, out var quem)) { _r = Recusa("Quem", Pagar ? "Escolha quem recebe, ou cadastre na hora." : "Escolha quem paga, ou cadastre na hora."); return; }
+        if (_valor is not > 0) { _r = Recusa("Valor", "Qual o valor?"); return; }
+        if (_vencimento is not { } venc) { _r = Recusa("Vencimento", "Quando vence?"); return; }
+        _r = await Contas.CriarAsync(new ContaNova(Natureza, quem, _valor.Value, venc, Guid.TryParse(_categoriaId, out var cat) ? cat : null, _parcelas,
+            Vazio(_descricao), Vazio(_documento), _competencia, _chave));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await AoLancar.InvokeAsync(_r.Id);
+        await Fechar();
+    }
+
+    private static ResultadoDaAcao Recusa(string campo, string frase) =>
+        ResultadoDaAcao.Recusado("Nada foi lançado. Corrija o campo marcado.", new Dictionary<string, string> { [campo] = frase });
+
+    private static string? Vazio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private Task Fechar()
+    {
+        if (_cadastro is not null) { _cadastro = null; return Task.CompletedTask; }
+        return OnFechar.InvokeAsync();
+    }
+
+    private EventCallback<string> CadastrarQuem => Usuario.Pode(P.EditarCadastros) ? EventCallback.Factory.Create<string>(this, n => AbrirCadastro(CadastroNaHora.Cadastro.Contraparte, n)) : default;
+    private EventCallback<string> CadastrarCategoria => Usuario.Pode(P.Configurar) ? EventCallback.Factory.Create<string>(this, n => AbrirCadastro(CadastroNaHora.Cadastro.Categoria, n)) : default;
+
+    private string TituloDoCadastro => _cadastro == CadastroNaHora.Cadastro.Categoria ? (Pagar ? "Nova categoria de despesa" : "Nova categoria de receita") : Pagar ? "Novo credor" : "Novo cadastro";
+
+    private void AbrirCadastro(CadastroNaHora.Cadastro qual, string nome)
+    {
+        _nomeDoCadastro = nome;
+        _chaveDoCadastro++;
+        _cadastro = qual;
+    }
+
+    /// <summary>Salvo o cadastro: as listas voltam lidas e o novo vem escolhido no campo que pediu.</summary>
+    private async Task CadastradoAsync(Guid id)
+    {
+        var qual = _cadastro;
+        _cadastro = null;
+        await LerListasAsync();
+        if (qual == CadastroNaHora.Cadastro.Categoria) _categoriaId = id.ToString();
+        else await EscolherQuemAsync(id.ToString());
+        Notificacoes.Sucesso(qual == CadastroNaHora.Cadastro.Categoria ? "Categoria cadastrada e escolhida." : "Cadastrado e escolhido.");
+    }
+}

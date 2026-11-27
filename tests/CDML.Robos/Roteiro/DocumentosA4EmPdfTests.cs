@@ -94,9 +94,13 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             await p.GotoAsync("/previa/ver-como?perfil=master");
             await s.EsperarAsync();
 
-            s.Passo("recibo do particular (Contas a receber › Recibo)");
+            s.Passo("recibo do particular (Contas a receber › Recebidas › Recibo)");
             await PeloMenuAsync(s, "/receber");
-            await AcharNasLinhasAsync(s, "main tbody tr", "[data-acao=recibo]", clicar: true);
+            // Contas simples (v84): o recibo formal está na linha da conta recebida, na aba Recebidas (e no detalhe, e no aviso logo depois de receber).
+            await p.Locator("#aba-Pagas").ClickAsync();
+            await s.EsperarAsync();
+            // Direto na linha: clicar a linha abriria o detalhe, e o véu dele tomaria o clique do Recibo da linha.
+            await p.Locator("main tbody tr [data-acao=recibo]").First.ClickAsync();
             await Expect(p.Locator("[data-recibo-formal]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await s.EsperarAsync();
             await ProvarAsync(s, "recibo-do-particular");

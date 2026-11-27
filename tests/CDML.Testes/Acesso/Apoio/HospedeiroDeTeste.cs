@@ -1,3 +1,4 @@
+using CDML.Web.Ligacoes;
 using CDML.Aplicacao.Analise;
 using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Faturamento;
@@ -81,6 +82,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         construtor.Services.AddFaturamento();
         construtor.Services.AddRecepcao();
         construtor.Services.AddConsultorio();
+        construtor.Services.AddDicom(); // imagens DICOM em PDF (v84), como no Program
         construtor.Services.AddAnalise();
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);

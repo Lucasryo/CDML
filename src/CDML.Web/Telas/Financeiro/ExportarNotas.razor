@@ -1,0 +1,72 @@
+@using CDML.Dominio.Financeiro
+@using CDML.Aplicacao.Financeiro.Notas
+@using PreviaDaImportacao = CDML.Aplicacao.Financeiro.Notas.PreviaDaImportacao
+@inject INotasFiscaisNaTela Notas
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject IJSRuntime JS
+@inject ILogger<ExportarNotas> Log
+@* Exportar notas para o contador (CONTRATO.md §2): o período e quais (a pagar, a receber ou as duas) → um .zip com os XML e PDF e a
+   planilha notas.csv. O arquivo é montado no serviço e baixado aqui (cdml.baixar). *@
+
+<Flutuante Aberto="Aberto" OnFechar="OnFechar" Id="exportar-notas" Tipo="modal modal--acao modal--detalhe" Titulo="Exportar notas fiscais"
+           Subtitulo="Um .zip com os XML, os PDF e a planilha, para o contador.">
+    <Miniatura><Icone Nome="baixar" /></Miniatura>
+    <ChildContent>
+        @if (_erro is { } erro) {<Aviso Tipo="erro" data-recusa>@erro</Aviso>}
+        <div class="grade grade--2">
+            <CampoData Rotulo="De" Id="ex-de" @bind-Valor="_de" Erro="@_erroDe" />
+            <CampoData Rotulo="Até" Id="ex-ate" @bind-Valor="_ate" />
+        </div>
+        <CampoSegmentado Rotulo="Quais" Id="ex-quais" Opcoes="Quais" Valor="@_quais" ValorChanged="v => _quais = v ?? nameof(NotasParaExportar.Ambas)" />
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnFechar">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="baixar" OnClick="ExportarAsync" RotuloAoGravar="Montando o arquivo…" data-acao="confirmar-exportar">Baixar o .zip</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>A tela de onde se exporta: a de pagar começa em "A pagar", a de receber em "A receber".</summary>
+    [Parameter] public NotasParaExportar Padrao { get; set; } = NotasParaExportar.Ambas;
+
+    private static readonly IReadOnlyList<Opcao> Quais =
+        [new(nameof(NotasParaExportar.APagar), "A pagar"), new(nameof(NotasParaExportar.AReceber), "A receber"), new(nameof(NotasParaExportar.Ambas), "As duas")];
+
+    private DateOnly? _de, _ate;
+    private string _quais = nameof(NotasParaExportar.Ambas);
+    private string? _erro, _erroDe;
+    private bool _aberto;
+
+    protected override void OnParametersSet()
+    {
+        if (Aberto && !_aberto)
+        {
+            // O mês passado inteiro: é o que o contador pede no começo do mês.
+            var inicio = new DateOnly(Relogio.Hoje.Year, Relogio.Hoje.Month, 1);
+            (_de, _ate, _quais, _erro, _erroDe) = (inicio.AddMonths(-1), inicio.AddDays(-1), Padrao.ToString(), null, null);
+        }
+        _aberto = Aberto;
+    }
+
+    private async Task ExportarAsync()
+    {
+        (_erro, _erroDe) = (null, null);
+        if (_de is not { } de || _ate is not { } ate || de > ate) { _erroDe = "Escolha o período: o começo antes do fim."; return; }
+        var r = await Notas.ExportarAsync(new ExportacaoDeNotas(de, ate, Enum.Parse<NotasParaExportar>(_quais)));
+        if (!r.Resultado.Ok || r.Arquivo is not { } a) { _erro = r.Resultado.Mensagem; return; }
+        try
+        {
+            await JS.InvokeVoidAsync("cdml.baixar", a.Nome, a.TipoDeConteudo, Convert.ToBase64String(a.Conteudo));
+            Notificacoes.Sucesso($"{r.Resultado.Mensagem}: {a.Nome}");
+            await OnFechar.InvokeAsync();
+        }
+        catch (JSException ex)
+        {
+            Log.LogWarning(ex, "Exportar notas: o navegador não baixou");
+            _erro = "O navegador não baixou o arquivo. Tente de novo.";
+        }
+    }
+}

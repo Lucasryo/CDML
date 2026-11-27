@@ -14,7 +14,7 @@
     <Acoes>
         @if (_mes is { Fechado: true } m)
         {
-            <Botao Tipo="principal" Icone="baixar" OnClick="GerarAsync" data-acao="gerar-pacote">Gerar pacote de @NomeCurto(m)</Botao>
+            <Botao Tipo="principal" Icone="baixar" OnClick="GerarAsync" Classe="botao--quebra" data-acao="gerar-pacote">Gerar pacote de @NomeCurto(m)</Botao>
         }
     </Acoes>
 </CabecalhoDaPagina>

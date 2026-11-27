@@ -93,7 +93,7 @@
                             @* Documentos profissionais (dono, 26/11/2026): quem emite em nome (o Master) prepara o documento do profissional. *@
                             <Aviso Tipo="info" data-so-ver>
                                 <ChildContent>@(EmNome ? $"{p.Profissional ?? "O profissional do paciente"} assina os documentos de {p.Paciente}." : $"Você vê os documentos de {p.Paciente}; só {p.Profissional ?? "o profissional do paciente"} emite e assina.")</ChildContent>
-                                <Acao>@if (EmNome && _semAtendimento) {<Botao Tipo="principal" Compacto="true" Icone="arquivo" OnClick="() => AbrirNovo(p)" data-acao="emitir-em-nome">Emitir em nome de @(p.Profissional ?? "quem assina")</Botao>}</Acao>
+                                <Acao>@if (EmNome && _semAtendimento) {<Botao Tipo="principal" Compacto="true" Icone="arquivo" OnClick="() => AbrirNovo(p)" Classe="botao--quebra" data-acao="emitir-em-nome">Emitir em nome de @(p.Profissional ?? "quem assina")</Botao>}</Acao>
                             </Aviso>
                         }
                         else if (_atendimento is null)

@@ -1,3 +1,4 @@
+using CDML.Web.Ligacoes;
 using CDML.Aplicacao.Consultorio;
 using CDML.Aplicacao.Analise;
 using System.Reflection;
@@ -46,6 +47,7 @@ public sealed class MontagemDasTelasTests
         construtor.Services.AddAnalise();
         construtor.Services.AddRecepcao();
         construtor.Services.AddConsultorio();
+        construtor.Services.AddDicom(); // imagens DICOM em PDF (v84), como no Program
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTreinamento();
@@ -88,7 +90,7 @@ public sealed class MontagemDasTelasTests
                 .ToList();
             ligacoes.Select(l => l.Name).Should().BeEquivalentTo(
                 "ContagensSobreOMotor", "PainelSobreOMotor", "PainelVivoSobreOMotor", "ContasAReceberSobreOMotor", "ContasAPagarSobreOMotor", "SugestoesSobreOMotor", "CaixaSobreOMotor", "ConciliacaoSobreOMotor",
-                "FluxoSobreOMotor", "FechamentoSobreOMotor", "CadastrosSobreOMotor", "IntegracoesSobreOMotor", "ReguaSobreOServico", "ConveniosSobreOMotor", "PainelDoFaturamentoSobreOMotor", "GuiasSobreOMotor", "AutorizacoesSobreOMotor", "GlosasSobreOMotor", "AuditoriaSobreOMotor", "LotesSobreOMotor", "IndicadoresSobreOMotor", "ProfissionaisSobreOMotor", "CarteirinhasSobreOMotor", "RepassesSobreOMotor", "PacientesSobreOMotor", "AgendaSobreOMotor", "FilaSobreOMotor", "WhatsAppSobreOMotor", "BalcaoSobreOMotor", "EntradasESaidasSobreOMotor", "TabelaDoParticularSobreOMotor", "MarcacaoSobreOMotor", "PendenciasSobreOMotor", "MesaSobreOMotor", "RetencaoSobreOMotor", "EspecialidadesSobreOMotor", "ConsultorioSobreOMotor", "ExportacaoSobreOMotor", "ConsultorioV8SobreOMotor", "ImportacaoSobreOMotor", "FaltasSobreOMotor", "ReciboAnualSobreOMotor", "RelacionamentoSobreOMotor", "TermoEDocumentosSobreOMotor", "RecepcaoV8ASobreOMotor", "DocumentosSobreOMotor", "PacotesSobreOMotor", "ClinicoSobreOMotor", "EvolucoesSobreOMotor", "KitsSobreOMotor", "SalaSobreOMotor", "DmedSobreOMotor", "DadosDoPacienteSobreOMotor", "AcessoDoPortalSobreOMotor", "RecadosInternosSobreOMotor", "VisaoDoConsultorioSobreOMotor", "CrmSobreOMotor", "ChatSobreOMotor", "TreinamentoSobreOMotor");
+                "FluxoSobreOMotor", "FechamentoSobreOMotor", "CadastrosSobreOMotor", "IntegracoesSobreOMotor", "ReguaSobreOServico", "ConveniosSobreOMotor", "PainelDoFaturamentoSobreOMotor", "GuiasSobreOMotor", "AutorizacoesSobreOMotor", "GlosasSobreOMotor", "AuditoriaSobreOMotor", "LotesSobreOMotor", "IndicadoresSobreOMotor", "ProfissionaisSobreOMotor", "CarteirinhasSobreOMotor", "RepassesSobreOMotor", "PacientesSobreOMotor", "AgendaSobreOMotor", "FilaSobreOMotor", "WhatsAppSobreOMotor", "BalcaoSobreOMotor", "ContasSimplesSobreOMotor", "NotasFiscaisSobreOMotor", "EntradasESaidasSobreOMotor", "TabelaDoParticularSobreOMotor", "MarcacaoSobreOMotor", "PendenciasSobreOMotor", "MesaSobreOMotor", "RetencaoSobreOMotor", "EspecialidadesSobreOMotor", "ConsultorioSobreOMotor", "ExportacaoSobreOMotor", "ConsultorioV8SobreOMotor", "ImportacaoSobreOMotor", "FaltasSobreOMotor", "ReciboAnualSobreOMotor", "RelacionamentoSobreOMotor", "TermoEDocumentosSobreOMotor", "RecepcaoV8ASobreOMotor", "DocumentosSobreOMotor", "PacotesSobreOMotor", "ClinicoSobreOMotor", "EvolucoesSobreOMotor", "KitsSobreOMotor", "SalaSobreOMotor", "DmedSobreOMotor", "DadosDoPacienteSobreOMotor", "AcessoDoPortalSobreOMotor", "RecadosInternosSobreOMotor", "VisaoDoConsultorioSobreOMotor", "CrmSobreOMotor", "ChatSobreOMotor", "TreinamentoSobreOMotor");
             foreach (var l in ligacoes)
                 s.GetService(l).Should().NotBeNull($"a ligação {l.Name} precisa dos serviços reais registrados");
 

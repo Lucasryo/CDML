@@ -53,6 +53,9 @@ public static class MenuDoSistema
             new("recepcao/orcamentos", "Orçamentos", "dinheiro"),
             new("pacotes", "Pacotes", "lote"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
+            // Rodada v84 (dono, 27/11/2026: "importar exame DICOM fora do atendimento também"): a mesma tela do Consultório, com
+            // endereço próprio para só a Recepção que anexa a ver aqui (o Profissional não ganha o setor Recepção).
+            new("recepcao/exames-de-imagem", "Exames de imagem", "material"),
             // Dono, 22/11/2026: CRM + Retenção numa tela só (/recepcao/crm redireciona para cá).
             new("recepcao/retencao", "Pacientes para voltar", "retencao"),
             new("recepcao/conversas", "Conversas", "chat"),
@@ -70,6 +73,7 @@ public static class MenuDoSistema
             new("minha-agenda", "Minha agenda", "calendario"),
             new("consultorio/sala", "Procedimentos", "material"),
             new("consultorio/documentos", "Documentos", "arquivo", Atalho: 'D'),
+            new("exames/importar", "Exames de imagem", "material"),
             new("consultorio/conferir", "Conferir documento", "escudo"),
         ]),
         new("Financeiro", "carteira", "Dinheiro da clínica",
@@ -135,6 +139,7 @@ public static class MenuDoSistema
         new("receber?acao=receber", "Registrar recebimento", "receber", Fin.Receber),
         new("pagar?acao=lancar", "Lançar conta a pagar", "pagar", Fin.Lancar),
         new("recepcao/caixa?acao=saida", "Lançar saída", "pagar", CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao),
+        new("exames/importar?acao=importar", "Importar exame (DICOM)", "enviar", CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Anexar),
         new("recorrentes?acao=nova", "Nova conta recorrente", "recurso", Fin.Lancar),
         new("conciliacao?acao=importar", "Importar extrato", "enviar", Fin.Conciliar),
         new("configuracao/cadastros?aba=contrapartes&acao=nova", "Cadastrar cliente ou fornecedor", "pessoa", Fin.EditarCadastros),
@@ -147,6 +152,7 @@ public static class MenuDoSistema
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string[]> Sinonimos = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
+        ["exames/importar"] = ["dicom", "imagem", "imagens", "raio x", "raio-x", "tomografia", "ressonância", "ultrassom", "exame de imagem", "zip do exame"],
         ["consultorio/documentos"] = ["receita", "receituário", "atestado", "declaração", "pedido de exame", "laudo", "encaminhamento", "novo documento", "controle especial"],
         ["consultorio"] = ["atender", "chamar paciente", "consulta", "atendimento", "evolução", "prontuário"],
         ["recepcao/agenda"] = ["agendar", "marcar consulta", "horário", "encaixe", "remarcar", "desmarcar"],
@@ -231,6 +237,8 @@ public static class MenuDoSistema
         var c = caminho.Split('?', '#')[0].Trim('/');
         // A ficha do paciente (pacientes/{id}) mora em Recepção › Pacientes; quem não vê a Recepção cai no Meu dia (MainLayout).
         if (c.StartsWith("pacientes/", StringComparison.Ordinal)) c = "recepcao/pacientes";
+        // A folha A4 de um exame DICOM (consultorio/dicom/exame/{id}/folha) é de Exames de imagem, não do Meu dia.
+        if (c.StartsWith("consultorio/dicom/", StringComparison.Ordinal)) c = "exames/importar";
         return Todos.Select(i => (Item: i, Casa: i.Enderecos.Where(e => c == e || (e.Length > 0 && c.StartsWith(e + "/", StringComparison.Ordinal)))
                 .Select(e => e.Length).DefaultIfEmpty(-1).Max()))
             .Where(x => x.Casa >= 0).OrderByDescending(x => x.Casa).Select(x => x.Item).FirstOrDefault();

@@ -493,6 +493,11 @@ else
     // ─────────────────────────── Arquivos ───────────────────────────
     private RenderFragment Arquivos(FichaDoPaciente f) => __builder =>
     {
+        @* Rodada v84: os exames de imagem (zip DICOM → folhas A4 e PDF), para quem lê o prontuário ou anexa. *@
+        @if (Prontuario || Usuario.Pode(PermissoesDoConsultorio.Anexar))
+        {
+            <CDML.Web.Telas.Consultorio.Dicom.ExamesDicomDaFicha PacienteId="f.PacienteId" Paciente="@f.Dados.Nome" Id="fa" />
+        }
         @if (Usuario.Pode(PermissoesDoConsultorio.Anexar))
         {
             <div class="atendimento-envio">

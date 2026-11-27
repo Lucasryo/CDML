@@ -105,5 +105,6 @@
         try { await JS.InvokeVoidAsync("cdmlWebcam.fechar", Id); }
         catch (JSException) { }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { } // a tela fechou no meio da chamada (circuito saindo): nada a desfazer no navegador
     }
 }

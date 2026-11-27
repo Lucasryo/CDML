@@ -214,3 +214,33 @@
   .tabela-caixa .tabela[data-tabela-rotulada] tr > td .valor { min-width: max-content; white-space: nowrap; }
   .tabela-caixa .tabela[data-tabela-rotulada][data-por-profissional] tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(max-content, 1fr); }
 }
+
+/* ───────── Rodada v84 (27/11/2026): notas fiscais e contas simples ─────────
+   Soltar arquivos: a área inteira é o campo (o InputFile cobre a área, transparente): clicar escolhe, arrastar solta. A prévia
+   das notas: uma linha por nota, com a ação em selo escrito e o motivo ao lado (estado nunca só por cor); a nota que fica de fora
+   esmaece o nome. "Mais detalhes" (Nova conta): o resumo é um botão de texto; aberto, os campos opcionais. */
+.soltar-arquivos { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-8);
+  min-height: calc(var(--esp-64) * 3); padding: var(--esp-24); border: var(--traco-1) dashed var(--cor-borda-controle); border-radius: var(--raio-16);
+  background: var(--cor-superficie-2); text-align: center; cursor: pointer;
+  transition: border-color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao); }
+.soltar-arquivos:hover, .soltar-arquivos:focus-within { border-color: var(--cor-acao); background: var(--cor-acao-suave); }
+.soltar-arquivos > .icone { width: var(--esp-24); height: var(--esp-24); color: var(--cor-acao-texto); }
+.soltar-arquivos--lendo { cursor: progress; }
+.soltar-arquivos__entrada { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.previa-notas { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.previa-notas__item { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) auto; gap: var(--esp-8) var(--esp-16); align-items: center;
+  padding: var(--esp-8) 0; border-top: var(--traco-1) solid var(--cor-fio); }
+.previa-notas__item:first-child { border-top: 0; }
+.previa-notas__quem, .previa-notas__acao { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; align-items: flex-start; }
+.previa-notas__quem > .forte { overflow-wrap: anywhere; }
+.previa-notas__item--fora .previa-notas__quem > .forte { color: var(--cor-texto-suave); font-weight: var(--peso-medio); }
+.previa-notas__valor { white-space: nowrap; text-align: right; }
+.mais-detalhes { border-top: var(--traco-1) solid var(--cor-fio); padding-top: var(--esp-8); }
+.mais-detalhes__resumo { display: inline-flex; align-items: center; min-height: var(--controle-40); color: var(--cor-acao-texto); font-weight: var(--peso-forte); cursor: pointer; }
+.mais-detalhes__corpo { padding-top: var(--esp-8); }
+@media (max-width: 767px) {
+  .previa-notas__item { grid-template-columns: minmax(0, 1fr) auto; }
+  .previa-notas__acao { grid-column: 1 / -1; grid-row: 2; }
+  .mais-detalhes__resumo { min-height: var(--controle-48); }
+}
+@media (prefers-reduced-motion: reduce) { .soltar-arquivos { transition: none; } }

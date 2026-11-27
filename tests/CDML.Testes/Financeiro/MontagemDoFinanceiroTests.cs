@@ -1,3 +1,4 @@
+using CDML.Web.Ligacoes;
 using CDML.Aplicacao.Consultorio;
 using CDML.Aplicacao.Analise;
 using CDML.Aplicacao.Cadastros;
@@ -56,6 +57,7 @@ public class MontagemDoFinanceiroTests
         construtor.Services.AddAnalise();
         construtor.Services.AddRecepcao();
         construtor.Services.AddConsultorio();
+        construtor.Services.AddDicom(); // imagens DICOM em PDF (v84), como no Program
         construtor.Services.AddCobranca();
         construtor.Services.AddCobrancaNaInfraestrutura(construtor.Configuration);
         construtor.Services.AddTreinamento();
