@@ -258,7 +258,11 @@ public sealed partial class ConsultorioDaPrevia
                 try { ficha = await pacientes.ObterAsync(r.PacienteId, ct); }
                 catch (UnauthorizedAccessException) { ficha = null; } // o profissional não tem Recepcao.Ver: o documento sai sem o CPF
                 var d = new DocumentoClinicoNaTela(id, r.Id, documento.Tipo, DocumentoClinico.Gerar(documento.Tipo, id, relogio.Agora), titulo, t, esp, cid, itens,
-                    r.Paciente, r.Idade ?? IdadeDa(ficha, r.Data), ficha?.Dados.Cpf, r.Profissional, quem?.Conselho ?? "CRM 000000/RJ (fictício)", Clinica, r.Data, relogio.Agora);
+                    r.Paciente, r.Idade ?? IdadeDa(ficha, r.Data), ficha?.Dados.Cpf, r.Profissional, quem?.Conselho ?? "CRM 000000/RJ (fictício)", Clinica, r.Data, relogio.Agora)
+                {
+                    // Como o núcleo (dono, 27/11/2026): o cabeçalho do paciente vai com o documento; a folha emitida bate com a prévia.
+                    DadosDoPaciente = await profissionais.CabecalhoAsync(r.PacienteId, ct),
+                };
                 banco.Documentos[id] = new DocumentoGuardado(d, r.PacienteId);
                 return new DocumentoEmitido(ResultadoDaAcao.Feito($"{RotulosDosDocumentos.Rotulo(d.Tipo)} pronto para imprimir", id), d);
             }

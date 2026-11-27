@@ -1,33 +1,19 @@
 @using System.Text.RegularExpressions
 @using CDML.Dominio.Consultorio
-@* O texto do documento na folha, já preenchido pelos marcadores (MarcadoresDoDocumento.Preencher, a regra do domínio). Na prévia,
-   cada "[falta CPF]" vira um destaque escrito (estado nunca só por cor), com [data-campo-faltando] para o robô; o resto é texto
-   comum, como sai no papel. *@
+@* O texto do documento na folha (prévia e impressão): texto puro, sempre. Nenhuma chave {xxx} nem "[falta X]" aparece (dono,
+   27/11/2026: "Simplifica."); o que falta na ficha é aviso fora da folha, no fluxo. Documento antigo que tenha ficado com uma
+   chave ou um "[falta X]" sai sem eles (Limpar: MarcadoresDoDocumento.SemChaves, a regra do domínio). *@
 
-<p class="declaracao__texto doc-v8__texto" data-texto>@foreach (var (texto, falta) in Partes(Texto))
-{
-    if (falta is null) {@texto}
-    else {<span class="folha-falta" data-campo-faltando="@MarcadorDe(falta)">@FraseDaFalta(falta)</span>}
-}</p>
+<p class="declaracao__texto doc-v8__texto" data-texto>@Limpar(Texto)</p>
 
 @code {
-    /// <summary>O texto depois do Preencher ("[falta X]" onde a ficha não tem o dado).</summary>
+    /// <summary>O texto do documento (o gravado, ou o do fluxo).</summary>
     [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
 
-    private static readonly Regex Falta = new(@"\[falta ([^\]]+)\]", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+    private static readonly Regex Falta = new(@"[ \t]*\[falta [^\]]*\]", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
 
-    /// <summary>O texto em pedaços: (texto, null) ou (null, o rótulo que falta).</summary>
-    public static IEnumerable<(string? Texto, string? Falta)> Partes(string texto)
-    {
-        var i = 0;
-        foreach (Match m in Falta.Matches(texto ?? string.Empty))
-        {
-            if (m.Index > i) yield return (texto![i..m.Index], null);
-            yield return (null, m.Groups[1].Value);
-            i = m.Index + m.Length;
-        }
-        if (i < (texto?.Length ?? 0)) yield return (texto![i..], null);
-    }
+    /// <summary>Para mostrar: sem chave (a regra do domínio) e sem o "[falta X]" que documentos antigos gravaram.</summary>
+    public static string Limpar(string? texto) => MarcadoresDoDocumento.SemChaves(Falta.Replace(texto ?? string.Empty, string.Empty));
 
     /// <summary>"falta CPF na ficha", "falta endereço na ficha": a sigla fica em maiúsculas.</summary>
     public static string FraseDaFalta(string rotulo) =>

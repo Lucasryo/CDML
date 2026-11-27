@@ -16,10 +16,11 @@
 @* Novo documento (Documentos profissionais, pedido do dono, 26/11/2026; Shared/CDML/documentos-pro/CONTRATO.md): um fluxo guiado
    para todo documento do profissional, com a FOLHA A4 ao vivo ao lado. Passos: Paciente → Tipo e modelo → Texto → Quem assina (só
    quem emite em nome: o Master) → Prévia, cuja ação é "Emitir e imprimir". A folha ao lado e a prévia são a MESMA peça da impressão
-   (FolhaDoDocumento), com o carimbo do assinante escolhido. Os campos da ficha entram pelos marcadores ({cpf}, {idade}…) e o
-   servidor os preenche na emissão (MarcadoresDoDocumento.Preencher); o que a ficha não tem aparece escrito na folha ("falta CPF na
-   ficha"), com o atalho para completar a ficha numa aba ao lado. Abre de Documentos, da ficha do paciente e do atendimento, já com
-   o paciente; "Duplicar" abre no Texto, com o rascunho do documento antigo. A regra é do núcleo; aqui só o desenho. *@
+   (FolhaDoDocumento), com o carimbo do assinante escolhido. Sem chave nenhuma (dono, 27/11/2026: "Simplifica." e "retire as
+   chaves"): os dados do paciente ficam no CABEÇALHO da folha (IDocumentosProfissionais.CabecalhoAsync), o modelo é texto puro
+   (o antigo chega com o dado real, PrepararTextoAsync), e o que a ficha não tem é um aviso fora da folha ("Falta o CPF na ficha
+   · Completar"). Abre de Documentos, da ficha do paciente e do atendimento, já com o paciente; "Duplicar" abre no Texto, com o
+   rascunho do documento antigo. A regra é do núcleo; aqui só o desenho. *@
 
 <FluxoGuiado Aberto="Aberto" Id="novo-documento" Titulo="@Titulo" Passo="_passo" Total="Passos.Count" Contexto="@Contexto"
              Rodape="@Rodape" RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync"
@@ -209,7 +210,7 @@
     private void Aplicar(RascunhoDoDocumento r)
     {
         _tipo = ChaveDe(r.Tipo);
-        (_texto, _especialidade, _cid, _assinanteId) = (r.Texto, r.Especialidade, r.Cid, r.AssinanteId);
+        (_texto, _especialidade, _cid, _assinanteId) = (TextoDaFolha.Limpar(r.Texto), r.Especialidade, r.Cid, r.AssinanteId);
         _cidAutorizado = !string.IsNullOrWhiteSpace(r.Cid);
         if (_tipo is "laudo" or "termo") _titulo = r.Titulo;
         if (r.Dias is { } d) _dias = d.ToString(Formato.PtBr);
@@ -241,6 +242,7 @@
             _quem = await Profissionais.AssinantesAsync(id);
             _assinanteId ??= _quem.PadraoId ?? (_quem.Assinantes is [var so] ? so.ProfissionalId : null);
             _ficha = await Profissionais.FichaAsync(id, AtendimentoId);
+            _cabecalho = await Profissionais.CabecalhoAsync(id);
             if (_ficha is not null && string.IsNullOrWhiteSpace(_paciente)) _paciente = _ficha.Nome;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -256,26 +258,27 @@
         (_pacienteId, _paciente, _r) = (id, nome, null);
         _assinanteId = null;
         await LerDoPacienteAsync(id);
+        await ReescreverOModeloAsync();
     }
 
     private Task EscolherRecenteAsync(string valor) =>
         Guid.TryParse(valor, out var id) ? EscolherPacienteAsync(id, Recentes.FirstOrDefault(r => r.Valor == valor)?.Rotulo) : Task.CompletedTask;
 
-    private void EscolherTipo(string tipo)
+    private async Task EscolherTipoAsync(string tipo)
     {
         if (_tipo == tipo) return;
         (_tipo, _r, _alertas, _modeloId, _titulo, _especialidade) = (tipo, null, [], null, null, null);
-        _texto = null;
+        (_texto, _textoDoModelo) = (null, null);
         // O sistema preenche o que sabe: com um modelo só do tipo, ele já vem.
-        if (ModelosDoTipo() is [var unico]) UsarModelo(unico);
+        if (ModelosDoTipo() is [var unico]) await UsarModeloAsync(unico);
     }
 
     private List<ModeloDeTextoNaTela> ModelosDoTipo() => TipoDoModelo is { } t ? _modelos.Where(m => m.Tipo == t).OrderBy(m => m.Compartilhado).ThenBy(m => m.Nome).ToList() : [];
 
-    private void UsarModelo(ModeloDeTextoNaTela m)
+    private async Task UsarModeloAsync(ModeloDeTextoNaTela m)
     {
         _modeloId = m.Id;
-        _texto = m.Texto;
+        await EscreverOModeloAsync(m.Texto);
         if (_tipo == "termo") _titulo = ModeloDeTexto.TituloDoTermo(m.Nome);
         if (_tipo == "encaminhamento" && string.IsNullOrWhiteSpace(_especialidade)) _especialidade = ModeloDeTexto.EspecialidadeDoEncaminhamento(m.Nome);
     }
@@ -296,59 +299,51 @@
     // ── O texto e os campos da ficha ──────────────────────────────────────────────────────────────────────────────────
     private const string IdDoTexto = "nd-texto";
 
-    /// <summary>Os marcadores que valem para o tipo, na ordem do menu oficial, com o valor da ficha ao lado.</summary>
-    private IEnumerable<(string Marcador, string Rotulo, string? Valor)> CamposParaInserir()
-    {
-        // Sem acento na chave: a ficha usa "endereco" e o menu "endereço" (o mesmo campo).
-        var valores = Valores().GroupBy(k => TextoDaFolha.Normalizar(k.Key))
-            .ToDictionary(g => g.Key, g => g.Select(x => x.Value).FirstOrDefault(v => v is not null), StringComparer.Ordinal);
-        foreach (var (m, rotulo) in MarcadoresDoDocumento.Todos)
-        {
-            if (m == "dias") continue; // o atestado tem a frase fixa com os dias (Clínica, 26/11/2026)
-            if (m == "exames" && _tipo != "exame") continue;
-            if (m == "cid") continue; // o CID autorizado já sai na linha própria da folha, abaixo do texto
-            if (m == "data do atendimento" && AtendimentoId is null) continue;
-            valores.TryGetValue(TextoDaFolha.Normalizar(m), out var v);
-            yield return (m, rotulo, v);
-        }
-    }
+    /// <summary>O texto como saiu do modelo (já com o dado real do paciente, nos modelos antigos que tinham chave).</summary>
+    private string? _textoDoModelo;
 
-    /// <summary>Os valores para o Preencher: os da ficha e os do próprio documento (dias, CID autorizado, exames, o assinante, hoje).</summary>
-    private IReadOnlyDictionary<string, string?> Valores()
+    /// <summary>O modelo para o editor de texto puro: o serviço escreve o dado real onde um modelo antigo tinha chave; sem ele, sem chave.</summary>
+    private async Task EscreverOModeloAsync(string? modelo)
     {
-        var cid = _cidAutorizado && !string.IsNullOrWhiteSpace(_cid) ? _cid.Trim().ToUpperInvariant() : null;
-        int? dias = _tipo == "atestado" && int.TryParse(_dias, out var d) ? d : null;
-        IEnumerable<string>? exames = _tipo == "exame" && Vazio(_exame) is { } e ? [e] : null;
-        if (_ficha is { } f) return f.Valores(Assinante?.Nome, Relogio.Hoje, cid, dias, exames);
-        // Sem a ficha (não lida): só o que a tela sabe; o resto sai "[falta …]", como na emissão.
-        return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase) { ["nome"] = _paciente, ["paciente"] = _paciente, ["profissional"] = Assinante?.Nome };
-    }
-
-    private TextoPreenchido Preenchido => MarcadoresDoDocumento.Preencher(_texto ?? string.Empty, Valores());
-
-    /// <summary>O que falta na ficha e aparece na folha: do texto (o marcador usado) e do cabeçalho (CPF, que a folha sempre mostra).</summary>
-    private List<CampoDaFicha> FaltandoNaFolha()
-    {
-        var usados = ComTexto ? Preenchido.Faltando.Select(TextoDaFolha.MarcadorDe).ToHashSet(StringComparer.Ordinal) : [];
-        return (_ficha?.Faltando ?? []).Where(c => usados.Contains(TextoDaFolha.Normalizar(c.Marcador))).ToList();
-    }
-
-    private async Task InserirAsync(string marcador)
-    {
-        var texto = "{" + marcador + "}";
+        string texto;
         try
         {
-            if (await JS.InvokeAsync<bool>("cdmlDitado.inserir", IdDoTexto, texto)) return;
+            var cid = _cidAutorizado && !string.IsNullOrWhiteSpace(_cid) ? _cid.Trim().ToUpperInvariant() : null;
+            var p = _pacienteId is { } id ? await Profissionais.PrepararTextoAsync(id, modelo, EscolheAssinante ? Assinante?.ProfissionalId : null, AtendimentoId, cidAutorizado: cid) : null;
+            texto = p?.Texto ?? TextoDaFolha.Limpar(modelo);
         }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException) { }
-        _texto = string.IsNullOrEmpty(_texto) ? texto : $"{_texto.TrimEnd()} {texto}";
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Novo documento: modelo não preparado");
+            texto = TextoDaFolha.Limpar(modelo);
+        }
+        (_texto, _textoDoModelo) = (texto, texto);
     }
+
+    /// <summary>Trocou o paciente ou completou a ficha: o modelo ainda não editado é reescrito.</summary>
+    private async Task ReescreverOModeloAsync()
+    {
+        if (_modeloId is not { } id || _texto != _textoDoModelo || _modelos.FirstOrDefault(m => m.Id == id) is not { } m) return;
+        await EscreverOModeloAsync(m.Texto);
+    }
+
+    /// <summary>O cabeçalho do paciente na folha (nome, idade, CPF, nascimento, sexo, endereço, convênio): o que falta vem marcado.</summary>
+    private IReadOnlyList<CampoDaFicha> _cabecalho = [];
+
+    /// <summary>O que falta no cabeçalho da folha: o aviso fora dela.</summary>
+    private List<CampoDaFicha> FaltandoNaFicha() => _cabecalho.Where(c => c.Falta).ToList();
 
     private Task LerAFichaDeNovoAsync() => _pacienteId is { } id ? LerFichaSoAsync(id) : Task.CompletedTask;
 
     private async Task LerFichaSoAsync(Guid id)
     {
-        try { _ficha = await Profissionais.FichaAsync(id, AtendimentoId); _falhaDaFicha = false; }
+        try
+        {
+            _ficha = await Profissionais.FichaAsync(id, AtendimentoId);
+            _cabecalho = await Profissionais.CabecalhoAsync(id);
+            _falhaDaFicha = false;
+            await ReescreverOModeloAsync();
+        }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Novo documento: ficha não relida"); _falhaDaFicha = true; }
     }
 
@@ -571,7 +566,7 @@
 
     private RenderFragment PassoTipo => __builder =>
     {
-        <PilulasDoFluxo Id="nd-tipo" Rotulo="Documento" Itens="Tipos" Escolhido="@_tipo" OnEscolher="EscolherTipo" />
+        <PilulasDoFluxo Id="nd-tipo" Rotulo="Documento" Itens="Tipos" Escolhido="@_tipo" OnEscolher="EscolherTipoAsync" />
         @if (_tipo is "receita" && _modelosDeReceita.Count > 0)
         {
             <PilulasDoFluxo Id="nd-modelo-receita" Rotulo="Modelos" Itens="@_modelosDeReceita.Select(m => new Opcao(m.Nome, m.Nome)).ToList()" SoAplica="true"
@@ -590,9 +585,9 @@
         }
     };
 
-    private void EscolherModelo(string valor)
+    private async Task EscolherModelo(string valor)
     {
-        if (Guid.TryParse(valor, out var id) && _modelos.FirstOrDefault(m => m.Id == id) is { } m) UsarModelo(m);
+        if (Guid.TryParse(valor, out var id) && _modelos.FirstOrDefault(m => m.Id == id) is { } m) await UsarModeloAsync(m);
     }
 
     private RenderFragment PassoTexto => __builder =>
@@ -634,21 +629,7 @@
                        Opcional="@(_tipo == "atestado")">
                     <textarea class="entrada doc-editor" id="@IdDoTexto" rows="@(_tipo == "atestado" ? 3 : 9)" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-novo></textarea>
                 </Campo>
-                @if (ComTexto)
-                {
-                <div class="doc-campos" role="group" aria-labelledby="nd-campos-r" data-inserir-campo>
-                    <span class="doc-campos__rotulo" id="nd-campos-r">Inserir da ficha</span>
-                    <div class="doc-campos__lista">
-                        @foreach (var (m, rotulo, valor) in CamposParaInserir())
-                        {
-                            <button type="button" class="doc-campo@(valor is null ? " doc-campo--falta" : null)" @onclick="() => InserirAsync(m)" data-marcador="@m"
-                                    aria-label="@($"Inserir {rotulo}: {(valor ?? "falta na ficha")}")">
-                                <span class="doc-campo__rotulo">@rotulo</span><span class="doc-campo__valor">@(valor ?? "falta")</span>
-                            </button>
-                        }
-                    </div>
-                </div>
-                }
+                @AvisoDoQueFalta
                 <BotaoDeDitado Alvo="@IdDoTexto" Ligado="_ditadoLigado" />
                 @if (ComCid)
                 {
@@ -660,6 +641,36 @@
                 break;
         }
     };
+
+    /// <summary>
+    /// O que a ficha não tem para o cabeçalho da folha: fora da folha, num aviso só ("Falta o CPF na ficha"), com o atalho para
+    /// completar. A folha nunca mostra "falta" nem chave (dono, 27/11/2026).
+    /// </summary>
+    private RenderFragment AvisoDoQueFalta => __builder =>
+    {
+        var faltando = FaltandoNaFicha();
+        @if (faltando.Count > 0)
+        {
+            <div class="pilha g-8" data-previa-falta data-falta-na-ficha="@string.Join(' ', faltando.Select(c => TextoDaFolha.Normalizar(c.Marcador)))">
+                <Aviso Tipo="atencao">@FraseDoQueFalta(faltando)</Aviso>
+                @Completar(faltando)
+            </div>
+        }
+    };
+
+    /// <summary>"Falta o CPF na ficha", "Faltam o CPF e o endereço na ficha": sai da folha até completar.</summary>
+    private static string FraseDoQueFalta(IReadOnlyList<CampoDaFicha> faltando)
+    {
+        var nomes = faltando.Select(c => ComArtigo(c.Rotulo)).ToList();
+        var lista = nomes.Count == 1 ? nomes[0] : $"{string.Join(", ", nomes.Take(nomes.Count - 1))} e {nomes[^1]}";
+        return $"{(nomes.Count == 1 ? "Falta" : "Faltam")} {lista} na ficha. Sai da folha até completar.";
+    }
+
+    private static string ComArtigo(string rotulo)
+    {
+        var r = rotulo.StartsWith("Convênio", StringComparison.Ordinal) ? "convênio" : rotulo.Length > 1 && rotulo == rotulo.ToUpperInvariant() ? rotulo : rotulo.ToLowerInvariant();
+        return (r is "idade" or "data de nascimento" ? "a " : "o ") + r;
+    }
 
     private RenderFragment PassoAssina => __builder =>
     {
@@ -688,14 +699,7 @@
 
     private RenderFragment PassoPrevia => __builder =>
     {
-        var faltando = FaltandoNaFolha();
-        @if (faltando.Count > 0)
-        {
-            <div class="pilha g-8" data-previa-falta>
-                <Aviso Tipo="atencao">@(faltando.Count == 1 ? "F" + TextoDaFolha.FraseDaFalta(faltando[0].Rotulo)[1..] : $"Faltam {faltando.Count} dados na ficha"). Na folha sai escrito "falta".</Aviso>
-                @Completar(faltando)
-            </div>
-        }
+        @AvisoDoQueFalta
         @if (_tipo == "receita" && _alertas.Count > 0)
         {
             <AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => EmitirAsync(true)" AoRevisar="VoltarAReceita" />
@@ -738,7 +742,7 @@
         // O cabeçalho é o da folha impressa de cada tipo: laudo, encaminhamento, termo e controle levam o CPF; atestado, receita e
         // pedido de exame, não (Impressao.razor).
         var cpf = _tipo is "laudo" or "encaminhamento" or "termo" or "controle" ? Campo("cpf") : null;
-        <FolhaDoDocumento Titulo="@TituloDaFolha" Linha="@Formato.Data(Relogio.Hoje)" Paciente="@(_paciente ?? "Paciente")" Cpf="@cpf" Idade="@Campo("idade")"
+        <FolhaDoDocumento Titulo="@TituloDaFolha" Linha="@Formato.Data(Relogio.Hoje)" Paciente="@(_paciente ?? "Paciente")" Dados="@(_cabecalho.Count > 0 ? _cabecalho : null)" Cpf="@cpf" Idade="@Campo("idade")"
                           Assinante="@Assinante?.Nome" Registro="@Assinante?.Conselho" Data="Relogio.Hoje"
                           Termo="@(_tipo == "termo")" data-documento="@(_tipo ?? "novo")">
             @switch (_tipo)
@@ -760,7 +764,7 @@
                     break;
                 default:
                     @if (_tipo == "encaminhamento" && Vazio(_especialidade) is { } esp) {<p class="declaracao__texto" data-destino>Encaminho para <strong>@esp</strong>.</p>}
-                    <TextoDaFolha Texto="@Preenchido.Texto" />
+                    <TextoDaFolha Texto="@(_texto ?? string.Empty)" />
                     @if (_tipo != "termo" && Atestado.CidQueVai(_cid, _cidAutorizado) is { } cid) {<p class="declaracao__texto">CID: <strong>@cid</strong> (informado com a concordância do paciente).</p>}
                     break;
             }

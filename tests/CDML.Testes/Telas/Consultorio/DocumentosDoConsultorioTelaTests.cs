@@ -202,36 +202,12 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         t.Markup.Should().Contain("Escolha o paciente.");
     }
 
-    [Fact]
-    public async Task O_texto_insere_o_campo_da_ficha_e_a_previa_destaca_o_que_falta()
+    /// <summary>Abre o fluxo para Bento Arruda Lins (a prévia o tem sem endereço) com um modelo de laudo que pede dados da ficha.</summary>
+    private async Task<Bunit.IRenderedComponent<EmissaoDeDocumentos>> LaudoDoBentoComModeloAsync(string textoDoModelo)
     {
-        var nome = (await Servico.FilaAsync()).Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando).Paciente;
-        var t = RenderComponent<EmissaoDeDocumentos>();
-        Esperar(t, () => t.FindAll($"tr[data-paciente='{nome}']").Count > 0);
-        NaFila(t, () => t.Find($"tr[data-paciente='{nome}']").Click());
-        Esperar(t, () => t.FindAll("[data-acao=novo-documento-do-paciente]").Count == 1);
-        NaFila(t, () => t.Find("[data-acao=novo-documento-do-paciente]").Click());
-        Esperar(t, () => t.FindAll("[data-fluxo=novo-documento]").Count == 1);
-        NaFila(t, () => t.Find("[data-fluxo-pilulas=nd-tipo] [data-valor=laudo]").Click());
-        Proximo(t);
-        Esperar(t, () => t.FindAll("[data-inserir-campo] [data-marcador=cpf]").Count == 1);
-        t.FindAll("[data-inserir-campo] [data-marcador=dias]").Should().BeEmpty("os dias de afastamento são só do atestado");
-
-        // O texto com o marcador: a folha ao vivo mostra o valor da ficha ou, sem ele, "falta … na ficha".
-        NaFila(t, () => t.Find("#nd-texto").Input("Paciente {nome}, CPF {cpf}, avaliado nesta data."));
-        var folha = t.Find("[data-folha-ao-lado] [data-texto]").TextContent;
-        folha.Should().Contain(nome).And.NotContain("{nome}");
-        var semCpf = t.FindAll("[data-folha-ao-lado] [data-campo-faltando=cpf]").Count == 1;
-        if (semCpf) t.Find("[data-folha-ao-lado] [data-campo-faltando=cpf]").TextContent.Should().Be("falta CPF na ficha");
-        else folha.Should().NotContain("{cpf}").And.NotContain("[falta");
-    }
-
-    [Fact]
-    public async Task Endereco_que_falta_na_ficha_aparece_na_folha_e_a_previa_avisa_com_o_atalho()
-    {
-        // Qualidade, 26/11/2026: a ficha escreve "endereco" (constante) e o menu "endereço"; os dois são o mesmo campo.
-        var bento = (await Servico.FilaAsync()).Linhas.FirstOrDefault(l => l.Paciente == "Bento Arruda Lins");
-        bento.Should().NotBeNull("a prévia tem Bento Arruda Lins sem endereço na ficha");
+        var docs = Services.GetRequiredService<IDocumentosNaTela>();
+        (await docs.SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Laudo, "Laudo do teste", textoDoModelo))).Ok.Should().BeTrue();
+        (await Servico.FilaAsync()).Linhas.Should().Contain(l => l.Paciente == "Bento Arruda Lins", "a prévia tem Bento Arruda Lins sem endereço na ficha");
         var t = RenderComponent<EmissaoDeDocumentos>();
         Esperar(t, () => t.FindAll("tr[data-paciente='Bento Arruda Lins']").Count > 0);
         NaFila(t, () => t.Find("tr[data-paciente='Bento Arruda Lins']").Click());
@@ -239,13 +215,42 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=novo-documento-do-paciente]").Click());
         Esperar(t, () => t.FindAll("[data-fluxo=novo-documento]").Count == 1);
         NaFila(t, () => t.Find("[data-fluxo-pilulas=nd-tipo] [data-valor=laudo]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo-pilulas=nd-modelo-seu] .fluxo-pilula").Count > 0);
+        NaFila(t, () => t.FindAll("[data-fluxo-pilulas=nd-modelo-seu] .fluxo-pilula").First(b => b.TextContent.Contains("Laudo do teste", StringComparison.Ordinal)).Click());
         Proximo(t);
-        NaFila(t, () => t.Find("#nd-texto").Input("Residente em {endereço}."));
-        t.Find("[data-folha-ao-lado] [data-campo-faltando=endereco]").TextContent.Should().Be("falta endereço na ficha");
+        return t;
+    }
+
+    [Fact]
+    public async Task Sem_chave_em_tela_o_modelo_e_texto_puro_e_o_que_falta_fica_fora_da_folha()
+    {
+        // Dono, 27/11/2026: "Simplifica." e "retire as chaves". O modelo é texto puro; o antigo com chave chega com o dado real; os
+        // dados do paciente ficam no cabeçalho da folha; o que a ficha não tem é aviso fora dela.
+        // (O modelo antigo com chave chegar com o dado real é do serviço: PrepararTextoAsync, testes da Clínica. Gravar já tira a chave.)
+        var t = await LaudoDoBentoComModeloAsync("Declaro que {nome} está em acompanhamento nesta clínica.");
+        var texto = t.Find("#nd-texto").GetAttribute("value") ?? string.Empty;
+        texto.Should().StartWith("Declaro que").And.Contain("acompanhamento nesta clínica").And.NotContain("{").And.NotContain("[falta");
+        t.FindAll("[data-inserir-campo]").Should().BeEmpty("não há mais 'Inserir da ficha': os dados ficam no cabeçalho da folha");
+
+        var cabecalho = t.Find("[data-folha-ao-lado] [data-cabecalho-do-paciente]");
+        cabecalho.TextContent.Should().Contain("Bento Arruda Lins").And.Contain("CPF");
+        cabecalho.QuerySelectorAll("[data-dado=endereco]").Should().BeEmpty("o endereço que falta não sai na folha");
+        t.Find("[data-previa-falta]").GetAttribute("data-falta-na-ficha").Should().Contain("endereco");
+        t.Find("[data-previa-falta]").TextContent.Should().Contain("Falta").And.Contain("endereço");
+        t.FindAll("[data-previa-falta] [data-acao=completar-ficha]").Should().ContainSingle("com o atalho para completar a ficha");
+
         Proximo(t);
         Onde(t).Should().Contain("Prévia");
-        t.FindAll("[data-previa-falta]").Should().ContainSingle("a prévia avisa o que sai escrito \"falta\"");
-        t.FindAll("[data-previa-falta] [data-acao=completar-ficha]").Should().ContainSingle("com o atalho para completar a ficha");
+        t.FindAll("[data-previa-falta]").Should().ContainSingle();
+        var folha = t.Find("[data-folha-viva] article").TextContent;
+        folha.Should().NotContain("{").And.NotContain("falta");
+    }
+
+    [Fact]
+    public void A_folha_nunca_mostra_chave_nem_falta_mesmo_de_documento_antigo()
+    {
+        var folha = RenderComponent<TextoDaFolha>(p => p.Add(x => x.Texto, "Paciente Ana, CPF [falta CPF], nascida em {nascimento}. Retorno em 30 dias."));
+        folha.Find("[data-texto]").TextContent.Should().NotContain("{").And.NotContain("falta").And.Contain("Retorno em 30 dias.");
     }
 
     [Fact]
