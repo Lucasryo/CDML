@@ -82,13 +82,27 @@ public interface IDocumentosProfissionais
     /// <paramref name="assinanteId"/>: quem assina (o {profissional}); nulo, o profissional logado. Dias, CID (só o autorizado) e
     /// exames valem para atestado e pedido. Nulo quando quem pede não emite documento.
     /// </summary>
+    /// <summary>
+    /// O cabeçalho do paciente para qualquer folha (laudo, atestado, receita, pedido): os dados de cadastro, não clínicos. Para quem
+    /// emite, lê o prontuário ou atende no balcão; vazio para os outros.
+    /// </summary>
+    Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(Guid pacienteId, CancellationToken ct = default);
+
     Task<TextoPreparado?> PrepararTextoAsync(Guid pacienteId, string? texto, Guid? assinanteId = null, Guid? atendimentoId = null, int? dias = null,
         string? cidAutorizado = null, IReadOnlyList<string>? exames = null, CancellationToken ct = default);
 }
 
-/// <summary>A leitura da ficha para os marcadores, num lugar só (a prévia da tela e a emissão).</summary>
+/// <summary>A leitura da ficha para o cabeçalho da folha e para os modelos antigos, num lugar só (a prévia da tela e a emissão).</summary>
 public static class FichaDoDocumento
 {
+    /// <summary>
+    /// O cabeçalho do paciente em toda folha (dono, 27/11/2026): nome, idade, CPF, nascimento, sexo, endereço, convênio e carteirinha,
+    /// na ordem da folha. O que a ficha não tem vem com Falta = true (a tela avisa fora da folha). Vazio se o paciente não existe.
+    /// </summary>
+    public static async Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(IDadosDoFinanceiro dados, Guid pacienteId, DateOnly hoje, CancellationToken ct) =>
+        (await LerAsync(dados, pacienteId, null, hoje, ct).ConfigureAwait(false))?.Campos
+            .Where(c => c.Marcador != MarcadoresDoDocumento.DataDoAtendimento).ToList() ?? [];
+
     public static async Task<FichaNoDocumento?> LerAsync(IDadosDoFinanceiro dados, Guid pacienteId, Guid? atendimentoId, DateOnly hoje, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(dados);
@@ -292,6 +306,12 @@ public sealed class DocumentosProfissionais(IDadosDoFinanceiro dados, IUsuarioAt
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
+
+    public async Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(Guid pacienteId, CancellationToken ct = default) =>
+        Usuario.Pode(PermissoesDoConsultorio.Atender) || Usuario.Pode(PermissoesDoConsultorio.VerProntuario)
+            || Usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes) || Usuario.Pode(Recepcao.PermissoesDaRecepcao.Ver)
+            ? await FichaDoDocumento.CabecalhoAsync(Dados, pacienteId, Hoje, ct).ConfigureAwait(false)
+            : [];
 
     public async Task<TextoPreparado?> PrepararTextoAsync(Guid pacienteId, string? texto, Guid? assinanteId = null, Guid? atendimentoId = null, int? dias = null,
         string? cidAutorizado = null, IReadOnlyList<string>? exames = null, CancellationToken ct = default)

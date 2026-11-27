@@ -87,6 +87,19 @@ public class DocumentosNoBancoTests
         return new Cenario(a, prof, usuario, outro, outroUsuario, cardio, cardioUsuario, paciente.Valor);
     }
 
+    /// <summary>
+    /// Um modelo gravado ANTES da regra do dono de 27/11 (com chaves como {paciente}), direto no banco: hoje o modelo é texto puro
+    /// e a chave não se grava mais, mas os antigos recebem o dado real do paciente na emissão.
+    /// </summary>
+    private static async Task<CDML.Aplicacao.Financeiro.Resultado<Guid>> ModeloAntigoAsync(Cenario c, ModeloDeTextoInformado m)
+    {
+        var banco = c.A.Banco();
+        var modelo = ModeloDeTexto.Criar(c.Profissional, m.Tipo, m.Nome, m.Texto, c.A.Relogio.Agora);
+        banco.Add(modelo);
+        await banco.SaveChangesAsync();
+        return CDML.Aplicacao.Financeiro.Resultado.Ok(modelo.Id);
+    }
+
     /// <summary>A paciente chega às <paramref name="hora"/>h e a Dra. Ana abre o atendimento.</summary>
     private static async Task<Guid> AtendimentoAsync(Cenario c, int hora)
     {
@@ -107,7 +120,7 @@ public class DocumentosNoBancoTests
         var c = await CenarioAsync();
         await using var a = c.A;
         var id = await AtendimentoAsync(c, 14);
-        var modelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Encaminhamento, "Encaminhamento à ortopedia",
+        var modelo = await ModeloAntigoAsync(c, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Encaminhamento, "Encaminhamento à ortopedia",
             "Encaminho {paciente} à Ortopedia. Em {data}. {profissional}."));
         modelo.Sucesso.Should().BeTrue(modelo.Mensagem);
 
@@ -169,7 +182,7 @@ public class DocumentosNoBancoTests
             .Should().Contain("autorização do paciente", "sem a concordância o CID não vai");
         (await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Texto: "Lombalgia há 8 semanas.", Especialidade: "Ortopedia"))).Sucesso.Should().BeTrue();
 
-        var termoModelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.TermoDeConsentimento, "Infiltração",
+        var termoModelo = await ModeloAntigoAsync(c, new ModeloDeTextoInformado(TipoDeModeloDeTexto.TermoDeConsentimento, "Infiltração",
             "Eu, {paciente}, autorizo {profissional} a realizar infiltração em {data}."));
         termoModelo.Sucesso.Should().BeTrue(termoModelo.Mensagem);
         var termo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.TermoDeConsentimento, ModeloId: termoModelo.Valor));
@@ -216,7 +229,7 @@ public class DocumentosNoBancoTests
         var id = await AtendimentoAsync(c, 14);
 
         // B54 (Bot Consultório, 19/11): o modelo de encaminhamento saía com "{paciente}", "{data}" e "{profissional}" escritos.
-        var modelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Encaminhamento, "Encaminhamento à cardiologia",
+        var modelo = await ModeloAntigoAsync(c, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Encaminhamento, "Encaminhamento à cardiologia",
             "Encaminho {paciente} à Cardiologia para avaliação. Em {data}. {profissional}."));
         modelo.Sucesso.Should().BeTrue(modelo.Mensagem);
         var comModelo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Especialidade: "Cardiologia", ModeloId: modelo.Valor));
@@ -393,7 +406,7 @@ public class DocumentosNoBancoTests
         var c = await CenarioAsync();
         await using var a = c.A;
         Dra(c);
-        var modelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Laudo, "Aptidão física",
+        var modelo = await ModeloAntigoAsync(c, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Laudo, "Aptidão física",
             "Atesto que {paciente} está apta para atividade física em {data}. {profissional}."));
         modelo.Sucesso.Should().BeTrue(modelo.Mensagem);
         var laudo = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, ModeloId: modelo.Valor));
@@ -630,34 +643,50 @@ public class DocumentosNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task DocPro_o_texto_do_modelo_chega_preenchido_com_o_que_falta_a_parte_e_o_modelo_antigo_e_convertido()
+    public async Task DocPro_sem_chaves_o_modelo_e_texto_puro_o_antigo_recebe_os_dados_e_a_folha_traz_o_cabecalho_completo()
     {
-        // Dono (27/11): "esse negócio de {nome}, {cpf} não vai dar certo! Simplifica." O texto chega com os dados; o que falta é aviso.
+        // Dono (27/11): "retire esse negócio de {nome}, {cpf}... ao selecionar o paciente já vem com todos os dados e o médico só
+        // escreve o texto". O cabeçalho da folha traz os dados; modelo é texto puro; o antigo recebe o dado real na emissão.
         var c = await CenarioAsync();
         await using var a = c.A;
         Dra(c);
-        var antigo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Laudo, "Declaração fictícia",
-            "Declaro que {paciente}, {Idade}, CPF {cpf}, residente em {Endereco}, esteve em consulta em {data de hoje}. {profissional}"));
-        antigo.Sucesso.Should().BeTrue(antigo.Mensagem);
-        var guardado = (await a.Banco().Set<ModeloDeTexto>().SingleAsync(m => m.Id == antigo.Valor)).Texto;
-        guardado.Should().Be("Declaro que {nome}, {idade}, CPF {cpf}, residente em {endereço}, esteve em consulta em {data}. {profissional}",
-            "o modelo é guardado na forma de hoje");
+        var novo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Laudo, "Declaração fictícia",
+            "Declaro que {paciente} esteve em consulta. {profissional}"));
+        novo.Sucesso.Should().BeTrue(novo.Mensagem);
+        (await a.Banco().Set<ModeloDeTexto>().SingleAsync(m => m.Id == novo.Valor)).Texto
+            .Should().Be("Declaro que esteve em consulta.", "a chave não volta a ser gravada");
 
-        var preparado = (await Pro(a).PrepararTextoAsync(c.Paciente, guardado))!;
+        // Um modelo antigo, gravado antes da regra (direto no banco), com chaves.
+        const string Antigo = "Declaro que {paciente}, {Idade}, CPF {cpf}, residente em {Endereco}, esteve em consulta em {data de hoje}. {profissional}";
+        var banco = a.Banco();
+        var modeloAntigo = ModeloDeTexto.Criar(c.Profissional, TipoDeModeloDeTexto.Laudo, "Modelo de antes", Antigo, a.Relogio.Agora);
+        banco.Add(modeloAntigo);
+        await banco.SaveChangesAsync();
+
+        var preparado = (await Pro(a).PrepararTextoAsync(c.Paciente, Antigo))!;
         preparado.Texto.Should().Be("Declaro que Lívia Exemplo Prado, 36 anos, CPF, residente em, esteve em consulta em 12/11/2026. Dra. Ana Exemplo");
         preparado.Faltando.Select(f => (f.Rotulo, f.OndeCompletar)).Should().Equal(("CPF", $"/pacientes/{c.Paciente}"), ("Endereço", $"/pacientes/{c.Paciente}"));
 
-        // O Master, em nome do colega: o "profissional" do texto é quem assina.
-        Master(c);
-        (await Pro(a).PrepararTextoAsync(c.Paciente, "{profissional}", c.Outro))!.Texto.Should().Be("Dr. Bruno Exemplo");
-        Recepcao(c);
-        (await Pro(a).PrepararTextoAsync(c.Paciente, "{nome}")).Should().BeNull("a recepção não emite documento clínico");
+        // Emitido pelo próprio modelo antigo (sem texto da tela): o serviço escreve os dados; nada de chave nem "[falta".
+        var peloModelo = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, ModeloId: modeloAntigo.Id));
+        peloModelo.Sucesso.Should().BeTrue(peloModelo.Mensagem);
+        peloModelo.Valor!.Texto.Should().Be(preparado.Texto);
 
-        // A emissão aceita o texto puro, como veio do editor, e grava igual.
-        Dra(c);
-        var emitido = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: preparado.Texto));
+        // A emissão aceita o texto puro do editor e a folha traz o cabeçalho completo do paciente.
+        var emitido = await Atos(a).EmitirSemAtendimentoAsync(c.Paciente, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "Texto puro do laudo."));
         emitido.Sucesso.Should().BeTrue(emitido.Mensagem);
-        emitido.Valor!.Texto.Should().Be(preparado.Texto);
+        var folha = (await Leituras(a).DocumentoAsync(emitido.Valor!.Id))!;
+        folha.Texto.Should().Be("Texto puro do laudo.");
+        folha.DadosDoPaciente!.Select(f => f.Rotulo).Should().Equal("Nome do paciente", "Idade", "CPF", "Data de nascimento", "Sexo", "Endereço", "Convênio e carteirinha");
+        folha.DadosDoPaciente!.Where(f => !f.Falta).Select(f => f.Valor).Should().Equal("Lívia Exemplo Prado", "36 anos", "20/05/1990", "Feminino", "Particular");
+        emitido.Valor.DadosDoPaciente.Should().NotBeNullOrEmpty("a folha da emissão também traz o cabeçalho");
+        (await Pro(a).CabecalhoAsync(c.Paciente)).Should().HaveCount(7);
+
+        Master(c);
+        (await Pro(a).PrepararTextoAsync(c.Paciente, "{profissional}", c.Outro))!.Texto.Should().Be("Dr. Bruno Exemplo", "o assinante, em nome de quem");
+        a.Usuario.Entrar("Sem permissão", [], Guid.NewGuid());
+        (await Pro(a).CabecalhoAsync(c.Paciente)).Should().BeEmpty();
+        (await Pro(a).PrepararTextoAsync(c.Paciente, "{nome}")).Should().BeNull();
     }
 }
 

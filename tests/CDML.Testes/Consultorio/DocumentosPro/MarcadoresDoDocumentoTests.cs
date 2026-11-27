@@ -29,17 +29,13 @@ public class MarcadoresDoDocumentoTests
     }
 
     [Fact]
-    public void Modelo_em_pedacos_com_etiquetas_de_nome_humano_e_o_antigo_convertido_na_leitura()
+    public void Sem_chaves_o_modelo_antigo_vira_texto_puro_e_o_desconhecido_fica()
     {
-        var pedacos = MarcadoresDoDocumento.EmPedacos("Declaro que {paciente}, CPF {Cpf}, nascida em {Data de nascimento}, mora em {endereco}. {cor favorita}");
-        pedacos.Select(p => p.EhCampo ? $"[{p.Rotulo}]" : p.Texto).Should().Equal(
-            "Declaro que ", "[Nome do paciente]", ", CPF ", "[CPF]", ", nascida em ", "[Data de nascimento]", ", mora em ", "[Endereço]", ". {cor favorita}");
-        pedacos.Where(p => p.EhCampo).Select(p => p.Campo).Should().Equal("nome", "cpf", "nascimento", "endereço");
-
-        MarcadoresDoDocumento.DePedacos(pedacos).Should().Be("Declaro que {nome}, CPF {cpf}, nascida em {nascimento}, mora em {endereço}. {cor favorita}");
-        MarcadoresDoDocumento.Normalizar("{paciente} em {data de hoje}").Should().Be("{nome} em {data}");
-        MarcadoresDoDocumento.DePedacos([PedacoDoModelo.DeTexto("Paciente: "), PedacoDoModelo.DoCampo("Nome do paciente")]).Should().Be("Paciente: {nome}");
-        FluentActions.Invoking(() => MarcadoresDoDocumento.DePedacos([new PedacoDoModelo(null, "inventado", "Inventado")])).Should().Throw<ArgumentException>();
+        // Dono (27/11): "retire as chaves". Fora de um paciente (e ao gravar o modelo), a chave some.
+        MarcadoresDoDocumento.SemChaves("Declaro que {paciente}, CPF {Cpf}, esteve em consulta em {data de hoje}. {cor favorita}")
+            .Should().Be("Declaro que, CPF, esteve em consulta em. {cor favorita}");
+        MarcadoresDoDocumento.SemChaves("Texto puro do médico.").Should().Be("Texto puro do médico.");
+        MarcadoresDoDocumento.SemChaves(null).Should().BeEmpty();
     }
 
     [Fact]
