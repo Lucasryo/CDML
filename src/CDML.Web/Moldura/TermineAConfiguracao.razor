@@ -30,7 +30,7 @@
             @if (proximo is not null && dela > 1) {<Botao Tipo="texto" OnClick="() => Pular(proximo)" data-acao="pular-passo">Pular</Botao>}
             @if (proximo is not null)
             {
-                <Botao Tipo="principal" Href="@proximo.Endereco" RotuloAcessivel="@($"Próximo: {proximo.Rotulo}")" data-acao="proximo-passo">Próximo</Botao>
+                <Botao Tipo="@(AcaoPrincipal ? "principal" : "secundario")" Href="@proximo.Endereco" RotuloAcessivel="@($"Próximo: {proximo.Rotulo}")" data-acao="proximo-passo">Próximo</Botao>
             }
             else
             {
@@ -41,6 +41,9 @@
 }
 
 @code {
+    /// <summary>Na tela que já tem a ação principal (o Painel: "Registrar recebimento"), o Próximo do cartão é secundário: uma principal por tela (v86).</summary>
+    [Parameter] public bool AcaoPrincipal { get; set; } = true;
+
     private RoteiroAvaliado? _roteiro;
     private readonly HashSet<string> _pulados = [];
 
