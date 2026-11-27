@@ -40,6 +40,9 @@ else
     [Parameter] public string? Icone { get; set; }
     [Parameter] public bool Compacto { get; set; }
     [Parameter] public bool Largo { get; set; }
+
+    /// <summary>Classe extra do design system (ex.: "botao--quebra", o rótulo com nome de pessoa que quebra em linhas).</summary>
+    [Parameter] public string? Classe { get; set; }
     [Parameter] public bool Desabilitado { get; set; }
     [Parameter] public bool Enviar { get; set; }
     [Parameter] public string? Href { get; set; }
@@ -68,7 +71,7 @@ else
 
     private bool MostraMotivo => MotivoVisivel && Desabilitado && !string.IsNullOrWhiteSpace(Dica) && Tipo != "icone" && Feito is null;
 
-    private string Classes => "botao botao--" + Tipo + (Compacto ? " botao--compacto" : "") + (Largo ? " botao--largo" : "");
+    private string Classes => "botao botao--" + Tipo + (Compacto ? " botao--compacto" : "") + (Largo ? " botao--largo" : "") + (Classe is { Length: > 0 } c ? " " + c : "");
 
     private async Task ClicarAsync()
     {

@@ -1,0 +1,88 @@
+@page "/exames/importar"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Anexar + "|" + PermissoesDoConsultorio.Atender + "|" + PermissoesDoConsultorio.VerTodos)]
+@using CDML.Aplicacao.Consultorio
+@using CDML.Aplicacao.Consultorio.Dicom
+@inject IServicoDeExamesDicom Dicom
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<ExamesDeImagem> Log
+@* Exames de imagem (rodada v84, dono, 27/11/2026: "precisamos de um botão para importar exame DICOM fora do atendimento também"). No
+   Consultório e na Recepção, e no Ctrl K ("Importar exame (DICOM)"). Sem paciente escolhido: o zip sobe primeiro e o DICOM sugere o
+   paciente da clínica; depois, o mesmo fluxo da ficha (imagens, folha, imprimir e PDF, portal). A lista: os exames guardados há pouco,
+   de todos os pacientes (quem só anexa vê os que guardou), com a folha e o PDF. Três estados. *@
+
+<PageTitle>Exames de imagem · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Exames de imagem" Serve="O zip que sai da máquina vira folhas A4 para imprimir e entregar, e o PDF fica na ficha e no portal do paciente.">
+    <Acoes>
+        @if (PodeImportar)
+        {
+            <Botao Tipo="principal" Icone="enviar" OnClick="() => _importar = true" data-acao="importar-dicom">Importar exame (DICOM)</Botao>
+        }
+    </Acoes>
+</CabecalhoDaPagina>
+<ImportarExameDicom Aberto="_importar" OnFechar="FecharAsync" />
+
+@if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao ler os exames" Texto="Os exames de imagem não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_recentes is null)
+{
+    <p class="so-leitor" role="status">Carregando os exames…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_recentes.Count == 0)
+{
+    <EstadoVazio Titulo="Nenhum exame de imagem ainda" Texto="Importe o zip do exame: o sistema acha o paciente, mostra as imagens e monta as folhas A4.">
+        <Acoes>@if (PodeImportar) {<Botao Tipo="principal" Icone="enviar" OnClick="() => _importar = true">Importar exame (DICOM)</Botao>}</Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div data-exames-recentes>
+        <TabelaExtrato TItem="ExameDicomRecente" Itens="_recentes" Chave="x => x.Id" Legenda="Exames de imagem guardados há pouco" Paginada="false">
+            <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col">Exame</th><th scope="col" class="num">Data</th><th scope="col"><span class="so-leitor">Ações</span></th></Cabecalho>
+            <Linha Context="x">
+                <td class="col-folga"><Celula Sub="@($"{x.Imagens} imagens · guardado por {x.GuardadoPor}")"><a class="forte" href="@($"pacientes/{x.PacienteId}?aba=arquivos")">@x.Paciente</a></Celula></td>
+                <td><Celula Sub="@x.Modalidade">@x.Descricao</Celula>@if (x.NoPortal) {<Selo Texto="No portal" Tipo="sucesso" />}</td>
+                <td class="num">@(x.DataDoExame is { } d ? Formato.Data(d) : Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(x.GuardadoEm).DateTime)))</td>
+                <td class="central-documentos__acoes">
+                    <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/dicom/exame/{x.Id}/folha")" data-acao="abrir-folha-dicom">Folha A4</Botao>
+                    <Botao Tipo="texto" Compacto="true" Icone="baixar" Href="@($"consultorio/dicom/exame/{x.Id}.pdf")" data-acao="baixar-pdf-dicom">PDF</Botao>
+                </td>
+            </Linha>
+        </TabelaExtrato>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "acao")] public string? AcaoNaUrl { get; set; }
+
+    private IReadOnlyList<ExameDicomRecente>? _recentes;
+    private bool _falhou, _importar;
+
+    private bool PodeImportar => Usuario.Pode(PermissoesDoConsultorio.Anexar);
+
+    protected override async Task OnInitializedAsync()
+    {
+        // O Ctrl K ("Importar exame (DICOM)") chega com ?acao=importar: o fluxo já abre.
+        _importar = AcaoNaUrl == "importar" && PodeImportar;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        (_falhou, _recentes) = (false, null);
+        try { _recentes = await Dicom.RecentesAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "DICOM: exames recentes não lidos");
+            _falhou = true;
+        }
+    }
+
+    private async Task FecharAsync()
+    {
+        _importar = false;
+        await CarregarAsync();
+    }
+}

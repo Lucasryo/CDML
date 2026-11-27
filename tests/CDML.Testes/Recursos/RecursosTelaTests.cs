@@ -110,10 +110,10 @@ public class RecursosTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-trilha-recurso] li").Count == 1);
         t.Find("[data-trilha-recurso] li").TextContent.Should().Contain("Produção: herda → desligado").And.Contain("Banco trocou o padrão do boleto");
 
-        // Contas a pagar: o formulário abre sem o campo do boleto.
+        // Contas a pagar (v84): a Nova conta abre, e "Mais detalhes" vem sem o campo do boleto.
         Services.GetRequiredService<NavigationManager>().NavigateTo("pagar?acao=lancar");
         var pagar = RenderComponent<CDML.Web.Telas.Financeiro.ContasAPagar>();
-        Esperar(pagar, () => pagar.FindAll("#l-desc").Count == 1);
+        Esperar(pagar, () => pagar.FindAll("#nc-desc").Count == 1);
         pagar.FindAll("#l-boleto").Should().BeEmpty("a leitura do boleto está desligada");
     }
 

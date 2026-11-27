@@ -1,0 +1,118 @@
+using Bunit;
+using CDML.Web.Telas.Financeiro;
+using FluentAssertions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Telas;
+
+/// <summary>
+/// Contas a pagar e a receber, simples (dono, 27/11/2026; rodada v84, CONTRATO.md §2 e §3): as abas A vencer · Vencidas · Pagas
+/// (Recebidas) com contagem e soma, pagar ou receber em 1 clique com Desfazer, a Nova conta enxuta e a importação de notas com
+/// prévia. Sobre os dados da prévia: o teste não fixa nomes nem valores, só a forma.
+/// </summary>
+public class ContasSimplesTelaTests : ContextoDasTelas
+{
+    private static void Pronta(IRenderedFragment t) =>
+        Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && (t.FindAll("tr[data-linha]").Count > 0 || t.FindAll("[data-contas-vazia], .falha").Count > 0));
+
+    private IRenderedComponent<T> Abrir<T>(string endereco) where T : IComponent
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo(endereco);
+        var t = RenderComponent<T>();
+        Pronta(t);
+        return t;
+    }
+
+    [Theory]
+    [InlineData("Energia Fictícia S.A. · fatura", "Energia Fictícia S.A.", "fatura")]
+    [InlineData("Energia Fictícia S.A.", "Energia Fictícia S.A.", null)]
+    [InlineData("Aluguel da sala 2", "Aluguel Exemplo Imóveis", "Aluguel da sala 2")]
+    [InlineData(null, "Quem", null)]
+    public void A_linha_nao_repete_o_nome_na_descricao(string? descricao, string quem, string? esperado) =>
+        ContasSimples.SemOQuem(descricao, quem).Should().Be(esperado);
+
+    [Theory]
+    [InlineData("8.99 Outras despesas", "Outras despesas")]
+    [InlineData("1.01 Consultas", "Consultas")]
+    [InlineData("Material de escritório", "Material de escritório")]
+    [InlineData("—", null)]
+    public void A_linha_mostra_a_categoria_sem_o_codigo_do_plano_de_contas(string categoria, string? esperado) =>
+        ContasSimples.SemCodigo(categoria).Should().Be(esperado);
+
+    [Fact]
+    public void Pagar_tem_as_tres_abas_com_contagem_e_soma_e_Nova_conta_e_a_acao_principal()
+    {
+        var t = Abrir<ContasAPagar>("pagar");
+        var abas = t.FindAll("[role=tab]").Select(a => a.TextContent).ToList();
+        abas.Should().HaveCount(3);
+        abas[0].Should().StartWith("A vencer");
+        abas[1].Should().StartWith("Vencidas");
+        abas[2].Should().StartWith("Pagas");
+        t.FindAll("[role=tab] [data-aba-apoio]").Should().HaveCount(3, "cada aba traz a soma").And.OnlyContain(a => a.TextContent.Contains("R$", StringComparison.Ordinal));
+        t.Find("[data-acao=lancar]").ClassList.Should().Contain("botao--principal", "uma ação principal por tela");
+        t.FindAll("[data-acao=importar-notas]").Should().ContainSingle();
+        t.FindAll("[data-acao=exportar-notas]").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Receber_chama_a_terceira_aba_de_Recebidas_e_mantem_a_visao_por_convenio()
+    {
+        var t = Abrir<ContasAReceber>("receber");
+        t.FindAll("[role=tab]").Select(a => a.TextContent).Should().Contain(x => x.StartsWith("Recebidas", StringComparison.Ordinal));
+        t.FindAll("#aba-convenio").Should().ContainSingle("a visão Por convênio continua");
+    }
+
+    [Fact]
+    public void Pagar_em_1_clique_tira_a_conta_de_A_vencer_e_oferece_Desfazer_que_a_devolve()
+    {
+        var t = Abrir<ContasAPagar>("pagar");
+        var antes = t.FindAll("tr[data-linha]").Count;
+        antes.Should().BeGreaterThan(0, "a prévia tem contas a vencer");
+        var quem = t.FindAll("tr[data-linha]")[0].GetAttribute("data-conta");
+        NaFila(t, () => t.FindAll("[data-acao=pagar-1-clique]")[0].Click());
+        Esperar(t, () => t.FindAll("[data-pago-agora]").Count == 1);
+        t.Find("[data-pago-agora]").TextContent.Should().Contain(quem!);
+        t.FindAll("tr[data-linha]").Count.Should().Be(antes - 1);
+
+        NaFila(t, () => t.Find("[data-acao=desfazer-pagamento]").Click());
+        Esperar(t, () => t.FindAll("[data-pago-agora]").Count == 0);
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count == antes);
+    }
+
+    [Fact]
+    public void O_prazo_vem_escrito_na_linha_e_nao_so_na_cor()
+    {
+        var t = Abrir<ContasAPagar>("pagar?aba=Vencidas");
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
+        t.FindAll("tr[data-linha]").Should().OnlyContain(l => l.TextContent.Contains("atrasada há", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Nova_conta_sem_quem_marca_o_campo_e_nada_e_lancado()
+    {
+        var t = Abrir<ContasAPagar>("pagar");
+        NaFila(t, () => t.Find("[data-acao=lancar]").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=nova-conta]").Count == 1);
+        t.Find("[data-flutuante=nova-conta]").ClassList.Should().Contain("modal--detalhe", "formulário em pop-out grande");
+        Esperar(t, () => t.FindAll("#nc-quem").Count == 1);
+        t.FindAll("[data-mais-detalhes] #nc-desc").Should().ContainSingle("descrição, documento e competência ficam em Mais detalhes");
+        NaFila(t, () => t.Find("[data-acao=confirmar-nova-conta]").Click());
+        Esperar(t, () => t.Markup.Contains("Escolha quem recebe", StringComparison.Ordinal));
+        t.FindAll("[data-flutuante=nova-conta]").Should().ContainSingle("a janela fica aberta para corrigir");
+    }
+
+    [Fact]
+    public void Importar_notas_mostra_a_previa_com_o_que_entra_e_o_que_fica_de_fora_antes_de_gravar()
+    {
+        var t = Abrir<ContasAPagar>("pagar");
+        NaFila(t, () => t.Find("[data-acao=importar-notas]").Click());
+        Esperar(t, () => t.FindAll("[data-soltar-notas]").Count == 1);
+        var entrada = t.FindComponent<InputFile>();
+        NaFila(t, () => entrada.UploadFiles(InputFileContent.CreateFromText("<nfeProc/>", "nota.xml")));
+        Esperar(t, () => t.FindAll("[data-previa-notas] li").Count > 0);
+        t.FindAll("[data-previa-notas] [data-motivo]").Should().OnlyContain(m => m.TextContent.Length > 0, "o que fica de fora diz por quê");
+        t.Find("[data-acao=confirmar-importar]").TextContent.Should().StartWith("Importar");
+    }
+}

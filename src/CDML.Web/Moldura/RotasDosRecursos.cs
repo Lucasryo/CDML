@@ -27,6 +27,8 @@ public static class RotasDosRecursos
         ("consultorio/sala", CatalogoDeRecursos.Procedimentos),
         ("consultorio/documentos", CatalogoDeRecursos.Documentos),
         ("consultorio/conferir", CatalogoDeRecursos.ConferirDocumento),
+        ("exames", CatalogoDeRecursos.ExamesDeImagem),
+        ("recepcao/exames-de-imagem", CatalogoDeRecursos.ExamesDeImagem),
         ("caixa", CatalogoDeRecursos.CaixaDoDia),
         ("pacotes", CatalogoDeRecursos.Pacotes),
         ("cobranca", CatalogoDeRecursos.ReguaDeCobranca),
