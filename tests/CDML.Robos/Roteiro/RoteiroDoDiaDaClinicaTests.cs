@@ -124,7 +124,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await agendar.Locator("[data-encaixe]").CheckAsync();
             await s.EsperarAsync();
             var encaixe = Ajuda.Janela(p, "Encaixar paciente");
-            var agora = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"));
+            var agora = Ajuda.Agora;
             var hora = agora.AddMinutes(10);
             if (!CabeHoje(agora))
             {

@@ -315,7 +315,7 @@ else
             }
             <div class="grade grade--2">
                 <CampoEscolha Rotulo="Convênio" Id="rg-convenio" Opcoes="@([new(Todos, "Todos os convênios"), .. EscolhaDe(_opcoes?.Convenios)])" Valor="@(f.Convenio ?? Todos)" ValorChanged="v => f.Convenio = SemTodos(v)" Opcional="true" Procurar="Nome do convênio" Erro="@_rRegra?.Erro("Convenio")" />
-                <CampoEscolha Rotulo="Procedimento" Id="rg-procedimento" Opcoes="@([new(Todos, "Todos os procedimentos"), .. EscolhaDeProcedimento()])" Valor="@(f.Procedimento ?? Todos)" ValorChanged="v => f.Procedimento = SemTodos(v)" Opcional="true" Procurar="Nome ou código TUSS" Erro="@_rRegra?.Erro("Procedimento")" />
+                <CampoEscolha Rotulo="Procedimento" Id="rg-procedimento" Opcoes="@([new(Todos, "Todos os procedimentos"), .. EscolhaDeProcedimento(f)])" Valor="@(f.Procedimento ?? Todos)" ValorChanged="v => f.Procedimento = SemTodos(v)" Opcional="true" Procurar="Nome ou código" Erro="@_rRegra?.Erro("Procedimento")" />
             </div>
             <div class="grade grade--2">
                 <CampoSegmentado Rotulo="Tipo" Id="rg-tipo" Opcoes="Tipos" Valor="@f.Tipo.ToString()" ValorChanged="v => TrocarTipo(f, v)" Erro="@_rRegra?.Erro("Tipo")" />
@@ -594,8 +594,20 @@ else
     private static string? SemTodos(string? v) => string.IsNullOrEmpty(v) ? null : v;
     private static List<OpcaoDeEscolha> EscolhaDe(IReadOnlyList<OpcaoDeLista>? lista) =>
         [.. (lista ?? []).Select(o => new OpcaoDeEscolha(o.Id.ToString(), o.Rotulo, Apoio: o.Detalhe))];
-    private List<OpcaoDeEscolha> EscolhaDeProcedimento() =>
-        [.. (_opcoes?.Procedimentos ?? []).Select(p => new OpcaoDeEscolha(p.Codigo, p.Descricao, Apoio: $"TUSS {p.Codigo}"))];
+    // Rodada v86: tipos de atendimento, tabela do particular e TUSS, agrupados; "Vale para" filtra (o serviço diz em qual cada um aparece).
+    private List<OpcaoDeEscolha> EscolhaDeProcedimento(FormularioDaRegra f)
+    {
+        var origem = Enum.TryParse<OrigemDaRegra>(f.Origem, out var o) ? o : OrigemDaRegra.Todas;
+        return [.. (_opcoes?.Procedimentos ?? []).Where(p => p.ValePara(origem))
+            .Select(p => new OpcaoDeEscolha(p.Codigo, p.Descricao, Apoio: p.Apoio, Grupo: GrupoDaOpcao(p.Grupo)))];
+    }
+
+    private static string GrupoDaOpcao(GrupoDoProcedimento g) => g switch
+    {
+        GrupoDoProcedimento.TipoDeAtendimento => "Tipos de atendimento",
+        GrupoDoProcedimento.Particular => "Tabela do particular",
+        _ => "Convênios (TUSS)",
+    };
 
 
     /// <summary>As iniciais para o círculo da lista, sem o título ("Dra. Helena Prado" → "HP").</summary>

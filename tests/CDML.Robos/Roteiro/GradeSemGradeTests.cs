@@ -37,7 +37,9 @@ public sealed class GradeSemGradeTests(AmbienteDosRobos ambiente) : RoboBase(amb
             await s.EsperarAsync();
             await Expect(p.Locator(".grade-agenda[data-grade=semana]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             var livres = p.Locator(".grade-agenda[data-grade=semana] button.livre--sem-grade");
-            await Expect(livres.First).ToBeVisibleAsync();
+            // Os livres valem de agora em diante: sexta à noite a semana atual pode não ter NENHUM (v86, 18h37 de sexta). Não exige livre
+            // aqui; conta depois de a grade da semana estar na tela.
+            await s.EsperarAsync();   // a grade da semana já está na tela (Expect acima); espera ela assentar antes de contar
             // Os livres valem de agora em diante: numa sexta à tarde a semana atual só tem os de hoje (v85, CI de sexta). A recepção
             // olha a semana seguinte, inteira.
             if (await livres.CountAsync() <= 10)

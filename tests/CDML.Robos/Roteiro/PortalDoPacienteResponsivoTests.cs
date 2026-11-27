@@ -30,8 +30,7 @@ public sealed class PortalDoPacienteResponsivoTests(AmbienteDosRobos ambiente) :
             await s.EsperarAsync();
             await p.Locator(".sobreposto [data-acao=acesso-portal]").First.ClickAsync();
             await s.EsperarAsync();
-            await p.Locator("[data-flutuante=portal] [data-acao=gerar-portal]").ClickAsync();
-            await Expect(p.Locator("[data-acesso-gerado] [data-usuario]")).ToBeVisibleAsync();
+            await Ajuda.GerarAcessoAoPortalAsync(p);
             usuario = (await p.Locator("[data-acesso-gerado] [data-usuario]").InnerTextAsync()).Trim();
             senha = (await p.Locator("[data-acesso-gerado] [data-senha]").InnerTextAsync()).Trim();
         });
@@ -85,7 +84,7 @@ public sealed class PortalDoPacienteResponsivoTests(AmbienteDosRobos ambiente) :
             if (await p.Locator("#pc-prof option").CountAsync() > 0)
             {
                 var prof = await p.Locator("#pc-prof option").First.GetAttributeAsync("value");
-                var dia = DateTime.Today.AddDays(1);
+                var dia = Ajuda.Hoje.AddDays(1);
                 while (dia.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) dia = dia.AddDays(1);
                 await p.GotoAsync($"/portal/consultas?profissional={prof}&dia={dia:yyyy-MM-dd}#marcar");
                 await ConferirAsync("portal-marcar");

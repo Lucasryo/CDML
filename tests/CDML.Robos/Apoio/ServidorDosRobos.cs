@@ -196,13 +196,14 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
         // por endereço, barrava um robô depois do outro (429 vira "não encontrada"). O freio continua provado no seu próprio teste
         // (EntradaPeloNavegadorTests); aqui só não pode parar o roteiro. Nunca na clínica.
         inicio.Environment["Acesso__EnviosDaEntradaPorMinuto"] = "600";
-        if (ConfiguracaoDosRobos.TreinamentoLigado)
+        if (ConfiguracaoDosRobos.TreinamentoLigado || ConfiguracaoDosRobos.RelogioFixo is not null)
         {
             // Vídeos de treinamento: a clínica num dia útil de manhã, sempre o mesmo, seja qual for a hora em que o robô roda.
-            var agora = ConfiguracaoDosRobos.AgoraDoTreinamento;
+            // Lote "robôs no relógio" (CDML_RELOGIO): a clínica num momento difícil (sexta 17h, domingo 10h, dia útil 23h).
+            var agora = ConfiguracaoDosRobos.TreinamentoLigado ? ConfiguracaoDosRobos.AgoraDoTreinamento : ConfiguracaoDosRobos.RelogioFixo!;
             inicio.Environment["Previa__Agora"] = agora;
             // Como na produção (decisão do dono, 20/11/2026): sem o segundo fator, os vídeos não mostram o aplicativo autenticador.
-            inicio.Environment["Acesso__SegundoFator"] = "false";
+            if (ConfiguracaoDosRobos.TreinamentoLigado) inicio.Environment["Acesso__SegundoFator"] = "false";
             var local = DateTime.ParseExact(agora, "yyyy-MM-dd'T'HH:mm", System.Globalization.CultureInfo.InvariantCulture);
             var fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
             ConfiguracaoDosRobos.DeslocamentoDoRelogio = new DateTimeOffset(local, fuso.GetUtcOffset(local)) - DateTimeOffset.UtcNow;

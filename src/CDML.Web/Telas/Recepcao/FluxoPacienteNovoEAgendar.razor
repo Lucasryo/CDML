@@ -74,6 +74,9 @@
     private HorarioSugerido? _horario;
     private DateOnly? _outroDia;
     private IReadOnlyList<TimeOnly> _livresDoDia = [];
+
+    /// <summary>Os livres do "outro dia" vieram do expediente (sem grade): o horário escolhido ali entra como encaixe.</summary>
+    private bool _livresSemGrade;
     private Guid? _tipoId;
     private string _convenio = "particular";
     private bool _procurando;
@@ -211,6 +214,7 @@
                     }
                     else
                     {
+                        @if (_livresSemGrade) {<p class="t-12 suave" data-livres-sem-grade>Sem grade: horários do expediente da clínica</p>}
                         <PilulasDoFluxo Id="fa-hora" Rotulo="@($"Livres em {RotulosDaRecepcao.DiaDaSemana(dia)}")" Itens="HorasDoDia()" Escolhido="@(_horario is { } hh && hh.Data == dia ? RotulosDaRecepcao.Hora(hh.Inicio) : null)"
                                         OnEscolher="EscolherHoraAsync" />
                     }
@@ -325,8 +329,9 @@
     {
         _outroDia = dia;
         _livresDoDia = [];
+        _livresSemGrade = false;
         if (dia is not { } d || ProfissionalDaVez() is not { } prof) return;
-        try { _livresDoDia = await Marcacao.LivresDoDiaAsync(prof, d, _tipoId); }
+        try { (_livresDoDia, _livresSemGrade) = await Marcacao.LivresDoDiaAsync(prof, d, _tipoId); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: livres do dia não lidos"); }
     }
 
@@ -425,7 +430,8 @@
         {
             var convenio = Particular ? (Guid?)null : Guid.Parse(_convenio);
             var natureza = TipoEscolhido?.Natureza ?? TipoDeAgendamento.Consulta;
-            var r = await Agenda.MarcarAsync(new DadosDoAgendamento(paciente, h.ProfissionalId, h.Data, h.Inicio, natureza, convenio, TipoDeAtendimentoId: _tipoId));
+            var r = await Agenda.MarcarAsync(new DadosDoAgendamento(paciente, h.ProfissionalId, h.Data, h.Inicio, natureza, convenio,
+                Encaixe: _livresSemGrade && _outroDia == h.Data, TipoDeAtendimentoId: _tipoId));
             if (!r.Ok || r.Id is not { } novo) { _erro = r; return; }
             _agendamentoId = novo;
             await OnAgendado.InvokeAsync();

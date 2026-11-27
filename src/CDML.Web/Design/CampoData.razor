@@ -1,6 +1,6 @@
 @* Data em dd/mm/aaaa, algarismos de largura igual. Nula quando não é data: a tela diz em vez de adivinhar. O erro de leitura
    ("Data não reconhecida") vence o da tela ("Informe…"): a pessoa digitou algo, não deixou vazio (B12, v13). *@
-<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@(_erroDeLeitura ?? Erro)" Opcional="@Opcional" Classe="@Classe">
+<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@(_erroDeLeitura ?? Erro)" Opcional="@Opcional" Classe="@Classe" Selo="@Selo" SeloTipo="@SeloTipo">
     <input class="entrada num" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" autocomplete="off" id="@Id" value="@_texto"
            aria-describedby="@Campo.Descricao(Id, Dica, _erroDeLeitura ?? Erro)" aria-invalid="@((_erroDeLeitura ?? Erro) is not null ? "true" : null)"
            @onchange="MudouAsync" @attributes="Atributos" />
@@ -15,6 +15,9 @@
     [Parameter] public string? Erro { get; set; }
     [Parameter] public bool Opcional { get; set; }
     [Parameter] public string? Classe { get; set; }
+    /// <summary>O selo ao lado do rótulo (ver <see cref="Campo.Selo"/>).</summary>
+    [Parameter] public string? Selo { get; set; }
+    [Parameter] public string SeloTipo { get; set; } = "contorno";
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private string _texto = string.Empty;

@@ -61,6 +61,16 @@ public class TermineAConfiguracaoTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Na_tela_que_ja_tem_a_acao_principal_o_proximo_e_secundario()
+    {
+        // O Painel (Registrar recebimento) mostrava duas principais quando a clínica ainda não estava pronta (v86, CI).
+        Roteiro(TresFaltando);
+        var c = RenderComponent<TermineAConfiguracao>(p => p.Add(x => x.AcaoPrincipal, false));
+        Esperar(c, () => c.FindAll("[data-acao=proximo-passo]").Count == 1);
+        c.FindAll(".botao--principal").Should().BeEmpty();
+    }
+
+    [Fact]
     public void Pular_adia_o_passo_e_da_a_volta_sem_perder_nenhum()
     {
         Roteiro(TresFaltando);

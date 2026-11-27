@@ -2,7 +2,7 @@
    F2 "o erro abre junto do campo": a frase (data-erro-campo) abre por altura em 160 ms e fecha do mesmo jeito quando
    some (cdml-anima-listas.js); nada treme. Vale para CampoTexto, CampoDinheiro, CampoData e CampoSelecao. *@
 <div class="@Classes">
-    <label class="rotulo" for="@Id" id="@(Id)-rotulo">@Rotulo@if (Opcional) {<span class="opcional">opcional</span>}</label>
+    <label class="rotulo" for="@Id" id="@(Id)-rotulo">@Rotulo@if (Opcional) {<span class="opcional">opcional</span>}@if (Selo is { Length: > 0 } selo) {<span class="@($"selo selo--{SeloTipo} selo--campo")" data-selo-do-campo>@selo</span>}</label>
     @ChildContent
     @if (Erro is not null) {<p class="erro-msg" id="@(Id)-erro" data-erro-campo><Icone Nome="erro" /><span>@Erro</span></p>}
     @if (Dica is not null) {<p class="dica" id="@(Id)-dica">@Dica</p>}
@@ -16,6 +16,13 @@
     [Parameter] public RenderFragment? DicaComAcao { get; set; }
     [Parameter] public string? Erro { get; set; }
     [Parameter] public bool Opcional { get; set; }
+
+    /// <summary>O selo pequeno ao lado do rótulo, de onde veio o dado ("lido do PDF", "preencher"); o texto é o estado, a cor só reforça.</summary>
+    [Parameter] public string? Selo { get; set; }
+
+    /// <summary>O tipo do <see cref="Selo"/> (info, atencao, contorno…).</summary>
+    [Parameter] public string SeloTipo { get; set; } = "contorno";
+
     [Parameter] public string? Classe { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 

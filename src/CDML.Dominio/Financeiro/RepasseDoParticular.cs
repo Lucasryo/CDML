@@ -24,7 +24,9 @@ public enum OrigemDaProducao
 /// <summary>Um item do que o paciente particular pagou: a consulta (o próprio agendamento) ou um procedimento marcado no atendimento.</summary>
 /// <param name="Chave">"consulta" ou o id do procedimento no atendimento: com o recebimento, identifica a linha para sempre.</param>
 /// <param name="Valor">O valor de tabela do item (quantidade já multiplicada): serve de peso para repartir o que foi pago.</param>
-public sealed record ItemDaProducaoParticular(string Chave, TipoDeAgendamento? Tipo, string? Codigo, string Descricao, int Quantidade, decimal Valor);
+/// <param name="TipoDeAtendimentoId">O tipo de atendimento do cadastro da clínica (o do agendamento), para a regra por tipo (rodada v86).</param>
+public sealed record ItemDaProducaoParticular(string Chave, TipoDeAgendamento? Tipo, string? Codigo, string Descricao, int Quantidade, decimal Valor,
+    Guid? TipoDeAtendimentoId = null);
 
 /// <summary>Um atendimento particular atendido e pago: o recebimento do balcão, com os itens que ele pagou.</summary>
 /// <param name="ValorCobrado">O cobrado, antes do desconto (o bruto).</param>
@@ -44,7 +46,8 @@ public sealed record ProducaoParticular(
 }
 
 /// <summary>Uma sessão de pacote realizada com o dinheiro do pacote já recebido (vem da porta dos pacotes).</summary>
-public sealed record SessaoDePacoteNaProducao(Guid ConsumoId, Guid AgendamentoId, string Paciente, DateOnly Data, string Pacote, string? Codigo, TipoDeAgendamento? Tipo, decimal ValorDaSessao);
+public sealed record SessaoDePacoteNaProducao(Guid ConsumoId, Guid AgendamentoId, string Paciente, DateOnly Data, string Pacote, string? Codigo, TipoDeAgendamento? Tipo, decimal ValorDaSessao,
+    Guid? TipoDeAtendimentoId = null);
 
 /// <summary>
 /// Uma linha do repasse fora das guias: de onde veio (a chave identifica a origem para sempre), a base, a regra e o valor.
@@ -96,11 +99,12 @@ public sealed record ParticularForaDoRepasse(Guid AgendamentoId, string Paciente
 public static class MotorDoRepasseParticular
 {
     /// <summary>A regra do particular vigente na data e a mais específica para o item; nula quando não há.</summary>
-    public static RegraDeRepasse? EscolherRegra(IEnumerable<RegraDeRepasse> regras, Guid profissionalId, TipoDeAgendamento? tipo, string? codigo, DateOnly data)
+    public static RegraDeRepasse? EscolherRegra(IEnumerable<RegraDeRepasse> regras, Guid profissionalId, TipoDeAgendamento? tipo, string? codigo, DateOnly data,
+        Guid? tipoDeAtendimentoId = null)
     {
         ArgumentNullException.ThrowIfNull(regras);
         return regras
-            .Where(r => r.ProfissionalId == profissionalId && r.VigenteEm(data) && r.AlcancaParticular(tipo, codigo))
+            .Where(r => r.ProfissionalId == profissionalId && r.VigenteEm(data) && r.AlcancaParticular(tipo, codigo, tipoDeAtendimentoId))
             .OrderByDescending(r => r.Especificidade)
             .ThenByDescending(r => r.VigenteDe)
             .ThenByDescending(r => r.CriadaEm)
@@ -130,7 +134,7 @@ public static class MotorDoRepasseParticular
         foreach (var p in producao.Where(p => DataDeEntrada(p) <= fimDaCompetencia).OrderBy(p => p.DataDoAtendimento).ThenBy(p => p.Recibo, StringComparer.Ordinal))
         {
             var itens = p.Itens.Count > 0 ? p.Itens : [new ItemDaProducaoParticular("atendimento", null, null, "Atendimento", 1, p.ValorCobrado)];
-            var escolhidas = itens.Select(i => (Item: i, Regra: EscolherRegra(regras, profissionalId, i.Tipo, i.Codigo, p.DataDoAtendimento))).ToList();
+            var escolhidas = itens.Select(i => (Item: i, Regra: EscolherRegra(regras, profissionalId, i.Tipo, i.Codigo, p.DataDoAtendimento, i.TipoDeAtendimentoId))).ToList();
             if (escolhidas.FirstOrDefault(e => e.Regra is null) is { Item: { } semRegra })
             {
                 deFora.Add(new ParticularForaDoRepasse(p.AgendamentoId, p.Paciente, p.DataDoAtendimento, p.Liquido, MotivoDoParticularDeFora.SemRegra, semRegra.Descricao));
@@ -154,7 +158,7 @@ public static class MotorDoRepasseParticular
 
         foreach (var s in sessoes.Where(s => s.Data <= fimDaCompetencia).OrderBy(s => s.Data))
         {
-            var regra = EscolherRegra(regras, profissionalId, s.Tipo, s.Codigo, s.Data);
+            var regra = EscolherRegra(regras, profissionalId, s.Tipo, s.Codigo, s.Data, s.TipoDeAtendimentoId);
             if (regra is null)
             {
                 deFora.Add(new ParticularForaDoRepasse(s.AgendamentoId, s.Paciente, s.Data, s.ValorDaSessao, MotivoDoParticularDeFora.SemRegra, s.Pacote));

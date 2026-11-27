@@ -1,4 +1,4 @@
-<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe">
+<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe" Selo="@Selo" SeloTipo="@SeloTipo">
     <input class="entrada@(Numerico ? " num" : "")" type="@TipoNoAparelho" id="@Id" value="@Valor" placeholder="@Exemplo" maxlength="@Maximo"
            aria-describedby="@Campo.Descricao(Id, Dica, Erro)" aria-invalid="@(Erro is not null ? "true" : null)" autocomplete="@Teclado.Autocompletar"
            inputmode="@Teclado.Modo" autocapitalize="@Teclado.Maiusculas" spellcheck="@Teclado.Ortografia" enterkeyhint="next"
@@ -18,6 +18,9 @@
     [Parameter] public string? Exemplo { get; set; }
     [Parameter] public int? Maximo { get; set; }
     [Parameter] public string? Classe { get; set; }
+    /// <summary>O selo ao lado do rótulo (ver <see cref="Campo.Selo"/>).</summary>
+    [Parameter] public string? Selo { get; set; }
+    [Parameter] public string SeloTipo { get; set; } = "contorno";
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     /// <summary>

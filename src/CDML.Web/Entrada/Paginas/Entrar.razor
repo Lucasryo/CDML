@@ -6,6 +6,8 @@
 @inject ServicoDeEntrada Entrada
 @inject ComputadorConfiavel Confiavel
 @inject CDML.Aplicacao.Acesso.PoliticaDaEntrada Politica
+@inject CDML.Aplicacao.Email.EnderecoPublicoDoSistema EnderecoPublico
+@inject NavigationManager Nav
 
 <PageTitle>Entrar · CDML</PageTitle>
 
@@ -22,6 +24,14 @@
     </div>
 
     <AvisoDaEntrada Texto="@_aviso" Tom="@_tomDoAviso" />
+    @if (_loginDePaciente)
+    {
+        @* v86: o login da equipe é e-mail; sem "@", é o login do portal digitado aqui. Não consulta conta nenhuma: não revela nada. *@
+        var portal = CDML.Web.Portal.EnderecoDoPortal.Entrada(EnderecoPublico, Nav.BaseUri);
+        <AvisoDaEntrada Tom="atencao"><span data-login-de-paciente>Login de paciente? O portal do paciente é em <strong class="aviso__endereco">@CDML.Web.Portal.EnderecoDoPortal.ParaLer(portal)</strong>.</span>
+            @* Um botão de toque (48 no celular), não o link pequeno dentro da frase. *@
+            <a class="botao botao--secundario botao--toque botao--largo aviso__acao-larga" href="@portal" data-enhance-nav="false" data-acao="ir-ao-portal">Ir ao portal do paciente</a></AvisoDaEntrada>
+    }
     <InstalarApp />
 
     <div class="campo">
@@ -58,6 +68,7 @@
 
     private string? _aviso;
     private string? _tomDoAviso;
+    private bool _loginDePaciente;
 
     protected override void OnInitialized()
     {
@@ -79,6 +90,13 @@
 
     private async Task EnviarAsync()
     {
+        // O login da equipe é e-mail: sem "@", nem confere (não conta tentativa); aponta o portal do paciente.
+        if (CDML.Web.Portal.EnderecoDoPortal.PareceLoginDoPortal(Dados.Email))
+        {
+            (_aviso, _tomDoAviso, _loginDePaciente) = (null, null, true);
+            return;
+        }
+
         var resultado = await Entrada.ConferirSenhaAsync(Dados.Email ?? string.Empty, Dados.Senha ?? string.Empty, Origem);
         if (resultado.Etapa == EtapaDaEntrada.Recusada || resultado.UsuarioId is not { } id)
         {

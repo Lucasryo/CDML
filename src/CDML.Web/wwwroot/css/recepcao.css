@@ -142,3 +142,17 @@
 @media (max-width: 767px) {
   .es-por-forma > .grade.grade--compacta:has(> .indicador) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* v86: o endereço EXATO do portal do paciente, com o QR, na folha de acesso e no pop-out "Acesso gerado". */
+.folha-de-acesso__portal,
+.acesso-ao-portal { display: flex; align-items: center; gap: var(--esp-16); flex-wrap: wrap; }
+.acesso-ao-portal .qr { width: var(--larg-128); height: var(--larg-128); }
+.folha-de-acesso__portal .qr { width: var(--larg-160); height: var(--larg-160); }
+/* O usuário e a senha provisória, que a pessoa vai DIGITAR: grandes como o endereço, na folha e no pop-out (QA v86). */
+.dados > dd.acesso-credencial,
+.declaracao .dados > dd.acesso-credencial { font-size: var(--texto-20); line-height: var(--linha-32); }
+.folha-de-acesso__endereco,
+.acesso-ao-portal__endereco {
+  font-family: var(--fonte-titulo); font-size: var(--texto-20); line-height: var(--linha-20); font-weight: var(--peso-forte);
+  color: var(--cor-texto); overflow-wrap: anywhere;
+}

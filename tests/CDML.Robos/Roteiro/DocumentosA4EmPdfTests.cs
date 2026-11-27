@@ -76,7 +76,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             await p.Locator(".sobreposto [data-acao=acesso-portal]").First.EvaluateAsync("e => e.click()");
             await s.EsperarAsync();
             var gerar = p.Locator("[data-flutuante=portal] [data-acao=gerar-portal]");
-            if (await p.Locator("a[href$='acesso-ao-portal']").CountAsync() == 0 && await gerar.CountAsync() > 0) await gerar.ClickAsync();
+            if (await p.Locator("a[href$='acesso-ao-portal']").CountAsync() == 0 && await gerar.CountAsync() > 0) await Ajuda.GerarAcessoAoPortalAsync(p);
             await s.EsperarAsync();
             await AbrirAsync(s, p.Locator("a[href$='acesso-ao-portal']").First, "folha-de-acesso-ao-portal");
         });
@@ -112,8 +112,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             await s.EsperarAsync();
             await p.Locator(".sobreposto [data-acao=acesso-portal]").First.EvaluateAsync("e => e.click()");
             await s.EsperarAsync();
-            await p.Locator("[data-flutuante=portal] [data-acao=gerar-portal]").ClickAsync();
-            await Expect(p.Locator("[data-acesso-gerado] [data-usuario]")).ToBeVisibleAsync();
+            await Ajuda.GerarAcessoAoPortalAsync(p);
             usuario = (await p.Locator("[data-acesso-gerado] [data-usuario]").InnerTextAsync()).Trim();
             senha = (await p.Locator("[data-acesso-gerado] [data-senha]").InnerTextAsync()).Trim();
         });

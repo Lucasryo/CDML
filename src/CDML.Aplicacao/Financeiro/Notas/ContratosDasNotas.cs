@@ -10,6 +10,9 @@ public enum TipoDeNota
 {
     NFe = 1,
     NFSe = 2,
+
+    /// <summary>Rodada v86: o PDF sem texto (escaneado) não diz o tipo; a tela mostra "Nota".</summary>
+    NaoIdentificada = 3,
 }
 
 /// <summary>Compra: a clínica é destinatária/tomadora (conta a PAGAR). Emitida: a clínica é emitente/prestadora (conta a RECEBER).</summary>
@@ -36,6 +39,43 @@ public enum AcaoDaImportacao
 
     /// <summary>Não é NF-e/NFS-e que o sistema lê, não é da clínica ou passou do limite: o motivo diz o porquê.</summary>
     Ilegivel = 6,
+
+    /// <summary>
+    /// Rodada v86: o PDF sozinho em que não se achou de quem é a nota (o CNPJ da clínica não aparece como prestador nem como tomador,
+    /// ou o PDF não tem texto). Entra quando a escolha diz a direção (<see cref="EscolhaDaNota.Direcao"/>) e o que falta.
+    /// </summary>
+    Completar = 7,
+}
+
+/// <summary>De onde vieram os dados da nota na prévia (rodada v86: o PDF sozinho é aceito, nunca há trava).</summary>
+public enum OrigemDaNota
+{
+    /// <summary>O XML da nota: os dados são os do documento fiscal e não se editam.</summary>
+    Xml = 1,
+
+    /// <summary>Só o PDF (DANFSe ou DANFE) com texto: o que foi achado vem em <see cref="NotaNaPrevia.LidosDoPdf"/>; o resto vem em branco.</summary>
+    Pdf = 2,
+
+    /// <summary>Só o PDF sem texto (escaneado): tudo em branco para preencher, com o PDF anexado. Sem OCR.</summary>
+    PdfSemTexto = 3,
+}
+
+/// <summary>Um dado da nota que a prévia mostra e, quando veio do PDF, a pessoa confere e muda.</summary>
+public enum CampoDaNota
+{
+    Chave = 1,
+    Numero = 2,
+    Serie = 3,
+    Emissao = 4,
+    Valor = 5,
+    ValorBruto = 6,
+    Vencimento = 7,
+
+    /// <summary>O CNPJ/CPF e o nome do outro lado (o prestador na compra, o tomador na emitida).</summary>
+    Contraparte = 8,
+
+    /// <summary>Compra × emitida, decidida pelo CNPJ da clínica no PDF, como no XML.</summary>
+    Direcao = 9,
 }
 
 public sealed record DuplicataDaNota(string Numero, DateOnly Vencimento, decimal Valor);
@@ -60,15 +100,35 @@ public sealed record NotaNaPrevia(
     Guid? CategoriaSugeridaId,
     string? CategoriaSugerida,
     Guid? ContaExistenteId,
-    string? ContaExistente)
+    string? ContaExistente,
+    OrigemDaNota Origem = OrigemDaNota.Xml,
+    IReadOnlyList<CampoDaNota>? LidosDoPdf = null,
+    decimal? ValorBruto = null,
+    DateOnly? Vencimento = null)
 {
-    public bool Entra => Acao is AcaoDaImportacao.CriarContaAPagar or AcaoDaImportacao.CriarContaAReceber or AcaoDaImportacao.LigarAContaExistente;
+    public bool Entra => Acao is AcaoDaImportacao.CriarContaAPagar or AcaoDaImportacao.CriarContaAReceber or AcaoDaImportacao.LigarAContaExistente
+        or AcaoDaImportacao.Completar;
+
+    /// <summary>A chave da nota na escolha (<see cref="EscolhaDaNota.Chave"/>): a chave de acesso ou, sem ela, o nome do arquivo no lote.</summary>
+    public string Referencia => string.IsNullOrWhiteSpace(Chave) ? Arquivo : Chave;
+
+    /// <summary>Os dados vieram do PDF (com ou sem texto): a prévia deixa conferir e mudar.</summary>
+    public bool DoPdf => Origem is not OrigemDaNota.Xml;
+
+    /// <summary>O vencimento da conta: o lido do PDF ou o da única parcela.</summary>
+    public DateOnly? VencimentoDaConta => Vencimento ?? (Parcelas is [var u] ? u.Vencimento : null);
 }
 
 public sealed record PreviaDaImportacao(IReadOnlyList<NotaNaPrevia> Notas, int Novas, int Ignoradas, IReadOnlyList<string> Avisos);
 
-/// <summary>O que a pessoa muda na prévia antes de gravar (tudo opcional; sem nada, vale o sugerido).</summary>
-public sealed record EscolhaDaNota(string Chave, bool Importar = true, Guid? CategoriaId = null, bool LigarAContaExistente = true);
+/// <summary>
+/// O que a pessoa muda na prévia antes de gravar (tudo opcional; sem nada, vale o sugerido). <see cref="Chave"/> é a
+/// <see cref="NotaNaPrevia.Referencia"/>. Os dados (direção, quem, valor, datas, número) só valem para a nota lida do PDF: completam e
+/// corrigem o que o PDF deu; na nota do XML, o serviço os ignora.
+/// </summary>
+public sealed record EscolhaDaNota(string Chave, bool Importar = true, Guid? CategoriaId = null, bool LigarAContaExistente = true,
+    DirecaoDaNota? Direcao = null, string? ContraparteDocumento = null, string? ContraparteNome = null, decimal? Valor = null,
+    DateOnly? Emissao = null, DateOnly? Vencimento = null, string? Numero = null);
 
 public sealed record NotaImportada(string Chave, Guid TituloId, AcaoDaImportacao Acao, bool ContraparteCriada);
 

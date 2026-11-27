@@ -1,6 +1,6 @@
 @* Campo de dinheiro: "R$" fixo à esquerda, valor à direita com algarismos de largura igual.
    Guarda o que foi digitado; o valor sai como decimal, ou nulo quando não dá para ler (e a tela diz). *@
-<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" DicaComAcao="@DicaComAcao" Erro="@(Erro ?? _erroDeLeitura)" Opcional="@Opcional" Classe="@Classe">
+<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" DicaComAcao="@DicaComAcao" Erro="@(Erro ?? _erroDeLeitura)" Opcional="@Opcional" Classe="@Classe" Selo="@Selo" SeloTipo="@SeloTipo">
     <span class="dinheiro"><span class="dinheiro__moeda" aria-hidden="true">R$</span><input class="entrada" type="text" inputmode="decimal" id="@Id"
         value="@_texto" placeholder="0,00" aria-describedby="@Campo.Descricao(Id, Dica, Erro ?? _erroDeLeitura)" aria-invalid="@((Erro ?? _erroDeLeitura) is not null ? "true" : null)"
         @onchange="MudouAsync" @attributes="Atributos" /></span>
@@ -16,6 +16,9 @@
     [Parameter] public string? Erro { get; set; }
     [Parameter] public bool Opcional { get; set; }
     [Parameter] public string? Classe { get; set; }
+    /// <summary>O selo ao lado do rótulo (ver <see cref="Campo.Selo"/>).</summary>
+    [Parameter] public string? Selo { get; set; }
+    [Parameter] public string SeloTipo { get; set; } = "contorno";
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private string _texto = string.Empty;

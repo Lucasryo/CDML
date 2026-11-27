@@ -42,7 +42,8 @@ public class AcessoDoPacienteTests
         foreach (var s in senhas)
         {
             s.Should().HaveLength(RegrasDoAcessoDoPaciente.TamanhoDaSenhaGerada);
-            s.Should().MatchRegex("[A-Z]").And.MatchRegex("[a-z]").And.MatchRegex("[0-9]").And.MatchRegex(@"[!@#$%&*?+\-]");
+            // v86: sem símbolo (difícil no celular); a forma inteira está em PortalSenhaFacilTests.
+            s.Should().MatchRegex("[A-Z]").And.MatchRegex("[a-z]").And.MatchRegex("[0-9]").And.NotMatchRegex(@"[!@#$%&*?+]");
             s.Should().NotContainAny("0", "O", "1", "l", "I");
             PoliticaDeSenha.Conferir(s, "maria.souza").Should().BeNull();
         }

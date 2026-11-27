@@ -52,7 +52,8 @@ def sem_numeros(texto: str) -> str:
 
 def assinatura(robo: str, tela: str, problema: str) -> str:
     # "Roteiro · todas as telas em 1024" e "… em 1366" são o mesmo robô; o explorador é um só.
-    return hashlib.sha1(f"{sem_numeros(robo)}|{tela}|{sem_numeros(problema)}".encode()).hexdigest()[:16]
+    momento = os.environ.get("CDML_RELOGIO", "")
+    return hashlib.sha1(f"{sem_numeros(robo)}|{tela}|{sem_numeros(problema)}{'|' + momento if momento else ''}".encode()).hexdigest()[:16]
 
 
 def execucao() -> str:
@@ -66,6 +67,8 @@ def corpo(achado: dict, problema: str, notas: list, marca: str) -> str:
     outros = [p for p in achado["problemas"] if p != problema]
     linhas = [
         f"O **{achado['robo']}** achou um defeito em `{achado['tela']}`, em {achado['largura']} px.",
+        *([f"Com o relógio da clínica fixado em **{os.environ['CDML_RELOGIO']}** (`CDML_RELOGIO`, lição 1 do CI): reproduza com "
+           f"`CDML_RELOGIO={os.environ['CDML_RELOGIO']}`."] if os.environ.get("CDML_RELOGIO") else []),
         "",
         "**O que deu errado**",
         "",
@@ -102,7 +105,9 @@ def comentario(achado: dict) -> str:
 def titulo(achado: dict, problema: str) -> str:
     curto = problema.split("\n")[0]
     curto = curto if len(curto) <= 90 else curto[:89] + "…"
-    return f"[robô] {achado['tela']}: {curto}"
+    # Lote "robôs no relógio" (lição 1 do CI): o momento fixado vai no título, porque só acontece naquele dia/hora.
+    momento = os.environ.get("CDML_RELOGIO")
+    return f"[robô{' · ' + momento if momento else ''}] {achado['tela']}: {curto}"
 
 
 class GitHub:

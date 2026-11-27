@@ -15,10 +15,31 @@ internal static class NotasDeExemplo
     public static string ChaveNFe(string emitente, int numero) =>
         string.Concat("35", "2611", emitente, "55", "001", numero.ToString("D9", System.Globalization.CultureInfo.InvariantCulture), "1", "00000001", "0");
 
-    public static string NFe(string emitente, string destinatario, int numero, decimal total, (string Venc, decimal Valor)[]? duplicatas = null, string cStat = "100",
-        string emissao = "2026-11-10T10:00:00-03:00", string nomeDoEmitente = "Distribuidora Exemplo de Materiais Ltda")
+    /// <summary>A chave da NF-e com o dígito verificador certo (módulo 11), como a do DANFE de verdade (rodada v86).</summary>
+    public static string ChaveNFeValida(string emitente, int numero) =>
+        ComDigito(string.Concat("35", "2611", emitente, "55", "001", numero.ToString("D9", System.Globalization.CultureInfo.InvariantCulture), "1", "00000001"));
+
+    public static string ComDigito(string chave43)
     {
-        var chave = ChaveNFe(emitente, numero);
+        int soma = 0, peso = 2;
+        for (var i = chave43.Length - 1; i >= 0; i--)
+        {
+            soma += (chave43[i] - '0') * peso;
+            peso = peso == 9 ? 2 : peso + 1;
+        }
+
+        var resto = soma % 11;
+        return chave43 + (resto < 2 ? 0 : 11 - resto).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>A chave da NFS-e nacional (50): município, ambiente, tipo de inscrição (2 = CNPJ), CNPJ, número, AAMM, código, DV.</summary>
+    public static string ChaveNFSe(string prestador, int numero) =>
+        string.Concat("3304557", "1", "2", prestador, numero.ToString("D13", System.Globalization.CultureInfo.InvariantCulture), "2611", "123456789", "7");
+
+    public static string NFe(string emitente, string destinatario, int numero, decimal total, (string Venc, decimal Valor)[]? duplicatas = null, string cStat = "100",
+        string emissao = "2026-11-10T10:00:00-03:00", string nomeDoEmitente = "Distribuidora Exemplo de Materiais Ltda", string? chave = null)
+    {
+        chave ??= ChaveNFe(emitente, numero);
         var dups = duplicatas is null ? string.Empty
             : "<cobr>" + string.Concat(duplicatas.Select((d, i) => $"<dup><nDup>{i + 1:000}</nDup><dVenc>{d.Venc}</dVenc><vDup>{V(d.Valor)}</vDup></dup>")) + "</cobr>";
         return $"""

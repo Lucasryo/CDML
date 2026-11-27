@@ -4,6 +4,7 @@ using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
 
 namespace CDML.Aplicacao.Financeiro.Servicos;
 
@@ -55,11 +56,64 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).OrderBy(p => p.Nome).Select(p => new OpcaoDeLista(p.Id, p.Nome, p.Especialidade)), ct).ConfigureAwait(false);
         var convenios = (await NomesDosConveniosAsync(ct).ConfigureAwait(false))
             .Select(c => new OpcaoDeLista(c.Key, c.Value)).OrderBy(c => c.Rotulo, StringComparer.Create(PtBr, ignoreCase: true)).ToList();
+        return new OpcoesDeRegraDeRepasse(profissionais, convenios, await ProcedimentosParaRegraAsync(ct).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Todos os procedimentos que a clínica usa, sem repetição (rodada v86; antes só a TUSS dos convênios, e a clínica é particular):
+    /// os tipos de atendimento (Consulta, Retorno, Exame e os do cadastro), os itens com código da tabela do particular e os TUSS. O
+    /// item do particular sem código é o próprio tipo de atendimento (não se repete). Código que está nas duas tabelas aparece uma vez,
+    /// nos dois "Vale para".
+    /// </summary>
+    private async Task<List<OpcaoDeProcedimento>> ProcedimentosParaRegraAsync(CancellationToken ct)
+    {
+        var porNome = StringComparer.Create(PtBr, ignoreCase: true);
+        const string Tipo = "Tipo de atendimento";
+        var hoje = Hoje;
+        var opcoes = new Dictionary<string, OpcaoDeProcedimento>(StringComparer.Ordinal);
+        void Por(OpcaoDeProcedimento o) => opcoes.TryAdd(o.Codigo, o);
+
+        // 1. Os tipos: a natureza (Consulta, Retorno, Exame) e os do cadastro com outro nome (o "Consulta" do cadastro é a natureza).
+        var naturezas = Enum.GetValues<TipoDeAgendamento>().ToDictionary(n => n, NomeDoTipo);
+        foreach (var (natureza, nome) in naturezas)
+        {
+            Por(new OpcaoDeProcedimento(EscolhaDoProcedimento.DaNatureza(natureza), nome, GrupoDoProcedimento.TipoDeAtendimento, Tipo, NoParticular: true, NoConvenio: false));
+        }
+
+        var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Ativo && t.Local == LocalDoAtendimento.NaClinica).Select(t => new { t.Id, t.Nome }), ct)
+            .ConfigureAwait(false);
+        var tiposComOutroNome = tipos.Where(t => !naturezas.Values.Contains(t.Nome.Trim(), porNome)).ToList();
+        foreach (var t in tiposComOutroNome)
+        {
+            Por(new OpcaoDeProcedimento(EscolhaDoProcedimento.DoTipo(t.Id), t.Nome.Trim(), GrupoDoProcedimento.TipoDeAtendimento, Tipo, NoParticular: true, NoConvenio: false));
+        }
+
+        // 2. A tabela do particular (vigente): o item com código é um procedimento; sem código, é o tipo (já listado acima).
+        var particular = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.CodigoDoProcedimento != null && (p.VigenteAte == null || p.VigenteAte >= hoje))
+            .Select(p => new { Codigo = p.CodigoDoProcedimento!, p.Descricao, p.VigenteDe }), ct).ConfigureAwait(false);
+        var codigosDoParticular = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var g in particular.GroupBy(p => p.Codigo))
+        {
+            codigosDoParticular.Add(g.Key);
+            Por(new OpcaoDeProcedimento(g.Key, g.OrderByDescending(p => p.VigenteDe).First().Descricao, GrupoDoProcedimento.Particular, $"Particular · cód. {g.Key}",
+                NoParticular: true, NoConvenio: false));
+        }
+
+        // 3. Os TUSS dos convênios, como antes. O código que também é do particular vira uma opção só, nos dois.
         var precos = await Dados.ListarAsync(Dados.Ler<PrecoDeProcedimento>().Select(p => new { p.CodigoTuss, p.Descricao, p.VigenteDe }), ct).ConfigureAwait(false);
-        var procedimentos = precos.GroupBy(p => p.CodigoTuss)
-            .Select(g => new OpcaoDeProcedimento(g.Key, g.OrderByDescending(p => p.VigenteDe).First().Descricao))
-            .OrderBy(p => p.Descricao, StringComparer.Create(PtBr, ignoreCase: true)).ToList();
-        return new OpcoesDeRegraDeRepasse(profissionais, convenios, procedimentos);
+        foreach (var g in precos.GroupBy(p => p.CodigoTuss))
+        {
+            if (opcoes.TryGetValue(g.Key, out var doParticular))
+            {
+                opcoes[g.Key] = doParticular with { Apoio = $"Particular e TUSS {g.Key}", NoConvenio = true };
+                continue;
+            }
+
+            Por(new OpcaoDeProcedimento(g.Key, g.OrderByDescending(p => p.VigenteDe).First().Descricao, GrupoDoProcedimento.Convenio, $"TUSS {g.Key}",
+                NoParticular: codigosDoParticular.Contains(g.Key), NoConvenio: true));
+        }
+
+        return [.. opcoes.Values.OrderBy(o => o.Grupo).ThenBy(o => o.Descricao, porNome)];
     }
 
     public Task<Resultado<Guid>> IncluirRegraAsync(NovaRegraDeRepasse regra, CancellationToken ct = default) =>
@@ -74,8 +128,32 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
                     ?? throw new NaoEncontradoException("Convênio não encontrado: escolha de novo.", "convenio");
             }
 
-            var codigo = Procedimento.LimparCodigo(regra.CodigoDoProcedimento);
+            // O procedimento escolhido: um código, um tipo de atendimento do cadastro ou a natureza (rodada v86).
+            var (codigoEscolhido, tipoDeAtendimentoId, natureza) = EscolhaDoProcedimento.Ler(regra.CodigoDoProcedimento);
+            var codigo = codigoEscolhido ?? string.Empty;
             string? descricao = null;
+            var origem = regra.Origem;
+            if (tipoDeAtendimentoId is not null || natureza is not null)
+            {
+                if (origem == OrigemDaRegra.Convenio || regra.ConvenioId is not null)
+                {
+                    throw new RegraVioladaException("Tipo de atendimento só vale para o particular: escolha \"Só o particular\" ou um procedimento TUSS.", "procedimento");
+                }
+
+                if (natureza is not null && regra.TipoDoAtendimento is { } outro && outro != natureza)
+                {
+                    throw new RegraVioladaException("O procedimento e o atendimento escolhidos são diferentes: deixe um só.", "procedimento");
+                }
+
+                origem = OrigemDaRegra.Particular; // tipo de atendimento só existe no balcão
+            }
+
+            if (tipoDeAtendimentoId is { } tipoId)
+            {
+                descricao = await Dados.PrimeiroAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoId).Select(t => t.Nome), ct).ConfigureAwait(false)
+                    ?? throw new NaoEncontradoException("Tipo de atendimento não encontrado: escolha de novo.", "procedimento");
+            }
+
             if (codigo.Length > 0)
             {
                 descricao = await Dados.PrimeiroAsync(Dados.Ler<PrecoDeProcedimento>().Where(p => p.CodigoTuss == codigo).OrderByDescending(p => p.VigenteDe).Select(p => p.Descricao), ct).ConfigureAwait(false)
@@ -84,9 +162,11 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             }
 
             var nova = RegraDeRepasse.Criar(new DadosDaRegraDeRepasse(profissional.Id, regra.ConvenioId, codigo, descricao, regra.Tipo, regra.Valor,
-                regra.Origem == OrigemDaRegra.Particular ? BaseDoRepasse.Recebido : regra.Base, regra.VigenteDe, regra.Origem, regra.TipoDoAtendimento, regra.CalculoDoParticular), Autor, Agora);
+                origem == OrigemDaRegra.Particular ? BaseDoRepasse.Recebido : regra.Base, regra.VigenteDe, origem, natureza ?? regra.TipoDoAtendimento, regra.CalculoDoParticular,
+                tipoDeAtendimentoId), Autor, Agora);
             var doProfissional = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissional.Id), ct).ConfigureAwait(false);
-            var emConflito = doProfissional.Where(r => r.TemOMesmoAlcance(nova.ProfissionalId, nova.ConvenioId, nova.CodigoDoProcedimento, nova.Origem, nova.TipoDoAtendimento) && r.ValeApartirDe(nova.VigenteDe))
+            var emConflito = doProfissional.Where(r => r.TemOMesmoAlcance(nova.ProfissionalId, nova.ConvenioId, nova.CodigoDoProcedimento, nova.Origem, nova.TipoDoAtendimento,
+                    nova.TipoDeAtendimentoId) && r.ValeApartirDe(nova.VigenteDe))
                 .OrderBy(r => r.VigenteDe).FirstOrDefault();
             if (emConflito is not null)
             {
@@ -431,7 +511,8 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
 
     private static string Alcance(RegraDeRepasse r, IReadOnlyDictionary<Guid, string> convenios)
     {
-        var procedimento = r.CodigoDoProcedimento is null ? null : r.DescricaoDoProcedimento ?? r.CodigoDoProcedimento;
+        var procedimento = r.CodigoDoProcedimento is null ? (r.TipoDeAtendimentoId is null ? null : r.DescricaoDoProcedimento ?? "Tipo de atendimento")
+            : r.DescricaoDoProcedimento ?? r.CodigoDoProcedimento;
         var convenio = r.ConvenioId is { } id ? convenios.GetValueOrDefault(id, "Convênio") : null;
         if (r.Origem == OrigemDaRegra.Particular)
         {
