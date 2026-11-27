@@ -497,7 +497,8 @@
     var css = '@page { @bottom-left { content: ' + aspas(texto) + '; } }';
     // Edge e Firefox (dono, 24/11/2026): sem caixas de margem, eles põem título, endereço, data e "1 of 1" na folha. Com a
     // margem do @page em zero não sobra lugar para isso; a margem passa para a folha e o pé vira um rodapé fixo.
-    if (semCaixas) css = '@page { margin: 0; } html.impressao-sem-caixas body::after { content: ' + aspas(texto) + '; }';
+    // SÓ na impressão (dono, 27/11/2026): no iPhone (Safari, sem caixas de margem) o pé aparecia na TELA, embaixo do menu.
+    if (semCaixas) css = '@page { margin: 0; } @media print { html.impressao-sem-caixas body::after { content: ' + aspas(texto) + '; } }';
     try {
       if (!folha) { folha = new CSSStyleSheet(); document.adoptedStyleSheets = document.adoptedStyleSheets.concat([folha]); }
       folha.replaceSync(css);
