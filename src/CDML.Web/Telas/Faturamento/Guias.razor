@@ -954,8 +954,13 @@
 
     // ───── Nova guia ─────
 
+    /// <summary>A guia cujo detalhe estava aberto quando a "Nova guia" abriu por cima dele (resolver): volta ao fechar.</summary>
+    private Guid? _voltarAoDetalhe;
+
     private void AbrirNova(Guid? guiaId)
     {
+        // Nunca pop-out sobre pop-out: a Nova guia (formulário largo) TOMA O LUGAR do detalhe da guia; ao fechar, o detalhe volta.
+        if (_aberta is { } aberta) { _voltarAoDetalhe = aberta; _aberta = null; }
         _editando = guiaId;
         _novaAberta = true;
     }
@@ -965,6 +970,8 @@
         _novaAberta = false;
         _editando = null;
         await CarregarAsync();
+        if (_voltarAoDetalhe is { } volta && _leitura.Dado?.Itens.Any(i => i.Id == volta) == true) _aberta = volta;
+        _voltarAoDetalhe = null;
     }
 
     private async Task NovaSalvaAsync(string mensagem)

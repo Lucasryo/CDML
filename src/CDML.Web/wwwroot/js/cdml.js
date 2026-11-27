@@ -49,6 +49,9 @@
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
+      /* Nunca pop-out sobre pop-out (regra do dono): com um pop-out aberto, o Ctrl K não abre a busca por cima; feche o pop-out
+         (Esc) e use o Ctrl K. Com a própria busca aberta, segue como era. */
+      if (document.querySelector('.sobreposto:not([data-fantasma])')) return;
       if (moldura) moldura.invokeMethodAsync('AbrirComando');
       return;
     }

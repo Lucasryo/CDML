@@ -23,7 +23,7 @@ else
 {
     <TabelaExtrato DetalheGrande="true" TItem="DocumentoNaTela" Itens="Documentos" Chave="d => d.DocumentoId" Legenda="@(SoOsMeus ? "Documentos pedidos a você" : "Documentos para entregar")"
                    RotuloDoDetalhe="Documento escolhido" TituloDoDetalhe="d => d.Paciente" Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
-                   Selecionado="@(_escolhido is { } e ? Documentos.FirstOrDefault(d => d.DocumentoId == e) : null)" SelecionadoChanged="d => { _escolhido = d?.DocumentoId; _r = null; }">
+                   Selecionado="@(_escolhido is { } e ? Documentos.FirstOrDefault(d => d.DocumentoId == e) : null)" SelecionadoChanged="d => { _escolhido = d?.DocumentoId; _r = null; }" NoLugar="@((_escolhido is not null) ? VistaNoLugarDoDetalhe() : null)">
         <Cabecalho><th scope="col" class="num">Protocolo</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Caminho</th><th scope="col">Situação</th></Cabecalho>
         <Linha Context="d">
             <td class="num">@d.Protocolo</td>
@@ -134,60 +134,9 @@ else
 </Flutuante>
 
 @* ───────────── Avisar, entregar e cancelar ───────────── *@
-<Flutuante Aberto="_passo is not null" OnFechar="() => _passo = null" Id="passo-do-documento" Tipo="@(_passo == "entregar" ? "modal modal--acao" : "modal modal--dialogo")" Titulo="@TituloDoPasso()"
+<Flutuante Aberto="@((_passo is not null) && !((_escolhido is not null) && !(_passo == "cancelar")))" OnFechar="() => _passo = null" Id="passo-do-documento" Tipo="@(_passo == "entregar" ? "modal modal--acao" : "modal modal--dialogo")" Titulo="@TituloDoPasso()"
            Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {RegrasDosDocumentos.Rotulo(dv.Tipo)} · {dv.Protocolo}" : null)">
-    <ChildContent>
-        @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
-        @switch (_passo)
-        {
-            case "avisar":
-                @if (_daVez?.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
-                <CampoSelecao Rotulo="Por onde avisou" Id="dp-meio" Opcoes="RotulosDasPendencias.Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDeContato>(v ?? nameof(MeioDeContato.Telefone))"
-                              Erro="@_rPasso?.Erro("meio")" />
-                <p class="t-12 suave">Diga só que o documento está pronto: o resultado é o profissional quem explica.</p>
-                break;
-            case "entregar" when _entrega is { } e:
-                <fieldset class="escolha-em-linha" data-forma>
-                    <legend class="rotulo">Como foi entregue</legend>
-                    <div class="linha linha--quebra g-8">
-                        @foreach (var f in Formas)
-                        {
-                            <label class="marca marca--chip"><input type="radio" name="dp-forma" checked="@(e.Forma == f)" @onchange="() => e.Forma = f" />@RegrasDosDocumentos.Rotulo(f)</label>
-                        }
-                    </div>
-                </fieldset>
-                @if (e.Forma == FormaDeEntrega.Retirado)
-                {
-                    <fieldset class="escolha-em-linha" data-quem>
-                        <legend class="rotulo">Quem retirou</legend>
-                        <div class="linha linha--quebra g-8">
-                            @foreach (var q in Quem)
-                            {
-                                <label class="marca marca--chip"><input type="radio" name="dp-quem" checked="@(e.Quem == q)" @onchange="() => e.Quem = q" />@RegrasDosDocumentos.Rotulo(q)</label>
-                            }
-                        </div>
-                        @if (_rPasso?.Erro("quem") is { } eq) {<p class="erro-msg" data-erro-campo><Icone Nome="erro" /><span>@eq</span></p>}
-                    </fieldset>
-                    @if (e.Quem is not QuemRetirou.OProprio)
-                    {
-                        <CampoTexto Rotulo="Nome de quem retirou" Id="dp-nome" Valor="@e.Nome" ValorChanged="v => e.Nome = v" Maximo="DocumentoParaEntregar.NomeMaximo" Erro="@_rPasso?.Erro("nome")" />
-                    }
-                    <CampoTexto Rotulo="Documento de quem retirou" Id="dp-documento" Valor="@e.Documento" ValorChanged="v => e.Documento = v" Maximo="30" Erro="@_rPasso?.Erro("documento")"
-                                Exemplo="RG 00.000.000-0" Dica="Confira o documento com foto. O sistema guarda só o tipo e os 4 últimos números." />
-                }
-                else
-                {
-                    <CampoTexto Rotulo="Enviado para" Id="dp-enviado" Valor="@e.EnviadoPara" ValorChanged="v => e.EnviadoPara = v" Maximo="DocumentoParaEntregar.EnviadoParaMaximo"
-                                Erro="@_rPasso?.Erro("enviadoPara")" Exemplo="@(e.Forma == FormaDeEntrega.Email ? "o e-mail do paciente" : "o endereço do paciente")" />
-                }
-                break;
-            case "cancelar":
-                <CampoTexto Rotulo="Motivo" Id="dp-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="DocumentoParaEntregar.ObservacaoMaxima" Erro="@_rPasso?.Erro("motivo")"
-                            Exemplo="Pedido em duplicidade; o paciente desistiu" data-foco />
-                <p class="t-12 suave">O protocolo fica na trilha, com o motivo. Não se apaga.</p>
-                break;
-        }
-    </ChildContent>
+    <ChildContent>@NoLugar_passo_do_documento_Corpo</ChildContent>
     <Rodape>
         <Botao OnClick="() => _passo = null">Voltar</Botao>
         <Botao Tipo="@(_passo == "cancelar" ? "perigo" : "principal")" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-documento">@(_passo switch { "avisar" => "Registrar o aviso", "entregar" => "Registrar a entrega", _ => "Cancelar o documento" })</Botao>
@@ -345,5 +294,83 @@ else
         }
 
         return dia;
+    }
+
+    // ───────────── Nunca pop-out sobre pop-out (regra do dono): do detalhe grande, o passo abre NO LUGAR ─────────────
+    private RenderFragment NoLugar_passo_do_documento_Corpo => __builder =>
+    {
+
+        @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
+        @switch (_passo)
+        {
+            case "avisar":
+                @if (_daVez?.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
+                <CampoSelecao Rotulo="Por onde avisou" Id="dp-meio" Opcoes="RotulosDasPendencias.Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDeContato>(v ?? nameof(MeioDeContato.Telefone))"
+                              Erro="@_rPasso?.Erro("meio")" />
+                <p class="t-12 suave">Diga só que o documento está pronto: o resultado é o profissional quem explica.</p>
+                break;
+            case "entregar" when _entrega is { } e:
+                <fieldset class="escolha-em-linha" data-forma>
+                    <legend class="rotulo">Como foi entregue</legend>
+                    <div class="linha linha--quebra g-8">
+                        @foreach (var f in Formas)
+                        {
+                            <label class="marca marca--chip"><input type="radio" name="dp-forma" checked="@(e.Forma == f)" @onchange="() => e.Forma = f" />@RegrasDosDocumentos.Rotulo(f)</label>
+                        }
+                    </div>
+                </fieldset>
+                @if (e.Forma == FormaDeEntrega.Retirado)
+                {
+                    <fieldset class="escolha-em-linha" data-quem>
+                        <legend class="rotulo">Quem retirou</legend>
+                        <div class="linha linha--quebra g-8">
+                            @foreach (var q in Quem)
+                            {
+                                <label class="marca marca--chip"><input type="radio" name="dp-quem" checked="@(e.Quem == q)" @onchange="() => e.Quem = q" />@RegrasDosDocumentos.Rotulo(q)</label>
+                            }
+                        </div>
+                        @if (_rPasso?.Erro("quem") is { } eq) {<p class="erro-msg" data-erro-campo><Icone Nome="erro" /><span>@eq</span></p>}
+                    </fieldset>
+                    @if (e.Quem is not QuemRetirou.OProprio)
+                    {
+                        <CampoTexto Rotulo="Nome de quem retirou" Id="dp-nome" Valor="@e.Nome" ValorChanged="v => e.Nome = v" Maximo="DocumentoParaEntregar.NomeMaximo" Erro="@_rPasso?.Erro("nome")" />
+                    }
+                    <CampoTexto Rotulo="Documento de quem retirou" Id="dp-documento" Valor="@e.Documento" ValorChanged="v => e.Documento = v" Maximo="30" Erro="@_rPasso?.Erro("documento")"
+                                Exemplo="RG 00.000.000-0" Dica="Confira o documento com foto. O sistema guarda só o tipo e os 4 últimos números." />
+                }
+                else
+                {
+                    <CampoTexto Rotulo="Enviado para" Id="dp-enviado" Valor="@e.EnviadoPara" ValorChanged="v => e.EnviadoPara = v" Maximo="DocumentoParaEntregar.EnviadoParaMaximo"
+                                Erro="@_rPasso?.Erro("enviadoPara")" Exemplo="@(e.Forma == FormaDeEntrega.Email ? "o e-mail do paciente" : "o endereço do paciente")" />
+                }
+                break;
+            case "cancelar":
+                <CampoTexto Rotulo="Motivo" Id="dp-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="DocumentoParaEntregar.ObservacaoMaxima" Erro="@_rPasso?.Erro("motivo")"
+                            Exemplo="Pedido em duplicidade; o paciente desistiu" data-foco />
+                <p class="t-12 suave">O protocolo fica na trilha, com o motivo. Não se apaga.</p>
+                break;
+        }
+        };
+
+    private RenderFragment NoLugar_passo_do_documento_Pe => __builder =>
+    {
+
+        
+        <Botao Tipo="@(_passo == "cancelar" ? "perigo" : "principal")" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-documento">@(_passo switch { "avisar" => "Registrar o aviso", "entregar" => "Registrar a entrega", _ => "Cancelar o documento" })</Botao>
+        };
+
+    /// <summary>A vista no lugar do detalhe (TabelaExtrato.NoLugar), com "Voltar ao detalhe"; nula, o detalhe de sempre. Sem o
+    /// detalhe aberto, o passo continua no seu pop-out (é o único na tela).</summary>
+    private RenderFragment? VistaNoLugarDoDetalhe()
+    {
+        if ((_passo is not null) && !(_passo == "cancelar"))
+            return __builder =>
+            {
+                <VistaNoLugar Id="passo-do-documento" Titulo="@TituloDoPasso()" Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {RegrasDosDocumentos.Rotulo(dv.Tipo)} · {dv.Protocolo}" : null)" RotuloDoVoltar="Voltar ao detalhe" OnVoltar="() => _passo = null">
+                    <ChildContent>@NoLugar_passo_do_documento_Corpo</ChildContent>
+                    <Rodape>@NoLugar_passo_do_documento_Pe</Rodape>
+                </VistaNoLugar>
+            };
+        return null;
     }
 }

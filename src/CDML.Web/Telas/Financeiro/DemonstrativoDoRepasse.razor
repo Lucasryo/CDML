@@ -5,10 +5,43 @@
 @* O demonstrativo do repasse para o profissional, na folha A4 em tamanho real (decisão do dono, telas-grandes.md): de onde veio cada
    valor (guias do convênio, linha a linha; particular e sessões; ajustes), o que ficou de fora e a regra. Imprime só a folha
    (repasses.css: .demonstrativo). Prévia diz que é prévia: o valor só vale depois do fechamento. *@
+@if (NoLugar)
+{
+    @* Dentro de um pop-out (o repasse do profissional): a folha abre NO LUGAR, com "Voltar"; a impressão pega a folha igual. *@
+    @if (Repasse is { } rn)
+    {
+        <VistaNoLugar Id="demonstrativo" Titulo="Demonstrativo de repasse" Subtitulo="@($"{rn.Nome} · {Competencia}")" RotuloDoVoltar="Voltar ao repasse" OnVoltar="OnFechar">
+            <ChildContent>@CorpoDoDemonstrativo</ChildContent>
+            <Rodape><Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir-demonstrativo">Imprimir ou salvar em PDF</Botao></Rodape>
+        </VistaNoLugar>
+    }
+}
+else
+{
 <Flutuante Aberto="Repasse is not null" OnFechar="OnFechar" Id="demonstrativo" Tipo="modal modal--acao modal--detalhe modal--documento"
            Titulo="Demonstrativo de repasse" Subtitulo="@(Repasse is { } s ? $"{s.Nome} · {Competencia}" : null)">
     <Miniatura><Icone Nome="arquivo" /></Miniatura>
     <ChildContent>
+        @CorpoDoDemonstrativo
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnFechar">Voltar</Botao>
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir-demonstrativo">Imprimir ou salvar em PDF</Botao>
+    </Rodape>
+</Flutuante>
+}
+
+@code {
+    [Parameter] public PreviaDoRepasse? Repasse { get; set; }
+    [Parameter] public string Competencia { get; set; } = string.Empty;
+    [Parameter] public DateTimeOffset Agora { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>Dentro de um pop-out: a folha abre no lugar (VistaNoLugar), nunca como outro pop-out por cima.</summary>
+    [Parameter] public bool NoLugar { get; set; }
+
+    private RenderFragment CorpoDoDemonstrativo => __builder =>
+    {
         @if (Repasse is { } d)
         {
             <article class="demonstrativo" aria-labelledby="dem-titulo" data-demonstrativo>
@@ -103,18 +136,7 @@
                 </footer>
             </article>
         }
-    </ChildContent>
-    <Rodape>
-        <Botao OnClick="OnFechar">Voltar</Botao>
-        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir-demonstrativo">Imprimir ou salvar em PDF</Botao>
-    </Rodape>
-</Flutuante>
-
-@code {
-    [Parameter] public PreviaDoRepasse? Repasse { get; set; }
-    [Parameter] public string Competencia { get; set; } = string.Empty;
-    [Parameter] public DateTimeOffset Agora { get; set; }
-    [Parameter] public EventCallback OnFechar { get; set; }
+    };
 
     /// <summary>A folha diz a verdade: prévia não é fechamento.</summary>
     private static string Situacao(PreviaDoRepasse d) => d.Fechamento is { } f

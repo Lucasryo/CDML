@@ -19,6 +19,42 @@ internal static partial class Ajuda
     /// <summary>A hora da clínica agora (Brasília), a mesma da tela: o relógio de verdade ou o fixado (CDML_RELOGIO, Previa__Agora).</summary>
     public static DateTimeOffset Agora => TimeZoneInfo.ConvertTime(ConfiguracaoDosRobos.AgoraDaClinica, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"));
 
+    /// <summary>
+    /// Agenda (visão do dia ou da semana): anda para a frente, um dia (ou semana) por vez, até <paramref name="alvo"/> aparecer na
+    /// grade, até <paramref name="dias"/> passos. A cada passo espera a GRADE chegar ao dia do cabeçalho (o marcador escondido
+    /// data-grade-lida): a grade anterior fica à vista enquanto o próximo dia é lido, e contar nela pulava o dia certo no CI lento
+    /// (v86, sexta 17h). Devolve se achou.
+    /// </summary>
+    public static Task<bool> NaAgendaAteAcharAsync(IPage pagina, ILocator alvo, int dias = 7) =>
+        AndarAteAcharAsync(pagina, alvo, dias, "main [data-acao=proximo]",
+            "() => { const h = document.querySelector('h2.pagina__nav-dia[data-dia]'); const g = document.querySelector('[data-grade-lida]');"
+            + " return !!h && !!g && g.dataset.gradeLida <= h.dataset.dia && h.dataset.dia <= g.dataset.gradeAte; }");
+
+    /// <summary>
+    /// Recepção do dia: anda para o dia seguinte até <paramref name="alvo"/> aparecer na fila (o paciente marcado no próximo dia útil
+    /// com vaga, quando hoje a clínica não atende), esperando a fila chegar ao dia do cabeçalho (data-fila-lida). Devolve se achou.
+    /// </summary>
+    public static Task<bool> NaRecepcaoAteAcharAsync(IPage pagina, ILocator alvo, int dias = 14) =>
+        AndarAteAcharAsync(pagina, alvo, dias, "main [data-acao=dia-seguinte]",
+            "() => { const h = document.querySelector('h2.pagina__nav-dia[data-dia]'); const f = document.querySelector('[data-fila-lida]');"
+            + " return !!h && !!f && f.dataset.filaLida === h.dataset.dia; }");
+
+    private static async Task<bool> AndarAteAcharAsync(IPage pagina, ILocator alvo, int passos, string proximo, string telaNoDia)
+    {
+        for (var passo = 0; ; passo++)
+        {
+            await pagina.WaitForFunctionAsync(telaNoDia, null, new() { Timeout = 20_000 });
+            if (await alvo.CountAsync() > 0) return true;
+            if (passo == passos) return false;
+            var antes = await pagina.Locator("h2.pagina__nav-dia").First.GetAttributeAsync("data-dia");
+            await pagina.Locator(proximo).First.ClickAsync();
+            await Assertions.Expect(pagina.Locator("h2.pagina__nav-dia").First).Not.ToHaveAttributeAsync("data-dia", antes ?? string.Empty, new() { Timeout = 10_000 });
+        }
+    }
+
+    /// <summary>A Recepção do dia está no dia de hoje (sem o botão "Hoje", que só aparece em outro dia).</summary>
+    public static async Task<bool> RecepcaoEstaEmHojeAsync(IPage pagina) => await pagina.Locator("main [data-acao=dia-hoje]").CountAsync() == 0;
+
     /// <summary>O número de uma aba ("A chegar 12" → 12).</summary>
     public static async Task<int> ContagemDaAbaAsync(IPage pagina, string idDaAba)
     {
@@ -84,7 +120,7 @@ internal static partial class Ajuda
     /// </summary>
     public static async Task GerarAcessoAoPortalAsync(IPage p)
     {
-        var gerar = p.Locator("[data-flutuante=portal] [data-acao=gerar-portal]");
+        var gerar = p.Locator("[data-no-lugar=portal] [data-acao=gerar-portal], [data-flutuante=portal] [data-acao=gerar-portal]");
         await gerar.ClickAsync();
         var gerado = p.Locator("[data-acesso-gerado] [data-usuario]");
         await Assertions.Expect(p.Locator("[data-acesso-gerado] [data-usuario], [data-confirmar-nova-senha]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });

@@ -93,41 +93,9 @@ else
 }
 
 @* ───────────── Registrar contato · dispensar · não receber mais · aceite ───────────── *@
-<Flutuante Aberto="_passo is not null" OnFechar="() => _passo = null" Id="passo-da-retencao" Tipo="@(_passo == "contato" ? "modal modal--acao" : "modal modal--dialogo")" Titulo="@TituloDoPasso()"
+<Flutuante Aberto="@((_passo is not null) && !(_escolhido is not null))" OnFechar="() => _passo = null" Id="passo-da-retencao" Tipo="@(_passo == "contato" ? "modal modal--acao" : "modal modal--dialogo")" Titulo="@TituloDoPasso()"
            Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {p?.Regra?.Nome}" : null)">
-    <ChildContent>
-        @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
-        @switch (_passo)
-        {
-            case "contato":
-                @if (_daVez?.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
-                <div class="acao-campos">
-                <CampoSelecao Rotulo="Por onde" Id="rt-meio" Opcoes="Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDoConvite>(v ?? nameof(MeioDoConvite.Telefone))" Erro="@_rPasso?.Erro("Meio")" />
-                <CampoSelecao Rotulo="O que respondeu" Id="rt-resposta" Opcoes="Respostas" Valor="@_resposta.ToString()" ValorChanged="v => _resposta = Enum.Parse<RespostaAoConvite>(v ?? nameof(RespostaAoConvite.Nenhuma))" />
-                <div class="acao-campos__largo"><CampoTexto Rotulo="No que deu" Id="rt-resumo" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="ConviteDeRetencao.ResumoMaximo" Erro="@_rPasso?.Erro("Resumo")"
-                            Exemplo="Não atendeu; deixei recado" Dica="Administrativo: nunca escreva dado de saúde. Vai também para a ficha." data-foco /></div>
-                </div>
-                @if (_resposta == RespostaAoConvite.PararDeReceber) {<p class="t-12 suave">O paciente sai de todas as regras de retenção.</p>}
-                break;
-            case "dispensar":
-                <CampoTexto Rotulo="Motivo" Id="rt-motivo" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="DispensaDaRetencao.MotivoMaximo" Erro="@_rPasso?.Erro("Motivo")"
-                            Exemplo="Fez o exame em outra clínica" data-foco />
-                <CampoData Rotulo="Até" Id="rt-ate" Valor="_ate" ValorChanged="v => _ate = v" Opcional="true" Erro="@_rPasso?.Erro("Ate")" Dica="Em branco: enquanto a regra existir. Vale só para esta regra." />
-                break;
-            case "nao-receber":
-                <p class="t-14">Tira o paciente de <strong>todas</strong> as regras de retenção. Nenhum convite sai para ele, por WhatsApp ou na lista de ligar.</p>
-                <CampoSelecao Rotulo="Motivo" Id="rt-motivo-nr" Opcoes="MotivosDeNaoReceber" Valor="@_motivo.ToString()" ValorChanged="v => _motivo = Enum.Parse<MotivoDeNaoReceber>(v ?? nameof(MotivoDeNaoReceber.PacientePediu))" Erro="@_rPasso?.Erro("Motivo")" />
-                <CampoTexto Rotulo="Observação" Id="rt-obs" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="PreferenciaDeRetencao.TextoMaximo" Opcional="@(_motivo != MotivoDeNaoReceber.Outro)"
-                            Erro="@_rPasso?.Erro("Observacao")" Exemplo="Pediu ao telefone" data-foco />
-                break;
-            case "aceite":
-                <p class="t-14">O consentimento de WhatsApp da ficha é para <strong>confirmar o horário</strong>. O convite para voltar é outra finalidade (marketing) e pede o aceite do próprio paciente.</p>
-                <CampoTexto Rotulo="Como o paciente aceitou" Id="rt-origem" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="PreferenciaDeRetencao.TextoMaximo" Erro="@_rPasso?.Erro("Origem")"
-                            Exemplo="Ficha assinada na recepção" data-foco />
-                @if (_daVez?.AceitaConvites == true) {<Botao Tipo="texto" Compacto="true" OnClick="RetirarAceiteAsync" data-acao="retirar-aceite">Retirar o aceite</Botao>}
-                break;
-        }
-    </ChildContent>
+    <ChildContent>@NoLugar_passo_da_retencao_Corpo</ChildContent>
     <Rodape><Botao OnClick="() => _passo = null">Voltar</Botao><Botao Tipo="principal" OnClick="ConfirmarPassoAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-passo">@BotaoDoPasso()</Botao></Rodape>
 </Flutuante>
 
@@ -427,7 +395,7 @@ else
         }
         <TabelaExtrato TItem="PacienteDaRetencaoNaTela" Itens="itens" Chave="x => x.PacienteId" Legenda="@($"Pacientes na regra {p.Regra?.Nome}")" RotuloDoDetalhe="Paciente escolhido"
                        TituloDoDetalhe="x => x.Paciente" DetalheGrande="true" Resolvido="_resolvido" AtributosDaLinha="AtributosDa" Contexto="p.RegraId"
-                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(x => x.PacienteId == e) : null)" SelecionadoChanged="EscolherAsync">
+                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(x => x.PacienteId == e) : null)" SelecionadoChanged="EscolherAsync" NoLugar="@((_escolhido is not null) ? VistaNoLugarDoDetalhe() : null)">
             <Cabecalho><th scope="col" class="col-folga">Paciente</th><th scope="col" class="num">Última consulta</th><th scope="col">WhatsApp</th><th scope="col">O que já foi feito</th><th scope="col" class="acao-na-linha"><span class="so-leitor">Próxima ação</span></th></Cabecalho>
             <Linha Context="x">
                 <td class="col-folga"><Celula Sub="@SubDoPaciente(x)"><span class="forte">@x.Paciente</span></Celula></td>
@@ -791,4 +759,60 @@ else
 
     private static IReadOnlyDictionary<string, object> AtributosDoResultado(ResultadoDaRegra x) =>
         new Dictionary<string, object> { ["data-regra"] = x.RegraId };
+
+    // ───────────── Nunca pop-out sobre pop-out (regra do dono): do detalhe grande, o passo abre NO LUGAR ─────────────
+    private RenderFragment NoLugar_passo_da_retencao_Corpo => __builder =>
+    {
+
+        @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
+        @switch (_passo)
+        {
+            case "contato":
+                @if (_daVez?.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
+                <div class="acao-campos">
+                <CampoSelecao Rotulo="Por onde" Id="rt-meio" Opcoes="Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDoConvite>(v ?? nameof(MeioDoConvite.Telefone))" Erro="@_rPasso?.Erro("Meio")" />
+                <CampoSelecao Rotulo="O que respondeu" Id="rt-resposta" Opcoes="Respostas" Valor="@_resposta.ToString()" ValorChanged="v => _resposta = Enum.Parse<RespostaAoConvite>(v ?? nameof(RespostaAoConvite.Nenhuma))" />
+                <div class="acao-campos__largo"><CampoTexto Rotulo="No que deu" Id="rt-resumo" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="ConviteDeRetencao.ResumoMaximo" Erro="@_rPasso?.Erro("Resumo")"
+                            Exemplo="Não atendeu; deixei recado" Dica="Administrativo: nunca escreva dado de saúde. Vai também para a ficha." data-foco /></div>
+                </div>
+                @if (_resposta == RespostaAoConvite.PararDeReceber) {<p class="t-12 suave">O paciente sai de todas as regras de retenção.</p>}
+                break;
+            case "dispensar":
+                <CampoTexto Rotulo="Motivo" Id="rt-motivo" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="DispensaDaRetencao.MotivoMaximo" Erro="@_rPasso?.Erro("Motivo")"
+                            Exemplo="Fez o exame em outra clínica" data-foco />
+                <CampoData Rotulo="Até" Id="rt-ate" Valor="_ate" ValorChanged="v => _ate = v" Opcional="true" Erro="@_rPasso?.Erro("Ate")" Dica="Em branco: enquanto a regra existir. Vale só para esta regra." />
+                break;
+            case "nao-receber":
+                <p class="t-14">Tira o paciente de <strong>todas</strong> as regras de retenção. Nenhum convite sai para ele, por WhatsApp ou na lista de ligar.</p>
+                <CampoSelecao Rotulo="Motivo" Id="rt-motivo-nr" Opcoes="MotivosDeNaoReceber" Valor="@_motivo.ToString()" ValorChanged="v => _motivo = Enum.Parse<MotivoDeNaoReceber>(v ?? nameof(MotivoDeNaoReceber.PacientePediu))" Erro="@_rPasso?.Erro("Motivo")" />
+                <CampoTexto Rotulo="Observação" Id="rt-obs" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="PreferenciaDeRetencao.TextoMaximo" Opcional="@(_motivo != MotivoDeNaoReceber.Outro)"
+                            Erro="@_rPasso?.Erro("Observacao")" Exemplo="Pediu ao telefone" data-foco />
+                break;
+            case "aceite":
+                <p class="t-14">O consentimento de WhatsApp da ficha é para <strong>confirmar o horário</strong>. O convite para voltar é outra finalidade (marketing) e pede o aceite do próprio paciente.</p>
+                <CampoTexto Rotulo="Como o paciente aceitou" Id="rt-origem" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="PreferenciaDeRetencao.TextoMaximo" Erro="@_rPasso?.Erro("Origem")"
+                            Exemplo="Ficha assinada na recepção" data-foco />
+                @if (_daVez?.AceitaConvites == true) {<Botao Tipo="texto" Compacto="true" OnClick="RetirarAceiteAsync" data-acao="retirar-aceite">Retirar o aceite</Botao>}
+                break;
+        }
+        };
+
+    private RenderFragment NoLugar_passo_da_retencao_Pe => __builder =>
+    {
+<Botao Tipo="principal" OnClick="ConfirmarPassoAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-passo">@BotaoDoPasso()</Botao>    };
+
+    /// <summary>A vista no lugar do detalhe (TabelaExtrato.NoLugar), com "Voltar ao detalhe"; nula, o detalhe de sempre. Sem o
+    /// detalhe aberto, o passo continua no seu pop-out (é o único na tela).</summary>
+    private RenderFragment? VistaNoLugarDoDetalhe()
+    {
+        if (_passo is not null)
+            return __builder =>
+            {
+                <VistaNoLugar Id="passo-da-retencao" Titulo="@TituloDoPasso()" Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {_painel.Dado?.Regra?.Nome}" : null)" RotuloDoVoltar="Voltar ao detalhe" OnVoltar="() => _passo = null">
+                    <ChildContent>@NoLugar_passo_da_retencao_Corpo</ChildContent>
+                    <Rodape>@NoLugar_passo_da_retencao_Pe</Rodape>
+                </VistaNoLugar>
+            };
+        return null;
+    }
 }

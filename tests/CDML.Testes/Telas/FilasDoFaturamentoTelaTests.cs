@@ -256,7 +256,9 @@ public class GlosasTelaTests : ContextoDasTelas
         // 1. Preparar: justificativa obrigatória; o texto conta os caracteres e diz que nada vai ao convênio.
         Escolher(t, "143");
         NaFila(t, () => t.Find("[data-acao=preparar]").Click());
-        var modal = t.FindAll(".sobreposto [role=alertdialog]")[^1]; // por cima do detalhe grande
+        // Nunca pop-out sobre pop-out: o passo abre NO LUGAR do detalhe grande (um só .sobreposto).
+        var modal = t.Find(".sobreposto [data-no-lugar=recurso]");
+        t.FindAll(".sobreposto").Should().ContainSingle();
         modal.TextContent.Should().Contain("Preparar o recurso").And.Contain("Paulo Sérgio Antunes, guia 143");
         t.Find("[data-contador]").TextContent.Should().Contain("0 de 500 caracteres").And.Contain("o sistema não envia");
         NaFila(t, () => t.Find("[data-acao=confirmar-passo]").Click());

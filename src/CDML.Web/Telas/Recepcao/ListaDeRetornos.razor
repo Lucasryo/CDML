@@ -24,7 +24,7 @@ else
 {
     <TabelaExtrato DetalheGrande="true" TItem="RetornoNaTela" Itens="itens" Chave="r => r.RetornoId" Legenda="Retornos devidos" RotuloDoDetalhe="Retorno escolhido" TituloDoDetalhe="r => r.Paciente"
                    Resolvido="_resolvido" AtributosDaLinha="AtributosDa"
-                   Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(r => r.RetornoId == e) : null)" SelecionadoChanged="r => { _escolhido = r?.RetornoId; }">
+                   Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(r => r.RetornoId == e) : null)" SelecionadoChanged="r => { _escolhido = r?.RetornoId; }" NoLugar="@((_escolhido is not null) ? VistaNoLugarDoDetalhe() : null)">
         <Cabecalho><th scope="col" class="num">Até</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Com quem</th><th scope="col">Situação</th></Cabecalho>
         <Linha Context="r">
             <td class="num">@Formato.Data(r.Prazo)</td>
@@ -73,20 +73,9 @@ else
     </TabelaExtrato>
 }
 
-<Flutuante Aberto="_daVez is not null" OnFechar="() => _daVez = null" Id="passo-do-retorno" Tipo="modal modal--dialogo" Titulo="@(_dispensar ? "Dispensar o retorno" : "Registrar contato")"
+<Flutuante Aberto="@((_daVez is not null) && !((_escolhido is not null) && !(_dispensar)))" OnFechar="() => _daVez = null" Id="passo-do-retorno" Tipo="modal modal--dialogo" Titulo="@(_dispensar ? "Dispensar o retorno" : "Registrar contato")"
            Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {dv.ComQuem}" : null)">
-    <ChildContent>
-        @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
-        @if (!_dispensar)
-        {
-            @if (_daVez?.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
-            <CampoSelecao Rotulo="Por onde" Id="rt-meio" Opcoes="RotulosDasPendencias.Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDeContato>(v ?? nameof(MeioDeContato.Telefone))" />
-        }
-        <CampoTexto Rotulo="@(_dispensar ? "Motivo" : "No que deu")" Id="rt-texto" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="RetornoDevido.MotivoMaximo"
-                    Erro="@(_rPasso?.Erro("motivo") ?? _rPasso?.Erro("resumo"))"
-                    Exemplo="@(_dispensar ? "Mudou de cidade; já voltou por outro profissional" : "Não atendeu; vai ligar para marcar")" data-foco />
-        @if (_dispensar) {<p class="t-12 suave">O retorno sai da lista e fica na trilha, com o motivo. Não se apaga.</p>}
-    </ChildContent>
+    <ChildContent>@NoLugar_passo_do_retorno_Corpo</ChildContent>
     <Rodape><Botao OnClick="() => _daVez = null">Voltar</Botao><Botao Tipo="@(_dispensar ? "perigo" : "principal")" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-retorno">@(_dispensar ? "Dispensar" : "Registrar")</Botao></Rodape>
 </Flutuante>
 
@@ -128,4 +117,39 @@ else
 
     private static IReadOnlyDictionary<string, object> AtributosDa(RetornoNaTela r) =>
         new Dictionary<string, object> { ["data-retorno"] = r.RetornoId, ["data-estado"] = r.Estado.ToString() };
+
+    // ───────────── Nunca pop-out sobre pop-out (regra do dono): do detalhe grande, o passo abre NO LUGAR ─────────────
+    private RenderFragment NoLugar_passo_do_retorno_Corpo => __builder =>
+    {
+
+        @if (_rPasso is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
+        @if (!_dispensar)
+        {
+            @if (_daVez?.Telefone is { } tel) {<p class="t-14">Telefone <strong class="num">@tel</strong></p>}
+            <CampoSelecao Rotulo="Por onde" Id="rt-meio" Opcoes="RotulosDasPendencias.Meios" Valor="@_meio.ToString()" ValorChanged="v => _meio = Enum.Parse<MeioDeContato>(v ?? nameof(MeioDeContato.Telefone))" />
+        }
+        <CampoTexto Rotulo="@(_dispensar ? "Motivo" : "No que deu")" Id="rt-texto" Valor="@_texto" ValorChanged="v => _texto = v" Maximo="RetornoDevido.MotivoMaximo"
+                    Erro="@(_rPasso?.Erro("motivo") ?? _rPasso?.Erro("resumo"))"
+                    Exemplo="@(_dispensar ? "Mudou de cidade; já voltou por outro profissional" : "Não atendeu; vai ligar para marcar")" data-foco />
+        @if (_dispensar) {<p class="t-12 suave">O retorno sai da lista e fica na trilha, com o motivo. Não se apaga.</p>}
+        };
+
+    private RenderFragment NoLugar_passo_do_retorno_Pe => __builder =>
+    {
+<Botao Tipo="@(_dispensar ? "perigo" : "principal")" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-retorno">@(_dispensar ? "Dispensar" : "Registrar")</Botao>    };
+
+    /// <summary>A vista no lugar do detalhe (TabelaExtrato.NoLugar), com "Voltar ao detalhe"; nula, o detalhe de sempre. Sem o
+    /// detalhe aberto, o passo continua no seu pop-out (é o único na tela).</summary>
+    private RenderFragment? VistaNoLugarDoDetalhe()
+    {
+        if ((_daVez is not null) && !(_dispensar))
+            return __builder =>
+            {
+                <VistaNoLugar Id="passo-do-retorno" Titulo="@(_dispensar ? "Dispensar o retorno" : "Registrar contato")" Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {dv.ComQuem}" : null)" RotuloDoVoltar="Voltar ao detalhe" OnVoltar="() => _daVez = null">
+                    <ChildContent>@NoLugar_passo_do_retorno_Corpo</ChildContent>
+                    <Rodape>@NoLugar_passo_do_retorno_Pe</Rodape>
+                </VistaNoLugar>
+            };
+        return null;
+    }
 }
