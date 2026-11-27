@@ -13,38 +13,19 @@ using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro;
 
 namespace CDML.Testes.Telas;
 
-/// <summary>
-/// Contas a receber e Contas a pagar no esqueleto da v6 (prévia, hoje 12/11/2026): título com o "?", faixa de
-/// indicadores, filtros com contagem, lista em tabela, o painel de detalhe AO LADO da lista (aside, à direita) e
-/// UMA ação principal, no pé dele. E os três estados, com caras diferentes.
-/// </summary>
-public class ContasNoDesenhoV6Tests : ContextoDasTelas
+/// <summary>A tabela no padrão extrato (v6): o detalhe no lugar (a linha do detalhe, o clique que fecha, o Enter na linha) e o painel ao lado.</summary>
+public class TabelaComDetalheNaLinhaTests : ContextoDasTelas
 {
-    private FakeNavigationManager Nav => Services.GetRequiredService<FakeNavigationManager>();
+    private sealed record Item(int Id, string Nome);
+    private static readonly IReadOnlyList<Item> Itens = [new(1, "Primeiro"), new(2, "Segundo"), new(3, "Terceiro")];
 
-    private static void Pronta(IRenderedFragment t) => Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && (t.FindAll("tr[data-linha]").Count > 0 || t.FindAll(".vazio, .falha").Count > 0));
-    /// <summary>As linhas da lista do filtro (todas as páginas: o "de N" do pé).</summary>
-    private static int Linhas(IRenderedFragment t) => TotalDaLista(t);
-    private static AngleSharp.Dom.IElement Linha(IRenderedFragment t, string texto) => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(texto, StringComparison.Ordinal));
-    private static void ClicarNaLinha(IRenderedFragment t, string texto) => NaFila(t, () => Linha(t, texto).Click());
-
-    private IRenderedComponent<ContasAReceber> Receber(string consulta = "")
-    {
-        Services.GetRequiredService<NavigationManager>().NavigateTo($"receber{consulta}");
-        var t = RenderComponent<ContasAReceber>();
-        Pronta(t);
-        return t;
-    }
-
-    private IRenderedComponent<ContasAPagar> Pagar(string consulta = "")
-    {
-        Services.GetRequiredService<NavigationManager>().NavigateTo($"pagar{consulta}");
-        var t = RenderComponent<ContasAPagar>();
-        Pronta(t);
-        return t;
-    }
-
-    // ───────────────────────────── Contas a receber ─────────────────────────────
+    private IRenderedComponent<TabelaExtrato<Item>> Tabela(List<string> abertos, bool flutua = false) => RenderComponent<TabelaExtrato<Item>>(p => p
+        .Add(x => x.Itens, Itens).Add(x => x.Chave, i => i.Id).Add(x => x.Legenda, "Itens de teste")
+        .Add(x => x.Cabecalho, "<th>Nome</th><th>Ação</th>")
+        .Add(x => x.Linha, i => $"<td>{i.Nome}</td><td></td>")
+        .Add(x => x.Detalhe, i => $"<p data-miolo>Detalhe de {i.Nome}</p>")
+        .Add(x => x.DetalheNaLinha, true).Add(x => x.Colunas, 2).Add(x => x.Flutua, flutua).Add(x => x.RotuloDoDetalhe, "Detalhe do item")
+        .Add(x => x.OnAbrir, i => abertos.Add(i.Nome)));
 
     [Fact]
     public void O_detalhe_nasce_logo_abaixo_da_linha_escolhida_atravessa_as_colunas_e_fecha_no_segundo_clique()
