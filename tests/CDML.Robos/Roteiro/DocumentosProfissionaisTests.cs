@@ -27,13 +27,13 @@ public sealed partial class DocumentosProfissionaisTests(AmbienteDosRobos ambien
         await p.Locator($"{Fluxo} [data-fluxo-pilulas=nd-tipo] [data-valor=laudo]").ClickAsync();
         await ProximoAsync(s);
 
-        s.Passo("Texto: os campos da ficha entram no texto e a folha ao vivo mostra o valor");
-        await Expect(p.Locator($"{Fluxo} [data-inserir-campo] [data-marcador=nome]")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        s.Passo("Texto: o médico escreve o laudo; os dados da ficha vêm no cabeçalho da folha (sem marcadores, dono 27/11)");
         if (await p.Locator($"{Fluxo} #nd-especialidade").CountAsync() > 0) await PreencherAsync(p.Locator($"{Fluxo} #nd-especialidade"), "Clínica médica");
-        await PreencherAsync(p.Locator($"{Fluxo} #nd-texto"), "Laudo fictício do robô: paciente {nome}, {idade}, avaliado nesta data. Exame clínico sem alterações.");
-        var folha = p.Locator("[data-folha-ao-lado] [data-texto]").First;
-        await Expect(folha).ToContainTextAsync(paciente, new() { Timeout = 10_000 });
-        (await folha.InnerTextAsync()).Should().NotContain("{nome}", "o marcador vira o nome da ficha na folha");
+        await PreencherAsync(p.Locator($"{Fluxo} #nd-texto"), "Laudo fictício do robô: exame clínico sem alterações. Retorno em 30 dias.");
+        var cabecalho = p.Locator("[data-folha-ao-lado] [data-cabecalho-do-paciente]").First;
+        await Expect(cabecalho).ToContainTextAsync(paciente, new() { Timeout = 10_000 });
+        await Expect(p.Locator("[data-folha-ao-lado]").First).ToContainTextAsync("exame clínico sem alterações");
+        await SemChavesNemFaltaAsync(p.Locator(Fluxo));
 
         await AteAPreviaAsync(s);
         await Expect(p.Locator("[data-folha-viva]").First).ToContainTextAsync(paciente);
@@ -114,7 +114,7 @@ public sealed partial class DocumentosProfissionaisTests(AmbienteDosRobos ambien
         var p = s.Pagina;
         await DocumentosAsync(s, "profissional");
 
-        // Procura, entre os pacientes do dia, um com algo faltando na ficha (a semente tem). O aviso fica no passo Paciente.
+        // Procura, entre os pacientes do dia, um com algo faltando na ficha (a semente tem: Bento sem endereço). O aviso começa no passo Paciente.
         await NovoAsync(s);
         for (var tentativa = 0; tentativa < 6; tentativa++)
         {
@@ -124,20 +124,29 @@ public sealed partial class DocumentosProfissionaisTests(AmbienteDosRobos ambien
             await s.EsperarAsync();
         }
 
-        var completar = p.Locator($"{Fluxo} [data-completar-ficha]").First;
-        await Expect(completar).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Expect(p.Locator($"{Fluxo} [data-completar-ficha]").First).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await ProximoAsync(s);
 
-        s.Passo("Tipo: laudo, com os campos que faltam no texto: a folha diz \"falta … na ficha\" destacado");
+        s.Passo("Tipo: laudo; no passo Texto, o que falta aparece FORA da folha, destacado, com o atalho");
         await p.Locator($"{Fluxo} [data-fluxo-pilulas=nd-tipo] [data-valor=laudo]").ClickAsync();
         await ProximoAsync(s);
         if (await p.Locator($"{Fluxo} #nd-especialidade").CountAsync() > 0) await PreencherAsync(p.Locator($"{Fluxo} #nd-especialidade"), "Clínica médica");
-        await PreencherAsync(p.Locator($"{Fluxo} #nd-texto"), "Paciente {nome}, CPF {cpf}, endereço {endereço}, nascimento {nascimento}.");
-        var falta = p.Locator("[data-folha-ao-lado] [data-campo-faltando]").First;
-        await Expect(falta).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        (await falta.InnerTextAsync()).Should().StartWith("falta").And.EndWith("na ficha");
+        await PreencherAsync(p.Locator($"{Fluxo} #nd-texto"), "Laudo fictício do robô: avaliação clínica sem alterações.");
+        var aviso = p.Locator($"{Fluxo} [data-previa-falta]").First;
+        await Expect(aviso).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        var falta = (await aviso.GetAttributeAsync("data-falta-na-ficha") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        falta.Should().NotBeEmpty("o aviso diz quais dados faltam");
+        await Expect(aviso).ToContainTextAsync("na ficha");
 
-        s.Passo("na prévia, o aviso com o atalho para completar a ficha SEM sair do fluxo (abre a ficha em outra aba)");
+        s.Passo("o cabeçalho da folha não mostra o dado que falta, nem \"falta\" nem chaves");
+        foreach (var chave in falta)
+        {
+            await Expect(p.Locator($"[data-folha-ao-lado] [data-cabecalho-do-paciente] [data-dado={chave}]")).ToHaveCountAsync(0);
+        }
+
+        await SemChavesNemFaltaAsync(p.Locator("[data-folha-ao-lado]").First);
+
+        s.Passo("na prévia, o mesmo aviso com o atalho para completar a ficha SEM sair do fluxo (abre a ficha em outra aba)");
         await AteAPreviaAsync(s);
         await Expect(p.Locator($"{Fluxo} [data-previa-falta]")).ToBeVisibleAsync();
         var link = p.Locator($"{Fluxo} [data-previa-falta] [data-acao=completar-ficha]").First;
@@ -153,7 +162,8 @@ public sealed partial class DocumentosProfissionaisTests(AmbienteDosRobos ambien
         await p.Locator($"{Fluxo} [data-previa-falta] [data-acao=ler-ficha-de-novo]").First.ClickAsync();
         await s.EsperarAsync();
         await Expect(p.Locator(Fluxo)).ToBeVisibleAsync();
-        await s.ConferirAsync("campo faltando destacado, ficha completada sem sair");
+        await SemChavesNemFaltaAsync(p.Locator(Fluxo));
+        await s.ConferirAsync("o que falta fica fora da folha, completa sem sair");
     });
 
     // ───────────────────────────── apoio ─────────────────────────────
@@ -231,7 +241,14 @@ public sealed partial class DocumentosProfissionaisTests(AmbienteDosRobos ambien
         // O laudo abre em /consultorio/documento/{id}; o atestado, em /consultorio/imprimir/documento/{id}.
         await Expect(p).ToHaveURLAsync(new Regex("consultorio/(imprimir/)?documento/"), new() { Timeout = 20_000 });
         await s.EsperarAsync();
-        (await p.Locator("main").InnerTextAsync()).Should().NotMatchRegex(@"\{[a-zà-ú ]+\}", "o servidor preenche os marcadores na emissão: nada de {nome} cru no papel");
+        await SemChavesNemFaltaAsync(p.Locator("article.declaracao, main").First);
+    }
+
+    /// <summary>Dono, 27/11/2026: sem chaves no documento. Nem "{" nem "[falta" no fluxo, na folha ao lado ou na folha emitida.</summary>
+    private static async Task SemChavesNemFaltaAsync(ILocator onde)
+    {
+        var texto = await onde.InnerTextAsync();
+        texto.Should().NotContain("{", "o documento não tem chaves (dono, 27/11/2026)").And.NotContain("[falta", "o que falta fica fora da folha");
     }
 
     private static async Task PreencherAsync(ILocator campo, string texto, bool tab = true)
