@@ -5340,6 +5340,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<int>("Tipo")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("TipoDeAtendimentoId")
+                        .HasColumnType("uuid");
+
                     b.Property<int?>("TipoDoAtendimento")
                         .HasColumnType("integer");
 
