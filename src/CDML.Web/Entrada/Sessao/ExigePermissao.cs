@@ -16,6 +16,20 @@ public sealed class ExigePermissaoAttribute(string permissao) : AuthorizeAttribu
     /// <summary>Separa as permissões quando basta ter uma delas.</summary>
     public const char Ou = '|';
 
+    /// <summary>
+    /// Junta as permissões que precisam estar TODAS ("Recepcao.Ver&amp;Consultorio.Anexar": a Recepção que anexa, rodada v84). O "|"
+    /// separa as alternativas; dentro de cada uma, o "&amp;" exige todas.
+    /// </summary>
+    public const char E = '&';
+
+    /// <summary>A pessoa atende a exigência: alguma alternativa (|) com todas as suas permissões (&amp;).</summary>
+    public static bool Atende(string exigencia, Func<string, bool> tem)
+    {
+        ArgumentNullException.ThrowIfNull(exigencia);
+        ArgumentNullException.ThrowIfNull(tem);
+        return exigencia.Split(Ou).Any(alternativa => alternativa.Split(E).All(tem));
+    }
+
     public string Permissao { get; } = permissao;
 }
 
@@ -61,7 +75,7 @@ public sealed class ConferenciaDePermissao(CacheDeAcessos cache, ILimiteDePermis
     {
         if (Guid.TryParse(context.User.FindFirstValue(NomesDaSessao.AfirmacaoId), out var id) &&
             await cache.ObterAsync(id) is { Ativo: true } foto &&
-            requirement.Permissao.Split(ExigePermissaoAttribute.Ou).Any(p => foto.Permissoes.Contains(p) && (limite is null || limite.Permite(id, p))))
+            ExigePermissaoAttribute.Atende(requirement.Permissao, p => foto.Permissoes.Contains(p) && (limite is null || limite.Permite(id, p))))
         {
             context.Succeed(requirement);
         }

@@ -1,0 +1,7 @@
+@page "/recepcao/exames-de-imagem"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver + "&" + PermissoesDoConsultorio.Anexar)]
+@using CDML.Aplicacao.Consultorio
+@* Exames de imagem na Recepção (rodada v84, Chefe, 27/11/2026: "também na Recepção, para quem tem a permissão de anexar"). A mesma
+   tela do Consultório (/exames/importar), com endereço próprio: só quem é da Recepção E anexa a vê no setor Recepção; o Profissional,
+   que anexa mas não é da Recepção, continua sem o setor. *@
+<ExamesDeImagem />

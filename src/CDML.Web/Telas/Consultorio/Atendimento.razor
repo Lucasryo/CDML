@@ -382,6 +382,8 @@ else
 
             <section class="cartao pilha g-16" aria-labelledby="at-anexos" data-anexos>
                 <h2 id="at-anexos" class="cartao__titulo">Arquivos deste atendimento</h2>
+                @* Rodada v84: o exame de imagem (zip DICOM) importado daqui fica ligado a este atendimento. *@
+                <CDML.Web.Telas.Consultorio.Dicom.ExamesDicomDaFicha PacienteId="a.PacienteId" Paciente="@a.Paciente" AtendimentoId="a.Id" Id="at" />
                 @if (a.Anexos.Count > 0)
                 {
                     <ul class="lista-simples">

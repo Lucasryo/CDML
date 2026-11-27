@@ -57,6 +57,7 @@ public static class CatalogoDeRecursos
     public const string Procedimentos = "procedimentos";
     public const string Documentos = "documentos";
     public const string ConferirDocumento = "conferir-documento";
+    public const string ExamesDeImagem = "exames-de-imagem";
     public const string CaixaDoDia = "caixa-do-dia";
     public const string Pacotes = "pacotes";
     public const string ReguaDeCobranca = "regua-de-cobranca";
@@ -137,6 +138,7 @@ public static class CatalogoDeRecursos
         new(Procedimentos, "Procedimentos", "Os procedimentos feitos na sala.", "Consultório", "Consultório › Procedimentos"),
         new(Documentos, "Documentos do consultório", "Emitir e reimprimir receita, atestado, pedido e laudo.", "Consultório", "Consultório › Documentos"),
         new(ConferirDocumento, "Conferir documento", "Conferir a validade de um documento pelo código.", "Consultório", "Consultório › Conferir documento"),
+        new(ExamesDeImagem, "Exames de imagem", "Importar o zip DICOM do exame e imprimir as imagens em folhas A4 (PDF na ficha e no portal).", "Consultório", "Consultório › Exames de imagem"),
         new(CaixaDoDia, "Caixa do dia (particular)", "O caixa do dia do particular, por forma.", "Recepção", "Recepção › Caixa (caixa do dia)"),
         new(Pacotes, "Pacotes", "Venda e uso de pacotes do particular.", "Recepção", "Recepção › Pacotes"),
         new(ReguaDeCobranca, "Régua de cobrança", "A régua de cobrança do particular em atraso.", "Recepção", "Recepção › Régua de cobrança"),

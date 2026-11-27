@@ -1,0 +1,83 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Aplicacao.Consultorio.Dicom
+@inject IServicoDeExamesDicom Dicom
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<ExamesDicomDaFicha> Log
+@* Os exames de imagem (DICOM) na ficha do paciente, aba Arquivos (rodada v84): "Importar exame (zip DICOM)" para quem anexa, e os
+   exames guardados, cada um com a folha para imprimir, o PDF e se está no portal. Três estados. *@
+
+<section class="pilha g-16 dicom-da-ficha" aria-labelledby="@($"{Id}-dicom")" data-exames-dicom>
+    <div class="linha linha--quebra g-8">
+        <h2 id="@($"{Id}-dicom")" class="cartao__titulo cresce">Exames de imagem</h2>
+        @if (Usuario.Pode(PermissoesDoConsultorio.Anexar))
+        {
+            <Botao Tipo="secundario" Compacto="true" Icone="enviar" OnClick="() => _importar = true" data-acao="importar-dicom">Importar exame (zip DICOM)</Botao>
+        }
+    </div>
+    @if (_falhou)
+    {
+        <Aviso Tipo="erro" data-dicom-falha><ChildContent>Os exames de imagem não foram lidos.</ChildContent>
+            <Acao><Botao Tipo="texto" Compacto="true" OnClick="CarregarAsync">Tentar de novo</Botao></Acao></Aviso>
+    }
+    else if (_exames is null)
+    {
+        <div data-estado="carregando"><p class="so-leitor" role="status">Carregando os exames…</p><Esqueleto Tamanho="longo" /></div>
+    }
+    else if (_exames.Count == 0)
+    {
+        <p class="t-12 suave" data-sem-exames-dicom>Nenhum exame de imagem. O zip que sai da máquina vira folhas A4 para imprimir e entregar.</p>
+    }
+    else
+    {
+        <ul class="ficha-lista" aria-label="Exames de imagem">
+            @foreach (var x in _exames)
+            {
+                <li class="ficha-lista__item" data-exame-dicom="@x.Id" @key="x.Id">
+                    <div class="ficha-lista__linha dicom-exame">
+                        <Celula Sub="@($"{x.Modalidade}{(x.DataDoExame is { } d ? $" · {Formato.Data(d)}" : null)} · {x.Imagens} imagens, {x.ImagensPorFolha} por folha · {x.GuardadoPor}")">@x.Descricao</Celula>
+                        <span class="cresce"></span>
+                        @if (x.NoPortal) {<Selo Texto="No portal" Tipo="sucesso" />}
+                        <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/dicom/exame/{x.Id}/folha")" data-acao="abrir-folha-dicom">Folha A4</Botao>
+                        <Botao Tipo="texto" Compacto="true" Icone="baixar" Href="@($"consultorio/dicom/exame/{x.Id}.pdf")" data-acao="baixar-pdf-dicom">PDF</Botao>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
+<ImportarExameDicom Aberto="_importar" PacienteId="PacienteId" Paciente="@Paciente" AtendimentoId="AtendimentoId" OnFechar="FecharAsync" />
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+    [Parameter] public string Paciente { get; set; } = string.Empty;
+    [Parameter] public Guid? AtendimentoId { get; set; }
+    [Parameter] public string Id { get; set; } = "fd";
+
+    private IReadOnlyList<ExameDicomNaLista>? _exames;
+    private bool _falhou, _importar;
+    private Guid _lido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == PacienteId) return;
+        _lido = PacienteId;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        (_falhou, _exames) = (false, null);
+        try { _exames = await Dicom.ExamesAsync(PacienteId); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "DICOM: exames do paciente {Id} não lidos", PacienteId);
+            _falhou = true;
+        }
+    }
+
+    private async Task FecharAsync()
+    {
+        _importar = false;
+        await CarregarAsync();
+    }
+}

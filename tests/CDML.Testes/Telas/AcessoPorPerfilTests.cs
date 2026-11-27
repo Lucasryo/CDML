@@ -41,8 +41,13 @@ public class AcessoPorPerfilTests : ContextoDasTelas
 
     /// <summary>A Recepção com o Particular dentro (dono, 25/11/2026): o Caixa único e os Pacotes; a Régua de cobrança só para quem cobra.</summary>
     private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, Entradas e saídas, Pedidos do portal, Orçamentos, Pacotes, Recados e pendências, Pacientes para voltar, Conversas, Rodada do dia, Salas e painel, Mesa do dia";
-    private const string RecepcaoComCobranca = Recepcao + ", Régua de cobrança";
-    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Procedimentos, Documentos, Conferir documento";
+    /// <summary>
+    /// Rodada v84: "Exames de imagem" na Recepção só para quem é da Recepção E anexa (Master e Gerente; o perfil Recepção nasce sem
+    /// anexar, e o Profissional, que anexa, não é da Recepção).
+    /// </summary>
+    private static readonly string RecepcaoQueAnexa = Recepcao.Replace("Recados e pendências, ", "Recados e pendências, Exames de imagem, ", StringComparison.Ordinal);
+    private static readonly string RecepcaoComCobranca = RecepcaoQueAnexa + ", Régua de cobrança";
+    private const string Consultorio = " | Consultório: Meu dia, Minha agenda, Procedimentos, Documentos, Exames de imagem, Conferir documento";
 
     /// <summary>A recepção confere o papel que chega (atestado, receita) pelo código, sem ver o prontuário.</summary>
     private const string ConferirNaRecepcao = " | Consultório: Conferir documento";
@@ -312,7 +317,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
             // A entrada da equipe e o portal do paciente: o portal confere a SESSÃO DO PACIENTE em cada página (PaginaDoPortal).
             var daEntrada = rota.StartsWith("/entrar", StringComparison.Ordinal) || rota == "/portal" || rota.StartsWith("/portal/", StringComparison.Ordinal);
             (exige || livres.Contains(rota) || (daEntrada && anonima)).Should().BeTrue($"{tipo.Name} ({rota}) precisa de [ExigePermissao] ou de entrar na lista das livres");
-            foreach (var p in tipo.GetCustomAttributes<ExigePermissaoAttribute>().SelectMany(a => a.Permissao.Split(ExigePermissaoAttribute.Ou)))
+            foreach (var p in tipo.GetCustomAttributes<ExigePermissaoAttribute>().SelectMany(a => a.Permissao.Split(ExigePermissaoAttribute.Ou, ExigePermissaoAttribute.E)))
                 Catalogo.Existe(p).Should().BeTrue($"{tipo.Name} exige {p}, que precisa estar declarada");
         }
 

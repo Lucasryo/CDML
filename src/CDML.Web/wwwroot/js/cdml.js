@@ -565,3 +565,42 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
+
+/* Exame DICOM (rodada v84): o zip da máquina vai por HTTP (POST /consultorio/dicom/importar, corpo = o zip), não pelo circuito do Blazor, que não
+   carrega 500 MB. O progresso do envio volta à tela por DotNet (Enviando %, Enviado id, EnvioFalhou frase); o processamento depois
+   é consultado pela tela. Sem o arquivo, diz o que fazer. */
+(function () {
+  'use strict';
+  window.cdml = window.cdml || {};
+  var envios = {};
+  window.cdml.dicom = {
+    enviar: function (inputId, url, dotnet) {
+      var input = document.getElementById(inputId);
+      var f = input && input.files && input.files[0];
+      if (!f) { dotnet.invokeMethodAsync('EnvioFalhou', 'Escolha o arquivo .zip do exame.'); return null; }
+      // O corpo é o próprio zip (application/zip), lido em fluxo pelo servidor; o nome vai no endereço.
+      var x = new XMLHttpRequest();
+      envios[inputId] = x;
+      x.open('POST', url + (url.indexOf('?') >= 0 ? '&' : '?') + 'nome=' + encodeURIComponent(f.name));
+      x.setRequestHeader('Content-Type', 'application/zip');
+      var ultimo = -1;
+      x.upload.onprogress = function (e) {
+        if (!e.lengthComputable) return;
+        var p = Math.floor(e.loaded * 100 / e.total);
+        if (p === 100 || p - ultimo >= 2) { ultimo = p; dotnet.invokeMethodAsync('Enviando', p); }
+      };
+      x.onload = function () {
+        delete envios[inputId];
+        var r = {};
+        try { r = JSON.parse(x.responseText || '{}'); } catch (e) { r = {}; }
+        if ((x.status === 202 || x.status === 200) && r.importacaoId) dotnet.invokeMethodAsync('Enviado', r.importacaoId);
+        else dotnet.invokeMethodAsync('EnvioFalhou', r.mensagem || 'O envio foi recusado pelo servidor. Confira se é o .zip do exame e tente de novo.');
+      };
+      x.onerror = function () { delete envios[inputId]; dotnet.invokeMethodAsync('EnvioFalhou', 'A conexão caiu durante o envio. Tente de novo.'); };
+      x.onabort = function () { delete envios[inputId]; };
+      x.send(f);
+      return { nome: f.name, bytes: f.size };
+    },
+    cancelar: function (inputId) { var x = envios[inputId]; if (x) x.abort(); }
+  };
+})();

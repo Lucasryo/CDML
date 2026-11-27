@@ -25,7 +25,7 @@ public static class PermissaoDasTelas
         var partes = Partes(endereco.Split('?', '#')[0]);
         var rota = Rotas.FirstOrDefault(r => Casa(r.Partes, partes));
         if (rota is null) return false;
-        return rota.Permissao is null || rota.Permissao.Split(ExigePermissaoAttribute.Ou).Any(usuario.Pode);
+        return rota.Permissao is null || ExigePermissaoAttribute.Atende(rota.Permissao, usuario.Pode);
     }
 
     private static string[] Partes(string caminho) => caminho.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
