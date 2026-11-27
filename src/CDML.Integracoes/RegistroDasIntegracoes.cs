@@ -54,6 +54,12 @@ public static class RegistroDasIntegracoes
             servicos.AddScoped<IVerificacaoDoEmail, VerificacaoDoEmail>();
         }
 
+        // Imagens DICOM em PDF (v84): fo-dicom (MS-PL) + codecs nativos (fo-dicom.Codecs, MS-PL/BSD); PNG e PDF próprios, sem
+        // serviço externo.
+        servicos.TryAddSingleton<CDML.Aplicacao.Consultorio.Dicom.IProcessadorDeExameDicom, CDML.Integracoes.Dicom.ProcessadorDeExameDicom>();
+        servicos.TryAddSingleton<CDML.Aplicacao.Consultorio.Dicom.IGeradorDePdfDoExameDicom, CDML.Integracoes.Dicom.PdfDoExameDicom>();
+        // A fila, o serviço e o segundo plano entram na composição da Web (DicomNaWeb.AddDicom), que tem o banco.
+
         return servicos;
     }
 
