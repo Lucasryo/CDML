@@ -8,25 +8,11 @@ namespace CDML.Dominio.Consultorio;
 public sealed record TextoPreenchido(string Texto, IReadOnlyList<string> Faltando);
 
 /// <summary>
-/// Um pedaço de um modelo de texto (Meus modelos): texto puro, ou um dado da ficha mostrado como etiqueta com nome humano
-/// ("Nome do paciente"). A pessoa nunca vê nem digita a chave; ela é só o jeito de guardar.
-/// </summary>
-public sealed record PedacoDoModelo(string? Texto, string? Campo, string? Rotulo)
-{
-    public bool EhCampo => Campo is not null;
-
-    public static PedacoDoModelo DeTexto(string texto) => new(texto, null, null);
-
-    public static PedacoDoModelo DoCampo(string campo) => new(null, MarcadoresDoDocumento.Canonico(campo), MarcadoresDoDocumento.RotuloDe(campo));
-}
-
-/// <summary>
-/// Os dados da ficha nos documentos profissionais. Regra do dono (27/11/2026, "simplifica"): NENHUMA chave aparece em tela
-/// nenhuma. Na emissão, o texto do modelo chega com os DADOS escritos; o que a ficha não tem some do texto e vai só para a lista
-/// <see cref="TextoPreenchido.Faltando"/> (a tela avisa ao lado: "Falta o CPF na ficha · Completar"), nunca "[falta X]". Nos
-/// modelos, cada dado é uma etiqueta com nome humano (<see cref="PedacoDoModelo"/>); por dentro, guarda-se a chave {nome},
-/// {cpf}... Modelo antigo ({paciente}, {Endereco}, {data de hoje}) é convertido na leitura (<see cref="EmPedacos"/>). CID sem a
-/// autorização do paciente nunca aparece. Chave desconhecida é texto do autor e fica como está.
+/// As chaves antigas dos modelos ({nome}, {cpf}, {paciente}...). Regra do dono (27/11/2026): NENHUMA chave em lugar nenhum. Os dados
+/// do paciente saem no cabeçalho da folha; o médico escreve texto puro. Modelo antigo: na emissão, cada chave é trocada pelo dado
+/// real do paciente escolhido (<see cref="Preencher"/>); fora de um paciente e ao gravar, a chave some (<see cref="SemChaves"/>).
+/// O que falta some do texto e vai só para a lista <see cref="TextoPreenchido.Faltando"/>, nunca "[falta X]". Chave desconhecida
+/// é texto do autor e fica como está.
 /// </summary>
 public static partial class MarcadoresDoDocumento
 {
@@ -111,69 +97,11 @@ public static partial class MarcadoresDoDocumento
         return new TextoPreenchido(saida, faltando);
     }
 
-    /// <summary>O modelo guardado em pedaços (texto e etiquetas), com as chaves antigas convertidas. Para o editor de Meus modelos.</summary>
-    public static IReadOnlyList<PedacoDoModelo> EmPedacos(string? texto)
-    {
-        var pedacos = new List<PedacoDoModelo>();
-        if (string.IsNullOrEmpty(texto))
-        {
-            return pedacos;
-        }
-
-        var resto = 0;
-        foreach (Match m in Marcador().Matches(texto))
-        {
-            var chave = Chave(m.Groups[1].Value);
-            if (!EhConhecido(chave))
-            {
-                continue;
-            }
-
-            if (m.Index > resto)
-            {
-                pedacos.Add(PedacoDoModelo.DeTexto(texto[resto..m.Index]));
-            }
-
-            pedacos.Add(PedacoDoModelo.DoCampo(chave));
-            resto = m.Index + m.Length;
-        }
-
-        if (resto < texto.Length)
-        {
-            pedacos.Add(PedacoDoModelo.DeTexto(texto[resto..]));
-        }
-
-        return pedacos;
-    }
-
-    /// <summary>Os pedaços de volta ao texto guardado (cada etiqueta vira a sua chave). Chave desconhecida é recusada.</summary>
-    public static string DePedacos(IEnumerable<PedacoDoModelo> pedacos)
-    {
-        ArgumentNullException.ThrowIfNull(pedacos);
-        var sb = new StringBuilder();
-        foreach (var p in pedacos)
-        {
-            if (p.Campo is { } campo)
-            {
-                var chave = Chave(campo);
-                if (!EhConhecido(chave))
-                {
-                    throw new ArgumentException($"Dado da ficha desconhecido: {campo}.", nameof(pedacos));
-                }
-
-                sb.Append('{').Append(Canonico(chave)).Append('}');
-            }
-            else
-            {
-                sb.Append(p.Texto);
-            }
-        }
-
-        return sb.ToString();
-    }
-
-    /// <summary>Um modelo antigo com as chaves na forma de hoje ({paciente} → {nome}, {Endereco} → {endereço}).</summary>
-    public static string Normalizar(string? texto) => DePedacos(EmPedacos(texto));
+    /// <summary>
+    /// O texto sem nenhuma chave conhecida (dono, 27/11/2026: "retire as chaves"): para o modelo lido fora de um paciente e para
+    /// gravar o modelo (a chave não volta a ser gravada). Chave desconhecida é texto do autor e fica.
+    /// </summary>
+    public static string SemChaves(string? texto) => Preencher(texto, new Dictionary<string, string?>(StringComparer.Ordinal)).Texto;
 
     /// <summary>A chave na grafia oficial (a da lista <see cref="Todos"/>).</summary>
     public static string Canonico(string marcador)
