@@ -35,7 +35,7 @@
         <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => IrParaDiaAsync(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
         @* D045 (dossiê, 20/11): só o dia. A hora parada ("agora são · 22:06" que não andava) mentia, e o texto do leitor de tela
            aparecia solto em 1920; o relógio do aparelho já diz a hora, e a espera de cada paciente vem em minutos na lista. *@
-        <h2 class="pagina__nav-dia" data-dia>@RotulosDaRecepcao.DiaDaSemana(_dia)</h2>
+        <h2 class="pagina__nav-dia" data-dia="@_dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">@RotulosDaRecepcao.DiaDaSemana(_dia)</h2>
         <Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => IrParaDiaAsync(_dia.AddDays(1))" RotuloAcessivel="Próximo dia" data-acao="dia-seguinte" />
         @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
     </Navegacao>
@@ -51,6 +51,9 @@
 }
 else
 {
+@* Qualidade, 27/11/2026: o dia da fila que está na tela (a fila anterior fica à vista enquanto o outro dia é lido): o robô que anda de
+   dia em dia espera este marcador chegar ao dia do cabeçalho. *@
+@if (_leitura.Dado is { } filaLida) {<span hidden data-fila-lida="@filaLida.Data.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)"></span>}
 @switch (_leitura.Estado)
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:

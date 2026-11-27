@@ -9,7 +9,8 @@ namespace CDML.Robos.Roteiro;
 /// <summary>
 /// Pacotes de sessões no fluxo real da clínica (dono, 25/11/2026; Shared/CDML/pacotes/fluxo.md), pelo menu, como a recepção faz.
 /// A prévia usa o motor de verdade para os pacotes (a venda na tela é a que a chegada e o sino veem) e semeia, pelo motor, dois
-/// pacientes com Consulta particular hoje com a Dra. Teresa: um sem pacote (vende no check-in) e um com 8 de 10 (o aviso).
+/// pacientes com Consulta particular hoje com a Dra. Teresa: um sem pacote (vende no check-in) e um com 8 de 10 (o aviso). Num dia
+/// em que a clínica não atende, a semente marca no próximo dia útil com vaga e o robô anda até ele; a chegada só se registra no dia.
 /// </summary>
 public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -24,9 +25,24 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await MasterAsync(s);
 
         await Menu.IrAsync(s, "Recepção", "Recepção do dia");
-        s.Passo($"abrir {nome} (Consulta particular hoje, sem pacote)");
-        await p.Locator("main tbody tr").Filter(new() { HasText = nome }).First.Locator("[data-paciente]").ClickAsync();   // no nome: a linha tem os botões Receber, Chegou e Faltou
+        var naFila = p.Locator("main tbody tr").Filter(new() { HasText = nome });
+        Assert.True(await Ajuda.NaRecepcaoAteAcharAsync(p, naFila), $"{nome} não está na fila de hoje nem dos próximos dias");
         var detalhe = p.Locator("[data-detalhe-grande]");
+        if (!await Ajuda.RecepcaoEstaEmHojeAsync(p))
+        {
+            // Lição 1 do CI (domingo 10h): a clínica não atende hoje e a semente marcou a consulta no próximo dia útil com vaga. A venda
+            // no check-in é do dia da consulta: em outro dia, a chegada e a venda não aparecem (a regra "a chegada se registra no dia").
+            s.Passo($"hoje a clínica não atende: {nome} está no próximo dia útil; a chegada e a venda no check-in só no dia");
+            await naFila.First.Locator("[data-paciente]").ClickAsync();
+            await Expect(detalhe).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(detalhe.Locator("[data-acao=chegada]")).ToHaveCountAsync(0);
+            await Expect(detalhe.Locator("[data-vender-na-chegada]")).ToHaveCountAsync(0);
+            await s.ConferirAsync("paciente do pacote num dia que não é hoje");
+            return;
+        }
+
+        s.Passo($"abrir {nome} (Consulta particular hoje, sem pacote)");
+        await naFila.First.Locator("[data-paciente]").ClickAsync();   // no nome: a linha tem os botões Receber, Chegou e Faltou
         await Expect(detalhe.Locator("[data-vender-na-chegada]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
         s.Passo("Vender pacote no check-in: Fisioterapia, recebe agora no PIX conferido");
@@ -109,6 +125,9 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await Menu.IrAsync(s, "Recepção", "Recepção do dia");
         s.Passo($"{nome} (8 de 10 usadas): a linha diz o pacote e quantas restam");
         var linha = p.Locator("main tbody tr").Filter(new() { HasText = nome }).First;
+        // Hoje, ou o próximo dia útil com vaga quando a clínica não atende hoje (lição 1 do CI: domingo 10h).
+        Assert.True(await Ajuda.NaRecepcaoAteAcharAsync(p, linha), $"{nome} não está na fila de hoje nem dos próximos dias");
+        var consultaEhHoje = await Ajuda.RecepcaoEstaEmHojeAsync(p);
         await Expect(linha).ToContainTextAsync(SessaoDe10, new() { Timeout = 15_000 });
         await Expect(linha).ToContainTextAsync(Restam);
 
@@ -125,7 +144,7 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await FecharAsync(p);
         await Menu.IrAsync(s, "Recepção", "Agenda");
         var cartao = p.Locator("main [data-agendamento]").Filter(new() { HasText = nome }).First;
-        await Expect(cartao).ToBeAttachedAsync(new() { Timeout = 15_000 });
+        Assert.True(await Ajuda.NaAgendaAteAcharAsync(p, cartao, dias: 14), $"o cartão de {nome} não apareceu na agenda");
         var textoDoCartao = await cartao.EvaluateAsync<string>("e => (e.getAttribute('aria-label') || '') + ' ' + e.textContent");
         if (!Restam.IsMatch(textoDoCartao) && !textoDoCartao.Contains("Pacote", StringComparison.Ordinal))
         {
@@ -134,16 +153,23 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
             await p.Keyboard.PressAsync("Escape");
         }
 
-        s.Passo("a chegada: coberta pelo pacote, sem cobrança");
-        await FecharAsync(p);
-        await Menu.IrAsync(s, "Recepção", "Recepção do dia");
-        await p.Locator("main tbody tr").Filter(new() { HasText = nome }).First.Locator("[data-paciente]").ClickAsync();   // no nome: a linha tem os botões Receber, Chegou e Faltou
-        var detalhe = p.Locator("[data-detalhe-grande]");
-        await Expect(detalhe.Locator("[data-acao=chegada]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await Expect(detalhe.Locator("[data-receber-na-chegada]")).ToHaveCountAsync(0);
-        await detalhe.Locator("[data-acao=chegada]").ClickAsync();
-        await s.EsperarAsync();
-        await s.ConferirAsync("depois da chegada do pacote acabando");
+        if (consultaEhHoje)
+        {
+            s.Passo("a chegada: coberta pelo pacote, sem cobrança");
+            await FecharAsync(p);
+            await Menu.IrAsync(s, "Recepção", "Recepção do dia");
+            await p.Locator("main tbody tr").Filter(new() { HasText = nome }).First.Locator("[data-paciente]").ClickAsync();   // no nome: a linha tem os botões Receber, Chegou e Faltou
+            var detalhe = p.Locator("[data-detalhe-grande]");
+            await Expect(detalhe.Locator("[data-acao=chegada]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(detalhe.Locator("[data-receber-na-chegada]")).ToHaveCountAsync(0);
+            await detalhe.Locator("[data-acao=chegada]").ClickAsync();
+            await s.EsperarAsync();
+            await s.ConferirAsync("depois da chegada do pacote acabando");
+        }
+        else
+        {
+            s.Passo("hoje a clínica não atende: a chegada fica para o dia da consulta");
+        }
 
         s.Passo("a ficha › aba Pacotes: o saldo e o aviso de acabando");
         await FecharAsync(p);

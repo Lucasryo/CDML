@@ -197,13 +197,9 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
 
             await PeloMenuAsync(s, "Recepção > Agenda");
             var bloco = p.Locator("main [data-pedido-portal]");
-            for (var i = 0; i < 4 && await bloco.CountAsync() == 0; i++)
-            {
-                await p.Locator("main [data-acao=proximo]").First.ClickAsync();
-                await s.EsperarAsync();
-            }
-
-            if (await bloco.CountAsync() == 0) falhas.Add("O bloco \"Pedido do portal\" não apareceu na agenda");
+            // Anda dia a dia esperando a grade de cada dia (a anterior fica à vista enquanto o próximo é lido; contar nela pulava o
+            // dia do bloco no CI lento, v86 sexta 17h).
+            if (!await Ajuda.NaAgendaAteAcharAsync(p, bloco)) falhas.Add("O bloco \"Pedido do portal\" não apareceu na agenda");
             else
             {
                 // O bloco do pedido no meio da tela (a captura é do tamanho da tela; embaixo, ele saía cortado).
@@ -231,13 +227,7 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
                 await FecharTudoAsync(p);
                 await PeloMenuAsync(s, "Recepção > Agenda");
                 var bloco = p.Locator("main [data-pedido-portal]");
-                for (var i = 0; i < 4 && await bloco.CountAsync() == 0; i++)
-                {
-                    await p.Locator("main [data-acao=proximo]").First.ClickAsync();
-                    await s.EsperarAsync();
-                }
-
-                if (await bloco.CountAsync() > 0) await bloco.First.EvaluateAsync("b => b.scrollIntoView({ block: 'center' })");
+                if (await Ajuda.NaAgendaAteAcharAsync(p, bloco)) await bloco.First.EvaluateAsync("b => b.scrollIntoView({ block: 'center' })");
                 await ConferirAsync(p, largura, "recepcao-agenda-bloco");
                 await p.GotoAsync("/previa/ver-como?perfil=master");
             }, largura, altura, largura < 1024);

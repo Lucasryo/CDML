@@ -14,8 +14,8 @@ namespace CDML.Web.Previa;
 /// - o catálogo (Fisioterapia 10, Retornos 4, Acupuntura 8);
 /// - Beatriz Montenegro Vasconcelos com Fisioterapia em uso, 4 de 10 (a tela de Pacotes não abre vazia);
 /// - para o robô do fluxo: "Paciente Fictícia do Pacote" com 8 de 10 (o aviso "restam 2" já aparece) e "Paciente Fictício sem
-///   Pacote" (vende no check-in), cada um com uma Consulta particular hoje, a partir das 10h, com a Dra. Teresa Aguiar (ou, no dia em que ela não
-///   atende, o Dr. Caio ou a Fga. Marina).
+///   Pacote" (vende no check-in), cada um com uma Consulta particular hoje (ou, se a clínica não atende hoje, no próximo dia útil com
+///   vaga), a partir das 10h, com a Dra. Teresa Aguiar (ou, no dia em que ela não atende, o Dr. Caio ou a Fga. Marina).
 /// </summary>
 public sealed partial class RecepcaoDaPrevia
 {
@@ -71,23 +71,27 @@ public sealed partial class RecepcaoDaPrevia
             for (var i = 0; i < 3; i++) d.Por(pacote.Consumir(Guid.NewGuid(), hoje.AddDays(-7 * (3 - i)), i, hoje, autor, agora));
         }
 
-        // Os dois do robô: uma Consulta particular hoje, cada um num horário livre a partir das 10h. A Dra. Teresa atende só às
-        // segundas, quartas e sextas: nos outros dias úteis (CI v78, numa quinta) ela não tinha horário e os dois não eram marcados.
-        // Fica com o primeiro que atende hoje: a Dra. Teresa, o Dr. Caio ou a Fga. Marina. Nunca a Dra. Lívia, a do "ver como
+        // Os dois do robô: uma Consulta particular no dia do pacote, cada um num horário livre a partir das 10h. A Dra. Teresa atende
+        // só às segundas, quartas e sextas: nos outros dias úteis (CI v78, numa quinta) ela não tinha horário e os dois não eram marcados.
+        // Fica com o primeiro que atende no dia: a Dra. Teresa, o Dr. Caio ou a Fga. Marina. Nunca a Dra. Lívia, a do "ver como
         // Profissional", que o robô do Chamar próximo chama (o paciente dele sairia da aba "A chegar").
+        // O dia (lição 1 do CI, v86 no domingo 10h): hoje, se a clínica atende e há vaga; senão o próximo dia útil com vaga. Antes, num
+        // dia sem atendimento, os dois nem eram criados e os robôs dos pacotes não achavam o paciente.
         var consulta = d.Ler<TipoDeAtendimentoDaAgenda>().FirstOrDefault(t => t.Nome == "Consulta");
-        if (consulta is null || !calendario.EhDiaUtil(hoje)) return;
-        List<TimeOnly> LivresDe(ProfissionalDaClinica p) =>
+        if (consulta is null) return;
+        List<TimeOnly> LivresDe(ProfissionalDaClinica p, DateOnly dia) =>
             d.Ler<AgendaDoProfissional>().FirstOrDefault(a => a.Id == p.Id) is not { } ag ? []
-            : ag.Horarios(hoje)
+            : ag.Horarios(dia)
                 .Where(h => h.Inicio >= new TimeOnly(10, 0))
-                .Where(h => !d.Ler<Agendamento>().Any(a => a.ProfissionalId == p.Id && a.Data == hoje && a.Ocupa
+                .Where(h => !d.Ler<Agendamento>().Any(a => a.ProfissionalId == p.Id && a.Data == dia && a.Ocupa
                     && a.Inicio < h.Inicio.AddMinutes(consulta.DuracaoEmMinutos) && a.Fim > h.Inicio))
                 .Select(h => h.Inicio).ToList();
-        var (profissional, livres) = ProfissionaisDosPacotes
+        var candidatos = ProfissionaisDosPacotes
             .Select(nome => d.Ler<ProfissionalDaClinica>().FirstOrDefault(p => p.Nome == nome))
-            .Where(p => p is not null)
-            .Select(p => (Profissional: p!, Livres: LivresDe(p!)))
+            .Where(p => p is not null).Select(p => p!).ToList();
+        var (diaDoPacote, profissional, livres) = Enumerable.Range(0, 15).Select(hoje.AddDays)
+            .Where(calendario.EhDiaUtil)
+            .SelectMany(dia => candidatos.Select(p => (Dia: dia, Profissional: p, Livres: LivresDe(p, dia))))
             .FirstOrDefault(x => x.Livres.Count >= 2);
         if (profissional is null) return;
         var n = 0;
@@ -98,7 +102,7 @@ public sealed partial class RecepcaoDaPrevia
             c.DefinirContato(null, $"(00) 90000-00{90 + n}", null);
             d.Por(c);
             d.Por(Paciente.Criar(c, new FichaInformada(null, new DateOnly(1980 + n, 3, 12), SexoDoPaciente.NaoInformado, null, null, null, null, null, null), hoje, autor, agora));
-            d.Por(Agendamento.Marcar(c.Id, profissional.Id, hoje, livres[n], consulta.DuracaoEmMinutos, consulta.Natureza, null, false, null, null, autor, agora, consulta.Id));
+            d.Por(Agendamento.Marcar(c.Id, profissional.Id, diaDoPacote, livres[n], consulta.DuracaoEmMinutos, consulta.Natureza, null, false, null, null, autor, agora, consulta.Id));
             if (usadas >= 0) EmUso(c.Id, usadas);
             n++;
         }
