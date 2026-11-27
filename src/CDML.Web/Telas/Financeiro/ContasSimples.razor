@@ -313,7 +313,7 @@
     /// <summary>"Energia elétrica · 2/3 · NF 1234"</summary>
     private static string SubDa(ContaNaLista c) => string.Join(" · ", new[]
     {
-        c.Descricao, c.Categoria, c.Parcelas > 1 ? $"{c.Parcela}/{c.Parcelas}" : null, c.TemNota ? (c.Documento ?? "com nota") : null,
+        string.Equals(c.Descricao, c.Quem, StringComparison.CurrentCultureIgnoreCase) ? null : c.Descricao, c.Categoria, c.Parcelas > 1 ? $"{c.Parcela}/{c.Parcelas}" : null, c.TemNota ? (c.Documento ?? "com nota") : null,
     }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
     /// <summary>O prazo escrito (estado nunca só por cor): "vence hoje", "em 3 dias", "atrasada há 4 dias".</summary>

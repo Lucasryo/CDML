@@ -27,7 +27,7 @@
         {
             var p = _previa;
             <div class="linha linha--quebra g-8" data-contagens-da-previa>
-                <Selo Texto="@Formato.Quantos(p.Novas, "nota nova", "notas novas")" Tipo="sucesso" />
+                <Selo Texto="@(p.Novas == 0 ? "nenhuma nota nova" : Formato.Quantos(p.Novas, "nota nova", "notas novas"))" Tipo="@(p.Novas == 0 ? "contorno" : "sucesso")" />
                 @if (p.Ignoradas > 0) {<Selo Texto="@Formato.Quantos(p.Ignoradas, "fica de fora", "ficam de fora")" Tipo="contorno" />}
             </div>
             @foreach (var a in p.Avisos) {<Aviso Tipo="atencao" data-aviso-da-previa>@a</Aviso>}
@@ -61,7 +61,7 @@
         {
             <Botao Tipo="texto" OnClick="Recomecar" data-acao="outros-arquivos">Escolher outros arquivos</Botao>
             <Botao Tipo="principal" Icone="check" OnClick="ImportarAsync" Desabilitado="@(_previa.Novas == 0)" Dica="@(_previa.Novas == 0 ? "Nenhuma nota nova para importar." : null)"
-                   RotuloAoGravar="Importando…" data-acao="confirmar-importar">@(_previa.Novas == 1 ? "Importar 1 nota" : $"Importar {_previa.Novas} notas")</Botao>
+                   RotuloAoGravar="Importando…" data-acao="confirmar-importar">@(_previa.Novas switch { 0 => "Importar notas", 1 => "Importar 1 nota", var n => $"Importar {n} notas" })</Botao>
         }
     </Rodape>
 </Flutuante>
