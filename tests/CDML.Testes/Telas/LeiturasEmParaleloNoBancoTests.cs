@@ -168,6 +168,7 @@ public sealed class LeiturasEmParaleloNoBancoTests
         b.Services.AddFaturamento();
         b.Services.AddRecepcao();
         b.Services.AddConsultorio();
+        b.Services.AddDicom(); // imagens DICOM em PDF (v84), como no Program
         b.Services.AddAnalise();
         b.Services.AddCobranca();
         b.Services.AddCobrancaNaInfraestrutura(b.Configuration);
