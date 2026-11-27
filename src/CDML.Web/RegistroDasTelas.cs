@@ -158,9 +158,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<IContasAReceber, ContasAReceberDaPrevia>();
         servicos.AddScoped<IContasAPagar, ContasAPagarDaPrevia>();
         // Rodada v84: as contas simples e as notas usam o motor de verdade sobre os dados da prévia (semente em BalcaoDaPrevia).
-        servicos.AddScoped<IContasSimplesNaTela>(sp => new Ligacoes.ContasSimplesSobreOMotor(sp.GetRequiredService<CDML.Aplicacao.Financeiro.Contas.IServicoDasContasSimples>()));
-        servicos.AddScoped<INotasFiscaisNaTela>(sp => new Ligacoes.NotasFiscaisSobreOMotor(sp.GetRequiredService<CDML.Aplicacao.Financeiro.Notas.IServicoDeNotasFiscais>(),
-            sp.GetRequiredService<CDML.Aplicacao.Financeiro.IServicoDeAnexos>()));
+        servicos.AddScoped<IContasSimplesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ContasSimples(sp));
+        servicos.AddScoped<INotasFiscaisNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().NotasFiscais(sp));
         servicos.AddScoped<ISugestoesDoLancamento, SugestoesDaPrevia>();
         servicos.AddScoped<ICaixaDoDia, CaixaDaPrevia>();
         servicos.AddSingleton<IConciliacao, ConciliacaoDaPrevia>();

@@ -114,9 +114,10 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
         ArgumentNullException.ThrowIfNull(filtro);
         ExigirVer();
         var natureza = filtro.Natureza;
-        var q = from p in Dados.Ler<Parcela>()
-                join t in Dados.Ler<Titulo>() on p.TituloId equals t.Id
+        // As parcelas pelo próprio título (no banco e na prévia em memória, onde a parcela não é um conjunto à parte).
+        var q = from t in Dados.Ler<Titulo>()
                 where t.Natureza == natureza && t.CanceladoEm == null
+                from p in t.Parcelas
                 select new Linha(p.Id, t.Id, t.ContraparteId, t.CategoriaId, t.Descricao, t.Documento, p.Numero, t.Parcelas.Count, p.Vencimento, p.Valor, p.ValorBaixado, p.UltimaBaixaEm);
         if (filtro.CategoriaId is { } categoria) q = q.Where(l => l.CategoriaId == categoria);
         var todas = await Dados.ListarAsync(q, ct).ConfigureAwait(false);
@@ -263,8 +264,8 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
     public async Task<Resultado<Guid>> PagarAsync(Guid parcelaId, Guid chave, Guid? contaId = null, Guid? formaId = null, CancellationToken ct = default)
     {
         var p = await Dados.PrimeiroAsync(
-            from parcela in Dados.Ler<Parcela>()
-            join t in Dados.Ler<Titulo>() on parcela.TituloId equals t.Id
+            from t in Dados.Ler<Titulo>()
+            from parcela in t.Parcelas
             where parcela.Id == parcelaId
             select new { t.Natureza, t.ContraparteId, parcela.Valor, parcela.ValorBaixado }, ct).ConfigureAwait(false);
         if (p is null)
