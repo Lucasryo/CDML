@@ -295,7 +295,7 @@ public static class RotulosDosDocumentos
     public static string TituloNoHistorico(TipoDeDocumentoClinico tipo, string titulo, int itens) => tipo switch
     {
         TipoDeDocumentoClinico.ReceitaDeControleEspecial => $"Receita de controle especial ({itens} {(itens == 1 ? "item" : "itens")})",
-        TipoDeDocumentoClinico.Laudo => $"Laudo: {titulo}",
+        TipoDeDocumentoClinico.Laudo => titulo.StartsWith("Laudo", StringComparison.OrdinalIgnoreCase) ? titulo : $"Laudo: {titulo}",
         TipoDeDocumentoClinico.TermoDeConsentimento => titulo.StartsWith("Termo", StringComparison.OrdinalIgnoreCase) ? titulo : $"Termo: {titulo}",
         _ => titulo,
     };

@@ -175,7 +175,7 @@ public class DocumentosNoBancoTests
 
         var laudo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "Paciente em acompanhamento por lombalgia.", Cid: "M54.5", CidAutorizadoPeloPaciente: true));
         laudo.Sucesso.Should().BeTrue(laudo.Mensagem);
-        (laudo.Valor!.Titulo, laudo.Valor.Cid, laudo.Valor.Conselho, laudo.Valor.Paciente).Should().Be(("Relatório médico", "M54.5", "CRM 112233/SP", "Lívia Exemplo Prado"));
+        (laudo.Valor!.Titulo, laudo.Valor.Cid, laudo.Valor.Conselho, laudo.Valor.Paciente).Should().Be(("Laudo médico", "M54.5", "CRM 112233/SP", "Lívia Exemplo Prado"));
         laudo.Valor.Codigo.Should().MatchRegex("^LD-2026-[0-9A-F]{8}$");
 
         (await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Texto: "Avaliar.", Cid: "M54.5"))).Mensagem
@@ -212,7 +212,7 @@ public class DocumentosNoBancoTests
         Dra(c);
         var historico = (await LeituraDoNucleo(a).HistoricoAsync(c.Paciente))!;
         historico.Itens.Where(i => i.Tipo == TipoNoHistorico.Documento).Select(i => i.Titulo).Should()
-            .BeEquivalentTo("Laudo: Relatório médico", "Encaminhamento a Ortopedia", "Termo de consentimento: Infiltração", "Receita de controle especial (2 itens)");
+            .BeEquivalentTo("Laudo médico", "Encaminhamento a Ortopedia", "Termo de consentimento: Infiltração", "Receita de controle especial (2 itens)");
         historico.Itens.Where(i => i.Tipo == TipoNoHistorico.Documento).Should().OnlyContain(i => i.AtendimentoId == id, "a ficha mostra cada documento no seu atendimento");
         (await Leituras(a).ExtrasAsync(id))!.Documentos.Should().HaveCount(4);
 
