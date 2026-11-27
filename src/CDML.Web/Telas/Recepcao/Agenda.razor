@@ -77,6 +77,12 @@
     <p class="t-12 suave" role="status" data-whatsapp-falhou>WhatsApp: não consegui ler as confirmações dos horários. Abra o horário para ver.</p>
 }
 
+@* Qualidade, 27/11/2026: o dia que a grade na tela mostra (a grade anterior fica à vista enquanto o próximo dia é lido). O robô que
+   anda de dia em dia espera este marcador chegar ao dia do cabeçalho em vez de contar a grade velha (CI v86, sexta 17h). *@
+@if ((_visao == "semana" ? _gradeDaSemana.Dado : _visao == "dia" ? _gradeDoDia.Dado : null) is { } gradeLida)
+{
+    <span hidden data-grade-lida="@gradeLida.Inicio.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" data-grade-ate="@gradeLida.Fim.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)"></span>
+}
 @switch (_visao)
 {
     case "semana":
