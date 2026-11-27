@@ -4,10 +4,14 @@
 @inject INotasFiscaisNaTela Notas
 @inject Notificacoes Notificacoes
 @inject ILogger<ImportarNotas> Log
+@inject IJSRuntime JS
 @* Importar notas fiscais (dono, 27/11/2026: "importar e exportar notas fiscais … para ficar salvo"; CONTRATO.md §2): XML de NF-e e NFS-e,
    o PDF junto, um ou vários, ou um .zip. Primeiro a PRÉVIA (o que será criado, o que já existe, o que fica de fora e por quê), depois
    "Importar". Nada é gravado na prévia; os arquivos ficam nesta janela entre a prévia e o Importar. A leitura, a segurança (XXE,
-   zip, limites) e a regra (compra × emitida, chave única) são do serviço. *@
+   zip, limites) e a regra (compra × emitida, chave única) são do serviço.
+   Rodada v86 (dono: "muitas vezes a clínica só tem o PDF"): o PDF sozinho entra, nunca trava. A nota lida do PDF abre os campos
+   para conferir e mudar, cada um com o selo "lido do PDF" ou "preencher"; o Importar só pede o que falta para criar a conta
+   (quem, valor e vencimento, e se é a pagar ou a receber quando o PDF não disse); a nota pode ficar de fora. *@
 
 <Flutuante Aberto="Aberto" OnFechar="Fechar" Id="importar-notas" Tipo="modal modal--acao modal--detalhe" Titulo="Importar notas fiscais"
            Subtitulo="@(_previa is null ? "XML e PDF de NF-e ou NFS-e, ou um .zip." : $"{Formato.Quantos(_arquivos.Count, "arquivo", "arquivos")} lidos")">
@@ -30,23 +34,69 @@
                 <Selo Texto="@(p.Novas == 0 ? "nenhuma nota nova" : Formato.Quantos(p.Novas, "nota nova", "notas novas"))" Tipo="@(p.Novas == 0 ? "contorno" : "sucesso")" />
                 @if (p.Ignoradas > 0) {<Selo Texto="@Formato.Quantos(p.Ignoradas, "fica de fora", "ficam de fora")" Tipo="contorno" />}
             </div>
+            @if (p.Notas.Any(n => n.DoPdf)) {<Aviso Tipo="info" data-orientacao-pdf>Lemos o PDF. Confira os dados; o XML, se tiver, deixa tudo automático.</Aviso>}
             @foreach (var a in p.Avisos) {<Aviso Tipo="atencao" data-aviso-da-previa>@a</Aviso>}
             <ul class="previa-notas" data-previa-notas>
-                @foreach (var n in p.Notas)
+                @for (var i = 0; p.Notas.Count > i; i++)
                 {
+                    var n = p.Notas[i];
+                    var ed = n.DoPdf ? EdicaoDe(n) : null;
                     var entra = Entra(n);
-                    <li class="previa-notas__item@(entra ? null : " previa-notas__item--fora")" data-nota="@n.Acao">
+                    <li class="@ClasseDaLinha(entra, ed is not null)" data-nota="@n.Acao" data-origem="@n.Origem">
                         <div class="previa-notas__quem">
-                            <span class="forte">@(n.ContraparteNome ?? n.Arquivo)</span>
+                            <span class="forte">@(NomeNaLinha(n, ed))</span>
                             <span class="t-12 suave">@Linha(n)</span>
                         </div>
                         <div class="previa-notas__acao">
-                            <Selo Texto="@RotuloDa(n.Acao)" Tipo="@TomDa(n.Acao)" />
+                            <Selo Texto="@RotuloDa(n, ed)" Tipo="@TomDa(n, ed)" />
                             @if (n.Motivo is { } m) {<span class="t-12 suave" data-motivo>@m</span>}
+                            else if (n.Origem == OrigemDaNota.PdfSemTexto && entra) {<span class="t-12 suave" data-motivo>PDF sem texto (escaneado): preencha os dados.</span>}
                             else if (n.ContaExistente is { } ce) {<span class="t-12 suave">@ce</span>}
-                            else if (n.ContraparteId is null && entra) {<span class="t-12 suave">cadastro novo de @(n.Direcao == DirecaoDaNota.Compra ? "fornecedor" : "tomador")</span>}
+                            else if (n.ContraparteId is null && entra && !n.DoPdf) {<span class="t-12 suave">cadastro novo de @(n.Direcao == DirecaoDaNota.Compra ? "fornecedor" : "tomador")</span>}
                         </div>
-                        <span class="previa-notas__valor num">@(n.Valor is { } v ? Formato.Dinheiro(v) : "")</span>
+                        <span class="previa-notas__valor num">@((ed?.Valor ?? n.Valor) is { } v ? Formato.Dinheiro(v) : "")</span>
+                        @if (ed is not null && n.Entra)
+                        {
+                            var id = $"nf-{i}";
+                            <div class="previa-notas__campos" data-campos-da-nota="@n.Referencia">
+                                @if (ed.DeFora)
+                                {
+                                    <p class="t-12 suave previa-notas__fora-texto">Fica de fora desta importação.</p>
+                                }
+                                else
+                                {
+                                    <CampoSegmentado Rotulo="Conta" Id="@($"{id}-direcao")" Opcoes="Direcoes" Valor="@ed.Direcao" ValorChanged="@(v => Mudar(ed, "direcao", () => ed.Direcao = v))"
+                                                     Erro="@ed.Erro("direcao")" Selo="@SeloDe(n, CampoDaNota.Direcao, ed.Direcao == Original(n).Direcao, ed.Direcao is null, true).Texto"
+                                                     SeloTipo="@SeloDe(n, CampoDaNota.Direcao, ed.Direcao == Original(n).Direcao, ed.Direcao is null, true).Tipo" />
+                                    <CampoTexto Rotulo="@(ed.Direcao == nameof(DirecaoDaNota.Emitida) ? "Quem paga" : "Quem recebe")" Id="@($"{id}-quem")" Valor="@ed.Nome"
+                                                ValorChanged="@(v => Mudar(ed, "quem", () => ed.Nome = v))" Erro="@ed.Erro("quem")" Exemplo="Nome ou razão social"
+                                                Selo="@SeloDe(n, CampoDaNota.Contraparte, ed.Nome == n.ContraparteNome, Vazio(ed.Nome) && Vazio(ed.Documento), true).Texto"
+                                                SeloTipo="@SeloDe(n, CampoDaNota.Contraparte, ed.Nome == n.ContraparteNome, Vazio(ed.Nome) && Vazio(ed.Documento), true).Tipo" />
+                                    <CampoTexto Rotulo="CNPJ ou CPF" Id="@($"{id}-cnpj")" Valor="@ed.Documento" ValorChanged="@(v => Mudar(ed, "quem", () => ed.Documento = v))"
+                                                Opcional="@(!Lido(n, CampoDaNota.Contraparte) && Vazio(ed.Documento))"
+                                                Selo="@SeloDe(n, CampoDaNota.Contraparte, ed.Documento == n.ContraparteDocumento, false, false).Texto"
+                                                SeloTipo="@SeloDe(n, CampoDaNota.Contraparte, ed.Documento == n.ContraparteDocumento, false, false).Tipo" />
+                                    <CampoDinheiro Rotulo="Valor" Id="@($"{id}-valor")" Valor="@ed.Valor" ValorChanged="@(v => Mudar(ed, "valor", () => ed.Valor = v))" Erro="@ed.Erro("valor")"
+                                                   Dica="@(n.ValorBruto is { } vb && vb != n.Valor ? $"Bruto {Formato.Dinheiro(vb)}; aqui vai o líquido." : null)"
+                                                   Selo="@SeloDe(n, CampoDaNota.Valor, ed.Valor == n.Valor, ed.Valor is null, true).Texto"
+                                                   SeloTipo="@SeloDe(n, CampoDaNota.Valor, ed.Valor == n.Valor, ed.Valor is null, true).Tipo" />
+                                    <CampoData Rotulo="Vencimento" Id="@($"{id}-venc")" Valor="@ed.Vencimento" ValorChanged="@(v => Mudar(ed, "venc", () => ed.Vencimento = v))" Erro="@ed.Erro("venc")"
+                                               Selo="@SeloDe(n, CampoDaNota.Vencimento, ed.Vencimento == n.VencimentoDaConta, ed.Vencimento is null, true).Texto"
+                                               SeloTipo="@SeloDe(n, CampoDaNota.Vencimento, ed.Vencimento == n.VencimentoDaConta, ed.Vencimento is null, true).Tipo" />
+                                    <CampoData Rotulo="Emissão" Id="@($"{id}-emissao")" Valor="@ed.Emissao" ValorChanged="@(v => Mudar(ed, "emissao", () => ed.Emissao = v))"
+                                               Opcional="@(!Lido(n, CampoDaNota.Emissao) && ed.Emissao is null)"
+                                               Selo="@SeloDe(n, CampoDaNota.Emissao, ed.Emissao == n.Emissao, false, false).Texto"
+                                               SeloTipo="@SeloDe(n, CampoDaNota.Emissao, ed.Emissao == n.Emissao, false, false).Tipo" />
+                                    <CampoTexto Rotulo="Número da nota" Id="@($"{id}-numero")" Valor="@ed.Numero" ValorChanged="@(v => Mudar(ed, "numero", () => ed.Numero = v))" Numerico="true"
+                                                Opcional="@(!Lido(n, CampoDaNota.Numero) && Vazio(ed.Numero))"
+                                                Selo="@SeloDe(n, CampoDaNota.Numero, ed.Numero == n.Numero, false, false).Texto"
+                                                SeloTipo="@SeloDe(n, CampoDaNota.Numero, ed.Numero == n.Numero, false, false).Tipo" />
+                                }
+                                <div class="previa-notas__acoes-da-nota">
+                                    <Botao Tipo="texto" Compacto="true" OnClick="() => DeixarDeFora(ed)" data-acao="@(ed.DeFora ? "incluir-nota" : "deixar-de-fora")">@(ed.DeFora ? "Incluir de novo" : "Deixar esta nota de fora")</Botao>
+                                </div>
+                            </div>
+                        }
                     </li>
                 }
             </ul>
@@ -60,8 +110,8 @@
         else
         {
             <Botao Tipo="texto" OnClick="Recomecar" data-acao="outros-arquivos">Escolher outros arquivos</Botao>
-            <Botao Tipo="principal" Icone="check" OnClick="ImportarAsync" Desabilitado="@(_previa.Novas == 0)" Dica="@(_previa.Novas == 0 ? "Nenhuma nota nova para importar." : null)"
-                   RotuloAoGravar="Importando…" data-acao="confirmar-importar">@(_previa.Novas switch { 0 => "Importar notas", 1 => "Importar 1 nota", var n => $"Importar {n} notas" })</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="ImportarAsync" Desabilitado="@(Entrando == 0)" Dica="@(Entrando == 0 ? "Nenhuma nota nova para importar." : null)"
+                   RotuloAoGravar="Importando…" data-acao="confirmar-importar">@(Entrando switch { 0 => "Importar notas", 1 => "Importar 1 nota", var n => $"Importar {n} notas" })</Botao>
         }
     </Rodape>
 </Flutuante>
@@ -86,7 +136,13 @@
         _aberto = Aberto;
     }
 
-    private void Recomecar() => (_arquivos, _previa, _erro, _lendo) = ([], null, null, false);
+    private readonly Dictionary<string, Edicao> _edicoes = new(StringComparer.Ordinal);
+
+    private void Recomecar()
+    {
+        (_arquivos, _previa, _erro, _lendo) = ([], null, null, false);
+        _edicoes.Clear();
+    }
 
     /// <summary>Os arquivos escolhidos: lidos aqui (o tamanho de cada um é conferido) e mandados à prévia, que não grava nada.</summary>
     private async Task EscolherAsync(InputFileChangeEventArgs e)
@@ -108,6 +164,7 @@
             var r = await Notas.PreverAsync(lidos);
             if (!r.Resultado.Ok || r.Previa is null) { _erro = r.Resultado.Mensagem; return; }
             (_arquivos, _previa) = (lidos, r.Previa);
+            _edicoes.Clear();
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JSException)
         {
@@ -120,7 +177,15 @@
     private async Task ImportarAsync()
     {
         _erro = null;
-        var r = await Notas.ImportarAsync(_arquivos, null);
+        var faltam = ConferirOQueFalta();
+        if (faltam > 0)
+        {
+            _erro = $"Falta quem, valor ou vencimento em {Formato.Quantos(faltam, "nota do PDF", "notas do PDF")}. Preencha ou deixe a nota de fora.";
+            try { await JS.InvokeVoidAsync("cdml.focarPrimeiroErro", "[data-flutuante=importar-notas], #importar-notas"); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException) { /* o erro já está na tela */ }
+            return;
+        }
+        var r = await Notas.ImportarAsync(_arquivos, Escolhas());
         if (!r.Ok) { _erro = r.Mensagem; return; }
         Notificacoes.Sucesso(r.Mensagem);
         await AoImportar.InvokeAsync();
@@ -133,7 +198,111 @@
         return OnFechar.InvokeAsync();
     }
 
-    private static bool Entra(NotaNaPrevia n) => n.Acao is AcaoDaImportacao.CriarContaAPagar or AcaoDaImportacao.CriarContaAReceber or AcaoDaImportacao.LigarAContaExistente;
+    private static readonly IReadOnlyList<Opcao> Direcoes = [new(nameof(DirecaoDaNota.Compra), "A pagar"), new(nameof(DirecaoDaNota.Emitida), "A receber")];
+
+    /// <summary>O que a pessoa conferiu ou preencheu numa nota do PDF (começa com o que o PDF deu).</summary>
+    internal sealed class Edicao
+    {
+        public string? Direcao, Nome, Documento, Numero;
+        public decimal? Valor;
+        public DateOnly? Emissao, Vencimento;
+        public bool DeFora;
+        public Dictionary<string, string> Erros { get; } = new(StringComparer.Ordinal);
+
+        public string? Erro(string campo) => Erros.TryGetValue(campo, out var e) ? e : null;
+    }
+
+    private Edicao EdicaoDe(NotaNaPrevia n)
+    {
+        if (_edicoes.TryGetValue(n.Referencia, out var ed)) return ed;
+        ed = Original(n);
+        _edicoes[n.Referencia] = ed;
+        return ed;
+    }
+
+    private static Edicao Original(NotaNaPrevia n) => new()
+    {
+        Direcao = n.Direcao?.ToString(), Nome = n.ContraparteNome, Documento = n.ContraparteDocumento, Numero = n.Numero,
+        Valor = n.Valor, Emissao = n.Emissao, Vencimento = n.VencimentoDaConta,
+    };
+
+    private static void Mudar(Edicao ed, string campo, Action mudar)
+    {
+        mudar();
+        ed.Erros.Remove(campo);
+    }
+
+    private static void DeixarDeFora(Edicao ed)
+    {
+        ed.DeFora = !ed.DeFora;
+        ed.Erros.Clear();
+    }
+
+    private static bool Vazio(string? s) => string.IsNullOrWhiteSpace(s);
+
+    private static bool Lido(NotaNaPrevia n, CampoDaNota c) => n.LidosDoPdf?.Contains(c) == true;
+
+    /// <summary>"lido do PDF" enquanto vale o que o PDF deu; "preencher" no que falta para criar a conta; nada no que a pessoa mudou.</summary>
+    internal static (string? Texto, string Tipo) SeloDe(NotaNaPrevia n, CampoDaNota c, bool igualAoPdf, bool vazio, bool obrigatorio) =>
+        Lido(n, c) && igualAoPdf ? ("lido do PDF", "info") : vazio && obrigatorio ? ("preencher", "atencao") : (null, "contorno");
+
+    /// <summary>Marca o que falta (quem, valor, vencimento e a conta) nas notas do PDF que entram; devolve quantas notas têm falta.</summary>
+    private int ConferirOQueFalta()
+    {
+        if (_previa is null) return 0;
+        var notas = 0;
+        foreach (var n in _previa.Notas.Where(x => x.DoPdf && x.Entra))
+        {
+            var ed = EdicaoDe(n);
+            ed.Erros.Clear();
+            if (ed.DeFora) continue;
+            if (ed.Direcao is null) ed.Erros["direcao"] = "Diga se é a pagar ou a receber.";
+            if (Vazio(ed.Nome) && Vazio(ed.Documento)) ed.Erros["quem"] = "Informe quem: o nome ou o CNPJ/CPF.";
+            if (ed.Valor is not > 0) ed.Erros["valor"] = "Informe o valor da nota.";
+            if (ed.Vencimento is null) ed.Erros["venc"] = "Informe o vencimento.";
+            if (ed.Erros.Count > 0) notas++;
+        }
+        return notas;
+    }
+
+    /// <summary>A escolha de cada nota do PDF: o que a pessoa deixou nos campos (o serviço ignora os dados nas notas do XML).</summary>
+    private List<EscolhaDaNota> Escolhas() => _previa is null ? [] : _previa.Notas.Where(n => n.DoPdf && n.Entra).Select(n =>
+    {
+        var ed = EdicaoDe(n);
+        return new EscolhaDaNota(n.Referencia, Importar: !ed.DeFora, Direcao: Enum.TryParse<DirecaoDaNota>(ed.Direcao, out var d) ? d : null,
+            ContraparteDocumento: ed.Documento?.Trim(), ContraparteNome: ed.Nome?.Trim(), Valor: ed.Valor, Emissao: ed.Emissao, Vencimento: ed.Vencimento,
+            Numero: ed.Numero?.Trim());
+    }).ToList();
+
+    /// <summary>Quantas notas entram agora: as que o serviço aceita, menos as do PDF que a pessoa deixou de fora.</summary>
+    private int Entrando => _previa?.Notas.Count(n => Entra(n) && !(n.DoPdf && _edicoes.TryGetValue(n.Referencia, out var ed) && ed.DeFora)) ?? 0;
+
+    private static bool Entra(NotaNaPrevia n) => n.Entra;
+
+    private static string ClasseDaLinha(bool entra, bool doPdf) =>
+        "previa-notas__item" + (entra ? null : " previa-notas__item--fora") + (doPdf ? " previa-notas__item--pdf" : null);
+
+    private static string NomeNaLinha(NotaNaPrevia n, Edicao? ed) =>
+        new[] { ed?.Nome, ed?.Documento, n.ContraparteNome }.FirstOrDefault(x => !Vazio(x)) ?? n.ArquivoPdf ?? n.Arquivo;
+
+    private static string RotuloDa(NotaNaPrevia n, Edicao? ed) => ed switch
+    {
+        { DeFora: true } => "Fica de fora",
+        not null when n.Entra => ed.Direcao switch
+        {
+            nameof(DirecaoDaNota.Compra) => "Nova conta a pagar",
+            nameof(DirecaoDaNota.Emitida) => "Nova conta a receber",
+            _ => "Nova conta",
+        },
+        _ => RotuloDa(n.Acao),
+    };
+
+    private static string TomDa(NotaNaPrevia n, Edicao? ed) => ed switch
+    {
+        { DeFora: true } => "contorno",
+        not null when n.Entra => ed.Direcao is null || ed.Erros.Count > 0 ? "atencao" : "sucesso",
+        _ => TomDa(n.Acao),
+    };
 
     private static string RotuloDa(AcaoDaImportacao a) => a switch
     {
@@ -142,6 +311,7 @@
         AcaoDaImportacao.LigarAContaExistente => "Liga a conta existente",
         AcaoDaImportacao.JaImportada => "Já importada",
         AcaoDaImportacao.Cancelada => "Cancelada",
+        AcaoDaImportacao.Completar => "Nova conta",
         _ => "Não lida",
     };
 
@@ -150,16 +320,17 @@
         AcaoDaImportacao.CriarContaAPagar or AcaoDaImportacao.CriarContaAReceber => "sucesso",
         AcaoDaImportacao.LigarAContaExistente => "info",
         AcaoDaImportacao.Ilegivel => "erro",
+        AcaoDaImportacao.Completar => "atencao",
         _ => "contorno",
     };
 
     /// <summary>"NF-e 4521 · 24/11/2026 · 2 parcelas · 4.10 Material médico"</summary>
     private static string Linha(NotaNaPrevia n) => string.Join(" · ", new[]
     {
-        n.Tipo is { } t ? $"{(t == TipoDeNota.NFe ? "NF-e" : "NFS-e")} {n.Numero}" : n.Arquivo,
+        n.Tipo is { } t ? $"{(t == TipoDeNota.NFe ? "NF-e" : "NFS-e")} {n.Numero}".TrimEnd() : n.Arquivo,
         n.Emissao is { } d ? Formato.Data(d) : null,
         n.Parcelas.Count > 1 ? $"{n.Parcelas.Count} parcelas" : n.Parcelas is [var u] ? $"vence {Formato.Data(u.Vencimento)}" : null,
         n.CategoriaSugerida,
-        n.ArquivoPdf is not null ? "com PDF" : null,
+        n.DoPdf ? (n.Origem == OrigemDaNota.PdfSemTexto ? "PDF sem texto" : "lida do PDF") : n.ArquivoPdf is not null ? "com PDF" : null,
     }.Where(x => !string.IsNullOrWhiteSpace(x)));
 }

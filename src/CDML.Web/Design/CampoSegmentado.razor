@@ -4,7 +4,7 @@
    aria-checked; só a escolhida (ou a primeira, sem escolha) entra no Tab; as setas trocam a escolha e levam o foco.
    O desenho é o das formas do Receber no balcão (.balcao-formas): escolhida em lagoa suave, as outras com fio. *@
 @inject IJSRuntime JS
-<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe">
+<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe" Selo="@Selo" SeloTipo="@SeloTipo">
     <div class="segmentos" id="@Id" role="radiogroup" aria-labelledby="@(Id)-rotulo" aria-describedby="@Campo.Descricao(Id, Dica, Erro)"
          aria-invalid="@(Erro is not null ? "true" : null)" @onkeydown="TeclaAsync" @attributes="Atributos">
         @for (var k = 0; k < Opcoes.Count; k++)
@@ -31,6 +31,9 @@
     [Parameter] public string? Erro { get; set; }
     [Parameter] public bool Opcional { get; set; }
     [Parameter] public string? Classe { get; set; }
+    /// <summary>O selo ao lado do rótulo (ver <see cref="Campo.Selo"/>).</summary>
+    [Parameter] public string? Selo { get; set; }
+    [Parameter] public string SeloTipo { get; set; } = "contorno";
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private readonly Dictionary<string, ElementReference> _botoes = [];
