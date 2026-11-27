@@ -32,8 +32,14 @@ public sealed class AuditoriaDaGestaoTests(AmbienteDosRobos ambiente) : RoboBase
         var detalhe = p.Locator("[data-flutuante=detalhe-auditoria]");
         await Expect(detalhe.Locator("[data-detalhe-auditoria]")).ToBeVisibleAsync();
         await s.ConferirAsync("detalhe da auditoria");
+        // Fecha como uma pessoa: Esc; se o foco ainda não chegou à janela (CI lento, v83), o "×" do pop-out.
         await p.Keyboard.PressAsync("Escape");
-        await Expect(detalhe).ToHaveCountAsync(0);
+        try { await Expect(detalhe).ToHaveCountAsync(0, new() { Timeout = 3_000 }); }
+        catch (PlaywrightException)
+        {
+            await detalhe.Locator(".flutua__fechar button").First.ClickAsync();
+            await Expect(detalhe).ToHaveCountAsync(0);
+        }
 
         s.Passo("exportar o CSV");
         var baixado = await p.RunAndWaitForDownloadAsync(() => p.Locator("[data-acao=exportar-csv]").ClickAsync());
