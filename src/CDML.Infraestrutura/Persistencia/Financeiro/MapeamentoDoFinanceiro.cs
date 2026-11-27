@@ -204,6 +204,28 @@ internal sealed class MapeamentoDoAnexo : IEntityTypeConfiguration<Anexo>
     }
 }
 
+/// <summary>Rodada v84: a nota fiscal importada do XML; a chave é única (a mesma nota nunca entra duas vezes).</summary>
+internal sealed class MapeamentoDaNotaFiscalImportada : IEntityTypeConfiguration<NotaFiscalImportada>
+{
+    public void Configure(EntityTypeBuilder<NotaFiscalImportada> b)
+    {
+        b.ToTable("NotasFiscaisImportadas");
+        b.HasKey(n => n.Id);
+        b.Property(n => n.Chave).HasMaxLength(NotaFiscalImportada.ChaveMaxima).IsRequired();
+        b.Property(n => n.Numero).HasMaxLength(20).IsRequired();
+        b.Property(n => n.Serie).HasMaxLength(10);
+        b.Property(n => n.EmitenteDocumento).HasMaxLength(14).IsRequired();
+        b.Property(n => n.EmitenteNome).HasMaxLength(200).IsRequired();
+        b.Property(n => n.DestinatarioDocumento).HasMaxLength(14);
+        b.Property(n => n.DestinatarioNome).HasMaxLength(200);
+        b.Property(n => n.ImportadaPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(n => n.Chave).IsUnique();
+        b.HasIndex(n => n.TituloId);
+        b.HasIndex(n => n.Emissao);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
 internal sealed class MapeamentoDoRecibo : IEntityTypeConfiguration<Recibo>
 {
     public void Configure(EntityTypeBuilder<Recibo> b)

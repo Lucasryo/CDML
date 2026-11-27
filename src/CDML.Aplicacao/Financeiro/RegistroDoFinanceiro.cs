@@ -40,6 +40,9 @@ public static class RegistroDoFinanceiro
         servicos.AddScoped<IServicoDeRecibos, ServicoDeRecibos>();
         servicos.AddScoped<IServicoDeConfiguracaoDoFinanceiro, ServicoDeConfiguracaoDoFinanceiro>();
         servicos.AddScoped<IServicoDoPacoteDoContador, ServicoDoPacoteDoContador>();
+        // Rodada v84: importar e exportar notas fiscais (NF-e e NFS-e) ligadas às contas.
+        servicos.AddScoped<Notas.IServicoDeNotasFiscais, Notas.ServicoDeNotasFiscais>();
+        servicos.AddScoped<Contas.IServicoDasContasSimples, Contas.ServicoDasContasSimples>();
         servicos.AddScoped<Implantacao.IServicoDaExportacaoCompleta, Implantacao.ServicoDaExportacaoCompleta>();
         servicos.AddScoped<Implantacao.IServicoDosDadosDoPaciente, Implantacao.ServicoDosDadosDoPaciente>();
         servicos.AddScoped<IConsultasDoFinanceiro, ConsultasDoFinanceiro>();

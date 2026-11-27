@@ -47,6 +47,8 @@ public static class RegistroDasTelas
         Ligar<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularSobreOMotor>(servicos);
         Ligar<IContasAReceber, Ligacoes.ContasAReceberSobreOMotor>(servicos);
         Ligar<IContasAPagar, Ligacoes.ContasAPagarSobreOMotor>(servicos);
+        Ligar<IContasSimplesNaTela, Ligacoes.ContasSimplesSobreOMotor>(servicos);
+        Ligar<INotasFiscaisNaTela, Ligacoes.NotasFiscaisSobreOMotor>(servicos);
         Ligar<ISugestoesDoLancamento, Ligacoes.SugestoesSobreOMotor>(servicos);
         Ligar<ICaixaDoDia, Ligacoes.CaixaSobreOMotor>(servicos);
         Ligar<IConciliacao, Ligacoes.ConciliacaoSobreOMotor>(servicos);
@@ -155,6 +157,9 @@ public static class RegistroDasTelas
         servicos.AddScoped<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularDaPrevia>();
         servicos.AddScoped<IContasAReceber, ContasAReceberDaPrevia>();
         servicos.AddScoped<IContasAPagar, ContasAPagarDaPrevia>();
+        // Rodada v84: as contas simples e as notas usam o motor de verdade sobre os dados da prévia (semente em BalcaoDaPrevia).
+        servicos.AddScoped<IContasSimplesNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ContasSimples(sp));
+        servicos.AddScoped<INotasFiscaisNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().NotasFiscais(sp));
         servicos.AddScoped<ISugestoesDoLancamento, SugestoesDaPrevia>();
         servicos.AddScoped<ICaixaDoDia, CaixaDaPrevia>();
         servicos.AddSingleton<IConciliacao, ConciliacaoDaPrevia>();
