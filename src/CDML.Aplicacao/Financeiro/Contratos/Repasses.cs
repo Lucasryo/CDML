@@ -1,3 +1,4 @@
+using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
 
 namespace CDML.Aplicacao.Financeiro;
@@ -43,8 +44,68 @@ public sealed record RegraDeRepasseNaLista(
     public CalculoDoParticular CalculoDoParticular { get; init; } = CalculoDoParticular.Liquido;
 }
 
-/// <summary>Um procedimento das tabelas de preço, para escolher na regra.</summary>
-public sealed record OpcaoDeProcedimento(string Codigo, string Descricao);
+/// <summary>De onde vem a opção de procedimento da regra (rodada v86): a tela agrupa e filtra por "Vale para".</summary>
+public enum GrupoDoProcedimento
+{
+    /// <summary>Um tipo de atendimento da agenda (Consulta, Retorno, Exame e os cadastrados pela clínica): só o particular.</summary>
+    TipoDeAtendimento = 1,
+
+    /// <summary>Um item da tabela do particular (com código).</summary>
+    Particular = 2,
+
+    /// <summary>Um procedimento das tabelas dos convênios (TUSS).</summary>
+    Convenio = 3,
+}
+
+/// <summary>
+/// Um procedimento para escolher na regra. <paramref name="Codigo"/> é o valor que volta em <see cref="NovaRegraDeRepasse.CodigoDoProcedimento"/>:
+/// o código (TUSS ou da tabela do particular), "tipo:{id}" (tipo de atendimento do cadastro) ou "natureza:Consulta" (consulta, retorno,
+/// exame); <see cref="EscolhaDoProcedimento"/> lê. <paramref name="Apoio"/> já vem em frase ("Particular", "TUSS 10101012",
+/// "Tipo de atendimento"). <paramref name="NoParticular"/> e <paramref name="NoConvenio"/> dizem com que "Vale para" a opção aparece.
+/// </summary>
+public sealed record OpcaoDeProcedimento(string Codigo, string Descricao, GrupoDoProcedimento Grupo = GrupoDoProcedimento.Convenio, string? Apoio = null,
+    bool NoParticular = false, bool NoConvenio = true)
+{
+    /// <summary>A opção aparece com este "Vale para"? (Todas: sempre.)</summary>
+    public bool ValePara(OrigemDaRegra origem) => origem switch
+    {
+        OrigemDaRegra.Particular => NoParticular,
+        OrigemDaRegra.Convenio => NoConvenio,
+        _ => true,
+    };
+}
+
+/// <summary>O valor da escolha de procedimento da regra, num lugar só (a tela manda; o serviço lê).</summary>
+public static class EscolhaDoProcedimento
+{
+    private const string PrefixoDoTipo = "tipo:";
+    private const string PrefixoDaNatureza = "natureza:";
+
+    public static string DoTipo(Guid tipoDeAtendimentoId) => $"{PrefixoDoTipo}{tipoDeAtendimentoId:N}";
+
+    public static string DaNatureza(CDML.Dominio.Recepcao.TipoDeAgendamento natureza) => $"{PrefixoDaNatureza}{natureza}";
+
+    /// <summary>O código (só os dígitos), o tipo de atendimento do cadastro ou a natureza; tudo nulo = todos os procedimentos.</summary>
+    public static (string? Codigo, Guid? TipoDeAtendimentoId, CDML.Dominio.Recepcao.TipoDeAgendamento? Natureza) Ler(string? valor)
+    {
+        if (string.IsNullOrWhiteSpace(valor)) return (null, null, null);
+        var v = valor.Trim();
+        if (v.StartsWith(PrefixoDoTipo, StringComparison.Ordinal))
+        {
+            return Guid.TryParse(v[PrefixoDoTipo.Length..], out var id) ? (null, id, null)
+                : throw new RegraVioladaException("Tipo de atendimento não encontrado: escolha de novo.", "procedimento");
+        }
+
+        if (v.StartsWith(PrefixoDaNatureza, StringComparison.Ordinal))
+        {
+            return Enum.TryParse<CDML.Dominio.Recepcao.TipoDeAgendamento>(v[PrefixoDaNatureza.Length..], out var n) && Enum.IsDefined(n) ? (null, null, n)
+                : throw new RegraVioladaException("Tipo de atendimento não encontrado: escolha de novo.", "procedimento");
+        }
+
+        var codigo = Procedimento.LimparCodigo(v);
+        return (codigo.Length == 0 ? null : codigo, null, null);
+    }
+}
 
 /// <summary>O que o formulário de regra oferece: profissionais ativos, convênios e procedimentos das tabelas de preço.</summary>
 public sealed record OpcoesDeRegraDeRepasse(IReadOnlyList<OpcaoDeLista> Profissionais, IReadOnlyList<OpcaoDeLista> Convenios, IReadOnlyList<OpcaoDeProcedimento> Procedimentos);

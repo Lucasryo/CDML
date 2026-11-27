@@ -56,7 +56,8 @@ public sealed record DadosDaRegraDeRepasse(
     DateOnly VigenteDe,
     OrigemDaRegra Origem = OrigemDaRegra.Todas,
     Recepcao.TipoDeAgendamento? TipoDoAtendimento = null,
-    CalculoDoParticular CalculoDoParticular = CalculoDoParticular.Liquido);
+    CalculoDoParticular CalculoDoParticular = CalculoDoParticular.Liquido,
+    Guid? TipoDeAtendimentoId = null);
 
 /// <summary>
 /// Regra de repasse de um profissional: quanto ele recebe pelos atendimentos, em percentual ou valor
@@ -98,6 +99,12 @@ public sealed class RegraDeRepasse
     /// <summary>Só no particular: o tipo do atendimento (consulta, retorno, exame); nulo = todos.</summary>
     public Recepcao.TipoDeAgendamento? TipoDoAtendimento { get; private set; }
 
+    /// <summary>
+    /// Só no particular (rodada v86): um tipo de atendimento do cadastro da clínica (<c>TipoDeAtendimentoDaAgenda</c>: "Sessão de
+    /// psicologia", "Ultrassom"…); nulo = todos. O nome fica em <see cref="DescricaoDoProcedimento"/>, para a lista se explicar.
+    /// </summary>
+    public Guid? TipoDeAtendimentoId { get; private set; }
+
     /// <summary>Só no particular: líquido (padrão, depois do desconto) ou bruto (o cobrado).</summary>
     public CalculoDoParticular CalculoDoParticular { get; private set; } = CalculoDoParticular.Liquido;
 
@@ -117,10 +124,12 @@ public sealed class RegraDeRepasse
     public string? EncerradaPorNome { get; private set; }
 
     /// <summary>
-    /// Quanto mais específica, maior: procedimento (8) > tipo do atendimento (4) > convênio (2) > origem (1) > geral (0),
-    /// somados. Assim "consulta · Convênio Alfa" vence "Convênio Alfa", que vence "todo o convênio", que vence a geral.
+    /// Quanto mais específica, maior: procedimento (16) > tipo de atendimento do cadastro (8) > natureza do atendimento (4) >
+    /// convênio (2) > origem (1) > geral (0), somados. Assim "consulta · Convênio Alfa" vence "Convênio Alfa", que vence "todo o
+    /// convênio", que vence a geral; e "Sessão de psicologia" vence "Consulta". A ordem entre as regras antigas não muda.
     /// </summary>
-    public int Especificidade => (CodigoDoProcedimento is null ? 0 : 8) + (TipoDoAtendimento is null ? 0 : 4) + (ConvenioId is null ? 0 : 2) + (Origem == OrigemDaRegra.Todas ? 0 : 1);
+    public int Especificidade => (CodigoDoProcedimento is null ? 0 : 16) + (TipoDeAtendimentoId is null ? 0 : 8) + (TipoDoAtendimento is null ? 0 : 4)
+        + (ConvenioId is null ? 0 : 2) + (Origem == OrigemDaRegra.Todas ? 0 : 1);
 
     public static RegraDeRepasse Criar(DadosDaRegraDeRepasse dados, Autor autor, DateTimeOffset agora)
     {
@@ -168,6 +177,11 @@ public sealed class RegraDeRepasse
             throw new RegraVioladaException("O tipo do atendimento (consulta, retorno, exame) só vale para regra do particular.", "tipo");
         }
 
+        if (dados.TipoDeAtendimentoId is not null && dados.Origem != OrigemDaRegra.Particular)
+        {
+            throw new RegraVioladaException("O tipo de atendimento da agenda só vale para regra do particular.", "procedimento");
+        }
+
         var codigo = Procedimento.LimparCodigo(dados.CodigoDoProcedimento);
         var descricao = string.IsNullOrWhiteSpace(dados.DescricaoDoProcedimento) ? null : dados.DescricaoDoProcedimento.Trim();
         return new RegraDeRepasse
@@ -176,7 +190,8 @@ public sealed class RegraDeRepasse
             ProfissionalId = dados.ProfissionalId,
             ConvenioId = dados.ConvenioId,
             CodigoDoProcedimento = codigo.Length == 0 ? null : codigo,
-            DescricaoDoProcedimento = codigo.Length == 0 ? null : (descricao is { Length: > 150 } ? descricao[..150] : descricao),
+            DescricaoDoProcedimento = codigo.Length == 0 && dados.TipoDeAtendimentoId is null ? null : (descricao is { Length: > 150 } ? descricao[..150] : descricao),
+            TipoDeAtendimentoId = dados.TipoDeAtendimentoId,
             Tipo = dados.Tipo,
             Valor = dados.Valor,
             Base = dados.Base,
@@ -198,20 +213,25 @@ public sealed class RegraDeRepasse
         && (ConvenioId is null || ConvenioId == convenioId)
         && (CodigoDoProcedimento is null || CodigoDoProcedimento == Procedimento.LimparCodigo(codigoDoProcedimento));
 
-    /// <summary>A regra alcança um item do particular (consulta, procedimento ou sessão de pacote) deste tipo e código?</summary>
-    public bool AlcancaParticular(Recepcao.TipoDeAgendamento? tipo, string? codigoDoProcedimento) =>
+    /// <summary>
+    /// A regra alcança um item do particular (consulta, procedimento ou sessão de pacote) deste tipo, código e tipo de atendimento do
+    /// cadastro?
+    /// </summary>
+    public bool AlcancaParticular(Recepcao.TipoDeAgendamento? tipo, string? codigoDoProcedimento, Guid? tipoDeAtendimentoId = null) =>
         Origem != OrigemDaRegra.Convenio
         && ConvenioId is null
         && (TipoDoAtendimento is null || TipoDoAtendimento == tipo)
+        && (TipoDeAtendimentoId is null || TipoDeAtendimentoId == tipoDeAtendimentoId)
         && (CodigoDoProcedimento is null || CodigoDoProcedimento == Procedimento.LimparCodigo(codigoDoProcedimento));
 
     /// <summary>O mesmo profissional, o mesmo convênio (ou nenhum), o mesmo procedimento (ou nenhum), a mesma origem e o mesmo tipo.</summary>
-    public bool TemOMesmoAlcance(Guid profissionalId, Guid? convenioId, string? codigoDoProcedimento, OrigemDaRegra origem = OrigemDaRegra.Todas, Recepcao.TipoDeAgendamento? tipo = null)
+    public bool TemOMesmoAlcance(Guid profissionalId, Guid? convenioId, string? codigoDoProcedimento, OrigemDaRegra origem = OrigemDaRegra.Todas, Recepcao.TipoDeAgendamento? tipo = null,
+        Guid? tipoDeAtendimentoId = null)
     {
         var codigo = Procedimento.LimparCodigo(codigoDoProcedimento);
         var origemEfetiva = convenioId is not null ? OrigemDaRegra.Convenio : origem;
         return ProfissionalId == profissionalId && ConvenioId == convenioId && CodigoDoProcedimento == (codigo.Length == 0 ? null : codigo)
-            && Origem == origemEfetiva && TipoDoAtendimento == tipo;
+            && Origem == origemEfetiva && TipoDoAtendimento == tipo && TipoDeAtendimentoId == tipoDeAtendimentoId;
     }
 
     /// <summary>Esta regra ainda vale em algum dia a partir de <paramref name="inicio"/>? (Duas regras do mesmo alcance não valem no mesmo dia.)</summary>
