@@ -204,6 +204,16 @@ else
 
 
 
+@* Cancelar o horário é sem volta: fica no diálogo de confirmação POR CIMA (regra do dono), não no lugar do detalhe. *@
+<Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar" Tipo="modal modal--dialogo" Titulo="Cancelar o horário?"
+           Subtitulo="O registro fica, com o motivo, quem cancelou e quando. O horário volta a ficar livre.">
+    <ChildContent>
+        @if (_rCancelar is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="ca-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rCancelar?.Erro("Motivo")" Dica="Por exemplo: o paciente pediu, o profissional não atende." data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Cancelar o horário</Botao></Rodape>
+</Flutuante>
+
 @* ───────────── Chegou sem horário (por ordem de chegada), com o pré-cadastro rápido ───────────── *@
 <Flutuante Aberto="_semHorario is not null" OnFechar="() => _semHorario = null" Id="sem-horario" Tipo="modal modal--acao modal--detalhe"
            Titulo="@(_semHorario?.PreCadastro == true ? "Pré-cadastro rápido" : "Chegou sem horário")"
@@ -1003,7 +1013,7 @@ else
         finally { _gravando = false; }
     }
 
-    // ───────────── Nunca pop-out sobre pop-out: cancelar, prioridade e receber abrem NO LUGAR do detalhe ─────────────
+    // ───────────── Nunca pop-out sobre pop-out: prioridade e receber abrem NO LUGAR do detalhe (cancelar, sem volta, confirma por cima) ─────────────
     private AgendamentoNaTela? _recebendoNoLugar;
 
     private void FecharVistasNoLugar() { _cancelando = null; _corrigindo = null; _recebendoNoLugar = null; }
@@ -1017,18 +1027,6 @@ else
     /// <summary>A vista no lugar do detalhe (TabelaExtrato.NoLugar), com "Voltar ao paciente"; nula, o detalhe de sempre.</summary>
     private RenderFragment? VistaNoLugarDoDia()
     {
-        if (_cancelando is not null)
-            return __builder =>
-            {
-                <VistaNoLugar Id="cancelar" Titulo="Cancelar o horário?" Subtitulo="O registro fica, com o motivo, quem cancelou e quando. O horário volta a ficar livre."
-                              RotuloDoVoltar="Voltar ao paciente" OnVoltar="() => _cancelando = null">
-                    <ChildContent>
-        @if (_rCancelar is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
-        <CampoTexto Rotulo="Motivo" Id="ca-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rCancelar?.Erro("Motivo")" Dica="Por exemplo: o paciente pediu, o profissional não atende." data-foco />
-                    </ChildContent>
-                    <Rodape><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Cancelar o horário</Botao></Rodape>
-                </VistaNoLugar>
-            };
         if (_corrigindo is not null)
             return __builder =>
             {

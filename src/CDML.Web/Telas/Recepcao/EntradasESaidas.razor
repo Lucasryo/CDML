@@ -79,7 +79,7 @@
             break;
         }
         <TabelaExtrato DetalheGrande="true" TItem="LancamentoDoDia" Itens="d.Lancamentos" Chave="l => ChaveDa(l)" Legenda="@($"Entradas e saídas de {_dia:dd/MM/yyyy}")" AtributosDaLinha="AtributosDa"
-                       RotuloDoDetalhe="Lançamento escolhido" TituloDoDetalhe="l => l.Paciente ?? l.Descricao" Selecionado="Escolhido(d)" SelecionadoChanged="l => _escolhido = l is null ? null : ChaveDa(l)" NoLugar="@((_escolhido is not null) ? VistaNoLugarDoDetalhe() : null)">
+                       RotuloDoDetalhe="Lançamento escolhido" TituloDoDetalhe="l => l.Paciente ?? l.Descricao" Selecionado="Escolhido(d)" SelecionadoChanged="l => _escolhido = l is null ? null : ChaveDa(l)">
             <Cabecalho><th scope="col" class="num">Hora</th><th scope="col" class="col-folga">Paciente ou descrição</th><th scope="col">Forma</th><th scope="col">Quem lançou</th><th scope="col">Situação</th><th scope="col" class="num">Valor</th></Cabecalho>
             <Linha Context="l">
                 <td class="num">@Formato.Hora(l.Em)</td>
@@ -185,10 +185,14 @@
     </Rodape>
 </Flutuante>
 
-<Flutuante Aberto="@((_estornando is not null) && !(_escolhido is not null))" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@(PodeEstornar ? "Estornar o recebimento?" : "Pedir o estorno?")"
+<Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@(PodeEstornar ? "Estornar o recebimento?" : "Pedir o estorno?")"
            Subtitulo="@(_estornando is { } e ? PodeEstornar ? $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. O dinheiro volta pela mesma forma; a conta do atendimento reabre e o estorno fica na trilha." : $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. Quem tem a permissão de estornar confere e estorna." : null)">
-    <ChildContent>@NoLugar_estornar_Corpo</ChildContent>
-    <Rodape>@NoLugar_estornar_Pe</Rodape>
+    <ChildContent>
+        @if (_rEstorno is { Ok: false, Erros.Count: 0 } re) {<Aviso Tipo="erro">@re.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="es-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rEstorno?.Erro("Motivo")"
+                    Dica="Por exemplo: cobrado em dobro, valor errado, o paciente desistiu." data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="@(PodeEstornar ? "perigo" : "principal")" OnClick="EstornarAsync" RotuloAoGravar="@(PodeEstornar ? "Estornando…" : "Pedindo…")" data-acao="confirmar-estorno">@(PodeEstornar ? "Estornar" : "Pedir o estorno")</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -353,33 +357,5 @@
         Notificacoes.Sucesso(_rEstorno.Mensagem);
         _estornando = null;
         await CarregarAsync();
-    }
-
-    // ───────────── Nunca pop-out sobre pop-out (regra do dono): do detalhe grande, o passo abre NO LUGAR ─────────────
-    private RenderFragment NoLugar_estornar_Corpo => __builder =>
-    {
-
-        @if (_rEstorno is { Ok: false, Erros.Count: 0 } re) {<Aviso Tipo="erro">@re.Mensagem</Aviso>}
-        <CampoTexto Rotulo="Motivo" Id="es-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rEstorno?.Erro("Motivo")"
-                    Dica="Por exemplo: cobrado em dobro, valor errado, o paciente desistiu." data-foco />
-        };
-
-    private RenderFragment NoLugar_estornar_Pe => __builder =>
-    {
-<Botao Tipo="@(PodeEstornar ? "perigo" : "principal")" OnClick="EstornarAsync" RotuloAoGravar="@(PodeEstornar ? "Estornando…" : "Pedindo…")" data-acao="confirmar-estorno">@(PodeEstornar ? "Estornar" : "Pedir o estorno")</Botao>    };
-
-    /// <summary>A vista no lugar do detalhe (TabelaExtrato.NoLugar), com "Voltar ao detalhe"; nula, o detalhe de sempre. Sem o
-    /// detalhe aberto, o passo continua no seu pop-out (é o único na tela).</summary>
-    private RenderFragment? VistaNoLugarDoDetalhe()
-    {
-        if (_estornando is not null)
-            return __builder =>
-            {
-                <VistaNoLugar Id="estornar" Titulo="@(PodeEstornar ? "Estornar o recebimento?" : "Pedir o estorno?")" Subtitulo="@(_estornando is { } e ? PodeEstornar ? $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. O dinheiro volta pela mesma forma; a conta do atendimento reabre e o estorno fica na trilha." : $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. Quem tem a permissão de estornar confere e estorna." : null)" RotuloDoVoltar="Voltar ao detalhe" OnVoltar="() => _estornando = null">
-                    <ChildContent>@NoLugar_estornar_Corpo</ChildContent>
-                    <Rodape>@NoLugar_estornar_Pe</Rodape>
-                </VistaNoLugar>
-            };
-        return null;
     }
 }

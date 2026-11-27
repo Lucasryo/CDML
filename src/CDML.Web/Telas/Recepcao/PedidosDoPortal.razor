@@ -74,10 +74,13 @@ else if (_painel is { } p)
 }
 
 @* Recusar: um campo só (o motivo curto que o paciente lê no portal); o pop-out pequeno de confirmação. *@
-<Flutuante Aberto="@((_recusa is not null) && !(_escolhido is not null))" OnFechar="() => _recusa = null" Id="pedido-recusar" Tipo="modal modal--dialogo" Titulo="Recusar o pedido"
+<Flutuante Aberto="@(_recusa is not null)" OnFechar="() => _recusa = null" Id="pedido-recusar" Tipo="modal modal--dialogo" Titulo="Recusar o pedido"
            Subtitulo="@(_recusa is { } rx ? $"{rx.Paciente} · {QuandoDe(rx)}" : null)">
     <ChildContent>@NoLugar_pedido_recusar_Corpo</ChildContent>
-    <Rodape>@NoLugar_pedido_recusar_Pe</Rodape>
+    <Rodape>
+        <Botao OnClick="() => _recusa = null">Voltar</Botao>
+        <Botao Tipo="perigo" OnClick="RecusarAsync" RotuloAoGravar="Recusando…" data-acao="confirmar-recusa">Recusar o pedido</Botao>
+    </Rodape>
 </Flutuante>
 
 @* Propor: profissional, dia e um horário livre de verdade (a proposta reserva o novo horário até o paciente responder). *@
@@ -85,7 +88,10 @@ else if (_painel is { } p)
            Subtitulo="@(_proposta?.Pedido is { } px ? $"{px.Paciente} pediu {QuandoDe(px)} com {px.Profissional}" : null)">
     <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>@NoLugar_pedido_propor_Corpo</ChildContent>
-    <Rodape>@NoLugar_pedido_propor_Pe</Rodape>
+    <Rodape>
+        <Botao OnClick="() => _proposta = null">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="ProporAsync" RotuloAoGravar="Enviando…" data-acao="confirmar-proposta">Enviar a proposta</Botao>
+    </Rodape>
 </Flutuante>
 
 @code {
@@ -373,14 +379,6 @@ else if (_painel is { } p)
     /// detalhe aberto, o passo continua no seu pop-out (é o único na tela).</summary>
     private RenderFragment? VistaNoLugarDoDetalhe()
     {
-        if (_recusa is not null)
-            return __builder =>
-            {
-                <VistaNoLugar Id="pedido-recusar" Titulo="Recusar o pedido" Subtitulo="@(_recusa is { } rx ? $"{rx.Paciente} · {QuandoDe(rx)}" : null)" RotuloDoVoltar="Voltar ao detalhe" OnVoltar="() => _recusa = null">
-                    <ChildContent>@NoLugar_pedido_recusar_Corpo</ChildContent>
-                    <Rodape>@NoLugar_pedido_recusar_Pe</Rodape>
-                </VistaNoLugar>
-            };
         if (_proposta is not null)
             return __builder =>
             {

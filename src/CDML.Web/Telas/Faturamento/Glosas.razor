@@ -87,7 +87,7 @@
         }
         <TabelaExtrato TItem="LinhaDeGlosa" Itens="itens" Chave="l => l.GuiaId" Legenda="@LegendaDaAba" AtributosDaLinha="AtributosDa"
                        RotuloDoDetalhe="Detalhe da glosa" TituloDoDetalhe="l => l.Paciente" DetalheGrande="true"
-                       Selecionado="Escolhida(itens)" SelecionadoChanged="SelecionarAsync">
+                       Selecionado="Escolhida(itens)" SelecionadoChanged="SelecionarAsync" NoLugar="@((_escolhida is not null) ? VistaNoLugarDe_perda() : null)">
             <Cabecalho><th scope="col" class="col-folga">Paciente, convênio e motivo</th><th scope="col" class="num">Valor glosado</th><th scope="col">Etapa do recurso</th><th scope="col">Prazo</th></Cabecalho>
             <Linha Context="l">
                 <td class="col-folga"><Celula Sub="@($"{l.Convenio} · {l.Motivo ?? "motivo não informado"}")"><span class="forte" data-paciente>@l.Paciente</span></Celula></td>
@@ -162,48 +162,16 @@
 <div class="acima-do-detalhe">
 <Flutuante Aberto="@(_perda is not null)" OnFechar="FecharPerda" Id="perda" Tipo="modal modal--dialogo" Titulo="Dar a glosa como perda?"
            Subtitulo="@(_perda is { } p ? $"{p.Paciente}, guia {p.Numero}: {Formato.Dinheiro(p.GlosaEmAberto)} deixam de ser cobrados de {p.Convenio}. O a receber não muda (a glosa já foi abatida). Não tem volta." : null)">
-    <ChildContent>
-        <CampoTexto Rotulo="Motivo da perda" Id="perda-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Erro="@_resultado?.Erro("Motivo")" Dica="Fica na trilha da guia, com quem aprovou." data-foco />
-        @if (_resultado is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
-    </ChildContent>
+    <ChildContent>@NoLugar_perda_Corpo</ChildContent>
     <Rodape>
         <Botao Tipo="texto" OnClick="FecharPerda">Cancelar</Botao>
         <Botao Tipo="perigo" OnClick="DarComoPerdaAsync" RotuloAoGravar="Registrando…" Feito="@_feito" data-acao="confirmar-perda">Dar como perda</Botao>
     </Rodape>
 </Flutuante>
 
-<Flutuante Aberto="@(_passo is not null)" OnFechar="FecharPasso" Id="recurso" Tipo="modal modal--dialogo" Titulo="@(_passo is { } ps ? TituloDo(ps) : "Recurso")"
+<Flutuante Aberto="@((_passo is not null) && !(_escolhida is not null))" OnFechar="FecharPasso" Id="recurso" Tipo="modal modal--dialogo" Titulo="@(_passo is { } ps ? TituloDo(ps) : "Recurso")"
            Subtitulo="@(_daVez is { } d ? $"{d.Paciente}, guia {d.Numero} · {d.Convenio} · {Formato.Dinheiro(d.GlosaEmAberto)} em recurso" : null)">
-    <ChildContent>
-        @if (_passo == PassoPreparar)
-        {
-            <div class="campo@(_resultado?.Erro("Justificativa") is not null ? " campo--erro" : "")">
-                <label class="rotulo" for="rec-justificativa">Justificativa</label>
-                <textarea class="entrada" id="rec-justificativa" rows="6" maxlength="@RecursoDeGlosa.MaximoDaJustificativa" value="@_justificativa" data-foco
-                          aria-describedby="rec-justificativa-dica@(_resultado?.Erro("Justificativa") is not null ? " rec-justificativa-erro" : "")"
-                          @oninput="e => _justificativa = e.Value?.ToString()"></textarea>
-                @if (_resultado?.Erro("Justificativa") is { } ej) {<p class="erro-msg" id="rec-justificativa-erro"><Icone Nome="erro" /><span>@ej</span></p>}
-                <p class="dica" id="rec-justificativa-dica" data-contador>@($"{(_justificativa ?? string.Empty).Length} de {RecursoDeGlosa.MaximoDaJustificativa} caracteres. Copie no portal do convênio: o sistema não envia.")</p>
-            </div>
-        }
-        else if (_passo == PassoEnvio)
-        {
-            <CampoData Rotulo="Dia em que recorreu no portal" Id="rec-data" Valor="@_data" ValorChanged="v => _data = v" Erro="@_resultado?.Erro("Data")" />
-            <CampoTexto Rotulo="Protocolo do portal" Id="rec-protocolo" Valor="@_protocolo" ValorChanged="v => _protocolo = v" Maximo="RecursoDeGlosa.MaximoDoProtocolo"
-                        Erro="@_resultado?.Erro("Protocolo")" Dica="O número que o portal do convênio deu ao recurso." data-foco />
-        }
-        else if (_passo == PassoResposta && _daVez is { } dv)
-        {
-            <CampoData Rotulo="Dia da resposta" Id="rec-data" Valor="@_data" ValorChanged="v => _data = v" Erro="@_resultado?.Erro("Data")" />
-            <CampoSelecao Rotulo="Resposta do convênio" Id="rec-resultado" Opcoes="Resultados" Valor="@_resultadoEscolhido" ValorChanged="v => _resultadoEscolhido = v" Erro="@_resultado?.Erro("Resultado")" data-foco />
-            @if (_resultadoEscolhido == nameof(ResultadoDoRecurso.AcatadoEmParte))
-            {
-                <CampoDinheiro Rotulo="Valor recuperado" Id="rec-valor" Valor="@_valor" ValorChanged="v => _valor = v" Erro="@_resultado?.Erro("Valor")" Dica="@($"Mais que zero e menos que {Formato.Dinheiro(dv.GlosaEmAberto)}.")" />
-            }
-            <p class="t-14" data-frase-da-resposta>@FraseDaResposta(dv)</p>
-        }
-        @if (_resultado is { Ok: false, Erros.Count: 0 } recusaDoPasso) {<Aviso Tipo="erro" data-recusa>@recusaDoPasso.Mensagem</Aviso>}
-    </ChildContent>
+    <ChildContent>@NoLugar_recurso_Corpo</ChildContent>
     <Rodape>
         <Botao Tipo="texto" OnClick="FecharPasso">Cancelar</Botao>
         <Botao Tipo="principal" OnClick="GravarPassoAsync" RotuloAoGravar="@(_passo == PassoPreparar ? "Preparando…" : "Registrando…")" Feito="@_feito" data-acao="confirmar-passo">@(_passo is { } pp ? RotuloDo(pp) : "")</Botao>
@@ -461,4 +429,74 @@
         { RetornoEm: { } r } => $"retorno em {Formato.Data(r)}",
         _ => null
     };
+
+    // ───────────── Nunca pop-out sobre pop-out (regra do dono): de dentro do pop-out aberto, o passo abre NO LUGAR ─────────────
+    private RenderFragment NoLugar_perda_Corpo => __builder =>
+    {
+
+        <CampoTexto Rotulo="Motivo da perda" Id="perda-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Erro="@_resultado?.Erro("Motivo")" Dica="Fica na trilha da guia, com quem aprovou." data-foco />
+        @if (_resultado is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+        };
+
+    private RenderFragment NoLugar_perda_Pe => __builder =>
+    {
+
+        <Botao Tipo="texto" OnClick="FecharPerda">Cancelar</Botao>
+        <Botao Tipo="perigo" OnClick="DarComoPerdaAsync" RotuloAoGravar="Registrando…" Feito="@_feito" data-acao="confirmar-perda">Dar como perda</Botao>
+        };
+
+    private RenderFragment NoLugar_recurso_Corpo => __builder =>
+    {
+
+        @if (_passo == PassoPreparar)
+        {
+            <div class="campo@(_resultado?.Erro("Justificativa") is not null ? " campo--erro" : "")">
+                <label class="rotulo" for="rec-justificativa">Justificativa</label>
+                <textarea class="entrada" id="rec-justificativa" rows="6" maxlength="@RecursoDeGlosa.MaximoDaJustificativa" value="@_justificativa" data-foco
+                          aria-describedby="rec-justificativa-dica@(_resultado?.Erro("Justificativa") is not null ? " rec-justificativa-erro" : "")"
+                          @oninput="e => _justificativa = e.Value?.ToString()"></textarea>
+                @if (_resultado?.Erro("Justificativa") is { } ej) {<p class="erro-msg" id="rec-justificativa-erro"><Icone Nome="erro" /><span>@ej</span></p>}
+                <p class="dica" id="rec-justificativa-dica" data-contador>@($"{(_justificativa ?? string.Empty).Length} de {RecursoDeGlosa.MaximoDaJustificativa} caracteres. Copie no portal do convênio: o sistema não envia.")</p>
+            </div>
+        }
+        else if (_passo == PassoEnvio)
+        {
+            <CampoData Rotulo="Dia em que recorreu no portal" Id="rec-data" Valor="@_data" ValorChanged="v => _data = v" Erro="@_resultado?.Erro("Data")" />
+            <CampoTexto Rotulo="Protocolo do portal" Id="rec-protocolo" Valor="@_protocolo" ValorChanged="v => _protocolo = v" Maximo="RecursoDeGlosa.MaximoDoProtocolo"
+                        Erro="@_resultado?.Erro("Protocolo")" Dica="O número que o portal do convênio deu ao recurso." data-foco />
+        }
+        else if (_passo == PassoResposta && _daVez is { } dv)
+        {
+            <CampoData Rotulo="Dia da resposta" Id="rec-data" Valor="@_data" ValorChanged="v => _data = v" Erro="@_resultado?.Erro("Data")" />
+            <CampoSelecao Rotulo="Resposta do convênio" Id="rec-resultado" Opcoes="Resultados" Valor="@_resultadoEscolhido" ValorChanged="v => _resultadoEscolhido = v" Erro="@_resultado?.Erro("Resultado")" data-foco />
+            @if (_resultadoEscolhido == nameof(ResultadoDoRecurso.AcatadoEmParte))
+            {
+                <CampoDinheiro Rotulo="Valor recuperado" Id="rec-valor" Valor="@_valor" ValorChanged="v => _valor = v" Erro="@_resultado?.Erro("Valor")" Dica="@($"Mais que zero e menos que {Formato.Dinheiro(dv.GlosaEmAberto)}.")" />
+            }
+            <p class="t-14" data-frase-da-resposta>@FraseDaResposta(dv)</p>
+        }
+        @if (_resultado is { Ok: false, Erros.Count: 0 } recusaDoPasso) {<Aviso Tipo="erro" data-recusa>@recusaDoPasso.Mensagem</Aviso>}
+        };
+
+    private RenderFragment NoLugar_recurso_Pe => __builder =>
+    {
+
+        <Botao Tipo="texto" OnClick="FecharPasso">Cancelar</Botao>
+        <Botao Tipo="principal" OnClick="GravarPassoAsync" RotuloAoGravar="@(_passo == PassoPreparar ? "Preparando…" : "Registrando…")" Feito="@_feito" data-acao="confirmar-passo">@(_passo is { } pp ? RotuloDo(pp) : "")</Botao>
+        };
+
+    /// <summary>A vista no lugar do pop-out aberto, com "Voltar"; nula, o conteúdo de sempre. Com ele fechado, o passo segue no seu
+    /// pop-out (o único na tela).</summary>
+    private RenderFragment? VistaNoLugarDe_perda()
+    {
+        if (_passo is not null)
+            return __builder =>
+            {
+                <VistaNoLugar Id="recurso" Titulo="@(_passo is { } ps ? TituloDo(ps) : "Recurso")" Subtitulo="@(_daVez is { } d ? $"{d.Paciente}, guia {d.Numero} · {d.Convenio} · {Formato.Dinheiro(d.GlosaEmAberto)} em recurso" : null)" RotuloDoVoltar="Voltar" OnVoltar="FecharPasso">
+                    <ChildContent>@NoLugar_recurso_Corpo</ChildContent>
+                    <Rodape>@NoLugar_recurso_Pe</Rodape>
+                </VistaNoLugar>
+            };
+        return null;
+    }
 }

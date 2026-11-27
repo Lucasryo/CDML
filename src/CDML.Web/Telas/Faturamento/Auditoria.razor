@@ -192,7 +192,7 @@ else
             <TabelaExtrato TItem="LoteNaLista" Itens="p.Lotes" Chave="x => x.LoteId" Legenda="Lotes gerados, do mais novo ao mais antigo" AtributosDaLinha="AtributosDoLote"
                            RotuloDoDetalhe="Guias do lote" TituloDoDetalhe="@(x => $"Lote {x.Numero} · {x.Convenio}")" DetalheGrande="true"
                            Selecionado="LoteEscolhido(p.Lotes)" SelecionadoChanged="EscolherLoteAsync"
-                           Novas="_lotesNovos">
+                           Novas="_lotesNovos" NoLugar="@((_loteEscolhido is not null) ? VistaNoLugarDe_entrega() : null)">
                 <Cabecalho><th scope="col" class="num">Lote</th><th scope="col" class="col-folga">Convênio</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Valor</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
                 <Linha Context="x">
                     <td class="num forte" data-numero-do-lote>@x.Numero</td>
@@ -265,25 +265,14 @@ else
 
 @* Os diálogos dos lotes abrem por cima do detalhe grande (B31). *@
 <div class="acima-do-detalhe">
-<Flutuante Aberto="_entregando is not null" OnFechar="() => _entregando = null" Id="entrega" Tipo="modal modal--dialogo" Titulo="@($"Registrar a entrega do lote {_entregando?.Numero}")"
+<Flutuante Aberto="@((_entregando is not null) && !(_loteEscolhido is not null))" OnFechar="() => _entregando = null" Id="entrega" Tipo="modal modal--dialogo" Titulo="@($"Registrar a entrega do lote {_entregando?.Numero}")"
            Subtitulo="Depois de entregar o arquivo no portal do convênio. Registrada a entrega, o lote não se cancela mais.">
-    <ChildContent>
-        @if (_rEntrega is { Ok: false } recusa && recusa.Erros.Count == 0) {<Aviso Tipo="erro" data-recusa-entrega>@recusa.Mensagem</Aviso>}
-        <CampoData Rotulo="Dia da entrega no portal" Id="lote-entrega-data" @bind-Valor="_dataDaEntrega" Erro="@_rEntrega?.Erro("Data")" data-foco />
-        <CampoTexto Rotulo="Protocolo" Id="lote-entrega-protocolo" @bind-Valor="_protocolo" Maximo="40" Erro="@_rEntrega?.Erro("Protocolo")" Dica="O número que o portal mostrou ao receber o arquivo." />
-    </ChildContent>
+    <ChildContent>@NoLugar_entrega_Corpo</ChildContent>
     <Rodape><Botao OnClick="() => _entregando = null">Voltar</Botao><Botao Tipo="principal" OnClick="RegistrarEntregaAsync" RotuloAoGravar="Registrando…" Feito="@_feitoNoModal" data-acao="confirmar-entrega">Registrar entrega</Botao></Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar-lote" Tipo="modal modal--dialogo" Titulo="@($"Cancelar o lote {_cancelando?.Numero}")">
-    <ChildContent>
-        @if (_cancelando is { } c)
-        {
-            <p>@c.Convenio · @Competencia(c.Competencia) · @Formato.Quantos(c.Guias, "guia", "guias"). Só se cancela lote que não foi entregue. As guias voltam para as baixadas sem lote; o lote cancelado continua na lista, com o motivo, e o número dele não volta.</p>
-            @if (_rCancelar is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-cancelamento>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
-            <CampoTexto Rotulo="Motivo" Id="lote-motivo" @bind-Valor="_motivo" Maximo="500" Erro="@_rCancelar?.Erro("Motivo")" Exemplo="Carteirinha errada numa das guias" data-foco />
-        }
-    </ChildContent>
+<Flutuante Aberto="@(_cancelando is not null)" OnFechar="() => _cancelando = null" Id="cancelar-lote" Tipo="modal modal--dialogo" Titulo="@($"Cancelar o lote {_cancelando?.Numero}")">
+    <ChildContent>@NoLugar_cancelar_lote_Corpo</ChildContent>
     <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" Feito="@_feitoNoModal" data-acao="confirmar-cancelamento">Cancelar o lote</Botao></Rodape>
 </Flutuante>
 </div>
@@ -530,4 +519,47 @@ else
     };
 
     private static string TomDaSituacao(SituacaoDoLote s) => s switch { SituacaoDoLote.Entregue => "sucesso", SituacaoDoLote.Cancelado => "", _ => "atencao" };
+
+    // ───────────── Nunca pop-out sobre pop-out (regra do dono): de dentro do pop-out aberto, o passo abre NO LUGAR ─────────────
+    private RenderFragment NoLugar_entrega_Corpo => __builder =>
+    {
+
+        @if (_rEntrega is { Ok: false } recusa && recusa.Erros.Count == 0) {<Aviso Tipo="erro" data-recusa-entrega>@recusa.Mensagem</Aviso>}
+        <CampoData Rotulo="Dia da entrega no portal" Id="lote-entrega-data" @bind-Valor="_dataDaEntrega" Erro="@_rEntrega?.Erro("Data")" data-foco />
+        <CampoTexto Rotulo="Protocolo" Id="lote-entrega-protocolo" @bind-Valor="_protocolo" Maximo="40" Erro="@_rEntrega?.Erro("Protocolo")" Dica="O número que o portal mostrou ao receber o arquivo." />
+        };
+
+    private RenderFragment NoLugar_entrega_Pe => __builder =>
+    {
+<Botao Tipo="principal" OnClick="RegistrarEntregaAsync" RotuloAoGravar="Registrando…" Feito="@_feitoNoModal" data-acao="confirmar-entrega">Registrar entrega</Botao>    };
+
+    private RenderFragment NoLugar_cancelar_lote_Corpo => __builder =>
+    {
+
+        @if (_cancelando is { } c)
+        {
+            <p>@c.Convenio · @Competencia(c.Competencia) · @Formato.Quantos(c.Guias, "guia", "guias"). Só se cancela lote que não foi entregue. As guias voltam para as baixadas sem lote; o lote cancelado continua na lista, com o motivo, e o número dele não volta.</p>
+            @if (_rCancelar is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-cancelamento>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
+            <CampoTexto Rotulo="Motivo" Id="lote-motivo" @bind-Valor="_motivo" Maximo="500" Erro="@_rCancelar?.Erro("Motivo")" Exemplo="Carteirinha errada numa das guias" data-foco />
+        }
+        };
+
+    private RenderFragment NoLugar_cancelar_lote_Pe => __builder =>
+    {
+<Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" Feito="@_feitoNoModal" data-acao="confirmar-cancelamento">Cancelar o lote</Botao>    };
+
+    /// <summary>A vista no lugar do pop-out aberto, com "Voltar"; nula, o conteúdo de sempre. Com ele fechado, o passo segue no seu
+    /// pop-out (o único na tela).</summary>
+    private RenderFragment? VistaNoLugarDe_entrega()
+    {
+        if (_entregando is not null)
+            return __builder =>
+            {
+                <VistaNoLugar Id="entrega" Titulo="@($"Registrar a entrega do lote {_entregando?.Numero}")" Subtitulo="Depois de entregar o arquivo no portal do convênio. Registrada a entrega, o lote não se cancela mais." RotuloDoVoltar="Voltar" OnVoltar="() => _entregando = null">
+                    <ChildContent>@NoLugar_entrega_Corpo</ChildContent>
+                    <Rodape>@NoLugar_entrega_Pe</Rodape>
+                </VistaNoLugar>
+            };
+        return null;
+    }
 }

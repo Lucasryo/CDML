@@ -163,7 +163,7 @@ else
 <Flutuante Aberto="@((_passo is not null) && !(_escolhido is not null))" OnFechar="() => _passo = null" Id="passo-do-recado" Tipo="modal modal--dialogo" Titulo="@TituloDoPasso()"
            Subtitulo="@(_daVez is { } dv ? $"{dv.DeQuem} · {dv.Assunto}" : null)">
     <ChildContent>@NoLugar_passo_do_recado_Corpo</ChildContent>
-    <Rodape>@NoLugar_passo_do_recado_Pe</Rodape>
+    <Rodape><Botao OnClick="() => _passo = null">Voltar</Botao><Botao Tipo="principal" OnClick="ConfirmarPassoAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-passo">@(_passo == Passo.Responder ? "Enviar resposta" : "Registrar")</Botao></Rodape>
 </Flutuante>
 
 @code {

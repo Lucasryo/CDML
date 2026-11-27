@@ -73,10 +73,10 @@ else
     </TabelaExtrato>
 }
 
-<Flutuante Aberto="@((_daVez is not null) && !(_escolhido is not null))" OnFechar="() => _daVez = null" Id="passo-do-retorno" Tipo="modal modal--dialogo" Titulo="@(_dispensar ? "Dispensar o retorno" : "Registrar contato")"
+<Flutuante Aberto="@((_daVez is not null) && !((_escolhido is not null) && !(_dispensar)))" OnFechar="() => _daVez = null" Id="passo-do-retorno" Tipo="modal modal--dialogo" Titulo="@(_dispensar ? "Dispensar o retorno" : "Registrar contato")"
            Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {dv.ComQuem}" : null)">
     <ChildContent>@NoLugar_passo_do_retorno_Corpo</ChildContent>
-    <Rodape>@NoLugar_passo_do_retorno_Pe</Rodape>
+    <Rodape><Botao OnClick="() => _daVez = null">Voltar</Botao><Botao Tipo="@(_dispensar ? "perigo" : "principal")" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-retorno">@(_dispensar ? "Dispensar" : "Registrar")</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -142,7 +142,7 @@ else
     /// detalhe aberto, o passo continua no seu pop-out (é o único na tela).</summary>
     private RenderFragment? VistaNoLugarDoDetalhe()
     {
-        if (_daVez is not null)
+        if ((_daVez is not null) && !(_dispensar))
             return __builder =>
             {
                 <VistaNoLugar Id="passo-do-retorno" Titulo="@(_dispensar ? "Dispensar o retorno" : "Registrar contato")" Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {dv.ComQuem}" : null)" RotuloDoVoltar="Voltar ao detalhe" OnVoltar="() => _daVez = null">

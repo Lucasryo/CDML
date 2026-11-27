@@ -134,10 +134,13 @@ else
 </Flutuante>
 
 @* ───────────── Avisar, entregar e cancelar ───────────── *@
-<Flutuante Aberto="@((_passo is not null) && !(_escolhido is not null))" OnFechar="() => _passo = null" Id="passo-do-documento" Tipo="@(_passo == "entregar" ? "modal modal--acao" : "modal modal--dialogo")" Titulo="@TituloDoPasso()"
+<Flutuante Aberto="@((_passo is not null) && !((_escolhido is not null) && !(_passo == "cancelar")))" OnFechar="() => _passo = null" Id="passo-do-documento" Tipo="@(_passo == "entregar" ? "modal modal--acao" : "modal modal--dialogo")" Titulo="@TituloDoPasso()"
            Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {RegrasDosDocumentos.Rotulo(dv.Tipo)} · {dv.Protocolo}" : null)">
     <ChildContent>@NoLugar_passo_do_documento_Corpo</ChildContent>
-    <Rodape>@NoLugar_passo_do_documento_Pe</Rodape>
+    <Rodape>
+        <Botao OnClick="() => _passo = null">Voltar</Botao>
+        <Botao Tipo="@(_passo == "cancelar" ? "perigo" : "principal")" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-documento">@(_passo switch { "avisar" => "Registrar o aviso", "entregar" => "Registrar a entrega", _ => "Cancelar o documento" })</Botao>
+    </Rodape>
 </Flutuante>
 
 @code {
@@ -360,7 +363,7 @@ else
     /// detalhe aberto, o passo continua no seu pop-out (é o único na tela).</summary>
     private RenderFragment? VistaNoLugarDoDetalhe()
     {
-        if (_passo is not null)
+        if ((_passo is not null) && !(_passo == "cancelar"))
             return __builder =>
             {
                 <VistaNoLugar Id="passo-do-documento" Titulo="@TituloDoPasso()" Subtitulo="@(_daVez is { } dv ? $"{dv.Paciente} · {RegrasDosDocumentos.Rotulo(dv.Tipo)} · {dv.Protocolo}" : null)" RotuloDoVoltar="Voltar ao detalhe" OnVoltar="() => _passo = null">
