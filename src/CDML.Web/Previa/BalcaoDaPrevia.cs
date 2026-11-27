@@ -124,8 +124,14 @@ internal static class BalcaoDaPrevia
 
         if (primeiraCompra is { } compra)
         {
-            d.Por(NotaFiscalImportada.Registrar(TipoDaNotaImportada.NFe, DirecaoDaNotaImportada.Compra, ChaveDaNotaJaImportada, "123", "1", hoje.AddDays(-5), compra.Parcelas[0].Valor,
+            var nota = d.Por(NotaFiscalImportada.Registrar(TipoDaNotaImportada.NFe, DirecaoDaNotaImportada.Compra, ChaveDaNotaJaImportada, "123", "1", hoje.AddDays(-5), compra.Parcelas[0].Valor,
                 CnpjDoFornecedorDeExemplo, fornecedores[0], null, null, compra.Id, autor, agora));
+
+            // A nota veio com o XML (rodada v86: sem ele, ela seria "só do PDF" e o XML a completaria em vez de dizer "Já importada").
+            var xml = System.Text.Encoding.UTF8.GetBytes($"<?xml version=\"1.0\" encoding=\"UTF-8\"?><nfeProc xmlns=\"http://www.portalfiscal.inf.br/nfe\"><NFe><infNFe Id=\"NFe{ChaveDaNotaJaImportada}\"><ide><mod>55</mod><serie>1</serie><nNF>123</nNF></ide><emit><CNPJ>{CnpjDoFornecedorDeExemplo}</CNPJ><xNome>{fornecedores[0]}</xNome></emit></infNFe></NFe></nfeProc>");
+            var guardado = RecepcaoDaPrevia.GuardarArquivoSemeado(xml, "nfe-123.xml", "application/xml");
+            var anexo = d.Por(Anexo.Novo(DonoDoAnexo.Titulo, compra.Id, guardado.Chave, guardado.NomeOriginal, guardado.TipoDeConteudo, guardado.Tamanho, guardado.Sha256, autor, agora));
+            nota.Anexar(anexo.Id, null);
         }
     }
 

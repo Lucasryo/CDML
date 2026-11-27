@@ -77,14 +77,18 @@ public class NotasEContasNoBancoTests
         N("de-outro.xml").Should().Match<NotaNaPrevia>(n => n.Acao == AcaoDaImportacao.Ilegivel && n.Motivo!.Contains("não é da clínica"));
         N("emitida.xml").Should().Match<NotaNaPrevia>(n => n.Acao == AcaoDaImportacao.LigarAContaExistente && n.ContaExistenteId == contaDaConsulta && n.ContraparteId == paciente);
         N("emitida-nova.xml").Acao.Should().Be(AcaoDaImportacao.CriarContaAReceber);
-        (p.Novas, p.Ignoradas).Should().Be((4, 2));
-        p.Avisos.Should().ContainSingle(x => x.StartsWith("sobra.pdf", StringComparison.Ordinal));
+        // Rodada v86: o PDF sem o XML entra (aqui o "PDF" fictício não tem texto: tudo em branco, a pessoa diz de quem é).
+        N("sobra.pdf").Should().Match<NotaNaPrevia>(n => n.Acao == AcaoDaImportacao.Completar && n.Origem == OrigemDaNota.PdfSemTexto && n.Direcao == null
+            && n.Valor == null && n.LidosDoPdf!.Count == 0 && n.ArquivoPdf == "sobra.pdf");
+        (p.Novas, p.Ignoradas).Should().Be((5, 2));
+        p.Avisos.Should().BeEmpty("a recusa \"PDF sem o XML\" saiu: o PDF sozinho entra");
         (await a.Banco().Set<NotaFiscalImportada>().CountAsync()).Should().Be(0, "a prévia não grava nada");
 
         var r = await notas.ImportarAsync(arquivos);
         r.Sucesso.Should().BeTrue(r.Mensagem);
         r.Valor!.Importadas.Should().HaveCount(4, string.Join(" | ", r.Valor.Recusadas.Select(x => x.Chave + ": " + x.Motivo)));
-        r.Valor.Recusadas.Should().BeEmpty();
+        r.Valor.Recusadas.Should().ContainSingle("só o PDF sem texto, que ninguém completou, fica de fora; o resto do lote entra")
+            .Which.Should().Match<NotaRecusada>(x => x.Chave == "sobra.pdf" && x.Motivo.Contains("compra"));
 
         var banco2 = a.Banco();
         var notaDaCompra = await banco2.Set<NotaFiscalImportada>().SingleAsync(n => n.Chave == ChaveNFe(Fornecedor, 123));
@@ -122,7 +126,7 @@ public class NotasEContasNoBancoTests
         r.Valor!.NomeDoArquivo.Should().Be("notas-2026-11-01-a-2026-11-30.zip");
         using var zip = new ZipArchive(new MemoryStream(r.Valor.Conteudo), ZipArchiveMode.Read);
         var chave = ChaveNFe(Fornecedor, 123);
-        zip.Entries.Select(e => e.FullName).Should().BeEquivalentTo(["notas.csv", $"a-pagar/{chave}.xml", $"a-pagar/{chave}.pdf", $"a-pagar/nfse:{Laboratorio}:55.xml"]);
+        zip.Entries.Select(e => e.FullName).Should().BeEquivalentTo(["notas.csv", $"a-pagar/{chave}.xml", $"a-pagar/{chave}.pdf", $"a-pagar/nfse-{Laboratorio}-55.xml"]);
         using var leitor = new StreamReader(zip.GetEntry("notas.csv")!.Open(), Encoding.UTF8);
         var csv = await leitor.ReadToEndAsync();
         csv.Should().Contain(chave).And.Contain("Distribuidora Exemplo de Materiais Ltda").And.Contain("300,00").And.Contain("Em aberto");

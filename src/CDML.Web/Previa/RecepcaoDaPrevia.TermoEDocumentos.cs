@@ -21,6 +21,10 @@ public sealed partial class RecepcaoDaPrevia
 {
     private static readonly ArquivosDaPrevia ArquivosEmMemoria = new();
 
+    /// <summary>Guarda um arquivo semeado (ex.: o XML da nota já importada) no mesmo armazenamento em memória dos serviços da prévia.</summary>
+    internal static ArquivoGuardado GuardarArquivoSemeado(byte[] conteudo, string nomeOriginal, string tipoDeConteudo) =>
+        ArquivosEmMemoria.Guardar(conteudo, nomeOriginal, tipoDeConteudo);
+
     public ITermoEDocumentosNaTela TermoEDocumentos(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
