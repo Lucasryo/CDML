@@ -1,9 +1,11 @@
 @* Aviso na própria tela. Erro é lido na hora pelo leitor de tela (alert); o resto, em status.
-   Compacto: uma linha de 40 (respiro de 8), para as telas de trabalho de layout fixo (Agenda, Recepção do dia). *@
+   Compacto: uma linha de 40 (respiro de 8), para as telas de trabalho de layout fixo (Agenda, Recepção do dia).
+   As ações ficam num grupo próprio: sem espaço, descem para baixo do texto (que nunca fica espremido); no celular, em largura
+   total, e o botão com nome de pessoa quebra em linhas (print do dono, 27/11/2026, "Emitir em nome de ANTONIO …"). *@
 <div class="@Classes" role="@(Tipo == "erro" ? "alert" : "status")" @attributes="Atributos">
     <Icone Nome="@NomeDoIcone" />
     <div class="aviso__texto">@ChildContent</div>
-    @Acao
+    @if (Acao is not null) {<div class="aviso__acoes" data-aviso-acoes>@Acao</div>}
 </div>
 
 @code {

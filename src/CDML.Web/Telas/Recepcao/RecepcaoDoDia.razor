@@ -1311,7 +1311,7 @@ else
                         @foreach (var i in resolvidos)
                         {
                             var id = i.ImprevistoId;
-                            <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirImprevisto(id)" data-acao="abrir-imprevisto">@i.Profissional, @i.Descricao.ToLowerInvariant()@(i.Aberto ? null : " (encerrado)")</Botao>
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirImprevisto(id)" Classe="botao--quebra" data-acao="abrir-imprevisto">@i.Profissional, @i.Descricao.ToLowerInvariant()@(i.Aberto ? null : " (encerrado)")</Botao>
                         }
                     </p>
                 }

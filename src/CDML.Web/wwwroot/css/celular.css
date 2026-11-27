@@ -272,6 +272,11 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   /* --altura-barra-de-baixo: o quanto a barra ocupa embaixo, com a borda segura (o que as telas usam para subir o que fica preso embaixo). */
   :root { --alt-barra-app: calc(var(--alt-64) + var(--esp-16)); --altura-barra-de-baixo: calc(var(--alt-barra-app) + var(--seguro-base)); }
   .app__conteudo { padding-bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--esp-16)); }
+  /* Aviso com ação no celular (print do dono, 27/11/2026): o texto em largura total e as ações embaixo, em largura total, com
+     48 de toque; o nome longo quebra em linhas dentro do botão. */
+  .aviso:not(.aviso--compacto) .aviso__acoes { flex-basis: 100%; flex-direction: column; align-items: stretch; }
+  .aviso:not(.aviso--compacto) .aviso__acoes .botao { width: 100%; min-height: var(--controle-48); height: auto; padding-block: var(--esp-8);
+    white-space: normal; text-align: center; overflow-wrap: anywhere; }
   /* Os avisos que sobem do canto (notificação) nascem acima da barra, na largura da tela menos a margem. */
   .pilha-de-avisos, .notificacao:not(.pilha-de-avisos > .notificacao) { left: var(--esp-16); right: var(--esp-16); bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--esp-16)); align-items: stretch; }
   .pilha-de-avisos > .notificacao { max-width: 100%; }
