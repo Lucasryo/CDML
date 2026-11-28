@@ -27,7 +27,7 @@
             <div class="pilha g-16" data-precos>
                 <div class="pilha g-4">
                     <h3 class="t-16">Preço no particular</h3>
-                    <p class="t-14 suave">@(string.IsNullOrWhiteSpace(Especialidade) ? "Sem especialidade: o preço vale só para este profissional." : $"Da especialidade {Especialidade}: vale para quem a atende.")</p>
+                    <p class="t-12 suave">@(string.IsNullOrWhiteSpace(Especialidade) ? "Sem especialidade: o preço vale só para este profissional." : $"Da especialidade {Especialidade}: vale para quem a atende.")</p>
                 </div>
                 <div class="grade grade--2">
                     @Preco("Consulta", "vp-consulta", "PrecoDaConsulta", _consulta, _vigenteConsulta)
@@ -41,7 +41,7 @@
             <div class="pilha g-16" data-repasse>
                 <div class="pilha g-4">
                     <h3 class="t-16">Repasse padrão</h3>
-                    <p class="t-14 suave">Por atendimento particular, sobre o que o paciente pagou. Regras por tipo e de convênio ficam em Repasses.</p>
+                    <p class="t-12 suave">Sobre o que o paciente pagou. Por tipo e convênio: em Repasses.</p>
                 </div>
                 <div class="grade grade--2">
                     <CampoSegmentado Rotulo="Como" Id="vp-tipo-repasse" Opcoes="TiposDoRepasse" Valor="@_tipo" ValorChanged="TrocarTipoAsync" Erro="@Erro("TipoDoRepasse")" />
