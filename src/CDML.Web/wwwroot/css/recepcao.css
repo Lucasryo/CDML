@@ -119,6 +119,21 @@
   .grade-semanal__dia { grid-template-columns: var(--larg-96) repeat(4, minmax(0, 1fr)); }
 }
 
+/* QA de Design v88 (390): quatro horas numa linha não cabiam (só o relógio aparecia). No celular, cada dia vira um bloco: o dia
+   em cima e as horas em 2 × 2, cada uma com o nome curto; o dia que não atende esconde as horas. */
+@media (max-width: 599px) {
+  .grade-semanal__cab { display: none; }
+  .grade-semanal { gap: var(--esp-16); }
+  .grade-semanal__dia { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--esp-8); }
+  .grade-semanal__dia > .marca { grid-column: 1 / -1; min-height: var(--controle-48); }
+  .grade-semanal__dia:has(> .marca input:not(:checked)) > .campo { display: none; }
+  .grade-semanal__dia > .campo::before { display: block; font: var(--tipo-rotulo); color: var(--cor-texto-suave); margin-bottom: var(--esp-4); }
+  .grade-semanal__dia > .campo:nth-of-type(1)::before { content: "Início"; }
+  .grade-semanal__dia > .campo:nth-of-type(2)::before { content: "Fim"; }
+  .grade-semanal__dia > .campo:nth-of-type(3)::before { content: "Pausa de"; }
+  .grade-semanal__dia > .campo:nth-of-type(4)::before { content: "Pausa até"; }
+}
+
 @media print {
   .declaracao-acoes, .pagina__cab { display: none; }
 }

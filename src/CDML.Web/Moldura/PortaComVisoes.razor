@@ -6,7 +6,8 @@
 @if (Visiveis.Count > 1)
 {
     <div class="porta-com-visoes" data-porta="@Grupo.Id">
-        <Abas Itens="Visiveis" Ativa="@Ativa" Rotulo="@Grupo.Nome" />
+        @* QA de Design v88: a porta é um seletor de pílulas (não abas sublinhadas), para não se confundir com as abas da própria tela. *@
+        <Abas Itens="Visiveis" Ativa="@Ativa" Rotulo="@Grupo.Nome" Seletor="true" />
     </div>
 }
 
