@@ -22,7 +22,7 @@ public sealed class ServicoDoAtendimentoV8(IDadosDoFinanceiro dados, IUsuarioAtu
             return [];
         }
 
-        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.CodigoDoProcedimento != null), ct).ConfigureAwait(false);
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.CodigoDoProcedimento != null && p.ConvenioId == null), ct).ConfigureAwait(false);
         return RegrasDosProcedimentos.Opcoes(precos, eu.Id, Hoje).Select(p => new ProcedimentoDaTabela(p.Id, p.CodigoDoProcedimento!, p.Descricao, p.Valor)).ToList();
     }
 
@@ -73,7 +73,7 @@ public sealed class ServicoDoAtendimentoV8(IDadosDoFinanceiro dados, IUsuarioAtu
                 throw new RegraVioladaException("Atendimento de convênio: o procedimento vai na guia, pelo faturamento (não no balcão).", "procedimento");
             }
 
-            var preco = await ObterAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Id == precoId), "Escolha um procedimento da tabela do particular.", "procedimento", ct).ConfigureAwait(false);
+            var preco = await ObterAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Id == precoId && p.ConvenioId == null), "Escolha um procedimento da tabela do particular.", "procedimento", ct).ConfigureAwait(false);
             if (!preco.VigenteEm(Hoje) || (preco.ProfissionalId is { } dono && dono != at.ProfissionalId))
             {
                 throw new RegraVioladaException("Este preço não vale hoje para você: escolha de novo na lista.", "procedimento");

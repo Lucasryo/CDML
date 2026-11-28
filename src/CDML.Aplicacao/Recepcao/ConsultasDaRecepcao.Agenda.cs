@@ -46,12 +46,15 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         };
     }
 
-    public async Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default)
+    public Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default) =>
+        PrecoPrevistoAsync(profissionalId, tipo, tipoDeAtendimentoId, data, null, ct);
+
+    public async Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, Guid? convenioId, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == tipo), ct).ConfigureAwait(false);
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == tipo && p.ConvenioId == convenioId), ct).ConfigureAwait(false);
         var especialidade = await ContaDoAgendamento.EspecialidadeAsync(Dados, profissionalId, ct).ConfigureAwait(false);
-        return TabelaDoParticular.PrecoPara(precos, tipo, null, profissionalId, data, especialidade, tipoDeAtendimentoId)?.Valor;
+        return TabelaDoParticular.PrecoPara(precos, tipo, null, profissionalId, data, especialidade, tipoDeAtendimentoId, convenioId)?.Valor;
     }
 
     public Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct = default) =>
@@ -144,7 +147,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
     public async Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var agenda = ComGrade(await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false));
+        var agenda = await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
         int? duracao = null;
         if (tipoDeAtendimentoId is { } tipoId)
         {
@@ -169,7 +172,9 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         var de = new DateOnly(ano, mes, 1);
         var ate = de.AddMonths(1).AddDays(-1);
-        var agenda = ComGrade(await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false));
+        var agenda = await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
+        var especialidade = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == profissionalId).Select(p => p.Especialidade), ct).ConfigureAwait(false);
+        var duracao = DuracaoDoAgendar(especialidade, await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>(), ct).ConfigureAwait(false));
         var doMes = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data >= de && a.Data <= ate), ct).ConfigureAwait(false))
             .ToLookup(a => a.Data);
         var bloqueios = await BloqueiosAtivosAsync(de, ate, ct).ConfigureAwait(false);
@@ -188,7 +193,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
                 var doDia = doMes[dia].ToList();
                 var livres = agenda is null
                     ? ProcuraDeHorario.LivresSemGrade(profissionalId, dia, ProcuraDeHorario.DuracaoSemAgenda(doDia), doDia, bloqueios, null, AgoraNaClinica)
-                    : ProcuraDeHorario.Livres(agenda, dia, null, doDia, bloqueios, null, AgoraNaClinica);
+                    : ProcuraDeHorario.Livres(agenda, dia, duracao, doDia, bloqueios, null, AgoraNaClinica);
                 s = livres.Count > 0 ? SituacaoDoDiaNaAgenda.Livre : SituacaoDoDiaNaAgenda.Cheio;
             }
 
@@ -205,11 +210,20 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         // O antigo exame em parceria (saiu do sistema, dono 22/11/2026) fica fora de toda lista e escolha.
         var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => (incluirInativos || t.Ativo) && t.Local != LocalDoAtendimento.EmParceria), ct)
             .ConfigureAwait(false);
-        return tipos.OrderByDescending(t => t.Ativo).ThenBy(t => t.Nome, StringComparer.Create(PtBr, true))
-            .Select(t => new TipoDeAtendimentoNaTela(t.Id, t.Nome, t.Natureza, t.DuracaoEmMinutos, t.Especialidade, t.CodigoDoProcedimento, t.InstrucoesDePreparo, t.Ativo,
-                t.RegiaoDoCorpo is null ? null : new ExameNoMapaDoCorpo(t.RegiaoDoCorpo, t.MedidaDaSerie, t.UnidadeDaSerie, t.ReferenciaDaSerie, t.ReferenciaEhMinima)))
-            .ToList();
+        return tipos.OrderByDescending(t => t.Ativo).ThenBy(t => t.Nome, StringComparer.Create(PtBr, true)).Select(NaTela).ToList();
     }
+
+    private static TipoDeAtendimentoNaTela NaTela(TipoDeAtendimentoDaAgenda t) =>
+        new(t.Id, t.Nome, t.Natureza, t.DuracaoEmMinutos, t.Especialidade, t.CodigoDoProcedimento, t.InstrucoesDePreparo, t.Ativo,
+            t.RegiaoDoCorpo is null ? null : new ExameNoMapaDoCorpo(t.RegiaoDoCorpo, t.MedidaDaSerie, t.UnidadeDaSerie, t.ReferenciaDaSerie, t.ReferenciaEhMinima));
+
+    /// <summary>
+    /// CI v91: a duração com que a grade e o calendário calculam o livre de um profissional é a do tipo que o Agendar escolhe sozinho
+    /// para ele (<see cref="RegrasDoFluxoDeAgendar.TipoPadrao"/>); sem tipo, a da agenda (a duração padrão da clínica). Livre na tela =
+    /// horário que o Agendar aceita.
+    /// </summary>
+    private static int? DuracaoDoAgendar(string? especialidade, IEnumerable<TipoDeAtendimentoDaAgenda> tipos) =>
+        RegrasDoFluxoDeAgendar.TipoPadrao(especialidade, tipos.Where(t => t.Local != LocalDoAtendimento.EmParceria).Select(NaTela))?.DuracaoEmMinutos;
 
     public async Task<IReadOnlyList<ContatoNaTela>> ContatosAsync(Guid agendamentoId, CancellationToken ct = default)
     {
@@ -426,7 +440,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
             : agenda is null
                 ? ProcuraDeHorario.LivresSemGrade(p.ProfissionalId, data, ProcuraDeHorario.DuracaoSemAgenda(doDia), doDia, c.Bloqueios, Feriado(data), AgoraNaClinica)
                     .Select(h => new LivreNaGrade(h.Inicio, h.Fim, 0, SemGrade: true)).ToList()
-                : Livres(agenda, data, null, c).Select(h => new LivreNaGrade(h.Inicio, h.Fim, QuemCombinaNaVaga(p, agenda, data, h.Inicio, c).Count)).ToList();
+                : Livres(agenda, data, DuracaoDoAgendar(p.Especialidade, c.Tipos.Values), c).Select(h => new LivreNaGrade(h.Inicio, h.Fim, QuemCombinaNaVaga(p, agenda, data, h.Inicio, c).Count)).ToList();
         var entidades = c.Agendamentos.Where(a => a.ProfissionalId == p.ProfissionalId && a.Data == data).ToDictionary(a => a.Id);
         var naGrade = c.NaTela[p.ProfissionalId].Where(a => a.Data == data && a.Situacao != SituacaoDoAgendamento.Cancelado)
             .Select(a => (A: a, E: entidades[a.AgendamentoId], Pedido: PedidoDe(a, c), PrimeiraVez: PrimeiraVez(a, c)))

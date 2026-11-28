@@ -155,6 +155,9 @@ public sealed class AgendaDoProfissional
         AlteradaPorNome = autor.Nome;
     }
 
+    /// <summary>v91: a linha só para o "como atende" (por ordem de chegada, sala padrão); os horários vêm do horário da clínica.</summary>
+    public static AgendaDoProfissional SemGrade(Guid profissionalId) => new() { Id = profissionalId, DuracaoEmMinutos = 30 };
+
     /// <summary>Só a ligação com o usuário do sistema, ainda sem grade (dono, 24/11/2026: criar o acesso e ligar o médico num lugar
     /// só, em Usuários e acessos). Sem dias de atendimento a agenda não oferece horário: a grade vem depois, na Agenda.</summary>
     public static AgendaDoProfissional SoComUsuario(Guid profissionalId, Guid usuarioId, Autor autor, DateTimeOffset agora)

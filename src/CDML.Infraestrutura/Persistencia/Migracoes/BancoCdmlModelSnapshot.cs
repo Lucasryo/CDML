@@ -4898,6 +4898,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<int>("Tipo")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("TipoDeAtendimentoId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("ValidadeEmDias")
                         .HasColumnType("integer");
 
@@ -7527,6 +7530,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<Guid?>("ConvenioId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -7637,6 +7643,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<TimeOnly>("AbreAs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(7, 0, 0));
+
                     b.Property<DateTimeOffset>("AlteradaEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -7644,6 +7655,21 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<int>("DiasDeFuncionamento")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(126);
+
+                    b.Property<int>("DuracaoPadraoEmMinutos")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(30);
+
+                    b.Property<TimeOnly>("FechaAs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(19, 0, 0));
 
                     b.Property<int>("HorasDeReservaDoPortal")
                         .ValueGeneratedOnAdd()

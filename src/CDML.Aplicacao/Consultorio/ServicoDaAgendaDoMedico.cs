@@ -158,11 +158,11 @@ public sealed class ServicoDaAgendaDoMedico(IDadosDoFinanceiro dados, IUsuarioAt
         }
 
         RegrasDoImprevisto.Conferir(tipo, null, ausencia.SaiAs);
-        var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == eu.Id), ct).ConfigureAwait(false);
+        var agenda = await CDML.Aplicacao.Recepcao.GradeDaClinica.DoProfissionalAsync(Dados, eu.Id, ct).ConfigureAwait(false); // v91: o horário da clínica
         var turno = agenda?.TurnoDo(data);
         if (tipo == TipoDeImprevisto.SaiAntes && turno is not null && ausencia.SaiAs >= turno.Fim)
         {
-            throw new RegraVioladaException($"O seu turno termina às {turno.Fim:HH\\:mm}: a saída precisa ser antes disso.", "saiAs");
+            throw new RegraVioladaException($"A clínica fecha às {turno.Fim:HH\\:mm}: a saída precisa ser antes disso.", "saiAs");
         }
 
         var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == eu.Id && a.Data == data), ct).ConfigureAwait(false);

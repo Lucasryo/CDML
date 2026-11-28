@@ -25,7 +25,7 @@ public sealed partial class ServicoDaAgenda
             var horarios = agenda?.Horarios(a.Data) ?? [];
             if (horarios.Count == 0)
             {
-                throw new RegraVioladaException($"{nome} não tem grade neste dia da semana: marque as sessões pela Agenda.", "ritmo");
+                throw new RegraVioladaException($"A clínica não abre neste dia da semana: marque as sessões pela Agenda.", "ritmo");
             }
 
             var inicio = horarios.Any(h => h.Inicio == a.Inicio) ? a.Inicio

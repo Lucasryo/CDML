@@ -37,6 +37,10 @@ public interface IMarcacaoNaTela
     /// <summary>O preço da tabela do particular antes de marcar (nulo: sem preço).</summary>
     Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default);
 
+    /// <summary>v91: com convênio, o preço que o convênio combinou (especialidade, exame ou sessão); nulo: sem preço.</summary>
+    Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, Guid? convenioId, CancellationToken ct = default) =>
+        convenioId is null ? PrecoPrevistoAsync(profissionalId, tipo, tipoDeAtendimentoId, data, ct) : Task.FromResult<decimal?>(null);
+
     Task<IReadOnlyList<HorarioSugerido>> ProximosHorariosAsync(BuscaDeHorario busca, CancellationToken ct = default);
 
     Task<IReadOnlyList<TipoDeAtendimentoNaTela>> TiposAsync(bool incluirInativos = false, CancellationToken ct = default);

@@ -41,6 +41,7 @@ public class MesaNoBancoTests
         {
             (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(p, 30, turnos, "10101012", null))).Sucesso.Should().BeTrue();
         }
+        await CDML.Testes.Recepcao.HorarioDaClinicaDeTeste.DefinirAsync(a, CDML.Testes.Recepcao.HorarioDaClinicaDeTeste.SegASex, 8, 17); // v91
 
         var pacientes = new List<Guid>();
         foreach (var (nome, cpf) in new[] { ("Paciente Mesa Um", "518200011"), ("Paciente Mesa Dois", "518200022"), ("Paciente Mesa Tres", "518200033") })

@@ -69,7 +69,7 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
         ExigirLeitura(PermissoesDaRecepcao.Agendar);
         var nomes = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false);
         var nome = nomes.ToDictionary(p => p.Id, p => p.Nome);
-        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>(), ct).ConfigureAwait(false);
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.ConvenioId == null), ct).ConfigureAwait(false);
         return precos.Where(p => p.VigenteEm(Hoje)).OrderBy(p => p.Descricao, StringComparer.CurrentCulture)
             .Select(p => new PrecoNaTabela(p.Id, p.Tipo, p.CodigoDoProcedimento, p.ProfissionalId, p.ProfissionalId is { } id ? nome.GetValueOrDefault(id) : null,
                 p.Descricao, p.Valor, p.VigenteDe, p.VigenteAte, true, p.CriadoPorNome))

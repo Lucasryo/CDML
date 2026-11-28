@@ -19,12 +19,20 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
 {
     private const string Permissao = PermissoesDoParticular.ConfigurarTabelaDoParticular;
 
-    public async Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default)
+    public Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default) => LerAsync(null, ct);
+
+    public async Task<TabelaDoParticularNaTela> LerAsync(Guid? convenioId, CancellationToken ct = default)
     {
         ExigirLeitura(Permissao);
+        if (convenioId == Guid.Empty) convenioId = null;
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().OrderBy(p => p.Nome).Select(p => new { p.Id, p.Nome, p.Ativo }), ct).ConfigureAwait(false);
         var nomes = profissionais.ToDictionary(p => p.Id, p => p.Nome);
-        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>(), ct).ConfigureAwait(false);
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.ConvenioId == convenioId), ct).ConfigureAwait(false);
+        var convenios = await Dados.ListarAsync(
+            from cv in Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Situacao != SituacaoDoConvenio.Encerrado)
+            join cp in Dados.Ler<Contraparte>() on cv.ContraparteId equals cp.Id
+            orderby cp.Nome
+            select new OpcaoDeLista(cv.Id, cp.Nome, null), ct).ConfigureAwait(false);
         var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().OrderBy(t => t.Nome).Select(t => new { t.Id, t.Nome, t.Ativo, t.Natureza, t.Local }), ct).ConfigureAwait(false);
         var nomesDosTipos = tipos.ToDictionary(t => t.Id, t => t.Nome);
         var especialidades = await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>().Where(e => e.Ativa).OrderBy(e => e.Nome).Select(e => e.Nome), ct).ConfigureAwait(false);
@@ -54,6 +62,10 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
             TiposDeAtendimento = tipos.Where(t => t.Ativo).Select(t => new OpcaoDeLista(t.Id, t.Nome)).ToList(),
             Exames = tipos.Where(t => t.Ativo && t.Natureza == TipoDeAgendamento.Exame && t.Local != LocalDoAtendimento.EmParceria)
                 .Select(t => new OpcaoDeLista(t.Id, t.Nome)).ToList(),
+            Sessoes = tipos.Where(t => t.Ativo && t.Natureza == TipoDeAgendamento.Sessao && t.Local != LocalDoAtendimento.EmParceria)
+                .Select(t => new OpcaoDeLista(t.Id, t.Nome)).ToList(),
+            Convenios = convenios,
+            ConvenioId = convenioId,
         };
     }
 
@@ -77,18 +89,29 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
                     throw new RegraVioladaException("Escolha um exame do cadastro de exames.", "tipoDeAtendimento");
                 if (preco.Tipo != TipoDeAgendamento.Exame && natureza[0] == TipoDeAgendamento.Exame)
                     throw new RegraVioladaException("Exame tem preço no tipo Exame: troque o tipo para Exame.", "tipoDeAtendimento");
+                // v91 (dono): o mesmo para a sessão — o preço de sessão vai pelo cadastro "Procedimentos e sessões".
+                if (preco.Tipo == TipoDeAgendamento.Sessao && natureza[0] != TipoDeAgendamento.Sessao)
+                    throw new RegraVioladaException("Escolha um procedimento ou sessão do cadastro.", "tipoDeAtendimento");
+                if (preco.Tipo != TipoDeAgendamento.Sessao && natureza[0] == TipoDeAgendamento.Sessao)
+                    throw new RegraVioladaException("Procedimento ou sessão tem preço no tipo Sessão: troque o tipo para Sessão.", "tipoDeAtendimento");
             }
 
             if (preco.Tipo == TipoDeAgendamento.Exame && !string.IsNullOrWhiteSpace(preco.Especialidade))
                 throw new RegraVioladaException("O preço de exame vai pelo exame, não pela especialidade: escolha o exame.", "especialidade");
+            if (preco.Tipo == TipoDeAgendamento.Sessao && !string.IsNullOrWhiteSpace(preco.Especialidade))
+                throw new RegraVioladaException("O preço de sessão vai pelo procedimento ou sessão, não pela especialidade: escolha o procedimento.", "especialidade");
+
+            var convenioId = preco.ConvenioId == Guid.Empty ? null : preco.ConvenioId;
+            if (convenioId is { } cv && !await Dados.ExisteAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == cv && c.Situacao != SituacaoDoConvenio.Encerrado), ct).ConfigureAwait(false))
+                throw new RegraVioladaException("Convênio não encontrado ou encerrado: escolha de novo.", "convenio");
 
             var novo = PrecoDoParticular.Criar(preco.Tipo, preco.CodigoDoProcedimento, preco.ProfissionalId, preco.Descricao, preco.Valor, preco.VigenteDe, Autor, Agora,
-                preco.Especialidade, preco.TipoDeAtendimentoId);
+                preco.Especialidade, preco.TipoDeAtendimentoId, convenioId);
             var (tipo, codigo, profissional, tipoDeAtendimento) = (novo.Tipo, novo.CodigoDoProcedimento, novo.ProfissionalId, novo.TipoDeAtendimentoId);
             // A mesma chave (agora também especialidade e tipo de atendimento): o preço novo fecha o anterior; os de outra chave seguem.
             var abertos = (await Dados.ListarAsync(Dados.Consultar<PrecoDoParticular>().Where(p => p.Tipo == tipo && p.CodigoDoProcedimento == codigo
-                && p.ProfissionalId == profissional && p.TipoDeAtendimentoId == tipoDeAtendimento && (p.VigenteAte == null || p.VigenteAte >= novo.VigenteDe)), ct).ConfigureAwait(false))
-                .Where(p => p.MesmaChave(novo.Tipo, novo.CodigoDoProcedimento, novo.ProfissionalId, novo.Especialidade, novo.TipoDeAtendimentoId)).ToList();
+                && p.ProfissionalId == profissional && p.TipoDeAtendimentoId == tipoDeAtendimento && p.ConvenioId == convenioId && (p.VigenteAte == null || p.VigenteAte >= novo.VigenteDe)), ct).ConfigureAwait(false))
+                .Where(p => p.MesmaChave(novo.Tipo, novo.CodigoDoProcedimento, novo.ProfissionalId, novo.Especialidade, novo.TipoDeAtendimentoId, convenioId)).ToList();
             foreach (var aberto in abertos)
             {
                 aberto.EncerrarAntesDe(novo.VigenteDe, Autor, Agora);
@@ -96,7 +119,7 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
 
             Dados.Adicionar(novo);
             Auditar("particular.preco-incluido", nameof(PrecoDoParticular), novo.Id,
-                $"Preço do particular: {novo.Descricao}, {Moeda(novo.Valor)} a partir de {novo.VigenteDe:dd/MM/yyyy}"
+                $"Preço {(convenioId is null ? "do particular" : "do convênio")}: {novo.Descricao}, {Moeda(novo.Valor)} a partir de {novo.VigenteDe:dd/MM/yyyy}"
                 + (abertos.Count > 0 ? $" (o anterior, de {Moeda(abertos[0].Valor)}, vale até {novo.VigenteDe.AddDays(-1):dd/MM/yyyy})" : string.Empty));
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return novo.Id;

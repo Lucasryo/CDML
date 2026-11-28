@@ -30,7 +30,6 @@
             }
             <span class="grade-agenda__apoio">@Apoio(col)</span>
             @* Sem grade: os horários do expediente aparecem livres (encaixe); o aviso pequeno leva à grade, para quem pode configurar. *@
-            @if (!col.TemGrade && col.BloqueioDoDia is null && SemGrade is not null) {<span class="grade-agenda__sem-grade" data-sem-grade>@SemGrade(col)</span>}
         </div>
     }
 
@@ -108,8 +107,6 @@
     [Parameter] public TimeOnly? Agora { get; set; }
     [Parameter, EditorRequired] public RenderFragment<BlocoNaGrade> Bloco { get; set; } = null!;
     [Parameter, EditorRequired] public RenderFragment<(ColunaDaGrade Coluna, LivreNaGrade Livre)> Livre { get; set; } = null!;
-    /// <summary>O que aparece na coluna de quem ainda não tem grade (o "Definir a grade", para quem pode).</summary>
-    [Parameter] public RenderFragment<ColunaDaGrade>? SemGrade { get; set; }
     /// <summary>Clique no nome do profissional (na grade do dia): abre a semana dele.</summary>
     [Parameter] public EventCallback<Guid> AoAbrirProfissional { get; set; }
     [Parameter] public string Rotulo { get; set; } = "Grade da agenda";
@@ -138,9 +135,9 @@
     private string Apoio(ColunaDaGrade c)
     {
         if (c.BloqueioDoDia is { } b) return b;
-        if (c.TurnoInicio is null) return "Não atende";
-        // Sem grade: na semana, o dia diz "sem grade"; no dia, o "Defina a grade" embaixo já diz (QA de Design, 24/11/2026).
-        var livres = Formato.Quantos(c.Livres.Count, "livre", "livres") + (c.TemGrade || !PorDia ? string.Empty : " · sem grade");
+        // v91: sem grade própria; o dia sem turno é o dia em que a clínica não abre.
+        if (c.TurnoInicio is null) return "Clínica fechada";
+        var livres = Formato.Quantos(c.Livres.Count, "livre", "livres");
         return PorDia || c.Especialidade is null ? livres : $"{c.Especialidade} · {livres}";
     }
 }

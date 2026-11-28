@@ -92,7 +92,8 @@ public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             }
 
             await TravasDoConvenio.ConferirAsync(Dados, dados.PacienteId, dados.ConvenioId, Hoje, dados.Tipo, null, null, ct).ConfigureAwait(false);
-            var a = Agendamento.ChegadaSemHorario(dados.PacienteId, dados.ProfissionalId, Hoje, agenda.DuracaoEmMinutos, dados.Tipo, dados.ConvenioId,
+            var duracao = (await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false)).DuracaoPadraoEmMinutos; // v91: a duração padrão da clínica
+            var a = Agendamento.ChegadaSemHorario(dados.PacienteId, dados.ProfissionalId, Hoje, duracao, dados.Tipo, dados.ConvenioId,
                 dados.Prioridade, dados.Observacao, Autor, Agora);
             Dados.Adicionar(a);
             Auditar("recepcao.chegada", nameof(Agendamento), a.Id, $"Chegada sem horário de {paciente.Nome} às {Agora:HH\\:mm}, por ordem de chegada com {profissional.Nome}");
@@ -128,11 +129,11 @@ public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             from p in Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo)
             join a in Dados.Ler<AgendaDoProfissional>() on p.Id equals a.Id into agendas
             from a in agendas.DefaultIfEmpty()
-            select new { p.Id, p.Nome, p.Especialidade, TemGrade = a != null, PorOrdem = a != null && a.PorOrdemDeChegada, Sala = a == null ? null : a.SalaPadraoId }, ct).ConfigureAwait(false);
+            select new { p.Id, p.Nome, p.Especialidade, PorOrdem = a != null && a.PorOrdemDeChegada, Sala = a == null ? null : a.SalaPadraoId }, ct).ConfigureAwait(false);
         var preferencias = await PreferenciasAsync(ct).ConfigureAwait(false);
         return new ConfiguracaoDaChamada(salas,
             profissionais.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true))
-                .Select(p => new AtendimentoDoProfissional(p.Id, p.Nome, p.Especialidade, p.TemGrade, p.PorOrdem, p.Sala, p.Sala is { } s ? nomes.GetValueOrDefault(s) : null))
+                .Select(p => new AtendimentoDoProfissional(p.Id, p.Nome, p.Especialidade, p.PorOrdem, p.Sala, p.Sala is { } s ? nomes.GetValueOrDefault(s) : null))
                 .ToList(),
             preferencias.LimiteDeEsperaEmMinutos, preferencias.ToleranciaDeAtrasoEmMinutos);
     }
@@ -187,8 +188,13 @@ public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuari
         ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
         {
             var profissional = await ObterAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == profissionalId), "Profissional não encontrado: recarregue a tela.", "profissional", ct).ConfigureAwait(false);
-            var agenda = await Dados.PrimeiroAsync(Dados.Consultar<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false)
-                ?? throw new RegraVioladaException($"{profissional.Nome} ainda não tem grade de atendimento: configure a grade em Agenda primeiro.", "profissional");
+            // v91: sem grade, a linha nasce aqui (ela guarda só o "como atende"; os horários vêm do horário da clínica).
+            var agenda = await Dados.PrimeiroAsync(Dados.Consultar<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false);
+            if (agenda is null)
+            {
+                agenda = AgendaDoProfissional.SemGrade(profissionalId);
+                Dados.Adicionar(agenda);
+            }
             string? sala = null;
             if (salaPadraoId is { } id)
             {
@@ -198,6 +204,27 @@ public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             agenda.DefinirAtendimento(porOrdemDeChegada, salaPadraoId, Autor, Agora);
             Auditar("agenda.atendimento", nameof(AgendaDoProfissional), profissionalId,
                 $"{profissional.Nome}: {(porOrdemDeChegada ? "atende por ordem de chegada" : "atende com horário marcado")}; sala padrão {sala ?? "nenhuma"}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public async Task<HorarioDaClinicaNaTela> HorarioDaClinicaAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        return HorarioDaClinicaNaTela.De(await PreferenciasAsync(ct).ConfigureAwait(false));
+    }
+
+    public Task<Resultado> DefinirHorarioDaClinicaAsync(HorarioDaClinicaNaTela horario, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(horario);
+            var preferencias = await Dados.PrimeiroAsync(Dados.Consultar<PreferenciasDaRecepcao>().Where(p => p.Id == PreferenciasDaRecepcao.Unica), ct).ConfigureAwait(false);
+            var nova = preferencias is null;
+            preferencias ??= PreferenciasDaRecepcao.Padrao();
+            preferencias.DefinirHorario(horario.Dias, horario.Abre, horario.Fecha, horario.DuracaoPadrao, Autor, Agora);
+            if (nova) Dados.Adicionar(preferencias);
+            var dias = string.Join(", ", preferencias.Dias().Select(d => TurnoDaAgenda.NomeDoDia(d)[..3].ToLowerInvariant()));
+            Auditar("recepcao.horario-da-clinica", nameof(PreferenciasDaRecepcao), preferencias.Id,
+                $"Horário da clínica: {dias}, das {horario.Abre:HH\\:mm} às {horario.Fecha:HH\\:mm}; horários de {horario.DuracaoPadrao} min");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

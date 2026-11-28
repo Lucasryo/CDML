@@ -285,8 +285,9 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
         return p.Ativo ? p.Nome : throw new RegraVioladaException($"{p.Nome} está desativado: não recebe agendamento novo.", "profissional");
     }
 
-    private Task<AgendaDoProfissional?> AgendaAsync(Guid profissionalId, CancellationToken ct) =>
-        Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct);
+    /// <summary>v91: a agenda de quem atende é o horário da clínica (a grade própria saiu); a duração padrão é a da clínica.</summary>
+    private async Task<AgendaDoProfissional?> AgendaAsync(Guid profissionalId, CancellationToken ct) =>
+        await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
 
     private Task<Agendamento> AgendamentoAsync(Guid id, CancellationToken ct) =>
         ObterAsync(Dados.Consultar<Agendamento>().Where(a => a.Id == id), "Agendamento não encontrado: recarregue a agenda.", null, ct);

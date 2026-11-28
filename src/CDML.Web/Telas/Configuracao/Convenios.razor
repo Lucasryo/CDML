@@ -19,7 +19,7 @@
 @if (ConvenioNaUrl is null)
 {
     <CabecalhoDaPagina Titulo="Convênios e preços" Serve="Regras de cada convênio, prazos e a tabela de preços com vigência.">
-        <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovoAsync" data-acao="novo-convenio">Novo convênio</Botao>}</Acoes>
+        <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo" data-acao="novo-convenio">Novo convênio</Botao>}</Acoes>
     </CabecalhoDaPagina>
     <PortaComVisoes Grupo="PortasDoFinanceiro.ServicosEPrecos" Ativa="convenios" />
 
@@ -37,7 +37,7 @@
             if (lista.Count == 0)
             {
                 <EstadoVazio Titulo="Nenhum convênio" Texto="Configure o primeiro convênio para lançar guias e cadastrar os preços.">
-                    <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovoAsync">Configurar convênio</Botao>}</Acoes>
+                    <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo">Configurar convênio</Botao>}</Acoes>
                 </EstadoVazio>
                 break;
             }
@@ -107,6 +107,12 @@ else
                 <Abas Itens="AbasDoConvenio" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Convênio" />
                 @if (_aba == "tabela" && PodeConfigurar && !encerrado) {<Botao Icone="mais" Compacto="true" OnClick="() => AbrirNovoPreco(null)" data-acao="incluir-procedimento">Incluir procedimento</Botao>}
             </div>
+            @* v91 (dono): o convênio também tem preço de consulta por especialidade, por exame e por sessão (o BRASEG), na mesma tabela do particular. *@
+            @if (_aba == "tabela" && !encerrado)
+            {
+                <p class="t-14" data-precos-por-especialidade>Preço de consulta por especialidade, de exame ou de sessão, sem código TUSS:
+                    <a class="link" href="@($"configuracao/particular?convenio={c.ConvenioId}")" data-acao="precos-por-especialidade">Preços por especialidade, exame e sessão</a></p>
+            }
 
             @if (_aba == "tabela")
             {
@@ -322,6 +328,7 @@ else
         {
             _carregado = null;
             await CarregarListaAsync();
+            if (PodeConfigurar) await CarregarOpcoesDoNovoAsync();
         }
     }
 
@@ -373,14 +380,31 @@ else
     private async Task<List<Opcao>> CategoriasAsync() =>
         (await Servico.CategoriasDeReceitaAsync()).Select(c => new Opcao(c.Id.ToString(), c.Rotulo)).ToList();
 
-    private async Task AbrirNovoAsync()
+    /// <summary>
+    /// v91 (robô das mudanças): "Novo convênio" abre na hora, sem esperar leitura. Antes, o clique lia os cadastros e as categorias
+    /// com o botão ocupado (desabilitado); o botão desabilitado perde o foco, o pop-out guardava o body como origem e o Esc não
+    /// devolvia o foco ao botão. As opções são lidas antes, com a lista (e de novo depois de criar).
+    /// </summary>
+    private void AbrirNovo()
     {
-        _cadastros = (await Servico.CadastrosSemFaturamentoAsync()).Select(c => new Opcao(c.Id.ToString(), c.Rotulo)).ToList();
-        _categorias = await CategoriasAsync();
         _novoForm = new FormularioDeConvenio { Categoria = _categorias.Count == 1 ? _categorias[0].Valor : null, Cadastro = _cadastros.Count == 0 ? Novo : null };
         _novoNome = _novoCnpj = null;
         _rNovo = null;
         _novo = true;
+    }
+
+    /// <summary>Os cadastros do tipo Convênio sem faturamento e as categorias de receita, para o "Novo convênio" abrir já preenchido.</summary>
+    private async Task CarregarOpcoesDoNovoAsync()
+    {
+        try
+        {
+            _cadastros = (await Servico.CadastrosSemFaturamentoAsync()).Select(c => new Opcao(c.Id.ToString(), c.Rotulo)).ToList();
+            _categorias = await CategoriasAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Convênios: opções do novo convênio não lidas");
+        }
     }
 
     private async Task CriarAsync()
@@ -391,6 +415,7 @@ else
         Notificacoes.Sucesso(_rNovo.Mensagem);
         _novo = false;
         await CarregarListaAsync();
+        await CarregarOpcoesDoNovoAsync();
     }
 
     private async Task SalvarRegrasAsync()

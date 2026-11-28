@@ -191,7 +191,7 @@
             }
             @if (_tipos.Count > 0)
             {
-                <CampoEscolha Rotulo="Tipo de atendimento" Id="ah-tipo" Opcoes="@([new("qualquer", "Qualquer (duração da grade)"), .. EscolhaDeTipo(pr.ProfissionalId)])" Valor="@(pr.TipoId?.ToString() ?? "qualquer")"
+                <CampoEscolha Rotulo="Tipo de atendimento" Id="ah-tipo" Opcoes="@([new("qualquer", "Qualquer (duração padrão)"), .. EscolhaDeTipo(pr.ProfissionalId)])" Valor="@(pr.TipoId?.ToString() ?? "qualquer")"
                               ValorChanged="TrocarTipoDaProcura" Dica="A duração vem do tipo; sem profissional, procura na especialidade dele." />
             }
             <div class="grade grade--2">
@@ -302,13 +302,8 @@
     <Rodape><Botao OnClick="() => _retirando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="RetirarDaEsperaAsync" RotuloAoGravar="Tirando…" data-acao="confirmar-retirada">Tirar da lista</Botao></Rodape>
 </Flutuante>
 
-@* ───────────── Grade do profissional ───────────── *@
-<Flutuante Aberto="@(_grade is not null)" OnFechar="() => _grade = null" Id="grade" Tipo="modal modal--acao modal--detalhe" Titulo="Grade do profissional"
-           Subtitulo="Mudar a grade não mexe no que já foi marcado.">
-    <Miniatura><Icone Nome="calendario" /></Miniatura>
-    <ChildContent>@CorpoDaGrade</ChildContent>
-    <Rodape><Botao OnClick="() => _grade = null">Cancelar</Botao><Botao Tipo="principal" OnClick="SalvarGradeAsync" Desabilitado="@(_grade?.ProfissionalId is null)" RotuloAoGravar="Salvando…" data-acao="salvar-grade">Salvar a grade</Botao></Rodape>
-</Flutuante>
+@* v91: a grade dos profissionais saiu de vez; os livres de todos seguem o horário da clínica. *@
+<HorarioDaClinicaPopout Aberto="_horarioDaClinica" OnFechar="() => _horarioDaClinica = false" PodeConfigurar="@Usuario.Pode(P.ConfigurarAgenda)" OnSalvo="RecarregarAsync" />
 
 @* ───────────── Bloquear horário (guia, v88): o "Remarcar" de cada afetado troca este guia pelo de remarcar e volta ───────────── *@
 <GuiaDeBloqueio @ref="_guiaDeBloqueio" Aberto="_bloqueando && _remarcar is null" ProfissionalId="_filtro" Dia="_dia" Profissionais="@(_profissionais.Dado ?? [])"
@@ -345,7 +340,6 @@
     private readonly Leitura<IReadOnlyList<EsperaNaTela>> _leituraDaEspera = new();
     private readonly Leitura<QuemCombina> _quem = new();
     private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
-    private IReadOnlyList<UsuarioParaLigar> _usuarios = [];
     private IReadOnlyList<TipoDeAtendimentoNaTela> _tipos = [];
     private IReadOnlyList<CDML.Aplicacao.Cadastros.Especialidades.EspecialidadeNaTela> _especialidades = [];
 
@@ -369,7 +363,7 @@
     private AgendamentoNaTela? _remarcar;
     private Guid? _tipoDoRemarcar;
     private VagaPedida? _vagaDoRemarcar;
-    private FormularioDaGrade? _grade;
+    private bool _horarioDaClinica;
     private bool _bloqueando;
     private GuiaDeBloqueio? _guiaDeBloqueio;
     private FormularioDoContato? _contato;
@@ -381,7 +375,7 @@
     private string? _motivo, _motivoDaRetirada;
     private EsperaNaTela? _retirando;
     private QuemCombina? _vagaAberta;
-    private ResultadoDaAcao? _rCancelar, _rGrade, _rContato, _rEspera, _rRetirar;
+    private ResultadoDaAcao? _rCancelar, _rContato, _rEspera, _rRetirar;
     private Guid? _resolvido, _resolvidoNaEspera;
     /// <summary>O estado do WhatsApp de cada horário visível, lido em lote (uma chamada por carga da grade ou da lista).</summary>
     private readonly MarcasDoWhatsApp _marcas = new();
@@ -423,8 +417,8 @@
                 await AbrirAgendar(null, DiaPedido is null ? null : _dia, HoraPedida, HoraPedida is not null && SemGradePedido == 1); break;
             case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
             case "fluxo-agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, false); break;
-            // A Primeira configuração (passo "Grade da agenda") leva direto à grade dos profissionais.
-            case "grade" when Usuario.Pode(P.ConfigurarAgenda): await AbrirGrade(null); break;
+            // v91: o endereço antigo da grade (?acao=grade) abre o horário da clínica, que a substituiu.
+            case "grade" or "horario-da-clinica" when Usuario.Pode(P.ConfigurarAgenda): _horarioDaClinica = true; break;
             case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } b) await AbrirRemarcarAsync(b.Agendamento);
                 break;
@@ -654,7 +648,7 @@
     /// </remarks>
     private List<AcaoDoMenu> AcoesDeConfigurar() =>
     [
-        new("Grade dos profissionais", async () => { await AbrirGrade(null); await InvokeAsync(StateHasChanged); }, Chave: "grade"),
+        new("Horário da clínica", () => { _aberto = null; _horarioDaClinica = true; return InvokeAsync(StateHasChanged); }, Chave: "horario-da-clinica"),
         .. Usuario.Pode(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar)
             ? [new AcaoDoMenu("Tipos de atendimento e especialidades", () => { Nav.NavigateTo("configuracao/especialidades?aba=clinica"); return Task.CompletedTask; }, Chave: "tipos")]
             : Array.Empty<AcaoDoMenu>(),
@@ -743,7 +737,7 @@
                     @MaisDaGrade(grade.Feriado, grade.Cancelados)
                 </div>
                 @if (Escondidos(grade) is { } escondidos) {<Aviso Tipo="info" Compacto="true" data-filtro-esconde>@escondidos <Botao Tipo="texto" Compacto="true" OnClick="LimparFiltrosAsync" data-acao="mostrar-tudo">Mostrar tudo</Botao></Aviso>}
-                <GradeDaAgendaNaTela Grade="grade" Hoje="Relogio.Hoje" Agora="AgoraNaClinica" Bloco="Bloco" Livre="Livre" SemGrade="SemGrade" AoAbrirProfissional="AbrirSemanaAsync"
+                <GradeDaAgendaNaTela Grade="grade" Hoje="Relogio.Hoje" Agora="AgoraNaClinica" Bloco="Bloco" Livre="Livre" AoAbrirProfissional="AbrirSemanaAsync"
                                      Rotulo="@($"Agenda de {Formato.DiaPorExtenso(_dia).TrimEnd('.')}")" />
                 break;
         }
@@ -809,14 +803,6 @@
                 }
             </ul>
         </section>
-    };
-
-    private RenderFragment<ColunaDaGrade> SemGrade => col => __builder =>
-    {
-        if (Usuario.Pode(P.ConfigurarAgenda))
-        {
-            <button type="button" class="link" @onclick="() => AbrirGrade(col.ProfissionalId)" data-acao="definir-grade">Defina a grade</button>
-        }
     };
 
     /// <summary>O paciente na grade: o bloco abre o pop-out (P1) com as ações (um por vez; Esc e clique fora fecham).</summary>
@@ -911,9 +897,9 @@
         {
             if (Usuario.Pode(P.Agendar))
             {
-                <button type="button" class="livre@(l.SemGrade ? " livre--sem-grade" : null)" @onclick="() => AbrirAgendar(col.ProfissionalId, col.Data, l.Inicio, l.SemGrade)"
-                        aria-label="@($"Agendar com {col.Profissional} em {RotulosDaRecepcao.DiaDaSemana(col.Data)} às {RotulosDaRecepcao.Hora(l.Inicio)}{(l.SemGrade ? ", encaixe (sem grade)" : string.Empty)}")"
-                        data-livre="@RotulosDaRecepcao.Hora(l.Inicio)" data-livre-sem-grade="@(l.SemGrade ? "" : null)">
+                <button type="button" class="livre" @onclick="() => AbrirAgendar(col.ProfissionalId, col.Data, l.Inicio, false)"
+                        aria-label="@($"Agendar com {col.Profissional} em {RotulosDaRecepcao.DiaDaSemana(col.Data)} às {RotulosDaRecepcao.Hora(l.Inicio)}")"
+                        data-livre="@RotulosDaRecepcao.Hora(l.Inicio)">
                     <span class="livre__hora num">@RotulosDaRecepcao.Hora(l.Inicio)</span><span class="livre__texto">Livre</span>
                 </button>
             }
@@ -1067,7 +1053,7 @@
                     @MaisDaGrade(null, semana.Cancelados)
                 </div>
                 @if (Escondidos(semana) is { } escondidosNaSemana) {<Aviso Tipo="info" Compacto="true" data-filtro-esconde>@escondidosNaSemana <Botao Tipo="texto" Compacto="true" OnClick="LimparFiltrosAsync" data-acao="mostrar-tudo">Mostrar tudo</Botao></Aviso>}
-                <GradeDaAgendaNaTela Grade="semana" PorDia="true" Hoje="Relogio.Hoje" Agora="AgoraNaClinica" Bloco="Bloco" Livre="Livre" SemGrade="SemGrade" Rotulo="@($"Semana de {nome}")" />
+                <GradeDaAgendaNaTela Grade="semana" PorDia="true" Hoje="Relogio.Hoje" Agora="AgoraNaClinica" Bloco="Bloco" Livre="Livre" Rotulo="@($"Semana de {nome}")" />
                 break;
         }
     };
@@ -1590,90 +1576,6 @@
 
     // ───────────── Grade e bloqueio ─────────────
 
-    private RenderFragment CorpoDaGrade => __builder =>
-    {
-        @if (_grade is { } g)
-        {
-            @if (_rGrade is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-            <CampoEscolha Rotulo="Profissional" Id="gr-profissional" Opcoes="EscolhaDeProfissional()" Escolha="Escolha o profissional" Valor="@g.ProfissionalId?.ToString()"
-                          ValorChanged="v => CarregarGrade(v is null ? null : Guid.Parse(v))" />
-            @if (g.ProfissionalId is not null)
-            {
-                @* Rodada v88: a MESMA grade do guia do profissional e da aba Agenda da Equipe (GradeSemanalDoProfissional), sem código duplicado. *@
-                <GradeSemanalDoProfissional Grade="g.Grade" Prefixo="gr" Erros="_rGrade?.Erros" Colegas="@ColegasDaGrade(g.ProfissionalId.Value)" />
-                @* Dono, 24/11/2026: ligar o usuário ao profissional é em Usuários e acessos (num lugar só, junto com o acesso). Aqui só aparece. *@
-                <p class="dica" data-usuario-da-grade>
-                    Usuário do sistema: <span class="forte">@(OpcoesDeUsuario(g.ProfissionalId.Value).FirstOrDefault(o => o.Valor == g.UsuarioId?.ToString())?.Rotulo ?? "nenhum")</span>.
-                    @if (PodeLigarUsuario) {<a href="acessos">Ligar ou trocar em Usuários e acessos</a>} else {<span>Ligar ou trocar é do Master, em Usuários e acessos.</span>}
-                </p>
-            }
-        }
-    };
-
-    private async Task AbrirGrade(Guid? profissional)
-    {
-        _aberto = null;
-        _rGrade = null;
-        _grade = new FormularioDaGrade();
-        CarregarGrade(profissional ?? _filtro ?? _profissionais.Dado?.FirstOrDefault()?.ProfissionalId);
-        // B44: a lista de usuários era lida "solta" (_ = …), em paralelo com o que a tela ainda lia depois de salvar a grade anterior,
-        // no mesmo DbContext do circuito (lição: nada de leituras em paralelo). Agora espera a vez.
-        await CarregarUsuariosAsync();
-    }
-
-    private async Task CarregarUsuariosAsync()
-    {
-        try { _usuarios = await Servico.UsuariosAsync(); await InvokeAsync(StateHasChanged); }
-#pragma warning disable CA1031 // sem a lista, o campo de usuário mostra só "nenhum"
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: usuários não lidos"); }
-#pragma warning restore CA1031
-    }
-
-    /// <summary>A grade que já existe vem no formulário; a de quem ainda não tem começa de segunda a sexta, 8h às 18h, almoço ao meio-dia.</summary>
-    private void CarregarGrade(Guid? profissional)
-    {
-        if (_grade is not { } g) return;
-        g.ProfissionalId = profissional;
-        var p = _profissionais.Dado?.FirstOrDefault(x => x.ProfissionalId == profissional);
-        if (p is null) return;
-        g.UsuarioId = p.UsuarioId;
-        g.Grade = GradeNoFormulario.De(p.Configurada ? new AgendaInformada(p.DuracaoEmMinutos, p.Turnos, p.ProcedimentoDaConsulta) : null, comecaDeSegASex: true, p.DuracaoEmMinutos);
-        g.Grade.Procedimento = p.ProcedimentoDaConsulta;
-    }
-
-    /// <summary>"Copiar de outro profissional": as grades dos outros profissionais com grade (as que a Agenda já leu).</summary>
-    private IReadOnlyList<GradeParaCopiar> ColegasDaGrade(Guid profissional) => (_profissionais.Dado ?? [])
-        .Where(p => p.Configurada && p.ProfissionalId != profissional)
-        .Select(p => new GradeParaCopiar(p.ProfissionalId, p.Nome, p.Especialidade, string.Empty, new AgendaInformada(p.DuracaoEmMinutos, p.Turnos))).ToList();
-
-    private async Task SalvarGradeAsync()
-    {
-        if (_grade is not { ProfissionalId: { } profissional } g) return;
-        var (lida, erros) = g.Grade.Ler();
-        if (lida is null)
-        {
-            _rGrade = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", erros);
-            return;
-        }
-
-        _rGrade = await Servico.DefinirGradeAsync(new DadosDaGrade(profissional, lida.DuracaoEmMinutos, lida.Turnos, lida.ProcedimentoDaConsulta, g.UsuarioId));
-        if (!_rGrade.Ok) return;
-        Notificacoes.Sucesso(_rGrade.Mensagem);
-        _grade = null;
-        await _profissionais.CarregarAsync(ct => Servico.ProfissionaisAsync(ct), null, () => Relogio.Agora);
-        await RecarregarAsync();
-        // Grade nova: as vagas que combinam com a lista de espera aparecem marcadas na grade; o aviso diz quantas.
-        if (!Usuario.Pode(P.ListaDeEspera)) return;
-        try
-        {
-            var v = await Marcacao.VagasComEsperaAsync();
-            if (v.Vagas > 0) Notificacoes.Sucesso($"{Formato.Quantos(v.Vagas, "vaga dos próximos dias combina", "vagas dos próximos dias combinam")} com a lista de espera: veja na grade.");
-        }
-#pragma warning disable CA1031 // é só o aviso; a grade já mostra as vagas marcadas
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: vagas com espera não lidas"); }
-#pragma warning restore CA1031
-    }
-
     private void AbrirBloqueio()
     {
         _aberto = null;
@@ -1693,14 +1595,14 @@
 
     private List<Opcao> OpcoesDeTipo() => [.. _tipos.Select(t => new Opcao(t.TipoId.ToString(), $"{t.Nome} · {t.DuracaoEmMinutos} min"))];
 
-    private List<Opcao> OpcoesDeTipoNaProcura() => [new("qualquer", "Qualquer (duração da grade)"), .. OpcoesDeTipo()];
+    private List<Opcao> OpcoesDeTipoNaProcura() => [new("qualquer", "Qualquer (duração padrão)"), .. OpcoesDeTipo()];
 
     private List<Opcao> OpcoesDeComQuem() => [new("especialidade", "Qualquer profissional da especialidade"), .. OpcoesDeProfissional(_profissionais.Dado ?? [], false)];
 
     // O pop-out de escolha do formulário de agendar: cada opção traz o que ajuda a decidir sem abrir outra tela.
     private List<OpcaoDeEscolha> EscolhaDeProfissional() =>
         [.. (_profissionais.Dado ?? []).Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome,
-            Apoio: p.Configurada ? p.Especialidade : string.Join(" · ", new[] { p.Especialidade, "sem grade configurada" }.Where(x => x is not null)),
+            Apoio: p.Especialidade,
             Selo: $"{p.DuracaoEmMinutos} min"))];
 
     /// <summary>
@@ -1733,13 +1635,6 @@
     private List<Opcao> OpcoesDeConvenio() => [new("particular", "Particular"), .. _convenios.Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome))];
 
     private List<Opcao> OpcoesDeAlcance() => [new("clinica", "A clínica toda"), .. (_profissionais.Dado ?? []).Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome))];
-
-    private List<Opcao> OpcoesDeUsuario(Guid profissional) =>
-    [
-        new("nenhum", "Nenhum"),
-        .. _usuarios.Where(u => u.Profissional is null || _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.UsuarioId == u.UsuarioId)
-            .Select(u => new Opcao(u.UsuarioId.ToString(), u.Nome)),
-    ];
 
     private sealed class FormularioDoContato(AgendamentoNaTela agendamento)
     {
@@ -1774,14 +1669,4 @@
         public PrioridadeDaEspera Prioridade { get; set; } = PrioridadeDaEspera.Normal;
         public string? Observacao { get; set; }
     }
-
-    private sealed class FormularioDaGrade
-    {
-        public Guid? ProfissionalId { get; set; }
-        public Guid? UsuarioId { get; set; }
-        public GradeNoFormulario Grade { get; set; } = GradeNoFormulario.De(null, comecaDeSegASex: true);
-    }
-
-    /// <summary>Segurança (decisão do dono, 19/11): ligar ou trocar o usuário de um profissional é só do Master; os outros veem o campo travado e o porquê.</summary>
-    private bool PodeLigarUsuario => Usuario.Pode(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar);
 }

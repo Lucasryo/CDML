@@ -56,7 +56,7 @@ public sealed class RoteiroDaImportacaoTests(AmbienteDosRobos ambiente) : RoboBa
         await p.ClickAsync("[data-acao='trocar-arquivo']");
 
         s.Passo("aba Tabela do particular");
-        await p.GetByRole(AriaRole.Tab, new() { Name = "Tabela do particular" }).ClickAsync();
+        await p.GetByRole(AriaRole.Tab, new() { Name = "Tabelas de preço" }).ClickAsync();
         await Expect(p.Locator("[data-importacao='precos']")).ToBeVisibleAsync();
         var precos = string.Join("\r\n",
             "Tipo;Descrição;Valor;Código;Desde",
@@ -64,7 +64,7 @@ public sealed class RoteiroDaImportacaoTests(AmbienteDosRobos ambiente) : RoboBa
             "cirurgia;Fora da lista;900,00;;");
         await p.SetInputFilesAsync("#imp-arquivo", Arquivo("precos.csv", precos));
         await Expect(p.Locator("[data-prontas]")).ToHaveTextAsync("1");
-        await Expect(p.Locator("[data-linha-previa='3']")).ToContainTextAsync("consulta, retorno ou exame");
+        await Expect(p.Locator("[data-linha-previa='3']")).ToContainTextAsync("consulta, retorno, exame, sessão ou pacote");
         await CapturarAsync(p, largura, "4-previa-precos");
         await p.ClickAsync("[data-acao='importar']");
         await Expect(p.Locator("[data-resultado]")).ToContainTextAsync("1 preço importado");

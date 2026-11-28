@@ -411,6 +411,14 @@
       var lista;
       try { lista = document.querySelectorAll(SELETOR); } catch (e) { lista = document.querySelectorAll('.segmentado--abas, .abas, .filtros'); }
       lista.forEach(marcar);
+      // v91: a porta (Serviços e preços tem 4 visões) rola de lado no celular; a visão aberta fica à vista, uma vez por tela.
+      document.querySelectorAll('[data-porta] .segmentado').forEach(function (nav) {
+        var ativa = nav.querySelector('[aria-current="page"]');
+        if (!ativa || nav._ativaVista === ativa || nav.scrollWidth - nav.clientWidth <= 1) return;
+        nav._ativaVista = ativa;
+        var a = ativa.getBoundingClientRect(), n = nav.getBoundingClientRect();
+        if (a.left < n.left || a.right > n.right) { nav.scrollLeft += a.left - n.left - (n.width - a.width) / 2; marcar(nav); }
+      });
     });
   }
   document.addEventListener('scroll', function (e) {

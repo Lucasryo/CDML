@@ -194,7 +194,7 @@ else
             <CampoTexto Rotulo="Nome" Id="tp-nome" Valor="@t.Nome" ValorChanged="v => t.Nome = v" Maximo="80" Erro="@_rTipo?.Erro("Nome")" Exemplo="Ultrassonografia" data-foco />
             <div class="grade grade--2">
                 <CampoTexto Rotulo="Duração (minutos)" Id="tp-duracao" Valor="@t.Duracao" ValorChanged="v => t.Duracao = v" Numerico="true" Maximo="3" Erro="@_rTipo?.Erro("Duracao")" />
-                <CampoSegmentado Rotulo="Como vai para a guia" Id="tp-natureza" Opcoes="RotulosDaRecepcao.Tipos" Valor="@t.Natureza.ToString()"
+                <CampoSegmentado Rotulo="Como vai para a guia" Id="tp-natureza" Opcoes="NaturezasDoTipo" Valor="@t.Natureza.ToString()"
                               ValorChanged="v => t.Natureza = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rTipo?.Erro("Natureza")" />
             </div>
             <div class="grade grade--2">
@@ -290,7 +290,7 @@ else
 
     private List<Aba> AbasDaTela()
     {
-        var tipos = _tipos.Dado?.Where(t => t.Ativo).ToList();
+        var tipos = _tipos.Dado?.Where(t => t.Ativo && t.Natureza != TipoDeAgendamento.Sessao).ToList();
         return
         [
             new("especialidades", "Especialidades", _lista.Dado?.Count(e => e.Ativa)),
@@ -300,8 +300,9 @@ else
 
     private List<EspecialidadeNaTela> DaLista(IReadOnlyList<EspecialidadeNaTela> itens) => itens.Where(e => _inativas || e.Ativa).ToList();
 
+    /// <summary>v91: os procedimentos e as sessões têm cadastro próprio (Serviços e preços › Procedimentos e sessões); aqui, consulta, retorno e exame.</summary>
     private List<TipoDeAtendimentoNaTela> DaAba(IReadOnlyList<TipoDeAtendimentoNaTela> tipos) =>
-        tipos.Where(t => _inativas || t.Ativo).ToList();
+        tipos.Where(t => (_inativas || t.Ativo) && t.Natureza != TipoDeAgendamento.Sessao).ToList();
 
     /// <summary>A natureza, o código TUSS (vai na guia) e se há preparo.</summary>
     private static string SubDoTipo(TipoDeAtendimentoNaTela t) =>
@@ -507,6 +508,9 @@ else
          .. CDML.Dominio.Consultorio.RegioesDoCorpo.Todas.Select(r => new Opcao(r.Chave, r.Nome))];
 
     private static void DefinirReferencia(FormularioDoTipo t, string? v) => t.RefMinima = v == "minimo";
+
+    /// <summary>v91: Sessão fica no cadastro "Procedimentos e sessões"; aqui, consulta, retorno e exame.</summary>
+    private static readonly IReadOnlyList<Opcao> NaturezasDoTipo = RotulosDaRecepcao.Tipos.Where(o => o.Valor != nameof(TipoDeAgendamento.Sessao)).ToList();
 
     private static readonly IReadOnlyList<Opcao> TiposDeReferencia = [new("minimo", "Mínimo (abaixo é alterado)"), new("maximo", "Máximo (acima é alterado)")];
 }

@@ -85,20 +85,15 @@ public class EquipeTelaTests : ContextoDasTelas
         t.FindAll("[data-passo-do-fluxo]").Select(p => p.GetAttribute("data-passo-do-fluxo")).Should().Equal(SoQuemEOQueFaz, "antes de escolher, não há os passos do profissional");
 
         QuemEOQueFaz(t, "Dra. Lívia Campos", "livia.campos@exemplo.com.br", "Profissional de saúde");
-        t.FindAll("[data-passo-do-fluxo]").Select(p => p.GetAttribute("data-passo-do-fluxo")).Should().Equal("quem", "oquefaz", "conselho", "agenda", "valores", "resumo");
+        t.FindAll("[data-passo-do-fluxo]").Select(p => p.GetAttribute("data-passo-do-fluxo")).Should().Equal(["quem", "oquefaz", "conselho", "valores", "resumo"], "v91: o passo Agenda saiu com a grade");
         Conselho(t, "000505", string.Empty);
         t.Find("#pr-uf").TextContent.Should().Contain("SP", "a UF mais usada no cadastro já vem escolhida");
         EscolherNoChip(t, "pr-especialidade", "Clínica geral");
         t.Find("#pr-cbo").GetAttribute("value").Should().Be("225125", "o CBO vem sugerido pelos colegas da mesma especialidade");
         Proximo(t);
 
-        EsperarPasso(t, "agenda");
-        NaFila(t, () => t.Find("[data-fluxo-pilulas=pg-atalhos] [data-valor=manha-e-tarde]").Click());
-        Esperar(t, () => t.Find("[data-previa-da-semana]").GetAttribute("data-previa-da-semana") == "80");
-        t.Find("[data-previa-total]").TextContent.Should().Contain("80 horários por semana", "o total fica à vista no topo dos dias, sem rolar");
-        t.Find("[data-titulo-dos-dias]").TextContent.Should().NotContain("@").And.NotContain("{", "nada do Razor aparece na tela (Qualidade, v89)");
         t.Markup.Should().NotContain("@if", "nenhum @if do Razor vira texto no HTML");
-        Proximo(t);
+        t.FindAll("[data-turnos]").Should().BeEmpty("v91: nada de grade no guia");
 
         EsperarPasso(t, "valores");
         t.Find("[data-fluxo-corpo]").TextContent.Should().Contain("Repasses", "sem o passo do Financeiro registrado, os valores ficam em Repasses");
@@ -106,7 +101,7 @@ public class EquipeTelaTests : ContextoDasTelas
 
         EsperarPasso(t, "resumo");
         t.Find("[data-resumo-papel]").TextContent.Should().Contain("Profissional de saúde");
-        t.Find("[data-resumo-agenda]").TextContent.Should().Contain("80 horários por semana");
+        t.FindAll("[data-resumo-agenda]").Should().BeEmpty("v91: a agenda segue o horário da clínica; o resumo não fala de grade");
         t.Find("[data-resumo-acesso]").TextContent.Should().Contain("livia.campos@exemplo.com.br");
         t.Find("[data-acao=fluxo-principal]").TextContent.Should().Contain("Cadastrar");
         Proximo(t);
@@ -210,22 +205,20 @@ public class EquipeTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void O_selo_abre_o_profissional_direto_na_aba_que_falta_e_a_grade_e_a_mesma_peca_da_agenda()
+    public void O_selo_abre_o_profissional_direto_na_aba_que_falta_e_nao_ha_mais_aba_Agenda()
     {
         var t = Abrir();
-        var bruna = t.Find("[data-profissional='000303']").ParentElement!;
-        NaFila(t, () => bruna.QuerySelector("[data-selo-falta='Sem agenda']")!.Click());
+        t.FindAll("[data-selo-falta='Sem agenda']").Should().BeEmpty("v91: o selo \"Sem agenda\" saiu com a grade");
+        var selo = t.FindAll("[data-selo-falta]")[0];
+        var falta = selo.GetAttribute("data-selo-falta");
+        NaFila(t, () => selo.Click());
 
-        Esperar(t, () => t.FindAll("[data-flutuante=profissional] [data-aba-do-profissional=agenda]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-flutuante=profissional] [role=tab]").Count > 0);
         var janela = t.Find("[data-flutuante=profissional]");
         janela.ClassList.Should().Contain("modal--detalhe").And.Contain("modal--acao").And.NotContain("lateral");
-        t.FindAll("[data-flutuante=profissional] [data-turnos] [data-dia-da-grade]").Should().HaveCount(7, "a mesma grade semanal da Agenda");
-        t.FindAll("[data-flutuante=profissional] [role=tab]").Select(a => a.TextContent).Should().Equal("Quem é", "Agenda", "Acesso", "Valores e repasse");
-
-        NaFila(t, () => t.Find("[data-fluxo-pilulas=pg-atalhos] [data-valor=manha-e-tarde]").Click());
-        NaFila(t, () => t.Find("[data-acao=salvar-profissional]").Click());
-        Esperar(t, () => t.FindAll("[data-flutuante=profissional]").Count == 0);
-        Esperar(t, () => t.Find("[data-profissional='000303']").ParentElement!.QuerySelector("[data-selos-faltam]")?.GetAttribute("data-selos-faltam")?.Contains("Sem agenda", StringComparison.Ordinal) == false);
+        t.FindAll("[data-flutuante=profissional] [role=tab]").Select(a => a.TextContent).Should().Equal(["Quem é", "Acesso", "Valores e repasse"], "v91: a aba Agenda saiu");
+        t.FindAll("[data-flutuante=profissional] [data-turnos]").Should().BeEmpty();
+        t.Find("[data-flutuante=profissional] [role=tab][aria-selected=true]").TextContent.Should().Be(falta == "Sem acesso" ? "Acesso" : "Valores e repasse", "o selo abre a aba que falta");
     }
 
     [Fact]

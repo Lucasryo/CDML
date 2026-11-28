@@ -85,7 +85,13 @@ public sealed class FilaSobreOMotor(IServicoDaFila servico) : IFilaNaTela
     {
         ["sala"] = "Sala", ["paciente"] = "Paciente", ["profissional"] = "Profissional", ["convenio"] = "Convenio", ["nome"] = "Nome",
         ["limite"] = "Limite", ["tolerancia"] = "Tolerancia", ["prioridade"] = "Prioridade",
+        ["dias"] = "Dias", ["fecha"] = "Fecha", ["duracao"] = "Duracao",
     };
+
+    public Task<HorarioDaClinicaNaTela> HorarioDaClinicaAsync(CancellationToken ct = default) => servico.HorarioDaClinicaAsync(ct);
+
+    public async Task<ResultadoDaAcao> DefinirHorarioDaClinicaAsync(HorarioDaClinicaNaTela horario, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.DefinirHorarioDaClinicaAsync(horario, ct), "Horário da clínica salvo. A agenda de todos os profissionais segue este horário.", Campos);
 
     public Task<IReadOnlyList<SalaNaRecepcao>> SalasAsync(CancellationToken ct = default) => servico.SalasAsync(ct);
 
@@ -210,7 +216,7 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
                 (dados.ProfissionalId == Guid.Empty, "Profissional", "Escolha o profissional.")) is { } falta) return falta;
         var r = await agenda.MarcarAsync(dados, ct);
         // A frase concorda com o tipo: "consulta marcada", "retorno marcado", "exame marcado" (a coleta é exame).
-        var feito = $"{Agendamento.Rotulo(dados.Tipo)} {(dados.Tipo == TipoDeAgendamento.Consulta ? "marcada" : "marcado")} para {dados.Data:dd/MM} às {dados.Inicio:HH\\:mm}{(dados.Encaixe ? " (encaixe)" : string.Empty)}.";
+        var feito = $"{Agendamento.Rotulo(dados.Tipo)} {(dados.Tipo is TipoDeAgendamento.Consulta or TipoDeAgendamento.Sessao ? "marcada" : "marcado")} para {dados.Data:dd/MM} às {dados.Inicio:HH\\:mm}{(dados.Encaixe ? " (encaixe)" : string.Empty)}.";
         return DaRecepcao.Traduzir(r, ComAvisos(feito, r.Valor?.Avisos), Campos, r.Valor?.AgendamentoId);
     }
 

@@ -170,7 +170,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Contato com pacientes", "Recados e pendências", "Pacotes", "Documentos", "Números e relatórios", "Treinamento", "Lançar saída");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Contato com pacientes", "Recados e pendências", "Pacotes", "Documentos", "Números e relatórios", "Treinamento", "Lançar saída",
+            "Horário da clínica"); // v91: a recepção configura a agenda (PermissoesDaRecepcao.ConfigurarAgenda) e acha o horário da clínica pelo Ctrl K.
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 

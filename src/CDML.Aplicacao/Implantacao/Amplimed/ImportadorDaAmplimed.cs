@@ -1564,7 +1564,7 @@ public sealed class ImportadorDaAmplimed(
         _r.DeFora.Add("consulta_configuracao: configuração do modelo de prontuário da Amplimed.");
         _r.DeFora.Add("Contas de acesso (usuarios): nenhuma foi criada; o dono cria em Acessos. O \"Atendente\" não vira profissional.");
         _r.DeFora.Add("Consentimento de WhatsApp, SMS e e-mail: não importado (lá não há registro do consentimento). Sem ele, nenhuma confirmação automática sai; a recepção registra na ficha.");
-        _r.DeFora.Add("Grade de horários (escalas_agenda): não importada; configure a agenda de cada profissional. Os horários futuros sem grade entraram como encaixe.");
+        _r.DeFora.Add("Grade de horários (escalas_agenda): não importada; os horários livres seguem o horário da clínica. Os horários futuros fora dele (ou por cima de outro) entraram como encaixe.");
         foreach (var nome in tabelas.Keys.Where(k => k.StartsWith("faturamento", StringComparison.Ordinal) || k is "fluxodecaixa" or "modopagamento" or "finconf")
                      .OrderBy(k => k, StringComparer.Ordinal))
         {

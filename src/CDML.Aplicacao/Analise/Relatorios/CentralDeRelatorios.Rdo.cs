@@ -116,7 +116,7 @@ public sealed partial class CentralDeRelatorios
         {
             var prev = previsoes.GetValueOrDefault(a.Id);
             var pacote = prev?.Modalidade == ModalidadePacote;
-            var modalidade = pacote ? ModalidadeSessaoDePacote : a.Tipo switch { TipoDeAgendamento.Retorno => "Retorno", TipoDeAgendamento.Exame => "Exame", _ => "Consulta" };
+            var modalidade = pacote ? ModalidadeSessaoDePacote : a.Tipo switch { TipoDeAgendamento.Retorno => "Retorno", TipoDeAgendamento.Exame => "Exame", TipoDeAgendamento.Sessao => "Sessão", _ => "Consulta" };
             var segmento = a.ConvenioId is not null ? prev?.Modalidade ?? "Convênio" : pacote ? "Pacote" : "Particular";
             var origem = doPortal.Contains(a.Id) ? "Portal do paciente" : a.Encaixe ? "Encaixe" : a.Tipo == TipoDeAgendamento.Retorno ? "Retorno marcado" : "Recepção";
             return new HorarioDoRdo(a, prev, modalidade, segmento, RegraDosAtendimentos.Atendido(a.Situacao) && primeiroAtendimento.TryGetValue(a.PacienteId, out var pr) && pr == a.Id, origem);
@@ -451,13 +451,15 @@ public sealed partial class CentralDeRelatorios
     }
 
     /// <summary>
-    /// Os horários da grade por profissional e dia: os ofertados (sem bloqueio nem feriado) e os bloqueados (por bloqueio ou feriado).
+    /// Os horários do horário da clínica por profissional e dia (v91): os ofertados (sem bloqueio nem feriado) e os bloqueados (por bloqueio ou feriado).
     /// </summary>
     private async Task<(Dictionary<(Guid Profissional, DateOnly Dia), int> Ofertados, Dictionary<(Guid Profissional, DateOnly Dia), int> Bloqueados)> OfertaDaGradeAsync(
         DateOnly de, DateOnly ate, Guid? profissional, CancellationToken ct)
     {
-        var agendas = await Dados.ListarAsync(profissional is { } prof ? Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == prof) : Dados.Ler<AgendaDoProfissional>(), ct)
+        // v91: a grade dos profissionais saiu; a oferta de cada profissional ativo é o horário da clínica.
+        var ids = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo && (profissional == null || p.Id == profissional)).Select(p => p.Id), ct)
             .ConfigureAwait(false);
+        var agendas = (await CDML.Aplicacao.Recepcao.GradeDaClinica.DosProfissionaisAsync(Dados, ids, ct).ConfigureAwait(false)).Values.ToList();
         var bloqueios = await Dados.ListarAsync(Dados.Ler<BloqueioDaAgenda>().Where(b => b.Ativo && b.De <= ate && b.Ate >= de), ct).ConfigureAwait(false);
         var feriados = calendario is null
             ? []

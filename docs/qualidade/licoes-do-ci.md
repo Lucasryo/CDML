@@ -211,3 +211,9 @@ o contexto ficar livre, e passava dos 10 s.
   teste falha sempre; com ela, passa sempre. Teste que "às vezes" cai por tempo vira um teste que sempre cai.
 - No teste de concorrência, espere por sinais (`TaskCompletionSource` a cada leitura concluída), nunca por `Task.Delay` nem por
   laço de consulta.
+
+## 35. Tirar um bloco de CSS: tire as duas chaves
+Na v91, ao tirar o CSS da grade, sobrou um `}` solto em recepcao.css. O navegador descartou a regra seguinte (o toque de 48 dos
+selos da Equipe) e o robô das mudanças acusou alvos de 24 px no tablet e no celular.
+- Depois de apagar CSS, confira o balanço de chaves de todo arquivo .css (o script do Chefe na v91: conta `{` e `}` sem os comentários).
+- Achado de "alvo pequeno" que já tinha sido corrigido antes: procure primeiro CSS quebrado, não a regra.

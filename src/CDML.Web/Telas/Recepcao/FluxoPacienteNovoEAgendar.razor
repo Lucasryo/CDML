@@ -47,6 +47,7 @@
             <LinhaDoResumo Rotulo="Quando">@(_horario is { } h ? RegrasDoFluxoDeAgendar.Quando(h.Data, h.Inicio, Relogio.Hoje) : "—")</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Com">@(_horario is { } hp ? $"{hp.Profissional}{(TipoEscolhido is { } t ? $" · {t.Nome}" : null)}" : "—")</LinhaDoResumo>
             @if (Particular && ValorExibido is { } valor && _cobranca?.Pacote is null) {<LinhaDoResumo Rotulo="Valor" data-valor-do-fluxo>@Formato.Dinheiro(valor)</LinhaDoResumo>}
+            else if (!Particular && _preco is { } doConvenio) {<LinhaDoResumo Rotulo="Valor do convênio" data-valor-do-convenio>@Formato.Dinheiro(doConvenio)</LinhaDoResumo>}
             <LinhaDoResumo Rotulo="Pagamento" Forte="true">@Pagamento()</LinhaDoResumo>
         </ResumoDaAcao>
         @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" />}
@@ -198,8 +199,11 @@
             await OutroDiaAsync(dia);
             if (Hora is { } h)
             {
-                if (_encaixe || !_livresDoDia.Contains(h)) { _encaixe = _encaixe || _livresSemGrade; _horaDoEncaixe = RotulosDaRecepcao.Hora(h); }
-                await EscolherHoraAsync(RotulosDaRecepcao.Hora(h));
+                // CI v91: a hora clicada que não cabe com o tipo (ocupado logo depois) não vira horário normal às cegas: sem encaixe pedido,
+                // o guia não a escolhe e diz por quê; a pessoa escolhe outra pílula ou marca encaixe.
+                if (_encaixe || _livresSemGrade) { _encaixe = true; _horaDoEncaixe = RotulosDaRecepcao.Hora(h); await EscolherHoraAsync(RotulosDaRecepcao.Hora(h)); }
+                else if (_livresDoDia.Contains(h)) await EscolherHoraAsync(RotulosDaRecepcao.Hora(h));
+                else _avisoDoDia = $"{TipoEscolhido?.Nome ?? "O atendimento"} não cabe às {RotulosDaRecepcao.Hora(h)}: escolha um horário abaixo ou marque como encaixe.";
             }
             else if (!_encaixe && _livresDoDia.Count == 0)
             {
@@ -305,7 +309,6 @@
                     }
                     else
                     {
-                        @if (_livresSemGrade) {<p class="t-12 suave" data-livres-sem-grade>Sem grade: horários do expediente da clínica</p>}
                         <PilulasDoFluxo Id="fa-hora" Rotulo="@($"Livres em {RotulosDaRecepcao.DiaDaSemana(dia)}")" Itens="HorasDoDia()" Escolhido="@(_horario is { } hh && hh.Data == dia ? RotulosDaRecepcao.Hora(hh.Inicio) : null)"
                                         OnEscolher="EscolherHoraAsync" />
                     }
@@ -517,14 +520,8 @@
         id is null ? _escolha is { } e && e.StartsWith("e:", StringComparison.Ordinal) ? e[2..] : null : _profissionais.FirstOrDefault(p => p.ProfissionalId == id)?.Especialidade;
 
     /// <summary>O tipo que o profissional (ou a especialidade) usa: o único da especialidade; senão, a consulta geral, se for uma só.</summary>
-    private Guid? TipoPadrao(Guid? profissional)
-    {
-        var especialidade = EspecialidadeDe(profissional);
-        var daEspecialidade = _tipos.Where(t => especialidade is not null && string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (daEspecialidade.Count >= 1) return daEspecialidade[0].TipoId;
-        var gerais = _tipos.Where(t => t.Especialidade is null && t.Natureza == TipoDeAgendamento.Consulta).ToList();
-        return gerais.Count >= 1 ? gerais[0].TipoId : null;
-    }
+    /// <summary>CI v91: a MESMA regra com que a grade calcula o livre (RegrasDoFluxoDeAgendar.TipoPadrao).</summary>
+    private Guid? TipoPadrao(Guid? profissional) => RegrasDoFluxoDeAgendar.TipoPadrao(EspecialidadeDe(profissional), _tipos)?.TipoId;
 
     private async Task EscolherComAsync(string? valor)
     {
@@ -731,12 +728,22 @@
         : _passo < 3 ? "—"
         : _pagamento == "pago" && PodeReceber ? "A pagar agora" : "A receber no dia";
 
-    /// <summary>O preço da tabela do horário escolhido (particular), para o resumo e o botão; nulo sem preço ou no convênio.</summary>
+    /// <summary>
+    /// O preço da tabela do horário escolhido, para o resumo e o botão: no particular, o da tabela do particular; no convênio (v91), o que
+    /// o convênio combinou por especialidade, exame ou sessão (o BRASEG). Nulo sem preço.
+    /// </summary>
     private async Task PrecoAsync()
     {
         _preco = null;
-        if (!Particular || _horario is not { } h) return;
-        try { _preco = await Marcacao.PrecoPrevistoAsync(h.ProfissionalId, TipoEscolhido?.Natureza ?? TipoDeAgendamento.Consulta, _tipoId, h.Data); }
+        if (_horario is not { } h) return;
+        Guid? convenio = Particular ? null : Guid.TryParse(_convenio, out var c) ? c : null;
+        if (!Particular && convenio is null) return;
+        var natureza = TipoEscolhido?.Natureza ?? TipoDeAgendamento.Consulta;
+        try
+        {
+            _preco = convenio is null ? await Marcacao.PrecoPrevistoAsync(h.ProfissionalId, natureza, _tipoId, h.Data)
+                : await Marcacao.PrecoPrevistoAsync(h.ProfissionalId, natureza, _tipoId, h.Data, convenio);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: preço não lido"); }
     }
 

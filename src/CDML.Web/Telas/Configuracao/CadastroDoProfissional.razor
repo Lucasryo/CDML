@@ -10,14 +10,14 @@
 @inject NavigationManager Nav
 @inject ILogger<CadastroDoProfissional> Log
 @* O profissional completo (dono, 28/11/2026: "a grade e as opções do profissional deveriam vir já no cadastro… colocar como guia").
-   Nova pessoa (v89): quem é → o que faz → (profissional: conselho, agenda, valores) → resumo, com Voltar e Pular onde não é
+   Nova pessoa (v89): quem é → o que faz → (profissional: conselho, valores) → resumo, com Voltar e Pular onde não é
    obrigatório; o "Cadastrar" grava tudo numa transação (nada pela metade). Editar: o MESMO conteúdo em abas, sem guia, e o
-   "Salvar" grava tudo junto. O passo Acesso só aparece para o Master; o passo Agenda, para quem configura a agenda. Os valores
+   "Salvar" grava tudo junto. O passo Acesso só aparece para o Master; v91: o passo e a aba Agenda saíram com a grade (os horários vêm do horário da clínica). Os valores
    são o componente do Financeiro (PassoDosValoresDoProfissional); sem ele, o passo aponta para Repasses. *@
 @if (ProfissionalId is null)
 {
     @* v89 (dono, 28/11/2026): UM guia, "Nova pessoa": quem é → o que faz (cartões de perfil) → se for profissional de saúde, os passos
-       dele (conselho, agenda, valores) → resumo. Tudo numa transação. "Sem acesso ao sistema": o médico que não usa o sistema. *@
+       dele (conselho, valores) → resumo. Tudo numa transação. "Sem acesso ao sistema": o médico que não usa o sistema. *@
     <FluxoGuiado Aberto="Aberto" OnFechar="FecharAsync" Titulo="Nova pessoa" Id="nova-pessoa" Passos="PassosDoGuia" Passo="_passo" OnIrPara="IrParaAsync"
                  Contexto="@NomeDoPasso(PassoAtual)" Concluido="@(_gravado is not null || _acessoCriado is not null)" OnVoltar="Voltar" OnPular="@(PodePular ? EventCallback.Factory.Create(this, Pular) : default)"
                  RotuloPrincipal="@RotuloDoGuia" OnPrincipal="PrincipalDoGuiaAsync" Gravando="_gravando" RotuloAoGravar="Cadastrando…"
@@ -46,7 +46,7 @@
 else
 {
     <Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="profissional" Tipo="modal modal--acao modal--detalhe" Titulo="@(_f?.Nome is { Length: > 0 } nome ? nome : "Profissional")"
-               Subtitulo="Quem é, agenda, acesso e valores. O Salvar grava tudo junto.">
+               Subtitulo="Quem é, acesso e valores. O Salvar grava tudo junto.">
         <Miniatura><Icone Nome="pessoa" /></Miniatura>
         <ChildContent>
             @if (_falhaAoLer is not null)
@@ -77,7 +77,6 @@ else
         Quem,
         OQueFaz,
         Conselho,
-        Agenda,
         Acesso,
         Valores,
         Resumo,
@@ -110,15 +109,13 @@ else
     private IReadOnlyList<GradeParaCopiar> _colegas = [];
     private OpcoesDoAcesso? _opcoesDoAcesso;
 
-    private bool PodeAgenda => Usuario.Pode(P.ConfigurarAgenda);
     private bool PodeAcesso => _opcoesDoAcesso is not null;
     private PassoDosValoresDoProfissional? PassoDosValores => Servicos.GetService<PassoDosValoresDoProfissional>();
 
-    /// <summary>Editar: as abas do profissional. Nova pessoa: quem é → o que faz → (profissional: conselho, agenda, valores) → resumo.</summary>
+    /// <summary>Editar: as abas do profissional. Nova pessoa: quem é → o que faz → (profissional: conselho, valores) → resumo.</summary>
     private IReadOnlyList<PassoDoCadastro> PassosVisiveis => ProfissionalId is not null
         ? [
             PassoDoCadastro.Quem,
-            .. (PodeAgenda ? new[] { PassoDoCadastro.Agenda } : Array.Empty<PassoDoCadastro>()),
             .. (PodeAcesso ? new[] { PassoDoCadastro.Acesso } : Array.Empty<PassoDoCadastro>()),
             PassoDoCadastro.Valores,
         ]
@@ -126,12 +123,11 @@ else
             PassoDoCadastro.Quem,
             .. (PodeAcesso ? new[] { PassoDoCadastro.OQueFaz } : Array.Empty<PassoDoCadastro>()),
             .. (EhProfissional ? new[] { PassoDoCadastro.Conselho } : Array.Empty<PassoDoCadastro>()),
-            .. (EhProfissional && PodeAgenda ? new[] { PassoDoCadastro.Agenda } : Array.Empty<PassoDoCadastro>()),
             .. (EhProfissional ? new[] { PassoDoCadastro.Valores } : Array.Empty<PassoDoCadastro>()),
             PassoDoCadastro.Resumo,
         ];
 
-    /// <summary>"Sem acesso ao sistema": o profissional que não usa o sistema (cadastro, agenda e valores, sem login).</summary>
+    /// <summary>"Sem acesso ao sistema": o profissional que não usa o sistema (cadastro e valores, sem login).</summary>
     private const string SemAcesso = "sem-acesso";
 
     private PerfilParaOAcesso? PerfilEscolhido => _f?.Papel is { } papel && Guid.TryParse(papel, out var id) ? _opcoesDoAcesso?.Perfis.FirstOrDefault(p => p.PerfilId == id) : null;
@@ -148,7 +144,7 @@ else
 
     private PassoDoCadastro PassoAtual => PassosVisiveis[Math.Clamp(_passo - 1, 0, PassosVisiveis.Count - 1)];
 
-    private bool PodePular => _gravado is null && PassoAtual is PassoDoCadastro.Agenda or PassoDoCadastro.Acesso or PassoDoCadastro.Valores;
+    private bool PodePular => _gravado is null && PassoAtual is PassoDoCadastro.Acesso or PassoDoCadastro.Valores;
 
     private IReadOnlyList<PassoDoFluxo> PassosDoGuia => PassosVisiveis.Select((p, i) => new PassoDoFluxo(Nome(p), NomeDoPasso(p),
         _pulados.Contains(p) ? SituacaoNoFluxo.Pulado : i + 1 < _passo || _gravado is not null ? SituacaoNoFluxo.Feito : SituacaoNoFluxo.Falta)).ToList();
@@ -164,7 +160,6 @@ else
         PassoDoCadastro.Quem => "Quem é",
         PassoDoCadastro.OQueFaz => "O que faz",
         PassoDoCadastro.Conselho => "Conselho e especialidade",
-        PassoDoCadastro.Agenda => "Agenda",
         PassoDoCadastro.Acesso => "Acesso",
         PassoDoCadastro.Valores => "Valores e repasse",
         _ => "Resumo",
@@ -172,7 +167,6 @@ else
 
     private static PassoDoCadastro DoPasso(PassoDoProfissional p) => p switch
     {
-        PassoDoProfissional.Agenda => PassoDoCadastro.Agenda,
         PassoDoProfissional.Acesso => PassoDoCadastro.Acesso,
         PassoDoProfissional.Valores => PassoDoCadastro.Valores,
         _ => PassoDoCadastro.Quem,
@@ -208,7 +202,7 @@ else
         if (ProfissionalId is not { } id)
         {
             // QA de design (v88): para o Master, "Criar o acesso agora" já vem escolhido (perfil Consultório marcado); Pular deixa para depois.
-            _f = new FormularioDoCadastro { Conselho = "CRM", Uf = UfSugerida, Grade = GradeNoFormulario.De(null), Papel = _opcoesDoAcesso is null ? SemAcesso : null };
+            _f = new FormularioDoCadastro { Conselho = "CRM", Uf = UfSugerida, Papel = _opcoesDoAcesso is null ? SemAcesso : null };
             _f.PerfilId = _opcoesDoAcesso?.Perfis.FirstOrDefault(p => p.Consultorio)?.PerfilId ?? _opcoesDoAcesso?.Perfis.FirstOrDefault()?.PerfilId;
             return;
         }
@@ -219,7 +213,7 @@ else
             _f = new FormularioDoCadastro
             {
                 Nome = p.Quem.Nome, Conselho = p.Quem.Conselho, Numero = p.Quem.NumeroNoConselho, Uf = p.Quem.UfDoConselho, Cbo = p.Quem.Cbo,
-                Especialidade = p.Quem.Especialidade, ContraparteId = p.Quem.ContraparteId, Grade = GradeNoFormulario.De(p.Agenda), TinhaAgenda = p.Agenda is not null,
+                Especialidade = p.Quem.Especialidade, ContraparteId = p.Quem.ContraparteId,
                 UsuarioLigado = p.UsuarioId, UsuarioLigadoNome = p.Usuario, EspecialidadesLigadas = p.EspecialidadesLigadas ?? [],
                 Como = p.UsuarioId is null ? ComoDarAcesso.Depois : ComoDarAcesso.UsuarioExistente, UsuarioId = p.UsuarioId,
                 PerfilId = _opcoesDoAcesso?.Perfis.FirstOrDefault(x => x.Consultorio)?.PerfilId,
@@ -294,9 +288,6 @@ else
                 if (string.IsNullOrWhiteSpace(f.Numero)) faltando["NumeroNoConselho"] = "Informe o número no conselho (até 15 caracteres).";
                 if (string.IsNullOrWhiteSpace(f.Uf)) faltando["UfDoConselho"] = "Escolha a UF do conselho.";
                 break;
-            case PassoDoCadastro.Agenda when f.Grade.AlgumDia:
-                if (f.Grade.Previa().Erro is { } erro) faltando[erro.Contains("duração", StringComparison.OrdinalIgnoreCase) ? "Duracao" : "Turnos"] = erro;
-                break;
             case PassoDoCadastro.Acesso when f.Como == ComoDarAcesso.CriarAgora:
                 if (string.IsNullOrWhiteSpace(f.Email)) faltando["Email"] = "Informe o e-mail do acesso (é o login).";
                 break;
@@ -313,13 +304,7 @@ else
     private DadosDoProfissionalCompleto? Montar()
     {
         if (_f is not { } f) return null;
-        AgendaInformada? agenda = null;
-        if (PodeAgenda && f.Grade.AlgumDia)
-        {
-            var (lida, erros) = f.Grade.Ler();
-            if (lida is null) { _erros = erros ?? new Dictionary<string, string>(); _recusa = "Nada foi gravado. Corrija o campo marcado."; Ir(PassoDoCadastro.Agenda); return null; }
-            agenda = lida;
-        }
+        AgendaInformada? agenda = null; // v91: a grade saiu (o horário da clínica vale para todos)
 
         AcessoInformado? acesso = ProfissionalId is null
             ? (f.Papel is { } papel && papel != SemAcesso && Guid.TryParse(papel, out var perfil) ? new AcessoInformado(ComoDarAcesso.CriarAgora, f.Email?.Trim(), perfil) : null)
@@ -410,14 +395,12 @@ else
 
     private string? Erro(string campo) => _erros.TryGetValue(campo, out var e) ? e : null;
 
-    /// <summary>A especialidade sugere o CBO (o dos colegas da mesma especialidade) e, sem grade ainda, a duração da consulta.</summary>
+    /// <summary>A especialidade sugere o CBO (o dos colegas da mesma especialidade).</summary>
     private void EscolherEspecialidade(string? v)
     {
         if (_f is not { } f) return;
         f.Especialidade = string.IsNullOrEmpty(v) ? null : v;
         if (string.IsNullOrWhiteSpace(f.Cbo) && RegrasDoProfissionalCompleto.CboSugerido(_colegas, f.Especialidade, f.Conselho) is { } cbo) f.Cbo = cbo;
-        if (!f.TinhaAgenda && !f.Grade.AlgumDia)
-            f.Grade.Duracao = RegrasDoProfissionalCompleto.DuracaoSugerida(_colegas, f.Especialidade).ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private void EscolherConselho(string? v)
@@ -468,9 +451,6 @@ else
                 break;
             case PassoDoCadastro.Conselho:
                 @CamposDoConselho(f)
-                break;
-            case PassoDoCadastro.Agenda:
-                <GradeSemanalDoProfissional Grade="f.Grade" Prefixo="pg" Erros="_erros" Colegas="@(_colegas.Where(c => c.ProfissionalId != ProfissionalId).ToList())" />
                 break;
             case PassoDoCadastro.Acesso when _opcoesDoAcesso is { } opcoes:
                 @Acesso(f, opcoes)
@@ -526,7 +506,7 @@ else
                 {
                     @Cartao(f, p.PerfilId.ToString(), NomeDoCartao(p), FraseCurta(p), p.OQueVe)
                 }
-                @Cartao(f, SemAcesso, "Profissional sem acesso ao sistema", "Cadastro, agenda e valores, sem login", "O médico que não usa o sistema: o cadastro, a agenda e os valores, sem login.")
+                @Cartao(f, SemAcesso, "Profissional sem acesso ao sistema", "Cadastro e valores, sem login", "O médico que não usa o sistema: o cadastro e os valores, sem login.")
                 @if (_maisPerfis)
                 {
                     @foreach (var p in mais) {@Cartao(f, p.PerfilId.ToString(), NomeDoCartao(p), FraseCurta(p), p.OQueVe)}
@@ -609,7 +589,6 @@ else
 
     private RenderFragment Resumo(FormularioDoCadastro f) => __builder =>
     {
-        var previa = f.Grade.Previa();
         var papel = f.Papel == SemAcesso ? "Profissional sem acesso ao sistema" : PerfilEscolhido is { } pe ? NomeDoCartao(pe) : "—";
         <ResumoDaAcao data-resumo-do-profissional>
             <LinhaDoResumo Rotulo="Quem é" Forte="true">@f.Nome@(EhProfissional ? $" · {f.Conselho} {f.Numero}/{f.Uf}{(f.Especialidade is { } e ? $" · {e}" : null)}" : null)</LinhaDoResumo>
@@ -617,10 +596,6 @@ else
             {
                 <LinhaDoResumo Rotulo="O que faz" data-resumo-papel>@papel</LinhaDoResumo>
                 <LinhaDoResumo Rotulo="Acesso" Selo="@(f.Papel == SemAcesso ? "Sem acesso" : null)" data-resumo-acesso>@(f.Papel == SemAcesso ? "Não entra no sistema" : $"Login: {f.Email}")</LinhaDoResumo>
-            }
-            @if (EhProfissional && PodeAgenda)
-            {
-                <LinhaDoResumo Rotulo="Agenda" Selo="@(f.Grade.AlgumDia ? null : "Sem agenda")" data-resumo-agenda>@(f.Grade.AlgumDia ? $"{previa.Total} horários por semana · {f.Grade.Duracao} min" : "Pulado")</LinhaDoResumo>
             }
             @if (EhProfissional)
             {
@@ -662,8 +637,6 @@ else
         public string? Cbo { get; set; }
         public string? Especialidade { get; set; }
         public Guid? ContraparteId { get; set; }
-        public GradeNoFormulario Grade { get; set; } = new();
-        public bool TinhaAgenda { get; set; }
         public ComoDarAcesso Como { get; set; } = ComoDarAcesso.Depois;
         /// <summary>v89, Nova pessoa: o perfil escolhido no cartão (o Id) ou "sem-acesso".</summary>
         public string? Papel { get; set; }

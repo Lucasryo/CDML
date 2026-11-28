@@ -163,12 +163,17 @@ public sealed class TipoDeAtendimentoDaAgenda
     /// <summary>A especialidade foi renomeada no cadastro: o tipo passa a guardar o nome novo (no mesmo salvamento da renomeação).</summary>
     public void RenomearEspecialidade(string novoNome) => Especialidade = novoNome;
 
+    /// <summary>O nome vazio: no cadastro "Procedimentos e sessões" (natureza Sessão), a frase fala de procedimento (QA de design v91).</summary>
+    public static string FraseDoNomeVazio(TipoDeAgendamento natureza) => natureza == TipoDeAgendamento.Sessao
+        ? "Dê um nome ao procedimento ou sessão (por exemplo: Infiltração)."
+        : "Dê um nome ao tipo (por exemplo: Consulta, Retorno, Sessão de psicologia).";
+
     private void Definir(string? nome, TipoDeAgendamento natureza, int duracaoEmMinutos, string? especialidade, string? codigo, string? preparo)
     {
         var n = (nome ?? string.Empty).Trim();
         if (n.Length == 0)
         {
-            throw new RegraVioladaException("Dê um nome ao tipo (por exemplo: Consulta, Retorno, Sessão de psicologia).", "nome");
+            throw new RegraVioladaException(FraseDoNomeVazio(natureza), "nome");
         }
 
         if (n.Length > NomeMaximo)
@@ -178,7 +183,7 @@ public sealed class TipoDeAtendimentoDaAgenda
 
         if (!Enum.IsDefined(natureza))
         {
-            throw new RegraVioladaException("Escolha como vai para a guia: consulta, retorno ou exame.", "natureza");
+            throw new RegraVioladaException("Escolha como vai para a guia: consulta, retorno, exame ou sessão.", "natureza");
         }
 
         if (duracaoEmMinutos is < AgendaDoProfissional.DuracaoMinima or > AgendaDoProfissional.DuracaoMaxima || duracaoEmMinutos % 5 != 0)

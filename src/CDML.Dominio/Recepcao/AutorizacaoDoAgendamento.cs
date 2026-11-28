@@ -235,7 +235,7 @@ public static class RegrasDaAutorizacaoPrevia
     /// no rascunho da guia.
     /// </summary>
     public static string? CodigoDoHorario(TipoDeAgendamento tipo, string? codigoDoAgendamento, string? codigoDaConsultaDaAgenda) =>
-        codigoDoAgendamento ?? (tipo == TipoDeAgendamento.Exame ? null : codigoDaConsultaDaAgenda);
+        codigoDoAgendamento ?? (Agendamento.EhConsulta(tipo) ? codigoDaConsultaDaAgenda : null);
 
     /// <summary>
     /// O horário precisa de autorização? Pelo cadastro do convênio: "sempre", "só nos procedimentos" (a lista de códigos) ou

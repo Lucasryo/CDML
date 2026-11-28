@@ -121,6 +121,10 @@ public class SomDoPainelTests : ContextoDasTelas
         public Task<ResultadoDaAcao> AtivarSalaAsync(Guid salaId, bool ativa, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ResultadoDaAcao> DefinirAtendimentoAsync(Guid profissionalId, bool porOrdemDeChegada, Guid? salaPadraoId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ResultadoDaAcao> DefinirLimitesAsync(int? limiteDeEspera, int? toleranciaDeAtraso, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<HorarioDaClinicaNaTela> HorarioDaClinicaAsync(CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<ResultadoDaAcao> DefinirHorarioDaClinicaAsync(HorarioDaClinicaNaTela horario, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     /// <summary>Defeito visto pelo dono (19/11/2026): toda tecla em qualquer tela apitava. O som só se desbloqueia na tela do painel, uma vez.</summary>

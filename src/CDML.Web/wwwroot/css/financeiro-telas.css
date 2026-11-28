@@ -257,3 +257,6 @@
   .hoje-guias__linha > .botao { min-height: var(--controle-48); }
   .mais-detalhes__resumo { min-height: var(--controle-48); }
 }
+/* v91: na prévia do importador, "O que acontece" quebra a linha; o erro longo passava da tabela e pedia rolagem de lado em 1366. */
+[data-importacao] .tabela tr[data-linha-previa] > td:not(.num) { white-space: normal; overflow-wrap: break-word; min-width: var(--larg-200); }
+@media (max-width: 767px) { [data-importacao] > .linha:has(> .t-12.cresce) { flex-wrap: wrap; } [data-importacao] > .linha > .t-12.cresce { flex-basis: 100%; } }

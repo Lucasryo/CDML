@@ -295,17 +295,24 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
 
     public async Task<IReadOnlyList<ProfissionalNoPortal>> ProfissionaisAsync(CancellationToken ct = default)
     {
-        var linhas = await Dados.ListarAsync(
-            from g in Dados.Ler<AgendaDoProfissional>().Where(g => !g.PorOrdemDeChegada)
-            join p in Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo) on g.Id equals p.Id
-            select new { p.Id, p.Nome, g.DuracaoEmMinutos, p.Especialidade }, ct).ConfigureAwait(false);
-        return linhas.OrderBy(l => l.Nome, StringComparer.Create(PtBrLocal, true)).Select(l => new ProfissionalNoPortal(l.Id, l.Nome, l.DuracaoEmMinutos, l.Especialidade)).ToList();
+        // v91: sem grade, todo profissional ativo abre pelo portal (menos quem atende por ordem de chegada), no horário da clínica.
+        var porOrdem = await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Where(g => g.PorOrdemDeChegada).Select(g => g.Id), ct).ConfigureAwait(false);
+        var linhas = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo && !porOrdem.Contains(p.Id)).Select(p => new { p.Id, p.Nome, p.Especialidade }), ct)
+            .ConfigureAwait(false);
+        var duracao = (await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false)).DuracaoPadraoEmMinutos;
+        return linhas.OrderBy(l => l.Nome, StringComparer.Create(PtBrLocal, true)).Select(l => new ProfissionalNoPortal(l.Id, l.Nome, duracao, l.Especialidade)).ToList();
     }
+
+    /// <summary>v91: a agenda pelo portal é o horário da clínica; quem atende por ordem de chegada não abre pelo portal (nulo).</summary>
+    private async Task<AgendaDoProfissional?> AgendaDoPortalAsync(Guid profissionalId, CancellationToken ct) =>
+        await Dados.ExisteAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId && a.PorOrdemDeChegada), ct).ConfigureAwait(false)
+            ? null
+            : await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<TimeOnly>> HorariosLivresAsync(Guid profissionalId, DateOnly data, CancellationToken ct = default)
     {
         if (data < Hoje || data > Hoje.AddDays(RegrasDoPortal.DiasParaMarcar)) return [];
-        var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId && !a.PorOrdemDeChegada), ct).ConfigureAwait(false);
+        var agenda = await AgendaDoPortalAsync(profissionalId, ct).ConfigureAwait(false);
         if (agenda is null) return [];
         var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data == data), ct).ConfigureAwait(false);
         var bloqueios = await BloqueiosAtivosAsync(data, data, ct).ConfigureAwait(false);
@@ -322,7 +329,8 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
             return Resultado.Falha<MarcacaoNoPortal>($"Escolha um dia de hoje até {Hoje.AddDays(RegrasDoPortal.DiasParaMarcar):dd/MM/yyyy}.", "data");
         }
 
-        var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId && !a.PorOrdemDeChegada), ct).ConfigureAwait(false);
+        var agenda = await AgendaDoPortalAsync(profissionalId, ct).ConfigureAwait(false);
+        var consulta = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId).Select(a => a.ProcedimentoDaConsulta), ct).ConfigureAwait(false);
         var profissional = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == profissionalId && p.Ativo).Select(p => p.Nome), ct).ConfigureAwait(false);
         if (agenda is null || profissional is null) return Resultado.Falha<MarcacaoNoPortal>("Este profissional não tem agenda aberta pelo portal. Escolha outro.", "profissional");
 
@@ -346,7 +354,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         try
         {
             marcado = Agendamento.Marcar(pacienteId, profissionalId, data, inicio, agenda.DuracaoEmMinutos, TipoDeAgendamento.Consulta, null, false,
-                agenda.ProcedimentoDaConsulta, "Marcada pelo portal do paciente", new Autor(null, RegrasDoPortal.AutorDoPortal), Agora);
+                consulta, "Marcada pelo portal do paciente", new Autor(null, RegrasDoPortal.AutorDoPortal), Agora);
         }
         catch (RegraVioladaException ex)
         {

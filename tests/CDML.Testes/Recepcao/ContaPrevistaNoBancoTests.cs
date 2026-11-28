@@ -157,6 +157,123 @@ public class ContaPrevistaNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Preco_por_sessao_o_Agendar_a_conta_prevista_e_o_balcao_usam_o_preco_do_procedimento()
+    {
+        // v91 (dono): o tipo Sessão; o preço escolhe um procedimento ou sessão do cadastro (tipo de atendimento de natureza Sessão).
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var gestora = new Autor(null, "Renata Gestora");
+        var infiltracao = TipoDeAtendimentoDaAgenda.Criar("Infiltração fictícia", TipoDeAgendamento.Sessao, 40, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var peeling = TipoDeAtendimentoDaAgenda.Criar("Peeling fictício", TipoDeAgendamento.Sessao, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var exame = TipoDeAtendimentoDaAgenda.Criar("Exame fictício", TipoDeAgendamento.Exame, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var consultaDaAgenda = TipoDeAtendimentoDaAgenda.Criar("Consulta fictícia da agenda", TipoDeAgendamento.Consulta, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var banco = a.Banco();
+        banco.AddRange(infiltracao, peeling, exame, consultaDaAgenda);
+        await banco.SaveChangesAsync();
+
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+        var tabela = a.Servico<IServicoDaTabelaDoParticular>();
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "Infiltração fictícia", 263m, new DateOnly(2026, 1, 1), null, infiltracao.Id)))
+            .Sucesso.Should().BeTrue();
+        // A regra mora no serviço: sessão não leva especialidade, nem exame; exame não entra no tipo Sessão; sessão não entra em consulta.
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "x", 1m, new DateOnly(2026, 1, 1), "Clínica geral", infiltracao.Id)))
+            .Campo.Should().Be("especialidade");
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "x", 1m, new DateOnly(2026, 1, 1), null, exame.Id)))
+            .Campo.Should().Be("tipoDeAtendimento");
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "x", 1m, new DateOnly(2026, 1, 1), null, consultaDaAgenda.Id)))
+            .Campo.Should().Be("tipoDeAtendimento", "o preço de sessão só se liga a um procedimento ou sessão do cadastro");
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "x", 1m, new DateOnly(2026, 1, 1), null, infiltracao.Id)))
+            .Campo.Should().Be("tipoDeAtendimento");
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Exame, null, null, "x", 1m, new DateOnly(2026, 1, 1), null, peeling.Id)))
+            .Campo.Should().Be("tipoDeAtendimento");
+
+        var lida = await tabela.LerAsync();
+        lida.Sessoes.Select(e => e.Rotulo).Should().BeEquivalentTo(["Infiltração fictícia", "Peeling fictício"]);
+        lida.Exames.Select(e => e.Rotulo).Should().NotContain(["Infiltração fictícia", "Peeling fictício"]);
+        lida.Precos.Single(p => p.Valor == 263m).Should().Match<PrecoNaTabela>(p => p.Tipo == TipoDeAgendamento.Sessao && p.TipoDeAtendimentoId == infiltracao.Id
+            && p.TipoDeAtendimento == "Infiltração fictícia");
+
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+        var dia = Hoje.AddDays(4);
+        var agenda = a.Servico<IConsultasDaAgenda>();
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Sessao, infiltracao.Id, dia)).Should().Be(263m, "o Agendar mostra o preço da sessão");
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Sessao, peeling.Id, dia)).Should().BeNull("o peeling não tem preço: a recepção não inventa um");
+
+        // A marcação com o procedimento: a duração dele, a conta prevista com o preço e a descrição dele (a do recibo), e o balcão.
+        var r = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, dia, new TimeOnly(9, 0), TipoDeAgendamento.Sessao, null,
+            TipoDeAtendimentoId: infiltracao.Id));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var id = r.Valor!.AgendamentoId;
+        var marcado = await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == id);
+        (marcado.Tipo, marcado.DuracaoEmMinutos).Should().Be((TipoDeAgendamento.Sessao, 40));
+        var conta = (await TitulosAsync(a, id)).Should().ContainSingle().Subject;
+        conta.Parcelas.Single().Valor.Should().Be(263m);
+        conta.Descricao.Should().StartWith("Infiltração fictícia", "a conta e o recibo dizem o procedimento");
+        a.Relogio.Hoje = dia;
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(id))!.ValorSugerido.Should().Be(263m);
+    }
+
+    [FatoComBanco]
+    public async Task Convenio_com_preco_por_especialidade_exame_e_sessao_o_Agendar_traz_o_preco_do_convenio_e_o_particular_nao_muda()
+    {
+        // v91 (dono): o convênio (como o BRASEG) com preço de consulta por especialidade, por exame e por sessão, sem código TUSS.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var gestora = new Autor(null, "Renata Gestora");
+        var exame = TipoDeAtendimentoDaAgenda.Criar("USG fictício", TipoDeAgendamento.Exame, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var sessao = TipoDeAtendimentoDaAgenda.Criar("Aplicação fictícia", TipoDeAgendamento.Sessao, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var banco = a.Banco();
+        banco.AddRange(exame, sessao);
+        await banco.SaveChangesAsync();
+
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, PermissoesDoFaturamento.Configurar]);
+        var convenios = a.Servico<IServicoDeConvenios>();
+        var categoria = await a.CategoriaAsync("1.01");
+        var conv = await convenios.CriarComCadastroAsync("Convênio Fictício Sul", null, new DadosDoConvenioDeFaturamento(Guid.Empty, "654321", categoria));
+        conv.Sucesso.Should().BeTrue(conv.Mensagem);
+        var outro = await convenios.CriarComCadastroAsync("Convênio Fictício Sem Tabela", null, new DadosDoConvenioDeFaturamento(Guid.Empty, "654322", categoria));
+        outro.Sucesso.Should().BeTrue(outro.Mensagem);
+        var tabela = a.Servico<IServicoDaTabelaDoParticular>();
+        var de = new DateOnly(2026, 1, 1);
+        foreach (var p in new[]
+                 {
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta de clínica geral", 132m, de, "Clínica geral", null, conv.Valor),
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Exame, null, null, "USG fictício", 97m, de, null, exame.Id, conv.Valor),
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "Aplicação fictícia", 207m, de, null, sessao.Id, conv.Valor),
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "Aplicação fictícia", 288m, de, null, sessao.Id),
+                 })
+        {
+            (await tabela.IncluirPrecoAsync(p)).Sucesso.Should().BeTrue();
+        }
+
+        // O preço do convênio na mesma chave do particular não fecha o do particular (cada tabela é uma).
+        var particular = await tabela.LerAsync();
+        particular.Precos.Select(p => p.Valor).Should().BeEquivalentTo([280m, 288m], "a consulta do cenário e a sessão: nenhum preço do convênio");
+        particular.Precos.Should().OnlyContain(p => p.Vigente);
+        particular.Convenios.Select(x => x.Rotulo).Should().Contain(["Convênio Fictício Sul", "Convênio Fictício Sem Tabela"]);
+        var doConvenio = await tabela.LerAsync(conv.Valor);
+        doConvenio.ConvenioId.Should().Be(conv.Valor);
+        doConvenio.Precos.Select(p => p.Valor).Should().BeEquivalentTo([132m, 97m, 207m]);
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "x", 1m, de, null, null, Guid.NewGuid()))).Campo.Should().Be("convenio");
+
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+        var dia = Hoje.AddDays(4);
+        var agenda = a.Servico<IConsultasDaAgenda>();
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Consulta, null, dia, conv.Valor)).Should().Be(132m, "a consulta pela especialidade da profissional");
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Exame, exame.Id, dia, conv.Valor)).Should().Be(97m);
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Sessao, sessao.Id, dia, conv.Valor)).Should().Be(207m);
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Consulta, null, dia, outro.Valor)).Should().BeNull("o outro convênio não tem tabela");
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Consulta, null, dia)).Should().Be(280m, "o particular continua com o preço dele");
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Sessao, sessao.Id, dia)).Should().Be(288m);
+
+        // A marcação particular não pega o preço do convênio (a conta prevista e o balcão).
+        var r = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, dia, new TimeOnly(9, 0), TipoDeAgendamento.Sessao, null,
+            TipoDeAtendimentoId: sessao.Id));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await TitulosAsync(a, r.Valor!.AgendamentoId)).Should().ContainSingle().Which.Parcelas.Single().Valor.Should().Be(288m);
+    }
+
+    [FatoComBanco]
     public async Task Marcar_sem_pagar_lanca_a_conta_prevista_e_o_balcao_recebe_a_mesma_conta()
     {
         var c = await CenarioAsync();

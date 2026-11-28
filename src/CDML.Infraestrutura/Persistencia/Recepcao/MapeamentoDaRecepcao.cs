@@ -211,6 +211,11 @@ internal sealed class MapeamentoDasPreferenciasDaRecepcao : IEntityTypeConfigura
         // Pedido pelo portal (dono, 22/11/2026): colunas novas, com o padrão para a linha que já existe.
         b.Property(x => x.HorasDeReservaDoPortal).HasDefaultValue(PedidoDeAgendamentoPadrao.Horas);
         b.Property(x => x.TiposNoPortal).HasDefaultValue(PedidoDeAgendamentoPadrao.Tipos);
+        // v91 (sem grade): o horário da clínica e a duração padrão; colunas novas, com o padrão para a linha que já existe.
+        b.Property(x => x.DiasDeFuncionamento).HasDefaultValue(HorarioDaClinicaPadrao.Dias);
+        b.Property(x => x.AbreAs).HasDefaultValue(HorarioDaClinicaPadrao.Abre);
+        b.Property(x => x.FechaAs).HasDefaultValue(HorarioDaClinicaPadrao.Fecha);
+        b.Property(x => x.DuracaoPadraoEmMinutos).HasDefaultValue(HorarioDaClinicaPadrao.Duracao);
         b.Property(x => x.Id).ValueGeneratedNever();
         b.Property(x => x.AlteradaPorNome).HasMaxLength(200).IsRequired();
         Convencoes.Versionar(b);

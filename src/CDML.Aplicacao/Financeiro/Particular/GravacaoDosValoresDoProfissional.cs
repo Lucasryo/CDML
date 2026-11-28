@@ -189,7 +189,7 @@ public sealed class GravacaoDosValoresDoProfissional(IDadosDoFinanceiro dados, I
         .OrderByDescending(r => r.Especificidade).ThenByDescending(r => r.VigenteDe).FirstOrDefault();
 
     private Task<List<PrecoDoParticular>> PrecosAsync(CancellationToken ct) =>
-        Dados.ListarAsync(Dados.Consultar<PrecoDoParticular>().Where(p => p.CodigoDoProcedimento == null && p.TipoDeAtendimentoId == null
+        Dados.ListarAsync(Dados.Consultar<PrecoDoParticular>().Where(p => p.CodigoDoProcedimento == null && p.TipoDeAtendimentoId == null && p.ConvenioId == null
             && (p.Tipo == TipoDeAgendamento.Consulta || p.Tipo == TipoDeAgendamento.Retorno)), ct);
 
     private Task<List<RegraDeRepasse>> RegrasAsync(Guid profissionalId, CancellationToken ct) =>

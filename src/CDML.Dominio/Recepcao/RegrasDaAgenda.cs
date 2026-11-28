@@ -53,12 +53,12 @@ public static class RegrasDaAgenda
 
         if (agenda is null)
         {
-            throw new RegraVioladaException("Este profissional ainda não tem grade de atendimento: configure a agenda dele, ou marque como encaixe.", "profissional");
+            throw new RegraVioladaException("A clínica ainda não tem horário de funcionamento: configure em Configuração › Horário da clínica, ou marque como encaixe.", "profissional");
         }
 
         if (!agenda.Atende(pedido.Data, pedido.Inicio, pedido.Fim))
         {
-            throw new RegraVioladaException("Fora da grade do profissional neste dia: escolha um horário da grade, ou marque como encaixe.", "inicio");
+            throw new RegraVioladaException("Fora do horário da clínica neste dia: escolha um horário em que a clínica está aberta, ou marque como encaixe.", "inicio");
         }
 
         if (doProfissionalNoDia.FirstOrDefault(a => a.Id != pedido.IgnorarAgendamentoId && a.Ocupa && a.Data == pedido.Data

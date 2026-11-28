@@ -78,7 +78,7 @@ public class ProfissionalCompletoNoBancoTests
         await using var _a = a;
         var id = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(Quem())).Valor;
         var completo = a.Servico<IServicoDoProfissionalCompleto>();
-        (await completo.FaltasAsync())[id].Should().Be(FaltaNoProfissional.Agenda | FaltaNoProfissional.Acesso | FaltaNoProfissional.Preco | FaltaNoProfissional.Repasse);
+        (await completo.FaltasAsync())[id].Should().Be(FaltaNoProfissional.Acesso | FaltaNoProfissional.Preco | FaltaNoProfissional.Repasse, "v91: a agenda não falta (a grade saiu)");
 
         (await a.Servico<IServicoDaTabelaDoParticular>().IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Sessão de psicologia", 180m,
             Sabado, Especialidade: "Psicologia"))).Sucesso.Should().BeTrue();

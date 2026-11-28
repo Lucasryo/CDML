@@ -18,7 +18,7 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
     /// ver o consultório de todos é uma permissão que o Master dá. A frase diz isso, num lugar só (motor e telas).
     /// </summary>
     public const string FraseSemProfissional =
-        "O seu usuário não está ligado a um profissional da clínica. Quem liga é o Master, em Agenda › Grade dos profissionais. "
+        "O seu usuário não está ligado a um profissional da clínica. Quem liga é o Master, em Usuários e acessos. "
         + "Master e Gerente veem o consultório de todos, só leitura, e não assinam como profissional.";
 
     /// <summary>O profissional ligado ao usuário logado (pela agenda); nulo quando não há. Lido a cada chamada: a ligação pode mudar.</summary>

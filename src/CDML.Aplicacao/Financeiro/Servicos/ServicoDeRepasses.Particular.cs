@@ -227,6 +227,7 @@ public sealed partial class ServicoDeRepasses
     {
         TipoDeAgendamento.Retorno => "Retorno",
         TipoDeAgendamento.Exame => "Exame",
+        TipoDeAgendamento.Sessao => "Sessão",
         _ => "Consulta",
     };
 }
