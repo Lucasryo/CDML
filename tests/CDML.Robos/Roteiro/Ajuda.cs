@@ -158,18 +158,20 @@ internal static partial class Ajuda
             await EscolherAsync(guia, "fa-com", profissional);
         }
 
-        // Sem horário vindo da origem: o próximo livre sugerido (o "Usar"). O livre clicado na grade já vem escolhido.
+        // Como a pessoa: o tipo e o convênio, depois o horário. O tipo muda a duração e a procura; o livre clicado na grade já vem
+        // escolhido e continua se ainda couber (CI v89: trocar o tipo apagava o horário e o "Próximo" ficava desligado).
+        if (tipo is not null && await guia.Locator("#fa-tipo").CountAsync() > 0) await EscolherAsync(guia, "fa-tipo", tipo);
+        if (convenio is not null) await EscolherAsync(guia, "fa-convenio", convenio);
         var resumoQuando = guia.Locator("[data-resumo-do-fluxo] .resumo-acao__linha").Filter(new() { HasText = "Quando" });
-        if ((await resumoQuando.InnerTextAsync()).Contains('—', StringComparison.Ordinal))
+        var resumoCom = guia.Locator("[data-resumo-do-fluxo] .resumo-acao__linha").Filter(new() { HasText = "Com" });
+        if ((await resumoQuando.InnerTextAsync()).Contains('—', StringComparison.Ordinal) || (await resumoCom.InnerTextAsync()).Contains('—', StringComparison.Ordinal))
         {
             var usar = guia.Locator("[data-acao=fluxo-usar-horario]");
             await Assertions.Expect(usar).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await usar.ClickAsync();
-            await Assertions.Expect(resumoQuando).Not.ToContainTextAsync("—");
+            await Assertions.Expect(resumoCom).Not.ToContainTextAsync("—");
         }
 
-        if (tipo is not null && await guia.Locator("#fa-tipo").CountAsync() > 0) await EscolherAsync(guia, "fa-tipo", tipo);
-        if (convenio is not null) await EscolherAsync(guia, "fa-convenio", convenio);
         await Assertions.Expect(principal).ToBeEnabledAsync();
         await principal.ClickAsync();
         await Assertions.Expect(guia).ToHaveAttributeAsync("data-passo", "3", new() { Timeout = 15_000 });

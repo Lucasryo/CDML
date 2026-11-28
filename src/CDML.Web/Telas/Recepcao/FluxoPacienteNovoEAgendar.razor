@@ -284,7 +284,7 @@
                                Dica="@(ProfissionalDaVez() is null ? "Escolha um horário sugerido antes: ele diz o profissional." : null)" />
                     @if (_tipos.Count > 0)
                     {
-                        <CampoEscolha Rotulo="Tipo de atendimento" Id="fa-tipo" Opcoes="EscolhaDoTipo()" Valor="@_tipoId?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o tipo" />
+                        <CampoEscolha Rotulo="Tipo de atendimento" Id="fa-tipo" Opcoes="EscolhaDoTipo()" Valor="@_tipoId?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o tipo" Erro="@_avisoDoTipo" />
                     }
                 </div>
                 @* O preparo do tipo (jejum, roupa, o que trazer), para a recepção ler ao paciente (como no Agendar de antes). *@
@@ -531,13 +531,44 @@
         await ProcurarAsync();
     }
 
+    /// <summary>
+    /// Trocar o tipo NÃO apaga o horário escolhido se ele ainda cabe (CI v89: o robô escolhia o horário e depois o tipo, e o "Próximo"
+    /// ficava desligado com "Escolha o horário."). Cabe: o fim acompanha a duração nova. Não cabe (duração maior): o aviso no campo, e o
+    /// profissional continua escolhido. O mesmo tipo de novo não muda nada.
+    /// </summary>
     private async Task TrocarTipoAsync(string? valor)
     {
-        _tipoId = Guid.TryParse(valor, out var id) ? id : null;
-        _horario = null;
+        var novo = Guid.TryParse(valor, out var id) ? id : (Guid?)null;
+        _avisoDoTipo = null;
+        if (novo == _tipoId) return;
+        _tipoId = novo;
+        var antes = _horario;
         await ProcurarAsync();
         if (_outroDia is { } dia) await OutroDiaAsync(dia);
+        if (antes is null) return;
+        var duracao = TipoEscolhido?.DuracaoEmMinutos ?? _profissionais.FirstOrDefault(p => p.ProfissionalId == antes.ProfissionalId)?.DuracaoEmMinutos ?? 30;
+        bool cabe;
+        if (_encaixe || (_livresSemGrade && _outroDia == antes.Data)) cabe = true;
+        else
+        {
+            try { cabe = (await Marcacao.LivresDoDiaAsync(antes.ProfissionalId, antes.Data, _tipoId)).Horarios.Contains(antes.Inicio); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: livres não conferidos ao trocar o tipo"); cabe = true; }
+        }
+
+        if (cabe)
+        {
+            _horario = antes with { Fim = antes.Inicio.AddMinutes(duracao) };
+            HorarioMudou();
+            await PrecoAsync();
+            return;
+        }
+
+        _horario = null;
+        _avisoDoTipo = $"Com {duracao} minutos, o horário de {RotulosDaRecepcao.Hora(antes.Inicio)} não cabe mais: escolha outro abaixo.";
     }
+
+    /// <summary>O horário escolhido não cabe com a duração do tipo novo (o aviso fica no campo do tipo).</summary>
+    private string? _avisoDoTipo;
 
     /// <summary>Os próximos horários livres (a mesma procura do "Achar horário"): por profissional ou pela especialidade.</summary>
     private async Task ProcurarAsync()

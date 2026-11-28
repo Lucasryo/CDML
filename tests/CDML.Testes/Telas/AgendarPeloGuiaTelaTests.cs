@@ -118,4 +118,34 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         t.Find("[data-serie-marcada]").TextContent.Should().Contain("sessões marcadas");
         t.FindAll("[data-flutuante=agendar]").Should().BeEmpty("o pop-out antigo saiu de vez");
     }
+
+    /// <summary>
+    /// CI v89 (sábado de manhã): o robô escolhia o horário ("Usar") e depois o tipo, e o "Próximo" ficava desligado com "Escolha o
+    /// horário." — trocar o tipo apagava o horário. Regra: trocar o tipo ou o convênio não apaga o horário que ainda cabe.
+    /// </summary>
+    [Fact]
+    public async Task Trocar_o_tipo_e_o_convenio_depois_do_horario_nao_apaga_o_horario_que_cabe()
+    {
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
+        var livia = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Dra. Lívia Moraes");
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}");
+        var t = RenderComponent<Agenda>();
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-acao=fluxo-usar-horario]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=fluxo-usar-horario]").Click());
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        var com = t.FindAll("[data-resumo-do-fluxo] .resumo-acao__linha").First(l => l.TextContent.StartsWith("Com", StringComparison.Ordinal)).TextContent;
+        com.Should().Contain("Lívia");
+
+        // Outro tipo (o primeiro que não é o escolhido) e o convênio de novo: o horário continua.
+        NaFila(t, () => t.Find("#fa-tipo").Click());
+        Esperar(t, () => t.FindAll("[id^=fa-tipo-op-]").Count > 1);
+        var atual = t.Find("#fa-tipo").GetAttribute("data-valor");
+        NaFila(t, () => t.FindAll("[id^=fa-tipo-op-]").First(o => o.GetAttribute("data-opcao") != atual).Click());
+        Esperar(t, () => t.FindAll("[id^=fa-tipo-op-]").Count == 0);
+        EscolherNoChip(t, "fa-convenio", "Particular");
+
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeFalse("o horário escolhido continua: trocar o tipo não o apaga");
+        t.FindAll("[data-resumo-do-fluxo] .resumo-acao__linha").First(l => l.TextContent.StartsWith("Com", StringComparison.Ordinal)).TextContent
+            .Should().Contain("Lívia").And.NotContain("—");
+    }
 }
