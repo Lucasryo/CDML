@@ -97,8 +97,25 @@ internal sealed class MapeamentoDaEspecialidadeDaClinica : IEntityTypeConfigurat
         b.Property(e => e.TituloDoProfissional).HasMaxLength(EspecialidadeDaClinica.TituloMaximo);
         b.Property(e => e.CriadoPorNome).HasMaxLength(200).IsRequired();
         b.Property(e => e.AlteradoPorNome).HasMaxLength(200);
+        // v89 (aditivo): o texto antigo "Quem atende" que não bateu com nenhum profissional, quando foi conferido e a dispensa.
+        b.Property(e => e.TextoALigar).HasMaxLength(EspecialidadeDaClinica.TituloMaximo);
         b.HasIndex(e => e.Nome).IsUnique();
         Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+/// <summary>v89 (aditivo): quem atende cada especialidade, escolhido entre os profissionais cadastrados.</summary>
+internal sealed class MapeamentoDoProfissionalDaEspecialidade : IEntityTypeConfiguration<ProfissionalDaEspecialidade>
+{
+    public void Configure(EntityTypeBuilder<ProfissionalDaEspecialidade> b)
+    {
+        b.ToTable("ProfissionaisDasEspecialidades");
+        b.HasKey(x => new { x.EspecialidadeId, x.ProfissionalId });
+        b.Property(x => x.LigadoPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(x => x.ProfissionalId);
+        b.HasOne<EspecialidadeDaClinica>().WithMany().HasForeignKey(x => x.EspecialidadeId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<CDML.Dominio.Faturamento.ProfissionalDaClinica>().WithMany().HasForeignKey(x => x.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
         Convencoes.AplicarPadroes(b);
     }
 }

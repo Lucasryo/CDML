@@ -227,7 +227,7 @@
     private List<OpcaoDeEscolha> EscolhaDoCom() =>
     [
         .. _profissionais.OrderBy(p => p.Nome).Select(p => new OpcaoDeEscolha($"p:{p.ProfissionalId}", p.Nome, Apoio: p.Especialidade, Grupo: "Profissionais")),
-        .. _profissionais.Where(p => p.Especialidade is not null).Select(p => p.Especialidade!).Distinct().Order()
+        .. _profissionais.SelectMany(p => p.QueAtende).Distinct(StringComparer.OrdinalIgnoreCase).Order()
             .Select(e => new OpcaoDeEscolha($"e:{e}", e, Apoio: "o primeiro livre de quem atende", Grupo: "Especialidades")),
     ];
 

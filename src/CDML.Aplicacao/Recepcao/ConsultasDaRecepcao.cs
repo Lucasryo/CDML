@@ -331,12 +331,19 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         var usuarios = agendas.Values.Where(a => a.UsuarioId is not null).Select(a => a.UsuarioId!.Value).ToList();
         var nomes = usuarios.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<Usuario>().Where(u => usuarios.Contains(u.Id)).Select(u => new { u.Id, u.Nome }), ct).ConfigureAwait(false))
             .ToDictionary(u => u.Id, u => u.Nome);
+        // v89: as especialidades ligadas em "Quem atende" (a contagem e a escolha do Agendar usam esta ligação).
+        var ligadas = (await Dados.ListarAsync(
+                from l in Dados.Ler<CDML.Dominio.Cadastros.ProfissionalDaEspecialidade>().Where(l => ids.Contains(l.ProfissionalId))
+                join e in Dados.Ler<CDML.Dominio.Cadastros.EspecialidadeDaClinica>().Where(e => e.Ativa) on l.EspecialidadeId equals e.Id
+                select new { l.ProfissionalId, e.Nome }, ct).ConfigureAwait(false))
+            .ToLookup(x => x.ProfissionalId, x => x.Nome);
         return profissionais.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).Select(p =>
         {
             agendas.TryGetValue(p.Id, out var a);
             return new ProfissionalNaAgenda(p.Id, p.Nome, p.Especialidade, a is not null && a.Turnos.Count > 0, a?.DuracaoEmMinutos ?? 30,
                 a?.Turnos.Select(t => new TurnoInformado(t.Dia, t.Inicio, t.Fim, t.PausaDe, t.PausaAte)).ToList() ?? [],
-                a?.ProcedimentoDaConsulta, a?.UsuarioId, a?.UsuarioId is { } u ? nomes.GetValueOrDefault(u) : null);
+                a?.ProcedimentoDaConsulta, a?.UsuarioId, a?.UsuarioId is { } u ? nomes.GetValueOrDefault(u) : null,
+                (p.Especialidade is null ? ligadas[p.Id] : ligadas[p.Id].Prepend(p.Especialidade)).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
         }).ToList();
     }
 }
