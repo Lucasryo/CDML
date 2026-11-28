@@ -180,3 +180,9 @@ não atende); na sexta 17h e no dia útil 23h ele chegou lá.
 - Calendário (e todo pop-out): conte o que está dentro só depois dele aparecer. Contado antes, o robô via 0, avançava o mês e passava do
   Natal. Ande pelo mês mostrado (o texto), não pela contagem.
 - Robô que "sai cedo" em fim de semana não provou o resto: o lote do relógio (sexta 17h, útil 23h) é a única prova do caminho inteiro.
+
+## 31. Fechar o que já está fechando não é falha
+Na v89.1, o robô dos documentos A4 apertou Esc e, logo depois, o "fechar tudo" achou o × do mesmo pop-out e clicou nele:
+"element was detached from the DOM" e 5 s de espera. O pop-out já tinha fechado com o Esc.
+- Laço de "fechar tudo" trata o clique que perde o elemento (Timeout/PlaywrightException) como "já fechou" e confere de novo o que está aberto.
+- Não aperte Esc e depois chame o fechar-tudo para a mesma janela: um caminho só.
