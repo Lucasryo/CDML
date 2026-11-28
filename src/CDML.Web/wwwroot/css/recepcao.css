@@ -183,5 +183,8 @@ button.selo.selo--botao:hover { box-shadow: inset 0 0 0 var(--traco-1) var(--cor
 .previa-da-semana__dias { display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); margin: 0; padding: 0; list-style: none; font-size: var(--texto-12); }
 @media (max-width: 767px) {
   .grade-atalhos { flex-direction: column; align-items: stretch; }
-  button.selo.selo--botao { min-height: var(--controle-48); }
+}
+/* Selo que é botão (Equipe › o que falta): 48 de toque em toda tela de toque, tablet incluído (TodasAsTelas, 768 × 1024). */
+@media (pointer: coarse), (max-width: 1023px) {
+  button.selo.selo--botao { min-height: var(--controle-48); min-width: var(--controle-48); }
 }
