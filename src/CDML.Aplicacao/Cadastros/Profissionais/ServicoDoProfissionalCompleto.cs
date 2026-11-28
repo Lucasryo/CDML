@@ -79,8 +79,12 @@ public sealed class ServicoDoProfissionalCompleto(
         var a = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(x => x.Id == profissionalId), ct).ConfigureAwait(false);
         var nome = a?.UsuarioId is { } u ? await Dados.PrimeiroAsync(Dados.Ler<Usuario>().Where(x => x.Id == u).Select(x => x.Nome), ct).ConfigureAwait(false) : null;
         var falta = (await FaltasDeAsync([(p.Id, p.Especialidade)], ct).ConfigureAwait(false)).GetValueOrDefault(p.Id);
+        var ligadas = await Dados.ListarAsync(
+            from l in Dados.Ler<CDML.Dominio.Cadastros.ProfissionalDaEspecialidade>().Where(l => l.ProfissionalId == profissionalId)
+            join e in Dados.Ler<CDML.Dominio.Cadastros.EspecialidadeDaClinica>() on l.EspecialidadeId equals e.Id
+            select e.Nome, ct).ConfigureAwait(false);
         return new ProfissionalParaEditar(p.Id, new DadosDoProfissional(p.Nome, p.Conselho, p.NumeroNoConselho, p.UfDoConselho, p.Cbo, p.Especialidade, p.ContraparteId),
-            p.Ativo, a is { Turnos.Count: > 0 } ? Informada(a) : null, a?.UsuarioId, nome, falta);
+            p.Ativo, a is { Turnos.Count: > 0 } ? Informada(a) : null, a?.UsuarioId, nome, falta, ligadas.Order(StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), true)).ToList());
     }
 
     public async Task<IReadOnlyList<GradeParaCopiar>> GradesParaCopiarAsync(CancellationToken ct = default)

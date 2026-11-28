@@ -52,8 +52,9 @@ public sealed record DadosDoProfissionalCompleto(Guid? ProfissionalId, DadosDoPr
 public sealed record ProfissionalCompletoGravado(Guid ProfissionalId, string Nome, string? EmailDoAcesso, string? SenhaProvisoria, FaltaNoProfissional Falta);
 
 /// <summary>O profissional aberto no editar: o mesmo conteúdo do guia, em abas.</summary>
+/// <param name="EspecialidadesLigadas">v89: as especialidades em que ele foi escolhido em "Quem atende" (além da do cadastro).</param>
 public sealed record ProfissionalParaEditar(Guid ProfissionalId, DadosDoProfissional Quem, bool Ativo, AgendaInformada? Agenda, Guid? UsuarioId, string? Usuario,
-    FaltaNoProfissional Falta);
+    FaltaNoProfissional Falta, IReadOnlyList<string>? EspecialidadesLigadas = null);
 
 /// <summary>A grade de outro profissional, para "Copiar de outro profissional".</summary>
 public sealed record GradeParaCopiar(Guid ProfissionalId, string Nome, string? Especialidade, string Cbo, AgendaInformada Agenda);

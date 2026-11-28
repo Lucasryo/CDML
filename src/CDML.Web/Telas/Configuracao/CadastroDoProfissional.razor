@@ -181,7 +181,7 @@ else
             {
                 Nome = p.Quem.Nome, Conselho = p.Quem.Conselho, Numero = p.Quem.NumeroNoConselho, Uf = p.Quem.UfDoConselho, Cbo = p.Quem.Cbo,
                 Especialidade = p.Quem.Especialidade, ContraparteId = p.Quem.ContraparteId, Grade = GradeNoFormulario.De(p.Agenda), TinhaAgenda = p.Agenda is not null,
-                UsuarioLigado = p.UsuarioId, UsuarioLigadoNome = p.Usuario,
+                UsuarioLigado = p.UsuarioId, UsuarioLigadoNome = p.Usuario, EspecialidadesLigadas = p.EspecialidadesLigadas ?? [],
                 Como = p.UsuarioId is null ? ComoDarAcesso.Depois : ComoDarAcesso.UsuarioExistente, UsuarioId = p.UsuarioId,
                 PerfilId = _opcoesDoAcesso?.Perfis.FirstOrDefault(x => x.Consultorio)?.PerfilId,
             };
@@ -383,6 +383,10 @@ else
                                   Escolha="Nenhuma" Opcional="true" Erro="@Erro("Especialidade")" Dica="Do cadastro de especialidades. Sugere o CBO e a duração." />
                     <CampoTexto Rotulo="CBO" Id="pr-cbo" Valor="@f.Cbo" ValorChanged="v => f.Cbo = v" Numerico="true" Maximo="6" Erro="@Erro("Cbo")" Dica="6 números (ocupação na tabela TISS)." />
                 </div>
+                @if (f.EspecialidadesLigadas.Count > 0)
+                {
+                    <p class="t-12 suave" data-especialidades-ligadas>Também atende: @string.Join(", ", f.EspecialidadesLigadas) (escolhido em Especialidades › Quem atende).</p>
+                }
                 break;
             case PassoDoCadastro.Agenda:
                 <GradeSemanalDoProfissional Grade="f.Grade" Prefixo="pg" Erros="_erros" Colegas="@(_colegas.Where(c => c.ProfissionalId != ProfissionalId).ToList())" />
@@ -495,5 +499,6 @@ else
         public Guid? UsuarioLigado { get; set; }
         public string? UsuarioLigadoNome { get; set; }
         public ValoresDoProfissional? Valores { get; set; }
+        public IReadOnlyList<string> EspecialidadesLigadas { get; set; } = [];
     }
 }

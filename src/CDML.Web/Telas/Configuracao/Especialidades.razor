@@ -8,6 +8,7 @@
 @using CDML.Dominio.Recepcao
 @using CDML.Web.Telas.Recepcao
 @inject IEspecialidadesNaTela Servico
+@inject IProfissionaisDaClinica Profissionais
 @inject IMarcacaoNaTela Marcacao
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -65,7 +66,7 @@
                 <Cabecalho><th scope="col" class="col-folga">Especialidade</th><th scope="col" class="num">Profissionais</th><th scope="col" class="num">Tipos</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
                 <Linha Context="e">
                     <td class="col-folga" data-especialidade="@e.Nome"><Celula Sub="@e.TituloDoProfissional">@e.Nome</Celula></td>
-                    <td class="num">@e.Profissionais</td>
+                    <td class="num">@e.Profissionais@if (e.FaltaLigar) {<Selo Texto="A ligar" Tipo="atencao" data-a-ligar="@e.Nome" />}</td>
                     <td class="num">@e.Tipos</td>
                     <td><Selo Texto="@(e.Ativa ? "Ativa" : "Desativada")" Tipo="@(e.Ativa ? "sucesso" : "")" /></td>
                     <td class="col-acao">@if (PodeConfigurar)
@@ -134,8 +135,38 @@ else
         {
             @if (_rEsp is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
             <CampoTexto Rotulo="Nome" Id="es-nome" Valor="@f.Nome" ValorChanged="v => f.Nome = v" Maximo="100" Erro="@_rEsp?.Erro("Nome")" Exemplo="Pediatria" data-foco />
+            @* v89 (dono, 28/11/2026): "Quem atende" é a escolha dos profissionais cadastrados (vários). A contagem e o Agendar usam esta ligação. *@
+            <fieldset class="secao-do-form" data-quem-atende>
+                <legend class="t-14 forte">Quem atende</legend>
+                @if (f.TextoALigar is { } texto && f.Ligados.Count == 0)
+                {
+                    <Aviso Tipo="atencao" data-texto-a-ligar>
+                        Escrito antes: "@texto". Marque quem é, ou
+                        <button type="button" class="link" @onclick="() => DispensarAsync(f)" data-acao="dispensar-ligacao">deixe sem profissional</button>.
+                    </Aviso>
+                }
+                @if (_profissionais is null)
+                {
+                    <Esqueleto Tamanho="longo" />
+                }
+                else if (_profissionais.Count == 0)
+                {
+                    <p class="t-12 suave">Nenhum profissional cadastrado ainda. Cadastre em Configuração › Equipe.</p>
+                }
+                else
+                {
+                    <div class="linha linha--quebra g-8">
+                        @foreach (var pr in _profissionais)
+                        {
+                            <label class="marca marca--chip" @key="pr.ProfissionalId"><input type="checkbox" checked="@f.Ligados.Contains(pr.ProfissionalId)"
+                                   @onchange="e => { if (e.Value is true) f.Ligados.Add(pr.ProfissionalId); else f.Ligados.Remove(pr.ProfissionalId); }" data-quem="@pr.Nome" />@pr.Nome</label>
+                        }
+                    </div>
+                }
+                @if (_rEsp?.Erro("Profissionais") is { } erroQuem) {<Aviso Tipo="erro">@erroQuem</Aviso>}
+            </fieldset>
             <div class="grade grade--2">
-                <CampoTexto Rotulo="Quem atende" Id="es-titulo" Valor="@f.Titulo" ValorChanged="v => f.Titulo = v" Maximo="60" Opcional="true" Erro="@_rEsp?.Erro("Titulo")"
+                <CampoTexto Rotulo="Título de quem atende" Id="es-titulo" Valor="@f.Titulo" ValorChanged="v => f.Titulo = v" Maximo="60" Opcional="true" Erro="@_rEsp?.Erro("Titulo")"
                             Exemplo="Pediatra" Dica="Só para exibição." />
                 <CampoTexto Rotulo="Ordem na lista" Id="es-ordem" Valor="@f.Ordem" ValorChanged="v => f.Ordem = v" Numerico="true" Maximo="4" Opcional="true" Erro="@_rEsp?.Erro("Ordem")"
                             Dica="Vazio: vai para o fim." />
@@ -282,15 +313,45 @@ else
 
     // ───── Especialidade ─────
 
-    private void NovaEspecialidade() { _rEsp = null; _especialidade = new FormularioDaEspecialidade(); }
+    private IReadOnlyList<CDML.Aplicacao.Faturamento.ItemDeProfissional>? _profissionais;
 
-    private void EditarEspecialidade(EspecialidadeNaTela e)
+    private async Task NovaEspecialidade()
+    {
+        _rEsp = null;
+        _especialidade = new FormularioDaEspecialidade();
+        await LerProfissionaisAsync();
+    }
+
+    private async Task EditarEspecialidade(EspecialidadeNaTela e)
     {
         _rEsp = null;
         _especialidade = new FormularioDaEspecialidade
         {
             Id = e.EspecialidadeId, NomeOriginal = e.Nome, Nome = e.Nome, Titulo = e.TituloDoProfissional, Ordem = e.Ordem.ToString(CultureInfo.InvariantCulture),
+            TextoALigar = e.LigacaoDispensada ? null : e.TextoALigar,
         };
+        foreach (var id in e.Ligados ?? []) { _especialidade.Ligados.Add(id); _especialidade.Antes.Add(id); }
+        await LerProfissionaisAsync();
+    }
+
+    /// <summary>Os profissionais ativos, para a escolha "Quem atende" (lidos ao abrir, uma vez).</summary>
+    private async Task LerProfissionaisAsync()
+    {
+        if (_profissionais is not null) return;
+        try { _profissionais = (await Profissionais.ListarAsync(false)).OrderBy(p => p.Nome, StringComparer.Create(Formato.PtBr, true)).ToList(); }
+#pragma warning disable CA1031 // sem a lista, a escolha diz que não leu; o resto do formulário segue
+        catch (Exception ex) { Log.LogWarning(ex, "Especialidades: profissionais não lidos"); _profissionais = []; }
+#pragma warning restore CA1031
+    }
+
+    private async Task DispensarAsync(FormularioDaEspecialidade f)
+    {
+        if (f.Id is not { } id) { f.TextoALigar = null; return; }
+        var r = await Servico.DispensarLigacaoAsync(id, true);
+        if (!r.Ok) { Notificacoes.Erro(r.FraseSemCampo); return; }
+        f.TextoALigar = null;
+        Notificacoes.Sucesso(r.Mensagem);
+        await CarregarAsync();
     }
 
     private async Task SalvarEspecialidadeAsync()
@@ -308,7 +369,7 @@ else
             ordem = o;
         }
 
-        _rEsp = await Servico.SalvarAsync(f.Id, new DadosDaEspecialidade(f.Nome, f.Titulo, ordem));
+        _rEsp = await Servico.SalvarAsync(f.Id, new DadosDaEspecialidade(f.Nome, f.Titulo, ordem, f.Ligados.SetEquals(f.Antes) ? null : [.. f.Ligados]));
         if (!_rEsp.Ok) return;
         Notificacoes.Sucesso(_rEsp.Mensagem);
         _especialidade = null;
@@ -407,6 +468,9 @@ else
         public string? Nome { get; set; }
         public string? Titulo { get; set; }
         public string? Ordem { get; set; }
+        public HashSet<Guid> Ligados { get; } = [];
+        public HashSet<Guid> Antes { get; } = [];
+        public string? TextoALigar { get; set; }
     }
 
     private sealed class FormularioDoTipo
