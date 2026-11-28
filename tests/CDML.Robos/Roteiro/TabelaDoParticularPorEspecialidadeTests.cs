@@ -26,6 +26,7 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await Menu.IrAsync(s, "Configuração", "Tabela do particular");
         await Expect(p).ToHaveURLAsync(new Regex("/configuracao/particular"), new() { Timeout = 15_000 });
 
+        var vigentes = await Ajuda.ContagemDaAbaAsync(p, "aba-vigentes");
         s.Passo("Novo preço");
         await p.Locator("[data-acao=novo-preco]").First.ClickAsync();
         var janela = Ajuda.Janela(p, "Novo preço do particular");
@@ -55,17 +56,7 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Modalidade\s*$") })).ToHaveCountAsync(0);
 
         s.Passo("a linha nova traz a especialidade na coluna certa");
-        var linha = p.Locator("main tbody tr").Filter(new() { HasText = descricao });
-        // A lista tem 10 por página (v90, CI: o preço novo caiu na página 2). Anda pelas páginas até achar a linha.
-        var proxima = p.Locator("main [data-pagina-proxima]");
-        for (var pagina = 1; pagina < 10 && await linha.CountAsync() == 0 && await proxima.CountAsync() > 0 && await proxima.IsEnabledAsync(); pagina++)
-        {
-            var contagem = await p.Locator("main [data-pagina-contagem]").InnerTextAsync();
-            await proxima.ClickAsync();
-            await Expect(p.Locator("main [data-pagina-contagem]")).Not.ToHaveTextAsync(contagem);
-        }
-
-        await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 10_000 });
+        var linha = await LinhaNaListaAsync(p, descricao, vigentes);
         await Expect(linha).ToContainTextAsync("230,00");
         await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Especialidade ou exame"))).ToContainTextAsync(especialidade);
     });
@@ -84,6 +75,7 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await Menu.IrAsync(s, "Configuração", "Tabela do particular");
         await Expect(p).ToHaveURLAsync(new Regex("/configuracao/particular"), new() { Timeout = 15_000 });
 
+        var vigentes = await Ajuda.ContagemDaAbaAsync(p, "aba-vigentes");
         s.Passo("Novo preço: com Consulta, o campo é Especialidade");
         await p.Locator("[data-acao=novo-preco]").First.ClickAsync();
         var janela = Ajuda.Janela(p, "Novo preço do particular");
@@ -107,10 +99,30 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await s.ConferirAsync("depois de incluir o preço de exame");
 
         s.Passo("a linha traz o nome do exame");
-        var linha = p.Locator("main tbody tr").Filter(new() { HasText = descricao });
-        await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 10_000 });
+        var linha = await LinhaNaListaAsync(p, descricao, vigentes);
         await Expect(linha.Locator("[data-exame]")).ToHaveTextAsync(exame);
     });
+
+    /// <summary>
+    /// A linha do preço que o robô criou, pelo nome (nunca pela posição). A lista tem 10 por página e o preço de exame fica no fim da
+    /// ordem (tipo Exame): no CI, com os preços dos outros robôs, ele cai na página 2 (v90). Primeiro espera a aba "Valem hoje" contar
+    /// o preço novo — a prova de que gravou e a lista recarregou —; depois anda pelas páginas até achar a linha.
+    /// </summary>
+    private static async Task<ILocator> LinhaNaListaAsync(IPage p, string descricao, int vigentesAntes)
+    {
+        await Expect(p.Locator("#aba-vigentes")).ToHaveTextAsync(new Regex($@"(^|\D){vigentesAntes + 1}\s*$"), new() { Timeout = 15_000 });
+        var linha = p.Locator("main tbody tr").Filter(new() { HasText = descricao });
+        var proxima = p.Locator("main [data-pagina-proxima]");
+        for (var pagina = 1; pagina < 10 && await linha.CountAsync() == 0 && await proxima.CountAsync() > 0 && await proxima.IsEnabledAsync(); pagina++)
+        {
+            var contagem = await p.Locator("main [data-pagina-contagem]").InnerTextAsync();
+            await proxima.ClickAsync();
+            await Expect(p.Locator("main [data-pagina-contagem]")).Not.ToHaveTextAsync(contagem);
+        }
+
+        await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 10_000 });
+        return linha;
+    }
 
     /// <summary>
     /// Escolhe a primeira opção do campo pelo id, como uma pessoa: se a tela desenhar um select nativo (CampoSelecao), a primeira
