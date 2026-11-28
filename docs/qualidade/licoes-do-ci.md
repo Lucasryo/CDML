@@ -168,3 +168,15 @@ Na v88, o robô do repasse lia o `h2` do pop-out logo depois de abrir. No CI len
 (antes do detalhe chegar), e o robô procurou a linha do profissional "Repasse", que não existe.
 - Antes de ler texto de um pop-out que carrega, espere um marcador do dado pronto (aqui `[data-detalhe] [data-regra]`), nunca só o pop-out aberto.
 - Tela nova com título provisório: marque o estado pronto (`data-*`) para o robô ter o que esperar.
+
+## 30. Nada de NavigateTo na pré-renderização; o robô espera a tela viva, não o HTML
+Na v89, o "Marcar as próximas sessões" do guia recarrega a Agenda com `?acao=proximas` (forceLoad). A Agenda abria o guia e já tirava a
+ação do endereço no `OnInitializedAsync`. Na pré-renderização, esse `NavigateTo` vira um redirecionamento para o endereço limpo: a tela
+interativa nascia sem a ação e nada abria, nem o aviso. Passou no PR e no domingo-10h só porque, nesses dias, o robô sai antes (a clínica
+não atende); na sexta 17h e no dia útil 23h ele chegou lá.
+- Ação pelo endereço (`?acao=`): trate no `OnInitializedAsync`, mas limpe o endereço só no `OnAfterRenderAsync` (que não roda na pré-renderização).
+- Robô que recarrega a página inteira: o HTML pré-renderizado aparece antes de responder. Espere um sinal da tela viva (aqui, o endereço
+  perder o `acao=`) antes de clicar; clique no HTML parado se perde sem erro.
+- Calendário (e todo pop-out): conte o que está dentro só depois dele aparecer. Contado antes, o robô via 0, avançava o mês e passava do
+  Natal. Ande pelo mês mostrado (o texto), não pela contagem.
+- Robô que "sai cedo" em fim de semana não provou o resto: o lote do relógio (sexta 17h, útil 23h) é a única prova do caminho inteiro.

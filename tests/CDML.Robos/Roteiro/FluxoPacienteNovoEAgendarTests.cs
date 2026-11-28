@@ -22,6 +22,24 @@ public sealed class FluxoPacienteNovoEAgendarTests(AmbienteDosRobos ambiente) : 
     [FatoDoRoteiro]
     public Task Paciente_novo_e_agendar_no_celular() => Roteiro(390, 844, true);
 
+    /// <summary>
+    /// Rodada v89 (robôs no relógio): o endereço com a ação, aberto com a PÁGINA INTEIRA (o "Marcar as próximas sessões" do guia
+    /// chega com forceLoad; o link salvo e o F5 também), abre o guia e só depois tira a ação do endereço. A Agenda tirava a ação já na
+    /// pré-renderização: o NavigateTo virava um redirecionamento para o endereço limpo e a tela interativa nascia sem a ação (nada
+    /// abria, nem o aviso). Vale em qualquer dia e hora: não depende do dia da clínica.
+    /// </summary>
+    [FatoDoRoteiro]
+    public Task Acao_pelo_endereco_com_a_pagina_inteira_abre_o_guia() => RodarAsync("Fluxo · ação pelo endereço com a página inteira", async s =>
+    {
+        var p = s.Pagina;
+        await s.IrParaAsync("/previa/ver-como?perfil=recepcao");
+        await s.IrParaAsync("/recepcao/agenda?acao=fluxo-agendar");
+        await Expect(p.Locator("[data-fluxo=paciente-agendar]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(p).ToHaveURLAsync(new Regex(@"/recepcao/agenda(?!.*acao=)"), new() { Timeout = 15_000 });
+        await s.ConferirAsync("guia aberto pelo endereço");
+        await Ajuda.FecharOGuiaAsync(p);
+    }, 1366, 800);
+
     private Task Roteiro(int largura, int altura, bool toque) => RodarAsync($"Fluxo · paciente novo + agendar · {largura}", async s =>
     {
         var p = s.Pagina;

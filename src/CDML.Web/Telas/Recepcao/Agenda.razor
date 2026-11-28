@@ -451,10 +451,25 @@
                 break;
         }
 
-        // B28: a ação pedida pelo endereço vale UMA vez. Aberto o pop-out, ela sai do endereço (sem nova entrada no histórico): recarregar
-        // ou voltar não reabre o Agendar já preenchido e não marca outro horário sem querer.
-        // Só se a pessoa ainda está na Agenda: quem já trocou de tela durante a leitura não volta para cá (v80, anel do trilho).
-        if (Acao is not null && Nav.ToBaseRelativePath(Nav.Uri).StartsWith("recepcao/agenda", StringComparison.Ordinal) && Nav.Uri.Contains("acao=", StringComparison.Ordinal))
+        // B28: a ação pedida pelo endereço vale UMA vez; sai do endereço depois da primeira renderização interativa (LimparAcaoDoEndereco).
+        _limparAcao = Acao is not null;
+    }
+
+    private bool _limparAcao;
+
+    /// <summary>
+    /// B28: aberto o pop-out, a ação sai do endereço (sem nova entrada no histórico): recarregar ou voltar não reabre o Agendar já
+    /// preenchido e não marca outro horário sem querer. Só se a pessoa ainda está na Agenda: quem já trocou de tela durante a leitura
+    /// não volta para cá (v80, anel do trilho).
+    /// Rodada v89 (Qualidade, robôs no relógio): NUNCA na pré-renderização. Lá, o NavigateTo vira um redirecionamento para o endereço
+    /// limpo e a tela interativa nasce sem a ação: o "Marcar as próximas sessões" do guia (que chega com forceLoad) não abria nada,
+    /// nem o aviso. O OnAfterRender só roda na tela interativa, que já abriu o pop-out.
+    /// </summary>
+    private void LimparAcaoDoEndereco()
+    {
+        if (!_limparAcao) return;
+        _limparAcao = false;
+        if (Nav.ToBaseRelativePath(Nav.Uri).StartsWith("recepcao/agenda", StringComparison.Ordinal) && Nav.Uri.Contains("acao=", StringComparison.Ordinal))
         {
             var limpo = Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["acao"] = null, ["paciente"] = null, ["retorno"] = null, ["ag"] = null });
             if (limpo != Nav.Uri) Nav.NavigateTo(limpo, replace: true);
@@ -1341,6 +1356,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        LimparAcaoDoEndereco();
         // Só rola quando a grade na tela já é a do dia aberto: na troca de dia pela seta, a grade velha ainda aparece
         // enquanto a nova carrega, e rolar nela gastava a vez do dia novo (que ficava às 08:00).
         if (_gradeDoDia.Dado is { } grade && _gradeDoDia.Estado != EstadoDaLeitura.Carregando
