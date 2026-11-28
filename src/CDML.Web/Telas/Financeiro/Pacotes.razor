@@ -1,4 +1,5 @@
 @page "/pacotes"
+@page "/vendas"
 @* Decisão do dono (17/11/2026): "A recepção pode ver os preços" do que ela vende e cobra no balcão; a tela abre para quem recebe no balcão. *@
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(R.ReceberNoBalcao + "|" + F.Ver + "|" + T.ConfigurarTabelaDoParticular)]
 @using R = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
@@ -8,6 +9,7 @@
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Financeiro
 @using CDML.Dominio.Recepcao
+@using CDML.Web.Telas.Recepcao
 @inject Dialogos Dialogos
 @inject IPacotesNaTela Servico
 @inject IPacientesNaTela Pacientes
@@ -25,7 +27,7 @@
 <CabecalhoDaPagina Titulo="Pacotes" Serve="Vende pacotes de sessões do particular e mostra quanto cada paciente já usou. A sessão sai do pacote sozinha quando o atendimento termina.">
     <Acoes>@if (PodeVender) {<Botao Tipo="principal" Icone="mais" OnClick="VenderDoTopoAsync" data-acao="vender">Vender pacote</Botao>}</Acoes>
 </CabecalhoDaPagina>
-<PortaComVisoes Grupo="PortasDoFinanceiro.Vendas" Ativa="pacotes" />
+<PortaComVisoes Grupo="PortasDoFinanceiro.Pacotes" Ativa="pacotes" />
 
 @if (PodeEstornar && _pedidos.Count > 0)
 {
@@ -46,26 +48,19 @@
 
 <section class="pilha g-16" aria-labelledby="pac-paciente" data-pacotes-do-paciente>
     <h2 id="pac-paciente" class="so-leitor">Pacotes do paciente</h2>
-    <div class="linha g-8" @ref="_trechoDaBusca">
-        <Busca Rotulo="Paciente (nome, CPF ou telefone)" Id="pac-busca" Valor="@_busca" ValorChanged="BuscarAsync" Larga="true" />
+    <div class="pilha g-8" @ref="_trechoDaBusca">
+        @* v89 (dono, ponto 6): a mesma escolha de paciente do Agendar (busca por nome, CPF, nascimento ou telefone; achados em lista de
+           escolha; escolhido vira uma linha com "Trocar"). Antes eram caixas cinzas próprias, fora do design system. *@
+        <div data-busca-do-pacote>
+            <EscolhaDePaciente PacienteId="@_paciente?.PacienteId" PacienteIdChanged="PacienteTrocadoAsync" Nome="@_paciente?.Nome" NomeChanged="v => _nomeEscolhido = v"
+                               AoEscolher="EscolhidoNaBuscaAsync" />
+        </div>
         @* D047: "Vender pacote" sem paciente não fica mudo: leva o foco à busca e diz o que falta. *@
         @if (_pedirPaciente && _paciente is null) {<Aviso Tipo="atencao" data-escolha-o-paciente-primeiro>Escolha o paciente primeiro: busque pelo nome, CPF ou telefone.</Aviso>}
         @if (_falhaDaBusca) {<Aviso Tipo="erro" data-falha-busca>Não deu para buscar o paciente. Tente de novo; se continuar, peça ao gestor a permissão de lançar no financeiro.</Aviso>}
     </div>
-    @if (_achados.Count > 0 && _paciente is null)
-    {
-        <ul class="lista-curta" data-achados>
-            @foreach (var p in _achados.Take(6))
-            {
-                <li class="lista-curta__linha"><button type="button" class="lista-curta__texto" @onclick="() => EscolherAsync(p)" data-paciente="@p.PacienteId">
-                    <span class="forte">@p.Nome</span>@if (p.Cpf is not null) {<span class="t-12 suave num"> · @p.Cpf</span>}</button></li>
-            }
-        </ul>
-    }
-
     @if (_paciente is { } pac)
     {
-        <div class="linha g-8"><span class="forte" data-paciente-escolhido>@pac.Nome</span><Botao Tipo="texto" Compacto="true" OnClick="Limpar" data-acao="trocar-paciente">Trocar</Botao></div>
         @switch (_doPaciente.Estado)
         {
             case EstadoDaLeitura.Carregando when _doPaciente.Dado is null:
@@ -93,7 +88,7 @@
                 break;
         }
     }
-    else if (_achados.Count == 0)
+    else
     {
         <p class="suave" data-escolha-o-paciente>Busque o paciente para ver os pacotes dele ou vender um novo.</p>
     }
@@ -173,8 +168,7 @@
 @code {
     private readonly Leitura<IReadOnlyList<PacoteNoCatalogo>> _catalogo = new();
     private readonly Leitura<IReadOnlyList<PacoteDoPacienteNaTela>> _doPaciente = new();
-    private string _busca = string.Empty;
-    private IReadOnlyList<PacienteNaLista> _achados = [];
+    private string? _nomeEscolhido;
     private bool _falhaDaBusca;
     private PacienteNaLista? _paciente;
 
@@ -246,30 +240,24 @@
         ? _doPaciente.CarregarAsync(ct => Servico.DoPacienteAsync(p.PacienteId, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pacotes: pacotes do paciente não lidos"))
         : Task.CompletedTask;
 
-    private async Task BuscarAsync(string texto)
+    /// <summary>"Trocar" na escolha do paciente: volta à busca (a escolha nova chega por <see cref="EscolhidoNaBuscaAsync"/>).</summary>
+    private Task PacienteTrocadoAsync(Guid? id)
     {
-        _busca = texto;
-        _paciente = null;
-        _falhaDaBusca = false;
-        try { _achados = string.IsNullOrWhiteSpace(texto) || texto.Trim().Length < 2 ? [] : await Pacientes.BuscarAsync(texto); }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // Sem permissão ou falha de leitura: a tela avisa e continua de pé (B19).
-            Log.LogError(ex, "Pacotes: busca de paciente falhou");
-            _achados = [];
-            _falhaDaBusca = true;
-        }
+        if (id is null) Limpar();
+        return Task.CompletedTask;
     }
+
+    private Task EscolhidoNaBuscaAsync(Guid id) =>
+        EscolherAsync(new PacienteNaLista(id, _nomeEscolhido ?? "Paciente", _nomeEscolhido ?? "Paciente", null, null, null, null, null, false));
 
     private async Task EscolherAsync(PacienteNaLista p)
     {
         _paciente = p;
-        _achados = [];
-        _busca = p.Nome;
+        _falhaDaBusca = false;
         await CarregarDoPacienteAsync();
     }
 
-    private void Limpar() { _paciente = null; _busca = string.Empty; _achados = []; }
+    private void Limpar() { _paciente = null; _nomeEscolhido = null; }
 
     private ElementReference _trechoDaBusca;
     private bool _pedirPaciente;

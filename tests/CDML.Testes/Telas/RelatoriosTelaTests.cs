@@ -55,6 +55,6 @@ public class RelatoriosTelaTests : ContextoDasTelas
         var tabelas = t.FindAll("[data-relatorio-tabela]").Select(x => x.TextContent).ToList();
         tabelas.Should().Contain(x => x.Contains("Por profissional", StringComparison.Ordinal));
         tabelas.Should().Contain(x => x.Contains("Por especialidade", StringComparison.Ordinal));
-        tabelas.Should().Contain(x => x.Contains("Por modalidade", StringComparison.Ordinal));
+        tabelas.Should().Contain(x => x.Contains("Por quem paga", StringComparison.Ordinal));
     }
 }

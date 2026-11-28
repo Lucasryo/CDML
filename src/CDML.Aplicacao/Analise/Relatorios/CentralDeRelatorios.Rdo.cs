@@ -169,7 +169,7 @@ public sealed partial class CentralDeRelatorios
         var tabelas = new List<TabelaDoRelatorio>();
         var colunasValor = Colunas(("Dia", TipoDaColuna.Dinheiro), ("Acumulado", TipoDaColuna.Dinheiro), ("% do acumulado", TipoDaColuna.Percentual));
 
-        // Bloco 1. Produção (faturado) por especialidade e por modalidade.
+        // Bloco 1. Produção (faturado) por especialidade e por tipo de atendimento (a "modalidade" saiu do vocabulário na v89).
         TabelaDoRelatorio Producao(string titulo, string rotulo, IEnumerable<string> chaves, Func<HorarioDoRdo, string> chave, string? vazio)
         {
             var linhasDaTabela = chaves.Select(k => (k, Dia: d.Realizados.Where(h => chave(h) == k).ToList(), Acc: acc.Realizados.Where(h => chave(h) == k).ToList()))
@@ -182,7 +182,7 @@ public sealed partial class CentralDeRelatorios
 
         var especialidades = acc.Realizados.Select(h => EspecialidadeDo(h.A.ProfissionalId)).Distinct().OrderBy(e => e, StringComparer.Create(PtBr, true)).ToList();
         tabelas.Add(Producao("Produção por especialidade", "Especialidade", especialidades, h => EspecialidadeDo(h.A.ProfissionalId), "Nenhum atendimento realizado no mês até o dia."));
-        tabelas.Add(Producao("Produção por modalidade", "Modalidade", Modalidades, h => h.Modalidade, null));
+        tabelas.Add(Producao("Produção por tipo de atendimento", "Atendimento", Modalidades, h => h.Modalidade, null));
 
         // Bloco 2. Recebimentos por forma; "Outras" não existe no balcão; o convênio a faturar é o realizado de convênio ainda não pago.
         decimal ConvenioAFaturar(Corte c) => c.Realizados.Where(h => h.A.ConvenioId is not null).Sum(h => h.Previsao?.AReceber ?? 0m);

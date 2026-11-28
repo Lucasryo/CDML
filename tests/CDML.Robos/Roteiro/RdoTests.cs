@@ -24,7 +24,7 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
     /// <summary>As tabelas do modelo do dono (CONTRATOS.md, c7a9ec48), como a tela desenha: a Produção por profissional em duas (Dia e Acumulado, design 3c30fd47).</summary>
     private static readonly string[] TabelasDoDia =
     [
-        "Produção por especialidade", "Produção por modalidade", "Recebimentos por forma", "Frequência e ocupação", "Movimento",
+        "Produção por especialidade", "Produção por tipo de atendimento", "Recebimentos por forma", "Frequência e ocupação", "Movimento",
         "Próximos 7 dias", "Segmentação", "Origem do agendamento", "Desconto e estorno", "Produção por profissional · Dia", "Produção por profissional · Acumulado",
         "Recebimentos × antecipações", "Saídas do balcão", "A receber do período",
     ];
