@@ -96,15 +96,23 @@ public sealed class DossieSeisDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboB
                 await Ajuda.EscolherAsync(guia, "fa-com", "Lívia");
                 await guia.Locator("[data-encaixe]").CheckAsync();   // o encaixe, como a recepção faz no balcão
                 // O calendário abre no mês de hoje; anda até o do Natal (cada mês mostrado é lido do motor: a situação de cada dia).
+                // Rodada v89 (robôs no relógio): conta o dia só DEPOIS do calendário aparecer. Na sexta 17h e no dia útil 23h ele abre
+                // já em dezembro; contado antes de desenhar, o robô via 0, avançava o mês e passava do Natal (até janeiro de 2028).
+                // Anda pelo mês mostrado (o texto), nunca pela contagem de um dia que ainda não desenhou.
                 await guia.Locator("[data-acao=abrir-calendario]").First.ClickAsync();
                 var calendario = p.Locator("[data-calendario-de=fa-dia]");
-                var feriado = calendario.Locator($"[data-dia='{natal:yyyy-MM-dd}']");
-                for (var mes = 0; mes < 13 && await feriado.CountAsync() == 0; mes++)
+                var mesMostrado = calendario.Locator(".calendario__mes");
+                await Expect(mesMostrado).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                var mesDoNatal = CDML.Web.Design.Formato.Mes(natal.Year, natal.Month);
+                for (var mes = 0; mes < 13 && (await mesMostrado.InnerTextAsync()).Trim() != mesDoNatal; mes++)
                 {
-                    var mesAntes = await calendario.Locator(".calendario__mes").InnerTextAsync();
+                    var mesAntes = await mesMostrado.InnerTextAsync();
                     await calendario.Locator("[data-acao=mes-seguinte]").ClickAsync();
-                    await Expect(calendario.Locator(".calendario__mes")).Not.ToHaveTextAsync(mesAntes);
+                    await Expect(mesMostrado).Not.ToHaveTextAsync(mesAntes);
                 }
+
+                await Expect(mesMostrado).ToHaveTextAsync(mesDoNatal);
+                var feriado = calendario.Locator($"[data-dia='{natal:yyyy-MM-dd}']");
 
                 await Expect(feriado).ToHaveAttributeAsync("data-situacao", "feriado", new() { Timeout = 15_000 });
                 await Expect(feriado).ToBeDisabledAsync();
@@ -112,9 +120,10 @@ public sealed class DossieSeisDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboB
 
                 s.Passo("o próximo dia útil se escolhe no calendário");
                 var proximo = calendario.Locator($"[data-dia='{util:yyyy-MM-dd}']");
-                if (await proximo.CountAsync() == 0)
+                if (util.Month != natal.Month)
                 {
                     await calendario.Locator("[data-acao=mes-seguinte]").ClickAsync();
+                    await Expect(mesMostrado).ToHaveTextAsync(CDML.Web.Design.Formato.Mes(util.Year, util.Month));
                 }
 
                 await Expect(proximo).ToBeEnabledAsync(new() { Timeout = 15_000 });
