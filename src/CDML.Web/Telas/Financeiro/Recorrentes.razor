@@ -24,6 +24,7 @@
         @if (Usuario.Pode(P.Lancar)) {<Botao Tipo="@(_recorrentes.Estado == EstadoDaLeitura.Vazio ? "secundario" : "principal")" Icone="mais" OnClick="AbrirRecorrenteAsync" data-acao="nova-recorrente">Nova conta recorrente</Botao>}
     </div>
 </header>
+<PortaComVisoes Grupo="PortasDoFinanceiro.ContasAPagar" Ativa="recorrentes" />
 
 @switch (_recorrentes.Estado)
 {

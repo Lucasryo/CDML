@@ -1,0 +1,105 @@
+@using CDML.Aplicacao.Cadastros.Profissionais
+@using CDML.Dominio.Recepcao
+@* A grade semanal do profissional (rodada v88): UMA peça para o guia "Novo profissional", a aba Agenda do editar e a Agenda ›
+   Grade do profissional. Atalhos de preenchimento em pílulas, a duração e o código da consulta, os dias com turno e pausa, e a
+   prévia da semana ao vivo ("40 horários por semana"), pela mesma conta da agenda. Só desenha: quem confere e grava é o motor. *@
+@if (Atalhos)
+{
+    <div class="grade-atalhos" data-atalhos-da-grade>
+        <PilulasDoFluxo Id="@($"{Prefixo}-atalhos")" Rotulo="Preencher" SoAplica="true" Pequenas="true" Itens="ItensDosAtalhos" OnEscolher="AplicarAsync" />
+        @if (Colegas is { Count: > 0 } colegas)
+        {
+            <CampoEscolha Rotulo="Copiar de outro profissional" Id="@($"{Prefixo}-copiar")" Opcional="true" Escolha="Escolha quem"
+                          Opcoes="@(colegas.Select(c => new OpcaoDeEscolha(c.ProfissionalId.ToString(), c.Nome, $"{c.Agenda.DuracaoEmMinutos} min · {c.Agenda.Turnos.Count} dias")).ToList())"
+                          Valor="@null" ValorChanged="CopiarAsync" data-copiar-de />
+        }
+    </div>
+}
+<div class="grade grade--2">
+    <CampoTexto Rotulo="Duração da consulta (minutos)" Id="@($"{Prefixo}-duracao")" Valor="@Grade.Duracao" ValorChanged="v => MudarAsync(() => Grade.Duracao = v)" Numerico="true" Maximo="3"
+                Erro="@Erro("Duracao")" />
+    <CampoTexto Rotulo="Código da consulta (TUSS)" Id="@($"{Prefixo}-procedimento")" Valor="@Grade.Procedimento" ValorChanged="v => MudarAsync(() => Grade.Procedimento = v)" Numerico="true" Maximo="10"
+                Opcional="true" Erro="@Erro("Procedimento")" Dica="Vai no rascunho da guia de consulta e retorno." />
+</div>
+<fieldset class="secao-do-form" data-turnos>
+    <legend class="so-leitor">Dias de atendimento</legend>
+    @* QA de design (v88): o total da semana à vista no topo dos dias (muda ao preencher); o detalhe por dia fica embaixo. *@
+    <h3>Dias de atendimento@if (TextoDoTotal is not null) {<span class="suave t-14" data-previa-total> · @TextoDoTotal</span>}</h3>
+    @if (Erro("Turnos") is { } erroTurnos) {<Aviso Tipo="erro">@erroTurnos</Aviso>}
+    <div class="grade-semanal">
+        <div class="grade-semanal__dia grade-semanal__cab" aria-hidden="true"><span>Dia</span><span>Início</span><span>Fim</span><span>Pausa de</span><span>Pausa até</span></div>
+        @foreach (var t in Grade.Turnos)
+        {
+            var nome = TurnoDaAgenda.NomeDoDia(t.Dia);
+            <div class="grade-semanal__dia" data-dia-da-grade="@t.Dia" @key="t.Dia">
+                <label class="marca"><input type="checkbox" checked="@t.Atende" @onchange="e => MudarAsync(() => t.Atende = e.Value is true)" />@nome</label>
+                <CampoTexto Rotulo="@($"{nome}: início")" Id="@($"{Prefixo}-ini-{t.Dia}")" Tipo="time" Valor="@t.Inicio" ValorChanged="v => MudarAsync(() => t.Inicio = v)" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+                <CampoTexto Rotulo="@($"{nome}: fim")" Id="@($"{Prefixo}-fim-{t.Dia}")" Tipo="time" Valor="@t.Fim" ValorChanged="v => MudarAsync(() => t.Fim = v)" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+                <CampoTexto Rotulo="@($"{nome}: começo da pausa")" Id="@($"{Prefixo}-pde-{t.Dia}")" Tipo="time" Valor="@t.PausaDe" ValorChanged="v => MudarAsync(() => t.PausaDe = v)" Opcional="true" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+                <CampoTexto Rotulo="@($"{nome}: fim da pausa")" Id="@($"{Prefixo}-pate-{t.Dia}")" Tipo="time" Valor="@t.PausaAte" ValorChanged="v => MudarAsync(() => t.PausaAte = v)" Opcional="true" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
+            </div>
+        }
+    </div>
+</fieldset>
+@if (Previa)
+{
+    var previa = Grade.Previa();
+    <section class="previa-da-semana" aria-labelledby="@($"{Prefixo}-previa-t")" aria-live="polite" data-previa-da-semana="@previa.Total">
+        <h3 id="@($"{Prefixo}-previa-t")" class="previa-da-semana__total"><span class="num">@previa.Total</span> @(previa.Total == 1 ? "horário por semana" : "horários por semana")</h3>
+        @if (!Grade.AlgumDia)
+        {
+            <p class="t-12 suave">Marque os dias ou use um atalho.</p>
+        }
+        else if (previa.Erro is { } erro)
+        {
+            <p class="t-12 aviso-texto" data-previa-erro>@erro</p>
+        }
+        else
+        {
+            <ul class="previa-da-semana__dias">
+                @foreach (var d in previa.Dias)
+                {
+                    <li data-previa-dia="@d.Dia"><span class="forte">@Curto(d.Dia)</span> <span class="num">@d.Horarios</span> <span class="suave">· @d.Faixa</span></li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public GradeNoFormulario Grade { get; set; } = new();
+    /// <summary>O prefixo dos ids ("gr" na Agenda, "pg" no guia): dois formulários na mesma página não repetem id.</summary>
+    [Parameter] public string Prefixo { get; set; } = "gr";
+    /// <summary>Os erros do motor, pelo nome do campo (Duracao, Procedimento, Turnos).</summary>
+    [Parameter] public IReadOnlyDictionary<string, string>? Erros { get; set; }
+    /// <summary>As grades dos colegas, para "Copiar de outro profissional" (sem colegas, a escolha não aparece).</summary>
+    [Parameter] public IReadOnlyList<GradeParaCopiar>? Colegas { get; set; }
+    [Parameter] public bool Atalhos { get; set; } = true;
+    [Parameter] public bool Previa { get; set; } = true;
+    /// <summary>A grade mudou (a tela-mãe redesenha o resumo).</summary>
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private static readonly IReadOnlyList<Opcao> ItensDosAtalhos =
+        [new("manha-e-tarde", "Seg a Sex 08–12 / 14–18"), new("clinica", "Usar o horário da clínica")];
+
+    private string? Erro(string campo) => Erros is not null && Erros.TryGetValue(campo, out var e) ? e : null;
+
+    private Task AplicarAsync(string atalho) => MudarAsync(() =>
+        Grade.Usar(atalho == "clinica" ? RegrasDoProfissionalCompleto.HorarioDaClinica() : RegrasDoProfissionalCompleto.ManhaETarde()));
+
+    private Task CopiarAsync(string? id) =>
+        Colegas?.FirstOrDefault(c => c.ProfissionalId.ToString() == id) is { } colega ? MudarAsync(() => Grade.Copiar(colega.Agenda)) : Task.CompletedTask;
+
+    private Task MudarAsync(Action mudar)
+    {
+        mudar();
+        return OnMudou.InvokeAsync();
+    }
+
+    /// <summary>O total da semana para o topo dos dias; nulo sem dia marcado ou com a grade incompleta (o detalhe embaixo diz o quê).</summary>
+    private string? TextoDoTotal => Previa && Grade.AlgumDia && Grade.Previa() is { Erro: null } p
+        ? $"{p.Total} {(p.Total == 1 ? "horário por semana" : "horários por semana")}"
+        : null;
+
+    private static string Curto(DayOfWeek d) => TurnoDaAgenda.NomeDoDia(d)[..3];
+}

@@ -1,0 +1,190 @@
+@page "/configuracao/equipe"
+@page "/configuracao/profissionais"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(F.Ver + "|" + CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar)]
+@using F = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using CDML.Aplicacao.Cadastros.Profissionais
+@using CDML.Dominio.Acesso
+@inject IProfissionalCompletoNaTela Servico
+@inject IProfissionaisDaClinica Profissionais
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<Equipe> Log
+@* A Equipe (ADENDO v88, dono, 28/11/2026): Profissionais da clínica + Usuários e acessos numa porta só, cada pessoa UMA vez. O
+   médico ligado a um usuário é uma linha, com o selo do que falta (Sem agenda · Sem acesso · Sem preço · Sem repasse); um
+   clique no selo abre o profissional direto na aba que falta. "Novo profissional" é o guia de cinco passos (CadastroDoProfissional).
+   Quem só tem acesso (a recepção) aparece para o Master, com o caminho para os acessos dele. Perfis e histórico: a visão
+   "Acessos e perfis" (/acessos). O endereço antigo /configuracao/profissionais abre esta tela. *@
+
+<PageTitle>Equipe · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Equipe" Serve="Quem atende e quem entra no sistema, uma pessoa por linha. O selo diz o que falta para o profissional atender de ponta a ponta.">
+    <Acoes>
+        @if (Master) {<Botao Icone="pessoa" Href="acessos?acao=convidar" data-acao="convidar-pessoa">Convidar pessoa</Botao>}
+        @if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="novo-profissional">Novo profissional</Botao>}
+    </Acoes>
+</CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaClinica.Equipe" Ativa="pessoas" />
+
+@switch (_lista.Estado)
+{
+    case EstadoDaLeitura.Carregando when _lista.Dado is null:
+        <p class="so-leitor" role="status">Carregando a equipe…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar a equipe" Texto="A lista não foi lida. Nenhum cadastro foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_lista.FalhouEm" />
+        break;
+    default:
+        var itens = _lista.Dado!;
+        if (itens.Count == 0 && !_inativos)
+        {
+            <EstadoVazio Titulo="Ninguém na equipe ainda" Texto="Cadastre quem atende pela clínica: o guia junta o cadastro, a agenda, o acesso e os valores.">
+                <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="Novo">Novo profissional</Botao>}</Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <TabelaExtrato TItem="MembroDaEquipe" Itens="itens" Chave="p => (p.ProfissionalId ?? p.UsuarioId ?? Guid.Empty).ToString()" Legenda="Equipe da clínica">
+            <Ferramentas><div class="barra-ferramentas"><div class="filtros">
+                <label class="marca"><input type="checkbox" checked="@_inativos" @onchange="MostrarInativosAsync" data-filtro-inativos />Mostrar desativados</label>
+            </div></div></Ferramentas>
+            <Cabecalho><th scope="col">Pessoa</th><th scope="col">Acesso</th><th scope="col">O que falta</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
+            <Linha Context="p">
+                <td data-profissional="@NumeroDo(p)" data-pessoa="@(p.UsuarioId)"><Celula Sub="@p.Apoio">@p.Nome</Celula>@if (p.ProfissionalId is not null) {<span class="so-leitor"> · profissional</span>}</td>
+                <td>@if (p.UsuarioId is null)
+                    {
+                        <span class="suave">Sem acesso</span>
+                    }
+                    else if (p.Perfil is { } perfil)
+                    {
+                        <Celula Sub="@(p.ProfissionalId is null ? null : p.Email)">@perfil</Celula>
+                    }
+                    else
+                    {
+                        <span>Com acesso</span>
+                    }</td>
+                <td data-selos>@if (p.Falta is { } falta)
+                    {
+                        var selos = RegrasDoProfissionalCompleto.Selos(falta);
+                        if (selos.Count == 0)
+                        {
+                            <Selo Texto="Completo" Tipo="sucesso" />
+                        }
+                        else
+                        {
+                            @* QA de design (v88): o primeiro que falta e "+N"; os outros no título e para o leitor de tela. O clique abre a aba que falta. *@
+                            var primeiro = selos[0];
+                            var resto = selos.Skip(1).Select(x => x.Rotulo).ToList();
+                            <span class="linha linha--quebra g-4" data-selos-faltam="@string.Join("|", selos.Select(x => x.Rotulo))">
+                                @if (PodeConfigurar && p.ProfissionalId is { } id)
+                                {
+                                    <button type="button" class="selo selo--atencao selo--sem-ponto selo--botao" data-selo-falta="@primeiro.Rotulo" @onclick="() => Editar(id, primeiro.Passo)">@primeiro.Rotulo<span class="so-leitor">: abrir @p.Nome</span></button>
+                                    @if (resto.Count > 0)
+                                    {
+                                        <button type="button" class="selo selo--contorno selo--sem-ponto selo--botao" title="@string.Join(", ", resto)" data-selo-mais @onclick="() => Editar(id, selos[1].Passo)">+@resto.Count<span class="so-leitor"> também falta: @string.Join(", ", resto)</span></button>
+                                    }
+                                }
+                                else
+                                {
+                                    <Selo Texto="@primeiro.Rotulo" Tipo="atencao" data-selo-falta="@primeiro.Rotulo" />
+                                    @if (resto.Count > 0) {<span class="selo selo--contorno selo--sem-ponto" title="@string.Join(", ", resto)" data-selo-mais>+@resto.Count<span class="so-leitor"> também falta: @string.Join(", ", resto)</span></span>}
+                                }
+                            </span>
+                        }
+                    }
+                    else if (p.ProfissionalId is null)
+                    {
+                        <span class="suave">Não atende</span>
+                    }</td>
+                <td><Selo Texto="@(p.Ativo ? "Ativo" : "Desativado")" Tipo="@(p.Ativo ? "sucesso" : "")" /></td>
+                <td class="col-acao">
+                    <span class="linha g-8">
+                        @if (p.ProfissionalId is { } pid && PodeConfigurar)
+                        {
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => Editar(pid, null)" data-acao="editar">Editar</Botao>
+                            @if (p.Ativo) {<Botao Tipo="texto" Compacto="true" OnClick="() => DesativarAsync(p)" data-acao="desativar">Desativar</Botao>}
+                            else {<Botao Tipo="texto" Compacto="true" OnClick="() => ReativarAsync(p)" data-acao="reativar">Reativar</Botao>}
+                        }
+                        @if (Master && p.UsuarioId is { } uid)
+                        {
+                            <Botao Tipo="texto" Compacto="true" Href="@($"acessos?pessoa={uid}")" data-acao="acessos">Acessos<span class="so-leitor"> de @p.Nome</span></Botao>
+                        }
+                    </span>
+                </td>
+            </Linha>
+        </TabelaExtrato>
+        break;
+}
+
+<CadastroDoProfissional Aberto="_aberto" ProfissionalId="_editando" AbaInicial="_abaInicial" UfSugerida="@UfMaisUsada()" OnFechar="FecharAsync" OnSalvo="SalvoAsync" />
+
+@code {
+    private readonly Leitura<IReadOnlyList<MembroDaEquipe>> _lista = new();
+    private bool _inativos;
+    private bool _aberto;
+    private Guid? _editando;
+    private PassoDoProfissional? _abaInicial;
+    private bool _mudou;
+
+    private bool PodeConfigurar => Usuario.Pode(F.Configurar);
+    private bool Master => Usuario.Pode(PermissoesDoAcesso.Gerenciar);
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _lista.CarregarAsync(ct => Servico.EquipeAsync(_inativos, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Equipe: lista não lida"));
+
+    private Task MostrarInativosAsync(ChangeEventArgs e) { _inativos = e.Value is true; return CarregarAsync(); }
+
+    /// <summary>O número no conselho na linha do profissional (os testes e os robôs acham a linha por ele).</summary>
+    private static string? NumeroDo(MembroDaEquipe p) =>
+        p.ProfissionalId is null || p.Apoio is null ? null : p.Apoio.Split(' ').LastOrDefault(x => x.Contains('/', StringComparison.Ordinal))?.Split('/')[0];
+
+    /// <summary>A UF que a clínica mais usa no cadastro (o profissional novo já vem com ela; sem cadastro, em branco).</summary>
+    private string? UfMaisUsada() => (_lista.Dado ?? []).Where(p => p.ProfissionalId is not null && p.Apoio is not null)
+        .Select(p => p.Apoio!.Split('/').LastOrDefault()?.Trim()).Where(uf => uf is { Length: 2 })
+        .GroupBy(uf => uf!).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+
+    private void Novo()
+    {
+        _editando = null;
+        _abaInicial = null;
+        _aberto = true;
+    }
+
+    private void Editar(Guid id, PassoDoProfissional? aba)
+    {
+        _editando = id;
+        _abaInicial = aba;
+        _aberto = true;
+    }
+
+    private async Task FecharAsync()
+    {
+        _aberto = false;
+        if (_mudou) { _mudou = false; await CarregarAsync(); }
+    }
+
+    private async Task SalvoAsync(ProfissionalCompletoGravado g)
+    {
+        Notificacoes.Sucesso(_editando is null ? $"{g.Nome} cadastrado." : $"{g.Nome}: cadastro salvo.");
+        _mudou = true;
+        if (_editando is not null && g.SenhaProvisoria is null) { _mudou = false; await CarregarAsync(); }
+    }
+
+    private async Task DesativarAsync(MembroDaEquipe p)
+    {
+        if (p.ProfissionalId is not { } id) return;
+        if (!await Dialogos.ConfirmarAsync($"Desativar {p.Nome}?", "Não aparece mais na guia nova nem na agenda. As guias dele continuam como estão; dá para reativar depois.", "Desativar")) return;
+        await AgirAsync(Profissionais.DefinirAtivoAsync(id, false));
+    }
+
+    private Task ReativarAsync(MembroDaEquipe p) => p.ProfissionalId is { } id ? AgirAsync(Profissionais.DefinirAtivoAsync(id, true)) : Task.CompletedTask;
+
+    private async Task AgirAsync(Task<ResultadoDaAcao> acao)
+    {
+        var r = await acao;
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+}

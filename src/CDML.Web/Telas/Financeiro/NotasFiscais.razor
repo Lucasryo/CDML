@@ -22,6 +22,7 @@
         @if (Usuario.Pode(P.Receber)) {<Botao Tipo="principal" Icone="mais" OnClick="PrepararAsync" RotuloAoGravar="Preparando…" data-acao="preparar">Preparar as notas do mês</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDoFinanceiro.ContasAReceber" Ativa="notas" />
 
 <div class="barra-ferramentas">
     <CampoSelecao Rotulo="Mês" Id="nf-mes" Opcoes="_meses" Valor="@_periodo.Chave" ValorChanged="TrocarMesAsync" Classe="campo--sem-rotulo campo--mes" />

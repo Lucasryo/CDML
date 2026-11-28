@@ -195,6 +195,13 @@ public sealed partial class RecepcaoDaPrevia
         return new TabelaDoParticularSobreOMotor(new ServicoDaTabelaDoParticular(dados, usuario, relogio));
     }
 
+    /// <summary>O passo "Valores e repasse" do profissional (v88) na prévia: o motor de verdade sobre os dados fictícios.</summary>
+    public CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional ValoresDoProfissional(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new CDML.Aplicacao.Financeiro.Particular.GravacaoDosValoresDoProfissional(dados, usuario, relogio);
+    }
+
     /// <summary>
     /// A central de relatórios na prévia: o motor de verdade (CentralDeRelatorios e as leituras que ela reusa) sobre os mesmos
     /// dados fictícios. Sem a régua (ela mora no registro da cobrança): o atraso vem da leitura do financeiro.

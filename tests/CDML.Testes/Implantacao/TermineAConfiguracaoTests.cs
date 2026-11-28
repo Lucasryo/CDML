@@ -17,7 +17,7 @@ public class TermineAConfiguracaoTests : ContextoDasTelas
 {
     private static readonly FatosDaClinica Tudo = new([], 3, 0, 2, 0, 12, true, [], 4);
 
-    /// <summary>Faltam a grade, o particular e a chave PIX: 6 de 8 prontos.</summary>
+    /// <summary>Faltam a agenda de um profissional, o particular e a chave PIX: 3 de 6 prontos (v88: cinco passos de base e o PIX).</summary>
     private static readonly FatosDaClinica TresFaltando = Tudo with { ProfissionaisSemGrade = 1, PrecosVigentes = 0, PixConfigurado = false };
 
     private sealed class RoteiroFixo(Func<RoteiroAvaliado> ler) : IPrimeiraConfiguracao
@@ -32,12 +32,12 @@ public class TermineAConfiguracaoTests : ContextoDasTelas
     {
         var r = RoteiroDaPrimeiraConfiguracao.Avaliar(TresFaltando);
         var nenhum = new HashSet<string>();
-        PassosDaPrimeiraConfiguracao.ProximoDoGuia(r, nenhum, _ => true)!.Id.Should().Be("agenda");
-        PassosDaPrimeiraConfiguracao.ProximoDoGuia(r, new HashSet<string> { "agenda" }, _ => true)!.Id.Should().Be("particular", "pular só adia: vai ao seguinte");
-        PassosDaPrimeiraConfiguracao.ProximoDoGuia(r, nenhum, href => !href.StartsWith("recepcao/agenda", StringComparison.Ordinal))!.Id
+        PassosDaPrimeiraConfiguracao.ProximoDoGuia(r, nenhum, _ => true)!.Id.Should().Be("profissionais");
+        PassosDaPrimeiraConfiguracao.ProximoDoGuia(r, new HashSet<string> { "profissionais" }, _ => true)!.Id.Should().Be("particular", "pular só adia: vai ao seguinte");
+        PassosDaPrimeiraConfiguracao.ProximoDoGuia(r, nenhum, href => !href.StartsWith("configuracao/profissionais", StringComparison.Ordinal))!.Id
             .Should().Be("particular", "o passo que a pessoa não abre fica para quem abre");
-        PassosDaPrimeiraConfiguracao.ProximoDoGuia(r, new HashSet<string> { "agenda", "particular", "pix" }, _ => true)!.Id
-            .Should().Be("agenda", "pulados todos, a volta recomeça do primeiro que falta");
+        PassosDaPrimeiraConfiguracao.ProximoDoGuia(r, new HashSet<string> { "profissionais", "particular", "pix" }, _ => true)!.Id
+            .Should().Be("profissionais", "pulados todos, a volta recomeça do primeiro que falta");
         PassosDaPrimeiraConfiguracao.ProximoDoGuia(r, nenhum, _ => false).Should().BeNull("nada que ela possa abrir");
         PassosDaPrimeiraConfiguracao.ProximoDoGuia(RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo), nenhum, _ => true).Should().BeNull();
         PassosDaPrimeiraConfiguracao.QueFaltamParaElaResolver(r, _ => true).Should().Be(3);
@@ -50,13 +50,13 @@ public class TermineAConfiguracaoTests : ContextoDasTelas
         var c = RenderComponent<TermineAConfiguracao>();
         Esperar(c, () => c.FindAll("[data-termine-a-configuracao]").Count == 1);
 
-        c.Find("#guia-config-t").TextContent.Should().Be("Termine a configuração · 5 de 8");
-        c.Find("[data-anel]").GetAttribute("aria-label").Should().Be("5 de 8 prontos");
-        c.Find(".anel__texto").TextContent.Should().Be("5/8");
-        c.Find(".anel__feito").GetAttribute("stroke-dasharray").Should().Be("62 100", "5 de 8 é 62% do anel");
-        c.Find("[data-proximo-passo]").GetAttribute("data-proximo-passo").Should().Be("agenda");
-        c.Find("[data-proximo-passo]").TextContent.Should().Be("Próximo: Grade da agenda · 1 profissional sem grade de horários.");
-        c.Find("[data-acao=proximo-passo]").GetAttribute("href").Should().Be("recepcao/agenda?acao=grade", "um clique até a tela do passo");
+        c.Find("#guia-config-t").TextContent.Should().Be("Termine a configuração · 3 de 6");
+        c.Find("[data-anel]").GetAttribute("aria-label").Should().Be("3 de 6 prontos");
+        c.Find(".anel__texto").TextContent.Should().Be("3/6");
+        c.Find(".anel__feito").GetAttribute("stroke-dasharray").Should().Be("50 100", "3 de 6 é 50% do anel");
+        c.Find("[data-proximo-passo]").GetAttribute("data-proximo-passo").Should().Be("profissionais");
+        c.Find("[data-proximo-passo]").TextContent.Should().Be("Próximo: Profissionais completos · 1 profissional sem agenda: abra e complete.");
+        c.Find("[data-acao=proximo-passo]").GetAttribute("href").Should().Be("configuracao/profissionais", "um clique até a tela do passo");
         c.FindAll(".botao--principal").Should().ContainSingle("Próximo é a ação do cartão");
     }
 
@@ -83,8 +83,8 @@ public class TermineAConfiguracaoTests : ContextoDasTelas
         c.Find("[data-acao=pular-passo]").Click();
         Proximo().Should().Be("pix");
         c.Find("[data-acao=pular-passo]").Click();
-        Proximo().Should().Be("agenda", "depois do último, volta ao primeiro que falta");
-        c.Find("#guia-config-t").TextContent.Should().EndWith("5 de 8", "pular não conta como pronto");
+        Proximo().Should().Be("profissionais", "depois do último, volta ao primeiro que falta");
+        c.Find("#guia-config-t").TextContent.Should().EndWith("3 de 6", "pular não conta como pronto");
     }
 
     [Fact]
@@ -117,8 +117,8 @@ public class TermineAConfiguracaoTests : ContextoDasTelas
         Esperar(c, () => c.FindAll("[data-anel-da-configuracao]").Count == 1);
         var a = c.Find("[data-anel-da-configuracao]");
         a.GetAttribute("href").Should().Be("configuracao/inicial");
-        a.GetAttribute("aria-label").Should().Be("Termine a configuração: 5 de 8 prontos");
-        c.Find(".trilho__guia-conta").TextContent.Should().Be("5 de 8");
+        a.GetAttribute("aria-label").Should().Be("Termine a configuração: 3 de 6 prontos");
+        c.Find(".trilho__guia-conta").TextContent.Should().Be("3 de 6");
         c.FindAll(".anel--pequeno .anel__texto").Should().BeEmpty("no trilho, o número fica embaixo do anel");
 
         using var outro = new ContextoDasTelas();

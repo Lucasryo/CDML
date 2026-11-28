@@ -138,3 +138,33 @@ Falhou: o Painel mostrava DUAS ações principais quando a clínica ainda não e
 configuração). Primeiro tratei como lentidão (v85); na v86 o teste esperou e falhou de novo — era a regra de UI quebrada.
 - Componente reaproveitado numa tela com ação principal recebe parâmetro para rebaixar a dele.
 - Teste de "uma ação principal só" roda nos dois estados (com e sem o componente opcional).
+
+## 26. Campo de arquivo só recebe a escolha depois de ligado
+Falhou: AnexoNaFichaTests na v88 (o PDF não entrou na ficha, sem mensagem; aqui passava). O InputFile do Blazor só ouve o "change"
+depois que o JavaScript dele roda (OnAfterRender). O `#fa-arquivo` já estava no DOM antes disso; o arquivo posto nesse intervalo se
+perdia — com robô (CI lento) e com pessoa (página pré-renderizada, internet lenta). Esperar mais não era a correção: a tela deixava agir cedo.
+- Campo de arquivo usa `CampoDeArquivo` (Design): nasce `disabled` e marca `data-pronto` quando o Blazor o ligou.
+- O robô espera `[data-pronto]` antes de `SetInputFilesAsync`; nunca só "attached".
+- Prove com teste que segura o "ligar" do JS (bUnit `SetupVoid` sem resultado), não com repetição.
+
+## 27. Toque de 48 vale no tablet também (768 não é celular)
+Na v88, os selos-botão da Equipe ganharam 48 px só em `max-width: 767px`. O robô TodasAsTelas no tablet (768 × 1024, toque)
+achou alvos de 24 px: 767 deixa o tablet de fora.
+- O alvo de toque usa a faixa do projeto: `@media (pointer: coarse), (max-width: 1023px)` (celular.css). Nunca só `767px`.
+- Todo elemento clicável novo (selo, pílula, ícone) passa por 390, 768 e 1024 antes de mandar.
+
+## 28. A semente obedece às mesmas regras da tela, em todo dia da semana
+Falhou: PedidoPeloPortalTests no CI de sábado, 03h30 (v88). A semente punha o pedido da Helena no "próximo dia útil" sem olhar os
+bloqueios; no sábado esse dia era segunda = hoje + 2, o dia do bloqueio "Manutenção do ar-condicionado" (16h–17h), e o pedido caiu às
+16h. A recepção clicava "Aceitar", a tela recusava ("Agenda bloqueada") no pop-out e o robô seguia sem ver. Além disso, o robô aceitava
+o "último pedido da Helena", que nesse dia era o da semente, não o que ele acabara de fazer.
+- Semente que escolhe horário usa a regra de verdade (RegrasDaAgenda.HorariosLivres) com os bloqueios e agendamentos da própria semente.
+- Teste da semente roda nos 7 dias da semana (Theory com cada dia), não só no dia em que o CI rodou.
+- O robô age sobre o registro que ele criou (dia, hora, profissional, nome com sufixo), nunca por posição (`.First`/`.Last`).
+- Depois de uma ação, o robô confere a frase de recusa da tela e falha com ela; não segue em frente como se tivesse gravado.
+
+## 29. Título provisório não é dado: espere o detalhe antes de ler o nome
+Na v88, o robô do repasse lia o `h2` do pop-out logo depois de abrir. No CI lento, o título ainda era o provisório "Repasse"
+(antes do detalhe chegar), e o robô procurou a linha do profissional "Repasse", que não existe.
+- Antes de ler texto de um pop-out que carrega, espere um marcador do dado pronto (aqui `[data-detalhe] [data-regra]`), nunca só o pop-out aberto.
+- Tela nova com título provisório: marque o estado pronto (`data-*`) para o robô ter o que esperar.

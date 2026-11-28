@@ -45,7 +45,10 @@ public sealed partial class RecepcaoDaPrevia
             {
                 if (!calendario.EhDiaUtil(dia)) continue;
                 var doDia = d.Ler<Agendamento>().Where(x => x.ProfissionalId == a.Id && x.Data == dia).ToList();
-                var livre = RegrasDaAgenda.HorariosLivres(a, dia, doDia, [], null, dia < hoje ? DateTime.MinValue : agora.DateTime)
+                // Rodada v88 (Qualidade): com os bloqueios da semente. Sem eles, no sábado o "próximo dia útil" do pedido caía no dia do
+                // bloqueio "Manutenção do ar-condicionado" (hoje + 2, 16h–17h) e a recepção não conseguia aceitar ("Agenda bloqueada").
+                var bloqueios = d.Ler<BloqueioDaAgenda>().Where(b => b.Ativo && b.De <= dia && b.Ate >= dia).ToList();
+                var livre = RegrasDaAgenda.HorariosLivres(a, dia, doDia, bloqueios, null, dia < hoje ? DateTime.MinValue : agora.DateTime)
                     .FirstOrDefault(h => h.Inicio.Hour >= minimoDeHora && !usados.Contains((a.Id, dia, h.Inicio)));
                 if (livre != default)
                 {

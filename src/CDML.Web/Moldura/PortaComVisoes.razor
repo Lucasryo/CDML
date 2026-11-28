@@ -1,0 +1,27 @@
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@* Telas juntadas (dono, 28/11/2026: "Tudo até segunda", menu de ~55 para ~30 itens): várias telas que eram itens separados
+   do menu viram visões de uma porta só, com abas que são endereços (cada tela continua na rota dela, então favorito, aviso e
+   sino seguem funcionando). Só aparece a aba da tela que a pessoa pode abrir (PermissaoDasTelas: a regra da própria tela);
+   com uma aba só, a barra some (nada de aba solitária). *@
+@if (Visiveis.Count > 1)
+{
+    <div class="porta-com-visoes" data-porta="@Grupo.Id">
+        @* QA de Design v88: a porta é um seletor de pílulas (não abas sublinhadas), para não se confundir com as abas da própria tela. *@
+        <Abas Itens="Visiveis" Ativa="@Ativa" Rotulo="@Grupo.Nome" Seletor="true" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public GrupoDeVisoes Grupo { get; set; } = default!;
+
+    /// <summary>O id da visão desta tela (o mesmo de <see cref="VisaoDaPorta.Id"/>).</summary>
+    [Parameter, EditorRequired] public string Ativa { get; set; } = string.Empty;
+
+    /// <summary>A contagem de uma visão, pelo id (Clínica, v88: os pedidos do portal que esperam a recepção, na aba da Agenda).</summary>
+    [Parameter] public IReadOnlyDictionary<string, int>? Contagens { get; set; }
+
+    private IReadOnlyList<Aba> Visiveis => Grupo.Visoes
+        .Where(v => PermissaoDasTelas.PodeAbrir(Usuario, v.Endereco))
+        .Select(v => new Aba(v.Id, v.Rotulo, Contagens is not null && Contagens.TryGetValue(v.Id, out var n) && n > 0 ? n : null, v.Endereco))
+        .ToList();
+}

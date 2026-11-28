@@ -289,6 +289,13 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .segmento:hover { color: var(--cor-texto); text-decoration: none; }
 .segmento[aria-selected="true"], .segmento[aria-current="page"] { background: var(--cor-texto); border-color: var(--cor-texto); color: var(--cor-fundo); }
 .segmento[aria-selected="true"] .suave, .segmento[aria-current="page"] .suave { color: var(--cor-fundo); }
+/* v88: a porta juntada (PortaComVisoes) é um seletor de pílulas, acima das abas sublinhadas da própria tela (QA de Design: duas
+   fileiras de abas iguais confundiam). Rola de lado quando não cabe, sem barra. */
+.porta-com-visoes { margin-bottom: var(--esp-16); min-width: 0; }
+.porta-com-visoes .segmentado { max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.porta-com-visoes .segmentado::-webkit-scrollbar { display: none; }
+.porta-com-visoes .segmento { flex: none; height: var(--controle-32); padding: 0 var(--esp-16); font-weight: var(--peso-medio); }
+@media (max-width: 599px) { .porta-com-visoes .segmento { height: var(--controle-48); } }
 /* v6: as visões de uma tela são abas sublinhadas, com a contagem ao lado. */
 .segmentado--abas { align-self: stretch; display: flex; gap: var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-borda); }
 /* Onda 5 (20/11): em toda largura a faixa de abas rola DENTRO dela quando não cabe (em 1024, com 8 abas e contagens, passava
@@ -1531,6 +1538,8 @@ html[data-navegando] body::before { content: ""; position: fixed; inset: 0 auto 
   background: var(--cor-borda-controle); transition: transform var(--mov-160), background-color var(--mov-160); }
 .interruptor[aria-checked="true"] .interruptor__trilho { background: var(--cor-acao); border-color: var(--cor-acao); }
 .interruptor[aria-checked="true"] .interruptor__bola { background: var(--cor-fundo); transform: translateX(var(--esp-16)); }
+/* "O que a clínica usa?" (v88): o nome e a frase à esquerda, o interruptor à direita, uma linha por resposta. */
+.o-que-usa__item { justify-content: space-between; }
 .interruptor__texto { font-size: var(--texto-14); }
 @media (prefers-reduced-motion: reduce) { .interruptor__trilho, .interruptor__bola { transition: none; } }
 /* "Rumo ao 9" (20/11): o motivo do botão desligado, à vista (antes só no title, que o toque não mostra). Numa linha que

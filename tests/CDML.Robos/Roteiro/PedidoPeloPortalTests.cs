@@ -112,7 +112,10 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
             return (contexto, p);
         }
 
-        // 2) O paciente pede um horário (1366): sem PIX; "Aguardando a clínica confirmar".
+        // 2) O paciente pede um horário (1366): sem PIX; "Aguardando a clínica confirmar". Guarda o que pediu (dia, hora e
+        // profissional) para a recepção aceitar ESTE pedido, não o da semente (v88, sábado 03h30: o .Last pegou o da semente).
+        var pedidoDoRobo = string.Empty;
+        var profissionalDoRobo = string.Empty;
         {
             var (c, p) = await PortalAsync(1366, 800);
             await using var _ = c;
@@ -128,7 +131,10 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
             }
 
             await ConferirAsync(p, 1366, "portal-pedir");
-            await p.Locator(".portal__horario").First.ClickAsync();
+            var horario = p.Locator(".portal__horario").First;
+            pedidoDoRobo = $"{dia:dd/MM/yyyy} · {(await horario.InnerTextAsync()).Trim()}";
+            profissionalDoRobo = (await p.Locator("#pc-prof option:checked").InnerTextAsync()).Split('·')[0].Trim();
+            await horario.ClickAsync();
             await Expect(p.Locator("[data-pedido-enviado]")).ToBeVisibleAsync();
             await ConferirAsync(p, 1366, "portal-pedido-enviado");
             if (await p.Locator("[data-pedido-enviado] [data-pix]").CountAsync() > 0) falhas.Add("O PIX apareceu antes de a clínica aceitar");
@@ -140,18 +146,24 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
             var p = s.Pagina;
             await p.GotoAsync("/previa/ver-como?perfil=recepcao");
             await s.EsperarAsync();
-            await PeloMenuAsync(s, "Recepção > Pedidos do portal");
+            s.Passo("Agenda › Pedidos do portal"); await Ajuda.PelaPortaAsync(s.Pagina, "Recepção", ["Agenda"], "agenda", "Pedidos do portal"); await s.EsperarAsync();
             await Expect(p.Locator("main tr[data-pedido]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await ConferirAsync(p, 1366, "recepcao-pedidos-lista");
 
-            // Aceitar o pedido que a Helena acabou de fazer (o mais novo dela fica por último entre os dela, pelo prazo).
-            var daHelena = p.Locator("main tr[data-pedido]", new() { HasText = "Helena" });
-            await daHelena.Last.ClickAsync();
+            // Aceitar o pedido que a Helena acabou de fazer: o dia, a hora e o profissional que o robô pediu (a lista ordena pelo
+            // prazo; o "último da Helena" era às vezes o da semente).
+            var daHelena = p.Locator("main tr[data-pedido]", new() { HasText = "Helena" })
+                .Filter(new() { HasText = pedidoDoRobo }).Filter(new() { HasText = profissionalDoRobo });
+            await Expect(daHelena).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+            await daHelena.ClickAsync();
             var janela = p.Locator(".sobreposto .modal");
             await Expect(janela.Locator("[data-pedido-do-portal]")).ToBeVisibleAsync();
             await ConferirAsync(p, 1366, "recepcao-pedido-decisao");
             await janela.Locator("[data-acao=aceitar]").ClickAsync();
             await s.EsperarAsync();
+            // A recusa da regra (bloqueio, conflito) aparece no pop-out e o pedido continua esperando: falha aqui, com a frase.
+            if (await janela.Locator("[data-erro-aceitar]").CountAsync() > 0)
+                Assert.Fail("A recepção não conseguiu aceitar o pedido: " + await janela.Locator("[data-erro-aceitar]").InnerTextAsync());
             await FecharTudoAsync(p);
 
             // Propor outro horário ao pedido de outra paciente.
@@ -217,7 +229,7 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
                 var p = s.Pagina;
                 await p.GotoAsync("/previa/ver-como?perfil=recepcao");
                 await s.EsperarAsync();
-                await PeloMenuAsync(s, "Recepção > Pedidos do portal");
+                s.Passo("Agenda › Pedidos do portal"); await Ajuda.PelaPortaAsync(s.Pagina, "Recepção", ["Agenda"], "agenda", "Pedidos do portal"); await s.EsperarAsync();
                 await p.Locator("main [role=tab]", new() { HasText = "Todos" }).First.ClickAsync();
                 await Expect(p.Locator("main tr[data-pedido]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await ConferirAsync(p, largura, "recepcao-pedidos-lista");

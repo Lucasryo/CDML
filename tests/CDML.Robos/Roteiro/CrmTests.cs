@@ -57,7 +57,8 @@ public sealed class CrmTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
                 falhas.Add("O menu ainda tem CRM ou Retenção: " + string.Join(", ", itens.Where(c => c.Contains("CRM", StringComparison.Ordinal) || c.Contains("Retenção", StringComparison.Ordinal))));
             s.Passo("Recepção › Pacientes para voltar");
             // Pelo menu como a pessoa: no celular e no tablet, a gaveta (botão "Menu"); no computador, a sidebar.
-            await Menu.ClicarAsync(p, "Recepção > Pacientes para voltar");
+            // ADENDO v88: Pacientes para voltar é uma visão da porta Contato com pacientes.
+            await Ajuda.PelaPortaAsync(p, "Recepção", ["Contato com pacientes", "Rodada do dia", "Pacientes para voltar"], "contato", "Pacientes para voltar");
             await s.EsperarAsync();
             await Expect(p.Locator("main h1")).ToHaveTextAsync("Pacientes para voltar");
             await Expect(p.Locator("main tr[data-paciente]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });

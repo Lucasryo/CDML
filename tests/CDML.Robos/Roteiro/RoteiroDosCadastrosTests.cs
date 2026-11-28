@@ -50,7 +50,7 @@ public sealed class RoteiroDosCadastrosTests(AmbienteDosRobos ambiente) : RoboBa
     {
         var p = s.Pagina;
         var nome = $"Dra. Ofélia Fictícia Ramos {Ajuda.Sufixo()}";
-        await s.IrParaAsync("/configuracao/profissionais");
+        await s.IrParaAsync("/configuracao/equipe");
 
         s.Passo($"Novo profissional: \"{nome}\", CRM 000999/SP");
         await p.GetByRole(AriaRole.Button, new() { Name = "Novo profissional" }).ClickAsync();
@@ -59,16 +59,32 @@ public sealed class RoteiroDosCadastrosTests(AmbienteDosRobos ambiente) : RoboBa
         await janela.Locator("#pr-numero").FillAsync("000999");
         await Ajuda.EscolherAsync(janela, "pr-uf", "São Paulo");
 
-        s.Passo("CBO com 2 números: a frase de erro aparece e nada é gravado");
+        // Rodada v88: "Novo profissional" é o guia (Quem é · Agenda · Acesso · Valores e repasse · Resumo); Pular adia, o Cadastrar grava tudo.
+        async Task AteOResumoAsync()
+        {
+            await janela.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            for (var passo = 2; passo <= 4; passo++)
+            {
+                await Expect(janela).ToHaveAttributeAsync("data-passo", passo.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                await janela.Locator("[data-acao=fluxo-pular]").ClickAsync();
+            }
+
+            await Expect(janela).ToHaveAttributeAsync("data-passo", "5");
+        }
+
+        s.Passo("CBO com 2 números: no Cadastrar, o guia volta ao Quem é com a frase de erro e nada é gravado");
         await janela.Locator("#pr-cbo").FillAsync("12");
+        await AteOResumoAsync();
         await janela.GetByRole(AriaRole.Button, new() { Name = "Cadastrar" }).ClickAsync();
-        await s.EsperarAsync();
-        await Expect(janela).ToBeVisibleAsync();
-        await Expect(janela.Locator(".erro-msg, [aria-invalid=true]").First).ToBeVisibleAsync();
+        await Expect(janela).ToHaveAttributeAsync("data-passo", "1");
+        await Expect(janela.Locator("#pr-cbo-erro")).ToBeVisibleAsync();
 
         s.Passo("CBO 225125 e clique DUPLO em Cadastrar");
         await janela.Locator("#pr-cbo").FillAsync("225125");
+        await AteOResumoAsync();
         await janela.GetByRole(AriaRole.Button, new() { Name = "Cadastrar" }).DblClickAsync();
+        await Expect(janela.Locator("[data-profissional-cadastrado]")).ToBeVisibleAsync();
+        await janela.Locator("[data-acao=fluxo-fechar]").ClickAsync();
         await Expect(janela).ToBeHiddenAsync();
         await s.ConferirAsync("depois de cadastrar");
         var linha = p.Locator("tbody tr").Filter(new() { HasText = nome });

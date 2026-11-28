@@ -21,6 +21,7 @@
     <CabecalhoDaPagina Titulo="Convênios e preços" Serve="Regras de cada convênio, prazos e a tabela de preços com vigência.">
         <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovoAsync" data-acao="novo-convenio">Novo convênio</Botao>}</Acoes>
     </CabecalhoDaPagina>
+    <PortaComVisoes Grupo="PortasDoFinanceiro.ServicosEPrecos" Ativa="convenios" />
 
     @switch (_lista.Estado)
     {

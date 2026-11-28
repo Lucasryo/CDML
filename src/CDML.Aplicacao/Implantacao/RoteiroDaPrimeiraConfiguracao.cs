@@ -15,6 +15,7 @@ namespace CDML.Aplicacao.Implantacao;
 /// <param name="OutrosUsuariosAtivos">Pessoas ativas com acesso além do Master (a equipe).</param>
 /// <param name="PlanoDeContasVazio">B43: o plano de contas ainda não tem categoria (banco novo). Nulo: não consegui ler.</param>
 /// <param name="ContaDoBalcaoPorPadrao">A conta do PIX e dos cartões que o padrão do primeiro uso escolheu e ninguém conferiu ainda (o nome); nula quando conferida.</param>
+/// <param name="OQueUsaRespondido">v88: o Master já disse o que a clínica usa (Convênio, Pacotes, WhatsApp…). Nulo: não lido (só o Master lê).</param>
 /// <param name="AdministraAcessos">Quem olha administra os acessos (o Master): só ele cria usuário; para os outros o passo é "feito pelo Master".</param>
 public sealed record FatosDaClinica(
     IReadOnlyList<string>? CamposDaClinicaQueFaltam,
@@ -30,7 +31,8 @@ public sealed record FatosDaClinica(
     bool? PlanoDeContasVazio = false,
     bool? PixConfigurado = null,
     bool? NfseConfigurada = null,
-    string? ContaDoBalcaoPorPadrao = null);
+    string? ContaDoBalcaoPorPadrao = null,
+    bool? OQueUsaRespondido = null);
 
 public enum SituacaoDoPasso
 {
@@ -60,19 +62,18 @@ public sealed record RoteiroAvaliado(IReadOnlyList<PassoDaConfiguracao> Passos, 
 }
 
 /// <summary>
-/// A primeira configuração da clínica: os passos antes do primeiro atendimento (os sete de base, mais a chave PIX e a NFS-e quando lidas) e quando cada um está pronto. A regra
+/// A primeira configuração da clínica: os passos antes do primeiro atendimento (os cinco de base desde a v88, mais a chave PIX e a NFS-e quando lidas) e quando cada um está pronto. A regra
 /// mora aqui, num lugar só: a tela do roteiro (Cadastros › Primeira configuração) e o cartão "pronto para abrir" do Início
 /// leem a mesma avaliação. O estado vem sempre do que está gravado: parar e voltar não perde nada.
 /// </summary>
 public static class RoteiroDaPrimeiraConfiguracao
 {
+    public const string OQueUsa = "o-que-usa";
     public const string DadosDaClinica = "clinica";
     public const string Profissionais = "profissionais";
     public const string Salas = "salas";
-    public const string Agenda = "agenda";
     public const string Particular = "particular";
     public const string Pagamento = "pagamento";
-    public const string Usuarios = "usuarios";
     public const string Pix = "pix";
     public const string Nfse = "nfse";
 
@@ -83,46 +84,48 @@ public static class RoteiroDaPrimeiraConfiguracao
         ArgumentNullException.ThrowIfNull(f);
         return new RoteiroAvaliado(
         [
+            // v88 (dono, 28/11/2026: menu de ~55 para ~30 itens): o 1º passo, só para quem lê os recursos (o Master).
+            .. (f.OQueUsaRespondido is { } respondido ? [OQueAClinicaUsa(respondido)] : Array.Empty<PassoDaConfiguracao>()),
             Clinica(f.CamposDaClinicaQueFaltam),
-            ProfissionaisDaClinica(f.ProfissionaisAtivos, f.ProfissionaisSemConselhoOuEspecialidade),
+            ProfissionaisCompletos(f.ProfissionaisAtivos, f.ProfissionaisSemGrade),
             SalasEPainel(f.SalasAtivas),
-            GradeDaAgenda(f.ProfissionaisAtivos, f.ProfissionaisSemGrade),
             TabelaDoParticular(f.PrecosVigentes),
             FormasDePagamento(f.TemContaDeCaixa, f.FormasDoBalcaoQueFaltam, f.PlanoDeContasVazio, f.ContaDoBalcaoPorPadrao),
-            UsuariosEPerfis(f.OutrosUsuariosAtivos, f.AdministraAcessos),
             // D052: os mesmos pendentes do Início e de Notas fiscais (uma fonte só). Sem leitura (nulo), o passo não entra.
             .. (f.PixConfigurado is { } pix ? [ChavePix(pix)] : Array.Empty<PassoDaConfiguracao>()),
             .. (f.NfseConfigurada is { } nfse ? [NotaFiscal(nfse)] : Array.Empty<PassoDaConfiguracao>()),
         ], f.PlanoDeContasVazio == true);
     }
 
+    /// <summary>"O que a clínica usa?": liga e desliga os Recursos de uma vez; o que não usa sai do menu e do Ctrl K.</summary>
+    private static PassoDaConfiguracao OQueAClinicaUsa(bool respondido) => new(OQueUsa, "O que a clínica usa?",
+        respondido ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        respondido ? "O que a clínica não usa saiu do menu. Dá para mudar em Recursos." : "Diga o que a clínica usa: o resto sai do menu.",
+        "configuracao/recursos?passo=o-que-usa");
+
     private static PassoDaConfiguracao Clinica(IReadOnlyList<string>? faltam) => new(DadosDaClinica, "Dados da clínica",
         faltam is null ? SituacaoDoPasso.NaoLido : faltam.Count == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
         faltam is null ? NaoLido : faltam.Count == 0 ? "Recibos e documentos já saem com o nome, o CNPJ e o endereço." : $"Falta {Lista(faltam)}.",
         "configuracao/integracoes?aba=clinica");
 
-    private static PassoDaConfiguracao ProfissionaisDaClinica(int? ativos, int? incompletos) => new(Profissionais, "Profissionais",
-        ativos is null || incompletos is null ? SituacaoDoPasso.NaoLido
-            : ativos > 0 && incompletos == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
-        ativos is null || incompletos is null ? NaoLido
+    /// <summary>
+    /// Rodada v88 (dono, 28/11/2026: "a grade e as opções do profissional deveriam vir já no cadastro"): os antigos passos
+    /// Profissionais, Grade da agenda e Usuários viram um só. Pronto quando há profissional ativo e TODO ativo tem agenda; o guia
+    /// do profissional (Configuração › Profissionais) junta quem é, agenda, acesso e valores.
+    /// </summary>
+    private static PassoDaConfiguracao ProfissionaisCompletos(int? ativos, int? semAgenda) => new(Profissionais, "Profissionais completos",
+        ativos is null || semAgenda is null ? SituacaoDoPasso.NaoLido
+            : ativos > 0 && semAgenda == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        ativos is null || semAgenda is null ? NaoLido
             : ativos == 0 ? "Nenhum profissional cadastrado."
-            : incompletos > 0 ? $"{Quantos(incompletos.Value, "profissional", "profissionais")} sem conselho ou especialidade."
-            : $"{Quantos(ativos.Value, "profissional ativo", "profissionais ativos")}, com conselho e especialidade.",
+            : semAgenda > 0 ? $"{Quantos(semAgenda.Value, "profissional", "profissionais")} sem agenda: abra e complete."
+            : $"{Quantos(ativos.Value, "profissional ativo", "profissionais ativos")}, todos com agenda.",
         "configuracao/profissionais");
 
     private static PassoDaConfiguracao SalasEPainel(int? salas) => new(Salas, "Salas e painel",
         salas is null ? SituacaoDoPasso.NaoLido : salas > 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
         salas is null ? NaoLido : salas > 0 ? $"{Quantos(salas.Value, "sala ativa", "salas ativas")} para chamar no painel." : "Nenhuma sala para chamar o paciente.",
         "recepcao/salas");
-
-    private static PassoDaConfiguracao GradeDaAgenda(int? ativos, int? semGrade) => new(Agenda, "Grade da agenda",
-        ativos is null || semGrade is null ? SituacaoDoPasso.NaoLido
-            : ativos > 0 && semGrade == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
-        ativos is null || semGrade is null ? NaoLido
-            : ativos == 0 ? "A grade vem depois do primeiro profissional."
-            : semGrade > 0 ? $"{Quantos(semGrade.Value, "profissional", "profissionais")} sem grade de horários."
-            : "Todos os profissionais têm grade de horários.",
-        "recepcao/agenda?acao=grade");
 
     private static PassoDaConfiguracao TabelaDoParticular(int? precos) => new(Particular, "Tabela do particular",
         precos is null ? SituacaoDoPasso.NaoLido : precos > 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
@@ -152,17 +155,6 @@ public static class RoteiroDaPrimeiraConfiguracao
                 $"Defina {Lista(contasQueFaltam)}. Enquanto isso, o primeiro recebimento usa o banco cadastrado (ou cria \"Recebimentos no banco\").{nota}", Porta);
         return new(Pagamento, "Pagamento", SituacaoDoPasso.Pronto, $"Dinheiro, PIX e cartões já têm conta de destino.{nota}", Porta);
     }
-
-    /// <summary>
-    /// Pronto quando há ao menos uma pessoa ativa além do Master (UX, 19/11: o passo prendia o cartão do Gerente, que não cria
-    /// usuário). Para quem não administra acessos, a frase diz que é feito pelo Master; o botão já some (sem permissão de abrir).
-    /// </summary>
-    private static PassoDaConfiguracao UsuariosEPerfis(int? outros, bool administra) => new(Usuarios, "Usuários e perfis",
-        outros is null ? SituacaoDoPasso.NaoLido : outros > 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
-        outros is null ? "Só quem administra os acessos (o Master) confere este passo."
-            : outros > 0 ? (administra ? "" : "Feito pelo Master: ") + $"{Quantos(outros.Value, "pessoa da equipe", "pessoas da equipe")} com acesso."
-            : administra ? "Só você entra no sistema. Convide a equipe." : "Feito pelo Master: falta convidar a equipe.",
-        "acessos");
 
     private static PassoDaConfiguracao ChavePix(bool configurada) => new(Pix, "Chave PIX",
         configurada ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,

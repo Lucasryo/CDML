@@ -20,6 +20,7 @@
         @if (Usuario.Pode(P.ConfigurarAgenda)) {<Botao Icone="mais" OnClick="NovaSala" data-acao="nova-sala">Nova sala</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaClinica.RecepcaoDoDia" Ativa="salas" />
 
 @switch (_leitura.Estado)
 {

@@ -318,15 +318,11 @@ public class GuiasTelaTests : ContextoDasTelas
     [Fact]
     public void Menu_do_faturamento_segue_o_prototipo_e_so_o_que_nao_tem_tela_fica_como_fase_2()
     {
-        var guias = MenuDoSistema.Todos.Single(i => i.Rotulo == "Guias");
-        guias.Fase2.Should().BeFalse();
-        guias.Href.Should().Be("faturamento/guias");
-        var faturamento = MenuDoSistema.Grupos.Single(g => g.Titulo == "Faturamento").Itens;
-        faturamento.Select(i => i.Rotulo).Should().Equal("Painel do faturamento", "Guias", "Autorizações", "Auditoria e lotes", "Glosas e recursos");
-        faturamento.Where(i => i.Fase2).Should().BeEmpty("D018: o que ainda não tem tela sai do menu inteiro (nada de \"fase 2\" para o cliente)");
-        faturamento.Single(i => i.Rotulo == "Auditoria e lotes").Href.Should().Be("faturamento/lotes", "a tela audita e gera o lote das guias baixadas");
-        faturamento.Single(i => i.Rotulo == "Autorizações").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/autorizacoes" && i.ChaveDaContagem == "autorizacoes" && !i.Fase2);
-        faturamento.Single(i => i.Rotulo == "Glosas e recursos").Should().Match<ItemDoMenu>(i => i.Href == "faturamento/glosas" && i.ChaveDaContagem == "glosas" && !i.Fase2);
+        // v88: o setor Convênios tem uma porta só; Painel, Guias, Autorizações, Lotes e Glosas são as visões dela.
+        var convenios = MenuDoSistema.Grupos.Single(g => g.Titulo == "Convênios").Itens.Should().ContainSingle().Subject;
+        convenios.Enderecos.Should().Equal("faturamento", "faturamento/guias", "faturamento/autorizacoes", "faturamento/lotes", "faturamento/glosas");
+        convenios.Fase2.Should().BeFalse("D018: o que ainda não tem tela sai do menu inteiro (nada de \"fase 2\" para o cliente)");
+        MenuDoSistema.Do("faturamento/lotes")!.Rotulo.Should().Be("Convênios");
         MenuDoSistema.Todos.Should().NotContain(i => i.Rotulo == "Lotes e glosas", "função que saiu, sai inteira");
     }
 

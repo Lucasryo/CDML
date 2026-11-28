@@ -1,0 +1,341 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@inject IAgendaNaTela Agenda
+@inject IFilaNaTela Fila
+@inject IPacientesNaTela Pacientes
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<GuiaDeEncaixe> Log
+@* Guia "Encaixe / chegou sem horário" (v88, dono 28/11/2026): 1 quem (a busca; sem achar, o cadastro na hora) → 2 com quem (quem
+   atende hoje, a fila menor sugerida, com quantos esperam e a espera estimada) → 3 confirmar. Juntou os dois botões da Recepção
+   ("Chegou sem horário" e "Encaixar paciente", que levava para a Agenda) num caminho só:
+   - quem atende por ordem de chegada: entra na fila sem horário (ChegadaSemHorarioAsync), já com a chegada;
+   - quem tem grade: o encaixe hoje (MarcarAsync com Encaixe), agora ou mais tarde; chegou agora, quem hospeda abre a chegada
+     (conferir e receber) no lugar deste guia.
+   A espera é estimativa (RegrasDosGuiasDaAgenda.EsperaEstimada) e a tela diz "cerca de". *@
+
+<FluxoGuiado Aberto="Aberto" Id="encaixe" Titulo="@Titulo" Passo="_passo" Total="3" Contexto="@Contexto"
+             RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync" OnVoltar="@(_feito ? default : EventCallback.Factory.Create(this, Voltar))"
+             OnFechar="FecharAsync" PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" Concluido="_feito"
+             Gravando="_gravando" RotuloAoGravar="Encaixando…">
+    <Miniatura>@if (_paciente is null) {<Icone Nome="relogio" />} else {@TitulosDoPopout.Iniciais(_paciente)}</Miniatura>
+    <ChildContent>
+        @if (_erro is { Ok: false } erro) {<Aviso Tipo="erro" data-recusa>@erro.FraseSemCampo</Aviso>}
+        @if (_feito) {@Fim()}
+        else
+        {
+            @switch (_passo)
+            {
+                case 1: @Quem() break;
+                case 2: @ComQuem() break;
+                default: @Confirmar() break;
+            }
+        }
+    </ChildContent>
+    <Lado>
+        <ResumoDaAcao data-resumo-do-encaixe>
+            <LinhaDoResumo Rotulo="Paciente" Selo="@(_novo ? "cadastro novo" : null)" TipoDoSelo="sucesso">@(_paciente ?? "—")</LinhaDoResumo>
+            @* Até o passo 2 a fila sugerida não aparece no resumo: é sugestão, não escolha (o sistema não põe palpite no resumo). *@
+            <LinhaDoResumo Rotulo="Com">@(_passo >= 2 && Escolhida is { } c ? c.Nome : "—")</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Na espera">@(_passo >= 2 && Escolhida is { } f ? Espera(f) : "—")</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Como" Forte="true">@Como()</LinhaDoResumo>
+        </ResumoDaAcao>
+        @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" Vivo="!_feito" />}
+    </Lado>
+</FluxoGuiado>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Encaixou ou pôs na fila: quem hospeda relê o dia (e mostra a linha nova).</summary>
+    [Parameter] public EventCallback<Guid> OnEncaixado { get; set; }
+    /// <summary>O encaixe de quem tem grade e já chegou: quem hospeda fecha o guia e abre a chegada (conferir e receber) deste horário.</summary>
+    [Parameter] public EventCallback<Guid> OnRegistrarChegada { get; set; }
+
+    private const string Agora = "agora", MaisTarde = "depois";
+
+    private int _passo = 1;
+    private bool _feito, _novo, _gravando, _carregado, _lendo, _falhou;
+    private Guid? _pacienteId, _profissionalId, _feitoId;
+    private string? _paciente, _preCadastro, _hora;
+    private string _quando = Agora;
+    private TipoDeAgendamento _tipo = TipoDeAgendamento.Consulta;
+    private string _convenio = "particular";
+    private CondicaoDePrioridade _prioridade;
+    private IReadOnlyList<FilaDoProfissional> _filas = [];
+    private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
+    private ResultadoDaAcao? _erro;
+
+    private FilaDoProfissional? Escolhida => _filas.FirstOrDefault(f => f.ProfissionalId == _profissionalId);
+
+    private bool PorOrdem => Escolhida?.PorOrdemDeChegada == true;
+
+    private string Titulo => _feito ? $"Pronto: {_paciente} na fila" : "Encaixe";
+
+    private string? Contexto => _feito ? null : _passo switch
+    {
+        1 => "quem",
+        2 => _paciente is null ? "com quem" : $"com quem · {_paciente}",
+        _ => "confirmar",
+    };
+
+    private string? Faltando => _feito ? null : _passo switch
+    {
+        1 when _pacienteId is null => "Escolha o paciente ou cadastre.",
+        2 when _profissionalId is null => "Escolha com quem.",
+        3 when !PorOrdem && _quando == MaisTarde && Formato.LerHora(_hora) is null => "Diga a hora do encaixe.",
+        _ => null,
+    };
+
+    private string? RotuloPrincipal => _feito ? null : _passo switch
+    {
+        1 => "Próximo: com quem",
+        2 => "Próximo: confirmar",
+        _ => PorOrdem ? "Pôr na fila" : _quando == Agora ? "Encaixar e registrar a chegada" : "Encaixar",
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Aberto || _carregado) return;
+        _carregado = true;
+        await LerFilasAsync();
+        try { _convenios = await Pacientes.ConveniosAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Guia de encaixe: convênios não lidos"); }
+    }
+
+    // ───────────────────────── Passo 1: quem ─────────────────────────
+
+    private RenderFragment Quem() => __builder =>
+    {
+        <div class="pilha g-16" data-passo-quem>
+            @if (_preCadastro is { } digitado && _pacienteId is null)
+            {
+                <PreCadastroRapido Digitado="@digitado" AoCadastrar="CadastradoAsync" OnVoltar="() => _preCadastro = null" />
+            }
+            else
+            {
+                <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => _pacienteId = v" Nome="@_paciente" NomeChanged="v => _paciente = v"
+                                   AoPreCadastrar="v => _preCadastro = v ?? string.Empty" />
+            }
+        </div>
+    };
+
+    private Task CadastradoAsync((Guid Id, string Nome) novo)
+    {
+        (_pacienteId, _paciente, _novo, _preCadastro, _passo) = (novo.Id, novo.Nome, true, null, 2);
+        return Task.CompletedTask;
+    }
+
+    // ───────────────────────── Passo 2: com quem ─────────────────────────
+
+    private RenderFragment ComQuem() => __builder =>
+    {
+        <div class="pilha g-16" data-passo-com-quem>
+            @if (_lendo)
+            {
+                <p class="so-leitor" role="status">Lendo as filas de hoje…</p>
+                <Esqueleto Tamanho="longo" />
+            }
+            else if (_falhou)
+            {
+                <FalhaAoCarregar Titulo="Falha ao ler as filas de hoje" Texto="Nada foi gravado." OnTentarDeNovo="LerFilasAsync" />
+            }
+            else if (_filas.Count == 0)
+            {
+                <EstadoVazio Titulo="Ninguém atende hoje" Texto="Nenhum profissional tem grade hoje nem atende por ordem de chegada. Marque o paciente em outro dia, pela Agenda." />
+            }
+            else
+            {
+                var menor = _filas[0];
+                <SugestaoDoFluxo Rotulo="Fila menor:" RotuloDaAcao="@(_profissionalId == menor.ProfissionalId ? "Escolhido" : "Usar")" OnAcao="() => _profissionalId = menor.ProfissionalId" AcaoId="fluxo-usar-fila"
+                                 TipoDaAcao="@(_profissionalId == menor.ProfissionalId ? "secundario" : "principal")" data-fila-menor>
+                    @menor.Nome · @Espera(menor)
+                </SugestaoDoFluxo>
+                @if (_filas.Count > 1)
+                {
+                    <PilulasDoFluxo Id="en-com" Rotulo="Ou escolha" Itens="OutrasFilas()" Escolhido="@_profissionalId?.ToString()" OnEscolher="v => _profissionalId = Guid.Parse(v)" />
+                }
+                <div class="grade grade--2">
+                    <CampoSegmentado Rotulo="Tipo" Id="en-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@_tipo.ToString()"
+                                     ValorChanged="v => _tipo = Enum.TryParse<TipoDeAgendamento>(v, out var t) ? t : TipoDeAgendamento.Consulta" />
+                    <CampoEscolha Rotulo="Vai por" Id="en-convenio" Opcoes="OpcoesDeConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenio"
+                                  Erro="@_erro?.Erro("Convenio")" />
+                </div>
+            }
+        </div>
+    };
+
+    private List<Opcao> OutrasFilas() => [.. _filas.Skip(1).Select(f => new Opcao(f.ProfissionalId.ToString(), $"{f.Nome} · {Espera(f)}"))];
+
+    private static string Espera(FilaDoProfissional f) =>
+        f.NaFrente == 0 ? "ninguém esperando" : $"{Formato.Quantos(f.NaFrente, "esperando", "esperando")}, cerca de {f.EsperaEmMinutos} min";
+
+    private void TrocarConvenio(string? v) => _convenio = v ?? "particular";
+
+    private List<OpcaoDeEscolha> OpcoesDeConvenio() =>
+        [new("particular", "Particular", Apoio: "Paga no balcão"), .. _convenios.Select(c => new OpcaoDeEscolha(c.ConvenioId.ToString(), c.Nome, Grupo: "Convênios"))];
+
+    /// <summary>Quem atende hoje (grade no dia ou por ordem de chegada), a fila de cada um e a ordem pela fila menor.</summary>
+    private async Task LerFilasAsync()
+    {
+        _lendo = true;
+        _falhou = false;
+        try
+        {
+            var hoje = Relogio.Hoje;
+            var dia = await Agenda.DiaAsync(hoje);
+            var config = await Fila.ConfiguracaoAsync();
+            var fila = await Agenda.FilaAsync(hoje);
+            var profissionais = await Agenda.ProfissionaisAsync();
+            var porOrdem = config.Profissionais.Where(p => p.PorOrdemDeChegada).Select(p => p.ProfissionalId).ToHashSet();
+            var podeEncaixar = Usuario.Pode(P.Agendar);
+            var podeChegar = Usuario.Pode(P.RegistrarChegada);
+            var esperando = fila.Esperando.GroupBy(e => e.ProfissionalId).ToDictionary(g => g.Key, g => g.Count());
+            var lista = new List<FilaDoProfissional>();
+            foreach (var c in dia.Profissionais)
+            {
+                var ordem = porOrdem.Contains(c.ProfissionalId);
+                if (ordem ? !podeChegar : !podeEncaixar || !c.AtendeNoDia || c.Bloqueio is not null) continue;
+                var duracao = profissionais.FirstOrDefault(p => p.ProfissionalId == c.ProfissionalId)?.DuracaoEmMinutos ?? 30;
+                var naFrente = esperando.GetValueOrDefault(c.ProfissionalId);
+                lista.Add(new FilaDoProfissional(c.ProfissionalId, c.Nome, c.Especialidade, ordem, naFrente, RegrasDosGuiasDaAgenda.EsperaEstimada(naFrente, duracao), duracao));
+            }
+
+            _filas = RegrasDosGuiasDaAgenda.PelaFilaMenor(lista);
+            _profissionalId ??= _filas.FirstOrDefault()?.ProfissionalId;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Guia de encaixe: filas de hoje não lidas");
+            _falhou = true;
+        }
+        finally { _lendo = false; }
+    }
+
+    // ───────────────────────── Passo 3: confirmar ─────────────────────────
+
+    private RenderFragment Confirmar() => __builder =>
+    {
+        <div class="pilha g-16" data-passo-confirmar>
+            @if (PorOrdem)
+            {
+                <p data-por-ordem>@Escolhida!.Nome atende por ordem de chegada: @(_paciente ?? "o paciente") entra na fila agora.</p>
+            }
+            else
+            {
+                <CampoSegmentado Rotulo="Quando" Id="en-quando" Opcoes="Quandos" Valor="@_quando" ValorChanged="v => _quando = v ?? Agora" />
+                @if (_quando == MaisTarde)
+                {
+                    <CampoTexto Rotulo="Hora do encaixe" Id="en-hora" Tipo="time" Valor="@_hora" ValorChanged="v => _hora = v" Erro="@_erro?.Erro("Inicio")" />
+                }
+            }
+            @if (PorOrdem || _quando == Agora)
+            {
+                <MarcasDePrioridade Id="en-prioridade" Valor="_prioridade" ValorChanged="v => _prioridade = v" />
+            }
+        </div>
+    };
+
+    private static readonly IReadOnlyList<Opcao> Quandos = [new(Agora, "Chegou agora"), new(MaisTarde, "Vem mais tarde")];
+
+    private string Como() =>
+        Escolhida is null || _passo < 3 && !_feito ? "—"
+        : PorOrdem ? "Por ordem de chegada"
+        : _quando == Agora ? $"Encaixe às {RotulosDaRecepcao.Hora(HoraDeAgora())}"
+        : Formato.LerHora(_hora) is { } h ? $"Encaixe às {RotulosDaRecepcao.Hora(h)}" : "Encaixe";
+
+    /// <summary>Agora, arredondado para os próximos 5 minutos (o encaixe nasce na grade como qualquer horário).</summary>
+    private TimeOnly HoraDeAgora()
+    {
+        var agora = TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime);
+        var daqui = new TimeOnly(agora.Hour, agora.Minute).AddMinutes(5);
+        var arredondada = daqui.AddMinutes((5 - daqui.Minute % 5) % 5);
+        return arredondada < agora ? new TimeOnly(23, 55) : arredondada;
+    }
+
+    private async Task PrincipalAsync()
+    {
+        _erro = null;
+        if (_passo < 3) { _passo++; return; }
+        if (_gravando || _pacienteId is not { } paciente || Escolhida is not { } f) return;
+        _gravando = true;
+        try
+        {
+            var convenio = Guid.TryParse(_convenio, out var c) ? c : (Guid?)null;
+            if (f.PorOrdemDeChegada)
+            {
+                var r = await Fila.ChegadaSemHorarioAsync(new DadosDaChegadaSemHorario(paciente, f.ProfissionalId, _tipo, convenio, _prioridade));
+                if (!r.Ok) { _erro = r; return; }
+                _feitoId = r.Id;
+                _feito = true;
+                if (r.Id is { } id) await OnEncaixado.InvokeAsync(id);
+                return;
+            }
+
+            var hora = _quando == Agora ? HoraDeAgora() : Formato.LerHora(_hora);
+            if (hora is not { } h) return;
+            var m = await Agenda.MarcarAsync(new DadosDoAgendamento(paciente, f.ProfissionalId, Relogio.Hoje, h, _tipo, convenio, Encaixe: true));
+            if (!m.Ok || m.Id is not { } novo) { _erro = m; return; }
+            Notificacoes.Sucesso($"{_paciente} encaixado com {f.Nome} às {RotulosDaRecepcao.Hora(h)}.");
+            await OnEncaixado.InvokeAsync(novo);
+            if (_quando == Agora && OnRegistrarChegada.HasDelegate)
+            {
+                // A chegada (conferir e receber) é o guia de sempre: abre no lugar deste.
+                Reiniciar();
+                await OnRegistrarChegada.InvokeAsync(novo);
+                return;
+            }
+
+            _feitoId = novo;
+            _feito = true;
+        }
+        finally { _gravando = false; }
+    }
+
+    private void Voltar()
+    {
+        if (_passo > 1) _passo--;
+    }
+
+    // ───────────────────────── Fim ─────────────────────────
+
+    private RenderFragment Fim() => __builder =>
+    {
+        <div class="pilha g-16" data-fluxo-fim>
+            @if (PorOrdem && Escolhida is { } f)
+            {
+                <p class="t-14" data-posicao-na-fila>@(f.NaFrente == 0 ? "É o próximo a ser chamado." : $"{Formato.Quantos(f.NaFrente, "pessoa", "pessoas")} na frente.")</p>
+            }
+        </div>
+    };
+
+    private IReadOnlyList<ItemConferido> Conferidos()
+    {
+        var itens = new List<ItemConferido>();
+        if (_novo) itens.Add(new("Cadastro novo criado", "o resto a recepção completa na chegada"));
+        if (_feito && PorOrdem) itens.Add(new("Chegada registrada", "por ordem de chegada"));
+        if (_feito && !PorOrdem && Formato.LerHora(_hora) is { } h) itens.Add(new("Encaixe marcado", $"hoje às {RotulosDaRecepcao.Hora(h)}"));
+        return itens;
+    }
+
+    private async Task FecharAsync()
+    {
+        Reiniciar();
+        await OnFechar.InvokeAsync();
+    }
+
+    private void Reiniciar()
+    {
+        _passo = 1;
+        _feito = _novo = _gravando = _carregado = false;
+        _pacienteId = _profissionalId = _feitoId = null;
+        _paciente = _preCadastro = _hora = null;
+        _quando = Agora;
+        _tipo = TipoDeAgendamento.Consulta;
+        _convenio = "particular";
+        _prioridade = CondicaoDePrioridade.Nenhuma;
+        _erro = null;
+    }
+}

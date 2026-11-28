@@ -16,7 +16,8 @@ namespace CDML.Web.Ligacoes;
 public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuario, ILogger<PrimeiraConfiguracaoSobreAsTelas> log,
     IIntegracoesDaClinica? integracoes = null, IProfissionaisDaClinica? profissionais = null, IFilaNaTela? fila = null,
     IAgendaNaTela? agenda = null, ITabelaDoParticularNaTela? particular = null, ICadastros? cadastros = null,
-    EscopoDeOperacao? operacao = null, CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse? nfse = null) : IPrimeiraConfiguracao
+    EscopoDeOperacao? operacao = null, CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse? nfse = null,
+    CDML.Aplicacao.Recursos.IAdministracaoDeRecursos? recursos = null) : IPrimeiraConfiguracao
 {
     public async Task<RoteiroAvaliado> AvaliarAsync(CancellationToken ct = default)
     {
@@ -32,6 +33,7 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
         var outros = await LerAsync("usuários", () => OutrosUsuariosAsync(ct), ct);
         var pix = await LerAsync("chave PIX", async () => integracoes is null ? (bool?)null : !string.IsNullOrWhiteSpace((await integracoes.LerAsync(ct)).Pix.Chave), ct);
         var notaFiscal = await LerAsync("NFS-e", async () => nfse is null ? (bool?)null : (await nfse.ConfiguracaoAsync(ct)).Configurada, ct);
+        var oQueUsa = usuario.Pode(PermissoesDoAcesso.ConfigurarRecursos) ? await LerAsync("o que a clínica usa", () => OQueUsaRespondidoAsync(ct), ct) : null;
 
         return RoteiroDaPrimeiraConfiguracao.Avaliar(new FatosDaClinica(
             clinica,
@@ -47,7 +49,8 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
             planoVazio,
             pix,
             notaFiscal,
-            tabela is null ? null : ContaPorPadrao(tabela.Contas)));
+            tabela is null ? null : ContaPorPadrao(tabela.Contas),
+            oQueUsa));
     }
 
     /// <summary>Os campos que vão para os documentos impressos e os recibos, na ordem da tela de dados da clínica.</summary>
@@ -78,6 +81,19 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
                 (c.ContaDoPixId, "a conta do PIX"), (c.ContaDosCartoesId, "a conta dos cartões"), (c.CategoriaDaReceitaId, "a categoria da receita"),
             }
             .Where(x => x.Valor is null).Select(x => x.Nome).ToList();
+    }
+
+    /// <summary>"O que a clínica usa?" respondido: a regra do ambiente existe numa das chaves principais (uma leitura por chave, em sequência).</summary>
+    private async Task<bool?> OQueUsaRespondidoAsync(CancellationToken ct)
+    {
+        if (recursos is null) return null;
+        var comRegra = new List<string>();
+        foreach (var uso in CDML.Aplicacao.Recursos.OQueAClinicaUsa.Usos)
+        {
+            if (await recursos.DetalheAsync(uso.Principal, ct) is { } d && d.Ambientes.Any(a => a.Atual && a.Ligado is not null)) comRegra.Add(uso.Principal);
+        }
+
+        return CDML.Aplicacao.Recursos.OQueAClinicaUsa.Respondida(comRegra);
     }
 
     /// <summary>Quantas pessoas ativas entram além do Master: só o número, lido também por quem não administra acessos (o Gerente).</summary>

@@ -1,0 +1,89 @@
+@using CDML.Aplicacao.Recursos
+@inject IAdministracaoDeRecursos Servico
+@inject Notificacoes Notificacoes
+@inject ILogger<OQueAClinicaUsaPopout> Log
+@* "O que a clínica usa?" (v88, dono 28/11/2026): o 1º passo do guia da configuração. Sete respostas, cada uma um interruptor com
+   o nome e uma frase; Salvar grava de uma vez, no ambiente desta instalação, os Recursos de cada resposta (OQueAClinicaUsa). O
+   que fica desligado some do menu e do Ctrl K na hora. Já vem com o estado de hoje (o sistema preenche o que sabe). *@
+
+<Flutuante Aberto="Aberto" OnFechar="OnFechar" Id="o-que-usa" Tipo="modal modal--acao modal--detalhe" Titulo="O que a clínica usa?"
+           Subtitulo="O que ficar desligado sai do menu. Dá para mudar depois, aqui em Recursos.">
+    <Miniatura><Icone Nome="ajustes" /></Miniatura>
+    <ChildContent>
+        @if (_erro is not null) {<Aviso Tipo="erro" data-recusa>@_erro</Aviso>}
+        @if (_respostas is null)
+        {
+            <p class="so-leitor" role="status">Lendo o que está ligado…</p>
+            <Esqueleto Tamanho="longo" />
+        }
+        else
+        {
+            <ul class="lista-fio lista-fio--linhas o-que-usa" aria-label="O que a clínica usa" data-o-que-usa>
+                @foreach (var u in OQueAClinicaUsa.Usos)
+                {
+                    <li class="o-que-usa__item" data-uso="@u.Id" @key="u.Id">
+                        <span class="pilha g-4"><span class="t-14 forte">@u.Nome</span><span class="t-12 suave">@u.Frase</span></span>
+                        <Interruptor Valor="_respostas[u.Id]" ValorChanged="v => _respostas[u.Id] = v" Rotulo="@($"A clínica usa {u.Nome}")" Desabilitado="_gravando" data-interruptor-uso="@u.Id" />
+                    </li>
+                }
+            </ul>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao Tipo="principal" OnClick="SalvarAsync" Desabilitado="@(_respostas is null)" Gravando="_gravando" RotuloAoGravar="Salvando…" data-acao="salvar-o-que-usa">Salvar</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Gravou: quem hospeda relê a lista (e o menu se refaz pela regra dos recursos).</summary>
+    [Parameter] public EventCallback OnSalvo { get; set; }
+
+    private Dictionary<string, bool>? _respostas;
+    private string? _ambiente;
+    private string? _erro;
+    private bool _gravando, _lido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Aberto) { _lido = false; return; }
+        if (_lido) return;
+        _lido = true;
+        _erro = null;
+        _respostas = null;
+        try
+        {
+            var lista = await Servico.ListarAsync();
+            _ambiente = lista.FirstOrDefault()?.Ambiente;
+            // A resposta de hoje: ligada quando a chave principal do uso está ligada neste ambiente.
+            _respostas = OQueAClinicaUsa.Usos.ToDictionary(u => u.Id, u => lista.FirstOrDefault(r => r.Chave == u.Principal)?.LigadoAqui ?? true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "O que a clínica usa: recursos não lidos");
+            _erro = "Não consegui ler o que está ligado. Feche e abra de novo.";
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (_respostas is null || _ambiente is null || _gravando) return;
+        _gravando = true;
+        _erro = null;
+        try
+        {
+            // Uma mudança de cada vez (um DbContext por circuito); a primeira recusa para e diz.
+            foreach (var m in OQueAClinicaUsa.Mudancas(_respostas, _ambiente))
+            {
+                var r = await Servico.MudarAsync(m);
+                if (!r.Sucesso) { _erro = r.Mensagem ?? "Não consegui gravar. Nada mais mudou depois deste ponto."; return; }
+            }
+
+            var fora = OQueAClinicaUsa.Usos.Where(u => !_respostas[u.Id]).Select(u => u.Nome).ToList();
+            Notificacoes.Sucesso(fora.Count == 0 ? "Pronto: tudo ligado." : $"Pronto: {string.Join(", ", fora)} {(fora.Count == 1 ? "saiu" : "saíram")} do menu.");
+            await OnSalvo.InvokeAsync();
+        }
+        finally { _gravando = false; }
+    }
+}

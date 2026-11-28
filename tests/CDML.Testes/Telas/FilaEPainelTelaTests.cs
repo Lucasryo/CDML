@@ -73,23 +73,19 @@ public class FilaEPainelTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Chegou_sem_horario_oferece_o_pre_cadastro_rapido_e_so_os_profissionais_por_ordem_de_chegada()
+    public void Chegou_sem_horario_e_o_guia_do_encaixe_com_o_pre_cadastro_rapido_no_primeiro_passo()
     {
         var t = Abrir<RecepcaoDoDia>(x => x.FindAll("tr[data-linha]").Count > 0);
-        NaFila(t, () => t.Find("[data-acao=sem-horario]").Click());
-        Esperar(t, () => t.FindAll("#sh-profissional").Count == 1);
-        // Telas grandes: o formulário abre no pop-out grande de ação, com miniatura, não no painel lateral estreito.
-        t.Find("[data-flutuante=sem-horario]").ClassList.Should().Contain("modal--acao").And.Contain("modal--detalhe");
-        t.FindAll("[data-flutuante=sem-horario] .flutua__miniatura").Should().ContainSingle();
-        t.Find("#sh-profissional").TextContent.Should().Contain("Dr. Caio Bittencourt", "o único que atende por ordem de chegada já vem escolhido");
-        NaFila(t, () => t.Find("#sh-profissional").Click());
-        t.FindAll("[data-escolha-popout=sh-profissional] [data-opcao]").Select(o => o.QuerySelector(".campo-escolha__rotulo")!.TextContent).Should().Equal(["Dr. Caio Bittencourt"], "só quem atende por ordem de chegada");
-        NaFila(t, () => t.Find("[data-escolha-popout=sh-profissional] [data-opcao]").Click());
+        NaFila(t, () => t.Find("[data-acao=encaixe]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=encaixe] #ep-busca").Count == 1);
+        // v88: o guia (pop-out grande de ação, com miniatura), não o formulário de antes.
+        t.Find("[data-flutuante=encaixe]").ClassList.Should().Contain("modal--acao").And.Contain("modal--detalhe");
+        t.FindAll("[data-flutuante=encaixe] .flutua__miniatura").Should().ContainSingle();
+        NaFila(t, () => t.Find("#ep-busca").Input("Paciente Inventada Sem Horario"));
         NaFila(t, () => t.Find("[data-acao=pre-cadastro]").Click());
-        Esperar(t, () => t.FindAll("#pc-nome").Count == 1);
+        Esperar(t, () => t.FindAll("[data-pre-cadastro]").Count == 1);
         NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
         Esperar(t, () => t.FindAll("[data-erro-campo]").Count > 0);
-        t.Markup.Should().Contain("Informe o nome completo", "erro junto do campo, em português de clínica");
     }
 
     [Fact]

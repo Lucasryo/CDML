@@ -23,6 +23,7 @@
                 title="@(_podeGerenciar ? null : ServicoDeUsuarios.FraseSemPermissao)">Convidar pessoa</button>
     </div>
 </div>
+<PortaComVisoes Grupo="PortasDaClinica.Equipe" Ativa="acessos" />
 
 @if (_aviso is not null)
 {
@@ -213,7 +214,7 @@ else
                             }
                         </select>
                     </span>
-                    <p class="dica" id="pe-prof-dica">Quem é ligado vê a própria agenda, atende e assina como o profissional. Profissional novo: cadastre em Configuração › Profissionais ou ao convidar.</p>
+                    <p class="dica" id="pe-prof-dica">Quem é ligado vê a própria agenda, atende e assina como o profissional. Profissional novo: cadastre em Configuração › Equipe ou ao convidar.</p>
                 </div>
                 <TabelaDePermissoes Catalogo="Catalogo" Marcadas="_marcadasDaPessoa" Base="BaseDaPessoa" SoLeitura="@(!_podeGerenciar || PerfilDaPessoaTemTodas)" PerfilMaster="PerfilDaPessoaTemTodas"
                                     Legenda="@($"Permissões de {_pessoa.Nome}")" />
@@ -302,7 +303,7 @@ else
                             }
                         </select>
                     </span>
-                    <p class="dica" id="cv-prof-dica">Ligado ao profissional, a pessoa vê a própria agenda, atende e assina como ele. A grade (dias e horários) se acerta depois na Agenda.</p>
+                    <p class="dica" id="cv-prof-dica">Ligado ao profissional, a pessoa vê a própria agenda, atende e assina como ele. A agenda, os valores e o que falta se acertam depois na Equipe.</p>
                 </div>
                 @if (_convite.Profissional == "novo")
                 {
@@ -418,7 +419,13 @@ else
         _podeGerenciar = UsuarioAtual.Pode(PermissoesDoAcesso.Gerenciar);
         _podeVerHistorico = UsuarioAtual.Pode(PermissoesDoAcesso.VerHistorico);
         await CarregarAsync();
+        // ADENDO v88 (Equipe): a linha da pessoa na Equipe abre os acessos dela aqui (?pessoa=); "Convidar pessoa" abre o convite.
+        if (PessoaPedida is { } id && _usuarios?.FirstOrDefault(u => u.Id == id) is { } pessoa) await AbrirPessoaAsync(pessoa);
+        else if (AcaoPedida == "convidar" && _podeGerenciar) AbrirConvite();
     }
+
+    [SupplyParameterFromQuery(Name = "pessoa")] public Guid? PessoaPedida { get; set; }
+    [SupplyParameterFromQuery(Name = "acao")] public string? AcaoPedida { get; set; }
 
     private async Task CarregarAsync()
     {
@@ -617,12 +624,12 @@ else
                 convite.Uf ?? string.Empty, convite.Cbo?.Trim() ?? string.Empty, string.IsNullOrEmpty(convite.Especialidade) ? null : convite.Especialidade), usuario.Id);
             if (!r.Ok)
             {
-                _avisoDoProfissional = $"O profissional não foi cadastrado ({r.Erros.Values.FirstOrDefault() ?? r.Mensagem}): cadastre em Configuração › Profissionais e ligue abrindo a pessoa.";
+                _avisoDoProfissional = $"O profissional não foi cadastrado ({r.Erros.Values.FirstOrDefault() ?? r.Mensagem}): cadastre em Configuração › Equipe e ligue abrindo a pessoa.";
                 return;
             }
 
             _profissionais = await agenda.ProfissionaisAsync();
-            _avisoDoProfissional = "Já está ligado ao profissional: acerte os dias e horários na Agenda › Grade do profissional.";
+            _avisoDoProfissional = "Já está ligado ao profissional: complete a agenda e os valores em Configuração › Equipe.";
             return;
         }
 
@@ -633,7 +640,7 @@ else
             return;
         }
 
-        _avisoDoProfissional = "Já está ligado ao profissional: acerte os dias e horários na Agenda › Grade do profissional.";
+        _avisoDoProfissional = "Já está ligado ao profissional: complete a agenda e os valores em Configuração › Equipe.";
     }
 
     private void AbrirPerfis()

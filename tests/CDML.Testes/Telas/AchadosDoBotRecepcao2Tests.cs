@@ -75,19 +75,26 @@ public class AchadosDoBotRecepcao2Tests : ContextoDasTelas
     }
 
     [Fact]
-    public void R18_sem_profissional_por_ordem_de_chegada_o_registrar_fica_desligado_com_o_porque()
+    public async Task R18_sem_profissional_por_ordem_de_chegada_o_guia_so_oferece_o_encaixe_de_quem_tem_grade()
     {
         Services.AddSingleton(DispatchProxy.Create<IFilaNaTela, FilaSemOrdemDeChegada>());
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
         var t = RenderComponent<RecepcaoDoDia>();
-        Esperar(t, () => t.FindAll("[data-acao=sem-horario]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-acao=encaixe]").Count == 1);
 
-        NaFila(t, () => t.Find("[data-acao=sem-horario]").Click());
-        Esperar(t, () => t.FindAll("[data-acao=registrar-sem-horario]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=encaixe]").Click());
+        Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
+        NaFila(t, () => t.Find("#ep-busca").Input("Helena"));
+        Esperar(t, () => t.FindAll($"[data-achado='{helena.PacienteId}']").Count == 1);
+        NaFila(t, () => t.Find($"[data-achado='{helena.PacienteId}']").Click());
+        Esperar(t, () => !t.Find("[data-fluxo=encaixe] [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        NaFila(t, () => t.Find("[data-fluxo=encaixe] [data-acao=fluxo-principal]").Click());
 
-        t.FindAll("[data-sem-ordem-de-chegada]").Should().ContainSingle();
-        var botao = t.Find("[data-acao=registrar-sem-horario]");
-        botao.HasAttribute("disabled").Should().BeTrue();
-        botao.GetAttribute("title").Should().Be("Nenhum profissional atende por ordem de chegada.");
+        // Sem fila por ordem de chegada, o guia não trava: a sugestão é um encaixe com quem tem grade hoje.
+        Esperar(t, () => t.FindAll("[data-fila-menor]").Count == 1);
+        NaFila(t, () => t.Find("[data-fluxo=encaixe] [data-acao=fluxo-principal]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=encaixe][data-passo='3'] #en-quando").Count == 1);
+        t.FindAll("[data-por-ordem]").Should().BeEmpty();
     }
 
     [Fact]
