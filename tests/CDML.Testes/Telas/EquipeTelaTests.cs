@@ -21,22 +21,41 @@ public class EquipeTelaTests : ContextoDasTelas
         return t;
     }
 
+    private static readonly string[] SoQuemEOQueFaz = ["quem", "oquefaz", "resumo"];
+
     private static void Proximo(IRenderedComponent<TelaDaEquipe> t) => NaFila(t, () => t.Find("[data-acao=fluxo-principal]").Click());
 
-    private static void EsperarPasso(IRenderedComponent<TelaDaEquipe> t, int passo) =>
-        Esperar(t, () => t.FindAll($"[data-fluxo=novo-profissional][data-passo='{passo}']").Count == 1);
+    private static void EsperarPasso(IRenderedComponent<TelaDaEquipe> t, string passo) =>
+        Esperar(t, () => t.FindAll($"[data-fluxo=nova-pessoa] [data-passo-do-fluxo={passo}].fluxo__etapa--agora").Count == 1);
 
     private static void AbrirGuia(IRenderedComponent<TelaDaEquipe> t)
     {
-        NaFila(t, () => t.Find("[data-acao=novo-profissional]").Click());
+        NaFila(t, () => t.Find("[data-acao=nova-pessoa]").Click());
         Esperar(t, () => t.FindAll("#pr-nome").Count == 1);
     }
 
-    private static void PreencherQuem(IRenderedComponent<TelaDaEquipe> t, string nome, string numero, string cbo)
+    /// <summary>Quem é (nome e e-mail) → o que faz (o cartão) → próximo.</summary>
+    private static void QuemEOQueFaz(IRenderedComponent<TelaDaEquipe> t, string nome, string? email, string cartao)
     {
         t.Find("#pr-nome").Input(nome);
+        if (email is not null) t.Find("#pr-email").Input(email);
+        Proximo(t);
+        EsperarPasso(t, "oquefaz");
+        NaFila(t, () => t.Find($"[data-papel='{cartao}']").Click());
+        Proximo(t);
+    }
+
+    private static void Conselho(IRenderedComponent<TelaDaEquipe> t, string numero, string cbo)
+    {
+        EsperarPasso(t, "conselho");
         t.Find("#pr-numero").Input(numero);
         t.Find("#pr-cbo").Input(cbo);
+    }
+
+    private static void PularAteOResumo(IRenderedComponent<TelaDaEquipe> t)
+    {
+        while (t.FindAll("[data-fluxo=nova-pessoa] [data-passo-do-fluxo=resumo].fluxo__etapa--agora").Count == 0)
+            NaFila(t, () => t.Find("[data-acao=fluxo-pular]").Click());
     }
 
     [Fact]
@@ -48,11 +67,8 @@ public class EquipeTelaTests : ContextoDasTelas
         helena.TextContent.Should().Contain("Dra. Helena Prado").And.Contain("Clínica geral").And.Contain("CRM 000101/SP").And.Contain("Consultório");
         helena.QuerySelector("[data-selos]")!.TextContent.Should().Contain("Completo", "a prévia dá à Dra. Helena agenda, acesso, preço e repasse");
         t.FindAll("tr").Count(tr => tr.TextContent.Contains("Helena Prado", StringComparison.Ordinal)).Should().Be(1, "o usuário ligado à médica não vira outra linha");
-
-        var bruna = t.Find("[data-profissional='000303']").ParentElement!;
-        bruna.QuerySelector("[data-selos-faltam]")!.GetAttribute("data-selos-faltam").Should().Be("Sem agenda|Sem acesso|Sem preço|Sem repasse");
-        bruna.QuerySelector("[data-selo-falta]")!.TextContent.Should().StartWith("Sem agenda", "à vista, o primeiro que falta");
-        bruna.QuerySelector("[data-selo-mais]")!.TextContent.Should().StartWith("+3").And.Contain("Sem acesso, Sem preço, Sem repasse");
+        t.FindAll("[data-acao=nova-pessoa]").Should().ContainSingle("v89: um botão só");
+        t.FindAll("[data-acao=novo-profissional], [data-acao=convidar-pessoa]").Should().BeEmpty();
         NaLista(t, "tr", tr => tr.TextContent.Contains("Joana Recepção", StringComparison.Ordinal)).TextContent.Should().Contain("Não atende").And.Contain("Recepção");
 
         t.Find("[data-filtro-inativos]").Change(true);
@@ -61,39 +77,33 @@ public class EquipeTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void O_guia_novo_profissional_grava_tudo_no_cadastrar_e_diz_o_que_ainda_falta()
+    public void Nova_pessoa_profissional_de_saude_grava_tudo_no_cadastrar_e_diz_o_que_ainda_falta()
     {
         var t = Abrir();
         AbrirGuia(t);
-        t.Find("[data-flutuante=novo-profissional]").ClassList.Should().Contain("modal--fluxo");
-        t.FindAll("[data-passo-do-fluxo]").Select(p => p.GetAttribute("data-passo-do-fluxo")).Should().Equal("quem", "agenda", "acesso", "valores", "resumo");
-        t.Find("#pr-uf").TextContent.Should().Contain("SP", "a UF mais usada no cadastro já vem escolhida");
+        t.Find("[data-flutuante=nova-pessoa]").ClassList.Should().Contain("modal--fluxo");
+        t.FindAll("[data-passo-do-fluxo]").Select(p => p.GetAttribute("data-passo-do-fluxo")).Should().Equal(SoQuemEOQueFaz, "antes de escolher, não há os passos do profissional");
 
-        PreencherQuem(t, "Dra. Lívia Campos", "000505", string.Empty);
+        QuemEOQueFaz(t, "Dra. Lívia Campos", "livia.campos@exemplo.com.br", "Profissional de saúde");
+        t.FindAll("[data-passo-do-fluxo]").Select(p => p.GetAttribute("data-passo-do-fluxo")).Should().Equal("quem", "oquefaz", "conselho", "agenda", "valores", "resumo");
+        Conselho(t, "000505", string.Empty);
+        t.Find("#pr-uf").TextContent.Should().Contain("SP", "a UF mais usada no cadastro já vem escolhida");
         EscolherNoChip(t, "pr-especialidade", "Clínica geral");
         t.Find("#pr-cbo").GetAttribute("value").Should().Be("225125", "o CBO vem sugerido pelos colegas da mesma especialidade");
         Proximo(t);
 
-        EsperarPasso(t, 2);
-        t.Find("[data-previa-da-semana]").GetAttribute("data-previa-da-semana").Should().Be("0");
+        EsperarPasso(t, "agenda");
         NaFila(t, () => t.Find("[data-fluxo-pilulas=pg-atalhos] [data-valor=manha-e-tarde]").Click());
         Esperar(t, () => t.Find("[data-previa-da-semana]").GetAttribute("data-previa-da-semana") == "80");
-        t.Find("[data-previa-da-semana]").TextContent.Should().Contain("80 horários por semana").And.Contain("08:00–18:00, pausa 12:00–14:00");
         t.Find("[data-previa-total]").TextContent.Should().Contain("80 horários por semana", "o total fica à vista no topo dos dias, sem rolar");
         Proximo(t);
 
-        EsperarPasso(t, 3);
-        t.Find("#pr-acesso-CriarAgora").GetAttribute("aria-checked").Should().Be("true", "para o Master, criar o acesso agora já vem escolhido");
-        Esperar(t, () => t.FindAll("#pr-email").Count == 1);
-        t.Find("#pr-perfil").TextContent.Should().Contain("Consultório", "o perfil Consultório já vem marcado");
-        t.Find("#pr-email").Input("livia.campos@exemplo.com.br");
-        Proximo(t);
-
-        EsperarPasso(t, 4);
+        EsperarPasso(t, "valores");
         t.Find("[data-fluxo-corpo]").TextContent.Should().Contain("Repasses", "sem o passo do Financeiro registrado, os valores ficam em Repasses");
         NaFila(t, () => t.Find("[data-acao=fluxo-pular]").Click());
 
-        EsperarPasso(t, 5);
+        EsperarPasso(t, "resumo");
+        t.Find("[data-resumo-papel]").TextContent.Should().Contain("Profissional de saúde");
         t.Find("[data-resumo-agenda]").TextContent.Should().Contain("80 horários por semana");
         t.Find("[data-resumo-acesso]").TextContent.Should().Contain("livia.campos@exemplo.com.br");
         t.Find("[data-acao=fluxo-principal]").TextContent.Should().Contain("Cadastrar");
@@ -110,48 +120,88 @@ public class EquipeTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Acesso_recusado_no_cadastrar_volta_ao_passo_acesso_e_nada_fica_gravado()
+    public void Nova_pessoa_da_recepcao_so_ganha_o_acesso_e_o_painel_de_chamada_fica_no_mais()
     {
         var t = Abrir();
         AbrirGuia(t);
-        PreencherQuem(t, "Dr. Exemplo Repetido", "000707", "225125");
+        t.Find("#pr-nome").Input("Rita Recepção Fictícia");
+        t.Find("#pr-email").Input("rita@exemplo.com.br");
         Proximo(t);
-        EsperarPasso(t, 2);
-        NaFila(t, () => t.Find("[data-fluxo-pilulas=pg-atalhos] [data-valor=clinica]").Click());
+        EsperarPasso(t, "oquefaz");
+        var cartoes = t.FindAll("[data-papel]").Select(c => c.GetAttribute("data-papel")).ToList();
+        cartoes.Should().Contain(["Recepção", "Profissional de saúde", "Enfermagem", "Financeiro", "Gerente", "Master", "Profissional sem acesso ao sistema"]);
+        cartoes.Should().NotContain("Painel de chamada", "é conta de TV, não pessoa: fica no Mais");
+        NaFila(t, () => t.Find("[data-acao=mais-perfis]").Click());
+        Esperar(t, () => t.FindAll("[data-papel='Painel de chamada']").Count == 1);
+        t.Find("[data-papel='Recepção']").TextContent.Should().Contain("Pacientes, agenda", "cada cartão diz o que a pessoa vê");
+
+        NaFila(t, () => t.Find("[data-papel='Recepção']").Click());
         Proximo(t);
-        EsperarPasso(t, 3);
-        NaFila(t, () => t.Find("#pr-acesso-CriarAgora").Click());
-        Esperar(t, () => t.FindAll("#pr-email").Count == 1);
+        EsperarPasso(t, "resumo");
+        t.FindAll("[data-passo-do-fluxo]").Select(p => p.GetAttribute("data-passo-do-fluxo")).Should().Equal(SoQuemEOQueFaz, "quem não atende não passa pelos passos do profissional");
+        Proximo(t);
+        Esperar(t, () => t.FindAll("[data-pessoa-cadastrada]").Count == 1);
+        t.Find("[data-senha-provisoria]").TextContent.Should().Contain("rita@exemplo.com.br");
+        NaFila(t, () => t.Find("[data-acao=fluxo-fechar]").Click());
+        Esperar(t, () => t.FindAll("tr").Any(tr => tr.TextContent.Contains("Rita Recepção Fictícia", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Profissional_sem_acesso_ao_sistema_dispensa_o_email_e_nao_ganha_login()
+    {
+        var t = Abrir();
+        AbrirGuia(t);
+        QuemEOQueFaz(t, "Dr. Sem Login Exemplo", null, "Profissional sem acesso ao sistema");
+        Conselho(t, "000808", "225125");
+        Proximo(t);
+        PularAteOResumo(t);
+        t.Find("[data-resumo-acesso]").TextContent.Should().Contain("Não entra no sistema");
+        Proximo(t);
+        Esperar(t, () => t.FindAll("[data-profissional-cadastrado]").Count == 1);
+        t.FindAll("[data-senha-provisoria]").Should().BeEmpty("sem acesso, sem senha");
+        NaFila(t, () => t.Find("[data-acao=fluxo-fechar]").Click());
+        Esperar(t, () => t.FindAll("[data-profissional='000808']").Count == 1);
+        t.Find("[data-profissional='000808']").ParentElement!.TextContent.Should().Contain("Sem acesso");
+    }
+
+    [Fact]
+    public void Prova_negativa_sem_escolher_o_que_faz_nao_segue_e_com_email_repetido_volta_ao_o_que_faz_sem_gravar()
+    {
+        var t = Abrir();
+        AbrirGuia(t);
+        t.Find("#pr-nome").Input("Dr. Exemplo Repetido");
         t.Find("#pr-email").Input("joana@exemplo.com.br");
         Proximo(t);
-        EsperarPasso(t, 4);
+        EsperarPasso(t, "oquefaz");
         Proximo(t);
-        EsperarPasso(t, 5);
+        EsperarPasso(t, "oquefaz");
+        t.Find("[data-o-que-faz]").TextContent.Should().Contain("Escolha o que a pessoa faz");
+
+        NaFila(t, () => t.Find("[data-papel='Profissional de saúde']").Click());
+        Proximo(t);
+        Conselho(t, "000707", "225125");
+        Proximo(t);
+        PularAteOResumo(t);
         Proximo(t);
 
-        EsperarPasso(t, 3);
-        Esperar(t, () => t.FindAll("#pr-email-erro").Count == 1);
-        t.Find("#pr-email-erro").TextContent.Should().Contain("Já existe um usuário com esse e-mail");
+        EsperarPasso(t, "oquefaz");
+        Esperar(t, () => t.FindAll("#pr-email-acesso-erro").Count == 1);
+        t.Find("#pr-email-acesso-erro").TextContent.Should().Contain("Já existe um usuário com esse e-mail");
         t.FindAll("[data-profissional='000707']").Should().BeEmpty("nada pela metade: o profissional não entra sem o acesso");
     }
 
     [Fact]
-    public void Recusa_do_cadastro_volta_ao_passo_quem_e_e_aparece_junto_do_campo()
+    public void Recusa_do_cadastro_volta_ao_passo_do_conselho_e_aparece_junto_do_campo()
     {
         var t = Abrir();
         AbrirGuia(t);
-        PreencherQuem(t, "Dra. Lívia Campos", "000101", "2251");
+        QuemEOQueFaz(t, "Dra. Lívia Campos", null, "Profissional sem acesso ao sistema");
+        Conselho(t, "000101", "2251");
         Proximo(t);
-        EsperarPasso(t, 2);
-        NaFila(t, () => t.Find("[data-acao=fluxo-pular]").Click());
-        EsperarPasso(t, 3);
-        NaFila(t, () => t.Find("[data-acao=fluxo-pular]").Click());
-        EsperarPasso(t, 4);
-        NaFila(t, () => t.Find("[data-acao=fluxo-pular]").Click());
-        EsperarPasso(t, 5);
+        PularAteOResumo(t);
         Proximo(t);
 
-        EsperarPasso(t, 1);
+        EsperarPasso(t, "conselho");
         Esperar(t, () => t.FindAll("#pr-cbo-erro").Count == 1);
         t.Find("#pr-cbo-erro").TextContent.Should().Be("O CBO tem 6 números.");
     }
@@ -191,6 +241,8 @@ public class EquipeTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         AbrirGuia(t);
+        QuemEOQueFaz(t, "Dra. Exemplo Especialidade", null, "Profissional sem acesso ao sistema");
+        EsperarPasso(t, "conselho");
         t.Find("#pr-especialidade").TagName.Should().Be("BUTTON", "é escolha no pop-out, não texto livre nem select nativo");
         t.Find("#pr-conselho").TagName.Should().Be("BUTTON", "a sigla vai na guia como código: não se digita");
         NaFila(t, () => t.Find("#pr-especialidade").Click());
@@ -222,9 +274,8 @@ public class EquipeTelaTests : ContextoDasTelas
     {
         Services.AddScoped<IUsuarioAtual>(_ => new SoVe());
         var t = Abrir();
-        t.FindAll("[data-acao=novo-profissional]").Should().BeEmpty();
+        t.FindAll("[data-acao=nova-pessoa]").Should().BeEmpty();
         t.FindAll("[data-acao=editar]").Should().BeEmpty();
-        t.FindAll("[data-acao=convidar-pessoa]").Should().BeEmpty();
         t.FindAll("button[data-selo-falta]").Should().BeEmpty("o selo só abre para quem pode configurar");
         t.FindAll("[data-profissional]").Should().HaveCount(3);
         t.Markup.Should().NotContain("Joana Recepção", "quem só tem acesso aparece só para o Master");

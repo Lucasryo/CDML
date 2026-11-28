@@ -103,8 +103,7 @@ public sealed class ServicoDoProfissionalCompleto(
     {
         if (acessos is null || !Usuario.Pode(PermissoesDoAcesso.Gerenciar)) return null;
         var perfis = (await acessos.PerfisAsync(ct).ConfigureAwait(false))
-            .Where(p => !p.TodasAsPermissoes)
-            .Select(p => new PerfilParaOAcesso(p.Id, p.Nome, p.Partida == PerfilDePartida.Profissional)).ToList();
+            .Select(p => new PerfilParaOAcesso(p.Id, p.Nome, p.Partida == PerfilDePartida.Profissional, p.Partida, p.TodasAsPermissoes, p.OQueVe)).ToList();
         var usuarios = await Dados.ListarAsync(Dados.Ler<Usuario>().Where(u => u.Ativo).Select(u => new { u.Id, u.Nome }), ct).ConfigureAwait(false);
         var ligados = (await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId != null).Select(a => a.UsuarioId!.Value), ct).ConfigureAwait(false)).ToHashSet();
         var gestao = (await Dados.ListarAsync(GestaoNaoAssina.UsuariosDaGestao(Dados), ct).ConfigureAwait(false)).ToHashSet();
@@ -112,6 +111,20 @@ public sealed class ServicoDoProfissionalCompleto(
             .OrderBy(u => u.Nome, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), true))
             .Select(u => new UsuarioParaLigar(u.Id, u.Nome, null)).ToList();
         return new OpcoesDoAcesso(perfis, livres);
+    }
+
+    public async Task<Resultado<AcessoCriado>> CriarAcessoAsync(string nome, string? email, Guid? perfilId, CancellationToken ct = default)
+    {
+        if (acessos is null || !acessos.PodeGerenciar) return Resultado.Falha<AcessoCriado>(FraseSemAcesso, "email", MotivoDaFalha.SemPermissao);
+        if (perfilId is not { } perfil) return Resultado.Falha<AcessoCriado>("Escolha o que a pessoa faz.", "perfil");
+        var r = await acessos.CriarAsync(nome, email ?? string.Empty, perfil, ct).ConfigureAwait(false);
+        if (!r.Ok)
+        {
+            var frase = r.Frase ?? "O acesso não foi criado.";
+            return Resultado.Falha<AcessoCriado>(frase, frase.Contains("nome", StringComparison.OrdinalIgnoreCase) ? "nome" : "email");
+        }
+
+        return Resultado.Ok(new AcessoCriado(nome.Trim(), CDML.Dominio.Acesso.Usuario.NormalizarEmail(email ?? string.Empty), r.SegredoParaMostrarUmaVez));
     }
 
     public async Task<Resultado<ProfissionalCompletoGravado>> SalvarAsync(DadosDoProfissionalCompleto dados, CancellationToken ct = default)

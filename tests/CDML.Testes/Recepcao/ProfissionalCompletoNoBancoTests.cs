@@ -184,4 +184,25 @@ public class ProfissionalCompletoNoBancoTests
         ligado.Valor!.Falta.Should().NotHaveFlag(FaltaNoProfissional.Acesso);
         (await a.Banco().Set<AgendaDoProfissional>().AsNoTracking().SingleAsync(x => x.Id == id)).UsuarioId.Should().Be(usuario.Id);
     }
+
+    [FatoComBanco]
+    public async Task Nova_pessoa_que_nao_atende_ganha_so_o_acesso_e_sem_perfil_nada_e_gravado()
+    {
+        var (a, perfil) = await AmbienteAsync();
+        await using var _a = a;
+        var servico = a.Servico<IServicoDoProfissionalCompleto>();
+        var semPerfil = await servico.CriarAcessoAsync("Rita Recepção Fictícia", "rita@exemplo.com.br", null);
+        semPerfil.Sucesso.Should().BeFalse();
+        semPerfil.Campo.Should().Be("perfil");
+        (await ContarAsync<Usuario>(a, u => u.Email == "rita@exemplo.com.br")).Should().Be(0, "prova negativa: sem o que faz, nada é gravado");
+
+        var r = await a.Servico<IServicoDoProfissionalCompleto>().CriarAcessoAsync("Rita Recepção Fictícia", "Rita@Exemplo.com.br", perfil);
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        r.Valor!.Email.Should().Be("rita@exemplo.com.br");
+        r.Valor.SenhaProvisoria.Should().NotBeNullOrWhiteSpace();
+        (await ContarAsync<Usuario>(a, u => u.Email == "rita@exemplo.com.br")).Should().Be(1);
+        (await ContarAsync<ProfissionalDaClinica>(a, _ => true)).Should().Be(0, "quem não atende não vira profissional");
+        var opcoes = await a.Servico<IServicoDoProfissionalCompleto>().OpcoesDoAcessoAsync();
+        opcoes!.Perfis.Should().Contain(p => p.PerfilId == perfil && p.Partida == PerfilDePartida.Profissional);
+    }
 }

@@ -257,13 +257,18 @@
             {
                 <div class="grade grade--2">
                     <CampoData Rotulo="Outro dia" Id="fa-dia" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true" Minimo="Relogio.Hoje"
-                               SituacaoDoDia="CalendarioDaVez().Situacao" OnMesVisivel="m => CalendarioDaVez().MesVisivelAsync(m)"
+                               SituacaoDoDia="@(_encaixe ? CalendarioDaVez().SituacaoParaEncaixe : CalendarioDaVez().Situacao)" OnMesVisivel="m => CalendarioDaVez().MesVisivelAsync(m)"
                                Dica="@(ProfissionalDaVez() is null ? "Escolha um horário sugerido antes: ele diz o profissional." : null)" />
                     @if (_tipos.Count > 0)
                     {
                         <CampoEscolha Rotulo="Tipo de atendimento" Id="fa-tipo" Opcoes="EscolhaDoTipo()" Valor="@_tipoId?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o tipo" />
                     }
                 </div>
+                @* O preparo do tipo (jejum, roupa, o que trazer), para a recepção ler ao paciente (como no Agendar de antes). *@
+                @if (TipoEscolhido?.InstrucoesDePreparo is { } preparo)
+                {
+                    <Aviso Tipo="info" data-preparo><strong>Leia ao paciente:</strong> @preparo</Aviso>
+                }
                 @if (_outroDia is { } dia)
                 {
                     @if (_livresDoDia.Count == 0)
@@ -424,6 +429,15 @@
         _livresDoDia = [];
         _livresSemGrade = false;
         if (dia is not { } d || ProfissionalDaVez() is not { } prof) return;
+        // v89: a data digitada num mês ainda não aberto no calendário também é conferida (feriado, bloqueio, dia sem atendimento).
+        if (await CalendarioDaVez().ConferirAsync(d) is { } situacao && CDML.Web.Design.SituacoesDoDia.Fechado(_encaixe ? CalendarioDaVez().SituacaoParaEncaixe(d) : situacao))
+        {
+            _outroDia = null;
+            _erro = ResultadoDaAcao.Recusado(CDML.Web.Design.SituacoesDoDia.Erro(situacao));
+            return;
+        }
+
+        _erro = null;
         try { (_livresDoDia, _livresSemGrade) = await Marcacao.LivresDoDiaAsync(prof, d, _tipoId); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: livres do dia não lidos"); }
     }

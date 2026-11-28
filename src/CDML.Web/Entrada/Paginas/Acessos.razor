@@ -2,6 +2,7 @@
 @attribute [ExigePermissao(PermissoesDoAcesso.Gerenciar)]
 @rendermode InteractiveServer
 @inject EscopoDeOperacao Operacao
+@inject NavigationManager Navegacao
 @inject CatalogoDePermissoes Catalogo
 @inject CDML.Aplicacao.Portas.IUsuarioAtual UsuarioAtual
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -19,8 +20,8 @@
         <AjudaDaTela Tela="Usuários e acessos" Serve="Quem entra no sistema e o que cada pessoa pode fazer. Toda alteração fica no histórico." />
     </div>
     <div class="linha g-8">
-        <button type="button" class="botao botao--principal" @onclick="AbrirConvite" disabled="@(!_podeGerenciar || _ocupado)"
-                title="@(_podeGerenciar ? null : ServicoDeUsuarios.FraseSemPermissao)">Convidar pessoa</button>
+        @* v89 (dono, 28/11/2026): UM jeito de cadastrar gente, a "Nova pessoa" da Equipe (quem é → o que faz → profissional → resumo). *@
+        <a class="botao botao--principal" href="configuracao/equipe?acao=nova-pessoa" data-acao="nova-pessoa">Nova pessoa</a>
     </div>
 </div>
 <PortaComVisoes Grupo="PortasDaClinica.Equipe" Ativa="acessos" />
@@ -421,7 +422,7 @@ else
         await CarregarAsync();
         // ADENDO v88 (Equipe): a linha da pessoa na Equipe abre os acessos dela aqui (?pessoa=); "Convidar pessoa" abre o convite.
         if (PessoaPedida is { } id && _usuarios?.FirstOrDefault(u => u.Id == id) is { } pessoa) await AbrirPessoaAsync(pessoa);
-        else if (AcaoPedida == "convidar" && _podeGerenciar) AbrirConvite();
+        else if (AcaoPedida == "convidar" && _podeGerenciar) Navegacao.NavigateTo("configuracao/equipe?acao=nova-pessoa");
     }
 
     [SupplyParameterFromQuery(Name = "pessoa")] public Guid? PessoaPedida { get; set; }

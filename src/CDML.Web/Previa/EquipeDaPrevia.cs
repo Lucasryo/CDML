@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Acesso;
 using CDML.Aplicacao.Cadastros.Profissionais;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Portas;
@@ -34,16 +35,27 @@ public sealed class EquipeDaPrevia
     internal static readonly Guid PerfilFinanceiro = Guid.Parse("7b000000-0000-0000-0000-000000000002");
     internal static readonly Guid PerfilConsultorio = Guid.Parse("7b000000-0000-0000-0000-000000000003");
 
+    internal static readonly Guid PerfilGerente = Guid.Parse("7b000000-0000-0000-0000-000000000004");
+    internal static readonly Guid PerfilEnfermagem = Guid.Parse("7b000000-0000-0000-0000-000000000005");
+    internal static readonly Guid PerfilPainel = Guid.Parse("7b000000-0000-0000-0000-000000000006");
+    internal static readonly Guid PerfilMaster = Guid.Parse("7b000000-0000-0000-0000-000000000007");
+
     internal static readonly IReadOnlyList<PerfilParaOAcesso> Perfis =
     [
-        new(PerfilConsultorio, "Consultório", true), new(PerfilRecepcao, "Recepção", false), new(PerfilFinanceiro, "Financeiro", false),
+        new(PerfilConsultorio, "Consultório", true, PerfilDePartida.Profissional, OQueVe: PerfisDoSistema.OQueVe(PerfilDePartida.Profissional, false)),
+        new(PerfilRecepcao, "Recepção", false, PerfilDePartida.Recepcao, OQueVe: PerfisDoSistema.OQueVe(PerfilDePartida.Recepcao, false)),
+        new(PerfilFinanceiro, "Financeiro", false, PerfilDePartida.Financeiro, OQueVe: PerfisDoSistema.OQueVe(PerfilDePartida.Financeiro, false)),
+        new(PerfilGerente, "Gerente", false, PerfilDePartida.Gerente, OQueVe: PerfisDoSistema.OQueVe(PerfilDePartida.Gerente, false)),
+        new(PerfilEnfermagem, "Enfermagem", false, PerfilDePartida.Enfermagem, OQueVe: PerfisDoSistema.OQueVe(PerfilDePartida.Enfermagem, false)),
+        new(PerfilPainel, "Painel de chamada", false, PerfilDePartida.PainelDeChamada, OQueVe: PerfisDoSistema.OQueVe(PerfilDePartida.PainelDeChamada, false)),
+        new(PerfilMaster, "Master", false, PerfilDePartida.Nenhum, true, PerfisDoSistema.OQueVe(PerfilDePartida.Nenhum, true)),
     ];
 
     internal bool Semeada { get; set; }
 }
 
 /// <summary>O contrato da Equipe na prévia: os profissionais vêm de <see cref="IProfissionaisDaClinica"/> da prévia.</summary>
-public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionaisDaClinica profissionais, IUsuarioAtual usuario) : IProfissionalCompletoNaTela
+public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionaisDaClinica profissionais, IUsuarioAtual usuario, IServiceProvider servicos) : IProfissionalCompletoNaTela
 {
     private bool Master => usuario.Pode(PermissoesDoAcesso.Gerenciar);
 
@@ -104,6 +116,31 @@ public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionai
         }
     }
 
+    public async Task<(ResultadoDaAcao Acao, AcessoCriado? Criado)> CriarAcessoAsync(string nome, string? email, Guid? perfilId, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (!Master) return (ResultadoDaAcao.Recusado(ServicoDoProfissionalCompleto.FraseSemAcesso), null);
+        if (string.IsNullOrWhiteSpace(nome)) return (ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Nome"] = "Escreva o nome da pessoa." }), null);
+        var normalizado = CDML.Dominio.Acesso.Usuario.NormalizarEmail(email ?? string.Empty);
+        if (!normalizado.Contains('@', StringComparison.Ordinal) || normalizado.Length < 6)
+            return (ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Email"] = "Escreva um e-mail válido, como nome@clinica.com.br." }), null);
+        if (perfilId is not { } perfil) return (ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Perfil"] = "Escolha o que a pessoa faz." }), null);
+        lock (e.Trava)
+        {
+            if (e.Usuarios.Any(u => u.Email == normalizado))
+                return (ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Email"] = "Já existe um usuário com esse e-mail." }), null);
+        }
+
+        var (ok, frase, senha) = await CriarDeVerdadeAsync(nome.Trim(), normalizado, perfil, ct);
+        if (!ok) return (ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Email"] = frase ?? "O acesso não foi criado." }), null);
+        lock (e.Trava)
+        {
+            var id = Guid.NewGuid();
+            e.Usuarios.Add((id, nome.Trim(), normalizado, perfil, true));
+            return (ResultadoDaAcao.Feito($"Acesso criado para {nome.Trim()}."), new AcessoCriado(nome.Trim(), normalizado, senha ?? "Previa-Senha-" + id.ToString("N")[..6]));
+        }
+    }
+
     public async Task<CadastroDoProfissionalGravado> SalvarAsync(DadosDoProfissionalCompleto dados, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(dados);
@@ -130,6 +167,13 @@ public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionai
         var id = dados.ProfissionalId ?? (await ListaAsync(true, ct)).First(p => p.NumeroNoConselho == dados.Quem.NumeroNoConselho.Trim()
             && string.Equals(p.Conselho, dados.Quem.Conselho.Trim(), StringComparison.OrdinalIgnoreCase)).ProfissionalId;
         string? senha = null;
+        if (dados.Acesso is { Como: ComoDarAcesso.CriarAgora } novoAcesso && email is not null)
+        {
+            var (ok, frase, real) = await CriarDeVerdadeAsync(dados.Quem.Nome.Trim(), email, novoAcesso.PerfilId ?? EquipeDaPrevia.PerfilConsultorio, ct);
+            if (!ok) return Recusa("acesso", "email", frase ?? "O acesso não foi criado.");
+            senha = real;
+        }
+
         lock (e.Trava)
         {
             if (dados.Agenda is { } agenda) e.Agendas[id] = agenda;
@@ -138,7 +182,7 @@ public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionai
                 var uid = Guid.NewGuid();
                 e.Usuarios.Add((uid, dados.Quem.Nome.Trim(), email, a.PerfilId ?? EquipeDaPrevia.PerfilConsultorio, true));
                 e.Ligados[id] = uid;
-                senha = "Previa-Senha-" + uid.ToString("N")[..6];
+                senha ??= "Previa-Senha-" + uid.ToString("N")[..6];
             }
             else if (dados.Acesso is { Como: ComoDarAcesso.UsuarioExistente, UsuarioId: { } existente })
             {
@@ -154,6 +198,23 @@ public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionai
             var gravado = new ProfissionalCompletoGravado(id, dados.Quem.Nome.Trim(), email, senha, Falta(id));
             return new(ResultadoDaAcao.Feito(dados.ProfissionalId is null ? $"{gravado.Nome} cadastrado." : $"{gravado.Nome}: cadastro salvo.", id), gravado, null);
         }
+    }
+
+    /// <summary>
+    /// O acesso de verdade: na prévia, os usuários são os do banco da prévia (a mesma tela de Usuários e acessos), então quem ganha
+    /// acesso aqui entra de verdade (o robô faz o primeiro acesso com a senha provisória). Sem a entrada registrada (bUnit), fica só na memória.
+    /// </summary>
+    private async Task<(bool Ok, string? Frase, string? Senha)> CriarDeVerdadeAsync(string nome, string email, Guid perfilDaPrevia, CancellationToken ct)
+    {
+        if (servicos.GetService(typeof(CDML.Web.Entrada.Sessao.EscopoDeOperacao)) is not CDML.Web.Entrada.Sessao.EscopoDeOperacao operacao) return (true, null, null);
+        await using var escopo = operacao.Abrir();
+        var acessos = escopo.ServiceProvider.GetRequiredService<ServicoDeUsuarios>();
+        var nomeDoPerfil = EquipeDaPrevia.Perfis.First(p => p.PerfilId == perfilDaPrevia).Nome;
+        var perfil = (await acessos.PerfisAsync(ct)).FirstOrDefault(p => string.Equals(p.Nome, nomeDoPerfil, StringComparison.OrdinalIgnoreCase)
+            || (nomeDoPerfil == "Consultório" && p.Partida == PerfilDePartida.Profissional));
+        if (perfil is null) return (true, null, null);
+        var r = await acessos.CriarAsync(nome, email, perfil.Id, ct);
+        return (r.Ok, r.Frase, r.SegredoParaMostrarUmaVez);
     }
 
     private static CadastroDoProfissionalGravado Recusa(string passo, string campo, string frase) =>

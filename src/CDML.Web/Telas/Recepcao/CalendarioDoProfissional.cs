@@ -48,6 +48,16 @@ public sealed partial class CalendarioDoProfissional(IMarcacaoNaTela? marcacao, 
             _ => SituacaoDoDia.SemAtendimento,
         };
 
+    /// <summary>Para o encaixe: fora da grade vale (o dia sem atendimento e o cheio se escolhem); feriado e bloqueio continuam riscados.</summary>
+    public SituacaoDoDia? SituacaoParaEncaixe(DateOnly dia) => SituacaoParaBloquear(dia);
+
+    /// <summary>A data digitada num mês que o calendário ainda não mostrou: lê o mês antes de conferir (o motor confere de novo ao marcar).</summary>
+    public async Task<SituacaoDoDia?> ConferirAsync(DateOnly dia)
+    {
+        await MesVisivelAsync(new DateOnly(dia.Year, dia.Month, 1));
+        return Situacao(dia);
+    }
+
     /// <summary>Para o Bloqueio: o dia já bloqueado ou de feriado fica riscado; o resto (inclusive o cheio) se escolhe.</summary>
     public SituacaoDoDia? SituacaoParaBloquear(DateOnly dia) => Situacao(dia) switch
     {
