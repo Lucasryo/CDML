@@ -56,7 +56,7 @@ public sealed class RoteiroDaImportacaoTests(AmbienteDosRobos ambiente) : RoboBa
         await p.ClickAsync("[data-acao='trocar-arquivo']");
 
         s.Passo("aba Tabela do particular");
-        await p.GetByRole(AriaRole.Tab, new() { Name = "Tabela do particular" }).ClickAsync();
+        await p.GetByRole(AriaRole.Tab, new() { Name = "Tabelas de preço" }).ClickAsync();
         await Expect(p.Locator("[data-importacao='precos']")).ToBeVisibleAsync();
         var precos = string.Join("\r\n",
             "Tipo;Descrição;Valor;Código;Desde",

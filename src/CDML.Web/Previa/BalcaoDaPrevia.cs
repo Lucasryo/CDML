@@ -61,9 +61,9 @@ internal static class BalcaoDaPrevia
 
         // v91 (dono): procedimentos e sessões (tipo de atendimento de natureza Sessão) com preço por sessão, e um convênio com preço por
         // especialidade e por exame (como o BRASEG). Nomes e valores fictícios.
-        var infiltracao = d.Por(TipoDeAtendimentoDaAgenda.Criar("Infiltração (fictícia)", TipoDeAgendamento.Sessao, 30, "Dermatologia", null, null, autor, inicio));
-        d.Por(TipoDeAtendimentoDaAgenda.Criar("Peeling químico (fictício)", TipoDeAgendamento.Sessao, 40, "Dermatologia", null, null, autor, inicio));
-        d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Sessao, null, null, "Infiltração (fictícia)", 240m, hoje.AddDays(-30), autor, inicio, null, infiltracao.Id));
+        var infiltracao = d.Por(TipoDeAtendimentoDaAgenda.Criar("Infiltração", TipoDeAgendamento.Sessao, 30, "Dermatologia", null, null, autor, inicio));
+        d.Por(TipoDeAtendimentoDaAgenda.Criar("Peeling químico", TipoDeAgendamento.Sessao, 40, "Dermatologia", null, null, autor, inicio));
+        d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Sessao, null, null, "Infiltração", 240m, hoje.AddDays(-30), autor, inicio, null, infiltracao.Id));
         if (d.Ler<ConvenioDeFaturamento>().OrderBy(c => c.RegistroAns).FirstOrDefault() is { } convenio)
         {
             d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, null, null, "Consulta (convênio)", 190m, hoje.AddDays(-30), autor, inicio, null, null, convenio.Id));

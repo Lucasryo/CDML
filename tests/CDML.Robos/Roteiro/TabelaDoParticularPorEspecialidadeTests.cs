@@ -52,18 +52,18 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
 
         s.Passo("a tabela tem a coluna Especialidade e não tem Modalidade");
         var cabecalho = p.Locator("main thead th");
-        await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Especialidade ou exame\s*$") })).ToHaveCountAsync(1);
+        await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Especialidade, exame ou sessão\s*$") })).ToHaveCountAsync(1);
         await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Modalidade\s*$") })).ToHaveCountAsync(0);
 
         s.Passo("a linha nova traz a especialidade na coluna certa");
         var linha = await LinhaNaListaAsync(p, descricao, vigentes);
         await Expect(linha).ToContainTextAsync("230,00");
-        await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Especialidade ou exame"))).ToContainTextAsync(especialidade);
+        await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Especialidade, exame ou sessão"))).ToContainTextAsync(especialidade);
     });
 
     /// <summary>
     /// v90 (dono, achado na produção): com o tipo Exame, o 2º campo vira "Exame" e escolhe do cadastro de exames; a especialidade
-    /// some. Incluído, a linha mostra o nome do exame na coluna "Especialidade ou exame".
+    /// some. Incluído, a linha mostra o nome do exame na coluna "Especialidade, exame ou sessão".
     /// </summary>
     [FatoDoRoteiro]
     public Task Preco_de_exame_escolhe_o_exame_e_nao_a_especialidade() => RodarAsync("Roteiro · preço de exame", async s =>
