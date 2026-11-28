@@ -18,7 +18,7 @@ public class TabelaDoParticularSemModalidadeTests : ContextoDasTelas
     {
         var t = RenderComponent<TelaDaTabelaDoParticular>();
         Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-acao=novo-preco]").Count > 0);
-        t.FindAll("thead th").Select(th => th.TextContent.Trim()).Should().Contain("Especialidade").And.NotContain("Modalidade");
+        t.FindAll("thead th").Select(th => th.TextContent.Trim()).Should().Contain("Especialidade ou exame").And.NotContain("Modalidade");
         NaFila(t, () => t.Find("[data-acao=novo-preco]").Click());
         Esperar(t, () => t.FindAll("#np-especialidade").Count == 1);
         t.FindAll("#np-tipo-atendimento").Should().BeEmpty();
@@ -41,7 +41,9 @@ public class TabelaDoParticularSemModalidadeTests : ContextoDasTelas
     public async Task O_preco_antigo_com_tipo_de_atendimento_continua_e_aparece_como_so_em()
     {
         var tabela = Services.GetRequiredService<ITabelaDoParticularNaTela>();
-        var tipos = (await tabela.LerAsync()).TiposDeAtendimento;
+        var lidos = await tabela.LerAsync();
+        // v90: exame do cadastro não entra em preço de consulta; o preço antigo daqui é de um tipo de consulta da agenda.
+        var tipos = lidos.TiposDeAtendimento.Where(t => lidos.Exames.All(e => e.Id != t.Id)).ToList();
         tipos.Should().NotBeEmpty("a prévia tem os tipos de atendimento da agenda");
         var tipo = tipos[0];
         // O jeito de antes (v88): o preço gravado com um tipo de atendimento da agenda. A tela não oferece mais; o serviço continua aceitando.

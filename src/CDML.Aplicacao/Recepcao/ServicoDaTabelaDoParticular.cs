@@ -25,7 +25,7 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().OrderBy(p => p.Nome).Select(p => new { p.Id, p.Nome, p.Ativo }), ct).ConfigureAwait(false);
         var nomes = profissionais.ToDictionary(p => p.Id, p => p.Nome);
         var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>(), ct).ConfigureAwait(false);
-        var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().OrderBy(t => t.Nome).Select(t => new { t.Id, t.Nome, t.Ativo }), ct).ConfigureAwait(false);
+        var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().OrderBy(t => t.Nome).Select(t => new { t.Id, t.Nome, t.Ativo, t.Natureza, t.Local }), ct).ConfigureAwait(false);
         var nomesDosTipos = tipos.ToDictionary(t => t.Id, t => t.Nome);
         var especialidades = await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>().Where(e => e.Ativa).OrderBy(e => e.Nome).Select(e => e.Nome), ct).ConfigureAwait(false);
         var contas = await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Ativa).OrderBy(c => c.Nome).Select(c => new { c.Id, c.Nome, c.Tipo }), ct).ConfigureAwait(false);
@@ -52,6 +52,8 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
         {
             Especialidades = especialidades,
             TiposDeAtendimento = tipos.Where(t => t.Ativo).Select(t => new OpcaoDeLista(t.Id, t.Nome)).ToList(),
+            Exames = tipos.Where(t => t.Ativo && t.Natureza == TipoDeAgendamento.Exame && t.Local != LocalDoAtendimento.EmParceria)
+                .Select(t => new OpcaoDeLista(t.Id, t.Nome)).ToList(),
         };
     }
 
@@ -65,11 +67,20 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
                 throw new RegraVioladaException("Profissional não encontrado: escolha de novo.", "profissional");
             }
 
-            if (preco.TipoDeAtendimentoId is { } tipoDaAgenda && tipoDaAgenda != Guid.Empty
-                && !await Dados.ExisteAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoDaAgenda), ct).ConfigureAwait(false))
+            if (preco.TipoDeAtendimentoId is { } tipoDaAgenda && tipoDaAgenda != Guid.Empty)
             {
-                throw new RegraVioladaException("Tipo de atendimento não encontrado: escolha de novo.", "tipoDeAtendimento");
+                var natureza = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoDaAgenda).Select(t => t.Natureza), ct).ConfigureAwait(false);
+                if (natureza.Count == 0) throw new RegraVioladaException("Tipo de atendimento não encontrado: escolha de novo.", "tipoDeAtendimento");
+                // v90 (dono): exame é preço de exame. Um exame do cadastro não entra em preço de consulta ou retorno, e o preço de exame
+                // só se liga a um exame (o antigo preço com um tipo de consulta da agenda continua valendo; só o novo é conferido).
+                if (preco.Tipo == TipoDeAgendamento.Exame && natureza[0] != TipoDeAgendamento.Exame)
+                    throw new RegraVioladaException("Escolha um exame do cadastro de exames.", "tipoDeAtendimento");
+                if (preco.Tipo != TipoDeAgendamento.Exame && natureza[0] == TipoDeAgendamento.Exame)
+                    throw new RegraVioladaException("Exame tem preço no tipo Exame: troque o tipo para Exame.", "tipoDeAtendimento");
             }
+
+            if (preco.Tipo == TipoDeAgendamento.Exame && !string.IsNullOrWhiteSpace(preco.Especialidade))
+                throw new RegraVioladaException("O preço de exame vai pelo exame, não pela especialidade: escolha o exame.", "especialidade");
 
             var novo = PrecoDoParticular.Criar(preco.Tipo, preco.CodigoDoProcedimento, preco.ProfissionalId, preco.Descricao, preco.Valor, preco.VigenteDe, Autor, Agora,
                 preco.Especialidade, preco.TipoDeAtendimentoId);

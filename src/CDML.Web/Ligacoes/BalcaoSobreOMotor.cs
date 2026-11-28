@@ -71,6 +71,8 @@ public sealed class TabelaDoParticularSobreOMotor(IServicoDaTabelaDoParticular s
     {
         ["tipo"] = "Tipo", ["codigo"] = "Codigo", ["profissional"] = "Profissional", ["descricao"] = "Descricao", ["valor"] = "Valor", ["vigenteDe"] = "VigenteDe",
         ["vigenteAte"] = "VigenteAte", ["contaDoPix"] = "ContaDoPix", ["contaDosCartoes"] = "ContaDosCartoes", ["categoria"] = "Categoria",
+        // v90: o erro da especialidade e do exame fica junto do campo (antes caía no aviso do topo do pop-out).
+        ["especialidade"] = "Especialidade", ["tipoDeAtendimento"] = "TipoDeAtendimento",
     };
 
     public Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default) => servico.LerAsync(ct);
