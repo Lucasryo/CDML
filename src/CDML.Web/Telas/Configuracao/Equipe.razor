@@ -12,7 +12,7 @@
 @inject Dialogos Dialogos
 @inject ILogger<Equipe> Log
 @* A Equipe (ADENDO v88, dono, 28/11/2026): Profissionais da clínica + Usuários e acessos numa porta só, cada pessoa UMA vez. O
-   médico ligado a um usuário é uma linha, com o selo do que falta (Sem agenda · Sem acesso · Sem preço · Sem repasse); um
+   médico ligado a um usuário é uma linha, com o selo do que falta (Sem acesso · Sem preço · Sem repasse; v91: o "Sem agenda" saiu com a grade); um
    clique no selo abre o profissional direto na aba que falta. "Novo profissional" é o guia de cinco passos (CadastroDoProfissional).
    Quem só tem acesso (a recepção) aparece para o Master, com o caminho para os acessos dele. Perfis e histórico: a visão
    "Acessos e perfis" (/acessos). O endereço antigo /configuracao/profissionais abre esta tela. *@
@@ -39,7 +39,7 @@
         var itens = _lista.Dado!;
         if (itens.Count == 0 && !_inativos)
         {
-            <EstadoVazio Titulo="Ninguém na equipe ainda" Texto="Cadastre quem atende pela clínica: o guia junta o cadastro, a agenda, o acesso e os valores.">
+            <EstadoVazio Titulo="Ninguém na equipe ainda" Texto="Cadastre quem atende pela clínica: o guia junta o cadastro, o acesso e os valores.">
                 <Acoes>@if (PodeConfigurar || Master) {<Botao Tipo="principal" Icone="mais" OnClick="Novo">Nova pessoa</Botao>}</Acoes>
             </EstadoVazio>
             break;

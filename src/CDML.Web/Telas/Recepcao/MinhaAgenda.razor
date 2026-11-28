@@ -79,7 +79,7 @@
         @if (_aba == "hoje" && !minha.Todos && minha.Dias.FirstOrDefault(d => d.Data == minha.Hoje) is { HorariosLivres: { Count: > 0 } livresHoje } diaDeHoje)
         {
             <section class="horarios-livres pilha g-8" aria-labelledby="ma-livres" data-horarios-livres>
-                <h2 id="ma-livres" class="t-12 suave">Horários livres hoje · @livresHoje.Count@(diaDeHoje.SemGrade ? " · sem grade (encaixe)" : null)</h2>
+                <h2 id="ma-livres" class="t-12 suave">Horários livres hoje · @livresHoje.Count</h2>
                 @* QA de Design (24/11/2026): para quem marca, a pílula de horário do Agendar (o mesmo gesto de "escolher este horário");
                    para o médico, que não marca, texto simples. *@
                 @if (PodeAgendar)

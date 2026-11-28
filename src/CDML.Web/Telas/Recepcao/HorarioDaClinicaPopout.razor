@@ -1,0 +1,134 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IFilaNaTela Fila
+@inject Notificacoes Notificacoes
+@inject ILogger<HorarioDaClinicaPopout> Log
+@* v91 (dono, a pedido da cliente): a grade dos profissionais saiu de vez. Os horários livres de TODO profissional vêm daqui: os dias
+   em que a clínica abre, a hora de abrir e de fechar e a duração padrão (a do horário quando o tipo de atendimento não diz). Bloqueio,
+   ausência, feriado e encaixe continuam como sempre. Quem confere é o motor; a tela só desenha e mostra a recusa junto do campo. *@
+
+<Flutuante Aberto="Aberto" OnFechar="OnFechar" Id="horario-da-clinica" Tipo="modal modal--acao modal--detalhe" Titulo="Horário da clínica"
+           Subtitulo="Os horários livres de todos os profissionais seguem este horário. Mudar não mexe no que já foi marcado." data-flutuante="horario-da-clinica">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
+    <ChildContent>
+        @if (_falha is not null)
+        {
+            <FalhaAoCarregar Titulo="Falha ao ler o horário da clínica" Texto="Nada foi alterado." OnTentarDeNovo="LerAsync" />
+        }
+        else if (_f is null)
+        {
+            <p class="so-leitor" role="status">Lendo o horário da clínica…</p>
+            <Esqueleto Tamanho="longo" />
+        }
+        else
+        {
+            @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <fieldset class="secao-do-form" data-dias-da-clinica>
+                <legend class="t-14 forte">Dias em que a clínica abre</legend>
+                <div class="linha linha--quebra g-8">
+                    @foreach (var d in HorarioDaClinicaPadrao.Semana)
+                    {
+                        var dia = d;
+                        <label class="marca marca--chip" @key="dia"><input type="checkbox" checked="@_f.Dias.Contains(dia)"
+                               @onchange="e => Marcar(dia, e.Value is true)" data-dia-da-clinica="@dia" />@TurnoDaAgenda.NomeDoDia(dia)</label>
+                    }
+                </div>
+                @if (_r?.Erro("Dias") is { } erroDias) {<Aviso Tipo="erro">@erroDias</Aviso>}
+            </fieldset>
+            <div class="grade grade--3">
+                <CampoTexto Rotulo="Abre às" Id="hc-abre" Tipo="time" Valor="@_f.Abre" ValorChanged="v => _f.Abre = v" />
+                <CampoTexto Rotulo="Fecha às" Id="hc-fecha" Tipo="time" Valor="@_f.Fecha" ValorChanged="v => _f.Fecha = v" Erro="@_r?.Erro("Fecha")" />
+                <CampoTexto Rotulo="Duração padrão (minutos)" Id="hc-duracao" Valor="@_f.Duracao" ValorChanged="v => _f.Duracao = v" Numerico="true" Maximo="3"
+                            Erro="@_r?.Erro("Duracao")" Dica="Vale quando o tipo de atendimento não tem duração." />
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnFechar">Cancelar</Botao>
+        @if (PodeConfigurar)
+        {
+            <Botao Tipo="principal" OnClick="SalvarAsync" Desabilitado="@(_f is null)" RotuloAoGravar="Salvando…" data-acao="salvar-horario-da-clinica">Salvar o horário</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Quem não configura a agenda só vê.</summary>
+    [Parameter] public bool PodeConfigurar { get; set; }
+    /// <summary>Gravou: quem hospeda relê a grade do dia.</summary>
+    [Parameter] public EventCallback OnSalvo { get; set; }
+
+    private Formulario? _f;
+    private ResultadoDaAcao? _r;
+    private string? _falha;
+    private bool _lido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Aberto) { _lido = false; return; }
+        if (_lido) return;
+        _lido = true;
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        _falha = null;
+        _f = null;
+        _r = null;
+        try
+        {
+            var h = await Fila.HorarioDaClinicaAsync();
+            _f = new Formulario
+            {
+                Dias = [.. h.Dias], Abre = h.Abre.ToString("HH:mm", Formato.PtBr), Fecha = h.Fecha.ToString("HH:mm", Formato.PtBr),
+                Duracao = h.DuracaoPadrao.ToString(Formato.PtBr),
+            };
+        }
+#pragma warning disable CA1031 // a leitura falhou: o pop-out diz e oferece tentar de novo; nada foi alterado
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Horário da clínica não lido");
+            _falha = "não lido";
+        }
+#pragma warning restore CA1031
+    }
+
+    private void Marcar(DayOfWeek dia, bool marcado)
+    {
+        if (_f is null) return;
+        if (marcado) _f.Dias.Add(dia); else _f.Dias.Remove(dia);
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (_f is not { } f) return;
+        var erros = new Dictionary<string, string>();
+        var abre = Formato.LerHora(f.Abre);
+        var fecha = Formato.LerHora(f.Fecha);
+        if (abre is null) erros["Fecha"] = "Informe a hora de abrir e a de fechar (por exemplo, 07:00 e 19:00).";
+        if (fecha is null) erros["Fecha"] = "Informe a hora de abrir e a de fechar (por exemplo, 07:00 e 19:00).";
+        if (!int.TryParse(f.Duracao, out var duracao)) erros["Duracao"] = "Informe a duração padrão, em minutos (por exemplo, 30).";
+        if (erros.Count > 0)
+        {
+            _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", erros);
+            return;
+        }
+
+        _r = await Fila.DefinirHorarioDaClinicaAsync(new HorarioDaClinicaNaTela(HorarioDaClinicaPadrao.Semana.Where(f.Dias.Contains).ToList(), abre!.Value, fecha!.Value, duracao));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await OnSalvo.InvokeAsync();
+        await OnFechar.InvokeAsync();
+    }
+
+    private sealed class Formulario
+    {
+        public HashSet<DayOfWeek> Dias { get; init; } = [];
+        public string? Abre { get; set; }
+        public string? Fecha { get; set; }
+        public string? Duracao { get; set; }
+    }
+}

@@ -25,20 +25,18 @@ public static class RegrasDoProfissionalCompleto
     private static readonly DayOfWeek[] SegundaASexta = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
 
     /// <summary>
-    /// O que falta: agenda (sem dia de atendimento), acesso (nenhum usuário ligado), preço (a Tabela do particular não tem preço
-    /// da consulta que sirva para ele hoje) e repasse (nenhuma regra de repasse vigente hoje).
+    /// O que falta: acesso (nenhum usuário ligado), preço (a Tabela do particular não tem preço da consulta que sirva para ele
+    /// hoje) e repasse (nenhuma regra de repasse vigente hoje). v91: a agenda não falta mais (a grade saiu; vale o horário da clínica).
     /// </summary>
-    public static FaltaNoProfissional Falta(bool temGrade, bool temUsuario, bool temPreco, bool temRepasse) =>
-        (temGrade ? FaltaNoProfissional.Nada : FaltaNoProfissional.Agenda)
-        | (temUsuario ? FaltaNoProfissional.Nada : FaltaNoProfissional.Acesso)
+    public static FaltaNoProfissional Falta(bool temUsuario, bool temPreco, bool temRepasse) =>
+        (temUsuario ? FaltaNoProfissional.Nada : FaltaNoProfissional.Acesso)
         | (temPreco ? FaltaNoProfissional.Nada : FaltaNoProfissional.Preco)
         | (temRepasse ? FaltaNoProfissional.Nada : FaltaNoProfissional.Repasse);
 
-    /// <summary>Os selos, na ordem dos passos: "Sem agenda", "Sem acesso", "Sem preço", "Sem repasse".</summary>
+    /// <summary>Os selos, na ordem dos passos: "Sem acesso", "Sem preço", "Sem repasse" (v91: o "Sem agenda" saiu com a grade).</summary>
     public static IReadOnlyList<(FaltaNoProfissional Falta, string Rotulo, PassoDoProfissional Passo)> Selos(FaltaNoProfissional falta) =>
         new (FaltaNoProfissional, string, PassoDoProfissional)[]
         {
-            (FaltaNoProfissional.Agenda, "Sem agenda", PassoDoProfissional.Agenda),
             (FaltaNoProfissional.Acesso, "Sem acesso", PassoDoProfissional.Acesso),
             (FaltaNoProfissional.Preco, "Sem preço", PassoDoProfissional.Valores),
             (FaltaNoProfissional.Repasse, "Sem repasse", PassoDoProfissional.Valores),

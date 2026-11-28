@@ -473,6 +473,16 @@ public sealed record SalaNaRecepcao(Guid SalaId, string Nome, bool Ativa);
 public sealed record AtendimentoDoProfissional(Guid ProfissionalId, string Nome, string? Especialidade, bool TemGrade, bool PorOrdemDeChegada, Guid? SalaPadraoId, string? SalaPadrao);
 
 /// <summary>A configuração da chamada: as salas, o atendimento de cada profissional e os limites da fila.</summary>
+/// <summary>v91: o horário da clínica (os livres de todo profissional) e a duração padrão (quando o tipo não diz).</summary>
+public sealed record HorarioDaClinicaNaTela(IReadOnlyList<DayOfWeek> Dias, TimeOnly Abre, TimeOnly Fecha, int DuracaoPadrao)
+{
+    public static HorarioDaClinicaNaTela De(PreferenciasDaRecepcao p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new(p.Dias(), p.AbreAs, p.FechaAs, p.DuracaoPadraoEmMinutos);
+    }
+}
+
 public sealed record ConfiguracaoDaChamada(IReadOnlyList<SalaNaRecepcao> Salas, IReadOnlyList<AtendimentoDoProfissional> Profissionais, int LimiteDeEspera, int ToleranciaDeAtraso);
 
 /// <summary>O que a chamada devolve: o nome como o painel mostra, a sala e quantas vezes já foi chamado.</summary>
@@ -537,6 +547,12 @@ public interface IServicoDaFila
 
     /// <summary>Recepcao.ConfigurarAgenda. O limite de espera (alerta) e a tolerância de atraso.</summary>
     Task<Resultado> DefinirLimitesAsync(int limiteDeEspera, int toleranciaDeAtraso, CancellationToken ct = default);
+
+    /// <summary>Recepcao.Ver. v91: o horário da clínica e a duração padrão (o padrão, enquanto a clínica não configurou).</summary>
+    Task<HorarioDaClinicaNaTela> HorarioDaClinicaAsync(CancellationToken ct = default);
+
+    /// <summary>Recepcao.ConfigurarAgenda. v91: os dias, a hora de abrir e de fechar e a duração padrão. Campos: dias, fecha, duracao.</summary>
+    Task<Resultado> DefinirHorarioDaClinicaAsync(HorarioDaClinicaNaTela horario, CancellationToken ct = default);
 
     /// <summary>Recepcao.VerPainel. As chamadas de hoje para o painel da sala de espera (LGPD: só primeiro nome, inicial e sala).</summary>
     Task<PainelDeChamada> PainelAsync(int quantas = 7, CancellationToken ct = default);

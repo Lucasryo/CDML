@@ -44,15 +44,15 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Profissionais_completos_fica_pronto_so_quando_todo_ativo_tem_agenda()
+    public void Profissionais_completos_fica_pronto_com_profissional_ativo_e_nao_exige_agenda()
     {
+        // v91 (dono, a pedido da cliente): a grade saiu; o passo não exige agenda (os horários vêm do horário da clínica).
         var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { ProfissionaisSemGrade = 2 });
-        r.Passos.Single(p => p.Id == "profissionais").Should().Match<PassoDaConfiguracao>(p => !p.Pronto && p.Frase == "2 profissionais sem agenda: abra e complete."
+        r.Passos.Single(p => p.Id == "profissionais").Should().Match<PassoDaConfiguracao>(p => p.Pronto && p.Frase == "3 profissionais ativos."
             && p.Endereco == "configuracao/profissionais");
-        r.Proximo!.Id.Should().Be("profissionais");
-        // Prova negativa: com todos os ativos com agenda o passo fecha, mesmo sem acesso (o selo da lista lembra o resto).
+        r.Passos.Should().NotContain(p => p.Frase.Contains("sem agenda", StringComparison.Ordinal));
         RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { ProfissionaisSemGrade = 0, OutrosUsuariosAtivos = 0 }).Passos.Single(p => p.Id == "profissionais")
-            .Should().Match<PassoDaConfiguracao>(p => p.Pronto && p.Frase == "3 profissionais ativos, todos com agenda.");
+            .Should().Match<PassoDaConfiguracao>(p => p.Pronto && p.Frase == "3 profissionais ativos.");
         RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { ProfissionaisAtivos = 0, ProfissionaisSemGrade = 0 }).Passos.Single(p => p.Id == "profissionais").Pronto
             .Should().BeFalse("sem profissional ativo não há com quem abrir");
     }
@@ -106,7 +106,7 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     [Fact]
     public void So_o_primeiro_passo_que_a_pessoa_resolve_leva_o_botao_cheio_e_os_outros_que_faltam_o_de_texto()
     {
-        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { SalasAtivas = 0, PrecosVigentes = 0, ProfissionaisSemGrade = 1 });
+        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { SalasAtivas = 0, PrecosVigentes = 0, ProfissionaisAtivos = 0 });
         bool Pode(string href) => href != "configuracao/profissionais";
         var acoes = r.Passos.ToDictionary(p => p.Id, p => PassosDaPrimeiraConfiguracao.Acao(r, p, Pode));
         acoes["salas"].Should().Be(AcaoDoPasso.Principal);

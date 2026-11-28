@@ -48,7 +48,9 @@ public sealed class ServicoDosPedidosDoPortal(IDadosDoFinanceiro dados, IUsuario
                 throw new RegraVioladaException($"Escolha um dia de hoje até {Hoje.AddDays(RegrasDoPortal.DiasParaMarcar):dd/MM/yyyy}.", "data");
             }
 
-            var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId && !a.PorOrdemDeChegada), ct).ConfigureAwait(false);
+            // v91: o horário da clínica; quem atende por ordem de chegada não abre pelo portal.
+            var agenda = await Dados.ExisteAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId && a.PorOrdemDeChegada), ct).ConfigureAwait(false)
+                ? null : await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
             var profissional = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == profissionalId && p.Ativo).Select(p => p.Nome), ct).ConfigureAwait(false);
             if (agenda is null || profissional is null) throw new RegraVioladaException("Este profissional não tem agenda aberta pelo portal. Escolha outro.", "profissional");
 
@@ -178,7 +180,7 @@ public sealed class ServicoDosPedidosDoPortal(IDadosDoFinanceiro dados, IUsuario
                 throw new RegraVioladaException($"Proponha um dia de hoje até {Hoje.AddDays(RegrasDoPortal.DiasParaMarcar):dd/MM/yyyy}.", "data");
             }
 
-            var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false);
+            var agenda = await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
             // A proposta reserva o novo horário: ele tem de estar livre (a reserva do próprio pedido não conta, porque sai).
             var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data == data), ct).ConfigureAwait(false);
             var bloqueios = await BloqueiosAtivosAsync(data, data, ct, ignorarPedido: pedido.Id).ConfigureAwait(false);
@@ -245,15 +247,16 @@ public sealed class ServicoDosPedidosDoPortal(IDadosDoFinanceiro dados, IUsuario
     private async Task<Agendamento> MarcarAsync(PedidoDeAgendamento pedido, Guid profissionalId, TipoDeAgendamento tipo, DateOnly data, TimeOnly inicio, Autor autor,
         CancellationToken ct)
     {
-        var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false);
+        var agenda = await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
+        var consulta = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId).Select(a => a.ProcedimentoDaConsulta), ct).ConfigureAwait(false);
         var ativo = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == profissionalId).Select(p => (bool?)p.Ativo), ct).ConfigureAwait(false);
         if (ativo != true) throw new RegraVioladaException("Este profissional está desativado: escolha outro.", "profissional");
-        var duracao = agenda?.DuracaoEmMinutos ?? (int)(pedido.Fim - pedido.Inicio).TotalMinutes;
+        var duracao = (int)(pedido.Fim - pedido.Inicio).TotalMinutes; // v91: a duração que o pedido reservou
         var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data == data), ct).ConfigureAwait(false);
         var bloqueios = await BloqueiosAtivosAsync(data, data, ct, ignorarPedido: pedido.Id).ConfigureAwait(false);
         RegrasDaAgenda.Conferir(new HorarioPedido(profissionalId, data, inicio, duracao, false), agenda, doDia, bloqueios, Feriado(data), AgoraNaClinica);
         var marcado = Agendamento.Marcar(pedido.PacienteId, profissionalId, data, inicio, duracao, tipo, null, false,
-            tipo == TipoDeAgendamento.Consulta ? agenda?.ProcedimentoDaConsulta : null, "Pedido pelo portal do paciente", autor, Agora);
+            tipo == TipoDeAgendamento.Consulta ? consulta : null, "Pedido pelo portal do paciente", autor, Agora);
         Dados.Adicionar(marcado);
         await ContaDoAgendamento.AlinharAsync(Dados, marcado, autor, Agora, Hoje,
             (acao, entidade, id, resumo, motivo) => Dados.Adicionar(RegistroDeAuditoria.Novo(acao, entidade, id, resumo, motivo, autor, Agora)), ct).ConfigureAwait(false);

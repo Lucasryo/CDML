@@ -238,6 +238,67 @@ public sealed class PreferenciasDaRecepcao
     /// <summary>Os tipos que o paciente pode pedir pelo portal (soma de <see cref="TiposDoPortal"/>); a consulta sempre.</summary>
     public int TiposNoPortal { get; private set; } = PedidoDeAgendamentoPadrao.Tipos;
 
+    // ───── v91 (dono, a pedido da cliente): a grade dos profissionais saiu; os livres de TODOS vêm do horário da clínica. ─────
+
+    /// <summary>Os dias em que a clínica abre (soma de 1 &lt;&lt; DayOfWeek); padrão: de segunda a sábado.</summary>
+    public int DiasDeFuncionamento { get; private set; } = HorarioDaClinicaPadrao.Dias;
+
+    public TimeOnly AbreAs { get; private set; } = HorarioDaClinicaPadrao.Abre;
+
+    public TimeOnly FechaAs { get; private set; } = HorarioDaClinicaPadrao.Fecha;
+
+    /// <summary>A duração do horário quando o tipo de atendimento não diz (e o passo dos horários na agenda).</summary>
+    public int DuracaoPadraoEmMinutos { get; private set; } = HorarioDaClinicaPadrao.Duracao;
+
+    /// <summary>A clínica abre neste dia da semana.</summary>
+    public bool Abre(DayOfWeek dia) => (DiasDeFuncionamento & (1 << (int)dia)) != 0;
+
+    /// <summary>Os dias de funcionamento, de segunda a domingo.</summary>
+    public IReadOnlyList<DayOfWeek> Dias() => HorarioDaClinicaPadrao.Semana.Where(Abre).ToList();
+
+    /// <summary>
+    /// A agenda de um profissional, montada do horário da clínica (v91): a regra dos livres, da procura e do "fora do horário" é a
+    /// de sempre (<see cref="ProcuraDeHorario"/>, <see cref="RegrasDaAgenda"/>), só que a "grade" é a da clínica, igual para todos.
+    /// Nada disto se grava: a tabela da grade fica no banco, sem uso para os horários.
+    /// </summary>
+    public AgendaDoProfissional AgendaDaClinica(Guid profissionalId) =>
+        AgendaDoProfissional.Criar(profissionalId, DuracaoPadraoEmMinutos, Dias().Select(d => new TurnoDaAgenda(d, AbreAs, FechaAs, null, null)), null, null,
+            new Autor(null, "Horário da clínica"), DateTimeOffset.UnixEpoch);
+
+    /// <summary>O horário de funcionamento e a duração padrão (Configuração). Ao menos um dia; abre antes de fechar; duração de 5 em 5.</summary>
+    public void DefinirHorario(IEnumerable<DayOfWeek> dias, TimeOnly abre, TimeOnly fecha, int duracaoPadrao, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(dias);
+        ArgumentNullException.ThrowIfNull(autor);
+        var soma = dias.Distinct().Aggregate(0, (s, d) => s | (1 << (int)d));
+        if (soma == 0)
+        {
+            throw new RegraVioladaException("Marque ao menos um dia em que a clínica abre.", "dias");
+        }
+
+        if (fecha <= abre)
+        {
+            throw new RegraVioladaException("A clínica fecha depois de abrir: confira os horários.", "fecha");
+        }
+
+        if (duracaoPadrao is < AgendaDoProfissional.DuracaoMinima or > AgendaDoProfissional.DuracaoMaxima || duracaoPadrao % 5 != 0)
+        {
+            throw new RegraVioladaException($"A duração padrão vai de {AgendaDoProfissional.DuracaoMinima} a {AgendaDoProfissional.DuracaoMaxima} minutos, de 5 em 5.", "duracao");
+        }
+
+        if (abre.AddMinutes(duracaoPadrao) > fecha)
+        {
+            throw new RegraVioladaException("Entre abrir e fechar não cabe nem um horário com essa duração.", "duracao");
+        }
+
+        DiasDeFuncionamento = soma;
+        AbreAs = abre;
+        FechaAs = fecha;
+        DuracaoPadraoEmMinutos = duracaoPadrao;
+        AlteradaEm = agora;
+        AlteradaPorNome = autor.Nome;
+    }
+
     public static PreferenciasDaRecepcao Padrao() => new()
     {
         Id = Unica, LimiteDeEsperaEmMinutos = RegrasDaFila.LimiteDeEsperaPadrao, ToleranciaDeAtrasoEmMinutos = RegrasDaFila.ToleranciaDeAtrasoPadrao,
@@ -280,6 +341,24 @@ public sealed class PreferenciasDaRecepcao
         AlteradaEm = agora;
         AlteradaPorNome = autor.Nome;
     }
+}
+
+/// <summary>v91: o horário da clínica enquanto ela não configurou (também o padrão das colunas novas no banco): de segunda a sábado,
+/// das 07:00 às 19:00 (o expediente que a v86 já usava para quem não tinha grade), horários de 30 minutos.</summary>
+public static class HorarioDaClinicaPadrao
+{
+    /// <summary>De segunda a domingo, na ordem da tela.</summary>
+    public static readonly IReadOnlyList<DayOfWeek> Semana =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    /// <summary>Segunda a sábado: 2+4+8+16+32+64.</summary>
+    public const int Dias = 126;
+
+    public static readonly TimeOnly Abre = new(7, 0);
+
+    public static readonly TimeOnly Fecha = new(19, 0);
+
+    public const int Duracao = 30;
 }
 
 /// <summary>O padrão do pedido pelo portal nas preferências da recepção (também o da coluna nova no banco).</summary>

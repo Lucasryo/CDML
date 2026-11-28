@@ -89,15 +89,11 @@
                 <Cabecalho><th scope="col" class="col-folga">Profissional</th><th scope="col">Atende</th><th scope="col">Sala padrão</th></Cabecalho>
                 <Linha Context="p">
                     <td class="col-folga"><Celula Sub="@p.Especialidade"><span class="forte">@p.Nome</span></Celula></td>
-                    <td>@(!p.TemGrade ? "Sem grade" : p.PorOrdemDeChegada ? "Por ordem de chegada" : "Com horário marcado")</td>
+                    <td>@(p.PorOrdemDeChegada ? "Por ordem de chegada" : "Com horário marcado")</td>
                     <td>@if (p.SalaPadrao is { } sala) {@sala} else {<span class="suave">Nenhuma</span>}</td>
                 </Linha>
                 <Detalhe Context="p">
-                    @if (!p.TemGrade)
-                    {
-                        <Aviso Tipo="atencao">Este profissional ainda não tem grade: configure em Agenda › Grade dos profissionais primeiro.</Aviso>
-                    }
-                    else if (Usuario.Pode(P.ConfigurarAgenda))
+                    @if (Usuario.Pode(P.ConfigurarAgenda))
                     {
                         @if (_rProfissional is { Ok: false, Erros.Count: 0 } rp) {<Aviso Tipo="erro">@rp.Mensagem</Aviso>}
                         <CampoSelecao Rotulo="Sala padrão" Id="sp-sala" Opcoes="cfg.Salas.Where(s => s.Ativa).Select(s => new Opcao(s.SalaId.ToString(), s.Nome)).ToList()" Escolha="Nenhuma"

@@ -108,11 +108,13 @@ public class QuemAtendeNoBancoTests
         lida.FaltaLigar.Should().BeFalse("escolher na tela resolve o texto antigo");
 
         var achados = await a.Servico<IConsultasDaAgenda>().ProximosHorariosAsync(new BuscaDeHorario(null, "Nutrição", null, new DateOnly(2026, 11, 30)));
-        achados.Should().NotBeEmpty().And.OnlyContain(h => h.ProfissionalId == bruno, "o Bruno atende Nutrição pela ligação e tem grade");
+        // v91: sem grade, os dois ligados atendem no horário da clínica.
+        achados.Should().NotBeEmpty().And.OnlyContain(h => h.ProfissionalId == bruno || h.ProfissionalId == ana).And.Contain(h => h.ProfissionalId == bruno);
 
         // Tirar da escolha desliga (a lista é a ligação exata).
         (await esp.AlterarAsync(nutricao.EspecialidadeId, new DadosDaEspecialidade("Nutrição", null, 30, [ana]))).Sucesso.Should().BeTrue();
-        (await a.Servico<IConsultasDaAgenda>().ProximosHorariosAsync(new BuscaDeHorario(null, "Nutrição", null, new DateOnly(2026, 11, 30)))).Should().BeEmpty();
+        (await a.Servico<IConsultasDaAgenda>().ProximosHorariosAsync(new BuscaDeHorario(null, "Nutrição", null, new DateOnly(2026, 11, 30))))
+            .Should().NotBeEmpty().And.OnlyContain(h => h.ProfissionalId == ana, "o Bruno saiu da escolha");
     }
 
     /// <summary>

@@ -88,6 +88,12 @@ public interface IFilaNaTela
 
     /// <summary>Campos: Limite, Tolerancia.</summary>
     Task<ResultadoDaAcao> DefinirLimitesAsync(int? limiteDeEspera, int? toleranciaDeAtraso, CancellationToken ct = default);
+
+    /// <summary>v91: o horário da clínica (os livres de todo profissional) e a duração padrão.</summary>
+    Task<HorarioDaClinicaNaTela> HorarioDaClinicaAsync(CancellationToken ct = default);
+
+    /// <summary>Campos: Dias, Fecha, Duracao.</summary>
+    Task<ResultadoDaAcao> DefinirHorarioDaClinicaAsync(HorarioDaClinicaNaTela horario, CancellationToken ct = default);
 }
 
 /// <summary>A declaração emitida (ou a recusa, com nada gravado).</summary>

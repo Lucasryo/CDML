@@ -36,6 +36,7 @@ public class RelatoriosNoBancoTests
         (await a.Servico<IServicoDaTabelaDoParticular>().DefinirContasAsync(banco, banco, await a.CategoriaAsync("1.01"))).Sucesso.Should().BeTrue();
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), null, null)).ToList();
         (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, "10101012", null))).Sucesso.Should().BeTrue();
+        await CDML.Testes.Recepcao.HorarioDaClinicaDeTeste.DefinirAsync(a, CDML.Testes.Recepcao.HorarioDaClinicaDeTeste.SegASex, 8, 17); // v91: o horário da clínica é a oferta
         var paciente = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo Relatório", null, new DateOnly(1979, 2, 3),
             RecepcaoNoBancoTests.Cpf("518237464"), SexoDoPaciente.Feminino, "(11) 90000-0004", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
 
@@ -107,6 +108,7 @@ public class RelatoriosNoBancoTests
         (await a.Servico<IServicoDaTabelaDoParticular>().DefinirContasAsync(banco, banco, await a.CategoriaAsync("1.01"))).Sucesso.Should().BeTrue();
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), null, null)).ToList();
         (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, "10101012", null))).Sucesso.Should().BeTrue();
+        await CDML.Testes.Recepcao.HorarioDaClinicaDeTeste.DefinirAsync(a, CDML.Testes.Recepcao.HorarioDaClinicaDeTeste.SegASex, 8, 17); // v91: o horário da clínica é a oferta
         var paciente = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo RDO", null, new DateOnly(1979, 2, 3),
             RecepcaoNoBancoTests.Cpf("518237467"), SexoDoPaciente.Feminino, "(11) 90000-0007", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
 
@@ -258,6 +260,7 @@ public class RelatoriosNoBancoTests
         // Grade das 8h às 10h, de 30 em 30 minutos: 4 horários ofertados por dia útil.
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(10, 0), null, null)).ToList();
         (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, "10101012", null))).Sucesso.Should().BeTrue();
+        await CDML.Testes.Recepcao.HorarioDaClinicaDeTeste.DefinirAsync(a, CDML.Testes.Recepcao.HorarioDaClinicaDeTeste.SegASex, 8, 10); // v91: o horário da clínica é a oferta
         var paciente = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo Frequência", null, new DateOnly(1979, 2, 3),
             RecepcaoNoBancoTests.Cpf("518237468"), SexoDoPaciente.Feminino, "(11) 90000-0008", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
         a.Relogio.Hoje = Hoje.AddDays(-2);
@@ -310,6 +313,7 @@ public class RelatoriosNoBancoTests
         (await a.Servico<IServicoDaTabelaDoParticular>().DefinirContasAsync(banco, banco, await a.CategoriaAsync("1.01"))).Sucesso.Should().BeTrue();
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), null, null)).ToList();
         (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, "10101012", null))).Sucesso.Should().BeTrue();
+        await CDML.Testes.Recepcao.HorarioDaClinicaDeTeste.DefinirAsync(a, CDML.Testes.Recepcao.HorarioDaClinicaDeTeste.SegASex, 8, 17); // v91: o horário da clínica é a oferta
         var convenio = (await a.Servico<IServicoDeConvenios>().CriarAsync(
             new DadosDoConvenioDeFaturamento(await a.ContraparteAsync("Convênio Previsão Exemplo", TipoDeContraparte.Convenio), "123457", await a.CategoriaAsync("1.03")))).Valor;
         (await a.Servico<IServicoDeConvenios>().IncluirPrecoAsync(new NovoPreco(convenio, "10101012", "Consulta em consultório", 120m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();

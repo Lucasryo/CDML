@@ -245,7 +245,7 @@ public sealed class ServicoDoProfissionalCompleto(
         {
             agendas.TryGetValue(p.Id, out var a);
             var preco = TabelaDoParticular.PrecoPara(precos, TipoDeAgendamento.Consulta, null, p.Id, hoje, p.Especialidade) is not null;
-            return RegrasDoProfissionalCompleto.Falta(a is { Turnos.Count: > 0 }, a?.UsuarioId is not null, preco, comRepasse.Contains(p.Id));
+            return RegrasDoProfissionalCompleto.Falta(a?.UsuarioId is not null, preco, comRepasse.Contains(p.Id));
         });
     }
 }
