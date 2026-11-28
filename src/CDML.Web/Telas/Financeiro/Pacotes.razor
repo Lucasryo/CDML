@@ -25,6 +25,7 @@
 <CabecalhoDaPagina Titulo="Pacotes" Serve="Vende pacotes de sessões do particular e mostra quanto cada paciente já usou. A sessão sai do pacote sozinha quando o atendimento termina.">
     <Acoes>@if (PodeVender) {<Botao Tipo="principal" Icone="mais" OnClick="VenderDoTopoAsync" data-acao="vender">Vender pacote</Botao>}</Acoes>
 </CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDoFinanceiro.Vendas" Ativa="pacotes" />
 
 @if (PodeEstornar && _pedidos.Count > 0)
 {

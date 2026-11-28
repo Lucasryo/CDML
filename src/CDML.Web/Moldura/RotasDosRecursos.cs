@@ -17,6 +17,7 @@ public static class RotasDosRecursos
         ("recepcao", CatalogoDeRecursos.RecepcaoDoDia),
         ("recepcao/agenda", CatalogoDeRecursos.Agenda),
         ("recepcao/orcamentos", CatalogoDeRecursos.Orcamentos),
+        ("vendas", CatalogoDeRecursos.Orcamentos),   // v88: Vendas abre nos Orçamentos
         ("recepcao/pendencias", CatalogoDeRecursos.RecadosEPendencias),
         ("recepcao/retencao", CatalogoDeRecursos.Retencao),
         ("recepcao/pacientes", CatalogoDeRecursos.Pacientes),
@@ -57,6 +58,7 @@ public static class RotasDosRecursos
         ("configuracao/particular", CatalogoDeRecursos.TabelaDoParticular),
         ("configuracao/profissionais", CatalogoDeRecursos.ProfissionaisDaClinica),
         ("configuracao/especialidades", CatalogoDeRecursos.EspecialidadesEExames),
+        ("configuracao/servicos-e-precos", CatalogoDeRecursos.EspecialidadesEExames),   // v88: Serviços e preços abre nas Especialidades
         ("configuracao/cadastros", CatalogoDeRecursos.Cadastros),
         ("configuracao/integracoes", CatalogoDeRecursos.Integracoes),
         ("configuracao/importar", CatalogoDeRecursos.ImportarPlanilhas),

@@ -24,6 +24,8 @@ public static class RegistroDasTelas
         servicos.TryAddScoped<Dialogos>();
         // O endereço público (Acesso:EnderecoPublico) vem do Program; sem ele (testes de tela), o da tela aberta (EnderecoDoPortal).
         servicos.TryAddSingleton(new CDML.Aplicacao.Email.EnderecoPublicoDoSistema(null));
+        // O passo "Valores e repasse" do guia do profissional (v88): a Clínica o desenha por DynamicComponent.
+        servicos.TryAddSingleton(new Telas.Configuracao.PassoDosValoresDoProfissional(typeof(Telas.Configuracao.ValoresERepasseDoProfissional)));
         servicos.TryAddScoped<Notificacoes>();
         servicos.TryAddScoped<CDML.Web.Moldura.TituloDaTela>();
         // Os dados da clínica das peças da folha A4 (timbre, assinatura e pé), uma leitura por circuito.
@@ -208,6 +210,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IBalcaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Balcao(sp));
         servicos.AddScoped<IEntradasESaidasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().EntradasESaidas(sp));
         servicos.AddScoped<ITabelaDoParticularNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TabelaDoParticular(sp));
+        servicos.AddScoped<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ValoresDoProfissional(sp));
         servicos.AddScoped<IMarcacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Marcacao(sp));
         servicos.AddScoped<IRelacionamentoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Relacionamento(sp));
         servicos.AddScoped<IPendenciasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Pendencias(sp));

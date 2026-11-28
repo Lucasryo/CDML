@@ -1,0 +1,228 @@
+@using CDML.Aplicacao.Cadastros.Profissionais
+@using CDML.Dominio.Financeiro
+@inject IGravacaoDosValoresDoProfissional Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<ValoresERepasseDoProfissional> Log
+@* O passo 4 do guia "Novo profissional" e a aba "Valores e repasse" do Editar (rodada v88; contrato em
+   Shared/CDML/guias-v88/CONTRATOS.md). Só desenha: lê o que vale hoje e devolve ValoresDoProfissional; quem grava é o
+   "Cadastrar"/"Salvar" da Clínica, na mesma transação do profissional. Nulo em cada parte = não mexe. *@
+
+<section class="pilha g-24" data-valores-do-profissional aria-busy="@(_lendo ? "true" : "false")">
+    @if (!PodePreco && !PodeRepasse)
+    {
+        <EstadoVazio Titulo="Valores e repasse ficam com a gestão" Texto="Quem cuida do financeiro define o preço e o repasse em Repasses." data-valores-sem-permissao />
+    }
+    else if (_lendo)
+    {
+        <div class="pilha g-16"><Esqueleto /><Esqueleto /><Esqueleto Tamanho="curto" /></div>
+    }
+    else if (_falhou)
+    {
+        <FalhaAoCarregar Titulo="Não consegui ler os valores de hoje" Texto="Nada foi alterado. Tente de novo ou pule este passo." OnTentarDeNovo="LerAsync" />
+    }
+    else
+    {
+        @if (PodePreco)
+        {
+            <div class="pilha g-16" data-precos>
+                <div class="pilha g-4">
+                    <h3 class="t-16">Preço no particular</h3>
+                    <p class="t-14 suave">@(string.IsNullOrWhiteSpace(Especialidade) ? "Sem especialidade: o preço vale só para este profissional." : $"Da especialidade {Especialidade}: vale para quem a atende.")</p>
+                </div>
+                <div class="grade grade--2">
+                    @Preco("Consulta", "vp-consulta", "PrecoDaConsulta", _consulta, _vigenteConsulta)
+                    @Preco("Retorno", "vp-retorno", "PrecoDoRetorno", _retorno, _vigenteRetorno)
+                </div>
+            </div>
+        }
+
+        @if (PodeRepasse)
+        {
+            <div class="pilha g-16" data-repasse>
+                <div class="pilha g-4">
+                    <h3 class="t-16">Repasse padrão</h3>
+                    <p class="t-14 suave">Por atendimento particular, sobre o que o paciente pagou. Regras por tipo e de convênio ficam em Repasses.</p>
+                </div>
+                <div class="grade grade--2">
+                    <CampoSegmentado Rotulo="Como" Id="vp-tipo-repasse" Opcoes="TiposDoRepasse" Valor="@_tipo" ValorChanged="TrocarTipoAsync" Erro="@Erro("TipoDoRepasse")" />
+                    @if (_tipo == nameof(TipoDeRepasse.Percentual))
+                    {
+                        <CampoTexto Rotulo="Percentual" Id="vp-percentual" Valor="@_percentual" ValorChanged="TrocarPercentualAsync" Numerico="true" Maximo="6" Exemplo="50"
+                                    Dica="De 0,01 a 100, sem o sinal de %." Erro="@Erro("ValorDoRepasse")" Selo="@SeloDoRepasse" />
+                    }
+                    else if (_tipo == nameof(TipoDeRepasse.ValorFixo))
+                    {
+                        <CampoDinheiro Rotulo="Valor por atendimento" Id="vp-fixo" Valor="@_fixo" ValorChanged="TrocarFixoAsync" Erro="@Erro("ValorDoRepasse")" Selo="@SeloDoRepasse" />
+                    }
+                </div>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Usar = "usar";
+    private const string Outro = "outro";
+    private const string Depois = "depois";
+
+    private static readonly IReadOnlyList<Opcao> TiposDoRepasse =
+        [new(nameof(TipoDeRepasse.Percentual), "%"), new(nameof(TipoDeRepasse.ValorFixo), "R$ por atendimento"), new(Depois, "Depois")];
+
+    [Parameter] public Guid? ProfissionalId { get; set; }
+
+    [Parameter] public string? Especialidade { get; set; }
+
+    [Parameter] public ValoresDoProfissional? Valores { get; set; }
+
+    [Parameter] public EventCallback<ValoresDoProfissional> ValoresChanged { get; set; }
+
+    /// <summary>Os erros do "Cadastrar", pela chave do campo (PrecoDaConsulta, PrecoDoRetorno, TipoDoRepasse, ValorDoRepasse; maiúscula ou não).</summary>
+    [Parameter] public IReadOnlyDictionary<string, string>? Erros { get; set; }
+
+    private bool PodePreco => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDoParticular.ConfigurarTabelaDoParticular);
+
+    private bool PodeRepasse => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.ConfigurarRepasses);
+
+    private sealed class EscolhaDoPreco
+    {
+        public string Modo { get; set; } = Usar;
+
+        public decimal? Valor { get; set; }
+    }
+
+    private readonly EscolhaDoPreco _consulta = new();
+    private readonly EscolhaDoPreco _retorno = new();
+    private decimal? _vigenteConsulta, _vigenteRetorno;
+    private TipoDeRepasse? _vigenteTipo;
+    private decimal? _vigenteValor;
+    private string _tipo = Depois;
+    private string? _percentual;
+    private decimal? _fixo;
+    private bool _lendo = true, _falhou;
+    private (Guid?, string?)? _lido;
+
+    private string? SeloDoRepasse => _vigenteTipo is null ? null : "vale hoje";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido != (ProfissionalId, Especialidade))
+        {
+            _lido = (ProfissionalId, Especialidade);
+            await LerAsync();
+        }
+    }
+
+    private async Task LerAsync()
+    {
+        if (!PodePreco && !PodeRepasse)
+        {
+            _lendo = false;
+            return;
+        }
+
+        _lendo = true;
+        _falhou = false;
+        try
+        {
+            var hoje = await Servico.LerAsync(ProfissionalId, Especialidade);
+            (_vigenteConsulta, _vigenteRetorno, _vigenteTipo, _vigenteValor) = (hoje.PrecoDaConsulta, hoje.PrecoDoRetorno, hoje.TipoDoRepasse, hoje.ValorDoRepasse);
+            Restaurar(_consulta, _vigenteConsulta, Valores?.PrecoDaConsulta);
+            Restaurar(_retorno, _vigenteRetorno, Valores?.PrecoDoRetorno);
+            var tipo = Valores?.TipoDoRepasse ?? _vigenteTipo;
+            var valor = Valores?.TipoDoRepasse is not null ? Valores.ValorDoRepasse : _vigenteValor;
+            _tipo = tipo?.ToString() ?? Depois;
+            _percentual = tipo == TipoDeRepasse.Percentual ? valor?.ToString("0.##", Formato.PtBr) : null;
+            _fixo = tipo == TipoDeRepasse.ValorFixo ? valor : null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Log.LogError(e, "Falha ao ler os valores do profissional");
+            _falhou = true;
+        }
+        finally
+        {
+            _lendo = false;
+        }
+    }
+
+    /// <summary>Voltar e avançar no guia não perde o que foi digitado: o valor devolvido antes manda sobre o de hoje.</summary>
+    private static void Restaurar(EscolhaDoPreco e, decimal? vigente, decimal? informado)
+    {
+        e.Modo = vigente is null || (informado is { } v && v != vigente) ? Outro : Usar;
+        e.Valor = informado ?? vigente;
+    }
+
+    private RenderFragment Preco(string rotulo, string id, string chave, EscolhaDoPreco e, decimal? vigente) =>
+        @<div class="pilha g-8" data-preco="@chave">
+            @if (vigente is { } hoje)
+            {
+                <CampoSegmentado Rotulo="@rotulo" Id="@($"{id}-modo")" Opcoes="@([new(Usar, $"Usar {Formato.Dinheiro(hoje)}"), new(Outro, "Outro valor")])"
+                                 Valor="@e.Modo" ValorChanged="v => TrocarModoAsync(e, v, hoje)" Erro="@(e.Modo == Usar ? Erro(chave) : null)" />
+                @if (e.Modo == Outro)
+                {
+                    <CampoDinheiro Rotulo="@($"Novo preço · {rotulo.ToLowerInvariant()}")" Id="@id" Valor="@e.Valor" ValorChanged="v => TrocarValorAsync(e, v)"
+                                   Dica="Vale a partir de hoje; o preço de antes fica no histórico." Erro="@Erro(chave)" />
+                }
+            }
+            else
+            {
+                <CampoDinheiro Rotulo="@rotulo" Id="@id" Valor="@e.Valor" ValorChanged="v => TrocarValorAsync(e, v)" Opcional="true" Selo="sem preço" SeloTipo="atencao"
+                               Dica="Em branco, a recepção digita o valor na hora." Erro="@Erro(chave)" />
+            }
+        </div>;
+
+    private Task TrocarModoAsync(EscolhaDoPreco e, string? modo, decimal hoje)
+    {
+        e.Modo = modo == Outro ? Outro : Usar;
+        e.Valor = e.Modo == Outro ? e.Valor ?? hoje : hoje;
+        return AvisarAsync();
+    }
+
+    private Task TrocarValorAsync(EscolhaDoPreco e, decimal? valor)
+    {
+        e.Valor = valor;
+        return AvisarAsync();
+    }
+
+    private Task TrocarTipoAsync(string? tipo)
+    {
+        _tipo = tipo ?? Depois;
+        return AvisarAsync();
+    }
+
+    private Task TrocarPercentualAsync(string? texto)
+    {
+        _percentual = texto;
+        return AvisarAsync();
+    }
+
+    private Task TrocarFixoAsync(decimal? valor)
+    {
+        _fixo = valor;
+        return AvisarAsync();
+    }
+
+    /// <summary>"Usar este" devolve nulo (não mexe); "Outro valor" devolve o digitado; "Depois" no repasse, nulo.</summary>
+    private Task AvisarAsync()
+    {
+        decimal? Do(EscolhaDoPreco e, decimal? vigente) => vigente is not null && e.Modo == Usar ? null : e.Valor;
+        TipoDeRepasse? tipo = _tipo switch
+        {
+            nameof(TipoDeRepasse.Percentual) => TipoDeRepasse.Percentual,
+            nameof(TipoDeRepasse.ValorFixo) => TipoDeRepasse.ValorFixo,
+            _ => null,
+        };
+        var valor = tipo switch
+        {
+            TipoDeRepasse.Percentual => Formato.LerDinheiro(_percentual),
+            TipoDeRepasse.ValorFixo => _fixo,
+            _ => null,
+        };
+        var novo = new ValoresDoProfissional(PodePreco ? Do(_consulta, _vigenteConsulta) : null, PodePreco ? Do(_retorno, _vigenteRetorno) : null,
+            PodeRepasse ? tipo : null, PodeRepasse ? valor : null);
+        Valores = novo;
+        return ValoresChanged.InvokeAsync(novo);
+    }
+
+    private string? Erro(string chave) => Erros?.FirstOrDefault(e => string.Equals(e.Key, chave, StringComparison.OrdinalIgnoreCase)).Value;
+}

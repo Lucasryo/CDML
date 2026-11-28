@@ -23,6 +23,7 @@
     </div>
     <CampoSelecao Rotulo="Ano" Id="dmed-ano" Opcoes="_anos" Valor="@_ano.ToString(Formato.PtBr)" ValorChanged="TrocarAnoAsync" Classe="campo--sem-rotulo campo--mes" />
 </header>
+<PortaComVisoes Grupo="PortasDoFinanceiro.Fechamento" Ativa="dmed" />
 
 @switch (_estado)
 {

@@ -1,4 +1,5 @@
 @page "/configuracao/especialidades"
+@page "/configuracao/servicos-e-precos"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PE.Configurar)]
 @using PE = CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades
 @using System.Globalization
@@ -29,6 +30,7 @@
         else {<Botao Tipo="principal" Icone="mais" OnClick="NovoTipo" data-acao="novo-tipo">Novo tipo</Botao>}
     }</Acoes>
 </CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDoFinanceiro.ServicosEPrecos" Ativa="especialidades" />
 
 <Abas Itens="AbasDaTela()" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Especialidades e exames" />
 
