@@ -157,7 +157,7 @@ public class RelatoriosNoBancoTests
         TabelaDoRelatorio T(RelatorioPronto r, string titulo) => r.Tabelas.Single(t => t.Titulo == titulo);
         IReadOnlyList<object?> L(RelatorioPronto r, string titulo, string item) => T(r, titulo).Linhas.Single(l => (string)l[0]! == item);
         static object? V(object? celula) => celula is CelulaTipada t ? t.Valor : celula;
-        dia.Tabelas.Select(t => t.Titulo).Should().Equal("Produção por especialidade", "Produção por modalidade", "Recebimentos por forma", "Frequência e ocupação",
+        dia.Tabelas.Select(t => t.Titulo).Should().Equal("Produção por especialidade", "Produção por tipo de atendimento", "Recebimentos por forma", "Frequência e ocupação",
             "Movimento", "Próximos 7 dias", "Segmentação", "Origem do agendamento", "Desconto e estorno", "Produção por profissional", "Recebimentos × antecipações",
             "Saídas do balcão", "A receber do período");
 
@@ -166,7 +166,7 @@ public class RelatoriosNoBancoTests
         L(dia, "Recebimentos por forma", "PIX").Should().Equal("PIX", 150m, 150m, 10.9m);
         L(dia, "Recebimentos por forma", "Outras formas (transferência, boleto, sem forma)").Skip(1).Should().Equal(120m, 120m, 8.8m);
         T(dia, "Recebimentos por forma").Total.Should().Equal("Total recebido", 1370m, 1370m, 100m);
-        L(dia, "Produção por modalidade", "Consulta").Should().Equal("Consulta", 700m, 700m, 100.0m);
+        L(dia, "Produção por tipo de atendimento", "Consulta").Should().Equal("Consulta", 700m, 700m, 100.0m);
         V(L(dia, "Frequência e ocupação", "Horários ofertados")[1]).Should().Be(18);
         V(L(dia, "Frequência e ocupação", "Ocupação")[1]).Should().Be(16.7m);
         V(L(dia, "Frequência e ocupação", "Receita por horário ofertado")[1]).Should().Be(38.89m, "700 ÷ 18");
@@ -199,14 +199,14 @@ public class RelatoriosNoBancoTests
         {
             var esperado = (decimal)r.Numeros.Single(n => n.Rotulo == "Faturado").Valor!;
             T(r, "Produção por especialidade").Total![1].Should().Be(esperado);
-            T(r, "Produção por modalidade").Total![1].Should().Be(esperado);
+            T(r, "Produção por tipo de atendimento").Total![1].Should().Be(esperado);
             T(r, "Produção por profissional").Total![2].Should().Be(esperado, "Dia: produzido");
             T(r, "Segmentação").Total![2].Should().Be(esperado, "Dia (valor)");
             T(r, "Produção por especialidade").Linhas.Sum(l => (decimal)l[1]!).Should().Be(esperado, "a soma das linhas fecha com o total");
-            T(r, "Produção por modalidade").Linhas.Where(l => l[1] is not null).Sum(l => (decimal)l[1]!).Should().Be(esperado);
+            T(r, "Produção por tipo de atendimento").Linhas.Where(l => l[1] is not null).Sum(l => (decimal)l[1]!).Should().Be(esperado);
             T(r, "Produção por profissional").Linhas.Sum(l => (decimal)l[2]!).Should().Be(esperado);
             var acc = (decimal)T(r, "Produção por especialidade").Total![2]!;
-            new[] { (decimal)T(r, "Produção por modalidade").Total![2]!, (decimal)T(r, "Produção por profissional").Total![6]!, (decimal)T(r, "Segmentação").Total![4]! }
+            new[] { (decimal)T(r, "Produção por tipo de atendimento").Total![2]!, (decimal)T(r, "Produção por profissional").Total![6]!, (decimal)T(r, "Segmentação").Total![4]! }
                 .Should().OnlyContain(x => x == acc, "o acumulado também é o mesmo");
         }
         T(dia, "Saídas do balcão").Linhas.Single().Should().Match<IReadOnlyList<object?>>(l => (string)l[1]! == "Material de limpeza" && (decimal)l[5]! == 30m);
@@ -341,7 +341,7 @@ public class RelatoriosNoBancoTests
         Numero(r, "Receita prevista").Should().Be(920m, "350 + 350 + 100 + 120");
         Numero(r, "Já pago").Should().Be(450m, "350 pago ao marcar + 100 do pacote");
         Numero(r, "A receber").Should().Be(470m);
-        var modalidade = r.Tabelas.Single(t => t.Titulo == "Por modalidade");
+        var modalidade = r.Tabelas.Single(t => t.Titulo == "Por quem paga");
         modalidade.Linhas.Select(l => (l[0], l[1], l[2])).Should().BeEquivalentTo(new[]
         {
             ((object?)"Particular", (object?)2, (object?)700m), ("Convênio Previsão Exemplo", 1, 120m), ("Pacote", 1, 100m),

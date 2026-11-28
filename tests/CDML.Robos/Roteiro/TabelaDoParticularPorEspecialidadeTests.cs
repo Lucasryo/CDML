@@ -6,15 +6,15 @@ using static Microsoft.Playwright.Assertions;
 namespace CDML.Robos.Roteiro;
 
 /// <summary>
-/// Preço do particular por especialidade e por tipo de atendimento (dono, 24/11/2026; contrato em
-/// Shared/CDML/preco-especialidade/CONTRATO.md). Pelo caminho real: perfil Master fixado na prévia, menu Cadastros › Tabela do
-/// particular, "Novo preço" com a especialidade (#np-especialidade) e o tipo de atendimento (#np-tipo-atendimento), descrição,
-/// preço e data; incluído, a linha aparece na tabela com as colunas Especialidade e Tipo de atendimento preenchidas.
+/// Preço do particular por tipo e especialidade (dono, 24/11/2026; v89, ponto 4: a "Modalidade" saiu). Pelo caminho real:
+/// perfil Master fixado na prévia, menu Configuração › Tabela do particular, "Novo preço" com a especialidade (#np-especialidade),
+/// descrição, preço e data; incluído, a linha aparece com a Especialidade preenchida. Prova negativa: nem o pop-out nem a
+/// tabela falam em "Modalidade".
 /// </summary>
 public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
     [FatoDoRoteiro]
-    public Task Preco_por_especialidade_e_tipo_de_atendimento_entra_na_tabela() => RodarAsync("Roteiro · preço por especialidade", async s =>
+    public Task Preco_por_especialidade_entra_na_tabela_sem_modalidade() => RodarAsync("Roteiro · preço por especialidade", async s =>
     {
         var p = s.Pagina;
         var descricao = $"Consulta fictícia por especialidade {Ajuda.Sufixo()}";
@@ -31,10 +31,11 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         var janela = Ajuda.Janela(p, "Novo preço do particular");
         await Expect(janela).ToBeVisibleAsync(new() { Timeout = 10_000 });
 
-        s.Passo("especialidade e tipo de atendimento");
+        s.Passo("especialidade; a \"Modalidade\" não aparece mais");
+        await Expect(janela.Locator("#np-tipo-atendimento")).ToHaveCountAsync(0);
+        await Expect(janela.GetByText("Modalidade")).ToHaveCountAsync(0);
         var especialidade = await EscolherAsync(janela, "np-especialidade");
-        var tipoDeAtendimento = await EscolherAsync(janela, "np-tipo-atendimento");
-        s.Passo($"escolhidos: {especialidade} · {tipoDeAtendimento}");
+        s.Passo($"escolhida: {especialidade}");
 
         s.Passo($"descrição \"{descricao}\", R$ 230,00, a partir de hoje");
         await janela.Locator("#np-descricao").FillAsync(descricao);
@@ -48,17 +49,16 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await s.EsperarAsync();
         await s.ConferirAsync("depois de incluir o preço por especialidade");
 
-        s.Passo("a tabela tem as colunas Especialidade e Tipo de atendimento");
+        s.Passo("a tabela tem a coluna Especialidade e não tem Modalidade");
         var cabecalho = p.Locator("main thead th");
         await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Especialidade\s*$") })).ToHaveCountAsync(1);
-        await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Modalidade\s*$") })).ToHaveCountAsync(1);
+        await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Modalidade\s*$") })).ToHaveCountAsync(0);
 
-        s.Passo("a linha nova traz a especialidade e o tipo de atendimento, nas colunas certas");
+        s.Passo("a linha nova traz a especialidade na coluna certa");
         var linha = p.Locator("main tbody tr").Filter(new() { HasText = descricao });
         await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 10_000 });
         await Expect(linha).ToContainTextAsync("230,00");
         await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Especialidade"))).ToContainTextAsync(especialidade);
-        await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Modalidade"))).ToContainTextAsync(tipoDeAtendimento);
     });
 
     /// <summary>

@@ -118,7 +118,7 @@ public class RdoNoBancoTests
         Numero(rdo, "Ticket médio").Should().Be(200m, "faturado ÷ realizados com valor > 0 = 600 ÷ 3 (Chefe, 26/11: como a diária média do hotel)");
 
         // As 13 tabelas do modelo do dono (CONTRATOS.md, c7a9ec48), com Dia e Acumulado.
-        rdo.Tabelas.Select(t => t.Titulo).Should().Equal("Produção por especialidade", "Produção por modalidade", "Recebimentos por forma",
+        rdo.Tabelas.Select(t => t.Titulo).Should().Equal("Produção por especialidade", "Produção por tipo de atendimento", "Recebimentos por forma",
             "Frequência e ocupação", "Movimento", "Próximos 7 dias", "Segmentação", "Origem do agendamento", "Desconto e estorno",
             "Produção por profissional", "Recebimentos × antecipações", "Saídas do balcão", "A receber do período");
 

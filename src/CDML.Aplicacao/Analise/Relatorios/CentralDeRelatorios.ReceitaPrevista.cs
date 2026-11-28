@@ -59,7 +59,7 @@ public sealed partial class CentralDeRelatorios
         {
             new("Por profissional", Colunas([("Profissional", TipoDaColuna.Texto), .. colunas]), Agrupar(h => nomes.GetValueOrDefault(h.ProfissionalId, "Profissional")), total, Vazio),
             new("Por especialidade", Colunas([("Especialidade", TipoDaColuna.Texto), .. colunas]), Agrupar(h => h.Especialidade ?? "Sem especialidade"), total, Vazio),
-            new("Por modalidade", Colunas([("Modalidade", TipoDaColuna.Texto), .. colunas]), Agrupar(h => h.Modalidade), total, Vazio),
+            new("Por quem paga", Colunas([("Quem paga", TipoDaColuna.Texto), .. colunas]), Agrupar(h => h.Modalidade), total, Vazio),
         };
 
         var dias = Dias(p.Inicio, p.Fim);

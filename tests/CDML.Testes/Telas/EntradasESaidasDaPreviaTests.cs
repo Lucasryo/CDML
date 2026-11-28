@@ -39,14 +39,14 @@ public class EntradasESaidasDaPreviaTests : ContextoDasTelas
         var rdo = await Services.GetRequiredService<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios>()
             .GerarAsync(new CDML.Aplicacao.Analise.Relatorios.PedidoDeRelatorio(CDML.Aplicacao.Analise.Relatorios.TipoDeRelatorio.Rdo, hoje, hoje));
         ((decimal)rdo.Numeros.Single(n => n.Rotulo == "Faturado").Valor!).Should().BeGreaterThan(0m, "o retorno particular recebido hoje tem a conta dele");
-        // QA do Design: a coluna Dia da produção por especialidade e por modalidade soma o mesmo faturado do dia das outras tabelas.
+        // QA do Design: a coluna Dia da produção por especialidade e por tipo de atendimento soma o mesmo faturado do dia das outras tabelas.
         var faturado = (decimal)rdo.Numeros.Single(n => n.Rotulo == "Faturado").Valor!;
-        foreach (var titulo in new[] { "Produção por especialidade", "Produção por modalidade" })
+        foreach (var titulo in new[] { "Produção por especialidade", "Produção por tipo de atendimento" })
         {
             rdo.Tabelas.Single(t => t.Titulo == titulo).Linhas.Sum(l => l[1] as decimal? ?? 0m).Should().Be(faturado, titulo);
         }
 
-        rdo.Tabelas.Single(t => t.Titulo == "Produção por modalidade").Linhas.Single(l => (string)l[0]! == "Retorno")[1].Should().Be(150m, "o retorno particular pago hoje");
+        rdo.Tabelas.Single(t => t.Titulo == "Produção por tipo de atendimento").Linhas.Single(l => (string)l[0]! == "Retorno")[1].Should().Be(150m, "o retorno particular pago hoje");
         var freq = rdo.Tabelas.Single(t => t.Titulo == "Frequência e ocupação");
         int V(string item, int coluna) => (int)((CDML.Aplicacao.Analise.Relatorios.CelulaTipada)freq.Linhas.Single(l => (string)l[0]! == item)[coluna]!).Valor!;
         foreach (var c in new[] { 1, 2 })

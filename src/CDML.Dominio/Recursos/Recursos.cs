@@ -17,7 +17,7 @@ public sealed record DefinicaoDeRecurso(string Chave, string Nome, string Descri
 
 /// <summary>
 /// Os recursos que a clínica liga e desliga em Configuração › Recursos, todos LIGADOS por padrão (o comportamento de hoje não
-/// muda). Idempotente: o catálogo é código, não semente; o banco só guarda o que alguém mudou. Recurso que não está aqui
+/// muda), menos Orçamentos (v89, dono: saiu do menu; nasce desligado e a clínica liga em Recursos). Idempotente: o catálogo é código, não semente; o banco só guarda o que alguém mudou. Recurso que não está aqui
 /// (chave desconhecida) vale como ligado: nada some sem querer.
 /// </summary>
 public static class CatalogoDeRecursos
@@ -127,7 +127,8 @@ public static class CatalogoDeRecursos
             "Consultório", "Consultório › Atendimento › Ver tudo e ficha do paciente › Linha do tempo"),
         new(RecepcaoDoDia, "Recepção do dia", "A fila e os atendimentos do dia na recepção.", "Recepção", "Recepção › Recepção do dia"),
         new(Agenda, "Agenda", "A agenda de marcação de consultas.", "Recepção", "Recepção › Agenda"),
-        new(Orcamentos, "Orçamentos", "Orçamentos de particular para o paciente.", "Recepção", "Recepção › Orçamentos"),
+        new(Orcamentos, "Orçamentos", "Orçamentos de particular para o paciente. Sem item no menu: abre pelo endereço recepcao/orcamentos.", "Recepção", "recepcao/orcamentos (sem item no menu)",
+            LigadoPorPadrao: false),
         new(RecadosEPendencias, "Recados e pendências", "Os recados e pendências da recepção.", "Recepção", "Recepção › Recados e pendências"),
         new(Retencao, "Pacientes para voltar", "Quem está há X dias sem voltar (regra da clínica, padrão 90 dias), para convidar, ligar ou marcar. Junta a antiga Retenção e a lista do CRM.", "Recepção", "Recepção › Pacientes para voltar"),
         new(Pacientes, "Pacientes", "O cadastro e a ficha dos pacientes.", "Recepção", "Recepção › Pacientes"),

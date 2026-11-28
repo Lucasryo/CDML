@@ -100,7 +100,9 @@ public class RecursosNoBancoTests
         detalhe.Ambientes.Single(e => e.Atual).Nome.Should().Be("Produção");
         (await admin.ListarAsync()).Single(r => r.Chave == chave).Excecoes.Should().Be(1, "o perfil Recepção difere do ambiente");
         // Dono (21/11): tudo nasce ligado. O WhatsApp do CRM também; sem a chave da API no servidor, os envios ficam simulados.
-        CatalogoDeRecursos.Todos.Should().OnlyContain(r => r.LigadoPorPadrao);
+        // v89: a exceção é Orçamentos, que saiu do menu e nasce desligado.
+        CatalogoDeRecursos.Todos.Where(r => r.Chave != CatalogoDeRecursos.Orcamentos).Should().OnlyContain(r => r.LigadoPorPadrao);
+        CatalogoDeRecursos.Achar(CatalogoDeRecursos.Orcamentos)!.LigadoPorPadrao.Should().BeFalse();
 
         // Auditoria no mesmo salvamento de cada mudança (quem, de/para): três mudanças gravadas, três registros.
         var auditoria = a.Banco().Set<CDML.Dominio.Financeiro.RegistroDeAuditoria>().Where(r => r.Acao == "recurso.mudou").ToList();
@@ -109,7 +111,7 @@ public class RecursosNoBancoTests
 
         // O cache: lido agora, guarda; a mudança o descarta (o próximo pedido relê o banco).
         var cache = a.Servico<CacheDosRecursos>();
-        (await recursos.DesligadosAsync()).Should().BeEmpty("a Renata não é do perfil Recepção e tudo nasce ligado (dono, 21/11)");
+        (await recursos.DesligadosAsync()).Should().Equal([CatalogoDeRecursos.Orcamentos], "a Renata não é do perfil Recepção e tudo nasce ligado (dono, 21/11), menos Orçamentos (v89)");
         (await admin.MudarAsync(new MudancaPedida(chave, EscopoDoRecurso.Ambiente, "Production", false, null))).Sucesso.Should().BeTrue();
         (await recursos.DesligadosAsync()).Should().Contain(chave, "a mudança vale na hora, sem esperar os 30 s do cache");
 

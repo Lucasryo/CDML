@@ -44,7 +44,10 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             await AcharNasLinhasAsync(s, "main [data-agendamento]:is([data-situacao=agendado], [data-situacao=confirmado])", "a[href*='/comprovante'][href*='recepcao/agendamento/']");
             await AbrirAsync(s, p.Locator("a[href*='/comprovante'][href*='recepcao/agendamento/']").First, "comprovante-do-agendamento");
 
-            s.Passo("orçamento (Orçamentos › Novo › Salvar e imprimir)");
+            // v89 (dono, ponto 6): Orçamentos saiu do menu e nasce desligado. A clínica que quer liga em Configuração › Recursos e
+            // abre pelo endereço; o robô faz o mesmo e desliga de novo no fim, para não mudar a prévia dos outros robôs.
+            s.Passo("orçamento (liga o recurso › recepcao/orcamentos › Novo › Salvar e imprimir)");
+            await RecursoAsync(s, "orcamentos", ligar: true);
             await PeloMenuAsync(s, "/recepcao/orcamentos");
             await p.Locator("[data-acao=novo-orcamento]").ClickAsync();
             var janela = p.Locator("[data-form-orcamento]");
@@ -67,6 +70,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             await s.EsperarAsync();
             await Expect(p.Locator("[data-form-orcamento]")).ToHaveCountAsync(0, new() { Timeout = 10_000 });
             await ProvarAsync(s, "orcamento");
+            await RecursoAsync(s, "orcamentos", ligar: false);
 
             s.Passo("termo, recibo de IR e folha de acesso (Pacientes › paciente)");
             await PacienteAsync(s);
@@ -291,6 +295,23 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
         }
 
         await s.IrParaAsync(tela);
+    }
+
+    /// <summary>Liga ou desliga um recurso neste ambiente pelo interruptor de Configuração › Recursos (desligar pede confirmação).</summary>
+    private static async Task RecursoAsync(Sessao s, string chave, bool ligar)
+    {
+        var p = s.Pagina;
+        await FecharTudoAsync(p);
+        await s.IrParaAsync("/configuracao/recursos");
+        var interruptor = p.Locator($"[data-interruptor='{chave}']");
+        await Expect(interruptor).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        var esperado = ligar ? "true" : "false";
+        if (await interruptor.GetAttributeAsync("aria-checked") == esperado) return;
+        s.Passo($"recurso {chave}: {(ligar ? "ligar" : "desligar")}");
+        await interruptor.ClickAsync();
+        if (!ligar) await p.Locator("[data-sim]").First.ClickAsync();
+        await Expect(interruptor).ToHaveAttributeAsync("aria-checked", esperado, new() { Timeout = 15_000 });
+        await s.EsperarAsync();
     }
 
     /// <summary>Clica as linhas uma a uma até achar a ação (no pop-out da linha ou no detalhe); com clicar, clica nela.</summary>
