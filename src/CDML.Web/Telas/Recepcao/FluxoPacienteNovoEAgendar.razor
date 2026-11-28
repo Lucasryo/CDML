@@ -597,6 +597,12 @@
                 </SugestaoDoFluxo>
                 @if (_mensagem is not null) {<blockquote class="fluxo-mensagem" data-mensagem-whatsapp>@_mensagem</blockquote>}
             }
+            @* Coberto por pacote com mais sessões sem horário: a série das próximas já vem preenchida (como no Agendar de antes, v89). *@
+            @if (_cobranca is { Pacote: not null, SessoesSemHorario: >= 2 } pac && _agendamentoId is { } agp && _horario is { } hp && Usuario.Pode(P.Agendar))
+            {
+                <SugestaoDoFluxo Rotulo="@($"O pacote tem {pac.SessoesSemHorario} sessões ainda sem horário.")" RotuloDaAcao="Marcar as próximas sessões" TipoDaAcao="secundario"
+                                 OnAcao="@(() => Nav.NavigateTo($"recepcao/agenda?acao=proximas&ag={agp}&dia={hp.Data:yyyy-MM-dd}", forceLoad: true))" AcaoId="fluxo-proximas-sessoes" data-sessoes-sem-horario />
+            }
         </div>
     };
 
