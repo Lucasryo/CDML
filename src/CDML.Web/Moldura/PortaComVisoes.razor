@@ -16,8 +16,11 @@
     /// <summary>O id da visão desta tela (o mesmo de <see cref="VisaoDaPorta.Id"/>).</summary>
     [Parameter, EditorRequired] public string Ativa { get; set; } = string.Empty;
 
+    /// <summary>A contagem de uma visão, pelo id (Clínica, v88: os pedidos do portal que esperam a recepção, na aba da Agenda).</summary>
+    [Parameter] public IReadOnlyDictionary<string, int>? Contagens { get; set; }
+
     private IReadOnlyList<Aba> Visiveis => Grupo.Visoes
         .Where(v => PermissaoDasTelas.PodeAbrir(Usuario, v.Endereco))
-        .Select(v => new Aba(v.Id, v.Rotulo, Href: v.Endereco))
+        .Select(v => new Aba(v.Id, v.Rotulo, Contagens is not null && Contagens.TryGetValue(v.Id, out var n) && n > 0 ? n : null, v.Endereco))
         .ToList();
 }

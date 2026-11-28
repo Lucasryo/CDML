@@ -140,7 +140,7 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
             var p = s.Pagina;
             await p.GotoAsync("/previa/ver-como?perfil=recepcao");
             await s.EsperarAsync();
-            await PeloMenuAsync(s, "Recepção > Pedidos do portal");
+            s.Passo("Agenda › Pedidos do portal"); await Ajuda.PelaPortaAsync(s.Pagina, "Recepção", ["Agenda"], "agenda", "Pedidos do portal"); await s.EsperarAsync();
             await Expect(p.Locator("main tr[data-pedido]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await ConferirAsync(p, 1366, "recepcao-pedidos-lista");
 
@@ -217,7 +217,7 @@ public sealed class PedidoPeloPortalTests(AmbienteDosRobos ambiente) : RoboBase(
                 var p = s.Pagina;
                 await p.GotoAsync("/previa/ver-como?perfil=recepcao");
                 await s.EsperarAsync();
-                await PeloMenuAsync(s, "Recepção > Pedidos do portal");
+                s.Passo("Agenda › Pedidos do portal"); await Ajuda.PelaPortaAsync(s.Pagina, "Recepção", ["Agenda"], "agenda", "Pedidos do portal"); await s.EsperarAsync();
                 await p.Locator("main [role=tab]", new() { HasText = "Todos" }).First.ClickAsync();
                 await Expect(p.Locator("main tr[data-pedido]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await ConferirAsync(p, largura, "recepcao-pedidos-lista");

@@ -65,6 +65,15 @@ public sealed record PerfilParaOAcesso(Guid PerfilId, string Nome, bool Consulto
 public sealed record OpcoesDoAcesso(IReadOnlyList<PerfilParaOAcesso> Perfis, IReadOnlyList<UsuarioParaLigar> UsuariosLivres);
 
 /// <summary>
+/// Uma pessoa da Equipe (ADENDO v88: Profissionais + Usuários e acessos numa tela, cada pessoa uma vez). O profissional ligado a
+/// um usuário aparece uma vez só, com o selo do que falta; o usuário sem profissional (a recepção) só aparece para o Master.
+/// </summary>
+/// <param name="Apoio">A segunda linha: a especialidade e o conselho do profissional, ou o e-mail de quem só tem acesso.</param>
+/// <param name="Perfil">O perfil do acesso; nulo sem acesso ou para quem não administra acessos.</param>
+public sealed record MembroDaEquipe(Guid? ProfissionalId, Guid? UsuarioId, string Nome, string? Apoio, string? Email, string? Perfil, bool Ativo,
+    FaltaNoProfissional? Falta);
+
+/// <summary>
 /// O cadastro do profissional completo (dono, 28/11/2026: "a grade e as opções do profissional deveriam vir já no cadastro"). Um
 /// lugar só para quem é, a agenda, o acesso e os valores; cada parte continua com o serviço e a permissão dela, e o "Cadastrar"
 /// grava tudo numa transação: se um passo recusa, nada fica pela metade.
@@ -73,6 +82,12 @@ public interface IServicoDoProfissionalCompleto
 {
     /// <summary>Faturamento.Ver. O que falta a cada profissional ativo (o selo da lista).</summary>
     Task<IReadOnlyDictionary<Guid, FaltaNoProfissional>> FaltasAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Faturamento.Ver ou Acesso.Gerenciar. A Equipe: os profissionais (com o selo) e, só para o Master, os usuários sem profissional.
+    /// Sem <paramref name="incluirInativos"/>, só os ativos.
+    /// </summary>
+    Task<IReadOnlyList<MembroDaEquipe>> EquipeAsync(bool incluirInativos = false, CancellationToken ct = default);
 
     /// <summary>Faturamento.Ver. O profissional para as abas do editar; nulo se não existe.</summary>
     Task<ProfissionalParaEditar?> LerAsync(Guid profissionalId, CancellationToken ct = default);

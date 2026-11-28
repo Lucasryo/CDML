@@ -39,6 +39,38 @@ public sealed class ServicoDoProfissionalCompleto(
         return await FaltasDeAsync(profissionais.Select(p => (p.Id, p.Especialidade)).ToList(), ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<MembroDaEquipe>> EquipeAsync(bool incluirInativos = false, CancellationToken ct = default)
+    {
+        var master = Usuario.Pode(PermissoesDoAcesso.Gerenciar);
+        if (!master) ExigirLeitura(PermissoesDoFaturamento.Ver);
+        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => incluirInativos || p.Ativo), ct).ConfigureAwait(false);
+        var ids = profissionais.Select(p => p.Id).ToList();
+        var ligados = (await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Where(a => ids.Contains(a.Id) && a.UsuarioId != null)
+            .Select(a => new { a.Id, Usuario = a.UsuarioId!.Value }), ct).ConfigureAwait(false)).ToDictionary(x => x.Id, x => x.Usuario);
+        var usuarios = await Dados.ListarAsync(
+            from u in Dados.Ler<Usuario>()
+            join pf in Dados.Ler<Perfil>() on u.PerfilId equals pf.Id
+            where incluirInativos || u.Ativo
+            select new { u.Id, u.Nome, u.Email, Perfil = pf.Nome, u.Ativo }, ct).ConfigureAwait(false);
+        var porId = usuarios.ToDictionary(u => u.Id);
+        var faltas = await FaltasDeAsync(profissionais.Where(p => p.Ativo).Select(p => (p.Id, p.Especialidade)).ToList(), ct).ConfigureAwait(false);
+        var lista = profissionais.Select(p =>
+        {
+            var u = ligados.TryGetValue(p.Id, out var uid) ? porId.GetValueOrDefault(uid) : null;
+            var apoio = string.Join(" · ", new[] { p.Especialidade, $"{p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            return new MembroDaEquipe(p.Id, ligados.TryGetValue(p.Id, out var l) ? l : null, p.Nome, apoio, master ? u?.Email : null, master ? u?.Perfil : null, p.Ativo,
+                faltas.TryGetValue(p.Id, out var f) ? f : null);
+        }).ToList();
+        if (master)
+        {
+            var comProfissional = ligados.Values.ToHashSet();
+            lista.AddRange(usuarios.Where(u => !comProfissional.Contains(u.Id)).Select(u => new MembroDaEquipe(null, u.Id, u.Nome, u.Email, u.Email, u.Perfil, u.Ativo, null)));
+        }
+
+        var ordem = StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), true);
+        return lista.OrderByDescending(x => x.Ativo).ThenBy(x => x.Nome, ordem).ToList();
+    }
+
     public async Task<ProfissionalParaEditar?> LerAsync(Guid profissionalId, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDoFaturamento.Ver);

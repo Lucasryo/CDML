@@ -31,6 +31,7 @@
         }
     </Acoes>
 </CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaClinica.Documentos" Ativa="emitir" />
 <FluxoDoDocumento Aberto="_novo" PacienteId="@(_novoPara?.PacienteId ?? _rascunho?.PacienteId)" Paciente="@_novoPara?.Paciente" AtendimentoId="@_novoPara?.AtendimentoId"
                   Rascunho="_rascunho" Recentes="Recentes" OnFechar="FecharNovo" />
 @if (EmitidosNaUrl == 1 && Assina) {<EmitidosEmMeuNome />}

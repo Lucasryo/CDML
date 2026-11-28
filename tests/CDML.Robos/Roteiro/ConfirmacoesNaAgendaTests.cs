@@ -78,7 +78,10 @@ public sealed class ConfirmacoesNaAgendaTests(AmbienteDosRobos ambiente) : RoboB
 
             await p.GotoAsync("/previa/ver-como?perfil=profissional");
             await s.EsperarAsync();
-            await PeloMenuAsync("Consultório > Minha agenda");
+            // ADENDO v88: a Minha agenda é a visão Semana do Meu dia (porta).
+            s.Passo("Consultório › Meu dia › Minha agenda");
+            await Ajuda.PelaPortaAsync(p, "Consultório", ["Meu dia"], "meu-dia", "Minha agenda");
+            await s.EsperarAsync();
             await Expect(p.Locator("main tr").Nth(1)).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await p.Locator("main [role=tab]", new() { HasText = "Semana" }).First.ClickAsync();
             await s.EsperarAsync();
