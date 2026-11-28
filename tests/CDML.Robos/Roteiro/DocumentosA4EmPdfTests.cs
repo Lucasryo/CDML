@@ -403,9 +403,17 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
         {
             var fechar = p.Locator(".sobreposto [aria-label=Fechar]:not(.veu):visible, .flutua [aria-label=Fechar]:visible, [data-detalhe-grande] [aria-label=Fechar]:visible, .popout--detalhe [aria-label=Fechar]:visible").Last;
             var fora = p.Locator("[data-clique-fora]").Last;
-            if (await fechar.CountAsync() > 0) await fechar.ClickAsync(new() { Timeout = 5_000 });
-            else if (await fora.CountAsync() > 0) await fora.ClickAsync(new() { Force = true, Timeout = 5_000 });
-            else await p.Keyboard.PressAsync("Escape");
+            try
+            {
+                if (await fechar.CountAsync() > 0) await fechar.ClickAsync(new() { Timeout = 5_000 });
+                else if (await fora.CountAsync() > 0) await fora.ClickAsync(new() { Force = true, Timeout = 5_000 });
+                else await p.Keyboard.PressAsync("Escape");
+            }
+            catch (Exception e) when (e is TimeoutException or PlaywrightException)
+            {
+                // O pop-out fechou entre achar o × e clicar (um Esc anterior já o fechava: "element was detached", CI 28/11, lição 31).
+                // Não é falha: o laço confere de novo o que ainda está aberto.
+            }
             await p.WaitForTimeoutAsync(400);
         }
     }
