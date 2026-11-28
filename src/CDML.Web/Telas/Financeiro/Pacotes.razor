@@ -8,7 +8,6 @@
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Financeiro
 @using CDML.Dominio.Recepcao
-@using CDML.Web.Telas.Recepcao
 @inject Dialogos Dialogos
 @inject IPacotesNaTela Servico
 @inject IPacientesNaTela Pacientes
@@ -47,16 +46,26 @@
 
 <section class="pilha g-16" aria-labelledby="pac-paciente" data-pacotes-do-paciente>
     <h2 id="pac-paciente" class="so-leitor">Pacotes do paciente</h2>
-    @* v89 (dono: a busca em caixas cinzas estava fora do padrão): a MESMA escolha de paciente do Agendar, com a lista de achados e o Trocar. *@
-    <div class="pilha g-8 pacotes__busca" @ref="_trechoDaBusca">
-        <EscolhaDePaciente IdDaBusca="pac-busca" PacienteId="_paciente?.PacienteId" Nome="@_paciente?.Nome" PacienteIdChanged="TrocouPacienteAsync" AoEscolherPaciente="EscolherAsync" />
+    <div class="linha g-8" @ref="_trechoDaBusca">
+        <Busca Rotulo="Paciente (nome, CPF ou telefone)" Id="pac-busca" Valor="@_busca" ValorChanged="BuscarAsync" Larga="true" />
         @* D047: "Vender pacote" sem paciente não fica mudo: leva o foco à busca e diz o que falta. *@
         @if (_pedirPaciente && _paciente is null) {<Aviso Tipo="atencao" data-escolha-o-paciente-primeiro>Escolha o paciente primeiro: busque pelo nome, CPF ou telefone.</Aviso>}
-        @if (_falhaDaBusca) {<Aviso Tipo="erro" data-falha-busca>Não deu para abrir o paciente. Tente de novo; se continuar, peça ao gestor a permissão de lançar no financeiro.</Aviso>}
+        @if (_falhaDaBusca) {<Aviso Tipo="erro" data-falha-busca>Não deu para buscar o paciente. Tente de novo; se continuar, peça ao gestor a permissão de lançar no financeiro.</Aviso>}
     </div>
+    @if (_achados.Count > 0 && _paciente is null)
+    {
+        <ul class="lista-curta" data-achados>
+            @foreach (var p in _achados.Take(6))
+            {
+                <li class="lista-curta__linha"><button type="button" class="lista-curta__texto" @onclick="() => EscolherAsync(p)" data-paciente="@p.PacienteId">
+                    <span class="forte">@p.Nome</span>@if (p.Cpf is not null) {<span class="t-12 suave num"> · @p.Cpf</span>}</button></li>
+            }
+        </ul>
+    }
 
     @if (_paciente is { } pac)
     {
+        <div class="linha g-8"><span class="forte" data-paciente-escolhido>@pac.Nome</span><Botao Tipo="texto" Compacto="true" OnClick="Limpar" data-acao="trocar-paciente">Trocar</Botao></div>
         @switch (_doPaciente.Estado)
         {
             case EstadoDaLeitura.Carregando when _doPaciente.Dado is null:
@@ -84,7 +93,7 @@
                 break;
         }
     }
-    else
+    else if (_achados.Count == 0)
     {
         <p class="suave" data-escolha-o-paciente>Busque o paciente para ver os pacotes dele ou vender um novo.</p>
     }
@@ -164,6 +173,8 @@
 @code {
     private readonly Leitura<IReadOnlyList<PacoteNoCatalogo>> _catalogo = new();
     private readonly Leitura<IReadOnlyList<PacoteDoPacienteNaTela>> _doPaciente = new();
+    private string _busca = string.Empty;
+    private IReadOnlyList<PacienteNaLista> _achados = [];
     private bool _falhaDaBusca;
     private PacienteNaLista? _paciente;
 
@@ -235,20 +246,30 @@
         ? _doPaciente.CarregarAsync(ct => Servico.DoPacienteAsync(p.PacienteId, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Pacotes: pacotes do paciente não lidos"))
         : Task.CompletedTask;
 
+    private async Task BuscarAsync(string texto)
+    {
+        _busca = texto;
+        _paciente = null;
+        _falhaDaBusca = false;
+        try { _achados = string.IsNullOrWhiteSpace(texto) || texto.Trim().Length < 2 ? [] : await Pacientes.BuscarAsync(texto); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Sem permissão ou falha de leitura: a tela avisa e continua de pé (B19).
+            Log.LogError(ex, "Pacotes: busca de paciente falhou");
+            _achados = [];
+            _falhaDaBusca = true;
+        }
+    }
+
     private async Task EscolherAsync(PacienteNaLista p)
     {
         _paciente = p;
+        _achados = [];
+        _busca = p.Nome;
         await CarregarDoPacienteAsync();
     }
 
-    private void Limpar() => _paciente = null;
-
-    /// <summary>"Trocar" na escolha de paciente: volta à busca.</summary>
-    private Task TrocouPacienteAsync(Guid? id)
-    {
-        if (id is null) Limpar();
-        return Task.CompletedTask;
-    }
+    private void Limpar() { _paciente = null; _busca = string.Empty; _achados = []; }
 
     private ElementReference _trechoDaBusca;
     private bool _pedirPaciente;

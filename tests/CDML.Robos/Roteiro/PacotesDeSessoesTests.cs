@@ -199,7 +199,7 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await Menu.IrAsync(s, "Particular", "Pacotes");
         s.Passo($"buscar {nome} e abrir \"Cancelar pacote\"");
         await p.Locator("#pac-busca").FillAsync(nome);
-        await p.Locator("[data-achados] [data-achado]").Filter(new() { HasText = nome }).First.ClickAsync();
+        await p.Locator("[data-achados] [data-paciente]").Filter(new() { HasText = nome }).First.ClickAsync();
         var cartao = p.Locator("[data-pacote]").Filter(new() { HasText = "Fisioterapia" }).First;
         await Expect(cartao).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await cartao.Locator("[data-acao=cancelar-pacote]").ClickAsync();

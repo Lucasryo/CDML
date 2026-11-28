@@ -25,7 +25,7 @@ public sealed class FluxoDoPacoteTests(AmbienteDosRobos ambiente) : RoboBase(amb
 
         s.Passo($"buscar {nome} e abrir \"Vender pacote\"");
         await p.Locator("#pac-busca").FillAsync(nome);
-        await p.Locator("[data-achados] [data-achado]").Filter(new() { HasText = nome }).First.ClickAsync();
+        await p.Locator("[data-achados] [data-paciente]").Filter(new() { HasText = nome }).First.ClickAsync();
         await Expect(p.Locator("[data-paciente-escolhido]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await p.Locator("[data-acao=vender]").First.ClickAsync();
         var fluxo = p.Locator("[data-fluxo=vender-pacote]");
