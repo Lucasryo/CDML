@@ -1,0 +1,454 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Recepcao
+@using CDML.Web.Telas.Consultorio
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@inject IAgendaNaTela Agenda
+@inject IServiceProvider Servicos
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<GuiaDeBloqueio> Log
+@* Guia "Bloquear horário ou ausência" (v88, dono 28/11/2026): 1 quando → 2 motivo (pílulas: os de sempre e os que a clínica já usou)
+   → 3 os pacientes afetados, cada um com "Remarcar" pelo guia de remarcar (quem hospeda troca um guia pelo outro e volta: um
+   pop-out por vez). O resumo ao lado conta os afetados ao vivo, antes de gravar.
+   - Na Agenda (recepção): de quem (um profissional ou a clínica toda), os dias e, se for só um horário, as horas. Grava pelo
+     BloquearAsync da agenda; os próximos bloqueios e feriados ficam no passo 1, com Remover.
+   - Na Minha agenda (médico): fechar um horário (BloquearAsync da agenda do médico), não venho ou saio mais cedo (AvisarAusenciaAsync:
+     a recepção recebe o aviso na Mesa, com os afetados). Os afetados vêm da própria Minha agenda. *@
+
+<FluxoGuiado Aberto="Aberto" Id="bloqueio" Titulo="@Titulo" Passo="@(_feito ? 3 : _passo)" Total="3" Contexto="@Contexto"
+             RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync" OnVoltar="@(_feito ? default : EventCallback.Factory.Create(this, () => _passo--))"
+             OnFechar="FecharAsync" PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" Concluido="_feito"
+             Gravando="_gravando" RotuloAoGravar="@(Ausencia ? "Avisando…" : "Bloqueando…")">
+    <Miniatura><Icone Nome="@(Ausencia ? "atencao" : "cadeado")" /></Miniatura>
+    <ChildContent>
+        @if (_erro is { Ok: false, Erros.Count: 0 } erro) {<Aviso Tipo="erro" data-recusa>@erro.Mensagem</Aviso>}
+        else if (_erro is { Ok: false } erroDoCampo && _passo == 3) {<Aviso Tipo="erro" data-recusa>@erroDoCampo.FraseSemCampo</Aviso>}
+        @if (_feito) {@Afetados()}
+        else if (_passo == 1) {@Quando()}
+        else {@Motivo()}
+    </ChildContent>
+    <Lado>
+        <ResumoDaAcao data-resumo-do-bloqueio>
+            <LinhaDoResumo Rotulo="O quê">@NomeDoTipo()</LinhaDoResumo>
+            @if (!Medico) {<LinhaDoResumo Rotulo="De quem">@DeQuem()</LinhaDoResumo>}
+            <LinhaDoResumo Rotulo="Quando">@Periodo()</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Motivo">@(string.IsNullOrWhiteSpace(MotivoFinal) ? "—" : MotivoFinal)</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Pacientes afetados" Forte="true" data-conta-afetados>@ContaDosAfetados()</LinhaDoResumo>
+        </ResumoDaAcao>
+        @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" Vivo="!_feito" />}
+    </Lado>
+</FluxoGuiado>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    /// <summary>Da Minha agenda: o médico bloqueia a própria agenda ou avisa a ausência. Falso: a Agenda da recepção.</summary>
+    [Parameter] public bool Medico { get; set; }
+    /// <summary>O profissional que a tela já sabe (a Agenda filtrada); nulo, a clínica toda. Na Minha agenda, ignorado.</summary>
+    [Parameter] public Guid? ProfissionalId { get; set; }
+    /// <summary>O dia em vista na tela (o primeiro dia sugerido).</summary>
+    [Parameter] public DateOnly? Dia { get; set; }
+    [Parameter] public IReadOnlyList<ProfissionalNaAgenda> Profissionais { get; set; } = [];
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Gravou: quem hospeda relê a agenda.</summary>
+    [Parameter] public EventCallback OnBloqueado { get; set; }
+    /// <summary>"Remarcar" de um afetado: quem hospeda abre o guia de remarcar no lugar deste e, ao fechar, volta para cá (Reabrir).</summary>
+    [Parameter] public EventCallback<AgendamentoNaTela> OnRemarcar { get; set; }
+
+    private const string FecharHorario = "fechar", NaoVem = "nao-vem", SaiAntes = "sai-antes";
+    private const string DiaInteiro = "dia", SoUmHorario = "horario";
+
+    private int _passo = 1;
+    private bool _feito, _gravando, _aberto, _lendoAfetados, _afetadosCortados, _falhaAfetados;
+    private string _tipo = FecharHorario, _duracao = DiaInteiro;
+    private string? _alcance, _horaDe, _horaAte, _saiAs, _motivo, _motivoOutro;
+    private DateOnly? _de, _ate;
+    private IReadOnlyList<string> _motivos = RegrasDosGuiasDaAgenda.MotivosDePartida;
+    private IReadOnlyList<BloqueioNaAgenda>? _proximos;
+    private IReadOnlyList<AgendamentoNaTela>? _afetados;
+    private readonly List<string> _remarcados = [];
+    private ResultadoDaAcao? _erro;
+    private int _leitura;
+
+    private bool Ausencia => Medico && _tipo is NaoVem or SaiAntes;
+
+    private bool PodeRemarcar => Usuario.Pode(P.Agendar);
+
+    private string Titulo => _feito
+        ? (_afetados is { Count: > 0 } a ? $"{(Ausencia ? "Avisado" : "Bloqueado")}: {Formato.Quantos(a.Count, "paciente para remarcar", "pacientes para remarcar")}" : Ausencia ? "Pronto: a recepção foi avisada" : "Pronto: horário bloqueado")
+        : Medico ? "Bloquear horário ou ausência" : "Bloquear horário";
+
+    private string? Contexto => _feito ? "pacientes afetados" : _passo == 1 ? "quando" : "motivo";
+
+    private string? RotuloPrincipal => _feito ? null : _passo == 1 ? "Próximo: motivo" : Ausencia ? "Avisar a recepção" : "Bloquear";
+
+    private string? MotivoFinal => _motivo == "outro" ? _motivoOutro?.Trim() : _motivo;
+
+    private string? Faltando => _feito ? null : _passo switch
+    {
+        1 when _de is null => "Escolha o dia.",
+        1 when _tipo == SaiAntes && Formato.LerHora(_saiAs) is null => "Diga a que horas sai.",
+        1 when _tipo == FecharHorario && _duracao == SoUmHorario && (Formato.LerHora(_horaDe) is null || Formato.LerHora(_horaAte) is null) => "Diga das que horas até que horas.",
+        2 when !Ausencia && string.IsNullOrWhiteSpace(MotivoFinal) => "Escolha o motivo.",
+        _ => null,
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Aberto) { _aberto = false; return; }
+        if (_aberto) return;
+        _aberto = true;
+        if (_feito) { await LerAfetadosAsync(); return; }   // voltou do remarcar: a lista sem quem já foi remarcado
+        Reiniciar();
+        await LerRecentesAsync();
+        await LerAfetadosAsync();
+    }
+
+    // ───────────────────────── Passo 1: quando ─────────────────────────
+
+    private RenderFragment Quando() => __builder =>
+    {
+        <div class="pilha g-16" data-passo-quando>
+            @if (Medico)
+            {
+                <PilulasDoFluxo Id="bl-tipo" RotuloAcessivel="O que acontece" Itens="TiposDoMedico" Escolhido="@_tipo" OnEscolher="TrocarTipoAsync" />
+            }
+            else
+            {
+                <CampoEscolha Rotulo="De quem" Id="bl-alcance" Opcoes="DeQuemOpcoes()" Valor="@(_alcance ?? "clinica")" ValorChanged="TrocarAlcanceAsync"
+                              Erro="@_erro?.Erro("Profissional")" />
+            }
+            @if (Ausencia)
+            {
+                <div class="grade grade--2">
+                    <CampoData Rotulo="Dia" Id="bl-de" Valor="_de" ValorChanged="TrocarDeAsync" Erro="@(_erro?.Erro("Data") ?? _erro?.Erro("data"))" />
+                    @if (_tipo == SaiAntes)
+                    {
+                        <CampoTexto Rotulo="Saio às" Id="bl-sai" Tipo="time" Valor="@_saiAs" ValorChanged="TrocarSaidaAsync" Erro="@(_erro?.Erro("SaiAs") ?? _erro?.Erro("saiAs"))" />
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="grade grade--2">
+                    <CampoData Rotulo="Primeiro dia" Id="bl-de" Valor="_de" ValorChanged="TrocarDeAsync" Erro="@(_erro?.Erro("De") ?? _erro?.Erro("de"))" />
+                    <CampoData Rotulo="Último dia" Id="bl-ate" Valor="_ate" ValorChanged="TrocarAteAsync" Opcional="true" Dica="Vazio: só o primeiro dia."
+                               Erro="@(_erro?.Erro("Ate") ?? _erro?.Erro("ate"))" />
+                </div>
+                <PilulasDoFluxo Id="bl-duracao" RotuloAcessivel="O dia inteiro ou só um horário" Itens="Duracoes" Escolhido="@_duracao" OnEscolher="TrocarDuracaoAsync" />
+                @if (_duracao == SoUmHorario)
+                {
+                    <div class="grade grade--2">
+                        <CampoTexto Rotulo="Das" Id="bl-hde" Tipo="time" Valor="@_horaDe" ValorChanged="TrocarHoraDeAsync" Erro="@(_erro?.Erro("HoraDe") ?? _erro?.Erro("horaDe"))" />
+                        <CampoTexto Rotulo="Até" Id="bl-hate" Tipo="time" Valor="@_horaAte" ValorChanged="TrocarHoraAteAsync" Erro="@(_erro?.Erro("HoraAte") ?? _erro?.Erro("horaAte"))" />
+                    </div>
+                }
+            }
+            @if (!Medico) {@Proximos()}
+        </div>
+    };
+
+    private static readonly IReadOnlyList<Opcao> TiposDoMedico = [new(FecharHorario, "Fechar um horário ou dias"), new(NaoVem, "Não venho"), new(SaiAntes, "Saio mais cedo")];
+
+    private static readonly IReadOnlyList<Opcao> Duracoes = [new(DiaInteiro, "O dia inteiro"), new(SoUmHorario, "Só um horário")];
+
+    private List<OpcaoDeEscolha> DeQuemOpcoes() =>
+        [new("clinica", "A clínica toda"), .. Profissionais.OrderBy(p => p.Nome).Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome, Apoio: p.Especialidade))];
+
+    private RenderFragment Proximos() => __builder =>
+    {
+        <section class="secao-do-form" aria-labelledby="bl-proximos" data-bloqueios>
+            <h3 id="bl-proximos" class="t-14">Já bloqueados</h3>
+            @if (_proximos is null) {<Esqueleto Tamanho="curto" />}
+            else if (_proximos.Count == 0) {<p class="t-12 suave">Nenhum bloqueio nem feriado nos próximos 60 dias.</p>}
+            else
+            {
+                <ul class="lista-simples lista-simples--quebra" data-proximos-bloqueios>
+                    @foreach (var x in _proximos.Take(3))
+                    {
+                        <li data-bloqueio="@x.BloqueioId">
+                            <Celula Sub="@($"{x.Alcance} · {PeriodoDe(x)}")">@x.Motivo</Celula>
+                            @if (x.Feriado) {<Selo Texto="Feriado" Tipo="contorno" />}
+                            else if (x.BloqueioId is { } id) {<Botao Tipo="texto" Compacto="true" OnClick="() => RemoverAsync(x, id)" data-acao="remover-bloqueio">Remover</Botao>}
+                        </li>
+                    }
+                </ul>
+                @if (_proximos.Count > 3) {<p class="t-12 suave">e mais @(_proximos.Count - 3)</p>}
+            }
+        </section>
+    };
+
+    private static string PeriodoDe(BloqueioNaAgenda b)
+    {
+        var dias = b.De == b.Ate ? Formato.Data(b.De) : $"{Formato.Data(b.De)} a {Formato.Data(b.Ate)}";
+        return b.HoraDe is { } hd && b.HoraAte is { } ha ? $"{dias}, {RotulosDaRecepcao.Hora(hd)}–{RotulosDaRecepcao.Hora(ha)}" : dias;
+    }
+
+    private async Task RemoverAsync(BloqueioNaAgenda b, Guid id)
+    {
+        // Remover libera os horários na hora para quem marca: pergunta antes (a confirmação curta, por cima).
+        if (!await Dialogos.ConfirmarAsync($"Remover o bloqueio \"{b.Motivo}\"?", "Os horários voltam a ficar livres para marcar.", "Remover o bloqueio")) return;
+        var r = await Agenda.RemoverBloqueioAsync(id);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await LerRecentesAsync();
+        await OnBloqueado.InvokeAsync();
+    }
+
+    private Task TrocarTipoAsync(string tipo) { _tipo = tipo; _erro = null; return LerAfetadosAsync(); }
+
+    private Task TrocarAlcanceAsync(string? v) { _alcance = v is null or "clinica" ? null : v; return LerAfetadosAsync(); }
+
+    private Task TrocarDeAsync(DateOnly? d) { _de = d; return LerAfetadosAsync(); }
+
+    private Task TrocarAteAsync(DateOnly? d) { _ate = d; return LerAfetadosAsync(); }
+
+    private Task TrocarDuracaoAsync(string v) { _duracao = v; return LerAfetadosAsync(); }
+
+    private Task TrocarHoraDeAsync(string? v) { _horaDe = v; return LerAfetadosAsync(); }
+
+    private Task TrocarHoraAteAsync(string? v) { _horaAte = v; return LerAfetadosAsync(); }
+
+    private Task TrocarSaidaAsync(string? v) { _saiAs = v; return LerAfetadosAsync(); }
+
+    // ───────────────────────── Passo 2: motivo ─────────────────────────
+
+    private RenderFragment Motivo() => __builder =>
+    {
+        <div class="pilha g-16" data-passo-motivo>
+            <PilulasDoFluxo Id="bl-motivos" Rotulo="@(Ausencia ? "Motivo para a recepção (se quiser)" : "Motivo")" Itens="OpcoesDeMotivo()" Escolhido="@_motivo" OnEscolher="EscolherMotivo" />
+            @if (_motivo == "outro")
+            {
+                <CampoTexto Rotulo="Qual o motivo" Id="bl-motivo" Valor="@_motivoOutro" ValorChanged="v => _motivoOutro = v" Maximo="200"
+                            Erro="@(_erro?.Erro("Motivo") ?? _erro?.Erro("motivo"))" data-foco />
+            }
+            else if ((_erro?.Erro("Motivo") ?? _erro?.Erro("motivo")) is { } em) {<p class="cor-erro t-12">@em</p>}
+        </div>
+    };
+
+    private List<Opcao> OpcoesDeMotivo() => [.. _motivos.Select(m => new Opcao(m, m)), new("outro", "Outro")];
+
+    private void EscolherMotivo(string m) => _motivo = _motivo == m && Ausencia ? null : m;
+
+    // ───────────────────────── Passo 3: os afetados ─────────────────────────
+
+    private RenderFragment Afetados() => __builder =>
+    {
+        <div class="pilha g-16" data-passo-afetados>
+            @if (_lendoAfetados && _afetados is null) {<Esqueleto Tamanho="longo" />}
+            else if (_falhaAfetados)
+            {
+                <Aviso Tipo="atencao">Não consegui ler os pacientes desse período. Confira na agenda.</Aviso>
+            }
+            else if (_afetados is not { Count: > 0 } lista)
+            {
+                <p class="t-14" data-sem-afetados>Nenhum paciente marcado nesse período@(_remarcados.Count > 0 ? " agora" : null).</p>
+            }
+            else
+            {
+                <ul class="lista-simples lista-simples--quebra" aria-label="Pacientes afetados" data-afetados>
+                    @foreach (var a in lista)
+                    {
+                        <li data-afetado="@a.AgendamentoId" @key="a.AgendamentoId">
+                            <Celula Sub="@($"{RegrasDoFluxoDeAgendar.Quando(a.Data, a.Inicio, Relogio.Hoje)}{(Medico ? null : $" · {a.Profissional}")}")">@a.Paciente</Celula>
+                            @if (PodeRemarcar && OnRemarcar.HasDelegate)
+                            {
+                                <Botao Tipo="secundario" Compacto="true" OnClick="() => OnRemarcar.InvokeAsync(a)" RotuloAcessivel="@($"Remarcar {a.Paciente}")" data-acao="remarcar-afetado">Remarcar</Botao>
+                            }
+                        </li>
+                    }
+                </ul>
+                @if (!PodeRemarcar)
+                {
+                    <p class="t-12 suave" data-quem-remarca>@(Ausencia ? "A recepção recebe o aviso na Mesa, com estes pacientes, e remarca." : "Continuam marcados: peça à recepção para remarcar.")</p>
+                }
+                @if (_afetadosCortados) {<p class="t-12 suave">Mostrando os primeiros @RegrasDosGuiasDaAgenda.DiasLidosDosAfetados dias.</p>}
+            }
+        </div>
+    };
+
+    // ───────────────────────── Leituras ─────────────────────────
+
+    private async Task LerRecentesAsync()
+    {
+        try
+        {
+            if (Medico)
+            {
+                var v8 = Servicos.GetService(typeof(IConsultorioV8NaTela)) as IConsultorioV8NaTela;
+                var meus = v8 is null ? [] : await v8.BloqueiosAsync();
+                _motivos = RegrasDosGuiasDaAgenda.Motivos(meus.OrderByDescending(b => b.CriadoEm).Select(b => b.Motivo));
+            }
+            else
+            {
+                _proximos = await Agenda.BloqueiosAsync(Relogio.Hoje, Relogio.Hoje.AddDays(60));
+                _motivos = RegrasDosGuiasDaAgenda.Motivos(_proximos.Where(b => !b.Feriado).Select(b => b.Motivo));
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // As pílulas de partida e "Outro" bastam; a lista de bloqueios é apoio.
+            Log.LogWarning(ex, "Guia de bloqueio: bloqueios não lidos");
+            _proximos ??= [];
+        }
+    }
+
+    /// <summary>Quem o período alcança, a cada mudança (nada gravado). Uma leitura por dia, uma de cada vez (um DbContext por circuito).</summary>
+    private async Task LerAfetadosAsync()
+    {
+        var vez = ++_leitura;
+        _falhaAfetados = false;
+        _afetadosCortados = false;
+        if (_de is not { } de) { _afetados = []; return; }
+        var ate = Ausencia ? de : _ate is { } a && a >= de ? a : de;
+        if (ate.DayNumber - de.DayNumber + 1 > RegrasDosGuiasDaAgenda.DiasLidosDosAfetados)
+        {
+            ate = de.AddDays(RegrasDosGuiasDaAgenda.DiasLidosDosAfetados - 1);
+            _afetadosCortados = true;
+        }
+
+        var (horaDe, horaAte) = Horas();
+        _lendoAfetados = true;
+        try
+        {
+            var todos = new List<AgendamentoNaTela>();
+            Guid? profissional;
+            if (Medico)
+            {
+                // A Minha agenda, semana a semana (a do próprio médico).
+                Guid? eu = null;
+                for (var semana = de.AddDays(-(((int)de.DayOfWeek + 6) % 7)); semana <= ate; semana = semana.AddDays(7))
+                {
+                    var m = await Agenda.MinhaAgendaAsync(semana);
+                    eu ??= m.Eu ?? m.ProfissionalId;
+                    todos.AddRange(m.Dias.SelectMany(d => d.Agendamentos));
+                }
+
+                profissional = eu;
+            }
+            else
+            {
+                profissional = Guid.TryParse(_alcance, out var p) ? p : null;
+                for (var d = de; d <= ate; d = d.AddDays(1))
+                {
+                    var dia = await Agenda.DiaAsync(d, profissional);
+                    todos.AddRange(dia.Profissionais.SelectMany(c => c.Horarios).SelectMany(h => h.Agendamentos));
+                }
+            }
+
+            if (vez != _leitura) return;
+            _afetados = RegrasDosGuiasDaAgenda.Afetados(todos, profissional, de, ate, horaDe, horaAte);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Guia de bloqueio: pacientes afetados não lidos");
+            if (vez == _leitura) { _afetados = null; _falhaAfetados = true; }
+        }
+        finally { if (vez == _leitura) _lendoAfetados = false; }
+    }
+
+    /// <summary>As horas que o período cobre: o intervalo (só um horário), a saída até o fim do dia (saio mais cedo) ou nada (o dia inteiro).</summary>
+    private (TimeOnly? De, TimeOnly? Ate) Horas() =>
+        Medico && _tipo == SaiAntes ? (Formato.LerHora(_saiAs), Formato.LerHora(_saiAs) is null ? null : TimeOnly.MaxValue)
+        : !Ausencia && _duracao == SoUmHorario ? (Formato.LerHora(_horaDe), Formato.LerHora(_horaAte))
+        : (null, null);
+
+    // ───────────────────────── Gravar ─────────────────────────
+
+    private async Task PrincipalAsync()
+    {
+        _erro = null;
+        if (_passo == 1) { _passo = 2; return; }
+        if (_gravando) return;
+        _gravando = true;
+        try
+        {
+            var r = await GravarAsync();
+            if (!r.Ok)
+            {
+                _erro = r;
+                // A frase do campo fica junto do campo, no passo 1 (quando) ou 2 (motivo).
+                if (r.Erros.Keys.Any(k => !k.Equals("Motivo", StringComparison.OrdinalIgnoreCase))) _passo = 1;
+                return;
+            }
+
+            Notificacoes.Sucesso(r.Mensagem);
+            _feito = true;
+            await LerAfetadosAsync();
+            await OnBloqueado.InvokeAsync();
+        }
+        finally { _gravando = false; }
+    }
+
+    private async Task<ResultadoDaAcao> GravarAsync()
+    {
+        var (horaDe, horaAte) = _duracao == SoUmHorario ? (Formato.LerHora(_horaDe), Formato.LerHora(_horaAte)) : (null, null);
+        if (!Medico)
+        {
+            return await Agenda.BloquearAsync(new DadosDoBloqueio(Guid.TryParse(_alcance, out var p) ? p : null, _de, _ate, horaDe, horaAte, MotivoFinal));
+        }
+
+        if (Servicos.GetService(typeof(IConsultorioV8NaTela)) is not IConsultorioV8NaTela v8) return ResultadoDaAcao.Recusado("A agenda do médico não está disponível agora.");
+        return Ausencia
+            ? await v8.AvisarAusenciaAsync(new AusenciaInformada(_de, _tipo == NaoVem ? TipoDeImprevisto.NaoVem : TipoDeImprevisto.SaiAntes, Formato.LerHora(_saiAs), MotivoFinal))
+            : await v8.BloquearAsync(new BloqueioInformado(_de, _ate, horaDe, horaAte, MotivoFinal));
+    }
+
+    // ───────────────────────── Resumo ─────────────────────────
+
+    private string NomeDoTipo() => _tipo switch
+    {
+        NaoVem when Medico => "Não venho",
+        SaiAntes when Medico => "Saio mais cedo",
+        _ => _duracao == SoUmHorario ? "Bloquear um horário" : "Bloquear o dia",
+    };
+
+    private string DeQuem() => Guid.TryParse(_alcance, out var p) ? Profissionais.FirstOrDefault(x => x.ProfissionalId == p)?.Nome ?? "—" : "A clínica toda";
+
+    private string Periodo()
+    {
+        if (_de is not { } de) return "—";
+        var dias = Ausencia || _ate is null || _ate == de ? Formato.Data(de) : $"{Formato.Data(de)} a {Formato.Data(_ate.Value)}";
+        var (hd, ha) = Horas();
+        return hd is { } a && ha is { } b ? b == TimeOnly.MaxValue ? $"{dias}, a partir das {RotulosDaRecepcao.Hora(a)}" : $"{dias}, {RotulosDaRecepcao.Hora(a)}–{RotulosDaRecepcao.Hora(b)}" : $"{dias}, o dia todo";
+    }
+
+    private string ContaDosAfetados() =>
+        _falhaAfetados ? "não lidos" : _afetados is null || (_lendoAfetados && _afetados.Count == 0) ? "…" : _afetados.Count == 0 ? "nenhum" : _afetados.Count.ToString(Formato.PtBr);
+
+    private IReadOnlyList<ItemConferido> Conferidos()
+    {
+        var itens = new List<ItemConferido>();
+        if (!_feito && _afetados is { Count: > 0 } a) itens.Add(new(Formato.Quantos(a.Count, "paciente continua marcado", "pacientes continuam marcados"),
+            Ausencia ? "a recepção recebe o aviso com eles" : PodeRemarcar ? "no passo 3, remarque cada um" : "peça à recepção para remarcar", Ok: false));
+        if (_feito) itens.Add(new(Ausencia ? "Recepção avisada" : "Horário bloqueado", Periodo()));
+        foreach (var r in _remarcados) itens.Add(new("Remarcado", r));
+        return itens;
+    }
+
+    /// <summary>Quem hospeda conta que um afetado foi remarcado (o nome entra na lista do que foi feito).</summary>
+    public void Remarcado(string paciente) => _remarcados.Add(paciente);
+
+    private async Task FecharAsync()
+    {
+        _feito = false;
+        await OnFechar.InvokeAsync();
+    }
+
+    private void Reiniciar()
+    {
+        _passo = 1;
+        _feito = _gravando = _falhaAfetados = _afetadosCortados = false;
+        _tipo = FecharHorario;
+        _duracao = DiaInteiro;
+        _alcance = Medico ? null : ProfissionalId?.ToString();
+        _de = Dia is { } d && d >= Relogio.Hoje ? d : Medico ? Relogio.Hoje.AddDays(1) : Relogio.Hoje;
+        _ate = null;
+        _horaDe = _horaAte = _saiAs = _motivo = _motivoOutro = null;
+        _afetados = null;
+        _proximos = null;
+        _remarcados.Clear();
+        _erro = null;
+    }
+}

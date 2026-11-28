@@ -8,13 +8,19 @@
 @inject Dialogos Dialogos
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<Recursos> Log
+@inject NavigationManager Nav
 @* Configuração › Recursos (feature flags): ligar e desligar um recurso por ambiente, perfil ou usuário, sem publicar de novo.
    Só o Master (Acessos.Recursos). Quem decide o estado é o serviço (DecisaoDoRecurso: usuário > perfil > ambiente > padrão);
    a tela só desenha. Lista na largura toda; a linha abre o detalhe num pop-out grande, onde cada escolha vale na hora e
    entra na trilha com o motivo. *@
 
 <PageTitle>Recursos · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Recursos" Serve="Liga e desliga partes do sistema por ambiente, perfil ou usuário, na hora e com trilha." />
+<CabecalhoDaPagina Titulo="Recursos" Serve="Liga e desliga partes do sistema por ambiente, perfil ou usuário, na hora e com trilha.">
+    <Acoes><Botao Tipo="principal" Icone="ajustes" OnClick="() => _oQueUsa = true" data-acao="o-que-usa">O que a clínica usa?</Botao></Acoes>
+</CabecalhoDaPagina>
+
+@* v88: o 1º passo do guia da configuração (o cartão do Início traz até aqui com ?passo=o-que-usa e volta ao Início ao salvar). *@
+<OQueAClinicaUsaPopout Aberto="_oQueUsa" OnFechar="() => _oQueUsa = false" OnSalvo="SalvoOQueUsaAsync" />
 
 @switch (_lista.Estado)
 {
@@ -140,7 +146,23 @@
 
     private static readonly IReadOnlyList<Opcao> Opcoes = [new("herda", "Herda"), new("ligado", "Ligado"), new("desligado", "Desligado")];
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    [SupplyParameterFromQuery(Name = "passo")] public string? Passo { get; set; }
+
+    private bool _oQueUsa;
+
+    protected override Task OnInitializedAsync()
+    {
+        _oQueUsa = Passo == CDML.Aplicacao.Implantacao.RoteiroDaPrimeiraConfiguracao.OQueUsa;
+        return CarregarAsync();
+    }
+
+    /// <summary>Gravou: vindo do guia, volta ao Início para o próximo passo; senão, relê a lista aqui.</summary>
+    private async Task SalvoOQueUsaAsync()
+    {
+        _oQueUsa = false;
+        if (Passo == CDML.Aplicacao.Implantacao.RoteiroDaPrimeiraConfiguracao.OQueUsa) { Nav.NavigateTo("", forceLoad: true); return; }
+        await CarregarAsync();
+    }
 
     private Task CarregarAsync() => _lista.CarregarAsync(ct => Servico.ListarAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recursos: leitura falhou"));
 

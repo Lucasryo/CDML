@@ -50,6 +50,12 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         var servicos = new ServiceCollection();
         servicos.AddDbContext<BancoCdml>(o => o.UseNpgsql(ConexaoPara(nomeDoBanco)));
         servicos.AddScoped<IDadosDoFinanceiro, DadosDoFinanceiroEf>();
+        // Rodada v88: a transação que junta casos de uso (o cadastro do profissional completo) e o convite de Usuários e acessos.
+        servicos.AddScoped<ITransacaoDoBanco, CDML.Infraestrutura.Persistencia.TransacaoDoBancoEf>();
+        servicos.AddSingleton(_ => new CDML.Aplicacao.Acesso.CatalogoDePermissoes(CDML.Aplicacao.Acesso.CatalogoDePermissoes.AssembliesDoSistema()));
+        servicos.AddScoped<CDML.Aplicacao.Acesso.IRepositorioDeAcesso, CDML.Infraestrutura.Persistencia.Acesso.RepositorioDeAcesso>();
+        servicos.AddSingleton<CDML.Aplicacao.Acesso.IAvisoDeMudancaDeAcesso>(new CDML.Testes.Acesso.Apoio.AvisoFalso());
+        servicos.AddScoped<CDML.Aplicacao.Acesso.ServicoDeUsuarios>();
         servicos.AddScoped<CDML.Aplicacao.Portal.IContadorDeFalhasDoPortal, CDML.Infraestrutura.Persistencia.Acesso.FalhasNoBanco>();
         servicos.AddSingleton<IFeriadosLocaisCadastrados, FeriadosLocaisDoBanco>();
         servicos.AddSingleton<IRelogio>(Relogio);

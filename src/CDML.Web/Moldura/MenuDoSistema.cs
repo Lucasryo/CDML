@@ -34,99 +34,73 @@ public sealed record AcaoDoComando(string Href, string Rotulo, string Icone, str
 public static class MenuDoSistema
 {
     /// <summary>
-    /// A navegação por SETOR (dono, 25/11/2026, proposta aprovada, opção A): o trilho à esquerda mostra os setores, e a barra do
-    /// topo, as funções do setor da tela aberta. O Particular entrou na Recepção, com um Caixa só; Usuários e acessos foi para a
-    /// Gestão; Cadastros virou Configuração. O Treinamento não é setor: mora no pé do trilho ("Ajuda"). A ordem das funções é a do
-    /// uso do dia: a barra mostra as primeiras e o resto vai para "Mais". Nenhum endereço mudou.
+    /// A navegação por SETOR (dono, 25/11/2026, opção A): o trilho à esquerda mostra os setores, e a barra do topo, as funções do
+    /// setor da tela aberta. v88 (dono, 28/11/2026, "Tudo até segunda"): o menu caiu de 55 para 30 itens, juntando telas que
+    /// respondem à mesma pergunta. Cada tela juntada continua na rota dela (favorito, aviso e sino seguem) e mostra as abas da
+    /// porta (PortaComVisoes); o item do menu leva à primeira visão que a pessoa abre e fica aceso em todas (<see cref="ItemDoMenu.Outros"/>).
+    /// Primeira configuração saiu do menu: fica no cartão "Termine a configuração" do Início.
     /// </summary>
     public static readonly IReadOnlyList<GrupoDoMenu> Grupos =
     [
         new("Início", "inicio", "Visão geral", [new("", "Início", "inicio", Atalho: 'I'), new("recados", "Recados", "sino")]),
         new("Recepção", "recepcao", "Atendimento ao paciente",
         [
-            new("recepcao", "Recepção do dia", "recepcao", Atalho: 'R'),
-            new("recepcao/agenda", "Agenda", "calendario", Atalho: 'A'),
+            Porta(PortasDaClinica.RecepcaoDoDia, "recepcao", atalho: 'R'),
+            Porta(PortasDaClinica.Agenda, "calendario", "pedidos-do-portal", 'A'),
             new("recepcao/pacientes", "Pacientes", "pessoa", Atalho: 'P'),
             // Caixa simples (dono, 26/11/2026): o Caixa virou Entradas e saídas, uma tela só, sem abrir nem fechar. O /caixa antigo leva a ela.
             new("recepcao/caixa", "Entradas e saídas", "dinheiro", Atalho: 'B'),
-            new("recepcao/pedidos-do-portal", "Pedidos do portal", "calendario", "pedidos-do-portal"),
-            new("recepcao/orcamentos", "Orçamentos", "dinheiro"),
-            new("pacotes", "Pacotes", "lote"),
+            Porta(PortasDaClinica.ContatoComPacientes, "chat"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
-            // Rodada v84 (dono, 27/11/2026: "importar exame DICOM fora do atendimento também"): a mesma tela do Consultório, com
-            // endereço próprio para só a Recepção que anexa a ver aqui (o Profissional não ganha o setor Recepção).
-            new("recepcao/exames-de-imagem", "Exames de imagem", "material"),
-            // Dono, 22/11/2026: CRM + Retenção numa tela só (/recepcao/crm redireciona para cá).
-            new("recepcao/retencao", "Pacientes para voltar", "retencao"),
-            new("recepcao/conversas", "Conversas", "chat"),
-            new("recepcao/rodada", "Rodada do dia", "sino"),
-            new("recepcao/salas", "Salas e painel", "predio"),
-            // Recepção simples (dono, 26/11/2026): os profissionais do dia, a linha do tempo e os retornos saíram das abas da Recepção do dia.
-            new("recepcao/mesa", "Mesa do dia", "usuarios"),
-            new("cobranca", "Régua de cobrança", "relogio", "cobranca"),
+            Porta(PortasDoFinanceiro.Vendas, "lote"),
         ]),
-        // O consultório (v7 §c): o Meu dia (a fila de hoje, chamar e atender) e a agenda da semana. O atendimento abre do Meu dia;
-        // a ficha do paciente (pacientes/{id}) abre do atendimento. O profissional não vê a Recepção.
+        // O consultório: o Meu dia (a fila de hoje, chamar e atender, e a semana). O atendimento abre do Meu dia.
         new("Consultório", "estetoscopio", "Atendimento clínico",
         [
-            new("consultorio", "Meu dia", "estetoscopio", Atalho: 'M'),
-            new("minha-agenda", "Minha agenda", "calendario"),
+            Porta(PortasDaClinica.MeuDia, "estetoscopio", atalho: 'M'),
             new("consultorio/sala", "Procedimentos", "material"),
-            new("consultorio/documentos", "Documentos", "arquivo", Atalho: 'D'),
-            new("exames/importar", "Exames de imagem", "material"),
-            new("consultorio/conferir", "Conferir documento", "escudo"),
+            Porta(PortasDaClinica.Documentos, "arquivo", atalho: 'D'),
+            // Um item só (v88): a mesma tela para a Recepção que anexa e para o Consultório, pela permissão; a rota velha da Recepção acende aqui.
+            new("exames/importar", "Exames de imagem", "material", Outros: ["recepcao/exames-de-imagem"]),
         ]),
         new("Financeiro", "carteira", "Dinheiro da clínica",
         [
-            new("receber", "Contas a receber", "receber", "receber"),
-            new("pagar", "Contas a pagar", "pagar", "pagar"),
-            new("recorrentes", "Contas recorrentes", "recurso"),
+            Porta(PortasDoFinanceiro.ContasAReceber, "receber", "receber"),
+            Porta(PortasDoFinanceiro.ContasAPagar, "pagar", "pagar"),
             new("conciliacao", "Conciliação", "conciliar", "conciliacao"),
-            new("previsao", "Previsão de caixa", "fluxo"),
-            new("fluxo", "Fluxo e resultado", "fluxo"),
+            Porta(PortasDoFinanceiro.FluxoDeCaixa, "fluxo"),
             new("repasses", "Repasses", "repasse"),
             new("estoque", "Estoque", "material"),
-            new("notas-fiscais", "Notas fiscais", "arquivo"),
-            new("fechamento", "Fechamento do mês", "cadeado"),
-            new("dmed", "DMED", "arquivo"),
+            Porta(PortasDoFinanceiro.Fechamento, "cadeado"),
         ]),
-        // Clínica popular, foco no particular (rumo v7, 16/11/2026): o convênio vem depois do particular e do financeiro.
-        new("Faturamento", "guia", "Convênios",
+        // Clínica popular, foco no particular: o convênio vem depois. Desligado em "O que a clínica usa?", o setor some.
+        new("Convênios", "guia", "Guias e faturamento",
         [
-            new("faturamento", "Painel do faturamento", "painel"),
-            new("faturamento/guias", "Guias", "guia"),
-            new("faturamento/autorizacoes", "Autorizações", "escudo", "autorizacoes"),
-            new("faturamento/lotes", "Auditoria e lotes", "lote"),
-            new("faturamento/glosas", "Glosas e recursos", "atencao", "glosas"),
+            Porta(PortasDoFinanceiro.Convenios, "guia", "glosas"),
         ]),
-        new("Análise", "barras", "Números",
+        new("Gestão", "escudo", "Números e controle",
         [
-            new("indicadores", "Indicadores", "barras"),
-            new("relatorios", "Relatórios", "arquivo"),
-        ]),
-        // A gestão: quem leu o prontuário (LGPD, núcleo clínico 18/11) e quem entra no sistema (usuários e acessos).
-        new("Gestão", "escudo", "Controle e LGPD",
-        [
-            new("gestao/auditoria", "Auditoria", "relogio"),
-            new("gestao/leituras-do-prontuario", "Quem leu o prontuário", "escudo"),
-            new("acessos", "Usuários e acessos", "usuarios"),
+            Porta(PortasDaAnaliseEGestao.NumerosERelatorios, "barras"),
+            Porta(PortasDaAnaliseEGestao.Auditoria, "relogio"),
         ]),
         new("Configuração", "ajustes", "Cadastros e ajustes",
         [
-            new("configuracao/inicial", "Primeira configuração", "roteiro"),
-            new("configuracao/convenios", "Convênios e preços", "convenio"),
-            new("configuracao/particular", "Tabela do particular", "dinheiro"),
-            new("configuracao/profissionais", "Profissionais da clínica", "pessoa"),
-            new("configuracao/especialidades", "Especialidades e exames", "estetoscopio"),
+            Porta(PortasDaClinica.Equipe, "usuarios"),
+            Porta(PortasDoFinanceiro.ServicosEPrecos, "dinheiro"),
             new("configuracao/cadastros", "Cadastros", "predio"),
             new("configuracao/recursos", "Recursos", "ajustes"),
-            new("configuracao/integracoes", "Integrações", "conciliar"),
-            new("configuracao/importar", "Importar planilhas", "arquivo"),
-            new("configuracao/exportar", "Exportar os dados", "baixar"),
+            Porta(PortasDaAnaliseEGestao.DadosEIntegracoes, "conciliar"),
         ]),
         // Treinamento (dono, 21/11/2026): os vídeos por perfil, para toda a equipe. Não é setor: o pé do trilho ("Ajuda").
         new(Ajuda, "lampada", "Aprender o sistema", [new("treinamento", "Treinamento", "lampada")]),
     ];
+
+    /// <summary>
+    /// O item de uma porta juntada (PortasJuntas, uma por área): leva à primeira visão e acende em todas (o mesmo que
+    /// <see cref="GrupoDeVisoes.Contem"/>). A porta é a fonte única: aba nova na porta acende o item sem mexer aqui.
+    /// </summary>
+    private static ItemDoMenu Porta(GrupoDeVisoes g, string icone, string? contagem = null, char? atalho = null) =>
+        new(g.Visoes[0].Endereco, g.Nome, icone, contagem, Atalho: atalho, Outros: [.. g.Visoes.Skip(1).Select(v => v.Endereco)]);
 
     /// <summary>O grupo do Treinamento: fica no pé do trilho, não entre os setores.</summary>
     public const string Ajuda = "Treinamento";
@@ -153,22 +127,28 @@ public static class MenuDoSistema
     public static readonly IReadOnlyDictionary<string, string[]> Sinonimos = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         ["exames/importar"] = ["dicom", "imagem", "imagens", "raio x", "raio-x", "tomografia", "ressonância", "ultrassom", "exame de imagem", "zip do exame"],
-        ["consultorio/documentos"] = ["receita", "receituário", "atestado", "declaração", "pedido de exame", "laudo", "encaminhamento", "novo documento", "controle especial"],
-        ["consultorio"] = ["atender", "chamar paciente", "consulta", "atendimento", "evolução", "prontuário"],
-        ["recepcao/agenda"] = ["agendar", "marcar consulta", "horário", "encaixe", "remarcar", "desmarcar"],
-        ["recepcao"] = ["chegada", "check-in", "fila", "espera", "receber", "faltou"],
-        ["recepcao/mesa"] = ["profissionais do dia", "linha do tempo", "retornos", "imprevisto", "atraso do médico"],
+        ["consultorio"] = ["atender", "chamar paciente", "consulta", "atendimento", "evolução", "prontuário", "minha agenda", "semana"],
+        ["recepcao/agenda"] = ["agendar", "marcar consulta", "horário", "encaixe", "remarcar", "desmarcar", "bloquear horário", "pedidos do portal"],
+        // v88: as telas juntadas continuam achadas pelo nome de antes.
+        ["recepcao"] = ["chegada", "check-in", "fila", "espera", "receber", "faltou", "mesa do dia", "profissionais do dia", "linha do tempo", "retornos",
+            "imprevisto", "atraso do médico", "salas", "painel de chamada", "chegou sem horário"],
+        ["recepcao/rodada"] = ["rodada do dia", "confirmar", "whatsapp", "conversas", "pacientes para voltar", "retenção", "crm"],
+        ["vendas"] = ["orçamento", "pacotes", "pacote", "vender pacote"],
+        ["configuracao/equipe"] = ["profissionais", "médico", "usuários", "acessos", "convidar", "senha"],
+        ["configuracao/servicos-e-precos"] = ["tabela do particular", "preço", "especialidades", "exames", "convênios e preços", "tuss"],
+        ["configuracao/importar"] = ["importar", "planilha", "exportar", "integrações", "pix", "e-mail"],
+        ["consultorio/documentos"] = ["receita", "receituário", "atestado", "declaração", "pedido de exame", "laudo", "encaminhamento", "novo documento", "controle especial",
+            "conferir documento", "código de conferência"],
+        ["fluxo"] = ["previsão de caixa", "resultado", "dre"],
+        ["fechamento"] = ["fechar o mês", "dmed", "contador"],
         ["recepcao/pacientes"] = ["ficha", "cadastro de paciente", "novo paciente", "prontuário"],
         ["recepcao/caixa"] = ["caixa", "entradas", "saídas", "recebimento", "receber do paciente", "pix", "cartão", "dinheiro", "troco", "recibo", "quem lançou", "saída"],
-        ["receber"] = ["recebimento", "a receber", "cobrar", "boleto", "inadimplente"],
-        ["pagar"] = ["boleto", "fornecedor", "despesa", "conta de luz"],
-        ["cobranca"] = ["atraso", "devedor", "inadimplente", "cobrar"],
+        ["receber"] = ["recebimento", "a receber", "cobrar", "boleto", "inadimplente", "régua de cobrança", "atraso", "devedor", "notas fiscais", "nfs-e"],
+        ["pagar"] = ["boleto", "fornecedor", "despesa", "conta de luz", "contas recorrentes", "repete todo mês"],
         ["repasses"] = ["repasse", "pagamento do médico", "comissão"],
-        ["fechamento"] = ["fechar o mês"],
-        ["faturamento/guias"] = ["guia", "tiss", "convênio", "carteirinha"],
-        ["faturamento/glosas"] = ["glosa", "recurso"],
-        ["relatorios"] = ["relatório", "produção"],
-        ["indicadores"] = ["meta", "ticket médio", "faltas"],
+        ["faturamento"] = ["guia", "tiss", "convênio", "carteirinha", "autorização", "lote", "glosa", "recurso de glosa", "faturamento"],
+        ["indicadores"] = ["meta", "ticket médio", "faltas", "relatório", "produção", "rdo", "indicadores"],
+        ["gestao/auditoria"] = ["quem fez", "quem leu o prontuário", "lgpd", "leituras"],
         ["recados"] = ["recado", "mensagem", "aviso"],
     };
 

@@ -98,6 +98,36 @@ internal static partial class Ajuda
         await Assertions.Expect(pagina.Locator("[data-acoes-da-pagina] [data-acao=agendar]")).ToBeEnabledAsync();
     }
 
+    /// <summary>
+    /// ADENDO v88: telas juntadas numa porta (PortasDaClinica): o menu tem um item só e a tela, as abas-link. Abre pelo primeiro item
+    /// do menu que existir (o nome novo da porta ou o de hoje) e clica a aba da porta, como uma pessoa.
+    /// </summary>
+    public static async Task PelaPortaAsync(IPage pagina, string setor, string[] itensDoMenu, string porta, string aba)
+    {
+        ArgumentNullException.ThrowIfNull(pagina);
+        ArgumentNullException.ThrowIfNull(itensDoMenu);
+        for (var i = 0; ; i++)
+        {
+            try
+            {
+                await Menu.ClicarAsync(pagina, $"{setor} > {itensDoMenu[i]}");
+                break;
+            }
+            catch (ItemForaDoMenuException) when (i < itensDoMenu.Length - 1)
+            {
+                // o menu ainda não tem este nome: tenta o próximo
+            }
+        }
+
+        var link = pagina.Locator($"[data-porta={porta}] a", new() { HasText = aba });
+        await link.First.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+        if (await link.First.GetAttributeAsync("aria-current") != "page")
+        {
+            await link.First.ClickAsync();
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        }
+    }
+
     /// <summary>A janela aberta (modal ou pop-out) com o título dado.</summary>
     public static ILocator Janela(IPage pagina, string titulo) =>
         pagina.Locator("[role=dialog], [role=alertdialog]").Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { Name = titulo }) });

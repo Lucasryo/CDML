@@ -24,6 +24,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<Implantacao.IImportacaoPorPlanilha, Implantacao.ImportacaoPorPlanilha>();
         servicos.AddScoped<IServicoDoTermoEDosDocumentos, ServicoDoTermoEDosDocumentos>();
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
+        // Rodada v88: o cadastro do profissional completo (quem é, agenda, acesso e valores numa transação; pede ITransacaoDoBanco).
+        servicos.AddScoped<Cadastros.Profissionais.IServicoDoProfissionalCompleto, Cadastros.Profissionais.ServicoDoProfissionalCompleto>();
         servicos.AddScoped<IServicoDoAtendimentoSeguro, ServicoDoAtendimentoSeguro>();
         servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
         servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();
@@ -66,6 +68,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IFechamentoAutomatico>(sp => (IFechamentoAutomatico)sp.GetRequiredService<IServicoDoBalcao>());
         servicos.AddScoped<IServicoDasEntradasESaidas>(sp => (IServicoDasEntradasESaidas)sp.GetRequiredService<IServicoDoBalcao>());
         servicos.AddScoped<IServicoDaTabelaDoParticular, ServicoDaTabelaDoParticular>();
+        servicos.AddScoped<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional, CDML.Aplicacao.Financeiro.Particular.GravacaoDosValoresDoProfissional>();
         servicos.AddScoped<IServicoDaMarcacao, ServicoDaAgenda>();
         servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
         // O aviso de vaga da lista de espera sai pelo WhatsApp oficial; sem o envio configurado no servidor, fica desligado (Ligado falso).

@@ -23,6 +23,7 @@
     @* Dono, 26/11/2026: o médico precisa SÓ de Chamar próximo e Atender; o resto fica no "Mais", sem perder função. *@
     <Acoes><MenuDaLinha Rotulo="Mais ações do Meu dia" Texto="Mais" Chave="meu-dia" Acoes="AcoesDoCabecalho()" /></Acoes>
 </CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaClinica.MeuDia" Ativa="dia" />
 <ProfissionalEmVistaSeletor Id="md" OnMudou="CarregarAsync" />
 
 @switch (_estado)

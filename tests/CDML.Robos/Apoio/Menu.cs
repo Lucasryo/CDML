@@ -22,8 +22,48 @@ public static class Menu
     }
 
     /// <summary>
-    /// Os nomes de antes da navegação por setor continuam valendo nos roteiros: o Particular entrou na Recepção, Cadastros virou
-    /// Configuração, os dois caixas viraram um "Caixa" (e o Caixa, "Entradas e saídas"), e Usuários e acessos foi para a Gestão.
+    /// v88 (dono, 28/11/2026: menu de 55 para 30 itens): a tela juntada é uma visão (aba) da porta. O nome de antes leva ao setor e
+    /// ao item novo; a visão se escolhe pela aba da porta, como a pessoa (sem a aba, pelo endereço da visão).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, (string Setor, string Item, string Rota)> Juntadas = new Dictionary<string, (string, string, string)>(StringComparer.Ordinal)
+    {
+        ["Mesa do dia"] = ("Recepção", "Recepção do dia", "recepcao/mesa"),
+        ["Salas e painel"] = ("Recepção", "Recepção do dia", "recepcao/salas"),
+        ["Pedidos do portal"] = ("Recepção", "Agenda", "recepcao/pedidos-do-portal"),
+        ["Rodada do dia"] = ("Recepção", "Contato com pacientes", "recepcao/rodada"),
+        ["Conversas"] = ("Recepção", "Contato com pacientes", "recepcao/conversas"),
+        ["Pacientes para voltar"] = ("Recepção", "Contato com pacientes", "recepcao/retencao"),
+        ["Orçamentos"] = ("Recepção", "Vendas", "vendas"),
+        ["Pacotes"] = ("Recepção", "Vendas", "pacotes"),
+        ["Minha agenda"] = ("Consultório", "Meu dia", "minha-agenda"),
+        ["Conferir documento"] = ("Consultório", "Documentos", "consultorio/conferir"),
+        ["Régua de cobrança"] = ("Financeiro", "Contas a receber", "cobranca"),
+        ["Notas fiscais"] = ("Financeiro", "Contas a receber", "notas-fiscais"),
+        ["Contas recorrentes"] = ("Financeiro", "Contas a pagar", "recorrentes"),
+        ["Previsão de caixa"] = ("Financeiro", "Fluxo de caixa", "previsao"),
+        ["Fluxo e resultado"] = ("Financeiro", "Fluxo de caixa", "fluxo"),
+        ["DMED"] = ("Financeiro", "Fechamento do mês", "dmed"),
+        ["Painel do faturamento"] = ("Convênios", "Convênios", "faturamento"),
+        ["Guias"] = ("Convênios", "Convênios", "faturamento/guias"),
+        ["Autorizações"] = ("Convênios", "Convênios", "faturamento/autorizacoes"),
+        ["Auditoria e lotes"] = ("Convênios", "Convênios", "faturamento/lotes"),
+        ["Glosas e recursos"] = ("Convênios", "Convênios", "faturamento/glosas"),
+        ["Indicadores"] = ("Gestão", "Números e relatórios", "indicadores"),
+        ["Relatórios"] = ("Gestão", "Números e relatórios", "relatorios"),
+        ["Quem leu o prontuário"] = ("Gestão", "Auditoria", "gestao/leituras-do-prontuario"),
+        ["Usuários e acessos"] = ("Configuração", "Equipe", "acessos"),
+        ["Profissionais da clínica"] = ("Configuração", "Equipe", "configuracao/equipe"),
+        ["Convênios e preços"] = ("Configuração", "Serviços e preços", "configuracao/convenios"),
+        ["Tabela do particular"] = ("Configuração", "Serviços e preços", "configuracao/particular"),
+        ["Especialidades e exames"] = ("Configuração", "Serviços e preços", "configuracao/servicos-e-precos"),
+        ["Integrações"] = ("Configuração", "Dados e integrações", "configuracao/integracoes"),
+        ["Importar planilhas"] = ("Configuração", "Dados e integrações", "configuracao/importar"),
+        ["Exportar os dados"] = ("Configuração", "Dados e integrações", "configuracao/exportar"),
+    };
+
+    /// <summary>
+    /// Os nomes de antes continuam valendo nos roteiros: o Particular entrou na Recepção, Cadastros virou Configuração, os dois
+    /// caixas viraram "Entradas e saídas" e, na v88, as telas juntadas levam ao item da porta (<see cref="Juntadas"/>).
     /// </summary>
     public static (string Setor, string? Funcao) Traduzir(string setor, string? funcao)
     {
@@ -33,11 +73,13 @@ public static class Menu
             "Caixa do balcão" or "Caixa do dia" or "Caixa" => "Entradas e saídas",
             _ => funcao,
         };
+        if (f is not null && Juntadas.TryGetValue(f, out var j)) return (j.Setor, j.Item);
         var s = setor switch
         {
             "Particular" => "Recepção",
-            "Cadastros" => f == "Usuários e acessos" ? "Gestão" : "Configuração",
-            "Configuração" when f == "Usuários e acessos" => "Gestão",
+            "Cadastros" => "Configuração",
+            "Análise" => "Gestão",
+            "Faturamento" => "Convênios",
             _ => setor,
         };
         return (s, f);
@@ -58,7 +100,19 @@ public static class Menu
         await IrAoSetorAsync(pagina, setor);
         if (funcao is not null) await EscolherFuncaoAsync(pagina, setor, funcao);
         await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        if (partes.Length == 2 && Juntadas.TryGetValue(partes[1], out var juntada)) await VisaoAsync(pagina, juntada.Rota);
         return new Uri(pagina.Url).PathAndQuery;
+    }
+
+    /// <summary>A visão da porta juntada: pela aba (link) da porta, como a pessoa; sem a aba à vista, pelo endereço da visão.</summary>
+    private static async Task VisaoAsync(IPage pagina, string rota)
+    {
+        if (new Uri(pagina.Url).AbsolutePath.Trim('/') == rota) return;
+        var aba = pagina.Locator($"[data-porta] a[href='{rota}'], [data-porta] a[href='/{rota}']");
+        if (await aba.CountAsync() > 0 && await aba.First.IsVisibleAsync()) await aba.First.ClickAsync();
+        else await pagina.GotoAsync(new Uri(new Uri(pagina.Url), "/" + rota).ToString());
+        await pagina.WaitForFunctionAsync("r => location.pathname.replace(/^\\/|\\/$/g, '') === r", rota, new() { Timeout = 30_000 });
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
     }
 
     private static async Task<bool> NoCelularAsync(IPage pagina)
