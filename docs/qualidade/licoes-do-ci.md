@@ -138,3 +138,11 @@ Falhou: o Painel mostrava DUAS ações principais quando a clínica ainda não e
 configuração). Primeiro tratei como lentidão (v85); na v86 o teste esperou e falhou de novo — era a regra de UI quebrada.
 - Componente reaproveitado numa tela com ação principal recebe parâmetro para rebaixar a dele.
 - Teste de "uma ação principal só" roda nos dois estados (com e sem o componente opcional).
+
+## 26. Campo de arquivo só recebe a escolha depois de ligado
+Falhou: AnexoNaFichaTests na v88 (o PDF não entrou na ficha, sem mensagem; aqui passava). O InputFile do Blazor só ouve o "change"
+depois que o JavaScript dele roda (OnAfterRender). O `#fa-arquivo` já estava no DOM antes disso; o arquivo posto nesse intervalo se
+perdia — com robô (CI lento) e com pessoa (página pré-renderizada, internet lenta). Esperar mais não era a correção: a tela deixava agir cedo.
+- Campo de arquivo usa `CampoDeArquivo` (Design): nasce `disabled` e marca `data-pronto` quando o Blazor o ligou.
+- O robô espera `[data-pronto]` antes de `SetInputFilesAsync`; nunca só "attached".
+- Prove com teste que segura o "ligar" do JS (bUnit `SetupVoid` sem resultado), não com repetição.

@@ -12,6 +12,7 @@ namespace CDML.Robos.Roteiro;
 /// (/pacientes/{id}) e o campo de anexo (#fa-arquivo). Envia um PDF fictício e confere que ele entra na lista de arquivos.
 /// Correção da v66: o campo não fica no pop-out da lista (.sobreposto), e o tipo (#fa-tipo) é um select nativo.
 /// Correção da v68: o perfil da prévia é escolhido pelo robô (Master), não herdado do robô anterior.
+/// Correção da v88: envia só depois de o campo estar ligado (data-pronto); antes, o arquivo se perdia em silêncio no CI lento.
 /// </summary>
 public sealed class AnexoNaFichaTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -42,8 +43,10 @@ public sealed class AnexoNaFichaTests(AmbienteDosRobos ambiente) : RoboBase(ambi
         await Ajuda.AbaAsync(p.GetByRole(AriaRole.Tab, new() { NameRegex = new Regex("^Arquivos") }).First);
 
         // A área de anexo só existe com a permissão Anexar (a gestora fictícia, Master, tem). O input fica escondido (so-leitor).
-        var campo = p.Locator("#fa-arquivo");
-        await Expect(campo).ToBeAttachedAsync(new() { Timeout = 10_000 });
+        // v88 (CI: o PDF não apareceu e nada avisou): o InputFile do Blazor só ouve a escolha depois de ligado no navegador; o
+        // arquivo posto antes disso se perdia. O campo (CampoDeArquivo) nasce desligado e marca data-pronto quando ouve: espera ele.
+        var campo = p.Locator("#fa-arquivo[data-pronto]");
+        await Expect(campo).ToBeAttachedAsync(new() { Timeout = 15_000 });
 
         s.Passo("tipo: resultado de exame (select nativo)");
         await p.Locator("#fa-tipo").SelectOptionAsync("ResultadoDeExame");
