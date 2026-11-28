@@ -58,6 +58,18 @@ public class ComandoComPacientesTests : ContextoDasTelas
         c.FindAll("[data-comando-item]").Select(i => i.GetAttribute("href")).Should().Contain(["receber", "receber?acao=receber"]);
     }
 
+    [Theory]
+    [InlineData("procedimentos")]
+    [InlineData("sessão")]
+    [InlineData("sessoes")]
+    public void Procedimentos_e_sessoes_acha_Servicos_e_precos(string termo)
+    {
+        var c = RenderComponent<Comando>(p => p.Add(x => x.Aberto, true));
+        NaFila(c, () => c.Find(".comando__busca input").Input(termo));
+        c.FindAll("[data-comando-item='Ir para']").Select(i => i.GetAttribute("href"))
+            .Should().Contain("configuracao/servicos-e-precos", "v91: o cadastro novo fica em Serviços e preços");
+    }
+
     [Fact]
     public void Todo_sinonimo_aponta_para_uma_tela_do_menu()
     {

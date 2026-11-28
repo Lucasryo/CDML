@@ -689,6 +689,8 @@ button.fluxo__etapa-ir:hover { background: var(--cor-hover); }
 /* Lição 27 (Qualidade, v89): toque de 48 nas pílulas do fluxo também no tablet, não só abaixo de 768. */
 @media (pointer: coarse), (max-width: 1023px) {
   .fluxo-pilula, .fluxo-pilulas--pequenas .fluxo-pilula, .fluxo__etapa-ir { min-height: var(--controle-48); }
+  /* v91 (lição 27): o item do menu da linha ("Configurar a agenda", "Mais ações") também tem 48 no toque. */
+  .menu-linha__item { height: var(--controle-48); }
 }
 @media (prefers-reduced-motion: reduce) { .fluxo-pilula, button.fluxo__etapa-ir { transition: none; } }
 /* Anel de progresso (AnelDeProgresso): o traço lagoa sobre o fio, na proporção do que está feito; 48 no cartão, 32 no trilho. */
@@ -751,6 +753,12 @@ label.soltar:hover { border-color: var(--cor-acao); }
 .contagem__item { padding: var(--esp-16); border-radius: var(--raio-16); background: var(--cor-superficie-2); display: flex; flex-direction: column; gap: var(--esp-4); }
 .contagem__item--ok { background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); }
 .contagem__item--recusa { background: var(--cor-erro-fundo); color: var(--cor-erro-texto); }
+/* v91 (QA 390): a frase do número quebra (o .contagem genérico é nowrap); no celular, um por linha, número ao lado da frase. */
+.contagem__item > span { white-space: normal; }
+@media (max-width: 767px) {
+  .contagem { grid-template-columns: minmax(0, 1fr); }
+  .contagem__item { flex-direction: row; align-items: baseline; gap: var(--esp-8); padding: var(--esp-8) var(--esp-16); }
+}
 
 /* ================= Entrada (login) ================= */
 /* Portal da clínica (dono, 19/11): a tela inteira em duas partes. À esquerda, a vitrine da clínica no fundo do cartão em

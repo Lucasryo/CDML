@@ -118,6 +118,8 @@ public static class MenuDoSistema
         new("recorrentes?acao=nova", "Nova conta recorrente", "recurso", Fin.Lancar),
         new("conciliacao?acao=importar", "Importar extrato", "enviar", Fin.Conciliar),
         new("configuracao/cadastros?aba=contrapartes&acao=nova", "Cadastrar cliente ou fornecedor", "pessoa", Fin.EditarCadastros),
+        // v91: sem grade, o horário da clínica decide os livres de todos; mora em Agenda › Configurar a agenda e se acha pelo Ctrl K.
+        new("recepcao/agenda?acao=horario-da-clinica", "Horário da clínica", "calendario", CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ConfigurarAgenda),
     ];
 
     /// <summary>
@@ -136,7 +138,7 @@ public static class MenuDoSistema
         ["recepcao/rodada"] = ["rodada do dia", "confirmar", "whatsapp", "conversas", "pacientes para voltar", "retenção", "crm"],
         ["pacotes"] = ["pacote", "vender pacote", "sessões", "vendas"],
         ["configuracao/equipe"] = ["profissionais", "médico", "usuários", "acessos", "convidar", "senha"],
-        ["configuracao/servicos-e-precos"] = ["tabela do particular", "preço", "especialidades", "exames", "convênios e preços", "tuss"],
+        ["configuracao/servicos-e-precos"] = ["tabela do particular", "preço", "especialidades", "exames", "procedimentos e sessões", "sessão", "convênios e preços", "tuss"],
         ["configuracao/importar"] = ["importar", "planilha", "exportar", "integrações", "pix", "e-mail"],
         ["consultorio/documentos"] = ["receita", "receituário", "atestado", "declaração", "pedido de exame", "laudo", "encaminhamento", "novo documento", "controle especial",
             "conferir documento", "código de conferência"],
