@@ -146,3 +146,9 @@ perdia — com robô (CI lento) e com pessoa (página pré-renderizada, internet
 - Campo de arquivo usa `CampoDeArquivo` (Design): nasce `disabled` e marca `data-pronto` quando o Blazor o ligou.
 - O robô espera `[data-pronto]` antes de `SetInputFilesAsync`; nunca só "attached".
 - Prove com teste que segura o "ligar" do JS (bUnit `SetupVoid` sem resultado), não com repetição.
+
+## 27. Toque de 48 vale no tablet também (768 não é celular)
+Na v88, os selos-botão da Equipe ganharam 48 px só em `max-width: 767px`. O robô TodasAsTelas no tablet (768 × 1024, toque)
+achou alvos de 24 px: 767 deixa o tablet de fora.
+- O alvo de toque usa a faixa do projeto: `@media (pointer: coarse), (max-width: 1023px)` (celular.css). Nunca só `767px`.
+- Todo elemento clicável novo (selo, pílula, ícone) passa por 390, 768 e 1024 antes de mandar.
