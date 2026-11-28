@@ -1,0 +1,43 @@
+namespace CDML.Web.Moldura;
+
+/// <summary>Uma visão de uma porta juntada: id, rótulo da aba e o endereço (rota relativa, sem a barra inicial) da tela.</summary>
+public sealed record VisaoDaPorta(string Id, string Rotulo, string Endereco);
+
+/// <summary>Uma porta do menu que junta várias telas (dono, 28/11/2026). O menu mostra um item só; cada tela mostra as abas.</summary>
+public sealed record GrupoDeVisoes(string Id, string Nome, IReadOnlyList<VisaoDaPorta> Visoes)
+{
+    /// <summary>Verdadeiro quando o endereço é uma das visões (o item do menu fica aceso em todas elas).</summary>
+    public bool Contem(string endereco)
+    {
+        var caminho = endereco.Split('?', '#')[0].Trim('/');
+        return Visoes.Any(v => string.Equals(v.Endereco.Split('?')[0].Trim('/'), caminho, StringComparison.OrdinalIgnoreCase));
+    }
+}
+
+/// <summary>
+/// As portas juntadas da Análise, da Gestão e da Configuração de dados (Chefe CDML, v88). As outras áreas declaram as delas
+/// em arquivo próprio (um arquivo por área: nada de dois agentes no mesmo arquivo, lição 9).
+/// </summary>
+public static class PortasDaAnaliseEGestao
+{
+    public static readonly GrupoDeVisoes NumerosERelatorios = new("numeros", "Números e relatórios",
+    [
+        new("indicadores", "Indicadores", "indicadores"),
+        new("relatorios", "Relatórios e RDO", "relatorios"),
+    ]);
+
+    public static readonly GrupoDeVisoes Auditoria = new("auditoria", "Auditoria",
+    [
+        new("acoes", "Ações no sistema", "gestao/auditoria"),
+        new("leituras", "Quem leu o prontuário", "gestao/leituras-do-prontuario"),
+    ]);
+
+    public static readonly GrupoDeVisoes DadosEIntegracoes = new("dados", "Dados e integrações",
+    [
+        new("importar", "Importar", "configuracao/importar"),
+        new("exportar", "Exportar", "configuracao/exportar"),
+        new("integracoes", "Integrações", "configuracao/integracoes"),
+    ]);
+
+    public static IReadOnlyList<GrupoDeVisoes> Todos { get; } = [NumerosERelatorios, Auditoria, DadosEIntegracoes];
+}
