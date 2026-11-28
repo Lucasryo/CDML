@@ -68,7 +68,15 @@ public sealed class LivresPeloHorarioDaClinicaTests(AmbienteDosRobos ambiente) :
             s.Passo("clique num livre: o agendar abre preenchido, como horário normal");
             var alvo = livres.Nth(Math.Min(3, await livres.CountAsync() - 1));
             var hora = (await alvo.GetAttributeAsync("data-livre"))!;
+            var temEspera = await alvo.GetAttributeAsync("data-espera") is not null;
             await alvo.ClickAsync();
+            // CI v91: sem a grade, os livres de todos passam a cruzar com a lista de espera. O livre que combina abre "Vaga de …"
+            // (quem combina); "Agendar outro paciente" leva ao mesmo guia, com a profissional, o dia e a hora.
+            if (temEspera)
+            {
+                s.Passo("a vaga combina com a lista de espera: Agendar outro paciente");
+                await p.Locator("[data-acao=agendar-outro]").First.ClickAsync();
+            }
             // v89: o livre abre o guia "Paciente novo + agendar" com a profissional, o dia e a hora; v91: horário normal, não encaixe.
             var guia = Ajuda.GuiaDeAgendar(p);
             await Expect(guia.Locator("[data-resumo-do-fluxo]")).ToContainTextAsync(hora, new() { Timeout = 15_000 });
