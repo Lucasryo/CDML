@@ -23,7 +23,21 @@ public static class ConfiguracaoDosRobos
     /// <summary>A captura dos vídeos de treinamento: só com CDML_ROBOS=treinamento, de propósito fora de "todos".</summary>
     public static bool TreinamentoLigado => Modo is "treinamento";
 
-    public static bool AlgumLigado => RoteiroLigado || ExploradorLigado || TreinamentoLigado;
+    /// <summary>O robô das mudanças (CI do PR): só com CDML_ROBOS=mudancas, de propósito fora de "todos" (precisa da lista de telas).</summary>
+    public static bool MudancasLigado => Modo is "mudancas";
+
+    /// <summary>As telas do PR (tools/rotas-das-mudancas.py), separadas por vírgula, na ordem de prioridade.</summary>
+    public static IReadOnlyList<string> RotasDasMudancas =>
+        Ler("CDML_ROBOS_ROTAS")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList() ?? [];
+
+    /// <summary>
+    /// O orçamento do robô das mudanças, contado do começo do processo de teste (subida do servidor e do navegador inclusive):
+    /// CDML_MUDANCAS_SEGUNDOS, padrão 270 (4min30; o passo do CI tem 5 min).
+    /// </summary>
+    public static TimeSpan OrcamentoDasMudancas =>
+        TimeSpan.FromSeconds(double.TryParse(Ler("CDML_MUDANCAS_SEGUNDOS"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 270);
+
+    public static bool AlgumLigado => RoteiroLigado || ExploradorLigado || TreinamentoLigado || MudancasLigado;
 
     /// <summary>A pasta do treinamento (roteiros/&lt;perfil&gt;/&lt;id&gt;.json e capturas/&lt;id&gt;/), fora do repositório.</summary>
     public static string? PastaDoTreinamento => Ler("CDML_TREINAMENTO");
@@ -153,6 +167,15 @@ public sealed class FatoDoTreinamentoAttribute : FactAttribute
     {
         Skip = FatoDoRoteiroAttribute.MotivoParaPular(ConfiguracaoDosRobos.TreinamentoLigado, "treinamento")
                ?? (ConfiguracaoDosRobos.PastaDoTreinamento is null ? "Sem a pasta do treinamento: defina CDML_TREINAMENTO." : null);
+    }
+}
+
+/// <summary>O robô das mudanças. Sem CDML_ROBOS=mudancas e sem o PostgreSQL, aparece como pulado.</summary>
+public sealed class FatoDasMudancasAttribute : FactAttribute
+{
+    public FatoDasMudancasAttribute()
+    {
+        Skip = FatoDoRoteiroAttribute.MotivoParaPular(ConfiguracaoDosRobos.MudancasLigado, "mudancas");
     }
 }
 
