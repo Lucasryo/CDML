@@ -88,7 +88,13 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await Expect(proximas).ToBeVisibleAsync(new() { Timeout = 15_000 });
         {
             s.Passo("Marcar as próximas sessões do pacote: Repetir já ligado, ver as datas e marcar a série");
+            var recarregou = p.WaitForURLAsync(new Regex("acao=proximas"), new() { WaitUntil = WaitUntilState.Commit, Timeout = 15_000 });
             await proximas.ClickAsync();
+            await recarregou;
+            // Rodada v89 (robôs no relógio): o atalho recarrega a página inteira (forceLoad). O guia já vem na pré-renderização, mas só
+            // responde depois que a tela fica interativa; a Agenda tira a ação do endereço nessa hora (B28). Esperar o endereço limpo é
+            // esperar a tela viva: clicado antes, o "Ver as datas" caía no HTML parado e nada acontecia.
+            await Expect(p).ToHaveURLAsync(new Regex(@"/recepcao/agenda(?!.*acao=)"), new() { Timeout = 15_000 });
             var serie = Ajuda.GuiaDeAgendar(p);
             await Expect(serie.Locator("[data-campos-da-serie]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await serie.Locator("[data-acao=ver-datas-da-serie]").ClickAsync();
