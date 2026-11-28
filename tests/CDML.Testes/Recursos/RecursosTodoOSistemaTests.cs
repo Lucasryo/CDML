@@ -55,7 +55,7 @@ public class RecursosTodoOSistemaTests
         RotasDosRecursos.ChaveDa("faturamento/guias").Should().Be(CatalogoDeRecursos.Guias);
         var menu = RotasDosRecursos.SemDesligados(MenuDoSistema.Grupos, new HashSet<string>(StringComparer.Ordinal) { CatalogoDeRecursos.PainelDoFaturamento });
         var hrefs = menu.SelectMany(g => g.Itens).Select(i => i.Href).ToList();
-        hrefs.Should().NotContain("faturamento").And.Contain("faturamento/guias");
+        hrefs.Should().NotContain("faturamento").And.Contain("faturamento/guias", "v88: a porta Convênios leva à próxima visão ligada");
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class RecursosTodoOSistemaTests
         var doFaturamento = CatalogoDeRecursos.Todos.Where(r => r.Area == "Faturamento").Select(r => r.Chave).ToHashSet(StringComparer.Ordinal);
         doFaturamento.Should().NotBeEmpty();
         var menu = RotasDosRecursos.SemDesligados(MenuDoSistema.Grupos, doFaturamento);
-        menu.Should().NotContain(g => g.Titulo == "Faturamento", "sem nenhum item que abra, o módulo some da barra");
+        menu.Should().NotContain(g => g.Titulo == "Convênios", "sem nenhum item que abra, o módulo some da barra");
     }
 
     [Fact]

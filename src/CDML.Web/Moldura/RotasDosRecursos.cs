@@ -89,13 +89,18 @@ public static class RotasDosRecursos
         return grupos.Select(g => g with { Itens = g.Itens.Select(i => i.Href == "recados" ? i with { Rotulo = "Pedidos para você", Icone = "arquivo" } : i).ToList() }).ToList();
     }
 
-    /// <summary>O menu sem os itens de recurso desligado; módulo que fica sem item que abra some.</summary>
+    /// <summary>O menu sem os itens de recurso desligado (a porta juntada, só com todas as visões desligadas); módulo que fica sem item que abra some.</summary>
     public static IReadOnlyList<GrupoDoMenu> SemDesligados(IReadOnlyList<GrupoDoMenu> grupos, IReadOnlySet<string> desligados)
     {
         ArgumentNullException.ThrowIfNull(grupos);
         ArgumentNullException.ThrowIfNull(desligados);
         if (desligados.Count == 0) return grupos;
-        return grupos.Select(g => g with { Itens = g.Itens.Where(i => ChaveDa(i.Href) is not { } c || !desligados.Contains(c)).ToList() })
+        // v88: o item de uma porta juntada (Outros) some só quando TODAS as visões estão desligadas; se a primeira está, leva à próxima.
+        bool Ligado(string e) => ChaveDa(e) is not { } c || !desligados.Contains(c);
+        return grupos.Select(g => g with
+            {
+                Itens = g.Itens.Select(i => i.Enderecos.FirstOrDefault(Ligado) is { } e ? (e == i.Href ? i : i with { Href = e }) : null).OfType<ItemDoMenu>().ToList(),
+            })
             .Where(g => g.Itens.Any(i => !i.Fase2)).ToList();
     }
 }
