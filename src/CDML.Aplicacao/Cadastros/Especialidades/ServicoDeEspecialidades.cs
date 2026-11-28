@@ -30,9 +30,9 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
         }
 
         var lista = await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>().Where(e => incluirInativas || e.Ativa), ct).ConfigureAwait(false);
-        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => new { p.Id, p.Especialidade }), ct)
+        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => new { p.Id, p.Nome, p.Especialidade }), ct)
             .ConfigureAwait(false);
-        var ativos = profissionais.Select(p => p.Id).ToHashSet();
+        var ativos = profissionais.ToDictionary(p => p.Id, p => p.Nome);
         var ligacoes = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaEspecialidade>(), ct).ConfigureAwait(false)).ToLookup(l => l.EspecialidadeId, l => l.ProfissionalId);
         var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Ativo && t.Especialidade != null).Select(t => t.Especialidade!), ct)
             .ConfigureAwait(false);
@@ -40,10 +40,10 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
         return lista.OrderByDescending(e => e.Ativa).ThenBy(e => e.Ordem).ThenBy(e => e.Nome, Ordem)
             .Select(e =>
             {
-                var ligados = ligacoes[e.Id].Where(ativos.Contains).ToList();
+                var ligados = ligacoes[e.Id].Where(ativos.ContainsKey).ToList();
                 var quem = profissionais.Where(p => EspecialidadeDaClinica.MesmoNome(p.Especialidade, e.Nome)).Select(p => p.Id).Union(ligados).Count();
                 return new EspecialidadeNaTela(e.Id, e.Nome, e.TituloDoProfissional, e.Ordem, e.Ativa, quem, tipos.Count(t => EspecialidadeDaClinica.MesmoNome(t, e.Nome)),
-                    ligados, e.TextoALigar, e.LigacaoDispensada);
+                    ligados, e.TextoALigar, e.LigacaoDispensada, [.. ligados.Select(id => ativos[id]).Order(Ordem)]);
             })
             .ToList();
     }

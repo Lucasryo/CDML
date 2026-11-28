@@ -67,6 +67,8 @@ public class QuemAtendeNoBancoTests
         var derma = lista.Single(e => e.Nome == "Dermatologia");
         derma.Profissionais.Should().Be(1, "a contagem usa a ligação (antes dava 0 com o texto)");
         derma.Ligados.Should().Equal(ana);
+        derma.NomesLigados.Should().Equal(["Dra. Ana Clara Exemplo"], "v90: a lista mostra os nomes dos ligados (o título livre saiu)");
+        lista.Single(e => e.Nome == "Pediatria").NomesLigados.Should().BeEmpty("sem ninguém ligado, a tela diz \"Ninguém ligado\"");
         lista.Single(e => e.Nome == "Pediatria").FaltaLigar.Should().BeFalse("título de uma palavra não é nome de pessoa");
         var nutricao = lista.Single(e => e.Nome == "Nutrição");
         nutricao.FaltaLigar.Should().BeTrue();

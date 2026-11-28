@@ -12,8 +12,9 @@ public sealed record DadosDaEspecialidade(string? Nome, string? TituloDoProfissi
 /// <param name="Profissionais">Os profissionais ativos que atendem: os ligados (v89) e os que têm esta como especialidade no cadastro.</param>
 /// <param name="Ligados">v89: os profissionais escolhidos em "Quem atende".</param>
 /// <param name="TextoALigar">v89: o texto antigo que não bateu com nenhum profissional (pendência).</param>
+/// <param name="NomesLigados">v90: os nomes dos ligados (ativos), em ordem, para a linha de apoio da lista.</param>
 public sealed record EspecialidadeNaTela(Guid EspecialidadeId, string Nome, string? TituloDoProfissional, int Ordem, bool Ativa, int Profissionais, int Tipos,
-    IReadOnlyList<Guid>? Ligados = null, string? TextoALigar = null, bool LigacaoDispensada = false)
+    IReadOnlyList<Guid>? Ligados = null, string? TextoALigar = null, bool LigacaoDispensada = false, IReadOnlyList<string>? NomesLigados = null)
 {
     /// <summary>Pendência do passo "Ligar as especialidades a quem atende": ativa, com texto a ligar, sem ninguém ligado e não dispensada.</summary>
     public bool FaltaLigar => Ativa && TextoALigar is not null && (Ligados is null || Ligados.Count == 0) && !LigacaoDispensada;

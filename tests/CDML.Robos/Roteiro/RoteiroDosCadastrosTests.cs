@@ -130,7 +130,7 @@ public sealed class RoteiroDosCadastrosTests(AmbienteDosRobos ambiente) : RoboBa
         await p.GetByRole(AriaRole.Button, new() { Name = "Nova especialidade" }).ClickAsync();
         var janela = Ajuda.Janela(p, "Nova especialidade");
         await janela.Locator("#es-nome").FillAsync(nome);
-        await janela.Locator("#es-titulo").FillAsync("Especialista em sono");
+        await Expect(janela.Locator("#es-titulo")).ToHaveCountAsync(0); // v90: o título livre saiu; "Quem atende" é só a escolha
         await janela.GetByRole(AriaRole.Button, new() { Name = "Incluir" }).DblClickAsync();
         await Expect(janela).ToBeHiddenAsync();
         await s.ConferirAsync("depois de incluir");
