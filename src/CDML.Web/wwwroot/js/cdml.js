@@ -617,6 +617,14 @@
   window.cdml.calendarioNoCelular = function (entrada) {
     if (entrada && window.matchMedia('(max-width: 767px)').matches) entrada.blur();
   };
+  /* Aberto perto do pé de um pop-out que rola, o calendário entra inteiro na vista (sem rolar a página por trás). */
+  window.cdml.mostrarCalendario = function (id) {
+    requestAnimationFrame(function () {
+      var cal = document.getElementById(id);
+      var painel = cal && cal.closest('.campo-data__painel');
+      if (painel && !window.matchMedia('(max-width: 767px)').matches) painel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  };
   window.cdml.focarDiaDoCalendario = function (id) {
     requestAnimationFrame(function () {
       var cal = document.getElementById(id);

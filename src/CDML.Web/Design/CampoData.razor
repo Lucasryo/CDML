@@ -12,16 +12,16 @@
                @onchange="MudouAsync" @onclick="AbrirPeloCampoAsync" @onkeydown="TeclaDoCampoAsync" @attributes="Atributos" />
         <button type="button" class="campo-data__abrir" aria-label="@($"Abrir o calendário: {Rotulo}")" tabindex="-1" @onclick="AlternarAsync"
                 disabled="@Desabilitado" data-acao="abrir-calendario"><Icone Nome="calendario" /></button>
+        @if (_aberto)
+        {
+            <div class="campo-data__veu" @onclick="FecharAsync" aria-hidden="true"></div>
+            <div class="campo-data__painel" role="dialog" aria-modal="false" aria-label="@($"Calendário: {Rotulo}")" data-calendario-de="@Id">
+                <div class="campo-data__cab-folha"><span class="t-16 forte">@Rotulo</span><Botao Tipo="icone" Compacto="true" Icone="fechar" RotuloAcessivel="Fechar o calendário" OnClick="FecharAsync" /></div>
+                <Calendario Id="@($"{Id}-calendario")" Valor="Valor" ValorChanged="EscolherAsync" Minimo="Minimo" Maximo="Maximo" Rotulo="@Rotulo"
+                            SituacaoDoDia="SituacaoDoDia" OnMesVisivel="OnMesVisivel" OnFechar="FecharAsync" />
+            </div>
+        }
     </div>
-    @if (_aberto)
-    {
-        <div class="campo-data__veu" @onclick="FecharAsync" aria-hidden="true"></div>
-        <div class="campo-data__painel" role="dialog" aria-modal="false" aria-label="@($"Calendário: {Rotulo}")" data-calendario-de="@Id">
-            <div class="campo-data__cab-folha"><span class="t-16 forte">@Rotulo</span><Botao Tipo="icone" Compacto="true" Icone="fechar" RotuloAcessivel="Fechar o calendário" OnClick="FecharAsync" /></div>
-            <Calendario Id="@($"{Id}-calendario")" Valor="Valor" ValorChanged="EscolherAsync" Minimo="Minimo" Maximo="Maximo" Rotulo="@Rotulo"
-                        SituacaoDoDia="SituacaoDoDia" OnMesVisivel="OnMesVisivel" OnFechar="FecharAsync" />
-        </div>
-    }
 </Campo>
 
 @code {
@@ -49,7 +49,7 @@
     private string _texto = string.Empty;
     private DateOnly? _ultimo;
     private string? _erroDeLeitura;
-    private bool _aberto;
+    private bool _aberto, _mostrar;
     private ElementReference _entrada;
 
     private bool Desabilitado => Atributos is { } a && a.TryGetValue("disabled", out var v) && v is true or "true" or "disabled";
@@ -97,6 +97,7 @@
     {
         if (_aberto || Desabilitado) return;
         _aberto = true;
+        _mostrar = true;
         try { await JS.InvokeVoidAsync("cdml.calendarioNoCelular", _entrada); }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { /* sem JS, o campo segue */ }
     }
@@ -124,6 +125,14 @@
     {
         _aberto = false;
         await FocarAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_mostrar || !_aberto) return;
+        _mostrar = false;
+        try { await JS.InvokeVoidAsync("cdml.mostrarCalendario", $"{Id}-calendario"); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
     }
 
     private async Task FocarAsync()

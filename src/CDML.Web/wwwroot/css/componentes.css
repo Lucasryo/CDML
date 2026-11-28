@@ -1052,13 +1052,16 @@ h1[tabindex="-1"]:focus { outline: none; }
   display: grid; place-items: center; border: 0; background: none; color: var(--cor-texto-suave); border-radius: var(--raio-pilula); cursor: pointer; }
 .campo-data__abrir:hover:not(:disabled) { background: var(--cor-hover); color: var(--cor-texto); }
 .campo-data__veu { position: fixed; inset: 0; z-index: var(--z-popout); background: transparent; }
-.campo-data__painel { position: relative; z-index: calc(var(--z-popout) + 1); align-self: flex-start; width: max-content; max-width: 100%; padding: var(--esp-16);
+.campo-data__painel { position: absolute; top: calc(100% + var(--esp-4)); left: 0; z-index: calc(var(--z-popout) + 1); width: max-content; padding: var(--esp-16);
   background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-fio); border-radius: var(--raio-16); box-shadow: var(--sombra-popout); }
 .campo-data__painel .calendario { border-top: 0; padding-top: 0; }
 .campo-data__cab-folha { display: none; }
+/* Na 2ª coluna de uma grade, o calendário se alinha pela direita (não sai do pop-out). O mês não quebra. */
+.grade > .campo--data:nth-child(even) .campo-data__painel { left: auto; right: 0; }
+.campo-data__painel .calendario__mes { white-space: nowrap; }
 @media (max-width: 767px) {
   .campo-data__veu { background: var(--cor-veu); }
-  .campo-data__painel { position: fixed; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: var(--alt-tela-dinamica); overflow-y: auto;
+  .campo-data__painel, .grade > .campo--data:nth-child(even) .campo-data__painel { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: var(--alt-tela-dinamica); overflow-y: auto;
     border-radius: var(--raio-24) var(--raio-24) 0 0; padding: var(--esp-16) var(--esp-16) var(--esp-24); }
   .campo-data__cab-folha { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--esp-8); }
   .campo-data__painel .calendario__grade { grid-template-columns: repeat(7, minmax(var(--controle-40), 1fr)); }
@@ -1066,8 +1069,15 @@ h1[tabindex="-1"]:focus { outline: none; }
   .campo-data__painel .calendario__seta { width: var(--controle-48); height: var(--controle-48); }
 }
 @media (pointer: coarse), (max-width: 1023px) {
+  /* Lição 27: toque de 48 também no tablet (o dia, as setas e o ícone). */
+  .campo-data__painel .calendario__grade { grid-template-columns: repeat(7, var(--controle-48)); }
+  .campo-data__painel .calendario__dia, .campo-data__painel .calendario__seta { height: var(--controle-48); }
+  .campo-data__painel .calendario__seta { width: var(--controle-48); }
   .campo-data__abrir { width: var(--controle-48); height: var(--controle-48); right: 0; }
   .campo-data > .entrada { padding-right: var(--controle-48); }
+}
+@media (max-width: 767px) {
+  .campo-data__painel .calendario__grade { grid-template-columns: repeat(7, minmax(var(--controle-40), 1fr)); }
 }
 
 .popout.popout--cima-auto { top: auto; bottom: calc(100% + var(--esp-8)); }
