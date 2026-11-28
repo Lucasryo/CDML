@@ -201,3 +201,11 @@
   .pagina [data-recepcao-lista] .lista--fixa .tabela-caixa { flex: 0 1 auto; min-height: 0; max-height: 100%; }
   .pagina [data-recepcao-lista] .lista--fixa .tabela-rolagem { flex: 1 1 auto; min-height: 0; overflow: auto; }
 } }
+
+/* Lição 27 (v89): o toque de 48 do celular vale também no tablet e em toda tela de toque (o robô da Qualidade mede em 768).
+   Só as medidas do alvo; o arranjo de cada tela continua abaixo de 768. */
+@media (pointer: coarse), (max-width: 1023px) {
+  .tabela-caixa .tabela td.acao-na-linha .botao { min-height: var(--controle-48); }
+  .pagina__cab:has([data-acao=encaixe]) [data-acoes-da-pagina] .botao { min-height: var(--controle-48); }
+  .recepcao-lista tr > td.slot-recepcao .botao { min-height: var(--controle-48); }
+}

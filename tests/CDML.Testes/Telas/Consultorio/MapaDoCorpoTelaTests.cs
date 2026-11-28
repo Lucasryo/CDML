@@ -153,7 +153,7 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#lr-valor").Count == 1);
         NaFila(t, () => t.Find("[data-acao=salvar-resultado]").Click());
         Esperar(t, () => t.Markup.Contains("Diga a data do exame.", StringComparison.Ordinal));
-        NaFila(t, () => t.Find("#lr-data").Input("2026-10-01"));
+        NaFila(t, () => t.Find("#lr-data").Change("01/10/2026"));
         NaFila(t, () => t.Find("#lr-valor").Input("66"));
         NaFila(t, () => t.Find("#lr-resumo").Input("FE 66 %, normal."));
         NaFila(t, () => t.Find("[data-acao=salvar-resultado]").Click());

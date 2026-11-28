@@ -37,6 +37,9 @@ public sealed class MarcacaoSobreOMotor(IServicoDaMarcacao servico, IConsultasDa
     public Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default) =>
         consultas.LivresDoDiaAsync(profissionalId, data, tipoDeAtendimentoId, ct);
 
+    public Task<IReadOnlyDictionary<DateOnly, SituacaoDoDiaNaAgenda>> SituacaoDoMesAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) =>
+        consultas.SituacaoDoMesAsync(profissionalId, ano, mes, ct);
+
     public Task<IReadOnlyList<HorarioSugerido>> ProximosHorariosAsync(BuscaDeHorario busca, CancellationToken ct = default) => consultas.ProximosHorariosAsync(busca, ct);
 
     public Task<IReadOnlyList<TipoDeAtendimentoNaTela>> TiposAsync(bool incluirInativos = false, CancellationToken ct = default) => consultas.TiposAsync(incluirInativos, ct);

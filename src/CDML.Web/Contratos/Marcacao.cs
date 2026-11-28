@@ -31,6 +31,9 @@ public interface IMarcacaoNaTela
 
     Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
 
+    /// <summary>v89: a situação de cada dia do mês (livre, cheio, sem atendimento, feriado, bloqueado) para o calendário de quem marca.</summary>
+    Task<IReadOnlyDictionary<DateOnly, SituacaoDoDiaNaAgenda>> SituacaoDoMesAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default);
+
     /// <summary>O preço da tabela do particular antes de marcar (nulo: sem preço).</summary>
     Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default);
 

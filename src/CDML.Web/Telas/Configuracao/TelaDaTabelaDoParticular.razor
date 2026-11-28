@@ -8,7 +8,7 @@
 @inject Notificacoes Notificacoes
 @inject ILogger<TelaDaTabelaDoParticular> Log
 @* A tabela de preços do particular (com vigência, como a do convênio) e as contas do balcão, para quem tem a permissão
-   financeira. O preço que vale para o atendimento (o mais específico: profissional, depois especialidade e tipo de atendimento, depois o tipo; o código como antes)
+   financeira. O preço que vale para o atendimento (o mais específico: profissional, depois especialidade, depois o tipo; o código como antes)
    sai do motor (TabelaDoParticular.PrecoPara) e chega preenchido à recepção. Preço novo fecha o anterior; nada se apaga.
    Sem a conta do PIX e a dos cartões, a recepção recebe só em dinheiro: a tela diz isso. *@
 
@@ -75,12 +75,11 @@
             break;
         }
         <TabelaExtrato TItem="PrecoNaTabela" Itens="DaAba(t)" Chave="p => p.PrecoId" Legenda="Preços do particular" AtributosDaLinha="AtributosDa">
-            <Cabecalho><th scope="col" class="col-folga">Atendimento</th><th scope="col">Profissional</th><th scope="col">Especialidade</th><th scope="col">Modalidade</th><th scope="col">Vigência</th><th scope="col" class="num">Preço</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
+            <Cabecalho><th scope="col" class="col-folga">Atendimento</th><th scope="col">Profissional</th><th scope="col">Especialidade</th><th scope="col">Vigência</th><th scope="col" class="num">Preço</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
             <Linha Context="p">
-                <td class="col-folga"><Celula Sub="@(Agendamento.Rotulo(p.Tipo) + (p.CodigoDoProcedimento is { } c ? $" · código {c}" : " · todo o tipo"))">@p.Descricao</Celula></td>
+                <td class="col-folga"><Celula Sub="@SubDo(p)">@p.Descricao</Celula></td>
                 <td>@(p.Profissional ?? "Todos")</td>
                 <td data-especialidade>@(p.Especialidade ?? "—")</td>
-                <td data-tipo-de-atendimento>@(p.TipoDeAtendimento ?? "—")</td>
                 <td class="num"><Celula Sub="@(p.Vigente ? "vale hoje" : p.VigenteDe > Relogio.Hoje ? "começa depois" : "encerrado")">@Formato.Data(p.VigenteDe) @(p.VigenteAte is { } a ? $"a {Formato.Data(a)}" : "em diante")</Celula></td>
                 <td class="num"><Valor Quantia="p.Valor" /></td>
                 <td class="col-acao">@if (p.VigenteAte is null) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirEncerrar(p)" data-acao="encerrar">Encerrar…</Botao>}</td>
@@ -93,20 +92,19 @@
     <ChildContent>
         @if (_r is { Ok: false, Erros.Count: 0 } r0) {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
         <div class="pilha g-16">
+            @* Dono, 28/11/2026 (v89, ponto 4): o preço é por tipo, especialidade e profissional (opcional); a "Modalidade" saiu.
+               O preço antigo gravado com um tipo de atendimento da agenda continua valendo e aparece na linha ("só em …"). *@
+            @* Ordem em que a pessoa pensa (QA de design v89): o quê e de que especialidade; embaixo, com quem. *@
+            @* O foco ao abrir vai à Especialidade (um botão de verdade): o Tipo já vem escolhido, e o data-foco no grupo do segmentado
+               não recebe foco — o foco ficava fora do pop-out e o Esc não fechava (robô das mudanças, Qualidade, v89). *@
             <div class="grade grade--2">
-                <CampoSegmentado Rotulo="Tipo de atendimento" Id="np-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("Tipo")" data-foco />
-                <CampoSelecao Rotulo="Profissional" Id="np-prof" Opcoes="@(_leitura.Dado is { } d ? Opcoes(d.Profissionais) : [])" Valor="@_profissional" ValorChanged="v => _profissional = v"
-                              Erro="@_r?.Erro("Profissional")" Escolha="Todos" Opcional="true" />
-            </div>
-            @* Dono, 24/11/2026: o preço por especialidade e por tipo de atendimento (os dois opcionais; vazio vale para todos). *@
-            <div class="grade grade--2">
+                <CampoSegmentado Rotulo="Tipo de atendimento" Id="np-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("Tipo")" />
                 <CampoEscolha Rotulo="Especialidade" Id="np-especialidade" Opcoes="@(_leitura.Dado is { } de ? Especialidades(de) : [])" Valor="@_especialidade"
                               ValorChanged="v => _especialidade = v" Escolha="Todas" Procurar="Nome da especialidade" Vazio="Nenhuma especialidade cadastrada" Opcional="true"
-                              Erro="@_r?.Erro("Especialidade")" />
-                <CampoEscolha Rotulo="Modalidade" Id="np-tipo-atendimento" Opcoes="@(_leitura.Dado is { } dt ? TiposDeAtendimento(dt) : [])" Valor="@_tipoDeAtendimento"
-                              ValorChanged="v => _tipoDeAtendimento = v" Escolha="Todos" Procurar="Nome da modalidade" Vazio="Nenhum tipo de atendimento cadastrado na agenda" Opcional="true" Dica="Os tipos de atendimento cadastrados na agenda."
-                              Erro="@_r?.Erro("TipoDeAtendimento")" />
+                              Erro="@_r?.Erro("Especialidade")" Dica="Vazio: vale para todas." data-foco />
             </div>
+            <CampoSelecao Rotulo="Profissional" Id="np-prof" Opcoes="@(_leitura.Dado is { } d ? Opcoes(d.Profissionais) : [])" Valor="@_profissional" ValorChanged="v => _profissional = v"
+                          Erro="@_r?.Erro("Profissional")" Escolha="Todos" Opcional="true" />
             <CampoTexto Rotulo="Descrição no recibo" Id="np-descricao" Valor="@_descricao" ValorChanged="v => _descricao = v" Maximo="150" Erro="@_r?.Erro("Descricao")" Exemplo="Consulta em consultório" />
             <div class="grade grade--3">
                 <CampoTexto Rotulo="Código do procedimento" Id="np-codigo" Valor="@_codigo" ValorChanged="v => _codigo = v" Numerico="true" Maximo="10" Opcional="true" Erro="@_r?.Erro("Codigo")" Dica="Vazio: vale para todo o tipo." />
@@ -134,7 +132,7 @@
     /// <summary>A aba pelo endereço (ex.: a Primeira configuração leva a "Contas do balcão" com ?aba=contas).</summary>
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
     private bool _novo;
-    private string? _tipo, _profissional, _especialidade, _tipoDeAtendimento, _descricao, _codigo, _contaDoPix, _contaDosCartoes, _categoria;
+    private string? _tipo, _profissional, _especialidade, _descricao, _codigo, _contaDoPix, _contaDosCartoes, _categoria;
     private decimal? _valor;
     private DateOnly? _de, _ate;
     private PrecoNaTabela? _encerrando;
@@ -175,19 +173,21 @@
 
     private static List<Opcao> Opcoes(IReadOnlyList<CDML.Aplicacao.Financeiro.OpcaoDeLista> lista) => lista.Select(o => new Opcao(o.Id.ToString(), o.Rotulo)).ToList();
 
-    private void Novo() => (_novo, _tipo, _profissional, _especialidade, _tipoDeAtendimento, _descricao, _codigo, _valor, _de, _r) =
-        (true, nameof(TipoDeAgendamento.Consulta), null, null, null, null, null, null, Relogio.Hoje, null);
+    private void Novo() => (_novo, _tipo, _profissional, _especialidade, _descricao, _codigo, _valor, _de, _r) =
+        (true, nameof(TipoDeAgendamento.Consulta), null, null, null, null, null, Relogio.Hoje, null);
 
     private static List<OpcaoDeEscolha> Especialidades(TabelaDoParticularNaTela t) => t.Especialidades.Select(e => new OpcaoDeEscolha(e, e)).ToList();
 
-    private static List<OpcaoDeEscolha> TiposDeAtendimento(TabelaDoParticularNaTela t) => t.TiposDeAtendimento.Select(o => new OpcaoDeEscolha(o.Id.ToString(), o.Rotulo)).ToList();
+    /// <summary>Tipo, código e, no preço antigo gravado com um tipo de atendimento da agenda, "só em …" (continua valendo, v89).</summary>
+    private static string SubDo(PrecoNaTabela p) =>
+        Agendamento.Rotulo(p.Tipo) + (p.CodigoDoProcedimento is { } c ? $" · código {c}" : " · todo o tipo") + (p.TipoDeAtendimento is { } ta ? $" · só em {ta}" : null);
 
     private void AbrirEncerrar(PrecoNaTabela p) => (_encerrando, _ate, _r) = (p, Relogio.Hoje, null);
 
     private async Task IncluirAsync()
     {
         _r = await Servico.IncluirPrecoAsync(Enum.TryParse<TipoDeAgendamento>(_tipo, out var t) ? t : null, _codigo, Guid.TryParse(_profissional, out var p) ? p : null,
-            _descricao, _valor, _de, _especialidade, Guid.TryParse(_tipoDeAtendimento, out var ta) ? ta : null);
+            _descricao, _valor, _de, _especialidade);
         if (!_r.Ok) return;
         Notificacoes.Sucesso(_r.Mensagem);
         _novo = false;

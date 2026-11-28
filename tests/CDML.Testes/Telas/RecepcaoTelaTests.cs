@@ -41,7 +41,9 @@ public class RecepcaoTelaTests : ContextoDasTelas
         linhas.Should().OnlyContain(l => l.QuerySelectorAll("[data-slot]").Length == 3, "em cada linha os três lugares: Pagamento, Chegada, Falta");
         t.FindAll("tr[data-linha] [data-acao-rapida]").Select(b => b.GetAttribute("data-acao-rapida")).Distinct()
             .Should().BeSubsetOf(["receber", "receber-extra", "chegada", "falta"], "só Receber, Chegou e Faltou na linha");
-        t.FindAll(".botao--principal").Should().OnlyContain(b => b.Closest("[data-slot]") != null, "o destaque é o próximo passo de cada paciente, na linha");
+        // v89 (dono, 28/11/2026): "Agendar" é a ação principal do cabeçalho; nas linhas, o destaque é o próximo passo de cada paciente.
+        t.FindAll(".pagina__cab .botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("agendar");
+        t.FindAll(".botao--principal").Where(b => b.Closest(".pagina__cab") is null).Should().OnlyContain(b => b.Closest("[data-slot]") != null, "o destaque é o próximo passo de cada paciente, na linha");
         t.FindAll("tr[data-agora]").Count.Should().BeLessThanOrEqualTo(1, "a marca Agora é uma só");
         t.FindAll("tr[data-concluida]").Should().OnlyContain(l => l.QuerySelector("[data-acao-rapida=chegada]") == null, "quem já terminou não tem o que fazer na linha");
         SoParticularMostraValor(t);
@@ -148,13 +150,14 @@ public class RecepcaoTelaTests : ContextoDasTelas
             t.FindAll("[data-popout-detalhe=legenda]").Should().BeEmpty("um pop-out por vez");
         }
 
-        NaFila(t, () => t.FindAll("button.livre:not(.livre--espera)")[0].Click());
-        Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
-        t.Find("#ag-profissional").GetAttribute("data-valor").Should().NotBeNullOrEmpty("o horário clicado já traz o profissional");
-        t.Find("#ag-hora").GetAttribute("data-valor").Should().MatchRegex("^[0-9]{2}:[0-9]{2}$", "e a hora");
-        t.Find("#ag-hora").TextContent.Should().Contain(t.Find("#ag-hora").GetAttribute("data-valor")!, "o campo mostra a hora escolhida");
-        t.Find("#ag-tipo").TextContent.Should().Contain("Sessão de fonoaudiologia", "o tipo que o sistema sabe: o da especialidade");
-        t.FindAll("[data-preparo]").Should().ContainSingle("o preparo do tipo para ler ao paciente");
+        // v89: o livre clicado abre o guia "Paciente novo + agendar" com o profissional, o dia, a hora e o tipo já escolhidos.
+        var livre = t.FindAll("button.livre:not(.livre--espera)")[0];
+        var quem = livre.GetAttribute("aria-label")!.Split(" em ")[0].Replace("Agendar com ", string.Empty, StringComparison.Ordinal);
+        NaFila(t, () => livre.Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar] #ep-busca").Count == 1);
+        var resumo = t.Find("[data-fluxo=paciente-agendar] [data-resumo-do-fluxo]").TextContent;
+        resumo.Should().MatchRegex("às [0-9]{2}:[0-9]{2}", "o horário clicado já vem escolhido").And.Contain(quem, "e o profissional");
+        resumo.Should().Contain(" · ", "o tipo que o sistema sabe já vem escolhido");
     }
 
     [Fact]
@@ -168,31 +171,33 @@ public class RecepcaoTelaTests : ContextoDasTelas
         foreach (var quem in porProfissional)
         {
             NaFila(t, () => t.FindAll("button.livre:not(.livre--espera)").First(b => b.GetAttribute("aria-label")!.StartsWith(quem + " em ", StringComparison.Ordinal)).Click());
-            Esperar(t, () => t.FindAll("#ag-tipo").Count == 1);
-            t.Find("#ag-tipo").GetAttribute("data-valor").Should().NotBeNullOrEmpty($"{quem}: o tipo vem escolhido");
-            NaFila(t, () => t.Find("[data-flutuante=agendar] .flutua__fechar button").Click());
-            Esperar(t, () => t.FindAll("#ag-tipo").Count == 0);
+            // v89: o livre abre o guia; o "Com" do resumo traz o profissional e o tipo escolhido ("Nome · Tipo").
+            Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar] [data-resumo-do-fluxo]").Count == 1);
+            var nome = quem.Replace("Agendar com ", string.Empty, StringComparison.Ordinal);
+            t.Find("[data-fluxo=paciente-agendar] [data-resumo-do-fluxo]").TextContent.Should().Contain($"{nome} · ", $"{nome}: o tipo vem escolhido");
+            NaFila(t, () => t.Find("[data-flutuante=paciente-agendar] .flutua__fechar button").Click());
+            Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar]").Count == 0);
         }
     }
 
     [Fact]
-    public void Agendar_pelo_botao_pede_o_profissional_primeiro_e_depois_leva_ao_horario()
+    public async Task Agendar_pelo_botao_abre_o_guia_pede_o_paciente_e_depois_o_profissional_com_o_proximo_livre()
     {
+        // v89 (dono, 28/11/2026): o Agendar abre o guia "Paciente novo + agendar"; cada passo diz o que falta.
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
         var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);
         NaFila(t, () => t.Find(".pagina__cab .botao--principal").Click());
-        Esperar(t, () => t.FindAll("#ag-hora").Count == 1);
-        t.Find("#ag-hora").TextContent.Should().Contain("Falta o profissional", "sem profissional não existe \"sem horário livre\": o campo diz o passo que falta");
-
-        NaFila(t, () => t.Find("#ag-profissional").Click());
-        Esperar(t, () => t.FindAll("[data-escolha-popout=ag-profissional] [role=option]:not([aria-disabled=true])").Count > 0);
-        NaFila(t, () => t.FindAll("[data-escolha-popout=ag-profissional] [role=option]:not([aria-disabled=true])")[0].Click());
-        // O próximo passo vem sozinho: o pop-out de horário abre (há livre no dia) ou o próximo livre já vem preenchido e dito na dica.
-        Esperar(t, () => t.FindAll("[data-escolha-popout=ag-hora]").Count == 1 || !string.IsNullOrEmpty(t.Find("#ag-hora").GetAttribute("data-valor")));
-        if (t.FindAll("[data-escolha-popout=ag-hora]").Count == 0)
-        {
-            t.Find("#ag-hora").GetAttribute("data-valor").Should().MatchRegex("^[0-9]{2}:[0-9]{2}$");
-            t.Markup.Should().Contain("O próximo horário livre.");
-        }
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='1'] #ep-busca").Count == 1);
+        t.Find("[data-fluxo=paciente-agendar] [data-motivo-do-botao]").TextContent.Should().Be("Escolha o paciente ou cadastre.");
+        NaFila(t, () => t.Find("#ep-busca").Input("Helena"));
+        Esperar(t, () => t.FindAll($"[data-achado='{helena.PacienteId}']").Count == 1);
+        NaFila(t, () => t.Find($"[data-achado='{helena.PacienteId}']").Click());
+        NaFila(t, () => t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='2'] #fa-com").Count == 1);
+        t.Find("[data-fluxo=paciente-agendar] [data-motivo-do-botao]").TextContent.Should().Be("Escolha o horário.", "sem horário não se segue");
+        EscolherNoChip(t, "fa-com", "Dra. Lívia Moraes");
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar] [data-proximo-livre]").Count == 1);
+        t.Find("[data-proximo-livre]").TextContent.Should().MatchRegex("às [0-9]{2}:[0-9]{2}", "o próximo horário livre vem sugerido");
     }
 
     [Fact]
@@ -204,7 +209,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#ep-busca").Input("Paciente Inventada Nova"));
         NaFila(t, () => t.Find("[data-acao=pre-cadastro]").Click());
         Esperar(t, () => t.FindAll("[data-pre-cadastro]").Count == 1);
-        t.FindAll("[data-flutuante=agendar]").Should().ContainSingle("o pré-cadastro acontece dentro do Agendar, sem sair para Pacientes");
+        t.FindAll("[data-fluxo=paciente-agendar] [data-pre-cadastro]").Should().ContainSingle("o pré-cadastro acontece dentro do guia do Agendar, sem sair para Pacientes");
         t.Find("#pr-nome").GetAttribute("value").Should().Be("Paciente Inventada Nova", "o que foi digitado na busca vira o nome");
 
         NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
@@ -213,8 +218,9 @@ public class RecepcaoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#pr-nascimento").Change("10/03/1990"));
         NaFila(t, () => t.Find("#pr-telefone").Input("(00) 90000-1234"));
         NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
-        Esperar(t, () => t.FindAll("[data-paciente-escolhido]").Count == 1);
-        t.Find("#ep-escolhido").TextContent.Should().Contain("Paciente Inventada Nova", "cadastrado, o paciente já fica escolhido no Agendar");
+        // v89: cadastrado, o guia segue para o passo 2 com o paciente escolhido (o resumo diz "cadastro novo").
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='2']").Count == 1);
+        t.Find("[data-fluxo=paciente-agendar] [data-resumo-do-fluxo]").TextContent.Should().Contain("Paciente Inventada Nova").And.Contain("cadastro novo");
         t.FindAll("[data-pre-cadastro]").Should().BeEmpty();
     }
 
@@ -231,28 +237,35 @@ public class RecepcaoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#pr-nascimento").Change("10/03/1990"));
         NaFila(t, () => t.Find("#pr-telefone").Input("(00) 90000-4321"));
         NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
-        Esperar(t, () => t.FindAll("[data-paciente-escolhido]").Count == 1);
-        t.Find("#ag-convenio").GetAttribute("data-valor").Should().Be("particular");
+        // v89: o livre abre o guia com o horário; cadastrado, o paciente leva ao passo 2.
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='2'] #fa-convenio").Count == 1);
+        t.Find("#fa-convenio").GetAttribute("data-valor").Should().Be("particular");
+        Esperar(t, () => !t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        NaFila(t, () => t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='3'] [data-confirmacao]").Count == 1);
+        t.Find("#fa-pagamento [data-valor=pago]").GetAttribute("aria-checked").Should().Be("true", "o particular paga ao marcar: Pago agora já vem escolhido");
+        t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").TextContent.Should().Contain("Agendar e receber R$");
 
-        NaFila(t, () => t.Find("[data-acao=salvar-agendamento]").Click());
-        Esperar(t, () => t.FindAll("[data-confirmacao-do-agendar]").Count == 1);
-        t.Find("[data-agendado]").TextContent.Should().Contain("Agendado: Paciente Inventada Agendada");
-        t.Find("[data-acao=receber-agora]").TextContent.Trim().Should().StartWith("Pago agora · R$");
-        t.FindAll("[data-acao=receber-na-chegada]").Should().ContainSingle("a escolha é explícita: pago agora ou a receber no dia");
-        t.Find("[data-a-receber-no-dia]").TextContent.Should().Contain("Contas a receber");
-
-        NaFila(t, () => t.Find("[data-acao=receber-agora]").Click());
-        Esperar(t, () => t.FindAll("[data-flutuante=agendar] [data-pe-do-receber]").Count == 1);
-        t.FindAll("[data-flutuante]").Where(f => f.GetAttribute("data-flutuante") != "agendar").Should().BeEmpty("um pop-out por vez: o recebimento vem embutido");
+        NaFila(t, () => t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar] [data-receber-embutido]").Count == 1);
+        t.FindAll("[data-flutuante]").Where(f => f.GetAttribute("data-flutuante") != "paciente-agendar").Should().BeEmpty("um pop-out por vez: o recebimento vem embutido no guia");
     }
 
     [Fact]
     public void Agendar_nasce_particular_e_o_convenio_e_a_excecao()
     {
-        var t = Abrir<Agenda>(x => x.FindAll(".pagina__cab .botao--principal").Count == 1);
-        NaFila(t, () => t.Find(".pagina__cab .botao--principal").Click());
-        Esperar(t, () => t.FindAll("#ag-convenio").Count == 1);
-        t.Find("#ag-convenio").GetAttribute("data-valor").Should().Be("particular", "clínica popular: o particular é o caminho principal, sem clique a mais");
+        // v89: no guia, o convênio aparece no passo 2 (com o profissional) e nasce particular.
+        var t = Abrir<Agenda>(x => x.FindAll("button.livre:not(.livre--espera)").Count > 0);
+        NaFila(t, () => t.FindAll("button.livre:not(.livre--espera)")[0].Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar] #ep-busca").Count == 1);
+        NaFila(t, () => t.Find("#ep-busca").Input("Paciente Inventada Convenio"));
+        NaFila(t, () => t.Find("[data-acao=pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll("[data-pre-cadastro]").Count == 1);
+        NaFila(t, () => t.Find("#pr-nascimento").Change("10/03/1990"));
+        NaFila(t, () => t.Find("#pr-telefone").Input("(00) 90000-4323"));
+        NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll("#fa-convenio").Count == 1);
+        t.Find("#fa-convenio").GetAttribute("data-valor").Should().Be("particular", "clínica popular: o particular é o caminho principal, sem clique a mais");
     }
 
     [Fact]

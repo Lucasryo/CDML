@@ -124,6 +124,17 @@ public static class RegrasDaSerie
         return lista;
     }
 
+    /// <summary>
+    /// v89 ("Repetir" no guia do Agendar): "até a data" vira a quantidade de sessões, contando as datas da MESMA regra (<see cref="Datas"/>)
+    /// até <paramref name="ultimo"/>, inclusive. Quem confere o mínimo e o máximo continua sendo <see cref="ConferirPedido"/>.
+    /// </summary>
+    public static int QuantidadeAte(DateOnly primeira, IReadOnlyCollection<DayOfWeek> dias, int aCadaSemanas, DateOnly ultimo)
+    {
+        ArgumentNullException.ThrowIfNull(dias);
+        if (dias.Count == 0 || aCadaSemanas is not (1 or 2) || ultimo < primeira) return 0;
+        return Datas(primeira, dias, aCadaSemanas, Maximo).Count(d => d <= ultimo);
+    }
+
     /// <summary>Os dias da semana como bits (domingo = 1, segunda = 2, …, sábado = 64). Zero: nenhum.</summary>
     public static int Bits(IEnumerable<DayOfWeek> dias) => (dias ?? []).Aggregate(0, (b, d) => b | (1 << (int)d));
 

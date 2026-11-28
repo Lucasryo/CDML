@@ -70,49 +70,37 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await Expect(p.Locator("main tbody tr").Filter(new() { HasText = nome })).ToHaveCountAsync(1, new() { Timeout = 15_000 });
         await s.ConferirAsync("depois da chegada coberta pelo pacote");
 
-        s.Passo("Agenda › Agendar a próxima: coberta pelo pacote, oferece \"Marcar as próximas sessões\"");
+        s.Passo("Agenda › Agendar a próxima (v89: pelo guia): coberta pelo pacote, nada a cobrar");
         await FecharAsync(p);
         await Menu.IrAsync(s, "Recepção", "Agenda");
         await Ajuda.SairDoFeriadoNaAgendaAsync(p);
-        await p.Locator("[data-acao=agendar]").First.ClickAsync();
-        var agendar = Ajuda.Janela(p, "Agendar");
-        await Expect(agendar).ToBeVisibleAsync();
-        await agendar.Locator("#ep-busca").FillAsync(nome);
-        await agendar.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).Filter(new() { HasText = nome }).First.ClickAsync();
-        await Ajuda.EscolherAsync(agendar, "ag-profissional", "Teresa");
-        await Ajuda.EscolherAsync(agendar, "ag-tipo", "Consulta");
-        await Ajuda.EscolherAsync(agendar, "ag-convenio", "Particular");
-        var dia = DateOnly.FromDateTime(Ajuda.Hoje);
-        for (var tentativa = 0; tentativa < 14; tentativa++)
+        await p.Locator("[data-acoes-da-pagina] [data-acao=agendar]").ClickAsync();
+        var (quando, com) = await Ajuda.AgendarPeloGuiaAsync(p, nome, "Teresa", "Consulta", "Particular");
+        s.Passo($"agendado {quando} com {com}");
+        // O resumo do guia diz o pacote no lugar do pagamento (a sessão sai do pacote no atendimento).
+        await Expect(Ajuda.GuiaDeAgendar(p).Locator("[data-resumo-do-fluxo]")).ToContainTextAsync(new Regex("[Pp]acote|[Ss]essão"), new() { Timeout = 15_000 });
+        await s.ConferirAsync("depois de agendar a próxima coberta pelo pacote");
+
+        // v89 (Chefe): a série voltou DENTRO do guia. O fim do guia oferece "Marcar as próximas sessões" do pacote: o guia abre de novo
+        // com o "Repetir" ligado e a quantidade do saldo; "Ver as datas" mostra a prévia e "Marcar a série" marca o que cabe.
+        var guia = Ajuda.GuiaDeAgendar(p);
+        var proximas = guia.Locator("[data-acao=fluxo-proximas-sessoes]");
+        await Expect(proximas).ToBeVisibleAsync(new() { Timeout = 15_000 });
         {
-            dia = dia.AddDays(1);
-            await agendar.Locator("#ag-data").FillAsync(dia.ToString("dd/MM/yyyy", Ajuda.PtBr));
-            await agendar.Locator("#ag-data").PressAsync("Tab");
-            await s.EsperarAsync();
-            if (!(await agendar.Locator("#ag-hora").InnerTextAsync()).Contains("Sem horário livre", StringComparison.Ordinal)) break;
+            s.Passo("Marcar as próximas sessões do pacote: Repetir já ligado, ver as datas e marcar a série");
+            await proximas.ClickAsync();
+            var serie = Ajuda.GuiaDeAgendar(p);
+            await Expect(serie.Locator("[data-campos-da-serie]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await serie.Locator("[data-acao=ver-datas-da-serie]").ClickAsync();
+            await Expect(serie.Locator("[data-previa-da-serie]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await serie.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            await Expect(serie.Locator("[data-confirmar-serie]")).ToBeVisibleAsync();
+            await serie.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            await Expect(serie.Locator("[data-serie-marcada]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await s.ConferirAsync("depois de marcar a série do pacote pelo guia");
         }
 
-        var horario = await Ajuda.EscolherAsync(agendar, "ag-hora");
-        s.Passo($"dia {dia:dd/MM/yyyy}, {horario}: Agendar");
-        await p.Locator("[data-acao=salvar-agendamento]").ClickAsync();
-        await Expect(p.Locator("[data-coberto-por-pacote]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await Expect(p.Locator("[data-pacote-do-agendar]")).ToContainTextAsync(SessaoDe10);
-
-        s.Passo("Marcar as próximas sessões: a série vem preenchida; conferir e marcar");
-        await p.Locator("[data-acao=marcar-proximas-sessoes]").ClickAsync();
-        await Expect(p.Locator("#ag-quantidade")).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        for (var clique = 0; clique < 3 && await p.Locator("[data-serie-marcada]").CountAsync() == 0; clique++)
-        {
-            var antes = (await p.Locator("[data-acao=salvar-agendamento]").InnerTextAsync()).Trim();
-            await p.Locator("[data-acao=salvar-agendamento]").ClickAsync();
-            // O botão muda de "Conferir" para "Marcar N sessões" (ou some, com a série marcada): espera a mudança antes do próximo.
-            await Expect(p.Locator($"[data-serie-marcada], [data-acao=salvar-agendamento]:not(:has-text('{antes}'))").First)
-                .ToBeVisibleAsync(new() { Timeout = 15_000 });
-        }
-
-        await Expect(p.Locator("[data-serie-marcada]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await s.ConferirAsync("depois de marcar as próximas sessões");
-        await p.Locator("[data-acao=fechar-serie]").ClickAsync();
+        await Ajuda.FecharOGuiaAsync(p);
     });
 
     [FatoDoRoteiro]
@@ -198,8 +186,8 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
 
         await Menu.IrAsync(s, "Particular", "Pacotes");
         s.Passo($"buscar {nome} e abrir \"Cancelar pacote\"");
-        await p.Locator("#pac-busca").FillAsync(nome);
-        await p.Locator("[data-achados] [data-paciente]").Filter(new() { HasText = nome }).First.ClickAsync();
+        await p.Locator("#ep-busca").FillAsync(nome);
+        await p.Locator("[data-achados] [data-achado]").Filter(new() { HasText = nome }).First.ClickAsync();
         var cartao = p.Locator("[data-pacote]").Filter(new() { HasText = "Fisioterapia" }).First;
         await Expect(cartao).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await cartao.Locator("[data-acao=cancelar-pacote]").ClickAsync();

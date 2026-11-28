@@ -128,6 +128,74 @@ internal static partial class Ajuda
         }
     }
 
+    /// <summary>v89: o guia "Paciente novo + agendar" (toda entrada de agendar abre ele: Agenda, livre da grade, Recepção do dia, retornos).</summary>
+    public static ILocator GuiaDeAgendar(IPage pagina) => pagina.Locator("[data-fluxo=paciente-agendar]");
+
+    /// <summary>
+    /// v89: agenda pelo guia, como a pessoa: o paciente pela busca (se o guia ainda pede), o profissional (se dado, ou o primeiro, se o
+    /// guia ainda não tem), o próximo horário livre sugerido (se nenhum veio da origem), o tipo e o convênio (se dados) e "A receber
+    /// no dia" no passo 3, para não abrir o recebimento. Espera o fim (concluído) e devolve o "Quando" e o "Com" do resumo.
+    /// </summary>
+    public static async Task<(string Quando, string Com)> AgendarPeloGuiaAsync(IPage pagina, string? paciente, string? profissional = null, string? tipo = null,
+        string? convenio = null)
+    {
+        ArgumentNullException.ThrowIfNull(pagina);
+        var guia = GuiaDeAgendar(pagina);
+        await Assertions.Expect(guia).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        var principal = guia.Locator("[data-acao=fluxo-principal]");
+        if (await guia.GetAttributeAsync("data-passo") == "1")
+        {
+            ArgumentNullException.ThrowIfNull(paciente);
+            await guia.Locator("#ep-busca").FillAsync(paciente);
+            await guia.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).Filter(new() { HasText = paciente }).First.ClickAsync();
+            await Assertions.Expect(principal).ToBeEnabledAsync();
+            await principal.ClickAsync();
+        }
+
+        await Assertions.Expect(guia).ToHaveAttributeAsync("data-passo", "2", new() { Timeout = 15_000 });
+        if (profissional is not null || string.IsNullOrEmpty(await guia.Locator("#fa-com").GetAttributeAsync("data-valor")))
+        {
+            await EscolherAsync(guia, "fa-com", profissional);
+        }
+
+        // Como a pessoa: o tipo e o convênio, depois o horário. O tipo muda a duração e a procura; o livre clicado na grade já vem
+        // escolhido e continua se ainda couber (CI v89: trocar o tipo apagava o horário e o "Próximo" ficava desligado).
+        if (tipo is not null && await guia.Locator("#fa-tipo").CountAsync() > 0) await EscolherAsync(guia, "fa-tipo", tipo);
+        if (convenio is not null) await EscolherAsync(guia, "fa-convenio", convenio);
+        var resumoQuando = guia.Locator("[data-resumo-do-fluxo] .resumo-acao__linha").Filter(new() { HasText = "Quando" });
+        var resumoCom = guia.Locator("[data-resumo-do-fluxo] .resumo-acao__linha").Filter(new() { HasText = "Com" });
+        if ((await resumoQuando.InnerTextAsync()).Contains('—', StringComparison.Ordinal) || (await resumoCom.InnerTextAsync()).Contains('—', StringComparison.Ordinal))
+        {
+            var usar = guia.Locator("[data-acao=fluxo-usar-horario]");
+            await Assertions.Expect(usar).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await usar.ClickAsync();
+            await Assertions.Expect(resumoCom).Not.ToContainTextAsync("—");
+        }
+
+        await Assertions.Expect(principal).ToBeEnabledAsync();
+        await principal.ClickAsync();
+        await Assertions.Expect(guia).ToHaveAttributeAsync("data-passo", "3", new() { Timeout = 15_000 });
+        var aReceber = guia.Locator("#fa-pagamento [data-valor=areceber]");
+        if (await aReceber.CountAsync() > 0) await aReceber.ClickAsync();
+        var quando = (await resumoQuando.InnerTextAsync()).Replace("Quando", string.Empty, StringComparison.Ordinal).Trim();
+        var com = (await guia.Locator("[data-resumo-do-fluxo] .resumo-acao__linha").Filter(new() { HasText = "Com" }).InnerTextAsync())
+            .Replace("Com", string.Empty, StringComparison.Ordinal).Trim();
+        await principal.ClickAsync();
+        await Assertions.Expect(guia).ToHaveAttributeAsync("data-concluido", "true", new() { Timeout = 15_000 });
+        return (quando, com);
+    }
+
+    /// <summary>Fecha o guia (concluído ou não) e espera ele sumir.</summary>
+    public static async Task FecharOGuiaAsync(IPage pagina)
+    {
+        ArgumentNullException.ThrowIfNull(pagina);
+        var guia = GuiaDeAgendar(pagina);
+        var fechar = guia.Locator("[data-acao=fluxo-fechar]");
+        if (await fechar.CountAsync() > 0) await fechar.ClickAsync();
+        else await pagina.Locator("[data-flutuante=paciente-agendar] .flutua__fechar button").ClickAsync();
+        await Assertions.Expect(guia).ToHaveCountAsync(0);
+    }
+
     /// <summary>A janela aberta (modal ou pop-out) com o título dado.</summary>
     public static ILocator Janela(IPage pagina, string titulo) =>
         pagina.Locator("[role=dialog], [role=alertdialog]").Filter(new() { Has = pagina.GetByRole(AriaRole.Heading, new() { Name = titulo }) });

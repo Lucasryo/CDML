@@ -166,7 +166,7 @@
         {
             @if (_rRes is { Ok: false, Erros.Count: 0 } rec) {<Aviso Tipo="erro">@rec.Mensagem</Aviso>}
             <CampoSelecao Rotulo="Exame" Id="lr-exame" Opcoes="OpcoesDeExame" Valor="@_resExame" ValorChanged="v => _resExame = v" Erro="@_rRes?.Erro("Exame")" />
-            <CampoTexto Rotulo="Data do exame" Id="lr-data" Tipo="date" @bind-Valor="_resData" Erro="@_rRes?.Erro("RealizadoEm")" />
+            <CampoData Rotulo="Data do exame" Id="lr-data" Valor="_resData" ValorChanged="v => _resData = v" Erro="@_rRes?.Erro("RealizadoEm")" />
             @if (TipoEscolhido?.Medida is { } medida)
             {
                 <CampoTexto Rotulo="@($"{medida}{(TipoEscolhido.Unidade is { } un ? $" ({un})" : null)}")" Id="lr-valor" Numerico="true" @bind-Valor="_resValor" Opcional="true" Erro="@_rRes?.Erro("Valor")" />
@@ -219,7 +219,8 @@
     private bool _falhouMapa;
     private ExameDaRegiao? _laudo;
     private RegiaoDoCorpo? _lancando;
-    private string? _resExame, _resData, _resValor, _resResumo, _resPor;
+    private string? _resExame, _resValor, _resResumo, _resPor;
+    private DateOnly? _resData;
     private ResultadoDaAcao? _rRes;
 
     protected override async Task OnInitializedAsync() => await LerMapaAsync();
@@ -286,8 +287,7 @@
     private async Task LancarAsync()
     {
         if (_lancando is null) return;
-        DateOnly? data = DateOnly.TryParse(_resData, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d
-            : DateOnly.TryParse(_resData, Formato.PtBr, out var d2) ? d2 : null;
+        var data = _resData;
         decimal? valor = decimal.TryParse(_resValor?.Replace(".", ",", StringComparison.Ordinal), System.Globalization.NumberStyles.Number, Formato.PtBr, out var v) ? v : null;
         if (!string.IsNullOrWhiteSpace(_resValor) && valor is null)
         {

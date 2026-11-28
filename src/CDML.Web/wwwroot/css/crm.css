@@ -36,3 +36,9 @@
 .tabela:has(tr[data-rodada]) .celula { max-width: none; }
 .tabela:has(tr[data-rodada]) .celula > span { white-space: normal; overflow-wrap: anywhere; }
 .tabela:has(tr[data-rodada]) td.col-folga { min-width: var(--larg-160); }
+
+/* Lição 27 (v89): o toque de 48 do celular vale também no tablet e em toda tela de toque (o robô da Qualidade mede em 768).
+   Só as medidas do alvo; o arranjo de cada tela continua abaixo de 768. */
+@media (pointer: coarse), (max-width: 1023px) {
+  .crm-contato [data-acao] { min-height: var(--controle-48); }
+}

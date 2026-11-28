@@ -35,12 +35,18 @@ public static class PortasDoFinanceiro
         new("dmed", "DMED (anual)", "dmed"),
     ]);
 
-    /// <summary>Vendas do particular: orçamentos e pacotes (rota nova "vendas" = Orçamentos).</summary>
-    public static readonly GrupoDeVisoes Vendas = new("vendas", "Vendas",
+    /// <summary>
+    /// Pacotes de sessões (v89, dono: "Vendas" vira "Pacotes", só a venda de pacotes). Orçamentos saiu do menu e das portas: a rota
+    /// recepcao/orcamentos continua abrindo para quem tem o link, e o recurso Orçamentos nasce desligado. O endereço "vendas" da
+    /// v88 abre os Pacotes. Uma visão só: a porta não desenha abas.
+    /// </summary>
+    public static readonly GrupoDeVisoes Pacotes = new("pacotes", "Pacotes",
     [
-        new("orcamentos", "Orçamentos", "vendas"),
         new("pacotes", "Pacotes", "pacotes"),
     ]);
+
+    /// <summary>O nome da v88, para o MenuDoSistema (do Design) até ele trocar a referência para <see cref="Pacotes"/>.</summary>
+    public static GrupoDeVisoes Vendas => Pacotes;
 
     /// <summary>Convênios: painel, guias, autorizações, lotes e glosas (o grupo some do menu sem convênio ativo).</summary>
     public static readonly GrupoDeVisoes Convenios = new("convenios", "Convênios",
@@ -60,7 +66,7 @@ public static class PortasDoFinanceiro
         new("convenios", "Convênios e preços", "configuracao/convenios"),
     ]);
 
-    public static IReadOnlyList<GrupoDeVisoes> Todos { get; } = [ContasAPagar, ContasAReceber, FluxoDeCaixa, Fechamento, Vendas, Convenios, ServicosEPrecos];
+    public static IReadOnlyList<GrupoDeVisoes> Todos { get; } = [ContasAPagar, ContasAReceber, FluxoDeCaixa, Fechamento, Pacotes, Convenios, ServicosEPrecos];
 
     /// <summary>As rotas da porta Convênios: saem do menu quando a clínica não tem convênio em uso (o endereço continua abrindo).</summary>
     public static bool EDoConvenio(string endereco) => Convenios.Contem(endereco);

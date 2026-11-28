@@ -24,7 +24,14 @@
 <fieldset class="secao-do-form" data-turnos>
     <legend class="so-leitor">Dias de atendimento</legend>
     @* QA de design (v88): o total da semana à vista no topo dos dias (muda ao preencher); o detalhe por dia fica embaixo. *@
-    <h3>Dias de atendimento@if (TextoDoTotal is not null) {<span class="suave t-14" data-previa-total> · @TextoDoTotal</span>}</h3>
+    @* "atendimento@if" colado vira texto de e-mail para o Razor (Qualidade, v89): o @if fica em linha própria. *@
+    <h3 data-titulo-dos-dias>
+        Dias de atendimento
+        @if (TextoDoTotal is not null)
+        {
+            <span class="suave t-14" data-previa-total> · @TextoDoTotal</span>
+        }
+    </h3>
     @if (Erro("Turnos") is { } erroTurnos) {<Aviso Tipo="erro">@erroTurnos</Aviso>}
     <div class="grade-semanal">
         <div class="grade-semanal__dia grade-semanal__cab" aria-hidden="true"><span>Dia</span><span>Início</span><span>Fim</span><span>Pausa de</span><span>Pausa até</span></div>

@@ -166,7 +166,7 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     {
         var servico = Services.GetRequiredService<IPrimeiraConfiguracao>();
         var r = await servico.AvaliarAsync();
-        r.Passos.Should().HaveCount(8, "o que a clínica usa (v88, o Master lê), os cinco de base (v88), a chave PIX e a NFS-e (D052)");
+        r.Passos.Should().HaveCount(9, "o que a clínica usa (v88, o Master lê), os cinco de base (v88), ligar as especialidades a quem atende (v89), a chave PIX e a NFS-e (D052)");
         r.Passos[0].Id.Should().Be(RoteiroDaPrimeiraConfiguracao.OQueUsa);
         r.Passos[2].Id.Should().Be(RoteiroDaPrimeiraConfiguracao.Profissionais, "Profissionais completos vem logo depois dos dados da clínica");
         r.Passos.Should().OnlyContain(p => p.Situacao != SituacaoDoPasso.NaoLido, "a prévia tem todos os cadastros de Cadastros");

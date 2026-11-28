@@ -540,6 +540,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<bool>("LigacaoDispensada")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -547,6 +550,13 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<int>("Ordem")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TextoALigar")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTimeOffset?>("TextoConferidoEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("TituloDoProfissional")
                         .HasMaxLength(60)
@@ -589,6 +599,29 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .IsUnique();
 
                     b.ToTable("FormasDePagamento", "cdml");
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Cadastros.ProfissionalDaEspecialidade", b =>
+                {
+                    b.Property<Guid>("EspecialidadeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProfissionalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("LigadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LigadoPorNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("EspecialidadeId", "ProfissionalId");
+
+                    b.HasIndex("ProfissionalId");
+
+                    b.ToTable("ProfissionaisDasEspecialidades", "cdml");
                 });
 
             modelBuilder.Entity("CDML.Dominio.Cobranca.EnvioDeCobranca", b =>
@@ -8620,6 +8653,21 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         });
 
                     b.Navigation("Consentimento")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Cadastros.ProfissionalDaEspecialidade", b =>
+                {
+                    b.HasOne("CDML.Dominio.Cadastros.EspecialidadeDaClinica", null)
+                        .WithMany()
+                        .HasForeignKey("EspecialidadeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CDML.Dominio.Faturamento.ProfissionalDaClinica", null)
+                        .WithMany()
+                        .HasForeignKey("ProfissionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

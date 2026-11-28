@@ -136,6 +136,19 @@ public class EspecialidadesTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-tipo]").All(c => c.GetAttribute("data-tipo") != nome));
     }
 
+    /// <summary>QA v89: "Quem atende" mostra os MESMOS profissionais que o Agendar (os da agenda da prévia: Lívia, Caio…).</summary>
+    [Fact]
+    public async Task Quem_atende_escolhe_entre_os_profissionais_que_o_Agendar_usa()
+    {
+        var daAgenda = (await Services.GetRequiredService<CDML.Web.Contratos.IAgendaNaTela>().ProfissionaisAsync()).Select(p => p.Nome).ToList();
+        var t = Abrir();
+        NaFila(t, () => t.FindAll("[data-acao=editar-especialidade]")[0].Click());
+        Esperar(t, () => t.FindAll("[data-quem-atende] [data-quem]").Count > 0);
+        var oferecidos = t.FindAll("[data-quem-atende] [data-quem]").Select(c => c.GetAttribute("data-quem")).ToList();
+        oferecidos.Should().BeEquivalentTo(daAgenda, "uma fonte só: quem o Agendar oferece é quem se liga à especialidade");
+        oferecidos.Should().Contain("Dra. Lívia Moraes");
+    }
+
     private sealed class UsuarioDeTeste(params string[] permissoes) : IUsuarioAtual
     {
         public Guid? Id { get; } = Guid.NewGuid();

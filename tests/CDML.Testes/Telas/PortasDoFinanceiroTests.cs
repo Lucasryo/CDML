@@ -66,13 +66,48 @@ public class PortasDoFinanceiroTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Vendas_e_Servicos_e_precos_sao_enderecos_novos_que_abrem_as_telas_de_antes()
+    public void Vendas_virou_Pacotes_e_Servicos_e_precos_abre_as_especialidades()
     {
         var todos = new Pessoa(_ => true);
         PermissaoDasTelas.PodeAbrir(todos, "vendas").Should().BeTrue();
         PermissaoDasTelas.PodeAbrir(todos, "configuracao/servicos-e-precos").Should().BeTrue();
-        RotasDosRecursos.ChaveDa("vendas").Should().Be(RotasDosRecursos.ChaveDa("recepcao/orcamentos"), "desligar Orçamentos desliga Vendas");
+        RotasDosRecursos.ChaveDa("vendas").Should().Be(CDML.Dominio.Recursos.CatalogoDeRecursos.Pacotes, "v89: o endereço da v88 abre os Pacotes");
         RotasDosRecursos.ChaveDa("configuracao/servicos-e-precos").Should().Be(RotasDosRecursos.ChaveDa("configuracao/especialidades"));
+    }
+
+    [Fact]
+    public void Orcamentos_sai_do_menu_e_das_portas_e_nasce_desligado_mas_a_rota_continua()
+    {
+        PortasDoFinanceiro.Pacotes.Nome.Should().Be("Pacotes");
+        PortasDoFinanceiro.Pacotes.Visoes.Select(v => v.Endereco).Should().Equal("pacotes");
+        PortasDoFinanceiro.Todos.Concat(PortasDaAnaliseEGestao.Todos).SelectMany(g => g.Visoes)
+            .Should().NotContain(v => v.Endereco.StartsWith("recepcao/orcamentos", StringComparison.Ordinal) || v.Rotulo.Contains("Orçamento", StringComparison.Ordinal));
+
+        var menu = MenuDoSistema.VisiveisPara(_ => true).SelectMany(g => g.Itens).ToList();
+        menu.Should().NotContain(i => i.Rotulo.Contains("Vendas", StringComparison.Ordinal) || i.Rotulo.Contains("Orçamento", StringComparison.Ordinal));
+        menu.SelectMany(i => (i.Outros ?? []).Prepend(i.Href)).Should().NotContain(h => h.StartsWith("recepcao/orcamentos", StringComparison.Ordinal));
+        menu.Should().Contain(i => i.Rotulo == "Pacotes" && i.Href == "pacotes");
+
+        CDML.Dominio.Recursos.CatalogoDeRecursos.Achar(CDML.Dominio.Recursos.CatalogoDeRecursos.Orcamentos)!.LigadoPorPadrao.Should().BeFalse();
+        PermissaoDasTelas.PodeAbrir(new Pessoa(_ => true), "recepcao/orcamentos").Should().BeTrue("quem tem o link antigo ainda abre (com o recurso ligado)");
+    }
+
+    [Fact]
+    public void Pacotes_busca_o_paciente_com_a_mesma_escolha_do_Agendar()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("pacotes");
+        var t = RenderComponent<Pacotes>();
+        Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
+        t.FindAll("#pac-busca").Should().BeEmpty("a busca própria (caixas cinzas) saiu");
+        t.FindAll("[data-porta=pacotes] a").Should().BeEmpty("uma visão só: a porta não desenha abas");
+        NaFila(t, () => t.Find("#ep-busca").Input("Be"));
+        Esperar(t, () => t.FindAll("[data-achados] [data-achado]").Count > 0);
+        NaFila(t, () => t.Find("[data-achados] [data-achado]").Click());
+        Esperar(t, () => t.FindAll("[data-paciente-escolhido]").Count == 1);
+        t.FindAll("#ep-busca").Should().BeEmpty();
+        NaFila(t, () => t.Find("[data-acao=trocar-paciente]").Click());
+        Esperar(t, () => t.FindAll("#ep-busca").Count == 1);
+        t.FindAll("[data-escolha-o-paciente]").Should().ContainSingle();
     }
 
     [Fact]

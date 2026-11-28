@@ -24,9 +24,10 @@ public class AchadosDoBotRecepcao2Tests : ContextoDasTelas
         {
             Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={paciente.PacienteId}&retorno=1&profissional={prof.ProfissionalId}");
             var t = RenderComponent<Agenda>();
-            Esperar(t, () => t.FindAll("#ag-tipo").Count == 1);
+            // v89: o "Agendar o retorno" abre o guia já no passo 2 (o paciente vem do endereço), com o tipo do retorno.
+            Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='2'] #fa-tipo").Count == 1);
 
-            var escolhido = t.Find("#ag-tipo").GetAttribute("data-valor");
+            var escolhido = t.Find("#fa-tipo").GetAttribute("data-valor");
             if (string.IsNullOrEmpty(escolhido)) continue; // em branco: a recepção escolhe (nunca um palpite)
             var tipo = tipos.Single(x => x.TipoId.ToString() == escolhido);
             if (tipo.Natureza != TipoDeAgendamento.Retorno) continue;

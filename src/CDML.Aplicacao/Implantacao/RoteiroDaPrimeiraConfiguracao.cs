@@ -16,6 +16,7 @@ namespace CDML.Aplicacao.Implantacao;
 /// <param name="PlanoDeContasVazio">B43: o plano de contas ainda não tem categoria (banco novo). Nulo: não consegui ler.</param>
 /// <param name="ContaDoBalcaoPorPadrao">A conta do PIX e dos cartões que o padrão do primeiro uso escolheu e ninguém conferiu ainda (o nome); nula quando conferida.</param>
 /// <param name="OQueUsaRespondido">v88: o Master já disse o que a clínica usa (Convênio, Pacotes, WhatsApp…). Nulo: não lido (só o Master lê).</param>
+/// <param name="EspecialidadesALigar">v89: especialidades com o texto antigo "Quem atende" ainda sem profissional ligado (nem dispensadas). Nulo: não lido.</param>
 /// <param name="AdministraAcessos">Quem olha administra os acessos (o Master): só ele cria usuário; para os outros o passo é "feito pelo Master".</param>
 public sealed record FatosDaClinica(
     IReadOnlyList<string>? CamposDaClinicaQueFaltam,
@@ -32,7 +33,8 @@ public sealed record FatosDaClinica(
     bool? PixConfigurado = null,
     bool? NfseConfigurada = null,
     string? ContaDoBalcaoPorPadrao = null,
-    bool? OQueUsaRespondido = null);
+    bool? OQueUsaRespondido = null,
+    int? EspecialidadesALigar = null);
 
 public enum SituacaoDoPasso
 {
@@ -76,6 +78,7 @@ public static class RoteiroDaPrimeiraConfiguracao
     public const string Pagamento = "pagamento";
     public const string Pix = "pix";
     public const string Nfse = "nfse";
+    public const string QuemAtende = "quem-atende";
 
     private const string NaoLido = "Não consegui ler este cadastro agora. Abra a tela para conferir.";
 
@@ -92,6 +95,8 @@ public static class RoteiroDaPrimeiraConfiguracao
             TabelaDoParticular(f.PrecosVigentes),
             FormasDePagamento(f.TemContaDeCaixa, f.FormasDoBalcaoQueFaltam, f.PlanoDeContasVazio, f.ContaDoBalcaoPorPadrao),
             // D052: os mesmos pendentes do Início e de Notas fiscais (uma fonte só). Sem leitura (nulo), o passo não entra.
+            // v89: depois dos profissionais, ligar as especialidades a quem atende (o texto antigo que não bateu com ninguém).
+            .. (f.EspecialidadesALigar is { } aLigar ? [LigarQuemAtende(aLigar)] : Array.Empty<PassoDaConfiguracao>()),
             .. (f.PixConfigurado is { } pix ? [ChavePix(pix)] : Array.Empty<PassoDaConfiguracao>()),
             .. (f.NfseConfigurada is { } nfse ? [NotaFiscal(nfse)] : Array.Empty<PassoDaConfiguracao>()),
         ], f.PlanoDeContasVazio == true);
@@ -155,6 +160,12 @@ public static class RoteiroDaPrimeiraConfiguracao
                 $"Defina {Lista(contasQueFaltam)}. Enquanto isso, o primeiro recebimento usa o banco cadastrado (ou cria \"Recebimentos no banco\").{nota}", Porta);
         return new(Pagamento, "Pagamento", SituacaoDoPasso.Pronto, $"Dinheiro, PIX e cartões já têm conta de destino.{nota}", Porta);
     }
+
+    private static PassoDaConfiguracao LigarQuemAtende(int aLigar) => new(QuemAtende, "Ligar as especialidades a quem atende",
+        aLigar == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        aLigar == 0 ? "Toda especialidade com quem atende escolhido (ou dispensada)."
+            : $"{Quantos(aLigar, "especialidade", "especialidades")} com o nome de quem atende escrito à mão: escolha o profissional ou dispense.",
+        "configuracao/especialidades");
 
     private static PassoDaConfiguracao ChavePix(bool configurada) => new(Pix, "Chave PIX",
         configurada ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,

@@ -59,6 +59,37 @@
     /// <summary>Agendou (e talvez recebeu): quem hospeda relê a agenda.</summary>
     [Parameter] public EventCallback OnAgendado { get; set; }
 
+    // v89 (dono, 28/11/2026): TODA entrada de agendar abre este guia (Recepção do dia, a grade da Agenda, o Ctrl K, os retornos e a
+    // Minha agenda), com o que a origem sabe já preenchido. O pop-out antigo saiu.
+    /// <summary>O paciente que a origem já sabe (o retorno, a ficha): o guia começa no passo 2.</summary>
+    [Parameter] public Guid? PacienteId { get; set; }
+    [Parameter] public Guid? ProfissionalId { get; set; }
+    /// <summary>O dia e a hora clicados na grade (o livre): o horário já vem escolhido.</summary>
+    [Parameter] public DateOnly? Dia { get; set; }
+    [Parameter] public TimeOnly? Hora { get; set; }
+    /// <summary>O tipo de atendimento que a origem pede (o retorno).</summary>
+    [Parameter] public Guid? TipoId { get; set; }
+    /// <summary>Encaixe: fora da grade ou por cima de outro horário (a hora se digita).</summary>
+    [Parameter] public bool Encaixe { get; set; }
+    /// <summary>v89: a série das próximas sessões do pacote (o saldo sem horário): o "Repetir" já vem ligado, com a quantidade.</summary>
+    [Parameter] public int? SessoesDoPacote { get; set; }
+
+    // ───── v89 (Chefe, 28/11/2026): "Repetir (série)" dentro do guia, com a regra de sempre (RegrasDaSerie e PreverSerie/MarcarSerie). ─────
+    private bool _repetir;
+    private readonly HashSet<DayOfWeek> _diasDaSerie = [];
+    private int _aCada = 1;
+    private string _termina = "vezes";
+    private string? _quantidade = "4";
+    private DateOnly? _ateDia;
+    private bool _peloPacote;
+    private IReadOnlyList<SessaoPrevista>? _previaSerie;
+    private IReadOnlyList<SessaoPrevista>? _serieMarcada;
+    private ResultadoDaAcao? _erroDaSerie;
+
+    private bool _abertoAntes;
+    private bool _encaixe;
+    private string? _horaDoEncaixe;
+
     private int _passo = 1;
     private bool _concluido, _novo, _recebendo, _recebido, _whatsapp, _carregado;
     private Guid? _pacienteId;
@@ -115,13 +146,15 @@
         1 when _pacienteId is null => "Escolha o paciente ou cadastre.",
         2 when _horario is null => "Escolha o horário.",
         2 when _tipos.Count > 0 && _tipoId is null => "Escolha o tipo de atendimento.",
+        2 when _repetir && _previaSerie is null => "Veja as datas da série.",
         _ => null,
     };
 
-    private string? RotuloPrincipal => _recebendo ? null : _concluido ? "Imprimir o comprovante" : _passo switch
+    private string? RotuloPrincipal => _recebendo ? null : _concluido ? (_serieMarcada is null ? "Imprimir o comprovante" : null) : _passo switch
     {
         1 => "Próximo: quando",
         2 => "Próximo: confirmar",
+        _ when _repetir && _previaSerie is { } prev => $"Marcar a série ({prev.Count(x => x.Cabe)} sessões)",
         _ => Particular && _pagamento == "pago" && PodeReceber ? $"Agendar e receber{(ValorExibido is { } v ? $" {Formato.Dinheiro(v)}" : null)}" : "Agendar",
     };
 
@@ -130,7 +163,58 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!Aberto || _carregado) return;
+        if (!Aberto) { _abertoAntes = false; return; }
+        if (!_carregado) await CarregarAsync();
+        if (_abertoAntes) return;
+        _abertoAntes = true;
+        await PreencherAsync();
+    }
+
+    /// <summary>O que a origem sabe vem preenchido: o paciente (passo 2), o profissional (os próximos livres) e o horário clicado.</summary>
+    private async Task PreencherAsync()
+    {
+        _encaixe = Encaixe;
+        if (SessoesDoPacote is { } saldo && saldo >= 1)
+        {
+            _repetir = true;
+            _peloPacote = true;
+            _quantidade = saldo.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (PacienteId is { } paciente)
+        {
+            _pacienteId = paciente;
+            try { _paciente = (await Pacientes.ObterAsync(paciente))?.Dados.Nome; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: paciente não lido"); }
+            if (_paciente is not null) _passo = 2;
+            else _pacienteId = null;
+        }
+
+        if (ProfissionalId is not { } prof) return;
+        _escolha = $"p:{prof}";
+        _tipoId = TipoId ?? TipoPadrao(prof);
+        if (Dia is { } dia)
+        {
+            await OutroDiaAsync(dia);
+            if (Hora is { } h)
+            {
+                if (_encaixe || !_livresDoDia.Contains(h)) { _encaixe = _encaixe || _livresSemGrade; _horaDoEncaixe = RotulosDaRecepcao.Hora(h); }
+                await EscolherHoraAsync(RotulosDaRecepcao.Hora(h));
+            }
+            else if (!_encaixe && _livresDoDia.Count == 0)
+            {
+                await ProximoLivreAPartirDeAsync(dia);
+            }
+        }
+        else
+        {
+            await ProcurarAsync();
+            if (!_encaixe && _sugestoes.Count > 0) await UsarAsync(_sugestoes[0]);
+        }
+    }
+
+    private async Task CarregarAsync()
+    {
         _carregado = true;
         // Uma leitura de cada vez (um DbContext por circuito).
         try { _profissionais = (await Agenda.ProfissionaisAsync()).Where(p => p.Configurada || p.Turnos.Count == 0).ToList(); }
@@ -180,7 +264,7 @@
                 <p class="so-leitor" role="status">Procurando o próximo horário livre…</p>
                 <Esqueleto Tamanho="longo" />
             }
-            else if (_escolha is not null && _sugestoes.Count == 0 && _outroDia is null)
+            else if (_escolha is not null && _procurouSemAchar && _outroDia is null)
             {
                 <EstadoVazio Titulo="Sem horário livre nas próximas semanas" Texto="Escolha outro profissional ou outro dia." />
             }
@@ -199,13 +283,20 @@
             @if (_escolha is not null)
             {
                 <div class="grade grade--2">
-                    <CampoData Rotulo="Outro dia" Id="fa-dia" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true"
+                    <CampoData Rotulo="Outro dia" Id="fa-dia" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true" Minimo="Relogio.Hoje"
+                               SituacaoDoDia="@(_encaixe ? CalendarioDaVez().SituacaoParaEncaixe : CalendarioDaVez().Situacao)" OnMesVisivel="m => CalendarioDaVez().MesVisivelAsync(m)"
                                Dica="@(ProfissionalDaVez() is null ? "Escolha um horário sugerido antes: ele diz o profissional." : null)" />
                     @if (_tipos.Count > 0)
                     {
-                        <CampoEscolha Rotulo="Tipo de atendimento" Id="fa-tipo" Opcoes="EscolhaDoTipo()" Valor="@_tipoId?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o tipo" />
+                        <CampoEscolha Rotulo="Tipo de atendimento" Id="fa-tipo" Opcoes="EscolhaDoTipo()" Valor="@_tipoId?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o tipo" Erro="@_avisoDoTipo" />
                     }
                 </div>
+                @* O preparo do tipo (jejum, roupa, o que trazer), para a recepção ler ao paciente (como no Agendar de antes). *@
+                @if (TipoEscolhido?.InstrucoesDePreparo is { } preparo)
+                {
+                    <Aviso Tipo="info" data-preparo><strong>Leia ao paciente:</strong> @preparo</Aviso>
+                }
+                @if (_avisoDoDia is { } avisoDoDia) {<p class="t-12 suave" data-aviso-do-dia>@avisoDoDia</p>}
                 @if (_outroDia is { } dia)
                 {
                     @if (_livresDoDia.Count == 0)
@@ -219,15 +310,166 @@
                                         OnEscolher="EscolherHoraAsync" />
                     }
                 }
+                @if (ProfissionalDaVez() is not null && Usuario.Pode(P.Agendar))
+                {
+                    <label class="marca"><input type="checkbox" checked="@_encaixe" @onchange="e => TrocarEncaixeAsync(e.Value is true)" data-encaixe />É encaixe (fora da grade ou por cima de outro horário)</label>
+                    @if (_encaixe)
+                    {
+                        <div class="grade grade--2" data-encaixe-do-fluxo>
+                            @if (_outroDia is null) {<p class="t-12 suave">Escolha o dia acima; o dia cheio também aceita encaixe.</p>}
+                            <CampoTexto Rotulo="Horário do encaixe" Id="fa-hora-encaixe" Tipo="time" Valor="@_horaDoEncaixe" ValorChanged="TrocarHoraDoEncaixeAsync" />
+                        </div>
+                    }
+                }
+                @if (_horario is not null && Usuario.Pode(P.Agendar)) {@Serie()}
                 <CampoEscolha Rotulo="Convênio" Id="fa-convenio" Opcoes="EscolhaDoConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />
             }
         </div>
     };
 
+    private static readonly IReadOnlyList<Opcao> FrequenciasDaSerie = [new("1", "Toda semana"), new("2", "A cada duas semanas")];
+    private static readonly IReadOnlyList<Opcao> FinsDaSerie = [new("vezes", "Quantas vezes"), new("data", "Até a data")];
+    private static readonly DayOfWeek[] DiasDaSerieNaTela = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday];
+
+    /// <summary>
+    /// "Repetir (série)": os dias da semana, toda semana ou a cada duas, quantas vezes ou até a data; a prévia mostra cada data com a
+    /// situação do dia no calendário (cheio, sem atendimento, feriado) e o conflito que a deixa de fora. A regra é a de sempre.
+    /// </summary>
+    private RenderFragment Serie() => __builder =>
+    {
+        <div class="pilha g-8" data-serie-do-fluxo>
+            <label class="marca"><input type="checkbox" checked="@_repetir" @onchange="e => TrocarRepetir(e.Value is true)" data-repetir />Repetir (série de sessões)</label>
+            @if (_repetir)
+            {
+                <fieldset class="secao-do-form" data-campos-da-serie>
+                    <legend class="so-leitor">A série</legend>
+                    <div class="linha linha--quebra g-8" role="group" aria-label="Dias da semana da série">
+                        @foreach (var dia in DiasDaSerieNaTela)
+                        {
+                            <label class="marca marca--chip" @key="dia"><input type="checkbox" checked="@_diasDaSerie.Contains(dia)" @onchange="e => MarcarDia(dia, e.Value is true)" data-dia-da-serie="@dia" />@CDML.Dominio.Recepcao.TurnoDaAgenda.NomeDoDia(dia)</label>
+                        }
+                    </div>
+                    <div class="grade grade--2">
+                        <CampoSegmentado Rotulo="Repete" Id="fa-frequencia" Opcoes="FrequenciasDaSerie" Valor="@_aCada.ToString(CultureInfo.InvariantCulture)" ValorChanged="TrocarFrequencia" />
+                        <CampoSegmentado Rotulo="Termina" Id="fa-termina" Opcoes="FinsDaSerie" Valor="@_termina" ValorChanged="TrocarFim" />
+                    </div>
+                    @if (_termina == "vezes")
+                    {
+                        <CampoTexto Rotulo="Quantas sessões" Id="fa-quantidade" Valor="@_quantidade" ValorChanged="v => { _quantidade = v; _previaSerie = null; }" Numerico="true" Maximo="2"
+                                    Erro="@_erroDaSerie?.Erro("Quantidade")" Dica="@(_peloPacote ? "As sessões do pacote ainda sem horário." : $"De 2 a {RegrasDaSerie.Maximo}.")" />
+                    }
+                    else
+                    {
+                        <CampoData Rotulo="Até" Id="fa-serie-ate" Valor="_ateDia" ValorChanged="v => { _ateDia = v; _previaSerie = null; }" Minimo="_horario?.Data"
+                                   SituacaoDoDia="CalendarioDaVez().Situacao" OnMesVisivel="m => CalendarioDaVez().MesVisivelAsync(m)" Erro="@(_erroDaSerie?.Erro("Ate") ?? _erroDaSerie?.Erro("Quantidade"))" />
+                    }
+                    @if (_erroDaSerie is { Ok: false } es && es.Erros.Count == 0) {<Aviso Tipo="erro" data-recusa-da-serie>@es.Mensagem</Aviso>}
+                    @if ((_erroDaSerie?.Erro("Dias") ?? _erroDaSerie?.Erro("Frequencia")) is { } erroDias) {<Aviso Tipo="erro">@erroDias</Aviso>}
+                    <Botao Tipo="secundario" Compacto="true" OnClick="PreverSerieAsync" data-acao="ver-datas-da-serie">Ver as datas</Botao>
+                    @if (_previaSerie is { } previa)
+                    {
+                        <div class="sessoes" data-previa-da-serie>
+                            <p class="t-14"><strong>@previa.Count(x => x.Cabe) de @previa.Count</strong> sessões cabem na agenda@(previa.Any(x => !x.Cabe) ? ". As que não cabem ficam de fora (nada é marcado por cima)." : ".")</p>
+                            <ol class="sessoes__lista">
+                                @foreach (var x in previa)
+                                {
+                                    var dia = CalendarioDaVez().Situacao(x.Data);
+                                    <li class="sessoes__item" data-cabe="@(x.Cabe ? "sim" : "nao")" data-situacao="@CDML.Web.Design.SituacoesDoDia.Chave(dia)">
+                                        <span class="num">@x.Numero</span>
+                                        <span>@RotulosDaRecepcao.DiaDaSemana(x.Data) · @RotulosDaRecepcao.Hora(x.Inicio)</span>
+                                        @if (dia is { } sd && sd != CDML.Web.Design.SituacaoDoDia.Livre) {<Selo Texto="@CDML.Web.Design.SituacoesDoDia.Nome(sd)" Tipo="contorno" />}
+                                        @if (x.Cabe) {<Selo Texto="Cabe" Tipo="sucesso" />}
+                                        else {<span class="sessoes__motivo"><Selo Texto="Fica de fora" Tipo="erro" /> <span class="t-12 suave">@x.Motivo</span></span>}
+                                    </li>
+                                }
+                            </ol>
+                        </div>
+                    }
+                </fieldset>
+            }
+        </div>
+    };
+
+    private void TrocarFrequencia(string? v) { _aCada = v == "2" ? 2 : 1; _previaSerie = null; }
+
+    private void TrocarFim(string? v) { _termina = v ?? "vezes"; _previaSerie = null; }
+
+    private void TrocarRepetir(bool repetir)
+    {
+        _repetir = repetir;
+        _previaSerie = null;
+        _erroDaSerie = null;
+        if (repetir && _diasDaSerie.Count == 0 && _horario is { } h) _diasDaSerie.Add(h.Data.DayOfWeek);
+    }
+
+    private void MarcarDia(DayOfWeek dia, bool marcado)
+    {
+        if (marcado) _diasDaSerie.Add(dia); else _diasDaSerie.Remove(dia);
+        _previaSerie = null;
+    }
+
+    /// <summary>O pedido da série pela regra de sempre; "até a data" vira a quantidade de datas da regra até aquele dia.</summary>
+    private DadosDaSerie? PedidoDaSerie()
+    {
+        if (_pacienteId is not { } paciente || _horario is not { } h) return null;
+        int quantidade;
+        if (_termina == "data")
+        {
+            if (_ateDia is not { } ate || ate <= h.Data)
+            {
+                _erroDaSerie = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Ate"] = "Escolha o último dia da série, depois do primeiro." });
+                return null;
+            }
+
+            if (_diasDaSerie.Count == 0)
+            {
+                _erroDaSerie = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Dias"] = "Marque ao menos um dia da semana para a série." });
+                return null;
+            }
+
+            quantidade = RegrasDaSerie.QuantidadeAte(h.Data, _diasDaSerie, _aCada, ate);
+        }
+        else if (!int.TryParse(_quantidade, NumberStyles.None, CultureInfo.InvariantCulture, out quantidade))
+        {
+            _erroDaSerie = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Quantidade"] = $"Informe quantas sessões (de 2 a {RegrasDaSerie.Maximo})." });
+            return null;
+        }
+
+        var convenio = Particular ? (Guid?)null : Guid.Parse(_convenio);
+        var natureza = TipoEscolhido?.Natureza ?? TipoDeAgendamento.Consulta;
+        return new DadosDaSerie(new DadosDoAgendamento(paciente, h.ProfissionalId, h.Data, h.Inicio, natureza, convenio, TipoDeAtendimentoId: _tipoId),
+            [.. _diasDaSerie], _aCada, quantidade, _peloPacote);
+    }
+
+    private async Task PreverSerieAsync()
+    {
+        _erroDaSerie = null;
+        _previaSerie = null;
+        if (PedidoDaSerie() is not { } pedido) return;
+        var r = await Marcacao.PreverSerieAsync(pedido);
+        if (!r.Resultado.Ok) { _erroDaSerie = r.Resultado; return; }
+        foreach (var mes in r.Sessoes.Select(x => new DateOnly(x.Data.Year, x.Data.Month, 1)).Distinct()) await CalendarioDaVez().MesVisivelAsync(mes);
+        _previaSerie = r.Sessoes;
+    }
+
+    private async Task TrocarEncaixeAsync(bool encaixe)
+    {
+        _encaixe = encaixe;
+        if (!encaixe) { _horaDoEncaixe = null; if (_horario is { } h && _outroDia == h.Data && !_livresDoDia.Contains(h.Inicio)) _horario = null; return; }
+        if (_outroDia is null && _horario is { } atual) await OutroDiaAsync(atual.Data);
+    }
+
+    private async Task TrocarHoraDoEncaixeAsync(string? hora)
+    {
+        _horaDoEncaixe = hora;
+        if (_outroDia is null || hora is null || Formato.LerHora(hora) is null) return;
+        await EscolherHoraAsync(hora);
+    }
+
     private List<OpcaoDeEscolha> EscolhaDoCom() =>
     [
         .. _profissionais.OrderBy(p => p.Nome).Select(p => new OpcaoDeEscolha($"p:{p.ProfissionalId}", p.Nome, Apoio: p.Especialidade, Grupo: "Profissionais")),
-        .. _profissionais.Where(p => p.Especialidade is not null).Select(p => p.Especialidade!).Distinct().Order()
+        .. _profissionais.SelectMany(p => p.QueAtende).Distinct(StringComparer.OrdinalIgnoreCase).Order()
             .Select(e => new OpcaoDeEscolha($"e:{e}", e, Apoio: "o primeiro livre de quem atende", Grupo: "Especialidades")),
     ];
 
@@ -259,6 +501,16 @@
     private Guid? ProfissionalDaVez() =>
         _escolha is { } e && e.StartsWith("p:", StringComparison.Ordinal) && Guid.TryParse(e[2..], out var id) ? id : _horario?.ProfissionalId;
 
+    /// <summary>v89: o calendário do "Outro dia" mostra os dias do profissional da vez (riscado: não atende, feriado, bloqueado; cheio: só encaixe).</summary>
+    private CalendarioDoProfissional? _calendario;
+
+    private CalendarioDoProfissional CalendarioDaVez()
+    {
+        _calendario ??= new CalendarioDoProfissional(Marcacao, Log);
+        _calendario.Para(ProfissionalDaVez());
+        return _calendario;
+    }
+
     private string? NomeDe(Guid? id) => _profissionais.FirstOrDefault(p => p.ProfissionalId == id)?.Nome;
 
     private string? EspecialidadeDe(Guid? id) =>
@@ -284,18 +536,56 @@
         await ProcurarAsync();
     }
 
+    /// <summary>
+    /// Trocar o tipo NÃO apaga o horário escolhido se ele ainda cabe (CI v89: o robô escolhia o horário e depois o tipo, e o "Próximo"
+    /// ficava desligado com "Escolha o horário."). Cabe: o fim acompanha a duração nova. Não cabe (duração maior): o aviso no campo, e o
+    /// profissional continua escolhido. O mesmo tipo de novo não muda nada.
+    /// </summary>
     private async Task TrocarTipoAsync(string? valor)
     {
-        _tipoId = Guid.TryParse(valor, out var id) ? id : null;
-        _horario = null;
+        var novo = Guid.TryParse(valor, out var id) ? id : (Guid?)null;
+        _avisoDoTipo = null;
+        if (novo == _tipoId) return;
+        _tipoId = novo;
+        var antes = _horario;
         await ProcurarAsync();
         if (_outroDia is { } dia) await OutroDiaAsync(dia);
+        if (antes is null) return;
+        var duracao = TipoEscolhido?.DuracaoEmMinutos ?? _profissionais.FirstOrDefault(p => p.ProfissionalId == antes.ProfissionalId)?.DuracaoEmMinutos ?? 30;
+        bool cabe;
+        if (_encaixe || (_livresSemGrade && _outroDia == antes.Data)) cabe = true;
+        else
+        {
+            try { cabe = (await Marcacao.LivresDoDiaAsync(antes.ProfissionalId, antes.Data, _tipoId)).Horarios.Contains(antes.Inicio); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: livres não conferidos ao trocar o tipo"); cabe = true; }
+        }
+
+        if (cabe)
+        {
+            _horario = antes with { Fim = antes.Inicio.AddMinutes(duracao) };
+            HorarioMudou();
+            await PrecoAsync();
+            return;
+        }
+
+        _horario = null;
+        _avisoDoTipo = $"Com {duracao} minutos, o horário de {RotulosDaRecepcao.Hora(antes.Inicio)} não cabe mais: escolha outro abaixo.";
     }
+
+    /// <summary>
+    /// A procura das próximas semanas rodou e não achou nada (CI v89): só então "Sem horário livre nas próximas semanas" aparece.
+    /// Antes, bastava a lista estar vazia, e o guia aberto num dia (o retorno) dizia isso sem ter procurado.
+    /// </summary>
+    private bool _procurouSemAchar;
+
+    /// <summary>O horário escolhido não cabe com a duração do tipo novo (o aviso fica no campo do tipo).</summary>
+    private string? _avisoDoTipo;
 
     /// <summary>Os próximos horários livres (a mesma procura do "Achar horário"): por profissional ou pela especialidade.</summary>
     private async Task ProcurarAsync()
     {
         _sugestoes = [];
+        _procurouSemAchar = false;
         if (_escolha is not { } e) return;
         _procurando = true;
         try
@@ -303,6 +593,7 @@
             var profissional = e.StartsWith("p:", StringComparison.Ordinal) && Guid.TryParse(e[2..], out var id) ? id : (Guid?)null;
             var especialidade = profissional is null && e.StartsWith("e:", StringComparison.Ordinal) ? e[2..] : null;
             _sugestoes = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(profissional, especialidade, _tipoId, Relogio.Hoje));
+            _procurouSemAchar = _sugestoes.Count == 0;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -312,9 +603,43 @@
         finally { _procurando = false; }
     }
 
+    /// <summary>
+    /// CI v89 (o "Agendar o retorno"): o dia sugerido (o prazo do retorno) pode cair num dia em que a profissional não atende ou está
+    /// cheia. O guia procura o próximo livre DELA a partir desse dia (a mesma procura do "Próximo horário livre") e abre nele, com as
+    /// pílulas do dia e o aviso do porquê. Sem livre nas semanas seguintes: o dia pedido fica no campo e a frase diz que não há horário.
+    /// </summary>
+    private async Task ProximoLivreAPartirDeAsync(DateOnly pedido)
+    {
+        if (ProfissionalDaVez() is not { } prof) return;
+        try { _sugestoes = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(prof, null, _tipoId, pedido)); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: próximo livre a partir do dia não lido"); _sugestoes = []; }
+        if (_sugestoes.Count == 0)
+        {
+            _outroDia = pedido;
+            _avisoDoDia = $"{NomeDe(prof) ?? "O profissional"} não tem horário livre nas próximas semanas a partir de {pedido:dd/MM}. Escolha outro dia ou outro profissional.";
+            return;
+        }
+
+        var primeiro = _sugestoes[0];
+        await OutroDiaAsync(primeiro.Data);
+        _erro = null;
+        _avisoDoDia = $"{NomeDe(prof) ?? "O profissional"} não tem horário livre em {pedido:dd/MM}: o primeiro livre a partir daí é {RotulosDaRecepcao.DiaDaSemana(primeiro.Data)}.";
+    }
+
+    /// <summary>Por que o dia mudou (o dia pedido não tinha livre); some quando a pessoa troca o dia.</summary>
+    private string? _avisoDoDia;
+
+    /// <summary>O horário mudou: a prévia da série fica velha; o dia da série nasce o do horário.</summary>
+    private void HorarioMudou()
+    {
+        _previaSerie = null;
+        if (_repetir && _diasDaSerie.Count == 0 && _horario is { } h) _diasDaSerie.Add(h.Data.DayOfWeek);
+    }
+
     private async Task UsarAsync(HorarioSugerido s)
     {
         _horario = s;
+        HorarioMudou();
         _outroDia = null;
         _tipoId ??= TipoPadrao(s.ProfissionalId);
         await PrecoAsync();
@@ -328,9 +653,19 @@
     private async Task OutroDiaAsync(DateOnly? dia)
     {
         _outroDia = dia;
+        _avisoDoDia = null;
         _livresDoDia = [];
         _livresSemGrade = false;
         if (dia is not { } d || ProfissionalDaVez() is not { } prof) return;
+        // v89: a data digitada num mês ainda não aberto no calendário também é conferida (feriado, bloqueio, dia sem atendimento).
+        if (await CalendarioDaVez().ConferirAsync(d) is { } situacao && CDML.Web.Design.SituacoesDoDia.Fechado(_encaixe ? CalendarioDaVez().SituacaoParaEncaixe(d) : situacao))
+        {
+            // O dia fica no campo (a pessoa não perde a referência); sem livres, a frase "Sem horário livre em…" aparece embaixo.
+            _erro = ResultadoDaAcao.Recusado(CDML.Web.Design.SituacoesDoDia.Erro(situacao));
+            return;
+        }
+
+        _erro = null;
         try { (_livresDoDia, _livresSemGrade) = await Marcacao.LivresDoDiaAsync(prof, d, _tipoId); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: livres do dia não lidos"); }
     }
@@ -341,6 +676,7 @@
         var p = _profissionais.FirstOrDefault(x => x.ProfissionalId == prof);
         var duracao = TipoEscolhido?.DuracaoEmMinutos ?? p?.DuracaoEmMinutos ?? 30;
         _horario = new HorarioSugerido(prof, p?.Nome ?? "Profissional", p?.Especialidade, dia, h, h.AddMinutes(duracao));
+        HorarioMudou();
         await PrecoAsync();
     }
 
@@ -360,7 +696,11 @@
                 @* O resumo ao lado já diz quem, quando, com quem e o valor; aqui só a escolha do pagamento (QA de Design, 26/11: um texto
                    só, e escolha de duas opções em CampoSegmentado, que é grupo de rádio com as setas). *@
                 <div class="pilha g-8" data-confirmacao>
-                    @if (Particular && PodeReceber)
+                    @if (_repetir && _previaSerie is { } pv)
+                    {
+                        <p class="t-14" data-confirmar-serie><strong>@pv.Count(x => x.Cabe) de @pv.Count</strong> sessões cabem na agenda. @(Particular ? "Cada sessão fica a receber no dia (ou sai do pacote)." : null)</p>
+                    }
+                    else if (Particular && PodeReceber)
                     {
                         <CampoSegmentado Rotulo="Pagamento" Id="fa-pagamento" Opcoes="FormasDePagar" Valor="@_pagamento" ValorChanged="TrocarPagamento" />
                         @if (_pagamento == "areceber") {<p class="t-12 suave" data-a-receber-no-dia>A conta fica em Contas a receber e a recepção cobra na chegada.</p>}
@@ -425,13 +765,24 @@
 
     private async Task AgendarAsync()
     {
+        if (_repetir)
+        {
+            if (PedidoDaSerie() is not { } pedido) { _passo = 2; return; }
+            var marcada = await Marcacao.MarcarSerieAsync(pedido);
+            if (!marcada.Resultado.Ok) { _erro = marcada.Resultado; _previaSerie = null; _passo = 2; return; }
+            _serieMarcada = marcada.Sessoes;
+            _concluido = true;
+            await OnAgendado.InvokeAsync();
+            return;
+        }
+
         if (_pacienteId is not { } paciente || _horario is not { } h) return;
         if (_agendamentoId is null)
         {
             var convenio = Particular ? (Guid?)null : Guid.Parse(_convenio);
             var natureza = TipoEscolhido?.Natureza ?? TipoDeAgendamento.Consulta;
             var r = await Agenda.MarcarAsync(new DadosDoAgendamento(paciente, h.ProfissionalId, h.Data, h.Inicio, natureza, convenio,
-                Encaixe: _livresSemGrade && _outroDia == h.Data, TipoDeAtendimentoId: _tipoId));
+                Encaixe: (_livresSemGrade || _encaixe) && _outroDia == h.Data, TipoDeAtendimentoId: _tipoId));
             if (!r.Ok || r.Id is not { } novo) { _erro = r; return; }
             _agendamentoId = novo;
             await OnAgendado.InvokeAsync();
@@ -480,6 +831,18 @@
     private RenderFragment Fim() => __builder =>
     {
         <div class="pilha g-16" data-fluxo-fim>
+            @if (_serieMarcada is { } feita)
+            {
+                var fora = feita.Where(x => !x.Cabe).ToList();
+                <Aviso Tipo="@(fora.Count == 0 ? "sucesso" : "atencao")" data-serie-marcada><strong>@feita.Count(x => x.Cabe) de @feita.Count</strong> sessões marcadas@(fora.Count == 0 ? "." : $"; {fora.Count} ficaram de fora.")</Aviso>
+                @if (fora.Count > 0)
+                {
+                    <ul class="lista-simples" data-sessoes-de-fora>
+                        @foreach (var x in fora) {<li class="sessoes__fora"><span>Sessão @x.Numero · @RotulosDaRecepcao.DiaDaSemana(x.Data) às @RotulosDaRecepcao.Hora(x.Inicio)</span><span class="t-12 suave">@x.Motivo</span></li>}
+                    </ul>
+                    <p class="t-12 suave">Para essas, use Achar horário ou o encaixe.</p>
+                }
+            }
             @* O quem/quando/com quem fica no Lado (QA de Design, 26/11): aqui, a próxima ação. A mensagem pronta (modelo aprovado do
                WhatsApp) se copia com um clique; nada é enviado daqui. *@
             @if (_horario is not null)
@@ -489,6 +852,12 @@
                     A mensagem está pronta: copie e envie pelo WhatsApp da clínica.
                 </SugestaoDoFluxo>
                 @if (_mensagem is not null) {<blockquote class="fluxo-mensagem" data-mensagem-whatsapp>@_mensagem</blockquote>}
+            }
+            @* Coberto por pacote com mais sessões sem horário: a série das próximas já vem preenchida (como no Agendar de antes, v89). *@
+            @if (_cobranca is { Pacote: not null, SessoesSemHorario: >= 2 } pac && _agendamentoId is { } agp && _horario is { } hp && Usuario.Pode(P.Agendar))
+            {
+                <SugestaoDoFluxo Rotulo="@($"O pacote tem {pac.SessoesSemHorario} sessões ainda sem horário.")" RotuloDaAcao="Marcar as próximas sessões" TipoDaAcao="secundario"
+                                 OnAcao="@(() => Nav.NavigateTo($"recepcao/agenda?acao=proximas&ag={agp}&dia={hp.Data:yyyy-MM-dd}", forceLoad: true))" AcaoId="fluxo-proximas-sessoes" data-sessoes-sem-horario />
             }
         </div>
     };
@@ -549,11 +918,21 @@
     private void Reiniciar()
     {
         _passo = 1;
-        _concluido = _novo = _recebendo = _recebido = _whatsapp = _copiada = false;
+        _concluido = _novo = _recebendo = _recebido = _whatsapp = _copiada = _encaixe = false;
+        _horaDoEncaixe = null;
+        _repetir = _peloPacote = false;
+        _diasDaSerie.Clear();
+        _aCada = 1;
+        _termina = "vezes";
+        _quantidade = "4";
+        _ateDia = null;
+        _previaSerie = _serieMarcada = null;
+        _erroDaSerie = null;
         _preco = null;
         _pacienteId = null;
         _paciente = _preCadastro = _escolha = _mensagem = null;
         _sugestoes = [];
+        _procurouSemAchar = false;
         _horario = null;
         _outroDia = null;
         _livresDoDia = [];

@@ -104,6 +104,11 @@ public sealed record FiltroDaAgenda
 
     public bool Ativo => FiltraColunas || FiltraHorarios;
 
+    /// <summary>v89: com as especialidades ligadas (o profissional atende a especialidade do filtro por qualquer uma delas).</summary>
+    public bool AceitaProfissional(Guid profissionalId, IEnumerable<string> especialidades) =>
+        Escolha.Aceita(Profissionais, profissionalId)
+        && (string.IsNullOrWhiteSpace(Especialidade) || especialidades.Any(e => string.Equals(e, Especialidade.Trim(), StringComparison.OrdinalIgnoreCase)));
+
     public bool AceitaProfissional(Guid profissionalId, string? especialidade) =>
         Escolha.Aceita(Profissionais, profissionalId)
         && (string.IsNullOrWhiteSpace(Especialidade) || string.Equals(especialidade, Especialidade.Trim(), StringComparison.OrdinalIgnoreCase));

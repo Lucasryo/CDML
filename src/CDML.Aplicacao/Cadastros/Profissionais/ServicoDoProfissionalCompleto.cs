@@ -79,8 +79,12 @@ public sealed class ServicoDoProfissionalCompleto(
         var a = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(x => x.Id == profissionalId), ct).ConfigureAwait(false);
         var nome = a?.UsuarioId is { } u ? await Dados.PrimeiroAsync(Dados.Ler<Usuario>().Where(x => x.Id == u).Select(x => x.Nome), ct).ConfigureAwait(false) : null;
         var falta = (await FaltasDeAsync([(p.Id, p.Especialidade)], ct).ConfigureAwait(false)).GetValueOrDefault(p.Id);
+        var ligadas = await Dados.ListarAsync(
+            from l in Dados.Ler<CDML.Dominio.Cadastros.ProfissionalDaEspecialidade>().Where(l => l.ProfissionalId == profissionalId)
+            join e in Dados.Ler<CDML.Dominio.Cadastros.EspecialidadeDaClinica>() on l.EspecialidadeId equals e.Id
+            select e.Nome, ct).ConfigureAwait(false);
         return new ProfissionalParaEditar(p.Id, new DadosDoProfissional(p.Nome, p.Conselho, p.NumeroNoConselho, p.UfDoConselho, p.Cbo, p.Especialidade, p.ContraparteId),
-            p.Ativo, a is { Turnos.Count: > 0 } ? Informada(a) : null, a?.UsuarioId, nome, falta);
+            p.Ativo, a is { Turnos.Count: > 0 } ? Informada(a) : null, a?.UsuarioId, nome, falta, ligadas.Order(StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), true)).ToList());
     }
 
     public async Task<IReadOnlyList<GradeParaCopiar>> GradesParaCopiarAsync(CancellationToken ct = default)
@@ -99,8 +103,7 @@ public sealed class ServicoDoProfissionalCompleto(
     {
         if (acessos is null || !Usuario.Pode(PermissoesDoAcesso.Gerenciar)) return null;
         var perfis = (await acessos.PerfisAsync(ct).ConfigureAwait(false))
-            .Where(p => !p.TodasAsPermissoes)
-            .Select(p => new PerfilParaOAcesso(p.Id, p.Nome, p.Partida == PerfilDePartida.Profissional)).ToList();
+            .Select(p => new PerfilParaOAcesso(p.Id, p.Nome, p.Partida == PerfilDePartida.Profissional, p.Partida, p.TodasAsPermissoes, p.OQueVe)).ToList();
         var usuarios = await Dados.ListarAsync(Dados.Ler<Usuario>().Where(u => u.Ativo).Select(u => new { u.Id, u.Nome }), ct).ConfigureAwait(false);
         var ligados = (await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.UsuarioId != null).Select(a => a.UsuarioId!.Value), ct).ConfigureAwait(false)).ToHashSet();
         var gestao = (await Dados.ListarAsync(GestaoNaoAssina.UsuariosDaGestao(Dados), ct).ConfigureAwait(false)).ToHashSet();
@@ -108,6 +111,20 @@ public sealed class ServicoDoProfissionalCompleto(
             .OrderBy(u => u.Nome, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), true))
             .Select(u => new UsuarioParaLigar(u.Id, u.Nome, null)).ToList();
         return new OpcoesDoAcesso(perfis, livres);
+    }
+
+    public async Task<Resultado<AcessoCriado>> CriarAcessoAsync(string nome, string? email, Guid? perfilId, CancellationToken ct = default)
+    {
+        if (acessos is null || !acessos.PodeGerenciar) return Resultado.Falha<AcessoCriado>(FraseSemAcesso, "email", MotivoDaFalha.SemPermissao);
+        if (perfilId is not { } perfil) return Resultado.Falha<AcessoCriado>("Escolha o que a pessoa faz.", "perfil");
+        var r = await acessos.CriarAsync(nome, email ?? string.Empty, perfil, ct).ConfigureAwait(false);
+        if (!r.Ok)
+        {
+            var frase = r.Frase ?? "O acesso não foi criado.";
+            return Resultado.Falha<AcessoCriado>(frase, frase.Contains("nome", StringComparison.OrdinalIgnoreCase) ? "nome" : "email");
+        }
+
+        return Resultado.Ok(new AcessoCriado(nome.Trim(), CDML.Dominio.Acesso.Usuario.NormalizarEmail(email ?? string.Empty), r.SegredoParaMostrarUmaVez));
     }
 
     public async Task<Resultado<ProfissionalCompletoGravado>> SalvarAsync(DadosDoProfissionalCompleto dados, CancellationToken ct = default)

@@ -41,8 +41,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private const string Convenios = " | Convênios: Convênios";
     private const string Financeiro = " | Financeiro: Contas a receber, Contas a pagar, Conciliação, Fluxo de caixa, Repasses, Estoque, Fechamento do mês";
 
-    /// <summary>A Recepção com o Particular dentro: o Caixa único e as Vendas (orçamentos e pacotes).</summary>
-    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, Entradas e saídas, Contato com pacientes, Recados e pendências, Vendas";
+    /// <summary>A Recepção com o Particular dentro: o Caixa único e os Pacotes (v89: Orçamentos saiu do menu).</summary>
+    private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, Entradas e saídas, Contato com pacientes, Recados e pendências, Pacotes";
     /// <summary>v88: "Exames de imagem" é um item só, no Consultório, para quem anexa (a Recepção que anexa também chega por ele).</summary>
     private const string RecepcaoQueAnexa = Recepcao;
     private const string Consultorio = " | Consultório: Meu dia, Procedimentos, Documentos, Exames de imagem";
@@ -67,7 +67,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // O Gerente configura o financeiro (15/11/2026): vê as Integrações (só PIX, feriados e dados da clínica); Recursos é só do Master.
         { "Gerente", InicioComRecados + RecepcaoQueAnexa + Consultorio + Financeiro + Convenios + Gestao
             + " | Configuração: Equipe, Serviços e preços, Cadastros, Dados e integrações" + Treinamento },
-        { "Financeiro", InicioComRecados + " | Recepção: Entradas e saídas, Vendas" + Financeiro + Convenios
+        { "Financeiro", InicioComRecados + " | Recepção: Entradas e saídas, Pacotes" + Financeiro + Convenios
             + " | Gestão: Números e relatórios | Configuração: Equipe, Serviços e preços, Cadastros, Dados e integrações" + Treinamento },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
         // Relatórios para todos, cada perfil só com os seus: a recepção sem dinheiro, o profissional só os próprios (AcessoAosRelatorios).
@@ -170,7 +170,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Contato com pacientes", "Recados e pendências", "Vendas", "Documentos", "Números e relatórios", "Treinamento", "Lançar saída");
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Contato com pacientes", "Recados e pendências", "Pacotes", "Documentos", "Números e relatórios", "Treinamento", "Lançar saída");
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 

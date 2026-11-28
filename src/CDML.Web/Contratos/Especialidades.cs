@@ -19,4 +19,7 @@ public interface IEspecialidadesNaTela
     Task<ResultadoDaAcao> AtivarAsync(Guid especialidadeId, bool ativa, CancellationToken ct = default);
 
     Task<CatalogoNaTela> CarregarCatalogoInicialAsync(CancellationToken ct = default);
+
+    /// <summary>v89: a especialidade fica sem profissional ligado, de propósito (sai da pendência do Termine a configuração).</summary>
+    Task<ResultadoDaAcao> DispensarLigacaoAsync(Guid especialidadeId, bool dispensada, CancellationToken ct = default);
 }

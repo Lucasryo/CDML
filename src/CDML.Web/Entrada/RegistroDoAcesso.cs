@@ -53,6 +53,8 @@ public static class RegistroDoAcesso
         servicos.AddScoped<CDML.Aplicacao.Portas.IUsuarioAtual, UsuarioAtualDaSessao>();
         servicos.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, CircuitoDeAcesso>());
         servicos.AddHostedService<PreparacaoNaPartida>();
+        // v89: o "Quem atende" escrito à mão vira ligação com os profissionais (uma vez, com trilha).
+        servicos.AddHostedService<CDML.Web.Implantacao.LigacaoDasEspecialidadesNaPartida>();
 
         // Chaves da proteção de dados: fora do banco, numa pasta que a implantação copia para a reserva.
         var protecao = servicos.AddDataProtection().SetApplicationName("CDML");

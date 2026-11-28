@@ -30,13 +30,21 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
         }
 
         var lista = await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>().Where(e => incluirInativas || e.Ativa), ct).ConfigureAwait(false);
-        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo && p.Especialidade != null).Select(p => p.Especialidade!), ct)
+        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => new { p.Id, p.Especialidade }), ct)
             .ConfigureAwait(false);
+        var ativos = profissionais.Select(p => p.Id).ToHashSet();
+        var ligacoes = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaEspecialidade>(), ct).ConfigureAwait(false)).ToLookup(l => l.EspecialidadeId, l => l.ProfissionalId);
         var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Ativo && t.Especialidade != null).Select(t => t.Especialidade!), ct)
             .ConfigureAwait(false);
+        // v89: a contagem soma os ligados em "Quem atende" e os que têm a especialidade no cadastro, cada profissional uma vez.
         return lista.OrderByDescending(e => e.Ativa).ThenBy(e => e.Ordem).ThenBy(e => e.Nome, Ordem)
-            .Select(e => new EspecialidadeNaTela(e.Id, e.Nome, e.TituloDoProfissional, e.Ordem, e.Ativa,
-                profissionais.Count(p => EspecialidadeDaClinica.MesmoNome(p, e.Nome)), tipos.Count(t => EspecialidadeDaClinica.MesmoNome(t, e.Nome))))
+            .Select(e =>
+            {
+                var ligados = ligacoes[e.Id].Where(ativos.Contains).ToList();
+                var quem = profissionais.Where(p => EspecialidadeDaClinica.MesmoNome(p.Especialidade, e.Nome)).Select(p => p.Id).Union(ligados).Count();
+                return new EspecialidadeNaTela(e.Id, e.Nome, e.TituloDoProfissional, e.Ordem, e.Ativa, quem, tipos.Count(t => EspecialidadeDaClinica.MesmoNome(t, e.Nome)),
+                    ligados, e.TextoALigar, e.LigacaoDispensada);
+            })
             .ToList();
     }
 
@@ -48,6 +56,7 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
             var ordem = dados.Ordem ?? await ProximaOrdemAsync(ct).ConfigureAwait(false);
             var e = EspecialidadeDaClinica.Criar(dados.Nome, dados.TituloDoProfissional, ordem, Autor, Agora);
             Dados.Adicionar(e);
+            if (dados.Profissionais is { } quem) await DefinirQuemAtendeAsync(e, quem, ct).ConfigureAwait(false);
             Auditar("especialidade.criada", nameof(EspecialidadeDaClinica), e.Id, $"Especialidade {e.Nome} cadastrada" + (e.TituloDoProfissional is { } t ? $" ({t})" : string.Empty));
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return e.Id;
@@ -62,6 +71,7 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
             await ConferirNomeUnicoAsync(dados.Nome, especialidadeId, ct).ConfigureAwait(false);
             var antes = e.Nome;
             e.Alterar(dados.Nome, dados.TituloDoProfissional, dados.Ordem ?? e.Ordem, Autor, Agora);
+            if (dados.Profissionais is { } quem) await DefinirQuemAtendeAsync(e, quem, ct).ConfigureAwait(false);
             var levados = antes == e.Nome ? 0 : await RenomearNosRegistrosAsync(antes, e.Nome, ct).ConfigureAwait(false);
             Auditar("especialidade.alterada", nameof(EspecialidadeDaClinica), e.Id,
                 antes == e.Nome ? $"Especialidade {e.Nome} alterada" : $"Especialidade renomeada de {antes} para {e.Nome}" + (levados > 0 ? $"; {levados} registro(s) passaram ao nome novo" : string.Empty));
@@ -117,6 +127,35 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return resumo;
         }, ct);
+
+    public Task<Resultado> DispensarLigacaoAsync(Guid especialidadeId, bool dispensada, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDasEspecialidades.Configurar, async () =>
+        {
+            var e = await ObterAsync(Dados.Consultar<EspecialidadeDaClinica>().Where(x => x.Id == especialidadeId), "Especialidade não encontrada: recarregue a tela.", null, ct)
+                .ConfigureAwait(false);
+            e.DispensarLigacao(dispensada, Autor, Agora);
+            Auditar("especialidade.ligacao-dispensada", nameof(EspecialidadeDaClinica), e.Id,
+                dispensada ? $"{e.Nome}: fica sem profissional ligado (dispensado)" : $"{e.Nome}: volta a pedir quem atende");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>v89: a escolha "Quem atende" vira a ligação exata (tira quem saiu, liga quem entrou); o texto antigo deixa de ser pendência.</summary>
+    private async Task DefinirQuemAtendeAsync(EspecialidadeDaClinica e, IReadOnlyList<Guid> quem, CancellationToken ct)
+    {
+        var escolhidos = quem.Distinct().ToList();
+        var existem = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => escolhidos.Contains(p.Id)).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false);
+        if (existem.Count != escolhidos.Count)
+        {
+            throw new RegraVioladaException("Um dos profissionais escolhidos não existe mais: recarregue a tela.", "profissionais");
+        }
+
+        var atuais = await Dados.ListarAsync(Dados.Consultar<ProfissionalDaEspecialidade>().Where(l => l.EspecialidadeId == e.Id), ct).ConfigureAwait(false);
+        foreach (var l in atuais.Where(l => !escolhidos.Contains(l.ProfissionalId))) Dados.Remover(l);
+        foreach (var p in escolhidos.Where(p => atuais.All(l => l.ProfissionalId != p))) Dados.Adicionar(ProfissionalDaEspecialidade.Ligar(e.Id, p, Autor, Agora));
+        e.QuemAtendeEscolhido(Autor, Agora);
+        Auditar("especialidade.quem-atende", nameof(EspecialidadeDaClinica), e.Id,
+            $"Quem atende {e.Nome}: {(existem.Count == 0 ? "ninguém" : string.Join(", ", existem.Select(x => x.Nome).Order(Ordem)))}");
+    }
 
     private async Task<int> ProximaOrdemAsync(CancellationToken ct)
     {

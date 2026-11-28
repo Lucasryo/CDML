@@ -158,7 +158,14 @@ public sealed record DadosDaGrade(Guid ProfissionalId, int DuracaoEmMinutos, IRe
 
 /// <summary>O profissional como a agenda o mostra. <paramref name="Configurada"/>: já tem grade.</summary>
 public sealed record ProfissionalNaAgenda(Guid ProfissionalId, string Nome, string? Especialidade, bool Configurada, int DuracaoEmMinutos,
-    IReadOnlyList<TurnoInformado> Turnos, string? ProcedimentoDaConsulta, Guid? UsuarioId, string? Usuario);
+    IReadOnlyList<TurnoInformado> Turnos, string? ProcedimentoDaConsulta, Guid? UsuarioId, string? Usuario, IReadOnlyList<string>? Especialidades = null)
+{
+    /// <summary>v89: todas as especialidades que ele atende (a do cadastro e as ligadas em "Quem atende" da especialidade).</summary>
+    public IReadOnlyList<string> QueAtende => Especialidades ?? (Especialidade is null ? [] : [Especialidade]);
+
+    public bool Atende(string? especialidade) =>
+        especialidade is not null && QueAtende.Any(e => CDML.Dominio.Cadastros.EspecialidadeDaClinica.MesmoNome(e, especialidade));
+}
 
 /// <summary>Um usuário ativo do sistema, para ligar ao profissional.</summary>
 public sealed record UsuarioParaLigar(Guid UsuarioId, string Nome, string? Profissional);
