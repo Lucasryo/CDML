@@ -1543,6 +1543,12 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .campo-escolha__texto { display: flex; flex-direction: column; gap: var(--esp-4); flex: 1; min-width: 0; }
 .campo-escolha__rotulo { font: var(--tipo-corpo); }
 .campo-escolha__apoio { font: var(--tipo-meta); color: var(--cor-texto-suave); }
+/* v89 (dono: no Agendar, o nome que quebrava em 2 linhas cobria a linha de apoio): a lista é uma coluna com altura máxima e rolagem,
+   e o item encolhia até a altura mínima (flex-shrink), com o texto vazando por cima do vizinho. O item não encolhe: a altura é a do
+   conteúdo; o nome quebra em até 2 linhas (e corta com reticências) e o apoio vem embaixo, inteiro. */
+.campo-escolha__lista > .campo-escolha__opcao, .campo-escolha__lista > .campo-escolha__grupo { flex-shrink: 0; }
+.campo-escolha__rotulo { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.campo-escolha__lista--grade .campo-escolha__rotulo { display: inline; }
 .campo-escolha__opcao--ativa { background: var(--cor-hover); }
 .campo-escolha__lista:focus-visible .campo-escolha__opcao--ativa,
 .campo-escolha__busca:focus-within ~ .campo-escolha__lista .campo-escolha__opcao--ativa { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }

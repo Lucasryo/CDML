@@ -15,7 +15,7 @@
 }
 else
 {
-    <CampoTexto Rotulo="Paciente" Id="ep-busca" Valor="@_busca" ValorChanged="BuscarAsync" Erro="@(string.IsNullOrWhiteSpace(_busca) ? Erro : null)" Exemplo="Nome, CPF ou telefone"
+    <CampoTexto Rotulo="Paciente" Id="@IdDaBusca" Valor="@_busca" ValorChanged="BuscarAsync" Erro="@(string.IsNullOrWhiteSpace(_busca) ? Erro : null)" Exemplo="Nome, CPF ou telefone"
                 Dica="@_dica" data-foco data-busca-paciente />
     @if (_achados.Count > 0)
     {
@@ -50,6 +50,12 @@ else
     [Parameter] public EventCallback<string?> NomeChanged { get; set; }
     [Parameter] public string? Erro { get; set; }
     [Parameter] public EventCallback<Guid> AoEscolher { get; set; }
+
+    /// <summary>O id do campo de busca (ep-busca; outra tela que já tinha o seu mantém o seletor dos robôs).</summary>
+    [Parameter] public string IdDaBusca { get; set; } = "ep-busca";
+
+    /// <summary>O paciente escolhido inteiro (nome, CPF, telefone), para a tela que precisa de mais que o Id.</summary>
+    [Parameter] public EventCallback<PacienteNaLista> AoEscolherPaciente { get; set; }
 
     /// <summary>Opcional: no balcão, quem não tem cadastro faz o pré-cadastro rápido ali mesmo (recebe o que foi digitado na busca).</summary>
     [Parameter] public EventCallback<string?> AoPreCadastrar { get; set; }
@@ -94,6 +100,7 @@ else
         _achados = [];
         _busca = null;
         await AoEscolher.InvokeAsync(p.PacienteId);
+        await AoEscolherPaciente.InvokeAsync(p);
     }
 
     private async Task TrocarAsync()

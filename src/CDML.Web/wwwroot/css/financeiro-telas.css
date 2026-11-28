@@ -249,3 +249,6 @@
   .mais-detalhes__resumo { min-height: var(--controle-48); }
 }
 @media (prefers-reduced-motion: reduce) { .soltar-arquivos { transition: none; } }
+
+/* v89: Pacotes busca o paciente com a mesma escolha do Agendar (EscolhaDePaciente); o campo não ocupa a tela inteira. */
+.pacotes__busca { max-width: var(--larg-640); }

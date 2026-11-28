@@ -18,8 +18,8 @@ public class PacotesTelaTests : ContextoDasTelas
     private static void EscolherPaciente(IRenderedComponent<Pacotes> t, string busca)
     {
         NaFila(t, () => t.Find("#pac-busca").Input(busca));
-        Esperar(t, () => t.FindAll("[data-achados] [data-paciente]").Count > 0);
-        NaFila(t, () => t.Find("[data-achados] [data-paciente]").Click());
+        Esperar(t, () => t.FindAll("[data-achados] [data-achado]").Count > 0);
+        NaFila(t, () => t.Find("[data-achados] [data-achado]").Click());
         Esperar(t, () => t.FindAll("[data-pacote]").Count > 0);
     }
 
@@ -103,8 +103,8 @@ public class PacotesTelaTests : ContextoDasTelas
         var fila = await Services.GetRequiredService<CDML.Web.Contratos.IAgendaNaTela>().FilaAsync(hoje);
         var nome = fila.Itens.First(a => a.ConvenioId is null && a.Tipo == CDML.Dominio.Recepcao.TipoDeAgendamento.Consulta).Paciente;
         NaFila(t, () => t.Find("#pac-busca").Input(nome));
-        Esperar(t, () => t.FindAll("[data-achados] [data-paciente]").Count > 0);
-        NaFila(t, () => t.FindAll("[data-achados] [data-paciente]").First(b => b.TextContent.Contains(nome, StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("[data-achados] [data-achado]").Count > 0);
+        NaFila(t, () => t.FindAll("[data-achados] [data-achado]").First(b => b.TextContent.Contains(nome, StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-paciente-escolhido]").Count == 1);
 
         NaFila(t, () => t.Find("[data-acao=vender]").Click());
@@ -186,7 +186,7 @@ public class PacotesTelaTests : ContextoDasTelas
         Services.AddScoped<CDML.Aplicacao.Portas.IUsuarioAtual, PerfilFinanceiro>();
         var t = Abrir();
         NaFila(t, () => t.Find("#pac-busca").Input("Beatriz"));
-        Esperar(t, () => t.FindAll("[data-achados] [data-paciente]").Count > 0 || t.FindAll("[data-falha-busca]").Count > 0);
+        Esperar(t, () => t.FindAll("[data-achados] [data-achado]").Count > 0 || t.FindAll("[data-falha-busca]").Count > 0);
         t.FindAll("[data-falha-busca]").Should().BeEmpty("quem vende pacote acha o paciente (B19)");
     }
 }

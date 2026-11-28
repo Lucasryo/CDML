@@ -33,8 +33,6 @@ public static class Menu
         ["Rodada do dia"] = ("Recepção", "Contato com pacientes", "recepcao/rodada"),
         ["Conversas"] = ("Recepção", "Contato com pacientes", "recepcao/conversas"),
         ["Pacientes para voltar"] = ("Recepção", "Contato com pacientes", "recepcao/retencao"),
-        ["Orçamentos"] = ("Recepção", "Vendas", "vendas"),
-        ["Pacotes"] = ("Recepção", "Vendas", "pacotes"),
         ["Minha agenda"] = ("Consultório", "Meu dia", "minha-agenda"),
         ["Conferir documento"] = ("Consultório", "Documentos", "consultorio/conferir"),
         ["Régua de cobrança"] = ("Financeiro", "Contas a receber", "cobranca"),
