@@ -4,6 +4,7 @@ using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Implantacao;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
 using CDML.Testes.Financeiro.Apoio;
 using FluentAssertions;
@@ -67,8 +68,8 @@ public class QuemAtendeNoBancoTests
         var derma = lista.Single(e => e.Nome == "Dermatologia");
         derma.Profissionais.Should().Be(1, "a contagem usa a ligação (antes dava 0 com o texto)");
         derma.Ligados.Should().Equal(ana);
-        derma.NomesLigados.Should().Equal(["Dra. Ana Clara Exemplo"], "v90: a lista mostra os nomes dos ligados (o título livre saiu)");
-        lista.Single(e => e.Nome == "Pediatria").NomesLigados.Should().BeEmpty("sem ninguém ligado, a tela diz \"Ninguém ligado\"");
+        derma.NomesQueAtendem.Should().Equal(["Dra. Ana Clara Exemplo"], "v90: a lista mostra quem atende (o título livre saiu)");
+        lista.Single(e => e.Nome == "Pediatria").NomesQueAtendem.Should().BeEmpty("sem ninguém, a tela diz \"Ninguém ligado\"");
         lista.Single(e => e.Nome == "Pediatria").FaltaLigar.Should().BeFalse("título de uma palavra não é nome de pessoa");
         var nutricao = lista.Single(e => e.Nome == "Nutrição");
         nutricao.FaltaLigar.Should().BeTrue();
@@ -112,5 +113,49 @@ public class QuemAtendeNoBancoTests
         // Tirar da escolha desliga (a lista é a ligação exata).
         (await esp.AlterarAsync(nutricao.EspecialidadeId, new DadosDaEspecialidade("Nutrição", null, 30, [ana]))).Sucesso.Should().BeTrue();
         (await a.Servico<IConsultasDaAgenda>().ProximosHorariosAsync(new BuscaDeHorario(null, "Nutrição", null, new DateOnly(2026, 11, 30)))).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// v90 (Chefe): UMA fonte. A escolha "Quem atende", a linha de apoio, a contagem e o Agendar usam o mesmo conjunto: os ligados +
+    /// quem tem a especialidade no cadastro. Desmarcar quem veio pelo cadastro tira a especialidade do cadastro (as duas pontas coerentes).
+    /// </summary>
+    [FatoComBanco]
+    public async Task Escolha_apoio_contagem_e_Agendar_dao_o_mesmo_conjunto_e_desmarcar_desliga_nas_duas_pontas()
+    {
+        var (a, ana, _) = await CenarioAsync();
+        await using var _a = a;
+        var esp = a.Servico<IServicoDeEspecialidades>();
+        var pediatria = (await esp.ListarAsync()).Single(e => e.Nome == "Pediatria");
+        (await esp.AlterarAsync(pediatria.EspecialidadeId, new DadosDaEspecialidade("Pediatria", null, 20, [ana]))).Sucesso.Should().BeTrue();
+        // A Carla chega depois, com Pediatria no cadastro (sem ligação): só o cadastro a põe em "Quem atende".
+        var fat = a.Servico<IServicoDeCadastrosDoFaturamento>();
+        var carla = (await fat.CriarProfissionalAsync(new DadosDoProfissional("Dra. Carla Exemplo Pediatra", "CRM", "800103", "SP", "225124", "Pediatria"))).Valor;
+
+        async Task<(EspecialidadeNaTela Lida, List<ProfissionalNaAgenda> DoAgendar)> LerAsync() =>
+            ((await esp.ListarAsync()).Single(e => e.Nome == "Pediatria"),
+             (await a.Servico<IConsultasDaRecepcao>().ProfissionaisAsync()).Where(p => p.Atende("Pediatria")).ToList());
+
+        var (lida, doAgendar) = await LerAsync();
+        lida.Ligados.Should().Equal(ana);
+        lida.QuemAtende.Should().BeEquivalentTo([ana, carla]);
+        lida.Profissionais.Should().Be(2).And.Be(doAgendar.Count, "a contagem é o número do Agendar");
+        lida.NomesQueAtendem.Should().Equal(doAgendar.Select(p => p.Nome).Order(StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true)), "o apoio dá os nomes do Agendar");
+
+        lida.NomesQueAtendem.Should().Contain("Dra. Carla Exemplo Pediatra", "prova negativa do apoio antigo (só os ligados): a Carla do cadastro sumiria");
+
+        // Desmarcar a Ana (ligada) tira só a ligação; a Carla, marcada, fica (e ganha a ligação).
+        (await esp.AlterarAsync(pediatria.EspecialidadeId, new DadosDaEspecialidade("Pediatria", null, 20, [carla]))).Sucesso.Should().BeTrue();
+        (lida, doAgendar) = await LerAsync();
+        lida.NomesQueAtendem.Should().Equal("Dra. Carla Exemplo Pediatra");
+        doAgendar.Select(p => p.ProfissionalId).Should().Equal(carla);
+
+        // Desmarcar quem veio pelo cadastro desliga nas duas pontas: o cadastro perde a especialidade, com trilha, e o Agendar não a oferece.
+        (await esp.AlterarAsync(pediatria.EspecialidadeId, new DadosDaEspecialidade("Pediatria", null, 20, []))).Sucesso.Should().BeTrue();
+        (lida, doAgendar) = await LerAsync();
+        lida.QuemAtende.Should().BeEmpty();
+        lida.Profissionais.Should().Be(0);
+        doAgendar.Should().BeEmpty();
+        (await a.Banco().Set<ProfissionalDaClinica>().AsNoTracking().SingleAsync(p => p.Id == carla)).Especialidade.Should().BeNull();
+        (await a.Banco().Set<RegistroDeAuditoria>().AsNoTracking().CountAsync(r => r.Acao == "profissional.especialidade-tirada")).Should().Be(1);
     }
 }

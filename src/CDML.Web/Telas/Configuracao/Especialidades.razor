@@ -165,6 +165,10 @@ else
                                    @onchange="e => { if (e.Value is true) f.Ligados.Add(pr.ProfissionalId); else f.Ligados.Remove(pr.ProfissionalId); }" data-quem="@pr.Nome" />@pr.Nome</label>
                         }
                     </div>
+                    @if (f.Id is not null)
+                    {
+                        <p class="t-12 suave" data-dica-quem-atende>Desmarcar tira a especialidade também do cadastro do profissional.</p>
+                    }
                 }
                 @if (_rEsp?.Erro("Profissionais") is { } erroQuem) {<Aviso Tipo="erro">@erroQuem</Aviso>}
             </fieldset>
@@ -333,13 +337,14 @@ else
             Id = e.EspecialidadeId, NomeOriginal = e.Nome, Nome = e.Nome, Titulo = e.TituloDoProfissional, Ordem = e.Ordem.ToString(CultureInfo.InvariantCulture),
             TextoALigar = e.LigacaoDispensada ? null : e.TextoALigar,
         };
-        foreach (var id in e.Ligados ?? []) { _especialidade.Ligados.Add(id); _especialidade.Antes.Add(id); }
+        // v90: vem marcado quem atende de verdade (o cadastro + a ligação), o mesmo conjunto da contagem e do Agendar.
+        foreach (var id in e.QuemAtende ?? e.Ligados ?? []) { _especialidade.Ligados.Add(id); _especialidade.Antes.Add(id); }
         await LerProfissionaisAsync();
     }
 
     /// <summary>v90: a linha de apoio da lista diz quem está ligado em "Quem atende" (não o título livre, que saiu).</summary>
     private static string QuemAtende(EspecialidadeNaTela e) =>
-        e.NomesLigados is { Count: > 0 } nomes ? string.Join(", ", nomes) : "Ninguém ligado";
+        e.NomesQueAtendem is { Count: > 0 } nomes ? string.Join(", ", nomes) : "Ninguém ligado";
 
     /// <summary>Os profissionais ativos, para a escolha "Quem atende" (lidos ao abrir, uma vez).</summary>
     private async Task LerProfissionaisAsync()

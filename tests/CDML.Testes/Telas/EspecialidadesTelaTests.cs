@@ -175,6 +175,33 @@ public class EspecialidadesTelaTests : ContextoDasTelas
         t.Markup.Should().NotContain("@if");
     }
 
+    /// <summary>v90 (Chefe): uma fonte só. O editar vem marcado com quem o Agendar oferece; o apoio e a contagem dão os mesmos nomes e número.</summary>
+    [Fact]
+    public async Task O_editar_vem_marcado_e_o_apoio_e_a_contagem_batem_com_o_Agendar()
+    {
+        var daAgenda = await Services.GetRequiredService<CDML.Web.Contratos.IAgendaNaTela>().ProfissionaisAsync();
+        var t = Abrir();
+        var linhas = DeTodasAsPaginas(t, f => f.FindAll("tr").Where(tr => tr.QuerySelector("[data-especialidade]") is not null)
+            .Select(tr => (Nome: tr.QuerySelector("[data-especialidade]")!.GetAttribute("data-especialidade")!,
+                           Apoio: tr.QuerySelector(".celula__sub")!.TextContent,
+                           Conta: int.Parse(tr.QuerySelectorAll("td.num")[0].TextContent.Trim(), System.Globalization.CultureInfo.InvariantCulture))).ToList());
+        linhas.Should().Contain(l => l.Conta > 0, "a prévia tem especialidades com quem atende pelo cadastro");
+        foreach (var l in linhas)
+        {
+            var nomes = daAgenda.Where(p => p.Atende(l.Nome)).Select(p => p.Nome).ToList();
+            l.Conta.Should().Be(nomes.Count, $"a contagem de {l.Nome} é o número do Agendar");
+            if (nomes.Count == 0) l.Apoio.Should().Be("Ninguém ligado");
+            else l.Apoio.Split(", ").Should().BeEquivalentTo(nomes, $"o apoio de {l.Nome} dá os nomes do Agendar");
+        }
+
+        var comAlguem = linhas.First(l => l.Conta > 0);
+        t = Abrir();
+        NaFila(t, () => t.Find($"[data-especialidade='{comAlguem.Nome}']").ParentElement!.QuerySelector("[data-acao=editar-especialidade]")!.Click());
+        Esperar(t, () => t.FindAll("[data-quem-atende] [data-quem]").Count > 0);
+        t.FindAll("[data-quem-atende] [data-quem]").Where(c => c.HasAttribute("checked")).Select(c => c.GetAttribute("data-quem"))
+            .Should().BeEquivalentTo(daAgenda.Where(p => p.Atende(comAlguem.Nome)).Select(p => p.Nome), "quem tem a especialidade no cadastro já vem marcado");
+    }
+
     private sealed class UsuarioDeTeste(params string[] permissoes) : IUsuarioAtual
     {
         public Guid? Id { get; } = Guid.NewGuid();
