@@ -294,21 +294,12 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             var guia = Ajuda.GuiaDeAgendar(p);
             await Expect(guia).ToHaveAttributeAsync("data-passo", "2", new() { Timeout = 15_000 });
 
-            // O dia sugerido pode cair num dia em que a profissional não atende (defeito D8): passa para o dia seguinte até achar
-            // horário livre, no máximo uma semana. Os livres do dia são pílulas; sem livre, a tela diz "Sem horário livre em…".
+            // O dia sugerido (o prazo) pode cair num dia em que a profissional não atende (CI v89): o guia já abre no primeiro livre dela
+            // a partir do prazo, com as pílulas do dia e o aviso do porquê. Nunca "Sem horário livre nas próximas semanas" sem procurar.
             var livres = guia.Locator("[data-fluxo-pilulas=fa-hora] button");
-            var semLivre = guia.Locator("[data-sem-livre-no-dia]");
-            for (var dia = 1; dia <= 7; dia++)
-            {
-                await Expect(livres.First.Or(semLivre)).ToBeVisibleAsync(new() { Timeout = 15_000 });
-                if (await livres.CountAsync() > 0) break;
-                var texto = await guia.Locator("#fa-dia").InputValueAsync();
-                var data = DateOnly.ParseExact(texto, "dd/MM/yyyy", Ajuda.PtBr).AddDays(1);
-                s.Passo($"sem horário livre no dia sugerido: tenta {data:dd/MM}");
-                await guia.Locator("#fa-dia").FillAsync(data.ToString("dd/MM/yyyy", Ajuda.PtBr));
-                await guia.Locator("#fa-dia").PressAsync("Tab");
-                await Expect(guia.Locator("#fa-dia")).ToHaveValueAsync(data.ToString("dd/MM/yyyy", Ajuda.PtBr));
-            }
+            await Expect(livres.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(guia.GetByText("Sem horário livre nas próximas semanas")).ToHaveCountAsync(0);
+            await Expect(guia.Locator("#fa-dia")).Not.ToHaveValueAsync(string.Empty);
 
             await livres.First.ClickAsync();
             var principal = guia.Locator("[data-acao=fluxo-principal]");

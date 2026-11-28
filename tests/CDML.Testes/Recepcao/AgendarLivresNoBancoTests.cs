@@ -163,4 +163,28 @@ public class AgendarLivresNoBancoTests
         dez[new DateOnly(2026, 12, 25)].Should().Be(SituacaoDoDiaNaAgenda.Feriado);
         dez.Values.Should().NotContain(SituacaoDoDiaNaAgenda.SemAtendimento);
     }
+
+    /// <summary>
+    /// CI v89 ("Agendar o retorno"): o retorno abre o guia no dia do prazo; se ele cai num domingo (sem turno), o guia procura o
+    /// próximo livre DA profissional a partir desse dia (não de hoje). Prova negativa: a mesma busca a partir de hoje acha antes.
+    /// </summary>
+    [FatoComBanco]
+    public async Task O_proximo_livre_a_partir_de_um_dia_fechado_no_futuro_cai_no_primeiro_dia_util_depois_dele()
+    {
+        var c = await CenarioAsync(Sexta);
+        await using var a = c.A;
+        await DefinirGradeAsync(c);
+        var consultas = a.Servico<IConsultasDaAgenda>();
+        var domingoDoPrazo = new DateOnly(2026, 12, 6);
+        (await consultas.LivresDoDiaAsync(c.Profissional, domingoDoPrazo, c.Tipo15)).Horarios.Should().BeEmpty("o prazo cai num dia sem turno");
+
+        var aPartirDoPrazo = await consultas.ProximosHorariosAsync(new BuscaDeHorario(c.Profissional, null, c.Tipo15, domingoDoPrazo));
+        aPartirDoPrazo.Should().NotBeEmpty("a grade tem livres nas semanas seguintes");
+        aPartirDoPrazo.Should().OnlyContain(h => h.ProfissionalId == c.Profissional && h.Data >= domingoDoPrazo, "nada antes do prazo");
+        aPartirDoPrazo[0].Data.Should().Be(new DateOnly(2026, 12, 7), "a segunda logo depois do domingo");
+        aPartirDoPrazo[0].Inicio.Should().Be(new TimeOnly(8, 0));
+
+        var deHoje = await consultas.ProximosHorariosAsync(new BuscaDeHorario(c.Profissional, null, c.Tipo15, Sexta));
+        deHoje[0].Data.Should().BeBefore(domingoDoPrazo, "prova negativa: sem o dia pedido, a busca começa hoje e acharia antes do prazo");
+    }
 }
