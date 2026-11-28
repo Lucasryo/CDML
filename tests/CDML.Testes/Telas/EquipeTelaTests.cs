@@ -96,6 +96,8 @@ public class EquipeTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-fluxo-pilulas=pg-atalhos] [data-valor=manha-e-tarde]").Click());
         Esperar(t, () => t.Find("[data-previa-da-semana]").GetAttribute("data-previa-da-semana") == "80");
         t.Find("[data-previa-total]").TextContent.Should().Contain("80 horários por semana", "o total fica à vista no topo dos dias, sem rolar");
+        t.Find("[data-titulo-dos-dias]").TextContent.Should().NotContain("@").And.NotContain("{", "nada do Razor aparece na tela (Qualidade, v89)");
+        t.Markup.Should().NotContain("@if", "nenhum @if do Razor vira texto no HTML");
         Proximo(t);
 
         EsperarPasso(t, "valores");
