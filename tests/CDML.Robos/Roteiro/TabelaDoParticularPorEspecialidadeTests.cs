@@ -26,6 +26,7 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await Menu.IrAsync(s, "Configuração", "Tabela do particular");
         await Expect(p).ToHaveURLAsync(new Regex("/configuracao/particular"), new() { Timeout = 15_000 });
 
+        var vigentes = await Ajuda.ContagemDaAbaAsync(p, "aba-vigentes");
         s.Passo("Novo preço");
         await p.Locator("[data-acao=novo-preco]").First.ClickAsync();
         var janela = Ajuda.Janela(p, "Novo preço do particular");
@@ -51,15 +52,77 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
 
         s.Passo("a tabela tem a coluna Especialidade e não tem Modalidade");
         var cabecalho = p.Locator("main thead th");
-        await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Especialidade\s*$") })).ToHaveCountAsync(1);
+        await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Especialidade ou exame\s*$") })).ToHaveCountAsync(1);
         await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Modalidade\s*$") })).ToHaveCountAsync(0);
 
         s.Passo("a linha nova traz a especialidade na coluna certa");
-        var linha = p.Locator("main tbody tr").Filter(new() { HasText = descricao });
-        await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 10_000 });
+        var linha = await LinhaNaListaAsync(p, descricao, vigentes);
         await Expect(linha).ToContainTextAsync("230,00");
-        await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Especialidade"))).ToContainTextAsync(especialidade);
+        await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Especialidade ou exame"))).ToContainTextAsync(especialidade);
     });
+
+    /// <summary>
+    /// v90 (dono, achado na produção): com o tipo Exame, o 2º campo vira "Exame" e escolhe do cadastro de exames; a especialidade
+    /// some. Incluído, a linha mostra o nome do exame na coluna "Especialidade ou exame".
+    /// </summary>
+    [FatoDoRoteiro]
+    public Task Preco_de_exame_escolhe_o_exame_e_nao_a_especialidade() => RodarAsync("Roteiro · preço de exame", async s =>
+    {
+        var p = s.Pagina;
+        var descricao = $"Exame fictício por exame {Ajuda.Sufixo()}";
+        s.Passo("prévia: ver como Master");
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
+        await Menu.IrAsync(s, "Configuração", "Tabela do particular");
+        await Expect(p).ToHaveURLAsync(new Regex("/configuracao/particular"), new() { Timeout = 15_000 });
+
+        var vigentes = await Ajuda.ContagemDaAbaAsync(p, "aba-vigentes");
+        s.Passo("Novo preço: com Consulta, o campo é Especialidade");
+        await p.Locator("[data-acao=novo-preco]").First.ClickAsync();
+        var janela = Ajuda.Janela(p, "Novo preço do particular");
+        await Expect(janela.Locator("#np-especialidade")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Expect(janela.Locator("#np-exame")).ToHaveCountAsync(0);
+
+        s.Passo("tipo Exame: o campo vira Exame e a especialidade some");
+        await janela.Locator("#np-tipo-Exame").ClickAsync();
+        await Expect(janela.Locator("#np-exame")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Expect(janela.Locator("#np-especialidade")).ToHaveCountAsync(0);
+        await Expect(janela.Locator("#np-exame-rotulo")).ToContainTextAsync("Exame");
+        var exame = await Ajuda.EscolherAsync(janela, "np-exame");
+        s.Passo($"exame escolhido: {exame}");
+
+        await janela.Locator("#np-descricao").FillAsync(descricao);
+        await janela.Locator("#np-valor").FillAsync("120,00");
+        await janela.Locator("#np-valor").PressAsync("Tab");
+        await janela.Locator("[data-acao=confirmar-preco]").ClickAsync();
+        await Expect(janela).ToBeHiddenAsync(new() { Timeout = 15_000 });
+        await s.EsperarAsync();
+        await s.ConferirAsync("depois de incluir o preço de exame");
+
+        s.Passo("a linha traz o nome do exame");
+        var linha = await LinhaNaListaAsync(p, descricao, vigentes);
+        await Expect(linha.Locator("[data-exame]")).ToHaveTextAsync(exame);
+    });
+
+    /// <summary>
+    /// A linha do preço que o robô criou, pelo nome (nunca pela posição). A lista tem 10 por página e o preço de exame fica no fim da
+    /// ordem (tipo Exame): no CI, com os preços dos outros robôs, ele cai na página 2 (v90). Primeiro espera a aba "Valem hoje" contar
+    /// o preço novo — a prova de que gravou e a lista recarregou —; depois anda pelas páginas até achar a linha.
+    /// </summary>
+    private static async Task<ILocator> LinhaNaListaAsync(IPage p, string descricao, int vigentesAntes)
+    {
+        await Expect(p.Locator("#aba-vigentes")).ToHaveTextAsync(new Regex($@"(^|\D){vigentesAntes + 1}\s*$"), new() { Timeout = 15_000 });
+        var linha = p.Locator("main tbody tr").Filter(new() { HasText = descricao });
+        var proxima = p.Locator("main [data-pagina-proxima]");
+        for (var pagina = 1; pagina < 10 && await linha.CountAsync() == 0 && await proxima.CountAsync() > 0 && await proxima.IsEnabledAsync(); pagina++)
+        {
+            var contagem = await p.Locator("main [data-pagina-contagem]").InnerTextAsync();
+            await proxima.ClickAsync();
+            await Expect(p.Locator("main [data-pagina-contagem]")).Not.ToHaveTextAsync(contagem);
+        }
+
+        await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 10_000 });
+        return linha;
+    }
 
     /// <summary>
     /// Escolhe a primeira opção do campo pelo id, como uma pessoa: se a tela desenhar um select nativo (CampoSelecao), a primeira

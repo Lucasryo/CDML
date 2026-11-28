@@ -186,3 +186,16 @@ Na v89.1, o robô dos documentos A4 apertou Esc e, logo depois, o "fechar tudo" 
 "element was detached from the DOM" e 5 s de espera. O pop-out já tinha fechado com o Esc.
 - Laço de "fechar tudo" trata o clique que perde o elemento (Timeout/PlaywrightException) como "já fechou" e confere de novo o que está aberto.
 - Não aperte Esc e depois chame o fechar-tudo para a mesma janela: um caminho só.
+
+## 32. Texto escondido para o leitor de tela não é texto sobreposto
+Na v90, o robô das mudanças acusou "texto sobreposto" em Entradas e saídas a 390. O texto era o apoio dos indicadores, escondido
+no celular com `clip-path: inset(50%)` e caixa de 1 px (lido só pelo leitor de tela). Na captura, nada se cruzava.
+- Checagem visual ignora o que a pessoa não vê: `.so-leitor`, `aria-hidden`, e também o recorte de 1 px ou `clip-path` de 50%.
+- Antes de corrigir a tela por um achado do robô, olhe a captura: se ela não mostra o defeito, o robô está errado.
+
+## 33. Lista paginada: o item novo pode estar na outra página
+Na v90, o robô do preço por exame salvou o preço e procurou a linha só na página 1. A lista tem 10 por página, e a semente do CI
+já tinha 12 preços: o novo caiu na página 2.
+- Depois de criar, procure a linha com a busca da tela ou andando pelas páginas (`[data-pagina-proxima]`, esperando a contagem mudar).
+- Nunca conte só a página 1 de uma lista que cresce com a semente ou com outros robôs.
+- (v90, 2ª falha) Antes de pôr a correção num robô, confira o NOME do teste que falhou: o laço entrou no robô vizinho do mesmo arquivo e a falha voltou igual. Um apoio só (`LinhaNaListaAsync`) para todos os robôs que procuram linha nova.

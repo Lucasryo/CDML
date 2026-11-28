@@ -429,7 +429,7 @@ else
 
     private List<OpcaoDeEscolha> OpcoesDeEspecialidade(FormularioDoCadastro f)
     {
-        var opcoes = _especialidades.Where(e => e.Ativa).Select(e => new OpcaoDeEscolha(e.Nome, e.Nome, e.TituloDoProfissional)).ToList();
+        var opcoes = _especialidades.Where(e => e.Ativa).Select(e => new OpcaoDeEscolha(e.Nome, e.Nome)).ToList(); // v90: o título livre saiu (fica no banco, sem uso)
         if (f.Especialidade is { } atual && !opcoes.Any(o => string.Equals(o.Valor, atual, StringComparison.OrdinalIgnoreCase)))
             opcoes.Insert(0, new OpcaoDeEscolha(atual, atual, "fora do cadastro"));
         opcoes.Insert(0, new OpcaoDeEscolha(string.Empty, "Nenhuma", "a guia sai sem especialidade"));

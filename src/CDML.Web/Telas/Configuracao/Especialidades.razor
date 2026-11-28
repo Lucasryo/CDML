@@ -65,8 +65,11 @@
                 </div></div></Ferramentas>
                 <Cabecalho><th scope="col" class="col-folga">Especialidade</th><th scope="col" class="num">Profissionais</th><th scope="col" class="num">Tipos</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
                 <Linha Context="e">
-                    <td class="col-folga" data-especialidade="@e.Nome"><Celula Sub="@e.TituloDoProfissional">@e.Nome</Celula></td>
-                    <td class="num">@e.Profissionais@if (e.FaltaLigar) {<Selo Texto="A ligar" Tipo="atencao" data-a-ligar="@e.Nome" />}</td>
+                    <td class="col-folga" data-especialidade="@e.Nome"><Celula Sub="@QuemAtende(e)">@e.Nome</Celula></td>
+                    <td class="num">
+                        @e.Profissionais
+                        @if (e.FaltaLigar) {<Selo Texto="A ligar" Tipo="atencao" data-a-ligar="@e.Nome" />}
+                    </td>
                     <td class="num">@e.Tipos</td>
                     <td><Selo Texto="@(e.Ativa ? "Ativa" : "Desativada")" Tipo="@(e.Ativa ? "sucesso" : "")" /></td>
                     <td class="col-acao">@if (PodeConfigurar)
@@ -162,12 +165,15 @@ else
                                    @onchange="e => { if (e.Value is true) f.Ligados.Add(pr.ProfissionalId); else f.Ligados.Remove(pr.ProfissionalId); }" data-quem="@pr.Nome" />@pr.Nome</label>
                         }
                     </div>
+                    @if (f.Id is not null)
+                    {
+                        <p class="t-12 suave" data-dica-quem-atende>Desmarcar tira a especialidade também do cadastro do profissional.</p>
+                    }
                 }
                 @if (_rEsp?.Erro("Profissionais") is { } erroQuem) {<Aviso Tipo="erro">@erroQuem</Aviso>}
             </fieldset>
+            @* v90 (dono): o "Título de quem atende" (texto livre) saiu; "Quem atende" é só a escolha acima. O título antigo fica no banco, sem uso. *@
             <div class="grade grade--2">
-                <CampoTexto Rotulo="Título de quem atende" Id="es-titulo" Valor="@f.Titulo" ValorChanged="v => f.Titulo = v" Maximo="60" Opcional="true" Erro="@_rEsp?.Erro("Titulo")"
-                            Exemplo="Pediatra" Dica="Só para exibição." />
                 <CampoTexto Rotulo="Ordem na lista" Id="es-ordem" Valor="@f.Ordem" ValorChanged="v => f.Ordem = v" Numerico="true" Maximo="4" Opcional="true" Erro="@_rEsp?.Erro("Ordem")"
                             Dica="Vazio: vai para o fim." />
             </div>
@@ -331,9 +337,14 @@ else
             Id = e.EspecialidadeId, NomeOriginal = e.Nome, Nome = e.Nome, Titulo = e.TituloDoProfissional, Ordem = e.Ordem.ToString(CultureInfo.InvariantCulture),
             TextoALigar = e.LigacaoDispensada ? null : e.TextoALigar,
         };
-        foreach (var id in e.Ligados ?? []) { _especialidade.Ligados.Add(id); _especialidade.Antes.Add(id); }
+        // v90: vem marcado quem atende de verdade (o cadastro + a ligação), o mesmo conjunto da contagem e do Agendar.
+        foreach (var id in e.QuemAtende ?? e.Ligados ?? []) { _especialidade.Ligados.Add(id); _especialidade.Antes.Add(id); }
         await LerProfissionaisAsync();
     }
+
+    /// <summary>v90: a linha de apoio da lista diz quem está ligado em "Quem atende" (não o título livre, que saiu).</summary>
+    private static string QuemAtende(EspecialidadeNaTela e) =>
+        e.NomesQueAtendem is { Count: > 0 } nomes ? string.Join(", ", nomes) : "Ninguém ligado";
 
     /// <summary>Os profissionais ativos, para a escolha "Quem atende" (lidos ao abrir, uma vez).</summary>
     private async Task LerProfissionaisAsync()
