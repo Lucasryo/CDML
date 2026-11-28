@@ -219,6 +219,9 @@
         LerMenu(Nav.Uri);
         Nav.LocationChanged += Mudou;
         await LerContagensAsync();
+        // Depois do menu desenhado (a leitura não atrasa a moldura): uma vez por sessão da tela; convênio novo aparece ao recarregar.
+        await LerSeUsaConvenioAsync();
+        if (_semConvenio) LerMenu(Nav.Uri);
     }
 
     /// <summary>Relido a cada troca de tela: a permissão mudada pelo Master vale na próxima tela, também no menu.</summary>
@@ -226,6 +229,8 @@
     {
         // Configuração › Recursos: o item de recurso desligado sai do menu (e do Ctrl K e da barra de baixo, que leem daqui).
         _grupos = RotasDosRecursos.ComOChat(RotasDosRecursos.SemDesligados(MenuDoSistema.VisiveisPara(Usuario), _desligados), _desligados);
+        // v88: clínica sem convênio em uso não vê a porta Convênios (o endereço continua abrindo).
+        if (_semConvenio) _grupos = PortasDoFinanceiro.SemOsConvenios(_grupos);
         var caminho = Nav.ToBaseRelativePath(endereco);
         _caminho = caminho;
         var atual = Daqui(caminho);
@@ -294,6 +299,18 @@
         try { _desligados = await recursos.DesligadosAsync(); }
 #pragma warning disable CA1031 // sem a leitura, nada some: tudo continua ligado
         catch (Exception ex) { Log.LogWarning(ex, "Moldura: leitura dos recursos falhou"); _desligados = new HashSet<string>(); }
+#pragma warning restore CA1031
+    }
+
+    // ───── v88: a porta Convênios some do menu de quem está numa clínica sem convênio em uso ─────
+    private bool _semConvenio;
+
+    private async Task LerSeUsaConvenioAsync()
+    {
+        if (!PermissaoDasTelas.PodeAbrir(Usuario, "faturamento") || Servicos.GetService(typeof(IConveniosDaClinica)) is not IConveniosDaClinica convenios) return;
+        try { _semConvenio = !PortasDoFinanceiro.UsaConvenio((await convenios.ListarAsync()).Select(c => c.Situacao)); }
+#pragma warning disable CA1031 // sem a leitura, nada some: a porta continua no menu
+        catch (Exception ex) { Log.LogWarning(ex, "Moldura: leitura dos convênios falhou"); _semConvenio = false; }
 #pragma warning restore CA1031
     }
 

@@ -24,6 +24,7 @@
         @if (_aba == "etapas" && _config is not null && PodeConfigurar) {<Botao Tipo="@(_config.Ligada ? "principal" : "secundario")" Icone="mais" OnClick="NovaEtapa" data-acao="nova-etapa">Nova etapa</Botao>}
     </div>
 </header>
+<PortaComVisoes Grupo="PortasDoFinanceiro.ContasAReceber" Ativa="regua" />
 
 <Abas Itens="_abas" Ativa="@_aba" AtivaChanged="TrocarDeAbaAsync" Rotulo="Visões da cobrança" />
 

@@ -1,4 +1,5 @@
 @page "/recepcao/orcamentos"
+@page "/vendas"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Agendar)]
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @using CDML.Aplicacao.Recepcao
@@ -20,6 +21,7 @@
 <CabecalhoDaPagina Titulo="Orçamentos" Serve="Orçamento do particular com os preços da tabela do dia, desconto e validade. Imprima para o paciente e converta em horário quando ele aceitar.">
     <Acoes><Botao Tipo="principal" Icone="mais" OnClick="NovoAsync" data-acao="novo-orcamento">Novo orçamento</Botao></Acoes>
 </CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDoFinanceiro.Vendas" Ativa="orcamentos" />
 
 @switch (_leitura.Estado)
 {

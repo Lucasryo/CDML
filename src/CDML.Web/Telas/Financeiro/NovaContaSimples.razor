@@ -45,9 +45,20 @@
             </div>
             <div class="grade grade--2">
                 <CampoData Rotulo="Vencimento" Id="nc-venc" @bind-Valor="_vencimento" Erro="@_r?.Erro("Vencimento")" />
-                <CampoSelecao Rotulo="Parcelas" Id="nc-parcelas" Opcoes="Vezes" Valor="@_parcelas.ToString(Formato.PtBr)"
-                              ValorChanged="v => _parcelas = int.TryParse(v, out var n) ? n : 1" Erro="@_r?.Erro("Parcelas")" />
+                @if (!_repete)
+                {
+                    <CampoSelecao Rotulo="Parcelas" Id="nc-parcelas" Opcoes="Vezes" Valor="@_parcelas.ToString(Formato.PtBr)"
+                                  ValorChanged="v => _parcelas = int.TryParse(v, out var n) ? n : 1" Erro="@_r?.Erro("Parcelas")" />
+                }
             </div>
+            @if (Pagar)
+            {
+                @* v88: as Contas recorrentes viraram este campo (a lista delas é a aba "Recorrentes" de Contas a pagar). *@
+                <div class="pilha g-4" data-repete>
+                    <Interruptor Rotulo="Repete todo mês" Valor="_repete" ValorChanged="v => { _repete = v; if (v) _parcelas = 1; }" data-acao="repete-todo-mes" />
+                    @if (_repete) {<p class="t-12 suave">@(_vencimento is { } dia ? $"Lança a deste mês e as próximas, todo dia {dia.Day}. Pausa na aba Recorrentes." : "Escolha o vencimento: ele dá o dia de todo mês.")</p>}
+                </div>
+            }
             <CampoEscolha Rotulo="Categoria" Id="nc-cat" Opcoes="_categorias" Valor="@_categoriaId" ValorChanged="v => _categoriaId = v" Busca="true"
                           Escolha="Escolha a categoria" Procurar="Nome ou grupo" Dica="@_dicaDaCategoria" Erro="@_r?.Erro("Categoria")"
                           AoCadastrar="CadastrarCategoria" RotuloDoCadastro="Cadastrar categoria" />
@@ -104,7 +115,7 @@
     private decimal? _valor;
     private DateOnly? _vencimento, _competencia;
     private int _parcelas = 1;
-    private bool _maisDetalhes, _aberto, _lendo, _leituraDoBoleto = true;
+    private bool _maisDetalhes, _aberto, _lendo, _leituraDoBoleto = true, _repete;
     private string? _boleto;
     private CDML.Web.Contratos.BoletoLido? _boletoLido;
     private ResultadoDaAcao? _r;
@@ -115,7 +126,7 @@
     private string? _nomeDoCadastro;
     private int _chaveDoCadastro;
 
-    private string RotuloDoLancar => _parcelas > 1 ? $"Lançar {_parcelas} parcelas" : "Lançar conta";
+    private string RotuloDoLancar => _repete ? "Lançar todo mês" : _parcelas > 1 ? $"Lançar {_parcelas} parcelas" : "Lançar conta";
 
     protected override async Task OnParametersSetAsync()
     {
@@ -124,6 +135,7 @@
             (_quemId, _categoriaId, _descricao, _documento, _dicaDaCategoria, _valor, _competencia, _parcelas, _maisDetalhes, _r, _cadastro) =
                 (null, null, null, null, null, null, null, 1, false, null, null);
             _vencimento = Relogio.Hoje;
+            _repete = false;
             _chave = Guid.NewGuid();
             _lendo = true;
             (_boleto, _boletoLido) = (null, null);
@@ -197,6 +209,26 @@
         if (!Guid.TryParse(_quemId, out var quem)) { _r = Recusa("Quem", Pagar ? "Escolha quem recebe, ou cadastre na hora." : "Escolha quem paga, ou cadastre na hora."); return; }
         if (_valor is not > 0) { _r = Recusa("Valor", "Qual o valor?"); return; }
         if (_vencimento is not { } venc) { _r = Recusa("Vencimento", "Quando vence?"); return; }
+        if (_repete && Pagar)
+        {
+            if (!Guid.TryParse(_categoriaId, out var categoria)) { _r = Recusa("Categoria", "Escolha a categoria: ela vale para todo mês."); return; }
+            var descricao = Vazio(_descricao) ?? _quem.FirstOrDefault(q => q.Valor == _quemId)?.Rotulo ?? "Conta mensal";
+            var recorrente = await ContasAPagar.CriarRecorrenteAsync(new ComandoDeRecorrente(quem, descricao, categoria, _valor.Value, venc.Day, FrequenciaDaRecorrencia.Mensal));
+            // Os campos da recorrente com os nomes deste formulário (o erro fica junto do campo certo).
+            _r = recorrente.Ok ? recorrente : recorrente with { Erros = recorrente.Erros.ToDictionary(e => e.Key switch
+            {
+                nameof(ComandoDeRecorrente.CredorId) => "Quem",
+                nameof(ComandoDeRecorrente.CategoriaId) => "Categoria",
+                nameof(ComandoDeRecorrente.DiaDoVencimento) => "Vencimento",
+                _ => e.Key,
+            }, e => e.Value) };
+            if (!_r.Ok) return;
+            Notificacoes.Sucesso($"Conta de todo mês criada: vence todo dia {venc.Day}.");
+            await AoLancar.InvokeAsync(null);
+            await Fechar();
+            return;
+        }
+
         _r = await Contas.CriarAsync(new ContaNova(Natureza, quem, _valor.Value, venc, Guid.TryParse(_categoriaId, out var cat) ? cat : null, _parcelas,
             Vazio(_descricao), Vazio(_documento), _competencia, _chave));
         if (!_r.Ok) return;
