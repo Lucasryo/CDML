@@ -233,6 +233,12 @@ public sealed record TabelaDoParticularNaTela(IReadOnlyList<PrecoNaTabela> Preco
     public IReadOnlyList<string> Especialidades { get; init; } = Especialidades ?? [];
 
     public IReadOnlyList<OpcaoDeLista> TiposDeAtendimento { get; init; } = TiposDeAtendimento ?? [];
+
+    /// <summary>
+    /// v90 (dono): os exames do cadastro (Especialidades e exames: tipo de atendimento de natureza Exame, ativo, feito na clínica — a
+    /// mesma lista que o Agendar oferece para exame). No "Novo preço" com o tipo Exame, o 2º campo escolhe daqui, e o preço fica ligado ao exame.
+    /// </summary>
+    public IReadOnlyList<OpcaoDeLista> Exames { get; init; } = [];
 }
 
 public interface IServicoDaTabelaDoParticular

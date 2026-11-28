@@ -107,6 +107,56 @@ public class ContaPrevistaNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Preco_de_exame_ligado_ao_exame_o_Agendar_e_a_cobranca_acham_o_preco_do_exame()
+    {
+        // v90 (dono): com o tipo Exame, o preço escolhe um exame do cadastro (tipo de atendimento de natureza Exame) e fica ligado a ele.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var gestora = new Autor(null, "Renata Gestora");
+        var ultrassom = TipoDeAtendimentoDaAgenda.Criar("Ultrassom fictício", TipoDeAgendamento.Exame, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var eletro = TipoDeAtendimentoDaAgenda.Criar("Eletro fictício", TipoDeAgendamento.Exame, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var consultaDaAgenda = TipoDeAtendimentoDaAgenda.Criar("Consulta fictícia da agenda", TipoDeAgendamento.Consulta, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var banco = a.Banco();
+        banco.AddRange(ultrassom, eletro, consultaDaAgenda);
+        await banco.SaveChangesAsync();
+
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+        var tabela = a.Servico<IServicoDaTabelaDoParticular>();
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Exame, null, null, "Ultrassom fictício", 190m, new DateOnly(2026, 1, 1), null, ultrassom.Id)))
+            .Sucesso.Should().BeTrue();
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Exame, null, null, "Exame", 60m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
+        // A regra mora no serviço: especialidade não entra em exame; exame não entra em consulta; preço de exame não se liga a um tipo de consulta.
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Exame, null, null, "x", 1m, new DateOnly(2026, 1, 1), "Clínica geral", ultrassom.Id)))
+            .Campo.Should().Be("especialidade");
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "x", 1m, new DateOnly(2026, 1, 1), null, ultrassom.Id)))
+            .Campo.Should().Be("tipoDeAtendimento");
+        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Exame, null, null, "x", 1m, new DateOnly(2026, 1, 1), null, consultaDaAgenda.Id)))
+            .Campo.Should().Be("tipoDeAtendimento");
+
+        var lida = await tabela.LerAsync();
+        lida.Exames.Select(e => e.Rotulo).Should().Contain(["Ultrassom fictício", "Eletro fictício"]).And.NotContain("Consulta fictícia da agenda");
+        lida.Especialidades.Should().NotContain(["Ultrassom fictício", "Eletro fictício"]);
+        lida.Precos.Single(p => p.Valor == 190m).Should().Match<PrecoNaTabela>(p => p.Tipo == TipoDeAgendamento.Exame && p.TipoDeAtendimentoId == ultrassom.Id
+            && p.TipoDeAtendimento == "Ultrassom fictício" && p.Especialidade == null);
+
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+        var dia = Hoje.AddDays(4);
+        // O Agendar: o preço previsto que ele mostra ao escolher o exame.
+        var agenda = a.Servico<IConsultasDaAgenda>();
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Exame, ultrassom.Id, dia)).Should().Be(190m, "o preço do ultrassom");
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Exame, eletro.Id, dia)).Should().Be(60m, "outro exame cai no preço geral de exame");
+
+        // A cobrança: a conta prevista da marcação e o valor que o balcão sugere.
+        var r = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, dia, new TimeOnly(9, 0), TipoDeAgendamento.Exame, null,
+            TipoDeAtendimentoId: ultrassom.Id));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var id = r.Valor!.AgendamentoId;
+        (await TitulosAsync(a, id)).Should().ContainSingle().Which.Parcelas.Single().Valor.Should().Be(190m);
+        a.Relogio.Hoje = dia;
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(id))!.ValorSugerido.Should().Be(190m);
+    }
+
+    [FatoComBanco]
     public async Task Marcar_sem_pagar_lanca_a_conta_prevista_e_o_balcao_recebe_a_mesma_conta()
     {
         var c = await CenarioAsync();
