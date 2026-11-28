@@ -973,6 +973,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .popout--cima { bottom: calc(100% + var(--esp-8)); left: 0; }
 .popout__fechar { border: 0; background: none; position: absolute; top: var(--esp-8); right: var(--esp-8); width: var(--controle-32); height: var(--controle-32); border-radius: var(--raio-pilula); display: grid; place-items: center; color: var(--cor-texto-suave); }
 .popout__fechar:hover { background: var(--cor-hover); }
+@media (pointer: coarse), (max-width: 1023px) { .popout__fechar { width: var(--controle-48); height: var(--controle-48); top: 0; right: 0; } }
 .popout__titulo { display: flex; align-items: center; gap: var(--esp-8); font: var(--tipo-nome); padding-right: var(--esp-32); }
 .popout__total { margin-left: auto; }
 .popout__dados { display: grid; grid-template-columns: auto auto; gap: var(--esp-4) var(--esp-24); font: var(--tipo-corpo); }

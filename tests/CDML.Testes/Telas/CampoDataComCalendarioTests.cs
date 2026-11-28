@@ -95,4 +95,17 @@ public class CampoDataComCalendarioTests : ContextoDasTelas
         t.Find("#dia-calendario .calendario__grade").KeyDown(new KeyboardEventArgs { Key = "Escape" });
         t.FindAll("#dia-calendario").Should().BeEmpty();
     }
+
+    [Fact]
+    public void Antes_do_minimo_o_dia_so_fica_desligado_sem_risco_nem_legenda()
+    {
+        IRenderedComponent<CampoData>? c = null;
+        c = RenderComponent<CampoData>(p => p.Add(x => x.Rotulo, "Dia").Add(x => x.Id, "dia").Add(x => x.Valor, new DateOnly(2026, 12, 15))
+            .Add(x => x.Minimo, new DateOnly(2026, 12, 15)).Add(x => x.SituacaoDoDia, d => d < new DateOnly(2026, 12, 15) ? SituacaoDoDia.SemAtendimento : SituacaoDoDia.Livre));
+        c.Find("#dia").Click();
+        var passado = c.Find("[data-dia='2026-12-10']");
+        passado.HasAttribute("disabled").Should().BeTrue();
+        passado.ClassList.Should().NotContain("calendario__dia--riscado", "o passado não é \"sem atendimento\": só não se escolhe");
+        c.FindAll("[data-legenda-do-calendario]").Should().BeEmpty();
+    }
 }

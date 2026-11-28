@@ -16,7 +16,8 @@
         @for (var dia = 1; dia <= DateTime.DaysInMonth(_mes.Year, _mes.Month); dia++)
         {
             var data = new DateOnly(_mes.Year, _mes.Month, dia);
-            var s = Situacao(data);
+            // Fora de Minimo/Maximo (o passado no Agendar) o dia só fica desligado: a situação dele não interessa nem vai à legenda.
+            var s = Fora(data) ? null : Situacao(data);
             var fechado = Fora(data) || SituacoesDoDia.Fechado(s);
             var nome = Formato.DiaPorExtenso(data) + (s is { } sx && sx != global::CDML.Web.Design.SituacaoDoDia.Livre ? $", {SituacoesDoDia.Nome(sx)}" : null);
             <button type="button" class="@Classes(data, s, fechado)" disabled="@fechado" tabindex="@(data == _foco ? 0 : -1)" aria-label="@nome"
@@ -80,7 +81,7 @@
         var vistas = new HashSet<SituacaoDoDia>();
         for (var d = _mes; d.Month == _mes.Month; d = d.AddDays(1))
         {
-            if (Situacao(d) is { } s && s != global::CDML.Web.Design.SituacaoDoDia.Livre) vistas.Add(s);
+            if (!Fora(d) && Situacao(d) is { } s && s != global::CDML.Web.Design.SituacaoDoDia.Livre) vistas.Add(s);
         }
 
         return [.. vistas.Order()];
