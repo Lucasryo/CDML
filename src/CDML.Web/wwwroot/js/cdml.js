@@ -343,7 +343,19 @@
       ultimoFoco = document.activeElement;
       if (!caixa) return;
       var foco = caixa.querySelector('[data-foco]') || caixa.querySelector('input:not([type=hidden]), select, textarea') || caixa.querySelector('button');
+      // v89 (robô das mudanças): o [data-foco] pode estar num invólucro que não recebe foco (o grupo de um campo segmentado).
+      // Aí vai para o primeiro focável dentro dele (a opção escolhida, se houver); e se mesmo assim o foco não entrou na janela,
+      // fica na própria janela, para o Esc e o Tab seguirem nela.
       if (foco) foco.focus();
+      if (foco && document.activeElement !== foco && !foco.contains(document.activeElement)) {
+        var dentro = foco.querySelector('[aria-checked="true"], [aria-pressed="true"], [aria-selected="true"]')
+          || foco.querySelector('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+        if (dentro) dentro.focus();
+      }
+      if (!caixa.contains(document.activeElement)) {
+        if (!caixa.hasAttribute('tabindex')) caixa.setAttribute('tabindex', '-1');
+        caixa.focus({ preventScroll: true });
+      }
       // O Tab fica preso dentro da janela: do último volta ao primeiro, e o Shift+Tab do primeiro vai ao último.
       if (!caixa.dataset.focoPreso) {
         caixa.dataset.focoPreso = "1";
