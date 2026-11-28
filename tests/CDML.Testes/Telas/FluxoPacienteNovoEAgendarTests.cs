@@ -141,6 +141,32 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
     public void Quando_diz_hoje_amanha_ou_o_dia_da_semana(int dia, string esperado) =>
         RegrasDoFluxoDeAgendar.Quando(new DateOnly(2026, 11, dia), new TimeOnly(8, 20), new DateOnly(2026, 11, 12)).Should().Be(esperado);
 
+    /// <summary>
+    /// Rodada v91 (robôs no relógio, sexta 17h): "Marcar as próximas sessões" do pacote propõe a semana seguinte, mesmo horário. Com
+    /// esse horário ocupado, o guia abria sem horário e sem o "Repetir", como um Agendar comum. A série continua: a hora fica, o aviso
+    /// diz que a data ocupada sai da série (a prévia da série, que mostra a data de fora, é do robô PacotesDeSessoes).
+    /// </summary>
+    [Fact]
+    public async Task Proximas_sessoes_do_pacote_com_a_primeira_data_ocupada_mantem_a_serie_e_avisa()
+    {
+        var hoje = new RelogioParado().Hoje;
+        var grade = await Services.GetRequiredService<IMarcacaoNaTela>().GradeDoDiaAsync(hoje);
+        var (coluna, bloco) = grade.Colunas.Where(c => c.TemGrade && c.Livres.Count > 0)
+            .SelectMany(c => c.Blocos.Where(b => b.Raias == 1).Select(b => (c, b))).First();
+        var t = RenderComponent<FluxoPacienteNovoEAgendar>(p => p
+            .Add(x => x.Aberto, true)
+            .Add(x => x.PacienteId, bloco.Agendamento.PacienteId)
+            .Add(x => x.ProfissionalId, coluna.ProfissionalId)
+            .Add(x => x.Dia, hoje)
+            .Add(x => x.Hora, bloco.Agendamento.Inicio)
+            .Add(x => x.SessoesDoPacote, 3));
+
+        Esperar(t, () => t.FindAll($"{Fluxo} [data-campos-da-serie]").Count == 1);
+        t.Find($"{Fluxo} [data-aviso-do-dia]").TextContent.Should().Contain("fica de fora da série");
+        t.Find($"{Fluxo} [data-repetir]").HasAttribute("checked").Should().BeTrue("as próximas sessões do pacote são uma série");
+        t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Should().Contain(RotulosDaRecepcao.Hora(bloco.Agendamento.Inicio), "a hora da série fica escolhida");
+    }
+
     [Fact]
     public void A_mensagem_de_confirmacao_usa_o_modelo_aprovado_com_o_primeiro_nome()
     {
