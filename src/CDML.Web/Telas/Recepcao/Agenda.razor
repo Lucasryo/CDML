@@ -328,7 +328,7 @@
 @if (Usuario.Pode(P.Agendar))
 {
     <FluxoPacienteNovoEAgendar Aberto="_fluxoAgendar" OnFechar="() => { _fluxoAgendar = false; _guia = null; }" OnAgendado="RecarregarAsync"
-                               PacienteId="_guia?.PacienteId" ProfissionalId="_guia?.ProfissionalId" Dia="_guia?.Dia" Hora="_guia?.Hora" TipoId="_guia?.TipoId" Encaixe="@(_guia?.Encaixe ?? false)" />
+                               PacienteId="_guia?.PacienteId" ProfissionalId="_guia?.ProfissionalId" Dia="_guia?.Dia" Hora="_guia?.Hora" TipoId="_guia?.TipoId" Encaixe="@(_guia?.Encaixe ?? false)" SessoesDoPacote="_guia?.SessoesDoPacote" />
 }
 
 @* ───────────── Remarcar (guia, v88) ───────────── *@
@@ -659,12 +659,10 @@
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == idp) is { } bp
                     && await CobrancaAoMarcarAsync(idp) is { SessoesSemHorario: { } saldo } && saldo >= 1)
                 {
+                    // v89: a série das próximas sessões abre no guia, com o "Repetir" ligado e a quantidade do saldo (a semana seguinte, mesmo horário).
                     var ap = bp.Agendamento;
-                    await MarcarProximasSessoesAsync(new FormularioDoAgendamento
-                    {
-                        PacienteId = ap.PacienteId, Paciente = ap.Paciente, ProfissionalId = ap.ProfissionalId, Data = ap.Data, Natureza = ap.Tipo,
-                        TipoId = bp.TipoDeAtendimentoId, Hora = RotulosDaRecepcao.Hora(ap.Inicio), Observacao = ap.Observacao,
-                    }, saldo);
+                    _guia = new PreenchimentoDoGuia(ap.PacienteId, ap.ProfissionalId, ap.Data.AddDays(7), ap.Inicio, bp.TipoDeAtendimentoId, false, saldo);
+                    _fluxoAgendar = true;
                 }
                 else
                 {
@@ -1551,7 +1549,7 @@
     }
 
     /// <summary>O que a origem do agendar já sabe, para o guia vir preenchido.</summary>
-    private sealed record PreenchimentoDoGuia(Guid? PacienteId, Guid? ProfissionalId, DateOnly? Dia, TimeOnly? Hora, Guid? TipoId, bool Encaixe);
+    private sealed record PreenchimentoDoGuia(Guid? PacienteId, Guid? ProfissionalId, DateOnly? Dia, TimeOnly? Hora, Guid? TipoId, bool Encaixe, int? SessoesDoPacote = null);
 
     private PreenchimentoDoGuia? _guia;
 
