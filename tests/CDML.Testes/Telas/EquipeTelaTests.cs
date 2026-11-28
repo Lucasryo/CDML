@@ -252,7 +252,8 @@ public class EquipeTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-escolha-popout=pr-especialidade] [role=option]").Count > 1);
         var opcoes = t.FindAll("[data-escolha-popout=pr-especialidade] [role=option]").Select(o => o.TextContent).ToList();
         opcoes[0].Should().Contain("Nenhuma", "dá para tirar a especialidade");
-        opcoes.Should().Contain(o => o.Contains("Pediatria", StringComparison.Ordinal) && o.Contains("Pediatra", StringComparison.Ordinal))
+        opcoes.Should().Contain(o => o.Contains("Pediatria", StringComparison.Ordinal))
+            .And.NotContain(o => o.Contains("Pediatra", StringComparison.Ordinal), "v90: o título livre da especialidade saiu (fica no banco, sem uso)")
             .And.NotContain(o => o.Contains("Cardiologia", StringComparison.Ordinal));
         NaFila(t, () => t.Find("#pr-especialidade").Click());
         Esperar(t, () => t.FindAll("[data-escolha-popout=pr-especialidade]").Count == 0);
