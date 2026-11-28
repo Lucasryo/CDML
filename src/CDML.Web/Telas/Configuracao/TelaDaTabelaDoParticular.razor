@@ -90,7 +90,7 @@
             break;
         }
         <TabelaExtrato TItem="PrecoNaTabela" Itens="DaAba(t)" Chave="p => p.PrecoId" Legenda="@(DoConvenio ? "Preços do convênio" : "Preços do particular")" AtributosDaLinha="AtributosDa">
-            <Cabecalho><th scope="col" class="col-folga">Atendimento</th><th scope="col">Profissional</th><th scope="col">Especialidade ou exame</th><th scope="col">Vigência</th><th scope="col" class="num">Preço</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
+            <Cabecalho><th scope="col" class="col-folga">Atendimento</th><th scope="col">Profissional</th><th scope="col">Especialidade, exame ou sessão</th><th scope="col">Vigência</th><th scope="col" class="num">Preço</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
             <Linha Context="p">
                 <td class="col-folga"><Celula Sub="@SubDo(p)">@p.Descricao</Celula></td>
                 <td>@(p.Profissional ?? "Todos")</td>
@@ -151,7 +151,7 @@
                           Erro="@_r?.Erro("Profissional")" Escolha="Todos" Opcional="true" />
             <CampoTexto Rotulo="Descrição no recibo" Id="np-descricao" Valor="@_descricao" ValorChanged="v => _descricao = v" Maximo="150" Erro="@_r?.Erro("Descricao")" Exemplo="@(EhExame ? "Ultrassonografia" : EhSessao ? "Infiltração" : "Consulta em consultório")" />
             <div class="grade grade--3">
-                <CampoTexto Rotulo="Código do procedimento" Id="np-codigo" Valor="@_codigo" ValorChanged="v => _codigo = v" Numerico="true" Maximo="10" Opcional="true" Erro="@_r?.Erro("Codigo")" Dica="Vazio: vale para todo o tipo." />
+                <CampoTexto Rotulo="Código do procedimento" Id="np-codigo" Valor="@_codigo" ValorChanged="v => _codigo = v" Numerico="true" Maximo="10" Opcional="true" Erro="@_r?.Erro("Codigo")" Dica="Preenchido: vale só para o atendimento com este código." />
                 <CampoDinheiro Rotulo="Preço" Id="np-valor" Valor="_valor" ValorChanged="v => _valor = v" Erro="@_r?.Erro("Valor")" />
                 <CampoData Rotulo="Vale a partir de" Id="np-de" Valor="_de" ValorChanged="v => _de = v" Erro="@_r?.Erro("VigenteDe")" />
             </div>

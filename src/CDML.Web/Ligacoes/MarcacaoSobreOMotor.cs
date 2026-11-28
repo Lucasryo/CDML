@@ -60,7 +60,7 @@ public sealed class MarcacaoSobreOMotor(IServicoDaMarcacao servico, IConsultasDa
     public async Task<ResultadoDaAcao> SalvarTipoAsync(Guid? tipoId, DadosDoTipoDeAtendimento dados, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(dados);
-        if (Traducao.Faltando((string.IsNullOrWhiteSpace(dados.Nome), "Nome", "Dê um nome ao tipo (por exemplo: Consulta, Retorno, Sessão de psicologia)."),
+        if (Traducao.Faltando((string.IsNullOrWhiteSpace(dados.Nome), "Nome", TipoDeAtendimentoDaAgenda.FraseDoNomeVazio(dados.Natureza)),
                 (dados.DuracaoEmMinutos is null, "Duracao", "Informe a duração em minutos (por exemplo, 30).")) is { } falta) return falta;
         if (tipoId is { } id)
         {

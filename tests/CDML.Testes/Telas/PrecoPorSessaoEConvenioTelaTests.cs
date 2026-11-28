@@ -32,7 +32,7 @@ public class PrecoPorSessaoEConvenioTelaTests : ContextoDasTelas
     {
         var dados = await Services.GetRequiredService<ITabelaDoParticularNaTela>().LerAsync();
         var sessoes = dados.Sessoes.Select(s => s.Rotulo).ToList();
-        sessoes.Should().Contain(["Infiltração (fictícia)", "Peeling químico (fictício)"]);
+        sessoes.Should().Contain(["Infiltração", "Peeling químico"]);
 
         var t = Tabela();
         NaFila(t, () => t.Find("[data-acao=novo-preco]").Click());
@@ -48,14 +48,14 @@ public class PrecoPorSessaoEConvenioTelaTests : ContextoDasTelas
         t.FindAll("[data-foco]").Should().ContainSingle().Which.Id.Should().Be("np-sessao");
 
         // A linha do preço de sessão da prévia mostra o procedimento.
-        t.Find("tr[data-preco='Infiltração (fictícia)'] [data-sessao]").TextContent.Trim().Should().Be("Infiltração (fictícia)");
+        t.Find("tr[data-preco='Infiltração'] [data-sessao]").TextContent.Trim().Should().Be("Infiltração");
     }
 
     [Fact]
     public async Task O_preco_de_sessao_fica_ligado_ao_procedimento()
     {
         var tabela = Services.GetRequiredService<ITabelaDoParticularNaTela>();
-        var peeling = (await tabela.LerAsync()).Sessoes.Single(s => s.Rotulo == "Peeling químico (fictício)");
+        var peeling = (await tabela.LerAsync()).Sessoes.Single(s => s.Rotulo == "Peeling químico");
         var t = Tabela();
         NaFila(t, () => t.Find("[data-acao=novo-preco]").Click());
         Esperar(t, () => t.FindAll("#np-especialidade").Count == 1);
@@ -82,7 +82,7 @@ public class PrecoPorSessaoEConvenioTelaTests : ContextoDasTelas
         var t = Tabela();
         t.Find("h1").TextContent.Should().Contain($"Preços do convênio {convenio.Rotulo}");
         t.FindAll("[data-preco]").Select(l => l.GetAttribute("data-preco")).Should().Contain(["Consulta (convênio)", "Infiltração (convênio)"])
-            .And.NotContain(["Consulta em consultório", "Infiltração (fictícia)"], "o preço do particular fica na tabela do particular");
+            .And.NotContain(["Consulta em consultório", "Infiltração"], "o preço do particular fica na tabela do particular");
         t.Markup.Should().NotContain("Contas do balcão");
         t.FindAll("#tp-tabela-de").Should().ContainSingle("dá para trocar de tabela ali mesmo");
     }
@@ -92,12 +92,26 @@ public class PrecoPorSessaoEConvenioTelaTests : ContextoDasTelas
     {
         var t = RenderComponent<ProcedimentosESessoes>();
         Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-procedimento]").Count > 0);
-        t.FindAll("[data-procedimento]").Select(c => c.GetAttribute("data-procedimento")).Should().BeEquivalentTo(["Infiltração (fictícia)", "Peeling químico (fictício)"]);
+        t.FindAll("[data-procedimento]").Select(c => c.GetAttribute("data-procedimento")).Should().BeEquivalentTo(["Infiltração", "Peeling químico"]);
         t.Markup.Should().NotContain("Ultrassonografia", "exame fica em Especialidades e exames");
 
         NaFila(t, () => t.Find("[data-acao=novo-procedimento]").Click());
         Esperar(t, () => t.FindAll("#ps-nome").Count == 1);
         t.FindAll("#ps-especialidade").Should().ContainSingle();
         t.Find("#ps-duracao").GetAttribute("value").Should().Be("30");
+    }
+
+    [Fact]
+    public void Procedimento_sem_nome_diz_procedimento_e_nao_tipo()
+    {
+        // QA de design v91: no cadastro "Procedimentos e sessões", o erro do nome vazio fala de procedimento ou sessão.
+        var t = RenderComponent<ProcedimentosESessoes>();
+        Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-acao=novo-procedimento]").Count > 0);
+        NaFila(t, () => t.Find("[data-acao=novo-procedimento]").Click());
+        Esperar(t, () => t.FindAll("#ps-nome").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=salvar-procedimento]").Click());
+        Esperar(t, () => t.Markup.Contains("Dê um nome", StringComparison.Ordinal));
+        t.Markup.Should().Contain("Dê um nome ao procedimento ou sessão (por exemplo: Infiltração).").And.NotContain("Dê um nome ao tipo");
+        CDML.Dominio.Recepcao.TipoDeAtendimentoDaAgenda.FraseDoNomeVazio(TipoDeAgendamento.Consulta).Should().StartWith("Dê um nome ao tipo");
     }
 }

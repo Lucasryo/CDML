@@ -18,7 +18,7 @@ public class TabelaDoParticularSemModalidadeTests : ContextoDasTelas
     {
         var t = RenderComponent<TelaDaTabelaDoParticular>();
         Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-acao=novo-preco]").Count > 0);
-        t.FindAll("thead th").Select(th => th.TextContent.Trim()).Should().Contain("Especialidade ou exame").And.NotContain("Modalidade");
+        t.FindAll("thead th").Select(th => th.TextContent.Trim()).Should().Contain("Especialidade, exame ou sessão").And.NotContain("Modalidade");
         NaFila(t, () => t.Find("[data-acao=novo-preco]").Click());
         Esperar(t, () => t.FindAll("#np-especialidade").Count == 1);
         t.FindAll("#np-tipo-atendimento").Should().BeEmpty();
