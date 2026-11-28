@@ -502,3 +502,15 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   [data-recursos] .tabela-caixa .tabela tr > td:nth-child(3) { order: 1; }
   [data-recursos] .tabela-caixa .tabela tr > td:nth-child(4) { order: 2; }
 }
+
+/* Lição 27 (v89): o toque de 48 do celular vale também no tablet e em toda tela de toque (o robô da Qualidade mede em 768).
+   Só as medidas do alvo; o arranjo de cada tela continua abaixo de 768. */
+@media (pointer: coarse), (max-width: 1023px) {
+  :is(.tabela-caixa, .ficha-corpo, .flutua__corpo, .cartao, .detalhe__corpo) .tabela :is(td.col-acao, td.acao-na-linha, td.col-acoes) :is(.botao, a, button) { min-height: var(--controle-48); }
+  .pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar) { min-height: var(--controle-48); }
+  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)) > .pe-mais__botao { min-height: var(--controle-48); }
+  .barra-filtros__linha > .filtros-celular__botao { min-height: var(--controle-48); }
+  .comando__fechar { min-height: var(--controle-48); }
+  .comando__item { min-height: var(--controle-48); }
+  .marca { min-height: var(--controle-48); }
+}

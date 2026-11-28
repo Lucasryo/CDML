@@ -607,3 +607,29 @@
     cancelar: function (inputId) { var x = envios[inputId]; if (x) x.abort(); }
   };
 })();
+
+/* CampoData com calendário (v89): no celular (abaixo de 768) o calendário é uma folha que sobe de baixo; tocar no campo tira o
+   teclado (a folha já é o jeito de escolher; quem quer digitar fecha a folha e toca de novo, com o teclado). Alt+↓ põe o foco no
+   dia do calendário (o escolhido ou o de hoje). */
+(function () {
+  'use strict';
+  window.cdml = window.cdml || {};
+  window.cdml.calendarioNoCelular = function (entrada) {
+    if (entrada && window.matchMedia('(max-width: 767px)').matches) entrada.blur();
+  };
+  /* Aberto perto do pé de um pop-out que rola, o calendário entra inteiro na vista (sem rolar a página por trás). */
+  window.cdml.mostrarCalendario = function (id) {
+    requestAnimationFrame(function () {
+      var cal = document.getElementById(id);
+      var painel = cal && cal.closest('.campo-data__painel');
+      if (painel && !window.matchMedia('(max-width: 767px)').matches) painel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  };
+  window.cdml.focarDiaDoCalendario = function (id) {
+    requestAnimationFrame(function () {
+      var cal = document.getElementById(id);
+      var dia = cal && cal.querySelector('.calendario__dia[tabindex="0"]');
+      if (dia) dia.focus();
+    });
+  };
+})();

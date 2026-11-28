@@ -682,10 +682,13 @@ button.fluxo__etapa-ir:hover { background: var(--cor-hover); }
   .fluxo__trilha { flex-direction: row; gap: var(--esp-8); overflow-x: auto; }
   .fluxo__etapa { flex: none; }
   .fluxo__etapa:not(.fluxo__etapa--agora) .fluxo__nome { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .fluxo-pilula, .fluxo-pilulas--pequenas .fluxo-pilula { min-height: var(--controle-48); }
   .fluxo__quem { flex: 1 1 100%; }
   .fluxo__acao { flex: 1 1 0; align-items: stretch; }
   .fluxo__acao .botao { justify-content: center; }
+}
+/* Lição 27 (Qualidade, v89): toque de 48 nas pílulas do fluxo também no tablet, não só abaixo de 768. */
+@media (pointer: coarse), (max-width: 1023px) {
+  .fluxo-pilula, .fluxo-pilulas--pequenas .fluxo-pilula, .fluxo__etapa-ir { min-height: var(--controle-48); }
 }
 @media (prefers-reduced-motion: reduce) { .fluxo-pilula, button.fluxo__etapa-ir { transition: none; } }
 /* Anel de progresso (AnelDeProgresso): o traço lagoa sobre o fio, na proporção do que está feito; 48 no cartão, 32 no trilho. */
@@ -970,6 +973,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .popout--cima { bottom: calc(100% + var(--esp-8)); left: 0; }
 .popout__fechar { border: 0; background: none; position: absolute; top: var(--esp-8); right: var(--esp-8); width: var(--controle-32); height: var(--controle-32); border-radius: var(--raio-pilula); display: grid; place-items: center; color: var(--cor-texto-suave); }
 .popout__fechar:hover { background: var(--cor-hover); }
+@media (pointer: coarse), (max-width: 1023px) { .popout__fechar { width: var(--controle-48); height: var(--controle-48); top: 0; right: 0; } }
 .popout__titulo { display: flex; align-items: center; gap: var(--esp-8); font: var(--tipo-nome); padding-right: var(--esp-32); }
 .popout__total { margin-left: auto; }
 .popout__dados { display: grid; grid-template-columns: auto auto; gap: var(--esp-4) var(--esp-24); font: var(--tipo-corpo); }
@@ -1026,6 +1030,59 @@ h1[tabindex="-1"]:focus { outline: none; }
 .calendario__dia:disabled { color: var(--cor-fio-forte); cursor: default; }
 .calendario__dia--escolhido { background: var(--cor-acao); color: var(--cor-sobre-acao); }
 .calendario__dia--foco { outline: var(--traco-2) solid var(--cor-foco); }
+/* v89: as situações do dia na agenda de um profissional (CampoData com SituacaoDoDia). Estado nunca só por cor: o riscado tem o
+   traço no número, o cheio tem o ponto embaixo, e os dois estão na legenda e no nome lido pelo leitor de tela. */
+.calendario__dia { position: relative; }
+.calendario__dia--riscado { text-decoration: line-through; text-decoration-thickness: var(--traco-1); color: var(--cor-texto-suave); background: var(--cor-hover); }
+.calendario__dia--riscado:disabled { color: var(--cor-texto-suave); }
+.calendario__dia--cheio::after { content: ""; position: absolute; left: 50%; bottom: var(--esp-4); width: var(--esp-4); height: var(--esp-4);
+  margin-left: calc(var(--esp-4) / -2); border-radius: var(--raio-pilula); background: var(--cor-atencao); }
+.calendario__dia--escolhido.calendario__dia--cheio::after { background: var(--cor-sobre-acao); }
+.calendario__legenda { display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); margin: 0; padding: var(--esp-8) 0 0; list-style: none;
+  border-top: var(--traco-1) solid var(--cor-fio); font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.calendario__chave { display: inline-flex; align-items: center; gap: var(--esp-8); }
+.calendario__amostra { position: relative; display: inline-grid; place-items: center; width: var(--controle-24); height: var(--controle-24);
+  border-radius: var(--raio-pilula); font-size: var(--texto-12); color: var(--cor-texto); }
+.calendario__chave--sem-atendimento .calendario__amostra, .calendario__chave--feriado .calendario__amostra, .calendario__chave--bloqueado .calendario__amostra {
+  text-decoration: line-through; background: var(--cor-hover); color: var(--cor-texto-suave); }
+.calendario__chave--cheio .calendario__amostra::after { content: ""; position: absolute; left: 50%; bottom: 0; width: var(--esp-4); height: var(--esp-4);
+  margin-left: calc(var(--esp-4) / -2); border-radius: var(--raio-pilula); background: var(--cor-atencao); }
+
+/* CampoData (v89): o campo com o ícone do calendário à direita; o calendário abre logo abaixo (no fluxo, para o pop-out que rola
+   não cortar), e no celular vira folha que sobe de baixo, com véu e o pé preso. */
+.campo-data { position: relative; display: flex; align-items: center; }
+.campo-data > .entrada { flex: 1; padding-right: var(--controle-40); }
+.campo-data__abrir { position: absolute; right: var(--esp-4); top: 50%; transform: translateY(-50%); width: var(--controle-32); height: var(--controle-32);
+  display: grid; place-items: center; border: 0; background: none; color: var(--cor-texto-suave); border-radius: var(--raio-pilula); cursor: pointer; }
+.campo-data__abrir:hover:not(:disabled) { background: var(--cor-hover); color: var(--cor-texto); }
+.campo-data__veu { position: fixed; inset: 0; z-index: var(--z-popout); background: transparent; }
+.campo-data__painel { position: absolute; top: calc(100% + var(--esp-4)); left: 0; z-index: calc(var(--z-popout) + 1); width: max-content; padding: var(--esp-16);
+  background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-fio); border-radius: var(--raio-16); box-shadow: var(--sombra-popout); }
+.campo-data__painel .calendario { border-top: 0; padding-top: 0; }
+.campo-data__cab-folha { display: none; }
+/* Na 2ª coluna de uma grade, o calendário se alinha pela direita (não sai do pop-out). O mês não quebra. */
+.grade > .campo--data:nth-child(even) .campo-data__painel { left: auto; right: 0; }
+.campo-data__painel .calendario__mes { white-space: nowrap; }
+@media (max-width: 767px) {
+  .campo-data__veu { background: var(--cor-veu); }
+  .campo-data__painel, .grade > .campo--data:nth-child(even) .campo-data__painel { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: var(--alt-tela-dinamica); overflow-y: auto;
+    border-radius: var(--raio-24) var(--raio-24) 0 0; padding: var(--esp-16) var(--esp-16) var(--esp-24); }
+  .campo-data__cab-folha { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--esp-8); }
+  .campo-data__painel .calendario__grade { grid-template-columns: repeat(7, minmax(var(--controle-40), 1fr)); }
+  .campo-data__painel .calendario__dia { height: var(--controle-48); }
+  .campo-data__painel .calendario__seta { width: var(--controle-48); height: var(--controle-48); }
+}
+@media (pointer: coarse), (max-width: 1023px) {
+  /* Lição 27: toque de 48 também no tablet (o dia, as setas e o ícone). */
+  .campo-data__painel .calendario__grade { grid-template-columns: repeat(7, var(--controle-48)); }
+  .campo-data__painel .calendario__dia, .campo-data__painel .calendario__seta { height: var(--controle-48); }
+  .campo-data__painel .calendario__seta { width: var(--controle-48); }
+  .campo-data__abrir { width: var(--controle-48); height: var(--controle-48); right: 0; }
+  .campo-data > .entrada { padding-right: var(--controle-48); }
+}
+@media (max-width: 767px) {
+  .campo-data__painel .calendario__grade { grid-template-columns: repeat(7, minmax(var(--controle-40), 1fr)); }
+}
 
 .popout.popout--cima-auto { top: auto; bottom: calc(100% + var(--esp-8)); }
 
@@ -1500,6 +1557,12 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 .campo-escolha__texto { display: flex; flex-direction: column; gap: var(--esp-4); flex: 1; min-width: 0; }
 .campo-escolha__rotulo { font: var(--tipo-corpo); }
 .campo-escolha__apoio { font: var(--tipo-meta); color: var(--cor-texto-suave); }
+/* v89 (dono: no Agendar, o nome que quebrava em 2 linhas cobria a linha de apoio): a lista é uma coluna com altura máxima e rolagem,
+   e o item encolhia até a altura mínima (flex-shrink), com o texto vazando por cima do vizinho. O item não encolhe: a altura é a do
+   conteúdo; o nome quebra em até 2 linhas (e corta com reticências) e o apoio vem embaixo, inteiro. */
+.campo-escolha__lista > .campo-escolha__opcao, .campo-escolha__lista > .campo-escolha__grupo { flex-shrink: 0; }
+.campo-escolha__rotulo { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.campo-escolha__lista--grade .campo-escolha__rotulo { display: inline; }
 .campo-escolha__opcao--ativa { background: var(--cor-hover); }
 .campo-escolha__lista:focus-visible .campo-escolha__opcao--ativa,
 .campo-escolha__busca:focus-within ~ .campo-escolha__lista .campo-escolha__opcao--ativa { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(-1 * var(--traco-2)); }

@@ -119,9 +119,9 @@
   .grade-semanal__dia { grid-template-columns: var(--larg-96) repeat(4, minmax(0, 1fr)); }
 }
 
-/* QA de Design v88 (390): quatro horas numa linha não cabiam (só o relógio aparecia). No celular, cada dia vira um bloco: o dia
+/* QA de Design v88 (390) e v89 (768): quatro horas numa linha não cabiam. No celular e no tablet, cada dia vira um bloco: o dia
    em cima e as horas em 2 × 2, cada uma com o nome curto; o dia que não atende esconde as horas. */
-@media (max-width: 599px) {
+@media (max-width: 1023px) {
   .grade-semanal__cab { display: none; }
   .grade-semanal { gap: var(--esp-16); }
   .grade-semanal__dia { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--esp-8); }

@@ -52,7 +52,8 @@ public static class MenuDoSistema
             new("recepcao/caixa", "Entradas e saídas", "dinheiro", Atalho: 'B'),
             Porta(PortasDaClinica.ContatoComPacientes, "chat"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
-            Porta(PortasDoFinanceiro.Vendas, "lote"),
+            // v89 (dono, 28/11/2026): "Vendas" vira "Pacotes"; Orçamentos sai do menu (a rota segue abrindo para link antigo).
+            new("pacotes", "Pacotes", "lote"),
         ]),
         // O consultório: o Meu dia (a fila de hoje, chamar e atender, e a semana). O atendimento abre do Meu dia.
         new("Consultório", "estetoscopio", "Atendimento clínico",
@@ -133,7 +134,7 @@ public static class MenuDoSistema
         ["recepcao"] = ["chegada", "check-in", "fila", "espera", "receber", "faltou", "mesa do dia", "profissionais do dia", "linha do tempo", "retornos",
             "imprevisto", "atraso do médico", "salas", "painel de chamada", "chegou sem horário"],
         ["recepcao/rodada"] = ["rodada do dia", "confirmar", "whatsapp", "conversas", "pacientes para voltar", "retenção", "crm"],
-        ["vendas"] = ["orçamento", "pacotes", "pacote", "vender pacote"],
+        ["pacotes"] = ["pacote", "vender pacote", "sessões", "vendas"],
         ["configuracao/equipe"] = ["profissionais", "médico", "usuários", "acessos", "convidar", "senha"],
         ["configuracao/servicos-e-precos"] = ["tabela do particular", "preço", "especialidades", "exames", "convênios e preços", "tuss"],
         ["configuracao/importar"] = ["importar", "planilha", "exportar", "integrações", "pix", "e-mail"],
