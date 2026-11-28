@@ -39,44 +39,19 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
 
         await s.IrParaAsync("/recepcao/agenda");
         await Ajuda.SairDoFeriadoNaAgendaAsync(p);   // hoje feriado: o Agendar do topo fica desligado (dossiê 7)
-        s.Passo("Agendar");
-        await p.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
-        var agendar = Ajuda.Janela(p, "Agendar");
-        s.Passo("escolher o paciente pela busca");
-        await agendar.Locator("#ep-busca").FillAsync(nome);
-        await agendar.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).Filter(new() { HasText = nome }).ClickAsync();
-        s.Passo("primeiro profissional, tipo Consulta, particular");
-        await Ajuda.EscolherAsync(agendar, "ag-profissional");
-        await Ajuda.EscolherAsync(agendar, "ag-tipo", "Consulta");
-        await Ajuda.EscolherAsync(agendar, "ag-convenio", "Particular");
-
-        // O primeiro dia, a partir de amanhã, com horário livre na grade (fim de semana e feriado não têm).
-        var dia = DateOnly.FromDateTime(Ajuda.Hoje);
-        var hora = agendar.Locator("#ag-hora");
-        for (var tentativa = 0; tentativa < 14; tentativa++)
-        {
-            dia = dia.AddDays(1);
-            await agendar.Locator("#ag-data").FillAsync(dia.ToString("dd/MM/yyyy", Ajuda.PtBr));
-            await agendar.Locator("#ag-data").PressAsync("Tab");
-            await s.EsperarAsync();
-            if (!(await hora.InnerTextAsync()).Contains("Sem horário livre", StringComparison.Ordinal))
-            {
-                break;
-            }
-        }
-
-        // O horário abre num pop-out de pílulas; o primeiro livre é a primeira.
-        var horario = await Ajuda.EscolherAsync(agendar, "ag-hora");
-        s.Passo($"dia {dia:dd/MM/yyyy}, primeiro horário livre ({horario})");
-        s.Passo("Agendar (confirmar)");
-        await agendar.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
-        await Expect(agendar).ToBeHiddenAsync();
+        s.Passo("Agendar (v89: abre o guia Paciente novo + agendar)");
+        await p.Locator("[data-acoes-da-pagina] [data-acao=agendar]").ClickAsync();
+        s.Passo("paciente pela busca, Dra. Lívia Moraes, o próximo horário livre, tipo Consulta, particular, a receber no dia");
+        var (quando, com) = await Ajuda.AgendarPeloGuiaAsync(p, nome, "Dra. Lívia Moraes", "Consulta", "Particular");
+        s.Passo($"agendado: {quando} com {com}");
+        var diaEMes = System.Text.RegularExpressions.Regex.Match(quando, "[0-9]{2}/[0-9]{2}").Value;
+        await Ajuda.FecharOGuiaAsync(p);
         await s.ConferirAsync("depois de agendar");
 
         await s.IrParaAsync("/recepcao/pacientes");
         s.Passo("a ficha mostra o próximo horário");
         await p.Locator("#pa-busca").FillAsync(nome);
-        await Expect(p.GetByRole(AriaRole.Row).Filter(new() { HasText = nome })).ToContainTextAsync(dia.ToString("dd/MM/yyyy", Ajuda.PtBr));
+        await Expect(p.GetByRole(AriaRole.Row).Filter(new() { HasText = nome })).ToContainTextAsync(diaEMes);
     });
 
     [FatoDoRoteiro]

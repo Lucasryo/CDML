@@ -60,17 +60,25 @@ public sealed class GradeSemGradeTests(AmbienteDosRobos ambiente) : RoboBase(amb
             var alvo = livres.Nth(Math.Min(3, await livres.CountAsync() - 1));
             var hora = (await alvo.GetAttributeAsync("data-livre"))!;
             await alvo.ClickAsync();
-            var agendar = Ajuda.Janela(p, "Agendar");
-            await Expect(agendar.Locator("#ag-hora")).ToHaveValueAsync(hora);
-            await Expect(agendar.Locator("[data-encaixe]")).ToBeCheckedAsync();
-            await Expect(agendar.Locator("#ag-profissional")).ToContainTextAsync("Rafael Queiroz");
+            // v89: o livre abre o guia "Paciente novo + agendar" com a profissional, o dia e a hora, como encaixe (sem grade).
+            var guia = Ajuda.GuiaDeAgendar(p);
+            await Expect(guia.Locator("[data-resumo-do-fluxo]")).ToContainTextAsync(hora, new() { Timeout = 15_000 });
+            await Expect(guia.Locator("[data-resumo-do-fluxo]")).ToContainTextAsync("Rafael Queiroz");
 
-            s.Passo("paciente e salvar");
-            await agendar.Locator("#ep-busca").FillAsync("Ana");
-            await agendar.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).First.ClickAsync();
-            await Ajuda.EscolherAsync(agendar, "ag-convenio", "Particular");
-            await agendar.Locator("[data-acao=salvar-agendamento]").ClickAsync();
-            await s.EsperarAsync();
+            s.Passo("paciente, particular, a receber no dia e agendar");
+            await guia.Locator("#ep-busca").FillAsync("Ana");
+            await guia.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).First.ClickAsync();
+            await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            await Expect(guia).ToHaveAttributeAsync("data-passo", "2");
+            await Expect(guia.Locator("[data-encaixe]")).ToBeCheckedAsync();
+            await Ajuda.EscolherAsync(guia, "fa-convenio", "Particular");
+            await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            await Expect(guia).ToHaveAttributeAsync("data-passo", "3");
+            var aReceber = guia.Locator("#fa-pagamento [data-valor=areceber]");
+            if (await aReceber.CountAsync() > 0) await aReceber.ClickAsync();
+            await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            await Expect(guia).ToHaveAttributeAsync("data-concluido", "true", new() { Timeout = 15_000 });
+            await Ajuda.FecharOGuiaAsync(p);
             await Expect(p.Locator($".grade-agenda[data-grade=semana] .grade-agenda__bloco[data-encaixe]").Filter(new() { HasText = hora }).First)
                 .ToBeVisibleAsync(new() { Timeout = 15_000 });
         }, largura, altura);

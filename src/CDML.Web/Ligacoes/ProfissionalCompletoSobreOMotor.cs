@@ -23,6 +23,12 @@ public sealed class ProfissionalCompletoSobreOMotor(IServicoDoProfissionalComple
         return Recusa(r.Mensagem, r.Campo, r.Erros.Select(e => (e.Campo, e.Frase)).ToList());
     }
 
+    public async Task<(ResultadoDaAcao Acao, AcessoCriado? Criado)> CriarAcessoAsync(string nome, string? email, Guid? perfilId, CancellationToken ct = default)
+    {
+        var r = await servico.CriarAcessoAsync(nome, email, perfilId, ct);
+        return r.Sucesso && r.Valor is { } c ? (ResultadoDaAcao.Feito($"Acesso criado para {c.Nome}."), c) : (Traducao.Acao(r, string.Empty), null);
+    }
+
     /// <summary>"agenda/turnos" vira o passo Agenda e o campo "Turnos"; sem campo, a frase fica no topo do passo.</summary>
     public static CadastroDoProfissionalGravado Recusa(string? mensagem, string? campo, IReadOnlyList<(string Campo, string Frase)> erros)
     {

@@ -32,7 +32,7 @@ public sealed class FluxoPacienteNovoEAgendarTests(AmbienteDosRobos ambiente) : 
         await Ajuda.SairDoFeriadoNaAgendaAsync(p);
 
         s.Passo("abrir o fluxo");
-        await p.Locator("[data-acao=fluxo-paciente-agendar]").First.ClickAsync();
+        await p.Locator("[data-acoes-da-pagina] [data-acao=agendar]").ClickAsync();   // v89: o Agendar abre o guia
         var fluxo = p.Locator("[data-fluxo=paciente-agendar]");
         await Expect(fluxo).ToHaveAttributeAsync("data-passo", "1", new() { Timeout = 10_000 });
 

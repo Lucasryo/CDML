@@ -20,8 +20,8 @@
 <PageTitle>Equipe · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Equipe" Serve="Quem atende e quem entra no sistema, uma pessoa por linha. O selo diz o que falta para o profissional atender de ponta a ponta.">
     <Acoes>
-        @if (Master) {<Botao Icone="pessoa" Href="acessos?acao=convidar" data-acao="convidar-pessoa">Convidar pessoa</Botao>}
-        @if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="novo-profissional">Novo profissional</Botao>}
+        @* v89 (dono, 28/11/2026): UM botão. "Nova pessoa" abre um guia só: quem é → o que faz → (profissional) → resumo. *@
+        @if (PodeConfigurar || Master) {<Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="nova-pessoa">Nova pessoa</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
 <PortaComVisoes Grupo="PortasDaClinica.Equipe" Ativa="pessoas" />
@@ -40,7 +40,7 @@
         if (itens.Count == 0 && !_inativos)
         {
             <EstadoVazio Titulo="Ninguém na equipe ainda" Texto="Cadastre quem atende pela clínica: o guia junta o cadastro, a agenda, o acesso e os valores.">
-                <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="Novo">Novo profissional</Botao>}</Acoes>
+                <Acoes>@if (PodeConfigurar || Master) {<Botao Tipo="principal" Icone="mais" OnClick="Novo">Nova pessoa</Botao>}</Acoes>
             </EstadoVazio>
             break;
         }
@@ -75,7 +75,7 @@
                             @* QA de design (v88): o primeiro que falta e "+N"; os outros no título e para o leitor de tela. O clique abre a aba que falta. *@
                             var primeiro = selos[0];
                             var resto = selos.Skip(1).Select(x => x.Rotulo).ToList();
-                            <span class="linha linha--quebra g-4" data-selos-faltam="@string.Join("|", selos.Select(x => x.Rotulo))">
+                            <span class="linha g-4 sem-quebra" data-selos-faltam="@string.Join("|", selos.Select(x => x.Rotulo))">
                                 @if (PodeConfigurar && p.ProfissionalId is { } id)
                                 {
                                     <button type="button" class="selo selo--atencao selo--sem-ponto selo--botao" data-selo-falta="@primeiro.Rotulo" @onclick="() => Editar(id, primeiro.Passo)">@primeiro.Rotulo<span class="so-leitor">: abrir @p.Nome</span></button>
@@ -105,7 +105,8 @@
                             @if (p.Ativo) {<Botao Tipo="texto" Compacto="true" OnClick="() => DesativarAsync(p)" data-acao="desativar">Desativar</Botao>}
                             else {<Botao Tipo="texto" Compacto="true" OnClick="() => ReativarAsync(p)" data-acao="reativar">Reativar</Botao>}
                         }
-                        @if (Master && p.UsuarioId is { } uid)
+                        @* O profissional ligado acerta o acesso na aba Acesso do Editar; "Acessos" fica para quem só tem acesso (768: cabe na linha). *@
+                        @if (Master && p.UsuarioId is { } uid && (p.ProfissionalId is null || !PodeConfigurar))
                         {
                             <Botao Tipo="texto" Compacto="true" Href="@($"acessos?pessoa={uid}")" data-acao="acessos">Acessos<span class="so-leitor"> de @p.Nome</span></Botao>
                         }
@@ -116,7 +117,8 @@
         break;
 }
 
-<CadastroDoProfissional Aberto="_aberto" ProfissionalId="_editando" AbaInicial="_abaInicial" UfSugerida="@UfMaisUsada()" OnFechar="FecharAsync" OnSalvo="SalvoAsync" />
+<CadastroDoProfissional Aberto="_aberto" ProfissionalId="_editando" AbaInicial="_abaInicial" UfSugerida="@UfMaisUsada()" OnFechar="FecharAsync" OnSalvo="SalvoAsync"
+                        OnPessoaCriada="PessoaCriadaAsync" />
 
 @code {
     private readonly Leitura<IReadOnlyList<MembroDaEquipe>> _lista = new();
@@ -129,7 +131,14 @@
     private bool PodeConfigurar => Usuario.Pode(F.Configurar);
     private bool Master => Usuario.Pode(PermissoesDoAcesso.Gerenciar);
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    /// <summary>v89: "Nova pessoa" de outro lugar (Usuários e acessos) chega com ?acao=nova-pessoa e abre o guia.</summary>
+    [SupplyParameterFromQuery(Name = "acao")] public string? AcaoPedida { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        if (AcaoPedida == "nova-pessoa" && (PodeConfigurar || Master)) Novo();
+    }
 
     private Task CarregarAsync() =>
         _lista.CarregarAsync(ct => Servico.EquipeAsync(_inativos, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Equipe: lista não lida"));
@@ -170,6 +179,13 @@
         Notificacoes.Sucesso(_editando is null ? $"{g.Nome} cadastrado." : $"{g.Nome}: cadastro salvo.");
         _mudou = true;
         if (_editando is not null && g.SenhaProvisoria is null) { _mudou = false; await CarregarAsync(); }
+    }
+
+    private Task PessoaCriadaAsync(CDML.Aplicacao.Cadastros.Profissionais.AcessoCriado a)
+    {
+        Notificacoes.Sucesso($"{a.Nome} cadastrado.");
+        _mudou = true;
+        return Task.CompletedTask;
     }
 
     private async Task DesativarAsync(MembroDaEquipe p)

@@ -261,6 +261,12 @@ public interface IConsultasDaAgenda
     Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
 
     /// <summary>
+    /// Recepcao.Ver. A situação de cada dia do mês para o calendário do Agendar, Remarcar, Encaixe, Bloqueio e proposta do portal
+    /// (v89, dono, 28/11/2026): pela grade, os bloqueios do dia inteiro, os feriados e a ocupação, com a mesma regra dos livres.
+    /// </summary>
+    Task<IReadOnlyDictionary<DateOnly, SituacaoDoDiaNaAgenda>> SituacaoDoMesAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default);
+
+    /// <summary>
     /// O preço da tabela do particular para um horário ainda não marcado (o resumo do fluxo de agendar mostra antes de marcar): a mesma
     /// regra da conta do agendamento (TabelaDoParticular.PrecoPara, com a especialidade do profissional e o tipo de atendimento). Nulo:
     /// sem preço na tabela. O pacote que cobre só aparece depois de marcar.
@@ -326,3 +332,16 @@ public enum TipoDeLinhaDaFolha
 /// </summary>
 public sealed record LinhaDaFolha(TimeOnly Inicio, TimeOnly Fim, TipoDeLinhaDaFolha Tipo, string? Paciente = null, string? Atendimento = null,
     string? Convenio = null, string? Situacao = null, string? Telefone = null, bool Encaixe = false, string? Motivo = null);
+
+/// <summary>
+/// Como um dia aparece no calendário de quem marca (v89). Livre: há horário. Cheio: atende, mas sem horário livre (só encaixe).
+/// SemAtendimento: a grade não tem turno no dia, ou o dia já passou. Feriado e Bloqueado (bloqueio do dia inteiro): não se marca.
+/// </summary>
+public enum SituacaoDoDiaNaAgenda
+{
+    Livre,
+    Cheio,
+    SemAtendimento,
+    Feriado,
+    Bloqueado,
+}

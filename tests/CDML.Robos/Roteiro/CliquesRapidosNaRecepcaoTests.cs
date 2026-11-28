@@ -24,7 +24,7 @@ public sealed class CliquesRapidosNaRecepcaoTests(AmbienteDosRobos ambiente) : R
     {
         var p = s.Pagina;
 
-        // 1) Agenda: abrir e fechar o pop-out de Agendar em sequência, sem esperar a tela assentar entre um e outro.
+        // 1) Agenda: abrir e fechar o guia de Agendar em sequência, sem esperar a tela assentar entre um e outro.
         await s.IrParaAsync("/recepcao/agenda");
         await Ajuda.SairDoFeriadoNaAgendaAsync(p);
         var slots = p.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Agendar com ") });
@@ -32,10 +32,10 @@ public sealed class CliquesRapidosNaRecepcaoTests(AmbienteDosRobos ambiente) : R
         for (var i = 0; i < 12 && quantosSlots > 0; i++)
         {
             await slots.Nth(i % quantosSlots).ClickAsync();
-            var janela = Ajuda.Janela(p, "Agendar");
+            // v89: o livre abre o guia "Paciente novo + agendar"; fecha pelo × (o guia não tem Cancelar).
+            var janela = Ajuda.GuiaDeAgendar(p);
             await Expect(janela).ToBeVisibleAsync(new() { Timeout = 5000 });
-            await janela.GetByRole(AriaRole.Button, new() { Name = "Cancelar", Exact = true }).ClickAsync();
-            await Expect(janela).ToBeHiddenAsync(new() { Timeout = 5000 });
+            await Ajuda.FecharOGuiaAsync(p);
             await s.ConferirAsync($"abre/fecha Agendar {i + 1}");
         }
 

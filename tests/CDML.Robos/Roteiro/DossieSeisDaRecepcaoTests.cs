@@ -73,7 +73,7 @@ public sealed class DossieSeisDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboB
     }
 
     [FatoDoRoteiro]
-    public async Task Encaixe_no_feriado_fica_desligado_com_o_motivo()
+    public async Task Encaixe_no_feriado_o_calendario_recusa_o_dia_com_o_motivo()
     {
         var (natal, util) = NatalEDiaUtil();
         foreach (var (largura, altura) in Tamanhos)
@@ -83,24 +83,44 @@ public sealed class DossieSeisDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboB
                 var p = s.Pagina;
                 await p.GotoAsync("/previa/ver-como?perfil=recepcao");
                 await s.EsperarAsync();
-                // A véspera (dia que atende): o Agendar do topo está ligado; o feriado entra pelo campo Dia do formulário.
+                // v89: a véspera (dia que atende): o Agendar do topo abre o guia; com a profissional escolhida, o calendário do "Outro
+                // dia" recusa o feriado (riscado; digitado, o campo diz o motivo) e aceita o próximo dia útil.
                 await s.IrParaAsync($"/recepcao/agenda?dia={natal.AddDays(-1):yyyy-MM-dd}");
                 await p.Locator("[data-acoes-da-pagina] [data-acao=agendar]").ClickAsync();
-                await s.EsperarAsync();
-                await p.Locator("[data-encaixe]").CheckAsync();   // o encaixe, como a recepção faz no balcão
-                await p.Locator("#ag-data").FillAsync(natal.ToString("dd/MM/yyyy", Ajuda.PtBr));
-                await p.Locator("#ag-data").PressAsync("Tab");
-                var botao = p.Locator("[data-acao=salvar-agendamento]");
-                await Expect(botao).ToHaveTextAsync("Encaixar");
-                await Expect(p.Locator("[data-feriado-no-formulario]")).ToBeVisibleAsync();
-                await Expect(p.Locator("[data-feriado-no-formulario]")).ToContainTextAsync("a clínica não atende");
-                await Expect(botao).ToBeDisabledAsync();
+                var guia = Ajuda.GuiaDeAgendar(p);
+                await Expect(guia).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                await guia.Locator("#ep-busca").FillAsync("Ana");
+                await guia.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).First.ClickAsync();
+                await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
+                await Expect(guia).ToHaveAttributeAsync("data-passo", "2");
+                await Ajuda.EscolherAsync(guia, "fa-com", "Lívia");
+                await guia.Locator("[data-encaixe]").CheckAsync();   // o encaixe, como a recepção faz no balcão
+                // O calendário abre no mês de hoje; anda até o do Natal (cada mês mostrado é lido do motor: a situação de cada dia).
+                await guia.Locator("[data-acao=abrir-calendario]").First.ClickAsync();
+                var calendario = p.Locator("[data-calendario-de=fa-dia]");
+                var feriado = calendario.Locator($"[data-dia='{natal:yyyy-MM-dd}']");
+                for (var mes = 0; mes < 13 && await feriado.CountAsync() == 0; mes++)
+                {
+                    var mesAntes = await calendario.Locator(".calendario__mes").InnerTextAsync();
+                    await calendario.Locator("[data-acao=mes-seguinte]").ClickAsync();
+                    await Expect(calendario.Locator(".calendario__mes")).Not.ToHaveTextAsync(mesAntes);
+                }
 
-                s.Passo("o atalho leva ao próximo dia útil e o botão volta");
-                await Expect(p.Locator("[data-acao=dia-seguinte]")).ToHaveTextAsync($"Ir para {util:dd/MM}");
-                await p.Locator("[data-acao=dia-seguinte]").ClickAsync();
-                await Expect(p.Locator("[data-feriado-no-formulario]")).ToHaveCountAsync(0);
-                await Expect(botao).ToBeEnabledAsync();
+                await Expect(feriado).ToHaveAttributeAsync("data-situacao", "feriado", new() { Timeout = 15_000 });
+                await Expect(feriado).ToBeDisabledAsync();
+                await Expect(calendario.Locator("[data-legenda-do-calendario]")).ToContainTextAsync("feriado");
+
+                s.Passo("o próximo dia útil se escolhe no calendário");
+                var proximo = calendario.Locator($"[data-dia='{util:yyyy-MM-dd}']");
+                if (await proximo.CountAsync() == 0)
+                {
+                    await calendario.Locator("[data-acao=mes-seguinte]").ClickAsync();
+                }
+
+                await Expect(proximo).ToBeEnabledAsync(new() { Timeout = 15_000 });
+                await proximo.ClickAsync();
+                await Expect(guia.Locator("#fa-dia")).ToHaveValueAsync(util.ToString("dd/MM/yyyy", Ajuda.PtBr));
+                await Ajuda.FecharOGuiaAsync(p);
             }, largura, altura, toque: largura < 1024);
         }
     }

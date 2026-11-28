@@ -111,7 +111,8 @@
                 }
             }
             <div class="grade grade--2">
-                <CampoData Rotulo="Outro dia" Id="rm-data" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true" />
+                <CampoData Rotulo="Outro dia" Id="rm-data" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true" Minimo="Relogio.Hoje"
+                           SituacaoDoDia="Calendario().Situacao" OnMesVisivel="m => Calendario().MesVisivelAsync(m)" />
                 @if (_outro)
                 {
                     <CampoTexto Rotulo="Horário do encaixe" Id="rm-hora" Tipo="time" Valor="@_horaLivre" ValorChanged="TrocarHoraDoEncaixe"
@@ -339,5 +340,15 @@
         _horaLivre = _mensagem = null;
         _novo = null;
         _erro = null;
+    }
+
+    /// <summary>v89: o calendário do "Outro dia" mostra os dias do profissional do horário (riscado: não atende, feriado, bloqueado).</summary>
+    private CalendarioDoProfissional? _calendario;
+
+    private CalendarioDoProfissional Calendario()
+    {
+        _calendario ??= new CalendarioDoProfissional(Marcacao, Log);
+        _calendario.Para(Agendamento?.ProfissionalId);
+        return _calendario;
     }
 }

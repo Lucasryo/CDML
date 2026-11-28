@@ -8,7 +8,7 @@ public sealed class EspecialidadesSobreOMotor(IServicoDeEspecialidades servico) 
 {
     public static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
     {
-        ["nome"] = "Nome", ["titulo"] = "Titulo", ["ordem"] = "Ordem",
+        ["nome"] = "Nome", ["titulo"] = "Titulo", ["ordem"] = "Ordem", ["profissionais"] = "Profissionais",
     };
 
     public Task<IReadOnlyList<EspecialidadeNaTela>> ListarAsync(bool incluirInativas = false, CancellationToken ct = default) => servico.ListarAsync(incluirInativas, ct);
@@ -40,4 +40,8 @@ public sealed class EspecialidadesSobreOMotor(IServicoDeEspecialidades servico) 
     }
 
     private static string Plural(int n, string um, string varios) => $"{n} {(n == 1 ? um : varios)}";
+
+    public async Task<ResultadoDaAcao> DispensarLigacaoAsync(Guid especialidadeId, bool dispensada, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.DispensarLigacaoAsync(especialidadeId, dispensada, ct),
+            dispensada ? "Dispensada: a especialidade fica sem profissional ligado." : "A especialidade volta a pedir quem atende.", Campos, especialidadeId);
 }

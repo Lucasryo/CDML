@@ -102,50 +102,52 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
                 throw new EtapaQueNaoCabeAgoraException($"hoje ({Ajuda.Hoje:dd/MM}) é feriado e a clínica não atende; segue com o particular que a prévia marcou");
             }
 
-            await p.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
-            var agendar = Ajuda.Janela(p, "Agendar");
-            await agendar.Locator("#ep-busca").FillAsync(nome);
-            await agendar.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).Filter(new() { HasText = nome }).ClickAsync();
-            await Ajuda.EscolherAsync(agendar, "ag-profissional", "Lívia");
-            await s.EsperarAsync();
-            await Ajuda.EscolherAsync(agendar, "ag-tipo", "Consulta");
-            await s.EsperarAsync();
-            await agendar.Locator("#ag-data").FillAsync(Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr));
-            await agendar.Locator("#ag-data").PressAsync("Tab");
-            await s.EsperarAsync();
-            // Feriado (do calendário da clínica): a tela recusa marcar hoje, e está certa ("20/11 é feriado…: a clínica não atende").
-            // Como a meia-noite, é etapa que não cabe hoje: segue com o particular que a prévia marcou (CI de 20/11/2026).
-            if (await EhFeriadoAsync())
+            // v89: o "Encaixar" da Agenda abre o guia "Paciente novo + agendar" com o encaixe marcado.
+            await p.Locator("[data-acoes-da-pagina] [data-acao=encaixar]").ClickAsync();
+            var guia = Ajuda.GuiaDeAgendar(p);
+            await Expect(guia).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await guia.Locator("#ep-busca").FillAsync(nome);
+            await guia.GetByRole(AriaRole.Listbox, new() { Name = "Pacientes encontrados" }).GetByRole(AriaRole.Option).Filter(new() { HasText = nome }).ClickAsync();
+            await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            await Expect(guia).ToHaveAttributeAsync("data-passo", "2");
+            await Ajuda.EscolherAsync(guia, "fa-com", "Lívia");
+            await Expect(guia.Locator("[data-encaixe]")).ToBeCheckedAsync();
+            if (await guia.Locator("#fa-tipo").CountAsync() > 0) await Ajuda.EscolherAsync(guia, "fa-tipo", "Consulta");
+            await guia.Locator("#fa-dia").FillAsync(Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr));
+            await guia.Locator("#fa-dia").PressAsync("Tab");
+            // Feriado ou dia em que a médica não atende: o calendário recusa o dia (riscado) e a etapa não cabe hoje.
+            if (await EhFeriadoAsync() || await guia.Locator("#fa-dia-erro").CountAsync() > 0)
             {
-                await p.Keyboard.PressAsync("Escape");
-                throw new EtapaQueNaoCabeAgoraException($"hoje ({Ajuda.Hoje:dd/MM}) é feriado e a clínica não atende; segue com o particular que a prévia marcou");
+                await Ajuda.FecharOGuiaAsync(p);
+                throw new EtapaQueNaoCabeAgoraException($"hoje ({Ajuda.Hoje:dd/MM}) a clínica ou a Dra. Lívia não atende; segue com o particular que a prévia marcou");
             }
 
-            await agendar.Locator("[data-encaixe]").CheckAsync();
-            await s.EsperarAsync();
-            var encaixe = Ajuda.Janela(p, "Encaixar paciente");
             var agora = Ajuda.Agora;
             var hora = agora.AddMinutes(10);
             if (!CabeHoje(agora))
             {
-                await p.Keyboard.PressAsync("Escape");
+                await Ajuda.FecharOGuiaAsync(p);
                 throw new EtapaQueNaoCabeAgoraException($"às {agora:HH:mm} um encaixe de hoje passaria da meia-noite; segue com o particular que a prévia marcou");
             }
 
-            await encaixe.Locator("#ag-hora").FillAsync(hora.ToString("HH:mm", Ajuda.PtBr));
-            await encaixe.Locator("#ag-hora").PressAsync("Tab");
-            await s.EsperarAsync();
-            await Ajuda.EscolherAsync(encaixe, "ag-convenio", "Particular");
-            await encaixe.GetByRole(AriaRole.Button, new() { Name = "Encaixar", Exact = true }).ClickAsync();
-            await s.EsperarAsync();
-            // A recusa do feriado vem do servidor, junto do dia, depois do clique.
+            await guia.Locator("#fa-hora-encaixe").FillAsync(hora.ToString("HH:mm", Ajuda.PtBr));
+            await guia.Locator("#fa-hora-encaixe").PressAsync("Tab");
+            var quando = guia.Locator("[data-resumo-do-fluxo] .resumo-acao__linha").Filter(new() { HasText = "Quando" });
+            await Expect(quando).ToContainTextAsync(hora.ToString("HH:mm", Ajuda.PtBr));
+            await Ajuda.EscolherAsync(guia, "fa-convenio", "Particular");
+            await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            await Expect(guia).ToHaveAttributeAsync("data-passo", "3");
+            await guia.Locator("#fa-pagamento [data-valor=areceber]").ClickAsync();
+            await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            // A recusa do feriado vem do servidor, depois do clique.
             if (await EhFeriadoAsync())
             {
-                await p.Keyboard.PressAsync("Escape");
+                await Ajuda.FecharOGuiaAsync(p);
                 throw new EtapaQueNaoCabeAgoraException($"hoje ({Ajuda.Hoje:dd/MM}) é feriado e a clínica não atende; segue com o particular que a prévia marcou");
             }
 
-            await Expect(encaixe).ToBeHiddenAsync();
+            await Expect(guia).ToHaveAttributeAsync("data-concluido", "true", new() { Timeout = 15_000 });
+            await Ajuda.FecharOGuiaAsync(p);
         }, "recepção cadastra");
 
         await Etapa("recepção registra a chegada e cobra", async () =>
@@ -288,33 +290,36 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             s.Passo($"Agendar o retorno de {nome}");
             await linha.First.ClickAsync();
             await p.Locator("[data-acao=agendar-retorno]").First.ClickAsync();
-            var agendar = Ajuda.Janela(p, "Agendar");
-            await Expect(agendar).ToBeVisibleAsync();
-            await s.EsperarAsync();
+            // v89: o "Agendar o retorno" abre o guia já no passo 2, com a paciente, a profissional, o dia sugerido e o tipo retorno.
+            var guia = Ajuda.GuiaDeAgendar(p);
+            await Expect(guia).ToHaveAttributeAsync("data-passo", "2", new() { Timeout = 15_000 });
 
-            // O dia sugerido pode cair num dia em que a profissional não atende (19/11 depois da meia-noite: sábado, 12/12;
-            // defeito D8). A recepção passa para o dia seguinte até achar horário, no máximo uma semana. O horário é o pop-out
-            // de escolha (CampoEscolha, #51): sem opção livre, fecha no × e troca o dia.
-            var livres = agendar.Locator("[data-escolha-popout='ag-hora'] [role=option]:not([aria-disabled=true])");
+            // O dia sugerido pode cair num dia em que a profissional não atende (defeito D8): passa para o dia seguinte até achar
+            // horário livre, no máximo uma semana. Os livres do dia são pílulas; sem livre, a tela diz "Sem horário livre em…".
+            var livres = guia.Locator("[data-fluxo-pilulas=fa-hora] button");
+            var semLivre = guia.Locator("[data-sem-livre-no-dia]");
             for (var dia = 1; dia <= 7; dia++)
             {
-                if (await agendar.Locator("[data-escolha-popout='ag-hora']").CountAsync() == 0) await agendar.Locator("#ag-hora").ClickAsync();
-                // A lista de horários relê depois de trocar o dia; no CI lento ela chega depois do clique (v84: 7 dias "sem horário"
-                // seguidos, inclusive dias úteis da Dra.). Espera até 5 s antes de concluir que o dia não tem vaga.
-                try { await Expect(livres.First).ToBeVisibleAsync(new() { Timeout = 5_000 }); }
-                catch (PlaywrightException) { }
+                await Expect(livres.First.Or(semLivre)).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 if (await livres.CountAsync() > 0) break;
-                await agendar.Locator("[data-escolha-popout='ag-hora'] .popout__fechar").ClickAsync();
-                var data = DateOnly.ParseExact(await agendar.Locator("#ag-data").InputValueAsync(), "dd/MM/yyyy", Ajuda.PtBr).AddDays(1);
+                var texto = await guia.Locator("#fa-dia").InputValueAsync();
+                var data = DateOnly.ParseExact(texto, "dd/MM/yyyy", Ajuda.PtBr).AddDays(1);
                 s.Passo($"sem horário livre no dia sugerido: tenta {data:dd/MM}");
-                await agendar.Locator("#ag-data").FillAsync(data.ToString("dd/MM/yyyy", Ajuda.PtBr));
-                await agendar.Locator("#ag-data").PressAsync("Tab");
-                await s.EsperarAsync();
+                await guia.Locator("#fa-dia").FillAsync(data.ToString("dd/MM/yyyy", Ajuda.PtBr));
+                await guia.Locator("#fa-dia").PressAsync("Tab");
+                await Expect(guia.Locator("#fa-dia")).ToHaveValueAsync(data.ToString("dd/MM/yyyy", Ajuda.PtBr));
             }
 
-            await Ajuda.EscolherAsync(agendar, "ag-hora");
-            await agendar.GetByRole(AriaRole.Button, new() { Name = "Agendar", Exact = true }).ClickAsync();
-            await Expect(agendar).ToBeHiddenAsync();
+            await livres.First.ClickAsync();
+            var principal = guia.Locator("[data-acao=fluxo-principal]");
+            await Expect(principal).ToBeEnabledAsync();
+            await principal.ClickAsync();
+            await Expect(guia).ToHaveAttributeAsync("data-passo", "3");
+            var aReceber = guia.Locator("#fa-pagamento [data-valor=areceber]");
+            if (await aReceber.CountAsync() > 0) await aReceber.ClickAsync();
+            await principal.ClickAsync();
+            await Expect(guia).ToHaveAttributeAsync("data-concluido", "true", new() { Timeout = 15_000 });
+            await Ajuda.FecharOGuiaAsync(p);
         }, "médico atende e finaliza");
 
         // ───── 4. Entradas e saídas do dia (caixa simples, 26/11/2026: sem fechar caixa; o dia fecha sozinho à meia-noite) ─────

@@ -22,4 +22,7 @@ public interface IProfissionalCompletoNaTela
     Task<OpcoesDoAcesso?> OpcoesDoAcessoAsync(CancellationToken ct = default);
 
     Task<CadastroDoProfissionalGravado> SalvarAsync(DadosDoProfissionalCompleto dados, CancellationToken ct = default);
+
+    /// <summary>v89, Nova pessoa sem atendimento (recepção, financeiro…): cria o acesso. Erros nos campos Nome, Email e Perfil.</summary>
+    Task<(ResultadoDaAcao Acao, AcessoCriado? Criado)> CriarAcessoAsync(string nome, string? email, Guid? perfilId, CancellationToken ct = default);
 }

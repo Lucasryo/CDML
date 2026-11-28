@@ -42,7 +42,7 @@
     <Acoes>
         <Botao Tipo="texto" Icone="busca" OnClick="() => AbrirProcura(null)" data-acao="achar-horario">Achar horário</Botao>
         @* Catálogo de fluxos, onda 1 (dono, 26/11/2026): o caminho guiado do paciente novo ao horário marcado (e pago). O Agendar de sempre continua. *@
-        @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Icone="pessoa" OnClick="() => _fluxoAgendar = true" data-acao="fluxo-paciente-agendar">Paciente novo + agendar</Botao>}
+        @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Icone="pessoa" OnClick="() => AbrirAgendar(null, null, null, true)" data-acao="encaixar">Encaixar</Botao>}
         @* Dono, 25/11/2026: a agenda em folha A4 (o dia do profissional escolhido ou de todos, um por página; a semana do profissional). *@
         @if (_visao is "dia" or "semana" && LinkDeImprimir() is { } imprimir)
         {
@@ -101,233 +101,13 @@
         @Dia()
         break;
 }
-
-@* ───────────── Agendar, encaixar e marcar série ───────────── *@
-@* Agendar no pop-out grande (telas-grandes.md; item 2 da auditoria de UX): à esquerda QUEM (paciente, profissional, tipo e o
-   preparo), à direita QUANDO e COMO (dia, horário, encaixe ou série, convênio, observação). Nada fica abaixo da dobra em 1366. *@
+@* v89 (dono, 28/11/2026): o pop-out antigo do Agendar saiu. Toda entrada de agendar (e a série) abre o guia "Paciente novo + agendar". *@
 <ConfiguracaoDoPedidoPeloPortal Aberto="_configPedidos" OnFechar="() => _configPedidos = false" />
-
-<Flutuante Aberto="_comprovanteAoMarcar is not null && _form is null" OnFechar="() => _comprovanteAoMarcar = null" Id="comprovante-ao-marcar" Tipo="modal modal--dialogo"
-           Titulo="Recebido" Subtitulo="@(_comprovanteAoMarcar?.Paciente is { } quem ? $"{quem}: agendado e pago." : "Agendado e pago.")">
-    <ChildContent><p class="t-12 suave">O comprovante também fica no Caixa.</p></ChildContent>
-    <Rodape><Botao OnClick="() => _comprovanteAoMarcar = null">Fechar</Botao>
-        <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{_comprovanteAoMarcar?.Id}")" data-acao="imprimir-comprovante">Imprimir o comprovante</Botao></Rodape>
-</Flutuante>
-
-<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="agendar" Tipo="modal modal--acao modal--detalhe" Titulo="@TituloDoFormulario()"
-           Subtitulo="@SubtituloDoFormulario()">
-    <Miniatura><Icone Nome="calendario" /></Miniatura>
-    <ChildContent>
-        @if (_grade is not null)
-        {
-            @* Nunca pop-out sobre pop-out: "Definir a grade" do agendar abre a grade NO LUGAR, com "Voltar ao agendamento". *@
-            <VistaNoLugar Id="grade" Titulo="Grade do profissional" RotuloDoVoltar="Voltar ao agendamento" OnVoltar="() => _grade = null">
-                <ChildContent>@CorpoDaGrade</ChildContent>
-                <Rodape><Botao Tipo="principal" OnClick="SalvarGradeAsync" Desabilitado="@(_grade?.ProfissionalId is null)" RotuloAoGravar="Salvando…" data-acao="salvar-grade">Salvar a grade</Botao></Rodape>
-            </VistaNoLugar>
-        }
-        else
-        {
-        @if (_form is { Marcada: { } feita } f)
-        {
-            @ResultadoDaSerie(feita)
-        }
-        else if (_form is { AReceber: { } cobE, Recebendo: true } fe)
-        {
-            @* "Receber agora": o recebimento do balcão EMBUTIDO no mesmo pop-out (um por vez); o pé dele substitui o do Agendar. *@
-            <ReceberNoBalcao AgendamentoId="@cobE.AgendamentoId" Paciente="@fe.Paciente" Embutido="true" RotuloDaAcao="@(t => $"Receber {t}")"
-                             RotuloDoCancelar="A receber no dia" OnComprovante="id => _comprovanteAoMarcar = (id, fe.Paciente)" OnRecebido="RecebidoAoMarcarAsync" OnFechar="() => _form = null" />
-        }
-        else if (_form is { AReceber: { Pacote: { } pacote } } fp)
-        {
-            @* B55: coberto por pacote ativo. Não cobra ao marcar: a sessão baixa no atendimento; o lugar do valor diz o pacote. *@
-            <div class="pilha g-16" data-confirmacao-do-agendar data-coberto-por-pacote>
-                <Aviso Tipo="sucesso" data-agendado>@fp.Confirmacao</Aviso>
-                <dl class="dados"><dt>@fp.AReceber!.Referente</dt><dd data-pacote-do-agendar><Selo Texto="@pacote" Tipo="sucesso" /></dd></dl>
-                <p class="t-12 suave">Nada a receber: a sessão sai do pacote no atendimento.</p>
-                @if (fp.AReceber!.SessoesSemHorario is >= 2 and var semHorario && Usuario.Pode(P.Agendar))
-                {
-                    <p class="t-14" data-sessoes-sem-horario>@($"O pacote tem {semHorario} sessões ainda sem horário.")</p>
-                }
-            </div>
-        }
-        else if (_form is { AReceber: { } cob } fc)
-        {
-            @* Rodada v13 (dono): o particular paga ao marcar ou na chegada. Marcado, o pop-out não fecha: confirma e oferece receber. *@
-            <div class="pilha g-16" data-confirmacao-do-agendar>
-                <Aviso Tipo="sucesso" data-agendado>@fc.Confirmacao</Aviso>
-                <dl class="dados">
-                    @foreach (var item in cob.Itens) {<dt>@item.Descricao</dt><dd class="num">@Formato.Dinheiro(item.Valor)</dd>}
-                    @if (cob.Itens.Count == 0) {<dt>@cob.Referente</dt><dd class="num">@Formato.Dinheiro(cob.ValorSugerido ?? 0m)</dd>}
-                </dl>
-                @* Dono, 20/11: uma escolha só, explícita, no pé: "Pago agora" (a forma em pílulas, no recebimento embutido) ou "A receber
-                   no dia" (a conta prevista já está em Contas a receber, vencendo no dia). Caixa simples (dono, 26/11/2026): receber nunca pede caixa. *@
-                <p class="t-12 suave" data-a-receber-no-dia>A receber no dia: a conta fica em Contas a receber, vencendo em @Formato.Data(fc.Data!.Value).</p>
-                @if (cob.Impedimento is { } impedimento)
-                {
-                    <Aviso Tipo="atencao" data-impedimento>@impedimento</Aviso>
-                }
-            </div>
-        }
-        else if (_form is { } g)
-        {
-            @if (_rForm is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-            <div class="detalhe-grande__colunas">
-            <div class="detalhe-grande__bloco pilha g-16" data-coluna="quem">
-            @if (_preCadastro is { } digitado && g.PacienteId is null)
-            {
-                <PreCadastroRapido Digitado="@digitado" AoCadastrar="PreCadastradoAsync" OnVoltar="() => _preCadastro = null" />
-            }
-            else
-            {
-                <EscolhaDePaciente @bind-PacienteId="g.PacienteId" @bind-Nome="g.Paciente" Erro="@_rForm?.Erro("Paciente")" AoEscolher="PacienteEscolhidoAsync"
-                                   AoPreCadastrar="v => _preCadastro = v ?? string.Empty" />
-            }
-            @if (g.PacienteId is not null && g.Faltas is { } faltas) {<p class="t-12 suave" data-faltas>@(faltas == 0 ? "Nenhuma falta registrada." : $"Faltas registradas: {faltas}.")</p>}
-            @if (g.PacienteId is { } faltosoId) {<MarcaDeFaltoso PacienteId="faltosoId" Onde="agendamento-novo" />}
-            <CampoEscolha Rotulo="Profissional" Id="ag-profissional" Opcoes="EscolhaDeProfissional()" Valor="@g.ProfissionalId?.ToString()"
-                          ValorChanged="v => TrocarProfissionalAsync(v)" Erro="@_rForm?.Erro("Profissional")" Escolha="Escolha o profissional" Procurar="Nome ou especialidade" />
-            @* B28: o paciente já tem horário com este profissional no dia: avisa antes de marcar outro (não trava: pode ser de propósito). *@
-            @if (JaTemHorarioNoDia(g) is { } jaTem) {<Aviso Tipo="atencao" data-ja-tem-horario>@jaTem</Aviso>}
-            @if (_tipos.Count > 0)
-            {
-                <CampoEscolha Rotulo="Tipo de atendimento" Id="ag-tipo" Opcoes="EscolhaDeTipo(g.ProfissionalId)" Valor="@g.TipoId?.ToString()" ValorChanged="v => TrocarTipoAsync(v)"
-                              Erro="@(_rForm?.Erro("Tipo"))" Escolha="Escolha o tipo" Dica="@DicaDoTipo(g)" Procurar="Consulta, exame, sessão…" />
-                @if (TipoDe(g.TipoId)?.InstrucoesDePreparo is { } preparo)
-                {
-                    <Aviso Tipo="info" data-preparo><strong>Leia ao paciente:</strong> @preparo</Aviso>
-                }
-            }
-            else
-            {
-                <CampoSegmentado Rotulo="Tipo" Id="ag-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@g.Natureza.ToString()" ValorChanged="v => g.Natureza = Enum.Parse<TipoDeAgendamento>(v ?? nameof(TipoDeAgendamento.Consulta))" Erro="@_rForm?.Erro("Tipo")"
-                              Dica="Cadastre os tipos de atendimento (Especialidades e exames) para a duração e o preparo virem prontos." />
-            }
-            </div>
-            <div class="detalhe-grande__bloco pilha g-16" data-coluna="quando">
-            <div class="grade grade--2">
-                <CampoData Rotulo="@(g.Serie ? "Primeira sessão" : "Dia")" Id="ag-data" Valor="g.Data" ValorChanged="v => TrocarDataAsync(v)" Erro="@_rForm?.Erro("Data")" />
-                @if (g.Encaixe)
-                {
-                    <CampoTexto Rotulo="Horário" Id="ag-hora" Tipo="time" Valor="@g.Hora" ValorChanged="v => { g.Hora = v; g.Previa = null; }" Erro="@_rForm?.Erro("Inicio")" />
-                }
-                else
-                {
-                    <CampoEscolha @ref="_campoHora" Rotulo="Horário livre" Id="ag-hora" Opcoes="EscolhaDeHorario()" Grade="true" Busca="false" Valor="@g.Hora"
-                                  ValorChanged="v => { g.Hora = v; g.Previa = null; g.Sugerido = false; }" Erro="@_rForm?.Erro("Inicio")" Escolha="Escolha o horário"
-                                  Vazio="@(g.ProfissionalId is null ? "Falta o profissional" : "Sem horário livre")"
-                                  Dica="@(g.Sugerido ? "O próximo horário livre. Troque se o paciente preferir." : _livres.Count == 0 && g.ProfissionalId is not null && g.Data is not null ? "Nenhum horário livre neste dia: use Achar horário, outro dia ou o encaixe." : null)" />
-                }
-            </div>
-            @if (_livresSemGrade && !g.Encaixe && !g.Serie)
-            {
-                @* v86: quem não tem grade tem os livres do expediente da clínica (a mesma regra da grade); marcam como encaixe. *@
-                <p class="t-12 suave" data-livres-sem-grade>Sem grade: horários do expediente da clínica@if (Usuario.Pode(P.ConfigurarAgenda)) {<text> · </text><button type="button" class="link" @onclick="() => AbrirGrade(g.ProfissionalId)" data-acao="definir-grade-no-agendar">Definir a grade</button>}</p>
-            }
-            @if (FeriadoQueImpede() is { } feriadoDoForm && g.Data is { } diaDoFeriado)
-            {
-                @* D064 (dossiê 6): no feriado, o botão de marcar fica desligado com o motivo, e o atalho leva ao dia seguinte. *@
-                <Aviso Tipo="atencao" data-feriado-no-formulario>@($"{diaDoFeriado:dd/MM} é feriado ({feriadoDoForm}): a clínica não atende. Escolha outro dia.")
-                    <Botao Tipo="texto" Compacto="true" OnClick="() => TrocarDataAsync(_proximoDiaUtilDoForm ?? diaDoFeriado.AddDays(1))" data-acao="dia-seguinte">@($"Ir para {(_proximoDiaUtilDoForm ?? diaDoFeriado.AddDays(1)):dd/MM}")</Botao></Aviso>
-            }
-            <div class="linha linha--quebra g-16">
-                @if (!g.Serie) {<label class="marca"><input type="checkbox" checked="@g.Encaixe" @onchange="e => TrocarEncaixe(e.Value is true)" data-encaixe />É encaixe (fora da grade ou por cima de outro horário)</label>}
-                @if (!g.Encaixe && Usuario.Pode(P.Agendar)) {<label class="marca"><input type="checkbox" checked="@g.Serie" @onchange="e => TrocarSerie(e.Value is true)" data-serie />Repetir (série de sessões)</label>}
-            </div>
-            @if (g.Serie)
-            {
-                <fieldset class="secao-do-form" data-campos-da-serie>
-                    <legend class="so-leitor">A série</legend>
-                    <h3>A série</h3>
-                    <div class="linha linha--quebra g-8" role="group" aria-label="Dias da semana da série">
-                        @foreach (var dia in DiasUteis)
-                        {
-                            <label class="marca marca--chip"><input type="checkbox" checked="@g.DiasDaSerie.Contains(dia)" @onchange="e => MarcarDiaDaSerie(dia, e.Value is true)" />@TurnoDaAgenda.NomeDoDia(dia)</label>
-                        }
-                    </div>
-                    @if (_rForm?.Erro("Dias") is { } erroDias) {<p class="erro-msg"><Icone Nome="erro" /><span>@erroDias</span></p>}
-                    <div class="grade grade--2">
-                        <CampoSegmentado Rotulo="Repete" Id="ag-frequencia" Opcoes="Frequencias" Valor="@g.ACada.ToString(CultureInfo.InvariantCulture)" ValorChanged="TrocarFrequencia" />
-                        <CampoTexto Rotulo="Quantas sessões" Id="ag-quantidade" Valor="@g.Quantidade" ValorChanged="v => { g.Quantidade = v; g.Previa = null; }" Numerico="true" Maximo="2"
-                                    Erro="@_rForm?.Erro("Quantidade")" Dica="@(g.SaldoDoPacote is { } saldoDaSerie ? $"Até {saldoDaSerie}: as sessões do pacote ainda sem horário." : $"De 2 a {RegrasDaSerie.Maximo}.")" />
-                    </div>
-                    @if (g.Previa is { } previa)
-                    {
-                        <div class="sessoes" data-previa-da-serie>
-                            <p class="t-14"><strong>@previa.Count(s => s.Cabe) de @previa.Count</strong> sessões cabem na agenda@(previa.Any(s => !s.Cabe) ? ". As que não cabem ficam de fora (nada é marcado por cima)." : ".")</p>
-                            <ol class="sessoes__lista">
-                                @foreach (var s in previa)
-                                {
-                                    <li class="sessoes__item" data-cabe="@(s.Cabe ? "sim" : "nao")">
-                                        <span class="num">@s.Numero</span>
-                                        <span>@RotulosDaRecepcao.DiaDaSemana(s.Data) · @RotulosDaRecepcao.Hora(s.Inicio)</span>
-                                        @if (s.Cabe) {<Selo Texto="Cabe" Tipo="sucesso" />}
-                                        else {<span class="sessoes__motivo"><Selo Texto="Fica de fora" Tipo="erro" /> <span class="t-12 suave">@s.Motivo</span></span>}
-                                    </li>
-                                }
-                            </ol>
-                        </div>
-                    }
-                </fieldset>
-            }
-            <CampoEscolha Rotulo="Convênio" Id="ag-convenio" Opcoes="EscolhaDeConvenio()" Valor="@g.Convenio" ValorChanged="v => g.Convenio = v" Erro="@_rForm?.Erro("Convenio")"
-                          Escolha="Particular ou convênio?" Dica="@g.DicaDoConvenio" Procurar="Nome do convênio" />
-            @if (NaturezaDe(g) == TipoDeAgendamento.Exame && TipoDe(g.TipoId)?.CodigoDoProcedimento is null)
-            {
-                <CampoTexto Rotulo="Código do exame (TUSS)" Id="ag-procedimento" Valor="@g.Procedimento" ValorChanged="v => g.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
-                            Erro="@_rForm?.Erro("Procedimento")" Dica="Vai para a guia do convênio. Sem ele, o faturamento escolhe o procedimento." />
-            }
-            <CampoTexto Rotulo="Observação" Id="ag-observacao" Valor="@g.Observacao" ValorChanged="v => g.Observacao = v" Maximo="300" Opcional="true" Erro="@_rForm?.Erro("Observacao")"
-                        Dica="Administrativa (trazer exames anteriores). Nunca dado clínico." />
-            </div>
-            </div>
-        }
-        }
-    </ChildContent>
-    <Rodape>
-        @if (_grade is null)
-        {
-
-        @if (_form is { Marcada: not null })
-        {
-            <Botao Tipo="principal" OnClick="() => _form = null" data-acao="fechar-serie">Fechar</Botao>
-        }
-        else if (_form is { Recebendo: true })
-        {
-            @* o pé vem do recebimento embutido *@
-        }
-        else if (_form is { AReceber: { Pacote: not null } } fpr)
-        {
-            @* Dono, 25/11/2026: do horário coberto pelo pacote, marcar as próximas sessões numa série (dias, horário e quantidade até o saldo). *@
-            @if (fpr.AReceber!.SessoesSemHorario is >= 2 and var saldoDoPacote && Usuario.Pode(P.Agendar))
-            {
-                <Botao OnClick="() => MarcarProximasSessoesAsync(fpr, saldoDoPacote)" data-acao="marcar-proximas-sessoes">Marcar as próximas sessões</Botao>
-            }
-            <Botao Tipo="principal" OnClick="() => _form = null" data-acao="fechar-confirmacao">Concluir</Botao>
-        }
-        else if (_form is { AReceber: { Impedimento: { } porque } cobf })
-        {
-            <Botao Desabilitado="true" Dica="@porque" data-acao="receber-agora">@($"Pago agora · {Formato.Dinheiro(cobf.ValorSugerido ?? 0m)}")</Botao>
-            <Botao Tipo="principal" OnClick="() => _form = null" data-acao="receber-na-chegada">A receber no dia</Botao>
-        }
-        else if (_form is { AReceber: { } cobr } fr)
-        {
-            <Botao OnClick="() => _form = null" data-acao="receber-na-chegada">A receber no dia</Botao>
-            <Botao Tipo="principal" OnClick="() => fr.Recebendo = true" data-acao="receber-agora">@($"Pago agora · {Formato.Dinheiro(cobr.ValorSugerido ?? 0m)}")</Botao>
-        }
-        else
-        {
-            <Botao OnClick="() => _form = null">Cancelar</Botao>
-            <Botao Tipo="principal" OnClick="MarcarAsync" RotuloAoGravar="@(_form is { Serie: true, Previa: null } ? "Conferindo…" : "Marcando…")"
-                   Desabilitado="@(FeriadoQueImpede() is not null)" Dica="@(FeriadoQueImpede() is not null ? MotivoDoFeriado : null)" data-acao="salvar-agendamento">@RotuloDoMarcar()</Botao>
-        }
-            }
-    </Rodape>
-</Flutuante>
 
 @if (Usuario.Pode(P.Agendar))
 {
-    <FluxoPacienteNovoEAgendar Aberto="_fluxoAgendar" OnFechar="() => _fluxoAgendar = false" OnAgendado="RecarregarAsync" />
+    <FluxoPacienteNovoEAgendar Aberto="_fluxoAgendar" OnFechar="() => { _fluxoAgendar = false; _guia = null; }" OnAgendado="RecarregarAsync"
+                               PacienteId="_guia?.PacienteId" ProfissionalId="_guia?.ProfissionalId" Dia="_guia?.Dia" Hora="_guia?.Hora" TipoId="_guia?.TipoId" Encaixe="@(_guia?.Encaixe ?? false)" SessoesDoPacote="_guia?.SessoesDoPacote" />
 }
 
 @* ───────────── Remarcar (guia, v88) ───────────── *@
@@ -523,7 +303,7 @@
 </Flutuante>
 
 @* ───────────── Grade do profissional ───────────── *@
-<Flutuante Aberto="@(_grade is not null && _form is null)" OnFechar="() => _grade = null" Id="grade" Tipo="modal modal--acao modal--detalhe" Titulo="Grade do profissional"
+<Flutuante Aberto="@(_grade is not null)" OnFechar="() => _grade = null" Id="grade" Tipo="modal modal--acao modal--detalhe" Titulo="Grade do profissional"
            Subtitulo="Mudar a grade não mexe no que já foi marcado.">
     <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>@CorpoDaGrade</ChildContent>
@@ -568,10 +348,7 @@
     private IReadOnlyList<UsuarioParaLigar> _usuarios = [];
     private IReadOnlyList<TipoDeAtendimentoNaTela> _tipos = [];
     private IReadOnlyList<CDML.Aplicacao.Cadastros.Especialidades.EspecialidadeNaTela> _especialidades = [];
-    private IReadOnlyList<TimeOnly> _livres = [];
 
-    /// <summary>Os livres vieram do expediente (o profissional não tem grade): o horário escolhido entra como encaixe.</summary>
-    private bool _livresSemGrade;
     private IReadOnlyList<ContatoNaTela>? _contatosDoAberto;
     private string _visao = "dia";
     private DateOnly _dia;
@@ -589,7 +366,6 @@
     private string? _especialidade => FiltroDosHorarios.Especialidade;
     private string? _aberto;
     private Guid? _escolhidoNaLista, _escolhidoNaEspera;
-    private FormularioDoAgendamento? _form;
     private AgendamentoNaTela? _remarcar;
     private Guid? _tipoDoRemarcar;
     private VagaPedida? _vagaDoRemarcar;
@@ -605,7 +381,7 @@
     private string? _motivo, _motivoDaRetirada;
     private EsperaNaTela? _retirando;
     private QuemCombina? _vagaAberta;
-    private ResultadoDaAcao? _rForm, _rCancelar, _rGrade, _rContato, _rEspera, _rRetirar;
+    private ResultadoDaAcao? _rCancelar, _rGrade, _rContato, _rEspera, _rRetirar;
     private Guid? _resolvido, _resolvidoNaEspera;
     /// <summary>O estado do WhatsApp de cada horário visível, lido em lote (uma chamada por carga da grade ou da lista).</summary>
     private readonly MarcasDoWhatsApp _marcas = new();
@@ -646,7 +422,7 @@
             case "agendar" when Usuario.Pode(P.Agendar):
                 await AbrirAgendar(null, DiaPedido is null ? null : _dia, HoraPedida, HoraPedida is not null && SemGradePedido == 1); break;
             case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
-            case "fluxo-agendar" when Usuario.Pode(P.Agendar): _fluxoAgendar = true; break;
+            case "fluxo-agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, false); break;
             // A Primeira configuração (passo "Grade da agenda") leva direto à grade dos profissionais.
             case "grade" when Usuario.Pode(P.ConfigurarAgenda): await AbrirGrade(null); break;
             case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
@@ -658,12 +434,10 @@
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == idp) is { } bp
                     && await CobrancaAoMarcarAsync(idp) is { SessoesSemHorario: { } saldo } && saldo >= 1)
                 {
+                    // v89: a série das próximas sessões abre no guia, com o "Repetir" ligado e a quantidade do saldo (a semana seguinte, mesmo horário).
                     var ap = bp.Agendamento;
-                    await MarcarProximasSessoesAsync(new FormularioDoAgendamento
-                    {
-                        PacienteId = ap.PacienteId, Paciente = ap.Paciente, ProfissionalId = ap.ProfissionalId, Data = ap.Data, Natureza = ap.Tipo,
-                        TipoId = bp.TipoDeAtendimentoId, Hora = RotulosDaRecepcao.Hora(ap.Inicio), Observacao = ap.Observacao,
-                    }, saldo);
+                    _guia = new PreenchimentoDoGuia(ap.PacienteId, ap.ProfissionalId, ap.Data.AddDays(7), ap.Inicio, bp.TipoDeAtendimentoId, false, saldo);
+                    _fluxoAgendar = true;
                 }
                 else
                 {
@@ -1534,123 +1308,33 @@
         await RecarregarAsync();
     }
 
-    private async Task AbrirAgendar(Guid? profissional, DateOnly? data, TimeOnly? hora, bool encaixe)
+    /// <summary>
+    /// v89 (dono, 28/11/2026): toda entrada de agendar (o botão, o livre da grade, o encaixe, ?acao=agendar da Minha agenda e dos
+    /// retornos) abre o guia "Paciente novo + agendar", com o que a origem sabe preenchido. O formulário antigo ficou só para a série
+    /// das próximas sessões do pacote.
+    /// </summary>
+    private Task AbrirAgendar(Guid? profissional, DateOnly? data, TimeOnly? hora, bool encaixe)
     {
         _aberto = null;
-        _rForm = null;
-        _preCadastro = null;
-        var p = profissional ?? (Acao == "agendar" ? ProfissionalPedido : null) ?? _filtro;
-        _form = new FormularioDoAgendamento
-        {
-            ProfissionalId = p, Data = data ?? (_dia < Relogio.Hoje ? Relogio.Hoje : _dia), Hora = hora is { } h ? RotulosDaRecepcao.Hora(h) : null, Encaixe = encaixe,
-            // O livre de quem não tem grade é um horário livre: o pop-out é o "Agendar" de sempre, com o encaixe já marcado.
-            DoLivreSemGrade = encaixe && hora is not null,
-            // Clínica popular, foco no particular: o horário nasce particular; o convênio é a exceção, escolhida no campo.
-            Convenio = "particular",
-            TipoId = (RetornoPedido == 1 && Acao == "agendar" ? TipoDeRetorno(p) : null)?.TipoId ?? TipoPadrao(p)?.TipoId,
-        };
-        // O encaixe sem hora escolhida nasce daqui a 5 minutos; o livre de quem não tem grade traz a hora clicada.
-        if (encaixe && hora is null) _form.Hora = RotulosDaRecepcao.Hora(TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime.AddMinutes(5)));
-        if (PacientePedido is { } paciente && Acao is "agendar" or "encaixe")
-        {
-            _form.PacienteId = paciente;
-            await PacienteEscolhidoAsync(paciente);
-        }
-
-        await LerLivresAsync();
-        if (!encaixe && _form.Hora is { } escolhida && !_livres.Any(l => RotulosDaRecepcao.Hora(l) == escolhida)) _form.Hora = null;
-        // Pelo botão (sem horário clicado), o sistema preenche o que sabe: o próximo horário livre do profissional, como nos
-        // sistemas que a recepção já conhece. A pessoa confere e troca; a dica diz que foi sugerido.
-        if (!encaixe && hora is null && data is null && _form.ProfissionalId is not null) await SugerirProximoLivreAsync();
+        var p = profissional ?? (Acao is "agendar" or "encaixe" ? ProfissionalPedido : null) ?? _filtro;
+        _guia = new PreenchimentoDoGuia(Acao is "agendar" or "encaixe" ? PacientePedido : null, p, data, hora,
+            RetornoPedido == 1 && Acao == "agendar" ? TipoDeRetorno(p)?.TipoId : null, encaixe);
+        _fluxoAgendar = true;
+        return Task.CompletedTask;
     }
 
-    /// <summary>O próximo horário livre do profissional escolhido, a partir do dia do formulário (a mesma procura do "Achar horário").</summary>
-    private async Task SugerirProximoLivreAsync()
-    {
-        if (_form is not { ProfissionalId: { } p } f || f.Encaixe || f.Serie) return;
-        try
-        {
-            var achados = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(p, null, f.TipoId, f.Data));
-            if (achados.FirstOrDefault(h => h.ProfissionalId == p) is not { } proximo) return;
-            f.Data = proximo.Data;
-            f.Previa = null;
-            await LerLivresAsync();
-            f.Hora = RotulosDaRecepcao.Hora(proximo.Inicio);
-            f.Sugerido = true;
-        }
-#pragma warning disable CA1031 // sem a sugestão, o formulário segue em branco, como antes: a pessoa escolhe o dia e o horário
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: próximo horário livre não lido"); }
-#pragma warning restore CA1031
-    }
+    /// <summary>O que a origem do agendar já sabe, para o guia vir preenchido.</summary>
+    private sealed record PreenchimentoDoGuia(Guid? PacienteId, Guid? ProfissionalId, DateOnly? Dia, TimeOnly? Hora, Guid? TipoId, bool Encaixe, int? SessoesDoPacote = null);
+
+    private PreenchimentoDoGuia? _guia;
 
     private async Task MarcarOpcao(HorarioSugerido h, Guid? tipo)
     {
         _procura = null;
-        await AbrirAgendar(h.ProfissionalId, h.Data, null, false);
-        if (_form is not { } f) return;
-        if (tipo is not null) f.TipoId = tipo;
-        await LerLivresAsync();
-        f.Hora = RotulosDaRecepcao.Hora(h.Inicio);
+        // v89: a opção achada abre o guia com o horário já escolhido.
+        await AbrirAgendar(h.ProfissionalId, h.Data, h.Inicio, false);
+        if (tipo is not null && _guia is { } g) _guia = g with { TipoId = tipo };
     }
-
-    /// <summary>
-    /// O sistema preenche o que sabe: o convênio da única carteirinha ativa (mais de uma, ou nenhuma: em branco) e as faltas do
-    /// paciente (só o número).
-    /// </summary>
-    private async Task PacienteEscolhidoAsync(Guid pacienteId)
-    {
-        if (_form is not { } f) return;
-        _rForm = null;
-        try
-        {
-            var ficha = await Pacientes.ObterAsync(pacienteId);
-            if (ficha is not null)
-            {
-                f.Paciente = ficha.Dados.NomeSocial ?? ficha.Dados.Nome;
-                var ativas = ficha.Carteirinhas.Where(c => c.Ativa).Select(c => c.ConvenioId).Distinct().ToList();
-                (f.Convenio, f.DicaDoConvenio) = ativas.Count == 1
-                    ? (ativas[0].ToString(), "Do cadastro: a carteirinha ativa do paciente.")
-                    : ativas.Count == 0 ? ("particular", null) : (null, "O paciente tem carteirinha em mais de um convênio: escolha.");
-            }
-
-            f.Faltas = await Marcacao.FaltasDoPacienteAsync(pacienteId);
-        }
-#pragma warning disable CA1031 // sem a ficha, o convênio fica em branco: a recepção escolhe; sem as faltas, o número não aparece
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: ficha do paciente não lida"); }
-#pragma warning restore CA1031
-    }
-
-    private async Task TrocarProfissionalAsync(string? valor)
-    {
-        if (_form is not { } f) return;
-        _rForm = null;
-        f.ProfissionalId = valor is null ? null : Guid.Parse(valor);
-        f.Hora = f.Encaixe ? f.Hora : null;
-        f.Previa = null;
-        if (TipoPadrao(f.ProfissionalId) is { } padrao && (f.TipoId is null || TipoDe(f.TipoId)?.Especialidade is not null)) f.TipoId = padrao.TipoId;
-        f.Sugerido = false;
-        await LerLivresAsync();
-        // O próximo passo vem sozinho: com horário livre no dia, o pop-out de horário abre; sem nenhum, o sistema sugere o próximo.
-        if (f.Encaixe || f.Serie || f.ProfissionalId is null) return;
-        if (_livres.Count > 0) _abrirHorario = true;
-        else await SugerirProximoLivreAsync();
-    }
-
-    /// <summary>Pré-cadastro aberto dentro do Agendar (o que foi digitado na busca); nulo, mostra a busca.</summary>
-    private string? _preCadastro;
-
-    private async Task PreCadastradoAsync((Guid Id, string Nome) novo)
-    {
-        if (_form is not { } f) return;
-        _preCadastro = null;
-        f.PacienteId = novo.Id;
-        f.Paciente = novo.Nome;
-        Notificacoes.Sucesso($"{novo.Nome} pré-cadastrado. Complete a ficha depois, em Pacientes.");
-        await PacienteEscolhidoAsync(novo.Id);
-    }
-
-    private CampoEscolha? _campoHora;
-    private bool _abrirHorario;
 
     /// <summary>O dia em que a grade já rolou até o "agora" (D029): uma vez por dia aberto, para não puxar a tela de quem rola.</summary>
     private DateOnly? _rolouAte;
@@ -1660,7 +1344,7 @@
         // Só rola quando a grade na tela já é a do dia aberto: na troca de dia pela seta, a grade velha ainda aparece
         // enquanto a nova carrega, e rolar nela gastava a vez do dia novo (que ficava às 08:00).
         if (_gradeDoDia.Dado is { } grade && _gradeDoDia.Estado != EstadoDaLeitura.Carregando
-            && grade.Inicio <= _dia && _dia <= grade.Fim && _rolouAte != _dia && _form is null)
+            && grade.Inicio <= _dia && _dia <= grade.Fim && _rolouAte != _dia && !_fluxoAgendar)
         {
             _rolouAte = _dia;
             try { await JS.InvokeVoidAsync("cdml.irParaAgoraNaAgenda"); }
@@ -1669,127 +1353,6 @@
             catch (InvalidOperationException) { }   // na pré-renderização não há JS: a próxima renderização rola
         }
 
-        if (!_abrirHorario) return;
-        _abrirHorario = false;
-        _campoHora?.Abrir();
-    }
-
-    private async Task TrocarTipoAsync(string? valor)
-    {
-        if (_form is not { } f) return;
-        f.TipoId = valor is null ? null : Guid.Parse(valor);
-        f.Previa = null;
-        await LerLivresAsync();
-        if (!f.Encaixe && f.Hora is { } h && !_livres.Any(l => RotulosDaRecepcao.Hora(l) == h)) f.Hora = null;
-    }
-
-    private async Task TrocarDataAsync(DateOnly? data)
-    {
-        if (_form is not { } f) return;
-        _rForm = null;
-        f.Data = data;
-        f.Hora = f.Encaixe ? f.Hora : null;
-        f.Previa = null;
-        if (f.Serie && data is { } d && f.DiasDaSerie.Count <= 1) { f.DiasDaSerie.Clear(); f.DiasDaSerie.Add(d.DayOfWeek); }
-        await LerLivresAsync();
-    }
-
-    private void TrocarEncaixe(bool encaixe)
-    {
-        if (_form is not { } f) return;
-        f.Encaixe = encaixe;
-        if (!encaixe && f.Hora is not null && !_livres.Any(h => RotulosDaRecepcao.Hora(h) == f.Hora)) f.Hora = null;
-    }
-
-    /// <summary>
-    /// Dono, 25/11/2026: do horário coberto pelo pacote, a série das próximas sessões já vem preenchida (mesmo paciente, profissional,
-    /// tipo e horário; a semana seguinte; a quantidade é o saldo sem horário). A pessoa troca dias, horário e quantidade e confere.
-    /// </summary>
-    private async Task MarcarProximasSessoesAsync(FormularioDoAgendamento f, int saldo)
-    {
-        var proxima = f.Data!.Value.AddDays(7);
-        var novo = new FormularioDoAgendamento
-        {
-            PacienteId = f.PacienteId, Paciente = f.Paciente, Faltas = f.Faltas, ProfissionalId = f.ProfissionalId, Data = proxima, Natureza = f.Natureza,
-            TipoId = f.TipoId, Convenio = "particular", Procedimento = f.Procedimento, Observacao = f.Observacao, Serie = true,
-            Quantidade = saldo.ToString(CultureInfo.InvariantCulture), SaldoDoPacote = saldo,
-        };
-        novo.DiasDaSerie.Add(proxima.DayOfWeek);
-        _rForm = null;
-        _form = novo;
-        await LerLivresAsync();
-        if (_livres.Any(h => RotulosDaRecepcao.Hora(h) == f.Hora)) novo.Hora = f.Hora; // o mesmo horário, se estiver livre na semana seguinte
-    }
-
-    private void TrocarSerie(bool serie)
-    {
-        if (_form is not { } f) return;
-        f.Serie = serie;
-        f.Previa = null;
-        if (!serie) f.SaldoDoPacote = null;
-        if (serie && f.DiasDaSerie.Count == 0 && f.Data is { } d) f.DiasDaSerie.Add(d.DayOfWeek);
-    }
-
-    private void MarcarDiaDaSerie(DayOfWeek dia, bool marcado)
-    {
-        if (_form is not { } f) return;
-        if (marcado) f.DiasDaSerie.Add(dia); else f.DiasDaSerie.Remove(dia);
-        f.Previa = null;
-    }
-
-    private void TrocarFrequencia(string? valor)
-    {
-        if (_form is not { } f) return;
-        f.ACada = valor == "2" ? 2 : 1;
-        f.Previa = null;
-    }
-
-    /// <summary>O feriado no dia escolhido no formulário (D064): da grade já lida quando é o mesmo dia; senão, lido uma vez.</summary>
-    private string? _feriadoDoForm;
-    private DateOnly? _proximoDiaUtilDoForm;
-
-    /// <summary>O feriado que impede marcar: só na marcação de um dia (a série pula sozinha o dia que não cabe).</summary>
-    private string? FeriadoQueImpede() => _form is { Serie: false, Marcada: null, AReceber: null } ? _feriadoDoForm : null;
-
-    private async Task LerFeriadoDoFormAsync()
-    {
-        _feriadoDoForm = null;
-        _proximoDiaUtilDoForm = null;
-        if (_form?.Data is not { } d) return;
-        if (_gradeDoDia.Dado is { } gd && gd.Inicio == d && gd.Fim == d) _feriadoDoForm = gd.Feriado;
-        else
-        {
-            try { _feriadoDoForm = (await Marcacao.GradeDoDiaAsync(d, _form.ProfissionalId)).Feriado; }
-#pragma warning disable CA1031 // sem a leitura, o botão fica ligado e o serviço recusa o feriado com a frase no campo Dia
-            catch (Exception ex) { Log.LogWarning(ex, "Agenda: feriado do dia do formulário não lido"); }
-#pragma warning restore CA1031
-        }
-
-        if (_feriadoDoForm is not null) _proximoDiaUtilDoForm = d == _dia && _proximoDiaUtil is { } util ? util : await ProximoDiaUtilAsync(d);
-    }
-
-    private async Task LerLivresAsync()
-    {
-        _livres = [];
-        _livresSemGrade = false;
-        await LerFeriadoDoFormAsync();
-        if (_form is not { ProfissionalId: { } p, Data: { } d } f) return;
-        try { (_livres, _livresSemGrade) = await Marcacao.LivresDoDiaAsync(p, d, f.TipoId); }
-#pragma warning disable CA1031 // sem a lista, o campo diz que não há horário livre; o encaixe continua possível
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: horários livres não lidos"); }
-#pragma warning restore CA1031
-    }
-
-    /// <summary>"Rosa já tem horário com Dra. Lívia neste dia (08:00).": só para o dia que a grade já leu; nulo quando não tem.</summary>
-    private string? JaTemHorarioNoDia(FormularioDoAgendamento f)
-    {
-        if (f.PacienteId is not { } pac || f.ProfissionalId is not { } prof || f.Data is not { } dia || dia != _dia) return null;
-        var ja = _gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).Select(b => b.Agendamento)
-            .Where(a => a.PacienteId == pac && a.ProfissionalId == prof && a.Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou))
-            .OrderBy(a => a.Inicio).ToList();
-        return ja is { Count: > 0 }
-            ? $"{f.Paciente ?? "O paciente"} já tem horário com {ja[0].Profissional} neste dia ({string.Join(", ", ja.Select(a => RotulosDaRecepcao.Hora(a.Inicio)))}). Confira antes de marcar outro."
-            : null;
     }
 
     /// <summary>A cobrança do horário recém-marcado, quando o balcão recebe agora; nula (sem preço, já pago, falha) e o pop-out fecha como antes.</summary>
@@ -1808,130 +1371,6 @@
             return null;
         }
     }
-
-    /// <summary>Recebido no Agendar: o horário fica pago; fecha e relê a agenda.</summary>
-    private async Task RecebidoAoMarcarAsync()
-    {
-        _form = null;
-        await RecarregarAsync();
-    }
-
-    /// <summary>D074: pago ao marcar, o pop-out pequeno oferece imprimir o comprovante na hora (ele também fica no Caixa do balcão).</summary>
-    private (Guid Id, string? Paciente)? _comprovanteAoMarcar;
-
-    private async Task MarcarAsync()
-    {
-        if (_form is not { } f) return;
-        var faltando = new Dictionary<string, string>();
-        if (f.PacienteId is null) faltando["Paciente"] = "Escolha o paciente (busque pelo nome, CPF ou telefone).";
-        if (f.ProfissionalId is null) faltando["Profissional"] = "Escolha o profissional.";
-        if (f.Data is null) faltando["Data"] = "Escolha o dia.";
-        if (_tipos.Count > 0 && f.TipoId is null) faltando["Tipo"] = "Escolha o tipo de atendimento: a duração vem dele.";
-        var hora = Formato.LerHora(f.Hora) ?? default;
-        if (Formato.LerHora(f.Hora) is null) faltando["Inicio"] = f.Encaixe ? "Informe o horário do encaixe." : "Escolha um horário livre (ou marque como encaixe).";
-        if (f.Convenio is null) faltando["Convenio"] = "Escolha particular ou o convênio.";
-        var quantidade = 0;
-        if (f.Serie)
-        {
-            if (f.DiasDaSerie.Count == 0) faltando["Dias"] = "Marque ao menos um dia da semana para a série.";
-            if (!int.TryParse(f.Quantidade, NumberStyles.None, CultureInfo.InvariantCulture, out quantidade)) faltando["Quantidade"] = $"Informe quantas sessões (de 2 a {RegrasDaSerie.Maximo}).";
-        }
-
-        if (faltando.Count > 0) { _rForm = ResultadoDaAcao.Recusado($"Nada foi gravado. Corrija {(faltando.Count == 1 ? "o campo marcado" : $"os {faltando.Count} campos marcados")}.", faltando); return; }
-
-        var convenio = f.Convenio == "particular" ? (Guid?)null : Guid.Parse(f.Convenio!);
-        var natureza = NaturezaDe(f);
-        // O livre de quem não tem grade entra como encaixe (a regra da agenda só confere o turno de quem tem grade).
-        var dados = new DadosDoAgendamento(f.PacienteId!.Value, f.ProfissionalId!.Value, f.Data!.Value, hora, natureza, convenio, f.Encaixe || (_livresSemGrade && !f.Serie),
-            CodigoDoProcedimento: natureza == TipoDeAgendamento.Exame ? f.Procedimento : null, Observacao: f.Observacao, TipoDeAtendimentoId: f.TipoId);
-        if (f.Serie)
-        {
-            var pedido = new DadosDaSerie(dados, [.. f.DiasDaSerie], f.ACada, quantidade, f.SaldoDoPacote is not null);
-            if (f.Previa is null)
-            {
-                var previa = await Marcacao.PreverSerieAsync(pedido);
-                _rForm = previa.Resultado.Ok ? null : previa.Resultado;
-                if (previa.Resultado.Ok) f.Previa = previa.Sessoes;
-                return;
-            }
-
-            var marcada = await Marcacao.MarcarSerieAsync(pedido);
-            _rForm = marcada.Resultado;
-            if (!marcada.Resultado.Ok) { f.Previa = null; return; }
-            Notificacoes.Sucesso($"{marcada.Resultado.Mensagem} {f.Paciente}.");
-            f.Marcada = marcada.Sessoes;
-            await RecarregarAsync();
-            return;
-        }
-
-        _rForm = await Servico.MarcarAsync(dados);
-        if (!_rForm.Ok) return;
-        Notificacoes.Sucesso($"{_rForm.Mensagem} {f.Paciente}.");
-        // Particular: o pop-out vira a confirmação com o valor e o "Receber agora" (B6; desenho do UX, v13/desenho-pagamento-recepcao.md).
-        if (convenio is null && _rForm.Id is { } novo && Usuario.Pode(P.ReceberNoBalcao) && await CobrancaAoMarcarAsync(novo) is { } aReceber)
-        {
-            f.AReceber = aReceber;
-            f.Confirmacao = $"Agendado: {f.Paciente}, {RotulosDaRecepcao.DiaDaSemana(f.Data!.Value)} às {RotulosDaRecepcao.Hora(hora)} com {aReceber.Profissional}.";
-            if (_visao == "dia" && f.Data != _dia) _dia = f.Data!.Value;
-            await RecarregarAsync();
-            return;
-        }
-
-        _form = null;
-        if (_visao == "dia" && f.Data != _dia) _dia = f.Data!.Value;
-        await RecarregarAsync();
-    }
-
-    private RenderFragment ResultadoDaSerie(IReadOnlyList<SessaoPrevista> sessoes) => __builder =>
-    {
-        var fora = sessoes.Where(s => !s.Cabe).ToList();
-        <div class="pilha g-16" data-serie-marcada>
-            <Aviso Tipo="@(fora.Count == 0 ? "sucesso" : "atencao")"><strong>@sessoes.Count(s => s.Cabe) de @sessoes.Count</strong> sessões marcadas@(fora.Count == 0 ? "." : $"; {fora.Count} ficaram de fora.")</Aviso>
-            @if (fora.Count > 0)
-            {
-                <section class="secao-do-form" aria-labelledby="sr-fora">
-                    <h3 id="sr-fora">Ficaram de fora</h3>
-                    <ul class="lista-simples" data-sessoes-de-fora>
-                        @foreach (var s in fora)
-                        {
-                            <li class="sessoes__fora"><span>Sessão @s.Numero · @RotulosDaRecepcao.DiaDaSemana(s.Data) às @RotulosDaRecepcao.Hora(s.Inicio)</span><span class="t-12 suave">@s.Motivo</span></li>
-                        }
-                    </ul>
-                    <p class="t-12 suave">Para essas, use Achar horário ou o encaixe.</p>
-                </section>
-            }
-        </div>
-    };
-
-    private string TituloDoFormulario() => _form switch
-    {
-        { Marcada: not null } => "Série marcada",
-        { AReceber: not null } => "Agendado",
-        { Serie: true, SaldoDoPacote: not null } => "Marcar as próximas sessões",
-        { Serie: true } => "Marcar série",
-        { Encaixe: true, DoLivreSemGrade: false } => "Encaixar paciente",
-        _ => "Agendar",
-    };
-
-    private string? SubtituloDoFormulario() => _form switch
-    {
-        { Marcada: not null } => null,
-        { AReceber: not null } => "O particular paga ao marcar ou na chegada.",
-        { Serie: true, SaldoDoPacote: not null } => "Do pacote: só as que cabem na agenda e na validade são marcadas; as outras ficam listadas.",
-        { Serie: true } => "Confira as sessões antes: só as que cabem são marcadas; as outras ficam listadas.",
-        { Encaixe: true, DoLivreSemGrade: true } => "Horário livre de quem ainda não tem grade: entra como encaixe.",
-        { Encaixe: true } => "Fora da grade ou por cima de outro horário, marcado como encaixe.",
-        { Serie: false } when _livresSemGrade => "Horário livre de quem ainda não tem grade: entra como encaixe.",
-        _ => "Um horário livre da grade do profissional.",
-    };
-
-    private string RotuloDoMarcar() => _form switch
-    {
-        { Serie: true, Previa: null } => "Ver as sessões",
-        { Serie: true, Previa: { } p } => $"Marcar {Formato.Quantos(p.Count(s => s.Cabe), "sessão", "sessões")}",
-        { Encaixe: true, DoLivreSemGrade: false } => "Encaixar",
-        _ => "Agendar",
-    };
 
     private Task AbrirRemarcarAsync(AgendamentoNaTela a)
     {
@@ -2091,8 +1530,6 @@
 
     private TipoDeAtendimentoNaTela? TipoDe(Guid? id) => id is { } x ? _tipos.FirstOrDefault(t => t.TipoId == x) : null;
 
-    private TipoDeAgendamento NaturezaDe(FormularioDoAgendamento f) => TipoDe(f.TipoId)?.Natureza ?? f.Natureza;
-
     /// <summary>O tipo que o sistema sabe: o único da especialidade do profissional; senão, a consulta geral. Nunca um palpite entre vários.</summary>
     /// <summary>
     /// R28 (Bot Recepção, 19/11): o retorno pedido vinha "Retorno · Cardiologia" para o clínico geral (o primeiro retorno da
@@ -2134,13 +1571,6 @@
             .SelectMany(c => c.Blocos).Where(b => profissional is null || b.Agendamento.ProfissionalId == profissional)
             .Where(b => b.TipoDeAtendimentoId is not null).DistinctBy(b => b.Agendamento.AgendamentoId)
             .GroupBy(b => b.TipoDeAtendimentoId!.Value).ToDictionary(g => g.Key, g => g.Count());
-
-    // B9: "vai para a guia" só vale para convênio; no particular a dica é só a duração.
-    private string? DicaDoTipo(FormularioDoAgendamento f) => TipoDe(f.TipoId) is not { } t
-        ? null
-        : f.Convenio is null or "particular"
-            ? $"{t.DuracaoEmMinutos} minutos."
-            : $"{t.DuracaoEmMinutos} minutos · vai para a guia como {RotulosDaRecepcao.Tipo(t.Natureza).ToLower(Formato.PtBr)}.";
 
     // ───────────── Grade e bloqueio ─────────────
 
@@ -2278,10 +1708,6 @@
         ];
     }
 
-    /// <summary>Os horários livres em pílulas, separados em manhã, tarde e noite.</summary>
-    private List<OpcaoDeEscolha> EscolhaDeHorario() =>
-        [.. _livres.Select(h => new OpcaoDeEscolha(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h), Grupo: h.Hour < 12 ? "Manhã" : h.Hour < 18 ? "Tarde" : "Noite"))];
-
     /// <summary>Uma lista simples (Opcao) como opções do pop-out de escolha.</summary>
     private static List<OpcaoDeEscolha> Escolha(IEnumerable<Opcao> opcoes) => [.. opcoes.Select(OpcaoDeEscolha.De)];
 
@@ -2298,44 +1724,6 @@
         .. _usuarios.Where(u => u.Profissional is null || _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.UsuarioId == u.UsuarioId)
             .Select(u => new Opcao(u.UsuarioId.ToString(), u.Nome)),
     ];
-
-    private sealed class FormularioDoAgendamento
-    {
-        /// <summary>O horário veio do sistema (o próximo livre), não da pessoa: a dica diz isso.</summary>
-        public bool Sugerido { get; set; }
-        public Guid? PacienteId { get; set; }
-        public string? Paciente { get; set; }
-        public int? Faltas { get; set; }
-        public Guid? ProfissionalId { get; set; }
-        public DateOnly? Data { get; set; }
-        public string? Hora { get; set; }
-        public bool Encaixe { get; set; }
-        /// <summary>Veio do clique num livre de quem não tem grade: título e botão de "Agendar", encaixe marcado.</summary>
-        public bool DoLivreSemGrade { get; set; }
-        public TipoDeAgendamento Natureza { get; set; } = TipoDeAgendamento.Consulta;
-        public Guid? TipoId { get; set; }
-        public string? Convenio { get; set; }
-        public string? DicaDoConvenio { get; set; }
-        public string? Procedimento { get; set; }
-        public string? Observacao { get; set; }
-        public bool Serie { get; set; }
-        public HashSet<DayOfWeek> DiasDaSerie { get; } = [];
-        public int ACada { get; set; } = 1;
-        public string? Quantidade { get; set; } = "10";
-
-        /// <summary>A série das próximas sessões do pacote: as sessões ainda sem horário (o teto da quantidade; o serviço confere de novo).</summary>
-        public int? SaldoDoPacote { get; set; }
-        public IReadOnlyList<SessaoPrevista>? Previa { get; set; }
-        public IReadOnlyList<SessaoPrevista>? Marcada { get; set; }
-
-        /// <summary>Marcado um particular que o balcão recebe agora: a confirmação com o valor e o "Receber agora".</summary>
-        public CobrancaNoBalcao? AReceber { get; set; }
-
-        public string? Confirmacao { get; set; }
-
-        /// <summary>"Receber agora" clicado: o miolo vira o recebimento embutido.</summary>
-        public bool Recebendo { get; set; }
-    }
 
     private sealed class FormularioDoContato(AgendamentoNaTela agendamento)
     {

@@ -29,7 +29,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
     private async Task<GradeDaAgenda> MontarDiaAsync(DateOnly data, FiltroDaAgenda filtro, CancellationToken ct)
     {
         var todos = await ProfissionaisAtivosAsync(ct).ConfigureAwait(false);
-        var profissionais = todos.Where(p => filtro.AceitaProfissional(p.ProfissionalId, p.Especialidade)).ToList();
+        var profissionais = todos.Where(p => filtro.AceitaProfissional(p.ProfissionalId, p.QueAtende)).ToList();
         var ids = profissionais.Select(p => p.ProfissionalId).ToList();
         var contexto = await ContextoDaGradeAsync(ids, data, data, ct).ConfigureAwait(false);
         var colunas = profissionais.Select(p => Coluna(p, data, contexto, filtro)).ToList();
@@ -115,7 +115,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
 
         var especialidade = !string.IsNullOrWhiteSpace(busca.Especialidade) ? busca.Especialidade.Trim() : busca.ProfissionalId is null ? tipo?.Especialidade : null;
         var candidatos = todos.Where(p => p.Configurada && (busca.ProfissionalId is null || p.ProfissionalId == busca.ProfissionalId)
-            && (especialidade is null || string.Equals(p.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase))).ToList();
+            && (especialidade is null || p.Atende(especialidade))).ToList();
         if (candidatos.Count == 0)
         {
             return [];
@@ -162,6 +162,40 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         }
 
         return new LivresParaMarcar(ProcuraDeHorario.Livres(agenda, data, duracao, doDia, bloqueios, Feriado(data), AgoraNaClinica).Select(h => h.Inicio).ToList());
+    }
+
+    public async Task<IReadOnlyDictionary<DateOnly, SituacaoDoDiaNaAgenda>> SituacaoDoMesAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var de = new DateOnly(ano, mes, 1);
+        var ate = de.AddMonths(1).AddDays(-1);
+        var agenda = ComGrade(await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false));
+        var doMes = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data >= de && a.Data <= ate), ct).ConfigureAwait(false))
+            .ToLookup(a => a.Data);
+        var bloqueios = await BloqueiosAtivosAsync(de, ate, ct).ConfigureAwait(false);
+        var hoje = Hoje;
+        var situacao = new Dictionary<DateOnly, SituacaoDoDiaNaAgenda>();
+        for (var d = de; d <= ate; d = d.AddDays(1))
+        {
+            var dia = d;
+            var feriado = Feriado(dia);
+            SituacaoDoDiaNaAgenda s;
+            if (feriado is not null) s = SituacaoDoDiaNaAgenda.Feriado;
+            else if (bloqueios.Any(b => b.HoraDe is null && b.De <= dia && b.Ate >= dia && (b.ProfissionalId is null || b.ProfissionalId == profissionalId))) s = SituacaoDoDiaNaAgenda.Bloqueado;
+            else if (dia < hoje || agenda is not null && agenda.TurnoDo(dia) is null) s = SituacaoDoDiaNaAgenda.SemAtendimento;
+            else
+            {
+                var doDia = doMes[dia].ToList();
+                var livres = agenda is null
+                    ? ProcuraDeHorario.LivresSemGrade(profissionalId, dia, ProcuraDeHorario.DuracaoSemAgenda(doDia), doDia, bloqueios, null, AgoraNaClinica)
+                    : ProcuraDeHorario.Livres(agenda, dia, null, doDia, bloqueios, null, AgoraNaClinica);
+                s = livres.Count > 0 ? SituacaoDoDiaNaAgenda.Livre : SituacaoDoDiaNaAgenda.Cheio;
+            }
+
+            situacao[dia] = s;
+        }
+
+        return situacao;
     }
 
     public async Task<IReadOnlyList<TipoDeAtendimentoNaTela>> TiposAsync(bool incluirInativos = false, CancellationToken ct = default)
@@ -436,7 +470,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         var cancelados = c.NaTela.SelectMany(g => g).Where(a => ids.Contains(a.ProfissionalId) && a.Situacao == SituacaoDoAgendamento.Cancelado
                 && filtro.AceitaHorario(a, tipoDe.GetValueOrDefault(a.AgendamentoId), null, PrimeiraVez(a, c)))
             .OrderBy(a => a.Data).ThenBy(a => a.Inicio).ToList();
-        var especialidades = todos.Where(p => p.Especialidade is not null).Select(p => p.Especialidade!).Distinct(StringComparer.OrdinalIgnoreCase)
+        var especialidades = todos.SelectMany(p => p.QueAtende).Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(e => e, StringComparer.Create(PtBr, true)).ToList();
         return new GradeDaAgenda(inicio, fim, feriado, de, ate, colunas, cancelados, especialidades, c.Pedidos.Count);
     }

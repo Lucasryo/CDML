@@ -188,3 +188,18 @@ button.selo.selo--botao:hover { box-shadow: inset 0 0 0 var(--traco-1) var(--cor
 @media (pointer: coarse), (max-width: 1023px) {
   button.selo.selo--botao { min-height: var(--controle-48); min-width: var(--controle-48); }
 }
+
+/* Nova pessoa (v89): "O que faz" em cartões, um por perfil, com a frase do que a pessoa vê. O escolhido: fundo lagoa suave e o visto. */
+.cartoes-de-perfil { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--esp-8); }
+.cartoes-de-perfil__lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-8); }
+.cartao-de-perfil { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-4); padding: var(--esp-16); min-height: var(--controle-48);
+  text-align: left; font: inherit; color: var(--cor-texto); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-campo); cursor: pointer; }
+.cartao-de-perfil:hover { border-color: var(--cor-borda-controle); }
+.cartao-de-perfil--escolhido { background: var(--cor-acao-suave); border-color: var(--cor-acao); }
+.cartao-de-perfil__nome { display: inline-flex; align-items: center; gap: var(--esp-8); font-weight: var(--peso-forte); }
+.cartao-de-perfil__frase { font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-texto-suave); }
+@media (max-width: 767px) {
+  .cartoes-de-perfil__lista { grid-template-columns: minmax(0, 1fr); }
+}
+/* Os selos do que falta numa linha só (o 1º e o "+N"), também no tablet (768). */
+[data-selos-faltam] { flex-wrap: nowrap; white-space: nowrap; }
