@@ -48,6 +48,12 @@ public sealed class PrecoDoParticular
     /// <summary>O tipo de atendimento da agenda (<c>TipoDeAtendimentoDaAgenda</c>, a "modalidade"). Nulo: todos.</summary>
     public Guid? TipoDeAtendimentoId { get; private set; }
 
+    /// <summary>
+    /// v91 (dono): o convênio (<c>ConvenioDeFaturamento</c>) que combinou este preço por especialidade, exame ou sessão (o BRASEG).
+    /// Nulo: preço do particular. Um preço de convênio nunca serve ao particular, nem o contrário (<see cref="ServePara"/>).
+    /// </summary>
+    public Guid? ConvenioId { get; private set; }
+
     public string Descricao { get; private set; }
 
     public decimal Valor { get; private set; }
@@ -78,18 +84,18 @@ public sealed class PrecoDoParticular
     public bool VigenteEm(DateOnly data) => data >= VigenteDe && (VigenteAte is null || data <= VigenteAte);
 
     /// <summary>Mesma chave: o preço novo fecha este.</summary>
-    public bool MesmaChave(TipoDeAgendamento tipo, string? codigo, Guid? profissionalId, string? especialidade = null, Guid? tipoDeAtendimentoId = null) =>
-        Tipo == tipo && CodigoDoProcedimento == LimparCodigo(codigo) && ProfissionalId == profissionalId
+    public bool MesmaChave(TipoDeAgendamento tipo, string? codigo, Guid? profissionalId, string? especialidade = null, Guid? tipoDeAtendimentoId = null, Guid? convenioId = null) =>
+        ConvenioId == (convenioId == Guid.Empty ? null : convenioId) && Tipo == tipo && CodigoDoProcedimento == LimparCodigo(codigo) && ProfissionalId == profissionalId
         && string.Equals(Especialidade, LimparEspecialidade(especialidade), StringComparison.OrdinalIgnoreCase) && TipoDeAtendimentoId == (tipoDeAtendimentoId == Guid.Empty ? null : tipoDeAtendimentoId);
 
     /// <summary>Serve para o atendimento: mesmo tipo e, se o preço tem código, profissional, especialidade ou tipo de atendimento, os mesmos.</summary>
-    public bool ServePara(TipoDeAgendamento tipo, string? codigo, Guid profissionalId, string? especialidade = null, Guid? tipoDeAtendimentoId = null) =>
-        Tipo == tipo && (CodigoDoProcedimento is null || CodigoDoProcedimento == LimparCodigo(codigo)) && (ProfissionalId is null || ProfissionalId == profissionalId)
+    public bool ServePara(TipoDeAgendamento tipo, string? codigo, Guid profissionalId, string? especialidade = null, Guid? tipoDeAtendimentoId = null, Guid? convenioId = null) =>
+        ConvenioId == (convenioId == Guid.Empty ? null : convenioId) && Tipo == tipo && (CodigoDoProcedimento is null || CodigoDoProcedimento == LimparCodigo(codigo)) && (ProfissionalId is null || ProfissionalId == profissionalId)
         && (Especialidade is null || string.Equals(Especialidade, LimparEspecialidade(especialidade), StringComparison.OrdinalIgnoreCase))
         && (TipoDeAtendimentoId is null || TipoDeAtendimentoId == tipoDeAtendimentoId);
 
     public static PrecoDoParticular Criar(TipoDeAgendamento tipo, string? codigo, Guid? profissionalId, string descricao, decimal valor, DateOnly vigenteDe,
-        Autor autor, DateTimeOffset agora, string? especialidade = null, Guid? tipoDeAtendimentoId = null)
+        Autor autor, DateTimeOffset agora, string? especialidade = null, Guid? tipoDeAtendimentoId = null, Guid? convenioId = null)
     {
         ArgumentNullException.ThrowIfNull(autor);
         if (!Enum.IsDefined(tipo))
@@ -132,6 +138,7 @@ public sealed class PrecoDoParticular
             ProfissionalId = profissionalId == Guid.Empty ? null : profissionalId,
             Especialidade = LimparEspecialidade(especialidade),
             TipoDeAtendimentoId = tipoDeAtendimentoId == Guid.Empty ? null : tipoDeAtendimentoId,
+            ConvenioId = convenioId == Guid.Empty ? null : convenioId,
             Descricao = descricao.Trim(),
             Valor = valor,
             VigenteDe = vigenteDe,
@@ -192,10 +199,10 @@ public static class TabelaDoParticular
     /// Nulo: a tabela não tem preço, e a recepção não inventa um.
     /// </summary>
     public static PrecoDoParticular? PrecoPara(IEnumerable<PrecoDoParticular> precos, TipoDeAgendamento tipo, string? codigo, Guid profissionalId, DateOnly data,
-        string? especialidade = null, Guid? tipoDeAtendimentoId = null)
+        string? especialidade = null, Guid? tipoDeAtendimentoId = null, Guid? convenioId = null)
     {
         ArgumentNullException.ThrowIfNull(precos);
-        return precos.Where(p => p.VigenteEm(data) && p.ServePara(tipo, codigo, profissionalId, especialidade, tipoDeAtendimentoId))
+        return precos.Where(p => p.VigenteEm(data) && p.ServePara(tipo, codigo, profissionalId, especialidade, tipoDeAtendimentoId, convenioId))
             .OrderByDescending(p => p.Especificidade).ThenByDescending(p => p.VigenteDe).FirstOrDefault();
     }
 }

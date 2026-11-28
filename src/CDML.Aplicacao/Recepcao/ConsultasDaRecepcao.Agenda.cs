@@ -46,12 +46,15 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         };
     }
 
-    public async Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default)
+    public Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default) =>
+        PrecoPrevistoAsync(profissionalId, tipo, tipoDeAtendimentoId, data, null, ct);
+
+    public async Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, Guid? convenioId, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == tipo), ct).ConfigureAwait(false);
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == tipo && p.ConvenioId == convenioId), ct).ConfigureAwait(false);
         var especialidade = await ContaDoAgendamento.EspecialidadeAsync(Dados, profissionalId, ct).ConfigureAwait(false);
-        return TabelaDoParticular.PrecoPara(precos, tipo, null, profissionalId, data, especialidade, tipoDeAtendimentoId)?.Valor;
+        return TabelaDoParticular.PrecoPara(precos, tipo, null, profissionalId, data, especialidade, tipoDeAtendimentoId, convenioId)?.Valor;
     }
 
     public Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct = default) =>

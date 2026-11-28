@@ -210,7 +210,7 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
                 (dados.ProfissionalId == Guid.Empty, "Profissional", "Escolha o profissional.")) is { } falta) return falta;
         var r = await agenda.MarcarAsync(dados, ct);
         // A frase concorda com o tipo: "consulta marcada", "retorno marcado", "exame marcado" (a coleta é exame).
-        var feito = $"{Agendamento.Rotulo(dados.Tipo)} {(dados.Tipo == TipoDeAgendamento.Consulta ? "marcada" : "marcado")} para {dados.Data:dd/MM} às {dados.Inicio:HH\\:mm}{(dados.Encaixe ? " (encaixe)" : string.Empty)}.";
+        var feito = $"{Agendamento.Rotulo(dados.Tipo)} {(dados.Tipo is TipoDeAgendamento.Consulta or TipoDeAgendamento.Sessao ? "marcada" : "marcado")} para {dados.Data:dd/MM} às {dados.Inicio:HH\\:mm}{(dados.Encaixe ? " (encaixe)" : string.Empty)}.";
         return DaRecepcao.Traduzir(r, ComAvisos(feito, r.Valor?.Avisos), Campos, r.Valor?.AgendamentoId);
     }
 

@@ -273,6 +273,13 @@ public interface IConsultasDaAgenda
     /// </summary>
     Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default);
 
+    /// <summary>
+    /// v91 (dono): com convênio, o preço que o convênio combinou por especialidade, exame ou sessão (o BRASEG), pela mesma regra;
+    /// nulo: o convênio não tem esse preço. Sem convênio, o do particular.
+    /// </summary>
+    Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, Guid? convenioId, CancellationToken ct = default) =>
+        convenioId is null ? PrecoPrevistoAsync(profissionalId, tipo, tipoDeAtendimentoId, data, ct) : Task.FromResult<decimal?>(null);
+
     /// <summary>Os próximos horários livres (até 5), do mais cedo ao mais tarde.</summary>
     Task<IReadOnlyList<HorarioSugerido>> ProximosHorariosAsync(BuscaDeHorario busca, CancellationToken ct = default);
 

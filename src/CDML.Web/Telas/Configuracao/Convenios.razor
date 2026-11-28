@@ -107,6 +107,12 @@ else
                 <Abas Itens="AbasDoConvenio" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Convênio" />
                 @if (_aba == "tabela" && PodeConfigurar && !encerrado) {<Botao Icone="mais" Compacto="true" OnClick="() => AbrirNovoPreco(null)" data-acao="incluir-procedimento">Incluir procedimento</Botao>}
             </div>
+            @* v91 (dono): o convênio também tem preço de consulta por especialidade, por exame e por sessão (o BRASEG), na mesma tabela do particular. *@
+            @if (_aba == "tabela" && !encerrado)
+            {
+                <p class="t-14" data-precos-por-especialidade>Preço de consulta por especialidade, de exame ou de sessão, sem código TUSS:
+                    <a class="link" href="@($"configuracao/particular?convenio={c.ConvenioId}")" data-acao="precos-por-especialidade">Preços por especialidade, exame e sessão</a></p>
+            }
 
             @if (_aba == "tabela")
             {

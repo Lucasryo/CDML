@@ -164,7 +164,7 @@ public sealed partial class CentralDeRelatorios
                     continue;
                 }
 
-                var codigo = Procedimento.LimparCodigo(a.CodigoDoProcedimento ?? (a.Tipo == TipoDeAgendamento.Exame ? null : consultaDaAgenda.GetValueOrDefault(a.ProfissionalId)));
+                var codigo = Procedimento.LimparCodigo(a.CodigoDoProcedimento ?? (Agendamento.EhConsulta(a.Tipo) ? consultaDaAgenda.GetValueOrDefault(a.ProfissionalId) : null));
                 var preco = codigo.Length == 0 ? null : precosDosConvenios.Where(x => x.ConvenioId == convenio && x.CodigoTuss == codigo && x.VigenteEm(a.Data))
                     .OrderByDescending(x => x.VigenteDe).FirstOrDefault();
                 lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, especialidade, nome, preco?.Valor, 0m));

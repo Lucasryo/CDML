@@ -39,7 +39,7 @@
         <p class="t-12 suave" data-colunas>
             @if (_aba == ImportacaoSobreOMotor.Precos)
             {
-                <span>Colunas: <strong>tipo</strong> (consulta, retorno ou exame), <strong>descrição</strong>, <strong>valor</strong>; se tiver, código TUSS e "desde" (dd/mm/aaaa).</span>
+                <span>Colunas: <strong>tipo</strong> (consulta, retorno, exame, sessão ou pacote), <strong>descrição</strong>, <strong>valor</strong>; se tiver, tabela (particular ou o convênio), especialidade, atendimento (o exame ou o procedimento), código TUSS, "desde" (dd/mm/aaaa) e, no pacote, sessões e validade.</span>
             }
             else
             {
@@ -55,11 +55,16 @@
             <p class="t-12 suave">@Formato.Quantos(p.Linhas.Count, "linha", "linhas")</p></div>
             <Botao Tipo="texto" Compacto="true" OnClick="Trocar" data-acao="trocar-arquivo">Trocar arquivo</Botao></div>
         <div class="contagem" data-contagem-da-previa>
-            @{ var substituem = p.Linhas.Count(l => l.Situacao == SituacaoDaLinha.Pronta && l.Motivo is not null); }
+            @{ var substituem = p.Substituem; }
             <div class="contagem__item contagem__item--ok"><span class="t-24 num" data-prontas>@p.Prontas</span><span>@(substituem > 0 ? $"entram ({substituem} substituem o preço de hoje)" : "entram")</span></div>
-            <div class="contagem__item"><span class="t-24 num">@p.JaExistem</span><span>já existem e ficam de fora</span></div>
+            <div class="contagem__item"><span class="t-24 num" data-ja-existem>@p.JaExistem</span><span>@(_aba == ImportacaoSobreOMotor.Precos ? "já existem e ficam iguais" : "já existem e ficam de fora")</span></div>
             <div class="contagem__item contagem__item--recusa"><span class="t-24 num">@p.ComErro</span><span>com erro</span></div>
         </div>
+        @* v91: o que a carga cria antes dos preços (especialidades, exames, procedimentos e sessões, convênios). *@
+        @if (p.Cadastros.Count > 0)
+        {
+            <Aviso Tipo="info" data-cadastros-novos><strong>A carga também cria:</strong> @string.Join(" ", p.Cadastros)</Aviso>
+        }
         @if (p.ComErro > 0)
         {
             <div class="linha g-8"><span class="t-12 suave cresce">As linhas com erro vêm primeiro. Corrija na planilha e escolha o arquivo de novo.</span>
@@ -71,7 +76,7 @@
                 @* Erros primeiro (o que pede ação), depois o que já existe, depois o que entra; dentro de cada um, a ordem da planilha. *@
                 @foreach (var l in ErrosPrimeiro(p).Take(LinhasNaTela))
                 {
-                    var substitui = l.Situacao == SituacaoDaLinha.Pronta && l.Motivo is not null;
+                    var substitui = l.Situacao == SituacaoDaLinha.Pronta && l.Substitui;
                     <tr data-linha-previa="@l.Numero"><td class="num">@l.Numero</td><td>@l.Resumo</td>
                         <td><span class="pilha g-4"><span><Selo Texto="@(substitui ? "Substitui" : Rotulo(l.Situacao))" Tipo="@(substitui ? "atencao" : Tom(l.Situacao))" /></span>@if (l.Motivo is not null) {<span class="t-12 @(l.Situacao == SituacaoDaLinha.Erro ? "cor-erro" : "suave")">@l.Motivo</span>}</span></td></tr>
                 }
@@ -192,7 +197,10 @@
     private async Task BaixarModeloAsync()
     {
         var (nome, conteudo) = _aba == ImportacaoSobreOMotor.Precos
-            ? ("modelo-tabela-do-particular.csv", "tipo;descrição;valor;código;desde\r\nconsulta;Consulta clínica;250,00;10101012;01/01/2027\r\n")
+            ? ("modelo-tabela-de-precos.csv", "tabela;tipo;especialidade;atendimento;descrição;valor;código;desde;duração;sessões;validade;ans\r\n"
+               + "Particular;consulta;Clínica geral;;Consulta clínica;245,00;10101012;01/01/2027;;;;\r\n"
+               + "Particular;sessão;Dermatologia;Infiltração;Infiltração;245,00;;;30;;;\r\n"
+               + "Particular;pacote;;Infiltração;Infiltração · 3 sessões;610,00;;;;3;180;\r\n")
             : ("modelo-pacientes.csv", "nome;nascimento;cpf;telefone;e-mail;sexo;responsável;cpf do responsável\r\nMaria Exemplo da Silva;15/03/1980;;(11) 90000-0000;maria@exemplo.com;F;;\r\n");
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(conteudo)).ToArray();
         try { await JS.InvokeVoidAsync("cdml.baixar", nome, "text/csv", Convert.ToBase64String(bytes)); }

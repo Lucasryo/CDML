@@ -260,18 +260,18 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
         var profissional = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == a.ProfissionalId), ct).ConfigureAwait(false)
             ?? throw new RegraVioladaException("O profissional do atendimento não foi encontrado no cadastro.", "profissional");
         var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(x => x.Id == a.ProfissionalId), ct).ConfigureAwait(false);
-        var codigo = a.CodigoDoProcedimento ?? (a.Tipo == TipoDeAgendamento.Exame ? null : agenda?.ProcedimentoDaConsulta);
+        var codigo = a.CodigoDoProcedimento ?? (Agendamento.EhConsulta(a.Tipo) ? agenda?.ProcedimentoDaConsulta : null);
         if (codigo is null)
         {
-            throw new RegraVioladaException(a.Tipo == TipoDeAgendamento.Exame
-                ? "O exame foi marcado sem o código do procedimento: o faturamento escolhe o procedimento ao criar a guia."
+            throw new RegraVioladaException(!Agendamento.EhConsulta(a.Tipo)
+                ? $"{(a.Tipo == TipoDeAgendamento.Sessao ? "A sessão" : "O exame")} foi marcad{(a.Tipo == TipoDeAgendamento.Sessao ? "a" : "o")} sem o código do procedimento: o faturamento escolhe o procedimento ao criar a guia."
                 : $"A agenda de {profissional.Nome} não tem o código da consulta: informe em Agenda > Grade, ou crie a guia à mão.", "procedimento");
         }
 
         var nome = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == a.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false) ?? string.Empty;
         var carteirinhas = (await CarteirinhasAsync([a.PacienteId], ct).ConfigureAwait(false)).Select(c => c.ParaAviso());
         var carteirinha = RegrasDaAgenda.CarteirinhaDoDia(convenioId, carteirinhas, a.Data);
-        var consulta = a.Tipo != TipoDeAgendamento.Exame;
+        var consulta = Agendamento.EhConsulta(a.Tipo);
 
         // A autorização prévia que a recepção registrou vai na guia (um dado, um lugar): só a autorizada, do mesmo convênio, válida no dia.
         var registro = await Dados.PrimeiroAsync(Dados.Ler<AutorizacaoDoAgendamento>().Where(r => r.AgendamentoId == a.Id), ct).ConfigureAwait(false);

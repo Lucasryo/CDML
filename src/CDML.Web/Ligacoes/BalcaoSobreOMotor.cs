@@ -72,18 +72,24 @@ public sealed class TabelaDoParticularSobreOMotor(IServicoDaTabelaDoParticular s
         ["tipo"] = "Tipo", ["codigo"] = "Codigo", ["profissional"] = "Profissional", ["descricao"] = "Descricao", ["valor"] = "Valor", ["vigenteDe"] = "VigenteDe",
         ["vigenteAte"] = "VigenteAte", ["contaDoPix"] = "ContaDoPix", ["contaDosCartoes"] = "ContaDosCartoes", ["categoria"] = "Categoria",
         // v90: o erro da especialidade e do exame fica junto do campo (antes caía no aviso do topo do pop-out).
-        ["especialidade"] = "Especialidade", ["tipoDeAtendimento"] = "TipoDeAtendimento",
+        ["especialidade"] = "Especialidade", ["tipoDeAtendimento"] = "TipoDeAtendimento", ["convenio"] = "Convenio",
     };
 
     public Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default) => servico.LerAsync(ct);
 
+    public Task<TabelaDoParticularNaTela> LerAsync(Guid? convenioId, CancellationToken ct = default) => servico.LerAsync(convenioId, ct);
+
+    public Task<ResultadoDaAcao> IncluirPrecoAsync(TipoDeAgendamento? tipo, string? codigo, Guid? profissionalId, string? descricao, decimal? valor, DateOnly? vigenteDe,
+        string? especialidade = null, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default) =>
+        IncluirPrecoAsync(tipo, codigo, profissionalId, descricao, valor, vigenteDe, especialidade, tipoDeAtendimentoId, null, ct);
+
     public async Task<ResultadoDaAcao> IncluirPrecoAsync(TipoDeAgendamento? tipo, string? codigo, Guid? profissionalId, string? descricao, decimal? valor, DateOnly? vigenteDe,
-        string? especialidade = null, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default)
+        string? especialidade, Guid? tipoDeAtendimentoId, Guid? convenioId, CancellationToken ct = default)
     {
         if (Traducao.Faltando((tipo is null, "Tipo", "Escolha o tipo de atendimento."), (string.IsNullOrWhiteSpace(descricao), "Descricao", "Descreva como sai no recibo."),
                 (valor is not > 0, "Valor", "Informe o preço."), (vigenteDe is null, "VigenteDe", "Informe desde quando o preço vale.")) is { } falta) return falta;
         var r = await servico.IncluirPrecoAsync(new NovoPrecoDoParticular(tipo!.Value, codigo, profissionalId, descricao!, valor!.Value, vigenteDe!.Value,
-            string.IsNullOrWhiteSpace(especialidade) ? null : especialidade.Trim(), tipoDeAtendimentoId), ct);
+            string.IsNullOrWhiteSpace(especialidade) ? null : especialidade.Trim(), tipoDeAtendimentoId, convenioId), ct);
         return DaRecepcao.Traduzir(r, $"Preço incluído: {Formato.Dinheiro(valor.Value)} a partir de {Formato.Data(vigenteDe.Value)}.", Campos, r.Valor);
     }
 
