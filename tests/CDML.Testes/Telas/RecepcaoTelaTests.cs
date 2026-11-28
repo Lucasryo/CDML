@@ -32,7 +32,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle("toda tela tem o ? que diz para que ela serve");
         // Dono, 26/11/2026: "SOMENTE dos botões Receber, Chegou e Faltou e tudo num único lugar".
         t.FindAll("[data-numeros-da-recepcao] [data-numero]").Select(n => n.GetAttribute("data-numero")).Should().Equal("agendados", "chegaram", "faltas", "a-receber");
-        t.FindAll(".segmentado--abas, [role=tablist]").Should().BeEmpty("uma lista só, sem abas");
+        t.FindAll(".segmentado--abas, [role=tablist]").Where(e => e.Closest("[data-porta]") is null).Should().BeEmpty("uma lista só, sem abas (a barra da porta Recepção do dia leva às outras telas, v88)");
         t.FindAll("[data-faixa-profissional], [data-cobrar-no-dia], [data-alertas-da-mesa]").Should().BeEmpty("sem faixas antes da lista: a mesa mora na Mesa do dia, e o sino avisa");
         t.FindAll(".pagina__cab [data-dia]").Should().ContainSingle("o dia fica ao lado do título");
         t.FindAll(".lista--fixa").Should().ContainSingle("a lista rola por dentro: os números e a busca ficam à vista");

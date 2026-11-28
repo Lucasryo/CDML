@@ -24,6 +24,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<Implantacao.IImportacaoPorPlanilha, Implantacao.ImportacaoPorPlanilha>();
         servicos.AddScoped<IServicoDoTermoEDosDocumentos, ServicoDoTermoEDosDocumentos>();
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
+        // Rodada v88: o cadastro do profissional completo (quem é, agenda, acesso e valores numa transação; pede ITransacaoDoBanco).
+        servicos.AddScoped<Cadastros.Profissionais.IServicoDoProfissionalCompleto, Cadastros.Profissionais.ServicoDoProfissionalCompleto>();
         servicos.AddScoped<IServicoDoAtendimentoSeguro, ServicoDoAtendimentoSeguro>();
         servicos.AddScoped<IServicoDoAtendimento, ServicoDoAtendimento>();
         servicos.AddScoped<IConsultasDaRecepcao, ConsultasDaRecepcao>();

@@ -156,3 +156,17 @@
   font-family: var(--fonte-titulo); font-size: var(--texto-20); line-height: var(--linha-20); font-weight: var(--peso-forte);
   color: var(--cor-texto); overflow-wrap: anywhere;
 }
+
+/* Equipe e o guia do profissional (rodada v88). O selo do que falta é botão: abre o profissional na aba que falta. */
+button.selo.selo--botao { border: 0; cursor: pointer; font-family: inherit; }
+button.selo.selo--botao:hover { box-shadow: inset 0 0 0 var(--traco-1) var(--cor-atencao-texto); }
+.grade-atalhos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-16); }
+.grade-atalhos > .campo { min-width: var(--larg-240); margin: 0; }
+.previa-da-semana { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-campo); }
+.previa-da-semana__total { font-size: var(--texto-16); line-height: var(--linha-16); margin: 0; }
+.previa-da-semana__total .num { font-size: var(--texto-20); }
+.previa-da-semana__dias { display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); margin: 0; padding: 0; list-style: none; font-size: var(--texto-12); }
+@media (max-width: 767px) {
+  .grade-atalhos { flex-direction: column; align-items: stretch; }
+  button.selo.selo--botao { min-height: var(--controle-48); }
+}

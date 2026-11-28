@@ -4,6 +4,8 @@
 @using System.Globalization
 @using CDML.Aplicacao.Recepcao
 @using CDML.Dominio.Recepcao
+@using CDML.Aplicacao.Cadastros.Profissionais
+@using CDML.Web.Telas.Configuracao
 @inject IAgendaNaTela Servico
 @inject IJSRuntime JS
 @inject IMarcacaoNaTela Marcacao
@@ -62,6 +64,7 @@
         }
     </Acoes>
 </CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaClinica.Agenda" Ativa="agenda" Contagens="_contagemDosPedidos" />
 
 <Abas Itens="AbasDaAgenda()" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões da agenda" />
 
@@ -607,6 +610,18 @@
     /// <summary>O estado do WhatsApp de cada horário visível, lido em lote (uma chamada por carga da grade ou da lista).</summary>
     private readonly MarcasDoWhatsApp _marcas = new();
 
+    /// <summary>ADENDO v88: os pedidos do portal saem do menu e ficam na Agenda; a aba da porta leva quantos esperam a recepção.</summary>
+    private IReadOnlyDictionary<string, int>? _contagemDosPedidos;
+
+    private async Task LerPedidosDoPortalAsync()
+    {
+        if (Servicos.GetService<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>() is not { } pedidos) return;
+        try { _contagemDosPedidos = new Dictionary<string, int> { ["pedidos"] = await pedidos.EsperamARecepcaoAsync() }; }
+#pragma warning disable CA1031 // sem a contagem, a aba dos pedidos fica sem número; a agenda continua
+        catch (Exception ex) { Log.LogWarning(ex, "Agenda: pedidos do portal não contados"); }
+#pragma warning restore CA1031
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _dia = DateOnly.TryParseExact(DiaPedido, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : Relogio.Hoje;
@@ -622,6 +637,7 @@
         catch (Exception ex) { Log.LogWarning(ex, "Agenda: especialidades não lidas"); }
 #pragma warning restore CA1031
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, TodasAsDefinicoes());
+        await LerPedidosDoPortalAsync();
         if (_visao == "semana") _semanaDe = ProfissionalPedido ?? _profissionais.Dado?.FirstOrDefault(p => p.Configurada)?.ProfissionalId;
         await RecarregarAsync();
         switch (Acao)
@@ -2137,29 +2153,8 @@
                           ValorChanged="v => CarregarGrade(v is null ? null : Guid.Parse(v))" />
             @if (g.ProfissionalId is not null)
             {
-                <div class="grade grade--2">
-                    <CampoTexto Rotulo="Duração da consulta (minutos)" Id="gr-duracao" Valor="@g.Duracao" ValorChanged="v => g.Duracao = v" Numerico="true" Maximo="3" Erro="@_rGrade?.Erro("Duracao")" />
-                    <CampoTexto Rotulo="Código da consulta (TUSS)" Id="gr-procedimento" Valor="@g.Procedimento" ValorChanged="v => g.Procedimento = v" Numerico="true" Maximo="10" Opcional="true"
-                                Erro="@_rGrade?.Erro("Procedimento")" Dica="Vai no rascunho da guia de consulta e retorno." />
-                </div>
-                <fieldset class="secao-do-form" data-turnos>
-                    <legend class="so-leitor">Dias de atendimento</legend>
-                    <h3>Dias de atendimento</h3>
-                    @if (_rGrade?.Erro("Turnos") is { } erroTurnos) {<Aviso Tipo="erro">@erroTurnos</Aviso>}
-                    <div class="grade-semanal">
-                        <div class="grade-semanal__dia grade-semanal__cab" aria-hidden="true"><span>Dia</span><span>Início</span><span>Fim</span><span>Pausa de</span><span>Pausa até</span></div>
-                        @foreach (var t in g.Turnos)
-                        {
-                            <div class="grade-semanal__dia" data-dia-da-grade="@t.Dia">
-                                <label class="marca"><input type="checkbox" checked="@t.Atende" @onchange="e => t.Atende = e.Value is true" />@TurnoDaAgenda.NomeDoDia(t.Dia)</label>
-                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: início")" Id="@($"gr-ini-{t.Dia}")" Tipo="time" Valor="@t.Inicio" ValorChanged="v => t.Inicio = v" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
-                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: fim")" Id="@($"gr-fim-{t.Dia}")" Tipo="time" Valor="@t.Fim" ValorChanged="v => t.Fim = v" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
-                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: começo da pausa")" Id="@($"gr-pde-{t.Dia}")" Tipo="time" Valor="@t.PausaDe" ValorChanged="v => t.PausaDe = v" Opcional="true" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
-                                <CampoTexto Rotulo="@($"{TurnoDaAgenda.NomeDoDia(t.Dia)}: fim da pausa")" Id="@($"gr-pate-{t.Dia}")" Tipo="time" Valor="@t.PausaAte" ValorChanged="v => t.PausaAte = v" Opcional="true" Classe="campo--sem-rotulo" disabled="@(!t.Atende)" />
-                            </div>
-                        }
-                    </div>
-                </fieldset>
+                @* Rodada v88: a MESMA grade do guia do profissional e da aba Agenda da Equipe (GradeSemanalDoProfissional), sem código duplicado. *@
+                <GradeSemanalDoProfissional Grade="g.Grade" Prefixo="gr" Erros="_rGrade?.Erros" Colegas="@ColegasDaGrade(g.ProfissionalId.Value)" />
                 @* Dono, 24/11/2026: ligar o usuário ao profissional é em Usuários e acessos (num lugar só, junto com o acesso). Aqui só aparece. *@
                 <p class="dica" data-usuario-da-grade>
                     Usuário do sistema: <span class="forte">@(OpcoesDeUsuario(g.ProfissionalId.Value).FirstOrDefault(o => o.Valor == g.UsuarioId?.ToString())?.Rotulo ?? "nenhum")</span>.
@@ -2195,41 +2190,27 @@
         g.ProfissionalId = profissional;
         var p = _profissionais.Dado?.FirstOrDefault(x => x.ProfissionalId == profissional);
         if (p is null) return;
-        g.Duracao = p.DuracaoEmMinutos.ToString(CultureInfo.InvariantCulture);
-        g.Procedimento = p.ProcedimentoDaConsulta;
         g.UsuarioId = p.UsuarioId;
-        g.Turnos = [.. new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday }.Select(d =>
-        {
-            var t = p.Turnos.FirstOrDefault(x => x.Dia == d);
-            return t is not null
-                ? new TurnoNoForm(d) { Atende = true, Inicio = RotulosDaRecepcao.Hora(t.Inicio), Fim = RotulosDaRecepcao.Hora(t.Fim), PausaDe = t.PausaDe is { } pd ? RotulosDaRecepcao.Hora(pd) : null, PausaAte = t.PausaAte is { } pa ? RotulosDaRecepcao.Hora(pa) : null }
-                : new TurnoNoForm(d) { Atende = !p.Configurada && d is not (DayOfWeek.Saturday or DayOfWeek.Sunday), Inicio = "08:00", Fim = "18:00", PausaDe = "12:00", PausaAte = "13:00" };
-        })];
+        g.Grade = GradeNoFormulario.De(p.Configurada ? new AgendaInformada(p.DuracaoEmMinutos, p.Turnos, p.ProcedimentoDaConsulta) : null, comecaDeSegASex: true, p.DuracaoEmMinutos);
+        g.Grade.Procedimento = p.ProcedimentoDaConsulta;
     }
+
+    /// <summary>"Copiar de outro profissional": as grades dos outros profissionais com grade (as que a Agenda já leu).</summary>
+    private IReadOnlyList<GradeParaCopiar> ColegasDaGrade(Guid profissional) => (_profissionais.Dado ?? [])
+        .Where(p => p.Configurada && p.ProfissionalId != profissional)
+        .Select(p => new GradeParaCopiar(p.ProfissionalId, p.Nome, p.Especialidade, string.Empty, new AgendaInformada(p.DuracaoEmMinutos, p.Turnos))).ToList();
 
     private async Task SalvarGradeAsync()
     {
         if (_grade is not { ProfissionalId: { } profissional } g) return;
-        static TimeOnly? Ler(string? v) => Formato.LerHora(v);
-        var turnos = new List<TurnoInformado>();
-        foreach (var t in g.Turnos.Where(t => t.Atende))
+        var (lida, erros) = g.Grade.Ler();
+        if (lida is null)
         {
-            if (Ler(t.Inicio) is not { } ini || Ler(t.Fim) is not { } fim)
-            {
-                _rGrade = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Turnos"] = $"{TurnoDaAgenda.NomeDoDia(t.Dia)}: informe o início e o fim." });
-                return;
-            }
-
-            turnos.Add(new TurnoInformado(t.Dia, ini, fim, Ler(t.PausaDe), Ler(t.PausaAte)));
-        }
-
-        if (!int.TryParse(g.Duracao, NumberStyles.None, CultureInfo.InvariantCulture, out var duracao))
-        {
-            _rGrade = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Duracao"] = "Informe a duração em minutos (por exemplo, 30)." });
+            _rGrade = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", erros);
             return;
         }
 
-        _rGrade = await Servico.DefinirGradeAsync(new DadosDaGrade(profissional, duracao, turnos, g.Procedimento, g.UsuarioId));
+        _rGrade = await Servico.DefinirGradeAsync(new DadosDaGrade(profissional, lida.DuracaoEmMinutos, lida.Turnos, lida.ProcedimentoDaConsulta, g.UsuarioId));
         if (!_rGrade.Ok) return;
         Notificacoes.Sucesso(_rGrade.Mensagem);
         _grade = null;
@@ -2393,20 +2374,8 @@
     private sealed class FormularioDaGrade
     {
         public Guid? ProfissionalId { get; set; }
-        public string? Duracao { get; set; } = "30";
-        public string? Procedimento { get; set; }
         public Guid? UsuarioId { get; set; }
-        public List<TurnoNoForm> Turnos { get; set; } = [];
-    }
-
-    private sealed class TurnoNoForm(DayOfWeek dia)
-    {
-        public DayOfWeek Dia { get; } = dia;
-        public bool Atende { get; set; }
-        public string? Inicio { get; set; }
-        public string? Fim { get; set; }
-        public string? PausaDe { get; set; }
-        public string? PausaAte { get; set; }
+        public GradeNoFormulario Grade { get; set; } = GradeNoFormulario.De(null, comecaDeSegASex: true);
     }
 
     /// <summary>Segurança (decisão do dono, 19/11): ligar ou trocar o usuário de um profissional é só do Master; os outros veem o campo travado e o porquê.</summary>

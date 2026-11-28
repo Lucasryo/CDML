@@ -1,0 +1,498 @@
+@using CDML.Aplicacao.Cadastros.Profissionais
+@using CDML.Aplicacao.Faturamento
+@using CDML.Dominio.Financeiro
+@using F = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@inject IProfissionalCompletoNaTela Servico
+@inject IEspecialidadesNaTela Especialidades
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject IServiceProvider Servicos
+@inject NavigationManager Nav
+@inject ILogger<CadastroDoProfissional> Log
+@* O profissional completo (dono, 28/11/2026: "a grade e as opções do profissional deveriam vir já no cadastro… colocar como guia").
+   Novo: o guia de cinco passos (Quem é · Agenda · Acesso · Valores e repasse · Resumo), com Voltar e Pular onde não é
+   obrigatório; o "Cadastrar" grava tudo numa transação (nada pela metade). Editar: o MESMO conteúdo em abas, sem guia, e o
+   "Salvar" grava tudo junto. O passo Acesso só aparece para o Master; o passo Agenda, para quem configura a agenda. Os valores
+   são o componente do Financeiro (PassoDosValoresDoProfissional); sem ele, o passo aponta para Repasses. *@
+@if (ProfissionalId is null)
+{
+    <FluxoGuiado Aberto="Aberto" OnFechar="FecharAsync" Titulo="Novo profissional" Id="novo-profissional" Passos="PassosDoGuia" Passo="_passo" OnIrPara="IrParaAsync"
+                 Contexto="@NomeDoPasso(PassoAtual)" Concluido="_gravado is not null" OnVoltar="Voltar" OnPular="@(PodePular ? EventCallback.Factory.Create(this, Pular) : default)"
+                 RotuloPrincipal="@RotuloDoGuia" OnPrincipal="PrincipalDoGuiaAsync" Gravando="_gravando" RotuloAoGravar="Cadastrando…"
+                 Rodape="@(_gravado is null ? "Nada é gravado até o Cadastrar." : null)">
+        <Miniatura><Icone Nome="pessoa" /></Miniatura>
+        <ChildContent>
+            @if (_gravado is { } g)
+            {
+                @Concluido(g)
+            }
+            else
+            {
+                @Corpo(PassoAtual)
+            }
+        </ChildContent>
+    </FluxoGuiado>
+}
+else
+{
+    <Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="profissional" Tipo="modal modal--acao modal--detalhe" Titulo="@(_f?.Nome is { Length: > 0 } nome ? nome : "Profissional")"
+               Subtitulo="Quem é, agenda, acesso e valores. O Salvar grava tudo junto.">
+        <Miniatura><Icone Nome="pessoa" /></Miniatura>
+        <ChildContent>
+            @if (_falhaAoLer is not null)
+            {
+                <FalhaAoCarregar Titulo="Não consegui abrir o profissional" Texto="@_falhaAoLer" OnTentarDeNovo="CarregarAsync" />
+            }
+            else if (_f is null)
+            {
+                <p class="so-leitor" role="status">Abrindo o profissional…</p>
+                <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+            }
+            else
+            {
+                @if (_gravado is { SenhaProvisoria: { } senhaNova } gn) {@SenhaUmaVez(gn.EmailDoAcesso, senhaNova)}
+                <Abas Itens="@(PassosVisiveis.Where(p => p != PassoDoCadastro.Resumo).Select(p => new Aba(Nome(p), NomeDoPasso(p))).ToList())" Ativa="@Nome(_aba)"
+                      AtivaChanged="a => _aba = Enum.Parse<PassoDoCadastro>(a, true)" Rotulo="Partes do cadastro" />
+                <div class="pilha g-16" data-aba-do-profissional="@Nome(_aba)">@Corpo(_aba)</div>
+            }
+        </ChildContent>
+        <Rodape><Botao OnClick="FecharAsync">Fechar</Botao><Botao Tipo="principal" OnClick="SalvarAsync" Gravando="_gravando" RotuloAoGravar="Salvando…" Desabilitado="@(_f is null)" data-acao="salvar-profissional">Salvar</Botao></Rodape>
+    </Flutuante>
+}
+
+@code {
+    /// <summary>Os passos do cadastro, na ordem do guia (o Resumo só no guia).</summary>
+    public enum PassoDoCadastro
+    {
+        Quem,
+        Agenda,
+        Acesso,
+        Valores,
+        Resumo,
+    }
+
+    [Parameter] public bool Aberto { get; set; }
+    /// <summary>Nulo: o guia do profissional novo. Com o Id: o editar em abas.</summary>
+    [Parameter] public Guid? ProfissionalId { get; set; }
+    /// <summary>O selo da lista abre direto a aba que falta.</summary>
+    [Parameter] public PassoDoProfissional? AbaInicial { get; set; }
+    /// <summary>A UF que a clínica mais usa (o profissional novo já vem com ela).</summary>
+    [Parameter] public string? UfSugerida { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter] public EventCallback<ProfissionalCompletoGravado> OnSalvo { get; set; }
+
+    private FormularioDoCadastro? _f;
+    private int _passo = 1;
+    private PassoDoCadastro _aba = PassoDoCadastro.Quem;
+    private readonly HashSet<PassoDoCadastro> _pulados = [];
+    private IReadOnlyDictionary<string, string> _erros = new Dictionary<string, string>();
+    private string? _recusa;
+    private string? _falhaAoLer;
+    private bool _gravando;
+    private ProfissionalCompletoGravado? _gravado;
+    private bool _abertoAntes;
+    private Guid? _abertoDe;
+    private IReadOnlyList<CDML.Aplicacao.Cadastros.Especialidades.EspecialidadeNaTela> _especialidades = [];
+    private IReadOnlyList<GradeParaCopiar> _colegas = [];
+    private OpcoesDoAcesso? _opcoesDoAcesso;
+
+    private bool PodeAgenda => Usuario.Pode(P.ConfigurarAgenda);
+    private bool PodeAcesso => _opcoesDoAcesso is not null;
+    private PassoDosValoresDoProfissional? PassoDosValores => Servicos.GetService<PassoDosValoresDoProfissional>();
+
+    private IReadOnlyList<PassoDoCadastro> PassosVisiveis =>
+    [
+        PassoDoCadastro.Quem,
+        .. (PodeAgenda ? new[] { PassoDoCadastro.Agenda } : Array.Empty<PassoDoCadastro>()),
+        .. (PodeAcesso ? new[] { PassoDoCadastro.Acesso } : Array.Empty<PassoDoCadastro>()),
+        PassoDoCadastro.Valores,
+        .. (ProfissionalId is null ? new[] { PassoDoCadastro.Resumo } : Array.Empty<PassoDoCadastro>()),
+    ];
+
+    private PassoDoCadastro PassoAtual => PassosVisiveis[Math.Clamp(_passo - 1, 0, PassosVisiveis.Count - 1)];
+
+    private bool PodePular => _gravado is null && PassoAtual is PassoDoCadastro.Agenda or PassoDoCadastro.Acesso or PassoDoCadastro.Valores;
+
+    private IReadOnlyList<PassoDoFluxo> PassosDoGuia => PassosVisiveis.Select((p, i) => new PassoDoFluxo(Nome(p), NomeDoPasso(p),
+        _pulados.Contains(p) ? SituacaoNoFluxo.Pulado : i + 1 < _passo || _gravado is not null ? SituacaoNoFluxo.Feito : SituacaoNoFluxo.Falta)).ToList();
+
+    private string? RotuloDoGuia => _gravado is not null
+        ? (Usuario.Pode(P.Ver) ? "Ver a agenda dele" : null)
+        : PassoAtual == PassoDoCadastro.Resumo ? "Cadastrar" : $"Próximo: {NomeDoPasso(PassosVisiveis[_passo])}";
+
+    private static string Nome(PassoDoCadastro p) => p.ToString().ToLowerInvariant();
+
+    private static string NomeDoPasso(PassoDoCadastro p) => p switch
+    {
+        PassoDoCadastro.Quem => "Quem é",
+        PassoDoCadastro.Agenda => "Agenda",
+        PassoDoCadastro.Acesso => "Acesso",
+        PassoDoCadastro.Valores => "Valores e repasse",
+        _ => "Resumo",
+    };
+
+    private static PassoDoCadastro DoPasso(PassoDoProfissional p) => p switch
+    {
+        PassoDoProfissional.Agenda => PassoDoCadastro.Agenda,
+        PassoDoProfissional.Acesso => PassoDoCadastro.Acesso,
+        PassoDoProfissional.Valores => PassoDoCadastro.Valores,
+        _ => PassoDoCadastro.Quem,
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Aberto && (!_abertoAntes || _abertoDe != ProfissionalId))
+        {
+            _abertoAntes = true;
+            _abertoDe = ProfissionalId;
+            await CarregarAsync();
+        }
+        else if (!Aberto)
+        {
+            _abertoAntes = false;
+        }
+    }
+
+    /// <summary>As leituras do cadastro, uma depois da outra (licoes §6: nada em paralelo no mesmo circuito).</summary>
+    private async Task CarregarAsync()
+    {
+        _f = null; _falhaAoLer = null; _gravado = null; _recusa = null; _erros = new Dictionary<string, string>();
+        _passo = 1; _pulados.Clear();
+        try { _especialidades = await Especialidades.ListarAsync(); }
+#pragma warning disable CA1031 // sem o cadastro de especialidades, a escolha fica só com o valor que o profissional já tem; o motor confere ao salvar
+        catch (Exception ex) { Log.LogWarning(ex, "Profissional: especialidades não lidas"); }
+        try { _colegas = await Servico.GradesParaCopiarAsync(); }
+        catch (Exception ex) { Log.LogWarning(ex, "Profissional: grades para copiar não lidas"); _colegas = []; }
+        try { _opcoesDoAcesso = await Servico.OpcoesDoAcessoAsync(); }
+        catch (Exception ex) { Log.LogWarning(ex, "Profissional: opções do acesso não lidas"); _opcoesDoAcesso = null; }
+#pragma warning restore CA1031
+        if (ProfissionalId is not { } id)
+        {
+            _f = new FormularioDoCadastro { Conselho = "CRM", Uf = UfSugerida, Grade = GradeNoFormulario.De(null) };
+            _f.PerfilId = _opcoesDoAcesso?.Perfis.FirstOrDefault(p => p.Consultorio)?.PerfilId ?? _opcoesDoAcesso?.Perfis.FirstOrDefault()?.PerfilId;
+            return;
+        }
+
+        try
+        {
+            if (await Servico.LerAsync(id) is not { } p) { _falhaAoLer = "O profissional não existe mais. Recarregue a lista."; return; }
+            _f = new FormularioDoCadastro
+            {
+                Nome = p.Quem.Nome, Conselho = p.Quem.Conselho, Numero = p.Quem.NumeroNoConselho, Uf = p.Quem.UfDoConselho, Cbo = p.Quem.Cbo,
+                Especialidade = p.Quem.Especialidade, ContraparteId = p.Quem.ContraparteId, Grade = GradeNoFormulario.De(p.Agenda), TinhaAgenda = p.Agenda is not null,
+                UsuarioLigado = p.UsuarioId, UsuarioLigadoNome = p.Usuario,
+                Como = p.UsuarioId is null ? ComoDarAcesso.Depois : ComoDarAcesso.UsuarioExistente, UsuarioId = p.UsuarioId,
+                PerfilId = _opcoesDoAcesso?.Perfis.FirstOrDefault(x => x.Consultorio)?.PerfilId,
+            };
+            _aba = AbaInicial is { } a && PassosVisiveis.Contains(DoPasso(a)) ? DoPasso(a) : PassoDoCadastro.Quem;
+        }
+#pragma warning disable CA1031 // a leitura falhou: o pop-out diz e oferece tentar de novo; nada foi alterado
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Profissional: cadastro não lido");
+            _falhaAoLer = "Nada foi alterado. Tente de novo.";
+        }
+#pragma warning restore CA1031
+    }
+
+    private Task FecharAsync()
+    {
+        _f = null;
+        return OnFechar.InvokeAsync();
+    }
+
+    private void Voltar()
+    {
+        if (_passo > 1) _passo--;
+    }
+
+    private void Pular()
+    {
+        _pulados.Add(PassoAtual);
+        if (PassoAtual == PassoDoCadastro.Acesso && _f is not null) _f.Como = ComoDarAcesso.Depois;
+        if (PassoAtual == PassoDoCadastro.Valores && _f is not null) _f.Valores = null;
+        if (_passo < PassosVisiveis.Count) _passo++;
+    }
+
+    private Task IrParaAsync(int n)
+    {
+        if (n < _passo || n == _passo + 1 && Conferir(PassoAtual)) _passo = n;
+        return Task.CompletedTask;
+    }
+
+    private async Task PrincipalDoGuiaAsync()
+    {
+        if (_gravado is { } g)
+        {
+            Nav.NavigateTo($"recepcao/agenda?visao=semana&profissional={g.ProfissionalId}");
+            return;
+        }
+
+        if (PassoAtual == PassoDoCadastro.Resumo) { await SalvarAsync(); return; }
+        if (!Conferir(PassoAtual)) return;
+        _pulados.Remove(PassoAtual);
+        _passo++;
+    }
+
+    /// <summary>O que a tela confere antes de seguir (o que falta digitar); a regra de verdade é do motor, no Cadastrar.</summary>
+    private bool Conferir(PassoDoCadastro passo)
+    {
+        if (_f is not { } f) return false;
+        var faltando = new Dictionary<string, string>();
+        switch (passo)
+        {
+            case PassoDoCadastro.Quem:
+                if (string.IsNullOrWhiteSpace(f.Nome)) faltando["Nome"] = "Informe o nome do profissional (até 70 caracteres, como vai na guia).";
+                if (string.IsNullOrWhiteSpace(f.Numero)) faltando["NumeroNoConselho"] = "Informe o número no conselho (até 15 caracteres).";
+                if (string.IsNullOrWhiteSpace(f.Uf)) faltando["UfDoConselho"] = "Escolha a UF do conselho.";
+                break;
+            case PassoDoCadastro.Agenda when f.Grade.AlgumDia:
+                if (f.Grade.Previa().Erro is { } erro) faltando[erro.Contains("duração", StringComparison.OrdinalIgnoreCase) ? "Duracao" : "Turnos"] = erro;
+                break;
+            case PassoDoCadastro.Acesso when f.Como == ComoDarAcesso.CriarAgora:
+                if (string.IsNullOrWhiteSpace(f.Email)) faltando["Email"] = "Informe o e-mail do acesso (é o login).";
+                break;
+            case PassoDoCadastro.Acesso when f.Como == ComoDarAcesso.UsuarioExistente:
+                if (f.UsuarioId is null) faltando["Usuario"] = "Escolha o usuário que é este profissional.";
+                break;
+        }
+
+        _erros = faltando;
+        _recusa = faltando.Count > 0 ? "Corrija o campo marcado para seguir." : null;
+        return faltando.Count == 0;
+    }
+
+    private DadosDoProfissionalCompleto? Montar()
+    {
+        if (_f is not { } f) return null;
+        AgendaInformada? agenda = null;
+        if (PodeAgenda && f.Grade.AlgumDia)
+        {
+            var (lida, erros) = f.Grade.Ler();
+            if (lida is null) { _erros = erros ?? new Dictionary<string, string>(); _recusa = "Nada foi gravado. Corrija o campo marcado."; Ir(PassoDoCadastro.Agenda); return null; }
+            agenda = lida;
+        }
+
+        AcessoInformado? acesso = !PodeAcesso ? null : f.Como switch
+        {
+            ComoDarAcesso.CriarAgora => new AcessoInformado(ComoDarAcesso.CriarAgora, f.Email?.Trim(), f.PerfilId),
+            ComoDarAcesso.UsuarioExistente when f.UsuarioId != f.UsuarioLigado => new AcessoInformado(ComoDarAcesso.UsuarioExistente, UsuarioId: f.UsuarioId),
+            _ => null,
+        };
+        return new DadosDoProfissionalCompleto(ProfissionalId,
+            new DadosDoProfissional(f.Nome?.Trim() ?? string.Empty, f.Conselho ?? string.Empty, f.Numero?.Trim() ?? string.Empty, f.Uf ?? string.Empty, f.Cbo?.Trim() ?? string.Empty,
+                f.Especialidade, f.ContraparteId),
+            agenda, acesso, f.Valores);
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (_gravando) return;
+        if (ProfissionalId is not null && !Conferir(PassoDoCadastro.Quem)) { _aba = PassoDoCadastro.Quem; return; }
+        if (Montar() is not { } dados) return;
+        _gravando = true;
+        try
+        {
+            var r = await Servico.SalvarAsync(dados);
+            if (!r.Acao.Ok)
+            {
+                _erros = r.Acao.Erros;
+                _recusa = r.Acao.Mensagem;
+                if (r.PassoQueRecusou is { } passo) Ir(DoPasso(passo));
+                return;
+            }
+
+            _erros = new Dictionary<string, string>();
+            _recusa = null;
+            _gravado = r.Gravado;
+            if (r.Gravado is { } g) await OnSalvo.InvokeAsync(g);
+            if (ProfissionalId is not null && r.Gravado?.SenhaProvisoria is null) await FecharAsync();
+        }
+        finally
+        {
+            _gravando = false;
+        }
+    }
+
+    private void Ir(PassoDoCadastro passo)
+    {
+        if (ProfissionalId is null)
+        {
+            var i = PassosVisiveis.ToList().IndexOf(passo);
+            if (i >= 0) _passo = i + 1;
+        }
+        else
+        {
+            _aba = passo;
+        }
+    }
+
+    private string? Erro(string campo) => _erros.TryGetValue(campo, out var e) ? e : null;
+
+    /// <summary>A especialidade sugere o CBO (o dos colegas da mesma especialidade) e, sem grade ainda, a duração da consulta.</summary>
+    private void EscolherEspecialidade(string? v)
+    {
+        if (_f is not { } f) return;
+        f.Especialidade = string.IsNullOrEmpty(v) ? null : v;
+        if (string.IsNullOrWhiteSpace(f.Cbo) && RegrasDoProfissionalCompleto.CboSugerido(_colegas, f.Especialidade, f.Conselho) is { } cbo) f.Cbo = cbo;
+        if (!f.TinhaAgenda && !f.Grade.AlgumDia)
+            f.Grade.Duracao = RegrasDoProfissionalCompleto.DuracaoSugerida(_colegas, f.Especialidade).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private void EscolherConselho(string? v)
+    {
+        if (_f is not { } f) return;
+        f.Conselho = v;
+        if (string.IsNullOrWhiteSpace(f.Cbo) && RegrasDoProfissionalCompleto.CboSugerido(_colegas, f.Especialidade, v) is { } cbo) f.Cbo = cbo;
+    }
+
+    private List<OpcaoDeEscolha> OpcoesDeEspecialidade(FormularioDoCadastro f)
+    {
+        var opcoes = _especialidades.Where(e => e.Ativa).Select(e => new OpcaoDeEscolha(e.Nome, e.Nome, e.TituloDoProfissional)).ToList();
+        if (f.Especialidade is { } atual && !opcoes.Any(o => string.Equals(o.Valor, atual, StringComparison.OrdinalIgnoreCase)))
+            opcoes.Insert(0, new OpcaoDeEscolha(atual, atual, "fora do cadastro"));
+        opcoes.Insert(0, new OpcaoDeEscolha(string.Empty, "Nenhuma", "a guia sai sem especialidade"));
+        return opcoes;
+    }
+
+    private Dictionary<string, object?> ParametrosDosValores(FormularioDoCadastro f) => new()
+    {
+        ["ProfissionalId"] = ProfissionalId,
+        ["Especialidade"] = f.Especialidade,
+        ["Valores"] = f.Valores,
+        ["ValoresChanged"] = EventCallback.Factory.Create<ValoresDoProfissional>(this, v => f.Valores = v),
+        ["Erros"] = _erros,
+    };
+
+    private RenderFragment Corpo(PassoDoCadastro passo) => __builder =>
+    {
+        if (_f is not { } f) return;
+        @if (_recusa is { } recusa && _erros.Count == 0) {<Aviso Tipo="erro" data-recusa>@recusa</Aviso>}
+        switch (passo)
+        {
+            case PassoDoCadastro.Quem:
+                <CampoTexto Rotulo="Nome" Id="pr-nome" Valor="@f.Nome" ValorChanged="v => f.Nome = v" Maximo="70" Erro="@Erro("Nome")" Dica="Como vai na guia, até 70 caracteres." data-foco />
+                <div class="grade grade--3">
+                    <CampoEscolha Rotulo="Conselho" Id="pr-conselho" Opcoes="EscolhasDoConselho.Conselhos(f.Conselho)" Valor="@f.Conselho" ValorChanged="EscolherConselho" Erro="@Erro("Conselho")" Escolha="Escolha o conselho" />
+                    <CampoTexto Rotulo="Número no conselho" Id="pr-numero" Valor="@f.Numero" ValorChanged="v => f.Numero = v" Maximo="15" Erro="@Erro("NumeroNoConselho")" />
+                    <CampoEscolha Rotulo="UF do conselho" Id="pr-uf" Lado="baixo-esq" Opcoes="EscolhasDoConselho.Ufs(f.Uf)" Valor="@f.Uf" ValorChanged="v => f.Uf = v" Erro="@Erro("UfDoConselho")" Escolha="Escolha a UF" Procurar="Sigla ou nome do estado" />
+                </div>
+                <div class="grade grade--2">
+                    <CampoEscolha Rotulo="Especialidade" Id="pr-especialidade" Opcoes="OpcoesDeEspecialidade(f)" Valor="@f.Especialidade" ValorChanged="EscolherEspecialidade"
+                                  Escolha="Nenhuma" Opcional="true" Erro="@Erro("Especialidade")" Dica="Do cadastro de especialidades. Sugere o CBO e a duração." />
+                    <CampoTexto Rotulo="CBO" Id="pr-cbo" Valor="@f.Cbo" ValorChanged="v => f.Cbo = v" Numerico="true" Maximo="6" Erro="@Erro("Cbo")" Dica="6 números (ocupação na tabela TISS)." />
+                </div>
+                break;
+            case PassoDoCadastro.Agenda:
+                <GradeSemanalDoProfissional Grade="f.Grade" Prefixo="pg" Erros="_erros" Colegas="@(_colegas.Where(c => c.ProfissionalId != ProfissionalId).ToList())" />
+                break;
+            case PassoDoCadastro.Acesso when _opcoesDoAcesso is { } opcoes:
+                @Acesso(f, opcoes)
+                break;
+            case PassoDoCadastro.Valores:
+                @if (PassoDosValores is { } componente)
+                {
+                    <DynamicComponent Type="componente.Componente" Parameters="ParametrosDosValores(f)" />
+                }
+                else
+                {
+                    <EstadoVazio Titulo="Valores e repasse" Texto="O preço do particular e o repasse deste profissional se definem na Tabela do particular e em Repasses." />
+                }
+                break;
+            case PassoDoCadastro.Resumo:
+                @Resumo(f)
+                break;
+        }
+    };
+
+    private RenderFragment Acesso(FormularioDoCadastro f, OpcoesDoAcesso opcoes) => __builder =>
+    {
+        var comoOpcoes = new List<Opcao> { new(nameof(ComoDarAcesso.CriarAgora), "Criar o acesso agora") };
+        if (opcoes.UsuariosLivres.Count > 0 || f.UsuarioLigado is not null) comoOpcoes.Add(new(nameof(ComoDarAcesso.UsuarioExistente), "Ligar a um usuário que já existe"));
+        comoOpcoes.Add(new(nameof(ComoDarAcesso.Depois), f.UsuarioLigado is null ? "Depois" : "Não mexer"));
+        <CampoSegmentado Rotulo="Acesso ao sistema" Id="pr-acesso" Opcoes="comoOpcoes" Valor="@f.Como.ToString()" ValorChanged="@(v => f.Como = Enum.Parse<ComoDarAcesso>(v ?? nameof(ComoDarAcesso.Depois)))"
+                         Dica="@(f.UsuarioLigado is { } && f.UsuarioLigadoNome is { } ligado ? $"Hoje: {ligado}. Quem é ligado vê a própria agenda, atende e assina como o profissional." : "Quem é ligado vê a própria agenda, atende e assina como o profissional.")" />
+        @if (f.Como == ComoDarAcesso.CriarAgora)
+        {
+            <div class="grade grade--2" data-criar-acesso>
+                <CampoTexto Rotulo="E-mail (é o login)" Id="pr-email" Tipo="email" Valor="@f.Email" ValorChanged="v => f.Email = v" Maximo="120" Erro="@Erro("Email")" />
+                <CampoEscolha Rotulo="Perfil" Id="pr-perfil" Opcoes="@(opcoes.Perfis.Select(p => new OpcaoDeEscolha(p.PerfilId.ToString(), p.Nome)).ToList())" Valor="@f.PerfilId?.ToString()"
+                              ValorChanged="v => f.PerfilId = Guid.TryParse(v, out var g) ? g : null" Erro="@Erro("Perfil")" />
+            </div>
+            <p class="t-12 suave">Senha provisória de 72 h, mostrada uma vez depois do Cadastrar. Passe em mãos ou por telefone.</p>
+        }
+        else if (f.Como == ComoDarAcesso.UsuarioExistente)
+        {
+            var livres = opcoes.UsuariosLivres.Select(u => new OpcaoDeEscolha(u.UsuarioId.ToString(), u.Nome)).ToList();
+            if (f.UsuarioLigado is { } atual && f.UsuarioLigadoNome is { } nomeAtual && livres.All(o => o.Valor != atual.ToString())) livres.Insert(0, new OpcaoDeEscolha(atual.ToString(), nomeAtual, "ligado hoje"));
+            <CampoEscolha Rotulo="Usuário" Id="pr-usuario" Opcoes="livres" Valor="@f.UsuarioId?.ToString()" ValorChanged="v => f.UsuarioId = Guid.TryParse(v, out var g) ? g : null"
+                          Escolha="Escolha o usuário" Erro="@Erro("Usuario")" Dica="Só quem ainda não é de outro profissional. A gestão não aparece: não assina como médico." />
+        }
+    };
+
+    private RenderFragment Resumo(FormularioDoCadastro f) => __builder =>
+    {
+        var previa = f.Grade.Previa();
+        <ResumoDaAcao data-resumo-do-profissional>
+            <LinhaDoResumo Rotulo="Quem é" Forte="true">@f.Nome · @f.Conselho @f.Numero/@f.Uf@(f.Especialidade is { } e ? $" · {e}" : null)</LinhaDoResumo>
+            @if (PodeAgenda)
+            {
+                <LinhaDoResumo Rotulo="Agenda" Selo="@(f.Grade.AlgumDia ? null : "Sem agenda")" data-resumo-agenda>@(f.Grade.AlgumDia ? $"{previa.Total} horários por semana · {f.Grade.Duracao} min" : "Pulado")</LinhaDoResumo>
+            }
+            @if (PodeAcesso)
+            {
+                <LinhaDoResumo Rotulo="Acesso" Selo="@(f.Como == ComoDarAcesso.Depois ? "Sem acesso" : null)" data-resumo-acesso>@(f.Como switch
+                {
+                    ComoDarAcesso.CriarAgora => $"Criar: {f.Email} · {_opcoesDoAcesso?.Perfis.FirstOrDefault(p => p.PerfilId == f.PerfilId)?.Nome}",
+                    ComoDarAcesso.UsuarioExistente => $"Ligar a {_opcoesDoAcesso?.UsuariosLivres.FirstOrDefault(u => u.UsuarioId == f.UsuarioId)?.Nome}",
+                    _ => "Depois",
+                })</LinhaDoResumo>
+            }
+            <LinhaDoResumo Rotulo="Valores e repasse" Selo="@(f.Valores is null ? "Pulado" : null)" data-resumo-valores>@(f.Valores is { } v
+                ? string.Join(" · ", new[] { v.PrecoDaConsulta is { } c ? $"Consulta {Formato.Dinheiro(c)}" : null, v.PrecoDoRetorno is { } r ? $"Retorno {Formato.Dinheiro(r)}" : null,
+                    v.ValorDoRepasse is { } rp ? (v.TipoDoRepasse == TipoDeRepasse.Percentual ? $"Repasse {rp:0.##}%" : $"Repasse {Formato.Dinheiro(rp)}") : null }.Where(x => x is not null))
+                : "Em Repasses, depois")</LinhaDoResumo>
+        </ResumoDaAcao>
+        <p class="t-12 suave">O Cadastrar grava tudo junto. Se uma parte for recusada, nada fica gravado e o passo dela abre.</p>
+    };
+
+    private RenderFragment Concluido(ProfissionalCompletoGravado g) => __builder =>
+    {
+        <div class="pilha g-16" data-profissional-cadastrado="@g.ProfissionalId">
+            <Aviso Tipo="sucesso">@g.Nome cadastrado.</Aviso>
+            @if (g.SenhaProvisoria is { } senha) {@SenhaUmaVez(g.EmailDoAcesso, senha)}
+            @if (RegrasDoProfissionalCompleto.Selos(g.Falta) is { Count: > 0 } selos)
+            {
+                <p class="t-14" data-ainda-falta>Ainda falta: @foreach (var s in selos) {<Selo Texto="@s.Rotulo" Tipo="atencao" />} <span class="suave">O selo fica na lista da Equipe.</span></p>
+            }
+        </div>
+    };
+
+    private RenderFragment SenhaUmaVez(string? email, string senha) => __builder =>
+    {
+        <Aviso Tipo="info" data-senha-provisoria>
+            Acesso criado@(email is null ? null : $" para {email}"). Senha provisória (aparece só agora; vale 72 h): <code class="linha-digitavel">@senha</code>
+        </Aviso>
+    };
+
+    /// <summary>O que a pessoa digita nos passos; quem confere é o motor.</summary>
+    private sealed class FormularioDoCadastro
+    {
+        public string? Nome { get; set; }
+        public string? Conselho { get; set; }
+        public string? Numero { get; set; }
+        public string? Uf { get; set; }
+        public string? Cbo { get; set; }
+        public string? Especialidade { get; set; }
+        public Guid? ContraparteId { get; set; }
+        public GradeNoFormulario Grade { get; set; } = new();
+        public bool TinhaAgenda { get; set; }
+        public ComoDarAcesso Como { get; set; } = ComoDarAcesso.Depois;
+        public string? Email { get; set; }
+        public Guid? PerfilId { get; set; }
+        public Guid? UsuarioId { get; set; }
+        public Guid? UsuarioLigado { get; set; }
+        public string? UsuarioLigadoNome { get; set; }
+        public ValoresDoProfissional? Valores { get; set; }
+    }
+}

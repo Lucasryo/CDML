@@ -19,13 +19,15 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         ["a conta do PIX", "a conta dos cartões", "a categoria da receita"], 0);
 
     [Fact]
-    public void Clinica_configurada_esta_pronta_para_abrir_com_os_sete_passos_na_ordem()
+    public void Clinica_configurada_esta_pronta_para_abrir_com_os_cinco_passos_na_ordem()
     {
+        // Rodada v88: Profissionais, Grade da agenda e Usuários viraram um passo só, "Profissionais completos".
         var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo);
-        r.Passos.Select(p => p.Id).Should().Equal("clinica", "profissionais", "salas", "agenda", "particular", "pagamento", "usuarios");
+        r.Passos.Select(p => p.Id).Should().Equal("clinica", "profissionais", "salas", "particular", "pagamento");
+        r.Passos.Single(p => p.Id == "profissionais").Rotulo.Should().Be("Profissionais completos");
         r.ProntoParaAbrir.Should().BeTrue();
         r.Proximo.Should().BeNull();
-        r.Prontos.Should().Be(7);
+        r.Prontos.Should().Be(5);
     }
 
     [Fact]
@@ -35,20 +37,24 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         r.Prontos.Should().Be(0);
         r.Proximo!.Id.Should().Be("clinica");
         r.Passos[0].Frase.Should().Be("Falta o nome da clínica, a razão social, o CNPJ, o endereço e o telefone.");
-        r.Passos.Single(p => p.Id == "agenda").Frase.Should().Be("A grade vem depois do primeiro profissional.");
+        r.Passos.Single(p => p.Id == "profissionais").Frase.Should().Be("Nenhum profissional cadastrado.");
         // Dono, 26/11/2026: a conta do caixa e a categoria da receita nascem sozinhas (caixa simples: nada de abrir caixa); o passo pede só a conta do PIX e dos cartões.
         r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p => p.Endereco == "configuracao/particular?aba=contas"
             && p.Frase == "Defina a conta do PIX e a conta dos cartões. Enquanto isso, o primeiro recebimento usa o banco cadastrado (ou cria \"Recebimentos no banco\").");
-        r.Passos.Single(p => p.Id == "usuarios").Frase.Should().Contain("Convide a equipe");
     }
 
     [Fact]
-    public void Profissional_sem_conselho_ou_sem_grade_segura_o_passo()
+    public void Profissionais_completos_fica_pronto_so_quando_todo_ativo_tem_agenda()
     {
-        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { ProfissionaisSemConselhoOuEspecialidade = 1, ProfissionaisSemGrade = 2 });
-        r.Passos.Single(p => p.Id == "profissionais").Should().Match<PassoDaConfiguracao>(p => !p.Pronto && p.Frase == "1 profissional sem conselho ou especialidade.");
-        r.Passos.Single(p => p.Id == "agenda").Should().Match<PassoDaConfiguracao>(p => !p.Pronto && p.Frase == "2 profissionais sem grade de horários.");
+        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { ProfissionaisSemGrade = 2 });
+        r.Passos.Single(p => p.Id == "profissionais").Should().Match<PassoDaConfiguracao>(p => !p.Pronto && p.Frase == "2 profissionais sem agenda: abra e complete."
+            && p.Endereco == "configuracao/profissionais");
         r.Proximo!.Id.Should().Be("profissionais");
+        // Prova negativa: com todos os ativos com agenda o passo fecha, mesmo sem acesso (o selo da lista lembra o resto).
+        RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { ProfissionaisSemGrade = 0, OutrosUsuariosAtivos = 0 }).Passos.Single(p => p.Id == "profissionais")
+            .Should().Match<PassoDaConfiguracao>(p => p.Pronto && p.Frase == "3 profissionais ativos, todos com agenda.");
+        RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { ProfissionaisAtivos = 0, ProfissionaisSemGrade = 0 }).Passos.Single(p => p.Id == "profissionais").Pronto
+            .Should().BeFalse("sem profissional ativo não há com quem abrir");
     }
 
     [Fact]
@@ -61,23 +67,6 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { FormasDoBalcaoQueFaltam = ["a categoria da receita"] }).Passos.Single(p => p.Id == "pagamento").Pronto.Should().BeTrue();
         // B20 (bug bounty v13): cada passo abre na aba ou no editor que resolve o passo, não na primeira aba da tela.
         r.Passos.Single(p => p.Id == "clinica").Endereco.Should().Be("configuracao/integracoes?aba=clinica");
-        r.Passos.Single(p => p.Id == "agenda").Endereco.Should().Be("recepcao/agenda?acao=grade");
-    }
-
-    [Fact]
-    public void Para_o_Gerente_o_passo_usuarios_e_feito_pelo_Master_sem_botao_e_nao_prende_o_cartao()
-    {
-        // UX (19/11): criar usuário é só do Master; com a equipe já cadastrada, o passo fecha para quem não administra acessos.
-        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { OutrosUsuariosAtivos = 2, AdministraAcessos = false });
-        var passo = r.Passos.Single(p => p.Id == "usuarios");
-        passo.Situacao.Should().Be(SituacaoDoPasso.Pronto);
-        passo.Frase.Should().Be("Feito pelo Master: 2 pessoas da equipe com acesso.");
-        r.ProntoParaAbrir.Should().BeTrue("o passo do Master não prende o cartão do Início");
-        PassosDaPrimeiraConfiguracao.Acao(r, passo, href => href != "acessos").Should().Be(AcaoDoPasso.Nenhuma, "sem botão para quem não abre Usuários e acessos");
-
-        var doMaster = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { OutrosUsuariosAtivos = 0 }).Passos.Single(p => p.Id == "usuarios");
-        doMaster.Situacao.Should().Be(SituacaoDoPasso.Falta);
-        doMaster.Frase.Should().Be("Só você entra no sistema. Convide a equipe.");
     }
 
     [Fact]
@@ -103,7 +92,6 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         var r = RoteiroDaPrimeiraConfiguracao.Avaliar(new FatosDaClinica(null, null, null, null, null, null, null, null, null));
         r.Passos.Should().OnlyContain(p => p.Situacao == SituacaoDoPasso.NaoLido);
         r.ProntoParaAbrir.Should().BeFalse();
-        r.Passos.Single(p => p.Id == "usuarios").Frase.Should().Contain("Master");
     }
 
     [Fact]
@@ -118,12 +106,12 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     [Fact]
     public void So_o_primeiro_passo_que_a_pessoa_resolve_leva_o_botao_cheio_e_os_outros_que_faltam_o_de_texto()
     {
-        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { SalasAtivas = 0, PrecosVigentes = 0, OutrosUsuariosAtivos = 0 });
-        bool Pode(string href) => href != "acessos";
+        var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { SalasAtivas = 0, PrecosVigentes = 0, ProfissionaisSemGrade = 1 });
+        bool Pode(string href) => href != "configuracao/profissionais";
         var acoes = r.Passos.ToDictionary(p => p.Id, p => PassosDaPrimeiraConfiguracao.Acao(r, p, Pode));
         acoes["salas"].Should().Be(AcaoDoPasso.Principal);
         acoes["particular"].Should().Be(AcaoDoPasso.Texto);
-        acoes["usuarios"].Should().Be(AcaoDoPasso.Nenhuma, "sem permissão de abrir Usuários e acessos, nada de botão que leva a 'sem permissão'");
+        acoes["profissionais"].Should().Be(AcaoDoPasso.Nenhuma, "sem permissão de abrir Profissionais, nada de botão que leva a 'sem permissão'");
         acoes.Values.Count(a => a == AcaoDoPasso.Principal).Should().Be(1, "uma ação principal por vista");
         r.Passos.Where(p => p.Pronto).Should().OnlyContain(p => acoes[p.Id] == AcaoDoPasso.Abrir, "todo passo abre a tela dele, também o pronto");
         PassosDaPrimeiraConfiguracao.Progresso(r).Should().Be(("Faltam 3 passos", "atencao"));
@@ -149,12 +137,12 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         Services.AddScoped<IPrimeiraConfiguracao>(_ => new RoteiroFixo(() => RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { PrecosVigentes = 0 })));
         var tela = RenderComponent<PrimeiraConfiguracao>();
         Esperar(tela, () => tela.FindAll("[data-roteiro]").Count == 1);
-        tela.FindAll("tr[data-passo]").Should().HaveCount(7, "os sete passos numa tabela na largura toda");
+        tela.FindAll("tr[data-passo]").Should().HaveCount(5, "os cinco passos (v88) numa tabela na largura toda");
         tela.Find("[data-progresso]").TextContent.Should().Contain("Falta 1 passo");
-        tela.FindAll("[data-abrir-passo]").Should().HaveCount(6, "os passos prontos também abrem (para rever)");
+        tela.FindAll("[data-abrir-passo]").Should().HaveCount(4, "os passos prontos também abrem (para rever)");
         tela.FindAll(".botao--principal").Should().ContainSingle("uma ação principal: o Configurar do próximo passo");
         tela.FindAll("[data-configurar]").Should().ContainSingle().Which.GetAttribute("data-configurar").Should().Be("particular");
-        tela.Markup.Should().NotContain("4/7").And.NotContain("Primeira configuração ·", "o progresso fica só no selo do cabeçalho");
+        tela.Markup.Should().NotContain("4/5").And.NotContain("Primeira configuração ·", "o progresso fica só no selo do cabeçalho");
     }
 
     [Fact]
@@ -174,13 +162,14 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task Sobre_a_previa_le_os_sete_passos_sem_falhar()
+    public async Task Sobre_a_previa_le_os_cinco_passos_sem_falhar()
     {
         var servico = Services.GetRequiredService<IPrimeiraConfiguracao>();
         var r = await servico.AvaliarAsync();
-        r.Passos.Should().HaveCount(10, "o que a clínica usa (v88, o Master lê), os sete de base, a chave PIX e a NFS-e (D052)");
+        r.Passos.Should().HaveCount(8, "o que a clínica usa (v88, o Master lê), os cinco de base (v88), a chave PIX e a NFS-e (D052)");
         r.Passos[0].Id.Should().Be(RoteiroDaPrimeiraConfiguracao.OQueUsa);
-        r.Passos.Where(p => p.Id != "usuarios").Should().OnlyContain(p => p.Situacao != SituacaoDoPasso.NaoLido, "a prévia tem todos os cadastros de Cadastros");
+        r.Passos[2].Id.Should().Be(RoteiroDaPrimeiraConfiguracao.Profissionais, "Profissionais completos vem logo depois dos dados da clínica");
+        r.Passos.Should().OnlyContain(p => p.Situacao != SituacaoDoPasso.NaoLido, "a prévia tem todos os cadastros de Cadastros");
     }
 
     [Fact]
