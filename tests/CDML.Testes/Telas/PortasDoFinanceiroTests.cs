@@ -59,7 +59,9 @@ public class PortasDoFinanceiroTests : ContextoDasTelas
         var menu = MenuDoSistema.VisiveisPara(_ => true);
         var sem = PortasDoFinanceiro.SemOsConvenios(menu);
         sem.SelectMany(g => g.Itens).Where(i => PortasDoFinanceiro.EDoConvenio(i.Href)).Should().BeEmpty();
-        sem.SelectMany(g => g.Itens).Select(i => i.Href).Should().Contain(["pagar", "receber", "configuracao/convenios"], "só a porta Convênios sai");
+        sem.SelectMany(g => g.Itens).Select(i => i.Href).Should().Contain(["pagar", "receber", "configuracao/servicos-e-precos"], "só a porta Convênios sai");
+        // Menu v88 (Design): Convênios e preços é uma visão de Serviços e preços e continua lá.
+        sem.SelectMany(g => g.Itens).Should().Contain(i => i.Enderecos.Contains("configuracao/convenios"));
         sem.Should().NotContain(g => g.Itens.Count == 0, "setor vazio some");
     }
 

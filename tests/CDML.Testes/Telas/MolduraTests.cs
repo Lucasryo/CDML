@@ -28,7 +28,7 @@ public class MolduraTests : ContextoDasTelas
         m.Find(".trilho__pe [data-setor]").GetAttribute("data-setor").Should().Be(MenuDoSistema.Ajuda, "o Treinamento mora no pé do trilho");
         m.Find(".trilho__pe [data-setor] .setor__nome").TextContent.Should().Be("Ajuda");
         MenuDoSistema.Grupos.Single(g => g.Titulo == "Gestão").Should().Match<GrupoDoMenu>(g => g.Icone == "escudo" && g.Subtitulo == "Números e controle" && g.Itens.Select(i => i.Href).SequenceEqual(ItensDaGestao));
-        MenuDoSistema.Todos.Count().Should().Be(30, "v88: o menu caiu de 55 para 30 itens, juntando telas (dono, 28/11/2026)");
+        MenuDoSistema.Todos.Count().Should().Be(29, "v88: o menu caiu de 55 para 29 itens, juntando telas (dono, 28/11/2026)");
         m.FindAll(".trilho [aria-current=page]").Select(a => a.GetAttribute("data-setor")).Should().Equal("Financeiro");
 
         m.Find("[data-setor-atual]").TextContent.Should().Be("Financeiro");

@@ -17,6 +17,7 @@ public static class RotasDosRecursos
         ("recepcao", CatalogoDeRecursos.RecepcaoDoDia),
         ("recepcao/agenda", CatalogoDeRecursos.Agenda),
         ("recepcao/orcamentos", CatalogoDeRecursos.Orcamentos),
+        ("configuracao/equipe", CatalogoDeRecursos.ProfissionaisDaClinica),   // v88: Equipe abre nos Profissionais
         ("vendas", CatalogoDeRecursos.Orcamentos),   // v88: Vendas abre nos Orçamentos
         ("recepcao/pendencias", CatalogoDeRecursos.RecadosEPendencias),
         ("recepcao/retencao", CatalogoDeRecursos.Retencao),

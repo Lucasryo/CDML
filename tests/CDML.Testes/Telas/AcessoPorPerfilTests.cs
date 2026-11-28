@@ -43,11 +43,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
 
     /// <summary>A Recepção com o Particular dentro: o Caixa único e as Vendas (orçamentos e pacotes).</summary>
     private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, Entradas e saídas, Contato com pacientes, Recados e pendências, Vendas";
-    /// <summary>
-    /// Rodada v84: "Exames de imagem" na Recepção só para quem é da Recepção E anexa (Master e Gerente; o perfil Recepção nasce sem
-    /// anexar, e o Profissional, que anexa, não é da Recepção).
-    /// </summary>
-    private const string RecepcaoQueAnexa = Recepcao + ", Exames de imagem";
+    /// <summary>v88: "Exames de imagem" é um item só, no Consultório, para quem anexa (a Recepção que anexa também chega por ele).</summary>
+    private const string RecepcaoQueAnexa = Recepcao;
     private const string Consultorio = " | Consultório: Meu dia, Procedimentos, Documentos, Exames de imagem";
 
     /// <summary>A recepção confere o papel que chega (atestado, receita) pelo código, sem ver o prontuário: a porta Documentos leva ao Conferir.</summary>
