@@ -92,16 +92,17 @@
     <ChildContent>
         @if (_r is { Ok: false, Erros.Count: 0 } r0) {<Aviso Tipo="erro">@r0.Mensagem</Aviso>}
         <div class="pilha g-16">
-            <div class="grade grade--2">
-                <CampoSegmentado Rotulo="Tipo de atendimento" Id="np-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("Tipo")" data-foco />
-                <CampoSelecao Rotulo="Profissional" Id="np-prof" Opcoes="@(_leitura.Dado is { } d ? Opcoes(d.Profissionais) : [])" Valor="@_profissional" ValorChanged="v => _profissional = v"
-                              Erro="@_r?.Erro("Profissional")" Escolha="Todos" Opcional="true" />
-            </div>
             @* Dono, 28/11/2026 (v89, ponto 4): o preço é por tipo, especialidade e profissional (opcional); a "Modalidade" saiu.
                O preço antigo gravado com um tipo de atendimento da agenda continua valendo e aparece na linha ("só em …"). *@
-            <CampoEscolha Rotulo="Especialidade" Id="np-especialidade" Opcoes="@(_leitura.Dado is { } de ? Especialidades(de) : [])" Valor="@_especialidade"
-                          ValorChanged="v => _especialidade = v" Escolha="Todas" Procurar="Nome da especialidade" Vazio="Nenhuma especialidade cadastrada" Opcional="true"
-                          Erro="@_r?.Erro("Especialidade")" Dica="Vazio: vale para todas." />
+            @* Ordem em que a pessoa pensa (QA de design v89): o quê e de que especialidade; embaixo, com quem. *@
+            <div class="grade grade--2">
+                <CampoSegmentado Rotulo="Tipo de atendimento" Id="np-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("Tipo")" data-foco />
+                <CampoEscolha Rotulo="Especialidade" Id="np-especialidade" Opcoes="@(_leitura.Dado is { } de ? Especialidades(de) : [])" Valor="@_especialidade"
+                              ValorChanged="v => _especialidade = v" Escolha="Todas" Procurar="Nome da especialidade" Vazio="Nenhuma especialidade cadastrada" Opcional="true"
+                              Erro="@_r?.Erro("Especialidade")" Dica="Vazio: vale para todas." />
+            </div>
+            <CampoSelecao Rotulo="Profissional" Id="np-prof" Opcoes="@(_leitura.Dado is { } d ? Opcoes(d.Profissionais) : [])" Valor="@_profissional" ValorChanged="v => _profissional = v"
+                          Erro="@_r?.Erro("Profissional")" Escolha="Todos" Opcional="true" />
             <CampoTexto Rotulo="Descrição no recibo" Id="np-descricao" Valor="@_descricao" ValorChanged="v => _descricao = v" Maximo="150" Erro="@_r?.Erro("Descricao")" Exemplo="Consulta em consultório" />
             <div class="grade grade--3">
                 <CampoTexto Rotulo="Código do procedimento" Id="np-codigo" Valor="@_codigo" ValorChanged="v => _codigo = v" Numerico="true" Maximo="10" Opcional="true" Erro="@_r?.Erro("Codigo")" Dica="Vazio: vale para todo o tipo." />

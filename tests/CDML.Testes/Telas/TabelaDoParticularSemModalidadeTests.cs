@@ -24,6 +24,12 @@ public class TabelaDoParticularSemModalidadeTests : ContextoDasTelas
         t.FindAll("#np-tipo-atendimento").Should().BeEmpty();
         t.Markup.Should().NotContain("Modalidade").And.NotContain("modalidade");
         t.FindAll("#np-tipo, #np-prof, #np-especialidade").Should().HaveCount(3, "tipo, profissional e especialidade");
+        // QA de design v89: lê-se na ordem em que a pessoa pensa — tipo e especialidade lado a lado; o profissional embaixo.
+        var primeiraLinha = t.Find("#np-tipo").Closest(".grade");
+        primeiraLinha.Should().NotBeNull();
+        primeiraLinha!.QuerySelectorAll("#np-especialidade").Should().HaveCount(1, "a especialidade fica ao lado do tipo");
+        primeiraLinha.QuerySelectorAll("#np-prof").Should().BeEmpty("o profissional fica embaixo");
+        t.Markup.IndexOf("id=\"np-especialidade\"", StringComparison.Ordinal).Should().BeLessThan(t.Markup.IndexOf("id=\"np-prof\"", StringComparison.Ordinal));
     }
 
     [Fact]
