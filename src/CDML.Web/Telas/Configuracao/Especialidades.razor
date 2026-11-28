@@ -8,7 +8,7 @@
 @using CDML.Dominio.Recepcao
 @using CDML.Web.Telas.Recepcao
 @inject IEspecialidadesNaTela Servico
-@inject IProfissionaisDaClinica Profissionais
+@inject IAgendaNaTela Agenda
 @inject IMarcacaoNaTela Marcacao
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
@@ -313,7 +313,8 @@ else
 
     // ───── Especialidade ─────
 
-    private IReadOnlyList<CDML.Aplicacao.Faturamento.ItemDeProfissional>? _profissionais;
+    /// <summary>QA v89: "Quem atende" lê os MESMOS profissionais que o Agendar (os ativos da agenda), não outra lista.</summary>
+    private IReadOnlyList<CDML.Aplicacao.Recepcao.ProfissionalNaAgenda>? _profissionais;
 
     private async Task NovaEspecialidade()
     {
@@ -338,7 +339,7 @@ else
     private async Task LerProfissionaisAsync()
     {
         if (_profissionais is not null) return;
-        try { _profissionais = (await Profissionais.ListarAsync(false)).OrderBy(p => p.Nome, StringComparer.Create(Formato.PtBr, true)).ToList(); }
+        try { _profissionais = (await Agenda.ProfissionaisAsync()).OrderBy(p => p.Nome, StringComparer.Create(Formato.PtBr, true)).ToList(); }
 #pragma warning disable CA1031 // sem a lista, a escolha diz que não leu; o resto do formulário segue
         catch (Exception ex) { Log.LogWarning(ex, "Especialidades: profissionais não lidos"); _profissionais = []; }
 #pragma warning restore CA1031

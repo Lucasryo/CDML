@@ -21,6 +21,7 @@
     <FluxoGuiado Aberto="Aberto" OnFechar="FecharAsync" Titulo="Nova pessoa" Id="nova-pessoa" Passos="PassosDoGuia" Passo="_passo" OnIrPara="IrParaAsync"
                  Contexto="@NomeDoPasso(PassoAtual)" Concluido="@(_gravado is not null || _acessoCriado is not null)" OnVoltar="Voltar" OnPular="@(PodePular ? EventCallback.Factory.Create(this, Pular) : default)"
                  RotuloPrincipal="@RotuloDoGuia" OnPrincipal="PrincipalDoGuiaAsync" Gravando="_gravando" RotuloAoGravar="Cadastrando…"
+                 PrincipalDesabilitado="@(MotivoDoGuia is not null)" MotivoDesabilitado="@MotivoDoGuia"
                  Rodape="@(_gravado is null ? "Nada é gravado até o Cadastrar." : null)">
         <Miniatura><Icone Nome="pessoa" /></Miniatura>
         <ChildContent>
@@ -139,6 +140,10 @@ else
     private bool EhProfissional => _f is { } f && (f.Papel == SemAcesso || PerfilEscolhido?.Partida == CDML.Dominio.Acesso.PerfilDePartida.Profissional);
 
     private AcessoCriado? _acessoCriado;
+
+    /// <summary>QA de design (v89): no "O que faz", o Próximo fica desligado até escolher um cartão (o motivo à vista).</summary>
+    private string? MotivoDoGuia => _gravado is null && _acessoCriado is null && PassoAtual == PassoDoCadastro.OQueFaz && _f?.Papel is null
+        ? "Escolha o que a pessoa faz." : null;
     private bool _maisPerfis;
 
     private PassoDoCadastro PassoAtual => PassosVisiveis[Math.Clamp(_passo - 1, 0, PassosVisiveis.Count - 1)];
@@ -519,12 +524,12 @@ else
             <div class="cartoes-de-perfil__lista">
                 @foreach (var p in principais)
                 {
-                    @Cartao(f, p.PerfilId.ToString(), NomeDoCartao(p), p.OQueVe)
+                    @Cartao(f, p.PerfilId.ToString(), NomeDoCartao(p), FraseCurta(p), p.OQueVe)
                 }
-                @Cartao(f, SemAcesso, "Profissional sem acesso ao sistema", "O médico que não usa o sistema: o cadastro, a agenda e os valores, sem login.")
+                @Cartao(f, SemAcesso, "Profissional sem acesso ao sistema", "Cadastro, agenda e valores, sem login", "O médico que não usa o sistema: o cadastro, a agenda e os valores, sem login.")
                 @if (_maisPerfis)
                 {
-                    @foreach (var p in mais) {@Cartao(f, p.PerfilId.ToString(), NomeDoCartao(p), p.OQueVe)}
+                    @foreach (var p in mais) {@Cartao(f, p.PerfilId.ToString(), NomeDoCartao(p), FraseCurta(p), p.OQueVe)}
                 }
             </div>
             @if (!_maisPerfis && mais.Count > 0)
@@ -542,11 +547,23 @@ else
         }
     };
 
-    private RenderFragment Cartao(FormularioDoCadastro f, string valor, string nome, string? frase) => __builder =>
+    /// <summary>QA de design (v89): UMA linha curta por cartão; o detalhe (o que o perfil vê) fica na dica.</summary>
+    private static string FraseCurta(PerfilParaOAcesso p) => p.Master ? "Tudo, inclusive acessos" : p.Partida switch
+    {
+        CDML.Dominio.Acesso.PerfilDePartida.Gerente => "Tudo, menos acessos e integrações",
+        CDML.Dominio.Acesso.PerfilDePartida.Recepcao => "Agenda, chegada e recebimento no balcão",
+        CDML.Dominio.Acesso.PerfilDePartida.Financeiro => "Contas, caixa, fechamento e convênios",
+        CDML.Dominio.Acesso.PerfilDePartida.Enfermagem => "Sala de procedimentos e pendências",
+        CDML.Dominio.Acesso.PerfilDePartida.Profissional => "A própria agenda, o atendimento e os documentos",
+        CDML.Dominio.Acesso.PerfilDePartida.PainelDeChamada => "Só o painel da TV da sala de espera",
+        _ => "O que as permissões do perfil liberam",
+    };
+
+    private RenderFragment Cartao(FormularioDoCadastro f, string valor, string nome, string? frase, string? dica) => __builder =>
     {
         var sim = f.Papel == valor;
         <button type="button" class="cartao-de-perfil@(sim ? " cartao-de-perfil--escolhido" : null)" aria-pressed="@(sim ? "true" : "false")" data-papel="@nome" @key="valor"
-                @onclick="() => f.Papel = valor">
+                title="@dica" @onclick="() => f.Papel = valor">
             <span class="cartao-de-perfil__nome">@if (sim) {<Icone Nome="check" />}@nome</span>
             @if (frase is not null) {<span class="cartao-de-perfil__frase">@frase</span>}
         </button>

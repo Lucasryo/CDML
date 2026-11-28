@@ -98,6 +98,10 @@ public class QuemAtendeNoBancoTests
 
         var lida = (await esp.ListarAsync()).Single(e => e.Nome == "Nutrição");
         lida.Profissionais.Should().Be(2);
+        // A escolha "Quem atende" e o Agendar leem a MESMA fonte (os profissionais ativos da agenda, QA v89): todo ligado está lá, com a especialidade.
+        var daAgenda = await a.Servico<IConsultasDaRecepcao>().ProfissionaisAsync();
+        lida.Ligados.Should().BeSubsetOf(daAgenda.Select(p => p.ProfissionalId));
+        daAgenda.Count(p => p.Atende("Nutrição")).Should().Be(lida.Profissionais, "a contagem da especialidade é a de quem o Agendar oferece");
         lida.FaltaLigar.Should().BeFalse("escolher na tela resolve o texto antigo");
 
         var achados = await a.Servico<IConsultasDaAgenda>().ProximosHorariosAsync(new BuscaDeHorario(null, "Nutrição", null, new DateOnly(2026, 11, 30)));

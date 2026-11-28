@@ -135,7 +135,9 @@ public class EquipeTelaTests : ContextoDasTelas
         cartoes.Should().NotContain("Painel de chamada", "é conta de TV, não pessoa: fica no Mais");
         NaFila(t, () => t.Find("[data-acao=mais-perfis]").Click());
         Esperar(t, () => t.FindAll("[data-papel='Painel de chamada']").Count == 1);
-        t.Find("[data-papel='Recepção']").TextContent.Should().Contain("Pacientes, agenda", "cada cartão diz o que a pessoa vê");
+        t.Find("[data-papel='Recepção']").TextContent.Should().Contain("Agenda, chegada e recebimento no balcão", "UMA linha curta por cartão (QA v89)");
+        t.Find("[data-papel='Recepção']").GetAttribute("title").Should().Contain("Pacientes, agenda", "o detalhe do que a pessoa vê fica na dica");
+        t.Find("[data-papel='Gerente']").TextContent.Should().Contain("Tudo, menos acessos e integrações");
 
         NaFila(t, () => t.Find("[data-papel='Recepção']").Click());
         Proximo(t);
@@ -175,9 +177,8 @@ public class EquipeTelaTests : ContextoDasTelas
         t.Find("#pr-email").Input("joana@exemplo.com.br");
         Proximo(t);
         EsperarPasso(t, "oquefaz");
-        Proximo(t);
-        EsperarPasso(t, "oquefaz");
-        t.Find("[data-o-que-faz]").TextContent.Should().Contain("Escolha o que a pessoa faz");
+        t.Find("[data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem cartão escolhido, o Próximo fica desligado (QA v89)");
+        t.Find("[data-motivo-do-botao]").TextContent.Should().Be("Escolha o que a pessoa faz.");
 
         NaFila(t, () => t.Find("[data-papel='Profissional de saúde']").Click());
         Proximo(t);
