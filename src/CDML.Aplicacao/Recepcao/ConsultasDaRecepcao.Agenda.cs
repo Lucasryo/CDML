@@ -164,6 +164,40 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         return new LivresParaMarcar(ProcuraDeHorario.Livres(agenda, data, duracao, doDia, bloqueios, Feriado(data), AgoraNaClinica).Select(h => h.Inicio).ToList());
     }
 
+    public async Task<IReadOnlyDictionary<DateOnly, SituacaoDoDiaNaAgenda>> SituacaoDoMesAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var de = new DateOnly(ano, mes, 1);
+        var ate = de.AddMonths(1).AddDays(-1);
+        var agenda = ComGrade(await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false));
+        var doMes = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data >= de && a.Data <= ate), ct).ConfigureAwait(false))
+            .ToLookup(a => a.Data);
+        var bloqueios = await BloqueiosAtivosAsync(de, ate, ct).ConfigureAwait(false);
+        var hoje = Hoje;
+        var situacao = new Dictionary<DateOnly, SituacaoDoDiaNaAgenda>();
+        for (var d = de; d <= ate; d = d.AddDays(1))
+        {
+            var dia = d;
+            var feriado = Feriado(dia);
+            SituacaoDoDiaNaAgenda s;
+            if (feriado is not null) s = SituacaoDoDiaNaAgenda.Feriado;
+            else if (bloqueios.Any(b => b.HoraDe is null && b.De <= dia && b.Ate >= dia && (b.ProfissionalId is null || b.ProfissionalId == profissionalId))) s = SituacaoDoDiaNaAgenda.Bloqueado;
+            else if (dia < hoje || agenda is not null && agenda.TurnoDo(dia) is null) s = SituacaoDoDiaNaAgenda.SemAtendimento;
+            else
+            {
+                var doDia = doMes[dia].ToList();
+                var livres = agenda is null
+                    ? ProcuraDeHorario.LivresSemGrade(profissionalId, dia, ProcuraDeHorario.DuracaoSemAgenda(doDia), doDia, bloqueios, null, AgoraNaClinica)
+                    : ProcuraDeHorario.Livres(agenda, dia, null, doDia, bloqueios, null, AgoraNaClinica);
+                s = livres.Count > 0 ? SituacaoDoDiaNaAgenda.Livre : SituacaoDoDiaNaAgenda.Cheio;
+            }
+
+            situacao[dia] = s;
+        }
+
+        return situacao;
+    }
+
     public async Task<IReadOnlyList<TipoDeAtendimentoNaTela>> TiposAsync(bool incluirInativos = false, CancellationToken ct = default)
     {
         // Lê quem vê a recepção ou quem configura os tipos (a gerência, na tela de Especialidades e exames).
