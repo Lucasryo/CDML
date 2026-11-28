@@ -217,3 +217,11 @@ Na v91, ao tirar o CSS da grade, sobrou um `}` solto em recepcao.css. O navegado
 selos da Equipe) e o robô das mudanças acusou alvos de 24 px no tablet e no celular.
 - Depois de apagar CSS, confira o balanço de chaves de todo arquivo .css (o script do Chefe na v91: conta `{` e `}` sem os comentários).
 - Achado de "alvo pequeno" que já tinha sido corrigido antes: procure primeiro CSS quebrado, não a regra.
+
+## 36. Atalho que preenche uma série: a primeira data ocupada não apaga a série
+Na v91, o guia passou a não escolher a hora que não cabe (certo para o Agendar comum). Mas o "Marcar as próximas sessões" do pacote
+propõe a semana seguinte, mesmo horário; na sexta 17h a semente tinha outra paciente nesse horário e o guia abria sem hora e, por isso,
+sem o "Repetir": um Agendar comum, sem a série que a pessoa pediu.
+- Regra nova de "não cabe" no guia: confira cada entrada que chega preenchida (pacote, retorno, livre clicado, encaixe), não só a do clique.
+- Na série, a data ocupada sai da prévia ("nada é marcado por cima"); a hora fica e o aviso diz isso.
+- Teste: `FluxoPacienteNovoEAgendarTests.Proximas_sessoes_do_pacote_com_a_primeira_data_ocupada_mantem_a_serie_e_avisa` (falha sem a correção).

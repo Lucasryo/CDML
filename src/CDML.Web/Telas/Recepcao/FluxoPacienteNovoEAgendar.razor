@@ -203,6 +203,14 @@
                 // o guia não a escolhe e diz por quê; a pessoa escolhe outra pílula ou marca encaixe.
                 if (_encaixe || _livresSemGrade) { _encaixe = true; _horaDoEncaixe = RotulosDaRecepcao.Hora(h); await EscolherHoraAsync(RotulosDaRecepcao.Hora(h)); }
                 else if (_livresDoDia.Contains(h)) await EscolherHoraAsync(RotulosDaRecepcao.Hora(h));
+                else if (_peloPacote)
+                {
+                    // Rodada v91 (robôs no relógio, sexta 17h): nas próximas sessões do pacote, a hora é a da série (a semana seguinte, mesmo
+                    // horário). Ocupada na primeira semana, o guia não some com a série: a hora fica, "Ver as datas" mostra a data que não
+                    // cabe e ela sai da série (nada é marcado por cima). Antes, o guia abria sem horário e sem o "Repetir", como um Agendar comum.
+                    await EscolherHoraAsync(RotulosDaRecepcao.Hora(h));
+                    _avisoDoDia = $"{TipoEscolhido?.Nome ?? "O atendimento"} não cabe às {RotulosDaRecepcao.Hora(h)} em {dia:dd/MM}: essa data fica de fora da série (veja as datas). Para outro horário, escolha abaixo.";
+                }
                 else _avisoDoDia = $"{TipoEscolhido?.Nome ?? "O atendimento"} não cabe às {RotulosDaRecepcao.Hora(h)}: escolha um horário abaixo ou marque como encaixe.";
             }
             else if (!_encaixe && _livresDoDia.Count == 0)
