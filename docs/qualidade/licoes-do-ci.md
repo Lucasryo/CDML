@@ -199,3 +199,15 @@ já tinha 12 preços: o novo caiu na página 2.
 - Depois de criar, procure a linha com a busca da tela ou andando pelas páginas (`[data-pagina-proxima]`, esperando a contagem mudar).
 - Nunca conte só a página 1 de uma lista que cresce com a semente ou com outros robôs.
 - (v90, 2ª falha) Antes de pôr a correção num robô, confira o NOME do teste que falhou: o laço entrou no robô vizinho do mesmo arquivo e a falha voltou igual. Um apoio só (`LinhaNaListaAsync`) para todos os robôs que procuram linha nova.
+
+## 34. Código que não mexe na tela não volta ao contexto de quem chamou
+Na v90, o `CacheDeAcessosTests` caiu por tempo três vezes: duas na máquina carregada e uma no CI. A lógica do cache estava certa,
+mas cada `await` do `CacheDeAcessos` voltava ao contexto de quem chamou. No teste, esse contexto é o do xUnit, que tem poucas linhas
+e ficava ocupado com outros testes; na tela, é o circuito do Blazor da pessoa. A leitura terminava no banco e ficava na fila, esperando
+o contexto ficar livre, e passava dos 10 s.
+- Serviço, cache, porta e repositório (tudo que não desenha tela): `ConfigureAwait(false)` em todo `await`, inclusive no
+  `await using` do escopo (`await using var _ = escopo.ConfigureAwait(false);`).
+- Prova sem tempo: um `SynchronizationContext` que nunca roda nada (`ContextoOcupado` em `CacheDeAcessosTests`). Sem a correção, o
+  teste falha sempre; com ela, passa sempre. Teste que "às vezes" cai por tempo vira um teste que sempre cai.
+- No teste de concorrência, espere por sinais (`TaskCompletionSource` a cada leitura concluída), nunca por `Task.Delay` nem por
+  laço de consulta.
