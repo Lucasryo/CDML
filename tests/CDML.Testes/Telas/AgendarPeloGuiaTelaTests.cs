@@ -59,6 +59,42 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         t.Find("#fa-dia").GetAttribute("value").Should().Be("16/11/2026");
     }
 
+    /// <summary>
+    /// CI v89 ("recepção marca o retorno", 2ª falha): o prazo do retorno caiu num domingo; o guia abria com "Sem atendimento neste
+    /// dia", "Sem horário livre nas próximas semanas" e o "Outro dia" vazio. Regra: abre no primeiro livre da profissional a partir
+    /// do prazo, com as pílulas do dia e o aviso do porquê; nada de "próximas semanas".
+    /// </summary>
+    [Fact]
+    public async Task O_retorno_num_dia_sem_atendimento_abre_no_proximo_livre_a_partir_do_prazo()
+    {
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
+        var livia = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Dra. Lívia Moraes");
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}&dia=2026-11-15");
+        var t = RenderComponent<Agenda>();
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-fluxo-pilulas=fa-hora] [data-valor]").Count > 0);
+        var dia = DateOnly.ParseExact(t.Find("#fa-dia").GetAttribute("value")!, "dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        dia.Should().BeAfter(new DateOnly(2026, 11, 15), "o domingo do prazo não tem atendimento: abre no primeiro livre depois dele");
+        t.Find("[data-aviso-do-dia]").TextContent.Should().Contain("15/11");
+        t.Markup.Should().NotContain("Sem horário livre nas próximas semanas");
+        t.Markup.Should().NotContain("Sem atendimento neste dia");
+        t.Markup.Should().NotContain("@if");
+    }
+
+    [Fact]
+    public async Task Prova_negativa_escolher_um_dia_sem_atendimento_deixa_o_dia_no_campo_e_diz_que_nao_ha_horario()
+    {
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
+        var livia = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Dra. Lívia Moraes");
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}&dia=2026-11-16");
+        var t = RenderComponent<Agenda>();
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-fluxo-pilulas=fa-hora] [data-valor]").Count > 0);
+        NaFila(t, () => t.Find("#fa-dia").Change("22/11/2026"));
+        Esperar(t, () => t.Markup.Contains("Sem atendimento neste dia", StringComparison.Ordinal));
+        t.Find("#fa-dia").GetAttribute("value").Should().Be("22/11/2026", "o dia recusado fica no campo, com o erro do porquê");
+        t.FindAll("[data-fluxo-pilulas=fa-hora] [data-valor]").Should().BeEmpty("domingo: sem horário para escolher");
+        t.Markup.Should().NotContain("Sem horário livre nas próximas semanas", "ninguém procurou as próximas semanas: a frase mentiria");
+    }
+
     [Fact]
     public void Recepcao_do_dia_tem_Agendar_como_acao_principal_e_abre_o_mesmo_guia()
     {

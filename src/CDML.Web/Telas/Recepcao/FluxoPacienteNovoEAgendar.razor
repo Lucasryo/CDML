@@ -201,6 +201,10 @@
                 if (_encaixe || !_livresDoDia.Contains(h)) { _encaixe = _encaixe || _livresSemGrade; _horaDoEncaixe = RotulosDaRecepcao.Hora(h); }
                 await EscolherHoraAsync(RotulosDaRecepcao.Hora(h));
             }
+            else if (!_encaixe && _livresDoDia.Count == 0)
+            {
+                await ProximoLivreAPartirDeAsync(dia);
+            }
         }
         else
         {
@@ -260,7 +264,7 @@
                 <p class="so-leitor" role="status">Procurando o próximo horário livre…</p>
                 <Esqueleto Tamanho="longo" />
             }
-            else if (_escolha is not null && _sugestoes.Count == 0 && _outroDia is null)
+            else if (_escolha is not null && _procurouSemAchar && _outroDia is null)
             {
                 <EstadoVazio Titulo="Sem horário livre nas próximas semanas" Texto="Escolha outro profissional ou outro dia." />
             }
@@ -292,6 +296,7 @@
                 {
                     <Aviso Tipo="info" data-preparo><strong>Leia ao paciente:</strong> @preparo</Aviso>
                 }
+                @if (_avisoDoDia is { } avisoDoDia) {<p class="t-12 suave" data-aviso-do-dia>@avisoDoDia</p>}
                 @if (_outroDia is { } dia)
                 {
                     @if (_livresDoDia.Count == 0)
@@ -567,6 +572,12 @@
         _avisoDoTipo = $"Com {duracao} minutos, o horário de {RotulosDaRecepcao.Hora(antes.Inicio)} não cabe mais: escolha outro abaixo.";
     }
 
+    /// <summary>
+    /// A procura das próximas semanas rodou e não achou nada (CI v89): só então "Sem horário livre nas próximas semanas" aparece.
+    /// Antes, bastava a lista estar vazia, e o guia aberto num dia (o retorno) dizia isso sem ter procurado.
+    /// </summary>
+    private bool _procurouSemAchar;
+
     /// <summary>O horário escolhido não cabe com a duração do tipo novo (o aviso fica no campo do tipo).</summary>
     private string? _avisoDoTipo;
 
@@ -574,6 +585,7 @@
     private async Task ProcurarAsync()
     {
         _sugestoes = [];
+        _procurouSemAchar = false;
         if (_escolha is not { } e) return;
         _procurando = true;
         try
@@ -581,6 +593,7 @@
             var profissional = e.StartsWith("p:", StringComparison.Ordinal) && Guid.TryParse(e[2..], out var id) ? id : (Guid?)null;
             var especialidade = profissional is null && e.StartsWith("e:", StringComparison.Ordinal) ? e[2..] : null;
             _sugestoes = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(profissional, especialidade, _tipoId, Relogio.Hoje));
+            _procurouSemAchar = _sugestoes.Count == 0;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -589,6 +602,32 @@
         }
         finally { _procurando = false; }
     }
+
+    /// <summary>
+    /// CI v89 (o "Agendar o retorno"): o dia sugerido (o prazo do retorno) pode cair num dia em que a profissional não atende ou está
+    /// cheia. O guia procura o próximo livre DELA a partir desse dia (a mesma procura do "Próximo horário livre") e abre nele, com as
+    /// pílulas do dia e o aviso do porquê. Sem livre nas semanas seguintes: o dia pedido fica no campo e a frase diz que não há horário.
+    /// </summary>
+    private async Task ProximoLivreAPartirDeAsync(DateOnly pedido)
+    {
+        if (ProfissionalDaVez() is not { } prof) return;
+        try { _sugestoes = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(prof, null, _tipoId, pedido)); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: próximo livre a partir do dia não lido"); _sugestoes = []; }
+        if (_sugestoes.Count == 0)
+        {
+            _outroDia = pedido;
+            _avisoDoDia = $"{NomeDe(prof) ?? "O profissional"} não tem horário livre nas próximas semanas a partir de {pedido:dd/MM}. Escolha outro dia ou outro profissional.";
+            return;
+        }
+
+        var primeiro = _sugestoes[0];
+        await OutroDiaAsync(primeiro.Data);
+        _erro = null;
+        _avisoDoDia = $"{NomeDe(prof) ?? "O profissional"} não tem horário livre em {pedido:dd/MM}: o primeiro livre a partir daí é {RotulosDaRecepcao.DiaDaSemana(primeiro.Data)}.";
+    }
+
+    /// <summary>Por que o dia mudou (o dia pedido não tinha livre); some quando a pessoa troca o dia.</summary>
+    private string? _avisoDoDia;
 
     /// <summary>O horário mudou: a prévia da série fica velha; o dia da série nasce o do horário.</summary>
     private void HorarioMudou()
@@ -614,13 +653,14 @@
     private async Task OutroDiaAsync(DateOnly? dia)
     {
         _outroDia = dia;
+        _avisoDoDia = null;
         _livresDoDia = [];
         _livresSemGrade = false;
         if (dia is not { } d || ProfissionalDaVez() is not { } prof) return;
         // v89: a data digitada num mês ainda não aberto no calendário também é conferida (feriado, bloqueio, dia sem atendimento).
         if (await CalendarioDaVez().ConferirAsync(d) is { } situacao && CDML.Web.Design.SituacoesDoDia.Fechado(_encaixe ? CalendarioDaVez().SituacaoParaEncaixe(d) : situacao))
         {
-            _outroDia = null;
+            // O dia fica no campo (a pessoa não perde a referência); sem livres, a frase "Sem horário livre em…" aparece embaixo.
             _erro = ResultadoDaAcao.Recusado(CDML.Web.Design.SituacoesDoDia.Erro(situacao));
             return;
         }
@@ -892,6 +932,7 @@
         _pacienteId = null;
         _paciente = _preCadastro = _escolha = _mensagem = null;
         _sugestoes = [];
+        _procurouSemAchar = false;
         _horario = null;
         _outroDia = null;
         _livresDoDia = [];
