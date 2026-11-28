@@ -198,3 +198,4 @@ Na v90, o robô do preço por exame salvou o preço e procurou a linha só na p�
 já tinha 12 preços: o novo caiu na página 2.
 - Depois de criar, procure a linha com a busca da tela ou andando pelas páginas (`[data-pagina-proxima]`, esperando a contagem mudar).
 - Nunca conte só a página 1 de uma lista que cresce com a semente ou com outros robôs.
+- (v90, 2ª falha) Antes de pôr a correção num robô, confira o NOME do teste que falhou: o laço entrou no robô vizinho do mesmo arquivo e a falha voltou igual. Um apoio só (`LinhaNaListaAsync`) para todos os robôs que procuram linha nova.
