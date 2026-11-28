@@ -106,12 +106,18 @@ public class ConsultorioV8TelaTests : ContextoDasTelas
         t.FindAll("[data-agenda-do-medico]").Should().BeEmpty("à vista, só Chamar próximo e Atender");
         t.Find("[data-menu-da-linha=minha-agenda]").Click();
         t.Find("[data-item-do-menu=bloqueios]").Click();
-        Esperar(t, () => t.FindAll("[data-agenda-do-medico] [data-acao=avisar-ausencia]").Count == 1 && t.FindAll("[data-agenda-do-medico] .esqueleto").Count == 0);
+        Esperar(t, () => t.FindAll("[data-agenda-do-medico] [data-acao=bloquear-ou-ausencia]").Count == 1 && t.FindAll("[data-agenda-do-medico] .esqueleto").Count == 0);
 
-        t.Find("[data-acao=avisar-ausencia]").Click();
-        Esperar(t, () => t.FindAll("[data-previsao-ausencia]").Count == 1);
-        t.Find("[data-tipo=nao-vem]").GetAttribute("aria-pressed").Should().Be("true");
-        t.Find("[data-acao=confirmar-ausencia]").Click();
+        // v88: fechar horário e avisar ausência viraram o guia "Bloquear horário ou ausência" (quando → motivo → afetados).
+        t.Find("[data-acao=bloquear-ou-ausencia]").Click();
+        Esperar(t, () => t.FindAll("[data-fluxo-pilulas=bl-tipo] [data-valor=nao-vem]").Count == 1);
+        t.Find("[data-fluxo-pilulas=bl-tipo] [data-valor=nao-vem]").Click();
+        Esperar(t, () => t.Find("[data-conta-afetados]").TextContent.Trim() != "…");
+        t.Find("[data-fluxo=bloqueio] [data-acao=fluxo-principal]").Click();
+        Esperar(t, () => t.FindAll("[data-fluxo=bloqueio][data-passo='2']").Count == 1);
+        t.Find("[data-fluxo=bloqueio] [data-acao=fluxo-principal]").Click();
+        Esperar(t, () => t.FindAll("[data-fluxo=bloqueio][data-concluido=true]").Count == 1);
+        t.Find("[data-fluxo=bloqueio] [data-acao=fluxo-fechar]").Click();
         Esperar(t, () => t.FindAll("[data-ausencia]").Count == 1);
         t.Find("[data-ausencia]").TextContent.Should().Contain("Não venho em 13/11/2026");
 

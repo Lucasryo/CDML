@@ -1,0 +1,343 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IAgendaNaTela Agenda
+@inject IMarcacaoNaTela Marcacao
+@inject CDML.Web.Design.ClinicaDaFolha Clinica
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<GuiaDeRemarcar> Log
+@inject IJSRuntime JS
+@* Guia "Remarcar" (v88, dono 28/11/2026: "colocar como guia"): 1 novo horário (o próximo livre do mesmo profissional, no mesmo
+   turno, já sugerido) → 2 avisar o paciente (a mensagem pronta, que se copia; nada é enviado daqui) e Remarcar → pronto (o
+   horário antigo fica livre; Desfazer volta a ele enquanto der). O ato é o RemarcarAsync de sempre. Abre do detalhe do horário na
+   Agenda e, no lugar do bloqueio, de cada paciente afetado (um pop-out por vez: quem hospeda troca um pelo outro). *@
+
+<FluxoGuiado Aberto="Aberto" Id="remarcar" Titulo="@Titulo" Passo="_passo" Total="2" Contexto="@Contexto" Rodape="@Origem"
+             RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync" OnVoltar="@(_feito ? default : EventCallback.Factory.Create(this, () => _passo = 1))"
+             OnFechar="FecharAsync" PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" Concluido="_feito"
+             OnDesfazer="@(PodeDesfazer ? EventCallback.Factory.Create(this, DesfazerAsync) : default)" RotuloDesfazer="Desfazer: voltar ao horário antigo">
+    <Miniatura>@(Agendamento is { } a ? TitulosDoPopout.Iniciais(a.Paciente) : null)</Miniatura>
+    <ChildContent>
+        @if (_erro is { Ok: false } erro) {<Aviso Tipo="erro" data-recusa>@erro.FraseSemCampo</Aviso>}
+        @if (Agendamento is not null)
+        {
+            if (_feito) {@Fim()}
+            else if (_passo == 1) {@NovoHorario()}
+            else {@Avisar()}
+        }
+    </ChildContent>
+    <Lado>
+        @if (Agendamento is { } ag)
+        {
+            <ResumoDaAcao data-resumo-do-remarcar>
+                <LinhaDoResumo Rotulo="Paciente">@ag.Paciente</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="Com">@ag.Profissional</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="Era" Selo="@(_feito ? "livre agora" : null)" TipoDoSelo="sucesso">@RegrasDoFluxoDeAgendar.Quando(ag.Data, ag.Inicio, Relogio.Hoje)</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="Vai para" Forte="true" data-novo-horario>@(_novo is { } n ? RegrasDoFluxoDeAgendar.Quando(n.Data, n.Hora, Relogio.Hoje) : "—")</LinhaDoResumo>
+            </ResumoDaAcao>
+            @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" Vivo="!_feito" />}
+        }
+    </Lado>
+</FluxoGuiado>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public AgendamentoNaTela? Agendamento { get; set; }
+    /// <summary>O tipo de atendimento do horário (a duração e o encaixe da procura saem dele); nulo, a duração da grade.</summary>
+    [Parameter] public Guid? TipoId { get; set; }
+    /// <summary>O X, o Esc e o Fechar. Quem hospeda volta para de onde o guia abriu (o bloqueio, por exemplo).</summary>
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Remarcou (ou desfez): quem hospeda relê a agenda. Vem a vaga que ficou livre (nula no desfazer).</summary>
+    [Parameter] public EventCallback<VagaPedida?> OnRemarcado { get; set; }
+    /// <summary>A frase do pé quando o guia abre de outro ("Fechar volta ao bloqueio").</summary>
+    [Parameter] public string? Origem { get; set; }
+
+    private int _passo = 1;
+    private bool _feito, _copiada, _procurando, _livresSemGrade, _outro;
+    private Guid? _de;
+    private IReadOnlyList<HorarioSugerido> _sugestoes = [];
+    private bool _mesmoTurno;
+    private DateOnly? _outroDia;
+    private IReadOnlyList<TimeOnly> _livresDoDia = [];
+    private string? _horaLivre;
+    private (DateOnly Data, TimeOnly Hora, bool Encaixe)? _novo;
+    private string? _mensagem;
+    private ResultadoDaAcao? _erro;
+
+    private string Titulo => _feito ? $"Pronto: {Agendamento?.Paciente} remarcado" : "Remarcar";
+
+    private string? Contexto => _feito ? null : _passo == 1 ? $"novo horário · {Agendamento?.Paciente}" : $"avisar · {Agendamento?.Paciente}";
+
+    private string? Faltando => _feito ? null : _passo == 1 && _novo is null ? "Escolha o novo horário." : null;
+
+    private string? RotuloPrincipal => _feito ? null : _passo == 1 ? "Próximo: avisar" : "Remarcar";
+
+    /// <summary>Desfazer só enquanto o horário antigo ainda não passou (o serviço confere se ele continua livre).</summary>
+    private bool PodeDesfazer => _feito && Agendamento is { } a && (a.Data > Relogio.Hoje || (a.Data == Relogio.Hoje && a.Inicio > TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime)));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Aberto || Agendamento is not { } a || _de == a.AgendamentoId) return;
+        Reiniciar();
+        _de = a.AgendamentoId;
+        await ProcurarAsync(a);
+    }
+
+    // ───────────────────────── Passo 1: novo horário ─────────────────────────
+
+    private RenderFragment NovoHorario() => __builder =>
+    {
+        <div class="pilha g-16" data-passo-novo-horario>
+            @if (_procurando)
+            {
+                <p class="so-leitor" role="status">Procurando o próximo horário livre…</p>
+                <Esqueleto Tamanho="longo" />
+            }
+            else if (_sugestoes.Count == 0)
+            {
+                <EstadoVazio Titulo="Sem horário livre nas próximas semanas" Texto="Escolha outro dia abaixo, ou um horário de encaixe." />
+            }
+            else
+            {
+                var primeiro = _sugestoes[0];
+                <SugestaoDoFluxo Rotulo="@(_mesmoTurno ? $"Mesmo turno ({RegrasDosGuiasDaAgenda.NomeDoTurno(Agendamento!.Inicio)}):" : "Próximo horário livre:")"
+                                 RotuloDaAcao="Usar" OnAcao="() => Usar(primeiro)" AcaoId="fluxo-usar-horario"
+                                 TipoDaAcao="@(Escolhido(primeiro) ? "secundario" : "principal")" data-proximo-livre>
+                    @RegrasDoFluxoDeAgendar.Quando(primeiro.Data, primeiro.Inicio, Relogio.Hoje)
+                </SugestaoDoFluxo>
+                @if (_sugestoes.Count > 1)
+                {
+                    <PilulasDoFluxo Id="rm-sugestoes" Rotulo="Ou escolha" Itens="OutrasSugestoes()" Escolhido="@ChaveEscolhida()" OnEscolher="EscolherSugestao" />
+                }
+            }
+            <div class="grade grade--2">
+                <CampoData Rotulo="Outro dia" Id="rm-data" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true" />
+                @if (_outro)
+                {
+                    <CampoTexto Rotulo="Horário do encaixe" Id="rm-hora" Tipo="time" Valor="@_horaLivre" ValorChanged="TrocarHoraDoEncaixe"
+                                Dica="Fora da grade ou por cima de outro horário." />
+                }
+            </div>
+            @if (_outroDia is { } dia && !_outro)
+            {
+                @if (_livresDoDia.Count == 0)
+                {
+                    <p class="t-12 suave" data-sem-livre-no-dia>Sem horário livre em @Formato.Data(dia).</p>
+                }
+                else
+                {
+                    @if (_livresSemGrade) {<p class="t-12 suave" data-livres-sem-grade>Sem grade: horários do expediente da clínica</p>}
+                    <PilulasDoFluxo Id="rm-hora-livre" Rotulo="@($"Livres em {RotulosDaRecepcao.DiaDaSemana(dia)}")" Itens="HorasDoDia()"
+                                    Escolhido="@(_novo is { } nh && nh.Data == dia ? RotulosDaRecepcao.Hora(nh.Hora) : null)" OnEscolher="EscolherHoraLivre" />
+                }
+            }
+            @if (!_outro)
+            {
+                <span class="linha"><Botao Tipo="texto" Compacto="true" OnClick="LigarEncaixe" data-acao="rm-encaixe">Outro horário (encaixe)</Botao></span>
+            }
+        </div>
+    };
+
+    private async Task ProcurarAsync(AgendamentoNaTela a)
+    {
+        _procurando = true;
+        try
+        {
+            var de = a.Data > Relogio.Hoje ? a.Data : Relogio.Hoje;
+            var turno = RegrasDosGuiasDaAgenda.Turno(a.Inicio);
+            _sugestoes = SemOAntigo(await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(a.ProfissionalId, null, TipoId, de, turno)), a);
+            _mesmoTurno = _sugestoes.Count > 0;
+            if (_sugestoes.Count == 0) _sugestoes = SemOAntigo(await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(a.ProfissionalId, null, TipoId, de)), a);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Guia de remarcar: próximos horários não lidos");
+            _erro = ResultadoDaAcao.Recusado("Não consegui procurar os horários agora. Escolha outro dia abaixo ou tente de novo.");
+        }
+        finally { _procurando = false; }
+        if (_sugestoes.Count > 0) Usar(_sugestoes[0]);
+    }
+
+    private static List<HorarioSugerido> SemOAntigo(IReadOnlyList<HorarioSugerido> lista, AgendamentoNaTela a) =>
+        [.. lista.Where(s => s.ProfissionalId == a.ProfissionalId && !(s.Data == a.Data && s.Inicio == a.Inicio))];
+
+    private bool Escolhido(HorarioSugerido s) => _novo is { } n && n.Data == s.Data && n.Hora == s.Inicio;
+
+    private string? ChaveEscolhida() => _novo is { } n ? Chave(n.Data, n.Hora) : null;
+
+    private static string Chave(DateOnly d, TimeOnly h) => $"{d:yyyyMMdd}|{h:HHmm}";
+
+    private List<Opcao> OutrasSugestoes() =>
+        [.. _sugestoes.Skip(1).Select(s => new Opcao(Chave(s.Data, s.Inicio), $"{RotulosDaRecepcao.DiaDaSemana(s.Data)} · {RotulosDaRecepcao.Hora(s.Inicio)}"))];
+
+    private List<Opcao> HorasDoDia() => [.. _livresDoDia.Select(h => new Opcao(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h)))];
+
+    private void Usar(HorarioSugerido s)
+    {
+        _novo = (s.Data, s.Inicio, false);
+        _outroDia = null;
+        _outro = false;
+        _mensagem = null;
+    }
+
+    private void EscolherSugestao(string chave)
+    {
+        if (_sugestoes.FirstOrDefault(s => Chave(s.Data, s.Inicio) == chave) is { } s) Usar(s);
+    }
+
+    private async Task OutroDiaAsync(DateOnly? dia)
+    {
+        _outroDia = dia;
+        _livresDoDia = [];
+        _livresSemGrade = false;
+        _mensagem = null;
+        if (_outro) { TrocarHoraDoEncaixe(_horaLivre); return; }
+        if (dia is not { } d || Agendamento is not { } a) return;
+        try { (_livresDoDia, _livresSemGrade) = await Marcacao.LivresDoDiaAsync(a.ProfissionalId, d, TipoId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Guia de remarcar: livres do dia não lidos"); }
+    }
+
+    private void EscolherHoraLivre(string hora)
+    {
+        if (_outroDia is not { } dia || Formato.LerHora(hora) is not { } h) return;
+        // Sem grade, o livre vem do expediente e entra como encaixe (a mesma regra do Agendar).
+        _novo = (dia, h, _livresSemGrade);
+        _mensagem = null;
+    }
+
+    private void LigarEncaixe()
+    {
+        _outro = true;
+        _outroDia ??= Agendamento is { } a && a.Data > Relogio.Hoje ? a.Data : Relogio.Hoje;
+        _novo = null;
+    }
+
+    private void TrocarHoraDoEncaixe(string? v)
+    {
+        _horaLivre = v;
+        _mensagem = null;
+        _novo = _outroDia is { } d && Formato.LerHora(v) is { } h ? (d, h, true) : null;
+    }
+
+    // ───────────────────────── Passo 2: avisar ─────────────────────────
+
+    private RenderFragment Avisar() => __builder =>
+    {
+        <div class="pilha g-16" data-passo-avisar>
+            <SugestaoDoFluxo Rotulo="Avise o paciente:" RotuloDaAcao="@(_copiada ? "Copiada" : "Copiar a mensagem")" OnAcao="CopiarAsync"
+                             AcaoId="fluxo-whatsapp" TipoDaAcao="secundario" data-sugestao-whatsapp>
+                a mensagem está pronta. Copie e envie pelo WhatsApp da clínica.
+            </SugestaoDoFluxo>
+            @if (_mensagem is not null) {<blockquote class="fluxo-mensagem" data-mensagem-remarcacao>@_mensagem</blockquote>}
+            else {<Esqueleto Tamanho="curto" />}
+        </div>
+    };
+
+    private async Task CopiarAsync()
+    {
+        if (_mensagem is null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _mensagem);
+            _copiada = true;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            Log.LogDebug(ex, "Guia de remarcar: a mensagem não foi copiada");
+            _erro = ResultadoDaAcao.Recusado("O navegador não deixou copiar: selecione o texto da mensagem e copie.");
+        }
+    }
+
+    private async Task MontarMensagemAsync()
+    {
+        if (_mensagem is not null || Agendamento is not { } a || _novo is not { } n) return;
+        string? nome = null;
+        try { nome = (await Clinica.LerAsync())?.Nome; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Guia de remarcar: nome da clínica não lido"); }
+        _mensagem = RegrasDosGuiasDaAgenda.MensagemDeRemarcacao(a.Paciente, nome, a.Profissional, a.Data, a.Inicio, n.Data, n.Hora);
+    }
+
+    private async Task PrincipalAsync()
+    {
+        _erro = null;
+        if (_passo == 1)
+        {
+            if (_novo is null) return;
+            _passo = 2;
+            await MontarMensagemAsync();
+            return;
+        }
+
+        await RemarcarAsync();
+    }
+
+    private async Task RemarcarAsync()
+    {
+        if (Agendamento is not { } a || _novo is not { } n) return;
+        var r = await Agenda.RemarcarAsync(a.AgendamentoId, n.Data, n.Hora, n.Encaixe);
+        if (!r.Ok)
+        {
+            // O horário pode ter sido ocupado enquanto o guia estava aberto: volta ao passo 1 com a frase.
+            _erro = r;
+            _passo = 1;
+            return;
+        }
+
+        _feito = true;
+        await OnRemarcado.InvokeAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio));
+    }
+
+    // ───────────────────────── Fim ─────────────────────────
+
+    private RenderFragment Fim() => __builder =>
+    {
+        <div class="pilha g-16" data-fluxo-fim>
+            @if (!_copiada && _mensagem is not null)
+            {
+                <SugestaoDoFluxo Rotulo="Ainda falta avisar:" RotuloDaAcao="Copiar a mensagem" OnAcao="CopiarAsync" AcaoId="fluxo-whatsapp" TipoDaAcao="secundario">
+                    copie e envie pelo WhatsApp da clínica.
+                </SugestaoDoFluxo>
+            }
+        </div>
+    };
+
+    private IReadOnlyList<ItemConferido> Conferidos()
+    {
+        var itens = new List<ItemConferido>();
+        if (Agendamento is not { } a) return itens;
+        if (_novo is { Encaixe: true } && !_feito) itens.Add(new("Entra como encaixe", "fora da grade ou por cima de outro horário", Ok: false));
+        if (a.Situacao == SituacaoDoAgendamento.Confirmado && !_feito) itens.Add(new("A confirmação não vale para o horário novo", "confirme de novo depois", Ok: false));
+        if (_feito && _novo is { } n) itens.Add(new("Horário remarcado", RegrasDoFluxoDeAgendar.Quando(n.Data, n.Hora, Relogio.Hoje)));
+        if (_feito) itens.Add(new("O horário antigo ficou livre", RegrasDoFluxoDeAgendar.Quando(a.Data, a.Inicio, Relogio.Hoje)));
+        if (_feito) itens.Add(_copiada ? new("Mensagem copiada", "envie pelo WhatsApp da clínica") : new("Paciente ainda não avisado", "copie a mensagem", Ok: false));
+        return itens;
+    }
+
+    private async Task DesfazerAsync()
+    {
+        if (Agendamento is not { } a) return;
+        var r = await Agenda.RemarcarAsync(a.AgendamentoId, a.Data, a.Inicio, a.Encaixe);
+        if (!r.Ok) { _erro = r; return; }
+        Notificacoes.Sucesso($"{a.Paciente} voltou para {RegrasDoFluxoDeAgendar.Quando(a.Data, a.Inicio, Relogio.Hoje)}.");
+        await OnRemarcado.InvokeAsync(null);
+        await FecharAsync();
+    }
+
+    private async Task FecharAsync()
+    {
+        _de = null;
+        await OnFechar.InvokeAsync();
+    }
+
+    private void Reiniciar()
+    {
+        _passo = 1;
+        _feito = _copiada = _procurando = _livresSemGrade = _outro = _mesmoTurno = false;
+        _sugestoes = [];
+        _outroDia = null;
+        _livresDoDia = [];
+        _horaLivre = _mensagem = null;
+        _novo = null;
+        _erro = null;
+    }
+}

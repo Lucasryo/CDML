@@ -1,13 +1,15 @@
 @using CDML.Aplicacao.Consultorio
 @using CDML.Dominio.Recepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Web.Telas.Recepcao
 @inject IConsultorioV8NaTela Servico
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<AgendaDoMedico> Log
-@* A agenda do próprio médico (v8), na Minha agenda: fechar horário (bloqueio), avisar ausência (a recepção vê na Mesa, com os
-   pacientes afetados) e o resumo do dia ao fechar. Só a agenda do profissional ligado ao usuário; a da clínica toda aparece
+@* A agenda do próprio médico (v8), na Minha agenda: o guia "Bloquear horário ou ausência" (v88: fechar horário, não venho, saio
+   mais cedo, com os pacientes afetados; a ausência a recepção vê na Mesa) e o resumo do dia ao fechar. Só a agenda do profissional ligado ao usuário; a da clínica toda aparece
    sem poder tirar. As regras são as da recepção (BloqueioDaAgenda, RegrasDoImprevisto). *@
 
 @if (Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender))
@@ -16,8 +18,7 @@
         <div class="linha g-8 linha--quebra">
             <h2 id="agenda-medico" class="cartao__titulo cresce">Bloqueios e ausências</h2>
             <span class="agenda-medico__acoes">
-                <Botao Icone="cadeado" OnClick="AbrirBloqueio" data-acao="fechar-horario">Fechar horário</Botao>
-                <Botao Icone="atencao" OnClick="AbrirAusencia" data-acao="avisar-ausencia">Avisar ausência</Botao>
+                <Botao Icone="cadeado" OnClick="() => _guia = true" data-acao="bloquear-ou-ausencia">Bloquear horário ou ausência</Botao>
                 <Botao Icone="check" OnClick="AbrirResumoAsync" data-acao="resumo-do-dia">Fechar o dia</Botao>
             </span>
         </div>
@@ -54,59 +55,11 @@
         }
     </section>
 
-    <Flutuante Aberto="_bloqueio is not null" OnFechar="() => _bloqueio = null" Id="fechar-horario" Tipo="modal modal--acao modal--detalhe" Titulo="Fechar horário"
-               Subtitulo="Ninguém marca paciente com você no período.">
-        <Miniatura><Icone Nome="cadeado" /></Miniatura>
-        <ChildContent>
-            @if (_bloqueio is { } f)
-            {
-                @if (_rBloqueio is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
-                <div class="agenda-medico__horas">
-                    <CampoData Rotulo="De" Id="bl-de" @bind-Valor="f.De" Erro="@_rBloqueio?.Erro("De")" />
-                    <CampoData Rotulo="Até" Id="bl-ate" @bind-Valor="f.Ate" Opcional="true" Erro="@_rBloqueio?.Erro("Ate")" />
-                    <CampoTexto Rotulo="Das" Id="bl-hora-de" Tipo="time" @bind-Valor="f.HoraDe" Opcional="true" Erro="@_rBloqueio?.Erro("HoraDe")" />
-                    <CampoTexto Rotulo="Às" Id="bl-hora-ate" Tipo="time" @bind-Valor="f.HoraAte" Opcional="true" Erro="@_rBloqueio?.Erro("HoraAte")" Dica="Sem horas: o dia todo." />
-                </div>
-                <CampoTexto Rotulo="Motivo" Id="bl-motivo" Maximo="200" @bind-Valor="f.Motivo" Exemplo="Congresso" Erro="@_rBloqueio?.Erro("Motivo")" />
-            }
-        </ChildContent>
-        <Rodape><Botao OnClick="() => _bloqueio = null">Cancelar</Botao><Botao Tipo="principal" OnClick="BloquearAsync" RotuloAoGravar="Fechando…" data-acao="confirmar-bloqueio">Fechar horário</Botao></Rodape>
-    </Flutuante>
-
-    <Flutuante Aberto="_ausencia is not null" OnFechar="() => _ausencia = null" Id="avisar-ausencia" Tipo="modal modal--acao modal--detalhe" Titulo="Avisar ausência"
-               Subtitulo="A recepção recebe o aviso na Mesa, com os pacientes afetados.">
-        <Miniatura><Icone Nome="atencao" /></Miniatura>
-        <ChildContent>
-            @if (_ausencia is { } f)
-            {
-                @if (_rAusencia is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
-                <span class="agenda-medico__tipos" role="group" aria-label="O que acontece">
-                    <button type="button" class="filtro" aria-pressed="@(f.Tipo == TipoDeImprevisto.NaoVem ? "true" : "false")" @onclick="() => TrocarTipoAsync(TipoDeImprevisto.NaoVem)" data-tipo="nao-vem">Não venho</button>
-                    <button type="button" class="filtro" aria-pressed="@(f.Tipo == TipoDeImprevisto.SaiAntes ? "true" : "false")" @onclick="() => TrocarTipoAsync(TipoDeImprevisto.SaiAntes)" data-tipo="sai-antes">Saio mais cedo</button>
-                </span>
-                @if (_rAusencia?.Erro("Tipo") is { } et) {<p class="cor-erro t-12">@et</p>}
-                <div class="agenda-medico__horas">
-                    <CampoData Rotulo="Dia" Id="au-data" Valor="f.Data" ValorChanged="d => TrocarDataAsync(d)" Erro="@_rAusencia?.Erro("Data")" />
-                    @if (f.Tipo == TipoDeImprevisto.SaiAntes)
-                    {
-                        <CampoTexto Rotulo="Saio às" Id="au-sai" Tipo="time" Valor="@f.SaiAs" ValorChanged="v => TrocarSaidaAsync(v)" Erro="@_rAusencia?.Erro("SaiAs")" />
-                    }
-                </div>
-                <CampoTexto Rotulo="Motivo para a recepção" Id="au-motivo" Opcional="true" Maximo="200" @bind-Valor="f.Motivo" Exemplo="Compromisso pessoal" Erro="@_rAusencia?.Erro("Motivo")" />
-                @if (_previsao is { } p)
-                {
-                    <div class="agenda-medico__grupo" data-previsao-ausencia>
-                        <p class="t-14 forte">@(p.Pacientes.Count == 0 ? "Nenhum paciente afetado." : Formato.Quantos(p.Pacientes.Count, "paciente afetado", "pacientes afetados"))</p>
-                        @if (p.Pacientes.Count > 0)
-                        {
-                            <ul class="lista-simples">@foreach (var x in p.Pacientes) {<li><span>@x.Paciente</span><span class="num suave">@x.Horario.ToString("HH\\:mm", Formato.PtBr)</span></li>}</ul>
-                        }
-                    </div>
-                }
-            }
-        </ChildContent>
-        <Rodape><Botao OnClick="() => _ausencia = null">Cancelar</Botao><Botao Tipo="principal" OnClick="AvisarAsync" RotuloAoGravar="Avisando…" data-acao="confirmar-ausencia">Avisar a recepção</Botao></Rodape>
-    </Flutuante>
+    <GuiaDeBloqueio Medico="true" Aberto="_guia && _remarcar is null" OnFechar="() => _guia = false" OnBloqueado="CarregarAsync" OnRemarcar="a => _remarcar = a" @ref="_guiaDeBloqueio" />
+    @if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Agendar))
+    {
+        <GuiaDeRemarcar Aberto="_remarcar is not null" Agendamento="_remarcar" OnFechar="() => _remarcar = null" OnRemarcado="RemarcadoAsync" Origem="Fechar volta ao bloqueio" />
+    }
 
     <Flutuante Aberto="_resumoAberto" OnFechar="() => _resumoAberto = false" Id="resumo-do-dia" Titulo="Resumo do dia"
                Subtitulo="@Formato.DiaPorExtenso(Relogio.Hoje).TrimEnd('.')">
@@ -138,15 +91,30 @@
     private IReadOnlyList<BloqueioNaMinhaAgenda>? _bloqueios;
     private IReadOnlyList<AusenciaNaMinhaAgenda>? _ausencias;
     private bool _falhou;
-    private FormularioDoBloqueio? _bloqueio;
-    private ResultadoDaAcao? _rBloqueio;
-    private FormularioDaAusencia? _ausencia;
-    private ResultadoDaAcao? _rAusencia;
-    private PrevisaoDaAusencia? _previsao;
+    private bool _guia;
+    private int _pedidosAtendidos;
+    private AgendamentoNaTela? _remarcar;
+    private GuiaDeBloqueio? _guiaDeBloqueio;
     private bool _resumoAberto;
     private ResumoNaTela? _resumo;
 
+    /// <summary>Quantas vezes o "Mais" da Minha agenda pediu o guia direto ("Bloquear horário ou ausência"): a cada pedido novo, ele abre.</summary>
+    [Parameter] public int PedidosDoGuia { get; set; }
+
     protected override Task OnInitializedAsync() => Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender) ? CarregarAsync() : Task.CompletedTask;
+
+    protected override void OnParametersSet()
+    {
+        if (PedidosDoGuia == _pedidosAtendidos) return;
+        _pedidosAtendidos = PedidosDoGuia;
+        _guia = true;
+    }
+
+    private async Task RemarcadoAsync(VagaPedida? vaga)
+    {
+        if (vaga is not null && _remarcar is { } a) _guiaDeBloqueio?.Remarcado(a.Paciente);
+        await CarregarAsync();
+    }
 
     private async Task CarregarAsync()
     {
@@ -165,35 +133,11 @@
 #pragma warning restore CA1031
     }
 
-    private void AbrirBloqueio() { _rBloqueio = null; _bloqueio = new FormularioDoBloqueio { De = Relogio.Hoje.AddDays(1) }; }
-
-    private async Task AbrirAusencia()
-    {
-        _rAusencia = null;
-        _ausencia = new FormularioDaAusencia { Data = Relogio.Hoje.AddDays(1), Tipo = TipoDeImprevisto.NaoVem };
-        await PreverAsync();
-    }
-
     private async Task AbrirResumoAsync()
     {
         _resumo = null;
         _resumoAberto = true;
         _resumo = await Servico.ResumoDoDiaAsync();
-    }
-
-    private async Task BloquearAsync()
-    {
-        if (_bloqueio is not { } f) return;
-        var faltando = new Dictionary<string, string>();
-        TimeOnly? de = null, ate = null;
-        if (!string.IsNullOrWhiteSpace(f.HoraDe)) { if (TimeOnly.TryParse(f.HoraDe, Formato.PtBr, out var h)) de = h; else faltando["HoraDe"] = "Hora no formato 08:00."; }
-        if (!string.IsNullOrWhiteSpace(f.HoraAte)) { if (TimeOnly.TryParse(f.HoraAte, Formato.PtBr, out var h)) ate = h; else faltando["HoraAte"] = "Hora no formato 12:00."; }
-        if (faltando.Count > 0) { _rBloqueio = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija os campos marcados.", faltando); return; }
-        _rBloqueio = await Servico.BloquearAsync(new BloqueioInformado(f.De, f.Ate, de, ate, f.Motivo));
-        if (!_rBloqueio.Ok) return;
-        Notificacoes.Sucesso(_rBloqueio.Mensagem);
-        _bloqueio = null;
-        await CarregarAsync();
     }
 
     private async Task TirarAsync(BloqueioNaMinhaAgenda b)
@@ -204,54 +148,7 @@
         await CarregarAsync();
     }
 
-    private Task TrocarTipoAsync(TipoDeImprevisto t) { _ausencia!.Tipo = t; return PreverAsync(); }
-
-    private Task TrocarDataAsync(DateOnly? d) { _ausencia!.Data = d; return PreverAsync(); }
-
-    private Task TrocarSaidaAsync(string? v) { _ausencia!.SaiAs = v; return PreverAsync(); }
-
-    private AusenciaInformada Informada(FormularioDaAusencia f) =>
-        new(f.Data, f.Tipo, TimeOnly.TryParse(f.SaiAs, Formato.PtBr, out var h) ? h : null, f.Motivo);
-
-    /// <summary>Quem a ausência alcança, a cada mudança (nada gravado).</summary>
-    private async Task PreverAsync()
-    {
-        if (_ausencia is not { } f) return;
-        if (f.Tipo == TipoDeImprevisto.SaiAntes && string.IsNullOrWhiteSpace(f.SaiAs)) { _previsao = null; return; }
-        var p = await Servico.PreverAusenciaAsync(Informada(f));
-        _previsao = p.Previsao;
-        _rAusencia = p.Resultado.Ok ? null : p.Resultado;
-    }
-
-    private async Task AvisarAsync()
-    {
-        if (_ausencia is not { } f) return;
-        _rAusencia = await Servico.AvisarAusenciaAsync(Informada(f));
-        if (!_rAusencia.Ok) return;
-        Notificacoes.Sucesso(_rAusencia.Mensagem);
-        _ausencia = null;
-        _previsao = null;
-        await CarregarAsync();
-    }
-
     private static string Periodo(BloqueioNaMinhaAgenda b) =>
         (b.De == b.Ate ? Formato.Data(b.De) : $"{Formato.Data(b.De)} a {Formato.Data(b.Ate)}")
         + (b.HoraDe is { } hd && b.HoraAte is { } ha ? $", {hd.ToString("HH\\:mm", Formato.PtBr)} às {ha.ToString("HH\\:mm", Formato.PtBr)}" : ", o dia todo");
-
-    private sealed class FormularioDoBloqueio
-    {
-        public DateOnly? De { get; set; }
-        public DateOnly? Ate { get; set; }
-        public string? HoraDe { get; set; }
-        public string? HoraAte { get; set; }
-        public string? Motivo { get; set; }
-    }
-
-    private sealed class FormularioDaAusencia
-    {
-        public DateOnly? Data { get; set; }
-        public TipoDeImprevisto? Tipo { get; set; }
-        public string? SaiAs { get; set; }
-        public string? Motivo { get; set; }
-    }
 }

@@ -40,8 +40,8 @@
         @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
     </Navegacao>
     <Acoes>
-        @if (!EhMesa && Usuario.Pode(P.RegistrarChegada)) {<Botao Icone="mais" OnClick="AbrirSemHorarioAsync" data-acao="sem-horario">Chegou sem horário</Botao>}
-        @if (!EhMesa && Usuario.Pode(P.Agendar)) {<Botao Icone="calendario" Href="@($"recepcao/agenda?acao=encaixe&dia={_dia:yyyy-MM-dd}")" data-acao="encaixe">Encaixar paciente</Botao>}
+        @* v88: "Chegou sem horário" e "Encaixar paciente" (que levava para a Agenda) viraram um guia só: quem → com quem → confirmar. *@
+        @if (!EhMesa && (Usuario.Pode(P.RegistrarChegada) || Usuario.Pode(P.Agendar))) {<Botao Icone="mais" OnClick="() => _encaixe = true" data-acao="encaixe">Encaixar paciente</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
 
@@ -217,79 +217,8 @@ else
     <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Cancelar o horário</Botao></Rodape>
 </Flutuante>
 
-@* ───────────── Chegou sem horário (por ordem de chegada), com o pré-cadastro rápido ───────────── *@
-<Flutuante Aberto="_semHorario is not null" OnFechar="() => _semHorario = null" Id="sem-horario" Tipo="modal modal--acao modal--detalhe"
-           Titulo="@(_semHorario?.PreCadastro == true ? "Pré-cadastro rápido" : "Chegou sem horário")"
-           Subtitulo="@(_semHorario?.PreCadastro == true ? "A ficha se completa depois." : "Por ordem de chegada. Quem tem horário chega pela fila.")">
-    <Miniatura><Icone Nome="@(_semHorario?.PreCadastro == true ? "pessoa" : "relogio")" /></Miniatura>
-    <ChildContent>
-        @if (_semHorario is { } sh)
-        {
-            @if (_rSemHorario is { Ok: false } rs && rs.Erro("Homonimo") is { } homonimo)
-            {
-                <Aviso Tipo="atencao" data-homonimo>
-                    <ChildContent>@homonimo</ChildContent>
-                    <Acao><Botao Compacto="true" OnClick="() => PreCadastrarAsync(true)" data-acao="outra-pessoa">É outra pessoa: cadastrar</Botao></Acao>
-                </Aviso>
-            }
-            else if (_rSemHorario is { Ok: false, Erros.Count: 0 } rs2) {<Aviso Tipo="erro" data-recusa>@rs2.Mensagem</Aviso>}
-            @if (sh.PreCadastro)
-            {
-                <CampoTexto Rotulo="Nome completo" Id="pc-nome" @bind-Valor="sh.Nome" Maximo="200" Erro="@_rSemHorario?.Erro("Nome")" Dica="Como no documento." data-foco />
-                <div class="grade grade--2">
-                    <CampoData Rotulo="Nascimento" Id="pc-nascimento" Valor="sh.Nascimento" ValorChanged="v => sh.Nascimento = v" Erro="@_rSemHorario?.Erro("Nascimento")" />
-                    <CampoTexto Rotulo="Celular" Id="pc-telefone" @bind-Valor="sh.Telefone" Tipo="tel" Maximo="30" Erro="@_rSemHorario?.Erro("Telefone")" Exemplo="(00) 90000-0000" />
-                </div>
-                <CampoTexto Rotulo="CPF" Id="pc-cpf" @bind-Valor="sh.Cpf" Maximo="14" Erro="@_rSemHorario?.Erro("Cpf")" Opcional="true" Exemplo="000.000.000-00" />
-                @if (Paciente.MenorDeIdade(sh.Nascimento, Relogio.Hoje))
-                {
-                    <CampoTexto Rotulo="Nome do responsável" Id="pc-responsavel" @bind-Valor="sh.Responsavel" Maximo="200" Erro="@_rSemHorario?.Erro("Responsavel")" Dica="Paciente menor de idade." />
-                }
-            }
-            else
-            {
-                <EscolhaDePaciente @bind-PacienteId="sh.PacienteId" @bind-Nome="sh.Paciente" Erro="@_rSemHorario?.Erro("Paciente")" AoPreCadastrar="IrParaPreCadastro" />
-                @if (_config is { } cfg && cfg.Profissionais.Where(p => p.PorOrdemDeChegada).ToList() is { Count: > 0 } porOrdem)
-                {
-                    <CampoEscolha Rotulo="Profissional" Id="sh-profissional" Opcoes="@(porOrdem.Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome)).ToList())" Valor="@sh.ProfissionalId?.ToString()"
-                                  ValorChanged="v => sh.ProfissionalId = Guid.TryParse(v, out var g) ? g : null" Erro="@_rSemHorario?.Erro("Profissional")" Dica="Só quem atende por ordem de chegada." />
-                }
-                else
-                {
-                    <Aviso Tipo="atencao" data-sem-ordem-de-chegada>Nenhum profissional atende por ordem de chegada. Configure em Salas e painel, ou encaixe o paciente na agenda.</Aviso>
-                }
-                <div class="grade grade--2">
-                    <CampoSegmentado Rotulo="Tipo" Id="sh-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@sh.Tipo.ToString()" ValorChanged="v => sh.Tipo = Enum.TryParse<TipoDeAgendamento>(v, out var t) ? t : TipoDeAgendamento.Consulta" />
-                    @if (_convenios.Count > 0 && (sh.VerConvenio || sh.ConvenioId is not null))
-                    {
-                        <CampoEscolha Rotulo="Vai por" Id="sh-convenio" Opcoes="@(OpcoesDeConvenio().Select(OpcaoDeEscolha.De).ToList())" Valor="@(sh.ConvenioId?.ToString() ?? Particular)" ValorChanged="v => sh.ConvenioId = Guid.TryParse(v, out var g) ? g : null" Erro="@_rSemHorario?.Erro("Convenio")" />
-                    }
-                </div>
-                @if (_convenios.Count > 0 && !sh.VerConvenio && sh.ConvenioId is null)
-                {
-                    <div class="linha">@* alinhado à esquerda com os campos (nota do Design no #117) *@
-                    <Botao Tipo="texto" Compacto="true" OnClick="() => sh.VerConvenio = true" data-acao="sh-por-convenio">Particular · é por convênio?</Botao>
-                    </div>
-                }
-                <MarcasDePrioridade Id="sh-prioridade" @bind-Valor="sh.Prioridade" Nascimento="sh.Nascimento" />
-            }
-        }
-    </ChildContent>
-    <Rodape>
-        @if (_semHorario?.PreCadastro == true)
-        {
-            <Botao OnClick="() => { _semHorario!.PreCadastro = false; _rSemHorario = null; }">Voltar à busca</Botao>
-            <Botao Tipo="principal" OnClick="() => PreCadastrarAsync(false)" RotuloAoGravar="Cadastrando…" data-acao="salvar-pre-cadastro">Pré-cadastrar</Botao>
-        }
-        else
-        {
-            <Botao OnClick="() => _semHorario = null">Cancelar</Botao>
-            @* R18: sem profissional por ordem de chegada, o botão não fica mudo: desligado, com o porquê (o aviso acima diz o que fazer). *@
-            <Botao Tipo="principal" OnClick="RegistrarSemHorarioAsync" RotuloAoGravar="Registrando…" Desabilitado="SemOrdemDeChegada"
-                   Dica="@(SemOrdemDeChegada ? "Nenhum profissional atende por ordem de chegada." : null)" data-acao="registrar-sem-horario">Registrar chegada</Botao>
-        }
-    </Rodape>
-</Flutuante>
+@* ───────────── Encaixe / chegou sem horário (guia, v88) ───────────── *@
+<GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" />
 
 @if (_mesa.Dado is { } mesaDoPainel)
 {
@@ -636,7 +565,7 @@ else
     private DateOnly? _validade;
     private Guid? _convenioEscolhido, _sala;
     private CondicaoDePrioridade _prioridade, _prioridadeCorrigida;
-    private ResultadoDaAcao? _r, _rCancelar, _rPrioridade, _rSemHorario;
+    private ResultadoDaAcao? _r, _rCancelar, _rPrioridade;
     private AgendamentoNaTela? _cancelando, _corrigindo;
     private bool _gravando;
     private AvisosDaRecepcao? _avisos;
@@ -644,7 +573,6 @@ else
     private IReadOnlyList<SalaNaRecepcao> _salas = [];
     private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
     private IReadOnlyList<ProfissionalNaAgenda> _profissionais = [];
-    private FormularioSemHorario? _semHorario;
     private readonly Leitura<MesaDoDia> _mesa = new();
     private bool _imprevistoAberto;
     private Guid? _imprevistoProfissional, _imprevistoId;
@@ -964,9 +892,6 @@ else
             .Select(e => e.Value).FirstOrDefault();
     }
 
-    /// <summary>Nenhum profissional atende por ordem de chegada (Salas e painel): a chegada sem horário não tem para quem ir.</summary>
-    private bool SemOrdemDeChegada => _config is not { } cfg || !cfg.Profissionais.Any(p => p.PorOrdemDeChegada);
-
     /// <summary>A falta conta na ficha e na regra do faltoso, e só volta remarcando: pergunta antes (atos sem volta, #4).</summary>
     private async Task RegistrarFaltaAsync(AgendamentoNaTela a)
     {
@@ -1077,49 +1002,23 @@ else
         await CarregarAsync();
     }
 
-    // ───────────── Chegou sem horário ─────────────
+    // ───────────── Encaixe / chegou sem horário (guia) ─────────────
 
-    private async Task AbrirSemHorarioAsync()
+    private bool _encaixe;
+
+    /// <summary>O guia encaixou ou pôs na fila: relê o dia e deixa a linha nova escolhida.</summary>
+    private async Task EncaixadoAsync(Guid id)
     {
-        _rSemHorario = null;
-        _semHorario = new FormularioSemHorario();
-        if (_config is null || _convenios.Count == 0) await LerApoioAsync();
-        if (_config?.Profissionais.Where(p => p.PorOrdemDeChegada).ToList() is { Count: 1 } unico) _semHorario.ProfissionalId = unico[0].ProfissionalId;
+        _escolhido = id;
+        _chegada = null;
+        await CarregarAsync();
     }
 
-    private void IrParaPreCadastro(string? digitado)
+    /// <summary>Encaixe de quem tem grade e já chegou: o guia fecha e a chegada (conferir e receber) abre no lugar dele.</summary>
+    private async Task ChegadaDoEncaixeAsync(Guid id)
     {
-        if (_semHorario is not { } sh) return;
-        _rSemHorario = null;
-        sh.PreCadastro = true;
-        if (!string.IsNullOrWhiteSpace(digitado) && !digitado.Any(char.IsAsciiDigit)) sh.Nome = digitado.Trim();
-    }
-
-    private async Task PreCadastrarAsync(bool outraPessoa)
-    {
-        if (_semHorario is not { } sh) return;
-        _rSemHorario = await Pacientes.PreCadastrarAsync(new DadosDoPreCadastro(sh.Nome, sh.Nascimento, sh.Telefone, sh.Responsavel, outraPessoa, sh.Cpf));
-        if (!_rSemHorario.Ok) return;
-        Notificacoes.Sucesso(_rSemHorario.Mensagem);
-        (sh.PacienteId, sh.Paciente, sh.PreCadastro) = (_rSemHorario.Id, sh.Nome?.Trim(), false);
-        _rSemHorario = null;
-    }
-
-    private async Task RegistrarSemHorarioAsync()
-    {
-        if (_semHorario is not { } sh || _gravando) return;
-        _gravando = true;
-        try
-        {
-            _rSemHorario = await Fila.ChegadaSemHorarioAsync(new DadosDaChegadaSemHorario(sh.PacienteId ?? Guid.Empty, sh.ProfissionalId ?? Guid.Empty, sh.Tipo, sh.ConvenioId, sh.Prioridade));
-            if (!_rSemHorario.Ok) return;
-            Notificacoes.Sucesso($"{_rSemHorario.Mensagem} {sh.Paciente}.");
-            _semHorario = null;
-            _escolhido = _rSemHorario.Id;
-            _chegada = null;
-            await CarregarAsync();
-        }
-        finally { _gravando = false; }
+        _encaixe = false;
+        if (_leitura.Dado?.Itens.FirstOrDefault(a => a.AgendamentoId == id) is { } a) await AbrirChegadaAsync(a);
     }
 
     private IReadOnlyDictionary<string, object> AtributosDa(AgendamentoNaTela a, Guid? agoraId)
@@ -1420,22 +1319,5 @@ else
         Nav.LocationChanged -= AoMudarDeEndereco;
         await _fim.CancelAsync();
         _fim.Dispose();
-    }
-
-    private sealed class FormularioSemHorario
-    {
-        public bool PreCadastro { get; set; }
-        public Guid? PacienteId { get; set; }
-        public string? Paciente { get; set; }
-        public Guid? ProfissionalId { get; set; }
-        public TipoDeAgendamento Tipo { get; set; } = TipoDeAgendamento.Consulta;
-        public Guid? ConvenioId { get; set; }
-        public bool VerConvenio { get; set; }
-        public string? Cpf { get; set; }
-        public CondicaoDePrioridade Prioridade { get; set; }
-        public string? Nome { get; set; }
-        public DateOnly? Nascimento { get; set; }
-        public string? Telefone { get; set; }
-        public string? Responsavel { get; set; }
     }
 }

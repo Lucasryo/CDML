@@ -65,7 +65,7 @@
         <p class="suave t-12 recepcao-data">@minha.Profissional · @Formato.DiaPorExtenso(minha.Hoje).TrimEnd('.')</p>
         <PendenciasNaMinhaAgenda />
         @* Dono, 26/11/2026: fechar horário, avisar ausência e fechar o dia ficam no "Mais" (o médico precisa só de Chamar próximo e Atender). *@
-        @if (_verBloqueios || !PodeAtender) {<CDML.Web.Telas.Consultorio.AgendaDoMedico />}
+        @if (_verBloqueios || !PodeAtender) {<CDML.Web.Telas.Consultorio.AgendaDoMedico PedidosDoGuia="_pedidosDoGuia" />}
         <FaixaDeIndicadores Rotulo="Números da sua agenda">
             <Indicador Rotulo="Hoje" Indice="0" Apoio="@Formato.Quantos(hoje.Count(a => a.Aberto), "a chegar", "a chegar")" data-numero="hoje"><span data-conta>@hoje.Count</span></Indicador>
             <Indicador Rotulo="Na recepção" Indice="1" Apoio="chegaram e aguardam" data-numero="na-recepcao"><span class="@(hoje.Any(a => a.Situacao == SituacaoDoAgendamento.Chegou) ? "cor-atencao" : null)" data-conta>@hoje.Count(a => a.Situacao == SituacaoDoAgendamento.Chegou)</span></Indicador>
@@ -130,10 +130,13 @@
         || Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerEImprimirEvolucoes);
     private string _aba = "hoje";
     private bool _verBloqueios;
+    private int _pedidosDoGuia;
 
     private IReadOnlyList<AcaoDoMenu> AcoesDoCabecalho() =>
     [
-        new(_verBloqueios ? "Esconder bloqueios e ausências" : "Bloqueios e ausências (fechar horário, avisar ausência, fechar o dia)",
+        // v88: o guia direto, sem passar pela lista (quando → motivo → pacientes afetados).
+        new("Bloquear horário ou ausência", () => { _verBloqueios = true; _pedidosDoGuia++; StateHasChanged(); return Task.CompletedTask; }, Chave: "bloquear"),
+        new(_verBloqueios ? "Esconder bloqueios e ausências" : "Bloqueios, ausências e fechar o dia",
             () => { _verBloqueios = !_verBloqueios; StateHasChanged(); return Task.CompletedTask; }, Chave: "bloqueios"),
     ];
 
