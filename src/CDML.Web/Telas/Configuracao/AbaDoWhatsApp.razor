@@ -7,6 +7,7 @@
 @inject NavigationManager Navegacao
 @inject Notificacoes Notificacoes
 @inject ILogger<AbaDoWhatsApp> Log
+@inject IJSRuntime JS
 @* A aba WhatsApp de Integrações (administração): o modo do servidor e o que falta, a decisão da clínica (ligar a confirmação,
    a hora, a oferta de vaga), os modelos que a clínica cadastra na Meta (nome e texto exatos), o endereço do webhook e o teste.
    Credencial nunca aparece aqui: ela é do servidor. A tela só desenha; o estado vem do motor. *@
@@ -62,13 +63,15 @@
             </div>
 
             <div class="pilha g-16" data-modelos><h3 class="t-14 forte">Modelos para cadastrar na Meta</h3>
-                <p class="suave">Copie no Gerenciador do WhatsApp exatamente como está. Só sai depois de a Meta aprovar.</p>
+                <p class="suave">O texto abaixo é um exemplo, como o paciente lê. "Copiar para a Meta" leva a definição exata, para colar no Gerenciador do WhatsApp. Só sai depois de a Meta aprovar.</p>
                 @foreach (var m in w.Modelos)
                 {
                     <div class="modelo-whatsapp pilha g-8" data-modelo="@m.Nome">
                         <div class="linha linha--quebra g-8"><code class="forte">@m.Nome</code><Selo Texto="@Finalidade(m.Finalidade)" Tipo="contorno" />
                             <span class="t-12 suave">Português (Brasil) · @m.Idioma · @(m.Categoria == "MARKETING" ? "Marketing" : "Utilidade") (@m.Categoria)</span></div>
-                        <p class="modelo-whatsapp__texto">@m.Corpo</p>
+                        @* v91 (dono): nunca chave na tela. O exemplo preenchido; as chaves só vão no texto copiado para a Meta. *@
+                        <p class="modelo-whatsapp__texto" data-exemplo-do-modelo>@ExemploDeModelo.Preencher(m.Corpo)</p>
+                        <div class="linha g-8"><Botao Tipo="texto" Compacto="true" OnClick="() => CopiarAsync(m.Nome, m.Corpo)" data-acao="copiar-para-a-meta">@(_copiado == m.Nome ? "Copiado" : "Copiar para a Meta")</Botao></div>
                         @if (m.Rodape is { } rodape) {<p class="t-12 suave">Rodapé: @rodape</p>}
                         <div class="linha linha--quebra g-8"><span class="t-12 suave">Botões de resposta rápida:</span>@foreach (var b in m.Botoes) {<Selo Texto="@b" Tipo="info" />}</div>
                     </div>
@@ -108,6 +111,24 @@
 }
 
 @code {
+    /// <summary>O modelo cuja definição acabou de ir para a área de transferência (o botão diz "Copiado").</summary>
+    private string? _copiado;
+
+    /// <summary>A definição exata, com as chaves, vai só para a área de transferência (para colar na Meta); nunca à vista.</summary>
+    private async Task CopiarAsync(string nome, string corpo)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", corpo);
+            _copiado = nome;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            Log.LogDebug(ex, "WhatsApp: a definição do modelo não foi copiada");
+            Notificacoes.Erro("O navegador não deixou copiar. Tente de novo ou use outro navegador.");
+        }
+    }
+
     private static readonly IReadOnlyList<Opcao> Horas = Enumerable.Range(14, 25)
         .Select(i => new TimeOnly(i / 2, i % 2 * 30)).Select(h => new Opcao(h.ToString("HH\\:mm"), h.ToString("HH\\:mm"))).ToList();
 

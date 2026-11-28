@@ -470,7 +470,7 @@ public interface IConsultasDaRecepcao
 public sealed record SalaNaRecepcao(Guid SalaId, string Nome, bool Ativa);
 
 /// <summary>Como cada profissional recebe: por ordem de chegada (sem horário) e a sala padrão.</summary>
-public sealed record AtendimentoDoProfissional(Guid ProfissionalId, string Nome, string? Especialidade, bool TemGrade, bool PorOrdemDeChegada, Guid? SalaPadraoId, string? SalaPadrao);
+public sealed record AtendimentoDoProfissional(Guid ProfissionalId, string Nome, string? Especialidade, bool PorOrdemDeChegada, Guid? SalaPadraoId, string? SalaPadrao);
 
 /// <summary>A configuração da chamada: as salas, o atendimento de cada profissional e os limites da fila.</summary>
 /// <summary>v91: o horário da clínica (os livres de todo profissional) e a duração padrão (quando o tipo não diz).</summary>

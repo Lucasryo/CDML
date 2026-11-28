@@ -106,7 +106,7 @@
                 </Detalhe>
                 <MiniaturaDoDetalhe Context="p">@TitulosDoPopout.Iniciais(p.Nome)</MiniaturaDoDetalhe>
                 <RodapeDoDetalhe Context="p">
-                    @if (p.TemGrade && Usuario.Pode(P.ConfigurarAgenda))
+                    @if (Usuario.Pode(P.ConfigurarAgenda))
                     {
                         <Botao Tipo="principal" OnClick="() => SalvarProfissionalAsync(p)" RotuloAoGravar="Salvando…" data-acao="salvar-profissional">Salvar sala e ordem</Botao>
                     }
