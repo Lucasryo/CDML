@@ -141,8 +141,6 @@ button.livre:hover, .livre:focus-visible, .livre[aria-expanded="true"] { color: 
 .livre:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-1); }
 .livre--leitura { cursor: default; }
 /* O aviso pequeno de quem não tem grade, no cabeçalho da coluna (o link "Defina a grade" só para quem configura). */
-.grade-agenda__sem-grade { font: var(--tipo-meta); }
-.grade-agenda__sem-grade .link { font: inherit; }
 .livre--espera { border-color: var(--cor-atencao); color: var(--cor-atencao-texto); background: var(--cor-atencao-fundo); }
 .livre--espera .livre__texto { display: none; }
 .livre__espera { flex: none; margin-left: auto; padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-superficie); font: var(--tipo-meta);

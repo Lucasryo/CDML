@@ -506,7 +506,7 @@ else
                 {
                     @Cartao(f, p.PerfilId.ToString(), NomeDoCartao(p), FraseCurta(p), p.OQueVe)
                 }
-                @Cartao(f, SemAcesso, "Profissional sem acesso ao sistema", "Cadastro, agenda e valores, sem login", "O médico que não usa o sistema: o cadastro, a agenda e os valores, sem login.")
+                @Cartao(f, SemAcesso, "Profissional sem acesso ao sistema", "Cadastro e valores, sem login", "O médico que não usa o sistema: o cadastro e os valores, sem login.")
                 @if (_maisPerfis)
                 {
                     @foreach (var p in mais) {@Cartao(f, p.PerfilId.ToString(), NomeDoCartao(p), FraseCurta(p), p.OQueVe)}

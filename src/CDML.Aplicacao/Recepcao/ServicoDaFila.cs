@@ -129,11 +129,11 @@ public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             from p in Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo)
             join a in Dados.Ler<AgendaDoProfissional>() on p.Id equals a.Id into agendas
             from a in agendas.DefaultIfEmpty()
-            select new { p.Id, p.Nome, p.Especialidade, TemGrade = true, PorOrdem = a != null && a.PorOrdemDeChegada, Sala = a == null ? null : a.SalaPadraoId }, ct).ConfigureAwait(false);
+            select new { p.Id, p.Nome, p.Especialidade, PorOrdem = a != null && a.PorOrdemDeChegada, Sala = a == null ? null : a.SalaPadraoId }, ct).ConfigureAwait(false);
         var preferencias = await PreferenciasAsync(ct).ConfigureAwait(false);
         return new ConfiguracaoDaChamada(salas,
             profissionais.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true))
-                .Select(p => new AtendimentoDoProfissional(p.Id, p.Nome, p.Especialidade, p.TemGrade, p.PorOrdem, p.Sala, p.Sala is { } s ? nomes.GetValueOrDefault(s) : null))
+                .Select(p => new AtendimentoDoProfissional(p.Id, p.Nome, p.Especialidade, p.PorOrdem, p.Sala, p.Sala is { } s ? nomes.GetValueOrDefault(s) : null))
                 .ToList(),
             preferencias.LimiteDeEsperaEmMinutos, preferencias.ToleranciaDeAtrasoEmMinutos);
     }

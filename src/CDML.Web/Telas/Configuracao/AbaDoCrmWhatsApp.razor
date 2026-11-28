@@ -67,7 +67,7 @@ else
                                     <td><span class="forte">@m.Nome</span><span class="t-12 suave"> · @m.Idioma</span></td>
                                     <td>@Rotulo(m.Finalidade)</td>
                                     <td><Selo Texto="@(m.Categoria == CategoriaDoModeloDoCrm.Utilidade ? "Utilidade" : "Marketing")" Tipo="@(m.Categoria == CategoriaDoModeloDoCrm.Marketing ? "atencao" : "")" /></td>
-                                    <td class="t-12">@(m.Variaveis.Count == 0 ? "—" : string.Join(", ", m.Variaveis))</td>
+                                    <td class="t-12">@(m.Variaveis.Count == 0 ? "—" : string.Join(", ", m.Variaveis.Select(ExemploDeModelo.Rotulo)))</td>
                                     <td>@* Regra da Meta: o modelo só sai depois de aprovado por ela. Sem a API ligada o sistema não sabe a aprovação: diz que aguarda. *@
                                         @if (m.Ativo && _modo.Simulado) {<Selo Texto="Aguardando aprovação da Meta" Tipo="atencao" data-aprovacao="aguardando" />}
                                         else {<Selo Texto="@(m.Ativo ? "Ativo" : "Desativado")" Tipo="@(m.Ativo ? "sucesso" : "contorno")" />}</td>
@@ -140,7 +140,7 @@ else
                         <textarea class="entrada" id="mc-corpo" rows="5" maxlength="@ModeloDeWhatsAppDoCrm.CorpoMaximo" value="@f.Corpo" @oninput="e => f.Corpo = e.Value?.ToString()"
                                   aria-describedby="mc-corpo-dica@(_rForm?.Erro("Corpo") is not null ? " mc-corpo-erro" : "")"></textarea>
                         @if (_rForm?.Erro("Corpo") is { } ec) {<p class="erro-msg" id="mc-corpo-erro"><Icone Nome="erro" /><span>@ec</span></p>}
-                        <p class="dica" id="mc-corpo-dica">Use as variáveis entre chaves duplas, como {{primeiro_nome}}.</p>
+                        <p class="dica" id="mc-corpo-dica">Para pôr um dado do paciente, toque na variável ao lado; a prévia mostra como ele lê.</p>
                     </div>
                     <CampoTexto Rotulo="Botões de resposta" Id="mc-botoes" @bind-Valor="f.Botoes" Opcional="true" Erro="@_rForm?.Erro("Botoes")"
                                 Dica="Até 3, separados por |. Ex.: Quero marcar|Agora não|Parar de receber" />
@@ -148,9 +148,13 @@ else
                 <div class="detalhe-grande__bloco pilha g-16">
                     <section class="pilha g-8" aria-labelledby="mc-variaveis">
                         <h3 class="rotulo" id="mc-variaveis">Variáveis que o sistema preenche</h3>
-                        <dl class="dados dados--compactos">
-                            @foreach (var (nome, descricao) in ModeloDeWhatsAppDoCrm.VariaveisPermitidas) {<dt class="num">@("{{" + nome + "}}")</dt><dd>@descricao</dd>}
-                        </dl>
+                        @* v91 (dono): nunca chave na tela. O nome da variável é um botão que a põe no texto (a definição para a Meta). *@
+                        <div class="linha linha--quebra g-8" data-variaveis-do-modelo>
+                            @foreach (var (nome, descricao) in ModeloDeWhatsAppDoCrm.VariaveisPermitidas)
+                            {
+                                <Botao Tipo="secundario" Compacto="true" OnClick="() => PorVariavel(f, nome)" RotuloAcessivel="@($"Pôr no texto: {descricao}")" data-variavel="@nome">@ExemploDeModelo.Rotulo(nome)</Botao>
+                            }
+                        </div>
                     </section>
                     <section class="pilha g-8" aria-labelledby="mc-previa" data-previa-do-modelo>
                         <h3 class="rotulo" id="mc-previa">Como o paciente lê (exemplo fictício)</h3>
@@ -174,6 +178,13 @@ else
 </Flutuante>
 
 @code {
+    /// <summary>Põe a variável no fim do texto do modelo (a definição que vai para a Meta leva a chave; a tela mostra a prévia).</summary>
+    private static void PorVariavel(FormularioDoModelo f, string nome)
+    {
+        var texto = f.Corpo ?? string.Empty;
+        f.Corpo = texto + (texto.Length == 0 || texto.EndsWith(' ') ? string.Empty : " ") + "{{" + nome + "}}";
+    }
+
     private sealed class FormularioDoModelo
     {
         public Guid? Id { get; init; }
