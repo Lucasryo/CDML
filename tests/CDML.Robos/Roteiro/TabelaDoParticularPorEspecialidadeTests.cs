@@ -26,7 +26,7 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await Menu.IrAsync(s, "Configuração", "Tabela do particular");
         await Expect(p).ToHaveURLAsync(new Regex("/configuracao/particular"), new() { Timeout = 15_000 });
 
-        var vigentes = await Ajuda.ContagemDaAbaAsync(p, "aba-vigentes");
+        var historico = await Ajuda.ContagemDaAbaAsync(p, "aba-todos");
         s.Passo("Novo preço");
         await p.Locator("[data-acao=novo-preco]").First.ClickAsync();
         var janela = Ajuda.Janela(p, "Novo preço do particular");
@@ -56,7 +56,7 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await Expect(cabecalho.Filter(new() { HasTextRegex = new Regex(@"^\s*Modalidade\s*$") })).ToHaveCountAsync(0);
 
         s.Passo("a linha nova traz a especialidade na coluna certa");
-        var linha = await LinhaNaListaAsync(p, descricao, vigentes);
+        var linha = await LinhaNaListaAsync(p, descricao, historico);
         await Expect(linha).ToContainTextAsync("230,00");
         await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Especialidade, exame ou sessão"))).ToContainTextAsync(especialidade);
     });
@@ -75,7 +75,7 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await Menu.IrAsync(s, "Configuração", "Tabela do particular");
         await Expect(p).ToHaveURLAsync(new Regex("/configuracao/particular"), new() { Timeout = 15_000 });
 
-        var vigentes = await Ajuda.ContagemDaAbaAsync(p, "aba-vigentes");
+        var historico = await Ajuda.ContagemDaAbaAsync(p, "aba-todos");
         s.Passo("Novo preço: com Consulta, o campo é Especialidade");
         await p.Locator("[data-acao=novo-preco]").First.ClickAsync();
         var janela = Ajuda.Janela(p, "Novo preço do particular");
@@ -99,7 +99,7 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await s.ConferirAsync("depois de incluir o preço de exame");
 
         s.Passo("a linha traz o nome do exame");
-        var linha = await LinhaNaListaAsync(p, descricao, vigentes);
+        var linha = await LinhaNaListaAsync(p, descricao, historico);
         await Expect(linha.Locator("[data-exame]")).ToHaveTextAsync(exame);
     });
 
@@ -114,7 +114,7 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await Menu.IrAsync(s, "Configuração", "Tabela do particular");
         await Expect(p).ToHaveURLAsync(new Regex("/configuracao/particular"), new() { Timeout = 15_000 });
 
-        var vigentes = await Ajuda.ContagemDaAbaAsync(p, "aba-vigentes");
+        var historico = await Ajuda.ContagemDaAbaAsync(p, "aba-todos");
         await p.Locator("[data-acao=novo-preco]").First.ClickAsync();
         var janela = Ajuda.Janela(p, "Novo preço do particular");
         await Expect(janela.Locator("#np-especialidade")).ToBeVisibleAsync(new() { Timeout = 10_000 });
@@ -136,18 +136,20 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await s.ConferirAsync("depois de incluir o preço de sessão");
 
         s.Passo("a linha traz o nome do procedimento");
-        var linha = await LinhaNaListaAsync(p, descricao, vigentes);
+        var linha = await LinhaNaListaAsync(p, descricao, historico);
         await Expect(linha.Locator("[data-sessao]")).ToHaveTextAsync(procedimento);
+        await Expect(linha).ToContainTextAsync("245,00");
     });
 
     /// <summary>
-    /// A linha do preço que o robô criou, pelo nome (nunca pela posição). A lista tem 10 por página e o preço de exame fica no fim da
-    /// ordem (tipo Exame): no CI, com os preços dos outros robôs, ele cai na página 2 (v90). Primeiro espera a aba "Valem hoje" contar
-    /// o preço novo — a prova de que gravou e a lista recarregou —; depois anda pelas páginas até achar a linha.
+    /// A linha do preço que o robô criou, pelo nome (nunca pela posição). A prova de que gravou é a aba "Histórico" contar um preço a
+    /// mais: ela sobe sempre. A "Valem hoje" NÃO serve (v91): quando o preço novo tem a mesma chave de um que já vale (a semente da prévia
+    /// tem o preço da Infiltração, a 1ª sessão da lista; ou outro robô do mesmo job criou antes), o novo SUBSTITUI o vigente e a contagem
+    /// fica igual. Depois anda pelas páginas (10 por página; no CI a linha cai na página 2, v90) até achar a linha na aba "Valem hoje".
     /// </summary>
-    private static async Task<ILocator> LinhaNaListaAsync(IPage p, string descricao, int vigentesAntes)
+    private static async Task<ILocator> LinhaNaListaAsync(IPage p, string descricao, int historicoAntes)
     {
-        await Expect(p.Locator("#aba-vigentes")).ToHaveTextAsync(new Regex($@"(^|\D){vigentesAntes + 1}\s*$"), new() { Timeout = 15_000 });
+        await Expect(p.Locator("#aba-todos")).ToHaveTextAsync(new Regex($@"(^|\D){historicoAntes + 1}\s*$"), new() { Timeout = 15_000 });
         var linha = p.Locator("main tbody tr").Filter(new() { HasText = descricao });
         var proxima = p.Locator("main [data-pagina-proxima]");
         for (var pagina = 1; pagina < 10 && await linha.CountAsync() == 0 && await proxima.CountAsync() > 0 && await proxima.IsEnabledAsync(); pagina++)
