@@ -144,7 +144,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
     public async Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var agenda = ComGrade(await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false));
+        var agenda = await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
         int? duracao = null;
         if (tipoDeAtendimentoId is { } tipoId)
         {
@@ -169,7 +169,7 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         var de = new DateOnly(ano, mes, 1);
         var ate = de.AddMonths(1).AddDays(-1);
-        var agenda = ComGrade(await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false));
+        var agenda = await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
         var doMes = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data >= de && a.Data <= ate), ct).ConfigureAwait(false))
             .ToLookup(a => a.Data);
         var bloqueios = await BloqueiosAtivosAsync(de, ate, ct).ConfigureAwait(false);

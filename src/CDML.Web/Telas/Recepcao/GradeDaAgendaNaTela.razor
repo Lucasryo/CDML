@@ -138,9 +138,9 @@
     private string Apoio(ColunaDaGrade c)
     {
         if (c.BloqueioDoDia is { } b) return b;
-        if (c.TurnoInicio is null) return "Não atende";
-        // Sem grade: na semana, o dia diz "sem grade"; no dia, o "Defina a grade" embaixo já diz (QA de Design, 24/11/2026).
-        var livres = Formato.Quantos(c.Livres.Count, "livre", "livres") + (c.TemGrade || !PorDia ? string.Empty : " · sem grade");
+        // v91: sem grade própria; o dia sem turno é o dia em que a clínica não abre.
+        if (c.TurnoInicio is null) return "Clínica fechada";
+        var livres = Formato.Quantos(c.Livres.Count, "livre", "livres");
         return PorDia || c.Especialidade is null ? livres : $"{c.Especialidade} · {livres}";
     }
 }

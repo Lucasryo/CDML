@@ -85,7 +85,13 @@ public sealed class FilaSobreOMotor(IServicoDaFila servico) : IFilaNaTela
     {
         ["sala"] = "Sala", ["paciente"] = "Paciente", ["profissional"] = "Profissional", ["convenio"] = "Convenio", ["nome"] = "Nome",
         ["limite"] = "Limite", ["tolerancia"] = "Tolerancia", ["prioridade"] = "Prioridade",
+        ["dias"] = "Dias", ["fecha"] = "Fecha", ["duracao"] = "Duracao",
     };
+
+    public Task<HorarioDaClinicaNaTela> HorarioDaClinicaAsync(CancellationToken ct = default) => servico.HorarioDaClinicaAsync(ct);
+
+    public async Task<ResultadoDaAcao> DefinirHorarioDaClinicaAsync(HorarioDaClinicaNaTela horario, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.DefinirHorarioDaClinicaAsync(horario, ct), "Horário da clínica salvo. A agenda de todos os profissionais segue este horário.", Campos);
 
     public Task<IReadOnlyList<SalaNaRecepcao>> SalasAsync(CancellationToken ct = default) => servico.SalasAsync(ct);
 

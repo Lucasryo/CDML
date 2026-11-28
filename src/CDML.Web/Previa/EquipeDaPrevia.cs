@@ -221,7 +221,7 @@ public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionai
         CDML.Web.Ligacoes.ProfissionalCompletoSobreOMotor.Recusa(frase, $"{passo}/{campo}", []);
 
     private FaltaNoProfissional Falta(Guid id) =>
-        RegrasDoProfissionalCompleto.Falta(e.Agendas.ContainsKey(id), e.Ligados.ContainsKey(id), e.ComPreco.Contains(id), e.ComRepasse.Contains(id));
+        RegrasDoProfissionalCompleto.Falta(e.Ligados.ContainsKey(id), e.ComPreco.Contains(id), e.ComRepasse.Contains(id));
 
     private static string NomeDoPerfil(Guid perfil) => EquipeDaPrevia.Perfis.FirstOrDefault(p => p.PerfilId == perfil)?.Nome ?? "—";
 

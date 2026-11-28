@@ -305,7 +305,6 @@
                     }
                     else
                     {
-                        @if (_livresSemGrade) {<p class="t-12 suave" data-livres-sem-grade>Sem grade: horários do expediente da clínica</p>}
                         <PilulasDoFluxo Id="fa-hora" Rotulo="@($"Livres em {RotulosDaRecepcao.DiaDaSemana(dia)}")" Itens="HorasDoDia()" Escolhido="@(_horario is { } hh && hh.Data == dia ? RotulosDaRecepcao.Hora(hh.Inicio) : null)"
                                         OnEscolher="EscolherHoraAsync" />
                     }

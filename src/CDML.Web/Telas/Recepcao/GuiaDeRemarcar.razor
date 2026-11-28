@@ -116,7 +116,7 @@
                 @if (_outro)
                 {
                     <CampoTexto Rotulo="Horário do encaixe" Id="rm-hora" Tipo="time" Valor="@_horaLivre" ValorChanged="TrocarHoraDoEncaixe"
-                                Dica="Fora da grade ou por cima de outro horário." />
+                                Dica="Fora do horário da clínica ou por cima de outro horário." />
                 }
             </div>
             @if (_outroDia is { } dia && !_outro)
@@ -127,7 +127,6 @@
                 }
                 else
                 {
-                    @if (_livresSemGrade) {<p class="t-12 suave" data-livres-sem-grade>Sem grade: horários do expediente da clínica</p>}
                     <PilulasDoFluxo Id="rm-hora-livre" Rotulo="@($"Livres em {RotulosDaRecepcao.DiaDaSemana(dia)}")" Itens="HorasDoDia()"
                                     Escolhido="@(_novo is { } nh && nh.Data == dia ? RotulosDaRecepcao.Hora(nh.Hora) : null)" OnEscolher="EscolherHoraLivre" />
                 }
@@ -306,7 +305,7 @@
     {
         var itens = new List<ItemConferido>();
         if (Agendamento is not { } a) return itens;
-        if (_novo is { Encaixe: true } && !_feito) itens.Add(new("Entra como encaixe", "fora da grade ou por cima de outro horário", Ok: false));
+        if (_novo is { Encaixe: true } && !_feito) itens.Add(new("Entra como encaixe", "fora do horário da clínica ou por cima de outro horário", Ok: false));
         if (a.Situacao == SituacaoDoAgendamento.Confirmado && !_feito) itens.Add(new("A confirmação não vale para o horário novo", "confirme de novo depois", Ok: false));
         if (_feito && _novo is { } n) itens.Add(new("Horário remarcado", RegrasDoFluxoDeAgendar.Quando(n.Data, n.Hora, Relogio.Hoje)));
         if (_feito) itens.Add(new("O horário antigo ficou livre", RegrasDoFluxoDeAgendar.Quando(a.Data, a.Inicio, Relogio.Hoje)));

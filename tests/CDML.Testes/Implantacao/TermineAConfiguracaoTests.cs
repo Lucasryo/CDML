@@ -18,7 +18,7 @@ public class TermineAConfiguracaoTests : ContextoDasTelas
     private static readonly FatosDaClinica Tudo = new([], 3, 0, 2, 0, 12, true, [], 4);
 
     /// <summary>Faltam a agenda de um profissional, o particular e a chave PIX: 3 de 6 prontos (v88: cinco passos de base e o PIX).</summary>
-    private static readonly FatosDaClinica TresFaltando = Tudo with { ProfissionaisSemGrade = 1, PrecosVigentes = 0, PixConfigurado = false };
+    private static readonly FatosDaClinica TresFaltando = Tudo with { ProfissionaisAtivos = 0, PrecosVigentes = 0, PixConfigurado = false };
 
     private sealed class RoteiroFixo(Func<RoteiroAvaliado> ler) : IPrimeiraConfiguracao
     {
@@ -55,7 +55,7 @@ public class TermineAConfiguracaoTests : ContextoDasTelas
         c.Find(".anel__texto").TextContent.Should().Be("3/6");
         c.Find(".anel__feito").GetAttribute("stroke-dasharray").Should().Be("50 100", "3 de 6 é 50% do anel");
         c.Find("[data-proximo-passo]").GetAttribute("data-proximo-passo").Should().Be("profissionais");
-        c.Find("[data-proximo-passo]").TextContent.Should().Be("Próximo: Profissionais completos · 1 profissional sem agenda: abra e complete.");
+        c.Find("[data-proximo-passo]").TextContent.Should().Be("Próximo: Profissionais completos · Nenhum profissional cadastrado.");
         c.Find("[data-acao=proximo-passo]").GetAttribute("href").Should().Be("configuracao/profissionais", "um clique até a tela do passo");
         c.FindAll(".botao--principal").Should().ContainSingle("Próximo é a ação do cartão");
     }

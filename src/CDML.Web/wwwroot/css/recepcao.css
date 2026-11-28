@@ -75,11 +75,6 @@
 .paciente-escolhido { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-16); padding: var(--esp-8) var(--esp-16);
   border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
 
-/* A grade do profissional: uma linha por dia da semana. */
-.grade-semanal { display: flex; flex-direction: column; gap: var(--esp-8); }
-.grade-semanal__dia { display: grid; grid-template-columns: var(--larg-128) repeat(4, minmax(0, 1fr)); gap: var(--esp-8); align-items: center; }
-.grade-semanal__dia .campo { margin: 0; }
-.grade-semanal__cab { font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
 
 /* Seções do formulário do paciente. */
 .secao-do-form { display: flex; flex-direction: column; gap: var(--esp-16); padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
@@ -113,25 +108,6 @@
     padding: var(--esp-16) var(--esp-24); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); }
   .declaracao { box-sizing: border-box; width: var(--folha-a4-largura); min-height: var(--folha-a4-altura); max-width: none;
     margin: 0 auto var(--esp-48); padding: var(--folha-a4-margem); border: 0; border-radius: 0; box-shadow: var(--sombra-popout); }
-}
-
-@media (max-width: 1279px) {
-  .grade-semanal__dia { grid-template-columns: var(--larg-96) repeat(4, minmax(0, 1fr)); }
-}
-
-/* QA de Design v88 (390) e v89 (768): quatro horas numa linha não cabiam. No celular e no tablet, cada dia vira um bloco: o dia
-   em cima e as horas em 2 × 2, cada uma com o nome curto; o dia que não atende esconde as horas. */
-@media (max-width: 1023px) {
-  .grade-semanal__cab { display: none; }
-  .grade-semanal { gap: var(--esp-16); }
-  .grade-semanal__dia { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--esp-8); }
-  .grade-semanal__dia > .marca { grid-column: 1 / -1; min-height: var(--controle-48); }
-  .grade-semanal__dia:has(> .marca input:not(:checked)) > .campo { display: none; }
-  .grade-semanal__dia > .campo::before { display: block; font: var(--tipo-rotulo); color: var(--cor-texto-suave); margin-bottom: var(--esp-4); }
-  .grade-semanal__dia > .campo:nth-of-type(1)::before { content: "Início"; }
-  .grade-semanal__dia > .campo:nth-of-type(2)::before { content: "Fim"; }
-  .grade-semanal__dia > .campo:nth-of-type(3)::before { content: "Pausa de"; }
-  .grade-semanal__dia > .campo:nth-of-type(4)::before { content: "Pausa até"; }
 }
 
 @media print {
@@ -175,14 +151,6 @@
 /* Equipe e o guia do profissional (rodada v88). O selo do que falta é botão: abre o profissional na aba que falta. */
 button.selo.selo--botao { border: 0; cursor: pointer; font-family: inherit; }
 button.selo.selo--botao:hover { box-shadow: inset 0 0 0 var(--traco-1) var(--cor-atencao-texto); }
-.grade-atalhos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-16); }
-.grade-atalhos > .campo { min-width: var(--larg-240); margin: 0; }
-.previa-da-semana { display: flex; flex-direction: column; gap: var(--esp-8); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-campo); }
-.previa-da-semana__total { font-size: var(--texto-16); line-height: var(--linha-16); margin: 0; }
-.previa-da-semana__total .num { font-size: var(--texto-20); }
-.previa-da-semana__dias { display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); margin: 0; padding: 0; list-style: none; font-size: var(--texto-12); }
-@media (max-width: 767px) {
-  .grade-atalhos { flex-direction: column; align-items: stretch; }
 }
 /* Selo que é botão (Equipe › o que falta): 48 de toque em toda tela de toque, tablet incluído (TodasAsTelas, 768 × 1024). */
 @media (pointer: coarse), (max-width: 1023px) {

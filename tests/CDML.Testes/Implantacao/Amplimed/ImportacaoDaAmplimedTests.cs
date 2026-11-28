@@ -125,7 +125,7 @@ public class ImportacaoDaAmplimedTests
             .Should().BeEquivalentTo("Dipirona", "Penicilina (Manchas na pele)");
         (await banco.Set<ProblemaDoPaciente>().CountAsync(p => p.PacienteId == o["pacientes/2"])).Should().Be(0);
 
-        // 4. Agenda: o passado é histórico (sem conta), o futuro entra pela marcação normal (sem grade, como encaixe).
+        // 4. Agenda: o passado é histórico (sem conta), o futuro entra pela marcação normal (v91: no horário da clínica, horário normal).
         async Task<Agendamento> Ag(string id) => await banco.Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == o["eventos/" + id]);
         (await Ag("101")).Situacao.Should().Be(SituacaoDoAgendamento.Atendido);
         (await Ag("101")).Guia.Should().Be(GuiaDoAtendimento.NaoSeAplica, "o histórico de convênio não vira guia pendente");
@@ -135,7 +135,7 @@ public class ImportacaoDaAmplimedTests
         (await Ag("105")).Situacao.Should().Be(SituacaoDoAgendamento.Faltou);
         (await Ag("106")).Situacao.Should().Be(SituacaoDoAgendamento.Atendido, "Esperando com consulta no dia");
         var futuro = await Ag("107");
-        (futuro.Situacao, futuro.Data, futuro.Encaixe).Should().Be((SituacaoDoAgendamento.Agendado, new DateOnly(2030, 1, 14), true));
+        (futuro.Situacao, futuro.Data, futuro.Encaixe).Should().Be((SituacaoDoAgendamento.Agendado, new DateOnly(2030, 1, 14), false));
         (await Ag("108")).Situacao.Should().Be(SituacaoDoAgendamento.Confirmado);
         (await banco.Set<OrigemImportada>().AnyAsync(o => o.Tabela == "eventos" && (o.IdDeOrigem == "109" || o.IdDeOrigem == "110" || o.IdDeOrigem == "111"))).Should().BeFalse();
         var passados = await banco.Set<Agendamento>().Where(x => x.Data < new DateOnly(2030, 1, 1)).Select(x => x.Id).ToListAsync();
@@ -178,7 +178,7 @@ public class ImportacaoDaAmplimedTests
         // As quebras do relatório.
         relatorio.Should().Contain("| Agendamentos passados | Atendido | 2 |").And.Contain("| Agendamentos passados | Falta | 2 |")
             .And.Contain("| Agendamentos passados | Cancelado | 2 |").And.Contain("| Agendamentos futuros | Agendado | 1 |")
-            .And.Contain("| Agendamentos futuros | Confirmado | 1 |").And.Contain("| Agendamentos futuros | Dos quais entraram como encaixe | 2 |")
+            .And.Contain("| Agendamentos futuros | Confirmado | 1 |").And.NotContain("Dos quais entraram como encaixe", "v91: no horário da clínica, o futuro entra como horário normal")
             .And.Contain("| Documentos importados | Receitas | 1 |").And.Contain("| Documentos importados | Documentos | 1 |")
             .And.Contain("| Documentos importados | Pedidos de exame | 2 |").And.Contain("| Atendimentos | Adendos de continuação (evolução longa) |")
             .And.Contain("| Profissionais | Ativos | 1 |").And.Contain("| Profissionais | \"A INFORMAR\" (cadastro incompleto, desativados) | 1 |")

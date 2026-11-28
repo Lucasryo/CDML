@@ -83,7 +83,8 @@ public sealed class ServicoDoAtendimentoSeguro(IDadosDoFinanceiro dados, IUsuari
     public Task<Resultado> DefinirConclusaoAutomaticaAsync(Guid profissionalId, bool ligada, int horasDepois, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.ConfigurarAgenda, async () =>
         {
-            await ObterAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), "Profissional sem agenda: defina a grade primeiro.", null, ct).ConfigureAwait(false);
+            // v91: sem grade; basta o profissional existir.
+            await ObterAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == profissionalId), "Profissional não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
             var c = await Dados.PrimeiroAsync(Dados.Consultar<ConclusaoAutomaticaDoProfissional>().Where(x => x.Id == profissionalId), ct).ConfigureAwait(false);
             if (c is null)
             {

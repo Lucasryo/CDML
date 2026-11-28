@@ -265,7 +265,7 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
         {
             throw new RegraVioladaException(a.Tipo == TipoDeAgendamento.Exame
                 ? "O exame foi marcado sem o código do procedimento: o faturamento escolhe o procedimento ao criar a guia."
-                : $"A agenda de {profissional.Nome} não tem o código da consulta: informe em Agenda > Grade, ou crie a guia à mão.", "procedimento");
+                : $"A consulta de {profissional.Nome} não tem o código do procedimento: informe o código no tipo de atendimento (Serviços e preços), ou crie a guia à mão.", "procedimento");
         }
 
         var nome = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == a.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false) ?? string.Empty;

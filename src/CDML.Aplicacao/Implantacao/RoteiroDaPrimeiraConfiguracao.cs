@@ -8,7 +8,7 @@ namespace CDML.Aplicacao.Implantacao;
 /// <param name="ProfissionaisAtivos">Profissionais ativos no cadastro.</param>
 /// <param name="ProfissionaisSemConselhoOuEspecialidade">Ativos sem número no conselho ou sem especialidade.</param>
 /// <param name="SalasAtivas">Salas (consultórios) ativas, para a chamada e o painel.</param>
-/// <param name="ProfissionaisSemGrade">Profissionais da agenda ainda sem grade de horários.</param>
+/// <param name="ProfissionaisSemGrade">v91: sem uso (a grade saiu); fica para não quebrar quem monta os fatos.</param>
 /// <param name="PrecosVigentes">Preços vigentes na tabela do particular.</param>
 /// <param name="TemContaDeCaixa">Existe ao menos uma conta do tipo caixa, ativa.</param>
 /// <param name="FormasDoBalcaoQueFaltam">As contas do balcão ainda não definidas (PIX, cartões).</param>
@@ -90,7 +90,7 @@ public static class RoteiroDaPrimeiraConfiguracao
             // v88 (dono, 28/11/2026: menu de ~55 para ~30 itens): o 1º passo, só para quem lê os recursos (o Master).
             .. (f.OQueUsaRespondido is { } respondido ? [OQueAClinicaUsa(respondido)] : Array.Empty<PassoDaConfiguracao>()),
             Clinica(f.CamposDaClinicaQueFaltam),
-            ProfissionaisCompletos(f.ProfissionaisAtivos, f.ProfissionaisSemGrade),
+            ProfissionaisCompletos(f.ProfissionaisAtivos),
             SalasEPainel(f.SalasAtivas),
             TabelaDoParticular(f.PrecosVigentes),
             FormasDePagamento(f.TemContaDeCaixa, f.FormasDoBalcaoQueFaltam, f.PlanoDeContasVazio, f.ContaDoBalcaoPorPadrao),
@@ -114,17 +114,14 @@ public static class RoteiroDaPrimeiraConfiguracao
         "configuracao/integracoes?aba=clinica");
 
     /// <summary>
-    /// Rodada v88 (dono, 28/11/2026: "a grade e as opções do profissional deveriam vir já no cadastro"): os antigos passos
-    /// Profissionais, Grade da agenda e Usuários viram um só. Pronto quando há profissional ativo e TODO ativo tem agenda; o guia
-    /// do profissional (Configuração › Profissionais) junta quem é, agenda, acesso e valores.
+    /// Rodada v88: os antigos passos Profissionais, Grade da agenda e Usuários viram um só. v91 (dono, a pedido da cliente): a grade
+    /// saiu de vez (os horários vêm do horário da clínica), então o passo fica pronto com um profissional ativo; não exige agenda.
     /// </summary>
-    private static PassoDaConfiguracao ProfissionaisCompletos(int? ativos, int? semAgenda) => new(Profissionais, "Profissionais completos",
-        ativos is null || semAgenda is null ? SituacaoDoPasso.NaoLido
-            : ativos > 0 && semAgenda == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
-        ativos is null || semAgenda is null ? NaoLido
+    private static PassoDaConfiguracao ProfissionaisCompletos(int? ativos) => new(Profissionais, "Profissionais completos",
+        ativos is null ? SituacaoDoPasso.NaoLido : ativos > 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        ativos is null ? NaoLido
             : ativos == 0 ? "Nenhum profissional cadastrado."
-            : semAgenda > 0 ? $"{Quantos(semAgenda.Value, "profissional", "profissionais")} sem agenda: abra e complete."
-            : $"{Quantos(ativos.Value, "profissional ativo", "profissionais ativos")}, todos com agenda.",
+            : $"{Quantos(ativos.Value, "profissional ativo", "profissionais ativos")}.",
         "configuracao/profissionais");
 
     private static PassoDaConfiguracao SalasEPainel(int? salas) => new(Salas, "Salas e painel",

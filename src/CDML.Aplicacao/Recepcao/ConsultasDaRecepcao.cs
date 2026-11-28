@@ -91,7 +91,7 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
     public async Task<IReadOnlyList<TimeOnly>> HorariosLivresAsync(Guid profissionalId, DateOnly data, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var agenda = ComGrade(await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false));
+        var agenda = await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
         var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data == data), ct).ConfigureAwait(false);
         var bloqueios = await BloqueiosAtivosAsync(data, data, ct).ConfigureAwait(false);
         return RegrasDaAgenda.HorariosLivres(agenda, data, doDia, bloqueios, Feriado(data), AgoraNaClinica).Select(h => h.Inicio).ToList();
@@ -171,7 +171,8 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         }
 
         // Todos: o mesmo dia de cada profissional com agenda, junto (os horários de todos, pelo horário; a coluna Profissional diz de quem).
-        var profissionais = await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Select(a => a.Id), ct).ConfigureAwait(false);
+        // v91: todo profissional ativo tem agenda (o horário da clínica), não só quem tinha grade gravada.
+        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => p.Id), ct).ConfigureAwait(false);
         var porDia = new SortedDictionary<DateOnly, (bool Atende, int Livres, List<AgendamentoNaTela> Itens)>();
         foreach (var id in profissionais)
         {
@@ -289,7 +290,7 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
     private async Task<IReadOnlyList<DiaNaSemana>> DiasAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct)
     {
         var fim = inicio.AddDays(6);
-        var agenda = ComGrade(await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == profissionalId), ct).ConfigureAwait(false));
+        var agenda = await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
         var agendamentos = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data >= inicio && a.Data <= fim), ct).ConfigureAwait(false);
         var naTela = (await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data >= inicio && a.Data <= fim
             && a.Situacao != SituacaoDoAgendamento.Cancelado), ct).ConfigureAwait(false)).ToLookup(a => a.Data);
@@ -315,10 +316,9 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
 
     /// <summary>A grade de verdade: a agenda sem nenhum dia (só a ligação com o usuário, feita em Usuários e acessos) conta
     /// como "sem grade" e ganha os livres do expediente (teste da v69 na homologação, 24/11).</summary>
-    private static AgendaDoProfissional? ComGrade(AgendaDoProfissional? a) => a is { Turnos.Count: > 0 } ? a : null;
-
-    private async Task<Dictionary<Guid, AgendaDoProfissional>> GradesAsync(List<Guid> ids, CancellationToken ct) =>
-        (await AgendasAsync(ids, ct).ConfigureAwait(false)).Where(kv => kv.Value.Turnos.Count > 0).ToDictionary(kv => kv.Key, kv => kv.Value);
+    /// <summary>v91: a "grade" de cada profissional é o horário da clínica (a grade própria saiu de vez).</summary>
+    private Task<Dictionary<Guid, AgendaDoProfissional>> GradesAsync(List<Guid> ids, CancellationToken ct) =>
+        GradeDaClinica.DosProfissionaisAsync(Dados, ids, ct);
 
     private async Task<Dictionary<Guid, AgendaDoProfissional>> AgendasAsync(List<Guid> ids, CancellationToken ct) =>
         (await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Where(a => ids.Contains(a.Id)), ct).ConfigureAwait(false)).ToDictionary(a => a.Id);
@@ -328,6 +328,7 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo), ct).ConfigureAwait(false);
         var ids = profissionais.Select(p => p.Id).ToList();
         var agendas = await AgendasAsync(ids, ct).ConfigureAwait(false);
+        var daClinica = await GradeDaClinica.DoProfissionalAsync(Dados, Guid.Empty, ct).ConfigureAwait(false);
         var usuarios = agendas.Values.Where(a => a.UsuarioId is not null).Select(a => a.UsuarioId!.Value).ToList();
         var nomes = usuarios.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<Usuario>().Where(u => usuarios.Contains(u.Id)).Select(u => new { u.Id, u.Nome }), ct).ConfigureAwait(false))
             .ToDictionary(u => u.Id, u => u.Nome);
@@ -340,8 +341,9 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         return profissionais.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).Select(p =>
         {
             agendas.TryGetValue(p.Id, out var a);
-            return new ProfissionalNaAgenda(p.Id, p.Nome, p.Especialidade, a is not null && a.Turnos.Count > 0, a?.DuracaoEmMinutos ?? 30,
-                a?.Turnos.Select(t => new TurnoInformado(t.Dia, t.Inicio, t.Fim, t.PausaDe, t.PausaAte)).ToList() ?? [],
+            // v91: sem grade própria; todo profissional "está configurado" e atende no horário da clínica, com a duração padrão.
+            return new ProfissionalNaAgenda(p.Id, p.Nome, p.Especialidade, true, daClinica.DuracaoEmMinutos,
+                daClinica.Turnos.Select(t => new TurnoInformado(t.Dia, t.Inicio, t.Fim, t.PausaDe, t.PausaAte)).ToList(),
                 a?.ProcedimentoDaConsulta, a?.UsuarioId, a?.UsuarioId is { } u ? nomes.GetValueOrDefault(u) : null,
                 (p.Especialidade is null ? ligadas[p.Id] : ligadas[p.Id].Prepend(p.Especialidade)).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
         }).ToList();

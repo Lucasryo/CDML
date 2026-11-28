@@ -34,7 +34,7 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
         var presencas = await Dados.ListarAsync(Dados.Ler<PresencaDoProfissional>().Where(p => p.Data == data), ct).ConfigureAwait(false);
         var imprevistos = await Dados.ListarAsync(Dados.Ler<ImprevistoDoProfissional>().Where(i => i.Data == data), ct).ConfigureAwait(false);
         var ids = grade.Colunas.Select(c => c.ProfissionalId).ToList();
-        var agendas = (await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Where(a => ids.Contains(a.Id)), ct).ConfigureAwait(false)).ToDictionary(a => a.Id);
+        var agendas = await GradeDaClinica.DosProfissionaisAsync(Dados, ids, ct).ConfigureAwait(false); // v91: o horário da clínica
         var bloqueios = await BloqueiosAtivosAsync(data, data, ct).ConfigureAwait(false);
         var agora = Agora;
         var ehHoje = data == hoje;
@@ -289,7 +289,7 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
         }
 
         RegrasDoImprevisto.Conferir(tipo, dados.MinutosDeAtraso, dados.SaiAs);
-        var ag = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(a => a.Id == dados.ProfissionalId), ct).ConfigureAwait(false);
+        var ag = await GradeDaClinica.DoProfissionalAsync(Dados, dados.ProfissionalId, ct).ConfigureAwait(false);
         var turno = ag?.TurnoDo(data);
         var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == dados.ProfissionalId && a.Data == data), ct).ConfigureAwait(false);
         var horarios = doDia.Select(a => new HorarioDoProfissionalNoDia(a.Id, a.PacienteId, a.Inicio, a.DuracaoEmMinutos, a.Situacao, a.SemHorario)).ToList();
@@ -427,7 +427,7 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             var (i, escolhidos) = await EscolhidosAsync(imprevistoId, remarcacoes.Select(r => r.AgendamentoId).ToList(), ct).ConfigureAwait(false);
             var porId = remarcacoes.ToDictionary(r => r.AgendamentoId);
             var destinos = remarcacoes.Select(r => r.ProfissionalId).Distinct().ToList();
-            var agendas = (await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Where(a => destinos.Contains(a.Id)), ct).ConfigureAwait(false)).ToDictionary(a => a.Id);
+            var agendas = await GradeDaClinica.DosProfissionaisAsync(Dados, destinos, ct).ConfigureAwait(false);
             var profissionais = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => destinos.Contains(p.Id)).Select(p => new { p.Id, p.Nome, p.Ativo }), ct)
                 .ConfigureAwait(false)).ToDictionary(p => p.Id);
             var dias = remarcacoes.Select(r => r.Data).Distinct().ToList();
@@ -546,10 +546,10 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
         CancellationToken ct)
     {
         var especialidade = await EspecialidadeAsync(i.ProfissionalId, ct).ConfigureAwait(false);
-        var ativos = await Dados.ListarAsync(
-            from p in Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo)
-            join a in Dados.Ler<AgendaDoProfissional>() on p.Id equals a.Id
-            select new { Agenda = a, p.Nome, p.Especialidade }, ct).ConfigureAwait(false);
+        // v91: todo profissional ativo é candidato, com a agenda do horário da clínica (antes, só quem tinha grade gravada).
+        var horario = await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false);
+        var ativos = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => new { p.Id, p.Nome, p.Especialidade }), ct).ConfigureAwait(false))
+            .Select(p => new { Agenda = horario.AgendaDaClinica(p.Id), p.Nome, p.Especialidade }).ToList();
         var lista = destino switch
         {
             DestinoDaRemarcacao.MesmoProfissional => ativos.Where(x => x.Agenda.Id == i.ProfissionalId).ToList(),

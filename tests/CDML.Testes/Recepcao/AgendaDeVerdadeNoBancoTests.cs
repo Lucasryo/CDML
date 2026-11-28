@@ -40,6 +40,7 @@ public class AgendaDeVerdadeNoBancoTests
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(12, 0))).ToList();
         (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof.Valor, 30, turnos, null, null))).Sucesso.Should().BeTrue();
+        await HorarioDaClinicaDeTeste.DefinirAsync(a, HorarioDaClinicaDeTeste.SegASex, 8, 12); // v91: o horário da clínica decide os livres
         var pacientes = a.Servico<IServicoDePacientes>();
         var p1 = await pacientes.CadastrarAsync(Paciente("Paciente Exemplo Série", "(11) 90000-0101"));
         var p2 = await pacientes.CadastrarAsync(Paciente("Paciente Exemplo Espera", "(11) 90000-0102"));
@@ -131,7 +132,7 @@ public class AgendaDeVerdadeNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Semana_de_quem_nao_tem_grade_mostra_os_dias_uteis_mesmo_com_um_horario_marcado()
+    public async Task Semana_de_quem_nunca_teve_grade_mostra_os_dias_da_clinica_mesmo_com_um_horario_marcado()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -144,7 +145,7 @@ public class AgendaDeVerdadeNoBancoTests
         marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
 
         var grade = (await a.Servico<IConsultasDaAgenda>().GradeDaSemanaAsync(semGrade.Valor, Segunda))!;
-        grade.Colunas.Select(col => col.Data).Should().Equal(Enumerable.Range(0, 5).Select(Segunda.AddDays), "sem grade, o horário da quarta não esconde os outros dias úteis");
+        grade.Colunas.Select(col => col.Data).Should().Equal(Enumerable.Range(0, 5).Select(Segunda.AddDays), "v91: os dias em que a clínica abre; o horário da quarta não esconde os outros");
         grade.Colunas.Single(col => col.Data == quarta).Blocos.Should().ContainSingle();
     }
 

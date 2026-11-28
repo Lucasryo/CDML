@@ -60,6 +60,8 @@ public class RecepcaoNoBancoTests
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), new TimeOnly(12, 0), new TimeOnly(13, 0))).ToList();
         var grade = await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof.Valor, 30, turnos, procedimento, null));
         grade.Sucesso.Should().BeTrue(grade.Mensagem);
+        // v91: a grade fica no banco sem uso para os horários (guarda o código da consulta); quem decide os livres é o horário da clínica.
+        await HorarioDaClinicaDeTeste.DefinirAsync(a, HorarioDaClinicaDeTeste.SegASex, 8, 17);
         var paciente = await a.Servico<IServicoDePacientes>().CadastrarAsync(Paciente("Paciente Exemplo Agenda", cpf: Cpf("418237465")));
         paciente.Sucesso.Should().BeTrue(paciente.Mensagem);
         return new Cenario(a, convenio, prof.Valor, paciente.Valor);
@@ -178,7 +180,7 @@ public class RecepcaoNoBancoTests
         (await agenda.MarcarAsync(Pedido(Amanha, 9, encaixe: true))).Sucesso.Should().BeTrue("encaixe vai por cima, marcado como encaixe");
         (await agenda.MarcarAsync(Pedido(Hoje, 9))).Mensagem.Should().StartWith("Este horário já passou");
         (await agenda.MarcarAsync(Pedido(new DateOnly(2026, 11, 20), 9))).Mensagem.Should().Contain("é feriado");
-        (await agenda.MarcarAsync(Pedido(Amanha, 12, 30))).Mensagem.Should().StartWith("Fora da grade");
+        (await agenda.MarcarAsync(Pedido(Amanha, 17, 0))).Mensagem.Should().StartWith("Fora do horário da clínica");
         (await agenda.MarcarAsync(Pedido(Amanha, 18, encaixe: true))).Sucesso.Should().BeTrue();
 
         var ferias = await agenda.BloquearAsync(new DadosDoBloqueio(c.Profissional, new DateOnly(2026, 11, 23), new DateOnly(2026, 11, 27), null, null, "Férias"));
@@ -196,7 +198,7 @@ public class RecepcaoNoBancoTests
         (await a.Banco().Set<Agendamento>().CountAsync()).Should().Be(3, "cancelar não apaga");
 
         var remarcar = await agenda.MarcarAsync(Pedido(Amanha, 10));
-        (await agenda.RemarcarAsync(remarcar.Valor!.AgendamentoId, Amanha, new TimeOnly(18, 0), false)).Mensagem.Should().StartWith("Fora da grade");
+        (await agenda.RemarcarAsync(remarcar.Valor!.AgendamentoId, Amanha, new TimeOnly(18, 0), false)).Mensagem.Should().StartWith("Fora do horário da clínica");
         (await agenda.RemarcarAsync(remarcar.Valor.AgendamentoId, new DateOnly(2026, 11, 16), new TimeOnly(14, 0), false)).Sucesso.Should().BeTrue();
         (await consultas.AgendamentoAsync(remarcar.Valor.AgendamentoId))!.Remarcacoes.Should().Be(1);
 
@@ -254,7 +256,7 @@ public class RecepcaoNoBancoTests
         var r = await atendimento.MarcarAtendidoAsync(marcado.AgendamentoId);
         r.Sucesso.Should().BeTrue(r.Mensagem);
         r.Valor!.Guia.Should().Be(GuiaDoAtendimento.Pendente);
-        r.Valor.MotivoDaGuiaPendente.Should().Contain("não tem o código da consulta");
+        r.Valor.MotivoDaGuiaPendente.Should().Contain("não tem o código do procedimento");
         var banco = a.Banco();
         (await banco.Set<Agendamento>().SingleAsync()).Situacao.Should().Be(SituacaoDoAgendamento.Atendido, "o atendimento não some");
         (await banco.Set<Guia>().CountAsync()).Should().Be(0);
@@ -298,16 +300,15 @@ public class RecepcaoNoBancoTests
         var lista = await a.Servico<IConsultasDaRecepcao>().ProfissionaisAsync();
         var lia = lista.Single(p => p.ProfissionalId == r.Valor);
         lia.UsuarioId.Should().Be(usuario.Id);
-        lia.Configurada.Should().BeFalse("sem grade: nenhum horário oferecido até a Agenda acertar os dias");
+        lia.Configurada.Should().BeTrue("v91: sem grade própria, todo profissional segue o horário da clínica");
         (await a.Servico<IServicoDaAgenda>().CadastrarProfissionalComUsuarioAsync(new DadosDoProfissional("Dra. Lia Exemplo", "CRM", "998877", "RJ", "225125"), usuario.Id))
             .Sucesso.Should().BeFalse("registro único no conselho");
 
-        // A agenda só com a ligação (sem dias) conta como "sem grade": a semana dela tem os livres do expediente, não "não atende".
+        // v91: a agenda só com a ligação segue o horário da clínica (seg–sex 08–17 neste cenário): a semana dela tem livres.
         var segunda = Hoje.AddDays(((int)DayOfWeek.Monday - (int)Hoje.DayOfWeek + 7) % 7 + 7);
         var semana = await a.Servico<IConsultasDaAgenda>().GradeDaSemanaAsync(r.Valor, segunda);
         semana.Should().NotBeNull();
-        semana!.Colunas.Should().OnlyContain(c => !c.TemGrade);
-        semana.Colunas.Where(c => c.Data.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)).Should().OnlyContain(c => c.Livres.Count > 0);
+        semana!.Colunas.Should().HaveCount(5).And.OnlyContain(c => c.TemGrade && c.Livres.Count > 0);
     }
 
     [FatoComBanco]

@@ -75,8 +75,8 @@ public class RegrasDaAgendaTests
     public void Fora_da_grade_e_por_cima_de_outro_paciente_so_como_encaixe()
     {
         var amanha = Hoje.AddDays(1);
-        Conferir(amanha, 7).Should().Throw<RegraVioladaException>().WithMessage("Fora da grade*");
-        Conferir(amanha, 10, 0).Should().Throw<RegraVioladaException>("10:00 é a pausa").WithMessage("Fora da grade*");
+        Conferir(amanha, 7).Should().Throw<RegraVioladaException>().WithMessage("Fora do horário da clínica*");
+        Conferir(amanha, 10, 0).Should().Throw<RegraVioladaException>("10:00 é a pausa").WithMessage("Fora do horário da clínica*");
         Conferir(amanha, 7, encaixe: true).Should().NotThrow();
 
         var ocupado = Marcado(amanha, 9);
@@ -88,7 +88,7 @@ public class RegrasDaAgendaTests
         Conferir(amanha, 9, outros: [ocupado]).Should().NotThrow("cancelado libera o horário");
 
         var semGrade = () => RegrasDaAgenda.Conferir(new HorarioPedido(Profissional, amanha, new TimeOnly(9, 0), 30, false), null, [], [], null, AgoraNaClinica);
-        semGrade.Should().Throw<RegraVioladaException>().WithMessage("Este profissional ainda não tem grade*");
+        semGrade.Should().Throw<RegraVioladaException>().WithMessage("A clínica ainda não tem horário de funcionamento*");
     }
 
     [Fact]
