@@ -186,3 +186,9 @@ Na v89.1, o robô dos documentos A4 apertou Esc e, logo depois, o "fechar tudo" 
 "element was detached from the DOM" e 5 s de espera. O pop-out já tinha fechado com o Esc.
 - Laço de "fechar tudo" trata o clique que perde o elemento (Timeout/PlaywrightException) como "já fechou" e confere de novo o que está aberto.
 - Não aperte Esc e depois chame o fechar-tudo para a mesma janela: um caminho só.
+
+## 32. Texto escondido para o leitor de tela não é texto sobreposto
+Na v90, o robô das mudanças acusou "texto sobreposto" em Entradas e saídas a 390. O texto era o apoio dos indicadores, escondido
+no celular com `clip-path: inset(50%)` e caixa de 1 px (lido só pelo leitor de tela). Na captura, nada se cruzava.
+- Checagem visual ignora o que a pessoa não vê: `.so-leitor`, `aria-hidden`, e também o recorte de 1 px ou `clip-path` de 50%.
+- Antes de corrigir a tela por um achado do robô, olhe a captura: se ela não mostra o defeito, o robô está errado.

@@ -76,7 +76,11 @@ public static class ChecagensRigidas
                 camadas.set(e, c);
                 return c;
               };
-              const escondido = e => !!e.closest('[aria-hidden=true], .so-leitor, [hidden], svg, [inert], #blazor-error-ui, template, script, style, noscript, [data-mapa-do-menu]');
+              // Escondido para os olhos e lido só pelo leitor de tela, sem a classe .so-leitor (clip-path inset 50%, caixa de 1 px):
+              // a pessoa não vê, então não sobrepõe nada (falso defeito da v90 em Entradas e saídas a 390, lição 32).
+              const recortado = e => { for (let p = e; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); const r = p.getBoundingClientRect();
+                if ((s.clipPath && s.clipPath !== 'none' && s.clipPath.includes('50%')) || (s.position === 'absolute' && (r.width <= 2 || r.height <= 2))) return true; } return false; };
+              const escondido = e => !!e.closest('[aria-hidden=true], .so-leitor, [hidden], svg, [inert], #blazor-error-ui, template, script, style, noscript, [data-mapa-do-menu]') || recortado(e);
               const recorte = (e) => {
                 let r = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
                 for (let p = e; p && p !== document.body; p = p.parentElement) {
