@@ -75,7 +75,10 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
         s.Passo("o primeiro profissional com repasse a fechar");
         await linhas.Filter(new() { HasText = "A fechar" }).First.Locator("[data-profissional]").ClickAsync();
         await s.EsperarAsync();
-        var nome = (await p.Locator("[data-flutuante=repasse-do-profissional] h2").InnerTextAsync()).Trim();
+        // O título do pop-out é "Repasse" até o detalhe chegar (v88, CI lento): espera o ESTADO (a regra do profissional) antes de ler o nome.
+        var detalhe = p.Locator("[data-flutuante=repasse-do-profissional]");
+        await Expect(detalhe.Locator("[data-detalhe] [data-regra]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        var nome = (await detalhe.Locator("h2").First.InnerTextAsync()).Trim();
 
         s.Passo($"{nome}: vencimento {vencimento} e Fechar e gerar conta a pagar");
         await p.Locator("#rp-vencimento").FillAsync(vencimento);

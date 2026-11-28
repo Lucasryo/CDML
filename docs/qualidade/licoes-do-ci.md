@@ -162,3 +162,9 @@ o "último pedido da Helena", que nesse dia era o da semente, não o que ele aca
 - Teste da semente roda nos 7 dias da semana (Theory com cada dia), não só no dia em que o CI rodou.
 - O robô age sobre o registro que ele criou (dia, hora, profissional, nome com sufixo), nunca por posição (`.First`/`.Last`).
 - Depois de uma ação, o robô confere a frase de recusa da tela e falha com ela; não segue em frente como se tivesse gravado.
+
+## 29. Título provisório não é dado: espere o detalhe antes de ler o nome
+Na v88, o robô do repasse lia o `h2` do pop-out logo depois de abrir. No CI lento, o título ainda era o provisório "Repasse"
+(antes do detalhe chegar), e o robô procurou a linha do profissional "Repasse", que não existe.
+- Antes de ler texto de um pop-out que carrega, espere um marcador do dado pronto (aqui `[data-detalhe] [data-regra]`), nunca só o pop-out aberto.
+- Tela nova com título provisório: marque o estado pronto (`data-*`) para o robô ter o que esperar.
