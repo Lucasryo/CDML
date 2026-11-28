@@ -1,0 +1,23 @@
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@* Telas juntadas (dono, 28/11/2026: "Tudo até segunda", menu de ~55 para ~30 itens): várias telas que eram itens separados
+   do menu viram visões de uma porta só, com abas que são endereços (cada tela continua na rota dela, então favorito, aviso e
+   sino seguem funcionando). Só aparece a aba da tela que a pessoa pode abrir (PermissaoDasTelas: a regra da própria tela);
+   com uma aba só, a barra some (nada de aba solitária). *@
+@if (Visiveis.Count > 1)
+{
+    <div class="porta-com-visoes" data-porta="@Grupo.Id">
+        <Abas Itens="Visiveis" Ativa="@Ativa" Rotulo="@Grupo.Nome" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public GrupoDeVisoes Grupo { get; set; } = default!;
+
+    /// <summary>O id da visão desta tela (o mesmo de <see cref="VisaoDaPorta.Id"/>).</summary>
+    [Parameter, EditorRequired] public string Ativa { get; set; } = string.Empty;
+
+    private IReadOnlyList<Aba> Visiveis => Grupo.Visoes
+        .Where(v => PermissaoDasTelas.PodeAbrir(Usuario, v.Endereco))
+        .Select(v => new Aba(v.Id, v.Rotulo, Href: v.Endereco))
+        .ToList();
+}
