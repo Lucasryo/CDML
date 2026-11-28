@@ -23,7 +23,8 @@
 </div>
 <fieldset class="secao-do-form" data-turnos>
     <legend class="so-leitor">Dias de atendimento</legend>
-    <h3>Dias de atendimento</h3>
+    @* QA de design (v88): o total da semana à vista no topo dos dias (muda ao preencher); o detalhe por dia fica embaixo. *@
+    <h3>Dias de atendimento@if (TextoDoTotal is not null) {<span class="suave t-14" data-previa-total> · @TextoDoTotal</span>}</h3>
     @if (Erro("Turnos") is { } erroTurnos) {<Aviso Tipo="erro">@erroTurnos</Aviso>}
     <div class="grade-semanal">
         <div class="grade-semanal__dia grade-semanal__cab" aria-hidden="true"><span>Dia</span><span>Início</span><span>Fim</span><span>Pausa de</span><span>Pausa até</span></div>
@@ -94,6 +95,11 @@
         mudar();
         return OnMudou.InvokeAsync();
     }
+
+    /// <summary>O total da semana para o topo dos dias; nulo sem dia marcado ou com a grade incompleta (o detalhe embaixo diz o quê).</summary>
+    private string? TextoDoTotal => Previa && Grade.AlgumDia && Grade.Previa() is { Erro: null } p
+        ? $"{p.Total} {(p.Total == 1 ? "horário por semana" : "horários por semana")}"
+        : null;
 
     private static string Curto(DayOfWeek d) => TurnoDaAgenda.NomeDoDia(d)[..3];
 }

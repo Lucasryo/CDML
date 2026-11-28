@@ -168,7 +168,8 @@ else
 #pragma warning restore CA1031
         if (ProfissionalId is not { } id)
         {
-            _f = new FormularioDoCadastro { Conselho = "CRM", Uf = UfSugerida, Grade = GradeNoFormulario.De(null) };
+            // QA de design (v88): para o Master, "Criar o acesso agora" já vem escolhido (perfil Consultório marcado); Pular deixa para depois.
+            _f = new FormularioDoCadastro { Conselho = "CRM", Uf = UfSugerida, Grade = GradeNoFormulario.De(null), Como = _opcoesDoAcesso is null ? ComoDarAcesso.Depois : ComoDarAcesso.CriarAgora };
             _f.PerfilId = _opcoesDoAcesso?.Perfis.FirstOrDefault(p => p.Consultorio)?.PerfilId ?? _opcoesDoAcesso?.Perfis.FirstOrDefault()?.PerfilId;
             return;
         }

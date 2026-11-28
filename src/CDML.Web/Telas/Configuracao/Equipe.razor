@@ -72,17 +72,22 @@
                         }
                         else
                         {
-                            <span class="linha linha--quebra g-4">
-                                @foreach (var s in selos)
+                            @* QA de design (v88): o primeiro que falta e "+N"; os outros no título e para o leitor de tela. O clique abre a aba que falta. *@
+                            var primeiro = selos[0];
+                            var resto = selos.Skip(1).Select(x => x.Rotulo).ToList();
+                            <span class="linha linha--quebra g-4" data-selos-faltam="@string.Join("|", selos.Select(x => x.Rotulo))">
+                                @if (PodeConfigurar && p.ProfissionalId is { } id)
                                 {
-                                    @if (PodeConfigurar && p.ProfissionalId is { } id)
+                                    <button type="button" class="selo selo--atencao selo--sem-ponto selo--botao" data-selo-falta="@primeiro.Rotulo" @onclick="() => Editar(id, primeiro.Passo)">@primeiro.Rotulo<span class="so-leitor">: abrir @p.Nome</span></button>
+                                    @if (resto.Count > 0)
                                     {
-                                        <button type="button" class="selo selo--atencao selo--sem-ponto selo--botao" data-selo-falta="@s.Rotulo" @onclick="() => Editar(id, s.Passo)">@s.Rotulo<span class="so-leitor">: abrir @p.Nome</span></button>
+                                        <button type="button" class="selo selo--contorno selo--sem-ponto selo--botao" title="@string.Join(", ", resto)" data-selo-mais @onclick="() => Editar(id, selos[1].Passo)">+@resto.Count<span class="so-leitor"> também falta: @string.Join(", ", resto)</span></button>
                                     }
-                                    else
-                                    {
-                                        <Selo Texto="@s.Rotulo" Tipo="atencao" data-selo-falta="@s.Rotulo" />
-                                    }
+                                }
+                                else
+                                {
+                                    <Selo Texto="@primeiro.Rotulo" Tipo="atencao" data-selo-falta="@primeiro.Rotulo" />
+                                    @if (resto.Count > 0) {<span class="selo selo--contorno selo--sem-ponto" title="@string.Join(", ", resto)" data-selo-mais>+@resto.Count<span class="so-leitor"> também falta: @string.Join(", ", resto)</span></span>}
                                 }
                             </span>
                         }

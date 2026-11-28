@@ -50,7 +50,9 @@ public class EquipeTelaTests : ContextoDasTelas
         t.FindAll("tr").Count(tr => tr.TextContent.Contains("Helena Prado", StringComparison.Ordinal)).Should().Be(1, "o usuário ligado à médica não vira outra linha");
 
         var bruna = t.Find("[data-profissional='000303']").ParentElement!;
-        bruna.QuerySelectorAll("[data-selo-falta]").Select(s => s.GetAttribute("data-selo-falta")).Should().Equal("Sem agenda", "Sem acesso", "Sem preço", "Sem repasse");
+        bruna.QuerySelector("[data-selos-faltam]")!.GetAttribute("data-selos-faltam").Should().Be("Sem agenda|Sem acesso|Sem preço|Sem repasse");
+        bruna.QuerySelector("[data-selo-falta]")!.TextContent.Should().StartWith("Sem agenda", "à vista, o primeiro que falta");
+        bruna.QuerySelector("[data-selo-mais]")!.TextContent.Should().StartWith("+3").And.Contain("Sem acesso, Sem preço, Sem repasse");
         NaLista(t, "tr", tr => tr.TextContent.Contains("Joana Recepção", StringComparison.Ordinal)).TextContent.Should().Contain("Não atende").And.Contain("Recepção");
 
         t.Find("[data-filtro-inativos]").Change(true);
@@ -77,10 +79,11 @@ public class EquipeTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-fluxo-pilulas=pg-atalhos] [data-valor=manha-e-tarde]").Click());
         Esperar(t, () => t.Find("[data-previa-da-semana]").GetAttribute("data-previa-da-semana") == "80");
         t.Find("[data-previa-da-semana]").TextContent.Should().Contain("80 horários por semana").And.Contain("08:00–18:00, pausa 12:00–14:00");
+        t.Find("[data-previa-total]").TextContent.Should().Contain("80 horários por semana", "o total fica à vista no topo dos dias, sem rolar");
         Proximo(t);
 
         EsperarPasso(t, 3);
-        NaFila(t, () => t.Find("#pr-acesso-CriarAgora").Click());
+        t.Find("#pr-acesso-CriarAgora").GetAttribute("aria-checked").Should().Be("true", "para o Master, criar o acesso agora já vem escolhido");
         Esperar(t, () => t.FindAll("#pr-email").Count == 1);
         t.Find("#pr-perfil").TextContent.Should().Contain("Consultório", "o perfil Consultório já vem marcado");
         t.Find("#pr-email").Input("livia.campos@exemplo.com.br");
@@ -103,8 +106,7 @@ public class EquipeTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-acao=fluxo-fechar]").Click());
         Esperar(t, () => t.FindAll("[data-profissional='000505']").Count == 1);
-        t.Find("[data-profissional='000505']").ParentElement!.QuerySelectorAll("[data-selo-falta]").Select(s => s.GetAttribute("data-selo-falta"))
-            .Should().Equal("Sem preço", "Sem repasse");
+        t.Find("[data-profissional='000505']").ParentElement!.QuerySelector("[data-selos-faltam]")!.GetAttribute("data-selos-faltam").Should().Be("Sem preço|Sem repasse");
     }
 
     [Fact]
@@ -170,7 +172,7 @@ public class EquipeTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-fluxo-pilulas=pg-atalhos] [data-valor=manha-e-tarde]").Click());
         NaFila(t, () => t.Find("[data-acao=salvar-profissional]").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=profissional]").Count == 0);
-        Esperar(t, () => t.Find("[data-profissional='000303']").ParentElement!.QuerySelectorAll("[data-selo-falta='Sem agenda']").Length == 0);
+        Esperar(t, () => t.Find("[data-profissional='000303']").ParentElement!.QuerySelector("[data-selos-faltam]")?.GetAttribute("data-selos-faltam")?.Contains("Sem agenda", StringComparison.Ordinal) == false);
     }
 
     [Fact]
