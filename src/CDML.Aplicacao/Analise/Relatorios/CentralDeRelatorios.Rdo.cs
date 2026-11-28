@@ -116,7 +116,7 @@ public sealed partial class CentralDeRelatorios
         {
             var prev = previsoes.GetValueOrDefault(a.Id);
             var pacote = prev?.Modalidade == ModalidadePacote;
-            var modalidade = pacote ? ModalidadeSessaoDePacote : a.Tipo switch { TipoDeAgendamento.Retorno => "Retorno", TipoDeAgendamento.Exame => "Exame", _ => "Consulta" };
+            var modalidade = pacote ? ModalidadeSessaoDePacote : a.Tipo switch { TipoDeAgendamento.Retorno => "Retorno", TipoDeAgendamento.Exame => "Exame", TipoDeAgendamento.Sessao => "Sessão", _ => "Consulta" };
             var segmento = a.ConvenioId is not null ? prev?.Modalidade ?? "Convênio" : pacote ? "Pacote" : "Particular";
             var origem = doPortal.Contains(a.Id) ? "Portal do paciente" : a.Encaixe ? "Encaixe" : a.Tipo == TipoDeAgendamento.Retorno ? "Retorno marcado" : "Recepção";
             return new HorarioDoRdo(a, prev, modalidade, segmento, RegraDosAtendimentos.Atendido(a.Situacao) && primeiroAtendimento.TryGetValue(a.PacienteId, out var pr) && pr == a.Id, origem);

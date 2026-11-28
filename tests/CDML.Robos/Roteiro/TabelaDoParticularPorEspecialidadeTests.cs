@@ -103,6 +103,43 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
         await Expect(linha.Locator("[data-exame]")).ToHaveTextAsync(exame);
     });
 
+    [FatoDoRoteiro]
+    public Task Preco_de_sessao_escolhe_o_procedimento_do_cadastro() => RodarAsync("Roteiro · preço de sessão", async s =>
+    {
+        // v91 (dono): o tipo Sessão; o 2º campo vira "Procedimento ou sessão" e lista o cadastro "Procedimentos e sessões".
+        var p = s.Pagina;
+        var descricao = $"Sessão fictícia {Ajuda.Sufixo()}";
+        s.Passo("prévia: ver como Master");
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
+        await Menu.IrAsync(s, "Configuração", "Tabela do particular");
+        await Expect(p).ToHaveURLAsync(new Regex("/configuracao/particular"), new() { Timeout = 15_000 });
+
+        var vigentes = await Ajuda.ContagemDaAbaAsync(p, "aba-vigentes");
+        await p.Locator("[data-acao=novo-preco]").First.ClickAsync();
+        var janela = Ajuda.Janela(p, "Novo preço do particular");
+        await Expect(janela.Locator("#np-especialidade")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+
+        s.Passo("tipo Sessão: o campo vira Procedimento ou sessão");
+        await janela.Locator("#np-tipo-Sessao").ClickAsync();
+        await Expect(janela.Locator("#np-sessao")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Expect(janela.Locator("#np-especialidade")).ToHaveCountAsync(0);
+        await Expect(janela.Locator("#np-sessao-rotulo")).ToContainTextAsync("Procedimento ou sessão");
+        var procedimento = await Ajuda.EscolherAsync(janela, "np-sessao");
+        s.Passo($"procedimento escolhido: {procedimento}");
+
+        await janela.Locator("#np-descricao").FillAsync(descricao);
+        await janela.Locator("#np-valor").FillAsync("245,00");
+        await janela.Locator("#np-valor").PressAsync("Tab");
+        await janela.Locator("[data-acao=confirmar-preco]").ClickAsync();
+        await Expect(janela).ToBeHiddenAsync(new() { Timeout = 15_000 });
+        await s.EsperarAsync();
+        await s.ConferirAsync("depois de incluir o preço de sessão");
+
+        s.Passo("a linha traz o nome do procedimento");
+        var linha = await LinhaNaListaAsync(p, descricao, vigentes);
+        await Expect(linha.Locator("[data-sessao]")).ToHaveTextAsync(procedimento);
+    });
+
     /// <summary>
     /// A linha do preço que o robô criou, pelo nome (nunca pela posição). A lista tem 10 por página e o preço de exame fica no fim da
     /// ordem (tipo Exame): no CI, com os preços dos outros robôs, ele cai na página 2 (v90). Primeiro espera a aba "Valem hoje" contar

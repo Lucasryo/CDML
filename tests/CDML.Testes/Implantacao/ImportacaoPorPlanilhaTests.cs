@@ -131,7 +131,7 @@ public class ImportacaoPorPlanilhaTests
         var previa = await servico.PreverPrecosAsync(planilha);
         previa.Linhas.Select(l => l.Situacao).Should().Equal(SituacaoDaLinha.Pronta, SituacaoDaLinha.Erro, SituacaoDaLinha.Pronta, SituacaoDaLinha.Erro, SituacaoDaLinha.JaExiste);
         previa.Linhas[1].Motivo.Should().Contain("150,00");
-        previa.Linhas[3].Motivo.Should().Contain("consulta, retorno ou exame");
+        previa.Linhas[3].Motivo.Should().Contain("consulta, retorno, exame, sessão ou pacote");
 
         var feita = await servico.ImportarPrecosAsync(planilha);
         feita.Gravadas.Should().Be(2);
@@ -140,15 +140,95 @@ public class ImportacaoPorPlanilhaTests
         precos[0].VigenteDe.Should().Be(new DateOnly(2027, 1, 1));
         precos[1].VigenteDe.Should().Be(Hoje, "sem a coluna \"desde\", vale a partir de hoje");
 
-        // A mesma planilha de novo: a prévia já diz que o preço em vigor começa no mesmo dia (não "Entra" para depois recusar).
+        // A mesma planilha de novo: o mesmo preço fica igual (v91), com a data de quando vale (não "Entra" para depois recusar).
         var deNovo = await servico.PreverPrecosAsync(planilha);
         deNovo.Prontas.Should().Be(0);
-        deNovo.Linhas[0].Motivo.Should().Contain("01/01/2027").And.Contain("desde");
+        deNovo.Linhas[0].Situacao.Should().Be(SituacaoDaLinha.JaExiste);
+        deNovo.Linhas[0].Motivo.Should().Contain("01/01/2027").And.Contain("desde").And.Contain("fica igual");
 
         // Com data depois: substitui, e a prévia diz qual preço fecha.
         var reajuste = await servico.PreverPrecosAsync("tipo;descricao;valor;codigo;desde\r\nexame;Eletrocardiograma;1.200,00;40101010;01/12/2026\r\nexame;Curto;10,00;123;\r\n");
         reajuste.Linhas[0].Situacao.Should().Be(SituacaoDaLinha.Pronta);
         reajuste.Linhas[0].Motivo.Should().Contain("Substitui").And.Contain("30/11/2026");
+        reajuste.Linhas[0].Substitui.Should().BeTrue();
         reajuste.Linhas[1].Motivo.Should().Contain("6 a 10 números");
+    }
+
+    [FatoComBanco]
+    public async Task Carga_das_tabelas_cria_o_que_falta_reaproveita_nomes_equivalentes_e_de_novo_fica_tudo_igual()
+    {
+        // v91 (dono): a planilha da clínica com particular, convênio, especialidade, exame, procedimento e pacote. Dados fictícios.
+        await using var a = await AmbienteAsync();
+        await a.EspecialidadesDoCatalogoAsync();
+        a.Usuario.Entrar("Renata Implantação", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.Ver, PermissoesDoParticular.ConfigurarTabelaDoParticular,
+            CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar, CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Configurar]);
+        var banco = await a.ContaAsync("Banco fictício");
+        (await a.Servico<IServicoDaTabelaDoParticular>().DefinirContasAsync(banco, banco, await a.CategoriaAsync("1.01"))).Sucesso.Should().BeTrue();
+        var dados = a.Servico<IDadosDoFinanceiro>();
+        var especialidadesAntes = await dados.ListarAsync(dados.Ler<EspecialidadeDaClinica>().Select(e => e.Nome));
+        especialidadesAntes.Should().Contain(["Dermatologia", "Clínica geral"]).And.NotContain("Cardiologia");
+        var planilha = string.Join("\r\n",
+            "tabela;tipo;especialidade;atendimento;descrição;valor;código;desde;duração;sessões;validade;ans",
+            "Particular;consulta;Dermatologista;;Consulta de dermatologia;263,00;;;;;;",
+            "Convênio Fictício Sul;consulta;Dermatologista;;Consulta de dermatologia;213,00;;;;;;654321",
+            "Particular;consulta;Clínico geral;;Consulta de clínica geral;187,00;;;;;;",
+            "Particular;consulta;Cardiologia;;Consulta de cardiologia;341,00;;;;;;",
+            "Particular;exame;;USG fictício;USG fictício;117,00;;;20;;;",
+            "convenio ficticio sul;exame;;usg ficticio;USG fictício;97,00;;;;;;",
+            "Particular;sessão;Dermatologia;Infiltração fictícia;Infiltração fictícia;263,00;;;;;;",
+            "Particular;pacote;;Infiltração fictícia;Infiltração fictícia · 3 sessões;627,00;;;;3;180;",
+            "Outro Convênio Fictício;consulta;Dermatologia;;Consulta;10,00;;;;;;",
+            "Particular;exame;;Infiltração fictícia;Infiltração como exame;10,00;;;;;;",
+            "Particular;pacote;;Infiltração fictícia;Pacote sem validade;313,00;;;;2;;");
+        var servico = a.Servico<IImportacaoPorPlanilha>();
+
+        var previa = await servico.PreverPrecosAsync(planilha);
+        previa.Linhas.Select(l => l.Situacao).Should().Equal([.. Enumerable.Repeat(SituacaoDaLinha.Pronta, 8), SituacaoDaLinha.Erro, SituacaoDaLinha.Erro, SituacaoDaLinha.Erro]);
+        previa.Linhas[8].Motivo.Should().Contain("registro ANS");
+        previa.Linhas[9].Motivo.Should().Contain("como sessão");
+        previa.Linhas[10].Motivo.Should().Contain("validade");
+        previa.Cadastros.Should().BeEquivalentTo(["Especialidades: Cardiologia.", "Exames: USG fictício.", "Procedimentos e sessões: Infiltração fictícia.", "Convênios: Convênio Fictício Sul."],
+            "Dermatologista e Clínico geral são as do cadastro (equivalentes); o resto a carga cria");
+        previa.Linhas[7].Motivo.Should().Contain("209,00").And.Contain("por sessão");
+
+        var feita = await servico.ImportarPrecosAsync(planilha);
+        feita.Gravadas.Should().Be(8, string.Join(" | ", feita.Recusadas.Select(r => $"{r.Numero}: {r.Motivo}")));
+        var especialidades = await dados.ListarAsync(dados.Ler<EspecialidadeDaClinica>().Select(e => e.Nome));
+        especialidades.Should().HaveCount(especialidadesAntes.Count + 1).And.Contain("Cardiologia").And.NotContain(["Dermatologista", "Clínico geral"]);
+        var tipos = await dados.ListarAsync(dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Nome == "USG fictício" || t.Nome == "Infiltração fictícia"));
+        tipos.Select(t => (t.Nome, t.Natureza, t.DuracaoEmMinutos, t.Especialidade)).Should().BeEquivalentTo(new[]
+        {
+            ("USG fictício", TipoDeAgendamento.Exame, 20, (string?)null),
+            ("Infiltração fictícia", TipoDeAgendamento.Sessao, ImportacaoPorPlanilha.DuracaoPadrao, (string?)"Dermatologia"),
+        });
+        var convenio = await dados.PrimeiroAsync(dados.Ler<CDML.Dominio.Faturamento.ConvenioDeFaturamento>().Where(c => c.RegistroAns == "654321"));
+        convenio.Should().NotBeNull("o convênio da planilha foi criado com o registro ANS");
+        var precos = await dados.ListarAsync(dados.Ler<PrecoDoParticular>());
+        precos.Where(p => p.ConvenioId == convenio!.Id).Select(p => (p.Tipo, p.Especialidade, p.Valor)).Should().BeEquivalentTo(new[]
+        {
+            (TipoDeAgendamento.Consulta, (string?)"Dermatologia", 213m), (TipoDeAgendamento.Exame, (string?)null, 97m),
+        });
+        precos.Where(p => p.ConvenioId == null).Select(p => (p.Tipo, p.Especialidade, p.Valor)).Should().BeEquivalentTo(new[]
+        {
+            (TipoDeAgendamento.Consulta, (string?)"Dermatologia", 263m), (TipoDeAgendamento.Consulta, (string?)"Clínica geral", 187m),
+            (TipoDeAgendamento.Consulta, (string?)"Cardiologia", 341m), (TipoDeAgendamento.Exame, (string?)null, 117m), (TipoDeAgendamento.Sessao, (string?)null, 263m),
+        });
+        var infiltracao = tipos.Single(t => t.Natureza == TipoDeAgendamento.Sessao).Id;
+        precos.Single(p => p.Tipo == TipoDeAgendamento.Sessao).TipoDeAtendimentoId.Should().Be(infiltracao);
+        var pacote = await dados.PrimeiroAsync(dados.Ler<CDML.Dominio.Financeiro.PacoteDoCatalogo>());
+        (pacote!.Tipo, pacote.Sessoes, pacote.Preco, pacote.ValidadeEmDias, pacote.TipoDeAtendimentoId).Should().Be((TipoDeAgendamento.Sessao, 3, 627m, 180, (Guid?)infiltracao));
+
+        // A mesma planilha de novo: tudo fica igual, nada a criar.
+        var deNovo = await servico.PreverPrecosAsync(planilha);
+        deNovo.Prontas.Should().Be(0);
+        deNovo.JaExistem.Should().Be(8);
+        deNovo.Linhas.Take(8).Should().OnlyContain(l => l.Motivo != null && l.Motivo.Contains("fica igual"));
+        deNovo.Cadastros.Should().BeEmpty();
+
+        // Reajuste com data depois: atualiza (substitui) o preço do convênio.
+        var reajuste = await servico.PreverPrecosAsync(string.Join("\r\n", "tabela;tipo;especialidade;descrição;valor;desde",
+            $"Convênio Fictício Sul;consulta;Dermatologia;Consulta de dermatologia;223,00;{Hoje.AddDays(10):dd/MM/yyyy}"));
+        reajuste.Linhas.Single().Should().Match<LinhaLida>(l => l.Situacao == SituacaoDaLinha.Pronta && l.Substitui && l.Motivo!.Contains("213,00"));
+        reajuste.Substituem.Should().Be(1);
     }
 }

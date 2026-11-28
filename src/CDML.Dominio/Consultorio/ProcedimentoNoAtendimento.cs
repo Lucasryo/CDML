@@ -134,7 +134,7 @@ public static class RegrasDosProcedimentos
     public static IReadOnlyList<PrecoDoParticular> Opcoes(IEnumerable<PrecoDoParticular> precos, Guid profissionalId, DateOnly hoje)
     {
         ArgumentNullException.ThrowIfNull(precos);
-        return precos.Where(p => p.CodigoDoProcedimento is not null && p.VigenteEm(hoje) && (p.ProfissionalId is null || p.ProfissionalId == profissionalId))
+        return precos.Where(p => p.CodigoDoProcedimento is not null && p.ConvenioId is null && p.VigenteEm(hoje) && (p.ProfissionalId is null || p.ProfissionalId == profissionalId))
             .GroupBy(p => (p.Tipo, p.CodigoDoProcedimento))
             .Select(g => g.OrderByDescending(p => p.Especificidade).ThenByDescending(p => p.VigenteDe).First())
             .OrderBy(p => p.Descricao, StringComparer.CurrentCulture)

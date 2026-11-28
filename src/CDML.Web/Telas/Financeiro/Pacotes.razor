@@ -13,6 +13,7 @@
 @inject Dialogos Dialogos
 @inject IPacotesNaTela Servico
 @inject IPacientesNaTela Pacientes
+@inject ITabelaDoParticularNaTela Tabela
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -121,10 +122,10 @@
                         @foreach (var c in cat)
                         {
                             <tr data-no-catalogo="@c.Id">
-                                <td><Celula Sub="@Agendamento.Rotulo(c.Tipo)">@c.Nome</Celula></td>
+                                <td><Celula Sub="@(c.Procedimento is { } proc ? $"{Agendamento.Rotulo(c.Tipo)} · {proc}" : Agendamento.Rotulo(c.Tipo))">@c.Nome</Celula></td>
                                 <td class="num">@c.Sessoes</td>
                                 <td class="num forte"><Valor Quantia="c.Preco" /></td>
-                                <td class="num"><Valor Quantia="c.PorSessao" /></td>
+                                <td class="num" data-por-sessao><Valor Quantia="c.PorSessao" /></td>
                                 <td class="num">@Formato.Quantos(c.ValidadeEmDias, "dia", "dias")</td>
                                 <td class="col-acao">@if (PodeCatalogo) {<Botao Tipo="texto" Compacto="true" OnClick="() => EncerrarAsync(c)" data-acao="tirar-do-catalogo">Tirar do catálogo</Botao>}</td>
                             </tr>
@@ -156,10 +157,18 @@
 <Flutuante Aberto="_novoNoCatalogo" OnFechar="() => _novoNoCatalogo = false" Id="catalogo" Tipo="modal modal--dialogo" Titulo="Incluir no catálogo">
     <ChildContent>
         <CampoTexto Rotulo="Nome" Id="c-nome" @bind-Valor="_cNome" Erro="@_rCatalogo?.Erro("nome")" Exemplo="Fisioterapia · 10 sessões" Maximo="120" data-foco />
-        <CampoSegmentado Rotulo="Atendimento" Id="c-tipo" Opcoes="TiposDeAtendimento" @bind-Valor="_cTipo" />
+        <CampoSegmentado Rotulo="Atendimento" Id="c-tipo" Opcoes="TiposDeAtendimento" Valor="@_cTipo" ValorChanged="TrocarTipoDoPacote" Erro="@_rCatalogo?.Erro("tipo")" />
+        @* v91 (dono): o pacote de sessão aponta para o procedimento ou sessão do cadastro, para mostrar o nome e o valor por sessão. *@
+        @if (_cTipo == nameof(TipoDeAgendamento.Sessao))
+        {
+            <CampoEscolha Rotulo="Procedimento ou sessão" Id="c-procedimento" Opcoes="_sessoes" Valor="@_cProcedimento" ValorChanged="v => _cProcedimento = v"
+                          Escolha="Nenhum" Procurar="Nome do procedimento" Vazio="Nenhum procedimento ou sessão cadastrado" Opcional="true" Erro="@_rCatalogo?.Erro("procedimento")"
+                          Dica="Só para mostrar o nome e o valor por sessão." />
+        }
         <CampoTexto Rotulo="Código do procedimento" Id="c-codigo" @bind-Valor="_cCodigo" Opcional="true" Dica="Em branco, o pacote vale para todo atendimento deste tipo." Maximo="10" />
         <CampoTexto Rotulo="Sessões" Id="c-sessoes" @bind-Valor="_cSessoes" Numerico="true" Erro="@_rCatalogo?.Erro("sessoes")" />
         <CampoDinheiro Rotulo="Preço do pacote" Id="c-preco" @bind-Valor="_cPreco" Erro="@_rCatalogo?.Erro("preco")" />
+        @if (PorSessaoNoFormulario() is { } ps) {<p class="t-12 suave" data-por-sessao-previsto>@Formato.Dinheiro(ps) por sessão (só para mostrar; cobra-se o total).</p>}
         <CampoTexto Rotulo="Validade em dias" Id="c-validade" @bind-Valor="_cValidade" Numerico="true" Erro="@_rCatalogo?.Erro("validade")" />
     </ChildContent>
     <Rodape><Botao OnClick="() => _novoNoCatalogo = false">Cancelar</Botao><Botao Tipo="principal" OnClick="IncluirAsync" RotuloAoGravar="Salvando…" data-acao="salvar-no-catalogo">Incluir</Botao></Rodape>
@@ -179,7 +188,8 @@
     private ResultadoDaAcao? _rDevolver;
 
     private bool _novoNoCatalogo;
-    private string? _cNome, _cTipo, _cCodigo, _cSessoes = "10", _cValidade = "180";
+    private string? _cNome, _cTipo, _cCodigo, _cProcedimento, _cSessoes = "10", _cValidade = "180";
+    private IReadOnlyList<OpcaoDeEscolha> _sessoes = [];
     private decimal? _cPreco;
     private ResultadoDaAcao? _rCatalogo;
 
@@ -286,12 +296,28 @@
         await CarregarDoPacienteAsync();
     }
 
-    private void AbrirCatalogo() { _novoNoCatalogo = true; _cNome = null; _cTipo = nameof(TipoDeAgendamento.Consulta); _cCodigo = null; _cSessoes = "10"; _cPreco = null; _cValidade = "180"; _rCatalogo = null; }
+    private async Task AbrirCatalogo()
+    {
+        _novoNoCatalogo = true; _cNome = null; _cTipo = nameof(TipoDeAgendamento.Consulta); _cCodigo = null; _cProcedimento = null; _cSessoes = "10"; _cPreco = null; _cValidade = "180"; _rCatalogo = null;
+        try { _sessoes = (await Tabela.LerAsync()).Sessoes.Select(s => new OpcaoDeEscolha(s.Id.ToString(), s.Rotulo)).ToList(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Pacotes: procedimentos e sessões não lidos"); _sessoes = []; }
+    }
+
+    private void TrocarTipoDoPacote(string? tipo)
+    {
+        _cTipo = tipo;
+        if (tipo != nameof(TipoDeAgendamento.Sessao)) _cProcedimento = null;
+    }
+
+    /// <summary>O valor por sessão do que está sendo digitado (a mesma regra do catálogo, PacoteDoCatalogo.ValorPorSessao).</summary>
+    private decimal? PorSessaoNoFormulario() =>
+        _cPreco is > 0 && int.TryParse(_cSessoes, out var n) && n > 0 ? PacoteDoCatalogo.ValorPorSessao(_cPreco.Value, n) : null;
 
     private async Task IncluirAsync()
     {
         _rCatalogo = await Servico.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo(_cNome ?? string.Empty, Enum.TryParse<TipoDeAgendamento>(_cTipo, out var t) ? t : TipoDeAgendamento.Consulta,
-            _cCodigo, int.TryParse(_cSessoes, out var s) ? s : 0, _cPreco ?? 0, int.TryParse(_cValidade, out var v) ? v : 0));
+            _cCodigo, int.TryParse(_cSessoes, out var s) ? s : 0, _cPreco ?? 0, int.TryParse(_cValidade, out var v) ? v : 0,
+            Guid.TryParse(_cProcedimento, out var proc) ? proc : null));
         if (!_rCatalogo.Ok) return;
         Notificacoes.Sucesso(_rCatalogo.Mensagem);
         _novoNoCatalogo = false;

@@ -8,12 +8,19 @@ using CDML.Dominio.Recepcao;
 
 namespace CDML.Aplicacao.Financeiro.Particular;
 
-public sealed record NovoPacoteDoCatalogo(string Nome, TipoDeAgendamento Tipo, string? CodigoDoProcedimento, int Sessoes, decimal Preco, int ValidadeEmDias);
+/// <param name="TipoDeAtendimentoId">v91: o procedimento ou sessão do cadastro (só com o tipo Sessão); nulo: nenhum.</param>
+public sealed record NovoPacoteDoCatalogo(string Nome, TipoDeAgendamento Tipo, string? CodigoDoProcedimento, int Sessoes, decimal Preco, int ValidadeEmDias,
+    Guid? TipoDeAtendimentoId = null);
 
 public sealed record PacoteNoCatalogo(Guid Id, string Nome, TipoDeAgendamento Tipo, string? CodigoDoProcedimento, int Sessoes, decimal Preco, int ValidadeEmDias, bool Ativo)
 {
     /// <summary>Quanto sai cada sessão (só para mostrar; o que vale é o preço do pacote).</summary>
-    public decimal PorSessao => Math.Round(Preco / Sessoes, 2, MidpointRounding.AwayFromZero);
+    public decimal PorSessao => PacoteDoCatalogo.ValorPorSessao(Preco, Sessoes);
+
+    /// <summary>v91: o procedimento ou sessão do cadastro a que o pacote se refere (nome para mostrar); nulo: nenhum.</summary>
+    public Guid? TipoDeAtendimentoId { get; init; }
+
+    public string? Procedimento { get; init; }
 
     /// <summary>O preço avulso da tabela do particular para o mesmo atendimento (o geral, sem profissional); nulo sem preço.</summary>
     public decimal? PrecoAvulso { get; init; }
@@ -159,9 +166,16 @@ public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioA
         // O avulso para a economia do resumo (fluxo do pacote, 26/11/2026): a regra única do preço, sem profissional.
         var tipos = lista.Select(p => p.Tipo).Distinct().ToList();
         var precos = tipos.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => tipos.Contains(p.Tipo)), ct).ConfigureAwait(false);
+        var ligados = lista.Where(p => p.TipoDeAtendimentoId is not null).Select(p => p.TipoDeAtendimentoId!.Value).Distinct().ToList();
+        var nomes = ligados.Count == 0 ? new Dictionary<Guid, string>()
+            : (await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => ligados.Contains(t.Id)).Select(t => new { t.Id, t.Nome }), ct).ConfigureAwait(false))
+                .ToDictionary(t => t.Id, t => t.Nome);
         return lista.Select(p => new PacoteNoCatalogo(p.Id, p.Nome, p.Tipo, p.CodigoDoProcedimento, p.Sessoes, p.Preco, p.ValidadeEmDias, p.Ativo)
         {
-            PrecoAvulso = TabelaDoParticular.PrecoPara(precos, p.Tipo, p.CodigoDoProcedimento, Guid.Empty, Hoje)?.Valor,
+            // Com o procedimento ligado, o avulso é o preço dele (v91: Infiltração avulsa × 3 contra o pacote de 3).
+            PrecoAvulso = TabelaDoParticular.PrecoPara(precos, p.Tipo, p.CodigoDoProcedimento, Guid.Empty, Hoje, null, p.TipoDeAtendimentoId)?.Valor,
+            TipoDeAtendimentoId = p.TipoDeAtendimentoId,
+            Procedimento = p.TipoDeAtendimentoId is { } id ? nomes.GetValueOrDefault(id) : null,
         }).ToList();
     }
 
@@ -169,7 +183,22 @@ public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioA
         ExecutarAsync(PermissoesDoParticular.ConfigurarTabelaDoParticular, async () =>
         {
             ArgumentNullException.ThrowIfNull(pacote);
-            var p = PacoteDoCatalogo.Criar(pacote.Nome, pacote.Tipo, pacote.CodigoDoProcedimento, pacote.Sessoes, pacote.Preco, pacote.ValidadeEmDias, Autor, Agora);
+            if (pacote.TipoDeAtendimentoId is { } ligado && ligado != Guid.Empty)
+            {
+                var natureza = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == ligado).Select(t => t.Natureza), ct).ConfigureAwait(false);
+                if (natureza.Count == 0 || natureza[0] != TipoDeAgendamento.Sessao)
+                {
+                    throw new RegraVioladaException("Escolha um procedimento ou sessão do cadastro.", "procedimento");
+                }
+
+                if (pacote.Tipo != TipoDeAgendamento.Sessao)
+                {
+                    throw new RegraVioladaException("Pacote de procedimento ou sessão vai no tipo Sessão.", "tipo");
+                }
+            }
+
+            var p = PacoteDoCatalogo.Criar(pacote.Nome, pacote.Tipo, pacote.CodigoDoProcedimento, pacote.Sessoes, pacote.Preco, pacote.ValidadeEmDias, Autor, Agora,
+                pacote.TipoDeAtendimentoId);
             Dados.Adicionar(p);
             Auditar("pacote.catalogo.incluido", nameof(PacoteDoCatalogo), p.Id, $"Pacote no catálogo: {p.Nome}, {p.Sessoes} sessões por {Moeda(p.Preco)}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);

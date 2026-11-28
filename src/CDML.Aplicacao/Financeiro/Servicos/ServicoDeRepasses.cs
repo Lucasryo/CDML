@@ -89,7 +89,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
         }
 
         // 2. A tabela do particular (vigente): o item com código é um procedimento; sem código, é o tipo (já listado acima).
-        var particular = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.CodigoDoProcedimento != null && (p.VigenteAte == null || p.VigenteAte >= hoje))
+        var particular = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.CodigoDoProcedimento != null && p.ConvenioId == null && (p.VigenteAte == null || p.VigenteAte >= hoje))
             .Select(p => new { Codigo = p.CodigoDoProcedimento!, p.Descricao, p.VigenteDe }), ct).ConfigureAwait(false);
         var codigosDoParticular = new HashSet<string>(StringComparer.Ordinal);
         foreach (var g in particular.GroupBy(p => p.Codigo))

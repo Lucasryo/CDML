@@ -296,7 +296,7 @@ public sealed partial class ServicoDoWhatsAppDoCrm
             atendidos.Count, resolver, proximos);
     }
 
-    private static string TipoDe(TipoDeAgendamento t) => t switch { TipoDeAgendamento.Retorno => "Retorno", TipoDeAgendamento.Exame => "Exame", _ => "Consulta" };
+    private static string TipoDe(TipoDeAgendamento t) => t switch { TipoDeAgendamento.Retorno => "Retorno", TipoDeAgendamento.Exame => "Exame", TipoDeAgendamento.Sessao => "Sessão", _ => "Consulta" };
 
     private static string? Final(string? numero)
     {

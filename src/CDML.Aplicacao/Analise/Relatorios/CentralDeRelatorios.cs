@@ -647,6 +647,7 @@ public sealed partial class CentralDeRelatorios(
     {
         TipoDeAgendamento.Retorno => "Retorno",
         TipoDeAgendamento.Exame => "Exame",
+        TipoDeAgendamento.Sessao => "Sessão",
         _ => "Consulta",
     };
 

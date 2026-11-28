@@ -59,6 +59,19 @@ internal static class BalcaoDaPrevia
         var antigo = d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Retorno, null, null, "Retorno em até 30 dias", 120m, hoje.AddDays(-400), autor, inicio));
         antigo.EncerrarAntesDe(hoje.AddDays(-30), autor, inicio);
 
+        // v91 (dono): procedimentos e sessões (tipo de atendimento de natureza Sessão) com preço por sessão, e um convênio com preço por
+        // especialidade e por exame (como o BRASEG). Nomes e valores fictícios.
+        var infiltracao = d.Por(TipoDeAtendimentoDaAgenda.Criar("Infiltração (fictícia)", TipoDeAgendamento.Sessao, 30, "Dermatologia", null, null, autor, inicio));
+        d.Por(TipoDeAtendimentoDaAgenda.Criar("Peeling químico (fictício)", TipoDeAgendamento.Sessao, 40, "Dermatologia", null, null, autor, inicio));
+        d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Sessao, null, null, "Infiltração (fictícia)", 240m, hoje.AddDays(-30), autor, inicio, null, infiltracao.Id));
+        if (d.Ler<ConvenioDeFaturamento>().OrderBy(c => c.RegistroAns).FirstOrDefault() is { } convenio)
+        {
+            d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, null, null, "Consulta (convênio)", 190m, hoje.AddDays(-30), autor, inicio, null, null, convenio.Id));
+            d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, null, null, "Consulta de clínica geral (convênio)", 158m, hoje.AddDays(-30), autor, inicio,
+                livia.Especialidade, null, convenio.Id));
+            d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Sessao, null, null, "Infiltração (convênio)", 206m, hoje.AddDays(-30), autor, inicio, null, infiltracao.Id, convenio.Id));
+        }
+
         // Ontem: a Joana (outra recepcionista) recebeu e pediu um estorno. Caixa simples (dono, 26/11/2026): ninguém abre nem fecha
         // caixa; o dinheiro entra na sessão interna do dia, e o dia de ontem fecha sozinho no primeiro recebimento de hoje.
         var joana = new SemeadorDaPrevia(Guid.NewGuid(), "Joana Matos");

@@ -62,6 +62,7 @@ public static class PortasDoFinanceiro
     public static readonly GrupoDeVisoes ServicosEPrecos = new("servicos-e-precos", "Serviços e preços",
     [
         new("especialidades", "Especialidades e exames", "configuracao/servicos-e-precos"),
+        new("procedimentos", "Procedimentos e sessões", "configuracao/procedimentos"),
         new("particular", "Tabela do particular", "configuracao/particular"),
         new("convenios", "Convênios e preços", "configuracao/convenios"),
     ]);

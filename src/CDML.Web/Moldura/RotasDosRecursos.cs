@@ -60,6 +60,7 @@ public static class RotasDosRecursos
         ("configuracao/profissionais", CatalogoDeRecursos.ProfissionaisDaClinica),
         ("configuracao/especialidades", CatalogoDeRecursos.EspecialidadesEExames),
         ("configuracao/servicos-e-precos", CatalogoDeRecursos.EspecialidadesEExames),   // v88: Serviços e preços abre nas Especialidades
+        ("configuracao/procedimentos", CatalogoDeRecursos.EspecialidadesEExames),   // v91: Procedimentos e sessões (o mesmo cadastro de tipos)
         ("configuracao/cadastros", CatalogoDeRecursos.Cadastros),
         ("configuracao/integracoes", CatalogoDeRecursos.Integracoes),
         ("configuracao/importar", CatalogoDeRecursos.ImportarPlanilhas),

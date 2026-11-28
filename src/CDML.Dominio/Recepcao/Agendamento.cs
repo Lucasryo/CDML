@@ -6,7 +6,13 @@ public enum TipoDeAgendamento
 {
     Consulta = 1,
     Retorno = 2,
-    Exame = 3
+    Exame = 3,
+
+    /// <summary>
+    /// v91 (dono): procedimento ou sessão (infiltração, peeling, DIU, sessão de psicologia). O preço vai pelo cadastro
+    /// "Procedimentos e sessões" (tipo de atendimento de natureza Sessão); na guia, vai como SP/SADT, igual ao exame.
+    /// </summary>
+    Sessao = 4
 }
 
 /// <summary>
@@ -169,7 +175,7 @@ public sealed class Agendamento
 
         if (!Enum.IsDefined(tipo))
         {
-            throw new RegraVioladaException("Escolha o tipo: consulta, retorno ou exame.", "tipo");
+            throw new RegraVioladaException("Escolha o tipo: consulta, retorno, exame ou sessão.", "tipo");
         }
 
         var a = new Agendamento
@@ -569,8 +575,12 @@ public sealed class Agendamento
     {
         TipoDeAgendamento.Consulta => "Consulta",
         TipoDeAgendamento.Retorno => "Retorno",
+        TipoDeAgendamento.Sessao => "Sessão",
         _ => "Exame",
     };
+
+    /// <summary>Consulta ou retorno (vai na guia de consulta e usa o código da consulta da agenda); exame e sessão, não.</summary>
+    public static bool EhConsulta(TipoDeAgendamento t) => t is TipoDeAgendamento.Consulta or TipoDeAgendamento.Retorno;
 
     /// <summary>Passos da barra na fila do dia (de 4: agendado, chegou, em atendimento, atendido).</summary>
     public static int Passos(SituacaoDoAgendamento s) => s switch

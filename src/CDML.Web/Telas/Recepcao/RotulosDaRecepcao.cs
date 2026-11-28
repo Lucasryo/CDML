@@ -124,6 +124,7 @@ public static class RotulosDaRecepcao
         new(nameof(TipoDeAgendamento.Consulta), "Consulta"),
         new(nameof(TipoDeAgendamento.Retorno), "Retorno"),
         new(nameof(TipoDeAgendamento.Exame), "Exame"),
+        new(nameof(TipoDeAgendamento.Sessao), "Sessão"),
     ];
 
     public static IReadOnlyList<Opcao> Sexos { get; } =

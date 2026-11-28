@@ -217,8 +217,9 @@ public sealed record PrecoNaTabela(Guid PrecoId, TipoDeAgendamento Tipo, string?
 
 /// <param name="Especialidade">O nome do cadastro de especialidades (o do profissional); nulo: todas.</param>
 /// <param name="TipoDeAtendimentoId">O tipo de atendimento da agenda (a "modalidade"); nulo: todos.</param>
+/// <param name="ConvenioId">v91: o convênio (<c>ConvenioDeFaturamento</c>) do preço por especialidade, exame ou sessão; nulo: particular.</param>
 public sealed record NovoPrecoDoParticular(TipoDeAgendamento Tipo, string? CodigoDoProcedimento, Guid? ProfissionalId, string Descricao, decimal Valor, DateOnly VigenteDe,
-    string? Especialidade = null, Guid? TipoDeAtendimentoId = null);
+    string? Especialidade = null, Guid? TipoDeAtendimentoId = null, Guid? ConvenioId = null);
 
 /// <summary>As contas do balcão (onde entram o PIX e o cartão) e a categoria da receita; as opções vêm do cadastro do financeiro.</summary>
 public sealed record ContasDoBalcao(Guid? ContaDoPixId, Guid? ContaDosCartoesId, Guid? CategoriaDaReceitaId, IReadOnlyList<OpcaoDeLista> Contas,
@@ -239,11 +240,23 @@ public sealed record TabelaDoParticularNaTela(IReadOnlyList<PrecoNaTabela> Preco
     /// mesma lista que o Agendar oferece para exame). No "Novo preço" com o tipo Exame, o 2º campo escolhe daqui, e o preço fica ligado ao exame.
     /// </summary>
     public IReadOnlyList<OpcaoDeLista> Exames { get; init; } = [];
+
+    /// <summary>v91 (dono): o cadastro "Procedimentos e sessões" (tipo de atendimento de natureza Sessão, ativo), para o tipo Sessão.</summary>
+    public IReadOnlyList<OpcaoDeLista> Sessoes { get; init; } = [];
+
+    /// <summary>v91: os convênios ativos, para escolher de quem é a tabela (o particular ou um convênio com preço por especialidade).</summary>
+    public IReadOnlyList<OpcaoDeLista> Convenios { get; init; } = [];
+
+    /// <summary>v91: a tabela lida — nulo é a do particular; com valor, a do convênio (só os preços dele).</summary>
+    public Guid? ConvenioId { get; init; }
 }
 
 public interface IServicoDaTabelaDoParticular
 {
     Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default);
+
+    /// <summary>v91: a tabela de um convênio (preço por especialidade, exame ou sessão); nulo: a do particular.</summary>
+    Task<TabelaDoParticularNaTela> LerAsync(Guid? convenioId, CancellationToken ct = default);
 
     /// <summary>Preço novo; o vigente da mesma chave fecha no dia anterior. Começar antes do vigente é recusado.</summary>
     Task<Resultado<Guid>> IncluirPrecoAsync(NovoPrecoDoParticular preco, CancellationToken ct = default);

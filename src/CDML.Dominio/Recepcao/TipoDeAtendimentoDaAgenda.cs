@@ -178,7 +178,7 @@ public sealed class TipoDeAtendimentoDaAgenda
 
         if (!Enum.IsDefined(natureza))
         {
-            throw new RegraVioladaException("Escolha como vai para a guia: consulta, retorno ou exame.", "natureza");
+            throw new RegraVioladaException("Escolha como vai para a guia: consulta, retorno, exame ou sessão.", "natureza");
         }
 
         if (duracaoEmMinutos is < AgendaDoProfissional.DuracaoMinima or > AgendaDoProfissional.DuracaoMaxima || duracaoEmMinutos % 5 != 0)

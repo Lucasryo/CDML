@@ -61,6 +61,16 @@ public interface ITabelaDoParticularNaTela
     Task<ResultadoDaAcao> IncluirPrecoAsync(TipoDeAgendamento? tipo, string? codigo, Guid? profissionalId, string? descricao, decimal? valor, DateOnly? vigenteDe,
         string? especialidade = null, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
 
+    /// <summary>v91: a tabela de um convênio (preço por especialidade, exame ou sessão); nulo: a do particular.</summary>
+    Task<TabelaDoParticularNaTela> LerAsync(Guid? convenioId, CancellationToken ct = default) =>
+        convenioId is null ? LerAsync(ct) : throw new NotSupportedException("Tabela de convênio sem motor.");
+
+    /// <summary>v91: o mesmo "Novo preço", na tabela do convênio (Campo: Convenio).</summary>
+    Task<ResultadoDaAcao> IncluirPrecoAsync(TipoDeAgendamento? tipo, string? codigo, Guid? profissionalId, string? descricao, decimal? valor, DateOnly? vigenteDe,
+        string? especialidade, Guid? tipoDeAtendimentoId, Guid? convenioId, CancellationToken ct = default) =>
+        convenioId is null ? IncluirPrecoAsync(tipo, codigo, profissionalId, descricao, valor, vigenteDe, especialidade, tipoDeAtendimentoId, ct)
+            : throw new NotSupportedException("Tabela de convênio sem motor.");
+
     /// <summary>Campo: VigenteAte.</summary>
     Task<ResultadoDaAcao> EncerrarPrecoAsync(Guid precoId, DateOnly? ultimoDia, CancellationToken ct = default);
 

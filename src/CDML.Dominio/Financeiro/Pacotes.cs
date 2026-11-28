@@ -39,6 +39,12 @@ public sealed class PacoteDoCatalogo
 
     public string? CodigoDoProcedimento { get; private set; }
 
+    /// <summary>
+    /// v91 (dono): o procedimento ou sessão do cadastro (tipo de atendimento de natureza Sessão) a que o pacote se refere. Só para
+    /// mostrar o nome e o valor por sessão (<see cref="ValorPorSessao"/>); quem cobre o atendimento continua sendo <see cref="Cobre"/>.
+    /// </summary>
+    public Guid? TipoDeAtendimentoId { get; private set; }
+
     public int Sessoes { get; private set; }
 
     public decimal Preco { get; private set; }
@@ -55,7 +61,8 @@ public sealed class PacoteDoCatalogo
 
     public bool Ativo => EncerradoEm is null;
 
-    public static PacoteDoCatalogo Criar(string nome, TipoDeAgendamento tipo, string? codigo, int sessoes, decimal preco, int validadeEmDias, Autor autor, DateTimeOffset agora)
+    public static PacoteDoCatalogo Criar(string nome, TipoDeAgendamento tipo, string? codigo, int sessoes, decimal preco, int validadeEmDias, Autor autor, DateTimeOffset agora,
+        Guid? tipoDeAtendimentoId = null)
     {
         ArgumentNullException.ThrowIfNull(autor);
         var limpo = nome?.Trim() ?? string.Empty;
@@ -82,6 +89,7 @@ public sealed class PacoteDoCatalogo
         return new PacoteDoCatalogo
         {
             Id = Guid.NewGuid(), Nome = limpo, Tipo = tipo, CodigoDoProcedimento = string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim(),
+            TipoDeAtendimentoId = tipoDeAtendimentoId == Guid.Empty ? null : tipoDeAtendimentoId,
             Sessoes = sessoes, Preco = preco, ValidadeEmDias = validadeEmDias, CriadoEm = agora, CriadoPorNome = autor.Nome,
         };
     }
@@ -98,6 +106,12 @@ public sealed class PacoteDoCatalogo
         EncerradoEm = agora;
         EncerradoPorNome = autor.Nome;
     }
+
+    /// <summary>
+    /// O valor por sessão, só para mostrar (v91): o total dividido pelas sessões, com duas casas. O que se cobra é o total do pacote.
+    /// </summary>
+    public static decimal ValorPorSessao(decimal total, int sessoes) =>
+        sessoes <= 0 ? total : Math.Round(total / sessoes, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>O pacote cobre o atendimento: mesmo tipo e, se o pacote tem código, o mesmo código.</summary>
     public static bool Cobre(TipoDeAgendamento tipoDoPacote, string? codigoDoPacote, TipoDeAgendamento tipo, string? codigo) =>
