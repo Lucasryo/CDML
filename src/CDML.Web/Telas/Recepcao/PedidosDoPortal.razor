@@ -7,6 +7,7 @@
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @inject IServicoDosPedidosDoPortal Servico
 @inject IAgendaNaTela Agenda
+@inject IMarcacaoNaTela Marcacao
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -358,7 +359,8 @@ else if (_painel is { } p)
                 <CampoSelecao Rotulo="Profissional" Id="proposta-prof" Opcoes="OpcoesDeProfissional" Valor="@f.Profissional?.ToString()" ValorChanged="v => TrocarProfissionalAsync(f, v)"
                               Erro="@_r?.Erro("Profissional")" />
                 <CampoSelecao Rotulo="Tipo" Id="proposta-tipo" Opcoes="OpcoesDeTipo" Valor="@f.Tipo.ToString()" ValorChanged="v => f.Tipo = Enum.TryParse<TipoDeAgendamento>(v, out var t) ? t : f.Tipo" />
-                <CampoData Rotulo="Dia" Id="proposta-dia" Valor="f.Dia" ValorChanged="d => TrocarDiaAsync(f, d)" Erro="@_r?.Erro("Data")" />
+                <CampoData Rotulo="Dia" Id="proposta-dia" Valor="f.Dia" ValorChanged="d => TrocarDiaAsync(f, d)" Erro="@_r?.Erro("Data")" Minimo="Relogio.Hoje"
+                           SituacaoDoDia="Calendario(f.Profissional).Situacao" OnMesVisivel="m => Calendario(f.Profissional).MesVisivelAsync(m)" />
                 <CampoSelecao Rotulo="Horário livre" Id="proposta-hora" Opcoes="@(f.Livres.Select(h => new Opcao(h.ToString("HH:mm", Formato.PtBr), h.ToString("HH:mm", Formato.PtBr))).ToList())"
                               Valor="@f.Inicio?.ToString("HH:mm", Formato.PtBr)" ValorChanged="v => f.Inicio = TimeOnly.TryParse(v, out var h) ? h : null"
                               Escolha="@(f.Livres.Count == 0 ? "Nenhum horário livre neste dia" : "Escolha…")" Erro="@_r?.Erro("Inicio")" />
@@ -389,5 +391,15 @@ else if (_painel is { } p)
                 </VistaNoLugar>
             };
         return null;
+    }
+
+    /// <summary>v89: o calendário da proposta mostra os dias do profissional escolhido (riscado: não atende, feriado, bloqueado; cheio: só encaixe).</summary>
+    private CalendarioDoProfissional? _calendario;
+
+    private CalendarioDoProfissional Calendario(Guid? profissional)
+    {
+        _calendario ??= new CalendarioDoProfissional(Marcacao, Log);
+        _calendario.Para(profissional);
+        return _calendario;
     }
 }

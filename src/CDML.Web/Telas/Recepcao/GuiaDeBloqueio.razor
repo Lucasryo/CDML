@@ -123,7 +123,7 @@
             @if (Ausencia)
             {
                 <div class="grade grade--2">
-                    <CampoData Rotulo="Dia" Id="bl-de" Valor="_de" ValorChanged="TrocarDeAsync" Erro="@(_erro?.Erro("Data") ?? _erro?.Erro("data"))" />
+                    <CampoData Rotulo="Dia" Id="bl-de" Valor="_de" ValorChanged="TrocarDeAsync" SituacaoDoDia="Calendario().SituacaoParaBloquear" OnMesVisivel="m => Calendario().MesVisivelAsync(m)" Erro="@(_erro?.Erro("Data") ?? _erro?.Erro("data"))" />
                     @if (_tipo == SaiAntes)
                     {
                         <CampoTexto Rotulo="Saio às" Id="bl-sai" Tipo="time" Valor="@_saiAs" ValorChanged="TrocarSaidaAsync" Erro="@(_erro?.Erro("SaiAs") ?? _erro?.Erro("saiAs"))" />
@@ -133,8 +133,8 @@
             else
             {
                 <div class="grade grade--2">
-                    <CampoData Rotulo="Primeiro dia" Id="bl-de" Valor="_de" ValorChanged="TrocarDeAsync" Erro="@(_erro?.Erro("De") ?? _erro?.Erro("de"))" />
-                    <CampoData Rotulo="Último dia" Id="bl-ate" Valor="_ate" ValorChanged="TrocarAteAsync" Opcional="true" Dica="Vazio: só o primeiro dia."
+                    <CampoData Rotulo="Primeiro dia" Id="bl-de" Valor="_de" ValorChanged="TrocarDeAsync" SituacaoDoDia="Calendario().SituacaoParaBloquear" OnMesVisivel="m => Calendario().MesVisivelAsync(m)" Erro="@(_erro?.Erro("De") ?? _erro?.Erro("de"))" />
+                    <CampoData Rotulo="Último dia" Id="bl-ate" Valor="_ate" ValorChanged="TrocarAteAsync" SituacaoDoDia="Calendario().SituacaoParaBloquear" OnMesVisivel="m => Calendario().MesVisivelAsync(m)" Opcional="true" Dica="Vazio: só o primeiro dia."
                                Erro="@(_erro?.Erro("Ate") ?? _erro?.Erro("ate"))" />
                 </div>
                 <PilulasDoFluxo Id="bl-duracao" RotuloAcessivel="O dia inteiro ou só um horário" Itens="Duracoes" Escolhido="@_duracao" OnEscolher="TrocarDuracaoAsync" />
@@ -450,5 +450,15 @@
         _proximos = null;
         _remarcados.Clear();
         _erro = null;
+    }
+
+    /// <summary>v89: no Bloqueio, o calendário do profissional escolhido risca o feriado e o dia já bloqueado (o resto se escolhe).</summary>
+    private CalendarioDoProfissional? _calendario;
+
+    private CalendarioDoProfissional Calendario()
+    {
+        _calendario ??= new CalendarioDoProfissional(Servicos.GetService<IMarcacaoNaTela>(), Log);
+        _calendario.Para(Guid.TryParse(_alcance, out var p) ? p : Medico ? ProfissionalId : null);
+        return _calendario;
     }
 }

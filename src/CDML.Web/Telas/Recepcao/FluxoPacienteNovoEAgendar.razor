@@ -199,7 +199,8 @@
             @if (_escolha is not null)
             {
                 <div class="grade grade--2">
-                    <CampoData Rotulo="Outro dia" Id="fa-dia" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true"
+                    <CampoData Rotulo="Outro dia" Id="fa-dia" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true" Minimo="Relogio.Hoje"
+                               SituacaoDoDia="CalendarioDaVez().Situacao" OnMesVisivel="m => CalendarioDaVez().MesVisivelAsync(m)"
                                Dica="@(ProfissionalDaVez() is null ? "Escolha um horário sugerido antes: ele diz o profissional." : null)" />
                     @if (_tipos.Count > 0)
                     {
@@ -258,6 +259,16 @@
 
     private Guid? ProfissionalDaVez() =>
         _escolha is { } e && e.StartsWith("p:", StringComparison.Ordinal) && Guid.TryParse(e[2..], out var id) ? id : _horario?.ProfissionalId;
+
+    /// <summary>v89: o calendário do "Outro dia" mostra os dias do profissional da vez (riscado: não atende, feriado, bloqueado; cheio: só encaixe).</summary>
+    private CalendarioDoProfissional? _calendario;
+
+    private CalendarioDoProfissional CalendarioDaVez()
+    {
+        _calendario ??= new CalendarioDoProfissional(Marcacao, Log);
+        _calendario.Para(ProfissionalDaVez());
+        return _calendario;
+    }
 
     private string? NomeDe(Guid? id) => _profissionais.FirstOrDefault(p => p.ProfissionalId == id)?.Nome;
 
