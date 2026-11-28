@@ -216,7 +216,7 @@ public partial class EntradaPeloNavegadorTests
         var conta = await faturista.AbrirAsync("/minha-conta");
 
         conta.Situacao.Should().Be(HttpStatusCode.OK, "toda pessoa com sessão alcança a própria conta, sem permissão especial");
-        conta.Html.Should().Contain("fat@clinica.exemplo").And.Contain("Faturamento").And.Contain("Aplicativo cadastrado")
+        conta.Html.Should().Contain("fat@clinica.exemplo").And.Contain(">Financeiro<").And.Contain("Aplicativo cadastrado")
             .And.Contain("action=\"/sair/todas\"").And.Contain("Sair de todos os aparelhos");
         (await faturista.EnviarOFormularioAsync("/sair/todas")).Destino.Should().Be("/entrar?saiu=todas", "o botão da própria tela, com o token dele");
         (await faturista.AbrirAsync("/minha-conta")).Situacao.Should().Be(HttpStatusCode.Redirect);
