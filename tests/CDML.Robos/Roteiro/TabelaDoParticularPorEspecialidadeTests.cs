@@ -56,6 +56,15 @@ public sealed class TabelaDoParticularPorEspecialidadeTests(AmbienteDosRobos amb
 
         s.Passo("a linha nova traz a especialidade na coluna certa");
         var linha = p.Locator("main tbody tr").Filter(new() { HasText = descricao });
+        // A lista tem 10 por página (v90, CI: o preço novo caiu na página 2). Anda pelas páginas até achar a linha.
+        var proxima = p.Locator("main [data-pagina-proxima]");
+        for (var pagina = 1; pagina < 10 && await linha.CountAsync() == 0 && await proxima.CountAsync() > 0 && await proxima.IsEnabledAsync(); pagina++)
+        {
+            var contagem = await p.Locator("main [data-pagina-contagem]").InnerTextAsync();
+            await proxima.ClickAsync();
+            await Expect(p.Locator("main [data-pagina-contagem]")).Not.ToHaveTextAsync(contagem);
+        }
+
         await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 10_000 });
         await Expect(linha).ToContainTextAsync("230,00");
         await Expect(linha.Locator("td").Nth(await IndiceDaColunaAsync(cabecalho, "Especialidade ou exame"))).ToContainTextAsync(especialidade);
