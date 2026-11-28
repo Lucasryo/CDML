@@ -66,6 +66,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IFechamentoAutomatico>(sp => (IFechamentoAutomatico)sp.GetRequiredService<IServicoDoBalcao>());
         servicos.AddScoped<IServicoDasEntradasESaidas>(sp => (IServicoDasEntradasESaidas)sp.GetRequiredService<IServicoDoBalcao>());
         servicos.AddScoped<IServicoDaTabelaDoParticular, ServicoDaTabelaDoParticular>();
+        servicos.AddScoped<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional, CDML.Aplicacao.Financeiro.Particular.GravacaoDosValoresDoProfissional>();
         servicos.AddScoped<IServicoDaMarcacao, ServicoDaAgenda>();
         servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
         // O aviso de vaga da lista de espera sai pelo WhatsApp oficial; sem o envio configurado no servidor, fica desligado (Ligado falso).
