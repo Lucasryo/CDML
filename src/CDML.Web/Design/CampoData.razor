@@ -1,9 +1,27 @@
-@* Data em dd/mm/aaaa, algarismos de largura igual. Nula quando não é data: a tela diz em vez de adivinhar. O erro de leitura
-   ("Data não reconhecida") vence o da tela ("Informe…"): a pessoa digitou algo, não deixou vazio (B12, v13). *@
-<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@(_erroDeLeitura ?? Erro)" Opcional="@Opcional" Classe="@Classe" Selo="@Selo" SeloTipo="@SeloTipo">
-    <input class="entrada num" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" autocomplete="off" id="@Id" value="@_texto"
-           aria-describedby="@Campo.Descricao(Id, Dica, _erroDeLeitura ?? Erro)" aria-invalid="@((_erroDeLeitura ?? Erro) is not null ? "true" : null)"
-           @onchange="MudouAsync" @attributes="Atributos" />
+@inject IJSRuntime JS
+@* Data em dd/mm/aaaa, algarismos de largura igual, com calendário (v89, dono 28/11/2026: "um calendário que abre ao tocar").
+   Digitar continua (dd/mm/aaaa); tocar no campo ou no ícone abre o calendário: logo abaixo do campo no computador e no tablet,
+   numa folha que sobe de baixo no celular (abaixo de 768). Com SituacaoDoDia (a agenda de um profissional), os dias sem
+   atendimento, feriado e bloqueio ficam riscados e não se escolhem nem digitando; o cheio fica marcado (só encaixe). Nula quando
+   não é data: a tela diz em vez de adivinhar. O erro de leitura vence o da tela: a pessoa digitou algo (B12, v13). *@
+<Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@(_erroDeLeitura ?? Erro)" Opcional="@Opcional" Classe="@ClasseDoCampo" Selo="@Selo" SeloTipo="@SeloTipo">
+    <div class="campo-data" data-campo-data>
+        <input class="entrada num" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" autocomplete="off" id="@Id" value="@_texto" @ref="_entrada"
+               aria-describedby="@Campo.Descricao(Id, Dica, _erroDeLeitura ?? Erro)" aria-invalid="@((_erroDeLeitura ?? Erro) is not null ? "true" : null)"
+               aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" aria-controls="@(_aberto ? $"{Id}-calendario" : null)"
+               @onchange="MudouAsync" @onclick="AbrirPeloCampoAsync" @onkeydown="TeclaDoCampoAsync" @attributes="Atributos" />
+        <button type="button" class="campo-data__abrir" aria-label="@($"Abrir o calendário: {Rotulo}")" tabindex="-1" @onclick="AlternarAsync"
+                disabled="@Desabilitado" data-acao="abrir-calendario"><Icone Nome="calendario" /></button>
+    </div>
+    @if (_aberto)
+    {
+        <div class="campo-data__veu" @onclick="FecharAsync" aria-hidden="true"></div>
+        <div class="campo-data__painel" role="dialog" aria-modal="false" aria-label="@($"Calendário: {Rotulo}")" data-calendario-de="@Id">
+            <div class="campo-data__cab-folha"><span class="t-16 forte">@Rotulo</span><Botao Tipo="icone" Compacto="true" Icone="fechar" RotuloAcessivel="Fechar o calendário" OnClick="FecharAsync" /></div>
+            <Calendario Id="@($"{Id}-calendario")" Valor="Valor" ValorChanged="EscolherAsync" Minimo="Minimo" Maximo="Maximo" Rotulo="@Rotulo"
+                        SituacaoDoDia="SituacaoDoDia" OnMesVisivel="OnMesVisivel" OnFechar="FecharAsync" />
+        </div>
+    }
 </Campo>
 
 @code {
@@ -18,11 +36,25 @@
     /// <summary>O selo ao lado do rótulo (ver <see cref="Campo.Selo"/>).</summary>
     [Parameter] public string? Selo { get; set; }
     [Parameter] public string SeloTipo { get; set; } = "contorno";
+    /// <summary>A situação de cada dia (a agenda de um profissional). Nula: sem marca (financeiro, relatórios, documentos).</summary>
+    [Parameter] public Func<DateOnly, SituacaoDoDia?>? SituacaoDoDia { get; set; }
+    /// <summary>O 1º dia do mês que o calendário mostra, ao abrir e a cada troca: a tela lê a situação daquele mês.</summary>
+    [Parameter] public EventCallback<DateOnly> OnMesVisivel { get; set; }
+    /// <summary>Antes dele, o dia fica desabilitado no calendário (ex.: hoje, no Agendar).</summary>
+    [Parameter] public DateOnly? Minimo { get; set; }
+    /// <summary>Depois dele, o dia fica desabilitado (ex.: recebimento, que não aceita data futura).</summary>
+    [Parameter] public DateOnly? Maximo { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private string _texto = string.Empty;
     private DateOnly? _ultimo;
     private string? _erroDeLeitura;
+    private bool _aberto;
+    private ElementReference _entrada;
+
+    private bool Desabilitado => Atributos is { } a && a.TryGetValue("disabled", out var v) && v is true or "true" or "disabled";
+
+    private string ClasseDoCampo => "campo--data" + (_aberto ? " campo--data-aberto" : "") + (Classe is null ? "" : " " + Classe);
 
     protected override void OnParametersSet()
     {
@@ -38,8 +70,65 @@
         _texto = e.Value?.ToString() ?? string.Empty;
         var lida = Formato.LerData(_texto);
         _erroDeLeitura = lida is null && _texto.Trim().Length > 0 ? "Data não reconhecida. Escreva como 12/11/2026." : null;
+        // O dia fechado (sem atendimento, feriado, bloqueio) não entra nem digitando: o erro diz o porquê e o que fazer.
+        if (lida is { } dl && SituacaoDoDia?.Invoke(dl) is { } s && SituacoesDoDia.Fechado(s))
+        {
+            _erroDeLeitura = SituacoesDoDia.Erro(s);
+            lida = null;
+        }
+
         if (lida is not null) _texto = Formato.Data(lida.Value);
         _ultimo = lida;
         await ValorChanged.InvokeAsync(lida);
+    }
+
+    private async Task EscolherAsync(DateOnly d)
+    {
+        _erroDeLeitura = null;
+        _texto = Formato.Data(d);
+        _ultimo = d;
+        _aberto = false;
+        await ValorChanged.InvokeAsync(d);
+        await FocarAsync();
+    }
+
+    /// <summary>Tocar no campo abre o calendário; no celular, sai o teclado (a folha cobre a metade de baixo).</summary>
+    private async Task AbrirPeloCampoAsync()
+    {
+        if (_aberto || Desabilitado) return;
+        _aberto = true;
+        try { await JS.InvokeVoidAsync("cdml.calendarioNoCelular", _entrada); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { /* sem JS, o campo segue */ }
+    }
+
+    private async Task AlternarAsync()
+    {
+        if (_aberto) { await FecharAsync(); return; }
+        await AbrirPeloCampoAsync();
+    }
+
+    private async Task TeclaDoCampoAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && _aberto) { await FecharAsync(); return; }
+        // Alt+↓ abre o calendário e põe o foco no dia (o padrão de combobox de data).
+        if (e.Key == "ArrowDown" && e.AltKey && !_aberto)
+        {
+            _aberto = true;
+            StateHasChanged();
+            try { await JS.InvokeVoidAsync("cdml.focarDiaDoCalendario", $"{Id}-calendario"); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
+        }
+    }
+
+    private async Task FecharAsync()
+    {
+        _aberto = false;
+        await FocarAsync();
+    }
+
+    private async Task FocarAsync()
+    {
+        try { await _entrada.FocusAsync(); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
     }
 }

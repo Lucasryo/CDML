@@ -1026,6 +1026,49 @@ h1[tabindex="-1"]:focus { outline: none; }
 .calendario__dia:disabled { color: var(--cor-fio-forte); cursor: default; }
 .calendario__dia--escolhido { background: var(--cor-acao); color: var(--cor-sobre-acao); }
 .calendario__dia--foco { outline: var(--traco-2) solid var(--cor-foco); }
+/* v89: as situações do dia na agenda de um profissional (CampoData com SituacaoDoDia). Estado nunca só por cor: o riscado tem o
+   traço no número, o cheio tem o ponto embaixo, e os dois estão na legenda e no nome lido pelo leitor de tela. */
+.calendario__dia { position: relative; }
+.calendario__dia--riscado { text-decoration: line-through; text-decoration-thickness: var(--traco-1); color: var(--cor-texto-suave); background: var(--cor-hover); }
+.calendario__dia--riscado:disabled { color: var(--cor-texto-suave); }
+.calendario__dia--cheio::after { content: ""; position: absolute; left: 50%; bottom: var(--esp-4); width: var(--esp-4); height: var(--esp-4);
+  margin-left: calc(var(--esp-4) / -2); border-radius: var(--raio-pilula); background: var(--cor-atencao); }
+.calendario__dia--escolhido.calendario__dia--cheio::after { background: var(--cor-sobre-acao); }
+.calendario__legenda { display: flex; flex-wrap: wrap; gap: var(--esp-8) var(--esp-16); margin: 0; padding: var(--esp-8) 0 0; list-style: none;
+  border-top: var(--traco-1) solid var(--cor-fio); font: var(--tipo-meta); color: var(--cor-texto-suave); }
+.calendario__chave { display: inline-flex; align-items: center; gap: var(--esp-8); }
+.calendario__amostra { position: relative; display: inline-grid; place-items: center; width: var(--controle-24); height: var(--controle-24);
+  border-radius: var(--raio-pilula); font-size: var(--texto-12); color: var(--cor-texto); }
+.calendario__chave--sem-atendimento .calendario__amostra, .calendario__chave--feriado .calendario__amostra, .calendario__chave--bloqueado .calendario__amostra {
+  text-decoration: line-through; background: var(--cor-hover); color: var(--cor-texto-suave); }
+.calendario__chave--cheio .calendario__amostra::after { content: ""; position: absolute; left: 50%; bottom: 0; width: var(--esp-4); height: var(--esp-4);
+  margin-left: calc(var(--esp-4) / -2); border-radius: var(--raio-pilula); background: var(--cor-atencao); }
+
+/* CampoData (v89): o campo com o ícone do calendário à direita; o calendário abre logo abaixo (no fluxo, para o pop-out que rola
+   não cortar), e no celular vira folha que sobe de baixo, com véu e o pé preso. */
+.campo-data { position: relative; display: flex; align-items: center; }
+.campo-data > .entrada { flex: 1; padding-right: var(--controle-40); }
+.campo-data__abrir { position: absolute; right: var(--esp-4); top: 50%; transform: translateY(-50%); width: var(--controle-32); height: var(--controle-32);
+  display: grid; place-items: center; border: 0; background: none; color: var(--cor-texto-suave); border-radius: var(--raio-pilula); cursor: pointer; }
+.campo-data__abrir:hover:not(:disabled) { background: var(--cor-hover); color: var(--cor-texto); }
+.campo-data__veu { position: fixed; inset: 0; z-index: var(--z-popout); background: transparent; }
+.campo-data__painel { position: relative; z-index: calc(var(--z-popout) + 1); align-self: flex-start; width: max-content; max-width: 100%; padding: var(--esp-16);
+  background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-fio); border-radius: var(--raio-16); box-shadow: var(--sombra-popout); }
+.campo-data__painel .calendario { border-top: 0; padding-top: 0; }
+.campo-data__cab-folha { display: none; }
+@media (max-width: 767px) {
+  .campo-data__veu { background: var(--cor-veu); }
+  .campo-data__painel { position: fixed; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: var(--alt-tela-dinamica); overflow-y: auto;
+    border-radius: var(--raio-24) var(--raio-24) 0 0; padding: var(--esp-16) var(--esp-16) var(--esp-24); }
+  .campo-data__cab-folha { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--esp-8); }
+  .campo-data__painel .calendario__grade { grid-template-columns: repeat(7, minmax(var(--controle-40), 1fr)); }
+  .campo-data__painel .calendario__dia { height: var(--controle-48); }
+  .campo-data__painel .calendario__seta { width: var(--controle-48); height: var(--controle-48); }
+}
+@media (pointer: coarse), (max-width: 1023px) {
+  .campo-data__abrir { width: var(--controle-48); height: var(--controle-48); right: 0; }
+  .campo-data > .entrada { padding-right: var(--controle-48); }
+}
 
 .popout.popout--cima-auto { top: auto; bottom: calc(100% + var(--esp-8)); }
 

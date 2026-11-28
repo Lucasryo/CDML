@@ -1,10 +1,14 @@
-@* Calendário do componente (não o do navegador): mês em grade, ← → ↑ ↓ andam um dia/uma semana, Enter escolhe,
-   PageUp/PageDown trocam o mês. Dias depois de Maximo ficam desabilitados (nada de data futura no recebimento). *@
-<div class="calendario" role="group" aria-label="@Rotulo">
+@* Calendário do componente (não o do navegador): mês em grade, ← → ↑ ↓ andam um dia/uma semana, Home/End vão ao começo e ao fim
+   da semana, PageUp/PageDown trocam o mês, Enter escolhe, Esc fecha (quem hospeda). Fora de Minimo/Maximo e nos dias fechados
+   (SituacaoDoDia: sem atendimento, feriado, bloqueado) o dia fica riscado e desabilitado; o cheio fica com o ponto e escolhível.
+   Embaixo, a legenda curta só com as situações que aparecem no mês (estado nunca só por cor: risco, ponto e o nome). *@
+<div class="calendario" role="group" aria-label="@Rotulo" id="@Id" data-calendario>
     <div class="calendario__cab">
-        <button type="button" class="calendario__seta" aria-label="Mês anterior" @onclick="() => MudarMes(-1)"><Icone Nome="esquerda" /></button>
+        <button type="button" class="calendario__seta" aria-label="Mês anterior" @onclick="() => MudarMesAsync(-1)"
+                disabled="@(Minimo is { } mn && _mes <= new DateOnly(mn.Year, mn.Month, 1))" data-acao="mes-anterior"><Icone Nome="esquerda" /></button>
         <span class="calendario__mes" aria-live="polite">@Formato.Mes(_mes.Year, _mes.Month)</span>
-        <button type="button" class="calendario__seta" aria-label="Próximo mês" @onclick="() => MudarMes(1)" disabled="@(Maximo is { } mx && _mes.AddMonths(1) > new DateOnly(mx.Year, mx.Month, 1))"><Icone Nome="direita" /></button>
+        <button type="button" class="calendario__seta" aria-label="Próximo mês" @onclick="() => MudarMesAsync(1)"
+                disabled="@(Maximo is { } mx && _mes.AddMonths(1) > new DateOnly(mx.Year, mx.Month, 1))" data-acao="mes-seguinte"><Icone Nome="direita" /></button>
     </div>
     <div class="calendario__grade" role="grid" @onkeydown="TeclaAsync" @onkeydown:preventDefault="true" @onkeydown:stopPropagation="true">
         @foreach (var d in new[] { "dom", "seg", "ter", "qua", "qui", "sex", "sáb" }) {<span class="calendario__semana" aria-hidden="true">@d</span>}
@@ -12,47 +16,103 @@
         @for (var dia = 1; dia <= DateTime.DaysInMonth(_mes.Year, _mes.Month); dia++)
         {
             var data = new DateOnly(_mes.Year, _mes.Month, dia);
-            var fora = Maximo is { } m && data > m;
-            <button type="button" class="@($"calendario__dia{(data == Valor ? " calendario__dia--escolhido" : "")}{(data == _foco ? " calendario__dia--foco" : "")}")"
-                    disabled="@fora" tabindex="@(data == _foco ? 0 : -1)" aria-label="@Formato.DiaPorExtenso(data)" aria-pressed="@(data == Valor ? "true" : "false")"
-                    @onclick="() => EscolherAsync(data)" data-dia="@data.ToString("yyyy-MM-dd")">@dia</button>
+            var s = Situacao(data);
+            var fechado = Fora(data) || SituacoesDoDia.Fechado(s);
+            var nome = Formato.DiaPorExtenso(data) + (s is { } sx && sx != global::CDML.Web.Design.SituacaoDoDia.Livre ? $", {SituacoesDoDia.Nome(sx)}" : null);
+            <button type="button" class="@Classes(data, s, fechado)" disabled="@fechado" tabindex="@(data == _foco ? 0 : -1)" aria-label="@nome"
+                    aria-pressed="@(data == Valor ? "true" : "false")" @onclick="() => EscolherAsync(data)"
+                    data-dia="@data.ToString("yyyy-MM-dd")" data-situacao="@SituacoesDoDia.Chave(s)">@dia</button>
         }
     </div>
+    @if (Legenda().Count > 0)
+    {
+        <ul class="calendario__legenda" aria-label="Legenda" data-legenda-do-calendario>
+            @foreach (var s in Legenda())
+            {
+                <li class="calendario__chave calendario__chave--@SituacoesDoDia.Chave(s)"><span class="calendario__amostra" aria-hidden="true">9</span><span data-nome-da-chave>@SituacoesDoDia.Nome(s)</span></li>
+            }
+        </ul>
+    }
 </div>
 
 @code {
     [Parameter] public DateOnly? Valor { get; set; }
     [Parameter] public EventCallback<DateOnly> ValorChanged { get; set; }
+    [Parameter] public DateOnly? Minimo { get; set; }
     [Parameter] public DateOnly? Maximo { get; set; }
     [Parameter] public string Rotulo { get; set; } = "Escolher data";
+    [Parameter] public string? Id { get; set; }
+    /// <summary>A situação de cada dia (nula: sem marca). Ver <see cref="SituacaoDoDia"/>.</summary>
+    [Parameter] public Func<DateOnly, SituacaoDoDia?>? SituacaoDoDia { get; set; }
+    /// <summary>O 1º dia do mês mostrado, ao abrir e a cada troca: a tela lê a situação daquele mês.</summary>
+    [Parameter] public EventCallback<DateOnly> OnMesVisivel { get; set; }
+    /// <summary>Esc: quem hospeda fecha e devolve o foco ao campo.</summary>
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>O dia com o foco ao abrir, quando não há Valor (hoje, por padrão).</summary>
+    [Parameter] public DateOnly? Inicio { get; set; }
 
     private DateOnly _mes;
     private DateOnly _foco;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        _foco = Valor ?? Maximo ?? DateOnly.FromDateTime(DateTime.Today);
+        _foco = Valor ?? Inicio ?? Maximo ?? DateOnly.FromDateTime(DateTime.Today);
+        if (Maximo is { } mx && _foco > mx) _foco = mx;
+        if (Minimo is { } mn && _foco < mn) _foco = mn;
         _mes = new DateOnly(_foco.Year, _foco.Month, 1);
+        await OnMesVisivel.InvokeAsync(_mes);
     }
 
-    private void MudarMes(int n) { _mes = _mes.AddMonths(n); _foco = _mes; }
+    private SituacaoDoDia? Situacao(DateOnly d) => SituacaoDoDia?.Invoke(d);
+
+    private bool Fora(DateOnly d) => (Maximo is { } m && d > m) || (Minimo is { } n && d < n);
+
+    private string Classes(DateOnly d, SituacaoDoDia? s, bool fechado) =>
+        "calendario__dia"
+        + (d == Valor ? " calendario__dia--escolhido" : "")
+        + (d == _foco ? " calendario__dia--foco" : "")
+        + (SituacoesDoDia.Chave(s) is { } c ? $" calendario__dia--{c}" : "")
+        + (fechado && SituacoesDoDia.Fechado(s) ? " calendario__dia--riscado" : "");
+
+    private List<SituacaoDoDia> Legenda()
+    {
+        if (SituacaoDoDia is null) return [];
+        var vistas = new HashSet<SituacaoDoDia>();
+        for (var d = _mes; d.Month == _mes.Month; d = d.AddDays(1))
+        {
+            if (Situacao(d) is { } s && s != global::CDML.Web.Design.SituacaoDoDia.Livre) vistas.Add(s);
+        }
+
+        return [.. vistas.Order()];
+    }
+
+    private async Task MudarMesAsync(int n)
+    {
+        _mes = _mes.AddMonths(n);
+        _foco = _mes;
+        await OnMesVisivel.InvokeAsync(_mes);
+    }
 
     private async Task TeclaAsync(KeyboardEventArgs e)
     {
+        if (e.Key == "Escape") { await OnFechar.InvokeAsync(); return; }
+        if (e.Key is "Enter" or " ") { await EscolherAsync(_foco); return; }
         var novo = e.Key switch
         {
             "ArrowLeft" => _foco.AddDays(-1), "ArrowRight" => _foco.AddDays(1), "ArrowUp" => _foco.AddDays(-7), "ArrowDown" => _foco.AddDays(7),
+            "Home" => _foco.AddDays(-(int)_foco.DayOfWeek), "End" => _foco.AddDays(6 - (int)_foco.DayOfWeek),
             "PageUp" => _foco.AddMonths(-1), "PageDown" => _foco.AddMonths(1), _ => _foco
         };
-        if (e.Key is "Enter" or " ") { await EscolherAsync(_foco); return; }
         if (Maximo is { } m && novo > m) novo = m;
+        if (Minimo is { } n && novo < n) novo = n;
+        var mes = new DateOnly(novo.Year, novo.Month, 1);
         _foco = novo;
-        _mes = new DateOnly(_foco.Year, _foco.Month, 1);
+        if (mes != _mes) { _mes = mes; await OnMesVisivel.InvokeAsync(_mes); }
     }
 
     private async Task EscolherAsync(DateOnly d)
     {
-        if (Maximo is { } m && d > m) return;
+        if (Fora(d) || SituacoesDoDia.Fechado(Situacao(d))) return;
         _foco = d;
         await ValorChanged.InvokeAsync(d);
     }
