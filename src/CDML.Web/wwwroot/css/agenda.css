@@ -20,7 +20,8 @@
   border-left: var(--traco-1) solid var(--cor-borda); }
 .grade-agenda__cab[data-hoje] { box-shadow: inset 0 calc(var(--traco-2) * -1) 0 var(--cor-acao); }
 .grade-agenda__cab .dica-alvo { display: flex; min-width: 0; }
-.grade-agenda__cab .dica-balao { bottom: auto; top: calc(100% + var(--esp-4)); }
+/* v91: o balão do nome cabe na própria coluna; centrado e largo, o da última coluna passava da grade e criava rolagem de lado. */
+.grade-agenda__cab .dica-balao { bottom: auto; top: calc(100% + var(--esp-4)); left: 0; max-width: 100%; transform: none; }
 /* B32: o nome do profissional quebra em até duas linhas antes de cortar ("Fga. Marina Albuquerque Sampaio" inteiro em 1366). */
 .grade-agenda__nome { font: var(--tipo-nome); overflow: hidden; min-width: 0; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
