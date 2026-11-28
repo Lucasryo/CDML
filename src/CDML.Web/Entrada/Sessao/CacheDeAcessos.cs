@@ -54,7 +54,7 @@ public sealed class CacheDeAcessos(IServiceScopeFactory escopos, CatalogoDePermi
             return foto;
         }
 
-        return await LerAsync(id, ct);
+        return await LerAsync(id, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -87,7 +87,7 @@ public sealed class CacheDeAcessos(IServiceScopeFactory escopos, CatalogoDePermi
     {
         try
         {
-            await LerAsync(id, CancellationToken.None);
+            await LerAsync(id, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -99,13 +99,18 @@ public sealed class CacheDeAcessos(IServiceScopeFactory escopos, CatalogoDePermi
     /// Lê a foto e só a grava se nenhuma mudança chegou durante a leitura. Se chegou, lê de novo (a leitura do <see cref="Mudou"/>
     /// já está a caminho; quem pediu agora precisa do que o banco tem depois da mudança, não do que tinha antes).
     /// </summary>
+    /// <remarks>
+    /// Rodada v90 (Qualidade): todo await aqui com ConfigureAwait(false). O cache não volta ao contexto de quem chamou (o circuito do
+    /// Blazor da pessoa, ou no teste o do xUnit): ocupado, a conferência da sessão ficava parada esperando por ele (CacheDeAcessosTests
+    /// caía por tempo no CI). Nada aqui mexe na tela.
+    /// </remarks>
     private async Task<FotoDeAcesso?> LerAsync(Guid id, CancellationToken ct)
     {
         const int Tentativas = 5;
         for (var tentativa = 1; ; tentativa++)
         {
             var mudancas = _mudancas.GetValueOrDefault(id);
-            var foto = await LerDoBancoAsync(id, ct);
+            var foto = await LerDoBancoAsync(id, ct).ConfigureAwait(false);
             lock (_trava)
             {
                 if (_mudancas.GetValueOrDefault(id) == mudancas)
@@ -124,10 +129,11 @@ public sealed class CacheDeAcessos(IServiceScopeFactory escopos, CatalogoDePermi
 
     private async Task<FotoDeAcesso?> LerDoBancoAsync(Guid id, CancellationToken ct)
     {
-        await using var escopo = escopos.CreateAsyncScope();
+        var escopo = escopos.CreateAsyncScope();
+        await using var _ = escopo.ConfigureAwait(false);
         var repositorio = escopo.ServiceProvider.GetRequiredService<IRepositorioDeAcesso>();
-        var usuario = await repositorio.UsuarioAsync(id, ct);
-        var perfil = usuario is null ? null : await repositorio.PerfilAsync(usuario.PerfilId, ct);
+        var usuario = await repositorio.UsuarioAsync(id, ct).ConfigureAwait(false);
+        var perfil = usuario is null ? null : await repositorio.PerfilAsync(usuario.PerfilId, ct).ConfigureAwait(false);
         FotoDeAcesso? foto = usuario is null || perfil is null
             ? null
             : new FotoDeAcesso(usuario.Id, usuario.Nome, usuario.Ativo, usuario.CarimboDeSeguranca,

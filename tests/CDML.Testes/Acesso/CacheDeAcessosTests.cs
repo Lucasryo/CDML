@@ -29,11 +29,10 @@ public class CacheDeAcessosTests
 
         banco.Atual = depois;                            // a senha foi trocada e salva: carimbo novo
         cache.Mudou(antes.Id);                           // aviso de mudança: vence a foto e relê
-        await banco.Esperar(leituras: 2, concluidas: 1);  // a releitura do aviso terminou, com o carimbo novo
+        await banco.AteConcluir(1);                      // a releitura do aviso terminou, com o carimbo novo
 
         banco.Soltar();                                  // só agora a leitura velha termina
-        await banco.Esperar(leituras: 2, concluidas: 2);
-        await Task.Delay(50);                            // deixa a continuação da leitura velha gravar (se fosse gravar)
+        await banco.AteConcluir(3);                      // a leitura velha viu a mudança, não gravou e leu de novo (3ª leitura)
 
         (await cache.ObterAsync(antes.Id))!.Carimbo.Should().Be(depois.CarimboDeSeguranca,
             "a leitura que começou antes do aviso de mudança não vale; a sessão nova não pode cair por ela");
@@ -51,12 +50,53 @@ public class CacheDeAcessosTests
         await banco.PrimeiraLeituraComecou.Task.WaitAsync(TimeSpan.FromSeconds(10));
         banco.Atual = depois;
         cache.Mudou(antes.Id);
-        await banco.Esperar(leituras: 2, concluidas: 1);
+        await banco.AteConcluir(1);
         banco.Soltar();
 
         (await obter.WaitAsync(TimeSpan.FromSeconds(10)))!.Carimbo.Should().Be(depois.CarimboDeSeguranca,
             "a mudança chegou no meio da leitura: o pedido relê em vez de devolver o que já venceu");
         (await cache.ObterAsync(antes.Id))!.Carimbo.Should().Be(depois.CarimboDeSeguranca);
+    }
+
+    /// <summary>
+    /// Rodada v90 (Qualidade, 28/11/2026): o teste de cima caía por tempo no CI e na máquina carregada (3 vezes). O cache voltava ao
+    /// CONTEXTO de quem chamou a cada await; no teste, o do xUnit, que tem poucas linhas e estava ocupado com outros testes; na tela, o
+    /// circuito do Blazor da pessoa. A conferência da sessão não pode esperar quem chamou ficar livre: o cache usa ConfigureAwait(false).
+    /// Aqui o contexto de quem chama NUNCA roda nada: a leitura tem de terminar mesmo assim.
+    /// </summary>
+    [Fact]
+    public async Task Obter_termina_mesmo_com_o_contexto_de_quem_chamou_ocupado()
+    {
+        var antes = new Usuario("Pessoa Fictícia", "ficticia@exemplo.invalid", Guid.Empty, "hash", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
+        var banco = new BancoLento(antes);
+        var cache = Montar(banco);
+
+        Task<FotoDeAcesso?> obter;
+        var deQuemChamou = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new ContextoOcupado());
+        try
+        {
+            obter = cache.ObterAsync(antes.Id);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(deQuemChamou);
+        }
+
+        await banco.PrimeiraLeituraComecou.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        banco.Soltar();
+        (await obter.WaitAsync(TimeSpan.FromSeconds(10)))!.Carimbo.Should().Be(antes.CarimboDeSeguranca,
+            "o cache não depende de quem chamou estar livre");
+    }
+
+    /// <summary>O contexto de quem chamou, ocupado para sempre: guarda o que pedem e nunca roda.</summary>
+    private sealed class ContextoOcupado : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+        }
+
+        public override void Send(SendOrPostCallback d, object? state) => throw new InvalidOperationException("ocupado");
     }
 
     private static CacheDeAcessos Montar(BancoLento banco)
@@ -73,6 +113,7 @@ public class CacheDeAcessosTests
         private readonly Perfil _perfil = new("Financeiro", todasAsPermissoes: false, PerfilDePartida.Nenhum, []);
         private int _leituras;
         private int _concluidas;
+        private readonly TaskCompletionSource[] _concluiu = [.. Enumerable.Range(0, 8).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously))];
 
         public Usuario Atual { get; set; } = inicial;
 
@@ -80,19 +121,8 @@ public class CacheDeAcessosTests
 
         public void Soltar() => _solta.TrySetResult();
 
-        public async Task Esperar(int leituras, int concluidas = 0)
-        {
-            var limite = DateTime.UtcNow.AddSeconds(10);
-            while (Volatile.Read(ref _leituras) < leituras || Volatile.Read(ref _concluidas) < concluidas)
-            {
-                if (DateTime.UtcNow > limite)
-                {
-                    throw new TimeoutException($"leituras {_leituras}, concluídas {_concluidas}");
-                }
-
-                await Task.Delay(5);
-            }
-        }
+        /// <summary>Até <paramref name="n"/> leituras terminarem (sinal, não espera de tempo).</summary>
+        public Task AteConcluir(int n) => _concluiu[n].Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         public async Task<Usuario?> UsuarioAsync()
         {
@@ -100,10 +130,11 @@ public class CacheDeAcessosTests
             if (Interlocked.Increment(ref _leituras) == 1)
             {
                 PrimeiraLeituraComecou.TrySetResult();
-                await _solta.Task;
+                await _solta.Task.ConfigureAwait(false);   // o banco não volta ao contexto de quem chamou; o cache é que é testado
             }
 
-            Interlocked.Increment(ref _concluidas);
+            var n = Interlocked.Increment(ref _concluidas);
+            if (n < _concluiu.Length) _concluiu[n].TrySetResult();
             return lido;
         }
 
