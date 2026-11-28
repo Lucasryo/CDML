@@ -93,6 +93,51 @@ public class AgendarLivresNoBancoTests
         }
     }
 
+    /// <summary>
+    /// CI v91 (robô LivresPeloHorarioDaClinica): a semana mostrava 08:30 livre (de 30 min) e o Agendar, com a sessão de 50 do
+    /// psicólogo, recusava por cima do paciente das 09:00. Regra: livre na tela = o Agendar aceita, com o tipo que ele escolhe
+    /// sozinho. Com alguém às 09:00, nem 09:00 nem 08:30 aparecem livres; 08:00 aparece e o Agendar aceita.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Com_alguem_as_9_a_semana_e_o_calendario_so_mostram_o_livre_que_o_Agendar_aceita()
+    {
+        var c = await CenarioAsync(Sexta);
+        await using var a = c.A;
+        a.Usuario.Entrar("Gerente Exemplo", [.. DaRecepcao, CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar]);
+        var sessao = await a.Servico<IServicoDaMarcacao>().CriarTipoAsync(new DadosDoTipoDeAtendimento("Sessão de psicologia", TipoDeAgendamento.Consulta, 50, "Psicologia", null, null));
+        sessao.Sucesso.Should().BeTrue(sessao.Mensagem);
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao);
+        var agenda = a.Servico<IServicoDaAgenda>();
+        (await agenda.MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Segunda, new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null, TipoDeAtendimentoId: sessao.Valor)))
+            .Sucesso.Should().BeTrue();
+
+        var consultas = a.Servico<IConsultasDaAgenda>();
+        var semana = (await consultas.GradeDaSemanaAsync(c.Profissional, Segunda))!;
+        var livres = semana.Colunas.Single(col => col.Data == Segunda).Livres.Select(l => l.Inicio).ToList();
+        livres.Should().NotContain(new TimeOnly(9, 0), "ocupado");
+        livres.Should().NotContain(new TimeOnly(8, 30), "a sessão de 50 min das 08:30 bate no paciente das 09:00");
+        livres.Should().Contain(new TimeOnly(8, 0));
+        (await consultas.GradeDoDiaAsync(Segunda, c.Profissional)).Colunas.Single().Livres.Select(l => l.Inicio).Should().Equal(livres, "o dia e a semana, a mesma regra");
+        (await consultas.LivresDoDiaAsync(c.Profissional, Segunda, sessao.Valor)).Horarios.Should().Equal(livres, "o guia, com o tipo que ele escolhe, vê os mesmos livres");
+
+        // Livre na tela = o Agendar aceita, com o tipo padrão (sem encaixe).
+        // Marca, um por vez, cada livre que a semana mostra no dia (relida a cada vez) até o dia encher: o Agendar aceita todos.
+        for (var vez = 0; vez < 30; vez++)
+        {
+            var agora = (await consultas.GradeDaSemanaAsync(c.Profissional, Segunda))!.Colunas.Single(col => col.Data == Segunda).Livres;
+            if (agora.Count == 0) break;
+            var h = agora[vez % agora.Count].Inicio;
+            var r = await agenda.MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Segunda, h, TipoDeAgendamento.Consulta, null, TipoDeAtendimentoId: sessao.Valor));
+            r.Sucesso.Should().BeTrue($"{h:HH:mm} estava livre na tela: {r.Mensagem}");
+        }
+
+        (await consultas.GradeDaSemanaAsync(c.Profissional, Segunda))!.Colunas.Single(col => col.Data == Segunda).Livres.Should().BeEmpty("o dia encheu só com horários que a tela ofereceu");
+
+        // Prova negativa: o 08:30 recusado pelo Agendar é justamente o que a tela não oferece.
+        (await agenda.MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Segunda, new TimeOnly(8, 30), TipoDeAgendamento.Consulta, null, TipoDeAtendimentoId: sessao.Valor)))
+            .Mensagem.Should().StartWith("Já há um paciente às");
+    }
+
     [FatoComBanco]
     public async Task Hoje_so_os_que_ainda_nao_passaram()
     {
