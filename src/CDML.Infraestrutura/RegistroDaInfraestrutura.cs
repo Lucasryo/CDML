@@ -16,6 +16,8 @@ public static class RegistroDaInfraestrutura
             ?? throw new InvalidOperationException("Falta a conexão do banco: defina ConnectionStrings__Clinica.");
         servicos.AddDbContext<BancoCdml>(o => o.UseNpgsql(conexao));
         servicos.AddSingleton<IRelogio, RelogioDaClinica>();
+        // Rodada v88: o "Cadastrar" do profissional completo junta vários casos de uso numa transação só.
+        servicos.AddScoped<ITransacaoDoBanco, TransacaoDoBancoEf>();
         servicos.AddPersistenciaDoFinanceiro(configuracao);
         return servicos;
     }
