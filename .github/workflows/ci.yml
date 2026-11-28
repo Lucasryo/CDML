@@ -36,6 +36,7 @@ jobs:
       robos: ${{ steps.f.outputs.robos }}
       modo: ${{ steps.r.outputs.modo }}
       matriz: ${{ steps.r.outputs.matriz }}
+      rotas: ${{ steps.m.outputs.rotas }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,6 +56,11 @@ jobs:
       - id: r
         name: Robôs afetados
         run: python3 tools/robos-afetados.py mudou.txt ${{ steps.f.outputs.completo }}
+      # Robô das mudanças (dono, 28/11/2026): as telas que o PR muda, para o passe rígido (o log explica cada uma).
+      - id: m
+        name: Telas das mudanças
+        if: github.event_name == 'pull_request'
+        run: python3 tools/rotas-das-mudancas.py mudou.txt
 
   # Dado real, segredo e regra de 8: rodam em todo PR, inclusive no só de documentação (é onde mais aparece dado real).
   conferencias:
@@ -276,6 +282,70 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: robos-no-relogio-${{ matrix.momento }}
+          path: TestResults/robos
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Robô das mudanças (dono, 28/11/2026: "a cada PR ele teste as mudanças, um teste grosso, rígido, porém ele sozinho não pode passar
+  # de 5 minutos"; contrato em Shared/CDML/guias-v88/ROBO-DAS-MUDANCAS.md). Só no PR, em paralelo com os outros robôs: as telas que
+  # o PR muda (tools/rotas-das-mudancas.py), pelo menu, em 1366, 768 e 390 com toque, com o passe rígido. O ROBÔ tem 5 min (o passo
+  # e o orçamento interno de 4min30, que conta a subida do servidor); o job tem folga para o build e o Chromium. Sem tela afetada,
+  # passa em segundos ("nada a testar"). Defeito reprova; o relatório (artefato) traz a tela, a largura, o passo e a captura.
+  robo-das-mudancas:
+    needs: mudancas
+    if: github.event_name == 'pull_request' && needs.mudancas.outputs.robos == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cdml
+          POSTGRES_PASSWORD: cdml-ci
+          POSTGRES_DB: cdml_testes
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cdml"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      CDML_TESTES_POSTGRES: "Host=localhost;Port=5432;Username=cdml;Password=cdml-ci;Database=cdml_testes"
+      CDML_ROBOS: mudancas
+      CDML_ROBOS_ROTAS: ${{ needs.mudancas.outputs.rotas }}
+    steps:
+      - name: Nada a testar?
+        if: needs.mudancas.outputs.rotas == ''
+        run: |
+          echo "Robô das mudanças: nada a testar (o PR não muda tela, componente, serviço de tela nem CSS global)." | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+        if: needs.mudancas.outputs.rotas != ''
+      - uses: actions/setup-dotnet@v4
+        if: needs.mudancas.outputs.rotas != ''
+        with:
+          global-json-file: global.json
+      - name: Pacotes NuGet em cache
+        if: needs.mudancas.outputs.rotas != ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.*.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Build dos robôs (aviso é erro)
+        if: needs.mudancas.outputs.rotas != ''
+        run: dotnet build tests/CDML.Robos -c Release -warnaserror
+      - name: Navegador dos robôs (Chromium do Playwright)
+        if: needs.mudancas.outputs.rotas != ''
+        run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+      - name: Robô das mudanças (até 5 min)
+        if: needs.mudancas.outputs.rotas != ''
+        timeout-minutes: 5
+        run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~.RoboDasMudancasTests." --logger "console;verbosity=normal"
+      - name: Relatório, capturas e registro do servidor
+        if: always() && needs.mudancas.outputs.rotas != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: robo-das-mudancas
           path: TestResults/robos
           if-no-files-found: ignore
           retention-days: 14

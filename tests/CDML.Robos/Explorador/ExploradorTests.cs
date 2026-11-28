@@ -114,16 +114,20 @@ public sealed class ExploradorTests(AmbienteDosRobos ambiente) : RoboBase(ambien
         }
     }
 
-    /// <summary>Uma ação ao acaso. Devolve a frase do passo. Elemento que sumiu ou não aceita clique não é defeito: segue.</summary>
-    private static async Task<string> AgirAsync(IPage pagina, Random sorte, string telaAtual)
+    /// <summary>
+    /// Uma ação ao acaso. Devolve a frase do passo. Elemento que sumiu ou não aceita clique não é defeito: segue.
+    /// <paramref name="telas"/>: para onde o "ir para outra tela" pode ir (o robô das mudanças prende o passeio às telas do PR).
+    /// </summary>
+    internal static async Task<string> AgirAsync(IPage pagina, Random sorte, string telaAtual, IReadOnlyList<string>? telas = null, string? proibido = null)
     {
+        telas ??= Telas.Todas;
         var soOlhar = Telas.SoOlhar.Contains(telaAtual);
         var dado = sorte.Next(100);
         try
         {
             if (dado < 5 || soOlhar)
             {
-                var outra = Telas.Todas[sorte.Next(Telas.Todas.Count)];
+                var outra = telas[sorte.Next(telas.Count)];
                 await pagina.GotoAsync(outra);
                 return $"ir para {outra}";
             }
@@ -135,7 +139,7 @@ public sealed class ExploradorTests(AmbienteDosRobos ambiente) : RoboBase(ambien
             }
 
             var tipo = dado < 60 ? "clicar" : dado < 88 ? "digitar" : "escolher";
-            var alvos = await MarcarAlvosAsync(pagina, tipo);
+            var alvos = await MarcarAlvosAsync(pagina, tipo, proibido ?? Proibido);
             if (alvos.Count == 0)
             {
                 await pagina.Keyboard.PressAsync("Escape");
@@ -173,7 +177,7 @@ public sealed class ExploradorTests(AmbienteDosRobos ambiente) : RoboBase(ambien
     }
 
     /// <summary>Marca na página os elementos visíveis e habilitados do tipo pedido e devolve a descrição de cada um.</summary>
-    private static async Task<IReadOnlyList<string>> MarcarAlvosAsync(IPage pagina, string tipo) =>
+    private static async Task<IReadOnlyList<string>> MarcarAlvosAsync(IPage pagina, string tipo, string proibido) =>
         await pagina.EvaluateAsync<string[]>(
             """
             ([tipo, proibido]) => {
@@ -199,7 +203,7 @@ public sealed class ExploradorTests(AmbienteDosRobos ambiente) : RoboBase(ambien
                 return `${e.tagName.toLowerCase()} "${rotulo.replace(/\s+/g, ' ').trim().slice(0, 60)}"`;
               });
             }
-            """, new object[] { tipo, Proibido });
+            """, new object[] { tipo, proibido });
 
     private static async Task Assentar(IPage pagina)
     {
