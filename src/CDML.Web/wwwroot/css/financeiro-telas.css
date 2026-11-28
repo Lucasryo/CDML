@@ -249,3 +249,11 @@
   .mais-detalhes__resumo { min-height: var(--controle-48); }
 }
 @media (prefers-reduced-motion: reduce) { .soltar-arquivos { transition: none; } }
+
+/* Lição 27 (v89): o toque de 48 do celular vale também no tablet e em toda tela de toque (o robô da Qualidade mede em 768).
+   Só as medidas do alvo; o arranjo de cada tela continua abaixo de 768. */
+@media (pointer: coarse), (max-width: 1023px) {
+  [data-lista-contas] .tabela tbody tr[data-linha] > td.col-acao .botao--texto { min-height: var(--controle-48); }
+  .hoje-guias__linha > .botao { min-height: var(--controle-48); }
+  .mais-detalhes__resumo { min-height: var(--controle-48); }
+}
