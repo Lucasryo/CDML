@@ -75,7 +75,7 @@
                             @* QA de design (v88): o primeiro que falta e "+N"; os outros no título e para o leitor de tela. O clique abre a aba que falta. *@
                             var primeiro = selos[0];
                             var resto = selos.Skip(1).Select(x => x.Rotulo).ToList();
-                            <span class="linha linha--quebra g-4" data-selos-faltam="@string.Join("|", selos.Select(x => x.Rotulo))">
+                            <span class="linha g-4 sem-quebra" data-selos-faltam="@string.Join("|", selos.Select(x => x.Rotulo))">
                                 @if (PodeConfigurar && p.ProfissionalId is { } id)
                                 {
                                     <button type="button" class="selo selo--atencao selo--sem-ponto selo--botao" data-selo-falta="@primeiro.Rotulo" @onclick="() => Editar(id, primeiro.Passo)">@primeiro.Rotulo<span class="so-leitor">: abrir @p.Nome</span></button>
@@ -105,7 +105,8 @@
                             @if (p.Ativo) {<Botao Tipo="texto" Compacto="true" OnClick="() => DesativarAsync(p)" data-acao="desativar">Desativar</Botao>}
                             else {<Botao Tipo="texto" Compacto="true" OnClick="() => ReativarAsync(p)" data-acao="reativar">Reativar</Botao>}
                         }
-                        @if (Master && p.UsuarioId is { } uid)
+                        @* O profissional ligado acerta o acesso na aba Acesso do Editar; "Acessos" fica para quem só tem acesso (768: cabe na linha). *@
+                        @if (Master && p.UsuarioId is { } uid && (p.ProfissionalId is null || !PodeConfigurar))
                         {
                             <Botao Tipo="texto" Compacto="true" Href="@($"acessos?pessoa={uid}")" data-acao="acessos">Acessos<span class="so-leitor"> de @p.Nome</span></Botao>
                         }

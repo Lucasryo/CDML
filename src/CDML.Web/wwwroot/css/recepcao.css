@@ -201,3 +201,5 @@ button.selo.selo--botao:hover { box-shadow: inset 0 0 0 var(--traco-1) var(--cor
 @media (max-width: 767px) {
   .cartoes-de-perfil__lista { grid-template-columns: minmax(0, 1fr); }
 }
+/* Os selos do que falta numa linha só (o 1º e o "+N"), também no tablet (768). */
+[data-selos-faltam] { flex-wrap: nowrap; white-space: nowrap; }
