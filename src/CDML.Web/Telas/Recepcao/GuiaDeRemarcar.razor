@@ -101,7 +101,7 @@
             {
                 var primeiro = _sugestoes[0];
                 <SugestaoDoFluxo Rotulo="@(_mesmoTurno ? $"Mesmo turno ({RegrasDosGuiasDaAgenda.NomeDoTurno(Agendamento!.Inicio)}):" : "Próximo horário livre:")"
-                                 RotuloDaAcao="Usar" OnAcao="() => Usar(primeiro)" AcaoId="fluxo-usar-horario"
+                                 RotuloDaAcao="@(Escolhido(primeiro) ? "Escolhido" : "Usar")" OnAcao="() => Usar(primeiro)" AcaoId="fluxo-usar-horario"
                                  TipoDaAcao="@(Escolhido(primeiro) ? "secundario" : "principal")" data-proximo-livre>
                     @RegrasDoFluxoDeAgendar.Quando(primeiro.Data, primeiro.Inicio, Relogio.Hoje)
                 </SugestaoDoFluxo>

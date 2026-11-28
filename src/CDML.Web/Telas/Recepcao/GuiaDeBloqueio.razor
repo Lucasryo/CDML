@@ -166,7 +166,7 @@
             else
             {
                 <ul class="lista-simples lista-simples--quebra" data-proximos-bloqueios>
-                    @foreach (var x in _proximos.Take(5))
+                    @foreach (var x in _proximos.Take(3))
                     {
                         <li data-bloqueio="@x.BloqueioId">
                             <Celula Sub="@($"{x.Alcance} · {PeriodoDe(x)}")">@x.Motivo</Celula>
@@ -175,7 +175,7 @@
                         </li>
                     }
                 </ul>
-                @if (_proximos.Count > 5) {<p class="t-12 suave">e mais @(_proximos.Count - 5)</p>}
+                @if (_proximos.Count > 3) {<p class="t-12 suave">e mais @(_proximos.Count - 3)</p>}
             }
         </section>
     };
@@ -420,7 +420,8 @@
     private IReadOnlyList<ItemConferido> Conferidos()
     {
         var itens = new List<ItemConferido>();
-        if (!_feito && _afetados is { Count: > 0 } a) itens.Add(new(Formato.Quantos(a.Count, "paciente continua marcado", "pacientes continuam marcados"), "no passo 3, remarque cada um", Ok: false));
+        if (!_feito && _afetados is { Count: > 0 } a) itens.Add(new(Formato.Quantos(a.Count, "paciente continua marcado", "pacientes continuam marcados"),
+            Ausencia ? "a recepção recebe o aviso com eles" : PodeRemarcar ? "no passo 3, remarque cada um" : "peça à recepção para remarcar", Ok: false));
         if (_feito) itens.Add(new(Ausencia ? "Recepção avisada" : "Horário bloqueado", Periodo()));
         foreach (var r in _remarcados) itens.Add(new("Remarcado", r));
         return itens;

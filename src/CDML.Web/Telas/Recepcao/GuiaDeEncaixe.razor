@@ -37,8 +37,9 @@
     <Lado>
         <ResumoDaAcao data-resumo-do-encaixe>
             <LinhaDoResumo Rotulo="Paciente" Selo="@(_novo ? "cadastro novo" : null)" TipoDoSelo="sucesso">@(_paciente ?? "—")</LinhaDoResumo>
-            <LinhaDoResumo Rotulo="Com">@(Escolhida?.Nome ?? "—")</LinhaDoResumo>
-            <LinhaDoResumo Rotulo="Na espera">@(Escolhida is { } f ? Espera(f) : "—")</LinhaDoResumo>
+            @* Até o passo 2 a fila sugerida não aparece no resumo: é sugestão, não escolha (o sistema não põe palpite no resumo). *@
+            <LinhaDoResumo Rotulo="Com">@(_passo >= 2 && Escolhida is { } c ? c.Nome : "—")</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Na espera">@(_passo >= 2 && Escolhida is { } f ? Espera(f) : "—")</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Como" Forte="true">@Como()</LinhaDoResumo>
         </ResumoDaAcao>
         @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" Vivo="!_feito" />}
@@ -148,7 +149,7 @@
             else
             {
                 var menor = _filas[0];
-                <SugestaoDoFluxo Rotulo="Fila menor:" RotuloDaAcao="Usar" OnAcao="() => _profissionalId = menor.ProfissionalId" AcaoId="fluxo-usar-fila"
+                <SugestaoDoFluxo Rotulo="Fila menor:" RotuloDaAcao="@(_profissionalId == menor.ProfissionalId ? "Escolhido" : "Usar")" OnAcao="() => _profissionalId = menor.ProfissionalId" AcaoId="fluxo-usar-fila"
                                  TipoDaAcao="@(_profissionalId == menor.ProfissionalId ? "secundario" : "principal")" data-fila-menor>
                     @menor.Nome · @Espera(menor)
                 </SugestaoDoFluxo>
@@ -220,7 +221,7 @@
         <div class="pilha g-16" data-passo-confirmar>
             @if (PorOrdem)
             {
-                <p class="t-14" data-por-ordem>@Escolhida!.Nome atende por ordem de chegada: @(_paciente ?? "o paciente") entra na fila agora.</p>
+                <p data-por-ordem>@Escolhida!.Nome atende por ordem de chegada: @(_paciente ?? "o paciente") entra na fila agora.</p>
             }
             else
             {

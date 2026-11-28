@@ -38,9 +38,10 @@ public static class RegrasDosGuiasDaAgenda
     {
         ArgumentNullException.ThrowIfNull(paciente);
         var primeiro = paciente.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? paciente;
-        var onde = string.IsNullOrWhiteSpace(clinica) ? "na clínica" : $"na {clinica.Trim()}";
-        return $"Olá, {primeiro}! Seu horário com {profissional} {onde} mudou: era {Dia(deData)} às {Hora(deHora)} e agora é "
-            + $"{Dia(paraData)} às {Hora(paraHora)}. Se não puder vir, responda esta mensagem.";
+        // A clínica assina no fim (o nome dela nem sempre aceita "na" ou "no" antes).
+        var assinatura = string.IsNullOrWhiteSpace(clinica) ? string.Empty : $" {clinica.Trim()}";
+        return $"Olá, {primeiro}! Seu horário com {profissional} mudou: era {Dia(deData)} às {Hora(deHora)} e agora é "
+            + $"{Dia(paraData)} às {Hora(paraHora)}. Se não puder vir, responda esta mensagem.{assinatura}";
     }
 
     /// <summary>

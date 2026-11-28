@@ -32,9 +32,9 @@ public class RegrasDosGuiasDaAgendaTests
     {
         var m = RegrasDosGuiasDaAgenda.MensagemDeRemarcacao("Rosa Inventada Lima", "Clínica Fictícia", "Dra. Lívia Moraes",
             new DateOnly(2026, 12, 1), new TimeOnly(9, 0), new DateOnly(2026, 12, 3), new TimeOnly(10, 30));
-        m.Should().StartWith("Olá, Rosa!").And.Contain("Dra. Lívia Moraes na Clínica Fictícia")
+        m.Should().StartWith("Olá, Rosa!").And.Contain("com Dra. Lívia Moraes mudou").And.EndWith("responda esta mensagem. Clínica Fictícia")
             .And.Contain("era ter, 01/12 às 09:00").And.Contain("agora é qui, 03/12 às 10:30").And.NotContain("Inventada");
-        RegrasDosGuiasDaAgenda.MensagemDeRemarcacao("Rosa", null, "Dr. X", Dia, new TimeOnly(9, 0), Dia, new TimeOnly(10, 0)).Should().Contain("Dr. X na clínica");
+        RegrasDosGuiasDaAgenda.MensagemDeRemarcacao("Rosa", null, "Dr. X", Dia, new TimeOnly(9, 0), Dia, new TimeOnly(10, 0)).Should().EndWith("responda esta mensagem.");
     }
 
     [Fact]
