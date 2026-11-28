@@ -30,6 +30,11 @@ public class TabelaDoParticularSemModalidadeTests : ContextoDasTelas
         primeiraLinha!.QuerySelectorAll("#np-especialidade").Should().HaveCount(1, "a especialidade fica ao lado do tipo");
         primeiraLinha.QuerySelectorAll("#np-prof").Should().BeEmpty("o profissional fica embaixo");
         t.Markup.IndexOf("id=\"np-especialidade\"", StringComparison.Ordinal).Should().BeLessThan(t.Markup.IndexOf("id=\"np-prof\"", StringComparison.Ordinal));
+        // O foco ao abrir tem de cair num elemento que recebe foco; senão fica fora do pop-out e o Esc não fecha.
+        var focos = t.FindAll("[data-foco]");
+        focos.Should().ContainSingle();
+        focos[0].TagName.ToLowerInvariant().Should().BeOneOf(["button", "input", "select", "textarea"], "cdml.abrirFlutuante chama focus() nele");
+        focos[0].Id.Should().Be("np-especialidade");
     }
 
     [Fact]

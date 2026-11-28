@@ -95,11 +95,13 @@
             @* Dono, 28/11/2026 (v89, ponto 4): o preço é por tipo, especialidade e profissional (opcional); a "Modalidade" saiu.
                O preço antigo gravado com um tipo de atendimento da agenda continua valendo e aparece na linha ("só em …"). *@
             @* Ordem em que a pessoa pensa (QA de design v89): o quê e de que especialidade; embaixo, com quem. *@
+            @* O foco ao abrir vai à Especialidade (um botão de verdade): o Tipo já vem escolhido, e o data-foco no grupo do segmentado
+               não recebe foco — o foco ficava fora do pop-out e o Esc não fechava (robô das mudanças, Qualidade, v89). *@
             <div class="grade grade--2">
-                <CampoSegmentado Rotulo="Tipo de atendimento" Id="np-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("Tipo")" data-foco />
+                <CampoSegmentado Rotulo="Tipo de atendimento" Id="np-tipo" Opcoes="Tipos" Valor="@_tipo" ValorChanged="v => _tipo = v" Erro="@_r?.Erro("Tipo")" />
                 <CampoEscolha Rotulo="Especialidade" Id="np-especialidade" Opcoes="@(_leitura.Dado is { } de ? Especialidades(de) : [])" Valor="@_especialidade"
                               ValorChanged="v => _especialidade = v" Escolha="Todas" Procurar="Nome da especialidade" Vazio="Nenhuma especialidade cadastrada" Opcional="true"
-                              Erro="@_r?.Erro("Especialidade")" Dica="Vazio: vale para todas." />
+                              Erro="@_r?.Erro("Especialidade")" Dica="Vazio: vale para todas." data-foco />
             </div>
             <CampoSelecao Rotulo="Profissional" Id="np-prof" Opcoes="@(_leitura.Dado is { } d ? Opcoes(d.Profissionais) : [])" Valor="@_profissional" ValorChanged="v => _profissional = v"
                           Erro="@_r?.Erro("Profissional")" Escolha="Todos" Opcional="true" />
