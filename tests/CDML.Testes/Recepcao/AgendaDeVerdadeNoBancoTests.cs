@@ -245,4 +245,31 @@ public class AgendaDeVerdadeNoBancoTests
 
         public Task<RespostaDoAvisoDeVaga> AvisarAsync(AvisoDeVaga aviso, CancellationToken ct = default) => throw new HttpRequestException("rede fora");
     }
+
+    /// <summary>
+    /// v89 (Chefe, 28/11/2026): o "Repetir" do guia do Agendar usa a regra de sempre; "até a data" vira a quantidade de datas da regra até
+    /// aquele dia. Uma série até 14/12 nas segundas desde 16/11 tem 5 sessões; o bloqueio do dia 07/12 fica de fora, com o motivo.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Repetir_ate_a_data_marca_as_datas_da_regra_e_o_dia_bloqueado_fica_de_fora()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        (await a.Servico<IServicoDaAgenda>().BloquearAsync(new DadosDoBloqueio(c.Psicologo, new DateOnly(2026, 12, 7), null, null, null, "Congresso"))).Sucesso.Should().BeTrue();
+        var quantidade = RegrasDaSerie.QuantidadeAte(Segunda, [DayOfWeek.Monday], 1, new DateOnly(2026, 12, 14));
+        quantidade.Should().Be(5);
+        var pedido = new DadosDaSerie(new DadosDoAgendamento(c.Paciente, c.Psicologo, Segunda, new TimeOnly(10, 0), TipoDeAgendamento.Consulta, null), [DayOfWeek.Monday], 1, quantidade);
+        var serie = await a.Servico<IServicoDaMarcacao>().MarcarSerieAsync(pedido);
+        serie.Sucesso.Should().BeTrue(serie.Mensagem);
+        serie.Valor!.Sessoes[^1].Data.Should().Be(new DateOnly(2026, 12, 14), "a última é a data pedida");
+        serie.Valor.Marcadas.Should().Be(4);
+        serie.Valor.Sessoes.Single(s => !s.Cabe).Motivo.Should().Contain("Congresso");
+
+        // Prova negativa: "até" na mesma semana dá uma sessão só, e a regra de sempre recusa (série é de 2 a 52).
+        var uma = RegrasDaSerie.QuantidadeAte(Segunda, [DayOfWeek.Monday], 1, Segunda.AddDays(3));
+        uma.Should().Be(1);
+        var recusada = await a.Servico<IServicoDaMarcacao>().PreverSerieAsync(pedido with { Quantidade = uma });
+        recusada.Sucesso.Should().BeFalse();
+        recusada.Campo.Should().Be("quantidade");
+    }
 }

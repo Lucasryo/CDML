@@ -80,9 +80,27 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         // O resumo do guia diz o pacote no lugar do pagamento (a sessão sai do pacote no atendimento).
         await Expect(Ajuda.GuiaDeAgendar(p).Locator("[data-resumo-do-fluxo]")).ToContainTextAsync(new Regex("[Pp]acote|[Ss]essão"), new() { Timeout = 15_000 });
         await s.ConferirAsync("depois de agendar a próxima coberta pelo pacote");
+
+        // v89 (Chefe): a série voltou DENTRO do guia. O fim do guia oferece "Marcar as próximas sessões" do pacote: o guia abre de novo
+        // com o "Repetir" ligado e a quantidade do saldo; "Ver as datas" mostra a prévia e "Marcar a série" marca o que cabe.
+        var guia = Ajuda.GuiaDeAgendar(p);
+        var proximas = guia.Locator("[data-acao=fluxo-proximas-sessoes]");
+        await Expect(proximas).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        {
+            s.Passo("Marcar as próximas sessões do pacote: Repetir já ligado, ver as datas e marcar a série");
+            await proximas.ClickAsync();
+            var serie = Ajuda.GuiaDeAgendar(p);
+            await Expect(serie.Locator("[data-campos-da-serie]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await serie.Locator("[data-acao=ver-datas-da-serie]").ClickAsync();
+            await Expect(serie.Locator("[data-previa-da-serie]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await serie.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            await Expect(serie.Locator("[data-confirmar-serie]")).ToBeVisibleAsync();
+            await serie.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            await Expect(serie.Locator("[data-serie-marcada]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await s.ConferirAsync("depois de marcar a série do pacote pelo guia");
+        }
+
         await Ajuda.FecharOGuiaAsync(p);
-        // v89: a série "Marcar as próximas sessões" saiu do Agendar com o pop-out antigo; continua só pelo atalho ?acao=proximas
-        // (depois de vender o pacote na chegada). Este robô deixa de conferir a série até ela voltar no guia.
     });
 
     [FatoDoRoteiro]

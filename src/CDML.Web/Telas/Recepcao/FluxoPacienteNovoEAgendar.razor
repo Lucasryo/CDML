@@ -356,10 +356,10 @@
                     else
                     {
                         <CampoData Rotulo="Até" Id="fa-serie-ate" Valor="_ateDia" ValorChanged="v => { _ateDia = v; _previaSerie = null; }" Minimo="_horario?.Data"
-                                   SituacaoDoDia="CalendarioDaVez().Situacao" OnMesVisivel="m => CalendarioDaVez().MesVisivelAsync(m)" Erro="@_erroDaSerie?.Erro("Ate")" />
+                                   SituacaoDoDia="CalendarioDaVez().Situacao" OnMesVisivel="m => CalendarioDaVez().MesVisivelAsync(m)" Erro="@(_erroDaSerie?.Erro("Ate") ?? _erroDaSerie?.Erro("Quantidade"))" />
                     }
                     @if (_erroDaSerie is { Ok: false } es && es.Erros.Count == 0) {<Aviso Tipo="erro" data-recusa-da-serie>@es.Mensagem</Aviso>}
-                    @if (_erroDaSerie?.Erro("Dias") is { } erroDias) {<Aviso Tipo="erro">@erroDias</Aviso>}
+                    @if ((_erroDaSerie?.Erro("Dias") ?? _erroDaSerie?.Erro("Frequencia")) is { } erroDias) {<Aviso Tipo="erro">@erroDias</Aviso>}
                     <Botao Tipo="secundario" Compacto="true" OnClick="PreverSerieAsync" data-acao="ver-datas-da-serie">Ver as datas</Botao>
                     @if (_previaSerie is { } previa)
                     {
@@ -422,7 +422,7 @@
                 return null;
             }
 
-            quantidade = RegrasDaSerie.Datas(h.Data, _diasDaSerie, _aCada, RegrasDaSerie.Maximo).Count(d => d <= ate);
+            quantidade = RegrasDaSerie.QuantidadeAte(h.Data, _diasDaSerie, _aCada, ate);
         }
         else if (!int.TryParse(_quantidade, NumberStyles.None, CultureInfo.InvariantCulture, out quantidade))
         {

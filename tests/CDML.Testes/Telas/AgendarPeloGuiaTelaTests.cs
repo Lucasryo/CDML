@@ -79,4 +79,43 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         t.FindAll("[data-acao=agendar]").Should().BeEmpty("quem não agenda não vê o Agendar");
         t.FindAll(Fluxo).Should().BeEmpty();
     }
+
+    /// <summary>v89 (Chefe, 28/11/2026): "Repetir (série)" dentro do guia, no passo "quando", com a regra de sempre e a prévia das datas.</summary>
+    [Fact]
+    public async Task Repetir_ate_a_data_mostra_a_previa_das_datas_e_marca_a_serie_no_guia()
+    {
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
+        var livia = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Dra. Lívia Moraes");
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}&dia=2026-11-16");
+        var t = RenderComponent<Agenda>();
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-fluxo-pilulas=fa-hora] [data-valor]").Count > 0);
+        NaFila(t, () => t.FindAll("[data-fluxo-pilulas=fa-hora] [data-valor]")[0].Click());
+        Esperar(t, () => t.FindAll("[data-repetir]").Count == 1);
+
+        NaFila(t, () => t.Find("[data-repetir]").Change(true));
+        Esperar(t, () => t.FindAll("[data-campos-da-serie]").Count == 1);
+        t.Find("[data-dia-da-serie=Monday]").HasAttribute("checked").Should().BeTrue("o dia do horário já vem marcado");
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("prova negativa: sem ver as datas, não segue");
+        t.Find($"{Fluxo} [data-motivo-do-botao]").TextContent.Should().Be("Veja as datas da série.");
+
+        // Prova negativa: "até" na mesma semana é uma sessão só, e a regra recusa.
+        NaFila(t, () => t.Find("#fa-termina-data").Click());
+        Esperar(t, () => t.FindAll("#fa-serie-ate").Count == 1);
+        NaFila(t, () => t.Find("#fa-serie-ate").Change("18/11/2026"));
+        NaFila(t, () => t.Find("[data-acao=ver-datas-da-serie]").Click());
+        Esperar(t, () => t.Markup.Contains("2 a 52", StringComparison.Ordinal));
+        t.FindAll("[data-previa-da-serie]").Should().BeEmpty();
+
+        NaFila(t, () => t.Find("#fa-serie-ate").Change("14/12/2026"));
+        NaFila(t, () => t.Find("[data-acao=ver-datas-da-serie]").Click());
+        Esperar(t, () => t.FindAll("[data-previa-da-serie] .sessoes__item").Count == 5);
+        t.FindAll("[data-previa-da-serie] .sessoes__item").Should().OnlyContain(li => li.TextContent.Contains("seg", StringComparison.OrdinalIgnoreCase));
+        NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-principal]").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='3'] [data-confirmar-serie]").Count == 1);
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").TextContent.Should().StartWith("Marcar a série");
+        NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-principal]").Click());
+        Esperar(t, () => t.FindAll("[data-serie-marcada]").Count == 1);
+        t.Find("[data-serie-marcada]").TextContent.Should().Contain("sessões marcadas");
+        t.FindAll("[data-flutuante=agendar]").Should().BeEmpty("o pop-out antigo saiu de vez");
+    }
 }

@@ -263,121 +263,10 @@ else
     </div>
 }
 
-@* Teste de uso, 24/11/2026 (G9): o convite é o pop-out GRANDE do design system (Flutuante): foco no primeiro campo, Esc fecha e
-   devolve o foco, um por vez. Antes, um painel estreito feito à mão ao lado. *@
-<Flutuante Aberto="_convite is not null" OnFechar="() => _convite = null" Id="convidar" Tipo="modal modal--acao modal--detalhe" Titulo="Convidar pessoa"
-           Subtitulo="@($"Recebe uma senha provisória e, ao entrar, cria a sua{(Politica.SegundoFator ? " e cadastra o aplicativo" : string.Empty)}.")">
-    <ChildContent>
-        @if (_convite is not null)
-        {
-                <AvisoDaEntrada Tom="erro" Texto="@_erroDoPainel" />
-                <div class="campo">
-                    <label class="rotulo" for="cv-n">Nome</label>
-                    <input class="entrada" type="text" id="cv-n" @bind="_convite.Nome" autocomplete="off" />
-                </div>
-                <div class="campo">
-                    <label class="rotulo" for="cv-e">E-mail</label>
-                    <input class="entrada" type="email" id="cv-e" @bind="_convite.Email" autocomplete="off" />
-                </div>
-                <div class="campo">
-                    <label class="rotulo" for="cv-p">Perfil</label>
-                    <span class="select">
-                        <select class="entrada" id="cv-p" @bind="_convite.PerfilId" aria-describedby="cv-p-dica">
-                            @foreach (var p in _perfis ?? [])
-                            {
-                                <option value="@p.Id">@p.Nome</option>
-                            }
-                        </select>
-                    </span>
-                    <p class="dica" id="cv-p-dica" data-convite-oqueve>@(_perfis?.FirstOrDefault(p => p.Id == _convite.PerfilId)?.OQueVe)</p>
-                </div>
-                @* Dono, 24/11/2026: criar o acesso e ligar o médico num lugar só (antes: criar aqui e depois ligar na grade da Agenda). *@
-                <div class="campo" data-convite-profissional>
-                    <label class="rotulo" for="cv-prof">Atende pacientes?</label>
-                    <span class="select">
-                        <select class="entrada" id="cv-prof" @bind="_convite.Profissional" aria-describedby="cv-prof-dica">
-                            <option value="nenhum">Não: não é profissional de saúde</option>
-                            <option value="novo">Sim: cadastrar como profissional novo</option>
-                            @foreach (var pr in ProfissionaisLivres(null))
-                            {
-                                <option value="@pr.ProfissionalId">Sim: é @pr.Nome@(pr.Especialidade is { } es ? $" · {es}" : null)</option>
-                            }
-                        </select>
-                    </span>
-                    <p class="dica" id="cv-prof-dica">Ligado ao profissional, a pessoa vê a própria agenda, atende e assina como ele. A agenda, os valores e o que falta se acertam depois na Equipe.</p>
-                </div>
-                @if (_convite.Profissional == "novo")
-                {
-                    <div class="grade grade--3" data-convite-novo-profissional>
-                        <div class="campo">
-                            <label class="rotulo" for="cv-conselho">Conselho</label>
-                            <span class="select"><select class="entrada" id="cv-conselho" @bind="_convite.Conselho">
-                                @foreach (var o in EscolhasDoConselho.Conselhos(_convite.Conselho)) {<option value="@o.Valor">@o.Valor · @o.Rotulo</option>}
-                            </select></span>
-                        </div>
-                        <div class="campo">
-                            <label class="rotulo" for="cv-numero">Número no conselho</label>
-                            <input class="entrada" type="text" id="cv-numero" maxlength="15" @bind="_convite.Numero" autocomplete="off" />
-                        </div>
-                        <div class="campo">
-                            <label class="rotulo" for="cv-uf">UF do conselho</label>
-                            <span class="select"><select class="entrada" id="cv-uf" @bind="_convite.Uf">
-                                <option value="">Escolha a UF</option>
-                                @foreach (var o in EscolhasDoConselho.Ufs(_convite.Uf)) {<option value="@o.Valor">@o.Valor · @o.Rotulo</option>}
-                            </select></span>
-                        </div>
-                    </div>
-                    <div class="grade grade--2">
-                    <div class="campo">
-                        <label class="rotulo" for="cv-cbo">CBO</label>
-                        <input class="entrada" type="text" inputmode="numeric" id="cv-cbo" maxlength="6" @bind="_convite.Cbo" autocomplete="off" aria-describedby="cv-cbo-dica" />
-                        <p class="dica" id="cv-cbo-dica">6 números da ocupação na guia TISS. 225125 é médico clínico.</p>
-                    </div>
-                    <div class="campo">
-                        <label class="rotulo" for="cv-esp">Especialidade</label>
-                        <span class="select"><select class="entrada" id="cv-esp" @bind="_convite.Especialidade">
-                            <option value="">Nenhuma</option>
-                            @foreach (var e in _especialidades) {<option value="@e">@e</option>}
-                        </select></span>
-                    </div>
-                    </div>
-                }
-                @if (Politica.SegundoFator) {<AvisoDaEntrada Texto="Segundo fator obrigatório: aplicativo autenticador, cadastrado no primeiro acesso." />}
-        }
-    </ChildContent>
-    <Rodape>
-                <button type="button" class="botao botao--secundario" @onclick="() => _convite = null">Cancelar</button>
-                <button type="button" class="botao botao--principal" disabled="@_ocupado" @onclick="CriarAsync">Criar acesso</button>
-            </Rodape>
-</Flutuante>
-
 @code {
     private enum Aba { Pessoas, Perfis, Historico }
 
-    private sealed class Convite
-    {
-        public string Nome { get; set; } = string.Empty;
-
-        public string Email { get; set; } = string.Empty;
-
-        public Guid PerfilId { get; set; }
-
-        /// <summary>"nenhum", "novo" ou o Id do profissional a ligar.</summary>
-        public string Profissional { get; set; } = "nenhum";
-
-        public string? Conselho { get; set; } = "CRM";
-
-        public string? Numero { get; set; }
-
-        public string? Uf { get; set; }
-
-        public string? Especialidade { get; set; }
-
-        public string? Cbo { get; set; } = "225125";
-    }
-
     private IReadOnlyList<ProfissionalNaAgenda> _profissionais = [];
-    private IReadOnlyList<string> _especialidades = [];
     private string _profDaPessoa = "nenhum";
 
     /// <summary>Os profissionais sem usuário (e o já ligado a esta pessoa, para continuar aparecendo).</summary>
@@ -393,7 +282,6 @@ else
     private string? _tom;
     private string? _segredo;
     private string? _avisoDoProfissional;
-    private string? _ufComum;
     private string? _erroDoPainel;
     private bool _ocupado;
     private bool _podeGerenciar;
@@ -408,7 +296,6 @@ else
     private LinhaDePerfil? _perfilEmEdicao;
     private HashSet<string> _marcadasDoPerfil = new(StringComparer.Ordinal);
 
-    private Convite? _convite;
 
     private IReadOnlySet<string>? BaseDaPessoa =>
         _perfis?.FirstOrDefault(p => p.Id == _perfilDaPessoa)?.Permissoes.ToHashSet(StringComparer.Ordinal);
@@ -440,12 +327,6 @@ else
             if (_podeGerenciar)
             {
                 _profissionais = await escopo.ServiceProvider.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync();
-                _especialidades = (await escopo.ServiceProvider.GetRequiredService<IEspecialidadesNaTela>().ListarAsync())
-                    .Where(e => e.Ativa).Select(e => e.Nome).ToList();
-                // A UF que a clínica mais usa no cadastro dos profissionais já vem marcada (a pessoa confere).
-                _ufComum = (await escopo.ServiceProvider.GetRequiredService<IProfissionaisDaClinica>().ListarAsync(false))
-                    .Where(p => !string.IsNullOrWhiteSpace(p.UfDoConselho)).GroupBy(p => p.UfDoConselho.ToUpperInvariant())
-                    .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
             }
         }
         catch (AcessoNegadoException e)
@@ -573,75 +454,6 @@ else
         {
             _confirmarDesativar = false;
         }
-    }
-
-    private void AbrirConvite()
-    {
-        _erroDoPainel = null;
-        _convite = new Convite { Uf = _ufComum, PerfilId = _perfis?.FirstOrDefault(p => p.Partida == PerfilDePartida.Financeiro)?.Id ?? _perfis?.FirstOrDefault()?.Id ?? Guid.Empty };
-    }
-
-    private async Task CriarAsync()
-    {
-        var convite = _convite!;
-        if (convite.Profissional == "novo" && string.IsNullOrWhiteSpace(convite.Numero))
-        {
-            _erroDoPainel = "Informe o número no conselho do profissional novo (até 15 caracteres).";
-            return;
-        }
-
-        if (convite.Profissional == "novo" && string.IsNullOrWhiteSpace(convite.Uf))
-        {
-            _erroDoPainel = "Escolha a UF do conselho do profissional novo.";
-            return;
-        }
-
-        if (!await ExecutarAsync(s => s.CriarAsync(convite.Nome, convite.Email, convite.PerfilId),
-                $"Acesso criado para {convite.Nome.Trim()}. Senha provisória (aparece só agora; passe pessoalmente ou por telefone; vale 72 h):", mantemPainel: true))
-        {
-            return;
-        }
-
-        _convite = null;
-        if (convite.Profissional == "nenhum")
-        {
-            return;
-        }
-
-        var email = convite.Email.Trim();
-        var usuario = _usuarios?.FirstOrDefault(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase));
-        if (usuario is null)
-        {
-            _avisoDoProfissional = "Não achei o acesso novo para ligar ao profissional: abra a pessoa e escolha o profissional.";
-            return;
-        }
-
-        Guid? profissional = Guid.TryParse(convite.Profissional, out var id) ? id : null;
-        if (convite.Profissional == "novo")
-        {
-            await using var escopo = Operacao.Abrir();
-            var agenda = escopo.ServiceProvider.GetRequiredService<IAgendaNaTela>();
-            var r = await agenda.CadastrarProfissionalComUsuarioAsync(new DadosDoProfissional(convite.Nome.Trim(), convite.Conselho ?? "CRM", convite.Numero!.Trim(),
-                convite.Uf ?? string.Empty, convite.Cbo?.Trim() ?? string.Empty, string.IsNullOrEmpty(convite.Especialidade) ? null : convite.Especialidade), usuario.Id);
-            if (!r.Ok)
-            {
-                _avisoDoProfissional = $"O profissional não foi cadastrado ({r.Erros.Values.FirstOrDefault() ?? r.Mensagem}): cadastre em Configuração › Equipe e ligue abrindo a pessoa.";
-                return;
-            }
-
-            _profissionais = await agenda.ProfissionaisAsync();
-            _avisoDoProfissional = "Já está ligado ao profissional: complete a agenda e os valores em Configuração › Equipe.";
-            return;
-        }
-
-        if (profissional is null || !await LigarAsync(usuario.Id, null, profissional))
-        {
-            _avisoDoProfissional = $"A ligação com o profissional não foi feita{(_erroDoPainel is { } e ? $" ({e})" : string.Empty)}: abra a pessoa e escolha o profissional.";
-            _erroDoPainel = null;
-            return;
-        }
-
-        _avisoDoProfissional = "Já está ligado ao profissional: complete a agenda e os valores em Configuração › Equipe.";
     }
 
     private void AbrirPerfis()
