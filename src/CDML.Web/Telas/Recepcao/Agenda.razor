@@ -42,7 +42,7 @@
     <Acoes>
         <Botao Tipo="texto" Icone="busca" OnClick="() => AbrirProcura(null)" data-acao="achar-horario">Achar horário</Botao>
         @* Catálogo de fluxos, onda 1 (dono, 26/11/2026): o caminho guiado do paciente novo ao horário marcado (e pago). O Agendar de sempre continua. *@
-        @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Icone="pessoa" OnClick="() => _fluxoAgendar = true" data-acao="fluxo-paciente-agendar">Paciente novo + agendar</Botao>}
+        @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Icone="pessoa" OnClick="() => AbrirAgendar(null, null, null, true)" data-acao="encaixar">Encaixar</Botao>}
         @* Dono, 25/11/2026: a agenda em folha A4 (o dia do profissional escolhido ou de todos, um por página; a semana do profissional). *@
         @if (_visao is "dia" or "semana" && LinkDeImprimir() is { } imprimir)
         {
@@ -327,7 +327,8 @@
 
 @if (Usuario.Pode(P.Agendar))
 {
-    <FluxoPacienteNovoEAgendar Aberto="_fluxoAgendar" OnFechar="() => _fluxoAgendar = false" OnAgendado="RecarregarAsync" />
+    <FluxoPacienteNovoEAgendar Aberto="_fluxoAgendar" OnFechar="() => { _fluxoAgendar = false; _guia = null; }" OnAgendado="RecarregarAsync"
+                               PacienteId="_guia?.PacienteId" ProfissionalId="_guia?.ProfissionalId" Dia="_guia?.Dia" Hora="_guia?.Hora" TipoId="_guia?.TipoId" Encaixe="@(_guia?.Encaixe ?? false)" />
 }
 
 @* ───────────── Remarcar (guia, v88) ───────────── *@
@@ -646,7 +647,7 @@
             case "agendar" when Usuario.Pode(P.Agendar):
                 await AbrirAgendar(null, DiaPedido is null ? null : _dia, HoraPedida, HoraPedida is not null && SemGradePedido == 1); break;
             case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
-            case "fluxo-agendar" when Usuario.Pode(P.Agendar): _fluxoAgendar = true; break;
+            case "fluxo-agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, false); break;
             // A Primeira configuração (passo "Grade da agenda") leva direto à grade dos profissionais.
             case "grade" when Usuario.Pode(P.ConfigurarAgenda): await AbrirGrade(null); break;
             case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
@@ -1534,7 +1535,27 @@
         await RecarregarAsync();
     }
 
-    private async Task AbrirAgendar(Guid? profissional, DateOnly? data, TimeOnly? hora, bool encaixe)
+    /// <summary>
+    /// v89 (dono, 28/11/2026): toda entrada de agendar (o botão, o livre da grade, o encaixe, ?acao=agendar da Minha agenda e dos
+    /// retornos) abre o guia "Paciente novo + agendar", com o que a origem sabe preenchido. O formulário antigo ficou só para a série
+    /// das próximas sessões do pacote.
+    /// </summary>
+    private Task AbrirAgendar(Guid? profissional, DateOnly? data, TimeOnly? hora, bool encaixe)
+    {
+        _aberto = null;
+        var p = profissional ?? (Acao is "agendar" or "encaixe" ? ProfissionalPedido : null) ?? _filtro;
+        _guia = new PreenchimentoDoGuia(Acao is "agendar" or "encaixe" ? PacientePedido : null, p, data, hora,
+            RetornoPedido == 1 && Acao == "agendar" ? TipoDeRetorno(p)?.TipoId : null, encaixe);
+        _fluxoAgendar = true;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>O que a origem do agendar já sabe, para o guia vir preenchido.</summary>
+    private sealed record PreenchimentoDoGuia(Guid? PacienteId, Guid? ProfissionalId, DateOnly? Dia, TimeOnly? Hora, Guid? TipoId, bool Encaixe);
+
+    private PreenchimentoDoGuia? _guia;
+
+    private async Task AbrirFormularioDeSerie(Guid? profissional, DateOnly? data, TimeOnly? hora, bool encaixe)
     {
         _aberto = null;
         _rForm = null;
@@ -1586,11 +1607,9 @@
     private async Task MarcarOpcao(HorarioSugerido h, Guid? tipo)
     {
         _procura = null;
-        await AbrirAgendar(h.ProfissionalId, h.Data, null, false);
-        if (_form is not { } f) return;
-        if (tipo is not null) f.TipoId = tipo;
-        await LerLivresAsync();
-        f.Hora = RotulosDaRecepcao.Hora(h.Inicio);
+        // v89: a opção achada abre o guia com o horário já escolhido.
+        await AbrirAgendar(h.ProfissionalId, h.Data, h.Inicio, false);
+        if (tipo is not null && _guia is { } g) _guia = g with { TipoId = tipo };
     }
 
     /// <summary>

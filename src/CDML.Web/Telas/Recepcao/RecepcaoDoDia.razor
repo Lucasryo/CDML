@@ -42,8 +42,14 @@
     <Acoes>
         @* v88: "Chegou sem horário" e "Encaixar paciente" (que levava para a Agenda) viraram um guia só: quem → com quem → confirmar. *@
         @if (!EhMesa && (Usuario.Pode(P.RegistrarChegada) || Usuario.Pode(P.Agendar))) {<Botao Icone="mais" OnClick="() => _encaixe = true" data-acao="encaixe">Encaixar paciente</Botao>}
+        @* v89 (dono, 28/11/2026): "Agendar" é a ação principal da Recepção do dia; abre o mesmo guia da Agenda, aqui mesmo. *@
+        @if (!EhMesa && Usuario.Pode(P.Agendar)) {<Botao Tipo="principal" Icone="calendario" OnClick="() => _agendar = true" data-acao="agendar">Agendar</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
+@if (Usuario.Pode(P.Agendar))
+{
+    <FluxoPacienteNovoEAgendar Aberto="_agendar" OnFechar="() => _agendar = false" OnAgendado="CarregarAsync" />
+}
 <PortaComVisoes Grupo="PortasDaClinica.RecepcaoDoDia" Ativa="@(EhMesa ? "mesa" : "lista")" />
 
 @if (EhMesa)
@@ -556,6 +562,9 @@ else
     private DateOnly _dia;
     /// <summary>A vista da Mesa do dia (/recepcao/mesa): "profissionais", "linha" ou "retornos".</summary>
     private string _vistaDaMesa = "profissionais";
+
+    /// <summary>v89: o guia "Paciente novo + agendar" aberto pela ação principal.</summary>
+    private bool _agendar;
 
     /// <summary>A rota /recepcao/mesa: a Mesa do dia (os profissionais, a linha do tempo, os retornos e os avisos da mesa).</summary>
     private bool EhMesa => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/').Equals("recepcao/mesa", StringComparison.OrdinalIgnoreCase);
