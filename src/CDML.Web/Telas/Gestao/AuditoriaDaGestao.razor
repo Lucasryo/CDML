@@ -21,6 +21,7 @@
         <Botao Tipo="texto" Icone="arquivo" Href="@LinkDaFolha()" Desabilitado="@(_pagina is not { Total: > 0 })" data-acao="exportar-pdf">Imprimir ou PDF</Botao>
     </Acoes>
 </CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.Auditoria" Ativa="acoes" />
 
 <div class="auditoria-filtros" data-filtros-auditoria>
     <CampoData Rotulo="De" Id="au-de" Valor="_de" ValorChanged="v => { _de = v; return FiltrarAsync(); }" Erro="@_erroPeriodo" />
