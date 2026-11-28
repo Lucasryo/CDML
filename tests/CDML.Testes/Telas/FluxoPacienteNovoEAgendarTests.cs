@@ -22,8 +22,8 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
     private IRenderedComponent<Agenda> AbrirOFluxo()
     {
         var t = RenderComponent<Agenda>();
-        Esperar(t, () => t.FindAll("[data-acao=fluxo-paciente-agendar]").Count == 1);
-        NaFila(t, () => t.Find("[data-acao=fluxo-paciente-agendar]").Click());
+        Esperar(t, () => t.FindAll(".pagina__cab [data-acao=agendar]").Count == 1);
+        NaFila(t, () => t.Find(".pagina__cab [data-acao=agendar]").Click());
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='1'] #ep-busca").Count == 1);
         return t;
     }
@@ -129,7 +129,7 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
 
         NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-fechar], {Fluxo} [aria-label=Fechar]").Click());
         Esperar(t, () => t.FindAll(Fluxo).Count == 0);
-        NaFila(t, () => t.Find("[data-acao=fluxo-paciente-agendar]").Click());
+        NaFila(t, () => t.Find(".pagina__cab [data-acao=agendar]").Click());
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='1'] #ep-busca").Count == 1);
         t.FindAll($"{Fluxo} [data-paciente-escolhido]").Should().BeEmpty("fechar recomeça o fluxo do zero");
     }

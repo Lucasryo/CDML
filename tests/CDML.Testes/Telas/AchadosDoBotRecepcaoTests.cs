@@ -27,8 +27,11 @@ public class AchadosDoBotRecepcaoTests : ContextoDasTelas
         NaFila(t, () => t.Find("#pr-nascimento").Change("10/03/1990"));
         NaFila(t, () => t.Find("#pr-telefone").Input("(00) 90000-4322"));
         NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
-        Esperar(t, () => t.FindAll("[data-paciente-escolhido]").Count == 1);
-        NaFila(t, () => t.Find("[data-acao=salvar-agendamento]").Click());
+        // v89: o livre da grade abre o guia com o horário escolhido; cadastrado, o paciente leva ao passo 2 e daí ao 3 (confirmar).
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='2']").Count == 1);
+        Esperar(t, () => !t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        NaFila(t, () => t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='3'] [data-confirmacao]").Count == 1);
         return t;
     }
 
@@ -41,11 +44,14 @@ public class AchadosDoBotRecepcaoTests : ContextoDasTelas
 
         var t = AgendarParticularNovo("Paciente Inventada Sem Caixa");
 
-        Esperar(t, () => t.FindAll("[data-confirmacao-do-agendar]").Count == 1);
-        t.Find("[data-agendado]").TextContent.Should().Contain("Agendado: Paciente Inventada Sem Caixa");
-        t.Find("[data-confirmacao-do-agendar] dl").TextContent.Should().Contain("R$", "o valor do particular aparece");
+        t.Find("[data-fluxo=paciente-agendar] [data-valor-do-fluxo]").TextContent.Should().Contain("R$", "o valor do particular aparece");
+        t.Find("#fa-pagamento [data-valor=pago]").GetAttribute("aria-checked").Should().Be("true", "o particular paga ao marcar");
+        NaFila(t, () => t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar] [data-receber-embutido]").Count == 1);
         t.FindAll("[data-caixa-fechado]").Should().BeEmpty();
-        t.Find("[data-acao=receber-agora]").HasAttribute("disabled").Should().BeFalse("sem caixa para abrir, o Pago agora fica livre");
+        // Sem caixa para abrir, o recebimento embutido não traz impedimento (o botão só espera a forma e o PIX conferido).
+        t.FindAll("[data-fluxo=paciente-agendar] [data-impedimento]").Should().BeEmpty("sem caixa para abrir, o Pago agora fica livre");
+        t.FindAll("[data-fluxo=paciente-agendar] [data-pe-do-receber] [data-acao=receber]").Should().ContainSingle();
     }
 
     /// <summary>A fila de uma clínica que ainda não cadastrou sala: chamar é recusado com o erro no campo "sala".</summary>

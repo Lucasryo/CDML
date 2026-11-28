@@ -105,7 +105,8 @@ public class RetornosAMarcarTelaTests : ContextoDasTelas
         var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
         nav.NavigateTo(agendar);
         var agenda = RenderComponent<CDML.Web.Telas.Recepcao.Agenda>();
-        Esperar(agenda, () => agenda.FindAll("[data-flutuante=agendar]").Count == 1);
+        // v89: o Agendar pelo endereço abre o guia "Paciente novo + agendar" (o pop-out antigo saiu).
+        Esperar(agenda, () => agenda.FindAll("[data-fluxo=paciente-agendar]").Count == 1);
         nav.Uri.Should().NotContain("acao=").And.NotContain("paciente=").And.NotContain("retorno=");
     }
 }
