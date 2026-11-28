@@ -80,7 +80,9 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
                 cobertura[rota].Add("1366");
             }
 
-            // Fase 2: no tablet e no celular, com toque.
+            // Fase 2: tela a tela, na ordem de prioridade (a tela mudada antes da que só usa o serviço): o tablet e o celular com
+            // toque e, em 1366, clicar em tudo (abas, pílulas, botões), pop-outs com Esc e X, formulário vazio e com dado fictício.
+            // Assim a tela que o PR mudou sai inteira antes de a amostra larga começar a gastar o orçamento.
             foreach (var rota in rotas)
             {
                 foreach (var largura in new[] { 768, 390 })
@@ -91,17 +93,14 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
                     await ConferirAsync(j, rota, "tela aberta", estaticas: true);
                     cobertura[rota].Add(largura.ToString(CultureInfo.InvariantCulture));
                 }
+
+                if (!TemTempo) break;
+                var j1366 = await JanelaAsync(1366);
+                await EntrarAsync(j1366, rota);
+                if (await ClicarTudoAsync(j1366, rota, maxCliques: 15, maxPopouts: 3, formularios: true)) cobertura[rota].Add("cliques 1366");
             }
 
-            // Fase 3: clicar em tudo em 1366 (abas, pílulas, botões), pop-outs com Esc e X, formulários vazios e com dado fictício.
-            foreach (var rota in rotas.TakeWhile(_ => TemTempo))
-            {
-                var j = await JanelaAsync(1366);
-                await EntrarAsync(j, rota);
-                if (await ClicarTudoAsync(j, rota, maxCliques: 30, maxPopouts: 5, formularios: true)) cobertura[rota].Add("cliques 1366");
-            }
-
-            // Fase 4: clicar no toque (menos alvos; Esc e X dos pop-outs).
+            // Fase 3: clicar no toque (menos alvos; Esc e X dos pop-outs).
             foreach (var rota in rotas)
             {
                 foreach (var largura in new[] { 768, 390 })
@@ -109,14 +108,14 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
                     if (!TemTempo) break;
                     var j = await JanelaAsync(largura);
                     await EntrarAsync(j, rota);
-                    if (await ClicarTudoAsync(j, rota, maxCliques: 10, maxPopouts: 2, formularios: false)) cobertura[rota].Add($"cliques {largura}");
+                    if (await ClicarTudoAsync(j, rota, maxCliques: 6, maxPopouts: 1, formularios: false)) cobertura[rota].Add($"cliques {largura}");
                 }
             }
 
-            // Fase 5: o perfil que tem o item no menu (além do Master), pelo menu dele.
+            // Fase 4: o perfil que tem o item no menu (além do Master), pelo menu dele.
             if (TemTempo) await PerfisDoMenuAsync(await JanelaAsync(1366), rotas, cobertura);
 
-            // Fase 6: o resto do tempo, o passeio ao acaso do explorador, preso às telas do PR.
+            // Fase 5: o resto do tempo, o passeio ao acaso do explorador, preso às telas do PR.
             if (TemTempo) await PassearAsync(await JanelaAsync(1366), rotas);
         }
         finally
@@ -148,6 +147,8 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
     /// Abre a tela pelo MENU real, como a pessoa: o setor e a função (MenuDoSistema) e, na porta juntada, a aba da visão. Só
     /// quando a tela não está no menu do perfil, pelo endereço (anotado no relatório, nunca escondido). Devolve como entrou.
     /// </summary>
+    private static readonly Dictionary<string, string> SemMenu = [];
+
     private static async Task<string> EntrarAsync(Janela j, string rota)
     {
         var p = j.Pagina;
@@ -159,7 +160,11 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
             .SelectMany(g => g.Itens.Select(i => (g.Titulo, Item: i)))
             .FirstOrDefault(x => x.Item.Enderecos.Any(e => e.Split('?')[0].Trim('/') == alvo));
         var como = "menu";
-        if (item.Item is null)
+        if (SemMenu.TryGetValue($"{j.Perfil}|{rota}", out var antes))
+        {
+            como = antes;   // o menu já não levou a esta tela neste perfil: não gasta o tempo de novo
+        }
+        else if (item.Item is null)
         {
             como = "aberta pelo endereço: a tela não está no menu";
         }
@@ -168,6 +173,14 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
             j.Passos.Add($"menu {item.Titulo} > {item.Item.Rotulo}");
             try
             {
+                // Tela sem a moldura (o painel da TV, a impressão): a pessoa volta ao Início para usar o menu.
+                if (await p.Locator("[data-menu-do-sistema] [data-setor]").CountAsync() == 0)
+                {
+                    j.Passos.Add("Início (a tela anterior não tem o menu)");
+                    await p.GotoAsync("/");
+                    await ChecagensRigidas.AssentarAsync(p);
+                }
+
                 await Menu.ClicarAsync(p, $"{item.Titulo} > {item.Item.Rotulo}");
                 await ChecagensRigidas.AssentarAsync(p);
                 if (Caminho(p) != alvo)
@@ -193,6 +206,7 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
 
         if (como != "menu")
         {
+            SemMenu[$"{j.Perfil}|{rota}"] = como;
             j.Passos.Add($"abrir {rota} pelo endereço");
             await p.GotoAsync(rota);
         }
@@ -310,13 +324,17 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
             var (abertos, confirmacao) = await ChecagensRigidas.CamadasAsync(p);
             var extra = new List<string>();
             if (abertos > 1 && !confirmacao) extra.Add($"pop-out sobre pop-out: {abertos} abertos depois de clicar em {alvo.Descricao}");
-            await ConferirAsync(j, rota, $"depois de clicar em {alvo.Descricao}", estaticas: abertos > abertosAntes, extra);
-            if (await QuebrouAsync(p))
+            var vistos = await ProblemasAsync(j, estaticas: abertos > abertosAntes);
+            vistos.AddRange(extra);
+            await AnotarAsync(j, rota, $"depois de clicar em {alvo.Descricao}", vistos);
+            // Exceção no circuito: a tela morre (o que vier depois seria efeito, não defeito novo). Recarrega e segue.
+            if (await QuebrouAsync(p) || vistos.Any(v => Regex.IsMatch(v, @"CircuitHost|Unhandled exception|System\.\w*Exception")))
             {
                 j.Passos.Add("  a tela quebrou: recarregar (como a pessoa) e seguir");
                 await p.ReloadAsync();
                 await ChecagensRigidas.AssentarAsync(p);
                 await j.Vigia.ConferirAsync(p);   // o que veio da recarga já foi contado no defeito acima
+                lock (j.Rede) j.Rede.Clear();
                 continue;
             }
 
@@ -406,7 +424,8 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
         j.Passos.Add("Esc");
         if (!await FecharComEscAsync(p))
         {
-            await AnotarAsync(j, rota, $"pop-out de {descricao}", [$"o pop-out de {descricao} não fecha com Esc"]);
+            var foco = await p.EvaluateAsync<string>("() => { const a = document.activeElement; if (!a || a === document.body) return 'nada (body)'; const d = (a.getAttribute('aria-label') || a.innerText || '').trim().slice(0, 30); return a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (d ? ` \"${d}\"` : '') + (a.closest('.sobreposto') ? ', dentro do pop-out' : ', FORA do pop-out'); }");
+            await AnotarAsync(j, rota, $"pop-out de {descricao}", [$"o pop-out de {descricao} não fecha com Esc (foco em {foco})"]);
             await FecharTudoAsync(j);
         }
         else if (!await FocoVoltouAsync(p))
