@@ -15,6 +15,7 @@ namespace CDML.Aplicacao.Implantacao;
 /// <param name="OutrosUsuariosAtivos">Pessoas ativas com acesso além do Master (a equipe).</param>
 /// <param name="PlanoDeContasVazio">B43: o plano de contas ainda não tem categoria (banco novo). Nulo: não consegui ler.</param>
 /// <param name="ContaDoBalcaoPorPadrao">A conta do PIX e dos cartões que o padrão do primeiro uso escolheu e ninguém conferiu ainda (o nome); nula quando conferida.</param>
+/// <param name="OQueUsaRespondido">v88: o Master já disse o que a clínica usa (Convênio, Pacotes, WhatsApp…). Nulo: não lido (só o Master lê).</param>
 /// <param name="AdministraAcessos">Quem olha administra os acessos (o Master): só ele cria usuário; para os outros o passo é "feito pelo Master".</param>
 public sealed record FatosDaClinica(
     IReadOnlyList<string>? CamposDaClinicaQueFaltam,
@@ -30,7 +31,8 @@ public sealed record FatosDaClinica(
     bool? PlanoDeContasVazio = false,
     bool? PixConfigurado = null,
     bool? NfseConfigurada = null,
-    string? ContaDoBalcaoPorPadrao = null);
+    string? ContaDoBalcaoPorPadrao = null,
+    bool? OQueUsaRespondido = null);
 
 public enum SituacaoDoPasso
 {
@@ -66,6 +68,7 @@ public sealed record RoteiroAvaliado(IReadOnlyList<PassoDaConfiguracao> Passos, 
 /// </summary>
 public static class RoteiroDaPrimeiraConfiguracao
 {
+    public const string OQueUsa = "o-que-usa";
     public const string DadosDaClinica = "clinica";
     public const string Profissionais = "profissionais";
     public const string Salas = "salas";
@@ -83,6 +86,8 @@ public static class RoteiroDaPrimeiraConfiguracao
         ArgumentNullException.ThrowIfNull(f);
         return new RoteiroAvaliado(
         [
+            // v88 (dono, 28/11/2026: menu de ~55 para ~30 itens): o 1º passo, só para quem lê os recursos (o Master).
+            .. (f.OQueUsaRespondido is { } respondido ? [OQueAClinicaUsa(respondido)] : Array.Empty<PassoDaConfiguracao>()),
             Clinica(f.CamposDaClinicaQueFaltam),
             ProfissionaisDaClinica(f.ProfissionaisAtivos, f.ProfissionaisSemConselhoOuEspecialidade),
             SalasEPainel(f.SalasAtivas),
@@ -95,6 +100,12 @@ public static class RoteiroDaPrimeiraConfiguracao
             .. (f.NfseConfigurada is { } nfse ? [NotaFiscal(nfse)] : Array.Empty<PassoDaConfiguracao>()),
         ], f.PlanoDeContasVazio == true);
     }
+
+    /// <summary>"O que a clínica usa?": liga e desliga os Recursos de uma vez; o que não usa sai do menu e do Ctrl K.</summary>
+    private static PassoDaConfiguracao OQueAClinicaUsa(bool respondido) => new(OQueUsa, "O que a clínica usa?",
+        respondido ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
+        respondido ? "O que a clínica não usa saiu do menu. Dá para mudar em Recursos." : "Diga o que a clínica usa: o resto sai do menu.",
+        "configuracao/recursos?passo=o-que-usa");
 
     private static PassoDaConfiguracao Clinica(IReadOnlyList<string>? faltam) => new(DadosDaClinica, "Dados da clínica",
         faltam is null ? SituacaoDoPasso.NaoLido : faltam.Count == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,

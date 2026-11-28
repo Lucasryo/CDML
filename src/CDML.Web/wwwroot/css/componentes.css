@@ -1531,6 +1531,8 @@ html[data-navegando] body::before { content: ""; position: fixed; inset: 0 auto 
   background: var(--cor-borda-controle); transition: transform var(--mov-160), background-color var(--mov-160); }
 .interruptor[aria-checked="true"] .interruptor__trilho { background: var(--cor-acao); border-color: var(--cor-acao); }
 .interruptor[aria-checked="true"] .interruptor__bola { background: var(--cor-fundo); transform: translateX(var(--esp-16)); }
+/* "O que a clínica usa?" (v88): o nome e a frase à esquerda, o interruptor à direita, uma linha por resposta. */
+.o-que-usa__item { justify-content: space-between; }
 .interruptor__texto { font-size: var(--texto-14); }
 @media (prefers-reduced-motion: reduce) { .interruptor__trilho, .interruptor__bola { transition: none; } }
 /* "Rumo ao 9" (20/11): o motivo do botão desligado, à vista (antes só no title, que o toque não mostra). Numa linha que
