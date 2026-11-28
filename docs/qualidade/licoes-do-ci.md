@@ -152,3 +152,13 @@ Na v88, os selos-botão da Equipe ganharam 48 px só em `max-width: 767px`. O ro
 achou alvos de 24 px: 767 deixa o tablet de fora.
 - O alvo de toque usa a faixa do projeto: `@media (pointer: coarse), (max-width: 1023px)` (celular.css). Nunca só `767px`.
 - Todo elemento clicável novo (selo, pílula, ícone) passa por 390, 768 e 1024 antes de mandar.
+
+## 28. A semente obedece às mesmas regras da tela, em todo dia da semana
+Falhou: PedidoPeloPortalTests no CI de sábado, 03h30 (v88). A semente punha o pedido da Helena no "próximo dia útil" sem olhar os
+bloqueios; no sábado esse dia era segunda = hoje + 2, o dia do bloqueio "Manutenção do ar-condicionado" (16h–17h), e o pedido caiu às
+16h. A recepção clicava "Aceitar", a tela recusava ("Agenda bloqueada") no pop-out e o robô seguia sem ver. Além disso, o robô aceitava
+o "último pedido da Helena", que nesse dia era o da semente, não o que ele acabara de fazer.
+- Semente que escolhe horário usa a regra de verdade (RegrasDaAgenda.HorariosLivres) com os bloqueios e agendamentos da própria semente.
+- Teste da semente roda nos 7 dias da semana (Theory com cada dia), não só no dia em que o CI rodou.
+- O robô age sobre o registro que ele criou (dia, hora, profissional, nome com sufixo), nunca por posição (`.First`/`.Last`).
+- Depois de uma ação, o robô confere a frase de recusa da tela e falha com ela; não segue em frente como se tivesse gravado.
