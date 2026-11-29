@@ -586,7 +586,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             {
                 MotivoDeFicarDeFora.SemRegra =>
                     $"{guias} ({Moeda(valor)}) sem regra de repasse para {string.Join(", ", g.Select(x => x.ProcedimentoSemRegra).Where(p => p is not null).Distinct().Take(3))}. " +
-                    $"Cadastre a regra em Regras de repasse para {Plural.Palavra(n, "ela entrar", "elas entrarem")}.",
+                    $"Cadastre a regra no profissional (Equipe › Valores e repasse) para {Plural.Palavra(n, "ela entrar", "elas entrarem")}.",
                 MotivoDeFicarDeFora.AguardandoPagamento =>
                     $"{Moeda(valor)} em {guias} ainda não {Plural.Palavra(n, "foi pago", "foram pagos")} pelo convênio. {Plural.Palavra(n, "Entra", "Entram")} no repasse do mês em que o convênio pagar.",
                 _ => $"{Moeda(valor)} em {guias} com glosa em recurso. {Plural.Palavra(n, "Entra", "Entram")} no repasse quando o recurso terminar.",

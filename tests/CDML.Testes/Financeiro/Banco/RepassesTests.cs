@@ -175,7 +175,7 @@ public class RepassesTests
         semRegra!.Situacao.Should().Be(SituacaoDoRepasse.SemValor);
         semRegra.Total.Should().Be(0m);
         semRegra.RegraEmFrase.Should().Be("Sem regra de repasse vigente no fim de outubro de 2026.");
-        semRegra.DeFora.Should().ContainSingle().Which.Frase.Should().Be("1 guia (R$ 150,00) sem regra de repasse para Consulta em consultório. Cadastre a regra em Regras de repasse para ela entrar.");
+        semRegra.DeFora.Should().ContainSingle().Which.Frase.Should().Be("1 guia (R$ 150,00) sem regra de repasse para Consulta em consultório. Cadastre a regra no profissional (Equipe › Valores e repasse) para ela entrar.");
         semRegra.Impedimento.Should().Be("Não há valor de repasse a fechar nesta competência.");
         semRegra.QuemRecebe.Select(q => q.Rotulo).Should().Equal("Dra. Exemplo Repasse");
 
