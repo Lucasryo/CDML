@@ -107,7 +107,7 @@
 @if (Usuario.Pode(P.Agendar))
 {
     <FluxoPacienteNovoEAgendar Aberto="_fluxoAgendar" OnFechar="() => { _fluxoAgendar = false; _guia = null; }" OnAgendado="RecarregarAsync"
-                               PacienteId="_guia?.PacienteId" ProfissionalId="_guia?.ProfissionalId" Dia="_guia?.Dia" Hora="_guia?.Hora" TipoId="_guia?.TipoId" Encaixe="@(_guia?.Encaixe ?? false)" SessoesDoPacote="_guia?.SessoesDoPacote" />
+                               PacienteId="_guia?.PacienteId" ProfissionalId="_guia?.ProfissionalId" Dia="_guia?.Dia" Hora="_guia?.Hora" TipoId="_guia?.TipoId" Retorno="@(_guia?.Retorno ?? false)" Encaixe="@(_guia?.Encaixe ?? false)" SessoesDoPacote="_guia?.SessoesDoPacote" />
 }
 
 @* ───────────── Remarcar (guia, v88) ───────────── *@
@@ -1319,13 +1319,15 @@
         _aberto = null;
         var p = profissional ?? (Acao is "agendar" or "encaixe" ? ProfissionalPedido : null) ?? _filtro;
         _guia = new PreenchimentoDoGuia(Acao is "agendar" or "encaixe" ? PacientePedido : null, p, data, hora,
-            RetornoPedido == 1 && Acao == "agendar" ? TipoDeRetorno(p)?.TipoId : null, encaixe);
+            null, encaixe, Retorno: RetornoPedido == 1 && Acao == "agendar");
         _fluxoAgendar = true;
         return Task.CompletedTask;
     }
 
     /// <summary>O que a origem do agendar já sabe, para o guia vir preenchido.</summary>
-    private sealed record PreenchimentoDoGuia(Guid? PacienteId, Guid? ProfissionalId, DateOnly? Dia, TimeOnly? Hora, Guid? TipoId, bool Encaixe, int? SessoesDoPacote = null);
+    /// <summary>v93: <paramref name="Retorno"/>, a origem pede retorno (a consulta da especialidade vem marcada como retorno).</summary>
+    private sealed record PreenchimentoDoGuia(Guid? PacienteId, Guid? ProfissionalId, DateOnly? Dia, TimeOnly? Hora, Guid? TipoId, bool Encaixe, int? SessoesDoPacote = null,
+        bool Retorno = false);
 
     private PreenchimentoDoGuia? _guia;
 
@@ -1533,21 +1535,6 @@
     private TipoDeAtendimentoNaTela? TipoDe(Guid? id) => id is { } x ? _tipos.FirstOrDefault(t => t.TipoId == x) : null;
 
     /// <summary>O tipo que o sistema sabe: o único da especialidade do profissional; senão, a consulta geral. Nunca um palpite entre vários.</summary>
-    /// <summary>
-    /// R28 (Bot Recepção, 19/11): o retorno pedido vinha "Retorno · Cardiologia" para o clínico geral (o primeiro retorno da
-    /// lista). Agora: o retorno da especialidade do profissional; sem ele, o retorno geral (sem especialidade), se for um só;
-    /// senão, em branco para a recepção escolher (nunca um palpite).
-    /// </summary>
-    private TipoDeAtendimentoNaTela? TipoDeRetorno(Guid? profissional)
-    {
-        var especialidade = _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.Especialidade;
-        var retornos = _tipos.Where(t => t.Natureza == TipoDeAgendamento.Retorno).ToList();
-        var daEspecialidade = retornos.Where(t => especialidade is not null && string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (daEspecialidade.Count == 1) return daEspecialidade[0];
-        var gerais = retornos.Where(t => t.Especialidade is null).ToList();
-        return daEspecialidade.Count == 0 && gerais.Count == 1 ? gerais[0] : null;
-    }
-
     private TipoDeAtendimentoNaTela? TipoPadrao(Guid? profissional)
     {
         var especialidade = _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.Especialidade;

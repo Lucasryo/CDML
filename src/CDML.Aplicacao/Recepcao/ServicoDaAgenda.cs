@@ -226,7 +226,10 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
 
         var agenda = await AgendaAsync(dados.ProfissionalId, ct).ConfigureAwait(false);
         var duracao = dados.DuracaoEmMinutos ?? tipo?.DuracaoEmMinutos ?? agenda?.DuracaoEmMinutos ?? 30;
-        var natureza = tipo?.Natureza ?? dados.Tipo;
+        // v93 (Serviços e preços): o retorno não é um serviço à parte, é a regra da consulta. A consulta da especialidade marcada como
+        // retorno fica Retorno (o preço e o "grátis em X dias" são do retorno), com o tipo da consulta (a duração e a especialidade).
+        var natureza = tipo is { Natureza: TipoDeAgendamento.Consulta } && dados.Tipo == TipoDeAgendamento.Retorno ? TipoDeAgendamento.Retorno
+            : tipo?.Natureza ?? dados.Tipo;
         var codigo = string.IsNullOrWhiteSpace(dados.CodigoDoProcedimento) ? tipo?.CodigoDoProcedimento : dados.CodigoDoProcedimento;
         var pedido = new HorarioPedido(dados.ProfissionalId, dados.Data, dados.Inicio, duracao, dados.Encaixe);
         await ConferirAsync(pedido, agenda, ct).ConfigureAwait(false);

@@ -130,9 +130,25 @@ public static class ContaDoAgendamento
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(a);
         var precos = await dados.ListarAsync(dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == a.Tipo), ct).ConfigureAwait(false);
-        var especialidade = await EspecialidadeAsync(dados, a.ProfissionalId, ct).ConfigureAwait(false);
         // v92: o particular que veio por cartão ou assistência sem ANS paga o preço da tabela desse convênio.
-        return TabelaDoParticular.PrecoPara(precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, especialidade, a.TipoDeAtendimentoId, a.TabelaDoConvenioId);
+        return await PrecoPeloCatalogoAsync(dados, precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, a.TipoDeAtendimentoId, a.TabelaDoConvenioId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// v93 ("Serviços e preços"): o preço pelo catálogo, num lugar só (o Agendar, a conta prevista, o balcão). A especialidade é a do
+    /// serviço escolhido (o tipo de atendimento, "Consulta de Cardiologia"); sem preço por ela, vale a do profissional, como antes.
+    /// </summary>
+    public static async Task<PrecoDoParticular?> PrecoPeloCatalogoAsync(IDadosDoFinanceiro dados, IReadOnlyList<PrecoDoParticular> precos, TipoDeAgendamento tipo, string? codigo,
+        Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId, Guid? convenioId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        var doProfissional = await EspecialidadeAsync(dados, profissionalId, ct).ConfigureAwait(false);
+        var doServico = await RegraDoRetorno.EspecialidadeDoAtendimentoAsync(dados, profissionalId, tipoDeAtendimentoId, ct).ConfigureAwait(false);
+        var peloServico = TabelaDoParticular.PrecoPara(precos, tipo, codigo, profissionalId, data, doServico, tipoDeAtendimentoId, convenioId);
+        if (EspecialidadeDaClinica.MesmoNome(doServico, doProfissional) || doServico is null) return peloServico;
+        var peloProfissional = TabelaDoParticular.PrecoPara(precos, tipo, codigo, profissionalId, data, doProfissional, tipoDeAtendimentoId, convenioId);
+        return peloServico is null ? peloProfissional
+            : peloProfissional is null || peloServico.Especificidade >= peloProfissional.Especificidade ? peloServico : peloProfissional;
     }
 
     public const string MotivoDaTabela = "O atendimento passou para a tabela de outro convênio";
@@ -193,7 +209,9 @@ public static class ContaDoAgendamento
     internal static async Task<decimal?> ValorDaTabelaAsync(IDadosDoFinanceiro dados, Agendamento a, PrecoDoParticular? preco, CancellationToken ct)
     {
         var procedimentos = await dados.ListarAsync(dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo), ct).ConfigureAwait(false);
-        return Dominio.Consultorio.RegrasDosProcedimentos.ValorNoBalcao(preco?.Valor, procedimentos);
+        // v93: o retorno dentro do prazo da especialidade sai grátis (os procedimentos feitos nele, não).
+        var base_ = await RegraDoRetorno.DoAgendamentoAsync(dados, a, ct).ConfigureAwait(false) is not null ? 0m : preco?.Valor;
+        return Dominio.Consultorio.RegrasDosProcedimentos.ValorNoBalcao(base_, procedimentos);
     }
 
     internal static string Referente(Agendamento a, PrecoDoParticular? preco, string profissional) =>
