@@ -39,6 +39,24 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && fecharMais(true)) { e.preventDefault(); e.stopPropagation(); }
   }, true);
+  /* v94 (robô das mudanças, Entradas e saídas em 1366): o pop-out abriu enquanto o foco estava atrás dele (um menu de chip que
+     pegou o foco depois). O Esc dado fora do pop-out de cima chega a ele do mesmo jeito: quem está atrás fecha o que é seu, e o
+     pop-out decide (o diálogo de confirmação não fecha com Esc). */
+  function sobrepostoDeCima() {
+    var abertos = Array.prototype.filter.call(document.querySelectorAll('.sobreposto:not([data-fantasma])'), function (s) { return s.getClientRects().length > 0; });
+    return abertos.length ? abertos[abertos.length - 1] : null;
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.cdmlRepassado) return;
+    var topo = sobrepostoDeCima();
+    if (!topo || topo.contains(e.target)) return;
+    setTimeout(function () {
+      if (!topo.isConnected) return;
+      var ev = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+      ev.cdmlRepassado = true;
+      (topo.querySelector('[data-flutuante]') || topo).dispatchEvent(ev);
+    }, 0);
+  }, true);
   document.addEventListener('click', function (e) {
     var aberto = document.querySelector('[data-mais-funcoes][open]');
     if (!aberto) return;

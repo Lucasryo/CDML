@@ -6,6 +6,7 @@ using CDML.Web.Ligacoes;
 using CDML.Web.Moldura;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Fat = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento;
@@ -210,6 +211,29 @@ public class MovimentoPopoutsTests : ContextoDasTelas
         c.Find(".comando").GetAttribute("data-mov").Should().Be("camada");
         c.Find("[data-mov-caixa]").GetAttribute("data-mov-caixa").Should().Be("paleta");
         c.FindAll("[data-mov-grupo]").Select(g => g.GetAttribute("aria-label")).Should().Equal("Ir para", "Fazer");
+    }
+
+    /// <summary>v94 (lição 38, verificador de padrões): a busca é o Flutuante livre; o Esc fecha, as setas e o Enter seguem nela e o foco volta a quem abriu.</summary>
+    [Fact]
+    public void Busca_fecha_com_esc_e_devolve_o_foco_como_todo_pop_out()
+    {
+        var fechou = 0;
+        var c = RenderComponent<Comando>(p => p.Add(x => x.Aberto, true).Add(x => x.OnFechar, () => fechou++));
+        var caixa = c.Find(".comando > [role=dialog]");
+        caixa.GetAttribute("aria-modal").Should().Be("true");
+        caixa.GetAttribute("aria-label").Should().Be("Ir para ou fazer");
+        caixa.ClassList.Should().Contain("comando__caixa");
+        JSInterop.Invocations.Count(i => i.Identifier == "cdml.abrirFlutuante").Should().Be(1);
+
+        c.Find(".comando").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        c.FindAll(".comando__item[aria-selected=true]").Should().ContainSingle("a seta anda na lista e não fecha");
+        fechou.Should().Be(0);
+        c.Find(".comando").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        fechou.Should().Be(1, "o Esc fecha uma vez só");
+
+        c.SetParametersAndRender(p => p.Add(x => x.Aberto, false));
+        c.FindAll(".comando").Should().BeEmpty();
+        JSInterop.Invocations.Count(i => i.Identifier == "cdml.devolverFoco").Should().Be(1, "o foco volta ao botão ou campo que abriu a busca");
     }
 
     // ───────── O1 · central de avisos ─────────

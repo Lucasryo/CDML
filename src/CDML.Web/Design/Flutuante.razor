@@ -7,7 +7,14 @@
    (.acao-campos), o resumo ao vivo (ResumoDaAcao) e o rodapé Cancelar + a ação principal; o Tab fica preso dentro. *@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
-@if (Aberto)
+@if (Aberto && Livre)
+{
+    <div class="@ClasseDaCamada" @onkeydown="TeclaAsync" data-mov="@(Movimento == string.Empty ? null : "camada")" @attributes="AtributosDaCamada">
+        <button type="button" class="@ClasseDoVeu" tabindex="-1" aria-label="@RotuloDoVeu" @onclick="FecharAsync" @attributes="AtributosDoVeu"></button>
+        <div class="@Tipo" role="dialog" aria-modal="true" tabindex="-1" aria-label="@Titulo" @ref="_caixa" data-flutuante="@Id" data-mov-caixa="@(string.IsNullOrEmpty(Movimento) ? null : Movimento)" @attributes="Atributos">@ChildContent</div>
+    </div>
+}
+else if (Aberto)
 {
     <div class="sobreposto" @onkeydown="TeclaAsync" data-mov="camada">
         @if (!EhDialogo) {<button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="FecharAsync"></button>}
@@ -45,6 +52,22 @@
     /// <summary>Falso enquanto há uma escolha aberta lá dentro (um calendário, um "resolver no lugar"): o Esc fecha só ela.</summary>
     [Parameter] public bool EscFecha { get; set; } = true;
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    /// <summary>
+    /// v94 (lição 38, verificador de padrões): a janela de forma própria da moldura (a busca Ctrl K, a gaveta Setores do celular).
+    /// Livre, o Flutuante desenha só a camada, o véu e a caixa (Tipo vira a classe da caixa; Titulo, o nome para o leitor de tela);
+    /// o conteúdo desenha o resto. O foco entra, fica preso no Tab e volta para quem abriu como em todo pop-out.
+    /// </summary>
+    [Parameter] public bool Livre { get; set; }
+    [Parameter] public string ClasseDaCamada { get; set; } = "sobreposto";
+    [Parameter] public string ClasseDoVeu { get; set; } = "veu";
+    [Parameter] public string RotuloDoVeu { get; set; } = "Fechar";
+    /// <summary>Livre: o movimento da caixa (data-mov-caixa, "paleta" na busca); vazio, sem o movimento da camada.</summary>
+    [Parameter] public string? Movimento { get; set; }
+    [Parameter] public IReadOnlyDictionary<string, object>? AtributosDaCamada { get; set; }
+    [Parameter] public IReadOnlyDictionary<string, object>? AtributosDoVeu { get; set; }
+    /// <summary>As outras teclas, para quem tem teclado próprio dentro (as setas e o Enter da busca). O Esc fica com o Flutuante.</summary>
+    [Parameter] public EventCallback<KeyboardEventArgs> OnTecla { get; set; }
 
     private ElementReference _caixa;
     private bool _estavaAberto;
@@ -97,5 +120,9 @@
 
     private Task FecharAsync() => OnFechar.InvokeAsync();
 
-    private Task TeclaAsync(KeyboardEventArgs e) => e.Key == "Escape" && !EhDialogo && EscFecha ? FecharAsync() : Task.CompletedTask;
+    private async Task TeclaAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") { if (!EhDialogo && EscFecha) await FecharAsync(); return; }
+        if (OnTecla.HasDelegate) await OnTecla.InvokeAsync(e);
+    }
 }

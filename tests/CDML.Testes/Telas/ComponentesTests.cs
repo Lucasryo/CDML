@@ -167,6 +167,47 @@ public class ComponentesTests : ContextoDasTelas
         Alinhados().Should().Be(2, "cada abertura confere de novo");
     }
 
+    /// <summary>
+    /// v94 (robô das mudanças, "Quem lançou" em Entradas e saídas, 1366): o menu do chip abre com o foco dentro (na lista); se o
+    /// foco ficou no gatilho, o Esc fecha do mesmo jeito e o foco fica no chip. Prova negativa: antes, o Esc no gatilho não fazia nada.
+    /// </summary>
+    [Fact]
+    public void Menu_do_chip_abre_com_o_foco_dentro_e_o_esc_fecha_mesmo_no_gatilho()
+    {
+        int Focos() => JSInterop.Invocations.Count(i => i.Identifier.EndsWith("focus", StringComparison.OrdinalIgnoreCase));
+        var menu = RenderComponent<MenuDeChip>(p => p.Add(x => x.Filtro, true).Add(x => x.Id, "filtro-es-quem").Add(x => x.Rotulo, "Quem lançou")
+            .Add(x => x.Opcoes, new List<Opcao> { new("ana", "Ana"), new("bia", "Bia") }));
+        var gatilho = () => menu.Find("button[data-menu-chip]");
+
+        gatilho().Click();
+        menu.FindAll("[role=listbox]").Should().ContainSingle();
+        var aoAbrir = Focos();
+        aoAbrir.Should().BeGreaterThan(0, "ao abrir, o foco vai para a lista (dentro do menu)");
+
+        menu.Find("[role=listbox]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
+        menu.FindAll("[role=listbox]").Should().BeEmpty("o Esc na lista fecha");
+        Focos().Should().BeGreaterThan(aoAbrir, "e o foco volta ao chip");
+
+        gatilho().Click();
+        var antes = Focos();
+        gatilho().KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
+        menu.FindAll("[role=listbox]").Should().BeEmpty("com o foco ainda no gatilho, o Esc fecha do mesmo jeito");
+        Focos().Should().BeGreaterThan(antes, "e o foco fica no chip");
+        gatilho().GetAttribute("aria-expanded").Should().Be("false");
+    }
+
+    /// <summary>v94: o Esc dado fora do pop-out aberto (foco que ficou atrás dele) chega ao pop-out de cima; quem decide é ele.</summary>
+    [Fact]
+    public void No_navegador_o_esc_fora_do_pop_out_aberto_chega_a_ele()
+    {
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "CDML.sln"))) raiz = raiz.Parent;
+        var js = File.ReadAllText(Path.Combine(raiz!.FullName, "src", "CDML.Web", "wwwroot", "js", "cdml.js"));
+        js.Should().Contain("function sobrepostoDeCima()")
+            .And.Contain("if (!topo || topo.contains(e.target)) return;")
+            .And.Contain("ev.cdmlRepassado = true;", "o Esc repassado não é repassado de novo");
+    }
+
     [Fact]
     public async Task Confirmacao_responde_sim_ou_nao_e_cancelar_e_sempre_nao()
     {

@@ -104,6 +104,9 @@
     private Task TeclaNoBotaoAsync(KeyboardEventArgs e)
     {
         if (!_aberto && e.Key is "Enter" or " " or "ArrowDown") Abrir();
+        // v94 (robô das mudanças, Entradas e saídas em 1366): aberto e com o foco ainda no gatilho (a lista não pegou o foco), o Esc
+        // fecha do mesmo jeito e o foco fica no chip.
+        else if (_aberto && e.Key == "Escape") { _aberto = false; _focarBotao = true; }
         return Task.CompletedTask;
     }
 
