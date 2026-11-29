@@ -134,10 +134,20 @@
     /// <summary>v89: "Nova pessoa" de outro lugar (Usuários e acessos) chega com ?acao=nova-pessoa e abre o guia.</summary>
     [SupplyParameterFromQuery(Name = "acao")] public string? AcaoPedida { get; set; }
 
+    /// <summary>v93 (adendo C): Repasses manda para cá o profissional com atendimento sem regra (?profissional={id}&amp;aba=valores).</summary>
+    [SupplyParameterFromQuery(Name = "profissional")] public Guid? ProfissionalPedido { get; set; }
+
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaPedida { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         await CarregarAsync();
         if (AcaoPedida == "nova-pessoa" && (PodeConfigurar || Master)) Novo();
+        else if (ProfissionalPedido is { } pedido && PodeConfigurar
+                 && (_lista.Dado ?? []).Any(m => m.ProfissionalId == pedido))
+        {
+            Editar(pedido, AbaPedida == "valores" ? PassoDoProfissional.Valores : null);
+        }
     }
 
     private Task CarregarAsync() =>

@@ -96,7 +96,8 @@ public class EquipeTelaTests : ContextoDasTelas
         t.FindAll("[data-turnos]").Should().BeEmpty("v91: nada de grade no guia");
 
         EsperarPasso(t, "valores");
-        t.Find("[data-fluxo-corpo]").TextContent.Should().Contain("Repasses", "sem o passo do Financeiro registrado, os valores ficam em Repasses");
+        t.Find("[data-fluxo-corpo]").TextContent.Should().Contain("Repasse padrão").And.Contain("Depois de cadastrar, as regras por atendimento e por convênio ficam nesta aba",
+            "v93: as regras de repasse ficam no profissional, não em Repasses");
         NaFila(t, () => t.Find("[data-acao=fluxo-pular]").Click());
 
         EsperarPasso(t, "resumo");
