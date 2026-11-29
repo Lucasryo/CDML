@@ -12,31 +12,26 @@
    ou nascimento (a mesma busca do formulário, IPacientesNaTela.BuscarAsync); Enter abre a ficha e, com permissão de
    agendar, "Agendar para …" leva ao Agendar com o paciente escolhido. *@
 
-@if (Aberto)
-{
-    <div class="comando" @onkeydown="TeclaAsync" data-mov="camada">
-        <button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="FecharAsync"></button>
-        <div class="comando__caixa" role="dialog" aria-modal="true" aria-label="Ir para ou fazer" data-mov-caixa="paleta">
-            <div class="comando__busca"><Icone Nome="busca" /><input type="text" aria-label="Digite o que procura" placeholder="@(BuscaPacientes ? "Paciente, tela ou ação…" : "Ir para uma tela ou fazer uma ação…")"
-                value="@_termo" @oninput="e => DigitarAsync(e.Value?.ToString())" data-foco /><kbd>Esc</kbd>@* D024: no celular a busca é tela cheia, sem Esc nem fora para tocar; o "Fechar" aparece só lá. *@<button type="button" class="comando__fechar botao botao--texto" @onclick="FecharAsync" data-acao="fechar-busca">Fechar</button></div>
-            <div class="comando__lista" role="listbox" aria-label="Resultados">
-                @foreach (var grupo in _visiveis.GroupBy(v => v.Grupo))
+@* v94 (lição 38): a caixa é o Flutuante livre, que prende o Tab e devolve o foco a quem abriu, como todo pop-out. *@
+<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Livre="true" Titulo="Ir para ou fazer" Id="comando" Tipo="comando__caixa" ClasseDaCamada="comando" Movimento="paleta" OnTecla="TeclaAsync">
+    <div class="comando__busca"><Icone Nome="busca" /><input type="text" aria-label="Digite o que procura" placeholder="@(BuscaPacientes ? "Paciente, tela ou ação…" : "Ir para uma tela ou fazer uma ação…")"
+        value="@_termo" @oninput="e => DigitarAsync(e.Value?.ToString())" data-foco /><kbd>Esc</kbd>@* D024: no celular a busca é tela cheia, sem Esc nem fora para tocar; o "Fechar" aparece só lá. *@<button type="button" class="comando__fechar botao botao--texto" @onclick="FecharAsync" data-acao="fechar-busca">Fechar</button></div>
+    <div class="comando__lista" role="listbox" aria-label="Resultados">
+        @foreach (var grupo in _visiveis.GroupBy(v => v.Grupo))
+        {
+            <div role="group" aria-label="@grupo.Key" data-mov-grupo>
+                <p class="comando__grupo" aria-hidden="true">@grupo.Key</p>
+                @foreach (var item in grupo)
                 {
-                    <div role="group" aria-label="@grupo.Key" data-mov-grupo>
-                        <p class="comando__grupo" aria-hidden="true">@grupo.Key</p>
-                        @foreach (var item in grupo)
-                        {
-                            <a class="comando__item" href="@item.Href" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="FecharAsync" data-comando-item="@item.Grupo"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</a>
-                        }
-                    </div>
+                    <a class="comando__item" href="@item.Href" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="FecharAsync" data-comando-item="@item.Grupo"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</a>
                 }
-                @if (_buscandoPacientes) {<p class="comando__grupo" role="status" data-buscando-pacientes>Buscando pacientes…</p>}
-                @if (_falhaPacientes) {<p class="comando__grupo" role="status" data-falha-pacientes>Não consegui buscar pacientes agora. Digite de novo.</p>}
-                @if (_visiveis.Count == 0 && !_buscandoPacientes) {<p class="comando__vazio" role="status" data-comando-vazio><span class="forte">Nada encontrado para “@_termo”.</span><span class="suave">Tente o nome da tela, do paciente ou o que quer fazer: receita, agendar, recebimento.</span></p>}
             </div>
-        </div>
+        }
+        @if (_buscandoPacientes) {<p class="comando__grupo" role="status" data-buscando-pacientes>Buscando pacientes…</p>}
+        @if (_falhaPacientes) {<p class="comando__grupo" role="status" data-falha-pacientes>Não consegui buscar pacientes agora. Digite de novo.</p>}
+        @if (_visiveis.Count == 0 && !_buscandoPacientes) {<p class="comando__vazio" role="status" data-comando-vazio><span class="forte">Nada encontrado para “@_termo”.</span><span class="suave">Tente o nome da tela, do paciente ou o que quer fazer: receita, agendar, recebimento.</span></p>}
     </div>
-}
+</Flutuante>
 
 @code {
     [Parameter] public bool Aberto { get; set; }
@@ -166,7 +161,6 @@
     {
         switch (e.Key)
         {
-            case "Escape": await FecharAsync(); break;
             case "ArrowDown": _indice = Math.Min(_indice + 1, Math.Max(0, _visiveis.Count - 1)); break;
             case "ArrowUp": _indice = Math.Max(_indice - 1, 0); break;
             case "Enter" when Atual is not null:

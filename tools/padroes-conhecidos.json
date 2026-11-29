@@ -72,20 +72,6 @@
       "motivo": "Troca de palavras do adendo D da v93 (Shared/CDML/precos-cliente/palavras-simples.md): o que não coube na v93 vai para a v94, por área."
     },
     {
-      "regra": "flutuante",
-      "arquivo": "src/CDML.Web/Components/Layout/MainLayout.razor",
-      "trecho": "aria-modal=\"true\"",
-      "dono": "Design e UX",
-      "motivo": "Lição 38: janela própria (aria-modal) fora do Flutuante, que não devolve o foco ao fechar; passar para o <Flutuante>. Anterior à regra."
-    },
-    {
-      "regra": "flutuante",
-      "arquivo": "src/CDML.Web/Moldura/Comando.razor",
-      "trecho": "aria-modal=\"true\"",
-      "dono": "Design e UX",
-      "motivo": "Lição 38: janela própria (aria-modal) fora do Flutuante, que não devolve o foco ao fechar; passar para o <Flutuante>. Anterior à regra."
-    },
-    {
       "regra": "col-folga",
       "arquivo": "src/CDML.Web/Telas/Configuracao/AClinica/CadastroDasSalas.razor",
       "trecho": "<td class=\"col-folga\"><span class=\"forte\">@s.Nome</span>",
