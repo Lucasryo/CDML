@@ -20,6 +20,15 @@ public interface IServicosEPrecosNaTela
     Task<ResultadoDaAcao> DefinirPrecoAsync(DefinicaoDePreco preco, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> AtivarAsync(ChaveDoServico chave, bool ativo, CancellationToken ct = default);
+
+    /// <summary>v95.1: o uso do serviço (nulo: não existe), para a frase do Excluir ou do Remover.</summary>
+    Task<UsoDoServico?> UsoAsync(ChaveDoServico chave, CancellationToken ct = default);
+
+    /// <summary>v95.1: apaga o serviço nunca usado.</summary>
+    Task<ResultadoDaAcao> ExcluirAsync(ChaveDoServico chave, string nome, CancellationToken ct = default);
+
+    /// <summary>v95.1 "Remover preço": nunca cobrado, exclui; cobrado, vale até ontem e fica no histórico. A mensagem diz qual.</summary>
+    Task<ResultadoDaAcao> RemoverPrecoAsync(Guid precoId, CancellationToken ct = default);
 }
 
 /// <summary>A ligação: só tradução (o campo do motor é o mesmo da tela) e a frase do que foi feito.</summary>
@@ -62,5 +71,21 @@ public sealed class ServicosEPrecosSobreOMotor(IServicosEPrecos servico) : IServ
             ? "Pacote fora do catálogo: não se vende mais; quem comprou continua usando."
             : "Serviço desativado: sai da escolha ao marcar; o que já foi marcado continua.";
         return DaRecepcao.Traduzir(r, feito, Campos, chave.Id);
+    }
+
+    public Task<UsoDoServico?> UsoAsync(ChaveDoServico chave, CancellationToken ct = default) => servico.UsoAsync(chave, ct);
+
+    public async Task<ResultadoDaAcao> ExcluirAsync(ChaveDoServico chave, string nome, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(chave);
+        return DaRecepcao.Traduzir(await servico.ExcluirAsync(chave, ct), $"{nome} excluído.", Campos, chave.Id);
+    }
+
+    public async Task<ResultadoDaAcao> RemoverPrecoAsync(Guid precoId, CancellationToken ct = default)
+    {
+        var r = await servico.RemoverPrecoAsync(precoId, ct);
+        var ontem = DateOnly.FromDateTime(DateTime.Today).AddDays(-1);
+        var feito = r.Sucesso && r.Valor ? "Preço excluído." : $"Preço removido: valeu até {Formato.Data(ontem)} e fica no histórico.";
+        return DaRecepcao.Traduzir(r, feito, Campos, precoId);
     }
 }

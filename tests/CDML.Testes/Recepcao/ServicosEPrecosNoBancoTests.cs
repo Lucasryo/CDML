@@ -299,8 +299,8 @@ public class ServicosEPrecosNoBancoTests
 
         (await ServicosSemEspecialidade.RodarAsync(dados, a.Relogio.Agora)).Should().Be(2, "Consulta de pneumologia e Retorno de pneumologia");
         var tipos = await a.Banco().Set<TipoDeAtendimentoDaAgenda>().ToListAsync();
-        var pneumo = tipos.Single(t => t.Nome == "Consulta de pneumologia Fictícia");
-        var retornoPneumo = tipos.Single(t => t.Nome == "Retorno de pneumologia Fictícia");
+        var pneumo = tipos.Single(t => t.Nome == "Consulta de Pneumologia Fictícia");
+        var retornoPneumo = tipos.Single(t => t.Nome == "Retorno de Pneumologia Fictícia");
         (pneumo.Natureza, retornoPneumo.Natureza).Should().Be((TipoDeAgendamento.Consulta, TipoDeAgendamento.Retorno));
         tipos.Should().NotContain(t => t.Nome == "Retorno", "já há um tipo de retorno: o \"Retorno\" de todos só entra quando não há nenhum");
         tipos.Count(t => t.Natureza == TipoDeAgendamento.Consulta).Should().Be(2, "a Nefrologia já tinha o tipo dela (achado pelo texto, sem chave)");
@@ -320,7 +320,7 @@ public class ServicosEPrecosNoBancoTests
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == ServicosSemEspecialidade.Acao)).Should().Be(1);
 
         // Na tela: o tipo aparece com o preço, sem especialidade.
-        var linha = await LinhaAsync(c, "Consulta de pneumologia Fictícia", GrupoDeServicos.Consultas);
+        var linha = await LinhaAsync(c, "Consulta de Pneumologia Fictícia", GrupoDeServicos.Consultas);
         (linha.Celula(null)!.Valor, linha.Celula(null)!.Excecoes).Should().Be(((decimal?)271m, 1));
     }
 
@@ -348,7 +348,7 @@ public class ServicosEPrecosNoBancoTests
 
         // Os preços continuam valendo pelo tipo, depois da limpeza.
         (await PrecoAsync(a, TipoDeAgendamento.Consulta, nefro, Guid.NewGuid()))!.Valor.Should().Be(263m);
-        var pneumo = await a.Banco().Set<TipoDeAtendimentoDaAgenda>().SingleAsync(t => t.Nome == "Consulta de pneumologia Fictícia");
+        var pneumo = await a.Banco().Set<TipoDeAtendimentoDaAgenda>().SingleAsync(t => t.Nome == "Consulta de Pneumologia Fictícia");
         (await PrecoAsync(a, TipoDeAgendamento.Consulta, pneumo.Id, prof))!.Valor.Should().Be(331m);
 
         // Idempotente: a segunda vez acha zero e não grava trilha nova.

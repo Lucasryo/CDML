@@ -208,6 +208,23 @@ public class ComponentesTests : ContextoDasTelas
             .And.Contain("ev.cdmlRepassado = true;", "o Esc repassado não é repassado de novo");
     }
 
+    /// <summary>
+    /// v95.1 (QA de Serviços e preços): no computador o menu "Mostrar" de um chip abria invisível. A faixa de filtros não rola
+    /// (overflow visível), mas o menu aberto aumentava o scrollWidth; a máscara do "há mais" entrava e cortava o próprio menu.
+    /// A máscara só vale para a faixa que rola de verdade.
+    /// </summary>
+    [Fact]
+    public void No_navegador_a_mascara_de_ha_mais_so_vale_para_faixa_que_rola()
+    {
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "CDML.sln"))) raiz = raiz.Parent;
+        var js = File.ReadAllText(Path.Combine(raiz!.FullName, "src", "CDML.Web", "wwwroot", "js", "cdml.js"));
+        var marcar = js[js.IndexOf("function marcar(el)", StringComparison.Ordinal)..];
+        marcar = marcar[..marcar.IndexOf("var antes", StringComparison.Ordinal)];
+        marcar.Should().Contain("getComputedStyle(el).overflowX")
+            .And.Contain("ox !== 'visible' && ox !== 'clip'", "faixa que não rola não ganha máscara, senão corta o menu aberto dentro dela");
+    }
+
     [Fact]
     public async Task Confirmacao_responde_sim_ou_nao_e_cancelar_e_sempre_nao()
     {

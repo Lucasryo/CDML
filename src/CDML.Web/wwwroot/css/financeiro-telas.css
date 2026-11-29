@@ -303,6 +303,9 @@
 .preco-da-coluna { display: grid; grid-template-columns: minmax(0, 1fr) var(--larg-160); align-items: center; gap: var(--esp-16);
   min-height: var(--controle-48); border-bottom: var(--traco-1) solid var(--cor-borda); }
 .preco-da-coluna__nome { min-width: 0; overflow-wrap: break-word; }
+/* v95.1 (QA): o rótulo leva o "Remover preço" do próprio preço, à esquerda, com a largura do texto. */
+.preco-da-coluna__rotulo { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding-block: var(--esp-4); }
+.preco-da-coluna__rotulo .botao { flex: none; width: auto; margin-inline-start: calc(-1 * var(--esp-8)); }
 .preco-da-coluna__desde { display: block; font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
 /* Na célula, o rótulo do campo fica só para o leitor de tela: à vista, ele empurrava a linha e as colunas (QA v93). */
 .preco-edicao .campo > .rotulo { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -330,4 +333,9 @@
 @media (max-width: 767px) {
   .abas-e-acao:has([data-acao=incluir-procedimento]) { flex-wrap: wrap; padding-bottom: var(--esp-8); }
   .abas-e-acao [data-acao=incluir-procedimento] { flex: 1 0 100%; justify-content: center; }
+}
+
+/* v95.1: no celular, o filtro "Mostrar: Ativos/Desativados" desce para baixo da busca (a barra de filtros rola de lado e o escondia). */
+@media (max-width: 767px) {
+  [data-servicos] .barra-ferramentas .filtros { flex-wrap: wrap; overflow-x: visible; }
 }

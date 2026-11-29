@@ -158,6 +158,82 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     /// <summary>
+    /// v96 (instável no CI da v95, #290): a frase aparece com o devedor antes de a "última vez" chegar do serviço. Quem escolhe
+    /// forma e conta nesse meio-tempo não pode ter a escolha apagada pela resposta que chega depois (sem histórico, ela é vazia).
+    /// O portão segura a resposta até as duas escolhas estarem feitas: a corrida que o CI carregado pegava, agora sempre.
+    /// </summary>
+    [Fact]
+    public void Forma_e_conta_escolhidas_antes_da_ultima_vez_chegar_ficam_escolhidas()
+    {
+        var portao = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var restos = 0;
+        Services.AddScoped<IContasAReceber>(sp =>
+        {
+            var real = sp.GetRequiredService<CDML.Web.Previa.RecepcaoDaPrevia>().ContasAReceber(sp, sp.GetRequiredService<CDML.Web.Previa.ContasAReceberDaPrevia>());
+            var ouvida = Espia.De<IContasAReceber>(real, nameof(IContasAReceber.VencimentoDoRestoAsync), _ => Interlocked.Increment(ref restos));
+            return Espia.De<IContasAReceber>(ouvida, nameof(IContasAReceber.UltimaVezAsync), _ => { }, a => UltimaVezDepoisDo(portao.Task, real, (Guid)a[0]!));
+        });
+        var t = ReceberNoPainel(this, "Convênio Fictício A");
+
+        EscolherNoChip(t, "r-forma", "Pix");
+        NaFila(t, () => t.Find("#r-conta").Click());
+        Esperar(t, () => t.FindAll("[id^=r-conta-op-]").Count > 0);
+        NaFila(t, () => t.FindAll("[id^=r-conta-op-]")[0].Click());
+        Esperar(t, () => !t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled"));
+
+        portao.SetResult();
+        // A tela pede o vencimento do resto logo depois de aplicar a "última vez": daí em diante, a resposta já entrou.
+        Esperar(t, () => Volatile.Read(ref restos) > 0);
+        NaFila(t, () => { });
+        t.Find("#r-forma").TextContent.Should().Contain("Pix", "a resposta atrasada não apaga a forma escolhida");
+        t.Find("#r-conta").ClassList.Should().NotContain("campo-frase--marcado", "nem a conta");
+        t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeFalse();
+    }
+
+    /// <summary>
+    /// v96.1 (CI do #291, Recebimento_em_frase_vem_como_na_ultima_vez): do topo, a pessoa escolhe o devedor antes de as contas
+    /// chegarem. A conta da última vez não pode cair por isso: a "última vez" espera as contas. O portão segura as contas até
+    /// depois da escolha, a ordem que o CI carregado pegava às vezes.
+    /// </summary>
+    [Fact]
+    public void Conta_da_ultima_vez_vem_mesmo_com_as_contas_chegando_depois_do_devedor()
+    {
+        var portao = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var armado = false;
+        Services.AddScoped<ICadastros>(sp =>
+        {
+            var real = ActivatorUtilities.CreateInstance<CDML.Web.Previa.CadastrosDaPrevia>(sp);
+            return Espia.De<ICadastros>(real, nameof(ICadastros.ContasAsync), _ => { }, _ => Volatile.Read(ref armado) ? ContasDepoisDo(portao.Task, real) : null);
+        });
+        var t = RenderComponent<Painel>();
+        Pronto(t);
+        Esperar(t, () => t.FindAll("[data-acao=registrar-topo]").Count == 1);
+        Volatile.Write(ref armado, true);
+        NaFila(t, () => t.Find("[data-acao=registrar-topo]").Click());
+        Esperar(t, () => t.FindAll("[data-popout-recebimento] #r-devedor").Count == 1);
+        EscolherNoChip(t, "r-devedor", "Ana Paula Ferreira");
+
+        portao.SetResult();
+        Contem(t, "[data-ultima-vez]", "como na última vez");
+        NaFila(t, () => { });
+        t.Find("#r-forma").TextContent.Should().Contain("Pix");
+        t.Find("#r-conta").ClassList.Should().NotContain("campo-frase--marcado", "a conta da última vez vem mesmo com as contas chegando depois");
+        t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeFalse();
+    }
+
+    private static async Task<IReadOnlyList<ContaFinanceira>> ContasDepoisDo(Task portao, CDML.Web.Previa.CadastrosDaPrevia real)
+    {
+        await portao;
+        return await real.ContasAsync();
+    }
+
+    private static async Task<UltimaVezDoDevedor?> UltimaVezDepoisDo(Task portao, IContasAReceber real, Guid contraparte)
+    {
+        await portao;
+        return await real.UltimaVezAsync(contraparte);
+    }
+
+    /// <summary>
     /// A Nova conta manda ao serviço as 3 parcelas com o total, e com a conta aceita fecha e relê a lista. A divisão (centavos na
     /// primeira) é do motor: Financeiro/Banco/TitulosEBaixasTests. Aqui o serviço é ouvido e responde "feito", porque na prévia os
     /// cadastros da escolha (CadastrosDaPrevia) não são os do motor das contas simples.

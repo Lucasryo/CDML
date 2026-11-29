@@ -593,7 +593,8 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
 }
 
 /// <summary>
-/// v91 (dono): a regra de nomes equivalentes da carga. Ignora maiúsculas, acentos, pontuação e "de/da/do", e compara a raiz de cada
+/// v91 (dono): a regra de nomes equivalentes da carga (e, na v95.1, dos tipos de atendimento: NomeDoTipo). Ignora maiúsculas, acentos,
+/// pontuação e "de/da/do/com", e compara a raiz de cada
 /// palavra sem o final de profissão ou de área: "Dermatologista" = "Dermatologia", "Clínico geral" = "Clínica geral",
 /// "Psiquiatra" = "Psiquiatria", "Alergista" = "Alergologia", "Neuropsicólogo" = "Neuropsicologia". "Com PV" e "sem PV" continuam diferentes.
 /// Uma regra, um lugar: a prévia e a gravação usam esta (NomesEquivalentesTests).
@@ -604,7 +605,7 @@ public static class NomesEquivalentes
     private static readonly string[] Finais =
         ["ologista", "ologia", "ologo", "ologa", "ogia", "oga", "ogo", "iatria", "iatra", "eutico", "eutica", "euta", "ista", "ia", "ico", "ica"];
 
-    private static readonly HashSet<string> Ligacoes = ["de", "da", "do", "das", "dos"];
+    private static readonly HashSet<string> Ligacoes = ["de", "da", "do", "das", "dos", "com"];
 
     public static string Chave(string? nome)
     {

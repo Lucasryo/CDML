@@ -427,7 +427,10 @@
 (function () {
   var SELETOR = '.segmentado--abas, .abas, .filtros, .grade:has(> .indicador), .barra-filtros__pilulas, .funcoes__lista';
   function marcar(el) {
-    var mais = el.scrollWidth - el.clientWidth > 1;
+    // v95.1: só a faixa que rola de verdade. No computador a faixa de filtros não rola (overflow visível): o menu de um chip
+    // aberto (absoluto) aumentava o scrollWidth, a máscara entrava e cortava o próprio menu, que abria invisível.
+    var ox = getComputedStyle(el).overflowX;
+    var mais = ox !== 'visible' && ox !== 'clip' && el.scrollWidth - el.clientWidth > 1;
     var antes = mais && el.scrollLeft > 1;
     var depois = mais && el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
     if (antes) el.setAttribute('data-mais-antes', ''); else el.removeAttribute('data-mais-antes');

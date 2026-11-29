@@ -537,6 +537,32 @@ def conferir_razor(raiz: Path) -> list[Achado]:
     return achados
 
 
+# v95.1 (QA de Serviços e preços): o nome e a descrição de uma permissão aparecem em Acessos › Perfis, mas moram num atributo
+# C# ([Permissao("Área", "verbo", Descricao = "...")]), fora do .razor. Aqui só valem as palavras de função que saiu inteira
+# (v95: especialidade, retorno grátis); as de linguagem simples ("conciliar", "estornar") seguem só no .razor.
+PALAVRAS_QUE_SAIRAM = PALAVRAS[-2:]
+ATRIBUTO_DE_PERMISSAO = re.compile(r"\[Permissao\(")
+
+
+def conferir_permissoes(raiz: Path) -> list[Achado]:
+    achados: list[Achado] = []
+    for a in arquivos(raiz, "*.cs"):
+        t = a.read_text(encoding="utf-8")
+        if "[Permissao(" not in t:
+            continue
+        linhas = t.splitlines()
+        for m in ATRIBUTO_DE_PERMISSAO.finditer(t):
+            fim = fecha(t, m.end() - 1, "(", ")")
+            for pos, corpo, _ in textos_csharp(t, m.end(), fim):
+                n = linha_de(t, pos)
+                for rx, troca in PALAVRAS_QUE_SAIRAM:
+                    for p in rx.finditer(corpo):
+                        if not justificada(linhas, n, PALAVRA_JUSTIFICADA):
+                            achados.append(Achado("palavra", rel(raiz, a), n, contexto(corpo, p),
+                                                  f"palavra de função que saiu, no nome da permissão (Acessos › Perfis): {troca}"))
+    return achados
+
+
 def contexto(texto: str, m: re.Match) -> str:
     ini = max(0, m.start() - 25)
     fim = min(len(texto), m.end() + 25)
@@ -688,7 +714,7 @@ def conferir_previa(raiz: Path) -> list[Achado]:
 # ───────────────────────── Juntar ─────────────────────────
 
 def conferir(raiz: Path) -> list[Achado]:
-    return conferir_css(raiz) + conferir_razor(raiz) + conferir_flutuante(raiz) + conferir_previa(raiz)
+    return conferir_css(raiz) + conferir_razor(raiz) + conferir_permissoes(raiz) + conferir_flutuante(raiz) + conferir_previa(raiz)
 
 
 def ler_conhecidos() -> list[dict]:

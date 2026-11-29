@@ -213,6 +213,80 @@ public class ServicosEPrecosTelaTests : ContextoDasTelas
     public void A_rota_antiga_leva_a_tela_nova_com_o_filtro_certo(string antiga, string? convenio, string destino) =>
         RotasAntigasDosServicos.Destino(antiga, convenio is null ? null : Guid.Parse(convenio)).Should().Be(destino);
 
+    [Fact]
+    public void Servico_novo_tem_Excluir_no_menu_da_linha_e_Remover_preco_na_celula()
+    {
+        var perguntas = ResponderSimATudo();
+        var t = Abrir();
+        NaFila(t, () => t.Find("[data-acao=novo-servico]").Click());
+        Esperar(t, () => t.FindAll("#ns-nome").Count == 1);
+        NaFila(t, () => t.Find("#ns-nome").Input("Consulta fictícia para excluir"));
+        NaFila(t, () => t.Find("#ns-preco-particular").Change("143,00"));
+        NaFila(t, () => t.Find("[data-acao=salvar-servico]").Click());
+        Esperar(t, () => t.FindAll("[data-servico='Consulta fictícia para excluir']").Count == 1);
+        var chave = Linha(t, "Consulta fictícia para excluir").GetAttribute("data-linha");
+
+        // O preço nunca cobrado: "Remover preço" na própria célula exclui; a célula volta a "—".
+        NaFila(t, () => t.Find($"tr[data-linha='{chave}'] td[data-celula=particular] [data-acao=editar-preco]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=remover-preco]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=remover-preco]").Click());
+        Esperar(t, () => t.FindAll("#sp-celula").Count == 0);
+        perguntas.Should().Contain(p => p.StartsWith("Remover o preço de R$", StringComparison.Ordinal) && p.Contains("143,00", StringComparison.Ordinal));
+        t.Find($"tr[data-linha='{chave}'] td[data-celula=particular]").TextContent.Trim().Should().Be("—");
+
+        // Nunca usado: o menu "…" da linha mostra Excluir (e não Remover); confirma e a linha some.
+        NaFila(t, () => t.Find($"[data-menu-da-linha='{chave}']").Click());
+        Esperar(t, () => t.FindAll("[data-item-do-menu]").Count > 0);
+        t.FindAll("[data-item-do-menu]").Select(i => i.GetAttribute("data-item-do-menu")).Should().Equal("excluir-servico");
+        t.Find("[data-item-do-menu=excluir-servico]").HasAttribute("data-sem-volta").Should().BeTrue("excluir fica separado, em vermelho");
+        NaFila(t, () => t.Find("[data-item-do-menu=excluir-servico]").Click());
+        Esperar(t, () => t.FindAll("[data-servico='Consulta fictícia para excluir']").Count == 0);
+        perguntas.Should().Contain("Excluir Consulta fictícia para excluir?");
+    }
+
+    [Fact]
+    public async Task Usado_so_tem_Remover_vai_para_Desativados_e_volta_com_Reativar()
+    {
+        var perguntas = ResponderSimATudo();
+        // Uma sessão que um pacote usa (pelo mesmo motor da tela): já foi usada.
+        var motor = Services.GetRequiredService<CDML.Web.Ligacoes.IServicosEPrecosNaTela>();
+        var sessao = await motor.CriarAsync(new CDML.Aplicacao.Cadastros.Servicos.NovoServico(CDML.Aplicacao.Cadastros.Servicos.TipoDeServico.Sessao, "Sessão fictícia usada", 30, []));
+        sessao.Ok.Should().BeTrue(sessao.Mensagem);
+        var chaveDaSessao = new CDML.Aplicacao.Cadastros.Servicos.ChaveDoServico(CDML.Aplicacao.Cadastros.Servicos.TipoDeServico.Sessao, sessao.Id!.Value);
+        (await motor.CriarAsync(new CDML.Aplicacao.Cadastros.Servicos.NovoServico(CDML.Aplicacao.Cadastros.Servicos.TipoDeServico.Pacote, "Pacote fictício que usa a sessão", 30,
+            [new CDML.Aplicacao.Cadastros.Servicos.PrecoInicial(null, 321m)], Sessoes: 3, SessaoDoPacote: chaveDaSessao))).Ok.Should().BeTrue();
+        var t = Abrir();
+        var chave = chaveDaSessao.ToString();
+        NaFila(t, () => t.Find("#sp-busca").Input("Sessão fictícia usada"));
+        Esperar(t, () => t.FindAll($"tr[data-linha='{chave}']").Count == 1);
+        NaFila(t, () => t.Find($"[data-menu-da-linha='{chave}']").Click());
+        Esperar(t, () => t.FindAll("[data-item-do-menu]").Count > 0);
+        t.FindAll("[data-item-do-menu]").Select(i => i.GetAttribute("data-item-do-menu")).Should().Equal(["remover-servico"], "usado não se exclui, só se remove");
+        var nome = t.Find($"tr[data-linha='{chave}'] [data-servico]").GetAttribute("data-servico");
+        NaFila(t, () => t.Find("[data-item-do-menu=remover-servico]").Click());
+        Esperar(t, () => t.FindAll($"tr[data-linha='{chave}']").Count == 0);
+        perguntas.Should().Contain($"Remover {nome}?");
+
+        // O filtro Desativados mostra o removido, com Reativar; reativado, volta à lista.
+        NaFila(t, () => t.Find("#sp-situacao").Click());
+        Esperar(t, () => t.FindAll("[role=option]").Count == 2);
+        NaFila(t, () => t.FindAll("[role=option]").Single(o => o.TextContent.Trim() == "Desativados").Click());
+        Esperar(t, () => t.FindAll($"tr[data-linha='{chave}']").Count == 1);
+        t.FindAll("[data-servicos] tr[data-linha]").Should().OnlyContain(l => !l.HasAttribute("data-ativo"), "só os removidos (o Blazor tira o atributo falso)");
+        NaFila(t, () => t.Find($"[data-menu-da-linha='{chave}']").Click());
+        Esperar(t, () => t.FindAll("[data-item-do-menu=reativar-servico]").Count == 1);
+        NaFila(t, () => t.Find("[data-item-do-menu=reativar-servico]").Click());
+        Esperar(t, () => t.FindAll($"tr[data-linha='{chave}']").Count == 0);
+    }
+
+    [Fact]
+    public void Quem_so_mexe_no_preco_nao_ve_Excluir_nem_Remover_do_servico()
+    {
+        Services.AddScoped<IUsuarioAtual>(_ => new Usuario(CDML.Aplicacao.Recepcao.PermissoesDoParticular.ConfigurarTabelaDoParticular));
+        var t = Abrir();
+        t.FindAll("[data-servicos] tr[data-linha][data-tipo=consulta] [data-menu-da-linha]").Should().BeEmpty("o serviço é da permissão do cadastro");
+    }
+
     private sealed class Usuario(params string[] permissoes) : IUsuarioAtual
     {
         public Guid? Id { get; } = Guid.NewGuid();

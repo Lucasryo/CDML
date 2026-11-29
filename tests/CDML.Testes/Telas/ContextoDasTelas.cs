@@ -19,6 +19,15 @@ public sealed class RelogioParado : IRelogio
 /// </summary>
 public class ContextoDasTelas : TestContext
 {
+    /// <summary>
+    /// O tempo de toda espera, a do <see cref="Esperar"/> e as do bUnit (WaitForElement, WaitForState, WaitForAssertion sem prazo).
+    /// O bUnit espera 1 s por padrão: no CI carregado, a tela que lê dois ou três serviços da prévia (120 ms cada, mais a fila)
+    /// passa disso e o teste cai sem defeito nenhum (v96.1, Boleto_com_linha_errada com a latência esticada).
+    /// </summary>
+    public static readonly TimeSpan Prazo = TimeSpan.FromSeconds(5);
+
+    static ContextoDasTelas() => DefaultWaitTimeout = Prazo;
+
     public ContextoDasTelas(bool previa = true)
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -73,7 +82,7 @@ public class ContextoDasTelas : TestContext
         tela.WaitForAssertion(() =>
         {
             if (!condicao()) throw new TimeoutException("A tela não chegou ao estado esperado.");
-        }, TimeSpan.FromSeconds(5));
+        }, Prazo);
         NaFila(tela, () => { });
     }
 
