@@ -325,3 +325,9 @@
   [data-servicos] .tabela td.col-preco .preco-edicao { align-items: flex-start; }
   [data-servicos] .tabela td.col-preco .preco-edicao__erro { text-align: left; }
 }
+
+/* v95 (QA do Design, 390): no convênio aberto, "Incluir procedimento" desce para uma linha própria, na largura toda, abaixo das abas. */
+@media (max-width: 767px) {
+  .abas-e-acao:has([data-acao=incluir-procedimento]) { flex-wrap: wrap; padding-bottom: var(--esp-8); }
+  .abas-e-acao [data-acao=incluir-procedimento] { flex: 1 0 100%; justify-content: center; }
+}

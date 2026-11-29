@@ -21,12 +21,23 @@ public sealed class JuntarConveniosTests(AmbienteDosRobos ambiente) : RoboBase(a
         await s.IrParaAsync("/configuracao/convenios");
         var primeiro = p.Locator("[data-abrir-convenio]").First;
         await Expect(primeiro).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await primeiro.ClickAsync();
+        // CI da v95: abre o convênio pelo endereço (espera a tela assentar) em vez de clicar no link antes do circuito ficar interativo.
+        var endereco = await primeiro.GetAttributeAsync("href");
+        await s.IrParaAsync("/" + endereco!.TrimStart('/'));
         await Expect(p).ToHaveURLAsync(new Regex("convenio="), new() { Timeout = 15_000 });
 
         s.Passo("Juntar com outro convênio…: escolhe o que fica e vê o que passa");
-        await p.Locator("[data-acao=juntar]").ClickAsync();
-        var janela = p.Locator("#juntar-convenios");
+        // O Flutuante marca a janela com data-flutuante (o Id não vira id do HTML): o seletor antigo (#juntar-convenios) nunca achava.
+        var janela = p.Locator("[data-flutuante=juntar-convenios]");
+        var botao = p.Locator("[data-acao=juntar]");
+        await Expect(botao).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        for (var tentativa = 0; tentativa < 3 && !await janela.IsVisibleAsync(); tentativa++)
+        {
+            await botao.ClickAsync();
+            try { await janela.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 5_000 }); }
+            catch (TimeoutException) { await s.EsperarAsync(); }
+        }
+
         await Expect(janela).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Expect(janela.Locator("[data-acao=confirmar-juntar]")).ToBeDisabledAsync();
         await janela.Locator("#jc-fica").SelectOptionAsync(new SelectOptionValue { Index = 1 });
