@@ -42,7 +42,7 @@
                        Selecionado="@(_salaEscolhida is { } e ? cfg.Salas.FirstOrDefault(s => s.SalaId == e) : null)" SelecionadoChanged="EscolherSala">
             <Cabecalho><th scope="col" class="col-folga">Sala</th><th scope="col">Sala padrão de</th><th scope="col">Situação</th></Cabecalho>
             <Linha Context="s">
-                <td class="col-folga"><span class="forte">@s.Nome</span></td>
+                <td class="col-folga"><Celula><span class="forte">@s.Nome</span></Celula></td>
                 <td>@(string.Join(", ", cfg.Profissionais.Where(p => p.SalaPadraoId == s.SalaId).Select(p => p.Nome)) is { Length: > 0 } quem ? quem : "—")</td>
                 <td><Selo Texto="@(s.Ativa ? "Ativa" : "Desativada")" Tipo="@(s.Ativa ? "sucesso" : string.Empty)" /></td>
             </Linha>

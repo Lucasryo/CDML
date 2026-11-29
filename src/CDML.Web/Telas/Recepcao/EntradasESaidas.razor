@@ -115,10 +115,10 @@
                         <dt>Hora</dt><dd class="num">@Formato.Hora(l.Em)</dd>
                     </dl>
                     <div class="detalhe-grande__bloco">
-                        <div class="pilha g-4"><span class="t-12 suave">@(l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Devolvido (estorno)", _ => "Saiu" })</span>
+                        <div class="pilha g-4"><span class="t-12 suave">@(l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Devolvido", _ => "Saiu" })</span>
                             @if (l.Situacao == SituacaoDoLancamento.Estornado) {<s><Valor Quantia="l.Valor" Tamanho="destaque" /></s>} else {<Valor Quantia="l.Valor" Tamanho="destaque" />}</div>
                         @if (l.Situacao == SituacaoDoLancamento.EstornoPedido) {<Aviso Tipo="atencao">Devolução pedida: quem tem a permissão de devolver confere e devolve.</Aviso>}
-                        @if (l.Situacao == SituacaoDoLancamento.Estornado) {<Aviso Tipo="info">Estornado. Não entra no saldo do dia.</Aviso>}
+                        @if (l.Situacao == SituacaoDoLancamento.Estornado) {<Aviso Tipo="info">Devolvido. Não entra no saldo do dia.</Aviso>}
                     </div>
                 </div>
             </Detalhe>
@@ -296,7 +296,7 @@
     private static string RotuloDa(LancamentoDoDia l) => l.Situacao switch
     {
         SituacaoDoLancamento.EstornoPedido => "Devolução pedida",
-        SituacaoDoLancamento.Estornado => "Estornado",
+        SituacaoDoLancamento.Estornado => "Devolvido",
         _ => l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Estorno", _ => "Saiu" },
     };
 
