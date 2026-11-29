@@ -1,0 +1,203 @@
+@page "/configuracao/a-clinica/horario"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(R.ConfigurarAgenda + "|" + F.Configurar)]
+@using F = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using R = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@using CDML.Web.Telas.Recepcao
+@inject IFilaNaTela Fila
+@inject IAgendaNaTela Agenda
+@inject IIntegracoesDaClinica Integracoes
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<HorarioEFeriados> Log
+@* v93 (adendo A do dono: "tudo perto um do outro"): A clínica › Horário e feriados. QA do Design: sem cartão dentro de cartão; cada
+   parte é título (t-16), a frase e a tabela. O horário da clínica (saiu de Agenda ›
+   Configurar; o "Editar" abre o mesmo pop-out) e os feriados (saíram de Integrações; o mesmo serviço grava) lado a lado; embaixo,
+   os horários bloqueados daqui para a frente, só para ver, com "Bloquear horário" (o guia da Agenda). As leituras vão em sequência
+   (lição: nunca em paralelo no mesmo DbContext). *@
+
+<PageTitle>Horário e feriados · A clínica · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="A clínica" Serve="Quando a clínica atende: os dias e as horas, os feriados e os horários bloqueados." />
+<PortaComVisoes Grupo="PortasDaConfiguracao.AClinica" Ativa="horario" />
+
+<div class="grade grade--2" data-horario-e-feriados>
+    <section class="pilha g-16" aria-labelledby="hf-horario" data-horario-da-clinica>
+        <div class="secao__cab"><h2 class="t-16 forte" id="hf-horario">Horário da clínica</h2>
+            @if (PodeHorario) {<Botao Compacto="true" Icone="relogio" OnClick="() => _editando = true" data-acao="editar-horario">Editar</Botao>}</div>
+        @if (_falhaDoHorario)
+        {
+            <FalhaAoCarregar Titulo="Falha ao ler o horário" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+        }
+        else if (_horario is not { } h)
+        {
+            <Esqueleto Tamanho="longo" />
+        }
+        else
+        {
+            <p class="t-12 suave">Os horários livres de todos os profissionais seguem este horário.</p>
+            <TabelaExtrato TItem="DayOfWeek" Itens="HorarioDaClinicaPadrao.Semana" Chave="d => d.ToString()" Legenda="Dias e horas da clínica" Paginada="false">
+                <Cabecalho><th scope="col">Dia</th><th scope="col">Atende</th></Cabecalho>
+                <Linha Context="d">
+                    <td>@TurnoDaAgenda.NomeDoDia(d)</td>
+                    <td class="num" data-dia-da-semana="@d">@(h.Dias.Contains(d) ? $"{h.Abre:HH\\:mm} às {h.Fecha:HH\\:mm}" : "Fechada")</td>
+                </Linha>
+            </TabelaExtrato>
+            <p class="t-12 suave" data-duracao-padrao>Cada horário dura @h.DuracaoPadrao min, quando o serviço não diz a duração.</p>
+        }
+    </section>
+
+    <section class="pilha g-16" aria-labelledby="hf-feriados" data-feriados>
+        <div class="secao__cab"><h2 class="t-16 forte" id="hf-feriados">Feriados</h2>
+            @if (PodeFeriados) {<Botao Icone="mais" Compacto="true" OnClick="NovoFeriado" data-acao="novo-feriado">Feriado</Botao>}</div>
+        @if (!PodeFeriados)
+        {
+            <p class="t-12 suave">Os feriados aparecem nos horários bloqueados, abaixo. Quem cuida do financeiro cadastra os estaduais e os municipais.</p>
+        }
+        else if (_falhaDosFeriados)
+        {
+            <FalhaAoCarregar Titulo="Falha ao ler os feriados" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+        }
+        else if (_feriados is not { } feriados)
+        {
+            <Esqueleto Tamanho="longo" />
+        }
+        else if (feriados.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum feriado nos próximos 12 meses" Texto="A lista nacional não foi lida; cadastre os feriados da cidade e do estado." />
+        }
+        else
+        {
+            <p class="t-12 suave">Ninguém marca horário neles. Os nacionais já vêm; cadastre os da cidade e do estado.</p>
+            <TabelaExtrato TItem="FeriadoNaTela" Itens="feriados" Chave='f => f.Id?.ToString() ?? f.Data.ToString("O")' Legenda="Feriados dos próximos 12 meses" Paginada="false">
+                <Cabecalho><th scope="col">Data</th><th scope="col">Feriado</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
+                <Linha Context="f">
+                    <td class="num">@Formato.Data(f.Data)</td>
+                    <td class="quebra"><Celula Sub="@TipoDoFeriado(f.Tipo)"><span>@f.Nome</span></Celula></td>
+                    <td class="col-acao">@if (f.Id is { } id) {<Botao Tipo="texto" Compacto="true" OnClick="() => RemoverAsync(id, f.Data)" data-acao="remover-feriado">Remover</Botao>}</td>
+                </Linha>
+            </TabelaExtrato>
+        }
+    </section>
+</div>
+
+<section class="pilha g-16" aria-labelledby="hf-bloqueios" data-bloqueios-futuros>
+    <div class="secao__cab"><h2 class="t-16 forte" id="hf-bloqueios">Horários bloqueados</h2>
+        @if (Usuario.Pode(R.ConfigurarAgenda)) {<Botao Compacto="true" Icone="cadeado" Href="recepcao/agenda?acao=bloquear" data-acao="bloquear-horario">Bloquear horário</Botao>}</div>
+    <p class="t-12 suave">Daqui para a frente: férias, congressos e reformas. Para tirar um bloqueio, abra o dia na Agenda.</p>
+    @if (_falhaDosBloqueios)
+    {
+        <FalhaAoCarregar Titulo="Falha ao ler os bloqueios" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+    }
+    else if (_bloqueios is not { } bloqueios)
+    {
+        <Esqueleto Tamanho="longo" />
+    }
+    else if (bloqueios.Count == 0)
+    {
+        <EstadoVazio Titulo="Nenhum horário bloqueado" Texto="Férias, congresso ou reforma: bloqueie pela Agenda, e o horário some dos livres." />
+    }
+    else
+    {
+        <TabelaExtrato TItem="BloqueioNaAgenda" Itens="bloqueios" Chave='b => b.BloqueioId?.ToString() ?? $"{b.De:O}-{b.Motivo}"' Legenda="Horários bloqueados daqui para a frente" Paginada="false">
+            <Cabecalho><th scope="col">Quando</th><th scope="col">Quem</th><th scope="col">Motivo</th></Cabecalho>
+            <Linha Context="b">
+                <td class="num">@Quando(b)</td>
+                <td>@b.Alcance</td>
+                <td class="quebra">@(b.Feriado ? $"Feriado: {b.Motivo}" : b.Motivo)</td>
+            </Linha>
+        </TabelaExtrato>
+    }
+</section>
+
+<HorarioDaClinicaPopout Aberto="_editando" OnFechar="() => _editando = false" PodeConfigurar="PodeHorario" OnSalvo="CarregarHorarioAsync" />
+
+<Flutuante Aberto="_feriado" OnFechar="() => _feriado = false" Id="feriado" Tipo="modal modal--dialogo" Titulo="Novo feriado" Subtitulo="Da cidade ou do estado. Ninguém marca horário nele.">
+    <ChildContent>
+        @if (_rFeriado is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+        <CampoData Rotulo="Data" Id="fer-data" @bind-Valor="_fData" Erro="@_rFeriado?.Erro("Data")" data-foco />
+        <CampoTexto Rotulo="Nome do feriado" Id="fer-nome" @bind-Valor="_fNome" Erro="@_rFeriado?.Erro("Nome")" Exemplo="Aniversário da cidade" />
+        <CampoSelecao Rotulo="De onde" Id="fer-tipo" Opcoes="TiposLocais" @bind-Valor="_fTipo" Erro="@_rFeriado?.Erro("Tipo")" />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _feriado = false">Cancelar</Botao><Botao Tipo="principal" OnClick="AdicionarFeriadoAsync" RotuloAoGravar="Salvando…" data-acao="adicionar-feriado">Adicionar</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private static readonly IReadOnlyList<Opcao> TiposLocais = [new(nameof(TipoDeFeriado.Municipal), "Da cidade"), new(nameof(TipoDeFeriado.Estadual), "Do estado")];
+
+    private HorarioDaClinicaNaTela? _horario;
+    private IReadOnlyList<FeriadoNaTela>? _feriados;
+    private IReadOnlyList<BloqueioNaAgenda>? _bloqueios;
+    private bool _falhaDoHorario, _falhaDosFeriados, _falhaDosBloqueios, _editando, _feriado;
+    private DateOnly? _fData;
+    private string? _fNome, _fTipo;
+    private ResultadoDaAcao? _rFeriado;
+
+    private bool PodeHorario => Usuario.Pode(R.ConfigurarAgenda);
+    private bool PodeFeriados => Usuario.Pode(F.Configurar);
+
+    private static string TipoDoFeriado(TipoDeFeriado t) => t switch { TipoDeFeriado.Nacional => "Nacional", TipoDeFeriado.Estadual => "Do estado", _ => "Da cidade" };
+
+    private static string Quando(BloqueioNaAgenda b)
+    {
+        var dias = b.De == b.Ate ? Formato.Data(b.De) : $"{Formato.Data(b.De)} a {Formato.Data(b.Ate)}";
+        return b.HoraDe is { } de && b.HoraAte is { } ate ? $"{dias}, {de:HH\\:mm} às {ate:HH\\:mm}" : $"{dias}, o dia todo";
+    }
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        await CarregarHorarioAsync();
+        await CarregarFeriadosAsync();
+        await CarregarBloqueiosAsync();
+    }
+
+#pragma warning disable CA1031 // cada bloco diz a própria falha e oferece tentar de novo; os outros continuam
+    private async Task CarregarHorarioAsync()
+    {
+        _falhaDoHorario = false;
+        try { _horario = await Fila.HorarioDaClinicaAsync(); }
+        catch (Exception ex) { Log.LogWarning(ex, "A clínica: horário não lido"); _falhaDoHorario = true; }
+    }
+
+    private async Task CarregarFeriadosAsync()
+    {
+        _falhaDosFeriados = false;
+        if (!PodeFeriados) return;
+        try { _feriados = (await Integracoes.LerAsync()).Feriados; }
+        catch (Exception ex) { Log.LogWarning(ex, "A clínica: feriados não lidos"); _falhaDosFeriados = true; }
+    }
+
+    private async Task CarregarBloqueiosAsync()
+    {
+        _falhaDosBloqueios = false;
+        if (!Usuario.Pode(R.Ver)) { _bloqueios = []; return; }
+        var hoje = Relogio.Hoje;
+        try { _bloqueios = (await Agenda.BloqueiosAsync(hoje, hoje.AddYears(1))).Where(b => !b.Feriado || !PodeFeriados).ToList(); }
+        catch (Exception ex) { Log.LogWarning(ex, "A clínica: bloqueios não lidos"); _falhaDosBloqueios = true; }
+    }
+#pragma warning restore CA1031
+
+    private void NovoFeriado() { _fData = null; _fNome = null; _fTipo = nameof(TipoDeFeriado.Municipal); _rFeriado = null; _feriado = true; }
+
+    private async Task AdicionarFeriadoAsync()
+    {
+        _rFeriado = await Integracoes.AdicionarFeriadoAsync(_fData, _fNome, Enum.TryParse<TipoDeFeriado>(_fTipo, out var t) ? t : null);
+        if (!_rFeriado.Ok) return;
+        Notificacoes.Sucesso(_rFeriado.Mensagem);
+        _rFeriado = null;
+        _feriado = false;
+        await CarregarFeriadosAsync();
+    }
+
+    private async Task RemoverAsync(Guid id, DateOnly data)
+    {
+        if (!await Dialogos.ConfirmarAsync($"Remover o feriado de {Formato.Data(data)}?", "O dia volta a ter horários livres e a contar nos vencimentos.", "Remover o feriado", perigo: true)) return;
+        var r = await Integracoes.RemoverFeriadoAsync(id);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarFeriadosAsync();
+    }
+}

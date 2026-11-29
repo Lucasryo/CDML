@@ -99,6 +99,8 @@ internal sealed class MapeamentoDaEspecialidadeDaClinica : IEntityTypeConfigurat
         b.Property(e => e.AlteradoPorNome).HasMaxLength(200);
         // v89 (aditivo): o texto antigo "Quem atende" que não bateu com nenhum profissional, quando foi conferido e a dispensa.
         b.Property(e => e.TextoALigar).HasMaxLength(EspecialidadeDaClinica.TituloMaximo);
+        // v93 (aditivo): o retorno grátis da consulta da especialidade, em dias (padrão 30; 0 = retorno cobrado).
+        b.Property(e => e.RetornoGratisEmDias).HasDefaultValue(EspecialidadeDaClinica.RetornoGratisPadrao).HasSentinel(-1); // 0 vale (cobrado): só -1 cairia no padrão do banco
         b.HasIndex(e => e.Nome).IsUnique();
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);

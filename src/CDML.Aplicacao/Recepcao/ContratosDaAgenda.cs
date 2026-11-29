@@ -280,6 +280,13 @@ public interface IConsultasDaAgenda
     Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, Guid? convenioId, CancellationToken ct = default) =>
         convenioId is null ? PrecoPrevistoAsync(profissionalId, tipo, tipoDeAtendimentoId, data, ct) : Task.FromResult<decimal?>(null);
 
+    /// <summary>
+    /// v93: o retorno deste paciente nesta data sai grátis? (A regra da especialidade, "grátis em até X dias" depois da consulta.) Nulo:
+    /// segue o preço da tabela. A mesma regra da conta prevista e do balcão (<see cref="RegraDoRetorno"/>).
+    /// </summary>
+    Task<RetornoGratis?> RetornoGratisAsync(Guid pacienteId, Guid profissionalId, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default) =>
+        Task.FromResult<RetornoGratis?>(null);
+
     /// <summary>Os próximos horários livres (até 5), do mais cedo ao mais tarde.</summary>
     Task<IReadOnlyList<HorarioSugerido>> ProximosHorariosAsync(BuscaDeHorario busca, CancellationToken ct = default);
 

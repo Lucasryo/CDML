@@ -379,7 +379,7 @@ else
         @if (p.Regra is not null || p.Fora.Count > 0)
         {
             <p class="t-12 suave retencao-regra">
-                @if (p.Regra is { } regra) {<span data-resumo-da-regra>@regra.Resumo · convite de novo só depois de @regra.IntervaloEmDias dias@(regra.Vigente ? null : " · fora da vigência: nada a convidar")</span>}
+                @if (p.Regra is { } regra) {<span data-resumo-da-regra>@regra.Resumo · convite de novo só depois de @regra.IntervaloEmDias dias@(regra.Vigente ? null : " · fora do prazo: nada a convidar")</span>}
                 @if (p.Regra is not null && p.Fora.Count > 0) {<span aria-hidden="true"> · </span>}
                 @if (p.Fora.Count > 0) {<span data-fora-da-lista>Fora da lista: @string.Join(" · ", p.Fora.Select(f => $"{RegrasDaRetencao.Rotulo(f.Motivo)}: {f.Quantos}"))</span>}
             </p>

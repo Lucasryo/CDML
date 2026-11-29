@@ -167,7 +167,7 @@
             <Botao Tipo="@(podePronta ? "secundario" : "principal")" OnClick="SalvarRascunhoAsync" Desabilitado="@(_salvando && _feitoNoPe is null)" RotuloAoGravar="Salvando…"
                    Feito="@(_feitoNoPe == "rascunho" ? "Rascunho salvo" : null)" data-acao="salvar-rascunho">Salvar rascunho</Botao>
             @if (podePronta) {<Botao Tipo="principal" OnClick="MarcarProntaAsync" Desabilitado="@(_salvando && _feitoNoPe is null)" RotuloAoGravar="Marcando…"
-                                     Feito="@(_feitoNoPe == "pronta" ? "Pronta para baixar" : null)" data-acao="salvar-pronta">Marcar pronta</Botao>}
+                                     Feito="@(_feitoNoPe == "pronta" ? "Pronta para registrar" : null)" data-acao="salvar-pronta">Marcar pronta</Botao>}
         }
     </Rodape>
 </Flutuante>
@@ -187,7 +187,7 @@
         new(nameof(TipoDeAtendimento.Exame), "Exame"), new(nameof(TipoDeAtendimento.OutrasTerapias), "Terapia"), new(nameof(TipoDeAtendimento.PequenaCirurgia), "Pequena cirurgia"),
         new(nameof(TipoDeAtendimento.PequenoAtendimento), "Pequeno atendimento"), new(nameof(TipoDeAtendimento.Consulta), "Consulta")
     ];
-    /// <summary>O código TUSS da consulta em consultório: a guia de consulta já vem com ele quando a tabela do convênio o tem.</summary>
+    /// <summary>O código da consulta em consultório (o código TUSS do convênio): a guia de consulta já vem com ele quando a tabela do convênio o tem.</summary>
     private const string CodigoDaConsulta = "10101012";
 
     private TipoDeGuia _tipo = TipoDeGuia.Consulta;
@@ -472,7 +472,7 @@
                     <CampoTexto Rotulo="Conselho" Id="rs-conselho" Valor="@_rConselho" ValorChanged="v => _rConselho = v" Exemplo="CRM" />
                     <CampoTexto Rotulo="Número no conselho" Id="rs-numero" Valor="@_rNumero" ValorChanged="v => _rNumero = v" />
                     <CampoTexto Rotulo="UF" Id="rs-uf" Valor="@_rUf" ValorChanged="v => _rUf = v" Exemplo="RJ" />
-                    <CampoTexto Rotulo="CBO" Id="rs-cbo" Valor="@_rCbo" ValorChanged="v => _rCbo = v" Numerico="true" />
+                    <CampoTexto Rotulo="Código da profissão (CBO)" Id="rs-cbo" Valor="@_rCbo" ValorChanged="v => _rCbo = v" Numerico="true" />
                     break;
             }
             <div class="linha g-8 fim ocupa-tudo">
@@ -581,7 +581,7 @@
         var r = await Servico.MarcarProntaAsync(id);
         if (!r.Ok) { _falha = r.Mensagem; await ConferirAsync(); return; }
         await MostrarFeitoAsync("pronta");
-        await OnSalvou.InvokeAsync($"Guia Nº {_numero} pronta para baixar");
+        await OnSalvou.InvokeAsync($"Guia Nº {_numero} pronta para registrar");
     }
 
     /// <summary>F1: o resultado fica um instante no botão do pé antes de o formulário fechar. O botão "feito" não aceita

@@ -84,7 +84,7 @@ public class RelacionamentoTelaTests : ContextoDasTelas
 
         var r = await servico.ComprovanteAsync(marcado.AgendamentoId);
         r.Resultado.Ok.Should().BeTrue();
-        r.Comprovante!.Endereco.Should().Be("Rua das Acácias, 120 · Centro (fictício)", "o endereço vem da configuração da clínica (fictícia na prévia)");
+        r.Comprovante!.Endereco.Should().Be("Rua das Acácias, 120 · Centro", "o endereço vem da configuração da clínica (fictícia na prévia)");
         r.Comprovante.LinkParaCompartilhar.Should().StartWith("https://wa.me/");
         r.Comprovante.Texto.Should().Contain(r.Comprovante.Profissional);
 

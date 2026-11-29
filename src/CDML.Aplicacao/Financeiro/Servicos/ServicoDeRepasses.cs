@@ -295,7 +295,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
 
         var (calculo, ajustes) = await CalcularTudoAsync(profissional, ano, mes, regras, await GuiasPendentesAsync(fim, profissional, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         var impedimento = FechamentoDeRepasse.ImpedimentoDeData(ano, mes, Hoje)
-            ?? (calculo.Total > 0 ? null : "Não há valor de repasse a fechar nesta competência.");
+            ?? (calculo.Total > 0 ? null : "Não há valor de repasse a fechar neste mês.");
         var quemRecebe = profissional.ContraparteId is not null
             ? []
             : await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Profissional && c.Ativa).OrderBy(c => c.Nome).Select(c => new OpcaoDeLista(c.Id, c.Nome, null)), ct).ConfigureAwait(false);
@@ -348,7 +348,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             {
                 // Entre a conferência acima e a leitura das guias, outro envio pode ter fechado: a frase certa é "já foi fechado".
                 await RecusarSeJaFechadoAsync(profissional.Id, profissional.Nome, pedido.Ano, pedido.Mes, ct).ConfigureAwait(false);
-                throw new RegraVioladaException("Não há valor de repasse a fechar nesta competência.", "mes");
+                throw new RegraVioladaException("Não há valor de repasse a fechar neste mês.", "mes");
             }
 
             var contraparteId = profissional.ContraparteId ?? pedido.ContraparteId
@@ -449,7 +449,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
                 var agora = await Dados.PrimeiroAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.Id == fechamentoId), ct).ConfigureAwait(false);
                 if (agora is { Vigente: false })
                 {
-                    throw new RegraVioladaException($"Este fechamento já foi estornado por {agora.EstornadoPorNome} em {DiaEmBrasilia.De(agora.EstornadoEm!.Value):dd/MM/yyyy}.", "fechamento");
+                    throw new RegraVioladaException($"Este mês já foi reaberto por {agora.EstornadoPorNome} em {DiaEmBrasilia.De(agora.EstornadoEm!.Value):dd/MM/yyyy}.", "fechamento");
                 }
 
                 throw;
@@ -586,7 +586,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             {
                 MotivoDeFicarDeFora.SemRegra =>
                     $"{guias} ({Moeda(valor)}) sem regra de repasse para {string.Join(", ", g.Select(x => x.ProcedimentoSemRegra).Where(p => p is not null).Distinct().Take(3))}. " +
-                    $"Cadastre a regra em Regras de repasse para {Plural.Palavra(n, "ela entrar", "elas entrarem")}.",
+                    $"Cadastre a regra no profissional (Equipe › Valores e repasse) para {Plural.Palavra(n, "ela entrar", "elas entrarem")}.",
                 MotivoDeFicarDeFora.AguardandoPagamento =>
                     $"{Moeda(valor)} em {guias} ainda não {Plural.Palavra(n, "foi pago", "foram pagos")} pelo convênio. {Plural.Palavra(n, "Entra", "Entram")} no repasse do mês em que o convênio pagar.",
                 _ => $"{Moeda(valor)} em {guias} com glosa em recurso. {Plural.Palavra(n, "Entra", "Entram")} no repasse quando o recurso terminar.",

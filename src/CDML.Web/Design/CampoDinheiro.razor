@@ -2,7 +2,7 @@
    Guarda o que foi digitado; o valor sai como decimal, ou nulo quando não dá para ler (e a tela diz). *@
 <Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" DicaComAcao="@DicaComAcao" Erro="@(Erro ?? _erroDeLeitura)" Opcional="@Opcional" Classe="@Classe" Selo="@Selo" SeloTipo="@SeloTipo">
     <span class="dinheiro"><span class="dinheiro__moeda" aria-hidden="true">R$</span><input class="entrada" type="text" inputmode="decimal" id="@Id"
-        value="@_texto" placeholder="0,00" aria-describedby="@Campo.Descricao(Id, Dica, Erro ?? _erroDeLeitura)" aria-invalid="@((Erro ?? _erroDeLeitura) is not null ? "true" : null)"
+        value="@_texto" placeholder="@Exemplo" aria-describedby="@Campo.Descricao(Id, Dica, Erro ?? _erroDeLeitura)" aria-invalid="@((Erro ?? _erroDeLeitura) is not null ? "true" : null)"
         @onchange="MudouAsync" @attributes="Atributos" /></span>
 </Campo>
 
@@ -19,6 +19,13 @@
     /// <summary>O selo ao lado do rótulo (ver <see cref="Campo.Selo"/>).</summary>
     [Parameter] public string? Selo { get; set; }
     [Parameter] public string SeloTipo { get; set; } = "contorno";
+    /// <summary>v93: o texto do campo vazio. "—" quando vazio quer dizer "sem preço" (lista de preços), para não parecer R$ 0,00.</summary>
+    [Parameter] public string Exemplo { get; set; } = "0,00";
+    /// <summary>
+    /// v93: avisa se o texto digitado não deu para ler ("abc"). Sem isso, a tela só via Valor nulo e confundia "não li" com
+    /// "apagou" (a célula de Serviços e preços perguntava "Tirar o preço?" para um erro de digitação).
+    /// </summary>
+    [Parameter] public EventCallback<bool> NaoLeuChanged { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private string _texto = string.Empty;
@@ -42,5 +49,6 @@
         if (lido is not null) _texto = Formato.Numero(lido.Value);
         _ultimo = lido;
         await ValorChanged.InvokeAsync(lido);
+        await NaoLeuChanged.InvokeAsync(_erroDeLeitura is not null);
     }
 }

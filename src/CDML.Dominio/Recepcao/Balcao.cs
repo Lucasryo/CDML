@@ -167,7 +167,7 @@ public sealed class PrecoDoParticular
         ArgumentNullException.ThrowIfNull(autor);
         if (ultimoDia < VigenteDe)
         {
-            throw new RegraVioladaException("O fim da vigência vem depois do início.", "vigenteAte");
+            throw new RegraVioladaException("O \"vale até\" vem depois do \"vale desde\".", "vigenteAte");
         }
 
         if (VigenteAte is { } ate && ate <= ultimoDia)
@@ -179,6 +179,21 @@ public sealed class PrecoDoParticular
         EncerradoEm = agora;
         EncerradoPorNome = autor.Nome;
     }
+
+    /// <summary>
+    /// v93 (Serviços e preços): o preço trocado no MESMO dia em que começou (o erro de digitação na célula) não chega a valer: a
+    /// vigência fecha antes de começar (fim na véspera do início) e ele fica no histórico como corrigido. Nada se apaga.
+    /// </summary>
+    public void CorrigirNoMesmoDia(Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        VigenteAte = VigenteDe.AddDays(-1);
+        EncerradoEm = agora;
+        EncerradoPorNome = autor.Nome;
+    }
+
+    /// <summary>A especialidade foi renomeada no cadastro: o preço passa a guardar o nome novo (no mesmo salvamento da renomeação).</summary>
+    public void RenomearEspecialidade(string novoNome) => Especialidade = LimparEspecialidade(novoNome);
 
     internal static string? LimparEspecialidade(string? especialidade) => string.IsNullOrWhiteSpace(especialidade) ? null : especialidade.Trim();
 
@@ -563,22 +578,22 @@ public sealed class RecebimentoNoBalcao
         ArgumentNullException.ThrowIfNull(autor);
         if (Estornado)
         {
-            throw new RegraVioladaException("Este recebimento já foi estornado.", "recebimento");
+            throw new RegraVioladaException("Este recebimento já foi devolvido.", "recebimento");
         }
 
         if (EstornoPedidoEm is not null)
         {
-            throw new RegraVioladaException($"O estorno já foi pedido por {EstornoPedidoPorNome}: o financeiro foi avisado.", "recebimento");
+            throw new RegraVioladaException($"A devolução já foi pedida por {EstornoPedidoPorNome}: o financeiro foi avisado.", "recebimento");
         }
 
         if (RecebidoPorId != autor.Id)
         {
-            throw new RegraVioladaException($"Este recebimento é de {RecebidoPorNome}: o pedido de estorno é de quem recebeu.", "recebimento");
+            throw new RegraVioladaException($"Este recebimento é de {RecebidoPorNome}: o pedido de devolução é de quem recebeu.", "recebimento");
         }
 
         EstornoPedidoEm = agora;
         EstornoPedidoPorNome = autor.Nome;
-        MotivoDoPedidoDeEstorno = MotivoObrigatorio(motivo, "Diga por que o estorno é preciso (cobrado em dobro, valor errado, paciente desistiu…).");
+        MotivoDoPedidoDeEstorno = MotivoObrigatorio(motivo, "Diga por que a devolução é precisa (cobrado em dobro, valor errado, paciente desistiu…).");
     }
 
     /// <summary>O financeiro estornou os movimentos (no mesmo salvamento): o recebimento fica, marcado estornado.</summary>
@@ -587,10 +602,10 @@ public sealed class RecebimentoNoBalcao
         ArgumentNullException.ThrowIfNull(autor);
         if (Estornado)
         {
-            throw new RegraVioladaException("Este recebimento já foi estornado.", "recebimento");
+            throw new RegraVioladaException("Este recebimento já foi devolvido.", "recebimento");
         }
 
-        MotivoDoEstorno = MotivoObrigatorio(motivo, "Diga o motivo do estorno: ele fica na trilha.");
+        MotivoDoEstorno = MotivoObrigatorio(motivo, "Diga o motivo da devolução: ele fica na trilha.");
         EstornadoEm = agora;
         EstornadoPorNome = autor.Nome;
     }

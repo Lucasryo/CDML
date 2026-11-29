@@ -49,9 +49,9 @@ public class LotesDeGuiasTests
         var pronta = Guia.Criar(20, new DadosDaGuia(TipoDeGuia.Consulta, ConvenioId, Guid.NewGuid(), "Paciente", "1", null, new DateOnly(2026, 11, 5), Medica, null, null, [("10101012", null, 1)], null,
             TipoDeConsulta.Primeira), Pessoa, Agora);
         var naoBaixada = () => LoteDeGuias.Gerar(ConvenioId, 2, 2, new DateOnly(2026, 11, 1), TipoDeGuia.Consulta, [pronta], Arquivo(), Pessoa, Agora);
-        naoBaixada.Should().Throw<RegraVioladaException>().WithMessage("*não está baixada*");
+        naoBaixada.Should().Throw<RegraVioladaException>().WithMessage("*não está registrada*");
         var misturado = () => LoteDeGuias.Gerar(ConvenioId, 2, 2, new DateOnly(2026, 11, 1), TipoDeGuia.Consulta, [Baixada(1), Baixada(2, TipoDeGuia.SpSadt)], Arquivo(), Pessoa, Agora);
-        misturado.Should().Throw<RegraVioladaException>().WithMessage("*um convênio, uma competência e um tipo*");
+        misturado.Should().Throw<RegraVioladaException>().WithMessage("*um convênio, um mês e um tipo*");
         var outroMes = () => LoteDeGuias.Gerar(ConvenioId, 2, 2, new DateOnly(2026, 11, 1), TipoDeGuia.Consulta, [Baixada(1), Baixada(2, atendimento: new DateOnly(2026, 10, 30))], Arquivo(), Pessoa, Agora);
         outroMes.Should().Throw<RegraVioladaException>();
         var demais = () => LoteDeGuias.Gerar(ConvenioId, 2, 2, new DateOnly(2026, 11, 1), TipoDeGuia.Consulta, Enumerable.Range(1, 101).Select(n => Baixada(n)).ToList(), Arquivo(), Pessoa, Agora);
@@ -240,7 +240,7 @@ public class LotesNoBancoTests
         var detalhe = await a.Servico<IServicoDeLotes>().DetalharAsync(lotes[0].Id);
         detalhe!.Guias.Select(g => (g.NumeroNoPortal, g.Valor)).Should().Equal(("P-1", 150m), ("P-2", 150m));
         var deNovo = await a.Servico<IServicoDeLotes>().GerarAsync([]);
-        (deNovo.Sucesso, deNovo.Mensagem).Should().Match<(bool, string?)>(x => !x.Item1 && x.Item2!.Contains("Não há guia baixada sem lote"));
+        (deNovo.Sucesso, deNovo.Mensagem).Should().Match<(bool, string?)>(x => !x.Item1 && x.Item2!.Contains("Não há guia registrada sem lote"));
     }
 
     [FatoComBanco]

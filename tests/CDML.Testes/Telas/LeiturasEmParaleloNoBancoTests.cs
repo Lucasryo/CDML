@@ -40,7 +40,7 @@ public sealed class LeiturasEmParaleloNoBancoTests
         "CDML.Web.Telas.Recepcao.FichaCompleta", "CDML.Web.Telas.Recepcao.Retencao", "CDML.Web.Telas.Recepcao.RecadosEPendencias",
         "CDML.Web.Telas.Recepcao.MeusRecados", "CDML.Web.Telas.Recepcao.PacienteNaChegada", "CDML.Web.Telas.Recepcao.RegrasDeRetencao",
         "CDML.Web.Telas.Recepcao.RecepcaoDoDia", "CDML.Web.Telas.Faturamento.Auditoria", "CDML.Web.Telas.Consultorio.MeuDia",
-        "CDML.Web.Telas.Consultorio.Atendimento", "CDML.Web.Telas.Configuracao.Especialidades",
+        "CDML.Web.Telas.Consultorio.Atendimento", "CDML.Web.Telas.Configuracao.ServicosEPrecos",
     ];
 
     /// <summary>

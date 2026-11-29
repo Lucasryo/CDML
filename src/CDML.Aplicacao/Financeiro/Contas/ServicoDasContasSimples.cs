@@ -308,7 +308,7 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
             var m = await ObterAsync(Dados.Consultar<Movimento>().Where(x => x.Id == movimentoId), "Pagamento não encontrado: recarregue a lista.", null, ct).ConfigureAwait(false);
             if (m.TituloId is not { } tituloId || m.Tipo is not (TipoDeMovimento.Pagamento or TipoDeMovimento.Recebimento) || !m.Vivo)
             {
-                throw new RegraVioladaException("Este pagamento não pode ser desfeito (já foi estornado ou não é de uma conta).", (string?)null);
+                throw new RegraVioladaException("Este pagamento não pode ser desfeito (já foi devolvido ou não é de uma conta).", (string?)null);
             }
 
             var titulo = await ObterAsync(Dados.Consultar<Titulo>().Where(t => t.Id == tituloId), "Conta não encontrada.", null, ct).ConfigureAwait(false);

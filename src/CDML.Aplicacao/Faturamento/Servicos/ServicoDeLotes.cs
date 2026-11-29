@@ -138,7 +138,7 @@ public sealed class ServicoDeLotes(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             : guias.Where(g => pedidos.Any(p => p.ConvenioId == g.ConvenioId && p.Competencia == new DateOnly(g.Competencia.Year, g.Competencia.Month, 1) && p.Tipo == g.Tipo)).ToList();
         if (escolhidas.Count == 0)
         {
-            throw new RegraVioladaException("Não há guia baixada sem lote para gerar: as guias deste convênio e competência já estão em lote, ou ainda não foram baixadas.", "guias");
+            throw new RegraVioladaException("Não há guia registrada sem lote para gerar: as guias deste convênio e mês já estão em lote, ou ainda não foram registradas.", "guias");
         }
 
         var convenios = await ConveniosAsync(ct).ConfigureAwait(false);

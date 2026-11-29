@@ -44,7 +44,7 @@ else
         <CampoSelecao Rotulo="Autorização" Id="@($"{Prefixo}-autorizacao")" Opcoes="Exigencias" @bind-Valor="Formulario.Autorizacao" Erro="@Erros?.Erro("ExigeAutorizacao")" />
         @if (Formulario.Autorizacao == nameof(ExigenciaDeAutorizacao.SoNosProcedimentos))
         {
-            <CampoTexto Rotulo="Procedimentos que exigem autorização" Id="@($"{Prefixo}-procedimentos")" @bind-Valor="Formulario.Procedimentos" Erro="@Erros?.Erro("ProcedimentosQueExigemAutorizacao")" Dica="Códigos TUSS separados por vírgula." Exemplo="40304361, 20104219" />
+            <CampoTexto Rotulo="Procedimentos que exigem autorização" Id="@($"{Prefixo}-procedimentos")" @bind-Valor="Formulario.Procedimentos" Erro="@Erros?.Erro("ProcedimentosQueExigemAutorizacao")" Dica="Códigos do convênio (TUSS) separados por vírgula." Exemplo="40304361, 20104219" />
         }
         else
         {

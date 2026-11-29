@@ -67,7 +67,7 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             var guia = await GuiaAsync(guiaId, ct).ConfigureAwait(false);
             var conferencia = await ConferirAsync(guia, ct).ConfigureAwait(false);
             guia.MarcarPronta(conferencia.Pendencias);
-            Auditar("guia.pronta", nameof(Guia), guia.Id, $"Guia {guia.Numero} conferida e pronta para baixar: {Moeda(conferencia.Valor)}");
+            Auditar("guia.pronta", nameof(Guia), guia.Id, $"Guia {guia.Numero} conferida e pronta para registrar: {Moeda(conferencia.Valor)}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return conferencia;
         }, ct);
@@ -383,7 +383,7 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             {
                 if (titulo is not null)
                 {
-                    throw new RegraVioladaException($"O recebível de {nome} da competência {competencia:MM/yyyy} foi cancelado no financeiro: reative-o lá ou fale com o financeiro antes de baixar.", "guias");
+                    throw new RegraVioladaException($"O a receber de {nome} do mês {competencia:MM/yyyy} foi cancelado no financeiro: reative-o lá ou fale com o financeiro antes de registrar a guia.", "guias");
                 }
 
                 var categoria = await ObterAsync(Dados.Ler<Categoria>().Where(c => c.Id == convenio.CategoriaDeReceitaId), "A categoria de receita do convênio não existe mais: ajuste o convênio.", "categoria", ct).ConfigureAwait(false);
@@ -398,7 +398,7 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             foreach (var guia in grupo)
             {
                 guia.LigarAoTitulo(titulo.Id);
-                Auditar("guia.baixada", nameof(Guia), guia.Id, $"Guia {guia.Numero} baixada no portal com o número {guia.NumeroNoPortal} em {lote.Data:dd/MM/yyyy}: {Moeda(guia.ValorBaixado ?? 0)}");
+                Auditar("guia.baixada", nameof(Guia), guia.Id, $"Guia {guia.Numero} registrada no portal com o número {guia.NumeroNoPortal} em {lote.Data:dd/MM/yyyy}: {Moeda(guia.ValorBaixado ?? 0)}");
             }
 
             titulos.Add(titulo.Id);

@@ -22,14 +22,14 @@
 <header class="painel-cab" data-tela-fin="guias">
     <div class="linha g-8">
         <h1>Guias</h1>
-        <AjudaDaTela Tela="Guias" Serve="Mostra as guias de convênio, do rascunho ao pagamento, e registra a baixa feita no portal do convênio." Termos="Termos" />
+        <AjudaDaTela Tela="Guias" Serve="Mostra as guias de convênio, do rascunho ao pagamento, e registra a guia lançada no portal do convênio." Termos="Termos" />
     </div>
     <div class="linha g-8">
-        @if (Usuario.Pode(P.Baixar)) {<Botao OnClick="BaixarEmLoteAsync" data-acao="lote-do-topo">Baixar em lote</Botao>}
+        @if (Usuario.Pode(P.Baixar)) {<Botao OnClick="BaixarEmLoteAsync" data-acao="lote-do-topo">Registrar em lote</Botao>}
         @if (Usuario.Pode(P.Lancar)) {<span class="acao-do-polegar"><Botao Tipo="principal" OnClick="() => AbrirNova(null)" data-acao="nova">Nova guia</Botao></span>}
     </div>
 </header>
-<PortaComVisoes Grupo="PortasDoFinanceiro.Convenios" Ativa="guias" />
+<PortaDosConvenios Ativa="guias" />
 
 @if (_totais is { } totais)
 {
@@ -132,7 +132,7 @@
 {
     <div class="barra-lote" role="region" aria-label="Guias marcadas" data-barra-lote>
         <span class="barra-lote__resumo"><b>@Formato.Quantos(_marcadas.Count, "guia", "guias")</b> · @Formato.Dinheiro(_marcadas.Values.Sum(m => m.Linha.Valor))</span>
-        <button type="button" class="barra-lote__baixar" @onclick="AbrirLoteAsync" data-acao="abrir-lote">Baixar</button>
+        <button type="button" class="barra-lote__baixar" @onclick="AbrirLoteAsync" data-acao="abrir-lote">Registrar</button>
         <button type="button" class="barra-lote__limpar" @onclick="LimparMarcadas">Limpar</button>
     </div>
 }
@@ -144,7 +144,7 @@
     var errados = guiasDoLote.Count(g => !string.IsNullOrWhiteSpace(_numeros.GetValueOrDefault(g.Id)) && DicaDoLote(g.Id) is not null);
     var vazios = guiasDoLote.Count - preenchidos;
     <div class="lote-pop" role="dialog" aria-modal="false" aria-labelledby="lote-titulo" @ref="_loteRef" @onkeydown="TeclaNoLoteAsync" data-lote>
-        <div class="lote-pop__cab"><h2 id="lote-titulo">Baixar @Formato.Quantos(guiasDoLote.Count, "guia", "guias")</h2><span class="t-12 suave">Cole a coluna do portal, na ordem desta lista</span>
+        <div class="lote-pop__cab"><h2 id="lote-titulo">Registrar @Formato.Quantos(guiasDoLote.Count, "guia", "guias")</h2><span class="t-12 suave">Cole a coluna do portal, na ordem desta lista</span>
             <Botao Tipo="icone" Compacto="true" Icone="fechar" OnClick="FecharLote" aria-label="Fechar (os números ficam)"></Botao></div>
         @if (_sobra is { } sobra)
         {
@@ -181,11 +181,12 @@
             }
             else
             {
-                <button type="button" class="barra-lote__baixar" @onclick="BaixarLoteAsync" disabled="@_gravandoLote" data-acao="baixar-lote">
-                    @if (_gravandoLote) {<span data-arco @ref="_arcoRef"></span><span>Baixando…</span>} else {<span>Baixar @guiasDoLote.Count</span>}</button>
+                @* padrao-justificado: o botão ocupado usa aria-disabled (lição 37), não disabled; o handler confere _gravandoLote. *@
+                <button type="button" class="barra-lote__baixar" @onclick="BaixarLoteAsync" aria-disabled="@(_gravandoLote ? "true" : null)" data-acao="baixar-lote">
+                    @if (_gravandoLote) {<span data-arco @ref="_arcoRef"></span><span>Registrando…</span>} else {<span>Registrar @guiasDoLote.Count</span>}</button>
             }
         </div>
-        <p class="t-12 suave">Baixada em @Relogio.Hoje.ToString("dd/MM/yyyy") · uma data para todas as guias do lote. Grava tudo ou nada.</p>
+        <p class="t-12 suave">Registrada em @Relogio.Hoje.ToString("dd/MM/yyyy") · uma data para todas as guias do lote. Grava tudo ou nada.</p>
     </div>
 }
 
@@ -538,9 +539,9 @@
                                    aria-invalid="@(estado == "erro" ? "true" : null)" @oninput="e => DigitarNaLinhaAsync(e.Value?.ToString())" @onkeydown="TeclaNaBaixaAsync" @onkeydown:stopPropagation="true" />
                             <span class="campo-baixa__sinal" aria-live="polite">@if (estado == "colado") {<svg viewBox="0 0 16 16" aria-label="certo"><path data-check d="M4 8l3 3 5-6" /></svg>} else if (estado == "erro") {@(_dicaDaLinha ?? SemNumeroNoPortal)}</span>
                         </label>
-                        <p class="suave t-12">Ao baixar, @Formato.Dinheiro(l.Valor) entram no a receber de @l.Convenio.</p>
+                        <p class="suave t-12">Ao registrar, @Formato.Dinheiro(l.Valor) entram no a receber de @l.Convenio.</p>
                         @if (_falhaDaLinha is { } falha) {<Aviso Tipo="erro" data-falha-baixa>@falha <button type="button" class="link" @onclick="BaixarLinhaAsync">Tentar de novo</button></Aviso>}
-                        <Botao Tipo="principal" Largo="true" OnClick="BaixarLinhaAsync" Desabilitado="@_gravandoLinha" Gravando="_gravandoLinha" RotuloAoGravar="Baixando…" Feito="@_feitoNaLinha" data-acao="confirmar-baixa">Baixar guia</Botao>
+                        <Botao Tipo="principal" Largo="true" OnClick="BaixarLinhaAsync" Desabilitado="@_gravandoLinha" Gravando="_gravandoLinha" RotuloAoGravar="Registrando…" Feito="@_feitoNaLinha" data-acao="confirmar-baixa">Registrar a guia</Botao>
                     </div>
                 }
                 else if (_detalhe.Situacao == SituacaoDaGuia.Baixada && Usuario.Pode(P.Baixar))
@@ -584,13 +585,13 @@
 
     private static string RotuloCurto(LinhaDaGuia l) => l.Situacao switch
     {
-        SituacaoDaGuia.Baixada => "Baixada",
+        SituacaoDaGuia.Baixada => "Registrada",
         _ => l.RotuloDaSituacao
     };
 
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
-        new("Baixa", "A guia foi lançada no portal do convênio e o número que o portal gerou foi registrado aqui."),
+        new("Registrar a guia", "A guia foi lançada no portal do convênio e o número que o portal gerou foi registrado aqui: ela entra no a receber do convênio."),
         new("Prazo de envio", "Último dia que o convênio aceita a guia, contado do atendimento."),
         new("Pendência", "O que a conferência achou e impede a guia de ficar pronta."),
     ];
@@ -612,8 +613,8 @@
     private static string RotuloDaAba(TotalPorSituacaoDaGuia t) => t.Situacao switch
     {
         SituacaoDaGuia.Rascunho => "Rascunhos",
-        SituacaoDaGuia.Pronta => "Prontas para baixar",
-        SituacaoDaGuia.Baixada => "Baixadas",
+        SituacaoDaGuia.Pronta => "Prontas para registrar",
+        SituacaoDaGuia.Baixada => "Registradas",
         SituacaoDaGuia.Paga => "Pagas",
         SituacaoDaGuia.Glosada => "Glosadas",
         SituacaoDaGuia.EmRecurso => "Em recurso",
@@ -631,7 +632,7 @@
         if (_situacao != SituacaoDaGuia.Pronta) await FiltrarAsync(SituacaoDaGuia.Pronta);
         foreach (var g in (_leitura.Dado?.Itens ?? []).Where(i => i.Acao == AcaoDaGuia.Baixar)) _marcadas[g.Id] = g;
         if (_marcadas.Count > 0) await AbrirLoteAsync();
-        else Notificacoes.Erro("Nenhuma guia pronta para baixar. As prontas aparecem aqui depois da conferência.");
+        else Notificacoes.Erro("Nenhuma guia pronta para registrar. As prontas aparecem aqui depois da conferência.");
     }
 
     private void FecharDetalhe() { _aberta = null; _baixando = null; }
@@ -742,7 +743,7 @@
         await ConferirLinhaAsync();
         if (_dicaDaLinha is not null) return;
         // Ato sem volta (padrão de UX §5): a guia vira recebível do convênio; desfazer pede estorno com motivo. O Enter também passa por aqui.
-        if (!await Dialogos.ConfirmarAsync("Baixar a guia?", $"A guia nº {_numeroDaLinha.Trim()} entra no a receber do convênio. Desfazer depois pede estorno com motivo.", "Baixar a guia", perigo: true)) return;
+        if (!await Dialogos.ConfirmarAsync("Registrar a guia?", $"A guia nº {_numeroDaLinha.Trim()} entra no a receber do convênio. Desfazer depois pede a devolução com motivo.", "Registrar a guia", perigo: true)) return;
         _gravandoLinha = true;
         _falhaDaLinha = null;
         StateHasChanged();
@@ -751,7 +752,7 @@
             var r = await Servico.BaixarAsync(Relogio.Hoje, [new NumeroAConferir(id, _numeroDaLinha)]);
             if (!r.Ok) { _falhaDaLinha = r.Mensagem; return; }
             // F1: o botão vira "Baixada" com o ✓ enquanto o ✓ do campo se desenha; depois a guia sai do filtro (L1).
-            _feitoNaLinha = "Baixada";
+            _feitoNaLinha = "Registrada";
             StateHasChanged();
             await AnimarAsync("cdmlFaturamento.marcarCampo", _campoDaLinha);
             Notificacoes.Sucesso(r.Mensagem);
@@ -782,7 +783,7 @@
         var glosa = item.Linha.Valor - (_valorPago ?? 0m);
         // Pergunta só com o formulário completo: sem valor, ou com glosa sem motivo, o erro aparece direto no campo.
         if (_valorPago is not null && (glosa <= 0 || !string.IsNullOrWhiteSpace(_motivoDaGlosa)) && !await Dialogos.ConfirmarAsync("Registrar o pagamento do convênio?",
-                $"Pago {Formato.Dinheiro(_valorPago ?? 0m)} de {Formato.Dinheiro(item.Linha.Valor)}{(glosa > 0 ? $"; {Formato.Dinheiro(glosa)} viram glosa" : "")}. Desfazer depois pede estorno com motivo.",
+                $"Pago {Formato.Dinheiro(_valorPago ?? 0m)} de {Formato.Dinheiro(item.Linha.Valor)}{(glosa > 0 ? $"; {Formato.Dinheiro(glosa)} viram glosa" : "")}. Desfazer depois pede a devolução com motivo.",
                 "Registrar o pagamento", perigo: true)) return;
         _resultadoDaLinha = await Servico.RegistrarPagamentoAsync(item.Id, _valorPago ?? 0m, Relogio.Hoje, _valorPago < item.Linha.Valor ? _motivoDaGlosa : null);
         if (!_resultadoDaLinha.Ok) return;
@@ -926,8 +927,8 @@
         await ConferirLoteAsync();
         var lote = Lote();
         if (lote.Any(g => DicaDoLote(g.Id) is not null)) return;
-        if (!await Dialogos.ConfirmarAsync($"Baixar {Formato.Quantos(lote.Count, "guia", "guias")}?", "Todas entram no a receber do convênio de uma vez. Desfazer depois pede estorno com motivo, guia a guia.",
-                $"Baixar {Formato.Quantos(lote.Count, "guia", "guias")}", perigo: true)) return;
+        if (!await Dialogos.ConfirmarAsync($"Registrar {Formato.Quantos(lote.Count, "guia", "guias")}?", "Todas entram no a receber do convênio de uma vez. Desfazer depois pede a devolução com motivo, guia a guia.",
+                $"Registrar {Formato.Quantos(lote.Count, "guia", "guias")}", perigo: true)) return;
         _gravandoLote = true;
         _falhaDoLote = null;
         StateHasChanged();

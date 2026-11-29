@@ -55,19 +55,22 @@ public sealed class PrimeiroUsoSemTravasTests(AmbienteDosRobos ambiente) : RoboB
             await Expect(p.Locator("tbody tr[data-lancamento] [data-lancado-por]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await Expect(p.Locator("[data-numero=entrou]").First).Not.ToContainTextAsync("R$ 0,00");
 
-            s.Passo("Cadastrar preço na Tabela do particular");
-            await s.IrParaAsync("/configuracao/particular");
-            await p.Locator("[data-acao=novo-preco]").First.ClickAsync();
-            var preco = Ajuda.Janela(p, "Novo preço do particular");
+            s.Passo("Cadastrar preço em Serviços e preços (v93)");
+            await s.IrParaAsync("/configuracao/servicos-e-precos");
+            await p.Locator("[data-acao=novo-servico]").First.ClickAsync();
+            var preco = Ajuda.Janela(p, "Novo serviço");
             await Expect(preco).ToBeVisibleAsync(new() { Timeout = 10_000 });
-            var descricao = $"Consulta do primeiro uso {Ajuda.Sufixo()}";
-            await preco.Locator("#np-descricao").FillAsync(descricao);
-            await preco.Locator("#np-valor").FillAsync("200,00");
-            await preco.Locator("#np-de").FillAsync(Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr));
-            await preco.Locator("#np-de").PressAsync("Tab");
-            await preco.Locator("[data-acao=confirmar-preco]").ClickAsync();
+            var descricao = $"Exame do primeiro uso {Ajuda.Sufixo()}";
+            await preco.Locator("[data-novo-tipo=exame]").ClickAsync();
+            await Expect(preco.Locator("[data-novo-tipo=exame]")).ToHaveAttributeAsync("aria-checked", "true", new() { Timeout = 10_000 });
+            await Expect(preco.Locator("input#ns-nome")).ToBeVisibleAsync(new() { Timeout = 10_000 });   // o nome livre do exame (a Consulta escolhe a especialidade)
+            await preco.Locator("input#ns-nome").FillAsync(descricao);
+            await preco.Locator("#ns-preco-particular").FillAsync("200,00");
+            await preco.Locator("#ns-preco-particular").PressAsync("Tab");
+            await preco.Locator("[data-acao=salvar-servico]").ClickAsync();
             await Expect(preco).ToBeHiddenAsync(new() { Timeout = 15_000 });
-            await Expect(p.Locator("main tbody tr").Filter(new() { HasText = descricao })).ToHaveCountAsync(1, new() { Timeout = 10_000 });
+            await p.Locator("#sp-busca").FillAsync(descricao);
+            await Expect(p.Locator("[data-servicos] tr[data-linha]").Filter(new() { HasText = descricao })).ToHaveCountAsync(1, new() { Timeout = 10_000 });
             await s.ConferirAsync("preço cadastrado no primeiro uso");
         }
         finally

@@ -1,0 +1,88 @@
+@page "/configuracao/a-clinica"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Configurar)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Consultorio
+@inject IIntegracoesDaClinica Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<DadosETimbre> Log
+@* v93 (adendo A do dono: "tudo perto um do outro"): A clínica › Dados e timbre. Os dados da clínica saíram de Integrações; o mesmo
+   serviço grava (IIntegracoesDaClinica.SalvarClinicaAsync). Ao lado, a prévia do cabeçalho da folha A4 (o TimbreDaFolha de toda
+   folha), que acompanha o que se digita. *@
+
+<PageTitle>A clínica · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="A clínica" Serve="Como a clínica aparece nos documentos e como ela funciona, num lugar só." />
+<PortaComVisoes Grupo="PortasDaConfiguracao.AClinica" Ativa="dados" />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando os dados da clínica…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar os dados da clínica" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        <div class="grade grade--2" data-dados-e-timbre>
+            <section class="cartao pilha g-16" aria-labelledby="ac-dados" data-clinica>
+                <h2 class="cartao__titulo t-14" id="ac-dados">Dados da clínica</h2>
+                @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+                <CampoTexto Rotulo="Razão social" Id="cl-razao" @bind-Valor="_razao" Erro="@_r?.Erro("RazaoSocial")" Dica="@(string.IsNullOrWhiteSpace(_razao) ? "A confirmar com a clínica. Sem ela, nenhuma cobrança sai ao paciente." : null)" />
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Nome de exibição" Id="cl-nome" @bind-Valor="_exibicao" Erro="@_r?.Erro("NomeDeExibicao")" Dica="Aparece no menu, nos recibos e nas mensagens." />
+                    <CampoTexto Rotulo="CNPJ" Id="cl-cnpj" @bind-Valor="_cnpj" Numerico="true" Erro="@_r?.Erro("Cnpj")" />
+                </div>
+                <CampoTexto Rotulo="Endereço" Id="cl-endereco" @bind-Valor="_endereco" Erro="@_r?.Erro("Endereco")" />
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Cidade" Id="cl-cidade" @bind-Valor="_cidade" Opcional="true" Maximo="80" Erro="@_r?.Erro("Cidade")"
+                                Dica="Por extenso, com acento. Vai na data da assinatura dos documentos." />
+                    <CampoTexto Rotulo="UF" Id="cl-uf" @bind-Valor="_uf" Opcional="true" Maximo="2" Exemplo="RJ" Erro="@_r?.Erro("Uf")" />
+                </div>
+                <div class="grade grade--2">
+                    <CampoTexto Rotulo="Telefone" Id="cl-telefone" @bind-Valor="_telefone" Tipo="tel" Erro="@_r?.Erro("Telefone")" />
+                    <CampoTexto Rotulo="CNES" Id="cl-cnes" @bind-Valor="_cnes" Numerico="true" Maximo="7" Erro="@_r?.Erro("Cnes")"
+                                Dica="@(string.IsNullOrWhiteSpace(_cnes) ? "O número da clínica no cadastro do SUS. Vai no lote de guias; sem ele, nenhum lote é gerado." : "O número da clínica no cadastro do SUS. Vai no lote de guias.")" />
+                </div>
+                <div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-clinica">Salvar</Botao></div>
+            </section>
+            <section class="cartao pilha g-16" aria-labelledby="ac-timbre" data-previa-do-timbre>
+                <h2 class="cartao__titulo t-14" id="ac-timbre">Cabeçalho da folha</h2>
+                <p class="t-12 suave">Assim os recibos, declarações e receitas saem no papel. O logo é o da marca da clínica.</p>
+                <div class="previa-do-timbre"><TimbreDaFolha Dados="Previa" /></div>
+                <p class="t-12 suave">O arquivo original da marca (SVG, PDF ou PNG sem fundo) substitui o logo provisório, com os mesmos nomes.</p>
+            </section>
+        </div>
+        break;
+}
+
+@code {
+    private readonly Leitura<ConfiguracoesDeIntegracao> _leitura = new();
+    private string? _razao, _exibicao, _cnpj, _endereco, _telefone, _cnes, _cidade, _uf;
+    private ResultadoDaAcao? _r;
+
+    /// <summary>O cabeçalho como sairá: o nome de exibição (sem ele, a razão social), o CNPJ, o endereço e o telefone digitados.</summary>
+    private ClinicaNoDocumento Previa => new(Vazio(_exibicao) ?? Vazio(_razao) ?? "Nome da clínica", Vazio(_endereco), Vazio(_telefone), Vazio(_cnpj), Vazio(_cidade), Vazio(_uf));
+
+    private static string? Vazio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        await _leitura.CarregarAsync(ct => Servico.LerAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "A clínica: dados não lidos"));
+        if (_leitura.Dado is { Clinica: var c })
+        {
+            (_razao, _exibicao, _cnpj, _endereco, _telefone, _cnes, _cidade, _uf) = (c.RazaoSocial, c.NomeDeExibicao, c.Cnpj, c.Endereco, c.Telefone, c.Cnes, c.Cidade, c.Uf);
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        _r = await Servico.SalvarClinicaAsync(new(_razao, _exibicao, _cnpj, _endereco, _telefone, _cnes, _cidade, _uf));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _r = null;
+        await CarregarAsync();
+    }
+}

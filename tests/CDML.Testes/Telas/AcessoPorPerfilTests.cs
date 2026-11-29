@@ -39,7 +39,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     // v88 (dono, 28/11/2026, "Tudo até segunda"): o menu de 30 itens; as telas juntadas viram abas da porta (o item leva à
     // primeira visão que o perfil abre e acende em todas).
     private const string Convenios = " | Convênios: Convênios";
-    private const string Financeiro = " | Financeiro: Contas a receber, Contas a pagar, Conciliação, Fluxo de caixa, Repasses, Estoque, Fechamento do mês";
+    private const string Financeiro = " | Financeiro: Contas a receber, Contas a pagar, Conferir o extrato, Fluxo de caixa, Repasses, Estoque, Fechamento do mês";
 
     /// <summary>A Recepção com o Particular dentro: o Caixa único e os Pacotes (v89: Orçamentos saiu do menu).</summary>
     private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, Entradas e saídas, Contato com pacientes, Recados e pendências, Pacotes";
@@ -63,15 +63,15 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     public static TheoryData<string, string> Perfis() => new()
     {
         { "Master", InicioComRecados + RecepcaoQueAnexa + Consultorio + Financeiro + Convenios + Gestao
-            + " | Configuração: Equipe, Serviços e preços, Cadastros, Recursos, Dados e integrações" + Treinamento },
+            + " | Configuração: Equipe, Serviços e preços, A clínica, Financeiro: cadastros, O que a clínica usa, Dados e integrações" + Treinamento },
         // O Gerente configura o financeiro (15/11/2026): vê as Integrações (só PIX, feriados e dados da clínica); Recursos é só do Master.
         { "Gerente", InicioComRecados + RecepcaoQueAnexa + Consultorio + Financeiro + Convenios + Gestao
-            + " | Configuração: Equipe, Serviços e preços, Cadastros, Dados e integrações" + Treinamento },
+            + " | Configuração: Equipe, Serviços e preços, A clínica, Financeiro: cadastros, Dados e integrações" + Treinamento },
         { "Financeiro", InicioComRecados + " | Recepção: Entradas e saídas, Pacotes" + Financeiro + Convenios
-            + " | Gestão: Números e relatórios | Configuração: Equipe, Serviços e preços, Cadastros, Dados e integrações" + Treinamento },
+            + " | Gestão: Números e relatórios | Configuração: Equipe, Serviços e preços, A clínica, Financeiro: cadastros, Dados e integrações" + Treinamento },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
         // Relatórios para todos, cada perfil só com os seus: a recepção sem dinheiro, o profissional só os próprios (AcessoAosRelatorios).
-        { "Recepção", InicioComRecados + Recepcao + ConferirNaRecepcao + " | Gestão: Números e relatórios" + Treinamento },
+        { "Recepção", InicioComRecados + Recepcao + ConferirNaRecepcao + " | Gestão: Números e relatórios | Configuração: A clínica" + Treinamento },   // v93: o horário da clínica
         { "Profissional", InicioComRecados + Consultorio + " | Gestão: Números e relatórios" + Treinamento },
         // A enfermagem registra a sala de procedimentos (22/11/2026).
         { "Enfermagem", InicioComRecados + " | Consultório: Procedimentos" + Treinamento },
@@ -170,8 +170,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Contato com pacientes", "Recados e pendências", "Pacotes", "Documentos", "Números e relatórios", "Treinamento", "Lançar saída",
-            "Horário da clínica"); // v91: a recepção configura a agenda (PermissoesDaRecepcao.ConfigurarAgenda) e acha o horário da clínica pelo Ctrl K.
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Contato com pacientes", "Recados e pendências", "Pacotes", "Documentos", "Números e relatórios", "A clínica", "Treinamento", "Lançar saída",
+            "Horário da clínica"); // v93: a recepção configura a agenda e vê A clínica (só a aba Horário e feriados). v91: a recepção configura a agenda (PermissoesDaRecepcao.ConfigurarAgenda) e acha o horário da clínica pelo Ctrl K.
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 
@@ -329,7 +329,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
 
         verComo.Escolher(UsuarioDaPrevia.IdFixo, "recepcao").Should().BeTrue();
         usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver).Should().BeFalse();
-        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início", "Recepção", "Consultório", "Gestão", "Treinamento");
+        MenuDoSistema.VisiveisPara(usuario).Select(g => g.Titulo).Should().Equal("Início", "Recepção", "Consultório", "Gestão", "Configuração", "Treinamento"); // v93: Configuração › A clínica (horário)
         Services.GetRequiredService<ILimiteDePermissoes>().Permite(UsuarioDaPrevia.IdFixo, CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver)
             .Should().BeFalse("a barreira por endereço consulta o mesmo teto");
 

@@ -271,7 +271,7 @@ public sealed class ServicoDeEstoque(IDadosDoFinanceiro dados, IUsuarioAtual usu
             var m = await ObterAsync(Dados.Ler<MovimentoDeEstoque>().Where(x => x.Id == movimentoId), "Movimento não encontrado.", null, ct).ConfigureAwait(false);
             if (await Dados.ExisteAsync(Dados.Ler<MovimentoDeEstoque>().Where(x => x.EstornaId == movimentoId), ct).ConfigureAwait(false))
             {
-                throw new RegraVioladaException("Este movimento já foi estornado.", "movimento");
+                throw new RegraVioladaException("Este movimento já foi desfeito.", "movimento");
             }
 
             var e = m.Estornar(motivo, Hoje, Autor, Agora);

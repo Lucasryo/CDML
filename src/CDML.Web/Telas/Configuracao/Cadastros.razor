@@ -7,10 +7,12 @@
 @inject IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<Cadastros> Log
-@* Os cadastros do financeiro numa porta só: contas (banco e caixa), plano de contas, centros de custo e clientes e fornecedores. *@
+@inject NavigationManager Nav
+@* Os cadastros do financeiro numa porta só: plano de contas, centros de custo e clientes e fornecedores. v93 (adendo A): as contas do
+   banco e do caixa foram para A clínica › Recebimentos, junto do PIX e das formas de pagamento; ?aba=contas leva para lá. *@
 
-<PageTitle>Cadastros · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Cadastros" Serve="Contas do banco e do caixa, plano de contas, centros de custo e quem paga ou recebe da clínica.">
+<PageTitle>Financeiro: cadastros · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Financeiro: cadastros" Serve="Plano de contas, centros de custo e quem paga ou recebe da clínica. As contas do banco e do caixa ficam em A clínica › Recebimentos.">
     <Acoes>@if (Usuario.Pode(P.EditarCadastros)) {<Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="novo">@RotuloDoNovo</Botao>}</Acoes>
 </CabecalhoDaPagina>
 
@@ -28,17 +30,6 @@ else
 {
     switch (_aba)
     {
-        case "contas":
-            <TabelaExtrato TItem="ContaFinanceira" Itens="_contasFin" Chave="c => c.Id" Legenda="Contas financeiras">
-                <Cabecalho><th scope="col">Conta</th><th scope="col">Tipo</th><th scope="col" class="col-larga">Banco, agência e número</th><th scope="col">Situação</th><th scope="col" class="num">Saldo inicial</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
-                <Linha Context="c">
-                    <td class="quebra">@c.Nome</td><td>@TipoDaConta(c.Tipo)</td><td class="col-larga">@(c.Banco is null ? "–" : $"{c.Banco} · ag. {c.Agencia} · {c.Numero}")</td>
-                    <td><Selo Texto="@(c.Ativa ? "Ativa" : "Inativa")" Tipo="@(c.Ativa ? "sucesso" : "")" /></td>
-                    <td class="num"><span class="celula celula--num"><span><Valor Quantia="c.SaldoInicial" /></span>@if (c.SaldoEm is { } d) {<span class="celula__sub">em @Formato.Data(d)</span>}</span></td>
-                    <td class="col-acao">@if (Usuario.Pode(P.EditarCadastros)) {<Botao Tipo="texto" Compacto="true" OnClick="() => EditarConta(c)">Editar</Botao>}</td>
-                </Linha>
-            </TabelaExtrato>
-            break;
         case "categorias" when _categorias.Count == 0:
             @* B43: banco novo nasce com o plano vazio; sem categoria, o balcão não cobra e o caixa não abre. *@
             <div data-plano-vazio>
@@ -68,6 +59,7 @@ else
             </TabelaExtrato>
             break;
         default:
+            @* palavra-tecnica-justificada: TItem é o nome do tipo no código; na tela a legenda diz "Clientes e fornecedores". *@
             <TabelaExtrato TItem="Contraparte" Itens="_contrapartes" Chave="c => c.Id" Legenda="Clientes e fornecedores">
                 <Ferramentas><div class="barra-ferramentas"><div class="filtros"><Busca Rotulo="Buscar nome" Id="cp-busca" Valor="@_busca" ValorChanged="BuscarAsync" /></div></div></Ferramentas>
                 <Cabecalho><th scope="col">Nome</th><th scope="col">Papel</th><th scope="col" class="col-larga">CPF ou CNPJ</th><th scope="col" class="col-media">Contato</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
@@ -86,13 +78,6 @@ else
         @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
         @switch (_editando)
         {
-            case "conta":
-                <CampoTexto Rotulo="Nome" Id="f-nome" @bind-Valor="_fNome" Erro="@_r?.Erro("Nome")" Exemplo="Banco Pioneiro · conta movimento" data-foco />
-                <CampoSelecao Rotulo="Tipo" Id="f-tipo" Opcoes="TiposDeConta" @bind-Valor="_fTipo" />
-                <div class="grade grade--3"><CampoTexto Rotulo="Banco" Id="f-banco" @bind-Valor="_fBanco" Opcional="true" /><CampoTexto Rotulo="Agência" Id="f-ag" @bind-Valor="_fAgencia" Opcional="true" Numerico="true" /><CampoTexto Rotulo="Número da conta" Id="f-num" @bind-Valor="_fNumero" Opcional="true" Numerico="true" /></div>
-                <div class="grade grade--2"><CampoDinheiro Rotulo="Saldo inicial" Id="f-saldo" @bind-Valor="_fSaldo" /><CampoData Rotulo="Saldo em" Id="f-saldo-em" @bind-Valor="_fSaldoEm" Dica="O dia do saldo, como no extrato." /></div>
-                <label class="marca"><input type="checkbox" checked="@_fAtiva" @onchange="e => _fAtiva = e.Value is true" />Ativa</label>
-                break;
             case "categoria":
                 <CampoTexto Rotulo="Nome" Id="f-nome" @bind-Valor="_fNome" Erro="@_r?.Erro("Nome")" data-foco />
                 <div class="grade grade--2"><CampoTexto Rotulo="Grupo" Id="f-grupo" @bind-Valor="_fGrupo" Erro="@_r?.Erro("Grupo")" Exemplo="Ocupação" Dica="Se o grupo ainda não existe, ele nasce junto." /><CampoSelecao Rotulo="Tipo" Id="f-tipo" Opcoes="TiposDeCategoria" @bind-Valor="_fTipo" /></div>
@@ -133,15 +118,13 @@ else
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
 
-    private static readonly IReadOnlyList<Aba> Visoes = [new("contas", "Contas financeiras"), new("categorias", "Plano de contas"), new("centros", "Centros de custo"), new("contrapartes", "Clientes e fornecedores")];
-    private static readonly IReadOnlyList<Opcao> TiposDeConta = [new(nameof(TipoDeContaFinanceira.ContaCorrente), "Conta corrente"), new(nameof(TipoDeContaFinanceira.Caixa), "Caixa (dinheiro)"), new(nameof(TipoDeContaFinanceira.Aplicacao), "Aplicação"), new(nameof(TipoDeContaFinanceira.CartaoDeCredito), "Cartão de crédito")];
+    private static readonly IReadOnlyList<Aba> Visoes = [new("categorias", "Plano de contas"), new("centros", "Centros de custo"), new("contrapartes", "Clientes e fornecedores")];
     private static readonly IReadOnlyList<Opcao> TiposDeCategoria = [new(nameof(TipoDeCategoria.Receita), "Receita"), new(nameof(TipoDeCategoria.Despesa), "Despesa")];
     private static readonly IReadOnlyList<Opcao> Papeis = [new(nameof(PapelDaContraparte.Cliente), "Cliente (paga a clínica)"), new(nameof(PapelDaContraparte.Fornecedor), "Fornecedor (a clínica paga)"), new(nameof(PapelDaContraparte.ClienteEFornecedor), "Os dois")];
 
-    private string _aba = "contas";
+    private string _aba = "categorias";
     private EstadoDaLeitura _estado = EstadoDaLeitura.Carregando;
     private DateTimeOffset? _falhouEm;
-    private IReadOnlyList<ContaFinanceira> _contasFin = [];
     private IReadOnlyList<Categoria> _categorias = [];
     private IReadOnlyList<CentroDeCusto> _centros = [];
     private IReadOnlyList<Contraparte> _contrapartes = [];
@@ -149,31 +132,34 @@ else
 
     private string? _editando;
     private Guid _fId;
-    private string? _fNome, _fTipo, _fBanco, _fAgencia, _fNumero, _fGrupo, _fDocumento, _fEmail, _fTelefone, _fCidade;
-    private decimal? _fSaldo;
-    private DateOnly? _fSaldoEm;
+    private string? _fNome, _fTipo, _fGrupo, _fDocumento, _fEmail, _fTelefone, _fCidade;
     private bool _fAtiva = true;
     private bool _fPaciente;
     private RespostaDeCnpj? _consulta;
     private ResultadoDaAcao? _r;
 
-    private string RotuloDoNovo => _aba switch { "contas" => "Nova conta", "categorias" => "Nova categoria", "centros" => "Novo centro de custo", _ => "Novo cliente ou fornecedor" };
+    private string RotuloDoNovo => _aba switch { "categorias" => "Nova categoria", "centros" => "Novo centro de custo", _ => "Novo cliente ou fornecedor" };
     private string TituloDoFormulario => _editando switch
     {
-        "conta" => _fId == Guid.Empty ? "Nova conta financeira" : "Editar conta financeira",
         "categoria" => _fId == Guid.Empty ? "Nova categoria" : "Editar categoria",
         "centro" => _fId == Guid.Empty ? "Novo centro de custo" : "Editar centro de custo",
         _ => _fId == Guid.Empty ? "Novo cliente ou fornecedor" : "Editar cadastro"
     };
     /// <summary>A miniatura do pop-out diz o tipo do cadastro (dado, não enfeite).</summary>
-    private string IconeDoFormulario => _editando switch { "conta" => "banco", "categoria" => "barras", "centro" => "predio", _ => "pessoa" };
+    private string IconeDoFormulario => _editando switch { "categoria" => "barras", "centro" => "predio", _ => "pessoa" };
     private bool PodeConsultar => (_fDocumento ?? string.Empty).Count(char.IsDigit) == 14;
 
     protected override async Task OnInitializedAsync()
     {
-        if (AbaNaUrl is "contas" or "categorias" or "centros" or "contrapartes") _aba = AbaNaUrl;
+        if (AbaNaUrl is "categorias" or "centros" or "contrapartes") _aba = AbaNaUrl;
         await CarregarAsync();
         if (Acao == "nova") Novo();
+    }
+
+    // v93: o endereço antigo das contas (favorito, Painel) leva a A clínica › Recebimentos. Lição 46: navegar depois de desenhar.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && AbaNaUrl == "contas") Nav.NavigateTo("configuracao/a-clinica/recebimentos", replace: true);
     }
 
     private async Task CarregarAsync()
@@ -183,7 +169,6 @@ else
         {
             switch (_aba)
             {
-                case "contas": _contasFin = await Servico.ContasAsync(); break;
                 case "categorias": _categorias = await Servico.CategoriasAsync(); break;
                 case "centros": _centros = await Servico.CentrosAsync(); break;
                 default: _contrapartes = await Servico.ContrapartesAsync(_busca.Trim()); break;
@@ -220,21 +205,19 @@ else
     private void Limpar(string tipo)
     {
         _editando = tipo; _fId = Guid.Empty; _r = null; _consulta = null; _fAtiva = true; _fPaciente = false;
-        _fNome = _fTipo = _fBanco = _fAgencia = _fNumero = _fGrupo = _fDocumento = _fEmail = _fTelefone = _fCidade = null; _fSaldo = null; _fSaldoEm = null;
+        _fNome = _fTipo = _fGrupo = _fDocumento = _fEmail = _fTelefone = _fCidade = null;
     }
 
     private void Novo()
     {
         switch (_aba)
         {
-            case "contas": Limpar("conta"); _fTipo = nameof(TipoDeContaFinanceira.ContaCorrente); _fSaldo = 0; _fSaldoEm = Relogio.Hoje; break;
             case "categorias": Limpar("categoria"); _fTipo = nameof(TipoDeCategoria.Despesa); break;
             case "centros": Limpar("centro"); break;
             default: Limpar("contraparte"); _fTipo = nameof(PapelDaContraparte.Fornecedor); break;
         }
     }
 
-    private void EditarConta(ContaFinanceira c) { Limpar("conta"); _fId = c.Id; _fNome = c.Nome; _fTipo = c.Tipo.ToString(); _fBanco = c.Banco; _fAgencia = c.Agencia; _fNumero = c.Numero; _fSaldo = c.SaldoInicial; _fSaldoEm = c.SaldoEm; _fAtiva = c.Ativa; }
     private void EditarCategoria(Categoria c) { Limpar("categoria"); _fId = c.Id; _fNome = c.Nome; _fGrupo = c.Grupo; _fTipo = c.Tipo.ToString(); _fAtiva = c.Ativa; }
     private void EditarCentro(CentroDeCusto c) { Limpar("centro"); _fId = c.Id; _fNome = c.Nome; _fAtiva = c.Ativo; }
     private void EditarContraparte(Contraparte c) { Limpar("contraparte"); _fId = c.Id; _fNome = c.Nome; _fDocumento = c.Documento; _fTipo = c.Papel.ToString(); _fEmail = c.Email; _fTelefone = c.Telefone; _fCidade = c.Cidade; _fAtiva = c.Ativa; _fPaciente = c.Paciente; }
@@ -253,7 +236,6 @@ else
     {
         _r = _editando switch
         {
-            "conta" => await Servico.SalvarContaAsync(new(_fId, _fNome ?? string.Empty, Enum.Parse<TipoDeContaFinanceira>(_fTipo ?? nameof(TipoDeContaFinanceira.ContaCorrente)), _fBanco, _fAgencia, _fNumero, _fSaldo ?? 0, _fSaldoEm, _fAtiva)),
             "categoria" => await Servico.SalvarCategoriaAsync(new(_fId, _fNome ?? string.Empty, Enum.Parse<TipoDeCategoria>(_fTipo ?? nameof(TipoDeCategoria.Despesa)), _fGrupo ?? string.Empty, _fAtiva)),
             "centro" => await Servico.SalvarCentroAsync(new(_fId, _fNome ?? string.Empty, _fAtiva)),
             _ => await Servico.SalvarContraparteAsync(new(_fId, _fNome ?? string.Empty, _fDocumento, Enum.Parse<PapelDaContraparte>(_fTipo ?? nameof(PapelDaContraparte.Fornecedor)), _fEmail, _fTelefone, _fCidade, _fAtiva))
@@ -264,6 +246,5 @@ else
         await CarregarAsync();
     }
 
-    private static string TipoDaConta(TipoDeContaFinanceira t) => TiposDeConta.First(o => o.Valor == t.ToString()).Rotulo;
     private static string Papel(PapelDaContraparte p) => p switch { PapelDaContraparte.Cliente => "Cliente", PapelDaContraparte.Fornecedor => "Fornecedor", _ => "Cliente e fornecedor" };
 }
