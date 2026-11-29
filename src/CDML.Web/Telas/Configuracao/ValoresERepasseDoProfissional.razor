@@ -27,7 +27,7 @@
             <div class="pilha g-16" data-precos>
                 <div class="pilha g-4">
                     <h3 class="t-16">Preço no particular</h3>
-                    <p class="t-12 suave">@(string.IsNullOrWhiteSpace(Especialidade) ? "Sem especialidade: o preço vale só para este profissional." : $"Da especialidade {Especialidade}: vale para quem a atende.")</p>
+                    <p class="t-12 suave">O preço vale só para este profissional; o de todos fica em Serviços e preços.</p>
                 </div>
                 <div class="grade grade--2">
                     @Preco("Consulta", "vp-consulta", "PrecoDaConsulta", _consulta, _vigenteConsulta)

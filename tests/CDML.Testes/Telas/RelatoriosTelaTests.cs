@@ -54,7 +54,7 @@ public class RelatoriosTelaTests : ContextoDasTelas
         Esperar(t, () => t.Find("#rel-ate").GetAttribute("value") == hoje.AddDays(6).ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture));
         var tabelas = t.FindAll("[data-relatorio-tabela]").Select(x => x.TextContent).ToList();
         tabelas.Should().Contain(x => x.Contains("Por profissional", StringComparison.Ordinal));
-        tabelas.Should().Contain(x => x.Contains("Por especialidade", StringComparison.Ordinal));
+        tabelas.Should().Contain(x => x.Contains("Por tipo de atendimento", StringComparison.Ordinal));
         tabelas.Should().Contain(x => x.Contains("Por quem paga", StringComparison.Ordinal));
     }
 }

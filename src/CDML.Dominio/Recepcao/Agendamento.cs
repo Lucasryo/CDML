@@ -83,6 +83,15 @@ public sealed class Agendamento
     /// </summary>
     public Guid? TabelaDoConvenioId { get; private set; }
 
+    /// <summary>"Juntar convênios" (v95): o convênio e a tabela do convênio que sai passam ao que fica. Verdadeiro se mudou.</summary>
+    public bool JuntarConvenio(Guid sai, Guid fica)
+    {
+        var mudou = false;
+        if (ConvenioId == sai) { ConvenioId = fica; mudou = true; }
+        if (TabelaDoConvenioId == sai) { TabelaDoConvenioId = fica; mudou = true; }
+        return mudou;
+    }
+
     /// <summary>Fora da grade (ou por cima de outro horário), marcado de propósito.</summary>
     public bool Encaixe { get; private set; }
 

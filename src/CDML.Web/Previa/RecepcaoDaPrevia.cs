@@ -200,7 +200,7 @@ public sealed partial class RecepcaoDaPrevia
     {
         var (dados, usuario, relogio) = Partes(sp);
         return new CDML.Web.Ligacoes.ServicosEPrecosSobreOMotor(new CDML.Aplicacao.Cadastros.Servicos.ServicoDosServicosEPrecos(dados, usuario, relogio,
-            new CDML.Aplicacao.Cadastros.Especialidades.ServicoDeEspecialidades(dados, usuario, relogio), new ServicoDaAgenda(dados, usuario, relogio, _calendario)));
+            new ServicoDaAgenda(dados, usuario, relogio, _calendario)));
     }
 
     /// <summary>O passo "Valores e repasse" do profissional (v88) na prévia: o motor de verdade sobre os dados fictícios.</summary>
@@ -277,6 +277,8 @@ public sealed partial class RecepcaoDaPrevia
                 RecibosDaPrevia.Semear(_dados, relogio.Hoje);
                 EstoqueDaPrevia.Semear(_dados, relogio.Hoje, relogio.Agora);
                 SemearPacotes(_dados, relogio, _calendario);
+                // v95: a mesma conversão da partida (o preço por especialidade ganha o tipo de atendimento dele).
+                CDML.Aplicacao.Cadastros.Servicos.ServicosSemEspecialidade.RodarAsync(_dados, relogio.Agora).GetAwaiter().GetResult();
                 _dados.Por(ConfiguracaoDaNfse.Definir(null, "4.01", "040101", 2m, "Serviço médico: {atendimento}", new Autor(null, "Joana Exemplo"), relogio.Agora));
                 _pacientesDaSemente = _dados.Ler<CDML.Dominio.Recepcao.Paciente>().Select(p => p.Id).ToHashSet();
             }

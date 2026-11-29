@@ -83,6 +83,12 @@ if (await CDML.Web.Implantacao.ComandosDaImportacao.ExecutarComandoDaImportacaoA
     return;
 }
 
+// v95 "limpar-especialidades": o vínculo de especialidade sai dos dados, uma vez, com backup e o OK do dono (--previa | --confirmar).
+if (await CDML.Web.Implantacao.ComandosDaLimpezaDasEspecialidades.ExecutarComandoDaLimpezaAsync(app, args))
+{
+    return;
+}
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
