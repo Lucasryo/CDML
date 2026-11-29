@@ -6,6 +6,7 @@
    em 160 ms. Pop-out de ação ("modal modal--acao"): miniatura no cabeçalho, fechar de contorno, campos em duas colunas
    (.acao-campos), o resumo ao vivo (ResumoDaAcao) e o rodapé Cancelar + a ação principal; o Tab fica preso dentro. *@
 @inject IJSRuntime JS
+@implements IAsyncDisposable
 @if (Aberto)
 {
     <div class="sobreposto" @onkeydown="TeclaAsync" data-mov="camada">
@@ -75,6 +76,23 @@
             catch (JSException) { }
         }
         _estavaAberto = Aberto;
+    }
+
+    /// <summary>
+    /// v93 (Qualidade, foco da Nova guia): quem hospeda pode tirar o pop-out da tela em vez de passar Aberto falso
+    /// (<c>@if (_novaAberta) { &lt;NovaGuia /&gt; }</c>, com <c>&lt;Flutuante Aberto="true"&gt;</c> dentro; a CamadaDeDialogos também).
+    /// Aí o OnAfterRender com Aberto falso nunca roda e o foco não voltava ao botão que abriu. Sair da tela ainda aberto
+    /// devolve o foco do mesmo jeito (o cdml.js só devolve se o botão ainda está na página).
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (!_estavaAberto) return;
+        _estavaAberto = false;
+        try { await JS.InvokeVoidAsync("cdml.devolverFoco"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (JSException) { }
+        catch (TaskCanceledException) { }
     }
 
     private Task FecharAsync() => OnFechar.InvokeAsync();

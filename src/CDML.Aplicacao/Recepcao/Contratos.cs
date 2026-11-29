@@ -99,7 +99,8 @@ public sealed record MescladoNaFicha(Guid PacienteId, string Nome, DateTimeOffse
 public sealed record PossivelRepeticao(Guid PacienteId, string Nome, DateOnly? DataDeNascimento);
 
 /// <summary>Um convênio que atende pela clínica (só o nome: a recepção não vê preço nem tabela).</summary>
-public sealed record ConvenioDaRecepcao(Guid ConvenioId, string Nome);
+/// <param name="EhOperadoraAns">v92: falso para cartão ou assistência sem ANS: o atendimento é particular (paga no balcão) pela tabela dele.</param>
+public sealed record ConvenioDaRecepcao(Guid ConvenioId, string Nome, bool EhOperadoraAns = true);
 
 public interface IServicoDePacientes
 {
@@ -229,6 +230,12 @@ public sealed record AgendamentoNaTela(
 {
     /// <summary>Particular (sem convênio): é o que se cobra no balcão.</summary>
     public bool Particular => ConvenioId is null;
+
+    /// <summary>v92: o cartão ou a assistência sem ANS cuja tabela dá o preço deste particular (a etiqueta vem em <see cref="Convenio"/>).</summary>
+    public Guid? TabelaDoConvenioId { get; init; }
+
+    /// <summary>O que o campo "Vai por" mostra escolhido: o convênio que gera guia, o cartão sem ANS, ou nulo (particular).</summary>
+    public Guid? VaiPor => ConvenioId ?? TabelaDoConvenioId;
 
     /// <summary>Particular de hoje, não cancelado nem com falta, ainda sem recebimento no balcão.</summary>
     public bool AReceber => Particular && !Pago && Pacote is null && Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou);

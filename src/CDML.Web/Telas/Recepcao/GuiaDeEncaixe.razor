@@ -174,8 +174,7 @@
 
     private void TrocarConvenio(string? v) => _convenio = v ?? "particular";
 
-    private List<OpcaoDeEscolha> OpcoesDeConvenio() =>
-        [new("particular", "Particular", Apoio: "Paga no balcão"), .. _convenios.Select(c => new OpcaoDeEscolha(c.ConvenioId.ToString(), c.Nome, Grupo: "Convênios"))];
+    private List<OpcaoDeEscolha> OpcoesDeConvenio() => RotulosDaRecepcao.EscolhaDoConvenio(_convenios);
 
     /// <summary>Quem atende hoje (grade no dia ou por ordem de chegada), a fila de cada um e a ordem pela fila menor.</summary>
     private async Task LerFilasAsync()

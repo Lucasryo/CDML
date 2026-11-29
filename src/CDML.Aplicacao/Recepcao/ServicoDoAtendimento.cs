@@ -48,7 +48,9 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
 
             // Tudo o que pode recusar vem antes de qualquer mudança: a chegada, o telefone e a carteirinha entram juntos ou nada entra.
             a.ConferirChegada(Hoje);
-            if (conferencia.TrocarConvenio && conferencia.ConvenioId != a.ConvenioId)
+            // v92: escolher o cartão ou a assistência sem ANS é ficar no particular, com a tabela dele.
+            var (convenioNovo, tabelaNova) = await ConvenioSemTiss.SepararAsync(Dados, conferencia.ConvenioId, ct).ConfigureAwait(false);
+            if (conferencia.TrocarConvenio && (convenioNovo != a.ConvenioId || tabelaNova != a.TabelaDoConvenioId))
             {
                 if (conferencia.ConvenioId is { } novo)
                 {
@@ -56,8 +58,17 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
                         "Este convênio não está ativo: escolha outro, ou particular.", "convenio", ct).ConfigureAwait(false);
                 }
 
-                a.TrocarConvenio(conferencia.ConvenioId);
-                await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false); // virou convênio: a conta prevista do particular sai; virou particular: entra
+                var trocouATabela = convenioNovo is null && a.ConvenioId is null && tabelaNova != a.TabelaDoConvenioId;
+                a.TrocarConvenio(convenioNovo, tabelaNova);
+                if (trocouATabela)
+                {
+                    // Particular que passou a outra tabela (cartão): a conta prevista sem pagamento sai e entra de novo pelo preço novo.
+                    await ContaDoAgendamento.RefazerPrevistaAsync(Dados, a, Autor, Agora, Hoje, Trilha, ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false); // virou convênio: a conta prevista do particular sai; virou particular: entra
+                }
             }
 
             a.MarcarPrioridade(conferencia.Prioridade);
@@ -85,7 +96,7 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
 
             if (conferencia.TrocarConvenio)
             {
-                conferido.Add(a.ConvenioId is null ? "passou a particular" : "convênio trocado");
+                conferido.Add(a.ConvenioId is not null ? "convênio trocado" : a.TabelaDoConvenioId is not null ? "particular pela tabela do convênio" : "passou a particular");
             }
 
             if (conferencia.Prioridade != CondicaoDePrioridade.Nenhuma)

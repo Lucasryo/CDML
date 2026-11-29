@@ -229,7 +229,7 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
     private async Task<SaldoParaMarcar> SaldoDoPacoteParaASerieAsync(DadosDaSerie dados, CancellationToken ct)
     {
         var p = dados.Primeira;
-        if (p.ConvenioId is not null)
+        if ((await ConvenioSemTiss.SepararAsync(Dados, p.ConvenioId, ct).ConfigureAwait(false)).ConvenioId is not null)
         {
             throw new RegraVioladaException("As sessões do pacote são do particular: escolha Particular.", "convenio");
         }

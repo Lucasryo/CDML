@@ -42,8 +42,17 @@ public sealed class ConvenioDeFaturamento
     /// <summary>A contraparte do tipo Convênio (devedor dos recebíveis).</summary>
     public Guid ContraparteId { get; private set; }
 
-    /// <summary>Registro da operadora na ANS (6 dígitos).</summary>
+    /// <summary>Registro da operadora na ANS (6 dígitos). Vazio quando <see cref="EhOperadoraAns"/> é falso.</summary>
     public string RegistroAns { get; private set; }
+
+    /// <summary>
+    /// v92 (dono): falso para cartão de desconto ou assistência que NÃO é operadora de plano de saúde na ANS. Aí o registro ANS não
+    /// existe, o convênio não gera guia TISS e o atendimento é cobrado como particular, pelo preço da tabela do convênio.
+    /// </summary>
+    public bool EhOperadoraAns { get; private set; } = true;
+
+    /// <summary>A frase de quem tenta mandar guia de um convênio que não é operadora ANS.</summary>
+    public const string FraseSemTiss = "Este convênio não é operadora ANS (cartão ou assistência): não gera guia TISS. O atendimento é cobrado como particular, pela tabela dele.";
 
     /// <summary>Dias corridos depois do atendimento para a guia ser baixada no portal.</summary>
     public int PrazoDeEnvioEmDias { get; private set; }
@@ -75,7 +84,7 @@ public sealed class ConvenioDeFaturamento
     public DateTimeOffset CriadoEm { get; private set; }
 
     public static ConvenioDeFaturamento Criar(Guid contraparteId, string registroAns, int prazoDeEnvio, int prazoDePagamento,
-        ExigenciaDeAutorizacao exige, IEnumerable<string>? procedimentos, Guid categoriaDeReceitaId, DateTimeOffset agora)
+        ExigenciaDeAutorizacao exige, IEnumerable<string>? procedimentos, Guid categoriaDeReceitaId, DateTimeOffset agora, bool ehOperadoraAns = true)
     {
         if (contraparteId == Guid.Empty)
         {
@@ -83,16 +92,21 @@ public sealed class ConvenioDeFaturamento
         }
 
         var c = new ConvenioDeFaturamento { Id = Guid.NewGuid(), ContraparteId = contraparteId, Situacao = SituacaoDoConvenio.Ativo, CriadoEm = agora };
-        c.Alterar(registroAns, prazoDeEnvio, prazoDePagamento, exige, procedimentos, categoriaDeReceitaId);
+        c.Alterar(registroAns, prazoDeEnvio, prazoDePagamento, exige, procedimentos, categoriaDeReceitaId, ehOperadoraAns);
         return c;
     }
 
-    public void Alterar(string registroAns, int prazoDeEnvio, int prazoDePagamento, ExigenciaDeAutorizacao exige, IEnumerable<string>? procedimentos, Guid categoriaDeReceitaId)
+    public void Alterar(string registroAns, int prazoDeEnvio, int prazoDePagamento, ExigenciaDeAutorizacao exige, IEnumerable<string>? procedimentos, Guid categoriaDeReceitaId,
+        bool ehOperadoraAns = true)
     {
         var ans = new string((registroAns ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
-        if (ans.Length != 6)
+        if (!ehOperadoraAns)
         {
-            throw new RegraVioladaException("O registro ANS tem 6 números (está no cartão do convênio e no site da ANS).", "registroAns");
+            ans = string.Empty; // sem registro: não há o que guardar, e um número solto pareceria operadora
+        }
+        else if (ans.Length != 6)
+        {
+            throw new RegraVioladaException(FraseDoAns, "registroAns");
         }
 
         if (prazoDeEnvio is < 1 or > 365)
@@ -117,12 +131,16 @@ public sealed class ConvenioDeFaturamento
         }
 
         RegistroAns = ans;
+        EhOperadoraAns = ehOperadoraAns;
         PrazoDeEnvioEmDias = prazoDeEnvio;
         PrazoDePagamentoEmDias = prazoDePagamento;
         ExigeAutorizacao = exige;
         ProcedimentosQueExigemAutorizacao = exige == ExigenciaDeAutorizacao.SoNosProcedimentos ? codigos : [];
         CategoriaDeReceitaId = categoriaDeReceitaId;
     }
+
+    /// <summary>A frase do registro ANS que falta ou está errado: aponta a saída do cartão ou da assistência.</summary>
+    public const string FraseDoAns = "O registro ANS tem 6 números (está no cartão do convênio e no site da ANS). Se não for operadora ANS (cartão ou assistência), marque essa opção.";
 
     public bool ExigeAutorizacaoPara(string codigoTuss) => ExigeAutorizacao switch
     {

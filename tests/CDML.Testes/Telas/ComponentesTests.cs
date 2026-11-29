@@ -59,13 +59,14 @@ public class ComponentesTests : ContextoDasTelas
             .AddChildContent("Registrar"));
 
         var primeiro = botao.Find("button").ClickAsync(new());
-        botao.Find("button").HasAttribute("disabled").Should().BeTrue("enquanto grava, o botão fica desabilitado");
+        botao.Find("button").GetAttribute("aria-disabled").Should().Be("true", "enquanto grava, o botão fica ocupado (aria-disabled, sem perder o foco; lição 37)");
+        botao.Find("button").HasAttribute("disabled").Should().BeFalse("disabled tiraria o foco do botão e o Esc do pop-out não teria para onde voltar");
         await botao.InvokeAsync(() => botao.Instance.GetType());
         botao.Find("button").HasAttribute("aria-busy").Should().BeTrue();
         trava.SetResult();
         await primeiro;
         cliques.Should().Be(1);
-        botao.Find("button").HasAttribute("disabled").Should().BeFalse();
+        botao.Find("button").HasAttribute("aria-disabled").Should().BeFalse();
     }
 
     [Fact]
@@ -107,6 +108,49 @@ public class ComponentesTests : ContextoDasTelas
         dialogo.Find(".sobreposto").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
         fechou.Should().Be(1, "a confirmação exige uma escolha");
         dialogo.Find("section").GetAttribute("role").Should().Be("alertdialog");
+    }
+
+    /// <summary>
+    /// v93 (robô das mudanças, Nova guia): quem hospeda pode tirar o pop-out da tela (<c>@if</c>) em vez de passar Aberto falso. Antes,
+    /// o foco só voltava ao botão que abriu quando Aberto virava falso; tirado da tela, nunca voltava. Fechar e depois sair não devolve duas vezes.
+    /// </summary>
+    [Fact]
+    public void Flutuante_tirado_da_tela_ainda_aberto_devolve_o_foco_uma_vez()
+    {
+        int Devolvidos() => JSInterop.Invocations.Count(i => i.Identifier == "cdml.devolverFoco");
+
+        RenderComponent<Flutuante>(p => p.Add(x => x.Aberto, true).Add(x => x.Titulo, "Nova guia"));
+        Devolvidos().Should().Be(0);
+        DisposeComponents();
+        Devolvidos().Should().Be(1, "o pop-out saiu da tela aberto: o foco volta ao botão que o abriu");
+
+        var fechado = RenderComponent<Flutuante>(p => p.Add(x => x.Aberto, true).Add(x => x.Titulo, "Novo convênio"));
+        fechado.SetParametersAndRender(p => p.Add(x => x.Aberto, false));
+        Devolvidos().Should().Be(2);
+        DisposeComponents();
+        Devolvidos().Should().Be(2, "já fechado, sair da tela não devolve de novo");
+    }
+
+    /// <summary>
+    /// v93 (robô das mudanças, filtro "Tipo" das Guias em 1366): o menu do chip perto da borda direita saía da janela (rolagem de lado).
+    /// Ao abrir, a tela pede ao cdml.js para alinhá-lo pela direita se não couber; uma vez por abertura.
+    /// </summary>
+    [Fact]
+    public void Menu_do_chip_pede_o_alinhamento_ao_abrir_uma_vez_por_abertura()
+    {
+        int Alinhados() => JSInterop.Invocations.Count(i => i.Identifier == "cdml.alinharMenu");
+        var menu = RenderComponent<MenuDeChip>(p => p.Add(x => x.Filtro, true).Add(x => x.Id, "filtro-g-tipo").Add(x => x.Rotulo, "Tipo")
+            .Add(x => x.Opcoes, new List<Opcao> { new("consulta", "Consulta"), new("sadt", "SP/SADT") }));
+        Alinhados().Should().Be(0);
+
+        menu.Find("button[data-menu-chip]").Click();
+        Alinhados().Should().Be(1);
+        menu.Render();
+        Alinhados().Should().Be(1, "o menu já aberto não se realinha a cada desenho");
+
+        menu.Find("[data-menu-fora]").Click();
+        menu.Find("button[data-menu-chip]").Click();
+        Alinhados().Should().Be(2, "cada abertura confere de novo");
     }
 
     [Fact]

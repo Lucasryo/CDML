@@ -16,6 +16,9 @@ namespace CDML.Web.Previa;
 /// </summary>
 internal static class BalcaoDaPrevia
 {
+    /// <summary>v92: o cartão de desconto fictício da prévia (não é operadora ANS).</summary>
+    public const string CartaoSemAns = "Cartão Fictício Mais";
+
     private static readonly TimeSpan Brasilia = TimeSpan.FromHours(-3);
 
     public static void Semear(DadosEmMemoria d, DateOnly hoje, ICalendarioDeDiasUteis calendario, IGeradorDePix pix)
@@ -70,6 +73,15 @@ internal static class BalcaoDaPrevia
             d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, null, null, "Consulta de clínica geral (convênio)", 158m, hoje.AddDays(-30), autor, inicio,
                 livia.Especialidade, null, convenio.Id));
             d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Sessao, null, null, "Infiltração (convênio)", 206m, hoje.AddDays(-30), autor, inicio, null, infiltracao.Id, convenio.Id));
+        }
+
+        // v92 (dono): um cartão de desconto que NÃO é operadora ANS. Sem guia: o atendimento é particular, pela tabela dele.
+        if (d.Ler<ConvenioDeFaturamento>().FirstOrDefault() is { } outro)
+        {
+            var cadastro = d.Por(Contraparte.Criar(TipoDeContraparte.Convenio, CartaoSemAns, null, inicio));
+            var cartao = d.Por(ConvenioDeFaturamento.Criar(cadastro.Id, string.Empty, 30, 30, ExigenciaDeAutorizacao.Nunca, null, outro.CategoriaDeReceitaId, inicio, ehOperadoraAns: false));
+            d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, null, null, "Consulta (cartão)", 173m, hoje.AddDays(-30), autor, inicio, null, null, cartao.Id));
+            d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Sessao, null, null, "Infiltração (cartão)", 211m, hoje.AddDays(-30), autor, inicio, null, infiltracao.Id, cartao.Id));
         }
 
         // Ontem: a Joana (outra recepcionista) recebeu e pediu um estorno. Caixa simples (dono, 26/11/2026): ninguém abre nem fecha

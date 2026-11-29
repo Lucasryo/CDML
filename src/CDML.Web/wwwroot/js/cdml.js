@@ -176,6 +176,14 @@
 
   window.cdml = {
     posicionarPopout: posicionarPopout,
+    /* v93 (robô das mudanças, filtro "Tipo" das Guias em 1366): o menu do chip abre alinhado à esquerda do chip; perto da borda
+       direita, saía da janela e criava rolagem de lado. Se não cabe, alinha pela direita do chip (o CSS já faz isso no cabeçalho). */
+    alinharMenu: function (el) {
+      if (!el) return;
+      el.style.left = ''; el.style.right = '';
+      if (el.getBoundingClientRect().right <= document.documentElement.clientWidth - MARGEM) return;
+      el.style.left = 'auto'; el.style.right = '0';
+    },
     /* D029 (dossiê, 20/11): a Agenda abre no que importa agora. No dia de hoje, a linha do "agora" fica no terço de cima da
        janela; noutro dia (ou fora do horário da grade), o primeiro paciente do dia. Sem nada disso, fica onde está. */
     /* Chat da equipe: Enter envia (pede o envio do formulário), Shift+Enter quebra a linha. Liga uma vez por campo. */

@@ -22,6 +22,20 @@
 
 @* O erro fica no alto (padrões de UX): o que falhou e o que fazer, antes do conteúdo. *@
 @if (_falha is { } f) {<Aviso Tipo="erro" data-falha>@f</Aviso>}
+@* v92 (dono): a planilha de uma aba mandada na outra. A tela diz o que é e leva o MESMO arquivo para a aba certa, sem escolher de novo. *@
+@if (_outraAba is { } outra)
+{
+    <Aviso Tipo="atencao" data-outra-aba="@outra">
+        <div class="pilha g-8">
+            <span><strong>@(outra == ImportacaoSobreOMotor.Precos ? "Esta é uma tabela de preços." : "Esta é uma lista de pacientes.")</strong>
+                @(PodeAbrir(outra) ? $" {_nomeDoArquivo} tem as colunas da aba {NomeDaAba(outra)}." : $" Ela entra na aba {NomeDaAba(outra)}, que o seu acesso não abre: peça a quem configura.")</span>
+            @if (PodeAbrir(outra))
+            {
+                <span><Botao Tipo="secundario" Compacto="true" OnClick="AbrirNaOutraAbaAsync" data-acao="abrir-na-outra-aba">Abrir em @NomeDaAba(outra)</Botao></span>
+            }
+        </div>
+    </Aviso>
+}
 
 <section class="cartao pilha g-16" aria-label="Importar @(_aba == ImportacaoSobreOMotor.Precos ? "as tabelas de preço" : "pacientes")" data-importacao="@_aba">
     @if (_lendo)
@@ -116,6 +130,7 @@
     private string? _falha;
     private ImportacaoFeita? _feita;
     private bool _lendo;
+    private string? _outraAba;
 
     private IReadOnlyList<Aba> AbasVisiveis =>
     [
@@ -130,7 +145,22 @@
 
     private void TrocarAba(string aba) { _aba = aba; Trocar(); _feita = null; }
 
-    private void Trocar() { _previa = null; _planilha = null; _nomeDoArquivo = null; _falha = null; }
+    private void Trocar() { _previa = null; _planilha = null; _nomeDoArquivo = null; _falha = null; _outraAba = null; }
+
+    private static string NomeDaAba(string aba) => aba == ImportacaoSobreOMotor.Precos ? "Tabelas de preço" : "Pacientes";
+
+    private bool PodeAbrir(string aba) => AbasVisiveis.Any(a => a.Id == aba);
+
+    /// <summary>Leva o arquivo já lido para a aba certa e mostra a prévia de lá (nada foi gravado na aba errada).</summary>
+    private async Task AbrirNaOutraAbaAsync()
+    {
+        if (_outraAba is not { } outra || _planilha is not { } planilha || !PodeAbrir(outra)) return;
+        var nome = _nomeDoArquivo;
+        _aba = outra;
+        _outraAba = null;
+        _feita = null;
+        await PreverAsync(planilha, nome);
+    }
 
     private async Task EscolherAsync(InputFileChangeEventArgs e)
     {
@@ -141,13 +171,37 @@
         var ext = Path.GetExtension(f.Name).ToLowerInvariant();
         if (ext is not (".csv" or ".txt")) { _falha = $"{f.Name} não é CSV. No Excel, use Arquivo › Salvar como › CSV e escolha o arquivo de novo."; return; }
         if (f.Size > TamanhoMaximo) { _falha = $"{f.Name} passa de 5 MB. Divida a planilha em partes e importe uma de cada vez."; return; }
-        PreviaDaPlanilhaNaTela r;
         _lendo = true;
         try
         {
             using var memoria = new MemoryStream();
             await using (var s = f.OpenReadStream(TamanhoMaximo)) await s.CopyToAsync(memoria);
             _planilha = Texto(memoria.ToArray());
+        }
+#pragma warning disable CA1031 // ler o arquivo falhou: a tela diz o que fazer e nada foi gravado
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Importar planilhas: o arquivo não foi lido");
+            _falha = $"Não consegui ler {f.Name}. Nada foi gravado. Escolha o arquivo de novo.";
+            _planilha = null;
+            _lendo = false;
+            return;
+        }
+#pragma warning restore CA1031
+
+        await PreverAsync(_planilha, f.Name);
+    }
+
+    /// <summary>A prévia do texto da planilha na aba atual (a do arquivo escolhido, ou a do "Abrir em" da outra aba).</summary>
+    private async Task PreverAsync(string planilha, string? nome)
+    {
+        Trocar();
+        _nomeDoArquivo = nome;
+        _planilha = planilha;
+        PreviaDaPlanilhaNaTela r;
+        _lendo = true;
+        try
+        {
             r = await Servico.PreverAsync(_aba, _planilha);
         }
 #pragma warning disable CA1031 // ler a planilha ou o cadastro falhou: a tela diz o que fazer e nada foi gravado
@@ -163,6 +217,7 @@
 
         if (r.Falha is { } falha) { _falha = falha; _planilha = null; return; }
         var p = r.Previa!;
+        if (p.OutraAba is { } outra) { _outraAba = outra; return; }
         if (p.ColunasQueFaltam.Count > 0) { _falha = $"A planilha não tem a coluna {string.Join(", ", p.ColunasQueFaltam)} na primeira linha. Baixe o modelo para ver os nomes."; _planilha = null; return; }
         if (p.Linhas.Count == 0) { _falha = "A planilha só tem o cabeçalho. Confira se salvou a aba com os dados e escolha o arquivo de novo."; _planilha = null; return; }
         _previa = p;

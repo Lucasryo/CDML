@@ -77,6 +77,12 @@ public sealed class Agendamento
     /// <summary>O convênio de faturamento; nulo = particular.</summary>
     public Guid? ConvenioId { get; private set; }
 
+    /// <summary>
+    /// v92 (dono): o convênio que NÃO é operadora ANS (cartão ou assistência) pelo qual o paciente veio. O atendimento é particular
+    /// (<see cref="ConvenioId"/> nulo: sem guia, paga no balcão), e o preço é o da tabela deste convênio. Nulo: tabela do particular.
+    /// </summary>
+    public Guid? TabelaDoConvenioId { get; private set; }
+
     /// <summary>Fora da grade (ou por cima de outro horário), marcado de propósito.</summary>
     public bool Encaixe { get; private set; }
 
@@ -160,9 +166,10 @@ public sealed class Agendamento
 
     public static Agendamento Marcar(Guid pacienteId, Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, TipoDeAgendamento tipo,
         Guid? convenioId, bool encaixe, string? codigoDoProcedimento, string? observacao, Autor autor, DateTimeOffset agora, Guid? tipoDeAtendimentoId = null,
-        Guid? serieId = null)
+        Guid? serieId = null, Guid? tabelaDoConvenioId = null)
     {
         ArgumentNullException.ThrowIfNull(autor);
+        ConferirConvenios(convenioId, tabelaDoConvenioId);
         if (pacienteId == Guid.Empty)
         {
             throw new RegraVioladaException("Escolha o paciente.", "paciente");
@@ -182,7 +189,7 @@ public sealed class Agendamento
         {
             Id = Guid.NewGuid(), PacienteId = pacienteId, ProfissionalId = profissionalId, Tipo = tipo, ConvenioId = convenioId,
             Situacao = SituacaoDoAgendamento.Agendado, CriadoEm = agora, CriadoPorNome = autor.Nome, TipoDeAtendimentoId = tipoDeAtendimentoId,
-            SerieId = serieId,
+            SerieId = serieId, TabelaDoConvenioId = tabelaDoConvenioId,
         };
         a.DefinirHorario(data, inicio, duracaoEmMinutos, encaixe);
         a.CodigoDoProcedimento = LimparCodigo(codigoDoProcedimento);
@@ -268,14 +275,25 @@ public sealed class Agendamento
     /// Troca o convênio (ou passa a particular) antes da chegada ser registrada: o paciente avisa no balcão que vai por outro
     /// convênio. Depois da chegada, não: a guia já pode estar a caminho.
     /// </summary>
-    public void TrocarConvenio(Guid? convenioId)
+    public void TrocarConvenio(Guid? convenioId, Guid? tabelaDoConvenioId = null)
     {
         if (!Aberto)
         {
             throw new RegraVioladaException("O convênio só se troca antes de registrar a chegada.", "convenio");
         }
 
+        ConferirConvenios(convenioId, tabelaDoConvenioId);
         ConvenioId = convenioId;
+        TabelaDoConvenioId = tabelaDoConvenioId;
+    }
+
+    /// <summary>Ou vai pelo convênio que gera guia, ou é particular (com ou sem a tabela de um cartão): nunca os dois.</summary>
+    private static void ConferirConvenios(Guid? convenioId, Guid? tabelaDoConvenioId)
+    {
+        if (convenioId is not null && tabelaDoConvenioId is not null)
+        {
+            throw new RegraVioladaException("O atendimento vai pelo convênio OU é particular pela tabela de um cartão: escolha um só.", "convenio");
+        }
     }
 
     /// <summary>Chama o paciente para a sala (pelo painel da sala de espera). Chamar de novo vale: conta e atualiza a hora.</summary>

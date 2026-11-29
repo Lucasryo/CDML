@@ -205,11 +205,12 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                 var a = l.A;
                 var aviso = a.Aberto || a.Situacao == SituacaoDoAgendamento.Chegou ? RegrasDaAgenda.AvisoDeCarteirinha(a.ConvenioId, porPaciente[a.PacienteId], a.Data) : null;
                 return new AgendamentoNaTela(a.Id, a.PacienteId, Paciente.NomeParaChamar(l.Nome, l.NomeSocial), l.Telefone, a.ProfissionalId, l.Profissional, a.Data, a.Inicio, a.Fim,
-                    a.Tipo, a.ConvenioId, a.ConvenioId is { } cv ? convenios.GetValueOrDefault(cv) : null, a.Encaixe, a.Situacao, a.ConfirmadoEm, a.ChegouEm,
+                    a.Tipo, a.ConvenioId, NomeDoConvenio(a, convenios), a.Encaixe, a.Situacao, a.ConfirmadoEm, a.ChegouEm,
                     a.AtendimentoIniciadoEm, a.AtendidoEm, a.Guia, a.MotivoDaGuiaPendente, a.MotivoDoCancelamento, a.CanceladoPorNome, aviso, a.Observacao, a.Remarcacoes,
                     a.SemHorario, a.Prioridade, RegrasDaFila.Nivel(l.Nascimento, a.Prioridade, hoje), RegrasDaFila.Motivos(l.Nascimento, a.Prioridade, hoje),
                     a.ChamadoEm, a.SalaId is { } sala ? salas.GetValueOrDefault(sala) : null, a.Chamadas, a.SaiuEm, pagos.Contains(a.Id), comExtra.Contains(a.Id))
                 {
+                    TabelaDoConvenioId = a.TabelaDoConvenioId,
                     Pacote = pacotes.GetValueOrDefault(a.Id)?.Frase,
                     PacoteAcabando = pacotes.GetValueOrDefault(a.Id) is { } cobertura && (cobertura.Acabando || cobertura.Vencendo),
                     FormaPaga = formas.GetValueOrDefault(a.Id),
@@ -219,6 +220,11 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
             })
             .ToList();
     }
+
+    /// <summary>O nome do convênio do horário; no particular pela tabela de um cartão sem ANS (v92), "Particular · nome".</summary>
+    protected static string? NomeDoConvenio(Agendamento a, IReadOnlyDictionary<Guid, string> convenios) =>
+        a.ConvenioId is { } cv ? convenios.GetValueOrDefault(cv)
+        : a.TabelaDoConvenioId is { } t && convenios.GetValueOrDefault(t) is { } nome ? ConvenioSemTiss.Etiqueta(nome) : null;
 
     /// <summary>O nome de cada convênio de faturamento (pela contraparte), sem nenhum dado de preço.</summary>
     protected async Task<Dictionary<Guid, string>> NomesDosConveniosAsync(CancellationToken ct) =>

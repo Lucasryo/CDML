@@ -305,7 +305,7 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
 
     private static ItemDeConvenio ParaItem(ConvenioDeFaturamento c, string nome, string categoria, int vigentes, int naoBaixadas) =>
         new(c.Id, c.ContraparteId, nome, c.RegistroAns, c.VersaoTiss, c.PrazoDeRecursoEmDias, c.CodigoDaClinicaNaOperadora, c.Situacao, c.EncerradoEm, c.PrazoDeEnvioEmDias, c.PrazoDePagamentoEmDias, c.ExigeAutorizacao,
-            c.ProcedimentosQueExigemAutorizacao, c.CategoriaDeReceitaId, categoria, vigentes, naoBaixadas);
+            c.ProcedimentosQueExigemAutorizacao, c.CategoriaDeReceitaId, categoria, vigentes, naoBaixadas, c.EhOperadoraAns);
 
     /// <summary>O filtro comum da lista e dos totais (sem a situação).</summary>
     private IQueryable<GuiaNaLista> Filtrar(FiltroDeGuias filtro)

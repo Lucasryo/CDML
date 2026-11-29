@@ -10,6 +10,14 @@ namespace CDML.Web.Telas.Recepcao;
 /// </summary>
 public static class RotulosDaRecepcao
 {
+    /// <summary>O apoio do cartão ou da assistência sem ANS no campo de convênio (v92): é particular pela tabela dele.</summary>
+    public const string ApoioDoConvenioSemAns = "Particular pela tabela dele · paga no balcão";
+
+    /// <summary>O campo "Convênio" / "Vai por" de toda a recepção: Particular primeiro, depois os convênios (o sem ANS diz que paga no balcão).</summary>
+    public static List<OpcaoDeEscolha> EscolhaDoConvenio(IEnumerable<ConvenioDaRecepcao> convenios) =>
+        [new("particular", "Particular", Apoio: "Paga no balcão"),
+         .. convenios.Select(c => new OpcaoDeEscolha(c.ConvenioId.ToString(), c.Nome, Apoio: c.EhOperadoraAns ? null : ApoioDoConvenioSemAns, Grupo: "Convênios"))];
+
     public static string De(SituacaoDoAgendamento s) => s switch
     {
         SituacaoDoAgendamento.Agendado => "Sem confirmação",

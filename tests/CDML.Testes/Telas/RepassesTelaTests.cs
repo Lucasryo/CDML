@@ -131,7 +131,7 @@ public class RepassesTelaTests : ContextoDasTelas
         pergunta.Texto.Replace('\u00a0', ' ').Should().Be("Gera a conta a pagar de R$ 6.911,68, com vencimento em 25/11/2026. Depois de fechado, o repasse não muda.");
         var botao = t.Find("[data-acao=fechar-repasse]");
         botao.GetAttribute("aria-busy").Should().Be("true", "enquanto roda, o botão fica ocupado");
-        botao.HasAttribute("disabled").Should().BeTrue("duplo clique não fecha duas vezes");
+        botao.GetAttribute("aria-disabled").Should().Be("true", "duplo clique não fecha duas vezes (o 2º clique é barrado; lição 37)");
         camada.WaitForElement("[data-sim]").Click();
 
         Esperar(t, () => t.FindAll("[data-fechado]").Count == 1);

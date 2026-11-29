@@ -281,7 +281,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
             foreach (var a in abertas.OrderBy(a => a.Data).ThenBy(a => a.Inicio))
             {
                 if (pagos.Contains(a.Id) || chavesComTitulo.Contains(ServicoDoBalcao.ChaveDoAtendimento(a.Id))) continue;
-                var preco = TabelaDoParticular.PrecoPara(precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, especialidades.GetValueOrDefault(a.ProfissionalId), a.TipoDeAtendimentoId);
+                var preco = TabelaDoParticular.PrecoPara(precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, especialidades.GetValueOrDefault(a.ProfissionalId), a.TipoDeAtendimentoId, a.TabelaDoConvenioId);
                 if (preco is null || preco.Valor <= 0) continue;
                 var (pixGerado, semPix) = Pix(config, preco.Valor, $"A{a.Id:N}"[..25]);
                 lista.Add(new PendenciaNoPortal($"atendimento:{a.Id:N}",

@@ -783,7 +783,7 @@ else
     private async Task PrepararAsync(AgendamentoNaTela a)
     {
         _verConvenio = false;
-        (_telefone, _endereco, _carteirinha, _validade, _convenioEscolhido, _prioridade) = (a.Telefone, null, null, null, a.ConvenioId, a.Condicoes);
+        (_telefone, _endereco, _carteirinha, _validade, _convenioEscolhido, _prioridade) = (a.Telefone, null, null, null, a.VaiPor, a.Condicoes);
         _sala = _config?.Profissionais.FirstOrDefault(p => p.ProfissionalId == a.ProfissionalId)?.SalaPadraoId;
         if (a.Sala is { } chamada && _salas.FirstOrDefault(s => s.Nome == chamada) is { } ultima) _sala = ultima.SalaId;
         if (!a.Aberto) return;
@@ -804,7 +804,10 @@ else
         else (_carteirinha, _validade) = (null, null);
     }
 
-    private List<Opcao> OpcoesDeConvenio() => [new(Particular, "Particular"), .. _convenios.Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome))];
+    private List<OpcaoDeEscolha> OpcoesDeConvenio() => RotulosDaRecepcao.EscolhaDoConvenio(_convenios);
+
+    /// <summary>v92: o escolhido é cartão ou assistência sem ANS (particular pela tabela dele): sem carteirinha nem guia.</summary>
+    private bool EscolhidoSemAns => _convenioEscolhido is { } e && _convenios.FirstOrDefault(c => c.ConvenioId == e) is { EhOperadoraAns: false };
 
     private IEnumerable<AcaoDoPainel> Acoes(AgendamentoNaTela a)
     {
@@ -860,16 +863,16 @@ else
             <CampoTexto Rotulo="Telefone" Id="ch-telefone" Valor="@_telefone" ValorChanged="v => _telefone = v" Tipo="tel" Erro="@_r?.Erro("Telefone")" Opcional="true" />
             <CampoTexto Rotulo="Endereço" Id="ch-endereco" Valor="@_endereco" ValorChanged="v => _endereco = v" Maximo="400" Erro="@_r?.Erro("Endereco")" Opcional="true" />
             @* Particular é o caminho principal (clínica popular): o convênio fica atrás de um clique, ou aberto se o horário já é de convênio. *@
-            @if (_convenios.Count > 0 && !_verConvenio && a.ConvenioId is null && _convenioEscolhido is null)
+            @if (_convenios.Count > 0 && !_verConvenio && a.VaiPor is null && _convenioEscolhido is null)
             {
                 <Botao Tipo="texto" Compacto="true" OnClick="() => _verConvenio = true" data-acao="por-convenio">É por convênio?</Botao>
             }
             else if (_convenios.Count > 0)
             {
-                <CampoEscolha Rotulo="Vai por" Id="ch-convenio" Opcoes="@(OpcoesDeConvenio().Select(OpcaoDeEscolha.De).ToList())" Valor="@(_convenioEscolhido?.ToString() ?? Particular)" ValorChanged="TrocarConvenio"
-                              Erro="@_r?.Erro("Convenio")" Dica="@(_convenioEscolhido != a.ConvenioId ? "Muda o convênio deste atendimento." : null)" />
+                <CampoEscolha Rotulo="Vai por" Id="ch-convenio" Opcoes="@OpcoesDeConvenio()" Valor="@(_convenioEscolhido?.ToString() ?? Particular)" ValorChanged="TrocarConvenio"
+                              Erro="@_r?.Erro("Convenio")" Dica="@(_convenioEscolhido != a.VaiPor ? "Muda o convênio deste atendimento." : EscolhidoSemAns ? RotulosDaRecepcao.ApoioDoConvenioSemAns : null)" />
             }
-            @if (_convenioEscolhido is not null)
+            @if (_convenioEscolhido is not null && !EscolhidoSemAns)
             {
                 <div class="grade grade--2">
                     <CampoTexto Rotulo="Carteirinha" Id="ch-carteirinha" Valor="@_carteirinha" ValorChanged="v => _carteirinha = v" Maximo="20" Erro="@_r?.Erro("Carteirinha")"
@@ -882,8 +885,8 @@ else
     };
 
     private ConferenciaDaChegada Conferencia(AgendamentoNaTela a) =>
-        new(_telefone, _convenioEscolhido is null ? null : _carteirinha, _convenioEscolhido is null ? null : _validade, _endereco, _prioridade,
-            _convenioEscolhido != a.ConvenioId, _convenioEscolhido);
+        new(_telefone, _convenioEscolhido is null || EscolhidoSemAns ? null : _carteirinha, _convenioEscolhido is null || EscolhidoSemAns ? null : _validade, _endereco, _prioridade,
+            _convenioEscolhido != a.VaiPor, _convenioEscolhido);
 
     private EventCallback Cb(Func<Task> f) => EventCallback.Factory.Create(this, f);
 

@@ -6,6 +6,7 @@ namespace CDML.Aplicacao.Faturamento;
 // ═════════════ Convênios e tabela de preço ═════════════
 
 /// <summary>Formulário do convênio de faturamento. A contraparte precisa ser do tipo Convênio.</summary>
+/// <param name="EhOperadoraAns">v92: falso para cartão ou assistência sem registro na ANS (sem guia TISS; cobrado como particular pela tabela dele).</param>
 public sealed record DadosDoConvenioDeFaturamento(
     Guid ContraparteId,
     string RegistroAns,
@@ -16,7 +17,8 @@ public sealed record DadosDoConvenioDeFaturamento(
     IReadOnlyList<string>? ProcedimentosQueExigemAutorizacao = null,
     string? VersaoTiss = null,
     int? PrazoDeRecursoEmDias = null,
-    string? CodigoDaClinicaNaOperadora = null);
+    string? CodigoDaClinicaNaOperadora = null,
+    bool EhOperadoraAns = true);
 
 /// <summary>Preço novo na tabela. Se já houver preço do mesmo código, o anterior termina no dia antes de <paramref name="VigenteDe"/>.</summary>
 public sealed record NovoPreco(Guid ConvenioId, string CodigoTuss, string Descricao, decimal Valor, DateOnly VigenteDe, string CodigoTabela = TabelasTiss.TabelaDeProcedimentos);
@@ -463,7 +465,8 @@ public sealed record ItemDeConvenio(
     Guid CategoriaDeReceitaId,
     string CategoriaDeReceita,
     int PrecosVigentes,
-    int GuiasNaoBaixadas);
+    int GuiasNaoBaixadas,
+    bool EhOperadoraAns = true);
 
 /// <summary>Uma linha da tabela de preço (vigentes e histórico).</summary>
 /// <param name="Usado">Alguma guia usou este preço (então não se exclui; encerra-se).</param>

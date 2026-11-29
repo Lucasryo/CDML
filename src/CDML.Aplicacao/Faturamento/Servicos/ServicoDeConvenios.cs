@@ -24,11 +24,11 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
 
             await ConferirCategoriaAsync(dados.CategoriaDeReceitaId, ct).ConfigureAwait(false);
             var c = ConvenioDeFaturamento.Criar(dados.ContraparteId, dados.RegistroAns, dados.PrazoDeEnvioEmDias, dados.PrazoDePagamentoEmDias,
-                dados.ExigeAutorizacao, dados.ProcedimentosQueExigemAutorizacao, dados.CategoriaDeReceitaId, Agora);
+                dados.ExigeAutorizacao, dados.ProcedimentosQueExigemAutorizacao, dados.CategoriaDeReceitaId, Agora, dados.EhOperadoraAns);
             c.DefinirTiss(dados.VersaoTiss, dados.PrazoDeRecursoEmDias, dados.CodigoDaClinicaNaOperadora);
             contraparte.DefinirPrazoDeRecebimento(c.PrazoDePagamentoEmDias);
             Dados.Adicionar(c);
-            Auditar("convenio.criado", nameof(ConvenioDeFaturamento), c.Id, $"Faturamento configurado para {contraparte.Nome} (ANS {c.RegistroAns})");
+            Auditar("convenio.criado", nameof(ConvenioDeFaturamento), c.Id, $"Faturamento configurado para {contraparte.Nome} ({Ans(c)})");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return c.Id;
         }, ct);
@@ -56,13 +56,13 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
 
             await ConferirCategoriaAsync(dados.CategoriaDeReceitaId, ct).ConfigureAwait(false);
             var c = ConvenioDeFaturamento.Criar(contraparte.Id, dados.RegistroAns, dados.PrazoDeEnvioEmDias, dados.PrazoDePagamentoEmDias,
-                dados.ExigeAutorizacao, dados.ProcedimentosQueExigemAutorizacao, dados.CategoriaDeReceitaId, Agora);
+                dados.ExigeAutorizacao, dados.ProcedimentosQueExigemAutorizacao, dados.CategoriaDeReceitaId, Agora, dados.EhOperadoraAns);
             c.DefinirTiss(dados.VersaoTiss, dados.PrazoDeRecursoEmDias, dados.CodigoDaClinicaNaOperadora);
             contraparte.DefinirPrazoDeRecebimento(c.PrazoDePagamentoEmDias);
             Dados.Adicionar(contraparte);
             Dados.Adicionar(c);
             Auditar("contraparte.criada", nameof(Contraparte), contraparte.Id, $"Cadastro do convênio {contraparte.Nome}");
-            Auditar("convenio.criado", nameof(ConvenioDeFaturamento), c.Id, $"Faturamento configurado para {contraparte.Nome} (ANS {c.RegistroAns})");
+            Auditar("convenio.criado", nameof(ConvenioDeFaturamento), c.Id, $"Faturamento configurado para {contraparte.Nome} ({Ans(c)})");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return c.Id;
         }, ct);
@@ -78,13 +78,41 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
             }
 
             await ConferirCategoriaAsync(dados.CategoriaDeReceitaId, ct).ConfigureAwait(false);
-            c.Alterar(dados.RegistroAns, dados.PrazoDeEnvioEmDias, dados.PrazoDePagamentoEmDias, dados.ExigeAutorizacao, dados.ProcedimentosQueExigemAutorizacao, dados.CategoriaDeReceitaId);
+            if (c.EhOperadoraAns && !dados.EhOperadoraAns)
+            {
+                await ConferirQuePodeDeixarDeSerOperadoraAsync(c.Id, ct).ConfigureAwait(false);
+            }
+
+            c.Alterar(dados.RegistroAns, dados.PrazoDeEnvioEmDias, dados.PrazoDePagamentoEmDias, dados.ExigeAutorizacao, dados.ProcedimentosQueExigemAutorizacao, dados.CategoriaDeReceitaId,
+                dados.EhOperadoraAns);
             c.DefinirTiss(dados.VersaoTiss, dados.PrazoDeRecursoEmDias, dados.CodigoDaClinicaNaOperadora);
             var contraparte = await ContraparteDoConvenioAsync(c.ContraparteId, ct).ConfigureAwait(false);
             contraparte.DefinirPrazoDeRecebimento(c.PrazoDePagamentoEmDias);
             Auditar("convenio.alterado", nameof(ConvenioDeFaturamento), c.Id, $"Faturamento de {contraparte.Nome} alterado: envio em {c.PrazoDeEnvioEmDias} dias, pagamento em {c.PrazoDePagamentoEmDias} dias");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
+
+    private static string Ans(ConvenioDeFaturamento c) => c.EhOperadoraAns ? $"ANS {c.RegistroAns}" : "não é operadora ANS";
+
+    /// <summary>
+    /// v92: a operadora que passa a "não é operadora ANS" não pode deixar guia pela metade nem horário marcado que geraria guia: o
+    /// faturamento termina as guias e a recepção passa os horários para o particular antes.
+    /// </summary>
+    private async Task ConferirQuePodeDeixarDeSerOperadoraAsync(Guid convenioId, CancellationToken ct)
+    {
+        if (await Dados.ExisteAsync(Dados.Ler<Guia>().Where(g => g.ConvenioId == convenioId && (g.Situacao == SituacaoDaGuia.Rascunho || g.Situacao == SituacaoDaGuia.Pronta)), ct).ConfigureAwait(false))
+        {
+            throw new RegraVioladaException("Este convênio tem guia ainda não baixada: termine as guias no faturamento antes de marcar que não é operadora ANS.", "ehOperadoraAns");
+        }
+
+        var hoje = Hoje;
+        if (await Dados.ExisteAsync(Dados.Ler<Dominio.Recepcao.Agendamento>().Where(a => a.ConvenioId == convenioId && a.Data >= hoje
+                && (a.Situacao == Dominio.Recepcao.SituacaoDoAgendamento.Agendado || a.Situacao == Dominio.Recepcao.SituacaoDoAgendamento.Confirmado
+                    || a.Situacao == Dominio.Recepcao.SituacaoDoAgendamento.Chegou || a.Situacao == Dominio.Recepcao.SituacaoDoAgendamento.EmAtendimento)), ct).ConfigureAwait(false))
+        {
+            throw new RegraVioladaException("Há horários marcados por este convênio, que gerariam guia: troque-os para particular na agenda antes de marcar que não é operadora ANS.", "ehOperadoraAns");
+        }
+    }
 
     public Task<Resultado> PausarAsync(Guid convenioId, CancellationToken ct = default) => MudarSituacaoAsync(convenioId, c => c.Pausar(), "convenio.pausado", "pausado", ct);
 
@@ -108,7 +136,7 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
             }
 
             Dados.Remover(c);
-            Auditar("convenio.excluido", nameof(ConvenioDeFaturamento), c.Id, $"Faturamento do convênio excluído (ANS {c.RegistroAns}, nunca usado)");
+            Auditar("convenio.excluido", nameof(ConvenioDeFaturamento), c.Id, $"Faturamento do convênio excluído ({Ans(c)}, nunca usado)");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
@@ -190,7 +218,7 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
         {
             var c = await ObterAsync(Dados.Consultar<ConvenioDeFaturamento>().Where(x => x.Id == convenioId), "Convênio não encontrado.", null, ct).ConfigureAwait(false);
             mudar(c);
-            Auditar(acao, nameof(ConvenioDeFaturamento), c.Id, $"Convênio {verbo} (ANS {c.RegistroAns})");
+            Auditar(acao, nameof(ConvenioDeFaturamento), c.Id, $"Convênio {verbo} ({Ans(c)})");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

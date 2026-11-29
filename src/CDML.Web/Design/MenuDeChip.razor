@@ -4,6 +4,7 @@
    Com Varios, escolhe-se mais de uma opção: cada clique (ou Enter, Espaço) marca ou desmarca e o menu fica aberto.
    Teclado: Enter, Espaço ou ↓ abre; ↑ ↓ andam; digitar leva à primeira opção que começa com o que foi digitado; Enter
    escolhe; Esc fecha e devolve o foco. Clique fora fecha. O rótulo do leitor de tela é o do campo. *@
+@inject IJSRuntime JS
 <span class="@ClasseDaCaixa">
     <button type="button" id="@Id" @ref="_botao" class="@Classes" aria-haspopup="listbox" aria-expanded="@(_aberto ? "true" : "false")"
             aria-label="@RotuloAcessivel" @onclick="Alternar" @onkeydown="TeclaNoBotaoAsync"
@@ -13,7 +14,7 @@
     @if (_aberto)
     {
         <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="FecharPorFora" data-menu-fora></button>
-        <div class="menu-chip__menu" role="presentation">
+        <div class="menu-chip__menu" role="presentation" @ref="_menu">
             <ul class="menu-chip__lista" role="listbox" aria-label="@Rotulo" aria-multiselectable="@(Varios ? "true" : null)" tabindex="-1" @ref="_lista" @onkeydown="TeclaNaListaAsync"
                 aria-activedescendant="@($"{Id}-op-{_ativo}")" @onkeydown:preventDefault="true" @onkeydown:stopPropagation="true">
                 @for (var k = 0; k < Opcoes.Count; k++)
@@ -49,6 +50,8 @@
     [Parameter] public string? ManterAbertoEm { get; set; }
 
     private bool _aberto;
+    private bool _menuAlinhado;
+    private ElementReference _menu;
     private int _ativo;
     private ElementReference _botao, _lista;
     private bool _focarLista, _focarBotao;
@@ -148,6 +151,18 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // v93: aberto, o menu que passaria da borda direita da janela alinha pela direita do chip (cdml.alinharMenu). Sem o script,
+        // fica onde o CSS põe e o foco abaixo segue igual.
+        if (!_aberto) _menuAlinhado = false;
+        else if (!_menuAlinhado)
+        {
+            _menuAlinhado = true;
+            try { await JS.InvokeVoidAsync("cdml.alinharMenu", _menu); }
+            catch (JSException) { }
+            catch (InvalidOperationException) { }
+            catch (JSDisconnectedException) { }
+        }
+
         try
         {
             if (_focarLista && _aberto) { _focarLista = false; await _lista.FocusAsync(); }
