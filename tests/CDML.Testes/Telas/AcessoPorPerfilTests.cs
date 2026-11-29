@@ -39,7 +39,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     // v88 (dono, 28/11/2026, "Tudo até segunda"): o menu de 30 itens; as telas juntadas viram abas da porta (o item leva à
     // primeira visão que o perfil abre e acende em todas).
     private const string Convenios = " | Convênios: Convênios";
-    private const string Financeiro = " | Financeiro: Contas a receber, Contas a pagar, Conciliação, Fluxo de caixa, Repasses, Estoque, Fechamento do mês";
+    private const string Financeiro = " | Financeiro: Contas a receber, Contas a pagar, Conferir o extrato, Fluxo de caixa, Repasses, Estoque, Fechamento do mês";
 
     /// <summary>A Recepção com o Particular dentro: o Caixa único e os Pacotes (v89: Orçamentos saiu do menu).</summary>
     private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, Entradas e saídas, Contato com pacientes, Recados e pendências, Pacotes";
@@ -63,12 +63,12 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     public static TheoryData<string, string> Perfis() => new()
     {
         { "Master", InicioComRecados + RecepcaoQueAnexa + Consultorio + Financeiro + Convenios + Gestao
-            + " | Configuração: Equipe, Serviços e preços, Cadastros, Recursos, Dados e integrações" + Treinamento },
+            + " | Configuração: Equipe, Serviços e preços, Financeiro: cadastros, O que a clínica usa, Dados e integrações" + Treinamento },
         // O Gerente configura o financeiro (15/11/2026): vê as Integrações (só PIX, feriados e dados da clínica); Recursos é só do Master.
         { "Gerente", InicioComRecados + RecepcaoQueAnexa + Consultorio + Financeiro + Convenios + Gestao
-            + " | Configuração: Equipe, Serviços e preços, Cadastros, Dados e integrações" + Treinamento },
+            + " | Configuração: Equipe, Serviços e preços, Financeiro: cadastros, Dados e integrações" + Treinamento },
         { "Financeiro", InicioComRecados + " | Recepção: Entradas e saídas, Pacotes" + Financeiro + Convenios
-            + " | Gestão: Números e relatórios | Configuração: Equipe, Serviços e preços, Cadastros, Dados e integrações" + Treinamento },
+            + " | Gestão: Números e relatórios | Configuração: Equipe, Serviços e preços, Financeiro: cadastros, Dados e integrações" + Treinamento },
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
         // Relatórios para todos, cada perfil só com os seus: a recepção sem dinheiro, o profissional só os próprios (AcessoAosRelatorios).
         { "Recepção", InicioComRecados + Recepcao + ConferirNaRecepcao + " | Gestão: Números e relatórios" + Treinamento },

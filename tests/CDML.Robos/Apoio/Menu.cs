@@ -52,8 +52,8 @@ public static class Menu
         ["Usuários e acessos"] = ("Configuração", "Equipe", "acessos"),
         ["Profissionais da clínica"] = ("Configuração", "Equipe", "configuracao/equipe"),
         ["Convênios e preços"] = ("Configuração", "Serviços e preços", "configuracao/convenios"),
-        ["Tabela do particular"] = ("Configuração", "Serviços e preços", "configuracao/particular"),
-        ["Procedimentos e sessões"] = ("Configuração", "Serviços e preços", "configuracao/procedimentos"),
+        ["Tabela do particular"] = ("Configuração", "Serviços e preços", "configuracao/servicos-e-precos"),
+        ["Procedimentos e sessões"] = ("Configuração", "Serviços e preços", "configuracao/servicos-e-precos"),
         ["Especialidades e exames"] = ("Configuração", "Serviços e preços", "configuracao/servicos-e-precos"),
         ["Integrações"] = ("Configuração", "Dados e integrações", "configuracao/integracoes"),
         ["Importar planilhas"] = ("Configuração", "Dados e integrações", "configuracao/importar"),
@@ -70,6 +70,10 @@ public static class Menu
         {
             // Caixa simples (26/11/2026): o Caixa virou "Entradas e saídas" (a mesma rota /recepcao/caixa).
             "Caixa do balcão" or "Caixa do dia" or "Caixa" => "Entradas e saídas",
+            // v93 (palavras simples): os nomes de antes continuam valendo nos roteiros.
+            "Conciliação" => "Conferir o extrato",
+            "Cadastros" => "Financeiro: cadastros",
+            "Recursos" => "O que a clínica usa",
             _ => funcao,
         };
         if (f is not null && Juntadas.TryGetValue(f, out var j)) return (j.Setor, j.Item);

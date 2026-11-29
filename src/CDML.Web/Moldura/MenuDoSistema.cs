@@ -68,7 +68,8 @@ public static class MenuDoSistema
         [
             Porta(PortasDoFinanceiro.ContasAReceber, "receber", "receber"),
             Porta(PortasDoFinanceiro.ContasAPagar, "pagar", "pagar"),
-            new("conciliacao", "Conciliação", "conciliar", "conciliacao"),
+            // v93 (dono, palavras simples): "Conciliação" vira "Conferir o extrato"; a palavra antiga segue achando a tela no Ctrl K.
+            new("conciliacao", "Conferir o extrato", "conciliar", "conciliacao"),
             Porta(PortasDoFinanceiro.FluxoDeCaixa, "fluxo"),
             new("repasses", "Repasses", "repasse"),
             new("estoque", "Estoque", "material"),
@@ -88,8 +89,10 @@ public static class MenuDoSistema
         [
             Porta(PortasDaClinica.Equipe, "usuarios"),
             Porta(PortasDoFinanceiro.ServicosEPrecos, "dinheiro"),
-            new("configuracao/cadastros", "Cadastros", "predio"),
-            new("configuracao/recursos", "Recursos", "ajustes"),
+            // v93 (adendo A): Cadastros fica com plano de contas, centros de custo e clientes e fornecedores.
+            new("configuracao/cadastros", "Financeiro: cadastros", "predio"),
+            // v93 (palavras simples): "Recursos" vira o nome do pop-out do primeiro dia.
+            new("configuracao/recursos", "O que a clínica usa", "ajustes"),
             Porta(PortasDaAnaliseEGestao.DadosEIntegracoes, "conciliar"),
         ]),
         // Treinamento (dono, 21/11/2026): os vídeos por perfil, para toda a equipe. Não é setor: o pé do trilho ("Ajuda").
@@ -138,7 +141,9 @@ public static class MenuDoSistema
         ["recepcao/rodada"] = ["rodada do dia", "confirmar", "whatsapp", "conversas", "pacientes para voltar", "retenção", "crm"],
         ["pacotes"] = ["pacote", "vender pacote", "sessões", "vendas"],
         ["configuracao/equipe"] = ["profissionais", "médico", "usuários", "acessos", "convidar", "senha"],
-        ["configuracao/servicos-e-precos"] = ["tabela do particular", "preço", "especialidades", "exames", "procedimentos e sessões", "sessão", "convênios e preços", "tuss"],
+        // v93: um lugar só para tudo o que a clínica vende e quanto cobra; os nomes das telas antigas seguem achando a nova.
+        ["configuracao/servicos-e-precos"] = ["especialidade", "especialidades", "consulta", "exame", "exames", "procedimento", "procedimentos e sessões", "sessão", "retorno",
+            "pacote de sessões", "tabela de preço", "tabela do particular", "preço", "preço do convênio", "convênios e preços", "particular", "tuss", "código"],
         ["configuracao/importar"] = ["importar", "planilha", "exportar", "integrações", "pix", "e-mail"],
         ["consultorio/documentos"] = ["receita", "receituário", "atestado", "declaração", "pedido de exame", "laudo", "encaminhamento", "novo documento", "controle especial",
             "conferir documento", "código de conferência"],
@@ -149,6 +154,9 @@ public static class MenuDoSistema
         ["receber"] = ["recebimento", "a receber", "cobrar", "boleto", "inadimplente", "régua de cobrança", "atraso", "devedor", "notas fiscais", "nfs-e"],
         ["pagar"] = ["boleto", "fornecedor", "despesa", "conta de luz", "contas recorrentes", "repete todo mês"],
         ["repasses"] = ["repasse", "pagamento do médico", "comissão"],
+        ["conciliacao"] = ["conciliação", "conciliar", "extrato", "banco", "ofx"],
+        ["configuracao/cadastros"] = ["cadastros", "plano de contas", "centro de custo", "fornecedor", "cliente", "contraparte"],
+        ["configuracao/recursos"] = ["recursos", "ligar tela", "desligar tela", "módulos"],
         ["faturamento"] = ["guia", "tiss", "convênio", "carteirinha", "autorização", "lote", "glosa", "recurso de glosa", "faturamento"],
         ["indicadores"] = ["meta", "ticket médio", "faltas", "relatório", "produção", "rdo", "indicadores"],
         ["gestao/auditoria"] = ["quem fez", "quem leu o prontuário", "lgpd", "leituras"],
