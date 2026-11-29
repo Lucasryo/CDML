@@ -17,7 +17,7 @@ namespace CDML.Web.Previa;
 public sealed partial class ConsultorioDaPrevia
 {
     /// <summary>O registro no conselho da prévia, no mesmo formato do sistema real ("CRM 123/RJ").</summary>
-    internal const string ConselhoDaPrevia = "CRM 000000/RJ (fictício)";
+    internal const string ConselhoDaPrevia = "CRM 000000/RJ";
 
     internal sealed class Registro
     {
@@ -116,15 +116,15 @@ public sealed partial class ConsultorioDaPrevia
         var (eco, dop, gli, usg) = (ExamesDoMapa[0].Exame, ExamesDoMapa[1].Exame, ExamesDoMapa[2].Exame, ExamesDoMapa[3].Exame);
         return
         [
-            (eco.Id, R(0, "coracao", eco.Nome, hoje.AddMonths(-20), 58m, "%", "FE 58 %. Hipertrofia leve do VE.", "Dr. Paulo Nunes (fictício)")),
-            (eco.Id, R(1, "coracao", eco.Nome, hoje.AddMonths(-14), 61m, "%", "FE 61 %. Sem alteração segmentar.", "Dr. Paulo Nunes (fictício)")),
-            (eco.Id, R(2, "coracao", eco.Nome, hoje.AddMonths(-8), 64m, "%", "FE 64 %, normal. Valvas sem alteração.", "Dr. Paulo Nunes (fictício)")),
-            (dop.Id, R(3, "carotidas", dop.Nome, hoje.AddMonths(-3), null, null, "Placa à esquerda, menor que 50 %: acompanhar.", "Dra. Ana Prado (fictícia)")),
+            (eco.Id, R(0, "coracao", eco.Nome, hoje.AddMonths(-20), 58m, "%", "FE 58 %. Hipertrofia leve do VE.", "Dr. Paulo Nunes Fictício")),
+            (eco.Id, R(1, "coracao", eco.Nome, hoje.AddMonths(-14), 61m, "%", "FE 61 %. Sem alteração segmentar.", "Dr. Paulo Nunes Fictício")),
+            (eco.Id, R(2, "coracao", eco.Nome, hoje.AddMonths(-8), 64m, "%", "FE 64 %, normal. Valvas sem alteração.", "Dr. Paulo Nunes Fictício")),
+            (dop.Id, R(3, "carotidas", dop.Nome, hoje.AddMonths(-3), null, null, "Placa à esquerda, menor que 50 %: acompanhar.", "Dra. Ana Prado Fictícia")),
             (gli.Id, R(4, "corpo", gli.Nome, hoje.AddMonths(-18), 104m, "mg/dL", "Glicemia de jejum 104 mg/dL.", "Laboratório fictício")),
             (gli.Id, R(5, "corpo", gli.Nome, hoje.AddMonths(-12), 118m, "mg/dL", "Glicemia de jejum 118 mg/dL.", "Laboratório fictício")),
             (gli.Id, R(6, "corpo", gli.Nome, hoje.AddMonths(-6), 131m, "mg/dL", "Glicemia de jejum 131 mg/dL.", "Laboratório fictício")),
             (gli.Id, R(7, "corpo", gli.Nome, hoje.AddMonths(-1), 162m, "mg/dL", "Glicemia de jejum 162 mg/dL: acima da referência.", "Laboratório fictício")),
-            (usg.Id, R(8, "figado", usg.Nome, hoje.AddMonths(-10), null, null, "Esteatose hepática leve.", "Dra. Ana Prado (fictícia)")),
+            (usg.Id, R(8, "figado", usg.Nome, hoje.AddMonths(-10), null, null, "Esteatose hepática leve.", "Dra. Ana Prado Fictícia")),
         ];
     });
 

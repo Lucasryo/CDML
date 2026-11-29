@@ -567,7 +567,7 @@ else
             <Cabecalho><th scope="col" class="num">Vencimento</th><th scope="col" class="col-folga">Descrição</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Recebido</th><th scope="col">Situação</th></Cabecalho>
             <Linha Context="t">
                 <td class="num">@Formato.Data(t.Vencimento)</td>
-                <td class="col-folga">@t.Descricao</td>
+                <td class="col-folga"><Celula>@t.Descricao</Celula></td>
                 <td class="num">@Formato.Dinheiro(t.Valor)</td>
                 <td class="num">@Formato.Dinheiro(t.Recebido)</td>
                 <td><Selo Texto="@Situacao(t.Situacao)" Tipo="@Tom(t.Situacao)" /></td>
