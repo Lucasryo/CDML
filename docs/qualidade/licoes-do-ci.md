@@ -233,3 +233,13 @@ guardava o `body` como origem e o Esc não tinha para onde voltar.
 - `Botao` ocupado: `aria-disabled="true"` + `aria-busy`, sem `disabled` (o 2º clique já é barrado no código). `disabled` só no
   `Desabilitado`, no `Feito` e no botão de enviar formulário ocupado.
 - Teste de tela de botão ocupado confere `aria-disabled`, nunca `disabled`.
+
+## 38. Pop-out tirado da tela com `@if` também devolve o foco
+Na Nova guia (`/faturamento/guias`), quem hospeda usa `@if (_novaAberta) { <NovaGuia /> }`, e a NovaGuia tem `<Flutuante Aberto="true">`.
+Ao fechar, o Flutuante sai da tela sem nunca ver `Aberto` falso, e só esse caminho chamava `cdml.devolverFoco`. O foco não voltava ao
+botão "Nova guia". A CamadaDeDialogos faz o mesmo.
+- Correção geral: o Flutuante devolve o foco também ao ser descartado ainda aberto (`DisposeAsync`), uma vez só.
+- Robô das mudanças acusou "o foco não volta": veja se o pop-out sai por `@if` antes de procurar o botão (lição 37).
+- Na mesma tela, o passeio ao acaso achou o menu do chip "Tipo" saindo pela borda direita em 1366 (rolagem de lado). O menu do chip
+  (`MenuDeChip`) era sempre `left: 0`; agora `cdml.alinharMenu` o alinha pela direita do chip quando não cabe.
+- Testes: `ComponentesTests.Flutuante_tirado_da_tela_ainda_aberto_devolve_o_foco_uma_vez` e `Menu_do_chip_pede_o_alinhamento_ao_abrir_uma_vez_por_abertura`.
