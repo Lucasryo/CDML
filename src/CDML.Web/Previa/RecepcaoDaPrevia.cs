@@ -195,6 +195,14 @@ public sealed partial class RecepcaoDaPrevia
         return new TabelaDoParticularSobreOMotor(new ServicoDaTabelaDoParticular(dados, usuario, relogio));
     }
 
+    /// <summary>v93: Serviços e preços na prévia: o motor de verdade sobre os dados fictícios.</summary>
+    public CDML.Web.Ligacoes.IServicosEPrecosNaTela ServicosEPrecos(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new CDML.Web.Ligacoes.ServicosEPrecosSobreOMotor(new CDML.Aplicacao.Cadastros.Servicos.ServicoDosServicosEPrecos(dados, usuario, relogio,
+            new CDML.Aplicacao.Cadastros.Especialidades.ServicoDeEspecialidades(dados, usuario, relogio), new ServicoDaAgenda(dados, usuario, relogio, _calendario)));
+    }
+
     /// <summary>O passo "Valores e repasse" do profissional (v88) na prévia: o motor de verdade sobre os dados fictícios.</summary>
     public CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional ValoresDoProfissional(IServiceProvider sp)
     {
