@@ -36,7 +36,10 @@ public class ConveniosTelaTests : ContextoDasTelas
         t.FindAll("thead th").Select(h => h.TextContent).Should().Equal("Convênio", "Envio e pagamento", "Autorização", "Preços e guias", "Situação");
 
         var linhas = t.FindAll("tbody tr[data-cartao-convenio]");
-        linhas.Should().HaveCount(5);
+        linhas.Should().HaveCount(6);
+        // v92: o cartão sem ANS diz que cobra como particular, sem prazos de guia nem autorização.
+        var cartao = linhas.Single(c => c.TextContent.Contains("Cartão Fictício Mais", StringComparison.Ordinal));
+        cartao.TextContent.Should().Contain("Sem ANS · cobra como particular").And.Contain("Sem guia TISS").And.NotContain("Envio em");
         linhas[^1].TextContent.Should().Contain("Convênio Fictício D");
         linhas[^1].QuerySelector("[data-situacao-da-linha] .chip")!.TextContent.Should().Be("Encerrado");
         linhas[^1].QuerySelector("[data-situacao-da-linha] .celula__sub")!.TextContent.Should().Be("em 30/06", "a data do encerramento fica no apoio, embaixo do selo");
@@ -106,7 +109,7 @@ public class ConveniosTelaTests : ContextoDasTelas
         t.Find("#nc-envio").Input("45");
         t.Find("[data-acao=criar-convenio]").Click();
 
-        Esperar(t, () => t.FindAll("[data-cartao-convenio]").Count == 6);
+        Esperar(t, () => t.FindAll("[data-cartao-convenio]").Count == 7); // v92: os 5 da prévia, o cartão sem ANS e o novo
         t.FindAll("tr[data-cartao-convenio]").Should().Contain(c => c.TextContent.Contains("Plano Saúde Exemplo", StringComparison.Ordinal) && c.TextContent.Contains("Envio em 45 dias", StringComparison.Ordinal));
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto.StartsWith("Convênio configurado", StringComparison.Ordinal));
     }

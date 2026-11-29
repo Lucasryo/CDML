@@ -27,6 +27,8 @@ public sealed class FaturamentoDaPrevia
         Convenio("Convênio Fictício C", "999983", SituacaoDoConvenio.Pausado, 30, ExigenciaDeAutorizacao.SoNosProcedimentos, ["40304361"], guias: 1);
         Convenio("Operadora Exemplo", "999984", SituacaoDoConvenio.Ativo, 90, ExigenciaDeAutorizacao.Sempre, [], guias: 0);
         Convenio("Convênio Fictício D", "999985", SituacaoDoConvenio.Encerrado, 30, ExigenciaDeAutorizacao.Nunca, [], guias: 0, encerradoEm: new DateOnly(2026, 6, 30));
+        // v92: o cartão de desconto que não é operadora ANS (sem registro, sem guia; cobra como particular pela tabela dele).
+        Convenio("Cartão Fictício Mais", string.Empty, SituacaoDoConvenio.Ativo, 30, ExigenciaDeAutorizacao.Nunca, [], guias: 0, operadoraAns: false);
 
         Preco(a, "10101012", "Consulta em consultório", 98.40m, new DateOnly(2025, 1, 1), new DateOnly(2026, 3, 31), usado: true);
         Preco(a, "10101012", "Consulta em consultório", 112.75m, new DateOnly(2026, 4, 1), new DateOnly(2026, 8, 31), usado: true);
@@ -36,11 +38,12 @@ public sealed class FaturamentoDaPrevia
         Preco(a, "20104219", "Sessão de psicoterapia individual", 71.80m, new DateOnly(2026, 1, 1), null, usado: false);
     }
 
-    private Guid Convenio(string nome, string ans, SituacaoDoConvenio situacao, int envio, ExigenciaDeAutorizacao autorizacao, string[] procedimentos, int guias, DateOnly? encerradoEm = null)
+    private Guid Convenio(string nome, string ans, SituacaoDoConvenio situacao, int envio, ExigenciaDeAutorizacao autorizacao, string[] procedimentos, int guias, DateOnly? encerradoEm = null,
+        bool operadoraAns = true)
     {
         var id = Guid.NewGuid();
         Convenios.Add(new ItemDeConvenio(id, Guid.NewGuid(), nome, ans, TabelasTiss.VersaoPadrao, null, null, situacao, encerradoEm, envio, 30, autorizacao, procedimentos,
-            CategoriaConvenios, "1.02 · Receita de convênios", 0, guias));
+            CategoriaConvenios, "1.02 · Receita de convênios", 0, guias, operadoraAns));
         return id;
     }
 
