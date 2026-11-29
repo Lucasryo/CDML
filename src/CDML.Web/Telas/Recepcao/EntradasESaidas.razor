@@ -101,7 +101,7 @@
                         }
                         else if (l.Tipo == TipoDoLancamentoDoDia.Estorno)
                         {
-                            <dt>Estorno de</dt><dd>@(l.Paciente is { } pe ? $"{pe} · {l.Descricao}" : l.Descricao)</dd>
+                            <dt>Devolução de</dt><dd>@(l.Paciente is { } pe ? $"{pe} · {l.Descricao}" : l.Descricao)</dd>
                             @if (l.Motivo is { } me) {<dt>Motivo</dt><dd>@me</dd>}
                             @if (l.NumeroDoComprovante is { } ne) {<dt>Comprovante</dt><dd class="num">@ne</dd>}
                         }
@@ -117,7 +117,7 @@
                     <div class="detalhe-grande__bloco">
                         <div class="pilha g-4"><span class="t-12 suave">@(l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Devolvido (estorno)", _ => "Saiu" })</span>
                             @if (l.Situacao == SituacaoDoLancamento.Estornado) {<s><Valor Quantia="l.Valor" Tamanho="destaque" /></s>} else {<Valor Quantia="l.Valor" Tamanho="destaque" />}</div>
-                        @if (l.Situacao == SituacaoDoLancamento.EstornoPedido) {<Aviso Tipo="atencao">Estorno pedido: quem tem a permissão de estornar confere e estorna.</Aviso>}
+                        @if (l.Situacao == SituacaoDoLancamento.EstornoPedido) {<Aviso Tipo="atencao">Devolução pedida: quem tem a permissão de devolver confere e devolve.</Aviso>}
                         @if (l.Situacao == SituacaoDoLancamento.Estornado) {<Aviso Tipo="info">Estornado. Não entra no saldo do dia.</Aviso>}
                     </div>
                 </div>
@@ -127,7 +127,7 @@
                 {
                     @if (l.Situacao == SituacaoDoLancamento.Valido && (PodeEstornar || Usuario.Pode(P.ReceberNoBalcao)))
                     {
-                        <Botao Tipo="perigo-contorno" Compacto="true" OnClick="() => AbrirEstorno(l)" data-acao="estornar">@(PodeEstornar ? "Estornar…" : "Pedir estorno…")</Botao>
+                        <Botao Tipo="perigo-contorno" Compacto="true" OnClick="() => AbrirEstorno(l)" data-acao="estornar">@(PodeEstornar ? "Devolver…" : "Pedir a devolução…")</Botao>
                     }
                     <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{rid}")" data-acao="comprovante">Reimprimir o comprovante</Botao>
                 }
@@ -185,14 +185,14 @@
     </Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@(PodeEstornar ? "Estornar o recebimento?" : "Pedir o estorno?")"
-           Subtitulo="@(_estornando is { } e ? PodeEstornar ? $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. O dinheiro volta pela mesma forma; a conta do atendimento reabre e o estorno fica na trilha." : $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. Quem tem a permissão de estornar confere e estorna." : null)">
+<Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@(PodeEstornar ? "Devolver o recebimento?" : "Pedir a devolução?")"
+           Subtitulo="@(_estornando is { } e ? PodeEstornar ? $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. O dinheiro volta pela mesma forma; a conta do atendimento reabre e a devolução fica na trilha." : $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. Quem tem a permissão de devolver confere e devolve." : null)">
     <ChildContent>
         @if (_rEstorno is { Ok: false, Erros.Count: 0 } re) {<Aviso Tipo="erro">@re.Mensagem</Aviso>}
         <CampoTexto Rotulo="Motivo" Id="es-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rEstorno?.Erro("Motivo")"
                     Dica="Por exemplo: cobrado em dobro, valor errado, o paciente desistiu." data-foco />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="@(PodeEstornar ? "perigo" : "principal")" OnClick="EstornarAsync" RotuloAoGravar="@(PodeEstornar ? "Estornando…" : "Pedindo…")" data-acao="confirmar-estorno">@(PodeEstornar ? "Estornar" : "Pedir o estorno")</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="@(PodeEstornar ? "perigo" : "principal")" OnClick="EstornarAsync" RotuloAoGravar="@(PodeEstornar ? "Devolvendo…" : "Pedindo…")" data-acao="confirmar-estorno">@(PodeEstornar ? "Devolver" : "Pedir a devolução")</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -280,7 +280,7 @@
     private static string? SubDa(LancamentoDoDia l) => l.Tipo switch
     {
         TipoDoLancamentoDoDia.Entrada => l.Descricao,
-        TipoDoLancamentoDoDia.Estorno => l.Motivo is { } m ? $"Estorno · {m}" : "Estorno",
+        TipoDoLancamentoDoDia.Estorno => l.Motivo is { } m ? $"Devolução · {m}" : "Devolução",
         _ => l.Categoria,
     };
 
@@ -295,7 +295,7 @@
 
     private static string RotuloDa(LancamentoDoDia l) => l.Situacao switch
     {
-        SituacaoDoLancamento.EstornoPedido => "Estorno pedido",
+        SituacaoDoLancamento.EstornoPedido => "Devolução pedida",
         SituacaoDoLancamento.Estornado => "Estornado",
         _ => l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Estorno", _ => "Saiu" },
     };

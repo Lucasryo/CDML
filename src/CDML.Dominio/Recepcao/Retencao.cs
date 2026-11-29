@@ -365,7 +365,7 @@ public sealed class RegraDeRetencao
 
         if (d.VigenteAte is { } ate && ate < d.VigenteDesde)
         {
-            throw new RegraVioladaException("O fim da vigência vem antes do início: confira as datas.", "vigenteAte");
+            throw new RegraVioladaException("O \"vale até\" vem antes do \"vale desde\": confira as datas.", "vigenteAte");
         }
 
         Nome = nome;

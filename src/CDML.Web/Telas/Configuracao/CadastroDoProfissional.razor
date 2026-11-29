@@ -480,8 +480,8 @@ else
                 </div>
                 <div class="grade grade--2">
                     <CampoEscolha Rotulo="Especialidade" Id="pr-especialidade" Opcoes="OpcoesDeEspecialidade(f)" Valor="@f.Especialidade" ValorChanged="EscolherEspecialidade"
-                                  Escolha="Nenhuma" Opcional="true" Erro="@Erro("Especialidade")" Dica="Do cadastro de especialidades. Sugere o CBO e a duração." />
-                    <CampoTexto Rotulo="CBO" Id="pr-cbo" Valor="@f.Cbo" ValorChanged="v => f.Cbo = v" Numerico="true" Maximo="6" Erro="@Erro("Cbo")" Dica="6 números (ocupação na tabela TISS)." />
+                                  Escolha="Nenhuma" Opcional="true" Erro="@Erro("Especialidade")" Dica="Do cadastro de especialidades. Sugere o código da profissão (CBO) e a duração." />
+                    <CampoTexto Rotulo="Código da profissão (CBO)" Id="pr-cbo" Valor="@f.Cbo" ValorChanged="v => f.Cbo = v" Numerico="true" Maximo="6" Erro="@Erro("Cbo")" Dica="6 números (ocupação na tabela TISS)." />
                 </div>
                 @if (f.EspecialidadesLigadas.Count > 0)
                 {

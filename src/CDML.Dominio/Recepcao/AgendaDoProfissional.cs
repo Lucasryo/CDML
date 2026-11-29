@@ -142,7 +142,7 @@ public sealed class AgendaDoProfissional
             codigo = Procedimento.LimparCodigo(procedimento);
             if (codigo.Length is < 8 or > 10)
             {
-                throw new RegraVioladaException("O código do procedimento da consulta tem de 8 a 10 números (TUSS).", "procedimento");
+                throw new RegraVioladaException("O código do procedimento da consulta tem de 8 a 10 números (o código TUSS do convênio).", "procedimento");
             }
         }
 

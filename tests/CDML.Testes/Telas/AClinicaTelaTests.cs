@@ -41,6 +41,9 @@ public class AClinicaTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-dia-da-semana]").Count == 7 && t.FindAll("[data-feriados] tr[data-linha]").Count > 0);
         t.Find("[data-dia-da-semana=Monday]").TextContent.Should().Be("07:00 às 19:00");
         t.Find("[data-dia-da-semana=Sunday]").TextContent.Should().Be("Fechada");
+        // QA do Design: sem cartão dentro de cartão (cada parte é título, frase e tabela) e feriados da prévia sem "(exemplo)".
+        t.FindAll("[data-horario-da-clinica].cartao, [data-feriados].cartao, [data-bloqueios-futuros].cartao, .cartao .cartao").Should().BeEmpty();
+        t.Find("[data-feriados]").TextContent.Should().NotContain("(exemplo)").And.Contain("Padroeira da cidade").And.Contain("Data magna do estado");
 
         NaFila(t, () => t.Find("[data-acao=novo-feriado]").Click());
         Esperar(t, () => t.FindAll("#fer-nome").Count == 1);

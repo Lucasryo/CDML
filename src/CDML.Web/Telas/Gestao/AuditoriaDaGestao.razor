@@ -31,7 +31,7 @@
     <CampoEscolha Rotulo="Área" Id="au-area" Opcoes="Areas" Valor="@(_area is { } a ? ((int)a).ToString(CultureInfo.InvariantCulture) : null)"
                   ValorChanged="v => { _area = int.TryParse(v, out var n) ? (AreaDaAuditoria)n : null; return FiltrarAsync(); }" Opcional="true" Escolha="Todas" />
     <form class="auditoria-filtros__busca" @onsubmit="FiltrarAsync" role="search">
-        <CampoTexto Rotulo="Buscar no texto" Id="au-busca" Valor="@_busca" ValorChanged="v => _busca = v" Exemplo="estorno, nome, código" Opcional="true" />
+        <CampoTexto Rotulo="Buscar no texto" Id="au-busca" Valor="@_busca" ValorChanged="v => _busca = v" Exemplo="devolução, nome, código" Opcional="true" />
         <Botao Enviar="true" data-acao="buscar">Buscar</Botao>
     </form>
 </div>

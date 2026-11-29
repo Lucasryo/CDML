@@ -132,7 +132,7 @@ public static class RoteiroDaPrimeiraConfiguracao
     private static PassoDaConfiguracao TabelaDoParticular(int? precos) => new(Particular, "Tabela do particular",
         precos is null ? SituacaoDoPasso.NaoLido : precos > 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
         precos is null ? NaoLido : precos > 0 ? $"{Quantos(precos.Value, "preço vigente", "preços vigentes")}." : "Nenhum preço do particular cadastrado.",
-        "configuracao/particular");
+        "configuracao/servicos-e-precos"); // v93: a Tabela do particular virou Serviços e preços
 
     /// <summary>
     /// Pagamento (dono, 26/11/2026: nada trava a recepção; caixa simples: sem abrir nem fechar caixa). O que tem padrão seguro nasce
@@ -141,7 +141,7 @@ public static class RoteiroDaPrimeiraConfiguracao
     /// </summary>
     private static PassoDaConfiguracao FormasDePagamento(bool? caixa, IReadOnlyList<string>? faltam, bool? planoVazio, string? porPadrao)
     {
-        const string Porta = "configuracao/particular?aba=contas";
+        const string Porta = "configuracao/a-clinica/recebimentos"; // v93 (adendo A): as contas do balcão moram em A clínica › Recebimentos
         if (caixa is null || faltam is null)
             return new(Pagamento, "Pagamento", SituacaoDoPasso.NaoLido, NaoLido, Porta);
         var sozinhos = new List<string>();
@@ -161,8 +161,8 @@ public static class RoteiroDaPrimeiraConfiguracao
     private static PassoDaConfiguracao LigarQuemAtende(int aLigar) => new(QuemAtende, "Ligar as especialidades a quem atende",
         aLigar == 0 ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,
         aLigar == 0 ? "Toda especialidade com quem atende escolhido (ou dispensada)."
-            : $"{Quantos(aLigar, "especialidade", "especialidades")} com o nome de quem atende escrito à mão: escolha o profissional ou dispense.",
-        "configuracao/especialidades");
+            : $"{Quantos(aLigar, "especialidade", "especialidades")} com o nome de quem atende escrito à mão: abra a consulta e escolha o profissional.",
+        "configuracao/servicos-e-precos?grupo=consultas"); // v93: o "Quem atende" fica no pop-out da consulta
 
     private static PassoDaConfiguracao ChavePix(bool configurada) => new(Pix, "Chave PIX",
         configurada ? SituacaoDoPasso.Pronto : SituacaoDoPasso.Falta,

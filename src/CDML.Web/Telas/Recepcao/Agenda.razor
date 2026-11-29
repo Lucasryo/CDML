@@ -131,14 +131,14 @@
         @if (_cancelando is { Pago: true, RecebimentoId: not null } pagoAoCancelar && !_cancelarSerie)
         {
             @* Dono, 20/11: cancelar o que foi pago devolve o dinheiro pelo estorno (motivo, trilha); a recepção pede, o financeiro estorna. *@
-            <Aviso Tipo="atencao" data-cancelar-pago>@($"Esta consulta foi paga{(pagoAoCancelar.FormaPaga is { } fp ? $" ({fp})" : string.Empty)}.") @(PodeEstornar ? "\"Cancelar e estornar\" devolve o pagamento com o mesmo motivo." : "\"Cancelar e pedir o estorno\" manda o pedido ao financeiro, com o mesmo motivo.")</Aviso>
+            <Aviso Tipo="atencao" data-cancelar-pago>@($"Esta consulta foi paga{(pagoAoCancelar.FormaPaga is { } fp ? $" ({fp})" : string.Empty)}.") @(PodeEstornar ? "\"Cancelar e devolver\" devolve o pagamento com o mesmo motivo." : "\"Cancelar e pedir a devolução\" manda o pedido ao financeiro, com o mesmo motivo.")</Aviso>
         }
     </ChildContent>
     <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao>
         @if (_cancelando is { Pago: true, RecebimentoId: not null } && !_cancelarSerie)
         {
             <Botao Tipo="texto" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Só cancelar o horário</Botao>
-            <Botao Tipo="perigo" OnClick="CancelarEEstornarAsync" RotuloAoGravar="Cancelando…" data-acao="cancelar-e-estornar">@(PodeEstornar ? "Cancelar e estornar o pagamento" : "Cancelar e pedir o estorno")</Botao>
+            <Botao Tipo="perigo" OnClick="CancelarEEstornarAsync" RotuloAoGravar="Cancelando…" data-acao="cancelar-e-estornar">@(PodeEstornar ? "Cancelar e devolver o pagamento" : "Cancelar e pedir a devolução")</Botao>
         }
         else
         {
@@ -1261,7 +1261,7 @@
         if (_cancelando is not { RecebimentoId: { } recebimento } a) return;
         if (string.IsNullOrWhiteSpace(_motivo))
         {
-            _rCancelar = ResultadoDaAcao.Recusado("Nada foi cancelado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo: ele vai para o cancelamento e para o estorno." });
+            _rCancelar = ResultadoDaAcao.Recusado("Nada foi cancelado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo: ele vai para o cancelamento e para a devolução." });
             return;
         }
 
@@ -1269,8 +1269,8 @@
         if (!_rCancelar.Ok) return;
         var balcao = (IBalcaoNaTela?)Servicos.GetService(typeof(IBalcaoNaTela));
         var estorno = balcao is null ? null : PodeEstornar ? await balcao.EstornarAsync(recebimento, _motivo) : await balcao.PedirEstornoAsync(recebimento, _motivo);
-        if (estorno is { Ok: true }) Notificacoes.Sucesso($"Horário de {a.Paciente} cancelado; {(PodeEstornar ? "pagamento estornado" : "estorno pedido ao financeiro")}.");
-        else Notificacoes.Erro($"Horário de {a.Paciente} cancelado, mas o estorno não foi feito: {estorno?.Mensagem ?? "tente pelo Caixa"}");
+        if (estorno is { Ok: true }) Notificacoes.Sucesso($"Horário de {a.Paciente} cancelado; {(PodeEstornar ? "pagamento devolvido" : "devolução pedida ao financeiro")}.");
+        else Notificacoes.Erro($"Horário de {a.Paciente} cancelado, mas a devolução não foi feita: {estorno?.Mensagem ?? "tente pelo Caixa"}");
         _cancelando = null;
         await RecarregarAsync();
         await MostrarVagaAbertaAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio));

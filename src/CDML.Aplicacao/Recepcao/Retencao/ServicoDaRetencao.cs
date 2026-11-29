@@ -136,7 +136,7 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
             var regra = await RegraAsync(regraId, paraAlterar: false, ct).ConfigureAwait(false);
             if (!regra.Vigente(Hoje))
             {
-                throw new RegraVioladaException("Esta regra não está vigente (desativada ou fora da vigência): nada foi enviado.", "regra");
+                throw new RegraVioladaException("Esta regra não está valendo (desativada ou fora do prazo): nada foi enviado.", "regra");
             }
 
             var clinica = await ExecutorDaConfirmacaoPorWhatsApp.NomeDaClinicaAsync(Dados, ct).ConfigureAwait(false)

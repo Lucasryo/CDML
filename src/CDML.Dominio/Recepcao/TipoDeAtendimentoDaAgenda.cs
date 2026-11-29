@@ -203,7 +203,7 @@ public sealed class TipoDeAtendimentoDaAgenda
             c = Faturamento.Procedimento.LimparCodigo(codigo);
             if (c.Length is < 8 or > 10)
             {
-                throw new RegraVioladaException("O código do procedimento tem de 8 a 10 números (TUSS).", "procedimento");
+                throw new RegraVioladaException("O código do procedimento tem de 8 a 10 números (o código TUSS do convênio).", "procedimento");
             }
         }
 

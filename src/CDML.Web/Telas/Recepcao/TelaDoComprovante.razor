@@ -39,7 +39,7 @@ else
         <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
         <Botao Href="@VoltarPara">Voltar</Botao>
     </div>
-    @if (c.Estornado) {<Aviso Tipo="erro" data-estornado>Este recebimento foi estornado: o comprovante não vale mais.</Aviso>}
+    @if (c.Estornado) {<Aviso Tipo="erro" data-estornado>Este recebimento foi devolvido: o comprovante não vale mais.</Aviso>}
     <article class="declaracao comprovante" aria-label="Comprovante de pagamento" data-comprovante="@c.NumeroFormatado">
         <TimbreDaFolha />
         <header class="declaracao__cab">

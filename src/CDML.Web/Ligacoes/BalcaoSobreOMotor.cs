@@ -53,7 +53,7 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
     }
 
     public async Task<ResultadoDaAcao> PedirEstornoAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default) =>
-        DaRecepcao.Traduzir(await servico.PedirEstornoAsync(recebimentoId, motivo, ct), "Estorno pedido. O financeiro foi avisado e faz o estorno.", Campos, recebimentoId);
+        DaRecepcao.Traduzir(await servico.PedirEstornoAsync(recebimentoId, motivo, ct), "Devolução pedida. O financeiro foi avisado e faz a devolução.", Campos, recebimentoId);
 
     public Task<ConferenciaDoBalcao> ConferenciaAsync(CancellationToken ct = default) => servico.ConferenciaAsync(ct);
 
@@ -61,7 +61,7 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
         DaRecepcao.Traduzir(await servico.ConferirFechamentoAsync(sessaoId, observacao, ct), "Fechamento conferido.", Campos, sessaoId);
 
     public async Task<ResultadoDaAcao> EstornarAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default) =>
-        DaRecepcao.Traduzir(await servico.EstornarAsync(recebimentoId, motivo, ct), "Recebimento estornado. A conta do atendimento voltou a ficar em aberto.", Campos, recebimentoId);
+        DaRecepcao.Traduzir(await servico.EstornarAsync(recebimentoId, motivo, ct), "Recebimento devolvido. A conta do atendimento voltou a ficar em aberto.", Campos, recebimentoId);
 }
 
 /// <summary>A tabela do particular sobre IServicoDaTabelaDoParticular: só tradução.</summary>

@@ -173,9 +173,9 @@ public sealed class BancoDaPrevia
             new(null, new DateOnly(Hoje.Year, 11, 20), "Dia Nacional de Zumbi e da Consciência Negra", TipoDeFeriado.Nacional),
             new(null, new DateOnly(Hoje.Year, 12, 25), "Natal", TipoDeFeriado.Nacional),
             new(null, new DateOnly(Hoje.Year + 1, 1, 1), "Confraternização Universal", TipoDeFeriado.Nacional),
-            new(Guid.NewGuid(), new DateOnly(Hoje.Year, 12, 8), "Padroeira do município (exemplo)", TipoDeFeriado.Municipal),
-            new(Guid.NewGuid(), new DateOnly(Hoje.Year + 1, 1, 25), "Aniversário da cidade (exemplo)", TipoDeFeriado.Municipal),
-            new(Guid.NewGuid(), new DateOnly(Hoje.Year + 1, 4, 23), "Data estadual (exemplo)", TipoDeFeriado.Estadual),
+            new(Guid.NewGuid(), new DateOnly(Hoje.Year, 12, 8), "Padroeira da cidade", TipoDeFeriado.Municipal),
+            new(Guid.NewGuid(), new DateOnly(Hoje.Year + 1, 1, 25), "Aniversário da cidade", TipoDeFeriado.Municipal),
+            new(Guid.NewGuid(), new DateOnly(Hoje.Year + 1, 4, 23), "Data magna do estado", TipoDeFeriado.Estadual),
         ]);
 
         Regua = new MundoDaReguaNaPrevia(Hoje, Agora);

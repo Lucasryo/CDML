@@ -13,7 +13,8 @@
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<HorarioEFeriados> Log
-@* v93 (adendo A do dono: "tudo perto um do outro"): A clínica › Horário e feriados. O horário da clínica (saiu de Agenda ›
+@* v93 (adendo A do dono: "tudo perto um do outro"): A clínica › Horário e feriados. QA do Design: sem cartão dentro de cartão; cada
+   parte é título (t-16), a frase e a tabela. O horário da clínica (saiu de Agenda ›
    Configurar; o "Editar" abre o mesmo pop-out) e os feriados (saíram de Integrações; o mesmo serviço grava) lado a lado; embaixo,
    os horários bloqueados daqui para a frente, só para ver, com "Bloquear horário" (o guia da Agenda). As leituras vão em sequência
    (lição: nunca em paralelo no mesmo DbContext). *@
@@ -23,8 +24,8 @@
 <PortaComVisoes Grupo="PortasDaConfiguracao.AClinica" Ativa="horario" />
 
 <div class="grade grade--2" data-horario-e-feriados>
-    <section class="cartao pilha g-16" aria-labelledby="hf-horario" data-horario-da-clinica>
-        <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="hf-horario">Horário da clínica</h2>
+    <section class="pilha g-16" aria-labelledby="hf-horario" data-horario-da-clinica>
+        <div class="secao__cab"><h2 class="t-16 forte" id="hf-horario">Horário da clínica</h2>
             @if (PodeHorario) {<Botao Compacto="true" Icone="relogio" OnClick="() => _editando = true" data-acao="editar-horario">Editar</Botao>}</div>
         @if (_falhaDoHorario)
         {
@@ -48,8 +49,8 @@
         }
     </section>
 
-    <section class="cartao pilha g-16" aria-labelledby="hf-feriados" data-feriados>
-        <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="hf-feriados">Feriados</h2>
+    <section class="pilha g-16" aria-labelledby="hf-feriados" data-feriados>
+        <div class="secao__cab"><h2 class="t-16 forte" id="hf-feriados">Feriados</h2>
             @if (PodeFeriados) {<Botao Icone="mais" Compacto="true" OnClick="NovoFeriado" data-acao="novo-feriado">Feriado</Botao>}</div>
         @if (!PodeFeriados)
         {
@@ -82,8 +83,8 @@
     </section>
 </div>
 
-<section class="cartao pilha g-16" aria-labelledby="hf-bloqueios" data-bloqueios-futuros>
-    <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="hf-bloqueios">Horários bloqueados</h2>
+<section class="pilha g-16" aria-labelledby="hf-bloqueios" data-bloqueios-futuros>
+    <div class="secao__cab"><h2 class="t-16 forte" id="hf-bloqueios">Horários bloqueados</h2>
         @if (Usuario.Pode(R.ConfigurarAgenda)) {<Botao Compacto="true" Icone="cadeado" Href="recepcao/agenda?acao=bloquear" data-acao="bloquear-horario">Bloquear horário</Botao>}</div>
     <p class="t-12 suave">Daqui para a frente: férias, congressos e reformas. Para tirar um bloqueio, abra o dia na Agenda.</p>
     @if (_falhaDosBloqueios)
