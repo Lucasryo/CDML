@@ -124,8 +124,8 @@ public static class MenuDoSistema
         new("recorrentes?acao=nova", "Nova conta recorrente", "recurso", Fin.Lancar),
         new("conciliacao?acao=importar", "Importar extrato", "enviar", Fin.Conciliar),
         new("configuracao/cadastros?aba=contrapartes&acao=nova", "Cadastrar cliente ou fornecedor", "pessoa", Fin.EditarCadastros),
-        // v91: sem grade, o horário da clínica decide os livres de todos; mora em Agenda › Configurar a agenda e se acha pelo Ctrl K.
-        new("recepcao/agenda?acao=horario-da-clinica", "Horário da clínica", "calendario", CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ConfigurarAgenda),
+        // v93 (adendo A): o horário da clínica mora em A clínica › Horário e feriados; o endereço da v91 (Agenda) leva para lá.
+        new("configuracao/a-clinica/horario", "Horário da clínica", "calendario", CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ConfigurarAgenda),
     ];
 
     /// <summary>
