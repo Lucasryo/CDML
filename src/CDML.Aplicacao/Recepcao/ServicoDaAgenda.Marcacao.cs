@@ -23,8 +23,8 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
         {
             ArgumentNullException.ThrowIfNull(dados);
             await ConferirNomeDoTipoAsync(dados.Nome, null, ct).ConfigureAwait(false);
-            var especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, null, ct).ConfigureAwait(false);
-            var t = TipoDeAtendimentoDaAgenda.Criar(dados.Nome, dados.Natureza, DuracaoInformada(dados), especialidade, dados.CodigoDoProcedimento,
+            // v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): tipo novo nasce sem especialidade.
+            var t = TipoDeAtendimentoDaAgenda.Criar(dados.Nome, dados.Natureza, DuracaoInformada(dados), null, dados.CodigoDoProcedimento,
                 dados.InstrucoesDePreparo, Autor, Agora);
             if (dados.Mapa is { } m) t.DefinirNoMapa(m.Regiao, m.Medida, m.Unidade, m.Referencia, m.ReferenciaEhMinima, Autor, Agora);
             Dados.Adicionar(t);
@@ -41,8 +41,8 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
                 .ConfigureAwait(false);
             await ConferirNomeDoTipoAsync(dados.Nome, tipoId, ct).ConfigureAwait(false);
             var antes = $"{t.Nome}, {t.DuracaoEmMinutos} min";
-            var especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, t.Especialidade, ct).ConfigureAwait(false);
-            t.Alterar(dados.Nome, dados.Natureza, DuracaoInformada(dados), especialidade, dados.CodigoDoProcedimento, dados.InstrucoesDePreparo, Autor, Agora);
+            // v95: a especialidade antiga do tipo fica como estava (sem uso); a tela não a manda mais.
+            t.Alterar(dados.Nome, dados.Natureza, DuracaoInformada(dados), t.Especialidade, dados.CodigoDoProcedimento, dados.InstrucoesDePreparo, Autor, Agora);
             // Mapa do corpo (fase 2): o exame liga a uma região do corpo pelo cadastro; nulo mantém o que estava.
             if (dados.Mapa is { } m) t.DefinirNoMapa(m.Regiao, m.Medida, m.Unidade, m.Referencia, m.ReferenciaEhMinima, Autor, Agora);
             Auditar("agenda.tipo-alterado", nameof(TipoDeAtendimentoDaAgenda), t.Id, $"Tipo de atendimento: de {antes} para {t.Nome}, {t.DuracaoEmMinutos} min");
@@ -270,10 +270,8 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
                 }
             }
 
-            // A especialidade da espera vem do cadastro (só quando não há profissional escolhido: aí vale a dele).
-            var especialidade = dados.ProfissionalId is null
-                ? await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, null, ct).ConfigureAwait(false)
-                : null;
+            // v95 (dono): sem profissional, o pedido é de qualquer profissional; a especialidade não entra mais.
+            string? especialidade = null;
 
             if (dados.ConvenioId is { } cid && !await Dados.ExisteAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == cid && c.Situacao == SituacaoDoConvenio.Ativo), ct).ConfigureAwait(false))
             {
@@ -286,12 +284,12 @@ public sealed partial class ServicoDaAgenda : IServicoDaMarcacao
                 && e.ProfissionalId == pedido.ProfissionalId && e.Especialidade == pedido.Especialidade), ct).ConfigureAwait(false);
             if (repetido)
             {
-                throw new RegraVioladaException($"{paciente.Nome} já está na lista de espera para {profissional ?? pedido.Especialidade}.", "paciente");
+                throw new RegraVioladaException($"{paciente.Nome} já está na lista de espera para {profissional ?? "qualquer profissional"}.", "paciente");
             }
 
             Dados.Adicionar(pedido);
             Auditar("espera.incluido", nameof(PedidoDeEspera), pedido.Id,
-                $"{paciente.Nome} na lista de espera de {profissional ?? pedido.Especialidade} (prioridade {RegrasDaListaDeEspera.Rotulo(pedido.Prioridade).ToLowerInvariant()})");
+                $"{paciente.Nome} na lista de espera de {profissional ?? "qualquer profissional"} (prioridade {RegrasDaListaDeEspera.Rotulo(pedido.Prioridade).ToLowerInvariant()})");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return pedido.Id;
         }, ct);

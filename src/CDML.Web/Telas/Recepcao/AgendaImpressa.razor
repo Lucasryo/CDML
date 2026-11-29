@@ -48,10 +48,10 @@ else
     {
         <article class="declaracao folha-agenda" aria-label="@Titulo(pagina, f)" data-folha-agenda="@pagina.ProfissionalId" data-semana="@(f.Semana ? "" : null)">
             <TimbreDaFolha />
-            @* O título na largura toda; embaixo, a especialidade e quantos horários (sem disputar a linha do título). *@
+            @* O título na largura toda; embaixo, quantos horários (sem disputar a linha do título). v95: sem especialidade. *@
             <header class="pilha g-4 folha-agenda__cab">
                 <h2>@Titulo(pagina, f)</h2>
-                <span class="t-12 suave" data-marcados>@(pagina.Especialidade is { } e ? $"{e} · " : null)@Formato.Quantos(pagina.Dias.Sum(d => d.Linhas.Count(l => l.Tipo == TipoDeLinhaDaFolha.Horario)), "horário marcado", "horários marcados")</span>
+                <span class="t-12 suave" data-marcados>@Formato.Quantos(pagina.Dias.Sum(d => d.Linhas.Count(l => l.Tipo == TipoDeLinhaDaFolha.Horario)), "horário marcado", "horários marcados")</span>
             </header>
             @foreach (var dia in pagina.Dias)
             {

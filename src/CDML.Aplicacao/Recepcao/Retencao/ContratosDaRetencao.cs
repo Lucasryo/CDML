@@ -83,14 +83,13 @@ public sealed record FiltroDaRetencao
     /// <summary>O X da regra aberta: o serviço preenche antes de filtrar; sem ele, a faixa não filtra.</summary>
     public int? DiasDaRegra { get; init; }
 
-    public bool Ativo => Profissionais.Count > 0 || !string.IsNullOrWhiteSpace(Especialidade) || Estados.Count > 0 || Canais.Count > 0 || Faixas.Count > 0
+    public bool Ativo => Profissionais.Count > 0 || Estados.Count > 0 || Canais.Count > 0 || Faixas.Count > 0
         || !string.IsNullOrWhiteSpace(Paciente);
 
     public bool Aceita(PacienteDaRetencaoNaTela p)
     {
         ArgumentNullException.ThrowIfNull(p);
         return Filtros.Escolha.Aceita(Profissionais, p.UltimoProfissionalId)
-            && (string.IsNullOrWhiteSpace(Especialidade) || string.Equals(Especialidade.Trim(), p.UltimaEspecialidade?.Trim(), StringComparison.OrdinalIgnoreCase))
             && Filtros.Escolha.Aceita(Estados, p.Estado)
             && Filtros.Escolha.Aceita(Canais, p.Canal)
             && (DiasDaRegra is not { } x || Filtros.Escolha.Aceita(Faixas, FaixasSemVoltar.Da(p.DiasSem, x)))

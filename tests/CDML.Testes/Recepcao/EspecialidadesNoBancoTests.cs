@@ -98,8 +98,9 @@ public class EspecialidadesNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Tipo_espera_retencao_e_retorno_escolhem_do_cadastro_e_desativada_sai_da_escolha()
+    public async Task Tipo_espera_retencao_e_retorno_nao_gravam_nem_conferem_especialidade()
     {
+        // v95 (dono, adendo 3: "Retirar todo vínculo de especialidade"): antes, cada um conferia o nome no cadastro; agora nenhum grava.
         await using var a = await AmbienteAsync();
         await a.EspecialidadesDoCatalogoAsync();
         var prof = await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Escolha", "CRM", "200010", "SP", "225124", "Pediatria"));
@@ -107,30 +108,23 @@ public class EspecialidadesNoBancoTests
         var marcacao = a.Servico<IServicoDaMarcacao>();
         var paciente = await PacienteAsync(a, "Paciente Exemplo Escolha");
 
-        (await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Consulta de cardiologia", TipoDeAgendamento.Consulta, 30, "Cardiologia", null, null))).Campo.Should().Be("especialidade");
-        (await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Consulta pediátrica", TipoDeAgendamento.Consulta, 30, "pediatria", null, null))).Sucesso.Should().BeTrue();
-        (await marcacao.IncluirNaEsperaAsync(new DadosDaEspera(paciente, null, "Cardiologia", null, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, null)))
-            .Campo.Should().Be("especialidade");
-        (await marcacao.IncluirNaEsperaAsync(new DadosDaEspera(paciente, null, "PEDIATRIA", null, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, null)))
+        (await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Consulta de cardiologia", TipoDeAgendamento.Consulta, 30, "Especialidade inexistente", null, null))).Sucesso.Should().BeTrue();
+        (await a.Banco().Set<TipoDeAtendimentoDaAgenda>().AsNoTracking().SingleAsync()).Especialidade.Should().BeNull();
+        (await marcacao.IncluirNaEsperaAsync(new DadosDaEspera(paciente, null, "Especialidade inexistente", null, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, null)))
             .Sucesso.Should().BeTrue();
+        (await a.Banco().Set<PedidoDeEspera>().AsNoTracking().SingleAsync()).Especialidade.Should().BeNull("qualquer profissional");
 
         var retencao = a.Servico<IServicoDaRetencao>();
-        (await retencao.OpcoesDaRegraAsync()).Especialidades.Should().HaveCount(12).And.StartWith("Alergologia");
-        var regra = await retencao.SalvarRegraAsync(null, new DadosDaRegraDeRetencao("Pediatria: 6 meses", TipoDaRegraDeRetencao.SemVoltar, 180, null, "pediatria", null, null, null,
+        (await retencao.OpcoesDaRegraAsync()).Especialidades.Should().BeEmpty();
+        var regra = await retencao.SalvarRegraAsync(null, new DadosDaRegraDeRetencao("Seis meses", TipoDaRegraDeRetencao.SemVoltar, 180, null, "pediatria", null, null, null,
             PagamentoNaRetencao.Qualquer, null, ModeloDaRetencao.ConviteDeRetorno, 45, 21, new DateOnly(2026, 11, 1), null));
         regra.Sucesso.Should().BeTrue(regra.Mensagem);
-        (await a.Banco().Set<RegraDeRetencao>().AsNoTracking().SingleAsync()).Especialidade.Should().Be("Pediatria");
+        (await a.Banco().Set<RegraDeRetencao>().AsNoTracking().SingleAsync()).Especialidade.Should().BeNull();
 
         var pendencias = a.Servico<IServicoDasPendencias>();
-        (await pendencias.PedirRetornoAsync(new PedidoDeRetorno(paciente, null, "Cardiologia", 30, null, PedidoPorProfissionalId: prof.Valor))).Campo.Should().Be("especialidade");
-        (await pendencias.PedirRetornoAsync(new PedidoDeRetorno(paciente, null, "pediatria", 30, null, PedidoPorProfissionalId: prof.Valor))).Sucesso.Should().BeTrue();
-        (await a.Banco().Set<RetornoDevido>().AsNoTracking().SingleAsync()).Especialidade.Should().Be("Pediatria");
-
-        // Desativada: sai da escolha nova.
-        var servico = a.Servico<IServicoDeEspecialidades>();
-        var urologia = (await servico.ListarAsync()).Single(e => e.Nome == "Urologia");
-        (await servico.DefinirAtivaAsync(urologia.EspecialidadeId, false)).Sucesso.Should().BeTrue();
-        (await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Consulta de urologia", TipoDeAgendamento.Consulta, 30, "Urologia", null, null))).Mensagem.Should().Contain("desativada");
+        (await pendencias.PedirRetornoAsync(new PedidoDeRetorno(paciente, null, "Cardiologia", 30, null, PedidoPorProfissionalId: prof.Valor))).Sucesso.Should().BeTrue();
+        var r = await a.Banco().Set<RetornoDevido>().AsNoTracking().SingleAsync();
+        (r.Especialidade, r.ProfissionalId).Should().Be(((string?)null, (Guid?)prof.Valor), "sem especialidade, o retorno é com quem pediu");
     }
 
     [FatoComBanco]
@@ -151,10 +145,11 @@ public class EspecialidadesNoBancoTests
 
         var banco = a.Banco();
         (await banco.Set<ProfissionalDaClinica>().AsNoTracking().SingleAsync(p => p.Id == prof.Valor)).Especialidade.Should().Be("Pediatria geral");
-        (await banco.Set<TipoDeAtendimentoDaAgenda>().AsNoTracking().SingleAsync()).Especialidade.Should().Be("Pediatria geral");
-        (await banco.Set<PedidoDeEspera>().AsNoTracking().SingleAsync()).Especialidade.Should().Be("Pediatria geral");
+        // v95 (dono, adendo 3): o tipo e a espera nascem sem especialidade; só o dado antigo do profissional acompanha o nome.
+        (await banco.Set<TipoDeAtendimentoDaAgenda>().AsNoTracking().SingleAsync()).Especialidade.Should().BeNull();
+        (await banco.Set<PedidoDeEspera>().AsNoTracking().SingleAsync()).Especialidade.Should().BeNull();
         (await banco.Set<RegistroDeAuditoria>().AsNoTracking().Where(r => r.Acao == "especialidade.alterada").SingleAsync()).Resumo
-            .Should().Be("Especialidade renomeada de Pediatria para Pediatria geral; 3 registro(s) passaram ao nome novo");
+            .Should().Be("Especialidade renomeada de Pediatria para Pediatria geral; 1 registro(s) passaram ao nome novo");
     }
 
     [FatoComBanco]

@@ -209,9 +209,8 @@ public static class ContaDoAgendamento
     internal static async Task<decimal?> ValorDaTabelaAsync(IDadosDoFinanceiro dados, Agendamento a, PrecoDoParticular? preco, CancellationToken ct)
     {
         var procedimentos = await dados.ListarAsync(dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo), ct).ConfigureAwait(false);
-        // v93: o retorno dentro do prazo da especialidade sai grátis (os procedimentos feitos nele, não).
-        var base_ = await RegraDoRetorno.DoAgendamentoAsync(dados, a, ct).ConfigureAwait(false) is not null ? 0m : preco?.Valor;
-        return Dominio.Consultorio.RegrasDosProcedimentos.ValorNoBalcao(base_, procedimentos);
+        // v95 (dono, 29/11: "Retira isso de retorno grátis"): o retorno é um tipo comum e cobra o preço dele na tabela (que pode ser R$ 0,00).
+        return Dominio.Consultorio.RegrasDosProcedimentos.ValorNoBalcao(preco?.Valor, procedimentos);
     }
 
     internal static string Referente(Agendamento a, PrecoDoParticular? preco, string profissional) =>

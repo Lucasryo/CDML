@@ -42,24 +42,11 @@ public static class RegrasDoProfissionalCompleto
             (FaltaNoProfissional.Repasse, "Sem repasse", PassoDoProfissional.Valores),
         }.Where(s => falta.HasFlag(s.Item1)).ToList();
 
-    /// <summary>O CBO sugerido: o mais usado pelos colegas da mesma especialidade; sem colega, o do conselho (CRM 225125, CRP 251510, CRN 223710).</summary>
-    public static string? CboSugerido(IEnumerable<GradeParaCopiar> colegas, string? especialidade, string? conselho)
-    {
-        ArgumentNullException.ThrowIfNull(colegas);
-        var daEspecialidade = especialidade is null ? null : colegas
-            .Where(c => string.Equals(c.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase) && c.Cbo.Length == 6)
-            .GroupBy(c => c.Cbo).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
-        return daEspecialidade ?? Implantacao.Amplimed.RegrasDaAmplimed.CboDoConselho(conselho);
-    }
-
-    /// <summary>A duração sugerida: a mais usada pelos colegas da mesma especialidade, ou 30 minutos.</summary>
-    public static int DuracaoSugerida(IEnumerable<GradeParaCopiar> colegas, string? especialidade)
-    {
-        ArgumentNullException.ThrowIfNull(colegas);
-        return especialidade is null ? DuracaoPadrao : colegas
-            .Where(c => string.Equals(c.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase))
-            .GroupBy(c => c.Agenda.DuracaoEmMinutos).OrderByDescending(g => g.Count()).Select(g => (int?)g.Key).FirstOrDefault() ?? DuracaoPadrao;
-    }
+    /// <summary>
+    /// O CBO sugerido pelo conselho (CRM 225125, CRP 251510, CRN 223710). v95 (dono, adendo 3: "Retirar todo vínculo de especialidade"):
+    /// a sugestão pelos colegas da mesma especialidade saiu; a duração sugerida também (vem do horário da clínica).
+    /// </summary>
+    public static string? CboSugerido(string? conselho) => Implantacao.Amplimed.RegrasDaAmplimed.CboDoConselho(conselho);
 
     /// <summary>Atalho "Seg a Sex 08–12 / 14–18".</summary>
     public static IReadOnlyList<TurnoInformado> ManhaETarde() =>

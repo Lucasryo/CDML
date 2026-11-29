@@ -332,20 +332,22 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         var usuarios = agendas.Values.Where(a => a.UsuarioId is not null).Select(a => a.UsuarioId!.Value).ToList();
         var nomes = usuarios.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<Usuario>().Where(u => usuarios.Contains(u.Id)).Select(u => new { u.Id, u.Nome }), ct).ConfigureAwait(false))
             .ToDictionary(u => u.Id, u => u.Nome);
-        // v89: as especialidades ligadas em "Quem atende" (a contagem e a escolha do Agendar usam esta ligação).
-        var ligadas = (await Dados.ListarAsync(
-                from l in Dados.Ler<CDML.Dominio.Cadastros.ProfissionalDaEspecialidade>().Where(l => ids.Contains(l.ProfissionalId))
-                join e in Dados.Ler<CDML.Dominio.Cadastros.EspecialidadeDaClinica>().Where(e => e.Ativa) on l.EspecialidadeId equals e.Id
-                select new { l.ProfissionalId, e.Nome }, ct).ConfigureAwait(false))
-            .ToLookup(x => x.ProfissionalId, x => x.Nome);
+        // v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): a agenda não lê especialidade. O tipo que o Agendar sugere é o que o
+        // profissional mais marcou nos últimos 180 dias (dado, não palpite); sem histórico, RegrasDoFluxoDeAgendar.TipoPadrao decide.
+        var desde = Hoje.AddDays(-180);
+        var usos = await Dados.ListarAsync(Dados.Ler<Agendamento>()
+            .Where(a => ids.Contains(a.ProfissionalId) && a.TipoDeAtendimentoId != null && a.Data >= desde && a.Situacao != SituacaoDoAgendamento.Cancelado)
+            .GroupBy(a => new { a.ProfissionalId, a.TipoDeAtendimentoId })
+            .Select(g => new { g.Key.ProfissionalId, g.Key.TipoDeAtendimentoId, Vezes = g.Count() }), ct).ConfigureAwait(false);
+        var maisUsado = usos.GroupBy(u => u.ProfissionalId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.Vezes).ThenBy(x => x.TipoDeAtendimentoId).First().TipoDeAtendimentoId);
         return profissionais.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).Select(p =>
         {
             agendas.TryGetValue(p.Id, out var a);
             // v91: sem grade própria; todo profissional "está configurado" e atende no horário da clínica, com a duração padrão.
-            return new ProfissionalNaAgenda(p.Id, p.Nome, p.Especialidade, true, daClinica.DuracaoEmMinutos,
+            return new ProfissionalNaAgenda(p.Id, p.Nome, null, true, daClinica.DuracaoEmMinutos,
                 daClinica.Turnos.Select(t => new TurnoInformado(t.Dia, t.Inicio, t.Fim, t.PausaDe, t.PausaAte)).ToList(),
-                a?.ProcedimentoDaConsulta, a?.UsuarioId, a?.UsuarioId is { } u ? nomes.GetValueOrDefault(u) : null,
-                (p.Especialidade is null ? ligadas[p.Id] : ligadas[p.Id].Prepend(p.Especialidade)).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+                a?.ProcedimentoDaConsulta, a?.UsuarioId, a?.UsuarioId is { } u ? nomes.GetValueOrDefault(u) : null, [], maisUsado.GetValueOrDefault(p.Id));
         }).ToList();
     }
 }

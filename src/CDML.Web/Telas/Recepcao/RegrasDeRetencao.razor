@@ -70,10 +70,7 @@
                     <CampoEscolha Rotulo="Tipo de atendimento" Id="rr-tipo-atendimento" Opcoes="@(o?.TiposDeAtendimento.Select(t => new OpcaoDeEscolha(t.Id.ToString(), t.Nome)).ToList() ?? [])" Valor="@f.TipoDeAtendimento" ValorChanged="v => f.TipoDeAtendimento = v"
                                   Erro="@_r?.Erro("TipoDeAtendimento")" Dica="Do cadastro da agenda (exame, sessão, consulta)." />
                 }
-                <div class="grade grade--2">
-                    <CampoEscolha Rotulo="Só com o profissional" Id="rr-profissional" Opcional="true" Escolha="Qualquer um" Opcoes="@(o?.Profissionais.Select(p => new OpcaoDeEscolha(p.Id.ToString(), p.Nome)).ToList() ?? [])" Valor="@f.Profissional" ValorChanged="v => f.Profissional = v" Erro="@_r?.Erro("Profissional")" />
-                    <CampoEscolha Rotulo="Só a especialidade" Id="rr-especialidade" Opcional="true" Escolha="Qualquer uma" Opcoes="@(o?.Especialidades.Select(e => new OpcaoDeEscolha(e, e)).ToList() ?? [])" Valor="@f.Especialidade" ValorChanged="v => f.Especialidade = v" Erro="@_r?.Erro("Especialidade")" />
-                </div>
+                <CampoEscolha Rotulo="Só com o profissional" Id="rr-profissional" Opcional="true" Escolha="Qualquer um" Opcoes="@(o?.Profissionais.Select(p => new OpcaoDeEscolha(p.Id.ToString(), p.Nome)).ToList() ?? [])" Valor="@f.Profissional" ValorChanged="v => f.Profissional = v" Erro="@_r?.Erro("Profissional")" />
                 <div class="grade grade--2">
                     <CampoTexto Rotulo="Idade a partir de" Id="rr-idade-min" Numerico="true" Opcional="true" Valor="@f.IdadeMinima" ValorChanged="v => f.IdadeMinima = v" Erro="@_r?.Erro("Idade")" Exemplo="40" />
                     <CampoTexto Rotulo="Idade até" Id="rr-idade-max" Numerico="true" Opcional="true" Valor="@f.IdadeMaxima" ValorChanged="v => f.IdadeMaxima = v" Exemplo="70" />
@@ -150,7 +147,6 @@
         public string? Dias { get; set; } = "365";
         public string? TipoDeAtendimento { get; set; }
         public string? Profissional { get; set; }
-        public string? Especialidade { get; set; }
         public string? IdadeMinima { get; set; }
         public string? IdadeMaxima { get; set; }
         public PagamentoNaRetencao Pagamento { get; set; }
@@ -194,7 +190,7 @@
         _form = new Formulario
         {
             Id = r.Id, Nome = r.Nome, Tipo = r.Tipo, Dias = r.Dias.ToString(System.Globalization.CultureInfo.InvariantCulture), TipoDeAtendimento = r.TipoDeAtendimentoId?.ToString(),
-            Profissional = r.ProfissionalId?.ToString(), Especialidade = r.Especialidade, IdadeMinima = r.IdadeMinima?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Profissional = r.ProfissionalId?.ToString(), IdadeMinima = r.IdadeMinima?.ToString(System.Globalization.CultureInfo.InvariantCulture),
             IdadeMaxima = r.IdadeMaxima?.ToString(System.Globalization.CultureInfo.InvariantCulture), Pagamento = r.Pagamento, Convenio = r.ConvenioId?.ToString(), Modelo = r.Modelo,
             Intervalo = r.IntervaloEmDias.ToString(System.Globalization.CultureInfo.InvariantCulture), Janela = r.JanelaDoResultadoEmDias.ToString(System.Globalization.CultureInfo.InvariantCulture),
             Desde = r.VigenteDesde, Ate = r.VigenteAte,
@@ -213,7 +209,7 @@
         static int Numero(string? t) => int.TryParse(t, out var n) ? n : 0;
         static int? Talvez(string? t) => int.TryParse(t, out var n) ? n : null;
         static Guid? Id(string? t) => Guid.TryParse(t, out var g) ? g : null;
-        var dados = new DadosDaRegraDeRetencao(f.Nome, f.Tipo, Numero(f.Dias), Id(f.Profissional), string.IsNullOrWhiteSpace(f.Especialidade) ? null : f.Especialidade,
+        var dados = new DadosDaRegraDeRetencao(f.Nome, f.Tipo, Numero(f.Dias), Id(f.Profissional), null,
             f.Tipo == TipoDaRegraDeRetencao.SemTipoDeAtendimento ? Id(f.TipoDeAtendimento) : null, Talvez(f.IdadeMinima), Talvez(f.IdadeMaxima), f.Pagamento,
             f.Pagamento == PagamentoNaRetencao.Convenio ? Id(f.Convenio) : null, f.Modelo, Numero(f.Intervalo), Numero(f.Janela), f.Desde.Value, f.Ate);
         _r = await Servico.SalvarRegraAsync(f.Id, dados);

@@ -9,7 +9,6 @@
 @inject IAgendaNaTela Servico
 @inject IJSRuntime JS
 @inject IMarcacaoNaTela Marcacao
-@inject IEspecialidadesNaTela Especialidades
 @inject IPacientesNaTela Pacientes
 @inject IWhatsAppNaTela WhatsApp
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
@@ -182,17 +181,12 @@
     <ChildContent>
         @if (_procura is { } pr)
         {
-            <CampoEscolha Rotulo="Profissional" Id="ah-profissional" Opcoes="@([new("todos", "Todos os profissionais"), .. EscolhaDeProfissional()])" Procurar="Nome ou especialidade" Valor="@(pr.ProfissionalId?.ToString() ?? "todos")"
+            <CampoEscolha Rotulo="Profissional" Id="ah-profissional" Opcoes="@([new("todos", "Todos os profissionais"), .. EscolhaDeProfissional()])" Procurar="Nome do profissional" Valor="@(pr.ProfissionalId?.ToString() ?? "todos")"
                           ValorChanged="TrocarProfissionalDaProcura" />
-            @if (pr.ProfissionalId is null)
-            {
-                <CampoEscolha Rotulo="Especialidade" Id="ah-especialidade" Opcoes="Escolha(OpcoesDeEspecialidade(true))" Valor="@(pr.Especialidade ?? "todas")"
-                              ValorChanged="TrocarEspecialidadeDaProcura" />
-            }
             @if (_tipos.Count > 0)
             {
                 <CampoEscolha Rotulo="Tipo de atendimento" Id="ah-tipo" Opcoes="@([new("qualquer", "Qualquer (duração padrão)"), .. EscolhaDeTipo(pr.ProfissionalId)])" Valor="@(pr.TipoId?.ToString() ?? "qualquer")"
-                              ValorChanged="TrocarTipoDaProcura" Dica="A duração vem do tipo; sem profissional, procura na especialidade dele." />
+                              ValorChanged="TrocarTipoDaProcura" Dica="A duração vem do tipo." />
             }
             <div class="grade grade--2">
                 <CampoData Rotulo="A partir de" Id="ah-data" Valor="pr.APartirDe" ValorChanged="v => { pr.APartirDe = v; pr.Achados = null; }" />
@@ -220,7 +214,7 @@
                         {
                             <li class="opcoes-de-horario__item" data-opcao>
                                 <span class="opcoes-de-horario__quando"><strong>@RotulosDaRecepcao.DiaDaSemana(h.Data)</strong><span class="num">@RotulosDaRecepcao.Hora(h.Inicio)–@RotulosDaRecepcao.Hora(h.Fim)</span></span>
-                                <Celula Sub="@h.Especialidade">@h.Profissional</Celula>
+                                <Celula>@h.Profissional</Celula>
                                 @if (pr.Para is { } quem)
                                 {
                                     <Botao Tipo="secundario" Compacto="true" OnClick="() => AgendarDaEsperaAsync(quem.EsperaId, new VagaPedida(h.ProfissionalId, h.Data, h.Inicio), quem.Paciente)" data-acao="agendar-opcao">Agendar</Botao>
@@ -256,12 +250,8 @@
         {
             @if (_rEspera is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
             <EscolhaDePaciente @bind-PacienteId="e.PacienteId" @bind-Nome="e.Paciente" Erro="@_rEspera?.Erro("Paciente")" AoEscolher="EsperaPacienteEscolhidoAsync" />
-            <CampoEscolha Rotulo="Com quem" Id="le-profissional" Opcoes="@([new("especialidade", "Qualquer profissional da especialidade"), .. EscolhaDeProfissional()])" Procurar="Nome ou especialidade"
-                          Valor="@(e.ProfissionalId?.ToString() ?? "especialidade")" ValorChanged="TrocarProfissionalDaEspera" Erro="@_rEspera?.Erro("Profissional")" />
-            @if (e.ProfissionalId is null)
-            {
-                <CampoEscolha Rotulo="Especialidade" Id="le-especialidade" Opcoes="Escolha(OpcoesDeEspecialidade(false))" Valor="@e.Especialidade" ValorChanged="v => e.Especialidade = v" Erro="@_rEspera?.Erro("Especialidade")" />
-            }
+            <CampoEscolha Rotulo="Com quem" Id="le-profissional" Opcoes="@([new(QualquerProfissional, "Qualquer profissional"), .. EscolhaDeProfissional()])" Procurar="Nome do profissional"
+                          Valor="@(e.ProfissionalId?.ToString() ?? QualquerProfissional)" ValorChanged="TrocarProfissionalDaEspera" Erro="@_rEspera?.Erro("Profissional")" />
             @if (_tipos.Count > 0)
             {
                 <CampoEscolha Rotulo="Tipo de atendimento" Id="le-tipo" Opcoes="EscolhaDeTipo(e.ProfissionalId)" Valor="@e.TipoId?.ToString()" ValorChanged="v => e.TipoId = v is null ? null : Guid.Parse(v)"
@@ -340,7 +330,6 @@
     private readonly Leitura<QuemCombina> _quem = new();
     private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
     private IReadOnlyList<TipoDeAtendimentoNaTela> _tipos = [];
-    private IReadOnlyList<CDML.Aplicacao.Cadastros.Especialidades.EspecialidadeNaTela> _especialidades = [];
 
     private IReadOnlyList<ContatoNaTela>? _contatosDoAberto;
     private string _visao = "dia";
@@ -356,7 +345,6 @@
 
     /// <summary>O profissional que a tela já sabe (a semana dele, ou o único escolhido no filtro): preenche o agendar, a procura, o bloqueio.</summary>
     private Guid? _filtro => _visao == "semana" ? _semanaDe : _filtros.Guids(FiltrosNaTela.Profissional) is [var unico] ? unico : null;
-    private string? _especialidade => FiltroDosHorarios.Especialidade;
     private string? _aberto;
     private Guid? _escolhidoNaLista, _escolhidoNaEspera;
     private AgendamentoNaTela? _remarcar;
@@ -404,10 +392,6 @@
         catch (Exception ex) { Log.LogWarning(ex, "Agenda: convênios não lidos"); }
 #pragma warning restore CA1031
         await LerTiposAsync();
-        try { _especialidades = await Especialidades.ListarAsync(); }
-#pragma warning disable CA1031 // sem o cadastro, a escolha de especialidade fica vazia; o resto da agenda continua
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: especialidades não lidas"); }
-#pragma warning restore CA1031
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, TodasAsDefinicoes());
         await LerPedidosDoPortalAsync();
         if (_visao == "semana") _semanaDe = ProfissionalPedido ?? _profissionais.Dado?.FirstOrDefault(p => p.Configurada)?.ProfissionalId;
@@ -648,8 +632,8 @@
 
     /// <summary>O menu chama o delegado de dentro dele: a página se redesenha aqui (o delegado não é um EventCallback).</summary>
     /// <remarks>
-    /// Os tipos de atendimento e as especialidades moram num cadastro só (Especialidades e exames), que é da gerência ("gerência
-    /// configura", 16/11/2026): o atalho só aparece para quem pode configurá-los.
+    /// Os tipos de atendimento moram em Serviços e preços, que é da gerência ("gerência configura", 16/11/2026): o atalho só aparece
+    /// para quem pode configurá-los.
     /// </remarks>
     private List<AcaoDoMenu> AcoesDeConfigurar() =>
     [
@@ -729,7 +713,7 @@
                 {
                     if (FiltroDosHorarios.FiltraColunas)
                     {
-                        <VazioDoFiltro Texto="Nenhum profissional ativo passa por este filtro de profissional ou especialidade." OnLimpar="LimparFiltrosAsync" />
+                        <VazioDoFiltro Texto="Nenhum profissional ativo passa por este filtro de profissional." OnLimpar="LimparFiltrosAsync" />
                         break;
                     }
 
@@ -1330,7 +1314,7 @@
     }
 
     /// <summary>O que a origem do agendar já sabe, para o guia vir preenchido.</summary>
-    /// <summary>v93: <paramref name="Retorno"/>, a origem pede retorno (a consulta da especialidade vem marcada como retorno).</summary>
+    /// <summary><paramref name="Retorno"/>: a origem pede retorno (v95: o tipo "Retorno" vem escolhido).</summary>
     private sealed record PreenchimentoDoGuia(Guid? PacienteId, Guid? ProfissionalId, DateOnly? Dia, TimeOnly? Hora, Guid? TipoId, bool Encaixe, int? SessoesDoPacote = null,
         bool Retorno = false);
 
@@ -1419,10 +1403,10 @@
     {
         _aberto = null;
         _procura = para is null
-            ? new FormularioDaProcura { ProfissionalId = _filtro, Especialidade = _filtro is null ? _especialidade : null, APartirDe = _dia < Relogio.Hoje ? Relogio.Hoje : _dia }
+            ? new FormularioDaProcura { ProfissionalId = _filtro, APartirDe = _dia < Relogio.Hoje ? Relogio.Hoje : _dia }
             : new FormularioDaProcura
             {
-                Para = para, ProfissionalId = para.ProfissionalId, Especialidade = para.Especialidade, TipoId = para.TipoDeAtendimentoId, APartirDe = Relogio.Hoje,
+                Para = para, ProfissionalId = para.ProfissionalId, TipoId = para.TipoDeAtendimentoId, APartirDe = Relogio.Hoje,
                 Periodo = para.Periodos is PeriodoDoDia.Manha or PeriodoDoDia.Tarde or PeriodoDoDia.Noite ? para.Periodos : PeriodoDoDia.Qualquer,
             };
         if (para is not null) await ProcurarAsync();
@@ -1434,7 +1418,7 @@
         pr.Falhou = false;
         try
         {
-            pr.Achados = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(pr.ProfissionalId, pr.ProfissionalId is null ? pr.Especialidade : null, pr.TipoId, pr.APartirDe, pr.Periodo));
+            pr.Achados = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(pr.ProfissionalId, null, pr.TipoId, pr.APartirDe, pr.Periodo));
         }
 #pragma warning disable CA1031 // a procura que falha diz "falha ao procurar" com o tentar de novo; nada foi marcado
         catch (Exception ex) { Log.LogError(ex, "Agenda: procura de horário falhou"); pr.Falhou = true; }
@@ -1442,8 +1426,6 @@
     }
 
     private void TrocarProfissionalDaProcura(string? v) { if (_procura is { } pr) { pr.ProfissionalId = v is null or "todos" ? null : Guid.Parse(v); pr.Achados = null; } }
-
-    private void TrocarEspecialidadeDaProcura(string? v) { if (_procura is { } pr) { pr.Especialidade = v is null or "todas" ? null : v; pr.Achados = null; } }
 
     private void TrocarTipoDaProcura(string? v) { if (_procura is { } pr) { pr.TipoId = v is null or "qualquer" ? null : Guid.Parse(v); pr.Achados = null; } }
 
@@ -1454,7 +1436,7 @@
     private void AbrirEspera()
     {
         _rEspera = null;
-        _espera = new FormularioDaEspera { ProfissionalId = _filtro, Especialidade = _especialidade };
+        _espera = new FormularioDaEspera { ProfissionalId = _filtro };
     }
 
     private async Task EsperaPacienteEscolhidoAsync(Guid pacienteId)
@@ -1471,7 +1453,10 @@
 #pragma warning restore CA1031
     }
 
-    private void TrocarProfissionalDaEspera(string? v) { if (_espera is { } e) e.ProfissionalId = v is null or "especialidade" ? null : Guid.Parse(v); }
+    /// <summary>v95 (dono): o pedido sem profissional é de qualquer profissional.</summary>
+    private const string QualquerProfissional = "qualquer";
+
+    private void TrocarProfissionalDaEspera(string? v) { if (_espera is { } e) e.ProfissionalId = v is null or QualquerProfissional ? null : Guid.Parse(v); }
 
     private void MarcarPeriodoDaEspera(PeriodoDoDia periodo, bool marcado) { if (_espera is { } e) e.Periodos = marcado ? e.Periodos | periodo : e.Periodos & ~periodo; }
 
@@ -1482,10 +1467,9 @@
         if (_espera is not { } e) return;
         var faltando = new Dictionary<string, string>();
         if (e.PacienteId is null) faltando["Paciente"] = "Escolha o paciente (busque pelo nome, CPF ou telefone).";
-        if (e.ProfissionalId is null && e.Especialidade is null) faltando["Especialidade"] = "Escolha a especialidade (ou um profissional).";
         if (e.Convenio is null) faltando["Convenio"] = "Escolha particular ou o convênio.";
         if (faltando.Count > 0) { _rEspera = ResultadoDaAcao.Recusado($"Nada foi gravado. Corrija {(faltando.Count == 1 ? "o campo marcado" : $"os {faltando.Count} campos marcados")}.", faltando); return; }
-        _rEspera = await Marcacao.IncluirNaEsperaAsync(new DadosDaEspera(e.PacienteId!.Value, e.ProfissionalId, e.ProfissionalId is null ? e.Especialidade : null, e.TipoId, e.Periodos,
+        _rEspera = await Marcacao.IncluirNaEsperaAsync(new DadosDaEspera(e.PacienteId!.Value, e.ProfissionalId, null, e.TipoId, e.Periodos,
             [.. e.Dias], e.Convenio == "particular" ? null : Guid.Parse(e.Convenio!), e.Prioridade, e.Observacao));
         if (!_rEspera.Ok) return;
         Notificacoes.Sucesso($"{e.Paciente}: {_rEspera.Mensagem}");
@@ -1546,25 +1530,16 @@
 
     private TipoDeAtendimentoNaTela? TipoDe(Guid? id) => id is { } x ? _tipos.FirstOrDefault(t => t.TipoId == x) : null;
 
-    /// <summary>O tipo que o sistema sabe: o único da especialidade do profissional; senão, a consulta geral. Nunca um palpite entre vários.</summary>
+    /// <summary>
+    /// O tipo que o sistema sabe (v95, dono: "Retirar todo vínculo de especialidade"): D072, o que o profissional mais usa nos horários já
+    /// carregados na grade; senão, o que ele mais marcou (o motor conta); senão, a consulta, se a clínica tiver uma só. Nunca um palpite.
+    /// </summary>
     private TipoDeAtendimentoNaTela? TipoPadrao(Guid? profissional)
     {
-        var especialidade = _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.Especialidade;
-        var daEspecialidade = _tipos.Where(t => especialidade is not null && string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (daEspecialidade.Count == 1) return daEspecialidade[0];
-
-        // D072 (dossiê, 20/11): o horário livre já vem com o tipo. Um só tipo na lista do profissional: ele; vários: o que ele mais
-        // usa (pelos horários já carregados na grade); nenhum uso: o tipo geral de consulta, se houver um só.
-        var dele = _tipos.Where(t => DaEspecialidadeDo(t, especialidade)).ToList();
-        if (dele.Count == 1) return dele[0];
         var usos = UsosDoTipo(profissional);
-        if (dele.Where(t => usos.ContainsKey(t.TipoId)).OrderByDescending(t => usos[t.TipoId]).FirstOrDefault() is { } maisUsado) return maisUsado;
-        var gerais = _tipos.Where(t => t.Especialidade is null && t.Natureza == TipoDeAgendamento.Consulta).ToList();
-        return daEspecialidade.Count == 0 && gerais.Count == 1 ? gerais[0] : null;
+        if (_tipos.Where(t => usos.ContainsKey(t.TipoId)).OrderByDescending(t => usos[t.TipoId]).FirstOrDefault() is { } maisUsado) return maisUsado;
+        return RegrasDoFluxoDeAgendar.TipoPadrao(_profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.TipoMaisUsado, _tipos);
     }
-
-    private static bool DaEspecialidadeDo(TipoDeAtendimentoNaTela t, string? especialidade) =>
-        especialidade is null || t.Especialidade is null || string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Quantas vezes cada tipo aparece nos horários do profissional já carregados (dia e semana): o mais usado vem primeiro.</summary>
     private Dictionary<Guid, int> UsosDoTipo(Guid? profissional) =>
@@ -1586,43 +1561,26 @@
     private static List<Opcao> OpcoesDeProfissional(IReadOnlyList<ProfissionalNaAgenda> ps, bool comTodos) =>
         [.. comTodos ? [new Opcao("todos", "Todos os profissionais")] : Array.Empty<Opcao>(), .. ps.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome))];
 
-    private List<Opcao> OpcoesDeEspecialidade(bool comTodas) =>
-    [
-        .. comTodas ? [new Opcao("todas", "Todas as especialidades")] : Array.Empty<Opcao>(),
-        .. FiltrosNaTela.Especialidades(_especialidades),
-    ];
-
     private List<Opcao> OpcoesDeTipo() => [.. _tipos.Select(t => new Opcao(t.TipoId.ToString(), $"{t.Nome} · {t.DuracaoEmMinutos} min"))];
 
     private List<Opcao> OpcoesDeTipoNaProcura() => [new("qualquer", "Qualquer (duração padrão)"), .. OpcoesDeTipo()];
 
-    private List<Opcao> OpcoesDeComQuem() => [new("especialidade", "Qualquer profissional da especialidade"), .. OpcoesDeProfissional(_profissionais.Dado ?? [], false)];
+    private List<Opcao> OpcoesDeComQuem() => [new(QualquerProfissional, "Qualquer profissional"), .. OpcoesDeProfissional(_profissionais.Dado ?? [], false)];
 
     // O pop-out de escolha do formulário de agendar: cada opção traz o que ajuda a decidir sem abrir outra tela.
     private List<OpcaoDeEscolha> EscolhaDeProfissional() =>
-        [.. (_profissionais.Dado ?? []).Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome,
-            Apoio: p.Especialidade,
-            Selo: $"{p.DuracaoEmMinutos} min"))];
+        [.. (_profissionais.Dado ?? []).Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome, Selo: $"{p.DuracaoEmMinutos} min"))];
 
     /// <summary>
-    /// D043 (dossiê, 20/11): o tipo de atendimento segue quem atende. Com o profissional escolhido, vêm primeiro os tipos da
-    /// especialidade dele (e os sem especialidade), agrupados como sempre (Consulta, Retorno, Exame); os das outras
-    /// especialidades ficam no fim, num grupo só, para quem precisar (nada some). Sem profissional, a lista de sempre.
+    /// v95 (dono, 29/11: "ele TEM que aparecer para todos os tipos"): TODOS os tipos ativos, com qualquer profissional, agrupados pela
+    /// natureza (Consulta, Retorno, Exame…). D072: com o profissional escolhido, o tipo que ele mais usa vem primeiro no grupo.
     /// </summary>
     private List<OpcaoDeEscolha> EscolhaDeTipo(Guid? profissionalId)
     {
-        var especialidade = profissionalId is { } id ? _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == id)?.Especialidade : null;
-        bool DaEspecialidade(TipoDeAtendimentoNaTela t) => especialidade is null || t.Especialidade is null
-            || string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase);
         string? GrupoDaNatureza(TipoDeAtendimentoNaTela t) => RotulosDaRecepcao.Tipos.FirstOrDefault(o => o.Valor == t.Natureza.ToString())?.Rotulo;
-        var usos = UsosDoTipo(profissionalId); // D072: o mais usado pelo profissional primeiro
-        return
-        [
-            .. _tipos.Where(DaEspecialidade).OrderByDescending(t => usos.GetValueOrDefault(t.TipoId)).Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min",
-                Grupo: GrupoDaNatureza(t))),
-            .. _tipos.Where(t => !DaEspecialidade(t)).Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min",
-                Grupo: "Outras especialidades")),
-        ];
+        var usos = UsosDoTipo(profissionalId);
+        return [.. _tipos.OrderByDescending(t => usos.GetValueOrDefault(t.TipoId)).Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Selo: $"{t.DuracaoEmMinutos} min",
+            Grupo: GrupoDaNatureza(t)))];
     }
 
     /// <summary>Uma lista simples (Opcao) como opções do pop-out de escolha.</summary>
@@ -1646,7 +1604,6 @@
     {
         public EsperaNaTela? Para { get; set; }
         public Guid? ProfissionalId { get; set; }
-        public string? Especialidade { get; set; }
         public Guid? TipoId { get; set; }
         public DateOnly? APartirDe { get; set; }
         public PeriodoDoDia Periodo { get; set; }
@@ -1659,7 +1616,6 @@
         public Guid? PacienteId { get; set; }
         public string? Paciente { get; set; }
         public Guid? ProfissionalId { get; set; }
-        public string? Especialidade { get; set; }
         public Guid? TipoId { get; set; }
         public PeriodoDoDia Periodos { get; set; }
         public HashSet<DayOfWeek> Dias { get; } = [];

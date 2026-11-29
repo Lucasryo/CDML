@@ -220,7 +220,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
                 var d = await Dados.PrimeiroAsync(Dados.Ler<DocumentoClinico>().Where(x => x.Id == id && x.PacienteId == pacienteId), ct).ConfigureAwait(false);
                 if (d is null) return null;
                 var ld = new List<LinhaDoDocumento>();
-                if (d.Especialidade is { } esp) ld.Add(new LinhaDoDocumento("Especialidade", esp));
+                if (d.Especialidade is { } esp) ld.Add(new LinhaDoDocumento("Encaminhado para", esp));
                 if (d.Texto is { } tx) ld.Add(new LinhaDoDocumento("Texto", tx));
                 if (d.Cid is { } dc) ld.Add(new LinhaDoDocumento("CID", dc));
                 return new DocumentoParaImprimir(tipo, d.Id, d.Titulo, d.Data, autor(d.ProfissionalNome)!, paciente, d.Codigo, d.Itens, ld);
@@ -277,10 +277,9 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
             foreach (var a in abertas.OrderBy(a => a.Data).ThenBy(a => a.Inicio))
             {
                 if (pagos.Contains(a.Id) || chavesComTitulo.Contains(ServicoDoBalcao.ChaveDoAtendimento(a.Id))) continue;
-                // v93: o mesmo preço da conta do agendamento (o catálogo) e o retorno grátis dentro do prazo não aparece a pagar.
+                // v93: o mesmo preço da conta do agendamento (o catálogo). v95 (dono): o retorno é um tipo comum, com o preço dele (pode ser 0).
                 var preco = await ContaDoAgendamento.PrecoDoAgendamentoAsync(Dados, a, ct).ConfigureAwait(false);
                 if (preco is null || preco.Valor <= 0) continue;
-                if (await RegraDoRetorno.DoAgendamentoAsync(Dados, a, ct).ConfigureAwait(false) is not null) continue;
                 var (pixGerado, semPix) = Pix(config, preco.Valor, $"A{a.Id:N}"[..25]);
                 lista.Add(new PendenciaNoPortal($"atendimento:{a.Id:N}",
                     $"{preco.Descricao} com {nomes.GetValueOrDefault(a.ProfissionalId, "o profissional")} em {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}",
@@ -295,10 +294,10 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
     {
         // v91: sem grade, todo profissional ativo abre pelo portal (menos quem atende por ordem de chegada), no horário da clínica.
         var porOrdem = await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Where(g => g.PorOrdemDeChegada).Select(g => g.Id), ct).ConfigureAwait(false);
-        var linhas = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo && !porOrdem.Contains(p.Id)).Select(p => new { p.Id, p.Nome, p.Especialidade }), ct)
+        var linhas = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo && !porOrdem.Contains(p.Id)).Select(p => new { p.Id, p.Nome }), ct)
             .ConfigureAwait(false);
         var duracao = (await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false)).DuracaoPadraoEmMinutos;
-        return linhas.OrderBy(l => l.Nome, StringComparer.Create(PtBrLocal, true)).Select(l => new ProfissionalNoPortal(l.Id, l.Nome, duracao, l.Especialidade)).ToList();
+        return linhas.OrderBy(l => l.Nome, StringComparer.Create(PtBrLocal, true)).Select(l => new ProfissionalNoPortal(l.Id, l.Nome, duracao)).ToList();
     }
 
     /// <summary>v91: a agenda pelo portal é o horário da clínica; quem atende por ordem de chegada não abre pelo portal (nulo).</summary>

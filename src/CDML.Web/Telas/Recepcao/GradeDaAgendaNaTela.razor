@@ -19,7 +19,7 @@
             }
             else if (AoAbrirProfissional.HasDelegate)
             {
-                <Dica Texto="@($"{col.Profissional}{(col.Especialidade is { } e ? $" · {e}" : string.Empty)} · ver a semana")">
+                <Dica Texto="@($"{col.Profissional} · ver a semana")">
                     <button type="button" class="grade-agenda__nome grade-agenda__nome--botao" @onclick="() => AoAbrirProfissional.InvokeAsync(col.ProfissionalId)"
                             aria-label="@($"{col.Profissional}: ver a semana")">@col.Profissional</button>
                 </Dica>
@@ -138,6 +138,6 @@
         // v91: sem grade própria; o dia sem turno é o dia em que a clínica não abre.
         if (c.TurnoInicio is null) return "Clínica fechada";
         var livres = Formato.Quantos(c.Livres.Count, "livre", "livres");
-        return PorDia || c.Especialidade is null ? livres : $"{c.Especialidade} · {livres}";
+        return livres; // v95 (dono): sem especialidade na tela
     }
 }

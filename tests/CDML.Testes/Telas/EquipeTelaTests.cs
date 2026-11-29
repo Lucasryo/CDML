@@ -88,8 +88,9 @@ public class EquipeTelaTests : ContextoDasTelas
         t.FindAll("[data-passo-do-fluxo]").Select(p => p.GetAttribute("data-passo-do-fluxo")).Should().Equal(["quem", "oquefaz", "conselho", "valores", "resumo"], "v91: o passo Agenda saiu com a grade");
         Conselho(t, "000505", string.Empty);
         t.Find("#pr-uf").TextContent.Should().Contain("SP", "a UF mais usada no cadastro já vem escolhida");
-        EscolherNoChip(t, "pr-especialidade", "Clínica geral");
-        t.Find("#pr-cbo").GetAttribute("value").Should().Be("225125", "o CBO vem sugerido pelos colegas da mesma especialidade");
+        // v95 (dono, adendo 3: "Retirar todo vínculo de especialidade"): o guia não pede especialidade; o CBO se digita (ou vem do conselho).
+        t.FindAll("#pr-especialidade").Should().BeEmpty();
+        t.Find("#pr-cbo").Input("225125");
         Proximo(t);
 
         t.Markup.Should().NotContain("@if", "nenhum @if do Razor vira texto no HTML");
@@ -234,24 +235,14 @@ public class EquipeTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void A_especialidade_se_escolhe_do_cadastro_e_conselho_e_UF_da_tabela_do_TISS()
+    public void Sem_especialidade_conselho_e_UF_vem_da_tabela_do_TISS()
     {
         var t = Abrir();
         AbrirGuia(t);
         QuemEOQueFaz(t, "Dra. Exemplo Especialidade", null, "Profissional sem acesso ao sistema");
         EsperarPasso(t, "conselho");
-        t.Find("#pr-especialidade").TagName.Should().Be("BUTTON", "é escolha no pop-out, não texto livre nem select nativo");
+        t.FindAll("#pr-especialidade").Should().BeEmpty("v95: sem especialidade no guia");
         t.Find("#pr-conselho").TagName.Should().Be("BUTTON", "a sigla vai na guia como código: não se digita");
-        NaFila(t, () => t.Find("#pr-especialidade").Click());
-        Esperar(t, () => t.FindAll("[data-escolha-popout=pr-especialidade] [role=option]").Count > 1);
-        var opcoes = t.FindAll("[data-escolha-popout=pr-especialidade] [role=option]").Select(o => o.TextContent).ToList();
-        opcoes[0].Should().Contain("Nenhuma", "dá para tirar a especialidade");
-        opcoes.Should().Contain(o => o.Contains("Pediatria", StringComparison.Ordinal))
-            .And.NotContain(o => o.Contains("Pediatra", StringComparison.Ordinal), "v90: o título livre da especialidade saiu (fica no banco, sem uso)")
-            .And.NotContain(o => o.Contains("Cardiologia", StringComparison.Ordinal));
-        NaFila(t, () => t.Find("#pr-especialidade").Click());
-        Esperar(t, () => t.FindAll("[data-escolha-popout=pr-especialidade]").Count == 0);
-
         NaFila(t, () => t.Find("#pr-uf").Click());
         Esperar(t, () => t.FindAll("[data-escolha-popout=pr-uf] [role=option]").Count == 27);
         NaFila(t, () => t.Find("[data-escolha-popout=pr-uf] [data-escolha-busca]").Input("rio"));

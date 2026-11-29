@@ -211,7 +211,7 @@ else
                             <option value="nenhum">Não é profissional de saúde</option>
                             @foreach (var pr in ProfissionaisLivres(_pessoa.Id))
                             {
-                                <option value="@pr.ProfissionalId">@pr.Nome@(pr.Especialidade is { } es ? $" · {es}" : null)</option>
+                                <option value="@pr.ProfissionalId">@pr.Nome</option>
                             }
                         </select>
                     </span>

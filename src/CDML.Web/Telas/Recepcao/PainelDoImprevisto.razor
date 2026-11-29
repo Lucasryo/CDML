@@ -403,7 +403,7 @@
 
     private List<Opcao> Destinos(ImprevistoNaTela i) =>
     [
-        new(nameof(DestinoDaRemarcacao.MesmaEspecialidade), $"Outro profissional de {i.Especialidade ?? "a mesma especialidade"}, o mais cedo possível"),
+        new(nameof(DestinoDaRemarcacao.MesmaEspecialidade), "Outro profissional, o mais cedo possível"),
         new(nameof(DestinoDaRemarcacao.MesmoProfissional), $"{i.Profissional}, no próximo horário livre"),
     ];
 
