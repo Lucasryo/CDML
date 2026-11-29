@@ -69,6 +69,14 @@ public sealed class PrecoDoParticular
         return true;
     }
 
+    /// <summary>v95.1 "arrumar-tipos-da-partida": o preço do tipo repetido passa ao tipo que fica (valor e vigência iguais). Verdadeiro se mudou.</summary>
+    public bool PassarParaOTipo(Guid sai, Guid fica)
+    {
+        if (TipoDeAtendimentoId != sai) return false;
+        TipoDeAtendimentoId = fica;
+        return true;
+    }
+
     public string Descricao { get; private set; }
 
     public decimal Valor { get; private set; }

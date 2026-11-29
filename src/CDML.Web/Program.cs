@@ -89,6 +89,12 @@ if (await CDML.Web.Implantacao.ComandosDaLimpezaDasEspecialidades.ExecutarComand
     return;
 }
 
+// v95.1 "arrumar-tipos-da-partida": junta, desativa ou renomeia os tipos que a conversão da partida criou (--previa | --confirmar).
+if (await CDML.Web.Implantacao.ComandosDaArrumacaoDosTipos.ExecutarComandoDaArrumacaoAsync(app, args))
+{
+    return;
+}
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
