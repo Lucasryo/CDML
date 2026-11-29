@@ -20,7 +20,7 @@ namespace CDML.Aplicacao.Cadastros.Servicos;
 /// O preço que vale num atendimento sai de <c>ContaDoAgendamento.PrecoPeloCatalogoAsync</c>. Nenhum profissional é exigido; o preço
 /// de um profissional é só uma exceção dentro do tipo.
 /// </summary>
-public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IServicoDaMarcacao marcacao)
+public sealed partial class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IServicoDaMarcacao marcacao)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicosEPrecos
 {
     private const string DoPreco = PermissoesDoParticular.ConfigurarTabelaDoParticular;
@@ -107,7 +107,7 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
             var vigente = daLinha.Where(p => p.ConvenioId == col.ConvenioId && p.ProfissionalId == null && p.VigenteEm(hoje))
                 .OrderByDescending(p => p.Especificidade).ThenByDescending(p => p.VigenteDe).FirstOrDefault();
             var excecoes = daLinha.Count(p => p.ConvenioId == col.ConvenioId && p.ProfissionalId != null && p.VigenteEm(hoje));
-            return new PrecoNaCelula(col.ConvenioId, vigente?.Valor, vigente?.VigenteDe, excecoes);
+            return new PrecoNaCelula(col.ConvenioId, vigente?.Valor, vigente?.VigenteDe, excecoes, PrecoId: vigente?.Id);
         }).ToList();
 
     /// <summary>O nome da linha geral de cada tipo.</summary>
@@ -192,7 +192,7 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         ExigirLeituraDaTela();
         var c = await LerCadastroAsync(todosOsPrecos: false, ct).ConfigureAwait(false);
         var gerais = await GeraisComPrecoAsync(ct).ConfigureAwait(false);
-        var achados = Linhas(c, gerais, Hoje).Where(l => l.Ativo || filtro.Inativos).Where(l => Achou(l, filtro.Busca)).ToList();
+        var achados = Linhas(c, gerais, Hoje).Where(l => filtro.SoInativos ? !l.Ativo : l.Ativo || filtro.Inativos).Where(l => Achou(l, filtro.Busca)).ToList();
         var contagens = new Dictionary<GrupoDeServicos, int>
         {
             [GrupoDeServicos.Todos] = achados.Count,
@@ -206,7 +206,9 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         var tamanho = Math.Clamp(filtro.TamanhoDaPagina, 10, 200);
         var paginas = Math.Max(1, (int)Math.Ceiling(doGrupo.Count / (double)tamanho));
         var pagina = Math.Clamp(filtro.Pagina, 1, paginas);
-        return new CatalogoDeServicosNaTela(c.Colunas, doGrupo.Skip((pagina - 1) * tamanho).Take(tamanho).ToList(), doGrupo.Count, contagens, pagina, tamanho);
+        // v95.1: só a página que vai à tela pergunta "já foi usado?" (Excluir ou Remover no menu da linha).
+        var daPagina = await MarcarUsoAsync(doGrupo.Skip((pagina - 1) * tamanho).Take(tamanho).ToList(), ct).ConfigureAwait(false);
+        return new CatalogoDeServicosNaTela(c.Colunas, daPagina, doGrupo.Count, contagens, pagina, tamanho);
     }
 
     public async Task<ServicoNaTela?> AbrirAsync(ChaveDoServico chave, CancellationToken ct = default)

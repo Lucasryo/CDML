@@ -65,11 +65,14 @@ public sealed record ChaveDoServico(TipoDeServico Tipo, Guid Id)
 /// <summary>Uma coluna de preço: a primeira é o Particular (ConvenioId nulo); depois, um convênio ativo por coluna, pelo nome.</summary>
 public sealed record ColunaDePreco(Guid? ConvenioId, string Nome, bool EhOperadoraAns);
 
-/// <summary>Uma célula: o preço vigente hoje (nulo = "—"). Exceções = quantos preços só de um profissional há nesta coluna.</summary>
-public sealed record PrecoNaCelula(Guid? ConvenioId, decimal? Valor, DateOnly? Desde, int Excecoes = 0, bool Editavel = true);
+/// <summary>Uma célula: o preço vigente hoje (nulo = "—"). Exceções = quantos preços só de um profissional há nesta coluna.
+/// PrecoId (v95.1): o preço vigente, para o "Remover preço" (nulo no pacote e na célula vazia).</summary>
+public sealed record PrecoNaCelula(Guid? ConvenioId, decimal? Valor, DateOnly? Desde, int Excecoes = 0, bool Editavel = true, Guid? PrecoId = null);
 
+/// <param name="Usado">v95.1: já foi usado (agendamento, pacote vendido, atendimento, guia, preço cobrado…): o menu da linha mostra
+/// "Remover" (desativa); nunca usado, "Excluir" (apaga).</param>
 public sealed record ServicoNaLista(ChaveDoServico Chave, string Nome, int? DuracaoEmMinutos,
-    IReadOnlyList<PrecoNaCelula> Precos, bool Ativo, int? Sessoes = null, int? ValidadeEmDias = null)
+    IReadOnlyList<PrecoNaCelula> Precos, bool Ativo, int? Sessoes = null, int? ValidadeEmDias = null, bool Usado = false)
 {
     public GrupoDeServicos Grupo => GrupoDe(Chave);
 
@@ -95,8 +98,9 @@ public sealed record ServicoNaLista(ChaveDoServico Chave, string Nome, int? Dura
 }
 
 /// <param name="Busca">Sem acento nem caixa, no nome e no tipo ("consulta cardiológica", "usg", "diu", "retorno").</param>
+/// <param name="SoInativos">v95.1: o filtro "Desativados" (só os removidos, para reativar).</param>
 public sealed record FiltroDoCatalogo(string? Busca = null, GrupoDeServicos Grupo = GrupoDeServicos.Todos, bool Inativos = false,
-    int Pagina = 1, int TamanhoDaPagina = 50);
+    int Pagina = 1, int TamanhoDaPagina = 50, bool SoInativos = false);
 
 /// <summary>A lista paginada com as contagens das pílulas (sobre a busca, sem o filtro de grupo).</summary>
 public sealed record CatalogoDeServicosNaTela(IReadOnlyList<ColunaDePreco> Colunas, IReadOnlyList<ServicoNaLista> Linhas, int Total,
@@ -168,4 +172,23 @@ public interface IServicosEPrecos
     Task<Resultado> DesativarAsync(ChaveDoServico chave, CancellationToken ct = default);
 
     Task<Resultado> ReativarAsync(ChaveDoServico chave, CancellationToken ct = default);
+
+    /// <summary>v95.1: quanto o serviço já foi usado (nulo: não existe). Nunca usado: Excluir; usado: Remover (= <see cref="DesativarAsync"/>).</summary>
+    Task<UsoDoServico?> UsoAsync(ChaveDoServico chave, CancellationToken ct = default);
+
+    /// <summary>v95.1: apaga de verdade o serviço NUNCA usado, com os preços dele, e deixa a trilha. Usado: recusa ("use Remover").</summary>
+    Task<Resultado> ExcluirAsync(ChaveDoServico chave, CancellationToken ct = default);
+
+    /// <summary>
+    /// v95.1 "Remover preço" (particular, convênio ou exceção do profissional). Nunca cobrado: o preço é excluído (Valor = true). Já
+    /// cobrado: para de valer ontem e fica no histórico (Valor = false; o que começou hoje é corrigido no mesmo dia).
+    /// </summary>
+    Task<Resultado<bool>> RemoverPrecoAsync(Guid precoId, CancellationToken ct = default);
+}
+
+/// <summary>v95.1: o uso do serviço. Agendamentos: quantos o usam (a frase do "Remover"); Outros: pacote vendido, atendimento, guia,
+/// pedido, regra ou preço já cobrado.</summary>
+public sealed record UsoDoServico(int Agendamentos, int Outros)
+{
+    public bool Usado => Agendamentos + Outros > 0;
 }

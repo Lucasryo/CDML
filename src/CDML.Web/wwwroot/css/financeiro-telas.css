@@ -331,3 +331,8 @@
   .abas-e-acao:has([data-acao=incluir-procedimento]) { flex-wrap: wrap; padding-bottom: var(--esp-8); }
   .abas-e-acao [data-acao=incluir-procedimento] { flex: 1 0 100%; justify-content: center; }
 }
+
+/* v95.1: no celular, o filtro "Mostrar: Ativos/Desativados" desce para baixo da busca (a barra de filtros rola de lado e o escondia). */
+@media (max-width: 767px) {
+  [data-servicos] .barra-ferramentas .filtros { flex-wrap: wrap; overflow-x: visible; }
+}
