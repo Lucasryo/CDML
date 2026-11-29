@@ -29,37 +29,37 @@
     default:
         @if (_balcao is { } b && PodeBalcao)
         {
-            <section class="cartao pilha g-16" aria-labelledby="rc-formas" data-formas>
-                <div class="cartao__cab"><h2 class="cartao__titulo t-16" id="rc-formas">Como o paciente paga e para onde vai o dinheiro</h2></div>
-                <table class="tabela"><caption class="so-leitor">Formas de pagamento e a conta de cada uma</caption>
-                    <thead><tr><th scope="col">Forma de pagamento</th><th scope="col" class="col-folga">Vai para</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
+            <section class="pilha g-8" aria-labelledby="rc-formas" data-formas>
+                <h2 class="t-16" id="rc-formas">Como o paciente paga e para onde vai o dinheiro</h2>
+                <div class="tabela-caixa"><table class="tabela"><caption class="so-leitor">Formas de pagamento e a conta de cada uma</caption>
+                    <thead><tr><th scope="col" class="col-folga">Forma de pagamento</th><th scope="col">Vai para</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
                     <tbody>
-                        <tr data-forma="dinheiro"><td>Dinheiro</td><td class="col-folga">@(b.Gavetas.Count == 0 ? "—" : string.Join(", ", b.Gavetas.Select(g => g.Rotulo)))
+                        <tr data-forma="dinheiro"><td class="col-folga">Dinheiro</td><td>@(b.Gavetas.Count == 0 ? "—" : string.Join(", ", b.Gavetas.Select(g => g.Rotulo)))
                             <span class="celula__sub">a gaveta do caixa aberto no dia</span></td>
                             <td><Selo Texto="@(b.Gavetas.Count == 0 ? "Falta a conta" : "Pronto")" Tipo="@(b.Gavetas.Count == 0 ? "atencao" : "sucesso")" /></td>
                             <td class="col-acao">@if (PodeContas) {<Botao Tipo="texto" Compacto="true" OnClick="NovaGaveta" data-acao="nova-gaveta">@(b.Gavetas.Count == 0 ? "Cadastrar a gaveta" : "Outra gaveta")</Botao>}</td></tr>
-                        <tr data-forma="pix"><td>PIX</td><td class="col-folga">@Nome(b.Contas, b.ContaDoPixId)
+                        <tr data-forma="pix"><td class="col-folga">PIX</td><td>@Nome(b.Contas, b.ContaDoPixId)
                             <span class="celula__sub">@(_pix?.Chave is { } ch ? $"chave: {ch}" : "sem chave PIX cadastrada")</span></td>
                             <td><Selo Texto="@(b.ContaDoPixId is null || _pix?.Chave is null ? "Falta a conta" : "Pronto")" Tipo="@(b.ContaDoPixId is null || _pix?.Chave is null ? "atencao" : "sucesso")" /></td>
                             <td class="col-acao"><Botao Tipo="texto" Compacto="true" OnClick="() => Trocar(Forma.Pix)" data-acao="trocar-pix">@(b.ContaDoPixId is null ? "Escolher a conta" : "Trocar")</Botao></td></tr>
-                        <tr data-forma="cartoes"><td>Cartão de débito e crédito</td><td class="col-folga">@Nome(b.Contas, b.ContaDosCartoesId)
+                        <tr data-forma="cartoes"><td class="col-folga">Cartão de débito e crédito</td><td>@Nome(b.Contas, b.ContaDosCartoesId)
                             @if (b.ContaDosCartoesId is null) {<span class="celula__sub">a recepção não recebe por aqui</span>}</td>
                             <td><Selo Texto="@(b.ContaDosCartoesId is null ? "Falta a conta" : "Pronto")" Tipo="@(b.ContaDosCartoesId is null ? "atencao" : "sucesso")" /></td>
                             <td class="col-acao"><Botao Tipo="texto" Compacto="true" OnClick="() => Trocar(Forma.Cartoes)" data-acao="trocar-cartoes">@(b.ContaDosCartoesId is null ? "Escolher a conta" : "Trocar")</Botao></td></tr>
-                        <tr data-forma="categoria"><td>Onde entra a receita</td><td class="col-folga">@Nome(b.Categorias, b.CategoriaDaReceitaId)
+                        <tr data-forma="categoria"><td class="col-folga">Onde entra a receita</td><td>@Nome(b.Categorias, b.CategoriaDaReceitaId)
                             <span class="celula__sub">a categoria do plano de contas</span></td>
                             <td><Selo Texto="@(b.CategoriaDaReceitaId is null ? "Falta a categoria" : "Pronto")" Tipo="@(b.CategoriaDaReceitaId is null ? "atencao" : "sucesso")" /></td>
                             <td class="col-acao"><Botao Tipo="texto" Compacto="true" OnClick="() => Trocar(Forma.Categoria)" data-acao="trocar-categoria">Trocar</Botao></td></tr>
                     </tbody>
-                </table>
+                </table></div>
                 @if (b.AlteradaPor is { } quem && b.AlteradaEm is { } em) {<p class="t-12 suave">Mudado por @quem em @Formato.DataHora(em).</p>}
             </section>
         }
 
         @if (PodeContas || Usuario.Pode(P.Ver))
         {
-            <section class="cartao pilha g-16" aria-labelledby="rc-contas" data-contas>
-                <div class="cartao__cab"><h2 class="cartao__titulo t-16" id="rc-contas">Contas do banco e do caixa</h2>
+            <section class="pilha g-8" aria-labelledby="rc-contas" data-contas>
+                <div class="linha g-16 entre"><h2 class="t-16" id="rc-contas">Contas do banco e do caixa</h2>
                     @if (PodeContas) {<Botao Icone="mais" Compacto="true" OnClick="NovaConta" data-acao="nova-conta">Nova conta</Botao>}</div>
                 @if (_contas.Count == 0)
                 {
@@ -82,8 +82,8 @@
 
         @if (_balcao is not null && PodeBalcao)
         {
-            <section class="cartao pilha g-16 larg-form" aria-labelledby="rc-pacote" data-aviso-do-pacote>
-                <h2 class="cartao__titulo t-16" id="rc-pacote">Aviso de pacote acabando</h2>
+            <section class="pilha g-8 larg-form" aria-labelledby="rc-pacote" data-aviso-do-pacote>
+                <h2 class="t-16" id="rc-pacote">Aviso de pacote acabando</h2>
                 <div class="linha g-8 alinha-fim">
                     <CampoTexto Rotulo="Avisar quando faltarem (sessões)" Id="rc-aviso" Valor="@_aviso" ValorChanged="v => _aviso = v" Numerico="true" Maximo="2" Opcional="true"
                                 Dica="Na chegada, no cartão da agenda e no sino. Em branco: 2." Erro="@_rAviso?.FraseSemCampo" />
