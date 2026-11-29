@@ -595,7 +595,8 @@ def conferir_col_folga(raiz: Path, a: Path, t: str, linhas: list[str]) -> list[A
 # ───────────────────────── 3. Botão ocupado (lição 37) ─────────────────────────
 
 BOTAO = re.compile(r"<button\b[^>]*>", re.S)
-DESLIGADO_OCUPADO = re.compile(r"\bdisabled\s*=\s*\"[^\"]*(ocupad|gravand|salvand|enviand|processand|busy)[^\"]*\"", re.I)
+# (?<![-\w]): "aria-disabled" é o jeito certo (lição 37) e não pode casar como "disabled".
+DESLIGADO_OCUPADO = re.compile(r"(?<![-\w])disabled\s*=\s*\"[^\"]*(ocupad|gravand|salvand|enviand|processand|busy)[^\"]*\"", re.I)
 
 
 def conferir_botao_ocupado(raiz: Path, a: Path, t: str, linhas: list[str]) -> list[Achado]:

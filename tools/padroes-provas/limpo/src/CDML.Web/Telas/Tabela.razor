@@ -4,6 +4,7 @@
 <tr><td class="col-folga">@if (Pct is { } p) {<Medidor Percentual="@p" />}</td><td>@Valor</td></tr>
 </tbody></table>
 <Botao Tipo="principal" Ocupado="_gravando" OnClick="SalvarAsync">Salvar</Botao>
+<button type="button" class="barra-lote__baixar" @onclick="SalvarAsync" aria-disabled="@(_gravando ? "true" : null)">Registrar</button>
 <Flutuante Aberto="true" Titulo="Nova guia" OnFechar="SalvarAsync">
     <p>@($"Olá, {Nome}!")</p>
     <p>Devolver o pagamento</p>
