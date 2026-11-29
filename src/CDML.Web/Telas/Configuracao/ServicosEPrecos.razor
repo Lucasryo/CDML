@@ -78,7 +78,7 @@
                     <td class="col-preco num" data-coluna="@col.Nome" data-celula="@Celula(col.ConvenioId)" @onclick:stopPropagation="true">
                         @if (c is null || !c.Editavel) { }
                         else if (EmEdicao(l, col)) {
-                            <div class="preco-edicao" @onkeydown="e => TeclaNaEdicaoAsync(e)" @ref="_trechoDaEdicao">
+                            <div class="preco-edicao" @onkeydown="TeclaNaEdicao" @onkeyup="e => SoltouNaEdicaoAsync(e)" @ref="_trechoDaEdicao">
                                 <div class="preco-edicao__campos">
                                     <CampoDinheiro Rotulo="@($"Preço de {l.Nome} no {col.Nome}")" Id="sp-celula" Valor="_valorDaEdicao" ValorChanged="v => _valorDaEdicao = v" NaoLeuChanged="v => _naoLeu = v" Exemplo="—" Classe="campo--compacto" data-foco />
                                     <Botao Tipo="principal" Compacto="true" OnClick="SalvarCelulaAsync" Gravando="_gravando" RotuloAoGravar="Salvando…" data-acao="salvar-preco">Salvar</Botao>
@@ -617,10 +617,18 @@
         _gravando = false;
     }
 
-    private async Task TeclaNaEdicaoAsync(KeyboardEventArgs e)
+    private void TeclaNaEdicao(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") CancelarCelula();
-        else if (e.Key == "Enter") await SalvarCelulaAsync();
+    }
+
+    /// <summary>
+    /// CI da v93: o Enter grava ao SOLTAR a tecla. O campo de dinheiro entrega o valor no "change", que o navegador dispara depois do
+    /// keydown do Enter: gravando no keydown, a célula gravava o valor de antes (vazia: fechava sem gravar; com preço: o preço antigo).
+    /// </summary>
+    private async Task SoltouNaEdicaoAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SalvarCelulaAsync();
     }
 
     private async Task SalvarCelulaAsync()

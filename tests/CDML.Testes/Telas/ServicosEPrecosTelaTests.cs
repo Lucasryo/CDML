@@ -96,16 +96,20 @@ public class ServicosEPrecosTelaTests : ContextoDasTelas
         // Um preço inválido: a frase fica na célula e o campo continua aberto.
         NaFila(t, () => celula().QuerySelector("[data-acao=editar-preco]")!.Click());
         Esperar(t, () => t.FindAll("#sp-celula").Count == 1);
-        NaFila(t, () => t.Find("#sp-celula").Change("12,345"));
+        // A ordem do navegador: keydown do Enter, depois o change do campo, depois o keyup (CI da v93).
         NaFila(t, () => t.Find(".preco-edicao").KeyDown("Enter"));
+        NaFila(t, () => t.Find("#sp-celula").Change("12,345"));
+        NaFila(t, () => t.Find(".preco-edicao").KeyUp("Enter"));
         Esperar(t, () => t.FindAll("[data-erro-da-celula]").Count == 1 || t.FindAll("#sp-celula").Count == 0);
         if (t.FindAll("[data-erro-da-celula]").Count == 1) t.FindAll("#sp-celula").Should().HaveCount(1);
 
         // Enter grava e a célula mostra o valor novo.
         if (t.FindAll("#sp-celula").Count == 0) NaFila(t, () => celula().QuerySelector("[data-acao=editar-preco]")!.Click());
         Esperar(t, () => t.FindAll("#sp-celula").Count == 1);
-        NaFila(t, () => t.Find("#sp-celula").Change("149,00"));
+        // A ordem do navegador: keydown do Enter, depois o change do campo, depois o keyup (CI da v93).
         NaFila(t, () => t.Find(".preco-edicao").KeyDown("Enter"));
+        NaFila(t, () => t.Find("#sp-celula").Change("149,00"));
+        NaFila(t, () => t.Find(".preco-edicao").KeyUp("Enter"));
         Esperar(t, () => t.FindAll("#sp-celula").Count == 0 && celula().TextContent.Contains("149,00", StringComparison.Ordinal));
     }
 
@@ -158,8 +162,10 @@ public class ServicosEPrecosTelaTests : ContextoDasTelas
         var antes = linha.QuerySelector("td[data-celula=particular]")!.TextContent.Trim();
         NaFila(t, () => t.Find($"tr[data-linha='{chave}'] td[data-celula=particular] [data-acao=editar-preco]").Click());
         Esperar(t, () => t.FindAll("#sp-celula").Count == 1);
-        NaFila(t, () => t.Find("#sp-celula").Change("abc"));
+        // A ordem do navegador: keydown do Enter, depois o change do campo, depois o keyup (CI da v93).
         NaFila(t, () => t.Find(".preco-edicao").KeyDown("Enter"));
+        NaFila(t, () => t.Find("#sp-celula").Change("abc"));
+        NaFila(t, () => t.Find(".preco-edicao").KeyUp("Enter"));
         perguntas.Should().BeEmpty("\"abc\" não é \"apagou\": nada de \"Tirar o preço?\"");
         t.FindAll("#sp-celula").Should().HaveCount(1, "o campo continua aberto, com a frase do que não leu");
         NaFila(t, () => t.Find(".preco-edicao").KeyDown("Escape"));
