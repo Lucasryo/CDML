@@ -9,6 +9,8 @@
    Serviços e preços. O endereço antigo (favorito, atalho, link de outra tela) leva para lá, com o filtro certo; nada some. *@
 
 <p class="so-leitor" role="status">Abrindo Serviços e preços…</p>
+@* Sem JS ou se a navegação demorar, um caminho de saída visível (TodasAsTelasAbrem: toda tela tem uma ação ou um link). *@
+<p class="t-14"><a href="configuracao/servicos-e-precos" data-acao="abrir-servicos-e-precos">Abrir Serviços e preços</a></p>
 
 @code {
     [SupplyParameterFromQuery(Name = "convenio")] public Guid? Convenio { get; set; }
