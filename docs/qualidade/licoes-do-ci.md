@@ -268,3 +268,14 @@ tinham lição (35, 37, 38 e 39), e cada um custava um build inteiro e uma volta
 - Regra nova = pasta nova em `tools/padroes-provas/` com o erro plantado; `python3 tools/conferir-padroes.py --provar` confere que
   cada regra reprova o erro e que a pasta `limpo` (o jeito certo) passa. O CI roda a prova junto.
 - Lição nova sobre padrão de tela? Pergunte se dá para virar regra deste script antes de escrever só o texto.
+
+## 41. Espere o que a tela precisa, com o prazo do `Esperar`: o 1 s do bUnit não basta no CI
+- Rodada v96 (#290, #291). Dois testes de tela caíam só no CI carregado. Para achar, a latência da prévia (`Espera.Curta`, 120 ms)
+  foi esticada, num experimento local, para um sorteio de 0 a 800 ms. Assim, o que cai às vezes no CI cai aqui em poucas rodadas.
+- Recebimento em frase: a tela pegava a conta da última vez antes de a lista de contas chegar. Sem a lista, a conta caía, e uma
+  resposta atrasada apagava a forma já escolhida. Corrigido no componente: a "última vez" espera a lista de contas e só preenche o
+  que está vazio. A prova segura a resposta do serviço num `TaskCompletionSource` até o teste agir, e falha sem a correção.
+- `WaitForElement`, `WaitForState` e `WaitForAssertion` sem prazo esperavam 1 s, o padrão do bUnit, contra 5 s do `Esperar`.
+  Agora o `ContextoDasTelas` põe o `DefaultWaitTimeout` em `Prazo` (5 s), o mesmo prazo para toda espera.
+- Ao escrever o teste: espere o sinal que só aparece DEPOIS da leitura toda, não o que aparece no começo dela.
+- Ao corrigir a tela: resposta de serviço que chega depois não apaga o que a pessoa já escolheu.
