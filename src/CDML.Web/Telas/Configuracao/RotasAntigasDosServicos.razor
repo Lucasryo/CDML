@@ -1,0 +1,32 @@
+@page "/configuracao/especialidades"
+@page "/configuracao/procedimentos"
+@page "/configuracao/particular"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PE.Configurar + "|" + PP.ConfigurarTabelaDoParticular)]
+@using PE = CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades
+@using PP = CDML.Aplicacao.Recepcao.PermissoesDoParticular
+@inject NavigationManager Nav
+@* v93 (dono): Especialidades e exames, Procedimentos e sessões, Tabela do particular e o preço do convênio viraram uma tela só,
+   Serviços e preços. O endereço antigo (favorito, atalho, link de outra tela) leva para lá, com o filtro certo; nada some. *@
+
+<p class="so-leitor" role="status">Abrindo Serviços e preços…</p>
+
+@code {
+    [SupplyParameterFromQuery(Name = "convenio")] public Guid? Convenio { get; set; }
+
+    // Lição 46: navegar no OnAfterRender (no OnInitialized, a pré-renderização lança NavigationException).
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        var caminho = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].TrimEnd('/');
+        Nav.NavigateTo(Destino(caminho, Convenio), replace: true);
+    }
+
+    /// <summary>O destino da rota antiga (uma regra, um teste): especialidades → consultas; procedimentos → sessões; particular → todos (ou o convênio).</summary>
+    public static string Destino(string caminho, Guid? convenio) => caminho switch
+    {
+        "configuracao/especialidades" => "configuracao/servicos-e-precos?grupo=consultas",
+        "configuracao/procedimentos" => "configuracao/servicos-e-precos?grupo=sessoes",
+        _ when convenio is { } c => $"configuracao/servicos-e-precos?convenio={c}",
+        _ => "configuracao/servicos-e-precos",
+    };
+}

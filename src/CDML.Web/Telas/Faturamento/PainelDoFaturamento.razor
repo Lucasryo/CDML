@@ -30,7 +30,7 @@
         }
     </div>
 </header>
-<PortaComVisoes Grupo="PortasDoFinanceiro.Convenios" Ativa="painel" />
+<PortaDosConvenios Ativa="painel" />
 
 @switch (_leitura.Estado)
 {
@@ -52,7 +52,7 @@
         if (p.NenhumaGuia)
         {
             <EstadoVazio Titulo="Nenhuma guia ainda" Texto="Aparecem com o primeiro atendimento de convênio. Antes, confira os convênios e os preços.">
-                <Acoes><Botao Tipo="principal" Href="faturamento/guias?acao=nova">Nova guia</Botao><Botao Href="configuracao/convenios">Convênios e preços</Botao></Acoes>
+                <Acoes><Botao Tipo="principal" Href="faturamento/guias?acao=nova">Nova guia</Botao><Botao Href="configuracao/convenios">Convênios</Botao></Acoes>
             </EstadoVazio>
             break;
         }

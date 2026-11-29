@@ -81,6 +81,33 @@ public sealed class EspecialidadeDaClinica
         AlteradoPorNome = autor.Nome;
     }
 
+    /// <summary>v93 (dono): o retorno da consulta é grátis por padrão em até 30 dias.</summary>
+    public const int RetornoGratisPadrao = 30;
+
+    /// <summary>O maior prazo do retorno grátis (o mesmo teto do retorno devido).</summary>
+    public const int RetornoGratisMaximo = 365;
+
+    /// <summary>
+    /// v93 (dono, "Serviços e preços"): a regra do retorno é da consulta da especialidade. Até este número de dias depois de uma
+    /// consulta da especialidade, o retorno do paciente sai grátis; 0: o retorno é cobrado pelo preço da tabela (Retorno). Quem aplica
+    /// é a <c>RegraDoRetorno</c> (Aplicação): o Agendar, a conta prevista e o balcão leem dela.
+    /// </summary>
+    public int RetornoGratisEmDias { get; private set; } = RetornoGratisPadrao;
+
+    /// <summary>Muda o prazo do retorno grátis (0 = retorno cobrado). Não mexe no que já foi marcado nem cobrado.</summary>
+    public void DefinirRetorno(int dias, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (dias is < 0 or > RetornoGratisMaximo)
+        {
+            throw new RegraVioladaException($"O retorno grátis vai de 0 (retorno cobrado) a {RetornoGratisMaximo} dias.", "retornoGratisEmDias");
+        }
+
+        RetornoGratisEmDias = dias;
+        AlteradoEm = agora;
+        AlteradoPorNome = autor.Nome;
+    }
+
     public static EspecialidadeDaClinica Criar(string? nome, string? tituloDoProfissional, int ordem, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(autor);

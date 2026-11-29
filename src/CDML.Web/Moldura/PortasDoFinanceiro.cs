@@ -48,29 +48,60 @@ public static class PortasDoFinanceiro
     /// <summary>O nome da v88, para o MenuDoSistema (do Design) até ele trocar a referência para <see cref="Pacotes"/>.</summary>
     public static GrupoDeVisoes Vendas => Pacotes;
 
-    /// <summary>Convênios: painel, guias, autorizações, lotes e glosas (o grupo some do menu sem convênio ativo).</summary>
+    /// <summary>
+    /// v93 (dono, adendo B; desenho do Design, seção 3): a porta Convênios num lugar só. O Painel do faturamento fica como 1ª aba
+    /// (nada sai); depois o cadastro do convênio (que saiu de Serviços e preços) e o TISS. A aba "Preços" é um atalho para Serviços
+    /// e preços (a tela é de lá: não entra no grupo, para nenhuma tela ficar em duas portas); ver <see cref="AbasDosConvenios"/>.
+    /// </summary>
     public static readonly GrupoDeVisoes Convenios = new("convenios", "Convênios",
     [
         new("painel", "Painel", "faturamento"),
-        new("guias", "Guias", "faturamento/guias"),
+        new("convenios", "Convênios", "configuracao/convenios"),
         new("autorizacoes", "Autorizações", "faturamento/autorizacoes"),
-        new("lotes", "Auditoria e lotes", "faturamento/lotes"),
-        new("glosas", "Glosas e recursos", "faturamento/glosas"),
+        new("guias", "Guias", "faturamento/guias"),
+        new("lotes", "Lotes", "faturamento/lotes"),
+        new("glosas", "Glosas", "faturamento/glosas"),
     ]);
 
-    /// <summary>Serviços e preços: o que a clínica atende e quanto custa (rota nova "configuracao/servicos-e-precos" = Especialidades).</summary>
+    /// <summary>O id da aba "Preços" da porta Convênios (o atalho para Serviços e preços).</summary>
+    public const string AbaDePrecos = "precos";
+
+    /// <summary>O cadastro do convênio (a aba Convênios): fica no menu mesmo sem convênio em uso, para criar o primeiro.</summary>
+    public const string CadastroDosConvenios = "configuracao/convenios";
+
+    /// <summary>
+    /// As abas da porta Convênios, na ordem: Painel, Convênios, Preços (Serviços e preços, filtrado pelo convênio escolhido) e o
+    /// TISS. Sem TISS (o convênio escolhido não é operadora ANS, ou a clínica não tem nenhum convênio ANS em uso): só Convênios e
+    /// Preços, porque cartão e assistência não têm guia.
+    /// </summary>
+    public static IReadOnlyList<VisaoDaPorta> AbasDosConvenios(Guid? convenioId = null, bool comTiss = true)
+    {
+        var sufixo = convenioId is { } id ? $"?convenio={id}" : string.Empty;
+        var cadastro = new VisaoDaPorta("convenios", "Convênios", CadastroDosConvenios + sufixo);
+        var precos = new VisaoDaPorta(AbaDePrecos, "Preços", "configuracao/servicos-e-precos" + sufixo);
+        if (!comTiss) return [cadastro, precos];
+        return [Convenios.Visoes[0], cadastro, precos, .. Convenios.Visoes.Skip(2)];
+    }
+
+    /// <summary>A clínica tem algum convênio ANS em uso (não encerrado)? Sem nenhum, a porta não mostra as abas do TISS.</summary>
+    public static bool TemTiss(IEnumerable<(CDML.Dominio.Faturamento.SituacaoDoConvenio Situacao, bool EhOperadoraAns)> convenios) =>
+        convenios.Any(c => c.EhOperadoraAns && c.Situacao != CDML.Dominio.Faturamento.SituacaoDoConvenio.Encerrado);
+
+    /// <summary>Serviços e preços (v93): o que a clínica atende e quanto custa, com o preço do particular e dos convênios, numa tela só.</summary>
     public static readonly GrupoDeVisoes ServicosEPrecos = new("servicos-e-precos", "Serviços e preços",
     [
-        new("especialidades", "Especialidades e exames", "configuracao/servicos-e-precos"),
-        new("procedimentos", "Procedimentos e sessões", "configuracao/procedimentos"),
-        new("particular", "Tabela do particular", "configuracao/particular"),
-        new("convenios", "Convênios e preços", "configuracao/convenios"),
+        // v93 (dono): uma tela só, sem abas. As rotas antigas (especialidades, procedimentos, particular) redirecionam para ela.
+        new("servicos", "Serviços e preços", "configuracao/servicos-e-precos"),
     ]);
 
     public static IReadOnlyList<GrupoDeVisoes> Todos { get; } = [ContasAPagar, ContasAReceber, FluxoDeCaixa, Fechamento, Pacotes, Convenios, ServicosEPrecos];
 
-    /// <summary>As rotas da porta Convênios: saem do menu quando a clínica não tem convênio em uso (o endereço continua abrindo).</summary>
-    public static bool EDoConvenio(string endereco) => Convenios.Contem(endereco);
+    /// <summary>
+    /// As rotas do TISS da porta Convênios: saem do menu quando a clínica não tem convênio em uso (o endereço continua abrindo). O
+    /// cadastro do convênio fica (<see cref="SemOsConvenios"/>), senão a clínica só do particular não teria onde criar o primeiro.
+    /// </summary>
+    public static bool EDoConvenio(string endereco) =>
+        Convenios.Contem(endereco) && !CadastroDosConvenios.Equals(endereco.Split('?', '#')[0].Trim('/'), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// A clínica usa convênio: há algum que não está encerrado (o pausado ainda tem guias no ciclo). Clínica só do particular, ou com
@@ -79,10 +110,20 @@ public static class PortasDoFinanceiro
     public static bool UsaConvenio(IEnumerable<CDML.Dominio.Faturamento.SituacaoDoConvenio> situacoes) =>
         situacoes.Any(s => s != CDML.Dominio.Faturamento.SituacaoDoConvenio.Encerrado);
 
-    /// <summary>O menu sem a porta Convênios; setor que fica sem item que abra some.</summary>
+    /// <summary>
+    /// O menu sem o TISS: o item da porta Convênios passa a abrir só o cadastro dos convênios (para criar o primeiro); outro item
+    /// que só abre TISS sai; setor que fica sem item que abra some.
+    /// </summary>
     public static IReadOnlyList<GrupoDoMenu> SemOsConvenios(IReadOnlyList<GrupoDoMenu> grupos)
     {
         ArgumentNullException.ThrowIfNull(grupos);
-        return grupos.Select(g => g with { Itens = g.Itens.Where(i => !EDoConvenio(i.Href)).ToList() }).Where(g => g.Itens.Any(i => !i.Fase2)).ToList();
+        static ItemDoMenu? SemTiss(ItemDoMenu i)
+        {
+            if (!i.Enderecos.Any(EDoConvenio)) return i;
+            var restam = i.Enderecos.Where(e => !EDoConvenio(e)).ToList();
+            return restam.Count == 0 ? null : i with { Href = restam[0], Outros = restam.Skip(1).ToList() };
+        }
+
+        return grupos.Select(g => g with { Itens = g.Itens.Select(SemTiss).OfType<ItemDoMenu>().ToList() }).Where(g => g.Itens.Any(i => !i.Fase2)).ToList();
     }
 }

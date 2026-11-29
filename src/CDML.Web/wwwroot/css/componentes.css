@@ -690,7 +690,10 @@ button.fluxo__etapa-ir:hover { background: var(--cor-hover); }
 @media (pointer: coarse), (max-width: 1023px) {
   .fluxo-pilula, .fluxo-pilulas--pequenas .fluxo-pilula, .fluxo__etapa-ir { min-height: var(--controle-48); }
   /* v91 (lição 27): o item do menu da linha ("Configurar a agenda", "Mais ações") também tem 48 no toque. */
-  .menu-linha__item { height: var(--controle-48); }
+  /* v93: com mais uma classe, porque a regra de base (.menu-linha__item, 40) vem depois neste arquivo e ganhava (QA v93, 768). */
+  .menu-linha .menu-linha__item { height: var(--controle-48); }
+  /* Caixa de marcar no toque: a linha inteira (rótulo + caixa) com 48, como os outros controles (lição 27). */
+  label.marca { min-height: var(--controle-48); }
 }
 @media (prefers-reduced-motion: reduce) { .fluxo-pilula, button.fluxo__etapa-ir { transition: none; } }
 /* Anel de progresso (AnelDeProgresso): o traço lagoa sobre o fio, na proporção do que está feito; 48 no cartão, 32 no trilho. */

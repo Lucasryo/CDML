@@ -33,7 +33,7 @@
             Gerar lotes das @pl.Resumo.BaixadasSemLote baixadas</Botao>
     }
 </header>
-<PortaComVisoes Grupo="PortasDoFinanceiro.Convenios" Ativa="lotes" />
+<PortaDosConvenios Ativa="lotes" />
 
 @if (_aba == AbaAchados)
 {
@@ -147,7 +147,7 @@ else
             {
                 <FaixaDeAcao data-impedimento>
                     <ChildContent><strong>Gerar lote está bloqueado.</strong> @falta</ChildContent>
-                    <Acao><Botao Tipo="texto" Compacto="true" Href="configuracao/integracoes?aba=clinica" data-acao="abrir-dados-da-clinica">Dados da clínica</Botao></Acao>
+                    <Acao><Botao Tipo="texto" Compacto="true" Href="configuracao/a-clinica" data-acao="abrir-dados-da-clinica">Dados da clínica</Botao></Acao>
                 </FaixaDeAcao>
             }
             @if (_rGerar is { Ok: false } recusa)

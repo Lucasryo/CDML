@@ -91,7 +91,7 @@ public class LotesTelaTests : ContextoDasTelas
         banco.Clinica = banco.Clinica with { Cnes = null };
         var t = Abrir();
         t.Find("[data-impedimento]").TextContent.Should().Contain("Gerar lote está bloqueado").And.Contain("Falta o CNES da clínica");
-        t.Find("[data-acao=abrir-dados-da-clinica]").GetAttribute("href").Should().Be("configuracao/integracoes?aba=clinica");
+        t.Find("[data-acao=abrir-dados-da-clinica]").GetAttribute("href").Should().Be("configuracao/a-clinica");
         t.Find("[data-acao=gerar-lotes]").HasAttribute("disabled").Should().BeTrue();
         t.FindAll("[data-acao=gerar-um]").Should().BeEmpty();
     }

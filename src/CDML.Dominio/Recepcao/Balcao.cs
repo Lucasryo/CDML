@@ -180,6 +180,21 @@ public sealed class PrecoDoParticular
         EncerradoPorNome = autor.Nome;
     }
 
+    /// <summary>
+    /// v93 (Serviços e preços): o preço trocado no MESMO dia em que começou (o erro de digitação na célula) não chega a valer: a
+    /// vigência fecha antes de começar (fim na véspera do início) e ele fica no histórico como corrigido. Nada se apaga.
+    /// </summary>
+    public void CorrigirNoMesmoDia(Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        VigenteAte = VigenteDe.AddDays(-1);
+        EncerradoEm = agora;
+        EncerradoPorNome = autor.Nome;
+    }
+
+    /// <summary>A especialidade foi renomeada no cadastro: o preço passa a guardar o nome novo (no mesmo salvamento da renomeação).</summary>
+    public void RenomearEspecialidade(string novoNome) => Especialidade = LimparEspecialidade(novoNome);
+
     internal static string? LimparEspecialidade(string? especialidade) => string.IsNullOrWhiteSpace(especialidade) ? null : especialidade.Trim();
 
     internal static string? LimparCodigo(string? codigo)

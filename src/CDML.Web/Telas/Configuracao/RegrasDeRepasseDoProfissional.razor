@@ -1,0 +1,236 @@
+@using CDML.Aplicacao.Financeiro
+@using TipoDeRepasse = CDML.Dominio.Financeiro.TipoDeRepasse
+@using BaseDoRepasse = CDML.Dominio.Financeiro.BaseDoRepasse
+@using OrigemDaRegra = CDML.Dominio.Financeiro.OrigemDaRegra
+@using CalculoDoParticular = CDML.Dominio.Financeiro.CalculoDoParticular
+@inject IRepasses Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<RegrasDeRepasseDoProfissional> Log
+@* v93 (dono, adendo C): o repasse junto do profissional. TODAS as regras de repasse dele (a padrão, por atendimento ou procedimento e
+   por convênio) ficam na aba "Valores e repasse" do Editar; Financeiro › Repasses fica só com o fechamento do mês. A tela só
+   desenha: as regras, as frases e as recusas vêm do serviço de repasses (o mesmo de antes). Está dentro do pop-out do Editar:
+   "Nova regra" e "Encerrar" abrem NO LUGAR (nunca pop-out sobre pop-out). Regra não se altera: para mudar, encerre e cadastre outra. *@
+
+<section class="pilha g-16" data-regras-do-profissional aria-labelledby="rg-titulo">
+    <div class="linha g-8 entre linha--quebra">
+        <div class="pilha g-4">
+            <h3 class="t-16" id="rg-titulo">Regras de repasse</h3>
+            <p class="t-12 suave">Por atendimento, procedimento ou convênio. A mais específica vale; o que já foi fechado não muda.</p>
+        </div>
+        @if (PodeConfigurar && _form is null && _encerrando is null)
+        {
+            <Botao Icone="mais" OnClick="NovaRegraAsync" data-acao="nova-regra">Nova regra</Botao>
+        }
+    </div>
+
+    @if (_form is { } f)
+    {
+        <div class="cartao pilha g-16" data-form-da-regra role="group" aria-label="Nova regra de repasse">
+            <p class="t-12 suave">Não se altera depois: para mudar, encerre e cadastre outra.</p>
+            @if (_rRegra is { Ok: false } recusa && (recusa.Erros.Count == 0 || recusa.Erro("Profissional") is not null)) {<Aviso Tipo="erro" data-recusa>@(recusa.Erro("Profissional") ?? recusa.Mensagem)</Aviso>}
+            <CampoSegmentado Rotulo="Vale para" Id="rg-origem" Opcoes="Origens" @bind-Valor="f.Origem" Erro="@_rRegra?.Erro("Origem")" />
+            @if (f.Origem == nameof(OrigemDaRegra.Particular))
+            {
+                <div class="grade grade--2" data-campos-do-particular>
+                    <CampoSelecao Rotulo="Atendimento" Id="rg-atendimento" Opcoes="TiposDeAtendimento" @bind-Valor="f.TipoDoAtendimento" Escolha="Todos os atendimentos" Opcional="true" />
+                    <CampoSegmentado Rotulo="Calcular sobre" Id="rg-calculo" Opcoes="Calculos" @bind-Valor="f.Calculo" Dica="No particular, o repasse é sempre sobre o dinheiro que entrou." />
+                </div>
+            }
+            <div class="grade grade--2">
+                @if (f.Origem != nameof(OrigemDaRegra.Particular))
+                {
+                    <CampoEscolha Rotulo="Convênio" Id="rg-convenio" Opcoes="@([new(Todos, "Todos os convênios"), .. EscolhaDe(_opcoes?.Convenios)])" Valor="@(f.Convenio ?? Todos)" ValorChanged="v => f.Convenio = SemTodos(v)" Opcional="true" Procurar="Nome do convênio" Erro="@_rRegra?.Erro("Convenio")" />
+                }
+                <CampoEscolha Rotulo="Procedimento" Id="rg-procedimento" Opcoes="@([new(Todos, "Todos os procedimentos"), .. EscolhaDeProcedimento(f)])" Valor="@(f.Procedimento ?? Todos)" ValorChanged="v => f.Procedimento = SemTodos(v)" Opcional="true" Procurar="Nome ou código" Erro="@_rRegra?.Erro("Procedimento")" />
+            </div>
+            <div class="grade grade--2">
+                <CampoSegmentado Rotulo="Como" Id="rg-tipo" Opcoes="Tipos" Valor="@f.Tipo.ToString()" ValorChanged="v => TrocarTipo(f, v)" Erro="@_rRegra?.Erro("Tipo")" />
+                @if (f.Tipo == TipoDeRepasse.Percentual)
+                {
+                    <CampoTexto Rotulo="Percentual" Id="rg-valor" @bind-Valor="f.Percentual" Numerico="true" Maximo="6" Exemplo="60" Erro="@_rRegra?.Erro("Valor")" Dica="De 0,01 a 100, sem o sinal de %." data-foco />
+                }
+                else
+                {
+                    <CampoDinheiro Rotulo="Valor por procedimento" Id="rg-valor" @bind-Valor="f.Fixo" Erro="@_rRegra?.Erro("Valor")" />
+                }
+            </div>
+            <div class="grade grade--2">
+                @if (f.Origem != nameof(OrigemDaRegra.Particular))
+                {
+                    <CampoSegmentado Rotulo="Sobre" Id="rg-base" Opcoes="Bases" @bind-Valor="f.Base" Erro="@_rRegra?.Erro("Base")" Dica="Sobre o recebido, o repasse só entra depois de o convênio pagar." />
+                }
+                <CampoData Rotulo="Vale desde" Id="rg-de" @bind-Valor="f.VigenteDe" Erro="@_rRegra?.Erro("VigenteDe")" Dica="Conta a data do atendimento." />
+            </div>
+            <div class="linha g-8 fim">
+                <Botao OnClick="() => _form = null" data-acao="cancelar-regra">Cancelar</Botao>
+                <Botao Tipo="principal" OnClick="SalvarRegraAsync" RotuloAoGravar="Cadastrando…" data-acao="salvar-regra">Cadastrar regra</Botao>
+            </div>
+        </div>
+    }
+    else if (_encerrando is { } e)
+    {
+        <div class="cartao pilha g-16" data-encerrar-regra role="group" aria-label="Encerrar a regra">
+            <p>@e.Alcance: @e.Regra. A regra continua valendo para os atendimentos até o último dia; o que já foi fechado não muda.</p>
+            @if (_rEncerrar is { Ok: false } recusa && recusa.Erros.Count == 0) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+            <CampoData Rotulo="Último dia em que vale" Id="re-ate" @bind-Valor="_ultimoDia" Erro="@_rEncerrar?.Erro("VigenteAte")" data-foco />
+            <div class="linha g-8 fim">
+                <Botao OnClick="() => _encerrando = null">Voltar</Botao>
+                <Botao Tipo="perigo" OnClick="EncerrarAsync" RotuloAoGravar="Encerrando…" data-acao="confirmar-encerrar">Encerrar a regra</Botao>
+            </div>
+        </div>
+    }
+
+    @switch (_regras.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _regras.Dado is null:
+            <p class="so-leitor" role="status">Carregando as regras de repasse…</p>
+            <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao carregar as regras de repasse" Texto="As regras não foram lidas. Nenhuma regra foi alterada." OnTentarDeNovo="CarregarAsync" Quando="_regras.FalhouEm" />
+            break;
+        default:
+            var todas = _regras.Dado ?? [];
+            var regras = todas.Where(r => _encerradas || r.VigenteAte is null || r.VigenteAte >= Relogio.Hoje).ToList();
+            @if (todas.Count > regras.Count || _encerradas)
+            {
+                <label class="marca"><input type="checkbox" checked="@_encerradas" @onchange="e => _encerradas = e.Value is true" data-filtro-encerradas />Mostrar encerradas</label>
+            }
+            @if (regras.Count == 0)
+            {
+                <EstadoVazio Titulo="Nenhuma regra de repasse" Texto="Sem regra, o atendimento fica fora do repasse do mês. A regra diz quanto o profissional recebe: percentual ou valor fixo, a partir de uma data." data-sem-regras />
+                break;
+            }
+            <ul class="lista-curta" data-lista-de-regras>
+                @foreach (var x in regras)
+                {
+                    <li class="lista-curta__linha" @key="x.RegraId" data-regra-de="@x.Profissional" data-regra="@x.RegraId">
+                        <span class="lista-curta__texto"><span class="forte">@x.Regra</span><span class="t-12 suave">@x.Alcance · @Vigencia(x)</span></span>
+                        <Selo Texto="@SituacaoDaRegra(x)" Tipo="@(x.Vigente ? "sucesso" : "")" />
+                        @if (PodeConfigurar && x.VigenteAte is null && _form is null && _encerrando is null)
+                        {
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirEncerramento(x)" data-acao="encerrar-regra">Encerrar</Botao>
+                        }
+                    </li>
+                }
+            </ul>
+            break;
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid ProfissionalId { get; set; }
+
+    private static readonly IReadOnlyList<Opcao> Tipos = [new(nameof(TipoDeRepasse.Percentual), "%"), new(nameof(TipoDeRepasse.ValorFixo), "R$ por procedimento")];
+    private static readonly IReadOnlyList<Opcao> Origens = [new(nameof(OrigemDaRegra.Todas), "Particular e convênio"), new(nameof(OrigemDaRegra.Particular), "Só o particular"), new(nameof(OrigemDaRegra.Convenio), "Só o convênio")];
+    private static readonly IReadOnlyList<Opcao> Calculos = [new(nameof(CalculoDoParticular.Liquido), "O que entrou, depois do desconto"), new(nameof(CalculoDoParticular.Bruto), "O valor cobrado, antes do desconto")];
+    private static readonly IReadOnlyList<Opcao> TiposDeAtendimento = Enum.GetValues<CDML.Dominio.Recepcao.TipoDeAgendamento>().Select(t => new Opcao(t.ToString(), CDML.Dominio.Recepcao.Agendamento.Rotulo(t))).ToList();
+    private static readonly IReadOnlyList<Opcao> Bases = [new(nameof(BaseDoRepasse.Faturado), "O faturado (guia baixada)"), new(nameof(BaseDoRepasse.Recebido), "O recebido (convênio pagou)")];
+    private const string Todos = "";
+
+    private readonly Leitura<IReadOnlyList<RegraDeRepasseNaLista>> _regras = new();
+    private Guid? _lido;
+    private bool _encerradas;
+    private OpcoesDeRegraDeRepasse? _opcoes;
+    private FormularioDaRegra? _form;
+    private ResultadoDaAcao? _rRegra;
+    private RegraDeRepasseNaLista? _encerrando;
+    private DateOnly? _ultimoDia;
+    private ResultadoDaAcao? _rEncerrar;
+
+    private bool PodeConfigurar => Usuario.Pode(PermissoesDoFinanceiro.ConfigurarRepasses);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido != ProfissionalId)
+        {
+            _lido = ProfissionalId;
+            (_form, _encerrando) = (null, null);
+            await CarregarAsync();
+        }
+    }
+
+    /// <summary>As regras do profissional, vigentes e encerradas (o filtro da tela esconde as encerradas).</summary>
+    private Task CarregarAsync() =>
+        _regras.CarregarAsync(async ct => (IReadOnlyList<RegraDeRepasseNaLista>)(await Servico.RegrasAsync(true, ct)).Where(r => r.ProfissionalId == ProfissionalId).ToList(),
+            null, () => Relogio.Agora, ex => Log.LogError(ex, "Regras de repasse do profissional não lidas"));
+
+    private async Task NovaRegraAsync()
+    {
+        _rRegra = null;
+        try { _opcoes ??= await Servico.OpcoesDeRegraAsync(); }
+#pragma warning disable CA1031 // sem as listas o formulário não abre; a tela diz e nada é gravado
+        catch (Exception ex) { Log.LogError(ex, "Regras de repasse: opções não lidas"); Notificacoes.Erro("As listas do formulário não foram lidas. Nada foi gravado: tente de novo."); return; }
+#pragma warning restore CA1031
+        _form = new FormularioDaRegra();
+    }
+
+    private static void TrocarTipo(FormularioDaRegra f, string? valor) => f.Tipo = valor == nameof(TipoDeRepasse.ValorFixo) ? TipoDeRepasse.ValorFixo : TipoDeRepasse.Percentual;
+
+    private async Task SalvarRegraAsync()
+    {
+        if (_form is not { } f) return;
+        var valor = f.Tipo == TipoDeRepasse.Percentual ? Formato.LerDinheiro(f.Percentual) : f.Fixo;
+        var origem = Enum.TryParse<OrigemDaRegra>(f.Origem, out var o) ? o : OrigemDaRegra.Todas;
+        _rRegra = await Servico.IncluirRegraAsync(new RegraDeRepasseInformada(ProfissionalId, origem == OrigemDaRegra.Particular ? null : Guid.TryParse(f.Convenio, out var c) ? c : null,
+            f.Procedimento, f.Tipo, valor, Enum.TryParse<BaseDoRepasse>(f.Base, out var b) ? b : null, f.VigenteDe, origem,
+            Enum.TryParse<CDML.Dominio.Recepcao.TipoDeAgendamento>(f.TipoDoAtendimento, out var ta) ? ta : null,
+            f.Calculo == nameof(CalculoDoParticular.Bruto) ? CalculoDoParticular.Bruto : CalculoDoParticular.Liquido));
+        if (!_rRegra.Ok) return;
+        Notificacoes.Sucesso(_rRegra.Mensagem);
+        _form = null;
+        await CarregarAsync();
+    }
+
+    private void AbrirEncerramento(RegraDeRepasseNaLista regra) { _encerrando = regra; _ultimoDia = null; _rEncerrar = null; }
+
+    private async Task EncerrarAsync()
+    {
+        if (_encerrando is not { } regra) return;
+        _rEncerrar = await Servico.EncerrarRegraAsync(regra.RegraId, _ultimoDia);
+        if (!_rEncerrar.Ok) return;
+        Notificacoes.Sucesso(_rEncerrar.Mensagem);
+        _encerrando = null;
+        await CarregarAsync();
+    }
+
+    private string SituacaoDaRegra(RegraDeRepasseNaLista x) => x.Vigente ? "Vale hoje" : x.VigenteDe > Relogio.Hoje && (x.VigenteAte is null || x.VigenteAte >= x.VigenteDe) ? "Ainda não vale" : "Encerrada";
+
+    private static string Vigencia(RegraDeRepasseNaLista x) => x.VigenteAte is { } ate ? $"{Formato.Data(x.VigenteDe)} a {Formato.Data(ate)}" : $"vale desde {Formato.Data(x.VigenteDe)}";
+
+    private static string? SemTodos(string? v) => string.IsNullOrEmpty(v) ? null : v;
+
+    private static List<OpcaoDeEscolha> EscolhaDe(IReadOnlyList<OpcaoDeLista>? lista) =>
+        [.. (lista ?? []).Select(o => new OpcaoDeEscolha(o.Id.ToString(), o.Rotulo, Apoio: o.Detalhe))];
+
+    private List<OpcaoDeEscolha> EscolhaDeProcedimento(FormularioDaRegra f)
+    {
+        var origem = Enum.TryParse<OrigemDaRegra>(f.Origem, out var o) ? o : OrigemDaRegra.Todas;
+        return [.. (_opcoes?.Procedimentos ?? []).Where(p => p.ValePara(origem))
+            .Select(p => new OpcaoDeEscolha(p.Codigo, p.Descricao, Apoio: p.Apoio, Grupo: GrupoDaOpcao(p.Grupo)))];
+    }
+
+    private static string GrupoDaOpcao(GrupoDoProcedimento g) => g switch
+    {
+        GrupoDoProcedimento.TipoDeAtendimento => "Tipos de atendimento",
+        GrupoDoProcedimento.Particular => "Tabela do particular",
+        _ => "Convênios (código TUSS)",
+    };
+
+    /// <summary>O que a gestora digita na regra; a conferência é do serviço.</summary>
+    private sealed class FormularioDaRegra
+    {
+        public string? Convenio { get; set; }
+        public string? Procedimento { get; set; }
+        public TipoDeRepasse Tipo { get; set; } = TipoDeRepasse.Percentual;
+        public string? Percentual { get; set; }
+        public decimal? Fixo { get; set; }
+        public string? Base { get; set; }
+        public DateOnly? VigenteDe { get; set; }
+        public string? Origem { get; set; } = nameof(OrigemDaRegra.Todas);
+        public string? TipoDoAtendimento { get; set; }
+        public string? Calculo { get; set; } = nameof(CalculoDoParticular.Liquido);
+    }
+}

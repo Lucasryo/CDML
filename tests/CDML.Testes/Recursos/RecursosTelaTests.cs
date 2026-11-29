@@ -54,7 +54,7 @@ public class RecursosTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.FindAll("[role=tab]").First(b => b.TextContent.Contains("Portal", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-recurso]").Count == 4);
-        MenuDoSistema.Todos.Should().Contain(i => i.Href == "configuracao/recursos" && i.Rotulo == "Recursos");
+        MenuDoSistema.Todos.Should().Contain(i => i.Href == "configuracao/recursos" && i.Rotulo == "O que a clínica usa");
     }
 
     [Fact]

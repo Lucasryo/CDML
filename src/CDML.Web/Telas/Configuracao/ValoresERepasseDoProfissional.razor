@@ -10,7 +10,7 @@
 <section class="pilha g-24" data-valores-do-profissional aria-busy="@(_lendo ? "true" : "false")">
     @if (!PodePreco && !PodeRepasse)
     {
-        <EstadoVazio Titulo="Valores e repasse ficam com a gestão" Texto="Quem cuida do financeiro define o preço e o repasse em Repasses." data-valores-sem-permissao />
+        <EstadoVazio Titulo="Valores e repasse ficam com a gestão" Texto="Quem cuida do financeiro define o preço e o repasse deste profissional." data-valores-sem-permissao />
     }
     else if (_lendo)
     {
@@ -41,7 +41,7 @@
             <div class="pilha g-16" data-repasse>
                 <div class="pilha g-4">
                     <h3 class="t-16">Repasse padrão</h3>
-                    <p class="t-12 suave">Sobre o que o paciente pagou. Por tipo e convênio: em Repasses.</p>
+                    <p class="t-12 suave">@(ProfissionalId is null ? "Sobre o que o paciente pagou. Depois de cadastrar, as regras por atendimento e por convênio ficam nesta aba." : "Sobre o que o paciente pagou. Grava com o Salvar do cadastro.")</p>
                 </div>
                 <div class="grade grade--2">
                     <CampoSegmentado Rotulo="Como" Id="vp-tipo-repasse" Opcoes="TiposDoRepasse" Valor="@_tipo" ValorChanged="TrocarTipoAsync" Erro="@Erro("TipoDoRepasse")" />
@@ -56,6 +56,11 @@
                     }
                 </div>
             </div>
+            @* v93 (adendo C): todas as regras do profissional aqui; Repasses fica só com o fechamento do mês. *@
+            @if (ProfissionalId is { } id)
+            {
+                <RegrasDeRepasseDoProfissional ProfissionalId="id" />
+            }
         }
     }
 </section>
