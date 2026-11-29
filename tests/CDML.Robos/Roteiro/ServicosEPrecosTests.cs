@@ -60,6 +60,26 @@ public sealed class ServicosEPrecosTests(AmbienteDosRobos ambiente) : RoboBase(a
         var aberto = p.Locator("[data-servico-aberto]");
         await Expect(aberto).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Expect(p.Locator("[data-historico] summary")).ToContainTextAsync("Histórico de preços · 2");
+
+        // v95.1 (dono: "remover e excluir preços e serviços"): o caminho real, pelo menu da linha e pela célula.
+        s.Passo("Remover preço na célula: o preço nunca cobrado sai e a célula volta a \"—\"");
+        await p.Keyboard.PressAsync("Escape");
+        await Expect(aberto).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        await linha.Locator("td[data-celula=particular] [data-acao=editar-preco]").ClickAsync();
+        await Expect(campo).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await p.Locator("[data-acao=remover-preco]").ClickAsync();
+        await p.Locator("[data-sim]").ClickAsync();
+        await Expect(campo).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+        await Expect(linha.Locator("td[data-celula=particular]")).ToHaveTextAsync(new Regex("—"), new() { Timeout = 15_000 });
+
+        s.Passo("nunca usado: o menu \"…\" da linha tem Excluir; confirmado, a linha some");
+        await linha.Locator("[data-menu-da-linha]").ClickAsync();
+        await Expect(p.Locator("[data-item-do-menu=remover-servico]")).ToHaveCountAsync(0);
+        await p.Locator("[data-item-do-menu=excluir-servico]").ClickAsync();
+        await Expect(p.Locator("[data-sim]")).ToHaveTextAsync("Excluir", new() { Timeout = 10_000 });
+        await p.Locator("[data-sim]").ClickAsync();
+        await Expect(linha).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+        await s.ConferirAsync("depois de excluir");
     });
 
     [FatoDoRoteiro]

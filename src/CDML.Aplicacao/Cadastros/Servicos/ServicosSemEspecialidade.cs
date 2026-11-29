@@ -10,7 +10,8 @@ namespace CDML.Aplicacao.Cadastros.Servicos;
 /// mais especialidade: tudo o que se marca é um tipo de atendimento com preço próprio. Esta conversão roda uma vez, na partida e com
 /// trilha, para o preço antigo por especialidade não sumir da escolha:
 /// <list type="bullet">
-/// <item>a especialidade com preço de consulta (ou ativa) e sem tipo de consulta ganha o tipo "Consulta de {nome}";</item>
+/// <item>a especialidade com preço de consulta e sem tipo de consulta (pelo texto ou pelo nome semelhante, <see cref="NomeDoTipo"/>) ganha o
+/// tipo "Consulta de {Nome}", em caixa de título; especialidade sem preço não ganha tipo (v95.1);</item>
 /// <item>a especialidade com preço de retorno ganha o tipo "Retorno de {nome}"; sem tipo de retorno algum, entra o "Retorno";</item>
 /// <item>o preço antigo é copiado para cada tipo de consulta ou retorno da especialidade que não tem preço próprio naquela tabela,
 /// com a mesma vigência (exceções de profissional inclusive).</item>
@@ -31,7 +32,6 @@ public static class ServicosSemEspecialidade
         if (await dados.ExisteAsync(dados.Ler<RegistroDeAuditoria>().Where(r => r.Acao == Acao), ct).ConfigureAwait(false)) return 0;
 
         var hoje = DateOnly.FromDateTime(agora.Date);
-        var especialidades = await dados.ListarAsync(dados.Ler<EspecialidadeDaClinica>(), ct).ConfigureAwait(false);
         var tipos = await dados.ListarAsync(dados.Consultar<TipoDeAtendimentoDaAgenda>().Where(t => t.Local != LocalDoAtendimento.EmParceria), ct).ConfigureAwait(false);
         var legados = await dados.ListarAsync(dados.Ler<PrecoDoParticular>().Where(p => p.TipoDeAtendimentoId == null && p.Especialidade != null && p.CodigoDoProcedimento == null
             && (p.Tipo == TipoDeAgendamento.Consulta || p.Tipo == TipoDeAgendamento.Retorno) && (p.VigenteAte == null || p.VigenteAte >= hoje)), ct).ConfigureAwait(false);
@@ -39,8 +39,9 @@ public static class ServicosSemEspecialidade
             .Select(p => new { Tipo = p.TipoDeAtendimentoId!.Value, p.ConvenioId, p.ProfissionalId }), ct).ConfigureAwait(false);
         var comPreco = proprios.Select(p => (p.Tipo, p.ConvenioId, p.ProfissionalId)).ToHashSet();
 
+        // v95.1: só a especialidade com preço ganha tipo (sem preço não há o que escolher no Agendar).
         var nomes = new List<string>();
-        foreach (var nome in especialidades.Where(e => e.Ativa).Select(e => e.Nome).Concat(legados.Select(p => p.Especialidade!)))
+        foreach (var nome in legados.Select(p => p.Especialidade!))
         {
             if (!nomes.Any(n => EspecialidadeDaClinica.MesmoNome(n, nome))) nomes.Add(nome.Trim());
         }
@@ -52,16 +53,14 @@ public static class ServicosSemEspecialidade
             foreach (var natureza in new[] { TipoDeAgendamento.Consulta, TipoDeAgendamento.Retorno })
             {
                 var antigos = legados.Where(p => p.Tipo == natureza && EspecialidadeDaClinica.MesmoNome(p.Especialidade, especialidade)).ToList();
-                if (natureza == TipoDeAgendamento.Retorno && antigos.Count == 0) continue;
-                var daEspecialidade = tipos.Where(t => t.Ativo && t.Natureza == natureza && EspecialidadeDaClinica.MesmoNome(t.Especialidade, especialidade)).ToList();
+                if (antigos.Count == 0) continue;
+                // v95.1: o tipo da especialidade é o ligado pelo texto OU o de mesma natureza com o nome semelhante ("Consulta Pediatria"
+                // serve ao preço da especialidade "PEDIATRA"): nunca um segundo tipo para a mesma consulta.
+                var candidato = NomeNovo(natureza, especialidade);
+                var daEspecialidade = tipos.Where(t => t.Ativo && t.Natureza == natureza
+                    && (EspecialidadeDaClinica.MesmoNome(t.Especialidade, especialidade) || NomeDoTipo.Semelhantes(t.Nome, candidato))).ToList();
                 if (daEspecialidade.Count == 0)
                 {
-                    if (natureza == TipoDeAgendamento.Consulta && antigos.Count == 0
-                        && tipos.Any(t => t.Natureza == natureza && EspecialidadeDaClinica.MesmoNome(t.Especialidade, especialidade)))
-                    {
-                        continue; // a clínica desativou o tipo de consulta desta especialidade e não há preço: fica como está
-                    }
-
                     var novo = TipoDeAtendimentoDaAgenda.Criar(NomeLivre(natureza, especialidade, tipos), natureza, 30, especialidade, null, null, Sistema, agora);
                     dados.Adicionar(novo);
                     tipos.Add(novo);
@@ -105,11 +104,17 @@ public static class ServicosSemEspecialidade
         return criados;
     }
 
-    /// <summary>"Consulta de cardiologia", "Retorno de cardiologia" ou "Retorno"; se o nome já é de outro tipo ativo, ganha o tipo no fim.</summary>
-    private static string NomeLivre(TipoDeAgendamento natureza, string? especialidade, IReadOnlyList<TipoDeAtendimentoDaAgenda> tipos)
+    /// <summary>"Consulta de Cardiologia", "Retorno de Cardiologia" ou "Retorno", em caixa de título (v95.1: nunca "Consulta de pEDIATRA").</summary>
+    public static string NomeNovo(TipoDeAgendamento natureza, string? especialidade)
     {
         var inicio = natureza == TipoDeAgendamento.Retorno ? "Retorno" : "Consulta";
-        var nome = especialidade is null ? inicio : $"{inicio} de {char.ToLowerInvariant(especialidade[0])}{especialidade[1..]}";
+        return string.IsNullOrWhiteSpace(especialidade) ? inicio : NomeDoTipo.Titulo($"{inicio} de {especialidade}");
+    }
+
+    /// <summary>O <see cref="NomeNovo"/>; se o nome já é de outro tipo ativo, ganha o número no fim.</summary>
+    private static string NomeLivre(TipoDeAgendamento natureza, string? especialidade, IReadOnlyList<TipoDeAtendimentoDaAgenda> tipos)
+    {
+        var nome = NomeNovo(natureza, especialidade);
         if (nome.Length > TipoDeAtendimentoDaAgenda.NomeMaximo) nome = nome[..TipoDeAtendimentoDaAgenda.NomeMaximo].TrimEnd();
         for (var n = 2; tipos.Any(t => t.Ativo && string.Equals(t.Nome.Trim(), nome, StringComparison.OrdinalIgnoreCase)); n++)
         {
