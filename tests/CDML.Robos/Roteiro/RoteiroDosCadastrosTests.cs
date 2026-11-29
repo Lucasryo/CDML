@@ -7,7 +7,7 @@ namespace CDML.Robos.Roteiro;
 
 /// <summary>
 /// Os cadastros que o faturamento e o balcão usam: convênio (as regras são dado, não código), profissional, especialidade
-/// e o preço do particular. Cada um recusa o dado errado junto do campo e grava uma vez só com o clique duplo.
+/// (especialidade e preço ficam em ServicosEPrecosTests desde a v93). Cada um recusa o dado errado junto do campo e grava uma vez só com o clique duplo.
 /// </summary>
 public sealed class RoteiroDosCadastrosTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -118,59 +118,5 @@ public sealed class RoteiroDosCadastrosTests(AmbienteDosRobos ambiente) : RoboBa
         await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome })).ToContainTextAsync("Desativado");
     });
 
-    [FatoDoRoteiro]
-    public Task Especialidade_nova_entra_na_lista_uma_vez() => RodarAsync("Roteiro · especialidade", async s =>
-    {
-        var p = s.Pagina;
-        var nome = $"Medicina do sono {Ajuda.Sufixo()}";
-        await s.IrParaAsync("/configuracao/especialidades");
-        var especialidades = await Ajuda.ContagemDaAbaAsync(p, "aba-especialidades");
-
-        s.Passo($"Nova especialidade \"{nome}\" e clique DUPLO em Incluir");
-        await p.GetByRole(AriaRole.Button, new() { Name = "Nova especialidade" }).ClickAsync();
-        var janela = Ajuda.Janela(p, "Nova especialidade");
-        await janela.Locator("#es-nome").FillAsync(nome);
-        await Expect(janela.Locator("#es-titulo")).ToHaveCountAsync(0); // v90: o título livre saiu; "Quem atende" é só a escolha
-        await janela.GetByRole(AriaRole.Button, new() { Name = "Incluir" }).DblClickAsync();
-        await Expect(janela).ToBeHiddenAsync();
-        await s.ConferirAsync("depois de incluir");
-
-        s.Passo("a especialidade aparece uma vez, no fim da lista (sem ordem, vai para o fim): última página");
-        await Expect(p.Locator("#aba-especialidades")).ToContainTextAsync((especialidades + 1).ToString(Ajuda.PtBr));
-        var paginas = p.GetByRole(AriaRole.Button, new() { NameRegex = new(@"^Página \d+$") });
-        if (await paginas.CountAsync() > 0)
-        {
-            await paginas.Last.ClickAsync();
-            await s.EsperarAsync();
-        }
-
-        await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome })).ToHaveCountAsync(1);
-    });
-
-    [FatoDoRoteiro]
-    public Task Preco_novo_do_particular_vale_a_partir_de_hoje() => RodarAsync("Roteiro · preço do particular", async s =>
-    {
-        var p = s.Pagina;
-        var descricao = $"Exame de rotina {Ajuda.Sufixo()}";
-        await s.IrParaAsync("/configuracao/particular");
-        var vigentes = await Ajuda.ContagemDaAbaAsync(p, "aba-vigentes");
-
-        s.Passo($"Novo preço: Exame, \"{descricao}\", R$ 199,90, a partir de hoje (o dia já vem preenchido)");
-        await p.GetByRole(AriaRole.Button, new() { Name = "Novo preço" }).ClickAsync();
-        var janela = Ajuda.Janela(p, "Novo preço do particular");
-        await Expect(janela.Locator("#np-de")).ToHaveValueAsync(Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr));
-        await janela.Locator("#np-tipo-Exame").ClickAsync();
-        await janela.Locator("#np-descricao").FillAsync(descricao);
-        await janela.Locator("#np-valor").FillAsync("199,90");
-        s.Passo("clique DUPLO em Incluir o preço");
-        await janela.GetByRole(AriaRole.Button, new() { Name = "Incluir o preço" }).DblClickAsync();
-        await Expect(janela).ToBeHiddenAsync();
-        await s.ConferirAsync("depois de incluir o preço");
-
-        s.Passo("o preço vale hoje, uma vez");
-        await Expect(p.Locator("#aba-vigentes")).ToContainTextAsync((vigentes + 1).ToString(Ajuda.PtBr));
-        var linha = p.Locator("tbody tr").Filter(new() { HasText = descricao });
-        await Expect(linha).ToHaveCountAsync(1);
-        await Expect(linha).ToContainTextAsync("199,90");
-    });
+    // v93: especialidade e preço do particular passaram para Serviços e preços (robô em ServicosEPrecosTests).
 }
