@@ -73,6 +73,25 @@ public class ServicosEPrecosTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Na_consulta_o_nome_e_a_escolha_da_especialidade_e_no_exame_e_texto_livre_com_outro_id()
+    {
+        // CI da v93: o robô preenchia #ns-nome logo depois de clicar em Exame e caía na escolha da especialidade da Consulta (mesmo
+        // id). Cada modo tem o seu campo: a Consulta, #ns-especialidade-da-consulta (escolha); os outros, #ns-nome (texto livre).
+        var t = Abrir();
+        NaFila(t, () => t.Find("[data-acao=novo-servico]").Click());
+        Esperar(t, () => t.FindAll("[data-novo-tipo=consulta][aria-checked=true]").Count == 1);
+        t.FindAll("#ns-especialidade-da-consulta").Should().HaveCount(1);
+        t.FindAll("#ns-nome").Should().BeEmpty("na Consulta o nome é a especialidade, não um texto livre");
+        foreach (var tipo in new[] { "exame", "sessao", "pacote" })
+        {
+            NaFila(t, () => t.Find($"[data-novo-tipo={tipo}]").Click());
+            Esperar(t, () => t.FindAll($"[data-novo-tipo={tipo}][aria-checked=true]").Count == 1);
+            t.Find("#ns-nome").TagName.Should().Be("INPUT", $"no tipo {tipo} o nome é livre");
+            t.FindAll("#ns-especialidade-da-consulta").Should().BeEmpty();
+        }
+    }
+
+    [Fact]
     public void Preco_na_celula_grava_com_Enter_Esc_cancela_e_o_erro_fica_na_celula()
     {
         var t = Abrir();

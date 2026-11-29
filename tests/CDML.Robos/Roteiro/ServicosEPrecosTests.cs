@@ -28,7 +28,9 @@ public sealed class ServicosEPrecosTests(AmbienteDosRobos ambiente) : RoboBase(a
         var janela = Ajuda.Janela(p, "Novo serviço");
         await Expect(janela).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await janela.Locator("[data-novo-tipo=exame]").ClickAsync();
-        await janela.Locator("#ns-nome").FillAsync(nome);
+        await Expect(janela.Locator("[data-novo-tipo=exame]")).ToHaveAttributeAsync("aria-checked", "true", new() { Timeout = 10_000 });
+        await Expect(janela.Locator("input#ns-nome")).ToBeVisibleAsync(new() { Timeout = 10_000 });   // o nome livre do exame (a Consulta escolhe a especialidade)
+        await janela.Locator("input#ns-nome").FillAsync(nome);
         await janela.Locator("#ns-preco-particular").FillAsync("131,00");
         await janela.Locator("#ns-preco-particular").PressAsync("Tab");
         await janela.Locator("[data-acao=salvar-servico]").ClickAsync();

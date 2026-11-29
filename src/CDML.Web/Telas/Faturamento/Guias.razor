@@ -181,7 +181,8 @@
             }
             else
             {
-                <button type="button" class="barra-lote__baixar" @onclick="BaixarLoteAsync" disabled="@_gravandoLote" data-acao="baixar-lote">
+                @* padrao-justificado: o botão ocupado usa aria-disabled (lição 37), não disabled; o handler confere _gravandoLote. *@
+                <button type="button" class="barra-lote__baixar" @onclick="BaixarLoteAsync" aria-disabled="@(_gravandoLote ? "true" : null)" data-acao="baixar-lote">
                     @if (_gravandoLote) {<span data-arco @ref="_arcoRef"></span><span>Registrando…</span>} else {<span>Registrar @guiasDoLote.Count</span>}</button>
             }
         </div>

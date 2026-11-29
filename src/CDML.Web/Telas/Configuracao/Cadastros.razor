@@ -59,6 +59,7 @@ else
             </TabelaExtrato>
             break;
         default:
+            @* palavra-tecnica-justificada: TItem é o nome do tipo no código; na tela a legenda diz "Clientes e fornecedores". *@
             <TabelaExtrato TItem="Contraparte" Itens="_contrapartes" Chave="c => c.Id" Legenda="Clientes e fornecedores">
                 <Ferramentas><div class="barra-ferramentas"><div class="filtros"><Busca Rotulo="Buscar nome" Id="cp-busca" Valor="@_busca" ValorChanged="BuscarAsync" /></div></div></Ferramentas>
                 <Cabecalho><th scope="col">Nome</th><th scope="col">Papel</th><th scope="col" class="col-larga">CPF ou CNPJ</th><th scope="col" class="col-media">Contato</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>

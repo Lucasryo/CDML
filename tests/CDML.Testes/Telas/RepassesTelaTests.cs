@@ -322,7 +322,7 @@ public class RepassesTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-detalhe] [data-regra]").Count == 1);
 
         t.Find("[data-aviso=sem-regra]").TextContent.Should().Contain("2 atendimentos sem regra de repasse").And.Contain("ficam de fora até a regra ser cadastrada");
-        t.Find("[data-aviso=sem-cadastro]").TextContent.Should().Contain("1 guia baixada tem executante fora do cadastro de profissionais").And.Contain("não entra em repasse");
+        t.Find("[data-aviso=sem-cadastro]").TextContent.Should().Contain("1 guia registrada tem executante fora do cadastro de profissionais").And.Contain("não entra em repasse");
         t.Find("[data-fora=SemRegra]").ClassList.Should().Contain("aviso--atencao");
         // v93 (adendo C): a regra se cadastra no profissional; o aviso leva à Equipe, já na aba "Valores e repasse" dele.
         t.Find("[data-aviso=sem-regra] [data-acao=regras-na-equipe]").GetAttribute("href").Should().Be("configuracao/equipe");

@@ -230,7 +230,7 @@ else
             @if (_rPreco is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
             @if (_precoBase is null)
             {
-                <CampoTexto Rotulo="Código do procedimento" Id="np-codigo" @bind-Valor="np.Codigo" Numerico="true" Maximo="8" Erro="@_rPreco?.Erro("CodigoTuss")" Dica="TUSS, 8 números." data-foco />
+                <CampoTexto Rotulo="Código do procedimento" Id="np-codigo" @bind-Valor="np.Codigo" Numerico="true" Maximo="8" Erro="@_rPreco?.Erro("CodigoTuss")" Dica="O código TUSS do convênio, 8 números." data-foco />
                 <CampoTexto Rotulo="Procedimento" Id="np-descricao" @bind-Valor="np.Descricao" Maximo="150" Erro="@_rPreco?.Erro("Descricao")" />
             }
             <div class="grade grade--2">

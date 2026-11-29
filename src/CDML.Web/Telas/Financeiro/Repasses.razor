@@ -52,7 +52,7 @@
             @if (r.GuiasSemProfissionalCadastrado > 0)
             {
                 <Aviso data-aviso="sem-cadastro">
-                    <ChildContent><strong>@Formato.Quantos(r.GuiasSemProfissionalCadastrado, "guia baixada tem", "guias baixadas têm") executante fora do cadastro de profissionais</strong> e não @(r.GuiasSemProfissionalCadastrado == 1 ? "entra" : "entram") em repasse. Cadastre o profissional com o mesmo registro no conselho.</ChildContent>
+                    <ChildContent><strong>@Formato.Quantos(r.GuiasSemProfissionalCadastrado, "guia registrada tem", "guias registradas têm") executante fora do cadastro de profissionais</strong> e não @(r.GuiasSemProfissionalCadastrado == 1 ? "entra" : "entram") em repasse. Cadastre o profissional com o mesmo registro no conselho.</ChildContent>
                     <Acao><Botao Tipo="texto" Compacto="true" Href="configuracao/profissionais">Profissionais</Botao></Acao></Aviso>
             }
             @if (r.Profissionais.Count == 0)

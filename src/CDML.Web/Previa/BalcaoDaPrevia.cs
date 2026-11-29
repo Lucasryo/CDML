@@ -48,7 +48,7 @@ internal static class BalcaoDaPrevia
         var config = ConfiguracaoDoFinanceiro.Padrao();
         // B13: a mesma clínica fictícia dos documentos da prévia (ConsultorioDaPrevia), para o comprovante e a receita não dizerem
         // clínicas diferentes. No sistema real os dois leem a ConfiguracaoDoFinanceiro, preenchida na instalação.
-        config.DefinirRecebedor("financeiro@clinica.exemplo", "CENTRO MEDICO LAGOMAR", "CIDADE EXEMPLO", null, "Rua das Acácias, 120 · Centro (fictício)");
+        config.DefinirRecebedor("financeiro@clinica.exemplo", "CENTRO MEDICO LAGOMAR", "CIDADE EXEMPLO", null, "Rua das Acácias, 120 · Centro");
         config.DefinirClinica("Centro Médico Lagomar (prévia)", "Centro Médico Lagomar (prévia) Serviços Médicos Ltda.", null);
         d.Por(config);
         var balcao = ConfiguracaoDoBalcao.Padrao();

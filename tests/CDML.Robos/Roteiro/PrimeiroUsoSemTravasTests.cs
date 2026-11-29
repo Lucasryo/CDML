@@ -62,7 +62,9 @@ public sealed class PrimeiroUsoSemTravasTests(AmbienteDosRobos ambiente) : RoboB
             await Expect(preco).ToBeVisibleAsync(new() { Timeout = 10_000 });
             var descricao = $"Exame do primeiro uso {Ajuda.Sufixo()}";
             await preco.Locator("[data-novo-tipo=exame]").ClickAsync();
-            await preco.Locator("#ns-nome").FillAsync(descricao);
+            await Expect(preco.Locator("[data-novo-tipo=exame]")).ToHaveAttributeAsync("aria-checked", "true", new() { Timeout = 10_000 });
+            await Expect(preco.Locator("input#ns-nome")).ToBeVisibleAsync(new() { Timeout = 10_000 });   // o nome livre do exame (a Consulta escolhe a especialidade)
+            await preco.Locator("input#ns-nome").FillAsync(descricao);
             await preco.Locator("#ns-preco-particular").FillAsync("200,00");
             await preco.Locator("#ns-preco-particular").PressAsync("Tab");
             await preco.Locator("[data-acao=salvar-servico]").ClickAsync();

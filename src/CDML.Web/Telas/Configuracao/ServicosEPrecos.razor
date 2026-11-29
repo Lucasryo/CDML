@@ -139,13 +139,13 @@
                 <div class="grade grade--2">
                     @if (n.Tipo == TipoDeServico.Consulta)
                     {
-                        <CampoEscolha Rotulo="Especialidade" Id="ns-nome" Opcoes="OpcoesDeEspecialidade()" Valor="@n.Nome" ValorChanged="v => n.Nome = v"
+                        <CampoEscolha Rotulo="Especialidade" Id="ns-especialidade-da-consulta" Opcoes="OpcoesDeEspecialidade()" Valor="@n.Nome" ValorChanged="v => n.Nome = v"
                                       AoCadastrar="t => { n.Nome = t.Trim(); return Task.CompletedTask; }" RotuloDoCadastro="Criar a especialidade"
                                       Dica="Escolha da lista ou digite uma nova: ela é criada ao salvar." Erro="@_r?.Erro("nome")" />
                     }
                     else
                     {
-                        <CampoTexto Rotulo="@(n.Tipo == TipoDeServico.Pacote ? "Nome do pacote" : "Nome")" Id="ns-nome" Valor="@n.Nome" ValorChanged="v => n.Nome = v" Maximo="80"
+                        <CampoTexto Rotulo="@(n.Tipo == TipoDeServico.Pacote ? "Nome do pacote" : "Nome")" Id="ns-nome" data-nome-livre Valor="@n.Nome" ValorChanged="v => n.Nome = v" Maximo="80"
                                     Exemplo="@(n.Tipo switch { TipoDeServico.Exame => "USG de abdome total", TipoDeServico.Pacote => "Fisioterapia · 10 sessões", _ => "Infiltração" })" Erro="@_r?.Erro("nome")" data-foco />
                         <CampoSelecao Rotulo="Especialidade" Id="ns-especialidade" Opcoes="OpcoesDeEspecialidadeOpcional()" Valor="@(n.Especialidade ?? "")"
                                       ValorChanged="v => n.Especialidade = string.IsNullOrEmpty(v) ? null : v" Opcional="true" Erro="@_r?.Erro("especialidade")"
