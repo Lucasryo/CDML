@@ -64,7 +64,7 @@
                     default:
                         @if (t == TipoDeDocumentoClinico.Encaminhamento)
                         {
-                            <CampoTexto Rotulo="Especialidade" Id="doc-especialidade" @bind-Valor="_especialidade" Exemplo="Ortopedia" Classe="larg-campo-medio" Erro="@_r?.Erro("Especialidade")" />
+                            <CampoTexto Rotulo="Encaminhar para" Id="doc-especialidade" @bind-Valor="_especialidade" Exemplo="Ortopedia" Classe="larg-campo-medio" Erro="@_r?.Erro("Especialidade")" />
                         }
                         else
                         {

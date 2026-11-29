@@ -5,7 +5,6 @@
 @using CDML.Aplicacao.Recepcao.WhatsApp
 @using CDML.Dominio.Recepcao
 @inject IRetencaoNaTela Servico
-@inject IEspecialidadesNaTela Especialidades
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -27,7 +26,7 @@
    fica lá, não aqui (uma porta por paciente). A tela só desenha: quem cai, quem fica fora, o intervalo, o canal e o resultado vêm
    do motor (RegrasDaRetencao). Nada sai sozinho; com o envio desligado, a tela diz isso e não finge envio.
    Lista (docs/design-system/listas.md e filtros.md): a regra é a pílula da visão (sempre uma; trocar volta à página 1); a barra
-   de filtros (estado, WhatsApp, profissional, especialidade e o nome) vai para a consulta (FiltroDaRetencao) e para o endereço;
+   de filtros (estado, WhatsApp, profissional e o nome) vai para a consulta (FiltroDaRetencao) e para o endereço;
    10 por página, layout fixo. *@
 
 <PageTitle>Pacientes para voltar · CDML</PageTitle>
@@ -249,16 +248,10 @@ else
         new(nameof(MotivoDeNaoReceber.Outro), RegrasDaRetencao.Rotulo(MotivoDeNaoReceber.Outro)),
     ];
 
-    private IReadOnlyList<CDML.Aplicacao.Cadastros.Especialidades.EspecialidadeNaTela> _especialidades = [];
-
     protected override async Task OnInitializedAsync()
     {
         _regra = RegraNaUrl;
         _aba = AbaNaUrl == "resultado" ? "resultado" : "lista";
-        try { _especialidades = await Especialidades.ListarAsync(); }
-#pragma warning disable CA1031 // sem o cadastro, o filtro de especialidade fica sem opções; a lista continua
-        catch (Exception ex) { Log.LogWarning(ex, "Retenção: especialidades não lidas"); }
-#pragma warning restore CA1031
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, Definicoes());
         // Uma leitura por vez no mesmo DbContext (licoes.md): a lista, depois o resultado.
         await CarregarAsync();
@@ -317,7 +310,7 @@ else
         await CarregarAsync();
     }
 
-    // ───── Os filtros (FiltroDaRetencao, na consulta): estado, WhatsApp, profissional, especialidade e o nome ─────
+    // ───── Os filtros (FiltroDaRetencao, na consulta): estado, WhatsApp, profissional e o nome ─────
 
     private IReadOnlyList<DefinicaoDeFiltro> Definicoes()
     {
@@ -329,7 +322,6 @@ else
             new(FiltrosNaTela.SemVoltar, "Há quanto tempo", FiltrosNaTela.FaixasSemVoltar(_painel.Dado?.Regra?.Dias ?? 365), Principal: true),
             new(FiltrosNaTela.WhatsApp, "WhatsApp", FiltrosNaTela.CanaisDoConvite, Principal: true),
             new(FiltrosNaTela.Profissional, "Profissional", FiltrosNaTela.ProfissionaisDaRetencao(profissionais)),
-            new(FiltrosNaTela.Especialidade, "Especialidade", FiltrosNaTela.Especialidades(_especialidades), Varios: false),
         ];
     }
 

@@ -157,15 +157,17 @@ public sealed record TurnoInformado(DayOfWeek Dia, TimeOnly Inicio, TimeOnly Fim
 /// <summary>A grade de um profissional. <paramref name="UsuarioId"/>: o usuário do sistema que é este profissional (opcional).</summary>
 public sealed record DadosDaGrade(Guid ProfissionalId, int DuracaoEmMinutos, IReadOnlyList<TurnoInformado> Turnos, string? ProcedimentoDaConsulta, Guid? UsuarioId);
 
-/// <summary>O profissional como a agenda o mostra. <paramref name="Configurada"/>: já tem grade.</summary>
+/// <summary>
+/// O profissional como a agenda o mostra. <paramref name="Configurada"/>: já tem grade. v95 (dono, 29/11: "Retirar todo vínculo de
+/// especialidade"): <paramref name="Especialidade"/> e <paramref name="Especialidades"/> vêm sempre vazios (o nome no código ficou, para
+/// não quebrar quem monta); <paramref name="TipoMaisUsado"/> é o tipo que ele mais marcou (a sugestão do Agendar).
+/// </summary>
 public sealed record ProfissionalNaAgenda(Guid ProfissionalId, string Nome, string? Especialidade, bool Configurada, int DuracaoEmMinutos,
-    IReadOnlyList<TurnoInformado> Turnos, string? ProcedimentoDaConsulta, Guid? UsuarioId, string? Usuario, IReadOnlyList<string>? Especialidades = null)
+    IReadOnlyList<TurnoInformado> Turnos, string? ProcedimentoDaConsulta, Guid? UsuarioId, string? Usuario, IReadOnlyList<string>? Especialidades = null,
+    Guid? TipoMaisUsado = null)
 {
-    /// <summary>v89: todas as especialidades que ele atende (a do cadastro e as ligadas em "Quem atende" da especialidade).</summary>
+    /// <summary>v89; vazia desde a v95.</summary>
     public IReadOnlyList<string> QueAtende => Especialidades ?? (Especialidade is null ? [] : [Especialidade]);
-
-    public bool Atende(string? especialidade) =>
-        especialidade is not null && QueAtende.Any(e => CDML.Dominio.Cadastros.EspecialidadeDaClinica.MesmoNome(e, especialidade));
 }
 
 /// <summary>Um usuário ativo do sistema, para ligar ao profissional.</summary>

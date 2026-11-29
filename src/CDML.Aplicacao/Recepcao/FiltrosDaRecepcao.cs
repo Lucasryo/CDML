@@ -69,8 +69,8 @@ public static class SituacoesNaAgenda
 }
 
 /// <summary>
-/// O filtro dos horários: a agenda (dia, semana, o que pede ação) e a recepção do dia. Profissional e especialidade escolhem as
-/// colunas; o resto escolhe os horários. Particular é o horário sem convênio. "Primeira vez": o paciente não tem atendimento
+/// O filtro dos horários: a agenda (dia, semana, o que pede ação) e a recepção do dia. O profissional escolhe as colunas (v95: a
+/// especialidade do endereço antigo fica sem uso); o resto escolhe os horários. Particular é o horário sem convênio. "Primeira vez": o paciente não tem atendimento
 /// (atendido) antes do dia do horário. "Só prioridade": a fila legal (idoso, gestante…).
 /// </summary>
 public sealed record FiltroDaAgenda
@@ -97,21 +97,15 @@ public sealed record FiltroDaAgenda
     /// <summary>Parte do nome do paciente.</summary>
     public string? Paciente { get; init; }
 
-    public bool FiltraColunas => Profissionais.Count > 0 || !string.IsNullOrWhiteSpace(Especialidade);
+    public bool FiltraColunas => Profissionais.Count > 0;
 
     public bool FiltraHorarios => Tipos.Count > 0 || Convenio.Ativa || Situacoes.Count > 0 || SoEncaixes || SoPrimeiraVez || SoPrioridade
         || TextoDaBusca.Termo(Paciente) is not null;
 
     public bool Ativo => FiltraColunas || FiltraHorarios;
 
-    /// <summary>v89: com as especialidades ligadas (o profissional atende a especialidade do filtro por qualquer uma delas).</summary>
-    public bool AceitaProfissional(Guid profissionalId, IEnumerable<string> especialidades) =>
-        Escolha.Aceita(Profissionais, profissionalId)
-        && (string.IsNullOrWhiteSpace(Especialidade) || especialidades.Any(e => string.Equals(e, Especialidade.Trim(), StringComparison.OrdinalIgnoreCase)));
-
-    public bool AceitaProfissional(Guid profissionalId, string? especialidade) =>
-        Escolha.Aceita(Profissionais, profissionalId)
-        && (string.IsNullOrWhiteSpace(Especialidade) || string.Equals(especialidade, Especialidade.Trim(), StringComparison.OrdinalIgnoreCase));
+    /// <summary>v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): só o profissional escolhe a coluna.</summary>
+    public bool AceitaProfissional(Guid profissionalId) => Escolha.Aceita(Profissionais, profissionalId);
 
     /// <summary>
     /// O horário passa? <paramref name="tipoId"/>: o tipo de atendimento do horário; <paramref name="pedido"/>: o pedido aberto do
@@ -137,7 +131,7 @@ public sealed record FiltroDaAgenda
     }
 }
 
-/// <summary>O filtro da lista de espera. Um pedido "qualquer profissional da especialidade" passa no filtro de um profissional dessa especialidade.</summary>
+/// <summary>O filtro da lista de espera. v95: o pedido de "qualquer profissional" passa no filtro de qualquer profissional.</summary>
 public sealed record FiltroDaEspera
 {
     public static FiltroDaEspera Nenhum { get; } = new();
@@ -154,21 +148,15 @@ public sealed record FiltroDaEspera
 
     public string? Paciente { get; init; }
 
-    public bool Ativo => Profissionais.Count > 0 || !string.IsNullOrWhiteSpace(Especialidade) || Tipos.Count > 0 || Convenio.Ativa || Prioridades.Count > 0
+    public bool Ativo => Profissionais.Count > 0 || Tipos.Count > 0 || Convenio.Ativa || Prioridades.Count > 0
         || TextoDaBusca.Termo(Paciente) is not null;
 
-    /// <param name="especialidadeDo">A especialidade de cada profissional (para o pedido sem profissional).</param>
-    public bool Aceita(EsperaNaTela e, Func<Guid, string?> especialidadeDo)
+    /// <summary>A especialidade (do endereço antigo) fica sem uso desde a v95.</summary>
+    public bool Aceita(EsperaNaTela e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        ArgumentNullException.ThrowIfNull(especialidadeDo);
-        var esp = string.IsNullOrWhiteSpace(Especialidade) ? null : Especialidade.Trim();
-        var especialidadeDoPedido = e.Especialidade ?? (e.ProfissionalId is { } pid ? especialidadeDo(pid) : null);
-        var profissionalOk = Profissionais.Count == 0
-            || (e.ProfissionalId is { } p ? Profissionais.Contains(p)
-                : e.Especialidade is not null && Profissionais.Any(x => string.Equals(especialidadeDo(x), e.Especialidade, StringComparison.OrdinalIgnoreCase)));
+        var profissionalOk = Profissionais.Count == 0 || e.ProfissionalId is not { } p || Profissionais.Contains(p);
         return profissionalOk
-            && (esp is null || string.Equals(especialidadeDoPedido, esp, StringComparison.OrdinalIgnoreCase))
             && (Tipos.Count == 0 || (e.TipoDeAtendimentoId is { } t && Tipos.Contains(t)))
             && Convenio.Aceita(e.ConvenioId)
             && Escolha.Aceita(Prioridades, e.Prioridade)

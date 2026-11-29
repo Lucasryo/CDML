@@ -73,8 +73,8 @@ public sealed partial class ServicoDasPendencias(IDadosDoFinanceiro dados, IUsua
     }
 
     private async Task<Dictionary<Guid, (string Nome, string? Especialidade)>> ProfissionaisPorIdAsync(CancellationToken ct) =>
-        (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Select(p => new { p.Id, p.Nome, p.Especialidade }), ct).ConfigureAwait(false))
-            .ToDictionary(p => p.Id, p => (p.Nome, p.Especialidade));
+        (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
+            .ToDictionary(p => p.Id, p => (p.Nome, (string?)null)); // v95: sem especialidade
 
     public async Task<IReadOnlyList<ProfissionalDestinatario>> ProfissionaisAsync(CancellationToken ct = default)
     {
@@ -88,8 +88,8 @@ public sealed partial class ServicoDasPendencias(IDadosDoFinanceiro dados, IUsua
             from p in Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo)
             join a in Dados.Ler<AgendaDoProfissional>() on p.Id equals a.Id into agendas
             from a in agendas.DefaultIfEmpty()
-            select new { p.Id, p.Nome, p.Especialidade, TemUsuario = a != null && a.UsuarioId != null }, ct).ConfigureAwait(false);
-        return lista.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).Select(p => new ProfissionalDestinatario(p.Id, p.Nome, p.Especialidade, p.TemUsuario)).ToList();
+            select new { p.Id, p.Nome, TemUsuario = a != null && a.UsuarioId != null }, ct).ConfigureAwait(false);
+        return lista.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).Select(p => new ProfissionalDestinatario(p.Id, p.Nome, null, p.TemUsuario)).ToList();
     }
 
     // ───────────── Recados ─────────────

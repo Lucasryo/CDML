@@ -80,6 +80,14 @@ public sealed class RegraDeRepasse
 
     public Guid? ConvenioId { get; private set; }
 
+    /// <summary>"Juntar convênios" (v95): o que era do convênio que sai passa ao que fica. Verdadeiro se mudou.</summary>
+    public bool JuntarConvenio(Guid sai, Guid fica)
+    {
+        if (ConvenioId != sai) return false;
+        ConvenioId = fica;
+        return true;
+    }
+
     /// <summary>Só os dígitos do código (TUSS), como na guia; nulo = todos os procedimentos.</summary>
     public string? CodigoDoProcedimento { get; private set; }
 

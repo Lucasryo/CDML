@@ -67,6 +67,11 @@ internal static class BalcaoDaPrevia
         var infiltracao = d.Por(TipoDeAtendimentoDaAgenda.Criar("Infiltração", TipoDeAgendamento.Sessao, 30, "Dermatologia", null, null, autor, inicio));
         d.Por(TipoDeAtendimentoDaAgenda.Criar("Peeling químico", TipoDeAgendamento.Sessao, 40, "Dermatologia", null, null, autor, inicio));
         d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Sessao, null, null, "Infiltração", 240m, hoje.AddDays(-30), autor, inicio, null, infiltracao.Id));
+        // v95 (QA do Design): os exemplos do contrato, para a busca do Agendar e de Serviços e preços achar "DIU" e "USG". Valores fictícios.
+        var diu = d.Por(TipoDeAtendimentoDaAgenda.Criar("Colocação de DIU", TipoDeAgendamento.Sessao, 40, null, null, null, autor, inicio));
+        d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Sessao, null, null, "Colocação de DIU", 410m, hoje.AddDays(-30), autor, inicio, null, diu.Id));
+        var usgMama = d.Por(TipoDeAtendimentoDaAgenda.Criar("USG mama", TipoDeAgendamento.Exame, 20, null, null, null, autor, inicio));
+        d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Exame, null, null, "USG mama", 170m, hoje.AddDays(-30), autor, inicio, null, usgMama.Id));
         if (d.Ler<ConvenioDeFaturamento>().OrderBy(c => c.RegistroAns).FirstOrDefault() is { } convenio)
         {
             d.Por(PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, null, null, "Consulta (convênio)", 190m, hoje.AddDays(-30), autor, inicio, null, null, convenio.Id));

@@ -14,7 +14,7 @@
 @inject ILogger<FluxoPacienteNovoEAgendar> Log
 @inject IJSRuntime JS
 @* Fluxo guiado "Paciente novo + agendar" (catálogo de fluxos, onda 1, dono 26/11/2026; desenho na Parte 2 da proposta do Design):
-   1 quem (a busca; sem achar, o cadastro ali mesmo, com nome, celular e nascimento) → 2 quando (profissional ou especialidade, o
+   1 quem (a busca; sem achar, o cadastro ali mesmo, com nome, celular e nascimento) → 2 quando (profissional e tipo de atendimento, o
    próximo horário livre sugerido, outro dia se precisar) → 3 confirmar (Pago agora ou A receber no dia, no particular). No fim, a
    próxima ação: a mensagem de confirmação pelo WhatsApp (o texto pronto; nada é enviado daqui) e o comprovante. O resumo fica ao
    lado o tempo todo. Os atos são os de sempre (PreCadastroRapido, ProximosHorarios, MarcarAsync, ReceberNoBalcao): o fluxo só
@@ -45,11 +45,7 @@
         <ResumoDaAcao data-resumo-do-fluxo>
             <LinhaDoResumo Rotulo="Paciente" Selo="@(_novo ? "cadastro novo" : null)" TipoDoSelo="sucesso">@(_paciente ?? "—")</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Quando">@(_horario is { } h ? RegrasDoFluxoDeAgendar.Quando(h.Data, h.Inicio, Relogio.Hoje) : "—")</LinhaDoResumo>
-            <LinhaDoResumo Rotulo="Com">@(_horario is { } hp ? $"{hp.Profissional}{(TipoEscolhido is { } t ? $" · {t.Nome}" : null)}{(Natureza == TipoDeAgendamento.Retorno ? " · retorno" : null)}" : "—")</LinhaDoResumo>
-            @if (_retornoGratis is { } rg)
-            {
-                <LinhaDoResumo Rotulo="Retorno" Selo="grátis" TipoDoSelo="sucesso" data-retorno-gratis>@($"consulta em {rg.ConsultaEm:dd/MM}, vale até {rg.Ate:dd/MM}")</LinhaDoResumo>
-            }
+            <LinhaDoResumo Rotulo="Com">@(_horario is { } hp ? $"{hp.Profissional}{(TipoEscolhido is { } t ? $" · {t.Nome}" : Natureza == TipoDeAgendamento.Retorno ? " · retorno" : null)}" : "—")</LinhaDoResumo>
             @if (Particular && ValorExibido is { } valor && _cobranca?.Pacote is null) {<LinhaDoResumo Rotulo="@(ConvenioEscolhido is { EhOperadoraAns: false } semAns ? $"Valor ({semAns.Nome})" : "Valor")" data-valor-do-fluxo>@Formato.Dinheiro(valor)</LinhaDoResumo>}
             else if (!Particular && _preco is { } doConvenio) {<LinhaDoResumo Rotulo="Valor do convênio" data-valor-do-convenio>@Formato.Dinheiro(doConvenio)</LinhaDoResumo>}
             <LinhaDoResumo Rotulo="Pagamento" Forte="true">@Pagamento()</LinhaDoResumo>
@@ -74,7 +70,7 @@
     [Parameter] public TimeOnly? Hora { get; set; }
     /// <summary>O tipo de atendimento que a origem pede (o retorno).</summary>
     [Parameter] public Guid? TipoId { get; set; }
-    /// <summary>v93: a origem pede um retorno (Recados › Retornos): a consulta da especialidade vem marcada como "Retorno".</summary>
+    /// <summary>A origem pede um retorno (Recados › Retornos): o tipo de atendimento "Retorno" vem escolhido (v95: o retorno é um tipo comum).</summary>
     [Parameter] public bool Retorno { get; set; }
     /// <summary>Encaixe: fora da grade ou por cima de outro horário (a hora se digita).</summary>
     [Parameter] public bool Encaixe { get; set; }
@@ -147,24 +143,18 @@
 
     private TipoDeAtendimentoNaTela? TipoEscolhido => _tipos.FirstOrDefault(t => t.TipoId == _tipoId);
 
-    // ───── v93 (Serviços e preços): o retorno é a regra da consulta, não um serviço. A consulta escolhida vira "Retorno" aqui; o
-    // preço é o do retorno da especialidade, e dentro do prazo ("grátis em até X dias") sai grátis (RegraDoRetorno, no motor). ─────
+    // ───── v95 (dono, 29/11: "Retira isso de retorno grátis"; "sem isso de especialidade"): o retorno é um tipo de atendimento comum, com
+    // o preço dele. Quem vem de Recados › Retornos chega com um tipo "Retorno" escolhido; sem nenhum cadastrado, marca como Retorno. ─────
     private bool _retorno;
-    private RetornoGratis? _retornoGratis;
 
-    /// <summary>A consulta (ou nenhum tipo) pode ser marcada como retorno; o exame e a sessão, não.</summary>
-    private bool PodeSerRetorno => TipoEscolhido is null or { Natureza: TipoDeAgendamento.Consulta };
+    /// <summary>A pessoa escolheu o tipo (antes ou depois do profissional): trocar o profissional não o troca.</summary>
+    private bool _tipoDaPessoa;
 
-    /// <summary>A natureza que vai para a marcação e para o preço: a do tipo, ou Retorno quando a consulta foi marcada como retorno.</summary>
-    private TipoDeAgendamento Natureza => _retorno && PodeSerRetorno ? TipoDeAgendamento.Retorno : TipoEscolhido?.Natureza ?? TipoDeAgendamento.Consulta;
+    /// <summary>A natureza que vai para a marcação e para o preço: a do tipo escolhido.</summary>
+    private TipoDeAgendamento Natureza => TipoEscolhido?.Natureza ?? (_retorno ? TipoDeAgendamento.Retorno : TipoDeAgendamento.Consulta);
 
-    private static readonly IReadOnlyList<Opcao> ConsultaOuRetorno = [new("consulta", "Consulta"), new("retorno", "Retorno")];
-
-    private async Task TrocarRetornoAsync(string? valor)
-    {
-        _retorno = valor == "retorno";
-        await PrecoAsync();
-    }
+    /// <summary>O primeiro tipo "Retorno" ativo, pelo nome (o que a origem "Agendar o retorno" pede).</summary>
+    private Guid? TipoDeRetorno() => _tipos.Where(t => t.Ativo && t.Natureza == TipoDeAgendamento.Retorno).OrderBy(t => t.Nome, StringComparer.Create(Formato.PtBr, true)).FirstOrDefault()?.TipoId;
 
     // QA de Design (26/11): o passo 1 já tem o "pré-cadastro rápido" à vista e o passo 3 fica com um texto só; o rodapé fica no passo 2.
     private string? RodapeDoPasso => !_concluido && _passo == 2 ? "No passo 3: Pago agora ou A receber no dia." : null;
@@ -187,7 +177,6 @@
         1 => "Próximo: quando",
         2 => "Próximo: confirmar",
         _ when _repetir && _previaSerie is { } prev => $"Marcar a série ({prev.Count(x => x.Cabe)} sessões)",
-        _ when _retornoGratis is not null && _cobranca is null => "Agendar",
         _ => Particular && _pagamento == "pago" && PodeReceber ? $"Agendar e receber{(ValorExibido is { } v ? $" {Formato.Dinheiro(v)}" : null)}" : "Agendar",
     };
 
@@ -224,9 +213,11 @@
             else _pacienteId = null;
         }
 
+        _tipoId = TipoId ?? (Retorno ? TipoDeRetorno() : null);
+        _tipoDaPessoa = _tipoId is not null;
         if (ProfissionalId is not { } prof) return;
         _escolha = $"p:{prof}";
-        _tipoId = TipoId ?? TipoPadrao(prof);
+        _tipoId ??= TipoPadrao(prof);
         if (Dia is { } dia)
         {
             await OutroDiaAsync(dia);
@@ -302,8 +293,18 @@
     private RenderFragment QuandoEhOPasso() => __builder =>
     {
         <div class="pilha g-16" data-passo-quando>
-            <CampoEscolha Rotulo="Profissional ou especialidade" Id="fa-com" Opcoes="EscolhaDoCom()" Valor="@_escolha" ValorChanged="EscolherComAsync"
-                          Escolha="Com quem?" Procurar="Nome ou especialidade" />
+            @* v95 (dono): paciente → profissional → tipo de atendimento. Nenhuma lista filtra a outra: o profissional mostra TODOS os tipos
+               ativos, e o tipo pode vir antes (o "Qualquer profissional" procura o primeiro livre de todos). *@
+            <div class="grade grade--2">
+                <CampoEscolha Rotulo="Profissional" Id="fa-com" Opcoes="EscolhaDoCom()" Valor="@_escolha" ValorChanged="EscolherComAsync"
+                              Escolha="Com quem?" Procurar="Nome do profissional" />
+                @if (_tipos.Count > 0)
+                {
+                    <CampoEscolha Rotulo="Tipo de atendimento" Id="fa-tipo" Opcoes="EscolhaDoTipo()" Valor="@_tipoId?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o tipo"
+                                  Procurar="Consulta, retorno, exame, DIU…" Erro="@_avisoDoTipo"
+                                  Dica="@(_tipoId is null && _avisoDoTipo is null ? "Escolha o que vai ser feito: a duração e o preço vêm do tipo." : null)" data-tipo-escolhido="@(_tipoId is null ? "nao" : "sim")" />
+                }
+            </div>
             @if (_procurando)
             {
                 <p class="so-leitor" role="status">Procurando o próximo horário livre…</p>
@@ -331,15 +332,7 @@
                     <CampoData Rotulo="Outro dia" Id="fa-dia" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true" Minimo="Relogio.Hoje"
                                SituacaoDoDia="@(_encaixe ? CalendarioDaVez().SituacaoParaEncaixe : CalendarioDaVez().Situacao)" OnMesVisivel="m => CalendarioDaVez().MesVisivelAsync(m)"
                                Dica="@(ProfissionalDaVez() is null ? "Escolha um horário sugerido antes: ele diz o profissional." : null)" />
-                    @if (_tipos.Count > 0)
-                    {
-                        <CampoEscolha Rotulo="Tipo de atendimento" Id="fa-tipo" Opcoes="EscolhaDoTipo()" Valor="@_tipoId?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o tipo" Erro="@_avisoDoTipo" />
-                    }
                 </div>
-                @if (PodeSerRetorno)
-                {
-                    <CampoSegmentado Rotulo="Consulta ou retorno" Id="fa-retorno" Opcoes="ConsultaOuRetorno" Valor="@(_retorno ? "retorno" : "consulta")" ValorChanged="TrocarRetornoAsync" data-consulta-ou-retorno />
-                }
                 @* O preparo do tipo (jejum, roupa, o que trazer), para a recepção ler ao paciente (como no Agendar de antes). *@
                 @if (TipoEscolhido?.InstrucoesDePreparo is { } preparo)
                 {
@@ -516,9 +509,8 @@
 
     private List<OpcaoDeEscolha> EscolhaDoCom() =>
     [
-        .. _profissionais.OrderBy(p => p.Nome).Select(p => new OpcaoDeEscolha($"p:{p.ProfissionalId}", p.Nome, Apoio: p.Especialidade, Grupo: "Profissionais")),
-        .. _profissionais.SelectMany(p => p.QueAtende).Distinct(StringComparer.OrdinalIgnoreCase).Order()
-            .Select(e => new OpcaoDeEscolha($"e:{e}", e, Apoio: "o primeiro livre de quem atende", Grupo: "Especialidades")),
+        new OpcaoDeEscolha(QualquerProfissional, "Qualquer profissional", Apoio: "o primeiro horário livre de todos"),
+        .. _profissionais.OrderBy(p => p.Nome, StringComparer.Create(Formato.PtBr, true)).Select(p => new OpcaoDeEscolha($"p:{p.ProfissionalId}", p.Nome, Grupo: "Profissionais")),
     ];
 
     private async Task TrocarConvenioAsync(string? valor)
@@ -529,19 +521,19 @@
 
     private List<OpcaoDeEscolha> EscolhaDoConvenio() => RotulosDaRecepcao.EscolhaDoConvenio(_convenios);
 
-    private List<OpcaoDeEscolha> EscolhaDoTipo()
-    {
-        // v93: as consultas das especialidades que o profissional atende (a dele e as ligadas), não só a principal.
-        var prof = ProfissionalDaVez() is { } id ? _profissionais.FirstOrDefault(p => p.ProfissionalId == id) : null;
-        var especialidade = EspecialidadeDe(ProfissionalDaVez());
-        return [.. _tipos.Where(t => especialidade is null || t.Especialidade is null || string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase)
-                || prof?.Atende(t.Especialidade) == true)
-            .Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: t.Especialidade, Selo: $"{t.DuracaoEmMinutos} min"))];
-    }
+    /// <summary>"Qualquer profissional": o primeiro livre de todos (v95: no lugar da escolha por especialidade).</summary>
+    private const string QualquerProfissional = "qualquer";
+
+    /// <summary>
+    /// v95 (dono, 29/11: "ele TEM que aparecer para todos os tipos"): TODOS os tipos ativos, com qualquer profissional; a busca acha em
+    /// todos ("DIU", "USG", "consulta"). O apoio é o tipo (Consulta, Exame…), para achar também pela natureza.
+    /// </summary>
+    private List<OpcaoDeEscolha> EscolhaDoTipo() =>
+        [.. _tipos.Where(t => t.Ativo).Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: RotulosDaRecepcao.Tipo(t.Natureza), Selo: $"{t.DuracaoEmMinutos} min"))];
 
     private List<Opcao> OutrasSugestoes() =>
         [.. _sugestoes.Skip(1).Select(s => new Opcao(ChaveDaSugestao(s)!,
-            $"{RotulosDaRecepcao.DiaDaSemana(s.Data)} · {RotulosDaRecepcao.Hora(s.Inicio)}{(_escolha?.StartsWith("e:", StringComparison.Ordinal) == true ? $" · {s.Profissional}" : null)}"))];
+            $"{RotulosDaRecepcao.DiaDaSemana(s.Data)} · {RotulosDaRecepcao.Hora(s.Inicio)}{(_escolha == QualquerProfissional ? $" · {s.Profissional}" : null)}"))];
 
     private static string? ChaveDaSugestao(HorarioSugerido? s) =>
         s is null ? null : $"{s.ProfissionalId:N}|{s.Data:yyyyMMdd}|{s.Inicio:HHmm}";
@@ -563,12 +555,12 @@
 
     private string? NomeDe(Guid? id) => _profissionais.FirstOrDefault(p => p.ProfissionalId == id)?.Nome;
 
-    private string? EspecialidadeDe(Guid? id) =>
-        id is null ? _escolha is { } e && e.StartsWith("e:", StringComparison.Ordinal) ? e[2..] : null : _profissionais.FirstOrDefault(p => p.ProfissionalId == id)?.Especialidade;
-
-    /// <summary>O tipo que o profissional (ou a especialidade) usa: o único da especialidade; senão, a consulta geral, se for uma só.</summary>
-    /// <summary>CI v91: a MESMA regra com que a grade calcula o livre (RegrasDoFluxoDeAgendar.TipoPadrao).</summary>
-    private Guid? TipoPadrao(Guid? profissional) => RegrasDoFluxoDeAgendar.TipoPadrao(EspecialidadeDe(profissional), _tipos)?.TipoId;
+    /// <summary>
+    /// CI v91: a MESMA regra com que a grade calcula o livre (RegrasDoFluxoDeAgendar.TipoPadrao): só uma sugestão que a pessoa troca;
+    /// a lista mostra todos os tipos.
+    /// </summary>
+    private Guid? TipoPadrao(Guid? profissional) =>
+        RegrasDoFluxoDeAgendar.TipoPadrao(profissional is null ? null : _profissionais.FirstOrDefault(p => p.ProfissionalId == profissional)?.TipoMaisUsado, _tipos)?.TipoId;
 
     private async Task EscolherComAsync(string? valor)
     {
@@ -576,7 +568,7 @@
         _horario = null;
         _outroDia = null;
         _livresDoDia = [];
-        _tipoId = TipoPadrao(ProfissionalDaVez());
+        if (!_tipoDaPessoa) _tipoId = TipoPadrao(ProfissionalDaVez());
         await ProcurarAsync();
     }
 
@@ -591,6 +583,7 @@
         _avisoDoTipo = null;
         if (novo == _tipoId) return;
         _tipoId = novo;
+        _tipoDaPessoa = novo is not null;
         var antes = _horario;
         await ProcurarAsync();
         if (_outroDia is { } dia) await OutroDiaAsync(dia);
@@ -625,7 +618,7 @@
     /// <summary>O horário escolhido não cabe com a duração do tipo novo (o aviso fica no campo do tipo).</summary>
     private string? _avisoDoTipo;
 
-    /// <summary>Os próximos horários livres (a mesma procura do "Achar horário"): por profissional ou pela especialidade.</summary>
+    /// <summary>Os próximos horários livres (a mesma procura do "Achar horário"): do profissional ou de qualquer um.</summary>
     private async Task ProcurarAsync()
     {
         _sugestoes = [];
@@ -635,8 +628,7 @@
         try
         {
             var profissional = e.StartsWith("p:", StringComparison.Ordinal) && Guid.TryParse(e[2..], out var id) ? id : (Guid?)null;
-            var especialidade = profissional is null && e.StartsWith("e:", StringComparison.Ordinal) ? e[2..] : null;
-            _sugestoes = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(profissional, especialidade, _tipoId, Relogio.Hoje));
+            _sugestoes = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(profissional, null, _tipoId, Relogio.Hoje));
             _procurouSemAchar = _sugestoes.Count == 0;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -719,7 +711,7 @@
         if (_outroDia is not { } dia || ProfissionalDaVez() is not { } prof || Formato.LerHora(hora) is not { } h) return;
         var p = _profissionais.FirstOrDefault(x => x.ProfissionalId == prof);
         var duracao = TipoEscolhido?.DuracaoEmMinutos ?? p?.DuracaoEmMinutos ?? 30;
-        _horario = new HorarioSugerido(prof, p?.Nome ?? "Profissional", p?.Especialidade, dia, h, h.AddMinutes(duracao));
+        _horario = new HorarioSugerido(prof, p?.Nome ?? "Profissional", null, dia, h, h.AddMinutes(duracao));
         HorarioMudou();
         await PrecoAsync();
     }
@@ -743,10 +735,6 @@
                     @if (_repetir && _previaSerie is { } pv)
                     {
                         <p class="t-14" data-confirmar-serie><strong>@pv.Count(x => x.Cabe) de @pv.Count</strong> sessões cabem na agenda. @(Particular ? "Cada sessão fica a receber no dia (ou sai do pacote)." : null)</p>
-                    }
-                    else if (Particular && _retornoGratis is { } gratis)
-                    {
-                        <p class="t-14" data-nada-a-cobrar>Retorno grátis: consulta em @gratis.ConsultaEm.ToString("dd/MM", Formato.PtBr), dentro de @gratis.Dias dias. Nada a cobrar.</p>
                     }
                     else if (Particular && PodeReceber)
                     {
@@ -781,12 +769,11 @@
 
     /// <summary>
     /// O preço da tabela do horário escolhido, para o resumo e o botão: no particular, o da tabela do particular; no convênio (v91), o que
-    /// o convênio combinou por especialidade, exame ou sessão (o BRASEG). Nulo sem preço.
+    /// o convênio combinou para o tipo de atendimento (o BRASEG). Nulo sem preço.
     /// </summary>
     private async Task PrecoAsync()
     {
         _preco = null;
-        _retornoGratis = null;
         if (_horario is not { } h) return;
         // v91/v92: convênio (com ou sem ANS) usa a tabela dele; o particular, a do particular.
         var convenio = IdDoConvenio;
@@ -794,15 +781,6 @@
         var natureza = Natureza;
         try
         {
-            // v93: o retorno dentro do prazo da especialidade sai grátis (a mesma regra da conta prevista e do balcão).
-            if (natureza == TipoDeAgendamento.Retorno && _pacienteId is { } paciente
-                && await Marcacao.RetornoGratisAsync(paciente, h.ProfissionalId, _tipoId, h.Data) is { } gratis)
-            {
-                _retornoGratis = gratis;
-                _preco = 0m;
-                return;
-            }
-
             _preco = convenio is null ? await Marcacao.PrecoPrevistoAsync(h.ProfissionalId, natureza, _tipoId, h.Data)
                 : await Marcacao.PrecoPrevistoAsync(h.ProfissionalId, natureza, _tipoId, h.Data, convenio);
         }
@@ -998,8 +976,7 @@
         _previaSerie = _serieMarcada = null;
         _erroDaSerie = null;
         _preco = null;
-        _retorno = false;
-        _retornoGratis = null;
+        _retorno = _tipoDaPessoa = false;
         _pacienteId = null;
         _paciente = _preCadastro = _escolha = _mensagem = null;
         _sugestoes = [];

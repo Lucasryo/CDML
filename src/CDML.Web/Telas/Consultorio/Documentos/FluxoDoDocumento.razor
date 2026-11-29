@@ -378,7 +378,7 @@
         "atestado" when !int.TryParse(_dias, out var d) || d < 1 => Recusa("Dias", "Quantos dias? Só o número."),
         "receita" or "controle" when Linhas().Count == 0 => Recusa("Itens", "Escreva ao menos um medicamento, um por linha."),
         "exame" when string.IsNullOrWhiteSpace(_exame) => Recusa("Exame", "Qual exame? Escreva o nome."),
-        "encaminhamento" when string.IsNullOrWhiteSpace(_especialidade) => Recusa("Especialidade", "Para qual especialidade?"),
+        "encaminhamento" when string.IsNullOrWhiteSpace(_especialidade) => Recusa("Especialidade", "Para onde encaminhar?"),
         "laudo" or "termo" or "encaminhamento" when string.IsNullOrWhiteSpace(_texto) => Recusa("Texto", "Escreva o texto, use um modelo ou dite."),
         _ => null,
     };
@@ -615,7 +615,7 @@
             default:
                 @if (_tipo == "encaminhamento")
                 {
-                    <CampoTexto Rotulo="Especialidade" Id="nd-especialidade" @bind-Valor="_especialidade" Exemplo="Cardiologia" Erro="@_r?.Erro("Especialidade")" />
+                    <CampoTexto Rotulo="Encaminhar para" Id="nd-especialidade" @bind-Valor="_especialidade" Exemplo="Cardiologia" Erro="@_r?.Erro("Especialidade")" />
                 }
                 else if (_tipo is "laudo" or "termo")
                 {

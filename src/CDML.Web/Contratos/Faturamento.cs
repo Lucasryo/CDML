@@ -44,6 +44,12 @@ public interface IConveniosDaClinica
     Task<ResultadoDaAcao> EncerrarPrecoAsync(Guid precoId, DateOnly ultimoDia, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> ExcluirPrecoAsync(Guid precoId, CancellationToken ct = default);
+
+    /// <summary>v95 "Juntar convênios": a prévia com as contagens e o que impede (nada é gravado).</summary>
+    Task<PreviaDaJuncao> PreverJuncaoAsync(Guid sai, Guid fica, CancellationToken ct = default);
+
+    /// <summary>v95 "Juntar convênios": tudo do que sai passa ao que fica, numa vez só, com trilha; o que sai é encerrado.</summary>
+    Task<ResultadoDaAcao> JuntarAsync(Guid sai, Guid fica, bool ficaEhOperadoraAns, CancellationToken ct = default);
 }
 
 /// <summary>Guias de um convênio (fatia da rosca), sem as canceladas.</summary>

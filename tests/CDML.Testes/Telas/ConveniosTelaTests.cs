@@ -57,6 +57,34 @@ public class ConveniosTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Juntar_mostra_as_contagens_sugere_o_ANS_do_que_sai_e_so_grava_ao_confirmar()
+    {
+        // v95 (dono): "Juntar com outro convênio…" no convênio aberto. Sai o Convênio Fictício A (operadora ANS, com preços); fica o Cartão.
+        var t = AbrirConvenio("Convênio Fictício A");
+        NaFila(t, () => t.Find("[data-acao=juntar]").Click());
+        Esperar(t, () => t.FindAll("#jc-fica").Count == 1);
+        t.Find("[data-acao=confirmar-juntar]").HasAttribute("disabled").Should().BeTrue("sem o convênio que fica, não há o que confirmar");
+        t.Find("#jc-ans-sim").GetAttribute("aria-checked").Should().Be("true", "a sugestão é o valor do que sai");
+        t.FindAll("#jc-fica option").Select(o => o.TextContent).Should().NotContain(x => x.Contains("Convênio Fictício A", StringComparison.Ordinal) || x.Contains("Convênio Fictício D", StringComparison.Ordinal),
+            "nem ele mesmo nem o encerrado");
+
+        var precosAntes = Services.GetRequiredService<FaturamentoDaPrevia>().Precos.Count(p => p.ConvenioId == IdDe("Convênio Fictício A"));
+        NaFila(t, () => t.Find("#jc-fica").Change(IdDe("Cartão Fictício Mais").ToString()));
+        Esperar(t, () => t.FindAll("[data-previa-da-juncao]").Count == 1);
+        t.Find("[data-conta=precos]").TextContent.Should().Contain($"{precosAntes} preço");
+        t.Find("[data-acao=confirmar-juntar]").HasAttribute("disabled").Should().BeFalse();
+        // Prova negativa: escolher e ver a prévia não grava nada.
+        Services.GetRequiredService<FaturamentoDaPrevia>().Convenios.Single(c => c.Nome == "Convênio Fictício A").Situacao.Should().Be(SituacaoDoConvenio.Ativo);
+
+        NaFila(t, () => t.Find("[data-acao=confirmar-juntar]").Click());
+        Esperar(t, () => Services.GetRequiredService<NavigationManager>().Uri.EndsWith($"configuracao/convenios?convenio={IdDe("Cartão Fictício Mais")}", StringComparison.Ordinal));
+        var previa = Services.GetRequiredService<FaturamentoDaPrevia>();
+        var saiu = previa.Convenios.Single(c => c.Nome.StartsWith("Convênio Fictício A", StringComparison.Ordinal));
+        (saiu.Situacao, saiu.Nome).Should().Be((SituacaoDoConvenio.Encerrado, "Convênio Fictício A (juntado em Cartão Fictício Mais)"));
+        previa.Precos.Count(p => p.ConvenioId == IdDe("Cartão Fictício Mais")).Should().Be(precosAntes, "os preços passaram ao que fica");
+    }
+
+    [Fact]
     public void A_linha_inteira_abre_o_convenio_e_o_nome_e_o_link_para_o_teclado()
     {
         var t = Abrir();

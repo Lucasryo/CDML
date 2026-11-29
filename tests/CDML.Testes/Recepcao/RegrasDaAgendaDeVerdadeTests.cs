@@ -91,7 +91,8 @@ public class RegrasDaAgendaDeVerdadeTests
 
         RegrasDaListaDeEspera.Combina(Pedido(Profissional), vaga, null).Should().BeTrue();
         RegrasDaListaDeEspera.Combina(Pedido(Guid.NewGuid()), vaga, null).Should().BeFalse("outro profissional");
-        RegrasDaListaDeEspera.Combina(Pedido(especialidade: "psicologia"), vaga, null).Should().BeTrue("por especialidade, sem diferença de maiúscula");
+        // v95 (dono, adendo 3): o pedido sem profissional é de qualquer um; a especialidade guardada não filtra.
+        RegrasDaListaDeEspera.Combina(Pedido(especialidade: "Cardiologia"), vaga, null).Should().BeTrue("sem profissional, qualquer um serve");
         RegrasDaListaDeEspera.Combina(Pedido(Profissional, periodos: PeriodoDoDia.Tarde), vaga, null).Should().BeFalse("só à tarde");
         RegrasDaListaDeEspera.Combina(Pedido(Profissional, periodos: PeriodoDoDia.Manha | PeriodoDoDia.Tarde), vaga, null).Should().BeTrue();
         RegrasDaListaDeEspera.Combina(Pedido(Profissional, dias: [DayOfWeek.Monday]), vaga, null).Should().BeFalse("só às segundas");
@@ -106,8 +107,8 @@ public class RegrasDaAgendaDeVerdadeTests
         var recente = Pedido(Profissional, diasAtras: 2);
         RegrasDaListaDeEspera.QuemCombina([recente, antigo, urgente], vaga, _ => null).Should().Equal(urgente, antigo, recente);
 
-        var semQuem = () => PedidoDeEspera.Incluir(Guid.NewGuid(), null, " ", null, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, null, Recepcionista, Agora);
-        semQuem.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("profissional");
+        PedidoDeEspera.Incluir(Guid.NewGuid(), null, " ", null, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, null, Recepcionista, Agora)
+            .ProfissionalId.Should().BeNull("v95: sem profissional, o pedido é de qualquer profissional");
     }
 
     [Fact]

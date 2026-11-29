@@ -52,6 +52,28 @@ public interface IServicoDeConvenios
 
     /// <summary>Só preço que nenhuma guia usou.</summary>
     Task<Resultado> ExcluirPrecoAsync(Guid precoId, CancellationToken ct = default);
+
+    /// <summary>v95 "Juntar convênios": o que vai mudar, com as contagens e o que impede (nada é gravado). Faturamento.Ver.</summary>
+    Task<PreviaDaJuncao> PreverJuncaoAsync(Guid sai, Guid fica, CancellationToken ct = default);
+
+    /// <summary>
+    /// v95 "Juntar convênios" (dono, 29/11/2026: dois cadastros para o mesmo convênio): num salvamento só, com trilha, o que é do
+    /// convênio que SAI passa ao que FICA (preços do particular e do convênio, agendamentos, carteirinhas, guias, autorizações e
+    /// regras de repasse); preço da mesma chave que o que fica já tem vai para o histórico (fica o do que fica); o que sai é
+    /// encerrado com o nome "(juntado em …)". <paramref name="ficaEhOperadoraAns"/>: como o que fica passa a ser. Faturamento.Configurar.
+    /// </summary>
+    Task<Resultado> JuntarAsync(Guid sai, Guid fica, bool ficaEhOperadoraAns, CancellationToken ct = default);
+}
+
+/// <summary>A prévia de "Juntar convênios": o que passa do convênio que sai para o que fica. Impedimentos: por que não dá (vazio: dá).</summary>
+/// <param name="PrecosParaOHistorico">Dos <paramref name="Precos"/>, os que o convênio que fica já tem na mesma chave: vão ao histórico.</param>
+public sealed record PreviaDaJuncao(Guid SaiId, string Sai, bool SaiEhOperadoraAns, Guid FicaId, string Fica, bool FicaEhOperadoraAns,
+    int Precos, int PrecosParaOHistorico, int Agendamentos, int Carteirinhas, int Guias, int Autorizacoes, int RegrasDeRepasse,
+    IReadOnlyList<string> Impedimentos)
+{
+    public bool PodeJuntar => Impedimentos.Count == 0;
+
+    public int Total => Precos + Agendamentos + Carteirinhas + Guias + Autorizacoes + RegrasDeRepasse;
 }
 
 // ═════════════ Guias ═════════════

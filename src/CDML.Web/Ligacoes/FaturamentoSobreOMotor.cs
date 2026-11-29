@@ -83,6 +83,11 @@ public sealed class ConveniosSobreOMotor(
     public async Task<ResultadoDaAcao> ExcluirAsync(Guid convenioId, CancellationToken ct = default) =>
         Traducao.Acao(await convenios.ExcluirAsync(convenioId, ct), "Convênio excluído, com a tabela de preços.", Campos);
 
+    public Task<PreviaDaJuncao> PreverJuncaoAsync(Guid sai, Guid fica, CancellationToken ct = default) => convenios.PreverJuncaoAsync(sai, fica, ct);
+
+    public async Task<ResultadoDaAcao> JuntarAsync(Guid sai, Guid fica, bool ficaEhOperadoraAns, CancellationToken ct = default) =>
+        Traducao.Acao(await convenios.JuntarAsync(sai, fica, ficaEhOperadoraAns, ct), "Convênios juntados. O que saiu ficou encerrado, com o nome de onde foi parar.", Campos);
+
     public async Task<ResultadoDaAcao> NovoPrecoAsync(NovoPreco preco, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(preco);

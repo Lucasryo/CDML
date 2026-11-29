@@ -225,7 +225,7 @@ else
         n.PrazoHora = prazo.ToString("HH:mm", Formato.PtBr);
     }
 
-    private List<OpcaoDeEscolha> OpcoesDeProfissional() => [.. _profissionais.Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome, p.Especialidade))];
+    private List<OpcaoDeEscolha> OpcoesDeProfissional() => [.. _profissionais.Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome))];
 
     private string? DicaDoProfissional(Guid? id) => id is { } g && _profissionais.FirstOrDefault(p => p.ProfissionalId == g) is { TemUsuario: false }
         ? "Este profissional não usa o sistema: entregue o recado em mãos e marque resolvido."

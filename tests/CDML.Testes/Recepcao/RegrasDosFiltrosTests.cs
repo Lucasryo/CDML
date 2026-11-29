@@ -106,18 +106,19 @@ public class RegrasDosFiltrosTests
     {
         FiltroDaAgenda.Nenhum.Ativo.Should().BeFalse();
         FiltroDaAgenda.Nenhum.AceitaHorario(Horario(DraLivia)).Should().BeTrue();
-        FiltroDaAgenda.Nenhum.AceitaProfissional(PsicRafael, "Psicologia").Should().BeTrue();
+        FiltroDaAgenda.Nenhum.AceitaProfissional(PsicRafael).Should().BeTrue();
     }
 
     [Fact]
-    public void Profissional_e_especialidade_escolhem_as_colunas()
+    public void So_o_profissional_escolhe_as_colunas_e_a_especialidade_do_endereco_antigo_nao_filtra()
     {
+        // v95 (dono, 29/11: "Retirar todo vínculo de especialidade").
         var f = new FiltroDaAgenda { Profissionais = [DraLivia, PsicRafael], Especialidade = "psicologia" };
         f.FiltraColunas.Should().BeTrue();
         f.FiltraHorarios.Should().BeFalse();
-        f.AceitaProfissional(PsicRafael, "Psicologia").Should().BeTrue("especialidade sem diferença de maiúscula");
-        f.AceitaProfissional(DraLivia, "Cardiologia").Should().BeFalse("escolhida, mas de outra especialidade");
-        f.AceitaProfissional(Guid.NewGuid(), "Psicologia").Should().BeFalse("da especialidade, mas não escolhido");
+        f.AceitaProfissional(DraLivia).Should().BeTrue("escolhida; a especialidade do endereço não conta");
+        f.AceitaProfissional(Guid.NewGuid()).Should().BeFalse("não escolhido");
+        new FiltroDaAgenda { Especialidade = "Psicologia" }.FiltraColunas.Should().BeFalse("só a especialidade não filtra mais");
     }
 
     [Fact]
@@ -161,16 +162,16 @@ public class RegrasDosFiltrosTests
             PeriodoDoDia.Qualquer, [], convenio, null, prioridade, null, DateTimeOffset.UnixEpoch, 3, 0, 0, []);
 
     [Fact]
-    public void Pedido_de_qualquer_profissional_da_especialidade_passa_no_filtro_de_um_profissional_dela()
+    public void Pedido_de_qualquer_profissional_passa_no_filtro_de_qualquer_profissional()
     {
-        string? EspecialidadeDo(Guid id) => id == PsicRafael ? "Psicologia" : "Cardiologia";
+        // v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): a especialidade do pedido antigo não filtra mais.
         var doRafael = new FiltroDaEspera { Profissionais = [PsicRafael] };
-        doRafael.Aceita(Espera(null, "Psicologia"), EspecialidadeDo).Should().BeTrue("qualquer psicólogo serve, e ele é psicólogo");
-        doRafael.Aceita(Espera(null, "Cardiologia"), EspecialidadeDo).Should().BeFalse();
-        doRafael.Aceita(Espera(DraLivia, null), EspecialidadeDo).Should().BeFalse("o pedido é de outra pessoa");
-        new FiltroDaEspera { Especialidade = "Cardiologia" }.Aceita(Espera(DraLivia, null), EspecialidadeDo).Should().BeTrue("a especialidade vem da profissional pedida");
-        new FiltroDaEspera { Prioridades = [PrioridadeDaEspera.Urgente] }.Aceita(Espera(null, "Psicologia"), EspecialidadeDo).Should().BeFalse();
-        new FiltroDaEspera { Convenio = new EscolhaDeConvenio([ConvenioA], false) }.Aceita(Espera(null, "Psicologia", convenio: ConvenioA), EspecialidadeDo).Should().BeTrue();
+        doRafael.Aceita(Espera(null, null)).Should().BeTrue("qualquer profissional serve, e ele é um");
+        doRafael.Aceita(Espera(null, "Cardiologia")).Should().BeTrue("a especialidade do pedido antigo não conta");
+        doRafael.Aceita(Espera(DraLivia, null)).Should().BeFalse("o pedido é de outra pessoa");
+        new FiltroDaEspera { Especialidade = "Cardiologia" }.Ativo.Should().BeFalse("o filtro por especialidade saiu");
+        new FiltroDaEspera { Prioridades = [PrioridadeDaEspera.Urgente] }.Aceita(Espera(null, null)).Should().BeFalse();
+        new FiltroDaEspera { Convenio = new EscolhaDeConvenio([ConvenioA], false) }.Aceita(Espera(null, null, convenio: ConvenioA)).Should().BeTrue();
     }
 
     // ───── Autorização prévia do convênio ─────

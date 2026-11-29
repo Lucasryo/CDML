@@ -9,7 +9,8 @@ namespace CDML.Aplicacao.Analise.Relatorios;
 
 /// <summary>Como um horário marcado entra na receita prevista: o valor (nulo = sem preço), o já pago e se é sessão de pacote.</summary>
 /// <param name="Modalidade">"Particular", "Pacote" ou o nome do convênio.</param>
-public sealed record PrevisaoDoHorario(Guid AgendamentoId, DateOnly Data, Guid ProfissionalId, string? Especialidade, string Modalidade, decimal? Valor, decimal Pago)
+/// <param name="Atendimento">v95: o tipo de atendimento do horário ("Consulta de cardiologia", "USG mama"); sem tipo, o rótulo da natureza.</param>
+public sealed record PrevisaoDoHorario(Guid AgendamentoId, DateOnly Data, Guid ProfissionalId, string Atendimento, string Modalidade, decimal? Valor, decimal Pago)
 {
     public decimal AReceber => Math.Max(0m, (Valor ?? 0m) - Pago);
 }
@@ -58,7 +59,7 @@ public sealed partial class CentralDeRelatorios
         var tabelas = new List<TabelaDoRelatorio>
         {
             new("Por profissional", Colunas([("Profissional", TipoDaColuna.Texto), .. colunas]), Agrupar(h => nomes.GetValueOrDefault(h.ProfissionalId, "Profissional")), total, Vazio),
-            new("Por especialidade", Colunas([("Especialidade", TipoDaColuna.Texto), .. colunas]), Agrupar(h => h.Especialidade ?? "Sem especialidade"), total, Vazio),
+            new("Por tipo de atendimento", Colunas([("Tipo de atendimento", TipoDaColuna.Texto), .. colunas]), Agrupar(h => h.Atendimento), total, Vazio),
             new("Por quem paga", Colunas([("Quem paga", TipoDaColuna.Texto), .. colunas]), Agrupar(h => h.Modalidade), total, Vazio),
         };
 
@@ -106,9 +107,9 @@ public sealed partial class CentralDeRelatorios
         if (agenda.Count == 0) return [];
 
         // O que se lê uma vez (leituras em sequência, nunca em paralelo no mesmo contexto).
-        var profs = agenda.Select(a => a.ProfissionalId).Distinct().ToList();
-        var especialidades = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => profs.Contains(x.Id)).Select(x => new { x.Id, x.Especialidade }), ct).ConfigureAwait(false))
-            .ToDictionary(x => x.Id, x => x.Especialidade);
+        var tiposIds = agenda.Where(a => a.TipoDeAtendimentoId != null).Select(a => a.TipoDeAtendimentoId!.Value).Distinct().ToList();
+        var tiposDeAtendimento = (await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => tiposIds.Contains(t.Id)).Select(t => new { t.Id, t.Nome }), ct)
+            .ConfigureAwait(false)).ToDictionary(t => t.Id, t => t.Nome);
         var particulares = agenda.Where(a => a.ConvenioId is null).ToList();
         var cobertura = (await PacoteQueCobre.DosAtendimentosAsync(Dados, particulares, Hoje, ct).ConfigureAwait(false)).ToDictionary(x => x.Key, x => x.Value); // sem particular, vem vazio
         // O atendimento já realizado só é sessão de pacote se a sessão foi usada nele (o pacote vendido depois não cobre o que já foi
@@ -154,38 +155,40 @@ public sealed partial class CentralDeRelatorios
         var lista = new List<PrevisaoDoHorario>(agenda.Count);
         foreach (var a in agenda)
         {
-            var especialidade = especialidades.GetValueOrDefault(a.ProfissionalId);
+            // v95: o nome do tipo de atendimento agrupa; sem tipo (agendamento antigo), o rótulo da natureza.
+            var atendimento = a.TipoDeAtendimentoId is { } tid && tiposDeAtendimento.TryGetValue(tid, out var nomeDoTipo) ? nomeDoTipo : Agendamento.Rotulo(a.Tipo);
             if (a.ConvenioId is { } convenio)
             {
                 var nome = nomesDosConvenios.GetValueOrDefault(convenio, "Convênio");
                 if (a.GuiaId is { } gid && guias.TryGetValue(gid, out var g))
                 {
-                    lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, especialidade, nome, g.Valor, Math.Min(g.Pago, g.Valor)));
+                    lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, atendimento, nome, g.Valor, Math.Min(g.Pago, g.Valor)));
                     continue;
                 }
 
                 var codigo = Procedimento.LimparCodigo(a.CodigoDoProcedimento ?? (Agendamento.EhConsulta(a.Tipo) ? consultaDaAgenda.GetValueOrDefault(a.ProfissionalId) : null));
                 var preco = codigo.Length == 0 ? null : precosDosConvenios.Where(x => x.ConvenioId == convenio && x.CodigoTuss == codigo && x.VigenteEm(a.Data))
                     .OrderByDescending(x => x.VigenteDe).FirstOrDefault();
-                lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, especialidade, nome, preco?.Valor, 0m));
+                lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, atendimento, nome, preco?.Valor, 0m));
                 continue;
             }
 
             if ((consumidos.TryGetValue(a.Id, out var usado) ? usado : cobertura.TryGetValue(a.Id, out var c) ? c.PacoteId : (Guid?)null) is { } pacoteId
                 && precoDosPacotes.TryGetValue(pacoteId, out var porSessao))
             {
-                lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, especialidade, ModalidadePacote, porSessao, porSessao));
+                lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, atendimento, ModalidadePacote, porSessao, porSessao));
                 continue;
             }
 
             if (contas.TryGetValue(a.Id, out var conta))
             {
-                lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, especialidade, ModalidadeParticular, conta.Valor, Math.Min(conta.Pago, conta.Valor)));
+                lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, atendimento, ModalidadeParticular, conta.Valor, Math.Min(conta.Pago, conta.Valor)));
                 continue;
             }
 
-            var tabela = TabelaDoParticular.PrecoPara(precosDoParticular, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, especialidade, a.TipoDeAtendimentoId, a.TabelaDoConvenioId);
-            lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, especialidade, ModalidadeParticular, tabela?.Valor, 0m));
+            // A mesma regra de ContaDoAgendamento.PrecoPeloCatalogoAsync (v95: tipo + tabela + exceção do profissional, sem especialidade).
+            var tabela = TabelaDoParticular.PrecoPara(precosDoParticular, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, null, a.TipoDeAtendimentoId, a.TabelaDoConvenioId);
+            lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, atendimento, ModalidadeParticular, tabela?.Valor, 0m));
         }
 
         return lista;

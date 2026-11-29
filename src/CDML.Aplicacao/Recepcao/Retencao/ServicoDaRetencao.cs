@@ -7,7 +7,6 @@ using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
-using CDML.Aplicacao.Cadastros.Especialidades;
 
 namespace CDML.Aplicacao.Recepcao.Retencao;
 
@@ -254,16 +253,13 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
     public async Task<OpcoesDaRegra> OpcoesDaRegraAsync(CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRetencao.Configurar);
-        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => new { p.Id, p.Nome, p.Especialidade }), ct)
+        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => new { p.Id, p.Nome }), ct)
             .ConfigureAwait(false);
         var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Ativo).Select(t => new { t.Id, t.Nome }), ct).ConfigureAwait(false);
-        var especialidades = (await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>().Where(e => e.Ativa).Select(e => new { e.Nome, e.Ordem }), ct).ConfigureAwait(false))
-            .OrderBy(e => e.Ordem).ThenBy(e => e.Nome, StringComparer.Create(PtBr, true)).Select(e => e.Nome).ToList();
         var convenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
         var ordem = StringComparer.Create(PtBr, true);
         return new OpcoesDaRegra(profissionais.Select(p => new EscolhaDaRegra(p.Id, p.Nome)).OrderBy(p => p.Nome, ordem).ToList(),
-            // A escolha vem do cadastro de especialidades (ativas, na ordem da clínica), não do texto dos profissionais.
-            especialidades,
+            [], // v95: sem especialidade
             tipos.Select(t => new EscolhaDaRegra(t.Id, t.Nome)).OrderBy(t => t.Nome, ordem).ToList(),
             convenios.Select(c => new EscolhaDaRegra(c.Key, c.Value)).OrderBy(c => c.Nome, ordem).ToList());
     }
@@ -292,14 +288,14 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
             if (regraId is { } id)
             {
                 regra = await RegraAsync(id, paraAlterar: true, ct).ConfigureAwait(false);
-                dados = dados with { Especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, regra.Especialidade, ct).ConfigureAwait(false) };
+                dados = dados with { Especialidade = null }; // v95: sem especialidade
                 var antes = Descrever(regra);
                 regra.Alterar(dados, Autor, Agora);
                 Auditar("retencao.regra-alterada", nameof(RegraDeRetencao), regra.Id, $"Regra de retenção \"{regra.Nome}\" alterada: {Descrever(regra)}", $"Antes: {antes}");
             }
             else
             {
-                dados = dados with { Especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, null, ct).ConfigureAwait(false) };
+                dados = dados with { Especialidade = null }; // v95: sem especialidade
                 regra = RegraDeRetencao.Criar(dados, Autor, Agora);
                 Dados.Adicionar(regra);
                 Auditar("retencao.regra-criada", nameof(RegraDeRetencao), regra.Id, $"Regra de retenção \"{regra.Nome}\" criada: {Descrever(regra)}");
@@ -399,9 +395,9 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
     private async Task<List<VisitaDoPaciente>> VisitasAsync(IQueryable<Agendamento> agenda, CancellationToken ct) =>
         (await Dados.ListarAsync(
             from a in agenda
-            join p in Dados.Ler<ProfissionalDaClinica>() on a.ProfissionalId equals p.Id
-            select new { a.PacienteId, a.ProfissionalId, p.Especialidade, a.TipoDeAtendimentoId, a.ConvenioId, a.Data, a.Situacao, a.CriadoEm }, ct).ConfigureAwait(false))
-        .Select(v => new VisitaDoPaciente(v.PacienteId, new VisitaNaRetencao(v.ProfissionalId, v.Especialidade, v.TipoDeAtendimentoId, v.ConvenioId, v.Data, v.Situacao, v.CriadoEm)))
+            select new { a.PacienteId, a.ProfissionalId, a.TipoDeAtendimentoId, a.ConvenioId, a.Data, a.Situacao, a.CriadoEm }, ct).ConfigureAwait(false))
+        // v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): a retenção não lê a especialidade do profissional.
+        .Select(v => new VisitaDoPaciente(v.PacienteId, new VisitaNaRetencao(v.ProfissionalId, null, v.TipoDeAtendimentoId, v.ConvenioId, v.Data, v.Situacao, v.CriadoEm)))
         .ToList();
 
     private async Task<Dictionary<Guid, SituacaoDaMensagem>> SituacoesAsync(IReadOnlyCollection<ConviteDeRetencao> convites, CancellationToken ct)
@@ -493,7 +489,6 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
                 : $"Sem atendimento há {r.Dias} dias",
         };
         if (r.ProfissionalId is { } p) partes.Add($"com {nomes.Profissionais.GetValueOrDefault(p) ?? "o profissional"}");
-        if (r.Especialidade is { } e) partes.Add(e);
         if (r.IdadeMinima is { } min && r.IdadeMaxima is { } max) partes.Add($"{min} a {max} anos");
         else if (r.IdadeMinima is { } mi) partes.Add($"{mi} anos ou mais");
         else if (r.IdadeMaxima is { } ma) partes.Add($"até {ma} anos");

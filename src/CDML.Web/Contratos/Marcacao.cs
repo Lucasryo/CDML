@@ -41,10 +41,6 @@ public interface IMarcacaoNaTela
     Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, Guid? convenioId, CancellationToken ct = default) =>
         convenioId is null ? PrecoPrevistoAsync(profissionalId, tipo, tipoDeAtendimentoId, data, ct) : Task.FromResult<decimal?>(null);
 
-    /// <summary>v93: o retorno sai grátis (consulta da especialidade dentro do prazo)? Nulo: segue o preço da tabela.</summary>
-    Task<CDML.Aplicacao.Recepcao.RetornoGratis?> RetornoGratisAsync(Guid pacienteId, Guid profissionalId, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default) =>
-        Task.FromResult<CDML.Aplicacao.Recepcao.RetornoGratis?>(null);
-
     Task<IReadOnlyList<HorarioSugerido>> ProximosHorariosAsync(BuscaDeHorario busca, CancellationToken ct = default);
 
     Task<IReadOnlyList<TipoDeAtendimentoNaTela>> TiposAsync(bool incluirInativos = false, CancellationToken ct = default);

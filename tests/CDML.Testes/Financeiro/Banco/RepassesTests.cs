@@ -154,7 +154,7 @@ public class RepassesTests
             GuiasSemProfissionalCadastrado = 1,
         });
         resumo.Profissionais.Should().Equal(
-            new ProfissionalNoRepasse(c.Profissional, "Dra. Exemplo Repasse", "Clínica geral", 154m, SituacaoDoRepasse.AFechar, 0) { DoConvenio = 154m, Atendimentos = 2 },
+            new ProfissionalNoRepasse(c.Profissional, "Dra. Exemplo Repasse", null, 154m, SituacaoDoRepasse.AFechar, 0) { DoConvenio = 154m, Atendimentos = 2 },
             new ProfissionalNoRepasse(c.OutroProfissional, "Dr. Exemplo Sem Regra", null, 0m, SituacaoDoRepasse.SemValor, 1));
 
         var previa = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 10);

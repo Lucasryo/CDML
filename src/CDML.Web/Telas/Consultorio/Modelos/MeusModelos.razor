@@ -147,7 +147,7 @@ else
     private RenderFragment Fichas(ModelosDoProfissional m) => __builder =>
     {
         <div class="linha g-8">
-            <p class="t-12 suave cresce">O modelo aparece ao abrir o atendimento. Marcado para a especialidade, vale para todos de @(m.Especialidade ?? "sua especialidade").</p>
+            <p class="t-12 suave cresce">O modelo aparece ao abrir o atendimento. Marcado para todos, vale para os colegas de @(m.Especialidade ?? "sua área").</p>
             <Botao Tipo="principal" Icone="mais" OnClick="NovaFicha" data-acao="nova-ficha">Novo modelo de ficha</Botao>
         </div>
         @if (_ficha is { } f)

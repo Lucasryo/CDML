@@ -35,8 +35,8 @@ public sealed class ServicoDoProfissionalCompleto(
     public async Task<IReadOnlyDictionary<Guid, FaltaNoProfissional>> FaltasAsync(CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDoFaturamento.Ver);
-        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => new { p.Id, p.Especialidade }), ct).ConfigureAwait(false);
-        return await FaltasDeAsync(profissionais.Select(p => (p.Id, p.Especialidade)).ToList(), ct).ConfigureAwait(false);
+        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => p.Id), ct).ConfigureAwait(false);
+        return await FaltasDeAsync(profissionais, ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<MembroDaEquipe>> EquipeAsync(bool incluirInativos = false, CancellationToken ct = default)
@@ -53,11 +53,11 @@ public sealed class ServicoDoProfissionalCompleto(
             where incluirInativos || u.Ativo
             select new { u.Id, u.Nome, u.Email, Perfil = pf.Nome, u.Ativo }, ct).ConfigureAwait(false);
         var porId = usuarios.ToDictionary(u => u.Id);
-        var faltas = await FaltasDeAsync(profissionais.Where(p => p.Ativo).Select(p => (p.Id, p.Especialidade)).ToList(), ct).ConfigureAwait(false);
+        var faltas = await FaltasDeAsync(profissionais.Where(p => p.Ativo).Select(p => p.Id).ToList(), ct).ConfigureAwait(false);
         var lista = profissionais.Select(p =>
         {
             var u = ligados.TryGetValue(p.Id, out var uid) ? porId.GetValueOrDefault(uid) : null;
-            var apoio = string.Join(" · ", new[] { p.Especialidade, $"{p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            var apoio = string.Join(" · ", new[] { $"{p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}" }.Where(x => !string.IsNullOrWhiteSpace(x)));
             return new MembroDaEquipe(p.Id, ligados.TryGetValue(p.Id, out var l) ? l : null, p.Nome, apoio, master ? u?.Email : null, master ? u?.Perfil : null, p.Ativo,
                 faltas.TryGetValue(p.Id, out var f) ? f : null);
         }).ToList();
@@ -78,13 +78,9 @@ public sealed class ServicoDoProfissionalCompleto(
         if (p is null) return null;
         var a = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(x => x.Id == profissionalId), ct).ConfigureAwait(false);
         var nome = a?.UsuarioId is { } u ? await Dados.PrimeiroAsync(Dados.Ler<Usuario>().Where(x => x.Id == u).Select(x => x.Nome), ct).ConfigureAwait(false) : null;
-        var falta = (await FaltasDeAsync([(p.Id, p.Especialidade)], ct).ConfigureAwait(false)).GetValueOrDefault(p.Id);
-        var ligadas = await Dados.ListarAsync(
-            from l in Dados.Ler<CDML.Dominio.Cadastros.ProfissionalDaEspecialidade>().Where(l => l.ProfissionalId == profissionalId)
-            join e in Dados.Ler<CDML.Dominio.Cadastros.EspecialidadeDaClinica>() on l.EspecialidadeId equals e.Id
-            select e.Nome, ct).ConfigureAwait(false);
+        var falta = (await FaltasDeAsync([p.Id], ct).ConfigureAwait(false)).GetValueOrDefault(p.Id);
         return new ProfissionalParaEditar(p.Id, new DadosDoProfissional(p.Nome, p.Conselho, p.NumeroNoConselho, p.UfDoConselho, p.Cbo, p.Especialidade, p.ContraparteId),
-            p.Ativo, a is { Turnos.Count: > 0 } ? Informada(a) : null, a?.UsuarioId, nome, falta, ligadas.Order(StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), true)).ToList());
+            p.Ativo, a is { Turnos.Count: > 0 } ? Informada(a) : null, a?.UsuarioId, nome, falta, []); // v95: sem especialidades ligadas
     }
 
     public async Task<IReadOnlyList<GradeParaCopiar>> GradesParaCopiarAsync(CancellationToken ct = default)
@@ -93,10 +89,10 @@ public sealed class ServicoDoProfissionalCompleto(
         var lista = await Dados.ListarAsync(
             from a in Dados.Ler<AgendaDoProfissional>()
             join p in Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo) on a.Id equals p.Id
-            select new { Agenda = a, p.Nome, p.Especialidade, p.Cbo }, ct).ConfigureAwait(false);
+            select new { Agenda = a, p.Nome, p.Cbo }, ct).ConfigureAwait(false);
         return lista.Where(x => x.Agenda.Turnos.Count > 0)
             .OrderBy(x => x.Nome, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), true))
-            .Select(x => new GradeParaCopiar(x.Agenda.Id, x.Nome, x.Especialidade, x.Cbo, Informada(x.Agenda))).ToList();
+            .Select(x => new GradeParaCopiar(x.Agenda.Id, x.Nome, null, x.Cbo, Informada(x.Agenda))).ToList();
     }
 
     public async Task<OpcoesDoAcesso?> OpcoesDoAcessoAsync(CancellationToken ct = default)
@@ -202,7 +198,7 @@ public sealed class ServicoDoProfissionalCompleto(
         }
 
         await t.ConfirmarAsync(ct).ConfigureAwait(false);
-        var falta = (await FaltasDeAsync([(id, dados.Quem.Especialidade)], ct).ConfigureAwait(false)).GetValueOrDefault(id);
+        var falta = (await FaltasDeAsync([id], ct).ConfigureAwait(false)).GetValueOrDefault(id);
         return Resultado.Ok(new ProfissionalCompletoGravado(id, dados.Quem.Nome.Trim(), email, senha, falta));
     }
 
@@ -233,19 +229,20 @@ public sealed class ServicoDoProfissionalCompleto(
         new(a.DuracaoEmMinutos, a.Turnos.Select(t => new TurnoInformado(t.Dia, t.Inicio, t.Fim, t.PausaDe, t.PausaAte)).ToList(), a.ProcedimentoDaConsulta);
 
     /// <summary>O selo de cada um, numa leitura só por tabela (agendas, preços vigentes, regras de repasse vigentes).</summary>
-    private async Task<Dictionary<Guid, FaltaNoProfissional>> FaltasDeAsync(IReadOnlyList<(Guid Id, string? Especialidade)> profissionais, CancellationToken ct)
+    private async Task<Dictionary<Guid, FaltaNoProfissional>> FaltasDeAsync(IReadOnlyList<Guid> ids, CancellationToken ct)
     {
-        var ids = profissionais.Select(p => p.Id).ToList();
         var hoje = Hoje;
         var agendas = (await Dados.ListarAsync(Dados.Ler<AgendaDoProfissional>().Where(a => ids.Contains(a.Id)), ct).ConfigureAwait(false)).ToDictionary(a => a.Id);
         var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.VigenteDe <= hoje && (p.VigenteAte == null || p.VigenteAte >= hoje)), ct).ConfigureAwait(false);
         var comRepasse = (await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>()
             .Where(r => ids.Contains(r.ProfissionalId) && r.VigenteDe <= hoje && (r.VigenteAte == null || r.VigenteAte >= hoje)).Select(r => r.ProfissionalId), ct).ConfigureAwait(false)).ToHashSet();
-        return profissionais.ToDictionary(p => p.Id, p =>
+        // v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): tem preço quando algum preço do particular vigente serve a ele (o geral,
+        // o de um tipo de atendimento ou o só dele), sem olhar especialidade.
+        return ids.Distinct().ToDictionary(id => id, id =>
         {
-            agendas.TryGetValue(p.Id, out var a);
-            var preco = TabelaDoParticular.PrecoPara(precos, TipoDeAgendamento.Consulta, null, p.Id, hoje, p.Especialidade) is not null;
-            return RegrasDoProfissionalCompleto.Falta(a?.UsuarioId is not null, preco, comRepasse.Contains(p.Id));
+            agendas.TryGetValue(id, out var a);
+            var preco = precos.Any(x => x.ConvenioId == null && (x.ProfissionalId == null || x.ProfissionalId == id));
+            return RegrasDoProfissionalCompleto.Falta(a?.UsuarioId is not null, preco, comRepasse.Contains(id));
         });
     }
 }
