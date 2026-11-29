@@ -161,9 +161,11 @@ public class RecepcaoTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void D072_o_horario_livre_de_cada_profissional_ja_vem_com_o_tipo_de_atendimento()
+    public async Task D072_o_horario_livre_de_cada_profissional_ja_vem_com_o_tipo_de_atendimento()
     {
-        // Dossiê D072 (20/11): o médico com um tipo só (Clínica geral) abria o horário sem o tipo; com vários, vem o que ele mais usa.
+        // Dossiê D072 (20/11): com vários tipos, vem o que ele mais usa. v95 (dono, adendo 3: "Retirar todo vínculo de especialidade"): sem
+        // histórico, nada de palpite pela especialidade; a recepção escolhe o tipo (o guia diz "Escolha o tipo de atendimento.").
+        var comHistorico = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Where(p => p.TipoMaisUsado is not null).Select(p => p.Nome).ToHashSet();
         var t = Abrir<Agenda>(x => x.FindAll("button.livre:not(.livre--espera)").Count > 0);
         var porProfissional = t.FindAll("button.livre:not(.livre--espera)")
             .GroupBy(b => b.GetAttribute("aria-label")!.Split(" em ")[0]).Select(g => g.Key).Take(4).ToList();
@@ -174,7 +176,8 @@ public class RecepcaoTelaTests : ContextoDasTelas
             // v89: o livre abre o guia; o "Com" do resumo traz o profissional e o tipo escolhido ("Nome · Tipo").
             Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar] [data-resumo-do-fluxo]").Count == 1);
             var nome = quem.Replace("Agendar com ", string.Empty, StringComparison.Ordinal);
-            t.Find("[data-fluxo=paciente-agendar] [data-resumo-do-fluxo]").TextContent.Should().Contain($"{nome} · ", $"{nome}: o tipo vem escolhido");
+            if (comHistorico.Contains(nome)) t.Find("[data-fluxo=paciente-agendar] [data-resumo-do-fluxo]").TextContent.Should().Contain($"{nome} · ", $"{nome}: o tipo vem escolhido");
+            else t.Find("[data-fluxo=paciente-agendar] [data-resumo-do-fluxo]").TextContent.Should().NotContain($"{nome} · ", $"{nome}: sem histórico, nenhum palpite");
             NaFila(t, () => t.Find("[data-flutuante=paciente-agendar] .flutua__fechar button").Click());
             Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar]").Count == 0);
         }

@@ -14,8 +14,10 @@ namespace CDML.Testes.Telas;
 public class AchadosDoBotRecepcao2Tests : ContextoDasTelas
 {
     [Fact]
-    public async Task R28_agendar_o_retorno_traz_o_retorno_da_especialidade_do_profissional_ou_nenhum()
+    public async Task R28_agendar_o_retorno_traz_um_tipo_Retorno_para_qualquer_profissional()
     {
+        // v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): o retorno é um tipo comum; o guia escolhe um tipo "Retorno",
+        // o mesmo para qualquer profissional (antes: o retorno da especialidade dele).
         var tipos = await Services.GetRequiredService<IMarcacaoNaTela>().TiposAsync();
         var profissionais = await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync();
         var paciente = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("a"))[0];
@@ -24,15 +26,9 @@ public class AchadosDoBotRecepcao2Tests : ContextoDasTelas
         {
             Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={paciente.PacienteId}&retorno=1&profissional={prof.ProfissionalId}");
             var t = RenderComponent<Agenda>();
-            // v89: o "Agendar o retorno" abre o guia já no passo 2 (o paciente vem do endereço), com o tipo do retorno.
             Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='2'] #fa-tipo").Count == 1);
-
             var escolhido = t.Find("#fa-tipo").GetAttribute("data-valor");
-            if (string.IsNullOrEmpty(escolhido)) continue; // em branco: a recepção escolhe (nunca um palpite)
-            var tipo = tipos.Single(x => x.TipoId.ToString() == escolhido);
-            if (tipo.Natureza != TipoDeAgendamento.Retorno) continue;
-            (tipo.Especialidade is null || string.Equals(tipo.Especialidade, prof.Especialidade, StringComparison.OrdinalIgnoreCase))
-                .Should().BeTrue($"{prof.Nome} ({prof.Especialidade}) não recebe \"{tipo.Nome}\" de outra especialidade");
+            tipos.Single(x => x.TipoId.ToString() == escolhido).Natureza.Should().Be(TipoDeAgendamento.Retorno, $"{prof.Nome}: o retorno vem com o tipo Retorno");
             t.Dispose();
         }
     }

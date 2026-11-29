@@ -71,9 +71,10 @@ public class RegrasDaRetencaoTests
         var daLivia = Regra(Dados(profissional: Livia));
         Avaliar(daLivia, Paciente(), [Atendido(400, Livia), Atendido(10, Caio, "Ultrassonografia")]).Cai.Should().BeTrue("a visita recente foi com outro profissional");
 
+        // v95 (dono, adendo 3): a especialidade guardada numa regra antiga não filtra; toda visita conta.
         var cardio = Regra(Dados(especialidade: "cardiologia"));
-        Avaliar(cardio, Paciente(), [Atendido(400, especialidade: "Cardiologia"), Atendido(10, Caio, "Ultrassonografia")]).Cai.Should().BeTrue("especialidade sem caixa");
-        Avaliar(cardio, Paciente(), [Atendido(400, Caio, "Ultrassonografia")]).Cai.Should().BeFalse();
+        Avaliar(cardio, Paciente(), [Atendido(400, especialidade: "Cardiologia"), Atendido(10, Caio, "Ultrassonografia")]).Cai.Should().BeFalse("a visita recente conta, de qualquer área");
+        Avaliar(cardio, Paciente(), [Atendido(400, Caio, "Ultrassonografia")]).Cai.Should().BeTrue();
     }
 
     [Fact]
@@ -291,7 +292,7 @@ public class RegrasDaRetencaoTests
         lista.Where(new FiltroDaRetencao { Estados = [EstadoNaRetencao.QuerAgendar] }.Aceita).Should().Equal(bia);
         lista.Where(new FiltroDaRetencao { Canais = [CanalDoConvite.PodeReceber] }.Aceita).Should().Equal(ana);
         lista.Where(new FiltroDaRetencao { Profissionais = [Caio] }.Aceita).Should().Equal(bia);
-        lista.Where(new FiltroDaRetencao { Especialidade = " cardiologia " }.Aceita).Should().Equal([ana], "especialidade sem caixa nem espaço");
+        lista.Where(new FiltroDaRetencao { Especialidade = " cardiologia " }.Aceita).Should().HaveCount(2, "v95: a especialidade não filtra");
         lista.Where(new FiltroDaRetencao { Paciente = "souza" }.Aceita).Should().Equal(bia);
         lista.Where(new FiltroDaRetencao { Estados = [EstadoNaRetencao.ParaConvidar], Canais = [CanalDoConvite.SemCelular] }.Aceita).Should().BeEmpty("os critérios somam");
         new FiltroDaRetencao { Canais = [CanalDoConvite.SemCelular] }.Ativo.Should().BeTrue();

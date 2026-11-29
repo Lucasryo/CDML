@@ -4,7 +4,6 @@
 @using F = CDML.Aplicacao.Faturamento.PermissoesDoFaturamento
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @inject IProfissionalCompletoNaTela Servico
-@inject IEspecialidadesNaTela Especialidades
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IServiceProvider Servicos
 @inject NavigationManager Nav
@@ -105,7 +104,6 @@ else
     private ProfissionalCompletoGravado? _gravado;
     private bool _abertoAntes;
     private Guid? _abertoDe;
-    private IReadOnlyList<CDML.Aplicacao.Cadastros.Especialidades.EspecialidadeNaTela> _especialidades = [];
     private IReadOnlyList<GradeParaCopiar> _colegas = [];
     private OpcoesDoAcesso? _opcoesDoAcesso;
 
@@ -158,8 +156,8 @@ else
     private static string NomeDoPasso(PassoDoCadastro p) => p switch
     {
         PassoDoCadastro.Quem => "Quem é",
-        PassoDoCadastro.OQueFaz => "O que faz",
-        PassoDoCadastro.Conselho => "Conselho e especialidade",
+        PassoDoCadastro.OQueFaz => "Acesso", // QA v95 (Design): "O que faz" era o nome da função que o adendo 2 tirou; aqui é o perfil de acesso
+        PassoDoCadastro.Conselho => "Conselho e código da profissão",
         PassoDoCadastro.Acesso => "Acesso",
         PassoDoCadastro.Valores => "Valores e repasse",
         _ => "Resumo",
@@ -191,9 +189,7 @@ else
     {
         _f = null; _falhaAoLer = null; _gravado = null; _acessoCriado = null; _maisPerfis = false; _recusa = null; _erros = new Dictionary<string, string>();
         _passo = 1; _pulados.Clear();
-        try { _especialidades = await Especialidades.ListarAsync(); }
-#pragma warning disable CA1031 // sem o cadastro de especialidades, a escolha fica só com o valor que o profissional já tem; o motor confere ao salvar
-        catch (Exception ex) { Log.LogWarning(ex, "Profissional: especialidades não lidas"); }
+#pragma warning disable CA1031 // sem as listas, o guia segue com o que tem; o motor confere ao salvar
         try { _colegas = await Servico.GradesParaCopiarAsync(); }
         catch (Exception ex) { Log.LogWarning(ex, "Profissional: grades para copiar não lidas"); _colegas = []; }
         try { _opcoesDoAcesso = await Servico.OpcoesDoAcessoAsync(); }
@@ -395,28 +391,11 @@ else
 
     private string? Erro(string campo) => _erros.TryGetValue(campo, out var e) ? e : null;
 
-    /// <summary>A especialidade sugere o CBO (o dos colegas da mesma especialidade).</summary>
-    private void EscolherEspecialidade(string? v)
-    {
-        if (_f is not { } f) return;
-        f.Especialidade = string.IsNullOrEmpty(v) ? null : v;
-        if (string.IsNullOrWhiteSpace(f.Cbo) && RegrasDoProfissionalCompleto.CboSugerido(_colegas, f.Especialidade, f.Conselho) is { } cbo) f.Cbo = cbo;
-    }
-
     private void EscolherConselho(string? v)
     {
         if (_f is not { } f) return;
         f.Conselho = v;
-        if (string.IsNullOrWhiteSpace(f.Cbo) && RegrasDoProfissionalCompleto.CboSugerido(_colegas, f.Especialidade, v) is { } cbo) f.Cbo = cbo;
-    }
-
-    private List<OpcaoDeEscolha> OpcoesDeEspecialidade(FormularioDoCadastro f)
-    {
-        var opcoes = _especialidades.Where(e => e.Ativa).Select(e => new OpcaoDeEscolha(e.Nome, e.Nome)).ToList(); // v90: o título livre saiu (fica no banco, sem uso)
-        if (f.Especialidade is { } atual && !opcoes.Any(o => string.Equals(o.Valor, atual, StringComparison.OrdinalIgnoreCase)))
-            opcoes.Insert(0, new OpcaoDeEscolha(atual, atual, "fora do cadastro"));
-        opcoes.Insert(0, new OpcaoDeEscolha(string.Empty, "Nenhuma", "a guia sai sem especialidade"));
-        return opcoes;
+        if (string.IsNullOrWhiteSpace(f.Cbo) && RegrasDoProfissionalCompleto.CboSugerido(v) is { } cbo) f.Cbo = cbo;
     }
 
     private Dictionary<string, object?> ParametrosDosValores(FormularioDoCadastro f) => new()
@@ -478,15 +457,10 @@ else
                     <CampoTexto Rotulo="Número no conselho" Id="pr-numero" Valor="@f.Numero" ValorChanged="v => f.Numero = v" Maximo="15" Erro="@Erro("NumeroNoConselho")" />
                     <CampoEscolha Rotulo="UF do conselho" Id="pr-uf" Lado="baixo-esq" Opcoes="EscolhasDoConselho.Ufs(f.Uf)" Valor="@f.Uf" ValorChanged="v => f.Uf = v" Erro="@Erro("UfDoConselho")" Escolha="Escolha a UF" Procurar="Sigla ou nome do estado" />
                 </div>
+                @* v95 (dono, 29/11: "sem isso de especialidade"): o campo saiu; a que o profissional tinha fica no banco, sem uso. O CBO vai na guia. *@
                 <div class="grade grade--2">
-                    <CampoEscolha Rotulo="Especialidade" Id="pr-especialidade" Opcoes="OpcoesDeEspecialidade(f)" Valor="@f.Especialidade" ValorChanged="EscolherEspecialidade"
-                                  Escolha="Nenhuma" Opcional="true" Erro="@Erro("Especialidade")" Dica="Do cadastro de especialidades. Sugere o código da profissão (CBO) e a duração." />
                     <CampoTexto Rotulo="Código da profissão (CBO)" Id="pr-cbo" Valor="@f.Cbo" ValorChanged="v => f.Cbo = v" Numerico="true" Maximo="6" Erro="@Erro("Cbo")" Dica="6 números (ocupação na tabela TISS)." />
                 </div>
-                @if (f.EspecialidadesLigadas.Count > 0)
-                {
-                    <p class="t-12 suave" data-especialidades-ligadas>Também atende: @string.Join(", ", f.EspecialidadesLigadas) (escolhido em Especialidades › Quem atende).</p>
-                }
     };
 
     /// <summary>
@@ -591,10 +565,10 @@ else
     {
         var papel = f.Papel == SemAcesso ? "Profissional sem acesso ao sistema" : PerfilEscolhido is { } pe ? NomeDoCartao(pe) : "—";
         <ResumoDaAcao data-resumo-do-profissional>
-            <LinhaDoResumo Rotulo="Quem é" Forte="true">@f.Nome@(EhProfissional ? $" · {f.Conselho} {f.Numero}/{f.Uf}{(f.Especialidade is { } e ? $" · {e}" : null)}" : null)</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Quem é" Forte="true">@f.Nome@(EhProfissional ? $" · {f.Conselho} {f.Numero}/{f.Uf}" : null)</LinhaDoResumo>
             @if (PodeAcesso)
             {
-                <LinhaDoResumo Rotulo="O que faz" data-resumo-papel>@papel</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="Acesso" data-resumo-papel>@papel</LinhaDoResumo>
                 <LinhaDoResumo Rotulo="Acesso" Selo="@(f.Papel == SemAcesso ? "Sem acesso" : null)" data-resumo-acesso>@(f.Papel == SemAcesso ? "Não entra no sistema" : $"Login: {f.Email}")</LinhaDoResumo>
             }
             @if (EhProfissional)

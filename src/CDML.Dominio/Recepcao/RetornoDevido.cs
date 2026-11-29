@@ -267,10 +267,10 @@ public static class RegrasDoRetorno
     }
 
     /// <summary>
-    /// O horário marcado cumpre o retorno: o mesmo paciente, com o profissional pedido (ou alguém da especialidade pedida), depois
-    /// da origem, e não cancelado nem perdido por falta.
+    /// O horário marcado cumpre o retorno: o mesmo paciente, com o profissional pedido (sem profissional, qualquer um: v95, a especialidade
+    /// do pedido antigo não filtra), depois da origem, e não cancelado nem perdido por falta.
     /// </summary>
-    public static bool Cumpre(RetornoDevido r, Agendamento a, string? especialidadeDoProfissional)
+    public static bool Cumpre(RetornoDevido r, Agendamento a)
     {
         ArgumentNullException.ThrowIfNull(r);
         ArgumentNullException.ThrowIfNull(a);
@@ -280,9 +280,7 @@ public static class RegrasDoRetorno
             return false;
         }
 
-        return r.ProfissionalId is { } p
-            ? a.ProfissionalId == p
-            : r.Especialidade is { } e && string.Equals(e, especialidadeDoProfissional?.Trim(), StringComparison.OrdinalIgnoreCase);
+        return r.ProfissionalId is not { } p || a.ProfissionalId == p;
     }
 
     public static EstadoDoRetorno Estado(RetornoDevido r, bool marcado, DateOnly hoje)

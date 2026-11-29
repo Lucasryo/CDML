@@ -133,13 +133,13 @@ public class RegrasDasPendenciasTests
         RegrasDoRetorno.DiaParaAgendar(r, Hoje).Should().Be(Hoje);
 
         var marcado = Agendamento.Marcar(paciente, Profissional, Hoje.AddDays(3), new TimeOnly(9, 0), 30, TipoDeAgendamento.Retorno, null, false, null, null, Joana, Agora);
-        RegrasDoRetorno.Cumpre(r, marcado, null).Should().BeTrue();
+        RegrasDoRetorno.Cumpre(r, marcado).Should().BeTrue();
         RegrasDoRetorno.Estado(r, true, Hoje).Should().Be(EstadoDoRetorno.Marcado);
         var comOutro = Agendamento.Marcar(paciente, Guid.NewGuid(), Hoje.AddDays(3), new TimeOnly(9, 0), 30, TipoDeAgendamento.Retorno, null, false, null, null, Joana, Agora);
-        RegrasDoRetorno.Cumpre(r, comOutro, null).Should().BeFalse("com outro profissional não cumpre");
-        RegrasDoRetorno.Cumpre(r, atendido, null).Should().BeFalse("a própria consulta de origem não cumpre");
+        RegrasDoRetorno.Cumpre(r, comOutro).Should().BeFalse("com outro profissional não cumpre");
+        RegrasDoRetorno.Cumpre(r, atendido).Should().BeFalse("a própria consulta de origem não cumpre");
         marcado.Cancelar("O paciente desistiu", Joana, Agora);
-        RegrasDoRetorno.Cumpre(r, marcado, null).Should().BeFalse("cancelado, o retorno volta a ser devido");
+        RegrasDoRetorno.Cumpre(r, marcado).Should().BeFalse("cancelado, o retorno volta a ser devido");
 
         Action semMotivo = () => r.Dispensar(" ", Joana, Agora);
         semMotivo.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("motivo");
@@ -159,8 +159,8 @@ public class RegrasDasPendenciasTests
         var encaminhado = RetornoDevido.Pedir(paciente, Profissional, null, " Fisioterapia ", 10, null, null, Hoje, Joana, Agora);
         (encaminhado.Origem, encaminhado.ProfissionalId, encaminhado.Especialidade).Should().Be((OrigemDoRetorno.Encaminhamento, (Guid?)null, "Fisioterapia"));
         var comFisio = Agendamento.Marcar(paciente, Guid.NewGuid(), Hoje.AddDays(9), new TimeOnly(14, 0), 60, TipoDeAgendamento.Consulta, null, false, null, null, Joana, Agora);
-        RegrasDoRetorno.Cumpre(encaminhado, comFisio, "fisioterapia").Should().BeTrue("qualquer profissional da especialidade serve");
-        RegrasDoRetorno.Cumpre(encaminhado, comFisio, "Cardiologia").Should().BeFalse();
+        // v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): o pedido antigo só com especialidade é cumprido por qualquer profissional.
+        RegrasDoRetorno.Cumpre(encaminhado, comFisio).Should().BeTrue("sem profissional pedido, qualquer um serve");
 
         var outro = Guid.NewGuid();
         RetornoDevido.Pedir(paciente, Profissional, outro, null, 7, null, null, Hoje, Joana, Agora).Origem.Should().Be(OrigemDoRetorno.Encaminhamento);

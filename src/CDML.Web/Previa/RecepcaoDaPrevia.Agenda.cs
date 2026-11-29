@@ -184,18 +184,20 @@ public sealed partial class RecepcaoDaPrevia
             a.RegistrarFalta(autor, new DateTimeOffset(dia.ToDateTime(new TimeOnly(9, 40)), Fuso), dia.ToDateTime(new TimeOnly(23, 0)));
         }
 
-        // A lista de espera: quem combina com as vagas da Dra. Lívia (manhã), do ultrassom (qualquer hora) e da tarde da Dra.
-        // Teresa; e quem espera a agenda de psicologia abrir (sem grade ainda: nenhuma vaga combina até a grade nascer).
+        // A lista de espera: quem combina com as vagas da Dra. Lívia (manhã), do ultrassom do Dr. Caio (qualquer hora) e da tarde da Dra.
+        // Teresa; e quem espera o psicólogo à noite. v95 (dono: "Retirar todo vínculo de especialidade"): todo pedido da prévia tem
+        // profissional; o "qualquer profissional" combina com toda vaga.
         var convenio = d.Ler<ConvenioDeFaturamento>().First().Id;
         PedidoDeEspera Esperar(Guid paciente, Guid? profissional, string? especialidade, TipoDeAtendimentoDaAgenda? tipo, PeriodoDoDia periodos, DayOfWeek[]? diasDaSemana,
             Guid? conv, PrioridadeDaEspera prioridade, string? obs, int diasAtras) =>
             d.Por(PedidoDeEspera.Incluir(paciente, profissional, especialidade, tipo?.Id, periodos, diasDaSemana, conv, prioridade, obs, autor, agora.AddDays(-diasAtras)));
         var urgente = Esperar(novos[4], livia.Id, null, consulta, PeriodoDoDia.Manha, null, convenio, PrioridadeDaEspera.Urgente, "Prefere ser avisada por telefone", 3);
         Esperar(novos[5], livia.Id, null, retorno, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, null, 12);
-        var ultra = Esperar(novos[7], null, "Ginecologia", ultrassom, PeriodoDoDia.Qualquer, null, convenio, PrioridadeDaEspera.Alta, null, 6);
+        var ultra = Esperar(novos[7], caio.Id, null, ultrassom, PeriodoDoDia.Qualquer, null, convenio, PrioridadeDaEspera.Alta, null, 6);
         Esperar(novos[8], teresa.Id, null, consulta, PeriodoDoDia.Tarde, [DayOfWeek.Wednesday, DayOfWeek.Friday], null, PrioridadeDaEspera.Normal, null, 20);
-        Esperar(novos[9], null, "Psicologia", psico, PeriodoDoDia.Qualquer, null, null, PrioridadeDaEspera.Normal, "Aguarda a agenda de psicologia abrir", 30);
-        Esperar(pacientes[2], null, "Psicologia", psico, PeriodoDoDia.Noite, [DayOfWeek.Tuesday, DayOfWeek.Thursday], null, PrioridadeDaEspera.Alta, null, 9);
+        var rafael = profissionais["Psic. Rafael Queiroz"].Id;
+        Esperar(novos[9], rafael, null, psico, PeriodoDoDia.Noite, [DayOfWeek.Saturday], null, PrioridadeDaEspera.Normal, "Só pode à noite, no sábado", 30);
+        Esperar(pacientes[2], rafael, null, psico, PeriodoDoDia.Noite, [DayOfWeek.Tuesday, DayOfWeek.Thursday], null, PrioridadeDaEspera.Alta, null, 9);
 
         // Quem já recusou uma vaga continua na lista, com o registro.
         urgente.RegistrarRecusa();

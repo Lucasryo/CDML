@@ -32,7 +32,7 @@
                 var aberto = _aberto == p.ProfissionalId;
                 <li class="mesa-prof" @key="p.ProfissionalId" data-profissional="@p.ProfissionalId" data-estado="@p.Situacao.Estado" data-pede-acao="@(p.Situacao.PedeAcao ? "" : null)">
                     <button type="button" class="mesa-prof__linha" aria-expanded="@(aberto ? "true" : "false")" @onclick="() => Alternar(p.ProfissionalId)">
-                        <span class="mesa-prof__nome"><span class="forte">@p.Nome</span><span class="t-12 suave">@(p.Especialidade is { } e ? $"{e} · " : null)@RotulosDaMesa.Horario(p)</span></span>
+                        <span class="mesa-prof__nome"><span class="forte">@p.Nome</span><span class="t-12 suave">@RotulosDaMesa.Horario(p)</span></span>
                         @if (Dia.Feriado is null)
                         {
                         <span class="mesa-prof__estado">

@@ -79,7 +79,8 @@ public class AgendaDeVerdadeNoBancoTests
             .Should().Equal(["08:00", "10:00", "10:30", "11:00", "08:00"], "na sexta, 08:00 e as que cabem uma hora inteira depois das 10:00; depois, segunda");
         opcoes[4].Data.Should().Be(Segunda);
         opcoes.Should().OnlyContain(o => o.Fim == o.Inicio.AddMinutes(60) && o.Profissional == "Psic. Exemplo Série");
-        (await consultas.ProximosHorariosAsync(new BuscaDeHorario(null, "Dermatologia", null, Sexta))).Should().BeEmpty("ninguém atende dermatologia");
+        // v95 (dono, adendo 3): a especialidade da busca antiga não filtra mais quem atende.
+        (await consultas.ProximosHorariosAsync(new BuscaDeHorario(null, "Dermatologia", null, Sexta))).Should().NotBeEmpty("a especialidade não filtra");
 
         (await marcacao.AtivarTipoAsync(tipo.Valor, false)).Sucesso.Should().BeTrue();
         (await consultas.TiposAsync()).Should().BeEmpty();

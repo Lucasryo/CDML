@@ -200,7 +200,8 @@ public class ImportacaoPorPlanilhaTests
         tipos.Select(t => (t.Nome, t.Natureza, t.DuracaoEmMinutos, t.Especialidade)).Should().BeEquivalentTo(new[]
         {
             ("USG fictício", TipoDeAgendamento.Exame, 20, (string?)null),
-            ("Infiltração fictícia", TipoDeAgendamento.Sessao, ImportacaoPorPlanilha.DuracaoPadrao, (string?)"Dermatologia"),
+            // v95 (dono, adendo 3): tipo novo nasce sem especialidade (ServicoDaAgenda.CriarTipoAsync); a coluna da planilha só agrupa.
+            ("Infiltração fictícia", TipoDeAgendamento.Sessao, ImportacaoPorPlanilha.DuracaoPadrao, (string?)null),
         });
         var convenio = await dados.PrimeiroAsync(dados.Ler<CDML.Dominio.Faturamento.ConvenioDeFaturamento>().Where(c => c.RegistroAns == "654321"));
         convenio.Should().NotBeNull("o convênio da planilha foi criado com o registro ANS");

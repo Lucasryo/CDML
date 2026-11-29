@@ -206,7 +206,7 @@ public class PendenciasNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Profissional_pede_retorno_so_de_quem_ele_atende_e_encaminha_para_a_especialidade()
+    public async Task Profissional_pede_retorno_so_de_quem_ele_atende_e_a_especialidade_nao_conta_mais()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -219,12 +219,16 @@ public class PendenciasNoBancoTests
             .Should().Be("Você só pede retorno de pacientes que você atende.");
         var pedido = await a.Servico<IServicoDasPendencias>().PedirRetornoAsync(new PedidoDeRetorno(c.Paciente, null, "Fonoaudiologia", 10, "Dez sessões."));
         pedido.Sucesso.Should().BeTrue(pedido.Mensagem);
+        // v95 (dono, adendo 3: "Retirar todo vínculo de especialidade"): a especialidade que chegue (tela antiga) não vale; o retorno é com ela.
         var meus = (await a.Servico<IServicoDasPendencias>().RetornosAsync(true)).Single();
-        (meus.Origem, meus.ComQuem, meus.Estado).Should().Be((OrigemDoRetorno.Encaminhamento, "Fonoaudiologia", EstadoDoRetorno.NoPrazo));
+        (meus.Origem, meus.ComQuem, meus.Estado).Should().Be((OrigemDoRetorno.PedidoDoProfissional, "Dra. Exemplo Pendências", EstadoDoRetorno.NoPrazo));
 
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Outro, new DateOnly(2026, 11, 19), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null)))
             .Sucesso.Should().BeTrue();
-        (await a.Servico<IServicoDasPendencias>().RetornosAsync(false)).Single().Estado.Should().Be(EstadoDoRetorno.Marcado, "a fisioterapeuta é da especialidade pedida");
+        (await a.Servico<IServicoDasPendencias>().RetornosAsync(false)).Single().Estado.Should().NotBe(EstadoDoRetorno.Marcado, "com outro profissional não cumpre");
+        (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, new DateOnly(2026, 11, 19), new TimeOnly(10, 0), TipoDeAgendamento.Consulta, null)))
+            .Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDasPendencias>().RetornosAsync(false)).Single().Estado.Should().Be(EstadoDoRetorno.Marcado, "com ela, cumpre");
     }
 }

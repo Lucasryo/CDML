@@ -280,11 +280,7 @@ public sealed class RegraDeRetencao
             return false;
         }
 
-        if (Especialidade is { } e && !string.Equals(e, v.Especialidade?.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
+        // v95 (dono, 29/11: "sem isso de especialidade"): a especialidade gravada nas regras antigas fica sem uso; não filtra.
         return Tipo != TipoDaRegraDeRetencao.SemTipoDeAtendimento || v.TipoDeAtendimentoId == TipoDeAtendimentoId;
     }
 

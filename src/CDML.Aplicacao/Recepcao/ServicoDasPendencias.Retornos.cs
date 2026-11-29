@@ -5,7 +5,6 @@ using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
-using CDML.Aplicacao.Cadastros.Especialidades;
 
 namespace CDML.Aplicacao.Recepcao;
 
@@ -43,10 +42,10 @@ public sealed partial class ServicoDasPendencias
         return retornos
             .Select(r =>
             {
-                var marcado = agendamentos[r.PacienteId].Where(a => RegrasDoRetorno.Cumpre(r, a, profissionais.GetValueOrDefault(a.ProfissionalId).Especialidade))
+                var marcado = agendamentos[r.PacienteId].Where(a => RegrasDoRetorno.Cumpre(r, a))
                     .OrderBy(a => a.Data).FirstOrDefault();
                 var pessoa = pessoas.GetValueOrDefault(r.PacienteId);
-                var com = r.ProfissionalId is { } c ? profissionais.GetValueOrDefault(c).Nome ?? "Profissional" : r.Especialidade ?? "—";
+                var com = r.ProfissionalId is { } c ? profissionais.GetValueOrDefault(c).Nome ?? "Profissional" : "Qualquer profissional"; // v95: sem especialidade
                 return new RetornoNaTela(r.Id, r.PacienteId, pessoa.Nome ?? "Paciente", pessoa.Telefone, r.Origem, r.ProfissionalId, com,
                     r.PedidoPorProfissionalId is { } pp ? profissionais.GetValueOrDefault(pp).Nome : null, r.DataDeOrigem, r.APartirDe, r.Prazo,
                     RegrasDoRetorno.Estado(r, marcado is not null, hoje), r.Orientacao, r.Tentativas, r.UltimoContatoEm, r.UltimoContatoResumo, marcado?.Data,
@@ -91,10 +90,8 @@ public sealed partial class ServicoDasPendencias
                 await ObterAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == com && p.Ativo), "Escolha um profissional ativo.", "comProfissional", ct).ConfigureAwait(false);
             }
 
-            var especialidade = pedido.ComProfissionalId is null
-                ? await EscolhaDeEspecialidade.ConferirAsync(Dados, pedido.Especialidade, null, ct).ConfigureAwait(false)
-                : null;
-            var r = RetornoDevido.Pedir(pedido.PacienteId, pedidoPor, pedido.ComProfissionalId, especialidade, pedido.EmDias, pedido.Orientacao,
+            // v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): o retorno é com ele ou com outro profissional, nunca uma especialidade.
+            var r = RetornoDevido.Pedir(pedido.PacienteId, pedidoPor, pedido.ComProfissionalId, null, pedido.EmDias, pedido.Orientacao,
                 pedido.AgendamentoDeOrigemId, Hoje, Autor, Agora);
             Dados.Adicionar(r);
             Auditar("recepcao.retorno-pedido", nameof(RetornoDevido), r.Id,

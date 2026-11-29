@@ -93,13 +93,12 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
         }, ct);
 
     /// <summary>Usuários e acessos › Convidar pessoa › "profissional novo": cadastra o profissional e liga o usuário no mesmo
-    /// salvamento (as mesmas regras do cadastro: especialidade do cadastro e registro único no conselho).</summary>
+    /// salvamento (registro único no conselho; v95: sem especialidade).</summary>
     public Task<Resultado<Guid>> CadastrarProfissionalComUsuarioAsync(CDML.Aplicacao.Faturamento.DadosDoProfissional dados, Guid usuarioId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoAcesso.Gerenciar, async () =>
         {
             ArgumentNullException.ThrowIfNull(dados);
-            var especialidade = await CDML.Aplicacao.Cadastros.Especialidades.EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, null, ct).ConfigureAwait(false);
-            var p = ProfissionalDaClinica.Criar(dados.Nome, dados.Conselho, dados.NumeroNoConselho, dados.UfDoConselho, dados.Cbo, especialidade, null, Agora);
+            var p = ProfissionalDaClinica.Criar(dados.Nome, dados.Conselho, dados.NumeroNoConselho, dados.UfDoConselho, dados.Cbo, null, null, Agora);
             if (await Dados.ExisteAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => x.Conselho == p.Conselho && x.NumeroNoConselho == p.NumeroNoConselho && x.UfDoConselho == p.UfDoConselho), ct).ConfigureAwait(false))
             {
                 throw new RegraVioladaException($"Já existe profissional com {p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}: escolha-o na lista.", "numeroNoConselho");
