@@ -8,7 +8,7 @@
 @* v93 (dono): Especialidades e exames, Procedimentos e sessões, Tabela do particular e o preço do convênio viraram uma tela só,
    Serviços e preços. O endereço antigo (favorito, atalho, link de outra tela) leva para lá, com o filtro certo; nada some. *@
 
-<p class="so-leitor" role="status">Abrindo Serviços e preços…</p>
+<p role="status">Abrindo Serviços e preços… <a class="link" href="@Destino(Caminho(), Convenio)" data-acao="abrir-servicos-e-precos">Abrir Serviços e preços</a></p>
 
 @code {
     [SupplyParameterFromQuery(Name = "convenio")] public Guid? Convenio { get; set; }
@@ -17,9 +17,11 @@
     protected override void OnAfterRender(bool firstRender)
     {
         if (!firstRender) return;
-        var caminho = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].TrimEnd('/');
-        Nav.NavigateTo(Destino(caminho, Convenio), replace: true);
+        Nav.NavigateTo(Destino(Caminho(), Convenio), replace: true);
     }
+
+    // Sem JavaScript (ou antes do redirecionamento), o link leva ao mesmo destino: a tela nunca fica sem saída.
+    private string Caminho() => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].TrimEnd('/');
 
     /// <summary>O destino da rota antiga (uma regra, um teste): especialidades → consultas; procedimentos → sessões; particular → todos (ou o convênio).</summary>
     public static string Destino(string caminho, Guid? convenio) => caminho switch
