@@ -1,19 +1,4 @@
 {
   "_como": "Padrões que já existiam quando tools/conferir-padroes.py nasceu (29/11/2026; revisto sobre a main 6ecbfc48, com a v93), cada um com dono e motivo. Não reprovam; corrigido, o script avisa e a linha sai daqui. Nunca acrescente para aceitar algo novo: corrija ou justifique na linha (lição 40).",
-  "conhecidos": [
-    {
-      "regra": "flutuante",
-      "arquivo": "src/CDML.Web/Components/Layout/MainLayout.razor",
-      "trecho": "aria-modal=\"true\"",
-      "dono": "Design e UX",
-      "motivo": "Lição 38: janela própria (aria-modal) fora do Flutuante, que não devolve o foco ao fechar; passar para o <Flutuante>. Anterior à regra."
-    },
-    {
-      "regra": "flutuante",
-      "arquivo": "src/CDML.Web/Moldura/Comando.razor",
-      "trecho": "aria-modal=\"true\"",
-      "dono": "Design e UX",
-      "motivo": "Lição 38: janela própria (aria-modal) fora do Flutuante, que não devolve o foco ao fechar; passar para o <Flutuante>. Anterior à regra."
-    }
-  ]
+  "conhecidos": []
 }

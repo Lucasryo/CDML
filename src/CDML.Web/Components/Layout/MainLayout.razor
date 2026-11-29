@@ -82,7 +82,9 @@
         </main>
     </div>
     @* Celular e tablet: a barra flutuante com os quatro primeiros setores da pessoa e "Setores" (a gaveta com todos). *@
-    <nav class="barra-app" aria-label="Setores principais" data-barra-app inert="@_gaveta">
+    @* v94: a barra fica fora do inert, para o "Setores" guardar o foco que o Flutuante devolve ao fechar a gaveta; o véu a cobre
+       (z-menu abaixo de z-comando) e o Tab fica preso na folha. *@
+    <nav class="barra-app" aria-label="Setores principais" data-barra-app>
         @foreach (var g in Setores.Take(SetoresNaBarra))
         {
             @Setor(g, "barra")
@@ -91,14 +93,11 @@
             <span class="setor__icone"><Icone Nome="setores" Classe="icone--24" /></span><span class="setor__nome">Setores</span>
         </button>
     </nav>
-    @if (_gaveta)
-    {
-        <div class="gaveta-setores" data-gaveta-setores>
-            <button type="button" class="veu-da-gaveta" aria-label="Fechar os setores" tabindex="-1" @onclick="FecharGaveta" data-veu-da-gaveta></button>
-            <div class="gaveta-setores__folha" role="dialog" aria-modal="true" aria-labelledby="gaveta-setores-titulo">
+    @* v94 (lição 38): a folha é o Flutuante livre, que prende o Tab e devolve o foco ao "Setores" ao fechar, como todo pop-out. *@
+    <Flutuante Aberto="_gaveta" OnFechar="FecharGaveta" Livre="true" Titulo="Setores" Id="gaveta-setores" Tipo="gaveta-setores__folha" ClasseDaCamada="gaveta-setores" ClasseDoVeu="veu-da-gaveta" RotuloDoVeu="Fechar os setores" Movimento="" AtributosDaCamada="AtributosDaGaveta" AtributosDoVeu="AtributosDoVeuDaGaveta">
                 <div class="gaveta-setores__cab">
-                    <p class="gaveta-setores__titulo" id="gaveta-setores-titulo">Setores</p>
-                    <button type="button" class="botao botao--icone" aria-label="Fechar os setores" @onclick="FecharGaveta" @ref="_fecharGaveta" data-acao="fechar-gaveta"><Icone Nome="fechar" Classe="icone--24" /></button>
+                    <p class="gaveta-setores__titulo" aria-hidden="true">Setores</p>
+                    <button type="button" class="botao botao--icone" aria-label="Fechar os setores" @onclick="FecharGaveta" data-acao="fechar-gaveta" data-foco><Icone Nome="fechar" Classe="icone--24" /></button>
                 </div>
                 <ul class="gaveta-setores__grade">
                     @foreach (var g in Setores)
@@ -112,9 +111,7 @@
                     @VerComo
                     @MenuDaConta
                 </div>
-            </div>
-        </div>
-    }
+    </Flutuante>
 </div>
 <Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" Recentes="_recentes" />
 <ListaDeAtalhos Aberto="_atalhosAberto" OnFechar="() => _atalhosAberto = false" Grupos="_grupos" />
@@ -168,7 +165,8 @@
 
     /// <summary>A gaveta "Setores" do celular e do tablet. Aberta, o resto da tela fica inerte; fecha com Esc, o véu ou ao trocar de tela.</summary>
     private bool _gaveta;
-    private ElementReference _fecharGaveta;
+    private static readonly IReadOnlyDictionary<string, object> AtributosDaGaveta = new Dictionary<string, object> { ["data-gaveta-setores"] = true };
+    private static readonly IReadOnlyDictionary<string, object> AtributosDoVeuDaGaveta = new Dictionary<string, object> { ["data-veu-da-gaveta"] = true };
 
     private string ClasseDoApp => "app" + (_gaveta ? " app--gaveta" : string.Empty);
 
@@ -179,15 +177,8 @@
     /// <summary>A função da tela aberta (o item vem da mesma lista da pessoa que a moldura desenha).</summary>
     private bool EhAtual(ItemDoMenu item) => _atual is { } a && a.Href == item.Href;
 
-    private async Task AbrirGaveta()
-    {
-        _gaveta = true;
-        StateHasChanged();
-        await Task.Yield();
-        try { await _fecharGaveta.FocusAsync(); }
-        catch (JSException) { /* sem foco programático neste navegador: a gaveta abre igual */ }
-        catch (InvalidOperationException) { }
-    }
+    /// <summary>O foco vai ao "Fechar" (data-foco) e volta ao "Setores" ao fechar: quem cuida é o Flutuante.</summary>
+    private void AbrirGaveta() => _gaveta = true;
 
     private void FecharGaveta() => _gaveta = false;
 
