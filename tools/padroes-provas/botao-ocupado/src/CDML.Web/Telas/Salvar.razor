@@ -1,0 +1,2 @@
+<button type="button" @onclick="SalvarAsync" disabled="@_gravando">Salvar</button>
+@code { private bool _gravando; private Task SalvarAsync() => Task.CompletedTask; }

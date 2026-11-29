@@ -60,6 +60,7 @@ Falhou: recibo corrigido pelo Design e pela Qualidade de jeitos diferentes; pré
 
 ## 10. Antes de mandar (todo agente; o Chefe também)
 1. `dotnet build CDML.sln -warnaserror` limpo — nunca suba commit que não compila.
+   Antes dele, rode `python3 tools/conferir-padroes.py` (segundos; lição 40): o CI roda o mesmo e reprova antes do build.
 2. Testes da área com filtro, verdes.
 3. `grep` dos seletores/textos que você mudou em `tests/` (item 3).
 4. Robô novo ou mexido: roda no CI (regra do dono, 23/11: robôs só no GitHub). Nesta máquina, só UM robô com filtro, e só quando o
@@ -243,3 +244,19 @@ botão "Nova guia". A CamadaDeDialogos faz o mesmo.
 - Na mesma tela, o passeio ao acaso achou o menu do chip "Tipo" saindo pela borda direita em 1366 (rolagem de lado). O menu do chip
   (`MenuDeChip`) era sempre `left: 0`; agora `cdml.alinharMenu` o alinha pela direita do chip quando não cabe.
 - Testes: `ComponentesTests.Flutuante_tirado_da_tela_ainda_aberto_devolve_o_foco_uma_vez` e `Menu_do_chip_pede_o_alinhamento_ao_abrir_uma_vez_por_abertura`.
+
+## 40. Padrão que já derrubou o CI é conferido antes do build, por script
+O dono, na v93: "Por que toda hora aparece erro de CI por botões e escritas?". Só na v93 foram 4 CIs vermelhos por padrões que já
+tinham lição (35, 37, 38 e 39), e cada um custava um build inteiro e uma volta de robôs para aparecer.
+- `tools/conferir-padroes.py` lê os arquivos (sem compilar) e reprova em segundos, no job `conferencias`, que o build, os testes e os
+  robôs agora esperam. Confere: chaves do CSS (35); `col-folga` sem `<Celula>`, e a coluna depois de `col-folga--rotulo` sem `quebra`
+  (39); `<button>` com `disabled` amarrado ao ocupado fora do `Botao` (37); o `Flutuante` devolve o foco no `DisposeAsync`, e
+  ninguém faz a própria janela com `aria-modal` nem chama `cdml.abrirFlutuante`/`devolverFoco` (38); `{chave}` e `{{…}}` crus e as
+  palavras difíceis do adendo D em texto de tela de `.razor`; "(exemplo)", "(fictício)" e "(fictícia)" em dado da prévia.
+- Rode antes de mandar (seção 10, item 1). Erro dele: corrija. Se for mesmo preciso, justifique NA LINHA, com motivo:
+  `// palavra-tecnica-justificada: <por quê>` (ou `@* … *@` no .razor) para palavra; `padrao-justificado: <por quê>` para o resto.
+- `tools/padroes-conhecidos.json` guarda o que já existia em 29/11, cada item com dono e motivo. Só desce: corrigiu, tire a linha
+  (o script avisa). Nunca acrescente uma linha para aceitar algo novo.
+- Regra nova = pasta nova em `tools/padroes-provas/` com o erro plantado; `python3 tools/conferir-padroes.py --provar` confere que
+  cada regra reprova o erro e que a pasta `limpo` (o jeito certo) passa. O CI roda a prova junto.
+- Lição nova sobre padrão de tela? Pergunte se dá para virar regra deste script antes de escrever só o texto.

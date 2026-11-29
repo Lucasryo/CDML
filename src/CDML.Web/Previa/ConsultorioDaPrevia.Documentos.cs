@@ -184,7 +184,7 @@ public sealed partial class ConsultorioDaPrevia
         }
 
         /// <summary>A clínica da prévia (fictícia; o CNPJ entra pela configuração na instalação).</summary>
-        private static readonly ClinicaNoDocumento Clinica = new("Centro Médico Lagomar (prévia)", "Rua das Acácias, 120 · Centro (fictício)", "(21) 3000-0000", null,
+        private static readonly ClinicaNoDocumento Clinica = new("Centro Médico Lagomar (prévia)", "Rua das Acácias, 120 · Centro", "(21) 3000-0000", null,
             "Cidade Fictícia", "RJ");
 
         public Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default) => Task.FromResult(Clinica);
@@ -258,7 +258,7 @@ public sealed partial class ConsultorioDaPrevia
                 try { ficha = await pacientes.ObterAsync(r.PacienteId, ct); }
                 catch (UnauthorizedAccessException) { ficha = null; } // o profissional não tem Recepcao.Ver: o documento sai sem o CPF
                 var d = new DocumentoClinicoNaTela(id, r.Id, documento.Tipo, DocumentoClinico.Gerar(documento.Tipo, id, relogio.Agora), titulo, t, esp, cid, itens,
-                    r.Paciente, r.Idade ?? IdadeDa(ficha, r.Data), ficha?.Dados.Cpf, r.Profissional, quem?.Conselho ?? "CRM 000000/RJ (fictício)", Clinica, r.Data, relogio.Agora)
+                    r.Paciente, r.Idade ?? IdadeDa(ficha, r.Data), ficha?.Dados.Cpf, r.Profissional, quem?.Conselho ?? "CRM 000000/RJ", Clinica, r.Data, relogio.Agora)
                 {
                     // Como o núcleo (dono, 27/11/2026): o cabeçalho do paciente vai com o documento; a folha emitida bate com a prévia.
                     DadosDoPaciente = await profissionais.CabecalhoAsync(r.PacienteId, ct),

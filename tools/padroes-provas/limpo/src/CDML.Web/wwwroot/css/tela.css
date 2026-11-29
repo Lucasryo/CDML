@@ -1,0 +1,4 @@
+/* comentário com { solto */
+.a { color: red; }
+.b::before { content: "}"; }
+@media (max-width: 767px) { .a { color: blue; } }

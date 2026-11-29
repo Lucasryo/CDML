@@ -1,0 +1,17 @@
+<table class="tabela"><thead><tr><th scope="col" class="col-folga">Paciente</th><th scope="col">Valor</th></tr></thead><tbody>
+<tr><td class="col-folga"><Celula Sub="@Sub"><span class="forte">@Nome</span></Celula></td><td>@Valor</td></tr>
+<tr><td class="col-folga col-folga--rotulo">PIX</td><td class="quebra quebra--livre">@Valor</td></tr>
+<tr><td class="col-folga">@if (Pct is { } p) {<Medidor Percentual="@p" />}</td><td>@Valor</td></tr>
+</tbody></table>
+<Botao Tipo="principal" Ocupado="_gravando" OnClick="SalvarAsync">Salvar</Botao>
+<Flutuante Aberto="true" Titulo="Nova guia" OnFechar="SalvarAsync">
+    <p>@($"Olá, {Nome}!")</p>
+    <p>Devolver o pagamento</p>
+    @* palavra-tecnica-justificada: é o nome da guia na ANS que a recepção digita no portal *@
+    <p>Natureza da guia</p>
+    <CampoTexto Rotulo="Código TUSS" Dica="O código TUSS do convênio." />
+</Flutuante>
+@code {
+    private bool _gravando; private string Nome = ""; private string Sub = ""; private string Valor = ""; private int? Pct;
+    private Task SalvarAsync() { Log.LogWarning("estorno não lido"); return Task.CompletedTask; }
+}
