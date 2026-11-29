@@ -61,7 +61,8 @@ public class RecebimentosTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=nova-conta]").Click());
         Esperar(t, () => t.FindAll("#f-nome").Count == 1);
         NaFila(t, () => t.Find("[data-acao=salvar-conta]").Click());
-        t.FindAll("#f-nome").Should().HaveCount(1, "o nome vazio é recusado e o pop-out continua aberto");
+        Esperar(t, () => t.Markup.Contains("Dê um nome", StringComparison.Ordinal));
+        t.FindAll("#f-nome").Should().HaveCount(1, "o nome vazio é recusado junto do campo e o pop-out continua aberto");
         t.FindAll("[data-conta='Banco Fictício Recebimentos']").Should().BeEmpty();
 
         NaFila(t, () => t.Find("#f-nome").Input("Banco Fictício Recebimentos"));

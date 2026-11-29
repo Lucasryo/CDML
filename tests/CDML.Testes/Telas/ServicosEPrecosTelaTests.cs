@@ -148,6 +148,36 @@ public class ServicosEPrecosTelaTests : ContextoDasTelas
         t.FindAll("[data-acao=novo-servico]").Should().HaveCount(1, "o cadastro é da permissão das especialidades");
     }
 
+    [Fact]
+    public void Texto_que_nao_e_valor_na_celula_nao_tira_o_preco_nem_pergunta()
+    {
+        var perguntas = ResponderSimATudo();
+        var t = Abrir();
+        var linha = t.FindAll("[data-servicos] tr[data-linha]").First(l => l.QuerySelector("td[data-celula=particular] .preco-celula:not(.preco-celula--vazia)") is not null);
+        var chave = linha.GetAttribute("data-linha");
+        var antes = linha.QuerySelector("td[data-celula=particular]")!.TextContent.Trim();
+        NaFila(t, () => t.Find($"tr[data-linha='{chave}'] td[data-celula=particular] [data-acao=editar-preco]").Click());
+        Esperar(t, () => t.FindAll("#sp-celula").Count == 1);
+        NaFila(t, () => t.Find("#sp-celula").Change("abc"));
+        NaFila(t, () => t.Find(".preco-edicao").KeyDown("Enter"));
+        perguntas.Should().BeEmpty("\"abc\" não é \"apagou\": nada de \"Tirar o preço?\"");
+        t.FindAll("#sp-celula").Should().HaveCount(1, "o campo continua aberto, com a frase do que não leu");
+        NaFila(t, () => t.Find(".preco-edicao").KeyDown("Escape"));
+        Esperar(t, () => t.FindAll("#sp-celula").Count == 0);
+        t.Find($"tr[data-linha='{chave}'] td[data-celula=particular]").TextContent.Trim().Should().Be(antes, "o preço continua o mesmo");
+    }
+
+    [Fact]
+    public void O_preco_que_vale_para_todo_o_tipo_aparece_na_lista_e_se_edita()
+    {
+        var t = Abrir();
+        var gerais = t.FindAll("[data-servicos] tr[data-tipo=geral]");
+        gerais.Should().NotBeEmpty("a prévia tem preço de consulta sem especialidade, que a recepção cobra");
+        gerais.Select(l => l.QuerySelector("[data-servico]")!.GetAttribute("data-servico")).Should().Contain("Consulta (qualquer especialidade)");
+        var consulta = gerais.Single(l => l.QuerySelector("[data-servico]")!.GetAttribute("data-servico") == "Consulta (qualquer especialidade)");
+        consulta.QuerySelector("td[data-celula=particular]")!.TextContent.Should().NotContain("—");
+    }
+
     [Theory]
     [InlineData("configuracao/especialidades", null, "configuracao/servicos-e-precos?grupo=consultas")]
     [InlineData("configuracao/procedimentos", null, "configuracao/servicos-e-precos?grupo=sessoes")]

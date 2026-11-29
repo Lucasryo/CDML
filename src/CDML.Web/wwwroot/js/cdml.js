@@ -380,6 +380,11 @@
       }
     },
     /** Foco no primeiro campo de um trecho que troca dentro da janela aberta (o cadastro na hora), sem mexer no foco que a janela devolve ao fechar. */
+    /** v93: o foco num elemento pelo seletor (a célula de preço depois de fechar a edição); sem ele, nada acontece. */
+    focar: function (seletor) {
+      var el = seletor && document.querySelector(seletor);
+      if (el) el.focus();
+    },
     focarNoTrecho: function (trecho) {
       if (!trecho) return;
       var foco = trecho.querySelector('[data-foco]') || trecho.querySelector('input:not([type=hidden]), select, textarea, button');

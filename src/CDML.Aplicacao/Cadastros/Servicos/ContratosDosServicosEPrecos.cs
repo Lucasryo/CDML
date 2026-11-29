@@ -15,6 +15,13 @@ public enum TipoDeServico
     Exame = 3,
     Sessao = 4,
     Pacote = 5,
+
+    /// <summary>
+    /// O preço que vale para todo o tipo, sem especialidade nem atendimento ("Consulta (qualquer especialidade)", "Retorno (qualquer
+    /// especialidade)", "Exame (qualquer)", "Sessão (qualquer)"): a tabela antiga deixava gravar, e a recepção continua cobrando por ele.
+    /// O Id é fixo por tipo (<see cref="ChaveDoServico.Geral"/>). Não se cria nem se desativa: só o preço muda.
+    /// </summary>
+    Geral = 6,
 }
 
 /// <summary>As pílulas da tela.</summary>
@@ -33,6 +40,13 @@ public sealed record ChaveDoServico(TipoDeServico Tipo, Guid Id)
     /// <summary>O texto estável da chave, para a URL e os robôs ("exame:{id}").</summary>
     public override string ToString() => $"{Tipo.ToString().ToLowerInvariant()}:{Id}";
 
+    /// <summary>A chave da linha geral do tipo (o Id leva o número do tipo de atendimento).</summary>
+    public static ChaveDoServico Geral(CDML.Dominio.Recepcao.TipoDeAgendamento tipo) => new(TipoDeServico.Geral, new Guid((int)tipo, 0, 0, new byte[8]));
+
+    /// <summary>O tipo de atendimento da linha geral (nulo se a chave não é geral).</summary>
+    public CDML.Dominio.Recepcao.TipoDeAgendamento? TipoDoGeral =>
+        Tipo == TipoDeServico.Geral && Enum.IsDefined((CDML.Dominio.Recepcao.TipoDeAgendamento)Id.ToByteArray()[0]) ? (CDML.Dominio.Recepcao.TipoDeAgendamento)Id.ToByteArray()[0] : null;
+
     public static ChaveDoServico? Ler(string? texto)
     {
         var partes = (texto ?? string.Empty).Split(':', 2);
@@ -50,7 +64,7 @@ public sealed record PrecoNaCelula(Guid? ConvenioId, decimal? Valor, DateOnly? D
 public sealed record ServicoNaLista(ChaveDoServico Chave, string Nome, string? Especialidade, int? DuracaoEmMinutos,
     IReadOnlyList<PrecoNaCelula> Precos, bool Ativo, string? Retorno = null, int? Sessoes = null, int? ValidadeEmDias = null)
 {
-    public GrupoDeServicos Grupo => GrupoDe(Chave.Tipo);
+    public GrupoDeServicos Grupo => GrupoDe(Chave);
 
     public static GrupoDeServicos GrupoDe(TipoDeServico tipo) => tipo switch
     {
@@ -58,6 +72,15 @@ public sealed record ServicoNaLista(ChaveDoServico Chave, string Nome, string? E
         TipoDeServico.Exame => GrupoDeServicos.Exames,
         TipoDeServico.Sessao => GrupoDeServicos.Sessoes,
         _ => GrupoDeServicos.Pacotes,
+    };
+
+    /// <summary>O grupo da linha (a geral vai ao grupo do tipo dela).</summary>
+    public static GrupoDeServicos GrupoDe(ChaveDoServico chave) => chave.TipoDoGeral switch
+    {
+        CDML.Dominio.Recepcao.TipoDeAgendamento.Consulta or CDML.Dominio.Recepcao.TipoDeAgendamento.Retorno => GrupoDeServicos.Consultas,
+        CDML.Dominio.Recepcao.TipoDeAgendamento.Exame => GrupoDeServicos.Exames,
+        CDML.Dominio.Recepcao.TipoDeAgendamento.Sessao => GrupoDeServicos.Sessoes,
+        _ => GrupoDe(chave.Tipo),
     };
 
     /// <summary>A célula de uma coluna (ConvenioId nulo = Particular).</summary>

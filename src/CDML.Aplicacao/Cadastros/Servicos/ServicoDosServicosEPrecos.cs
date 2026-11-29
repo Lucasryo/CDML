@@ -78,6 +78,7 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         TipoDeServico.TipoDeConsulta => p.Tipo == TipoDeAgendamento.Consulta && p.TipoDeAtendimentoId == chave.Id && p.CodigoDoProcedimento == null,
         TipoDeServico.Exame => p.Tipo == TipoDeAgendamento.Exame && p.TipoDeAtendimentoId == chave.Id && p.CodigoDoProcedimento == null,
         TipoDeServico.Sessao => p.Tipo == TipoDeAgendamento.Sessao && p.TipoDeAtendimentoId == chave.Id && p.CodigoDoProcedimento == null,
+        TipoDeServico.Geral => chave.TipoDoGeral == p.Tipo && p.Especialidade == null && p.TipoDeAtendimentoId == null && p.CodigoDoProcedimento == null,
         _ => false,
     };
 
@@ -96,9 +97,27 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
                 && !comPrecoProprio.Contains(t.Id))
             .OrderBy(t => t.Nome, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
 
+    /// <summary>O nome da linha geral de cada tipo.</summary>
+    public static string NomeDoGeral(TipoDeAgendamento tipo) => tipo switch
+    {
+        TipoDeAgendamento.Consulta => "Consulta (qualquer especialidade)",
+        TipoDeAgendamento.Retorno => "Retorno (qualquer especialidade)",
+        TipoDeAgendamento.Exame => "Exame (qualquer)",
+        _ => "Procedimento ou sessão (qualquer)",
+    };
+
+    private static IEnumerable<(ChaveDoServico Chave, string Nome)> LinhasGerais(IReadOnlySet<TipoDeAgendamento> comPreco) =>
+        new[] { TipoDeAgendamento.Consulta, TipoDeAgendamento.Retorno, TipoDeAgendamento.Exame, TipoDeAgendamento.Sessao }
+            .Where(comPreco.Contains).Select(t => (ChaveDoServico.Geral(t), NomeDoGeral(t)));
+
+    /// <summary>Os tipos com preço geral (sem especialidade, atendimento nem código), em qualquer data: a linha não some quando o preço acaba.</summary>
+    private async Task<IReadOnlySet<TipoDeAgendamento>> GeraisComPrecoAsync(CancellationToken ct) =>
+        (await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Especialidade == null && p.TipoDeAtendimentoId == null && p.CodigoDoProcedimento == null)
+            .Select(p => p.Tipo).Distinct(), ct).ConfigureAwait(false)).ToHashSet();
+
     public static string FraseDoRetorno(int dias) => dias <= 0 ? "Retorno cobrado" : $"Retorno grátis em {dias} dias";
 
-    private List<ServicoNaLista> Linhas(Cadastro c, HashSet<Guid> tiposDeConsulta)
+    private List<ServicoNaLista> Linhas(Cadastro c, HashSet<Guid> tiposDeConsulta, IReadOnlySet<TipoDeAgendamento> geraisComPreco)
     {
         var hoje = Hoje;
         var linhas = new List<ServicoNaLista>();
@@ -121,6 +140,12 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
             var chave = new ChaveDoServico(tipo, t.Id);
             var daLinha = c.Precos.Where(p => DaLinha(p, chave, null)).ToList();
             linhas.Add(new ServicoNaLista(chave, t.Nome, t.Especialidade, t.DuracaoEmMinutos, Celulas(c, daLinha, hoje), t.Ativo));
+        }
+
+        foreach (var (chave, nome) in LinhasGerais(geraisComPreco))
+        {
+            var daLinha = c.Precos.Where(p => DaLinha(p, chave, null)).ToList();
+            linhas.Add(new ServicoNaLista(chave, nome, null, null, Celulas(c, daLinha, hoje), true));
         }
 
         var nomesDosTipos = c.Tipos.ToDictionary(t => t.Id);
@@ -157,6 +182,7 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
 
     public static string RotuloDoTipo(TipoDeServico tipo) => tipo switch
     {
+        TipoDeServico.Geral => "Todo o tipo",
         TipoDeServico.Consulta or TipoDeServico.TipoDeConsulta => "Consulta",
         TipoDeServico.Exame => "Exame",
         TipoDeServico.Sessao => "Procedimento ou sessão",
@@ -169,7 +195,8 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         ExigirLeituraDaTela();
         var c = await LerCadastroAsync(todosOsPrecos: false, ct).ConfigureAwait(false);
         var tiposDeConsulta = await TiposDeConsultaComLinhaAsync(c, ct).ConfigureAwait(false);
-        var achados = Linhas(c, tiposDeConsulta).Where(l => l.Ativo || filtro.Inativos).Where(l => Achou(l, filtro.Busca)).ToList();
+        var gerais = await GeraisComPrecoAsync(ct).ConfigureAwait(false);
+        var achados = Linhas(c, tiposDeConsulta, gerais).Where(l => l.Ativo || filtro.Inativos).Where(l => Achou(l, filtro.Busca)).ToList();
         var contagens = new Dictionary<GrupoDeServicos, int>
         {
             [GrupoDeServicos.Todos] = achados.Count,
@@ -249,6 +276,13 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
                 return new ServicoNaTela(chave, t.Nome, t.Especialidade, t.DuracaoEmMinutos, t.Ativo, c.Colunas, Celulas(c, daLinha, hoje),
                     Excecoes(daLinha), Historico(daLinha, false), profissionaisAtivos,
                     CodigoDoProcedimento: t.CodigoDoProcedimento, InstrucoesDePreparo: t.InstrucoesDePreparo, Mapa: MapaDe(t));
+            }
+            case TipoDeServico.Geral:
+            {
+                if (chave.TipoDoGeral is not { } tipoGeral) return null;
+                var daLinha = c.Precos.Where(p => DaLinha(p, chave, null)).ToList();
+                return new ServicoNaTela(chave, NomeDoGeral(tipoGeral), null, null, true, c.Colunas, Celulas(c, daLinha, hoje),
+                    Excecoes(daLinha), Historico(daLinha, false), profissionaisAtivos);
             }
             case TipoDeServico.Pacote:
             {
@@ -516,6 +550,12 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
             return retorno ? (TipoDeAgendamento.Retorno, e.Nome, null, $"Retorno de {e.Nome}") : (TipoDeAgendamento.Consulta, e.Nome, null, $"Consulta de {e.Nome}");
         }
 
+        if (chave.Tipo == TipoDeServico.Geral)
+        {
+            if (retorno || chave.TipoDoGeral is not { } tipoGeral) throw new NaoEncontradoException("Serviço não encontrado: recarregue a tela.");
+            return (tipoGeral, null, null, NomeDoGeral(tipoGeral));
+        }
+
         if (retorno) throw new RegraVioladaException("O preço do retorno é da consulta da especialidade.", "precoDoRetorno");
         var t = await Dados.PrimeiroAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(x => x.Id == chave.Id), ct).ConfigureAwait(false)
             ?? throw new NaoEncontradoException("Serviço não encontrado: recarregue a tela.");
@@ -561,6 +601,8 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         ArgumentNullException.ThrowIfNull(dados);
         switch (chave.Tipo)
         {
+            case TipoDeServico.Geral:
+                return Resultado.Falha("Esta linha é só o preço que vale para todo o tipo: mude o preço; não há cadastro para mudar.", "nome", MotivoDaFalha.Regra);
             case TipoDeServico.Consulta:
                 return await AlterarConsultaAsync(chave, dados, ct).ConfigureAwait(false);
             case TipoDeServico.Pacote:
@@ -647,6 +689,8 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         ArgumentNullException.ThrowIfNull(chave);
         switch (chave.Tipo)
         {
+            case TipoDeServico.Geral:
+                return Resultado.Falha("Esta linha não se desativa: para a recepção deixar de usar este preço, tire o preço.", "nome", MotivoDaFalha.Regra);
             case TipoDeServico.Consulta:
                 return await especialidades.DefinirAtivaAsync(chave.Id, ativo, ct).ConfigureAwait(false);
             case TipoDeServico.Pacote:

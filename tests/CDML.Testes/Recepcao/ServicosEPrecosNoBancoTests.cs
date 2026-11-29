@@ -232,4 +232,22 @@ public class ServicosEPrecosNoBancoTests
         (await c.S.ReativarAsync(exame)).Sucesso.Should().BeTrue();
         (await LinhaAsync(c, "Raio-x fictício de mão")).Ativo.Should().BeTrue();
     }
+
+    [FatoComBanco]
+    public async Task O_preco_geral_antigo_aparece_numa_linha_propria_e_troca_pela_celula()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        // O preço da tabela antiga sem especialidade nem atendimento ("Consulta · todo o tipo"): a recepção cobra por ele.
+        (await a.Servico<IServicoDaTabelaDoParticular>().IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta", 163m, Hoje.AddDays(-30)))).Sucesso.Should().BeTrue();
+        var lista = await c.S.ListarAsync(new FiltroDoCatalogo(null, GrupoDeServicos.Consultas));
+        var geral = lista.Linhas.Single(l => l.Chave.Tipo == TipoDeServico.Geral);
+        (geral.Nome, geral.Celula(null)!.Valor).Should().Be(("Consulta (qualquer especialidade)", (decimal?)163m));
+        geral.Chave.TipoDoGeral.Should().Be(TipoDeAgendamento.Consulta);
+
+        (await c.S.DefinirPrecoAsync(new DefinicaoDePreco(geral.Chave, null, 171m))).Sucesso.Should().BeTrue();
+        var todos = await a.Banco().Set<PrecoDoParticular>().ToListAsync();
+        TabelaDoParticular.PrecoPara(todos, TipoDeAgendamento.Consulta, null, Guid.NewGuid(), Hoje, "Qualquer Fictícia")!.Valor.Should().Be(171m);
+        (await c.S.DesativarAsync(geral.Chave)).Sucesso.Should().BeFalse("a linha geral não se desativa: tira-se o preço");
+    }
 }

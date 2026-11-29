@@ -80,7 +80,7 @@
                         else if (EmEdicao(l, col)) {
                             <div class="preco-edicao" @onkeydown="e => TeclaNaEdicaoAsync(e)" @ref="_trechoDaEdicao">
                                 <div class="preco-edicao__campos">
-                                    <CampoDinheiro Rotulo="@($"Preço de {l.Nome} no {col.Nome}")" Id="sp-celula" Valor="_valorDaEdicao" ValorChanged="v => _valorDaEdicao = v" Classe="campo--compacto" data-foco />
+                                    <CampoDinheiro Rotulo="@($"Preço de {l.Nome} no {col.Nome}")" Id="sp-celula" Valor="_valorDaEdicao" ValorChanged="v => _valorDaEdicao = v" NaoLeuChanged="v => _naoLeu = v" Exemplo="—" Classe="campo--compacto" data-foco />
                                     <Botao Tipo="principal" Compacto="true" OnClick="SalvarCelulaAsync" Gravando="_gravando" RotuloAoGravar="Salvando…" data-acao="salvar-preco">Salvar</Botao>
                                     <Botao Tipo="texto" Compacto="true" Icone="fechar" RotuloAcessivel="Cancelar (Esc)" OnClick="CancelarCelula" data-acao="cancelar-preco" />
                                 </div>
@@ -100,7 +100,11 @@
         </TabelaExtrato>
         @if (cat.Linhas.Count == 0)
         {
-            <VazioDoFiltro Texto="@($"Nada encontrado para “{_busca}”.")" OnLimpar="LimparBuscaAsync" />
+            <div class="vazio-do-filtro" data-vazio-do-filtro>
+                <EstadoVazio Titulo="@(string.IsNullOrWhiteSpace(_busca) ? "Nada neste grupo" : $"Nada encontrado para “{_busca}”")" Texto="Confira o que digitou, troque o grupo ou cadastre em Novo serviço.">
+                    <Acoes>@if (!string.IsNullOrWhiteSpace(_busca)) {<Botao OnClick="LimparBuscaAsync" data-acao="limpar-busca">Limpar a busca</Botao>}</Acoes>
+                </EstadoVazio>
+            </div>
         }
         else if (cat.Total > cat.TamanhoDaPagina)
         {
@@ -172,7 +176,7 @@
                             var chave = Celula(col.ConvenioId);
                             <div class="preco-da-coluna" data-preco-novo="@chave">
                                 <label class="preco-da-coluna__nome" for="@($"ns-preco-{chave}")">@col.Nome</label>
-                                <CampoDinheiro Rotulo="@col.Nome" Id="@($"ns-preco-{chave}")" Valor="n.Precos.GetValueOrDefault(chave)" ValorChanged="v => n.Precos[chave] = v" Classe="campo--sem-rotulo" Opcional="@(n.Tipo != TipoDeServico.Pacote)" />
+                                <CampoDinheiro Rotulo="@col.Nome" Id="@($"ns-preco-{chave}")" Valor="n.Precos.GetValueOrDefault(chave)" ValorChanged="v => n.Precos[chave] = v" Exemplo="—" Classe="campo--sem-rotulo" Opcional="@(n.Tipo != TipoDeServico.Pacote)" />
                             </div>
                         }
                     </div>
@@ -207,7 +211,12 @@
             @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
             <div class="grade grade--2 g-24" data-servico-aberto="@s.Chave">
                 <div class="pilha g-16">
-                    @if (s.Chave.Tipo == TipoDeServico.Pacote)
+                    @if (s.Chave.Tipo == TipoDeServico.Geral)
+                    {
+                        <p data-geral>Este preço vale para todo atendimento deste tipo que não tem preço próprio (da especialidade, do exame ou da sessão). A recepção cobra por ele.</p>
+                        <p class="t-suave">Para cobrar diferente por especialidade, ponha o preço na linha da especialidade; para parar de usar este, tire o preço.</p>
+                    }
+                    else if (s.Chave.Tipo == TipoDeServico.Pacote)
                     {
                         <CampoTexto Rotulo="Nome do pacote" Id="sv-nome" Valor="@e.Nome" ValorChanged="v => e.Nome = v" Maximo="120" Erro="@_r?.Erro("nome")" />
                         <div class="grade grade--2">
@@ -270,7 +279,7 @@
                             <div class="preco-da-coluna" data-preco-do-servico="@chave">
                                 <label class="preco-da-coluna__nome" for="@($"sv-preco-{chave}")">@col.Nome
                                     @if (atual?.Desde is { } d) {<span class="preco-da-coluna__desde">vale desde @Formato.Data(d)</span>}</label>
-                                <CampoDinheiro Rotulo="@col.Nome" Id="@($"sv-preco-{chave}")" Valor="e.Precos.GetValueOrDefault(chave)" ValorChanged="v => e.Precos[chave] = v" Classe="campo--sem-rotulo" Opcional="true" />
+                                <CampoDinheiro Rotulo="@col.Nome" Id="@($"sv-preco-{chave}")" Valor="e.Precos.GetValueOrDefault(chave)" ValorChanged="v => e.Precos[chave] = v" Exemplo="—" Classe="campo--sem-rotulo" Opcional="true" />
                             </div>
                         }
                     </div>
@@ -286,7 +295,7 @@
                                 <div class="preco-da-coluna" data-preco-do-retorno-coluna="@chave">
                                     <label class="preco-da-coluna__nome" for="@($"sv-retorno-{chave}")">@col.Nome
                                         @if (atual?.Desde is { } d) {<span class="preco-da-coluna__desde">vale desde @Formato.Data(d)</span>}</label>
-                                    <CampoDinheiro Rotulo="@($"Retorno no {col.Nome}")" Id="@($"sv-retorno-{chave}")" Valor="e.Retornos.GetValueOrDefault(chave)" ValorChanged="v => e.Retornos[chave] = v" Classe="campo--sem-rotulo" Opcional="true" />
+                                    <CampoDinheiro Rotulo="@($"Retorno no {col.Nome}")" Id="@($"sv-retorno-{chave}")" Valor="e.Retornos.GetValueOrDefault(chave)" ValorChanged="v => e.Retornos[chave] = v" Exemplo="—" Classe="campo--sem-rotulo" Opcional="true" />
                                 </div>
                             }
                         </details>
@@ -405,6 +414,8 @@
     private bool _gravando;
     private ElementReference _trechoDaEdicao;
     private bool _focarEdicao;
+    private bool _naoLeu;
+    private string? _focarCelula;
 
     [SupplyParameterFromQuery(Name = "grupo")] public string? GrupoNaUrlParam { get; set; }
     [SupplyParameterFromQuery(Name = "busca")] public string? BuscaNaUrl { get; set; }
@@ -437,6 +448,13 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_focarCelula is { } seletor && _celula is null && _lista.Estado != EstadoDaLeitura.Carregando)
+        {
+            _focarCelula = null;
+            try { await JS.InvokeVoidAsync("cdml.focar", seletor); }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException) { }
+        }
+
         if (_focarEdicao)
         {
             _focarEdicao = false;
@@ -549,6 +567,7 @@
                 TipoDeServico.TipoDeConsulta => l.Especialidade is { } e ? $"Consulta de {e.ToLowerInvariant()}" : "Consulta",
                 TipoDeServico.Exame => "Exame",
                 TipoDeServico.Sessao => "Procedimento ou sessão",
+                TipoDeServico.Geral => "Vale para todo o tipo, sem especialidade",
                 _ => "Pacote",
             },
         };
@@ -584,12 +603,16 @@
         _valorDaEdicao = c.Valor;
         _valorOriginal = c.Valor;
         _erroDaEdicao = null;
+        _naoLeu = false;
         _focarEdicao = true;
     }
 
     private void CancelarCelula()
     {
+        // QA v93: o foco volta ao botão da mesma célula (Esc, × e depois de salvar), nunca ao body.
+        if (_celula is { } aberta) _focarCelula = $"[data-linha=\"{aberta.Chave}\"] [data-celula=\"{Celula(aberta.Coluna)}\"] .preco-celula";
         _celula = null;
+        _naoLeu = false;
         _erroDaEdicao = null;
         _gravando = false;
     }
@@ -602,7 +625,8 @@
 
     private async Task SalvarCelulaAsync()
     {
-        if (_celula is not { } c || _gravando) return;
+        // QA v93: "abc" não é "apagou". O campo que não leu o valor já mostra a frase; nada é gravado nem perguntado.
+        if (_celula is not { } c || _gravando || _naoLeu) return;
         if (_valorDaEdicao is null && _valorOriginal is not null
             && !await Dialogos.ConfirmarAsync("Tirar o preço?", "A recepção passa a ver “sem preço” para este serviço nesta coluna.", "Tirar o preço"))
         {
@@ -769,6 +793,7 @@
 
     private string SubtituloDo(ServicoNaTela s)
     {
+        if (s.Chave.Tipo == TipoDeServico.Geral) return "Vale para todo o tipo, sem especialidade";
         var partes = new List<string> { s.Chave.Tipo switch { TipoDeServico.Consulta or TipoDeServico.TipoDeConsulta => "Consulta", TipoDeServico.Exame => "Exame", TipoDeServico.Sessao => "Procedimento ou sessão", _ => "Pacote" } };
         if (s.Chave.Tipo == TipoDeServico.Pacote && s.Sessoes is { } n) partes.Add($"{n} sessões");
         else if (s.DuracaoEmMinutos is { } d) partes.Add($"{d} min");
@@ -777,7 +802,7 @@
         return string.Join(" · ", partes);
     }
 
-    private bool PodeDesativar(ServicoNaTela s) => s.Chave.Tipo == TipoDeServico.Pacote ? PodePreco && s.Ativo : PodeCadastrar;
+    private bool PodeDesativar(ServicoNaTela s) => s.Chave.Tipo switch { TipoDeServico.Geral => false, TipoDeServico.Pacote => PodePreco && s.Ativo, _ => PodeCadastrar };
 
     private static void MarcarQuemAtende(Edicao e, Guid id, bool marcado)
     {
@@ -792,7 +817,7 @@
     {
         if (_aberto is not { } s || _edicao is not { } e) return;
         _r = null;
-        if (PodeCadastrar || s.Chave.Tipo == TipoDeServico.Pacote)
+        if (s.Chave.Tipo != TipoDeServico.Geral && (PodeCadastrar || s.Chave.Tipo == TipoDeServico.Pacote))
         {
             var dados = DadosMudados(s, e);
             if (dados is not null)
