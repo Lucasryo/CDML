@@ -224,6 +224,14 @@ public sealed class PrecoDeProcedimento
 
     public Guid ConvenioId { get; private set; }
 
+    /// <summary>"Juntar convênios" (v95): o que era do convênio que sai passa ao que fica. Verdadeiro se mudou.</summary>
+    public bool JuntarConvenio(Guid sai, Guid fica)
+    {
+        if (ConvenioId != sai) return false;
+        ConvenioId = fica;
+        return true;
+    }
+
     public string CodigoTuss { get; private set; }
 
     /// <summary>Tabela de referência TISS do código (tabela 87): 22 procedimentos, 18 diárias e taxas, 19 materiais, 20 medicamentos, 00 tabela própria.</summary>

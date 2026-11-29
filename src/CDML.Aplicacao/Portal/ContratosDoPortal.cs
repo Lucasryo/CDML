@@ -28,7 +28,7 @@ public sealed record DocumentoParaImprimir(string Tipo, Guid Id, string Titulo, 
 /// </summary>
 public sealed record PendenciaNoPortal(string Chave, string Descricao, DateOnly? Data, decimal Valor, PixGerado? Pix, string? SemPix, Guid? AgendamentoId = null);
 
-/// <summary>Um profissional com agenda aberta no portal; a especialidade filtra a escolha (dono, 22/11/2026).</summary>
+/// <summary>Um profissional com agenda aberta no portal. v95 (dono, 29/11): a especialidade sai (fica nula, sem uso).</summary>
 public sealed record ProfissionalNoPortal(Guid Id, string Nome, int DuracaoEmMinutos, string? Especialidade = null);
 
 public sealed record MarcacaoNoPortal(Guid AgendamentoId, DateOnly Data, TimeOnly Inicio, string Profissional, decimal? Valor, PixGerado? Pix, string FraseDoPagamento);

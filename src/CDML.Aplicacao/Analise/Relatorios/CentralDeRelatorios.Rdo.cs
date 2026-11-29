@@ -130,10 +130,11 @@ public sealed partial class CentralDeRelatorios
             .ToDictionary(a => a.Id, a => new AtendimentoDoRecebimento(a.ProfissionalId, a.Data, a.Tipo, a.ConvenioId));
 
         var profIds = horarios.Select(h => h.A.ProfissionalId).Concat(ofertados.Keys.Select(k => k.Profissional)).Concat(atendimentos.Values.Select(a => a.ProfissionalId)).Distinct().ToList();
-        var profs = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => profIds.Contains(x.Id)).Select(x => new { x.Id, x.Nome, x.Especialidade }), ct)
+        var profs = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => profIds.Contains(x.Id)).Select(x => new { x.Id, x.Nome }), ct)
             .ConfigureAwait(false)).ToDictionary(x => x.Id);
         string NomeDo(Guid id) => profs.TryGetValue(id, out var x) ? x.Nome : "Profissional";
-        string EspecialidadeDo(Guid id) => profs.TryGetValue(id, out var x) && !string.IsNullOrWhiteSpace(x.Especialidade) ? x.Especialidade! : "Sem especialidade";
+        // v95 (dono: "sem isso de especialidade"): a produção é por tipo de atendimento, o da agenda (o mesmo nome da Receita prevista).
+        static string AtendimentoDo(HorarioDoRdo h) => h.Previsao?.Atendimento ?? Agendamento.Rotulo(h.A.Tipo);
 
         int OcupadosNaGrade(DateOnly de, DateOnly ate) => horarios
             .Where(h => h.A.Data >= de && h.A.Data <= ate && !h.Cancelado && !h.A.Encaixe && !h.A.SemHorario)
@@ -169,20 +170,20 @@ public sealed partial class CentralDeRelatorios
         var tabelas = new List<TabelaDoRelatorio>();
         var colunasValor = Colunas(("Dia", TipoDaColuna.Dinheiro), ("Acumulado", TipoDaColuna.Dinheiro), ("% do acumulado", TipoDaColuna.Percentual));
 
-        // Bloco 1. Produção (faturado) por especialidade e por tipo de atendimento (a "modalidade" saiu do vocabulário na v89).
-        TabelaDoRelatorio Producao(string titulo, string rotulo, IEnumerable<string> chaves, Func<HorarioDoRdo, string> chave, string? vazio)
+        // Bloco 1. Produção (faturado) por tipo de atendimento e por grupo (consulta, retorno, exame, procedimento; a "modalidade" saiu na v89).
+        TabelaDoRelatorio Producao(string titulo, string rotulo, IEnumerable<string> chaves, Func<HorarioDoRdo, string> chave, string? vazio, bool doGrupo = false)
         {
             var linhasDaTabela = chaves.Select(k => (k, Dia: d.Realizados.Where(h => chave(h) == k).ToList(), Acc: acc.Realizados.Where(h => chave(h) == k).ToList()))
-                .Select(x => (IReadOnlyList<object?>)(x.k == "Procedimento"
+                .Select(x => (IReadOnlyList<object?>)(doGrupo && x.k == "Procedimento"
                     ? Linha(x.k, null, null, null)
                     : Linha(x.k, x.Dia.Sum(h => h.Faturado ?? 0m), x.Acc.Sum(h => h.Faturado ?? 0m), Pct(x.Acc.Sum(h => h.Faturado ?? 0m), acc.Faturado))))
                 .ToList();
             return new TabelaDoRelatorio(titulo, [new ColunaDoRelatorio(rotulo), .. colunasValor], linhasDaTabela, Linha("Total produzido", d.Faturado, acc.Faturado, acc.Faturado == 0 ? null : 100m), vazio);
         }
 
-        var especialidades = acc.Realizados.Select(h => EspecialidadeDo(h.A.ProfissionalId)).Distinct().OrderBy(e => e, StringComparer.Create(PtBr, true)).ToList();
-        tabelas.Add(Producao("Produção por especialidade", "Especialidade", especialidades, h => EspecialidadeDo(h.A.ProfissionalId), "Nenhum atendimento realizado no mês até o dia."));
-        tabelas.Add(Producao("Produção por tipo de atendimento", "Atendimento", Modalidades, h => h.Modalidade, null));
+        var atendimentosFeitos = acc.Realizados.Select(AtendimentoDo).Distinct().OrderBy(e => e, StringComparer.Create(PtBr, true)).ToList();
+        tabelas.Add(Producao("Produção por tipo de atendimento", "Tipo de atendimento", atendimentosFeitos, AtendimentoDo, "Nenhum atendimento realizado no mês até o dia."));
+        tabelas.Add(Producao("Produção por grupo", "Grupo", Modalidades, h => h.Modalidade, null, doGrupo: true));
 
         // Bloco 2. Recebimentos por forma; "Outras" não existe no balcão; o convênio a faturar é o realizado de convênio ainda não pago.
         decimal ConvenioAFaturar(Corte c) => c.Realizados.Where(h => h.A.ConvenioId is not null).Sum(h => h.Previsao?.AReceber ?? 0m);

@@ -53,7 +53,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
     public async Task<OpcoesDeRegraDeRepasse> OpcoesParaRegraAsync(CancellationToken ct = default)
     {
         ExigirVer();
-        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).OrderBy(p => p.Nome).Select(p => new OpcaoDeLista(p.Id, p.Nome, p.Especialidade)), ct).ConfigureAwait(false);
+        var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).OrderBy(p => p.Nome).Select(p => new OpcaoDeLista(p.Id, p.Nome, null)), ct).ConfigureAwait(false);
         var convenios = (await NomesDosConveniosAsync(ct).ConfigureAwait(false))
             .Select(c => new OpcaoDeLista(c.Key, c.Value)).OrderBy(c => c.Rotulo, StringComparer.Create(PtBr, ignoreCase: true)).ToList();
         return new OpcoesDeRegraDeRepasse(profissionais, convenios, await ProcedimentosParaRegraAsync(ct).ConfigureAwait(false));
@@ -213,7 +213,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
         {
             if (fechamentos.FirstOrDefault(f => f.ProfissionalId == p.Id) is { } fechado)
             {
-                linhas.Add(new ProfissionalNoRepasse(p.Id, p.Nome, p.Especialidade, fechado.Total, SituacaoDoRepasse.Fechado, 0));
+                linhas.Add(new ProfissionalNoRepasse(p.Id, p.Nome, null, fechado.Total, SituacaoDoRepasse.Fechado, 0));
                 continue;
             }
 
@@ -236,7 +236,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
 
             var particularSemRegra = calculo.ParticularDeFora.Count(x => x.Motivo == MotivoDoParticularDeFora.SemRegra);
             guiasSemRegra += particularSemRegra;
-            linhas.Add(new ProfissionalNoRepasse(p.Id, p.Nome, p.Especialidade, calculo.Total, calculo.Total > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.SemValor, semRegra + particularSemRegra)
+            linhas.Add(new ProfissionalNoRepasse(p.Id, p.Nome, null, calculo.Total, calculo.Total > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.SemValor, semRegra + particularSemRegra)
             {
                 DoParticular = calculo.TotalDoParticular,
                 DoConvenio = calculo.TotalDoConvenio,
@@ -281,7 +281,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
         if (fechamento is not null)
         {
             var vencimento = await Dados.PrimeiroAsync(Dados.Ler<Parcela>().Where(p => p.TituloId == fechamento.TituloId).OrderBy(p => p.Numero).Select(p => (DateOnly?)p.Vencimento), ct).ConfigureAwait(false);
-            return new PreviaDoRepasse(profissional.Id, profissional.Nome, profissional.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, frase,
+            return new PreviaDoRepasse(profissional.Id, profissional.Nome, null, ano, mes, SituacaoDoRepasse.Fechado, frase,
                 Origens(fechamento.Itens.Select(i => i.ComoLinha()), convenios), [], fechamento.Total, null, [], [],
                 new RepasseFechado(fechamento.Id, fechamento.FechadoEm, fechamento.FechadoPorNome, fechamento.TituloId, vencimento))
             {
@@ -303,7 +303,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             ? []
             : await Dados.ListarAsync(Dados.Ler<Categoria>().Where(c => c.Natureza == NaturezaDaCategoria.Despesa && c.AceitaLancamento && c.Ativa).OrderBy(c => c.Codigo)
                 .Select(c => new OpcaoDeLista(c.Id, c.Codigo + " " + c.Nome, null)), ct).ConfigureAwait(false);
-        return new PreviaDoRepasse(profissional.Id, profissional.Nome, profissional.Especialidade, ano, mes,
+        return new PreviaDoRepasse(profissional.Id, profissional.Nome, null, ano, mes,
             calculo.Total > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.SemValor, frase, Origens(calculo.Linhas, convenios), DeFora(calculo.DeFora), calculo.Total,
             impedimento, quemRecebe, categorias, null)
         {
@@ -364,7 +364,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
                     throw new RegraVioladaException($"{quem.Nome} não está cadastrado como profissional: escolha um cadastro do tipo profissional.", "contraparte");
                 }
 
-                profissional.Alterar(profissional.Nome, profissional.Conselho, profissional.NumeroNoConselho, profissional.UfDoConselho, profissional.Cbo, profissional.Especialidade, contraparteId);
+                profissional.Alterar(profissional.Nome, profissional.Conselho, profissional.NumeroNoConselho, profissional.UfDoConselho, profissional.Cbo, null, contraparteId);
                 Auditar("profissional.ligado", nameof(ProfissionalDaClinica), profissional.Id, $"{profissional.Nome} ligado ao cadastro {quem.Nome} para receber repasses");
             }
 

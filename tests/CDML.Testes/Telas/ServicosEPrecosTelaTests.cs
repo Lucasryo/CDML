@@ -9,6 +9,7 @@ namespace CDML.Testes.Telas;
 /// <summary>
 /// v93 (dono): Configuração › Serviços e preços, sobre a prévia (o motor de verdade com dados fictícios). Uma linha por serviço, o
 /// Particular e uma coluna por convênio, o preço posto na própria célula, o Novo serviço curto e o serviço aberto num pop-out.
+/// v95 (dono): sem especialidade e sem retorno grátis; o nome é livre em todos os tipos, e o retorno é um tipo com o próprio preço.
 /// </summary>
 public class ServicosEPrecosTelaTests : ContextoDasTelas
 {
@@ -34,7 +35,9 @@ public class ServicosEPrecosTelaTests : ContextoDasTelas
 
         // Nenhuma coluna de tipo, especialidade ou duração: vão na linha de apoio do nome.
         t.FindAll("[data-servicos] thead th").Select(th => th.TextContent.Trim()).Should().NotContain(["Tipo", "Especialidade", "Duração"]);
-        t.Find("[data-servicos] tr[data-linha] [data-servico]").TextContent.Should().MatchRegex("Consulta|Exame|Procedimento|Pacote");
+        t.Find("[data-servicos] tr[data-linha] [data-servico]").TextContent.Should().MatchRegex("Consulta|Retorno|Exame|Procedimento|Pacote");
+        t.Markup.Should().NotContainEquivalentOf("especialidade", "v95: a palavra some da tela");
+        t.Markup.Should().NotContainEquivalentOf("retorno grátis");
 
         // A pílula Exames só mostra exames; a busca conta sobre o que achou.
         NaFila(t, () => t.FindAll("[role=tab]").Single(a => a.TextContent.Contains("Exames", StringComparison.Ordinal)).Click());
@@ -48,46 +51,45 @@ public class ServicosEPrecosTelaTests : ContextoDasTelas
         var t = Abrir();
         NaFila(t, () => t.Find("[data-acao=novo-servico]").Click());
         Esperar(t, () => t.FindAll("[data-acao=salvar-servico]").Count == 1);
-        t.FindAll("[data-novo-tipo]").Select(b => b.GetAttribute("data-novo-tipo")).Should().Equal("consulta", "exame", "sessao", "pacote");
+        t.FindAll("[data-novo-tipo]").Select(b => b.GetAttribute("data-novo-tipo")).Should().Equal("consulta", "retorno", "exame", "sessao", "pacote");
+        t.Find("[data-novo-tipo=consulta]").TextContent.Should().Contain("Consulta com o médico");
+        t.Markup.Should().NotContainEquivalentOf("especialidade").And.NotContainEquivalentOf("grátis");
 
-        // Sem a especialidade: a frase fica junto do campo e nada é gravado.
+        // Sem o nome: a frase fica junto do campo e nada é gravado.
         NaFila(t, () => t.Find("[data-acao=salvar-servico]").Click());
-        Esperar(t, () => t.Markup.Contains("Escolha a especialidade ou digite uma nova", StringComparison.Ordinal));
+        Esperar(t, () => t.FindAll("[data-erro-campo]").Count > 0);
         t.FindAll("[data-acao=salvar-servico]").Should().HaveCount(1, "o pop-out continua aberto");
 
-        // Exame: o nome é livre; o pacote pede sessões e validade.
+        // O pacote pede sessões e validade; a consulta é texto livre e entra no grupo das consultas com o preço.
         NaFila(t, () => t.Find("[data-novo-tipo=pacote]").Click());
         Esperar(t, () => t.FindAll("#ns-sessoes").Count == 1);
         t.Find("#ns-validade").GetAttribute("value").Should().Be("90");
         t.FindAll("[data-preco-novo]").Select(p => p.GetAttribute("data-preco-novo")).Should().Equal(["particular"], "pacote é só do particular");
-        NaFila(t, () => t.Find("[data-novo-tipo=exame]").Click());
+        NaFila(t, () => t.Find("[data-novo-tipo=consulta]").Click());
         Esperar(t, () => t.FindAll("#ns-sessoes").Count == 0);
-        NaFila(t, () => t.Find("#ns-nome").Input("Ecografia fictícia de punho"));
+        NaFila(t, () => t.Find("#ns-nome").Input("Consulta fictícia de punho"));
         NaFila(t, () => t.Find("#ns-preco-particular").Change("137,00"));
         NaFila(t, () => t.Find("[data-acao=salvar-servico]").Click());
         Esperar(t, () => t.FindAll("[data-acao=salvar-servico]").Count == 0);
-        Esperar(t, () => t.FindAll("[data-servicos][data-grupo=exames]").Count == 1 && t.FindAll("[data-servico='Ecografia fictícia de punho']").Count == 1);
-        var linha = Linha(t, "Ecografia fictícia de punho");
+        Esperar(t, () => t.FindAll("[data-servicos][data-grupo=consultas]").Count == 1 && t.FindAll("[data-servico='Consulta fictícia de punho']").Count == 1);
+        var linha = Linha(t, "Consulta fictícia de punho");
         linha.QuerySelector("td[data-celula=particular]")!.TextContent.Should().Contain("137,00");
-        linha.TextContent.Should().Contain("Exame · 30 min");
+        linha.TextContent.Should().Contain("Consulta · 30 min");
     }
 
     [Fact]
-    public void Na_consulta_o_nome_e_a_escolha_da_especialidade_e_no_exame_e_texto_livre_com_outro_id()
+    public void Em_todos_os_tipos_o_nome_e_texto_livre_no_mesmo_campo()
     {
-        // CI da v93: o robô preenchia #ns-nome logo depois de clicar em Exame e caía na escolha da especialidade da Consulta (mesmo
-        // id). Cada modo tem o seu campo: a Consulta, #ns-especialidade-da-consulta (escolha); os outros, #ns-nome (texto livre).
+        // v95: a Consulta não escolhe mais especialidade; todos os tipos usam #ns-nome (o robô da v93 já espera esse campo).
         var t = Abrir();
         NaFila(t, () => t.Find("[data-acao=novo-servico]").Click());
         Esperar(t, () => t.FindAll("[data-novo-tipo=consulta][aria-checked=true]").Count == 1);
-        t.FindAll("#ns-especialidade-da-consulta").Should().HaveCount(1);
-        t.FindAll("#ns-nome").Should().BeEmpty("na Consulta o nome é a especialidade, não um texto livre");
-        foreach (var tipo in new[] { "exame", "sessao", "pacote" })
+        foreach (var tipo in new[] { "consulta", "retorno", "exame", "sessao", "pacote" })
         {
             NaFila(t, () => t.Find($"[data-novo-tipo={tipo}]").Click());
             Esperar(t, () => t.FindAll($"[data-novo-tipo={tipo}][aria-checked=true]").Count == 1);
             t.Find("#ns-nome").TagName.Should().Be("INPUT", $"no tipo {tipo} o nome é livre");
-            t.FindAll("#ns-especialidade-da-consulta").Should().BeEmpty();
+            t.FindAll("#ns-especialidade-da-consulta, #ns-especialidade, #ns-retorno-modo").Should().BeEmpty();
         }
     }
 
@@ -197,9 +199,9 @@ public class ServicosEPrecosTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         var gerais = t.FindAll("[data-servicos] tr[data-tipo=geral]");
-        gerais.Should().NotBeEmpty("a prévia tem preço de consulta sem especialidade, que a recepção cobra");
-        gerais.Select(l => l.QuerySelector("[data-servico]")!.GetAttribute("data-servico")).Should().Contain("Consulta (qualquer especialidade)");
-        var consulta = gerais.Single(l => l.QuerySelector("[data-servico]")!.GetAttribute("data-servico") == "Consulta (qualquer especialidade)");
+        gerais.Should().NotBeEmpty("a prévia tem preço de consulta sem tipo, que a recepção cobra");
+        gerais.Select(l => l.QuerySelector("[data-servico]")!.GetAttribute("data-servico")).Should().Contain("Consulta (qualquer)");
+        var consulta = gerais.Single(l => l.QuerySelector("[data-servico]")!.GetAttribute("data-servico") == "Consulta (qualquer)");
         consulta.QuerySelector("td[data-celula=particular]")!.TextContent.Should().NotContain("—");
     }
 

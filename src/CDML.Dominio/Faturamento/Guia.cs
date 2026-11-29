@@ -154,6 +154,14 @@ public sealed class Guia
 
     public Guid ConvenioId { get; private set; }
 
+    /// <summary>"Juntar convênios" (v95): o que era do convênio que sai passa ao que fica. Verdadeiro se mudou.</summary>
+    public bool JuntarConvenio(Guid sai, Guid fica)
+    {
+        if (ConvenioId != sai) return false;
+        ConvenioId = fica;
+        return true;
+    }
+
     public Guid PacienteId { get; private set; }
     /// <summary>
     /// Só pela mescla de cadastros duplicados de paciente (a MESMA pessoa cadastrada duas vezes, decisão em

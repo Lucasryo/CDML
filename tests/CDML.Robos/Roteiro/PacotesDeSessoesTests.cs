@@ -169,6 +169,10 @@ public sealed class PacotesDeSessoesTests(AmbienteDosRobos ambiente) : RoboBase(
         await FecharAsync(p);
         await Menu.IrAsync(s, "Recepção", "Pacientes");
         await p.Locator("#pa-busca").FillAsync(nome);
+        // CI v95: o clique caía na lista de antes da busca (ela se redesenha quando o resultado chega) e o pop-out não abria. Espera a
+        // lista mostrar só o paciente buscado; só então clica.
+        await Expect(p.Locator("main tbody tr[data-linha]")).ToHaveCountAsync(1, new() { Timeout = 10_000 });
+        await Expect(p.Locator("main tbody tr[data-linha]").First).ToContainTextAsync(nome);
         await p.Locator("main tbody tr[data-linha]").Filter(new() { HasText = nome }).First.ClickAsync();
         var popout = p.Locator(".sobreposto").First;
         await Expect(popout).ToBeVisibleAsync(new() { Timeout = 10_000 });

@@ -65,20 +65,10 @@
                     </select><Icone Nome="seta" /></span>
                 </div>
             }
-            @if (_especialidades.Count > 1)
-            {
-                <div class="campo">
-                    <label class="rotulo" for="pc-esp">Especialidade</label>
-                    <span class="select"><select class="entrada portal__entrada-texto" id="pc-esp" name="especialidade">
-                        <option value="">Todas</option>
-                        @foreach (var e in _especialidades) {<option value="@e" selected="@(e == Especialidade)">@e</option>}
-                    </select><Icone Nome="seta" /></span>
-                </div>
-            }
             <div class="campo portal__campo-largo">
                 <label class="rotulo" for="pc-prof">Profissional</label>
                 <span class="select"><select class="entrada portal__entrada-texto" id="pc-prof" name="profissional">
-                    @foreach (var p in ProfissionaisDaEscolha) {<option value="@p.Id" selected="@(p.Id == Profissional)">@p.Nome@(p.Especialidade is { } esp ? $" · {esp}" : null)</option>}
+                    @foreach (var p in ProfissionaisDaEscolha) {<option value="@p.Id" selected="@(p.Id == Profissional)">@p.Nome</option>}
                 </select><Icone Nome="seta" /></span>
             </div>
             <div class="campo">
@@ -223,8 +213,6 @@
 
     [SupplyParameterFromQuery(Name = "profissional")] public Guid? Profissional { get; set; }
 
-    [SupplyParameterFromQuery(Name = "especialidade")] public string? Especialidade { get; set; }
-
     [SupplyParameterFromQuery(Name = "tipo")] public string? TipoNoEndereco { get; set; }
 
     /// <summary>O dia do endereço: dd/mm/aaaa (o campo) ou aaaa-mm-dd (links antigos). Ilegível: nenhum dia.</summary>
@@ -250,7 +238,6 @@
     private IReadOnlyList<ProfissionalNoPortal>? _profissionais;
     private IReadOnlyList<TimeOnly> _livres = [];
     private IReadOnlyList<TipoDeAgendamento> _tipos = [TipoDeAgendamento.Consulta];
-    private IReadOnlyList<string> _especialidades = [];
     private IReadOnlyList<PedidoNoPortal>? _meusPedidos = [];
     private IReadOnlyList<PendenciaNoPortal> _pendencias = [];
     private MarcacaoNoPortal? _marcada;
@@ -258,8 +245,8 @@
     private string? _erroMarcar, _resposta, _erroResposta;
     private bool _marcarLigado = true, _pedidoLigado = true;
 
-    private IEnumerable<ProfissionalNoPortal> ProfissionaisDaEscolha =>
-        (_profissionais ?? []).Where(p => string.IsNullOrEmpty(Especialidade) || p.Especialidade == Especialidade);
+    /// <summary>v95 (dono, 29/11: "sem isso de especialidade"): todos os profissionais, pelo nome.</summary>
+    private IEnumerable<ProfissionalNoPortal> ProfissionaisDaEscolha => _profissionais ?? [];
 
     protected override async Task CarregarAsync(SessaoDoPortal sessao)
     {
@@ -280,7 +267,6 @@
         LerDiaDoEndereco();
         try { _profissionais = await Portal.ProfissionaisAsync(Http.RequestAborted); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: profissionais não lidos"); }
-        _especialidades = (_profissionais ?? []).Select(p => p.Especialidade).OfType<string>().Distinct().Order(StringComparer.Create(PtBr, true)).ToList();
         if (EhEnvio && Pedido.Profissional is { } pp && Pedido.Dia is { } pd)
         {
             (Profissional, Dia) = (pp, pd);

@@ -94,6 +94,15 @@ public sealed class TipoDeAtendimentoDaAgenda
         AlteradoPorNome = autor.Nome;
     }
 
+    /// <summary>v95 (dono: "retirar todo vínculo de especialidade"): a limpeza tira o texto da especialidade do tipo. O resto fica.</summary>
+    public void TirarEspecialidade(Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        Especialidade = null;
+        AlteradoEm = agora;
+        AlteradoPorNome = autor.Nome;
+    }
+
     public void Desativar(Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(autor);

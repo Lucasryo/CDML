@@ -164,7 +164,8 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-acao=remarcar]").Click());
         Esperar(t, () => t.FindAll("[data-propostas] tr[data-proposta]").Count == 4);
-        t.Find("[data-propostas]").TextContent.Should().Contain("Dra. Lívia Moraes", "outro profissional da mesma especialidade");
+        // v95 (dono, adendo 3): "Outro profissional" é qualquer outro (sem especialidade); nunca o do imprevisto.
+        t.Find("[data-propostas]").TextContent.Should().NotContain("Dr. Hélio", "o destino é outro profissional");
         var horarios = t.FindAll("[data-propostas] .num").Select(n => n.TextContent).ToList();
         horarios.Should().OnlyHaveUniqueItems("nenhum horário vai para dois pacientes");
 
@@ -175,7 +176,7 @@ public class MesaDaSecretariaTelaTests : ContextoDasTelas
         EsperarAviso(t, "3 pacientes remarcados.");
         Esperar(t, () => t.FindAll("[data-afetados] [data-decisao=Remarcado]").Count == 3);
         t.FindAll("[data-afetados] [data-decisao=Pendente]").Should().ContainSingle("o que a pessoa tirou continua sem decisão");
-        t.Find("[data-afetados]").TextContent.Should().Contain("com Dra. Lívia Moraes");
+        t.FindAll("[data-afetados] [data-decisao=Remarcado]").Should().OnlyContain(x => !x.TextContent.Contains("Dr. Hélio", StringComparison.Ordinal));
     }
 
     [Fact]

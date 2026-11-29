@@ -75,7 +75,7 @@ public sealed record OpcoesDoAcesso(IReadOnlyList<PerfilParaOAcesso> Perfis, IRe
 /// Uma pessoa da Equipe (ADENDO v88: Profissionais + Usuários e acessos numa tela, cada pessoa uma vez). O profissional ligado a
 /// um usuário aparece uma vez só, com o selo do que falta; o usuário sem profissional (a recepção) só aparece para o Master.
 /// </summary>
-/// <param name="Apoio">A segunda linha: a especialidade e o conselho do profissional, ou o e-mail de quem só tem acesso.</param>
+/// <param name="Apoio">A segunda linha: o conselho do profissional (v95: sem especialidade), ou o e-mail de quem só tem acesso.</param>
 /// <param name="Perfil">O perfil do acesso; nulo sem acesso ou para quem não administra acessos.</param>
 public sealed record MembroDaEquipe(Guid? ProfissionalId, Guid? UsuarioId, string Nome, string? Apoio, string? Email, string? Perfil, bool Ativo,
     FaltaNoProfissional? Falta);

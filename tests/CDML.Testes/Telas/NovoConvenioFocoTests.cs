@@ -69,6 +69,10 @@ public class NovoConvenioFocoTests : ContextoDasTelas
             public Task<ResultadoDaAcao> NovoPrecoAsync(NovoPreco preco, CancellationToken ct = default) => m.NovoPrecoAsync(preco, ct);
             public Task<ResultadoDaAcao> EncerrarPrecoAsync(Guid precoId, DateOnly ultimoDia, CancellationToken ct = default) => m.EncerrarPrecoAsync(precoId, ultimoDia, ct);
             public Task<ResultadoDaAcao> ExcluirPrecoAsync(Guid precoId, CancellationToken ct = default) => m.ExcluirPrecoAsync(precoId, ct);
+
+            public Task<PreviaDaJuncao> PreverJuncaoAsync(Guid sai, Guid fica, CancellationToken ct = default) => m.PreverJuncaoAsync(sai, fica, ct);
+
+            public Task<ResultadoDaAcao> JuntarAsync(Guid sai, Guid fica, bool ficaEhOperadoraAns, CancellationToken ct = default) => m.JuntarAsync(sai, fica, ficaEhOperadoraAns, ct);
         }
     }
 }

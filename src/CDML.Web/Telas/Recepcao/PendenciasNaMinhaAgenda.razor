@@ -1,12 +1,11 @@
 @using CDML.Aplicacao.Recepcao
 @inject IPendenciasNaTela Servico
-@inject IEspecialidadesNaTela Especialidades
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<PendenciasNaMinhaAgenda> Log
 @* O que a recepção pede ao profissional, na Minha agenda: a contagem dos recados e dos documentos pedidos (a porta é Início ›
-   Recados) e "Pedir retorno": o profissional diz que quer ver o paciente de novo em X dias (com ele, com outro profissional ou
-   com uma especialidade, no encaminhamento) e a recepção liga e marca. Só os pacientes dele; nada de outro profissional. *@
+   Recados) e "Pedir retorno": o profissional diz que quer ver o paciente de novo em X dias (com ele ou com outro profissional;
+   v95: sem especialidade) e a recepção liga e marca. Só os pacientes dele; nada de outro profissional. *@
 
 <div class="pendencias-faixa" data-pendencias-da-agenda>
     @if (_avisos is { } a)
@@ -47,17 +46,12 @@
                     <div class="linha linha--quebra g-8">
                         <label class="marca marca--chip"><input type="radio" name="pr-com" checked="@(f.Com == "eu")" @onchange="@(() => f.Com = "eu")" />Comigo</label>
                         <label class="marca marca--chip"><input type="radio" name="pr-com" checked="@(f.Com == "outro")" @onchange="@(() => f.Com = "outro")" />Outro profissional</label>
-                        <label class="marca marca--chip"><input type="radio" name="pr-com" checked="@(f.Com == "especialidade")" @onchange="@(() => f.Com = "especialidade")" />Uma especialidade</label>
                     </div>
                 </fieldset>
                 @if (f.Com == "outro")
                 {
                     <CampoSelecao Rotulo="Profissional" Id="pr-outro" Opcoes="_opcoesDeProfissional" Valor="@f.Outro?.ToString()" ValorChanged="v => f.Outro = Guid.TryParse(v, out var g) ? g : null"
                                   Erro="@_r?.Erro("comProfissional")" />
-                }
-                else if (f.Com == "especialidade")
-                {
-                    <CampoSelecao Rotulo="Especialidade" Id="pr-especialidade" Opcoes="_especialidades" Valor="@f.Especialidade" ValorChanged="v => f.Especialidade = v" />
                 }
                 <fieldset class="escolha-em-linha" data-em-dias>
                     <legend class="rotulo">Em quantos dias</legend>
@@ -85,7 +79,7 @@
     private AvisosDasPendencias? _avisos;
     private bool _falhou;
     private IReadOnlyList<PacienteDoProfissional> _pacientes = [];
-    private List<Opcao> _opcoesDePaciente = [], _opcoesDeProfissional = [], _especialidades = [];
+    private List<Opcao> _opcoesDePaciente = [], _opcoesDeProfissional = [];
     private FormularioDoRetorno? _form;
 
     // Sem paciente para escolher, o pedido não tem o que gravar: o botão fica desligado e diz por quê (nada de botão mudo).
@@ -108,8 +102,7 @@
             _pacientes = await Servico.MeusPacientesAsync();
             var profissionais = await Servico.ProfissionaisAsync();
             _opcoesDePaciente = [.. _pacientes.Select(p => new Opcao(p.PacienteId.ToString(), $"{p.Nome} · {Formato.DataRelativa(p.Data, Relogio.Hoje)}"))];
-            _opcoesDeProfissional = [.. profissionais.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Especialidade is { } e ? $"{p.Nome} · {e}" : p.Nome))];
-            _especialidades = [.. FiltrosNaTela.Especialidades(await Especialidades.ListarAsync())];
+            _opcoesDeProfissional = [.. profissionais.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome))];
         }
 #pragma warning disable CA1031 // sem as listas, o formulário mostra o vazio e o motor recusa com a frase
         catch (Exception ex) { Log.LogWarning(ex, "Pedir retorno: listas não lidas"); }
@@ -140,7 +133,7 @@
         }
 
         var origem = _pacientes.FirstOrDefault(p => p.PacienteId == paciente)?.AgendamentoId;
-        _r = await Servico.PedirRetornoAsync(new PedidoDeRetorno(paciente, f.Com == "outro" ? f.Outro : null, f.Com == "especialidade" ? f.Especialidade : null, dias, f.Orientacao, origem));
+        _r = await Servico.PedirRetornoAsync(new PedidoDeRetorno(paciente, f.Com == "outro" ? f.Outro : null, null, dias, f.Orientacao, origem));
         if (!_r.Ok) return;
         Notificacoes.Sucesso(_r.Mensagem);
         _form = null;
@@ -151,7 +144,6 @@
         public Guid? PacienteId { get; set; }
         public string Com { get; set; } = "eu";
         public Guid? Outro { get; set; }
-        public string? Especialidade { get; set; }
         public string? Dias { get; set; }
         public string? Orientacao { get; set; }
     }

@@ -134,16 +134,14 @@ public sealed class GravacaoDosValoresDoProfissional(IDadosDoFinanceiro dados, I
             return false; // "usar este"
         }
 
-        // A chave: a do preço que vale hoje, se é dele ou da especialidade; senão a da especialidade (ou dele, sem especialidade).
-        var doProfissional = vigente is { ProfissionalId: not null } || string.IsNullOrWhiteSpace(especialidade);
-        Guid? prof = doProfissional ? profissionalId : null;
-        var esp = doProfissional ? null : especialidade!.Trim();
-        var abertos = precos.Where(p => p.MesmaChave(tipo, null, prof, esp) && (p.VigenteAte is null || p.VigenteAte >= Hoje)).ToList();
+        // v95 (dono: "sem especialidades"): o preço do cadastro do profissional é a exceção dele (a chave é o profissional).
+        Guid? prof = profissionalId;
+        var abertos = precos.Where(p => p.MesmaChave(tipo, null, prof) && (p.VigenteAte is null || p.VigenteAte >= Hoje)).ToList();
         // Preço que começou hoje (ou marcado para depois) não se sobrepõe: o novo vale a partir do dia seguinte ao início dele.
         var inicio = abertos.Count == 0 ? Hoje : new[] { Hoje, abertos.Max(p => p.VigenteDe).AddDays(1) }.Max();
         var nome = tipo == TipoDeAgendamento.Retorno ? "Retorno" : "Consulta";
-        var descricao = abertos.OrderByDescending(p => p.VigenteDe).FirstOrDefault()?.Descricao ?? (esp is null ? nome : $"{nome} · {esp}");
-        var novo = PrecoDoParticular.Criar(tipo, null, prof, descricao, novoValor, inicio, Autor, Agora, esp);
+        var descricao = abertos.OrderByDescending(p => p.VigenteDe).FirstOrDefault()?.Descricao ?? nome;
+        var novo = PrecoDoParticular.Criar(tipo, null, prof, descricao, novoValor, inicio, Autor, Agora);
         foreach (var aberto in abertos)
         {
             aberto.EncerrarAntesDe(inicio, Autor, Agora);
@@ -178,9 +176,12 @@ public sealed class GravacaoDosValoresDoProfissional(IDadosDoFinanceiro dados, I
         return true;
     }
 
-    /// <summary>O preço que vale hoje para a consulta (ou o retorno) dele, sem código nem tipo de atendimento: o que o balcão cobraria.</summary>
+    /// <summary>
+    /// O preço que vale hoje para a consulta (ou o retorno) dele, sem código nem tipo de atendimento. v95: a especialidade não entra
+    /// (o parâmetro ficou para quem ainda o passa).
+    /// </summary>
     private PrecoDoParticular? Vigente(IEnumerable<PrecoDoParticular> precos, TipoDeAgendamento tipo, Guid? profissionalId, string? especialidade) =>
-        TabelaDoParticular.PrecoPara(precos, tipo, null, profissionalId ?? Guid.Empty, Hoje, string.IsNullOrWhiteSpace(especialidade) ? null : especialidade.Trim());
+        TabelaDoParticular.PrecoPara(precos, tipo, null, profissionalId ?? Guid.Empty, Hoje);
 
     /// <summary>A regra padrão: sem procedimento, convênio nem tipo, vigente na data; a do particular vence a de "todas".</summary>
     public static RegraDeRepasse? RepassePadrao(IEnumerable<RegraDeRepasse> regras, DateOnly data) => regras

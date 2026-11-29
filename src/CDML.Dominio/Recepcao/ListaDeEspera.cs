@@ -74,7 +74,7 @@ public sealed class PedidoDeEspera
 
     public Guid PacienteId { get; private set; }
 
-    /// <summary>Com quem. Nulo: qualquer profissional da <see cref="Especialidade"/>.</summary>
+    /// <summary>Com quem. Nulo: qualquer profissional (v95).</summary>
     public Guid? ProfissionalId { get; private set; }
 
     public string? Especialidade { get; private set; }
@@ -125,11 +125,9 @@ public sealed class PedidoDeEspera
             throw new RegraVioladaException("Escolha o paciente.", "paciente");
         }
 
+        // v95 (dono, 29/11: "sem isso de especialidade"): sem profissional, o pedido é de qualquer profissional. A especialidade fica só
+        // para os pedidos antigos (sem uso na tela).
         var e = string.IsNullOrWhiteSpace(especialidade) ? null : especialidade.Trim();
-        if (profissionalId is null && e is null)
-        {
-            throw new RegraVioladaException("Escolha o profissional ou a especialidade que o paciente espera.", "profissional");
-        }
 
         if (e?.Length > TipoDeAtendimentoDaAgenda.EspecialidadeMaxima)
         {
@@ -293,9 +291,8 @@ public static class RegrasDaListaDeEspera
             return false;
         }
 
-        var quem = pedido.ProfissionalId is { } p
-            ? p == vaga.ProfissionalId
-            : pedido.Especialidade is { } e && vaga.Especialidade is { } ve && string.Equals(e, ve, StringComparison.OrdinalIgnoreCase);
+        // v95 (dono): sem profissional, qualquer profissional serve (nenhuma especialidade filtra quem atende).
+        var quem = pedido.ProfissionalId is not { } p || p == vaga.ProfissionalId;
         if (!quem)
         {
             return false;

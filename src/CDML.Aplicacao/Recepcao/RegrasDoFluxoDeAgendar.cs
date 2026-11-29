@@ -13,16 +13,18 @@ public static class RegrasDoFluxoDeAgendar
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     /// <summary>
-    /// O tipo que o Agendar escolhe sozinho para o profissional (CI v91): o primeiro ativo da especialidade dele, por nome; sem
-    /// nenhum, a primeira consulta geral. A grade do dia e da semana e o calendário calculam o livre com a duração DESTE tipo, para
-    /// que livre na tela seja horário que o Agendar aceita (antes: livre de 30 min, sessão de 50 recusada por cima do paciente seguinte).
+    /// O tipo que o Agendar escolhe sozinho para o profissional (CI v91): v95 (dono, 29/11: "Retirar todo vínculo de especialidade"), o
+    /// tipo que ele mais marcou (<see cref="ProfissionalNaAgenda.TipoMaisUsado"/>), se ainda ativo; sem histórico, a consulta, quando a
+    /// clínica tem UMA só; com várias, nenhum (a recepção escolhe; nunca um palpite). A grade do dia e da semana e o calendário calculam
+    /// o livre com a duração DESTE tipo, para que livre na tela seja horário que o Agendar aceita.
     /// </summary>
-    public static TipoDeAtendimentoNaTela? TipoPadrao(string? especialidade, IEnumerable<TipoDeAtendimentoNaTela> tipos)
+    public static TipoDeAtendimentoNaTela? TipoPadrao(Guid? maisUsado, IEnumerable<TipoDeAtendimentoNaTela> tipos)
     {
         ArgumentNullException.ThrowIfNull(tipos);
-        var ativos = tipos.Where(t => t.Ativo).OrderBy(t => t.Nome, StringComparer.Create(PtBr, true)).ToList();
-        return ativos.FirstOrDefault(t => especialidade is not null && string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase))
-            ?? ativos.FirstOrDefault(t => t.Especialidade is null && t.Natureza == CDML.Dominio.Recepcao.TipoDeAgendamento.Consulta);
+        var ativos = tipos.Where(t => t.Ativo).ToList();
+        if (maisUsado is { } id && ativos.FirstOrDefault(t => t.TipoId == id) is { } usado) return usado;
+        var consultas = ativos.Where(t => t.Natureza == CDML.Dominio.Recepcao.TipoDeAgendamento.Consulta).Take(2).ToList();
+        return consultas.Count == 1 ? consultas[0] : null;
     }
 
     /// <summary>"hoje, 26/11, às 14:00", "amanhã, 27/11, às 08:20" ou "sex, 28/11, às 08:40".</summary>

@@ -96,6 +96,16 @@ public sealed class LivresPeloHorarioDaClinicaTests(AmbienteDosRobos ambiente) :
             await Expect(guia).ToHaveAttributeAsync("data-passo", "2");
             await Expect(guia.Locator("[data-encaixe]")).Not.ToBeCheckedAsync();
             await Ajuda.EscolherAsync(guia, "fa-convenio", "Particular");
+            // v95 (dono: "o tipo de atendimento é o que selecionar"): o livre de quem não tem histórico não traz tipo (nada de palpite pela
+            // especialidade). A tela diz o que falta, no botão e no campo; a recepção escolhe o tipo e só então segue.
+            if (await guia.Locator("#fa-tipo[data-tipo-escolhido=nao]").CountAsync() > 0)
+            {
+                s.Passo("sem tipo sugerido: a tela pede o tipo e a recepção escolhe");
+                await Expect(guia.Locator("[data-motivo-do-botao]")).ToContainTextAsync("Escolha o tipo de atendimento.");
+                await Expect(guia.Locator("[data-acao=fluxo-principal]")).ToBeDisabledAsync();
+                await Ajuda.EscolherAsync(guia, "fa-tipo", "Consulta");
+                await Expect(guia.Locator("#fa-tipo[data-tipo-escolhido=sim]")).ToHaveCountAsync(1);
+            }
             await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
             await Expect(guia).ToHaveAttributeAsync("data-passo", "3");
             var aReceber = guia.Locator("#fa-pagamento [data-valor=areceber]");

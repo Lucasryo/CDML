@@ -70,7 +70,7 @@ public enum DestinoDaRemarcacao
     /// <summary>O próximo livre do mesmo profissional (nos dias seguintes, quando ele não atende hoje).</summary>
     MesmoProfissional = 1,
 
-    /// <summary>O próximo livre de qualquer profissional da mesma especialidade (outro, hoje mesmo, se houver).</summary>
+    /// <summary>O próximo livre de qualquer OUTRO profissional (hoje mesmo, se houver). v95: sem especialidade; o nome no código ficou.</summary>
     MesmaEspecialidade = 2,
 
     /// <summary>O próximo livre de um profissional escolhido.</summary>

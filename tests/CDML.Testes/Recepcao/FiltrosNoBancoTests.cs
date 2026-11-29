@@ -91,8 +91,9 @@ public class FiltrosNoBancoTests
         daCardio.Colunas.Should().ContainSingle().Which.ProfissionalId.Should().Be(c.Cardio);
         (daCardio.ColunasEscondidas, daCardio.HorariosEscondidos, daCardio.HorariosNoTotal).Should().Be((1, 1, 3), "a psicóloga e o horário do Bruno ficaram de fora");
 
+        // v95 (dono, adendo 3): a especialidade (do endereço antigo) não esconde coluna.
         var pelaEspecialidade = await consultas.GradeDoDiaAsync(Hoje, new FiltroDaAgenda { Especialidade = "psicologia" });
-        pelaEspecialidade.Colunas.Single().ProfissionalId.Should().Be(c.Psico);
+        pelaEspecialidade.Colunas.Should().HaveCount(2);
 
         var particulares = await consultas.GradeDoDiaAsync(Hoje, new FiltroDaAgenda { Convenio = new EscolhaDeConvenio([], true) });
         particulares.Colunas.SelectMany(k => k.Blocos).Select(b => b.Agendamento.PacienteId).Should().BeEquivalentTo([c.Bruno, c.Clara]);

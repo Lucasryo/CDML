@@ -33,9 +33,29 @@ public static class BuscaDeEscolha
         return lista.Where(o =>
         {
             var texto = Normalizar($"{o.Rotulo} {o.Apoio} {o.Grupo}");
-            return partes.All(p => texto.Contains(p, StringComparison.Ordinal));
+            return partes.All(p => texto.Contains(p, StringComparison.Ordinal)
+                || (Siglas.TryGetValue(p, out var nomes) && nomes.Any(n => texto.Contains(n, StringComparison.Ordinal))));
         }).ToList();
     }
+
+    /// <summary>
+    /// v95 (dono: "Nada com DIU" no Agendar): a recepção digita a sigla do dia a dia, e o cadastro pode ter o nome por extenso.
+    /// A sigla acha também o nome (sem acento, como o <see cref="Normalizar"/>); o nome com a sigla continua achado por ela.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> Siglas = new(StringComparer.Ordinal)
+    {
+        ["usg"] = ["ultrass"],
+        ["us"] = ["ultrass"],
+        ["ecg"] = ["eletrocardiograma"],
+        ["eeg"] = ["eletroencefalograma"],
+        ["eco"] = ["ecocardiograma"],
+        ["diu"] = ["dispositivo intrauterino"],
+        ["rx"] = ["raio x", "raio-x", "radiografia"],
+        ["tc"] = ["tomografia"],
+        ["rm"] = ["ressonancia"],
+        ["mmg"] = ["mamografia"],
+        ["pccu"] = ["preventivo", "papanicolau"],
+    };
 
     /// <summary>As opções na ordem em que aparecem: as sem grupo primeiro, depois cada grupo na ordem em que surgiu.</summary>
     public static IReadOnlyList<OpcaoDeEscolha> EmOrdemDeGrupo(IEnumerable<OpcaoDeEscolha> opcoes)

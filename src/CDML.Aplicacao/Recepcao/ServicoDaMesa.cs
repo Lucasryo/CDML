@@ -143,14 +143,14 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
         }
 
         var profissionais = imprevistos.Select(i => i.ProfissionalId).Distinct().ToList();
-        var nomes = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => profissionais.Contains(p.Id)).Select(p => new { p.Id, p.Nome, p.Especialidade }), ct)
+        var nomes = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => profissionais.Contains(p.Id)).Select(p => new { p.Id, p.Nome }), ct)
             .ConfigureAwait(false)).ToDictionary(p => p.Id);
         var ids = imprevistos.SelectMany(i => i.Afetados).Select(a => a.AgendamentoId).Distinct().ToList();
         var agora = (await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => ids.Contains(a.Id)), ct).ConfigureAwait(false)).ToDictionary(a => a.AgendamentoId);
         return imprevistos.Select(i =>
         {
             var p = nomes.GetValueOrDefault(i.ProfissionalId);
-            return new ImprevistoNaTela(i.Id, i.ProfissionalId, p?.Nome ?? "Profissional", p?.Especialidade, i.Data, i.Tipo, i.Descricao(), i.Motivo, i.Situacao,
+            return new ImprevistoNaTela(i.Id, i.ProfissionalId, p?.Nome ?? "Profissional", null, i.Data, i.Tipo, i.Descricao(), i.Motivo, i.Situacao,
                 i.RegistradoEm, i.RegistradoPorNome, i.BloqueioId is not null, i.EncerradoEm, i.EncerradoPorNome, i.MotivoDoEncerramento,
                 i.Afetados.OrderBy(a => a.InicioOriginal).Select(a => AfetadoNaTela(a, i, agora.GetValueOrDefault(a.AgendamentoId))).ToList());
         }).ToList();
@@ -444,13 +444,7 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
                     throw new RegraVioladaException($"{quem}: o profissional escolhido não atende mais. Nada foi remarcado.", "afetados");
                 }
 
-                if (r.ProfissionalId != a.ProfissionalId && r.ProfissionalId != i.ProfissionalId
-                    && !string.Equals(await EspecialidadeAsync(r.ProfissionalId, ct).ConfigureAwait(false), await EspecialidadeAsync(i.ProfissionalId, ct).ConfigureAwait(false),
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new RegraVioladaException($"{quem}: {p.Nome} é de outra especialidade. Nada foi remarcado.", "afetados");
-                }
-
+                // v95 (dono, 29/11: "sem isso de especialidade"): qualquer profissional ativo recebe o paciente; nenhuma especialidade barra.
                 // A mesma regra da agenda, contando os que este lote já remarcou (dois pacientes no mesmo horário: recusa tudo).
                 var doDia = ocupados.Where(x => x.ProfissionalId == r.ProfissionalId && x.Data == r.Data && x.Id != a.Id).ToList();
                 try
@@ -541,39 +535,31 @@ public sealed class ServicoDaMesa(IDadosDoFinanceiro dados, IUsuarioAtual usuari
     private Task<ImprevistoDoProfissional> ImprevistoAsync(Guid id, CancellationToken ct) =>
         ObterAsync(Dados.Consultar<ImprevistoDoProfissional>().Where(i => i.Id == id), "Imprevisto não encontrado: recarregue a tela.", null, ct);
 
-    /// <summary>As agendas candidatas, na ordem de procurar: o mesmo profissional, a mesma especialidade (ele primeiro) ou o escolhido.</summary>
+    /// <summary>
+    /// As agendas candidatas, na ordem de procurar: o mesmo profissional, qualquer outro (v95: o "MesmaEspecialidade" virou "outro
+    /// profissional", sem especialidade) ou o escolhido.
+    /// </summary>
     private async Task<List<(AgendaDoProfissional Agenda, string Nome)>> CandidatosAsync(ImprevistoDoProfissional i, DestinoDaRemarcacao destino, Guid? escolhido,
         CancellationToken ct)
     {
-        var especialidade = await EspecialidadeAsync(i.ProfissionalId, ct).ConfigureAwait(false);
         // v91: todo profissional ativo é candidato, com a agenda do horário da clínica (antes, só quem tinha grade gravada).
         var horario = await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false);
-        var ativos = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => new { p.Id, p.Nome, p.Especialidade }), ct).ConfigureAwait(false))
-            .Select(p => new { Agenda = horario.AgendaDaClinica(p.Id), p.Nome, p.Especialidade }).ToList();
+        var ativos = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
+            .Select(p => new { Agenda = horario.AgendaDaClinica(p.Id), p.Nome }).ToList();
         var lista = destino switch
         {
             DestinoDaRemarcacao.MesmoProfissional => ativos.Where(x => x.Agenda.Id == i.ProfissionalId).ToList(),
-            DestinoDaRemarcacao.MesmaEspecialidade => ativos.Where(x => x.Agenda.Id != i.ProfissionalId && especialidade is not null
-                    && string.Equals(x.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase))
+            DestinoDaRemarcacao.MesmaEspecialidade => ativos.Where(x => x.Agenda.Id != i.ProfissionalId)
                 .OrderBy(x => x.Nome, StringComparer.Create(PtBr, true)).ToList(),
             DestinoDaRemarcacao.Profissional => ativos.Where(x => x.Agenda.Id == escolhido).ToList(),
             _ => throw new RegraVioladaException("Escolha para onde remarcar.", "destino"),
         };
-        if (destino == DestinoDaRemarcacao.Profissional && lista.Count == 1 && lista[0].Agenda.Id != i.ProfissionalId
-            && !string.Equals(lista[0].Especialidade, especialidade, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new RegraVioladaException($"{lista[0].Nome} é de outra especialidade: escolha alguém de {especialidade ?? "a mesma especialidade"}.", "destino");
-        }
-
         return lista.Count == 0
             ? throw new RegraVioladaException(destino == DestinoDaRemarcacao.MesmaEspecialidade
-                ? $"Nenhum outro profissional de {especialidade ?? "a mesma especialidade"} tem grade: remarque com o mesmo profissional."
+                ? "Nenhum outro profissional atende: remarque com o mesmo profissional."
                 : "Este profissional não tem grade de atendimento: escolha outro destino.", "destino")
             : lista.Select(x => (x.Agenda, x.Nome)).ToList();
     }
-
-    private async Task<string?> EspecialidadeAsync(Guid profissionalId, CancellationToken ct) =>
-        await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == profissionalId).Select(p => p.Especialidade), ct).ConfigureAwait(false);
 
     private async Task<string> NomeAsync(Guid profissionalId, CancellationToken ct) =>
         await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == profissionalId).Select(p => p.Nome), ct).ConfigureAwait(false) ?? "Profissional";

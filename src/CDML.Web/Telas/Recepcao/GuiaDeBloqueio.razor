@@ -155,7 +155,7 @@
     private static readonly IReadOnlyList<Opcao> Duracoes = [new(DiaInteiro, "O dia inteiro"), new(SoUmHorario, "Só um horário")];
 
     private List<OpcaoDeEscolha> DeQuemOpcoes() =>
-        [new("clinica", "A clínica toda"), .. Profissionais.OrderBy(p => p.Nome).Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome, Apoio: p.Especialidade))];
+        [new("clinica", "A clínica toda"), .. Profissionais.OrderBy(p => p.Nome).Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Nome))];
 
     private RenderFragment Proximos() => __builder =>
     {

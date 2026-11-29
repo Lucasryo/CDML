@@ -67,7 +67,7 @@ public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionai
             var pessoas = lista.Select(p =>
             {
                 var u = e.Ligados.TryGetValue(p.ProfissionalId, out var uid) ? e.Usuarios.FirstOrDefault(x => x.Id == uid) : default;
-                var apoio = string.Join(" · ", new[] { p.Especialidade, $"{p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                var apoio = string.Join(" · ", new[] { $"{p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}" }.Where(x => !string.IsNullOrWhiteSpace(x)));
                 return new MembroDaEquipe(p.ProfissionalId, u.Id == Guid.Empty ? null : u.Id, p.Nome, apoio, Master && u.Id != Guid.Empty ? u.Email : null,
                     Master && u.Id != Guid.Empty ? NomeDoPerfil(u.Perfil) : null, p.Ativo, p.Ativo ? Falta(p.ProfissionalId) : null);
             }).ToList();

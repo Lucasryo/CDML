@@ -50,7 +50,7 @@
                        Selecionado="@(_profissionalEscolhido is { } e ? cfg.Profissionais.FirstOrDefault(p => p.ProfissionalId == e) : null)" SelecionadoChanged="EscolherProfissional">
             <Cabecalho><th scope="col" class="col-folga">Profissional</th><th scope="col">Atende</th><th scope="col">Sala padrão</th></Cabecalho>
             <Linha Context="p">
-                <td class="col-folga"><Celula Sub="@p.Especialidade"><span class="forte">@p.Nome</span></Celula></td>
+                <td class="col-folga"><Celula><span class="forte">@p.Nome</span></Celula></td>
                 <td>@(p.PorOrdemDeChegada ? "Por ordem de chegada" : "Com horário marcado")</td>
                 <td>@if (p.SalaPadrao is { } sala) {@sala} else {<span class="suave">Nenhuma</span>}</td>
             </Linha>

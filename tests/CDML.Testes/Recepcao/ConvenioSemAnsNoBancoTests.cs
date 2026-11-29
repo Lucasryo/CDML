@@ -181,7 +181,8 @@ public class ConvenioSemAnsNoBancoTests
     {
         var c = await CenarioAsync();
         await using var a = c.A;
-        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, PermissoesDoFaturamento.Configurar]);
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, PermissoesDoFaturamento.Configurar,
+            CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar]);
         var carga = a.Servico<IImportacaoPorPlanilha>();
         const string planilha = "tabela;tipo;especialidade;descrição;valor;ans;operadora\n"
             + "Assistência Fictícia Leste;consulta;Clínica geral;Consulta clínica (assistência);141,00;;\n"

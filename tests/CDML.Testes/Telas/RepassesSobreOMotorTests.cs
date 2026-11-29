@@ -41,7 +41,7 @@ public sealed class RepassesSobreOMotorTests
 
         // Regras: o que falta e o que o motor recusa voltam junto do campo da tela.
         var opcoes = await Tela(a).OpcoesDeRegraAsync();
-        opcoes.Profissionais.Should().ContainSingle().Which.Should().Be(new OpcaoDeLista(profissional, "Dra. Exemplo Repasse", "Clínica geral"));
+        opcoes.Profissionais.Should().ContainSingle().Which.Should().Be(new OpcaoDeLista(profissional, "Dra. Exemplo Repasse", null), "v95: sem especialidade");
         var emBranco = await Tela(a).IncluirRegraAsync(new RegraDeRepasseInformada(null, null, null, TipoDeRepasse.ValorFixo, null, null, null));
         emBranco.Ok.Should().BeFalse();
         emBranco.Mensagem.Should().Be("Nada foi gravado. Corrija os 4 campos marcados.");

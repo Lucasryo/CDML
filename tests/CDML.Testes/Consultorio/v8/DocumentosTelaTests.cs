@@ -244,7 +244,7 @@ public class DocumentosTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-acao=trocar-modelo]").Click());
         NaFila(t, () => t.Find("[data-modelo-ficha='Evolução · Clínica geral']").Click());
-        t.Find("[data-modelo-atual]").TextContent.Should().Contain("Evolução · Clínica geral").And.Contain("Modelo da sua especialidade.");
+        t.Find("[data-modelo-atual]").TextContent.Should().Contain("Evolução · Clínica geral").And.Contain("Modelo sugerido para você.");
 
         NaFila(t, () => t.Find("[data-acao=trocar-modelo]").Click());
         var nomes = t.FindAll("[data-modelo-ficha]").Select(m => m.GetAttribute("data-modelo-ficha")).ToList();

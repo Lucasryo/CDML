@@ -55,6 +55,8 @@ public static class RegistroDoAcesso
         servicos.AddHostedService<PreparacaoNaPartida>();
         // v89: o "Quem atende" escrito à mão vira ligação com os profissionais (uma vez, com trilha).
         servicos.AddHostedService<CDML.Web.Implantacao.LigacaoDasEspecialidadesNaPartida>();
+        // v95: o preço antigo por especialidade ganha o tipo de atendimento dele (uma vez, com trilha).
+        servicos.AddHostedService<CDML.Web.Implantacao.ServicosSemEspecialidadeNaPartida>();
 
         // Chaves da proteção de dados: fora do banco, numa pasta que a implantação copia para a reserva.
         var protecao = servicos.AddDataProtection().SetApplicationName("CDML");

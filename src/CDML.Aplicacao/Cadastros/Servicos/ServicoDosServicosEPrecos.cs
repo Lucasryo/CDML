@@ -13,14 +13,14 @@ using CDML.Dominio.Recepcao;
 namespace CDML.Aplicacao.Cadastros.Servicos;
 
 /// <summary>
-/// v93 (dono, 29/11/2026): Serviços e preços. Lê e grava os cadastros de sempre, sem tabela nova: a consulta é a especialidade
-/// (<see cref="EspecialidadeDaClinica"/>, preço por Especialidade sem tipo de atendimento); tipo de consulta, exame e sessão são
-/// <see cref="TipoDeAtendimentoDaAgenda"/> (preço pelo tipo); o pacote é o <see cref="PacoteDoCatalogo"/>. Os preços são
-/// <see cref="PrecoDoParticular"/>, um por coluna (ConvenioId nulo = Particular), com vigência: o novo fecha o anterior na véspera.
-/// O preço que vale num atendimento continua saindo de <see cref="TabelaDoParticular.PrecoPara"/>. Nenhum profissional é exigido.
+/// v93 (dono, 29/11/2026): Serviços e preços. Lê e grava os cadastros de sempre, sem tabela nova. v95 (dono: "sem isso de
+/// especialidade"; "retira isso de retorno grátis"): toda linha é um <see cref="TipoDeAtendimentoDaAgenda"/> de nome livre
+/// (consulta, retorno, exame, procedimento ou sessão), com preço pelo tipo; o pacote é o <see cref="PacoteDoCatalogo"/>. Os preços
+/// são <see cref="PrecoDoParticular"/>, um por coluna (ConvenioId nulo = Particular), com vigência: o novo fecha o anterior na véspera.
+/// O preço que vale num atendimento sai de <c>ContaDoAgendamento.PrecoPeloCatalogoAsync</c>. Nenhum profissional é exigido; o preço
+/// de um profissional é só uma exceção dentro do tipo.
 /// </summary>
-public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio,
-    IServicoDeEspecialidades especialidades, IServicoDaMarcacao marcacao)
+public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IServicoDaMarcacao marcacao)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicosEPrecos
 {
     private const string DoPreco = PermissoesDoParticular.ConfigurarTabelaDoParticular;
@@ -32,11 +32,18 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
     /// <summary>A validade sugerida do pacote novo (Chefe, 29/11/2026).</summary>
     public const int ValidadePadraoDoPacote = 90;
 
+    /// <summary>O nome limpo para guardar (espaços das pontas e repetidos fora); nulo se vazio.</summary>
+    public static string? Limpar(string? nome) =>
+        string.IsNullOrWhiteSpace(nome) ? null : string.Join(' ', nome.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>O mesmo nome, sem diferença de maiúscula nem de espaço.</summary>
+    public static bool MesmoNome(string? a, string? b) =>
+        Limpar(a) is { } x && Limpar(b) is { } y && string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+
     // ───────────── Leitura ─────────────
 
     private sealed record Cadastro(
         List<ColunaDePreco> Colunas,
-        List<EspecialidadeDaClinica> Especialidades,
         List<TipoDeAtendimentoDaAgenda> Tipos,
         List<PacoteDoCatalogo> Pacotes,
         List<PrecoDoParticular> Precos,
@@ -50,7 +57,6 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
             join cp in Dados.Ler<Contraparte>() on cv.ContraparteId equals cp.Id
             orderby cp.Nome
             select new ColunaDePreco(cv.Id, cp.Nome, cv.EhOperadoraAns), ct).ConfigureAwait(false);
-        var especialidades = await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>(), ct).ConfigureAwait(false);
         var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Local != LocalDoAtendimento.EmParceria), ct).ConfigureAwait(false);
         var pacotes = await Dados.ListarAsync(Dados.Ler<PacoteDoCatalogo>(), ct).ConfigureAwait(false);
         var hoje = Hoje;
@@ -58,7 +64,7 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
             ? await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>(), ct).ConfigureAwait(false)
             : await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.VigenteDe <= hoje && (p.VigenteAte == null || p.VigenteAte >= hoje)), ct).ConfigureAwait(false);
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false);
-        return new Cadastro([new ColunaDePreco(null, "Particular", false), .. convenios], especialidades, tipos, pacotes, precos,
+        return new Cadastro([new ColunaDePreco(null, "Particular", false), .. convenios], tipos, pacotes, precos,
             profissionais.ToDictionary(p => p.Id, p => p.Nome));
     }
 
@@ -70,38 +76,45 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         }
     }
 
-    /// <summary>O preço é da linha (sem profissional nem código), com a chave do serviço.</summary>
-    private static bool DaLinha(PrecoDoParticular p, ChaveDoServico chave, string? especialidade, bool retorno = false) => chave.Tipo switch
+    /// <summary>A natureza do tipo de atendimento de cada tipo de serviço (nula: pacote).</summary>
+    public static TipoDeAgendamento? NaturezaDe(TipoDeServico tipo) => tipo switch
     {
-        TipoDeServico.Consulta => p.Tipo == (retorno ? TipoDeAgendamento.Retorno : TipoDeAgendamento.Consulta) && p.TipoDeAtendimentoId == null
-            && p.CodigoDoProcedimento == null && EspecialidadeDaClinica.MesmoNome(p.Especialidade, especialidade),
-        TipoDeServico.TipoDeConsulta => p.Tipo == TipoDeAgendamento.Consulta && p.TipoDeAtendimentoId == chave.Id && p.CodigoDoProcedimento == null,
-        TipoDeServico.Exame => p.Tipo == TipoDeAgendamento.Exame && p.TipoDeAtendimentoId == chave.Id && p.CodigoDoProcedimento == null,
-        TipoDeServico.Sessao => p.Tipo == TipoDeAgendamento.Sessao && p.TipoDeAtendimentoId == chave.Id && p.CodigoDoProcedimento == null,
+        TipoDeServico.Consulta => TipoDeAgendamento.Consulta,
+        TipoDeServico.Retorno => TipoDeAgendamento.Retorno,
+        TipoDeServico.Exame => TipoDeAgendamento.Exame,
+        TipoDeServico.Sessao => TipoDeAgendamento.Sessao,
+        _ => null,
+    };
+
+    private static TipoDeServico TipoDoServico(TipoDeAgendamento natureza) => natureza switch
+    {
+        TipoDeAgendamento.Retorno => TipoDeServico.Retorno,
+        TipoDeAgendamento.Exame => TipoDeServico.Exame,
+        TipoDeAgendamento.Sessao => TipoDeServico.Sessao,
+        _ => TipoDeServico.Consulta,
+    };
+
+    /// <summary>O preço é da linha (sem código), com a chave do serviço; as exceções de profissional também (a célula conta à parte).</summary>
+    private static bool DaLinha(PrecoDoParticular p, ChaveDoServico chave) => chave.Tipo switch
+    {
         TipoDeServico.Geral => chave.TipoDoGeral == p.Tipo && p.Especialidade == null && p.TipoDeAtendimentoId == null && p.CodigoDoProcedimento == null,
-        _ => false,
+        _ => NaturezaDe(chave.Tipo) is { } natureza && p.Tipo == natureza && p.TipoDeAtendimentoId == chave.Id && p.CodigoDoProcedimento == null,
     };
 
     private static List<PrecoNaCelula> Celulas(Cadastro c, IReadOnlyList<PrecoDoParticular> daLinha, DateOnly hoje) =>
         c.Colunas.Select(col =>
         {
             var vigente = daLinha.Where(p => p.ConvenioId == col.ConvenioId && p.ProfissionalId == null && p.VigenteEm(hoje))
-                .OrderByDescending(p => p.VigenteDe).FirstOrDefault();
+                .OrderByDescending(p => p.Especificidade).ThenByDescending(p => p.VigenteDe).FirstOrDefault();
             var excecoes = daLinha.Count(p => p.ConvenioId == col.ConvenioId && p.ProfissionalId != null && p.VigenteEm(hoje));
             return new PrecoNaCelula(col.ConvenioId, vigente?.Valor, vigente?.VigenteDe, excecoes);
         }).ToList();
 
-    /// <summary>O tipo de consulta que dá a duração da consulta da especialidade: o ativo dela sem preço próprio, pelo nome.</summary>
-    private static TipoDeAtendimentoDaAgenda? TipoDaConsulta(Cadastro c, string especialidade, HashSet<Guid> comPrecoProprio) =>
-        c.Tipos.Where(t => t.Ativo && t.Natureza == TipoDeAgendamento.Consulta && EspecialidadeDaClinica.MesmoNome(t.Especialidade, especialidade)
-                && !comPrecoProprio.Contains(t.Id))
-            .OrderBy(t => t.Nome, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-
     /// <summary>O nome da linha geral de cada tipo.</summary>
     public static string NomeDoGeral(TipoDeAgendamento tipo) => tipo switch
     {
-        TipoDeAgendamento.Consulta => "Consulta (qualquer especialidade)",
-        TipoDeAgendamento.Retorno => "Retorno (qualquer especialidade)",
+        TipoDeAgendamento.Consulta => "Consulta (qualquer)",
+        TipoDeAgendamento.Retorno => "Retorno (qualquer)",
         TipoDeAgendamento.Exame => "Exame (qualquer)",
         _ => "Procedimento ou sessão (qualquer)",
     };
@@ -110,42 +123,25 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         new[] { TipoDeAgendamento.Consulta, TipoDeAgendamento.Retorno, TipoDeAgendamento.Exame, TipoDeAgendamento.Sessao }
             .Where(comPreco.Contains).Select(t => (ChaveDoServico.Geral(t), NomeDoGeral(t)));
 
-    /// <summary>Os tipos com preço geral (sem especialidade, atendimento nem código), em qualquer data: a linha não some quando o preço acaba.</summary>
+    /// <summary>Os tipos com preço geral (sem tipo de atendimento nem código), em qualquer data: a linha não some quando o preço acaba.</summary>
     private async Task<IReadOnlySet<TipoDeAgendamento>> GeraisComPrecoAsync(CancellationToken ct) =>
         (await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Especialidade == null && p.TipoDeAtendimentoId == null && p.CodigoDoProcedimento == null)
             .Select(p => p.Tipo).Distinct(), ct).ConfigureAwait(false)).ToHashSet();
 
-    public static string FraseDoRetorno(int dias) => dias <= 0 ? "Retorno cobrado" : $"Retorno grátis em {dias} dias";
-
-    private List<ServicoNaLista> Linhas(Cadastro c, HashSet<Guid> tiposDeConsulta, IReadOnlySet<TipoDeAgendamento> geraisComPreco)
+    private static List<ServicoNaLista> Linhas(Cadastro c, IReadOnlySet<TipoDeAgendamento> geraisComPreco, DateOnly hoje)
     {
-        var hoje = Hoje;
         var linhas = new List<ServicoNaLista>();
-        foreach (var e in c.Especialidades)
+        foreach (var t in c.Tipos)
         {
-            var chave = new ChaveDoServico(TipoDeServico.Consulta, e.Id);
-            var daLinha = c.Precos.Where(p => DaLinha(p, chave, e.Nome)).ToList();
-            var tipo = TipoDaConsulta(c, e.Nome, tiposDeConsulta);
-            linhas.Add(new ServicoNaLista(chave, e.Nome, e.Nome, tipo?.DuracaoEmMinutos, Celulas(c, daLinha, hoje), e.Ativa, FraseDoRetorno(e.RetornoGratisEmDias)));
-        }
-
-        foreach (var t in c.Tipos.Where(t => t.Natureza is TipoDeAgendamento.Exame or TipoDeAgendamento.Sessao || tiposDeConsulta.Contains(t.Id)))
-        {
-            var tipo = t.Natureza switch
-            {
-                TipoDeAgendamento.Exame => TipoDeServico.Exame,
-                TipoDeAgendamento.Sessao => TipoDeServico.Sessao,
-                _ => TipoDeServico.TipoDeConsulta,
-            };
-            var chave = new ChaveDoServico(tipo, t.Id);
-            var daLinha = c.Precos.Where(p => DaLinha(p, chave, null)).ToList();
-            linhas.Add(new ServicoNaLista(chave, t.Nome, t.Especialidade, t.DuracaoEmMinutos, Celulas(c, daLinha, hoje), t.Ativo));
+            var chave = new ChaveDoServico(TipoDoServico(t.Natureza), t.Id);
+            var daLinha = c.Precos.Where(p => DaLinha(p, chave)).ToList();
+            linhas.Add(new ServicoNaLista(chave, t.Nome, t.DuracaoEmMinutos, Celulas(c, daLinha, hoje), t.Ativo));
         }
 
         foreach (var (chave, nome) in LinhasGerais(geraisComPreco))
         {
-            var daLinha = c.Precos.Where(p => DaLinha(p, chave, null)).ToList();
-            linhas.Add(new ServicoNaLista(chave, nome, null, null, Celulas(c, daLinha, hoje), true));
+            var daLinha = c.Precos.Where(p => DaLinha(p, chave)).ToList();
+            linhas.Add(new ServicoNaLista(chave, nome, null, Celulas(c, daLinha, hoje), true));
         }
 
         var nomesDosTipos = c.Tipos.ToDictionary(t => t.Id);
@@ -155,7 +151,7 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
             var precos = c.Colunas.Select(col => col.ConvenioId is null
                 ? new PrecoNaCelula(null, p.Preco, DateOnly.FromDateTime(p.CriadoEm.Date))
                 : new PrecoNaCelula(col.ConvenioId, null, null, Editavel: false)).ToList();
-            linhas.Add(new ServicoNaLista(new ChaveDoServico(TipoDeServico.Pacote, p.Id), p.Nome, sessao?.Especialidade, sessao?.DuracaoEmMinutos, precos, p.Ativo,
+            linhas.Add(new ServicoNaLista(new ChaveDoServico(TipoDeServico.Pacote, p.Id), p.Nome, sessao?.DuracaoEmMinutos, precos, p.Ativo,
                 Sessoes: p.Sessoes, ValidadeEmDias: p.ValidadeEmDias));
         }
 
@@ -165,15 +161,15 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
     private static readonly string[] Pequenas = ["de", "da", "do", "das", "dos", "e", "com", "em"];
 
     /// <summary>
-    /// A busca: cada palavra (sem acento nem caixa; "de", "com"… não contam) aparece no tipo, no nome ou na especialidade, como foi
-    /// digitada ou pela raiz da regra de nomes equivalentes ("cardiologista" acha "Cardiologia").
+    /// A busca: cada palavra (sem acento nem caixa; "de", "com"… não contam) aparece no tipo ou no nome, como foi digitada ou pela
+    /// raiz da regra de nomes equivalentes ("cardiologista" acha "Consulta de cardiologia").
     /// </summary>
     public static bool Achou(ServicoNaLista l, string? busca)
     {
         ArgumentNullException.ThrowIfNull(l);
         var palavras = Plano(busca).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => !Pequenas.Contains(p)).ToList();
         if (palavras.Count == 0) return true;
-        var texto = Plano($"{RotuloDoTipo(l.Chave.Tipo)} {l.Nome} {l.Especialidade}");
+        var texto = Plano($"{RotuloDoTipo(l.Chave.Tipo)} {l.Nome}");
         return palavras.All(p => texto.Contains(p, StringComparison.Ordinal) || (NomesEquivalentes.Chave(p) is { Length: >= 3 } raiz && texto.Contains(raiz, StringComparison.Ordinal)));
     }
 
@@ -183,7 +179,8 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
     public static string RotuloDoTipo(TipoDeServico tipo) => tipo switch
     {
         TipoDeServico.Geral => "Todo o tipo",
-        TipoDeServico.Consulta or TipoDeServico.TipoDeConsulta => "Consulta",
+        TipoDeServico.Consulta => "Consulta",
+        TipoDeServico.Retorno => "Retorno",
         TipoDeServico.Exame => "Exame",
         TipoDeServico.Sessao => "Procedimento ou sessão",
         _ => "Pacote",
@@ -194,9 +191,8 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         ArgumentNullException.ThrowIfNull(filtro);
         ExigirLeituraDaTela();
         var c = await LerCadastroAsync(todosOsPrecos: false, ct).ConfigureAwait(false);
-        var tiposDeConsulta = await TiposDeConsultaComLinhaAsync(c, ct).ConfigureAwait(false);
         var gerais = await GeraisComPrecoAsync(ct).ConfigureAwait(false);
-        var achados = Linhas(c, tiposDeConsulta, gerais).Where(l => l.Ativo || filtro.Inativos).Where(l => Achou(l, filtro.Busca)).ToList();
+        var achados = Linhas(c, gerais, Hoje).Where(l => l.Ativo || filtro.Inativos).Where(l => Achou(l, filtro.Busca)).ToList();
         var contagens = new Dictionary<GrupoDeServicos, int>
         {
             [GrupoDeServicos.Todos] = achados.Count,
@@ -213,15 +209,6 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         return new CatalogoDeServicosNaTela(c.Colunas, doGrupo.Skip((pagina - 1) * tamanho).Take(tamanho).ToList(), doGrupo.Count, contagens, pagina, tamanho);
     }
 
-    private async Task<HashSet<Guid>> TiposDeConsultaComLinhaAsync(Cadastro c, CancellationToken ct)
-    {
-        // Preço próprio de tipo de consulta em qualquer data (o histórico também conta: a linha não some quando o preço acaba).
-        var comPreco = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>()
-            .Where(p => p.Tipo == TipoDeAgendamento.Consulta && p.TipoDeAtendimentoId != null).Select(p => p.TipoDeAtendimentoId!.Value).Distinct(), ct).ConfigureAwait(false);
-        var ids = comPreco.ToHashSet();
-        return c.Tipos.Where(t => t.Natureza == TipoDeAgendamento.Consulta && (ids.Contains(t.Id) || t.Especialidade is null)).Select(t => t.Id).ToHashSet();
-    }
-
     public async Task<ServicoNaTela?> AbrirAsync(ChaveDoServico chave, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(chave);
@@ -233,9 +220,9 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         var profissionaisAtivos = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).OrderBy(p => p.Nome)
             .Select(p => new OpcaoDeLista(p.Id, p.Nome, null)), ct).ConfigureAwait(false);
 
-        List<PrecoNoHistorico> Historico(IEnumerable<PrecoDoParticular> precos, bool retorno) =>
+        List<PrecoNoHistorico> Historico(IEnumerable<PrecoDoParticular> precos) =>
             precos.Select(p => new PrecoNoHistorico(p.Id, p.ConvenioId, Coluna(p.ConvenioId), p.ProfissionalId is { } pr ? c.Profissionais.GetValueOrDefault(pr) : null,
-                p.Valor, p.VigenteDe, p.VigenteAte, p.CriadoPorNome, p.CriadoEm, retorno)).ToList();
+                p.Valor, p.VigenteDe, p.VigenteAte, p.CriadoPorNome, p.CriadoEm)).ToList();
 
         List<ExcecaoDeProfissional> Excecoes(IEnumerable<PrecoDoParticular> precos) =>
             precos.Where(p => p.ProfissionalId != null && p.VigenteEm(hoje))
@@ -245,44 +232,21 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
 
         switch (chave.Tipo)
         {
-            case TipoDeServico.Consulta:
-            {
-                var e = c.Especialidades.FirstOrDefault(x => x.Id == chave.Id);
-                if (e is null) return null;
-                var daLinha = c.Precos.Where(p => DaLinha(p, chave, e.Nome)).ToList();
-                var doRetorno = c.Precos.Where(p => DaLinha(p, chave, e.Nome, retorno: true)).ToList();
-                var tiposDeConsulta = await TiposDeConsultaComLinhaAsync(c, ct).ConfigureAwait(false);
-                var tipo = TipoDaConsulta(c, e.Nome, tiposDeConsulta);
-                IReadOnlyList<Guid>? quemAtende = null;
-                if (Usuario.Pode(DoCadastro))
-                {
-                    quemAtende = (await especialidades.ListarAsync(true, ct).ConfigureAwait(false)).FirstOrDefault(x => x.EspecialidadeId == e.Id)?.QuemAtende;
-                }
-
-                return new ServicoNaTela(chave, e.Nome, e.Nome, tipo?.DuracaoEmMinutos, e.Ativa, c.Colunas, Celulas(c, daLinha, hoje),
-                    Excecoes(daLinha), [.. Historico(daLinha, false), .. Historico(doRetorno, true)], profissionaisAtivos,
-                    RetornoGratisEmDias: e.RetornoGratisEmDias, PrecosDoRetorno: Celulas(c, doRetorno, hoje), TituloDoProfissional: e.TituloDoProfissional,
-                    QuemAtende: quemAtende ?? []);
-            }
-            case TipoDeServico.TipoDeConsulta or TipoDeServico.Exame or TipoDeServico.Sessao:
+            case TipoDeServico.Consulta or TipoDeServico.Retorno or TipoDeServico.Exame or TipoDeServico.Sessao:
             {
                 var t = c.Tipos.FirstOrDefault(x => x.Id == chave.Id);
-                if (t is null || TipoDoServico(t.Natureza) is not { } esperado || (esperado != chave.Tipo && !(esperado == TipoDeServico.TipoDeConsulta && chave.Tipo == TipoDeServico.TipoDeConsulta)))
-                {
-                    return null;
-                }
-
-                var daLinha = c.Precos.Where(p => DaLinha(p, chave, null)).ToList();
-                return new ServicoNaTela(chave, t.Nome, t.Especialidade, t.DuracaoEmMinutos, t.Ativo, c.Colunas, Celulas(c, daLinha, hoje),
-                    Excecoes(daLinha), Historico(daLinha, false), profissionaisAtivos,
+                if (t is null || TipoDoServico(t.Natureza) != chave.Tipo) return null;
+                var daLinha = c.Precos.Where(p => DaLinha(p, chave)).ToList();
+                return new ServicoNaTela(chave, t.Nome, t.DuracaoEmMinutos, t.Ativo, c.Colunas, Celulas(c, daLinha, hoje),
+                    Excecoes(daLinha), Historico(daLinha), profissionaisAtivos,
                     CodigoDoProcedimento: t.CodigoDoProcedimento, InstrucoesDePreparo: t.InstrucoesDePreparo, Mapa: MapaDe(t));
             }
             case TipoDeServico.Geral:
             {
                 if (chave.TipoDoGeral is not { } tipoGeral) return null;
-                var daLinha = c.Precos.Where(p => DaLinha(p, chave, null)).ToList();
-                return new ServicoNaTela(chave, NomeDoGeral(tipoGeral), null, null, true, c.Colunas, Celulas(c, daLinha, hoje),
-                    Excecoes(daLinha), Historico(daLinha, false), profissionaisAtivos);
+                var daLinha = c.Precos.Where(p => DaLinha(p, chave)).ToList();
+                return new ServicoNaTela(chave, NomeDoGeral(tipoGeral), null, true, c.Colunas, Celulas(c, daLinha, hoje),
+                    Excecoes(daLinha), Historico(daLinha), profissionaisAtivos);
             }
             case TipoDeServico.Pacote:
             {
@@ -292,10 +256,10 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
                 var precos = c.Colunas.Select(col => col.ConvenioId is null ? new PrecoNaCelula(null, p.Preco, DateOnly.FromDateTime(p.CriadoEm.Date))
                     : new PrecoNaCelula(col.ConvenioId, null, null, Editavel: false)).ToList();
                 // O histórico do pacote: os do catálogo com o mesmo nome (cada troca de preço é um pacote novo; quem comprou não muda).
-                var mesmos = c.Pacotes.Where(x => EspecialidadeDaClinica.MesmoNome(x.Nome, p.Nome)).OrderBy(x => x.CriadoEm)
+                var mesmos = c.Pacotes.Where(x => MesmoNome(x.Nome, p.Nome)).OrderBy(x => x.CriadoEm)
                     .Select(x => new PrecoNoHistorico(x.Id, null, "Particular", null, x.Preco, DateOnly.FromDateTime(x.CriadoEm.Date),
                         x.EncerradoEm is { } fim ? DateOnly.FromDateTime(fim.Date) : null, x.CriadoPorNome, x.CriadoEm)).ToList();
-                return new ServicoNaTela(chave, p.Nome, sessao?.Especialidade, sessao?.DuracaoEmMinutos, p.Ativo, c.Colunas, precos, [], mesmos, profissionaisAtivos,
+                return new ServicoNaTela(chave, p.Nome, sessao?.DuracaoEmMinutos, p.Ativo, c.Colunas, precos, [], mesmos, profissionaisAtivos,
                     Sessoes: p.Sessoes, ValidadeEmDias: p.ValidadeEmDias,
                     SessaoDoPacote: sessao is null ? null : new ChaveDoServico(TipoDeServico.Sessao, sessao.Id), NomeDaSessaoDoPacote: sessao?.Nome);
             }
@@ -309,14 +273,6 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
             ? new ExameNoMapaDoCorpo(t.RegiaoDoCorpo, t.MedidaDaSerie, t.UnidadeDaSerie, t.ReferenciaDaSerie, t.ReferenciaEhMinima)
             : null;
 
-    private static TipoDeServico? TipoDoServico(TipoDeAgendamento natureza) => natureza switch
-    {
-        TipoDeAgendamento.Consulta => TipoDeServico.TipoDeConsulta,
-        TipoDeAgendamento.Exame => TipoDeServico.Exame,
-        TipoDeAgendamento.Sessao => TipoDeServico.Sessao,
-        _ => null,
-    };
-
     // ───────────── Novo serviço ─────────────
 
     public Task<Resultado<ChaveDoServico>> CriarAsync(NovoServico novo, CancellationToken ct = default) =>
@@ -324,57 +280,23 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         {
             ArgumentNullException.ThrowIfNull(novo);
             var precos = (novo.Precos ?? []).Where(p => p.Valor is not null).ToList();
-            var doRetorno = (novo.PrecosDoRetorno ?? []).Where(p => p.Valor is not null).ToList();
-            if (precos.Count + doRetorno.Count > 0)
+            if (precos.Count > 0)
             {
                 Exigir(DoPreco);
             }
 
-            await ConferirConveniosAsync(precos.Concat(doRetorno).Select(p => p.ConvenioId), ct).ConfigureAwait(false);
-            var nome = EspecialidadeDaClinica.Limpar(novo.Nome);
+            await ConferirConveniosAsync(precos.Select(p => p.ConvenioId), ct).ConfigureAwait(false);
+            var nome = Limpar(novo.Nome);
             ChaveDoServico chave;
             switch (novo.Tipo)
             {
-                case TipoDeServico.Consulta:
+                case TipoDeServico.Consulta or TipoDeServico.Retorno or TipoDeServico.Exame or TipoDeServico.Sessao:
                 {
-                    if (nome is null) throw new RegraVioladaException("Escolha a especialidade ou digite uma nova (por exemplo: Cardiologia).", "nome");
-                    var existentes = await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>().Where(e => e.Ativa).Select(e => e.Nome), ct).ConfigureAwait(false);
-                    if (existentes.FirstOrDefault(e => EspecialidadeDaClinica.MesmoNome(e, nome)) is { } ja)
-                    {
-                        throw new RegraVioladaException($"A consulta de {ja} já está na lista: abra a linha dela para mudar preço ou retorno.", "nome");
-                    }
-
-                    var e = await CatalogoDeEspecialidades.GarantirAsync(Dados, nome, Autor, Agora, ct).ConfigureAwait(false);
-                    e.DefinirRetorno(novo.RetornoGratisEmDias ?? EspecialidadeDaClinica.RetornoGratisPadrao, Autor, Agora);
-                    var duracao = Duracao(novo.DuracaoEmMinutos);
-                    var tipo = await TipoDaConsultaParaGravarAsync(e.Nome, ct).ConfigureAwait(false);
-                    if (tipo is null)
-                    {
-                        var nomeDoTipo = $"Consulta de {char.ToLowerInvariant(e.Nome[0])}{e.Nome[1..]}";
-                        await ConferirNomeDoTipoAsync(nomeDoTipo, null, ct).ConfigureAwait(false);
-                        tipo = TipoDeAtendimentoDaAgenda.Criar(nomeDoTipo, TipoDeAgendamento.Consulta, duracao, e.Nome, null, null, Autor, Agora);
-                        Dados.Adicionar(tipo);
-                        Auditar("agenda.tipo-criado", nameof(TipoDeAtendimentoDaAgenda), tipo.Id, $"Tipo de atendimento {tipo.Nome}: {tipo.DuracaoEmMinutos} min");
-                    }
-                    else if (tipo.DuracaoEmMinutos != duracao)
-                    {
-                        tipo.Alterar(tipo.Nome, tipo.Natureza, duracao, tipo.Especialidade, tipo.CodigoDoProcedimento, tipo.InstrucoesDePreparo, Autor, Agora);
-                    }
-
-                    chave = new ChaveDoServico(TipoDeServico.Consulta, e.Id);
-                    foreach (var p in precos) await NovoPrecoAsync(TipoDeAgendamento.Consulta, e.Nome, null, p.ConvenioId, null, p.Valor!.Value, Hoje, $"Consulta de {e.Nome}", ct).ConfigureAwait(false);
-                    foreach (var p in doRetorno) await NovoPrecoAsync(TipoDeAgendamento.Retorno, e.Nome, null, p.ConvenioId, null, p.Valor!.Value, Hoje, $"Retorno de {e.Nome}", ct).ConfigureAwait(false);
-                    Auditar("servicos.criado", nameof(EspecialidadeDaClinica), e.Id,
-                        $"Novo serviço: consulta de {e.Nome}, {duracao} min, {FraseDoRetorno(e.RetornoGratisEmDias).ToLowerInvariant()}{ResumoDosPrecos(precos)}");
-                    break;
-                }
-                case TipoDeServico.Exame or TipoDeServico.Sessao:
-                {
-                    var natureza = novo.Tipo == TipoDeServico.Exame ? TipoDeAgendamento.Exame : TipoDeAgendamento.Sessao;
+                    // v95: nome livre em todos ("Consulta cardiológica", "Colocação de DIU", "Retorno"); sem especialidade.
+                    var natureza = NaturezaDe(novo.Tipo)!.Value;
                     if (nome is null) throw new RegraVioladaException(TipoDeAtendimentoDaAgenda.FraseDoNomeVazio(natureza), "nome");
                     await ConferirNomeDoTipoAsync(nome, null, ct).ConfigureAwait(false);
-                    var especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, novo.Especialidade, null, ct).ConfigureAwait(false);
-                    var t = TipoDeAtendimentoDaAgenda.Criar(nome, natureza, Duracao(novo.DuracaoEmMinutos), especialidade, null, null, Autor, Agora);
+                    var t = TipoDeAtendimentoDaAgenda.Criar(nome, natureza, Duracao(novo.DuracaoEmMinutos), null, null, null, Autor, Agora);
                     Dados.Adicionar(t);
                     chave = new ChaveDoServico(novo.Tipo, t.Id);
                     foreach (var p in precos) await NovoPrecoAsync(natureza, null, t.Id, p.ConvenioId, null, p.Valor!.Value, Hoje, t.Nome, ct).ConfigureAwait(false);
@@ -391,7 +313,7 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
                     if (particular is not > 0) throw new RegraVioladaException("Informe o preço do pacote (o total das sessões).", "preco");
                     if (novo.Sessoes is not { } sessoes) throw new RegraVioladaException($"Diga quantas sessões (de 2 a {PacoteDoCatalogo.SessoesMaximas}).", "sessoes");
                     var ativos = await Dados.ListarAsync(Dados.Ler<PacoteDoCatalogo>().Where(p => p.EncerradoEm == null).Select(p => p.Nome), ct).ConfigureAwait(false);
-                    if (ativos.Any(a => EspecialidadeDaClinica.MesmoNome(a, nome)))
+                    if (ativos.Any(a => MesmoNome(a, nome)))
                         throw new RegraVioladaException("Já há um pacote com este nome no catálogo: abra a linha dele para mudar o preço.", "nome");
 
                     TipoDeAtendimentoDaAgenda sessao;
@@ -404,10 +326,9 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
                     }
                     else
                     {
-                        // Sem sessão escolhida: a carga cria a sessão com o nome do pacote (como o importador), com a especialidade e a duração dadas.
+                        // Sem sessão escolhida: cria a sessão com o nome do pacote (como o importador), com a duração dada.
                         await ConferirNomeDoTipoAsync(nome, null, ct).ConfigureAwait(false);
-                        var especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, novo.Especialidade, null, ct).ConfigureAwait(false);
-                        sessao = TipoDeAtendimentoDaAgenda.Criar(nome, TipoDeAgendamento.Sessao, Duracao(novo.DuracaoEmMinutos), especialidade, null, null, Autor, Agora);
+                        sessao = TipoDeAtendimentoDaAgenda.Criar(nome, TipoDeAgendamento.Sessao, Duracao(novo.DuracaoEmMinutos), null, null, null, Autor, Agora);
                         Dados.Adicionar(sessao);
                         Auditar("agenda.tipo-criado", nameof(TipoDeAtendimentoDaAgenda), sessao.Id, $"Procedimento ou sessão {sessao.Nome}: {sessao.DuracaoEmMinutos} min");
                     }
@@ -420,7 +341,7 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
                     break;
                 }
                 default:
-                    throw new RegraVioladaException("Escolha o que é: consulta, exame, procedimento ou sessão, ou pacote.", "tipo");
+                    throw new RegraVioladaException("Escolha o que é: consulta, retorno, exame, procedimento ou sessão, ou pacote.", "tipo");
             }
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -431,16 +352,6 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
 
     private static string ResumoDosPrecos(IReadOnlyList<PrecoInicial> precos) =>
         precos.Count == 0 ? ", sem preço" : "; " + string.Join(", ", precos.Select(p => $"{(p.ConvenioId is null ? "particular" : "convênio")} {Moeda(p.Valor!.Value)}"));
-
-    private async Task<TipoDeAtendimentoDaAgenda?> TipoDaConsultaParaGravarAsync(string especialidade, CancellationToken ct)
-    {
-        var comPreco = (await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>()
-            .Where(p => p.Tipo == TipoDeAgendamento.Consulta && p.TipoDeAtendimentoId != null).Select(p => p.TipoDeAtendimentoId!.Value).Distinct(), ct).ConfigureAwait(false)).ToHashSet();
-        var tipos = await Dados.ListarAsync(Dados.Consultar<TipoDeAtendimentoDaAgenda>()
-            .Where(t => t.Ativo && t.Natureza == TipoDeAgendamento.Consulta && t.Especialidade != null), ct).ConfigureAwait(false);
-        return tipos.Where(t => EspecialidadeDaClinica.MesmoNome(t.Especialidade, especialidade) && !comPreco.Contains(t.Id))
-            .OrderBy(t => t.Nome, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-    }
 
     private async Task ConferirNomeDoTipoAsync(string nome, Guid? exceto, CancellationToken ct)
     {
@@ -511,7 +422,7 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
                 return;
             }
 
-            var (tipo, especialidade, tipoId, descricao) = await ChaveDoPrecoAsync(preco.Servico, preco.Retorno, ct).ConfigureAwait(false);
+            var (tipo, especialidade, tipoId, descricao) = await ChaveDoPrecoAsync(preco.Servico, ct).ConfigureAwait(false);
             var vigentes = (await Dados.ListarAsync(Dados.Consultar<PrecoDoParticular>().Where(p => p.Tipo == tipo && p.CodigoDoProcedimento == null
                     && p.ProfissionalId == profissionalId && p.TipoDeAtendimentoId == tipoId && p.ConvenioId == convenioId && p.VigenteAte == null), ct).ConfigureAwait(false))
                 .Where(p => p.MesmaChave(tipo, null, profissionalId, especialidade, tipoId, convenioId)).ToList();
@@ -541,33 +452,19 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
-    private async Task<(TipoDeAgendamento Tipo, string? Especialidade, Guid? TipoId, string Descricao)> ChaveDoPrecoAsync(ChaveDoServico chave, bool retorno, CancellationToken ct)
+    /// <summary>A chave do preço da linha (v95: sem especialidade; o preço novo do tipo fecha o vigente da mesma chave).</summary>
+    private async Task<(TipoDeAgendamento Tipo, string? Especialidade, Guid? TipoId, string Descricao)> ChaveDoPrecoAsync(ChaveDoServico chave, CancellationToken ct)
     {
-        if (chave.Tipo == TipoDeServico.Consulta)
-        {
-            var e = await Dados.PrimeiroAsync(Dados.Ler<EspecialidadeDaClinica>().Where(x => x.Id == chave.Id), ct).ConfigureAwait(false)
-                ?? throw new NaoEncontradoException("Serviço não encontrado: recarregue a tela.");
-            return retorno ? (TipoDeAgendamento.Retorno, e.Nome, null, $"Retorno de {e.Nome}") : (TipoDeAgendamento.Consulta, e.Nome, null, $"Consulta de {e.Nome}");
-        }
-
         if (chave.Tipo == TipoDeServico.Geral)
         {
-            if (retorno || chave.TipoDoGeral is not { } tipoGeral) throw new NaoEncontradoException("Serviço não encontrado: recarregue a tela.");
+            if (chave.TipoDoGeral is not { } tipoGeral) throw new NaoEncontradoException("Serviço não encontrado: recarregue a tela.");
             return (tipoGeral, null, null, NomeDoGeral(tipoGeral));
         }
 
-        if (retorno) throw new RegraVioladaException("O preço do retorno é da consulta da especialidade.", "precoDoRetorno");
         var t = await Dados.PrimeiroAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(x => x.Id == chave.Id), ct).ConfigureAwait(false)
             ?? throw new NaoEncontradoException("Serviço não encontrado: recarregue a tela.");
-        var natureza = chave.Tipo switch
-        {
-            TipoDeServico.Exame => TipoDeAgendamento.Exame,
-            TipoDeServico.Sessao => TipoDeAgendamento.Sessao,
-            _ => TipoDeAgendamento.Consulta,
-        };
-        if (t.Natureza != natureza) throw new NaoEncontradoException("Serviço não encontrado: recarregue a tela.");
-        // O tipo de consulta leva a especialidade dele no preço (o mesmo que o Agendar passa); exame e sessão, não.
-        return (natureza, natureza == TipoDeAgendamento.Consulta ? t.Especialidade : null, t.Id, t.Nome);
+        if (NaturezaDe(chave.Tipo) is not { } natureza || t.Natureza != natureza) throw new NaoEncontradoException("Serviço não encontrado: recarregue a tela.");
+        return (natureza, null, t.Id, t.Nome);
     }
 
     private async Task TrocarPrecoDoPacoteAsync(DefinicaoDePreco preco, Guid? convenioId, CancellationToken ct)
@@ -603,15 +500,13 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         {
             case TipoDeServico.Geral:
                 return Resultado.Falha("Esta linha é só o preço que vale para todo o tipo: mude o preço; não há cadastro para mudar.", "nome", MotivoDaFalha.Regra);
-            case TipoDeServico.Consulta:
-                return await AlterarConsultaAsync(chave, dados, ct).ConfigureAwait(false);
             case TipoDeServico.Pacote:
                 return await ExecutarAsync(DoPreco, async () =>
                 {
                     var p = await Dados.PrimeiroAsync(Dados.Consultar<PacoteDoCatalogo>().Where(x => x.Id == chave.Id), ct).ConfigureAwait(false)
                         ?? throw new NaoEncontradoException("Serviço não encontrado: recarregue a tela.");
                     if (!p.Ativo) throw new RegraVioladaException("Este pacote saiu do catálogo: crie outro.", "nome");
-                    var nome = EspecialidadeDaClinica.Limpar(dados.Nome) ?? p.Nome;
+                    var nome = Limpar(dados.Nome) ?? p.Nome;
                     var (sessoes, validade) = (dados.Sessoes ?? p.Sessoes, dados.ValidadeEmDias ?? p.ValidadeEmDias);
                     if (nome == p.Nome && sessoes == p.Sessoes && validade == p.ValidadeEmDias) return;
                     await TrocarPacoteAsync(p, nome, sessoes, p.Preco, validade, ct).ConfigureAwait(false);
@@ -620,64 +515,15 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
             {
                 var t = await Dados.PrimeiroAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(x => x.Id == chave.Id), ct).ConfigureAwait(false);
                 if (t is null) return Resultado.Falha("Serviço não encontrado: recarregue a tela.", null, MotivoDaFalha.NaoEncontrado);
-                // O cadastro do tipo é o de sempre (a mesma regra de nome único e de especialidade do cadastro), pelo serviço da agenda.
+                // O cadastro do tipo é o de sempre (a mesma regra de nome único), pelo serviço da agenda. O texto antigo fica como está (a limpeza tira).
                 return await marcacao.AlterarTipoAsync(t.Id, new DadosDoTipoDeAtendimento(
                     dados.Nome ?? t.Nome, t.Natureza, dados.DuracaoEmMinutos ?? t.DuracaoEmMinutos,
-                    dados.Especialidade is null ? t.Especialidade : dados.Especialidade.Length == 0 ? null : dados.Especialidade,
+                    t.Especialidade,
                     dados.CodigoDoProcedimento is null ? t.CodigoDoProcedimento : dados.CodigoDoProcedimento.Length == 0 ? null : dados.CodigoDoProcedimento,
                     dados.InstrucoesDePreparo is null ? t.InstrucoesDePreparo : dados.InstrucoesDePreparo.Length == 0 ? null : dados.InstrucoesDePreparo,
                     dados.Mapa), ct).ConfigureAwait(false);
             }
         }
-    }
-
-    private async Task<Resultado> AlterarConsultaAsync(ChaveDoServico chave, DadosDoServico dados, CancellationToken ct)
-    {
-        var e = await Dados.PrimeiroAsync(Dados.Ler<EspecialidadeDaClinica>().Where(x => x.Id == chave.Id), ct).ConfigureAwait(false);
-        if (e is null) return Resultado.Falha("Serviço não encontrado: recarregue a tela.", null, MotivoDaFalha.NaoEncontrado);
-
-        // 1) Nome, quem atende e o título: o serviço das especialidades (a renomeação leva o nome novo a tudo, preços inclusive).
-        if (dados.Nome is not null || dados.TituloDoProfissional is not null || dados.QuemAtende is not null)
-        {
-            var r = await especialidades.AlterarAsync(e.Id, new DadosDaEspecialidade(dados.Nome ?? e.Nome,
-                dados.TituloDoProfissional is null ? e.TituloDoProfissional : dados.TituloDoProfissional.Length == 0 ? null : dados.TituloDoProfissional,
-                e.Ordem, dados.QuemAtende), ct).ConfigureAwait(false);
-            if (!r.Sucesso) return r;
-        }
-
-        // 2) O retorno e a duração da consulta, num salvamento.
-        if (dados.RetornoGratisEmDias is null && dados.DuracaoEmMinutos is null) return Resultado.Ok();
-        return await ExecutarAsync(DoCadastro, async () =>
-        {
-            var esp = await ObterAsync(Dados.Consultar<EspecialidadeDaClinica>().Where(x => x.Id == chave.Id), "Serviço não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
-            if (dados.RetornoGratisEmDias is { } dias && dias != esp.RetornoGratisEmDias)
-            {
-                var antes = esp.RetornoGratisEmDias;
-                esp.DefinirRetorno(dias, Autor, Agora);
-                Auditar("especialidade.retorno", nameof(EspecialidadeDaClinica), esp.Id, $"{esp.Nome}: de \"{FraseDoRetorno(antes)}\" para \"{FraseDoRetorno(dias)}\"");
-            }
-
-            if (dados.DuracaoEmMinutos is { } duracao)
-            {
-                var tipo = await TipoDaConsultaParaGravarAsync(esp.Nome, ct).ConfigureAwait(false);
-                if (tipo is null)
-                {
-                    var nomeDoTipo = $"Consulta de {char.ToLowerInvariant(esp.Nome[0])}{esp.Nome[1..]}";
-                    await ConferirNomeDoTipoAsync(nomeDoTipo, null, ct).ConfigureAwait(false);
-                    tipo = TipoDeAtendimentoDaAgenda.Criar(nomeDoTipo, TipoDeAgendamento.Consulta, duracao, esp.Nome, null, null, Autor, Agora);
-                    Dados.Adicionar(tipo);
-                    Auditar("agenda.tipo-criado", nameof(TipoDeAtendimentoDaAgenda), tipo.Id, $"Tipo de atendimento {tipo.Nome}: {tipo.DuracaoEmMinutos} min");
-                }
-                else if (tipo.DuracaoEmMinutos != duracao)
-                {
-                    var antes = tipo.DuracaoEmMinutos;
-                    tipo.Alterar(tipo.Nome, tipo.Natureza, duracao, tipo.Especialidade, tipo.CodigoDoProcedimento, tipo.InstrucoesDePreparo, Autor, Agora);
-                    Auditar("agenda.tipo-alterado", nameof(TipoDeAtendimentoDaAgenda), tipo.Id, $"Tipo de atendimento {tipo.Nome}: de {antes} para {duracao} min");
-                }
-            }
-
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        }, ct).ConfigureAwait(false);
     }
 
     public Task<Resultado> DesativarAsync(ChaveDoServico chave, CancellationToken ct = default) => DefinirAtivoAsync(chave, false, ct);
@@ -691,8 +537,6 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         {
             case TipoDeServico.Geral:
                 return Resultado.Falha("Esta linha não se desativa: para a recepção deixar de usar este preço, tire o preço.", "nome", MotivoDaFalha.Regra);
-            case TipoDeServico.Consulta:
-                return await especialidades.DefinirAtivaAsync(chave.Id, ativo, ct).ConfigureAwait(false);
             case TipoDeServico.Pacote:
                 return await ExecutarAsync(DoPreco, async () =>
                 {

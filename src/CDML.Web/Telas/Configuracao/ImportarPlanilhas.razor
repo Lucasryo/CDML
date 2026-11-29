@@ -53,7 +53,7 @@
         <p class="t-12 suave" data-colunas>
             @if (_aba == ImportacaoSobreOMotor.Precos)
             {
-                <span>Colunas: <strong>tipo</strong> (consulta, retorno, exame, sessão ou pacote), <strong>descrição</strong>, <strong>valor</strong>; se tiver, tabela (particular ou o convênio), especialidade, atendimento (o exame ou o procedimento), código (o código TUSS do convênio), "desde" (dd/mm/aaaa) e, no pacote, sessões e validade.</span>
+                <span>Colunas: <strong>tipo</strong> (consulta, retorno, exame, sessão ou pacote), <strong>descrição</strong>, <strong>valor</strong>; se tiver, tabela (particular ou o convênio), atendimento (o nome que a recepção escolhe; na consulta, sem ele, vale a descrição), código (o código TUSS do convênio), "desde" (dd/mm/aaaa) e, no pacote, sessões e validade.</span>
             }
             else
             {
@@ -74,7 +74,7 @@
             <div class="contagem__item"><span class="t-24 num" data-ja-existem>@p.JaExistem</span><span>@(_aba == ImportacaoSobreOMotor.Precos ? "já existem e ficam iguais" : "já existem e ficam de fora")</span></div>
             <div class="contagem__item contagem__item--recusa"><span class="t-24 num">@p.ComErro</span><span>com erro</span></div>
         </div>
-        @* v91: o que a carga cria antes dos preços (especialidades, exames, procedimentos e sessões, convênios). *@
+        @* v91: o que a carga cria antes dos preços (consultas, exames, procedimentos e sessões, convênios). v95: nada de especialidade. *@
         @if (p.Cadastros.Count > 0)
         {
             <Aviso Tipo="info" data-cadastros-novos><strong>A carga também cria:</strong> @string.Join(" ", p.Cadastros)</Aviso>
@@ -252,7 +252,7 @@
     private async Task BaixarModeloAsync()
     {
         var (nome, conteudo) = _aba == ImportacaoSobreOMotor.Precos
-            ? ("modelo-tabela-de-precos.csv", "tabela;tipo;especialidade;atendimento;descrição;valor;código;desde;duração;sessões;validade;ans\r\n"
+            ? ("modelo-tabela-de-precos.csv", "tabela;tipo;atendimento;descrição;valor;código;desde;duração;sessões;validade;ans\r\n"
                + "Particular;consulta;Clínica geral;;Consulta clínica;245,00;10101012;01/01/2027;;;;\r\n"
                + "Particular;sessão;Dermatologia;Infiltração;Infiltração;245,00;;;30;;;\r\n"
                + "Particular;pacote;;Infiltração;Infiltração · 3 sessões;610,00;;;;3;180;\r\n")

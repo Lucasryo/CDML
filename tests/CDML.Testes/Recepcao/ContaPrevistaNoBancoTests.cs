@@ -64,9 +64,10 @@ public class ContaPrevistaNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Preco_por_especialidade_e_tipo_de_atendimento_a_conta_prevista_sai_com_o_preco_certo()
+    public async Task Preco_por_tipo_de_atendimento_a_conta_prevista_sai_com_o_preco_certo_e_a_especialidade_nao_entra()
     {
-        // Dono, 24/11/2026: "Cardiologia · Consulta R$ 250; Cardiologia · Retorno R$ 0". Aqui, com a Clínica geral do cenário.
+        // v95 (dono: "sem especialidades"): o preço é o do tipo de atendimento; sem tipo, o geral. A especialidade da profissional
+        // (Clínica geral, do cenário) não muda nada, nem quando a tabela ainda manda uma.
         var c = await CenarioAsync();
         await using var a = c.A;
         var gestora = new Autor(null, "Renata Gestora");
@@ -78,7 +79,7 @@ public class ContaPrevistaNoBancoTests
 
         a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
         var tabela = a.Servico<IServicoDaTabelaDoParticular>();
-        foreach (var (valor, especialidade, tipo) in new (decimal, string?, Guid?)[] { (250m, "Clínica geral", consultaDaAgenda.Id), (0m, "clínica geral", retornoDaAgenda.Id), (230m, "Clínica geral", null) })
+        foreach (var (valor, especialidade, tipo) in new (decimal, string?, Guid?)[] { (250m, "Clínica geral", consultaDaAgenda.Id), (0m, null, retornoDaAgenda.Id) })
         {
             var r = await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório", valor, new DateOnly(2026, 1, 1), especialidade, tipo));
             r.Sucesso.Should().BeTrue(r.Mensagem);
@@ -87,10 +88,9 @@ public class ContaPrevistaNoBancoTests
         (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta", 100m, new DateOnly(2026, 1, 1), null, Guid.NewGuid())))
             .Campo.Should().Be("tipoDeAtendimento");
         var lida = await tabela.LerAsync();
-        lida.Especialidades.Should().Contain("Clínica geral");
         lida.TiposDeAtendimento.Select(t => t.Rotulo).Should().Contain(["Consulta clínica (teste)", "Retorno clínico (teste)"]);
-        lida.Precos.Should().ContainSingle(p => p.Valor == 250m).Which.Should().Match<PrecoNaTabela>(p => p.Especialidade == "Clínica geral" && p.TipoDeAtendimento == "Consulta clínica (teste)");
-        lida.Precos.Count(p => p.Vigente).Should().Be(4, "o geral de antes segue; cada chave tem o seu preço");
+        lida.Precos.Should().ContainSingle(p => p.Valor == 250m).Which.Should().Match<PrecoNaTabela>(p => p.Especialidade == null && p.TipoDeAtendimento == "Consulta clínica (teste)");
+        lida.Precos.Count(p => p.Vigente).Should().Be(3, "o geral de antes segue; cada tipo tem o seu preço");
 
         a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
         async Task<decimal?> PrevistaAsync(DateOnly dia, int hora, Guid? tipoDaAgenda)
@@ -101,8 +101,8 @@ public class ContaPrevistaNoBancoTests
             return (await TitulosAsync(a, r.Valor!.AgendamentoId)).SingleOrDefault()?.Parcelas.Single().Valor;
         }
 
-        (await PrevistaAsync(Hoje.AddDays(4), 9, consultaDaAgenda.Id)).Should().Be(250m, "especialidade do profissional + tipo de atendimento");
-        (await PrevistaAsync(Hoje.AddDays(4), 10, null)).Should().Be(230m, "só a especialidade");
+        (await PrevistaAsync(Hoje.AddDays(4), 9, consultaDaAgenda.Id)).Should().Be(250m, "o preço do tipo");
+        (await PrevistaAsync(Hoje.AddDays(4), 10, null)).Should().Be(280m, "sem tipo: o geral (a especialidade da profissional não entra)");
         (await PrevistaAsync(Hoje.AddDays(4), 11, retornoDaAgenda.Id)).Should().BeNull("retorno a R$ 0: o preço existe, e não nasce conta de zero");
     }
 
@@ -126,8 +126,6 @@ public class ContaPrevistaNoBancoTests
             .Sucesso.Should().BeTrue();
         (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Exame, null, null, "Exame", 60m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
         // A regra mora no serviço: especialidade não entra em exame; exame não entra em consulta; preço de exame não se liga a um tipo de consulta.
-        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Exame, null, null, "x", 1m, new DateOnly(2026, 1, 1), "Clínica geral", ultrassom.Id)))
-            .Campo.Should().Be("especialidade");
         (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "x", 1m, new DateOnly(2026, 1, 1), null, ultrassom.Id)))
             .Campo.Should().Be("tipoDeAtendimento");
         (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Exame, null, null, "x", 1m, new DateOnly(2026, 1, 1), null, consultaDaAgenda.Id)))
@@ -175,9 +173,7 @@ public class ContaPrevistaNoBancoTests
         var tabela = a.Servico<IServicoDaTabelaDoParticular>();
         (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "Infiltração fictícia", 263m, new DateOnly(2026, 1, 1), null, infiltracao.Id)))
             .Sucesso.Should().BeTrue();
-        // A regra mora no serviço: sessão não leva especialidade, nem exame; exame não entra no tipo Sessão; sessão não entra em consulta.
-        (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "x", 1m, new DateOnly(2026, 1, 1), "Clínica geral", infiltracao.Id)))
-            .Campo.Should().Be("especialidade");
+        // A regra mora no serviço: exame não entra no tipo Sessão; sessão não entra em consulta. (v95: especialidade não existe mais.)
         (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "x", 1m, new DateOnly(2026, 1, 1), null, exame.Id)))
             .Campo.Should().Be("tipoDeAtendimento");
         (await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "x", 1m, new DateOnly(2026, 1, 1), null, consultaDaAgenda.Id)))
@@ -214,16 +210,17 @@ public class ContaPrevistaNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Convenio_com_preco_por_especialidade_exame_e_sessao_o_Agendar_traz_o_preco_do_convenio_e_o_particular_nao_muda()
+    public async Task Convenio_com_preco_por_tipo_de_atendimento_o_Agendar_traz_o_preco_do_convenio_e_o_particular_nao_muda()
     {
-        // v91 (dono): o convênio (como o BRASEG) com preço de consulta por especialidade, por exame e por sessão, sem código TUSS.
+        // v91 (dono): o convênio (como o BRASEG) com preço de consulta, de exame e de sessão, sem código TUSS. v95: pelo tipo de atendimento.
         var c = await CenarioAsync();
         await using var a = c.A;
         var gestora = new Autor(null, "Renata Gestora");
         var exame = TipoDeAtendimentoDaAgenda.Criar("USG fictício", TipoDeAgendamento.Exame, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
         var sessao = TipoDeAtendimentoDaAgenda.Criar("Aplicação fictícia", TipoDeAgendamento.Sessao, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
+        var consulta = TipoDeAtendimentoDaAgenda.Criar("Consulta clínica fictícia", TipoDeAgendamento.Consulta, 30, null, null, null, gestora, DateTimeOffset.UnixEpoch);
         var banco = a.Banco();
-        banco.AddRange(exame, sessao);
+        banco.AddRange(exame, sessao, consulta);
         await banco.SaveChangesAsync();
 
         a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, PermissoesDoFaturamento.Configurar]);
@@ -237,7 +234,7 @@ public class ContaPrevistaNoBancoTests
         var de = new DateOnly(2026, 1, 1);
         foreach (var p in new[]
                  {
-                     new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta de clínica geral", 132m, de, "Clínica geral", null, conv.Valor),
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta clínica fictícia", 132m, de, null, consulta.Id, conv.Valor),
                      new NovoPrecoDoParticular(TipoDeAgendamento.Exame, null, null, "USG fictício", 97m, de, null, exame.Id, conv.Valor),
                      new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "Aplicação fictícia", 207m, de, null, sessao.Id, conv.Valor),
                      new NovoPrecoDoParticular(TipoDeAgendamento.Sessao, null, null, "Aplicação fictícia", 288m, de, null, sessao.Id),
@@ -259,7 +256,8 @@ public class ContaPrevistaNoBancoTests
         a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
         var dia = Hoje.AddDays(4);
         var agenda = a.Servico<IConsultasDaAgenda>();
-        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Consulta, null, dia, conv.Valor)).Should().Be(132m, "a consulta pela especialidade da profissional");
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Consulta, consulta.Id, dia, conv.Valor)).Should().Be(132m, "a consulta pelo tipo, na tabela do convênio");
+        (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Consulta, null, dia, conv.Valor)).Should().BeNull("sem tipo, o convênio não tem preço geral de consulta");
         (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Exame, exame.Id, dia, conv.Valor)).Should().Be(97m);
         (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Sessao, sessao.Id, dia, conv.Valor)).Should().Be(207m);
         (await agenda.PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Consulta, null, dia, outro.Valor)).Should().BeNull("o outro convênio não tem tabela");
