@@ -1,0 +1,10 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+<section role="dialog" aria-modal="true"></section>
+@code {
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("cdml.devolverFoco"); }
+        catch (JSException) { }
+    }
+}

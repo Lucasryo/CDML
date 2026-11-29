@@ -15,7 +15,7 @@
         <label class="marca"><input type="checkbox" checked="@_ligados" @onchange="e => _ligados = e.Value is true" data-convites-ligados />Convidar pelo WhatsApp (mensagem de marketing)</label>
         <p class="t-12 suave">Decisão da direção: é marketing (pede o aceite do paciente) e a Meta cobra cada mensagem. Nada sai sozinho.</p>
         <CampoTexto Rotulo="Preço da mensagem de marketing (R$)" Id="rt-preco" Numerico="true" Opcional="true" Valor="@_preco" ValorChanged="v => _preco = v" Erro="@_r?.Erro("Preco")"
-                    Exemplo="0,35" Dica="Da tabela vigente da Meta. Só estima o custo do lote." />
+                    Exemplo="0,35" Dica="Da tabela que a Meta cobra hoje. Só estima o custo do lote." />
         @if (_estado?.AlteradaEm is { } em) {<p class="t-12 suave">Alterado por @_estado.AlteradaPor em @Formato.DataHora(em).</p>}
     </ChildContent>
     <Rodape><Botao OnClick="() => _aberto = false">Voltar</Botao><Botao Tipo="principal" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-envio">Salvar</Botao></Rodape>

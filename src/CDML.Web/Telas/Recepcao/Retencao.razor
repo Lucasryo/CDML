@@ -705,7 +705,7 @@ else
                 <td class="num">@(x.CustoEstimado is { } c ? Formato.Dinheiro(c) : "—")</td>
             </Linha>
             <Total>
-                <td class="col-folga forte">Todas as regras</td><td class="num forte">@r.Convidados</td><td class="num">@r.Regras.Sum(x => x.Entregues)</td><td class="num">@r.Regras.Sum(x => x.Lidos)</td>
+                <td class="col-folga"><Celula><span class="forte">Todas as regras</span></Celula></td><td class="num forte">@r.Convidados</td><td class="num">@r.Regras.Sum(x => x.Entregues)</td><td class="num">@r.Regras.Sum(x => x.Lidos)</td>
                 <td class="num">@r.Regras.Sum(x => x.Responderam)</td><td class="num">@r.Regras.Sum(x => x.SairamDaRetencao)</td><td class="num forte">@r.Agendaram</td>
                 <td class="num forte">@(r.Taxa is { } tt ? $"{tt.ToString("0.#", PtBr)}%" : "—")</td><td class="num">@Formato.Dinheiro(r.Regras.Sum(x => x.CustoEstimado ?? 0))</td>
             </Total>

@@ -1,0 +1,5 @@
+@inject IJSRuntime JS
+<section role="dialog" aria-modal="true"></section>
+@code {
+    protected override async Task OnAfterRenderAsync(bool f) { await JS.InvokeVoidAsync("cdml.devolverFoco"); }
+}

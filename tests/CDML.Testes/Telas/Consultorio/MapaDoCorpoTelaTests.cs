@@ -137,7 +137,7 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-regiao=coracao]").Click());
         Esperar(t, () => t.FindAll("[data-exames-da-regiao=coracao] [data-ultimo-exame]").Count == 1);
-        t.Find("[data-ultimo-exame]").TextContent.Should().Contain("Ecocardiograma").And.Contain("Dr. Paulo Nunes (fictício)");
+        t.Find("[data-ultimo-exame]").TextContent.Should().Contain("Ecocardiograma").And.Contain("Dr. Paulo Nunes Fictício");
         var fe = t.Find("[data-serie=FE]");
         fe.TextContent.Should().Contain("64").And.Contain("dentro da referência").And.Contain("Referência 54");
         t.FindAll("[data-serie=FE] .serie__ponto").Should().HaveCount(3);

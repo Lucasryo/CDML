@@ -63,12 +63,15 @@ jobs:
         run: python3 tools/rotas-das-mudancas.py mudou.txt
 
   # Dado real, segredo e regra de 8: rodam em todo PR, inclusive no só de documentação (é onde mais aparece dado real).
+  # Lição 40 (dono, 29/11/2026): os padrões que já derrubaram o CI (CSS, col-folga, botão ocupado, pop-out, chaves e palavras,
+  # dado fictício) também rodam aqui, em segundos. Build, testes e robôs esperam este job: erro de padrão reprova antes de gastar
+  # os minutos do build.
   conferencias:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Conferências (regra de 8, dado real e segredo)
+      - name: Conferências (regra de 8, dado real, segredo e padrões da tela)
         run: |
           set -e
           for s in tools/conferir-*.py; do
@@ -78,7 +81,7 @@ jobs:
   # Os testes de unidade em 2 partes ao mesmo tempo (~69 min de CPU somados em 24/11: Recepção + Telas ≈ 30, o resto ≈ 38).
   # No PR, a primeira parte vermelha derruba a outra e o resto do run (falhar rápido).
   build-e-testes:
-    needs: mudancas
+    needs: [mudancas, conferencias]
     if: needs.mudancas.outputs.codigo == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -155,7 +158,7 @@ jobs:
   # O robô do roteiro: um navegador de verdade faz o dia da recepção, do faturamento e do financeiro e abre
   # todas as telas em 1366 e 1024 px, sobre a prévia (dados fictícios). Ver docs/decisoes/robos-de-teste.md.
   robos-do-roteiro:
-    needs: mudancas
+    needs: [mudancas, conferencias]
     if: needs.mudancas.outputs.robos == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -227,7 +230,7 @@ jobs:
   # Previa__Agora): sexta 17h, domingo 10h e dia útil 23h. Só na main e na rodada manual "completo" (fora do PR, para não
   # alongar o PR); na main, a falha vira issue como a dos outros robôs. ~5 min de robôs por momento, os três ao mesmo tempo.
   robos-no-relogio:
-    needs: mudancas
+    needs: [mudancas, conferencias]
     if: needs.mudancas.outputs.robos == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.completo))
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -292,7 +295,7 @@ jobs:
   # e o orçamento interno de 4min30, que conta a subida do servidor); o job tem folga para o build e o Chromium. Sem tela afetada,
   # passa em segundos ("nada a testar"). Defeito reprova; o relatório (artefato) traz a tela, a largura, o passo e a captura.
   robo-das-mudancas:
-    needs: mudancas
+    needs: [mudancas, conferencias]
     if: github.event_name == 'pull_request' && needs.mudancas.outputs.robos == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
