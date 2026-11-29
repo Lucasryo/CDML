@@ -58,10 +58,10 @@ public class GuiasTelaTests : ContextoDasTelas
 
         // Os quatro números do ciclo no topo (contagem em destaque, valor no apoio) e as abas de situação com a contagem
         var numeros = t.FindAll("[data-total]");
-        numeros.Select(c => c.QuerySelector(".indicador__rotulo")!.TextContent).Should().Equal("Rascunho", "Pronta para baixar", "Baixada · aguardando pagamento", "Paga");
+        numeros.Select(c => c.QuerySelector(".indicador__rotulo")!.TextContent).Should().Equal("Rascunho", "Pronta para registrar", "Registrada · aguardando pagamento", "Paga");
         numeros.Select(c => c.QuerySelector("[data-total-conta]")!.TextContent).Should().Equal("6", "5", "5", "3");
         t.Find("[data-total=pronta] [data-total-valor]").TextContent.Should().Contain("443,94", "a soma das 5 prontas de dados-f1.md");
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00a0", "", StringComparison.Ordinal)).Should().Equal("Rascunhos6", "Prontas para baixar5", "Baixadas5", "Pagas3", "Em recurso5", "Perdas1", "Todas25");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.TextContent.Replace("\u00a0", "", StringComparison.Ordinal)).Should().Equal("Rascunhos6", "Prontas para registrar5", "Registradas5", "Pagas3", "Em recurso5", "Perdas1", "Todas25");
         t.Find("#aba-todas").GetAttribute("aria-selected").Should().Be("true");
         t.FindAll(".chip-resumo, .linha-guia__detalhe").Should().BeEmpty("a lista é tabela com fio e o detalhe fica no painel ao lado");
         t.Find("[data-com-pendencia]").TextContent.Should().Be("3 com pendência");
@@ -74,11 +74,11 @@ public class GuiasTelaTests : ContextoDasTelas
         NaLinha(t, 161, ".titulo__nome");
         Esperar(t, () => t.FindAll("[data-detalhe] [data-acao-trilha=pronta]").Count == 1);   // rascunho sem pendência pede o clique explícito, na trilha do detalhe
         t.FindAll(".botao--principal").Should().HaveCount(2, "a principal da tela (Nova guia) e a da etapa que pede a pessoa");
-        LinhaDa(t, 146).QuerySelector(".chip[data-situacao=baixada]")!.TextContent.Should().Be("Baixada");
+        LinhaDa(t, 146).QuerySelector(".chip[data-situacao=baixada]")!.TextContent.Should().Be("Registrada");
         LinhaDa(t, 146).QuerySelector("[data-vence]")!.TextContent.Should().StartWith("a receber · vence");
         LinhaDa(t, 141).QuerySelector(".chip[data-situacao=paga]").Should().NotBeNull();
         LinhaDa(t, 155).QuerySelector("[data-chip-prazo]")!.GetAttribute("data-prazo").Should().Be("longe");
-        LinhaDa(t, 155).QuerySelector("[data-chip-prazo]")!.TextContent.Should().Be("há 4 dias sem baixa");
+        LinhaDa(t, 155).QuerySelector("[data-chip-prazo]")!.TextContent.Should().Be("há 4 dias sem registrar");
 
         // Filtro por situação (o chip) e vista por convênio
         NaFila(t, () => t.Find("#aba-pronta").Click());
@@ -171,7 +171,7 @@ public class GuiasTelaTests : ContextoDasTelas
 
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
         var aviso = Services.GetRequiredService<Notificacoes>().Itens[0];
-        aviso.Texto.Should().Be($"Guia 153 baixada · + {Formato.Dinheiro(54.92m)} no recebível de Convênio Fictício A · competência 11/2026");
+        aviso.Texto.Should().Be($"Guia 153 registrada · + {Formato.Dinheiro(54.92m)} no recebível de Convênio Fictício A · mês 11/2026");
         aviso.Desfazer.Should().BeNull("o sistema não desfaz baixa: a correção é pelo número do portal, com motivo");
         Esperar(t, () => LinhaDa(t, 153).GetAttribute("data-situacao-guia") == "baixada");
         JSInterop.VerifyInvoke("cdmlFaturamento.marcarCampo");
@@ -214,17 +214,17 @@ public class GuiasTelaTests : ContextoDasTelas
         var ids = t.FindAll("li[data-guia][data-marcada=true]").Select(l => Guid.Parse(l.GetAttribute("data-guia")!)).ToList();
         var r = (await servico.BaixarAsync(new DateOnly(2026, 11, 12), [new(ids[0], "FB2611090045"), new(ids[1], "FB2611090045")]));
         r.Ok.Should().BeFalse();
-        r.Mensagem.Should().StartWith("Falha ao baixar. Nenhuma guia foi baixada.");
+        r.Mensagem.Should().StartWith("Falha ao registrar. Nenhuma guia foi registrada.");
         (await servico.TotaisAsync(new FiltroDeGuias())).Single(x => x.Situacao == SituacaoDaGuia.Pronta).Quantidade.Should().Be(5);
 
         // Corrigido, "Baixar 3" grava o lote inteiro
         NaFila(t, () => t.FindAll("[data-lote-campo]")[1].Input("FB2611100046"));
         NaFila(t, () => t.FindAll("[data-lote-campo]")[2].Input("4820140022"));
-        Esperar(t, () => t.Find("[data-acao=baixar-lote]").TextContent.Trim() == "Baixar 3");
+        Esperar(t, () => t.Find("[data-acao=baixar-lote]").TextContent.Trim() == "Registrar 3");
         NaFila(t, () => t.Find("[data-acao=baixar-lote]").Click());
         ResponderSim(t);
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
-        UltimaNotificacao().Should().StartWith($"3 guias baixadas · + {Formato.Dinheiro(295.77m)} nos recebíveis de 2 convênios");
+        UltimaNotificacao().Should().StartWith($"3 guias registradas · + {Formato.Dinheiro(295.77m)} nos recebíveis de 2 convênios");
         // L4: depois da resposta, o ✓ entra linha a linha no lote. Em "Todas", as baixadas continuam na lista: nada sai (L1).
         JSInterop.VerifyInvoke("cdmlAnima.listas.cascata").Arguments[1].Should().Be("[data-lote-linha]");
         JSInterop.Invocations.Should().NotContain(i => i.Identifier == "cdmlAnima.listas.sair");
@@ -289,7 +289,7 @@ public class GuiasTelaTests : ContextoDasTelas
         Esperar(t, () => t.Find("[data-selo]").TextContent == "sem pendência");
         NaFila(t, () => t.Find("[data-acao=salvar-pronta]").Click());
         Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Count == 1);
-        UltimaNotificacao().Should().Be("Guia Nº 164 pronta para baixar");
+        UltimaNotificacao().Should().Be("Guia Nº 164 pronta para registrar");
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public class GuiasTelaTests : ContextoDasTelas
         var id = Guid.Parse(LinhaDa(t, 159).GetAttribute("data-guia")!);
         var detalhe = (await servico.DetalheAsync(id))!;
         var trilha = TrilhaDaGuia.Montar(detalhe, null);
-        trilha.Etapas.Select(e => e.Rotulo).Should().Equal("Rascunho", "Pronta para baixar", "Baixada · aguardando pagamento", "Paga");
+        trilha.Etapas.Select(e => e.Rotulo).Should().Equal("Rascunho", "Pronta para registrar", "Registrada · aguardando pagamento", "Paga");
         trilha.Etapas.Should().NotContain(e => e.Estado == EstadoDaEtapa.Atual, "na guia nada gira");
         trilha.Etapas[1].Should().Match<EtapaDaTrilha>(e => e.Estado == EstadoDaEtapa.Espera && e.Selo == "Precisa de você" && e.Acao!.Id == "resolver");
 

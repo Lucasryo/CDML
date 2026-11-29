@@ -175,7 +175,7 @@ public sealed class FechamentoDeRepasse
 
         if (calculo.Linhas.Count + calculo.Producao.Count == 0 || calculo.Total <= 0)
         {
-            throw new RegraVioladaException("Não há valor de repasse a fechar nesta competência.", "mes");
+            throw new RegraVioladaException("Não há valor de repasse a fechar neste mês.", "mes");
         }
 
         var f = new FechamentoDeRepasse
@@ -205,12 +205,12 @@ public sealed class FechamentoDeRepasse
         ArgumentNullException.ThrowIfNull(autor);
         if (!Vigente)
         {
-            throw new RegraVioladaException($"Este fechamento já foi estornado por {EstornadoPorNome} em {DiaEmBrasilia.De(EstornadoEm!.Value):dd/MM/yyyy}.", "fechamento");
+            throw new RegraVioladaException($"Este mês já foi reaberto por {EstornadoPorNome} em {DiaEmBrasilia.De(EstornadoEm!.Value):dd/MM/yyyy}.", "fechamento");
         }
 
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            throw new RegraVioladaException("Diga o motivo do estorno: fica na trilha, junto do fechamento.", "motivo");
+            throw new RegraVioladaException("Diga o motivo de reabrir o mês: fica na trilha, junto do fechamento.", "motivo");
         }
 
         if (motivo.Trim().Length > 500)

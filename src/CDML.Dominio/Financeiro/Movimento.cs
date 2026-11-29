@@ -227,27 +227,27 @@ public sealed class Movimento
         ArgumentNullException.ThrowIfNull(autor);
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            throw new RegraVioladaException("Diga o motivo do estorno: ele fica na trilha.", "motivo");
+            throw new RegraVioladaException("Diga o motivo da devolução: ele fica na trilha.", "motivo");
         }
 
         if (EstornoDeId is not null)
         {
-            throw new RegraVioladaException("Este movimento já é um estorno: não se estorna um estorno. Lance de novo o pagamento, se for o caso.", "movimento");
+            throw new RegraVioladaException("Este movimento já é uma devolução: não se devolve uma devolução. Lance de novo o pagamento, se for o caso.", "movimento");
         }
 
         if (EstornadoPorId is not null)
         {
-            throw new RegraVioladaException("Este movimento já foi estornado.", "movimento");
+            throw new RegraVioladaException("Este movimento já foi devolvido.", "movimento");
         }
 
         if (Conciliado)
         {
-            throw new RegraVioladaException("Este movimento está conciliado com o extrato: desfaça a conciliação antes de estornar.", "movimento");
+            throw new RegraVioladaException("Este movimento já foi conferido com o extrato: desfaça a conferência antes de devolver.", "movimento");
         }
 
         if (data < Data)
         {
-            throw new RegraVioladaException("O estorno não pode ter data anterior à do movimento original.", "data");
+            throw new RegraVioladaException("A devolução não pode ter data anterior à do movimento original.", "data");
         }
 
         var e = Novo(ContaFinanceiraId, data, -Valor, TipoDeMovimento.Estorno, "Estorno: " + Descricao, autor, agora);
@@ -275,12 +275,12 @@ public sealed class Movimento
         ArgumentNullException.ThrowIfNull(autor);
         if (!Vivo)
         {
-            throw new RegraVioladaException("Movimento estornado não entra na conciliação.", "movimento");
+            throw new RegraVioladaException("Movimento devolvido não entra na conferência do extrato.", "movimento");
         }
 
         if (Conciliado && LinhaDoExtratoId != linhaDoExtratoId)
         {
-            throw new RegraVioladaException("Este lançamento já está conciliado com outra linha do extrato.", "movimento");
+            throw new RegraVioladaException("Este lançamento já foi conferido com outra linha do extrato.", "movimento");
         }
 
         LinhaDoExtratoId = linhaDoExtratoId;

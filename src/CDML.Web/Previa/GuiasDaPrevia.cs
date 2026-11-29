@@ -118,13 +118,13 @@ public sealed class BancoDasGuiasDaPrevia
             Precificar(g);
             if (ate == SituacaoDaGuia.Rascunho) return;
             g.MarcarPronta(Pendencias(g));
-            Evento(g, agora.AddDays(-diasAtras), $"Guia {numero} conferida e pronta para baixar: {Formato(g.Valor)}");
+            Evento(g, agora.AddDays(-diasAtras), $"Guia {numero} conferida e pronta para registrar: {Formato(g.Valor)}");
             if (ate == SituacaoDaGuia.Pronta) return;
             var baixa = atendimento.AddDays(baixaDepois);
             g.Baixar(portal!, baixa, Secretaria);
             g.LigarAoTitulo(Guid.NewGuid());
             Vencimentos[g.Id] = baixa.AddDays(cv.Convenio.PrazoDePagamentoEmDias);
-            Evento(g, agora.AddDays(-diasAtras + baixaDepois), $"Guia {numero} baixada no portal com o número {portal} em {baixa:dd/MM/yyyy}: {Formato(g.Valor)}");
+            Evento(g, agora.AddDays(-diasAtras + baixaDepois), $"Guia {numero} registrada no portal com o número {portal} em {baixa:dd/MM/yyyy}: {Formato(g.Valor)}");
             if (ate == SituacaoDaGuia.Baixada) return;
             g.RegistrarRetorno(g.ValorBaixado ?? g.Valor, null, baixa.AddDays(30));
             Evento(g, agora.AddDays(-diasAtras + baixaDepois + 30), $"Guia {numero} paga pela operadora: {Formato(g.Valor)}");
@@ -362,23 +362,23 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
         var dicas = await ConferirNumerosAsync(guias, ct);
         lock (b.Trava)
         {
-            if (guias.Count == 0) return ResultadoDaAcao.Recusado("Falha ao baixar. Nenhuma guia foi baixada. Escolha ao menos uma guia para baixar.");
+            if (guias.Count == 0) return ResultadoDaAcao.Recusado("Falha ao registrar. Nenhuma guia foi registrada. Escolha ao menos uma guia para registrar.");
             if (dicas.FirstOrDefault(d => d is not null) is { } dica)
             {
                 var frase = dica.StartsWith("Repetido", StringComparison.Ordinal) ? "O número do portal aparece em duas guias do mesmo convênio no lote." : dica;
-                return ResultadoDaAcao.Recusado($"Falha ao baixar. Nenhuma guia foi baixada. {frase}");
+                return ResultadoDaAcao.Recusado($"Falha ao registrar. Nenhuma guia foi registrada. {frase}");
             }
 
             var lote = guias.Select(x => b.Guias.First(g => g.Id == x.GuiaId)).ToList();
             if (lote.FirstOrDefault(g => g.Situacao != SituacaoDaGuia.Pronta) is { } fora)
-                return ResultadoDaAcao.Recusado($"Falha ao baixar. Nenhuma guia foi baixada. A guia {fora.Numero} não está pronta para baixar.");
+                return ResultadoDaAcao.Recusado($"Falha ao registrar. Nenhuma guia foi registrada. A guia {fora.Numero} não está pronta para registrar.");
             for (var i = 0; i < lote.Count; i++)
             {
                 var g = lote[i];
                 g.Baixar(guias[i].Numero.Trim(), data, new Autor(null, "Camila Rodrigues"));
                 g.LigarAoTitulo(Guid.NewGuid());
                 b.Vencimentos[g.Id] = data.AddDays(b.ConvenioDe(g.ConvenioId).Convenio.PrazoDePagamentoEmDias);
-                b.Evento(g, relogio.Agora, $"Guia {g.Numero} baixada no portal com o número {g.NumeroNoPortal} em {data:dd/MM/yyyy}: {BancoDasGuiasDaPrevia.Formato(g.Valor)}");
+                b.Evento(g, relogio.Agora, $"Guia {g.Numero} registrada no portal com o número {g.NumeroNoPortal} em {data:dd/MM/yyyy}: {BancoDasGuiasDaPrevia.Formato(g.Valor)}");
             }
 
             var resumo = new ResumoDaBaixa(lote.Count, lote.Sum(g => g.ValorBaixado ?? g.Valor), []);
@@ -398,8 +398,8 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
     {
         var pendencias = b.Pendencias(g);
         g.MarcarPronta(pendencias);   // com pendência, o domínio recusa com "Falta resolver: …" (o mesmo texto do motor)
-        b.Evento(g, relogio.Agora, $"Guia {g.Numero} conferida e pronta para baixar: {BancoDasGuiasDaPrevia.Formato(g.Valor)}");
-        return ResultadoDaAcao.Feito("Guia pronta para baixar.", g.Id);
+        b.Evento(g, relogio.Agora, $"Guia {g.Numero} conferida e pronta para registrar: {BancoDasGuiasDaPrevia.Formato(g.Valor)}");
+        return ResultadoDaAcao.Feito("Guia pronta para registrar.", g.Id);
     });
 
     public Task<ResultadoDaAcao> RegistrarPagamentoAsync(Guid guiaId, decimal valorPago, DateOnly data, string? motivoDaGlosa = null, CancellationToken ct = default) => Fazer(guiaId, g =>

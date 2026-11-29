@@ -94,7 +94,7 @@ else
             @if (Usuario.Pode(P.Estornar))
             {
                 @if (c.PagaEm is not null && c.MovimentoId is not null)
-                {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirSemVolta(c, true)" data-acao="estornar-recebimento">Estornar recebimento</Botao>}
+                {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirSemVolta(c, true)" data-acao="estornar-recebimento">Devolver o recebimento</Botao>}
                 else if (c.PagaEm is null)
                 {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirSemVolta(c, false)" data-acao="cancelar-conta">Cancelar conta</Botao>}
             }
@@ -109,11 +109,11 @@ else
 
 @* ---------- Estornar o recebimento ou cancelar a conta: sem volta, com motivo ---------- *@
 <Flutuante Aberto="@(_semVolta is not null)" OnFechar="() => _semVolta = null" Id="acao-na-conta" Tipo="modal modal--dialogo"
-           Titulo="@(_estornando ? "Estornar o recebimento?" : "Cancelar a conta?")"
-           Subtitulo="@(_semVolta is null ? null : _estornando ? $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)} volta: a conta reabre e o estorno fica na trilha." : $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)}: sai do em aberto e continua na trilha, com o motivo.")">
+           Titulo="@(_estornando ? "Devolver o recebimento?" : "Cancelar a conta?")"
+           Subtitulo="@(_semVolta is null ? null : _estornando ? $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)} volta: a conta reabre e a devolução fica na trilha." : $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)}: sai do em aberto e continua na trilha, com o motivo.")">
     <ChildContent>@NoLugar_acao_na_conta_Corpo</ChildContent>
     <Rodape><Botao OnClick="() => _semVolta = null">Voltar</Botao>
-        <Botao Tipo="perigo" OnClick="ConfirmarSemVoltaAsync" RotuloAoGravar="@(_estornando ? "Estornando…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_estornando ? "Estornar" : "Cancelar a conta")</Botao></Rodape>
+        <Botao Tipo="perigo" OnClick="ConfirmarSemVoltaAsync" RotuloAoGravar="@(_estornando ? "Devolvendo…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_estornando ? "Devolver" : "Cancelar a conta")</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -208,13 +208,13 @@ else
     private async Task AbrirReciboDoRecebimentoAsync(Guid movimento)
     {
         _recibo = await Recibos.ReciboDoRecebimentoAsync(movimento);
-        if (_recibo is null) Notificacoes.Erro("O recibo não pôde ser montado. O recebimento pode ter sido estornado.");
+        if (_recibo is null) Notificacoes.Erro("O recibo não pôde ser montado. O recebimento pode ter sido devolvido.");
     }
 
     private async Task AbrirCobrancaAsync(Guid parcela)
     {
         _recibo = await Servico.ReciboAsync(parcela);
-        if (_recibo is null) Notificacoes.Erro("O recibo não pôde ser montado. O título pode ter sido estornado.");
+        if (_recibo is null) Notificacoes.Erro("O recibo não pôde ser montado. A conta pode ter sido devolvida.");
     }
 
     private void AbrirSemVolta(ContaNaLista c, bool estornar) => (_semVolta, _estornando, _motivo, _rSemVolta) = (c, estornar, null, null);
@@ -241,7 +241,7 @@ else
     private RenderFragment NoLugar_acao_na_conta_Pe => __builder =>
     {
 
-        <Botao Tipo="perigo" OnClick="ConfirmarSemVoltaAsync" RotuloAoGravar="@(_estornando ? "Estornando…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_estornando ? "Estornar" : "Cancelar a conta")</Botao>    };
+        <Botao Tipo="perigo" OnClick="ConfirmarSemVoltaAsync" RotuloAoGravar="@(_estornando ? "Devolvendo…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_estornando ? "Devolver" : "Cancelar a conta")</Botao>    };
 
     /// <summary>A vista no lugar do pop-out aberto, com "Voltar"; nula, o conteúdo de sempre. Com ele fechado, o passo segue no seu
     /// pop-out (o único na tela).</summary>

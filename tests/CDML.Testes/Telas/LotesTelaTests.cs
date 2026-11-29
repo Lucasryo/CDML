@@ -26,7 +26,7 @@ public class LotesTelaTests : ContextoDasTelas
     public void Lotes_mostram_os_numeros_as_baixadas_sem_lote_e_a_situacao_sem_nunca_dizer_enviado()
     {
         var t = Abrir();
-        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Baixadas sem lote", "Lotes gerados no mês", "Entregues no mês", "Aguardando entrega");
+        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Registradas sem lote", "Lotes gerados no mês", "Entregues no mês", "Aguardando entrega");
         t.FindAll("[data-numero] [data-conta]").Select(n => n.TextContent).Should().Equal("3", "1", "0", "1");
         t.Find("[data-acao=gerar-lotes]").TextContent.Should().Contain("Gerar lotes das 3 baixadas");
         t.Find("[data-acao=gerar-lotes]").ClassList.Should().Contain("botao--principal");

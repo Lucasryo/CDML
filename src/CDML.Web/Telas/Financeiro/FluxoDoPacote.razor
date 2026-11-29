@@ -290,7 +290,7 @@
         _marcadas.Count > 0
             ? new($"{_marcadas.Count} {(_marcadas.Count == 1 ? "sessão marcada" : "sessões marcadas")}", string.Join(", ", _marcadas.Select(d => Dia(d))))
             : new("Sessões ainda sem horário", "Marque pela Agenda (Marcar as próximas sessões).", false),
-        new("Para desfazer: cancele o pacote, aqui em Pacotes", "A devolução sai pelo estorno, com o comprovante."),
+        new("Para desfazer: cancele o pacote, aqui em Pacotes", "A devolução sai com o comprovante."),
     ];
 
     private IReadOnlyList<Opcao> PilulasDasSessoes => _sessoes.Select(s => new Opcao(Chave(s), Dia(s.Original ?? s.Data))).ToList();

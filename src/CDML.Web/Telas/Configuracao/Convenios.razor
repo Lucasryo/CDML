@@ -18,7 +18,7 @@
 
 @if (ConvenioNaUrl is null)
 {
-    <CabecalhoDaPagina Titulo="Convênios" Serve="Cada convênio: se é operadora ANS, os prazos e a tabela de preços com vigência.">
+    <CabecalhoDaPagina Titulo="Convênios" Serve="Cada convênio: se é operadora ANS, os prazos e a tabela de preços, com a data em que cada preço vale.">
         <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo" data-acao="novo-convenio">Novo convênio</Botao>}</Acoes>
     </CabecalhoDaPagina>
     <PortaDosConvenios Ativa="convenios" />
@@ -61,7 +61,7 @@
                         <td data-prazos data-sem-ans><Celula Sub="paga no balcão">Sem guia TISS</Celula></td>
                         <td data-autorizacao>—</td>
                     }
-                    <td data-precos-e-guias><Celula Sub="@(c.GuiasNaoBaixadas > 0 ? Formato.Quantos(c.GuiasNaoBaixadas, "guia não baixada", "guias não baixadas") : null)">@Formato.Quantos(c.PrecosVigentes, "preço vigente", "preços vigentes")</Celula></td>
+                    <td data-precos-e-guias><Celula Sub="@(c.GuiasNaoBaixadas > 0 ? Formato.Quantos(c.GuiasNaoBaixadas, "guia não registrada", "guias não registradas") : null)">@Formato.Quantos(c.PrecosVigentes, "preço valendo", "preços valendo")</Celula></td>
                     <td data-situacao-da-linha><Celula Sub="@(c.Situacao == SituacaoDoConvenio.Encerrado && c.EncerradoEm is { } em ? $"em {em:dd/MM}" : null)"><span class="chip" data-convenio="@Chave(c.Situacao)">@RotuloCurtoDaSituacao(c)</span></Celula></td>
                 </Linha>
             </TabelaExtrato>
@@ -120,7 +120,7 @@ else
             @* v91 (dono): o convênio também tem preço de consulta por especialidade, por exame e por sessão (o BRASEG), na mesma tabela do particular. *@
             @if (_aba == "tabela" && !encerrado)
             {
-                <p class="t-14" data-precos-por-especialidade>Preço de consulta por especialidade, de exame ou de sessão, sem código TUSS:
+                <p class="t-14" data-precos-por-especialidade>Preço de consulta por especialidade, de exame ou de sessão, sem código do convênio:
                     <a class="link" href="@($"configuracao/servicos-e-precos?convenio={c.ConvenioId}")" data-acao="precos-por-especialidade">Preços por especialidade, exame e sessão</a></p>
             }
 
@@ -134,11 +134,11 @@ else
                     }
                     @if (linhas.Count == 0)
                     {
-                        <EstadoVazio Titulo="Nenhum preço na tabela" Texto="Inclua os procedimentos que a clínica cobra deste convênio, com o valor e o início da vigência." />
+                        <EstadoVazio Titulo="Nenhum preço na tabela" Texto="Inclua os procedimentos que a clínica cobra deste convênio, com o valor e desde quando vale." />
                     }
                     else
                     {
-                        <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela tabela-precos"><caption class="so-leitor">Preços vigentes por procedimento</caption>
+                        <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela tabela-precos"><caption class="so-leitor">Preços valendo por procedimento</caption>
                             <thead><tr><th scope="col">Código</th><th scope="col">Procedimento</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Desde</th><th scope="col" class="num">Até</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></tr></thead>
                             <tbody>
                                 @foreach (var l in linhas)
@@ -169,14 +169,14 @@ else
                                                                 @if (PodeConfigurar && !encerrado && (h.VigenteAte is null || h.VigenteAte >= Relogio.Hoje))
                                                                 {
                                                                     <span class="preco-item__acoes">
-                                                                        @if (h.VigenteAte is null) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirEncerrarPreco(h)" data-acao="encerrar-vigencia">Encerrar vigência</Botao>}
+                                                                        @if (h.VigenteAte is null) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirEncerrarPreco(h)" data-acao="encerrar-vigencia">Parar de valer</Botao>}
                                                                         @if (!h.Usado) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => ExcluirPrecoAsync(h)" data-acao="excluir-preco">Excluir</Botao>}
                                                                     </span>
                                                                 }
                                                             </li>
                                                         }
                                                     </ol>
-                                                    <p class="historico-preco__nota">Preço novo encerra o anterior no dia antes. Guias já baixadas não mudam de valor.</p>
+                                                    <p class="historico-preco__nota">Preço novo encerra o anterior no dia antes. Guias já registradas não mudam de valor.</p>
                                                 </div>
                                             </PopOut>
                                         </span></td>
@@ -223,7 +223,7 @@ else
 
 @* ---------- Novo preço (retroativo permitido) ---------- *@
 <Flutuante Aberto="_preco is not null" OnFechar="() => _preco = null" Id="novo-preco" Tipo="modal modal--dialogo" Titulo="@(_precoBase is null ? "Incluir procedimento" : "Novo preço")"
-           Subtitulo="@(_precoBase is { } pb ? $"{pb.CodigoTuss} · {pb.Descricao}" : "Código TUSS, descrição, valor e o início da vigência.")">
+           Subtitulo="@(_precoBase is { } pb ? $"{pb.CodigoTuss} · {pb.Descricao}" : "Código, descrição, valor e desde quando vale.")">
     <ChildContent>
         @if (_preco is { } np)
         {
@@ -243,7 +243,7 @@ else
             }
             @if (np.Desde is { } dd && dd < Relogio.Hoje)
             {
-                <Aviso Tipo="atencao" data-aviso-retroativo>Vigência retroativa, desde @Formato.Data(dd): rascunhos e guias prontas desse período passam a usar este preço. Guias já baixadas não mudam de valor.</Aviso>
+                <Aviso Tipo="atencao" data-aviso-retroativo>Vale desde uma data passada, @Formato.Data(dd): rascunhos e guias prontas desse período passam a usar este preço. Guias já registradas não mudam de valor.</Aviso>
             }
         }
     </ChildContent>
@@ -251,13 +251,13 @@ else
 </Flutuante>
 
 @* ---------- Encerrar vigência ---------- *@
-<Flutuante Aberto="_encerrarPreco is not null" OnFechar="() => _encerrarPreco = null" Id="encerrar-preco" Tipo="modal modal--dialogo" Titulo="Encerrar vigência"
+<Flutuante Aberto="_encerrarPreco is not null" OnFechar="() => _encerrarPreco = null" Id="encerrar-preco" Tipo="modal modal--dialogo" Titulo="Parar de valer"
            Subtitulo="@(_encerrarPreco is { } ep ? $"{ep.CodigoTuss} · {Formato.Dinheiro(ep.Valor)} desde {Formato.Data(ep.VigenteDe)}" : null)">
     <ChildContent>
         @if (_rEncerrarPreco is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
         <CampoData Rotulo="Último dia" Id="ep-ultimo" @bind-Valor="_ultimoDiaDoPreco" Erro="@_rEncerrarPreco?.Erro("VigenteAte")" Dica="Depois desse dia, o procedimento fica sem preço até entrar um novo." data-foco />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _encerrarPreco = null">Voltar</Botao><Botao Tipo="principal" OnClick="EncerrarPrecoAsync" data-acao="confirmar-encerrar-vigencia">Encerrar vigência</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _encerrarPreco = null">Voltar</Botao><Botao Tipo="principal" OnClick="EncerrarPrecoAsync" data-acao="confirmar-encerrar-vigencia">Parar de valer</Botao></Rodape>
 </Flutuante>
 
 @* ---------- Encerrar convênio: definitivo ---------- *@
@@ -277,7 +277,7 @@ else
     /// <summary>Código TUSS: abre a tabela no procedimento (vem do "Incluir preço" da conferência da guia).</summary>
     [SupplyParameterFromQuery(Name = "procedimento")] public string? ProcedimentoNaUrl { get; set; }
 
-    private const string ServeODetalhe = "A tabela de preços com a vigência à vista e as regras do faturamento deste convênio. Pausar é por um tempo; encerrar é definitivo.";
+    private const string ServeODetalhe = "A tabela de preços, com a data em que cada um vale, e as regras do faturamento deste convênio. Pausar é por um tempo; encerrar é definitivo.";
     private static readonly IReadOnlyList<Aba> AbasDoConvenio = [new("tabela", "Tabela de preços"), new("regras", "Regras")];
 
     private readonly Leitura<IReadOnlyList<ItemDeConvenio>> _lista = new();
@@ -495,7 +495,7 @@ else
     {
         if (_preco is not { } np || _detalhe.Dado is not { } d) return;
         var faltando = new Dictionary<string, string>();
-        if (np.Desde is null) faltando["VigenteDe"] = "Informe a data do início da vigência.";
+        if (np.Desde is null) faltando["VigenteDe"] = "Informe desde quando o preço vale.";
         if (np.Valor is null) faltando["Valor"] = "Informe o valor (maior que zero, duas casas).";
         if (faltando.Count > 0)
         {
@@ -544,8 +544,8 @@ else
 
     private string Periodo(LinhaDaTabela h) => h switch
     {
-        { VigenteHoje: true, VigenteAte: null } => $"desde {Formato.Data(h.VigenteDe)} · vigente",
-        { VigenteHoje: true } => $"{Formato.Data(h.VigenteDe)} a {Formato.Data(h.VigenteAte!.Value)} · vigente",
+        { VigenteHoje: true, VigenteAte: null } => $"desde {Formato.Data(h.VigenteDe)} · valendo",
+        { VigenteHoje: true } => $"{Formato.Data(h.VigenteDe)} a {Formato.Data(h.VigenteAte!.Value)} · valendo",
         _ when h.VigenteDe > Relogio.Hoje => $"a partir de {Formato.Data(h.VigenteDe)} · agendado",
         { VigenteAte: { } ate } => $"{Formato.Data(h.VigenteDe)} a {Formato.Data(ate)}",
         _ => $"desde {Formato.Data(h.VigenteDe)}",

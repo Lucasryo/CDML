@@ -37,7 +37,7 @@
     default:
         var c = _conferencia!;
         <FaixaDeIndicadores Rotulo="O ano">
-            <Indicador Rotulo="Recebido no particular" Indice="0" Apoio="balcão, sem estornos" data-dmed="total"><Valor Quantia="c.Total" /></Indicador>
+            <Indicador Rotulo="Recebido no particular" Indice="0" Apoio="balcão, sem devoluções" data-dmed="total"><Valor Quantia="c.Total" /></Indicador>
             <Indicador Rotulo="Pessoas" Indice="1" Apoio="pacientes atendidos" data-dmed="pessoas"><span data-conta>@c.Pacientes</span></Indicador>
             <Indicador Rotulo="Entra no arquivo" Indice="2" Apoio="com CPF de quem pagou" data-dmed="no-arquivo"><Valor Quantia="c.TotalNoArquivo" /></Indicador>
             <Indicador Rotulo="Pendências" Indice="3" Apoio="@(c.Pronta ? "nada falta" : "falta CPF")" data-dmed="pendencias"><span class="@(c.Pronta ? null : "cor-atencao")" data-conta>@c.Pendencias.Count</span></Indicador>

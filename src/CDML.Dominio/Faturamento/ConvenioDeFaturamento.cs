@@ -317,7 +317,7 @@ public sealed class PrecoDeProcedimento
         ArgumentNullException.ThrowIfNull(autor);
         if (ultimoDia < VigenteDe)
         {
-            throw new RegraVioladaException("O fim da vigência vem depois do início.", "vigenteAte");
+            throw new RegraVioladaException("O último dia vem depois do dia em que o preço começou a valer.", "vigenteAte");
         }
 
         VigenteAte = ultimoDia;

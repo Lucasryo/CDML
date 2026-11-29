@@ -26,7 +26,7 @@ public sealed class LotesSobreOMotor(IServicoDeLotes servico) : ILotesNaTela
 
     public const string FraseDaEntrega = "Entrega registrada. O lote fica como entregue, com o protocolo.";
 
-    public const string FraseDoCancelamento = "Lote cancelado. As guias voltam para as baixadas sem lote.";
+    public const string FraseDoCancelamento = "Lote cancelado. As guias voltam para as registradas sem lote.";
 
     /// <summary>O resultado do motor na tela: a primeira linha da recusa é o resumo; as outras, uma falha por guia.</summary>
     public static ResultadoDaGeracaoDeLotes Geracao(Resultado<LotesGerados> r)

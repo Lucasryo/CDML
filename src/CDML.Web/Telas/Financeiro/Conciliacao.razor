@@ -15,11 +15,11 @@
    filtros de situação com contagem e o extrato lado a lado com os lançamentos, numa caixa só, com fio entre as linhas.
    O motor sugere, a pessoa confirma. O filtro vem do endereço (?situacao=) e volta para ele. A tela só desenha. *@
 
-<PageTitle>Conciliação · CDML</PageTitle>
+<PageTitle>Conferir o extrato · CDML</PageTitle>
 <header class="painel-cab">
     <div class="linha g-8">
-        <h1>Conciliação bancária</h1>
-        <AjudaDaTela @ref="_ajuda" Tela="Conciliação bancária" Serve="Compara o extrato do banco com os lançamentos do sistema: o sistema sugere os pares e a pessoa confirma." Termos="Termos" AoAbrir="FecharPopouts" />
+        <h1>Conferir o extrato</h1>
+        <AjudaDaTela @ref="_ajuda" Tela="Conferir o extrato" Serve="Compara o extrato do banco com os lançamentos do sistema: o sistema sugere os pares e a pessoa confirma." Termos="Termos" AoAbrir="FecharPopouts" />
     </div>
     <div class="linha g-8">
         <MenuDeChip Filtro="true" Rotulo="Conta" Id="cc-conta" Opcoes="_contas" Valor="@(_conta?.ToString())" ValorChanged="v => v is null ? Task.CompletedTask : TrocarContaAsync(v)" />
@@ -31,11 +31,11 @@
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Lendo o extrato…</p>
-        <FaixaDeIndicadores Rotulo="Números da conciliação">@foreach (var r in new[] { "Linhas do extrato", "Saldo no extrato", "Saldo pelo sistema", "Diferença a explicar" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Rotulo="Números do extrato">@foreach (var r in new[] { "Linhas do extrato", "Saldo no extrato", "Saldo pelo sistema", "Diferença a explicar" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="pares-caixa" data-estado="carregando"><ul class="pares">@for (var k = 0; k < 4; k++) {<li class="par"><div class="par__lado"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="curto" /></div><div class="par__meio"><Esqueleto Tamanho="curto" /></div><div class="par__lado"><Esqueleto Tamanho="longo" /><Esqueleto /></div></li>}</ul></div>
         break;
     case EstadoDaLeitura.Falha:
-        <FalhaAoCarregar Titulo="Falha ao carregar a conciliação" Texto="O extrato não foi lido. Nenhuma linha foi conciliada ou alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        <FalhaAoCarregar Titulo="Falha ao carregar o extrato" Texto="O extrato não foi lido. Nenhuma linha foi conferida ou alterada." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
         break;
     default:
         var p = _leitura.Dado;
@@ -50,14 +50,14 @@
         <section class="secao" aria-label="Andamento da importação" data-trilha-conciliacao>
             <Trilha Estado="TrilhaDaPagina(p)" AoAgir="AgirNaTrilhaAsync" AoAbrir="e => _abertaNaPagina = e" />
         </section>
-        <FaixaDeIndicadores Rotulo="Números da conciliação">
+        <FaixaDeIndicadores Rotulo="Números do extrato">
             <Indicador Rotulo="Linhas do extrato" Indice="0" Chave="linhas" RotuloDoDetalhe="Linhas do extrato, por situação" Aberto="@(_aberto == "linhas")" AoAlternar="@(() => Alternar("linhas"))"
-                       Apoio="@($"{Formato.Quantos(p.Conciliadas, "conciliada", "conciliadas")} · {Formato.Quantos(p.Sugeridas, "sugerida", "sugeridas")} · {p.SemPar} sem par")">
+                       Apoio="@($"{Formato.Quantos(p.Conciliadas, "conferida", "conferidas")} · {Formato.Quantos(p.Sugeridas, "sugerida", "sugeridas")} · {p.SemPar} sem par")">
                 <ChildContent><span class="num" data-indicador="linhas">@p.Linhas</span></ChildContent>
                 <Detalhe>
                     <p class="popout__titulo">Linhas do extrato <span class="popout__total num">@p.Linhas</span></p>
                     <dl class="popout__dados">
-                        <dt>Conciliadas</dt><dd>@p.Conciliadas</dd>
+                        <dt>Conferidas</dt><dd>@p.Conciliadas</dd>
                         <dt>Sugeridas, para conferir</dt><dd>@p.Sugeridas</dd>
                         <dt>Sem par</dt><dd>@p.SemPar</dd>
                     </dl>
@@ -93,7 +93,7 @@
             <Filtro Texto="A resolver" Contagem="p.Sugeridas + p.SemPar" Ativo="_filtro == Enderecos.AResolver" OnClick="() => Filtrar(Enderecos.AResolver)" data-chip="resolver" />
             <Filtro Texto="Sugeridas" Contagem="p.Sugeridas" Ativo="_filtro == Enderecos.Sugeridas" OnClick="() => Filtrar(Enderecos.Sugeridas)" data-chip="sugeridas" />
             <Filtro Texto="Sem par" Contagem="p.SemPar" Ativo="_filtro == Enderecos.SemPar" OnClick="() => Filtrar(Enderecos.SemPar)" data-chip="sem" />
-            <Filtro Texto="Conciliadas" Contagem="p.Conciliadas" Ativo="_filtro == Enderecos.Conciliadas" OnClick="() => Filtrar(Enderecos.Conciliadas)" data-chip="conciliadas" />
+            <Filtro Texto="Conferidas" Contagem="p.Conciliadas" Ativo="_filtro == Enderecos.Conciliadas" OnClick="() => Filtrar(Enderecos.Conciliadas)" data-chip="conciliadas" />
             <Busca Rotulo="Descrição ou valor" Id="cc-busca" @bind-Valor="_busca" />
         </div>
         var visiveis = Visiveis(p).ToList();
@@ -119,7 +119,7 @@
                                     <Botao Tipo="texto" Compacto="true" OnClick="() => ConfirmarAsync(par, false)" data-acao="confirmar">Confirmar</Botao>
                                     break;
                                 case EstadoDoPar.Conciliado:
-                                    <Selo Texto="Conciliado" Tipo="sucesso" Mudou="par.Id == _mudou" />
+                                    <Selo Texto="Conferido" Tipo="sucesso" Mudou="par.Id == _mudou" />
                                     <Botao Tipo="texto" Compacto="true" OnClick="() => DesfazerAsync(par)" data-acao="desfazer">Desfazer</Botao>
                                     break;
                                 default:
@@ -238,7 +238,7 @@
         <CampoTexto Rotulo="Descrição" Id="ll-desc" @bind-Valor="_lDescricao" data-foco />
         <CampoSelecao Rotulo="Categoria" Id="ll-cat" Opcoes="_categorias" @bind-Valor="_lCategoria" Erro="@_rLancar?.Erro("CategoriaId")" />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _lancar = null">Cancelar</Botao><Botao Tipo="principal" OnClick="LancarAsync" data-acao="confirmar-lancar-linha">Lançar e conciliar</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _lancar = null">Cancelar</Botao><Botao Tipo="principal" OnClick="LancarAsync" data-acao="confirmar-lancar-linha">Lançar e conferir</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -247,7 +247,7 @@
 
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
-        new("Conciliar", "confirmar que uma linha do extrato do banco e um lançamento do sistema são o mesmo dinheiro."),
+        new("Conferir o extrato", "confirmar que uma linha do extrato do banco e um lançamento do sistema são o mesmo dinheiro."),
         new("Sugerida", "linha para a qual o sistema achou um lançamento parecido; só vale depois de confirmada."),
         new("Sem par", "linha do extrato sem lançamento parecido: lance como receita ou despesa para ela ter par."),
         new("Diferença a explicar", "o saldo do extrato menos o saldo pelo sistema; some quando toda linha tem par."),
@@ -461,7 +461,7 @@
     {
         if (_conta is not { } c || _confirmando) return;
         var quantas = _leitura.Dado?.Pares.Count(x => x.Estado == EstadoDoPar.Sugerido) ?? 0;
-        if (!await Dialogos.ConfirmarAsync($"Confirmar {Formato.Quantos(quantas, "sugestão", "sugestões")}?", "Cada linha do extrato fica conciliada com o lançamento sugerido. Desfazer depois é par a par.",
+        if (!await Dialogos.ConfirmarAsync($"Confirmar {Formato.Quantos(quantas, "sugestão", "sugestões")}?", "Cada linha do extrato fica conferida com o lançamento sugerido. Desfazer depois é par a par.",
                 "Confirmar todas", perigo: true)) return;
         _confirmando = true; _falhaAoConfirmar = null;
         StateHasChanged();

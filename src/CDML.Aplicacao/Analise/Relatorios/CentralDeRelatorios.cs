@@ -662,8 +662,8 @@ public sealed partial class CentralDeRelatorios(
     internal static string NomeDaSituacao(SituacaoDaGuia s) => s switch
     {
         SituacaoDaGuia.Rascunho => "Rascunho",
-        SituacaoDaGuia.Pronta => "Pronta para baixar",
-        SituacaoDaGuia.Baixada => "Baixada, aguardando retorno",
+        SituacaoDaGuia.Pronta => "Pronta para registrar",
+        SituacaoDaGuia.Baixada => "Registrada, aguardando retorno",
         SituacaoDaGuia.Paga => "Paga",
         SituacaoDaGuia.Glosada => "Glosada",
         SituacaoDaGuia.EmRecurso => "Em recurso",

@@ -14,7 +14,7 @@
         @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
         @if (!PodeEstornar)
         {
-            <p>O financeiro confere a conta e faz a devolução pelo estorno. O pedido fica no pacote, com o seu nome.</p>
+            <p>O financeiro confere a conta e faz a devolução. O pedido fica no pacote, com o seu nome.</p>
             <CampoTexto Rotulo="Motivo" Id="cp-motivo" @bind-Valor="_motivo" Erro="@_r?.Erro("motivo")" Exemplo="Paciente mudou de cidade" Maximo="300" data-foco />
         }
         else if (_conta is null && _lendo)
@@ -50,7 +50,7 @@
                     @if (c.ADevolver > 0 && c.Pagamentos.Count > 0)
                     {
                         <section aria-labelledby="cp-pagamentos" data-pagamentos-do-pacote>
-                            <h3 id="cp-pagamentos">O estorno sai destes pagamentos</h3>
+                            <h3 id="cp-pagamentos">A devolução sai destes pagamentos</h3>
                             <ul class="lista-curta">
                                 @foreach (var pg in c.Pagamentos)
                                 {
