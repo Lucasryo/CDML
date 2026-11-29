@@ -86,15 +86,21 @@
     private Guid _chave = Guid.NewGuid();
     /// <summary>Conta as preparações: só a do devedor escolhido por último aplica a "última vez".</summary>
     private int _preparo;
+    /// <summary>A leitura das contas, que a "última vez" espera para achar a conta na lista.</summary>
+    private Task? _contasCarregando;
     /// <summary>F1: depois que o servidor confirmou, o botão vira "Recebimento registrado" com o ✓ por um instante.</summary>
     private string? _feito;
 
     protected override async Task OnInitializedAsync()
     {
         _data = Relogio.Hoje;
-        _contas = (await Cadastros.ContasAsync()).Where(c => c.Ativa).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
+        _contasCarregando = CarregarContasAsync();
+        await _contasCarregando;
         if (Titulo is not null) await PrepararAsync(Titulo);
     }
+
+    private async Task CarregarContasAsync() =>
+        _contas = (await Cadastros.ContasAsync()).Where(c => c.Ativa).Select(c => new Opcao(c.Id.ToString(), c.Nome)).ToList();
 
     private async Task PrepararAsync(TituloAReceber t)
     {
@@ -107,6 +113,8 @@
         var preparo = ++_preparo;
         var contraparte = (await Servico.DetalheAsync(t.Id))?.ContraparteId;
         var ultima = contraparte is { } c ? await Servico.UltimaVezAsync(c) : null;
+        // v96.1: do topo, o devedor pode ser escolhido antes de as contas chegarem; sem elas, a conta da última vez caía (CI carregado).
+        if (_contasCarregando is not null) await _contasCarregando;
         // v96: a frase já está na tela enquanto a "última vez" chega. Outro devedor escolhido nesse meio-tempo vence a resposta
         // velha, e a forma ou a conta que a pessoa já escolheu fica (a resposta só preenche o que está vazio).
         if (preparo != _preparo) return;

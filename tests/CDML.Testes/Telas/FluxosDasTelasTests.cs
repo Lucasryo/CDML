@@ -190,6 +190,43 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeFalse();
     }
 
+    /// <summary>
+    /// v96.1 (CI do #291, Recebimento_em_frase_vem_como_na_ultima_vez): do topo, a pessoa escolhe o devedor antes de as contas
+    /// chegarem. A conta da última vez não pode cair por isso: a "última vez" espera as contas. O portão segura as contas até
+    /// depois da escolha, a ordem que o CI carregado pegava às vezes.
+    /// </summary>
+    [Fact]
+    public void Conta_da_ultima_vez_vem_mesmo_com_as_contas_chegando_depois_do_devedor()
+    {
+        var portao = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var armado = false;
+        Services.AddScoped<ICadastros>(sp =>
+        {
+            var real = ActivatorUtilities.CreateInstance<CDML.Web.Previa.CadastrosDaPrevia>(sp);
+            return Espia.De<ICadastros>(real, nameof(ICadastros.ContasAsync), _ => { }, _ => Volatile.Read(ref armado) ? ContasDepoisDo(portao.Task, real) : null);
+        });
+        var t = RenderComponent<Painel>();
+        Pronto(t);
+        Esperar(t, () => t.FindAll("[data-acao=registrar-topo]").Count == 1);
+        Volatile.Write(ref armado, true);
+        NaFila(t, () => t.Find("[data-acao=registrar-topo]").Click());
+        Esperar(t, () => t.FindAll("[data-popout-recebimento] #r-devedor").Count == 1);
+        EscolherNoChip(t, "r-devedor", "Ana Paula Ferreira");
+
+        portao.SetResult();
+        Contem(t, "[data-ultima-vez]", "como na última vez");
+        NaFila(t, () => { });
+        t.Find("#r-forma").TextContent.Should().Contain("Pix");
+        t.Find("#r-conta").ClassList.Should().NotContain("campo-frase--marcado", "a conta da última vez vem mesmo com as contas chegando depois");
+        t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeFalse();
+    }
+
+    private static async Task<IReadOnlyList<ContaFinanceira>> ContasDepoisDo(Task portao, CDML.Web.Previa.CadastrosDaPrevia real)
+    {
+        await portao;
+        return await real.ContasAsync();
+    }
+
     private static async Task<UltimaVezDoDevedor?> UltimaVezDepoisDo(Task portao, IContasAReceber real, Guid contraparte)
     {
         await portao;
