@@ -17,7 +17,7 @@ O que reprova (cada regra diz a lição de onde veio):
   5. chave         Nenhum "{nome}" nem "{{...}}" em texto de tela de .razor (o modelo aparecendo cru, v91).
      palavra       Nenhuma palavra difícil em texto de tela de .razor (adendo D da v93, palavras-simples.md do Design):
                    contraparte, competência, vigência/vigente, conciliação/conciliar, estorno/estornar, guia baixada/baixar a
-                   guia, inadimplência, TUSS (fora de "código TUSS"), CBO (fora de "(CBO)") e natureza.
+                   guia, inadimplência, TUSS (fora de "código TUSS"), CBO (fora de "(CBO)"), natureza, especialidade e "retorno grátis" (v95).
   6. ficticio      Nenhum "(exemplo)", "(fictício)" ou "(fictícia)" num texto da prévia (src/**/Previa/): o dado fictício
                    tem cara de dado de verdade.
 
@@ -499,6 +499,12 @@ PALAVRAS = [
     (re.compile(r"(?<![Cc]ódigo )(?<![Cc]ódigos )(?<!\()\bTUSS\b(?!\))"), "TUSS → código (\"o código TUSS do convênio\")"),
     (re.compile(r"(?<!\()\bCBO\b(?!\))"), "CBO → código da profissão (CBO)"),
     (re.compile(r"\bnaturezas?\b", re.I), "natureza → tipo"),
+    # v95 (dono, 29/11): sem especialidade nas telas; só profissional e tipo de atendimento (CONTRATO-v95.md).
+    # O "x.Especialidade" de uma expressão é propriedade, não texto: só a palavra solta conta.
+    (re.compile(r"(?<![.\w])especialidades?\b", re.I), "especialidade → tipo de atendimento ou profissional"),
+    # v95, adendo do dono: o retorno é um tipo de atendimento comum, com o próprio preço (pode ser R$ 0,00); nada de "grátis no prazo".
+    (re.compile(r"\bretornos? gr[áa]tis\b|\bgr[áa]tis no prazo\b|\bgr[áa]tis em até\b", re.I),
+     "retorno grátis → o retorno é um tipo de atendimento com preço próprio"),
 ]
 
 

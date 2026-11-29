@@ -32,7 +32,7 @@
                 @* Fase 2 da evolução: o modelo da especialidade já vem; "Trocar modelo" abre a lista (os 12 do catálogo e os seus). *@
                 <div class="linha linha--quebra g-8" data-modelo-atual="@_modelo?.Nome">
                     <span class="forte">@(_modelo?.Nome ?? "Escolha o modelo")</span>
-                    @if (_modelo is { DaEspecialidade: true } atual && string.Equals(atual.Especialidade, EspecialidadeSugerida, StringComparison.OrdinalIgnoreCase)) {<span class="t-12 suave">Modelo da sua especialidade.</span>}
+                    @if (_modelo is { DaEspecialidade: true } atual && string.Equals(atual.Especialidade, EspecialidadeSugerida, StringComparison.OrdinalIgnoreCase)) {<span class="t-12 suave">Modelo sugerido para você.</span>}
                     <Botao Tipo="texto" Compacto="true" OnClick="() => _trocando = !_trocando" aria-expanded="@(_trocando ? "true" : "false")" data-acao="trocar-modelo">@(_trocando ? "Fechar a lista" : "Trocar modelo")</Botao>
                 </div>
                 @if (_trocando)

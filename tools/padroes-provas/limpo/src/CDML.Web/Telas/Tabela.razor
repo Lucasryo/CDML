@@ -11,6 +11,8 @@
     @* palavra-tecnica-justificada: é o nome da guia na ANS que a recepção digita no portal *@
     <p>Natureza da guia</p>
     <CampoTexto Rotulo="Código TUSS" Dica="O código TUSS do convênio." />
+    <Selo Texto="@(Item.Especialidade ?? string.Empty)" Tipo="sucesso" />
+    <p>Retorno com o mesmo profissional</p>
 </Flutuante>
 @code {
     private bool _gravando; private string Nome = ""; private string Sub = ""; private string Valor = ""; private int? Pct;
