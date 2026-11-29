@@ -260,3 +260,67 @@
 /* v91: na prévia do importador, "O que acontece" quebra a linha; o erro longo passava da tabela e pedia rolagem de lado em 1366. */
 [data-importacao] .tabela tr[data-linha-previa] > td:not(.num) { white-space: normal; overflow-wrap: break-word; min-width: var(--larg-200); }
 @media (max-width: 767px) { [data-importacao] > .linha:has(> .t-12.cresce) { flex-wrap: wrap; } [data-importacao] > .linha > .t-12.cresce { flex-basis: 100%; } }
+
+/* ── v93 · Serviços e preços num lugar só (Design, 29/11/2026) ──────────────────────────────────────────────────────────
+   Uma linha por serviço, com o Particular e uma coluna por convênio. A célula de preço é um botão: o clique troca o botão
+   por um campo de dinheiro na própria célula (Enter grava, Esc cancela). "Novo serviço" começa por quatro cartões (o que é).
+   Ganchos: [data-servicos], td.col-preco[data-coluna], .preco-celula, .preco-edicao, .tipos-de-servico, .precos-do-servico. */
+[data-servicos] .tabela th.col-preco, [data-servicos] .tabela td.col-preco { width: var(--larg-128); min-width: var(--larg-128); text-align: right; }
+[data-servicos] .tabela td.col-preco { padding-top: var(--esp-4); padding-bottom: var(--esp-4); }
+/* O nome do serviço nunca vira "Cardi…": a coluna do nome tem piso de 200 e quebra a linha; com muitos convênios, a tabela
+   rola de lado dentro da caixa (o nome fica preso à esquerda). Na edição, o campo ocupa a célula e os dois botões descem para baixo dele, à direita. */
+[data-servicos] .tabela td.col-folga { min-width: var(--larg-200); white-space: normal; overflow-wrap: break-word; }
+[data-servicos] .tabela td.col-folga .celula > span { white-space: normal; }
+[data-servicos] .tabela th.col-preco--destaque { color: var(--cor-acao-texto); }
+.preco-celula { display: inline-flex; flex-direction: column; align-items: flex-end; justify-content: center; width: 100%; min-height: var(--controle-40);
+  padding: 0 var(--esp-8); border: var(--traco-1) solid transparent; border-radius: var(--raio-8); background: none; color: var(--cor-texto);
+  font: inherit; font-variant-numeric: tabular-nums; font-weight: var(--peso-medio); cursor: pointer;
+  transition: border-color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao); }
+.preco-celula:hover { border-color: var(--cor-borda-controle); background: var(--cor-fundo); }
+.preco-celula--vazia { color: var(--cor-texto-suave); font-weight: var(--peso-normal); }
+.preco-celula--vazia:hover { color: var(--cor-acao-texto); }
+.preco-celula__sub { font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); font-weight: var(--peso-normal); }
+.preco-edicao { display: flex; flex-direction: column; align-items: flex-end; gap: var(--esp-4); }
+.preco-edicao__campos { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--esp-4); }
+.preco-edicao .dinheiro { flex: 1 1 100%; width: 100%; }
+.preco-edicao .botao { flex: none; }
+.preco-edicao__erro { max-width: var(--larg-200); font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-erro); text-align: right; white-space: normal; }
+
+/* "Novo serviço": o que é, em quatro cartões de escolha (role=radio). */
+.tipos-de-servico { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--esp-8); }
+.tipo-de-servico { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-4); padding: var(--esp-16); text-align: left;
+  border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-16); background: var(--cor-fundo); color: var(--cor-texto);
+  font: inherit; cursor: pointer; transition: border-color var(--mov-rapido) var(--curva-padrao), background-color var(--mov-rapido) var(--curva-padrao); }
+.tipo-de-servico:hover { border-color: var(--cor-acao); }
+.tipo-de-servico .icone { width: var(--esp-24); height: var(--esp-24); color: var(--cor-texto-suave); }
+.tipo-de-servico__nome { font-weight: var(--peso-medio); }
+.tipo-de-servico__apoio { font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
+.tipo-de-servico[aria-checked="true"] { border-color: var(--cor-acao); background: var(--cor-acao-suave); }
+.tipo-de-servico[aria-checked="true"] .icone, .tipo-de-servico[aria-checked="true"] .tipo-de-servico__nome { color: var(--cor-acao-texto); }
+
+/* Os preços do serviço (no Novo serviço e no pop-out): uma linha por coluna da lista, o nome à esquerda e o valor à direita. */
+.precos-do-servico { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-8) var(--esp-24); }
+.preco-da-coluna { display: grid; grid-template-columns: minmax(0, 1fr) var(--larg-160); align-items: center; gap: var(--esp-16);
+  min-height: var(--controle-48); border-bottom: var(--traco-1) solid var(--cor-borda); }
+.preco-da-coluna__nome { min-width: 0; overflow-wrap: break-word; }
+.preco-da-coluna__desde { display: block; font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
+.retorno-da-consulta { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-16); }
+.retorno-da-consulta .campo { width: var(--larg-128); }
+
+@media (pointer: coarse), (max-width: 1023px) {
+  .preco-celula { min-height: var(--controle-48); }
+  .preco-edicao .botao { min-width: var(--controle-48); min-height: var(--controle-48); }
+}
+@media (max-width: 767px) {
+  .tipos-de-servico { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .precos-do-servico { grid-template-columns: minmax(0, 1fr); }
+  .preco-da-coluna { grid-template-columns: minmax(0, 1fr) var(--larg-128); }
+  /* No cartão da lista (celular.css), cada preço leva o nome da coluna em cima e ocupa meia linha. */
+  [data-servicos] .tabela td.col-preco { flex: 1 1 calc(50% - var(--esp-8)); width: auto; min-width: 0; text-align: left; }
+  [data-servicos] .tabela td.col-preco[data-coluna]::before { content: attr(data-coluna); display: block; font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
+  [data-servicos] .tabela td.col-preco .preco-celula { align-items: flex-start; padding: 0; }
+  /* No celular, o cartão mostra o Particular e só os convênios com preço; o preço que falta se põe no pop-out do serviço. */
+  [data-servicos] .tabela td.col-preco:not([data-celula="particular"]):has(> .preco-celula--vazia), [data-servicos] .tabela td.col-preco:empty { display: none; }
+  [data-servicos] .tabela td.col-preco .preco-edicao { align-items: flex-start; }
+  [data-servicos] .tabela td.col-preco .preco-edicao__erro { text-align: left; }
+}
