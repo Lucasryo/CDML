@@ -221,13 +221,17 @@
                             var chave = Celula(col.ConvenioId);
                             var atual = s.Precos.FirstOrDefault(p => p.ConvenioId == col.ConvenioId);
                             <div class="preco-da-coluna" data-preco-do-servico="@chave">
-                                <label class="preco-da-coluna__nome" for="@($"sv-preco-{chave}")">@col.Nome
-                                    @if (atual?.Desde is { } d) {<span class="preco-da-coluna__desde">vale desde @Formato.Data(d)</span>}</label>
+                                @* QA v95.1: o "Remover preço" fica no rótulo do próprio preço, logo abaixo de "vale desde", com a largura do texto (solto
+                                   embaixo do campo, o fio da linha o separava do preço dele e ele parecia ser do preço de baixo). *@
+                                <div class="preco-da-coluna__rotulo">
+                                    <label class="preco-da-coluna__nome" for="@($"sv-preco-{chave}")">@col.Nome
+                                        @if (atual?.Desde is { } d) {<span class="preco-da-coluna__desde">vale desde @Formato.Data(d)</span>}</label>
+                                    @if (PodePreco && atual?.PrecoId is { } precoDaColuna && s.Ativo)
+                                    {
+                                        <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => RemoverPrecoAsync(s, precoDaColuna, atual.Valor, col.Nome)" data-acao="remover-preco-do-servico">Remover preço</Botao>
+                                    }
+                                </div>
                                 <CampoDinheiro Rotulo="@col.Nome" Id="@($"sv-preco-{chave}")" Valor="e.Precos.GetValueOrDefault(chave)" ValorChanged="v => e.Precos[chave] = v" Exemplo="—" Classe="campo--sem-rotulo" Opcional="true" />
-                                @if (PodePreco && atual?.PrecoId is { } precoDaColuna && s.Ativo)
-                                {
-                                    <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => RemoverPrecoAsync(s, precoDaColuna, atual.Valor, col.Nome)" data-acao="remover-preco-do-servico">Remover preço</Botao>
-                                }
                             </div>
                         }
                     </div>
