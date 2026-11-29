@@ -167,4 +167,20 @@ public class CampoEscolhaTests : ContextoDasTelas
         BuscaDeEscolha.Filtrar(opcoes, "  ").Should().HaveCount(3, "busca vazia mostra tudo");
         BuscaDeEscolha.Filtrar(opcoes, "conv b").Select(o => o.Valor).Should().ContainSingle().Which.Should().Be("c2", "cada palavra precisa aparecer");
     }
+
+    /// <summary>v95 (dono: "Nada com DIU" no Agendar): a sigla do dia a dia acha o tipo com o nome por extenso, e o contrário segue valendo.</summary>
+    [Fact]
+    public void Busca_de_escolha_acha_pela_sigla_do_dia_a_dia()
+    {
+        IReadOnlyList<OpcaoDeEscolha> tipos =
+        [
+            new("usg", "Ultrassonografia", "Exame"), new("ecg", "Eletrocardiograma", "Exame"), new("diu", "Colocação de dispositivo intrauterino", "Procedimento ou sessão"),
+            new("usgm", "USG mama", "Exame"), new("cons", "Consulta de ginecologia", "Consulta"),
+        ];
+        BuscaDeEscolha.Filtrar(tipos, "USG").Select(o => o.Valor).Should().BeEquivalentTo(["usg", "usgm"], "a sigla acha o nome por extenso e o nome com a sigla");
+        BuscaDeEscolha.Filtrar(tipos, "ecg").Select(o => o.Valor).Should().Equal(["ecg"]);
+        BuscaDeEscolha.Filtrar(tipos, "diu").Select(o => o.Valor).Should().Equal(["diu"]);
+        BuscaDeEscolha.Filtrar(tipos, "usg mama").Select(o => o.Valor).Should().Equal(["usgm"], "cada palavra ainda precisa aparecer");
+        BuscaDeEscolha.Filtrar(tipos, "xqzw").Should().BeEmpty("sem sigla nem nome, nada");
+    }
 }
