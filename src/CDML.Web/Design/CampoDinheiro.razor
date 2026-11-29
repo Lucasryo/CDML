@@ -19,6 +19,11 @@
     /// <summary>O selo ao lado do rótulo (ver <see cref="Campo.Selo"/>).</summary>
     [Parameter] public string? Selo { get; set; }
     [Parameter] public string SeloTipo { get; set; } = "contorno";
+    /// <summary>
+    /// v93: avisa se o texto digitado não deu para ler ("abc"). Sem isso, a tela só via Valor nulo e confundia "não li" com
+    /// "apagou" (a célula de Serviços e preços perguntava "Tirar o preço?" para um erro de digitação).
+    /// </summary>
+    [Parameter] public EventCallback<bool> NaoLeuChanged { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private string _texto = string.Empty;
@@ -42,5 +47,6 @@
         if (lido is not null) _texto = Formato.Numero(lido.Value);
         _ultimo = lido;
         await ValorChanged.InvokeAsync(lido);
+        await NaoLeuChanged.InvokeAsync(_erroDeLeitura is not null);
     }
 }
