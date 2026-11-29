@@ -266,12 +266,12 @@ public sealed class PainelDoFaturamentoDaPrevia(IRelogio relogio) : IPainelDoFat
         };
         IReadOnlyList<TotalPorSituacaoDaGuia> ciclo = aba switch
         {
-            AbaDoPainel.Hoje => [new(SituacaoDaGuia.Rascunho, "Rascunho", 2, 163.20m), new(SituacaoDaGuia.Pronta, "Pronta para baixar", 1, 120.00m),
-                new(SituacaoDaGuia.Baixada, "Baixada · aguardando pagamento", 0, 0m), new(SituacaoDaGuia.Paga, "Paga", 0, 0m), new(SituacaoDaGuia.Cancelada, "Cancelada", 0, 0m)],
-            AbaDoPainel.Trinta => [new(SituacaoDaGuia.Rascunho, "Rascunho", 6, 474.87m), new(SituacaoDaGuia.Pronta, "Pronta para baixar", 5, 443.94m),
-                new(SituacaoDaGuia.Baixada, "Baixada · aguardando pagamento", 8, 1011.40m), new(SituacaoDaGuia.Paga, "Paga", 6, 562.15m), new(SituacaoDaGuia.Cancelada, "Cancelada", 1, 43.37m)],
-            _ => [new(SituacaoDaGuia.Rascunho, "Rascunho", 6, 474.87m), new(SituacaoDaGuia.Pronta, "Pronta para baixar", 5, 443.94m),
-                new(SituacaoDaGuia.Baixada, "Baixada · aguardando pagamento", 5, 710.20m), new(SituacaoDaGuia.Paga, "Paga", 2, 179.35m), new(SituacaoDaGuia.Cancelada, "Cancelada", 0, 0m)],
+            AbaDoPainel.Hoje => [new(SituacaoDaGuia.Rascunho, "Rascunho", 2, 163.20m), new(SituacaoDaGuia.Pronta, "Pronta para registrar", 1, 120.00m),
+                new(SituacaoDaGuia.Baixada, "Registrada · aguardando pagamento", 0, 0m), new(SituacaoDaGuia.Paga, "Paga", 0, 0m), new(SituacaoDaGuia.Cancelada, "Cancelada", 0, 0m)],
+            AbaDoPainel.Trinta => [new(SituacaoDaGuia.Rascunho, "Rascunho", 6, 474.87m), new(SituacaoDaGuia.Pronta, "Pronta para registrar", 5, 443.94m),
+                new(SituacaoDaGuia.Baixada, "Registrada · aguardando pagamento", 8, 1011.40m), new(SituacaoDaGuia.Paga, "Paga", 6, 562.15m), new(SituacaoDaGuia.Cancelada, "Cancelada", 1, 43.37m)],
+            _ => [new(SituacaoDaGuia.Rascunho, "Rascunho", 6, 474.87m), new(SituacaoDaGuia.Pronta, "Pronta para registrar", 5, 443.94m),
+                new(SituacaoDaGuia.Baixada, "Registrada · aguardando pagamento", 5, 710.20m), new(SituacaoDaGuia.Paga, "Paga", 2, 179.35m), new(SituacaoDaGuia.Cancelada, "Cancelada", 0, 0m)],
         };
         IReadOnlyList<GuiasDoConvenio> porConvenio = aba switch
         {

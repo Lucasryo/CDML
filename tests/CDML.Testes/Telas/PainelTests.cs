@@ -71,7 +71,7 @@ public class PainelTests : ContextoDasTelas
         tela.FindAll(".indicador .quadrado-icone, .indicador [class*=estado-v5__icone]").Should().BeEmpty("a v6 tirou a pastilha de ícone do indicador");
         tela.Find("[data-indicador-abre=vencido] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ títulos, o mais antigo há \\d+ dias$");
         tela.Find("[data-indicador-abre=entrou] .indicador__apoio").TextContent.Should().StartWith("de R$").And.EndWith("previstos no período");
-        tela.Find("[data-indicador-abre=saldo] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ contas?, conciliado até \\d\\d/\\d\\d$");
+        tela.Find("[data-indicador-abre=saldo] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ contas?, conferido até \\d\\d/\\d\\d$");
 
         tela.Find("[data-notou]").TextContent.Should().Contain("a receber em atraso").And.Contain("O mais antigo venceu há");
         tela.FindAll("[data-notou] mark").Should().HaveCount(3);

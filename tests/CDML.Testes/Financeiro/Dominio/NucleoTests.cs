@@ -100,14 +100,14 @@ public class TituloEMovimentoTests
 
         var estorno = t.EstornarBaixa(original, "Lançado em duplicidade", new DateOnly(2026, 11, 12), null, Camila, Agora);
         var deNovo = () => t.EstornarBaixa(original, "de novo", new DateOnly(2026, 11, 12), null, Camila, Agora);
-        deNovo.Should().Throw<RegraVioladaException>().WithMessage("*já foi estornado*");
+        deNovo.Should().Throw<RegraVioladaException>().WithMessage("*já foi devolvido*");
         var doEstorno = () => estorno.Estornar("x", new DateOnly(2026, 11, 12), null, Camila, Agora);
-        doEstorno.Should().Throw<RegraVioladaException>().WithMessage("*já é um estorno*");
+        doEstorno.Should().Throw<RegraVioladaException>().WithMessage("*já é uma devolução*");
 
         var conciliado = t.Baixar(Baixa(t, 100m), null, Camila, Agora);
         conciliado.Conciliar(Guid.NewGuid(), Camila, Agora);
         var acao = () => t.EstornarBaixa(conciliado, "erro", new DateOnly(2026, 11, 12), null, Camila, Agora);
-        acao.Should().Throw<RegraVioladaException>().WithMessage("*desfaça a conciliação*");
+        acao.Should().Throw<RegraVioladaException>().WithMessage("*desfaça a conferência*");
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public class TituloEMovimentoTests
         var t = Novo();
         t.Baixar(Baixa(t, 100m), null, Camila, Agora);
         var acao = () => t.Cancelar("Lançado errado", Camila, Agora);
-        acao.Should().Throw<RegraVioladaException>().WithMessage("*estorne os pagamentos*");
+        acao.Should().Throw<RegraVioladaException>().WithMessage("*devolva os pagamentos*");
     }
 
     [Fact]

@@ -385,18 +385,16 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Dados_da_clinica_com_CNPJ_incompleto_e_recusado_no_campo_e_nao_ha_aba_de_email()
+    public void Integracoes_so_tem_o_WhatsApp_sem_aba_de_email_nem_dados_da_clinica()
     {
-        NavegarPara("configuracao/integracoes?aba=clinica");
+        // v93 (adendo A): os dados da clínica foram para A clínica › Dados e timbre (o CNPJ incompleto é recusado lá: AClinicaTelaTests).
+        NavegarPara("configuracao/integracoes?aba=whatsapp");
         var t = RenderComponent<CDML.Web.Telas.Configuracao.Integracoes>();
-        Esperar(t, () => t.FindAll("#cl-cnpj").Count == 1);
-        t.Find("#cl-cnpj").Input("12.345");
-        t.Find("[data-acao=salvar-clinica]").Click();
-        Esperar(t, () => t.FindAll("#cl-cnpj-erro").Count == 1);
-        t.Find("#cl-cnpj-erro").TextContent.Should().Contain("14 números");
-
-        t.FindAll("[role=tab], .segmento").Should().NotBeEmpty().And.NotContain(b => b.TextContent.Contains("E-mail", StringComparison.Ordinal),
+        Esperar(t, () => t.FindAll("[role=tab], .segmento").Count > 0);
+        t.FindAll("#cl-cnpj").Should().BeEmpty("os dados da clínica saíram de Integrações");
+        t.FindAll("[role=tab], .segmento").Should().NotContain(b => b.TextContent.Contains("E-mail", StringComparison.Ordinal),
             "o e-mail automático é configurado no servidor, não nesta tela (dono, 19/11/2026)");
+        t.FindAll("[role=tab], .segmento").Should().NotContain(b => b.TextContent.Contains("Dados da clínica", StringComparison.Ordinal) || b.TextContent.Contains("PIX", StringComparison.Ordinal));
     }
 
     [Fact]

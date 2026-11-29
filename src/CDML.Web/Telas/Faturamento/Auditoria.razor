@@ -24,7 +24,7 @@
 <header class="painel-cab">
     <div class="linha g-8">
         <h1>Auditoria e lotes</h1>
-        <AjudaDaTela Tela="Auditoria e lotes" Serve="Mostra o que a conferência achou nas guias ainda não baixadas e junta as guias já baixadas no arquivo de lote (XML TISS) que a clínica entrega no portal do convênio." Termos="Termos" />
+        <AjudaDaTela Tela="Auditoria e lotes" Serve="Mostra o que a conferência achou nas guias ainda não registradas e junta as guias já registradas no arquivo de lote (XML TISS) que a clínica entrega no portal do convênio." Termos="Termos" />
     </div>
     @if (_aba == AbaLotes && _lotes.Dado is { SemLote.Count: > 0 } pl && PodeGerar)
     {
@@ -67,7 +67,7 @@
             @AbasDaTela(a.Achados.Count, LotesNaAba)
             if (n.Conferidas == 0)
             {
-                <EstadoVazio Titulo="Nenhuma guia para conferir" Texto="Nenhuma está em rascunho ou pronta: já foram baixadas, ou ainda não há guia.">
+                <EstadoVazio Titulo="Nenhuma guia para conferir" Texto="Nenhuma está em rascunho ou pronta: já foram registradas, ou ainda não há guia.">
                     <Acoes><Botao Href="faturamento/guias">Abrir as guias</Botao></Acoes>
                 </EstadoVazio>
                 break;
@@ -75,7 +75,7 @@
             if (a.Achados.Count == 0)
             {
                 <EstadoVazio Titulo="Nenhuma pendência nem aviso" Texto="@($"A conferência não achou nada nas {Formato.Quantos(n.Conferidas, "guia conferida", "guias conferidas")}.")">
-                    <Acoes><Botao Href="faturamento/guias?lote=1">Baixar em lote nas guias</Botao></Acoes>
+                    <Acoes><Botao Href="faturamento/guias?lote=1">Registrar em lote nas guias</Botao></Acoes>
                 </EstadoVazio>
                 break;
             }
@@ -91,7 +91,7 @@
                 <MiniaturaDoDetalhe Context="x"><Icone Nome="escudo" /></MiniaturaDoDetalhe>
                 <ApoioDoDetalhe Context="x"><Selo Texto="@Efeito(x.Efeito)" Tipo="@Tom(x.Efeito)" /><span class="suave t-12">@x.Convenio · @Formato.Quantos(x.Guias.Count, "guia", "guias") · @Formato.Dinheiro(x.Valor)</span></ApoioDoDetalhe>
                 <Detalhe Context="x">
-                    <p class="t-12 suave" data-efeito-em-frase>@(x.Efeito == EfeitoDaRegra.Bloqueia ? "Enquanto a pendência existir, a guia não fica pronta para baixar no portal." : "O aviso não impede a guia de ficar pronta: confira antes de baixar.")</p>
+                    <p class="t-12 suave" data-efeito-em-frase>@(x.Efeito == EfeitoDaRegra.Bloqueia ? "Enquanto a pendência existir, a guia não fica pronta para registrar no portal." : "O aviso não impede a guia de ficar pronta: confira antes de baixar.")</p>
                     <ul class="lista-toque" data-guias-da-regra>
                         @foreach (var g in x.Guias)
                         {
@@ -119,7 +119,7 @@ else
     {
         case EstadoDaLeitura.Carregando when _lotes.Dado is null:
             <p class="so-leitor" role="status">Carregando os lotes…</p>
-            <FaixaDeIndicadores Rotulo="Números dos lotes">@foreach (var r in new[] { "Baixadas sem lote", "Lotes gerados no mês", "Entregues no mês", "Aguardando entrega" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+            <FaixaDeIndicadores Rotulo="Números dos lotes">@foreach (var r in new[] { "Registradas sem lote", "Lotes gerados no mês", "Entregues no mês", "Aguardando entrega" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
             @AbasDaTela(AchadosNaAba, null)
             <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
             break;
@@ -131,7 +131,7 @@ else
             var p = _lotes.Dado!;
             var s = p.Resumo;
             <FaixaDeIndicadores Rotulo="Números dos lotes">
-                <Indicador Rotulo="Baixadas sem lote" Indice="0" data-numero="sem-lote">
+                <Indicador Rotulo="Registradas sem lote" Indice="0" data-numero="sem-lote">
                     <ChildContent><span data-conta><Contagem Quantidade="s.BaixadasSemLote" Acao="_acao" /></span></ChildContent>
                     <ApoioRico><Valor Quantia="s.ValorSemLote" Acao="_acao" /></ApoioRico>
                 </Indicador>
@@ -165,8 +165,8 @@ else
                 <section class="cartao cartao--sem-respiro" aria-labelledby="sem-lote" data-sem-lote @ref="_semLoteRef">
                     <div class="tabela-rolagem">
                         <table class="tabela">
-                            <caption class="so-leitor" id="sem-lote">Guias baixadas que ainda não estão em lote, por convênio, competência e tipo</caption>
-                            <thead><tr><th scope="col" class="col-folga">Baixadas sem lote</th><th scope="col">Competência</th><th scope="col">Tipo</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
+                            <caption class="so-leitor" id="sem-lote">Guias registradas que ainda não estão em lote, por convênio, mês e tipo</caption>
+                            <thead><tr><th scope="col" class="col-folga">Registradas sem lote</th><th scope="col">Mês</th><th scope="col">Tipo</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
                             <tbody>
                                 @foreach (var g in p.SemLote)
                                 {
@@ -187,7 +187,7 @@ else
             }
             @if (p.Lotes.Count == 0)
             {
-                <EstadoVazio Titulo="Nenhum lote gerado ainda" Texto="@(p.SemLote.Count > 0 ? "Gere o lote das guias baixadas: o arquivo XML fica aqui para baixar e entregar no portal do convênio." : "O lote junta as guias já baixadas no portal. Quando houver guia baixada, ela aparece aqui.")" />
+                <EstadoVazio Titulo="Nenhum lote gerado ainda" Texto="@(p.SemLote.Count > 0 ? "Gere o lote das guias registradas: o arquivo XML fica aqui para baixar e entregar no portal do convênio." : "O lote junta as guias já registradas no portal. Quando houver guia registrada, ela aparece aqui.")" />
                 break;
             }
             <TabelaExtrato TItem="LoteNaLista" Itens="p.Lotes" Chave="x => x.LoteId" Legenda="Lotes gerados, do mais novo ao mais antigo" AtributosDaLinha="AtributosDoLote"
@@ -284,10 +284,10 @@ else
 
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
-        new("Guias conferidas", "As guias em rascunho e prontas, que ainda não foram baixadas no portal. Cada uma passa pela mesma conferência da tela Guias."),
+        new("Guias conferidas", "As guias em rascunho e prontas, que ainda não foram registradas no portal. Cada uma passa pela mesma conferência da tela Guias."),
         new("Bloqueia", "A pendência impede a guia de ficar pronta. Some quando o dado é corrigido na guia ou no cadastro."),
-        new("Atenção", "O aviso não impede nada: pede uma conferência antes da baixa (guia possivelmente repetida, preço que mudou)."),
-        new("Lote", "O arquivo XML no padrão TISS com as guias já baixadas de um convênio, de um mês e de um tipo (consulta ou SP/SADT), até 100 guias por arquivo."),
+        new("Atenção", "O aviso não impede nada: pede uma conferência antes de registrar (guia possivelmente repetida, preço que mudou)."),
+        new("Lote", "O arquivo XML no padrão TISS com as guias já registradas de um convênio, de um mês e de um tipo (consulta ou SP/SADT), até 100 guias por arquivo."),
         new("Gerado", "O arquivo está pronto para baixar. O sistema não entrega nada ao convênio: quem entrega no portal é você, e depois registra a entrega com o protocolo."),
     ];
 
@@ -363,7 +363,7 @@ else
         if (_lotes.Dado is not { } p || p.SemLote.Count == 0) return;
         var lotes = p.SemLote.Sum(g => g.Lotes);
         var texto = string.Join("; ", p.SemLote.Select(g => $"{g.Convenio}, {Competencia(g.Competencia)}, {TipoDeGuia(g.Tipo)}: {Formato.Quantos(g.Guias, "guia", "guias")}"));
-        if (!await Dialogos.ConfirmarAsync($"Gerar {Formato.Quantos(lotes, "lote", "lotes")} das {p.Resumo.BaixadasSemLote} baixadas",
+        if (!await Dialogos.ConfirmarAsync($"Gerar {Formato.Quantos(lotes, "lote", "lotes")} das {p.Resumo.BaixadasSemLote} registradas",
                 $"{texto}. O sistema gera os arquivos XML e confere no padrão TISS; nada é enviado ao convênio. Se uma guia tiver problema, nenhum lote é gerado.",
                 $"Gerar {Formato.Quantos(lotes, "lote", "lotes")}")) return;
         await GerarAsync([], TodosOsGrupos, p.SemLote.Select(ChaveDoGrupo).ToList());
@@ -539,7 +539,7 @@ else
 
         @if (_cancelando is { } c)
         {
-            <p>@c.Convenio · @Competencia(c.Competencia) · @Formato.Quantos(c.Guias, "guia", "guias"). Só se cancela lote que não foi entregue. As guias voltam para as baixadas sem lote; o lote cancelado continua na lista, com o motivo, e o número dele não volta.</p>
+            <p>@c.Convenio · @Competencia(c.Competencia) · @Formato.Quantos(c.Guias, "guia", "guias"). Só se cancela lote que não foi entregue. As guias voltam para as registradas sem lote; o lote cancelado continua na lista, com o motivo, e o número dele não volta.</p>
             @if (_rCancelar is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-cancelamento>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
             <CampoTexto Rotulo="Motivo" Id="lote-motivo" @bind-Valor="_motivo" Maximo="500" Erro="@_rCancelar?.Erro("Motivo")" Exemplo="Carteirinha errada numa das guias" data-foco />
         }

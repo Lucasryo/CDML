@@ -102,7 +102,7 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
     {
         if (await Dados.ExisteAsync(Dados.Ler<Guia>().Where(g => g.ConvenioId == convenioId && (g.Situacao == SituacaoDaGuia.Rascunho || g.Situacao == SituacaoDaGuia.Pronta)), ct).ConfigureAwait(false))
         {
-            throw new RegraVioladaException("Este convênio tem guia ainda não baixada: termine as guias no faturamento antes de marcar que não é operadora ANS.", "ehOperadoraAns");
+            throw new RegraVioladaException("Este convênio tem guia ainda não registrada: termine as guias no faturamento antes de marcar que não é operadora ANS.", "ehOperadoraAns");
         }
 
         var hoje = Hoje;
@@ -197,7 +197,7 @@ public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual u
             var p = await ObterAsync(Dados.Consultar<PrecoDeProcedimento>().Where(x => x.Id == precoId), "Preço não encontrado.", null, ct).ConfigureAwait(false);
             if (await PrecoUsadoAsync(Dados, p, ct).ConfigureAwait(false))
             {
-                throw new RegraVioladaException("Este preço já foi usado em guia: não se exclui; encerre a vigência.", "preco");
+                throw new RegraVioladaException("Este preço já foi usado em guia: não se exclui; faça-o parar de valer.", "preco");
             }
 
             Dados.Remover(p);

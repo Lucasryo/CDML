@@ -99,7 +99,7 @@ public class FaturamentoNoBancoTests
         linhaConsulta.DiasSemBaixa.Should().Be(7);
         linhaConsulta.PrazoDeEnvio.Should().Be(new DateOnly(2026, 11, 15));
         linhaConsulta.PrazoDeEnvioVencido.Should().BeFalse();
-        linhaConsulta.RotuloDaSituacao.Should().Be("Pronta para baixar");
+        linhaConsulta.RotuloDaSituacao.Should().Be("Pronta para registrar");
 
         var lote = await a.Servico<IServicoDeGuias>().BaixarAsync(new LoteDeBaixa(new DateOnly(2026, 11, 12), [new BaixaDeGuia(consulta, "P-1001"), new BaixaDeGuia(sadt, "P-1002")]));
         lote.Sucesso.Should().BeTrue(lote.Mensagem);
@@ -133,8 +133,8 @@ public class FaturamentoNoBancoTests
         detalhe.TituloId.Should().Be(somado.Id);
         detalhe.Historico.Select(h => h.Frase).Should().ContainInOrder(
             "Guia 2 criada: Paciente Teste Convênio, atendimento em 06/11/2026",
-            "Guia 2 conferida e pronta para baixar: R$ 160,00",
-            "Guia 2 baixada no portal com o número P-1002 em 12/11/2026: R$ 160,00");
+            "Guia 2 conferida e pronta para registrar: R$ 160,00",
+            "Guia 2 registrada no portal com o número P-1002 em 12/11/2026: R$ 160,00");
         var detalheConsulta = await a.Servico<IConsultasDoFaturamento>().ObterGuiaAsync(consulta);
         detalheConsulta!.NumeroNoPortal.Should().Be("P-1000");
         detalheConsulta.Historico.Should().Contain(h => h.Motivo == "digitado errado" && h.Frase.Contains("de P-1001 para P-1000", StringComparison.Ordinal));

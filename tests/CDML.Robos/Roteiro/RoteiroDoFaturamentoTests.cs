@@ -19,7 +19,7 @@ public sealed class RoteiroDoFaturamentoTests(AmbienteDosRobos ambiente) : RoboB
         var baixadas = await Ajuda.ContagemDaAbaAsync(p, "aba-baixada");
         prontas.Should().BePositive("a prévia tem guias prontas para baixar");
 
-        s.Passo("aba Prontas para baixar: abrir a primeira guia");
+        s.Passo("aba Prontas para registrar: abrir a primeira guia");
         await Ajuda.AbaAsync(p.Locator("#aba-pronta"));
         var guia = p.GetByRole(AriaRole.Checkbox, new() { NameRegex = new("^Marcar guia") }).First;
         var paciente = guia.Locator("xpath=following::button[1]");
@@ -28,18 +28,18 @@ public sealed class RoteiroDoFaturamentoTests(AmbienteDosRobos ambiente) : RoboB
         var campo = p.GetByLabel("Número da guia no portal");
         await Expect(campo).ToBeVisibleAsync();
 
-        s.Passo("Baixar guia sem o número: a frase de erro aparece junto do campo");
-        await p.GetByRole(AriaRole.Button, new() { Name = "Baixar guia" }).ClickAsync();
+        s.Passo("Registrar a guia sem o número: a frase de erro aparece junto do campo");
+        await p.GetByRole(AriaRole.Button, new() { Name = "Registrar a guia" }).ClickAsync();
         await s.EsperarAsync();
         await Expect(p.Locator("[data-campo-baixa]")).ToHaveAttributeAsync("data-estado", "erro");
         await Expect(p.Locator("[data-campo-baixa]")).ToContainTextAsync("Cole o número");
         (await Ajuda.ContagemDaAbaAsync(p, "aba-pronta")).Should().Be(prontas, "sem o número, nada é baixado");
 
-        s.Passo($"colar o número {numeroNoPortal} e Baixar guia");
+        s.Passo($"colar o número {numeroNoPortal} e Registrar a guia");
         await campo.FillAsync(numeroNoPortal);
-        await p.GetByRole(AriaRole.Button, new() { Name = "Baixar guia" }).ClickAsync();
-        var baixar = Ajuda.Confirmacao(p, "Baixar a guia");
-        await baixar.GetByRole(AriaRole.Button, new() { Name = "Baixar a guia" }).ClickAsync();
+        await p.GetByRole(AriaRole.Button, new() { Name = "Registrar a guia" }).ClickAsync();
+        var baixar = Ajuda.Confirmacao(p, "Registrar a guia");
+        await baixar.GetByRole(AriaRole.Button, new() { Name = "Registrar a guia" }).ClickAsync();
         await Expect(baixar).ToBeHiddenAsync();
         await s.EsperarAsync();
         await s.ConferirAsync("depois da baixa");

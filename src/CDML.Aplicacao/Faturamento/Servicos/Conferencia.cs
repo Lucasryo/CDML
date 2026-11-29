@@ -127,8 +127,8 @@ public static class Conferencia
     public static string Rotulo(SituacaoDaGuia s) => s switch
     {
         SituacaoDaGuia.Rascunho => "Rascunho",
-        SituacaoDaGuia.Pronta => "Pronta para baixar",
-        SituacaoDaGuia.Baixada => "Baixada · aguardando pagamento",
+        SituacaoDaGuia.Pronta => "Pronta para registrar",
+        SituacaoDaGuia.Baixada => "Registrada · aguardando pagamento",
         SituacaoDaGuia.Paga => "Paga",
         SituacaoDaGuia.Glosada => "Glosada",
         SituacaoDaGuia.EmRecurso => "Glosada · em recurso",

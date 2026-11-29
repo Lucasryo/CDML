@@ -211,7 +211,7 @@ public sealed class ConfiguracaoDoFinanceiro
     {
         if (toleranciaDias is < 0 or > 15)
         {
-            throw new RegraVioladaException("A folga da conciliação fica entre 0 e 15 dias.", "tolerancia");
+            throw new RegraVioladaException("A folga da conferência do extrato fica entre 0 e 15 dias.", "tolerancia");
         }
 
         if (horizonteMeses is < 1 or > 24)
@@ -403,7 +403,7 @@ public sealed class Recibo
         ArgumentNullException.ThrowIfNull(autor);
         if (movimento.Tipo != TipoDeMovimento.Recebimento || !movimento.Vivo)
         {
-            throw new RegraVioladaException("Recibo só se emite para um recebimento registrado e não estornado.", "movimento");
+            throw new RegraVioladaException("Recibo só se emite para um recebimento registrado e não devolvido.", "movimento");
         }
 
         return new Recibo

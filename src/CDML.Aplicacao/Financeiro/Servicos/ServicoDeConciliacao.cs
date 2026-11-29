@@ -73,7 +73,7 @@ public sealed class ServicoDeConciliacao(
             catch (RegistroRepetidoException)
             {
                 Dados.Descartar();
-                throw new RegraVioladaException("Outra pessoa importou este extrato agora há pouco: abra a conciliação para ver as linhas.", "arquivo");
+                throw new RegraVioladaException("Outra pessoa importou este extrato agora há pouco: abra Conferir o extrato para ver as linhas.", "arquivo");
             }
 
             var visao = await MontarAsync(contaFinanceiraId, ct).ConfigureAwait(false);
@@ -164,7 +164,7 @@ public sealed class ServicoDeConciliacao(
             var linha = await ObterAsync(Dados.Consultar<LinhaDoExtrato>().Where(l => l.Id == linhaId), "Linha do extrato não encontrada.", null, ct).ConfigureAwait(false);
             if (linha.Situacao == SituacaoDaLinhaDoExtrato.SemPar)
             {
-                throw new RegraVioladaException("Esta linha não está conciliada.", "linha");
+                throw new RegraVioladaException("Esta linha não foi conferida.", "linha");
             }
 
             var casados = await Dados.ListarAsync(Dados.Consultar<Movimento>().Where(m => m.LinhaDoExtratoId == linhaId), ct).ConfigureAwait(false);
@@ -394,7 +394,7 @@ public sealed class ServicoDeConciliacao(
         var linha = await ObterAsync(Dados.Consultar<LinhaDoExtrato>().Where(l => l.Id == linhaId), "Linha do extrato não encontrada.", "linha", ct).ConfigureAwait(false);
         if (linha.Situacao != SituacaoDaLinhaDoExtrato.SemPar)
         {
-            throw new RegraVioladaException("Esta linha já foi resolvida (conciliada ou marcada como sem lançamento).", "linha");
+            throw new RegraVioladaException("Esta linha já foi resolvida (conferida ou marcada como sem lançamento).", "linha");
         }
 
         return linha;

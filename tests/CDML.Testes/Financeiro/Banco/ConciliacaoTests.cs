@@ -125,7 +125,7 @@ public class ConciliacaoTests
         (await a.Servico<IServicoDeConciliacao>().ConfirmarParAsync(linha.LinhaId, ids)).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDeConciliacao>().ObterAsync(banco, FiltroDaConciliacao.Conciliadas))!.Linhas.Single().Conciliados.Should().HaveCount(3);
         var estornar = await a.Servico<IServicoDeMovimentos>().EstornarAsync(ids[0], "teste");
-        estornar.Mensagem.Should().Contain("desfaça a conciliação");
+        estornar.Mensagem.Should().Contain("desfaça a conferência");
     }
 
     [FatoComBanco]

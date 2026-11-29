@@ -60,9 +60,9 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Abrir<Conciliacao>("conciliacao");
 
-        TemAAjuda(t, "Conciliação bancária", "Compara o extrato do banco com os lançamentos do sistema", "Conciliar", "Sugerida", "Sem par", "Diferença a explicar");
+        TemAAjuda(t, "Conferir o extrato", "Compara o extrato do banco com os lançamentos do sistema", "Conferir o extrato", "Sugerida", "Sem par", "Diferença a explicar");
         FaixaComFio(t, "Linhas do extrato", "Saldo no extrato em 11 nov", "Saldo pelo sistema", "Diferença a explicar");
-        t.FindAll("[data-chip]").Select(c => c.TextContent).Should().Equal("A resolver6", "Sugeridas3", "Sem par3", "Conciliadas3");
+        t.FindAll("[data-chip]").Select(c => c.TextContent).Should().Equal("A resolver6", "Sugeridas3", "Sem par3", "Conferidas3");
         t.FindAll(".pares-caixa").Should().ContainSingle("os pares ficam numa caixa só, com fio entre as linhas");
         t.FindAll(".pares-caixa li.par").Should().HaveCount(6);
         t.FindAll("[data-trilha-conciliacao] .trilha__contador").Should().ContainSingle("o processo continua na Trilha viva");
@@ -99,7 +99,7 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
         var t = Abrir<Conciliacao>("conciliacao");
 
         NaFila(t, () => t.Find("[data-indicador-abre=linhas]").Click());
-        t.Find("[data-popout-detalhe=linhas]").TextContent.Should().Contain("Conciliadas").And.Contain("Sem par");
+        t.Find("[data-popout-detalhe=linhas]").TextContent.Should().Contain("Conferidas").And.Contain("Sem par");
         t.Find("[data-popout-detalhe=linhas] [data-popout-ja]").TextContent.Should().Contain("já mostra");
 
         NaFila(t, () => t.Find("[data-indicador-abre=diferenca]").Click());
@@ -284,7 +284,7 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
     {
         var t = Abrir<FluxoEResultado>("fluxo");
 
-        TemAAjuda(t, "Fluxo de caixa e resultado", "Mostra quanto entrou e saiu no mês, contra o previsto, e quanto a clínica ganhou no mês.", "Caixa", "Competência", "Previsto e realizado");
+        TemAAjuda(t, "Fluxo de caixa e resultado", "Mostra quanto entrou e saiu no mês, contra o previsto, e quanto a clínica ganhou no mês.", "Caixa", "Pelo mês do atendimento", "Previsto e realizado");
         t.FindAll(".indicador").Should().HaveCount(4);
         t.FindAll(".indicador .icone").Should().BeEmpty();
         t.FindAll(".botao--principal").Should().BeEmpty("tela de leitura");

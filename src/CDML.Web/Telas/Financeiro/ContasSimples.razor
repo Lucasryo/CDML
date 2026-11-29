@@ -176,7 +176,7 @@
 @code {
     [Parameter] public NaturezaDoTitulo Natureza { get; set; } = NaturezaDoTitulo.Pagar;
 
-    /// <summary>As ações que só a tela de cada natureza tem (estornar, cancelar, recibo), no pé do detalhe.</summary>
+    /// <summary>As ações que só a tela de cada natureza tem (devolver, cancelar, recibo), no pé do detalhe.</summary>
     [Parameter] public RenderFragment<ContaNaLista>? AcoesDoDetalhe { get; set; }
 
     /// <summary>"Nova conta" do estado vazio: quem hospeda abre o formulário.</summary>
@@ -189,7 +189,7 @@
     [Parameter] public RenderFragment<ContaNaLista>? AcoesDaLinha { get; set; }
 
     /// <summary>
-    /// Nunca pop-out sobre pop-out: a ação do detalhe que pediria outro pop-out (estornar, cancelar, recibo) abre NO LUGAR do
+    /// Nunca pop-out sobre pop-out: a ação do detalhe que pediria outro pop-out (devolver, cancelar, recibo) abre NO LUGAR do
     /// detalhe. Quem hospeda passa a vista (VistaNoLugar) aqui; nulo, o detalhe de sempre.
     /// </summary>
     [Parameter] public RenderFragment? NoLugar { get; set; }

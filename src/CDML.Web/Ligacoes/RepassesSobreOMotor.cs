@@ -75,7 +75,7 @@ internal static class FormularioDeRepasse
         (string.IsNullOrWhiteSpace(ajuste.Motivo), "Motivo", "Escreva o motivo do ajuste."));
 
     public static ResultadoDaAcao? FaltandoNoEstorno(string? motivo) =>
-        Traducao.Faltando((string.IsNullOrWhiteSpace(motivo), "Motivo", "Diga o motivo do estorno: fica na trilha, junto do fechamento."));
+        Traducao.Faltando((string.IsNullOrWhiteSpace(motivo), "Motivo", "Diga o motivo de reabrir o mês: fica na trilha, junto do fechamento."));
 
     public static ResultadoDaAcao? FaltandoNaRegra(RegraDeRepasseInformada regra) => Traducao.Faltando(
         (regra.ProfissionalId is null, "Profissional", "Escolha o profissional."),

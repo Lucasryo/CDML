@@ -57,7 +57,7 @@
             }
             @if (r.Profissionais.Count == 0)
             {
-                <EstadoVazio Titulo="@($"Nenhum repasse em {NomeDoMes}")" Texto="Não há guia baixada de profissional do cadastro nesta competência. O repasse nasce das guias baixadas e das regras cadastradas.">
+                <EstadoVazio Titulo="@($"Nenhum repasse em {NomeDoMes}")" Texto="Não há guia registrada de profissional do cadastro neste mês. O repasse nasce das guias registradas e das regras cadastradas.">
                     <Acoes><Botao Href="configuracao/equipe">Regras na Equipe</Botao></Acoes>
                 </EstadoVazio>
                 break;
@@ -87,7 +87,7 @@
                     <tfoot><tr><td colspan="4">Repasse de @NomeDoMes</td><td class="num" data-total-do-mes>@Formato.Dinheiro(visiveis.Sum(p => p.Valor))</td><td></td></tr></tfoot>
                 </table>
             </div></div>
-            @if (visiveis.Count == 0) {<p class="suave" data-sem-filtro>Nenhum profissional com esse nome nesta competência.</p>}
+            @if (visiveis.Count == 0) {<p class="suave" data-sem-filtro>Nenhum profissional com esse nome neste mês.</p>}
             break;
     }
 }
@@ -114,7 +114,7 @@
                     <FalhaAoCarregar Titulo="Falha ao calcular o repasse" Texto="O repasse deste profissional não foi lido. Nada foi fechado nem alterado." OnTentarDeNovo="CarregarDetalheAsync" Quando="_detalhe.FalhouEm" />
                     break;
                 case EstadoDaLeitura.Vazio:
-                    <EstadoVazio Titulo="Profissional não encontrado" Texto="O cadastro deste profissional não existe mais. Recarregue a competência." />
+                    <EstadoVazio Titulo="Profissional não encontrado" Texto="O cadastro deste profissional não existe mais. Recarregue o mês." />
                     break;
                 default:
                     var d = _detalhe.Dado!;
@@ -167,7 +167,7 @@
                             </table>
                         </div></div>
                     }
-                    @if (d.Producao.Count == 0 && d.Origens.Count == 0) {<p class="suave">Nenhum atendimento entrou no repasse desta competência.</p>}
+                    @if (d.Producao.Count == 0 && d.Origens.Count == 0) {<p class="suave">Nenhum atendimento entrou no repasse deste mês.</p>}
 
                     @foreach (var f in d.DeFora.Concat(d.ParticularDeFora))
                     {
@@ -197,7 +197,7 @@
                             <ChildContent><strong>Fechado por @fechado.FechadoPor em @Formato.DataHora(fechado.FechadoEm).</strong>
                                 A conta a pagar foi gerada@(fechado.Vencimento is { } venc ? $", com vencimento em {Formato.Data(venc)}" : "") e segue em Contas a pagar até o pagamento ser registrado.</ChildContent>
                             <Acao><span class="linha g-8 linha--quebra fim"><Botao Tipo="texto" Compacto="true" Href="pagar">Contas a pagar</Botao>
-                                @if (PodeFechar) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirEstorno(fechado)" data-acao="estornar-fechamento">Estornar fechamento</Botao>}</span></Acao></Aviso>
+                                @if (PodeFechar) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirEstorno(fechado)" data-acao="estornar-fechamento">Reabrir o mês</Botao>}</span></Acao></Aviso>
                     }
                     else if (d.Impedimento is not null)
                     {
@@ -222,13 +222,13 @@
                     @if (d.Estornados.Count > 0)
                     {
                         <div class="repasses__estornos" data-estornados>
-                            <h3 class="t-14 forte">@(d.Estornados.Count == 1 ? "Fechamento estornado" : "Fechamentos estornados")</h3>
+                            <h3 class="t-14 forte">@(d.Estornados.Count == 1 ? "Fechamento reaberto" : "Fechamentos reabertos")</h3>
                             <ul>
                                 @foreach (var e in d.Estornados)
                                 {
-                                    <li @key="e.FechamentoId"><Selo Texto="Estornado" />
+                                    <li @key="e.FechamentoId"><Selo Texto="Reaberto" />
                                         <span>Fechamento de @Formato.Dinheiro(e.Total), feito por @e.FechadoPor em @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(e.FechadoEm).DateTime)),
-                                            estornado por @e.EstornadoPor em @Formato.DataHora(e.EstornadoEm). Motivo: @e.Motivo</span></li>
+                                            reaberto por @e.EstornadoPor em @Formato.DataHora(e.EstornadoEm). Motivo: @e.Motivo</span></li>
                                 }
                             </ul>
                         </div>
@@ -270,9 +270,9 @@
     <Rodape><Botao OnClick="() => _cancelandoAjuste = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAjusteAsync" data-acao="confirmar-cancelar-ajuste">Cancelar o ajuste</Botao></Rodape>
 </Flutuante>
 
-<Flutuante Aberto="@(_estornando is not null)" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@($"Estornar o fechamento de {NomeDoMes}")">
+<Flutuante Aberto="@(_estornando is not null)" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@($"Reabrir o mês de {NomeDoMes}")">
     <ChildContent>@NoLugar_estornar_Corpo</ChildContent>
-    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="EstornarAsync" data-acao="confirmar-estorno">Estornar o fechamento</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="EstornarAsync" data-acao="confirmar-estorno">Reabrir o mês</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -461,7 +461,7 @@
 
         @if (_estornando is not null)
         {
-            <p>A conta a pagar gerada é cancelada junto, e as guias voltam a poder entrar em um fechamento novo. O fechamento estornado continua à vista, com o motivo.</p>
+            <p>A conta a pagar gerada é cancelada junto, e as guias voltam a poder entrar em um fechamento novo. O fechamento reaberto continua à vista, com o motivo.</p>
             @if (_rEstornar is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-estorno>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
             <CampoTexto Rotulo="Motivo" Id="es-motivo" @bind-Valor="_motivoDoEstorno" Maximo="500" Erro="@_rEstornar?.Erro("Motivo")" Exemplo="Regra cadastrada com o percentual errado" data-foco />
         }
@@ -469,7 +469,7 @@
 
     private RenderFragment NoLugar_estornar_Pe => __builder =>
     {
-<Botao Tipo="perigo" OnClick="EstornarAsync" data-acao="confirmar-estorno">Estornar o fechamento</Botao>    };
+<Botao Tipo="perigo" OnClick="EstornarAsync" data-acao="confirmar-estorno">Reabrir o mês</Botao>    };
 
     /// <summary>A vista no lugar do pop-out aberto, com "Voltar"; nula, o conteúdo de sempre. Com ele fechado, o passo segue no seu
     /// pop-out (o único na tela).</summary>

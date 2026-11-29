@@ -176,7 +176,7 @@ public class RepassesTests
         semRegra.Total.Should().Be(0m);
         semRegra.RegraEmFrase.Should().Be("Sem regra de repasse vigente no fim de outubro de 2026.");
         semRegra.DeFora.Should().ContainSingle().Which.Frase.Should().Be("1 guia (R$ 150,00) sem regra de repasse para Consulta em consultório. Cadastre a regra no profissional (Equipe › Valores e repasse) para ela entrar.");
-        semRegra.Impedimento.Should().Be("Não há valor de repasse a fechar nesta competência.");
+        semRegra.Impedimento.Should().Be("Não há valor de repasse a fechar neste mês.");
         semRegra.QuemRecebe.Select(q => q.Rotulo).Should().Equal("Dra. Exemplo Repasse");
 
         var novembro = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 11);
@@ -260,7 +260,7 @@ public class RepassesTests
         paciente.Mensagem.Should().Contain("não está cadastrado como profissional");
         (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, Vencimento, c.QuemRecebe, Guid.NewGuid()))).Campo.Should().Be("categoria");
         (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 11, Vencimento, c.QuemRecebe))).Mensagem.Should().StartWith("Novembro de 2026 ainda não terminou");
-        (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.OutroProfissional, 2026, 10, Vencimento, c.QuemRecebe))).Mensagem.Should().Be("Não há valor de repasse a fechar nesta competência.");
+        (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.OutroProfissional, 2026, 10, Vencimento, c.QuemRecebe))).Mensagem.Should().Be("Não há valor de repasse a fechar neste mês.");
         (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(Guid.NewGuid(), 2026, 10, Vencimento))).Motivo.Should().Be(MotivoDaFalha.NaoEncontrado);
 
         (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(0);
@@ -476,7 +476,7 @@ public class RepassesTests
         var (fechamentoId, _) = await OutubroFechadoAsync(c);
 
         var semMotivo = await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, " ");
-        (semMotivo.Campo, semMotivo.Mensagem).Should().Be(("motivo", "Diga o motivo do estorno: fica na trilha, junto do fechamento."));
+        (semMotivo.Campo, semMotivo.Mensagem).Should().Be(("motivo", "Diga o motivo de reabrir o mês: fica na trilha, junto do fechamento."));
         (await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(Guid.NewGuid(), "não existe")).Motivo.Should().Be(MotivoDaFalha.NaoEncontrado);
         a.Usuario.EntrarComoFinanceiro();
         var semPermissao = await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, "Tentativa de quem não é a gestora");
@@ -488,12 +488,12 @@ public class RepassesTests
         var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.EstornarFechamentoAsync(fechamentoId, "Clique repetido"))));
 
         respostas.Count(r => r.Sucesso).Should().Be(1, "só um dos envios estorna");
-        respostas.Where(r => !r.Sucesso).Select(r => r.Mensagem).Should().OnlyContain(m => m!.Contains("já foi estornado por Renata Gestora", StringComparison.Ordinal));
+        respostas.Where(r => !r.Sucesso).Select(r => r.Mensagem).Should().OnlyContain(m => m!.Contains("já foi reaberto por Renata Gestora", StringComparison.Ordinal));
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "repasse.estornado")).Should().Be(1);
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "titulo.cancelado")).Should().Be(1);
         var depois = await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, "Mais uma vez");
         (depois.Sucesso, depois.Campo).Should().Be((false, "fechamento"));
-        depois.Mensagem.Should().Be("Este fechamento já foi estornado por Renata Gestora em 12/11/2026.");
+        depois.Mensagem.Should().Be("Este mês já foi reaberto por Renata Gestora em 12/11/2026.");
     }
 
     [FatoComBanco]
@@ -506,7 +506,7 @@ public class RepassesTests
         var porFora = await a.Servico<IServicoDeTitulos>().CancelarAsync(tituloId, "Cancelando direto na conta");
 
         (porFora.Sucesso, porFora.Campo).Should().Be((false, "titulo"));
-        porFora.Mensagem.Should().Be("Esta conta nasceu do fechamento de um repasse: estorne o fechamento em Repasses, e a conta é cancelada junto.");
+        porFora.Mensagem.Should().Be("Esta conta nasceu do fechamento de um repasse: reabra o mês em Repasses, e a conta é cancelada junto.");
         (await a.Banco().Set<Titulo>().SingleAsync(t => t.Id == tituloId)).Cancelado.Should().BeFalse();
         (await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 10))!.Situacao.Should().Be(SituacaoDoRepasse.Fechado, "a tela de Repasses continua dizendo a verdade");
 

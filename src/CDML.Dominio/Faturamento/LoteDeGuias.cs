@@ -161,7 +161,7 @@ public sealed class LoteDeGuias
 
         if (guias.Count == 0)
         {
-            throw new RegraVioladaException("Não há guia baixada sem lote para este convênio e competência.", "guias");
+            throw new RegraVioladaException("Não há guia registrada sem lote para este convênio e mês.", "guias");
         }
 
         if (guias.Count > MaximoDeGuias)
@@ -174,12 +174,12 @@ public sealed class LoteDeGuias
         {
             if (g.Situacao != SituacaoDaGuia.Baixada)
             {
-                throw new RegraVioladaException($"A guia {g.Numero} não está baixada: só guia baixada no portal entra em lote.", "guias");
+                throw new RegraVioladaException($"A guia {g.Numero} não está registrada: só guia registrada no portal entra em lote.", "guias");
             }
 
             if (g.ConvenioId != convenioId || g.Competencia != inicio || g.Tipo != tipo)
             {
-                throw new RegraVioladaException($"A guia {g.Numero} é de outro convênio, competência ou tipo: o lote leva um convênio, uma competência e um tipo de guia.", "guias");
+                throw new RegraVioladaException($"A guia {g.Numero} é de outro convênio, mês ou tipo: o lote leva um convênio, um mês e um tipo de guia.", "guias");
             }
         }
 

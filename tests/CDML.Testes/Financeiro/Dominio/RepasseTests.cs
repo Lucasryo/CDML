@@ -269,6 +269,6 @@ public class RepasseTests
         f.Itens.Should().HaveCount(2, "nada se apaga").And.OnlyContain(i => i.EstornadoEm == quando);
         f.Total.Should().Be(186m, "o valor do fechamento estornado continua registrado");
         var deNovo = () => f.Estornar("outra vez", Renata, Agora);
-        deNovo.Should().Throw<RegraVioladaException>().WithMessage("Este fechamento já foi estornado por Renata Gestora em 13/11/2026.");
+        deNovo.Should().Throw<RegraVioladaException>().WithMessage("Este mês já foi reaberto por Renata Gestora em 13/11/2026.");
     }
 }
