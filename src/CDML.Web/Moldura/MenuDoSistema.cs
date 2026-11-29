@@ -89,8 +89,11 @@ public static class MenuDoSistema
         [
             Porta(PortasDaClinica.Equipe, "usuarios"),
             Porta(PortasDoFinanceiro.ServicosEPrecos, "dinheiro"),
+            // v93 (adendo A, dono: "tudo perto um do outro"): como a clínica funciona, num lugar só (dados e timbre, horário e
+            // feriados, salas, recebimentos). Cada aba aparece para quem abre a tela dela.
+            Porta(PortasDaConfiguracao.AClinica, "predio"),
             // v93 (adendo A): Cadastros fica com plano de contas, centros de custo e clientes e fornecedores.
-            new("configuracao/cadastros", "Financeiro: cadastros", "predio"),
+            new("configuracao/cadastros", "Financeiro: cadastros", "carteira"),
             // v93 (palavras simples): "Recursos" vira o nome do pop-out do primeiro dia.
             new("configuracao/recursos", "O que a clínica usa", "ajustes"),
             Porta(PortasDaAnaliseEGestao.DadosEIntegracoes, "conciliar"),
@@ -144,7 +147,9 @@ public static class MenuDoSistema
         // v93: um lugar só para tudo o que a clínica vende e quanto cobra; os nomes das telas antigas seguem achando a nova.
         ["configuracao/servicos-e-precos"] = ["especialidade", "especialidades", "consulta", "exame", "exames", "procedimento", "procedimentos e sessões", "sessão", "retorno",
             "pacote de sessões", "tabela de preço", "tabela do particular", "preço", "preço do convênio", "convênios e preços", "particular", "tuss", "código"],
-        ["configuracao/importar"] = ["importar", "planilha", "exportar", "integrações", "pix", "e-mail"],
+        ["configuracao/a-clinica"] = ["dados da clínica", "timbre", "logo", "cnpj", "endereço", "horário da clínica", "feriado", "feriados", "sala", "salas",
+            "recebimentos", "forma de pagamento", "maquininha", "pix", "conta do banco", "contas do balcão", "aviso do pacote"],
+        ["configuracao/importar"] = ["importar", "planilha", "exportar", "integrações", "whatsapp", "e-mail"],
         ["consultorio/documentos"] = ["receita", "receituário", "atestado", "declaração", "pedido de exame", "laudo", "encaminhamento", "novo documento", "controle especial",
             "conferir documento", "código de conferência"],
         ["fluxo"] = ["previsão de caixa", "resultado", "dre"],
