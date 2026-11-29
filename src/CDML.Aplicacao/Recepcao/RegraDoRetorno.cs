@@ -19,7 +19,8 @@ public static class RegraDoRetorno
 {
     /// <summary>
     /// O retorno de <paramref name="pacienteId"/> em <paramref name="data"/> sai grátis? Sim quando o paciente tem consulta da mesma
-    /// especialidade (não cancelada nem perdida por falta) nos X dias antes do retorno. Sem especialidade dos dois lados, vale a consulta
+    /// especialidade (não cancelada nem perdida por falta) nos X dias antes do retorno, a partir do dia seguinte (como o direito de
+    /// retorno, <see cref="RetornoDevido.DoDireito"/>; no mesmo dia é outra consulta). Sem especialidade dos dois lados, vale a consulta
     /// com o mesmo profissional. Nulo: o retorno segue o preço da tabela.
     /// </summary>
     public static async Task<RetornoGratis?> GratisAsync(IDadosDoFinanceiro dados, Guid pacienteId, Guid profissionalId, string? especialidade, DateOnly data,
@@ -30,7 +31,7 @@ public static class RegraDoRetorno
         if (dias <= 0) return null;
         var desde = data.AddDays(-dias);
         var consultas = await dados.ListarAsync(dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.Tipo == TipoDeAgendamento.Consulta
-            && a.Data >= desde && a.Data <= data && a.Situacao != SituacaoDoAgendamento.Cancelado && a.Situacao != SituacaoDoAgendamento.Faltou
+            && a.Data >= desde && a.Data < data && a.Situacao != SituacaoDoAgendamento.Cancelado && a.Situacao != SituacaoDoAgendamento.Faltou
             && (ignorarAgendamentoId == null || a.Id != ignorarAgendamentoId)), ct).ConfigureAwait(false);
         if (consultas.Count == 0) return null;
         var tipos = await EspecialidadesDosTiposAsync(dados, consultas.Select(c => c.TipoDeAtendimentoId), ct).ConfigureAwait(false);

@@ -1,0 +1,116 @@
+@page "/configuracao/a-clinica/salas"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Recepcao
+@inject IFilaNaTela Fila
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<CadastroDasSalas> Log
+@* v93 (adendo A do dono: "tudo perto um do outro"): A clínica › Salas. O cadastro das salas saiu de Recepção › Salas e painel
+   (lá ficam o painel da TV, a sala padrão de cada profissional e os limites da fila). Os mesmos serviços gravam. *@
+
+<PageTitle>Salas · A clínica · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="A clínica" Serve="As salas e consultórios para onde a recepção chama o paciente, com o nome que o painel da TV mostra.">
+    <Acoes>
+        @if (Usuario.Pode(P.ConfigurarAgenda)) {<Botao Tipo="principal" Icone="mais" OnClick="NovaSala" data-acao="nova-sala">Nova sala</Botao>}
+    </Acoes>
+</CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaConfiguracao.AClinica" Ativa="salas" />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando as salas…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar as salas" Texto="As salas não foram lidas. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var cfg = _leitura.Dado!;
+        if (cfg.Salas.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma sala cadastrada" Texto="Cadastre as salas e consultórios com o nome que o painel da TV vai mostrar (por exemplo: Consultório 2).">
+                <Acoes>@if (Usuario.Pode(P.ConfigurarAgenda)) {<Botao Tipo="principal" Icone="mais" OnClick="NovaSala">Nova sala</Botao>}</Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <TabelaExtrato DetalheGrande="true" TItem="SalaNaRecepcao" Itens="cfg.Salas" Chave="s => s.SalaId" Legenda="Salas" RotuloDoDetalhe="Sala escolhida" TituloDoDetalhe="s => s.Nome"
+                       Selecionado="@(_salaEscolhida is { } e ? cfg.Salas.FirstOrDefault(s => s.SalaId == e) : null)" SelecionadoChanged="EscolherSala">
+            <Cabecalho><th scope="col" class="col-folga">Sala</th><th scope="col">Sala padrão de</th><th scope="col">Situação</th></Cabecalho>
+            <Linha Context="s">
+                <td class="col-folga"><span class="forte">@s.Nome</span></td>
+                <td>@(string.Join(", ", cfg.Profissionais.Where(p => p.SalaPadraoId == s.SalaId).Select(p => p.Nome)) is { Length: > 0 } quem ? quem : "—")</td>
+                <td><Selo Texto="@(s.Ativa ? "Ativa" : "Desativada")" Tipo="@(s.Ativa ? "sucesso" : string.Empty)" /></td>
+            </Linha>
+            <Detalhe Context="s">
+                @if (Usuario.Pode(P.ConfigurarAgenda))
+                {
+                    @if (_rSala is { Ok: false, Erros.Count: 0 } rs) {<Aviso Tipo="erro">@rs.Mensagem</Aviso>}
+                    <CampoTexto Rotulo="Nome no painel" Id="sa-nome" Valor="@_nomeDaSala" ValorChanged="v => _nomeDaSala = v" Maximo="40" Erro="@_rSala?.Erro("Nome")" Dica="Curto: o painel da TV mostra em letra grande." />
+                    <p class="t-12 suave">A sala padrão de cada profissional fica em Recepção › Salas e painel.</p>
+                }
+                else {<p class="t-12 suave">Só quem configura a agenda muda as salas.</p>}
+            </Detalhe>
+            <MiniaturaDoDetalhe Context="s"><Icone Nome="predio" /></MiniaturaDoDetalhe>
+            <RodapeDoDetalhe Context="s">
+                @if (Usuario.Pode(P.ConfigurarAgenda))
+                {
+                    <Botao Tipo="@(s.Ativa ? "perigo-contorno" : "secundario")" Compacto="true" OnClick="() => AtivarAsync(s)" data-acao="ativar-sala">@(s.Ativa ? "Desativar…" : "Reativar")</Botao>
+                    <Botao Tipo="principal" OnClick="() => RenomearAsync(s)" RotuloAoGravar="Salvando…" data-acao="salvar-sala">Salvar o nome</Botao>
+                }
+            </RodapeDoDetalhe>
+        </TabelaExtrato>
+        break;
+}
+
+<Flutuante Aberto="_novaSala is not null" OnFechar="() => _novaSala = null" Id="nova-sala" Tipo="modal modal--dialogo" Titulo="Nova sala" Subtitulo="O nome que o painel da TV mostra.">
+    <ChildContent>
+        @if (_rSala is { Ok: false, Erros.Count: 0 } rn) {<Aviso Tipo="erro">@rn.Mensagem</Aviso>}
+        <CampoTexto Rotulo="Nome no painel" Id="ns-nome" Valor="@_novaSala" ValorChanged="v => _novaSala = v ?? string.Empty" Maximo="40" Erro="@_rSala?.Erro("Nome")" Exemplo="Consultório 2" data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _novaSala = null">Cancelar</Botao><Botao Tipo="principal" OnClick="CriarSalaAsync" RotuloAoGravar="Salvando…" data-acao="criar-sala">Cadastrar a sala</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private readonly Leitura<ConfiguracaoDaChamada> _leitura = new();
+    private Guid? _salaEscolhida;
+    private string? _nomeDaSala, _novaSala;
+    private ResultadoDaAcao? _rSala;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => Fila.ConfiguracaoAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "A clínica › Salas: não lido"));
+
+    private void EscolherSala(SalaNaRecepcao? s) { _salaEscolhida = s?.SalaId; _nomeDaSala = s?.Nome; _rSala = null; }
+
+    private void NovaSala() { _novaSala = string.Empty; _rSala = null; }
+
+    private async Task CriarSalaAsync()
+    {
+        _rSala = await Fila.CriarSalaAsync(_novaSala);
+        if (!_rSala.Ok) return;
+        Notificacoes.Sucesso(_rSala.Mensagem);
+        _novaSala = null;
+        await CarregarAsync();
+    }
+
+    private async Task RenomearAsync(SalaNaRecepcao s)
+    {
+        _rSala = await Fila.RenomearSalaAsync(s.SalaId, _nomeDaSala);
+        if (!_rSala.Ok) return;
+        Notificacoes.Sucesso(_rSala.Mensagem);
+        await CarregarAsync();
+    }
+
+    private async Task AtivarAsync(SalaNaRecepcao s)
+    {
+        if (s.Ativa && !await Dialogos.ConfirmarAsync($"Desativar a sala {s.Nome}?", "Ela sai das escolhas do \"Chamar\" e deixa de ser a sala padrão de quem a tinha. As chamadas antigas continuam no histórico.", "Desativar", perigo: true)) return;
+        var r = await Fila.AtivarSalaAsync(s.SalaId, !s.Ativa);
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
+        await CarregarAsync();
+    }
+}

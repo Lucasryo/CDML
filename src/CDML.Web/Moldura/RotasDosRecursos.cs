@@ -24,6 +24,7 @@ public static class RotasDosRecursos
         ("recepcao/pacientes", CatalogoDeRecursos.Pacientes),
         ("recepcao/caixa", CatalogoDeRecursos.CaixaDoBalcao),
         ("recepcao/salas", CatalogoDeRecursos.SalasEPainel),
+        ("configuracao/a-clinica/salas", CatalogoDeRecursos.SalasEPainel),   // v93: o cadastro das salas foi para A clínica
         ("consultorio", CatalogoDeRecursos.MeuDia),
         ("minha-agenda", CatalogoDeRecursos.MinhaAgenda),
         ("consultorio/sala", CatalogoDeRecursos.Procedimentos),

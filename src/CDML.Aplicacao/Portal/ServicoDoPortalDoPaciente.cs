@@ -273,16 +273,14 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
             var ids = abertas.Select(a => a.Id).ToList();
             var pagos = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => ids.Contains(r.AgendamentoId) && r.EstornadoEm == null)
                 .Select(r => r.AgendamentoId), ct).ConfigureAwait(false)).ToHashSet();
-            var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>(), ct).ConfigureAwait(false);
-            var profissionaisDasAbertas = abertas.Select(a => a.ProfissionalId).Distinct().ToList();
-            var especialidades = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => profissionaisDasAbertas.Contains(p.Id))
-                .Select(p => new { p.Id, p.Especialidade }), ct).ConfigureAwait(false)).ToDictionary(p => p.Id, p => p.Especialidade);
             var nomes = await NomesDosProfissionaisAsync(abertas.Select(a => a.ProfissionalId), ct).ConfigureAwait(false);
             foreach (var a in abertas.OrderBy(a => a.Data).ThenBy(a => a.Inicio))
             {
                 if (pagos.Contains(a.Id) || chavesComTitulo.Contains(ServicoDoBalcao.ChaveDoAtendimento(a.Id))) continue;
-                var preco = TabelaDoParticular.PrecoPara(precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, especialidades.GetValueOrDefault(a.ProfissionalId), a.TipoDeAtendimentoId, a.TabelaDoConvenioId);
+                // v93: o mesmo preço da conta do agendamento (o catálogo) e o retorno grátis dentro do prazo não aparece a pagar.
+                var preco = await ContaDoAgendamento.PrecoDoAgendamentoAsync(Dados, a, ct).ConfigureAwait(false);
                 if (preco is null || preco.Valor <= 0) continue;
+                if (await RegraDoRetorno.DoAgendamentoAsync(Dados, a, ct).ConfigureAwait(false) is not null) continue;
                 var (pixGerado, semPix) = Pix(config, preco.Valor, $"A{a.Id:N}"[..25]);
                 lista.Add(new PendenciaNoPortal($"atendimento:{a.Id:N}",
                     $"{preco.Descricao} com {nomes.GetValueOrDefault(a.ProfissionalId, "o profissional")} em {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}",

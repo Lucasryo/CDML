@@ -66,7 +66,7 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         // Só a categoria da receita faltando: nasce sozinha (1.01), o passo não segura.
         RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { FormasDoBalcaoQueFaltam = ["a categoria da receita"] }).Passos.Single(p => p.Id == "pagamento").Pronto.Should().BeTrue();
         // B20 (bug bounty v13): cada passo abre na aba ou no editor que resolve o passo, não na primeira aba da tela.
-        r.Passos.Single(p => p.Id == "clinica").Endereco.Should().Be("configuracao/integracoes?aba=clinica");
+        r.Passos.Single(p => p.Id == "clinica").Endereco.Should().Be("configuracao/a-clinica");
     }
 
     [Fact]

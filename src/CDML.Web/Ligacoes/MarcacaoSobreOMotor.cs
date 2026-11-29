@@ -37,6 +37,9 @@ public sealed class MarcacaoSobreOMotor(IServicoDaMarcacao servico, IConsultasDa
     public Task<decimal?> PrecoPrevistoAsync(Guid profissionalId, TipoDeAgendamento tipo, Guid? tipoDeAtendimentoId, DateOnly data, Guid? convenioId, CancellationToken ct = default) =>
         consultas.PrecoPrevistoAsync(profissionalId, tipo, tipoDeAtendimentoId, data, convenioId, ct);
 
+    public Task<RetornoGratis?> RetornoGratisAsync(Guid pacienteId, Guid profissionalId, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default) =>
+        consultas.RetornoGratisAsync(pacienteId, profissionalId, tipoDeAtendimentoId, data, ct);
+
     public Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default) =>
         consultas.LivresDoDiaAsync(profissionalId, data, tipoDeAtendimentoId, ct);
 
