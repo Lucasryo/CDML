@@ -69,7 +69,7 @@ public sealed record FiltroDoCatalogo(string? Busca = null, GrupoDeServicos Grup
     int Pagina = 1, int TamanhoDaPagina = 50);
 
 /// <summary>A lista paginada com as contagens das pílulas (sobre a busca, sem o filtro de grupo).</summary>
-public sealed record CatalogoNaTela(IReadOnlyList<ColunaDePreco> Colunas, IReadOnlyList<ServicoNaLista> Linhas, int Total,
+public sealed record CatalogoDeServicosNaTela(IReadOnlyList<ColunaDePreco> Colunas, IReadOnlyList<ServicoNaLista> Linhas, int Total,
     IReadOnlyDictionary<GrupoDeServicos, int> Contagens, int Pagina, int TamanhoDaPagina)
 {
     public int Paginas => Math.Max(1, (int)Math.Ceiling(Total / (double)Math.Max(1, TamanhoDaPagina)));
@@ -126,7 +126,7 @@ public sealed record DefinicaoDePreco(ChaveDoServico Servico, Guid? ConvenioId, 
 /// <summary>v93: a tela Configuração › Serviços e preços. Ler pede a permissão da tabela do particular ou a das especialidades.</summary>
 public interface IServicosEPrecos
 {
-    Task<CatalogoNaTela> ListarAsync(FiltroDoCatalogo filtro, CancellationToken ct = default);
+    Task<CatalogoDeServicosNaTela> ListarAsync(FiltroDoCatalogo filtro, CancellationToken ct = default);
 
     /// <summary>Nulo: não existe (a tela diz "recarregue").</summary>
     Task<ServicoNaTela?> AbrirAsync(ChaveDoServico chave, CancellationToken ct = default);

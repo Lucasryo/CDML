@@ -1,0 +1,963 @@
+@page "/configuracao/servicos-e-precos"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PE.Configurar + "|" + PP.ConfigurarTabelaDoParticular)]
+@using PE = CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades
+@using PP = CDML.Aplicacao.Recepcao.PermissoesDoParticular
+@using System.Globalization
+@using CDML.Aplicacao.Cadastros.Servicos
+@using CDML.Aplicacao.Cadastros.Especialidades
+@using CDML.Aplicacao.Recepcao
+@using CDML.Web.Ligacoes
+@inject IServicosEPrecosNaTela Servico
+@inject IEspecialidadesNaTela Especialidades
+@inject IMarcacaoNaTela Marcacao
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<ServicosEPrecos> Log
+@* v93 (dono, 29/11/2026): "Serviços e preços" num lugar só — o catálogo de tudo o que a clínica vende, com o Particular e uma coluna
+   por convênio ao lado, editáveis na própria célula. Sem profissional obrigatório (preço só de um profissional é exceção, dentro do
+   serviço). Substitui Especialidades e exames, Procedimentos e sessões, Tabela do particular e o preço do convênio (as rotas
+   antigas trazem para cá). Regras no motor (IServicosEPrecos); desenho em Shared/CDML/precos-cliente/v93-desenho.md, seção 1. *@
+
+<PageTitle>Serviços e preços · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Serviços e preços" Serve="Tudo o que a clínica atende e quanto custa: consultas, exames, procedimentos e sessões, pacotes. O preço vale para todos os profissionais.">
+    <Acoes>
+        <MenuDaLinha Rotulo="Mais ações" Chave="servicos-mais" Acoes="MaisAcoes()" />
+        <Botao Href="configuracao/importar?aba=precos" Icone="enviar" data-acao="importar-planilha">Importar planilha</Botao>
+        @if (PodeCadastrar) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo" data-acao="novo-servico">Novo serviço</Botao>}
+    </Acoes>
+</CabecalhoDaPagina>
+
+<Abas Itens="AbasDosGrupos()" Ativa="@GrupoNaUrl(_grupo)" AtivaChanged="TrocarGrupoAsync" Rotulo="Tipos de serviço" />
+
+<div data-servicos data-grupo="@GrupoNaUrl(_grupo)">
+@switch (_lista.Estado)
+{
+    case EstadoDaLeitura.Carregando when _lista.Dado is null:
+        <p class="so-leitor" role="status">Carregando os serviços…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar os serviços" Texto="A lista não foi lida. Nenhum preço foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_lista.FalhouEm" />
+        break;
+    default:
+        var cat = _lista.Dado!;
+        if (cat.Contagens[GrupoDeServicos.Todos] == 0 && string.IsNullOrWhiteSpace(_busca) && !_inativos)
+        {
+            <EstadoVazio Titulo="Nenhum serviço cadastrado" Texto="Comece pelas consultas: cada especialidade é uma consulta.">
+                <Acoes>@if (PodeCadastrar)
+                {
+                    <Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo">Novo serviço</Botao>
+                    <Botao OnClick="CarregarCatalogoAsync" data-acao="catalogo-no-vazio">Carregar o catálogo inicial</Botao>
+                }</Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <TabelaExtrato TItem="ServicoNaLista" Itens="cat.Linhas" Chave="l => l.Chave.ToString()" Legenda="Serviços e preços" AtributosDaLinha="AtributosDa"
+                       Paginada="false" OnAbrir="AbrirAsync">
+            <Ferramentas><div class="barra-ferramentas"><div class="filtros">
+                <Busca Rotulo="Buscar: consulta de cardiologia, USG, botox…" Id="sp-busca" Valor="@_busca" ValorChanged="BuscarAsync" Larga="true" />
+                @if (_inativos) {<Selo Texto="Mostrando os desativados" Tipo="atencao" />}
+            </div></div></Ferramentas>
+            <Cabecalho>
+                <th scope="col" class="col-folga">Serviço</th>
+                @foreach (var col in cat.Colunas)
+                {
+                    <th scope="col" class="@($"col-preco num{(col.ConvenioId is { } id && id == _convenioDestaque ? " col-preco--destaque" : "")}")" data-coluna-th="@Celula(col.ConvenioId)">@col.Nome</th>
+                }
+            </Cabecalho>
+            <Linha Context="l">
+                <td class="col-folga" data-servico="@l.Nome"><Celula Sub="@Apoio(l)">@l.Nome@if (!l.Ativo) {<span class="so-leitor"> (desativado)</span>}</Celula>
+                    @if (!l.Ativo) {<Selo Texto="Desativado" />}</td>
+                @foreach (var col in cat.Colunas)
+                {
+                    var c = l.Celula(col.ConvenioId);
+                    <td class="col-preco num" data-coluna="@col.Nome" data-celula="@Celula(col.ConvenioId)" @onclick:stopPropagation="true">
+                        @if (c is null || !c.Editavel) { }
+                        else if (EmEdicao(l, col)) {
+                            <div class="preco-edicao" @onkeydown="e => TeclaNaEdicaoAsync(e)" @ref="_trechoDaEdicao">
+                                <div class="preco-edicao__campos">
+                                    <CampoDinheiro Rotulo="@($"Preço de {l.Nome} no {col.Nome}")" Id="sp-celula" Valor="_valorDaEdicao" ValorChanged="v => _valorDaEdicao = v" Classe="campo--compacto" data-foco />
+                                    <Botao Tipo="principal" Compacto="true" OnClick="SalvarCelulaAsync" Gravando="_gravando" RotuloAoGravar="Salvando…" data-acao="salvar-preco">Salvar</Botao>
+                                    <Botao Tipo="texto" Compacto="true" Icone="fechar" RotuloAcessivel="Cancelar (Esc)" OnClick="CancelarCelula" data-acao="cancelar-preco" />
+                                </div>
+                                @if (_erroDaEdicao is { } erro) {<p class="preco-edicao__erro" role="alert" data-erro-da-celula>@erro</p>}
+                            </div>
+                        }
+                        else {
+                            <button type="button" class="@($"preco-celula{(c.Valor is null ? " preco-celula--vazia" : "")}")" disabled="@(!PodePreco)"
+                                    aria-label="@RotuloDaCelula(l, col, c)" @onclick="() => EditarCelula(l, col, c)" data-acao="editar-preco">
+                                <span>@(c.Valor is { } v ? Formato.Numero(v) : "—")</span>
+                                @if (c.Excecoes > 0) {<span class="preco-celula__sub">+@c.Excecoes profissional@(c.Excecoes > 1 ? "is" : "")</span>}
+                            </button>
+                        }
+                    </td>
+                }
+            </Linha>
+        </TabelaExtrato>
+        @if (cat.Linhas.Count == 0)
+        {
+            <VazioDoFiltro Texto="@($"Nada encontrado para “{_busca}”.")" OnLimpar="LimparBuscaAsync" />
+        }
+        else if (cat.Total > cat.TamanhoDaPagina)
+        {
+            <Paginacao Pagina="cat.Pagina" Total="cat.Total" TamanhoDaPagina="cat.TamanhoDaPagina" PaginaChanged="TrocarPaginaAsync" Rotulo="Páginas dos serviços" />
+        }
+        break;
+}
+</div>
+
+@* ─────────── Novo serviço ─────────── *@
+<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="novo-servico" Tipo="modal modal--acao modal--detalhe" Titulo="Novo serviço">
+    <ChildContent>
+        @if (_novo is { } n)
+        {
+            @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <div class="pilha g-24">
+                <fieldset class="pilha g-8">
+                    <legend class="rotulo">O que é</legend>
+                    <div class="tipos-de-servico" role="radiogroup" aria-label="O que é" @onkeydown="TeclaNosTipos">
+                        @foreach (var (tipo, nome, apoio, icone) in TiposDoNovo)
+                        {
+                            <button type="button" class="tipo-de-servico" role="radio" aria-checked="@(n.Tipo == tipo ? "true" : "false")" tabindex="@(n.Tipo == tipo ? 0 : -1)"
+                                    data-novo-tipo="@tipo.ToString().ToLowerInvariant()" @onclick="() => TrocarTipo(n, tipo)">
+                                <Icone Nome="@icone" />
+                                <span class="tipo-de-servico__nome">@nome</span>
+                                <span class="tipo-de-servico__apoio">@apoio</span>
+                            </button>
+                        }
+                    </div>
+                </fieldset>
+
+                <div class="grade grade--2">
+                    @if (n.Tipo == TipoDeServico.Consulta)
+                    {
+                        <CampoEscolha Rotulo="Especialidade" Id="ns-nome" Opcoes="OpcoesDeEspecialidade()" Valor="@n.Nome" ValorChanged="v => n.Nome = v"
+                                      AoCadastrar="t => { n.Nome = t.Trim(); return Task.CompletedTask; }" RotuloDoCadastro="Criar a especialidade"
+                                      Dica="Escolha da lista ou digite uma nova: ela é criada ao salvar." Erro="@_r?.Erro("nome")" />
+                    }
+                    else
+                    {
+                        <CampoTexto Rotulo="@(n.Tipo == TipoDeServico.Pacote ? "Nome do pacote" : "Nome")" Id="ns-nome" Valor="@n.Nome" ValorChanged="v => n.Nome = v" Maximo="80"
+                                    Exemplo="@(n.Tipo switch { TipoDeServico.Exame => "USG de abdome total", TipoDeServico.Pacote => "Fisioterapia · 10 sessões", _ => "Infiltração" })" Erro="@_r?.Erro("nome")" data-foco />
+                        <CampoSelecao Rotulo="Especialidade" Id="ns-especialidade" Opcoes="OpcoesDeEspecialidadeOpcional()" Valor="@(n.Especialidade ?? "")"
+                                      ValorChanged="v => n.Especialidade = string.IsNullOrEmpty(v) ? null : v" Opcional="true" Erro="@_r?.Erro("especialidade")"
+                                      Dica="Achar horário procura entre os profissionais dela." />
+                    }
+                    <CampoTexto Rotulo="Duração (min)" Id="ns-duracao" Valor="@n.Duracao" ValorChanged="v => n.Duracao = v" Numerico="true" Maximo="3"
+                                Dica="@(n.Tipo == TipoDeServico.Pacote ? "De cada sessão." : "Sugestão da agenda.")" Erro="@_r?.Erro("duracao")" />
+                </div>
+
+                @if (n.Tipo == TipoDeServico.Pacote)
+                {
+                    <div class="grade grade--3">
+                        <CampoSelecao Rotulo="Sessão que o pacote usa" Id="ns-sessao" Opcoes="OpcoesDeSessao()" Valor="@(n.SessaoDoPacote ?? "")"
+                                      ValorChanged="v => n.SessaoDoPacote = string.IsNullOrEmpty(v) ? null : v" Opcional="true" Erro="@_r?.Erro("sessaoDoPacote")"
+                                      Dica="Em branco: cria uma sessão com o nome do pacote." />
+                        <CampoTexto Rotulo="Sessões" Id="ns-sessoes" Valor="@n.Sessoes" ValorChanged="v => n.Sessoes = v" Numerico="true" Maximo="3" Erro="@_r?.Erro("sessoes")" />
+                        <CampoTexto Rotulo="Validade (dias)" Id="ns-validade" Valor="@n.Validade" ValorChanged="v => n.Validade = v" Numerico="true" Maximo="3" Erro="@_r?.Erro("validade")" />
+                    </div>
+                }
+
+                <section class="pilha g-8" aria-labelledby="ns-precos">
+                    <h3 id="ns-precos" class="t-16">Preços</h3>
+                    <p class="t-suave">@(n.Tipo == TipoDeServico.Pacote ? "Pacote é só do particular. A venda fica em Recepção › Pacotes." : "Todos opcionais. Em branco, a recepção vê “sem preço”.")</p>
+                    @if (_r?.Erro("preco") is { } ep) {<p class="campo__erro" role="alert" data-erro-preco>@ep</p>}
+                    <div class="precos-do-servico">
+                        @foreach (var col in Colunas.Where(c => n.Tipo != TipoDeServico.Pacote || c.ConvenioId is null))
+                        {
+                            var chave = Celula(col.ConvenioId);
+                            <div class="preco-da-coluna" data-preco-novo="@chave">
+                                <label class="preco-da-coluna__nome" for="@($"ns-preco-{chave}")">@col.Nome</label>
+                                <CampoDinheiro Rotulo="@col.Nome" Id="@($"ns-preco-{chave}")" Valor="n.Precos.GetValueOrDefault(chave)" ValorChanged="v => n.Precos[chave] = v" Classe="campo--sem-rotulo" Opcional="@(n.Tipo != TipoDeServico.Pacote)" />
+                            </div>
+                        }
+                    </div>
+                </section>
+
+                @if (n.Tipo == TipoDeServico.Consulta)
+                {
+                    <section class="pilha g-8" aria-labelledby="ns-retorno">
+                        <h3 id="ns-retorno" class="t-16">Retorno</h3>
+                        <div class="retorno-da-consulta">
+                            <CampoSegmentado Rotulo="O retorno" Id="ns-retorno-modo" Opcoes="ModosDoRetorno" Valor="@(n.RetornoGratis ? "gratis" : "cobrado")" ValorChanged="@(v => n.RetornoGratis = v == ModoGratis)" />
+                            @if (n.RetornoGratis)
+                            {
+                                <CampoTexto Rotulo="Prazo em dias" Id="ns-retorno-dias" Valor="@n.RetornoDias" ValorChanged="v => n.RetornoDias = v" Numerico="true" Maximo="3" Erro="@_r?.Erro("retornoGratisEmDias")" />
+                            }
+                        </div>
+                        <p class="t-suave">Fora do prazo, o retorno usa o preço do retorno.</p>
+                    </section>
+                }
+            </div>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _novo = null">Cancelar</Botao><Botao Tipo="principal" OnClick="CriarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-servico">Salvar o serviço</Botao></Rodape>
+</Flutuante>
+
+@* ─────────── O serviço aberto ─────────── *@
+<Flutuante Aberto="_aberto is not null" OnFechar="FecharServico" Id="servico" Tipo="modal modal--acao modal--detalhe" Titulo="@(_aberto?.Nome ?? "Serviço")"
+           Subtitulo="@(_aberto is { } sa ? SubtituloDo(sa) : null)">
+    <ChildContent>
+        @if (_aberto is { } s && _edicao is { } e)
+        {
+            @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <div class="grade grade--2 g-24" data-servico-aberto="@s.Chave">
+                <div class="pilha g-16">
+                    @if (s.Chave.Tipo == TipoDeServico.Pacote)
+                    {
+                        <CampoTexto Rotulo="Nome do pacote" Id="sv-nome" Valor="@e.Nome" ValorChanged="v => e.Nome = v" Maximo="120" Erro="@_r?.Erro("nome")" />
+                        <div class="grade grade--2">
+                            <CampoTexto Rotulo="Sessões" Id="sv-sessoes" Valor="@e.Sessoes" ValorChanged="v => e.Sessoes = v" Numerico="true" Maximo="3" Erro="@_r?.Erro("sessoes")" />
+                            <CampoTexto Rotulo="Validade (dias)" Id="sv-validade" Valor="@e.Validade" ValorChanged="v => e.Validade = v" Numerico="true" Maximo="3" Erro="@_r?.Erro("validade")" />
+                        </div>
+                        <p class="t-suave">Usa a sessão <strong>@(s.NomeDaSessaoDoPacote ?? "—")</strong>. Mudar o pacote tira o antigo do catálogo e põe o novo; quem já comprou continua com o que comprou.</p>
+                    }
+                    else
+                    {
+                        <CampoTexto Rotulo="@(s.Chave.Tipo == TipoDeServico.Consulta ? "Especialidade" : "Nome")" Id="sv-nome" Valor="@e.Nome" ValorChanged="v => e.Nome = v" Maximo="100" Erro="@_r?.Erro("nome")" />
+                        @if (s.Chave.Tipo != TipoDeServico.Consulta)
+                        {
+                            <CampoSelecao Rotulo="Especialidade" Id="sv-especialidade" Opcoes="OpcoesDeEspecialidadeOpcional(e.Especialidade)" Valor="@(e.Especialidade ?? "")"
+                                          ValorChanged="v => e.Especialidade = v ?? string.Empty" Opcional="true" Erro="@_r?.Erro("especialidade")" />
+                        }
+                        <CampoTexto Rotulo="Duração (min)" Id="sv-duracao" Valor="@e.Duracao" ValorChanged="v => e.Duracao = v" Numerico="true" Maximo="3" Erro="@_r?.Erro("duracao")" />
+                        @if (s.Chave.Tipo == TipoDeServico.Consulta)
+                        {
+                            <div class="retorno-da-consulta">
+                                <CampoSegmentado Rotulo="Retorno" Id="sv-retorno-modo" Opcoes="ModosDoRetorno" Valor="@(e.RetornoGratis ? "gratis" : "cobrado")" ValorChanged="@(v => e.RetornoGratis = v == ModoGratis)" />
+                                @if (e.RetornoGratis)
+                                {
+                                    <CampoTexto Rotulo="Prazo em dias" Id="sv-retorno-dias" Valor="@e.RetornoDias" ValorChanged="v => e.RetornoDias = v" Numerico="true" Maximo="3" Erro="@_r?.Erro("retornoGratisEmDias")" />
+                                }
+                            </div>
+                            <p class="t-suave">Fora do prazo, o retorno usa o preço do retorno.</p>
+                            @if (PodeCadastrar)
+                            {
+                                <fieldset class="pilha g-8" data-quem-atende>
+                                    <legend class="rotulo">Quem atende <span class="t-suave">opcional</span></legend>
+                                    @if (s.Profissionais.Count == 0) {<p class="t-suave">Nenhum profissional ativo na Equipe.</p>}
+                                    @foreach (var p in s.Profissionais)
+                                    {
+                                        <label class="marca"><input type="checkbox" checked="@e.QuemAtende.Contains(p.Id)" @onchange="ev => MarcarQuemAtende(e, p.Id, ev.Value is true)" data-quem="@p.Id" />@p.Rotulo</label>
+                                    }
+                                </fieldset>
+                                <CampoTexto Rotulo="Como se chama quem atende" Id="sv-titulo" Valor="@e.Titulo" ValorChanged="v => e.Titulo = v" Maximo="60" Opcional="true" Exemplo="Cardiologista" Erro="@_r?.Erro("titulo")" />
+                            }
+                        }
+                        else
+                        {
+                            <CampoTexto Rotulo="Código" Id="sv-codigo" Valor="@e.Codigo" ValorChanged="v => e.Codigo = v" Maximo="10" Opcional="true" Numerico="true"
+                                        Dica="O código do convênio (TUSS), se houver." Erro="@_r?.Erro("codigo")" />
+                            <CampoTexto Rotulo="Preparo" Id="sv-preparo" Valor="@e.Preparo" ValorChanged="v => e.Preparo = v" Maximo="1000" Opcional="true"
+                                        Dica="O que a recepção lê ao paciente ao marcar (jejum, roupa, exames a trazer)." Erro="@_r?.Erro("preparo")" />
+                        }
+                    }
+                </div>
+
+                <section class="pilha g-8" aria-labelledby="sv-precos">
+                    <h3 id="sv-precos" class="t-16">Preços</h3>
+                    <p class="t-suave">Preço novo vale desde hoje; o antigo fica no histórico.</p>
+                    @if (_r?.Erro("preco") is { } ep) {<p class="campo__erro" role="alert" data-erro-preco>@ep</p>}
+                    <div class="pilha">
+                        @foreach (var col in s.Colunas.Where(c => s.Chave.Tipo != TipoDeServico.Pacote || c.ConvenioId is null))
+                        {
+                            var chave = Celula(col.ConvenioId);
+                            var atual = s.Precos.FirstOrDefault(p => p.ConvenioId == col.ConvenioId);
+                            <div class="preco-da-coluna" data-preco-do-servico="@chave">
+                                <label class="preco-da-coluna__nome" for="@($"sv-preco-{chave}")">@col.Nome
+                                    @if (atual?.Desde is { } d) {<span class="preco-da-coluna__desde">vale desde @Formato.Data(d)</span>}</label>
+                                <CampoDinheiro Rotulo="@col.Nome" Id="@($"sv-preco-{chave}")" Valor="e.Precos.GetValueOrDefault(chave)" ValorChanged="v => e.Precos[chave] = v" Classe="campo--sem-rotulo" Opcional="true" />
+                            </div>
+                        }
+                    </div>
+                    @if (s.Chave.Tipo == TipoDeServico.Consulta && s.PrecosDoRetorno is { } doRetorno)
+                    {
+                        <details class="mais-detalhes" data-preco-do-retorno>
+                            <summary>Preço do retorno (fora do prazo)</summary>
+                            @if (_r?.Erro("precoDoRetorno") is { } er) {<p class="campo__erro" role="alert">@er</p>}
+                            @foreach (var col in s.Colunas)
+                            {
+                                var chave = Celula(col.ConvenioId);
+                                var atual = doRetorno.FirstOrDefault(p => p.ConvenioId == col.ConvenioId);
+                                <div class="preco-da-coluna" data-preco-do-retorno-coluna="@chave">
+                                    <label class="preco-da-coluna__nome" for="@($"sv-retorno-{chave}")">@col.Nome
+                                        @if (atual?.Desde is { } d) {<span class="preco-da-coluna__desde">vale desde @Formato.Data(d)</span>}</label>
+                                    <CampoDinheiro Rotulo="@($"Retorno no {col.Nome}")" Id="@($"sv-retorno-{chave}")" Valor="e.Retornos.GetValueOrDefault(chave)" ValorChanged="v => e.Retornos[chave] = v" Classe="campo--sem-rotulo" Opcional="true" />
+                                </div>
+                            }
+                        </details>
+                    }
+                </section>
+            </div>
+
+            @if (s.Chave.Tipo != TipoDeServico.Pacote)
+            {
+                <details class="mais-detalhes" data-excecoes open="@(s.Excecoes.Count > 0)">
+                    <summary>Preço diferente para um profissional · @s.Excecoes.Count</summary>
+                    @if (s.Excecoes.Count > 0)
+                    {
+                        <table class="tabela tabela--compacta"><caption class="so-leitor">Preços só de um profissional</caption>
+                            <thead><tr><th scope="col">Profissional</th><th scope="col">Coluna</th><th scope="col" class="num">Preço</th><th scope="col">Vale desde</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></tr></thead>
+                            <tbody>@foreach (var x in s.Excecoes)
+                            {
+                                <tr data-excecao="@x.ProfissionalId"><td>@x.Profissional</td><td>@x.Coluna</td><td class="num">@Formato.Numero(x.Valor)</td><td>@Formato.Data(x.Desde)</td>
+                                    <td class="col-acao">@if (PodePreco) {<Botao Tipo="texto" Compacto="true" OnClick="() => TirarExcecaoAsync(s, x)" data-acao="tirar-excecao">Tirar</Botao>}</td></tr>
+                            }</tbody>
+                        </table>
+                    }
+                    @if (PodePreco)
+                    {
+                        @if (_excecao is { } nova)
+                        {
+                            <div class="grade grade--3" data-nova-excecao>
+                                <CampoSelecao Rotulo="Profissional" Id="sv-ex-prof" Opcoes="s.Profissionais.Select(p => new Opcao(p.Id.ToString(), p.Rotulo)).ToList()" Valor="@nova.Profissional" ValorChanged="v => nova.Profissional = v" Erro="@_rExcecao?.Erro("profissional")" />
+                                <CampoSelecao Rotulo="Coluna" Id="sv-ex-coluna" Opcoes="s.Colunas.Select(c => new Opcao(Celula(c.ConvenioId), c.Nome)).ToList()" Valor="@nova.Coluna" ValorChanged="v => nova.Coluna = v ?? ColunaParticular" />
+                                <CampoDinheiro Rotulo="Preço" Id="sv-ex-valor" Valor="nova.Valor" ValorChanged="v => nova.Valor = v" Erro="@_rExcecao?.Erro("preco")" />
+                            </div>
+                            @if (_rExcecao is { Ok: false, Erros.Count: 0 } rx) {<Aviso Tipo="erro">@rx.Mensagem</Aviso>}
+                            <div class="linha g-8"><Botao Tipo="principal" Compacto="true" OnClick="() => SalvarExcecaoAsync(s)" RotuloAoGravar="Salvando…" data-acao="salvar-excecao">Salvar o preço do profissional</Botao>
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => _excecao = null">Cancelar</Botao></div>
+                        }
+                        else
+                        {
+                            <Botao Tipo="texto" Icone="mais" OnClick="() => { _excecao = new Excecao(); _rExcecao = null; }" data-acao="nova-excecao">Preço para um profissional</Botao>
+                        }
+                    }
+                </details>
+            }
+
+            <details class="mais-detalhes" data-historico>
+                <summary>Histórico de preços · @s.Historico.Count</summary>
+                @if (s.Historico.Count == 0) {<p class="t-suave">Ainda sem preço.</p>}
+                else
+                {
+                    <table class="tabela tabela--compacta"><caption class="so-leitor">Histórico de preços</caption>
+                        <thead><tr><th scope="col">Coluna</th><th scope="col" class="num">Preço</th><th scope="col">Vale de</th><th scope="col">Até</th><th scope="col">Quem mudou</th></tr></thead>
+                        <tbody>@foreach (var h in s.Historico.OrderByDescending(h => h.CriadoEm))
+                        {
+                            <tr data-historico-linha><td>@h.Coluna@(h.Retorno ? " · retorno" : "")@(h.Profissional is { } pn ? $" · {pn}" : "")</td><td class="num">@Formato.Numero(h.Valor)</td>
+                                <td>@Formato.Data(h.De)</td><td>@(h.Corrigido ? "corrigido no mesmo dia" : h.Ate is { } a ? Formato.Data(a) : "vale hoje")</td><td>@h.CriadoPor</td></tr>
+                        }</tbody>
+                    </table>
+                }
+            </details>
+
+            @if (s.Chave.Tipo == TipoDeServico.Exame)
+            {
+                <details class="mais-detalhes" data-mapa-do-corpo>
+                    <summary>Mapa do corpo</summary>
+                    <div class="grade grade--2">
+                        <CampoSelecao Rotulo="Região do corpo" Id="sv-regiao" Opcoes="RegioesDoMapa" Valor="@(e.Regiao ?? "")" ValorChanged="v => e.Regiao = string.IsNullOrEmpty(v) ? null : v" Opcional="true" Erro="@_r?.Erro("regiaoDoCorpo")" />
+                        <CampoTexto Rotulo="Medida no gráfico" Id="sv-medida" Valor="@e.Medida" ValorChanged="v => e.Medida = v" Maximo="40" Opcional="true" Exemplo="FE" Erro="@_r?.Erro("medidaDaSerie")" />
+                        <CampoTexto Rotulo="Unidade" Id="sv-unidade" Valor="@e.Unidade" ValorChanged="v => e.Unidade = v" Maximo="16" Opcional="true" Exemplo="%" Erro="@_r?.Erro("unidadeDaSerie")" />
+                        <CampoTexto Rotulo="Linha de referência" Id="sv-referencia" Valor="@e.Referencia" ValorChanged="v => e.Referencia = v" Maximo="12" Opcional="true" />
+                    </div>
+                    <label class="marca"><input type="checkbox" checked="@e.RefMinima" @onchange="ev => e.RefMinima = ev.Value is true" />A referência é o mínimo (abaixo dela é alterado)</label>
+                </details>
+            }
+        }
+        else if (_aberto is null && _abrindo)
+        {
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_aberto is { } s2 && PodeDesativar(s2))
+        {
+            <Botao Tipo="texto" OnClick="() => AtivarAsync(s2, !s2.Ativo)" data-acao="ativar-servico">@(s2.Ativo ? "Desativar…" : "Reativar")</Botao>
+            <span class="folga"></span>
+        }
+        <Botao OnClick="FecharServico">Cancelar</Botao>
+        @if (_aberto is { Ativo: true }) {<Botao Tipo="principal" OnClick="SalvarServicoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-servico-aberto">Salvar</Botao>}
+    </Rodape>
+</Flutuante>
+
+@code {
+    private const string ColunaParticular = "particular";
+    private const string ModoGratis = "gratis";
+
+    private readonly Leitura<CatalogoDeServicosNaTela> _lista = new();
+    private IReadOnlyList<EspecialidadeNaTela> _especialidades = [];
+    private IReadOnlyList<TipoDeAtendimentoNaTela> _sessoes = [];
+    private GrupoDeServicos _grupo;
+    private string _busca = string.Empty;
+    private bool _inativos;
+    private int _pagina = 1;
+    private Guid? _convenioDestaque;
+
+    private Novo? _novo;
+    private ResultadoDaAcao? _r;
+    private ServicoNaTela? _aberto;
+    private Edicao? _edicao;
+    private bool _abrindo;
+    private Excecao? _excecao;
+    private ResultadoDaAcao? _rExcecao;
+
+    // A célula em edição (um campo por vez).
+    private (ChaveDoServico Chave, Guid? Coluna)? _celula;
+    private decimal? _valorDaEdicao;
+    private decimal? _valorOriginal;
+    private string? _erroDaEdicao;
+    private bool _gravando;
+    private ElementReference _trechoDaEdicao;
+    private bool _focarEdicao;
+
+    [SupplyParameterFromQuery(Name = "grupo")] public string? GrupoNaUrlParam { get; set; }
+    [SupplyParameterFromQuery(Name = "busca")] public string? BuscaNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "convenio")] public Guid? ConvenioNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "abrir")] public string? AbrirNaUrl { get; set; }
+
+    private bool PodePreco => Usuario.Pode(PP.ConfigurarTabelaDoParticular);
+    private bool PodeCadastrar => Usuario.Pode(PE.Configurar);
+    private IReadOnlyList<ColunaDePreco> Colunas => _lista.Dado?.Colunas ?? [new ColunaDePreco(null, "Particular", false)];
+
+    private static readonly IReadOnlyList<Opcao> ModosDoRetorno = [new("gratis", "Grátis no prazo"), new("cobrado", "Sempre cobrado")];
+
+    private static readonly (TipoDeServico Tipo, string Nome, string Apoio, string Icone)[] TiposDoNovo =
+    [
+        (TipoDeServico.Consulta, "Consulta", "O nome é a especialidade", "estetoscopio"),
+        (TipoDeServico.Exame, "Exame", "Imagem, laboratório, ECG", "material"),
+        (TipoDeServico.Sessao, "Procedimento ou sessão", "Terapia, aplicação, curativo", "recurso"),
+        (TipoDeServico.Pacote, "Pacote", "Várias sessões, um preço", "lote"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _grupo = GrupoDe(GrupoNaUrlParam);
+        _busca = BuscaNaUrl ?? string.Empty;
+        _convenioDestaque = ConvenioNaUrl;
+        await CarregarAsync();
+        await CarregarApoioAsync();
+        if (ChaveDoServico.Ler(AbrirNaUrl) is { } abrir) await AbrirChaveAsync(abrir);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focarEdicao)
+        {
+            _focarEdicao = false;
+            try { await JS.InvokeVoidAsync("cdml.focarNoTrecho", _trechoDaEdicao); }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException) { }
+        }
+    }
+
+    private async Task CarregarApoioAsync()
+    {
+        try
+        {
+            _especialidades = await Especialidades.ListarAsync();
+            _sessoes = (await Marcacao.TiposAsync()).Where(t => t.Natureza == CDML.Dominio.Recepcao.TipoDeAgendamento.Sessao && t.Ativo).ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Serviços e preços: especialidades e sessões não lidas"); }
+    }
+
+    private Task CarregarAsync() =>
+        _lista.CarregarAsync(ct => Servico.ListarAsync(new FiltroDoCatalogo(_busca, _grupo, _inativos, _pagina), ct), null, () => Relogio.Agora,
+            ex => Log.LogError(ex, "Serviços e preços: lista não lida"));
+
+    private static GrupoDeServicos GrupoDe(string? texto) => texto switch
+    {
+        "consultas" => GrupoDeServicos.Consultas,
+        "exames" => GrupoDeServicos.Exames,
+        "sessoes" => GrupoDeServicos.Sessoes,
+        "pacotes" => GrupoDeServicos.Pacotes,
+        _ => GrupoDeServicos.Todos,
+    };
+
+    private static string GrupoNaUrl(GrupoDeServicos g) => g switch
+    {
+        GrupoDeServicos.Consultas => "consultas",
+        GrupoDeServicos.Exames => "exames",
+        GrupoDeServicos.Sessoes => "sessoes",
+        GrupoDeServicos.Pacotes => "pacotes",
+        _ => "todos",
+    };
+
+    private IReadOnlyList<Aba> AbasDosGrupos()
+    {
+        var c = _lista.Dado?.Contagens;
+        int? N(GrupoDeServicos g) => c?.GetValueOrDefault(g);
+        return
+        [
+            new("todos", "Todos", N(GrupoDeServicos.Todos)),
+            new("consultas", "Consultas", N(GrupoDeServicos.Consultas)),
+            new("exames", "Exames", N(GrupoDeServicos.Exames)),
+            new("sessoes", "Procedimentos e sessões", N(GrupoDeServicos.Sessoes)),
+            new("pacotes", "Pacotes", N(GrupoDeServicos.Pacotes)),
+        ];
+    }
+
+    private IReadOnlyList<AcaoDoMenu> MaisAcoes()
+    {
+        var acoes = new List<AcaoDoMenu>
+        {
+            new("Ajustes do balcão", () => { Nav.NavigateTo("configuracao/a-clinica/recebimentos"); return Task.CompletedTask; }, Chave: "ajustes-do-balcao"),
+        };
+        if (PodeCadastrar) acoes.Add(new AcaoDoMenu("Carregar o catálogo inicial", CarregarCatalogoAsync, Chave: "catalogo-inicial"));
+        acoes.Add(new AcaoDoMenu(_inativos ? "Esconder os desativados" : "Mostrar desativados", async () => { _inativos = !_inativos; _pagina = 1; await CarregarAsync(); }, Chave: "inativos"));
+        return acoes;
+    }
+
+    private async Task TrocarGrupoAsync(string id)
+    {
+        _grupo = GrupoDe(id);
+        _pagina = 1;
+        CancelarCelula();
+        await CarregarAsync();
+    }
+
+    private async Task BuscarAsync(string texto)
+    {
+        _busca = texto ?? string.Empty;
+        _pagina = 1;
+        CancelarCelula();
+        await CarregarAsync();
+    }
+
+    private Task LimparBuscaAsync() => BuscarAsync(string.Empty);
+
+    private async Task TrocarPaginaAsync(int pagina)
+    {
+        _pagina = pagina;
+        CancelarCelula();
+        await CarregarAsync();
+    }
+
+    private async Task CarregarCatalogoAsync()
+    {
+        var r = await Especialidades.CarregarCatalogoInicialAsync();
+        if (r.Resultado.Ok) Notificacoes.Sucesso(r.Resultado.Mensagem); else Notificacoes.Erro(r.Resultado.Mensagem);
+        await CarregarAsync();
+        await CarregarApoioAsync();
+    }
+
+    private static string Celula(Guid? convenioId) => convenioId is { } id ? id.ToString() : ColunaParticular;
+
+    private static Guid? ColunaDe(string? celula) => Guid.TryParse(celula, out var id) ? id : null;
+
+    private static string Apoio(ServicoNaLista l)
+    {
+        var partes = new List<string>
+        {
+            l.Chave.Tipo switch
+            {
+                TipoDeServico.Consulta => "Consulta",
+                TipoDeServico.TipoDeConsulta => l.Especialidade is { } e ? $"Consulta de {e.ToLowerInvariant()}" : "Consulta",
+                TipoDeServico.Exame => "Exame",
+                TipoDeServico.Sessao => "Procedimento ou sessão",
+                _ => "Pacote",
+            },
+        };
+        if (l.Chave.Tipo == TipoDeServico.Pacote)
+        {
+            if (l.Sessoes is { } n) partes.Add($"{n} sessões");
+            if (l.ValidadeEmDias is { } v) partes.Add($"vale {v} dias");
+        }
+        else
+        {
+            if (l.DuracaoEmMinutos is { } d) partes.Add($"{d} min");
+            if (l.Retorno is { } r) partes.Add(r.ToLowerInvariant());
+            if (l.Chave.Tipo is TipoDeServico.Exame or TipoDeServico.Sessao && l.Especialidade is { } e) partes.Add(e);
+        }
+
+        return string.Join(" · ", partes);
+    }
+
+    private static string RotuloDaCelula(ServicoNaLista l, ColunaDePreco col, PrecoNaCelula c) =>
+        c.Valor is { } v ? $"Preço de {l.Nome} no {col.Nome}: {Formato.Dinheiro(v)}. Trocar" : $"Pôr o preço de {l.Nome} no {col.Nome}";
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(ServicoNaLista l) =>
+        new Dictionary<string, object> { ["data-linha"] = l.Chave.ToString(), ["data-ativo"] = l.Ativo, ["data-tipo"] = l.Chave.Tipo.ToString().ToLowerInvariant() };
+
+    // ─────────── A célula ───────────
+
+    private bool EmEdicao(ServicoNaLista l, ColunaDePreco col) => _celula is { } c && c.Chave == l.Chave && c.Coluna == col.ConvenioId;
+
+    private void EditarCelula(ServicoNaLista l, ColunaDePreco col, PrecoNaCelula c)
+    {
+        if (!PodePreco) return;
+        _celula = (l.Chave, col.ConvenioId);
+        _valorDaEdicao = c.Valor;
+        _valorOriginal = c.Valor;
+        _erroDaEdicao = null;
+        _focarEdicao = true;
+    }
+
+    private void CancelarCelula()
+    {
+        _celula = null;
+        _erroDaEdicao = null;
+        _gravando = false;
+    }
+
+    private async Task TeclaNaEdicaoAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") CancelarCelula();
+        else if (e.Key == "Enter") await SalvarCelulaAsync();
+    }
+
+    private async Task SalvarCelulaAsync()
+    {
+        if (_celula is not { } c || _gravando) return;
+        if (_valorDaEdicao is null && _valorOriginal is not null
+            && !await Dialogos.ConfirmarAsync("Tirar o preço?", "A recepção passa a ver “sem preço” para este serviço nesta coluna.", "Tirar o preço"))
+        {
+            return;
+        }
+
+        if (_valorDaEdicao is null && _valorOriginal is null) { CancelarCelula(); return; }
+        _gravando = true;
+        try
+        {
+            var r = await Servico.DefinirPrecoAsync(new DefinicaoDePreco(c.Chave, c.Coluna, _valorDaEdicao));
+            if (!r.Ok)
+            {
+                _erroDaEdicao = r.FraseSemCampo;
+                return;
+            }
+
+            Notificacoes.Sucesso(_valorDaEdicao is null ? "Preço tirado." : "Preço salvo. Vale desde hoje.");
+            CancelarCelula();
+            await CarregarAsync();
+        }
+        finally { _gravando = false; }
+    }
+
+    // ─────────── Novo serviço ───────────
+
+    private void AbrirNovo()
+    {
+        _r = null;
+        var tipo = _grupo switch
+        {
+            GrupoDeServicos.Exames => TipoDeServico.Exame,
+            GrupoDeServicos.Sessoes => TipoDeServico.Sessao,
+            GrupoDeServicos.Pacotes => TipoDeServico.Pacote,
+            _ => TipoDeServico.Consulta,
+        };
+        _novo = new Novo { Tipo = tipo };
+    }
+
+    private void TrocarTipo(Novo n, TipoDeServico tipo)
+    {
+        n.Tipo = tipo;
+        _r = null;
+    }
+
+    private void TeclaNosTipos(KeyboardEventArgs e)
+    {
+        if (_novo is not { } n) return;
+        var i = Array.FindIndex(TiposDoNovo, t => t.Tipo == n.Tipo);
+        if (e.Key is "ArrowRight" or "ArrowDown") TrocarTipo(n, TiposDoNovo[(i + 1) % TiposDoNovo.Length].Tipo);
+        else if (e.Key is "ArrowLeft" or "ArrowUp") TrocarTipo(n, TiposDoNovo[(i + TiposDoNovo.Length - 1) % TiposDoNovo.Length].Tipo);
+    }
+
+    private static int? Inteiro(string? texto) => int.TryParse(texto, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    private async Task CriarAsync()
+    {
+        if (_novo is not { } n) return;
+        var precos = n.Precos.Where(p => p.Value is not null && (n.Tipo != TipoDeServico.Pacote || p.Key == ColunaParticular))
+            .Select(p => new PrecoInicial(ColunaDe(p.Key), p.Value)).ToList();
+        var dias = n.RetornoGratis ? Inteiro(n.RetornoDias) : 0;
+        if (n.Tipo == TipoDeServico.Consulta && n.RetornoGratis && dias is null)
+        {
+            _r = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["retornoGratisEmDias"] = "Diga o prazo em dias (por exemplo, 30)." });
+            return;
+        }
+
+        _r = await Servico.CriarAsync(new NovoServico(n.Tipo, n.Nome, n.Especialidade, Inteiro(n.Duracao), precos, dias,
+            Sessoes: Inteiro(n.Sessoes), ValidadeEmDias: Inteiro(n.Validade),
+            SessaoDoPacote: Guid.TryParse(n.SessaoDoPacote, out var s) ? new ChaveDoServico(TipoDeServico.Sessao, s) : null));
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(n.Tipo == TipoDeServico.Consulta ? $"{n.Nome?.Trim()} criada. Já aparece no Agendar." : _r.Mensagem);
+        _grupo = ServicoNaLista.GrupoDe(n.Tipo);
+        _novo = null;
+        _busca = string.Empty;
+        _pagina = 1;
+        await CarregarAsync();
+        await CarregarApoioAsync();
+    }
+
+    private List<OpcaoDeEscolha> OpcoesDeEspecialidade()
+    {
+        var opcoes = _especialidades.Where(e => e.Ativa).Select(e => new OpcaoDeEscolha(e.Nome, e.Nome)).ToList();
+        if (_novo?.Nome is { Length: > 0 } digitado && !opcoes.Any(o => string.Equals(o.Valor, digitado, StringComparison.OrdinalIgnoreCase)))
+            opcoes.Insert(0, new OpcaoDeEscolha(digitado, digitado, "nova: criada ao salvar"));
+        return opcoes;
+    }
+
+    private List<Opcao> OpcoesDeEspecialidadeOpcional(string? atual = null)
+    {
+        var opcoes = new List<Opcao> { new("", "Qualquer") };
+        opcoes.AddRange(_especialidades.Where(e => e.Ativa).Select(e => new Opcao(e.Nome, e.Nome)));
+        if (!string.IsNullOrEmpty(atual) && !opcoes.Any(o => string.Equals(o.Valor, atual, StringComparison.OrdinalIgnoreCase)))
+            opcoes.Insert(1, new Opcao(atual, $"{atual} (fora do cadastro)"));
+        return opcoes;
+    }
+
+    private List<Opcao> OpcoesDeSessao()
+    {
+        var opcoes = new List<Opcao> { new("", "Criar com o nome do pacote") };
+        opcoes.AddRange(_sessoes.Select(t => new Opcao(t.TipoId.ToString(), t.Nome)));
+        return opcoes;
+    }
+
+    // ─────────── O serviço aberto ───────────
+
+    private Task AbrirAsync(ServicoNaLista l) => AbrirChaveAsync(l.Chave);
+
+    private async Task AbrirChaveAsync(ChaveDoServico chave)
+    {
+        CancelarCelula();
+        _r = null;
+        _excecao = null;
+        _abrindo = true;
+        try
+        {
+            var s = await Servico.AbrirAsync(chave);
+            if (s is null)
+            {
+                Notificacoes.Erro("Este serviço não foi encontrado: recarregue a tela.");
+                return;
+            }
+
+            Mostrar(s);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Serviços e preços: serviço não aberto");
+            Notificacoes.Erro("Não consegui abrir o serviço. Nada foi alterado; tente de novo.");
+        }
+        finally { _abrindo = false; }
+    }
+
+    private void Mostrar(ServicoNaTela s)
+    {
+        _aberto = s;
+        _edicao = new Edicao
+        {
+            Nome = s.Nome,
+            Especialidade = s.Especialidade,
+            Duracao = s.DuracaoEmMinutos?.ToString(CultureInfo.InvariantCulture),
+            RetornoGratis = s.RetornoGratisEmDias is not 0,
+            RetornoDias = (s.RetornoGratisEmDias is > 0 ? s.RetornoGratisEmDias.Value : 30).ToString(CultureInfo.InvariantCulture),
+            Titulo = s.TituloDoProfissional,
+            QuemAtende = [.. s.QuemAtende ?? []],
+            Codigo = s.CodigoDoProcedimento,
+            Preparo = s.InstrucoesDePreparo,
+            Regiao = s.Mapa?.Regiao, Medida = s.Mapa?.Medida, Unidade = s.Mapa?.Unidade, RefMinima = s.Mapa?.ReferenciaEhMinima ?? false,
+            Referencia = s.Mapa?.Referencia?.ToString("0.##", Formato.PtBr),
+            Sessoes = s.Sessoes?.ToString(CultureInfo.InvariantCulture),
+            Validade = s.ValidadeEmDias?.ToString(CultureInfo.InvariantCulture),
+            Precos = s.Precos.ToDictionary(p => Celula(p.ConvenioId), p => p.Valor),
+            Retornos = (s.PrecosDoRetorno ?? []).ToDictionary(p => Celula(p.ConvenioId), p => p.Valor),
+        };
+    }
+
+    private void FecharServico()
+    {
+        _aberto = null;
+        _edicao = null;
+        _excecao = null;
+        _r = null;
+    }
+
+    private string SubtituloDo(ServicoNaTela s)
+    {
+        var partes = new List<string> { s.Chave.Tipo switch { TipoDeServico.Consulta or TipoDeServico.TipoDeConsulta => "Consulta", TipoDeServico.Exame => "Exame", TipoDeServico.Sessao => "Procedimento ou sessão", _ => "Pacote" } };
+        if (s.Chave.Tipo == TipoDeServico.Pacote && s.Sessoes is { } n) partes.Add($"{n} sessões");
+        else if (s.DuracaoEmMinutos is { } d) partes.Add($"{d} min");
+        if (s.QuemAtende is { Count: > 0 } q) partes.Add(q.Count == 1 ? "1 profissional" : $"{q.Count} profissionais");
+        if (!s.Ativo) partes.Add("desativado");
+        return string.Join(" · ", partes);
+    }
+
+    private bool PodeDesativar(ServicoNaTela s) => s.Chave.Tipo == TipoDeServico.Pacote ? PodePreco && s.Ativo : PodeCadastrar;
+
+    private static void MarcarQuemAtende(Edicao e, Guid id, bool marcado)
+    {
+        if (marcado) e.QuemAtende.Add(id); else e.QuemAtende.Remove(id);
+    }
+
+    /// <summary>
+    /// Salva o que mudou: primeiro o cadastro (nome, duração, retorno…), depois cada preço trocado (uma vigência por coluna). Parou no
+    /// primeiro erro: o que já foi salvo fica salvo, e a tela diz o que falta.
+    /// </summary>
+    private async Task SalvarServicoAsync()
+    {
+        if (_aberto is not { } s || _edicao is not { } e) return;
+        _r = null;
+        if (PodeCadastrar || s.Chave.Tipo == TipoDeServico.Pacote)
+        {
+            var dados = DadosMudados(s, e);
+            if (dados is not null)
+            {
+                var r = await Servico.AlterarAsync(s.Chave, dados);
+                if (!r.Ok) { _r = r; return; }
+            }
+        }
+
+        if (PodePreco)
+        {
+            var chave = s.Chave;
+            if (s.Chave.Tipo == TipoDeServico.Pacote && PacoteMudou(s, e))
+            {
+                // O pacote trocado é outro pacote no catálogo: o preço vai no novo.
+                var reaberto = await Servico.ListarAsync(new FiltroDoCatalogo(e.Nome, GrupoDeServicos.Pacotes));
+                chave = reaberto.Linhas.FirstOrDefault(l => l.Ativo && string.Equals(l.Nome, e.Nome?.Trim(), StringComparison.OrdinalIgnoreCase))?.Chave ?? chave;
+            }
+
+            foreach (var p in s.Precos.Where(p => s.Chave.Tipo != TipoDeServico.Pacote || p.ConvenioId is null))
+            {
+                var novo = e.Precos.GetValueOrDefault(Celula(p.ConvenioId));
+                if (novo == p.Valor) continue;
+                var r = await Servico.DefinirPrecoAsync(new DefinicaoDePreco(chave, p.ConvenioId, novo));
+                if (!r.Ok) { _r = Recusa(r, "preco", p.ConvenioId); return; }
+            }
+
+            foreach (var p in s.PrecosDoRetorno ?? [])
+            {
+                var novo = e.Retornos.GetValueOrDefault(Celula(p.ConvenioId));
+                if (novo == p.Valor) continue;
+                var r = await Servico.DefinirPrecoAsync(new DefinicaoDePreco(chave, p.ConvenioId, novo, Retorno: true));
+                if (!r.Ok) { _r = Recusa(r, "precoDoRetorno", p.ConvenioId); return; }
+            }
+        }
+
+        Notificacoes.Sucesso($"{e.Nome?.Trim()} salvo.");
+        FecharServico();
+        await CarregarAsync();
+        await CarregarApoioAsync();
+    }
+
+    private static bool PacoteMudou(ServicoNaTela s, Edicao e) =>
+        !string.Equals(e.Nome?.Trim(), s.Nome, StringComparison.Ordinal) || Inteiro(e.Sessoes) != s.Sessoes || Inteiro(e.Validade) != s.ValidadeEmDias;
+
+    private ResultadoDaAcao Recusa(ResultadoDaAcao r, string campo, Guid? coluna)
+    {
+        var nome = Colunas.FirstOrDefault(c => c.ConvenioId == coluna)?.Nome ?? "Particular";
+        return ResultadoDaAcao.Recusado(r.Mensagem, new Dictionary<string, string> { [campo] = $"{nome}: {r.FraseSemCampo}" });
+    }
+
+    private static DadosDoServico? DadosMudados(ServicoNaTela s, Edicao e)
+    {
+        string? Mudou(string? novo, string? antes) => string.Equals((novo ?? string.Empty).Trim(), antes ?? string.Empty, StringComparison.Ordinal) ? null : (novo ?? string.Empty).Trim();
+        if (s.Chave.Tipo == TipoDeServico.Pacote)
+        {
+            return PacoteMudou(s, e) ? new DadosDoServico(Nome: e.Nome, Sessoes: Inteiro(e.Sessoes) ?? -1, ValidadeEmDias: Inteiro(e.Validade) ?? -1) : null;
+        }
+
+        var duracao = Inteiro(e.Duracao);
+        var dados = new DadosDoServico(
+            Nome: Mudou(e.Nome, s.Nome),
+            Especialidade: s.Chave.Tipo == TipoDeServico.Consulta ? null : Mudou(e.Especialidade, s.Especialidade),
+            DuracaoEmMinutos: duracao != s.DuracaoEmMinutos ? duracao ?? 0 : null,
+            RetornoGratisEmDias: s.Chave.Tipo != TipoDeServico.Consulta ? null : (e.RetornoGratis ? Inteiro(e.RetornoDias) ?? -1 : 0) is var d && d != s.RetornoGratisEmDias ? d : null,
+            TituloDoProfissional: s.Chave.Tipo != TipoDeServico.Consulta ? null : Mudou(e.Titulo, s.TituloDoProfissional),
+            QuemAtende: s.Chave.Tipo != TipoDeServico.Consulta || e.QuemAtende.SetEquals(s.QuemAtende ?? []) ? null : e.QuemAtende.ToList(),
+            CodigoDoProcedimento: s.Chave.Tipo == TipoDeServico.Consulta ? null : Mudou(e.Codigo, s.CodigoDoProcedimento),
+            InstrucoesDePreparo: s.Chave.Tipo == TipoDeServico.Consulta ? null : Mudou(e.Preparo, s.InstrucoesDePreparo),
+            Mapa: s.Chave.Tipo == TipoDeServico.Exame && MapaMudou(s, e) ? new CDML.Aplicacao.Recepcao.ExameNoMapaDoCorpo(e.Regiao, e.Medida, e.Unidade,
+                decimal.TryParse(e.Referencia, NumberStyles.Number, Formato.PtBr, out var refe) ? refe : null, e.RefMinima) : null);
+        return dados == new DadosDoServico() ? null : dados;
+    }
+
+    private static bool MapaMudou(ServicoNaTela s, Edicao e) =>
+        e.Regiao != s.Mapa?.Regiao || (e.Medida ?? "") != (s.Mapa?.Medida ?? "") || (e.Unidade ?? "") != (s.Mapa?.Unidade ?? "") || e.RefMinima != (s.Mapa?.ReferenciaEhMinima ?? false)
+        || (e.Referencia ?? "") != (s.Mapa?.Referencia?.ToString("0.##", Formato.PtBr) ?? "");
+
+    private async Task AtivarAsync(ServicoNaTela s, bool ativo)
+    {
+        if (!ativo && !await Dialogos.ConfirmarAsync($"Desativar {s.Nome}?",
+                s.Chave.Tipo == TipoDeServico.Pacote ? "O pacote sai do catálogo e não se vende mais; quem comprou continua usando. Não dá para desfazer: para voltar, crie outro igual."
+                    : "Sai da escolha ao marcar; o que já foi marcado continua. Dá para reativar.", "Desativar")) return;
+        var r = await Servico.AtivarAsync(s.Chave, ativo);
+        if (r.Ok) Notificacoes.Sucesso($"{s.Nome}: {r.Mensagem}"); else Notificacoes.Erro(r.FraseSemCampo);
+        FecharServico();
+        await CarregarAsync();
+    }
+
+    private async Task SalvarExcecaoAsync(ServicoNaTela s)
+    {
+        if (_excecao is not { } x) return;
+        if (!Guid.TryParse(x.Profissional, out var prof))
+        {
+            _rExcecao = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["profissional"] = "Escolha o profissional." });
+            return;
+        }
+
+        if (x.Valor is null)
+        {
+            _rExcecao = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["preco"] = "Informe o preço." });
+            return;
+        }
+
+        _rExcecao = await Servico.DefinirPrecoAsync(new DefinicaoDePreco(s.Chave, ColunaDe(x.Coluna), x.Valor, ProfissionalId: prof));
+        if (!_rExcecao.Ok) return;
+        Notificacoes.Sucesso(_rExcecao.Mensagem);
+        _excecao = null;
+        await AbrirChaveAsync(s.Chave);
+        await CarregarAsync();
+    }
+
+    private async Task TirarExcecaoAsync(ServicoNaTela s, ExcecaoDeProfissional x)
+    {
+        if (!await Dialogos.ConfirmarAsync($"Tirar o preço de {x.Profissional}?", $"{x.Profissional} passa a cobrar o preço de todos no {x.Coluna}.", "Tirar o preço")) return;
+        var r = await Servico.DefinirPrecoAsync(new DefinicaoDePreco(s.Chave, x.ConvenioId, null, ProfissionalId: x.ProfissionalId));
+        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.FraseSemCampo);
+        await AbrirChaveAsync(s.Chave);
+        await CarregarAsync();
+    }
+
+    private static readonly IReadOnlyList<Opcao> RegioesDoMapa =
+        [new("", "Fora do mapa"), new(CDML.Dominio.Consultorio.RegioesDoCorpo.Corpo, "Corpo inteiro (sistêmico, como a glicemia)"),
+         .. CDML.Dominio.Consultorio.RegioesDoCorpo.Todas.Select(r => new Opcao(r.Chave, r.Nome))];
+
+    private sealed class Novo
+    {
+        public TipoDeServico Tipo { get; set; }
+        public string? Nome { get; set; }
+        public string? Especialidade { get; set; }
+        public string? Duracao { get; set; } = "30";
+        public Dictionary<string, decimal?> Precos { get; } = [];
+        public bool RetornoGratis { get; set; } = true;
+        public string? RetornoDias { get; set; } = "30";
+        public string? Sessoes { get; set; }
+        public string? Validade { get; set; } = "90";
+        public string? SessaoDoPacote { get; set; }
+    }
+
+    private sealed class Edicao
+    {
+        public string? Nome { get; set; }
+        public string? Especialidade { get; set; }
+        public string? Duracao { get; set; }
+        public bool RetornoGratis { get; set; } = true;
+        public string? RetornoDias { get; set; }
+        public string? Titulo { get; set; }
+        public HashSet<Guid> QuemAtende { get; set; } = [];
+        public string? Codigo { get; set; }
+        public string? Preparo { get; set; }
+        public string? Regiao { get; set; }
+        public string? Medida { get; set; }
+        public string? Unidade { get; set; }
+        public string? Referencia { get; set; }
+        public bool RefMinima { get; set; }
+        public string? Sessoes { get; set; }
+        public string? Validade { get; set; }
+        public Dictionary<string, decimal?> Precos { get; set; } = [];
+        public Dictionary<string, decimal?> Retornos { get; set; } = [];
+    }
+
+    private sealed class Excecao
+    {
+        public string? Profissional { get; set; }
+        public string Coluna { get; set; } = ColunaParticular;
+        public decimal? Valor { get; set; }
+    }
+}

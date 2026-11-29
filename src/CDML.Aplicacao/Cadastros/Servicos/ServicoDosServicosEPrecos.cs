@@ -163,7 +163,7 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         _ => "Pacote",
     };
 
-    public async Task<CatalogoNaTela> ListarAsync(FiltroDoCatalogo filtro, CancellationToken ct = default)
+    public async Task<CatalogoDeServicosNaTela> ListarAsync(FiltroDoCatalogo filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
         ExigirLeituraDaTela();
@@ -183,7 +183,7 @@ public sealed class ServicoDosServicosEPrecos(IDadosDoFinanceiro dados, IUsuario
         var tamanho = Math.Clamp(filtro.TamanhoDaPagina, 10, 200);
         var paginas = Math.Max(1, (int)Math.Ceiling(doGrupo.Count / (double)tamanho));
         var pagina = Math.Clamp(filtro.Pagina, 1, paginas);
-        return new CatalogoNaTela(c.Colunas, doGrupo.Skip((pagina - 1) * tamanho).Take(tamanho).ToList(), doGrupo.Count, contagens, pagina, tamanho);
+        return new CatalogoDeServicosNaTela(c.Colunas, doGrupo.Skip((pagina - 1) * tamanho).Take(tamanho).ToList(), doGrupo.Count, contagens, pagina, tamanho);
     }
 
     private async Task<HashSet<Guid>> TiposDeConsultaComLinhaAsync(Cadastro c, CancellationToken ct)

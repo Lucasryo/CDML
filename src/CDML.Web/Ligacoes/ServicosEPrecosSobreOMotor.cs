@@ -8,7 +8,7 @@ namespace CDML.Web.Ligacoes;
 /// <summary>v93 (dono): a tela Configuração › Serviços e preços. Lê o catálogo e grava pelo motor; a resposta vem pronta para a tela.</summary>
 public interface IServicosEPrecosNaTela
 {
-    Task<CatalogoNaTela> ListarAsync(FiltroDoCatalogo filtro, CancellationToken ct = default);
+    Task<CatalogoDeServicosNaTela> ListarAsync(FiltroDoCatalogo filtro, CancellationToken ct = default);
 
     Task<ServicoNaTela?> AbrirAsync(ChaveDoServico chave, CancellationToken ct = default);
 
@@ -31,7 +31,7 @@ public sealed class ServicosEPrecosSobreOMotor(IServicosEPrecos servico) : IServ
         "codigo", "preparo", "profissional", "profissionais", "titulo", "regiaoDoCorpo", "medidaDaSerie", "unidadeDaSerie", "pacote", "valor", "convenio",
     }.ToDictionary(c => c, c => c);
 
-    public Task<CatalogoNaTela> ListarAsync(FiltroDoCatalogo filtro, CancellationToken ct = default) => servico.ListarAsync(filtro, ct);
+    public Task<CatalogoDeServicosNaTela> ListarAsync(FiltroDoCatalogo filtro, CancellationToken ct = default) => servico.ListarAsync(filtro, ct);
 
     public Task<ServicoNaTela?> AbrirAsync(ChaveDoServico chave, CancellationToken ct = default) => servico.AbrirAsync(chave, ct);
 
