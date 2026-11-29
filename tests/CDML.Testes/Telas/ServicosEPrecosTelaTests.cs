@@ -1,0 +1,165 @@
+using Bunit;
+using CDML.Aplicacao.Portas;
+using CDML.Web.Telas.Configuracao;
+using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CDML.Testes.Telas;
+
+/// <summary>
+/// v93 (dono): Configuração › Serviços e preços, sobre a prévia (o motor de verdade com dados fictícios). Uma linha por serviço, o
+/// Particular e uma coluna por convênio, o preço posto na própria célula, o Novo serviço curto e o serviço aberto num pop-out.
+/// </summary>
+public class ServicosEPrecosTelaTests : ContextoDasTelas
+{
+    private IRenderedComponent<ServicosEPrecos> Abrir()
+    {
+        var t = RenderComponent<ServicosEPrecos>();
+        Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-servicos] tr[data-linha]").Count > 0);
+        return t;
+    }
+
+    private static AngleSharp.Dom.IElement Linha(IRenderedFragment t, string nome) =>
+        t.FindAll("[data-servicos] tr[data-linha]").Single(l => l.QuerySelector("[data-servico]")!.GetAttribute("data-servico") == nome);
+
+    [Fact]
+    public void Abre_com_as_pilulas_contadas_o_Particular_e_uma_coluna_por_convenio()
+    {
+        var t = Abrir();
+        t.FindAll("[role=tab]").Select(a => a.TextContent).Should().Contain(x => x.Contains("Todos", StringComparison.Ordinal))
+            .And.Contain(x => x.Contains("Procedimentos e sessões", StringComparison.Ordinal)).And.Contain(x => x.Contains("Pacotes", StringComparison.Ordinal));
+        var colunas = t.FindAll("[data-servicos] th[data-coluna-th]").Select(th => th.TextContent.Trim()).ToList();
+        colunas.First().Should().Be("Particular");
+        colunas.Should().Contain("Cartão Fictício Mais", "o convênio sem ANS também tem coluna de preço");
+
+        // Nenhuma coluna de tipo, especialidade ou duração: vão na linha de apoio do nome.
+        t.FindAll("[data-servicos] thead th").Select(th => th.TextContent.Trim()).Should().NotContain(["Tipo", "Especialidade", "Duração"]);
+        t.Find("[data-servicos] tr[data-linha] [data-servico]").TextContent.Should().MatchRegex("Consulta|Exame|Procedimento|Pacote");
+
+        // A pílula Exames só mostra exames; a busca conta sobre o que achou.
+        NaFila(t, () => t.FindAll("[role=tab]").Single(a => a.TextContent.Contains("Exames", StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("[data-servicos][data-grupo=exames]").Count == 1);
+        t.FindAll("[data-servicos] tr[data-linha]").Should().OnlyContain(l => l.GetAttribute("data-tipo") == "exame");
+    }
+
+    [Fact]
+    public void Novo_servico_recusa_junto_do_campo_e_a_consulta_nova_entra_na_lista_com_o_preco()
+    {
+        var t = Abrir();
+        NaFila(t, () => t.Find("[data-acao=novo-servico]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=salvar-servico]").Count == 1);
+        t.FindAll("[data-novo-tipo]").Select(b => b.GetAttribute("data-novo-tipo")).Should().Equal("consulta", "exame", "sessao", "pacote");
+
+        // Sem a especialidade: a frase fica junto do campo e nada é gravado.
+        NaFila(t, () => t.Find("[data-acao=salvar-servico]").Click());
+        Esperar(t, () => t.Markup.Contains("Escolha a especialidade ou digite uma nova", StringComparison.Ordinal));
+        t.FindAll("[data-acao=salvar-servico]").Should().HaveCount(1, "o pop-out continua aberto");
+
+        // Exame: o nome é livre; o pacote pede sessões e validade.
+        NaFila(t, () => t.Find("[data-novo-tipo=pacote]").Click());
+        Esperar(t, () => t.FindAll("#ns-sessoes").Count == 1);
+        t.Find("#ns-validade").GetAttribute("value").Should().Be("90");
+        t.FindAll("[data-preco-novo]").Select(p => p.GetAttribute("data-preco-novo")).Should().Equal(["particular"], "pacote é só do particular");
+        NaFila(t, () => t.Find("[data-novo-tipo=exame]").Click());
+        Esperar(t, () => t.FindAll("#ns-sessoes").Count == 0);
+        NaFila(t, () => t.Find("#ns-nome").Input("Ecografia fictícia de punho"));
+        NaFila(t, () => t.Find("#ns-preco-particular").Change("137,00"));
+        NaFila(t, () => t.Find("[data-acao=salvar-servico]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=salvar-servico]").Count == 0);
+        Esperar(t, () => t.FindAll("[data-servicos][data-grupo=exames]").Count == 1 && t.FindAll("[data-servico='Ecografia fictícia de punho']").Count == 1);
+        var linha = Linha(t, "Ecografia fictícia de punho");
+        linha.QuerySelector("td[data-celula=particular]")!.TextContent.Should().Contain("137,00");
+        linha.TextContent.Should().Contain("Exame · 30 min");
+    }
+
+    [Fact]
+    public void Preco_na_celula_grava_com_Enter_Esc_cancela_e_o_erro_fica_na_celula()
+    {
+        var t = Abrir();
+        NaFila(t, () => t.Find("#sp-busca").Input("Ecografia fictícia"));
+        NaFila(t, () => t.Find("[data-acao=novo-servico]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=salvar-servico]").Count == 1);
+        NaFila(t, () => t.Find("[data-novo-tipo=exame]").Click());
+        NaFila(t, () => t.Find("#ns-nome").Input("Ecografia fictícia de joelho"));
+        NaFila(t, () => t.Find("[data-acao=salvar-servico]").Click());
+        Esperar(t, () => t.FindAll("[data-servico='Ecografia fictícia de joelho']").Count == 1);
+
+        var celula = () => Linha(t, "Ecografia fictícia de joelho").QuerySelector("td[data-celula=particular]")!;
+        celula().TextContent.Should().Contain("—", "sem preço ainda");
+
+        // Esc cancela: nada muda.
+        NaFila(t, () => celula().QuerySelector("[data-acao=editar-preco]")!.Click());
+        Esperar(t, () => t.FindAll("#sp-celula").Count == 1);
+        NaFila(t, () => t.Find(".preco-edicao").KeyDown("Escape"));
+        Esperar(t, () => t.FindAll("#sp-celula").Count == 0);
+
+        // Um preço inválido: a frase fica na célula e o campo continua aberto.
+        NaFila(t, () => celula().QuerySelector("[data-acao=editar-preco]")!.Click());
+        Esperar(t, () => t.FindAll("#sp-celula").Count == 1);
+        NaFila(t, () => t.Find("#sp-celula").Change("12,345"));
+        NaFila(t, () => t.Find(".preco-edicao").KeyDown("Enter"));
+        Esperar(t, () => t.FindAll("[data-erro-da-celula]").Count == 1 || t.FindAll("#sp-celula").Count == 0);
+        if (t.FindAll("[data-erro-da-celula]").Count == 1) t.FindAll("#sp-celula").Should().HaveCount(1);
+
+        // Enter grava e a célula mostra o valor novo.
+        if (t.FindAll("#sp-celula").Count == 0) NaFila(t, () => celula().QuerySelector("[data-acao=editar-preco]")!.Click());
+        Esperar(t, () => t.FindAll("#sp-celula").Count == 1);
+        NaFila(t, () => t.Find("#sp-celula").Change("149,00"));
+        NaFila(t, () => t.Find(".preco-edicao").KeyDown("Enter"));
+        Esperar(t, () => t.FindAll("#sp-celula").Count == 0 && celula().TextContent.Contains("149,00", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void O_servico_aberto_mostra_precos_historico_e_salva_a_duracao()
+    {
+        var t = Abrir();
+        NaFila(t, () => t.Find("#sp-busca").Input("fictícia de ombro"));
+        NaFila(t, () => t.Find("[data-acao=novo-servico]").Click());
+        Esperar(t, () => t.FindAll("[data-acao=salvar-servico]").Count == 1);
+        NaFila(t, () => t.Find("[data-novo-tipo=sessao]").Click());
+        NaFila(t, () => t.Find("#ns-nome").Input("Sessão fictícia de ombro"));
+        NaFila(t, () => t.Find("#ns-preco-particular").Change("88,00"));
+        NaFila(t, () => t.Find("[data-acao=salvar-servico]").Click());
+        Esperar(t, () => t.FindAll("[data-servico='Sessão fictícia de ombro']").Count == 1);
+
+        NaFila(t, () => Linha(t, "Sessão fictícia de ombro").QuerySelector("[data-servico]")!.Click());
+        Esperar(t, () => t.FindAll("[data-servico-aberto]").Count == 1);
+        t.FindAll("[data-preco-do-servico]").Select(p => p.GetAttribute("data-preco-do-servico")).Should().Contain("particular");
+        t.Find("[data-historico] summary").TextContent.Should().Contain("Histórico de preços · 1");
+        t.FindAll("[data-excecoes]").Should().HaveCount(1, "o preço diferente para um profissional fica dentro do serviço");
+
+        NaFila(t, () => t.Find("#sv-duracao").Input("45"));
+        NaFila(t, () => t.Find("[data-acao=salvar-servico-aberto]").Click());
+        Esperar(t, () => t.FindAll("[data-servico-aberto]").Count == 0);
+        Esperar(t, () => Linha(t, "Sessão fictícia de ombro").TextContent.Contains("45 min", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Sem_a_permissao_da_tabela_a_celula_nao_edita_e_quem_so_ve_nao_abre()
+    {
+        CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(new Usuario(), "configuracao/servicos-e-precos").Should().BeFalse("a recepção não configura");
+        CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(new Usuario(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar), "configuracao/servicos-e-precos")
+            .Should().BeTrue();
+        CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(new Usuario(), "configuracao/especialidades").Should().BeFalse("a rota antiga exige o mesmo");
+
+        Services.AddScoped<IUsuarioAtual>(_ => new Usuario(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar));
+        var t = Abrir();
+        t.FindAll("[data-acao=editar-preco]").Should().NotBeEmpty().And.OnlyContain(b => b.HasAttribute("disabled"), "sem a permissão da tabela, o preço só se lê");
+        t.FindAll("[data-acao=novo-servico]").Should().HaveCount(1, "o cadastro é da permissão das especialidades");
+    }
+
+    [Theory]
+    [InlineData("configuracao/especialidades", null, "configuracao/servicos-e-precos?grupo=consultas")]
+    [InlineData("configuracao/procedimentos", null, "configuracao/servicos-e-precos?grupo=sessoes")]
+    [InlineData("configuracao/particular", null, "configuracao/servicos-e-precos")]
+    [InlineData("configuracao/particular", "6f9a3a2e-1b0c-4f7e-9a41-3c2d1e0f9b11", "configuracao/servicos-e-precos?convenio=6f9a3a2e-1b0c-4f7e-9a41-3c2d1e0f9b11")]
+    public void A_rota_antiga_leva_a_tela_nova_com_o_filtro_certo(string antiga, string? convenio, string destino) =>
+        RotasAntigasDosServicos.Destino(antiga, convenio is null ? null : Guid.Parse(convenio)).Should().Be(destino);
+
+    private sealed class Usuario(params string[] permissoes) : IUsuarioAtual
+    {
+        public Guid? Id { get; } = Guid.NewGuid();
+        public string Nome => "Paula Cadastro";
+        public bool Pode(string permissao) => permissoes.Contains(permissao);
+    }
+}

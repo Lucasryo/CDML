@@ -1,6 +1,9 @@
 @page "/configuracao/especialidades"
 @page "/configuracao/procedimentos"
 @page "/configuracao/particular"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PE.Configurar + "|" + PP.ConfigurarTabelaDoParticular)]
+@using PE = CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades
+@using PP = CDML.Aplicacao.Recepcao.PermissoesDoParticular
 @inject NavigationManager Nav
 @* v93 (dono): Especialidades e exames, Procedimentos e sessões, Tabela do particular e o preço do convênio viraram uma tela só,
    Serviços e preços. O endereço antigo (favorito, atalho, link de outra tela) leva para lá, com o filtro certo; nada some. *@

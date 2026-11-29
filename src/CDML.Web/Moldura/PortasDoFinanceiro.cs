@@ -87,12 +87,11 @@ public static class PortasDoFinanceiro
     public static bool TemTiss(IEnumerable<(CDML.Dominio.Faturamento.SituacaoDoConvenio Situacao, bool EhOperadoraAns)> convenios) =>
         convenios.Any(c => c.EhOperadoraAns && c.Situacao != CDML.Dominio.Faturamento.SituacaoDoConvenio.Encerrado);
 
-    /// <summary>Serviços e preços: o que a clínica atende e quanto custa (rota nova "configuracao/servicos-e-precos" = Especialidades).</summary>
+    /// <summary>Serviços e preços (v93): o que a clínica atende e quanto custa, com o preço do particular e dos convênios, numa tela só.</summary>
     public static readonly GrupoDeVisoes ServicosEPrecos = new("servicos-e-precos", "Serviços e preços",
     [
-        new("especialidades", "Especialidades e exames", "configuracao/servicos-e-precos"),
-        new("procedimentos", "Procedimentos e sessões", "configuracao/procedimentos"),
-        new("particular", "Tabela do particular", "configuracao/particular"),
+        // v93 (dono): uma tela só, sem abas. As rotas antigas (especialidades, procedimentos, particular) redirecionam para ela.
+        new("servicos", "Serviços e preços", "configuracao/servicos-e-precos"),
     ]);
 
     public static IReadOnlyList<GrupoDeVisoes> Todos { get; } = [ContasAPagar, ContasAReceber, FluxoDeCaixa, Fechamento, Pacotes, Convenios, ServicosEPrecos];
