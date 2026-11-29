@@ -147,8 +147,7 @@ else
             {
                 <div class="barra-ferramentas">
                     <h2 class="t-16">Permissões do perfil @_perfilEmEdicao.Nome</h2>
-                    <button type="button" class="botao botao--principal" @onclick="SalvarPerfilAsync"
-                            disabled="@(!_podeGerenciar || _ocupado || _perfilEmEdicao.TodasAsPermissoes)">Salvar perfil</button>
+                    <Botao Tipo="principal" OnClick="SalvarPerfilAsync" Desabilitado="@(!_podeGerenciar || _perfilEmEdicao.TodasAsPermissoes)" RotuloAoGravar="Salvando…" data-acao="salvar-perfil">Salvar perfil</Botao>
                 </div>
                 <AvisoDaEntrada Texto="@(_perfilEmEdicao.TodasAsPermissoes
                     ? $"O perfil {_perfilEmEdicao.Nome} tem todas as permissões, inclusive as de módulos que ainda vão chegar, e é o único que administra acessos. Ele não se altera: é a garantia de sempre haver quem destrave um acesso."
@@ -222,20 +221,20 @@ else
                 <div class="secao">
                     <div class="secao__cab"><h3 class="t-16">Outras ações</h3></div>
                     <div class="linha linha--quebra g-8">
-                        <button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="RedefinirSenhaAsync">Criar senha provisória</button>
-                        @if (Politica.SegundoFator) {<button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="EmitirCodigoAsync">Emitir código de recuperação</button>}
+                        <Botao OnClick="RedefinirSenhaAsync" Desabilitado="@(!_podeGerenciar)" data-acao="senha-provisoria">Criar senha provisória</Botao>
+                        @if (Politica.SegundoFator) {<Botao OnClick="EmitirCodigoAsync" Desabilitado="@(!_podeGerenciar)" data-acao="codigo-de-recuperacao">Emitir código de recuperação</Botao>}
                         @if (_pessoa.BloqueadoAte is not null)
                         {
-                            <button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="DesbloquearAsync">Desbloquear</button>
+                            <Botao OnClick="DesbloquearAsync" Desabilitado="@(!_podeGerenciar)" data-acao="desbloquear">Desbloquear</Botao>
                         }
                         @if (_pessoa.Ativo)
                         {
-                            <button type="button" class="botao botao--perigo-texto" disabled="@(_ocupado || !_podeGerenciar || _pessoa.Id == UsuarioAtual.Id)"
-                                    title="@(_pessoa.Id == UsuarioAtual.Id ? "Você não pode desativar o seu próprio acesso." : null)" @onclick="() => _confirmarDesativar = true">Desativar acesso</button>
+                            <Botao Tipo="perigo-texto" OnClick="() => _confirmarDesativar = true" Desabilitado="@(!_podeGerenciar || _pessoa.Id == UsuarioAtual.Id)"
+                                   Dica="@(_pessoa.Id == UsuarioAtual.Id ? "Você não pode desativar o seu próprio acesso." : null)" data-acao="desativar-acesso">Desativar acesso</Botao>
                         }
                         else
                         {
-                            <button type="button" class="botao botao--secundario" disabled="@(_ocupado || !_podeGerenciar)" @onclick="ReativarAsync">Reativar acesso</button>
+                            <Botao OnClick="ReativarAsync" Desabilitado="@(!_podeGerenciar)" data-acao="reativar-acesso">Reativar acesso</Botao>
                         }
                     </div>
                     <p class="dica">Aparecem só uma vez. Passe à pessoa em mãos ou por telefone, nunca por e-mail ou mensagem.</p>
@@ -243,25 +242,21 @@ else
         }
     </ChildContent>
     <Rodape>
-                <button type="button" class="botao botao--secundario" @onclick="Fechar">Cancelar</button>
-                <button type="button" class="botao botao--principal" disabled="@(_ocupado || !_podeGerenciar)" @onclick="SalvarAcessosAsync">Salvar acessos</button>
+                <Botao OnClick="Fechar">Cancelar</Botao>
+                <Botao Tipo="principal" OnClick="SalvarAcessosAsync" Desabilitado="@(!_podeGerenciar)" RotuloAoGravar="Salvando…" data-acao="salvar-acessos">Salvar acessos</Botao>
             </Rodape>
 </Flutuante>
 
-@if (_confirmarDesativar && _pessoa is not null)
-{
-    <div class="sobreposto">
-        <button type="button" class="veu" tabindex="-1" aria-label="Voltar" @onclick="() => _confirmarDesativar = false"></button>
-        <section class="modal modal--dialogo" role="alertdialog" aria-modal="true" aria-labelledby="desativar-t">
-            <header class="flutua__cab"><div><h2 class="t-20" id="desativar-t">Desativar @_pessoa.Nome?</h2></div></header>
-            <div class="flutua__corpo"><p>A pessoa deixa de entrar na hora. O que ela lançou fica no histórico, com o nome dela.</p></div>
-            <footer class="flutua__pe">
-                <button type="button" class="botao botao--secundario" @onclick="() => _confirmarDesativar = false">Voltar</button>
-                <button type="button" class="botao botao--perigo" disabled="@_ocupado" @onclick="DesativarAsync">Desativar</button>
-            </footer>
-        </section>
-    </div>
-}
+@* v94 (verificador de padrões, lição 38): a confirmação é o Flutuante de diálogo, que devolve o foco ao "Desativar acesso" ao fechar;
+   antes era uma janela feita à mão. Lição 37: os botões são o Botao, que não usa disabled enquanto grava (não perde o foco). *@
+<Flutuante Aberto="_confirmarDesativar && _pessoa is not null" OnFechar="() => _confirmarDesativar = false" Id="desativar" Tipo="modal modal--dialogo"
+           Titulo="@($"Desativar {_pessoa?.Nome}?")">
+    <ChildContent><p>A pessoa deixa de entrar na hora. O que ela lançou fica no histórico, com o nome dela.</p></ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _confirmarDesativar = false">Voltar</Botao>
+        <Botao Tipo="perigo" OnClick="DesativarAsync" RotuloAoGravar="Desativando…" data-acao="confirmar-desativar">Desativar</Botao>
+    </Rodape>
+</Flutuante>
 
 @code {
     private enum Aba { Pessoas, Perfis, Historico }

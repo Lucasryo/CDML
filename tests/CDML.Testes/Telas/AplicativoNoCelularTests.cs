@@ -93,8 +93,11 @@ public class AplicativoNoCelularTests : ContextoDasTelas
         t.Find(".app__conteudo").HasAttribute("inert").Should().BeTrue("o foco fica na gaveta");
         t.Find("nav[data-menu-do-sistema]").HasAttribute("inert").Should().BeTrue();
         t.FindAll("[data-veu-da-gaveta]").Should().ContainSingle();
+        t.Find("[data-gaveta-setores] [role=dialog]").GetAttribute("aria-label").Should().Be("Setores");
+        JSInterop.Invocations.Count(i => i.Identifier == "cdml.abrirFlutuante").Should().Be(1, "v94, lição 38: a folha é o Flutuante livre, que leva o foco ao Fechar e prende o Tab");
         NaFila(t, () => t.Find(".app").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" }));
         Esperar(t, () => t.FindAll("[data-gaveta-setores]").Count == 0);
         t.FindAll("[data-veu-da-gaveta]").Should().BeEmpty();
+        JSInterop.Invocations.Count(i => i.Identifier == "cdml.devolverFoco").Should().Be(1, "fechada, o foco volta ao \"Setores\"");
     }
 }

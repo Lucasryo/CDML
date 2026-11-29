@@ -111,7 +111,7 @@ else
             <Linha Context="a">
                 <td class="num col-hora" data-horario>@if (a.AgendamentoId == agoraId) {<span class="marca-agora" data-marca-agora>Agora</span>}@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
                 <td class="col-folga">
-                    <span class="recepcao-paciente"><span class="forte" data-paciente>@a.Paciente</span>@SelosDaLinha(a, fila, agora)</span>
+                    <span class="recepcao-paciente"><Celula><span class="forte" data-paciente>@a.Paciente</span></Celula>@SelosDaLinha(a, fila, agora)</span>
                     <span class="t-12 suave recepcao-paciente__apoio">@RotulosDaRecepcao.Tipo(a.Tipo) · @RotulosDaRecepcao.Pagador(a)</span>
                 </td>
                 <td class="col-profissional"><span class="t-12">@a.Profissional</span>@if (DoProfissional(a) is { } doProf) {<span class="t-12 cor-atencao recepcao-paciente__apoio" data-selo-do-profissional>@doProf</span>}</td>
