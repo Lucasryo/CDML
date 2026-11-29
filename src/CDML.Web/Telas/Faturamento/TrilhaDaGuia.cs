@@ -25,22 +25,22 @@ public static class TrilhaDaGuia
 
         EtapaDaTrilha pronta;
         if (cancelada)
-            pronta = new("pronta", "Pronta para baixar", EstadoDaEtapa.Pendente, "guia cancelada");
+            pronta = new("pronta", "Pronta para registrar", EstadoDaEtapa.Pendente, "guia cancelada");
         else if (s == SituacaoDaGuia.Rascunho && g.Pendencias.Count > 0)
-            pronta = new("pronta", "Pronta para baixar", EstadoDaEtapa.Espera, Formato.Quantos(g.Pendencias.Count, "pendência", "pendências"), PrecisaDeVoce, new AcaoDaEtapa("resolver", "Resolver"));
+            pronta = new("pronta", "Pronta para registrar", EstadoDaEtapa.Espera, Formato.Quantos(g.Pendencias.Count, "pendência", "pendências"), PrecisaDeVoce, new AcaoDaEtapa("resolver", "Resolver"));
         else if (s == SituacaoDaGuia.Rascunho)
-            pronta = new("pronta", "Pronta para baixar", EstadoDaEtapa.Espera, "conferida, sem pendência", PrecisaDeVoce, new AcaoDaEtapa("pronta", "Marcar pronta"));
+            pronta = new("pronta", "Pronta para registrar", EstadoDaEtapa.Espera, "conferida, sem pendência", PrecisaDeVoce, new AcaoDaEtapa("pronta", "Marcar pronta"));
         else
-            pronta = new("pronta", "Pronta para baixar", EstadoDaEtapa.Feita, g.SenhaDaAutorizacao is { Length: > 0 } senha ? $"senha {senha}" : "conferida");
+            pronta = new("pronta", "Pronta para registrar", EstadoDaEtapa.Feita, g.SenhaDaAutorizacao is { Length: > 0 } senha ? $"senha {senha}" : "conferida");
 
         EtapaDaTrilha baixada;
         if (s == SituacaoDaGuia.Pronta)
-            baixada = new("baixada", "Baixada · aguardando pagamento", EstadoDaEtapa.Espera, "cole o número do portal", PrecisaDeVoce, baixaNoPe ? null : new AcaoDaEtapa("baixar", "Baixar"));
+            baixada = new("baixada", "Registrada · aguardando pagamento", EstadoDaEtapa.Espera, "cole o número do portal", PrecisaDeVoce, baixaNoPe ? null : new AcaoDaEtapa("baixar", "Registrar"));
         else if (depoisDaBaixa)
-            baixada = new("baixada", "Baixada · aguardando pagamento", EstadoDaEtapa.Feita,
-                s == SituacaoDaGuia.Baixada && venceEm is { } v ? $"{g.NumeroNoPortal} · a receber · vence {v:dd/MM}" : $"{g.NumeroNoPortal} · baixada em {g.BaixadaEm:dd/MM}");
+            baixada = new("baixada", "Registrada · aguardando pagamento", EstadoDaEtapa.Feita,
+                s == SituacaoDaGuia.Baixada && venceEm is { } v ? $"{g.NumeroNoPortal} · a receber · vence {v:dd/MM}" : $"{g.NumeroNoPortal} · registrada em {g.BaixadaEm:dd/MM}");
         else
-            baixada = new("baixada", "Baixada · aguardando pagamento", EstadoDaEtapa.Pendente, cancelada ? null : "entra com o número do portal");
+            baixada = new("baixada", "Registrada · aguardando pagamento", EstadoDaEtapa.Pendente, cancelada ? null : "entra com o número do portal");
 
         var paga = s == SituacaoDaGuia.Paga
             ? new EtapaDaTrilha("paga", "Paga", EstadoDaEtapa.Feita, g.ValorPago is { } vp ? $"{Formato.Dinheiro(vp)} da operadora" : null)

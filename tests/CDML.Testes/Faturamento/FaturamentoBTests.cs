@@ -54,7 +54,7 @@ public class FaturamentoBTests
         var periodo = new FiltroDeGuias(BaixadaDe: new DateOnly(2026, 11, 12), BaixadaAte: new DateOnly(2026, 11, 12));
         (await a.Servico<IConsultasDoFaturamento>().ListarGuiasAsync(periodo)).Pagina.Itens.Should().ContainSingle().Which.GuiaId.Should().Be(baixada);
         var totais = await a.Servico<IConsultasDoFaturamento>().TotaisPorSituacaoAsync(periodo);
-        totais.Single(t => t.Situacao == SituacaoDaGuia.Baixada).Should().Be(new TotalPorSituacaoDaGuia(SituacaoDaGuia.Baixada, "Baixada · aguardando pagamento", 1, 150m));
+        totais.Single(t => t.Situacao == SituacaoDaGuia.Baixada).Should().Be(new TotalPorSituacaoDaGuia(SituacaoDaGuia.Baixada, "Registrada · aguardando pagamento", 1, 150m));
         totais.Single(t => t.Situacao == SituacaoDaGuia.Rascunho).Quantidade.Should().Be(0, "o período pela baixa deixa de fora o que não foi baixado");
         var porAtendimento = await a.Servico<IConsultasDoFaturamento>().TotaisPorSituacaoAsync(new FiltroDeGuias(AtendimentoDe: new DateOnly(2026, 11, 5), AtendimentoAte: new DateOnly(2026, 11, 6)));
         porAtendimento.Single(t => t.Situacao == SituacaoDaGuia.Rascunho).Should().Be(new TotalPorSituacaoDaGuia(SituacaoDaGuia.Rascunho, "Rascunho", 2, 150m));

@@ -172,7 +172,7 @@ public sealed class LinhaDoExtrato
 
         if (Situacao == SituacaoDaLinhaDoExtrato.Conciliada)
         {
-            throw new RegraVioladaException("Esta linha está conciliada: desfaça a conciliação antes.", "linha");
+            throw new RegraVioladaException("Esta linha já foi conferida: desfaça a conferência antes.", "linha");
         }
 
         Situacao = SituacaoDaLinhaDoExtrato.Ignorada;

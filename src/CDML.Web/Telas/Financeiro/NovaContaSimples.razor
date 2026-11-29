@@ -68,7 +68,7 @@
                     <CampoTexto Rotulo="Descrição" Id="nc-desc" @bind-Valor="_descricao" Opcional="true" Exemplo="@(Pagar ? "Manutenção do autoclave" : "Exames admissionais")" />
                     <div class="grade grade--2">
                         <CampoTexto Rotulo="Documento" Id="nc-doc" @bind-Valor="_documento" Opcional="true" Exemplo="NF 1234" />
-                        <CampoData Rotulo="Competência" Id="nc-comp" @bind-Valor="_competencia" Opcional="true" Dica="Sem ela, vale o mês do vencimento." />
+                        <CampoData Rotulo="Mês" Id="nc-comp" @bind-Valor="_competencia" Opcional="true" Dica="Sem ela, vale o mês do vencimento." />
                     </div>
                     @if (Pagar && _leituraDoBoleto)
                     {

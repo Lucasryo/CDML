@@ -293,7 +293,7 @@ public sealed class Guia
     {
         if (Situacao is not (SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta))
         {
-            throw new RegraVioladaException("Guia baixada não se edita: o que foi enviado à operadora fica como está. Corrija o número do portal, se for o caso.", "situacao");
+            throw new RegraVioladaException("Guia registrada não se edita: o que foi enviado à operadora fica como está. Corrija o número do portal, se for o caso.", "situacao");
         }
 
         AplicarDados(dados);
@@ -359,7 +359,7 @@ public sealed class Guia
     {
         if (Situacao is not (SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta))
         {
-            throw new RegraVioladaException("Guia baixada não muda de autorização: o que foi enviado à operadora fica como está.", "situacao");
+            throw new RegraVioladaException("Guia registrada não muda de autorização: o que foi enviado à operadora fica como está.", "situacao");
         }
 
         if (string.IsNullOrWhiteSpace(senha))
@@ -430,7 +430,7 @@ public sealed class Guia
         ArgumentNullException.ThrowIfNull(autor);
         if (Situacao != SituacaoDaGuia.Pronta)
         {
-            throw new RegraVioladaException($"A guia {Numero} não está pronta: só guia pronta (conferida) é baixada.", "situacao");
+            throw new RegraVioladaException($"A guia {Numero} não está pronta: só guia pronta (conferida) é registrada.", "situacao");
         }
 
         if (data < DataDoAtendimento)
@@ -452,7 +452,7 @@ public sealed class Guia
     {
         if (NumeroNoPortal is null)
         {
-            throw new RegraVioladaException("Esta guia ainda não foi baixada.", "situacao");
+            throw new RegraVioladaException("Esta guia ainda não foi registrada.", "situacao");
         }
 
         var antigo = NumeroNoPortal;
@@ -553,7 +553,7 @@ public sealed class Guia
     {
         if (Situacao is not (SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta))
         {
-            throw new RegraVioladaException("Guia já baixada não se cancela: ela já virou recebível.", "situacao");
+            throw new RegraVioladaException("Guia já registrada não se cancela: ela já virou recebível.", "situacao");
         }
 
         if (string.IsNullOrWhiteSpace(motivo))

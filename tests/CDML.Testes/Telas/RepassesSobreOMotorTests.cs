@@ -84,10 +84,10 @@ public sealed class RepassesSobreOMotorTests
 
         // Estornar: o motivo é obrigatório; estornado, o repasse volta a fechar e a conta sai junto.
         var fechamentoId = (await Tela(a).DetalharAsync(profissional, 2026, 10))!.Fechamento!.FechamentoId;
-        (await Tela(a).EstornarAsync(fechamentoId, " ")).Erro("Motivo").Should().Be("Diga o motivo do estorno: fica na trilha, junto do fechamento.");
+        (await Tela(a).EstornarAsync(fechamentoId, " ")).Erro("Motivo").Should().Be("Diga o motivo de reabrir o mês: fica na trilha, junto do fechamento.");
         var estornado = await Tela(a).EstornarAsync(fechamentoId, "Fechado com a regra errada");
         (estornado.Ok, estornado.Mensagem).Should().Be((true, "Fechamento estornado. A conta a pagar foi cancelada e o repasse voltou a fechar."));
-        (await Tela(a).EstornarAsync(fechamentoId, "De novo")).Erro("Fechamento").Should().Contain("já foi estornado");
+        (await Tela(a).EstornarAsync(fechamentoId, "De novo")).Erro("Fechamento").Should().Contain("já foi reaberto");
         var aberto = await Tela(a).DetalharAsync(profissional, 2026, 10);
         (aberto!.Situacao, aberto.Estornados.Count).Should().Be((SituacaoDoRepasse.AFechar, 1));
         (await a.Banco().Set<Titulo>().SingleAsync(t => t.Origem == CDML.Dominio.Financeiro.OrigemDoTitulo.Repasse)).Cancelado.Should().BeTrue();

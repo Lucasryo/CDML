@@ -17,7 +17,7 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
         var p = s.Pagina;
         await s.IrParaAsync("/conciliacao");
         var sugeridas = await Ajuda.NumeroDoBotaoAsync(p, "Sugeridas");
-        var conciliadas = await Ajuda.NumeroDoBotaoAsync(p, "Conciliadas");
+        var conciliadas = await Ajuda.NumeroDoBotaoAsync(p, "Conferidas");
         sugeridas.Should().BePositive("a prévia traz pares sugeridos");
 
         s.Passo($"Confirmar as {sugeridas}: a pergunta de ato sem volta, e clique DUPLO nela");
@@ -29,7 +29,7 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
         await s.ConferirAsync("depois de confirmar os pares");
 
         s.Passo("os sugeridos viram conciliados, nenhum a mais");
-        await Expect(p.GetByRole(AriaRole.Button, new() { NameRegex = new(@"^Conciliadas\s*\d") }).First).ToContainTextAsync((conciliadas + sugeridas).ToString(Ajuda.PtBr));
+        await Expect(p.GetByRole(AriaRole.Button, new() { NameRegex = new(@"^Conferidas\s*\d") }).First).ToContainTextAsync((conciliadas + sugeridas).ToString(Ajuda.PtBr));
         (await Ajuda.NumeroDoBotaoAsync(p, "Sugeridas")).Should().Be(0);
     });
 
@@ -39,7 +39,7 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
         var p = s.Pagina;
         await s.IrParaAsync("/conciliacao");
         var semPar = await Ajuda.NumeroDoBotaoAsync(p, "Sem par");
-        var conciliadas = await Ajuda.NumeroDoBotaoAsync(p, "Conciliadas");
+        var conciliadas = await Ajuda.NumeroDoBotaoAsync(p, "Conferidas");
 
         s.Passo("a primeira linha de saída sem par: Lançar como despesa");
         await p.GetByRole(AriaRole.Button, new() { Name = "Lançar como despesa" }).First.ClickAsync();
@@ -47,14 +47,14 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
         await Expect(lancar.Locator("#ll-desc")).Not.ToBeEmptyAsync(); // o sistema preenche com a descrição do extrato
         s.Passo("escolher a primeira categoria");
         await lancar.Locator("#ll-cat").SelectOptionAsync(new SelectOptionValue { Index = 1 });
-        s.Passo("clique DUPLO em Lançar e conciliar");
-        await lancar.GetByRole(AriaRole.Button, new() { Name = "Lançar e conciliar" }).DblClickAsync();
+        s.Passo("clique DUPLO em Lançar e conferir");
+        await lancar.GetByRole(AriaRole.Button, new() { Name = "Lançar e conferir" }).DblClickAsync();
         await Expect(lancar).ToBeHiddenAsync();
         await s.ConferirAsync("depois de lançar e conciliar");
 
-        s.Passo("uma linha sai de Sem par e entra em Conciliadas");
+        s.Passo("uma linha sai de Sem par e entra em Conferidas");
         (await Ajuda.NumeroDoBotaoAsync(p, "Sem par")).Should().Be(semPar - 1);
-        (await Ajuda.NumeroDoBotaoAsync(p, "Conciliadas")).Should().Be(conciliadas + 1);
+        (await Ajuda.NumeroDoBotaoAsync(p, "Conferidas")).Should().Be(conciliadas + 1);
     });
 
     /// <summary>

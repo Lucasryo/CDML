@@ -176,7 +176,7 @@ public sealed class MovimentoDeEstoque
     public MovimentoDeEstoque Estornar(string? motivo, DateOnly data, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(autor);
-        if (Tipo == TipoDeMovimentoDeEstoque.Estorno) throw new RegraVioladaException("Estorno não se estorna: lance o movimento certo.", "movimento");
+        if (Tipo == TipoDeMovimentoDeEstoque.Estorno) throw new RegraVioladaException("Movimento desfeito não se desfaz de novo: lance o movimento certo.", "movimento");
         return Novo(ItemId, TipoDeMovimentoDeEstoque.Estorno, -Quantidade, CustoUnitario, Lote, Validade, Documento, FornecedorId, AgendamentoId, Id, MotivoValido(motivo), data, autor, agora);
     }
 

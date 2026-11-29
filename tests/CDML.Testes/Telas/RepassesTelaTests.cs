@@ -158,10 +158,10 @@ public class RepassesTelaTests : ContextoDasTelas
 
         estornar.Click();
         Esperar(t, () => t.FindAll("#es-motivo").Count == 1);
-        t.Find("[data-flutuante=estornar]").TextContent.Should().Contain("Estornar o fechamento de outubro de 2026").And.Contain("A conta a pagar gerada é cancelada junto");
+        t.Find("[data-flutuante=estornar]").TextContent.Should().Contain("Reabrir o mês de outubro de 2026").And.Contain("A conta a pagar gerada é cancelada junto");
         t.Find("[data-acao=confirmar-estorno]").Click();
         Esperar(t, () => t.FindAll("#es-motivo-erro").Count == 1);
-        t.Find("#es-motivo-erro").TextContent.Should().Be("Diga o motivo do estorno: fica na trilha, junto do fechamento.");
+        t.Find("#es-motivo-erro").TextContent.Should().Be("Diga o motivo de reabrir o mês: fica na trilha, junto do fechamento.");
         Linha(t, "Bruna Teixeira").Should().Contain("Fechado", "sem motivo nada é estornado");
 
         t.Find("#es-motivo").Input("Valor por sessão cadastrado errado");
@@ -171,8 +171,8 @@ public class RepassesTelaTests : ContextoDasTelas
         Linha(t, "Bruna Teixeira").Should().Contain("A fechar");
         t.FindAll("[data-fechado], [data-acao=estornar-fechamento]").Should().BeEmpty();
         t.FindAll("[data-acao=fechar-repasse]").Should().ContainSingle("estornado, o repasse volta a poder ser fechado");
-        Texto(t.Find("[data-estornados]")).Should().StartWith("Fechamento estornado Estornado Fechamento de R$ 2.690,00, feito por")
-            .And.Contain("em 06/11/2026, estornado por").And.Contain("em 12/11/2026 às 10:00. Motivo: Valor por sessão cadastrado errado");
+        Texto(t.Find("[data-estornados]")).Should().StartWith("Fechamento reaberto Reaberto Fechamento de R$ 2.690,00, feito por")
+            .And.Contain("em 06/11/2026, reaberto por").And.Contain("em 12/11/2026 às 10:00. Motivo: Valor por sessão cadastrado errado");
         t.FindAll(".indicador").Select(Texto).Should().Contain(["A fechar R$14.746,683 profissionais", "Fechado, a pagar R$0,00nenhuma conta em aberto"]);
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Fechamento estornado. A conta a pagar foi cancelada e o repasse voltou a fechar.");
     }

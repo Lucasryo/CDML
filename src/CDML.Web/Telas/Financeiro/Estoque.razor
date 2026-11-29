@@ -176,10 +176,10 @@ else
                                 {
                                     <tr data-movimento="@m.Tipo">
                                         <td class="num">@Formato.Data(m.Data)</td>
-                                        <td><Celula Sub="@DetalheDo(m)">@NomeDo(m.Tipo)@if (m.Estornado) {<span class="t-12 suave"> · estornado</span>}</Celula></td>
+                                        <td><Celula Sub="@DetalheDo(m)">@NomeDo(m.Tipo)@if (m.Estornado) {<span class="t-12 suave"> · desfeito</span>}</Celula></td>
                                         <td class="num @(m.Quantidade < 0 ? "cor-erro" : null)">@(m.Quantidade > 0 ? "+" : "")@Qtd(m.Quantidade)</td>
                                         <td>@m.RegistradoPor</td>
-                                        <td class="col-acao">@if (PodeEstornar && !m.Estornado && m.Tipo != TipoDeMovimentoDeEstoque.Estorno) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirEstorno(m)" RotuloAcessivel="@($"Estornar o movimento de {Formato.Data(m.Data)}")" data-acao="estornar-movimento">Estornar</Botao>}</td>
+                                        <td class="col-acao">@if (PodeEstornar && !m.Estornado && m.Tipo != TipoDeMovimentoDeEstoque.Estorno) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirEstorno(m)" RotuloAcessivel="@($"Desfazer o movimento de {Formato.Data(m.Data)}")" data-acao="estornar-movimento">Desfazer</Botao>}</td>
                                     </tr>
                                 }
                             </tbody>
@@ -318,13 +318,13 @@ else
     <Rodape><Botao OnClick="() => _novoKit = false">Cancelar</Botao><Botao Tipo="principal" OnClick="IncluirNoKitAsync" RotuloAoGravar="Salvando…" data-acao="salvar-kit">Incluir</Botao></Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar-movimento" Tipo="modal modal--dialogo" Titulo="Estornar o movimento">
+<Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar-movimento" Tipo="modal modal--dialogo" Titulo="Desfazer o movimento">
     <ChildContent>
         <p>O movimento fica na lista, marcado, e o contrário dele entra com o seu nome e o motivo.</p>
         @if (_r is { Sucesso: false } re && re.Campo is not "motivo") {<Aviso Tipo="erro" data-erro-estorno>@re.Mensagem</Aviso>}
         <CampoTexto Rotulo="Motivo" Id="es-motivo" @bind-Valor="_motivoDoEstorno" Erro="@Erro("motivo")" Maximo="300" data-foco />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="EstornarAsync" data-acao="confirmar-estorno">Estornar</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="EstornarAsync" data-acao="confirmar-estorno">Desfazer</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -386,7 +386,7 @@ else
             "inventario" => Formato.LerDinheiro(_contado) is { } c ? await Servico.AjustarPelaContagemAsync(i.Id, c, _motivo) : Resultado.Falha("Informe quanto você contou.", "contado"),
             "perda" => Formato.LerDinheiro(_perda) is not { } q ? Resultado.Falha("Informe a quantidade perdida.", "quantidade")
                 : string.IsNullOrWhiteSpace(_motivo) ? Resultado.Falha("Escreva o motivo (de 3 a 300 letras).", "motivo")
-                : !await Dialogos.ConfirmarAsync("Registrar a perda?", $"{Qtd(q)} {i.Unidade} de {i.Nome} saem do estoque. Desfazer depois pede estorno com motivo.", "Registrar a perda", perigo: true) ? null!
+                : !await Dialogos.ConfirmarAsync("Registrar a perda?", $"{Qtd(q)} {i.Unidade} de {i.Nome} saem do estoque. Desfazer depois pede o motivo.", "Registrar a perda", perigo: true) ? null!
                 : await Servico.RegistrarPerdaAsync(i.Id, q, _lote, _motivo),
             _ => Formato.LerDinheiro(_minimo) is { } m ? await Servico.DefinirMinimoAsync(i.Id, m) : Resultado.Falha("Informe o estoque mínimo.", "minimo"),
         };
@@ -408,7 +408,7 @@ else
         if (_estornando is not { } m || _item is not { } i) return;
         _r = await Servico.EstornarAsync(m.Id, _motivoDoEstorno);
         if (!_r.Sucesso) return;
-        Notificacoes.Sucesso("Movimento estornado. O original fica na lista, marcado.");
+        Notificacoes.Sucesso("Movimento desfeito. O original fica na lista, marcado.");
         _estornando = null;
         await RelerItemAsync(i.Id);
     }
@@ -555,7 +555,7 @@ else
         TipoDeMovimentoDeEstoque.Consumo => "Atendimento",
         TipoDeMovimentoDeEstoque.Ajuste => "Inventário",
         TipoDeMovimentoDeEstoque.Perda => "Perda",
-        _ => "Estorno",
+        _ => "Desfeito",
     };
 
     private static string? DetalheDo(MovimentoNaTela m) => string.Join(" · ", new[] { m.Documento, m.Lote is { } l ? $"lote {l}" : null, m.Motivo }.Where(x => x is not null));

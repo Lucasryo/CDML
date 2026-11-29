@@ -96,7 +96,7 @@ public class MovimentoDasListasTests : ContextoDasTelas
     [Fact]
     public void L3_e_F2_selo_e_frase_de_erro_levam_a_marca_do_movimento()
     {
-        RenderComponent<Selo>(p => p.Add(x => x.Texto, "Pronta para baixar").Add(x => x.Tipo, "info"))
+        RenderComponent<Selo>(p => p.Add(x => x.Texto, "Pronta para registrar").Add(x => x.Tipo, "info"))
             .Find("span.selo").HasAttribute("data-selo").Should().BeTrue();
 
         var campo = RenderComponent<CampoTexto>(p => p.Add(x => x.Rotulo, "Senha").Add(x => x.Id, "c-senha").Add(x => x.Erro, "Informe a senha do portal."));
@@ -185,7 +185,7 @@ public class MovimentoDasListasTests : ContextoDasTelas
 
         // O servidor confirmou: o botão vira a resposta enquanto o ✓ do campo se desenha; nada saiu ainda.
         Esperar(t, () => t.FindAll("[data-acao=confirmar-baixa][data-estado=feito]").Count == 1);
-        t.Find("[data-acao=confirmar-baixa]").TextContent.Trim().Should().Be("Baixada");
+        t.Find("[data-acao=confirmar-baixa]").TextContent.Trim().Should().Be("Registrada");
         JSInterop.Invocations.Should().NotContain(i => i.Identifier == "cdmlAnima.listas.sair");
         marcar.SetVoidResult();
 
@@ -214,7 +214,7 @@ public class MovimentoDasListasTests : ContextoDasTelas
         JSInterop.VerifyInvoke("cdmlAnima.listas.encaixar").Arguments[0].Should().Be($"[data-par=\"{id}\"]");
         var segurado = t.Find($"li[data-par='{id}']");
         segurado.ClassList.Should().Contain("par--conciliado");
-        segurado.TextContent.Should().Contain("Conciliado");
+        segurado.TextContent.Should().Contain("Conferido");
         encaixar.SetVoidResult();
 
         Esperar(t, () => t.FindAll($"li[data-par='{id}']").Count == 0);
