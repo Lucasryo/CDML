@@ -39,7 +39,7 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
         r.Passos[0].Frase.Should().Be("Falta o nome da clínica, a razão social, o CNPJ, o endereço e o telefone.");
         r.Passos.Single(p => p.Id == "profissionais").Frase.Should().Be("Nenhum profissional cadastrado.");
         // Dono, 26/11/2026: a conta do caixa e a categoria da receita nascem sozinhas (caixa simples: nada de abrir caixa); o passo pede só a conta do PIX e dos cartões.
-        r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p => p.Endereco == "configuracao/particular?aba=contas"
+        r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p => p.Endereco == "configuracao/a-clinica/recebimentos"
             && p.Frase == "Defina a conta do PIX e a conta dos cartões. Enquanto isso, o primeiro recebimento usa o banco cadastrado (ou cria \"Recebimentos no banco\").");
     }
 
@@ -61,7 +61,7 @@ public class RoteiroDaPrimeiraConfiguracaoTests : ContextoDasTelas
     public void Com_a_conta_do_caixa_o_que_falta_do_pagamento_se_resolve_na_tabela_do_particular()
     {
         var r = RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { FormasDoBalcaoQueFaltam = ["a conta do PIX"] });
-        r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p => p.Endereco == "configuracao/particular?aba=contas"
+        r.Passos.Single(p => p.Id == "pagamento").Should().Match<PassoDaConfiguracao>(p => p.Endereco == "configuracao/a-clinica/recebimentos"
             && p.Frase == "Defina a conta do PIX. Enquanto isso, o primeiro recebimento usa o banco cadastrado (ou cria \"Recebimentos no banco\").");
         // Só a categoria da receita faltando: nasce sozinha (1.01), o passo não segura.
         RoteiroDaPrimeiraConfiguracao.Avaliar(Tudo with { FormasDoBalcaoQueFaltam = ["a categoria da receita"] }).Passos.Single(p => p.Id == "pagamento").Pronto.Should().BeTrue();

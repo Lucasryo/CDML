@@ -1,5 +1,5 @@
 @page "/configuracao/a-clinica/salas"
-@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.ConfigurarAgenda)]
 @using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
 @using CDML.Aplicacao.Recepcao
 @inject IFilaNaTela Fila
@@ -8,7 +8,8 @@
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<CadastroDasSalas> Log
-@* v93 (adendo A do dono: "tudo perto um do outro"): A clínica › Salas. O cadastro das salas saiu de Recepção › Salas e painel
+@* v93 (adendo A do dono: "tudo perto um do outro"): A clínica › Salas. É configuração: quem configura a agenda abre (a recepção
+   não vê Configuração no menu; a sala padrão e o painel ficam em Recepção › Salas e painel). O cadastro das salas saiu de Recepção › Salas e painel
    (lá ficam o painel da TV, a sala padrão de cada profissional e os limites da fila). Os mesmos serviços gravam. *@
 
 <PageTitle>Salas · A clínica · CDML</PageTitle>

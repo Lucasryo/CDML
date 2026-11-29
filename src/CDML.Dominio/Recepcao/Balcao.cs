@@ -167,7 +167,7 @@ public sealed class PrecoDoParticular
         ArgumentNullException.ThrowIfNull(autor);
         if (ultimoDia < VigenteDe)
         {
-            throw new RegraVioladaException("O fim da vigência vem depois do início.", "vigenteAte");
+            throw new RegraVioladaException("O \"vale até\" vem depois do \"vale desde\".", "vigenteAte");
         }
 
         if (VigenteAte is { } ate && ate <= ultimoDia)
@@ -578,22 +578,22 @@ public sealed class RecebimentoNoBalcao
         ArgumentNullException.ThrowIfNull(autor);
         if (Estornado)
         {
-            throw new RegraVioladaException("Este recebimento já foi estornado.", "recebimento");
+            throw new RegraVioladaException("Este recebimento já foi devolvido.", "recebimento");
         }
 
         if (EstornoPedidoEm is not null)
         {
-            throw new RegraVioladaException($"O estorno já foi pedido por {EstornoPedidoPorNome}: o financeiro foi avisado.", "recebimento");
+            throw new RegraVioladaException($"A devolução já foi pedida por {EstornoPedidoPorNome}: o financeiro foi avisado.", "recebimento");
         }
 
         if (RecebidoPorId != autor.Id)
         {
-            throw new RegraVioladaException($"Este recebimento é de {RecebidoPorNome}: o pedido de estorno é de quem recebeu.", "recebimento");
+            throw new RegraVioladaException($"Este recebimento é de {RecebidoPorNome}: o pedido de devolução é de quem recebeu.", "recebimento");
         }
 
         EstornoPedidoEm = agora;
         EstornoPedidoPorNome = autor.Nome;
-        MotivoDoPedidoDeEstorno = MotivoObrigatorio(motivo, "Diga por que o estorno é preciso (cobrado em dobro, valor errado, paciente desistiu…).");
+        MotivoDoPedidoDeEstorno = MotivoObrigatorio(motivo, "Diga por que a devolução é precisa (cobrado em dobro, valor errado, paciente desistiu…).");
     }
 
     /// <summary>O financeiro estornou os movimentos (no mesmo salvamento): o recebimento fica, marcado estornado.</summary>
@@ -602,10 +602,10 @@ public sealed class RecebimentoNoBalcao
         ArgumentNullException.ThrowIfNull(autor);
         if (Estornado)
         {
-            throw new RegraVioladaException("Este recebimento já foi estornado.", "recebimento");
+            throw new RegraVioladaException("Este recebimento já foi devolvido.", "recebimento");
         }
 
-        MotivoDoEstorno = MotivoObrigatorio(motivo, "Diga o motivo do estorno: ele fica na trilha.");
+        MotivoDoEstorno = MotivoObrigatorio(motivo, "Diga o motivo da devolução: ele fica na trilha.");
         EstornadoEm = agora;
         EstornadoPorNome = autor.Nome;
     }
