@@ -44,7 +44,7 @@ public class PortasDoFinanceiroTests : ContextoDasTelas
     [Theory]
     [InlineData("faturamento/glosas?situacao=aberta", true)]
     [InlineData("faturamento", true)]
-    [InlineData("configuracao/convenios", false)]
+    [InlineData("configuracao/convenios", true)]
     [InlineData("faturamento/atendimentos-sem-guia", false)]
     public void O_item_Convenios_acende_em_todas_as_visoes_do_faturamento(string endereco, bool esperado) =>
         PortasDoFinanceiro.Convenios.Contem(endereco).Should().Be(esperado);
@@ -60,7 +60,7 @@ public class PortasDoFinanceiroTests : ContextoDasTelas
         var sem = PortasDoFinanceiro.SemOsConvenios(menu);
         sem.SelectMany(g => g.Itens).Where(i => PortasDoFinanceiro.EDoConvenio(i.Href)).Should().BeEmpty();
         sem.SelectMany(g => g.Itens).Select(i => i.Href).Should().Contain(["pagar", "receber", "configuracao/servicos-e-precos"], "só a porta Convênios sai");
-        // Menu v88 (Design): Convênios e preços é uma visão de Serviços e preços e continua lá.
+        // v93 (adendo B): o cadastro dos convênios é a aba Convênios da porta e fica no menu, para criar o primeiro convênio.
         sem.SelectMany(g => g.Itens).Should().Contain(i => i.Enderecos.Contains("configuracao/convenios"));
         sem.Should().NotContain(g => g.Itens.Count == 0, "setor vazio some");
     }

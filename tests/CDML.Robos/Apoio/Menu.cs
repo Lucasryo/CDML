@@ -51,7 +51,7 @@ public static class Menu
         ["Quem leu o prontuário"] = ("Gestão", "Auditoria", "gestao/leituras-do-prontuario"),
         ["Usuários e acessos"] = ("Configuração", "Equipe", "acessos"),
         ["Profissionais da clínica"] = ("Configuração", "Equipe", "configuracao/equipe"),
-        ["Convênios e preços"] = ("Configuração", "Serviços e preços", "configuracao/convenios"),
+        ["Convênios e preços"] = ("Convênios", "Convênios", "configuracao/convenios"),
         ["Tabela do particular"] = ("Configuração", "Serviços e preços", "configuracao/particular"),
         ["Procedimentos e sessões"] = ("Configuração", "Serviços e preços", "configuracao/procedimentos"),
         ["Especialidades e exames"] = ("Configuração", "Serviços e preços", "configuracao/servicos-e-precos"),

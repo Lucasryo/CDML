@@ -29,7 +29,7 @@
         @if (Usuario.Pode(P.Lancar)) {<span class="acao-do-polegar"><Botao Tipo="principal" OnClick="() => AbrirNova(null)" data-acao="nova">Nova guia</Botao></span>}
     </div>
 </header>
-<PortaComVisoes Grupo="PortasDoFinanceiro.Convenios" Ativa="guias" />
+<PortaDosConvenios Ativa="guias" />
 
 @if (_totais is { } totais)
 {

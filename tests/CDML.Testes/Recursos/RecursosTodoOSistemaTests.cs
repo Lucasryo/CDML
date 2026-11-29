@@ -55,7 +55,7 @@ public class RecursosTodoOSistemaTests
         RotasDosRecursos.ChaveDa("faturamento/guias").Should().Be(CatalogoDeRecursos.Guias);
         var menu = RotasDosRecursos.SemDesligados(MenuDoSistema.Grupos, new HashSet<string>(StringComparer.Ordinal) { CatalogoDeRecursos.PainelDoFaturamento });
         var hrefs = menu.SelectMany(g => g.Itens).Select(i => i.Href).ToList();
-        hrefs.Should().NotContain("faturamento").And.Contain("faturamento/guias", "v88: a porta Convênios leva à próxima visão ligada");
+        hrefs.Should().NotContain("faturamento").And.Contain("configuracao/convenios", "v88: a porta Convênios leva à próxima visão ligada (v93: o cadastro, a 2ª aba)");
     }
 
     [Fact]
@@ -64,7 +64,11 @@ public class RecursosTodoOSistemaTests
         var doFaturamento = CatalogoDeRecursos.Todos.Where(r => r.Area == "Faturamento").Select(r => r.Chave).ToHashSet(StringComparer.Ordinal);
         doFaturamento.Should().NotBeEmpty();
         var menu = RotasDosRecursos.SemDesligados(MenuDoSistema.Grupos, doFaturamento);
-        menu.Should().NotContain(g => g.Titulo == "Convênios", "sem nenhum item que abra, o módulo some da barra");
+        // v93 (adendo B): o cadastro dos convênios é da Configuração e serve também ao cartão sem ANS (que não fatura guia).
+        // Com o Faturamento desligado, o setor Convênios fica só com ele: nenhum endereço do TISS no menu.
+        var convenios = menu.Single(g => g.Titulo == "Convênios").Itens.Should().ContainSingle().Subject;
+        convenios.Href.Should().Be("configuracao/convenios");
+        convenios.Enderecos.Where(e => RotasDosRecursos.ChaveDa(e) is { } c && doFaturamento.Contains(c)).Should().NotContain(convenios.Href);
     }
 
     [Fact]

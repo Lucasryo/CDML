@@ -33,7 +33,7 @@ public class ConveniosTelaTests : ContextoDasTelas
         // Lista com fio, não cartões: uma tabela numa caixa só, uma linha por convênio.
         t.FindAll(".tabela-caixa").Should().ContainSingle().Which.QuerySelectorAll("table.tabela").Should().ContainSingle();
         t.FindAll(".cartao-convenio, .lista-convenios, .grade--2").Should().BeEmpty("os cartões em grade saíram");
-        t.FindAll("thead th").Select(h => h.TextContent).Should().Equal("Convênio", "Envio e pagamento", "Autorização", "Preços e guias", "Situação");
+        t.FindAll("thead th").Select(h => h.TextContent).Should().Equal("Convênio", "Tipo", "Envio e pagamento", "Autorização", "Preços e guias", "Situação");
 
         var linhas = t.FindAll("tbody tr[data-cartao-convenio]");
         linhas.Should().HaveCount(6);

@@ -1,0 +1,47 @@
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Web.Contratos.IConveniosDaClinica Convenios
+@inject ILogger<PortaDosConvenios> Log
+@* v93 (dono, adendo B): a porta "Convênios" num lugar só. Abas: Painel, Convênios (o cadastro), Preços (atalho para Serviços e
+   preços, já filtrado pelo convênio escolhido), Autorizações, Guias, Lotes e Glosas. Sem TISS — o convênio escolhido não é operadora
+   ANS (cartão ou assistência), ou a clínica não tem nenhum convênio ANS em uso — só Convênios e Preços. Só aparece a aba que a
+   pessoa pode abrir. *@
+@if (Visiveis.Count > 1)
+{
+    <div class="porta-com-visoes" data-porta="@PortasDoFinanceiro.Convenios.Id" data-porta-sem-tiss="@(ComTiss ? null : "true")">
+        <Abas Itens="Visiveis" Ativa="@Ativa" Rotulo="@PortasDoFinanceiro.Convenios.Nome" Seletor="true" />
+    </div>
+}
+
+@code {
+    /// <summary>O id da visão desta tela: "painel", "convenios", "precos", "autorizacoes", "guias", "lotes" ou "glosas".</summary>
+    [Parameter, EditorRequired] public string Ativa { get; set; } = string.Empty;
+
+    /// <summary>O convênio escolhido (o detalhe dele): Convênios e Preços já abrem nele.</summary>
+    [Parameter] public Guid? ConvenioId { get; set; }
+
+    /// <summary>Falso: o convênio escolhido não é operadora ANS (não tem guia).</summary>
+    [Parameter] public bool OperadoraAns { get; set; } = true;
+
+    /// <summary>A clínica tem algum convênio ANS em uso; nulo enquanto não leu (ou se a leitura falhou: mostra tudo, nada some por erro).</summary>
+    private bool? _clinicaTemTiss;
+
+    private bool ComTiss => (ConvenioId is null || OperadoraAns) && _clinicaTemTiss != false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var lista = await Convenios.ListarAsync();
+            _clinicaTemTiss = PortasDoFinanceiro.TemTiss(lista.Select(c => (c.Situacao, c.EhOperadoraAns)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Porta Convênios: convênios não lidos; mostra todas as abas");
+        }
+    }
+
+    private IReadOnlyList<Aba> Visiveis => PortasDoFinanceiro.AbasDosConvenios(ConvenioId, ComTiss)
+        .Where(v => PermissaoDasTelas.PodeAbrir(Usuario, v.Endereco))
+        .Select(v => new Aba(v.Id, v.Rotulo, null, v.Endereco))
+        .ToList();
+}

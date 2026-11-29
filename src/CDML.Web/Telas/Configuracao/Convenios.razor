@@ -14,14 +14,14 @@
    linha inteira abre o convênio) e, aberto, a tabela de preços com a vigência à vista, o novo preço (retroativo permitido: a regra de não mexer em guia baixada é do serviço) e o histórico por
    procedimento. Pausar é por um tempo; encerrar é definitivo. Ler pede Faturamento.Ver; alterar, Faturamento.Configurar. *@
 
-<PageTitle>Convênios e preços · CDML</PageTitle>
+<PageTitle>Convênios · CDML</PageTitle>
 
 @if (ConvenioNaUrl is null)
 {
-    <CabecalhoDaPagina Titulo="Convênios e preços" Serve="Regras de cada convênio, prazos e a tabela de preços com vigência.">
+    <CabecalhoDaPagina Titulo="Convênios" Serve="Cada convênio: se é operadora ANS, os prazos e a tabela de preços com vigência.">
         <Acoes>@if (PodeConfigurar) {<Botao Tipo="principal" Icone="mais" OnClick="AbrirNovo" data-acao="novo-convenio">Novo convênio</Botao>}</Acoes>
     </CabecalhoDaPagina>
-    <PortaComVisoes Grupo="PortasDoFinanceiro.ServicosEPrecos" Ativa="convenios" />
+    <PortaDosConvenios Ativa="convenios" />
 
     @switch (_lista.Estado)
     {
@@ -42,7 +42,7 @@
                 break;
             }
             <TabelaExtrato TItem="ItemDeConvenio" Itens="lista" Chave="c => c.ConvenioId" Legenda="Convênios" AtributosDaLinha="DadosDaLinha" OnAbrir="c => Nav.NavigateTo(Endereco(c))">
-                <Cabecalho><th scope="col" class="col-folga col-folga--quebra">Convênio</th><th scope="col">Envio e pagamento</th><th scope="col">Autorização</th><th scope="col">Preços e guias</th><th scope="col">Situação</th></Cabecalho>
+                <Cabecalho><th scope="col" class="col-folga col-folga--quebra">Convênio</th><th scope="col">Tipo</th><th scope="col">Envio e pagamento</th><th scope="col">Autorização</th><th scope="col">Preços e guias</th><th scope="col">Situação</th></Cabecalho>
                 <Linha Context="c">
                     <td class="col-folga col-folga--quebra">
                         <span class="pessoa">
@@ -50,6 +50,7 @@
                             <Celula Sub="@(c.EhOperadoraAns ? $"ANS {c.RegistroAns}" : "Sem ANS · cobra como particular")"><a class="linha-convenio__nome" href="@Endereco(c)" @onclick:stopPropagation="true" data-abrir-convenio>@c.Nome</a></Celula>
                         </span>
                     </td>
+                    <td data-tipo-do-convenio="@(c.EhOperadoraAns ? "operadora" : "sem-ans")">@TipoDoConvenio(c)</td>
                     @if (c.EhOperadoraAns)
                     {
                         <td data-prazos><Celula Sub="@($"Pagamento em {Formato.Quantos(c.PrazoDePagamentoEmDias, "dia", "dias")}")">Envio em @Formato.Quantos(c.PrazoDeEnvioEmDias, "dia", "dias")</Celula></td>
@@ -72,24 +73,24 @@ else
     @switch (_detalhe.Estado)
     {
         case EstadoDaLeitura.Carregando when _detalhe.Dado is null:
-            <CabecalhoDaPagina Titulo="Convênio" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios e preços" />
+            <CabecalhoDaPagina Titulo="Convênio" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios" />
             <p class="so-leitor" role="status">Carregando o convênio…</p>
             <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
             break;
         case EstadoDaLeitura.Falha:
-            <CabecalhoDaPagina Titulo="Convênio" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios e preços" />
+            <CabecalhoDaPagina Titulo="Convênio" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios" />
             <FalhaAoCarregar Titulo="Falha ao carregar o convênio" Texto="O convênio não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarDetalheAsync" Quando="_detalhe.FalhouEm" />
             break;
         default:
             if (_detalhe.Dado is not { } d)
             {
-                <CabecalhoDaPagina Titulo="Convênio" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios e preços" />
+                <CabecalhoDaPagina Titulo="Convênio" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios" />
                 <EstadoVazio Titulo="Convênio não encontrado" Texto="Ele pode ter sido excluído. Volte à lista de convênios." />
                 break;
             }
             var c = d.Convenio;
             var encerrado = c.Situacao == SituacaoDoConvenio.Encerrado;
-            <CabecalhoDaPagina Titulo="@c.Nome" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios e preços">
+            <CabecalhoDaPagina Titulo="@c.Nome" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios">
                 <Selos><span class="chip" data-convenio="@Chave(c.Situacao)" data-situacao-convenio>@RotuloDaSituacao(c)</span></Selos>
                 <Acoes>
                     @if (PodeConfigurar && !encerrado)
@@ -107,6 +108,7 @@ else
                     }
                 </Acoes>
             </CabecalhoDaPagina>
+            <PortaDosConvenios Ativa="convenios" ConvenioId="c.ConvenioId" OperadoraAns="c.EhOperadoraAns" />
             @if (encerrado)
             {
                 <Aviso Tipo="info">Convênio encerrado em @(c.EncerradoEm is { } em ? Formato.Data(em) : "—"): não aceita guia nem preço novo. As guias e as contas dele continuam nos relatórios.</Aviso>
@@ -119,7 +121,7 @@ else
             @if (_aba == "tabela" && !encerrado)
             {
                 <p class="t-14" data-precos-por-especialidade>Preço de consulta por especialidade, de exame ou de sessão, sem código TUSS:
-                    <a class="link" href="@($"configuracao/particular?convenio={c.ConvenioId}")" data-acao="precos-por-especialidade">Preços por especialidade, exame e sessão</a></p>
+                    <a class="link" href="@($"configuracao/servicos-e-precos?convenio={c.ConvenioId}")" data-acao="precos-por-especialidade">Preços por especialidade, exame e sessão</a></p>
             }
 
             @if (_aba == "tabela")
@@ -313,6 +315,9 @@ else
     private ResultadoDaAcao? _rEncerrar;
 
     private bool PodeConfigurar => Usuario.Pode(F.Configurar);
+
+    /// <summary>v93 (desenho, seção 3): o tipo do convênio, em palavras simples, na coluna Tipo da lista.</summary>
+    public static string TipoDoConvenio(ItemDeConvenio c) => c.EhOperadoraAns ? "Operadora ANS (guia TISS)" : "Cartão de desconto · sem guia TISS";
 
     /// <summary>Uma linha da tabela por procedimento: o preço vigente hoje (ou o mais recente) e o próximo, se for futuro.</summary>
     private sealed record LinhaDoProcedimento(LinhaDaTabela Atual, LinhaDaTabela? Proximo, IReadOnlyList<LinhaDaTabela> Todos);
