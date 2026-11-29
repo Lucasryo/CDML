@@ -589,7 +589,7 @@ else
         var lista = _modelosDaEvolucao.Select(m => new OpcaoDeEscolha($"texto:{m.Id}", m.Nome, Apoio: Resumo(m.Texto),
             Selo: m.Meu ? null : m.Autor, Grupo: m.Meu ? "Seus modelos" : "Da clínica")).ToList();
         lista.AddRange((_extras?.ModelosDe(UsoDoModeloDeFicha.Evolucao) ?? []).Select(m => new OpcaoDeEscolha($"ficha:{m.Id}", m.Nome,
-            Apoio: string.Join(", ", m.Campos.Take(4).Select(c => c.Rotulo)), Grupo: "Da especialidade")));
+            Apoio: string.Join(", ", m.Campos.Take(4).Select(c => c.Rotulo)), Grupo: "Do catálogo")));
         return lista;
     }
 

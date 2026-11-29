@@ -1,4 +1,229 @@
 {
   "_como": "Padrões que já existiam quando tools/conferir-padroes.py nasceu (29/11/2026; revisto sobre a main 6ecbfc48, com a v93), cada um com dono e motivo. Não reprovam; corrigido, o script avisa e a linha sai daqui. Nunca acrescente para aceitar algo novo: corrija ou justifique na linha (lição 40).",
-  "conhecidos": []
+  "conhecidos": [
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Portal/Paginas/ConsultasNoPortal.razor",
+      "trecho": "Especialidade</label>",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/CadastroDoProfissional.razor",
+      "trecho": "Conselho e especialidade",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/CadastroDoProfissional.razor",
+      "trecho": "a guia sai sem especialidade",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/CadastroDoProfissional.razor",
+      "trecho": "Do cadastro de especialidades. Sugere o código da prof",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/Convenios.razor",
+      "trecho": "Preço de consulta por especialidade, de exame ou de sessão,",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/Convenios.razor",
+      "trecho": "Preços por especialidade, exame e sessão</a></p>",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ImportarPlanilhas.razor",
+      "trecho": "rticular ou o convênio), especialidade, atendimento (o exame ou",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ImportarPlanilhas.razor",
+      "trecho": "tabela;tipo;especialidade;atendimento;descrição;va",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ServicosEPrecos.razor",
+      "trecho": "ce pelas consultas: cada especialidade é uma consulta.",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ServicosEPrecos.razor",
+      "trecho": "Especialidade",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ServicosEPrecos.razor",
+      "trecho": "Criar a especialidade",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ServicosEPrecos.razor",
+      "trecho": "ão tem preço próprio (da especialidade, do exame ou da sessão).",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ServicosEPrecos.razor",
+      "trecho": "ara cobrar diferente por especialidade, ponha o preço na linha",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ServicosEPrecos.razor",
+      "trecho": "onha o preço na linha da especialidade; para parar de usar este",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ServicosEPrecos.razor",
+      "trecho": "Grátis no prazo",
+      "dono": "Financeiro",
+      "motivo": "Adendo da v95 (CONTRATO-v95.md): o retorno grátis sai inteiro; o retorno é um tipo de atendimento com preço próprio. Regra nova da v95, anterior à troca da área."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ServicosEPrecos.razor",
+      "trecho": "O nome é a especialidade",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ServicosEPrecos.razor",
+      "trecho": "le para todo o tipo, sem especialidade",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ValoresERepasseDoProfissional.razor",
+      "trecho": "Sem especialidade: o preço vale só para es",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Configuracao/ValoresERepasseDoProfissional.razor",
+      "trecho": "Da especialidade ⟨⟩: vale para quem a ate",
+      "dono": "Financeiro",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/Agenda.razor",
+      "trecho": "Nome ou especialidade",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/Agenda.razor",
+      "trecho": "Especialidade",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/Agenda.razor",
+      "trecho": "profissional, procura na especialidade dele.",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/Agenda.razor",
+      "trecho": "Qualquer profissional da especialidade",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/Agenda.razor",
+      "trecho": "iltro de profissional ou especialidade.",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/Agenda.razor",
+      "trecho": "Escolha a especialidade (ou um profissional).",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/Agenda.razor",
+      "trecho": "Todas as especialidades",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/Agenda.razor",
+      "trecho": "Outras especialidades",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/FluxoPacienteNovoEAgendar.razor",
+      "trecho": "Profissional ou especialidade",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/FluxoPacienteNovoEAgendar.razor",
+      "trecho": "Nome ou especialidade",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/PendenciasNaMinhaAgenda.razor",
+      "trecho": "Uma especialidade</label>",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/PendenciasNaMinhaAgenda.razor",
+      "trecho": "Especialidade",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    },
+    {
+      "regra": "palavra",
+      "arquivo": "src/CDML.Web/Telas/Recepcao/RegrasDeRetencao.razor",
+      "trecho": "Só a especialidade",
+      "dono": "Clínica",
+      "motivo": "v95 (CONTRATO-v95.md): especialidade some das telas. Regra nova da v95, anterior à troca da área; sai da lista quando o ramo da área entrar."
+    }
+  ]
 }
