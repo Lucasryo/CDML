@@ -8,13 +8,15 @@
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<Integracoes> Log
-@* O que o sistema usa do mundo de fora e da própria clínica: WhatsApp oficial, chave PIX, feriados e dados da clínica.
-   O e-mail automático não tem aba: ele é configurado no servidor (docs/implantacao.md, seção 11; dono, 19/11/2026).
-   Cada aba aparece para quem a configura: WhatsApp com Integracoes.Configurar (o Master); PIX, feriados e dados da
-   clínica com Financeiro.Configurar (o Gerente também). Decisão do dono, 15/11/2026 (docs/decisoes/moldura-e-perfis.md). *@
+@inject NavigationManager Nav
+@* v93 (adendo A do dono): Integrações fica só com o que é integração de verdade, o WhatsApp e os modelos do WhatsApp. Dados da
+   clínica, feriados e PIX foram para A clínica (Dados e timbre, Horário e feriados, Recebimentos); ?aba=clinica|feriados|pix leva
+   para lá. O e-mail automático não tem aba: ele é configurado no servidor (docs/implantacao.md, seção 11; dono, 19/11/2026).
+   As abas são de quem tem Integracoes.Configurar (o Master); o Gerente, que configura o financeiro, chega aqui só pelos endereços
+   antigos e é levado para A clínica. *@
 
 <PageTitle>Integrações · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Integrações" Serve="Serviços externos e dados da clínica usados pelo financeiro. Cada um mostra se está ligado e o que falta." />
+<CabecalhoDaPagina Titulo="Integrações" Serve="O WhatsApp da clínica e os modelos de mensagem. Dados da clínica, feriados e PIX ficam em A clínica." />
 <PortaComVisoes Grupo="PortasDaAnaliseEGestao.DadosEIntegracoes" Ativa="integracoes" />
 
 <Abas Itens="_visoes" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Integrações" />
@@ -28,8 +30,13 @@
         <FalhaAoCarregar Titulo="Falha ao carregar as integrações" Texto="As configurações não foram lidas. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
         break;
     default:
-        var c = _leitura.Dado!;
-        @if (_aba == "whatsapp")
+        @if (_visoes.Count == 0)
+        {
+            <EstadoVazio Titulo="Nada para configurar aqui" Texto="O WhatsApp é configurado por quem administra o sistema. Dados da clínica, feriados e PIX ficam em A clínica.">
+                <Acoes><Botao Href="configuracao/a-clinica" data-acao="ir-a-clinica">Abrir A clínica</Botao></Acoes>
+            </EstadoVazio>
+        }
+        else if (_aba == "whatsapp")
         {
             <AbaDoWhatsApp />
         }
@@ -37,148 +44,40 @@
         {
             <AbaDoCrmWhatsApp />
         }
-        else if (_aba == "pix")
-        {
-            <section class="cartao larg-form" aria-labelledby="pix">
-                <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="pix">Chave PIX da clínica</h2><Selo Texto="@(c.Pix.Chave is null ? "Não cadastrada" : "Cadastrada")" Tipo="@(c.Pix.Chave is null ? "atencao" : "sucesso")" /></div>
-                @if (_rPix is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
-                <CampoTexto Rotulo="Chave" Id="pix-chave" @bind-Valor="_chave" Erro="@_rPix?.Erro("Chave")" Dica="CNPJ, e-mail, telefone ou chave aleatória, como cadastrada no banco." />
-                <div class="grade grade--2">
-                    <CampoTexto Rotulo="Nome do recebedor" Id="pix-nome" @bind-Valor="_nome" Maximo="25" Erro="@_rPix?.Erro("NomeDoRecebedor")" Dica="Até 25 letras, sem acento." />
-                    <CampoTexto Rotulo="Cidade" Id="pix-cidade" @bind-Valor="_cidade" Maximo="15" Erro="@_rPix?.Erro("Cidade")" Dica="Até 15 letras, sem acento." />
-                </div>
-                <div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarPixAsync" data-acao="salvar-pix">Salvar</Botao></div>
-            </section>
-        }
-        else if (_aba == "clinica")
-        {
-            <section class="cartao larg-form pilha g-16" aria-labelledby="clinica" data-clinica>
-                <h2 class="cartao__titulo t-14" id="clinica">Dados da clínica</h2>
-                @if (_rClinica is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
-                <CampoTexto Rotulo="Razão social" Id="cl-razao" @bind-Valor="_razao" Erro="@_rClinica?.Erro("RazaoSocial")" Dica="@(string.IsNullOrWhiteSpace(_razao) ? "A confirmar com a clínica. Sem ela, nenhuma cobrança sai ao paciente." : null)" />
-                <div class="grade grade--2">
-                    <CampoTexto Rotulo="Nome de exibição" Id="cl-nome" @bind-Valor="_exibicao" Erro="@_rClinica?.Erro("NomeDeExibicao")" Dica="Aparece no menu, nos recibos e nas mensagens." />
-                    <CampoTexto Rotulo="CNPJ" Id="cl-cnpj" @bind-Valor="_cnpj" Numerico="true" Erro="@_rClinica?.Erro("Cnpj")" />
-                </div>
-                <CampoTexto Rotulo="Endereço" Id="cl-endereco" @bind-Valor="_endereco" Erro="@_rClinica?.Erro("Endereco")" />
-                <div class="grade grade--2">
-                    <CampoTexto Rotulo="Cidade" Id="cl-cidade" @bind-Valor="_cidadeDaClinica" Opcional="true" Maximo="80" Erro="@_rClinica?.Erro("Cidade")"
-                                Dica="Por extenso, com acento. Vai na data da assinatura dos documentos (Cidade/UF, dia de mês de ano)." />
-                    <CampoTexto Rotulo="UF" Id="cl-uf" @bind-Valor="_uf" Opcional="true" Maximo="2" Exemplo="RJ" Erro="@_rClinica?.Erro("Uf")" />
-                </div>
-                <div class="grade grade--2">
-                    <CampoTexto Rotulo="Telefone" Id="cl-telefone" @bind-Valor="_telefone" Tipo="tel" Erro="@_rClinica?.Erro("Telefone")" />
-                    <CampoTexto Rotulo="CNES" Id="cl-cnes" @bind-Valor="_cnes" Numerico="true" Maximo="7" Erro="@_rClinica?.Erro("Cnes")"
-                                Dica="@(string.IsNullOrWhiteSpace(_cnes) ? "Vai no lote de guias (TISS). Sem ele, nenhum lote é gerado." : "Vai no lote de guias (TISS).")" />
-                </div>
-                <div class="pilha g-8"><span class="rotulo">Logotipo</span>
-                    <div class="linha g-16"><Logotipo Tamanho="config" />
-                        <span class="dica">Recriação provisória a partir da foto da fachada. O arquivo original da marca (SVG, PDF ou PNG sem fundo) substitui este, com os mesmos nomes.</span></div>
-                </div>
-                <div class="linha g-8"><Botao Tipo="principal" OnClick="SalvarClinicaAsync" data-acao="salvar-clinica">Salvar</Botao></div>
-            </section>
-        }
-        else
-        {
-            <section class="cartao pilha g-16" aria-labelledby="feriados">
-                <div class="cartao__cab"><h2 class="cartao__titulo t-14" id="feriados">Feriados e dias úteis</h2>
-                    <Botao Icone="mais" Compacto="true" OnClick="NovoFeriado" data-acao="novo-feriado">Adicionar feriado</Botao></div>
-                <p class="suave">Contam no vencimento, na régua e na previsão de caixa. Os nacionais já vêm; cadastre os estaduais e os municipais.</p>
-                <TabelaExtrato TItem="FeriadoNaTela" Itens="c.Feriados" Chave='f => f.Id?.ToString() ?? f.Data.ToString("O")' Legenda="Feriados dos próximos 12 meses">
-                    <Cabecalho><th scope="col">Data</th><th scope="col">Feriado</th><th scope="col">Tipo</th><th scope="col">Origem</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
-                    <Linha Context="f">
-                        <td class="num">@Formato.Data(f.Data)</td><td class="quebra">@f.Nome</td><td>@Tipo(f.Tipo)</td>
-                        <td class="quebra">@(f.Tipo == TipoDeFeriado.Nacional ? "Lista nacional" : "Cadastrado pela clínica")</td>
-                        <td class="col-acao">@if (f.Id is { } id) {<Botao Tipo="texto" Compacto="true" OnClick="() => RemoverAsync(id, f.Data)" data-acao="remover-feriado">Remover</Botao>}</td>
-                    </Linha>
-                </TabelaExtrato>
-                @if (c.Feriados.Count == 0) {<EstadoVazio Titulo="Nenhum feriado nos próximos 12 meses" Texto="A lista oficial não foi lida; confira a integração do calendário." />}
-            </section>
-        }
         break;
 }
-
-<Flutuante Aberto="_feriado" OnFechar="() => _feriado = false" Id="feriado" Tipo="modal modal--dialogo" Titulo="Adicionar feriado" Subtitulo="Estadual ou municipal. Vale para vencimentos, régua e previsão.">
-    <ChildContent>
-        @if (_rFeriado is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
-        <CampoData Rotulo="Data" Id="fer-data" @bind-Valor="_fData" Erro="@_rFeriado?.Erro("Data")" data-foco />
-        <CampoTexto Rotulo="Nome do feriado" Id="fer-nome" @bind-Valor="_fNome" Erro="@_rFeriado?.Erro("Nome")" Exemplo="Aniversário da cidade" />
-        <CampoSelecao Rotulo="Tipo" Id="fer-tipo" Opcoes="TiposLocais" @bind-Valor="_fTipo" Erro="@_rFeriado?.Erro("Tipo")" />
-    </ChildContent>
-    <Rodape><Botao OnClick="() => _feriado = false">Cancelar</Botao><Botao Tipo="principal" OnClick="AdicionarFeriadoAsync" data-acao="adicionar-feriado">Adicionar</Botao></Rodape>
-</Flutuante>
 
 @code {
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
 
     private static readonly IReadOnlyList<(Aba Aba, string Permissao)> Visoes =
-        [(new("whatsapp", "WhatsApp"), I.Configurar), (new("crm", "Modelos do WhatsApp"), I.Configurar), (new("pix", "PIX"), P.Configurar),
-         (new("feriados", "Feriados"), P.Configurar), (new("clinica", "Dados da clínica"), P.Configurar)];
+        [(new("whatsapp", "WhatsApp"), I.Configurar), (new("crm", "Modelos do WhatsApp"), I.Configurar)];
     private IReadOnlyList<Aba> _visoes = [];
-    private static readonly IReadOnlyList<Opcao> TiposLocais = [new(nameof(TipoDeFeriado.Municipal), "Municipal"), new(nameof(TipoDeFeriado.Estadual), "Estadual")];
-    private string? _razao, _exibicao, _cnpj, _endereco, _telefone, _cnes, _cidadeDaClinica, _uf, _fTipo;
-    private bool _feriado;
-    private ResultadoDaAcao? _rClinica;
-
-    private static string Tipo(TipoDeFeriado t) => t switch { TipoDeFeriado.Nacional => "Nacional", TipoDeFeriado.Estadual => "Estadual", _ => "Municipal" };
     private readonly Leitura<ConfiguracoesDeIntegracao> _leitura = new();
-    private string _aba = "pix";
-    private string? _chave, _nome, _cidade, _fNome;
-    private DateOnly? _fData;
-    private ResultadoDaAcao? _rPix, _rFeriado;
+    private string _aba = "whatsapp";
+
+    /// <summary>v93: as abas que saíram daqui e para onde foram (A clínica). Uma regra, um teste.</summary>
+    public static string? Destino(string? aba) => aba switch
+    {
+        "clinica" => "configuracao/a-clinica",
+        "feriados" => "configuracao/a-clinica/horario",
+        "pix" => "configuracao/a-clinica/recebimentos",
+        _ => null,
+    };
 
     protected override Task OnInitializedAsync()
     {
         _visoes = Visoes.Where(v => Usuario.Pode(v.Permissao)).Select(v => v.Aba).ToList();
-        _aba = _visoes.FirstOrDefault(v => v.Id == AbaNaUrl)?.Id ?? _visoes.FirstOrDefault()?.Id ?? "pix";
-        return CarregarAsync();
+        _aba = _visoes.FirstOrDefault(v => v.Id == AbaNaUrl)?.Id ?? _visoes.FirstOrDefault()?.Id ?? "whatsapp";
+        return Destino(AbaNaUrl) is null ? CarregarAsync() : Task.CompletedTask;
     }
 
-    private async Task CarregarAsync()
+    // Lição 46: navegar depois de desenhar (no OnInitialized, a pré-renderização lança NavigationException).
+    protected override void OnAfterRender(bool firstRender)
     {
-        await _leitura.CarregarAsync(ct => Servico.LerAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Integrações: leitura falhou"));
-        if (_leitura.Dado is { } c)
-        {
-            _chave = c.Pix.Chave; _nome = c.Pix.NomeDoRecebedor; _cidade = c.Pix.Cidade;
-            (_razao, _exibicao, _cnpj, _endereco, _telefone, _cnes) = (c.Clinica.RazaoSocial, c.Clinica.NomeDeExibicao, c.Clinica.Cnpj, c.Clinica.Endereco, c.Clinica.Telefone, c.Clinica.Cnes);
-            (_cidadeDaClinica, _uf) = (c.Clinica.Cidade, c.Clinica.Uf);
-        }
+        if (firstRender && Destino(AbaNaUrl) is { } destino) Nav.NavigateTo(destino, replace: true);
     }
 
-    private async Task SalvarPixAsync()
-    {
-        _rPix = await Servico.SalvarPixAsync(new(_chave, _nome, _cidade));
-        if (!_rPix.Ok) return;
-        Notificacoes.Sucesso(_rPix.Mensagem);
-        _rPix = null;
-        await CarregarAsync();
-    }
-
-    private async Task SalvarClinicaAsync()
-    {
-        _rClinica = await Servico.SalvarClinicaAsync(new(_razao, _exibicao, _cnpj, _endereco, _telefone, _cnes, _cidadeDaClinica, _uf));
-        if (!_rClinica.Ok) return;
-        Notificacoes.Sucesso(_rClinica.Mensagem);
-        _rClinica = null;
-        await CarregarAsync();
-    }
-
-    private void NovoFeriado() { _fData = null; _fNome = null; _fTipo = nameof(TipoDeFeriado.Municipal); _rFeriado = null; _feriado = true; }
-
-    private async Task AdicionarFeriadoAsync()
-    {
-        _rFeriado = await Servico.AdicionarFeriadoAsync(_fData, _fNome, Enum.TryParse<TipoDeFeriado>(_fTipo, out var t) ? t : null);
-        if (!_rFeriado.Ok) return;
-        Notificacoes.Sucesso(_rFeriado.Mensagem);
-        _rFeriado = null; _feriado = false;
-        await CarregarAsync();
-    }
-
-    private async Task RemoverAsync(Guid id, DateOnly data)
-    {
-        if (!await Dialogos.ConfirmarAsync($"Remover o feriado de {Formato.Data(data)}?", "O dia volta a ser útil para vencimentos, régua e previsão.", "Remover o feriado", perigo: true)) return;
-        var r = await Servico.RemoverFeriadoAsync(id);
-        if (r.Ok) Notificacoes.Sucesso(r.Mensagem); else Notificacoes.Erro(r.Mensagem);
-        await CarregarAsync();
-    }
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => Servico.LerAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Integrações: leitura falhou"));
 }

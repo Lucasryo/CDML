@@ -146,7 +146,7 @@ public class MovimentoDaFase2Tests : ContextoDasTelas
         var t = AbrirLotes();
         var faixa = t.Find(".faixa-acao[data-mov=faixa]");
         faixa.QuerySelector("[data-impedimento]").Should().NotBeNull();
-        faixa.QuerySelector("[data-acao=abrir-dados-da-clinica]")!.GetAttribute("href").Should().Be("configuracao/integracoes?aba=clinica");
+        faixa.QuerySelector("[data-acao=abrir-dados-da-clinica]")!.GetAttribute("href").Should().Be("configuracao/a-clinica");
     }
 
     // ───── F1 · o passo do recurso ─────
