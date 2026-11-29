@@ -131,7 +131,55 @@ public static class ContaDoAgendamento
         ArgumentNullException.ThrowIfNull(a);
         var precos = await dados.ListarAsync(dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == a.Tipo), ct).ConfigureAwait(false);
         var especialidade = await EspecialidadeAsync(dados, a.ProfissionalId, ct).ConfigureAwait(false);
-        return TabelaDoParticular.PrecoPara(precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, especialidade, a.TipoDeAtendimentoId);
+        // v92: o particular que veio por cartão ou assistência sem ANS paga o preço da tabela desse convênio.
+        return TabelaDoParticular.PrecoPara(precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, especialidade, a.TipoDeAtendimentoId, a.TabelaDoConvenioId);
+    }
+
+    public const string MotivoDaTabela = "O atendimento passou para a tabela de outro convênio";
+
+    /// <summary>
+    /// v92: o particular trocou de tabela (cartão sem ANS, ou voltou à do particular) antes da chegada. A conta prevista SEM
+    /// pagamento acompanha o preço da tabela nova no mesmo salvar (valor somado ou abatido, com o ajuste gravado e a trilha); sem
+    /// preço na tabela nova, sai (o balcão cobra na chegada). Com pagamento, fica como está: a diferença se acerta no balcão. Sem
+    /// conta, entra a prevista pela tabela nova.
+    /// </summary>
+    public static async Task RefazerPrevistaAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, DateOnly hoje, Trilha auditar, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(auditar);
+        var chave = ServicoDoBalcao.ChaveDoAtendimento(a.Id);
+        var titulo = await dados.PrimeiroAsync(dados.Consultar<Titulo>().Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null), ct).ConfigureAwait(false);
+        if (titulo is null)
+        {
+            await AlinharAsync(dados, a, autor, agora, hoje, auditar, ct).ConfigureAwait(false);
+            return;
+        }
+
+        if (titulo.Parcelas.Count != 1 || titulo.Parcelas.Any(p => p.ValorBaixado != 0)) return;
+        var preco = await PrecoAsync(dados, a, ct).ConfigureAwait(false);
+        var valor = await ValorDaTabelaAsync(dados, a, preco, ct).ConfigureAwait(false);
+        var antes = titulo.ValorTotal;
+        if (valor is not > 0m)
+        {
+            titulo.Cancelar(MotivoDaTabela, autor, agora);
+            titulo.LiberarChaveDeOrigem();
+            auditar("titulo.cancelado", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento cancelada: a tabela nova não tem preço para {titulo.Descricao}", MotivoDaTabela);
+            return;
+        }
+
+        if (valor.Value == antes) return;
+        if (valor.Value > antes)
+        {
+            dados.Adicionar(titulo.DevolverAoValor(valor.Value - antes, hoje, titulo.Competencia, "Tabela", a.Id, MotivoDaTabela, autor, agora));
+        }
+        else
+        {
+            dados.Adicionar(titulo.AbaterDoValor(antes - valor.Value, hoje, titulo.Competencia, "Tabela", a.Id, MotivoDaTabela, autor, agora));
+        }
+
+        titulo.DefinirDescricao(Referente(a, preco, await NomeDoProfissionalAsync(dados, a.ProfissionalId, ct).ConfigureAwait(false)), titulo.Documento);
+        auditar("titulo.valor", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento acompanhou a troca de tabela: de {Dinheiro.Formatar(antes)} para {Dinheiro.Formatar(valor.Value)}", MotivoDaTabela);
     }
 
     /// <summary>A especialidade do profissional (a do cadastro de especialidades); nula sem cadastro.</summary>

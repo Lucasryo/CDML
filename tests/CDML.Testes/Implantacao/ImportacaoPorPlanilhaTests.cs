@@ -183,16 +183,17 @@ public class ImportacaoPorPlanilhaTests
         var servico = a.Servico<IImportacaoPorPlanilha>();
 
         var previa = await servico.PreverPrecosAsync(planilha);
-        previa.Linhas.Select(l => l.Situacao).Should().Equal([.. Enumerable.Repeat(SituacaoDaLinha.Pronta, 8), SituacaoDaLinha.Erro, SituacaoDaLinha.Erro, SituacaoDaLinha.Erro]);
-        previa.Linhas[8].Motivo.Should().Contain("registro ANS");
+        // v92 (dono): o convênio sem ANS na planilha nasce como "não é operadora ANS" (cartão ou assistência), em vez de erro.
+        previa.Linhas.Select(l => l.Situacao).Should().Equal([.. Enumerable.Repeat(SituacaoDaLinha.Pronta, 9), SituacaoDaLinha.Erro, SituacaoDaLinha.Erro]);
         previa.Linhas[9].Motivo.Should().Contain("como sessão");
         previa.Linhas[10].Motivo.Should().Contain("validade");
-        previa.Cadastros.Should().BeEquivalentTo(["Especialidades: Cardiologia.", "Exames: USG fictício.", "Procedimentos e sessões: Infiltração fictícia.", "Convênios: Convênio Fictício Sul."],
+        previa.Cadastros.Should().BeEquivalentTo(["Especialidades: Cardiologia.", "Exames: USG fictício.", "Procedimentos e sessões: Infiltração fictícia.",
+                "Convênios: Convênio Fictício Sul, Outro Convênio Fictício (não é operadora ANS)."],
             "Dermatologista e Clínico geral são as do cadastro (equivalentes); o resto a carga cria");
         previa.Linhas[7].Motivo.Should().Contain("209,00").And.Contain("por sessão");
 
         var feita = await servico.ImportarPrecosAsync(planilha);
-        feita.Gravadas.Should().Be(8, string.Join(" | ", feita.Recusadas.Select(r => $"{r.Numero}: {r.Motivo}")));
+        feita.Gravadas.Should().Be(9, string.Join(" | ", feita.Recusadas.Select(r => $"{r.Numero}: {r.Motivo}")));
         var especialidades = await dados.ListarAsync(dados.Ler<EspecialidadeDaClinica>().Select(e => e.Nome));
         especialidades.Should().HaveCount(especialidadesAntes.Count + 1).And.Contain("Cardiologia").And.NotContain(["Dermatologista", "Clínico geral"]);
         var tipos = await dados.ListarAsync(dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Nome == "USG fictício" || t.Nome == "Infiltração fictícia"));
@@ -221,8 +222,8 @@ public class ImportacaoPorPlanilhaTests
         // A mesma planilha de novo: tudo fica igual, nada a criar.
         var deNovo = await servico.PreverPrecosAsync(planilha);
         deNovo.Prontas.Should().Be(0);
-        deNovo.JaExistem.Should().Be(8);
-        deNovo.Linhas.Take(8).Should().OnlyContain(l => l.Motivo != null && l.Motivo.Contains("fica igual"));
+        deNovo.JaExistem.Should().Be(9);
+        deNovo.Linhas.Take(9).Should().OnlyContain(l => l.Motivo != null && l.Motivo.Contains("fica igual"));
         deNovo.Cadastros.Should().BeEmpty();
 
         // Reajuste com data depois: atualiza (substitui) o preço do convênio.

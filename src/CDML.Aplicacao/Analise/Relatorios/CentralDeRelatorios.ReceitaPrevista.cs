@@ -184,7 +184,7 @@ public sealed partial class CentralDeRelatorios
                 continue;
             }
 
-            var tabela = TabelaDoParticular.PrecoPara(precosDoParticular, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, especialidade, a.TipoDeAtendimentoId);
+            var tabela = TabelaDoParticular.PrecoPara(precosDoParticular, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, especialidade, a.TipoDeAtendimentoId, a.TabelaDoConvenioId);
             lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, especialidade, ModalidadeParticular, tabela?.Valor, 0m));
         }
 

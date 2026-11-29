@@ -420,7 +420,7 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         var lista = await Dados.ListarAsync(
             from cv in Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Situacao == SituacaoDoConvenio.Ativo)
             join p in Dados.Ler<Contraparte>() on cv.ContraparteId equals p.Id
-            select new ConvenioDaRecepcao(cv.Id, p.Nome), ct).ConfigureAwait(false);
+            select new ConvenioDaRecepcao(cv.Id, p.Nome, cv.EhOperadoraAns), ct).ConfigureAwait(false);
         return lista.OrderBy(c => c.Nome, StringComparer.Create(PtBr, true)).ToList();
     }
 

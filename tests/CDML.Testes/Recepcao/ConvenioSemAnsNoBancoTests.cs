@@ -1,0 +1,215 @@
+using CDML.Aplicacao.Cadastros;
+using CDML.Aplicacao.Faturamento;
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Particular;
+using CDML.Aplicacao.Implantacao;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+using CDML.Testes.Financeiro.Apoio;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+
+namespace CDML.Testes.Recepcao;
+
+/// <summary>
+/// v92 (dono): o convênio que NÃO é operadora ANS (cartão de desconto ou assistência, como o da clínica). Sem registro ANS e sem
+/// guia TISS: o atendimento é particular (paga no balcão, "Pago" ou "A receber no dia") pelo preço da tabela do convênio, com a
+/// etiqueta dele. Sobre um PostgreSQL de verdade e dados fictícios. Hoje é quinta, 12/11/2026.
+/// </summary>
+public class ConvenioSemAnsNoBancoTests
+{
+    private static readonly DateOnly Hoje = new(2026, 11, 12);
+
+    private static readonly string[] DaRecepcao =
+    [
+        PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
+        PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
+    ];
+
+    private static readonly ProfissionalDaGuia Medica = new("Dra. Exemplo Cartão", "CRM", "654377", "SP", "225125");
+
+    private sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Cartao, Guid Operadora);
+
+    /// <summary>Um particular a 280, o cartão sem ANS com a consulta a 173 e uma operadora ANS com a consulta a 151.</summary>
+    private static async Task<Cenario> CenarioAsync()
+    {
+        var a = await AmbienteComBanco.CriarAsync(Hoje);
+        await a.PlanoInicialAsync();
+        await a.ContaAsync("Gaveta da recepção", TipoDeContaFinanceira.CaixaFisico, 100m);
+        var banco = await a.ContaAsync("Banco · conta movimento");
+        await a.EspecialidadesDoCatalogoAsync();
+        var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional(Medica.Nome, "CRM", "654377", "SP", "225125", "Clínica geral"))).Valor;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, PermissoesDoFaturamento.Configurar]);
+        var categoria = await a.CategoriaAsync("1.01");
+        var convenios = a.Servico<IServicoDeConvenios>();
+
+        // Prova negativa no domínio: como operadora, o ANS vazio é recusado; marcado "não é operadora ANS", entra sem registro.
+        var semRegistro = await convenios.CriarComCadastroAsync("Cartão Fictício Recusado", null, new DadosDoConvenioDeFaturamento(Guid.Empty, "", categoria));
+        (semRegistro.Sucesso, semRegistro.Campo).Should().Be((false, "registroAns"));
+        var cartao = await convenios.CriarComCadastroAsync("Cartão Fictício Mais", null, new DadosDoConvenioDeFaturamento(Guid.Empty, "", categoria, EhOperadoraAns: false));
+        cartao.Sucesso.Should().BeTrue(cartao.Mensagem);
+        var operadora = await convenios.CriarComCadastroAsync("Convênio Fictício Norte", null, new DadosDoConvenioDeFaturamento(Guid.Empty, "654388", categoria));
+        operadora.Sucesso.Should().BeTrue(operadora.Mensagem);
+
+        var tabela = a.Servico<IServicoDaTabelaDoParticular>();
+        var de = new DateOnly(2026, 1, 1);
+        foreach (var p in new[]
+                 {
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório", 280m, de),
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta (cartão)", 173m, de, null, null, cartao.Valor),
+                 })
+        {
+            (await tabela.IncluirPrecoAsync(p)).Sucesso.Should().BeTrue();
+        }
+
+        (await tabela.DefinirContasAsync(banco, banco, categoria)).Sucesso.Should().BeTrue();
+        (await convenios.IncluirPrecoAsync(new NovoPreco(operadora.Valor, "10101012", "Consulta em consultório", 151m, de))).Sucesso.Should().BeTrue();
+
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+        var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), null, null)).ToList();
+        (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, "10101012", null))).Sucesso.Should().BeTrue();
+        var paciente = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo Cartão", null, new DateOnly(1979, 6, 3),
+            RecepcaoNoBancoTests.Cpf("518237462"), SexoDoPaciente.Feminino, "(11) 90000-0003", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
+        return new Cenario(a, prof, paciente, cartao.Valor, operadora.Valor);
+    }
+
+    private static async Task<Guid> MarcarAsync(Cenario c, DateOnly dia, int hora, Guid? convenio)
+    {
+        var r = await c.A.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, dia, new TimeOnly(hora, 0), TipoDeAgendamento.Consulta, convenio));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        return r.Valor!.AgendamentoId;
+    }
+
+    private static Task<List<Titulo>> TitulosAsync(AmbienteComBanco a, Guid agendamento)
+    {
+        var chave = ServicoDoBalcao.ChaveDoAtendimento(agendamento);
+        return a.Banco().Set<Titulo>().Include(t => t.Parcelas).Where(t => t.ChaveDeOrigem != null && t.ChaveDeOrigem.StartsWith(chave) && t.CanceladoEm == null).ToListAsync();
+    }
+
+    [FatoComBanco]
+    public async Task Convenio_sem_ANS_no_Agendar_e_no_balcao_e_particular_pela_tabela_dele_e_nao_gera_guia()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+
+        // A recepção vê o cartão na lista, marcado como "não é operadora ANS" (a tela diz "Particular pela tabela dele").
+        var lista = await a.Servico<IServicoDePacientes>().ConveniosAsync();
+        lista.Should().ContainSingle(x => x.ConvenioId == c.Cartao).Which.EhOperadoraAns.Should().BeFalse();
+        lista.Should().ContainSingle(x => x.ConvenioId == c.Operadora).Which.EhOperadoraAns.Should().BeTrue();
+
+        // Agendar: o preço previsto é o da tabela do cartão, e a marcação é particular com a etiqueta do cartão.
+        var dia = Hoje.AddDays(6);
+        (await a.Servico<IConsultasDaAgenda>().PrecoPrevistoAsync(c.Profissional, TipoDeAgendamento.Consulta, null, dia, c.Cartao)).Should().Be(173m);
+        var id = await MarcarAsync(c, dia, 9, c.Cartao);
+        var marcado = await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == id);
+        (marcado.ConvenioId, marcado.TabelaDoConvenioId).Should().Be(((Guid?)null, (Guid?)c.Cartao), "sem guia: particular com a tabela do cartão");
+        var prevista = (await TitulosAsync(a, id)).Should().ContainSingle("a conta prevista do particular, como no Pago / A receber no dia").Subject;
+        (prevista.ContraparteId, prevista.Parcelas.Single().Valor).Should().Be((c.Paciente, 173m), "em nome do paciente, pelo preço do cartão");
+
+        a.Relogio.Hoje = dia;
+        var naFila = (await a.Servico<IConsultasDaRecepcao>().FilaAsync(dia)).Itens.Single(x => x.AgendamentoId == id);
+        (naFila.Particular, naFila.AReceber, naFila.Convenio, naFila.TabelaDoConvenioId).Should().Be((true, true, "Particular · Cartão Fictício Mais", (Guid?)c.Cartao));
+
+        // Balcão: chega, recebe os 173 e o atendido não deixa guia pendente.
+        (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(id, new ConferenciaDaChegada("(11) 90000-0003", null, null))).Sucesso.Should().BeTrue();
+        var balcao = a.Servico<IServicoDoBalcao>();
+        (await balcao.AbrirCaixaAsync(null, 100m)).Sucesso.Should().BeTrue();
+        (await balcao.CobrancaAsync(id))!.ValorSugerido.Should().Be(173m);
+        var r = await balcao.ReceberAsync(new PagamentoNoBalcao(id, null, 0m, null, [new ParteInformada(FormaNoBalcao.Dinheiro, 173m)], false, Guid.NewGuid()));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await TitulosAsync(a, id)).Should().ContainSingle().Which.Parcelas.Single().Saldo.Should().Be(0m);
+        var atendido = await a.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(id);
+        atendido.Sucesso.Should().BeTrue(atendido.Mensagem);
+        atendido.Valor!.Guia.Should().Be(GuiaDoAtendimento.NaoSeAplica);
+        (await a.Banco().Set<Guia>().CountAsync(g => g.ConvenioId == c.Cartao)).Should().Be(0, "o cartão não gera guia TISS");
+    }
+
+    [FatoComBanco]
+    public async Task Convenio_sem_ANS_fica_fora_do_TISS_e_a_operadora_continua_dentro()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoFaturamento.Configurar]);
+        var guias = a.Servico<IServicoDeGuias>();
+        DadosDaGuia Guia(Guid convenio) => new(TipoDeGuia.Consulta, convenio, c.Paciente, "Paciente Exemplo Cartão", "0001234500", new DateOnly(2027, 6, 30),
+            new DateOnly(2026, 11, 5), Medica, null, null, [("10101012", null, 1)], null, TipoDeConsulta.Primeira);
+
+        var recusada = await guias.CriarAsync(Guia(c.Cartao));
+        (recusada.Sucesso, recusada.Campo).Should().Be((false, "convenio"));
+        recusada.Mensagem.Should().Contain("não é operadora ANS");
+        (await guias.CriarAsync(Guia(c.Operadora))).Sucesso.Should().BeTrue("a operadora ANS segue no faturamento");
+
+        // As telas do TISS (guias, nova guia) leem só as operadoras; a configuração de convênios mostra os dois.
+        var todos = await a.Servico<IConsultasDoFaturamento>().ListarConveniosAsync();
+        todos.Single(x => x.ConvenioId == c.Cartao).Should().Match<ItemDeConvenio>(x => !x.EhOperadoraAns && x.RegistroAns == "");
+        var doTiss = await new CDML.Web.Ligacoes.GuiasSobreOMotor(a.Servico<IServicoDeGuias>(), a.Servico<IConsultasDoFaturamento>(), a.Servico<IConsultasDoFinanceiro>(),
+            a.Servico<IServicoDeContrapartes>(), a.Servico<IServicoDeCadastrosDoFaturamento>(), a.Relogio).ConveniosAsync();
+        doTiss.Select(x => x.ConvenioId).Should().Contain(c.Operadora).And.NotContain(c.Cartao);
+
+        // A operadora com guia aberta não vira "sem ANS" (as guias ficariam pela metade).
+        var dados = new DadosDoConvenioDeFaturamento((await a.Banco().Set<ConvenioDeFaturamento>().SingleAsync(x => x.Id == c.Operadora)).ContraparteId, "",
+            await a.CategoriaAsync("1.01"), EhOperadoraAns: false);
+        var virar = await a.Servico<IServicoDeConvenios>().AlterarAsync(c.Operadora, dados);
+        (virar.Sucesso, virar.Campo).Should().Be((false, "ehOperadoraAns"));
+    }
+
+    [FatoComBanco]
+    public async Task Na_chegada_o_particular_passa_para_o_cartao_e_a_conta_acompanha_o_preco_dele()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var dia = Hoje.AddDays(6);
+        var id = await MarcarAsync(c, dia, 10, null);
+        (await TitulosAsync(a, id)).Single().Parcelas.Single().Valor.Should().Be(280m);
+
+        a.Relogio.Hoje = dia;
+        var r = await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(id, new ConferenciaDaChegada("(11) 90000-0003", null, null, TrocarConvenio: true, ConvenioId: c.Cartao));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var depois = await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == id);
+        (depois.ConvenioId, depois.TabelaDoConvenioId).Should().Be(((Guid?)null, (Guid?)c.Cartao));
+        var conta = (await TitulosAsync(a, id)).Should().ContainSingle("a mesma conta, sem segunda").Subject;
+        conta.Parcelas.Single().Valor.Should().Be(173m, "a conta sem pagamento acompanha a tabela do cartão");
+        (await a.Banco().Set<AjusteDeValorDoTitulo>().CountAsync(x => x.TituloId == conta.Id)).Should().Be(1, "o abatimento fica gravado com o motivo");
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(id))!.ValorSugerido.Should().Be(173m);
+    }
+
+    [FatoComBanco]
+    public async Task A_carga_cria_o_convenio_sem_ANS_e_so_exige_o_registro_de_quem_diz_ser_operadora()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, PermissoesDoFaturamento.Configurar]);
+        var carga = a.Servico<IImportacaoPorPlanilha>();
+        const string planilha = "tabela;tipo;especialidade;descrição;valor;ans;operadora\n"
+            + "Assistência Fictícia Leste;consulta;Clínica geral;Consulta clínica (assistência);141,00;;\n"
+            + "Plano Fictício Oeste;consulta;;Consulta (plano);127,00;;sim\n"
+            + "Plano Fictício Sul;consulta;;Consulta (plano sul);129,00;12345;\n";
+
+        var previa = await carga.PreverPrecosAsync(planilha);
+        previa.Linhas.Select(l => l.Situacao).Should().Equal(SituacaoDaLinha.Pronta, SituacaoDaLinha.Erro, SituacaoDaLinha.Erro);
+        previa.Linhas[1].Motivo.Should().Contain("é operadora ANS").And.Contain("registro ANS");
+        previa.Linhas[2].Motivo.Should().Contain("registro ANS (6 números)", "a coluna ans preenchida diz que é operadora");
+        previa.Cadastros.Should().ContainSingle(x => x.Contains("Assistência Fictícia Leste (não é operadora ANS)"));
+
+        var feita = await carga.ImportarPrecosAsync(planilha);
+        feita.Gravadas.Should().Be(1);
+        var cadastro = await a.Banco().Set<Contraparte>().SingleAsync(p => p.Nome == "Assistência Fictícia Leste");
+        var criado = await a.Banco().Set<ConvenioDeFaturamento>().SingleAsync(x => x.ContraparteId == cadastro.Id);
+        (criado.EhOperadoraAns, criado.RegistroAns).Should().Be((false, ""));
+        var precos = await a.Servico<IServicoDaTabelaDoParticular>().LerAsync(criado.Id);
+        precos.Precos.Should().ContainSingle().Which.Valor.Should().Be(141m);
+    }
+
+    [Fact]
+    public void A_planilha_diz_de_que_aba_e()
+    {
+        ImportacaoPorPlanilha.EhTabelaDePrecos(["tabela", "tipo", "especialidade", "descrição", "valor"]).Should().BeTrue();
+        ImportacaoPorPlanilha.EhTabelaDePrecos(["nome", "nascimento", "cpf"]).Should().BeFalse();
+        ImportacaoPorPlanilha.EhListaDePacientes(["Nome", "Data de nascimento", "CPF", "Telefone"]).Should().BeTrue();
+        ImportacaoPorPlanilha.EhListaDePacientes(["tabela", "tipo", "descrição", "valor"]).Should().BeFalse();
+        ImportacaoPorPlanilha.EhListaDePacientes(["nome"]).Should().BeFalse("só o nome pode ser a descrição de um preço");
+    }
+}
