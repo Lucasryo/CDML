@@ -1,0 +1,146 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Recepcao;
+
+namespace CDML.Aplicacao.Cadastros.Servicos;
+
+// v93 (dono, 29/11/2026): "Serviços e preços" num lugar só. O catálogo de tudo o que a clínica vende (consultas, exames,
+// procedimentos e sessões, pacotes) com os preços ao lado: Particular e uma coluna por convênio ativo. Sem profissional
+// obrigatório. Contratos em Shared/CDML/precos-cliente/CONTRATOS-v93.md.
+
+/// <summary>O que é a linha. Consulta = a especialidade; TipoDeConsulta = um tipo de consulta com preço próprio.</summary>
+public enum TipoDeServico
+{
+    Consulta = 1,
+    TipoDeConsulta = 2,
+    Exame = 3,
+    Sessao = 4,
+    Pacote = 5,
+}
+
+/// <summary>As pílulas da tela.</summary>
+public enum GrupoDeServicos
+{
+    Todos = 0,
+    Consultas = 1,
+    Exames = 2,
+    Sessoes = 3,
+    Pacotes = 4,
+}
+
+/// <summary>Identifica a linha: Consulta → EspecialidadeId; TipoDeConsulta, Exame e Sessao → TipoDeAtendimentoId; Pacote → PacoteDoCatalogo.Id.</summary>
+public sealed record ChaveDoServico(TipoDeServico Tipo, Guid Id)
+{
+    /// <summary>O texto estável da chave, para a URL e os robôs ("exame:{id}").</summary>
+    public override string ToString() => $"{Tipo.ToString().ToLowerInvariant()}:{Id}";
+
+    public static ChaveDoServico? Ler(string? texto)
+    {
+        var partes = (texto ?? string.Empty).Split(':', 2);
+        return partes.Length == 2 && Enum.TryParse<TipoDeServico>(partes[0], ignoreCase: true, out var tipo) && Enum.IsDefined(tipo) && Guid.TryParse(partes[1], out var id)
+            ? new ChaveDoServico(tipo, id) : null;
+    }
+}
+
+/// <summary>Uma coluna de preço: a primeira é o Particular (ConvenioId nulo); depois, um convênio ativo por coluna, pelo nome.</summary>
+public sealed record ColunaDePreco(Guid? ConvenioId, string Nome, bool EhOperadoraAns);
+
+/// <summary>Uma célula: o preço vigente hoje (nulo = "—"). Exceções = quantos preços só de um profissional há nesta coluna.</summary>
+public sealed record PrecoNaCelula(Guid? ConvenioId, decimal? Valor, DateOnly? Desde, int Excecoes = 0, bool Editavel = true);
+
+public sealed record ServicoNaLista(ChaveDoServico Chave, string Nome, string? Especialidade, int? DuracaoEmMinutos,
+    IReadOnlyList<PrecoNaCelula> Precos, bool Ativo, string? Retorno = null, int? Sessoes = null, int? ValidadeEmDias = null)
+{
+    public GrupoDeServicos Grupo => GrupoDe(Chave.Tipo);
+
+    public static GrupoDeServicos GrupoDe(TipoDeServico tipo) => tipo switch
+    {
+        TipoDeServico.Consulta or TipoDeServico.TipoDeConsulta => GrupoDeServicos.Consultas,
+        TipoDeServico.Exame => GrupoDeServicos.Exames,
+        TipoDeServico.Sessao => GrupoDeServicos.Sessoes,
+        _ => GrupoDeServicos.Pacotes,
+    };
+
+    /// <summary>A célula de uma coluna (ConvenioId nulo = Particular).</summary>
+    public PrecoNaCelula? Celula(Guid? convenioId) => Precos.FirstOrDefault(p => p.ConvenioId == convenioId);
+}
+
+/// <param name="Busca">Sem acento nem caixa, no nome, no tipo e na especialidade ("consulta de cardiologia", "usg", "botox").</param>
+public sealed record FiltroDoCatalogo(string? Busca = null, GrupoDeServicos Grupo = GrupoDeServicos.Todos, bool Inativos = false,
+    int Pagina = 1, int TamanhoDaPagina = 50);
+
+/// <summary>A lista paginada com as contagens das pílulas (sobre a busca, sem o filtro de grupo).</summary>
+public sealed record CatalogoNaTela(IReadOnlyList<ColunaDePreco> Colunas, IReadOnlyList<ServicoNaLista> Linhas, int Total,
+    IReadOnlyDictionary<GrupoDeServicos, int> Contagens, int Pagina, int TamanhoDaPagina)
+{
+    public int Paginas => Math.Max(1, (int)Math.Ceiling(Total / (double)Math.Max(1, TamanhoDaPagina)));
+}
+
+/// <summary>Um preço do histórico (o vigente tem Ate nulo; o corrigido no mesmo dia tem Ate antes de De).</summary>
+public sealed record PrecoNoHistorico(Guid PrecoId, Guid? ConvenioId, string Coluna, string? Profissional, decimal Valor, DateOnly De, DateOnly? Ate,
+    string CriadoPor, DateTimeOffset CriadoEm, bool Retorno = false)
+{
+    public bool Vigente(DateOnly hoje) => De <= hoje && (Ate is null || Ate >= hoje);
+
+    public bool Corrigido => Ate is { } a && a < De;
+}
+
+/// <summary>Uma exceção: o preço só de um profissional, vigente hoje.</summary>
+public sealed record ExcecaoDeProfissional(Guid PrecoId, Guid ProfissionalId, string Profissional, Guid? ConvenioId, string Coluna, decimal Valor, DateOnly Desde);
+
+/// <summary>O serviço aberto no pop-out grande.</summary>
+public sealed record ServicoNaTela(ChaveDoServico Chave, string Nome, string? Especialidade, int? DuracaoEmMinutos, bool Ativo,
+    IReadOnlyList<ColunaDePreco> Colunas, IReadOnlyList<PrecoNaCelula> Precos,
+    IReadOnlyList<ExcecaoDeProfissional> Excecoes, IReadOnlyList<PrecoNoHistorico> Historico,
+    IReadOnlyList<OpcaoDeLista> Profissionais,
+    int? RetornoGratisEmDias = null, IReadOnlyList<PrecoNaCelula>? PrecosDoRetorno = null, string? TituloDoProfissional = null,
+    IReadOnlyList<Guid>? QuemAtende = null,
+    string? CodigoDoProcedimento = null, string? InstrucoesDePreparo = null, ExameNoMapaDoCorpo? Mapa = null,
+    int? Sessoes = null, int? ValidadeEmDias = null, ChaveDoServico? SessaoDoPacote = null, string? NomeDaSessaoDoPacote = null);
+
+/// <summary>Um preço inicial do "Novo serviço" (ConvenioId nulo = Particular). Valor nulo: a coluna fica sem preço.</summary>
+public sealed record PrecoInicial(Guid? ConvenioId, decimal? Valor);
+
+/// <summary>
+/// "Novo serviço". Tipo: Consulta, Exame, Sessao ou Pacote (TipoDeConsulta não se cria aqui). Consulta: Nome = a especialidade
+/// (escolhida ou nova). Pacote: Sessoes, ValidadeEmDias (padrão 90) e SessaoDoPacote (a sessão que ele consome; nula cria uma
+/// sessão com o nome do pacote); o preço é o Particular de Precos.
+/// </summary>
+public sealed record NovoServico(TipoDeServico Tipo, string? Nome, string? Especialidade, int? DuracaoEmMinutos, IReadOnlyList<PrecoInicial> Precos,
+    int? RetornoGratisEmDias = 30, IReadOnlyList<PrecoInicial>? PrecosDoRetorno = null,
+    int? Sessoes = null, int? ValidadeEmDias = 90, ChaveDoServico? SessaoDoPacote = null);
+
+/// <summary>O que o pop-out muda além dos preços. Nulo: o que estava fica. Texto vazio ("") limpa especialidade, código e preparo.</summary>
+public sealed record DadosDoServico(string? Nome = null, string? Especialidade = null, int? DuracaoEmMinutos = null,
+    int? RetornoGratisEmDias = null, string? TituloDoProfissional = null, IReadOnlyList<Guid>? QuemAtende = null,
+    string? CodigoDoProcedimento = null, string? InstrucoesDePreparo = null, ExameNoMapaDoCorpo? Mapa = null,
+    int? Sessoes = null, int? ValidadeEmDias = null);
+
+/// <summary>
+/// Pôr, trocar ou tirar um preço (a edição na célula e no pop-out). Valor nulo: o vigente deixa de valer (a célula volta a "—").
+/// Desde nulo: hoje. Preço igual ao vigente: nada muda. ProfissionalId: a exceção. Retorno: o preço do retorno da consulta.
+/// No pacote, só a coluna Particular: o pacote sai do catálogo e entra outro igual com o preço novo (quem já comprou não muda).
+/// </summary>
+public sealed record DefinicaoDePreco(ChaveDoServico Servico, Guid? ConvenioId, decimal? Valor, DateOnly? Desde = null, Guid? ProfissionalId = null,
+    bool Retorno = false);
+
+/// <summary>v93: a tela Configuração › Serviços e preços. Ler pede a permissão da tabela do particular ou a das especialidades.</summary>
+public interface IServicosEPrecos
+{
+    Task<CatalogoNaTela> ListarAsync(FiltroDoCatalogo filtro, CancellationToken ct = default);
+
+    /// <summary>Nulo: não existe (a tela diz "recarregue").</summary>
+    Task<ServicoNaTela?> AbrirAsync(ChaveDoServico chave, CancellationToken ct = default);
+
+    /// <summary>Tudo num salvamento só (especialidade, tipo, preços, retorno, pacote) com a trilha; ou nada.</summary>
+    Task<Resultado<ChaveDoServico>> CriarAsync(NovoServico novo, CancellationToken ct = default);
+
+    Task<Resultado> AlterarAsync(ChaveDoServico chave, DadosDoServico dados, CancellationToken ct = default);
+
+    /// <summary>Vigência nova; o vigente da mesma chave fecha na véspera e vai ao histórico.</summary>
+    Task<Resultado> DefinirPrecoAsync(DefinicaoDePreco preco, CancellationToken ct = default);
+
+    /// <summary>Desativa (especialidade, tipo) ou tira do catálogo (pacote). Nada se apaga.</summary>
+    Task<Resultado> DesativarAsync(ChaveDoServico chave, CancellationToken ct = default);
+
+    Task<Resultado> ReativarAsync(ChaveDoServico chave, CancellationToken ct = default);
+}

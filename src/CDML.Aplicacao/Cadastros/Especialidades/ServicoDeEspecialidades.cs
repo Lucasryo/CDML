@@ -210,16 +210,21 @@ public sealed class ServicoDeEspecialidades(IDadosDoFinanceiro dados, IUsuarioAt
             .ConfigureAwait(false);
         var retornos = await Dados.ListarAsync(Dados.Consultar<RetornoDevido>().Where(p => p.Especialidade != null), ct)
             .ConfigureAwait(false);
+        // v93: o preço da consulta (e do retorno) da especialidade é guardado pelo nome: vai junto, senão a linha perde o preço.
+        var precos = await Dados.ListarAsync(Dados.Consultar<PrecoDoParticular>().Where(p => p.Especialidade != null), ct)
+            .ConfigureAwait(false);
         profissionais = profissionais.Where(p => Era(p.Especialidade)).ToList();
         tipos = tipos.Where(p => Era(p.Especialidade)).ToList();
         esperas = esperas.Where(p => Era(p.Especialidade)).ToList();
         regras = regras.Where(p => Era(p.Especialidade)).ToList();
         retornos = retornos.Where(p => Era(p.Especialidade)).ToList();
+        precos = precos.Where(p => Era(p.Especialidade)).ToList();
         profissionais.ForEach(p => p.RenomearEspecialidade(novo));
         tipos.ForEach(p => p.RenomearEspecialidade(novo));
         esperas.ForEach(p => p.RenomearEspecialidade(novo));
         regras.ForEach(p => p.RenomearEspecialidade(novo));
         retornos.ForEach(p => p.RenomearEspecialidade(novo));
-        return profissionais.Count + tipos.Count + esperas.Count + regras.Count + retornos.Count;
+        precos.ForEach(p => p.RenomearEspecialidade(novo));
+        return profissionais.Count + tipos.Count + esperas.Count + regras.Count + retornos.Count + precos.Count;
     }
 }
