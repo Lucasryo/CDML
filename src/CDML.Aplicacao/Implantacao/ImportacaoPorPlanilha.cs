@@ -38,6 +38,12 @@ public sealed record PreviaDaPlanilha(IReadOnlyList<LinhaLida> Linhas, IReadOnly
     /// <summary>v91: os cadastros que a carga cria antes dos preços (especialidades, exames, procedimentos, convênios), uma frase por grupo.</summary>
     public IReadOnlyList<string> Cadastros { get; init; } = [];
 
+    /// <summary>
+    /// v92 (dono): a planilha é da OUTRA aba ("precos": uma tabela de preços mandada em Pacientes; "pacientes": uma lista de
+    /// pacientes mandada em Tabelas de preço). Nada foi lido linha a linha; a tela oferece abrir o mesmo arquivo na aba certa.
+    /// </summary>
+    public string? OutraAba { get; init; }
+
     /// <summary>Prontas que fecham o preço de hoje (as "atualizadas").</summary>
     public int Substituem => Linhas.Count(l => l.Situacao == SituacaoDaLinha.Pronta && l.Substitui);
 
@@ -78,6 +84,28 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
 {
     public const int LinhasMaximas = 5000;
 
+    public const string AbaDePacientes = "pacientes";
+    public const string AbaDePrecos = "precos";
+
+    /// <summary>v92: o cabeçalho é de tabela de preço (tipo, descrição e valor), mesmo que tenha uma coluna "nome".</summary>
+    public static bool EhTabelaDePrecos(IReadOnlyList<string> cabecalho)
+    {
+        var mapa = Planilha.Mapear(Normal(cabecalho), ColunasDePreco);
+        return ColunasObrigatoriasDePreco.All(mapa.ContainsKey);
+    }
+
+    /// <summary>v92: o cabeçalho é de lista de pacientes: o nome e mais um dado da pessoa (nascimento, CPF, telefone, e-mail ou sexo).</summary>
+    public static bool EhListaDePacientes(IReadOnlyList<string> cabecalho)
+    {
+        var mapa = Planilha.Mapear(Normal(cabecalho), ColunasDePaciente);
+        return mapa.ContainsKey("nome") && DadosDaPessoa.Any(mapa.ContainsKey);
+    }
+
+    /// <summary>O cabeçalho como o <see cref="Planilha.Ler"/> o entrega (sem acento, minúsculo): quem chama pode passar o da planilha crua.</summary>
+    private static List<string> Normal(IReadOnlyList<string> cabecalho) => cabecalho.Select(c => Planilha.SemAcento(c).Trim().ToLowerInvariant()).ToList();
+
+    private static readonly string[] DadosDaPessoa = ["nascimento", "cpf", "telefone", "email", "sexo"];
+
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     private static readonly Dictionary<string, string[]> ColunasDePaciente = new()
@@ -109,6 +137,8 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
         ["sessoes"] = ["sessoes", "numero de sessoes"],
         ["validade"] = ["validade", "validade (dias)", "validade em dias"],
         ["ans"] = ["ans", "registro ans"],
+        // v92: "sim" exige o registro ANS; em branco, a coluna ans decide (preenchida = operadora; vazia = cartão ou assistência).
+        ["operadora"] = ["operadora", "operadora ans", "e operadora ans"],
     };
 
     public async Task<PreviaDaPlanilha> PreverPacientesAsync(string planilha, CancellationToken ct = default)
@@ -150,6 +180,11 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
     private async Task<(PreviaDaPlanilha Previa, List<(LinhaLida Linha, DadosDoPaciente Dados)> Prontos)> LerPacientesAsync(string planilha, CancellationToken ct)
     {
         var (cabecalho, linhas) = Planilha.Ler(planilha);
+        if (EhTabelaDePrecos(cabecalho))
+        {
+            return (new PreviaDaPlanilha([], []) { OutraAba = AbaDePrecos }, []);
+        }
+
         var mapa = Planilha.Mapear(cabecalho, ColunasDePaciente);
         var faltam = new List<string>();
         if (!mapa.ContainsKey("nome")) faltam.Add("nome");
@@ -242,7 +277,16 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
     /// <summary>Um tipo de atendimento (exame, procedimento ou sessão, tipo de consulta) que a carga cria.</summary>
     private sealed record AtendimentoNovo(string Nome, TipoDeAgendamento Natureza, string? Especialidade, int Duracao);
 
-    private sealed record ConvenioNovo(string Nome, string Ans);
+    /// <summary>"sim", "s", "x" ou "1": verdadeiro; "não", "nao", "n" ou "0": falso; vazio ou outra coisa: nulo (a coluna não decide).</summary>
+    private static bool? Sim(string? texto) => NomesEquivalentes.Chave(texto) switch
+    {
+        "sim" or "s" or "x" or "1" or "verdadeiro" => true,
+        "nao" or "n" or "0" or "falso" => false,
+        _ => null,
+    };
+
+    /// <summary>O convênio que a carga cria. Sem <paramref name="Ans"/>: não é operadora ANS (cartão ou assistência, v92).</summary>
+    private sealed record ConvenioNovo(string Nome, string? Ans);
 
     private sealed record PlanoDaCarga(PreviaDaPlanilha Previa, List<ItemDaCarga> Prontos, List<string> Especialidades, List<AtendimentoNovo> Atendimentos,
         List<ConvenioNovo> Convenios, Guid? CategoriaDoConvenio);
@@ -257,6 +301,11 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
         var (cabecalho, linhas) = Planilha.Ler(planilha);
         var mapa = Planilha.Mapear(cabecalho, ColunasDePreco);
         var faltam = ColunasObrigatoriasDePreco.Where(c => !mapa.ContainsKey(c)).ToList();
+        if (faltam.Count > 0 && EhListaDePacientes(cabecalho))
+        {
+            return new PlanoDaCarga(new PreviaDaPlanilha([], faltam) { OutraAba = AbaDePacientes }, [], [], [], [], null);
+        }
+
         if (faltam.Count > 0 || linhas.Count == 0)
         {
             return new PlanoDaCarga(new PreviaDaPlanilha([], faltam), [], [], [], [], null);
@@ -327,8 +376,14 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
                 else if (planejado is not null) convenio = planejado.Nome;
                 else
                 {
-                    var ans = Campo("ans") is { } an ? Planilha.Digitos(an) : null;
-                    var semCadastro = ans is not { Length: 6 } ? $"O convênio {tabela} não está cadastrado: para criar, escreva o registro ANS (6 números) na coluna ans, ou cadastre-o em Convênios e preços."
+                    // v92 (dono): sem ANS na planilha, o convênio nasce como "não é operadora ANS" (cartão ou assistência, sem guia).
+                    // O registro só é exigido quando a planilha diz que é operadora, ou quando a coluna ans vem preenchida.
+                    var ansEscrito = Campo("ans");
+                    var ans = ansEscrito is { } an ? Planilha.Digitos(an) : null;
+                    var operadora = Sim(Campo("operadora"));
+                    var ehOperadora = operadora ?? ansEscrito is not null;
+                    var semCadastro = ehOperadora && ans is not { Length: 6 }
+                            ? $"O convênio {tabela} é operadora ANS: escreva o registro ANS (6 números) na coluna ans, ou cadastre-o em Convênios e preços. Se for cartão ou assistência, deixe ans em branco."
                         : categoria is null ? $"Para criar o convênio {tabela}, falta a categoria de receita: defina a do balcão em Tabela do particular › Contas do balcão."
                         : null;
                     if (semCadastro is not null)
@@ -337,9 +392,9 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
                         continue;
                     }
 
-                    novosConvenios.Add(new ConvenioNovo(tabela!, ans!));
+                    novosConvenios.Add(new ConvenioNovo(tabela!, ehOperadora ? ans : null));
                     convenio = tabela;
-                    cria.Add($"o convênio {tabela}");
+                    cria.Add(ehOperadora ? $"o convênio {tabela}" : $"o convênio {tabela} (não é operadora ANS)");
                 }
             }
 
@@ -456,7 +511,10 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
             cadastros.Add($"{NomeDoGrupo(g.Key)}: {string.Join(", ", g.Select(a => a.Nome))}.");
         }
 
-        if (novosConvenios.Count > 0) cadastros.Add($"Convênios: {string.Join(", ", novosConvenios.Select(c => c.Nome))}.");
+        if (novosConvenios.Count > 0)
+        {
+            cadastros.Add($"Convênios: {string.Join(", ", novosConvenios.Select(c => c.Ans is null ? $"{c.Nome} (não é operadora ANS)" : c.Nome))}.");
+        }
         return new PlanoDaCarga(new PreviaDaPlanilha(lidas, []) { Cadastros = cadastros }, prontos, novasEspecialidades, novosAtendimentos, novosConvenios, categoria);
     }
 
@@ -468,7 +526,8 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
         foreach (var c in plano.Convenios)
         {
             var r = convenios is null ? null
-                : await convenios.CriarComCadastroAsync(c.Nome, null, new DadosDoConvenioDeFaturamento(Guid.Empty, c.Ans, plano.CategoriaDoConvenio!.Value), ct).ConfigureAwait(false);
+                : await convenios.CriarComCadastroAsync(c.Nome, null, new DadosDoConvenioDeFaturamento(Guid.Empty, c.Ans ?? string.Empty, plano.CategoriaDoConvenio!.Value,
+                    EhOperadoraAns: c.Ans is not null), ct).ConfigureAwait(false);
             if (r is not { Sucesso: true }) falhas[$"c|{NomesEquivalentes.Chave(c.Nome)}"] = $"O convênio {c.Nome} não foi criado: {r?.Mensagem ?? "cadastro indisponível."}";
         }
 

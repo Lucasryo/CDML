@@ -47,11 +47,19 @@
                     <td class="col-folga col-folga--quebra">
                         <span class="pessoa">
                             <span class="iniciais" aria-hidden="true">@Iniciais(c.Nome)</span>
-                            <Celula Sub="@($"ANS {c.RegistroAns}")"><a class="linha-convenio__nome" href="@Endereco(c)" @onclick:stopPropagation="true" data-abrir-convenio>@c.Nome</a></Celula>
+                            <Celula Sub="@(c.EhOperadoraAns ? $"ANS {c.RegistroAns}" : "Sem ANS · cobra como particular")"><a class="linha-convenio__nome" href="@Endereco(c)" @onclick:stopPropagation="true" data-abrir-convenio>@c.Nome</a></Celula>
                         </span>
                     </td>
-                    <td data-prazos><Celula Sub="@($"Pagamento em {Formato.Quantos(c.PrazoDePagamentoEmDias, "dia", "dias")}")">Envio em @Formato.Quantos(c.PrazoDeEnvioEmDias, "dia", "dias")</Celula></td>
-                    <td data-autorizacao>@Autorizacao(c)</td>
+                    @if (c.EhOperadoraAns)
+                    {
+                        <td data-prazos><Celula Sub="@($"Pagamento em {Formato.Quantos(c.PrazoDePagamentoEmDias, "dia", "dias")}")">Envio em @Formato.Quantos(c.PrazoDeEnvioEmDias, "dia", "dias")</Celula></td>
+                        <td data-autorizacao>@Autorizacao(c)</td>
+                    }
+                    else
+                    {
+                        <td data-prazos data-sem-ans><Celula Sub="paga no balcão">Sem guia TISS</Celula></td>
+                        <td data-autorizacao>—</td>
+                    }
                     <td data-precos-e-guias><Celula Sub="@(c.GuiasNaoBaixadas > 0 ? Formato.Quantos(c.GuiasNaoBaixadas, "guia não baixada", "guias não baixadas") : null)">@Formato.Quantos(c.PrecosVigentes, "preço vigente", "preços vigentes")</Celula></td>
                     <td data-situacao-da-linha><Celula Sub="@(c.Situacao == SituacaoDoConvenio.Encerrado && c.EncerradoEm is { } em ? $"em {em:dd/MM}" : null)"><span class="chip" data-convenio="@Chave(c.Situacao)">@RotuloCurtoDaSituacao(c)</span></Celula></td>
                 </Linha>

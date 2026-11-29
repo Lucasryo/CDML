@@ -230,9 +230,11 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
         var codigo = string.IsNullOrWhiteSpace(dados.CodigoDoProcedimento) ? tipo?.CodigoDoProcedimento : dados.CodigoDoProcedimento;
         var pedido = new HorarioPedido(dados.ProfissionalId, dados.Data, dados.Inicio, duracao, dados.Encaixe);
         await ConferirAsync(pedido, agenda, ct).ConfigureAwait(false);
-        await TravasDoConvenio.ConferirAsync(Dados, dados.PacienteId, dados.ConvenioId, dados.Data, natureza, tipo?.Id, null, ct).ConfigureAwait(false);
-        var a = Agendamento.Marcar(dados.PacienteId, dados.ProfissionalId, dados.Data, dados.Inicio, duracao, natureza, dados.ConvenioId, dados.Encaixe,
-            codigo, dados.Observacao, Autor, Agora, tipo?.Id, serieId);
+        // v92: o cartão ou a assistência sem ANS vira particular com a tabela dele (sem guia e sem as travas do convênio).
+        var (convenio, tabelaDoConvenio) = await ConvenioSemTiss.SepararAsync(Dados, dados.ConvenioId, ct).ConfigureAwait(false);
+        await TravasDoConvenio.ConferirAsync(Dados, dados.PacienteId, convenio, dados.Data, natureza, tipo?.Id, null, ct).ConfigureAwait(false);
+        var a = Agendamento.Marcar(dados.PacienteId, dados.ProfissionalId, dados.Data, dados.Inicio, duracao, natureza, convenio, dados.Encaixe,
+            codigo, dados.Observacao, Autor, Agora, tipo?.Id, serieId, tabelaDoConvenio);
         Dados.Adicionar(a);
         Auditar(dados.Encaixe ? "agenda.encaixe" : "agenda.marcado", nameof(Agendamento), a.Id,
             $"{tipo?.Nome ?? Agendamento.Rotulo(a.Tipo)} de {paciente.Nome} com {profissional} em {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}{(a.Encaixe ? " (encaixe)" : string.Empty)}"

@@ -1629,8 +1629,7 @@
     /// <summary>Uma lista simples (Opcao) como opções do pop-out de escolha.</summary>
     private static List<OpcaoDeEscolha> Escolha(IEnumerable<Opcao> opcoes) => [.. opcoes.Select(OpcaoDeEscolha.De)];
 
-    private List<OpcaoDeEscolha> EscolhaDeConvenio() =>
-        [new("particular", "Particular", Apoio: "Paga no balcão"), .. _convenios.Select(c => new OpcaoDeEscolha(c.ConvenioId.ToString(), c.Nome, Grupo: "Convênios"))];
+    private List<OpcaoDeEscolha> EscolhaDeConvenio() => RotulosDaRecepcao.EscolhaDoConvenio(_convenios);
 
     private List<Opcao> OpcoesDeConvenio() => [new("particular", "Particular"), .. _convenios.Select(c => new Opcao(c.ConvenioId.ToString(), c.Nome))];
 

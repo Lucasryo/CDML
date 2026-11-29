@@ -13,6 +13,8 @@ internal sealed class MapeamentoDoConvenioDeFaturamento : IEntityTypeConfigurati
         b.ToTable("ConveniosDeFaturamento");
         b.HasKey(c => c.Id);
         b.Property(c => c.RegistroAns).HasMaxLength(6).IsRequired();
+        // v92: os convênios que já existem são operadoras ANS (padrão true no banco). O sentinela true faz o EF gravar o false.
+        b.Property(c => c.EhOperadoraAns).HasDefaultValue(true).HasSentinel(true);
         b.Property(c => c.ProcedimentosQueExigemAutorizacao).IsRequired();
         b.Property(c => c.VersaoTiss).HasMaxLength(7).IsRequired();
         b.Property(c => c.CodigoDaClinicaNaOperadora).HasMaxLength(14);

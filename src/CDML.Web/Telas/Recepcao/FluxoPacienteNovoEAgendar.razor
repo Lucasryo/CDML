@@ -46,7 +46,7 @@
             <LinhaDoResumo Rotulo="Paciente" Selo="@(_novo ? "cadastro novo" : null)" TipoDoSelo="sucesso">@(_paciente ?? "—")</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Quando">@(_horario is { } h ? RegrasDoFluxoDeAgendar.Quando(h.Data, h.Inicio, Relogio.Hoje) : "—")</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Com">@(_horario is { } hp ? $"{hp.Profissional}{(TipoEscolhido is { } t ? $" · {t.Nome}" : null)}" : "—")</LinhaDoResumo>
-            @if (Particular && ValorExibido is { } valor && _cobranca?.Pacote is null) {<LinhaDoResumo Rotulo="Valor" data-valor-do-fluxo>@Formato.Dinheiro(valor)</LinhaDoResumo>}
+            @if (Particular && ValorExibido is { } valor && _cobranca?.Pacote is null) {<LinhaDoResumo Rotulo="@(ConvenioEscolhido is { EhOperadoraAns: false } semAns ? $"Valor ({semAns.Nome})" : "Valor")" data-valor-do-fluxo>@Formato.Dinheiro(valor)</LinhaDoResumo>}
             else if (!Particular && _preco is { } doConvenio) {<LinhaDoResumo Rotulo="Valor do convênio" data-valor-do-convenio>@Formato.Dinheiro(doConvenio)</LinhaDoResumo>}
             <LinhaDoResumo Rotulo="Pagamento" Forte="true">@Pagamento()</LinhaDoResumo>
         </ResumoDaAcao>
@@ -129,7 +129,13 @@
         _ => "confirmar",
     };
 
-    private bool Particular => _convenio == "particular";
+    /// <summary>Cobra como particular: o particular e (v92) o cartão ou a assistência sem ANS, que paga no balcão pela tabela dele.</summary>
+    private bool Particular => _convenio == "particular" || ConvenioEscolhido is { EhOperadoraAns: false };
+
+    private ConvenioDaRecepcao? ConvenioEscolhido => _convenios.FirstOrDefault(c => c.ConvenioId.ToString() == _convenio);
+
+    /// <summary>O convênio escolhido (com ou sem ANS); nulo no particular. O motor separa o cartão sem ANS (particular pela tabela dele).</summary>
+    private Guid? IdDoConvenio => _convenio != "particular" && Guid.TryParse(_convenio, out var c) ? c : null;
 
     private bool PodeReceber => Usuario.Pode(P.ReceberNoBalcao);
 
@@ -446,7 +452,7 @@
             return null;
         }
 
-        var convenio = Particular ? (Guid?)null : Guid.Parse(_convenio);
+        var convenio = IdDoConvenio;
         var natureza = TipoEscolhido?.Natureza ?? TipoDeAgendamento.Consulta;
         return new DadosDaSerie(new DadosDoAgendamento(paciente, h.ProfissionalId, h.Data, h.Inicio, natureza, convenio, TipoDeAtendimentoId: _tipoId),
             [.. _diasDaSerie], _aCada, quantidade, _peloPacote);
@@ -490,8 +496,7 @@
         await PrecoAsync();
     }
 
-    private List<OpcaoDeEscolha> EscolhaDoConvenio() =>
-        [new("particular", "Particular", Apoio: "Paga no balcão"), .. _convenios.Select(c => new OpcaoDeEscolha(c.ConvenioId.ToString(), c.Nome, Grupo: "Convênios"))];
+    private List<OpcaoDeEscolha> EscolhaDoConvenio() => RotulosDaRecepcao.EscolhaDoConvenio(_convenios);
 
     private List<OpcaoDeEscolha> EscolhaDoTipo()
     {
@@ -744,8 +749,9 @@
     {
         _preco = null;
         if (_horario is not { } h) return;
-        Guid? convenio = Particular ? null : Guid.TryParse(_convenio, out var c) ? c : null;
-        if (!Particular && convenio is null) return;
+        // v91/v92: convênio (com ou sem ANS) usa a tabela dele; o particular, a do particular.
+        var convenio = IdDoConvenio;
+        if (_convenio != "particular" && convenio is null) return;
         var natureza = TipoEscolhido?.Natureza ?? TipoDeAgendamento.Consulta;
         try
         {
@@ -794,7 +800,7 @@
         if (_pacienteId is not { } paciente || _horario is not { } h) return;
         if (_agendamentoId is null)
         {
-            var convenio = Particular ? (Guid?)null : Guid.Parse(_convenio);
+            var convenio = IdDoConvenio;
             var natureza = TipoEscolhido?.Natureza ?? TipoDeAgendamento.Consulta;
             var r = await Agenda.MarcarAsync(new DadosDoAgendamento(paciente, h.ProfissionalId, h.Data, h.Inicio, natureza, convenio,
                 Encaixe: (_livresSemGrade || _encaixe) && _outroDia == h.Data, TipoDeAtendimentoId: _tipoId));

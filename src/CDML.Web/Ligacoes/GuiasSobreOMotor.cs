@@ -96,7 +96,9 @@ public sealed class GuiasSobreOMotor(
 
     public Task<DetalheDaGuia?> DetalheAsync(Guid guiaId, CancellationToken ct = default) => consultas.ObterGuiaAsync(guiaId, ct);
 
-    public Task<IReadOnlyList<ItemDeConvenio>> ConveniosAsync(CancellationToken ct = default) => consultas.ListarConveniosAsync(false, ct);
+    /// <summary>Só as operadoras ANS: cartão ou assistência (v92) não gera guia TISS e não aparece no faturamento.</summary>
+    public async Task<IReadOnlyList<ItemDeConvenio>> ConveniosAsync(CancellationToken ct = default) =>
+        (await consultas.ListarConveniosAsync(false, ct)).Where(c => c.EhOperadoraAns).ToList();
 
     /// <summary>
     /// A dica de cada número é a do motor (ConferirNumeroDoPortalAsync: vazio, mais de 20, já em outra guia do convênio). A

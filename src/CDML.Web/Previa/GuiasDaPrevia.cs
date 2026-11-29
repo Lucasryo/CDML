@@ -322,7 +322,7 @@ public sealed class GuiasDaPrevia(BancoDasGuiasDaPrevia b, IRelogio relogio) : I
     {
         lock (b.Trava)
         {
-            IReadOnlyList<ItemDeConvenio> r = b.Convenios.Select(c => new ItemDeConvenio(c.Convenio.Id, c.Convenio.ContraparteId, c.Nome, c.Convenio.RegistroAns, c.Convenio.VersaoTiss,
+            IReadOnlyList<ItemDeConvenio> r = b.Convenios.Where(c => c.Convenio.EhOperadoraAns).Select(c => new ItemDeConvenio(c.Convenio.Id, c.Convenio.ContraparteId, c.Nome, c.Convenio.RegistroAns, c.Convenio.VersaoTiss,
                 c.Convenio.PrazoDeRecursoEmDias, c.Convenio.CodigoDaClinicaNaOperadora, c.Convenio.Situacao, c.Convenio.EncerradoEm, c.Convenio.PrazoDeEnvioEmDias,
                 c.Convenio.PrazoDePagamentoEmDias, c.Convenio.ExigeAutorizacao, c.Convenio.ProcedimentosQueExigemAutorizacao.ToList(), c.Convenio.CategoriaDeReceitaId, "Receita de convênios",
                 c.Tabela.Count, b.Guias.Count(g => g.ConvenioId == c.Convenio.Id && g.Situacao is SituacaoDaGuia.Rascunho or SituacaoDaGuia.Pronta))).ToList();

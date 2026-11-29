@@ -115,7 +115,9 @@ public sealed class ConveniosDaPrevia(FaturamentoDaPrevia f, IRelogio relogio) :
         ArgumentNullException.ThrowIfNull(dados);
         await Espera.Curta(ct);
         if (dados.ContraparteId == Guid.Empty) return Erro("ContraparteId", "Escolha o cadastro do convênio.");
-        if (dados.RegistroAns is not { Length: 6 } ans || !ans.All(char.IsAsciiDigit)) return Erro("RegistroAns", "O registro ANS tem 6 números (está no cartão do convênio e no site da ANS).");
+        // v92: cartão ou assistência sem ANS não tem registro (a regra do motor: ConvenioDeFaturamento.Alterar).
+        var ans = dados.EhOperadoraAns ? dados.RegistroAns : string.Empty;
+        if (dados.EhOperadoraAns && (ans is not { Length: 6 } || !ans.All(char.IsAsciiDigit))) return Erro("RegistroAns", ConvenioDeFaturamento.FraseDoAns);
         if (dados.PrazoDeEnvioEmDias is < 1 or > 365) return Erro("PrazoDeEnvioEmDias", "O prazo de envio fica entre 1 e 365 dias depois do atendimento.");
         if (dados.PrazoDePagamentoEmDias is < 0 or > 365) return Erro("PrazoDePagamentoEmDias", "O prazo de pagamento fica entre 0 e 365 dias.");
         if (dados.ExigeAutorizacao == ExigenciaDeAutorizacao.SoNosProcedimentos && dados.ProcedimentosQueExigemAutorizacao is not { Count: > 0 })
@@ -128,7 +130,7 @@ public sealed class ConveniosDaPrevia(FaturamentoDaPrevia f, IRelogio relogio) :
                 if (i < 0) return ResultadoDaAcao.Recusado("Convênio não encontrado.");
                 f.Convenios[i] = f.Convenios[i] with
                 {
-                    RegistroAns = ans, PrazoDeEnvioEmDias = dados.PrazoDeEnvioEmDias, PrazoDePagamentoEmDias = dados.PrazoDePagamentoEmDias,
+                    RegistroAns = ans, EhOperadoraAns = dados.EhOperadoraAns, PrazoDeEnvioEmDias = dados.PrazoDeEnvioEmDias, PrazoDePagamentoEmDias = dados.PrazoDePagamentoEmDias,
                     ExigeAutorizacao = dados.ExigeAutorizacao, ProcedimentosQueExigemAutorizacao = dados.ProcedimentosQueExigemAutorizacao ?? [],
                     VersaoTiss = dados.VersaoTiss ?? TabelasTiss.VersaoPadrao, PrazoDeRecursoEmDias = dados.PrazoDeRecursoEmDias, CodigoDaClinicaNaOperadora = dados.CodigoDaClinicaNaOperadora,
                 };
@@ -137,7 +139,7 @@ public sealed class ConveniosDaPrevia(FaturamentoDaPrevia f, IRelogio relogio) :
 
             f.Convenios.Add(new ItemDeConvenio(Guid.NewGuid(), dados.ContraparteId, "Plano Saúde Exemplo", ans, dados.VersaoTiss ?? TabelasTiss.VersaoPadrao, dados.PrazoDeRecursoEmDias,
                 dados.CodigoDaClinicaNaOperadora, SituacaoDoConvenio.Ativo, null, dados.PrazoDeEnvioEmDias, dados.PrazoDePagamentoEmDias, dados.ExigeAutorizacao,
-                dados.ProcedimentosQueExigemAutorizacao ?? [], dados.CategoriaDeReceitaId, "1.02 · Receita de convênios", 0, 0));
+                dados.ProcedimentosQueExigemAutorizacao ?? [], dados.CategoriaDeReceitaId, "1.02 · Receita de convênios", 0, 0, dados.EhOperadoraAns));
         }
 
         return ResultadoDaAcao.Feito("Convênio configurado. Agora cadastre os preços na tabela.");

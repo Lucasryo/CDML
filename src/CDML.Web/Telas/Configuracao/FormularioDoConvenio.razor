@@ -5,6 +5,14 @@
 @if (SoLeitura)
 {
     <dl class="regras-leitura" data-regras-leitura>
+    @if (!Formulario.EhOperadoraAns)
+    {
+        <dt>Tipo</dt><dd data-sem-ans>@RotuloSemAns</dd>
+        <dt>Cobrança</dt><dd>@CobrancaSemAns</dd>
+        <dt>Categoria de receita</dt><dd>@(Categorias.FirstOrDefault(c => c.Valor == Formulario.Categoria)?.Rotulo ?? "—")</dd>
+    }
+    else
+    {
         <dt>Registro ANS</dt><dd class="num">@Formulario.RegistroAns</dd>
         <dt>Envio</dt><dd>@Formulario.PrazoDeEnvio dias depois do atendimento</dd>
         <dt>Pagamento</dt><dd>@Formulario.PrazoDePagamento dias depois da baixa</dd>
@@ -13,10 +21,21 @@
         <dt>Prazo de recurso</dt><dd>@(string.IsNullOrWhiteSpace(Formulario.PrazoDeRecurso) ? "—" : $"{Formulario.PrazoDeRecurso} dias")</dd>
         <dt>Código da clínica na operadora</dt><dd class="num">@(string.IsNullOrWhiteSpace(Formulario.CodigoNaOperadora) ? "—" : Formulario.CodigoNaOperadora)</dd>
         <dt>Categoria de receita</dt><dd>@(Categorias.FirstOrDefault(c => c.Valor == Formulario.Categoria)?.Rotulo ?? "—")</dd>
+    }
     </dl>
 }
 else
 {
+    <CampoSegmentado Rotulo="Tipo" Id="@($"{Prefixo}-tipo")" Opcoes="Tipos" @bind-Valor="Formulario.Tipo" Erro="@Erros?.Erro("EhOperadoraAns")"
+                     Dica="@(Formulario.EhOperadoraAns ? "Plano de saúde: registro ANS e guia TISS." : CobrancaSemAns)" />
+    @if (!Formulario.EhOperadoraAns)
+    {
+        <div class="grade grade--2" data-sem-ans>
+            <CampoSelecao Rotulo="Categoria de receita" Id="@($"{Prefixo}-categoria")" Opcoes="Categorias" @bind-Valor="Formulario.Categoria" Erro="@Erros?.Erro("CategoriaDeReceitaId")" Dica="Onde a receita deste convênio entra no plano de contas." />
+        </div>
+    }
+    else
+    {
     <div class="grade grade--2">
         <CampoTexto Rotulo="Registro ANS" Id="@($"{Prefixo}-ans")" @bind-Valor="Formulario.RegistroAns" Numerico="true" Maximo="6" Erro="@Erros?.Erro("RegistroAns")" Dica="6 números, no cartão do convênio." />
         <CampoTexto Rotulo="Versão do TISS" Id="@($"{Prefixo}-tiss")" @bind-Valor="Formulario.VersaoTiss" Maximo="8" Erro="@Erros?.Erro("VersaoTiss")" Dica="A que o convênio aceita, como 4.03.00." />
@@ -35,6 +54,7 @@ else
         <CampoTexto Rotulo="Prazo de recurso (dias)" Id="@($"{Prefixo}-recurso")" @bind-Valor="Formulario.PrazoDeRecurso" Numerico="true" Maximo="3" Opcional="true" Erro="@Erros?.Erro("PrazoDeRecursoEmDias")" Dica="Está no contrato com a operadora." />
         <CampoSelecao Rotulo="Categoria de receita" Id="@($"{Prefixo}-categoria")" Opcoes="Categorias" @bind-Valor="Formulario.Categoria" Erro="@Erros?.Erro("CategoriaDeReceitaId")" Dica="Onde o recebível do convênio entra no plano de contas." />
     </div>
+    }
 }
 
 @code {
@@ -49,6 +69,16 @@ else
         new(nameof(ExigenciaDeAutorizacao.Nunca), "Nunca"),
         new(nameof(ExigenciaDeAutorizacao.Sempre), "Sempre"),
         new(nameof(ExigenciaDeAutorizacao.SoNosProcedimentos), "Só em certos procedimentos"),
+    ];
+
+    public const string RotuloSemAns = "Não é operadora ANS (cartão ou assistência)";
+
+    public const string CobrancaSemAns = "Sem guia TISS: o atendimento é cobrado como particular, pelo preço da tabela deste convênio.";
+
+    private static readonly IReadOnlyList<Opcao> Tipos =
+    [
+        new(FormularioDeConvenio.Operadora, "Operadora ANS"),
+        new(FormularioDeConvenio.SemAns, RotuloSemAns),
     ];
 
     private static string RotuloDaAutorizacao(string? a) => Exigencias.FirstOrDefault(e => e.Valor == a)?.Rotulo ?? "Nunca";

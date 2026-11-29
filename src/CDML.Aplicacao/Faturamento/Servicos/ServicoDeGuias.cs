@@ -449,6 +449,11 @@ public sealed class ServicoDeGuias(IDadosDoFinanceiro dados, IUsuarioAtual usuar
     {
         var convenio = await banco.PrimeiroAsync(banco.Ler<ConvenioDeFaturamento>().Where(c => c.Id == dados.ConvenioId), ct).ConfigureAwait(false)
             ?? throw new NaoEncontradoException("Escolha o convênio (o faturamento dele não está configurado).", "convenio");
+        if (!convenio.EhOperadoraAns)
+        {
+            throw new RegraVioladaException(ConvenioDeFaturamento.FraseSemTiss, "convenio");
+        }
+
         if (exigirConvenioAtivo && convenio.Situacao != SituacaoDoConvenio.Ativo)
         {
             throw new RegraVioladaException(convenio.Situacao == SituacaoDoConvenio.Pausado

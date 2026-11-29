@@ -76,7 +76,7 @@ public class PrecoPorSessaoEConvenioTelaTests : ContextoDasTelas
     public async Task A_tabela_do_convenio_mostra_so_os_precos_dele_sem_as_contas_do_balcao()
     {
         var particular = await Services.GetRequiredService<ITabelaDoParticularNaTela>().LerAsync();
-        var convenio = particular.Convenios.Should().NotBeEmpty().And.Subject.First();
+        var convenio = particular.Convenios.Should().NotBeEmpty().And.Subject.First(c => c.Rotulo != "Cartão Fictício Mais"); // v92: o cartão sem ANS tem a tabela dele
         Services.GetRequiredService<NavigationManager>().NavigateTo($"configuracao/particular?convenio={convenio.Id}");
 
         var t = Tabela();
