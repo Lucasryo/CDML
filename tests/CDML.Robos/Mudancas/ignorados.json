@@ -1,4 +1,11 @@
 {
   "_como": "Defeito conhecido que o robô das mudanças não reprova. tela: a rota (ou \"*\"); problema: um pedaço da frase do relatório; motivo: por que e quem corrige; validade: aaaa-MM-dd (vencido, volta a reprovar). Só com o motivo e a validade.",
-  "ignorados": []
+  "ignorados": [
+    {
+      "tela": "/faturamento/guias",
+      "problema": "o foco não volta para botão \"Nova guia\"",
+      "motivo": "Defeito antigo (anterior à v92), na tela de guias TISS, que o convênio sem ANS não usa. A causa não é o Botao ocupado (corrigido na v92, lição 37). Qualidade investiga na v93.",
+      "validade": "2026-12-03"
+    }
+  ]
 }
