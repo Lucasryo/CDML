@@ -156,7 +156,7 @@ else
     private static string NomeDoPasso(PassoDoCadastro p) => p switch
     {
         PassoDoCadastro.Quem => "Quem é",
-        PassoDoCadastro.OQueFaz => "O que faz",
+        PassoDoCadastro.OQueFaz => "Acesso", // QA v95 (Design): "O que faz" era o nome da função que o adendo 2 tirou; aqui é o perfil de acesso
         PassoDoCadastro.Conselho => "Conselho e código da profissão",
         PassoDoCadastro.Acesso => "Acesso",
         PassoDoCadastro.Valores => "Valores e repasse",
@@ -568,7 +568,7 @@ else
             <LinhaDoResumo Rotulo="Quem é" Forte="true">@f.Nome@(EhProfissional ? $" · {f.Conselho} {f.Numero}/{f.Uf}" : null)</LinhaDoResumo>
             @if (PodeAcesso)
             {
-                <LinhaDoResumo Rotulo="O que faz" data-resumo-papel>@papel</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="Acesso" data-resumo-papel>@papel</LinhaDoResumo>
                 <LinhaDoResumo Rotulo="Acesso" Selo="@(f.Papel == SemAcesso ? "Sem acesso" : null)" data-resumo-acesso>@(f.Papel == SemAcesso ? "Não entra no sistema" : $"Login: {f.Email}")</LinhaDoResumo>
             }
             @if (EhProfissional)

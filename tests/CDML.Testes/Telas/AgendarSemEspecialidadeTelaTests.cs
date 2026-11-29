@@ -69,4 +69,26 @@ public class AgendarSemEspecialidadeTelaTests : ContextoDasTelas
         t.FindAll("[data-nada-a-cobrar]").Should().BeEmpty();
         t.Markup.Should().NotContain("grátis");
     }
+
+    [Fact]
+    public async Task Sem_historico_o_tipo_nao_vem_sozinho_e_a_tela_diz_no_campo_e_no_botao_o_que_falta()
+    {
+        // CI v95 (robô LivresPeloHorarioDaClinica): o Psic. Rafael não tem horário marcado, então nada é sugerido (nunca um palpite). A tela
+        // diz o que falta no campo do tipo e no botão; escolhido o tipo, o "Próximo" libera.
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
+        var rafael = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Psic. Rafael Queiroz");
+        rafael.TipoMaisUsado.Should().BeNull("a prévia não tem horário dele");
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={rafael.ProfissionalId}");
+        var t = RenderComponent<Agenda>();
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] #fa-tipo[data-tipo-escolhido=nao]").Count == 1);
+        Esperar(t, () => t.FindAll($"{Fluxo} [data-resumo-do-fluxo]").Count == 1 && t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Contains("Rafael", StringComparison.Ordinal));
+        t.Find($"{Fluxo}").TextContent.Should().Contain("Escolha o que vai ser feito: a duração e o preço vêm do tipo.", "o campo diz o que falta");
+        Esperar(t, () => t.FindAll("[data-motivo-do-botao]").Any(m => m.TextContent.Contains("Escolha o tipo de atendimento.", StringComparison.Ordinal)));
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue();
+
+        EscolherNoChip(t, "fa-tipo", "Consulta");
+        Esperar(t, () => t.FindAll("#fa-tipo[data-tipo-escolhido=sim]").Count == 1);
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        t.Find($"{Fluxo}").TextContent.Should().NotContain("Escolha o que vai ser feito");
+    }
 }

@@ -64,7 +64,8 @@ public class EquipeTelaTests : ContextoDasTelas
         var t = Abrir();
         t.FindAll("[data-profissional]").Should().HaveCount(3, "os três profissionais ativos da prévia");
         var helena = t.Find("[data-profissional='000101']").ParentElement!;
-        helena.TextContent.Should().Contain("Dra. Helena Prado").And.Contain("Clínica geral").And.Contain("CRM 000101/SP").And.Contain("Consultório");
+        helena.TextContent.Should().Contain("Dra. Helena Prado").And.Contain("CRM 000101/SP").And.Contain("Consultório");
+        helena.TextContent.Should().NotContain("Clínica geral", "QA v95: a segunda linha é só o conselho, sem especialidade");
         helena.QuerySelector("[data-selos]")!.TextContent.Should().Contain("Completo", "a prévia dá à Dra. Helena agenda, acesso, preço e repasse");
         t.FindAll("tr").Count(tr => tr.TextContent.Contains("Helena Prado", StringComparison.Ordinal)).Should().Be(1, "o usuário ligado à médica não vira outra linha");
         t.FindAll("[data-acao=nova-pessoa]").Should().ContainSingle("v89: um botão só");
@@ -103,6 +104,7 @@ public class EquipeTelaTests : ContextoDasTelas
 
         EsperarPasso(t, "resumo");
         t.Find("[data-resumo-papel]").TextContent.Should().Contain("Profissional de saúde");
+        t.Find("[data-fluxo-corpo]").TextContent.Should().NotContain("O que faz", "QA v95: o passo do perfil se chama Acesso");
         t.FindAll("[data-resumo-agenda]").Should().BeEmpty("v91: a agenda segue o horário da clínica; o resumo não fala de grade");
         t.Find("[data-resumo-acesso]").TextContent.Should().Contain("livia.campos@exemplo.com.br");
         t.Find("[data-acao=fluxo-principal]").TextContent.Should().Contain("Cadastrar");
