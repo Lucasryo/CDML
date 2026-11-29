@@ -51,8 +51,9 @@ public class ImportacaoPorPlanilhaTests
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
         await a.PlanoInicialAsync();
+        // v95: a carga cria o tipo de atendimento da consulta (o nome da descrição): pede também o cadastro dos serviços.
         a.Usuario.Entrar("Renata Implantação", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Ver,
-            PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+            PermissoesDoParticular.ConfigurarTabelaDoParticular, CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar]);
         return a;
     }
 
@@ -129,16 +130,18 @@ public class ImportacaoPorPlanilhaTests
         var servico = a.Servico<IImportacaoPorPlanilha>();
 
         var previa = await servico.PreverPrecosAsync(planilha);
-        previa.Linhas.Select(l => l.Situacao).Should().Equal(SituacaoDaLinha.Pronta, SituacaoDaLinha.Erro, SituacaoDaLinha.Pronta, SituacaoDaLinha.Erro, SituacaoDaLinha.JaExiste);
+        // v95: cada consulta é o tipo com o nome da descrição; "Consulta clínica (outra)" é outro tipo, não repetição.
+        previa.Linhas.Select(l => l.Situacao).Should().Equal(SituacaoDaLinha.Pronta, SituacaoDaLinha.Erro, SituacaoDaLinha.Pronta, SituacaoDaLinha.Erro, SituacaoDaLinha.Pronta);
         previa.Linhas[1].Motivo.Should().Contain("150,00");
         previa.Linhas[3].Motivo.Should().Contain("consulta, retorno, exame, sessão ou pacote");
 
         var feita = await servico.ImportarPrecosAsync(planilha);
-        feita.Gravadas.Should().Be(2);
+        feita.Gravadas.Should().Be(3);
         var precos = await a.Servico<IDadosDoFinanceiro>().ListarAsync(a.Servico<IDadosDoFinanceiro>().Ler<PrecoDoParticular>().OrderBy(p => p.Valor));
-        precos.Select(p => (p.Tipo, p.Valor)).Should().Equal((TipoDeAgendamento.Consulta, 250m), (TipoDeAgendamento.Exame, 1120.50m));
+        precos.Select(p => (p.Tipo, p.Valor)).Should().Equal((TipoDeAgendamento.Consulta, 250m), (TipoDeAgendamento.Consulta, 260m), (TipoDeAgendamento.Exame, 1120.50m));
         precos[0].VigenteDe.Should().Be(new DateOnly(2027, 1, 1));
-        precos[1].VigenteDe.Should().Be(Hoje, "sem a coluna \"desde\", vale a partir de hoje");
+        precos[2].VigenteDe.Should().Be(Hoje, "sem a coluna \"desde\", vale a partir de hoje");
+        precos.Take(2).Should().OnlyContain(p => p.TipoDeAtendimentoId != null && p.Especialidade == null, "v95: o preço é do tipo, sem especialidade");
 
         // A mesma planilha de novo: o mesmo preço fica igual (v91), com a data de quando vale (não "Entra" para depois recusar).
         var deNovo = await servico.PreverPrecosAsync(planilha);
@@ -187,32 +190,33 @@ public class ImportacaoPorPlanilhaTests
         previa.Linhas.Select(l => l.Situacao).Should().Equal([.. Enumerable.Repeat(SituacaoDaLinha.Pronta, 9), SituacaoDaLinha.Erro, SituacaoDaLinha.Erro]);
         previa.Linhas[9].Motivo.Should().Contain("como sessão");
         previa.Linhas[10].Motivo.Should().Contain("validade");
-        previa.Cadastros.Should().BeEquivalentTo(["Especialidades: Cardiologia.", "Exames: USG fictício.", "Procedimentos e sessões: Infiltração fictícia.",
-                "Convênios: Convênio Fictício Sul, Outro Convênio Fictício (não é operadora ANS)."],
-            "Dermatologista e Clínico geral são as do cadastro (equivalentes); o resto a carga cria");
+        // v95: a especialidade da planilha não cria nada nem entra no preço; a consulta é o tipo com o nome da descrição.
+        previa.Cadastros.Should().BeEquivalentTo(["Tipos de consulta: Consulta de dermatologia, Consulta de clínica geral, Consulta de cardiologia, Consulta.",
+                "Exames: USG fictício.", "Procedimentos e sessões: Infiltração fictícia.",
+                "Convênios: Convênio Fictício Sul, Outro Convênio Fictício (não é operadora ANS)."]);
         previa.Linhas[7].Motivo.Should().Contain("209,00").And.Contain("por sessão");
 
         var feita = await servico.ImportarPrecosAsync(planilha);
         feita.Gravadas.Should().Be(9, string.Join(" | ", feita.Recusadas.Select(r => $"{r.Numero}: {r.Motivo}")));
         var especialidades = await dados.ListarAsync(dados.Ler<EspecialidadeDaClinica>().Select(e => e.Nome));
-        especialidades.Should().HaveCount(especialidadesAntes.Count + 1).And.Contain("Cardiologia").And.NotContain(["Dermatologista", "Clínico geral"]);
+        especialidades.Should().HaveCount(especialidadesAntes.Count, "v95: a carga não cria especialidade").And.NotContain("Cardiologia");
         var tipos = await dados.ListarAsync(dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Nome == "USG fictício" || t.Nome == "Infiltração fictícia"));
         tipos.Select(t => (t.Nome, t.Natureza, t.DuracaoEmMinutos, t.Especialidade)).Should().BeEquivalentTo(new[]
         {
             ("USG fictício", TipoDeAgendamento.Exame, 20, (string?)null),
-            ("Infiltração fictícia", TipoDeAgendamento.Sessao, ImportacaoPorPlanilha.DuracaoPadrao, (string?)"Dermatologia"),
+            ("Infiltração fictícia", TipoDeAgendamento.Sessao, ImportacaoPorPlanilha.DuracaoPadrao, (string?)null),
         });
         var convenio = await dados.PrimeiroAsync(dados.Ler<CDML.Dominio.Faturamento.ConvenioDeFaturamento>().Where(c => c.RegistroAns == "654321"));
         convenio.Should().NotBeNull("o convênio da planilha foi criado com o registro ANS");
         var precos = await dados.ListarAsync(dados.Ler<PrecoDoParticular>());
         precos.Where(p => p.ConvenioId == convenio!.Id).Select(p => (p.Tipo, p.Especialidade, p.Valor)).Should().BeEquivalentTo(new[]
         {
-            (TipoDeAgendamento.Consulta, (string?)"Dermatologia", 213m), (TipoDeAgendamento.Exame, (string?)null, 97m),
+            (TipoDeAgendamento.Consulta, (string?)null, 213m), (TipoDeAgendamento.Exame, (string?)null, 97m),
         });
         precos.Where(p => p.ConvenioId == null).Select(p => (p.Tipo, p.Especialidade, p.Valor)).Should().BeEquivalentTo(new[]
         {
-            (TipoDeAgendamento.Consulta, (string?)"Dermatologia", 263m), (TipoDeAgendamento.Consulta, (string?)"Clínica geral", 187m),
-            (TipoDeAgendamento.Consulta, (string?)"Cardiologia", 341m), (TipoDeAgendamento.Exame, (string?)null, 117m), (TipoDeAgendamento.Sessao, (string?)null, 263m),
+            (TipoDeAgendamento.Consulta, (string?)null, 263m), (TipoDeAgendamento.Consulta, (string?)null, 187m),
+            (TipoDeAgendamento.Consulta, (string?)null, 341m), (TipoDeAgendamento.Exame, (string?)null, 117m), (TipoDeAgendamento.Sessao, (string?)null, 263m),
         });
         var infiltracao = tipos.Single(t => t.Natureza == TipoDeAgendamento.Sessao).Id;
         precos.Single(p => p.Tipo == TipoDeAgendamento.Sessao).TipoDeAtendimentoId.Should().Be(infiltracao);

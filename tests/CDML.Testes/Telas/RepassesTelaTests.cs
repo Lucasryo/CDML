@@ -50,9 +50,9 @@ public class RepassesTelaTests : ContextoDasTelas
             "Fechado, a pagar R$2.690,00vence em 20/11/2026",
             "Fica para o próximo R$2.940,5014 guias ainda não pagas pelo convênio");
         t.FindAll("[data-linha-profissional]").Select(Texto).Should().Equal(
-            "RMDr. Rafael MouraUrologia 93 R$810,00 R$6.101,68 R$6.911,68 A fechar",
-            "HPDra. Helena PradoClínica geral 67 R$630,00 R$4.515,00 R$5.145,00 A fechar",
-            "BTBruna TeixeiraPsicologia 38 R$450,00 R$2.240,00 R$2.690,00 Fechado");
+            "RMDr. Rafael Moura 93 R$810,00 R$6.101,68 R$6.911,68 A fechar",
+            "HPDra. Helena Prado 67 R$630,00 R$4.515,00 R$5.145,00 A fechar",
+            "BTBruna Teixeira 38 R$450,00 R$2.240,00 R$2.690,00 Fechado");
         t.FindAll("[data-flutuante=repasse-do-profissional]").Should().BeEmpty("o detalhe abre só no clique");
         t.FindAll(".botao--principal").Should().BeEmpty("na lista não há ação principal: ela está no pé do pop-out do profissional");
     }

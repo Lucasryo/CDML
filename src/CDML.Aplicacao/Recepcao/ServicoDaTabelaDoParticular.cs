@@ -35,7 +35,8 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
             select new OpcaoDeLista(cv.Id, cp.Nome, null), ct).ConfigureAwait(false);
         var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().OrderBy(t => t.Nome).Select(t => new { t.Id, t.Nome, t.Ativo, t.Natureza, t.Local }), ct).ConfigureAwait(false);
         var nomesDosTipos = tipos.ToDictionary(t => t.Id, t => t.Nome);
-        var especialidades = await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>().Where(e => e.Ativa).OrderBy(e => e.Nome).Select(e => e.Nome), ct).ConfigureAwait(false);
+        // v95 (dono: "sem especialidades"): a lista de especialidades sai (fica vazia, para quem ainda lê o campo).
+        IReadOnlyList<string> especialidades = [];
         var contas = await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Ativa).OrderBy(c => c.Nome).Select(c => new { c.Id, c.Nome, c.Tipo }), ct).ConfigureAwait(false);
         var categorias = await Dados.ListarAsync(Dados.Ler<Categoria>().Where(c => c.Ativa && c.AceitaLancamento && c.Natureza == NaturezaDaCategoria.Receita)
             .OrderBy(c => c.Codigo).Select(c => new OpcaoDeLista(c.Id, c.Codigo + " " + c.Nome, null)), ct).ConfigureAwait(false);
@@ -96,22 +97,19 @@ public sealed class ServicoDaTabelaDoParticular(IDadosDoFinanceiro dados, IUsuar
                     throw new RegraVioladaException("Procedimento ou sessão tem preço no tipo Sessão: troque o tipo para Sessão.", "tipoDeAtendimento");
             }
 
-            if (preco.Tipo == TipoDeAgendamento.Exame && !string.IsNullOrWhiteSpace(preco.Especialidade))
-                throw new RegraVioladaException("O preço de exame vai pelo exame, não pela especialidade: escolha o exame.", "especialidade");
-            if (preco.Tipo == TipoDeAgendamento.Sessao && !string.IsNullOrWhiteSpace(preco.Especialidade))
-                throw new RegraVioladaException("O preço de sessão vai pelo procedimento ou sessão, não pela especialidade: escolha o procedimento.", "especialidade");
 
             var convenioId = preco.ConvenioId == Guid.Empty ? null : preco.ConvenioId;
             if (convenioId is { } cv && !await Dados.ExisteAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == cv && c.Situacao != SituacaoDoConvenio.Encerrado), ct).ConfigureAwait(false))
                 throw new RegraVioladaException("Convênio não encontrado ou encerrado: escolha de novo.", "convenio");
 
+            // v95: a especialidade não entra no preço (o campo de entrada ficou sem uso).
             var novo = PrecoDoParticular.Criar(preco.Tipo, preco.CodigoDoProcedimento, preco.ProfissionalId, preco.Descricao, preco.Valor, preco.VigenteDe, Autor, Agora,
-                preco.Especialidade, preco.TipoDeAtendimentoId, convenioId);
+                null, preco.TipoDeAtendimentoId, convenioId);
             var (tipo, codigo, profissional, tipoDeAtendimento) = (novo.Tipo, novo.CodigoDoProcedimento, novo.ProfissionalId, novo.TipoDeAtendimentoId);
-            // A mesma chave (agora também especialidade e tipo de atendimento): o preço novo fecha o anterior; os de outra chave seguem.
+            // A mesma chave (com o tipo de atendimento): o preço novo fecha o anterior; os de outra chave seguem.
             var abertos = (await Dados.ListarAsync(Dados.Consultar<PrecoDoParticular>().Where(p => p.Tipo == tipo && p.CodigoDoProcedimento == codigo
                 && p.ProfissionalId == profissional && p.TipoDeAtendimentoId == tipoDeAtendimento && p.ConvenioId == convenioId && (p.VigenteAte == null || p.VigenteAte >= novo.VigenteDe)), ct).ConfigureAwait(false))
-                .Where(p => p.MesmaChave(novo.Tipo, novo.CodigoDoProcedimento, novo.ProfissionalId, novo.Especialidade, novo.TipoDeAtendimentoId, convenioId)).ToList();
+                .Where(p => p.MesmaChave(novo.Tipo, novo.CodigoDoProcedimento, novo.ProfissionalId, null, novo.TipoDeAtendimentoId, convenioId)).ToList();
             foreach (var aberto in abertos)
             {
                 aberto.EncerrarAntesDe(novo.VigenteDe, Autor, Agora);

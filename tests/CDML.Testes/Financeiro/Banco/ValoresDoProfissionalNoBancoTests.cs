@@ -49,7 +49,7 @@ public class ValoresDoProfissionalNoBancoTests
     {
         await using var a = await AmbienteAsync();
 
-        // O guia "Novo": ainda sem profissional, o passo mostra o preço da especialidade ("usar este") e nenhum repasse.
+        // O guia "Novo": ainda sem profissional, o passo mostra o preço de todos ("usar este") e nenhum repasse. v95: sem especialidade.
         (await a.Servico<IGravacaoDosValoresDoProfissional>().LerAsync(null, Especialidade)).Should().Be(new ValoresDoProfissional(300m, null, null, null));
 
         var prof = await ProfissionalAsync(a, "Dra. Exemplo Valores", "654330");
@@ -57,11 +57,11 @@ public class ValoresDoProfissionalNoBancoTests
         gravado.Sucesso.Should().BeTrue(gravado.Mensagem);
         (await a.Servico<IGravacaoDosValoresDoProfissional>().LerAsync(prof, Especialidade)).Should().Be(new ValoresDoProfissional(350m, 150m, TipoDeRepasse.Percentual, 50m));
 
-        // Prova negativa: o preço velho NÃO some; fecha ontem e fica no histórico da Tabela do particular.
+        // v95: o preço do cadastro do profissional é a exceção DELE; o de todos (300) continua valendo para os outros.
         var consultas = await a.Banco().Set<PrecoDoParticular>().Where(p => p.Tipo == TipoDeAgendamento.Consulta).OrderBy(p => p.VigenteDe).ToListAsync();
         consultas.Select(p => (p.Valor, p.Especialidade, p.ProfissionalId, p.VigenteDe, p.VigenteAte)).Should().Equal(
-            (300m, Especialidade, (Guid?)null, new DateOnly(2026, 1, 1), (DateOnly?)Hoje.AddDays(-1)),
-            (350m, Especialidade, (Guid?)null, Hoje, (DateOnly?)null));
+            (300m, (string?)null, (Guid?)null, new DateOnly(2026, 1, 1), (DateOnly?)null),
+            (350m, (string?)null, (Guid?)prof, Hoje, (DateOnly?)null));
         var regra = await a.Banco().Set<RegraDeRepasse>().SingleAsync(r => r.ProfissionalId == prof);
         (regra.Origem, regra.Base, regra.Tipo, regra.Valor, regra.VigenteDe, regra.CodigoDoProcedimento, regra.TipoDeAtendimentoId)
             .Should().Be((OrigemDaRegra.Particular, BaseDoRepasse.Recebido, TipoDeRepasse.Percentual, 50m, Hoje, (string?)null, (Guid?)null));
@@ -91,8 +91,8 @@ public class ValoresDoProfissionalNoBancoTests
         await using var a = await AmbienteAsync();
         var prof = await ProfissionalAsync(a, "Dr. Exemplo Sem Valores", "654331", especialidade: null);
 
-        // Os selos: sem especialidade com preço e sem regra, "Sem preço" e "Sem repasse".
-        (await a.Servico<IGravacaoDosValoresDoProfissional>().LerAsync(prof, null)).Should().Be(new ValoresDoProfissional(null, null, null, null));
+        // v95: sem exceção própria, vale o preço de todos (300); sem regra, "Sem repasse".
+        (await a.Servico<IGravacaoDosValoresDoProfissional>().LerAsync(prof, null)).Should().Be(new ValoresDoProfissional(300m, null, null, null));
 
         var precos = await a.Banco().Set<PrecoDoParticular>().CountAsync();
         foreach (var (valores, campo) in new[]

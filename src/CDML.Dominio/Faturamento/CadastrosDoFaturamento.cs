@@ -27,6 +27,14 @@ public sealed class CarteirinhaDoPaciente
 
     public Guid ConvenioId { get; private set; }
 
+    /// <summary>"Juntar convênios" (v95): o que era do convênio que sai passa ao que fica. Verdadeiro se mudou.</summary>
+    public bool JuntarConvenio(Guid sai, Guid fica)
+    {
+        if (ConvenioId != sai) return false;
+        ConvenioId = fica;
+        return true;
+    }
+
     /// <summary>numeroCarteira no TISS (até 20).</summary>
     public string Numero { get; private set; }
 

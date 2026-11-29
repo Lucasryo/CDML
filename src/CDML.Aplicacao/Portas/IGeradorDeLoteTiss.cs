@@ -28,7 +28,7 @@ public sealed record BeneficiarioTiss(string NumeroCarteira, bool AtendimentoRec
 
 /// <param name="Conselho">Código do conselho (tabela de domínio TISS: "06" = CRM…).</param>
 /// <param name="Uf">Código IBGE da UF do conselho ("33" = RJ…).</param>
-/// <param name="Cbos">CBO da especialidade (tabela TISS).</param>
+/// <param name="Cbos">O CBO do cadastro do profissional (tabela TISS). v95: nada de especialidade.</param>
 public sealed record ProfissionalTiss(string? Nome, string Conselho, string NumeroNoConselho, string Uf, string Cbos);
 
 /// <param name="CodigoTabela">Tabela do procedimento ("22" = TUSS procedimentos, "18", "19", "20", "90", "98", "00").</param>

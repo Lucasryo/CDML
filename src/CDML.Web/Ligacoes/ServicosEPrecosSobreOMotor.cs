@@ -12,7 +12,7 @@ public interface IServicosEPrecosNaTela
 
     Task<ServicoNaTela?> AbrirAsync(ChaveDoServico chave, CancellationToken ct = default);
 
-    /// <summary>Ok: o <c>Id</c> é o da linha criada (especialidade, tipo ou pacote).</summary>
+    /// <summary>Ok: o <c>Id</c> é o da linha criada (tipo de atendimento ou pacote).</summary>
     Task<ResultadoDaAcao> CriarAsync(NovoServico novo, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> AlterarAsync(ChaveDoServico chave, DadosDoServico dados, CancellationToken ct = default);
@@ -27,8 +27,8 @@ public sealed class ServicosEPrecosSobreOMotor(IServicosEPrecos servico) : IServ
 {
     public static readonly IReadOnlyDictionary<string, string> Campos = new[]
     {
-        "tipo", "nome", "especialidade", "duracao", "preco", "desde", "retornoGratisEmDias", "precoDoRetorno", "sessoes", "validade", "sessaoDoPacote",
-        "codigo", "preparo", "profissional", "profissionais", "titulo", "regiaoDoCorpo", "medidaDaSerie", "unidadeDaSerie", "pacote", "valor", "convenio",
+        "tipo", "nome", "duracao", "preco", "desde", "sessoes", "validade", "sessaoDoPacote",
+        "codigo", "preparo", "profissional", "regiaoDoCorpo", "medidaDaSerie", "unidadeDaSerie", "pacote", "valor", "convenio",
     }.ToDictionary(c => c, c => c);
 
     public Task<CatalogoDeServicosNaTela> ListarAsync(FiltroDoCatalogo filtro, CancellationToken ct = default) => servico.ListarAsync(filtro, ct);
@@ -40,7 +40,7 @@ public sealed class ServicosEPrecosSobreOMotor(IServicosEPrecos servico) : IServ
         ArgumentNullException.ThrowIfNull(novo);
         var r = await servico.CriarAsync(novo, ct);
         var nome = novo.Nome?.Trim();
-        var feito = novo.Tipo == TipoDeServico.Consulta ? $"Consulta de {nome} incluída em Serviços e preços." : $"{nome} incluído em Serviços e preços.";
+        var feito = $"{nome} incluído em Serviços e preços.";
         return DaRecepcao.Traduzir(r, feito, Campos, r.Sucesso ? r.Valor!.Id : null);
     }
 

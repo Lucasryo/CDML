@@ -96,6 +96,7 @@ else
                     @if (PodeConfigurar && !encerrado)
                     {
                         @if (c.GuiasNaoBaixadas == 0) {<Botao Tipo="texto" OnClick="ExcluirAsync" data-acao="excluir">Excluir</Botao>}
+                        <Botao Tipo="texto" OnClick="AbrirJuntarAsync" data-acao="juntar">Juntar com outro convênio…</Botao>
                         <Botao Tipo="perigo-contorno" OnClick="AbrirEncerrar" data-acao="encerrar">Encerrar</Botao>
                         @if (c.Situacao == SituacaoDoConvenio.Pausado)
                         {
@@ -117,11 +118,11 @@ else
                 <Abas Itens="AbasDoConvenio" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="Convênio" />
                 @if (_aba == "tabela" && PodeConfigurar && !encerrado) {<Botao Icone="mais" Compacto="true" OnClick="() => AbrirNovoPreco(null)" data-acao="incluir-procedimento">Incluir procedimento</Botao>}
             </div>
-            @* v91 (dono): o convênio também tem preço de consulta por especialidade, por exame e por sessão (o BRASEG), na mesma tabela do particular. *@
+            @* v91 (dono): o convênio também tem preço por tipo de atendimento (consulta, exame, sessão; o BRASEG), na mesma tabela do particular. *@
             @if (_aba == "tabela" && !encerrado)
             {
-                <p class="t-14" data-precos-por-especialidade>Preço de consulta por especialidade, de exame ou de sessão, sem código do convênio:
-                    <a class="link" href="@($"configuracao/servicos-e-precos?convenio={c.ConvenioId}")" data-acao="precos-por-especialidade">Preços por especialidade, exame e sessão</a></p>
+                <p class="t-14" data-precos-por-especialidade>Preço por tipo de atendimento (consulta, exame, sessão), sem código do convênio:
+                    <a class="link" href="@($"configuracao/servicos-e-precos?convenio={c.ConvenioId}")" data-acao="precos-por-especialidade">Preços em Serviços e preços</a></p>
             }
 
             @if (_aba == "tabela")
@@ -271,6 +272,36 @@ else
     <Rodape><Botao OnClick="() => _encerrar = false" data-foco>Voltar</Botao><Botao Tipo="perigo" OnClick="EncerrarAsync" data-acao="confirmar-encerrar">Encerrar definitivamente</Botao></Rodape>
 </Flutuante>
 
+@* ---------- v95 Juntar convênios: dois cadastros do mesmo convênio viram um (definitivo, com as contagens à vista) ---------- *@
+<Flutuante Aberto="_juntar" OnFechar="() => _juntar = false" Id="juntar-convenios" Tipo="modal modal--acao" Titulo="@($"Juntar {_detalhe.Dado?.Convenio.Nome} com outro convênio")"
+           Subtitulo="Tudo deste convênio passa para o que fica; este é encerrado. Não dá para desfazer.">
+    <ChildContent>
+        @if (_rJuntar is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro" data-recusa-juntar>@r.Mensagem</Aviso>}
+        <div class="pilha g-16">
+            <CampoSelecao Rotulo="O convênio que fica" Id="jc-fica" Opcoes="OpcoesDoQueFica()" Valor="@(_fica?.ToString() ?? "")" ValorChanged="TrocarOQueFicaAsync"
+                          Erro="@_rJuntar?.Erro("fica")" Dica="O nome que a clínica usa. Este aqui é encerrado com o nome “(juntado em …)”." data-foco />
+            <CampoSegmentado Rotulo="O que fica é operadora ANS?" Id="jc-ans" Opcoes="SimOuNao" Valor="@(_ficaEhAns ? "sim" : "nao")" ValorChanged="@(v => _ficaEhAns = v == "sim")" />
+            @if (_previaDaJuncao is { } pj)
+            {
+                <div class="pilha g-8" data-previa-da-juncao>
+                    <p class="t-14">Passam para <strong>@pj.Fica</strong>:</p>
+                    <ul class="lista-simples" data-contagens>
+                        <li data-conta="precos">@Formato.Quantos(pj.Precos, "preço", "preços")@(pj.PrecosParaOHistorico > 0 ? $" ({pj.PrecosParaOHistorico} já existem lá: fica o de {pj.Fica}, o deste vai ao histórico)" : "")</li>
+                        <li data-conta="agendamentos">@Formato.Quantos(pj.Agendamentos, "agendamento", "agendamentos")</li>
+                        <li data-conta="carteirinhas">@Formato.Quantos(pj.Carteirinhas, "carteirinha", "carteirinhas")</li>
+                        <li data-conta="guias">@Formato.Quantos(pj.Guias, "guia", "guias")</li>
+                        <li data-conta="autorizacoes">@Formato.Quantos(pj.Autorizacoes, "autorização", "autorizações")</li>
+                        <li data-conta="regras">@Formato.Quantos(pj.RegrasDeRepasse, "regra de repasse", "regras de repasse")</li>
+                    </ul>
+                    @foreach (var i in pj.Impedimentos) {<Aviso Tipo="erro" data-impedimento>@i</Aviso>}
+                </div>
+            }
+        </div>
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _juntar = false">Voltar</Botao>
+        <Botao Tipo="perigo" OnClick="JuntarAsync" Desabilitado="@(_previaDaJuncao is not { PodeJuntar: true })" RotuloAoGravar="Juntando…" data-acao="confirmar-juntar">Juntar definitivamente</Botao></Rodape>
+</Flutuante>
+
 @code {
     [SupplyParameterFromQuery(Name = "convenio")] public Guid? ConvenioNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
@@ -282,6 +313,13 @@ else
 
     private readonly Leitura<IReadOnlyList<ItemDeConvenio>> _lista = new();
     private readonly Leitura<DetalheDoConvenio?> _detalhe = new();
+    private bool _juntar;
+    private IReadOnlyList<ItemDeConvenio> _outros = [];
+    private Guid? _fica;
+    private bool _ficaEhAns;
+    private PreviaDaJuncao? _previaDaJuncao;
+    private ResultadoDaAcao? _rJuntar;
+    private static readonly IReadOnlyList<Opcao> SimOuNao = [new("sim", "Sim"), new("nao", "Não")];
     private Guid? _carregado;
     private string _aba = "tabela";
     private string? _historico;
@@ -451,6 +489,53 @@ else
     private async Task ReativarAsync()
     {
         if (_detalhe.Dado is { } d) await AgirAsync(Servico.ReativarAsync(d.Convenio.ConvenioId));
+    }
+
+    private async Task AbrirJuntarAsync()
+    {
+        if (_detalhe.Dado is not { } d) return;
+        _rJuntar = null;
+        _fica = null;
+        _previaDaJuncao = null;
+        _ficaEhAns = d.Convenio.EhOperadoraAns; // a sugestão é o valor do que sai (Chefe, 29/11)
+        try
+        {
+            _outros = (await Servico.ListarAsync()).Where(c => c.ConvenioId != d.Convenio.ConvenioId && c.Situacao != SituacaoDoConvenio.Encerrado).ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Convênios: lista para juntar não lida");
+            Notificacoes.Erro("Não consegui ler os convênios. Nada foi alterado; tente de novo.");
+            return;
+        }
+
+        _juntar = true;
+    }
+
+    private List<Opcao> OpcoesDoQueFica() => [new("", "Escolha"), .. _outros.Select(c => new Opcao(c.ConvenioId.ToString(), c.EhOperadoraAns ? c.Nome : $"{c.Nome} (sem ANS)"))];
+
+    private async Task TrocarOQueFicaAsync(string? valor)
+    {
+        _fica = Guid.TryParse(valor, out var id) ? id : null;
+        _previaDaJuncao = null;
+        _rJuntar = null;
+        if (_fica is not { } fica || _detalhe.Dado is not { } d) return;
+        try { _previaDaJuncao = await Servico.PreverJuncaoAsync(d.Convenio.ConvenioId, fica); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Convênios: prévia da junção não lida");
+            _rJuntar = ResultadoDaAcao.Recusado("Não consegui ler o que vai mudar. Nada foi alterado; escolha de novo.");
+        }
+    }
+
+    private async Task JuntarAsync()
+    {
+        if (_detalhe.Dado is not { } d || _fica is not { } fica || _previaDaJuncao is not { PodeJuntar: true }) return;
+        _rJuntar = await Servico.JuntarAsync(d.Convenio.ConvenioId, fica, _ficaEhAns);
+        if (!_rJuntar.Ok) return;
+        _juntar = false;
+        Notificacoes.Sucesso(_rJuntar.Mensagem);
+        Nav.NavigateTo($"configuracao/convenios?convenio={fica}");
     }
 
     private void AbrirEncerrar() { _dataDoEncerramento = Relogio.Hoje; _rEncerrar = null; _encerrar = true; }

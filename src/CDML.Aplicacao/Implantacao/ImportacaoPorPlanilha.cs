@@ -3,7 +3,6 @@ using System.Text;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Financeiro.Servicos;
-using CDML.Aplicacao.Cadastros.Especialidades;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro.Particular;
 using CDML.Aplicacao.Portas;
@@ -35,7 +34,7 @@ public sealed record LinhaLida(int Numero, string Resumo, SituacaoDaLinha Situac
 /// <summary>A prévia: o que vai entrar, o que já existe e o que tem erro. Nada foi gravado.</summary>
 public sealed record PreviaDaPlanilha(IReadOnlyList<LinhaLida> Linhas, IReadOnlyList<string> ColunasQueFaltam)
 {
-    /// <summary>v91: os cadastros que a carga cria antes dos preços (especialidades, exames, procedimentos, convênios), uma frase por grupo.</summary>
+    /// <summary>v91: os cadastros que a carga cria antes dos preços (consultas, exames, procedimentos, convênios), uma frase por grupo.</summary>
     public IReadOnlyList<string> Cadastros { get; init; } = [];
 
     /// <summary>
@@ -79,7 +78,7 @@ public interface IImportacaoPorPlanilha
 /// regra do cadastro mora num lugar só.
 /// </summary>
 public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IServicoDePacientes pacientes,
-    IServicoDaTabelaDoParticular tabela, IServicoDeEspecialidades? especialidades = null, IServicoDaMarcacao? marcacao = null,
+    IServicoDaTabelaDoParticular tabela, IServicoDaMarcacao? marcacao = null,
     IServicoDeConvenios? convenios = null, IServicoDePacotes? pacotes = null) : ServicoDoFinanceiro(dados, usuario, relogio), IImportacaoPorPlanilha
 {
     public const int LinhasMaximas = 5000;
@@ -129,7 +128,8 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
         ["valor"] = ["valor", "preco"],
         ["codigo"] = ["codigo", "codigo tuss", "tuss"],
         ["desde"] = ["desde", "vigente de", "vigencia", "a partir de"],
-        // v91: a tabela (particular ou o nome do convênio), a especialidade, o exame ou procedimento, e o que a carga precisa para criar.
+        // v91: a tabela (particular ou o nome do convênio), o atendimento, e o que a carga precisa para criar. v95: a coluna
+        // "especialidade" fica aceita (a planilha v2 a tem), só para agrupar a leitura: a carga não a usa.
         ["tabela"] = ["tabela", "convenio", "tabela de"],
         ["especialidade"] = ["especialidade"],
         ["atendimento"] = ["atendimento", "exame ou procedimento", "procedimento ou sessao", "exame"],
@@ -268,14 +268,14 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
     // ───────── Tabela de preços (particular e convênio), com os cadastros que faltarem ─────────
 
     /// <summary>O que a linha pede: um preço (com o tipo) ou um pacote do catálogo.</summary>
-    private sealed record ItemDaCarga(LinhaLida Linha, TipoDeAgendamento? Tipo, string? Codigo, string? Especialidade, string? Atendimento, string? Convenio,
+    private sealed record ItemDaCarga(LinhaLida Linha, TipoDeAgendamento? Tipo, string? Codigo, string? Atendimento, string? Convenio,
         string Descricao, decimal Valor, DateOnly Desde, int Sessoes = 0, int Validade = 0)
     {
         public bool Pacote => Tipo is null;
     }
 
     /// <summary>Um tipo de atendimento (exame, procedimento ou sessão, tipo de consulta) que a carga cria.</summary>
-    private sealed record AtendimentoNovo(string Nome, TipoDeAgendamento Natureza, string? Especialidade, int Duracao);
+    private sealed record AtendimentoNovo(string Nome, TipoDeAgendamento Natureza, int Duracao);
 
     /// <summary>"sim", "s", "x" ou "1": verdadeiro; "não", "nao", "n" ou "0": falso; vazio ou outra coisa: nulo (a coluna não decide).</summary>
     private static bool? Sim(string? texto) => NomesEquivalentes.Chave(texto) switch
@@ -288,7 +288,7 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
     /// <summary>O convênio que a carga cria. Sem <paramref name="Ans"/>: não é operadora ANS (cartão ou assistência, v92).</summary>
     private sealed record ConvenioNovo(string Nome, string? Ans);
 
-    private sealed record PlanoDaCarga(PreviaDaPlanilha Previa, List<ItemDaCarga> Prontos, List<string> Especialidades, List<AtendimentoNovo> Atendimentos,
+    private sealed record PlanoDaCarga(PreviaDaPlanilha Previa, List<ItemDaCarga> Prontos, List<AtendimentoNovo> Atendimentos,
         List<ConvenioNovo> Convenios, Guid? CategoriaDoConvenio);
 
     /// <summary>Duração do atendimento criado pela carga quando a planilha não diz (a duração padrão da agenda).</summary>
@@ -303,16 +303,15 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
         var faltam = ColunasObrigatoriasDePreco.Where(c => !mapa.ContainsKey(c)).ToList();
         if (faltam.Count > 0 && EhListaDePacientes(cabecalho))
         {
-            return new PlanoDaCarga(new PreviaDaPlanilha([], faltam) { OutraAba = AbaDePacientes }, [], [], [], [], null);
+            return new PlanoDaCarga(new PreviaDaPlanilha([], faltam) { OutraAba = AbaDePacientes }, [], [], [], null);
         }
 
         if (faltam.Count > 0 || linhas.Count == 0)
         {
-            return new PlanoDaCarga(new PreviaDaPlanilha([], faltam), [], [], [], [], null);
+            return new PlanoDaCarga(new PreviaDaPlanilha([], faltam), [], [], [], null);
         }
 
-        // Os cadastros de hoje, pelo nome equivalente (NomesEquivalentes): "Dermatologista" acha "Dermatologia".
-        var especialidades = await Dados.ListarAsync(Dados.Ler<EspecialidadeDaClinica>().Select(e => e.Nome), ct).ConfigureAwait(false);
+        // Os cadastros de hoje, pelo nome equivalente (NomesEquivalentes): "Consulta de dermatologista" acha "Consulta de dermatologia".
         var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Select(t => new TipoExistente(t.Id, t.Nome, t.Natureza)), ct).ConfigureAwait(false);
         var convenios = await Dados.ListarAsync(
             from cv in Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Situacao != SituacaoDoConvenio.Encerrado)
@@ -325,7 +324,6 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
         // Os preços em vigor (sem profissional): o novo só entra depois do início do que está valendo; o mesmo valor fica igual.
         var emVigor = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.ProfissionalId == null && p.VigenteAte == null), ct).ConfigureAwait(false);
 
-        var novasEspecialidades = new List<string>();
         var novosAtendimentos = new List<AtendimentoNovo>();
         var novosConvenios = new List<ConvenioNovo>();
         var vistos = new HashSet<string>();
@@ -398,25 +396,14 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
                 }
             }
 
-            // A especialidade: a do cadastro com nome equivalente; senão, a carga cria com o nome da planilha.
-            string? especialidade = null;
-            if (Campo("especialidade") is { } esp)
-            {
-                especialidade = especialidades.FirstOrDefault(e => NomesEquivalentes.Iguais(e, esp))
-                    ?? novasEspecialidades.FirstOrDefault(e => NomesEquivalentes.Iguais(e, esp));
-                if (especialidade is null)
-                {
-                    especialidade = esp.Trim();
-                    novasEspecialidades.Add(especialidade);
-                    cria.Add($"a especialidade {especialidade}");
-                }
-            }
-
-            // O atendimento (exame, procedimento ou sessão, tipo de consulta): o do cadastro, da mesma natureza; senão, a carga cria.
+            // O atendimento (o tipo de atendimento: consulta, retorno, exame, procedimento ou sessão): o do cadastro, da mesma natureza;
+            // senão, a carga cria. v95 (dono: "sem especialidades"): a consulta ou o retorno sem a coluna atendimento é o tipo com o
+            // nome da descrição ("Consulta de alergologia"); a especialidade da planilha não entra em nada.
             var natureza = pacote ? TipoDeAgendamento.Sessao : tipo!.Value;
             string? atendimento = null;
             Guid? atendimentoId = null;
-            if (Campo("atendimento") is { } atd)
+            var nomeDoAtendimento = Campo("atendimento") ?? (natureza is TipoDeAgendamento.Consulta or TipoDeAgendamento.Retorno && !pacote ? descricao : null);
+            if (nomeDoAtendimento is { } atd)
             {
                 var achado = tipos.FirstOrDefault(t => NomesEquivalentes.Iguais(t.Nome, atd));
                 var planejado = novosAtendimentos.FirstOrDefault(t => NomesEquivalentes.Iguais(t.Nome, atd));
@@ -433,8 +420,7 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
                 else
                 {
                     atendimento = atd.Trim();
-                    // Exame e sessão levam a especialidade no cadastro (a do preço é só da consulta).
-                    novosAtendimentos.Add(new AtendimentoNovo(atendimento, natureza, especialidade, duracao ?? DuracaoPadrao));
+                    novosAtendimentos.Add(new AtendimentoNovo(atendimento, natureza, duracao ?? DuracaoPadrao));
                     cria.Add($"{NomeDaNatureza(natureza)} {atendimento}{(duracao is null ? $" ({DuracaoPadrao} min, a duração padrão)" : $" ({duracao} min)")}");
                 }
             }
@@ -445,10 +431,8 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
                 continue;
             }
 
-            // Exame e sessão: a especialidade vai no cadastro do atendimento, não no preço (a mesma regra da Tabela do particular).
-            var especialidadeDoPreco = natureza is TipoDeAgendamento.Exame or TipoDeAgendamento.Sessao ? null : especialidade;
             var chave = pacote ? $"pacote|{NomesEquivalentes.Chave(descricao)}"
-                : $"{NomesEquivalentes.Chave(convenio)}|{tipo}|{codigo}|{NomesEquivalentes.Chave(especialidadeDoPreco)}|{NomesEquivalentes.Chave(atendimento)}";
+                : $"{NomesEquivalentes.Chave(convenio)}|{tipo}|{codigo}|{NomesEquivalentes.Chave(atendimento)}";
             if (!vistos.Add(chave))
             {
                 lidas.Add(new LinhaLida(numero, resumo, SituacaoDaLinha.JaExiste, "Repetido na planilha (mesmo atendimento na mesma tabela): fica a primeira linha."));
@@ -475,7 +459,7 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
                 var linhaDoPacote = new LinhaLida(numero, resumo, SituacaoDaLinha.Pronta,
                     $"{sessoes} sessões, {PacoteDoCatalogo.ValorPorSessao(valor!.Value, sessoes!.Value).ToString("C", PtBr)} por sessão. {criaTexto}".Trim());
                 lidas.Add(linhaDoPacote);
-                prontos.Add(new ItemDaCarga(linhaDoPacote, null, codigo, null, atendimento, null, descricao!, valor.Value, desde!.Value, sessoes.Value, validade!.Value));
+                prontos.Add(new ItemDaCarga(linhaDoPacote, null, codigo, atendimento, null, descricao!, valor.Value, desde!.Value, sessoes.Value, validade!.Value));
                 continue;
             }
 
@@ -483,7 +467,7 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
             var cadastrosExistem = (atendimento is null || atendimentoId is not null) && (convenio is null || convenioId is not null);
             var atual = !cadastrosExistem ? null
                 : emVigor.FirstOrDefault(p => p.ConvenioId == convenioId && p.Tipo == tipo && p.CodigoDoProcedimento == codigo
-                    && string.Equals(p.Especialidade, especialidadeDoPreco, StringComparison.OrdinalIgnoreCase) && p.TipoDeAtendimentoId == atendimentoId);
+                    && !p.Legado && p.TipoDeAtendimentoId == atendimentoId);
             if (atual is not null && atual.Valor == valor)
             {
                 lidas.Add(new LinhaLida(numero, resumo, SituacaoDaLinha.JaExiste, $"Já está na tabela com o mesmo preço desde {atual.VigenteDe:dd/MM/yyyy}: fica igual."));
@@ -501,11 +485,10 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
                 : $"Substitui o preço de {atual.Valor.ToString("C", PtBr)}, que vale até {desde!.Value.AddDays(-1):dd/MM/yyyy}.{(criaTexto is null ? null : " " + criaTexto)}";
             var linha = new LinhaLida(numero, resumo, SituacaoDaLinha.Pronta, motivo, atual is not null);
             lidas.Add(linha);
-            prontos.Add(new ItemDaCarga(linha, tipo, codigo, especialidadeDoPreco, atendimento, convenio, descricao!, valor!.Value, desde!.Value));
+            prontos.Add(new ItemDaCarga(linha, tipo, codigo, atendimento, convenio, descricao!, valor!.Value, desde!.Value));
         }
 
         var cadastros = new List<string>();
-        if (novasEspecialidades.Count > 0) cadastros.Add($"Especialidades: {string.Join(", ", novasEspecialidades)}.");
         foreach (var g in novosAtendimentos.GroupBy(a => a.Natureza))
         {
             cadastros.Add($"{NomeDoGrupo(g.Key)}: {string.Join(", ", g.Select(a => a.Nome))}.");
@@ -515,10 +498,10 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
         {
             cadastros.Add($"Convênios: {string.Join(", ", novosConvenios.Select(c => c.Ans is null ? $"{c.Nome} (não é operadora ANS)" : c.Nome))}.");
         }
-        return new PlanoDaCarga(new PreviaDaPlanilha(lidas, []) { Cadastros = cadastros }, prontos, novasEspecialidades, novosAtendimentos, novosConvenios, categoria);
+        return new PlanoDaCarga(new PreviaDaPlanilha(lidas, []) { Cadastros = cadastros }, prontos, novosAtendimentos, novosConvenios, categoria);
     }
 
-    /// <summary>Grava o plano: primeiro os cadastros que faltam (convênio, especialidades, atendimentos), depois preços e pacotes, cada um pelo serviço de sempre.</summary>
+    /// <summary>Grava o plano: primeiro os cadastros que faltam (convênio, atendimentos), depois preços e pacotes, cada um pelo serviço de sempre.</summary>
     private async Task<ResultadoDaImportacao> GravarAsync(PlanoDaCarga plano, CancellationToken ct)
     {
         var recusadas = new List<LinhaLida>();
@@ -531,16 +514,10 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
             if (r is not { Sucesso: true }) falhas[$"c|{NomesEquivalentes.Chave(c.Nome)}"] = $"O convênio {c.Nome} não foi criado: {r?.Mensagem ?? "cadastro indisponível."}";
         }
 
-        foreach (var e in plano.Especialidades)
-        {
-            var r = especialidades is null ? null : await especialidades.CriarAsync(new DadosDaEspecialidade(e, null, null), ct).ConfigureAwait(false);
-            if (r is not { Sucesso: true }) falhas[$"e|{NomesEquivalentes.Chave(e)}"] = $"A especialidade {e} não foi criada: {r?.Mensagem ?? "cadastro indisponível."}";
-        }
-
         foreach (var a in plano.Atendimentos)
         {
             var r = marcacao is null ? null
-                : await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento(a.Nome, a.Natureza, a.Duracao, a.Especialidade, null, null), ct).ConfigureAwait(false);
+                : await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento(a.Nome, a.Natureza, a.Duracao, null, null, null), ct).ConfigureAwait(false);
             if (r is not { Sucesso: true }) falhas[$"a|{NomesEquivalentes.Chave(a.Nome)}"] = $"{a.Nome} não foi criado: {r?.Mensagem ?? "cadastro indisponível."}";
         }
 
@@ -554,7 +531,6 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
         foreach (var item in plano.Prontos)
         {
             var falha = (item.Convenio is { } cn ? falhas.GetValueOrDefault($"c|{NomesEquivalentes.Chave(cn)}") : null)
-                ?? (item.Especialidade is { } en ? falhas.GetValueOrDefault($"e|{NomesEquivalentes.Chave(en)}") : null)
                 ?? (item.Atendimento is { } an ? falhas.GetValueOrDefault($"a|{NomesEquivalentes.Chave(an)}") : null);
             if (falha is not null)
             {
@@ -574,7 +550,7 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
             else
             {
                 r = await tabela.IncluirPrecoAsync(new NovoPrecoDoParticular(item.Tipo!.Value, item.Codigo, null, item.Descricao, item.Valor, item.Desde,
-                    item.Especialidade, atendimentoId, convenioId), ct).ConfigureAwait(false);
+                    null, atendimentoId, convenioId), ct).ConfigureAwait(false);
             }
 
             if (r.Sucesso) gravadas++;
@@ -584,9 +560,11 @@ public sealed class ImportacaoPorPlanilha(IDadosDoFinanceiro dados, IUsuarioAtua
         return new ResultadoDaImportacao(gravadas, [.. recusadas, .. plano.Previa.Linhas.Where(l => l.Situacao == SituacaoDaLinha.Erro)]);
     }
 
-    /// <summary>A natureza do cadastro serve para o tipo da linha: consulta e retorno se aceitam; exame só exame; sessão (e pacote) só sessão.</summary>
-    private static bool Compativeis(TipoDeAgendamento doCadastro, TipoDeAgendamento daLinha) =>
-        Agendamento.EhConsulta(doCadastro) ? Agendamento.EhConsulta(daLinha) : doCadastro == daLinha;
+    /// <summary>
+    /// A natureza do cadastro serve para o tipo da linha. v95: a mesma natureza (o retorno é um tipo próprio, com o próprio preço:
+    /// o preço de retorno num tipo de consulta nunca seria achado ao marcar).
+    /// </summary>
+    private static bool Compativeis(TipoDeAgendamento doCadastro, TipoDeAgendamento daLinha) => doCadastro == daLinha;
 
     private static string NomeDaNatureza(TipoDeAgendamento n) => n switch
     {

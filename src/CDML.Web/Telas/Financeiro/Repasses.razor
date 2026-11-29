@@ -75,7 +75,7 @@
                             @* G21: a linha inteira abre o detalhe (o botão do nome continua sendo o caminho do teclado). *@
                             <tr @key="p.ProfissionalId" data-linha-profissional="@p.Nome" @onclick="() => EscolherAsync(p.ProfissionalId)">
                                 <td><button type="button" class="link-linha" data-profissional="@p.Nome" @onclick="() => EscolherAsync(p.ProfissionalId)" @onclick:stopPropagation="true">
-                                    <span class="pessoa"><span class="iniciais" aria-hidden="true">@Iniciais(p.Nome)</span><Celula Sub="@p.Especialidade"><span class="forte">@p.Nome</span></Celula></span></button></td>
+                                    <span class="pessoa"><span class="iniciais" aria-hidden="true">@Iniciais(p.Nome)</span><Celula><span class="forte">@p.Nome</span></Celula></span></button></td>
                                 <td class="num" data-rotulo="Atendimentos">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
                                 <td class="num" data-rotulo="Particular"><Valor Quantia="p.DoParticular" /></td>
                                 <td class="num" data-rotulo="Convênio"><Valor Quantia="p.DoConvenio" /></td>
@@ -93,7 +93,7 @@
 }
 
 <Flutuante Aberto="_escolhido is not null" OnFechar="FecharDetalhe" Id="repasse-do-profissional" Tipo="modal modal--acao modal--detalhe"
-           Titulo="@(_detalhe.Dado?.Nome ?? "Repasse")" Subtitulo="@(_detalhe.Dado is { } dd ? $"{dd.Especialidade} · {_periodo.Rotulo}" : null)">
+           Titulo="@(_detalhe.Dado?.Nome ?? "Repasse")" Subtitulo="@(_detalhe.Dado is not null ? _periodo.Rotulo : null)">
     <Miniatura>@Iniciais(_detalhe.Dado?.Nome ?? "?")</Miniatura>
     <ChildContent>
         @if (VistaNoLugarDe_ajuste() is { } vistaNoLugar)

@@ -53,6 +53,14 @@ public sealed class AutorizacaoDoAgendamento
     /// <summary>O convênio para o qual foi pedida (se o paciente trocar de convênio, esta não vale mais).</summary>
     public Guid ConvenioId { get; private set; }
 
+    /// <summary>"Juntar convênios" (v95): o que era do convênio que sai passa ao que fica. Verdadeiro se mudou.</summary>
+    public bool JuntarConvenio(Guid sai, Guid fica)
+    {
+        if (ConvenioId != sai) return false;
+        ConvenioId = fica;
+        return true;
+    }
+
     /// <summary>O código TUSS do que foi pedido (nulo quando o convênio pede autorização para tudo e o horário não tem código).</summary>
     public string? CodigoDoProcedimento { get; private set; }
 

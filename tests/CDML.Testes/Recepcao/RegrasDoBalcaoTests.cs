@@ -42,44 +42,42 @@ public class RegrasDoBalcaoTests
         PrecoDoParticular.Criar(TipoDeAgendamento.Consulta, codigo, prof, "Consulta em consultório", valor, de ?? new DateOnly(2026, 1, 1), Joana, Agora, especialidade, tipoDaAgenda);
 
     [Fact]
-    public void Especialidade_e_tipo_de_atendimento_na_ordem_do_dono_e_sem_eles_vale_o_de_antes()
+    public void Tipo_de_atendimento_e_profissional_na_ordem_e_a_especialidade_nao_conta()
     {
+        // v95 (dono, 29/11/2026: "retirar todo vínculo de especialidade"): profissional + tipo > profissional > tipo > geral; o código acima
+        // de tudo. O preço antigo só por especialidade (sem tipo) não vale para nada; no preço com tipo, a especialidade é ignorada.
         var geral = PrecoDe(200m);
         var soDoTipo = PrecoDe(210m, tipoDaAgenda: ConsultaDaAgenda);
         var cardio = PrecoDe(240m, especialidade: "Cardiologia");
-        var cardioConsulta = PrecoDe(250m, especialidade: "Cardiologia", tipoDaAgenda: ConsultaDaAgenda);
-        var cardioRetorno = PrecoDe(0m, especialidade: "Cardiologia", tipoDaAgenda: RetornoDaAgenda);
-        var dermatoConsulta = PrecoDe(300m, especialidade: "Dermatologia", tipoDaAgenda: ConsultaDaAgenda);
+        var doRetorno = PrecoDe(0m, especialidade: "Cardiologia", tipoDaAgenda: RetornoDaAgenda);
         var daLivia = PrecoDe(320m, prof: Livia);
         var daLiviaConsulta = PrecoDe(330m, prof: Livia, tipoDaAgenda: ConsultaDaAgenda);
-        var tabela = new[] { geral, soDoTipo, cardio, cardioConsulta, cardioRetorno, dermatoConsulta, daLivia, daLiviaConsulta };
+        var tabela = new[] { geral, soDoTipo, cardio, doRetorno, daLivia, daLiviaConsulta };
         var dia = new DateOnly(2026, 11, 24);
         decimal? Valor(Guid prof, string? esp, Guid? tipo) => TabelaDoParticular.PrecoPara(tabela, TipoDeAgendamento.Consulta, null, prof, dia, esp, tipo)?.Valor;
 
-        Valor(Livia, "Cardiologia", ConsultaDaAgenda).Should().Be(330m, "profissional + tipo de atendimento é o mais específico");
-        Valor(Livia, "Cardiologia", RetornoDaAgenda).Should().Be(320m, "profissional vence especialidade + tipo");
-        Valor(Caio, "cardiologia ", ConsultaDaAgenda).Should().Be(250m, "especialidade + tipo (o nome confere sem caixa nem espaço)");
-        Valor(Caio, "Cardiologia", RetornoDaAgenda).Should().Be(0m, "retorno de cardiologia a R$ 0 é preço, não falta de preço");
-        Valor(Caio, "Cardiologia", null).Should().Be(240m, "especialidade sozinha vence o tipo sozinho");
-        Valor(Caio, "Dermatologia", ConsultaDaAgenda).Should().Be(300m);
-        Valor(Caio, "Pediatria", ConsultaDaAgenda).Should().Be(210m, "tipo de atendimento sozinho vence o geral");
-        Valor(Caio, null, null).Should().Be(200m, "sem especialidade nem tipo, vale o geral de antes");
-        TabelaDoParticular.PrecoPara([geral, cardio, cardioConsulta], TipoDeAgendamento.Consulta, null, Caio, dia)!.Valor.Should().Be(200m,
-            "os chamadores antigos (sem especialidade e tipo) seguem com o mesmo preço");
-        PrecoDe(500m, especialidade: "Cardiologia", tipoDaAgenda: ConsultaDaAgenda, codigo: "10101012").Especificidade
+        Valor(Livia, null, ConsultaDaAgenda).Should().Be(330m, "profissional + tipo de atendimento é o mais específico");
+        Valor(Livia, null, RetornoDaAgenda).Should().Be(320m, "a exceção do profissional vence o tipo");
+        Valor(Caio, null, ConsultaDaAgenda).Should().Be(210m, "o preço do tipo");
+        Valor(Caio, "Dermatologia", ConsultaDaAgenda).Should().Be(210m, "a especialidade passada não muda nada");
+        Valor(Caio, null, RetornoDaAgenda).Should().Be(0m, "o retorno a R$ 0 é preço (a especialidade guardada nele é ignorada)");
+        Valor(Caio, "Cardiologia", null).Should().Be(200m, "o preço antigo só por especialidade não vale: fica o geral");
+        cardio.Legado.Should().BeTrue();
+        cardio.ServePara(TipoDeAgendamento.Consulta, null, Caio, "Cardiologia").Should().BeFalse("prova negativa: nem com a especialidade certa");
+        PrecoDe(500m, tipoDaAgenda: ConsultaDaAgenda, codigo: "10101012").Especificidade
             .Should().BeGreaterThan(daLiviaConsulta.Especificidade, "o código do procedimento continua acima de tudo");
     }
 
     [Fact]
-    public void Vigencia_da_especialidade_preco_novo_da_mesma_chave_fecha_o_anterior_e_outra_chave_nao()
+    public void Vigencia_preco_novo_do_mesmo_tipo_fecha_o_anterior_e_outro_tipo_nao()
     {
         var antigo = PrecoDe(230m, especialidade: "Cardiologia", tipoDaAgenda: ConsultaDaAgenda);
-        antigo.MesmaChave(TipoDeAgendamento.Consulta, null, null, " cardiologia", ConsultaDaAgenda).Should().BeTrue();
+        antigo.MesmaChave(TipoDeAgendamento.Consulta, null, null, null, ConsultaDaAgenda).Should().BeTrue("v95: a especialidade não faz parte da chave");
         antigo.MesmaChave(TipoDeAgendamento.Consulta, null, null, "Cardiologia", RetornoDaAgenda).Should().BeFalse("outro tipo de atendimento é outro preço");
-        antigo.MesmaChave(TipoDeAgendamento.Consulta, null, null, null, ConsultaDaAgenda).Should().BeFalse("sem especialidade é outro preço");
+        PrecoDe(240m, especialidade: "Cardiologia").MesmaChave(TipoDeAgendamento.Consulta, null, null).Should().BeFalse("o preço antigo só por especialidade não é a chave de nada");
         antigo.EncerrarAntesDe(new DateOnly(2026, 11, 24), Joana, Agora);
-        var novo = PrecoDe(250m, especialidade: "Cardiologia", tipoDaAgenda: ConsultaDaAgenda, de: new DateOnly(2026, 11, 24));
-        decimal? Em(DateOnly d) => TabelaDoParticular.PrecoPara([antigo, novo], TipoDeAgendamento.Consulta, null, Caio, d, "Cardiologia", ConsultaDaAgenda)?.Valor;
+        var novo = PrecoDe(250m, tipoDaAgenda: ConsultaDaAgenda, de: new DateOnly(2026, 11, 24));
+        decimal? Em(DateOnly d) => TabelaDoParticular.PrecoPara([antigo, novo], TipoDeAgendamento.Consulta, null, Caio, d, null, ConsultaDaAgenda)?.Valor;
         Em(new DateOnly(2026, 11, 23)).Should().Be(230m);
         Em(new DateOnly(2026, 11, 24)).Should().Be(250m);
         FluentActions.Invoking(() => PrecoDe(-1m)).Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("valor");

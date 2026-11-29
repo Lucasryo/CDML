@@ -175,6 +175,44 @@ public sealed class ConveniosDaPrevia(FaturamentoDaPrevia f, IRelogio relogio) :
         TrocarAsync(convenioId, c => (c with { Situacao = SituacaoDoConvenio.Encerrado, EncerradoEm = em }, null),
             $"Convênio encerrado em {Formato.Data(em)}. As guias e as contas dele continuam nos relatórios.", ct);
 
+    public async Task<PreviaDaJuncao> PreverJuncaoAsync(Guid sai, Guid fica, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (f.Trava)
+        {
+            var s = f.Convenios.First(c => c.ConvenioId == sai);
+            var x = f.Convenios.First(c => c.ConvenioId == fica);
+            var hoje = relogio.Hoje;
+            var precos = f.Precos.Count(p => p.ConvenioId == sai);
+            var historico = f.Precos.Count(p => p.ConvenioId == sai && (p.Linha.VigenteAte is null || p.Linha.VigenteAte >= hoje)
+                && f.Precos.Any(o => o.ConvenioId == fica && o.Linha.CodigoTuss == p.Linha.CodigoTuss && (o.Linha.VigenteAte is null || o.Linha.VigenteAte >= hoje)));
+            List<string> impedimentos = x.Situacao == SituacaoDoConvenio.Encerrado ? [$"{x.Nome} está encerrado: escolha um convênio ativo para ficar."] : [];
+            return new PreviaDaJuncao(sai, s.Nome, s.EhOperadoraAns, fica, x.Nome, x.EhOperadoraAns, precos, historico, 0, 0, s.GuiasNaoBaixadas, 0, 0, impedimentos);
+        }
+    }
+
+    public async Task<ResultadoDaAcao> JuntarAsync(Guid sai, Guid fica, bool ficaEhOperadoraAns, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        lock (f.Trava)
+        {
+            var i = f.Convenios.FindIndex(c => c.ConvenioId == sai);
+            var j = f.Convenios.FindIndex(c => c.ConvenioId == fica);
+            if (i < 0 || j < 0 || i == j) return ResultadoDaAcao.Recusado("Escolha o convênio que fica.");
+            var hoje = relogio.Hoje;
+            for (var k = 0; k < f.Precos.Count; k++)
+            {
+                if (f.Precos[k].ConvenioId == sai) f.Precos[k] = (fica, f.Precos[k].Linha);
+            }
+
+            var nome = f.Convenios[i].Nome;
+            f.Convenios[i] = f.Convenios[i] with { Situacao = SituacaoDoConvenio.Encerrado, EncerradoEm = hoje, Nome = $"{nome} (juntado em {f.Convenios[j].Nome})" };
+            f.Convenios[j] = f.Convenios[j] with { EhOperadoraAns = ficaEhOperadoraAns };
+        }
+
+        return ResultadoDaAcao.Feito("Convênios juntados. O que saiu ficou encerrado, com o nome de onde foi parar.");
+    }
+
     public async Task<ResultadoDaAcao> ExcluirAsync(Guid convenioId, CancellationToken ct = default)
     {
         await Espera.Curta(ct);

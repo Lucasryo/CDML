@@ -9,7 +9,7 @@ using CDML.Dominio.Financeiro;
 namespace CDML.Aplicacao.Faturamento.Servicos;
 
 /// <summary>Convênios de faturamento e tabela de preço: criar, pausar, encerrar; excluir só o que nunca foi usado.</summary>
-public sealed class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
+public sealed partial class ServicoDeConvenios(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDeConvenios
 {
     public Task<Resultado<Guid>> CriarAsync(DadosDoConvenioDeFaturamento dados, CancellationToken ct = default) =>

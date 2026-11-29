@@ -42,8 +42,15 @@ public sealed class PrecoDoParticular
     /// <summary>O profissional (<c>ProfissionalDaClinica</c>). Nulo: vale para todos.</summary>
     public Guid? ProfissionalId { get; private set; }
 
-    /// <summary>A especialidade (o mesmo nome do cadastro de especialidades, que é o do profissional). Nulo: todas.</summary>
+    /// <summary>
+    /// v95 (dono, 29/11/2026: "retirar todo vínculo de especialidade"): coluna SEM USO na regra. O preço que só tinha especialidade
+    /// (sem tipo de atendimento) é <see cref="Legado"/> e não serve mais a nada (o tipo dele ganhou a cópia, ServicosSemEspecialidade);
+    /// no preço com tipo, ela é ignorada. A limpeza da produção deixa nula (LimpezaDasEspecialidades). Fica no banco: só acrescenta.
+    /// </summary>
     public string? Especialidade { get; private set; }
+
+    /// <summary>v95: o preço antigo por especialidade sem tipo de atendimento (nem código). Fica no histórico e não vale para nada.</summary>
+    public bool Legado => Especialidade is not null && TipoDeAtendimentoId is null && CodigoDoProcedimento is null;
 
     /// <summary>O tipo de atendimento da agenda (<c>TipoDeAtendimentoDaAgenda</c>, a "modalidade"). Nulo: todos.</summary>
     public Guid? TipoDeAtendimentoId { get; private set; }
@@ -53,6 +60,14 @@ public sealed class PrecoDoParticular
     /// Nulo: preço do particular. Um preço de convênio nunca serve ao particular, nem o contrário (<see cref="ServePara"/>).
     /// </summary>
     public Guid? ConvenioId { get; private set; }
+
+    /// <summary>"Juntar convênios" (v95): o que era do convênio que sai passa ao que fica. Verdadeiro se mudou.</summary>
+    public bool JuntarConvenio(Guid sai, Guid fica)
+    {
+        if (ConvenioId != sai) return false;
+        ConvenioId = fica;
+        return true;
+    }
 
     public string Descricao { get; private set; }
 
@@ -72,26 +87,30 @@ public sealed class PrecoDoParticular
     public string? EncerradoPorNome { get; private set; }
 
     /// <summary>
-    /// O mais específico vence (dono, 24/11/2026): profissional + tipo de atendimento &gt; profissional &gt; especialidade + tipo de
-    /// atendimento &gt; especialidade &gt; tipo de atendimento &gt; o geral. O código do procedimento continua acima de tudo, como antes
-    /// (código e profissional &gt; código &gt; profissional).
+    /// O mais específico vence: profissional + tipo de atendimento &gt; profissional &gt; tipo de atendimento &gt; o geral; o código do
+    /// procedimento continua acima de tudo. v95 (dono: "sem especialidades"): a especialidade não conta.
     /// </summary>
     public int Especificidade => (CodigoDoProcedimento is null ? 0 : 10) + (ProfissionalId is not null
         ? (TipoDeAtendimentoId is null ? 4 : 5)
-        : Especialidade is not null ? (TipoDeAtendimentoId is null ? 2 : 3)
         : TipoDeAtendimentoId is null ? 0 : 1);
 
     public bool VigenteEm(DateOnly data) => data >= VigenteDe && (VigenteAte is null || data <= VigenteAte);
 
-    /// <summary>Mesma chave: o preço novo fecha este.</summary>
+    /// <summary>
+    /// Mesma chave: o preço novo fecha este. v95: a especialidade não faz parte da chave (o parâmetro ficou sem uso, para quem ainda
+    /// o passa); o preço <see cref="Legado"/> não é a chave de nada.
+    /// </summary>
     public bool MesmaChave(TipoDeAgendamento tipo, string? codigo, Guid? profissionalId, string? especialidade = null, Guid? tipoDeAtendimentoId = null, Guid? convenioId = null) =>
-        ConvenioId == (convenioId == Guid.Empty ? null : convenioId) && Tipo == tipo && CodigoDoProcedimento == LimparCodigo(codigo) && ProfissionalId == profissionalId
-        && string.Equals(Especialidade, LimparEspecialidade(especialidade), StringComparison.OrdinalIgnoreCase) && TipoDeAtendimentoId == (tipoDeAtendimentoId == Guid.Empty ? null : tipoDeAtendimentoId);
+        !Legado && ConvenioId == (convenioId == Guid.Empty ? null : convenioId) && Tipo == tipo && CodigoDoProcedimento == LimparCodigo(codigo) && ProfissionalId == profissionalId
+        && TipoDeAtendimentoId == (tipoDeAtendimentoId == Guid.Empty ? null : tipoDeAtendimentoId);
 
-    /// <summary>Serve para o atendimento: mesmo tipo e, se o preço tem código, profissional, especialidade ou tipo de atendimento, os mesmos.</summary>
+    /// <summary>
+    /// Serve para o atendimento: mesmo tipo e, se o preço tem código, profissional ou tipo de atendimento, os mesmos. v95: a
+    /// especialidade não decide (o parâmetro ficou sem uso); o preço <see cref="Legado"/> não serve.
+    /// </summary>
     public bool ServePara(TipoDeAgendamento tipo, string? codigo, Guid profissionalId, string? especialidade = null, Guid? tipoDeAtendimentoId = null, Guid? convenioId = null) =>
-        ConvenioId == (convenioId == Guid.Empty ? null : convenioId) && Tipo == tipo && (CodigoDoProcedimento is null || CodigoDoProcedimento == LimparCodigo(codigo)) && (ProfissionalId is null || ProfissionalId == profissionalId)
-        && (Especialidade is null || string.Equals(Especialidade, LimparEspecialidade(especialidade), StringComparison.OrdinalIgnoreCase))
+        !Legado && ConvenioId == (convenioId == Guid.Empty ? null : convenioId) && Tipo == tipo && (CodigoDoProcedimento is null || CodigoDoProcedimento == LimparCodigo(codigo))
+        && (ProfissionalId is null || ProfissionalId == profissionalId)
         && (TipoDeAtendimentoId is null || TipoDeAtendimentoId == tipoDeAtendimentoId);
 
     public static PrecoDoParticular Criar(TipoDeAgendamento tipo, string? codigo, Guid? profissionalId, string descricao, decimal valor, DateOnly vigenteDe,
@@ -191,6 +210,9 @@ public sealed class PrecoDoParticular
         EncerradoEm = agora;
         EncerradoPorNome = autor.Nome;
     }
+
+    /// <summary>v95: a limpeza tira a especialidade do preço que tem tipo de atendimento (o legado guarda a dele, como histórico).</summary>
+    public void TirarEspecialidade() => Especialidade = null;
 
     /// <summary>A especialidade foi renomeada no cadastro: o preço passa a guardar o nome novo (no mesmo salvamento da renomeação).</summary>
     public void RenomearEspecialidade(string novoNome) => Especialidade = LimparEspecialidade(novoNome);
