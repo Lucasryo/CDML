@@ -250,3 +250,4 @@ celular, `col-folga` tem `max-width: 0` (estica e corta com reticências dentro 
 coluna ao lado a 768 — o robô das mudanças acusou "texto sobreposto".
 - Rótulo curto que deve ser o título do cartão: `col-folga col-folga--rotulo` (largura do conteúdo, sem corte).
 - Coluna que estica (nome longo): `col-folga` com o texto dentro de `<Celula>`.
+- (v93, 2ª falha) Rótulo em `col-folga--rotulo` não quebra: a coluna seguinte, de texto longo, precisa de `quebra quebra--livre`, senão a tabela alarga e empurra as ações para fora da caixa no tablet (TodasAsTelas a 768: "passa da caixa").
