@@ -523,7 +523,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         {
             var r = await ObterAsync(Dados.Consultar<RecebimentoNoBalcao>().Where(x => x.Id == recebimentoId), "Recebimento não encontrado: recarregue a lista.", null, ct).ConfigureAwait(false);
             r.PedirEstorno(motivo, Autor, Agora);
-            Auditar("balcao.estorno-pedido", nameof(RecebimentoNoBalcao), r.Id, $"Estorno do comprovante {r.NumeroFormatado} pedido por {Autor.Nome}", r.MotivoDoPedidoDeEstorno);
+            Auditar("balcao.estorno-pedido", nameof(RecebimentoNoBalcao), r.Id, $"Devolução do comprovante {r.NumeroFormatado} pedida por {Autor.Nome}", r.MotivoDoPedidoDeEstorno);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
@@ -603,7 +603,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             }
 
             Auditar("balcao.estornado", nameof(RecebimentoNoBalcao), r.Id,
-                $"Comprovante {r.NumeroFormatado} estornado ({Moeda(r.Total)} em {Formas(r.Partes.Select(x => x.Forma))}); a conta a receber do atendimento volta a ficar em aberto",
+                $"Comprovante {r.NumeroFormatado} devolvido ({Moeda(r.Total)} em {Formas(r.Partes.Select(x => x.Forma))}); a conta a receber do atendimento volta a ficar em aberto",
                 r.MotivoDoEstorno);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);

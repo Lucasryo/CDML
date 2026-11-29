@@ -46,7 +46,7 @@
         @if (Usuario.Pode(P.Estornar))
         {
             @if (c.PagaEm is not null)
-            {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirSemVolta(c, true)" data-acao="estornar-pagamento">Estornar pagamento</Botao>}
+            {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirSemVolta(c, true)" data-acao="estornar-pagamento">Devolver o pagamento</Botao>}
             else
             {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirSemVolta(c, false)" data-acao="cancelar-conta">Cancelar conta</Botao>}
         }
@@ -93,13 +93,13 @@
 
 @* ---------- Estornar o pagamento ou cancelar a conta: sem volta, com motivo ---------- *@
 <Flutuante Aberto="_semVolta is not null" OnFechar="() => _semVolta = null" Id="acao-na-conta" Tipo="modal modal--dialogo"
-           Titulo="@(_estornando ? "Estornar o pagamento?" : "Cancelar a conta?")"
-           Subtitulo="@(_semVolta is null ? null : _estornando ? $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)} volta: a conta reabre e o estorno fica na trilha." : $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)}: sai do em aberto e continua na trilha, com o motivo.")">
+           Titulo="@(_estornando ? "Devolver o pagamento?" : "Cancelar a conta?")"
+           Subtitulo="@(_semVolta is null ? null : _estornando ? $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)} volta: a conta reabre e a devolução fica na trilha." : $"{_semVolta.Quem} · {Formato.Dinheiro(_semVolta.Valor)}: sai do em aberto e continua na trilha, com o motivo.")">
     <ChildContent>
         @if (_rSemVolta is { Ok: false, Erros.Count: 0 } rsv) {<Aviso Tipo="erro" data-recusa>@rsv.Mensagem</Aviso>}
         <CampoTexto Rotulo="Motivo" Id="cp-motivo-acao" @bind-Valor="_motivoSemVolta" Erro="@_rSemVolta?.Erro("Motivo")" Exemplo="@(_estornando ? "Pago em duplicidade" : "Lançada por engano")" data-foco />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _semVolta = null">Voltar</Botao><Botao Tipo="perigo" OnClick="ConfirmarSemVoltaAsync" RotuloAoGravar="@(_estornando ? "Estornando…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_estornando ? "Estornar" : "Cancelar a conta")</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _semVolta = null">Voltar</Botao><Botao Tipo="perigo" OnClick="ConfirmarSemVoltaAsync" RotuloAoGravar="@(_estornando ? "Devolvendo…" : "Cancelando…")" data-acao="confirmar-acao-na-conta">@(_estornando ? "Devolver" : "Cancelar a conta")</Botao></Rodape>
 </Flutuante>
 
 @code {

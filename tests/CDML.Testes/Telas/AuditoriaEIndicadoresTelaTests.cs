@@ -103,7 +103,7 @@ public class IndicadoresTelaTests : ContextoDasTelas
         t.Find("[data-periodo]").TextContent.Should().Be("De 01/11/2026 até hoje, 12/11/2026.");
         t.FindAll(".segmentado:not(.segmentado--abas) [role=tab]").Select(a => a.TextContent).Should().Equal("Semana", "Mês", "Trimestre", "Ano");
         RotulosDoTopo(t).Should().Equal("Receita sobre a meta", "Prazo real de pagamento", "Glosa", "Particular em atraso");
-        t.Find("[data-numero=prazo]").TextContent.Should().Contain("31").And.Contain("da baixa ao retorno registrado, em 2 guias");
+        t.Find("[data-numero=prazo]").TextContent.Should().Contain("31").And.Contain("do registro da guia ao retorno registrado, em 2 guias");
         t.Find("[data-numero=glosa] [data-conta]").TextContent.Should().Be("34,5%");
         t.Find("[data-numero=glosa]").TextContent.Should().Contain($"{Formato.Dinheiro(120.75m)} de {Formato.Dinheiro(350.20m)}");
         t.Find("[data-glosa-anterior]").TextContent.Should().Be("era 54,4% em outubro");

@@ -53,8 +53,15 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == tipo && p.ConvenioId == convenioId), ct).ConfigureAwait(false);
-        var especialidade = await ContaDoAgendamento.EspecialidadeAsync(Dados, profissionalId, ct).ConfigureAwait(false);
-        return TabelaDoParticular.PrecoPara(precos, tipo, null, profissionalId, data, especialidade, tipoDeAtendimentoId, convenioId)?.Valor;
+        // v93: o mesmo catálogo da conta do agendamento (a especialidade do serviço escolhido; sem preço por ela, a do profissional).
+        return (await ContaDoAgendamento.PrecoPeloCatalogoAsync(Dados, precos, tipo, null, profissionalId, data, tipoDeAtendimentoId, convenioId, ct).ConfigureAwait(false))?.Valor;
+    }
+
+    public async Task<RetornoGratis?> RetornoGratisAsync(Guid pacienteId, Guid profissionalId, Guid? tipoDeAtendimentoId, DateOnly data, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var especialidade = await RegraDoRetorno.EspecialidadeDoAtendimentoAsync(Dados, profissionalId, tipoDeAtendimentoId, ct).ConfigureAwait(false);
+        return await RegraDoRetorno.GratisAsync(Dados, pacienteId, profissionalId, especialidade, data, null, ct).ConfigureAwait(false);
     }
 
     public Task<GradeDaAgenda?> GradeDaSemanaAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct = default) =>

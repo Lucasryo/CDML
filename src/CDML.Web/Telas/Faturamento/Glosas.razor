@@ -26,7 +26,7 @@
         <AjudaDaTela Tela="Glosas e recursos" Serve="Mostra as guias que o convênio pagou a menos e acompanha o recurso de cada uma, do preparo à resposta do convênio." Termos="Termos" />
     </div>
 </header>
-<PortaComVisoes Grupo="PortasDoFinanceiro.Convenios" Ativa="glosas" />
+<PortaDosConvenios Ativa="glosas" />
 
 @switch (_leitura.Estado)
 {
@@ -44,7 +44,7 @@
         if (fila.Itens.Count == 0)
         {
             <EstadoVazio Titulo="Nenhuma glosa" Texto="A glosa nasce em Guias, quando o pagamento registrado da operadora é menor que o valor da guia.">
-                <Acoes><Botao Href="faturamento/guias?situacao=baixada">Ver as guias baixadas</Botao></Acoes>
+                <Acoes><Botao Href="faturamento/guias?situacao=baixada">Ver as guias registradas</Botao></Acoes>
             </EstadoVazio>
             break;
         }
@@ -77,7 +77,7 @@
         @if (n.SemPrazo > 0)
         {
             <FaixaDeAcao data-sem-prazo>@Formato.Quantos(n.SemPrazo, "glosa a recorrer é de convênio", "glosas a recorrer são de convênio") sem prazo de recurso cadastrado: o sistema não sabe quando vence.
-                <a class="link" href="configuracao/convenios">Informar o prazo em Convênios e preços</a></FaixaDeAcao>
+                <a class="link" href="configuracao/convenios">Informar o prazo em Convênios</a></FaixaDeAcao>
         }
         <Abas Itens="AbasDaFila(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Etapa do recurso" />
         var itens = DaAba(fila.Itens);

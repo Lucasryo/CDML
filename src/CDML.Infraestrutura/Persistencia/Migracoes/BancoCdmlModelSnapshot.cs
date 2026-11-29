@@ -551,6 +551,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<int>("Ordem")
                         .HasColumnType("integer");
 
+                    b.Property<int>("RetornoGratisEmDias")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(30);
+
                     b.Property<string>("TextoALigar")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");

@@ -40,7 +40,7 @@ public sealed partial class ServicoDeRepasses
             var chave = ajuste.ChaveDeOrigem;
             if (await Dados.ExisteAsync(Dados.Ler<ItemDaProducaoNoFechamento>().Where(i => i.ChaveDeOrigem == chave && i.EstornadoEm == null), ct).ConfigureAwait(false))
             {
-                throw new RegraVioladaException("Este ajuste já está num fechamento: para tirá-lo, estorne o fechamento.", "ajuste");
+                throw new RegraVioladaException("Este ajuste já está num fechamento: para tirá-lo, reabra o mês.", "ajuste");
             }
 
             ajuste.Cancelar(motivo, Autor, Agora);

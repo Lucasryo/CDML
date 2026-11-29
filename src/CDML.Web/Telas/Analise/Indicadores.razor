@@ -93,7 +93,7 @@
             }
             @if (cv is not null)
             {
-                <Indicador Rotulo="Prazo real de pagamento" Indice="@(i++)" Apoio="@(cv.PrazoRealEmDias is null ? "nenhuma guia com retorno no período" : $"da baixa ao retorno registrado, em {Formato.Quantos(cv.GuiasComRetorno, "guia", "guias")}")" data-numero="prazo">
+                <Indicador Rotulo="Prazo real de pagamento" Indice="@(i++)" Apoio="@(cv.PrazoRealEmDias is null ? "nenhuma guia com retorno no período" : $"do registro da guia ao retorno registrado, em {Formato.Quantos(cv.GuiasComRetorno, "guia", "guias")}")" data-numero="prazo">
                     @if (cv.PrazoRealEmDias is { } dias) {<span data-conta>@dias</span><span class="t-16 suave"> @(dias == 1 ? "dia" : "dias")</span>} else {<span class="suave" data-sem-dado>Sem dado</span>}
                 </Indicador>
                 <Indicador Rotulo="Glosa" Indice="@(i++)" data-numero="glosa">
@@ -163,14 +163,14 @@
             if (cv.Convenios.Count == 0)
             {
                 <EstadoVazio Titulo="Nenhuma guia com retorno no período" Texto="@($"Glosa e prazo real são medidos nas guias com o pagamento do convênio registrado. Nenhum retorno foi registrado {NoPeriodo(d.Intervalo)}: escolha um período maior ou registre os pagamentos em Guias.")">
-                    <Acoes><Botao Href="faturamento/guias?situacao=baixada">Ver as guias baixadas</Botao></Acoes>
+                    <Acoes><Botao Href="faturamento/guias?situacao=baixada">Ver as guias registradas</Botao></Acoes>
                 </EstadoVazio>
                 break;
             }
             var maiorPrazo = Math.Max(1, cv.Convenios.Max(c => Math.Max(c.PrazoRealEmDias, c.PrazoCombinadoEmDias)));
             <section class="secao" aria-labelledby="ind-prazo" data-prazo-por-convenio>
                 <div><h2 id="ind-prazo">Em quantos dias cada convênio paga</h2>
-                    <p class="suave t-12">Da baixa da guia no portal ao retorno registrado em Guias, nas guias com retorno @NoPeriodo(d.Intervalo). O combinado é o prazo do cadastro do convênio.</p></div>
+                    <p class="suave t-12">Do registro da guia no portal ao retorno registrado em Guias, nas guias com retorno @NoPeriodo(d.Intervalo). O combinado é o prazo do cadastro do convênio.</p></div>
                 <div class="tabela-caixa"><div class="tabela-rolagem">
                     <table class="tabela" data-tabela-rotulada>
                         <thead><tr><th scope="col">Convênio</th><th scope="col" class="num">Guias</th><th scope="col" class="num">Combinado</th><th scope="col" class="num">Real</th><th scope="col" class="col-folga">Real contra o combinado</th></tr></thead>
@@ -288,8 +288,8 @@
         new("Entrou no período", "O dinheiro que entrou nas contas do primeiro dia do período até hoje, comparado ao período anterior até o mesmo ponto."),
         new("Receita sobre a meta", "O que entrou na semana (de segunda a domingo) ou no mês, dividido pela meta que a gerência informou, em % inteiro arredondado para baixo: 100 % só quando a meta foi alcançada."),
         new("Ritmo por dia útil", "Quanto precisa entrar em cada dia útil que falta, contando hoje, para chegar à meta. Fim de semana e feriado não contam."),
-        new("Prazo real", "Média dos dias entre a baixa da guia no portal e o retorno do convênio registrado em Guias. Não é a data do crédito conferido no banco."),
-        new("Ticket médio", "O que entrou no balcão no período dividido pelo número de recebimentos. Estorno não conta."),
+        new("Prazo real", "Média dos dias entre o registro da guia no portal e o retorno do convênio registrado em Guias. Não é a data do crédito conferido no banco."),
+        new("Ticket médio", "O que entrou no balcão no período dividido pelo número de recebimentos. Devolução não conta."),
         new("Faltas", "Pacientes particulares que não vieram, sobre os atendidos mais os que faltaram, no período."),
         new("Glosa", "O valor que os convênios deixaram de pagar, dividido pelo valor apresentado, nas guias com retorno registrado no período."),
     ];

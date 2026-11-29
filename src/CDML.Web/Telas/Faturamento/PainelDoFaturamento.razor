@@ -18,7 +18,7 @@
     <div class="painel-cab__titulo">
         <div class="linha g-8">
             <h1>Painel do faturamento</h1>
-            <AjudaDaTela Tela="Painel do faturamento" Serve="Mostra quanto falta baixar no portal dos convênios, o que pede ação hoje e as guias do período por situação e por convênio." Termos="Termos" />
+            <AjudaDaTela Tela="Painel do faturamento" Serve="Mostra quanto falta registrar no portal dos convênios, o que pede ação hoje e as guias do período por situação e por convênio." Termos="Termos" />
         </div>
         <p data-periodo>@RotuloDoPeriodo</p>
     </div>
@@ -26,11 +26,11 @@
         <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do painel" Seletor="true" />
         @if (_leitura.Dado is not { NenhumaGuia: true })
         {
-            <span class="acao-do-polegar"><Botao Tipo="principal" Icone="check" Href="faturamento/guias?lote=1" data-acao="baixar-em-lote">Baixar em lote</Botao></span>
+            <span class="acao-do-polegar"><Botao Tipo="principal" Icone="check" Href="faturamento/guias?lote=1" data-acao="baixar-em-lote">Registrar em lote</Botao></span>
         }
     </div>
 </header>
-<PortaComVisoes Grupo="PortasDoFinanceiro.Convenios" Ativa="painel" />
+<PortaDosConvenios Ativa="painel" />
 
 @switch (_leitura.Estado)
 {
@@ -52,7 +52,7 @@
         if (p.NenhumaGuia)
         {
             <EstadoVazio Titulo="Nenhuma guia ainda" Texto="Aparecem com o primeiro atendimento de convênio. Antes, confira os convênios e os preços.">
-                <Acoes><Botao Tipo="principal" Href="faturamento/guias?acao=nova">Nova guia</Botao><Botao Href="configuracao/convenios">Convênios e preços</Botao></Acoes>
+                <Acoes><Botao Tipo="principal" Href="faturamento/guias?acao=nova">Nova guia</Botao><Botao Href="configuracao/convenios">Convênios</Botao></Acoes>
             </EstadoVazio>
             break;
         }
@@ -61,13 +61,13 @@
         <div class="inicio">
             <div class="inicio__pilha">
                 @* ---------- Cartão em destaque: falta baixar (as guias prontas do período) ---------- *@
-                <CartaoEmDestaque Id="destaque-faturamento" Icone="check" Rotulo="Falta baixar" Quantia="@(pronta?.Valor ?? 0m)" Chave="faturamento-falta-baixar"
-                                  Apoio="@($"{Formato.Quantos(pronta?.Quantidade ?? 0, "guia pronta", "guias prontas")} para baixar")" data-heroi-faturamento>
+                <CartaoEmDestaque Id="destaque-faturamento" Icone="check" Rotulo="Falta registrar" Quantia="@(pronta?.Valor ?? 0m)" Chave="faturamento-falta-baixar"
+                                  Apoio="@($"{Formato.Quantos(pronta?.Quantidade ?? 0, "guia pronta", "guias prontas")} para registrar")" data-heroi-faturamento>
                     <Acoes><Botao Compacto="true" Href="faturamento/guias?situacao=pronta" data-acao="ver-prontas">Ver guias prontas</Botao></Acoes>
                 </CartaoEmDestaque>
 
                 @* ---------- Faixa de indicadores (fio fino, sem ícone): o que pede ação e o que foi baixado no período ---------- *@
-                <FaixaDeIndicadores Colunas="2" Rotulo="O que pede ação e as baixadas do período">
+                <FaixaDeIndicadores Colunas="2" Rotulo="O que pede ação e as registradas do período">
                     <Indicador Rotulo="Rascunhos com pendência" Indice="1" data-chip-faturamento="pendencia">
                         <ChildContent>
                             @if (p.ComPendencia.Valor > 0) {<span class="indicador--vencido"><Valor Quantia="p.ComPendencia.Valor" /></span>}
@@ -90,8 +90,8 @@
                     {
                         <Indicador Rotulo="A receber de convênio" Indice="3" Apoio="sem acesso ao financeiro" data-chip-faturamento="receber">—</Indicador>
                     }
-                    <Indicador Rotulo="@($"Baixadas {NoPeriodo}")" Indice="4" data-baixadas-periodo
-                               Apoio="@(p.BaixadasNoPeriodo.Guias == 0 ? $"Nenhuma guia baixada {NoPeriodo}" : Formato.Quantos(p.BaixadasNoPeriodo.Guias, "guia", "guias"))">
+                    <Indicador Rotulo="@($"Registradas {NoPeriodo}")" Indice="4" data-baixadas-periodo
+                               Apoio="@(p.BaixadasNoPeriodo.Guias == 0 ? $"Nenhuma guia registrada {NoPeriodo}" : Formato.Quantos(p.BaixadasNoPeriodo.Guias, "guia", "guias"))">
                         <Valor Quantia="p.BaixadasNoPeriodo.Valor" />
                     </Indicador>
                 </FaixaDeIndicadores>
@@ -178,8 +178,8 @@
     private static readonly SituacaoDaGuia[] Etapas = [SituacaoDaGuia.Rascunho, SituacaoDaGuia.Pronta, SituacaoDaGuia.Baixada, SituacaoDaGuia.Paga];
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
-        new("Falta baixar", "As guias prontas, conferidas, que ainda não foram lançadas no portal do convênio."),
-        new("Baixa", "A guia foi lançada no portal do convênio e o número que o portal gerou foi registrado aqui."),
+        new("Falta registrar", "As guias prontas, conferidas, que ainda não foram lançadas no portal do convênio."),
+        new("Registrar a guia", "A guia foi lançada no portal do convênio e o número que o portal gerou foi registrado aqui: ela entra no a receber do convênio."),
         new("Pendência", "O que a conferência achou e impede a guia de ficar pronta."),
     ];
 

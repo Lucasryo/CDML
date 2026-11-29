@@ -38,7 +38,7 @@
                         {
                             <li data-regra="@r.Id">
                                 <div class="pilha g-4">
-                                    <span class="linha linha--quebra g-8"><strong>@r.Nome</strong><Selo Texto="@(!r.Ativa ? "Desativada" : r.Vigente ? "Vigente" : "Fora da vigência")" Tipo="@(r.Vigente ? "sucesso" : "")" /></span>
+                                    <span class="linha linha--quebra g-8"><strong>@r.Nome</strong><Selo Texto="@(!r.Ativa ? "Desativada" : r.Vigente ? "Valendo" : "Fora do prazo")" Tipo="@(r.Vigente ? "sucesso" : "")" /></span>
                                     <span class="t-12 suave">@r.Resumo</span>
                                     <span class="t-12 suave">@Mensagem(r.Modelo) · de novo depois de @r.IntervaloEmDias dias · resultado em @r.JanelaDoResultadoEmDias dias · desde @Formato.Data(r.VigenteDesde)@(r.VigenteAte is { } a ? $" até {Formato.Data(a)}" : null)</span>
                                     <span class="t-12 suave">Cadastrada por @r.CriadaPor em @Formato.DataHora(r.CriadaEm)@(r.AlteradaPor is { } ap ? $" · alterada por {ap} em {Formato.DataHora(r.AlteradaEm!.Value)}" : null)</span>
@@ -93,8 +93,8 @@
                     <CampoTexto Rotulo="Voltou se marcou em até (dias)" Id="rr-janela" Numerico="true" Valor="@f.Janela" ValorChanged="v => f.Janela = v" Erro="@_r?.Erro("Janela")" Dica="De 7 a 90, depois do convite." />
                 </div>
                 <div class="grade grade--2">
-                    <CampoData Rotulo="Vigente desde" Id="rr-desde" Valor="f.Desde" ValorChanged="v => f.Desde = v" Erro="@_r?.Erro("VigenteDesde")" />
-                    <CampoData Rotulo="Vigente até" Id="rr-ate" Opcional="true" Valor="f.Ate" ValorChanged="v => f.Ate = v" Erro="@_r?.Erro("VigenteAte")" Dica="Em branco: sem fim." />
+                    <CampoData Rotulo="Vale desde" Id="rr-desde" Valor="f.Desde" ValorChanged="v => f.Desde = v" Erro="@_r?.Erro("VigenteDesde")" />
+                    <CampoData Rotulo="Vale até" Id="rr-ate" Opcional="true" Valor="f.Ate" ValorChanged="v => f.Ate = v" Erro="@_r?.Erro("VigenteAte")" Dica="Em branco: sem fim." />
                 </div>
             </div>
         }

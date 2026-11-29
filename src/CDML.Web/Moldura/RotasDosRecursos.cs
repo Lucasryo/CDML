@@ -24,6 +24,7 @@ public static class RotasDosRecursos
         ("recepcao/pacientes", CatalogoDeRecursos.Pacientes),
         ("recepcao/caixa", CatalogoDeRecursos.CaixaDoBalcao),
         ("recepcao/salas", CatalogoDeRecursos.SalasEPainel),
+        ("configuracao/a-clinica/salas", CatalogoDeRecursos.SalasEPainel),   // v93: o cadastro das salas foi para A clínica
         ("consultorio", CatalogoDeRecursos.MeuDia),
         ("minha-agenda", CatalogoDeRecursos.MinhaAgenda),
         ("consultorio/sala", CatalogoDeRecursos.Procedimentos),
@@ -63,6 +64,12 @@ public static class RotasDosRecursos
         ("configuracao/procedimentos", CatalogoDeRecursos.EspecialidadesEExames),   // v91: Procedimentos e sessões (o mesmo cadastro de tipos)
         ("configuracao/cadastros", CatalogoDeRecursos.Cadastros),
         ("configuracao/integracoes", CatalogoDeRecursos.Integracoes),
+        // v93 (adendo A): a porta "A clínica" junta o que era de Integrações (dados e timbre), da Agenda (horário), das Salas e
+        // dos Cadastros (contas do balcão e do banco); cada aba segue o recurso de onde veio.
+        ("configuracao/a-clinica", CatalogoDeRecursos.Integracoes),
+        ("configuracao/a-clinica/horario", CatalogoDeRecursos.Agenda),
+        ("configuracao/a-clinica/salas", CatalogoDeRecursos.SalasEPainel),
+        ("configuracao/a-clinica/recebimentos", CatalogoDeRecursos.Cadastros),
         ("configuracao/importar", CatalogoDeRecursos.ImportarPlanilhas),
         ("configuracao/exportar", CatalogoDeRecursos.ExportarOsDados),
         ("recepcao/crm", CatalogoDeRecursos.Retencao),   // redireciona para Pacientes para voltar (22/11/2026)

@@ -113,7 +113,7 @@ else
                 <span class="t-12 suave">@r.Clinica</span>
             </div>
             <footer class="declaracao__rodape pilha g-4">
-                <span>Emitido em @Formato.DataHora(r.EmitidoEm). Valores pagos no ano, descontos já abatidos; estornos não entram.</span>
+                <span>Emitido em @Formato.DataHora(r.EmitidoEm). Valores pagos no ano, descontos já abatidos; devoluções não entram.</span>
                 @if (r.Telefone is { } tel) {<span>@tel</span>}
             </footer>
         </article>

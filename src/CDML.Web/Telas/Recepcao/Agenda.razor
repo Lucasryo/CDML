@@ -107,7 +107,7 @@
 @if (Usuario.Pode(P.Agendar))
 {
     <FluxoPacienteNovoEAgendar Aberto="_fluxoAgendar" OnFechar="() => { _fluxoAgendar = false; _guia = null; }" OnAgendado="RecarregarAsync"
-                               PacienteId="_guia?.PacienteId" ProfissionalId="_guia?.ProfissionalId" Dia="_guia?.Dia" Hora="_guia?.Hora" TipoId="_guia?.TipoId" Encaixe="@(_guia?.Encaixe ?? false)" SessoesDoPacote="_guia?.SessoesDoPacote" />
+                               PacienteId="_guia?.PacienteId" ProfissionalId="_guia?.ProfissionalId" Dia="_guia?.Dia" Hora="_guia?.Hora" TipoId="_guia?.TipoId" Retorno="@(_guia?.Retorno ?? false)" Encaixe="@(_guia?.Encaixe ?? false)" SessoesDoPacote="_guia?.SessoesDoPacote" />
 }
 
 @* ───────────── Remarcar (guia, v88) ───────────── *@
@@ -131,14 +131,14 @@
         @if (_cancelando is { Pago: true, RecebimentoId: not null } pagoAoCancelar && !_cancelarSerie)
         {
             @* Dono, 20/11: cancelar o que foi pago devolve o dinheiro pelo estorno (motivo, trilha); a recepção pede, o financeiro estorna. *@
-            <Aviso Tipo="atencao" data-cancelar-pago>@($"Esta consulta foi paga{(pagoAoCancelar.FormaPaga is { } fp ? $" ({fp})" : string.Empty)}.") @(PodeEstornar ? "\"Cancelar e estornar\" devolve o pagamento com o mesmo motivo." : "\"Cancelar e pedir o estorno\" manda o pedido ao financeiro, com o mesmo motivo.")</Aviso>
+            <Aviso Tipo="atencao" data-cancelar-pago>@($"Esta consulta foi paga{(pagoAoCancelar.FormaPaga is { } fp ? $" ({fp})" : string.Empty)}.") @(PodeEstornar ? "\"Cancelar e devolver\" devolve o pagamento com o mesmo motivo." : "\"Cancelar e pedir a devolução\" manda o pedido ao financeiro, com o mesmo motivo.")</Aviso>
         }
     </ChildContent>
     <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao>
         @if (_cancelando is { Pago: true, RecebimentoId: not null } && !_cancelarSerie)
         {
             <Botao Tipo="texto" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Só cancelar o horário</Botao>
-            <Botao Tipo="perigo" OnClick="CancelarEEstornarAsync" RotuloAoGravar="Cancelando…" data-acao="cancelar-e-estornar">@(PodeEstornar ? "Cancelar e estornar o pagamento" : "Cancelar e pedir o estorno")</Botao>
+            <Botao Tipo="perigo" OnClick="CancelarEEstornarAsync" RotuloAoGravar="Cancelando…" data-acao="cancelar-e-estornar">@(PodeEstornar ? "Cancelar e devolver o pagamento" : "Cancelar e pedir a devolução")</Botao>
         }
         else
         {
@@ -303,7 +303,6 @@
 </Flutuante>
 
 @* v91: a grade dos profissionais saiu de vez; os livres de todos seguem o horário da clínica. *@
-<HorarioDaClinicaPopout Aberto="_horarioDaClinica" OnFechar="() => _horarioDaClinica = false" PodeConfigurar="@Usuario.Pode(P.ConfigurarAgenda)" OnSalvo="RecarregarAsync" />
 
 @* ───────────── Bloquear horário (guia, v88): o "Remarcar" de cada afetado troca este guia pelo de remarcar e volta ───────────── *@
 <GuiaDeBloqueio @ref="_guiaDeBloqueio" Aberto="_bloqueando && _remarcar is null" ProfissionalId="_filtro" Dia="_dia" Profissionais="@(_profissionais.Dado ?? [])"
@@ -363,7 +362,10 @@
     private AgendamentoNaTela? _remarcar;
     private Guid? _tipoDoRemarcar;
     private VagaPedida? _vagaDoRemarcar;
-    private bool _horarioDaClinica;
+    /// <summary>v93 (adendo A): o horário da clínica mora em A clínica › Horário e feriados; o endereço antigo leva para lá.</summary>
+    private bool _irParaOHorario;
+
+    public const string EnderecoDoHorario = "configuracao/a-clinica/horario";
     private bool _bloqueando;
     private GuiaDeBloqueio? _guiaDeBloqueio;
     private FormularioDoContato? _contato;
@@ -417,8 +419,11 @@
                 await AbrirAgendar(null, DiaPedido is null ? null : _dia, HoraPedida, HoraPedida is not null && SemGradePedido == 1); break;
             case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
             case "fluxo-agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, false); break;
-            // v91: o endereço antigo da grade (?acao=grade) abre o horário da clínica, que a substituiu.
-            case "grade" or "horario-da-clinica" when Usuario.Pode(P.ConfigurarAgenda): _horarioDaClinica = true; break;
+            // v91: o endereço antigo da grade (?acao=grade) abria o horário da clínica; v93: ele mora em A clínica › Horário e feriados
+            // (o redirecionamento sai no OnAfterRender, nunca na pré-renderização: lição 30).
+            case "grade" or "horario-da-clinica" when Usuario.Pode(P.ConfigurarAgenda): _irParaOHorario = true; break;
+            // v93: A clínica › Horário e feriados › "Bloquear horário" abre o guia de bloqueio daqui.
+            case "bloquear" when Usuario.Pode(P.ConfigurarAgenda): AbrirBloqueio(); break;
             case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
                 if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } b) await AbrirRemarcarAsync(b.Agendamento);
                 break;
@@ -648,9 +653,9 @@
     /// </remarks>
     private List<AcaoDoMenu> AcoesDeConfigurar() =>
     [
-        new("Horário da clínica", () => { _aberto = null; _horarioDaClinica = true; return InvokeAsync(StateHasChanged); }, Chave: "horario-da-clinica"),
+        new("Horário da clínica", () => { Nav.NavigateTo(EnderecoDoHorario); return Task.CompletedTask; }, Chave: "horario-da-clinica"),
         .. Usuario.Pode(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar)
-            ? [new AcaoDoMenu("Tipos de atendimento e especialidades", () => { Nav.NavigateTo("configuracao/especialidades?aba=clinica"); return Task.CompletedTask; }, Chave: "tipos")]
+            ? [new AcaoDoMenu("Serviços e preços", () => { Nav.NavigateTo("configuracao/servicos-e-precos?grupo=consultas"); return Task.CompletedTask; }, Chave: "tipos")]
             : Array.Empty<AcaoDoMenu>(),
         new("Bloquear horário", () => { AbrirBloqueio(); return InvokeAsync(StateHasChanged); }, Chave: "bloquear"),
         new("Pedidos do portal", () => { _configPedidos = true; return InvokeAsync(StateHasChanged); }, Chave: "pedidos-do-portal"),
@@ -1256,7 +1261,7 @@
         if (_cancelando is not { RecebimentoId: { } recebimento } a) return;
         if (string.IsNullOrWhiteSpace(_motivo))
         {
-            _rCancelar = ResultadoDaAcao.Recusado("Nada foi cancelado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo: ele vai para o cancelamento e para o estorno." });
+            _rCancelar = ResultadoDaAcao.Recusado("Nada foi cancelado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo: ele vai para o cancelamento e para a devolução." });
             return;
         }
 
@@ -1264,8 +1269,8 @@
         if (!_rCancelar.Ok) return;
         var balcao = (IBalcaoNaTela?)Servicos.GetService(typeof(IBalcaoNaTela));
         var estorno = balcao is null ? null : PodeEstornar ? await balcao.EstornarAsync(recebimento, _motivo) : await balcao.PedirEstornoAsync(recebimento, _motivo);
-        if (estorno is { Ok: true }) Notificacoes.Sucesso($"Horário de {a.Paciente} cancelado; {(PodeEstornar ? "pagamento estornado" : "estorno pedido ao financeiro")}.");
-        else Notificacoes.Erro($"Horário de {a.Paciente} cancelado, mas o estorno não foi feito: {estorno?.Mensagem ?? "tente pelo Caixa"}");
+        if (estorno is { Ok: true }) Notificacoes.Sucesso($"Horário de {a.Paciente} cancelado; {(PodeEstornar ? "pagamento devolvido" : "devolução pedida ao financeiro")}.");
+        else Notificacoes.Erro($"Horário de {a.Paciente} cancelado, mas a devolução não foi feita: {estorno?.Mensagem ?? "tente pelo Caixa"}");
         _cancelando = null;
         await RecarregarAsync();
         await MostrarVagaAbertaAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio));
@@ -1319,13 +1324,15 @@
         _aberto = null;
         var p = profissional ?? (Acao is "agendar" or "encaixe" ? ProfissionalPedido : null) ?? _filtro;
         _guia = new PreenchimentoDoGuia(Acao is "agendar" or "encaixe" ? PacientePedido : null, p, data, hora,
-            RetornoPedido == 1 && Acao == "agendar" ? TipoDeRetorno(p)?.TipoId : null, encaixe);
+            null, encaixe, Retorno: RetornoPedido == 1 && Acao == "agendar");
         _fluxoAgendar = true;
         return Task.CompletedTask;
     }
 
     /// <summary>O que a origem do agendar já sabe, para o guia vir preenchido.</summary>
-    private sealed record PreenchimentoDoGuia(Guid? PacienteId, Guid? ProfissionalId, DateOnly? Dia, TimeOnly? Hora, Guid? TipoId, bool Encaixe, int? SessoesDoPacote = null);
+    /// <summary>v93: <paramref name="Retorno"/>, a origem pede retorno (a consulta da especialidade vem marcada como retorno).</summary>
+    private sealed record PreenchimentoDoGuia(Guid? PacienteId, Guid? ProfissionalId, DateOnly? Dia, TimeOnly? Hora, Guid? TipoId, bool Encaixe, int? SessoesDoPacote = null,
+        bool Retorno = false);
 
     private PreenchimentoDoGuia? _guia;
 
@@ -1342,6 +1349,13 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_irParaOHorario)
+        {
+            _irParaOHorario = false;
+            Nav.NavigateTo(EnderecoDoHorario, replace: true);
+            return;
+        }
+
         LimparAcaoDoEndereco();
         // Só rola quando a grade na tela já é a do dia aberto: na troca de dia pela seta, a grade velha ainda aparece
         // enquanto a nova carrega, e rolar nela gastava a vez do dia novo (que ficava às 08:00).
@@ -1533,21 +1547,6 @@
     private TipoDeAtendimentoNaTela? TipoDe(Guid? id) => id is { } x ? _tipos.FirstOrDefault(t => t.TipoId == x) : null;
 
     /// <summary>O tipo que o sistema sabe: o único da especialidade do profissional; senão, a consulta geral. Nunca um palpite entre vários.</summary>
-    /// <summary>
-    /// R28 (Bot Recepção, 19/11): o retorno pedido vinha "Retorno · Cardiologia" para o clínico geral (o primeiro retorno da
-    /// lista). Agora: o retorno da especialidade do profissional; sem ele, o retorno geral (sem especialidade), se for um só;
-    /// senão, em branco para a recepção escolher (nunca um palpite).
-    /// </summary>
-    private TipoDeAtendimentoNaTela? TipoDeRetorno(Guid? profissional)
-    {
-        var especialidade = _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.Especialidade;
-        var retornos = _tipos.Where(t => t.Natureza == TipoDeAgendamento.Retorno).ToList();
-        var daEspecialidade = retornos.Where(t => especialidade is not null && string.Equals(t.Especialidade, especialidade, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (daEspecialidade.Count == 1) return daEspecialidade[0];
-        var gerais = retornos.Where(t => t.Especialidade is null).ToList();
-        return daEspecialidade.Count == 0 && gerais.Count == 1 ? gerais[0] : null;
-    }
-
     private TipoDeAtendimentoNaTela? TipoPadrao(Guid? profissional)
     {
         var especialidade = _profissionais.Dado?.FirstOrDefault(p => p.ProfissionalId == profissional)?.Especialidade;

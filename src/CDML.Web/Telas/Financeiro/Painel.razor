@@ -59,7 +59,7 @@
             <p class="passo-cartao__rotulo"><span id="passo0">Próximo passo</span></p>
             <p class="passo-cartao__texto">Ainda não há lançamentos. Comece pelos cadastros e pelas contas em aberto.</p>
             <ul class="passo-cartao__lista">
-                <li><span class="num">1</span><span>Cadastrar as contas do banco e do caixa</span><a href="configuracao/cadastros">Cadastros</a></li>
+                <li><span class="num">1</span><span>Cadastrar as contas do banco e do caixa</span><a href="configuracao/a-clinica/recebimentos">A clínica › Recebimentos</a></li>
                 <li><span class="num">2</span><span>Lançar as contas a pagar e a receber em aberto</span><a href="pagar?acao=lancar">Lançar conta</a></li>
                 <li><span class="num">3</span><span>Importar o extrato do banco deste mês</span><a href="conciliacao?acao=importar">Importar extrato</a></li>
             </ul>
@@ -137,7 +137,7 @@
                                     }
                                 </dl>
                             }
-                            <a class="popout__link" href="conciliacao">Abrir a conciliação</a>
+                            <a class="popout__link" href="conciliacao">Conferir o extrato</a>
                         </Detalhe>
                     </Indicador>
                     <Indicador Rotulo="A pagar hoje" Indice="4" Chave="pagar" RotuloDoDetalhe="Contas que vencem hoje" Lado="baixo-esq" Aberto="@(_aberto == "pagar")" AoAlternar="AlternarContasAsync"
@@ -257,7 +257,7 @@
     [
         new("Previsto", "a soma das contas a receber que vencem no período."),
         new("Vencido", "conta a receber que passou do vencimento e ainda tem saldo."),
-        new("Guias", "guias baixadas no portal do convênio que ainda esperam o pagamento."),
+        new("Guias", "guias registradas no portal do convênio que ainda esperam o pagamento."),
         new("Combinado", "o prazo de pagamento do cadastro do convênio."),
         new("O sistema notou", "uma frase escolhida por regra fixa entre os números desta tela: o vencido, o que vence hoje ou quanto falta para o previsto do mês."),
     ];
@@ -300,7 +300,7 @@
     /// <summary>"2 contas, conciliado até 12/11": quantas contas somam o saldo e até quando o extrato foi conferido.</summary>
     private string ApoioDoSaldo(IndicadoresDoPainel i)
     {
-        var conferido = i.ExtratoConferidoAte is { } c ? $"conciliado até {c:dd/MM}" : "extrato ainda não conferido";
+        var conferido = i.ExtratoConferidoAte is { } c ? $"conferido até {c:dd/MM}" : "extrato ainda não conferido";
         return _saldos is { Contas.Count: > 0 } s ? $"{Formato.Quantos(s.Contas.Count, "conta", "contas")}, {conferido}" : conferido;
     }
 

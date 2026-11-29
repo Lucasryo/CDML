@@ -170,3 +170,10 @@ button.selo.selo--botao:hover { box-shadow: inset 0 0 0 var(--traco-1) var(--cor
 }
 /* Os selos do que falta numa linha só (o 1º e o "+N"), também no tablet (768). */
 [data-selos-faltam] { flex-wrap: nowrap; white-space: nowrap; }
+
+/* v93 · A clínica › Dados e timbre: a prévia do cabeçalho da folha cabe na coluna (no celular, o logo em cima e os dados embaixo). */
+.previa-do-timbre { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 1023px) {
+  .previa-do-timbre .timbre { flex-direction: column; }
+  .previa-do-timbre .timbre__clinica { align-items: flex-start; text-align: left; }
+}

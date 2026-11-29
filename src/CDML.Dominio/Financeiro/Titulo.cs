@@ -183,7 +183,7 @@ public sealed class Titulo
     {
         if (contraparteId == Guid.Empty)
         {
-            throw new RegraVioladaException("Escolha a contraparte.", "contraparte");
+            throw new RegraVioladaException("Escolha o cliente ou fornecedor.", "contraparte");
         }
 
         ContraparteId = contraparteId;
@@ -424,7 +424,7 @@ public sealed class Titulo
 
         if (_parcelas.Any(p => p.ValorBaixado != 0))
         {
-            throw new RegraVioladaException("Este título tem pagamento registrado: estorne os pagamentos antes de cancelar.", "titulo");
+            throw new RegraVioladaException("Esta conta tem pagamento registrado: devolva os pagamentos antes de cancelar.", "titulo");
         }
 
         CanceladoEm = agora;
@@ -685,7 +685,7 @@ public sealed class Parcela
 
         if (ValorBaixado != 0)
         {
-            throw new RegraVioladaException("Esta conta já tem pagamento registrado: estorne antes de recusar.", "aprovacao");
+            throw new RegraVioladaException("Esta conta já tem pagamento registrado: devolva o pagamento antes de recusar.", "aprovacao");
         }
 
         RecusadaEm = agora;

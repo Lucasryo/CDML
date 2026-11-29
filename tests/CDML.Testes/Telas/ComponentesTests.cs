@@ -96,6 +96,20 @@ public class ComponentesTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Campo_de_dinheiro_diz_se_nao_leu_para_a_tela_nao_confundir_com_vazio()
+    {
+        bool? naoLeu = null;
+        var campo = RenderComponent<CampoDinheiro>(p => p.Add(x => x.Rotulo, "Valor").Add(x => x.Id, "v").Add(x => x.NaoLeuChanged, (bool b) => naoLeu = b));
+
+        campo.Find("input").Change("abc");
+        naoLeu.Should().BeTrue("v93: \"abc\" na célula de preço não pode virar \"Tirar o preço?\"");
+        campo.Find("input").Change("");
+        naoLeu.Should().BeFalse("vazio é vazio: aí sim a tela pergunta se tira o preço");
+        campo.Find("input").Change("150,00");
+        naoLeu.Should().BeFalse();
+    }
+
+    [Fact]
     public void Painel_lateral_fecha_com_Esc_e_dialogo_de_confirmacao_nao()
     {
         var fechou = 0;

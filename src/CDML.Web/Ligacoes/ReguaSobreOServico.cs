@@ -59,7 +59,7 @@ public sealed class ReguaSobreOServico(ConsultasDaCobranca consultas, Configurac
             else if (p.StartsWith("O e-mail", StringComparison.Ordinal))
                 lista.Add(new("E-mail não configurado: as etapas por e-mail ficam registradas como não enviadas, sem tentativa. Quem cuida do servidor liga o e-mail; depois, reenvie em Tarefas.", "info", null, null));
             else
-                lista.Add(new(p, "info", "Cadastrar a chave PIX", "configuracao/integracoes?aba=pix"));
+                lista.Add(new(p, "info", "Cadastrar a chave PIX", "configuracao/a-clinica/recebimentos"));
         }
 
         return lista;

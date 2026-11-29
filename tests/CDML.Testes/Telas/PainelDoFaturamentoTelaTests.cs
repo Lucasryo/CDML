@@ -25,8 +25,8 @@ public class PainelDoFaturamentoTelaTests : ContextoDasTelas
 
         var heroi = t.Find("[data-heroi-faturamento]");
         heroi.ClassList.Should().Contain("destaque", "o que falta baixar é o cartão em destaque da v6");
-        heroi.TextContent.Should().Contain("Falta baixar");
-        t.Find(Prontas).TextContent.Should().Be("5 guias prontas para baixar");
+        heroi.TextContent.Should().Contain("Falta registrar");
+        t.Find(Prontas).TextContent.Should().Be("5 guias prontas para registrar");
         heroi.QuerySelector(".valor")!.TextContent.Should().Contain("443").And.Contain(",94");
         heroi.QuerySelector("[data-acao=ver-prontas]")!.GetAttribute("href").Should().Be("faturamento/guias?situacao=pronta");
 
@@ -34,11 +34,11 @@ public class PainelDoFaturamentoTelaTests : ContextoDasTelas
         t.FindAll(".barra-ciclo__trecho").Should().BeEmpty("a barra segmentada saiu: a v6 mostra os totais em números");
         var ciclo = t.FindAll("[data-por-situacao] .indicador[data-ciclo]");
         ciclo.Select(s => s.GetAttribute("data-ciclo")).Should().Equal("rascunho", "pronta", "baixada", "paga");
-        ciclo[1].TextContent.Should().Contain("Pronta para baixar");
+        ciclo[1].TextContent.Should().Contain("Pronta para registrar");
         ciclo[1].QuerySelector("[data-ciclo-conta]")!.TextContent.Should().Be("5");
         ciclo[1].QuerySelector("[data-ciclo-valor]")!.TextContent.Should().Be(Formato.Dinheiro(443.94m));
         ciclo[1].QuerySelector("a")!.GetAttribute("href").Should().Be("faturamento/guias?situacao=pronta");
-        ciclo[2].TextContent.Should().Contain("Baixada · aguardando pagamento");
+        ciclo[2].TextContent.Should().Contain("Registrada · aguardando pagamento");
         ciclo[2].QuerySelector("[data-ciclo-conta]")!.TextContent.Should().Be("5");
 
         t.Find("[data-acao=baixar-em-lote]").GetAttribute("href").Should().Be("faturamento/guias?lote=1");
@@ -110,13 +110,13 @@ public class PainelDoFaturamentoTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         t.Find("[role=tab][aria-selected=true]").TextContent.Should().NotBe("Hoje", "o painel abre no mês corrente");
-        t.Find("[data-baixadas-periodo]").TextContent.Should().Contain("Baixadas em ").And.Contain("7 guias");
+        t.Find("[data-baixadas-periodo]").TextContent.Should().Contain("Registradas em ").And.Contain("7 guias");
 
         t.Find("#aba-Hoje").Click();
-        Esperar(t, () => t.Find(Prontas).TextContent == "1 guia pronta para baixar");
+        Esperar(t, () => t.Find(Prontas).TextContent == "1 guia pronta para registrar");
 
         t.Find("#aba-Hoje").GetAttribute("aria-selected").Should().Be("true");
-        t.Find("[data-baixadas-periodo]").TextContent.Should().Contain("Baixadas hoje").And.Contain("Nenhuma guia baixada hoje");
+        t.Find("[data-baixadas-periodo]").TextContent.Should().Contain("Registradas hoje").And.Contain("Nenhuma guia registrada hoje");
         t.FindAll("tr[data-convenio]").Should().HaveCount(2);
         t.Find("[data-chip-faturamento=pendencia]").TextContent.Should().Contain("3 guias · 4 pendências", "o que pede ação não depende da aba");
 

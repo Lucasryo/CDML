@@ -5,7 +5,7 @@
 
 <div class="timbre" data-timbre>
     <Logotipo Tamanho="config" />
-    @if (_clinica is { } c)
+    @if ((Dados ?? _clinica) is { } c)
     {
         <div class="timbre__clinica" data-timbre-clinica>
             <span class="timbre__nome">@c.Nome</span>
@@ -17,6 +17,9 @@
 </div>
 
 @code {
+    /// <summary>v93 (A clínica › Dados e timbre): a prévia ao vivo do que se digita. Nulo: os dados gravados (a folha de verdade).</summary>
+    [Parameter] public ClinicaNoDocumento? Dados { get; set; }
+
     private ClinicaNoDocumento? _clinica;
 
     private static bool Tem(string? s) => !string.IsNullOrWhiteSpace(s);

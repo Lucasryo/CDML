@@ -245,6 +245,14 @@ botão "Nova guia". A CamadaDeDialogos faz o mesmo.
   (`MenuDeChip`) era sempre `left: 0`; agora `cdml.alinharMenu` o alinha pela direita do chip quando não cabe.
 - Testes: `ComponentesTests.Flutuante_tirado_da_tela_ainda_aberto_devolve_o_foco_uma_vez` e `Menu_do_chip_pede_o_alinhamento_ao_abrir_uma_vez_por_abertura`.
 
+## 39. `col-folga` é para a coluna que estica e corta, não para rótulo curto
+Na v93, Recebimentos pôs `col-folga` no rótulo da linha ("Forma de pagamento") para ele virar o título do cartão no celular. Fora do
+celular, `col-folga` tem `max-width: 0` (estica e corta com reticências dentro de `.celula`); sem `.celula`, o texto passou por cima da
+coluna ao lado a 768 — o robô das mudanças acusou "texto sobreposto".
+- Rótulo curto que deve ser o título do cartão: `col-folga col-folga--rotulo` (largura do conteúdo, sem corte).
+- Coluna que estica (nome longo): `col-folga` com o texto dentro de `<Celula>`.
+- (v93, 2ª falha) Rótulo em `col-folga--rotulo` não quebra: a coluna seguinte, de texto longo, precisa de `quebra quebra--livre`, senão a tabela alarga e empurra as ações para fora da caixa no tablet (TodasAsTelas a 768: "passa da caixa").
+
 ## 40. Padrão que já derrubou o CI é conferido antes do build, por script
 O dono, na v93: "Por que toda hora aparece erro de CI por botões e escritas?". Só na v93 foram 4 CIs vermelhos por padrões que já
 tinham lição (35, 37, 38 e 39), e cada um custava um build inteiro e uma volta de robôs para aparecer.

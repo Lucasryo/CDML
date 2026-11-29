@@ -26,7 +26,7 @@ public class LotesTelaTests : ContextoDasTelas
     public void Lotes_mostram_os_numeros_as_baixadas_sem_lote_e_a_situacao_sem_nunca_dizer_enviado()
     {
         var t = Abrir();
-        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Baixadas sem lote", "Lotes gerados no mês", "Entregues no mês", "Aguardando entrega");
+        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Registradas sem lote", "Lotes gerados no mês", "Entregues no mês", "Aguardando entrega");
         t.FindAll("[data-numero] [data-conta]").Select(n => n.TextContent).Should().Equal("3", "1", "0", "1");
         t.Find("[data-acao=gerar-lotes]").TextContent.Should().Contain("Gerar lotes das 3 baixadas");
         t.Find("[data-acao=gerar-lotes]").ClassList.Should().Contain("botao--principal");
@@ -91,7 +91,7 @@ public class LotesTelaTests : ContextoDasTelas
         banco.Clinica = banco.Clinica with { Cnes = null };
         var t = Abrir();
         t.Find("[data-impedimento]").TextContent.Should().Contain("Gerar lote está bloqueado").And.Contain("Falta o CNES da clínica");
-        t.Find("[data-acao=abrir-dados-da-clinica]").GetAttribute("href").Should().Be("configuracao/integracoes?aba=clinica");
+        t.Find("[data-acao=abrir-dados-da-clinica]").GetAttribute("href").Should().Be("configuracao/a-clinica");
         t.Find("[data-acao=gerar-lotes]").HasAttribute("disabled").Should().BeTrue();
         t.FindAll("[data-acao=gerar-um]").Should().BeEmpty();
     }

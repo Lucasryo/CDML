@@ -81,8 +81,8 @@ public sealed class GuiasSobreOMotor(
             TomDoPrazo.Vencido => $"prazo de envio venceu em {l.PrazoDeEnvio:dd/MM}",
             // Perto do prazo (a mesma regra do aviso): quantos dias faltam, para a pessoa saber qual guia baixar primeiro.
             TomDoPrazo.Perto => l.PrazoDeEnvio.DayNumber == hoje.DayNumber ? "vence hoje" : $"vence em {Formato.Quantos(l.PrazoDeEnvio.DayNumber - hoje.DayNumber, "dia", "dias")}",
-            _ when l.DiasSemBaixa is { } d => d == 0 ? $"baixar até {l.PrazoDeEnvio:dd/MM}" : $"há {Formato.Quantos(d, "dia", "dias")} sem baixa",
-            _ => $"baixar até {l.PrazoDeEnvio:dd/MM}"
+            _ when l.DiasSemBaixa is { } d => d == 0 ? $"registrar até {l.PrazoDeEnvio:dd/MM}" : $"há {Formato.Quantos(d, "dia", "dias")} sem registrar",
+            _ => $"registrar até {l.PrazoDeEnvio:dd/MM}"
         };
         var acao = l.Situacao switch
         {
@@ -141,7 +141,7 @@ public sealed class GuiasSobreOMotor(
         var r = await servico.BaixarAsync(new LoteDeBaixa(data, guias.Select(b => new BaixaDeGuia(b.GuiaId, (b.Numero ?? string.Empty).Trim())).ToList()), ct);
         if (!r.Sucesso || r.Valor is null)
         {
-            return ResultadoDaAcao.Recusado($"Falha ao baixar. Nenhuma guia foi baixada. {r.Mensagem}".TrimEnd());
+            return ResultadoDaAcao.Recusado($"Falha ao registrar. Nenhuma guia foi registrada. {r.Mensagem}".TrimEnd());
         }
 
         return ResultadoDaAcao.Feito(MensagemDaBaixa(r.Valor, detalhes), valor: r.Valor.Valor);
@@ -152,11 +152,11 @@ public sealed class GuiasSobreOMotor(
     {
         ArgumentNullException.ThrowIfNull(resumo);
         ArgumentNullException.ThrowIfNull(detalhes);
-        var cabeca = resumo.Guias == 1 && detalhes.Count == 1 ? $"Guia {detalhes[0].Numero} baixada" : $"{resumo.Guias} guias baixadas";
+        var cabeca = resumo.Guias == 1 && detalhes.Count == 1 ? $"Guia {detalhes[0].Numero} registrada" : $"{resumo.Guias} guias registradas";
         var convenios = detalhes.Select(d => d.Convenio).Distinct().ToList();
         var onde = convenios.Count == 1 ? $"no recebível de {convenios[0]}" : $"nos recebíveis de {convenios.Count} convênios";
         var competencias = detalhes.Select(d => d.Competencia).Distinct().Order().Select(c => c.ToString("MM/yyyy", CultureInfo.InvariantCulture)).ToList();
-        var comp = competencias.Count == 0 ? string.Empty : $" · competência {string.Join(", ", competencias)}";
+        var comp = competencias.Count == 0 ? string.Empty : $" · mês {string.Join(", ", competencias)}";
         return $"{cabeca} · + {Formato.Dinheiro(resumo.Valor)} {onde}{comp}";
     }
 
@@ -171,7 +171,7 @@ public sealed class GuiasSobreOMotor(
     public async Task<ResultadoDaAcao> MarcarProntaAsync(Guid guiaId, CancellationToken ct = default)
     {
         var r = await servico.MarcarProntaAsync(guiaId, ct);
-        if (r.Sucesso) return ResultadoDaAcao.Feito("Guia pronta para baixar.", guiaId);
+        if (r.Sucesso) return ResultadoDaAcao.Feito("Guia pronta para registrar.", guiaId);
         return ResultadoDaAcao.Recusado(r.Mensagem ?? "A guia não ficou pronta.");
     }
 

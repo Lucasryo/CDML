@@ -83,7 +83,7 @@ public static class LeituraDasEntradasESaidas
 
                 if (r.EstornadoEm is { } em && DiaNaClinica(em) is var dia && dia >= de && dia <= ate)
                 {
-                    linhas.Add(new EntradaOuSaida(dia, new LancamentoDoDia(r.Id, TipoDoLancamentoDoDia.Estorno, em, $"Estorno do comprovante {r.NumeroFormatado}: {r.Referente}",
+                    linhas.Add(new EntradaOuSaida(dia, new LancamentoDoDia(r.Id, TipoDoLancamentoDoDia.Estorno, em, $"Devolução do comprovante {r.NumeroFormatado}: {r.Referente}",
                         paciente, p.Forma, p.Valor, r.EstornadoPorNome ?? "Financeiro", SituacaoDoLancamento.Valido, r.Id, null, r.NumeroFormatado, r.MotivoDoEstorno),
                         r.AgendamentoId, r.RecebidoPorNome));
                 }

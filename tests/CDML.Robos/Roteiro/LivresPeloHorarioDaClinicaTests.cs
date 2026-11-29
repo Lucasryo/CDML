@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using CDML.Robos.Apoio;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
@@ -32,14 +33,20 @@ public sealed class LivresPeloHorarioDaClinicaTests(AmbienteDosRobos ambiente) :
             await Expect(coluna).ToBeVisibleAsync();
             await Expect(p.Locator("[data-sem-grade], [data-acao=definir-grade]")).ToHaveCountAsync(0);
 
-            s.Passo("Agenda › Horário da clínica abre no lugar da grade");
+            // v93 (adendo A): o horário mora em Configuração › A clínica › Horário e feriados; a Agenda leva para lá.
+            s.Passo("Agenda › Horário da clínica leva a A clínica › Horário e feriados");
             await p.Locator("[data-menu-da-linha=configurar]").ClickAsync();
             await Expect(p.Locator("[data-item-do-menu=grade]")).ToHaveCountAsync(0);
             await p.Locator("[data-item-do-menu=horario-da-clinica]").ClickAsync();
+            await Expect(p).ToHaveURLAsync(new Regex("/configuracao/a-clinica/horario$"), new() { Timeout = 15_000 });
+            await p.Locator("[data-acao=editar-horario]").ClickAsync();
             var horario = p.Locator("[data-flutuante=horario-da-clinica]");
             await Expect(horario.Locator("#hc-abre")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await horario.GetByRole(AriaRole.Button, new() { Name = "Cancelar" }).ClickAsync();
             await Expect(horario).ToBeHiddenAsync();
+            await p.GoBackAsync();
+            await s.EsperarAsync();
+            await Expect(coluna).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
             s.Passo("a semana dele, pelo nome no cabeçalho");
             await p.Locator(".grade-agenda__nome--botao", new() { HasText = "Psic. Rafael Queiroz" }).ClickAsync();

@@ -20,9 +20,9 @@ public sealed class FinanceiroResponsivoTests(AmbienteDosRobos ambiente) : RoboB
         ("/repasses", "repasses"), ("/fluxo", "fluxo"), ("/previsao", "previsao"), 
         ("/recorrentes", "recorrentes"), ("/cobranca", "cobranca"),
         ("/configuracao/cadastros", "cadastros"), ("/relatorios", "relatorios"), ("/indicadores", "indicadores"),
-        ("/configuracao/integracoes", "configuracao-integracoes"), ("/configuracao/particular", "configuracao-particular"),
+        ("/configuracao/integracoes", "configuracao-integracoes"), ("/configuracao/servicos-e-precos", "configuracao-servicos-e-precos"),
         ("/configuracao/convenios", "configuracao-convenios"), ("/configuracao/profissionais", "configuracao-profissionais"),
-        ("/configuracao/especialidades", "configuracao-especialidades"),
+        ("/configuracao/a-clinica/recebimentos", "configuracao-recebimentos"),
     ];
 
     /// <summary>iPhone comum (375 × 812): a largura mais estreita em uso na clínica (dono, 20/11).</summary>

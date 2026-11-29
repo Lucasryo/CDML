@@ -28,11 +28,11 @@ public class MolduraTests : ContextoDasTelas
         m.Find(".trilho__pe [data-setor]").GetAttribute("data-setor").Should().Be(MenuDoSistema.Ajuda, "o Treinamento mora no pé do trilho");
         m.Find(".trilho__pe [data-setor] .setor__nome").TextContent.Should().Be("Ajuda");
         MenuDoSistema.Grupos.Single(g => g.Titulo == "Gestão").Should().Match<GrupoDoMenu>(g => g.Icone == "escudo" && g.Subtitulo == "Números e controle" && g.Itens.Select(i => i.Href).SequenceEqual(ItensDaGestao));
-        MenuDoSistema.Todos.Count().Should().Be(29, "v88: o menu caiu de 55 para 29 itens, juntando telas (dono, 28/11/2026)");
+        MenuDoSistema.Todos.Count().Should().Be(30, "v88: o menu caiu de 55 para 29 itens, juntando telas (dono, 28/11/2026); v93: + A clínica");
         m.FindAll(".trilho [aria-current=page]").Select(a => a.GetAttribute("data-setor")).Should().Equal("Financeiro");
 
         m.Find("[data-setor-atual]").TextContent.Should().Be("Financeiro");
-        string[] funcoes = ["Contas a receber", "Contas a pagar", "Conciliação", "Fluxo de caixa", "Repasses", "Estoque", "Fechamento do mês"];
+        string[] funcoes = ["Contas a receber", "Contas a pagar", "Conferir o extrato", "Fluxo de caixa", "Repasses", "Estoque", "Fechamento do mês"];
         m.FindAll(".funcoes__lista .funcao").Select(f => f.GetAttribute("data-funcao")).Should().Equal(funcoes);
         m.FindAll(".funcoes__mais-lista .funcao").Select(f => f.GetAttribute("data-funcao")).Should().Equal(funcoes, "o \"Mais\" tem todas; o navegador mostra só as que não couberam");
         m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(f => f.GetAttribute("data-funcao")).Should().Equal("Contas a receber");
@@ -173,7 +173,8 @@ public class MolduraTests : ContextoDasTelas
         // A contagem do menu ainda está sendo lida e redesenha a moldura quando chega: cada evento acha e dispara dentro da fila.
         NaFila(m, () => m.Find(".comando-gatilho").Click());
         NaFila(m, () => m.Find(".comando input").Input("conciliacao"));
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Conciliação");
+        // v93 (palavras simples): o item virou "Conferir o extrato"; a palavra antiga acha a tela pelo sinônimo.
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().ContainSingle().Which.Should().StartWith("Conferir o extrato");
 
         NaFila(m, () => m.Find(".comando").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
         Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("/conciliacao");

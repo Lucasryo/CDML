@@ -467,7 +467,7 @@ else
 
             Notificacoes.Sucesso(_comprovanteDaChegada is null
                 ? $"Chegada desfeita: {a.Paciente}."
-                : $"Chegada desfeita: {a.Paciente}. O pagamento fica: para devolver, estorne em Entradas e saídas.");
+                : $"Chegada desfeita: {a.Paciente}. O pagamento fica: para devolver, use “Devolver…” em Entradas e saídas.");
             await FecharChegadaAsync();
             await CarregarAsync();
         }

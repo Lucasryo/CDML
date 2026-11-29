@@ -33,7 +33,7 @@ public class ConveniosTelaTests : ContextoDasTelas
         // Lista com fio, não cartões: uma tabela numa caixa só, uma linha por convênio.
         t.FindAll(".tabela-caixa").Should().ContainSingle().Which.QuerySelectorAll("table.tabela").Should().ContainSingle();
         t.FindAll(".cartao-convenio, .lista-convenios, .grade--2").Should().BeEmpty("os cartões em grade saíram");
-        t.FindAll("thead th").Select(h => h.TextContent).Should().Equal("Convênio", "Envio e pagamento", "Autorização", "Preços e guias", "Situação");
+        t.FindAll("thead th").Select(h => h.TextContent).Should().Equal("Convênio", "Tipo", "Envio e pagamento", "Autorização", "Preços e guias", "Situação");
 
         var linhas = t.FindAll("tbody tr[data-cartao-convenio]");
         linhas.Should().HaveCount(6);
@@ -49,7 +49,7 @@ public class ConveniosTelaTests : ContextoDasTelas
         a.GetAttribute("data-cartao-convenio").Should().Be(IdDe("Convênio Fictício A").ToString());
         a.TextContent.Should().Contain("ANS 999981").And.Contain("Envio em 60 dias").And.Contain("Pagamento em 30 dias");
         a.QuerySelector("[data-autorizacao]")!.TextContent.Should().Be("Em 2 procedimentos");
-        a.QuerySelector("[data-precos-e-guias]")!.TextContent.Should().MatchRegex(@"^\d+ preços? vigentes?(\d+ guias? não baixadas?)?$");
+        a.QuerySelector("[data-precos-e-guias]")!.TextContent.Should().MatchRegex(@"^\d+ preços? valendo(\d+ guias? não registradas?)?$");
         a.QuerySelector(".chip")!.TextContent.Should().Be("Ativo");
         a.QuerySelectorAll("[data-situacao-da-linha] .celula__sub").Should().BeEmpty("só o encerrado tem data");
         linhas.Single(c => c.TextContent.Contains("Convênio Fictício C", StringComparison.Ordinal)).QuerySelector(".chip")!.TextContent.Should().Be("Pausado");
@@ -151,7 +151,7 @@ public class ConveniosTelaTests : ContextoDasTelas
         // O aviso só aparece no redesenho que a troca da data provoca: espera, em vez de procurar na hora.
         Esperar(t, () => t.FindAll("[data-aviso-retroativo]").Count == 1);
         var aviso = t.Find("[data-aviso-retroativo]");
-        aviso.TextContent.Should().Contain("Vigência retroativa, desde 01/11/2026").And.Contain("Guias já baixadas não mudam de valor");
+        aviso.TextContent.Should().Contain("Vale desde uma data passada, 01/11/2026").And.Contain("Guias já registradas não mudam de valor");
         t.Find("[data-aviso-anterior]").TextContent.Should().Contain(Formato.Dinheiro(38.90m)).And.Contain("termina em 31/10/2026");
 
         t.Find("#np-valor").Change("42,50");
@@ -162,7 +162,7 @@ public class ConveniosTelaTests : ContextoDasTelas
         t.Find("[data-preco='40101010'] [data-acao=historico]").Click();
         // O histórico carrega depois do clique (leitura assíncrona): espera os itens antes de conferir.
         Esperar(t, () => t.FindAll("[data-popout-historico] .preco-item__periodo").Count == 2);
-        t.FindAll("[data-popout-historico] .preco-item__periodo").Select(p => p.TextContent).Should().Equal("desde 01/11/2026 · vigente", "01/01/2026 a 31/10/2026");
+        t.FindAll("[data-popout-historico] .preco-item__periodo").Select(p => p.TextContent).Should().Equal("desde 01/11/2026 · valendo", "01/01/2026 a 31/10/2026");
     }
 
     [Fact]

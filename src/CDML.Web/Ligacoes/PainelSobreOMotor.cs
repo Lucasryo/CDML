@@ -69,7 +69,7 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
             "conciliar" => ("info", "conciliacao"),
             "caixa-aberto" => ("atencao", "caixa"),
             "fechar-mes" => ("atencao", "fechamento"),
-            "configurar-pix" => ("info", "configuracao/integracoes?aba=pix"),
+            "configurar-pix" => ("info", "configuracao/a-clinica/recebimentos"),
             _ => (string.Empty, string.Empty)
         };
 }

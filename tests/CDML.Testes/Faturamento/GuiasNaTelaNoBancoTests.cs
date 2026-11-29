@@ -67,11 +67,11 @@ public class GuiasNaTelaNoBancoTests
 
         var baixa = await Tela(a).BaixarAsync(new DateOnly(2026, 11, 12), [new(g1, " P-1 ")]);
         baixa.Ok.Should().BeTrue(baixa.Mensagem);
-        baixa.Mensagem.Should().Be($"Guia {lista.Itens[0].Linha.Numero} baixada · + {Formato.Dinheiro(120m)} no recebível de Convênio Fictício Teste · competência 11/2026");
+        baixa.Mensagem.Should().Be($"Guia {lista.Itens[0].Linha.Numero} registrada · + {Formato.Dinheiro(120m)} no recebível de Convênio Fictício Teste · mês 11/2026");
         (await Tela(a).ConferirNumerosAsync([new(g2, "P-1")])).Should().Equal($"Este número do portal já está na guia {lista.Itens[0].Linha.Numero} do mesmo convênio: confira o número.");
         var recusa = await Tela(a).BaixarAsync(new DateOnly(2026, 11, 12), [new(g2, "P-1")]);
         recusa.Ok.Should().BeFalse();
-        recusa.Mensagem.Should().StartWith("Falha ao baixar. Nenhuma guia foi baixada.");
+        recusa.Mensagem.Should().StartWith("Falha ao registrar. Nenhuma guia foi registrada.");
 
         var depois = await Tela(a).ListarAsync(new FiltroDeGuias(SituacaoDaGuia.Baixada));
         depois.Itens.Single().Should().Match<GuiaNaLista>(i => i.Acao == AcaoDaGuia.RegistrarPagamento && i.VenceEm == new DateOnly(2026, 12, 14));

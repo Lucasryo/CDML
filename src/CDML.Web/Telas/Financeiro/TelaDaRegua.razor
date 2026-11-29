@@ -199,7 +199,7 @@ else
             break;
 
         case "inadimplencia" when _painel is { } p:
-            <FaixaDeIndicadores Colunas="4" Rotulo="Números da inadimplência">
+            <FaixaDeIndicadores Colunas="4" Rotulo="Números do que está em atraso">
                 <Indicador Rotulo="Total vencido" Indice="0" Chave="total" RotuloDoDetalhe="Devedores em atraso" Aberto="@(_aberto == "total")" AoAlternar="@(() => Alternar("total"))" Apoio="@Formato.Quantos(p.QuantidadeDeDevedores, "devedor", "devedores")">
                     <ChildContent><span class="@(p.Total > 0 ? "indicador--vencido" : null)" data-indicador="total"><Valor Quantia="p.Total" /></span></ChildContent>
                     <Detalhe>@DevedoresNoPopout("Total vencido", p.Total, p.Devedores)</Detalhe>
@@ -216,7 +216,7 @@ else
                     k++;
                 }
             </FaixaDeIndicadores>
-            <TabelaExtrato TItem="FaixaDeAtraso" Itens="p.Faixas" Chave="f => f.Faixa" Legenda="Inadimplência por faixa de atraso" Paginada="false">
+            <TabelaExtrato TItem="FaixaDeAtraso" Itens="p.Faixas" Chave="f => f.Faixa" Legenda="Valores em atraso, por tempo de atraso" Paginada="false">
                 <Cabecalho><th scope="col">Atraso</th><th scope="col" class="num">Devedores</th><th scope="col" class="num">Parcelas</th><th scope="col" class="num">Valor</th></Cabecalho>
                 <Linha Context="f"><td>@f.Faixa</td><td class="num">@f.Devedores</td><td class="num">@f.Parcelas</td><td class="num"><Valor Quantia="f.Valor" /></td></Linha>
                 @* Teste do gestor (24/11): quem tem parcela em duas faixas é um devedor só; a soma das faixas contava duas vezes. *@
@@ -516,7 +516,7 @@ else
     }
 
     private static List<Aba> Abas(int? tarefas) =>
-        [new("inadimplencia", "Inadimplência"), new("proximos", "Próximos envios"), new("tarefas", "Tarefas", tarefas), new("etapas", "Etapas e horário")];
+        [new("inadimplencia", "Em atraso"), new("proximos", "Próximos envios"), new("tarefas", "Tarefas", tarefas), new("etapas", "Etapas e horário")];
 
     private void Mostrar(ResultadoDaAcao r)
     {
