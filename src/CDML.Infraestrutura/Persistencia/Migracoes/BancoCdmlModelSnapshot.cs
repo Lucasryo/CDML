@@ -2985,6 +2985,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<DateTimeOffset>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("EhOperadoraAns")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<DateOnly?>("EncerradoEm")
                         .HasColumnType("date");
 
@@ -5927,6 +5932,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<int>("Situacao")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("TabelaDoConvenioId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("Tipo")
                         .HasColumnType("integer");
