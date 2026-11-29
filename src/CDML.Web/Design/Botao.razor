@@ -12,8 +12,10 @@
 }
 else
 {
+    @* v92: ocupado NÃO usa disabled: o botão desabilitado perde o foco, e o pop-out que ele abre não tem para onde devolver o Esc
+       (Nova guia, Novo convênio; lição 37). O segundo clique já é barrado em CliqueAsync. *@
     var gravando = Gravando ?? _ocupado;
-    <button type="@(Enviar ? "submit" : "button")" class="@Classes" disabled="@(Desabilitado || _ocupado || Feito is not null)" aria-busy="@(gravando ? "true" : null)"
+    <button type="@(Enviar ? "submit" : "button")" class="@Classes" disabled="@(Desabilitado || (Enviar && _ocupado) || Feito is not null)" aria-disabled="@(_ocupado ? "true" : null)" aria-busy="@(gravando ? "true" : null)"
             aria-label="@RotuloAcessivel" title="@Dica" aria-describedby="@(MostraMotivo ? _idDoMotivo : null)" data-estado="@(Feito is not null ? "feito" : gravando ? "gravando" : null)" @onclick="ClicarAsync" @attributes="Atributos">
         @if (Feito is not null && Tipo != "icone")
         {

@@ -35,7 +35,7 @@ public class MovimentoDasListasTests : ContextoDasTelas
 
         var b = botao.Find("button");
         b.GetAttribute("data-estado").Should().Be("gravando");
-        b.HasAttribute("disabled").Should().BeTrue();
+        b.GetAttribute("aria-disabled").Should().Be("true");
         b.QuerySelector(".girando").Should().NotBeNull("o arco gira SÓ enquanto a tarefa roda");
         b.TextContent.Trim().Should().Be("Baixando…");
 

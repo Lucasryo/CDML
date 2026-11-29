@@ -59,13 +59,14 @@ public class ComponentesTests : ContextoDasTelas
             .AddChildContent("Registrar"));
 
         var primeiro = botao.Find("button").ClickAsync(new());
-        botao.Find("button").HasAttribute("disabled").Should().BeTrue("enquanto grava, o botão fica desabilitado");
+        botao.Find("button").GetAttribute("aria-disabled").Should().Be("true", "enquanto grava, o botão fica ocupado (aria-disabled, sem perder o foco; lição 37)");
+        botao.Find("button").HasAttribute("disabled").Should().BeFalse("disabled tiraria o foco do botão e o Esc do pop-out não teria para onde voltar");
         await botao.InvokeAsync(() => botao.Instance.GetType());
         botao.Find("button").HasAttribute("aria-busy").Should().BeTrue();
         trava.SetResult();
         await primeiro;
         cliques.Should().Be(1);
-        botao.Find("button").HasAttribute("disabled").Should().BeFalse();
+        botao.Find("button").HasAttribute("aria-disabled").Should().BeFalse();
     }
 
     [Fact]
