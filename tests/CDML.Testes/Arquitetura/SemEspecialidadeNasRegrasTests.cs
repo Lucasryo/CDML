@@ -28,6 +28,9 @@ public partial class SemEspecialidadeNasRegrasTests
         ["Implantacao/ImportacaoPorPlanilha.cs"] = "Financeiro: sai na v95 (importador com a especialidade opcional, só agrupa).",
         ["Recepcao/ContaDoAgendamento.cs"] = "Financeiro: sai na v95 (preço por tipo + convênio + exceção do profissional).",
         ["Recepcao/ServicoDaTabelaDoParticular.cs"] = "Financeiro: sai na v95 (tabela sem especialidade).",
+        // Migração de dados da v95 (financeiro/v95): sai depois da limpeza na produção.
+        ["Cadastros/Servicos/ServicosSemEspecialidade.cs"] = "Financeiro: conversão de partida (preço por especialidade vira tipo); sai depois da limpeza.",
+        ["Cadastros/Servicos/LimpezaDasEspecialidades.cs"] = "Financeiro: o comando de limpeza (desliga vínculos e desativa especialidades); sai depois de rodar na produção.",
         ["Recepcao/RegraDoRetorno.cs"] = "Clínica/Financeiro: o retorno grátis saiu; sobra o que o preço antigo do Financeiro chama, apagado no merge da v95.",
     };
 
