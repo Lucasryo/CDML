@@ -1247,6 +1247,9 @@ h1[tabindex="-1"]:focus { outline: none; }
 .pessoa > .celula { flex: 1; }
 .tabela .col-folga { width: 100%; max-width: 0; }
 .tabela .col-folga .celula { max-width: none; }
+/* v93 (robô das mudanças, A clínica › Recebimentos a 768): o rótulo curto que vira o título do cartão no celular NÃO estica nem
+   corta: com max-width 0 o texto passava por cima da coluna ao lado. No celular, a regra do cartão (celular.css) continua valendo. */
+.tabela .col-folga--rotulo { width: auto; max-width: none; white-space: nowrap; }
 .tabela-caixa--popout:has(> .tabela-rodape) tfoot td { border-radius: 0; }
 @media (max-width: 1279px) {
   .pessoa { gap: var(--esp-8); }

@@ -243,3 +243,10 @@ botão "Nova guia". A CamadaDeDialogos faz o mesmo.
 - Na mesma tela, o passeio ao acaso achou o menu do chip "Tipo" saindo pela borda direita em 1366 (rolagem de lado). O menu do chip
   (`MenuDeChip`) era sempre `left: 0`; agora `cdml.alinharMenu` o alinha pela direita do chip quando não cabe.
 - Testes: `ComponentesTests.Flutuante_tirado_da_tela_ainda_aberto_devolve_o_foco_uma_vez` e `Menu_do_chip_pede_o_alinhamento_ao_abrir_uma_vez_por_abertura`.
+
+## 39. `col-folga` é para a coluna que estica e corta, não para rótulo curto
+Na v93, Recebimentos pôs `col-folga` no rótulo da linha ("Forma de pagamento") para ele virar o título do cartão no celular. Fora do
+celular, `col-folga` tem `max-width: 0` (estica e corta com reticências dentro de `.celula`); sem `.celula`, o texto passou por cima da
+coluna ao lado a 768 — o robô das mudanças acusou "texto sobreposto".
+- Rótulo curto que deve ser o título do cartão: `col-folga col-folga--rotulo` (largura do conteúdo, sem corte).
+- Coluna que estica (nome longo): `col-folga` com o texto dentro de `<Celula>`.

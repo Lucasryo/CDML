@@ -32,21 +32,21 @@
             <section class="pilha g-8" aria-labelledby="rc-formas" data-formas>
                 <h2 class="t-16" id="rc-formas">Como o paciente paga e para onde vai o dinheiro</h2>
                 <div class="tabela-caixa"><table class="tabela"><caption class="so-leitor">Formas de pagamento e a conta de cada uma</caption>
-                    <thead><tr><th scope="col" class="col-folga">Forma de pagamento</th><th scope="col">Vai para</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
+                    <thead><tr><th scope="col" class="col-folga col-folga--rotulo">Forma de pagamento</th><th scope="col">Vai para</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
                     <tbody>
-                        <tr data-forma="dinheiro"><td class="col-folga">Dinheiro</td><td>@(b.Gavetas.Count == 0 ? "—" : string.Join(", ", b.Gavetas.Select(g => g.Rotulo)))
+                        <tr data-forma="dinheiro"><td class="col-folga col-folga--rotulo">Dinheiro</td><td>@(b.Gavetas.Count == 0 ? "—" : string.Join(", ", b.Gavetas.Select(g => g.Rotulo)))
                             <span class="celula__sub">a gaveta do caixa aberto no dia</span></td>
                             <td><Selo Texto="@(b.Gavetas.Count == 0 ? "Falta a conta" : "Pronto")" Tipo="@(b.Gavetas.Count == 0 ? "atencao" : "sucesso")" /></td>
                             <td class="col-acao">@if (PodeContas) {<Botao Tipo="texto" Compacto="true" OnClick="NovaGaveta" data-acao="nova-gaveta">@(b.Gavetas.Count == 0 ? "Cadastrar a gaveta" : "Outra gaveta")</Botao>}</td></tr>
-                        <tr data-forma="pix"><td class="col-folga">PIX</td><td>@Nome(b.Contas, b.ContaDoPixId)
+                        <tr data-forma="pix"><td class="col-folga col-folga--rotulo">PIX</td><td>@Nome(b.Contas, b.ContaDoPixId)
                             <span class="celula__sub">@(_pix?.Chave is { } ch ? $"chave: {ch}" : "sem chave PIX cadastrada")</span></td>
                             <td><Selo Texto="@(b.ContaDoPixId is null || _pix?.Chave is null ? "Falta a conta" : "Pronto")" Tipo="@(b.ContaDoPixId is null || _pix?.Chave is null ? "atencao" : "sucesso")" /></td>
                             <td class="col-acao"><Botao Tipo="texto" Compacto="true" OnClick="() => Trocar(Forma.Pix)" data-acao="trocar-pix">@(b.ContaDoPixId is null ? "Escolher a conta" : "Trocar")</Botao></td></tr>
-                        <tr data-forma="cartoes"><td class="col-folga">Cartão de débito e crédito</td><td>@Nome(b.Contas, b.ContaDosCartoesId)
+                        <tr data-forma="cartoes"><td class="col-folga col-folga--rotulo">Cartão de débito e crédito</td><td>@Nome(b.Contas, b.ContaDosCartoesId)
                             @if (b.ContaDosCartoesId is null) {<span class="celula__sub">a recepção não recebe por aqui</span>}</td>
                             <td><Selo Texto="@(b.ContaDosCartoesId is null ? "Falta a conta" : "Pronto")" Tipo="@(b.ContaDosCartoesId is null ? "atencao" : "sucesso")" /></td>
                             <td class="col-acao"><Botao Tipo="texto" Compacto="true" OnClick="() => Trocar(Forma.Cartoes)" data-acao="trocar-cartoes">@(b.ContaDosCartoesId is null ? "Escolher a conta" : "Trocar")</Botao></td></tr>
-                        <tr data-forma="categoria"><td class="col-folga">Onde entra a receita</td><td>@Nome(b.Categorias, b.CategoriaDaReceitaId)
+                        <tr data-forma="categoria"><td class="col-folga col-folga--rotulo">Onde entra a receita</td><td>@Nome(b.Categorias, b.CategoriaDaReceitaId)
                             <span class="celula__sub">a categoria do plano de contas</span></td>
                             <td><Selo Texto="@(b.CategoriaDaReceitaId is null ? "Falta a categoria" : "Pronto")" Tipo="@(b.CategoriaDaReceitaId is null ? "atencao" : "sucesso")" /></td>
                             <td class="col-acao"><Botao Tipo="texto" Compacto="true" OnClick="() => Trocar(Forma.Categoria)" data-acao="trocar-categoria">Trocar</Botao></td></tr>
