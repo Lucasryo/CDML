@@ -429,7 +429,7 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
             await AnotarAsync(j, rota, $"pop-out de {descricao}", [$"o pop-out de {descricao} não fecha com Esc (foco em {foco})"]);
             await FecharTudoAsync(j);
         }
-        else if (!await FocoVoltouAsync(p))
+        else if (!await ToleranciasDoRobo.FocoVoltouAsync(p))
         {
             await AnotarAsync(j, rota, $"pop-out de {descricao}", [$"o foco não volta para {descricao} depois de fechar o pop-out com Esc"]);
         }
@@ -509,22 +509,6 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
         }
     }
 
-    private static async Task<bool> FocoVoltouAsync(IPage p)
-    {
-        try
-        {
-            // cdml.devolverFoco roda depois do desenho: espera o foco chegar (estado), até 2 s.
-            await p.WaitForFunctionAsync(
-                "() => { const g = document.querySelector('[data-robo-mudanca]'); const a = document.activeElement; return !g || !g.isConnected || a === g || g.contains(a); }",
-                null, new() { Timeout = 2_000 });
-            return true;
-        }
-        catch (TimeoutException)
-        {
-            return false;
-        }
-    }
-
     /// <summary>
     /// O formulário do pop-out: o principal clicado com os campos como vieram (vazio) tem de avisar no campo, mudar de passo ou
     /// fechar; depois, com dado fictício em cada campo vazio, de novo. Erro, exceção ou tela quebrada é defeito.
@@ -550,6 +534,7 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
         var extra = new List<string>();
         var aberto = await janela.CountAsync() > 0 && await janela.IsVisibleAsync();
         // Mudou alguma coisa no pop-out (resultado de busca, passo novo, mensagem): não é "nada aconteceu".
+        if (aberto && await PassoAsync(janela) == passoAntes && await janela.InnerTextAsync() == textoAntes) aberto = !await ToleranciasDoRobo.SaiuAsync(janela);
         if (aberto && await PassoAsync(janela) == passoAntes && await janela.InnerTextAsync() == textoAntes)
         {
             var avisos = await janela.Locator(".erro-msg, [aria-invalid=true], [role=alert], [data-erro-campo], [data-erro], .aviso--erro").CountAsync();
