@@ -167,4 +167,13 @@ public class RegrasDeRepasseDoProfissionalTelaTests : ContextoDasTelas
         public string Nome => "Camila Financeiro";
         public bool Pode(string permissao) => permissao is P.Ver;
     }
+
+    [Fact]
+    public void Profissional_sem_regra_abre_a_tela_com_o_aviso_e_nao_quebra()
+    {
+        // v95.2 (produção, 30/11): a aba quebrava 3 vezes seguidas quando o profissional ainda não tinha regra.
+        var t = RenderComponent<RegrasDeRepasseDoProfissional>(p => p.Add(c => c.ProfissionalId, Guid.NewGuid()));
+        Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-sem-regras]").Count == 1);
+        t.Find("[data-sem-regras]").TextContent.Should().Contain("Nenhuma regra de repasse");
+    }
 }
