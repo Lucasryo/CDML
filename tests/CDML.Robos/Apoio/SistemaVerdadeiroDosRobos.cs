@@ -46,8 +46,15 @@ public sealed class SistemaVerdadeiroDosRobos : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await Servidor.DisposeAsync();
-        await Banco.DisposeAsync();
+        // As senhas saem PRIMEIRO: se o servidor ou o banco lançarem ao fechar, o arquivo já não está no /tmp (revisão da Clínica).
         if (File.Exists(ArquivoDasContas)) File.Delete(ArquivoDasContas);
+        try
+        {
+            await Servidor.DisposeAsync();
+        }
+        finally
+        {
+            await Banco.DisposeAsync();
+        }
     }
 }

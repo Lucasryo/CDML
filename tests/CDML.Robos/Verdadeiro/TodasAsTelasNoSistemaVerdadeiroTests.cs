@@ -37,6 +37,7 @@ public sealed class TodasAsTelasNoSistemaVerdadeiroTests(ITestOutputHelper saida
         await using var navegador = await playwright.Chromium.LaunchAsync(new() { Headless = true });
         var falhas = new List<string>();
         var abertas = 0;
+        string? provaDoNegado = null;
         foreach (var (perfil, conta) in ConfiguracaoDaCarga.Contas().OrderBy(c => c.Key))
         {
             var sessao = await CargaDaHomologacaoTests.EntrarAsync(navegador, endereco, conta);
@@ -48,32 +49,70 @@ public sealed class TodasAsTelasNoSistemaVerdadeiroTests(ITestOutputHelper saida
             var p = await contexto.NewPageAsync();
             p.SetDefaultTimeout(30_000);
             var vigia = new Vigia(p, sistema.Servidor);
-            var doPerfil = 0;
-            foreach (var tela in Telas.Todas)
-            {
-                var problemas = new List<string>();
-                try
-                {
-                    await p.GotoAsync(tela);
-                    await p.WaitForFunctionAsync(Pronta, null, new() { Timeout = 30_000, PollingInterval = 50 });
-                }
-                catch (Exception e) when (e is PlaywrightException or TimeoutException)
-                {
-                    problemas.Add("não ficou pronta em 30 s: " + e.Message.Split('\n')[0]);
-                }
 
-                if (!new Uri(p.Url).AbsolutePath.StartsWith("/acesso-negado", StringComparison.Ordinal)) doPerfil++;
-                problemas.AddRange(await vigia.ConferirAsync(p));
+            // As telas que o MENU deste perfil mostra (o mapa escondido da moldura, o mesmo do G + letra): estas NUNCA podem cair
+            // no "acesso negado" (revisão da Clínica, 30/11: menu e tela com regras diferentes é o defeito que este robô pega).
+            var doMenu = await TelasDoMenuAsync(p);
+            if (doMenu.Count == 0) falhas.Add($"{perfil}: o menu não mostrou nenhuma tela");
+            var negadas = new List<string>();
+            var doPerfil = 0;
+            foreach (var tela in Telas.Todas.Union(doMenu).Distinct())
+            {
+                var (problemas, negada) = await AbrirAsync(p, vigia, tela);
+                if (negada) negadas.Add(tela); else doPerfil++;
+                if (negada && doMenu.Contains(tela)) problemas.Add("está no menu do perfil, mas caiu no \"acesso negado\"");
                 if (problemas.Count > 0) falhas.Add($"{perfil} · {tela}: {string.Join(" · ", problemas)}");
             }
 
-            saida.WriteLine($"{perfil}: {doPerfil} telas do perfil abertas de {Telas.Todas.Count}");
+            // Prova negativa, a cada rodada: uma tela que este perfil NÃO abre, posta à força no menu dele, tem de ser acusada.
+            if (provaDoNegado is null && negadas.FirstOrDefault() is { } fora)
+            {
+                var (_, negada) = await AbrirAsync(p, vigia, fora);
+                var acusou = negada && ConferirMenu([.. doMenu, fora], [fora]).Count == 1;
+                provaDoNegado = acusou ? $"{perfil}: {fora} posta no menu foi acusada" : $"{perfil}: {fora} posta no menu NÃO foi acusada";
+                if (!acusou) falhas.Add("prova negativa do menu falhou: " + provaDoNegado);
+            }
+
+            saida.WriteLine($"{perfil}: {doMenu.Count} telas no menu; {doPerfil} abertas e {negadas.Count} negadas de {Telas.Todas.Count}");
             abertas += doPerfil;
         }
 
+        saida.WriteLine("prova negativa: " + (provaDoNegado ?? "não rodou (nenhum perfil teve tela negada)"));
         saida.WriteLine(falhas.Count == 0 ? "nenhum problema" : string.Join('\n', falhas));
         Assert.True(abertas > 0, "nenhuma tela abriu: a entrada das contas de teste falhou");
-        Assert.True(falhas.Count == 0, $"{falhas.Count} telas com problema no sistema de verdade:\n" + string.Join('\n', falhas.Take(40)));
+        Assert.True(provaDoNegado is not null, "a prova negativa do menu não rodou: nenhum perfil teve tela negada");
+        Assert.True(falhas.Count == 0, $"{falhas.Count} problemas no sistema de verdade:\n" + string.Join('\n', falhas.Take(40)));
+    }
+
+    /// <summary>As telas do menu que estão nas listas: as que caíram no negado (a regra pura, para a prova negativa).</summary>
+    internal static IReadOnlyList<string> ConferirMenu(IReadOnlyCollection<string> doMenu, IReadOnlyCollection<string> negadas) =>
+        [.. doMenu.Where(negadas.Contains)];
+
+    /// <summary>Os endereços (só o caminho) do mapa do menu da moldura deste perfil.</summary>
+    private static async Task<IReadOnlyList<string>> TelasDoMenuAsync(IPage p)
+    {
+        await p.GotoAsync("/");
+        await p.Locator("[data-mapa-do-menu]").WaitForAsync(new() { State = WaitForSelectorState.Attached });
+        var hrefs = await p.Locator("[data-mapa-do-menu] a[href]").EvaluateAllAsync<string[]>("l => l.map(a => new URL(a.href).pathname)");
+        return [.. hrefs.Where(h => h.Length > 1).Distinct()];
+    }
+
+    private static async Task<(List<string> Problemas, bool Negada)> AbrirAsync(IPage p, Vigia vigia, string tela)
+    {
+        var problemas = new List<string>();
+        try
+        {
+            await p.GotoAsync(tela);
+            await p.WaitForFunctionAsync(Pronta, null, new() { Timeout = 30_000, PollingInterval = 50 });
+        }
+        catch (Exception e) when (e is PlaywrightException or TimeoutException)
+        {
+            problemas.Add("não ficou pronta em 30 s: " + e.Message.Split('\n')[0]);
+        }
+
+        var negada = new Uri(p.Url).AbsolutePath.StartsWith("/acesso-negado", StringComparison.Ordinal);
+        problemas.AddRange(await vigia.ConferirAsync(p));
+        return (problemas, negada);
     }
 }
 
