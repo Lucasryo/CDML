@@ -82,6 +82,7 @@ public sealed class KitsPorDiagnosticoTests(AmbienteDosRobos ambiente) : RoboBas
 
             s.Passo("Aplicar o kit no atendimento");
             await PeloMenuAsync("Consultório > Meu dia");
+            await Ajuda.MeuDiaLidoAsync(p);
             var atender = p.Locator("main [data-acao=atender]:not([disabled])");
             var semChegada = p.Locator("main [data-acao=atender-sem-chegada]:not([disabled])");
             if (await atender.CountAsync() > 0) await atender.First.ClickAsync();

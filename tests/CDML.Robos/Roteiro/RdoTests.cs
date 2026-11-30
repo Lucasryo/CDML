@@ -87,9 +87,12 @@ public sealed partial class RdoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
         var p = s.Pagina;
         await Menu.IrAsync(s, "Análise", "Relatórios");
         s.Passo($"aba RDO, período {periodo}");
-        var aba = p.GetByRole(AriaRole.Tab, new() { NameRegex = RdoNaAba() });
-        if (await aba.CountAsync() > 0 && await aba.First.IsVisibleAsync()) await Ajuda.AbaAsync(aba.First);
-        else await p.Locator("[data-relatorios-escolha] select").First.SelectOptionAsync(new SelectOptionValue { Label = "RDO · Relatório diário de operações" });
+        // A escolha do relatório são abas (Abas Seletor, nunca um <select>), e só aparecem depois que a lista de relatórios chega.
+        // Antes, sem a aba ainda na tela, o robô caía num <select> antigo e pegava o primeiro da área, o do profissional (#rel-prof),
+        // que não tem o RDO: timeout de 15 s (CI do #303). Espera a aba.
+        var aba = p.GetByRole(AriaRole.Tab, new() { NameRegex = RdoNaAba() }).First;
+        await Expect(aba).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        await Ajuda.AbaAsync(aba);
         await Expect(p.Locator("[data-relatorio=\"Rdo\"]")).ToBeVisibleAsync(new() { Timeout = 20_000 });
         var botao = p.Locator($"#rel-rdo-periodo-{periodo}");
         if (await botao.CountAsync() > 0) await botao.ClickAsync();

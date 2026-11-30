@@ -53,6 +53,13 @@ internal static partial class Ajuda
     }
 
     /// <summary>A Recepção do dia está no dia de hoje (sem o botão "Hoje", que só aparece em outro dia).</summary>
+    /// <summary>
+    /// Espera o Meu dia terminar de ler (o marcador oculto <c>data-meu-dia-lido</c>, v97: só existe com a leitura pronta ou falha).
+    /// Sem isso, o robô contava os botões de atender com a tela ainda carregando e concluía "sem paciente" (CI do #300, Kits em 1024).
+    /// </summary>
+    public static Task MeuDiaLidoAsync(IPage pagina) =>
+        Assertions.Expect(pagina.Locator("main [data-meu-dia-lido]")).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+
     public static async Task<bool> RecepcaoEstaEmHojeAsync(IPage pagina) => await pagina.Locator("main [data-acao=dia-hoje]").CountAsync() == 0;
 
     /// <summary>O número de uma aba ("A chegar 12" → 12).</summary>
