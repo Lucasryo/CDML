@@ -225,6 +225,23 @@ public class ComponentesTests : ContextoDasTelas
             .And.Contain("ox !== 'visible' && ox !== 'clip'", "faixa que não rola não ganha máscara, senão corta o menu aberto dentro dela");
     }
 
+    /// <summary>
+    /// v96 (robô das mudanças, /receber em 768): o pop-out guarda o botão ACIONADO (clique, toque ou Enter, na captura), não o foco
+    /// da hora do desenho, que outro componente pode ter puxado (a ajuda "?"). A camada de "clique fora" e o véu nunca contam. A
+    /// prova de navegador é o robô FocoDoPopoutTests (no CI).
+    /// </summary>
+    [Fact]
+    public void No_navegador_o_pop_out_guarda_o_botao_acionado_e_nao_o_foco_da_hora_do_desenho()
+    {
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "CDML.sln"))) raiz = raiz.Parent;
+        var js = File.ReadAllText(Path.Combine(raiz!.FullName, "src", "CDML.Web", "wwwroot", "js", "cdml.js"));
+        js.Should().Contain("document.addEventListener('click', function (e) {").And.Contain("}, true);", "na captura: vale mesmo se a tela parar o clique");
+        js.Should().Contain("alvo.matches('.popout-fora, .veu, [aria-hidden=true]')", "o clique fora fecha; não é quem abriu");
+        js.Should().Contain("ultimoFoco = quemAbriu(caixa);").And.NotContain("ultimoFoco = document.activeElement;", "o foco da hora do desenho pode ser de outro");
+        js.Should().Contain("focarSeLivre: function (el, dono)", "a ajuda só leva o foco se ele está livre");
+    }
+
     [Fact]
     public async Task Confirmacao_responde_sim_ou_nao_e_cancelar_e_sempre_nao()
     {
