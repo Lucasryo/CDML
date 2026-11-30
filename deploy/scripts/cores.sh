@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Funções da troca sem queda (azul e verde). Incluído pelos outros scripts: . "$(dirname "$0")/cores.sh"
 # A cor no ar é a que o Nginx aponta em $ARQUIVO_DA_COR (uma linha "server unix:/run/cdml-<cor>/cdml.sock;").
-ARQUIVO_DA_COR="${ARQUIVO_DA_COR:-/etc/nginx/cdml-cor-ativa.conf}"
+# RAIZ fica vazia no servidor; o ensaio-da-troca.sh aponta para uma pasta de ensaio (nada de verdade é tocado).
+RAIZ="${CDML_RAIZ_DO_ENSAIO:-}"
+ARQUIVO_DA_COR="${ARQUIVO_DA_COR:-$RAIZ/etc/nginx/cdml-cor-ativa.conf}"
 
 # Vazio (e sucesso) quando ainda não há cor: os scripts rodam com set -e e pipefail.
 cor_ativa() { { grep -o 'cdml-\(azul\|verde\)' "$ARQUIVO_DA_COR" 2>/dev/null || true; } | head -1 | sed 's/^cdml-//'; }
 outra_cor() { if [ "$1" = azul ]; then echo verde; else echo azul; fi; }
-soquete_da_cor() { echo "/run/cdml-$1/cdml.sock"; }
+soquete_da_cor() { echo "$RAIZ/run/cdml-$1/cdml.sock"; }
 # Soquete da cor no ar; sem cor definida, o da azul (primeira instalação).
 soquete_ativo() { soquete_da_cor "$(c=$(cor_ativa); echo "${c:-azul}")"; }
 saude_da_cor() { curl -s -m 5 --unix-socket "$(soquete_da_cor "$1")" http://localhost/saude 2>/dev/null || true; }
@@ -54,12 +56,12 @@ desligar_cor() {
 conexoes_da_cor() { ss -xH 2>/dev/null | grep -cF " $(soquete_da_cor "$1") " || true; }
 
 # A versão da cor sabe pausar as tarefas em segundo plano? (as anteriores à v98, não: com elas não se escoa).
-cor_sabe_pausar() { grep -qa PausaDasTarefas "/opt/cdml/$1/CDML.Aplicacao.dll" 2>/dev/null; }
+cor_sabe_pausar() { grep -qa PausaDasTarefas "$RAIZ/opt/cdml/$1/CDML.Aplicacao.dll" 2>/dev/null; }
 
 # Pausa as tarefas em segundo plano da cor (WhatsApp, régua, portal, recorrências, fechamento): nada sai em dobro
 # enquanto ela escoa. O arquivo some sozinho quando a cor para (RuntimeDirectory do systemd).
-pausar_tarefas_da_cor() { [ -d "/run/cdml-$1" ] && : > "/run/cdml-$1/escoando" || true; }
-retomar_tarefas_da_cor() { rm -f "/run/cdml-$1/escoando"; }
+pausar_tarefas_da_cor() { [ -d "$RAIZ/run/cdml-$1" ] && : > "$RAIZ/run/cdml-$1/escoando" || true; }
+retomar_tarefas_da_cor() { rm -f "$RAIZ/run/cdml-$1/escoando"; }
 
 # Espera as telas abertas na cor saírem (no máximo ESCOAMENTO_MAXIMO s) e desliga a cor. Sem a pausa das tarefas
 # (versão antiga), desliga como antes, depois de ESPERA_ANTES_DE_DESLIGAR.
@@ -79,4 +81,4 @@ escoar_e_desligar_cor() {
   systemctl disable --now "cdml@$cor" >/dev/null 2>&1 || true
 }
 
-versao_da_cor() { basename "$(readlink -f "/opt/cdml/$1" 2>/dev/null)" 2>/dev/null; }
+versao_da_cor() { basename "$(readlink -f "$RAIZ/opt/cdml/$1" 2>/dev/null)" 2>/dev/null; }

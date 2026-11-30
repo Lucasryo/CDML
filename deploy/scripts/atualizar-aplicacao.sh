@@ -16,9 +16,9 @@ set -euo pipefail
 cd "$(dirname "$0")"; . ./cores.sh
 pacote="$(readlink -f "${1:?uso: atualizar-aplicacao.sh pacote.tar.gz}")"
 versao="$(date +%Y%m%d-%H%M%S)"
-destino="/opt/cdml/versoes/$versao"
+destino="$RAIZ/opt/cdml/versoes/$versao"
 
-if grep -q '^ASPNETCORE_URLS=' /etc/cdml/cdml.env; then
+if grep -q '^ASPNETCORE_URLS=' "$RAIZ/etc/cdml/cdml.env"; then
   echo "Tire ASPNETCORE_URLS de /etc/cdml/cdml.env: o endereço de cada cor vem da unidade cdml@.service."; exit 1
 fi
 
@@ -39,17 +39,19 @@ if [ -x "$destino/migrar-banco" ]; then
   (cd /tmp && sudo -u cdml "$destino/migrar-banco" --connection "Host=/var/run/postgresql;Database=cdml;Username=cdml")
 fi
 
-ln -sfn "$destino" "/opt/cdml/$parada"
+ln -sfn "$destino" "$RAIZ/opt/cdml/$parada"
+# A cor no ar pausa as tarefas ANTES de a nova subir: a nova roda a 1ª rodada já na partida, e as duas nunca rodam
+# juntas (revisão da Qualidade). Até a nova responder, nenhuma roda: elas são periódicas e só perdem uma rodada.
+[ -n "$ativa" ] && cor_sabe_pausar "$ativa" && pausar_tarefas_da_cor "$ativa"
 systemctl restart "cdml@$parada"
 if ! esperar_saude "$parada" 90; then
   systemctl stop "cdml@$parada" || true
+  [ -n "$ativa" ] && retomar_tarefas_da_cor "$ativa"
   echo "A versão nova não respondeu ok na cor $parada. Nada mudou no ar${ativa:+ (segue a cor $ativa)}."
   echo "Veja: journalctl -u cdml@$parada -n 50"
   exit 1
 fi
 
-# A cor antiga pausa as tarefas ANTES de o Nginx trocar: a nova já roda as dela.
-[ -n "$ativa" ] && cor_sabe_pausar "$ativa" && pausar_tarefas_da_cor "$ativa"
 apontar_nginx_para "$parada" || {
   [ -n "$ativa" ] && retomar_tarefas_da_cor "$ativa"; systemctl stop "cdml@$parada" || true; exit 1; }
 systemctl enable "cdml@$parada" >/dev/null 2>&1
@@ -62,7 +64,7 @@ if [ -n "$ativa" ]; then
 fi
 
 # Guarda as 5 versões mais novas, sem nunca apagar a de uma das cores.
-em_uso="$(readlink -f /opt/cdml/azul 2>/dev/null || true) $(readlink -f /opt/cdml/verde 2>/dev/null || true)"
-ls -1dt /opt/cdml/versoes/* | tail -n +6 | while read -r v; do
+em_uso="$(readlink -f "$RAIZ/opt/cdml/azul" 2>/dev/null || true) $(readlink -f "$RAIZ/opt/cdml/verde" 2>/dev/null || true)"
+ls -1dt "$RAIZ"/opt/cdml/versoes/* | tail -n +6 | while read -r v; do
   case " $em_uso " in *" $v "*) ;; *) rm -rf "$v" ;; esac
 done

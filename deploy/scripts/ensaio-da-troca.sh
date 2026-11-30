@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Ensaio da troca de cor com escoamento (v98, item 3), sem tocar em nada de verdade: roda atualizar-aplicacao.sh e
+# voltar-versao.sh numa pasta temporária, com systemctl, nginx, curl, ss, sudo e sleep de mentira.
+# A regra conferida a cada passo: NUNCA duas cores ligadas rodando as tarefas em segundo plano (sem o arquivo
+# escoando) ao mesmo tempo. Uso: bash deploy/scripts/ensaio-da-troca.sh   (sai 0 se todos os cenários passam)
+set -euo pipefail
+AQUI="$(cd "$(dirname "$0")" && pwd)"
+falhas=0
+
+preparar() {   # $1 = cor no ar, $2 = "sabe" se a versão dela pausa as tarefas
+  R="$(mktemp -d)"; export CDML_RAIZ_DO_ENSAIO="$R" ARQUIVO_DA_COR="$R/etc/nginx/cdml-cor-ativa.conf"
+  mkdir -p "$R/etc/nginx" "$R/etc/cdml" "$R/opt/cdml/versoes/antiga" "$R/bin" "$R/estado"
+  : > "$R/etc/cdml/cdml.env"; : > "$R/opt/cdml/versoes/antiga/CDML.Web.dll"
+  [ "${2:-}" = sabe ] && echo PausaDasTarefas > "$R/opt/cdml/versoes/antiga/CDML.Aplicacao.dll"
+  ln -s "$R/opt/cdml/versoes/antiga" "$R/opt/cdml/$1"
+  printf 'server unix:%s/run/cdml-%s/cdml.sock;\n' "$R" "$1" > "$ARQUIVO_DA_COR"
+  mkdir -p "$R/run/cdml-$1"; : > "$R/estado/$1"
+  # O pacote novo: já sabe pausar.
+  mkdir -p "$R/pacote"; : > "$R/pacote/CDML.Web.dll"; echo PausaDasTarefas > "$R/pacote/CDML.Aplicacao.dll"
+  tar -czf "$R/pacote.tar.gz" -C "$R/pacote" .
+  cat > "$R/bin/systemctl" <<'EOS'
+#!/usr/bin/env bash
+R="$CDML_RAIZ_DO_ENSAIO"; acao="$1"; shift
+[ "${1:-}" = --now ] && shift
+cor="${1#cdml@}"
+conferir() {
+  local juntas=0 c
+  for c in azul verde; do [ -e "$R/estado/$c" ] && [ ! -e "$R/run/cdml-$c/escoando" ] && juntas=$((juntas + 1)); done
+  [ "$juntas" -le 1 ] || echo "DOBRO depois de '$acao $cor'" >> "$R/violacoes"
+}
+case "$acao" in
+  restart|start) mkdir -p "$R/run/cdml-$cor"; : > "$R/estado/$cor"; conferir ;;
+  stop|disable)  rm -f "$R/estado/$cor"; rm -rf "$R/run/cdml-$cor" ;;   # RuntimeDirectory some ao parar
+  reload-or-restart|enable) ;;
+esac
+exit 0
+EOS
+  cat > "$R/bin/curl" <<'EOS'
+#!/usr/bin/env bash
+R="$CDML_RAIZ_DO_ENSAIO"; sock=""
+while [ $# -gt 0 ]; do [ "$1" = --unix-socket ] && sock="$2"; shift; done
+cor="$(basename "$(dirname "$sock")")"; cor="${cor#cdml-}"
+[ -e "$R/estado/$cor" ] && [ "${FALHAR_SAUDE:-}" != "$cor" ] && echo ok
+exit 0
+EOS
+  cat > "$R/bin/ss" <<'EOS'
+#!/usr/bin/env bash
+# Duas telas abertas na cor que escoa, que saem depois de 3 consultas.
+R="$CDML_RAIZ_DO_ENSAIO"; n=$(( $(cat "$R/consultas" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$R/consultas"
+if [ "$n" -le 3 ]; then for c in azul verde; do
+  [ -e "$R/run/cdml-$c/escoando" ] && printf 'u_str ESTAB 0 0 %s/run/cdml-%s/cdml.sock %s * 1\n' "$R" "$c" "$n"
+done; fi
+exit 0
+EOS
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$R/bin/nginx"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$R/bin/sleep"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$R/bin/chown"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$R/bin/sudo"
+  chmod +x "$R"/bin/*; export PATH="$R/bin:$PATH"
+}
+
+resultado() {   # $1 = nome, $2 = "limpo" ou "dobro" (o esperado), $3 = cor que deve estar no ar
+  local tem=limpo; [ -s "$R/violacoes" ] && tem=dobro
+  local no_ar; no_ar="$(grep -o 'cdml-\(azul\|verde\)' "$ARQUIVO_DA_COR" | sed 's/cdml-//')"
+  if [ "$tem" = "$2" ] && [ "$no_ar" = "$3" ]; then echo "ok    $1 ($tem; no ar: $no_ar)"
+  else echo "FALHA $1: esperado $2 e $3, veio $tem e $no_ar"; cat "$R/violacoes" 2>/dev/null || true; falhas=$((falhas + 1)); fi
+  rm -rf "$R"
+}
+
+# 1. Publicar, com a cor no ar já sabendo pausar.
+preparar verde sabe; bash "$AQUI/atualizar-aplicacao.sh" "$R/pacote.tar.gz" > "$R/saida" 2>&1
+resultado "publicar com escoamento" limpo azul
+
+# 2. A versão nova não responde: a cor no ar retoma as tarefas e segue no ar.
+preparar verde sabe; FALHAR_SAUDE=azul bash "$AQUI/atualizar-aplicacao.sh" "$R/pacote.tar.gz" > "$R/saida" 2>&1 || true
+[ -e "$R/run/cdml-verde/escoando" ] && echo "DOBRO não: a verde ficou PAUSADA" >> "$R/violacoes"
+resultado "versão nova sem saúde" limpo verde
+
+# 3. Voltar a versão.
+preparar verde sabe; mkdir -p "$R/opt/cdml/versoes/velha"; : > "$R/opt/cdml/versoes/velha/CDML.Web.dll"
+ln -s "$R/opt/cdml/versoes/velha" "$R/opt/cdml/azul"
+bash "$AQUI/voltar-versao.sh" > "$R/saida" 2>&1
+resultado "voltar a versão" limpo azul
+
+# 4. Voltar no meio de um escoamento (a cor velha ainda ligada e pausada).
+preparar verde sabe; mkdir -p "$R/opt/cdml/versoes/velha" "$R/run/cdml-azul"; : > "$R/opt/cdml/versoes/velha/CDML.Web.dll"
+ln -s "$R/opt/cdml/versoes/velha" "$R/opt/cdml/azul"; : > "$R/estado/azul"; : > "$R/run/cdml-azul/escoando"
+bash "$AQUI/voltar-versao.sh" > "$R/saida" 2>&1
+resultado "voltar durante o escoamento" limpo azul
+
+# 5. Prova negativa: a cor no ar é de uma versão SEM a pausa (a v97): o ensaio TEM de ver as duas juntas.
+preparar verde; bash "$AQUI/atualizar-aplicacao.sh" "$R/pacote.tar.gz" > "$R/saida" 2>&1
+resultado "prova negativa: versão sem pausa" dobro azul
+
+[ "$falhas" -eq 0 ] && echo "Ensaio da troca: tudo certo." || { echo "Ensaio da troca: $falhas falha(s)."; exit 1; }

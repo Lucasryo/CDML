@@ -308,9 +308,11 @@ em `/var/lib/cdml/chaves` são as mesmas nas duas cores). Um formulário a meio 
 por isso, publicar fora do horário de atendimento.
 
 As tarefas em segundo plano (régua de cobrança, recorrências, confirmação por WhatsApp, pedidos do portal, fechamento
-automático) pulam a rodada na cor que escoa: nada sai em dobro. Só nos segundos em que a cor nova sobe ao lado da antiga
-as duas podem rodar; elas são idempotentes no banco. A fila DICOM é da memória de cada cor e fica fora da pausa. Tarefa
-periódica nova precisa respeitar `PausaDasTarefas.Pausadas` (o teste `PausaDasTarefasTests` reprova se não).
+automático) pulam a rodada na cor pausada: nada sai em dobro. Só quando a cor no ar é de uma versão sem a pausa
+(anterior à v98) as duas rodam juntas enquanto a nova sobe; elas são idempotentes no banco. A fila DICOM é da memória de cada cor e fica fora da pausa. Tarefa
+periódica nova precisa respeitar `PausaDasTarefas.Pausadas` (o teste `PausaDasTarefasTests` reprova se não). A cor no ar
+pausa ANTES de a nova subir, e na volta a ativa pausa antes de a anterior subir: as duas nunca rodam as tarefas juntas.
+`bash deploy/scripts/ensaio-da-troca.sh` prova isso numa pasta temporária, com systemctl de mentira (5 cenários).
 
 Mais de um nome (ex.: `portal` e `app`) no mesmo sistema: ponha os dois em `server_name` e em `AllowedHosts`
 (separados por `;`), com um certificado para os dois (`certbot certonly --webroot -w /var/www/certbot -d nome1 -d nome2`).
