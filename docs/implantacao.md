@@ -77,7 +77,11 @@ Fuso da máquina indiferente: a aplicação usa sempre a hora de Brasília.
    `dotnet publish src/CDML.Web -c Release` gerada na integração, com a migração do banco junto).
 4. **HTTPS.** `deploy/nginx/00-padrao.conf` → `/etc/nginx/sites-available/00-padrao` (servidor padrão: nome
    desconhecido ou acesso pelo IP não chega à aplicação) e `deploy/nginx/cdml.conf` → `/etc/nginx/sites-available/cdml`,
-   os dois com link em `sites-enabled` (tire o `default` do pacote),
+   os dois com link em `sites-enabled` (tire o `default` do pacote). Junto, `deploy/nginx/cdml-estaticos.conf` →
+   `/etc/nginx/snippets/` e `deploy/nginx/cdml-cache-legado.conf` → `/etc/nginx/conf.d/` (v98: gzip de reserva na
+   saída; o cache do navegador é decidido pela aplicação, e o Nginx não acrescenta Cache-Control. Se a cor no ar for
+   de uma versão anterior à v98, o `apontar_nginx_para` liga o no-cache antigo em JS, CSS e sw.js escrevendo
+   `/etc/nginx/cdml-cache-legado-ligado.conf`; `voltar-versao.sh` faz isso sozinho),
    `certbot --nginx -d sistema.clinica.exemplo`. Combine com quem cuida do DNS um **TTL de 300 s** no
    nome do sistema (é o que deixa a troca chegar aos navegadores em 5 minutos).
 5. **Primeiro gestor.** Com a aplicação instalada e o banco migrado:
@@ -291,18 +295,34 @@ A aplicação roda em duas cores, `cdml@azul` e `cdml@verde` (a mesma unidade `c
 2. A versão nova sobe na cor parada e precisa responder `ok` em `/saude` (até 90 s). Se não responder, ela é
    desligada e **nada muda no ar**.
 3. O Nginx passa a apontar para a cor nova (`nginx -t` e reload: as conexões abertas terminam no processo antigo).
-4. Depois de 15 s (`ESPERA_ANTES_DE_DESLIGAR`), a cor antiga é desligada; ela guarda a versão anterior.
+4. **Escoamento (v98).** Antes de o Nginx trocar, a cor antiga pausa as tarefas em segundo plano (arquivo
+   `/run/cdml-<cor>/escoando`, lido pela variável `Tarefas__ArquivoDePausa` da unidade). Ela continua viva até as
+   telas abertas nela saírem, no máximo 10 min (`ESCOAMENTO_MAXIMO`, em segundos), e então é desligada; ela guarda a
+   versão anterior. Se a cor antiga é de uma versão sem a pausa (anterior à v98), ela é desligada depois de 15 s
+   (`ESPERA_ANTES_DE_DESLIGAR`), como antes. Instale a unidade nova (`deploy/systemd/cdml@.service`) e rode
+   `systemctl daemon-reload` antes da primeira publicação com o escoamento.
 
 **Voltar:** `/opt/cdml/scripts/voltar-versao.sh`. Liga a cor parada com a versão anterior, confere a `/saude`, aponta o
 Nginx e desliga a outra. Rodar de novo desfaz a volta. O banco não volta (só acrescenta).
 
-O que quem usa vê: o Blazor no servidor mantém a tela numa conexão aberta. Na troca, quem estiver com a tela aberta vê
-"reconectando" por alguns segundos e a página recarrega na versão nova; quem estava logado continua logado (as chaves
+O que quem usa vê: o Blazor no servidor mantém a tela numa conexão aberta. Quem abre uma tela depois da troca já cai na
+versão nova; quem estava com a tela aberta continua na antiga até sair dela. Só quem ainda estiver com a tela aberta no
+fim do escoamento vê "reconectando" por alguns segundos e a página recarrega na versão nova; quem estava logado continua logado (as chaves
 em `/var/lib/cdml/chaves` são as mesmas nas duas cores). Um formulário a meio caminho pode perder o que não foi salvo:
 por isso, publicar fora do horário de atendimento.
 
-As tarefas em segundo plano (régua de cobrança, recorrências, confirmação) rodam nas duas cores durante os segundos
-em que as duas estão ligadas; elas são idempotentes no banco, e a cor antiga sai logo em seguida.
+As tarefas em segundo plano (régua de cobrança, recorrências, confirmação por WhatsApp, pedidos do portal, fechamento
+automático) pulam a rodada na cor pausada: nada sai em dobro. Só quando a cor no ar é de uma versão sem a pausa
+(anterior à v98) as duas rodam juntas enquanto a nova sobe; elas são idempotentes no banco. A fila DICOM é da memória de cada cor e fica fora da pausa. Tarefa
+periódica nova precisa respeitar `PausaDasTarefas.Pausadas` (o teste `PausaDasTarefasTests` reprova se não). A cor no ar
+pausa ANTES de a nova subir, e na volta a ativa pausa antes de a anterior subir: as duas nunca rodam as tarefas juntas.
+`bash deploy/scripts/ensaio-da-troca.sh` prova isso numa pasta temporária, com systemctl de mentira (5 cenários).
+
+**Página de situação (v98, item 18):** `https://<nome do sistema>/situacao`, pública e estática (sem script, sem
+dado de paciente). Os avisos (`cdml-avisos`, a cada minuto) escrevem `/var/lib/cdml-situacao/index.html` com a
+situação agora, a disponibilidade de 30 e 90 dias contra a meta de 99,9% (até 43 min fora por mês), uma barra por dia
+e as últimas quedas. O Nginx serve o arquivo direto do disco: a página responde mesmo com o sistema fora do ar. A
+unidade dos avisos precisa de `ReadWritePaths=/var/lib/cdml-situacao`.
 
 Mais de um nome (ex.: `portal` e `app`) no mesmo sistema: ponha os dois em `server_name` e em `AllowedHosts`
 (separados por `;`), com um certificado para os dois (`certbot certonly --webroot -w /var/www/certbot -d nome1 -d nome2`).
