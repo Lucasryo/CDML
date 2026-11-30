@@ -187,7 +187,8 @@ public sealed record DadosDoAgendamento(Guid PacienteId, Guid ProfissionalId, Da
     bool Encaixe = false, int? DuracaoEmMinutos = null, string? CodigoDoProcedimento = null, string? Observacao = null, Guid? TipoDeAtendimentoId = null);
 
 /// <summary>O que a marcação devolve: o Id e os avisos que não impedem (carteirinha vencida ou ausente).</summary>
-public sealed record AgendamentoMarcado(Guid AgendamentoId, IReadOnlyList<string> Avisos);
+/// <param name="Encaixe">Gravado como encaixe (o pedido de encaixe sem conflito e dentro do horário vira horário normal, v98).</param>
+public sealed record AgendamentoMarcado(Guid AgendamentoId, IReadOnlyList<string> Avisos, bool Encaixe = false);
 
 /// <summary>
 /// Um agendamento como as telas da recepção o mostram: quem, com quem, quando, o caminho no dia e o que a recepção vê do

@@ -185,7 +185,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
         {
             var a = await MarcarSemSalvarAsync(dados, null, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new AgendamentoMarcado(a.Id, await AvisosAsync(a, ct).ConfigureAwait(false));
+            return new AgendamentoMarcado(a.Id, await AvisosAsync(a, ct).ConfigureAwait(false), a.Encaixe);
         }, ct);
 
     /// <summary>
@@ -231,14 +231,14 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             : tipo?.Natureza ?? dados.Tipo;
         var codigo = string.IsNullOrWhiteSpace(dados.CodigoDoProcedimento) ? tipo?.CodigoDoProcedimento : dados.CodigoDoProcedimento;
         var pedido = new HorarioPedido(dados.ProfissionalId, dados.Data, dados.Inicio, duracao, dados.Encaixe);
-        await ConferirAsync(pedido, agenda, ct).ConfigureAwait(false);
+        var encaixe = await ConferirAsync(pedido, agenda, ct).ConfigureAwait(false);
         // v92: o cartão ou a assistência sem ANS vira particular com a tabela dele (sem guia e sem as travas do convênio).
         var (convenio, tabelaDoConvenio) = await ConvenioSemTiss.SepararAsync(Dados, dados.ConvenioId, ct).ConfigureAwait(false);
         await TravasDoConvenio.ConferirAsync(Dados, dados.PacienteId, convenio, dados.Data, natureza, tipo?.Id, null, ct).ConfigureAwait(false);
-        var a = Agendamento.Marcar(dados.PacienteId, dados.ProfissionalId, dados.Data, dados.Inicio, duracao, natureza, convenio, dados.Encaixe,
+        var a = Agendamento.Marcar(dados.PacienteId, dados.ProfissionalId, dados.Data, dados.Inicio, duracao, natureza, convenio, encaixe,
             codigo, dados.Observacao, Autor, Agora, tipo?.Id, serieId, tabelaDoConvenio);
         Dados.Adicionar(a);
-        Auditar(dados.Encaixe ? "agenda.encaixe" : "agenda.marcado", nameof(Agendamento), a.Id,
+        Auditar(encaixe ? "agenda.encaixe" : "agenda.marcado", nameof(Agendamento), a.Id,
             $"{tipo?.Nome ?? Agendamento.Rotulo(a.Tipo)} de {paciente.Nome} com {profissional} em {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}{(a.Encaixe ? " (encaixe)" : string.Empty)}"
             + (serieId is null ? string.Empty : " (série)"));
         await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
@@ -252,14 +252,14 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             var agenda = await AgendaAsync(a.ProfissionalId, ct).ConfigureAwait(false);
             var antes = $"{a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}";
             var pedido = new HorarioPedido(a.ProfissionalId, data, inicio, a.DuracaoEmMinutos, encaixe, a.Id);
-            await ConferirAsync(pedido, agenda, ct).ConfigureAwait(false);
+            encaixe = await ConferirAsync(pedido, agenda, ct).ConfigureAwait(false);
             await TravasDoConvenio.ConferirAsync(Dados, a.PacienteId, a.ConvenioId, data, a.Tipo, a.TipoDeAtendimentoId, a.Id, ct).ConfigureAwait(false);
             a.Remarcar(data, inicio, a.DuracaoEmMinutos, encaixe);
             Auditar("agenda.remarcado", nameof(Agendamento), a.Id, $"Remarcado de {antes} para {data:dd/MM/yyyy} às {inicio:HH\\:mm}{(encaixe ? " (encaixe)" : string.Empty)}");
             await FecharPedidosDoHorarioAsync(a, DesfechoDoPedido.HorarioRemarcado, ct).ConfigureAwait(false);
             await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new AgendamentoMarcado(a.Id, await AvisosAsync(a, ct).ConfigureAwait(false));
+            return new AgendamentoMarcado(a.Id, await AvisosAsync(a, ct).ConfigureAwait(false), a.Encaixe);
         }, ct);
 
     public Task<Resultado> ConfirmarAsync(Guid agendamentoId, CancellationToken ct = default) =>
@@ -296,12 +296,14 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
     private Task<Agendamento> AgendamentoAsync(Guid id, CancellationToken ct) =>
         ObterAsync(Dados.Consultar<Agendamento>().Where(a => a.Id == id), "Agendamento não encontrado: recarregue a agenda.", null, ct);
 
-    private async Task ConferirAsync(HorarioPedido pedido, AgendaDoProfissional? agenda, CancellationToken ct)
+    /// <summary>Confere o horário e diz se ele fica como encaixe: só o pedido de encaixe que precisa ser (RegrasDaAgenda.PrecisaDeEncaixe).</summary>
+    private async Task<bool> ConferirAsync(HorarioPedido pedido, AgendaDoProfissional? agenda, CancellationToken ct)
     {
         var data = pedido.Data;
         var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == pedido.ProfissionalId && a.Data == data), ct).ConfigureAwait(false);
         var bloqueios = await BloqueiosAtivosAsync(data, data, ct).ConfigureAwait(false);
         RegrasDaAgenda.Conferir(pedido, agenda, doDia, bloqueios, Feriado(data), AgoraNaClinica);
+        return pedido.Encaixe && RegrasDaAgenda.PrecisaDeEncaixe(pedido, agenda, doDia);
     }
 
     private async Task<IReadOnlyList<string>> AvisosAsync(Guid pacienteId, Guid? convenioId, DateOnly data, CancellationToken ct)
