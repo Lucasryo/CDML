@@ -318,6 +318,12 @@ periódica nova precisa respeitar `PausaDasTarefas.Pausadas` (o teste `PausaDasT
 pausa ANTES de a nova subir, e na volta a ativa pausa antes de a anterior subir: as duas nunca rodam as tarefas juntas.
 `bash deploy/scripts/ensaio-da-troca.sh` prova isso numa pasta temporária, com systemctl de mentira (5 cenários).
 
+**Página de situação (v98, item 18):** `https://<nome do sistema>/situacao`, pública e estática (sem script, sem
+dado de paciente). Os avisos (`cdml-avisos`, a cada minuto) escrevem `/var/lib/cdml-situacao/index.html` com a
+situação agora, a disponibilidade de 30 e 90 dias contra a meta de 99,9% (até 43 min fora por mês), uma barra por dia
+e as últimas quedas. O Nginx serve o arquivo direto do disco: a página responde mesmo com o sistema fora do ar. A
+unidade dos avisos precisa de `ReadWritePaths=/var/lib/cdml-situacao`.
+
 Mais de um nome (ex.: `portal` e `app`) no mesmo sistema: ponha os dois em `server_name` e em `AllowedHosts`
 (separados por `;`), com um certificado para os dois (`certbot certonly --webroot -w /var/www/certbot -d nome1 -d nome2`).
 
