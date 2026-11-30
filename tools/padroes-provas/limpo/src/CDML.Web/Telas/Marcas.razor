@@ -1,0 +1,14 @@
+<Caixa data-sem-regras id="caixa" class="x" aria-label="Caixa">texto</Caixa>
+<Escolha TItem="string" @ref="_escolha" @key="1" @bind-Valor="_valor" itens="@_itens" Rotulo="@(i => i == "a" ? "A" : "B")" />
+<EscolhaDeData Valor="@(_ok ? "sim" : "não")" ValorChanged="v => Gravar("x", v)" />
+@* padrao-justificado: prova de que a exceção com motivo vale *@
+<Escolha TItem="string" data-justificado />
+
+@code {
+    private Escolha<string>? _escolha;
+    private string? _valor;
+    private bool _ok;
+    private List<string> _itens = [];
+    private Dictionary<string, List<Escolha<string>>> _mapa = new();
+    private void Gravar(string a, string? b) { }
+}
