@@ -78,8 +78,10 @@ Fuso da máquina indiferente: a aplicação usa sempre a hora de Brasília.
 4. **HTTPS.** `deploy/nginx/00-padrao.conf` → `/etc/nginx/sites-available/00-padrao` (servidor padrão: nome
    desconhecido ou acesso pelo IP não chega à aplicação) e `deploy/nginx/cdml.conf` → `/etc/nginx/sites-available/cdml`,
    os dois com link em `sites-enabled` (tire o `default` do pacote). Junto, `deploy/nginx/cdml-estaticos.conf` →
-   `/etc/nginx/snippets/` (v98: gzip de reserva na saída; o cache do navegador é decidido pela aplicação, e o Nginx
-   não acrescenta Cache-Control),
+   `/etc/nginx/snippets/` e `deploy/nginx/cdml-cache-legado.conf` → `/etc/nginx/conf.d/` (v98: gzip de reserva na
+   saída; o cache do navegador é decidido pela aplicação, e o Nginx não acrescenta Cache-Control. Se a cor no ar for
+   de uma versão anterior à v98, o `apontar_nginx_para` liga o no-cache antigo em JS, CSS e sw.js escrevendo
+   `/etc/nginx/cdml-cache-legado-ligado.conf`; `voltar-versao.sh` faz isso sozinho),
    `certbot --nginx -d sistema.clinica.exemplo`. Combine com quem cuida do DNS um **TTL de 300 s** no
    nome do sistema (é o que deixa a troca chegar aos navegadores em 5 minutos).
 5. **Primeiro gestor.** Com a aplicação instalada e o banco migrado:

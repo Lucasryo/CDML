@@ -32,17 +32,30 @@ esperar_saude() {
   return 1
 }
 
+# Cache do navegador conforme a versão da cor (v98, item 8): da v98 em diante a aplicação manda o Cache-Control dos
+# estáticos (EstaticosNoNavegador); antes dela, o Nginx repõe o no-cache em JS, CSS e sw.js (lição de 19/11), pelo
+# arquivo cdml-cache-legado-ligado.conf ao lado de $ARQUIVO_DA_COR.
+ARQUIVO_DO_CACHE_LEGADO="$(dirname "$ARQUIVO_DA_COR")/cdml-cache-legado-ligado.conf"
+cor_manda_cache() { grep -qa EstaticosNoNavegador "$RAIZ/opt/cdml/$1/CDML.Web.dll" 2>/dev/null; }
+ajustar_cache_para() {
+  if cor_manda_cache "$1"; then rm -f "$ARQUIVO_DO_CACHE_LEGADO"
+  else printf 'add_header Cache-Control $cdml_cache_legado always;\n' > "$ARQUIVO_DO_CACHE_LEGADO"; fi
+}
+
 # Aponta o Nginx para a cor e recarrega (reload: as conexões abertas terminam no processo antigo, sem queda).
 # Se a configuração não passar no nginx -t, volta o arquivo anterior e não recarrega.
 apontar_nginx_para() {
-  local cor="$1" antes=""
+  local cor="$1" antes="" legado_antes=""
   [ -f "$ARQUIVO_DA_COR" ] && antes="$(cat "$ARQUIVO_DA_COR")"
+  [ -f "$ARQUIVO_DO_CACHE_LEGADO" ] && legado_antes="$(cat "$ARQUIVO_DO_CACHE_LEGADO")"
   printf 'server unix:%s;\n' "$(soquete_da_cor "$cor")" > "$ARQUIVO_DA_COR.novo"
   mv "$ARQUIVO_DA_COR.novo" "$ARQUIVO_DA_COR"
+  ajustar_cache_para "$cor"
   if nginx -t -q 2>/dev/null; then
     systemctl reload-or-restart nginx
   else
     if [ -n "$antes" ]; then printf '%s\n' "$antes" > "$ARQUIVO_DA_COR"; else rm -f "$ARQUIVO_DA_COR"; fi
+    if [ -n "$legado_antes" ]; then printf '%s\n' "$legado_antes" > "$ARQUIVO_DO_CACHE_LEGADO"; else rm -f "$ARQUIVO_DO_CACHE_LEGADO"; fi
     echo "O Nginx recusou a configuração (nginx -t). Nada mudou no ar." >&2
     return 1
   fi

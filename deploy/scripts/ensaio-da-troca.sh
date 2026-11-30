@@ -11,12 +11,14 @@ preparar() {   # $1 = cor no ar, $2 = "sabe" se a versão dela pausa as tarefas
   R="$(mktemp -d -p /tmp)"; export CDML_RAIZ_DO_ENSAIO="$R" ARQUIVO_DA_COR="$R/etc/nginx/cdml-cor-ativa.conf"
   mkdir -p "$R/etc/nginx" "$R/etc/cdml" "$R/opt/cdml/versoes/antiga" "$R/bin" "$R/estado"
   : > "$R/etc/cdml/cdml.env"; : > "$R/opt/cdml/versoes/antiga/CDML.Web.dll"
+  # A versão no ar é anterior à v98: o Nginx está com o cache legado ligado.
+  echo "add_header Cache-Control \$cdml_cache_legado always;" > "$R/etc/nginx/cdml-cache-legado-ligado.conf"
   [ "${2:-}" = sabe ] && echo PausaDasTarefas > "$R/opt/cdml/versoes/antiga/CDML.Aplicacao.dll"
   ln -s "$R/opt/cdml/versoes/antiga" "$R/opt/cdml/$1"
   printf 'server unix:%s/run/cdml-%s/cdml.sock;\n' "$R" "$1" > "$ARQUIVO_DA_COR"
   mkdir -p "$R/run/cdml-$1"; : > "$R/estado/$1"
   # O pacote novo: já sabe pausar.
-  mkdir -p "$R/pacote"; : > "$R/pacote/CDML.Web.dll"; echo PausaDasTarefas > "$R/pacote/CDML.Aplicacao.dll"
+  mkdir -p "$R/pacote"; echo EstaticosNoNavegador > "$R/pacote/CDML.Web.dll"; echo PausaDasTarefas > "$R/pacote/CDML.Aplicacao.dll"
   tar -czf "$R/pacote.tar.gz" -C "$R/pacote" .
   cat > "$R/bin/systemctl" <<'EOS'
 #!/usr/bin/env bash
@@ -69,6 +71,7 @@ resultado() {   # $1 = nome, $2 = "limpo" ou "dobro" (o esperado), $3 = cor que 
 
 # 1. Publicar, com a cor no ar já sabendo pausar.
 preparar verde sabe; bash "$AQUI/atualizar-aplicacao.sh" "$R/pacote.tar.gz" > "$R/saida" 2>&1
+[ -e "$R/etc/nginx/cdml-cache-legado-ligado.conf" ] && echo "cache legado ficou ligado com a v98 no ar" >> "$R/violacoes"
 resultado "publicar com escoamento" limpo azul
 
 # 2. A versão nova não responde: a cor no ar retoma as tarefas e segue no ar.
@@ -79,8 +82,11 @@ resultado "versão nova sem saúde" limpo verde
 # 3. Voltar a versão.
 preparar verde sabe; mkdir -p "$R/opt/cdml/versoes/velha"; : > "$R/opt/cdml/versoes/velha/CDML.Web.dll"
 ln -s "$R/opt/cdml/versoes/velha" "$R/opt/cdml/azul"
+# A volta é da v98 (no ar, verde) para uma versão anterior (azul): o cache legado tem de voltar.
+echo EstaticosNoNavegador > "$R/opt/cdml/versoes/antiga/CDML.Web.dll"; rm -f "$R/etc/nginx/cdml-cache-legado-ligado.conf"
 bash "$AQUI/voltar-versao.sh" > "$R/saida" 2>&1
-resultado "voltar a versão" limpo azul
+[ -e "$R/etc/nginx/cdml-cache-legado-ligado.conf" ] || echo "voltou para versão anterior à v98 sem o cache legado" >> "$R/violacoes"
+resultado "voltar a versão (anterior à v98: cache legado volta)" limpo azul
 
 # 4. Voltar no meio de um escoamento (a cor velha ainda ligada e pausada).
 preparar verde sabe; mkdir -p "$R/opt/cdml/versoes/velha" "$R/run/cdml-azul"; : > "$R/opt/cdml/versoes/velha/CDML.Web.dll"
