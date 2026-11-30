@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Cobranca;
+using CDML.Aplicacao.Implantacao;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -59,7 +60,10 @@ public sealed partial class TarefaDaReguaDeCobranca(
         using var relogio = new PeriodicTimer(TimeSpan.FromMinutes(Math.Max(1, opcoes.IntervaloEmMinutos)));
         do
         {
-            await RodarUmaVezAsync(stoppingToken);
+            if (!PausaDasTarefas.Pausadas)
+            {
+                await RodarUmaVezAsync(stoppingToken);
+            }
         }
         while (await relogio.WaitForNextTickAsync(stoppingToken));
     }
