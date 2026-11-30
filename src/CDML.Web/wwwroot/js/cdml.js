@@ -10,31 +10,6 @@
   var listas = [];
   var ultimaLista = 0;
   var ultimoFoco = null;
-  /* v96 (robô das mudanças, /receber em 768): quem abriu o pop-out é o controle que a pessoa ACIONOU (clique, toque ou Enter),
-     não o que estiver em foco quando o Blazor desenha. Entre o clique e o desenho, outro componente pode puxar o foco (a ajuda
-     "?" que acabou de abrir foca o botão dela): o pop-out guardava o "?" e o Esc devolvia o foco para lá. Fase de captura: vale
-     mesmo quando a tela para a propagação. */
-  var ultimoAcionado = null;
-  var ultimoAcionadoEm = 0;
-  var ACIONADO_VALE_MS = 3000;
-  document.addEventListener('click', function (e) {
-    var alvo = e.target && e.target.closest
-      ? e.target.closest('button, a[href], [role=button], [role=tab], [role=menuitem], summary, input, select, textarea, [tabindex]')
-      : null;
-    // A camada invisível de "clique fora" e o véu fecham; não abrem nada nem recebem o foco de volta.
-    if (!alvo || alvo.matches('.popout-fora, .veu, [aria-hidden=true]')) return;
-    ultimoAcionado = alvo;
-    ultimoAcionadoEm = Date.now();
-  }, true);
-
-  /* Para onde o foco volta: o controle acionado agora há pouco (ainda na página e fora da janela que abriu); sem ele, o foco
-     de agora (atalho de teclado, abertura pelo endereço). */
-  function quemAbriu(caixa) {
-    var a = ultimoAcionado;
-    var recente = a && Date.now() - ultimoAcionadoEm < ACIONADO_VALE_MS && document.body.contains(a) && !(caixa && caixa.contains(a));
-    ultimoAcionado = null;
-    return recente ? a : document.activeElement;
-  }
 
   function digitando() {
     var a = document.activeElement;
@@ -391,7 +366,7 @@
     registrarLista: function (ref) { ultimaLista += 1; listas.push({ numero: ultimaLista, ref: ref }); return ultimaLista; },
     soltarLista: function (numero) { listas = listas.filter(function (l) { return l.numero !== numero; }); },
     abrirFlutuante: function (caixa) {
-      ultimoFoco = quemAbriu(caixa);
+      ultimoFoco = document.activeElement;
       if (!caixa) return;
       var foco = caixa.querySelector('[data-foco]') || caixa.querySelector('input:not([type=hidden]), select, textarea') || caixa.querySelector('button');
       // v89 (robô das mudanças): o [data-foco] pode estar num invólucro que não recebe foco (o grupo de um campo segmentado).
