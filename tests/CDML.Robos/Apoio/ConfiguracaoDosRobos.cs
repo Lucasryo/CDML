@@ -37,6 +37,9 @@ public static class ConfiguracaoDosRobos
     public static TimeSpan OrcamentoDasMudancas =>
         TimeSpan.FromSeconds(double.TryParse(Ler("CDML_MUDANCAS_SEGUNDOS"), System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 270);
 
+    /// <summary>A prova de carga (v98): só com CDML_ROBOS=carga, de propósito fora de "todos" (vai a um servidor de fora, não à prévia).</summary>
+    public static bool CargaLigada => Modo is "carga";
+
     public static bool AlgumLigado => RoteiroLigado || ExploradorLigado || TreinamentoLigado || MudancasLigado;
 
     /// <summary>A pasta do treinamento (roteiros/&lt;perfil&gt;/&lt;id&gt;.json e capturas/&lt;id&gt;/), fora do repositório.</summary>
