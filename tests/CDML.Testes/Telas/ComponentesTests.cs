@@ -350,4 +350,13 @@ public class ComponentesTests : ContextoDasTelas
         var sem = RenderComponent<EstadoVazio>(p => p.Add(x => x.Titulo, "Nada").Add(x => x.Texto, "Sem itens."));
         sem.FindAll("[data-vazio-icone]").Should().BeEmpty();
     }
+
+    [Fact]
+    public void Estado_vazio_leva_a_marca_da_tela_sem_quebrar()
+    {
+        // v95.2 (produção, 30/11): a tela de regras de repasse passava data-sem-regras e o componente, sem lugar para ele, derrubava a tela.
+        var vazio = RenderComponent<EstadoVazio>(p => p.Add(x => x.Titulo, "Nada").Add(x => x.Texto, "Sem itens.").AddUnmatched("data-sem-regras", true));
+        vazio.Find(".vazio").HasAttribute("data-sem-regras").Should().BeTrue();
+        vazio.Find(".vazio").GetAttribute("data-estado").Should().Be("vazio", "a marca da tela não troca a do componente");
+    }
 }
