@@ -7,7 +7,7 @@
 
 @if (_conflito is { } c)
 {
-    <p class="t-12 cor-atencao" data-hora-digitada data-conflito>Cai sobre @c.Paciente às @RotulosDaRecepcao.Hora(c.Inicio): vai como encaixe.</p>
+    <p class="t-12 cor-atencao" data-hora-digitada data-conflito>@c.Motivo: vai como encaixe.</p>
 }
 else if (_lido)
 {
@@ -33,10 +33,10 @@ else if (_lido)
         if (_lidoPara == pedido) return;
         _lidoPara = pedido;
         (_conflito, _lido) = (null, false);
-        try { _conflito = await Marcacao.ConflitoAsync(ProfissionalId, Data, Inicio, DuracaoEmMinutos); }
+        ConflitoDeHorario? conflito = null;
+        try { conflito = await Marcacao.ConflitoAsync(ProfissionalId, Data, Inicio, DuracaoEmMinutos); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Agendar: conflito da hora digitada não lido"); }
-        // Só a resposta do pedido de agora vale (a pessoa pode ter digitado outra hora enquanto esta era lida).
-        if (_lidoPara == pedido) _lido = true;
-        else _conflito = null;
+        // Só a resposta do pedido de agora vale: a de uma hora anterior, que volte depois, não sobrescreve nada (revisão da Qualidade).
+        if (_lidoPara == pedido) (_conflito, _lido) = (conflito, true);
     }
 }

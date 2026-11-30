@@ -23,9 +23,6 @@ public class GravacoesDosContratosTests
     private static readonly string[] LeiturasConferidas =
     [
         "INotasFiscaisNaTela.BaixarAsync",   // baixa o arquivo (download do XML ou do PDF), não dá baixa em nada
-        "IDmedNaTela.GerarAsync",   // gera o arquivo da DMED; não muda nenhum número do menu
-        "IExportacaoNaTela.GerarAsync",   // gera o pacote da exportação
-        "IDadosDoPacienteNaTela.GerarAsync",   // gera o pacote dos dados do paciente (LGPD)
         "IMesaNaTela.ProporRemarcacaoAsync",   // só calcula a proposta (Ler); quem grava é o RemarcarEmLoteAsync
     ];
 

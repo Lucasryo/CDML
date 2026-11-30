@@ -40,8 +40,9 @@ public sealed class MarcacaoSobreOMotor(IServicoDaMarcacao servico, IConsultasDa
     public Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default) =>
         consultas.LivresDoDiaAsync(profissionalId, data, tipoDeAtendimentoId, ct);
 
-    public Task<ConflitoDeHorario?> ConflitoAsync(Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, CancellationToken ct = default) =>
-        consultas.ConflitoAsync(profissionalId, data, inicio, duracaoEmMinutos, ct);
+    public Task<ConflitoDeHorario?> ConflitoAsync(Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, Guid? ignorarAgendamentoId = null,
+        CancellationToken ct = default) =>
+        consultas.ConflitoAsync(profissionalId, data, inicio, duracaoEmMinutos, ignorarAgendamentoId, ct);
 
     public Task<IReadOnlyDictionary<DateOnly, SituacaoDoDiaNaAgenda>> SituacaoDoMesAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) =>
         consultas.SituacaoDoMesAsync(profissionalId, ano, mes, ct);

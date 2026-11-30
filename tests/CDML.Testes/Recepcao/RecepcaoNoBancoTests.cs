@@ -470,9 +470,16 @@ public class RecepcaoNoBancoTests
 
         var conflito = await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(10, 15), 30);
         conflito.Should().NotBeNull("10:15 cai dentro do paciente das 10:00");
-        conflito!.Inicio.Should().Be(new TimeOnly(10, 0));
-        conflito.Paciente.Should().NotBeNullOrWhiteSpace().And.NotBe("outro paciente", "o nome do paciente marcado");
+        conflito!.Motivo.Should().StartWith("Cai sobre ").And.EndWith(" às 10:00").And.NotContain("outro paciente", "o nome do paciente marcado");
         (await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(9, 30), 30)).Should().BeNull("09:30–10:00 encosta no das 10:00, não cai sobre ele");
         (await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(11, 15), 30)).Should().BeNull("vago");
+
+        // A mesma regra do gravar (revisão da Qualidade do 47040b52): fora do horário da clínica, sem ninguém, também é encaixe.
+        (await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(17, 30), 30))!.Motivo.Should().Be("Fora do horário da clínica");
+        // No remarcar, o próprio agendamento não conta.
+        var das10 = (await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(10, 0), 30))!;
+        das10.Motivo.Should().EndWith(" às 10:00");
+        var id = (await a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.ProfissionalId == c.Profissional && x.Data == dia)).Id;
+        (await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(10, 15), 30, id)).Should().BeNull("remarcando o próprio, ele não se cruza consigo");
     }
 }
