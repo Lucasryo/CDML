@@ -83,12 +83,12 @@
                             <p>Agora: <span class="forte" data-alcance>@ParaQuem(d.Recurso)</span></p>
                             <div class="linha linha--quebra g-8">
                                 <Botao OnClick="() => LiberarAsync(PassoDaLiberacao.SoParaMim)" data-liberar="so-para-mim">Só para mim</Botao>
-                                <Botao OnClick="() => LiberarAsync(PassoDaLiberacao.ParaTodos)" data-liberar="todos">Para todos</Botao>
+                                <Botao OnClick="ParaTodosAsync" data-liberar="todos">Para todos</Botao>
                                 <Botao Tipo="perigo" OnClick="RecolherAsync" data-liberar="recolher">Recolher</Botao>
                             </div>
                             @if (d.Perfis.Count > 0)
                             {
-                                <div class="linha linha--quebra linha--fim g-8">
+                                <div class="pilha g-8">
                                     <CampoSelecao Rotulo="Para um perfil" Id="rc-liberar-perfil" Opcoes="@d.Perfis.Select(p => new Opcao(p.Alvo, p.Nome)).ToList()"
                                                   Valor="@_perfilDaLiberacao" ValorChanged="v => _perfilDaLiberacao = v" Escolha="Escolha o perfil" />
                                     <Botao OnClick="() => LiberarAsync(PassoDaLiberacao.ParaUmPerfil)" data-liberar="perfil">Liberar para o perfil</Botao>
@@ -227,6 +227,14 @@
             _ => "Recolhido: ninguém vê",
         };
         await GravarComAsync(() => Servico.LiberarAsync(chave, passo, perfil, _motivo), feito);
+    }
+
+    /// <summary>"Para todos" tira também quem foi desligado de propósito (pedido da revisão, 30/11): pede confirmação.</summary>
+    private async Task ParaTodosAsync()
+    {
+        if (!await Dialogos.ConfirmarAsync($"Ligar {_detalhe.Dado?.Recurso.Nome ?? "o recurso"} para todos?",
+                "Tira as exceções de perfil e de pessoa: quem foi desligado de propósito também passa a ver. Dá para recolher depois.", "Ligar para todos")) return;
+        await LiberarAsync(PassoDaLiberacao.ParaTodos);
     }
 
     private async Task RecolherAsync()

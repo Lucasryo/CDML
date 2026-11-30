@@ -127,10 +127,20 @@ public class LiberarAosPoucosNoBancoTests
         trilha.Should().Contain(t => t.AlvoNome == "Perfil Recepção" && t.De == true && t.Para == null && t.Motivo == "Liberar aos poucos: para todos");
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "recurso.mudou")).Should().Be(trilha.Count);
 
-        // Prova negativa: quem não é Master não libera, e nada muda.
+        // Prova negativa: sem ConfigurarRecursos, nenhum passo grava regra, trilha nem auditoria (SemPermissao).
+        var regrasAntes = await a.Banco().Set<RegraDeRecurso>().CountAsync();
+        var trilhaAntes = await a.Banco().Set<MudancaDeRecurso>().CountAsync();
+        var auditoriaAntes = await a.Banco().Set<RegistroDeAuditoria>().CountAsync();
         a.Usuario.Entrar("Gerente Exemplo", [PermissoesDoFinanceiro.Ver]);
-        var recusa = await admin.LiberarAsync(chave, PassoDaLiberacao.ParaTodos, null, null);
-        (recusa.Sucesso, recusa.Mensagem).Should().Be((false, ServicoDeRecursos.FraseSoDoMaster));
+        foreach (var passo in Enum.GetValues<PassoDaLiberacao>())
+        {
+            var recusa = await admin.LiberarAsync(chave, passo, recepcao.Id, null);
+            (recusa.Sucesso, recusa.Mensagem, recusa.Motivo).Should().Be((false, ServicoDeRecursos.FraseSoDoMaster, MotivoDaFalha.SemPermissao), passo.ToString());
+        }
+
+        (await a.Banco().Set<RegraDeRecurso>().CountAsync()).Should().Be(regrasAntes);
+        (await a.Banco().Set<MudancaDeRecurso>().CountAsync()).Should().Be(trilhaAntes);
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync()).Should().Be(auditoriaAntes);
         (await recursos.EstaLigadoParaAsync(chave, joana.Id)).Should().BeFalse();
 
         // Prova negativa: "Só para mim" pede um usuário do cadastro.

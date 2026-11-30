@@ -154,6 +154,7 @@ public class RecursosTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-liberar=todos]").Click());
         Esperar(t, () => t.Find("[data-alcance]").TextContent.StartsWith("Todos", StringComparison.Ordinal));
+        perguntas.Should().Contain(p => p.StartsWith("Ligar Leitura do boleto para todos", StringComparison.Ordinal), "para todos também pede confirmação");
         t.FindAll("[data-trilha-recurso] li").Should().HaveCount(2);
     }
 }
