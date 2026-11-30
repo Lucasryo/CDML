@@ -20,6 +20,15 @@ internal static class Espera
 /// </summary>
 public sealed class UsuarioDaPrevia(VerComoNaPrevia verComo, IServiceProvider servicos) : IUsuarioAtual
 {
+    /// <summary>
+    /// v98 (CI da rodada, "Contas: leitura da lista falhou", "Equipe: lista não lida"): a sessão é resolvida UMA vez, aqui, e o
+    /// objeto fica; o provedor não. Guardar o provedor do circuito fazia cada .Id/.Pode bater num provedor já descartado quando a
+    /// pessoa trocava de página inteira no meio de uma leitura (ObjectDisposedException). A sessão continua viva: o circuito põe nela
+    /// quem está na tela a cada evento (CircuitoDeAcesso), como no UsuarioAtualDaSessao da produção.
+    /// </summary>
+    private readonly CDML.Web.Entrada.Sessao.SessaoDaConexao? _sessao =
+        servicos.GetService(typeof(CDML.Web.Entrada.Sessao.SessaoDaConexao)) as CDML.Web.Entrada.Sessao.SessaoDaConexao;
+
     public static readonly Guid IdFixo = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
     /// <summary>
@@ -33,7 +42,7 @@ public sealed class UsuarioDaPrevia(VerComoNaPrevia verComo, IServiceProvider se
 
     /// <summary>Quem entrou de verdade (o login da prévia), para a escolha do "ver como".</summary>
     public Guid QuemEntrou =>
-        servicos.GetService(typeof(CDML.Web.Entrada.Sessao.SessaoDaConexao)) is CDML.Web.Entrada.Sessao.SessaoDaConexao sessao
+        _sessao is { } sessao
         && Guid.TryParse(sessao.Usuario.FindFirst(CDML.Web.Entrada.Sessao.NomesDaSessao.AfirmacaoId)?.Value, out var id) ? id : IdFixo;
 }
 

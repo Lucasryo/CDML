@@ -72,8 +72,8 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
             // Fora do contexto do renderizador: uma espera síncrona dentro de um serviço (ex.: um .GetAwaiter().GetResult())
             // não trava a tela inteira esperando a própria thread.
             var tarefa = metodo.ReturnType.IsGenericType
-                ? (Task)RodarComValor.MakeGenericMethod(metodo.ReturnType.GetGenericArguments()[0]).Invoke(null, [metodo, args, escopo, Limite, Grava(metodo)])!
-                : RodarAsync(metodo, args, escopo, Limite, Grava(metodo));
+                ? (Task)RodarComValor.MakeGenericMethod(metodo.ReturnType.GetGenericArguments()[0]).Invoke(null, [metodo, args, escopo, Limite])!
+                : RodarAsync(metodo, args, escopo, Limite);
             if (AoGravar is { } aviso && Grava(metodo)) _ = tarefa.ContinueWith(_ => aviso(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             return tarefa;
         }
@@ -98,7 +98,7 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
 
     // A vaga é pega ANTES de resolver a ligação (o banco só abre conexão na consulta) e devolvida DEPOIS de fechar o escopo (o
     // BancoCdml devolve a conexão ao pool no Dispose). Quem espera a vaga não segura conexão nenhuma.
-    private static Task<T> RodarComValorAsync<T>(MethodInfo metodo, object?[]? args, AsyncServiceScope escopo, LimiteDeLeituras? limite, bool grava) => Task.Run(async () =>
+    private static Task<T> RodarComValorAsync<T>(MethodInfo metodo, object?[]? args, AsyncServiceScope escopo, LimiteDeLeituras? limite) => Task.Run(async () =>
     {
         var comVaga = false;
         try
@@ -106,10 +106,9 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
             if (limite is not null)
             {
                 comVaga = await limite.EntrarAsync().ConfigureAwait(false);
-                // Pedida antes de o circuito fechar: a LEITURA não roda (ninguém vai ver) e termina cancelada. A GRAVAÇÃO roda mesmo assim,
-                // sem vaga, no escopo próprio desta operação: ele foi aberto pela fábrica raiz na hora do pedido, com quem estava na tela
-                // copiado para a sessão dele (EscopoDeOperacao.Abrir), e não depende do circuito. Nada que a pessoa mandou gravar some.
-                if (!comVaga && !grava) throw new CircuitoFechadoException();
+                // Pedida antes de o circuito fechar (comVaga falso): roda mesmo assim, sem vaga, leitura ou gravação (decisão do Chefe,
+                // 30/11). O escopo desta operação foi aberto pela fábrica raiz na hora do pedido, com quem estava na tela copiado para a
+                // sessão dele (EscopoDeOperacao.Abrir): não depende do circuito. Uma leitura a mais no banco; nenhuma gravação some.
             }
 
             return await ((Task<T>)Chamar(metodo, args, escopo)!).ConfigureAwait(false);
@@ -121,7 +120,7 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
         }
     });
 
-    private static Task RodarAsync(MethodInfo metodo, object?[]? args, AsyncServiceScope escopo, LimiteDeLeituras? limite, bool grava) => Task.Run(async () =>
+    private static Task RodarAsync(MethodInfo metodo, object?[]? args, AsyncServiceScope escopo, LimiteDeLeituras? limite) => Task.Run(async () =>
     {
         var comVaga = false;
         try
@@ -129,10 +128,9 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
             if (limite is not null)
             {
                 comVaga = await limite.EntrarAsync().ConfigureAwait(false);
-                // Pedida antes de o circuito fechar: a LEITURA não roda (ninguém vai ver) e termina cancelada. A GRAVAÇÃO roda mesmo assim,
-                // sem vaga, no escopo próprio desta operação: ele foi aberto pela fábrica raiz na hora do pedido, com quem estava na tela
-                // copiado para a sessão dele (EscopoDeOperacao.Abrir), e não depende do circuito. Nada que a pessoa mandou gravar some.
-                if (!comVaga && !grava) throw new CircuitoFechadoException();
+                // Pedida antes de o circuito fechar (comVaga falso): roda mesmo assim, sem vaga, leitura ou gravação (decisão do Chefe,
+                // 30/11). O escopo desta operação foi aberto pela fábrica raiz na hora do pedido, com quem estava na tela copiado para a
+                // sessão dele (EscopoDeOperacao.Abrir): não depende do circuito. Uma leitura a mais no banco; nenhuma gravação some.
             }
 
             await ((Task)Chamar(metodo, args, escopo)!).ConfigureAwait(false);

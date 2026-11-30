@@ -213,9 +213,9 @@ public sealed class LimiteSemEsperaPresaTests
 
     /// <summary>
     /// v98 (Qualidade, nota a): o circuito fecha (a pessoa saiu da tela) com uma chamada esperando vaga. Antes, o Dispose do
-    /// SemaphoreSlim não soltava o WaitAsync e a chamada, com o escopo dela, ficava presa para sempre. Agora ela termina como
-    /// CANCELADA (CircuitoFechadoException) e NÃO roda: o provedor do circuito já foi descartado (CI da rodada, 30/11: rodar depois
-    /// do fechamento dava ObjectDisposedException e "leitura falhou" nas telas). Quem chega depois também não roda.
+    /// SemaphoreSlim não soltava o WaitAsync e a chamada, com o escopo dela, ficava presa para sempre. Agora ela RODA sem vaga, no
+    /// escopo próprio da operação (aberto pela fábrica raiz na hora do pedido), e termina sem lançar (decisão do Chefe, 30/11: nenhuma
+    /// chamada some; uma leitura a mais no banco é o custo). Quem chega depois também roda sem vaga.
     /// </summary>
     [Fact]
     public async Task Circuito_que_fecha_com_chamada_na_fila_solta_a_chamada()
@@ -242,14 +242,10 @@ public sealed class LimiteSemEsperaPresaTests
 
         limite.Dispose();   // o circuito fechou
 
-        var vivosAntes = rastro.Vivos;
-        await FluentActions.Awaiting(() => esperando.WaitAsync(Prazo)).Should().ThrowAsync<CircuitoFechadoException>(
-            "a chamada que esperava vaga termina (cancelada) quando o circuito fecha, sem ficar presa");
-        esperando.IsCanceled.Should().BeTrue("é cancelamento, não falha: o Blazor e a Leitura tratam como \"saiu\"");
-        rastro.Vivos.Should().Be(vivosAntes, "a chamada não rodou: nenhum escopo novo resolveu a ligação contra o circuito morto");
+        (await esperando.WaitAsync(Prazo)).Should().Be(1, "a chamada que esperava vaga roda sem vaga e termina quando o circuito fecha, sem ficar presa");
         limite.NaFila.Should().Be(0);
-        (await limite.EntrarAsync().WaitAsync(Prazo)).Should().BeFalse("quem chega depois do fechamento não pega vaga e não roda");
-        await FluentActions.Awaiting(() => leitura.LerAsync().WaitAsync(Prazo)).Should().ThrowAsync<CircuitoFechadoException>();
+        (await limite.EntrarAsync().WaitAsync(Prazo)).Should().BeFalse("quem chega depois do fechamento não pega vaga");
+        (await leitura.LerAsync().WaitAsync(Prazo)).Should().Be(1, "e roda sem vaga, sem lançar");
         rastro.Portao.SetResult();
         await Task.WhenAll(presos.Select(p => p.ContinueWith(_ => { }, TaskScheduler.Default))).WaitAsync(Prazo);
     }
@@ -257,7 +253,7 @@ public sealed class LimiteSemEsperaPresaTests
     /// <summary>
     /// v98 (Chefe, nota da Qualidade sobre o e9a88986): a GRAVAÇÃO que estava na fila quando a pessoa trocou de página inteira RODA
     /// mesmo assim, sem vaga, no escopo próprio da operação (aberto pela fábrica raiz, com quem estava na tela copiado): o que a pessoa
-    /// mandou gravar não some. A leitura na mesma situação continua cancelada.
+    /// mandou gravar não some (nem a gravação que devolve Task&lt;Guid&gt;, que o Grava não reconhece). A leitura também roda.
     /// </summary>
     [Fact]
     public async Task Gravacao_na_fila_quando_o_circuito_fecha_e_gravada_mesmo_assim()
@@ -288,7 +284,7 @@ public sealed class LimiteSemEsperaPresaTests
 
         await gravando.WaitAsync(Prazo);
         rastro.Gravacoes.Should().Be(1, "a gravação que estava na fila foi feita: nada que a pessoa mandou gravar some");
-        await FluentActions.Awaiting(() => lendo.WaitAsync(Prazo)).Should().ThrowAsync<CircuitoFechadoException>("a leitura não roda: ninguém vai vê-la");
+        (await lendo.WaitAsync(Prazo)).Should().Be(1, "a leitura também roda sem vaga (decisão do Chefe, 30/11), sem lançar");
         rastro.Portao.SetResult();
         await Task.WhenAll(presos.Select(p => p.ContinueWith(_ => { }, TaskScheduler.Default))).WaitAsync(Prazo);
     }
