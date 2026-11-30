@@ -18,7 +18,7 @@
 @inject NavigationManager Nav
 @inject IPacotesNaTela Pacotes
 @inject IBalcaoNaTela Balcao
-@inject IServiceProvider Servicos
+@inject Microsoft.Extensions.DependencyInjection.IServiceScopeFactory Escopos
 @* A RECEPÇÃO DO DIA SIMPLES (dono, 26/11/2026: "SOMENTE dos botões Receber, Chegou e Faltou e tudo num único lugar"):
    UMA lista do dia, por horário, com todos os pacientes; em cada linha três lugares, Pagamento · Chegada · Falta. A ação já
    feita vira o estado no mesmo lugar ("Chegou 09:12", "Pago · PIX", "Faltou"); a próxima fica em destaque (botão cheio). Quem
@@ -630,7 +630,12 @@ else
 
         if (!_feriadosDoAno.ContainsKey(mes.Year))
         {
-            try { _feriadosDoAno[mes.Year] = Servicos.GetService<CDML.Aplicacao.Portas.ICalendarioDeDiasUteis>()?.FeriadosDoAno(mes.Year).Select(f => f.Data).ToHashSet() ?? []; }
+            try
+            {
+                // Escopo próprio por chamada: a tela lê em paralelo e não pode dividir o banco (LeiturasEmParaleloNoBancoTests).
+                await using var escopo = Escopos.CreateAsyncScope();
+                _feriadosDoAno[mes.Year] = escopo.ServiceProvider.GetService<CDML.Aplicacao.Portas.ICalendarioDeDiasUteis>()?.FeriadosDoAno(mes.Year).Select(f => f.Data).ToHashSet() ?? [];
+            }
             catch (Exception ex) when (ex is not OperationCanceledException) { _feriadosDoAno[mes.Year] = []; Log.LogWarning(ex, "Recepção do dia: feriados não lidos para o calendário"); }
         }
     }
