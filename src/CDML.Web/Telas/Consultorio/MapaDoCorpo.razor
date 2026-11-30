@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject IConsultorioNaTela Servico
 @inject IJSRuntime JS
+@inject CDML.Web.Estaticos.ArquivosComVersao Arquivos
 @inject Notificacoes Notificacoes
 @inject ILogger<MapaDoCorpo> Log
 @* O mapa do corpo no atendimento (proposta aprovada pelo dono, 20/11/2026): o corpo em 3D que gira e aproxima, os filtros, a
@@ -338,7 +339,7 @@
         _iniciado = true;
         try
         {
-            _modulo = await JS.InvokeAsync<IJSObjectReference?>("import", "./mapa3d/cdml-mapa3d.js");
+            _modulo = await JS.InvokeAsync<IJSObjectReference?>("import", "./" + Arquivos.Endereco("mapa3d/cdml-mapa3d.js"));
             if (_modulo is null)
             {
                 _estadoDoMapa = "sem-gl";
@@ -349,7 +350,8 @@
             _eu = DotNetObjectReference.Create(this);
             var estados = RegioesDoCorpo.Todas.ToDictionary(r => r.Chave, r => Classe(AchadoDe(r.Chave)?.Estado));
             var grupos = RegioesDoCorpo.Todas.ToDictionary(r => r.Chave, r => r.Grupo);
-            _estadoDoMapa = await _modulo.InvokeAsync<string>("iniciar", IdDoMapa, estados, grupos, _eu);
+            _estadoDoMapa = await _modulo.InvokeAsync<string>("iniciar", IdDoMapa, estados, grupos, _eu,
+                new { modelo = Arquivos.Endereco("mapa3d/corpo-bp3d.glb"), desenho = Arquivos.Endereco("mapa3d/mapa3d.js") });
             if (_estadoDoMapa == "pronto")
             {
                 await _modulo.InvokeVoidAsync("filtro", IdDoMapa, _filtro);
