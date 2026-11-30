@@ -39,7 +39,7 @@ public sealed class LeiturasEmParaleloNoBancoTests
     [
         "CDML.Web.Telas.Recepcao.FichaCompleta", "CDML.Web.Telas.Recepcao.Retencao", "CDML.Web.Telas.Recepcao.RecadosEPendencias",
         "CDML.Web.Telas.Recepcao.MeusRecados", "CDML.Web.Telas.Recepcao.PacienteNaChegada", "CDML.Web.Telas.Recepcao.RegrasDeRetencao",
-        "CDML.Web.Telas.Recepcao.RecepcaoDoDia", "CDML.Web.Telas.Faturamento.Auditoria", "CDML.Web.Telas.Consultorio.MeuDia",
+        "CDML.Web.Telas.Recepcao.RecepcaoDoDia", "CDML.Web.Telas.Consultorio.MeuDia",
         "CDML.Web.Telas.Consultorio.Atendimento", "CDML.Web.Telas.Configuracao.ServicosEPrecos",
     ];
 
@@ -143,7 +143,7 @@ public sealed class LeiturasEmParaleloNoBancoTests
 
         for (var i = 0; i < Rodadas; i++)
         {
-            // MeuDia.razor:148, FichaCompleta.razor:162 e Auditoria.razor:331, todos ao mesmo tempo.
+            // MeuDia.razor:148 e FichaCompleta.razor:162 ao mesmo tempo; Auditoria e Lotes entram como carga (a tela lê em sequência desde a v98).
             Func<Task> ato = () => Task.WhenAll(
                 consultorio.FilaAsync(), agenda.MinhaAgendaAsync(hoje),
                 consultorio.HistoricoAsync(paciente), consultorio.AnexosAsync(paciente),

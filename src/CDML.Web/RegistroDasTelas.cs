@@ -57,6 +57,11 @@ public static class RegistroDasTelas
         // A auditoria da gestão: o serviço de aplicação é o contrato; um escopo por chamada, como as outras.
         servicos.TryAddScoped<CDML.Aplicacao.Gestao.ConsultasDaAuditoria>();
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Gestao.IConsultasDaAuditoria, CDML.Aplicacao.Gestao.ConsultasDaAuditoria>(sp)));
+        // v98 (robô no sistema de verdade, "The reader is closed"): a central de relatórios e o estoque eram injetados direto na
+        // tela, com o banco do circuito. Agora, como as outras: um escopo e uma vaga por chamada. Só as telas os usam.
+        servicos.TryAddScoped<CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>();
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque, CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque>(sp)));
         Ligar<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>(servicos);
         Ligar<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>(servicos);
         Ligar<IPainelVivo, Ligacoes.PainelVivoSobreOMotor>(servicos);
