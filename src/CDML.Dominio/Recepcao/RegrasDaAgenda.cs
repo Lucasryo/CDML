@@ -69,6 +69,19 @@ public static class RegrasDaAgenda
     }
 
     /// <summary>
+    /// v98 (pedido da cliente, 30/11/2026): o horário digitado (09:15, 10:45) só é ENCAIXE quando precisa ser: sem horário da
+    /// clínica, fora dele, ou por cima de outro paciente do mesmo profissional (do início até o início mais a duração). Fora do passo
+    /// da grade, num horário vago dentro do expediente, é horário normal. Encaixes já gravados não mudam.
+    /// </summary>
+    public static bool PrecisaDeEncaixe(HorarioPedido pedido, AgendaDoProfissional? agenda, IEnumerable<Agendamento> doProfissionalNoDia)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        ArgumentNullException.ThrowIfNull(doProfissionalNoDia);
+        return agenda is null || !agenda.Atende(pedido.Data, pedido.Inicio, pedido.Fim)
+            || doProfissionalNoDia.Any(a => a.Id != pedido.IgnorarAgendamentoId && a.Ocupa && a.Data == pedido.Data && a.Inicio < pedido.Fim && a.Fim > pedido.Inicio);
+    }
+
+    /// <summary>
     /// O aviso do convênio sem carteirinha válida na data (nulo quando está tudo certo, ou é particular). Não recusa: a recepção
     /// decide (às vezes o paciente traz a carteirinha nova no dia).
     /// </summary>
