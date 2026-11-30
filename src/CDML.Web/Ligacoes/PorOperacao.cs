@@ -21,7 +21,10 @@ public static class PorOperacao
         var proxy = DispatchProxy.Create<TContrato, OperacaoNoProprioEscopo<TContrato, TLigacao>>();
         var operacao = circuito.GetService<EscopoDeOperacao>();
         var fabrica = circuito.GetRequiredService<IServiceScopeFactory>();
-        ((OperacaoNoProprioEscopo<TContrato, TLigacao>)(object)proxy).Abrir = operacao is not null ? operacao.Abrir : fabrica.CreateAsyncScope;
+        var intermediario = (OperacaoNoProprioEscopo<TContrato, TLigacao>)(object)proxy;
+        intermediario.Abrir = operacao is not null ? operacao.Abrir : fabrica.CreateAsyncScope;
+        // O teto de conexões ao mesmo tempo do circuito (v96). Sem ele registrado (teste solto), sem teto.
+        intermediario.Limite = circuito.GetService<LimiteDeLeituras>();
         return proxy;
     }
 }
@@ -35,6 +38,9 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
 
     internal Func<AsyncServiceScope> Abrir { get; set; } = null!;
 
+    /// <summary>O teto do circuito: a chamada assíncrona só vai ao banco com uma vaga (<see cref="LimiteDeLeituras"/>).</summary>
+    internal LimiteDeLeituras? Limite { get; set; }
+
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         ArgumentNullException.ThrowIfNull(targetMethod);
@@ -46,10 +52,11 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
             // Fora do contexto do renderizador: uma espera síncrona dentro de um serviço (ex.: um .GetAwaiter().GetResult())
             // não trava a tela inteira esperando a própria thread.
             return metodo.ReturnType.IsGenericType
-                ? RodarComValor.MakeGenericMethod(metodo.ReturnType.GetGenericArguments()[0]).Invoke(null, [metodo, args, escopo])
-                : RodarAsync(metodo, args, escopo);
+                ? RodarComValor.MakeGenericMethod(metodo.ReturnType.GetGenericArguments()[0]).Invoke(null, [metodo, args, escopo, Limite])
+                : RodarAsync(metodo, args, escopo, Limite);
         }
 
+        // Chamada síncrona: roda na thread do circuito, uma por vez, sem vaga (esperar aqui travaria a tela).
         try { return Chamar(metodo, args, escopo); }
         finally { escopo.Dispose(); }
     }
@@ -67,15 +74,45 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
         }
     }
 
-    private static Task<T> RodarComValorAsync<T>(MethodInfo metodo, object?[]? args, AsyncServiceScope escopo) => Task.Run(async () =>
+    // A vaga é pega ANTES de resolver a ligação (o banco só abre conexão na consulta) e devolvida DEPOIS de fechar o escopo (o
+    // BancoCdml devolve a conexão ao pool no Dispose). Quem espera a vaga não segura conexão nenhuma.
+    private static Task<T> RodarComValorAsync<T>(MethodInfo metodo, object?[]? args, AsyncServiceScope escopo, LimiteDeLeituras? limite) => Task.Run(async () =>
     {
-        try { return await ((Task<T>)Chamar(metodo, args, escopo)!).ConfigureAwait(false); }
-        finally { await escopo.DisposeAsync().ConfigureAwait(false); }
+        var comVaga = false;
+        try
+        {
+            if (limite is not null)
+            {
+                await limite.EntrarAsync().ConfigureAwait(false);
+                comVaga = true;
+            }
+
+            return await ((Task<T>)Chamar(metodo, args, escopo)!).ConfigureAwait(false);
+        }
+        finally
+        {
+            await escopo.DisposeAsync().ConfigureAwait(false);
+            if (comVaga) limite!.Sair();
+        }
     });
 
-    private static Task RodarAsync(MethodInfo metodo, object?[]? args, AsyncServiceScope escopo) => Task.Run(async () =>
+    private static Task RodarAsync(MethodInfo metodo, object?[]? args, AsyncServiceScope escopo, LimiteDeLeituras? limite) => Task.Run(async () =>
     {
-        try { await ((Task)Chamar(metodo, args, escopo)!).ConfigureAwait(false); }
-        finally { await escopo.DisposeAsync().ConfigureAwait(false); }
+        var comVaga = false;
+        try
+        {
+            if (limite is not null)
+            {
+                await limite.EntrarAsync().ConfigureAwait(false);
+                comVaga = true;
+            }
+
+            await ((Task)Chamar(metodo, args, escopo)!).ConfigureAwait(false);
+        }
+        finally
+        {
+            await escopo.DisposeAsync().ConfigureAwait(false);
+            if (comVaga) limite!.Sair();
+        }
     });
 }
