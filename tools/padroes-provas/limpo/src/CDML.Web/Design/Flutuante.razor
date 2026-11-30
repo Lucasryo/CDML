@@ -2,6 +2,11 @@
 @implements IAsyncDisposable
 <section role="dialog" aria-modal="true"></section>
 @code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public string Titulo { get; set; } = string.Empty;
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
     public async ValueTask DisposeAsync()
     {
         try { await JS.InvokeVoidAsync("cdml.devolverFoco"); }

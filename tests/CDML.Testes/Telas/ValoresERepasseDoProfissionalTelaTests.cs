@@ -97,4 +97,22 @@ public class ValoresERepasseDoProfissionalTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-precos]").Count == 1 && t.FindAll("[data-repasse]").Count == 1);
         t.FindAll(".falha-ao-carregar, [data-valores-sem-permissao]").Should().BeEmpty();
     }
+
+    private sealed class SemPrecoNemRepasse : CDML.Aplicacao.Portas.IUsuarioAtual
+    {
+        public Guid? Id { get; } = Guid.NewGuid();
+        public string Nome => "Recepção Fictícia Sem Financeiro";
+        public bool Pode(string permissao) => permissao is not (CDML.Aplicacao.Recepcao.PermissoesDoParticular.ConfigurarTabelaDoParticular
+            or PermissoesDoFinanceiro.ConfigurarRepasses);
+    }
+
+    [Fact]
+    public void Sem_permissao_de_preco_nem_de_repasse_mostra_o_aviso_e_nao_quebra()
+    {
+        // v96.1 (regra atributo-solto, lição 42): o aviso passa data-valores-sem-permissao ao EstadoVazio. Sem o
+        // CaptureUnmatchedValues dele, a aba caía para quem não cuida do financeiro, como a Regras de repasse na produção (v95.2).
+        Services.AddSingleton<CDML.Aplicacao.Portas.IUsuarioAtual>(new SemPrecoNemRepasse());
+        var t = RenderComponent<ValoresERepasseDoProfissional>(p => p.Add(c => c.Especialidade, "Clínica geral"));
+        t.Find("[data-valores-sem-permissao]").TextContent.Should().Contain("ficam com a gestão");
+    }
 }

@@ -80,9 +80,10 @@
                     }
                 }
             }
-            @foreach (var l in col.Livres)
+            @for (var k = 0; k < col.Livres.Count; k++)
             {
-                <div class="grade-agenda__vaga" style="--topo: @(Topo(l.Inicio)); --altura: @(Altura(l.Inicio, l.Fim))">@Livre((col, l))</div>
+                var l = col.Livres[k];
+                <div class="grade-agenda__vaga" style="--topo: @(Topo(l.Inicio)); --altura: @(Altura(l.Inicio, FimNaGrade(col.Livres, k)))" data-livre-de="@l.Inicio.ToString("HH:mm", Formato.PtBr)">@Livre((col, l))</div>
             }
             @foreach (var b in col.Blocos)
             {
@@ -117,6 +118,22 @@
     private int Topo(TimeOnly h) => Math.Max(0, Minutos(Grade.De, h) / 5);
 
     private static int Altura(TimeOnly de, TimeOnly ate) => Math.Max(1, Minutos(de, ate) / 5);
+
+    /// <summary>
+    /// Onde o livre termina NA GRADE: no fim dele ou no começo do próximo livre, o que vier antes. O livre dura o tipo que o
+    /// profissional mais marca (v95), e os inícios andam no passo da grade: com tipo de 40 min e passo de 30, o das 14:30 ia até
+    /// 15:10 e cobria o botão das 15:00, que ficava sem clique (CI do #303, Cliques rápidos). A duração de verdade continua no Agendar.
+    /// </summary>
+    internal static TimeOnly FimNaGrade(IReadOnlyList<LivreNaGrade> livres, int i)
+    {
+        var fim = livres[i].Fim;
+        foreach (var outro in livres)
+        {
+            if (outro.Inicio > livres[i].Inicio && outro.Inicio < fim) fim = outro.Inicio;
+        }
+
+        return fim;
+    }
 
     private static int Minutos(TimeOnly de, TimeOnly ate) => (int)(ate.ToTimeSpan() - de.ToTimeSpan()).TotalMinutes;
 

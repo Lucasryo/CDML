@@ -414,6 +414,14 @@
       if (!caixa || !document.body.contains(caixa) || (ativo && ativo !== document.body && ativo !== document.documentElement)) return;
       caixa.focus({ preventScroll: true });
     },
+    /** v96: a ajuda "?" (e quem mais focar a si mesmo depois de abrir) só leva o foco se ele não foi para outro lugar no meio
+        do caminho: para dentro de um pop-out ou para outro controle que a pessoa já acionou. */
+    focarSeLivre: function (el, dono) {
+      var a = document.activeElement;
+      if (!el || !document.body.contains(el)) return;
+      var livre = !a || a === document.body || a === document.documentElement || a === el || (dono && dono.contains(a));
+      if (livre) el.focus();
+    },
     devolverFoco: function () {
       if (ultimoFoco && document.body.contains(ultimoFoco)) ultimoFoco.focus();
       ultimoFoco = null;

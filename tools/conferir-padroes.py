@@ -20,6 +20,10 @@ O que reprova (cada regra diz a lição de onde veio):
                    guia, inadimplência, TUSS (fora de "código TUSS"), CBO (fora de "(CBO)"), natureza, especialidade e "retorno grátis" (v95).
   6. ficticio      Nenhum "(exemplo)", "(fictício)" ou "(fictícia)" num texto da prévia (src/**/Previa/): o dado fictício
                    tem cara de dado de verdade.
+  7. atributo-solto Lição 42. Atributo (data-…, aria-…, id, class, @onclick, Nome errado…) passado a um componente nosso que
+                   não tem parâmetro com esse nome (sem diferença de maiúscula) nem [Parameter(CaptureUnmatchedValues = true)].
+                   Compila e derruba a tela ao desenhar (v95.2, EstadoVazio com data-sem-regras). Lê os parâmetros do .razor,
+                   da classe parcial em .cs e da base (@inherits); componente que captura, ou de base que o script não lê, fica de fora.
 
 A exceção é escrita, com motivo, na mesma linha ou na de cima:
   - "palavra-tecnica-justificada: <por quê>" (em comentário // ou @* *@) para a regra palavra;
@@ -711,10 +715,205 @@ def conferir_previa(raiz: Path) -> list[Achado]:
     return achados
 
 
+# ───────────────────────── 7. Atributo solto num componente nosso (lição 42) ─────────────────────────
+# O Blazor só aceita no componente o que é [Parameter] (o nome, sem diferença de maiúscula) ou, se houver, o que cai no
+# [Parameter(CaptureUnmatchedValues = true)]. Qualquer outro atributo (data-…, aria-…, id, class, @onclick…) compila e
+# derruba a tela inteira na hora de desenhar: "X does not have a property matching the name 'data-y'" (v95.2, EstadoVazio).
+
+PARAMETRO = re.compile(r"\[\s*Parameter\b(?P<args>[^\]]*)\](?:\s*\[[^\]]*\])*\s*(?:(?:public|protected|internal|private|virtual|override|new|required)\s+)*"
+                       r"[\w<>\[\]?,.\s()]+?\b(?P<nome>\w+)\s*(?:\{|=>)", re.S)
+CAPTURA = re.compile(r"CaptureUnmatchedValues\s*=\s*true")
+HERDA_RAZOR = re.compile(r"^@inherits\s+([\w.]+)", re.M)
+TIPO_GENERICO = re.compile(r"^@typeparam\s+(\w+)", re.M)
+CLASSE_CS = re.compile(r"\bclass\s+(?P<nome>\w+)\s*(?:<[^>{]*>)?\s*(?::\s*(?P<base>[\w.]+))?")
+# Bases do framework: o que elas aceitam por atributo (None = captura tudo).
+BASES_DO_FRAMEWORK: dict[str, set[str] | None] = {
+    "ComponentBase": set(), "LayoutComponentBase": {"body"}, "OwningComponentBase": set(),
+    "InputBase": None, "InputText": None, "InputNumber": None, "InputDate": None, "InputSelect": None,
+    "InputCheckbox": None, "InputTextArea": None, "InputFile": None,
+}
+# Diretivas do Razor que não viram atributo do componente.
+DIRETIVAS = {"@ref", "@key", "@rendermode", "@formname", "@typeparam", "context"}
+
+
+@dataclass
+class Componente:
+    parametros: set[str]
+    captura: bool
+    base: str | None
+    genericos: set[str]
+
+
+def _parametros(texto: str) -> tuple[set[str], bool]:
+    nomes = {m.group("nome").lower() for m in PARAMETRO.finditer(texto)}
+    return nomes, bool(CAPTURA.search(texto))
+
+
+def indice_de_componentes(raiz: Path) -> dict[str, Componente]:
+    """Cada componente do projeto (o .razor, a classe parcial em .cs e o componente só em .cs), pelo nome curto."""
+    comps: dict[str, Componente] = {}
+
+    def juntar(nome: str, params: set[str], captura: bool, base: str | None, genericos: set[str]):
+        c = comps.setdefault(nome, Componente(set(), False, None, set()))
+        c.parametros |= params
+        c.captura = c.captura or captura
+        c.base = c.base or base
+        c.genericos |= genericos
+
+    for a in arquivos(raiz, "*.razor"):
+        t = sem_comentarios(a.read_text(encoding="utf-8"))
+        params, captura = _parametros(t)
+        herda = HERDA_RAZOR.search(t)
+        juntar(a.stem, params, captura, herda.group(1).split(".")[-1].split("<")[0] if herda else None,
+               {g.lower() for g in TIPO_GENERICO.findall(t)})
+    razor = set(comps)
+    for a in arquivos(raiz, "*.cs"):
+        t = a.read_text(encoding="utf-8")
+        classes_ = list(CLASSE_CS.finditer(t))
+        for i, m in enumerate(classes_):
+            nome = m.group("nome")
+            fim = classes_[i + 1].start() if i + 1 < len(classes_) else len(t)
+            corpo = t[m.start():fim]
+            parcial = re.search(r"\bpartial\s+class\s+" + re.escape(nome) + r"\b", t) is not None
+            base = (m.group("base") or "").split(".")[-1] or None
+            if nome in razor and parcial:
+                params, captura = _parametros(corpo)
+                juntar(nome, params, captura, base, set())
+            elif nome not in razor and (base in BASES_DO_FRAMEWORK or "[Parameter" in corpo):
+                params, captura = _parametros(corpo)
+                juntar(nome, params, captura, base, set())
+    return comps
+
+
+def aceitos(nome: str, comps: dict[str, Componente], visto: set[str] | None = None) -> set[str] | None:
+    """Os nomes de atributo que o componente aceita; None = aceita qualquer um (captura, ou base que não sabemos ler)."""
+    visto = visto or set()
+    c = comps.get(nome)
+    if c is None or nome in visto:
+        return None
+    visto.add(nome)
+    if c.captura:
+        return None
+    nomes = set(c.parametros) | c.genericos
+    if c.base and c.base != nome:
+        if c.base in comps:
+            herdados = aceitos(c.base, comps, visto)
+        elif c.base in BASES_DO_FRAMEWORK:
+            herdados = BASES_DO_FRAMEWORK[c.base]
+        else:
+            return None  # base de fora que o script não lê: não acusa
+        if herdados is None:
+            return None
+        nomes |= herdados
+    return nomes
+
+
+ABRE_COMPONENTE = re.compile(r"<(?P<nome>(?:[\w]+\.)*[A-Z]\w*)(?=[\s/>])")
+NOME_DE_ATRIBUTO = re.compile(r"@?[A-Za-z_][\w\-.]*(?::[\w\-]+)?")
+
+
+def atributos_da_marca(t: str, i: int) -> list[tuple[str, int]] | None:
+    """Os atributos (nome, posição) da marca que começa em t[i] ("<Nome"), até o ">" de fora das aspas e dos parênteses.
+    None se não for marca (um genérico do C#, como List<Opcao>)."""
+    m = ABRE_COMPONENTE.match(t, i)
+    j = m.end()
+    nomes = []
+    while j < len(t):
+        while j < len(t) and t[j].isspace():
+            j += 1
+        if j >= len(t):
+            return None
+        if t[j] == ">" or t.startswith("/>", j):
+            return nomes
+        n = NOME_DE_ATRIBUTO.match(t, j)
+        if not n:
+            return None
+        nomes.append((n.group(0), j))
+        j = n.end()
+        k = j
+        while k < len(t) and t[k] in " \t":
+            k += 1
+        if k < len(t) and t[k] == "=":
+            k += 1
+            while k < len(t) and t[k] in " \t":
+                k += 1
+            if k < len(t) and t[k] in "\"'":
+                j = fim_do_valor(t, k)
+                if j < 0:
+                    return None
+            elif t.startswith("@(", k):
+                j = fecha(t, k + 1, "(", ")")
+            else:
+                v = re.match(r"[^\s>]+", t[k:])
+                j = k + (v.end() if v else 0)
+    return None
+
+
+def fim_do_valor(t: str, k: int) -> int:
+    """t[k] é a aspa que abre o valor; devolve o índice logo depois da que fecha. Dentro de parênteses é C#
+    (Valor="@(x ? "a" : "b")", OnClick="() => Ir("y")"): as aspas de lá não fecham o valor."""
+    aspa, prof, i = t[k], 0, k + 1
+    while i < len(t):
+        c = t[i]
+        if c == "(":
+            prof += 1
+        elif c == ")":
+            prof = max(0, prof - 1)
+        elif c == '"' and prof > 0:
+            i = fim_do_texto_csharp(t, i)
+            continue
+        elif c == aspa and prof == 0:
+            return i + 1
+        elif c == "\n" and prof == 0 and aspa == "'":
+            return -1
+        i += 1
+    return -1
+
+
+def conferir_atributo_solto(raiz: Path) -> list[Achado]:
+    comps = indice_de_componentes(raiz)
+    achados = []
+    for a in arquivos(raiz, "*.razor"):
+        t = sem_comentarios(a.read_text(encoding="utf-8"))
+        linhas = a.read_text(encoding="utf-8").splitlines()
+        for m in ABRE_COMPONENTE.finditer(t):
+            nome = m.group("nome").split(".")[-1]
+            ok = aceitos(nome, comps)
+            if ok is None:
+                continue
+            attrs = atributos_da_marca(t, m.start())
+            if attrs is None:
+                continue
+            for atr, pos in attrs:
+                base = atr.split(":")[0]
+                if base.lower() in DIRETIVAS:
+                    continue
+                if base.startswith("@bind"):
+                    # @bind-Valor pede Valor e ValorChanged; @bind sozinho, Value.
+                    alvo = base[len("@bind-"):] if base.startswith("@bind-") else "value"
+                    if alvo.lower() in ok:
+                        continue
+                    chave = alvo
+                elif base == "@attributes":
+                    chave = "@attributes"
+                else:
+                    chave = base.lstrip("@")
+                    if chave.lower() in ok:
+                        continue
+                n = linha_de(t, pos)
+                if justificada(linhas, n, PADRAO_JUSTIFICADO):
+                    continue
+                achados.append(Achado("atributo-solto", rel(raiz, a), n, f"<{nome} {atr}",
+                                      f"{nome} não tem parâmetro \"{chave}\" nem [Parameter(CaptureUnmatchedValues = true)]: a tela cai "
+                                      "ao desenhar. Ponha o CaptureUnmatchedValues (+ @attributes no elemento de fora) ou tire o atributo"))
+    return achados
+
+
 # ───────────────────────── Juntar ─────────────────────────
 
 def conferir(raiz: Path) -> list[Achado]:
-    return conferir_css(raiz) + conferir_razor(raiz) + conferir_permissoes(raiz) + conferir_flutuante(raiz) + conferir_previa(raiz)
+    return (conferir_css(raiz) + conferir_razor(raiz) + conferir_permissoes(raiz) + conferir_flutuante(raiz) + conferir_previa(raiz)
+            + conferir_atributo_solto(raiz))
 
 
 def ler_conhecidos() -> list[dict]:
