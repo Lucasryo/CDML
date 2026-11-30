@@ -1,0 +1,11 @@
+@typeparam TItem
+@* Sem captura: só os parâmetros entram (o nome sem diferença de maiúscula), o genérico e o @bind-. *@
+<span>@Valor</span>
+
+@code {
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+    [Parameter]
+    public IReadOnlyList<TItem> Itens { get; set; } = [];
+    [Parameter] public Func<TItem, string>? Rotulo { get; set; }
+}

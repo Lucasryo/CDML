@@ -107,6 +107,22 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Agendar_com_o_encaixe_aberto_fecha_o_encaixe_e_nunca_abre_um_guia_por_cima_do_outro()
+    {
+        // v96 (robô das mudanças, 1366): com "Encaixar paciente" aberto, o "Agendar" abria o segundo guia por cima do primeiro.
+        var t = RenderComponent<RecepcaoDoDia>();
+        Esperar(t, () => t.FindAll(".pagina__cab [data-acao=encaixe]").Count == 1);
+        NaFila(t, () => t.Find(".pagina__cab [data-acao=encaixe]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=encaixe]").Count == 1);
+        NaFila(t, () => t.Find(".pagina__cab [data-acao=agendar]").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='1'] #ep-busca").Count == 1);
+        t.FindAll("[data-fluxo=encaixe]").Should().BeEmpty("abrir o Agendar fecha o Encaixe: um guia por vez");
+        NaFila(t, () => t.Find(".pagina__cab [data-acao=encaixe]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=encaixe]").Count == 1);
+        t.FindAll(Fluxo).Should().BeEmpty("e o contrário também");
+    }
+
+    [Fact]
     public void Prova_negativa_sem_a_permissao_de_agendar_o_botao_nao_aparece()
     {
         Services.AddScoped<IUsuarioAtual>(_ => new SemAgendar());

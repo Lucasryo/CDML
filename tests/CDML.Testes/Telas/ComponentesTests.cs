@@ -225,6 +225,19 @@ public class ComponentesTests : ContextoDasTelas
             .And.Contain("ox !== 'visible' && ox !== 'clip'", "faixa que não rola não ganha máscara, senão corta o menu aberto dentro dela");
     }
 
+    /// <summary>
+    /// v96 (robô das mudanças, /receber em 768): a ajuda "?" que acabou de abrir só leva o foco ao "?" se ele está livre; se a
+    /// pessoa já tocou em outro botão (que abriu um pop-out), o foco é dele e o Esc volta para ele.
+    /// </summary>
+    [Fact]
+    public void No_navegador_a_ajuda_so_leva_o_foco_se_ele_esta_livre()
+    {
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "CDML.sln"))) raiz = raiz.Parent;
+        var js = File.ReadAllText(Path.Combine(raiz!.FullName, "src", "CDML.Web", "wwwroot", "js", "cdml.js"));
+        js.Should().Contain("focarSeLivre: function (el, dono)").And.Contain("if (livre) el.focus();");
+    }
+
     [Fact]
     public async Task Confirmacao_responde_sim_ou_nao_e_cancelar_e_sempre_nao()
     {

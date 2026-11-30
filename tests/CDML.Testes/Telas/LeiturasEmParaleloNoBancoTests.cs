@@ -70,6 +70,8 @@ public sealed class LeiturasEmParaleloNoBancoTests
     private static readonly HashSet<string> SemBanco =
     [
         "IUsuarioAtual", "IRelogio", "Notificacoes", "Dialogos", "NavigationManager", "IJSRuntime", "ILogger`1", "TituloDaTela",
+        // A fábrica não vai ao banco: cada uso abre o próprio escopo (escopo por chamada), como o PorOperacao.
+        "IServiceScopeFactory",
     ];
 
     [Fact]
