@@ -42,7 +42,12 @@ fi
 ln -sfn "$destino" "$RAIZ/opt/cdml/$parada"
 # A cor no ar pausa as tarefas ANTES de a nova subir: a nova roda a 1ª rodada já na partida, e as duas nunca rodam
 # juntas (revisão da Qualidade). Até a nova responder, nenhuma roda: elas são periódicas e só perdem uma rodada.
-[ -n "$ativa" ] && cor_sabe_pausar "$ativa" && pausar_tarefas_da_cor "$ativa"
+if [ -n "$ativa" ] && cor_sabe_pausar "$ativa"; then
+  pausar_tarefas_da_cor "$ativa"
+  # Qualquer saída antes de o Nginx trocar (erro, Ctrl+C, SSH que cai) retoma as tarefas da cor no ar.
+  trap 'retomar_tarefas_da_cor "$ativa"' EXIT
+  trap 'exit 130' INT TERM HUP
+fi
 systemctl restart "cdml@$parada"
 if ! esperar_saude "$parada" 90; then
   systemctl stop "cdml@$parada" || true
@@ -54,6 +59,7 @@ fi
 
 apontar_nginx_para "$parada" || {
   [ -n "$ativa" ] && retomar_tarefas_da_cor "$ativa"; systemctl stop "cdml@$parada" || true; exit 1; }
+trap - EXIT INT TERM HUP   # trocou: a cor antiga fica pausada até desligar
 systemctl enable "cdml@$parada" >/dev/null 2>&1
 echo "No ar: cor $parada, versão $versao."
 

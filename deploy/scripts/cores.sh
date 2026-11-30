@@ -3,6 +3,15 @@
 # A cor no ar é a que o Nginx aponta em $ARQUIVO_DA_COR (uma linha "server unix:/run/cdml-<cor>/cdml.sock;").
 # RAIZ fica vazia no servidor; o ensaio-da-troca.sh aponta para uma pasta de ensaio (nada de verdade é tocado).
 RAIZ="${CDML_RAIZ_DO_ENSAIO:-}"
+# Num servidor de verdade o ensaio nunca vale: a raiz só é aceita dentro de /tmp e numa máquina sem
+# /etc/cdml/cdml.env nem /etc/cdml/operacao.env (revisão da Qualidade). Senão a troca leria o Nginx, a /opt e a /run
+# de uma pasta errada.
+if [ -n "$RAIZ" ]; then
+  case "$RAIZ" in /tmp/*) ;; *) echo "CDML_RAIZ_DO_ENSAIO fora de /tmp: recusado." >&2; exit 1 ;; esac
+  if [ -e /etc/cdml/cdml.env ] || [ -e /etc/cdml/operacao.env ]; then
+    echo "CDML_RAIZ_DO_ENSAIO num servidor de verdade: recusado." >&2; exit 1
+  fi
+fi
 ARQUIVO_DA_COR="${ARQUIVO_DA_COR:-$RAIZ/etc/nginx/cdml-cor-ativa.conf}"
 
 # Vazio (e sucesso) quando ainda não há cor: os scripts rodam com set -e e pipefail.

@@ -8,7 +8,7 @@ AQUI="$(cd "$(dirname "$0")" && pwd)"
 falhas=0
 
 preparar() {   # $1 = cor no ar, $2 = "sabe" se a versão dela pausa as tarefas
-  R="$(mktemp -d)"; export CDML_RAIZ_DO_ENSAIO="$R" ARQUIVO_DA_COR="$R/etc/nginx/cdml-cor-ativa.conf"
+  R="$(mktemp -d -p /tmp)"; export CDML_RAIZ_DO_ENSAIO="$R" ARQUIVO_DA_COR="$R/etc/nginx/cdml-cor-ativa.conf"
   mkdir -p "$R/etc/nginx" "$R/etc/cdml" "$R/opt/cdml/versoes/antiga" "$R/bin" "$R/estado"
   : > "$R/etc/cdml/cdml.env"; : > "$R/opt/cdml/versoes/antiga/CDML.Web.dll"
   [ "${2:-}" = sabe ] && echo PausaDasTarefas > "$R/opt/cdml/versoes/antiga/CDML.Aplicacao.dll"
@@ -29,7 +29,7 @@ conferir() {
   [ "$juntas" -le 1 ] || echo "DOBRO depois de '$acao $cor'" >> "$R/violacoes"
 }
 case "$acao" in
-  restart|start) mkdir -p "$R/run/cdml-$cor"; : > "$R/estado/$cor"; conferir ;;
+  restart|start) [ "${FALHAR_SYSTEMCTL:-}" = "$acao" ] && exit 1; mkdir -p "$R/run/cdml-$cor"; : > "$R/estado/$cor"; conferir ;;
   stop|disable)  rm -f "$R/estado/$cor"; rm -rf "$R/run/cdml-$cor" ;;   # RuntimeDirectory some ao parar
   reload-or-restart|enable) ;;
 esac
@@ -87,6 +87,23 @@ preparar verde sabe; mkdir -p "$R/opt/cdml/versoes/velha" "$R/run/cdml-azul"; : 
 ln -s "$R/opt/cdml/versoes/velha" "$R/opt/cdml/azul"; : > "$R/estado/azul"; : > "$R/run/cdml-azul/escoando"
 bash "$AQUI/voltar-versao.sh" > "$R/saida" 2>&1
 resultado "voltar durante o escoamento" limpo azul
+
+# 6. O restart da nova falha (unidade com problema): o script cai, mas a cor no ar NÃO pode ficar pausada.
+preparar verde sabe; FALHAR_SYSTEMCTL=restart bash "$AQUI/atualizar-aplicacao.sh" "$R/pacote.tar.gz" > "$R/saida" 2>&1 || true
+[ -e "$R/run/cdml-verde/escoando" ] && echo "a verde, no ar, ficou PAUSADA depois da falha" >> "$R/violacoes"
+resultado "restart da nova falha" limpo verde
+
+# 7. Na volta, o start da anterior falha: a ativa NÃO pode ficar pausada.
+preparar verde sabe; mkdir -p "$R/opt/cdml/versoes/velha"; : > "$R/opt/cdml/versoes/velha/CDML.Web.dll"
+ln -s "$R/opt/cdml/versoes/velha" "$R/opt/cdml/azul"
+FALHAR_SYSTEMCTL=start bash "$AQUI/voltar-versao.sh" > "$R/saida" 2>&1 || true
+[ -e "$R/run/cdml-verde/escoando" ] && echo "a verde, no ar, ficou PAUSADA depois da falha" >> "$R/violacoes"
+resultado "start da anterior falha na volta" limpo verde
+
+# 8. A raiz do ensaio fora de /tmp é recusada (num servidor, o ensaio nunca vale).
+if CDML_RAIZ_DO_ENSAIO=/var/lib/qualquer bash -c ". '$AQUI/cores.sh'" 2>/dev/null; then
+  echo "FALHA raiz fora de /tmp foi aceita"; falhas=$((falhas + 1))
+else echo "ok    raiz do ensaio fora de /tmp recusada"; fi
 
 # 5. Prova negativa: a cor no ar é de uma versão SEM a pausa (a v97): o ensaio TEM de ver as duas juntas.
 preparar verde; bash "$AQUI/atualizar-aplicacao.sh" "$R/pacote.tar.gz" > "$R/saida" 2>&1
