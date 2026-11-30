@@ -1,5 +1,6 @@
 using CDML.Aplicacao.Implantacao;
 using CDML.Aplicacao.Portas;
+using CDML.Testes.Telas.Apoio;
 using CDML.Web.Contratos;
 using CDML.Web.Moldura;
 using FluentAssertions;
@@ -13,7 +14,10 @@ namespace CDML.Testes.Telas;
 /// "ver como Master" e o "primeiro uso" mudam o que a MESMA pessoa vê, mas a moldura guardava o retrato dela por 20 s e a marca
 /// "clínica pronta" para sempre. O anel do trilho não aparecia (o retrato era o do perfil anterior, ou a clínica já tinha sido dada
 /// como pronta). <see cref="CacheDaMoldura.RecomecarNaPrevia"/> descarta os dois; os dois endereços da prévia o chamam.
+/// Roda sem paralelo: o cache assina um evento ESTÁTICO (CacheDosRecursos.AlgumRecursoMudou) que apaga os retratos de todos os
+/// caches; um teste vizinho que liga um recurso apagava o retrato guardado no meio deste (CI do qualidade/v98-2 f0a32130).
 /// </summary>
+[Collection(SemParalelo.Nome)]
 public sealed class MolduraNaPreviaTests
 {
     private sealed class Master : IUsuarioAtual
@@ -45,11 +49,13 @@ public sealed class MolduraNaPreviaTests
         var cache = new CacheDaMoldura();
         var moldura = new LeituraDaMoldura(servicos, new Master(), cache, new RelogioParado(), NullLogger<LeituraDaMoldura>.Instance);
 
-        (await moldura.LerAsync()).Roteiro!.ProntoParaAbrir.Should().BeTrue();
+        var antes = await moldura.LerAsync();
+        antes.Roteiro.Should().NotBeNull();
+        antes.Roteiro!.ProntoParaAbrir.Should().BeTrue();
         cache.ClinicaPronta.Should().BeTrue();
 
         configuracao.Pronta = false;   // o "primeiro uso" da prévia apaga a configuração do balcão
-        (await moldura.LerAsync()).Roteiro!.ProntoParaAbrir.Should().BeTrue("controle: sem recomeçar, o retrato guardado ainda diz pronta");
+        (await moldura.LerAsync()).Should().BeSameAs(antes, "controle: sem recomeçar, volta o retrato guardado, que diz pronta");
         (await moldura.LerAsync(forcar: true)).Roteiro.Should().BeNull("controle: com a clínica marcada pronta, o anel nem é avaliado");
 
         cache.RecomecarNaPrevia();
