@@ -84,10 +84,6 @@ public sealed class KitsPorDiagnosticoTests(AmbienteDosRobos ambiente) : RoboBas
             await PeloMenuAsync("Consultório > Meu dia");
             var atender = p.Locator("main [data-acao=atender]:not([disabled])");
             var semChegada = p.Locator("main [data-acao=atender-sem-chegada]:not([disabled])");
-            // A lista do Meu dia chega depois do menu (v96: as leituras da página entram em grupos de 3 por conexão). Espera o primeiro
-            // botão de atender aparecer antes de contar; sem isso, o 1024 contou a tela ainda vazia (CI do #300).
-            try { await Expect(atender.Or(semChegada).First).ToBeVisibleAsync(new() { Timeout = 15_000 }); }
-            catch (PlaywrightException) { }
             if (await atender.CountAsync() > 0) await atender.First.ClickAsync();
             else if (await semChegada.CountAsync() > 0) await semChegada.First.ClickAsync();
             else
