@@ -25,6 +25,12 @@
 </CabecalhoDaPagina>
 <PortaComVisoes Grupo="PortasDaClinica.MeuDia" Ativa="dia" />
 <ProfissionalEmVistaSeletor Id="md" OnMudou="CarregarAsync" />
+@* Marcador oculto para os robôs (v97): só existe depois que a leitura do dia terminou (pronto ou falha), nunca enquanto carrega.
+   O robô espera por ele antes de contar os botões de atender. Não tire: KitsPorDiagnostico, Evolucoes, MapaDoCorpo e DetalheNoCelular. *@
+@if (_estado != EstadoDaLeitura.Carregando)
+{
+    <span hidden data-meu-dia-lido="@(_estado == EstadoDaLeitura.Falha ? "falha" : "pronto")"></span>
+}
 
 @switch (_estado)
 {

@@ -76,6 +76,7 @@ public sealed partial class DetalheNoCelularTests(AmbienteDosRobos ambiente) : R
             await p.GotoAsync("/previa/ver-como?perfil=profissional");
             await s.EsperarAsync();
             await s.IrParaAsync("/consultorio");
+            await Ajuda.MeuDiaLidoAsync(p);
             var atender = p.Locator("main [data-acao=atender]:not([disabled])");
             if (await atender.CountAsync() == 0)
             {
