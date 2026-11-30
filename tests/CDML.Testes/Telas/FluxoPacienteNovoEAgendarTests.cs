@@ -63,6 +63,28 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
         t.Find($"{Fluxo} [data-encaixe]").HasAttribute("checked").Should().BeFalse("a hora digitada não pede o modo encaixe");
     }
 
+    /// <summary>
+    /// Revisão da Qualidade (30/11): digitar 09:15 e depois clicar no livre leva o livre ao campo. O campo nunca contradiz o "Quando"
+    /// do resumo. Prova do contrário: sem preencher o campo no clique, ele continua "09:15" e o teste reprova.
+    /// </summary>
+    [Fact]
+    public async Task Clicar_num_livre_depois_de_digitar_poe_o_livre_no_campo()
+    {
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
+        var livia = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Dra. Lívia Moraes");
+        Nav.NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}&dia=2026-11-16");
+        var t = RenderComponent<Agenda>();
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-fluxo-pilulas=fa-hora] [data-valor]").Count > 0);
+        NaFila(t, () => t.Find($"{Fluxo} #fa-hora-encaixe").Input("09:15"));
+        Esperar(t, () => t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Contains("09:15", StringComparison.Ordinal));
+
+        var livre = t.FindAll($"{Fluxo} [data-fluxo-pilulas=fa-hora] [data-valor]").First(b => b.GetAttribute("data-valor") != "09:15");
+        var hora = livre.GetAttribute("data-valor")!;
+        NaFila(t, () => livre.Click());
+        Esperar(t, () => t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Contains(hora, StringComparison.Ordinal));
+        t.Find($"{Fluxo} #fa-hora-encaixe").GetAttribute("value").Should().Be(hora, "o campo mostra a mesma hora do resumo");
+    }
+
     [Fact]
     public void Paciente_novo_cadastrado_na_hora_agendado_a_receber_com_a_mensagem_pronta_e_o_comprovante()
     {
