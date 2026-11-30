@@ -77,7 +77,9 @@ Fuso da máquina indiferente: a aplicação usa sempre a hora de Brasília.
    `dotnet publish src/CDML.Web -c Release` gerada na integração, com a migração do banco junto).
 4. **HTTPS.** `deploy/nginx/00-padrao.conf` → `/etc/nginx/sites-available/00-padrao` (servidor padrão: nome
    desconhecido ou acesso pelo IP não chega à aplicação) e `deploy/nginx/cdml.conf` → `/etc/nginx/sites-available/cdml`,
-   os dois com link em `sites-enabled` (tire o `default` do pacote),
+   os dois com link em `sites-enabled` (tire o `default` do pacote). Junto, `deploy/nginx/cdml-cache.conf` →
+   `/etc/nginx/conf.d/` e `deploy/nginx/cdml-estaticos.conf` → `/etc/nginx/snippets/` (v98: gzip na saída e cache do
+   navegador; arquivo com versão, `?v=` ou hash no nome, fica guardado 1 ano; sem versão, sempre conferido),
    `certbot --nginx -d sistema.clinica.exemplo`. Combine com quem cuida do DNS um **TTL de 300 s** no
    nome do sistema (é o que deixa a troca chegar aos navegadores em 5 minutos).
 5. **Primeiro gestor.** Com a aplicação instalada e o banco migrado:
