@@ -60,9 +60,9 @@
     </Navegacao>
     <Acoes>
         @* v88: "Chegou sem horário" e "Encaixar paciente" (que levava para a Agenda) viraram um guia só: quem → com quem → confirmar. *@
-        @if (!EhMesa && (Usuario.Pode(P.RegistrarChegada) || Usuario.Pode(P.Agendar))) {<Botao Icone="mais" OnClick="() => _encaixe = true" data-acao="encaixe">Encaixar paciente</Botao>}
+        @if (!EhMesa && (Usuario.Pode(P.RegistrarChegada) || Usuario.Pode(P.Agendar))) {<Botao Icone="mais" OnClick="AbrirEncaixeAsync" data-acao="encaixe">Encaixar paciente</Botao>}
         @* v89 (dono, 28/11/2026): "Agendar" é a ação principal da Recepção do dia; abre o mesmo guia da Agenda, aqui mesmo. *@
-        @if (!EhMesa && Usuario.Pode(P.Agendar)) {<Botao Tipo="principal" Icone="calendario" OnClick="() => _agendar = true" data-acao="agendar">Agendar</Botao>}
+        @if (!EhMesa && Usuario.Pode(P.Agendar)) {<Botao Tipo="principal" Icone="calendario" OnClick="AbrirAgendarAsync" data-acao="agendar">Agendar</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
 @if (Usuario.Pode(P.Agendar))
@@ -657,6 +657,27 @@ else
 
     /// <summary>v89: o guia "Paciente novo + agendar" aberto pela ação principal.</summary>
     private bool _agendar;
+
+    /* v96 (robô das mudanças): "Agendar" e "Encaixar paciente" são guias irmãos; abrir um fecha o outro, nunca um por cima do outro.
+       O que fecha devolve o foco ao próprio botão; por isso, antes de abrir o novo, o foco vai para o botão que a pessoa acionou,
+       e o Esc do novo volta para ele. */
+    private Task AbrirAgendarAsync() => AbrirGuiaAsync(agendar: true);
+    private Task AbrirEncaixeAsync() => AbrirGuiaAsync(agendar: false);
+
+    private async Task AbrirGuiaAsync(bool agendar)
+    {
+        var outroAberto = agendar ? _encaixe : _agendar;
+        if (outroAberto)
+        {
+            _encaixe = false;
+            _agendar = false;
+            StateHasChanged();
+            await Task.Yield();
+            try { await JS.InvokeVoidAsync("cdml.focar", agendar ? "[data-acao=agendar]" : "[data-acao=encaixe]"); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
+        }
+        if (agendar) _agendar = true; else _encaixe = true;
+    }
 
     /// <summary>A rota /recepcao/mesa: a Mesa do dia (os profissionais, a linha do tempo, os retornos e os avisos da mesa).</summary>
     private bool EhMesa => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/').Equals("recepcao/mesa", StringComparison.OrdinalIgnoreCase);
