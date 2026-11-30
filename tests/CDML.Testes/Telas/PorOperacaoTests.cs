@@ -122,7 +122,7 @@ public sealed class PorOperacaoTests
         await Task.WhenAll(tarefas).WaitAsync(TimeSpan.FromSeconds(10));
         seguro.Maximo.Should().Be(LimiteDeLeituras.PorCircuito, "as chamadas de sobra esperam a vaga, sem abrir escopo de banco");
         limite.NaFila.Should().Be(0);
-        LimiteDeLeituras.PorCircuito.Should().BeInRange(3, 4, "pedido da v96: de 3 a 4 conexões por tela");
+        LimiteDeLeituras.PorCircuito.Should().Be(4, "decisão do Chefe na v97, pela medição: 4 vagas por circuito");
     }
 
     [Fact]

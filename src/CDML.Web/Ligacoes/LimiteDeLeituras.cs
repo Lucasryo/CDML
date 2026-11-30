@@ -13,8 +13,12 @@ namespace CDML.Web.Ligacoes;
 /// </remarks>
 public sealed class LimiteDeLeituras : IDisposable
 {
-    /// <summary>O teto por circuito (pedido do Chefe na v96: de 3 a 4 conexões por tela).</summary>
-    public const int PorCircuito = 3;
+    /// <summary>
+    /// O teto por circuito. v96 pediu de 3 a 4; v97 (Chefe, 30/11/2026) decidiu 4: medido na prévia, 3, 4, 5 e sem limite abrem a
+    /// Recepção do dia, a Ficha, o Meu dia e os Relatórios no mesmo tempo (±20 ms); 4 dá folga para as leituras mais lentas da
+    /// produção. O Servidor mede o pico na produção e o número volta a ser olhado se precisar.
+    /// </summary>
+    public const int PorCircuito = 4;
 
     private readonly SemaphoreSlim _vagas = new(PorCircuito, PorCircuito);
 

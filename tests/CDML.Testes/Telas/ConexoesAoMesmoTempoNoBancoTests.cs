@@ -81,6 +81,7 @@ public sealed class ConexoesAoMesmoTempoNoBancoTests
         contador.Maximo.Should().BeLessThanOrEqualTo(LimiteDeLeituras.PorCircuito,
             "a página inteira (moldura, Recepção do dia e Ficha) abre no máximo o teto de conexões ao mesmo tempo, por circuito");
         contador.Abertas.Should().Be(0, "toda conexão voltou ao pool");
+        contador.Maximo.Should().BeLessThanOrEqualTo(4, "o teto decidido na v97 (Chefe, 30/11/2026, pela medição): 4 conexões por circuito");
     }
 
     /// <summary>
