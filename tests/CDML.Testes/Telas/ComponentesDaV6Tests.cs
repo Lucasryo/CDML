@@ -270,10 +270,7 @@ public class ComponentesDaV6Tests : ContextoDasTelas
         c.Find(".ajuda-tela").KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
         c.FindAll("[data-popout-ajuda]").Should().BeEmpty();
-        // Ao abrir, o "?" pede o foco só se ele está livre (v96: cdml.focarSeLivre, para não roubar o foco de um pop-out que a
-        // pessoa já abriu); ao fechar pelo Esc, o foco volta ao "?" direto.
-        JSInterop.Invocations.Count(i => i.Identifier == "cdml.focarSeLivre").Should().Be(1);
-        JSInterop.VerifyFocusAsyncInvoke(calledTimes: 1);
+        JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2);   // foco no "?" ao abrir e de volta ao fechar
     }
 
     [Fact]

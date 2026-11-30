@@ -5,8 +5,7 @@
    abrir outro pop-out, e ouve AoAbrir para fechar os dela.
    Movimento (O4): nasce do "?" com a ponta apontando para ele, 200 ms abrindo e 160 ms fechando (PopOut, data-mov).
    O "?" tem a dica (O5) "Para que serve esta tela" no lugar do title. *@
-@inject IJSRuntime JS
-<span class="ancora ajuda-tela" @ref="_dono" @onkeydown="TeclaAsync" @onfocusin="() => _focoDentro = true" @onfocusout="FocoSaiuAsync">
+<span class="ancora ajuda-tela" @onkeydown="TeclaAsync" @onfocusin="() => _focoDentro = true" @onfocusout="FocoSaiuAsync">
     <Dica Texto="Para que serve esta tela" Id="@_idDaDica">
         <button type="button" class="botao botao--icone botao--compacto ajuda-tela__botao" @ref="_botao" aria-label="@($"Para que serve a tela {Tela}")" aria-describedby="@_idDaDica"
                 aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" @onclick="AlternarAsync" data-ajuda-da-tela><span aria-hidden="true">?</span></button>
@@ -45,7 +44,6 @@
     private const int EsperaDoFocoMs = 160;
     private readonly string _idDaDica = "ajuda-dica-" + Guid.NewGuid().ToString("N")[..8];
     private ElementReference _botao;
-    private ElementReference _dono;
     private bool _aberto, _focoDentro;
 
     public bool Aberto => _aberto;
@@ -63,9 +61,7 @@
         if (_aberto) { await FecharAsync(true); return; }
         _aberto = true;
         await AoAbrir.InvokeAsync();
-        // Navegador que não foca botão no clique: sem isto o Esc não chegaria aqui. v96 (robô das mudanças): só se o foco ainda
-        // está livre ou na própria ajuda; se a pessoa já tocou em outro botão (que abriu um pop-out), o foco é dele.
-        await FocarSeLivreAsync();
+        await FocarOBotaoAsync();   // navegador que não foca botão no clique: sem isto o Esc não chegaria aqui
     }
 
     private async Task FecharAsync(bool devolverFoco)
@@ -85,14 +81,6 @@
         if (!_aberto) return;
         await Task.Delay(EsperaDoFocoMs);
         if (!_focoDentro) await FecharAsync(false);
-    }
-
-    private async Task FocarSeLivreAsync()
-    {
-        try { await JS.InvokeVoidAsync("cdml.focarSeLivre", _botao, _dono); }
-        catch (JSDisconnectedException) { }
-        catch (JSException) { }
-        catch (InvalidOperationException) { }
     }
 
     private async Task FocarOBotaoAsync()
