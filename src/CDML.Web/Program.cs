@@ -14,6 +14,7 @@ using CDML.Integracoes;
 using CDML.Web;
 using CDML.Web.Components;
 using CDML.Web.Entrada;
+using CDML.Web.Estaticos;
 using CDML.Web.Ligacoes;
 using CDML.Web.Previa;
 
@@ -41,6 +42,7 @@ builder.Services.AddPedidosDoPortalNaInfraestrutura(builder.Configuration);
 builder.Services.AddTreinamento();
 builder.Services.AddTreinamentoNaInfraestrutura(builder.Configuration);
 builder.Services.AddTelas();
+builder.Services.AddEstaticosNoNavegador();   // v98 item 8: versão no nome, compressão e cache no navegador
 
 // A prévia (dados fictícios, sem banco de verdade por trás das telas) só com Telas__Previa=true. Nunca em produção.
 // A prévia sobre o banco (Telas__PreviaNoBanco=true): as telas no motor real, com o "ver como". Também nunca em produção.
@@ -106,19 +108,9 @@ app.UseHttpsRedirection();
 // O mapa do corpo em 3D (dono, 20/11/2026) serve o modelo .glb do próprio sistema, sem CDN: a extensão não vem no padrão.
 var tiposDeArquivo = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
 tiposDeArquivo.Mappings[".glb"] = "model/gltf-binary";
-app.UseStaticFiles(new StaticFileOptions
-{
-    ContentTypeProvider = tiposDeArquivo,
-    // As imagens dos e-mails (/email/*.png: logo e ícones) ficam em cache longo: o cliente de e-mail busca uma vez. Sem
-    // parâmetro por destinatário, não é rastreio. Trocar a imagem = trocar o nome do arquivo.
-    OnPrepareResponse = contexto =>
-    {
-        if (contexto.Context.Request.Path.StartsWithSegments("/email", StringComparison.OrdinalIgnoreCase))
-        {
-            contexto.Context.Response.Headers.CacheControl = "public,max-age=31536000,immutable";
-        }
-    },
-});
+// v98 item 8: a versão no nome do arquivo (cache de um ano), a compressão (Brotli/gzip) e as regras de cache de cada pasta,
+// inclusive o ano das imagens dos e-mails (/email/*.png). Regras em Estaticos/EstaticosNoNavegador.cs.
+app.UseEstaticosNoNavegador(tiposDeArquivo);
 // Endereço sem tela: reexecuta na página de "não encontrada" (com a moldura e a saída) e mantém o 404.
 app.UseStatusCodePagesWithReExecute("/nao-encontrada");
 app.UseAcesso();

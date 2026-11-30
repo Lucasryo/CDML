@@ -95,7 +95,8 @@ public static class MenuDoSistema
             // v93 (adendo A): Cadastros fica com plano de contas, centros de custo e clientes e fornecedores.
             new("configuracao/cadastros", "Financeiro: cadastros", "carteira"),
             // v93 (palavras simples): "Recursos" vira o nome do pop-out do primeiro dia.
-            new("configuracao/recursos", "O que a clínica usa", "ajustes"),
+            // v98 item 17: o Manual visual abre pelo "O que a clínica usa" e acende este item (o menu fica com 30).
+            new("configuracao/recursos", "O que a clínica usa", "ajustes", Outros: ["configuracao/manual"]),
             Porta(PortasDaAnaliseEGestao.DadosEIntegracoes, "conciliar"),
         ]),
         // Treinamento (dono, 21/11/2026): os vídeos por perfil, para toda a equipe. Não é setor: o pé do trilho ("Ajuda").

@@ -12,6 +12,8 @@
   <ItemGroup>
     <!-- A marca (recriação provisória da Lagomar), desenhada inline em currentColor pelo componente Logotipo. -->
     <EmbeddedResource Include="Design\Marca\*.svg" LogicalName="Marca.%(Filename).svg" />
+    <!-- v98 item 17: o manual visual lê o tokens.css servido; esta cópia embutida (o mesmo arquivo, no build) vale sem o wwwroot. -->
+    <EmbeddedResource Include="wwwroot\css\tokens.css" LogicalName="Manual.tokens.css" />
   </ItemGroup>
 
   <PropertyGroup>

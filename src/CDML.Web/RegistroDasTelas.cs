@@ -22,6 +22,9 @@ public static class RegistroDasTelas
     public static IServiceCollection AddTelas(this IServiceCollection servicos)
     {
         servicos.TryAddScoped<Dialogos>();
+        // v98 item 8: a versão no nome dos arquivos estáticos; sem wwwroot (testes de tela), o endereço sai como veio.
+        servicos.TryAddSingleton(sp => new Estaticos.ArquivosComVersao(
+            sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider ?? new Microsoft.Extensions.FileProviders.NullFileProvider()));
         // O endereço público (Acesso:EnderecoPublico) vem do Program; sem ele (testes de tela), o da tela aberta (EnderecoDoPortal).
         servicos.TryAddSingleton(new CDML.Aplicacao.Email.EnderecoPublicoDoSistema(null));
         // O passo "Valores e repasse" do guia do profissional (v88): a Clínica o desenha por DynamicComponent.

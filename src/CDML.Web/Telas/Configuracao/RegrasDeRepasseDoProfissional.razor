@@ -106,7 +106,7 @@
             <ul class="lista-curta" data-lista-de-regras>
                 @foreach (var x in regras)
                 {
-                    <li class="lista-curta__linha" @key="x.RegraId" data-regra-de="@x.Profissional" data-regra="@x.RegraId">
+                    <li class="lista-curta__linha lista-curta__linha--3" @key="x.RegraId" data-regra-de="@x.Profissional" data-regra="@x.RegraId">
                         <span class="lista-curta__texto"><span class="forte">@x.Regra</span><span class="t-12 suave">@x.Alcance · @Vigencia(x)</span></span>
                         <Selo Texto="@SituacaoDaRegra(x)" Tipo="@(x.Vigente ? "sucesso" : "")" />
                         @if (PodeConfigurar && x.VigenteAte is null && _form is null && _encerrando is null)

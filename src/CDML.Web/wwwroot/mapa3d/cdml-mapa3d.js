@@ -18,14 +18,15 @@ function base64(buffer) {
   return btoa(partes.join(''));
 }
 
-function preparar() {
+// v98 item 8: os endereços com a versão no nome vêm do Blazor (cache de um ano); sem eles, os de sempre.
+function preparar(arquivos) {
   if (!preparo) {
     preparo = (async () => {
       if (!window.mapa3dMontar) {
-        const r = await fetch('mapa3d/corpo-bp3d.glb');
+        const r = await fetch(arquivos?.modelo || 'mapa3d/corpo-bp3d.glb');
         if (!r.ok) throw new Error('modelo');
         window.CORPO_BP3D_GLB_BASE64 = base64(await r.arrayBuffer());
-        await script('mapa3d/mapa3d.js');
+        await script(arquivos?.desenho || 'mapa3d/mapa3d.js');
       }
     })().catch((e) => { preparo = null; throw e; });
   }
@@ -35,12 +36,12 @@ function preparar() {
 const parado = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Monta o mapa na caixa. Devolve "pronto", "parado" (reduzir movimento) ou "sem-gl" (sem WebGL ou falha ao carregar). */
-export async function iniciar(id, estados, grupos, componente) {
+export async function iniciar(id, estados, grupos, componente, arquivos) {
   const caixa = document.getElementById(id);
   if (!caixa) return 'sem-gl';
   if (parado()) { caixa.classList.add('mapa3d--parado'); return 'parado'; }
   try {
-    await preparar();
+    await preparar(arquivos);
     const m = window.mapa3dMontar(caixa, {
       estados: Object.assign({}, estados, { __regiao: grupos }),
       aoEscolher: (k) => componente.invokeMethodAsync('EscolherNoMapa', k),
