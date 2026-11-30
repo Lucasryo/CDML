@@ -167,6 +167,16 @@ public sealed partial class ConsultasDaRecepcao : IConsultasDaAgenda
         return new LivresParaMarcar(ProcuraDeHorario.Livres(agenda, data, duracao, doDia, bloqueios, Feriado(data), AgoraNaClinica).Select(h => h.Inicio).ToList());
     }
 
+    public async Task<ConflitoDeHorario?> ConflitoAsync(Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var fim = inicio.AddMinutes(duracaoEmMinutos);
+        var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data == data), ct).ConfigureAwait(false);
+        if (doDia.Where(a => a.Ocupa && a.Inicio < fim && a.Fim > inicio).OrderBy(a => a.Inicio).FirstOrDefault() is not { } outro) return null;
+        var nome = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == outro.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false);
+        return new ConflitoDeHorario(nome ?? "outro paciente", outro.Inicio);
+    }
+
     public async Task<IReadOnlyDictionary<DateOnly, SituacaoDoDiaNaAgenda>> SituacaoDoMesAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);

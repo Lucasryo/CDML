@@ -49,6 +49,9 @@ public sealed record TrechoFechado(TimeOnly Inicio, TimeOnly Fim, string Motivo,
 /// </summary>
 public sealed record LivresParaMarcar(IReadOnlyList<TimeOnly> Horarios, bool SemGrade = false);
 
+/// <summary>Quem já está no horário pedido, com o mesmo profissional (o primeiro que se cruza com ele): o aviso "vai como encaixe".</summary>
+public sealed record ConflitoDeHorario(string Paciente, TimeOnly Inicio);
+
 public sealed record LivreNaGrade(TimeOnly Inicio, TimeOnly Fim, int NaEspera, bool SemGrade = false);
 
 /// <summary>
@@ -259,6 +262,12 @@ public interface IConsultasDaAgenda
     /// (entram como encaixe), como na coluna da grade (dono, 24/11/2026).
     /// </summary>
     Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// Recepcao.Ver. v98 (pedido da cliente): quem já está entre o início e o início mais a duração, com o mesmo profissional, no
+    /// horário digitado; nulo quando está vago. A mesma conta do RegrasDaAgenda.PrecisaDeEncaixe (o cancelado e a falta não ocupam).
+    /// </summary>
+    Task<ConflitoDeHorario?> ConflitoAsync(Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, CancellationToken ct = default);
 
     /// <summary>
     /// Recepcao.Ver. A situação de cada dia do mês para o calendário do Agendar, Remarcar, Encaixe, Bloqueio e proposta do portal

@@ -16,12 +16,17 @@ public class GravacoesDosContratosTests
         "Salvar", "Registrar", "Criar", "Gravar", "Marcar", "Cancelar", "Enviar", "Excluir", "Remover", "Definir", "Lancar", "Estornar",
         "Desfazer", "Confirmar", "Alterar", "Incluir", "Encerrar", "Fechar", "Ligar", "Desligar", "Ativar", "Desativar", "Importar",
         "Receber", "Pagar", "Baixar", "Atualizar", "Mudar", "Juntar", "Vincular", "Desvincular", "Aprovar", "Recusar", "Aceitar",
+        "Resolver", "Gerar", "Propor",   // revisão da Qualidade do 497ccb75
     ];
 
     /// <summary>A lista explícita das LEITURAS com verbo que parece gravação (cada uma conferida à mão).</summary>
     private static readonly string[] LeiturasConferidas =
     [
         "INotasFiscaisNaTela.BaixarAsync",   // baixa o arquivo (download do XML ou do PDF), não dá baixa em nada
+        "IDmedNaTela.GerarAsync",   // gera o arquivo da DMED; não muda nenhum número do menu
+        "IExportacaoNaTela.GerarAsync",   // gera o pacote da exportação
+        "IDadosDoPacienteNaTela.GerarAsync",   // gera o pacote dos dados do paciente (LGPD)
+        "IMesaNaTela.ProporRemarcacaoAsync",   // só calcula a proposta (Ler); quem grava é o RemarcarEmLoteAsync
     ];
 
     private static IEnumerable<MethodInfo> MetodosDosContratos() =>

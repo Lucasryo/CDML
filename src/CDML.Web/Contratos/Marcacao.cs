@@ -31,6 +31,9 @@ public interface IMarcacaoNaTela
 
     Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
 
+    /// <summary>Quem já está no horário digitado, com o mesmo profissional (nulo: vago). O aviso "vai como encaixe".</summary>
+    Task<ConflitoDeHorario?> ConflitoAsync(Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, CancellationToken ct = default);
+
     /// <summary>v89: a situação de cada dia do mês (livre, cheio, sem atendimento, feriado, bloqueado) para o calendário de quem marca.</summary>
     Task<IReadOnlyDictionary<DateOnly, SituacaoDoDiaNaAgenda>> SituacaoDoMesAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default);
 
