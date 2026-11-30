@@ -214,3 +214,21 @@
   .pagina__cab:has([data-acao=encaixe]) [data-acoes-da-pagina] .botao { min-height: var(--controle-48); }
   .recepcao-lista tr > td.slot-recepcao .botao { min-height: var(--controle-48); }
 }
+
+/* v96 (dono, 30/11/2026: "coloca um calendário"): o dia do topo é um botão que abre o calendário (o painel do CampoData).
+   No computador, discreto ao lado das setas; no celular, ocupa a largura que sobra entre as setas, com toque de 48. */
+.recepcao-dia { flex: none; }
+.recepcao-dia__botao { display: inline-flex; align-items: center; gap: var(--esp-4); height: var(--controle-32); padding: 0 var(--esp-8);
+  border: 0; border-radius: var(--raio-pilula); background: none; color: var(--cor-texto); font: inherit; cursor: pointer; }
+.recepcao-dia__botao:hover { background: var(--cor-hover); }
+.recepcao-dia__botao:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.recepcao-dia__botao .icone { color: var(--cor-texto-suave); }
+.recepcao-dia__botao[aria-expanded="true"] { background: var(--cor-hover); }
+@media (pointer: coarse), (max-width: 1023px) {
+  .recepcao-dia__botao { height: var(--controle-48); padding: 0 var(--esp-16); }
+}
+@media (max-width: 767px) {
+  .pagina__nav .recepcao-dia { flex: 1 1 0; min-width: 0; }
+  .pagina__nav .recepcao-dia .pagina__nav-dia { flex: 1; margin: 0; }
+  .pagina__nav .recepcao-dia__botao { width: 100%; justify-content: center; border: var(--traco-1) solid var(--cor-fio); }
+}
