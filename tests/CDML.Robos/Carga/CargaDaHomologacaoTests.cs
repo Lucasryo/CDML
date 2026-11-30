@@ -95,7 +95,7 @@ public sealed class CargaDaHomologacaoTests(ITestOutputHelper saida)
         string.Join(", ", mistura.GroupBy(p => p).Select(g => $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}"));
 
     /// <summary>Entra pela tela de entrada e devolve a sessão (cookies) em memória. A senha só vai ao campo, nunca ao log.</summary>
-    private static async Task<string> EntrarAsync(IBrowser navegador, Uri endereco, Conta conta)
+    internal static async Task<string> EntrarAsync(IBrowser navegador, Uri endereco, Conta conta)
     {
         await using var contexto = await navegador.NewContextAsync(new() { BaseURL = endereco.ToString(), Locale = "pt-BR", TimezoneId = "America/Sao_Paulo" });
         var p = await contexto.NewPageAsync();

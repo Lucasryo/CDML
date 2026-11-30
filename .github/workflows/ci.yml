@@ -368,7 +368,7 @@ jobs:
       needs.mudancas.outputs.codigo == 'true' &&
       (github.event_name != 'pull_request' || startsWith(github.head_ref, 'rodada/'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16
@@ -413,7 +413,13 @@ jobs:
           psql -h localhost -U cdml -d cdml_testes -tAc "SHOW max_connections"
       - name: Navegador (Chromium do Playwright)
         run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+      # v98-2, item 12: os robôs também contra o sistema de verdade (não só a prévia): cada um dos 4 perfis abre toda tela.
+      - name: Todas as telas no sistema de verdade (4 perfis)
+        env:
+          CDML_ROBOS: verdadeiro
+        run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~.TodasAsTelasNoSistemaVerdadeiroTests." --logger "console;verbosity=normal"
       - name: Carga (15 usuários, 5 min, sistema de verdade, banco fictício)
+        if: success() || failure()
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~.CargaNoCiTests." --logger "console;verbosity=normal"
       - name: Medidas, resumo e registro do servidor
         if: always()
