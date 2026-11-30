@@ -62,6 +62,16 @@ def execucao() -> str:
     return f"[execução]({servidor}/{repo}/actions/runs/{numero})" if servidor and repo and numero else "execução local"
 
 
+def rastro(achado: dict) -> list[str]:
+    """v97: o endereço na hora da falha e as últimas navegações (o ?acao= ainda estava lá? a página recarregou?)."""
+    linhas = []
+    if achado.get("endereco"):
+        linhas += [f"**Endereço na falha:** `{achado['endereco']}`", ""]
+    if achado.get("navegacoes"):
+        linhas += ["<details><summary>Últimas navegações</summary>", "", *[f"- `{n}`" for n in achado["navegacoes"]], "", "</details>", ""]
+    return linhas
+
+
 def corpo(achado: dict, problema: str, notas: list, marca: str) -> str:
     passos = "\n".join(f"{i}. {p}" for i, p in enumerate(achado["passos"], 1))
     outros = [p for p in achado["problemas"] if p != problema]
@@ -78,8 +88,7 @@ def corpo(achado: dict, problema: str, notas: list, marca: str) -> str:
     ]
     if outros:
         linhas += ["", "Na mesma hora o vigia viu também:", ""] + [f"- `{o}`" for o in outros]
-    linhas += [
-        "", "**Passo a passo**", "", passos, "",
+    linhas += ["", "**Passo a passo**", "", passos, ""] + rastro(achado) + [
         f"**Captura e registro do servidor:** no artefato da {execucao()}"
         + (f" (`{achado['captura']}`, `servidor.log`)." if achado.get("captura") else " (`servidor.log`)."),
     ]
@@ -99,7 +108,8 @@ def corpo(achado: dict, problema: str, notas: list, marca: str) -> str:
 def comentario(achado: dict) -> str:
     passos = "\n".join(f"{i}. {p}" for i, p in enumerate(achado["passos"], 1))
     return (f"Visto de novo pelo **{achado['robo']}** em {achado['largura']} px ({execucao()}).\n\n"
-            f"<details><summary>Passo a passo desta vez</summary>\n\n{passos}\n\n</details>")
+            f"<details><summary>Passo a passo desta vez</summary>\n\n{passos}\n\n</details>"
+            + ("\n\n" + "\n".join(rastro(achado)) if rastro(achado) else ""))
 
 
 def titulo(achado: dict, problema: str) -> str:
