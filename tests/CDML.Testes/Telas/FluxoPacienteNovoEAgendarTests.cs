@@ -42,6 +42,27 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='3'] [data-confirmacao]").Count == 1);
     }
 
+    /// <summary>
+    /// v98 (pedido da cliente, 30/11/2026): o campo da hora digitada fica à mão no passo do horário, SEM marcar "É encaixe". Prova
+    /// do contrário: com o campo só no modo encaixe (como era), ele não existe aqui e o teste reprova.
+    /// </summary>
+    [Fact]
+    public void Hora_digitada_aparece_sem_o_modo_encaixe()
+    {
+        var t = AbrirOFluxo();
+        NaFila(t, () => t.Find("#ep-busca").Input("Paciente Inventada da Hora"));
+        NaFila(t, () => t.Find("[data-acao=pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll("[data-pre-cadastro]").Count == 1);
+        NaFila(t, () => t.Find("#pr-nascimento").Change("10/03/1990"));
+        NaFila(t, () => t.Find("#pr-telefone").Input("(00) 90000-4391"));
+        NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] #fa-com").Count == 1);
+        EscolherNoChip(t, "fa-com", "Dra. Lívia Moraes");
+
+        Esperar(t, () => t.FindAll($"{Fluxo} #fa-hora-encaixe").Count == 1);
+        t.Find($"{Fluxo} [data-encaixe]").HasAttribute("checked").Should().BeFalse("a hora digitada não pede o modo encaixe");
+    }
+
     [Fact]
     public void Paciente_novo_cadastrado_na_hora_agendado_a_receber_com_a_mensagem_pronta_e_o_comprovante()
     {
