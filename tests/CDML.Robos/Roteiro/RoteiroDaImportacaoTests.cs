@@ -50,7 +50,9 @@ public sealed class RoteiroDaImportacaoTests(AmbienteDosRobos ambiente) : RoboBa
         await CapturarAsync(p, largura, "3-resultado-pacientes");
 
         s.Passo("a mesma planilha de novo: nada entra repetido");
-        await p.SetInputFilesAsync("#imp-arquivo", Arquivo("pacientes.csv", pacientes));
+        // Depois de importar, o campo do arquivo é outro (CI do #302, 1024: a escolha caiu no campo sem ouvinte e a tela ficou no
+        // resultado, sem "Lendo…"). Escolhe até a tela reagir, como no passo do arquivo que não é CSV.
+        await EscolherAteATelaLerAsync(s, Arquivo("pacientes.csv", pacientes), p.Locator("[data-prontas]"));
         await Expect(p.Locator("[data-prontas]")).ToHaveTextAsync("0");
         await Expect(p.Locator("[data-acao='importar']")).ToBeDisabledAsync();
         await p.ClickAsync("[data-acao='trocar-arquivo']");
@@ -62,7 +64,7 @@ public sealed class RoteiroDaImportacaoTests(AmbienteDosRobos ambiente) : RoboBa
             "Tipo;Descrição;Valor;Código;Desde",
             $"exame;Exame fictício {sufixo};180,00;4010{sufixo};",
             "cirurgia;Fora da lista;900,00;;");
-        await p.SetInputFilesAsync("#imp-arquivo", Arquivo("precos.csv", precos));
+        await EscolherAteATelaLerAsync(s, Arquivo("precos.csv", precos), p.Locator("[data-prontas]"));
         await Expect(p.Locator("[data-prontas]")).ToHaveTextAsync("1");
         await Expect(p.Locator("[data-linha-previa='3']")).ToContainTextAsync("consulta, retorno, exame, sessão ou pacote");
         await CapturarAsync(p, largura, "4-previa-precos");
@@ -86,6 +88,24 @@ public sealed class RoteiroDaImportacaoTests(AmbienteDosRobos ambiente) : RoboBa
         await Expect(falha).ToContainTextAsync("Salvar como");
         await CapturarAsync(p, largura, "5-erro");
     }, largura);
+
+    /// <summary>
+    /// Escolhe o arquivo no campo novo (o que a tela recria depois de importar) até a tela reagir: o campo só ouve a escolha depois
+    /// que o Blazor o liga; escolher antes não faz nada (lição do CI v79). Reagir = "Lendo…" ou o sinal esperado.
+    /// </summary>
+    private static async Task EscolherAteATelaLerAsync(Sessao s, FilePayload arquivo, ILocator sinal)
+    {
+        var p = s.Pagina;
+        await Expect(p.Locator("#imp-arquivo")).ToBeAttachedAsync();
+        await s.EsperarAsync();
+        var reagiu = sinal.Or(p.Locator("[data-importacao] [data-estado=carregando]"));
+        for (var tentativa = 0; tentativa < 3 && await reagiu.CountAsync() == 0; tentativa++)
+        {
+            await p.SetInputFilesAsync("#imp-arquivo", arquivo);
+            try { await reagiu.First.WaitForAsync(new() { Timeout = 5_000 }); }
+            catch (TimeoutException) { }
+        }
+    }
 
     private static FilePayload Arquivo(string nome, string conteudo) =>
         new() { Name = nome, MimeType = "text/csv", Buffer = Encoding.UTF8.GetBytes(conteudo) };
