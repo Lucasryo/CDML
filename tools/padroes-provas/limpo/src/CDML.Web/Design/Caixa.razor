@@ -1,0 +1,7 @@
+@* O jeito certo (lição 42): o componente aceita as marcas da tela e as põe no elemento de fora. *@
+<div @attributes="Atributos" class="caixa">@ChildContent</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}

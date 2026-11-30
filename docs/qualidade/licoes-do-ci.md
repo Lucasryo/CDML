@@ -279,3 +279,15 @@ tinham lição (35, 37, 38 e 39), e cada um custava um build inteiro e uma volta
   Agora o `ContextoDasTelas` põe o `DefaultWaitTimeout` em `Prazo` (5 s), o mesmo prazo para toda espera.
 - Ao escrever o teste: espere o sinal que só aparece DEPOIS da leitura toda, não o que aparece no começo dela.
 - Ao corrigir a tela: resposta de serviço que chega depois não apaga o que a pessoa já escolheu.
+
+## 42. Atributo a mais num componente nosso derruba a tela: o componente captura, ou a tela não passa
+- Produção, 30/11, 08:28: a aba Regras de repasse do profissional caiu 3 vezes. A tela passava `data-sem-regras` ao `<EstadoVazio>`,
+  que não tinha `[Parameter(CaptureUnmatchedValues = true)]`. Erro do Blazor: "EstadoVazio does not have a property matching the
+  name 'data-sem-regras'". Compila e passa no build. Só cai quando a tela desenha aquele ramo (profissional sem regra), e isso
+  estava no ar desde a v93. A mesma regra achou a aba Valores e repasse para quem não tem permissão (`data-valores-sem-permissao`).
+- Vale para qualquer atributo que não seja parâmetro: `data-…`, `aria-…`, `id`, `class`, `@onclick` e nome de parâmetro errado.
+- Componente que recebe marca da tela leva `[Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos`
+  e `@attributes="Atributos"` no elemento de fora. Ponha o `@attributes` ANTES do `class` do componente, para o `class` dele valer.
+- `tools/conferir-padroes.py`, regra `atributo-solto`, confere isso em segundos no job `conferencias`, para todo `.razor` do projeto.
+  Exceção só com `padrao-justificado: <por quê>` na linha.
+- O teste de tela cobre o ramo que só aparece com um dado ou uma permissão: sem regra, sem permissão, lista vazia.
