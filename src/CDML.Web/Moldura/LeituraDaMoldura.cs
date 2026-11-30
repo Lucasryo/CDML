@@ -152,6 +152,7 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
             if (limite is not null)
             {
                 comVaga = await limite.EntrarAsync().ConfigureAwait(false);
+                if (!comVaga) return Vazio;   // o circuito fechou: a pessoa saiu
             }
 
             var retrato = await Task.Run(() => LerEmSequenciaAsync(servicos, quem)).ConfigureAwait(false);

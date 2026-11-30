@@ -11,6 +11,29 @@ namespace CDML.Web.Ligacoes;
 /// Uma instância por circuito (escopo). A chamada que roda dentro de uma operação e chama outro contrato de tela recebe o limite do
 /// escopo DAQUELA operação, não o do circuito: nunca espera a vaga que ela mesma segura.
 /// </remarks>
+/// <summary>
+/// A chamada de tela foi pedida, mas o circuito fechou antes de ela rodar (a pessoa trocou de página inteira): ela NÃO roda, porque o
+/// provedor do circuito já foi descartado (v98, CI da rodada: ObjectDisposedException em UsuarioDaPrevia, "Contas: leitura da lista
+/// falhou"). É um cancelamento: a Leitura e o Blazor tratam como "saiu", sem falha e sem log de erro.
+/// </summary>
+public sealed class CircuitoFechadoException : OperationCanceledException
+{
+    public CircuitoFechadoException()
+        : base("O circuito fechou antes de a chamada rodar.")
+    {
+    }
+
+    public CircuitoFechadoException(string message)
+        : base(message)
+    {
+    }
+
+    public CircuitoFechadoException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
 public sealed class LimiteDeLeituras : IDisposable
 {
     /// <summary>
@@ -47,13 +70,14 @@ public sealed class LimiteDeLeituras : IDisposable
     /// </summary>
     public async Task<bool> EntrarAsync()
     {
+        // Circuito fechado: nem pega vaga livre (nada novo vai ao banco de um circuito morto).
+        if (Volatile.Read(ref _fechado) == 1) return false;
         if (_vagas.Wait(0))
         {
             VagasMudaram?.Invoke();
             return true;
         }
 
-        if (Volatile.Read(ref _fechado) == 1) return false;
         FilaMudou?.Invoke(Interlocked.Increment(ref _naFila));
         try
         {
