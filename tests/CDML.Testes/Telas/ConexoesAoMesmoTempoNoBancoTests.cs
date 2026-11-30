@@ -38,6 +38,7 @@ namespace CDML.Testes.Telas;
 /// abertas juntas. Para a contagem não depender da velocidade da máquina, cada conexão aberta fica presa até o teste soltar: o teste
 /// solta quando já não há como abrir outra (as que têm vaga estão presas no banco; as outras, na fila do limite).
 /// </summary>
+[Collection(CDML.Testes.Telas.Apoio.SemParalelo.Nome)]
 public sealed class ConexoesAoMesmoTempoNoBancoTests
 {
     private static readonly TimeSpan Prazo = TimeSpan.FromSeconds(30);
@@ -81,7 +82,7 @@ public sealed class ConexoesAoMesmoTempoNoBancoTests
         contador.Maximo.Should().BeLessThanOrEqualTo(LimiteDeLeituras.PorCircuito,
             "a página inteira (moldura, Recepção do dia e Ficha) abre no máximo o teto de conexões ao mesmo tempo, por circuito");
         contador.Abertas.Should().Be(0, "toda conexão voltou ao pool");
-        contador.Maximo.Should().BeLessThanOrEqualTo(4, "o teto decidido na v97 (Chefe, 30/11/2026, pela medição): 4 conexões por circuito");
+        contador.Maximo.Should().BeLessThan(4, "v98 (Chefe, 30/11/2026): menos de 4 conexões por circuito");
     }
 
     /// <summary>

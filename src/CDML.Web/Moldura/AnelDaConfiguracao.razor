@@ -1,6 +1,6 @@
 @using CDML.Aplicacao.Implantacao
 @implements IDisposable
-@inject IServiceProvider Servicos
+@inject LeituraDaMoldura Moldura
 @inject NavigationManager Nav
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject ILogger<AnelDaConfiguracao> Log
@@ -29,26 +29,15 @@
         await LerAsync();
     }
 
+    /// <summary>v98: o anel não lê sozinho; vem no retrato da moldura (uma leitura para o menu, o sino e o anel, guardada 20 s).</summary>
     private async Task LerAsync()
     {
         _naLista = Nav.ToBaseRelativePath(Nav.Uri).StartsWith("configuracao/inicial", StringComparison.Ordinal);
         if (_pronta || !PermissaoDasTelas.PodeAbrir(Usuario, "configuracao/inicial")) return;
         try
         {
-            // Lido no próprio escopo (como o sino): a cada troca de tela o anel relê junto com a página que abre, e o mesmo DbContext
-            // em duas leituras ao mesmo tempo derrubava a página nova (robô do Termine a configuração, v80).
-            if (Servicos.GetService(typeof(CDML.Web.Entrada.Sessao.EscopoDeOperacao)) is CDML.Web.Entrada.Sessao.EscopoDeOperacao operacao)
-            {
-                await using var escopo = operacao.Abrir();
-                if (escopo.ServiceProvider.GetService(typeof(IPrimeiraConfiguracao)) is not IPrimeiraConfiguracao proprio) return;
-                _roteiro = await proprio.AvaliarAsync();
-            }
-            else if (Servicos.GetService(typeof(IPrimeiraConfiguracao)) is IPrimeiraConfiguracao servico)
-            {
-                _roteiro = await servico.AvaliarAsync();
-            }
-            else return;
-            _pronta = _roteiro.ProntoParaAbrir;
+            _roteiro = (await Moldura.LerAsync()).Roteiro;
+            _pronta = _roteiro?.ProntoParaAbrir ?? false;
         }
 #pragma warning disable CA1031 // o anel é dica: leitura que falha só some do trilho
         catch (Exception e)

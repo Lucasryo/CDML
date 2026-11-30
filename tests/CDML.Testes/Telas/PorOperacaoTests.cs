@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CDML.Testes.Telas;
 
 /// <summary>Cada chamada a um contrato de tela roda no próprio escopo, fechado quando a tarefa termina.</summary>
+[Collection(CDML.Testes.Telas.Apoio.SemParalelo.Nome)]
 public sealed class PorOperacaoTests
 {
     public interface IContratoDeTeste
@@ -122,7 +123,7 @@ public sealed class PorOperacaoTests
         await Task.WhenAll(tarefas).WaitAsync(TimeSpan.FromSeconds(10));
         seguro.Maximo.Should().Be(LimiteDeLeituras.PorCircuito, "as chamadas de sobra esperam a vaga, sem abrir escopo de banco");
         limite.NaFila.Should().Be(0);
-        LimiteDeLeituras.PorCircuito.Should().Be(4, "decisão do Chefe na v97, pela medição: 4 vagas por circuito");
+        LimiteDeLeituras.PorCircuito.Should().Be(3, "v98 (Chefe, 30/11/2026): menos de 4 conexões por circuito, a moldura e a tela juntas");
     }
 
     [Fact]

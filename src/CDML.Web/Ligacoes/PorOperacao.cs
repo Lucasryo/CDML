@@ -25,6 +25,15 @@ public static class PorOperacao
         intermediario.Abrir = operacao is not null ? operacao.Abrir : fabrica.CreateAsyncScope;
         // O teto de conexões ao mesmo tempo do circuito (v96). Sem ele registrado (teste solto), sem teto.
         intermediario.Limite = circuito.GetService<LimiteDeLeituras>();
+        // v98: o que a pessoa grava descarta o retrato da moldura dela (os números do menu e o sino releem na próxima tela).
+        if (circuito.GetService<Moldura.CacheDaMoldura>() is { } moldura && circuito.GetService<CDML.Aplicacao.Portas.IUsuarioAtual>() is { } quem)
+        {
+            intermediario.AoGravar = () =>
+            {
+                if (quem.Id is { } id) moldura.Invalidar(id);
+            };
+        }
+
         return proxy;
     }
 }
@@ -41,6 +50,13 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
     /// <summary>O teto do circuito: a chamada assíncrona só vai ao banco com uma vaga (<see cref="LimiteDeLeituras"/>).</summary>
     internal LimiteDeLeituras? Limite { get; set; }
 
+    /// <summary>Chamado quando termina uma chamada que grava (devolve um Resultado, ou só Task): o retrato da moldura da pessoa sai do cache.</summary>
+    internal Action? AoGravar { get; set; }
+
+    /// <summary>Grava: devolve Task sem valor ou Task de um Resultado (ResultadoDaAcao, Resultado&lt;T&gt;…). Leitura devolve o dado.</summary>
+    internal static bool Grava(MethodInfo metodo) =>
+        metodo.ReturnType == typeof(Task) || (metodo.ReturnType.IsGenericType && metodo.ReturnType.GetGenericArguments()[0].Name.StartsWith("Resultado", StringComparison.Ordinal));
+
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         ArgumentNullException.ThrowIfNull(targetMethod);
@@ -51,9 +67,11 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
         {
             // Fora do contexto do renderizador: uma espera síncrona dentro de um serviço (ex.: um .GetAwaiter().GetResult())
             // não trava a tela inteira esperando a própria thread.
-            return metodo.ReturnType.IsGenericType
-                ? RodarComValor.MakeGenericMethod(metodo.ReturnType.GetGenericArguments()[0]).Invoke(null, [metodo, args, escopo, Limite])
+            var tarefa = metodo.ReturnType.IsGenericType
+                ? (Task)RodarComValor.MakeGenericMethod(metodo.ReturnType.GetGenericArguments()[0]).Invoke(null, [metodo, args, escopo, Limite])!
                 : RodarAsync(metodo, args, escopo, Limite);
+            if (AoGravar is { } aviso && Grava(metodo)) _ = tarefa.ContinueWith(_ => aviso(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return tarefa;
         }
 
         // Chamada síncrona: roda na thread do circuito, uma por vez, sem vaga (esperar aqui travaria a tela).

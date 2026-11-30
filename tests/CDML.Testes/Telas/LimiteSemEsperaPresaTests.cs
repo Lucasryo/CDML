@@ -11,9 +11,11 @@ namespace CDML.Testes.Telas;
 /// Dispose fora de ordem: o escopo de cada chamada fecha depois que a chamada termina, e a vaga só volta depois disso; nunca há mais
 /// escopos vivos com vaga que o teto. Esperas por sinal (lição 34); o prazo só evita prender a suíte.
 /// </summary>
+[Collection(CDML.Testes.Telas.Apoio.SemParalelo.Nome)]
 public sealed class LimiteSemEsperaPresaTests
 {
-    private static readonly TimeSpan Prazo = TimeSpan.FromSeconds(10);
+    // Só evita prender a suíte; no CI carregado (1.100 testes de tela juntos) 10 s não bastaram para 20 Task.Run entrarem na fila.
+    private static readonly TimeSpan Prazo = TimeSpan.FromSeconds(60);
 
     public interface IPai { Task<int> FazerAsync(); }
 

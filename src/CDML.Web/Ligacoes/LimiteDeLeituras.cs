@@ -14,11 +14,11 @@ namespace CDML.Web.Ligacoes;
 public sealed class LimiteDeLeituras : IDisposable
 {
     /// <summary>
-    /// O teto por circuito. v96 pediu de 3 a 4; v97 (Chefe, 30/11/2026) decidiu 4: medido na prévia, 3, 4, 5 e sem limite abrem a
-    /// Recepção do dia, a Ficha, o Meu dia e os Relatórios no mesmo tempo (±20 ms); 4 dá folga para as leituras mais lentas da
-    /// produção. O Servidor mede o pico na produção e o número volta a ser olhado se precisar.
+    /// O teto por circuito. v96 pediu de 3 a 4; v97 decidiu 4 pela medição (3, 4, 5 e sem limite abriam as telas no mesmo tempo, ±20 ms).
+    /// v98 (Chefe, 30/11/2026, por ordem do dono): "menos de 4 por circuito", a moldura e a tela juntas. Com a moldura numa vaga só
+    /// (<see cref="Moldura.LeituraDaMoldura"/>), 3 vagas bastam: a tela fica com 2 enquanto a moldura lê, e com 3 depois.
     /// </summary>
-    public const int PorCircuito = 4;
+    public const int PorCircuito = 3;
 
     private readonly SemaphoreSlim _vagas = new(PorCircuito, PorCircuito);
 
@@ -30,10 +30,21 @@ public sealed class LimiteDeLeituras : IDisposable
     /// <summary>Avisa quando a fila muda, com o tamanho novo: o teste espera por sinal, nunca por tempo (lição 34).</summary>
     public event Action<int>? FilaMudou;
 
+    /// <summary>Quantas vagas estão em uso agora (diagnóstico e teste).</summary>
+    public int EmUso => PorCircuito - _vagas.CurrentCount;
+
+    /// <summary>Avisa quando uma vaga é pega ou devolvida: o teste espera o circuito sossegar por sinal (lição 34).</summary>
+    public event Action? VagasMudaram;
+
     /// <summary>Pega uma vaga; sem vaga livre, entra na fila e espera, fora do contexto de quem chamou (lição 34).</summary>
     public async Task EntrarAsync()
     {
-        if (_vagas.Wait(0)) return;
+        if (_vagas.Wait(0))
+        {
+            VagasMudaram?.Invoke();
+            return;
+        }
+
         FilaMudou?.Invoke(Interlocked.Increment(ref _naFila));
         try
         {
@@ -43,13 +54,16 @@ public sealed class LimiteDeLeituras : IDisposable
         {
             FilaMudou?.Invoke(Interlocked.Decrement(ref _naFila));
         }
+
+        VagasMudaram?.Invoke();
     }
 
     /// <summary>Devolve a vaga. Se o circuito já fechou (a pessoa saiu da tela no meio da leitura), não há a quem devolver.</summary>
     public void Sair()
     {
         try { _vagas.Release(); }
-        catch (ObjectDisposedException) { }
+        catch (ObjectDisposedException) { return; }
+        VagasMudaram?.Invoke();
     }
 
     public void Dispose() => _vagas.Dispose();

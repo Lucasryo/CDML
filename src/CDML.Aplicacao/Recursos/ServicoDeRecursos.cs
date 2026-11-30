@@ -53,6 +53,9 @@ public interface IAdministracaoDeRecursos
 
     Task<DetalheDoRecurso?> DetalheAsync(string chave, CancellationToken ct = default);
 
+    /// <summary>As chaves com regra própria no ambiente desta instalação (uma consulta só; "O que a clínica usa?" respondido).</summary>
+    Task<IReadOnlySet<string>> ComRegraNoAmbienteAsync(CancellationToken ct = default);
+
     Task<Resultado> MudarAsync(MudancaPedida pedido, CancellationToken ct = default);
 }
 
@@ -91,7 +94,14 @@ public sealed class CacheDosRecursos
     public void Invalidar()
     {
         lock (_trava) _retrato = null;
+        AlgumRecursoMudou?.Invoke();
     }
+
+    /// <summary>
+    /// Um recurso mudou (em qualquer retrato do processo, inclusive o da prévia): quem guarda o que deriva dele (o retrato da moldura
+    /// de cada pessoa) descarta na hora.
+    /// </summary>
+    public static event Action? AlgumRecursoMudou;
 }
 
 /// <summary>O serviço dos recursos: a consulta (todos) e a administração (só o Master), sobre a mesma porta de dados.</summary>
@@ -167,6 +177,14 @@ public sealed class ServicoDeRecursos(IDadosDoFinanceiro dados, IUsuarioAtual us
             .Select(m => new LinhaDaTrilhaDoRecurso(m.Em, m.PorNome, m.AlvoNome, m.De, m.Para, m.Motivo)), ct).ConfigureAwait(false);
         var todas = await Dados.ListarAsync(Dados.Ler<RegraDeRecurso>().Where(r => r.Chave == chave), ct).ConfigureAwait(false);
         return new DetalheDoRecurso(Linha(d, todas, ultima is null ? null : (ultima.Em, ultima.PorNome)), ambientes, perfis, comRegra, outros, trilha);
+    }
+
+    public async Task<IReadOnlySet<string>> ComRegraNoAmbienteAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoAcesso.ConfigurarRecursos);
+        var nome = ambiente.Nome;
+        return (await Dados.ListarAsync(Dados.Ler<RegraDeRecurso>().Where(r => r.Escopo == EscopoDoRecurso.Ambiente && r.Alvo == nome).Select(r => r.Chave), ct)
+            .ConfigureAwait(false)).ToHashSet(StringComparer.Ordinal);
     }
 
     public async Task<Resultado> MudarAsync(MudancaPedida pedido, CancellationToken ct = default)
