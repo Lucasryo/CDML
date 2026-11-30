@@ -30,7 +30,11 @@ public static class PorOperacao
         {
             intermediario.AoGravar = () =>
             {
-                if (quem.Id is { } id) moldura.Invalidar(id);
+                try
+                {
+                    if (quem.Id is { } id) moldura.Invalidar(id);
+                }
+                catch (ObjectDisposedException) { }   // o circuito fechou antes de a gravação terminar: não há moldura a refazer
             };
         }
 
@@ -101,8 +105,7 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
         {
             if (limite is not null)
             {
-                await limite.EntrarAsync().ConfigureAwait(false);
-                comVaga = true;
+                comVaga = await limite.EntrarAsync().ConfigureAwait(false);
             }
 
             return await ((Task<T>)Chamar(metodo, args, escopo)!).ConfigureAwait(false);
@@ -121,8 +124,7 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
         {
             if (limite is not null)
             {
-                await limite.EntrarAsync().ConfigureAwait(false);
-                comVaga = true;
+                comVaga = await limite.EntrarAsync().ConfigureAwait(false);
             }
 
             await ((Task)Chamar(metodo, args, escopo)!).ConfigureAwait(false);

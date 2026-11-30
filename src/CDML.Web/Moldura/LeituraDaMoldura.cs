@@ -106,35 +106,61 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
     /// <summary>O retrato da pessoa: do cache, da leitura que já está correndo ou de uma leitura nova. <paramref name="forcar"/>: ignora o cache.</summary>
     public Task<RetratoDaMoldura> LerAsync(bool forcar = false)
     {
-        if (!forcar && usuario.Id is { } id && cache.Atual(id, relogio.Agora) is { } guardado) return Task.FromResult(guardado);
+        // v98 (CI da rodada): quem está na tela é lido UMA vez, aqui, antes de qualquer await. Depois de uma troca de página inteira o
+        // circuito velho e o provedor dele já foram descartados, e ler o IUsuarioAtual lá na frente derrubava o circuito
+        // (ObjectDisposedException em UsuarioDaPrevia.QuemEntrou, "Unhandled exception in circuit").
+        Quem quem;
+        try { quem = new Quem(usuario.Id, PermissaoDasTelas.PodeAbrir(usuario, "faturamento"), PermissaoDasTelas.PodeAbrir(usuario, "configuracao/inicial")); }
+        catch (ObjectDisposedException) { return Task.FromResult(Vazio); }
+
+        if (!forcar && quem.Id is { } id && cache.Atual(id, relogio.Agora) is { } guardado) return Task.FromResult(guardado);
         lock (_trava)
         {
             var geracao = cache.Geracao;
             if (_emCurso is { IsCompleted: false } correndo && _geracaoDoEmCurso == geracao && !forcar) return correndo;
             _geracaoDoEmCurso = geracao;
-            _emCurso = LerDoBancoAsync(geracao);
+            _emCurso = LerDoBancoAsync(geracao, quem);
             return _emCurso;
         }
     }
 
-    private async Task<RetratoDaMoldura> LerDoBancoAsync(long geracao)
+    /// <summary>Quem está na tela, lido uma vez (o Id e o que a moldura precisa saber das permissões).</summary>
+    private sealed record Quem(Guid? Id, bool AbreFaturamento, bool AbreConfiguracaoInicial);
+
+    /// <summary>A moldura de um circuito que já fechou: nada, sem erro e sem cache (a pessoa saiu da tela).</summary>
+    private static readonly RetratoDaMoldura Vazio = new(new HashSet<string>(), new Dictionary<string, int>(), false, null, false, null, false);
+
+    private async Task<RetratoDaMoldura> LerDoBancoAsync(long geracao, Quem quem)
     {
-        var limite = circuito.GetService<LimiteDeLeituras>();
-        // O escopo abre aqui, na thread do circuito (leva quem está na tela); a leitura roda fora dela.
-        AsyncServiceScope? escopo = circuito.GetService<EscopoDeOperacao>()?.Abrir();
+        LimiteDeLeituras? limite;
+        AsyncServiceScope? escopo;
+        try
+        {
+            limite = circuito.GetService<LimiteDeLeituras>();
+            // O escopo abre aqui, na thread do circuito (leva quem está na tela); a leitura roda fora dela.
+            escopo = circuito.GetService<EscopoDeOperacao>()?.Abrir();
+        }
+        catch (ObjectDisposedException)
+        {
+            return Vazio;
+        }
+
         var servicos = escopo?.ServiceProvider ?? circuito;
         var comVaga = false;
         try
         {
             if (limite is not null)
             {
-                await limite.EntrarAsync().ConfigureAwait(false);
-                comVaga = true;
+                comVaga = await limite.EntrarAsync().ConfigureAwait(false);
             }
 
-            var retrato = await Task.Run(() => LerEmSequenciaAsync(servicos)).ConfigureAwait(false);
-            if (usuario.Id is { } id) cache.Guardar(id, retrato, relogio.Agora, geracao);
+            var retrato = await Task.Run(() => LerEmSequenciaAsync(servicos, quem)).ConfigureAwait(false);
+            if (quem.Id is { } id) cache.Guardar(id, retrato, relogio.Agora, geracao);
             return retrato;
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or OperationCanceledException)
+        {
+            return Vazio;   // o circuito fechou no meio da leitura: a pessoa saiu, não é erro
         }
         finally
         {
@@ -145,7 +171,7 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
     }
 
     /// <summary>Uma leitura depois da outra (nada em paralelo no mesmo escopo). Cada parte que falha só some, sem levar as outras.</summary>
-    private async Task<RetratoDaMoldura> LerEmSequenciaAsync(IServiceProvider s)
+    private async Task<RetratoDaMoldura> LerEmSequenciaAsync(IServiceProvider s, Quem quem)
     {
 #pragma warning disable CA1859 // o retrato guarda o conjunto que o serviço devolve, sem copiar
         IReadOnlySet<string> desligados = new HashSet<string>();
@@ -154,7 +180,7 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
         {
             try { desligados = await recursos.DesligadosAsync().ConfigureAwait(false); }
 #pragma warning disable CA1031 // sem a leitura, nada some: tudo continua ligado
-            catch (Exception ex) { NaoLeu(log, ex, "recursos"); }
+            catch (Exception ex) when (ex is not ObjectDisposedException and not OperationCanceledException) { NaoLeu(log, ex, "recursos"); }
         }
 
         IReadOnlyDictionary<string, int> contagens = new Dictionary<string, int>();
@@ -167,18 +193,18 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
                 contagensLidas = true;
                 if (s.GetService<MemoriaDaLeitura>() is { } memoria) memoria.Contagens = contagens;
             }
-            catch (Exception ex) { NaoLeu(log, ex, "contagens do menu"); }
+            catch (Exception ex) when (ex is not ObjectDisposedException and not OperationCanceledException) { NaoLeu(log, ex, "contagens do menu"); }
         }
 
         var semConvenio = false;
-        if (PermissaoDasTelas.PodeAbrir(usuario, "faturamento") && s.GetService<IConveniosDaClinica>() is { } convenios)
+        if (quem.AbreFaturamento && s.GetService<IConveniosDaClinica>() is { } convenios)
         {
             try { semConvenio = !PortasDoFinanceiro.UsaConvenio((await convenios.ListarAsync().ConfigureAwait(false)).Select(x => x.Situacao)); }
-            catch (Exception ex) { NaoLeu(log, ex, "convênios"); }
+            catch (Exception ex) when (ex is not ObjectDisposedException and not OperationCanceledException) { NaoLeu(log, ex, "convênios"); }
         }
 
         RoteiroAvaliado? roteiro = null;
-        if (!cache.ClinicaPronta && PermissaoDasTelas.PodeAbrir(usuario, "configuracao/inicial") && s.GetService<IPrimeiraConfiguracao>() is { } primeira)
+        if (!cache.ClinicaPronta && quem.AbreConfiguracaoInicial && s.GetService<IPrimeiraConfiguracao>() is { } primeira)
         {
             try
             {
@@ -186,7 +212,7 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
                 if (roteiro.ProntoParaAbrir) cache.MarcarClinicaPronta();
                 if (s.GetService<MemoriaDaLeitura>() is { } memoria) memoria.Roteiro = roteiro;
             }
-            catch (Exception ex) { NaoLeu(log, ex, "anel da primeira configuração"); }
+            catch (Exception ex) when (ex is not ObjectDisposedException and not OperationCanceledException) { NaoLeu(log, ex, "anel da primeira configuração"); }
 #pragma warning restore CA1031
         }
 
@@ -196,7 +222,7 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
         if (s.GetService<IAvisosDaCentral>() is { } central)
         {
             try { avisos = await central.LerAsync().ConfigureAwait(false); }
-            catch (Exception ex) { NaoLeu(log, ex, "sino"); avisosFalharam = true; }
+            catch (Exception ex) when (ex is not ObjectDisposedException and not OperationCanceledException) { NaoLeu(log, ex, "sino"); avisosFalharam = true; }
         }
 
         int? chat = null;
@@ -204,7 +230,7 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
         {
             try { chat = await conversas.NaoLidasAsync().ConfigureAwait(false); }
 #pragma warning disable CA1031 // o ícone do chat lê sozinho se esta parte falhar
-            catch (Exception ex) { NaoLeu(log, ex, "chat"); }
+            catch (Exception ex) when (ex is not ObjectDisposedException and not OperationCanceledException) { NaoLeu(log, ex, "chat"); }
 #pragma warning restore CA1031
         }
 
