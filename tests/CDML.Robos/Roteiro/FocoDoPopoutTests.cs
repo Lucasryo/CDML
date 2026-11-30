@@ -87,4 +87,42 @@ public sealed class FocoDoPopoutTests(AmbienteDosRobos ambiente) : RoboBase(ambi
         await Expect(agendar).ToBeFocusedAsync(new() { Timeout = 5_000 });
         await s.ConferirAsync("foco do pop-out em /recepcao");
     }, largura: 1366, altura: 800);
+
+    /// <summary>
+    /// CI do #320 (robô das mudanças, 1366): em Exames de imagem, a ajuda "Para que serve" aberta e fechada, depois "Importar
+    /// exame (DICOM)" e Esc: o foco não voltava ao botão, e clicar de novo falhava.
+    /// </summary>
+    [FatoDoRoteiro]
+    public Task Exames_de_imagem_depois_da_ajuda_o_Esc_volta_a_Importar_exame() => RodarAsync("Roteiro · foco do pop-out (/exames/importar)", async s =>
+    {
+        var p = s.Pagina;
+        s.Passo("prévia: ver como Master; menu Consultório › Exames de imagem");
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
+        await Menu.IrAsync(s, "Consultório", "Exames de imagem");
+        await Expect(p).ToHaveURLAsync(new Regex("/exames/importar"), new() { Timeout = 15_000 });
+        var importar = p.Locator("[data-acao=importar-dicom]");
+        await Expect(importar).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+        var janela = p.Locator("[data-flutuante=importar-dicom]");
+
+        s.Passo("a ajuda \"Para que serve\" abre e fecha pelo × (a sequência do CI)");
+        await p.Locator("[data-ajuda-da-tela]").First.ClickAsync();
+        var ajuda = p.Locator("[data-popout-ajuda]").First;
+        await Expect(ajuda).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await ajuda.GetByRole(AriaRole.Button, new() { Name = "Fechar" }).ClickAsync();
+
+        s.Passo("Importar exame (DICOM), Esc: o foco volta ao botão");
+        await importar.ClickAsync();
+        await FocoDentroAsync(janela);
+        await p.Keyboard.PressAsync("Escape");
+        await Expect(janela).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        await Expect(importar).ToBeFocusedAsync(new() { Timeout = 5_000 });
+
+        s.Passo("de novo: o mesmo botão abre e o Esc fecha");
+        await importar.ClickAsync();
+        await FocoDentroAsync(janela);
+        await p.Keyboard.PressAsync("Escape");
+        await Expect(janela).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        await Expect(importar).ToBeFocusedAsync(new() { Timeout = 5_000 });
+        await s.ConferirAsync("foco do pop-out em /exames/importar");
+    }, largura: 1366, altura: 800);
 }
