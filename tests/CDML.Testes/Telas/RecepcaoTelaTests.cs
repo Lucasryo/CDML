@@ -24,6 +24,82 @@ public class RecepcaoTelaTests : ContextoDasTelas
         return t;
     }
 
+    /// <summary>
+    /// v96 (dono, 30/11/2026: "coloca um calendário"): o dia do topo é um botão que abre o calendário; os dias em que a clínica não
+    /// abre (domingo, na prévia) e os feriados ficam riscados; escolhido o dia, a lista vai para ele e o endereço guarda ?dia=;
+    /// Esc fecha e devolve o foco ao botão. Prova negativa: sem o botão (a main 467b0aa0 tinha só o h2), o teste cai no 1º Find.
+    /// </summary>
+    [Fact]
+    public void Dia_do_topo_abre_o_calendario_risca_o_fechado_e_o_escolhido_vai_para_o_endereco()
+    {
+        Services.AddScoped<ICalendarioDeDiasUteis>(_ => new SoOFeriado(new DateOnly(2026, 11, 20)));
+        var t = Abrir<RecepcaoDoDia>(x => x.FindAll("tr[data-linha]").Count > 0);
+        var botao = t.Find("[data-calendario-do-dia] [data-acao=escolher-dia]");
+        botao.GetAttribute("aria-expanded").Should().Be("false");
+        botao.TextContent.Should().Contain("12/11");
+
+        NaFila(t, () => botao.Click());
+        Esperar(t, () => t.FindAll("#rd-dia-calendario [data-dia]").Count == 30);
+        t.Find("[data-acao=escolher-dia]").GetAttribute("aria-expanded").Should().Be("true");
+        t.Find("#rd-dia-calendario [data-dia='2026-11-12']").GetAttribute("aria-pressed").Should().Be("true", "o dia da tela vem marcado");
+        Esperar(t, () => t.Find("#rd-dia-calendario [data-dia='2026-11-22']").GetAttribute("data-situacao") == "sem-atendimento");
+        t.Find("#rd-dia-calendario [data-dia='2026-11-22']").HasAttribute("disabled").Should().BeTrue("domingo a clínica da prévia não abre");
+        t.Find("#rd-dia-calendario [data-dia='2026-11-20']").GetAttribute("data-situacao").Should().Be("feriado");
+        t.Find("#rd-dia-calendario [data-dia='2026-11-13']").HasAttribute("disabled").Should().BeFalse();
+
+        // Esc fecha (lição 38: o foco volta ao botão, que o JS do navegador confere; aqui, o calendário some).
+        NaFila(t, () => t.Find("[data-calendario-do-dia] [role=dialog]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" }));
+        Esperar(t, () => t.FindAll("#rd-dia-calendario").Count == 0);
+        t.Find("[data-acao=escolher-dia]").GetAttribute("aria-expanded").Should().Be("false");
+
+        NaFila(t, () => t.Find("[data-acao=escolher-dia]").Click());
+        Esperar(t, () => t.FindAll("#rd-dia-calendario [data-dia='2026-11-13']").Count == 1);
+        NaFila(t, () => t.Find("#rd-dia-calendario [data-dia='2026-11-13']").Click());
+        Esperar(t, () => t.Find("[data-dia]").GetAttribute("data-dia") == "2026-11-13");
+        t.FindAll("#rd-dia-calendario").Should().BeEmpty("escolhido o dia, o calendário fecha");
+        Services.GetRequiredService<NavigationManager>().Uri.Should().Contain("dia=2026-11-13", "o endereço guarda o dia, para recarregar nele");
+    }
+
+    [Fact]
+    public void Dia_do_endereco_abre_a_recepcao_naquele_dia()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("recepcao?dia=2026-11-13");
+        var t = Abrir<RecepcaoDoDia>(x => x.FindAll("[data-fila-lida]").Count == 1);
+        t.Find("h2[data-dia]").GetAttribute("data-dia").Should().Be("2026-11-13");
+        t.Find("[data-fila-lida]").GetAttribute("data-fila-lida").Should().Be("2026-11-13");
+        RecepcaoDoDia.LerDia("13/11/2026").Should().BeNull("só aaaa-mm-dd; o resto abre hoje");
+    }
+
+    private sealed class SoOFeriado(DateOnly feriado) : ICalendarioDeDiasUteis
+    {
+        public bool EhDiaUtil(DateOnly data) => data != feriado;
+        public DateOnly ProximoDiaUtil(DateOnly data) => data;
+        public DateOnly SomarDiasUteis(DateOnly data, int dias) => data.AddDays(dias);
+        public IReadOnlyList<Feriado> FeriadosDoAno(int ano) => ano == feriado.Year ? [new Feriado(feriado, "Feriado fictício", true)] : [];
+    }
+
+    /// <summary>
+    /// v96 (robô das mudanças, PR #297): a frase do pacote passava por cima do profissional (o selo, em 768) e do "Chegou" (o lugar
+    /// do Pagamento, em 390 e 1366). Agora o lugar diz "Pacote" com a sessão embaixo, e o selo repetido ao lado do nome sai.
+    /// </summary>
+    [Theory]
+    [InlineData("Pacote Fisioterapia · 10 sessões · sessão 9 de 10 · resta 1", "Pacote", "sessão 9 de 10 · resta 1")]
+    [InlineData("Pacote Fisioterapia · sessão 3 de 10", "Pacote", "sessão 3 de 10")]
+    [InlineData("Pacote Fisioterapia · sessão 3 de 10 · vence em 30/11", "Pacote", "sessão 3 de 10 · vence em 30/11")]
+    [InlineData("Coberto por pacote", "Coberto por pacote", null)]
+    public void Pacote_no_lugar_do_pagamento_e_curto_com_a_sessao_embaixo(string frase, string curto, string? sessao) =>
+        RecepcaoDoDia.PacoteNoLugar(frase).Should().Be((curto, sessao));
+
+    [Fact]
+    public void Linha_com_pacote_nao_repete_o_pacote_em_selo_ao_lado_do_nome()
+    {
+        var t = Abrir<RecepcaoDoDia>(x => x.FindAll("tr[data-linha]").Count > 0);
+        var comPacote = t.FindAll("tr[data-linha]").Where(l => l.QuerySelector("[data-pacote-sessao]") is not null).ToList();
+        comPacote.Should().NotBeEmpty("a prévia tem paciente com pacote");
+        comPacote.Should().OnlyContain(l => l.QuerySelector(".col-folga [data-pagamento]") == null, "o pacote fica só no lugar do Pagamento");
+        comPacote.Should().OnlyContain(l => l.QuerySelector("[data-slot=pagamento] [data-feito]")!.TextContent.Trim() == "Pacote");
+    }
+
     [Fact]
     public void Recepcao_do_dia_e_uma_lista_so_com_receber_chegou_e_faltou_e_nenhum_valor_de_convenio()
     {
