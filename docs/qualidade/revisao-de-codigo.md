@@ -40,6 +40,8 @@ Motivo: em 30/11, às 14:09, o pool chegou a 50 conexões com 2 ou 3 pessoas usa
 - **Leituras agrupadas.**
   - Uma tela que precisa de 3 números do mesmo lugar pede os 3 numa chamada.
   - Nada de ler o banco dentro de um laço (N+1). Isso vale nos serviços também: `foreach` com `await dados.…Async` dentro.
+- **Nada do circuito depois de um await em código que pode sobreviver a ele.** Serviço, leitura ou cache que roda fora da tela (Task.Run, leitura compartilhada, cache da moldura) captura ANTES do primeiro await o que precisa do circuito (o Id e o perfil do `IUsuarioAtual`, o `IServiceProvider`) e passa o VALOR adiante. Depois do await, o circuito pode ter fechado (troca de página inteira) e ler o serviço dá ObjectDisposedException, que derruba o circuito ("Unhandled exception in circuit"). Cancelamento de circuito fechado sai como OperationCanceledException, que o Blazor ignora; nunca como ObjectDisposedException.
+  - Como conferir: em cada método `async` novo fora de `.razor`, procure uso de `usuario.`, `circuito.`, `Servicos.` ou `GetService` DEPOIS do primeiro `await`.
 - **Contagem de idas ao banco por tela.** O autor diz no pedido de revisão quantas leituras a tela faz ao abrir, e quantas fazia antes.
 - **Consulta de lista com limite** (`Take`, página). Consulta só de leitura usa `Ler<T>()` (sem rastreamento).
 
@@ -97,6 +99,7 @@ Cada falha nova de CI entra aqui, com a data, a lição e o item que a teria peg
 | Data | Lição | Falha | Item |
 |---|---|---|---|
 | 30/11 | — | pool em 50 conexões com 2 ou 3 pessoas (produção) | 1 |
+| 30/11 | — | rodada/v98: LeituraDaMoldura lia `usuario.Id` depois do await, com o circuito já descartado (ObjectDisposedException em UsuarioDaPrevia.QuemEntrou; RoteiroDaRecepcaoTests) | 1 |
 | — | 42 | atributo solto derruba a tela | 2 |
 | — | 41 | escolha sobrescrita pela resposta atrasada; bUnit com 1 s | 2, 4 |
 | — | 37, 38 | botão ocupado perdia o foco; pop-out sem devolver o foco | 2 |
