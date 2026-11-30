@@ -47,6 +47,7 @@ public sealed class CacheDaMoldura : IDisposable
     private void EsquecerTodos()
     {
         Interlocked.Increment(ref _geracao);
+        _clinicaPronta = false;
         _retratos.Clear();
     }
 
@@ -70,11 +71,6 @@ public sealed class CacheDaMoldura : IDisposable
     private readonly ConcurrentDictionary<Guid, (RetratoDaMoldura Retrato, DateTimeOffset Em)> _retratos = new();
     private volatile bool _clinicaPronta;
 
-    /// <summary>A clínica terminou a primeira configuração: o anel some e não é avaliado de novo neste processo.</summary>
-    public bool ClinicaPronta => _clinicaPronta;
-
-    internal void MarcarClinicaPronta() => _clinicaPronta = true;
-
     internal RetratoDaMoldura? Atual(Guid usuario, DateTimeOffset agora) =>
         _retratos.TryGetValue(usuario, out var r) && agora - r.Em < Validade ? r.Retrato : null;
 
@@ -88,6 +84,23 @@ public sealed class CacheDaMoldura : IDisposable
     {
         Interlocked.Increment(ref _geracao);
         _retratos.TryRemove(usuario, out _);
+        // A gravação pode ter sido da configuração (um passo desfeito): o anel volta a ser avaliado na próxima moldura.
+        _clinicaPronta = false;
+    }
+
+    private long _prontaEm;
+
+    /// <summary>
+    /// v98-2 (Chefe, 30/11/2026): a marca "clínica pronta" vale o mesmo que um retrato (<see cref="Validade"/>) e cai com qualquer
+    /// descarte. Antes ela ficava para sempre no processo: um passo desfeito depois (uma sala inativada, uma conta apagada) não
+    /// trazia o anel de volta até o sistema reiniciar.
+    /// </summary>
+    internal bool ClinicaProntaEm(DateTimeOffset agora) => _clinicaPronta && agora.UtcTicks - Interlocked.Read(ref _prontaEm) < Validade.Ticks;
+
+    internal void MarcarClinicaProntaEm(DateTimeOffset agora)
+    {
+        Interlocked.Exchange(ref _prontaEm, agora.UtcTicks);
+        _clinicaPronta = true;
     }
 }
 
@@ -208,19 +221,19 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
         }
 
         RoteiroAvaliado? roteiro = null;
-        if (!cache.ClinicaPronta && quem.AbreConfiguracaoInicial && s.GetService<IPrimeiraConfiguracao>() is { } primeira)
+        if (!cache.ClinicaProntaEm(relogio.Agora) && quem.AbreConfiguracaoInicial && s.GetService<IPrimeiraConfiguracao>() is { } primeira)
         {
             try
             {
                 roteiro = await primeira.AvaliarAsync().ConfigureAwait(false);
-                if (roteiro.ProntoParaAbrir) cache.MarcarClinicaPronta();
+                if (roteiro.ProntoParaAbrir) cache.MarcarClinicaProntaEm(relogio.Agora);
                 if (s.GetService<MemoriaDaLeitura>() is { } memoria) memoria.Roteiro = roteiro;
             }
             catch (Exception ex) when (ex is not ObjectDisposedException and not OperationCanceledException) { NaoLeu(log, ex, "anel da primeira configuração"); }
 #pragma warning restore CA1031
         }
 
-        if (s.GetService<MemoriaDaLeitura>() is { } jaLido) jaLido.ClinicaPronta = cache.ClinicaPronta;
+        if (s.GetService<MemoriaDaLeitura>() is { } jaLido) jaLido.ClinicaPronta = cache.ClinicaProntaEm(relogio.Agora);
         AvisosDaCentral? avisos = null;
         var avisosFalharam = false;
         if (s.GetService<IAvisosDaCentral>() is { } central)
