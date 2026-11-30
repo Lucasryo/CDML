@@ -36,6 +36,8 @@ public sealed class LimiteSemEsperaPresaTests
 
         public int FilhosDentro => Volatile.Read(ref _filhosDentro);
 
+        public int Vivos { get { lock (_trava) return _vivos; } }
+
         public int MaximoDeVivos { get { lock (_trava) return _maximoDeVivos; } }
 
         public int FechadosAntesDeTerminar { get { lock (_trava) return _fechadosAntesDeTerminar; } }
@@ -188,8 +190,9 @@ public sealed class LimiteSemEsperaPresaTests
 
     /// <summary>
     /// v98 (Qualidade, nota a): o circuito fecha (a pessoa saiu da tela) com uma chamada esperando vaga. Antes, o Dispose do
-    /// SemaphoreSlim não soltava o WaitAsync e a chamada, com o escopo dela, ficava presa para sempre. Agora ela segue sem vaga e
-    /// termina como terminaria sem o limite, SEM lançar nada (o cancelamento que subia pela tela derrubava o circuito no CI da rodada).
+    /// SemaphoreSlim não soltava o WaitAsync e a chamada, com o escopo dela, ficava presa para sempre. Agora ela termina como
+    /// CANCELADA (CircuitoFechadoException) e NÃO roda: o provedor do circuito já foi descartado (CI da rodada, 30/11: rodar depois
+    /// do fechamento dava ObjectDisposedException e "leitura falhou" nas telas). Quem chega depois também não roda.
     /// </summary>
     [Fact]
     public async Task Circuito_que_fecha_com_chamada_na_fila_solta_a_chamada()
@@ -216,10 +219,14 @@ public sealed class LimiteSemEsperaPresaTests
 
         limite.Dispose();   // o circuito fechou
 
-        await FluentActions.Awaiting(() => esperando.WaitAsync(Prazo)).Should().NotThrowAsync(
-            "a chamada que esperava vaga termina quando o circuito fecha, sem ficar presa e sem lançar nada para a tela");
+        var vivosAntes = rastro.Vivos;
+        await FluentActions.Awaiting(() => esperando.WaitAsync(Prazo)).Should().ThrowAsync<CircuitoFechadoException>(
+            "a chamada que esperava vaga termina (cancelada) quando o circuito fecha, sem ficar presa");
+        esperando.IsCanceled.Should().BeTrue("é cancelamento, não falha: o Blazor e a Leitura tratam como \"saiu\"");
+        rastro.Vivos.Should().Be(vivosAntes, "a chamada não rodou: nenhum escopo novo resolveu a ligação contra o circuito morto");
         limite.NaFila.Should().Be(0);
-        (await limite.EntrarAsync().WaitAsync(Prazo)).Should().BeFalse("quem chega depois do fechamento, sem vaga livre, segue sem vaga e sem erro");
+        (await limite.EntrarAsync().WaitAsync(Prazo)).Should().BeFalse("quem chega depois do fechamento não pega vaga e não roda");
+        await FluentActions.Awaiting(() => leitura.LerAsync().WaitAsync(Prazo)).Should().ThrowAsync<CircuitoFechadoException>();
         rastro.Portao.SetResult();
         await Task.WhenAll(presos.Select(p => p.ContinueWith(_ => { }, TaskScheduler.Default))).WaitAsync(Prazo);
     }
