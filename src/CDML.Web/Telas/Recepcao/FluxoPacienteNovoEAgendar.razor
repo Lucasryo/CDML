@@ -348,19 +348,18 @@
                     else
                     {
                         <PilulasDoFluxo Id="fa-hora" Rotulo="@($"Livres em {RotulosDaRecepcao.DiaDaSemana(dia)}")" Itens="HorasDoDia()" Escolhido="@(_horario is { } hh && hh.Data == dia ? RotulosDaRecepcao.Hora(hh.Inicio) : null)"
-                                        OnEscolher="EscolherHoraAsync" />
+                                        OnEscolher="h => { _horaDoEncaixe = h; return EscolherHoraAsync(h); }" />
                     }
                 }
                 @if (ProfissionalDaVez() is not null && Usuario.Pode(P.Agendar))
                 {
                     <label class="marca"><input type="checkbox" checked="@_encaixe" @onchange="e => TrocarEncaixeAsync(e.Value is true)" data-encaixe />É encaixe (fora da grade ou por cima de outro horário)</label>
-                    @if (_encaixe)
-                    {
-                        <div class="grade grade--2" data-encaixe-do-fluxo>
-                            @if (_outroDia is null) {<p class="t-12 suave">Escolha o dia acima; o dia cheio também aceita encaixe.</p>}
-                            <CampoTexto Rotulo="Horário do encaixe" Id="fa-hora-encaixe" Tipo="time" Valor="@_horaDoEncaixe" ValorChanged="TrocarHoraDoEncaixeAsync" />
-                        </div>
-                    }
+                    @* v98 (pedido da cliente): a hora digitada fica à mão, sem o modo encaixe; o sistema grava normal se estiver vaga. *@
+                    <div class="grade grade--2" data-encaixe-do-fluxo>
+                        @if (_outroDia is null) {<p class="t-12 suave">Escolha o dia acima para digitar o horário.</p>}
+                        <CampoTexto Rotulo="Horário (digite: 09:15, 10:45…)" Id="fa-hora-encaixe" Tipo="time" Valor="@_horaDoEncaixe" ValorChanged="TrocarHoraDoEncaixeAsync" />
+                        @if (_horario is { } hd && _outroDia == hd.Data && !_livresDoDia.Contains(hd.Inicio)) {<p class="t-12 suave" data-hora-digitada>Fora dos livres sugeridos: vaga, fica horário normal; sobre outro paciente, vai como encaixe.</p>}
+                    </div>
                 }
                 @if (_horario is not null && Usuario.Pode(P.Agendar)) {@Serie()}
                 <CampoEscolha Rotulo="Convênio" Id="fa-convenio" Opcoes="EscolhaDoConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />
@@ -503,6 +502,7 @@
     private async Task TrocarHoraDoEncaixeAsync(string? hora)
     {
         _horaDoEncaixe = hora;
+        if (_outroDia is null && _horario is { } atual) await OutroDiaAsync(atual.Data);
         if (_outroDia is null || hora is null || Formato.LerHora(hora) is null) return;
         await EscolherHoraAsync(hora);
     }
@@ -829,7 +829,7 @@
             var convenio = IdDoConvenio;
             var natureza = Natureza;
             var r = await Agenda.MarcarAsync(new DadosDoAgendamento(paciente, h.ProfissionalId, h.Data, h.Inicio, natureza, convenio,
-                Encaixe: (_livresSemGrade || _encaixe) && _outroDia == h.Data, TipoDeAtendimentoId: _tipoId));
+                Encaixe: (_livresSemGrade || _encaixe || !_livresDoDia.Contains(h.Inicio)) && _outroDia == h.Data, TipoDeAtendimentoId: _tipoId));
             if (!r.Ok || r.Id is not { } novo) { _erro = r; return; }
             _agendamentoId = novo;
             await OnAgendado.InvokeAsync();

@@ -4,6 +4,7 @@
 @inject IJSRuntime JS
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IServiceProvider Servicos
+@inject CDML.Web.Moldura.LeituraDaMoldura Moldura
 @inject ILogger<MainLayout> Log
 @* A moldura (navegação por setor, aprovada pelo dono em 25/11/2026, opção A; docs/design-system/moldura.md):
    - à esquerda, o TRILHO de 96 px com os setores (ícone com o nome embaixo e a soma do que pede ação); no pé, a Ajuda
@@ -78,7 +79,8 @@
             </div>
         </header>
         <main class="pagina" id="conteudo">
-            @if (RotaDesligada) {<RecursoDesligado />} else {@Body}
+            <CDML.Web.Moldura.NovidadeNaTela />
+            @if (RotaDesligada) {<RecursoDesligado />} else {<ParteSegura Nome="Esta tela" Chave="@Nav.Uri">@Body</ParteSegura>}
         </main>
     </div>
     @* Celular e tablet: a barra flutuante com os quatro primeiros setores da pessoa e "Setores" (a gaveta com todos). *@
@@ -114,6 +116,7 @@
     </Flutuante>
 </div>
 <Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" Recentes="_recentes" />
+<CDML.Web.Moldura.RelatarProblema Aberto="_relatoAberto" OnFechar="() => _relatoAberto = false" Perfil="@PerfilDoRelato" />
 <ListaDeAtalhos Aberto="_atalhosAberto" OnFechar="() => _atalhosAberto = false" Grupos="_grupos" />
 <CamadaDeDialogos />
 @* O pé de toda página impressa: a clínica e "Impresso por" (impressao-a4.css, dono 23/11/2026). *@
@@ -130,8 +133,14 @@
     /// <summary>Modo escuro e sair: o menu da conta (no pé do trilho e na gaveta do celular).</summary>
     private RenderFragment MenuDaConta => @<div class="topo__fim pilha g-4">
         <button type="button" class="botao botao--texto botao--compacto" aria-pressed="@(_escuro ? "true" : "false")" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /><span>Modo escuro</span></button>
+        <button type="button" class="botao botao--texto botao--compacto" @onclick="() => _relatoAberto = true" data-acao="algo-nao-funcionou"><Icone Nome="atencao" /><span>Algo não funcionou?</span></button>
         <CDML.Web.Entrada.Componentes.BotoesDeSaida MostrarTodas="false" />
     </div>;
+
+    private bool _relatoAberto;
+
+    /// <summary>O relato leva a porta de início do perfil ("recepcao", "consultorio", "painel"), nunca o nome da pessoa.</summary>
+    private string PerfilDoRelato => CDML.Web.Moldura.InicioDaPessoa.Destino(Usuario) is { Length: > 0 } d ? d.Replace('/', '-') : "painel";
 
     /// <summary>
     /// Um setor: ícone com o nome embaixo e a soma do que pede ação (número, "99+" acima de 99). Leva à primeira função dele.
@@ -206,13 +215,11 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await LerRecursosAsync();
         LerMenu(Nav.Uri);
         Nav.LocationChanged += Mudou;
-        await LerContagensAsync();
-        // Depois do menu desenhado (a leitura não atrasa a moldura): uma vez por sessão da tela; convênio novo aparece ao recarregar.
-        await LerSeUsaConvenioAsync();
-        if (_semConvenio) LerMenu(Nav.Uri);
+        // v98: uma leitura só para a moldura inteira (menu, sino e anel), numa vaga do circuito e guardada 20 s (LeituraDaMoldura).
+        await LerMolduraAsync();
+        LerMenu(Nav.Uri);
     }
 
     /// <summary>Relido a cada troca de tela: a permissão mudada pelo Master vale na próxima tela, também no menu.</summary>
@@ -248,19 +255,17 @@
         return _grupos.SelectMany(g => g.Itens).FirstOrDefault(i => doMenu.Enderecos.Contains(i.Href));
     }
 
-    private async Task LerContagensAsync()
+    /// <summary>O retrato da moldura: o que está desligado, os números do menu (o que subiu ou desceu desde a última leitura) e os convênios.</summary>
+    private async Task LerMolduraAsync()
     {
-        if (Servicos.GetService(typeof(IContagensDoMenu)) is not IContagensDoMenu contagens) return;
-        try
-        {
-            var antes = _contagensLidas ? _contagens : null;
-            _contagens = await contagens.LerAsync();
-            _mudancasDoMenu = MudancaDeContagem.Entre(antes, _contagens);   // E3: o que subiu ou desceu desde a última leitura
-            _contagensLidas = true;
-        }
-#pragma warning disable CA1031 // contagem que falha só some do menu
-        catch (Exception) { _contagens = new Dictionary<string, int>(); _contagensLidas = false; }
-#pragma warning restore CA1031
+        var r = await Moldura.LerAsync();
+        _desligados = r.Desligados;
+        _semConvenio = r.SemConvenio;
+        if (!r.ContagensLidas) { _contagens = new Dictionary<string, int>(); _contagensLidas = false; return; }
+        var antes = _contagensLidas ? _contagens : null;
+        _contagens = r.Contagens;
+        if (!ReferenceEquals(antes, r.Contagens)) _mudancasDoMenu = MudancaDeContagem.Entre(antes, _contagens);   // E3: o que subiu ou desceu
+        _contagensLidas = true;
     }
 
     private void Mudou(object? sender, LocationChangedEventArgs e)
@@ -271,7 +276,7 @@
         var fechouGaveta = _gaveta;
         _gaveta = false;
         if (fechouGaveta) _ = InvokeAsync(StateHasChanged);
-        _ = InvokeAsync(async () => { await LerRecursosAsync(); LerMenu(Nav.Uri); await LerContagensAsync(); StateHasChanged(); });
+        _ = InvokeAsync(async () => { await LerMolduraAsync(); LerMenu(Nav.Uri); StateHasChanged(); });
     }
 
     // ───── Configuração › Recursos: o que está desligado para quem está na tela (relido a cada troca de tela) ─────
@@ -284,26 +289,8 @@
     /// <summary>A rota da tela é de um recurso desligado: no lugar da tela, o aviso (sem erro).</summary>
     private bool RotaDesligada => RotasDosRecursos.ChaveDa(_caminho) is { } c && _desligados.Contains(c);
 
-    private async Task LerRecursosAsync()
-    {
-        if (Servicos.GetService(typeof(CDML.Aplicacao.Recursos.IServicoDeRecursos)) is not CDML.Aplicacao.Recursos.IServicoDeRecursos recursos) return;
-        try { _desligados = await recursos.DesligadosAsync(); }
-#pragma warning disable CA1031 // sem a leitura, nada some: tudo continua ligado
-        catch (Exception ex) { Log.LogWarning(ex, "Moldura: leitura dos recursos falhou"); _desligados = new HashSet<string>(); }
-#pragma warning restore CA1031
-    }
-
     // ───── v88: a porta Convênios some do menu de quem está numa clínica sem convênio em uso ─────
     private bool _semConvenio;
-
-    private async Task LerSeUsaConvenioAsync()
-    {
-        if (!PermissaoDasTelas.PodeAbrir(Usuario, "faturamento") || Servicos.GetService(typeof(IConveniosDaClinica)) is not IConveniosDaClinica convenios) return;
-        try { _semConvenio = !PortasDoFinanceiro.UsaConvenio((await convenios.ListarAsync()).Select(c => c.Situacao)); }
-#pragma warning disable CA1031 // sem a leitura, nada some: a porta continua no menu
-        catch (Exception ex) { Log.LogWarning(ex, "Moldura: leitura dos convênios falhou"); _semConvenio = false; }
-#pragma warning restore CA1031
-    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

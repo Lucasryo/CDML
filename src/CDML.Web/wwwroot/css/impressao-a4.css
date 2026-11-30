@@ -200,7 +200,7 @@
      escolhas ("O que imprimir"), avisos, toasts, paginação e a linha "gerada por" (que vai para o pé da folha). */
   .trilho, .barra-setor, .barra-app, .gaveta-setores, .topo, .notificacao, .pilha-de-avisos, .comando, .comando-gatilho, .pagina__cab,
   .declaracao-acoes, .evolucoes-escolha, .paginacao, .so-leitor, .reload, .veu, [data-gerada-por],
-  .ajuda-tela, .instalar-app, #blazor-error-ui { display: none !important; }
+  .ajuda-tela, [data-novidade], .instalar-app, #blazor-error-ui { display: none !important; }
   .app::before { display: none; }
   html, body, .app, .app__conteudo, .pagina, main { display: block !important; width: auto !important; min-width: 0 !important;
     max-width: none !important; margin: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important;

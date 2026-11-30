@@ -58,8 +58,10 @@
         </FaixaDeIndicadores>
         <div class="cartao">
             <div class="cartao__cab"><h2 class="cartao__titulo t-14">Saldo previsto, dia a dia, nos próximos 90 dias</h2></div>
-            <GraficoLinha Realizado="pv.SaldoDiario90" Rotulos="RotulosDaPrevisao" Maximo="Math.Max(pv.SaldoDiario90.Max(), 1) * 1.15m"
-                          Descricao="@($"Saldo previsto: hoje {Formato.Dinheiro(pv.SaldoHoje)}; em 90 dias {Formato.Dinheiro(pv.SaldoDiario90[^1])}. Os valores por horizonte estão na tabela.")" />
+            <ParteSegura Nome="O gráfico">
+                <GraficoLinha Realizado="pv.SaldoDiario90" Rotulos="RotulosDaPrevisao" Maximo="Math.Max(pv.SaldoDiario90.Max(), 1) * 1.15m"
+                              Descricao="@($"Saldo previsto: hoje {Formato.Dinheiro(pv.SaldoHoje)}; em 90 dias {Formato.Dinheiro(pv.SaldoDiario90[^1])}. Os valores por horizonte estão na tabela.")" />
+            </ParteSegura>
         </div>
         <TabelaExtrato TItem="HorizonteDaPrevisao" Itens="pv.Horizontes" Chave="h => h.Dias" Legenda="Previsão de saldo por horizonte" Paginada="false">
             <Cabecalho><th scope="col">Horizonte</th><th scope="col" class="num">Entradas previstas</th><th scope="col" class="num">Saídas previstas</th><th scope="col" class="num">Menor saldo</th><th scope="col" class="num">Saldo no fim</th></Cabecalho>

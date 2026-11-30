@@ -695,3 +695,68 @@
     });
   };
 })();
+
+/* v98 (item 15): "Algo não funcionou?". Guarda os últimos 12 passos (hora, tela sem números, a chave data-acao/data-funcao;
+   NUNCA o texto da tela) e, ao relatar, desenha a tela como caixas (posição, tamanho e tipo), sem nenhuma letra. */
+(function () {
+  var passos = [];
+  function limpar(caminho) {
+    return caminho.split('?')[0].split('#')[0]
+      .replace(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, ':id')
+      .replace(/\/\d+(?=\/|$)/g, '/:id');
+  }
+  function hora() { return new Date().toTimeString().slice(0, 8); }
+  document.addEventListener('click', function (ev) {
+    var alvo = ev.target && ev.target.closest ? ev.target.closest('[data-acao],[data-funcao],a,button') : null;
+    if (!alvo) return;
+    var chave = alvo.getAttribute('data-acao') || '';
+    if (!/^[a-z0-9-]{1,40}$/.test(chave)) chave = alvo.tagName === 'A' ? 'link' : 'toque';
+    passos.push({ quando: hora(), onde: limpar(location.pathname), acao: chave });
+    if (passos.length > 12) passos.shift();
+  }, true);
+  function tipo(el) {
+    if (el.matches('[data-parte-quebrada], .aviso--erro')) return 'erro';
+    if (el.matches('.aviso')) return 'aviso';
+    if (el.matches('[role=dialog], [role=alertdialog]')) return 'janela';
+    if (el.matches('button, a.botao, [role=button]')) return 'botao';
+    if (el.matches('input, select, textarea')) return 'campo';
+    if (el.matches('h1, h2, h3')) return 'titulo';
+    return 'bloco';
+  }
+  window.cdml = window.cdml || {};
+  window.cdml.relato = function () {
+    var caixas = [];
+    var todos = document.querySelectorAll('h1, h2, h3, button, a.botao, input, select, textarea, table, .aviso, [role=dialog], [role=alertdialog], .cartao, img, svg');
+    for (var i = 0; i < todos.length && caixas.length < 400; i++) {
+      var el = todos[i];
+      if (el.closest('[data-relato]')) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth) continue;
+      caixas.push({ x: Math.round(r.left), y: Math.round(r.top), largura: Math.round(r.width), altura: Math.round(r.height), tipo: tipo(el) });
+    }
+    return { passos: passos.slice(), caixas: caixas, largura: innerWidth, altura: innerHeight };
+  };
+})();
+
+/* v98 (item 16): a novidade na própria tela, uma vez por pessoa. As vistas ficam neste navegador, por pessoa. O navegador
+   automatizado (robôs e vídeos de treinamento) conta todas como vistas: a novidade não entra nas capturas. */
+(function () {
+  function chave(pessoa) { return 'cdml.novidades.' + pessoa; }
+  function ler(pessoa) { try { return JSON.parse(localStorage.getItem(chave(pessoa)) || '[]'); } catch (e) { return []; } }
+  window.cdml = window.cdml || {};
+  window.cdml.novidades = {
+    vistas: function (pessoa) { return navigator.webdriver ? ['*'] : ler(pessoa); },
+    marcar: function (pessoa, novidade) {
+      var v = ler(pessoa);
+      if (v.indexOf(novidade) < 0) v.push(novidade);
+      try { localStorage.setItem(chave(pessoa), JSON.stringify(v)); } catch (e) { /* sem espaço: aparece de novo, sem quebrar */ }
+    },
+    mostrar: function (alvo) {
+      var el = document.querySelector(alvo);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.add('novidade-alvo');
+      setTimeout(function () { el.classList.remove('novidade-alvo'); }, 1600);
+    }
+  };
+})();

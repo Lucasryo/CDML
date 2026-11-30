@@ -115,7 +115,7 @@
                            SituacaoDoDia="Calendario().Situacao" OnMesVisivel="m => Calendario().MesVisivelAsync(m)" />
                 @if (_outro)
                 {
-                    <CampoTexto Rotulo="Horário do encaixe" Id="rm-hora" Tipo="time" Valor="@_horaLivre" ValorChanged="TrocarHoraDoEncaixe"
+                    <CampoTexto Rotulo="Horário (digite: 09:15, 10:45…)" Id="rm-hora" Tipo="time" Valor="@_horaLivre" ValorChanged="TrocarHoraDoEncaixe"
                                 Dica="Fora do horário da clínica ou por cima de outro horário." />
                 }
             </div>
@@ -133,7 +133,7 @@
             }
             @if (!_outro)
             {
-                <span class="linha"><Botao Tipo="texto" Compacto="true" OnClick="LigarEncaixe" data-acao="rm-encaixe">Outro horário (encaixe)</Botao></span>
+                <span class="linha"><Botao Tipo="texto" Compacto="true" OnClick="LigarEncaixe" data-acao="rm-encaixe">Outro horário (digitar)</Botao></span>
             }
         </div>
     };
@@ -305,7 +305,7 @@
     {
         var itens = new List<ItemConferido>();
         if (Agendamento is not { } a) return itens;
-        if (_novo is { Encaixe: true } && !_feito) itens.Add(new("Entra como encaixe", "fora do horário da clínica ou por cima de outro horário", Ok: false));
+        if (_novo is { Encaixe: true } && !_feito) itens.Add(new("Entra como encaixe só se precisar", "fora do horário da clínica ou por cima de outro paciente; vago, fica horário normal", Ok: false));
         if (a.Situacao == SituacaoDoAgendamento.Confirmado && !_feito) itens.Add(new("A confirmação não vale para o horário novo", "confirme de novo depois", Ok: false));
         if (_feito && _novo is { } n) itens.Add(new("Horário remarcado", RegrasDoFluxoDeAgendar.Quando(n.Data, n.Hora, Relogio.Hoje)));
         if (_feito) itens.Add(new("O horário antigo ficou livre", RegrasDoFluxoDeAgendar.Quando(a.Data, a.Inicio, Relogio.Hoje)));

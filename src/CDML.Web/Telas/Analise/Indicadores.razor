@@ -128,8 +128,10 @@
                         ? $"O que entrou nas contas em cada semana de {mesDaAba} (de segunda a domingo, inteira), contra a meta semanal informada pela gerência."
                         : $"O que entrou nas contas em cada mês {mesDaAba}, contra a meta mensal informada pela gerência.")</p></div>
                 <div class="cartao">
-                    <GraficoDeBarras Grupos="fatias.Select(f => (IReadOnlyList<decimal?>)[f.Meta, f.Futura ? null : f.Realizado]).ToList()" Classes="ClassesDaMeta" Series="SeriesDaMeta" Dinheiro="true"
-                                     Rotulos="fatias.Select(RotuloCurto).ToList()" Descricao="@($"Meta e receita {(semanal ? "por semana" : "por mês")}; os números estão na tabela abaixo.")" />
+                    <ParteSegura Nome="O gráfico">
+                        <GraficoDeBarras Grupos="fatias.Select(f => (IReadOnlyList<decimal?>)[f.Meta, f.Futura ? null : f.Realizado]).ToList()" Classes="ClassesDaMeta" Series="SeriesDaMeta" Dinheiro="true"
+                                         Rotulos="fatias.Select(RotuloCurto).ToList()" Descricao="@($"Meta e receita {(semanal ? "por semana" : "por mês")}; os números estão na tabela abaixo.")" />
+                    </ParteSegura>
                     <div class="legenda">
                         <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-previsto)"></span>Meta</span>
                         <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Entrou</span>

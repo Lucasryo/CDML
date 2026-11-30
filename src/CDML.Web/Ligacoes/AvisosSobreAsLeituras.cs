@@ -35,7 +35,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes? pacotes = null,
     IPrimeiraConfiguracao? primeiraConfiguracao = null,
     IFilaNaTela? fila = null,
-    CDML.Aplicacao.Consultorio.IDocumentosProfissionais? documentosPro = null) : IAvisosDaCentral
+    CDML.Aplicacao.Consultorio.IDocumentosProfissionais? documentosPro = null, MemoriaDaLeitura? memoria = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -68,7 +68,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 
         try
         {
-            var n = await contagens.LerAsync(ct);
+            // v98: dentro da leitura da moldura, as contagens já lidas (MemoriaDaLeitura); fora dela, lê como antes.
+            var n = memoria?.Contagens ?? await contagens.LerAsync(ct);
             foreach (var (chave, tom, singular, plural, apoio, href) in DoMenu)
                 if (n.TryGetValue(chave, out var q) && q > 0)
                     itens.Add(new AvisoDaCentral($"menu:{chave}", tom, $"{q} {(q == 1 ? singular : plural)}", apoio, href, q));
@@ -224,11 +225,11 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
 
         // A primeira configuração (dono, 26/11/2026: um lugar só para o que pede decisão humana), no sino de quem configura (o Master
         // e o Gerente) até terminar. O que tem padrão seguro nasce sozinho e não entra aqui.
-        if (primeiraConfiguracao is not null && usuario.Pode(PermissoesDoFinanceiro.Configurar))
+        if (primeiraConfiguracao is not null && memoria?.ClinicaPronta != true && usuario.Pode(PermissoesDoFinanceiro.Configurar))
         {
             try
             {
-                var roteiro = await primeiraConfiguracao.AvaliarAsync(ct);
+                var roteiro = memoria?.Roteiro ?? await primeiraConfiguracao.AvaliarAsync(ct);
                 if (!roteiro.ProntoParaAbrir && roteiro.Proximo is { } proximo)
                 {
                     var faltam = roteiro.Passos.Count(p => p.Situacao == CDML.Aplicacao.Implantacao.SituacaoDoPasso.Falta);

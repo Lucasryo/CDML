@@ -256,7 +256,11 @@
         if (AbaNaUrl is "enviados" && PodeMandar) _aba = "enviados";
         await CarregarInternosAsync();
         if (!_chat && _aba == "recados" && _internos.Dado?.Any(r => !r.Lido) == true && AbaNaUrl is null) _aba = "internos";
-        await Task.WhenAll(CarregarRecadosAsync(), CarregarDocumentosAsync(), CarregarRetornosAsync(), CarregarEnviadosAsync());
+        // v98: uma depois da outra (nada de Task.WhenAll de escopos); cada lista aparece assim que chega.
+        await MostrarAoChegarAsync(CarregarRecadosAsync());
+        await MostrarAoChegarAsync(CarregarDocumentosAsync());
+        await MostrarAoChegarAsync(CarregarRetornosAsync());
+        await MostrarAoChegarAsync(CarregarEnviadosAsync());
     }
 
     private Task CarregarRecadosAsync() => !RecebeDeLigacao ? Task.CompletedTask :
@@ -269,4 +273,11 @@
     private Task CarregarRetornosAsync() => Atende
         ? _retornos.CarregarAsync(ct => Servico.RetornosAsync(true, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Retornos: os que pedi não lidos"))
         : Task.CompletedTask;
+
+    /// <summary>v98: cada parte aparece assim que chega; a tela não espera a leitura mais lenta para mostrar as outras.</summary>
+    private async Task MostrarAoChegarAsync(Task leitura)
+    {
+        await leitura;
+        StateHasChanged();
+    }
 }

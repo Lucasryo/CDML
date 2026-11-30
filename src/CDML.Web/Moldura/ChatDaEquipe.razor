@@ -11,6 +11,7 @@
 @inject IJSRuntime JS
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<ChatDaEquipe> Log
+@inject LeituraDaMoldura Moldura
 
 <div class="@Classes">
     <Dica Texto="Chat da equipe" Id="@($"{Prefixo}-dica")">
@@ -73,7 +74,10 @@
     {
         Canal.Mudou += AoMudar;
         Canal.Digitando += AoOutroDigitar;
-        await LerContadorAsync();
+        // v98: o primeiro número vem no retrato da moldura (uma leitura para o menu, o sino, o anel e o chat); o que chega depois,
+        // pelo canal, relê aqui.
+        if ((await Moldura.LerAsync()).ChatNaoLidas is { } n) (_naoLidas, _jaLeu) = (n, true);
+        else await LerContadorAsync();
     }
 
     private async Task LerContadorAsync()

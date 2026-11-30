@@ -283,11 +283,12 @@ else
         {
             _ficha = await Pacientes.ObterAsync(Id);
             if (_ficha is null) return;
-            var historico = Consultorio.HistoricoAsync(Id);
-            var anexos = Consultorio.AnexosAsync(Id);
-            await Task.WhenAll(historico, anexos);
-            _historico = historico.Result;
-            _anexos = anexos.Result;
+            // v98 (carga na homologação, perfil Profissional): o cabeçalho aparece assim que a ficha chega; cada parte depois é
+            // independente, uma por vez (nada de Task.WhenAll de escopos), e a que for negada ou falhar só fica de fora.
+            _carregando = false;
+            StateHasChanged();
+            await ParteAsync(async () => _historico = await Consultorio.HistoricoAsync(Id), "histórico");
+            await ParteAsync(async () => _anexos = await Consultorio.AnexosAsync(Id), "anexos");
             await CarregarFinanceiroAsync(_ficha.Dados.Nome);
             await CarregarPagamentosAsync();
         }
@@ -301,6 +302,13 @@ else
         {
             _carregando = false;
         }
+    }
+
+    /// <summary>Uma parte da ficha: negada ou com falha, ela fica de fora (com aviso no log) e a ficha segue.</summary>
+    private async Task ParteAsync(Func<Task> ler, string oque)
+    {
+        try { await ler(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Ficha do paciente {Id}: {Oque} não lido", Id, oque); }
     }
 
     /// <summary>
