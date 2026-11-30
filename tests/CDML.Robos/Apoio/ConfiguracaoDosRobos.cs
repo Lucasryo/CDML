@@ -40,6 +40,9 @@ public static class ConfiguracaoDosRobos
     /// <summary>A prova de carga (v98): só com CDML_ROBOS=carga, de propósito fora de "todos" (vai a um servidor de fora, não à prévia).</summary>
     public static bool CargaLigada => Modo is "carga";
 
+    /// <summary>A carga em toda rodada (v98-2, item 2): o sistema de verdade sobre um banco fictício do próprio CI, sem homologação.</summary>
+    public static bool CargaNoCiLigada => Modo is "carga-ci";
+
     public static bool AlgumLigado => RoteiroLigado || ExploradorLigado || TreinamentoLigado || MudancasLigado;
 
     /// <summary>A pasta do treinamento (roteiros/&lt;perfil&gt;/&lt;id&gt;.json e capturas/&lt;id&gt;/), fora do repositório.</summary>

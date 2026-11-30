@@ -356,3 +356,70 @@ jobs:
           path: TestResults/robos
           if-no-files-found: ignore
           retention-days: 14
+
+  # Carga em toda rodada (v98-2, item 2; dono 30/11/2026: "fluido com 10/15 usuários"): 15 pessoas ao mesmo tempo por 5 min,
+  # cada uma num circuito Blazor de verdade, contra o SISTEMA DE VERDADE subido aqui mesmo, sobre um banco fictício novo
+  # (semear-ficticio + criar-usuarios-de-teste). Sem homologação e sem a prévia. Reprova com p95 >= 1,5 s em alguma tela,
+  # queda de circuito, erro na tela ou "fail:" no servidor. Roda na main, na rodada manual "completo" e no PR de uma rodada
+  # (ramo rodada/*); no PR comum, não (custo). O gerador e o servidor dividem a mesma máquina do CI: o tempo medido é o pior caso.
+  carga-da-rodada:
+    needs: [mudancas, conferencias]
+    if: >-
+      needs.mudancas.outputs.codigo == 'true' &&
+      (github.event_name != 'pull_request' || startsWith(github.head_ref, 'rodada/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cdml
+          POSTGRES_PASSWORD: cdml-ci
+          POSTGRES_DB: cdml_testes
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cdml"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      CDML_TESTES_POSTGRES: "Host=localhost;Port=5432;Username=cdml;Password=cdml-ci;Database=cdml_testes"
+      CDML_ROBOS: carga-ci
+      CDML_CARGA_USUARIOS: "15"
+      CDML_CARGA_MINUTOS: "5"
+      CDML_CARGA_SAIDA: TestResults/carga
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Pacotes NuGet em cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.*.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Build dos robôs (aviso é erro)
+        run: dotnet build tests/CDML.Robos -c Release -warnaserror
+      # O teto de conexões do banco como o da produção depois da folga de 30/11 (max_connections 300); com o padrão (100),
+      # o Postgres recusa com 53300 antes de a aplicação mostrar o que faz com 15 pessoas.
+      - name: Postgres com o teto da produção
+        env:
+          PGPASSWORD: cdml-ci
+        run: |
+          psql -h localhost -U cdml -d cdml_testes -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET max_connections = 300"
+          docker restart ${{ job.services.postgres.id }}
+          for i in $(seq 1 30); do pg_isready -h localhost -U cdml && break; sleep 1; done
+          psql -h localhost -U cdml -d cdml_testes -tAc "SHOW max_connections"
+      - name: Navegador (Chromium do Playwright)
+        run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+      - name: Carga (15 usuários, 5 min, sistema de verdade, banco fictício)
+        run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~.CargaNoCiTests." --logger "console;verbosity=normal"
+      - name: Medidas, resumo e registro do servidor
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: carga-da-rodada
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 14
