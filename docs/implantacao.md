@@ -291,18 +291,26 @@ A aplicação roda em duas cores, `cdml@azul` e `cdml@verde` (a mesma unidade `c
 2. A versão nova sobe na cor parada e precisa responder `ok` em `/saude` (até 90 s). Se não responder, ela é
    desligada e **nada muda no ar**.
 3. O Nginx passa a apontar para a cor nova (`nginx -t` e reload: as conexões abertas terminam no processo antigo).
-4. Depois de 15 s (`ESPERA_ANTES_DE_DESLIGAR`), a cor antiga é desligada; ela guarda a versão anterior.
+4. **Escoamento (v98).** Antes de o Nginx trocar, a cor antiga pausa as tarefas em segundo plano (arquivo
+   `/run/cdml-<cor>/escoando`, lido pela variável `Tarefas__ArquivoDePausa` da unidade). Ela continua viva até as
+   telas abertas nela saírem, no máximo 10 min (`ESCOAMENTO_MAXIMO`, em segundos), e então é desligada; ela guarda a
+   versão anterior. Se a cor antiga é de uma versão sem a pausa (anterior à v98), ela é desligada depois de 15 s
+   (`ESPERA_ANTES_DE_DESLIGAR`), como antes. Instale a unidade nova (`deploy/systemd/cdml@.service`) e rode
+   `systemctl daemon-reload` antes da primeira publicação com o escoamento.
 
 **Voltar:** `/opt/cdml/scripts/voltar-versao.sh`. Liga a cor parada com a versão anterior, confere a `/saude`, aponta o
 Nginx e desliga a outra. Rodar de novo desfaz a volta. O banco não volta (só acrescenta).
 
-O que quem usa vê: o Blazor no servidor mantém a tela numa conexão aberta. Na troca, quem estiver com a tela aberta vê
-"reconectando" por alguns segundos e a página recarrega na versão nova; quem estava logado continua logado (as chaves
+O que quem usa vê: o Blazor no servidor mantém a tela numa conexão aberta. Quem abre uma tela depois da troca já cai na
+versão nova; quem estava com a tela aberta continua na antiga até sair dela. Só quem ainda estiver com a tela aberta no
+fim do escoamento vê "reconectando" por alguns segundos e a página recarrega na versão nova; quem estava logado continua logado (as chaves
 em `/var/lib/cdml/chaves` são as mesmas nas duas cores). Um formulário a meio caminho pode perder o que não foi salvo:
 por isso, publicar fora do horário de atendimento.
 
-As tarefas em segundo plano (régua de cobrança, recorrências, confirmação) rodam nas duas cores durante os segundos
-em que as duas estão ligadas; elas são idempotentes no banco, e a cor antiga sai logo em seguida.
+As tarefas em segundo plano (régua de cobrança, recorrências, confirmação por WhatsApp, pedidos do portal, fechamento
+automático) pulam a rodada na cor que escoa: nada sai em dobro. Só nos segundos em que a cor nova sobe ao lado da antiga
+as duas podem rodar; elas são idempotentes no banco. A fila DICOM é da memória de cada cor e fica fora da pausa. Tarefa
+periódica nova precisa respeitar `PausaDasTarefas.Pausadas` (o teste `PausaDasTarefasTests` reprova se não).
 
 Mais de um nome (ex.: `portal` e `app`) no mesmo sistema: ponha os dois em `server_name` e em `AllowedHosts`
 (separados por `;`), com um certificado para os dois (`certbot certonly --webroot -w /var/www/certbot -d nome1 -d nome2`).

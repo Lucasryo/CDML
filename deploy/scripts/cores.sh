@@ -45,4 +45,38 @@ desligar_cor() {
   systemctl disable --now "cdml@$cor" >/dev/null 2>&1 || true
 }
 
+# --- Escoamento (v98, item 3) ---
+# A cor velha continua viva depois da troca até os circuitos abertos (as telas Blazor) saírem, no máximo
+# ESCOAMENTO_MAXIMO segundos (padrão 600). O reload do Nginx deixa as conexões abertas nos processos antigos dele, que
+# continuam falando com o soquete da cor velha; as conexões novas já vão para a cor nova.
+
+# Quantas conexões abertas o soquete da cor tem agora (cada tela Blazor aberta é uma).
+conexoes_da_cor() { ss -xH 2>/dev/null | grep -cF " $(soquete_da_cor "$1") " || true; }
+
+# A versão da cor sabe pausar as tarefas em segundo plano? (as anteriores à v98, não: com elas não se escoa).
+cor_sabe_pausar() { grep -qa PausaDasTarefas "/opt/cdml/$1/CDML.Aplicacao.dll" 2>/dev/null; }
+
+# Pausa as tarefas em segundo plano da cor (WhatsApp, régua, portal, recorrências, fechamento): nada sai em dobro
+# enquanto ela escoa. O arquivo some sozinho quando a cor para (RuntimeDirectory do systemd).
+pausar_tarefas_da_cor() { [ -d "/run/cdml-$1" ] && : > "/run/cdml-$1/escoando" || true; }
+retomar_tarefas_da_cor() { rm -f "/run/cdml-$1/escoando"; }
+
+# Espera as telas abertas na cor saírem (no máximo ESCOAMENTO_MAXIMO s) e desliga a cor. Sem a pausa das tarefas
+# (versão antiga), desliga como antes, depois de ESPERA_ANTES_DE_DESLIGAR.
+escoar_e_desligar_cor() {
+  local cor="$1" maximo="${ESCOAMENTO_MAXIMO:-600}" passou=0 abertas
+  if ! cor_sabe_pausar "$cor"; then
+    echo "A cor $cor é de uma versão sem pausa das tarefas: desligo em ${ESPERA_ANTES_DE_DESLIGAR:-15}s, sem escoar."
+    desligar_cor "$cor"; return 0
+  fi
+  pausar_tarefas_da_cor "$cor"
+  sleep "${ESPERA_ANTES_DE_DESLIGAR:-15}"; passou="${ESPERA_ANTES_DE_DESLIGAR:-15}"
+  while abertas="$(conexoes_da_cor "$cor")"; [ "$abertas" -gt 0 ] && [ "$passou" -lt "$maximo" ]; do
+    [ $((passou % 60)) -lt 5 ] && echo "  cor $cor: $abertas tela(s) aberta(s), esperando ($passou s de $maximo s)..."
+    sleep 5; passou=$((passou + 5))
+  done
+  echo "  cor $cor: $(conexoes_da_cor "$cor") tela(s) aberta(s) ao desligar, depois de $passou s."
+  systemctl disable --now "cdml@$cor" >/dev/null 2>&1 || true
+}
+
 versao_da_cor() { basename "$(readlink -f "/opt/cdml/$1" 2>/dev/null)" 2>/dev/null; }
