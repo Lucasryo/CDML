@@ -70,9 +70,12 @@ Motivo: em 30/11, às 14:09, o pool chegou a 50 conexões com 2 ou 3 pessoas usa
 
 ### 5. Tamanho
 
-- **Arquivo novo com até 400 linhas.**
-- **Tela que já existe não passa de 800 linhas sem ser dividida.** Hoje já passam disso: `Agenda.razor`, `RecepcaoDoDia.razor`, `Guias.razor`, `FluxoPacienteNovoEAgendar.razor`, `Atendimento.razor`, `ServicosEPrecos.razor`, `Pacientes.razor`, `Retencao.razor`. Nelas, a mudança não pode aumentar o arquivo: o que entra sai em componente ou em classe de estado.
-  - Como conferir: `python3 tools/conferir-tamanho.py`, que roda no CI com as outras conferências e reprova sozinho. A base dos tamanhos de 30/11 fica em `tools/tamanhos.json` e só desce (`--atualizar` depois de dividir).
+**Regra do dono (30/11/2026, ~19:00): "tela nova nasce pequena; tela grande existente não é dividida nem cresce, salvo pedido".** O sistema está funcionando: não se dividem as telas grandes de hoje.
+
+- **Arquivo novo com até 400 linhas.** A tela nova nasce em partes pequenas (componentes e classe de estado), nunca num arquivo só.
+- **Arquivo que já existe pode crescer até 800 linhas.**
+- **O que já passava de 800 linhas em 30/11 não é dividido e não cresce nem uma linha, salvo pedido escrito do dono ou do Chefe.** Hoje são `Agenda.razor`, `RecepcaoDoDia.razor`, `Guias.razor`, `FluxoPacienteNovoEAgendar.razor`, `Atendimento.razor`, `ServicosEPrecos.razor`, `Pacientes.razor`, `Retencao.razor` e os outros da base. O que for preciso acrescentar nelas sai num componente ou numa classe nova (até 400 linhas).
+  - Como conferir: `python3 tools/conferir-tamanho.py`, que roda no CI com as outras conferências e reprova sozinho. A base dos tamanhos de 30/11 fica em `tools/tamanhos.json`, PRESA: não sobe, e só desce quando um arquivo encolhe por conta própria (`--atualizar`).
 - **Tempo por tela:** p95 abaixo de 1,5 s, com zero queda e zero erro, medido pela prova de carga (`tests/CDML.Robos/Carga`, workflow manual `prova-de-carga.yml`, só na homologação). Uma tela que reprova volta para a área dona.
 
 ### 6. Textos simples
