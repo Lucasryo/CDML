@@ -206,6 +206,10 @@ jobs:
         run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
       - name: Robô do roteiro
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "${{ matrix.filtro }}" --logger "console;verbosity=normal"
+      # v98: a prova das tolerâncias do robô das mudanças (página plantada, segundos, sem servidor): só na primeira parte.
+      - name: Prova das tolerâncias do robô
+        if: strategy.job-index == 0
+        run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~.ToleranciasDoRoboTests." --logger "console;verbosity=normal"
       - name: Falhar rápido (só no PR)
         if: failure() && github.event_name == 'pull_request'
         env:
