@@ -42,6 +42,49 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='3'] [data-confirmacao]").Count == 1);
     }
 
+    /// <summary>
+    /// v98 (pedido da cliente, 30/11/2026): o campo da hora digitada fica à mão no passo do horário, SEM marcar "É encaixe". Prova
+    /// do contrário: com o campo só no modo encaixe (como era), ele não existe aqui e o teste reprova.
+    /// </summary>
+    [Fact]
+    public void Hora_digitada_aparece_sem_o_modo_encaixe()
+    {
+        var t = AbrirOFluxo();
+        NaFila(t, () => t.Find("#ep-busca").Input("Paciente Inventada da Hora"));
+        NaFila(t, () => t.Find("[data-acao=pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll("[data-pre-cadastro]").Count == 1);
+        NaFila(t, () => t.Find("#pr-nascimento").Change("10/03/1990"));
+        NaFila(t, () => t.Find("#pr-telefone").Input("(00) 90000-4391"));
+        NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] #fa-com").Count == 1);
+        EscolherNoChip(t, "fa-com", "Dra. Lívia Moraes");
+
+        Esperar(t, () => t.FindAll($"{Fluxo} #fa-hora-encaixe").Count == 1);
+        t.Find($"{Fluxo} [data-encaixe]").HasAttribute("checked").Should().BeFalse("a hora digitada não pede o modo encaixe");
+    }
+
+    /// <summary>
+    /// Revisão da Qualidade (30/11): digitar 09:15 e depois clicar no livre leva o livre ao campo. O campo nunca contradiz o "Quando"
+    /// do resumo. Prova do contrário: sem preencher o campo no clique, ele continua "09:15" e o teste reprova.
+    /// </summary>
+    [Fact]
+    public async Task Clicar_num_livre_depois_de_digitar_poe_o_livre_no_campo()
+    {
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
+        var livia = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Dra. Lívia Moraes");
+        Nav.NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}&dia=2026-11-16");
+        var t = RenderComponent<Agenda>();
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-fluxo-pilulas=fa-hora] [data-valor]").Count > 0);
+        NaFila(t, () => t.Find($"{Fluxo} #fa-hora-encaixe").Input("09:15"));
+        Esperar(t, () => t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Contains("09:15", StringComparison.Ordinal));
+
+        var livre = t.FindAll($"{Fluxo} [data-fluxo-pilulas=fa-hora] [data-valor]").First(b => b.GetAttribute("data-valor") != "09:15");
+        var hora = livre.GetAttribute("data-valor")!;
+        NaFila(t, () => livre.Click());
+        Esperar(t, () => t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Contains(hora, StringComparison.Ordinal));
+        t.Find($"{Fluxo} #fa-hora-encaixe").GetAttribute("value").Should().Be(hora, "o campo mostra a mesma hora do resumo");
+    }
+
     [Fact]
     public void Paciente_novo_cadastrado_na_hora_agendado_a_receber_com_a_mensagem_pronta_e_o_comprovante()
     {
