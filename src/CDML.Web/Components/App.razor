@@ -1,4 +1,6 @@
 ﻿<!DOCTYPE html>
+@inject CDML.Web.Estaticos.ArquivosComVersao Arquivos
+@* v98 item 8: CSS, JS e ícones com a versão no nome (Arquivos.Endereco): o navegador guarda um ano e nunca usa a cópia velha. *@
 @* O tema vem do cookie da pessoa já no primeiro desenho: nada pisca de claro para escuro. *@
 <html lang="pt-BR" data-tema="@Tema">
 <head>
@@ -12,8 +14,8 @@
     <link rel="manifest" href="@Manifesto" />
     <base href="/" />
     <link rel="icon" href="favicon.ico" sizes="32x32" />
-    <link rel="icon" href="marca/lagomar-icone.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="marca/lagomar-icone-180.png" />
+    <link rel="icon" href="@Arquivos.Endereco("marca/lagomar-icone.svg")" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="@Arquivos.Endereco("marca/lagomar-icone-180.png")" />
     <link rel="preload" href="fontes/inter-var.woff2" as="font" type="font/woff2" crossorigin />
     @* D015/D019 (dossiê, 20/11): o mínimo para a PRIMEIRA pintura, antes de qualquer folha chegar: o fundo e o texto do tema
        (espelho de --cor-fundo e --cor-texto do tokens.css), a fonte e o tamanho dos logos e ícones. Sem isto, com o CSS
@@ -32,63 +34,63 @@
     {
         @* D015 (dossiê, 20/11): o portal do paciente carrega só o que usa: tokens, componentes, a folha do documento
            (recepcao.css: .declaracao), o celular, o portal e a impressão. Não as 25 folhas do sistema interno. *@
-        <link rel="stylesheet" href="css/tokens.css" />
-        <link rel="stylesheet" href="css/reconexao.css" />@* a reconexão com o servidor, em português *@
-        <link rel="stylesheet" href="css/componentes.css" />
-        <link rel="stylesheet" href="css/recepcao.css" />
-        <link rel="stylesheet" href="css/chat.css" />@* o chat da equipe (ícone ao lado do sino e o painel) *@
-        <link rel="stylesheet" href="css/celular.css" />
-        <link rel="stylesheet" href="css/portal.css" />
-        <link rel="stylesheet" href="css/impressao-a4.css" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/tokens.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/reconexao.css")" />@* a reconexão com o servidor, em português *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/componentes.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/recepcao.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/chat.css")" />@* o chat da equipe (ícone ao lado do sino e o painel) *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/celular.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/portal.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/impressao-a4.css")" />
     }
     else
     {
-        <link rel="stylesheet" href="css/tokens.css" />
-        <link rel="stylesheet" href="css/reconexao.css" />@* a reconexão com o servidor, em português *@
-        <link rel="stylesheet" href="css/componentes.css" />
-        <link rel="stylesheet" href="css/faturamento.css" />
-        <link rel="stylesheet" href="css/guias.css" />
-        <link rel="stylesheet" href="css/recepcao.css" />
-        <link rel="stylesheet" href="css/recepcao-fila.css" />
-        <link rel="stylesheet" href="css/relacionamento.css" />
-        <link rel="stylesheet" href="css/mesa.css" />
-        <link rel="stylesheet" href="css/balcao.css" />
-        <link rel="stylesheet" href="css/agenda.css" />
-        <link rel="stylesheet" href="css/repasses.css" />
-        <link rel="stylesheet" href="css/relatorios.css" />
-        <link rel="stylesheet" href="css/estoque.css" />
-        <link rel="stylesheet" href="css/whatsapp.css" />
-        <link rel="stylesheet" href="css/pendencias.css" />
-        <link rel="stylesheet" href="css/termo-e-documentos.css" />
-        <link rel="stylesheet" href="css/retencao.css" />
-        <link rel="stylesheet" href="css/crm.css" />
-        <link rel="stylesheet" href="css/conversas.css" />
-        <link rel="stylesheet" href="css/faltas-e-recibos.css" />
-        <link rel="stylesheet" href="css/consultorio.css" />
-        <link rel="stylesheet" href="css/consultorio-v8.css" />
-        <link rel="stylesheet" href="css/recepcao-v8a.css" />
-        <link rel="stylesheet" href="css/consultorio-documentos.css" />
-        <link rel="stylesheet" href="css/treinamento.css" />@* a aba Treinamento (vídeos por perfil) *@
-        <link rel="stylesheet" href="css/painel-do-paciente.css" />@* o painel do paciente no atendimento (fase 2 da nova evolução) *@
-        <link rel="stylesheet" href="css/chat.css" />@* o chat da equipe (ícone ao lado do sino e o painel) *@
-        <link rel="stylesheet" href="css/celular.css" />@* celular e tablet (abaixo de 1024): pop-out em tela cheia, sem zoom ao digitar *@
-        <link rel="stylesheet" href="css/moldura.css" />@* a moldura: trilho dos setores, barra do setor, barra flutuante e gaveta do celular *@
-        <link rel="stylesheet" href="css/financeiro-telas.css" />@* o desenho de cada tela do financeiro no celular e no tablet (depois do padrão do celular.css) *@
-        <link rel="stylesheet" href="css/impressao-a4.css" />@* a impressão em A4, por último (vence as regras de impressão de cada tela) *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/tokens.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/reconexao.css")" />@* a reconexão com o servidor, em português *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/componentes.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/faturamento.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/guias.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/recepcao.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/recepcao-fila.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/relacionamento.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/mesa.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/balcao.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/agenda.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/repasses.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/relatorios.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/estoque.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/whatsapp.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/pendencias.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/termo-e-documentos.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/retencao.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/crm.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/conversas.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/faltas-e-recibos.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/consultorio.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/consultorio-v8.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/recepcao-v8a.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/consultorio-documentos.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/treinamento.css")" />@* a aba Treinamento (vídeos por perfil) *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/painel-do-paciente.css")" />@* o painel do paciente no atendimento (fase 2 da nova evolução) *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/chat.css")" />@* o chat da equipe (ícone ao lado do sino e o painel) *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/celular.css")" />@* celular e tablet (abaixo de 1024): pop-out em tela cheia, sem zoom ao digitar *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/moldura.css")" />@* a moldura: trilho dos setores, barra do setor, barra flutuante e gaveta do celular *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/financeiro-telas.css")" />@* o desenho de cada tela do financeiro no celular e no tablet (depois do padrão do celular.css) *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/impressao-a4.css")" />@* a impressão em A4, por último (vence as regras de impressão de cada tela) *@
     }
     <HeadOutlet @rendermode="CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(HttpContext)" />
 </head>
 <body>
     <Routes @rendermode="CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(HttpContext)" />
-    <script src="js/cdml.js"></script>
-    <script src="js/cdml-movimento.js"></script>@* camada de movimento v5 (window.cdmlMovimento, window.cdmlTrilha), antes do Blazor *@
-    <script src="js/cdml-anima-numeros.js"></script>@* movimento de números, dinheiro e menu (window.cdmlAnima.numeros) *@
-    <script src="js/cdml-anima-listas.js"></script>@* listas, painel ao lado e confirmação (window.cdmlAnima.listas: L1–L4, P2, F1–F3) *@
-    <script src="js/cdml-anima-popouts.js"></script>@* movimento dos pop-outs, avisos e espera (window.cdmlAnima.popouts) *@
-    <script src="js/cdml-painel-de-chamada.js"></script>@* o som do painel da sala de espera, só depois de alguém tocar na tela (window.cdmlPainel) *@
-    <script src="js/webcam.js"></script>@* a foto do paciente pela webcam do balcão, sem serviço externo (window.cdmlWebcam) *@
-    <script src="js/cdml-ditado.js"></script>@* o ditado por voz do atendimento, pelo reconhecimento do próprio navegador (window.cdmlDitado) *@
-    <script src="js/cdml-pwa.js"></script>@* o app no celular: service worker (só HTTPS, só estático e a página "sem internet") e o "Instalar no celular" *@
+    <script src="@Arquivos.Endereco("js/cdml.js")"></script>
+    <script src="@Arquivos.Endereco("js/cdml-movimento.js")"></script>@* camada de movimento v5 (window.cdmlMovimento, window.cdmlTrilha), antes do Blazor *@
+    <script src="@Arquivos.Endereco("js/cdml-anima-numeros.js")"></script>@* movimento de números, dinheiro e menu (window.cdmlAnima.numeros) *@
+    <script src="@Arquivos.Endereco("js/cdml-anima-listas.js")"></script>@* listas, painel ao lado e confirmação (window.cdmlAnima.listas: L1–L4, P2, F1–F3) *@
+    <script src="@Arquivos.Endereco("js/cdml-anima-popouts.js")"></script>@* movimento dos pop-outs, avisos e espera (window.cdmlAnima.popouts) *@
+    <script src="@Arquivos.Endereco("js/cdml-painel-de-chamada.js")"></script>@* o som do painel da sala de espera, só depois de alguém tocar na tela (window.cdmlPainel) *@
+    <script src="@Arquivos.Endereco("js/webcam.js")"></script>@* a foto do paciente pela webcam do balcão, sem serviço externo (window.cdmlWebcam) *@
+    <script src="@Arquivos.Endereco("js/cdml-ditado.js")"></script>@* o ditado por voz do atendimento, pelo reconhecimento do próprio navegador (window.cdmlDitado) *@
+    <script src="@Arquivos.Endereco("js/cdml-pwa.js")"></script>@* o app no celular: service worker (só HTTPS, só estático e a página "sem internet") e o "Instalar no celular" *@
     @* A reconexão em português (dono, 24/11/2026): o Blazor liga as classes; o cdml-reconexao.js inicia o Blazor e recarrega
        quando a versão nova está no ar. *@
     <div id="components-reconnect-modal" role="status" aria-live="polite">
@@ -98,7 +100,7 @@
         <span data-estado="nova">Versão nova no ar: recarregando…</span>
     </div>
     <script src="_framework/blazor.web.js" autostart="false"></script>
-    <script src="js/cdml-reconexao.js"></script>
+    <script src="@Arquivos.Endereco("js/cdml-reconexao.js")"></script>
 </body>
 </html>
 
