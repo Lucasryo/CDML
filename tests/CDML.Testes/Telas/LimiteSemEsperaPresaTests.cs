@@ -188,7 +188,8 @@ public sealed class LimiteSemEsperaPresaTests
 
     /// <summary>
     /// v98 (Qualidade, nota a): o circuito fecha (a pessoa saiu da tela) com uma chamada esperando vaga. Antes, o Dispose do
-    /// SemaphoreSlim não soltava o WaitAsync e a chamada, com o escopo dela, ficava presa para sempre. Agora ela termina cancelada.
+    /// SemaphoreSlim não soltava o WaitAsync e a chamada, com o escopo dela, ficava presa para sempre. Agora ela segue sem vaga e
+    /// termina como terminaria sem o limite, SEM lançar nada (o cancelamento que subia pela tela derrubava o circuito no CI da rodada).
     /// </summary>
     [Fact]
     public async Task Circuito_que_fecha_com_chamada_na_fila_solta_a_chamada()
@@ -215,9 +216,10 @@ public sealed class LimiteSemEsperaPresaTests
 
         limite.Dispose();   // o circuito fechou
 
-        await FluentActions.Awaiting(() => esperando.WaitAsync(Prazo)).Should().ThrowAsync<OperationCanceledException>(
-            "a chamada que esperava vaga termina quando o circuito fecha, em vez de ficar presa com o escopo aberto");
+        await FluentActions.Awaiting(() => esperando.WaitAsync(Prazo)).Should().NotThrowAsync(
+            "a chamada que esperava vaga termina quando o circuito fecha, sem ficar presa e sem lançar nada para a tela");
         limite.NaFila.Should().Be(0);
+        (await limite.EntrarAsync().WaitAsync(Prazo)).Should().BeFalse("quem chega depois do fechamento, sem vaga livre, segue sem vaga e sem erro");
         rastro.Portao.SetResult();
         await Task.WhenAll(presos.Select(p => p.ContinueWith(_ => { }, TaskScheduler.Default))).WaitAsync(Prazo);
     }

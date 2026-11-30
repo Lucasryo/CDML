@@ -39,20 +39,29 @@ public sealed class LimiteDeLeituras : IDisposable
     /// <summary>Avisa quando uma vaga é pega ou devolvida: o teste espera o circuito sossegar por sinal (lição 34).</summary>
     public event Action? VagasMudaram;
 
-    /// <summary>Pega uma vaga; sem vaga livre, entra na fila e espera, fora do contexto de quem chamou (lição 34).</summary>
-    public async Task EntrarAsync()
+    /// <summary>
+    /// Pega uma vaga; sem vaga livre, entra na fila e espera, fora do contexto de quem chamou (lição 34). Devolve FALSO quando o
+    /// circuito fechou: a chamada segue sem vaga (e não devolve nenhuma), termina como terminaria sem o limite e NÃO lança nada.
+    /// v98: o 8a7f0d9c cancelava a espera, e o OperationCanceledException subia pela tela que estava saindo (as telas deixam passar o
+    /// cancelamento): "Unhandled exception in circuit" no CI da rodada/v98, no robô que troca de página inteira várias vezes.
+    /// </summary>
+    public async Task<bool> EntrarAsync()
     {
         if (_vagas.Wait(0))
         {
             VagasMudaram?.Invoke();
-            return;
+            return true;
         }
 
+        if (Volatile.Read(ref _fechado) == 1) return false;
         FilaMudou?.Invoke(Interlocked.Increment(ref _naFila));
         try
         {
-            // v98 (Qualidade, nota a): o circuito fechou com a chamada na fila → OperationCanceledException, e quem chamou fecha o escopo.
             await _vagas.WaitAsync(_fechou.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;   // o circuito fechou com a chamada na fila: segue sem vaga, sem erro
         }
         finally
         {
@@ -60,6 +69,7 @@ public sealed class LimiteDeLeituras : IDisposable
         }
 
         VagasMudaram?.Invoke();
+        return true;
     }
 
     /// <summary>Devolve a vaga. Se o circuito já fechou (a pessoa saiu da tela no meio da leitura), não há a quem devolver.</summary>
@@ -78,8 +88,8 @@ public sealed class LimiteDeLeituras : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _fechado, 1) == 1) return;
+        // O CTS não é descartado: quem chega depois do fechamento não lê um Token descartado (nota da Qualidade sobre o 8a7f0d9c).
         _fechou.Cancel();
-        _fechou.Dispose();
     }
 
     private int _fechado;
