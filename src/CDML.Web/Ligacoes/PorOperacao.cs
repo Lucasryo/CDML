@@ -43,6 +43,15 @@ public static class PorOperacao
 }
 
 /// <summary>
+/// v98-2: marca o escopo aberto pelo <see cref="PorOperacao"/>. Um serviço de aplicação que a tela injeta direto é registrado pelo
+/// proxy (um escopo por chamada); dentro de uma operação, quem o recebe ganha o próprio serviço, no banco e na transação dela.
+/// </summary>
+public sealed class DentroDeUmaOperacao
+{
+    public bool Sim { get; set; }
+}
+
+/// <summary>
 /// Marca, no contrato de tela, o método que GRAVA mas devolve um dado (Task&lt;Guid&gt;, Task&lt;bool&gt;…): o PorOperacao o trata como
 /// gravação (descarta o retrato da moldura da pessoa). Nota da Qualidade sobre o bb432c64.
 /// </summary>
@@ -77,6 +86,9 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
         var metodo = targetMethod;
         // O escopo abre AQUI, na thread do circuito (leva quem está na tela); o trabalho roda fora dela.
         var escopo = Abrir();
+        // Quem for resolvido dentro desta operação e pedir um serviço que a tela também usa recebe o direto, no mesmo banco
+        // (RegistroDasTelas.PelaOperacao): a gravação de dentro continua na mesma transação.
+        if (escopo.ServiceProvider.GetService<DentroDeUmaOperacao>() is { } dentro) dentro.Sim = true;
         if (typeof(Task).IsAssignableFrom(metodo.ReturnType))
         {
             // Fora do contexto do renderizador: uma espera síncrona dentro de um serviço (ex.: um .GetAwaiter().GetResult())
