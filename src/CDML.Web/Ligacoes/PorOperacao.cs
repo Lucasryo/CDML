@@ -106,7 +106,9 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
             if (limite is not null)
             {
                 comVaga = await limite.EntrarAsync().ConfigureAwait(false);
-                if (!comVaga) throw new CircuitoFechadoException();   // pedida antes de o circuito fechar: não roda contra o provedor descartado
+                // Pedida antes de o circuito fechar (comVaga falso): roda mesmo assim, sem vaga, leitura ou gravação (decisão do Chefe,
+                // 30/11). O escopo desta operação foi aberto pela fábrica raiz na hora do pedido, com quem estava na tela copiado para a
+                // sessão dele (EscopoDeOperacao.Abrir): não depende do circuito. Uma leitura a mais no banco; nenhuma gravação some.
             }
 
             return await ((Task<T>)Chamar(metodo, args, escopo)!).ConfigureAwait(false);
@@ -126,7 +128,9 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
             if (limite is not null)
             {
                 comVaga = await limite.EntrarAsync().ConfigureAwait(false);
-                if (!comVaga) throw new CircuitoFechadoException();   // pedida antes de o circuito fechar: não roda contra o provedor descartado
+                // Pedida antes de o circuito fechar (comVaga falso): roda mesmo assim, sem vaga, leitura ou gravação (decisão do Chefe,
+                // 30/11). O escopo desta operação foi aberto pela fábrica raiz na hora do pedido, com quem estava na tela copiado para a
+                // sessão dele (EscopoDeOperacao.Abrir): não depende do circuito. Uma leitura a mais no banco; nenhuma gravação some.
             }
 
             await ((Task)Chamar(metodo, args, escopo)!).ConfigureAwait(false);
