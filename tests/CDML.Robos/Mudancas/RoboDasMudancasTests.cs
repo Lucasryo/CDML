@@ -284,7 +284,8 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
         }
 
         var tela = $"{rota} ({etapa}{(j.Perfil == "master" ? string.Empty : $", ver como {j.Perfil}")})";
-        Ambiente.Relatorio.Registrar(new Achado(Nome, tela, j.Largura, novos, j.Passos.TakeLast(15).ToList(), captura));
+        Ambiente.Relatorio.Registrar(new Achado(Nome, tela, j.Largura, novos, j.Passos.TakeLast(15).ToList(), captura,
+            j.Pagina.IsClosed ? null : j.Pagina.Url));
     }
 
     // ───────────────────────────── clicar em tudo ─────────────────────────────

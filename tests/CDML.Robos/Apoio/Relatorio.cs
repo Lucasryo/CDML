@@ -5,7 +5,10 @@ using System.Text.Json;
 namespace CDML.Robos.Apoio;
 
 /// <summary>Um defeito achado por um robô, com o caminho para reproduzir.</summary>
-public sealed record Achado(string Robo, string Tela, int Largura, IReadOnlyList<string> Problemas, IReadOnlyList<string> Passos, string? Captura);
+/// <param name="Endereco">v97: o endereço da página na hora da falha (com o ?acao= e os outros parâmetros).</param>
+/// <param name="Navegacoes">v97: as últimas navegações da aba (endereço a endereço, a página carregada de novo, a conexão do Blazor).</param>
+public sealed record Achado(string Robo, string Tela, int Largura, IReadOnlyList<string> Problemas, IReadOnlyList<string> Passos, string? Captura,
+    string? Endereco = null, IReadOnlyList<string>? Navegacoes = null);
 
 /// <summary>
 /// O relatório da rodada (relatorio.md e achados.json na pasta de saída e, no GitHub, o resumo da execução). Cada achado
@@ -66,6 +69,20 @@ public sealed class Relatorio(string pasta)
                 texto.AppendLine(Inv, $"{n}. {passo}");
             }
 
+            if (a.Endereco is not null)
+            {
+                texto.AppendLine().AppendLine(Inv, $"Endereço na falha: `{a.Endereco}`");
+            }
+
+            if (a.Navegacoes is { Count: > 0 } navegacoes)
+            {
+                texto.AppendLine().AppendLine("Últimas navegações:").AppendLine();
+                foreach (var n in navegacoes)
+                {
+                    texto.AppendLine(Inv, $"- `{n}`");
+                }
+            }
+
             if (a.Captura is not null)
             {
                 texto.AppendLine().AppendLine(Inv, $"Captura: `capturas/{Path.GetFileName(a.Captura)}`");
@@ -88,6 +105,8 @@ public sealed class Relatorio(string pasta)
                 problemas = a.Problemas,
                 passos = a.Passos,
                 captura = a.Captura is null ? null : "capturas/" + Path.GetFileName(a.Captura),
+                endereco = a.Endereco,
+                navegacoes = a.Navegacoes ?? [],
             }),
         };
         File.WriteAllText(Path.Combine(pasta, "achados.json"), JsonSerializer.Serialize(json, Indentado));
