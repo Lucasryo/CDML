@@ -42,6 +42,13 @@ public static class PorOperacao
     }
 }
 
+/// <summary>
+/// Marca, no contrato de tela, o método que GRAVA mas devolve um dado (Task&lt;Guid&gt;, Task&lt;bool&gt;…): o PorOperacao o trata como
+/// gravação (descarta o retrato da moldura da pessoa). Nota da Qualidade sobre o bb432c64.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method, Inherited = false)]
+public sealed class GravaAttribute : Attribute;
+
 /// <summary>O intermediário de <see cref="PorOperacao"/>: um escopo por chamada, fechado quando a tarefa termina.</summary>
 public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
     where TContrato : class
@@ -57,9 +64,12 @@ public class OperacaoNoProprioEscopo<TContrato, TLigacao> : DispatchProxy
     /// <summary>Chamado quando termina uma chamada que grava (devolve um Resultado, ou só Task): o retrato da moldura da pessoa sai do cache.</summary>
     internal Action? AoGravar { get; set; }
 
-    /// <summary>Grava: devolve Task sem valor ou Task de um Resultado (ResultadoDaAcao, Resultado&lt;T&gt;…). Leitura devolve o dado.</summary>
+    /// <summary>
+    /// Grava: marcada com <see cref="GravaAttribute"/> no contrato, ou devolve Task sem valor ou Task de um Resultado (ResultadoDaAcao,
+    /// Resultado&lt;T&gt;…). Leitura devolve o dado. GravacoesDosContratosTests confere que todo método com verbo de gravação cai aqui.
+    /// </summary>
     internal static bool Grava(MethodInfo metodo) =>
-        metodo.ReturnType == typeof(Task) || (metodo.ReturnType.IsGenericType && metodo.ReturnType.GetGenericArguments()[0].Name.StartsWith("Resultado", StringComparison.Ordinal));
+        metodo.GetCustomAttribute<GravaAttribute>() is not null || metodo.ReturnType == typeof(Task) || (metodo.ReturnType.IsGenericType && metodo.ReturnType.GetGenericArguments()[0].Name.StartsWith("Resultado", StringComparison.Ordinal));
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {

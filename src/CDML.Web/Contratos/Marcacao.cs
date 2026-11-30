@@ -66,6 +66,7 @@ public interface IMarcacaoNaTela
     /// <summary>Não grava nada. Campos: Paciente, Profissional, Dias, Frequencia, Quantidade, Tipo.</summary>
     Task<SerieNaTela> PreverSerieAsync(DadosDaSerie dados, CancellationToken ct = default);
 
+    [Ligacoes.Grava]   // grava e devolve um dado (GravacoesDosContratosTests)
     Task<SerieNaTela> MarcarSerieAsync(DadosDaSerie dados, CancellationToken ct = default);
 
     /// <summary>O ritmo das sessões do pacote pelo atendimento do paciente mais perto de hoje; nulo sem atendimento (marca-se pela Agenda).</summary>
@@ -75,6 +76,7 @@ public interface IMarcacaoNaTela
     Task<SessoesNaTela> SugerirSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default);
 
     /// <summary>Marca as sessões sugeridas numa série. Campo: Quantidade, Sessoes.</summary>
+    [Ligacoes.Grava]   // grava e devolve um dado (GravacoesDosContratosTests)
     Task<SessoesNaTela> MarcarSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default);
 
     /// <summary>Campo: Motivo.</summary>

@@ -161,7 +161,10 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
         }
         catch (Exception ex) when (ex is ObjectDisposedException or OperationCanceledException)
         {
-            return Vazio;   // o circuito fechou no meio da leitura: a pessoa saiu, não é erro
+            // O circuito fechou no meio da leitura: a pessoa saiu, não é erro. Com o circuito VIVO, é defeito: fica no log (nota da
+            // Qualidade sobre o c87937f7), e a moldura mostra o vazio.
+            if (limite is not { Fechado: true }) NaoLeu(log, ex, "moldura, com o circuito vivo");
+            return Vazio;
         }
         finally
         {
