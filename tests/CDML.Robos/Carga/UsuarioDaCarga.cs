@@ -45,7 +45,7 @@ internal sealed class UsuarioDaCarga(int numero, PerfilDaCarga perfil, string se
                 catch (Exception e) when (e is PlaywrightException or TimeoutException)
                 {
                     Ocorreu(e is TimeoutException || e.Message.Contains("Timeout", StringComparison.Ordinal) ? "nao-ficou-pronta" : "falha-na-acao",
-                        $"{new Uri(_p.Url).AbsolutePath}: {e.Message.Split('\n')[0]}");
+                        $"{new Uri(_p.Url).AbsolutePath}: {e.Message.Split('\n')[0]} · {await OQueTravouAsync()}");
                     _completo = true; // recomeça o próximo passo com a página inteira, como a pessoa faria (F5)
                 }
 
@@ -194,7 +194,14 @@ internal sealed class UsuarioDaCarga(int numero, PerfilDaCarga perfil, string se
 
         var relogio = Stopwatch.StartNew();
         await _p.EvaluateAsync("u => Blazor.navigateTo(u)", caminho + "?aba=atendimentos");
-        await EsperarProntaAsync(caminho, prefixo: false, "main [aria-label=Atendimentos]", null);
+        // A aba pronta: a lista OU o "Nenhum atendimento" (o paciente sem atendimento não tem a lista; a carga de 30/11 acusou 22
+        // fichas "não prontas" que só não tinham atendimento: defeito do robô, não da tela).
+        await _p.WaitForFunctionAsync(
+            """
+            () => location.search.includes('aba=atendimentos') && !document.querySelector('main [data-estado=carregando]')
+                  && (!!document.querySelector('main [aria-label=Atendimentos]')
+                      || [...document.querySelectorAll('main [data-estado=vazio]')].some(e => e.innerText.includes('Nenhum atendimento')))
+            """, null, new() { Timeout = ScriptsDaCarga.EsperaDaTela, PollingInterval = 25 });
         Medir("Ficha · aba Atendimentos", "menu", relogio);
     }
 
@@ -241,6 +248,32 @@ internal sealed class UsuarioDaCarga(int numero, PerfilDaCarga perfil, string se
         medicoes.Anotar(new Medida(DateTimeOffset.UtcNow, numero, perfil, tela, tipo, relogio.ElapsedMilliseconds));
 
     private void Ocorreu(string tipo, string detalhe) => medicoes.Anotar(new Ocorrencia(DateTimeOffset.UtcNow, numero, perfil, tipo, detalhe));
+
+    /// <summary>O que a tela mostrava quando não ficou pronta: o h1, se o cabeçalho da ficha existe e cada bloco ainda em "carregando".</summary>
+    private async Task<string> OQueTravouAsync()
+    {
+        try
+        {
+            return await _p.EvaluateAsync<string>("""
+                () => {
+                  const m = document.querySelector('main');
+                  if (!m) return 'sem main';
+                  const h1 = (m.querySelector('h1')?.innerText || '').trim().slice(0, 60);
+                  const cab = !!document.querySelector('[data-ficha-cab]');
+                  const carregando = [...m.querySelectorAll('[data-estado=carregando]')].map(e => {
+                    const dono = e.closest('section[aria-label],[data-aba],[id]');
+                    return (dono ? (dono.getAttribute('aria-label') || dono.getAttribute('data-aba') || dono.id) : e.className).slice(0, 50);
+                  });
+                  const falha = (m.innerText.match(/Falha[^\n]{0,60}/) || [''])[0];
+                  return `h1="${h1}" cabeçalho=${cab} carregando=[${carregando.join(' | ')}] ${falha}`;
+                }
+                """);
+        }
+        catch (PlaywrightException)
+        {
+            return "página indisponível";
+        }
+    }
 
     /// <summary>Esvazia o que o vigia da página anotou desde a última leitura.</summary>
     private async Task LerVigiaAsync()

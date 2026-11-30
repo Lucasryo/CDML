@@ -46,7 +46,10 @@ public sealed class CargaDaHomologacaoTests(ITestOutputHelper saida)
         var inicio = DateTimeOffset.UtcNow;
         var ate = inicio + ConfiguracaoDaCarga.Duracao;
         var semente = Environment.GetEnvironmentVariable("CDML_CARGA_SEMENTE") is { } s && int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 20261130;
-        var fichas = await FichasAsync(navegador, endereco, sessoes[PerfilDaCarga.Recepcao]);
+        // CDML_CARGA_FICHAS: ids separados por vírgula, para repetir a carga sobre fichas escolhidas (apuração de um defeito).
+        var fichas = Environment.GetEnvironmentVariable("CDML_CARGA_FICHAS") is { Length: > 0 } escolhidas
+            ? escolhidas.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
+            : await FichasAsync(navegador, endereco, sessoes[PerfilDaCarga.Recepcao]);
         saida.WriteLine($"fichas para os médicos: {fichas.Count}");
         var usuarios = mistura.Select((perfil, i) => new UsuarioDaCarga(i + 1, perfil, sessoes[perfil], endereco, medicoes, new Random(semente + i), fichas))
             .Select((u, i) => u.RodarAsync(navegador, TimeSpan.FromSeconds(2 * i), ate))
