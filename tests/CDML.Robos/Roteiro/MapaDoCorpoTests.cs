@@ -51,6 +51,7 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
             await p.GotoAsync("/previa/ver-como?perfil=profissional");
             await s.EsperarAsync();
             await s.IrParaAsync("/consultorio");
+            await Ajuda.MeuDiaLidoAsync(p);
             var atender = p.Locator("main [data-acao=atender]:not([disabled])");
             if (await atender.CountAsync() == 0)
             {
@@ -61,6 +62,7 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
                 {
                     await chamar.First.ClickAsync();
                     await s.EsperarAsync();
+                    await Ajuda.MeuDiaLidoAsync(p);
                 }
             }
 

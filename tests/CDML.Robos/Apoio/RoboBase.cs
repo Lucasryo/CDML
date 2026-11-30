@@ -39,13 +39,14 @@ public abstract class RoboBase(AmbienteDosRobos ambiente)
         {
             var vistos = await sessao.Vigia.ConferirAsync(pagina);
             await RegistrarAsync(robo, sessao, largura, [PrimeiraLinha(ex.Message), .. vistos]);
-            throw;
+            // v97: o log do CI mostra onde a página estava e por onde passou (o ?acao= ainda estava lá? a página recarregou?).
+            throw new Xunit.Sdk.XunitException($"{ex.Message}\n{sessao.Rastro()}", ex);
         }
 
         if (problemas.Count > 0)
         {
             await RegistrarAsync(robo, sessao, largura, problemas);
-            Assert.Fail($"{robo}: {string.Join(" · ", problemas)}\nPassos: {string.Join(" → ", sessao.Passos)}");
+            Assert.Fail($"{robo}: {string.Join(" · ", problemas)}\nPassos: {string.Join(" → ", sessao.Passos)}\n{sessao.Rastro()}");
         }
     }
 
@@ -71,7 +72,8 @@ public abstract class RoboBase(AmbienteDosRobos ambiente)
             salva = captura;
         }
 
-        Ambiente.Relatorio.Registrar(new Achado(robo, sessao.TelaAtual, largura, problemas, passos ?? sessao.Passos.ToList(), salva));
+        Ambiente.Relatorio.Registrar(new Achado(robo, sessao.TelaAtual, largura, problemas, passos ?? sessao.Passos.ToList(), salva,
+            sessao.EnderecoAgora, sessao.Navegacoes));
     }
 
     private static string PrimeiraLinha(string texto) => texto.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? texto;
@@ -81,19 +83,75 @@ public abstract class RoboBase(AmbienteDosRobos ambiente)
 }
 
 /// <summary>Uma aba do navegador de um robô, com o caderno de passos.</summary>
-public sealed class Sessao(IPage pagina, Vigia vigia)
+public sealed class Sessao
 {
+    /// <summary>Quantas navegações o rastro guarda (as últimas).</summary>
+    public const int NavegacoesGuardadas = 15;
+
     private readonly List<string> _passos = [];
+    private readonly Queue<string> _navegacoes = new();
+    private readonly DateTime _inicio = DateTime.UtcNow;
 
-    public IPage Pagina { get; } = pagina;
+    public Sessao(IPage pagina, Vigia vigia)
+    {
+        Pagina = pagina;
+        Vigia = vigia;
+        // v97 (robô do ?acao= no domingo-10h, job 141901363134): cada troca de endereço da aba (a do Blazor também), cada página
+        // carregada de novo e o que o Blazor diz da conexão. Na falha, mostra se o endereço perdeu a ação e por quê.
+        pagina.FrameNavigated += (_, quadro) =>
+        {
+            if (quadro == pagina.MainFrame) Anotar($"endereço {quadro.Url}");
+        };
+        pagina.Load += (_, p) => Anotar($"página carregada {p.Url}");
+        pagina.Console += (_, m) =>
+        {
+            if (ConexaoDoBlazor(m.Text)) Anotar($"console: {m.Text}");
+        };
+    }
 
-    public Vigia Vigia { get; } = vigia;
+    public IPage Pagina { get; }
+
+    public Vigia Vigia { get; }
 
     public IReadOnlyList<string> Passos => _passos;
 
     public string TelaAtual => Pagina.IsClosed ? "?" : new Uri(Pagina.Url).AbsolutePath;
 
     public void Passo(string descricao) => _passos.Add(descricao);
+
+    /// <summary>O endereço da página agora (com os parâmetros); "?" se a aba fechou.</summary>
+    public string EnderecoAgora => Pagina.IsClosed ? "?" : Pagina.Url;
+
+    /// <summary>As últimas navegações, da mais antiga para a mais nova, com o tempo desde o começo do robô.</summary>
+    public IReadOnlyList<string> Navegacoes
+    {
+        get
+        {
+            lock (_navegacoes)
+            {
+                return [.. _navegacoes];
+            }
+        }
+    }
+
+    /// <summary>O endereço na falha e as últimas navegações, para a mensagem do teste (o log do CI).</summary>
+    public string Rastro() =>
+        $"Endereço na falha: {EnderecoAgora}\nÚltimas navegações:\n  " + string.Join("\n  ", Navegacoes.DefaultIfEmpty("(nenhuma)"));
+
+    /// <summary>Mensagem do console sobre a conexão do Blazor (caiu, reconectando, recarregou).</summary>
+    public static bool ConexaoDoBlazor(string texto) =>
+        texto.Contains("reconnect", StringComparison.OrdinalIgnoreCase) || texto.Contains("disconnect", StringComparison.OrdinalIgnoreCase)
+        || texto.Contains("circuit", StringComparison.OrdinalIgnoreCase) || texto.Contains("connection", StringComparison.OrdinalIgnoreCase);
+
+    private void Anotar(string evento)
+    {
+        var quando = (DateTime.UtcNow - _inicio).TotalSeconds.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+        lock (_navegacoes)
+        {
+            _navegacoes.Enqueue($"+{quando}s {evento}");
+            while (_navegacoes.Count > NavegacoesGuardadas) _navegacoes.Dequeue();
+        }
+    }
 
     /// <summary>Abre a tela e espera ela terminar de carregar (a conexão do Blazor de pé e nada mais chegando).</summary>
     public async Task IrParaAsync(string tela)

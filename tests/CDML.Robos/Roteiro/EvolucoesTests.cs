@@ -82,11 +82,13 @@ public sealed class EvolucoesTests(AmbienteDosRobos ambiente) : RoboBase(ambient
             await p.GotoAsync("/previa/ver-como?perfil=profissional");
             await s.EsperarAsync();
             await PeloMenuAsync("Consultório > Meu dia");
+            await Ajuda.MeuDiaLidoAsync(p);
             var atender = p.Locator("main [data-acao=atender]:not([disabled])");
             if (await atender.CountAsync() == 0 && await p.Locator("main [data-acao=chamar-proximo]:not([disabled])").CountAsync() > 0)
             {
                 await p.Locator("main [data-acao=chamar-proximo]:not([disabled])").First.ClickAsync();
                 await s.EsperarAsync();
+                await Ajuda.MeuDiaLidoAsync(p);
             }
 
             // Outro robô já pode ter atendido todos os que esperavam: o médico atende quem ainda não chegou (o Atender registra a chegada).

@@ -223,6 +223,6 @@ public sealed class ExploradorTests(AmbienteDosRobos ambiente) : RoboBase(ambien
     {
         var captura = Path.Combine(Ambiente.Relatorio.PastaDasCapturas, $"explorador-{DateTime.UtcNow:HHmmssfff}-{largura}.png");
         await pagina.ScreenshotAsync(new() { Path = captura, FullPage = true });
-        Ambiente.Relatorio.Registrar(new Achado("Explorador", new Uri(pagina.Url).AbsolutePath, largura, problemas, passos.ToList(), captura));
+        Ambiente.Relatorio.Registrar(new Achado("Explorador", new Uri(pagina.Url).AbsolutePath, largura, problemas, passos.ToList(), captura, pagina.Url));
     }
 }
