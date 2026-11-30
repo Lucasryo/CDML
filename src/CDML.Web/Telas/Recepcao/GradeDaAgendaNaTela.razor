@@ -80,9 +80,15 @@
                     }
                 }
             }
-            @foreach (var l in col.Livres)
+            @* v97 (robô dos cliques rápidos, à tarde): o livre dura o tipo mais usado (45 ou 60 min) e a grade anda de 30 em 30; desenhado
+               inteiro, cobria a metade de baixo do anterior, e o clique no "15:00 Livre" abria o das 15:30. Na tela, cada livre vai só até
+               o começo do próximo; o horário que ele marca não muda. *@
+            @{ var livres = col.Livres.OrderBy(x => x.Inicio).ToList(); }
+            @for (var k = 0; k < livres.Count; k++)
             {
-                <div class="grade-agenda__vaga" style="--topo: @(Topo(l.Inicio)); --altura: @(Altura(l.Inicio, l.Fim))">@Livre((col, l))</div>
+                var l = livres[k];
+                var ate = k + 1 < livres.Count && livres[k + 1].Inicio < l.Fim ? livres[k + 1].Inicio : l.Fim;
+                <div class="grade-agenda__vaga" style="--topo: @(Topo(l.Inicio)); --altura: @(Altura(l.Inicio, ate))">@Livre((col, l))</div>
             }
             @foreach (var b in col.Blocos)
             {
