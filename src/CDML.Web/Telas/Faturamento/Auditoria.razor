@@ -327,7 +327,9 @@ else
     protected override async Task OnInitializedAsync()
     {
         if (AbaNaUrl == AbaLotes) _aba = AbaLotes;
-        await Task.WhenAll(CarregarAsync(), CarregarLotesAsync());
+        // v98 (revisão de código): leituras em sequência, uma conexão por vez, nunca as duas em paralelo.
+        await CarregarAsync();
+        await CarregarLotesAsync();
     }
 
     private Task TrocarDeAbaAsync(string aba)
