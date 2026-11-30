@@ -5,7 +5,8 @@ using Microsoft.Playwright;
 namespace CDML.Robos.Carga;
 
 /// <summary>Uma pessoa: uma aba, o roteiro do perfil em volta, com 2 a 6 s entre um passo e outro, até a hora de parar.</summary>
-internal sealed class UsuarioDaCarga(int numero, PerfilDaCarga perfil, string sessao, Uri endereco, MedicoesDaCarga medicoes, Random sorte)
+internal sealed class UsuarioDaCarga(int numero, PerfilDaCarga perfil, string sessao, Uri endereco, MedicoesDaCarga medicoes, Random sorte,
+    IReadOnlyList<string> fichas)
 {
     private IPage _p = null!;
     private bool _completo = true;
@@ -77,8 +78,7 @@ internal sealed class UsuarioDaCarga(int numero, PerfilDaCarga perfil, string se
             () => IrAsync("Meu dia", "/consultorio", "[data-meu-dia-lido=pronto]"),
             AbrirAtendimentoAsync,
             FichaDoAtendimentoAsync,
-            () => IrAsync("Pacientes", "/recepcao/pacientes", titulo: "Pacientes"),
-            BuscarEAbrirFichaAsync,
+            FichaDeUmPacienteAsync,   // o Profissional não abre a lista de pacientes: vai direto à ficha (como pelo Meu dia)
             AtendimentosDaFichaAsync,
             AbrirAtendimentoAsync,
         ],
@@ -167,6 +167,19 @@ internal sealed class UsuarioDaCarga(int numero, PerfilDaCarga perfil, string se
         await abrir.ClickAsync();
         await EsperarProntaAsync("/pacientes/", prefixo: true, "[data-ficha-cab]", null);
         Medir("Ficha do paciente", "menu", relogio);
+    }
+
+    /// <summary>A ficha de um paciente fictício (lida antes da carga pela recepção), pelo próprio circuito.</summary>
+    private async Task FichaDeUmPacienteAsync()
+    {
+        if (fichas.Count == 0)
+        {
+            medicoes.Pulou("Ficha: nenhum paciente achado antes da carga");
+            return;
+        }
+
+        var id = fichas[sorte.Next(fichas.Count)];
+        await IrAsync("Ficha do paciente", "/pacientes/" + id, "[data-ficha-cab]");
     }
 
     /// <summary>Na ficha, a aba Atendimentos (pelo endereço, como o clique na aba).</summary>
