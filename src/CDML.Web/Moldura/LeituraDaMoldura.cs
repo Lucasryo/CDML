@@ -71,6 +71,16 @@ public sealed class CacheDaMoldura : IDisposable
     private readonly ConcurrentDictionary<Guid, (RetratoDaMoldura Retrato, DateTimeOffset Em)> _retratos = new();
     private volatile bool _clinicaPronta;
 
+    /// <summary>
+    /// Só a prévia: o "ver como" troca o perfil da MESMA pessoa e o "primeiro uso" desfaz a configuração. Nenhum retrato guardado
+    /// vale mais, e a clínica volta a ser avaliada (CI do #317: o Master herdava, por 20 s, a moldura do perfil anterior, sem o anel).
+    /// </summary>
+    public void RecomecarNaPrevia()
+    {
+        _clinicaPronta = false;
+        EsquecerTodos();
+    }
+
     internal RetratoDaMoldura? Atual(Guid usuario, DateTimeOffset agora) =>
         _retratos.TryGetValue(usuario, out var r) && agora - r.Em < Validade ? r.Retrato : null;
 
@@ -95,7 +105,7 @@ public sealed class CacheDaMoldura : IDisposable
     /// descarte. Antes ela ficava para sempre no processo: um passo desfeito depois (uma sala inativada, uma conta apagada) não
     /// trazia o anel de volta até o sistema reiniciar.
     /// </summary>
-    internal bool ClinicaProntaEm(DateTimeOffset agora) => _clinicaPronta && agora.UtcTicks - Interlocked.Read(ref _prontaEm) < Validade.Ticks;
+    public bool ClinicaProntaEm(DateTimeOffset agora) => _clinicaPronta && agora.UtcTicks - Interlocked.Read(ref _prontaEm) < Validade.Ticks;
 
     internal void MarcarClinicaProntaEm(DateTimeOffset agora)
     {
