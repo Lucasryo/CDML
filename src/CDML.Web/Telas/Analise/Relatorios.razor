@@ -140,7 +140,9 @@
                     @if (r.Grafico is { } g && g.Grupos.Count > 0 && g.Grupos.Any(x => x.Any(v => v is > 0)))
                     {
                         <div class="cartao relatorio__grafico" data-relatorio-grafico>
-                            <GraficoDeBarras Grupos="g.Grupos" Classes="@ClassesDoGrafico.Take(g.Series.Count).ToList()" Rotulos="g.Rotulos" Descricao="@g.Descricao" />
+                            <ParteSegura Nome="O gráfico">
+                                <GraficoDeBarras Grupos="g.Grupos" Classes="@ClassesDoGrafico.Take(g.Series.Count).ToList()" Rotulos="g.Rotulos" Descricao="@g.Descricao" />
+                            </ParteSegura>
                             @if (g.Series.Count > 1)
                             {
                                 <div class="legenda">

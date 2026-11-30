@@ -12,3 +12,6 @@ TestResults/
 appsettings.*.local.json
 artefatos/
 __pycache__/
+
+# v98 (item 15): os relatos do "Algo não funcionou?" (pasta do servidor, nunca no repositório)
+src/CDML.Web/relatos/

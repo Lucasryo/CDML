@@ -42,9 +42,11 @@
                 <Indicador Rotulo="Saldo previsto no fim do mês" Indice="3" Apoio="@($"hoje: {Formato.Dinheiro(f.SaldoHoje)}")"><Valor Quantia="f.SaldoPrevistoNoFim" /></Indicador>
             </FaixaDeIndicadores>
             <div class="cartao">
-                <GraficoDeBarras Grupos="f.Semanas.Select(s => (IReadOnlyList<decimal?>)[s.EntradasPrevistas, s.EntradasRealizadas, s.SaidasPrevistas, s.SaidasRealizadas]).ToList()"
-                                 Classes="ClassesDasBarras" Series="SeriesDasBarras" Dinheiro="true" Rotulos="f.Semanas.Select(s => s.Rotulo).ToList()"
-                                 Descricao="Entradas e saídas por semana, previstas e realizadas; os números estão na tabela abaixo." />
+                <ParteSegura Nome="O gráfico">
+                    <GraficoDeBarras Grupos="f.Semanas.Select(s => (IReadOnlyList<decimal?>)[s.EntradasPrevistas, s.EntradasRealizadas, s.SaidasPrevistas, s.SaidasRealizadas]).ToList()"
+                                     Classes="ClassesDasBarras" Series="SeriesDasBarras" Dinheiro="true" Rotulos="f.Semanas.Select(s => s.Rotulo).ToList()"
+                                     Descricao="Entradas e saídas por semana, previstas e realizadas; os números estão na tabela abaixo." />
+                </ParteSegura>
                 <div class="legenda">
                     <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-previsto)"></span>Previsto</span>
                     <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Entrou</span>

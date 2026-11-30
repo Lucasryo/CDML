@@ -49,6 +49,7 @@ public sealed class Vigia
                   const achado = texto.match(new RegExp(padrao));
                   return {
                     falhaNaTela: visivel('#blazor-error-ui'),
+                    parteQuebrada: [...document.querySelectorAll('[data-parte-quebrada]')].filter(e => e.offsetParent !== null).map(e => e.getAttribute('data-parte-quebrada')).join(', ') || null,
                     semConexao: visivel('#components-reconnect-modal') && !!document.querySelector('#components-reconnect-modal.components-reconnect-failed, #components-reconnect-modal.components-reconnect-rejected'),
                     rolagemDeLado: Math.max(document.documentElement.scrollWidth, window.innerWidth) > document.documentElement.clientWidth + 1, // no celular (isMobile) a janela cresce junto com a página: compara com a largura da tela
                     textoSuspeito: achado ? texto.substring(Math.max(0, achado.index - 40), achado.index + 40).replace(/\s+/g, ' ') : null
@@ -56,6 +57,8 @@ public sealed class Vigia
                 }
                 """, TextoQueDenunciaDefeito);
             if (estado.FalhaNaTela) Anotar("a tela mostrou \"Algo falhou nesta tela\"");
+            // v98 (item 7): a parte que quebra vira aviso e o resto segue; para o robô, continua sendo defeito.
+            if (estado.ParteQuebrada is { } parte) Anotar($"uma parte da tela quebrou: {parte}");
             if (estado.SemConexao) Anotar("a conexão com o servidor caiu e não voltou");
             if (estado.RolagemDeLado) Anotar($"rolagem de lado em {pagina.ViewportSize?.Width} px");
             if (estado.TextoSuspeito is { } t) Anotar($"texto suspeito na tela: \"…{t}…\"");
@@ -88,6 +91,8 @@ public sealed class Vigia
     private sealed class EstadoDaTela
     {
         public bool FalhaNaTela { get; set; }
+
+        public string? ParteQuebrada { get; set; }
 
         public bool SemConexao { get; set; }
 
