@@ -1,6 +1,7 @@
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Cobranca;
 using CDML.Aplicacao.Financeiro.Servicos;
+using CDML.Aplicacao.Implantacao;
 using CDML.Aplicacao.Portas;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -74,7 +75,10 @@ public sealed partial class TarefaDasRecorrencias(
         using var relogio = new PeriodicTimer(TimeSpan.FromDays(1));
         do
         {
-            await RodarUmaVezAsync(stoppingToken);
+            if (!PausaDasTarefas.Pausadas)
+            {
+                await RodarUmaVezAsync(stoppingToken);
+            }
         }
         while (await relogio.WaitForNextTickAsync(stoppingToken));
     }

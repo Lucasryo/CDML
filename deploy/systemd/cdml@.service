@@ -17,6 +17,9 @@ ExecStart=/usr/bin/dotnet /opt/cdml/%i/CDML.Web.dll
 EnvironmentFile=/etc/cdml/cdml.env
 # Cada cor no seu soquete. ASPNETCORE_URLS NÃO pode estar no cdml.env: lá ele valeria para as duas cores.
 Environment=ASPNETCORE_URLS=http://unix:/run/cdml-%i/cdml.sock
+# Escoamento da troca (v98): com este arquivo presente, as tarefas em segundo plano desta cor pulam a rodada. Fica na
+# pasta de execução da cor, que o systemd apaga quando ela para (ver cores.sh, escoar_e_desligar_cor).
+Environment=Tarefas__ArquivoDePausa=/run/cdml-%i/escoando
 Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_PRINT_TELEMETRY_MESSAGE=false
 Restart=on-failure
 RestartSec=5

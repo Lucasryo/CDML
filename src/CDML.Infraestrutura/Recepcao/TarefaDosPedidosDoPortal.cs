@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Implantacao;
 using CDML.Aplicacao.Portal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,7 +47,10 @@ public sealed partial class TarefaDosPedidosDoPortal(IServiceScopeFactory escopo
         using var relogio = new PeriodicTimer(TimeSpan.FromMinutes(Math.Max(1, opcoes.IntervaloEmMinutos)));
         do
         {
-            await RodarUmaVezAsync(stoppingToken);
+            if (!PausaDasTarefas.Pausadas)
+            {
+                await RodarUmaVezAsync(stoppingToken);
+            }
         }
         while (await relogio.WaitForNextTickAsync(stoppingToken));
     }
