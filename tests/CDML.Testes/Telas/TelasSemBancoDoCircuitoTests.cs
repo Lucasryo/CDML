@@ -17,6 +17,7 @@ using CDML.Infraestrutura.Treinamento;
 using CDML.Integracoes;
 using CDML.Web;
 using CDML.Web.Entrada;
+using CDML.Web.Entrada.Sessao;
 using CDML.Web.Ligacoes;
 using FluentAssertions;
 using Microsoft.AspNetCore.Builder;
@@ -67,19 +68,38 @@ public class TelasSemBancoDoCircuitoTests
         return b.Build().Services.CreateScope().ServiceProvider;
     }
 
-    /// <summary>Os tipos que as telas injetam (o nome, como está no @inject), por arquivo.</summary>
+    /// <summary>
+    /// Os tipos que as telas injetam (o nome, como está no código), por arquivo: o @inject dos .razor e o [Inject] dos .razor e dos .cs
+    /// (as bases de página e o @code). As peças da prévia ficam de fora (os falsos dela não têm banco).
+    /// </summary>
     private static IEnumerable<(string Arquivo, string Tipo)> InjetadosNasTelas()
     {
         var raiz = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/CDML.Web"));
-        foreach (var arquivo in Directory.EnumerateFiles(raiz, "*.razor", SearchOption.AllDirectories))
+        var razor = Directory.EnumerateFiles(raiz, "*.razor", SearchOption.AllDirectories).ToDictionary(a => a, File.ReadAllText);
+        foreach (var arquivo in razor.Keys.Concat(Directory.EnumerateFiles(raiz, "*.cs", SearchOption.AllDirectories)))
         {
-            if (arquivo.Contains($"{Path.DirectorySeparatorChar}Previa{Path.DirectorySeparatorChar}", StringComparison.Ordinal)) continue;
-            var texto = File.ReadAllText(arquivo);
-            if (SemCircuito(Path.GetRelativePath(raiz, arquivo), texto)) continue;
-            foreach (Match m in Regex.Matches(texto, @"^@inject\s+([\w.<>]+)\s+\w+", RegexOptions.Multiline))
-                yield return (Path.GetRelativePath(raiz, arquivo), m.Groups[1].Value);
+            if (arquivo.Contains($"{Path.DirectorySeparatorChar}Previa{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                || arquivo.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)) continue;
+            var texto = razor.TryGetValue(arquivo, out var t) ? t : File.ReadAllText(arquivo);
+            var relativo = Path.GetRelativePath(raiz, arquivo);
+            if (SemCircuito(relativo, texto)) continue;
+            // A base de página (.cs) que só as páginas sem circuito herdam fica de fora com elas.
+            if (arquivo.EndsWith(".cs", StringComparison.Ordinal) && Regex.Match(texto, @"\bclass\s+(\w+)") is { Success: true } classe)
+            {
+                var herdeiras = razor.Where(r => Regex.IsMatch(r.Value, $@"^@inherits\s+([\w.]+\.)?{classe.Groups[1].Value}\s*$", RegexOptions.Multiline)).ToList();
+                if (herdeiras.Count > 0 && herdeiras.TrueForAll(r => SemCircuito(Path.GetRelativePath(raiz, r.Key), r.Value))) continue;
+            }
+
+            foreach (var tipo in Injetados(texto)) yield return (relativo, tipo);
         }
     }
+
+    /// <summary>Os nomes dos tipos injetados num arquivo: @inject e [Inject] (propriedade).</summary>
+    internal static IEnumerable<string> Injetados(string texto) =>
+        Regex.Matches(texto, @"^@inject\s+([\w.<>,\s]+?)\s+\w+\s*$", RegexOptions.Multiline).Select(m => m.Groups[1].Value)
+            .Concat(Regex.Matches(texto, @"\[Inject\]\s*(?:(?:public|protected|private|internal|required)\s+)*([\w.<>,\s]+?)\??\s+\w+\s*\{", RegexOptions.Multiline)
+                .Select(m => m.Groups[1].Value))
+            .Select(n => Regex.Replace(n, @"\s+", string.Empty));
 
     /// <summary>
     /// A página de servidor, sem circuito (<see cref="ModoDasTelasDeEntrada"/>): as de /entrar e as do portal do paciente, e as peças
@@ -92,23 +112,90 @@ public class TelasSemBancoDoCircuitoTests
         return rotas.TrueForAll(r => ModoDasTelasDeEntrada.EhTelaDeEntrada(new Microsoft.AspNetCore.Http.PathString(r)));
     }
 
-    private static readonly Assembly[] Assemblies =
-        [typeof(RegistroDasTelas).Assembly, typeof(IDadosDoFinanceiro).Assembly, typeof(BancoCdml).Assembly, typeof(CDML.Dominio.Financeiro.Autor).Assembly];
-
-    private static Type? Achar(string nome)
+    /// <summary>Todos os tipos carregados (do sistema e do .NET), pelo nome simples e pelo completo. Lido depois do registro.</summary>
+    private static readonly Lazy<ILookup<string, Type>> Tipos = new(() =>
     {
-        var simples = nome.Contains('.') ? nome[(nome.LastIndexOf('.') + 1)..] : nome;
-        return Assemblies.SelectMany(a => a.GetTypes()).FirstOrDefault(t => t.FullName == nome || (t.Name == simples && (t.IsInterface || t.IsClass)));
+        Registro();
+        return AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic)
+            .SelectMany(a =>
+            {
+                try { return a.GetExportedTypes(); }
+                catch (Exception e) when (e is ReflectionTypeLoadException or NotSupportedException or FileNotFoundException) { return []; }
+            })
+            .Where(t => !t.IsNested || t.IsNestedPublic)
+            .SelectMany(t => new[] { (t.Name, t), (t.FullName ?? t.Name, t) })
+            .ToLookup(x => x.Item1, x => x.t);
+    });
+
+    /// <summary>O tipo pelo nome do código ("IContasAPagar", "CDML.Web.Dialogos", "ILogger&lt;Agenda&gt;", "Func&lt;IX&gt;"); nulo se não achou.</summary>
+    internal static Type? Achar(string nome)
+    {
+        var generico = Regex.Match(nome, @"^([\w.]+)<(.+)>$");
+        if (generico.Success)
+        {
+            var argumentos = DividirArgumentos(generico.Groups[2].Value).Select(Achar).ToList();
+            var aberto = Achar($"{generico.Groups[1].Value}`{argumentos.Count}");
+            if (aberto is null || argumentos.Any(x => x is null)) return null;
+            // Um argumento que é tela (ILogger<Agenda>) não importa ao guarda: vale o genérico aberto.
+            try { return aberto.MakeGenericType([.. argumentos!]); }
+            catch (ArgumentException) { return aberto; }
+        }
+
+        var candidatos = Tipos.Value[nome].Distinct().ToList();
+        // Nome simples repetido em dois lugares: o do sistema (CDML) vem antes.
+        return candidatos.Find(t => t.Namespace?.StartsWith("CDML", StringComparison.Ordinal) == true) ?? candidatos.FirstOrDefault();
     }
+
+    private static List<string> DividirArgumentos(string lista)
+    {
+        var partes = new List<string>();
+        var nivel = 0;
+        var inicio = 0;
+        for (var i = 0; i < lista.Length; i++)
+        {
+            if (lista[i] == '<') nivel++;
+            else if (lista[i] == '>') nivel--;
+            else if (lista[i] == ',' && nivel == 0)
+            {
+                partes.Add(lista[inicio..i]);
+                inicio = i + 1;
+            }
+        }
+
+        partes.Add(lista[inicio..]);
+        return partes;
+    }
+
+    /// <summary>Até onde o guarda segue as dependências. Mais fundo que isso, reprova (nunca passa calado).</summary>
+    private const int ProfundidadeMaxima = 12;
+
+    /// <summary>
+    /// Quem recebe a fábrica de escopos ou o provedor e resolve sozinho, conferido à mão (o guarda não vê o que ele resolve).
+    /// </summary>
+    private static readonly Dictionary<Type, string> ConferidosAMao = new()
+    {
+        [typeof(EscopoDeOperacao)] = "é o próprio mecanismo: abre o escopo de UMA operação, com quem está na tela",
+        [typeof(CDML.Web.Moldura.LeituraDaMoldura)] = "abre o escopo pelo EscopoDeOperacao, numa vaga, e lê uma coisa depois da outra",
+        [typeof(CacheDeAcessos)] = "único no processo: cada leitura das permissões abre e fecha o próprio escopo",
+        [typeof(CDML.Web.Design.ClinicaDaFolha)] = "só resolve o IDocumentosNaTela, contrato de tela pelo PorOperacao",
+    };
 
     /// <summary>
     /// O caminho até o banco que não passa por um PorOperacao, ou nulo. Uma instância que é DispatchProxy (o PorOperacao) para a busca:
-    /// dali em diante cada chamada tem o próprio escopo.
+    /// dali em diante cada chamada tem o próprio escopo. Func&lt;T&gt;, Lazy&lt;T&gt; e IEnumerable&lt;T&gt; seguem para o T; quem pede a
+    /// fábrica de escopos ou o provedor, fora dos <see cref="ConferidosAMao"/>, reprova.
     /// </summary>
-    internal static string? CaminhoAteOBanco(IServiceProvider s, Type tipo, HashSet<Type> vistos, int profundidade = 0)
+    internal static string? CaminhoAteOBanco(IServiceProvider s, Type tipo, HashSet<Type> vistos, int profundidade = 0, int limite = ProfundidadeMaxima)
     {
         if (TiposDoBanco.Any(b => b.IsAssignableFrom(tipo))) return tipo.Name;
-        if (profundidade > 6 || !vistos.Add(tipo) || tipo.Namespace?.StartsWith("CDML", StringComparison.Ordinal) != true) return null;
+        if (tipo.IsGenericType && tipo.GetGenericTypeDefinition() is var aberto
+            && (aberto == typeof(Func<>) || aberto == typeof(Lazy<>) || aberto == typeof(IEnumerable<>)))
+        {
+            return CaminhoAteOBanco(s, tipo.GetGenericArguments()[0], vistos, profundidade, limite) is { } dentro ? $"{aberto.Name.Split('`')[0]}<{dentro}>" : null;
+        }
+
+        if (!vistos.Add(tipo) || tipo.Namespace?.StartsWith("CDML", StringComparison.Ordinal) != true) return null;
+        if (profundidade > limite) return $"{tipo.Name} (mais fundo que {limite} níveis: o guarda não seguiu; aumente a ProfundidadeMaxima)";
         object? instancia;
         try { instancia = s.GetService(tipo); }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException) { instancia = null; }
@@ -120,25 +207,66 @@ public class TelasSemBancoDoCircuitoTests
         var construtor = concreto.GetConstructors().OrderByDescending(c => c.GetParameters().Length).FirstOrDefault();
         foreach (var p in construtor?.GetParameters() ?? [])
         {
-            if (CaminhoAteOBanco(s, p.ParameterType, vistos, profundidade + 1) is { } resto) return $"{concreto.Name} → {resto}";
+            if ((p.ParameterType == typeof(IServiceScopeFactory) || p.ParameterType == typeof(IServiceProvider)) && !ConferidosAMao.ContainsKey(concreto))
+                return $"{concreto.Name} → {p.ParameterType.Name} (resolve sozinho: o guarda não vê o quê; confira e ponha em ConferidosAMao)";
+            if (CaminhoAteOBanco(s, p.ParameterType, vistos, profundidade + 1, limite) is { } resto) return $"{concreto.Name} → {resto}";
         }
 
         return null;
     }
 
+    /// <summary>O que o guarda acusa numa lista de injeções: o tipo que ele não achou e o que chega ao banco sem PorOperacao.</summary>
+    internal static List<string> Conferir(IServiceProvider s, IEnumerable<(string Arquivo, string Tipo)> injetados)
+    {
+        var soltos = new List<string>();
+        foreach (var grupo in injetados.GroupBy(x => x.Tipo))
+        {
+            var onde = string.Join(", ", grupo.Select(g => Path.GetFileNameWithoutExtension(g.Arquivo)).Distinct().Take(4));
+            if (Achar(grupo.Key) is not { } tipo) soltos.Add($"{grupo.Key} ({onde}): tipo injetado que o guarda não achou");
+            else if (CaminhoAteOBanco(s, tipo, []) is { } caminho) soltos.Add($"{grupo.Key} ({onde}): {caminho}");
+        }
+
+        return soltos;
+    }
+
     [Fact]
     public void Nenhuma_tela_injeta_servico_que_chega_ao_banco_do_circuito()
     {
-        var s = Registro();
-        var soltos = new List<string>();
-        foreach (var grupo in InjetadosNasTelas().GroupBy(x => x.Tipo))
-        {
-            if (Achar(grupo.Key) is not { } tipo) continue;
-            if (CaminhoAteOBanco(s, tipo, []) is { } caminho)
-                soltos.Add($"{grupo.Key} ({string.Join(", ", grupo.Select(g => Path.GetFileNameWithoutExtension(g.Arquivo)).Distinct().Take(4))}): {caminho}");
-        }
+        var injetados = InjetadosNasTelas().ToList();
+        injetados.Should().Contain(i => i.Tipo == "IKitsNaTela", "o guarda lê também o [Inject] (o Atendimento recebe os kits assim)");
+        string.Join("\n", Conferir(Registro(), injetados)).Should().BeEmpty(
+            "a tela fala com o banco só pelo PorOperacao (um escopo e um DbContext por chamada, na vaga do circuito)");
+    }
 
-        string.Join("\n", soltos).Should().BeEmpty("a tela fala com o banco só pelo PorOperacao (um escopo e um DbContext por chamada, na vaga do circuito)");
+    /// <summary>Ajustes da Qualidade sobre o 35a49923: o tipo que o guarda não acha reprova; [Inject], Func, Lazy, a fábrica de escopos e o fundo demais também.</summary>
+    [Fact]
+    public void O_guarda_reprova_o_que_nao_acha_e_segue_Inject_Func_Lazy_e_a_fabrica_de_escopos()
+    {
+        var s = Registro();
+        Conferir(s, [("Telas/Exemplo.razor", "ITipoQueNaoExiste")]).Should().ContainSingle()
+            .Which.Should().Contain("tipo injetado que o guarda não achou");
+        Conferir(s, [("Telas/Exemplo.razor", "NavigationManager"), ("Telas/Exemplo.razor", "ILogger<Agenda>")]).Should().BeEmpty("tipos do .NET são achados");
+
+        Injetados("@inject IContasAPagar Contas\n[Inject] private ServicoDaAgenda Agenda { get; set; } = default!;\n[Inject] protected ILogger<X> Log { get; set; }")
+            .Should().Equal("IContasAPagar", "ServicoDaAgenda", "ILogger<X>");
+
+        CaminhoAteOBanco(s, typeof(Func<CDML.Aplicacao.Recepcao.ServicoDaAgenda>), []).Should().StartWith("Func<");
+        CaminhoAteOBanco(s, typeof(Lazy<CDML.Aplicacao.Recepcao.ServicoDaAgenda>), []).Should().StartWith("Lazy<");
+        CaminhoAteOBanco(s, typeof(ServicoQueAbreEscopo), []).Should().Contain("IServiceScopeFactory");
+        CaminhoAteOBanco(s, typeof(EscopoDeOperacao), []).Should().BeNull("o mecanismo foi conferido à mão");
+        CaminhoAteOBanco(s, typeof(ServicoPorFora), [], limite: 0).Should().Contain("mais fundo que 0 níveis");
+    }
+
+    /// <summary>Só para a prova: um serviço que abre o próprio escopo e resolve sozinho.</summary>
+    public sealed class ServicoQueAbreEscopo(IServiceScopeFactory fabrica)
+    {
+        public IServiceScopeFactory Fabrica { get; } = fabrica;
+    }
+
+    /// <summary>Só para a prova: o banco a dois níveis.</summary>
+    public sealed class ServicoPorFora(CDML.Aplicacao.Recepcao.ServicoDaAgenda agenda)
+    {
+        public CDML.Aplicacao.Recepcao.ServicoDaAgenda Agenda { get; } = agenda;
     }
 
     /// <summary>A prova do contrário: um serviço de aplicação registrado direto no escopo é acusado; pelo PorOperacao, não.</summary>
