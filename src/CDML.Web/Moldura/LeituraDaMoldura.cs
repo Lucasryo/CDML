@@ -75,6 +75,16 @@ public sealed class CacheDaMoldura : IDisposable
 
     internal void MarcarClinicaPronta() => _clinicaPronta = true;
 
+    /// <summary>
+    /// Só a prévia: o "ver como" troca o perfil da MESMA pessoa e o "primeiro uso" desfaz a configuração. Nenhum retrato guardado
+    /// vale mais, e a clínica volta a ser avaliada (CI do #317: o Master herdava, por 20 s, a moldura do perfil anterior, sem o anel).
+    /// </summary>
+    public void RecomecarNaPrevia()
+    {
+        _clinicaPronta = false;
+        EsquecerTodos();
+    }
+
     internal RetratoDaMoldura? Atual(Guid usuario, DateTimeOffset agora) =>
         _retratos.TryGetValue(usuario, out var r) && agora - r.Em < Validade ? r.Retrato : null;
 
