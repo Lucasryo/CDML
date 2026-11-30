@@ -46,8 +46,12 @@ public sealed class CacheDaMoldura : IDisposable
 
     private void EsquecerTodos()
     {
-        Interlocked.Increment(ref _geracao);
-        _clinicaPronta = false;
+        lock (_travaDaMarca)
+        {
+            Interlocked.Increment(ref _geracao);
+            _clinicaPronta = false;
+        }
+
         _retratos.Clear();
     }
 
@@ -92,13 +96,20 @@ public sealed class CacheDaMoldura : IDisposable
     /// <summary>A pessoa gravou algo: a próxima moldura dela lê de novo.</summary>
     public void Invalidar(Guid usuario)
     {
-        Interlocked.Increment(ref _geracao);
+        lock (_travaDaMarca)
+        {
+            Interlocked.Increment(ref _geracao);
+            // A gravação pode ter sido da configuração (um passo desfeito): o anel volta a ser avaliado na próxima moldura.
+            _clinicaPronta = false;
+        }
+
         _retratos.TryRemove(usuario, out _);
-        // A gravação pode ter sido da configuração (um passo desfeito): o anel volta a ser avaliado na próxima moldura.
-        _clinicaPronta = false;
     }
 
     private long _prontaEm;
+
+    /// <summary>A geração e a marca mudam juntas: uma avaliação não remarca "pronta" no meio de um descarte.</summary>
+    private readonly object _travaDaMarca = new();
 
     /// <summary>
     /// v98-2 (Chefe, 30/11/2026): a marca "clínica pronta" vale o mesmo que um retrato (<see cref="Validade"/>) e cai com qualquer
@@ -107,10 +118,18 @@ public sealed class CacheDaMoldura : IDisposable
     /// </summary>
     public bool ClinicaProntaEm(DateTimeOffset agora) => _clinicaPronta && agora.UtcTicks - Interlocked.Read(ref _prontaEm) < Validade.Ticks;
 
-    internal void MarcarClinicaProntaEm(DateTimeOffset agora)
+    /// <summary>
+    /// Marca "pronta" só se nada foi descartado desde que a leitura começou (<paramref name="geracaoDaLeitura"/>): a avaliação que
+    /// começou antes de uma gravação na configuração pode ter lido o passo ainda pronto (revisão da Qualidade do cb729931).
+    /// </summary>
+    internal void MarcarClinicaProntaEm(DateTimeOffset agora, long geracaoDaLeitura)
     {
-        Interlocked.Exchange(ref _prontaEm, agora.UtcTicks);
-        _clinicaPronta = true;
+        lock (_travaDaMarca)
+        {
+            if (geracaoDaLeitura != Geracao) return;
+            Interlocked.Exchange(ref _prontaEm, agora.UtcTicks);
+            _clinicaPronta = true;
+        }
     }
 }
 
@@ -178,7 +197,7 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
                 if (!comVaga) return Vazio;   // o circuito fechou: a pessoa saiu
             }
 
-            var retrato = await Task.Run(() => LerEmSequenciaAsync(servicos, quem)).ConfigureAwait(false);
+            var retrato = await Task.Run(() => LerEmSequenciaAsync(servicos, quem, geracao)).ConfigureAwait(false);
             if (quem.Id is { } id) cache.Guardar(id, retrato, relogio.Agora, geracao);
             return retrato;
         }
@@ -198,7 +217,7 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
     }
 
     /// <summary>Uma leitura depois da outra (nada em paralelo no mesmo escopo). Cada parte que falha só some, sem levar as outras.</summary>
-    private async Task<RetratoDaMoldura> LerEmSequenciaAsync(IServiceProvider s, Quem quem)
+    private async Task<RetratoDaMoldura> LerEmSequenciaAsync(IServiceProvider s, Quem quem, long geracao)
     {
 #pragma warning disable CA1859 // o retrato guarda o conjunto que o serviço devolve, sem copiar
         IReadOnlySet<string> desligados = new HashSet<string>();
@@ -236,7 +255,7 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
             try
             {
                 roteiro = await primeira.AvaliarAsync().ConfigureAwait(false);
-                if (roteiro.ProntoParaAbrir) cache.MarcarClinicaProntaEm(relogio.Agora);
+                if (roteiro.ProntoParaAbrir) cache.MarcarClinicaProntaEm(relogio.Agora, geracao);
                 if (s.GetService<MemoriaDaLeitura>() is { } memoria) memoria.Roteiro = roteiro;
             }
             catch (Exception ex) when (ex is not ObjectDisposedException and not OperationCanceledException) { NaoLeu(log, ex, "anel da primeira configuração"); }
