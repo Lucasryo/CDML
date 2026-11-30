@@ -1,0 +1,191 @@
+@page "/configuracao/manual"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(A.ConfigurarRecursos)]
+@using A = CDML.Dominio.Acesso.PermissoesDoAcesso
+@inject CDML.Web.Estaticos.ArquivosComVersao Arquivos
+@inject ILogger<ManualVisual> Log
+@* v98 (plano "páginas grandes", item 17): o manual vivo de cores, componentes e palavras. Nada copiado à mão: as cores vêm do
+   tokens.css servido agora, nos dois temas, com o contraste medido; cada componente é o de verdade, desenhado pelo código; as
+   palavras são as da regra "palavra" do conferir-padroes. ManualVisualTests reprova token sem família, par abaixo do AA,
+   componente novo fora daqui e palavra que divergir. Só para quem configura os recursos (Master). *@
+
+<PageTitle>Manual visual · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Manual visual" Serve="Cores, componentes e palavras do sistema, desenhados pelo próprio código." />
+
+<nav class="linha g-8 manual__atalhos" aria-label="Partes do manual">
+    <Botao Tipo="texto" Href="configuracao/manual#cores" data-acao="ir-cores">Cores</Botao>
+    <Botao Tipo="texto" Href="configuracao/manual#contraste" data-acao="ir-contraste">Contraste</Botao>
+    <Botao Tipo="texto" Href="configuracao/manual#componentes" data-acao="ir-componentes">Componentes</Botao>
+    <Botao Tipo="texto" Href="configuracao/manual#palavras" data-acao="ir-palavras">Palavras</Botao>
+</nav>
+
+<section class="secao" id="cores" aria-labelledby="manual-cores" data-manual-cores>
+    <div class="secao__cab"><h2 id="manual-cores" class="t-20">Cores</h2><span class="t-12 suave">Claro e escuro, lidos do tokens.css</span></div>
+    @if (_cores is null && !_falhou)
+    {
+        <div class="pilha g-8" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="medio" /><Esqueleto Tamanho="longo" /></div>
+    }
+    else if (_cores is null)
+    {
+        <FalhaAoCarregar Titulo="Não consegui ler as cores" Texto="O tokens.css não foi lido. A tela continua igual." OnTentarDeNovo="CarregarAsync" />
+    }
+    else
+    {
+        @foreach (var g in ManualVivo.Grupos)
+        {
+            var tokens = _cores.Where(c => ManualVivo.GrupoDe(c.Nome) == g).ToList();
+            <div class="pilha g-8" data-manual-grupo="@g.Titulo">
+                <h3 class="t-16">@g.Titulo <span class="t-12 suave">@tokens.Count</span></h3>
+                <p class="t-14 suave">@g.Uso</p>
+                <ul class="manual__cores" role="list">
+                    @foreach (var c in tokens)
+                    {
+                        <li class="manual__cor" data-token="@c.Nome">
+                            <span class="manual__amostras" aria-hidden="true">
+                                <span class="manual__amostra" style="--amostra: @(Var(c.Nome))"></span>
+                                <span class="manual__amostra" data-tema="escuro" style="--amostra: @(Var(c.Nome))"></span>
+                            </span>
+                            <span class="pilha g-4 manual__nome">
+                                <code class="t-12">@c.Nome</code>
+                                <span class="t-12 suave">@c.Claro · @c.Escuro</span>
+                            </span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    }
+</section>
+
+<section class="secao" id="contraste" aria-labelledby="manual-contraste" data-manual-contraste>
+    <div class="secao__cab"><h2 id="manual-contraste" class="t-20">Contraste</h2><span class="t-12 suave">AA: 4,5 para texto, 3 para contorno e ícone</span></div>
+    @if (_medidos is { } medidos)
+    {
+        <div class="tabela-rolagem">
+            <table class="tabela">
+                <thead><tr><th scope="col">Onde</th><th scope="col">Exemplo</th><th scope="col" class="num">Claro</th><th scope="col" class="num">Escuro</th><th scope="col">AA</th></tr></thead>
+                <tbody>
+                    @foreach (var m in medidos)
+                    {
+                        <tr data-par="@m.Par.Frente">
+                            <td>@m.Par.Onde</td>
+                            <td><span class="manual__par" style="--frente: @(Var(m.Par.Frente)); --fundo: @(Var(m.Par.Fundo))">Aa 123</span>
+                                <span class="manual__par" data-tema="escuro" style="--frente: @(Var(m.Par.Frente)); --fundo: @(Var(m.Par.Fundo))">Aa 123</span></td>
+                            <td class="num">@Razao(m.Claro)</td>
+                            <td class="num">@Razao(m.Escuro)</td>
+                            <td>@if (m.Passa) {<Selo Tipo="sucesso" Texto="Passa" />} else {<Selo Tipo="erro" Texto="Abaixo" />}</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="secao" id="componentes" aria-labelledby="manual-componentes" data-manual-componentes>
+    <div class="secao__cab"><h2 id="manual-componentes" class="t-20">Componentes</h2><span class="t-12 suave">@ManualVivo.Mostrados.Count aqui · @ManualVivo.NasTelas.Count nas telas</span></div>
+    <div class="grade grade--3 manual__pecas">
+        <ParteSegura Nome="Botao"><div class="manual__peca" data-peca="Botao"><code class="t-12">Botao</code>
+            <div class="linha linha--quebra g-8">
+                <Botao Tipo="principal">Receber R$ 180,00</Botao><Botao>Remarcar</Botao><Botao Tipo="texto">Cancelar</Botao>
+                <Botao Tipo="perigo-contorno">Marcar como faltou</Botao><Botao Desabilitado="true" Dica="Falta o CPF para emitir a nota.">Emitir nota</Botao>
+            </div></div></ParteSegura>
+        <ParteSegura Nome="Aviso"><div class="manual__peca pilha g-8" data-peca="Aviso"><code class="t-12">Aviso</code>
+            <Aviso Tipo="sucesso" Compacto="true">Recebido. O recibo está pronto.</Aviso>
+            <Aviso Tipo="atencao" Compacto="true">A guia vence amanhã.</Aviso>
+            <Aviso Tipo="erro" Compacto="true">Não gravou. Tente de novo.</Aviso>
+            <Aviso Compacto="true">A agenda de dezembro abriu.</Aviso></div></ParteSegura>
+        <ParteSegura Nome="Selo"><div class="manual__peca" data-peca="Selo"><code class="t-12">Selo · Variacao · Valor</code>
+            <div class="linha linha--quebra g-8">
+                <Selo Tipo="sucesso" Texto="Pago" /><Selo Tipo="atencao" Texto="Vence hoje" /><Selo Tipo="erro" Texto="Vencido" />
+                <Selo Tipo="info" Texto="Convênio" /><Selo Texto="Rascunho" />
+            </div>
+            <div class="linha linha--quebra g-16"><Valor Quantia="12480.50m" Contar="false" /><Variacao Texto="+12% no mês" /><Variacao Tipo="ruim" Texto="-4% no mês" /></div></div></ParteSegura>
+        <ParteSegura Nome="Campos"><div class="manual__peca pilha g-8" data-peca="Campos"><code class="t-12">CampoTexto · CampoDinheiro · CampoSegmentado</code>
+            <CampoTexto Rotulo="Nome" Id="manual-nome" @bind-Valor="_nome" />
+            <CampoTexto Rotulo="CPF" Id="manual-cpf" Erro="Falta o CPF para emitir a nota." />
+            <CampoDinheiro Rotulo="Valor" Id="manual-valor" @bind-Valor="_valor" />
+            <CampoSegmentado Rotulo="Como pagou" Id="manual-forma" Opcoes="Formas" @bind-Valor="_forma" /></div></ParteSegura>
+        <ParteSegura Nome="Escolhas"><div class="manual__peca pilha g-8" data-peca="Escolhas"><code class="t-12">Interruptor · Dica</code>
+            <Interruptor Rotulo="Lembrete por WhatsApp" @bind-Valor="_lembrete" />
+            <span><Dica Texto="O valor vem da regra do profissional." Focavel="true"><Selo Tipo="info" Texto="Repasse 40%" /></Dica></span></div></ParteSegura>
+        <ParteSegura Nome="Progresso"><div class="manual__peca pilha g-8" data-peca="Progresso"><code class="t-12">Medidor · AnelDeProgresso · Passos · Esqueleto</code>
+            <Medidor Percentual="64" Rotulo="64% da meta" Marca="80" />
+            <div class="linha g-16"><AnelDeProgresso Feitos="3" Total="5" /><Passos Feitos="2" Total="4" /></div>
+            <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="curto" /></div></ParteSegura>
+        <ParteSegura Nome="Estados"><div class="manual__peca pilha g-8" data-peca="Estados"><code class="t-12">EstadoVazio · VazioDoFiltro</code>
+            <EstadoVazio Titulo="Nenhuma conta nesta semana" Texto="Quando houver, ela aparece aqui." />
+            <VazioDoFiltro Texto="Nenhum paciente com este nome." OnLimpar="() => { }" /></div></ParteSegura>
+        <ParteSegura Nome="Marca"><div class="manual__peca pilha g-8" data-peca="Marca"><code class="t-12">Logotipo · CabecalhoDaPagina · ParteSegura</code>
+            <Logotipo />
+            <p class="t-12 suave">O cabeçalho é o do topo desta tela; cada peça daqui está dentro de uma ParteSegura.</p></div></ParteSegura>
+    </div>
+    <div class="pilha g-8" data-manual-icones>
+        <h3 class="t-16">Ícones <span class="t-12 suave">@Icones.Desenhos.Count</span></h3>
+        <ul class="manual__icones" role="list">
+            @foreach (var nome in Icones.Desenhos.Keys.Order(StringComparer.Ordinal))
+            {
+                <li class="manual__icone" data-icone="@nome"><Icone Nome="@nome" /><span class="t-12 suave">@nome</span></li>
+            }
+        </ul>
+    </div>
+    <p class="t-12 suave" data-manual-nas-telas>Nas telas: @string.Join(" · ", ManualVivo.NasTelas.Keys.Order(StringComparer.Ordinal))</p>
+</section>
+
+<section class="secao" id="palavras" aria-labelledby="manual-palavras" data-manual-palavras>
+    <div class="secao__cab"><h2 id="manual-palavras" class="t-20">Palavras</h2><span class="t-12 suave">As mesmas da regra "palavra" do conferir-padroes</span></div>
+    <div class="grade grade--2">
+        <div class="tabela-rolagem">
+            <table class="tabela tabela--compacta manual__palavras">
+                <thead><tr><th scope="col">Evite</th><th scope="col">Escreva</th></tr></thead>
+                <tbody>
+                    @foreach (var p in ManualVivo.Palavras)
+                    {
+                        var partes = p.Split(" → ", 2);
+                        @* palavra-tecnica-justificada: a coluna "Evite" do manual mostra a palavra que a regra troca. *@
+                        <tr data-palavra><td>@partes[0]</td><td>@partes[1]</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <ul class="pilha g-16 manual__regras" role="list">
+            @foreach (var (regra, exemplo) in ManualVivo.ComoEscrever)
+            {
+                <li class="pilha g-4"><strong class="t-14">@regra</strong><span class="t-14 suave">@exemplo</span></li>
+            }
+        </ul>
+    </div>
+</section>
+
+@code {
+    private static readonly IReadOnlyList<Opcao> Formas = [new("pix", "Pix"), new("cartao", "Cartão"), new("dinheiro", "Dinheiro")];
+
+    private IReadOnlyList<TokenDeCor>? _cores;
+    private IReadOnlyList<ContrasteMedido>? _medidos;
+    private bool _falhou, _lembrete = true;
+    private string? _nome = "Ana Lima Prado", _forma = "pix";
+    private decimal? _valor = 180m;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _falhou = false;
+        try
+        {
+            var css = await Arquivos.LerTextoAsync("css/tokens.css") ?? ManualVivo.TokensEmbutidos();
+            _cores = css is null ? null : ManualVivo.LerCores(css);
+            _medidos = _cores is null ? null : ManualVivo.Medir(_cores);
+            _falhou = _cores is null;
+        }
+        catch (IOException ex)
+        {
+            Log.LogWarning(ex, "Manual visual: o tokens.css não foi lido");
+            _falhou = true;
+        }
+    }
+
+    /// <summary>O token como valor de dado do style (só nomes do tokens.css chegam aqui).</summary>
+    private static string Var(string token) => "var(" + token + ")";
+
+    private static string Razao(double? r) => r is { } v ? v.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) : "—";
+}

@@ -1,0 +1,20 @@
+/* v98 (plano "páginas grandes", item 17): o manual visual (Configuração › Manual visual). Só tokens. Cada amostra recebe a
+   cor por variável de dado (--amostra, --frente, --fundo); a de data-tema="escuro" relê o token no tema escuro. */
+.manual__atalhos { flex-wrap: wrap; }
+.manual__cores { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-8) var(--esp-16); grid-template-columns: repeat(auto-fill, minmax(var(--larg-280), 1fr)); }
+.manual__cor { display: flex; align-items: center; gap: var(--esp-8); min-width: 0; }
+.manual__amostras { display: inline-flex; flex: none; border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-8); overflow: hidden; }
+.manual__amostra { display: block; width: var(--controle-32); height: var(--controle-32); background: var(--amostra); }
+.manual__nome { min-width: 0; }
+.manual__nome code, .manual__nome span { overflow-wrap: anywhere; }
+.manual__par { display: inline-block; padding: var(--esp-4) var(--esp-8); border-radius: var(--raio-4); color: var(--frente); background: var(--fundo); border: var(--traco-1) solid var(--cor-borda); }
+.manual__peca { display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); min-width: 0; }
+.manual__icones { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-8); grid-template-columns: repeat(auto-fill, minmax(var(--larg-128), 1fr)); }
+.manual__icone { display: flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-32); min-width: 0; }
+.manual__regras { list-style: none; margin: 0; padding: 0; }
+/* As palavras quebram a linha: nada de rolar de lado no celular. */
+.tabela.manual__palavras th, .tabela.manual__palavras td { white-space: normal; overflow-wrap: break-word; }
+
+@media (max-width: 1023px) {
+  .manual__pecas.grade--3 { grid-template-columns: minmax(0, 1fr); }
+}

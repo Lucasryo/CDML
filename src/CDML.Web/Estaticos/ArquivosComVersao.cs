@@ -39,6 +39,16 @@ public sealed partial class ArquivosComVersao(IFileProvider arquivos)
         return versao;
     }
 
+    /// <summary>O texto de um arquivo do wwwroot (o manual visual lê o tokens.css); nulo se ele não existe.</summary>
+    public async Task<string?> LerTextoAsync(string caminho)
+    {
+        var arquivo = arquivos.GetFileInfo(caminho.TrimStart('/'));
+        if (!arquivo.Exists || arquivo.IsDirectory) return null;
+        await using var conteudo = arquivo.CreateReadStream();
+        using var leitor = new StreamReader(conteudo);
+        return await leitor.ReadToEndAsync();
+    }
+
     /// <summary>"/css/tokens.0a1b2c3d4e.css" → ("/css/tokens.css", "0a1b2c3d4e"); nulo se o nome não traz versão.</summary>
     public static (string Caminho, string Versao)? Separar(string? caminho)
     {
