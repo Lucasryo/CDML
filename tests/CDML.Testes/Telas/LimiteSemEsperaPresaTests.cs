@@ -186,6 +186,42 @@ public sealed class LimiteSemEsperaPresaTests
         rastro.Portao.SetResult();
     }
 
+    /// <summary>
+    /// v98 (Qualidade, nota a): o circuito fecha (a pessoa saiu da tela) com uma chamada esperando vaga. Antes, o Dispose do
+    /// SemaphoreSlim não soltava o WaitAsync e a chamada, com o escopo dela, ficava presa para sempre. Agora ela termina cancelada.
+    /// </summary>
+    [Fact]
+    public async Task Circuito_que_fecha_com_chamada_na_fila_solta_a_chamada()
+    {
+        var (circuito, rastro) = Montar();
+        var limite = circuito.GetRequiredService<LimiteDeLeituras>();
+        var filho = circuito.GetRequiredService<IFilho>();
+        var leitura = circuito.GetRequiredService<ILeitura>();
+        var cheio = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rastro.Mudou += () =>
+        {
+            if (rastro.FilhosDentro == LimiteDeLeituras.PorCircuito) cheio.TrySetResult();
+        };
+        var presos = Enumerable.Range(0, LimiteDeLeituras.PorCircuito).Select(_ => filho.LerAsync()).ToList();
+        await cheio.Task.WaitAsync(Prazo);
+
+        var naFila = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        limite.FilaMudou += n =>
+        {
+            if (n == 1) naFila.TrySetResult();
+        };
+        var esperando = leitura.LerAsync();
+        await naFila.Task.WaitAsync(Prazo);
+
+        limite.Dispose();   // o circuito fechou
+
+        await FluentActions.Awaiting(() => esperando.WaitAsync(Prazo)).Should().ThrowAsync<OperationCanceledException>(
+            "a chamada que esperava vaga termina quando o circuito fecha, em vez de ficar presa com o escopo aberto");
+        limite.NaFila.Should().Be(0);
+        rastro.Portao.SetResult();
+        await Task.WhenAll(presos.Select(p => p.ContinueWith(_ => { }, TaskScheduler.Default))).WaitAsync(Prazo);
+    }
+
     [Fact]
     public async Task Cliques_rapidos_nunca_tem_mais_escopos_vivos_que_o_teto_e_cada_escopo_fecha_depois_da_chamada()
     {

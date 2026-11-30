@@ -22,6 +22,9 @@ public sealed class LimiteDeLeituras : IDisposable
 
     private readonly SemaphoreSlim _vagas = new(PorCircuito, PorCircuito);
 
+    /// <summary>Cancela quem espera vaga quando o circuito fecha (o Dispose do SemaphoreSlim não solta os WaitAsync).</summary>
+    private readonly CancellationTokenSource _fechou = new();
+
     private int _naFila;
 
     /// <summary>Quantas chamadas esperam a vaga agora (diagnóstico e teste).</summary>
@@ -48,7 +51,8 @@ public sealed class LimiteDeLeituras : IDisposable
         FilaMudou?.Invoke(Interlocked.Increment(ref _naFila));
         try
         {
-            await _vagas.WaitAsync().ConfigureAwait(false);
+            // v98 (Qualidade, nota a): o circuito fechou com a chamada na fila → OperationCanceledException, e quem chamou fecha o escopo.
+            await _vagas.WaitAsync(_fechou.Token).ConfigureAwait(false);
         }
         finally
         {
@@ -66,5 +70,17 @@ public sealed class LimiteDeLeituras : IDisposable
         VagasMudaram?.Invoke();
     }
 
-    public void Dispose() => _vagas.Dispose();
+    /// <summary>
+    /// O circuito fechou: quem espera vaga é cancelado e fecha o próprio escopo. O SemaphoreSlim NÃO é descartado: o Dispose dele
+    /// esvazia a fila de espera antes de o cancelamento chegar, e a espera ficava presa para sempre (prova em LimiteSemEsperaPresaTests).
+    /// Sem AvailableWaitHandle ele não segura recurso do sistema.
+    /// </summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _fechado, 1) == 1) return;
+        _fechou.Cancel();
+        _fechou.Dispose();
+    }
+
+    private int _fechado;
 }
