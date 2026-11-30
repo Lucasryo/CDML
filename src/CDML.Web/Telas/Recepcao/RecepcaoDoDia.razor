@@ -1065,6 +1065,13 @@ else
         @if (apoio is not null) {<span class="t-12 suave feito-na-linha__apoio" data-etapa-texto>@apoio</span>}
     };
 
+    /// <summary>v96: o pacote no lugar do Pagamento: "Pacote" e a sessão ("sessão 9 de 10 · resta 1"). Frase de outro jeito: ela inteira.</summary>
+    public static (string Curto, string? Sessao) PacoteNoLugar(string frase)
+    {
+        var i = frase.IndexOf(" · sessão ", StringComparison.Ordinal);
+        return i < 0 ? (frase, null) : ("Pacote", frase[(i + 3)..]);
+    }
+
     /// <summary>O dia inteiro numa página só (dono: "tudo num único lugar"); a lista continua no layout fixo e rola por dentro.</summary>
     private const int DiaInteiro = 500;
 
@@ -1076,7 +1083,8 @@ else
         @if (RotulosDaRecepcao.Prioridade(a) is { } prioridade) {<Selo Texto="@prioridade" Tipo="info" data-selo-prioridade />}
         @if (RotulosDaRecepcao.Atraso(a, agora, fila.ToleranciaDeAtraso) is { } atraso) {<Selo Texto="@atraso" Tipo="atencao" data-atrasado />}
         else if (RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera)) {<Selo Texto="Espera longa" Tipo="atencao" data-espera-longa />}
-        @if (RotulosDaRecepcao.Pagamento(a) is { } pg && !a.Pago) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
+        @* v96: o pacote já está no lugar do Pagamento; o selo repetido ao lado do nome passava por cima do profissional (768) *@
+        @if (RotulosDaRecepcao.Pagamento(a) is { } pg && !a.Pago && a.Pacote is null) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
     };
 
     /// <summary>Pagamento: "Receber" (cheio quando é o próximo passo: já chegou) ou o estado ("Pago · PIX", pacote, "Convênio").</summary>
@@ -1089,7 +1097,15 @@ else
             return;
         }
         if (a.Particular && a.Pago) { @Feito(RotulosDaRecepcao.Pagamento(a)?.Texto ?? "Pago"); return; }
-        if (a.Pacote is { } pacote) { @Feito(pacote, a.PacoteAcabando ? "atencao" : "sucesso"); return; }
+        if (a.Pacote is { } pacote)
+        {
+            // v96: a frase inteira ("Pacote Fisioterapia · 10 sessões · sessão 9 de 10 · resta 1") não cabe no lugar (128 px) e
+            // cobria o "Chegou". Fica "Pacote" e, embaixo, a sessão; o nome do pacote está no detalhe.
+            var (curto, sessao) = PacoteNoLugar(pacote);
+            <span class="feito-na-linha feito-na-linha--@(a.PacoteAcabando ? "atencao" : "sucesso")" data-feito="@pacote" title="@pacote"><Icone Nome="check" /><span>@curto</span></span>
+            @if (sessao is not null) {<span class="t-12 suave feito-na-linha__apoio" data-pacote-sessao>@sessao</span>}
+            return;
+        }
         if (ReceberNaLinha(a))
         {
             <Botao Tipo="@(a.Aberto ? "secundario" : "principal")" Compacto="true" OnClick="() => ReceberDaLinhaAsync(a)" RotuloAcessivel="@($"Receber de {a.Paciente}")" data-acao-rapida="receber">Receber</Botao>

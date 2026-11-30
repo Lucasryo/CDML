@@ -24,6 +24,28 @@ public class RecepcaoTelaTests : ContextoDasTelas
         return t;
     }
 
+    /// <summary>
+    /// v96 (robô das mudanças, PR #297): a frase do pacote passava por cima do profissional (o selo, em 768) e do "Chegou" (o lugar
+    /// do Pagamento, em 390 e 1366). Agora o lugar diz "Pacote" com a sessão embaixo, e o selo repetido ao lado do nome sai.
+    /// </summary>
+    [Theory]
+    [InlineData("Pacote Fisioterapia · 10 sessões · sessão 9 de 10 · resta 1", "Pacote", "sessão 9 de 10 · resta 1")]
+    [InlineData("Pacote Fisioterapia · sessão 3 de 10", "Pacote", "sessão 3 de 10")]
+    [InlineData("Pacote Fisioterapia · sessão 3 de 10 · vence em 30/11", "Pacote", "sessão 3 de 10 · vence em 30/11")]
+    [InlineData("Coberto por pacote", "Coberto por pacote", null)]
+    public void Pacote_no_lugar_do_pagamento_e_curto_com_a_sessao_embaixo(string frase, string curto, string? sessao) =>
+        RecepcaoDoDia.PacoteNoLugar(frase).Should().Be((curto, sessao));
+
+    [Fact]
+    public void Linha_com_pacote_nao_repete_o_pacote_em_selo_ao_lado_do_nome()
+    {
+        var t = Abrir<RecepcaoDoDia>(x => x.FindAll("tr[data-linha]").Count > 0);
+        var comPacote = t.FindAll("tr[data-linha]").Where(l => l.QuerySelector("[data-pacote-sessao]") is not null).ToList();
+        comPacote.Should().NotBeEmpty("a prévia tem paciente com pacote");
+        comPacote.Should().OnlyContain(l => l.QuerySelector(".col-folga [data-pagamento]") == null, "o pacote fica só no lugar do Pagamento");
+        comPacote.Should().OnlyContain(l => l.QuerySelector("[data-slot=pagamento] [data-feito]")!.TextContent.Trim() == "Pacote");
+    }
+
     [Fact]
     public void Recepcao_do_dia_e_uma_lista_so_com_receber_chegou_e_faltou_e_nenhum_valor_de_convenio()
     {

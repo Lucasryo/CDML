@@ -162,6 +162,8 @@
 .feito-na-linha--atencao { color: var(--cor-atencao-texto); }
 .feito-na-linha--neutro { color: var(--cor-texto-suave); }
 .feito-na-linha__apoio { display: block; }
+/* v96: a sessão do pacote ("sessão 9 de 10 · resta 1") quebra dentro do lugar em vez de passar por cima do "Chegou". */
+.recepcao-lista [data-pacote-sessao] { white-space: normal; overflow-wrap: break-word; }
 .recepcao-lista tr[data-concluida] > td { padding-top: var(--esp-4); padding-bottom: var(--esp-4); color: var(--cor-texto-suave); }
 .recepcao-lista tr[data-concluida] .recepcao-paciente__apoio, .recepcao-lista tr[data-concluida] .feito-na-linha__apoio { display: none; }
 .recepcao-lista tr[data-concluida] [data-paciente] { font-weight: var(--peso-medio); color: var(--cor-texto-suave); }
@@ -184,6 +186,9 @@
   .recepcao-lista tr > td.slot-recepcao .botao { width: 100%; min-height: var(--controle-48); justify-content: center; }
   .recepcao-lista .feito-na-linha { font-size: var(--texto-12); line-height: var(--linha-16); white-space: nowrap; }
   .recepcao-lista .feito-na-linha__apoio { display: none; }
+  /* v96: no celular a sessão do pacote fica (é o que a recepção precisa saber), embaixo do "Pacote". */
+  .recepcao-lista tr > td[data-slot="pagamento"]:has([data-pacote-sessao]) { flex-direction: column; gap: var(--esp-4); }
+  .recepcao-lista .feito-na-linha__apoio[data-pacote-sessao] { display: block; }
   /* Quem terminou: uma linha, o nome e o estado; os lugares vazios somem. */
   .recepcao-lista tr[data-concluida] { padding-top: var(--esp-8); padding-bottom: var(--esp-8); }
   .recepcao-lista tr[data-concluida] > td.col-hora { grid-row: 1; }

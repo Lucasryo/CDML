@@ -1,17 +1,4 @@
 {
   "_como": "Defeito conhecido que o robô das mudanças não reprova. tela: a rota (ou \"*\"); problema: um pedaço da frase do relatório; motivo: por que e quem corrige; validade: aaaa-MM-dd (vencido, volta a reprovar). Só com o motivo e a validade.",
-  "ignorados": [
-    {
-      "tela": "/recepcao",
-      "problema": "\"Pacote Fisioterapia · 10 sessõ\" (.selo) × \"Dra. Teresa Aguiar\"",
-      "motivo": "Defeito antigo da linha de pacote na Recepção do dia em 768/390, que a v95.2 (só EstadoVazio) não toca; a v95.2 corrige queda na produção e não pode esperar. Design e UX corrige na próxima rodada.",
-      "validade": "2026-12-03"
-    },
-    {
-      "tela": "/recepcao",
-      "problema": "\"Pacote Fisioterapia · 10 sessõ\" (.feito-na-linha) × \"Chegou\"",
-      "motivo": "Defeito antigo da linha de pacote na Recepção do dia em 768/390, que a v95.2 (só EstadoVazio) não toca; a v95.2 corrige queda na produção e não pode esperar. Design e UX corrige na próxima rodada.",
-      "validade": "2026-12-03"
-    }
-  ]
+  "ignorados": []
 }
