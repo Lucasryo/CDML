@@ -703,15 +703,11 @@ else
                 _salvoEm = a.EvolucaoAlteradaEm;
                 _sinaisGravados = a.Sinais;
                 await LerAlergiasAsync();
-                var historico = Servico.HistoricoAsync(a.PacienteId);
-                var anexos = Servico.AnexosAsync(a.PacienteId);
-                var modelos = Servico.ModelosAsync();
-                var extras = Documentos.ExtrasAsync(a.Id);
-                await Task.WhenAll(historico, anexos, modelos, extras);
-                _historico = historico.Result;
-                _anexos = anexos.Result;
-                _modelos = modelos.Result;
-                _extras = extras.Result;
+                // v98: uma leitura depois da outra (nada de Task.WhenAll de escopos).
+                _historico = await Servico.HistoricoAsync(a.PacienteId);
+                _anexos = await Servico.AnexosAsync(a.PacienteId);
+                _modelos = await Servico.ModelosAsync();
+                _extras = await Documentos.ExtrasAsync(a.Id);
                 if (a.PodeEditar && _modelosLigado)
                 {
                     try { _modelosDaEvolucao = await Evolucoes.ModelosAsync(); }

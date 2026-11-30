@@ -163,7 +163,9 @@
         _aberto = true;
         _form = null;
         _r = null;
-        await Task.WhenAll(CarregarAsync(), CarregarOpcoesAsync());
+        // v98: uma leitura depois da outra (nada de Task.WhenAll de escopos).
+        await CarregarAsync();
+        await CarregarOpcoesAsync();
         if (nova) Nova();
     }
 

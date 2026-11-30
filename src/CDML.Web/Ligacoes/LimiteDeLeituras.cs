@@ -1,0 +1,86 @@
+namespace CDML.Web.Ligacoes;
+
+/// <summary>
+/// Quantas chamadas ao banco uma conexão de tela (o circuito do Blazor) faz AO MESMO TEMPO. Cada chamada a um contrato de tela abre o
+/// próprio escopo, com o próprio BancoCdml (<see cref="PorOperacao"/>); sem teto, uma tela com Task.WhenAll, a moldura (menu, avisos,
+/// chat) e os componentes filhos abriam juntos dezenas de conexões, e o banco da produção ficou sem conexão livre em horário de uso
+/// (v96: 28 conexões no mesmo segundo ao abrir uma tela). Com o teto, as leituras de sobra esperam a vez (milissegundos), sem conexão
+/// aberta. Um lugar só: as telas continuam com o Task.WhenAll delas e nenhuma inventa o próprio limitador.
+/// </summary>
+/// <remarks>
+/// Uma instância por circuito (escopo). A chamada que roda dentro de uma operação e chama outro contrato de tela recebe o limite do
+/// escopo DAQUELA operação, não o do circuito: nunca espera a vaga que ela mesma segura.
+/// </remarks>
+public sealed class LimiteDeLeituras : IDisposable
+{
+    /// <summary>
+    /// O teto por circuito. v96 pediu de 3 a 4; v97 decidiu 4 pela medição (3, 4, 5 e sem limite abriam as telas no mesmo tempo, ±20 ms).
+    /// v98 (Chefe, 30/11/2026, por ordem do dono): "menos de 4 por circuito", a moldura e a tela juntas. Com a moldura numa vaga só
+    /// (<see cref="Moldura.LeituraDaMoldura"/>), 3 vagas bastam: a tela fica com 2 enquanto a moldura lê, e com 3 depois.
+    /// </summary>
+    public const int PorCircuito = 3;
+
+    private readonly SemaphoreSlim _vagas = new(PorCircuito, PorCircuito);
+
+    /// <summary>Cancela quem espera vaga quando o circuito fecha (o Dispose do SemaphoreSlim não solta os WaitAsync).</summary>
+    private readonly CancellationTokenSource _fechou = new();
+
+    private int _naFila;
+
+    /// <summary>Quantas chamadas esperam a vaga agora (diagnóstico e teste).</summary>
+    public int NaFila => Volatile.Read(ref _naFila);
+
+    /// <summary>Avisa quando a fila muda, com o tamanho novo: o teste espera por sinal, nunca por tempo (lição 34).</summary>
+    public event Action<int>? FilaMudou;
+
+    /// <summary>Quantas vagas estão em uso agora (diagnóstico e teste).</summary>
+    public int EmUso => PorCircuito - _vagas.CurrentCount;
+
+    /// <summary>Avisa quando uma vaga é pega ou devolvida: o teste espera o circuito sossegar por sinal (lição 34).</summary>
+    public event Action? VagasMudaram;
+
+    /// <summary>Pega uma vaga; sem vaga livre, entra na fila e espera, fora do contexto de quem chamou (lição 34).</summary>
+    public async Task EntrarAsync()
+    {
+        if (_vagas.Wait(0))
+        {
+            VagasMudaram?.Invoke();
+            return;
+        }
+
+        FilaMudou?.Invoke(Interlocked.Increment(ref _naFila));
+        try
+        {
+            // v98 (Qualidade, nota a): o circuito fechou com a chamada na fila → OperationCanceledException, e quem chamou fecha o escopo.
+            await _vagas.WaitAsync(_fechou.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            FilaMudou?.Invoke(Interlocked.Decrement(ref _naFila));
+        }
+
+        VagasMudaram?.Invoke();
+    }
+
+    /// <summary>Devolve a vaga. Se o circuito já fechou (a pessoa saiu da tela no meio da leitura), não há a quem devolver.</summary>
+    public void Sair()
+    {
+        try { _vagas.Release(); }
+        catch (ObjectDisposedException) { return; }
+        VagasMudaram?.Invoke();
+    }
+
+    /// <summary>
+    /// O circuito fechou: quem espera vaga é cancelado e fecha o próprio escopo. O SemaphoreSlim NÃO é descartado: o Dispose dele
+    /// esvazia a fila de espera antes de o cancelamento chegar, e a espera ficava presa para sempre (prova em LimiteSemEsperaPresaTests).
+    /// Sem AvailableWaitHandle ele não segura recurso do sistema.
+    /// </summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _fechado, 1) == 1) return;
+        _fechou.Cancel();
+        _fechou.Dispose();
+    }
+
+    private int _fechado;
+}

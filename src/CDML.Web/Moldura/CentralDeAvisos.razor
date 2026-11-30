@@ -7,7 +7,8 @@
    40 ms entre eles, fecha em 160 ms com Esc, clique fora, o próprio sino ou ao abrir um aviso (que leva à tela e sai da lista). *@
 @implements IDisposable
 @inject NavigationManager Nav
-@inject IServiceProvider Servicos
+@inject LidosDaCentral Lidos
+@inject LeituraDaMoldura Moldura
 
 <div class="central ancora" @onkeydown="TeclaAsync">
     <Dica Texto="Avisos que pedem ação" Id="central-dica">
@@ -28,7 +29,7 @@
             @if (_falhou)
             {
                 <Aviso Tipo="erro" data-central-falha><ChildContent>Não consegui ler os avisos. Nada foi alterado.</ChildContent>
-                    <Acao><Botao Tipo="texto" Compacto="true" OnClick="LerAsync">Tentar de novo</Botao></Acao></Aviso>
+                    <Acao><Botao Tipo="texto" Compacto="true" OnClick="() => LerAsync(forcar: true)">Tentar de novo</Botao></Acao></Aviso>
             }
             else if (_leitura is null)
             {
@@ -73,27 +74,21 @@
 
     protected override async Task OnInitializedAsync()
     {
-        if (Servicos.GetService(typeof(LidosDaCentral)) is LidosDaCentral lidos) _lidos = lidos;
+        _lidos = Lidos;
         Nav.LocationChanged += Mudou;
         await LerAsync();
     }
 
-    /// <summary>O sino lê num escopo próprio (com o mesmo usuário do circuito): ele relê a cada troca de tela, junto com a tela
-    /// nova, e o banco do circuito não aceita duas leituras ao mesmo tempo ("A second operation was started", teste de 24/11).</summary>
-    private async Task LerAsync()
+    /// <summary>v98: o sino vem no retrato da moldura (uma leitura para o menu, o sino e o anel, numa vaga do circuito, guardada
+    /// 20 s). <paramref name="forcar"/>: "Tentar de novo" e reabrir depois de uma falha leem de novo, sem o retrato guardado.</summary>
+    private async Task LerAsync(bool forcar = false)
     {
         _falhou = false;
         try
         {
-            if (Servicos.GetService(typeof(CDML.Web.Entrada.Sessao.EscopoDeOperacao)) is CDML.Web.Entrada.Sessao.EscopoDeOperacao operacao)
-            {
-                await using var escopo = operacao.Abrir();
-                if (escopo.ServiceProvider.GetService(typeof(IAvisosDaCentral)) is IAvisosDaCentral proprios) _leitura = await proprios.LerAsync();
-                return;
-            }
-
-            if (Servicos.GetService(typeof(IAvisosDaCentral)) is not IAvisosDaCentral avisos) return;
-            _leitura = await avisos.LerAsync();
+            var r = await Moldura.LerAsync(forcar);
+            _leitura = r.Avisos;
+            _falhou = r.AvisosFalharam;
         }
 #pragma warning disable CA1031 // a central que falha diz que falhou, com o "Tentar de novo"; o resto da moldura continua
         catch (Exception) { _falhou = true; }
@@ -106,7 +101,7 @@
     {
         if (_aberto) { await FecharAsync(true); return; }
         _aberto = true;
-        if (_leitura is null || _falhou) await LerAsync();
+        if (_leitura is null || _falhou) await LerAsync(forcar: _falhou);
     }
 
     /// <summary>

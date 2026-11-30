@@ -141,7 +141,10 @@
         catch (Exception ex) { Log.LogWarning(ex, "Recados: profissionais do filtro não lidos"); }
 #pragma warning restore CA1031
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDosRecados());
-        await Task.WhenAll(CarregarRecadosAsync(), CarregarRetornosAsync(), CarregarDocumentosAsync());
+        // v98: uma depois da outra (nada de Task.WhenAll de escopos); cada lista aparece assim que chega.
+        await MostrarAoChegarAsync(CarregarRecadosAsync());
+        await MostrarAoChegarAsync(CarregarRetornosAsync());
+        await MostrarAoChegarAsync(CarregarDocumentosAsync());
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -199,4 +202,11 @@
     private Task CarregarDocumentosAsync() => Usuario.Pode(P.Documentos)
         ? _documentos.CarregarAsync(ct => Servico.DocumentosAsync(false, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Documentos: não lidos"))
         : Task.CompletedTask;
+
+    /// <summary>v98: cada parte aparece assim que chega; a tela não espera a leitura mais lenta para mostrar as outras.</summary>
+    private async Task MostrarAoChegarAsync(Task leitura)
+    {
+        await leitura;
+        StateHasChanged();
+    }
 }

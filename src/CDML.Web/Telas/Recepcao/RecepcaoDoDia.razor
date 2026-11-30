@@ -231,8 +231,6 @@ else
 }
 }
 
-
-
 @* Cancelar o horário é sem volta: fica no diálogo de confirmação POR CIMA (regra do dono), não no lugar do detalhe. *@
 <Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar" Tipo="modal modal--dialogo" Titulo="Cancelar o horário?"
            Subtitulo="O registro fica, com o motivo, quem cancelou e quando. O horário volta a ficar livre.">
@@ -305,7 +303,6 @@ else
     <CDML.Web.Telas.Financeiro.VenderPacote Aberto="true" PacienteId="vp.PacienteId" Paciente="@vp.Paciente" Tipo="vp.Tipo"
                                            OnFechar="() => VoltarDaVendaAsync(vp)" OnVendido="() => PacoteVendidoAsync(vp)" />
 }
-
 
 @code {
     private const string Particular = "particular";
@@ -712,7 +709,8 @@ else
         Nav.LocationChanged += AoMudarDeEndereco;
         // O filtro vem do endereço (as opções ainda não chegaram: o valor fica, a consulta confere).
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDaFila());
-        await Task.WhenAll(LerApoioAsync(), CarregarAsync());
+        await CarregarAsync();   // v98: uma leitura depois da outra (sem Task.WhenAll de escopos), a fila primeiro e já na tela
+        await LerApoioAsync();
         if (PodeVenderPacote)
         {
             try { _catalogoDePacotes = await Pacotes.CatalogoAsync(true); }
@@ -779,8 +777,9 @@ else
     {
         _versaoDaLeitura++;
         var filtro = FiltrosNaTela.Agenda(_filtros);
-        await Task.WhenAll(_leitura.CarregarAsync(ct => Servico.FilaAsync(_dia, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recepção do dia: fila não lida")),
-            CarregarMesaAsync());
+        await _leitura.CarregarAsync(ct => Servico.FilaAsync(_dia, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recepção do dia: fila não lida"));
+        StateHasChanged();
+        await CarregarMesaAsync();
         if (_escolhido is { } id && _chegada?.AgendamentoId != id && _leitura.Dado?.Itens.FirstOrDefault(a => a.AgendamentoId == id) is { } a) await PrepararAsync(a);
     }
 

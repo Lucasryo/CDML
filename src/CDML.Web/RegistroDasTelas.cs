@@ -38,6 +38,12 @@ public static class RegistroDasTelas
         // As telas sobre os serviços reais (Ligacoes/: só tradução). Cada chamada abre o próprio escopo (PorOperacao):
         // nenhum DbContext vive o circuito inteiro. Na prévia, os falsos valem por cima.
         servicos.TryAddSingleton<Ligacoes.MemoriaDaConciliacao>();
+        // O teto de conexões ao banco ao mesmo tempo, por circuito (v96): toda chamada PorOperacao passa por ele.
+        servicos.TryAddScoped<Ligacoes.LimiteDeLeituras>();
+        // A moldura (menu, sino, anel) lê de uma vez, numa vaga, com o retrato da pessoa guardado por 20 s (v98).
+        servicos.TryAddSingleton<Moldura.CacheDaMoldura>();
+        servicos.TryAddScoped<Moldura.LeituraDaMoldura>();
+        servicos.TryAddScoped<Moldura.MemoriaDaLeitura>();
         // Recursos (feature flags): o serviço de aplicação é o próprio contrato; na tela, um escopo por chamada (PorOperacao), como
         // as outras ligações. Replace: o AddRecursos() do motor registra antes, sem o escopo por chamada.
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recursos.IServicoDeRecursos, CDML.Aplicacao.Recursos.ServicoDeRecursos>(sp)));
