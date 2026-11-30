@@ -27,6 +27,9 @@ public static class RegistroDasTelas
         // O passo "Valores e repasse" do guia do profissional (v88): a Clínica o desenha por DynamicComponent.
         servicos.TryAddSingleton(new Telas.Configuracao.PassoDosValoresDoProfissional(typeof(Telas.Configuracao.ValoresERepasseDoProfissional)));
         servicos.TryAddScoped<Notificacoes>();
+        // v98 (item 15): "Algo não funcionou?" grava o relato numa pasta do servidor (sem banco).
+        servicos.TryAddSingleton(sp => new CDML.Web.Moldura.RelatosDeProblema(CDML.Web.Moldura.RelatosDeProblema.PastaDe(sp), sp.GetRequiredService<ILogger<CDML.Web.Moldura.RelatosDeProblema>>()));
+        servicos.TryAddScoped<CDML.Web.Moldura.FreioDosRelatos>();
         servicos.TryAddScoped<CDML.Web.Moldura.TituloDaTela>();
         // Os dados da clínica das peças da folha A4 (timbre, assinatura e pé), uma leitura por circuito.
         servicos.TryAddScoped<CDML.Web.Design.ClinicaDaFolha>();

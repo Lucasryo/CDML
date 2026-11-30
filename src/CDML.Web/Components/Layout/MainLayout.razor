@@ -78,7 +78,8 @@
             </div>
         </header>
         <main class="pagina" id="conteudo">
-            @if (RotaDesligada) {<RecursoDesligado />} else {@Body}
+            <CDML.Web.Moldura.NovidadeNaTela />
+            @if (RotaDesligada) {<RecursoDesligado />} else {<ParteSegura Nome="Esta tela" Chave="@Nav.Uri">@Body</ParteSegura>}
         </main>
     </div>
     @* Celular e tablet: a barra flutuante com os quatro primeiros setores da pessoa e "Setores" (a gaveta com todos). *@
@@ -114,6 +115,7 @@
     </Flutuante>
 </div>
 <Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" Recentes="_recentes" />
+<CDML.Web.Moldura.RelatarProblema Aberto="_relatoAberto" OnFechar="() => _relatoAberto = false" Perfil="@PerfilDoRelato" />
 <ListaDeAtalhos Aberto="_atalhosAberto" OnFechar="() => _atalhosAberto = false" Grupos="_grupos" />
 <CamadaDeDialogos />
 @* O pé de toda página impressa: a clínica e "Impresso por" (impressao-a4.css, dono 23/11/2026). *@
@@ -130,8 +132,14 @@
     /// <summary>Modo escuro e sair: o menu da conta (no pé do trilho e na gaveta do celular).</summary>
     private RenderFragment MenuDaConta => @<div class="topo__fim pilha g-4">
         <button type="button" class="botao botao--texto botao--compacto" aria-pressed="@(_escuro ? "true" : "false")" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /><span>Modo escuro</span></button>
+        <button type="button" class="botao botao--texto botao--compacto" @onclick="() => _relatoAberto = true" data-acao="algo-nao-funcionou"><Icone Nome="atencao" /><span>Algo não funcionou?</span></button>
         <CDML.Web.Entrada.Componentes.BotoesDeSaida MostrarTodas="false" />
     </div>;
+
+    private bool _relatoAberto;
+
+    /// <summary>O relato leva a porta de início do perfil ("recepcao", "consultorio", "painel"), nunca o nome da pessoa.</summary>
+    private string PerfilDoRelato => CDML.Web.Moldura.InicioDaPessoa.Destino(Usuario) is { Length: > 0 } d ? d.Replace('/', '-') : "painel";
 
     /// <summary>
     /// Um setor: ícone com o nome embaixo e a soma do que pede ação (número, "99+" acima de 99). Leva à primeira função dele.

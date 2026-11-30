@@ -93,12 +93,12 @@ else
     @if (_mapaLigado && _aba == AbaMapa)
     {
         @* @key: o mapa de hoje e o de uma evolução antiga são dois mapas (o 3D monta de novo com as cores daquele dia). *@
-        <MapaDoCorpo @key="@(_historicoNoMapa?.AtendimentoId ?? a.Id)" Atendimento="a" RegiaoInicial="@_regiaoDoMapa" OnMudou="CarregarAsync"
-                     Historico="_historicoNoMapa" OnVoltarAoDeHoje="() => _historicoNoMapa = null" />
+        <ParteSegura Nome="O mapa do corpo" Chave="@(_historicoNoMapa?.AtendimentoId ?? a.Id)"><MapaDoCorpo @key="@(_historicoNoMapa?.AtendimentoId ?? a.Id)" Atendimento="a" RegiaoInicial="@_regiaoDoMapa" OnMudou="CarregarAsync"
+                     Historico="_historicoNoMapa" OnVoltarAoDeHoje="() => _historicoNoMapa = null" /></ParteSegura>
     }
     else if (_mapaLigado && _aba == AbaEvolucoes)
     {
-        <EvolucoesNoMapa AtendimentoId="a.Id" OnVerNoMapa="VerNoMapa" />
+        <ParteSegura Nome="A lista das evoluções"><EvolucoesNoMapa AtendimentoId="a.Id" OnVerNoMapa="VerNoMapa" /></ParteSegura>
     }
     else
     {

@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject ILogger<LayoutDoPortal> Log
+@inject NavigationManager Nav
 @* O portal do paciente: sem o menu da equipe. No celular, a barra de abas fica embaixo, ao alcance do polegar; na tela larga,
    as abas sobem para o topo. Páginas de servidor, leves (decisão do dono, 19/11/2026: o portal é totalmente responsivo). *@
 @* O CSS do portal vem no <head> do App.razor (D015), antes do primeiro desenho; não pelo HeadContent, que chegava por último. *@
@@ -25,7 +26,7 @@
             @* Configuração › Recursos: portal (ou o PIX no portal) desligado pela clínica; a página diz isso, sem erro. *@
             <section class="portal__cartao" data-recurso-desligado><h1>Recurso desligado pela clínica</h1><p>Esta parte do portal está desligada. Fale com a recepção da clínica.</p></section>
         }
-        else {@Body}
+        else {<ParteSegura Nome="Esta parte do portal" Chave="@Nav.Uri">@Body</ParteSegura>}
     </main>
     @if (_sessao is { } s3 && !s3.TrocarSenha && _portalLigado)
     {

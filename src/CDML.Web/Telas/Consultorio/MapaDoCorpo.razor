@@ -263,7 +263,9 @@
             }
             @foreach (var serie in series)
             {
-                <GraficoDaSerie Serie="serie" />
+                <ParteSegura Nome="O gráfico do exame">
+                    <GraficoDaSerie Serie="serie" />
+                </ParteSegura>
             }
             @if (podeLancar)
             {

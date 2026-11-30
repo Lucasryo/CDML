@@ -164,3 +164,12 @@
 @media print {
   .app { display: block; }
 }
+
+/* v98 (item 15): o desenho da tela no "Algo não funcionou?" (só caixas, sem texto), na largura do pop-out. */
+.relato__desenho { border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-8); overflow: hidden; background: var(--cor-fundo); }
+.relato__desenho svg { display: block; width: 100%; height: auto; }
+
+/* v98 (item 16): "Mostrar onde" acende o lugar da novidade uma vez (sem laço); com menos movimento, só o contorno. */
+.novidade-alvo { outline: var(--traco-2) solid var(--cor-acao); outline-offset: var(--esp-4); border-radius: var(--raio-8); animation: novidade-acende var(--mov-800) var(--curva-padrao) 1; }
+@keyframes novidade-acende { from { box-shadow: 0 0 0 var(--esp-8) var(--cor-acao-suave); } to { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .novidade-alvo { animation: none; } }

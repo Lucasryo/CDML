@@ -43,9 +43,11 @@
             @if (d.PorDia.Count is > 1 and <= 31)
             {
                 <div class="cartao" data-atendimentos-por-dia>
-                    <GraficoDeBarras Grupos="d.PorDia.Select(x => (IReadOnlyList<decimal?>)[x.Atendimentos, x.Faltas]).ToList()" Classes="ClassesDoDia" Series="SeriesDoDia"
-                                     Rotulos="d.PorDia.Select(x => x.Dia.Day.ToString(Formato.PtBr)).ToList()"
-                                     Descricao="Atendidos e faltas por dia; os números por profissional estão na tabela abaixo." />
+                    <ParteSegura Nome="O gráfico">
+                        <GraficoDeBarras Grupos="d.PorDia.Select(x => (IReadOnlyList<decimal?>)[x.Atendimentos, x.Faltas]).ToList()" Classes="ClassesDoDia" Series="SeriesDoDia"
+                                         Rotulos="d.PorDia.Select(x => x.Dia.Day.ToString(Formato.PtBr)).ToList()"
+                                         Descricao="Atendidos e faltas por dia; os números por profissional estão na tabela abaixo." />
+                    </ParteSegura>
                     <div class="legenda">
                         <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Atendidos</span>
                         <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-6)"></span>Faltas</span>
