@@ -398,6 +398,8 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
                 const familia = acao || (e.className || '').toString().split(' ')[0] || e.tagName;
                 if (cheias.includes(familia)) continue;
                 e.setAttribute('data-robo-mudanca', '');
+                // Para achar o mesmo alvo se a tela redesenhar a linha (ToleranciasDoRobo.FocoVoltouAsync).
+                window.__roboMudanca = { tag: e.tagName, valor: e.getAttribute('data-valor'), acao, texto };
                 const tipo = ehAba(e) ? 'aba' : 'botão';
                 return [assinatura, familia, `${tipo} "${texto || acao || e.tagName.toLowerCase()}"`];
               }

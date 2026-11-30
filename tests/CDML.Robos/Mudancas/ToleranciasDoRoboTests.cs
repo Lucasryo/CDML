@@ -62,6 +62,26 @@ public sealed class ToleranciasDoRoboTests : IAsyncLifetime
     }
 
     [FatoDaProvaDoRobo]
+    public async Task Linha_redesenhada_acha_o_mesmo_alvo_e_alvo_sumido_com_foco_perdido_continua_acusado()
+    {
+        // Como o robô marca: o alvo e a sua identidade (tag, data-valor, data-acao e texto).
+        await _p.EvaluateAsync("() => { const e = document.querySelector('#valor1'); window.__roboMudanca = { tag: e.tagName, valor: e.getAttribute('data-valor'), acao: '', texto: e.innerText.trim() }; }");
+
+        // A tela redesenha a linha: o elemento marcado sai do DOM e volta um igual, sem a marca. O foco na linha nova vale.
+        await _p.EvaluateAsync("() => { const v = document.querySelector('#valor1'); const novo = document.createElement('span'); novo.id = 'valor1b'; novo.textContent = v.textContent; v.replaceWith(novo); }");
+        await _p.FocusAsync("#linha1");
+        Assert.True(await ToleranciasDoRobo.FocoVoltouAsync(_p), "linha redesenhada: o mesmo alvo é achado de novo e o foco na linha dele vale");
+
+        // Linha redesenhada, mas o foco foi para outra linha: acusado.
+        await _p.FocusAsync("#linha2");
+        Assert.False(await ToleranciasDoRobo.FocoVoltouAsync(_p), "prova negativa: alvo achado de novo, foco na linha errada, acusado");
+
+        // O alvo sumiu de vez e o foco caiu no body: acusado (antes da revisão, "marcador desconectado" passava qualquer foco).
+        await _p.EvaluateAsync("() => { document.querySelector('#valor1b').remove(); document.activeElement && document.activeElement.blur(); }");
+        Assert.False(await ToleranciasDoRobo.FocoVoltouAsync(_p), "prova negativa: alvo sumido e foco perdido no body continuam acusados");
+    }
+
+    [FatoDaProvaDoRobo]
     public async Task Janela_que_sai_na_animacao_vale_e_janela_que_fica_continua_acusada()
     {
         // A janela fica: "nada aconteceu" continua acusado (SaiuAsync falso depois de 1,5 s).
