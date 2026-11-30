@@ -74,6 +74,8 @@ public static class EnderecoDaPrevia
                 verComo.Escolher(id, perfil);
             }
 
+            http.RequestServices.GetService<Moldura.CacheDaMoldura>()?.RecomecarNaPrevia();
+
             return Results.LocalRedirect("/");
         }).RequireAuthorization();
 
@@ -82,6 +84,7 @@ public static class EnderecoDaPrevia
             app.MapGet(RecepcaoDaPrevia.EnderecoPrimeiroUso, async (HttpContext http, RecepcaoDaPrevia previa, string? desfazer) =>
             {
                 if (desfazer is "1") await previa.DesfazerPrimeiroUsoAsync(http.RequestServices); else await previa.ComecarPrimeiroUsoAsync(http.RequestServices);
+                http.RequestServices.GetService<Moldura.CacheDaMoldura>()?.RecomecarNaPrevia();
                 return Results.LocalRedirect("/recepcao/caixa");
             }).RequireAuthorization();
         return app;
