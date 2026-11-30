@@ -17,4 +17,7 @@
 
 @media (max-width: 1023px) {
   .manual__pecas.grade--3 { grid-template-columns: minmax(0, 1fr); }
+  /* No celular a tabela do contraste cabe inteira: sai a coluna do exemplo (as amostras de cor já estão acima) e o "onde" quebra. */
+  .tabela.manual__contraste th:nth-child(2), .tabela.manual__contraste td:nth-child(2) { display: none; }
+  .tabela.manual__contraste th, .tabela.manual__contraste td { white-space: normal; }
 }
