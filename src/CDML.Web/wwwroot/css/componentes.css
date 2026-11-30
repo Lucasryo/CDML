@@ -67,6 +67,7 @@ p.num { white-space: normal; }
 .linha--topo { align-items: flex-start; }
 .linha--base { align-items: baseline; }
 .linha--quebra { flex-wrap: wrap; }
+.linha--fim { align-items: flex-end; }
 .entre { justify-content: space-between; }
 .fim { justify-content: flex-end; }
 .centro { justify-content: center; text-align: center; }
