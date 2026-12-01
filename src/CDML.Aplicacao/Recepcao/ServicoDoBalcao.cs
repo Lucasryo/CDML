@@ -16,7 +16,8 @@ namespace CDML.Aplicacao.Recepcao;
 /// troco e fecha às cegas: a recepção conta sem ver o esperado; a diferença vai para o financeiro conferir. Estorno: a recepção
 /// pede, o financeiro estorna.
 /// </summary>
-public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix geradorDePix)
+public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix geradorDePix,
+    CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoBalcao, IContaDoAtendimento, IPagamentoDoAtendimento, IRecebimentoNaVenda, IFechamentoAutomatico
 {
     private const string JustificativaCega = "Contagem cega do balcão: a diferença vai para a conferência do financeiro.";

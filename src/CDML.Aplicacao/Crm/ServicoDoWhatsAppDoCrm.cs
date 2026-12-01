@@ -29,6 +29,7 @@ public sealed partial class ServicoDoWhatsAppDoCrm(IDadosDoFinanceiro dados, IUs
     public static readonly IReadOnlyDictionary<string, string> Exemplo = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["primeiro_nome"] = "Ana", ["clinica"] = "Clínica Exemplo", ["profissional"] = "Dra. Exemplo", ["data"] = "24/11/2026", ["hora"] = "09:30",
+        ["endereco"] = "Rua Exemplo, 100, Centro", ["atendimento"] = "consulta",   // v100: só nos textos do balcão (wa.me)
     };
 
     // ───────────── A porta (núcleo do CRM, contrato em PortaDoCrm.cs) ─────────────

@@ -44,7 +44,8 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
             .Where(l => filtro.Forma is null || l.Forma == filtro.Forma)
             .OrderByDescending(l => l.Em).ThenBy(l => l.Forma).ToList();
         var quem = linhas.Select(l => l.LancadoPor).Distinct(StringComparer.Ordinal).Order(StringComparer.Create(PtBr, true)).ToList();
-        return new DiaDasEntradasESaidas(dia, entrou, saiu, entrou - saiu, porForma, filtradas, quem, fechado, sessao?.FechadaEm);
+        var estornado = linhas.Where(l => l.Tipo == TipoDoLancamentoDoDia.Estorno).Sum(l => l.Valor);
+        return new DiaDasEntradasESaidas(dia, entrou, saiu, entrou - saiu, porForma, filtradas, quem, fechado, sessao?.FechadaEm, estornado);
     }
 
     public async Task<IReadOnlyList<CategoriaDeSaida>> CategoriasDeSaidaAsync(CancellationToken ct = default)
@@ -126,11 +127,14 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
 
     /// <summary>
     /// D5 (teste de uso de 01/12/2026): com R$ 50,00 em dinheiro no dia, uma saída de R$ 80,00 em dinheiro gravava sem perguntar. Agora
-    /// a saída que deixa a forma negativa no dia (entradas − estornos − saídas, a mesma conta do rodapé) só entra confirmada.
+    /// a saída que deixa a forma negativa no dia (entradas − estornos − saídas, a mesma conta do rodapé) só entra confirmada. Com o
+    /// recurso "Saldo em contas" desligado (v99), não pergunta.
     /// </summary>
     private async Task ConferirSaldoDaFormaAsync(SaidaInformada saida, CancellationToken ct)
     {
         if (saida.ConfirmouNegativo) return;
+        // v99 (Chefe, 01/12/2026): sem o recurso "Saldo em contas" a clínica não tem caixa: não há gaveta para ficar negativa.
+        if (!await CDML.Aplicacao.Recursos.RecursoNoMotor.LigadoAsync(recursos, CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas, ct).ConfigureAwait(false)) return;
         var linhas = (await LeituraDasEntradasESaidas.DoPeriodoAsync(Dados, Hoje, Hoje, ct).ConfigureAwait(false)).Select(l => l.Lancamento)
             .Where(l => l.Forma == saida.Forma);
         var (entrou, saiu) = LeituraDasEntradasESaidas.Totais(linhas);

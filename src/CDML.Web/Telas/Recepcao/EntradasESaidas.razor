@@ -12,9 +12,10 @@
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
 @inject ILogger<EntradasESaidas> Log
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* Entradas e saídas (caixa simples, dono, 26/11/2026: "apenas ter entrada e saída sem isso de caixa … saber o que entrou e quem
    lançou"). Substitui o caixa do balcão e o caixa do dia: nada de abrir, fechar, contar ou gaveta. O dia (com troca de dia), o que
-   entrou, saiu e o saldo, por forma; a lista com hora, paciente ou descrição, forma, QUEM LANÇOU, situação e valor; o filtro só
+   entrou, saiu e o saldo, por forma (v99: o recurso "Saldo em contas" desligado troca o saldo pelo estornado e tira o por forma); a lista com hora, paciente ou descrição, forma, QUEM LANÇOU, situação e valor; o filtro só
    por quem lançou e forma. Ações: Receber (a Recepção do dia), Lançar saída (pop-out), Estornar (no detalhe) e Imprimir o dia
    (o RDO do dia, para quem vê o financeiro). O fechamento é automático, às 00h05. Os totais são os do dia, sem o filtro (batem
    com o RDO). A regra mora no motor (IServicoDasEntradasESaidas); a tela só desenha. *@
@@ -39,7 +40,7 @@
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando o dia…</p>
-        <FaixaDeIndicadores Colunas="3" Rotulo="O dia">@foreach (var r in new[] { "Entrou", "Saiu", "Saldo" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Colunas="3" Rotulo="O dia">@foreach (var r in new[] { "Entrou", "Saiu", _saldoEmContas ? "Saldo" : "Estornado" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
@@ -50,17 +51,28 @@
         <FaixaDeIndicadores Colunas="3" Rotulo="O dia">
             <Indicador Rotulo="Entrou" Indice="0" Apoio="@ApoioDasFormas(d, f => f.Entrou)" data-numero="entrou"><Valor Quantia="d.Entrou" /></Indicador>
             <Indicador Rotulo="Saiu" Indice="1" Apoio="@ApoioDasFormas(d, f => f.Saiu)" data-numero="saiu"><Valor Quantia="d.Saiu" /></Indicador>
-            <Indicador Rotulo="Saldo do dia" Indice="2" Apoio="@ApoioDoFechamento(d)" data-numero="saldo"><Valor Quantia="d.Saldo" /></Indicador>
-        </FaixaDeIndicadores>
-        <div class="es-por-forma" data-por-forma>
-        <FaixaDeIndicadores Colunas="4" Rotulo="Saldo do dia por forma" Compacta="true">
-            @{ var k = 3; }
-            @foreach (var f in Ordem.Select(o => d.PorForma.FirstOrDefault(x => x.Forma == o) ?? new TotalPorForma(o, 0m, 0m)))
+            @if (_saldoEmContas)
             {
-                <Indicador Rotulo="@Rotulo(f.Forma)" Indice="k++" Apoio="@(f.Saiu > 0 ? $"entrou {Formato.Dinheiro(f.Entrou)} · saiu {Formato.Dinheiro(f.Saiu)}" : $"entrou {Formato.Dinheiro(f.Entrou)}")" data-forma="@f.Forma"><Valor Quantia="f.Saldo" /></Indicador>
+                <Indicador Rotulo="Saldo do dia" Indice="2" Apoio="@ApoioDoFechamento(d)" data-numero="saldo"><Valor Quantia="d.Saldo" /></Indicador>
+            }
+            else
+            {
+                @* palavra-tecnica-justificada: v99, "Saldo em contas" desligado; a cliente e o dono pediram "lançamentos e estornos" com essa palavra, e a coluna Situação já diz "Estorno". *@
+                <Indicador Rotulo="Estornado" Indice="2" Apoio="@ApoioDoEstornado(d)" data-numero="estornado"><Valor Quantia="d.Estornado" /></Indicador>
             }
         </FaixaDeIndicadores>
-        </div>
+        @if (_saldoEmContas)
+        {
+            <div class="es-por-forma" data-por-forma>
+            <FaixaDeIndicadores Colunas="4" Rotulo="Saldo do dia por forma" Compacta="true">
+                @{ var k = 3; }
+                @foreach (var f in Ordem.Select(o => d.PorForma.FirstOrDefault(x => x.Forma == o) ?? new TotalPorForma(o, 0m, 0m)))
+                {
+                    <Indicador Rotulo="@Rotulo(f.Forma)" Indice="k++" Apoio="@(f.Saiu > 0 ? $"entrou {Formato.Dinheiro(f.Entrou)} · saiu {Formato.Dinheiro(f.Saiu)}" : $"entrou {Formato.Dinheiro(f.Entrou)}")" data-forma="@f.Forma"><Valor Quantia="f.Saldo" /></Indicador>
+                }
+            </FaixaDeIndicadores>
+            </div>
+        }
         <BarraDeFiltros Id="es" Rotulo="Filtros do dia" Definicoes="Definicoes(d)" Estado="_filtros" EstadoChanged="FiltrarAsync" NoEndereco="false"
                         Encontrados="d.Lancamentos.Count" Unidade="lançamentos" UnidadeNoSingular="lançamento" />
         if (d.Lancamentos.Count == 0)
@@ -118,7 +130,7 @@
                         <div class="pilha g-4"><span class="t-12 suave">@(l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Devolvido", _ => "Saiu" })</span>
                             @if (l.Situacao == SituacaoDoLancamento.Estornado) {<s><Valor Quantia="l.Valor" Tamanho="destaque" /></s>} else {<Valor Quantia="l.Valor" Tamanho="destaque" />}</div>
                         @if (l.Situacao == SituacaoDoLancamento.EstornoPedido) {<Aviso Tipo="atencao">Devolução pedida: quem tem a permissão de devolver confere e devolve.</Aviso>}
-                        @if (l.Situacao == SituacaoDoLancamento.Estornado) {<Aviso Tipo="info" data-desfeita="@(l.Tipo == TipoDoLancamentoDoDia.Saida)">@(l.Tipo == TipoDoLancamentoDoDia.Saida ? $"Desfeita{(l.MotivoDoDesfazer is { } md ? $": {md}" : string.Empty)}. Não entra no saldo do dia." : "Devolvido. Não entra no saldo do dia.")</Aviso>}
+                        @if (l.Situacao == SituacaoDoLancamento.Estornado) {<Aviso Tipo="info" data-desfeita="@(l.Tipo == TipoDoLancamentoDoDia.Saida)">@(l.Tipo == TipoDoLancamentoDoDia.Saida ? $"Desfeita{(l.MotivoDoDesfazer is { } md ? $": {md}" : string.Empty)}. Não entra no total do dia." : "Devolvido. Não entra no total do dia.")</Aviso>}
                     </div>
                 </div>
             </Detalhe>
@@ -173,7 +185,7 @@
                                 Dica="Por exemplo: troco para o caixa, compra de material, devolução em dinheiro." />
                 </div>
             </div>
-            @if (_leitura.Dado is { } dia && Enum.TryParse<FormaNoBalcao>(s.Forma, out var forma))
+            @if (_saldoEmContas && _leitura.Dado is { } dia && Enum.TryParse<FormaNoBalcao>(s.Forma, out var forma))
             {
                 var naForma = dia.PorForma.FirstOrDefault(x => x.Forma == forma)?.Saldo ?? 0m;
                 <ResumoDaAcao>
@@ -231,6 +243,9 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // v99: "Saldo em contas" desligado tira o saldo do dia, o saldo por forma e o "Saldo em … agora"; sem resposta, fica como estava.
+        try { _saldoEmContas = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Entradas e saídas: recurso do saldo não lido"); }
         _dia = DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", out var d) && d <= Relogio.Hoje ? d : Relogio.Hoje;
         await CarregarAsync();
         if (Acao == "saida" && _dia == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao)) await AbrirSaidaAsync();
@@ -264,6 +279,12 @@
         await CarregarAsync();
     }
 
+    /// <summary>v99: o estorno já sai do "Entrou"; o apoio diz isso e, como o saldo, quando o dia fecha.</summary>
+    private string ApoioDoEstornado(DiaDasEntradasESaidas d) =>
+        ApoioDoFechamento(d) is { } f ? $"já fora do que entrou · {f}" : "já fora do que entrou";
+
+    private bool _saldoEmContas = true;
+
     private string? ApoioDoFechamento(DiaDasEntradasESaidas d) =>
         d.Fechado ? d.FechadoEm is { } em ? $"fechado sozinho às {Formato.Hora(em)} de {Formato.NaClinica(em):dd/MM}" : "dia fechado"
         : d.Dia == Relogio.Hoje ? "fecha sozinho à meia-noite" : null;
@@ -276,7 +297,7 @@
         return partes.Count == 0 ? null : string.Join(" · ", partes);
     }
 
-    private static string ChaveDa(LancamentoDoDia l) => $"{l.Id}:{l.Forma}";
+    private static string ChaveDa(LancamentoDoDia l) => l.Chave;
 
     private LancamentoDoDia? Escolhido(DiaDasEntradasESaidas d) => _escolhido is { } k ? d.Lancamentos.FirstOrDefault(l => ChaveDa(l) == k) : null;
 
@@ -378,7 +399,7 @@
     private string? SubtituloDoEstorno => _estornando switch
     {
         null => null,
-        { Tipo: TipoDoLancamentoDoDia.Saida } e => $"{e.Motivo ?? e.Descricao} · {Formato.Dinheiro(e.Valor)}. O valor volta ao saldo do dia; a saída fica riscada, com o motivo na trilha.",
+        { Tipo: TipoDoLancamentoDoDia.Saida } e => $"{e.Motivo ?? e.Descricao} · {Formato.Dinheiro(e.Valor)}. O valor deixa de contar no que saiu; a saída fica riscada, com o motivo na trilha.",
         var e when PodeEstornar => $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. O dinheiro volta pela mesma forma; a conta do atendimento reabre e a devolução fica na trilha.",
         var e => $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. Quem tem a permissão de devolver confere e devolve.",
     };

@@ -65,8 +65,11 @@
     private bool _aberto, _falhou;
     private ElementReference _sino, _painel;
 
-    /// <summary>Os avisos ainda não abertos nesta sessão, na ordem da leitura (do mais urgente ao menos).</summary>
-    public IReadOnlyList<AvisoDaCentral> Novos => _leitura?.Itens.Where(a => !_lidos.Contem(Lido(a))).ToList() ?? [];
+    /// <summary>Os avisos ainda não abertos nesta sessão, na ordem da leitura (do mais urgente ao menos).
+    /// v99: o aviso que leva a uma tela desligada em Configuração › Recursos some com ela (a regra do menu, RotasDosRecursos.Abre).</summary>
+    public IReadOnlyList<AvisoDaCentral> Novos => _leitura?.Itens.Where(a => !_lidos.Contem(Lido(a)) && RotasDosRecursos.Abre(a.Href, _desligados)).ToList() ?? [];
+
+    private IReadOnlySet<string> _desligados = new HashSet<string>();
 
     private string RotuloDoSino => Novos.Count == 0 ? "Avisos, nenhum novo" : $"Avisos, {Formato.Quantos(Novos.Count, "novo", "novos")}";
 
@@ -88,6 +91,7 @@
         {
             var r = await Moldura.LerAsync(forcar);
             _leitura = r.Avisos;
+            _desligados = r.Desligados;
             _falhou = r.AvisosFalharam;
         }
 #pragma warning disable CA1031 // a central que falha diz que falhou, com o "Tentar de novo"; o resto da moldura continua

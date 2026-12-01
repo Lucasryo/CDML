@@ -132,7 +132,7 @@ else
                         <CampoTexto Rotulo="Nome na Meta" Id="mc-nome" @bind-Valor="f.Nome" Maximo="@ModeloDeWhatsAppDoCrm.NomeMaximo" Erro="@_rForm?.Erro("Nome")" Exemplo="crm_convite_de_retorno" data-foco />
                         <CampoTexto Rotulo="Idioma" Id="mc-idioma" @bind-Valor="f.Idioma" Maximo="10" Erro="@_rForm?.Erro("Idioma")" />
                     </div>
-                    <CampoSegmentado Rotulo="Para que serve" Id="mc-finalidade" Opcoes="Finalidades" Valor="@f.Finalidade" ValorChanged="v => f.Finalidade = v" Erro="@_rForm?.Erro("Finalidade")" />
+                    <CampoEscolha Rotulo="Para que serve" Id="mc-finalidade" Opcoes="@(Finalidades.Select(o => new OpcaoDeEscolha(o.Valor, o.Rotulo)).ToList())" Valor="@f.Finalidade" ValorChanged="v => f.Finalidade = v" Erro="@_rForm?.Erro("Finalidade")" />
                     <CampoSegmentado Rotulo="Categoria na Meta" Id="mc-categoria" Opcoes="Categorias" Valor="@f.Categoria" ValorChanged="v => f.Categoria = v" Erro="@_rForm?.Erro("Categoria")"
                                      Dica="Utilidade: ligado ao horário do paciente. Marketing: relacionamento; custa mais e pede o aceite do paciente." />
                     <div class="campo@(_rForm?.Erro("Corpo") is not null ? " campo--erro" : "")">
@@ -150,7 +150,7 @@ else
                         <h3 class="rotulo" id="mc-variaveis">Variáveis que o sistema preenche</h3>
                         @* v91 (dono): nunca chave na tela. O nome da variável é um botão que a põe no texto (a definição para a Meta). *@
                         <div class="linha linha--quebra g-8" data-variaveis-do-modelo>
-                            @foreach (var (nome, descricao) in ModeloDeWhatsAppDoCrm.VariaveisPermitidas)
+                            @foreach (var (nome, descricao) in Enum.TryParse<FinalidadeDoModeloDoCrm>(f.Finalidade, out var fin) && ModeloDeWhatsAppDoCrm.DoBalcao(fin) ? ModeloDeWhatsAppDoCrm.VariaveisPermitidas.Concat(ModeloDeWhatsAppDoCrm.VariaveisDoBalcao) : ModeloDeWhatsAppDoCrm.VariaveisPermitidas)
                             {
                                 <Botao Tipo="secundario" Compacto="true" OnClick="() => PorVariavel(f, nome)" RotuloAcessivel="@($"Pôr no texto: {descricao}")" data-variavel="@nome">@ExemploDeModelo.Rotulo(nome)</Botao>
                             }
@@ -199,7 +199,8 @@ else
     private static readonly IReadOnlyList<Opcao> Finalidades =
         // A confirmação e o lembrete da consulta não estão aqui: saem pelo WhatsApp da agenda (Integrações › WhatsApp), uma verdade só.
         [new(nameof(FinalidadeDoModeloDoCrm.Retorno), "Retorno"), new(nameof(FinalidadeDoModeloDoCrm.Reativacao), "Reativação"),
-         new(nameof(FinalidadeDoModeloDoCrm.Outro), "Outro aviso")];
+         new(nameof(FinalidadeDoModeloDoCrm.Outro), "Outro aviso"),
+         new(nameof(FinalidadeDoModeloDoCrm.AvisoPeloBalcao), "Aviso do horário (balcão)"), new(nameof(FinalidadeDoModeloDoCrm.ConfirmacaoPeloBalcao), "Pedido de confirmação (balcão)")];
 
     private static readonly IReadOnlyList<Opcao> Categorias =
         [new(nameof(CategoriaDoModeloDoCrm.Utilidade), "Utilidade"), new(nameof(CategoriaDoModeloDoCrm.Marketing), "Marketing")];
@@ -242,6 +243,8 @@ else
         FinalidadeDoModeloDoCrm.LembreteDeConsulta => "Lembrete de consulta",
         FinalidadeDoModeloDoCrm.Retorno => "Retorno",
         FinalidadeDoModeloDoCrm.Reativacao => "Reativação",
+        FinalidadeDoModeloDoCrm.AvisoPeloBalcao => "Aviso do horário (balcão)",
+        FinalidadeDoModeloDoCrm.ConfirmacaoPeloBalcao => "Pedido de confirmação (balcão)",
         _ => "Outro",
     };
 

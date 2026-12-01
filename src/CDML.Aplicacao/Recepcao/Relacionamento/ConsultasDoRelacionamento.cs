@@ -46,6 +46,9 @@ public interface IConsultasDoRelacionamento
 
     /// <summary>Recepcao.Agendar. O comprovante de um horário marcado (não de horário cancelado nem de falta).</summary>
     Task<Resultado<ComprovanteDeAgendamento>> ComprovanteAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>Recepcao.Ver. v100: o nome, o endereço e os textos da clínica para as mensagens do balcão (wa.me).</summary>
+    Task<Resultado<TextosDoBalcao>> TextosDoBalcaoAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -108,6 +111,20 @@ public sealed class ConsultasDoRelacionamento(IDadosDoFinanceiro dados, IUsuario
             var link = MontadorDeEnvios.LinkDoWhatsApp(c.Telefone ?? f?.TelefoneSecundario, texto) ?? $"https://wa.me/?text={Uri.EscapeDataString(texto)}";
             return new ComprovanteDeAgendamento(a.Id, Codigo(a), nome, a.Data, a.Inicio, p.Nome, p.Especialidade, clinica, config.EnderecoNoRecibo,
                 config.TelefoneDaClinica, texto, link, Autor.Nome, Agora);
+        }, ct);
+
+    public Task<Resultado<TextosDoBalcao>> TextosDoBalcaoAsync(CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.Ver, async () =>
+        {
+            var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
+            // Os textos da clínica: o modelo ativo mais novo de cada finalidade do balcão (Integrações › WhatsApp do CRM).
+            var modelos = await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Crm.ModeloDeWhatsAppDoCrm>()
+                .Where(m => m.Ativo && (m.Finalidade == CDML.Dominio.Crm.FinalidadeDoModeloDoCrm.AvisoPeloBalcao
+                    || m.Finalidade == CDML.Dominio.Crm.FinalidadeDoModeloDoCrm.ConfirmacaoPeloBalcao))
+                .OrderByDescending(m => m.CriadoEm).Select(m => new { m.Finalidade, m.Corpo }), ct).ConfigureAwait(false);
+            return new TextosDoBalcao(config.NomeDaClinica ?? config.RazaoSocial ?? "clínica", config.EnderecoNoRecibo,
+                modelos.FirstOrDefault(m => m.Finalidade == CDML.Dominio.Crm.FinalidadeDoModeloDoCrm.AvisoPeloBalcao)?.Corpo,
+                modelos.FirstOrDefault(m => m.Finalidade == CDML.Dominio.Crm.FinalidadeDoModeloDoCrm.ConfirmacaoPeloBalcao)?.Corpo);
         }, ct);
 
     /// <summary>

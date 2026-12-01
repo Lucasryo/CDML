@@ -109,8 +109,17 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         var todos = await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Data == data), ct).ConfigureAwait(false);
         var itens = filtro.Ativo ? todos.Where(a => filtro.AceitaHorario(a)).ToList() : todos;
         var preferencias = await PreferenciasAsync(ct).ConfigureAwait(false);
+        // v100: as mensagens do balcão (wa.me) já abertas para os horários do dia, numa leitura só.
+        var ids = itens.Select(a => a.AgendamentoId).ToList();
+        var contatos = ids.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<ContatoDoAgendamento>()
+            .Where(c => ids.Contains(c.AgendamentoId) && c.Meio == MeioDoContato.WhatsApp && c.Resultado == ResultadoDoContato.MensagemAberta)
+            .Select(c => new { c.AgendamentoId, c.Observacao, c.RegistradoEm, c.RegistradoPorNome }), ct).ConfigureAwait(false);
+        var peloWhatsApp = contatos.GroupBy(c => c.AgendamentoId).Select(g => g.OrderByDescending(c => c.RegistradoEm).First())
+            .Where(c => Relacionamento.WhatsAppDoBalcao.DaObservacao(c.Observacao) is not null)
+            .ToDictionary(c => c.AgendamentoId, c => new Relacionamento.MensagemAbertaNoBalcao(Relacionamento.WhatsAppDoBalcao.DaObservacao(c.Observacao)!.Value,
+                c.RegistradoEm, c.RegistradoPorNome));
         return new FilaDoDia(data, Resumo(itens), itens, preferencias.LimiteDeEsperaEmMinutos, preferencias.ToleranciaDeAtrasoEmMinutos, todos.Count,
-            FilaDoDia.QuemEspera(todos));
+            FilaDoDia.QuemEspera(todos)) { PeloWhatsApp = peloWhatsApp };
     }
 
     public async Task<AgendamentoNaTela?> AgendamentoAsync(Guid agendamentoId, CancellationToken ct = default)

@@ -20,4 +20,10 @@ public sealed class RelacionamentoSobreOMotor(IConsultasDoRelacionamento consult
         var r = await consultas.ComprovanteAsync(agendamentoId, ct);
         return new(DaRecepcao.Traduzir(r, "Comprovante pronto.", Campos, agendamentoId), r.Sucesso ? r.Valor : null);
     }
+
+    public async Task<TextosDoBalcao> TextosDoBalcaoAsync(CancellationToken ct = default)
+    {
+        var r = await consultas.TextosDoBalcaoAsync(ct);
+        return r.Sucesso && r.Valor is { } v ? v : throw new InvalidOperationException(r.Mensagem ?? "Não consegui ler os textos do WhatsApp.");
+    }
 }

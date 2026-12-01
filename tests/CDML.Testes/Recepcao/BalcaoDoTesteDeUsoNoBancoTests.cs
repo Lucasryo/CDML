@@ -54,6 +54,7 @@ public class BalcaoDoTesteDeUsoNoBancoTests
         (await banco.Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "balcao.saida.estornada")).Should().Be(1);
         var dia = await es.DiaAsync(new FiltroDoDia(Hoje));
         dia.Saiu.Should().Be(100m, "a saída estornada sai do total do dia");
+        dia.Estornado.Should().Be(0m, "v99 (nota da Qualidade): a saída desfeita fica riscada, não vira devolução no Estornado");
         dia.Lancamentos.Single(l => l.Id == confirmada.Valor).Situacao.Should().Be(SituacaoDoLancamento.Estornado);
         dia.Lancamentos.Single(l => l.Id == confirmada.Valor).MotivoDoDesfazer.Should().Be("Lançada com o valor errado", "a tela mostra \"Desfeita: motivo\"");
         dia.Lancamentos.Single(l => l.Id == troco.Valor).LancadoPorId.Should().Be(JoanaId, "a tela compara quem lançou pelo Id, não pelo nome");

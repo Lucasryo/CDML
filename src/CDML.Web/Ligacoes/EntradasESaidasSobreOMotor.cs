@@ -40,6 +40,6 @@ public sealed class EntradasESaidasSobreOMotor(IServicoDasEntradasESaidas servic
             return falta;
         }
 
-        return Traducao.Criado(await servico.EstornarSaidaAsync(movimentoId, motivo, ct), "Saída desfeita: o valor volta ao saldo do dia.", Campos);
+        return Traducao.Criado(await servico.EstornarSaidaAsync(movimentoId, motivo, ct), "Saída desfeita: o valor deixa de contar no que saiu.", Campos);
     }
 }

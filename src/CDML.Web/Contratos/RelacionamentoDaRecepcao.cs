@@ -15,4 +15,7 @@ public interface IRelacionamentoNaTela
     Task<AniversariantesDaSemana> AniversariantesAsync(CancellationToken ct = default);
 
     Task<ComprovanteNaTela> ComprovanteAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>v100: o nome, o endereço e os textos da clínica para as mensagens do balcão (wa.me). Falha de leitura vira exceção.</summary>
+    Task<TextosDoBalcao> TextosDoBalcaoAsync(CancellationToken ct = default);
 }

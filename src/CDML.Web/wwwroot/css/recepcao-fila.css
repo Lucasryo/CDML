@@ -147,6 +147,13 @@
 .recepcao-lista thead th.slot-recepcao:nth-last-child(2) { width: var(--larg-160); }
 .recepcao-lista .slot-recepcao { white-space: nowrap; }
 .recepcao-lista td.col-profissional, .recepcao-lista td.col-folga { overflow-wrap: break-word; }
+/* v100 (CI da v99, 768): o WhatsApp do balcão é UM botão-ícone ao lado do nome, com um menu pequeno; nenhuma coluna nova (a do
+   paciente não encolhe). O selo de enviada é o ✓ com a hora, ao lado; sem celular, o ícone apagado com a dica. */
+.whatsapp-da-linha { display: inline-flex; align-items: center; gap: var(--esp-4); }
+.whatsapp-da-linha .menu-linha__botao { color: var(--cor-acao-texto); }
+.whatsapp-da-linha__sem { color: var(--cor-fio-forte); cursor: help; }
+.whatsapp-da-linha__selo { display: inline-flex; align-items: center; gap: var(--esp-4); color: var(--cor-sucesso-texto); }
+.whatsapp-da-linha .menu-linha__item { display: flex; align-items: center; text-decoration: none; }
 @media (max-width: 1279px) {
   .recepcao-lista thead th:first-child { width: var(--larg-64); }
   .recepcao-lista thead th.col-profissional { width: var(--larg-160); }
@@ -231,4 +238,8 @@
   .pagina__nav .recepcao-dia { flex: 1 1 0; min-width: 0; }
   .pagina__nav .recepcao-dia .pagina__nav-dia { flex: 1; margin: 0; }
   .pagina__nav .recepcao-dia__botao { width: 100%; justify-content: center; border: var(--traco-1) solid var(--cor-fio); }
+}
+/* v100: no toque (e abaixo de 1024), os botões do WhatsApp têm 48 px, como os outros lugares da linha. */
+@media (pointer: coarse), (max-width: 1023px) {
+  .whatsapp-da-linha .botao { min-height: var(--controle-48); }
 }

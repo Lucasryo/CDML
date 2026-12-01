@@ -28,6 +28,8 @@ public class CatalogoDaLiberacaoTests
         "notas-fiscais", "fechamento-do-mes", "dmed", "painel-do-faturamento", "guias", "autorizacoes", "auditoria-e-lotes", "glosas-e-recursos",
         "quem-leu-o-prontuario", "auditoria", "indicadores", "relatorios", "primeira-configuracao", "convenios-e-precos", "tabela-do-particular",
         "profissionais-da-clinica", "especialidades-e-exames", "cadastros", "integracoes", "importar-planilhas", "exportar-os-dados",
+        // v99 (pedido da cliente, 01/12/2026): não é função nova, governa a exibição do saldo que já existia; nasce ligado e o Chefe desliga.
+        "saldo-em-contas",
     ];
 
     [Fact]

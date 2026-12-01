@@ -35,6 +35,26 @@ public class EntradasESaidasTelaTests : ContextoDasTelas
         t.Find("[data-numero=saldo]").TextContent.Should().Contain("fecha sozinho à meia-noite");
     }
 
+    /// <summary>
+    /// Produção (01/12/2026, Telegram): ir ao dia 27/11 travava Entradas e saídas com InvalidOperationException. Um recebimento
+    /// devolvido no MESMO dia gera duas linhas (a entrada e a devolução) com o mesmo Id e a mesma forma; a chave da linha era
+    /// "Id:Forma", o @key repetido derruba o Blazor ("More than one sibling ... has the same key value").
+    /// </summary>
+    [Fact]
+    public async Task Recebimento_devolvido_no_mesmo_dia_aparece_duas_vezes_sem_derrubar_a_tela()
+    {
+        var balcao = Services.GetRequiredService<CDML.Web.Contratos.IBalcaoNaTela>();
+        var recebido = (await balcao.TurnoAsync()).Recebimentos[0];
+        (await balcao.EstornarAsync(recebido.RecebimentoId, "Cobrado em dobro (teste)")).Ok.Should().BeTrue();
+
+        var t = RenderComponent<EntradasESaidas>();
+        Esperar(t, () => t.FindAll("[data-numero]").Count == 3);
+        var linhas = t.FindAll("tr[data-chave]").Select(tr => tr.GetAttribute("data-chave")).ToList();
+        linhas.Should().OnlyHaveUniqueItems("cada linha tem a sua chave: a entrada e a devolução do mesmo recebimento são duas");
+        t.FindAll("tr[data-chave]").Count(tr => tr.GetAttribute("data-chave")!.Contains(recebido.RecebimentoId.ToString(), StringComparison.Ordinal))
+            .Should().Be(2, "a entrada riscada e a devolução");
+    }
+
     [Fact]
     public void Lancar_saida_recusa_sem_motivo_junto_do_campo_e_lancada_entra_na_lista_com_quem_lancou()
     {

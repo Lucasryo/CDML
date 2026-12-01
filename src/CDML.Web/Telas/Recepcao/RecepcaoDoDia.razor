@@ -18,6 +18,7 @@
 @inject NavigationManager Nav
 @inject IPacotesNaTela Pacotes
 @inject IBalcaoNaTela Balcao
+@inject IRelacionamentoNaTela Relacionamento
 @inject Microsoft.Extensions.DependencyInjection.IServiceScopeFactory Escopos
 @inject CDML.Aplicacao.Recepcao.AvisosDaAgenda Avisos
 @inject CDML.Web.Ligacoes.ConexaoDoCircuito Conexao
@@ -132,7 +133,7 @@ else
             <Linha Context="a">
                 <td class="num col-hora" data-horario>@if (a.AgendamentoId == agoraId) {<span class="marca-agora" data-marca-agora>Agora</span>}@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
                 <td class="col-folga">
-                    <span class="recepcao-paciente"><Celula><span class="forte" data-paciente>@a.Paciente</span></Celula>@SelosDaLinha(a, fila, agora)</span>
+                    <span class="recepcao-paciente"><Celula><span class="forte" data-paciente>@a.Paciente</span></Celula>@SelosDaLinha(a, fila, agora)<WhatsAppDaLinha Agendamento="a" Textos="_textosDoWhatsApp" Aberta="@fila.PeloWhatsApp.GetValueOrDefault(a.AgendamentoId)" /></span>
                     <span class="t-12 suave recepcao-paciente__apoio">@RotulosDaRecepcao.Tipo(a.Tipo) · @RotulosDaRecepcao.Pagador(a)</span>
                 </td>
                 <td class="col-profissional"><span class="t-12">@a.Profissional</span>@if (DoProfissional(a) is { } doProf) {<span class="t-12 cor-atencao recepcao-paciente__apoio" data-selo-do-profissional>@doProf</span>}</td>
@@ -648,6 +649,7 @@ else
     [SupplyParameterFromQuery(Name = "ag")] public Guid? Ag { get; set; }
 
     private readonly Leitura<FilaDoDia> _leitura = new();
+    private CDML.Aplicacao.Recepcao.Relacionamento.TextosDoBalcao? _textosDoWhatsApp;
     private readonly LinhasNaHora _naHora = new();   // v98-2: Chegou, Receber e Faltou aparecem na linha na hora do clique
     private readonly CancellationTokenSource _fim = new();
     private CDML.Web.Ligacoes.OuvinteDaAgenda? _ouvinte;
@@ -760,6 +762,7 @@ else
             _avisos = await Servico.AvisosAsync();
             _convenios = await Pacientes.ConveniosAsync();
             _profissionais = await Servico.ProfissionaisAsync();
+            _textosDoWhatsApp = await Relacionamento.TextosDoBalcaoAsync();   // v100: os textos dos botões do WhatsApp (wa.me)
         }
 #pragma warning disable CA1031 // sem o apoio, a fila funciona: chamar pede a sala, e o bloco "pede ação" some
         catch (Exception ex) { Log.LogWarning(ex, "Recepção do dia: apoio não lido"); }

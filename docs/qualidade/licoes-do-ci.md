@@ -296,3 +296,8 @@ tinham lição (35, 37, 38 e 39), e cada um custava um build inteiro e uma volta
 Robô local só vale com a variável dos robôs (ex.: `CDML_ROBOS=roteiro`) no MESMO comando do `dotnet test` e com
 `--logger "console;verbosity=normal"`. A prova é o trecho com os "Passo …" e a duração em segundos. "Passed … < 1 ms"
 num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e v98-3/v98-4 do Design).
+
+## 43. Coluna nova em lista larga: confira também 768 (tablet), não só 1366, 1024 e 360
+
+- O que aconteceu (v99, 01/12): a Recepção do dia ganhou uma coluna de WhatsApp. O teste local cobriu 1366, 1024 e 360 e passou. No CI, o robô das mudanças, que roda 1366, 768 e 390, achou 6 textos sobrepostos a 768: a coluna nova espremeu a do paciente.
+- Regra: antes de pôr coluna nova numa lista, prefira um botão-ícone na linha ou o menu "…". Se precisar mesmo da coluna, rode localmente o robô das mudanças com `CDML_ROBOS_ROTAS=<rota>` (1366, 768 e 390) e o robô da tela em 1024.

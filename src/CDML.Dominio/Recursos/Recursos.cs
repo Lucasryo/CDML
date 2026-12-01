@@ -71,6 +71,7 @@ public static class CatalogoDeRecursos
     public const string ContasRecorrentes = "contas-recorrentes";
     public const string Conciliacao = "conciliacao";
     public const string PrevisaoDeCaixa = "previsao-de-caixa";
+    public const string SaldoEmContas = "saldo-em-contas";
     public const string FluxoEResultado = "fluxo-e-resultado";
     public const string Repasses = "repasses";
     public const string Estoque = "estoque";
@@ -153,6 +154,9 @@ public static class CatalogoDeRecursos
         new(ContasRecorrentes, "Contas recorrentes", "As contas que se repetem todo mês.", "Financeiro", "Financeiro › Contas recorrentes"),
         new(Conciliacao, "Conciliação", "A conciliação do extrato com os lançamentos.", "Financeiro", "Financeiro › Conciliação"),
         new(PrevisaoDeCaixa, "Previsão de caixa", "A previsão de caixa dos próximos dias.", "Financeiro", "Financeiro › Previsão de caixa"),
+        new(SaldoEmContas, "Saldo em contas",
+            "O saldo das contas e o saldo do dia: o card \"Saldo em contas\" do Início, o \"saldo do dia\" de \"Saiu hoje\" e o saldo por forma em Entradas e saídas. Desligado, ficam os lançamentos, os estornos e os totais do dia; nenhum dado é apagado.",
+            "Financeiro", "Financeiro › Início · Recepção › Entradas e saídas"),
         new(FluxoEResultado, "Fluxo e resultado", "O fluxo de caixa e o resultado do mês.", "Financeiro", "Financeiro › Fluxo e resultado"),
         new(Repasses, "Repasses", "Os repasses aos profissionais.", "Financeiro", "Financeiro › Repasses"),
         new(Estoque, "Estoque", "O estoque de materiais e medicamentos.", "Financeiro", "Financeiro › Estoque"),
