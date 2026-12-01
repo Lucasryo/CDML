@@ -69,7 +69,7 @@ else
                 var d = _declaracao!;
                 <p class="declaracao__texto" data-texto>
                     Declaramos que <strong>@d.Paciente</strong> compareceu a esta clínica em <strong>@Formato.Data(d.Data)</strong>,
-                    das <strong class="num">@RotulosDaRecepcao.Hora(d.Chegada)</strong> às <strong class="num">@RotulosDaRecepcao.Hora(d.Saida)</strong>, para atendimento.
+                    @if (d.Saida is { } saiu) {<text>das <strong class="num" data-chegada>@RotulosDaRecepcao.Hora(d.Chegada)</strong> às <strong class="num" data-saida>@RotulosDaRecepcao.Hora(saiu)</strong></text>} else {<text>a partir das <strong class="num" data-chegada>@RotulosDaRecepcao.Hora(d.Chegada)</strong></text>}, para atendimento.
                 </p>
                 <p class="t-12 suave num">Nº @d.Codigo · este documento não informa o motivo do atendimento.</p>
                 break;

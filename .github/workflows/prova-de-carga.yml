@@ -1,0 +1,66 @@
+name: Prova de carga
+
+# A prova de carga (v98, dono 30/11/2026: "fluido com 10/15 usuários, sem trava de conexões, sem queda e sem loading"):
+# de 15 a 20 pessoas ao mesmo tempo, cada uma num circuito Blazor de verdade (Chromium sem tela), por 10 minutos, na
+# HOMOLOGAÇÃO. Mede o tempo até cada tela ficar pronta (p50/p95/máximo), as quedas e reconexões e os erros; reprova acima
+# da meta (p95 < 1,5 s por tela, zero queda, zero erro).
+# Só manual: a homologação divide a VPS com a produção, então rode DEPOIS DAS 20h (Brasília), combinado com o Servidor
+# CDML, que coleta as conexões do banco na mesma janela. O robô recusa qualquer endereço que não seja homolog.*.
+# O segredo CDML_CARGA_CONTAS tem as contas de TESTE da homologação, uma por linha: email<TAB>senha (recepcao, consultorio,
+# financeiro, gerente), já com a senha trocada (provisória não serve aqui).
+on:
+  workflow_dispatch:
+    inputs:
+      endereco:
+        description: "O endereço da homologação (só homolog.*; o robô recusa qualquer outro)"
+        required: true
+      usuarios:
+        description: "Pessoas ao mesmo tempo (15 = 6 recepção, 6 médicos, 2 financeiro, 1 gestor)"
+        default: "15"
+      minutos:
+        description: "Quanto tempo a carga dura"
+        default: "10"
+      meta_ms:
+        description: "Meta do p95 por tela, em ms"
+        default: "1500"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prova-de-carga
+  cancel-in-progress: false
+
+jobs:
+  carga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      CDML_ROBOS: carga
+      CDML_CARGA_ENDERECO: ${{ inputs.endereco }}
+      CDML_CARGA_USUARIOS: ${{ inputs.usuarios }}
+      CDML_CARGA_MINUTOS: ${{ inputs.minutos }}
+      CDML_CARGA_META_MS: ${{ inputs.meta_ms }}
+      CDML_CARGA_CONTAS: ${{ secrets.CDML_CARGA_CONTAS }}
+      CDML_CARGA_SAIDA: TestResults/carga
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build dos robôs
+        run: dotnet build tests/CDML.Robos -c Release -warnaserror
+      - name: Navegador (Chromium do Playwright)
+        run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+      - name: Prova de carga
+        run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~Carga" --logger "console;verbosity=normal"
+      - name: Medidas e resumo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prova-de-carga
+          path: TestResults/carga
+          if-no-files-found: ignore
+          retention-days: 30

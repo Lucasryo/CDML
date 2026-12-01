@@ -597,16 +597,7 @@ else if (_caixa is { } caixa)
     private static string ClasseDoBalao(MensagemNaConversa m) =>
         "balao " + (m.DoPaciente ? "balao--paciente" : "balao--clinica") + (m.Falhou ? " balao--falhou" : string.Empty);
 
-    private static string Iniciais(string nome)
-    {
-        var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return partes.Length switch
-        {
-            0 => "?",
-            1 => partes[0][..1].ToUpperInvariant(),
-            _ => string.Concat(partes[0][..1], partes[^1][..1]).ToUpperInvariant(),
-        };
-    }
+    private static string Iniciais(string nome) => CDML.Web.Design.TitulosDoPopout.Iniciais(nome); // uma regra só (teste de uso 01/12)
 
     private static DateOnly HojeEmBrasilia => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(Brasilia).DateTime);
 

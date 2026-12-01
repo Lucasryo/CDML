@@ -12,5 +12,6 @@ public interface IDmedNaTela
     Task<ConferenciaDaDmed> ConferirAsync(int ano, CancellationToken ct = default);
 
     /// <summary>Campos: Cnpj, NomeEmpresarial, CpfResponsavel, Cnes, CpfPreenchedor, NomePreenchedor, Ddd, Telefone, Ano.</summary>
+    [Ligacoes.Grava]   // grava a trilha (Auditar + SalvarAsync; revisão da Qualidade do 47040b52)
     Task<DmedGerada> GerarAsync(int ano, DeclaranteDaDmed declarante, CancellationToken ct = default);
 }

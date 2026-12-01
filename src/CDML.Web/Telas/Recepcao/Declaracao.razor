@@ -49,7 +49,7 @@ else
         </dl>
         <p class="declaracao__texto" data-texto-da-declaracao>
             Declaramos que <strong>@d.Paciente</strong> compareceu a esta clínica em <strong>@Formato.Data(d.Data)</strong>,
-            das <strong class="num">@RotulosDaRecepcao.Hora(d.Chegada)</strong> às <strong class="num">@RotulosDaRecepcao.Hora(d.Saida)</strong>, para atendimento@(_responsavel is null ? "." : null)
+            @if (d.Saida is { } saiu) {<text>das <strong class="num" data-chegada>@RotulosDaRecepcao.Hora(d.Chegada)</strong> às <strong class="num" data-saida>@RotulosDaRecepcao.Hora(saiu)</strong></text>} else {<text>a partir das <strong class="num" data-chegada>@RotulosDaRecepcao.Hora(d.Chegada)</strong></text>}, para atendimento@(_responsavel is null ? "." : null)
             @if (_responsavel is { } r)
             {
                 <span data-acompanhante>, acompanhado(a) de <strong>@r.Nome</strong>@(r.Parentesco is { } p ? $" ({p})" : null)@(r.Documento is { } doc ? $", CPF {doc}" : null).</span>

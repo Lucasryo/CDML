@@ -69,6 +69,19 @@ public static class RegrasDaAgenda
     }
 
     /// <summary>
+    /// v98 (pedido da cliente, 30/11/2026): o horário digitado (09:15, 10:45) só é ENCAIXE quando precisa ser: sem horário da
+    /// clínica, fora dele, ou por cima de outro paciente do mesmo profissional (do início até o início mais a duração). Fora do passo
+    /// da grade, num horário vago dentro do expediente, é horário normal. Encaixes já gravados não mudam.
+    /// </summary>
+    public static bool PrecisaDeEncaixe(HorarioPedido pedido, AgendaDoProfissional? agenda, IEnumerable<Agendamento> doProfissionalNoDia)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        ArgumentNullException.ThrowIfNull(doProfissionalNoDia);
+        return agenda is null || !agenda.Atende(pedido.Data, pedido.Inicio, pedido.Fim)
+            || doProfissionalNoDia.Any(a => a.Id != pedido.IgnorarAgendamentoId && a.Ocupa && a.Data == pedido.Data && a.Inicio < pedido.Fim && a.Fim > pedido.Inicio);
+    }
+
+    /// <summary>
     /// O aviso do convênio sem carteirinha válida na data (nulo quando está tudo certo, ou é particular). Não recusa: a recepção
     /// decide (às vezes o paciente traz a carteirinha nova no dia).
     /// </summary>
@@ -104,23 +117,12 @@ public static class RegrasDaAgenda
             ?? ativas.OrderByDescending(c => c.Validade).FirstOrDefault();
     }
 
-    /// <summary>Os horários livres da grade no dia (sem agendamento que ocupe, sem bloqueio e, hoje, só os que ainda não passaram).</summary>
+    /// <summary>
+    /// Os horários livres no dia (sem agendamento que ocupe, sem bloqueio e, hoje, só os que ainda não passaram). v98-2 (Chefe,
+    /// 01/12/2026): a mesma regra de tudo o que oferece horário, a <see cref="ProcuraDeHorario.Livres"/>, no passo da duração (a
+    /// do tipo, quando há; a da grade, sem tipo). O portal e a Minha agenda não andam mais no passo da grade.
+    /// </summary>
     public static IReadOnlyList<(TimeOnly Inicio, TimeOnly Fim)> HorariosLivres(AgendaDoProfissional? agenda, DateOnly data, IEnumerable<Agendamento> doProfissionalNoDia,
-        IEnumerable<BloqueioDaAgenda> bloqueios, string? feriado, DateTime agoraNaClinica)
-    {
-        ArgumentNullException.ThrowIfNull(doProfissionalNoDia);
-        ArgumentNullException.ThrowIfNull(bloqueios);
-        if (agenda is null || feriado is not null)
-        {
-            return [];
-        }
-
-        var ocupados = doProfissionalNoDia.Where(a => a.Ocupa && a.Data == data).ToList();
-        var bs = bloqueios.ToList();
-        return agenda.Horarios(data)
-            .Where(h => data.ToDateTime(h.Inicio) >= agoraNaClinica.AddSeconds(-agoraNaClinica.Second))
-            .Where(h => !bs.Any(b => b.Cobre(agenda.Id, data, h.Inicio, h.Fim)))
-            .Where(h => !ocupados.Any(a => a.Inicio < h.Fim && a.Fim > h.Inicio))
-            .ToList();
-    }
+        IEnumerable<BloqueioDaAgenda> bloqueios, string? feriado, DateTime agoraNaClinica, int? duracaoEmMinutos = null) =>
+        ProcuraDeHorario.Livres(agenda, data, duracaoEmMinutos, doProfissionalNoDia, bloqueios, feriado, agoraNaClinica);
 }

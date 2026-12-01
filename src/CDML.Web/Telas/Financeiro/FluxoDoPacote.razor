@@ -285,7 +285,7 @@
 
     private IReadOnlyList<ItemConferido> FeitoNoFim =>
     [
-        new($"Pacote {Escolhido?.Nome} vendido a {Paciente}"),
+        new($"{Escolhido?.Nome} vendido a {Paciente}"),
         new(_pago is { } p ? $"{p} recebido" : "Conta a receber criada", _pago is null ? "O pagamento fica para o balcão ou Contas a receber." : null),
         _marcadas.Count > 0
             ? new($"{_marcadas.Count} {(_marcadas.Count == 1 ? "sessão marcada" : "sessões marcadas")}", string.Join(", ", _marcadas.Select(d => Dia(d))))

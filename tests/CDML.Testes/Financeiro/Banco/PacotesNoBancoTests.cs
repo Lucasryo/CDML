@@ -19,9 +19,9 @@ public class PacotesNoBancoTests
 {
     private static readonly DateOnly Hoje = new(2026, 11, 12);
 
-    private sealed record Cenario(AmbienteComBanco A, Guid Prof, Guid Paciente);
+    internal sealed record Cenario(AmbienteComBanco A, Guid Prof, Guid Paciente);
 
-    private static async Task<Cenario> MontarAsync()
+    internal static async Task<Cenario> MontarAsync()
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
         await a.PlanoInicialAsync();

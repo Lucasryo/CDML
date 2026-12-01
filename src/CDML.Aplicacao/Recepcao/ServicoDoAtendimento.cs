@@ -161,7 +161,7 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
         ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
         {
             var a = await ObterAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), "Agendamento não encontrado.", null, ct).ConfigureAwait(false);
-            if (a.ChegouEm is not { } chegou)
+            if (a.ChegouEm is null)
             {
                 throw new RegraVioladaException("A declaração de comparecimento é de quem veio: registre a chegada primeiro.", "situacao");
             }
@@ -171,13 +171,10 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
             var agora = Agora;
 
-            // A saída é a registrada pela recepção; sem ela, a hora em que foi marcado atendido; antes disso, a da emissão.
-            var saida = a.SaiuEm ?? a.AtendidoEm ?? agora;
-            var codigo = $"{agora:yyyy}-{a.Id.ToString("N")[..8].ToUpperInvariant()}";
-            var declaracao = new DeclaracaoDeComparecimento(codigo, Paciente.NomeParaChamar(c.Nome, f?.NomeSocial), f?.DataDeNascimento, a.Data,
-                TimeOnly.FromDateTime(chegou.ToOffset(agora.Offset).DateTime), TimeOnly.FromDateTime(saida.ToOffset(agora.Offset).DateTime),
-                config.NomeDaClinica ?? config.RazaoSocial ?? "Clínica", config.EnderecoNoRecibo, config.TelefoneDaClinica,
-                config.DocumentoDoRecebedor is { } doc ? DocumentoFiscal.Ler(doc).Formatado : null, Autor.Nome, agora);
+            // A mesma regra do consultório (uma regra, um lugar): chegada; saída registrada ou a hora do atendido; sem as duas, nula.
+            var declaracao = CDML.Aplicacao.Consultorio.RegrasDaDeclaracao.Montar(a, Paciente.NomeParaChamar(c.Nome, f?.NomeSocial), f?.DataDeNascimento, config,
+                Autor.Nome, agora);
+            var codigo = declaracao.Codigo;
             Dados.Adicionar(DeclaracaoEmitida.Registrar(a, codigo, Autor, agora));
             Auditar("recepcao.declaracao", nameof(Agendamento), a.Id, $"Declaração de comparecimento {codigo} emitida para {c.Nome}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);

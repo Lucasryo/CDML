@@ -96,7 +96,7 @@ public static class LeituraDasEntradasESaidas
             var situacao = m.EstornadoPorId is null ? SituacaoDoLancamento.Valido : SituacaoDoLancamento.Estornado;
             linhas.Add(new EntradaOuSaida(m.Data, m.Tipo == TipoDeMovimento.SaidaDoBalcao
                 ? new LancamentoDoDia(m.Id, TipoDoLancamentoDoDia.Saida, m.RegistradoEm, m.Descricao, null, forma, -m.Valor, m.RegistradoPorNome, situacao, null,
-                    m.CategoriaId is { } c ? categorias.GetValueOrDefault(c) : null, null, m.Descricao)
+                    m.CategoriaId is { } c ? categorias.GetValueOrDefault(c) : null, null, m.Descricao, m.RegistradoPorId, m.EstornadoPorId is null ? null : m.MotivoDoEstorno)
                 : new LancamentoDoDia(m.Id, TipoDoLancamentoDoDia.Entrada, m.RegistradoEm, m.Descricao, m.ContraparteId is { } pac ? nomes.GetValueOrDefault(pac) : null,
                     forma, m.Valor, m.RegistradoPorNome, situacao, null, null, null), null));
         }

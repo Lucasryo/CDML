@@ -85,17 +85,16 @@ public sealed partial class PrimeiraConfiguracaoSobreAsTelas(IUsuarioAtual usuar
             .Where(x => x.Valor is null).Select(x => x.Nome).ToList();
     }
 
-    /// <summary>"O que a clínica usa?" respondido: a regra do ambiente existe numa das chaves principais (uma leitura por chave, em sequência).</summary>
+    /// <summary>
+    /// "O que a clínica usa?" respondido: a regra do ambiente existe numa das chaves principais. Uma consulta só (v98: antes era o
+    /// detalhe inteiro de cada chave, com perfis, usuários e trilha, 14 vezes a cada troca de tela).
+    /// </summary>
     private async Task<bool?> OQueUsaRespondidoAsync(CancellationToken ct)
     {
         if (recursos is null) return null;
-        var comRegra = new List<string>();
-        foreach (var uso in CDML.Aplicacao.Recursos.OQueAClinicaUsa.Usos)
-        {
-            if (await recursos.DetalheAsync(uso.Principal, ct) is { } d && d.Ambientes.Any(a => a.Atual && a.Ligado is not null)) comRegra.Add(uso.Principal);
-        }
-
-        return CDML.Aplicacao.Recursos.OQueAClinicaUsa.Respondida(comRegra);
+        var comRegraNoAmbiente = await recursos.ComRegraNoAmbienteAsync(ct);
+        return CDML.Aplicacao.Recursos.OQueAClinicaUsa.Respondida(
+            CDML.Aplicacao.Recursos.OQueAClinicaUsa.Usos.Select(u => u.Principal).Where(comRegraNoAmbiente.Contains).ToList());
     }
 
     /// <summary>Quantas pessoas ativas entram além do Master: só o número, lido também por quem não administra acessos (o Gerente).</summary>

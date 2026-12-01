@@ -1,0 +1,52 @@
+@inherits ErrorBoundaryBase
+@inject ILogger<ParteSegura> Log
+@* v98 (plano "páginas grandes", item 7): quando uma parte da tela quebra (o mapa 3D, um gráfico, o corpo do portal, a própria
+   página), só ela vira um aviso amigável; o menu e o resto da tela seguem. "Tentar de novo" redesenha a parte. A exceção vai ao
+   log com o nome da parte (nunca à tela). Os robôs acusam [data-parte-quebrada] visível: o aviso não esconde defeito. *@
+@if (CurrentException is null)
+{
+    @ChildContent
+}
+else
+{
+    <Aviso Tipo="atencao" data-parte-quebrada="@Nome">
+        <ChildContent><strong>@Nome deu um problema.</strong> O resto da tela segue normal.@if (_tentativas >= MaximoDeTentativas) {<text> Recarregue a página se precisar desta parte.</text>}</ChildContent>
+        <Acao>@if (_tentativas < MaximoDeTentativas) {<Botao Tipo="texto" Compacto="true" OnClick="TentarDeNovo" data-acao="tentar-a-parte-de-novo">Tentar de novo</Botao>}</Acao>
+    </Aviso>
+}
+
+@code {
+    /// <summary>O nome da parte na frase ("O mapa do corpo", "O gráfico", "Esta tela").</summary>
+    [Parameter, EditorRequired] public string Nome { get; set; } = string.Empty;
+
+    /// <summary>Quando muda (o endereço da página, o paciente), a parte quebrada volta a tentar sozinha.</summary>
+    [Parameter] public object? Chave { get; set; }
+
+    /// <summary>Quantas vezes o "Tentar de novo" aparece; depois, só a frase para recarregar.</summary>
+    public const int MaximoDeTentativas = 2;
+
+    private int _tentativas;
+    private object? _chaveAnterior;
+
+    protected override void OnParametersSet()
+    {
+        if (!Equals(Chave, _chaveAnterior))
+        {
+            _chaveAnterior = Chave;
+            _tentativas = 0;
+            if (CurrentException is not null) Recover();
+        }
+    }
+
+    protected override Task OnErrorAsync(Exception exception)
+    {
+        Log.LogError(exception, "Parte da tela quebrou: {Parte}", Nome);
+        return Task.CompletedTask;
+    }
+
+    private void TentarDeNovo()
+    {
+        _tentativas++;
+        Recover();
+    }
+}

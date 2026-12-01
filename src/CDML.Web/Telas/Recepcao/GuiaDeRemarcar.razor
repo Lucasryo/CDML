@@ -32,8 +32,8 @@
             <ResumoDaAcao data-resumo-do-remarcar>
                 <LinhaDoResumo Rotulo="Paciente">@ag.Paciente</LinhaDoResumo>
                 <LinhaDoResumo Rotulo="Com">@ag.Profissional</LinhaDoResumo>
-                <LinhaDoResumo Rotulo="Era" Selo="@(_feito ? "livre agora" : null)" TipoDoSelo="sucesso">@RegrasDoFluxoDeAgendar.Quando(ag.Data, ag.Inicio, Relogio.Hoje)</LinhaDoResumo>
-                <LinhaDoResumo Rotulo="Vai para" Forte="true" data-novo-horario>@(_novo is { } n ? RegrasDoFluxoDeAgendar.Quando(n.Data, n.Hora, Relogio.Hoje) : "—")</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="Era" Selo="@(_feito && _antigoLivre == true ? "livre agora" : null)" TipoDoSelo="sucesso">@RegrasDoFluxoDeAgendar.Quando(ag.Data, ag.Inicio, Relogio.Hoje)</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="Vai para" Forte="true" data-novo-horario>@VaiPara</LinhaDoResumo>
             </ResumoDaAcao>
             @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" Vivo="!_feito" />}
         }
@@ -54,6 +54,8 @@
 
     private int _passo = 1;
     private bool _feito, _copiada, _procurando, _livresSemGrade, _outro;
+    /// <summary>D1: o horário antigo está entre os livres depois de remarcar (nulo: não deu para conferir).</summary>
+    private bool? _antigoLivre;
     private Guid? _de;
     private IReadOnlyList<HorarioSugerido> _sugestoes = [];
     private bool _mesmoTurno;
@@ -68,7 +70,11 @@
 
     private string? Contexto => _feito ? null : _passo == 1 ? $"novo horário · {Agendamento?.Paciente}" : $"avisar · {Agendamento?.Paciente}";
 
-    private string? Faltando => _feito ? null : _passo == 1 && _novo is null ? "Escolha o novo horário." : null;
+    private string? Faltando => _feito ? null : _passo == 1 && _novo is null
+        ? (_outroDia is { } d && !_outro ? $"Escolha a hora em {Formato.Data(d)}." : "Escolha o novo horário.") : null;
+
+    /// <summary>U2 (teste de uso 01/12): com outro dia escolhido e sem hora, o resumo diz "escolha a hora", nunca o livre de antes.</summary>
+    private string VaiPara => _novo is { } n ? RegrasDoFluxoDeAgendar.Quando(n.Data, n.Hora, Relogio.Hoje) : _outroDia is not null ? "escolha a hora" : "—";
 
     private string? RotuloPrincipal => _feito ? null : _passo == 1 ? "Próximo: avisar" : "Remarcar";
 
@@ -115,7 +121,7 @@
                            SituacaoDoDia="Calendario().Situacao" OnMesVisivel="m => Calendario().MesVisivelAsync(m)" />
                 @if (_outro)
                 {
-                    <CampoTexto Rotulo="Horário do encaixe" Id="rm-hora" Tipo="time" Valor="@_horaLivre" ValorChanged="TrocarHoraDoEncaixe"
+                    <CampoTexto Rotulo="Horário (digite: 09:15, 10:45…)" Id="rm-hora" Tipo="time" Valor="@_horaLivre" ValorChanged="TrocarHoraDoEncaixe"
                                 Dica="Fora do horário da clínica ou por cima de outro horário." />
                 }
             </div>
@@ -133,7 +139,7 @@
             }
             @if (!_outro)
             {
-                <span class="linha"><Botao Tipo="texto" Compacto="true" OnClick="LigarEncaixe" data-acao="rm-encaixe">Outro horário (encaixe)</Botao></span>
+                <span class="linha"><Botao Tipo="texto" Compacto="true" OnClick="LigarEncaixe" data-acao="rm-encaixe">Outro horário (digitar)</Botao></span>
             }
         </div>
     };
@@ -192,6 +198,8 @@
         _livresSemGrade = false;
         _mensagem = null;
         if (_outro) { TrocarHoraDoEncaixe(_horaLivre); return; }
+        // U2 (teste de uso 01/12): trocou o dia, a sugestão de antes deixa de valer; o confirmar desliga até escolher a hora.
+        if (dia is not null && _novo is { } n && n.Data != dia) _novo = null;
         if (dia is not { } d || Agendamento is not { } a) return;
         try { (_livresDoDia, _livresSemGrade) = await Marcacao.LivresDoDiaAsync(a.ProfissionalId, d, TipoId); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Guia de remarcar: livres do dia não lidos"); }
@@ -284,7 +292,20 @@
         }
 
         _feito = true;
-        await OnRemarcado.InvokeAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio));
+        // D1 (teste de uso, 01/12/2026): "livre agora" só quando a regra dos livres confirma. O encaixe posto por cima de outro paciente
+        // não libera o horário: a vaga vai marcada Ocupada e não se oferece à lista de espera (nulo continua sendo o desfazer).
+        _antigoLivre = await AntigoLivreAsync(a);
+        await OnRemarcado.InvokeAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio) { Ocupada = _antigoLivre != true });
+    }
+
+    private async Task<bool?> AntigoLivreAsync(AgendamentoNaTela a)
+    {
+        try { return (await Marcacao.LivresDoDiaAsync(a.ProfissionalId, a.Data, TipoId)).Horarios.Contains(a.Inicio); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Remarcar: o horário antigo não foi conferido");
+            return null;
+        }
     }
 
     // ───────────────────────── Fim ─────────────────────────
@@ -305,10 +326,11 @@
     {
         var itens = new List<ItemConferido>();
         if (Agendamento is not { } a) return itens;
-        if (_novo is { Encaixe: true } && !_feito) itens.Add(new("Entra como encaixe", "fora do horário da clínica ou por cima de outro horário", Ok: false));
+        if (_novo is { Encaixe: true } && !_feito) itens.Add(new("Entra como encaixe só se precisar", "fora do horário da clínica ou por cima de outro paciente; vago, fica horário normal", Ok: false));
         if (a.Situacao == SituacaoDoAgendamento.Confirmado && !_feito) itens.Add(new("A confirmação não vale para o horário novo", "confirme de novo depois", Ok: false));
         if (_feito && _novo is { } n) itens.Add(new("Horário remarcado", RegrasDoFluxoDeAgendar.Quando(n.Data, n.Hora, Relogio.Hoje)));
-        if (_feito) itens.Add(new("O horário antigo ficou livre", RegrasDoFluxoDeAgendar.Quando(a.Data, a.Inicio, Relogio.Hoje)));
+        if (_feito && RotulosDaRecepcao.HorarioAntigo(_antigoLivre, a.Encaixe, RegrasDoFluxoDeAgendar.Quando(a.Data, a.Inicio, Relogio.Hoje)) is var (titulo, detalhe, ok))
+            itens.Add(new(titulo, detalhe, Ok: ok));
         if (_feito) itens.Add(_copiada ? new("Mensagem copiada", "envie pelo WhatsApp da clínica") : new("Paciente ainda não avisado", "copie a mensagem", Ok: false));
         return itens;
     }
@@ -333,6 +355,7 @@
     {
         _passo = 1;
         _feito = _copiada = _procurando = _livresSemGrade = _outro = _mesmoTurno = false;
+        _antigoLivre = null;
         _sugestoes = [];
         _outroDia = null;
         _livresDoDia = [];

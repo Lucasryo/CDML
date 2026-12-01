@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Financeiro.Cobranca;
+using CDML.Aplicacao.Implantacao;
 using CDML.Aplicacao.Portas;
 using CDML.Aplicacao.Recepcao;
 using Microsoft.Extensions.DependencyInjection;
@@ -74,11 +75,18 @@ public sealed partial class TarefaDoFechamentoAutomatico(
             return;
         }
 
-        await RodarUmaVezAsync(stoppingToken);
+        if (!PausaDasTarefas.Pausadas)
+        {
+            await RodarUmaVezAsync(stoppingToken);
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
             await Task.Delay(AteAProximaRodada(relogio.GetUtcNow()), relogio, stoppingToken);
-            await RodarUmaVezAsync(stoppingToken);
+            if (!PausaDasTarefas.Pausadas)
+            {
+                await RodarUmaVezAsync(stoppingToken);
+            }
         }
     }
 

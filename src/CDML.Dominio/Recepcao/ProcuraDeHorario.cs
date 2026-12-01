@@ -5,7 +5,7 @@ public sealed record HorarioAchado(Guid ProfissionalId, DateOnly Data, TimeOnly 
 
 /// <summary>
 /// A procura de horário livre, num lugar só (a grade da agenda, a procura do "próximo horário" e a lista de espera usam esta
-/// regra): o horário começa num passo da grade do profissional, cabe inteiro no turno sem tocar a pausa (com a duração PEDIDA,
+/// regra): o horário começa no passo da duração pedida (PassoDosLivres), cabe inteiro no turno sem tocar a pausa (com a duração PEDIDA,
 /// que pode ser a do tipo de atendimento e não a da grade), não está bloqueado, não é feriado, não passou e não toca nenhum
 /// agendamento que ocupa a agenda.
 /// </summary>
@@ -26,6 +26,54 @@ public static class ProcuraDeHorario
     public static readonly TimeOnly ExpedienteAte = new(19, 0);
 
     public const int DuracaoSemGrade = 30;
+
+    /// <summary>
+    /// v98-2 (dono, 30/11/2026): os livres andam no passo da DURAÇÃO do tipo, na grade da semana e no guia do Agendar juntos. Só as
+    /// durações que dividem a hora (15, 20, 30 e 60) viram passo; as outras (45, 50, 90…) andam de 30 em 30, para os horários
+    /// ficarem nos números redondos que a recepção fala ao telefone.
+    /// </summary>
+    public static int PassoDosLivres(int duracaoEmMinutos) => duracaoEmMinutos is 15 or 20 or 30 or 60 ? duracaoEmMinutos : 30;
+
+    /// <summary>
+    /// Os horários que se OFERECEM num dia (v98-2: uma regra só para tudo o que oferece horário: a grade, o Agendar, o portal, o
+    /// pedido do portal, a Minha agenda, o encaixe): no passo da duração (<see cref="PassoDosLivres"/>), cabendo inteiros no turno
+    /// sem tocar a pausa, antes de olhar agendamento e bloqueio. Sem duração, a da grade. Só quem CONTA vagas (a Mesa, o RDO, a
+    /// prévia da semana do guia) usa o passo da grade (<see cref="AgendaDoProfissional.Horarios"/>): eles medem capacidade, não
+    /// oferecem horário. PassoDosLivresTests guarda isso.
+    /// </summary>
+    public static IReadOnlyList<(TimeOnly Inicio, TimeOnly Fim)> Passos(AgendaDoProfissional agenda, DateOnly data, int? duracaoEmMinutos = null)
+    {
+        ArgumentNullException.ThrowIfNull(agenda);
+        if (agenda.TurnoDo(data) is not { } turno) return [];
+        var duracao = duracaoEmMinutos ?? agenda.DuracaoEmMinutos;
+        return Inicios(turno.Inicio, turno.Fim, PassoDosLivres(duracao), turno.PausaDe, turno.PausaAte)
+            .Select(inicio => (Inicio: inicio, Fim: inicio.AddMinutes(duracao)))
+            .Where(h => h.Fim > h.Inicio && turno.Cabe(h.Inicio, h.Fim))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Os começos possíveis de <paramref name="de"/> até antes de <paramref name="ate"/>, de <paramref name="passo"/> em passo. Quem
+    /// cai na pausa pula para o fim dela, e a contagem recomeça dali (como a grade sempre fez).
+    /// </summary>
+    public static IEnumerable<TimeOnly> Inicios(TimeOnly de, TimeOnly ate, int passo, TimeOnly? pausaDe = null, TimeOnly? pausaAte = null)
+    {
+        if (passo <= 0) yield break;
+        var h = de;
+        while (h < ate)
+        {
+            if (pausaDe is { } pd && pausaAte is { } pa && h >= pd && h < pa)
+            {
+                h = pa;
+                continue;
+            }
+
+            yield return h;
+            var proximo = h.AddMinutes(passo);
+            if (proximo <= h) yield break;   // passou da meia-noite
+            h = proximo;
+        }
+    }
 
     /// <summary>
     /// A duração dos horários de quem não tem grade: o passo mais comum dos agendamentos dele (entre 10 e 120 minutos), ou 30.
@@ -61,7 +109,7 @@ public static class ProcuraDeHorario
         var ocupados = doProfissional.Where(a => a.Ocupa && a.Data == data).ToList();
         var bs = bloqueios.ToList();
         var lista = new List<(TimeOnly, TimeOnly)>();
-        for (var inicio = inicioDoDia; inicio < fimDoDia; inicio = inicio.AddMinutes(duracaoEmMinutos))
+        foreach (var inicio in Inicios(inicioDoDia, fimDoDia, PassoDosLivres(duracaoEmMinutos)))
         {
             var fim = inicio.AddMinutes(duracaoEmMinutos);
             if (fim <= inicio || fim > fimDoDia)
@@ -86,21 +134,18 @@ public static class ProcuraDeHorario
     {
         ArgumentNullException.ThrowIfNull(doProfissional);
         ArgumentNullException.ThrowIfNull(bloqueios);
-        if (agenda is null || feriado is not null || agenda.TurnoDo(data) is not { } turno)
+        if (agenda is null || feriado is not null)
         {
             return [];
         }
 
-        var duracao = duracaoEmMinutos ?? agenda.DuracaoEmMinutos;
         var limite = agoraNaClinica.AddSeconds(-agoraNaClinica.Second);
         var ocupados = doProfissional.Where(a => a.Ocupa && a.Data == data).ToList();
         var bs = bloqueios.ToList();
         var lista = new List<(TimeOnly, TimeOnly)>();
-        foreach (var (inicio, _) in agenda.Horarios(data))
+        foreach (var (inicio, fim) in Passos(agenda, data, duracaoEmMinutos))
         {
-            var fim = inicio.AddMinutes(duracao);
-            if (fim <= inicio || !turno.Cabe(inicio, fim) || data.ToDateTime(inicio) < limite
-                || bs.Any(b => b.Cobre(agenda.Id, data, inicio, fim)) || ocupados.Any(a => a.Inicio < fim && a.Fim > inicio))
+            if (data.ToDateTime(inicio) < limite || bs.Any(b => b.Cobre(agenda.Id, data, inicio, fim)) || ocupados.Any(a => a.Inicio < fim && a.Fim > inicio))
             {
                 continue;
             }

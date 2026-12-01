@@ -20,6 +20,9 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         var p = s.Pagina;
         var nome = $"Teodoro Fictício Andrade {Ajuda.Sufixo()}";
 
+        // CI da v98 (dc969420): o "ver como" da prévia é de todos os robôs; sem escolher o perfil aqui, o robô herdava o do anterior
+        // (o médico das Evoluções) e caía no acesso negado. Cada robô escolhe o seu.
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
         await s.IrParaAsync("/recepcao/pacientes");
         s.Passo("Novo paciente");
         await p.GetByRole(AriaRole.Button, new() { Name = "Novo paciente" }).ClickAsync();
@@ -59,6 +62,9 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
     {
         var p = s.Pagina;
 
+        // CI da v98 (dc969420): o "ver como" da prévia é de todos os robôs; sem escolher o perfil aqui, o robô herdava o do anterior
+        // (o médico das Evoluções) e caía no acesso negado. Cada robô escolhe o seu.
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
         await s.IrParaAsync("/recepcao");
         s.Passo("a lista do dia: o primeiro particular ainda a chegar (com o Chegou) cujo profissional vem hoje");
         var linha = p.Locator("tbody tr").Filter(new() { HasText = "Particular" }).Filter(new() { HasNotText = "não vem" })

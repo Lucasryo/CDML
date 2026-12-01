@@ -37,6 +37,7 @@ public interface IWhatsAppNaTela
     Task<ResultadoDaAcao> ResolverAsync(Guid mensagemRecebidaId, CancellationToken ct = default);
 
     /// <summary>Fecha o pedido de remarcar ou cancelar (cancelar o horário, manter). A vaga que abriu volta para oferecer a quem espera.</summary>
+    [Ligacoes.Grava]   // fecha o pedido e libera a vaga (revisão da Qualidade do 497ccb75)
     Task<PedidoNaTela> ResolverPedidoAsync(Guid mensagemRecebidaId, DesfechoDoPedido desfecho, CancellationToken ct = default);
 
     Task<IReadOnlyDictionary<Guid, PedidoAbertoDoHorario>> PedidosAbertosAsync(IReadOnlyCollection<Guid> agendamentos, CancellationToken ct = default);

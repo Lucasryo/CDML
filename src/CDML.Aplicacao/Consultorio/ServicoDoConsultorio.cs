@@ -360,7 +360,7 @@ public sealed class ServicoDoConsultorio(
             Dados.Adicionar(DeclaracaoEmitida.Registrar(a, declaracao.Codigo, Autor, Agora));
             await RegistrarNaCentralAsync(TipoNaCentral.DeclaracaoDeComparecimento, a.Id, OrigemDoDocumento.DoAtendimento(at), "Declaração de comparecimento",
                 CentralDeDocumentos.Conteudo("Declaração de comparecimento", declaracao.Paciente, declaracao.Data,
-                    [$"Compareceu das {declaracao.Chegada:HH\\:mm} às {declaracao.Saida:HH\\:mm}."], AutorClinico.Nome, $"Nº {declaracao.Codigo}"),
+                    [declaracao.Saida is { } saiu ? $"Compareceu das {declaracao.Chegada:HH\\:mm} às {saiu:HH\\:mm}." : $"Compareceu a partir das {declaracao.Chegada:HH\\:mm}."], AutorClinico.Nome, $"Nº {declaracao.Codigo}"),
                 ct).ConfigureAwait(false);
             Auditar("recepcao.declaracao", nameof(Agendamento), a.Id, $"Declaração de comparecimento {declaracao.Codigo} emitida pelo consultório");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -605,8 +605,8 @@ public sealed class ServicoDoConsultorio(
 }
 
 /// <summary>
-/// A declaração de comparecimento montada do agendamento: a mesma regra da recepção (chegada; saída registrada, ou a hora do
-/// atendido, ou a da emissão; código pelo ano e o agendamento).
+/// A declaração de comparecimento montada do agendamento, para a recepção e o consultório: chegada; saída registrada, ou a hora do
+/// atendido; sem as duas, a saída fica nula ("a partir das HH:mm", D6 de 01/12/2026); código pelo ano e o agendamento.
 /// </summary>
 public static class RegrasDaDeclaracao
 {
@@ -619,10 +619,10 @@ public static class RegrasDaDeclaracao
             throw new RegraVioladaException("A declaração de comparecimento é de quem veio: a recepção registra a chegada primeiro.", "situacao");
         }
 
-        var saida = a.SaiuEm ?? a.AtendidoEm ?? agora;
+        var saida = a.SaiuEm ?? a.AtendidoEm;
         var codigo = $"{agora:yyyy}-{a.Id.ToString("N")[..8].ToUpperInvariant()}";
         return new DeclaracaoDeComparecimento(codigo, paciente, nascimento, a.Data,
-            TimeOnly.FromDateTime(chegou.ToOffset(agora.Offset).DateTime), TimeOnly.FromDateTime(saida.ToOffset(agora.Offset).DateTime),
+            TimeOnly.FromDateTime(chegou.ToOffset(agora.Offset).DateTime), saida is { } s ? TimeOnly.FromDateTime(s.ToOffset(agora.Offset).DateTime) : null,
             config.NomeDaClinica ?? config.RazaoSocial ?? "Clínica", config.EnderecoNoRecibo, config.TelefoneDaClinica,
             config.DocumentoDoRecebedor is { } doc ? DocumentoFiscal.Ler(doc).Formatado : null, emitidaPor, agora);
     }

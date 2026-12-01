@@ -3523,6 +3523,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(15)
                         .HasColumnType("character varying(15)");
 
+                    b.Property<bool>("SemAcessoDeProposito")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("UfDoConselho")
                         .IsRequired()
                         .HasMaxLength(2)

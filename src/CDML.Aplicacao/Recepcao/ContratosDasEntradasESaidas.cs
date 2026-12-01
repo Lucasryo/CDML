@@ -40,7 +40,9 @@ public sealed record LancamentoDoDia(
     Guid? RecebimentoId,
     string? Categoria,
     string? NumeroDoComprovante,
-    string? Motivo = null);
+    string? Motivo = null,
+    Guid? LancadoPorId = null,
+    string? MotivoDoDesfazer = null);
 
 public sealed record TotalPorForma(FormaNoBalcao Forma, decimal Entrou, decimal Saiu)
 {
@@ -65,7 +67,8 @@ public sealed record DiaDasEntradasESaidas(
 public sealed record FiltroDoDia(DateOnly Dia, string? QuemLancou = null, FormaNoBalcao? Forma = null);
 
 /// <summary>"Lançar saída": valor, forma, motivo e categoria de despesa. A chave evita o duplo clique.</summary>
-public sealed record SaidaInformada(decimal Valor, FormaNoBalcao Forma, string Motivo, Guid CategoriaId, Guid? ChaveDeIdempotencia = null);
+/// <param name="ConfirmouNegativo">D5 (teste de uso de 01/12/2026): a saída que deixa a forma negativa no dia só entra confirmada.</param>
+public sealed record SaidaInformada(decimal Valor, FormaNoBalcao Forma, string Motivo, Guid CategoriaId, Guid? ChaveDeIdempotencia = null, bool ConfirmouNegativo = false);
 
 public sealed record CategoriaDeSaida(Guid Id, string Codigo, string Nome);
 
@@ -79,4 +82,10 @@ public interface IServicoDasEntradasESaidas
 
     /// <summary>Recepcao.ReceberNoBalcao. Campos de erro: "valor", "forma", "motivo", "categoria". Devolve o Id do movimento.</summary>
     Task<Resultado<Guid>> LancarSaidaAsync(SaidaInformada saida, CancellationToken ct = default);
+
+    /// <summary>
+    /// D5: estorna a saída do balcão (movimento inverso, com motivo e trilha; nada se apaga). Pode quem tem Financeiro.Estornar, ou
+    /// quem lançou a saída, nos primeiros <see cref="ServicoDoBalcao.MinutosParaDesfazerSaida"/> minutos. Campo de erro: "motivo".
+    /// </summary>
+    Task<Resultado<Guid>> EstornarSaidaAsync(Guid movimentoId, string? motivo, CancellationToken ct = default);
 }

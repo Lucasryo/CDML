@@ -9,7 +9,37 @@
      chega como um objeto JS novo a cada chamada, e a comparação por identidade nunca soltava (achado do robô explorador). */
   var listas = [];
   var ultimaLista = 0;
-  var ultimoFoco = null;
+  var ultimoFoco = null, focoReserva = null; // v98: reserva = quem abriu o menu do item escolhido (o item some quando o menu fecha)
+  /* v98 (foco completo do pop-out, lição 38): o controle que a pessoa ACIONOU por último (clique, toque ou Enter) é só uma
+     RESERVA para "quem abriu". Se na hora do desenho o foco ainda está nele (o caso normal), nada muda. Ela vale só quando o
+     foco mudou DEPOIS da ação (outro componente puxou o foco: a ajuda "?" que acabou de abrir) ou ficou na página (Safari não
+     foca o botão clicado). A camada de "clique fora" e o véu apagam a reserva: fecham, não abrem. Conta de eventos, não relógio:
+     dois eventos no mesmo milissegundo continuam em ordem. */
+  var acionado = null, acionadoDono = null;
+  var acionadoNo = 0;
+  var acionadoEm = 0;
+  var focoNo = 0;
+  var eventos = 0;
+  document.addEventListener('focusin', function () { focoNo = ++eventos; }, true);
+  document.addEventListener('click', function (e) {
+    var alvo = e.target && e.target.closest
+      ? e.target.closest('button, a[href], [role=button], [role=tab], [role=menuitem], summary, [tabindex]')
+      : null;
+    acionado = alvo && !alvo.matches('.popout-fora, .veu, [aria-hidden=true]') ? alvo : null;
+    var menu = acionado && acionado.closest('[role=menu]');
+    acionadoDono = menu && menu.id ? document.querySelector('[aria-controls="' + menu.id + '"]') : null;
+    acionadoNo = ++eventos;
+    acionadoEm = Date.now();
+  }, true);
+
+  function quemAbriu(caixa) {
+    var agora = document.activeElement;
+    var r = acionado;
+    acionado = null;
+    if (!r || r === agora || Date.now() - acionadoEm > 2000 || !document.body.contains(r) || (caixa && caixa.contains(r))) return agora;
+    var semFoco = !agora || agora === document.body || agora === document.documentElement;
+    return semFoco || focoNo > acionadoNo ? r : agora;
+  }
 
   function digitando() {
     var a = document.activeElement;
@@ -366,7 +396,8 @@
     registrarLista: function (ref) { ultimaLista += 1; listas.push({ numero: ultimaLista, ref: ref }); return ultimaLista; },
     soltarLista: function (numero) { listas = listas.filter(function (l) { return l.numero !== numero; }); },
     abrirFlutuante: function (caixa) {
-      ultimoFoco = document.activeElement;
+      focoReserva = acionadoDono; acionadoDono = null;
+      ultimoFoco = quemAbriu(caixa);
       if (!caixa) return;
       var foco = caixa.querySelector('[data-foco]') || caixa.querySelector('input:not([type=hidden]), select, textarea') || caixa.querySelector('button');
       // v89 (robô das mudanças): o [data-foco] pode estar num invólucro que não recebe foco (o grupo de um campo segmentado).
@@ -422,9 +453,13 @@
       var livre = !a || a === document.body || a === document.documentElement || a === el || (dono && dono.contains(a));
       if (livre) el.focus();
     },
+    /** Nunca no body: quem abriu; se sumiu (o item de um menu que fechou), quem abriu o menu; senão, o título da tela. */
     devolverFoco: function () {
-      if (ultimoFoco && document.body.contains(ultimoFoco)) ultimoFoco.focus();
-      ultimoFoco = null;
+      var vivo = function (el) { return el && el !== document.body && document.body.contains(el) && el.getClientRects().length > 0; };
+      var alvo = vivo(ultimoFoco) ? ultimoFoco : vivo(focoReserva) ? focoReserva : document.querySelector('main h1, h1');
+      if (alvo && !vivo(ultimoFoco) && !vivo(focoReserva) && !alvo.hasAttribute('tabindex')) alvo.setAttribute('tabindex', '-1');
+      if (alvo) alvo.focus();
+      ultimoFoco = focoReserva = null;
     }
   };
 })();
@@ -693,5 +728,70 @@
       var dia = cal && cal.querySelector('.calendario__dia[tabindex="0"]');
       if (dia) dia.focus();
     });
+  };
+})();
+
+/* v98 (item 15): "Algo não funcionou?". Guarda os últimos 12 passos (hora, tela sem números, a chave data-acao/data-funcao;
+   NUNCA o texto da tela) e, ao relatar, desenha a tela como caixas (posição, tamanho e tipo), sem nenhuma letra. */
+(function () {
+  var passos = [];
+  function limpar(caminho) {
+    return caminho.split('?')[0].split('#')[0]
+      .replace(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, ':id')
+      .replace(/\/\d+(?=\/|$)/g, '/:id');
+  }
+  function hora() { return new Date().toTimeString().slice(0, 8); }
+  document.addEventListener('click', function (ev) {
+    var alvo = ev.target && ev.target.closest ? ev.target.closest('[data-acao],[data-funcao],a,button') : null;
+    if (!alvo) return;
+    var chave = alvo.getAttribute('data-acao') || '';
+    if (!/^[a-z0-9-]{1,40}$/.test(chave)) chave = alvo.tagName === 'A' ? 'link' : 'toque';
+    passos.push({ quando: hora(), onde: limpar(location.pathname), acao: chave });
+    if (passos.length > 12) passos.shift();
+  }, true);
+  function tipo(el) {
+    if (el.matches('[data-parte-quebrada], .aviso--erro')) return 'erro';
+    if (el.matches('.aviso')) return 'aviso';
+    if (el.matches('[role=dialog], [role=alertdialog]')) return 'janela';
+    if (el.matches('button, a.botao, [role=button]')) return 'botao';
+    if (el.matches('input, select, textarea')) return 'campo';
+    if (el.matches('h1, h2, h3')) return 'titulo';
+    return 'bloco';
+  }
+  window.cdml = window.cdml || {};
+  window.cdml.relato = function () {
+    var caixas = [];
+    var todos = document.querySelectorAll('h1, h2, h3, button, a.botao, input, select, textarea, table, .aviso, [role=dialog], [role=alertdialog], .cartao, img, svg');
+    for (var i = 0; i < todos.length && caixas.length < 400; i++) {
+      var el = todos[i];
+      if (el.closest('[data-relato]')) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth) continue;
+      caixas.push({ x: Math.round(r.left), y: Math.round(r.top), largura: Math.round(r.width), altura: Math.round(r.height), tipo: tipo(el) });
+    }
+    return { passos: passos.slice(), caixas: caixas, largura: innerWidth, altura: innerHeight };
+  };
+})();
+
+/* v98 (item 16): a novidade na própria tela, uma vez por pessoa. As vistas ficam neste navegador, por pessoa. O navegador
+   automatizado (robôs e vídeos de treinamento) conta todas como vistas: a novidade não entra nas capturas. */
+(function () {
+  function chave(pessoa) { return 'cdml.novidades.' + pessoa; }
+  function ler(pessoa) { try { return JSON.parse(localStorage.getItem(chave(pessoa)) || '[]'); } catch (e) { return []; } }
+  window.cdml = window.cdml || {};
+  window.cdml.novidades = {
+    vistas: function (pessoa) { return navigator.webdriver ? ['*'] : ler(pessoa); },
+    marcar: function (pessoa, novidade) {
+      var v = ler(pessoa);
+      if (v.indexOf(novidade) < 0) v.push(novidade);
+      try { localStorage.setItem(chave(pessoa), JSON.stringify(v)); } catch (e) { /* sem espaço: aparece de novo, sem quebrar */ }
+    },
+    mostrar: function (alvo) {
+      var el = document.querySelector(alvo);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.add('novidade-alvo');
+      setTimeout(function () { el.classList.remove('novidade-alvo'); }, 1600);
+    }
   };
 })();

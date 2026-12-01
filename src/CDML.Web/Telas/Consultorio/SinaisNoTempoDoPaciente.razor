@@ -46,8 +46,10 @@ else
                 @if (pontos.Count > 1)
                 {
                     var piso = Piso(pontos);
-                    <GraficoLinha Realizado="@pontos.Select(p => p.Valor - piso).ToList()" Previsto="@(_aba == "pressao" ? pontos.Select(p => (p.Valor2 ?? piso) - piso).ToList() : null)"
-                                  Rotulos="@Rotulos(pontos)" Marcador="@(pontos.Count - 1)" Etiqueta="@Numero(ultimo)" Maximo="@(Teto(pontos) - piso)" Descricao="@Descricao(pontos)" />
+                    <ParteSegura Nome="O gráfico">
+                        <GraficoLinha Realizado="@pontos.Select(p => p.Valor - piso).ToList()" Previsto="@(_aba == "pressao" ? pontos.Select(p => (p.Valor2 ?? piso) - piso).ToList() : null)"
+                                      Rotulos="@Rotulos(pontos)" Marcador="@(pontos.Count - 1)" Etiqueta="@Numero(ultimo)" Maximo="@(Teto(pontos) - piso)" Descricao="@Descricao(pontos)" />
+                    </ParteSegura>
                 }
             }
             @if (AtendimentoId is { } at && PodeRegistrar && _aba == "glicemia")

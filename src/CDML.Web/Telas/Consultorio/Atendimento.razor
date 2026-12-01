@@ -93,12 +93,12 @@ else
     @if (_mapaLigado && _aba == AbaMapa)
     {
         @* @key: o mapa de hoje e o de uma evolução antiga são dois mapas (o 3D monta de novo com as cores daquele dia). *@
-        <MapaDoCorpo @key="@(_historicoNoMapa?.AtendimentoId ?? a.Id)" Atendimento="a" RegiaoInicial="@_regiaoDoMapa" OnMudou="CarregarAsync"
-                     Historico="_historicoNoMapa" OnVoltarAoDeHoje="() => _historicoNoMapa = null" />
+        <ParteSegura Nome="O mapa do corpo" Chave="@(_historicoNoMapa?.AtendimentoId ?? a.Id)"><MapaDoCorpo @key="@(_historicoNoMapa?.AtendimentoId ?? a.Id)" Atendimento="a" RegiaoInicial="@_regiaoDoMapa" OnMudou="CarregarAsync"
+                     Historico="_historicoNoMapa" OnVoltarAoDeHoje="() => _historicoNoMapa = null" /></ParteSegura>
     }
     else if (_mapaLigado && _aba == AbaEvolucoes)
     {
-        <EvolucoesNoMapa AtendimentoId="a.Id" OnVerNoMapa="VerNoMapa" />
+        <ParteSegura Nome="A lista das evoluções"><EvolucoesNoMapa AtendimentoId="a.Id" OnVerNoMapa="VerNoMapa" /></ParteSegura>
     }
     else
     {
@@ -310,7 +310,7 @@ else
                 {
                     <CDML.Web.Telas.Consultorio.Clinico.BuscaDeMedicamento Id="at-busca-med" AoEscolher="AcrescentarItem" />
                     <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))" Opcional="@(a.Prescricoes.Count > 0)">
-                        <textarea class="entrada" id="at-itens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" placeholder="Medicamento, dose, como tomar e por quantos dias" data-campo-itens></textarea>
+                        <textarea class="entrada" id="at-itens" @ref="_campoDosItens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" placeholder="Medicamento, dose, como tomar e por quantos dias" data-campo-itens></textarea>
                     </Campo>
                     <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
                     <CampoTexto Rotulo="Orientações" Id="at-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
@@ -617,6 +617,7 @@ else
     /// </summary>
     private async Task CopiarUltimaAsync()
     {
+        if (await SemEvolucaoParaCopiarAsync()) return; // teste de uso 01/12: sem anterior, avisa direto, sem perguntar "Substituir?"
         if (!string.IsNullOrWhiteSpace(_ev.Texto)
             && !await Dialogos.ConfirmarAsync("Substituir a evolução de hoje?", "O texto que você já escreveu dá lugar ao da última evolução. Tudo continua editável.", "Substituir")) return;
         var r = await Evolucoes.CopiarUltimaAsync(Id);
@@ -703,15 +704,11 @@ else
                 _salvoEm = a.EvolucaoAlteradaEm;
                 _sinaisGravados = a.Sinais;
                 await LerAlergiasAsync();
-                var historico = Servico.HistoricoAsync(a.PacienteId);
-                var anexos = Servico.AnexosAsync(a.PacienteId);
-                var modelos = Servico.ModelosAsync();
-                var extras = Documentos.ExtrasAsync(a.Id);
-                await Task.WhenAll(historico, anexos, modelos, extras);
-                _historico = historico.Result;
-                _anexos = anexos.Result;
-                _modelos = modelos.Result;
-                _extras = extras.Result;
+                // v98: uma leitura depois da outra (nada de Task.WhenAll de escopos).
+                _historico = await Servico.HistoricoAsync(a.PacienteId);
+                _anexos = await Servico.AnexosAsync(a.PacienteId);
+                _modelos = await Servico.ModelosAsync();
+                _extras = await Documentos.ExtrasAsync(a.Id);
                 if (a.PodeEditar && _modelosLigado)
                 {
                     try { _modelosDaEvolucao = await Evolucoes.ModelosAsync(); }
@@ -865,7 +862,7 @@ else
     /// </summary>
     private async Task PrescreverAsync(bool confirmouAlergia)
     {
-        if (_a is not { } a) return;
+        if (_a is not { } a || await FaltaPosologiaAsync()) return;
         if (!confirmouAlergia)
         {
             try { _alertas = await Clinico.AlertasDeAlergiaAsync(a.PacienteId, Itens()); }

@@ -57,10 +57,27 @@ public class GuiasDaAgendaTests : ContextoDasTelas
 
         Principal(t, "remarcar");
         Esperar(t, () => t.FindAll("[data-fluxo=remarcar][data-concluido=true]").Count == 1);
-        t.Find("[data-fluxo=remarcar]").TextContent.Should().Contain($"Pronto: {paciente} remarcado").And.Contain("O horário antigo ficou livre")
+        // D1 (teste de uso, 01/12/2026): "ficou livre" só quando a regra dos livres confirma; o horário que já passou (a prévia está
+        // às 10h) não volta a ser oferecido.
+        t.Find("[data-fluxo=remarcar]").TextContent.Should().Contain($"Pronto: {paciente} remarcado")
+            .And.Contain(antigo > new TimeOnly(10, 0) ? "O horário antigo ficou livre" : "O horário antigo não ficou livre")
             .And.Contain("Paciente ainda não avisado");
         t.FindAll("[data-fluxo=remarcar] [data-acao=fluxo-desfazer]").Should().HaveCount(antigo > new TimeOnly(10, 0) ? 1 : 0, "voltar ao antigo só enquanto ele não passou");
         Principais(t).Should().Be(0, "no fim, só Fechar e a cópia da mensagem");
+
+        // D1 (revisão da Qualidade do d1d92555): o horário que não ficou livre não se oferece à lista de espera ao fechar.
+        NaFila(t, () => t.Find("[data-fluxo=remarcar] [data-acao=fluxo-fechar]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=remarcar]").Count == 0);
+        if (antigo <= new TimeOnly(10, 0)) t.FindAll("[data-flutuante=vaga-aberta]").Should().BeEmpty("o horário antigo já passou: nada a oferecer");
+    }
+
+    /// <summary>D1: a vaga do horário que não ficou livre vai marcada Ocupada; a que ficou livre, não (as outras vagas seguem como antes).</summary>
+    [Fact]
+    public void A_vaga_que_nao_ficou_livre_vai_marcada_ocupada()
+    {
+        new CDML.Aplicacao.Recepcao.VagaPedida(Guid.NewGuid(), new DateOnly(2026, 11, 12), new TimeOnly(9, 0)).Ocupada.Should().BeFalse("o padrão de toda vaga é livre");
+        var codigo = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../../src/CDML.Web/Telas/Recepcao/Agenda.razor"));
+        codigo.Should().Contain("_vagaDoRemarcar is { Ocupada: false } vaga", "a Agenda só oferece à lista de espera a vaga que ficou livre");
     }
 
     [Fact]
@@ -80,6 +97,36 @@ public class GuiasDaAgendaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#rm-hora").Input("19:40"));
         Esperar(t, () => Ligado(t, "remarcar"));
         t.Find("[data-fluxo=remarcar]").TextContent.Should().Contain("Entra como encaixe");
+    }
+
+    [Fact]
+    public void Remarcar_para_outro_dia_esvazia_o_vai_para_e_desliga_o_confirmar_ate_escolher_a_hora()
+    {
+        // U2 (teste de uso 01/12): ao trocar o dia, o "Vai para" continuava no 1º livre de hoje e o confirmar seguia ligado.
+        var t = Abrir<Agenda>(x => x.FindAll(".grade-agenda__bloco[data-situacao=agendado] button[data-agendamento]").Count > 0);
+        NaFila(t, () => t.FindAll(".grade-agenda__bloco[data-situacao=agendado] button[data-agendamento]")[0].Click());
+        Esperar(t, () => t.FindAll("[data-popout-agendamento] [data-acao=remarcar]").Count == 1);
+        NaFila(t, () => t.Find("[data-popout-agendamento] [data-acao=remarcar]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=remarcar][data-passo='1'] [data-proximo-livre]").Count == 1);
+        var sugerido = t.Find("[data-novo-horario]").TextContent;
+        sugerido.Should().NotContain("escolha a hora", "prova negativa: antes de trocar o dia, a sugestão vale");
+        Ligado(t, "remarcar").Should().BeTrue();
+
+        // O primeiro dia útil à frente em que o profissional tem livre (a prévia está em 12/11/2026).
+        var dia = Enumerable.Range(4, 14).Select(n => new DateOnly(2026, 11, 12).AddDays(n)).First(d =>
+        {
+            NaFila(t, () => t.Find("#rm-data").Change(d.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)));
+            Esperar(t, () => t.FindAll("[data-fluxo-pilulas=rm-hora-livre], [data-sem-livre-no-dia]").Count == 1);
+            return t.FindAll("[data-fluxo-pilulas=rm-hora-livre] button").Count > 0;
+        });
+        var rotulo = dia.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        t.Find("[data-novo-horario]").TextContent.Should().Contain("escolha a hora", "o livre de antes não vale para o dia novo");
+        Ligado(t, "remarcar").Should().BeFalse("sem hora no dia novo não se confirma");
+        t.Find("[data-fluxo=remarcar] [data-motivo-do-botao]").TextContent.Should().Be($"Escolha a hora em {rotulo}.");
+
+        NaFila(t, () => t.Find("[data-fluxo-pilulas=rm-hora-livre] button").Click());
+        Esperar(t, () => Ligado(t, "remarcar"));
+        t.Find("[data-novo-horario]").TextContent.Should().Contain(rotulo[..5]).And.NotBe(sugerido);
     }
 
     [Fact]

@@ -120,6 +120,14 @@ public sealed class ProfissionalDaClinica
 
     public DateTimeOffset CriadoEm { get; private set; }
 
+    /// <summary>
+    /// F4 (teste de uso do Master, 01/12/2026): o profissional foi cadastrado SEM acesso de propósito ("não usa o sistema"), e o selo
+    /// deixa de cobrar acesso. Falso nos cadastros que já existiam (ninguém escolheu); dar acesso depois desfaz.
+    /// </summary>
+    public bool SemAcessoDeProposito { get; private set; }
+
+    public void DefinirSemAcessoDeProposito(bool semAcesso) => SemAcessoDeProposito = semAcesso;
+
     public static ProfissionalDaClinica Criar(string nome, string conselho, string numero, string uf, string cbo, string? especialidade, Guid? contraparteId, DateTimeOffset agora)
     {
         var p = new ProfissionalDaClinica { Id = Guid.NewGuid(), Ativo = true, CriadoEm = agora };

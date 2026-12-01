@@ -1,0 +1,62 @@
+@implements IDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@* v98 (plano "páginas grandes", item 16): a novidade explicada na própria tela, uma vez por pessoa. Um aviso curto no alto do
+   conteúdo, com "Mostrar onde" (acende o lugar uma vez e rola até ele) e "Entendi". As vistas ficam no navegador, por pessoa
+   (cdml.novidades); sem JS (pré-renderização), nada aparece. *@
+@if (_atual is { } n)
+{
+    <Aviso Compacto="true" data-novidade="@n.Chave">
+        <ChildContent><strong>Novo:</strong> @n.Texto</ChildContent>
+        <Acao>
+            @if (n.Alvo is not null) {<Botao Tipo="texto" Compacto="true" OnClick="MostrarOndeAsync" data-acao="mostrar-novidade">Mostrar onde</Botao>}
+            <Botao Tipo="texto" Compacto="true" OnClick="EntendiAsync" data-acao="entendi-novidade">Entendi</Botao>
+        </Acao>
+    </Aviso>
+}
+
+@code {
+    private Novidade? _atual;
+    private IReadOnlyCollection<string>? _vistas;
+
+    private string Pessoa => Usuario.Id?.ToString("N") ?? "anonimo";
+
+    protected override void OnInitialized() => Nav.LocationChanged += AoMudar;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { _vistas = await JS.InvokeAsync<string[]>("cdml.novidades.vistas", Pessoa); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { return; }
+        Escolher();
+        StateHasChanged();
+    }
+
+    private void Escolher() => _atual = _vistas is null ? null : Novidades.ParaATela(Nav.ToBaseRelativePath(Nav.Uri), _vistas);
+
+    private void AoMudar(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        Escolher();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task EntendiAsync() => await MarcarAsync(mostrar: false);
+
+    private async Task MostrarOndeAsync() => await MarcarAsync(mostrar: true);
+
+    private async Task MarcarAsync(bool mostrar)
+    {
+        if (_atual is not { } n) return;
+        _vistas = [.. _vistas ?? [], n.Chave];
+        try
+        {
+            await JS.InvokeVoidAsync("cdml.novidades.marcar", Pessoa, n.Chave);
+            if (mostrar && n.Alvo is { } alvo) await JS.InvokeVoidAsync("cdml.novidades.mostrar", alvo);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { /* sem JS: some só nesta visita */ }
+        Escolher();
+    }
+
+    public void Dispose() => Nav.LocationChanged -= AoMudar;
+}

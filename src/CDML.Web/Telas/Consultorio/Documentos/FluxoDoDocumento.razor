@@ -763,7 +763,7 @@
                     <ol class="documento-clinico__itens" data-itens>@if (Vazio(_exame) is { } e) {<li>@e@(Vazio(_indicacao) is { } ind ? $" — {ind}" : null)</li>}</ol>
                     break;
                 default:
-                    @if (_tipo == "encaminhamento" && Vazio(_especialidade) is { } esp) {<p class="declaracao__texto" data-destino>Encaminho para <strong>@esp</strong>.</p>}
+                    @if (_tipo == "encaminhamento" && Vazio(_especialidade) is { } esp && DocumentoClinico.AbreComDestino(_texto)) {<p class="declaracao__texto" data-destino>Encaminho para <strong>@esp</strong>.</p>}
                     <TextoDaFolha Texto="@(_texto ?? string.Empty)" />
                     @if (_tipo != "termo" && Atestado.CidQueVai(_cid, _cidAutorizado) is { } cid) {<p class="declaracao__texto">CID: <strong>@cid</strong> (informado com a concordância do paciente).</p>}
                     break;

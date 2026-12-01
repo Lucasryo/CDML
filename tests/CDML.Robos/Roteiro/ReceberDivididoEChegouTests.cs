@@ -1,0 +1,80 @@
+using System.Text.RegularExpressions;
+using CDML.Robos.Apoio;
+using FluentAssertions;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace CDML.Robos.Roteiro;
+
+/// <summary>
+/// Teste de uso 01/12, pelo menu real, em 1366, 768 e 390. U5: na Recepção do dia só um "Chegou" é botão cheio. U4: no receber
+/// da chegada, a forma liga em 1 clique e já vem com o que falta; o resumo (com o troco) fica à direita, à vista, e o pé do
+/// Receber não cobre nada. Prova negativa: com o dinheiro desligado, o troco some do resumo.
+/// </summary>
+public sealed class ReceberDivididoEChegouTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
+{
+    [FatoDoRoteiro] public Task No_computador() => PassarAsync(1366, 768, false);
+    [FatoDoRoteiro] public Task No_tablet() => PassarAsync(768, 1024, true);
+    [FatoDoRoteiro] public Task No_celular() => PassarAsync(390, 844, true);
+
+    private Task PassarAsync(int largura, int altura, bool toque) => RodarAsync($"Roteiro · receber dividido e um Chegou cheio ({largura})", async s =>
+    {
+        var p = s.Pagina;
+        // A prévia é uma só para todos os robôs: o "ver como" volta ao Master no fim (outros robôs, como o
+        // RoteiroDaRecepcaoTests.Particular_chega_paga, contam com ele; rodados juntos, falhavam).
+        try
+        {
+            s.Passo("prévia: ver como Recepção; menu Recepção › Recepção do dia");
+            await s.IrParaAsync("/previa/ver-como?perfil=recepcao");
+            if (largura >= 1024) await Menu.IrAsync(s, "Recepção", "Recepção do dia"); else await Menu.ClicarAsync(p, "Recepção > Recepção do dia");
+            await Expect(p.Locator("[data-acao-rapida=chegada]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+
+            s.Passo("U5: um Chegou cheio só; os outros em contorno");
+            (await p.Locator("[data-acao-rapida=chegada].botao--principal").CountAsync()).Should().Be(1);
+            if (await p.Locator("[data-acao-rapida=chegada]").CountAsync() > 1)
+                (await p.Locator("[data-acao-rapida=chegada].botao--secundario").CountAsync()).Should().BeGreaterThan(0, "prova negativa: os outros existem");
+
+            s.Passo("Chegou de um particular a receber → Próximo: receber → Dividir");
+            var linha = p.Locator("tbody tr, [data-linha]").Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).Filter(new() { Has = p.Locator("[data-acao-rapida=receber]") }).First;
+            await linha.Locator("[data-acao-rapida=chegada]").ClickAsync();
+            var fluxo = p.Locator("[data-fluxo=fluxo-chegada]");
+            await Expect(fluxo).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await fluxo.Locator("[data-acao=fluxo-principal]").ClickAsync();
+            await Expect(fluxo).ToHaveAttributeAsync("data-passo", "2", new() { Timeout = 15_000 });
+            var receber = fluxo.Locator("[data-resumo-ao-lado]");
+            await Expect(receber).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await receber.Locator("[data-acao=dividir]").ClickAsync();
+            await Expect(receber.Locator("[data-dividir]")).ToBeVisibleAsync();
+
+            s.Passo("U4: desliga as formas da divisão e liga só o Dinheiro: 1 clique, já com o que falta");
+            foreach (var b in await receber.Locator("[data-usar][aria-pressed=true]").AllAsync()) await b.ClickAsync();
+            await receber.Locator("[data-usar=dinheiro]").ClickAsync();
+            await Expect(receber.Locator("[data-usar=dinheiro]")).ToHaveAttributeAsync("aria-pressed", "true");
+            await Expect(receber.Locator("[data-falta]")).ToHaveTextAsync("As formas fecham o total.");
+
+            s.Passo("o valor entregue: o troco aparece no resumo, à vista, e o pé do Receber não cobre o troco");
+            await receber.Locator("#rb-entregue").FillAsync("500,00");
+            await receber.Locator("#rb-entregue").PressAsync("Tab");
+            var troco = receber.Locator("[data-lado-do-receber] [data-resumo=troco]");
+            await Expect(troco).ToBeVisibleAsync(new() { Timeout = 5_000 });
+            await Expect(receber.Locator("[data-lado-do-receber] [data-acao=receber]")).ToBeVisibleAsync();
+            var cobre = await p.EvaluateAsync<bool>("""
+                () => {
+                  const pe = document.querySelector('[data-lado-do-receber] [data-pe-do-receber]').getBoundingClientRect();
+                  const t = document.querySelector('[data-troco]').getBoundingClientRect();
+                  return !(t.bottom <= pe.top || t.top >= pe.bottom || t.right <= pe.left || t.left >= pe.right);
+                }
+                """);
+            cobre.Should().BeFalse("o pé do Receber não cobre o troco da forma");
+
+            s.Passo("prova negativa: desligado o Dinheiro, o troco sai do resumo");
+            await receber.Locator("[data-usar=dinheiro]").ClickAsync();
+            await Expect(troco).ToHaveCountAsync(0);
+            await s.ConferirAsync($"receber dividido ({largura})");
+        }
+        finally
+        {
+            await s.IrParaAsync("/previa/ver-como?perfil=master");
+        }
+    }, largura: largura, altura: altura, toque: toque);
+}

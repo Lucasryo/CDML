@@ -91,6 +91,7 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
 
             // A regra do domínio antes de criar qualquer padrão (valor e motivo): nada nasce por uma saída recusada.
             _ = Movimento.DeSaidaDoBalcao(Guid.NewGuid(), Hoje, saida.Valor, saida.Motivo, categoria.Id, null, null, Autor, Agora, null);
+            await ConferirSaldoDaFormaAsync(saida, ct).ConfigureAwait(false);
 
             var emDinheiro = saida.Forma == FormaNoBalcao.Dinheiro;
             await GarantirPadroesAsync(gaveta: emDinheiro, ct).ConfigureAwait(false);
@@ -118,5 +119,45 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
                 movimento.Descricao);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return movimento.Id;
+        }, ct);
+
+    /// <summary>Por quantos minutos quem lançou a saída pode desfazê-la sozinho (depois, só quem tem Financeiro.Estornar).</summary>
+    public const int MinutosParaDesfazerSaida = 10;
+
+    /// <summary>
+    /// D5 (teste de uso de 01/12/2026): com R$ 50,00 em dinheiro no dia, uma saída de R$ 80,00 em dinheiro gravava sem perguntar. Agora
+    /// a saída que deixa a forma negativa no dia (entradas − estornos − saídas, a mesma conta do rodapé) só entra confirmada.
+    /// </summary>
+    private async Task ConferirSaldoDaFormaAsync(SaidaInformada saida, CancellationToken ct)
+    {
+        if (saida.ConfirmouNegativo) return;
+        var linhas = (await LeituraDasEntradasESaidas.DoPeriodoAsync(Dados, Hoje, Hoje, ct).ConfigureAwait(false)).Select(l => l.Lancamento)
+            .Where(l => l.Forma == saida.Forma);
+        var (entrou, saiu) = LeituraDasEntradasESaidas.Totais(linhas);
+        var fica = entrou - saiu - saida.Valor;
+        if (fica >= 0) return;
+        var onde = saida.Forma == FormaNoBalcao.Dinheiro ? "O dinheiro da gaveta" : $"O saldo do dia em {RegrasDoBalcao.Nome(saida.Forma).ToLowerInvariant()}";
+        // Reteste 2 (01/12): o sinal é o do resto do sistema (o menos tipográfico do Formato, "−R$ 170,00"), não o hífen da cultura.
+        throw new RegraVioladaException($"{onde} fica negativo (−{Moeda(-fica)}): confirme a saída.", "confirmar");
+    }
+
+    public Task<Resultado<Guid>> EstornarSaidaAsync(Guid movimentoId, string? motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
+        {
+            var saida = await ObterAsync(Dados.Consultar<Movimento>().Where(m => m.Id == movimentoId && m.Tipo == TipoDeMovimento.SaidaDoBalcao),
+                "Saída não encontrada: recarregue a tela.", null, ct).ConfigureAwait(false);
+            var dentroDoPrazo = saida.RegistradoPorId is { } quem && quem == Usuario.Id && Agora - saida.RegistradoEm <= TimeSpan.FromMinutes(MinutosParaDesfazerSaida);
+            if (!Usuario.Pode(PermissoesDoFinanceiro.Estornar) && !dentroDoPrazo)
+            {
+                throw new RegraVioladaException(
+                    $"Só quem lançou desfaz a saída, nos primeiros {MinutosParaDesfazerSaida} minutos. Depois, quem tem a permissão de devolver estorna.", "saida");
+            }
+
+            var (_, sessao) = await PrepararMovimentoAsync(saida.ContaFinanceiraId, Hoje, ct, "motivo").ConfigureAwait(false);
+            var estorno = saida.Estornar(motivo ?? string.Empty, Hoje, sessao, Autor, Agora);
+            Dados.Adicionar(estorno);
+            Auditar("balcao.saida.estornada", nameof(Movimento), saida.Id, $"Saída estornada: {Moeda(Math.Abs(saida.Valor))}, {saida.Descricao}", estorno.MotivoDoEstorno);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return estorno.Id;
         }, ct);
 }

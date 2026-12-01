@@ -293,22 +293,32 @@ public static class RegistroDoAcesso
         }).WithMetadata(new RequireAntiforgeryTokenAttribute());
 
         // Saúde: para o vigia, para o balanceador e para conferir a troca de máquina. Sem dado nenhum da clínica.
-        app.MapGet("/saude", async (CDML.Infraestrutura.Persistencia.BancoCdml banco, CancellationToken ct) =>
+        // v98 (01/12): falha passageira (Postgres reiniciado) limpa o pool e tenta de novo uma vez (VerificacaoDaSaude).
+        app.MapGet("/saude", async (CDML.Infraestrutura.Persistencia.BancoCdml banco, ILogger<VerificacaoDaSaude> log, CancellationToken ct) =>
         {
-            try
-            {
-                var somenteLeitura = await banco.Database.SqlQueryRaw<bool>("SELECT pg_is_in_recovery() AS \"Value\"").SingleAsync(ct);
-                return somenteLeitura
-                    ? Results.Text("banco somente leitura (reserva ainda não promovida)", statusCode: StatusCodes.Status503ServiceUnavailable)
-                    : Results.Text("ok");
-            }
-            catch (Exception e) when (e is System.Data.Common.DbException or InvalidOperationException or TimeoutException)
-            {
-                return Results.Text("banco fora do ar", statusCode: StatusCodes.Status503ServiceUnavailable);
-            }
+            var conexao = banco.Database.GetDbConnection(); // a conexão do pool do banco, direto (sem o "fail" do EF na 1ª tentativa)
+            var r = await new VerificacaoDaSaude(log).VerificarAsync(c => LerSeEReservaAsync(conexao, c),
+                () => { if (conexao is Npgsql.NpgsqlConnection n) Npgsql.NpgsqlConnection.ClearPool(n); }, ct);
+            return Results.Text(r.Texto, statusCode: r.Status);
         }).AllowAnonymous().DisableRateLimiting();
 
         return app;
+    }
+
+    /// <summary>pg_is_in_recovery(): verdadeiro quando o banco é a reserva (só leitura). Abre e fecha a conexão a cada pergunta.</summary>
+    private static async Task<bool> LerSeEReservaAsync(System.Data.Common.DbConnection conexao, CancellationToken ct)
+    {
+        await conexao.OpenAsync(ct);
+        try
+        {
+            await using var comando = conexao.CreateCommand();
+            comando.CommandText = "SELECT pg_is_in_recovery()";
+            return await comando.ExecuteScalarAsync(ct) is true;
+        }
+        finally
+        {
+            await conexao.CloseAsync();
+        }
     }
 }
 

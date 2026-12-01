@@ -22,11 +22,17 @@ public static class RegistroDasTelas
     public static IServiceCollection AddTelas(this IServiceCollection servicos)
     {
         servicos.TryAddScoped<Dialogos>();
+        // v98 item 8: a versão no nome dos arquivos estáticos; sem wwwroot (testes de tela), o endereço sai como veio.
+        servicos.TryAddSingleton(sp => new Estaticos.ArquivosComVersao(
+            sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider ?? new Microsoft.Extensions.FileProviders.NullFileProvider()));
         // O endereço público (Acesso:EnderecoPublico) vem do Program; sem ele (testes de tela), o da tela aberta (EnderecoDoPortal).
         servicos.TryAddSingleton(new CDML.Aplicacao.Email.EnderecoPublicoDoSistema(null));
         // O passo "Valores e repasse" do guia do profissional (v88): a Clínica o desenha por DynamicComponent.
         servicos.TryAddSingleton(new Telas.Configuracao.PassoDosValoresDoProfissional(typeof(Telas.Configuracao.ValoresERepasseDoProfissional)));
         servicos.TryAddScoped<Notificacoes>();
+        // v98 (item 15): "Algo não funcionou?" grava o relato numa pasta do servidor (sem banco).
+        servicos.TryAddSingleton(sp => new CDML.Web.Moldura.RelatosDeProblema(CDML.Web.Moldura.RelatosDeProblema.PastaDe(sp), sp.GetRequiredService<ILogger<CDML.Web.Moldura.RelatosDeProblema>>()));
+        servicos.TryAddScoped<CDML.Web.Moldura.FreioDosRelatos>();
         servicos.TryAddScoped<CDML.Web.Moldura.TituloDaTela>();
         // Os dados da clínica das peças da folha A4 (timbre, assinatura e pé), uma leitura por circuito.
         servicos.TryAddScoped<CDML.Web.Design.ClinicaDaFolha>();
@@ -38,6 +44,12 @@ public static class RegistroDasTelas
         // As telas sobre os serviços reais (Ligacoes/: só tradução). Cada chamada abre o próprio escopo (PorOperacao):
         // nenhum DbContext vive o circuito inteiro. Na prévia, os falsos valem por cima.
         servicos.TryAddSingleton<Ligacoes.MemoriaDaConciliacao>();
+        // O teto de conexões ao banco ao mesmo tempo, por circuito (v96): toda chamada PorOperacao passa por ele.
+        servicos.TryAddScoped<Ligacoes.LimiteDeLeituras>();
+        // A moldura (menu, sino, anel) lê de uma vez, numa vaga, com o retrato da pessoa guardado por 20 s (v98).
+        servicos.TryAddSingleton<Moldura.CacheDaMoldura>();
+        servicos.TryAddScoped<Moldura.LeituraDaMoldura>();
+        servicos.TryAddScoped<Moldura.MemoriaDaLeitura>();
         // Recursos (feature flags): o serviço de aplicação é o próprio contrato; na tela, um escopo por chamada (PorOperacao), como
         // as outras ligações. Replace: o AddRecursos() do motor registra antes, sem o escopo por chamada.
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recursos.IServicoDeRecursos, CDML.Aplicacao.Recursos.ServicoDeRecursos>(sp)));
@@ -45,6 +57,11 @@ public static class RegistroDasTelas
         // A auditoria da gestão: o serviço de aplicação é o contrato; um escopo por chamada, como as outras.
         servicos.TryAddScoped<CDML.Aplicacao.Gestao.ConsultasDaAuditoria>();
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Gestao.IConsultasDaAuditoria, CDML.Aplicacao.Gestao.ConsultasDaAuditoria>(sp)));
+        // v98 (robô no sistema de verdade, "The reader is closed"): a central de relatórios e o estoque eram injetados direto na
+        // tela, com o banco do circuito. Agora, como as outras: um escopo e uma vaga por chamada. Só as telas os usam.
+        servicos.TryAddScoped<CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>();
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque, CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque>(sp)));
         Ligar<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>(servicos);
         Ligar<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>(servicos);
         Ligar<IPainelVivo, Ligacoes.PainelVivoSobreOMotor>(servicos);
@@ -99,6 +116,15 @@ public static class RegistroDasTelas
         Ligar<IRecadosInternosNaTela, Ligacoes.RecadosInternosSobreOMotor>(servicos);
         // O chat da equipe (dono, 21/11/2026): um canal de aviso por servidor; a tela relê no próprio circuito.
         servicos.TryAddSingleton<Moldura.CanalDoChat>();
+        // v98-2, item 4: o aviso de agenda mudada (a Infraestrutura publica ao salvar); sem banco (testes de tela, prévia em memória),
+        // ninguém publica e as telas só releem quando a própria pessoa grava.
+        servicos.TryAddSingleton<CDML.Aplicacao.Recepcao.AvisosDaAgenda>();
+        // Revisão da Qualidade do 4f51ddab: ao reconectar o circuito (a rede, a troca de cor), a tela relê o que pode ter perdido.
+        if (servicos.All(d => d.ServiceType != typeof(Ligacoes.ConexaoDoCircuito)))
+        {
+            servicos.AddScoped<Ligacoes.ConexaoDoCircuito>();
+            servicos.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler>(sp => sp.GetRequiredService<Ligacoes.ConexaoDoCircuito>());
+        }
         Ligar<IChatNaTela, Ligacoes.ChatSobreOMotor>(servicos);
         Ligar<ITreinamentoNaTela, Ligacoes.TreinamentoSobreOMotor>(servicos);
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
@@ -116,7 +142,33 @@ public static class RegistroDasTelas
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         // A primeira configuração também só lê os contratos das telas de Cadastros: real e prévia iguais.
         servicos.TryAddScoped<IPrimeiraConfiguracao, Ligacoes.PrimeiraConfiguracaoSobreAsTelas>();
+        // v98-2 (Chefe, 30/11/2026, robô no sistema de verdade): nenhuma tela injeta serviço que use o banco do circuito. Os serviços
+        // de aplicação que as telas recebem direto passam pelo PorOperacao, sem mudar a tela. TelasSemBancoDoCircuitoTests reprova
+        // o que faltar.
+        servicos.TryAddScoped<Ligacoes.DentroDeUmaOperacao>();
+        PelaOperacao<CDML.Aplicacao.Consultorio.Dicom.IServicoDeExamesDicom, CDML.Aplicacao.Consultorio.Dicom.ServicoDeExamesDicom>(servicos);
+        PelaOperacao<CDML.Aplicacao.Consultorio.IDocumentosProfissionais, CDML.Aplicacao.Consultorio.DocumentosProfissionais>(servicos);
+        PelaOperacao<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal, CDML.Aplicacao.Portal.ServicoDosPedidosDoPortal>(servicos);
+        PelaOperacao<CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse, CDML.Aplicacao.Financeiro.Nfse.ServicoDaNfse>(servicos);
+        PelaOperacao<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional, CDML.Aplicacao.Financeiro.Particular.GravacaoDosValoresDoProfissional>(servicos);
+        PelaOperacao<CDML.Aplicacao.Crm.IServicoDoCrmNaTela, CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm>(servicos);
+        PelaOperacao<CDML.Aplicacao.Crm.IConversasDoCrm, CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm>(servicos);
         return servicos;
+    }
+
+    /// <summary>
+    /// O serviço de aplicação que a tela injeta: fora de uma operação (a tela, o circuito), o PorOperacao; dentro de uma (outro
+    /// serviço que o recebe no construtor, como o guia do profissional com os valores), o próprio serviço, no banco e na transação
+    /// dela.
+    /// </summary>
+    private static void PelaOperacao<TContrato, TServico>(IServiceCollection servicos)
+        where TContrato : class
+        where TServico : class, TContrato
+    {
+        servicos.TryAddScoped<TServico>();
+        servicos.Replace(ServiceDescriptor.Scoped<TContrato>(sp => sp.GetService<Ligacoes.DentroDeUmaOperacao>() is { Sim: true }
+            ? sp.GetRequiredService<TServico>()
+            : Ligacoes.PorOperacao.Criar<TContrato, TServico>(sp)));
     }
 
     private static void Ligar<TContrato, TLigacao>(IServiceCollection servicos)

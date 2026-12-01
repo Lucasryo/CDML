@@ -190,6 +190,20 @@ public sealed class ServicoDoProfissionalCompleto(
             if (!r.Sucesso) return Falhou(PassoDoProfissional.Acesso, r.Campo is null ? Resultado.Falha(r.Mensagem ?? "A ligação não foi feita.", "usuario", r.Motivo ?? MotivoDaFalha.Regra) : r);
         }
 
+        // F4: a escolha "sem acesso de propósito" fica no cadastro (o selo deixa de cobrar acesso). No novo, vale o que o guia escolheu;
+        // no existente, só dar acesso a desfaz (editar sem mexer no acesso não apaga a escolha).
+        if (await Dados.PrimeiroAsync(Dados.Consultar<ProfissionalDaClinica>().Where(x => x.Id == id), ct).ConfigureAwait(false) is { } cadastro)
+        {
+            var semAcesso = ligar is null && (dados.ProfissionalId is null ? dados.SemAcessoDeProposito : cadastro.SemAcessoDeProposito);
+            if (cadastro.SemAcessoDeProposito != semAcesso)
+            {
+                cadastro.DefinirSemAcessoDeProposito(semAcesso);
+                Auditar("profissional.sem-acesso", nameof(ProfissionalDaClinica), id,
+                    semAcesso ? $"{cadastro.Nome}: cadastrado sem acesso ao sistema, de propósito" : $"{cadastro.Nome}: ganhou acesso ao sistema");
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            }
+        }
+
         // 4. Valores e repasse (o passo do Financeiro), dentro da mesma transação.
         if (dados.Valores is { } v && valores is not null)
         {
@@ -236,13 +250,15 @@ public sealed class ServicoDoProfissionalCompleto(
         var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.VigenteDe <= hoje && (p.VigenteAte == null || p.VigenteAte >= hoje)), ct).ConfigureAwait(false);
         var comRepasse = (await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>()
             .Where(r => ids.Contains(r.ProfissionalId) && r.VigenteDe <= hoje && (r.VigenteAte == null || r.VigenteAte >= hoje)).Select(r => r.ProfissionalId), ct).ConfigureAwait(false)).ToHashSet();
+        var semAcesso = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => ids.Contains(p.Id) && p.SemAcessoDeProposito).Select(p => p.Id), ct)
+            .ConfigureAwait(false)).ToHashSet();
         // v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): tem preço quando algum preço do particular vigente serve a ele (o geral,
         // o de um tipo de atendimento ou o só dele), sem olhar especialidade.
         return ids.Distinct().ToDictionary(id => id, id =>
         {
             agendas.TryGetValue(id, out var a);
             var preco = precos.Any(x => x.ConvenioId == null && (x.ProfissionalId == null || x.ProfissionalId == id));
-            return RegrasDoProfissionalCompleto.Falta(a?.UsuarioId is not null, preco, comRepasse.Contains(id));
+            return RegrasDoProfissionalCompleto.Falta(a?.UsuarioId is not null || semAcesso.Contains(id), preco, comRepasse.Contains(id));
         });
     }
 }

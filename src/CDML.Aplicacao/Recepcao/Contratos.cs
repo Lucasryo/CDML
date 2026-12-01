@@ -187,7 +187,8 @@ public sealed record DadosDoAgendamento(Guid PacienteId, Guid ProfissionalId, Da
     bool Encaixe = false, int? DuracaoEmMinutos = null, string? CodigoDoProcedimento = null, string? Observacao = null, Guid? TipoDeAtendimentoId = null);
 
 /// <summary>O que a marcação devolve: o Id e os avisos que não impedem (carteirinha vencida ou ausente).</summary>
-public sealed record AgendamentoMarcado(Guid AgendamentoId, IReadOnlyList<string> Avisos);
+/// <param name="Encaixe">Gravado como encaixe (o pedido de encaixe sem conflito e dentro do horário vira horário normal, v98).</param>
+public sealed record AgendamentoMarcado(Guid AgendamentoId, IReadOnlyList<string> Avisos, bool Encaixe = false);
 
 /// <summary>
 /// Um agendamento como as telas da recepção o mostram: quem, com quem, quando, o caminho no dia e o que a recepção vê do
@@ -333,13 +334,17 @@ public sealed record ConferenciaDaChegada(string? Telefone, string? NumeroDaCart
 public sealed record AtendimentoConcluido(GuiaDoAtendimento Guia, string? MotivoDaGuiaPendente);
 
 /// <summary>A declaração de comparecimento: sem nenhum dado clínico (nem tipo, nem profissional, nem convênio).</summary>
+/// <param name="Saida">
+/// A saída registrada pela recepção, ou a hora do atendido. D6 (teste de uso de 01/12/2026): sem nenhuma das duas, é nula e a
+/// declaração diz "a partir das HH:mm", nunca a hora da emissão como se fosse a saída ("das 00:03 às 00:03").
+/// </param>
 public sealed record DeclaracaoDeComparecimento(
     string Codigo,
     string Paciente,
     DateOnly? DataDeNascimento,
     DateOnly Data,
     TimeOnly Chegada,
-    TimeOnly Saida,
+    TimeOnly? Saida,
     string Clinica,
     string? Endereco,
     string? Telefone,
@@ -425,7 +430,7 @@ public interface IConsultasDaRecepcao
     /// <summary>Recepcao.ConfigurarAgenda. Os usuários ativos, com o profissional a que já estão ligados.</summary>
     Task<IReadOnlyList<UsuarioParaLigar>> UsuariosAsync(CancellationToken ct = default);
 
-    /// <summary>Recepcao.Ver. O dia de todos os profissionais (ou de um), com os horários livres da grade.</summary>
+    /// <summary>Recepcao.Ver. O dia de todos os profissionais (ou de um), com os horários livres (o passo da duração, v98-2).</summary>
     Task<DiaDaAgenda> DiaAsync(DateOnly data, Guid? profissionalId = null, CancellationToken ct = default);
 
     /// <summary>Recepcao.Ver. Sete dias de um profissional, a partir de <paramref name="inicio"/>.</summary>
@@ -434,7 +439,7 @@ public interface IConsultasDaRecepcao
     /// <summary>Recepcao.Ver. Os bloqueios ativos e os feriados de um período.</summary>
     Task<IReadOnlyList<BloqueioNaAgenda>> BloqueiosAsync(DateOnly de, DateOnly ate, CancellationToken ct = default);
 
-    /// <summary>Recepcao.Ver. Os horários livres da grade de um profissional num dia.</summary>
+    /// <summary>Recepcao.Ver. Os horários livres de um profissional num dia (sem tipo: a duração da grade, no passo dela).</summary>
     Task<IReadOnlyList<TimeOnly>> HorariosLivresAsync(Guid profissionalId, DateOnly data, CancellationToken ct = default);
 
     /// <summary>Recepcao.Ver. A fila do dia, na ordem do horário.</summary>

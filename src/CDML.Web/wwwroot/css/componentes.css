@@ -1122,7 +1122,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 }
 
 /* ================= Lista curta em duas colunas e foco só no teclado ================= */
-.lista-curta__linha--2 { grid-template-columns: minmax(0, 1fr) auto; }
+.lista-curta__linha--2 { grid-template-columns: minmax(0, 1fr) auto; } .lista-curta__linha--3 { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
 /* A borda de foco é do teclado: clique de mouse não desenha anel (o :focus-visible continua valendo). */
 :focus:not(:focus-visible) { outline: none; }
 

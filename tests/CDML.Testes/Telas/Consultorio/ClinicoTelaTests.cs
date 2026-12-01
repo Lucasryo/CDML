@@ -117,6 +117,9 @@ public class ClinicoTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-medicamento]").Count > 0);
         NaFila(t, () => t.FindAll("[data-medicamento]")[0].Click());
         t.Find("[data-campo-itens]").GetAttribute("value").Should().StartWith("Dipirona monoidratada 500 mg");
+        // M1 (teste de uso de 01/12/2026): a busca deixa o travessão; a posologia vem depois dele (sem ela, a receita não sai).
+        var escolhido = t.Find("[data-campo-itens]").GetAttribute("value")!;
+        NaFila(t, () => t.Find("[data-campo-itens]").Input(escolhido + "1 comprimido de 6/6 h se dor"));
 
         NaFila(t, () => t.Find("[data-acao=gerar-receita]").Click());
         Esperar(t, () => t.FindAll("[data-alerta-alergia]").Count == 1);

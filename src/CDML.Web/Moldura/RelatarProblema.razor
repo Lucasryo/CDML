@@ -1,0 +1,88 @@
+@inject RelatosDeProblema Relatos
+@inject FreioDosRelatos Freio
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<RelatarProblema> Log
+@* v98 (plano "páginas grandes", item 15): "Algo não funcionou?", no menu da conta. Junta os últimos passos (a tela sem
+   números e a ação pela chave, nunca o texto) e um desenho da tela só com caixas, sem nenhuma letra; a pessoa vê o desenho
+   antes de mandar e pode escrever o que houve. Grava numa pasta do servidor e devolve um código para citar. *@
+<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="relatar-problema" Tipo="modal modal--acao" Titulo="Algo não funcionou?" data-relato>
+    <ChildContent><div class="pilha g-16">
+        @if (_codigo is { } codigo)
+        {
+            <Aviso Tipo="sucesso" data-relato-enviado="@codigo"><strong>Enviado.</strong> Se alguém perguntar, o código é <strong>@codigo</strong>.</Aviso>
+        }
+        else
+        {
+            <Campo Rotulo="O que aconteceu?" Id="rp-texto" Opcional="true" Dica="Sem nome, CPF ou dado de paciente.">
+                <textarea class="entrada" id="rp-texto" rows="3" maxlength="@RelatosDeProblema.MaximoDoComentario" value="@_comentario" @oninput="e => _comentario = e.Value?.ToString()" data-relato-texto></textarea>
+            </Campo>
+            <div class="pilha g-8">
+                <p class="t-12 suave">Vai junto: a tela, os seus últimos cliques e este desenho da tela, sem nenhum texto.</p>
+                @if (_coleta is { } c)
+                {
+                    <div class="relato__desenho" data-relato-desenho>@((MarkupString)RelatosDeProblema.Desenho(c))</div>
+                }
+                else if (_semColeta)
+                {
+                    <p class="t-12 suave" data-relato-sem-desenho>O desenho da tela não veio; o relato vai sem ele.</p>
+                }
+            </div>
+            @if (_falhou) {<Aviso Tipo="erro" data-relato-falhou>Não consegui enviar agora. Tente de novo em instantes.</Aviso>}
+            @if (_recusa is { } recusa) {<Aviso Tipo="atencao" data-relato-recusado>@recusa</Aviso>}
+        }
+    </div></ChildContent>
+    <Rodape>
+        @if (_codigo is null)
+        {
+            <Botao OnClick="FecharAsync">Cancelar</Botao>
+            <Botao Tipo="principal" OnClick="EnviarAsync" RotuloAoGravar="@(_enviando ? "Enviando…" : null)" data-acao="enviar-relato">Enviar</Botao>
+        }
+        else
+        {
+            <Botao Tipo="principal" OnClick="FecharAsync" data-acao="fechar-relato">Fechar</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>O perfil de quem relata (nunca o nome).</summary>
+    [Parameter] public string Perfil { get; set; } = string.Empty;
+
+    private ColetaDoNavegador? _coleta;
+    private string? _comentario, _codigo, _recusa;
+    private bool _abertoAntes, _semColeta, _enviando, _falhou;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Aberto) { _abertoAntes = false; return; }
+        if (_abertoAntes) return;
+        _abertoAntes = true;
+        (_comentario, _codigo, _recusa, _falhou, _semColeta, _coleta) = (null, null, null, false, false, null);
+        try { _coleta = await JS.InvokeAsync<ColetaDoNavegador?>("cdml.relato"); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { Log.LogInformation(ex, "Relato: o navegador não mandou o desenho"); }
+        _semColeta = _coleta is null;
+    }
+
+    private async Task EnviarAsync()
+    {
+        if (_enviando) return;
+        (_enviando, _falhou, _recusa) = (true, false, null);
+        try
+        {
+            var agora = Relogio.Agora;
+            if (Freio.Recusa(agora) is { } freio) { _recusa = freio; return; }
+            var r = await Relatos.GravarAsync(Nav.ToBaseRelativePath(Nav.Uri), Perfil, _comentario, _coleta ?? new ColetaDoNavegador([], [], 0, 0), agora);
+            if (r.Codigo is { } codigo) { _codigo = codigo; Freio.Contar(agora); }
+            else _recusa = r.Recusa;
+        }
+        catch (IOException ex) { _falhou = true; Log.LogError(ex, "Relato: não gravou"); }
+        catch (UnauthorizedAccessException ex) { _falhou = true; Log.LogError(ex, "Relato: sem permissão na pasta"); }
+        finally { _enviando = false; }
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+}

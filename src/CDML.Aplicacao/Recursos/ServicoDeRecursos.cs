@@ -30,8 +30,11 @@ public interface IServicoDeRecursos
 /// <param name="LigadoAqui">O estado no ambiente desta instalação (sem contar perfil e usuário).</param>
 /// <param name="Excecoes">Quantas regras de perfil e de usuário mudam esse estado para alguém.</param>
 /// <param name="Ambiente">O ambiente desta instalação (o interruptor da linha muda a regra dele).</param>
+/// <param name="LigadoPara">v98: para quantas pessoas ativas está ligado agora (usuário, perfil, ambiente e padrão).</param>
+/// <param name="Pessoas">v98: quantas pessoas ativas a clínica tem.</param>
+/// <param name="NovoDesde">v98: a rodada da função nova (nasce em teste); nulo nos recursos de antes.</param>
 public sealed record RecursoNaLista(string Chave, string Nome, string Descricao, string Area, string Onde, bool LigadoPorPadrao, bool LigadoAqui, int Excecoes,
-    DateTimeOffset? MudouEm, string? MudouPor, string Ambiente);
+    DateTimeOffset? MudouEm, string? MudouPor, string Ambiente, int LigadoPara = 0, int Pessoas = 0, string? NovoDesde = null);
 
 /// <summary>Um escopo no detalhe: o alvo, como a tela o mostra, e o estado (nulo: herda).</summary>
 public sealed record EstadoNoEscopo(EscopoDoRecurso Escopo, string Alvo, string Nome, bool? Ligado, bool Atual = false);
@@ -53,7 +56,16 @@ public interface IAdministracaoDeRecursos
 
     Task<DetalheDoRecurso?> DetalheAsync(string chave, CancellationToken ct = default);
 
+    /// <summary>As chaves com regra própria no ambiente desta instalação (uma consulta só; "O que a clínica usa?" respondido).</summary>
+    Task<IReadOnlySet<string>> ComRegraNoAmbienteAsync(CancellationToken ct = default);
+
     Task<Resultado> MudarAsync(MudancaPedida pedido, CancellationToken ct = default);
+
+    /// <summary>
+    /// v98, liberar aos poucos: um passo de cada vez (só para mim, para um perfil, para todos, recolher), num salvamento só,
+    /// com cada regra mudada na trilha e na auditoria. <paramref name="perfilId"/> só no passo "para um perfil".
+    /// </summary>
+    Task<Resultado> LiberarAsync(string chave, PassoDaLiberacao passo, Guid? perfilId, string? motivo, CancellationToken ct = default);
 }
 
 /// <summary>O ambiente desta instalação (Production, Staging, Development), lido do host na partida.</summary>
@@ -62,7 +74,15 @@ public sealed record AmbienteDosRecursos(string Nome)
     public static readonly IReadOnlyList<(string Nome, string Rotulo)> Conhecidos =
         [("Production", "Produção"), ("Staging", "Homologação"), ("Development", "Desenvolvimento")];
 
-    public static string Rotulo(string nome) => Conhecidos.FirstOrDefault(a => a.Nome == nome).Rotulo ?? nome;
+    /// <summary>
+    /// F3 (teste de uso de 01/12/2026): um ambiente fora do catálogo (nome de host trocado na configuração) aparecia calado como mais
+    /// um. Agora ele vem marcado "(desconhecido)" na tela, e a partida avisa no log (AvisoDoAmbienteDosRecursos, na Web).
+    /// </summary>
+    public bool Conhecido => EhConhecido(Nome);
+
+    public static bool EhConhecido(string nome) => Conhecidos.Any(a => a.Nome == nome);
+
+    public static string Rotulo(string nome) => Conhecidos.FirstOrDefault(a => a.Nome == nome).Rotulo ?? $"{nome} (desconhecido)";
 }
 
 /// <summary>
@@ -91,11 +111,18 @@ public sealed class CacheDosRecursos
     public void Invalidar()
     {
         lock (_trava) _retrato = null;
+        AlgumRecursoMudou?.Invoke();
     }
+
+    /// <summary>
+    /// Um recurso mudou (em qualquer retrato do processo, inclusive o da prévia): quem guarda o que deriva dele (o retrato da moldura
+    /// de cada pessoa) descarta na hora.
+    /// </summary>
+    public static event Action? AlgumRecursoMudou;
 }
 
 /// <summary>O serviço dos recursos: a consulta (todos) e a administração (só o Master), sobre a mesma porta de dados.</summary>
-public sealed class ServicoDeRecursos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, CacheDosRecursos cache, AmbienteDosRecursos ambiente)
+public sealed partial class ServicoDeRecursos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, CacheDosRecursos cache, AmbienteDosRecursos ambiente)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDeRecursos, IAdministracaoDeRecursos
 {
     public const string FraseSoDoMaster = "Só o Master liga e desliga recursos.";
@@ -135,15 +162,24 @@ public sealed class ServicoDeRecursos(IDadosDoFinanceiro dados, IUsuarioAtual us
         var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRecurso>(), ct).ConfigureAwait(false);
         var ultimas = (await Dados.ListarAsync(Dados.Ler<MudancaDeRecurso>().OrderByDescending(m => m.Em).Select(m => new { m.Chave, m.Em, m.PorNome }), ct).ConfigureAwait(false))
             .GroupBy(m => m.Chave).ToDictionary(g => g.Key, g => g.First());
-        return CatalogoDeRecursos.Todos.Select(d => Linha(d, regras, ultimas.TryGetValue(d.Chave, out var u) ? (u.Em, u.PorNome) : null)).ToList();
+        var pessoas = await PessoasAtivasAsync(ct).ConfigureAwait(false);
+        return CatalogoDeRecursos.Todos.Select(d => Linha(d, regras, ultimas.TryGetValue(d.Chave, out var u) ? (u.Em, u.PorNome) : null, pessoas)).ToList();
     }
 
-    private RecursoNaLista Linha(DefinicaoDeRecurso d, IReadOnlyList<RegraDeRecurso> regras, (DateTimeOffset Em, string Por)? ultima)
+    /// <summary>As pessoas ativas e o perfil de cada uma: a base do "Para quem" (uma leitura para a lista inteira).</summary>
+    private async Task<IReadOnlyList<(Guid Usuario, Guid Perfil)>> PessoasAtivasAsync(CancellationToken ct) =>
+        (await Dados.ListarAsync(Dados.Ler<Usuario>().Where(u => u.Ativo).Select(u => new { u.Id, u.PerfilId }), ct).ConfigureAwait(false))
+            .Select(u => (u.Id, u.PerfilId)).ToList();
+
+    private RecursoNaLista Linha(DefinicaoDeRecurso d, IReadOnlyList<RegraDeRecurso> regras, (DateTimeOffset Em, string Por)? ultima,
+        IReadOnlyList<(Guid Usuario, Guid Perfil)> pessoas)
     {
         var doRecurso = regras.Where(r => r.Chave == d.Chave).ToList();
         var aqui = doRecurso.FirstOrDefault(r => r.Escopo == EscopoDoRecurso.Ambiente && r.Alvo == ambiente.Nome)?.Ligado ?? d.LigadoPorPadrao;
         var excecoes = doRecurso.Count(r => r.Escopo != EscopoDoRecurso.Ambiente && r.Ligado != aqui);
-        return new RecursoNaLista(d.Chave, d.Nome, d.Descricao, d.Area, d.Onde, d.LigadoPorPadrao, aqui, excecoes, ultima?.Em, ultima?.Por, ambiente.Nome);
+        var (ligados, total) = AlcanceDoRecurso.Contar(d.Chave, doRecurso, ambiente.Nome, pessoas);
+        return new RecursoNaLista(d.Chave, d.Nome, d.Descricao, d.Area, d.Onde, d.LigadoPorPadrao, aqui, excecoes, ultima?.Em, ultima?.Por, ambiente.Nome,
+            ligados, total, d.NovoDesde);
     }
 
     public async Task<DetalheDoRecurso?> DetalheAsync(string chave, CancellationToken ct = default)
@@ -165,8 +201,16 @@ public sealed class ServicoDeRecursos(IDadosDoFinanceiro dados, IUsuarioAtual us
             .Select(u => new EstadoNoEscopo(EscopoDoRecurso.Usuario, u.Id.ToString(), u.Nome, null)).ToList();
         var trilha = await Dados.ListarAsync(Dados.Ler<MudancaDeRecurso>().Where(m => m.Chave == chave).OrderByDescending(m => m.Em).Take(50)
             .Select(m => new LinhaDaTrilhaDoRecurso(m.Em, m.PorNome, m.AlvoNome, m.De, m.Para, m.Motivo)), ct).ConfigureAwait(false);
-        var todas = await Dados.ListarAsync(Dados.Ler<RegraDeRecurso>().Where(r => r.Chave == chave), ct).ConfigureAwait(false);
-        return new DetalheDoRecurso(Linha(d, todas, ultima is null ? null : (ultima.Em, ultima.PorNome)), ambientes, perfis, comRegra, outros, trilha);
+        var pessoas = await PessoasAtivasAsync(ct).ConfigureAwait(false);
+        return new DetalheDoRecurso(Linha(d, regras, ultima is null ? null : (ultima.Em, ultima.PorNome), pessoas), ambientes, perfis, comRegra, outros, trilha);
+    }
+
+    public async Task<IReadOnlySet<string>> ComRegraNoAmbienteAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoAcesso.ConfigurarRecursos);
+        var nome = ambiente.Nome;
+        return (await Dados.ListarAsync(Dados.Ler<RegraDeRecurso>().Where(r => r.Escopo == EscopoDoRecurso.Ambiente && r.Alvo == nome).Select(r => r.Chave), ct)
+            .ConfigureAwait(false)).ToHashSet(StringComparer.Ordinal);
     }
 
     public async Task<Resultado> MudarAsync(MudancaPedida pedido, CancellationToken ct = default)

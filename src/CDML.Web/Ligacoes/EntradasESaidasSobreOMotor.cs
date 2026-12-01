@@ -10,14 +10,15 @@ public sealed class EntradasESaidasSobreOMotor(IServicoDasEntradasESaidas servic
 {
     public static readonly IReadOnlyDictionary<string, string> Campos = new Dictionary<string, string>
     {
-        ["valor"] = "Valor", ["forma"] = "Forma", ["motivo"] = "Motivo", ["categoria"] = "Categoria", ["data"] = "Valor",
+        ["valor"] = "Valor", ["forma"] = "Forma", ["motivo"] = "Motivo", ["categoria"] = "Categoria", ["data"] = "Valor", ["confirmar"] = "Confirmar",
     };
 
     public Task<DiaDasEntradasESaidas> DiaAsync(FiltroDoDia filtro, CancellationToken ct = default) => servico.DiaAsync(filtro, ct);
 
     public Task<IReadOnlyList<CategoriaDeSaida>> CategoriasDeSaidaAsync(CancellationToken ct = default) => servico.CategoriasDeSaidaAsync(ct);
 
-    public async Task<ResultadoDaAcao> LancarSaidaAsync(decimal? valor, FormaNoBalcao? forma, string? motivo, Guid? categoriaId, Guid chave, CancellationToken ct = default)
+    public async Task<ResultadoDaAcao> LancarSaidaAsync(decimal? valor, FormaNoBalcao? forma, string? motivo, Guid? categoriaId, Guid chave, bool confirmouNegativo = false,
+        CancellationToken ct = default)
     {
         if (Traducao.Faltando(
                 (valor is not > 0, "Valor", "Informe o valor da saída (maior que zero)."),
@@ -28,7 +29,17 @@ public sealed class EntradasESaidasSobreOMotor(IServicoDasEntradasESaidas servic
             return falta;
         }
 
-        var r = await servico.LancarSaidaAsync(new SaidaInformada(valor!.Value, forma!.Value, motivo!, categoriaId!.Value, chave), ct);
+        var r = await servico.LancarSaidaAsync(new SaidaInformada(valor!.Value, forma!.Value, motivo!, categoriaId!.Value, chave, confirmouNegativo), ct);
         return Traducao.Criado(r, $"Saída lançada: {Formato.Dinheiro(valor.Value)} em {RegrasDoBalcao.Nome(forma.Value)}.", Campos);
+    }
+
+    public async Task<ResultadoDaAcao> EstornarSaidaAsync(Guid movimentoId, string? motivo, CancellationToken ct = default)
+    {
+        if (Traducao.Faltando((string.IsNullOrWhiteSpace(motivo), "Motivo", "Diga o motivo: ele fica na trilha.")) is { } falta)
+        {
+            return falta;
+        }
+
+        return Traducao.Criado(await servico.EstornarSaidaAsync(movimentoId, motivo, ct), "Saída desfeita: o valor volta ao saldo do dia.", Campos);
     }
 }

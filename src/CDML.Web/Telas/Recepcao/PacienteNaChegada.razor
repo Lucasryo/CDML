@@ -35,11 +35,9 @@
         _lido = PacienteId;
         try
         {
-            var foto = Servico.FotoAsync(PacienteId);
-            var resp = Servico.ResponsavelAsync(PacienteId);
-            await Task.WhenAll(foto, resp);
-            _foto = foto.Result is { } f ? $"data:{f.TipoDeConteudo};base64,{Convert.ToBase64String(f.Conteudo)}" : null;
-            _responsavel = resp.Result;
+            // v98: uma leitura depois da outra (nada de Task.WhenAll de escopos).
+            _foto = await Servico.FotoAsync(PacienteId) is { } f ? $"data:{f.TipoDeConteudo};base64,{Convert.ToBase64String(f.Conteudo)}" : null;
+            _responsavel = await Servico.ResponsavelAsync(PacienteId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
