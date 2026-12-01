@@ -74,7 +74,15 @@ public sealed record AmbienteDosRecursos(string Nome)
     public static readonly IReadOnlyList<(string Nome, string Rotulo)> Conhecidos =
         [("Production", "Produção"), ("Staging", "Homologação"), ("Development", "Desenvolvimento")];
 
-    public static string Rotulo(string nome) => Conhecidos.FirstOrDefault(a => a.Nome == nome).Rotulo ?? nome;
+    /// <summary>
+    /// F3 (teste de uso de 01/12/2026): um ambiente fora do catálogo (nome de host trocado na configuração) aparecia calado como mais
+    /// um. Agora ele vem marcado "(desconhecido)" na tela, e a partida avisa no log (AvisoDoAmbienteDosRecursos, na Web).
+    /// </summary>
+    public bool Conhecido => EhConhecido(Nome);
+
+    public static bool EhConhecido(string nome) => Conhecidos.Any(a => a.Nome == nome);
+
+    public static string Rotulo(string nome) => Conhecidos.FirstOrDefault(a => a.Nome == nome).Rotulo ?? $"{nome} (desconhecido)";
 }
 
 /// <summary>

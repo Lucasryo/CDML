@@ -66,6 +66,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 var app = builder.Build();
+CDML.Web.Entrada.AvisoDoAmbienteDosRecursos.Avisar(app.Services.GetRequiredService<CDML.Aplicacao.Recursos.AmbienteDosRecursos>(), app.Logger); // F3
 
 // "acesso criar-gestor | senha-provisoria | preparar": comandos de linha que rodam e saem.
 if (await app.ExecutarComandoDeAcessoAsync(args))
