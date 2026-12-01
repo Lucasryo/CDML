@@ -1,0 +1,79 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@using CDML.Aplicacao.Recepcao.Relacionamento
+@inject IMarcacaoNaTela Marcacao
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Notificacoes Notificacoes
+@* v100 (dono, 01/12/2026): os dois botões do WhatsApp do balcão na linha do horário. "Enviar confirmação" avisa o horário marcado;
+   "Confirmar presença" pede ao paciente que responda SIM ou NÃO (a resposta a recepção marca com o "Confirmar presença" do detalhe,
+   o de sempre). Cada botão é um link wa.me (o WhatsApp de quem está no balcão, numa aba nova, com o número e o texto prontos): o
+   sistema nunca envia nada sozinho. O clique grava na trilha do horário quem abriu e quando, e a linha mostra o selo, para ninguém
+   mandar duas vezes. Sem celular válido: os botões ficam desligados, com o motivo à vista. A regra e os textos moram em
+   WhatsAppDoBalcao (Aplicação). *@
+@if (Agendamento is { Aberto: true } a)
+{
+    <span class="whatsapp-da-linha" data-whatsapp-da-linha="@a.AgendamentoId">
+        @if (Textos is not { } t)
+        {
+            @* Os textos ainda não chegaram (ou não foram lidos): nada de link pela metade. *@
+        }
+        else if (!WhatsAppDoBalcao.TemCelular(a.Telefone))
+        {
+            <Botao Tipo="texto" Compacto="true" Icone="chat" Desabilitado="true" Dica="Sem celular no cadastro" MotivoVisivel="false" data-whatsapp="aviso">@Rotulo("Enviar confirmação", "Confirmação")</Botao>
+            <Botao Tipo="texto" Compacto="true" Icone="check" Desabilitado="true" Dica="Sem celular no cadastro" data-whatsapp="pedido">@Rotulo("Confirmar presença", "Presença")</Botao>
+        }
+        else
+        {
+            @Link(a, t, MensagemDoBalcao.Aviso, "chat", "Enviar confirmação", "Confirmação", "aviso")
+            @Link(a, t, MensagemDoBalcao.PedidoDeConfirmacao, "check", "Confirmar presença", "Presença", "pedido")
+        }
+        @if (new[] { _aberta, Aberta }.OfType<MensagemAbertaNoBalcao>().MaxBy(x => x.Em) is { } e)
+        {
+            <span class="t-12 suave whatsapp-da-linha__selo" data-whatsapp-enviado="@(e.Mensagem == MensagemDoBalcao.Aviso ? "aviso" : "pedido")"
+                  title="@($"Aberta no WhatsApp por {e.Por} às {Formato.Hora(e.Em)}")">
+                <Icone Nome="check" />@(e.Mensagem == MensagemDoBalcao.Aviso ? "Confirmação enviada" : "Pedido enviado") @Formato.Hora(e.Em)
+            </span>
+        }
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired] public AgendamentoNaTela? Agendamento { get; set; }
+
+    /// <summary>O nome, o endereço e os textos da clínica (lidos uma vez pela tela); nulo enquanto não chegaram.</summary>
+    [Parameter] public TextosDoBalcao? Textos { get; set; }
+
+    /// <summary>A última mensagem do balcão já aberta para este horário (da fila do dia).</summary>
+    [Parameter] public MensagemAbertaNoBalcao? Aberta { get; set; }
+
+    private MensagemAbertaNoBalcao? _aberta;
+    private bool _gravando;
+
+    /// <summary>Na tabela do computador (a coluna WhatsApp é estreita), o rótulo curto; no celular, o inteiro. O nome acessível é sempre o inteiro.</summary>
+    private static RenderFragment Rotulo(string inteiro, string curto) => __builder =>
+    {
+        <span class="whatsapp-da-linha__longo">@inteiro</span><span class="whatsapp-da-linha__curto" aria-hidden="true">@curto</span>
+    };
+
+    private RenderFragment Link(AgendamentoNaTela a, TextosDoBalcao t, MensagemDoBalcao m, string icone, string rotulo, string curto, string chave) => __builder =>
+    {
+        <a class="botao botao--texto botao--compacto" href="@WhatsAppDoBalcao.Link(m, a, t)" target="_blank" rel="noopener noreferrer"
+           aria-label="@($"{rotulo} para {a.Paciente} pelo WhatsApp (abre numa nova aba; nada é enviado sozinho)")"
+           title="@($"{rotulo} pelo WhatsApp")" @onclick="() => AbriuAsync(a, m)" data-whatsapp="@chave"><Icone Nome="@icone" />@Rotulo(rotulo, curto)</a>
+    };
+
+    /// <summary>O link já abriu o WhatsApp (o navegador segue o href): aqui só a trilha e o selo.</summary>
+    private async Task AbriuAsync(AgendamentoNaTela a, MensagemDoBalcao m)
+    {
+        if (_gravando) return;
+        _gravando = true;
+        try
+        {
+            var r = await Marcacao.RegistrarContatoAsync(a.AgendamentoId, MeioDoContato.WhatsApp, ResultadoDoContato.MensagemAberta, WhatsAppDoBalcao.Observacao(m));
+            if (r.Ok) _aberta = new MensagemAbertaNoBalcao(m, Relogio.Agora, Usuario.Nome);
+            else Notificacoes.Erro($"O WhatsApp abriu, mas a trilha não foi gravada: {r.Mensagem}");
+        }
+        finally { _gravando = false; }
+    }
+}

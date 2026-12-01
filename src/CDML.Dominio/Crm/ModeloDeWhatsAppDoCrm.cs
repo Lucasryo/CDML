@@ -19,6 +19,12 @@ public enum FinalidadeDoModeloDoCrm
     Outro = 3,
     Retorno = 4,
     Reativacao = 5,
+
+    /// <summary>v100: o texto que a recepção manda pelo próprio WhatsApp (wa.me) avisando o horário marcado. Nunca vai à Meta.</summary>
+    AvisoPeloBalcao = 6,
+
+    /// <summary>v100: o texto que a recepção manda pelo próprio WhatsApp (wa.me) pedindo a confirmação da presença. Nunca vai à Meta.</summary>
+    ConfirmacaoPeloBalcao = 7,
 }
 
 /// <summary>
@@ -41,6 +47,20 @@ public sealed partial class ModeloDeWhatsAppDoCrm
         ["data"] = "Data da consulta (dd/mm/aaaa)",
         ["hora"] = "Hora da consulta (hh:mm)",
     };
+
+    /// <summary>
+    /// v100: o que só os textos do balcão (wa.me) podem usar, além das <see cref="VariaveisPermitidas"/>: o endereço da clínica e a
+    /// natureza do horário ("consulta", "retorno"), nunca o tipo de atendimento (pode ser delicado). Os modelos que vão à Meta não
+    /// usam: lá o sistema só preenche as cinco.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> VariaveisDoBalcao = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["endereco"] = "Endereço da clínica",
+        ["atendimento"] = "Consulta ou retorno",
+    };
+
+    /// <summary>A finalidade é um texto do balcão (wa.me, a recepção manda pelo próprio WhatsApp), não um modelo da Meta.</summary>
+    public static bool DoBalcao(FinalidadeDoModeloDoCrm f) => f is FinalidadeDoModeloDoCrm.AvisoPeloBalcao or FinalidadeDoModeloDoCrm.ConfirmacaoPeloBalcao;
 
     private ModeloDeWhatsAppDoCrm()
     {
@@ -145,10 +165,11 @@ public sealed partial class ModeloDeWhatsAppDoCrm
             throw new RegraVioladaException($"Escreva o texto do modelo (até {CorpoMaximo} caracteres).", "corpo");
         }
 
-        var desconhecidas = VariaveisDo(c).Where(v => !VariaveisPermitidas.ContainsKey(v)).ToList();
+        var aceitas = DoBalcao(finalidade) ? VariaveisPermitidas.Keys.Concat(VariaveisDoBalcao.Keys).ToList() : VariaveisPermitidas.Keys.ToList();
+        var desconhecidas = VariaveisDo(c).Where(v => !aceitas.Contains(v)).ToList();
         if (desconhecidas.Count > 0)
         {
-            throw new RegraVioladaException($"Variável que o sistema não preenche: {string.Join(", ", desconhecidas)}. Use: {string.Join(", ", VariaveisPermitidas.Keys)}.", "corpo");
+            throw new RegraVioladaException($"Variável que o sistema não preenche: {string.Join(", ", desconhecidas)}. Use: {string.Join(", ", aceitas)}.", "corpo");
         }
 
         var b = string.IsNullOrWhiteSpace(botoes) ? null : string.Join('|', botoes.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));

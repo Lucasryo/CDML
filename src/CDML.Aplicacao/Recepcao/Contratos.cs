@@ -308,6 +308,9 @@ public sealed record FilaDoDia(DateOnly Data, ResumoDoDia Resumo, IReadOnlyList<
     int LimiteDeEspera = RegrasDaFila.LimiteDeEsperaPadrao, int ToleranciaDeAtraso = RegrasDaFila.ToleranciaDeAtrasoPadrao, int? SemFiltro = null,
     IReadOnlyList<EsperaNaFila>? NaEspera = null)
 {
+    /// <summary>v100: a última mensagem do balcão (wa.me) aberta por horário do dia, para o selo da linha (nunca mandar duas vezes).</summary>
+    public IReadOnlyDictionary<Guid, Relacionamento.MensagemAbertaNoBalcao> PeloWhatsApp { get; init; } = new Dictionary<Guid, Relacionamento.MensagemAbertaNoBalcao>();
+
     /// <summary>Quem chegou e espera (de todos os horários do dia, com ou sem filtro), para a ordem sugerida.</summary>
     public IReadOnlyList<EsperaNaFila> Esperando => NaEspera ?? QuemEspera(Itens);
 
