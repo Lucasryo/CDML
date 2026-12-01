@@ -94,7 +94,7 @@
     private string? _horaDoEncaixe;
 
     private int _passo = 1;
-    private bool _concluido, _novo, _recebendo, _recebido, _whatsapp, _carregado; private Guid? _recibo; // U1 (01/12): o recibo do pagamento feito aqui
+    private bool _concluido, _novo, _recebendo, _recebido, _whatsapp, _carregado;
     private Guid? _pacienteId;
     private string? _paciente, _preCadastro;
     private ResultadoDaAcao? _erro;
@@ -172,7 +172,7 @@
         _ => null,
     };
 
-    private string? RotuloPrincipal => _recebendo ? null : _concluido ? (_serieMarcada is null ? (_recibo is null ? "Imprimir o comprovante" : "Imprimir o recibo") : null) : _passo switch
+    private string? RotuloPrincipal => _recebendo ? null : _concluido ? (_serieMarcada is null ? RotuloDoComprovante : null) : _passo switch
     {
         1 => "Próximo: quando",
         2 => "Próximo: confirmar",
@@ -725,7 +725,7 @@
             {
                 @* "Pago agora": o recebimento do balcão embutido (o mesmo do Agendar); o pé dele recebe. *@
                 <ReceberNoBalcao AgendamentoId="@id" Paciente="@_paciente" Embutido="true" RotuloDaAcao="@(t => $"Receber {t}")"
-                                 RotuloDoCancelar="A receber no dia" OnRecebido="RecebidoAsync" OnFechar="NaoRecebeuAsync" OnComprovante="r => _recibo = r" />
+                                 RotuloDoCancelar="A receber no dia" OnRecebido="RecebidoAsync" OnFechar="NaoRecebeuAsync" OnComprovante="GuardarRecibo" />
             }
             else
             {
@@ -792,7 +792,7 @@
         _erro = null;
         if (_concluido)
         {
-            if (_recibo is { } recibo) Nav.NavigateTo($"recepcao/comprovante/{recibo}"); else if (_agendamentoId is { } id) Nav.NavigateTo($"recepcao/agendamento/{id}/comprovante");
+            AbrirComprovante();
             return;
         }
 
@@ -965,7 +965,7 @@
     private void Reiniciar()
     {
         _passo = 1;
-        _concluido = _novo = _recebendo = _recebido = _whatsapp = _copiada = _encaixe = false; _recibo = null;
+        _concluido = _novo = _recebendo = _recebido = _whatsapp = _copiada = _encaixe = false;
         _horaDoEncaixe = null;
         _repetir = _peloPacote = false;
         _diasDaSerie.Clear();
