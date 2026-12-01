@@ -76,7 +76,7 @@ public class AgendaDeVerdadeNoBancoTests
         var opcoes = await consultas.ProximosHorariosAsync(new BuscaDeHorario(null, null, tipo.Valor, Sexta));
         opcoes.Should().HaveCount(5);
         opcoes.Select(o => o.Inicio.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture))
-            .Should().Equal(["08:00", "10:00", "10:30", "11:00", "08:00"], "na sexta, 08:00 e as que cabem uma hora inteira depois das 10:00; depois, segunda");
+            .Should().Equal(["08:00", "10:00", "11:00", "08:00", "09:00"], "de hora em hora (o passo da duração, v98-2): na sexta, 08:00 e as que cabem depois das 10:00; depois, segunda");
         opcoes[4].Data.Should().Be(Segunda);
         opcoes.Should().OnlyContain(o => o.Fim == o.Inicio.AddMinutes(60) && o.Profissional == "Psic. Exemplo Série");
         // v95 (dono, adendo 3): a especialidade da busca antiga não filtra mais quem atende.

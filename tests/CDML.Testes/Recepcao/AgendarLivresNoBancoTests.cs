@@ -76,9 +76,9 @@ public class AgendarLivresNoBancoTests
 
             var livres = await consultas.LivresDoDiaAsync(c.Profissional, Segunda, c.Tipo15);
             livres.SemGrade.Should().BeFalse($"hoje {hoje:dd/MM}: o horário da clínica é a agenda de todos; nada de encaixe");
-            livres.Horarios.Should().HaveCount(24, "07:00 a 19:00 de 30 em 30 (o horário padrão da clínica), não 08–12 da grade antiga");
+            livres.Horarios.Should().HaveCount(48, "07:00 a 19:00 de 15 em 15 (o passo da duração do tipo, v98-2), não 08–12 da grade antiga");
             livres.Horarios[0].Should().Be(new TimeOnly(7, 0));
-            (await consultas.LivresDoDiaAsync(c.Profissional, Sabado, c.Tipo15)).Horarios.Should().HaveCount(24, "a clínica abre no sábado por padrão");
+            (await consultas.LivresDoDiaAsync(c.Profissional, Sabado, c.Tipo15)).Horarios.Should().HaveCount(48, "a clínica abre no sábado por padrão");
 
             var coluna = (await consultas.GradeDoDiaAsync(Segunda, c.Profissional)).Colunas.Single();
             livres.Horarios.Should().Equal(coluna.Livres.Select(l => l.Inicio), "o Agendar e a grade do dia leem a mesma regra");

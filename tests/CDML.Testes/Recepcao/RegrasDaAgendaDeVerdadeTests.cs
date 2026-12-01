@@ -35,9 +35,10 @@ public class RegrasDaAgendaDeVerdadeTests
         var livres30 = ProcuraDeHorario.Livres(Grade(), Sexta, null, [Marcado(Sexta, 9)], [], null, AgoraNaClinica);
         Horas(livres30).Should().Equal("08:00", "08:30", "09:30", "10:30", "11:00", "11:30");
 
-        // Sessão de 60 minutos: começa num passo da grade e precisa de uma hora inteira livre.
+        // Sessão de 60 minutos (v98-2): anda de hora em hora (o passo da duração) e precisa de uma hora inteira livre; a pausa
+        // (10:00–10:30) recomeça a contagem no fim dela, e 11:30 não cabe antes das 12:00.
         var livres60 = ProcuraDeHorario.Livres(Grade(), Sexta, 60, [Marcado(Sexta, 9)], [], null, AgoraNaClinica);
-        Horas(livres60).Should().Equal("08:00", "10:30", "11:00");
+        Horas(livres60).Should().Equal("08:00", "10:30");
 
         Horas(ProcuraDeHorario.Livres(Grade(), Hoje, null, [], [], null, AgoraNaClinica)).Should().Equal("10:30", "11:00", "11:30");
         ProcuraDeHorario.Livres(Grade(), Sexta, null, [], [], "Feriado municipal", AgoraNaClinica).Should().BeEmpty();
