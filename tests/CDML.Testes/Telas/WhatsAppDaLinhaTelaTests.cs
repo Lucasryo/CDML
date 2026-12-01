@@ -17,7 +17,7 @@ public class WhatsAppDaLinhaTelaTests : ContextoDasTelas
     private IRenderedComponent<RecepcaoDoDia> Recepcao()
     {
         var t = RenderComponent<RecepcaoDoDia>();
-        Esperar(t, () => t.FindAll("[data-whatsapp-da-linha] [data-whatsapp]").Count > 0);
+        Esperar(t, () => t.FindAll("[data-whatsapp-da-linha] [data-whatsapp-menu]").Count > 0);
         return t;
     }
 
@@ -25,6 +25,11 @@ public class WhatsAppDaLinhaTelaTests : ContextoDasTelas
     public void Cada_horario_aberto_tem_os_dois_links_wa_me_com_o_numero_e_o_texto_prontos()
     {
         var t = Recepcao();
+        // CI da v99 (768): na linha, UM botão-ícone; o menu dele traz os dois links.
+        t.FindAll("[data-whatsapp-da-linha] a[data-whatsapp]").Should().BeEmpty("fechado, o menu não ocupa a linha");
+        var menus = t.FindAll("[data-whatsapp-menu]");
+        NaFila(t, () => menus[0].Click());
+        Esperar(t, () => t.FindAll("[data-whatsapp-da-linha] a[data-whatsapp]").Count == 2);
         var links = t.FindAll("[data-whatsapp-da-linha] a[data-whatsapp]");
         links.Should().NotBeEmpty("a prévia tem pacientes com celular marcados hoje");
         links.Should().OnlyContain(l => l.GetAttribute("href")!.StartsWith("https://wa.me/55", StringComparison.Ordinal)
@@ -38,11 +43,13 @@ public class WhatsAppDaLinhaTelaTests : ContextoDasTelas
     public void O_clique_grava_a_trilha_e_a_linha_mostra_o_selo()
     {
         var t = Recepcao();
-        var link = t.FindAll("[data-whatsapp-da-linha] a[data-whatsapp=pedido]")[0];
-        var id = link.Closest("[data-whatsapp-da-linha]")!.GetAttribute("data-whatsapp-da-linha");
-        NaFila(t, () => link.Click());
+        var id = t.FindAll("[data-whatsapp-menu]")[0].Closest("[data-whatsapp-da-linha]")!.GetAttribute("data-whatsapp-da-linha");
+        NaFila(t, () => t.Find($"[data-whatsapp-da-linha='{id}'] [data-whatsapp-menu]").Click());
+        Esperar(t, () => t.FindAll($"[data-whatsapp-da-linha='{id}'] a[data-whatsapp=pedido]").Count == 1);
+        NaFila(t, () => t.Find($"[data-whatsapp-da-linha='{id}'] a[data-whatsapp=pedido]").Click());
         Esperar(t, () => t.FindAll($"[data-whatsapp-da-linha='{id}'] [data-whatsapp-enviado=pedido]").Count == 1);
         t.Find($"[data-whatsapp-da-linha='{id}'] [data-whatsapp-enviado]").TextContent.Should().Contain("Pedido enviado");
+        t.FindAll($"[data-whatsapp-da-linha='{id}'] a[data-whatsapp]").Should().BeEmpty("escolhido o item, o menu fecha");
     }
 
     [Fact]
@@ -53,7 +60,10 @@ public class WhatsAppDaLinhaTelaTests : ContextoDasTelas
             null, null, null, null, GuiaDoAtendimento.NaoSeAplica, null, null, null, null, null, 0);
         var c = RenderComponent<WhatsAppDaLinha>(p => p.Add(x => x.Agendamento, a).Add(x => x.Textos, new TextosDoBalcao("Clínica Exemplo", null)));
         c.FindAll("a").Should().BeEmpty("nunca um wa.me sem número");
-        c.FindAll("button[data-whatsapp]").Should().HaveCount(2).And.OnlyContain(b => b.HasAttribute("disabled"));
-        c.Markup.Should().Contain("Sem celular no cadastro");
+        c.FindAll("[data-whatsapp-menu]").Should().BeEmpty("sem celular, não há menu para abrir");
+        // CI da v99: só o ícone apagado com a dica, sem texto na linha.
+        var sem = c.Find("[data-whatsapp-sem-celular]");
+        sem.GetAttribute("title").Should().Be("Sem celular no cadastro");
+        sem.TextContent.Trim().Should().BeEmpty();
     }
 }

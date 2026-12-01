@@ -114,8 +114,8 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.FindAll(".lista--fixa").Should().ContainSingle("a lista rola por dentro: os números e a busca ficam à vista");
         t.FindAll("[data-paginacao] button, .paginacao button").Should().BeEmpty("o dia inteiro numa página só");
         var linhas = t.FindAll("tr[data-linha]");
-        // v100 (dono, 01/12/2026): o quarto lugar é o WhatsApp do balcão (Enviar confirmação e Confirmar presença, wa.me).
-        linhas.Should().OnlyContain(l => l.QuerySelectorAll("[data-slot]").Length == 4, "em cada linha os lugares: Pagamento, Chegada, Falta e WhatsApp");
+        // v100 (CI da v99, 768): o WhatsApp do balcão é um ícone ao lado do nome, não um quarto lugar (a coluna espremia o paciente).
+        linhas.Should().OnlyContain(l => l.QuerySelectorAll("[data-slot]").Length == 3, "em cada linha os três lugares: Pagamento, Chegada, Falta");
         t.FindAll("tr[data-linha] [data-acao-rapida]").Select(b => b.GetAttribute("data-acao-rapida")).Distinct()
             .Should().BeSubsetOf(["receber", "receber-extra", "chegada", "falta"], "só Receber, Chegou e Faltou na linha");
         // v89 (dono, 28/11/2026): "Agendar" é a ação principal do cabeçalho; nas linhas, o destaque é o próximo passo de cada paciente.

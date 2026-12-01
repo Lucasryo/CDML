@@ -22,8 +22,16 @@ public sealed class WhatsAppNaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBas
         await p.Locator("[data-fila-lida]").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 });
 
         s.Passo("os dois links wa.me de um horário aberto, com o número e o texto prontos, numa aba nova");
-        var linha = p.Locator("[data-whatsapp-da-linha]:has(a[data-whatsapp])").First;
+        var linha = p.Locator("[data-whatsapp-da-linha]:has([data-whatsapp-menu])").First;
         await Expect(linha).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        var menu = linha.Locator("[data-whatsapp-menu]");
+        if (toque)
+        {
+            var caixaDoMenu = await menu.BoundingBoxAsync();
+            Assert.True(caixaDoMenu is { Height: >= 47.5f }, $"no toque o botão tem 48 px (tem {caixaDoMenu?.Height})");
+        }
+
+        await menu.ClickAsync();
         var aviso = linha.Locator("a[data-whatsapp=aviso]");
         var pedido = linha.Locator("a[data-whatsapp=pedido]");
         await Expect(aviso).ToHaveAttributeAsync("href", new Regex(@"^https://wa\.me/55\d{10,11}\?text=."));
@@ -31,8 +39,9 @@ public sealed class WhatsAppNaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBas
         await Expect(aviso).ToHaveAttributeAsync("target", "_blank");
         if (toque)
         {
-            var caixa = await pedido.BoundingBoxAsync();
-            Assert.True(caixa is { Height: >= 47.5f }, $"no toque o alvo tem 48 px (tem {caixa?.Height})");
+            // A altura do layout (offsetHeight): o menu entra com escala (160 ms) e a caixa medida no meio dela sai menor.
+            var altura = await pedido.EvaluateAsync<double>("e => e.offsetHeight");
+            Assert.True(altura >= 48, $"no toque o item tem 48 px (tem {altura})");
         }
 
         if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pasta)
@@ -59,5 +68,8 @@ public sealed class WhatsAppNaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBas
     public Task Em_1024() => Provar("1024", 1024, 768, false);
 
     [FatoDoRoteiro]
-    public Task No_celular_360() => Provar("360", 360, 780, true);
+    public Task No_tablet_768() => Provar("768", 768, 1024, true);
+
+    [FatoDoRoteiro]
+    public Task No_celular_390() => Provar("390", 390, 844, true);
 }
