@@ -38,9 +38,12 @@ public sealed class TodasAsTelasNoSistemaVerdadeiroTests(ITestOutputHelper saida
         var falhas = new List<string>();
         var abertas = 0;
         string? provaDoNegado = null;
+        var primeira = true;
         foreach (var (perfil, conta) in ConfiguracaoDaCarga.Contas().OrderBy(c => c.Key))
         {
-            var sessao = await CargaDaHomologacaoTests.EntrarAsync(navegador, endereco, conta);
+            // A 1ª entrada ainda pega o sistema recém-subido (a 1ª gravação compila): prazo de 90 s só nela (CI da v98, da3734cb).
+            var sessao = await CargaDaHomologacaoTests.EntrarAsync(navegador, endereco, conta, primeira ? 90_000 : null);
+            primeira = false;
             await using var contexto = await navegador.NewContextAsync(new()
             {
                 BaseURL = endereco.ToString(), StorageState = sessao, Locale = "pt-BR", TimezoneId = "America/Sao_Paulo",

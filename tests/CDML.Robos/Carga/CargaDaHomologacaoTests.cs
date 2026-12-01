@@ -95,12 +95,17 @@ public sealed class CargaDaHomologacaoTests(ITestOutputHelper saida)
         string.Join(", ", mistura.GroupBy(p => p).Select(g => $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}"));
 
     /// <summary>Entra pela tela de entrada e devolve a sessão (cookies) em memória. A senha só vai ao campo, nunca ao log.</summary>
-    internal static async Task<string> EntrarAsync(IBrowser navegador, Uri endereco, Conta conta)
+    /// <param name="espera">O prazo de cada passo (nulo: <see cref="ScriptsDaCarga.EsperaDaTela"/>). A 1ª entrada num sistema que acabou de
+    /// subir (o CI) passa um prazo maior: a primeira gravação ainda compila (CI da v98, da3734cb).</param>
+    internal static async Task<string> EntrarAsync(IBrowser navegador, Uri endereco, Conta conta, int? espera = null)
     {
         await using var contexto = await navegador.NewContextAsync(new() { BaseURL = endereco.ToString(), Locale = "pt-BR", TimezoneId = "America/Sao_Paulo" });
         var p = await contexto.NewPageAsync();
-        p.SetDefaultTimeout(ScriptsDaCarga.EsperaDaTela);
-        await p.GotoAsync("/entrar");
+        p.SetDefaultTimeout(espera ?? ScriptsDaCarga.EsperaDaTela);
+        p.SetDefaultNavigationTimeout(espera ?? ScriptsDaCarga.EsperaDaTela);
+        await p.GotoAsync("/entrar", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        // A tela de entrada pronta: o campo do e-mail à vista (nunca "network idle", que o Blazor nem sempre alcança).
+        await p.Locator("#e-email").WaitForAsync(new() { State = WaitForSelectorState.Visible });
         await p.Locator("#e-email").FillAsync(conta.Email);
         await p.Locator("#e-senha").FillAsync(conta.Senha);
         await p.GetByRole(AriaRole.Button, new() { Name = "Continuar", Exact = true }).ClickAsync();

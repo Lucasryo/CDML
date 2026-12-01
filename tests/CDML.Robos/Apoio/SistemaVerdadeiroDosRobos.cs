@@ -33,6 +33,7 @@ public sealed class SistemaVerdadeiroDosRobos : IAsyncDisposable
             await ServidorDosRobos.RodarComandoAsync(banco.Conexao, "semear-ficticio", "--confirmar", "FICTICIO");
             await ServidorDosRobos.RodarComandoAsync(banco.Conexao, "criar-usuarios-de-teste", "--confirmar", "FICTICIO", "--saida", contas);
             var servidor = await ServidorDosRobos.SubirAsync(banco.Conexao, Directory.CreateDirectory(pastaDeSaida).FullName, sistemaVerdadeiro: true);
+            await AquecerAsync(new Uri(servidor.Endereco));
             servidor.FalhasNovas();   // o que veio da subida não é do robô
             return new SistemaVerdadeiroDosRobos(banco, servidor, contas);
         }
@@ -41,6 +42,34 @@ public sealed class SistemaVerdadeiroDosRobos : IAsyncDisposable
             if (File.Exists(contas)) File.Delete(contas);
             await banco.DisposeAsync();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// CI da v98 (da3734cb): a 1ª entrada pegava o servidor frio (JIT, primeira consulta, primeira página) e passava dos 30 s.
+    /// Antes do 1º login, o /saude responde "ok" e a tela de entrada abre (até 2 min); o que é lento só na partida fica aqui.
+    /// </summary>
+    internal static async Task AquecerAsync(Uri endereco)
+    {
+        using var http = new HttpClient { BaseAddress = endereco, Timeout = TimeSpan.FromSeconds(30) };
+        var ate = DateTime.UtcNow.AddMinutes(2);
+        foreach (var caminho in new[] { "/saude", "/entrar" })
+        {
+            while (true)
+            {
+                try
+                {
+                    using var r = await http.GetAsync(caminho);
+                    if (r.IsSuccessStatusCode) break;
+                }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+                {
+                    // ainda subindo: tenta de novo
+                }
+
+                if (DateTime.UtcNow > ate) throw new TimeoutException($"O sistema de verdade não respondeu {caminho} em 2 min.");
+                await Task.Delay(500);
+            }
         }
     }
 
