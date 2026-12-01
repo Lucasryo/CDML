@@ -154,6 +154,35 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
         t.Find(Fluxo).TextContent.Should().Contain($"Pronto: {helena.Nome} agendado").And.Contain("A receber no dia").And.NotContain("Cadastro novo criado");
     }
 
+    /// <summary>
+    /// U1 (teste de uso de 01/12/2026): pago agora, o fim do fluxo imprime o RECIBO do pagamento, não o comprovante do agendamento.
+    /// O controle (A receber no dia → "Imprimir o comprovante" do agendamento) está em Paciente_novo_cadastrado_na_hora_agendado_a_receber….
+    /// </summary>
+    [Fact]
+    public async Task Pago_agora_termina_com_Imprimir_o_recibo_do_pagamento()
+    {
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
+        var t = AbrirOFluxo();
+        NaFila(t, () => t.Find("#ep-busca").Input("Helena"));
+        Esperar(t, () => t.FindAll($"[data-achado='{helena.PacienteId}']").Count == 1);
+        NaFila(t, () => t.Find($"[data-achado='{helena.PacienteId}']").Click());
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Principal(t);
+        QuandoComOProximoLivre(t);
+        Principal(t);
+
+        Esperar(t, () => t.FindAll($"{Fluxo} [data-receber-embutido] #aba-dinheiro").Count == 1);
+        NaFila(t, () => t.Find($"{Fluxo} [data-receber-embutido] #aba-dinheiro").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo} [data-acao=receber]:not([disabled])").Count == 1);
+        NaFila(t, () => t.Find($"{Fluxo} [data-acao=receber]").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-concluido=true]").Count == 1);
+
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").TextContent.Should().Contain("Imprimir o recibo").And.NotContain("comprovante");
+        Principal(t);
+        t.WaitForAssertion(() => Nav.Uri.Should().MatchRegex("/recepcao/comprovante/[0-9a-f-]{36}$", "o recibo do balcão, com as formas e quem recebeu"),
+            TimeSpan.FromSeconds(5));
+    }
+
     [Fact]
     public void Voltar_mantem_o_que_ja_foi_escolhido_e_Fechar_recomeca()
     {

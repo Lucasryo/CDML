@@ -10,8 +10,9 @@ public sealed record SessaoDoPortal(Guid AcessoId, Guid PacienteId, string Nome,
 /// <summary>O resultado da entrada: a sessão, ou a frase (que nunca diz se o usuário existe).</summary>
 public sealed record EntradaNoPortal(SessaoDoPortal? Sessao, string? Frase);
 
+/// <param name="PeloPacote">Coberta por um pacote já pago: o portal mostra "Pacote · já pago" e nunca a cobra (B62, 01/12/2026).</param>
 public sealed record ConsultaNoPortal(Guid AgendamentoId, DateOnly Data, TimeOnly Inicio, string Profissional, string Tipo, string Situacao, bool Futura,
-    bool Particular, bool Pago);
+    bool Particular, bool Pago, bool PeloPacote = false);
 
 /// <summary>Um documento do paciente: receita, atestado, pedido de exame, laudo/encaminhamento ou recibo.</summary>
 public sealed record DocumentoNoPortal(string Tipo, Guid Id, string Titulo, DateOnly Data, string Profissional);
