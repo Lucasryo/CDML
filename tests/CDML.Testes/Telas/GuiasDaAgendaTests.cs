@@ -57,7 +57,10 @@ public class GuiasDaAgendaTests : ContextoDasTelas
 
         Principal(t, "remarcar");
         Esperar(t, () => t.FindAll("[data-fluxo=remarcar][data-concluido=true]").Count == 1);
-        t.Find("[data-fluxo=remarcar]").TextContent.Should().Contain($"Pronto: {paciente} remarcado").And.Contain("O horário antigo ficou livre")
+        // D1 (teste de uso, 01/12/2026): "ficou livre" só quando a regra dos livres confirma; o horário que já passou (a prévia está
+        // às 10h) não volta a ser oferecido.
+        t.Find("[data-fluxo=remarcar]").TextContent.Should().Contain($"Pronto: {paciente} remarcado")
+            .And.Contain(antigo > new TimeOnly(10, 0) ? "O horário antigo ficou livre" : "O horário antigo não ficou livre")
             .And.Contain("Paciente ainda não avisado");
         t.FindAll("[data-fluxo=remarcar] [data-acao=fluxo-desfazer]").Should().HaveCount(antigo > new TimeOnly(10, 0) ? 1 : 0, "voltar ao antigo só enquanto ele não passou");
         Principais(t).Should().Be(0, "no fim, só Fechar e a cópia da mensagem");
