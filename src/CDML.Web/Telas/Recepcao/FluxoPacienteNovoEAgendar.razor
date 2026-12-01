@@ -172,7 +172,7 @@
         _ => null,
     };
 
-    private string? RotuloPrincipal => _recebendo ? null : _concluido ? (_serieMarcada is null ? "Imprimir o comprovante" : null) : _passo switch
+    private string? RotuloPrincipal => _recebendo ? null : _concluido ? (_serieMarcada is null ? RotuloDoComprovante : null) : _passo switch
     {
         1 => "Próximo: quando",
         2 => "Próximo: confirmar",
@@ -725,7 +725,7 @@
             {
                 @* "Pago agora": o recebimento do balcão embutido (o mesmo do Agendar); o pé dele recebe. *@
                 <ReceberNoBalcao AgendamentoId="@id" Paciente="@_paciente" Embutido="true" RotuloDaAcao="@(t => $"Receber {t}")"
-                                 RotuloDoCancelar="A receber no dia" OnRecebido="RecebidoAsync" OnFechar="NaoRecebeuAsync" />
+                                 RotuloDoCancelar="A receber no dia" OnRecebido="RecebidoAsync" OnFechar="NaoRecebeuAsync" OnComprovante="GuardarRecibo" />
             }
             else
             {
@@ -792,7 +792,7 @@
         _erro = null;
         if (_concluido)
         {
-            if (_agendamentoId is { } id) Nav.NavigateTo($"recepcao/agendamento/{id}/comprovante");
+            AbrirComprovante();
             return;
         }
 
