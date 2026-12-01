@@ -34,7 +34,7 @@ public sealed record CoberturaDoPacote(Guid PacoteId, string Nome, int Usadas, i
 
 /// <summary>
 /// O saldo para marcar (dono, 25/11/2026: "Marcar as próximas sessões"): as sessões que restam no pacote menos os horários já
-/// marcados que ele vai cobrir (do paciente, particular, de hoje em diante, ainda sem a sessão baixada).
+/// marcados que ele vai cobrir (do paciente, particular, de hoje em diante, ainda sem a sessão baixada e sem pagamento avulso).
 /// </summary>
 public sealed record SaldoParaMarcar(Guid PacoteId, string Nome, int Restantes, int JaMarcadas, DateOnly ValidoAte)
 {
@@ -46,7 +46,7 @@ public sealed record SaldoParaMarcar(Guid PacoteId, string Nome, int Restantes, 
 /// A regra, num lugar só (B55, rodada v13): o particular com pacote ATIVO que cobre o atendimento (mesmo tipo e procedimento,
 /// com saldo e dentro da validade no dia do atendimento) não paga ao marcar nem na chegada; a sessão baixa no atendimento.
 /// Sem saldo ou vencido, cobra normal. Usada pelo balcão (cobrança e a trava do Chamar/Iniciar), pela linha da recepção e pela
-/// baixa da sessão. O pacote que vence primeiro é o que cobre.
+/// baixa da sessão. O pacote que vence primeiro é o que cobre. A consulta já paga avulsa no balcão não é coberta (01/12/2026).
 /// </summary>
 public static class PacoteQueCobre
 {
@@ -78,6 +78,10 @@ public static class PacoteQueCobre
             .Where(c => idsDosPacotes.Contains(c.PacoteId) && c.DevolvidoEm == null).Select(c => c.PacoteId), ct).ConfigureAwait(false))
             .GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
 
+        // 3. Os já pagos avulso no balcão (D2, teste de uso de 01/12/2026): o pacote não os cobre sem a pessoa escolher.
+        var pagosAvulso = (await dados.ListarAsync(dados.Ler<RecebimentoNoBalcao>().Where(r => ids.Contains(r.AgendamentoId) && r.EstornadoEm == null)
+            .Select(r => r.AgendamentoId), ct).ConfigureAwait(false)).ToHashSet();
+
         var resultado = new Dictionary<Guid, CoberturaDoPacote>();
         foreach (var a in particulares)
         {
@@ -86,6 +90,8 @@ public static class PacoteQueCobre
                 resultado[a.Id] = new CoberturaDoPacote(b.Id, b.Nome, usadas.GetValueOrDefault(b.Id), b.Sessoes, true, b.ValidoAte, aviso, hoje);
                 continue;
             }
+
+            if (pagosAvulso.Contains(a.Id)) continue;
 
             var dia = a.Data > hoje ? a.Data : hoje;
             var p = pacotes.FirstOrDefault(p => p.PacienteId == a.PacienteId && p.Cobre(a.Tipo, a.CodigoDoProcedimento)
@@ -123,7 +129,8 @@ public static class PacoteQueCobre
             var abertosDeTodos = await dados.ListarAsync(dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.ConvenioId == null && a.Data >= hoje && a.Data <= ate
                     && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado
                         || a.Situacao == SituacaoDoAgendamento.Chegou || a.Situacao == SituacaoDoAgendamento.EmAtendimento)
-                    && !dados.Ler<ConsumoDePacote>().Any(c => c.AgendamentoId == a.Id && c.DevolvidoEm == null))
+                    && !dados.Ler<ConsumoDePacote>().Any(c => c.AgendamentoId == a.Id && c.DevolvidoEm == null)
+                && !dados.Ler<RecebimentoNoBalcao>().Any(r => r.AgendamentoId == a.Id && r.EstornadoEm == null))
                 .Select(a => new { a.Tipo, a.CodigoDoProcedimento }), ct).ConfigureAwait(false);
             var novo = ativos.MaxBy(x => x.VendidoEm)!;
             return new SaldoParaMarcar(novo.Id, novo.Nome, ativos.Sum(x => x.Sessoes - usadas.GetValueOrDefault(x.Id)),
@@ -135,7 +142,8 @@ public static class PacoteQueCobre
                 && a.Data <= p.ValidoAte
                 && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado
                     || a.Situacao == SituacaoDoAgendamento.Chegou || a.Situacao == SituacaoDoAgendamento.EmAtendimento)
-                && !dados.Ler<ConsumoDePacote>().Any(c => c.AgendamentoId == a.Id && c.DevolvidoEm == null))
+                && !dados.Ler<ConsumoDePacote>().Any(c => c.AgendamentoId == a.Id && c.DevolvidoEm == null)
+                && !dados.Ler<RecebimentoNoBalcao>().Any(r => r.AgendamentoId == a.Id && r.EstornadoEm == null))
             .Select(a => new { a.Tipo, a.CodigoDoProcedimento }), ct).ConfigureAwait(false);
         var marcadas = abertos.Count(a => p.Cobre(a.Tipo, a.CodigoDoProcedimento));
         return new SaldoParaMarcar(p.Id, p.Nome, p.Sessoes - usadas.GetValueOrDefault(p.Id), marcadas, p.ValidoAte);
