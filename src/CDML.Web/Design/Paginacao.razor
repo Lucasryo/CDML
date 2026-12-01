@@ -9,7 +9,7 @@
     {
         <nav class="paginacao" aria-label="@Rotulo" @onkeydown="TeclaAsync">
             <button type="button" class="paginacao__pag" aria-label="Página anterior" disabled="@(Pagina <= 1)" @onclick="() => CliqueAsync(Pagina - 1)" data-pagina-anterior><Icone Nome="esquerda" /></button>
-            @* D4 (teste de uso 01/12): no celular os números não cabem; fica "‹ 1 de 6 ›" (os números somem pelo CSS, abaixo de 1024). *@
+            @* D4 (teste de uso 01/12): no celular os números não cabem; fica "‹ 1 de 6 ›" (os números somem pelo CSS, abaixo de 768). *@
             <span class="paginacao__de num" data-pagina-de>@Pagina de @Paginas</span>
             @foreach (var n in PaginasVisiveis(Pagina, Paginas))
             {

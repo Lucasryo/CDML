@@ -1545,7 +1545,7 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-v
 /* A paginação numerada: ‹ 1 2 3 … 9 ›, a página atual em lagoa clara, o mesmo número de botões em toda página. */
 .paginacao__pag { border: 0; background: none; cursor: pointer; }
 .paginacao__pag:disabled { color: var(--cor-texto-suave); cursor: default; background: none; }
-.paginacao__reticencias { min-width: var(--controle-32); text-align: center; color: var(--cor-texto-suave); } .paginacao__de { display: none; }
+.paginacao__reticencias { min-width: var(--controle-32); text-align: center; color: var(--cor-texto-suave); }
 
 /* ================= Pop-out de escolha (CampoEscolha; docs/design-system/padroes-de-ux.md) =================
    O campo da v6 (.escolha) abre, logo abaixo, um pop-out grande com busca e a lista: cada opção com nome, apoio e selo;
