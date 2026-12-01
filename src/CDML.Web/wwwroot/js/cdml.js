@@ -9,13 +9,13 @@
      chega como um objeto JS novo a cada chamada, e a comparação por identidade nunca soltava (achado do robô explorador). */
   var listas = [];
   var ultimaLista = 0;
-  var ultimoFoco = null;
+  var ultimoFoco = null, focoReserva = null; // v98: reserva = quem abriu o menu do item escolhido (o item some quando o menu fecha)
   /* v98 (foco completo do pop-out, lição 38): o controle que a pessoa ACIONOU por último (clique, toque ou Enter) é só uma
      RESERVA para "quem abriu". Se na hora do desenho o foco ainda está nele (o caso normal), nada muda. Ela vale só quando o
      foco mudou DEPOIS da ação (outro componente puxou o foco: a ajuda "?" que acabou de abrir) ou ficou na página (Safari não
      foca o botão clicado). A camada de "clique fora" e o véu apagam a reserva: fecham, não abrem. Conta de eventos, não relógio:
      dois eventos no mesmo milissegundo continuam em ordem. */
-  var acionado = null;
+  var acionado = null, acionadoDono = null;
   var acionadoNo = 0;
   var acionadoEm = 0;
   var focoNo = 0;
@@ -26,6 +26,8 @@
       ? e.target.closest('button, a[href], [role=button], [role=tab], [role=menuitem], summary, [tabindex]')
       : null;
     acionado = alvo && !alvo.matches('.popout-fora, .veu, [aria-hidden=true]') ? alvo : null;
+    var menu = acionado && acionado.closest('[role=menu]');
+    acionadoDono = menu && menu.id ? document.querySelector('[aria-controls="' + menu.id + '"]') : null;
     acionadoNo = ++eventos;
     acionadoEm = Date.now();
   }, true);
@@ -394,6 +396,7 @@
     registrarLista: function (ref) { ultimaLista += 1; listas.push({ numero: ultimaLista, ref: ref }); return ultimaLista; },
     soltarLista: function (numero) { listas = listas.filter(function (l) { return l.numero !== numero; }); },
     abrirFlutuante: function (caixa) {
+      focoReserva = acionadoDono; acionadoDono = null;
       ultimoFoco = quemAbriu(caixa);
       if (!caixa) return;
       var foco = caixa.querySelector('[data-foco]') || caixa.querySelector('input:not([type=hidden]), select, textarea') || caixa.querySelector('button');
@@ -450,9 +453,13 @@
       var livre = !a || a === document.body || a === document.documentElement || a === el || (dono && dono.contains(a));
       if (livre) el.focus();
     },
+    /** Nunca no body: quem abriu; se sumiu (o item de um menu que fechou), quem abriu o menu; senão, o título da tela. */
     devolverFoco: function () {
-      if (ultimoFoco && document.body.contains(ultimoFoco)) ultimoFoco.focus();
-      ultimoFoco = null;
+      var vivo = function (el) { return el && el !== document.body && document.body.contains(el) && el.getClientRects().length > 0; };
+      var alvo = vivo(ultimoFoco) ? ultimoFoco : vivo(focoReserva) ? focoReserva : document.querySelector('main h1, h1');
+      if (alvo && !vivo(ultimoFoco) && !vivo(focoReserva) && !alvo.hasAttribute('tabindex')) alvo.setAttribute('tabindex', '-1');
+      if (alvo) alvo.focus();
+      ultimoFoco = focoReserva = null;
     }
   };
 })();

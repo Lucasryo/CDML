@@ -20,6 +20,9 @@ public sealed class ToleranciasDoRoboTests : IAsyncLifetime
           <tr id="linha3" tabindex="0"><td><button id="botao3">Abrir</button></td></tr>
         </table>
         <div role="dialog" id="janela">Pagar R$ 327,50</div>
+        <button id="configurar" data-menu-da-linha="configurar-pendencias" aria-controls="menu-x">Configurar</button>
+        <div role="menu" id="menu-x"><button role="menuitem" id="prazos">Prazos de retorno</button></div>
+        <button id="outro">Outro</button>
         """;
 
     private IPlaywright _playwright = null!;
@@ -79,6 +82,23 @@ public sealed class ToleranciasDoRoboTests : IAsyncLifetime
         // O alvo sumiu de vez e o foco caiu no body: acusado (antes da revisão, "marcador desconectado" passava qualquer foco).
         await _p.EvaluateAsync("() => { document.querySelector('#valor1b').remove(); document.activeElement && document.activeElement.blur(); }");
         Assert.False(await ToleranciasDoRobo.FocoVoltouAsync(_p), "prova negativa: alvo sumido e foco perdido no body continuam acusados");
+    }
+
+    [FatoDaProvaDoRobo]
+    public async Task Item_de_menu_que_sumiu_vale_pelo_botao_que_abriu_o_menu_e_o_body_continua_acusado()
+    {
+        // Como o robô marca o item de um menu aberto: guarda o dono (o data-menu-da-linha do botão que abriu o menu).
+        await _p.EvaluateAsync("() => { document.querySelector('[data-robo-mudanca]')?.removeAttribute('data-robo-mudanca'); const e = document.querySelector('#prazos'); e.setAttribute('data-robo-mudanca', ''); " +
+                               "window.__roboMudanca = { tag: e.tagName, valor: null, acao: '', texto: 'Prazos de retorno', dono: 'configurar-pendencias' }; }");
+        // O menu fecha ao abrir o pop-out: o item sai do DOM.
+        await _p.EvaluateAsync("() => document.querySelector('#menu-x').remove()");
+        await _p.FocusAsync("#configurar");
+        Assert.True(await ToleranciasDoRobo.FocoVoltouAsync(_p), "o item do menu sumiu: o foco no botão que abriu o menu vale");
+
+        await _p.FocusAsync("#outro");
+        Assert.False(await ToleranciasDoRobo.FocoVoltouAsync(_p), "prova negativa: foco em outro botão continua acusado");
+        await _p.EvaluateAsync("() => document.activeElement && document.activeElement.blur()");
+        Assert.False(await ToleranciasDoRobo.FocoVoltouAsync(_p), "prova negativa: foco perdido no body continua acusado");
     }
 
     [FatoDaProvaDoRobo]
