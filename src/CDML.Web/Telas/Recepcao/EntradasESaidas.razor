@@ -276,7 +276,7 @@
         return partes.Count == 0 ? null : string.Join(" · ", partes);
     }
 
-    private static string ChaveDa(LancamentoDoDia l) => $"{l.Id}:{l.Forma}";
+    private static string ChaveDa(LancamentoDoDia l) => l.Chave;
 
     private LancamentoDoDia? Escolhido(DiaDasEntradasESaidas d) => _escolhido is { } k ? d.Lancamentos.FirstOrDefault(l => ChaveDa(l) == k) : null;
 

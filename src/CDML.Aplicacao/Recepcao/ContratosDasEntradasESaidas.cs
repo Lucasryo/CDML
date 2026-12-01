@@ -42,7 +42,14 @@ public sealed record LancamentoDoDia(
     string? NumeroDoComprovante,
     string? Motivo = null,
     Guid? LancadoPorId = null,
-    string? MotivoDoDesfazer = null);
+    string? MotivoDoDesfazer = null)
+{
+    /// <summary>
+    /// A chave da linha na lista (o @key da tabela). Produção, 01/12/2026: o recibo recebido e devolvido no MESMO dia gera a entrada
+    /// e a devolução com o mesmo Id e a mesma forma; "Id:Forma" repetia e o Blazor derrubava a tela. O tipo entra na chave.
+    /// </summary>
+    public string Chave => $"{Tipo}:{Id}:{Forma}";
+}
 
 public sealed record TotalPorForma(FormaNoBalcao Forma, decimal Entrou, decimal Saiu)
 {
