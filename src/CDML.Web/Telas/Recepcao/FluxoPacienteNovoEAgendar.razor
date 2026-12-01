@@ -358,7 +358,7 @@
                     <div class="grade grade--2" data-encaixe-do-fluxo>
                         @if (_outroDia is null) {<p class="t-12 suave">Escolha o dia acima para digitar o horário.</p>}
                         <CampoTexto Rotulo="Horário (digite: 09:15, 10:45…)" Id="fa-hora-encaixe" Tipo="time" Valor="@_horaDoEncaixe" ValorChanged="TrocarHoraDoEncaixeAsync" />
-                        @if (_horario is { } hd && _outroDia == hd.Data && !_livresDoDia.Contains(hd.Inicio)) {<p class="t-12 suave" data-hora-digitada>Fora dos livres sugeridos: vaga, fica horário normal; sobre outro paciente, vai como encaixe.</p>}
+                        @if (_horario is { } hd && _outroDia == hd.Data && !_livresDoDia.Contains(hd.Inicio)) {<AvisoDaHoraDigitada ProfissionalId="hd.ProfissionalId" Data="hd.Data" Inicio="hd.Inicio" DuracaoEmMinutos="@((int)(hd.Fim - hd.Inicio).TotalMinutes)" />}
                     </div>
                 }
                 @if (_horario is not null && Usuario.Pode(P.Agendar)) {@Serie()}

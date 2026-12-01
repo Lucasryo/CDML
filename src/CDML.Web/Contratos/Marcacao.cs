@@ -31,6 +31,10 @@ public interface IMarcacaoNaTela
 
     Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
 
+    /// <summary>Por que o horário digitado vai como encaixe (nulo: fica horário normal). No remarcar, o próprio agendamento não conta.</summary>
+    Task<ConflitoDeHorario?> ConflitoAsync(Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, Guid? ignorarAgendamentoId = null,
+        CancellationToken ct = default);
+
     /// <summary>v89: a situação de cada dia do mês (livre, cheio, sem atendimento, feriado, bloqueado) para o calendário de quem marca.</summary>
     Task<IReadOnlyDictionary<DateOnly, SituacaoDoDiaNaAgenda>> SituacaoDoMesAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default);
 
@@ -66,6 +70,7 @@ public interface IMarcacaoNaTela
     /// <summary>Não grava nada. Campos: Paciente, Profissional, Dias, Frequencia, Quantidade, Tipo.</summary>
     Task<SerieNaTela> PreverSerieAsync(DadosDaSerie dados, CancellationToken ct = default);
 
+    [Ligacoes.Grava]   // grava e devolve um dado (GravacoesDosContratosTests)
     Task<SerieNaTela> MarcarSerieAsync(DadosDaSerie dados, CancellationToken ct = default);
 
     /// <summary>O ritmo das sessões do pacote pelo atendimento do paciente mais perto de hoje; nulo sem atendimento (marca-se pela Agenda).</summary>
@@ -75,6 +80,7 @@ public interface IMarcacaoNaTela
     Task<SessoesNaTela> SugerirSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default);
 
     /// <summary>Marca as sessões sugeridas numa série. Campo: Quantidade, Sessoes.</summary>
+    [Ligacoes.Grava]   // grava e devolve um dado (GravacoesDosContratosTests)
     Task<SessoesNaTela> MarcarSessoesAsync(PedidoDeSessoes pedido, CancellationToken ct = default);
 
     /// <summary>Campo: Motivo.</summary>

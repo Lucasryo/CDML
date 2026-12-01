@@ -43,10 +43,6 @@ public sealed class Leitura<T>
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
-        catch (Ligacoes.CircuitoFechadoException)
-        {
-            // v98: a pessoa trocou de página inteira antes de a leitura rodar: saiu, não falhou (sem aoFalhar e sem log).
-        }
 #pragma warning disable CA1031 // A tela mostra a falha; ela nunca derruba a conexão.
         catch (Exception ex)
 #pragma warning restore CA1031
