@@ -35,6 +35,24 @@ public static class ProcuraDeHorario
     public static int PassoDosLivres(int duracaoEmMinutos) => duracaoEmMinutos is 15 or 20 or 30 or 60 ? duracaoEmMinutos : 30;
 
     /// <summary>
+    /// Os horários que se OFERECEM num dia (v98-2: uma regra só para tudo o que oferece horário: a grade, o Agendar, o portal, o
+    /// pedido do portal, a Minha agenda, o encaixe): no passo da duração (<see cref="PassoDosLivres"/>), cabendo inteiros no turno
+    /// sem tocar a pausa, antes de olhar agendamento e bloqueio. Sem duração, a da grade. Só quem CONTA vagas (a Mesa, o RDO, a
+    /// prévia da semana do guia) usa o passo da grade (<see cref="AgendaDoProfissional.Horarios"/>): eles medem capacidade, não
+    /// oferecem horário. PassoDosLivresTests guarda isso.
+    /// </summary>
+    public static IReadOnlyList<(TimeOnly Inicio, TimeOnly Fim)> Passos(AgendaDoProfissional agenda, DateOnly data, int? duracaoEmMinutos = null)
+    {
+        ArgumentNullException.ThrowIfNull(agenda);
+        if (agenda.TurnoDo(data) is not { } turno) return [];
+        var duracao = duracaoEmMinutos ?? agenda.DuracaoEmMinutos;
+        return Inicios(turno.Inicio, turno.Fim, PassoDosLivres(duracao), turno.PausaDe, turno.PausaAte)
+            .Select(inicio => (Inicio: inicio, Fim: inicio.AddMinutes(duracao)))
+            .Where(h => h.Fim > h.Inicio && turno.Cabe(h.Inicio, h.Fim))
+            .ToList();
+    }
+
+    /// <summary>
     /// Os começos possíveis de <paramref name="de"/> até antes de <paramref name="ate"/>, de <paramref name="passo"/> em passo. Quem
     /// cai na pausa pula para o fim dela, e a contagem recomeça dali (como a grade sempre fez).
     /// </summary>
@@ -116,21 +134,18 @@ public static class ProcuraDeHorario
     {
         ArgumentNullException.ThrowIfNull(doProfissional);
         ArgumentNullException.ThrowIfNull(bloqueios);
-        if (agenda is null || feriado is not null || agenda.TurnoDo(data) is not { } turno)
+        if (agenda is null || feriado is not null)
         {
             return [];
         }
 
-        var duracao = duracaoEmMinutos ?? agenda.DuracaoEmMinutos;
         var limite = agoraNaClinica.AddSeconds(-agoraNaClinica.Second);
         var ocupados = doProfissional.Where(a => a.Ocupa && a.Data == data).ToList();
         var bs = bloqueios.ToList();
         var lista = new List<(TimeOnly, TimeOnly)>();
-        foreach (var inicio in Inicios(turno.Inicio, turno.Fim, PassoDosLivres(duracao), turno.PausaDe, turno.PausaAte))
+        foreach (var (inicio, fim) in Passos(agenda, data, duracaoEmMinutos))
         {
-            var fim = inicio.AddMinutes(duracao);
-            if (fim <= inicio || !turno.Cabe(inicio, fim) || data.ToDateTime(inicio) < limite
-                || bs.Any(b => b.Cobre(agenda.Id, data, inicio, fim)) || ocupados.Any(a => a.Inicio < fim && a.Fim > inicio))
+            if (data.ToDateTime(inicio) < limite || bs.Any(b => b.Cobre(agenda.Id, data, inicio, fim)) || ocupados.Any(a => a.Inicio < fim && a.Fim > inicio))
             {
                 continue;
             }

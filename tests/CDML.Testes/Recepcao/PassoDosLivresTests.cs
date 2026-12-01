@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
 using FluentAssertions;
@@ -59,5 +60,55 @@ public class PassoDosLivresTests
         Horas(de20).Should().Equal("08:00", "08:20", "08:40");
         var de50 = ProcuraDeHorario.LivresSemGrade(Profissional, Sexta, 50, [], [], null, AgoraNaClinica, new TimeOnly(8, 0), new TimeOnly(10, 0));
         Horas(de50).Should().Equal(["08:00", "08:30", "09:00"], "50 minutos andam de 30 em 30 e cabem inteiros até as 10:00");
+    }
+
+    /// <summary>
+    /// Quem pode usar o passo da GRADE (AgendaDoProfissional.Horarios) e por quê: só quem CONTA vagas, nunca quem oferece horário
+    /// (decisão do Chefe, 01/12/2026). Todo o resto passa por ProcuraDeHorario.Passos/Livres.
+    /// </summary>
+    private static readonly Dictionary<string, string> ContamVagas = new()
+    {
+        ["CDML.Dominio/Recepcao/AgendaDoProfissional.cs"] = "a própria grade",
+        ["CDML.Aplicacao/Recepcao/ServicoDaMesa.cs"] = "a Mesa conta as vagas do dia (capacidade)",
+        ["CDML.Aplicacao/Analise/Relatorios/CentralDeRelatorios.Rdo.cs"] = "o RDO mede a ocupação da grade",
+        ["CDML.Aplicacao/Cadastros/Profissionais/RegrasDoProfissionalCompleto.cs"] = "a prévia do guia conta quantos horários a semana tem",
+        ["CDML.Web/Previa/"] = "as sementes da prévia (dados fictícios), nada oferecido a ninguém",
+    };
+
+    /// <summary>Os arquivos de <paramref name="raiz"/> que chamam o passo da grade sem estar na lista de quem conta vagas.</summary>
+    internal static List<string> QuemOfereceNoPassoDaGrade(string raiz) =>
+        Directory.EnumerateFiles(raiz, "*.*", SearchOption.AllDirectories)
+            .Where(f => (f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".razor", StringComparison.Ordinal))
+                && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Select(f => (Arquivo: Path.GetRelativePath(raiz, f).Replace(Path.DirectorySeparatorChar, '/'), Texto: File.ReadAllText(f)))
+            .Where(x => Regex.IsMatch(x.Texto, @"\.Horarios\(") && !ContamVagas.Keys.Any(k => x.Arquivo.StartsWith(k, StringComparison.Ordinal)))
+            .Select(x => x.Arquivo)
+            .ToList();
+
+    [Fact]
+    public void Nenhum_ponto_que_oferece_horario_chama_o_passo_da_grade()
+    {
+        var src = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src"));
+        QuemOfereceNoPassoDaGrade(src).Should().BeEmpty("o que oferece horário anda no passo da duração (ProcuraDeHorario.Passos); a grade só conta vagas");
+    }
+
+    /// <summary>A prova do contrário: um arquivo plantado que oferece no passo da grade é acusado; o que conta vagas, não.</summary>
+    [Fact]
+    public void O_guarda_acusa_quem_oferece_no_passo_da_grade()
+    {
+        var raiz = Directory.CreateTempSubdirectory("cdml-passo-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(raiz, "CDML.Aplicacao", "Portal"));
+            Directory.CreateDirectory(Path.Combine(raiz, "CDML.Aplicacao", "Recepcao"));
+            File.WriteAllText(Path.Combine(raiz, "CDML.Aplicacao", "Portal", "Oferta.cs"), "var livres = agenda.Horarios(data);");
+            File.WriteAllText(Path.Combine(raiz, "CDML.Aplicacao", "Recepcao", "ServicoDaMesa.cs"), "var vagas = ag.Horarios(data).Count;");
+            QuemOfereceNoPassoDaGrade(raiz).Should().Equal("CDML.Aplicacao/Portal/Oferta.cs");
+        }
+        finally
+        {
+            Directory.Delete(raiz, recursive: true);
+        }
     }
 }

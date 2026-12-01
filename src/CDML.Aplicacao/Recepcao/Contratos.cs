@@ -426,7 +426,7 @@ public interface IConsultasDaRecepcao
     /// <summary>Recepcao.ConfigurarAgenda. Os usuários ativos, com o profissional a que já estão ligados.</summary>
     Task<IReadOnlyList<UsuarioParaLigar>> UsuariosAsync(CancellationToken ct = default);
 
-    /// <summary>Recepcao.Ver. O dia de todos os profissionais (ou de um), com os horários livres da grade.</summary>
+    /// <summary>Recepcao.Ver. O dia de todos os profissionais (ou de um), com os horários livres (o passo da duração, v98-2).</summary>
     Task<DiaDaAgenda> DiaAsync(DateOnly data, Guid? profissionalId = null, CancellationToken ct = default);
 
     /// <summary>Recepcao.Ver. Sete dias de um profissional, a partir de <paramref name="inicio"/>.</summary>
@@ -435,7 +435,7 @@ public interface IConsultasDaRecepcao
     /// <summary>Recepcao.Ver. Os bloqueios ativos e os feriados de um período.</summary>
     Task<IReadOnlyList<BloqueioNaAgenda>> BloqueiosAsync(DateOnly de, DateOnly ate, CancellationToken ct = default);
 
-    /// <summary>Recepcao.Ver. Os horários livres da grade de um profissional num dia.</summary>
+    /// <summary>Recepcao.Ver. Os horários livres de um profissional num dia (sem tipo: a duração da grade, no passo dela).</summary>
     Task<IReadOnlyList<TimeOnly>> HorariosLivresAsync(Guid profissionalId, DateOnly data, CancellationToken ct = default);
 
     /// <summary>Recepcao.Ver. A fila do dia, na ordem do horário.</summary>
