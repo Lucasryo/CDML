@@ -60,6 +60,18 @@ ufw default deny incoming && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow 
 
 Fuso da máquina indiferente: a aplicação usa sempre a hora de Brasília.
 
+Atualizações automáticas do Ubuntu: ficam ligadas (segurança), mas instalam às 03:00 e nunca reiniciam o banco nem a
+aplicação sozinhas. Sem isso, o needrestart reinicia o PostgreSQL e as cores no meio da manhã (visto em 27/11 e 01/12/2026).
+
+```bash
+install -m 0644 deploy/atualizacoes/needrestart-cdml.conf /etc/needrestart/conf.d/cdml.conf
+install -d /etc/systemd/system/apt-daily-upgrade.timer.d
+install -m 0644 deploy/atualizacoes/apt-daily-upgrade-cdml.conf /etc/systemd/system/apt-daily-upgrade.timer.d/cdml.conf
+systemctl daemon-reload && systemctl list-timers apt-daily-upgrade.timer
+# Na janela de manutenção: o que ficou para reiniciar (banco, cores, homologação)
+needrestart -r l
+```
+
 ## 2. Produção
 
 1. **Banco.** `sudo -u postgres createuser cdml && sudo -u postgres createdb -O cdml cdml`,
@@ -146,6 +158,7 @@ Fuso da máquina indiferente: a aplicação usa sempre a hora de Brasília.
 | a cada 5 min | vigia: saúde, replicação, envio de WAL | `journalctl -u cdml-vigia` |
 | a cada 15 min | sincronização da reserva | `/var/lib/cdml/ultima-sincronizacao` na reserva |
 | todo dia 02:30 | backup | `sudo -u postgres pgbackrest info` |
+| todo dia 03:00 (até 03:10) | atualizações de segurança do Ubuntu, sem reiniciar banco nem aplicação | `/var/log/unattended-upgrades/`, `needrestart -r l` |
 | dia 1 do mês | ensaio de restauração | `journalctl -u cdml-testar-restauracao` |
 | a cada 3 meses | **ensaio da troca** (seção 8) | anotar o tempo no histórico de operação |
 
