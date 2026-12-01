@@ -19,6 +19,8 @@
 @inject IPacotesNaTela Pacotes
 @inject IBalcaoNaTela Balcao
 @inject Microsoft.Extensions.DependencyInjection.IServiceScopeFactory Escopos
+@inject CDML.Aplicacao.Recepcao.AvisosDaAgenda Avisos
+@inject CDML.Web.Ligacoes.ConexaoDoCircuito Conexao
 @* A RECEPÇÃO DO DIA SIMPLES (dono, 26/11/2026: "SOMENTE dos botões Receber, Chegou e Faltou e tudo num único lugar"):
    UMA lista do dia, por horário, com todos os pacientes; em cada linha três lugares, Pagamento · Chegada · Falta. A ação já
    feita vira o estado no mesmo lugar ("Chegou 09:12", "Pago · PIX", "Faltou"); a próxima fica em destaque (botão cheio). Quem
@@ -455,7 +457,7 @@ else
             await CarregarAsync();
             if (_naHora.Da(_leitura.Dado?.Itens, a.AgendamentoId) is { } nova) _chegando = nova;
         }
-        finally { _gravando = false; }
+        finally { _gravando = false; _ouvinte?.Retomar(); }   // o aviso que chegou gravando relê agora
     }
 
     /// <summary>
@@ -486,7 +488,7 @@ else
             await FecharChegadaAsync();
             await CarregarAsync();
         }
-        finally { _gravando = false; }
+        finally { _gravando = false; _ouvinte?.Retomar(); }   // o aviso que chegou gravando relê agora
     }
 
     /// <summary>O próximo paciente que ainda vai chegar hoje, depois deste (pelo horário).</summary>
@@ -648,6 +650,7 @@ else
     private readonly Leitura<FilaDoDia> _leitura = new();
     private readonly LinhasNaHora _naHora = new();   // v98-2: Chegou, Receber e Faltou aparecem na linha na hora do clique
     private readonly CancellationTokenSource _fim = new();
+    private CDML.Web.Ligacoes.OuvinteDaAgenda? _ouvinte;
     private DateOnly _dia;
     /// <summary>A vista da Mesa do dia (/recepcao/mesa): "profissionais", "linha" ou "retornos".</summary>
     private string _vistaDaMesa = "profissionais";
@@ -722,6 +725,7 @@ else
     {
         if (!firstRender) return;
         _ = AndarAsync(_fim.Token);
+        _ouvinte = new(Avisos, m => m.Any(x => x.Toca(_dia, null)), InvokeAsync, CarregarAsync, () => _gravando, null, Conexao, CDML.Web.Ligacoes.OuvinteDaAgenda.SegurancaPadrao);
         // R26 (lição 4): o ?ag= abre o paciente UMA vez. Aberto, sai do endereço (sem nova entrada no histórico): voltar da
         // declaração e fechar o pop-out não o reabre a cada volta.
         if (Ag is not null)
@@ -732,24 +736,15 @@ else
     }
 
     /// <summary>
-    /// A fila anda sozinha: a cada 30 s a tela recalcula espera e atraso; a cada minuto relê (chegadas e chamadas de outras
-    /// pessoas). Enquanto alguém grava, a releitura espera a próxima volta.
+    /// A cada 30 s a tela recalcula espera e atraso, SEM ir ao banco. O que outras pessoas gravam (chegadas, chamadas, faltas, o portal)
+    /// chega por evento (v98-2, item 4: OuvinteDaAgenda), e a fila relê só quando o dia dela mudou.
     /// </summary>
     private async Task AndarAsync(CancellationToken ct)
     {
         using var relogio = new PeriodicTimer(TimeSpan.FromSeconds(30));
-        var volta = 0;
         try
         {
-            while (await relogio.WaitForNextTickAsync(ct))
-            {
-                volta++;
-                await InvokeAsync(async () =>
-                {
-                    if (volta % 2 == 0 && !_gravando && _leitura.Estado != EstadoDaLeitura.Falha) await CarregarAsync();
-                    StateHasChanged();
-                });
-            }
+            while (await relogio.WaitForNextTickAsync(ct)) await InvokeAsync(StateHasChanged);
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
@@ -1062,7 +1057,7 @@ else
             await CarregarAsync();
             if (_naHora.Da(_leitura.Dado?.Itens, a.AgendamentoId) is { } nova) await PrepararAsync(nova);
         }
-        finally { if (naHora is null) _gravando = false; }
+        finally { if (naHora is null) _gravando = false; _ouvinte?.Retomar(); }
     }
 
     // ───────────── Nunca pop-out sobre pop-out: prioridade e receber abrem NO LUGAR do detalhe (cancelar, sem volta, confirma por cima) ─────────────
@@ -1473,6 +1468,7 @@ else
     public async ValueTask DisposeAsync()
     {
         Nav.LocationChanged -= AoMudarDeEndereco;
+        _ouvinte?.Dispose();
         await _fim.CancelAsync();
         _fim.Dispose();
     }

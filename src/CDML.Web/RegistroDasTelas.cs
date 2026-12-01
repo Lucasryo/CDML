@@ -116,6 +116,15 @@ public static class RegistroDasTelas
         Ligar<IRecadosInternosNaTela, Ligacoes.RecadosInternosSobreOMotor>(servicos);
         // O chat da equipe (dono, 21/11/2026): um canal de aviso por servidor; a tela relê no próprio circuito.
         servicos.TryAddSingleton<Moldura.CanalDoChat>();
+        // v98-2, item 4: o aviso de agenda mudada (a Infraestrutura publica ao salvar); sem banco (testes de tela, prévia em memória),
+        // ninguém publica e as telas só releem quando a própria pessoa grava.
+        servicos.TryAddSingleton<CDML.Aplicacao.Recepcao.AvisosDaAgenda>();
+        // Revisão da Qualidade do 4f51ddab: ao reconectar o circuito (a rede, a troca de cor), a tela relê o que pode ter perdido.
+        if (servicos.All(d => d.ServiceType != typeof(Ligacoes.ConexaoDoCircuito)))
+        {
+            servicos.AddScoped<Ligacoes.ConexaoDoCircuito>();
+            servicos.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler>(sp => sp.GetRequiredService<Ligacoes.ConexaoDoCircuito>());
+        }
         Ligar<IChatNaTela, Ligacoes.ChatSobreOMotor>(servicos);
         Ligar<ITreinamentoNaTela, Ligacoes.TreinamentoSobreOMotor>(servicos);
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);
