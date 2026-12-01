@@ -57,7 +57,7 @@
             }
             else
             {
-                @* v99, "Saldo em contas" desligado (pedido da cliente): os lançamentos e os estornos, sem saldo. *@
+                @* palavra-tecnica-justificada: v99, "Saldo em contas" desligado; a cliente e o dono pediram "lançamentos e estornos" com essa palavra, e a coluna Situação já diz "Estorno". *@
                 <Indicador Rotulo="Estornado" Indice="2" Apoio="@ApoioDoEstornado(d)" data-numero="estornado"><Valor Quantia="d.Estornado" /></Indicador>
             }
         </FaixaDeIndicadores>
