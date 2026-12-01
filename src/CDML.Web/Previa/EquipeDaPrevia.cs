@@ -24,6 +24,9 @@ public sealed class EquipeDaPrevia
 
     internal HashSet<Guid> ComRepasse { get; } = [];
 
+    /// <summary>F4: cadastrados sem acesso ao sistema de propósito (o selo não cobra acesso), como no motor.</summary>
+    internal HashSet<Guid> SemAcessoDeProposito { get; } = [];
+
     internal List<(Guid Id, string Nome, string Email, Guid Perfil, bool Ativo)> Usuarios { get; } =
     [
         (Guid.Parse("7a000000-0000-0000-0000-000000000001"), "Joana Recepção", "joana@exemplo.com.br", PerfilRecepcao, true),
@@ -189,6 +192,9 @@ public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionai
                 e.Ligados[id] = existente;
             }
 
+            if (e.Ligados.ContainsKey(id)) e.SemAcessoDeProposito.Remove(id);
+            else if (dados.ProfissionalId is null && dados.SemAcessoDeProposito) e.SemAcessoDeProposito.Add(id);
+
             if (dados.Valores is { } v)
             {
                 if (v.PrecoDaConsulta is > 0) e.ComPreco.Add(id);
@@ -221,7 +227,7 @@ public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionai
         CDML.Web.Ligacoes.ProfissionalCompletoSobreOMotor.Recusa(frase, $"{passo}/{campo}", []);
 
     private FaltaNoProfissional Falta(Guid id) =>
-        RegrasDoProfissionalCompleto.Falta(e.Ligados.ContainsKey(id), e.ComPreco.Contains(id), e.ComRepasse.Contains(id));
+        RegrasDoProfissionalCompleto.Falta(e.Ligados.ContainsKey(id) || e.SemAcessoDeProposito.Contains(id), e.ComPreco.Contains(id), e.ComRepasse.Contains(id));
 
     private static string NomeDoPerfil(Guid perfil) => EquipeDaPrevia.Perfis.FirstOrDefault(p => p.PerfilId == perfil)?.Nome ?? "—";
 

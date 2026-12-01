@@ -313,7 +313,7 @@ else
         return new DadosDoProfissionalCompleto(ProfissionalId,
             new DadosDoProfissional(f.Nome?.Trim() ?? string.Empty, f.Conselho ?? string.Empty, f.Numero?.Trim() ?? string.Empty, f.Uf ?? string.Empty, f.Cbo?.Trim() ?? string.Empty,
                 f.Especialidade, f.ContraparteId),
-            agenda, acesso, f.Valores);
+            agenda, acesso, f.Valores, SemAcessoDeProposito: ProfissionalId is null && f.Papel == SemAcesso);
     }
 
     private async Task SalvarAsync()
@@ -589,7 +589,7 @@ else
             @if (g.SenhaProvisoria is { } senha) {@SenhaUmaVez(g.EmailDoAcesso, senha)}
             @if (RegrasDoProfissionalCompleto.Selos(g.Falta) is { Count: > 0 } selos)
             {
-                <p class="t-14" data-ainda-falta>Ainda falta: @foreach (var s in selos) {<Selo Texto="@s.Rotulo" Tipo="atencao" />} <span class="suave">O selo fica na lista da Equipe.</span></p>
+                <p class="t-14 linha g-8" data-ainda-falta>Ainda falta: @foreach (var s in selos) {<Selo Texto="@s.Rotulo" Tipo="atencao" />} <span class="suave">O selo fica na lista da Equipe.</span></p>
             }
         </div>
     };

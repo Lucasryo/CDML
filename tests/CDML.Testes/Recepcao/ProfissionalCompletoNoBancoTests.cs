@@ -27,10 +27,10 @@ public class ProfissionalCompletoNoBancoTests
 
     private static readonly IReadOnlyList<TurnoInformado> SegASex = RegrasDoProfissionalCompleto.ManhaETarde();
 
-    private static DadosDoProfissional Quem(string numero = "900101") =>
+    internal static DadosDoProfissional Quem(string numero = "900101") =>
         new("Psic. Exemplo do Guia", "CRP", numero, "SP", "251510", "Psicologia");
 
-    private static async Task<(AmbienteComBanco A, Guid Perfil)> AmbienteAsync()
+    internal static async Task<(AmbienteComBanco A, Guid Perfil)> AmbienteAsync()
     {
         var a = await AmbienteComBanco.CriarAsync(Sabado);
         await a.PlanoInicialAsync();
