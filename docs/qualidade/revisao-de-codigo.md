@@ -66,6 +66,9 @@ Motivo: em 30/11, às 14:09, o pool chegou a 50 conexões com 2 ou 3 pessoas usa
 - **Escolhe por atributo estável** (`data-acao`, `data-linha`, nome EXATO do botão), não por texto parcial: "Cancelar" casa com "Cancelar a guia".
 - **bUnit espera com o prazo do `Esperar`** (`ContextoDasTelas.Prazo`, lição 41), não com o 1 s padrão.
 - **Hora e dia:** o que muda com a hora roda também com `CDML_RELOGIO=sexta-17h|domingo-10h|util-23h` (lição 1).
+- **A prévia é uma só para todos os robôs:** robô que muda o "ver como" (ou outro estado global da prévia) o devolve ao Master num `finally`. Senão o robô seguinte cai (o `#rb-valor` do RoteiroDaRecepcao sumiu com o "ver como" deixado em Recepção, 01/12).
+  - Como conferir: `grep -n "ver-como" ` no robô novo; cada um tem o `finally` com `perfil=master`.
+- **Prova de robô traz a duração em segundos:** "Passed … < 1 ms" é teste pulado, não prova. O pedido mostra a linha `Passed … [N s]`.
 - **Seletor ou texto mudado na tela:** o autor fez `grep` em `tests/` e ajustou tudo o que usava o antigo.
 
 ### 5. Tamanho
@@ -107,3 +110,4 @@ Cada falha nova de CI entra aqui, com a data, a lição e o item que a teria peg
 | — | 41 | escolha sobrescrita pela resposta atrasada; bUnit com 1 s | 2, 4 |
 | — | 37, 38 | botão ocupado perdia o foco; pop-out sem devolver o foco | 2 |
 | — | — | livre da grade da Agenda por cima do vizinho (v96.1) | 3 |
+| 01/12 | — | robô novo deixou o "ver como" da prévia em Recepção e derrubou o RoteiroDaRecepcao; "Passed < 1 ms" tomado por prova | 4 |
