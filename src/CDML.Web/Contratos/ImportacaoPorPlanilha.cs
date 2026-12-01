@@ -13,5 +13,6 @@ public interface IImportacaoNaTela
 {
     Task<PreviaDaPlanilhaNaTela> PreverAsync(string tipo, string planilha, CancellationToken ct = default);
 
+    [Ligacoes.Grava]   // grava os cadastros importados e devolve o relatório (GravacoesDosContratosTests)
     Task<ImportacaoFeita> ImportarAsync(string tipo, string planilha, CancellationToken ct = default);
 }

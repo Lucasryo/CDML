@@ -1,0 +1,42 @@
+@using CDML.Aplicacao.Recepcao
+@inject IMarcacaoNaTela Marcacao
+@inject ILogger<AvisoDaHoraDigitada> Log
+@* v98 (pedido da cliente, 30/11/2026): a hora digitada fora dos livres sugeridos diz, ANTES de confirmar, o que vai acontecer: vaga,
+   fica horário normal; por cima de alguém, "Cai sobre <paciente> às 09:00: vai como encaixe". A regra de gravar é a mesma
+   (RegrasDaAgenda.PrecisaDeEncaixe); aqui só a leitura de quem está no horário. *@
+
+@if (_conflito is { } c)
+{
+    <p class="t-12 cor-atencao" data-hora-digitada data-conflito>@c.Motivo: vai como encaixe.</p>
+}
+else if (_lido)
+{
+    <p class="t-12 suave" data-hora-digitada>Horário vago fora dos livres sugeridos: fica horário normal.</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid ProfissionalId { get; set; }
+
+    [Parameter, EditorRequired] public DateOnly Data { get; set; }
+
+    [Parameter, EditorRequired] public TimeOnly Inicio { get; set; }
+
+    [Parameter, EditorRequired] public int DuracaoEmMinutos { get; set; }
+
+    private ConflitoDeHorario? _conflito;
+    private bool _lido;
+    private (Guid, DateOnly, TimeOnly, int)? _lidoPara;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var pedido = (ProfissionalId, Data, Inicio, DuracaoEmMinutos);
+        if (_lidoPara == pedido) return;
+        _lidoPara = pedido;
+        (_conflito, _lido) = (null, false);
+        ConflitoDeHorario? conflito = null;
+        try { conflito = await Marcacao.ConflitoAsync(ProfissionalId, Data, Inicio, DuracaoEmMinutos); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Agendar: conflito da hora digitada não lido"); }
+        // Só a resposta do pedido de agora vale: a de uma hora anterior, que volte depois, não sobrescreve nada (revisão da Qualidade).
+        if (_lidoPara == pedido) (_conflito, _lido) = (conflito, true);
+    }
+}

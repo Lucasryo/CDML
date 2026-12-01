@@ -52,7 +52,7 @@ public sealed class MolduraNaPreviaTests
         var antes = await moldura.LerAsync();
         antes.Roteiro.Should().NotBeNull();
         antes.Roteiro!.ProntoParaAbrir.Should().BeTrue();
-        cache.ClinicaPronta.Should().BeTrue();
+        cache.ClinicaProntaEm(new RelogioParado().Agora).Should().BeTrue();
 
         configuracao.Pronta = false;   // o "primeiro uso" da prévia apaga a configuração do balcão
         (await moldura.LerAsync()).Should().BeSameAs(antes, "controle: sem recomeçar, volta o retrato guardado, que diz pronta");
@@ -60,7 +60,7 @@ public sealed class MolduraNaPreviaTests
 
         cache.RecomecarNaPrevia();
 
-        cache.ClinicaPronta.Should().BeFalse();
+        cache.ClinicaProntaEm(new RelogioParado().Agora).Should().BeFalse();
         var depois = await moldura.LerAsync();
         depois.Roteiro.Should().NotBeNull("o anel volta a ser avaliado");
         depois.Roteiro!.Prontos.Should().Be(1);

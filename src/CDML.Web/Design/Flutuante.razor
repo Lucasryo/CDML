@@ -75,7 +75,12 @@ else if (Aberto)
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (Aberto && !_estavaAberto)
+        // v98-2 (CI do #320, /exames/importar): a marca muda ANTES de esperar o JS. Antes ela mudava depois: se a janela se
+        // redesenhava no meio (o fluxo de importar redesenha ao abrir), o abrirFlutuante rodava de novo e guardava como "quem
+        // abriu" o campo de DENTRO da janela; no Esc o foco não tinha para onde voltar.
+        var estavaAberto = _estavaAberto;
+        _estavaAberto = Aberto;
+        if (Aberto && !estavaAberto)
         {
             try { await JS.InvokeVoidAsync("cdml.abrirFlutuante", _caixa); }
             catch (JSDisconnectedException) { }
@@ -91,14 +96,13 @@ else if (Aberto)
             catch (InvalidOperationException) { }
             catch (JSException) { }
         }
-        else if (!Aberto && _estavaAberto)
+        else if (!Aberto && estavaAberto)
         {
             try { await JS.InvokeVoidAsync("cdml.devolverFoco"); }
             catch (JSDisconnectedException) { }
             catch (InvalidOperationException) { }
             catch (JSException) { }
         }
-        _estavaAberto = Aberto;
     }
 
     /// <summary>

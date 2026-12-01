@@ -133,7 +133,33 @@ public static class RegistroDasTelas
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
         // A primeira configuração também só lê os contratos das telas de Cadastros: real e prévia iguais.
         servicos.TryAddScoped<IPrimeiraConfiguracao, Ligacoes.PrimeiraConfiguracaoSobreAsTelas>();
+        // v98-2 (Chefe, 30/11/2026, robô no sistema de verdade): nenhuma tela injeta serviço que use o banco do circuito. Os serviços
+        // de aplicação que as telas recebem direto passam pelo PorOperacao, sem mudar a tela. TelasSemBancoDoCircuitoTests reprova
+        // o que faltar.
+        servicos.TryAddScoped<Ligacoes.DentroDeUmaOperacao>();
+        PelaOperacao<CDML.Aplicacao.Consultorio.Dicom.IServicoDeExamesDicom, CDML.Aplicacao.Consultorio.Dicom.ServicoDeExamesDicom>(servicos);
+        PelaOperacao<CDML.Aplicacao.Consultorio.IDocumentosProfissionais, CDML.Aplicacao.Consultorio.DocumentosProfissionais>(servicos);
+        PelaOperacao<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal, CDML.Aplicacao.Portal.ServicoDosPedidosDoPortal>(servicos);
+        PelaOperacao<CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse, CDML.Aplicacao.Financeiro.Nfse.ServicoDaNfse>(servicos);
+        PelaOperacao<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional, CDML.Aplicacao.Financeiro.Particular.GravacaoDosValoresDoProfissional>(servicos);
+        PelaOperacao<CDML.Aplicacao.Crm.IServicoDoCrmNaTela, CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm>(servicos);
+        PelaOperacao<CDML.Aplicacao.Crm.IConversasDoCrm, CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm>(servicos);
         return servicos;
+    }
+
+    /// <summary>
+    /// O serviço de aplicação que a tela injeta: fora de uma operação (a tela, o circuito), o PorOperacao; dentro de uma (outro
+    /// serviço que o recebe no construtor, como o guia do profissional com os valores), o próprio serviço, no banco e na transação
+    /// dela.
+    /// </summary>
+    private static void PelaOperacao<TContrato, TServico>(IServiceCollection servicos)
+        where TContrato : class
+        where TServico : class, TContrato
+    {
+        servicos.TryAddScoped<TServico>();
+        servicos.Replace(ServiceDescriptor.Scoped<TContrato>(sp => sp.GetService<Ligacoes.DentroDeUmaOperacao>() is { Sim: true }
+            ? sp.GetRequiredService<TServico>()
+            : Ligacoes.PorOperacao.Criar<TContrato, TServico>(sp)));
     }
 
     private static void Ligar<TContrato, TLigacao>(IServiceCollection servicos)

@@ -21,8 +21,10 @@ public interface IProfissionalCompletoNaTela
     /// <summary>Nulo para quem não administra acessos: o passo Acesso não aparece.</summary>
     Task<OpcoesDoAcesso?> OpcoesDoAcessoAsync(CancellationToken ct = default);
 
+    [Ligacoes.Grava]   // grava e devolve um dado (GravacoesDosContratosTests)
     Task<CadastroDoProfissionalGravado> SalvarAsync(DadosDoProfissionalCompleto dados, CancellationToken ct = default);
 
     /// <summary>v89, Nova pessoa sem atendimento (recepção, financeiro…): cria o acesso. Erros nos campos Nome, Email e Perfil.</summary>
+    [Ligacoes.Grava]   // grava e devolve um dado (GravacoesDosContratosTests)
     Task<(ResultadoDaAcao Acao, AcessoCriado? Criado)> CriarAcessoAsync(string nome, string? email, Guid? perfilId, CancellationToken ct = default);
 }

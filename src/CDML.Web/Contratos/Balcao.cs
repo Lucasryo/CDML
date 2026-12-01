@@ -25,6 +25,7 @@ public interface IBalcaoNaTela
     /// Campos: Valor, Desconto, Motivo, Formas, Dinheiro, Pix, Debito, Credito, Entregue, Parcelas, Autorizacao, PixConferido.
     /// A mesma chave (gerada ao abrir o formulário) nunca lança duas vezes.
     /// </summary>
+    [Ligacoes.Grava]   // grava o recebimento e devolve o recibo (GravacoesDosContratosTests)
     Task<RecebimentoNaTela> ReceberAsync(PagamentoNoBalcao pagamento, CancellationToken ct = default);
 
     Task<ComprovanteDoBalcao?> ComprovanteAsync(Guid recebimentoId, CancellationToken ct = default);

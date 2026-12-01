@@ -49,6 +49,12 @@ public sealed record TrechoFechado(TimeOnly Inicio, TimeOnly Fim, string Motivo,
 /// </summary>
 public sealed record LivresParaMarcar(IReadOnlyList<TimeOnly> Horarios, bool SemGrade = false);
 
+/// <summary>
+/// Por que o horário digitado vai como encaixe (a mesma regra do RegrasDaAgenda.PrecisaDeEncaixe): "Cai sobre Ana Fictícia às 09:00",
+/// "Fora do horário da clínica" ou "Sem horário da clínica configurado". O aviso diz "<motivo>: vai como encaixe."
+/// </summary>
+public sealed record ConflitoDeHorario(string Motivo);
+
 public sealed record LivreNaGrade(TimeOnly Inicio, TimeOnly Fim, int NaEspera, bool SemGrade = false);
 
 /// <summary>
@@ -259,6 +265,14 @@ public interface IConsultasDaAgenda
     /// (entram como encaixe), como na coluna da grade (dono, 24/11/2026).
     /// </summary>
     Task<LivresParaMarcar> LivresDoDiaAsync(Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// Recepcao.Ver. v98 (pedido da cliente): por que o horário digitado vai como encaixe, ou nulo quando ele fica horário normal. Uma
+    /// regra só, a do gravar (RegrasDaAgenda.PrecisaDeEncaixe): sem horário da clínica, fora dele, ou por cima de outro paciente do
+    /// mesmo profissional. <paramref name="ignorarAgendamentoId"/>: no remarcar, o próprio agendamento não conta.
+    /// </summary>
+    Task<ConflitoDeHorario?> ConflitoAsync(Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, Guid? ignorarAgendamentoId = null,
+        CancellationToken ct = default);
 
     /// <summary>
     /// Recepcao.Ver. A situação de cada dia do mês para o calendário do Agendar, Remarcar, Encaixe, Bloqueio e proposta do portal

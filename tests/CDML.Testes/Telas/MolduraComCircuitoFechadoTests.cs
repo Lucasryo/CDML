@@ -62,4 +62,56 @@ public sealed class MolduraComCircuitoFechadoTests
         // Depois de fechado, uma leitura nova (a tela ainda pedindo) também não lança.
         await FluentActions.Awaiting(() => moldura.LerAsync(forcar: true).WaitAsync(Prazo)).Should().NotThrowAsync();
     }
+
+    /// <summary>Guarda o nível de cada registro (para ver se a moldura avisou).</summary>
+    private sealed class LogQueGuarda<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public List<Microsoft.Extensions.Logging.LogLevel> Niveis { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Niveis.Add(logLevel);
+    }
+
+    private sealed class ContagensQueLancam : IContagensDoMenu
+    {
+        public Task<IReadOnlyDictionary<string, int>> LerAsync(CancellationToken ct = default) =>
+            Task.FromException<IReadOnlyDictionary<string, int>>(new ObjectDisposedException("BancoCdml"));
+    }
+
+    /// <summary>
+    /// Nota da Qualidade sobre o c87937f7 (v98-2): com o circuito VIVO, o mesmo ObjectDisposedException é defeito e vai ao log como
+    /// Warning; com o circuito fechado, é "saiu" e fica em silêncio.
+    /// </summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task So_avisa_no_log_quando_o_circuito_esta_vivo(bool circuitoFechado, bool avisa)
+    {
+        var raiz = new ServiceCollection();
+        raiz.AddScoped<IContagensDoMenu, ContagensQueLancam>();
+        raiz.AddScoped<CDML.Web.Ligacoes.LimiteDeLeituras>();
+        using var provedor = raiz.BuildServiceProvider();
+        using var circuito = provedor.CreateScope();
+        var limite = circuito.ServiceProvider.GetRequiredService<CDML.Web.Ligacoes.LimiteDeLeituras>();
+        if (circuitoFechado) limite.Dispose();
+        var log = new LogQueGuarda<LeituraDaMoldura>();
+        var moldura = new LeituraDaMoldura(circuito.ServiceProvider, new UsuarioFixo(), new CacheDaMoldura(), new RelogioParado(), log);
+
+        await moldura.LerAsync().WaitAsync(Prazo);
+
+        log.Niveis.Contains(Microsoft.Extensions.Logging.LogLevel.Warning).Should().Be(avisa);
+    }
+
+    private sealed class UsuarioFixo : IUsuarioAtual
+    {
+        public Guid? Id { get; } = Guid.NewGuid();
+
+        public string Nome => "Recepção Exemplo";
+
+        public bool Pode(string permissao) => true;
+    }
 }

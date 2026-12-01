@@ -453,4 +453,33 @@ public class RecepcaoNoBancoTests
         remarcado.Valor!.Encaixe.Should().BeFalse("remarcado para 11:45 vago: deixa de ser encaixe");
         (await a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == vago.Valor.AgendamentoId)).Encaixe.Should().BeFalse();
     }
+
+    /// <summary>v98-2: quem está no horário digitado, pelo nome (o aviso "Cai sobre … às 10:00: vai como encaixe").</summary>
+    [FatoComBanco]
+    public async Task O_conflito_da_hora_digitada_diz_quem_esta_ali()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao);
+        var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
+        await a.Usuario.ComAsync(CDML.Dominio.Acesso.PermissoesDoAcesso.Gerenciar, async () =>
+            (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(c.Profissional, 30, turnos, Consulta, null))).Sucesso.Should().BeTrue());
+        var dia = Hoje.AddDays(1);
+        (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, dia, new TimeOnly(10, 0), TipoDeAgendamento.Consulta, null))).Sucesso.Should().BeTrue();
+        var consultas = a.Servico<IConsultasDaAgenda>();
+
+        var conflito = await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(10, 15), 30);
+        conflito.Should().NotBeNull("10:15 cai dentro do paciente das 10:00");
+        conflito!.Motivo.Should().StartWith("Cai sobre ").And.EndWith(" às 10:00").And.NotContain("outro paciente", "o nome do paciente marcado");
+        (await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(9, 30), 30)).Should().BeNull("09:30–10:00 encosta no das 10:00, não cai sobre ele");
+        (await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(11, 15), 30)).Should().BeNull("vago");
+
+        // A mesma regra do gravar (revisão da Qualidade do 47040b52): fora do horário da clínica, sem ninguém, também é encaixe.
+        (await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(17, 30), 30))!.Motivo.Should().Be("Fora do horário da clínica");
+        // No remarcar, o próprio agendamento não conta.
+        var das10 = (await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(10, 0), 30))!;
+        das10.Motivo.Should().EndWith(" às 10:00");
+        var id = (await a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.ProfissionalId == c.Profissional && x.Data == dia)).Id;
+        (await consultas.ConflitoAsync(c.Profissional, dia, new TimeOnly(10, 15), 30, id)).Should().BeNull("remarcando o próprio, ele não se cruza consigo");
+    }
 }

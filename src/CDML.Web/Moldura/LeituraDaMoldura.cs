@@ -46,7 +46,12 @@ public sealed class CacheDaMoldura : IDisposable
 
     private void EsquecerTodos()
     {
-        Interlocked.Increment(ref _geracao);
+        lock (_travaDaMarca)
+        {
+            Interlocked.Increment(ref _geracao);
+            _clinicaPronta = false;
+        }
+
         _retratos.Clear();
     }
 
@@ -70,11 +75,6 @@ public sealed class CacheDaMoldura : IDisposable
     private readonly ConcurrentDictionary<Guid, (RetratoDaMoldura Retrato, DateTimeOffset Em)> _retratos = new();
     private volatile bool _clinicaPronta;
 
-    /// <summary>A clínica terminou a primeira configuração: o anel some e não é avaliado de novo neste processo.</summary>
-    public bool ClinicaPronta => _clinicaPronta;
-
-    internal void MarcarClinicaPronta() => _clinicaPronta = true;
-
     /// <summary>
     /// Só a prévia: o "ver como" troca o perfil da MESMA pessoa e o "primeiro uso" desfaz a configuração. Nenhum retrato guardado
     /// vale mais, e a clínica volta a ser avaliada (CI do #317: o Master herdava, por 20 s, a moldura do perfil anterior, sem o anel).
@@ -96,8 +96,40 @@ public sealed class CacheDaMoldura : IDisposable
     /// <summary>A pessoa gravou algo: a próxima moldura dela lê de novo.</summary>
     public void Invalidar(Guid usuario)
     {
-        Interlocked.Increment(ref _geracao);
+        lock (_travaDaMarca)
+        {
+            Interlocked.Increment(ref _geracao);
+            // A gravação pode ter sido da configuração (um passo desfeito): o anel volta a ser avaliado na próxima moldura.
+            _clinicaPronta = false;
+        }
+
         _retratos.TryRemove(usuario, out _);
+    }
+
+    private long _prontaEm;
+
+    /// <summary>A geração e a marca mudam juntas: uma avaliação não remarca "pronta" no meio de um descarte.</summary>
+    private readonly object _travaDaMarca = new();
+
+    /// <summary>
+    /// v98-2 (Chefe, 30/11/2026): a marca "clínica pronta" vale o mesmo que um retrato (<see cref="Validade"/>) e cai com qualquer
+    /// descarte. Antes ela ficava para sempre no processo: um passo desfeito depois (uma sala inativada, uma conta apagada) não
+    /// trazia o anel de volta até o sistema reiniciar.
+    /// </summary>
+    public bool ClinicaProntaEm(DateTimeOffset agora) => _clinicaPronta && agora.UtcTicks - Interlocked.Read(ref _prontaEm) < Validade.Ticks;
+
+    /// <summary>
+    /// Marca "pronta" só se nada foi descartado desde que a leitura começou (<paramref name="geracaoDaLeitura"/>): a avaliação que
+    /// começou antes de uma gravação na configuração pode ter lido o passo ainda pronto (revisão da Qualidade do cb729931).
+    /// </summary>
+    internal void MarcarClinicaProntaEm(DateTimeOffset agora, long geracaoDaLeitura)
+    {
+        lock (_travaDaMarca)
+        {
+            if (geracaoDaLeitura != Geracao) return;
+            Interlocked.Exchange(ref _prontaEm, agora.UtcTicks);
+            _clinicaPronta = true;
+        }
     }
 }
 
@@ -165,13 +197,16 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
                 if (!comVaga) return Vazio;   // o circuito fechou: a pessoa saiu
             }
 
-            var retrato = await Task.Run(() => LerEmSequenciaAsync(servicos, quem)).ConfigureAwait(false);
+            var retrato = await Task.Run(() => LerEmSequenciaAsync(servicos, quem, geracao)).ConfigureAwait(false);
             if (quem.Id is { } id) cache.Guardar(id, retrato, relogio.Agora, geracao);
             return retrato;
         }
         catch (Exception ex) when (ex is ObjectDisposedException or OperationCanceledException)
         {
-            return Vazio;   // o circuito fechou no meio da leitura: a pessoa saiu, não é erro
+            // O circuito fechou no meio da leitura: a pessoa saiu, não é erro. Com o circuito VIVO, é defeito: fica no log (nota da
+            // Qualidade sobre o c87937f7), e a moldura mostra o vazio.
+            if (limite is not { Fechado: true }) NaoLeu(log, ex, "moldura, com o circuito vivo");
+            return Vazio;
         }
         finally
         {
@@ -182,7 +217,7 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
     }
 
     /// <summary>Uma leitura depois da outra (nada em paralelo no mesmo escopo). Cada parte que falha só some, sem levar as outras.</summary>
-    private async Task<RetratoDaMoldura> LerEmSequenciaAsync(IServiceProvider s, Quem quem)
+    private async Task<RetratoDaMoldura> LerEmSequenciaAsync(IServiceProvider s, Quem quem, long geracao)
     {
 #pragma warning disable CA1859 // o retrato guarda o conjunto que o serviço devolve, sem copiar
         IReadOnlySet<string> desligados = new HashSet<string>();
@@ -215,19 +250,19 @@ public sealed partial class LeituraDaMoldura(IServiceProvider circuito, IUsuario
         }
 
         RoteiroAvaliado? roteiro = null;
-        if (!cache.ClinicaPronta && quem.AbreConfiguracaoInicial && s.GetService<IPrimeiraConfiguracao>() is { } primeira)
+        if (!cache.ClinicaProntaEm(relogio.Agora) && quem.AbreConfiguracaoInicial && s.GetService<IPrimeiraConfiguracao>() is { } primeira)
         {
             try
             {
                 roteiro = await primeira.AvaliarAsync().ConfigureAwait(false);
-                if (roteiro.ProntoParaAbrir) cache.MarcarClinicaPronta();
+                if (roteiro.ProntoParaAbrir) cache.MarcarClinicaProntaEm(relogio.Agora, geracao);
                 if (s.GetService<MemoriaDaLeitura>() is { } memoria) memoria.Roteiro = roteiro;
             }
             catch (Exception ex) when (ex is not ObjectDisposedException and not OperationCanceledException) { NaoLeu(log, ex, "anel da primeira configuração"); }
 #pragma warning restore CA1031
         }
 
-        if (s.GetService<MemoriaDaLeitura>() is { } jaLido) jaLido.ClinicaPronta = cache.ClinicaPronta;
+        if (s.GetService<MemoriaDaLeitura>() is { } jaLido) jaLido.ClinicaPronta = cache.ClinicaProntaEm(relogio.Agora);
         AvisosDaCentral? avisos = null;
         var avisosFalharam = false;
         if (s.GetService<IAvisosDaCentral>() is { } central)
