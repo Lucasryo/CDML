@@ -18,7 +18,19 @@
    (Agendar, Chegada, Saída). Quem hospeda põe o pé (Pe) no rodapé dele e recebe OnRecebido. *@
 @if (Embutido)
 {
-    @if (AgendamentoId is not null)
+    @if (AgendamentoId is not null && ResumoAoLado)
+    {
+        @* U4 (teste de uso 01/12): o pagamento à esquerda e, à direita, o resumo (valor, formas, troco, total) com o Receber logo
+           embaixo: nada rola por baixo do pé e o troco nunca sai cortado. No celular, uma coluna. *@
+        <div class="balcao-receber" data-receber-embutido="@AgendamentoId" data-resumo-ao-lado>
+            <div class="pilha g-16 balcao-receber__campos">@Corpo()</div>
+            <div class="pilha g-16 balcao-receber__lado" data-lado-do-receber>
+                @ResumoDoReceber()
+                <div class="linha g-8 fim balcao-pe" data-pe-do-receber>@Pe()</div>
+            </div>
+        </div>
+    }
+    else if (AgendamentoId is not null)
     {
         <div class="pilha g-16" data-receber-embutido="@AgendamentoId">
             @Corpo()
@@ -48,6 +60,9 @@ else
 
     /// <summary>Sem o pop-out próprio: o recebimento entra no pop-out de quem hospeda (Agendar, Chegada, Saída).</summary>
     [Parameter] public bool Embutido { get; set; }
+
+    /// <summary>Embutido, e quem hospeda deixa o lado livre: o resumo e o pé vão para uma coluna à direita (U4, a chegada).</summary>
+    [Parameter] public bool ResumoAoLado { get; set; }
 
     /// <summary>O texto da ação principal com o total ("Receber R$ 180,00 e registrar chegada"); nulo: "Receber R$ X".</summary>
     [Parameter] public Func<string, string>? RotuloDaAcao { get; set; }
@@ -152,7 +167,8 @@ else
                            Os ids "aba-<forma>" ficam (robôs do roteiro). *@
                         var formas = Ordem.Where(f => cb.Formas.Any(x => x.Forma == f && x.Disponivel)).ToList();
                         <div class="balcao-formas" role="radiogroup" aria-label="Forma de pagamento" data-formas>
-                            @foreach (var f in formas)
+                            @* U4: dividindo, as formas ficam só na lista da divisão (uma vez na tela); aqui fica o Dividir, para desfazer. *@
+                            @foreach (var f in _modo == "dividir" ? [] : formas)
                             {
                                 var chave = Chave(f);
                                 <button type="button" class="balcao-forma" role="radio" id="@($"aba-{chave}")" aria-checked="@(_modo == chave ? "true" : "false")"
@@ -177,10 +193,12 @@ else
                                 {
                                     var forma = f.Forma;
                                     <div class="balcao-parte">
-                                        <label class="marca"><input type="checkbox" checked="@_usadas.Contains(forma)" @onchange="e => Usar(forma, e.Value is true)" data-usar="@Chave(forma)" />@Rotulo(forma)</label>
+                                        @* U4: 1 clique liga a forma, já com o que falta para o total; outro clique desliga. *@
+                                        <button type="button" class="balcao-forma" aria-pressed="@(_usadas.Contains(forma) ? "true" : "false")" @onclick="() => Usar(forma, !_usadas.Contains(forma))"
+                                                data-usar="@Chave(forma)"><Icone Nome="@IconeDe(forma)" /><span>@Rotulo(forma)</span></button>
                                         @if (_usadas.Contains(forma))
                                         {
-                                            <CampoDinheiro Rotulo="@($"Valor em {Rotulo(forma).ToLowerInvariant()}")" Id="@($"rb-{Chave(forma)}")" Valor="ValorDe(forma)" ValorChanged="async v => { _valores[forma] = v; await PixSeForPreciso(); }"
+                                            <CampoDinheiro Rotulo="@($"Valor em {Rotulo(forma).ToLowerInvariant()}")" Id="@($"rb-{Chave(forma)}")" Valor="ValorDe(forma)" ValorChanged="v => DefinirValorAsync(forma, v)"
                                                            Erro="@_r?.Erro(CampoDe(forma))" Classe="campo--celula" />
                                         }
                                     </div>
@@ -193,25 +211,41 @@ else
                             @Extras(forma)
                         }
 
-                        @* O resumo ao vivo: o mesmo total, troco e falta que o comprovante vai dizer. Selo só onde há regra real. *@
-                        <ResumoDaAcao>
-                            <LinhaDoResumo Rotulo="Valor" Selo="@(ForaDaTabela ? "Fora da tabela" : null)" data-resumo="valor">@Formato.Dinheiro(_valor ?? 0)</LinhaDoResumo>
-                            @if ((_desconto ?? 0) > 0) {<LinhaDoResumo Rotulo="Desconto" data-resumo="desconto">− @Formato.Dinheiro(_desconto ?? 0)</LinhaDoResumo>}
-                            @if (_modo == "dinheiro" && (_entregue ?? 0) > 0)
-                            {
-                                <LinhaDoResumo Rotulo="Troco" data-resumo="troco">@Formato.Dinheiro(RegrasDoBalcao.Troco(_entregue ?? 0, ValorDe(FormaNoBalcao.Dinheiro) ?? 0))</LinhaDoResumo>
-                            }
-                            @if (_modo == "dividir" && Falta != 0)
-                            {
-                                <LinhaDoResumo Rotulo="@(Falta > 0 ? "Falta" : "Passa do total")" Selo="Não fecha" TipoDoSelo="erro" data-resumo="falta">@Formato.Dinheiro(Math.Abs(Falta))</LinhaDoResumo>
-                            }
-                            <LinhaDoResumo Rotulo="Total a receber" Forte="true" data-resumo="total">@Formato.Dinheiro(Total)</LinhaDoResumo>
-                        </ResumoDaAcao>
+                        @if (!(Embutido && ResumoAoLado)) {@Resumo()}
                     }
                 </div>
             }
         }
         </text>
+    };
+
+    /// <summary>O resumo ao vivo: o mesmo total, troco e falta que o comprovante vai dizer (no corpo, ou ao lado com ResumoAoLado).</summary>
+    private RenderFragment Resumo() => __builder =>
+    {
+        @* Selo só onde há regra real. U4: com o dinheiro numa divisão, o troco também aparece; cada forma usada tem a sua linha. *@
+        <ResumoDaAcao>
+            <LinhaDoResumo Rotulo="Valor" Selo="@(ForaDaTabela ? "Fora da tabela" : null)" data-resumo="valor">@Formato.Dinheiro(_valor ?? 0)</LinhaDoResumo>
+            @if ((_desconto ?? 0) > 0) {<LinhaDoResumo Rotulo="Desconto" data-resumo="desconto">− @Formato.Dinheiro(_desconto ?? 0)</LinhaDoResumo>}
+            @if (_modo == "dividir")
+            {
+                foreach (var f in FormasEmUso) {<LinhaDoResumo Rotulo="@Rotulo(f)" data-resumo="@($"forma-{Chave(f)}")">@Formato.Dinheiro(ValorDe(f) ?? 0)</LinhaDoResumo>}
+            }
+            @if (FormasEmUso.Contains(FormaNoBalcao.Dinheiro) && (_entregue ?? 0) > 0)
+            {
+                <LinhaDoResumo Rotulo="Troco" data-resumo="troco">@Formato.Dinheiro(RegrasDoBalcao.Troco(_entregue ?? 0, ValorDe(FormaNoBalcao.Dinheiro) ?? 0))</LinhaDoResumo>
+            }
+            @if (_modo == "dividir" && Falta != 0)
+            {
+                <LinhaDoResumo Rotulo="@(Falta > 0 ? "Falta" : "Passa do total")" Selo="Não fecha" TipoDoSelo="erro" data-resumo="falta">@Formato.Dinheiro(Math.Abs(Falta))</LinhaDoResumo>
+            }
+            <LinhaDoResumo Rotulo="Total a receber" Forte="true" data-resumo="total">@Formato.Dinheiro(Total)</LinhaDoResumo>
+        </ResumoDaAcao>
+    };
+
+    /// <summary>O lado do U4: o resumo só quando há o que receber; recebido, carregando ou sem preço, só o pé.</summary>
+    private RenderFragment ResumoDoReceber() => __builder =>
+    {
+        if (_feito is null && !_carregando && !_falhou && _cobranca is { Comprovante: null, Impedimento: null } && !SemPrecoParaEla) {@Resumo()}
     };
 
     private RenderFragment Pe() => __builder =>
@@ -346,7 +380,22 @@ else
 
     private async Task Usar(FormaNoBalcao forma, bool usar)
     {
-        if (usar) _usadas.Add(forma); else { _usadas.Remove(forma); _valores.Remove(forma); }
+        if (usar)
+        {
+            var falta = Falta;
+            _usadas.Add(forma);
+            if (falta > 0 && _valores.GetValueOrDefault(forma) is null) _valores[forma] = falta; // U4: já vem com o que falta
+        }
+        else { _usadas.Remove(forma); _valores.Remove(forma); }
+        await PixSeForPreciso();
+    }
+
+    /// <summary>U4: digitou o valor de uma forma e só outra ficou em branco: ela recebe o que falta (o troco sai do dinheiro).</summary>
+    private async Task DefinirValorAsync(FormaNoBalcao forma, decimal? valor)
+    {
+        _valores[forma] = valor;
+        var vazias = _usadas.Where(f => f != forma && _valores.GetValueOrDefault(f) is null).ToList();
+        if (vazias.Count == 1 && Falta > 0) _valores[vazias[0]] = Falta;
         await PixSeForPreciso();
     }
 
