@@ -186,7 +186,7 @@ public sealed partial class RecepcaoDaPrevia
     public IEntradasESaidasNaTela EntradasESaidas(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
-        return new EntradasESaidasSobreOMotor(new ServicoDoBalcao(dados, usuario, relogio, _calendario, Pix(sp)));
+        return new EntradasESaidasSobreOMotor(new ServicoDoBalcao(dados, usuario, relogio, _calendario, Pix(sp), sp.GetService<CDML.Aplicacao.Recursos.IServicoDeRecursos>()));
     }
 
     public ITabelaDoParticularNaTela TabelaDoParticular(IServiceProvider sp)
@@ -221,7 +221,8 @@ public sealed partial class RecepcaoDaPrevia
             new CDML.Aplicacao.Financeiro.Particular.LeiturasDoParticular(dados, usuario, relogio),
             new CDML.Aplicacao.Financeiro.Servicos.RelatoriosDoFinanceiro(dados, usuario, relogio, _calendario),
             new CDML.Aplicacao.Faturamento.Servicos.ConsultasDoFaturamento(dados, usuario, relogio),
-            new CDML.Aplicacao.Recepcao.Retencao.ServicoDaRetencao(dados, usuario, relogio, _calendario, new WhatsAppDaPrevia.EnvioDaPrevia()));
+            new CDML.Aplicacao.Recepcao.Retencao.ServicoDaRetencao(dados, usuario, relogio, _calendario, new WhatsAppDaPrevia.EnvioDaPrevia()),
+            recursos: sp.GetService<CDML.Aplicacao.Recursos.IServicoDeRecursos>());
     }
 
     /// <summary>O estoque na prévia: o motor de verdade sobre os insumos fictícios.</summary>

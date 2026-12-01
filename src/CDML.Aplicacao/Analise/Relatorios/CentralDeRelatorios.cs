@@ -36,7 +36,8 @@ public sealed partial class CentralDeRelatorios(
     IConsultasDoFaturamento faturamento,
     IServicoDaRetencao retencao,
     ConsultasDaCobranca? cobranca = null,
-    ICalendarioDeDiasUteis? calendario = null)
+    ICalendarioDeDiasUteis? calendario = null,
+    CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), ICentralDeRelatorios
 {
     public const int MaximoDeDias = 366;
@@ -279,8 +280,12 @@ public sealed partial class CentralDeRelatorios(
         var totalFormas = formas.Sum(f => f.Valor);
         var porForma = formas.Select(f => Linha(f.Nome, f.Valor, totalFormas == 0 ? null : (object)Math.Round(f.Valor * 100m / totalFormas, 1, MidpointRounding.AwayFromZero))).ToList();
 
+        // v99 (Chefe, 01/12/2026): sem o recurso "Saldo em contas", o "Caixa por dia" fica sem a coluna do saldo no fim do dia.
+        var comSaldo = recursos is null || await recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas, ct).ConfigureAwait(false);
         var caixa = fluxo.Periodos.Where(d => d.Entraram != 0 || d.Sairam != 0)
-            .Select(d => Linha(d.Inicio, d.Entraram, d.Sairam, d.Entraram - d.Sairam, d.SaldoReal)).ToList();
+            .Select(d => comSaldo ? Linha(d.Inicio, d.Entraram, d.Sairam, d.Entraram - d.Sairam, d.SaldoReal) : Linha(d.Inicio, d.Entraram, d.Sairam, d.Entraram - d.Sairam)).ToList();
+        var colunasDoCaixa = new List<(string, TipoDaColuna)> { ("Dia", TipoDaColuna.Data), ("Entrou", TipoDaColuna.Dinheiro), ("Saiu", TipoDaColuna.Dinheiro), ("Diferença", TipoDaColuna.Dinheiro) };
+        if (comSaldo) colunasDoCaixa.Add(("Saldo no fim do dia", TipoDaColuna.Dinheiro));
 
         // Contas a receber e a pagar em aberto, por vencimento: o que já venceu (até o início) numa linha, e cada dia do período.
         var abertas = await Dados.ListarAsync(BaseDeLeitura.Abertas(BaseDeLeitura.Parcelas(Dados)).Where(x => x.Vencimento <= p.Fim)
@@ -316,8 +321,9 @@ public sealed partial class CentralDeRelatorios(
         [
             new TabelaDoRelatorio("Recebido por forma de pagamento", Colunas(("Forma", TipoDaColuna.Texto), ("Recebido", TipoDaColuna.Dinheiro), ("Parte", TipoDaColuna.Percentual)), porForma,
                 Linha("Total", totalFormas, totalFormas == 0 ? null : 100m)),
-            new TabelaDoRelatorio("Caixa por dia", Colunas(("Dia", TipoDaColuna.Data), ("Entrou", TipoDaColuna.Dinheiro), ("Saiu", TipoDaColuna.Dinheiro), ("Diferença", TipoDaColuna.Dinheiro), ("Saldo no fim do dia", TipoDaColuna.Dinheiro)),
-                caixa, Linha("Total", fluxo.Entraram, fluxo.Sairam, fluxo.Entraram - fluxo.Sairam, null), "Nenhum movimento nas contas no período."),
+            new TabelaDoRelatorio("Caixa por dia", Colunas([.. colunasDoCaixa]),
+                caixa, comSaldo ? Linha("Total", fluxo.Entraram, fluxo.Sairam, fluxo.Entraram - fluxo.Sairam, null) : Linha("Total", fluxo.Entraram, fluxo.Sairam, fluxo.Entraram - fluxo.Sairam),
+                "Nenhum movimento nas contas no período."),
             new TabelaDoRelatorio("Contas em aberto por vencimento", Colunas(("Vencimento", TipoDaColuna.Data), ("A receber", TipoDaColuna.Dinheiro), ("A pagar", TipoDaColuna.Dinheiro)),
                 porVencimento, Linha("Total", abertas.Where(x => x.Natureza == NaturezaDoTitulo.Receber).Sum(x => x.Saldo), abertas.Where(x => x.Natureza == NaturezaDoTitulo.Pagar).Sum(x => x.Saldo)),
                 "Nenhuma conta em aberto até o fim do período."),

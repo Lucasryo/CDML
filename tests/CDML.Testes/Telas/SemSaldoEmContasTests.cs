@@ -19,7 +19,9 @@ public class SemSaldoEmContasTests : ContextoDasTelas
 {
     private int _saldosLidos;
 
-    private void DesligarOSaldo() => Services.Replace(ServiceDescriptor.Scoped<IServicoDeRecursos, RecursosSemSaldo>());
+    private void DesligarOSaldo() => Desligar(CatalogoDeRecursos.SaldoEmContas);
+
+    private void Desligar(params string[] chaves) => Services.Replace(ServiceDescriptor.Scoped<IServicoDeRecursos>(_ => new RecursosDesligados(chaves)));
 
     private void ContarOsSaldos()
     {
@@ -109,13 +111,86 @@ public class SemSaldoEmContasTests : ContextoDasTelas
         (r.Nome, r.Area, r.LigadoPorPadrao, r.NovoDesde).Should().Be(("Saldo em contas", "Financeiro", true, (string?)null));
     }
 
-    private sealed class RecursosSemSaldo : IServicoDeRecursos
+    /// <summary>v99 (Chefe): item do "Precisa de você" que leva a uma tela desligada some com ela, pela regra do menu (RotasDosRecursos.Abre).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Com_conciliacao_e_previsao_desligadas_a_fila_nao_leva_a_tela_desligada(bool ligadas)
     {
-        public Task<bool> EstaLigadoAsync(string chave, CancellationToken ct = default) => Task.FromResult(chave != CatalogoDeRecursos.SaldoEmContas);
+        if (!ligadas) Desligar(CatalogoDeRecursos.Conciliacao, CatalogoDeRecursos.PrevisaoDeCaixa);
+        var t = AbrirOPainel();
+        var destinos = t.FindAll("[data-fila-linha] a").Select(a => a.GetAttribute("href") ?? string.Empty).ToArray();
+        if (ligadas)
+        {
+            destinos.Should().Contain(h => h.StartsWith("conciliacao", StringComparison.Ordinal), "controle: ligada, a prévia tem linha do extrato sem par");
+            return;
+        }
+
+        destinos.Should().NotBeEmpty("o resto da fila fica")
+            .And.NotContain(h => h.StartsWith("conciliacao", StringComparison.Ordinal) || h.StartsWith("previsao", StringComparison.Ordinal));
+        var soma = t.FindAll("[data-fila-linha] .fila__n").Sum(n => int.Parse(n.TextContent, System.Globalization.NumberStyles.AllowThousands, CDML.Web.Design.Formato.PtBr));
+        t.Find("[data-fila-conta]").TextContent.Should().StartWith($"{soma} ", "a contagem é a dos itens que ficaram");
+    }
+
+    [Fact]
+    public void A_regra_geral_do_atalho_vale_para_qualquer_tela_desligada()
+    {
+        var desligados = new HashSet<string> { CatalogoDeRecursos.PrevisaoDeCaixa };
+        CDML.Web.Moldura.RotasDosRecursos.Abre("previsao?horizonte=30", desligados).Should().BeFalse();
+        CDML.Web.Moldura.RotasDosRecursos.Abre("/previsao", desligados).Should().BeFalse();
+        CDML.Web.Moldura.RotasDosRecursos.Abre("conciliacao", desligados).Should().BeTrue("ligada");
+        CDML.Web.Moldura.RotasDosRecursos.Abre("ajuda/sem-recurso", desligados).Should().BeTrue("endereço que não é de recurso fica");
+    }
+
+    /// <summary>v99 (Chefe): sem "Saldo em contas" a clínica não tem caixa: a saída que deixaria o dinheiro negativo entra sem perguntar.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Saida_alem_do_dinheiro_do_dia_so_pede_confirmacao_com_o_saldo_ligado(bool saldoLigado)
+    {
+        if (!saldoLigado) DesligarOSaldo();
+        var t = AbrirEntradasESaidas();
+        var antes = t.FindAll("tr[data-lancamento=saida]").Count;
+        NaFila(t, () => t.Find("[data-acao=lancar-saida]").Click());
+        Esperar(t, () => t.FindAll("#ls-valor").Count == 1 && t.FindAll("#ls-categoria").Count == 1);
+        NaFila(t, () => t.Find("#ls-valor").Change("5.000,00"));
+        NaFila(t, () => t.Find("#ls-motivo").Input("Retirada grande (teste)"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-saida]").Click());
+        if (saldoLigado)
+        {
+            Esperar(t, () => t.FindAll("[data-confirmar-negativo]").Count == 1);
+            t.FindAll("[data-flutuante=lancar-saida]").Should().ContainSingle("ligado, nada grava sem confirmar (a D5)");
+        }
+        else
+        {
+            Esperar(t, () => t.FindAll("[data-flutuante=lancar-saida]").Count == 0);
+            Esperar(t, () => t.FindAll("tr[data-lancamento=saida]").Count == antes + 1);
+            t.FindAll("[data-confirmar-negativo]").Should().BeEmpty();
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Caixa_por_dia_so_tem_o_saldo_no_fim_do_dia_com_o_saldo_ligado(bool saldoLigado)
+    {
+        if (!saldoLigado) DesligarOSaldo();
+        var hoje = Services.GetRequiredService<CDML.Aplicacao.Portas.IRelogio>().Hoje;
+        var r = await Services.GetRequiredService<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios>()
+            .GerarAsync(new CDML.Aplicacao.Analise.Relatorios.PedidoDeRelatorio(CDML.Aplicacao.Analise.Relatorios.TipoDeRelatorio.Financeiro, hoje.AddDays(1 - hoje.Day), hoje));
+        var caixa = r.Tabelas.Single(x => x.Titulo == "Caixa por dia");
+        var esperadas = saldoLigado ? new[] { "Dia", "Entrou", "Saiu", "Diferença", "Saldo no fim do dia" } : ["Dia", "Entrou", "Saiu", "Diferença"];
+        caixa.Colunas.Select(c => c.Rotulo).Should().Equal(esperadas);
+        caixa.Linhas.Should().NotBeEmpty().And.OnlyContain(l => l.Count == esperadas.Length, "cada linha com uma célula por coluna");
+    }
+
+    private sealed class RecursosDesligados(string[] desligados) : IServicoDeRecursos
+    {
+        public Task<bool> EstaLigadoAsync(string chave, CancellationToken ct = default) => Task.FromResult(!desligados.Contains(chave));
 
         public Task<bool> EstaLigadoParaAsync(string chave, Guid? usuarioId, CancellationToken ct = default) => EstaLigadoAsync(chave, ct);
 
-        public Task<IReadOnlySet<string>> DesligadosAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlySet<string>>(new HashSet<string> { CatalogoDeRecursos.SaldoEmContas });
+        public Task<IReadOnlySet<string>> DesligadosAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlySet<string>>(desligados.ToHashSet());
     }
 
     private sealed class VivoQueConta(IPainelVivo real, Action aoLerSaldos) : IPainelVivo

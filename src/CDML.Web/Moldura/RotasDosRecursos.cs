@@ -89,6 +89,17 @@ public static class RotasDosRecursos
     }
 
     /// <summary>
+    /// v99 (Chefe, 01/12/2026): o endereço leva a uma tela ligada? Endereço que não é de recurso, sim. A regra geral de quem mostra
+    /// um atalho para outra tela (o menu, a fila "Precisa de você"): atalho para tela desligada some junto com a tela.
+    /// </summary>
+    public static bool Abre(string href, IReadOnlySet<string> desligados)
+    {
+        ArgumentNullException.ThrowIfNull(href);
+        ArgumentNullException.ThrowIfNull(desligados);
+        return ChaveDa(href) is not { } c || !desligados.Contains(c);
+    }
+
+    /// <summary>
     /// Com o chat da equipe ligado (dono, 21/11/2026), "Recados" sai do menu: a conversa da equipe vai para o chat, e a tela fica
     /// com o que pedem à pessoa (de quem ligou, documentos e retornos), com o nome "Pedidos para você". Desligado, nada muda.
     /// </summary>
@@ -107,7 +118,7 @@ public static class RotasDosRecursos
         ArgumentNullException.ThrowIfNull(desligados);
         if (desligados.Count == 0) return grupos;
         // v88: o item de uma porta juntada (Outros) some só quando TODAS as visões estão desligadas; se a primeira está, leva à próxima.
-        bool Ligado(string e) => ChaveDa(e) is not { } c || !desligados.Contains(c);
+        bool Ligado(string e) => Abre(e, desligados);
         return grupos.Select(g => g with
             {
                 Itens = g.Itens.Select(i => i.Enderecos.FirstOrDefault(Ligado) is { } e ? (e == i.Href ? i : i with { Href = e }) : null).OfType<ItemDoMenu>().ToList(),

@@ -190,15 +190,16 @@
 
             @* ---------- Precisa de você: a fila do que pede ação, na ordem do motor ---------- *@
             <section class="cartao cartao--fila" aria-labelledby="fila-titulo" data-fila>
-                <div class="cartao__cab"><h2 id="fila-titulo">Precisa de você</h2>@if (p.Pendencias.Count > 0) {<span class="t-12 suave" data-fila-conta>@Formato.Quantos(p.Pendencias.Sum(x => x.Quantidade), "item", "itens"), do mais urgente ao menos</span>}</div>
-                @if (p.Pendencias.Count == 0)
+                @{ var fila = Fila(p); }
+                <div class="cartao__cab"><h2 id="fila-titulo">Precisa de você</h2>@if (fila.Count > 0) {<span class="t-12 suave" data-fila-conta>@Formato.Quantos(fila.Sum(x => x.Quantidade), "item", "itens"), do mais urgente ao menos</span>}</div>
+                @if (fila.Count == 0)
                 {
                     <p class="suave" data-fila-vazia>Nada pede ação hoje.</p>
                 }
                 else
                 {
                     <ul class="fila" data-fila-lista>
-                        @foreach (var pe in p.Pendencias)
+                        @foreach (var pe in fila)
                         {
                             <li class="fila__linha" data-fila-linha @key="ChaveDaFila(pe)" data-chave="@ChaveDaFila(pe)">
                                 <span class="@($"fila__n{(pe.Estado is "erro" or "atencao" ? $" fila__n--{pe.Estado}" : "")}")">@pe.Quantidade.ToString("N0", Formato.PtBr)</span>
@@ -272,7 +273,12 @@
     private CDML.Web.Contratos.PeriodoDoPainel? _periodo;
     private AReceberDeConvenios? _convenios;
     private SaldosDasContas? _saldos;
-    private bool _saldoEmContas = true;
+    private IReadOnlySet<string> _desligados = new HashSet<string>();
+
+    private bool _saldoEmContas => !_desligados.Contains(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas);
+
+    /// <summary>v99: a fila sem o item que leva a uma tela desligada em Configuração › Recursos (a regra do menu, RotasDosRecursos.Abre).</summary>
+    private IReadOnlyList<Pendencia> Fila(PainelDoFinanceiro p) => p.Pendencias.Where(pe => CDML.Web.Moldura.RotasDosRecursos.Abre(pe.Href, _desligados)).ToList();
     private bool _vivoFalhou;
     private string? _aberto;
     private const int Mostrar = 5;   // o pop-out mostra os primeiros; a porta leva à lista inteira
@@ -331,9 +337,9 @@
     private async Task CarregarAsync()
     {
         var hoje = Relogio.Hoje;
-        // v99: o recurso vale na hora (lido a cada carga); sem resposta, fica como estava (ligado).
-        try { _saldoEmContas = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Painel: recurso do saldo não lido"); _saldoEmContas = true; }
+        // v99: os recursos valem na hora (lidos a cada carga); sem resposta, tudo fica como estava (ligado).
+        try { _desligados = await Recursos.DesligadosAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Painel: recursos não lidos"); _desligados = new HashSet<string>(); }
         _vivoFalhou = false;
         await _leitura.CarregarAsync(ct => Servico.LerAsync(hoje.Year, hoje.Month, ct), p => p.SemMovimento, () => Relogio.Agora, ex => Log.LogError(ex, "Painel: leitura falhou"));
         if (_leitura.Estado != EstadoDaLeitura.Pronto) return;
