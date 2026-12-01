@@ -118,7 +118,7 @@
                         <div class="pilha g-4"><span class="t-12 suave">@(l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Devolvido", _ => "Saiu" })</span>
                             @if (l.Situacao == SituacaoDoLancamento.Estornado) {<s><Valor Quantia="l.Valor" Tamanho="destaque" /></s>} else {<Valor Quantia="l.Valor" Tamanho="destaque" />}</div>
                         @if (l.Situacao == SituacaoDoLancamento.EstornoPedido) {<Aviso Tipo="atencao">Devolução pedida: quem tem a permissão de devolver confere e devolve.</Aviso>}
-                        @if (l.Situacao == SituacaoDoLancamento.Estornado) {<Aviso Tipo="info">Devolvido. Não entra no saldo do dia.</Aviso>}
+                        @if (l.Situacao == SituacaoDoLancamento.Estornado) {<Aviso Tipo="info" data-desfeita="@(l.Tipo == TipoDoLancamentoDoDia.Saida)">@(l.Tipo == TipoDoLancamentoDoDia.Saida ? $"Desfeita{(l.MotivoDoDesfazer is { } md ? $": {md}" : string.Empty)}. Não entra no saldo do dia." : "Devolvido. Não entra no saldo do dia.")</Aviso>}
                     </div>
                 </div>
             </Detalhe>
@@ -302,7 +302,8 @@
     private static string RotuloDa(LancamentoDoDia l) => l.Situacao switch
     {
         SituacaoDoLancamento.EstornoPedido => "Devolução pedida",
-        SituacaoDoLancamento.Estornado => "Devolvido",
+        // Reteste 2 (01/12): a saída desfeita não é devolução a paciente.
+        SituacaoDoLancamento.Estornado => l.Tipo == TipoDoLancamentoDoDia.Saida ? "Desfeita" : "Devolvido",
         _ => l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Estorno", _ => "Saiu" },
     };
 

@@ -40,7 +40,7 @@ public class BalcaoDoTesteDeUsoNoBancoTests
         // Sobram 250: uma saída de 300 deixaria a gaveta negativa. Sem confirmar, nada grava e o motor diz o porquê.
         var semConfirmar = await es.LancarSaidaAsync(new SaidaInformada(300m, FormaNoBalcao.Dinheiro, "Compra de material", outras));
         (semConfirmar.Sucesso, semConfirmar.Campo).Should().Be((false, "confirmar"));
-        semConfirmar.Mensagem.Should().Contain("dinheiro da gaveta fica negativo").And.Contain("50,00").And.Contain("confirme");
+        semConfirmar.Mensagem.Should().Contain("O dinheiro da gaveta fica negativo (−R$ 50,00): confirme a saída", "o menos do Formato, não o hífen");
         Saidas().Should().Be(1, "a saída não confirmada não grava");
         var confirmada = await es.LancarSaidaAsync(new SaidaInformada(300m, FormaNoBalcao.Dinheiro, "Compra de material", outras, ConfirmouNegativo: true));
         confirmada.Sucesso.Should().BeTrue(confirmada.Mensagem);
@@ -55,6 +55,7 @@ public class BalcaoDoTesteDeUsoNoBancoTests
         var dia = await es.DiaAsync(new FiltroDoDia(Hoje));
         dia.Saiu.Should().Be(100m, "a saída estornada sai do total do dia");
         dia.Lancamentos.Single(l => l.Id == confirmada.Valor).Situacao.Should().Be(SituacaoDoLancamento.Estornado);
+        dia.Lancamentos.Single(l => l.Id == confirmada.Valor).MotivoDoDesfazer.Should().Be("Lançada com o valor errado", "a tela mostra \"Desfeita: motivo\"");
         dia.Lancamentos.Single(l => l.Id == troco.Valor).LancadoPorId.Should().Be(JoanaId, "a tela compara quem lançou pelo Id, não pelo nome");
         (await es.EstornarSaidaAsync(confirmada.Valor, "De novo")).Sucesso.Should().BeFalse("não se estorna duas vezes");
 

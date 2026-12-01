@@ -137,7 +137,8 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
         var fica = entrou - saiu - saida.Valor;
         if (fica >= 0) return;
         var onde = saida.Forma == FormaNoBalcao.Dinheiro ? "O dinheiro da gaveta" : $"O saldo do dia em {RegrasDoBalcao.Nome(saida.Forma).ToLowerInvariant()}";
-        throw new RegraVioladaException($"{onde} fica negativo ({Moeda(fica)}): confirme a saída.", "confirmar");
+        // Reteste 2 (01/12): o sinal é o do resto do sistema (o menos tipográfico do Formato, "−R$ 170,00"), não o hífen da cultura.
+        throw new RegraVioladaException($"{onde} fica negativo (−{Moeda(-fica)}): confirme a saída.", "confirmar");
     }
 
     public Task<Resultado<Guid>> EstornarSaidaAsync(Guid movimentoId, string? motivo, CancellationToken ct = default) =>

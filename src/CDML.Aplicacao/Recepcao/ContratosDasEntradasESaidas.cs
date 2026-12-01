@@ -41,7 +41,8 @@ public sealed record LancamentoDoDia(
     string? Categoria,
     string? NumeroDoComprovante,
     string? Motivo = null,
-    Guid? LancadoPorId = null);
+    Guid? LancadoPorId = null,
+    string? MotivoDoDesfazer = null);
 
 public sealed record TotalPorForma(FormaNoBalcao Forma, decimal Entrou, decimal Saiu)
 {
