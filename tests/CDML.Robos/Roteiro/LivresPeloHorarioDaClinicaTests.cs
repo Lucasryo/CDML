@@ -73,7 +73,11 @@ public sealed class LivresPeloHorarioDaClinicaTests(AmbienteDosRobos ambiente) :
             }
 
             s.Passo("clique num livre: o agendar abre preenchido, como horário normal");
-            var alvo = livres.Nth(Math.Min(3, await livres.CountAsync() - 1));
+            // v98-2: os livres andam no passo da duração (15, 20, 30 ou 60); o robô escolhe pelo atributo, uma hora cheia, nunca pela
+            // posição na grade (que muda com o passo).
+            var redondos = p.Locator(".grade-agenda[data-grade=semana] button.livre[data-livre$=':00']");
+            await Expect(redondos.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            var alvo = redondos.First;
             var hora = (await alvo.GetAttributeAsync("data-livre"))!;
             var temEspera = await alvo.GetAttributeAsync("data-espera") is not null;
             await alvo.ClickAsync();

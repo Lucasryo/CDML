@@ -1,6 +1,7 @@
 using Bunit;
 using CDML.Dominio.Consultorio;
 using CDML.Web.Contratos;
+using CDML.Web.Design;
 using CDML.Web.Telas.Consultorio;
 using CDML.Web.Telas.Consultorio.Evolucoes;
 using CDML.Web.Telas.Consultorio.Modelos;
@@ -147,5 +148,54 @@ public class EvolucoesTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-kit-texto]").Input("Dor lombar há ___ dias."));
         NaFila(t, () => t.Find("[data-acao=salvar-kit]").Click());
         Esperar(t, () => t.FindAll("[data-grupo-kits=meus] [data-kit]").Count == 3);
+    }
+}
+
+/// <summary>
+/// Teste de uso 01/12 (Médico): o paciente de 1ª vez. A mesma prévia, com a lista das anteriores vazia (como o motor a devolve para
+/// quem nunca veio): "Copiar a última evolução" avisa direto, sem perguntar "Substituir?". A prova negativa (com anterior, pergunta)
+/// é EvolucoesTelaTests.Copiar_a_ultima_pergunta_antes_de_substituir_e_traz_o_texto_editavel.
+/// </summary>
+public class CopiarAUltimaSemAnteriorTests : ContextoDasTelas
+{
+    public CopiarAUltimaSemAnteriorTests()
+    {
+        Services.AddScoped<IEvolucoesNaTela>(sp => new SemAnteriores(sp.GetRequiredService<CDML.Web.Previa.EvolucoesDaPrevia>().Servico(sp)));
+        VerComoProfissional();
+    }
+
+    [Fact]
+    public async Task Copiar_a_ultima_sem_evolucao_anterior_avisa_direto_e_nao_pergunta()
+    {
+        // Teste de uso 01/12 (Médico): na 1ª vez do paciente, perguntava "Substituir?" e só depois dizia que não havia o que copiar.
+        var perguntas = ResponderSimATudo();
+        var fila = await Services.GetRequiredService<IConsultorioNaTela>().FilaAsync();
+        var aberto = await Services.GetRequiredService<IConsultorioNaTela>().IniciarAsync(fila.Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando).AgendamentoId);
+        var id = aberto.Id!.Value;
+        var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
+        Esperar(t, () => t.FindAll("[data-acao=copiar-ultima]").Count == 1);
+        NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Rascunho de hoje"));
+        NaFila(t, () => t.Find("[data-acao=copiar-ultima]").Click());
+        Esperar(t, () => Services.GetRequiredService<Notificacoes>().Itens.Any(n => n.Texto == Atendimento.SemEvolucaoAnterior));
+        perguntas.Should().BeEmpty("sem anterior não há o que substituir: nada de perguntar");
+        t.Find("[data-campo-evolucao]").GetAttribute("value").Should().Be("Rascunho de hoje", "o texto de hoje fica como estava");
+    }
+
+    /// <summary>As evoluções da prévia, mas sem nenhuma anterior: o paciente de 1ª vez.</summary>
+    private sealed class SemAnteriores(IEvolucoesNaTela real) : IEvolucoesNaTela
+    {
+        public async Task<EvolucoesNaTela> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default)
+        {
+            var r = await real.DoPacienteAsync(pacienteId, ct);
+            return r with { Evolucoes = r.Evolucoes is { } e ? e with { Itens = [] } : null };
+        }
+
+        public Task<ImpressaoNaTela> ImprimirAsync(Guid pacienteId, IReadOnlyCollection<Guid>? escolhidas, DateOnly? de, DateOnly? ate, CancellationToken ct = default) =>
+            real.ImprimirAsync(pacienteId, escolhidas, de, ate, ct);
+
+        public Task<UltimaNaTela> CopiarUltimaAsync(Guid atendimentoId, CancellationToken ct = default) =>
+            Task.FromResult(new UltimaNaTela(CDML.Web.Contratos.ResultadoDaAcao.Recusado(Atendimento.SemEvolucaoAnterior), null));
+
+        public Task<IReadOnlyList<CDML.Aplicacao.Consultorio.ModeloDaEvolucaoNaTela>> ModelosAsync(CancellationToken ct = default) => real.ModelosAsync(ct);
     }
 }

@@ -587,10 +587,13 @@ else
         <div class="pilha g-16" data-profissional-cadastrado="@g.ProfissionalId">
             <Aviso Tipo="sucesso">@g.Nome cadastrado.</Aviso>
             @if (g.SenhaProvisoria is { } senha) {@SenhaUmaVez(g.EmailDoAcesso, senha)}
-            @if (RegrasDoProfissionalCompleto.Selos(g.Falta) is { Count: > 0 } selos)
+            @* F4 (teste de uso 01/12): "sem acesso" escolhido no cadastro não é falta; os itens vêm separados por " · ". *@
+            @{ var semAcessoEscolhido = _f?.Papel == SemAcesso; }
+            @if (RegrasDoProfissionalCompleto.Selos(g.Falta).Where(x => !(semAcessoEscolhido && x.Falta == FaltaNoProfissional.Acesso)).ToList() is { Count: > 0 } selos)
             {
-                <p class="t-14 linha g-8" data-ainda-falta>Ainda falta: @foreach (var s in selos) {<Selo Texto="@s.Rotulo" Tipo="atencao" />} <span class="suave">O selo fica na lista da Equipe.</span></p>
+                <p class="linha linha--quebra g-8 t-14" data-ainda-falta>Ainda falta: @for (var i = 0; i < selos.Count; i++) {@if (i > 0) {<span class="suave" aria-hidden="true"> · </span>}<Selo Texto="@selos[i].Rotulo" Tipo="atencao" />} <span class="suave">O selo fica na lista da Equipe.</span></p>
             }
+            @if (semAcessoEscolhido) {<p class="t-14 suave" data-sem-acesso-escolhido>Acesso: sem acesso (escolhido).</p>}
         </div>
     };
 

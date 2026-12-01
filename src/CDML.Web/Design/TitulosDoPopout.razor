@@ -44,9 +44,14 @@ else
         // Só palavras que começam com letra (sem "(exemplo)" nem números), sem ligações ("de", "da") e sem o título
         // antes do nome: "Dr. Rafael Moura" é RM, não DM. Nome curto conta ("Zé Ninguém" é ZN; "Zé" sozinho é Z) e o
         // acento fica ("Élcio Ávila" é ÉÁ).
+        // Teste de uso 01/12 (Repasses): o que está entre parênteses é complemento ("(Clínica geral)", "(Dermatologia)") e sai
+        // inteiro, e de cada palavra ficam só as letras: nunca "B(" nem um número na inicial.
         var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
-        var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(p => char.IsLetter(p[0]) && !Ligacoes.Contains(p) && !TitulosAntesDoNome.Contains(p.TrimEnd('.')))
+        var semComplemento = System.Text.RegularExpressions.Regex.Replace(nome ?? string.Empty, @"\([^)]*\)?", " ", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromMilliseconds(100));
+        var partes = semComplemento.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => !TitulosAntesDoNome.Contains(p.TrimEnd('.')))
+            .Select(p => new string(p.Where(char.IsLetter).ToArray()))
+            .Where(p => p.Length > 0 && !Ligacoes.Contains(p))
             .ToArray();
         return partes.Length switch
         {

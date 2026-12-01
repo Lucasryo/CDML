@@ -291,3 +291,8 @@ tinham lição (35, 37, 38 e 39), e cada um custava um build inteiro e uma volta
 - `tools/conferir-padroes.py`, regra `atributo-solto`, confere isso em segundos no job `conferencias`, para todo `.razor` do projeto.
   Exceção só com `padrao-justificado: <por quê>` na linha.
 - O teste de tela cobre o ramo que só aparece com um dado ou uma permissão: sem regra, sem permissão, lista vazia.
+
+## 22. Robô "verde" em menos de 1 s foi pulado, não rodou
+Robô local só vale com a variável dos robôs (ex.: `CDML_ROBOS=roteiro`) no MESMO comando do `dotnet test` e com
+`--logger "console;verbosity=normal"`. A prova é o trecho com os "Passo …" e a duração em segundos. "Passed … < 1 ms"
+num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e v98-3/v98-4 do Design).

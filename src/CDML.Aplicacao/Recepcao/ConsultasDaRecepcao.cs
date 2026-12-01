@@ -50,15 +50,18 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         var agendas = await GradesAsync(ids, ct).ConfigureAwait(false);
         var bloqueios = await BloqueiosAtivosAsync(data, data, ct).ConfigureAwait(false);
         var feriado = Feriado(data);
+        var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>(), ct).ConfigureAwait(false);
         var colunas = profissionais.Select(p =>
         {
             agendas.TryGetValue(p.ProfissionalId, out var agenda);
+            // v98-2: a mesma duração da grade da Agenda (o tipo que o profissional mais marca), no passo dela.
+            var duracao = DuracaoDoAgendar(p.TipoMaisUsado, tipos);
             var doProfissional = agendamentos.Where(a => a.ProfissionalId == p.ProfissionalId).ToList();
             var mostrados = naTela[p.ProfissionalId].ToList();
             var bloqueioDoDia = feriado is not null ? $"Feriado: {feriado}"
                 : bloqueios.FirstOrDefault(b => b.DiaInteiro && b.Cobre(p.ProfissionalId, data, TimeOnly.MinValue, TimeOnly.MaxValue))?.Motivo;
-            var livres = RegrasDaAgenda.HorariosLivres(agenda, data, doProfissional, bloqueios, feriado, AgoraNaClinica);
-            var horarios = Horarios(agenda, data, mostrados, bloqueios, p.ProfissionalId, livres);
+            var livres = RegrasDaAgenda.HorariosLivres(agenda, data, doProfissional, bloqueios, feriado, AgoraNaClinica, duracao);
+            var horarios = Horarios(agenda, data, mostrados, bloqueios, p.ProfissionalId, livres, duracao);
             return new ColunaDoProfissional(p.ProfissionalId, p.Nome, p.Especialidade, agenda is not null, agenda?.TurnoDo(data) is not null, bloqueioDoDia, livres.Count, horarios);
         }).ToList();
         return new DiaDaAgenda(data, feriado, colunas);
@@ -267,11 +270,11 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
 
     /// <summary>A coluna do dia: os horários da grade (livres, bloqueados ou ocupados) e, entre eles, os encaixes e o que ficou fora da grade.</summary>
     private static List<HorarioDoDia> Horarios(AgendaDoProfissional? agenda, DateOnly data, List<AgendamentoNaTela> agendamentos, List<BloqueioDaAgenda> bloqueios,
-        Guid profissionalId, IReadOnlyList<(TimeOnly Inicio, TimeOnly Fim)> livres)
+        Guid profissionalId, IReadOnlyList<(TimeOnly Inicio, TimeOnly Fim)> livres, int? duracao)
     {
         var lista = new List<HorarioDoDia>();
         var usados = new HashSet<Guid>();
-        foreach (var (inicio, fim) in agenda?.Horarios(data) ?? [])
+        foreach (var (inicio, fim) in agenda is null ? [] : ProcuraDeHorario.Passos(agenda, data, duracao))
         {
             var aqui = agendamentos.Where(a => a.Situacao != SituacaoDoAgendamento.Cancelado && a.Inicio >= inicio && a.Inicio < fim).ToList();
             usados.UnionWith(aqui.Select(a => a.AgendamentoId));
@@ -295,6 +298,9 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         var naTela = (await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data >= inicio && a.Data <= fim
             && a.Situacao != SituacaoDoAgendamento.Cancelado), ct).ConfigureAwait(false)).ToLookup(a => a.Data);
         var bloqueios = await BloqueiosAtivosAsync(inicio, fim, ct).ConfigureAwait(false);
+        // v98-2: a Minha agenda e a semana oferecem os livres da grade da Agenda (a duração do tipo que ele mais marca, no passo dela).
+        var maisUsado = (await ProfissionaisAtivosAsync(ct).ConfigureAwait(false)).FirstOrDefault(p => p.ProfissionalId == profissionalId)?.TipoMaisUsado;
+        var duracao = DuracaoDoAgendar(maisUsado, await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>(), ct).ConfigureAwait(false));
         var dias = new List<DiaNaSemana>();
         for (var d = inicio; d <= fim; d = d.AddDays(1))
         {
@@ -307,7 +313,7 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
                 : agenda is null
                     ? ProcuraDeHorario.LivresSemGrade(profissionalId, d, ProcuraDeHorario.DuracaoSemAgenda(agendamentos), agendamentos, bloqueios, feriado, AgoraNaClinica)
                         .Select(h => h.Inicio).ToList()
-                    : RegrasDaAgenda.HorariosLivres(agenda, d, agendamentos.Where(a => a.Data == dia), bloqueios, feriado, AgoraNaClinica).Select(h => h.Inicio).ToList();
+                    : RegrasDaAgenda.HorariosLivres(agenda, d, agendamentos.Where(a => a.Data == dia), bloqueios, feriado, AgoraNaClinica, duracao).Select(h => h.Inicio).ToList();
             dias.Add(new DiaNaSemana(d, agenda?.TurnoDo(d) is not null, bloqueio, horarios.Count, naTela[d].ToList(), horarios, agenda is null));
         }
 

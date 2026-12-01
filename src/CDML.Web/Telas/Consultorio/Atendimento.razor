@@ -617,6 +617,7 @@ else
     /// </summary>
     private async Task CopiarUltimaAsync()
     {
+        if (await SemEvolucaoParaCopiarAsync()) return; // teste de uso 01/12: sem anterior, avisa direto, sem perguntar "Substituir?"
         if (!string.IsNullOrWhiteSpace(_ev.Texto)
             && !await Dialogos.ConfirmarAsync("Substituir a evolução de hoje?", "O texto que você já escreveu dá lugar ao da última evolução. Tudo continua editável.", "Substituir")) return;
         var r = await Evolucoes.CopiarUltimaAsync(Id);

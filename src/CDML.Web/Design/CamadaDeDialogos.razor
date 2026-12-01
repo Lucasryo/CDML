@@ -3,10 +3,12 @@
    ação perigosa o foco começa em "Cancelar", nunca no botão de perigo.
    O2 + E1 · Notificações: empilhadas no canto, no máximo 3 (Notificacoes.Visiveis); a nova entra por baixo (320 ms), as
    outras sobem (200 ms), a que sai encolhe (160 ms). A de sucesso mostra numa linha fina o prazo REAL de Notificacoes.Prazo
-   (o mesmo do "Desfazer"); mouse ou foco em cima param o prazo no servidor e a linha no navegador. A de erro fica até fechar. *@
+   (o mesmo do "Desfazer"); mouse ou foco em cima param o prazo no servidor e a linha no navegador. A de erro fica até fechar.
+   Trocar de tela deixa para trás os avisos da tela anterior (teste de uso 01/12). *@
 @implements IDisposable
 @inject Dialogos Dialogos
 @inject Notificacoes Notificacoes
+@inject NavigationManager Nav
 
 @if (Dialogos.Atual is { } p)
 {
@@ -42,7 +44,14 @@
     {
         Dialogos.Mudou += Redesenhar;
         Notificacoes.Mudou += Redesenhar;
+        // Teste de uso 01/12: ao trocar de tela, os avisos da tela anterior ficam para trás (Notificacoes.TrocouDeTela).
+        Notificacoes.TrocouDeTela(Caminho(Nav.Uri));
+        Nav.LocationChanged += TrocouDeTela;
     }
+
+    private void TrocouDeTela(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => Notificacoes.TrocouDeTela(Caminho(e.Location));
+
+    private string Caminho(string uri) => "/" + Nav.ToBaseRelativePath(uri).Split('?', '#')[0].Trim('/');
 
     private void Redesenhar() => _ = InvokeAsync(StateHasChanged);
 
@@ -56,5 +65,6 @@
     {
         Dialogos.Mudou -= Redesenhar;
         Notificacoes.Mudou -= Redesenhar;
+        Nav.LocationChanged -= TrocouDeTela;
     }
 }

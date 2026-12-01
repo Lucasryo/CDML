@@ -62,3 +62,15 @@
 @media print {
   .comprovante { break-inside: avoid-page; }
 }
+
+/* U4 (teste de uso 01/12): o receber dentro da chegada em duas colunas. À esquerda, valor, formas e o que cada forma pede; à
+   direita, o resumo e o Receber, presos ao topo enquanto a esquerda rola: o pé não cobre mais o troco. No celular, uma coluna. */
+.balcao-receber { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, var(--larg-320)); gap: var(--esp-24); align-items: start; }
+.balcao-receber__lado { position: sticky; top: 0; }
+.flutua__corpo .balcao-receber__lado [data-pe-do-receber] { position: static; margin-bottom: 0; padding: var(--esp-16) 0 0; }
+.balcao-parte .balcao-forma { justify-content: flex-start; }
+@media (max-width: 767px) {
+  .balcao-receber { grid-template-columns: minmax(0, 1fr); }
+  .balcao-receber__lado { position: static; }
+  .flutua__corpo .balcao-receber__lado [data-pe-do-receber] { position: sticky; bottom: calc(-1 * var(--esp-24)); margin-bottom: calc(-1 * var(--esp-24)); padding: var(--esp-16) 0 var(--esp-24); }
+}
