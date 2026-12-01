@@ -49,8 +49,14 @@ public enum EstadoDaConfirmacao
     /// <summary>Cancelado (pelo pedido do paciente ou pela clínica).</summary>
     Cancelado = 14,
 
-    /// <summary>Já chegou, foi atendido ou faltou: fora da confirmação.</summary>
-    ForaDaFila = 15
+    /// <summary>Faltou: fora da confirmação.</summary>
+    ForaDaFila = 15,
+
+    /// <summary>
+    /// Chegou, está em atendimento ou foi atendido (D7, teste de uso de 01/12/2026): a presença está confirmada e conta como
+    /// confirmada na rodada, como no progresso do dia. Antes caía em "Já passou", mesmo antes do horário.
+    /// </summary>
+    Chegou = 16
 }
 
 /// <summary>Os grupos dos números do topo e dos filtros da lista.</summary>
@@ -95,6 +101,8 @@ public static class RegrasDaConfirmacao
                 return EstadoDaConfirmacao.Cancelado;
             case SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado:
                 break;
+            case SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido:
+                return EstadoDaConfirmacao.Chegou;
             default:
                 return EstadoDaConfirmacao.ForaDaFila;
         }
@@ -138,7 +146,7 @@ public static class RegrasDaConfirmacao
     {
         EstadoDaConfirmacao.PediuCancelar or EstadoDaConfirmacao.PediuRemarcar => GrupoDaConfirmacao.Pedido,
         EstadoDaConfirmacao.SemResposta or EstadoDaConfirmacao.VaiSair or EstadoDaConfirmacao.Mantido => GrupoDaConfirmacao.Aguardando,
-        EstadoDaConfirmacao.Confirmado => GrupoDaConfirmacao.Confirmado,
+        EstadoDaConfirmacao.Confirmado or EstadoDaConfirmacao.Chegou => GrupoDaConfirmacao.Confirmado,
         EstadoDaConfirmacao.Cancelado or EstadoDaConfirmacao.ForaDaFila => GrupoDaConfirmacao.Encerrado,
         _ => GrupoDaConfirmacao.NaoRecebeu,
     };
@@ -167,6 +175,7 @@ public static class RegrasDaConfirmacao
         EstadoDaConfirmacao.VaiSair => "Vai sair",
         EstadoDaConfirmacao.Confirmado => "Confirmado",
         EstadoDaConfirmacao.Cancelado => "Cancelado",
+        EstadoDaConfirmacao.Chegou => "Chegou",
         _ => "Já passou",
     };
 
@@ -174,7 +183,7 @@ public static class RegrasDaConfirmacao
     {
         EstadoDaConfirmacao.PediuCancelar or EstadoDaConfirmacao.PediuRemarcar => "atencao",
         EstadoDaConfirmacao.NaoSei or EstadoDaConfirmacao.NaoEnviada => "erro",
-        EstadoDaConfirmacao.Confirmado => "sucesso",
+        EstadoDaConfirmacao.Confirmado or EstadoDaConfirmacao.Chegou => "sucesso",
         EstadoDaConfirmacao.VaiSair => "info",
         _ => string.Empty,
     };
@@ -196,6 +205,7 @@ public static class RegrasDaConfirmacao
         EstadoDaConfirmacao.VaiSair => "A mensagem sai no dia útil anterior, a partir da hora que a clínica escolheu.",
         EstadoDaConfirmacao.Confirmado => "Presença confirmada.",
         EstadoDaConfirmacao.Cancelado => "Horário cancelado.",
+        EstadoDaConfirmacao.Chegou => "O paciente já chegou: a presença está confirmada.",
         _ => "O dia do horário já chegou: fora da confirmação.",
     };
 

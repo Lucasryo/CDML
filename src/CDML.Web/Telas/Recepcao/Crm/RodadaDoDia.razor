@@ -75,6 +75,11 @@ else if (_dia is { } d)
                     {
                         <span class="pilha crm-rodada__aviso"><Selo Texto="WhatsApp" Tipo="contorno" /><span class="t-12 suave num">enviado @Formato.DataHora(env)</span></span>
                     }
+                    else if (h.Estado is EstadoDaConfirmacao.Confirmado or EstadoDaConfirmacao.Chegou)
+                    {
+                        @* D7 (01/12/2026): confirmado na agenda ou já chegou: não falta aviso (uma fonte só, a agenda). *@
+                        <span class="pilha crm-rodada__aviso" data-aviso="nao-precisou"><Selo Texto="Não precisou" Tipo="contorno" /></span>
+                    }
                     else
                     {
                         <span class="pilha crm-rodada__aviso"><Selo Texto="Não avisado" />@if (h.Previsto is { } pv) {<span class="t-12 suave">sai @pv</span>}</span>
@@ -214,7 +219,7 @@ else if (_dia is { } d)
         {
             EstadoDaConfirmacao.PediuRemarcar => new("Remarcar na agenda", "remarcar", $"recepcao/agenda?acao=remarcar&ag={h.AgendamentoId}&dia={dia}"),
             EstadoDaConfirmacao.PediuCancelar => new("Cancelar na agenda", "cancelar", $"recepcao/agenda?acao=cancelar&ag={h.AgendamentoId}&dia={dia}"),
-            EstadoDaConfirmacao.Confirmado or EstadoDaConfirmacao.Cancelado or EstadoDaConfirmacao.ForaDaFila => null,
+            EstadoDaConfirmacao.Confirmado or EstadoDaConfirmacao.Chegou or EstadoDaConfirmacao.Cancelado or EstadoDaConfirmacao.ForaDaFila => null,
             // Não avisado (o automático ainda não saiu, ou não saiu a tempo): "Avisar"; avisado sem resposta: "Lembrar de novo" (um só, à mão).
             EstadoDaConfirmacao.VaiSair or EstadoDaConfirmacao.NaoSaiu when h.EnviadaEm is null => new("Avisar", "avisar", null),
             EstadoDaConfirmacao.SemResposta => new("Lembrar de novo", "lembrar", null),

@@ -10,7 +10,10 @@ public sealed class RelogioFalso(DateOnly hoje) : IRelogio
 {
     public DateOnly Hoje { get; set; } = hoje;
 
-    public DateTimeOffset Agora => new(Hoje.ToDateTime(new TimeOnly(10, 0)), TimeSpan.FromHours(-3));
+    /// <summary>A hora do dia (10h, salvo quando o teste mede um prazo em minutos).</summary>
+    public TimeOnly Hora { get; set; } = new(10, 0);
+
+    public DateTimeOffset Agora => new(Hoje.ToDateTime(Hora), TimeSpan.FromHours(-3));
 }
 
 /// <summary>Usuário de teste com as permissões escolhidas (dados fictícios).</summary>

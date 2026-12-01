@@ -42,10 +42,22 @@ public class RegrasDoPreAtendimentoTests
     [InlineData(SituacaoDoAgendamento.Confirmado, SituacaoDaMensagem.Lida, RespostaDoPaciente.PediuCancelar, EstadoDaConfirmacao.PediuCancelar)]
     [InlineData(SituacaoDoAgendamento.Confirmado, SituacaoDaMensagem.Lida, RespostaDoPaciente.Nenhuma, EstadoDaConfirmacao.Confirmado)]
     [InlineData(SituacaoDoAgendamento.Cancelado, SituacaoDaMensagem.Lida, RespostaDoPaciente.PediuCancelar, EstadoDaConfirmacao.Cancelado)]
-    [InlineData(SituacaoDoAgendamento.Chegou, null, RespostaDoPaciente.Nenhuma, EstadoDaConfirmacao.ForaDaFila)]
+    [InlineData(SituacaoDoAgendamento.Chegou, null, RespostaDoPaciente.Nenhuma, EstadoDaConfirmacao.Chegou)]
+    [InlineData(SituacaoDoAgendamento.Atendido, null, RespostaDoPaciente.Nenhuma, EstadoDaConfirmacao.Chegou)]
+    [InlineData(SituacaoDoAgendamento.Faltou, null, RespostaDoPaciente.Nenhuma, EstadoDaConfirmacao.ForaDaFila)]
     public void O_estado_diz_o_que_a_mensagem_fez_e_o_pedido_aberto_vem_antes(SituacaoDoAgendamento s, SituacaoDaMensagem? m, RespostaDoPaciente pedido,
         EstadoDaConfirmacao esperado) =>
         RegrasDaConfirmacao.Estado(Horario(s, m, pedido)).Should().Be(esperado);
+
+    /// <summary>D7 (teste de uso de 01/12/2026): quem chegou conta como confirmado na rodada, com o rótulo "Chegou", nunca "Já passou".</summary>
+    [Fact]
+    public void Quem_chegou_conta_como_confirmado_e_aparece_Chegou()
+    {
+        var chegou = RegrasDaConfirmacao.Estado(Horario(SituacaoDoAgendamento.Chegou));
+        RegrasDaConfirmacao.Grupo(chegou).Should().Be(GrupoDaConfirmacao.Confirmado);
+        RegrasDaConfirmacao.Rotulo(chegou).Should().Be("Chegou");
+        RegrasDaConfirmacao.Rotulo(RegrasDaConfirmacao.Estado(Horario(SituacaoDoAgendamento.Confirmado))).Should().Be("Confirmado");
+    }
 
     [Fact]
     public void Sem_mensagem_diz_por_que_e_com_o_envio_desligado_ninguem_aparece_como_aguardando()
