@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Runtime.CompilerServices;
 using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Portal;
 using CDML.Dominio.Recepcao;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -9,7 +10,8 @@ namespace CDML.Infraestrutura.Persistencia;
 
 /// <summary>
 /// v98-2, item 4: o banco é o lugar central que vê TODA gravação de agendamento (recepção, médico, portal, tarefas). Antes de salvar,
-/// anota o dia e o profissional de cada agendamento novo, mudado ou removido (no remarcar, também o dia e o profissional de antes);
+/// anota o dia e o profissional de cada agendamento novo, mudado ou removido (no remarcar, também o dia e o profissional de antes),
+/// do pedido do portal e do recebimento no balcão (e do estorno dele);
 /// depois que o banco confirmou, publica em <see cref="AvisosDaAgenda"/>. Dentro de uma transação, espera o commit (antes dele, a
 /// tela que relesse ainda veria o dado velho); no rollback ou na falha, descarta.
 /// </summary>
@@ -74,16 +76,38 @@ public sealed class AvisoDaAgendaAoSalvar(AvisosDaAgenda avisos) : ISaveChangesI
     private void Anotar(DbContext? contexto)
     {
         if (contexto is null) return;
-        var mudancas = contexto.ChangeTracker.Entries<Agendamento>()
-            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
-            .SelectMany(e => e.State == EntityState.Added
-                ? [new MudancaNaAgenda(e.Entity.Data, e.Entity.ProfissionalId)]
-                : new[]
-                {
-                    new MudancaNaAgenda(e.Entity.Data, e.Entity.ProfissionalId),
-                    new MudancaNaAgenda(e.OriginalValues.GetValue<DateOnly>(nameof(Agendamento.Data)), e.OriginalValues.GetValue<Guid>(nameof(Agendamento.ProfissionalId))),
-                })
-            .ToList();
+        var mudancas = new List<MudancaNaAgenda>();
+        var mudou = contexto.ChangeTracker.Entries().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToList();
+        foreach (var e in mudou)
+        {
+            switch (e.Entity)
+            {
+                case Agendamento a:
+                    mudancas.Add(new MudancaNaAgenda(a.Data, a.ProfissionalId));
+                    if (e.State != EntityState.Added)
+                        mudancas.Add(new MudancaNaAgenda(e.OriginalValues.GetValue<DateOnly>(nameof(Agendamento.Data)), e.OriginalValues.GetValue<Guid>(nameof(Agendamento.ProfissionalId))));
+                    break;
+                case PedidoDeAgendamento p:
+                    // O pedido do portal reserva o horário (e a recepção pode propor outro): a agenda daquele dia mudou.
+                    mudancas.Add(new MudancaNaAgenda(p.Data, p.ProfissionalId));
+                    if (p.DataProposta is { } proposta) mudancas.Add(new MudancaNaAgenda(proposta, p.ProfissionalPropostoId ?? p.ProfissionalId));
+                    break;
+            }
+        }
+
+        // Revisão da Qualidade do 4f51ddab: o recebimento no balcão (e o estorno dele) muda o "Pago" e o "a receber" da recepção. O
+        // dia é o do atendimento; o profissional, o do agendamento (na memória, ou lido do banco); sem ele, só o dia.
+        var recebimentos = mudou.Select(e => e.Entity).OfType<RecebimentoNoBalcao>().ToList();
+        if (recebimentos.Count > 0)
+        {
+            var naMemoria = contexto.ChangeTracker.Entries<Agendamento>().ToDictionary(e => e.Entity.Id, e => e.Entity.ProfissionalId);
+            var faltam = recebimentos.Select(r => r.AgendamentoId).Where(id => !naMemoria.ContainsKey(id)).Distinct().ToList();
+            var doBanco = faltam.Count == 0 ? [] : contexto.Set<Agendamento>().AsNoTracking().Where(a => faltam.Contains(a.Id))
+                .Select(a => new { a.Id, a.ProfissionalId }).ToDictionary(a => a.Id, a => a.ProfissionalId);
+            mudancas.AddRange(recebimentos.Select(r => new MudancaNaAgenda(r.Data,
+                naMemoria.TryGetValue(r.AgendamentoId, out var p) ? p : doBanco.TryGetValue(r.AgendamentoId, out var b) ? b : null)));
+        }
+
         if (mudancas.Count == 0) return;
         _pendentes.GetOrCreateValue(contexto).UnionWith(mudancas);
     }

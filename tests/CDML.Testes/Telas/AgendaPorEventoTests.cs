@@ -122,4 +122,33 @@ public sealed class AgendaPorEventoTests
 
         r.WaitForAssertion(() => r.Markup.Should().Contain("Paciente Exemplo Chegou Por Evento"), Prazo);
     }
+
+    /// <summary>
+    /// Revisão da Qualidade do 4f51ddab: o recebimento no balcão (e o estorno, que muda o mesmo registro) e o pedido do portal também
+    /// avisam: o "Pago" e o "a receber" da recepção, e a vaga reservada, mudam sem nenhum agendamento mudar.
+    /// </summary>
+    [FatoComPostgres]
+    public async Task O_recebimento_e_o_pedido_do_portal_tambem_avisam_o_dia_do_atendimento()
+    {
+        using var t = await TelasSobreOBanco.CriarAsync();
+        var (prof, paciente) = await SemearAsync(t, "Paciente Exemplo Recebimento");
+        var avisos = t.Services.GetRequiredService<AvisosDaAgenda>();
+        using var escopo = t.Services.CreateScope();
+        var banco = escopo.ServiceProvider.GetRequiredService<CDML.Infraestrutura.Persistencia.BancoCdml>();
+
+        var recebimento = await banco.Set<RecebimentoNoBalcao>().FirstOrDefaultAsync();
+        recebimento.Should().NotBeNull("o semeador fictício recebe no balcão");
+        var doRecebimento = await banco.Set<Agendamento>().AsNoTracking().Where(a => a.Id == recebimento!.AgendamentoId).Select(a => a.ProfissionalId).FirstAsync();
+        var recebeu = ProximoAviso(avisos, m => m.Contains(new MudancaNaAgenda(recebimento!.Data, doRecebimento)));
+        banco.Entry(recebimento!).State = EntityState.Modified;   // como o estorno: o mesmo registro muda
+        await banco.SaveChangesAsync();
+        await recebeu.WaitAsync(Prazo);
+
+        var dia = DateOnly.FromDateTime(DateTime.Today).AddDays(12);
+        var pediu = ProximoAviso(avisos, m => m.Contains(new MudancaNaAgenda(dia, prof)));
+        banco.Add(CDML.Dominio.Portal.PedidoDeAgendamento.Criar(paciente, prof, TipoDeAgendamento.Consulta, dia, new TimeOnly(9, 0), 30, 24, "Portal do paciente",
+            DateTimeOffset.Now));
+        await banco.SaveChangesAsync();
+        await pediu.WaitAsync(Prazo);
+    }
 }

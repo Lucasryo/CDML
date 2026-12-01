@@ -119,6 +119,12 @@ public static class RegistroDasTelas
         // v98-2, item 4: o aviso de agenda mudada (a Infraestrutura publica ao salvar); sem banco (testes de tela, prévia em memória),
         // ninguém publica e as telas só releem quando a própria pessoa grava.
         servicos.TryAddSingleton<CDML.Aplicacao.Recepcao.AvisosDaAgenda>();
+        // Revisão da Qualidade do 4f51ddab: ao reconectar o circuito (a rede, a troca de cor), a tela relê o que pode ter perdido.
+        if (servicos.All(d => d.ServiceType != typeof(Ligacoes.ConexaoDoCircuito)))
+        {
+            servicos.AddScoped<Ligacoes.ConexaoDoCircuito>();
+            servicos.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler>(sp => sp.GetRequiredService<Ligacoes.ConexaoDoCircuito>());
+        }
         Ligar<IChatNaTela, Ligacoes.ChatSobreOMotor>(servicos);
         Ligar<ITreinamentoNaTela, Ligacoes.TreinamentoSobreOMotor>(servicos);
         Ligar<IConsultorioNaTela, Ligacoes.ConsultorioSobreOMotor>(servicos);

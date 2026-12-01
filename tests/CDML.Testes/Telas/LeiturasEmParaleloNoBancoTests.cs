@@ -73,7 +73,7 @@ public sealed class LeiturasEmParaleloNoBancoTests
         // A fábrica não vai ao banco: cada uso abre o próprio escopo (escopo por chamada), como o PorOperacao.
         "IServiceScopeFactory",
         // v98-2, item 4: o canal do aviso de agenda mudada (em memória, como o do chat); a releitura vai pelos contratos.
-        "AvisosDaAgenda",
+        "AvisosDaAgenda", "ConexaoDoCircuito",
     ];
 
     [Fact]

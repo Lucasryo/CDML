@@ -20,6 +20,7 @@
 @inject IBalcaoNaTela Balcao
 @inject Microsoft.Extensions.DependencyInjection.IServiceScopeFactory Escopos
 @inject CDML.Aplicacao.Recepcao.AvisosDaAgenda Avisos
+@inject CDML.Web.Ligacoes.ConexaoDoCircuito Conexao
 @* A RECEPÇÃO DO DIA SIMPLES (dono, 26/11/2026: "SOMENTE dos botões Receber, Chegou e Faltou e tudo num único lugar"):
    UMA lista do dia, por horário, com todos os pacientes; em cada linha três lugares, Pagamento · Chegada · Falta. A ação já
    feita vira o estado no mesmo lugar ("Chegou 09:12", "Pago · PIX", "Faltou"); a próxima fica em destaque (botão cheio). Quem
@@ -456,7 +457,7 @@ else
             await CarregarAsync();
             if (_naHora.Da(_leitura.Dado?.Itens, a.AgendamentoId) is { } nova) _chegando = nova;
         }
-        finally { _gravando = false; }
+        finally { _gravando = false; _ouvinte?.Retomar(); }   // o aviso que chegou gravando relê agora
     }
 
     /// <summary>
@@ -487,7 +488,7 @@ else
             await FecharChegadaAsync();
             await CarregarAsync();
         }
-        finally { _gravando = false; }
+        finally { _gravando = false; _ouvinte?.Retomar(); }   // o aviso que chegou gravando relê agora
     }
 
     /// <summary>O próximo paciente que ainda vai chegar hoje, depois deste (pelo horário).</summary>
@@ -724,7 +725,7 @@ else
     {
         if (!firstRender) return;
         _ = AndarAsync(_fim.Token);
-        _ouvinte = new(Avisos, m => m.Any(x => x.Dia == _dia), InvokeAsync, () => _gravando ? Task.CompletedTask : CarregarAsync());
+        _ouvinte = new(Avisos, m => m.Any(x => x.Toca(_dia, null)), InvokeAsync, CarregarAsync, () => _gravando, null, Conexao, CDML.Web.Ligacoes.OuvinteDaAgenda.SegurancaPadrao);
         // R26 (lição 4): o ?ag= abre o paciente UMA vez. Aberto, sai do endereço (sem nova entrada no histórico): voltar da
         // declaração e fechar o pop-out não o reabre a cada volta.
         if (Ag is not null)
@@ -1056,7 +1057,7 @@ else
             await CarregarAsync();
             if (_naHora.Da(_leitura.Dado?.Itens, a.AgendamentoId) is { } nova) await PrepararAsync(nova);
         }
-        finally { if (naHora is null) _gravando = false; }
+        finally { if (naHora is null) _gravando = false; _ouvinte?.Retomar(); }
     }
 
     // ───────────── Nunca pop-out sobre pop-out: prioridade e receber abrem NO LUGAR do detalhe (cancelar, sem volta, confirma por cima) ─────────────

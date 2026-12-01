@@ -8,6 +8,7 @@
 @implements IDisposable
 @inject IConsultorioNaTela Servico
 @inject AvisosDaAgenda Avisos
+@inject CDML.Web.Ligacoes.ConexaoDoCircuito Conexao
 @inject IAgendaNaTela Agenda
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -205,10 +206,13 @@
     /// banco em laço. A releitura pelo aviso não volta a "carregando": a lista fica na tela até a nova chegar.
     /// </summary>
     private CDML.Web.Ligacoes.OuvinteDaAgenda? _ouvinte;
+    private Guid? _profissionalId;
 
     protected override void OnAfterRender(bool firstRender)
     {
-        if (firstRender) _ouvinte = new(Avisos, m => m.Any(x => x.Dia == Relogio.Hoje), InvokeAsync, async () => { await CarregarAsync(); StateHasChanged(); });
+        // Revisão da Qualidade do 4f51ddab: só o dia e o profissional de quem está na tela (nada de reler a cada ação de outro médico).
+        if (firstRender) _ouvinte = new(Avisos, m => m.Any(x => x.Toca(Relogio.Hoje, _profissionalId)), InvokeAsync, async () => { await CarregarAsync(); StateHasChanged(); },
+            conexao: Conexao, seguranca: CDML.Web.Ligacoes.OuvinteDaAgenda.SegurancaPadrao);
     }
 
     public void Dispose() => _ouvinte?.Dispose();
@@ -223,6 +227,7 @@
             // Uma leitura de cada vez: no Blazor Server o DbContext é um só por circuito (lição: nada de Task.WhenAll de leituras).
             _fila = await Servico.FilaAsync();
             var minha = await Agenda.MinhaAgendaAsync(Relogio.Hoje);
+            _profissionalId = minha.Todos ? null : minha.ProfissionalId ?? minha.Eu;
             _agenda = (minha.Dias.FirstOrDefault(d => d.Data == minha.Hoje)?.Agendamentos ?? [])
                 .Where(a => a.Situacao != SituacaoDoAgendamento.Cancelado).OrderBy(a => a.Inicio).ToList();
             _linhaDoTempo = MontarLinhaDoTempo(minha.Profissional ?? _fila.Profissional ?? "Você");

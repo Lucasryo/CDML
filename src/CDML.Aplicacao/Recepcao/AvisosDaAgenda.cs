@@ -1,7 +1,11 @@
 namespace CDML.Aplicacao.Recepcao;
 
 /// <summary>Um dia da agenda de um profissional que mudou (agendou, remarcou, chegou, chamou, atendeu, faltou, cancelou).</summary>
-public sealed record MudancaNaAgenda(DateOnly Dia, Guid ProfissionalId);
+public sealed record MudancaNaAgenda(DateOnly Dia, Guid? ProfissionalId)
+{
+    /// <summary>A mudança vale para a tela deste dia e deste profissional (sem profissional: vale para o dia todo).</summary>
+    public bool Toca(DateOnly dia, Guid? profissionalId) => Dia == dia && (ProfissionalId is null || profissionalId is null || ProfissionalId == profissionalId);
+}
 
 /// <summary>
 /// v98-2, item 4 (dono, 30/11/2026): a recepção e o médico se atualizam sozinhos, por EVENTO no servidor, sem reler o banco em laço.
