@@ -163,9 +163,11 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         var pagos = particulares.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>()
             .Where(r => particulares.Contains(r.AgendamentoId) && r.EstornadoEm == null).Select(r => r.AgendamentoId), ct).ConfigureAwait(false)).ToHashSet();
         var hoje = Hoje;
+        var pacote = await CDML.Aplicacao.Financeiro.Particular.PacoteQueCobre.DosAtendimentosAsync(Dados, linhas.Select(l => l.A).ToList(), hoje, ct).ConfigureAwait(false);
         return linhas
             .Select(l => new ConsultaNoPortal(l.A.Id, l.A.Data, l.A.Inicio, l.Profissional, Agendamento.Rotulo(l.A.Tipo), RegrasDoPortal.RotuloDaSituacao(l.A.Situacao),
-                l.A.Data >= hoje && (l.A.Aberto || l.A.Situacao == SituacaoDoAgendamento.Chegou), l.A.ConvenioId == null, pagos.Contains(l.A.Id)))
+                l.A.Data >= hoje && (l.A.Aberto || l.A.Situacao == SituacaoDoAgendamento.Chegou), l.A.ConvenioId == null, pagos.Contains(l.A.Id),
+                !pagos.Contains(l.A.Id) && pacote.ContainsKey(l.A.Id)))
             .OrderByDescending(c => c.Futura).ThenBy(c => c.Futura ? c.Data.DayNumber : -c.Data.DayNumber).ThenBy(c => c.Inicio)
             .ToList();
     }
@@ -274,9 +276,11 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
             var pagos = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => ids.Contains(r.AgendamentoId) && r.EstornadoEm == null)
                 .Select(r => r.AgendamentoId), ct).ConfigureAwait(false)).ToHashSet();
             var nomes = await NomesDosProfissionaisAsync(abertas.Select(a => a.ProfissionalId), ct).ConfigureAwait(false);
+            // B62 (teste de uso de 01/12/2026): a sessão de pacote já pago nunca vira cobrança (a mesma regra do balcão e da agenda).
+            var pacote = await CDML.Aplicacao.Financeiro.Particular.PacoteQueCobre.DosAtendimentosAsync(Dados, abertas, hoje, ct).ConfigureAwait(false);
             foreach (var a in abertas.OrderBy(a => a.Data).ThenBy(a => a.Inicio))
             {
-                if (pagos.Contains(a.Id) || chavesComTitulo.Contains(ServicoDoBalcao.ChaveDoAtendimento(a.Id))) continue;
+                if (pagos.Contains(a.Id) || pacote.ContainsKey(a.Id) || chavesComTitulo.Contains(ServicoDoBalcao.ChaveDoAtendimento(a.Id))) continue;
                 // v93: o mesmo preço da conta do agendamento (o catálogo). v95 (dono): o retorno é um tipo comum, com o preço dele (pode ser 0).
                 var preco = await ContaDoAgendamento.PrecoDoAgendamentoAsync(Dados, a, ct).ConfigureAwait(false);
                 if (preco is null || preco.Valor <= 0) continue;
