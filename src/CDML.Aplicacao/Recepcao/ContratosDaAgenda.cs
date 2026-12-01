@@ -162,7 +162,14 @@ public sealed record EsperaNaTela(
 }
 
 /// <summary>Uma vaga da agenda (o horário livre que se oferece).</summary>
-public sealed record VagaPedida(Guid ProfissionalId, DateOnly Data, TimeOnly Inicio);
+public sealed record VagaPedida(Guid ProfissionalId, DateOnly Data, TimeOnly Inicio)
+{
+    /// <summary>
+    /// D1 (revisão da Qualidade do d1d92555): o horário antigo de um remarcar que NÃO ficou livre (o encaixe por cima de outro
+    /// paciente, ou não conferido). Ele avisa que remarcou, mas não se oferece à lista de espera.
+    /// </summary>
+    public bool Ocupada { get; init; }
+}
 
 /// <summary>Quem da lista de espera combina com uma vaga, na ordem de oferecer. <paramref name="AvisoLigado"/>: há envio de mensagem.</summary>
 public sealed record QuemCombina(VagaPedida Vaga, string Profissional, TimeOnly Fim, IReadOnlyList<EsperaNaTela> Pessoas, bool AvisoLigado);

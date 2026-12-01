@@ -108,7 +108,7 @@ else
         }
         var ordem = Ordem(fila);
         var hoje = _dia == Relogio.Hoje;
-        var itens = fila.Itens.ToList();
+        var itens = _naHora.Aplicar(fila.Itens);
         var agoraId = hoje ? PrimeiroDepoisDeAgora(itens, agora) : null;
         <div class="recepcao-resumo" data-numeros-da-recepcao>
             <p class="recepcao-resumo__numeros">
@@ -297,7 +297,7 @@ else
     </FluxoGuiado>
 }
 
-<ReceberNoBalcao AgendamentoId="@_recebendo?.AgendamentoId" Paciente="@_recebendo?.Paciente" OnFechar="() => _recebendo = null" OnRecebido="CarregarAsync" />
+<ReceberNoBalcao AgendamentoId="@_recebendo?.AgendamentoId" Paciente="@_recebendo?.Paciente" OnFechar="() => _recebendo = null" OnRecebido="() => RecebidoAsync(_naHora.Ultima)" />
 @if (_vendendoPacote is { } vp)
 {
     <CDML.Web.Telas.Financeiro.VenderPacote Aberto="true" PacienteId="vp.PacienteId" Paciente="@vp.Paciente" Tipo="vp.Tipo"
@@ -333,7 +333,7 @@ else
             await AbrirChegadaAsync(doFluxo);
             return;
         }
-        if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } atual) await SelecionarAsync(atual);
+        if (_naHora.Da(_leitura.Dado?.Itens, a.AgendamentoId) is { } atual) await SelecionarAsync(atual);
     }
 
     /// <summary>O horário em que o pacote acabou de ser vendido na chegada: mostra o atalho "Marcar as próximas sessões".</summary>
@@ -354,7 +354,7 @@ else
             await AbrirChegadaAsync(doFluxo);   // coberta pelo pacote, a chegada não cobra: o fluxo segue em 2 passos
             return;
         }
-        if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } novo) await SelecionarAsync(novo);
+        if (_naHora.Da(_leitura.Dado?.Itens, a.AgendamentoId) is { } novo) await SelecionarAsync(novo);
     }
 
     // ───── Chegada + receber + recibo (catálogo de fluxos, onda 1): o "Chegou" da linha abre o fluxo guiado ─────
@@ -430,15 +430,14 @@ else
     /// </summary>
     private async Task ConcluirChegadaAsync(AgendamentoNaTela a, bool pago)
     {
-        if (_gravando) return;
+        if (_naHora.Grava(a.AgendamentoId)) return;   // v98-2: a trava é por linha (o _gravando só mostra o botão gravando)
         _gravando = true;
         try
         {
-            _r = await Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a));
-            if (!_r.Ok)
+            _r = await _naHora.GravarAsync(a, LinhasNaHora.Chegou(Relogio.Agora, pago), "A chegada", () => Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a)), StateHasChanged, Notificacoes.Erro, x => RecusaSemCampo(a, x), ex => Log.LogWarning(ex, "Recepção do dia: sem resposta ao gravar"));
+            if (_r is not { Ok: true })
             {
                 _passoDaChegada = PassoConferir;
-                if (RecusaSemCampo(a, _r) is { } frase && _r.Erros.Count > 0) Notificacoes.Erro(frase);
                 return;
             }
 
@@ -454,7 +453,7 @@ else
 
             _passoDaChegada = PassoPronto;
             await CarregarAsync();
-            if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } nova) _chegando = nova;
+            if (_naHora.Da(_leitura.Dado?.Itens, a.AgendamentoId) is { } nova) _chegando = nova;
         }
         finally { _gravando = false; }
     }
@@ -647,6 +646,7 @@ else
     [SupplyParameterFromQuery(Name = "ag")] public Guid? Ag { get; set; }
 
     private readonly Leitura<FilaDoDia> _leitura = new();
+    private readonly LinhasNaHora _naHora = new();   // v98-2: Chegou, Receber e Faltou aparecem na linha na hora do clique
     private readonly CancellationTokenSource _fim = new();
     private DateOnly _dia;
     /// <summary>A vista da Mesa do dia (/recepcao/mesa): "profissionais", "linha" ou "retornos".</summary>
@@ -778,9 +778,10 @@ else
         _versaoDaLeitura++;
         var filtro = FiltrosNaTela.Agenda(_filtros);
         await _leitura.CarregarAsync(ct => Servico.FilaAsync(_dia, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recepção do dia: fila não lida"));
+        _naHora.Assentou();
         StateHasChanged();
         await CarregarMesaAsync();
-        if (_escolhido is { } id && _chegada?.AgendamentoId != id && _leitura.Dado?.Itens.FirstOrDefault(a => a.AgendamentoId == id) is { } a) await PrepararAsync(a);
+        if (_escolhido is { } id && _chegada?.AgendamentoId != id && _naHora.Da(_leitura.Dado?.Itens, id) is { } a) await PrepararAsync(a);
     }
 
     /// <summary>A ordem sugerida (regra da prioridade legal, no domínio) de quem chegou e espera, com a hora de agora.</summary>
@@ -874,12 +875,12 @@ else
     private async Task ReceberDaLinhaAsync(AgendamentoNaTela a)
     {
         if (a.Aberto) await SelecionarAsync(a);
-        else _recebendo = a;
+        else _recebendo = _naHora.Lembrar(a);
     }
 
     /// <summary>Depois do recebimento embutido (ou de "Só registrar a chegada"): registra a chegada com o que foi conferido.</summary>
     private async Task RegistrarChegadaDepoisAsync(AgendamentoNaTela a, bool pago) =>
-        await AgirAsync(a, () => Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a)), pago ? "Recebido e na sala de espera" : "Chegada registrada · a receber", "na-clinica");
+        await AgirAsync(a, () => Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a)), pago ? "Recebido e na sala de espera" : "Chegada registrada · a receber", "na-clinica", LinhasNaHora.Chegou(Relogio.Agora, pago), "A chegada");
 
     private async Task SelecionarAsync(AgendamentoNaTela? a)
     {
@@ -929,7 +930,7 @@ else
         switch (a.Situacao)
         {
             case SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado:
-                if (chegada && a.Data == Relogio.Hoje) yield return new("chegada", "Registrar chegada", "principal", Cb(() => AgirAsync(a, () => Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a)), "Chegada registrada", "na-clinica")), Gravando: "Registrando…");
+                if (chegada && a.Data == Relogio.Hoje) yield return new("chegada", "Registrar chegada", "principal", Cb(() => AgirAsync(a, () => Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a)), "Chegada registrada", "na-clinica", LinhasNaHora.Chegou(Relogio.Agora), "A chegada")), Gravando: "Registrando…");
                 if (agendar && a.Situacao == SituacaoDoAgendamento.Agendado) yield return new("confirmar", "Confirmar presença", "secundario", Cb(() => AgirAsync(a, () => Servico.ConfirmarAsync(a.AgendamentoId), null, null)));
                 if (agendar) yield return new("remarcar", "Remarcar", "texto", default, $"recepcao/agenda?acao=remarcar&ag={a.AgendamentoId}&dia={a.Data:yyyy-MM-dd}");
                 if (chegada && JaPassouDoHorario(a)) yield return new("falta", "Registrar falta…", "texto", Cb(() => RegistrarFaltaAsync(a)));
@@ -1022,7 +1023,7 @@ else
     {
         if (!await Dialogos.ConfirmarAsync($"Registrar falta de {a.Paciente}?", "A falta conta na ficha e na regra do faltoso; para voltar, só remarcando.", "Registrar falta", perigo: true)) return;
         // B30: a recusa da falta não tem campo na linha; AgirAsync a mostra como aviso (RecusaSemCampo), nunca silêncio.
-        await AgirAsync(a, () => Servico.RegistrarFaltaAsync(a.AgendamentoId), null, "faltas");
+        await AgirAsync(a, () => Servico.RegistrarFaltaAsync(a.AgendamentoId), null, "faltas", LinhasNaHora.Faltou(), "A falta");
     }
 
     /// <summary>
@@ -1033,22 +1034,21 @@ else
         a.Data < Relogio.Hoje || (a.Data == Relogio.Hoje && (a.SemHorario || TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime) >= a.Inicio));
 
     /// <summary>Grava, mostra o "feito" no botão, e relê; se a linha sai da aba, sai com movimento (L1).</summary>
-    private async Task AgirAsync(AgendamentoNaTela a, Func<Task<ResultadoDaAcao>> acao, string? feito, string? sai)
+    private async Task AgirAsync(AgendamentoNaTela a, Func<Task<ResultadoDaAcao>> acao, string? feito, string? sai, MudancaNaLinha? naHora = null, string? oQue = null)
     {
-        if (_gravando) return;
-        _gravando = true;
+        if (naHora is null ? _gravando : _naHora.Grava(a.AgendamentoId)) return;   // v98-2: com a mudança na hora, a trava é por linha
+        if (naHora is null) _gravando = true;
         try
         {
-            _r = await acao();
-            if (!_r.Ok)
+            var r = _r = naHora is null ? await acao() : await _naHora.GravarAsync(a, naHora, oQue ?? "A ação", acao, StateHasChanged, Notificacoes.Erro, x => RecusaSemCampo(a, x), ex => Log.LogWarning(ex, "Recepção do dia: sem resposta ao gravar"));
+            if (r is not { Ok: true })
             {
-                // Nada de botão mudo (R2, B30): a recusa que não tem campo à vista vira aviso. Ex.: "Escolha a sala…" quando a clínica
-                // ainda não tem sala (o campo "Chamar para" nem aparece) ou quando se chama pela linha, com o pop-out fechado.
-                if (RecusaSemCampo(a, _r) is { } frase) Notificacoes.Erro(frase);
+                // Nada de botão mudo (R2, B30): a recusa sem campo à vista vira aviso ("Escolha a sala…" sem sala, ou chamando pela linha).
+                if (naHora is null && r is not null && RecusaSemCampo(a, r) is { } frase) Notificacoes.Erro(frase);
                 return;
             }
 
-            Notificacoes.Sucesso(_r.Mensagem.Contains(a.Paciente, StringComparison.Ordinal) || _r.Mensagem.EndsWith(')') ? _r.Mensagem : $"{_r.Mensagem} {a.Paciente}.");
+            Notificacoes.Sucesso(r.Mensagem.Contains(a.Paciente, StringComparison.Ordinal) || r.Mensagem.EndsWith(')') ? r.Mensagem : $"{r.Mensagem} {a.Paciente}.");
             if (feito is not null)
             {
                 _feito = feito;
@@ -1058,12 +1058,11 @@ else
                 catch (JSDisconnectedException) { }
                 catch (InvalidOperationException) { }
             }
-            _chegada = null;
-            _feito = null;
+            (_chegada, _feito) = (null, null);
             await CarregarAsync();
-            if (_leitura.Dado?.Itens.FirstOrDefault(x => x.AgendamentoId == a.AgendamentoId) is { } nova) await PrepararAsync(nova);
+            if (_naHora.Da(_leitura.Dado?.Itens, a.AgendamentoId) is { } nova) await PrepararAsync(nova);
         }
-        finally { _gravando = false; }
+        finally { if (naHora is null) _gravando = false; }
     }
 
     // ───────────── Nunca pop-out sobre pop-out: prioridade e receber abrem NO LUGAR do detalhe (cancelar, sem volta, confirma por cima) ─────────────
@@ -1071,8 +1070,9 @@ else
 
     private void FecharVistasNoLugar() { _cancelando = null; _corrigindo = null; _recebendoNoLugar = null; }
 
-    private async Task RecebidoNoLugarAsync()
+    private async Task RecebidoAsync(AgendamentoNaTela? a)
     {
+        if (a is not null) _naHora.Mostrar(a.AgendamentoId, LinhasNaHora.Pago());
         _recebendoNoLugar = null;
         await CarregarAsync();
     }
@@ -1097,7 +1097,7 @@ else
             {
                 <VistaNoLugar Id="receber" Titulo="Receber" Subtitulo="@r.Paciente" RotuloDoVoltar="Voltar ao paciente" OnVoltar="() => _recebendoNoLugar = null">
                     <ReceberNoBalcao AgendamentoId="@r.AgendamentoId" Paciente="@r.Paciente" Embutido="true" RotuloDaAcao="@(t => $"Receber {t}")"
-                                     OnRecebido="RecebidoNoLugarAsync" OnFechar="() => _recebendoNoLugar = null" />
+                                     OnRecebido="() => RecebidoAsync(r)" OnFechar="() => _recebendoNoLugar = null" />
                 </VistaNoLugar>
             };
         return null;
@@ -1461,7 +1461,7 @@ else
         if (Ag is not { } id || id == _agVisto) return;
         _agVisto = id;
         _escolhido = id;
-        if (_leitura.Dado?.Itens.FirstOrDefault(a => a.AgendamentoId == id) is { } a) await PrepararAsync(a);
+        if (_naHora.Da(_leitura.Dado?.Itens, id) is { } a) await PrepararAsync(a);
     }
 
     private void AoMudarDeEndereco(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)

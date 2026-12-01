@@ -22,7 +22,8 @@ public sealed partial class ServicoDaAgenda
             var dias = RegrasDasSessoesDoPacote.RitmoSugerido(a.Data.DayOfWeek, diasDaGrade);
             // QA de design (26/11/2026): nada de palpite. Fora da grade (um encaixe às 02:30), vale o horário da grade mais perto no mesmo
             // dia da semana; sem grade nesse dia, não há ritmo a sugerir (a tela mostra "Marque pela Agenda").
-            var horarios = agenda?.Horarios(a.Data) ?? [];
+            // v98-2: o horário sugerido é um dos que se oferecem (o passo da duração desta sessão), como em toda a agenda.
+            var horarios = agenda is null ? [] : ProcuraDeHorario.Passos(agenda, a.Data, a.DuracaoEmMinutos);
             if (horarios.Count == 0)
             {
                 throw new RegraVioladaException($"A clínica não abre neste dia da semana: marque as sessões pela Agenda.", "ritmo");

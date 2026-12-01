@@ -157,5 +157,17 @@ public static class RotulosDaRecepcao
             .Select(a => (Guid?)a.AgendamentoId)
             .FirstOrDefault();
     }
-}
 
+    /// <summary>
+    /// D1 (teste de uso, 01/12/2026): o que o fim do Remarcar diz do horário antigo. "Ficou livre" só quando a regra dos livres
+    /// confirma (<paramref name="livre"/>: o horário está entre os que se oferecem). O encaixe posto por cima de outro paciente não
+    /// libera nada: o outro continua ali. Sem a conferência (a leitura falhou), não afirma nada.
+    /// </summary>
+    public static (string Titulo, string Detalhe, bool Ok) HorarioAntigo(bool? livre, bool eraEncaixe, string quando) => livre switch
+    {
+        true => ("O horário antigo ficou livre", quando, true),
+        false when eraEncaixe => ("O horário antigo não ficou livre", $"{quando}: era encaixe, o outro paciente continua nele", false),
+        false => ("O horário antigo não ficou livre", $"{quando}: não está entre os livres agora (outro paciente, um bloqueio ou já passou)", false),
+        null => ("O horário antigo não foi conferido", $"{quando}: veja na agenda se ficou livre", false),
+    };
+}

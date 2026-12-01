@@ -1393,7 +1393,7 @@
     private async Task FecharRemarcarAsync()
     {
         _remarcar = null;
-        if (_vagaDoRemarcar is { } vaga && !_bloqueando) await MostrarVagaAbertaAsync(vaga);
+        if (_vagaDoRemarcar is { Ocupada: false } vaga && !_bloqueando) await MostrarVagaAbertaAsync(vaga);   // D1: só a vaga que ficou livre
         _vagaDoRemarcar = null;
     }
 
