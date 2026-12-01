@@ -287,9 +287,9 @@
 
         _feito = true;
         // D1 (teste de uso, 01/12/2026): "livre agora" só quando a regra dos livres confirma. O encaixe posto por cima de outro paciente
-        // não libera o horário. Quem hospeda recebe a vaga como antes (nulo é o desfazer).
+        // não libera o horário: a vaga vai marcada Ocupada e não se oferece à lista de espera (nulo continua sendo o desfazer).
         _antigoLivre = await AntigoLivreAsync(a);
-        await OnRemarcado.InvokeAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio));
+        await OnRemarcado.InvokeAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio) { Ocupada = _antigoLivre != true });
     }
 
     private async Task<bool?> AntigoLivreAsync(AgendamentoNaTela a)
