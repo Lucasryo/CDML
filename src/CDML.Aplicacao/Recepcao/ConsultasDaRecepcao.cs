@@ -176,10 +176,16 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         // Todos: o mesmo dia de cada profissional com agenda, junto (os horários de todos, pelo horário; a coluna Profissional diz de quem).
         // v91: todo profissional ativo tem agenda (o horário da clínica), não só quem tinha grade gravada.
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).Select(p => p.Id), ct).ConfigureAwait(false);
+        // CI da v98 (dc969420): o que é igual para todos (os bloqueios da semana, os profissionais e os tipos que dão a duração) é
+        // lido UMA vez aqui, não uma vez por profissional (o Meu dia da gestão passava das 120 idas ao banco).
+        var bloqueios = await BloqueiosAtivosAsync(inicio, inicio.AddDays(6), ct).ConfigureAwait(false);
+        var ativos = await ProfissionaisAtivosAsync(ct).ConfigureAwait(false);
+        var tipos = await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>(), ct).ConfigureAwait(false);
         var porDia = new SortedDictionary<DateOnly, (bool Atende, int Livres, List<AgendamentoNaTela> Itens)>();
         foreach (var id in profissionais)
         {
-            foreach (var d in await DiasAsync(id, inicio, ct).ConfigureAwait(false))
+            var duracao = DuracaoDoAgendar(ativos.FirstOrDefault(p => p.ProfissionalId == id)?.TipoMaisUsado, tipos);
+            foreach (var d in await DiasAsync(id, inicio, ct, new LidoUmaVez(bloqueios, duracao)).ConfigureAwait(false))
             {
                 var atual = porDia.TryGetValue(d.Data, out var x) ? x : (Atende: false, Livres: 0, Itens: new List<AgendamentoNaTela>());
                 atual.Itens.AddRange(d.Agendamentos);
@@ -290,17 +296,21 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         return lista.OrderBy(h => h.Inicio).ToList();
     }
 
-    private async Task<IReadOnlyList<DiaNaSemana>> DiasAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct)
+    /// <summary>O que a semana de vários profissionais lê uma vez só: os bloqueios e a duração dos livres de cada um.</summary>
+    private sealed record LidoUmaVez(IReadOnlyList<BloqueioDaAgenda> Bloqueios, int? Duracao);
+
+    private async Task<IReadOnlyList<DiaNaSemana>> DiasAsync(Guid profissionalId, DateOnly inicio, CancellationToken ct, LidoUmaVez? lido = null)
     {
         var fim = inicio.AddDays(6);
         var agenda = await GradeDaClinica.DoProfissionalAsync(Dados, profissionalId, ct).ConfigureAwait(false);
         var agendamentos = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data >= inicio && a.Data <= fim), ct).ConfigureAwait(false);
         var naTela = (await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.Data >= inicio && a.Data <= fim
             && a.Situacao != SituacaoDoAgendamento.Cancelado), ct).ConfigureAwait(false)).ToLookup(a => a.Data);
-        var bloqueios = await BloqueiosAtivosAsync(inicio, fim, ct).ConfigureAwait(false);
+        var bloqueios = lido?.Bloqueios ?? await BloqueiosAtivosAsync(inicio, fim, ct).ConfigureAwait(false);
         // v98-2: a Minha agenda e a semana oferecem os livres da grade da Agenda (a duração do tipo que ele mais marca, no passo dela).
-        var maisUsado = (await ProfissionaisAtivosAsync(ct).ConfigureAwait(false)).FirstOrDefault(p => p.ProfissionalId == profissionalId)?.TipoMaisUsado;
-        var duracao = DuracaoDoAgendar(maisUsado, await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>(), ct).ConfigureAwait(false));
+        var duracao = lido is not null ? lido.Duracao
+            : DuracaoDoAgendar((await ProfissionaisAtivosAsync(ct).ConfigureAwait(false)).FirstOrDefault(p => p.ProfissionalId == profissionalId)?.TipoMaisUsado,
+                await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>(), ct).ConfigureAwait(false));
         var dias = new List<DiaNaSemana>();
         for (var d = inicio; d <= fim; d = d.AddDays(1))
         {
