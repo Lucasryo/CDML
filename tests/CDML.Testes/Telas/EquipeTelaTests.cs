@@ -114,6 +114,7 @@ public class EquipeTelaTests : ContextoDasTelas
         t.Find("[data-senha-provisoria]").TextContent.Should().Contain("Senha provisória");
         t.Find("[data-ainda-falta]").TextContent.Should().Contain("Sem preço · Sem repasse").And.NotContain("Sem agenda");
         t.FindAll("[data-sem-acesso-escolhido]").Should().BeEmpty("prova negativa: com login, nada de \"sem acesso (escolhido)\"");
+        t.FindAll("[data-ainda-falta] [data-separador]").Should().HaveCount(1, "dois itens, um separador entre eles");
         t.Find("[data-acao=fluxo-principal]").TextContent.Should().Contain("Ver a agenda dele");
 
         NaFila(t, () => t.Find("[data-acao=fluxo-fechar]").Click());
@@ -169,6 +170,36 @@ public class EquipeTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=fluxo-fechar]").Click());
         Esperar(t, () => t.FindAll("[data-profissional='000808']").Count == 1);
         t.Find("[data-profissional='000808']").ParentElement!.TextContent.Should().Contain("Sem acesso");
+    }
+
+    [Fact]
+    public void F4_com_um_item_so_no_que_falta_nao_sobra_separador()
+    {
+        // Reteste do F4 (01/12): "Ainda falta: · Sem repasse": o separador sobrava antes do 1º item quando o "sem acesso"
+        // escolhido saía da lista. Aqui: sem acesso escolhido e um preço digitado, só o repasse falta.
+        var t = Abrir();
+        AbrirGuia(t);
+        QuemEOQueFaz(t, "Dr. Um Item Teste", null, "Profissional sem acesso ao sistema");
+        Conselho(t, "000909", "225125");
+        Proximo(t);
+        EsperarPasso(t, "valores");
+        var outro = t.FindAll("[data-fluxo-corpo] [role=radio], [data-fluxo-corpo] .segmento").FirstOrDefault(b => b.TextContent.Trim() == "Outro valor");
+        if (outro is not null)
+        {
+            NaFila(t, () => outro.Click());
+            var campo = t.FindAll("[data-fluxo-corpo] input.entrada").First(i => i.GetAttribute("inputmode") == "decimal" || (i.Id ?? "").Contains("valor", StringComparison.Ordinal));
+            NaFila(t, () => campo.Change("250,00"));
+        }
+        Proximo(t);
+        PularAteOResumo(t);
+        Proximo(t);
+        Esperar(t, () => t.FindAll("[data-profissional-cadastrado]").Count == 1);
+        var falta = t.Find("[data-ainda-falta]");
+        var itens = falta.QuerySelectorAll("[data-selo]").Select(e => e.TextContent).ToList();
+        var separadores = falta.QuerySelectorAll("[data-separador]").Length;
+        itens.Should().Equal(["Sem repasse"], "sem acesso escolhido e com preço, só o repasse falta");
+        separadores.Should().Be(0, "com um item só, nenhum separador");
+        falta.TextContent.Should().NotMatchRegex(@"Ainda falta:\s*·", "prova negativa: nunca antes do 1º item");
     }
 
     [Fact]
