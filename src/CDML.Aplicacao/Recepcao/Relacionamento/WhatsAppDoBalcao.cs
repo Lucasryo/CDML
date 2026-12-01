@@ -71,7 +71,7 @@ public static class WhatsAppDoBalcao
         {
             ["primeiro_nome"] = a.Paciente.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? a.Paciente,
             ["clinica"] = textos.Clinica,
-            ["profissional"] = a.Profissional,
+            ["profissional"] = ProfissionalSemEspecialidade(a.Profissional),
             ["data"] = a.Data.ToString("dddd, dd/MM", PtBr),
             ["hora"] = a.Inicio.ToString("HH\\:mm", CultureInfo.InvariantCulture),
             ["endereco"] = string.IsNullOrWhiteSpace(textos.Endereco) ? textos.Clinica : textos.Endereco.Trim(),
@@ -83,6 +83,13 @@ public static class WhatsAppDoBalcao
         // Nenhuma chave sobra para o paciente ler: a que o sistema não conhece sai do texto.
         return System.Text.RegularExpressions.Regex.Replace(texto, @"\s*\{\{\s*[a-z0-9_]+\s*\}\}", string.Empty);
     }
+
+    /// <summary>
+    /// O nome do profissional sem o "(Ginecologia)" do fim (revisão da Qualidade do 33fa088b): a especialidade diz do que a pessoa
+    /// trata, numa mensagem que fica no celular, às vezes compartilhado.
+    /// </summary>
+    public static string ProfissionalSemEspecialidade(string profissional) =>
+        System.Text.RegularExpressions.Regex.Replace(profissional ?? string.Empty, @"\s*\([^()]*\)\s*$", string.Empty).Trim();
 
     /// <summary>O wa.me com o número do paciente e o texto codificado; nulo sem celular (nunca um wa.me sem número).</summary>
     public static string? Link(MensagemDoBalcao mensagem, AgendamentoNaTela a, TextosDoBalcao textos)

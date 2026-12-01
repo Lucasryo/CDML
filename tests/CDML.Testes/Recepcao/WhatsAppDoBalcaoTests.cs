@@ -83,4 +83,19 @@ public class WhatsAppDoBalcaoTests
         FluentActions.Invoking(() => ModeloDeWhatsAppDoCrm.Criar("retorno_x", "pt_BR", CategoriaDoModeloDoCrm.Marketing, FinalidadeDoModeloDoCrm.Retorno,
             "Venha em {{endereco}}", null, autor, agora)).Should().Throw<CDML.Dominio.Financeiro.RegraVioladaException>("o modelo da Meta não sabe preencher o endereço");
     }
+
+    /// <summary>Revisão da Qualidade do 33fa088b: a especialidade do profissional ("(Ginecologia)") nunca vai na mensagem.</summary>
+    [Theory]
+    [InlineData("Dra. Diana Fictícia (Ginecologia)", "Dra. Diana Fictícia")]
+    [InlineData("Dr. Exemplo (Psiquiatria) ", "Dr. Exemplo")]
+    [InlineData("Dra. Ana Exemplo", "Dra. Ana Exemplo")]
+    public void A_especialidade_do_profissional_nao_vai_na_mensagem(string profissional, string esperado)
+    {
+        WhatsAppDoBalcao.ProfissionalSemEspecialidade(profissional).Should().Be(esperado);
+        var a = Horario() with { Profissional = profissional };
+        foreach (var m in new[] { MensagemDoBalcao.Aviso, MensagemDoBalcao.PedidoDeConfirmacao })
+        {
+            WhatsAppDoBalcao.Texto(m, a, Clinica).Should().Contain($"com {esperado}").And.NotContain("(");
+        }
+    }
 }
