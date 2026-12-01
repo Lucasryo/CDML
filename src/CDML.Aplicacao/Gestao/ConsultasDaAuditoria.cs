@@ -244,6 +244,31 @@ public sealed class ConsultasDaAuditoria(IDadosDoFinanceiro dados, IUsuarioAtual
                 pacienteDe[x.Id] = x.PacienteId;
         }
 
+        // F2 (teste de uso do Master, 01/12/2026): o recebimento da conta da paciente (movimento.baixa, na conta) saía com Paciente "—".
+        // A conta, o movimento e o recebimento do balcão dizem de quem são; só vira nome quando a contraparte é paciente (o nome
+        // abaixo só lê pacientes), então conta de fornecedor continua sem paciente.
+        var titulos = Ids(nameof(Titulo));
+        if (titulos.Length > 0)
+        {
+            foreach (var x in await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => titulos.Contains(t.Id)).Select(t => new { t.Id, t.ContraparteId }), ct).ConfigureAwait(false))
+                pacienteDe[x.Id] = x.ContraparteId;
+        }
+
+        var movimentos = Ids(nameof(Movimento));
+        if (movimentos.Length > 0)
+        {
+            foreach (var x in await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => movimentos.Contains(m.Id) && m.ContraparteId != null)
+                         .Select(m => new { m.Id, m.ContraparteId }), ct).ConfigureAwait(false))
+                pacienteDe[x.Id] = x.ContraparteId!.Value;
+        }
+
+        var recebimentos = Ids(nameof(RecebimentoNoBalcao));
+        if (recebimentos.Length > 0)
+        {
+            foreach (var x in await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => recebimentos.Contains(r.Id)).Select(r => new { r.Id, r.PacienteId }), ct).ConfigureAwait(false))
+                pacienteDe[x.Id] = x.PacienteId;
+        }
+
         Guid? PacienteDa(Bruta b) => b.PacienteId ?? (b.EntidadeId is { } id
             ? b.Entidade is nameof(Contraparte) or nameof(Paciente) ? id : pacienteDe.TryGetValue(id, out var p) ? p : null
             : null);

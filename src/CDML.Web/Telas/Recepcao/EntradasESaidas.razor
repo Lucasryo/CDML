@@ -370,7 +370,7 @@
 
     /// <summary>D5: quem lançou desfaz nos primeiros minutos; depois, quem pode devolver estorna (o motor confere de novo).</summary>
     private bool PodeDesfazerSaida(LancamentoDoDia l) => PodeEstornar
-        || (l.LancadoPor == Usuario.Nome && Relogio.Agora - l.Em <= TimeSpan.FromMinutes(CDML.Aplicacao.Recepcao.ServicoDoBalcao.MinutosParaDesfazerSaida));
+        || (l.LancadoPorId is { } quem && quem == Usuario.Id && Relogio.Agora - l.Em <= TimeSpan.FromMinutes(CDML.Aplicacao.Recepcao.ServicoDoBalcao.MinutosParaDesfazerSaida));
 
     private string TituloDoEstorno => EstornandoSaida ? "Desfazer a saída?" : PodeEstornar ? "Devolver o recebimento?" : "Pedir a devolução?";
 

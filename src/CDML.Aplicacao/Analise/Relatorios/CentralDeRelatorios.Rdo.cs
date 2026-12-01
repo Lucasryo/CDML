@@ -72,6 +72,9 @@ public sealed partial class CentralDeRelatorios
         public decimal Recebido => LeituraDasEntradasESaidas.Totais(Linhas.Select(l => l.Lancamento)).Entrou;
         public decimal Saiu => LeituraDasEntradasESaidas.Totais(Linhas.Select(l => l.Lancamento)).Saiu;
         public int Divisor => Realizados.Count(h => h.NoDivisor);
+
+        /// <summary>O faturado que entra no ticket (sem a sessão de pacote nem o atendimento sem valor): o numerador que a tela mostra.</summary>
+        public decimal FaturadoDoTicket => Realizados.Where(h => h.NoDivisor).Sum(h => h.Faturado ?? 0m);
         public decimal? Ticket => TicketDe(Realizados);
         public decimal? Ocupacao => Pct(Agendados, Ofertados);
         public decimal? ReceitaPorHorario => Ofertados == 0 ? null : Math.Round(Faturado / Ofertados, 2, MidpointRounding.AwayFromZero);
@@ -79,6 +82,17 @@ public sealed partial class CentralDeRelatorios
         public decimal RecebidoDe(Func<EntradaOuSaida, bool> filtro) => Entradas.Where(filtro).Sum(Sinal);
 
         public AtendimentoDoRecebimento? Atendimento(EntradaOuSaida l) => l.AgendamentoId is { } a && atendimentos.TryGetValue(a, out var x) ? x : null;
+    }
+
+    /// <summary>
+    /// F1 (teste de uso do Master, 01/12/2026): "Ticket médio R$ 120 = faturado ÷ 1" não fechava com o faturado de R$ 216 (a sessão de
+    /// pacote entra no faturado e fica fora do ticket). O texto mostra o numerador de verdade e diz o que ficou fora.
+    /// </summary>
+    private static string TextoDoTicket(Corte c)
+    {
+        var divisor = Quantos(c.Divisor, "atendimento com valor", "atendimentos com valor");
+        if (c.FaturadoDoTicket == c.Faturado) return $"faturado ÷ {divisor}";
+        return $"{Dinheiro(c.FaturadoDoTicket)} ÷ {divisor} (sessão de pacote e atendimento sem valor ficam fora)";
     }
 
     /// <summary>Ticket médio (Chefe, 26/11/2026): o faturado dos realizados com valor maior que zero ÷ quantos são; sem nenhum, sem dado.</summary>
@@ -163,7 +177,7 @@ public sealed partial class CentralDeRelatorios
             new("Faturado", periodo.Faturado, TipoDaColuna.Dinheiro, semValor > 0 ? Quantos(semValor, "atendimento sem valor", "atendimentos sem valor") : umDia ? $"{Dinheiro(acc.Faturado)} no mês até o dia" : "dos atendimentos realizados"),
             new("Recebido", periodo.Recebido, TipoDaColuna.Dinheiro, umDia ? $"{Dinheiro(acc.Recebido)} no mês até o dia" : "toda entrada do período menos estornos"),
             new("A receber", periodo.AReceber, TipoDaColuna.Dinheiro, "dos atendimentos realizados, inclui quem saiu sem pagar"),
-            new("Ticket médio", periodo.Ticket, TipoDaColuna.Dinheiro, periodo.Divisor == 0 ? "sem atendimento com valor" : $"faturado ÷ {Quantos(periodo.Divisor, "atendimento com valor", "atendimentos com valor")}"),
+            new("Ticket médio", periodo.Ticket, TipoDaColuna.Dinheiro, periodo.Divisor == 0 ? "sem atendimento com valor" : TextoDoTicket(periodo)),
             new("Espera média", espera, TipoDaColuna.Minutos, "da chegada ao início do atendimento"),
         };
 

@@ -55,6 +55,7 @@ public class BalcaoDoTesteDeUsoNoBancoTests
         var dia = await es.DiaAsync(new FiltroDoDia(Hoje));
         dia.Saiu.Should().Be(100m, "a saída estornada sai do total do dia");
         dia.Lancamentos.Single(l => l.Id == confirmada.Valor).Situacao.Should().Be(SituacaoDoLancamento.Estornado);
+        dia.Lancamentos.Single(l => l.Id == troco.Valor).LancadoPorId.Should().Be(JoanaId, "a tela compara quem lançou pelo Id, não pelo nome");
         (await es.EstornarSaidaAsync(confirmada.Valor, "De novo")).Sucesso.Should().BeFalse("não se estorna duas vezes");
 
         // Passado o prazo, a recepção não desfaz mais; outra recepcionista nunca desfaz a saída de quem lançou; o financeiro estorna.
@@ -113,5 +114,27 @@ public class BalcaoDoTesteDeUsoNoBancoTests
 
         (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(id, new ConferenciaDaChegada("(11) 90000-0001", null, null))).Sucesso.Should().BeTrue();
         (await whatsApp.ConfirmacoesAsync(Hoje)).Quantos(GrupoDaConfirmacao.Confirmado).Should().Be(2, "chegar não tira da conta de confirmadas");
+    }
+
+    /// <summary>F2 (teste de uso do Master, 01/12/2026): na Auditoria, o recebimento da conta da paciente saía com Paciente "—".</summary>
+    [FatoComBanco]
+    public async Task Na_auditoria_o_recebimento_da_conta_e_do_balcao_mostram_a_paciente()
+    {
+        var c = await BalcaoNoBancoTests.CenarioAsync();
+        await using var a = c.A;
+        Joana(a);
+        // Marcar lança a conta prevista da paciente (Contas a receber); o financeiro dá baixa nela.
+        var marcada = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje.AddDays(1), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null));
+        marcada.Sucesso.Should().BeTrue(marcada.Mensagem);
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(BalcaoNoBancoTests.Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 350m)))).Sucesso.Should().BeTrue();
+        a.Usuario.EntrarComoGestor();
+        var chave = ServicoDoBalcao.ChaveDoAtendimento(marcada.Valor!.AgendamentoId);
+        var parcela = await a.Banco().Set<Titulo>().Where(t => t.ChaveDeOrigem == chave).SelectMany(t => t.Parcelas).Select(p => p.Id).SingleAsync();
+        (await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(parcela, c.Banco, Hoje, 350m))).Sucesso.Should().BeTrue();
+
+        a.Usuario.Entrar("Renata Gestora", [CDML.Aplicacao.Gestao.PermissoesDaGestao.VerAuditoria]);
+        var linhas = (await a.Servico<CDML.Aplicacao.Gestao.IConsultasDaAuditoria>().ListarAsync(new CDML.Aplicacao.Gestao.FiltroDaAuditoria(Hoje, Hoje, PorPagina: 100))).Itens;
+        linhas.Single(l => l.Acao == "movimento.baixa").Paciente.Should().Be("Paciente Exemplo Balcão", "a conta é da paciente");
+        linhas.Single(l => l.Acao == "balcao.recebido").Paciente.Should().Be("Paciente Exemplo Balcão");
     }
 }

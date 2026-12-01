@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Analise.Relatorios;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Particular;
@@ -100,5 +101,37 @@ public class RepasseDoTesteDeUsoNoBancoTests
         var semRegra = previa.ParticularDeFora.Should().ContainSingle(f => f.MotivoDoParticular == MotivoDoParticularDeFora.SemRegra).Subject;
         semRegra.Guias.Should().Be(2, "dois atendimentos sem regra na data");
         semRegra.Frase.Should().Contain("na data do atendimento (de 03/11 a 05/11/2026)").And.Contain("a regra precisa valer desde 03/11/2026");
+    }
+
+    /// <summary>
+    /// F1 (teste de uso do Master, 01/12/2026): o RDO dizia "Faturado R$ 216", o repasse "R$ 336 produzidos" e o ticket "R$ 120 = faturado
+    /// ÷ 1". Um dia montado: a consulta paga avulsa (de quem depois comprou pacote), outra consulta paga e uma sessão do pacote, as três
+    /// atendidas. Faturado do RDO = produção do repasse; o ticket diz o numerador de verdade (a sessão de pacote fica fora).
+    /// </summary>
+    [FatoComBanco]
+    public async Task Rdo_repasse_e_ticket_medio_batem_no_mesmo_dia()
+    {
+        var (a, prof, paciente, _) = await MontarAsync(new DateOnly(2026, 1, 1));
+        await using var _a = a;
+        var avulsa = await MarcarEReceberAsync(a, prof, paciente, Hoje, 10);
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Pacote fictício de 5 retornos", TipoDeAgendamento.Consulta, null, 5, 480m, 90))).Valor;
+        (await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Dinheiro)))).Sucesso.Should().BeTrue();
+        var sessao = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, prof, Hoje, new TimeOnly(11, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;
+        var outra = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo Outra", null, new DateOnly(1979, 2, 3),
+            RecepcaoNoBancoTests.Cpf("518237465"), SexoDoPaciente.Masculino, "(11) 90000-0005", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
+        var paga = await MarcarEReceberAsync(a, prof, outra, Hoje, 12);
+        foreach (var id in new[] { avulsa, sessao, paga }) await AtenderAsync(a, id);
+
+        var rdo = await a.Servico<ICentralDeRelatorios>().GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, Hoje, Hoje));
+        decimal Numero(string rotulo) => Convert.ToDecimal(rdo.Numeros.Single(n => n.Rotulo == rotulo).Valor, System.Globalization.CultureInfo.InvariantCulture);
+        var previa = (await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(prof, 2026, 11))!;
+
+        Numero("Atendimentos realizados").Should().Be(3);
+        previa.Producao.Select(l => l.AgendamentoId).Distinct().Should().HaveCount(3, "os mesmos 3 atendimentos, cada um uma vez");
+        Numero("Faturado").Should().Be(336m, "120 + 120 das consultas pagas + 96 da sessão (480 ÷ 5)");
+        previa.Producao.Sum(l => l.ValorBase).Should().Be(Numero("Faturado"), "o produzido do repasse é o faturado do RDO");
+        Numero("Ticket médio").Should().Be(120m, "240 das 2 consultas ÷ 2: a sessão de pacote fica fora do ticket");
+        rdo.Numeros.Single(n => n.Rotulo == "Ticket médio").Apoio.Should().Be("R$ 240,00 ÷ 2 atendimentos com valor (sessão de pacote e atendimento sem valor ficam fora)");
     }
 }
