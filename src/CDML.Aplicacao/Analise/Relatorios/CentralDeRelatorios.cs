@@ -281,7 +281,7 @@ public sealed partial class CentralDeRelatorios(
         var porForma = formas.Select(f => Linha(f.Nome, f.Valor, totalFormas == 0 ? null : (object)Math.Round(f.Valor * 100m / totalFormas, 1, MidpointRounding.AwayFromZero))).ToList();
 
         // v99 (Chefe, 01/12/2026): sem o recurso "Saldo em contas", o "Caixa por dia" fica sem a coluna do saldo no fim do dia.
-        var comSaldo = recursos is null || await recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas, ct).ConfigureAwait(false);
+        var comSaldo = await CDML.Aplicacao.Recursos.RecursoNoMotor.LigadoAsync(recursos, CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas, ct).ConfigureAwait(false);
         var caixa = fluxo.Periodos.Where(d => d.Entraram != 0 || d.Sairam != 0)
             .Select(d => comSaldo ? Linha(d.Inicio, d.Entraram, d.Sairam, d.Entraram - d.Sairam, d.SaldoReal) : Linha(d.Inicio, d.Entraram, d.Sairam, d.Entraram - d.Sairam)).ToList();
         var colunasDoCaixa = new List<(string, TipoDaColuna)> { ("Dia", TipoDaColuna.Data), ("Entrou", TipoDaColuna.Dinheiro), ("Saiu", TipoDaColuna.Dinheiro), ("Diferença", TipoDaColuna.Dinheiro) };

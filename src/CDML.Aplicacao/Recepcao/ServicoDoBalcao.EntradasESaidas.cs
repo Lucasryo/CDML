@@ -134,7 +134,7 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
     {
         if (saida.ConfirmouNegativo) return;
         // v99 (Chefe, 01/12/2026): sem o recurso "Saldo em contas" a clínica não tem caixa: não há gaveta para ficar negativa.
-        if (recursos is not null && !await recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas, ct).ConfigureAwait(false)) return;
+        if (!await CDML.Aplicacao.Recursos.RecursoNoMotor.LigadoAsync(recursos, CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas, ct).ConfigureAwait(false)) return;
         var linhas = (await LeituraDasEntradasESaidas.DoPeriodoAsync(Dados, Hoje, Hoje, ct).ConfigureAwait(false)).Select(l => l.Lancamento)
             .Where(l => l.Forma == saida.Forma);
         var (entrou, saiu) = LeituraDasEntradasESaidas.Totais(linhas);

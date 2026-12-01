@@ -184,6 +184,51 @@ public class SemSaldoEmContasTests : ContextoDasTelas
         caixa.Linhas.Should().NotBeEmpty().And.OnlyContain(l => l.Count == esperadas.Length, "cada linha com uma célula por coluna");
     }
 
+    /// <summary>
+    /// v99 (Chefe, véspera dos recebimentos reais): no motor, a leitura do recurso que falha vale como LIGADO, o padrão de todo
+    /// recurso. A saída e o relatório nunca falham por isso; o cancelamento continua subindo.
+    /// </summary>
+    [Fact]
+    public async Task No_motor_a_leitura_que_falha_vale_ligado_e_o_cancelamento_sobe()
+    {
+        (await RecursoNoMotor.LigadoAsync(null, CatalogoDeRecursos.SaldoEmContas, default)).Should().BeTrue("sem o serviço, o padrão");
+        (await RecursoNoMotor.LigadoAsync(new RecursosQueFalham(), CatalogoDeRecursos.SaldoEmContas, default)).Should().BeTrue("a falha vale o padrão");
+        (await RecursoNoMotor.LigadoAsync(new RecursosDesligados([CatalogoDeRecursos.SaldoEmContas]), CatalogoDeRecursos.SaldoEmContas, default)).Should().BeFalse("controle: desligado é desligado");
+        var cancelar = () => RecursoNoMotor.LigadoAsync(new RecursosQueFalham(new OperationCanceledException()), CatalogoDeRecursos.SaldoEmContas, default);
+        await cancelar.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task Com_a_leitura_do_recurso_falhando_a_saida_e_o_relatorio_seguem_como_ligado()
+    {
+        Services.Replace(ServiceDescriptor.Scoped<IServicoDeRecursos>(_ => new RecursosQueFalham()));
+        var hoje = Services.GetRequiredService<CDML.Aplicacao.Portas.IRelogio>().Hoje;
+        var r = await Services.GetRequiredService<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios>()
+            .GerarAsync(new CDML.Aplicacao.Analise.Relatorios.PedidoDeRelatorio(CDML.Aplicacao.Analise.Relatorios.TipoDeRelatorio.Financeiro, hoje.AddDays(1 - hoje.Day), hoje));
+        r.Tabelas.Single(x => x.Titulo == "Caixa por dia").Colunas.Select(c => c.Rotulo).Should().Contain("Saldo no fim do dia");
+
+        var t = AbrirEntradasESaidas();
+        t.FindAll("[data-numero=saldo]").Should().ContainSingle("a tela também fica como ligada");
+        NaFila(t, () => t.Find("[data-acao=lancar-saida]").Click());
+        Esperar(t, () => t.FindAll("#ls-valor").Count == 1 && t.FindAll("#ls-categoria").Count == 1);
+        NaFila(t, () => t.Find("#ls-valor").Change("5.000,00"));
+        NaFila(t, () => t.Find("#ls-motivo").Input("Retirada grande (teste)"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-saida]").Click());
+        Esperar(t, () => t.FindAll("[data-confirmar-negativo]").Count == 1);
+        t.FindAll("[data-flutuante=lancar-saida] [role=alert], [data-flutuante=lancar-saida] .aviso--erro").Should().BeEmpty("a falha da leitura não vira erro na tela");
+    }
+
+    private sealed class RecursosQueFalham(Exception? erro = null) : IServicoDeRecursos
+    {
+        private Exception Erro => erro ?? new InvalidOperationException("banco fora (teste)");
+
+        public Task<bool> EstaLigadoAsync(string chave, CancellationToken ct = default) => Task.FromException<bool>(Erro);
+
+        public Task<bool> EstaLigadoParaAsync(string chave, Guid? usuarioId, CancellationToken ct = default) => Task.FromException<bool>(Erro);
+
+        public Task<IReadOnlySet<string>> DesligadosAsync(CancellationToken ct = default) => Task.FromException<IReadOnlySet<string>>(Erro);
+    }
+
     private sealed class RecursosDesligados(string[] desligados) : IServicoDeRecursos
     {
         public Task<bool> EstaLigadoAsync(string chave, CancellationToken ct = default) => Task.FromResult(!desligados.Contains(chave));
