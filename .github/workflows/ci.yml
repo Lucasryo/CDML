@@ -414,10 +414,9 @@ jobs:
       - name: Navegador (Chromium do Playwright)
         run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
       # v98-2, item 12: os robôs também contra o sistema de verdade (não só a prévia): cada um dos 4 perfis abre toda tela.
-      # Por ora só avisa (continue-on-error): na estreia (30/11) achou 2 defeitos de verdade (serviço injetado direto na tela,
-      # com o DbContext do circuito: Relatórios e Exames de imagem). Volta a reprovar quando eles forem corrigidos.
+      # Reprova: na estreia (30/11) achou 2 defeitos de verdade (serviço injetado direto na tela, com o DbContext do circuito:
+      # Relatórios e Exames de imagem), corrigidos na rodada/v98 992b68ac (PorOperacao + TelasSemBancoDoCircuitoTests).
       - name: Todas as telas no sistema de verdade (4 perfis)
-        continue-on-error: true
         env:
           CDML_ROBOS: verdadeiro
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~.TodasAsTelasNoSistemaVerdadeiroTests." --logger "console;verbosity=normal"
