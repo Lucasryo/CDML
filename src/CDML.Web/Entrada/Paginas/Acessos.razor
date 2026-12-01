@@ -520,8 +520,7 @@ else
         _confirmarDesativar = false;
     }
 
-    private static string Iniciais(string nome) =>
-        string.Concat(nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+    private static string Iniciais(string nome) => CDML.Web.Design.TitulosDoPopout.Iniciais(nome); // uma regra só (teste de uso 01/12)
 
     private string Hora(DateTimeOffset quando) => quando.ToOffset(Relogio.Agora.Offset).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 

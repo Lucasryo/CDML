@@ -112,7 +112,8 @@ public class EquipeTelaTests : ContextoDasTelas
 
         Esperar(t, () => t.FindAll("[data-profissional-cadastrado]").Count == 1);
         t.Find("[data-senha-provisoria]").TextContent.Should().Contain("Senha provisória");
-        t.Find("[data-ainda-falta]").TextContent.Should().Contain("Sem preço").And.Contain("Sem repasse").And.NotContain("Sem agenda");
+        t.Find("[data-ainda-falta]").TextContent.Should().Contain("Sem preço · Sem repasse").And.NotContain("Sem agenda");
+        t.FindAll("[data-sem-acesso-escolhido]").Should().BeEmpty("prova negativa: com login, nada de \"sem acesso (escolhido)\"");
         t.Find("[data-acao=fluxo-principal]").TextContent.Should().Contain("Ver a agenda dele");
 
         NaFila(t, () => t.Find("[data-acao=fluxo-fechar]").Click());
@@ -162,6 +163,9 @@ public class EquipeTelaTests : ContextoDasTelas
         Proximo(t);
         Esperar(t, () => t.FindAll("[data-profissional-cadastrado]").Count == 1);
         t.FindAll("[data-senha-provisoria]").Should().BeEmpty("sem acesso, sem senha");
+        // F4 (teste de uso 01/12): "sem acesso" escolhido não é falta; o que falta vem separado por " · ".
+        t.Find("[data-ainda-falta]").TextContent.Should().NotContain("Sem acesso").And.Contain("Sem preço · Sem repasse");
+        t.Find("[data-sem-acesso-escolhido]").TextContent.Should().Be("Acesso: sem acesso (escolhido).");
         NaFila(t, () => t.Find("[data-acao=fluxo-fechar]").Click());
         Esperar(t, () => t.FindAll("[data-profissional='000808']").Count == 1);
         t.Find("[data-profissional='000808']").ParentElement!.TextContent.Should().Contain("Sem acesso");

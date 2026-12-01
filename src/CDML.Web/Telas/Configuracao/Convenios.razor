@@ -674,16 +674,7 @@ else
     private static IReadOnlyDictionary<string, object> DadosDaLinha(ItemDeConvenio c) =>
         new Dictionary<string, object> { ["data-cartao-convenio"] = c.ConvenioId, ["data-convenio"] = Chave(c.Situacao) };
 
-    private static string Iniciais(string nome)
-    {
-        var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => p.Length > 2 || char.IsUpper(p[0])).ToList();
-        return partes.Count switch
-        {
-            0 => "?",
-            1 => partes[0][..Math.Min(2, partes[0].Length)].ToUpperInvariant(),
-            _ => $"{char.ToUpperInvariant(partes[0][0])}{char.ToUpperInvariant(partes[^1][0])}",
-        };
-    }
+    private static string Iniciais(string nome) => CDML.Web.Design.TitulosDoPopout.Iniciais(nome); // uma regra só (teste de uso 01/12)
 
     /// <summary>O que a pessoa digita no novo preço.</summary>
     private sealed class FormularioDePreco
