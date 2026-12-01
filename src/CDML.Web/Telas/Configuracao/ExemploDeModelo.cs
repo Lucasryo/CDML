@@ -16,6 +16,8 @@ public static partial class ExemploDeModelo
         ["profissional"] = "Dra. Ana",
         ["data"] = "terça-feira, 01/12",
         ["hora"] = "09:30",
+        ["endereco"] = "Rua Exemplo, 100, Centro",
+        ["atendimento"] = "consulta",
     };
 
     /// <summary>O nome que a pessoa lê para cada variável (no lugar da chave).</summary>
@@ -26,6 +28,8 @@ public static partial class ExemploDeModelo
         "profissional" => "Profissional",
         "data" => "Data",
         "hora" => "Hora",
+        "endereco" => "Endereço da clínica",
+        "atendimento" => "Consulta ou retorno",
         _ => variavel.Replace('_', ' '),
     };
 

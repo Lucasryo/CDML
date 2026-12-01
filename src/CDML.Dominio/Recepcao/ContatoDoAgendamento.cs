@@ -28,6 +28,9 @@ public enum ResultadoDoContato
     /// <summary>A recepção avisou o paciente de uma mudança do dia (o profissional vai atrasar, não vem, sai mais cedo).</summary>
     Avisado = 7,
 
+    /// <summary>v100: a recepção abriu o WhatsApp do balcão (wa.me) com a mensagem pronta. O sistema não sabe se foi enviada.</summary>
+    MensagemAberta = 8,
+
     Outro = 9
 }
 
@@ -103,6 +106,7 @@ public sealed class ContatoDoAgendamento
         ResultadoDoContato.VaiCancelar => "Vai cancelar",
         ResultadoDoContato.NumeroErrado => "Número errado",
         ResultadoDoContato.Avisado => "Avisado da mudança",
+        ResultadoDoContato.MensagemAberta => "Mensagem pelo WhatsApp",
         _ => "Outro",
     };
 

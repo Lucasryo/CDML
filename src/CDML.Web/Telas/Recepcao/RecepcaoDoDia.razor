@@ -18,6 +18,7 @@
 @inject NavigationManager Nav
 @inject IPacotesNaTela Pacotes
 @inject IBalcaoNaTela Balcao
+@inject IRelacionamentoNaTela Relacionamento
 @inject Microsoft.Extensions.DependencyInjection.IServiceScopeFactory Escopos
 @inject CDML.Aplicacao.Recepcao.AvisosDaAgenda Avisos
 @inject CDML.Web.Ligacoes.ConexaoDoCircuito Conexao
@@ -128,7 +129,7 @@ else
         <TabelaExtrato TItem="AgendamentoNaTela" Itens="itens" Chave="a => a.AgendamentoId" Contexto="_dia" Legenda="Os pacientes do dia, pelo horário" AtributosDaLinha="a => AtributosDa(a, agoraId)"
                        RotuloDoDetalhe="Paciente escolhido" TituloDoDetalhe="a => a.Paciente" TamanhoDaPagina="DiaInteiro"
                        DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" NoLugar="@VistaNoLugarDoDia()">
-            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col" class="col-profissional">Profissional</th><th scope="col" class="slot-recepcao">Pagamento</th><th scope="col" class="slot-recepcao">Chegada</th><th scope="col" class="slot-recepcao">Falta</th></Cabecalho>
+            <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col" class="col-profissional">Profissional</th><th scope="col" class="slot-recepcao">Pagamento</th><th scope="col" class="slot-recepcao">Chegada</th><th scope="col" class="slot-recepcao">Falta</th><th scope="col" class="slot-recepcao slot-recepcao--whatsapp">WhatsApp</th></Cabecalho>
             <Linha Context="a">
                 <td class="num col-hora" data-horario>@if (a.AgendamentoId == agoraId) {<span class="marca-agora" data-marca-agora>Agora</span>}@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
                 <td class="col-folga">
@@ -141,6 +142,7 @@ else
                 <td class="slot-recepcao" data-slot="pagamento" @onclick:stopPropagation="true">@LugarDoPagamento(a)</td>
                 <td class="slot-recepcao" data-slot="chegada" @onclick:stopPropagation="true">@LugarDaChegada(a, agora)</td>
                 <td class="slot-recepcao" data-slot="falta" @onclick:stopPropagation="true">@LugarDaFalta(a)</td>
+                <td class="slot-recepcao slot-recepcao--whatsapp" data-slot="whatsapp" @onclick:stopPropagation="true"><WhatsAppDaLinha Agendamento="a" Textos="_textosDoWhatsApp" Aberta="@fila.PeloWhatsApp.GetValueOrDefault(a.AgendamentoId)" /></td>
             </Linha>
             <ApoioDoDetalhe Context="a"><Selo Texto="@RotulosDaRecepcao.De(a.Situacao)" Tipo="@RotulosDaRecepcao.Tom(a.Situacao)" /><span class="suave t-12">@(a.SemHorario ? "Sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) com @a.Profissional</span></ApoioDoDetalhe>
             <MiniaturaDoDetalhe Context="a">@TitulosDoPopout.Iniciais(a.Paciente)</MiniaturaDoDetalhe>
@@ -648,6 +650,7 @@ else
     [SupplyParameterFromQuery(Name = "ag")] public Guid? Ag { get; set; }
 
     private readonly Leitura<FilaDoDia> _leitura = new();
+    private CDML.Aplicacao.Recepcao.Relacionamento.TextosDoBalcao? _textosDoWhatsApp;
     private readonly LinhasNaHora _naHora = new();   // v98-2: Chegou, Receber e Faltou aparecem na linha na hora do clique
     private readonly CancellationTokenSource _fim = new();
     private CDML.Web.Ligacoes.OuvinteDaAgenda? _ouvinte;
@@ -760,6 +763,7 @@ else
             _avisos = await Servico.AvisosAsync();
             _convenios = await Pacientes.ConveniosAsync();
             _profissionais = await Servico.ProfissionaisAsync();
+            _textosDoWhatsApp = await Relacionamento.TextosDoBalcaoAsync();   // v100: os textos dos botões do WhatsApp (wa.me)
         }
 #pragma warning disable CA1031 // sem o apoio, a fila funciona: chamar pede a sala, e o bloco "pede ação" some
         catch (Exception ex) { Log.LogWarning(ex, "Recepção do dia: apoio não lido"); }
