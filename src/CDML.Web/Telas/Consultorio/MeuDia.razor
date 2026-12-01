@@ -5,7 +5,9 @@
 @using CDML.Dominio.Consultorio
 @using CDML.Dominio.Recepcao
 @using CDML.Web.Telas.Recepcao
+@implements IDisposable
 @inject IConsultorioNaTela Servico
+@inject AvisosDaAgenda Avisos
 @inject IAgendaNaTela Agenda
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -198,11 +200,24 @@
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
+    /// <summary>
+    /// v98-2, item 4: o dia do médico se atualiza sozinho, por evento (quem chega na recepção, quem é chamado, quem falta), sem reler o
+    /// banco em laço. A releitura pelo aviso não volta a "carregando": a lista fica na tela até a nova chegar.
+    /// </summary>
+    private CDML.Web.Ligacoes.OuvinteDaAgenda? _ouvinte;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) _ouvinte = new(Avisos, m => m.Any(x => x.Dia == Relogio.Hoje), InvokeAsync, async () => { await CarregarAsync(); StateHasChanged(); });
+    }
+
+    public void Dispose() => _ouvinte?.Dispose();
+
     private readonly MarcasDoWhatsApp _marcas = new();
 
     private async Task CarregarAsync()
     {
-        _estado = EstadoDaLeitura.Carregando;
+        if (_estado != EstadoDaLeitura.Pronto) _estado = EstadoDaLeitura.Carregando;
         try
         {
             // Uma leitura de cada vez: no Blazor Server o DbContext é um só por circuito (lição: nada de Task.WhenAll de leituras).
