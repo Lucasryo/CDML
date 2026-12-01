@@ -4,6 +4,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject IServiceProvider Servicos
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* O particular primeiro (pedido do dono, 16/11/2026): o Início abre com o dinheiro de hoje no balcão, por forma, e com a
    faixa do dia (o que saiu, atendimentos, o que os pacientes devem). Caixa simples (dono, 26/11/2026): o indicador do caixa (aberto,
    fechado, gaveta, conferir) virou "Saiu hoje", com o saldo do dia e a porta de Entradas e saídas. Tudo vem pronto de ILeiturasDoParticular; a tela só desenha.
@@ -58,7 +59,7 @@
                             else {<Esqueleto Tamanho="valor" />}
                         </ChildContent>
                         <ApoioRico>
-                            @if (_entradas is { } es2) {<span>saldo do dia @Formato.Dinheiro(es2.Saldo)</span><span aria-hidden="true"> · </span>}
+                            @if (_saldoEmContas && _entradas is { } es2) {<span data-particular-saldo>saldo do dia @Formato.Dinheiro(es2.Saldo)</span><span aria-hidden="true"> · </span>}
                             <a href="recepcao/caixa" data-porta-caixa>Entradas e saídas</a>
                         </ApoioRico>
                     </Indicador>
@@ -100,10 +101,14 @@
 
     private CDML.Aplicacao.Recepcao.DiaDasEntradasESaidas? _entradas;
     private bool _entradasFalhou;
+    private bool _saldoEmContas = true;
 
-    /// <summary>O dia de Entradas e saídas (o que saiu e o saldo), para o quarto indicador. Falhou: "Sem dado", o resto do Início fica.</summary>
+    /// <summary>O dia de Entradas e saídas (o que saiu e, com o recurso "Saldo em contas", o saldo), para o quarto indicador. Falhou: "Sem dado", o resto do Início fica.</summary>
     private async Task LerEntradasAsync()
     {
+        // v99: "Saldo em contas" desligado tira o "saldo do dia" (fica o que saiu); sem resposta, fica como estava.
+        try { _saldoEmContas = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Início: recurso do saldo não lido"); }
         if (Servicos.GetService(typeof(IEntradasESaidasNaTela)) is not IEntradasESaidasNaTela es) { _entradasFalhou = true; return; }
         try { _entradas = await es.DiaAsync(new CDML.Aplicacao.Recepcao.FiltroDoDia(Relogio.Hoje)); }
         catch (Exception ex) when (ex is not OperationCanceledException)

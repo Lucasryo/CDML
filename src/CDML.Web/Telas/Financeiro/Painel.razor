@@ -9,6 +9,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject ILogger<Painel> Log
 @inject IJSRuntime JS
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* Início no desenho da v6 (o protótipo briefing-v6, tela "Início"): o cartão em destaque com o que há a receber dos convênios,
    a faixa de indicadores (vencido, o que entrou no período, saldo em contas, a pagar hoje), "O sistema notou", a fila
    "Precisa de você" e a tabela "A receber por convênio". Tudo vem pronto dos serviços (números, ordem da fila e a frase do dia);
@@ -74,7 +75,8 @@
         <div class="inicio">
             <div class="inicio__pilha">
                 @* ---------- Faixa de indicadores (fio fino, sem ícone) ---------- *@
-                <FaixaDeIndicadores Colunas="2" Rotulo="Números de hoje">
+                @* Configuração › Recursos: "Saldo em contas" desligado tira o card do saldo; os três que ficam vão numa linha (sem buraco). *@
+                <FaixaDeIndicadores Colunas="@(_saldoEmContas ? 2 : 3)" Rotulo="Números de hoje">
                     <Indicador Rotulo="Vencido" Indice="1" Chave="vencido" RotuloDoDetalhe="Títulos vencidos" Aberto="@(_aberto == "vencido")" AoAlternar='() => AlternarTitulosAsync("vencido", SituacaoDoTitulo.Vencido)'
                                Apoio="@($"{Formato.Quantos(i.TitulosVencidos, "título", "títulos")}{(i.VencidoMaisAntigo is { } va ? $", o mais antigo {Ha(va)}" : "")}")">
                         <ChildContent><span class="@(i.AReceberVencido > 0 ? "indicador--vencido" : null)" data-indicador="vencido"><Valor Quantia="i.AReceberVencido" Acao="_acao" /></span></ChildContent>
@@ -110,36 +112,39 @@
                             @TitulosNoPopout("A receber hoje", i.AReceberHoje, Enderecos.Receber(SituacaoDoTitulo.VenceHoje), false, "que vence hoje", "que vencem hoje")
                         </Detalhe>
                     </Indicador>
-                    <Indicador Rotulo="Saldo em contas" Indice="3" Chave="saldo" RotuloDoDetalhe="Saldo por conta" Aberto="@(_aberto == "saldo")" AoAlternar='() => Alternar("saldo")'
-                               Apoio="@ApoioDoSaldo(i)">
-                        <ChildContent><span data-indicador="saldo"><Valor Quantia="_saldos?.Total ?? i.SaldoNasContas" Acao="_acao" /></span></ChildContent>
-                        <Variacao>@if (_saldos?.Variacao is { } var) {<span data-saldo-variacao><Variacao Texto="@($"{(var >= 0 ? "+ " : "")}{Formato.Dinheiro(var)} no mês")" Tipo="@(var < 0 ? "ruim" : "bom")" /></span>}</Variacao>
-                        <Detalhe>
-                            <p class="popout__titulo">Saldo em contas <span class="popout__total">@Formato.Dinheiro(_saldos?.Total ?? i.SaldoNasContas)</span></p>
-                            @if (_saldos is null && _vivoFalhou)
-                            {
-                                <Aviso Tipo="erro" data-popout-falha>Não consegui ler o saldo por conta. Nenhum lançamento foi alterado.</Aviso>
-                            }
-                            else if (_saldos is null)
-                            {
-                                <Esqueleto Tamanho="longo" />
-                            }
-                            else if (_saldos.Contas.Count == 0)
-                            {
-                                <p class="suave t-12" data-popout-vazio>Nenhuma conta cadastrada.</p>
-                            }
-                            else
-                            {
-                                <dl class="popout__dados">
-                                    @foreach (var conta in _saldos.Contas)
-                                    {
-                                        <dt><span>@conta.Nome<span class="t-12 suave popout__sob">@(conta.ConciliadoAte is { } ca ? $"extrato conferido até {Formato.DataCurta(ca)}" : "extrato ainda não conferido")</span></span></dt><dd>@Formato.Dinheiro(conta.Saldo)</dd>
-                                    }
-                                </dl>
-                            }
-                            <a class="popout__link" href="conciliacao">Conferir o extrato</a>
-                        </Detalhe>
-                    </Indicador>
+                    @if (_saldoEmContas)
+                    {
+                        <Indicador Rotulo="Saldo em contas" Indice="3" Chave="saldo" RotuloDoDetalhe="Saldo por conta" Aberto="@(_aberto == "saldo")" AoAlternar='() => Alternar("saldo")'
+                                   Apoio="@ApoioDoSaldo(i)">
+                            <ChildContent><span data-indicador="saldo"><Valor Quantia="_saldos?.Total ?? i.SaldoNasContas" Acao="_acao" /></span></ChildContent>
+                            <Variacao>@if (_saldos?.Variacao is { } var) {<span data-saldo-variacao><Variacao Texto="@($"{(var >= 0 ? "+ " : "")}{Formato.Dinheiro(var)} no mês")" Tipo="@(var < 0 ? "ruim" : "bom")" /></span>}</Variacao>
+                            <Detalhe>
+                                <p class="popout__titulo">Saldo em contas <span class="popout__total">@Formato.Dinheiro(_saldos?.Total ?? i.SaldoNasContas)</span></p>
+                                @if (_saldos is null && _vivoFalhou)
+                                {
+                                    <Aviso Tipo="erro" data-popout-falha>Não consegui ler o saldo por conta. Nenhum lançamento foi alterado.</Aviso>
+                                }
+                                else if (_saldos is null)
+                                {
+                                    <Esqueleto Tamanho="longo" />
+                                }
+                                else if (_saldos.Contas.Count == 0)
+                                {
+                                    <p class="suave t-12" data-popout-vazio>Nenhuma conta cadastrada.</p>
+                                }
+                                else
+                                {
+                                    <dl class="popout__dados">
+                                        @foreach (var conta in _saldos.Contas)
+                                        {
+                                            <dt><span>@conta.Nome<span class="t-12 suave popout__sob">@(conta.ConciliadoAte is { } ca ? $"extrato conferido até {Formato.DataCurta(ca)}" : "extrato ainda não conferido")</span></span></dt><dd>@Formato.Dinheiro(conta.Saldo)</dd>
+                                        }
+                                    </dl>
+                                }
+                                <a class="popout__link" href="conciliacao">Conferir o extrato</a>
+                            </Detalhe>
+                        </Indicador>
+                    }
                     <Indicador Rotulo="A pagar hoje" Indice="4" Chave="pagar" RotuloDoDetalhe="Contas que vencem hoje" Lado="baixo-esq" Aberto="@(_aberto == "pagar")" AoAlternar="AlternarContasAsync"
                                Apoio="@Formato.Quantos(i.ContasHoje, "conta", "contas")">
                         <ChildContent><span data-indicador="pagar"><Valor Quantia="i.APagarHoje" Acao="_acao" /></span></ChildContent>
@@ -267,6 +272,7 @@
     private CDML.Web.Contratos.PeriodoDoPainel? _periodo;
     private AReceberDeConvenios? _convenios;
     private SaldosDasContas? _saldos;
+    private bool _saldoEmContas = true;
     private bool _vivoFalhou;
     private string? _aberto;
     private const int Mostrar = 5;   // o pop-out mostra os primeiros; a porta leva à lista inteira
@@ -325,6 +331,9 @@
     private async Task CarregarAsync()
     {
         var hoje = Relogio.Hoje;
+        // v99: o recurso vale na hora (lido a cada carga); sem resposta, fica como estava (ligado).
+        try { _saldoEmContas = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Painel: recurso do saldo não lido"); _saldoEmContas = true; }
         _vivoFalhou = false;
         await _leitura.CarregarAsync(ct => Servico.LerAsync(hoje.Year, hoje.Month, ct), p => p.SemMovimento, () => Relogio.Agora, ex => Log.LogError(ex, "Painel: leitura falhou"));
         if (_leitura.Estado != EstadoDaLeitura.Pronto) return;
@@ -332,7 +341,7 @@
         {
             _periodo = await Vivo.PeriodoAsync(_aba);
             _convenios = await Vivo.PorConvenioAsync();
-            _saldos = await Vivo.SaldosAsync();   // o total e a variação do mês ("+ R$")
+            if (_saldoEmContas) _saldos = await Vivo.SaldosAsync();   // o total e a variação do mês ("+ R$"); sem o recurso, nem lê
         }
 #pragma warning disable CA1031 // o destaque e a tabela que falham dizem que falharam; o resto do painel continua
         catch (Exception ex) { Log.LogError(ex, "Painel: leituras do período, dos convênios ou dos saldos falharam"); _vivoFalhou = true; }

@@ -44,7 +44,8 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
             .Where(l => filtro.Forma is null || l.Forma == filtro.Forma)
             .OrderByDescending(l => l.Em).ThenBy(l => l.Forma).ToList();
         var quem = linhas.Select(l => l.LancadoPor).Distinct(StringComparer.Ordinal).Order(StringComparer.Create(PtBr, true)).ToList();
-        return new DiaDasEntradasESaidas(dia, entrou, saiu, entrou - saiu, porForma, filtradas, quem, fechado, sessao?.FechadaEm);
+        var estornado = linhas.Where(l => l.Tipo == TipoDoLancamentoDoDia.Estorno).Sum(l => l.Valor);
+        return new DiaDasEntradasESaidas(dia, entrou, saiu, entrou - saiu, porForma, filtradas, quem, fechado, sessao?.FechadaEm, estornado);
     }
 
     public async Task<IReadOnlyList<CategoriaDeSaida>> CategoriasDeSaidaAsync(CancellationToken ct = default)

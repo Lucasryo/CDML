@@ -57,6 +57,8 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 
   /* Grades de números e de lado a lado: duas colunas no tablet. */
   .grade--4, .grade--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Três números em duas colunas: o terceiro ocupa a linha inteira (sem buraco ao lado). */
+  .grade--3 > .indicador:nth-child(3):last-child { grid-column: 1 / -1; }
   .grade--lado, .grade--2 { grid-template-columns: minmax(0, 1fr); }
 
   /* Folha A4 na tela (dono, 19/11: "documento A4 como folha A4 escalada"): a folha continua com 210 mm e a mesma quebra

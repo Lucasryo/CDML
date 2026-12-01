@@ -58,7 +58,8 @@ public sealed record TotalPorForma(FormaNoBalcao Forma, decimal Entrou, decimal 
 
 /// <summary>
 /// O dia inteiro. Os totais ignoram o filtro (o rodapé da tela e o RDO batem); a lista vem filtrada, da mais nova para a mais antiga.
-/// Entrou = as entradas lançadas no dia − os estornos feitos no dia (regra do Chefe, 26/11/2026); Saiu = as saídas não estornadas.
+/// Entrou = as entradas lançadas no dia − os estornos feitos no dia (regra do Chefe, 26/11/2026); Saiu = as saídas não estornadas;
+/// Estornado = os estornos feitos no dia (já descontados do Entrou; v99: o total que a tela mostra sem o saldo).
 /// </summary>
 public sealed record DiaDasEntradasESaidas(
     DateOnly Dia,
@@ -69,7 +70,8 @@ public sealed record DiaDasEntradasESaidas(
     IReadOnlyList<LancamentoDoDia> Lancamentos,
     IReadOnlyList<string> QuemLancou,
     bool Fechado,
-    DateTimeOffset? FechadoEm);
+    DateTimeOffset? FechadoEm,
+    decimal Estornado = 0m);
 
 public sealed record FiltroDoDia(DateOnly Dia, string? QuemLancou = null, FormaNoBalcao? Forma = null);
 
