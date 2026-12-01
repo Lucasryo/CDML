@@ -567,14 +567,26 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             var atendimentos = Plural.Contagem(n, "atendimento particular", "atendimentos particulares");
             var frase = g.Key switch
             {
+                // Teste de uso do Master (01/12/2026): a regra vale pela DATA DO ATENDIMENTO, e o mês também traz o particular pago e
+                // ainda não repassado de meses antes. Sem dizer isso, "20 sem regra" parecia erro com a regra de 01/12 vigente.
                 MotivoDoParticularDeFora.SemRegra =>
-                    $"{atendimentos} ({Moeda(valor)}) sem regra do particular para {string.Join(", ", g.Select(x => x.ItemSemRegra).Where(p => p is not null).Distinct().Take(3))}. Cadastre a regra para {Plural.Palavra(n, "ele entrar", "eles entrarem")}.",
+                    $"{atendimentos} ({Moeda(valor)}) sem regra do particular na data do atendimento ({Periodo(g.Select(x => x.Data))}) para " +
+                    $"{string.Join(", ", g.Select(x => x.ItemSemRegra).Where(p => p is not null).Distinct().Take(3))}. " +
+                    $"Para {Plural.Palavra(n, "ele entrar", "eles entrarem")}, a regra precisa valer desde {g.Min(x => x.Data):dd/MM/yyyy}.",
                 MotivoDoParticularDeFora.AguardandoPagamento =>
                     $"{atendimentos} {Plural.Palavra(n, "atendido", "atendidos")} sem pagamento no balcão. {Plural.Palavra(n, "Entra", "Entram")} no mês em que o paciente pagar.",
                 _ => $"{Moeda(valor)} em {atendimentos} {Plural.Palavra(n, "pago", "pagos")} antes, ainda sem atendimento. {Plural.Palavra(n, "Entra", "Entram")} no mês do atendimento.",
             };
             return new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, n, valor, frase) { DoParticular = true, MotivoDoParticular = g.Key };
         }).ToList();
+
+    /// <summary>"12/11/2026" ou "de 03/11 a 28/11/2026": os dias dos atendimentos de um grupo.</summary>
+    private static string Periodo(IEnumerable<DateOnly> dias)
+    {
+        var lista = dias.ToList();
+        var (de, ate) = (lista.Min(), lista.Max());
+        return de == ate ? $"{de:dd/MM/yyyy}" : de.Year == ate.Year ? $"de {de:dd/MM} a {ate:dd/MM/yyyy}" : $"de {de:dd/MM/yyyy} a {ate:dd/MM/yyyy}";
+    }
 
     private static List<ForaDoRepasse> DeFora(IReadOnlyList<GuiaForaDoRepasse> deFora) =>
         deFora.GroupBy(g => g.Motivo).OrderBy(g => g.Key).Select(g =>

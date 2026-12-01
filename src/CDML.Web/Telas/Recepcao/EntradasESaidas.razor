@@ -123,6 +123,10 @@
                 </div>
             </Detalhe>
             <RodapeDoDetalhe Context="l">
+                @if (l.Tipo == TipoDoLancamentoDoDia.Saida && l.Situacao == SituacaoDoLancamento.Valido && PodeDesfazerSaida(l))
+                {
+                    <Botao Tipo="perigo-contorno" Compacto="true" OnClick="() => AbrirEstorno(l)" data-acao="estornar-saida">Desfazer…</Botao>
+                }
                 @if (l.Tipo == TipoDoLancamentoDoDia.Entrada && l.RecebimentoId is { } rid)
                 {
                     @if (l.Situacao == SituacaoDoLancamento.Valido && (PodeEstornar || Usuario.Pode(P.ReceberNoBalcao)))
@@ -145,6 +149,7 @@
         @if (_saida is { } s)
         {
             @if (_rSaida is { Ok: false, Erros.Count: 0 } rs) {<Aviso Tipo="erro" data-recusa>@rs.Mensagem</Aviso>}
+            @if (PedeConfirmacao(s) is { } negativo) {<Aviso Tipo="atencao" data-confirmar-negativo>@negativo</Aviso>}
             <div class="acao-campos">
                 <CampoDinheiro Rotulo="Valor" Id="ls-valor" Valor="s.Valor" ValorChanged="v => s.Valor = v" Erro="@_rSaida?.Erro("Valor")" data-foco />
                 @if (_categorias is null)
@@ -181,18 +186,18 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="() => _saida = null">Cancelar</Botao>
-        <Botao Tipo="principal" OnClick="LancarSaidaAsync" RotuloAoGravar="Lançando…" Desabilitado="@(_categorias is not { Count: > 0 })" data-acao="confirmar-saida">Lançar saída</Botao>
+        <Botao Tipo="principal" OnClick="LancarSaidaAsync" RotuloAoGravar="Lançando…" Desabilitado="@(_categorias is not { Count: > 0 })" data-acao="confirmar-saida">@(PedeConfirmacao(_saida) is null ? "Lançar saída" : "Lançar mesmo assim")</Botao>
     </Rodape>
 </Flutuante>
 
-<Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@(PodeEstornar ? "Devolver o recebimento?" : "Pedir a devolução?")"
-           Subtitulo="@(_estornando is { } e ? PodeEstornar ? $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. O dinheiro volta pela mesma forma; a conta do atendimento reabre e a devolução fica na trilha." : $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. Quem tem a permissão de devolver confere e devolve." : null)">
+<Flutuante Aberto="_estornando is not null" OnFechar="() => _estornando = null" Id="estornar" Tipo="modal modal--dialogo" Titulo="@TituloDoEstorno"
+           Subtitulo="@SubtituloDoEstorno">
     <ChildContent>
         @if (_rEstorno is { Ok: false, Erros.Count: 0 } re) {<Aviso Tipo="erro">@re.Mensagem</Aviso>}
         <CampoTexto Rotulo="Motivo" Id="es-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rEstorno?.Erro("Motivo")"
                     Dica="Por exemplo: cobrado em dobro, valor errado, o paciente desistiu." data-foco />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="@(PodeEstornar ? "perigo" : "principal")" OnClick="EstornarAsync" RotuloAoGravar="@(PodeEstornar ? "Devolvendo…" : "Pedindo…")" data-acao="confirmar-estorno">@(PodeEstornar ? "Devolver" : "Pedir a devolução")</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="@(PodeEstornar || EstornandoSaida ? "perigo" : "principal")" OnClick="EstornarAsync" RotuloAoGravar="@(EstornandoSaida ? "Desfazendo…" : PodeEstornar ? "Devolvendo…" : "Pedindo…")" data-acao="confirmar-estorno">@(EstornandoSaida ? "Desfazer a saída" : PodeEstornar ? "Devolver" : "Pedir a devolução")</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -210,6 +215,7 @@
     private SaidaNoFormulario? _saida;
     private IReadOnlyList<CategoriaDeSaida>? _categorias;
     private ResultadoDaAcao? _rSaida, _rEstorno;
+    private (decimal? Valor, string? Forma, string Frase)? _negativo;
     private LancamentoDoDia? _estornando;
     private string? _motivo;
 
@@ -318,7 +324,7 @@
     private async Task AbrirSaidaAsync()
     {
         _saida = new SaidaNoFormulario();
-        _rSaida = null;
+        (_rSaida, _negativo) = (null, null);
         if (_categorias is null)
         {
             try { _categorias = await Servico.CategoriasDeSaidaAsync(); }
@@ -331,11 +337,22 @@
         _saida.Categoria ??= _categorias.FirstOrDefault()?.Id.ToString();
     }
 
+    /// <summary>D5: a frase do motor ("o dinheiro da gaveta fica negativo: confirme") enquanto valor e forma forem os mesmos da recusa.</summary>
+    private string? PedeConfirmacao(SaidaNoFormulario? s) =>
+        s is not null && _negativo is { } n && n.Valor == s.Valor && n.Forma == s.Forma ? n.Frase : null;
+
     private async Task LancarSaidaAsync()
     {
         if (_saida is not { } s) return;
+        var confirmou = PedeConfirmacao(s) is not null;
         _rSaida = await Servico.LancarSaidaAsync(s.Valor, Enum.TryParse<FormaNoBalcao>(s.Forma, out var f) ? f : null, s.Motivo,
-            Guid.TryParse(s.Categoria, out var c) ? c : null, s.Chave);
+            Guid.TryParse(s.Categoria, out var c) ? c : null, s.Chave, confirmou);
+        if (_rSaida.Erro("Confirmar") is { } frase)
+        {
+            (_negativo, _rSaida) = ((s.Valor, s.Forma, frase), null);
+            return;
+        }
+
         if (!_rSaida.Ok) return;
         Notificacoes.Sucesso(_rSaida.Mensagem);
         _saida = null;
@@ -349,8 +366,34 @@
 
     private void AbrirEstorno(LancamentoDoDia l) => (_estornando, _motivo, _rEstorno) = (l, null, null);
 
+    private bool EstornandoSaida => _estornando is { Tipo: TipoDoLancamentoDoDia.Saida };
+
+    /// <summary>D5: quem lançou desfaz nos primeiros minutos; depois, quem pode devolver estorna (o motor confere de novo).</summary>
+    private bool PodeDesfazerSaida(LancamentoDoDia l) => PodeEstornar
+        || (l.LancadoPor == Usuario.Nome && Relogio.Agora - l.Em <= TimeSpan.FromMinutes(CDML.Aplicacao.Recepcao.ServicoDoBalcao.MinutosParaDesfazerSaida));
+
+    private string TituloDoEstorno => EstornandoSaida ? "Desfazer a saída?" : PodeEstornar ? "Devolver o recebimento?" : "Pedir a devolução?";
+
+    private string? SubtituloDoEstorno => _estornando switch
+    {
+        null => null,
+        { Tipo: TipoDoLancamentoDoDia.Saida } e => $"{e.Motivo ?? e.Descricao} · {Formato.Dinheiro(e.Valor)}. O valor volta ao saldo do dia; a saída fica riscada, com o motivo na trilha.",
+        var e when PodeEstornar => $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. O dinheiro volta pela mesma forma; a conta do atendimento reabre e a devolução fica na trilha.",
+        var e => $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. Quem tem a permissão de devolver confere e devolve.",
+    };
+
     private async Task EstornarAsync()
     {
+        if (_estornando is { Tipo: TipoDoLancamentoDoDia.Saida } saida)
+        {
+            _rEstorno = await Servico.EstornarSaidaAsync(saida.Id, _motivo);
+            if (!_rEstorno.Ok) return;
+            Notificacoes.Sucesso(_rEstorno.Mensagem);
+            _estornando = null;
+            await CarregarAsync();
+            return;
+        }
+
         if (_estornando is not { RecebimentoId: { } id }) return;
         _rEstorno = PodeEstornar ? await Balcao.EstornarAsync(id, _motivo) : await Balcao.PedirEstornoAsync(id, _motivo);
         if (!_rEstorno.Ok) return;

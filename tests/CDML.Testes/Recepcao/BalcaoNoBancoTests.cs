@@ -20,7 +20,7 @@ public class BalcaoNoBancoTests
 {
     private static readonly DateOnly Hoje = new(2026, 11, 12);
 
-    private static readonly string[] DaRecepcao =
+    internal static readonly string[] DaRecepcao =
     [
         PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
         PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
@@ -29,7 +29,7 @@ public class BalcaoNoBancoTests
     private static readonly Guid JoanaId = Guid.NewGuid();
     private static readonly Guid MariaId = Guid.NewGuid();
 
-    private sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Gaveta, Guid Banco, Guid Agendamento);
+    internal sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Gaveta, Guid Banco, Guid Agendamento);
 
     private static void Joana(AmbienteComBanco a, params string[] mais) => a.Usuario.Entrar("Joana Recepção", [.. DaRecepcao, .. mais], JoanaId);
 
@@ -43,7 +43,7 @@ public class BalcaoNoBancoTests
 
     /// <param name="comGaveta">Sem ela, o primeiro Abrir o caixa cria a "Caixa da recepção".</param>
     /// <param name="primeiroUso">Nada além do profissional, do preço e do paciente: sem plano de contas, sem conta e sem a configuração do balcão.</param>
-    private static async Task<Cenario> CenarioAsync(bool comGaveta = true, bool primeiroUso = false)
+    internal static async Task<Cenario> CenarioAsync(bool comGaveta = true, bool primeiroUso = false)
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
         if (!primeiroUso) await a.PlanoInicialAsync();
@@ -68,7 +68,7 @@ public class BalcaoNoBancoTests
         return new Cenario(a, prof, paciente, gaveta, banco, agendamento);
     }
 
-    private static PagamentoNoBalcao Pagamento(Guid agendamento, params ParteInformada[] formas) =>
+    internal static PagamentoNoBalcao Pagamento(Guid agendamento, params ParteInformada[] formas) =>
         new(agendamento, null, 0m, null, formas, PixConferido: true, Guid.NewGuid());
 
     /// <summary>

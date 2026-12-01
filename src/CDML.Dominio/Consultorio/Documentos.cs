@@ -63,6 +63,11 @@ public sealed class Prescricao
             throw new RegraVioladaException("Escreva pelo menos um item da prescrição.", "itens");
         }
 
+        if (FaltaPosologia(lista) is { } falta)
+        {
+            throw new RegraVioladaException(falta, "itens");
+        }
+
         // Notificação de receita (amarela ou azul) não sai em papel comum: requisito sanitário L6.
         RegrasDaNotificacaoDeReceita.Conferir(lista);
         return new Prescricao
@@ -74,6 +79,19 @@ public sealed class Prescricao
 
     /// <summary>Só pela mescla de cadastros duplicados.</summary>
     public void TransferirPaciente(Guid pacienteId) => PacienteId = pacienteId;
+
+    /// <summary>
+    /// M1 (teste de uso do Médico, 01/12/2026): a busca de medicamentos põe "Dipirona 500 mg comprimido — " e a posologia vai depois
+    /// do travessão. Item que termina no travessão está sem posologia: a receita (do atendimento, dos documentos e sem atendimento)
+    /// não sai. Devolve a frase com os itens que faltam, ou nulo. Item escrito à mão, sem travessão, é do médico: passa.
+    /// </summary>
+    public static string? FaltaPosologia(IEnumerable<string>? itens)
+    {
+        var sem = (itens ?? []).Select(i => i?.Trim() ?? string.Empty).Where(i => i.EndsWith('—') || i.EndsWith('–'))
+            .Select(i => i.TrimEnd('—', '–').Trim()).ToList();
+        return sem.Count == 0 ? null
+            : $"Falta a posologia de: {string.Join("; ", sem)}. Escreva depois do travessão como tomar (dose, intervalo e por quantos dias).";
+    }
 
     /// <summary>Os itens limpos (sem linha vazia), conferidos no tamanho. Regra única da prescrição e do modelo.</summary>
     public static List<string> LimparItens(IEnumerable<string>? itens)

@@ -334,13 +334,17 @@ public sealed record ConferenciaDaChegada(string? Telefone, string? NumeroDaCart
 public sealed record AtendimentoConcluido(GuiaDoAtendimento Guia, string? MotivoDaGuiaPendente);
 
 /// <summary>A declaração de comparecimento: sem nenhum dado clínico (nem tipo, nem profissional, nem convênio).</summary>
+/// <param name="Saida">
+/// A saída registrada pela recepção, ou a hora do atendido. D6 (teste de uso de 01/12/2026): sem nenhuma das duas, é nula e a
+/// declaração diz "a partir das HH:mm", nunca a hora da emissão como se fosse a saída ("das 00:03 às 00:03").
+/// </param>
 public sealed record DeclaracaoDeComparecimento(
     string Codigo,
     string Paciente,
     DateOnly? DataDeNascimento,
     DateOnly Data,
     TimeOnly Chegada,
-    TimeOnly Saida,
+    TimeOnly? Saida,
     string Clinica,
     string? Endereco,
     string? Telefone,

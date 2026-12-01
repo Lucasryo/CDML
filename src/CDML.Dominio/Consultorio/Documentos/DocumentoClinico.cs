@@ -134,6 +134,11 @@ public sealed class DocumentoClinico
                     throw new RegraVioladaException("Escreva o medicamento, a dose e a quantidade (por extenso).", "itens");
                 }
 
+                if (Prescricao.FaltaPosologia(lista) is { } falta)
+                {
+                    throw new RegraVioladaException(falta, "itens");
+                }
+
                 // A receita de controle especial (branca, duas vias) não substitui a notificação amarela ou azul (L6).
                 RegrasDaNotificacaoDeReceita.Conferir(lista);
                 t = null;
@@ -146,6 +151,12 @@ public sealed class DocumentoClinico
 
     /// <summary>Só pela mescla de cadastros duplicados.</summary>
     public void TransferirPaciente(Guid pacienteId) => PacienteId = pacienteId;
+
+    /// <summary>
+    /// O encaminhamento abre com "Encaminho para {especialidade}." só quando o texto do médico ainda não começa com "Encaminho" (teste
+    /// de uso do Médico, 01/12/2026: saía "Encaminho para Dermatologia. Encaminho…"). Regra única da folha e da prévia.
+    /// </summary>
+    public static bool AbreComDestino(string? texto) => !(texto ?? string.Empty).TrimStart().StartsWith("Encaminho", StringComparison.OrdinalIgnoreCase);
 
     public static string TituloPadrao(TipoDeDocumentoClinico tipo, string? especialidade = null) => tipo switch
     {

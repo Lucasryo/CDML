@@ -310,7 +310,7 @@ else
                 {
                     <CDML.Web.Telas.Consultorio.Clinico.BuscaDeMedicamento Id="at-busca-med" AoEscolher="AcrescentarItem" />
                     <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))" Opcional="@(a.Prescricoes.Count > 0)">
-                        <textarea class="entrada" id="at-itens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" placeholder="Medicamento, dose, como tomar e por quantos dias" data-campo-itens></textarea>
+                        <textarea class="entrada" id="at-itens" @ref="_campoDosItens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" placeholder="Medicamento, dose, como tomar e por quantos dias" data-campo-itens></textarea>
                     </Campo>
                     <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
                     <CampoTexto Rotulo="Orientações" Id="at-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
@@ -862,7 +862,7 @@ else
     /// </summary>
     private async Task PrescreverAsync(bool confirmouAlergia)
     {
-        if (_a is not { } a) return;
+        if (_a is not { } a || await FaltaPosologiaAsync()) return;
         if (!confirmouAlergia)
         {
             try { _alertas = await Clinico.AlertasDeAlergiaAsync(a.PacienteId, Itens()); }
