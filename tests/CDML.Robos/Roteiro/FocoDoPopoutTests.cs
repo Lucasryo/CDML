@@ -125,4 +125,38 @@ public sealed class FocoDoPopoutTests(AmbienteDosRobos ambiente) : RoboBase(ambi
         await Expect(importar).ToBeFocusedAsync(new() { Timeout = 5_000 });
         await s.ConferirAsync("foco do pop-out em /exames/importar");
     }, largura: 1366, altura: 800);
+
+    [FatoDoRoteiro]
+    public Task Pendencias_o_item_do_menu_Configurar_some_e_o_Esc_volta_ao_Configurar_nunca_ao_body() => RodarAsync("Roteiro · foco do pop-out (/recepcao/pendencias)", async s =>
+    {
+        // Robô das mudanças na rodada ef7c955b: "Prazos de retorno" mora no menu "Configurar", que fecha ao abrir o pop-out.
+        var p = s.Pagina;
+        s.Passo("prévia: ver como Master; menu Recepção › Recados e pendências");
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
+        await Menu.IrAsync(s, "Recepção", "Recados e pendências");
+        await Expect(p).ToHaveURLAsync(new Regex("/recepcao/pendencias"), new() { Timeout = 15_000 });
+        var configurar = p.Locator("[data-menu-da-linha=configurar-pendencias]");
+        await Expect(configurar).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        var janela = p.Locator("[data-flutuante=prazos-de-retorno]");
+
+        s.Passo("Configurar › Prazos de retorno, Esc: o item sumiu com o menu, o foco volta ao Configurar");
+        await configurar.ClickAsync();
+        await p.Locator("[data-item-do-menu=prazos]").ClickAsync();
+        await FocoDentroAsync(janela);
+        await p.Keyboard.PressAsync("Escape");
+        await Expect(janela).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        await Expect(configurar).ToBeFocusedAsync(new() { Timeout = 5_000 });
+
+        s.Passo("prova negativa: sem o Configurar na tela (escondido), o foco vai ao título da tela, nunca ao body");
+        await configurar.ClickAsync();
+        await p.Locator("[data-item-do-menu=prazos]").ClickAsync();
+        await FocoDentroAsync(janela);
+        await p.EvaluateAsync("() => document.querySelector('[data-menu-da-linha=configurar-pendencias]').style.display = 'none'");
+        await p.Keyboard.PressAsync("Escape");
+        await Expect(janela).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        await Expect(p.Locator("h1").First).ToBeFocusedAsync(new() { Timeout = 5_000 });
+        Assert.False(await p.EvaluateAsync<bool>("() => document.activeElement === document.body"), "o foco nunca fica no body");
+        await p.EvaluateAsync("() => document.querySelector('[data-menu-da-linha=configurar-pendencias]').style.display = ''");
+        await s.ConferirAsync("foco do pop-out em /recepcao/pendencias");
+    }, largura: 1366, altura: 800);
 }

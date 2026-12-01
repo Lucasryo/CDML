@@ -13,7 +13,8 @@ internal static class ToleranciasDoRobo
     /// clicado pode não receber foco (o número [data-valor] dentro da linha da lista); aí vale o focável mais próximo que o
     /// contém (a linha, que é quem abre o detalhe). Se a tela redesenhou e o elemento marcado saiu do DOM, o mesmo alvo é
     /// procurado de novo (a tag, o data-valor, o data-acao e o texto guardados ao marcar, em window.__roboMudanca); se ele não
-    /// for achado, o foco NÃO é dado como certo (revisão da Clínica, 30/11: o foco perdido no body tem de ser acusado).
+    /// for achado, o foco NÃO é dado como certo (revisão da Clínica, 30/11: o foco perdido no body tem de ser acusado). O item de um
+    /// menu que fechou (o alvo sumiu de vez) vale pelo botão que abriu o menu (dono, guardado ao marcar).
     /// </summary>
     public static async Task<bool> FocoVoltouAsync(IPage p)
     {
@@ -33,13 +34,15 @@ internal static class ToleranciasDoRobo
           const a = document.activeElement;
           const texto = e => (e.getAttribute('aria-label') || e.innerText || e.title || '').trim().replace(/\s+/g, ' ').slice(0, 50);
           let g = document.querySelector('[data-robo-mudanca]');
+          const m = window.__roboMudanca;
           if (!g || !g.isConnected) {
-            const m = window.__roboMudanca;
             g = m ? [...document.querySelectorAll(m.tag)].find(e => e.isConnected
                   && (e.getAttribute('data-valor') ?? null) === (m.valor ?? null)
                   && (e.getAttribute('data-acao') || '') === (m.acao || '')
                   && texto(e) === m.texto) : null;
           }
+          // v98 (/recepcao/pendencias): o item de um menu some quando o menu fecha; aí vale o botão que abriu o menu, nunca o body.
+          if (!g && m && m.dono) { const d = document.querySelector(`[data-menu-da-linha="${m.dono}"]`); return !!d && a === d; }
           if (!g) return false;
           if (a === g || g.contains(a)) return true;
           const f = g.closest('a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])');

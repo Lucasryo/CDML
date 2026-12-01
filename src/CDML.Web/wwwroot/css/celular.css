@@ -514,3 +514,12 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .comando__item { min-height: var(--controle-48); }
   .marca { min-height: var(--controle-48); }
 }
+
+/* D4 (teste de uso 01/12, Pacientes a 390): a paginação numerada com 6 páginas passava da borda do cartão. No celular ela vira
+   "‹ 1 de 6 ›" (as setas de 48 e o texto do meio); os números e as reticências ficam só de 768 para cima. */
+.paginacao .paginacao__de { display: none; }
+@media (max-width: 767px) {
+  .paginacao [data-pagina], .paginacao .paginacao__reticencias { display: none; }
+  .paginacao .paginacao__de { display: inline-flex; align-items: center; padding: 0 var(--esp-8); white-space: nowrap; color: var(--cor-texto); }
+  .tabela-rodape:has(.paginacao) { flex-wrap: wrap; gap: var(--esp-8); }
+}

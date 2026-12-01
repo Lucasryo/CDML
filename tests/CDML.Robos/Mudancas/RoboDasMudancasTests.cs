@@ -399,7 +399,7 @@ public sealed class RoboDasMudancasTests(AmbienteDosRobos ambiente) : RoboBase(a
                 if (cheias.includes(familia)) continue;
                 e.setAttribute('data-robo-mudanca', '');
                 // Para achar o mesmo alvo se a tela redesenhar a linha (ToleranciasDoRobo.FocoVoltouAsync).
-                window.__roboMudanca = { tag: e.tagName, valor: e.getAttribute('data-valor'), acao, texto };
+                window.__roboMudanca = { tag: e.tagName, valor: e.getAttribute('data-valor'), acao, texto, dono: (m => (m && m.id && document.querySelector(`[aria-controls="${m.id}"]`)?.getAttribute('data-menu-da-linha')) || '')(e.closest('[role=menu]')) };
                 const tipo = ehAba(e) ? 'aba' : 'botão';
                 return [assinatura, familia, `${tipo} "${texto || acao || e.tagName.toLowerCase()}"`];
               }

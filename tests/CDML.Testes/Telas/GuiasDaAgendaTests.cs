@@ -83,6 +83,36 @@ public class GuiasDaAgendaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Remarcar_para_outro_dia_esvazia_o_vai_para_e_desliga_o_confirmar_ate_escolher_a_hora()
+    {
+        // U2 (teste de uso 01/12): ao trocar o dia, o "Vai para" continuava no 1º livre de hoje e o confirmar seguia ligado.
+        var t = Abrir<Agenda>(x => x.FindAll(".grade-agenda__bloco[data-situacao=agendado] button[data-agendamento]").Count > 0);
+        NaFila(t, () => t.FindAll(".grade-agenda__bloco[data-situacao=agendado] button[data-agendamento]")[0].Click());
+        Esperar(t, () => t.FindAll("[data-popout-agendamento] [data-acao=remarcar]").Count == 1);
+        NaFila(t, () => t.Find("[data-popout-agendamento] [data-acao=remarcar]").Click());
+        Esperar(t, () => t.FindAll("[data-fluxo=remarcar][data-passo='1'] [data-proximo-livre]").Count == 1);
+        var sugerido = t.Find("[data-novo-horario]").TextContent;
+        sugerido.Should().NotContain("escolha a hora", "prova negativa: antes de trocar o dia, a sugestão vale");
+        Ligado(t, "remarcar").Should().BeTrue();
+
+        // O primeiro dia útil à frente em que o profissional tem livre (a prévia está em 12/11/2026).
+        var dia = Enumerable.Range(4, 14).Select(n => new DateOnly(2026, 11, 12).AddDays(n)).First(d =>
+        {
+            NaFila(t, () => t.Find("#rm-data").Change(d.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)));
+            Esperar(t, () => t.FindAll("[data-fluxo-pilulas=rm-hora-livre], [data-sem-livre-no-dia]").Count == 1);
+            return t.FindAll("[data-fluxo-pilulas=rm-hora-livre] button").Count > 0;
+        });
+        var rotulo = dia.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        t.Find("[data-novo-horario]").TextContent.Should().Contain("escolha a hora", "o livre de antes não vale para o dia novo");
+        Ligado(t, "remarcar").Should().BeFalse("sem hora no dia novo não se confirma");
+        t.Find("[data-fluxo=remarcar] [data-motivo-do-botao]").TextContent.Should().Be($"Escolha a hora em {rotulo}.");
+
+        NaFila(t, () => t.Find("[data-fluxo-pilulas=rm-hora-livre] button").Click());
+        Esperar(t, () => Ligado(t, "remarcar"));
+        t.Find("[data-novo-horario]").TextContent.Should().Contain(rotulo[..5]).And.NotBe(sugerido);
+    }
+
+    [Fact]
     public async Task Encaixe_pela_fila_menor_poe_quem_chegou_na_fila_de_quem_atende_por_ordem_de_chegada()
     {
         var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];

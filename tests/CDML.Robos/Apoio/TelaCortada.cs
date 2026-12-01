@@ -249,7 +249,8 @@ public static class TelaCortada
     /// flutuando fora de coluna. Abaixo de 768 px:
     /// - valor (.valor, td.num) que passa do cartão, da caixa da lista ou do pop-out, ou que aparece cortado (reticências), reprova,
     ///   mesmo dentro de caixa que rola: dinheiro nunca fica escondido de lado;
-    /// - numa tabela de comparação (.tabela--comparacao), os valores da mesma coluna terminam no mesmo x (2 px de folga).
+    /// - numa tabela de comparação (.tabela--comparacao), os valores da mesma coluna terminam no mesmo x (2 px de folga);
+    /// - botão da paginação ([data-paginacao]) que passa do pé da lista reprova (D4 do teste de uso de 01/12).
     /// </summary>
     public static async Task<IReadOnlyList<string>> NumerosPorDentroAsync(IPage pagina)
     {
@@ -272,6 +273,12 @@ public static class TelaCortada
                 }
                 const s = getComputedStyle(v);
                 if ((s.overflowX === 'hidden' || s.overflowX === 'clip' || s.textOverflow === 'ellipsis') && v.scrollWidth > v.clientWidth + 1) saida.add(`valor cortado: "${texto(v)}"`);
+              }
+              // D4 (teste de uso 01/12, Pacientes a 390): a paginação que passa da lista esconde páginas e a seta "próxima".
+              for (const b of document.querySelectorAll('main [data-paginacao] button, .sobreposto [data-paginacao] button')) {
+                if (!visivel(b)) continue;
+                const r = b.getBoundingClientRect(), rc = b.closest('[data-paginacao]').getBoundingClientRect();
+                if (r.right > rc.right + 1 || r.left < rc.left - 1) saida.add(`paginação passa da lista: "${b.getAttribute('aria-label') || texto(b)}" (${Math.round(r.left)}–${Math.round(r.right)} px numa caixa de ${Math.round(rc.left)}–${Math.round(rc.right)})`);
               }
               for (const t of document.querySelectorAll('main .tabela--comparacao, .sobreposto .tabela--comparacao')) {
                 if (!visivel(t)) continue;
