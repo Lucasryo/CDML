@@ -28,12 +28,14 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
 
     public string ArquivoDoRegistro { get; }
 
-    public static async Task<ServidorDosRobos> SubirAsync(string conexao, string pastaDeSaida)
+    /// <param name="sistemaVerdadeiro">v98-2: sem a prévia (os serviços de verdade sobre o banco), com entrada de verdade e sem o
+    /// segundo fator. Usado pela carga do CI e pelos robôs sobre o sistema verdadeiro.</param>
+    public static async Task<ServidorDosRobos> SubirAsync(string conexao, string pastaDeSaida, bool sistemaVerdadeiro = false)
     {
         var porta = PortaLivre();
         var endereco = $"http://localhost:{porta}";
         var arquivo = Path.Combine(pastaDeSaida, "servidor.log");
-        var processo = Iniciar(conexao, [], endereco);
+        var processo = Iniciar(conexao, [], endereco, sistemaVerdadeiro);
         var servidor = new ServidorDosRobos(processo, endereco, arquivo);
         processo.OutputDataReceived += (_, e) => servidor.Anotar(e.Data);
         processo.ErrorDataReceived += (_, e) => servidor.Anotar(e.Data);
@@ -80,6 +82,21 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
         return achado.Success
             ? achado.Groups[1].Value
             : throw new InvalidOperationException($"O criar-gestor não mostrou a senha provisória.\n{saida}\n{erro}");
+    }
+
+    /// <summary>
+    /// v98-2: um comando de linha do CDML (semear-ficticio, criar-usuarios-de-teste…) sobre o banco dos robôs, com a saída e o erro.
+    /// Lança se o comando sair com erro.
+    /// </summary>
+    public static async Task<string> RodarComandoAsync(string conexao, params string[] argumentos)
+    {
+        using var processo = Iniciar(conexao, argumentos, endereco: null, sistemaVerdadeiro: true);
+        var saida = processo.StandardOutput.ReadToEndAsync();
+        var erro = processo.StandardError.ReadToEndAsync();
+        await processo.WaitForExitAsync();
+        return processo.ExitCode == 0
+            ? await saida
+            : throw new InvalidOperationException($"O comando \"{string.Join(' ', argumentos.Take(1))}\" saiu com {processo.ExitCode}.\n{await saida}\n{await erro}");
     }
 
     /// <summary>Linhas novas do registro com falha do servidor ("fail:" ou "crit:" do ASP.NET Core) desde a última leitura.</summary>
@@ -174,7 +191,7 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
         }
     }
 
-    private static Process Iniciar(string conexao, string[] argumentos, string? endereco)
+    private static Process Iniciar(string conexao, string[] argumentos, string? endereco, bool sistemaVerdadeiro = false)
     {
         var raiz = ConfiguracaoDosRobos.RaizDoRepositorio;
         var inicio = new ProcessStartInfo("dotnet")
@@ -191,7 +208,16 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
 
         inicio.Environment["ConnectionStrings__Clinica"] = conexao;
         inicio.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
-        inicio.Environment["Telas__Previa"] = "true";
+        if (sistemaVerdadeiro)
+        {
+            // O sistema de verdade sobre o banco fictício: entrada com senha, sem o segundo fator (como na produção, dono 20/11).
+            inicio.Environment["Acesso__SegundoFator"] = "false";
+        }
+        else
+        {
+            inicio.Environment["Telas__Previa"] = "true";
+        }
+
         // Os robôs entram muitas vezes, todos do mesmo endereço (127.0.0.1): o freio de 10 envios por minuto da entrada, que vale
         // por endereço, barrava um robô depois do outro (429 vira "não encontrada"). O freio continua provado no seu próprio teste
         // (EntradaPeloNavegadorTests); aqui só não pode parar o roteiro. Nunca na clínica.

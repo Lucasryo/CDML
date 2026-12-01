@@ -40,6 +40,8 @@ Motivo: em 30/11, às 14:09, o pool chegou a 50 conexões com 2 ou 3 pessoas usa
 - **Leituras agrupadas.**
   - Uma tela que precisa de 3 números do mesmo lugar pede os 3 numa chamada.
   - Nada de ler o banco dentro de um laço (N+1). Isso vale nos serviços também: `foreach` com `await dados.…Async` dentro.
+- **Nada do circuito depois de um await em código que pode sobreviver a ele.** Serviço, leitura ou cache que roda fora da tela (Task.Run, leitura compartilhada, cache da moldura) captura ANTES do primeiro await o que precisa do circuito (o Id e o perfil do `IUsuarioAtual`, o `IServiceProvider`) e passa o VALOR adiante. Depois do await, o circuito pode ter fechado (troca de página inteira) e ler o serviço dá ObjectDisposedException, que derruba o circuito ("Unhandled exception in circuit"). Com o circuito fechado, o que já foi pedido roda no escopo da própria operação (fabricante raiz, `PorOperacao`) e termina normal; o que lê o circuito depois do fechamento trata o fechamento como "saiu" (a moldura devolve vazio). Nunca deixe escapar ObjectDisposedException.
+  - Como conferir: em cada método `async` novo fora de `.razor`, procure uso de `usuario.`, `circuito.`, `Servicos.` ou `GetService` DEPOIS do primeiro `await`.
 - **Contagem de idas ao banco por tela.** O autor diz no pedido de revisão quantas leituras a tela faz ao abrir, e quantas fazia antes.
 - **Consulta de lista com limite** (`Take`, página). Consulta só de leitura usa `Ler<T>()` (sem rastreamento).
 
@@ -68,9 +70,12 @@ Motivo: em 30/11, às 14:09, o pool chegou a 50 conexões com 2 ou 3 pessoas usa
 
 ### 5. Tamanho
 
-- **Arquivo novo com até 400 linhas.**
-- **Tela que já existe não passa de 800 linhas sem ser dividida.** Hoje já passam disso: `Agenda.razor`, `RecepcaoDoDia.razor`, `Guias.razor`, `FluxoPacienteNovoEAgendar.razor`, `Atendimento.razor`, `ServicosEPrecos.razor`, `Pacientes.razor`, `Retencao.razor`. Nelas, a mudança não pode aumentar o arquivo: o que entra sai em componente ou em classe de estado.
-  - Como conferir: `python3 tools/conferir-tamanho.py`, que roda no CI com as outras conferências e reprova sozinho. A base dos tamanhos de 30/11 fica em `tools/tamanhos.json` e só desce (`--atualizar` depois de dividir).
+**Regra do dono (30/11/2026, ~19:00): "tela nova nasce pequena; tela grande existente não é dividida nem cresce, salvo pedido".** O sistema está funcionando: não se dividem as telas grandes de hoje.
+
+- **Arquivo novo com até 400 linhas.** A tela nova nasce em partes pequenas (componentes e classe de estado), nunca num arquivo só.
+- **Arquivo que já existe pode crescer até 800 linhas.**
+- **O que já passava de 800 linhas em 30/11 não é dividido e não cresce nem uma linha, salvo pedido escrito do dono ou do Chefe.** Hoje são `Agenda.razor`, `RecepcaoDoDia.razor`, `Guias.razor`, `FluxoPacienteNovoEAgendar.razor`, `Atendimento.razor`, `ServicosEPrecos.razor`, `Pacientes.razor`, `Retencao.razor` e os outros da base. O que for preciso acrescentar nelas sai num componente ou numa classe nova (até 400 linhas).
+  - Como conferir: `python3 tools/conferir-tamanho.py`, que roda no CI com as outras conferências e reprova sozinho. A base dos tamanhos de 30/11 fica em `tools/tamanhos.json`, PRESA: não sobe, e só desce quando um arquivo encolhe por conta própria (`--atualizar`).
 - **Tempo por tela:** p95 abaixo de 1,5 s, com zero queda e zero erro, medido pela prova de carga (`tests/CDML.Robos/Carga`, workflow manual `prova-de-carga.yml`, só na homologação). Uma tela que reprova volta para a área dona.
 
 ### 6. Textos simples
@@ -97,6 +102,7 @@ Cada falha nova de CI entra aqui, com a data, a lição e o item que a teria peg
 | Data | Lição | Falha | Item |
 |---|---|---|---|
 | 30/11 | — | pool em 50 conexões com 2 ou 3 pessoas (produção) | 1 |
+| 30/11 | — | rodada/v98: LeituraDaMoldura lia `usuario.Id` depois do await, com o circuito já descartado (ObjectDisposedException em UsuarioDaPrevia.QuemEntrou; RoteiroDaRecepcaoTests) | 1 |
 | — | 42 | atributo solto derruba a tela | 2 |
 | — | 41 | escolha sobrescrita pela resposta atrasada; bUnit com 1 s | 2, 4 |
 | — | 37, 38 | botão ocupado perdia o foco; pop-out sem devolver o foco | 2 |

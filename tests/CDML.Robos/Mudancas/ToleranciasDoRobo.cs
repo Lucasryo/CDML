@@ -11,17 +11,15 @@ internal static class ToleranciasDoRobo
     /// <summary>
     /// O foco voltou a quem abriu o pop-out. cdml.devolverFoco roda depois do desenho: espera o foco chegar, até 2 s. O alvo
     /// clicado pode não receber foco (o número [data-valor] dentro da linha da lista); aí vale o focável mais próximo que o
-    /// contém (a linha, que é quem abre o detalhe).
+    /// contém (a linha, que é quem abre o detalhe). Se a tela redesenhou e o elemento marcado saiu do DOM, o mesmo alvo é
+    /// procurado de novo (a tag, o data-valor, o data-acao e o texto guardados ao marcar, em window.__roboMudanca); se ele não
+    /// for achado, o foco NÃO é dado como certo (revisão da Clínica, 30/11: o foco perdido no body tem de ser acusado).
     /// </summary>
     public static async Task<bool> FocoVoltouAsync(IPage p)
     {
         try
         {
-            await p.WaitForFunctionAsync(
-                "() => { const g = document.querySelector('[data-robo-mudanca]'); const a = document.activeElement;" +
-                " if (!g || !g.isConnected || a === g || g.contains(a)) return true;" +
-                " const f = g.closest('a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex=\"-1\"])'); return !!f && a === f; }",
-                null, new() { Timeout = 2_000 });
+            await p.WaitForFunctionAsync(Condicao, null, new() { Timeout = 2_000 });
             return true;
         }
         catch (TimeoutException)
@@ -29,6 +27,25 @@ internal static class ToleranciasDoRobo
             return false;
         }
     }
+
+    private const string Condicao = """
+        () => {
+          const a = document.activeElement;
+          const texto = e => (e.getAttribute('aria-label') || e.innerText || e.title || '').trim().replace(/\s+/g, ' ').slice(0, 50);
+          let g = document.querySelector('[data-robo-mudanca]');
+          if (!g || !g.isConnected) {
+            const m = window.__roboMudanca;
+            g = m ? [...document.querySelectorAll(m.tag)].find(e => e.isConnected
+                  && (e.getAttribute('data-valor') ?? null) === (m.valor ?? null)
+                  && (e.getAttribute('data-acao') || '') === (m.acao || '')
+                  && texto(e) === m.texto) : null;
+          }
+          if (!g) return false;
+          if (a === g || g.contains(a)) return true;
+          const f = g.closest('a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])');
+          return !!f && a === f;
+        }
+        """;
 
     /// <summary>
     /// A ação de 1 clique ("Pagar R$ …") deu certo e a janela está saindo (a animação de 160 ms): espera ela sair, até 1,5 s,

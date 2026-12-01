@@ -46,7 +46,12 @@ public sealed class CargaDaHomologacaoTests(ITestOutputHelper saida)
         var inicio = DateTimeOffset.UtcNow;
         var ate = inicio + ConfiguracaoDaCarga.Duracao;
         var semente = Environment.GetEnvironmentVariable("CDML_CARGA_SEMENTE") is { } s && int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 20261130;
-        var usuarios = mistura.Select((perfil, i) => new UsuarioDaCarga(i + 1, perfil, sessoes[perfil], endereco, medicoes, new Random(semente + i)))
+        // CDML_CARGA_FICHAS: ids separados por vírgula, para repetir a carga sobre fichas escolhidas (apuração de um defeito).
+        var fichas = Environment.GetEnvironmentVariable("CDML_CARGA_FICHAS") is { Length: > 0 } escolhidas
+            ? escolhidas.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
+            : await FichasAsync(navegador, endereco, sessoes[PerfilDaCarga.Recepcao]);
+        saida.WriteLine($"fichas para os médicos: {fichas.Count}");
+        var usuarios = mistura.Select((perfil, i) => new UsuarioDaCarga(i + 1, perfil, sessoes[perfil], endereco, medicoes, new Random(semente + i), fichas))
             .Select((u, i) => u.RodarAsync(navegador, TimeSpan.FromSeconds(2 * i), ate))
             .ToList();
         await Task.WhenAll(usuarios);
@@ -59,11 +64,38 @@ public sealed class CargaDaHomologacaoTests(ITestOutputHelper saida)
         Assert.True(aprovado, resumo);
     }
 
+    /// <summary>Antes da carga, a recepção busca "Fict" e guarda os ids das fichas (data-linha) para os médicos abrirem.</summary>
+    private static async Task<IReadOnlyList<string>> FichasAsync(IBrowser navegador, Uri endereco, string sessao)
+    {
+        await using var contexto = await navegador.NewContextAsync(new() { BaseURL = endereco.ToString(), StorageState = sessao, Locale = "pt-BR" });
+        var p = await contexto.NewPageAsync();
+        p.SetDefaultTimeout(ScriptsDaCarga.EsperaDaTela);
+        await p.GotoAsync("/recepcao/pacientes");
+        // A busca só vale com o circuito de pé: digitada na página ainda pré-renderizada, ela se perde. Repete até a lista responder.
+        for (var tentativa = 1; ; tentativa++)
+        {
+            await p.Locator("#pa-busca").FillAsync(string.Empty);
+            await p.Locator("#pa-busca").FillAsync("Fict");
+            try
+            {
+                await p.WaitForFunctionAsync("() => (document.querySelector('main')?.innerText || '').includes('achados na busca')", null, new() { Timeout = 10_000 });
+                break;
+            }
+            catch (TimeoutException) when (tentativa < 4)
+            {
+                // o circuito ainda subia: digita de novo
+            }
+        }
+
+        var ids = await p.Locator("main tbody tr[data-linha]").EvaluateAllAsync<string[]>("l => l.map(e => e.getAttribute('data-linha'))");
+        return ids.Where(i => Guid.TryParse(i, out _)).Take(20).ToList();
+    }
+
     private static string Contagem(IReadOnlyList<PerfilDaCarga> mistura) =>
         string.Join(", ", mistura.GroupBy(p => p).Select(g => $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}"));
 
     /// <summary>Entra pela tela de entrada e devolve a sessão (cookies) em memória. A senha só vai ao campo, nunca ao log.</summary>
-    private static async Task<string> EntrarAsync(IBrowser navegador, Uri endereco, Conta conta)
+    internal static async Task<string> EntrarAsync(IBrowser navegador, Uri endereco, Conta conta)
     {
         await using var contexto = await navegador.NewContextAsync(new() { BaseURL = endereco.ToString(), Locale = "pt-BR", TimezoneId = "America/Sao_Paulo" });
         var p = await contexto.NewPageAsync();
