@@ -141,5 +141,21 @@ public static class RotulosDaRecepcao
         new(nameof(SexoDoPaciente.Feminino), "Feminino"),
         new(nameof(SexoDoPaciente.Masculino), "Masculino"),
     ];
+
+    /// <summary>
+    /// U5 (teste de uso 01/12): na lista do dia, só um "Chegou" é botão cheio (uma ação principal por vista): o de quem ainda
+    /// não chegou e está mais perto da hora de agora, a de agora ou a próxima; empate, o mais cedo. Sem horário conta como
+    /// agora. Os outros ficam em contorno. Nulo se ninguém pode chegar.
+    /// </summary>
+    public static Guid? ChegadaEmDestaque(IEnumerable<AgendamentoNaTela> itens, TimeOnly agora, Func<AgendamentoNaTela, bool> podeChegar)
+    {
+        ArgumentNullException.ThrowIfNull(itens);
+        ArgumentNullException.ThrowIfNull(podeChegar);
+        return itens.Where(podeChegar)
+            .OrderBy(a => a.SemHorario ? 0d : Math.Abs((a.Inicio.ToTimeSpan() - agora.ToTimeSpan()).TotalMinutes))
+            .ThenBy(a => a.Inicio)
+            .Select(a => (Guid?)a.AgendamentoId)
+            .FirstOrDefault();
+    }
 }
 

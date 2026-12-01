@@ -45,6 +45,41 @@ public class MovimentoPopoutsTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Ao_trocar_de_tela_os_avisos_da_tela_anterior_ficam_para_tras()
+    {
+        // Teste de uso 01/12 (Médico): um aviso da paciente anterior aparecia no DICOM da paciente seguinte.
+        var relogio = new RelogioDeTeste();
+        using var n = new Notificacoes(relogio);
+        n.TrocouDeTela("/consultorio/dicom/exame/a");
+        n.Sucesso("Exame da Ana importado.");
+        n.Erro("O PDF da Ana não saiu.");
+        relogio.Avancar(TimeSpan.FromSeconds(3));
+
+        n.TrocouDeTela("/consultorio/dicom/exame/a");
+        n.Itens.Should().HaveCount(2, "prova negativa: na mesma tela nada some");
+
+        n.TrocouDeTela("/consultorio/dicom/exame/b");
+        n.Itens.Should().BeEmpty("o sucesso e o erro da Ana não aparecem no exame do Bruno");
+
+        n.Erro("O PDF do Bruno não saiu.");
+        relogio.Avancar(TimeSpan.FromMinutes(5));
+        n.Itens.Should().ContainSingle("o erro fica até fechar, na tela dele");
+    }
+
+    [Fact]
+    public void O_aviso_do_ato_que_abriu_a_tela_nova_vai_junto()
+    {
+        var relogio = new RelogioDeTeste();
+        using var n = new Notificacoes(relogio);
+        n.TrocouDeTela("/recepcao/pacientes");
+        n.Sucesso("Paciente cadastrado.");
+        n.TrocouDeTela("/pacientes/123");
+        n.Itens.Should().ContainSingle("salvou e abriu a ficha: o aviso acompanha (carona de 1,5 s)");
+        relogio.Avancar(TimeSpan.FromSeconds(5));
+        n.Itens.Should().BeEmpty("e some sozinho no prazo de sempre");
+    }
+
+    [Fact]
     public void D051_o_mesmo_erro_nao_empilha_duas_vezes()
     {
         using var n = new Notificacoes(new RelogioDeTeste());

@@ -263,7 +263,7 @@ else
                  Rodape="@(_passoDaChegada == PassoPronto ? $"Lançado por {Usuario.Nome}" : _passoDaChegada == PassoConferir && ReceberNaChegada(ch) ? "No passo 2: receber agora (PIX, cartão ou dinheiro) ou deixar a receber" : null)"
                  OnVoltar="@(_passoDaChegada == PassoReceber ? Cb(() => { _passoDaChegada = PassoConferir; return Task.CompletedTask; }) : default)"
                  RotuloPrincipal="@RotuloDaChegada(ch)" OnPrincipal="() => PrincipalDaChegadaAsync(ch)" Gravando="@(_gravando ? true : null)"
-                 RotuloAoGravar="Registrando…" Lado="@LadoDaChegada(ch)"
+                 RotuloAoGravar="Registrando…" Lado="@(_passoDaChegada == PassoReceber ? null : LadoDaChegada(ch))"
                  OnDesfazer="@(PodeDesfazerAChegada(ch) ? Cb(() => DesfazerChegadaAsync(ch)) : default)"
                  RotuloDesfazer="@($"Desfazer a chegada (até {CDML.Dominio.Recepcao.Agendamento.MinutosParaDesfazerAChegada} min)")">
         @if (_passoDaChegada == PassoConferir)
@@ -278,7 +278,7 @@ else
         else if (_passoDaChegada == PassoReceber)
         {
             <section class="pilha g-8" aria-label="Receber na chegada" data-receber-no-fluxo>
-                <ReceberNoBalcao AgendamentoId="@ch.AgendamentoId" Paciente="@ch.Paciente" Embutido="true"
+                <ReceberNoBalcao AgendamentoId="@ch.AgendamentoId" Paciente="@ch.Paciente" Embutido="true" ResumoAoLado="true"
                                  RotuloDaAcao="@(t => $"Receber {t} e registrar chegada")" RotuloDoCancelar="Só registrar a chegada" RotuloSemPreco="Registrar a chegada"
                                  OnComprovante="id => _comprovanteId = id"
                                  OnRecebido="() => ConcluirChegadaAsync(ch, pago: true)" OnFechar="() => ConcluirChegadaAsync(ch, pago: false)" />
@@ -1226,12 +1226,12 @@ else
         @Nada(a.Particular ? "A receber" : "Convênio");
     };
 
-    /// <summary>Chegada: "Chegou" (cheio: é o próximo passo de quem está marcado) ou "Chegou 09:12", com a etapa embaixo.</summary>
+    /// <summary>Chegada: "Chegou" (cheio só na linha de agora ou na próxima, U5; os outros em contorno) ou "Chegou 09:12", com a etapa embaixo.</summary>
     private RenderFragment LugarDaChegada(AgendamentoNaTela a, DateTimeOffset agora) => __builder =>
     {
-        if (a.Aberto && a.Data == Relogio.Hoje && Usuario.Pode(P.RegistrarChegada))
+        if (PodeChegar(a))
         {
-            <Botao Tipo="principal" Compacto="true" OnClick="() => AbrirChegadaAsync(a)" RotuloAcessivel="@($"Registrar a chegada de {a.Paciente}")" data-acao-rapida="chegada">Chegou</Botao>
+            <Botao Tipo="@TipoDoChegou(a, agora)" Compacto="true" OnClick="() => AbrirChegadaAsync(a)" RotuloAcessivel="@($"Registrar a chegada de {a.Paciente}")" data-acao-rapida="chegada">Chegou</Botao>
             return;
         }
         if (a.ChegouEm is { } chegou)

@@ -33,7 +33,7 @@ public sealed class Dialogos
 
 /// <summary>Uma notificação passageira (ex.: "Recebimento registrado"), com desfazer quando a ação permite.</summary>
 /// <param name="Prazo">Quanto tempo ela fica na tela (e o "Desfazer" com ela). Nulo no erro: fica até a pessoa fechar.</param>
-public sealed record Notificacao(Guid Id, string Texto, string Tipo, Func<Task>? Desfazer, TimeSpan? Prazo = null);
+public sealed record Notificacao(Guid Id, string Texto, string Tipo, Func<Task>? Desfazer, TimeSpan? Prazo = null, string? Tela = null);
 
 /// <summary>
 /// Avisos passageiros depois de uma ação. Um por conexão. O que pede ação NÃO vai aqui: vai para a tela e para Pendências.
@@ -74,6 +74,7 @@ public sealed class Notificacoes : IDisposable
         lock (_trava)
         {
             _itens.RemoveAll(n => n.Id == id);
+            _nascidos.Remove(id);
             if (_contagens.Remove(id, out var c)) c.Timer.Dispose();
         }
         Mudou?.Invoke();
@@ -104,10 +105,46 @@ public sealed class Notificacoes : IDisposable
         }
     }
 
+    /// <summary>Quanto tempo um aviso novo acompanha a troca de tela (o ato que levou a ela): 1,5 s.</summary>
+    public static readonly TimeSpan Carona = TimeSpan.FromSeconds(1.5);
+
+    private readonly Dictionary<Guid, DateTimeOffset> _nascidos = [];
+
+    /// <summary>O caminho da tela aberta (sem ?…), que a moldura informa; cada aviso nasce marcado com ele.</summary>
+    public string? TelaAtual { get; private set; }
+
+    /// <summary>
+    /// Teste de uso 01/12 (Médico): um aviso da paciente anterior aparecia no DICOM da seguinte. Ao trocar de tela (o caminho,
+    /// não o ?… da mesma tela), os avisos de sucesso ficam para trás, e o erro de OUTRA tela também: aviso de uma tela nunca
+    /// aparece em outra. Na mesma tela, o erro continua até a pessoa fechar.
+    /// </summary>
+    public void TrocouDeTela(string tela)
+    {
+        lock (_trava)
+        {
+            if (string.Equals(TelaAtual, tela, StringComparison.Ordinal)) return;
+            TelaAtual = tela;
+            var agora = _relogio.GetUtcNow();
+            for (var i = _itens.Count - 1; i >= 0; i--)
+            {
+                var x = _itens[i];
+                // O aviso do ato que LEVOU à tela nova (salvou e abriu a ficha) nasceu agora há pouco: vai junto, marcado com ela.
+                if (_nascidos.TryGetValue(x.Id, out var nasceu) && agora - nasceu <= Carona) { _itens[i] = x with { Tela = tela }; continue; }
+                if (x.Prazo is null && string.Equals(x.Tela, tela, StringComparison.Ordinal)) continue;
+                _itens.RemoveAt(i);
+                _nascidos.Remove(x.Id);
+                if (_contagens.Remove(x.Id, out var c)) c.Timer.Dispose();
+            }
+        }
+        Mudou?.Invoke();
+    }
+
     private void Adicionar(Notificacao n)
     {
         lock (_trava)
         {
+            n = n with { Tela = TelaAtual };
+            _nascidos[n.Id] = _relogio.GetUtcNow();
             // D051: o mesmo erro, com o mesmo texto, já está na tela (o erro fica até a pessoa fechar): não empilha outro igual.
             if (n.Prazo is null && _itens.Any(x => x.Prazo is null && x.Tipo == n.Tipo && x.Texto == n.Texto)) return;
             _itens.Add(n);
@@ -117,6 +154,7 @@ public sealed class Notificacoes : IDisposable
             while (_itens.Count > MaximoVisiveis && _itens.FirstOrDefault(x => x.Prazo is not null && x.Id != n.Id) is { } velho)
             {
                 _itens.Remove(velho);
+                _nascidos.Remove(velho.Id);
                 if (_contagens.Remove(velho.Id, out var c)) c.Timer.Dispose();
             }
         }
