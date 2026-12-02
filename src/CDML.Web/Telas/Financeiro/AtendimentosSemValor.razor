@@ -9,7 +9,7 @@
    que, para quem recebe no balcão, antes lança a conta que faltava quando o preço já existe: o que sobra é o que só uma pessoa resolve. *@
 @if (_fila.Valor.Where(a => a.SemValor).ToList() is { Count: > 0 } lista)
 {
-    <Aviso Tipo="atencao" Compacto="true" data-atendimentos-sem-valor="@lista.Count">
+    <Aviso Tipo="atencao" data-atendimentos-sem-valor="@lista.Count">
         <ChildContent>@Frase(lista)</ChildContent>
         <Acao><Botao Tipo="texto" Compacto="true" Href="recepcao" data-acao="resolver-sem-valor">Resolver na Recepção do dia</Botao></Acao>
     </Aviso>

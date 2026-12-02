@@ -337,3 +337,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 
 - O que aconteceu (v103, 02/12): o botão do dia (EscolhaDoDia) veio da Recepção do dia, onde o rótulo é curto ("Quinta-feira"), para a Agenda, onde é longo ("Quinta-feira, 03/12/2026" ou a semana). Em 390 px o texto vazou por cima da seta "Próximo dia", e o robô AgendaRolaNaTrocaDeDia não conseguiu clicar nela.
 - Regra: peça que vai para outra tela roda com o rótulo MAIS LONGO dessa tela nos robôs que já existem dela (não só no robô novo) e em 390. O botão encolhe (`min-width: 0`) e quebra a linha dentro dele; nunca vaza sobre o vizinho.
+
+## 51. Aviso com ação e frase longa: aviso padrão, não o compacto
+
+- O que aconteceu (v104, 02/12): a linha "N atendimentos de hoje sem valor (…)" em Contas a receber usou `<Aviso Compacto="true">` com botão. O compacto não quebra linha (`flex-wrap: nowrap`); em 390 px o botão ficou ao lado e a frase espremida em 61 px (TodasAsTelasTests, celular).
+- Regra: `Compacto` só para frase curta sem ação ou com ação de ícone. Frase longa ou botão de texto: aviso padrão, que no celular põe o botão embaixo e de largura inteira (celular.css). Rode `TodasAsTelasTests.Toda_tela_abre_inteira_no_celular` quando a tela ganhar aviso novo.
