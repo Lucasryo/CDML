@@ -42,6 +42,7 @@ public sealed partial class ConsultorioDaPrevia
         {
             if (!usuario.Pode(PermissoesDoConsultorio.Anexar)) return Task.FromResult(Resultado.Falha("Você não pode tirar arquivos."));
             if (string.IsNullOrWhiteSpace(motivo)) return Task.FromResult(Resultado.Falha("Diga por que o arquivo sai (ex.: exame de outro paciente).", "motivo"));
+            if (!banco.Anexos.TryGetValue(anexoId, out var a) || a.AgendamentoId is null) return Task.FromResult(Resultado.Falha("Exame não encontrado neste horário: recarregue a tela.", "arquivo"));
             banco.Apagados[anexoId] = motivo.Trim();
             return Task.FromResult(Resultado.Ok());
         }
