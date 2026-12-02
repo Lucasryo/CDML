@@ -114,11 +114,7 @@
         catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Início: recurso do saldo não lido")) { }
         if (_es is not { } es) { _entradasFalhou = true; return; }
         try { _entradas = await es.DiaAsync(new CDML.Aplicacao.Recepcao.FiltroDoDia(Relogio.Hoje)); }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogWarning(ex, "Início: entradas e saídas do dia não lidas");
-            _entradasFalhou = true;
-        }
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Início: entradas e saídas do dia não lidas")) { _entradasFalhou = true; }   // Qualidade (v101): quem saiu da tela não vai ao registro
     }
 
     public async Task CarregarAsync()
