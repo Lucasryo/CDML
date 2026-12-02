@@ -40,6 +40,7 @@ else
         <Botao Href="@VoltarPara">Voltar</Botao>
     </div>
     @if (c.Estornado) {<Aviso Tipo="erro" data-estornado>Este recebimento foi devolvido: o comprovante não vale mais.</Aviso>}
+    else if (c.Devolvido > 0) {<Aviso Tipo="info" data-devolvido-parte>Parte devolvida (@Formato.Dinheiro(c.Devolvido)): o comprovante vale @Formato.Dinheiro(c.Liquido).</Aviso>}
     <article class="declaracao comprovante" aria-label="Comprovante de pagamento" data-comprovante="@c.NumeroFormatado">
         <TimbreDaFolha />
         <header class="declaracao__cab">
@@ -52,9 +53,9 @@ else
             <dt>Data</dt><dd class="num">@Formato.Data(c.Data)</dd>
         </dl>
         <div class="comprovante__valor">
-            <span class="t-12 suave">Valor recebido</span>
-            <Valor Quantia="c.Total" Tamanho="grande" />
-            <span class="t-12 suave" data-extenso>@c.TotalPorExtenso</span>
+            <span class="t-12 suave">@(c.Devolvido > 0 ? "Valor recebido, menos o devolvido" : "Valor recebido")</span>
+            <Valor Quantia="c.Liquido" Tamanho="grande" />
+            <span class="t-12 suave" data-extenso>@(c.LiquidoPorExtenso ?? c.TotalPorExtenso)</span>
         </div>
         <table class="tabela comprovante__itens">
             <caption class="so-leitor">O que foi pago</caption>
@@ -69,6 +70,11 @@ else
                 {
                     <tr data-forma="@f.Forma"><th scope="row">@Forma(f)</th><td class="num"><Valor Quantia="f.Valor" /></td></tr>
                 }
+                @foreach (var d in c.Devolucoes)
+                {
+                    <tr data-devolucao="@d.Forma"><th scope="row">Devolvido em @EntradasESaidas.Rotulo(d.Forma).ToLowerInvariant() em @Formato.Data(d.Data)</th><td class="num"><Valor Quantia="-d.Valor" /></td></tr>
+                }
+                @if (c.Devolvido > 0) {<tr class="comprovante__total" data-vale><th scope="row">Vale</th><td class="num"><Valor Quantia="c.Liquido" Tamanho="medio" /></td></tr>}
             </tbody>
         </table>
         <AssinaturaDaFolha Profissional="@c.RecebidoPor" Registro="@($"Caixa · {c.Clinica}")" Data="DateOnly.FromDateTime(Formato.NaClinica(c.RecebidoEm).DateTime)" />

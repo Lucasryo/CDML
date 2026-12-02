@@ -55,6 +55,43 @@ public class EntradasESaidasTelaTests : ContextoDasTelas
             .Should().Be(2, "a entrada riscada e a devolução");
     }
 
+    /// <summary>
+    /// v106 (dono, 02/12/2026): devolver PARTE do comprovante no detalhe da entrada, na forma escolhida, com motivo. Sem motivo, a
+    /// frase fica junto do campo e nada sai; com motivo, a devolução entra na lista (na forma em que saiu) e o comprovante vale o resto.
+    /// </summary>
+    [Fact]
+    public async Task Devolver_parte_pede_motivo_entra_na_lista_e_o_comprovante_vale_o_resto()
+    {
+        var recebimento = (await Services.GetRequiredService<CDML.Web.Contratos.IBalcaoNaTela>().TurnoAsync()).Recebimentos[0].RecebimentoId;
+        var t = Abrir();
+        var chave = t.FindAll("tr[data-lancamento=entrada]").Select(l => l.GetAttribute("data-chave")!).First(c => c.Contains(recebimento.ToString(), StringComparison.Ordinal));
+        var devolucoesAntes = t.FindAll("tr[data-lancamento=estorno]").Count;
+        NaFila(t, () => t.Find($"tr[data-chave='{chave}']").Click());
+        Esperar(t, () => t.FindAll("[data-acao=estornar]").Count == 1);
+        t.FindAll("[data-acao=devolver-parte]").Should().ContainSingle(t.Find("[data-acao=estornar]").TextContent);
+        NaFila(t, () => t.Find("[data-acao=devolver-parte]").Click());
+        Esperar(t, () => t.FindAll("#dp-valor").Count == 1);
+        t.Find("[data-flutuante=devolver-parte] [data-resumo-acao]").TextContent.Should().Contain("Fica valendo");
+
+        NaFila(t, () => t.Find("#dp-valor").Change("10,00"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-devolver-parte]").Click());
+        Esperar(t, () => t.FindAll("#dp-motivo-erro").Count == 1);
+        t.FindAll("[data-flutuante=devolver-parte]").Should().ContainSingle("recusada, nada foi devolvido e o pop-out fica");
+
+        NaFila(t, () => t.Find("#dp-motivo").Input("Valor lançado a mais (teste)"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-devolver-parte]").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=devolver-parte]").Count == 0);
+        Esperar(t, () => t.FindAll("tr[data-lancamento=estorno]").Count == devolucoesAntes + 1);
+        t.FindAll("tr[data-lancamento=estorno]").Should().Contain(l => l.TextContent.Contains("Valor lançado a mais (teste)", StringComparison.Ordinal));
+
+        var comprovante = (await Services.GetRequiredService<CDML.Web.Contratos.IBalcaoNaTela>().ComprovanteAsync(recebimento))!;
+        (comprovante.Estornado, comprovante.Devolvido, comprovante.Liquido).Should().Be((false, 10m, comprovante.Total - 10m));
+        var tela = RenderComponent<TelaDoComprovante>(p => p.Add(x => x.Id, recebimento));
+        Esperar(tela, () => tela.FindAll("[data-vale]").Count == 1);
+        tela.FindAll("[data-devolucao]").Should().ContainSingle();
+        tela.Markup.Should().NotContain("Valor lançado a mais", "o comprovante circula: o motivo fica na trilha, não na folha");
+    }
+
     [Fact]
     public void Lancar_saida_recusa_sem_motivo_junto_do_campo_e_lancada_entra_na_lista_com_quem_lancou()
     {

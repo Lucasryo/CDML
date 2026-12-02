@@ -90,7 +90,11 @@ public sealed record RelatorioPronto(
     IReadOnlyList<string> Avisos,
     GraficoDoRelatorio? Grafico,
     DateTimeOffset GeradoEm,
-    string GeradoPor);
+    string GeradoPor)
+{
+    /// <summary>v106: a linha que explica como um número de topo chega ao outro (no RDO, do Faturado ao Recebido); nula quando não há.</summary>
+    public string? Ponte { get; init; }
+}
 
 public sealed record OpcaoDoRelatorio(Guid Id, string Nome);
 

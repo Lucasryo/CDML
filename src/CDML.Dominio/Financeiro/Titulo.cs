@@ -156,7 +156,7 @@ public sealed class Encargos
 /// não mora aqui: mora nos <see cref="Movimento"/>s. A parcela só acompanha quanto já foi baixado,
 /// sempre no mesmo salvamento do movimento que a baixou.
 /// </summary>
-public sealed class Titulo
+public sealed partial class Titulo
 {
     public const int MaximoDeParcelas = 360;
 
@@ -403,7 +403,7 @@ public sealed class Titulo
             throw new RegraVioladaException("Este movimento não é uma baixa deste título.", "movimento");
         }
 
-        var estorno = original.Estornar(motivo, data, sessaoDeCaixaId, autor, agora);
+        var estorno = SemPassarDoBaixado(original).Estornar(motivo, data, sessaoDeCaixaId, autor, agora);
         ObterParcela(original.ParcelaId.Value).DesfazerBaixa(original.ValorPrincipal);
         return estorno;
     }

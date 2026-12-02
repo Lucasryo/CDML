@@ -59,6 +59,7 @@
                     </dl>
                 </section>
             }
+            @if (r.Ponte is { } ponte) {<p class="folha-aviso" data-ponte><strong>Ponte do recebido:</strong> @ponte</p>}
 
             @{ var tabelas = r.Tabelas.SelectMany(PartesDaTabela.Dividir).ToList(); }
             @for (var i = 0; i < tabelas.Count; i++)

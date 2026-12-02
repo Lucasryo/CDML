@@ -64,7 +64,7 @@ public class ExtraDoAtendimentoNoBancoTests
     }
 
     /// <summary>A porta da finalização, no salvamento de quem finaliza (como o consultório chama).</summary>
-    private static async Task<decimal?> FinalizarAsync(AmbienteComBanco a, Guid ag)
+    internal static async Task<decimal?> FinalizarAsync(AmbienteComBanco a, Guid ag)
     {
         a.Relogio.Hora = a.Relogio.Hora.AddMinutes(10);
         var escopo = a.Servico<IServiceProvider>();
