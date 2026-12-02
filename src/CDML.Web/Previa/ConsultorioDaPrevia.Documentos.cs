@@ -133,7 +133,7 @@ public sealed partial class ConsultorioDaPrevia
         }
     }
 
-    private sealed class Docs(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio,
+    private sealed partial class Docs(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio,
         RecepcaoDaPrevia recepcao, IServiceProvider sp) : IDocumentosNaTela
     {
         /// <summary>Com quem assina escolhido (documentos profissionais): o Master em nome de um profissional; controle especial, nunca.</summary>
@@ -203,7 +203,7 @@ public sealed partial class ConsultorioDaPrevia
 
         private List<ModeloDeTextoNaTela> TextosAtivos() =>
             banco.Textos.Values.Where(t => t.Ativo && t.ProfissionalId == ProfissionalDaPrevia).OrderBy(t => t.Tipo).ThenBy(t => t.Nome)
-                .Select(t => new ModeloDeTextoNaTela(t.Id, t.Tipo, t.Nome, t.Texto, t.Compartilhado)).ToList();
+                .Select(t => new ModeloDeTextoNaTela(t.Id, t.Tipo, t.Nome, t.Texto, t.Compartilhado)).Concat(TextosDaClinica()).ToList();
 
         private List<CidFavoritoNaTela> CidsDela() =>
             banco.Cids.Values.OrderBy(c => c.Cid, StringComparer.Ordinal).Select(c => new CidFavoritoNaTela(c.Id, c.Cid, c.Descricao)).ToList();
@@ -311,8 +311,8 @@ public sealed partial class ConsultorioDaPrevia
             banco.SemearModelos(relogio.Agora);
             var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
             return !Atende || !minha.Ligado
-                ? new ModelosDoProfissional(false, null, null, [], [], [])
-                : new ModelosDoProfissional(true, minha.Profissional, EspecialidadeDaPrevia, Modelos(), TextosAtivos(), CidsDela());
+                ? new ModelosDoProfissional(false, null, null, [], LeOsDaClinica ? TextosDaClinica() : [], [], CuidaDaClinica)
+                : new ModelosDoProfissional(true, minha.Profissional, EspecialidadeDaPrevia, Modelos(), TextosAtivos(), CidsDela(), CuidaDaClinica);
         }
 
         public Task<ResultadoDaAcao> SalvarModeloDeFichaAsync(Guid? modeloId, ModeloDeFichaInformado modelo, CancellationToken ct = default) => Fazer(() =>
@@ -337,7 +337,7 @@ public sealed partial class ConsultorioDaPrevia
             return ResultadoDaAcao.Feito("Modelo arquivado");
         });
 
-        public Task<ResultadoDaAcao> SalvarTextoAsync(Guid? modeloId, ModeloDeTextoInformado modelo, CancellationToken ct = default) => Fazer(() =>
+        public Task<ResultadoDaAcao> SalvarTextoAsync(Guid? modeloId, ModeloDeTextoInformado modelo, CancellationToken ct = default) => modelo.DaClinica ? SalvarDaClinica(modeloId, modelo) : Fazer(() =>
         {
             if (modeloId is { } id && banco.Textos.TryGetValue(id, out var m))
             {
@@ -352,7 +352,7 @@ public sealed partial class ConsultorioDaPrevia
             return ResultadoDaAcao.Feito(novo.Tipo == TipoDeModeloDeTexto.FraseDaEvolucao ? "Frase salva" : "Modelo salvo", novo.Id);
         });
 
-        public Task<ResultadoDaAcao> ArquivarTextoAsync(Guid modeloId, CancellationToken ct = default) => Fazer(() =>
+        public Task<ResultadoDaAcao> ArquivarTextoAsync(Guid modeloId, CancellationToken ct = default) => banco.DaClinica.ContainsKey(modeloId) ? ArquivarDaClinica(modeloId) : Fazer(() =>
         {
             if (!banco.Textos.TryGetValue(modeloId, out var m)) return ResultadoDaAcao.Recusado("Não encontrado: recarregue a tela.");
             m.Arquivar(relogio.Agora);

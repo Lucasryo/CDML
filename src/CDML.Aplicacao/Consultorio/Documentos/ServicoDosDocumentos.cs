@@ -14,7 +14,7 @@ namespace CDML.Aplicacao.Consultorio;
 /// Os atos dos documentos novos, das fichas estruturadas e dos atalhos do médico. Cada ato é um salvamento só; a trilha diz o
 /// que foi feito (o código do documento), nunca o conteúdo clínico.
 /// </summary>
-public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
+public sealed partial class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDosDocumentos
 {
     public Task<Resultado<DocumentoClinicoNaTela>> EmitirAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct = default) =>
@@ -54,8 +54,10 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
         if (documento.ModeloId is { } modeloId)
         {
             // O documento nasce do modelo (termo, laudo, encaminhamento) de quem ASSINA (o próprio, ou o escolhido pelo Master).
-            var modelo = await ObterAsync(Dados.Ler<ModeloDeTexto>().Where(m => m.Id == modeloId && m.ProfissionalId == o.ProfissionalId),
-                "Modelo não encontrado: recarregue a tela.", "modelo", ct).ConfigureAwait(false);
+            // v105: ou um modelo da clínica (vale para todos os profissionais).
+            var modelo = await Dados.PrimeiroAsync(Dados.Ler<ModeloDeTexto>().Where(m => m.Id == modeloId && m.ProfissionalId == o.ProfissionalId), ct).ConfigureAwait(false) is { } meu
+                ? (meu.Nome, meu.Texto)
+                : await DaClinicaParaEmitirAsync(modeloId, documento.Tipo, ct).ConfigureAwait(false);
             texto = string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto;
             if (string.IsNullOrWhiteSpace(titulo) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
             {
@@ -162,6 +164,9 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
         }, ct);
 
     public Task<Resultado<Guid>> SalvarTextoAsync(Guid? modeloId, ModeloDeTextoInformado modelo, CancellationToken ct = default) =>
+        modelo?.DaClinica == true ? SalvarDaClinicaAsync(modeloId, modelo, ct) : SalvarMeuTextoAsync(modeloId, modelo!, ct);
+
+    private Task<Resultado<Guid>> SalvarMeuTextoAsync(Guid? modeloId, ModeloDeTextoInformado modelo, CancellationToken ct) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             ArgumentNullException.ThrowIfNull(modelo);
@@ -195,8 +200,10 @@ public sealed class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual
         }, ct);
 
     public Task<Resultado> ArquivarTextoAsync(Guid modeloId, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        ExecutarAsync(Usuario.Pode(PermissoesDoConsultorio.ModelosDaClinica) ? PermissoesDoConsultorio.ModelosDaClinica : PermissoesDoConsultorio.Atender, async () =>
         {
+            if (await ArquivouODaClinicaAsync(modeloId, ct).ConfigureAwait(false)) return;
+            Exigir(PermissoesDoConsultorio.Atender);
             var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
             var m = await MeuAsync(Dados.Consultar<ModeloDeTexto>().Where(x => x.Id == modeloId), x => x.ProfissionalId, eu.Id, ct).ConfigureAwait(false);
             m.Arquivar(Agora);
@@ -281,6 +288,9 @@ public static class RotulosDosDocumentos
         TipoDeModeloDeTexto.Encaminhamento => "Encaminhamento",
         TipoDeModeloDeTexto.TermoDeConsentimento => "Termo de consentimento",
         TipoDeModeloDeTexto.ModeloDaEvolucao => "Modelo da evolução",
+        TipoDeModeloDeTexto.Atestado => "Atestado",
+        TipoDeModeloDeTexto.Receita => "Receita",
+        TipoDeModeloDeTexto.PedidoDeExame => "Pedido de exame",
         _ => "Frase da evolução",
     };
 

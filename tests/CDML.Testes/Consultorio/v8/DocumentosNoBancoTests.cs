@@ -16,7 +16,7 @@ namespace CDML.Testes.Consultorio.v8;
 /// Consultório v8 sobre o motor e um PostgreSQL de verdade (dados fictícios): os documentos novos, a ficha estruturada pelo modelo
 /// (do profissional ou da especialidade), os atalhos, o histórico, o rodapé da clínica e a LGPD. Hoje é quinta, 12/11/2026, 10h.
 /// </summary>
-public class DocumentosNoBancoTests
+public partial class DocumentosNoBancoTests
 {
     private const string Consulta = "10101012";
     private static readonly DateOnly Hoje = new(2026, 11, 12);

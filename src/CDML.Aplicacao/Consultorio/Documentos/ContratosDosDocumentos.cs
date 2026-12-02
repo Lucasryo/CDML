@@ -80,10 +80,12 @@ public static class CodigosDeConferencia
 }
 
 /// <summary>Um texto pronto do profissional (modelo de laudo, de encaminhamento, de termo, ou frase da evolução).</summary>
-/// <param name="Compartilhado">O modelo da evolução que o médico compartilhou com a clínica.</param>
-public sealed record ModeloDeTextoNaTela(Guid Id, TipoDeModeloDeTexto Tipo, string Nome, string Texto, bool Compartilhado = false);
+/// <param name="Compartilhado">O modelo da evolução que o médico compartilhou com a clínica, ou um modelo da clínica.</param>
+/// <param name="DaClinica">v105: modelo de documento DA CLÍNICA (vale para todos; a gestão edita). Vem com Compartilhado ligado.</param>
+public sealed record ModeloDeTextoNaTela(Guid Id, TipoDeModeloDeTexto Tipo, string Nome, string Texto, bool Compartilhado = false, bool DaClinica = false);
 
-public sealed record ModeloDeTextoInformado(TipoDeModeloDeTexto Tipo, string? Nome, string? Texto, bool Compartilhado = false);
+/// <param name="DaClinica">v105: grava como modelo da clínica (pede <see cref="PermissoesDoConsultorio.ModelosDaClinica"/>).</param>
+public sealed record ModeloDeTextoInformado(TipoDeModeloDeTexto Tipo, string? Nome, string? Texto, bool Compartilhado = false, bool DaClinica = false);
 
 /// <summary>Um campo do modelo de ficha como a tela mostra e manda.</summary>
 public sealed record CampoNaTela(string Rotulo, TipoDeCampo Tipo, string? Unidade = null);
@@ -139,9 +141,12 @@ public sealed record ExtrasDoAtendimento(
     public IEnumerable<ModeloDeFichaNaTela> ModelosDe(UsoDoModeloDeFicha uso) => ModelosDeFicha.Where(m => m.Uso == uso);
 }
 
-/// <summary>Os modelos do profissional logado, para a tela "Meus modelos".</summary>
+/// <summary>
+/// Os modelos do profissional logado, para a tela "Meus modelos". Os textos trazem os dele e, depois, os da clínica (DaClinica).
+/// <paramref name="CuidaDaClinica"/> (v105): quem cria e edita os modelos da clínica (Master e Gerente), mesmo sem ser profissional.
+/// </summary>
 public sealed record ModelosDoProfissional(bool Ligado, string? Profissional, string? Especialidade, IReadOnlyList<ModeloDeFichaNaTela> Fichas,
-    IReadOnlyList<ModeloDeTextoNaTela> Textos, IReadOnlyList<CidFavoritoNaTela> Cids);
+    IReadOnlyList<ModeloDeTextoNaTela> Textos, IReadOnlyList<CidFavoritoNaTela> Cids, bool CuidaDaClinica = false);
 
 /// <summary>Os atos dos documentos e dos modelos. Toda falha volta em <see cref="Resultado"/>, com a frase e o campo.</summary>
 public interface IServicoDosDocumentos

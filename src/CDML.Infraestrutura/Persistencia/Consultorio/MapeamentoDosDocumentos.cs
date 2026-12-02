@@ -54,6 +54,26 @@ internal sealed class MapeamentoDoModeloDeTexto : IEntityTypeConfiguration<Model
     }
 }
 
+/// <summary>
+/// v105 (dono, 02/12/2026): os modelos de documento da clínica, para todos os profissionais. TABELA NOVA (a migração é gerada na
+/// integração, só acrescenta): ModelosDaClinica (Id, Tipo, Nome, Texto, Ativo, AlteradoEm, AlteradoPor, xmin).
+/// </summary>
+internal sealed class MapeamentoDoModeloDaClinica : IEntityTypeConfiguration<ModeloDaClinica>
+{
+    public void Configure(EntityTypeBuilder<ModeloDaClinica> b)
+    {
+        b.ToTable("ModelosDaClinica");
+        b.HasKey(m => m.Id);
+        b.Property(m => m.Tipo).HasConversion<int>();
+        b.Property(m => m.Nome).HasMaxLength(ModeloDeTexto.NomeMaximo).IsRequired();
+        b.Property(m => m.Texto).HasMaxLength(ModeloDeTexto.TextoMaximo).IsRequired();
+        b.Property(m => m.AlteradoPor).HasMaxLength(200).IsRequired();
+        b.HasIndex(m => new { m.Tipo, m.Ativo });
+        Convencoes.Versionar(b);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
 /// <summary>Um CID por profissional (índice único: o clique em dobro na estrela não grava dois).</summary>
 internal sealed class MapeamentoDoCidFavorito : IEntityTypeConfiguration<CidFavorito>
 {

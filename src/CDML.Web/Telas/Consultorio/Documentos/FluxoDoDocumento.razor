@@ -125,6 +125,7 @@
         "laudo" => TipoDeModeloDeTexto.Laudo,
         "encaminhamento" => TipoDeModeloDeTexto.Encaminhamento,
         "termo" => TipoDeModeloDeTexto.TermoDeConsentimento,
+        "atestado" => TipoDeModeloDeTexto.Atestado, "receita" => TipoDeModeloDeTexto.Receita, "exame" => TipoDeModeloDeTexto.PedidoDeExame, // v105
         _ => null,
     };
 
@@ -138,6 +139,7 @@
     private FichaNoDocumento? _ficha;
     private ResultadoDaAcao? _r;
     private IReadOnlyList<ModeloDeTextoNaTela> _modelos = [];
+    private bool _ligado, _cuidaDaClinica; // v105: o "Salvar como modelo" guarda nos do médico ou nos da clínica
     private IReadOnlyList<ModeloDePrescricaoNaTela> _modelosDeReceita = [];
     private IReadOnlyList<AlertaDeAlergia> _alertas = [];
 
@@ -225,7 +227,8 @@
     {
         try
         {
-            _modelos = (await Documentos.ModelosAsync()).Textos;
+            var lidos = await Documentos.ModelosAsync();
+            (_modelos, _ligado, _cuidaDaClinica) = (lidos.Textos, lidos.Ligado, lidos.CuidaDaClinica);
             _modelosDeReceita = await Servico.ModelosAsync();
             _ditadoLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.DitadoPorVoz);
         }
@@ -269,8 +272,8 @@
         if (_tipo == tipo) return;
         (_tipo, _r, _alertas, _modeloId, _titulo, _especialidade) = (tipo, null, [], null, null, null);
         (_texto, _textoDoModelo) = (null, null);
-        // O sistema preenche o que sabe: com um modelo só do tipo, ele já vem.
-        if (ModelosDoTipo() is [var unico]) await UsarModeloAsync(unico);
+        // O sistema preenche o que sabe: com um modelo só do tipo, ele já vem (receita, atestado e exame, nunca sozinhos: v105).
+        if (_tipo is "laudo" or "encaminhamento" or "termo" && ModelosDoTipo() is [var unico]) await UsarModeloAsync(unico);
     }
 
     private List<ModeloDeTextoNaTela> ModelosDoTipo() => TipoDoModelo is { } t ? _modelos.Where(m => m.Tipo == t).OrderBy(m => m.Compartilhado).ThenBy(m => m.Nome).ToList() : [];
@@ -278,6 +281,8 @@
     private async Task UsarModeloAsync(ModeloDeTextoNaTela m)
     {
         _modeloId = m.Id;
+        if (_tipo == "receita") { (_itens, _alertas) = (TextoDaFolha.Limpar(m.Texto), []); return; } // v105: os medicamentos, um por linha
+        if (_tipo == "exame") { _exame = string.Join(", ", TextoDaFolha.Limpar(m.Texto).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); return; }
         await EscreverOModeloAsync(m.Texto);
         if (_tipo == "termo") _titulo = ModeloDeTexto.TituloDoTermo(m.Nome);
         if (_tipo == "encaminhamento" && string.IsNullOrWhiteSpace(_especialidade)) _especialidade = ModeloDeTexto.EspecialidadeDoEncaminhamento(m.Nome);
@@ -567,28 +572,9 @@
     private RenderFragment PassoTipo => __builder =>
     {
         <PilulasDoFluxo Id="nd-tipo" Rotulo="Documento" Itens="Tipos" Escolhido="@_tipo" OnEscolher="EscolherTipoAsync" />
-        @if (_tipo is "receita" && _modelosDeReceita.Count > 0)
-        {
-            <PilulasDoFluxo Id="nd-modelo-receita" Rotulo="Modelos" Itens="@_modelosDeReceita.Select(m => new Opcao(m.Nome, m.Nome)).ToList()" SoAplica="true"
-                            OnEscolher="v => { if (_modelosDeReceita.FirstOrDefault(m => m.Nome == v) is { } m) UsarReceita(m); }" />
-        }
-        else if (ModelosDoTipo() is { Count: > 0 } modelos)
-        {
-            var seus = modelos.Where(m => !m.Compartilhado).Select(m => new Opcao(m.Id.ToString(), m.Nome)).ToList();
-            var daClinica = modelos.Where(m => m.Compartilhado).Select(m => new Opcao(m.Id.ToString(), m.Nome)).ToList();
-            @if (seus.Count > 0) {<PilulasDoFluxo Id="nd-modelo-seu" Rotulo="Meus modelos" Itens="seus" Escolhido="@_modeloId?.ToString()" OnEscolher="EscolherModelo" />}
-            @if (daClinica.Count > 0) {<PilulasDoFluxo Id="nd-modelo-clinica" Rotulo="Modelos da clínica" Itens="daClinica" Escolhido="@_modeloId?.ToString()" OnEscolher="EscolherModelo" />}
-        }
-        else if (TipoDoModelo is not null)
-        {
-            <p class="t-12 suave" data-sem-modelo>Sem modelo de @NomeDoTipo.ToLowerInvariant(): o texto começa em branco. <a href="consultorio/modelos?aba=textos">Criar em Meus modelos</a></p>
-        }
+        <ModelosNoDocumento Modelos="ModelosDoTipo()" ModelosDeReceita="@(_tipo == "receita" ? _modelosDeReceita : [])" Escolhido="_modeloId" ComModelo="TipoDoModelo is not null"
+                            NomeDoTipo="@NomeDoTipo" OnEscolher="UsarModeloAsync" OnReceita="UsarReceita" />
     };
-
-    private async Task EscolherModelo(string valor)
-    {
-        if (Guid.TryParse(valor, out var id) && _modelos.FirstOrDefault(m => m.Id == id) is { } m) await UsarModeloAsync(m);
-    }
 
     private RenderFragment PassoTexto => __builder =>
     {
@@ -640,6 +626,7 @@
                 }
                 break;
         }
+        <SalvarComoModelo Tipo="TipoDoModelo" Texto="@(_tipo switch { "receita" => _itens, "exame" => _exame, _ => _texto })" Meu="_ligado" DaClinica="_cuidaDaClinica" OnSalvo="LerModelosAsync" />
     };
 
     /// <summary>
