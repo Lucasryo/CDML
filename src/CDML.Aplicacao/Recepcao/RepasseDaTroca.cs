@@ -95,6 +95,16 @@ public static class RepasseDaTroca
         return diferenca == 0 ? null : diferenca;
     }
 
+    /// <summary>
+    /// v101 (Chefe, 02/12/2026): só o atendimento que gerou repasse (atendido) tem o que abater. Falta, cancelamento ou ainda não
+    /// atendido: a devolução não toca no repasse.
+    /// </summary>
+    public static bool GerouRepasse(Agendamento a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        return a.Situacao == SituacaoDoAgendamento.Atendido || a.AtendidoEm is not null;
+    }
+
     /// <summary>Quanto a devolução tira do repasse do atendimento: o percentual da regra sobre o devolvido; com valor fixo, nada.</summary>
     public static async Task<decimal> AbateDaDevolucaoAsync(IDadosDoFinanceiro dados, Agendamento a, decimal devolvido, CancellationToken ct)
     {

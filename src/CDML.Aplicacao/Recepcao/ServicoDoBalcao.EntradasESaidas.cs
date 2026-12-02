@@ -124,7 +124,8 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
                 movimento.Descricao);
             // v101: o percentual do profissional é sobre o recebido menos o devolvido: o abate entra no repasse ainda aberto. Teto
             // (revisão da Qualidade): nunca abate mais do que entrou no atendimento, somadas as devoluções vivas anteriores.
-            var baseDoAbate = devolucao is null ? 0m : Math.Min(saida.Valor, await RepasseDaTroca.TetoDaDevolucaoAsync(Dados, devolucao.Id, ct).ConfigureAwait(false));
+            // Chefe (02/12): só abate o atendimento que gerou repasse (atendido).
+            var baseDoAbate = devolucao is null || !RepasseDaTroca.GerouRepasse(devolucao) ? 0m : Math.Min(saida.Valor, await RepasseDaTroca.TetoDaDevolucaoAsync(Dados, devolucao.Id, ct).ConfigureAwait(false));
             if (devolucao is not null && baseDoAbate > 0
                 && await RepasseDaTroca.AbateDaDevolucaoAsync(Dados, devolucao, baseDoAbate, ct).ConfigureAwait(false) is > 0 and var abate)
             {

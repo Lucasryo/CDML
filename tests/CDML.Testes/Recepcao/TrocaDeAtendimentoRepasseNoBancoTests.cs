@@ -46,13 +46,13 @@ public class TrocaDeAtendimentoRepasseNoBancoTests
         var a = c.A;
         var ag = await MarcarAsync(c, Hoje, 9, 0, c.Com);
         await ChegarEPagarAsync(c, ag, 250m);
+        (await a.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(ag)).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDaTrocaDeAtendimento>().TrocarAsync(ag, c.Sem)).Valor!.ADevolver.Should().Be(70m);
         var balcao = a.Servico<IServicoDasEntradasESaidas>();
         var categoria = (await balcao.CategoriasDeSaidaAsync())[0].Id;
         var saida = await balcao.LancarSaidaAsync(new SaidaInformada(70m, FormaNoBalcao.Dinheiro, "Devolução a Paciente Exemplo da Troca: troca", categoria, Guid.NewGuid(),
             AgendamentoId: ag));
         saida.Sucesso.Should().BeTrue(saida.Mensagem);
-        (await a.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(ag)).Sucesso.Should().BeTrue();
         return (ag, saida.Valor);
     }
 
@@ -85,6 +85,7 @@ public class TrocaDeAtendimentoRepasseNoBancoTests
         await using var a = c.A;
         var ag = await MarcarAsync(c, Hoje, 9, 0, c.Com);
         await ChegarEPagarAsync(c, ag, 250m);
+        (await a.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(ag)).Sucesso.Should().BeTrue();
         var balcao = a.Servico<IServicoDasEntradasESaidas>();
         var categoria = (await balcao.CategoriasDeSaidaAsync())[0].Id;
         async Task<Guid> DevolverAsync(decimal valor)
@@ -119,10 +120,39 @@ public class TrocaDeAtendimentoRepasseNoBancoTests
         var pago = await a.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(comDesconto, null, 50m, "Desconto fictício", [new ParteInformada(FormaNoBalcao.Dinheiro, 200m)],
             false, Guid.NewGuid()));
         pago.Sucesso.Should().BeTrue(pago.Mensagem);
+        (await a.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(comDesconto)).Sucesso.Should().BeTrue();
         var r = await balcao.LancarSaidaAsync(new SaidaInformada(1000m, FormaNoBalcao.Dinheiro, "Devolução fictícia", categoria, Guid.NewGuid(), ConfirmouNegativo: true,
             AgendamentoId: comDesconto));
         r.Sucesso.Should().BeTrue(r.Mensagem);
         (await AjustesAsync()).Should().Equal([-15m, -60m], "30% do líquido (R$ 200), não do cobrado antes do desconto (R$ 250)");
+    }
+
+    [FatoComBanco]
+    public async Task Devolucao_de_atendimento_que_nao_gerou_repasse_nao_abate()
+    {
+        var c = await ComRegrasAsync(TipoDeRepasse.Percentual, 30m, 30m);
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDasEntradasESaidas>();
+        var categoria = (await balcao.CategoriasDeSaidaAsync())[0].Id;
+        Task<Resultado<Guid>> DevolverAsync(Guid ag) => balcao.LancarSaidaAsync(new SaidaInformada(70m, FormaNoBalcao.Dinheiro, "Devolução fictícia", categoria, Guid.NewGuid(),
+            ConfirmouNegativo: true, AgendamentoId: ag));
+
+        // Pago antes, trocado e ainda não atendido: a devolução entra no caixa, o repasse não muda.
+        var marcado = await MarcarAsync(c, Hoje, 9, 0, c.Com);
+        await ChegarEPagarAsync(c, marcado, 250m);
+        (await a.Servico<IServicoDaTrocaDeAtendimento>().TrocarAsync(marcado, c.Sem)).Valor!.ADevolver.Should().Be(70m);
+        (await DevolverAsync(marcado)).Sucesso.Should().BeTrue();
+
+        // Pago antes e cancelado: idem.
+        var cancelado = await MarcarAsync(c, Hoje.AddDays(4), 9, 0, c.Com, c.Outro);
+        var pagoAntes = await a.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(cancelado, null, 0m, null, [new ParteInformada(FormaNoBalcao.Dinheiro, 250m)], false,
+            Guid.NewGuid()));
+        pagoAntes.Sucesso.Should().BeTrue(pagoAntes.Mensagem);
+        (await a.Servico<IServicoDaAgenda>().CancelarAsync(cancelado, "Paciente desistiu (fictício)")).Sucesso.Should().BeTrue();
+        (await DevolverAsync(cancelado)).Sucesso.Should().BeTrue();
+
+        (await a.Banco().Set<AjusteDeRepasse>().AsNoTracking().CountAsync()).Should().Be(0, "nenhum repasse nasceu desses atendimentos: nada a abater");
+        (await TrilhaAsync(a, RepasseDaTroca.AcaoDaBaseDaDevolucao)).Should().BeEmpty();
     }
 
     [FatoComBanco]
