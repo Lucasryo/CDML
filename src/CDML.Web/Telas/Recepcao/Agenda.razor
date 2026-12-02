@@ -372,25 +372,23 @@
 
     /// <summary>ADENDO v88: os pedidos do portal saem do menu e ficam na Agenda; a aba da porta leva quantos esperam a recepção.</summary>
     private IReadOnlyDictionary<string, int>? _contagemDosPedidos;
+    private CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? _pedidosDoPortal;   // v101 (CI ac37419d): resolvido antes do 1º await
 
     private async Task LerPedidosDoPortalAsync()
     {
-        if (Servicos.GetService<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>() is not { } pedidos) return;
+        if (_pedidosDoPortal is not { } pedidos) return;
         try { _contagemDosPedidos = new Dictionary<string, int> { ["pedidos"] = await pedidos.EsperamARecepcaoAsync() }; }
-#pragma warning disable CA1031 // sem a contagem, a aba dos pedidos fica sem número; a agenda continua
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: pedidos do portal não contados"); }
-#pragma warning restore CA1031
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Agenda: pedidos do portal não contados")) { }
     }
 
     protected override async Task OnInitializedAsync()
     {
         _dia = DateOnly.TryParseExact(DiaPedido, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : Relogio.Hoje;
         if (VisaoPedida is "semana" or "acao" or "espera") _visao = VisaoPedida;
+        _pedidosDoPortal = Servicos.GetService<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>();
         await _profissionais.CarregarAsync(ct => Servico.ProfissionaisAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: profissionais não lidos"));
         try { _convenios = await Pacientes.ConveniosAsync(); }
-#pragma warning disable CA1031 // sem a lista de convênios, o campo fica só com "Particular" e a frase diz para tentar de novo
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: convênios não lidos"); }
-#pragma warning restore CA1031
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Agenda: convênios não lidos")) { }   // sem a lista, o campo fica só com "Particular"
         await LerTiposAsync();
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, TodasAsDefinicoes());
         await LerPedidosDoPortalAsync();
@@ -462,9 +460,7 @@
     private async Task LerTiposAsync()
     {
         try { _tipos = (await Marcacao.TiposAsync()).ToList(); }
-#pragma warning disable CA1031 // sem os tipos, o formulário volta ao tipo simples (consulta, retorno, exame)
-        catch (Exception ex) { Log.LogWarning(ex, "Agenda: tipos de atendimento não lidos"); }
-#pragma warning restore CA1031
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Agenda: tipos de atendimento não lidos")) { }   // sem os tipos, o tipo simples
     }
 
     private Task CarregarAsync() => _visao switch
@@ -1249,9 +1245,9 @@
             return;
         }
 
+        var balcao = (IBalcaoNaTela?)Servicos.GetService(typeof(IBalcaoNaTela));   // v101: antes do await (depois, o escopo pode ter saído)
         _rCancelar = await Servico.CancelarAsync(a.AgendamentoId, _motivo);
         if (!_rCancelar.Ok) return;
-        var balcao = (IBalcaoNaTela?)Servicos.GetService(typeof(IBalcaoNaTela));
         var estorno = balcao is null ? null : PodeEstornar ? await balcao.EstornarAsync(recebimento, _motivo) : await balcao.PedirEstornoAsync(recebimento, _motivo);
         if (estorno is { Ok: true }) Notificacoes.Sucesso($"Horário de {a.Paciente} cancelado; {(PodeEstornar ? "pagamento devolvido" : "devolução pedida ao financeiro")}.");
         else Notificacoes.Erro($"Horário de {a.Paciente} cancelado, mas a devolução não foi feita: {estorno?.Mensagem ?? "tente pelo Caixa"}");
