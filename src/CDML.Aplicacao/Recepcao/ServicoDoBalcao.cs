@@ -667,6 +667,8 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     private async Task<decimal?> FaltaNaPrevistaAsync(Titulo titulo, Agendamento a, PrecoDoParticular? preco, CancellationToken ct)
     {
         if (titulo.ChaveDeOrigem != ChaveDoAtendimento(a.Id) || titulo.Parcelas.Count != 1 || titulo.Parcelas[0].ValorBaixado != 0) return null;
+        // v100: o valor que a gerência ajustou com motivo (desconto, cortesia) é o combinado: a tabela não o desfaz no balcão.
+        if (await Dados.ExisteAsync(Dados.Ler<AjusteDeValorDoTitulo>().Where(x => x.TituloId == titulo.Id && x.Origem == ServicoDaTrocaDeAtendimento.OrigemDoAjuste), ct).ConfigureAwait(false)) return null;
         var total = await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false) ?? 0m;
         return total > titulo.ValorTotal ? total - titulo.ValorTotal : null;
     }

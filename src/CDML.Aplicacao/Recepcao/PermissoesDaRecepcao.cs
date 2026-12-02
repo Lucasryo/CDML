@@ -98,6 +98,14 @@ public static class PermissoesDaRecepcao
         Descricao = "Cobrar no balcão um valor diferente da tabela do particular, ou um atendimento que a tabela não tem, com o motivo.")]
     public const string CobrarForaDaTabela = "Recepcao.CobrarForaDaTabela";
 
+    /// <summary>
+    /// v100 (cliente, 01/12/2026): mudar só o valor de um atendimento já marcado, com motivo (desconto, cortesia, erro de cadastro).
+    /// Nasce com o Gerente (o Master tem todas); a recepção não ganha de partida, mas o Master pode dar a uma pessoa.
+    /// </summary>
+    [Permissao("Caixa do balcão", "ajustar o valor do atendimento", PerfisDePartida = PerfilDePartida.Gerente,
+        Descricao = "Mudar o valor de um atendimento já marcado (desconto, cortesia, erro de cadastro), com o motivo na trilha.")]
+    public const string AjustarValorDoAtendimento = "Recepcao.AjustarValorDoAtendimento";
+
     // ───────────── A mesa da secretária (docs/decisoes/recepcao-mesa-da-secretaria.md) ─────────────
 
     /// <summary>Registrar a chegada, a pausa e a saída do profissional no dia.</summary>
