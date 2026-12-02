@@ -312,3 +312,13 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (v101, 02/12): a carga reprovou por 1 "nao-ficou-pronta" em /recepcao/pacientes (1 de 765 medidas). O retrato tirado depois do tempo esgotado mostrava a tela JÁ pronta (título, nada carregando) e o servidor não tinha nenhum "fail:". Para achar a causa, faltou o servidor.log da carga: com `CDML_CARGA_SAIDA` relativo, a pasta caía dentro de `bin/` e o artefato subiu sem ela.
 - Regra: pasta de saída de robô no CI é caminho absoluto (`${{ github.workspace }}/TestResults/...`). Confira no zip do artefato que o relatório e o servidor.log estão lá.
 - A carga agora diz QUANDO a tela ficou pronta depois do tempo esgotado ("pronta só em N s" ou "nem em 60 s") e lista os "warn:" do servidor na janela (não reprovam). A tela lenta continua reprovando.
+
+## 46. Serviço que a tela pede depois de um await: resolva antes, e quem saiu da tela não é falha
+
+- O que aconteceu (v101, 02/12): o robô TodasAsTelasNoSistemaVerdadeiro abriu /recepcao/agenda/imprimir como Gestor e saiu no meio da leitura. A Agenda chamava `Servicos.GetService` depois de um `await`; o escopo da conexão já tinha sido descartado, veio `ObjectDisposedException: IServiceProvider` e a ParteSegura registrou "fail".
+- Regra: serviço opcional (`Servicos.GetService`) se resolve no começo do `OnInitialized`/`OnInitializedAsync` ou do clique, antes do primeiro `await`. Leitura de apoio pega a exceção com `catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "..."))`: `ObjectDisposedException` e `OperationCanceledException` de quem saiu ficam em silêncio; falha de verdade vira aviso. Teste: SaidaDaTelaTests (a leitura fica pendente, a tela e o escopo são descartados, nada escapa).
+
+## 47. Tela da recepção aberta por outra área: uma porta nova com o mesmo componente, não a permissão da rota antiga
+
+- O que aconteceu (v102, 02/12): o médico precisava da lista de Pacientes. Dar `Consultorio.Atender` à rota /recepcao/pacientes faria o setor Recepção aparecer no menu do médico (o menu pergunta a permissão da rota).
+- Regra: a outra área ganha uma rota própria (`/consultorio/pacientes`, PacientesDoConsultorio.razor) que embute o MESMO componente com um parâmetro (`DoConsultorio`), e o serviço libera a leitura para a permissão dela. As ações de cada área continuam pela permissão de cada ação. Teste: HistoricoDoMedicoTests (o médico abre a porta do Consultório e não a da Recepção).

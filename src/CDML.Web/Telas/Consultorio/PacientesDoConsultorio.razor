@@ -1,0 +1,9 @@
+@page "/consultorio/pacientes"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender)]
+@* v102 (dono, 02/12/2026: "o médico precisa ver o histórico dos pacientes, dentro e fora da evolução"): a MESMA tela Pacientes,
+   aberta pelo Consultório para quem atende. Busca por nome, CPF, telefone ou nascimento; a linha abre a ficha (/pacientes/{id},
+   aba Evoluções) com o histórico: as evoluções feitas aqui e as importadas da Amplimed, documentos e exames. As ações de
+   recepção e de financeiro seguem pela permissão de cada uma (o médico não as tem). Cada leitura do prontuário fica em
+   "Quem leu o prontuário" (a ficha registra). *@
+
+<CDML.Web.Telas.Recepcao.Pacientes DoConsultorio="true" />

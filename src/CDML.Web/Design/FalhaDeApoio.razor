@@ -1,0 +1,21 @@
+@* v102: a falha de uma leitura de APOIO (as opções de um filtro ou de um campo), pequena e junto do que ela completa. Não é a
+   FalhaAoCarregar (a tela inteira não leu); diz o que faltou e dá a saída. Sem falha, não desenha nada. *@
+@if (Falhou)
+{
+    <p class="t-12 cor-erro linha g-8" role="status" data-falha-de-apoio="@Id">
+        <span><Icone Nome="erro" /> Não consegui ler @OQue.</span>
+        <Botao Tipo="texto" Compacto="true" OnClick="OnTentarDeNovo" data-acao="@($"ler-{Id}-de-novo")">Tentar de novo</Botao>
+    </p>
+}
+
+@code {
+    [Parameter, EditorRequired] public bool Falhou { get; set; }
+
+    /// <summary>O que faltou, com o artigo: "os convênios", "os profissionais".</summary>
+    [Parameter, EditorRequired] public string OQue { get; set; } = string.Empty;
+
+    /// <summary>Marca estável para o robô e o teste (<c>data-falha-de-apoio</c>).</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback OnTentarDeNovo { get; set; }
+}

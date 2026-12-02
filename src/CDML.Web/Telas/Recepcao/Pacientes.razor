@@ -13,6 +13,7 @@
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
 @inject ILogger<Pacientes> Log
+@inject PrazoDasLeiturasDeApoio Prazo
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @* Pacientes (v6): título com o "?", busca rápida (nome, CPF, nascimento, telefone, carteirinha), os números do que foi achado,
@@ -21,13 +22,14 @@
    mesmo nome e nascimento avisa e deixa a recepção decidir. Nenhum dado clínico, nenhum valor. *@
 
 <PageTitle>Pacientes · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Pacientes" Serve="Achar e cadastrar pacientes: identificação, contato, responsável e carteirinha do convênio.">
+<CabecalhoDaPagina Titulo="Pacientes" Serve="@(DoConsultorio ? "Achar o paciente e abrir a ficha com o histórico: evoluções, as importadas, documentos e exames." : "Achar e cadastrar pacientes: identificação, contato, responsável e carteirinha do convênio.")">
     <Acoes>@if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="novo-paciente">Novo paciente</Botao>}</Acoes>
 </CabecalhoDaPagina>
 
 @* A carteirinha também acha (o "?" da tela diz); o rótulo fica no que cabe inteiro na caixa. O filtro vai ao banco (FiltroDePacientes). *@
 <BarraDeFiltros @ref="_barra" Id="pa" Rotulo="Filtros dos pacientes" RotuloDaBusca="Nome, CPF, fone ou nascimento" BuscaLarga="true" Definicoes="DefinicoesDosPacientes()"
                 Estado="_filtros" EstadoChanged="FiltrarAsync" Encontrados="_lista.Dado?.Achados" Total="_lista.Dado?.Cadastro" Unidade="pacientes" UnidadeNoSingular="paciente" />
+<FalhaDeApoio Falhou="_convenios.Falhou" OQue="os convênios" Id="pa-convenios" OnTentarDeNovo="LerConveniosAsync" />
 
 @switch (_lista.Estado)
 {
@@ -228,17 +230,17 @@
 
     [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacientePedido { get; set; }
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
-
     [SupplyParameterFromQuery(Name = "pagina")] public int? PaginaNaUrl { get; set; }
 
     /// <summary>Uma página do cadastro, lida do banco (o cadastro cresce sem limite: a tela nunca traz o cadastro inteiro).</summary>
     private readonly Leitura<ListaDePacientes> _lista = new();
-    private int _pagina = 1;
-    private string _busca = string.Empty;
+    private int _pagina = 1; private string _busca = string.Empty;
     private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
     private BarraDeFiltros? _barra;
     private string _aba = "todos";
     private Guid? _escolhido;
+    /// <summary>v102 (dono, 02/12/2026): Consultório › Pacientes, para quem atende. A linha abre a ficha (/pacientes/{id}) com o histórico.</summary>
+    [Parameter] public bool DoConsultorio { get; set; }
     private FichaDoPaciente? _ficha;
     private bool _fichaFalhou;
     private FormularioDoPaciente? _form;
@@ -250,18 +252,16 @@
     private string? ErroDe(string campo) => _corrigidos.Contains(campo) ? null : _r?.Erro(campo);
     private void Corrigido(string campo) => _corrigidos.Add(campo);
     private FormularioDaCarteirinha? _carteirinha;
-    private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
+    private readonly LeituraDeApoio<IReadOnlyList<ConvenioDaRecepcao>> _convenios = new([]);
 
     protected override async Task OnInitializedAsync()
     {
         _pagina = PaginaNaUrl is > 1 and var p ? p : 1;
-        try { _convenios = await Servico.ConveniosAsync(); }
-#pragma warning disable CA1031 // sem a lista, o filtro de convênio fica sem opções; a busca continua
-        catch (Exception ex) { Log.LogWarning(ex, "Pacientes: convênios do filtro não lidos"); }
-#pragma warning restore CA1031
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDosPacientes());
         _busca = _filtros.Busca;
         await CarregarAsync();
+        StateHasChanged();   // v102: a lista já na tela; o apoio (convênios do filtro) depois, com prazo e a falha no filtro
+        await LerConveniosAsync();
         if (PacientePedido is { } id)
         {
             _escolhido = id;
@@ -288,7 +288,7 @@
 
     private IReadOnlyList<DefinicaoDeFiltro> DefinicoesDosPacientes() =>
     [
-        new(FiltrosNaTela.Convenio, "Convênio", FiltrosNaTela.Convenios(_convenios, comParticular: false), Principal: true),
+        new(FiltrosNaTela.Convenio, "Convênio", FiltrosNaTela.Convenios(_convenios.Valor, comParticular: false), Principal: true),
         new(FiltrosNaTela.UltimoAtendimento, "Último atendimento", FiltrosNaTela.UltimosAtendimentos, Varios: false, Principal: true),
         DefinicaoDeFiltro.Marca(FiltrosNaTela.Faltas, "Com faltas"),
         DefinicaoDeFiltro.Marca(FiltrosNaTela.SemWhatsApp, "Sem consentimento de WhatsApp"),
@@ -337,6 +337,7 @@
 
     private async Task SelecionarAsync(PacienteNaLista? p)
     {
+        if (DoConsultorio && p is not null) { Nav.NavigateTo($"pacientes/{p.PacienteId}?aba=evolucoes"); return; }
         FecharVistasNoLugar();
         _escolhido = p?.PacienteId;
         _ficha = null;
@@ -418,7 +419,8 @@
             @if (_rCarteirinha is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
             @if (c.Id is null)
             {
-                <CampoEscolha Rotulo="Convênio" Id="ct-convenio" Opcoes="@(_convenios.Select(x => new OpcaoDeEscolha(x.ConvenioId.ToString(), x.Nome)).ToList())" Escolha="Escolha o convênio" Valor="@c.Convenio" ValorChanged="v => c.Convenio = v" Erro="@_rCarteirinha?.Erro("Convenio")" />
+                <CampoEscolha Rotulo="Convênio" Id="ct-convenio" Opcoes="@(_convenios.Valor.Select(x => new OpcaoDeEscolha(x.ConvenioId.ToString(), x.Nome)).ToList())" Escolha="Escolha o convênio" Valor="@c.Convenio" ValorChanged="v => c.Convenio = v" Erro="@_rCarteirinha?.Erro("Convenio")" />
+                <FalhaDeApoio Falhou="_convenios.Falhou" OQue="os convênios" Id="ct-convenios" OnTentarDeNovo="LerConveniosAsync" />
             }
             <div class="grade grade--2">
                 <CampoTexto Rotulo="Número" Id="ct-numero" @bind-Valor="c.Numero" Maximo="20" Erro="@_rCarteirinha?.Erro("Numero")" data-foco />
@@ -753,14 +755,10 @@
         _rCarteirinha = null;
         _contato = null;
         _carteirinha = new FormularioDaCarteirinha { Id = c?.CarteirinhaId, Numero = c?.Numero, Validade = c?.Validade };
-        if (c is null && _convenios.Count == 0)
-        {
-            try { _convenios = await Servico.ConveniosAsync(); }
-#pragma warning disable CA1031 // sem a lista, o campo fica vazio e a recusa diz para escolher
-            catch (Exception ex) { Log.LogWarning(ex, "Pacientes: convênios não lidos"); }
-#pragma warning restore CA1031
-        }
+        if (c is null && _convenios.Valor.Count == 0) await LerConveniosAsync();
     }
+
+    private Task LerConveniosAsync() => _convenios.LerAsync(ct => Servico.ConveniosAsync(ct), Prazo.Valor, ex => Log.LogWarning(ex, "Pacientes: convênios não lidos"));
 
     private async Task SalvarCarteirinhaAsync()
     {

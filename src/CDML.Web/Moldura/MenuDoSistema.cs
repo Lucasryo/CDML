@@ -59,6 +59,8 @@ public static class MenuDoSistema
         new("Consultório", "estetoscopio", "Atendimento clínico",
         [
             Porta(PortasDaClinica.MeuDia, "estetoscopio", atalho: 'M'),
+            // v102 (dono, 02/12/2026): o médico acha o paciente e abre a ficha com o histórico (as evoluções importadas da Amplimed também).
+            new("consultorio/pacientes", "Pacientes", "pessoa"),
             new("consultorio/sala", "Procedimentos", "material"),
             Porta(PortasDaClinica.Documentos, "arquivo", atalho: 'D'),
             // Um item só (v88): a mesma tela para a Recepção que anexa e para o Consultório, pela permissão; a rota velha da Recepção acende aqui.
@@ -186,7 +188,8 @@ public static class MenuDoSistema
         foreach (var grupo in Grupos)
         {
             // A função com outros endereços (o Caixa único) aparece para quem abre qualquer um deles e leva ao que a pessoa abre.
-            var abrem = grupo.Itens.Where(i => !i.Fase2)
+            // v102: Consultório › Pacientes é a porta de quem atende e não vê a Recepção; quem já tem Recepção › Pacientes não ganha a segunda.
+            var abrem = grupo.Itens.Where(i => !i.Fase2 && (i.Href != "consultorio/pacientes" || !podeAbrir("recepcao/pacientes")))
                 .Select(i => i.Enderecos.FirstOrDefault(podeAbrir) is { } e ? (e == i.Href ? i : i with { Href = e }) : null)
                 .OfType<ItemDoMenu>().ToList();
             if (abrem.Count == 0) continue;

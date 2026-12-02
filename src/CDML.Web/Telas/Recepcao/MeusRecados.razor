@@ -10,6 +10,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<MeusRecados> Log
+@inject PrazoDasLeiturasDeApoio Prazo
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* "Recados" de quem RECEBE (v6): o profissional, o faturamento, o financeiro e a gerência veem só o que é para eles — os recados
    (responder ou "já resolvi") e, para o profissional, os documentos pedidos a ele (marcar pronto) e os retornos que ele pediu
@@ -243,12 +244,9 @@
     protected override async Task OnInitializedAsync()
     {
         // O serviço de recursos chega por operação (escopo próprio a cada chamada): pode ler junto das outras leituras desta tela.
-        {
-            try { _chat = !(await Recursos.DesligadosAsync()).Contains(CDML.Dominio.Recursos.CatalogoDeRecursos.ChatDaEquipe); }
-#pragma warning disable CA1031 // sem a leitura, a tela fica como sempre (recados da equipe aqui)
-            catch (Exception ex) { Log.LogWarning(ex, "Recados: leitura dos recursos falhou"); }
-#pragma warning restore CA1031
-        }
+        // v102: com prazo; sem a leitura, a tela fica como sempre (recados da equipe aqui).
+        _chat = await LeituraDeApoio.ComPrazoAsync(async ct => !(await Recursos.DesligadosAsync(ct)).Contains(CDML.Dominio.Recursos.CatalogoDeRecursos.ChatDaEquipe), _chat,
+            Prazo.Valor, ex => Log.LogWarning(ex, "Recados: leitura dos recursos falhou"));
 
         _aba = RecebeDeLigacao ? "recados" : _chat ? (Atende ? "documentos" : "chat") : "internos";
         if (AbaNaUrl is "documentos" or "retornos" && Atende) _aba = AbaNaUrl;

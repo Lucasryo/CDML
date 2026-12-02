@@ -46,6 +46,8 @@ public static class RegistroDasTelas
         servicos.TryAddSingleton<Ligacoes.MemoriaDaConciliacao>();
         // O teto de conexões ao banco ao mesmo tempo, por circuito (v96): toda chamada PorOperacao passa por ele.
         servicos.TryAddScoped<Ligacoes.LimiteDeLeituras>();
+        // v102: quanto uma leitura de apoio (opções de filtro e de campo) espera antes de dizer que falhou.
+        servicos.TryAddSingleton(Design.PrazoDasLeiturasDeApoio.Padrao);
         // A moldura (menu, sino, anel) lê de uma vez, numa vaga, com o retrato da pessoa guardado por 20 s (v98).
         servicos.TryAddSingleton<Moldura.CacheDaMoldura>();
         servicos.TryAddScoped<Moldura.LeituraDaMoldura>();

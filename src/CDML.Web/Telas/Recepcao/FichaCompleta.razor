@@ -16,6 +16,7 @@
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
 @inject ILogger<FichaCompleta> Log
+@inject PrazoDasLeiturasDeApoio Prazo
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject IPacotesNaTela PacotesNaTela
 @* A ficha do paciente (v7 §d), página própria: o cabeçalho com quem é, o alerta de alergia, o que deve e o próximo horário;
@@ -91,7 +92,16 @@ else
             case "evolucoes" when LinhaNaFicha:
                 @* A linha do tempo (UX) e as evoluções (Clínica) juntas: o item da evolução abre no pop-out das evoluções anteriores,
                    e as ferramentas delas ficam ao lado dos filtros. Quem não lê o prontuário mas pode ver e imprimir evoluções
-                   (a recepção) fica com a lista das evoluções, abaixo; a linha do tempo só lhe mostraria consultas e faltas. *@
+                   (a recepção) fica com a lista das evoluções, abaixo; a linha do tempo só lhe mostraria consultas e faltas.
+                   v102 (dono, 02/12/2026): para o profissional, o histórico de evoluções vem primeiro, à vista (data, quem escreveu, o
+                   selo do importado da Amplimed); o clique abre o texto inteiro no pop-out grande. *@
+                @if (Prontuario)
+                {
+                    <section class="pilha g-8" aria-labelledby="fc-historico-evolucoes" data-historico-de-evolucoes>
+                        <h2 id="fc-historico-evolucoes" class="t-16 forte">Histórico de evoluções</h2>
+                        <CDML.Web.Telas.Consultorio.Evolucoes.EvolucoesDaFicha PacienteId="f.PacienteId" DoProfissional="true" />
+                    </section>
+                }
                 <CDML.Web.Telas.Consultorio.Clinico.LinhaDoTempoDoPaciente PacienteId="f.PacienteId" Historico="_historico" Id="ficha-ldt"
                                                                        OnAbrirEvolucao="id => _evolucaoAberta = id">
                     <Ferramentas>
@@ -254,13 +264,14 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        try { _crmLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.Crm); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Ficha: recurso do CRM não lido"); }
-        try { _linhaLigada = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LinhaDoTempo); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Ficha: recurso da linha do tempo não lido"); }
-        await CarregarPacotesAsync();
-
+        // v102: as chaves de recurso com prazo (sem resposta, a ficha fica como sempre); a ficha na tela ANTES dos pacotes (apoio).
+        _crmLigado = await LeituraDeApoio.ComPrazoAsync(ct => Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.Crm, ct), false, Prazo.Valor,
+            ex => Log.LogWarning(ex, "Ficha: recurso do CRM não lido"));
+        _linhaLigada = await LeituraDeApoio.ComPrazoAsync(ct => Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LinhaDoTempo, ct), true, Prazo.Valor,
+            ex => Log.LogWarning(ex, "Ficha: recurso da linha do tempo não lido"));
         await CarregarAsync();
+        StateHasChanged();
+        await CarregarPacotesAsync();
     }
 
     /// <summary>Os horários do paciente com o estado do pagamento, pelo id do agendamento (o item de atendimento do histórico).</summary>
