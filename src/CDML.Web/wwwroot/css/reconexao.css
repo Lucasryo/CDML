@@ -15,6 +15,10 @@
 #components-reconnect-modal.components-reconnect-show [data-estado="tentando"],
 #components-reconnect-modal.components-reconnect-failed [data-estado="falhou"],
 #components-reconnect-modal.components-reconnect-rejected [data-estado="nova"] { display: inline; }
+/* Parou de recarregar sozinho (3 recargas em 2 min): diz a verdade e deixa o "Recarregar agora". */
+#components-reconnect-modal[data-parou] [data-estado] { display: none; }
+#components-reconnect-modal[data-parou] [data-estado="parou"] { display: inline; }
+#components-reconnect-modal[data-parou] .reconexao__giro { display: none; }
 #components-reconnect-modal .reconexao__giro { width: var(--esp-24); height: var(--esp-24); flex: none; border-radius: 50%;
   border: var(--traco-2) solid var(--cor-borda); border-top-color: var(--cor-texto-suave); animation: reconexao-giro var(--mov-espera) linear infinite; }
 .reconexao__agora { min-height: var(--esp-40); padding: 0 var(--esp-16); font: var(--tipo-corpo); color: var(--cor-texto-suave);

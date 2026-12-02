@@ -11,6 +11,10 @@
   var RENOVAR_A_CADA = 5 * 60 * 1000;
   var ESPERA_DO_BLAZOR = 4000;
   var PERGUNTAR_DE_NOVO = 2000;
+  // Trava (Qualidade, v106): o circuito que cai logo depois de cada carga (proxy derrubando o WebSocket) recarregaria sem fim.
+  // Depois de 3 recargas automáticas em 2 minutos, para e deixa só o "Recarregar agora".
+  var RECARGAS = 'cdml-recargas', MAXIMO_DE_RECARGAS = 3, JANELA_DAS_RECARGAS = 2 * 60 * 1000;
+  var NO_PORTAL = location.pathname.indexOf('/portal') === 0; // o portal tem outra sessão: o /sessao/viva é da equipe
   var ultimaRenovacao = Date.now();
   var pergunta = null;
   var recarregando = false;
@@ -21,7 +25,7 @@
   }
 
   function emUso() {
-    if (recarregando || Date.now() - ultimaRenovacao < RENOVAR_A_CADA) return;
+    if (NO_PORTAL || recarregando || Date.now() - ultimaRenovacao < RENOVAR_A_CADA) return;
     ultimaRenovacao = Date.now();
     perguntar();
   }
@@ -40,8 +44,17 @@
     document.documentElement.toggleAttribute('data-sem-conexao', sim);
   }
 
-  function recarregar(m) {
+  function recentes() {
+    var agora = Date.now(), lidas = [];
+    try { lidas = JSON.parse(sessionStorage.getItem(RECARGAS) || '[]'); } catch (e) { lidas = []; }
+    return lidas.filter(function (t) { return typeof t === 'number' && agora - t < JANELA_DAS_RECARGAS; });
+  }
+
+  function recarregar(m, pelaPessoa) {
     if (recarregando) return;
+    var feitas = recentes();
+    if (!pelaPessoa && feitas.length >= MAXIMO_DE_RECARGAS) { m.setAttribute('data-parou', ''); return; }
+    try { sessionStorage.setItem(RECARGAS, JSON.stringify(pelaPessoa ? [] : feitas.concat(Date.now()))); } catch (e) { /* sem sessionStorage: segue */ }
     recarregando = true;
     m.setAttribute('data-recarregando', '');
     location.reload();
@@ -71,7 +84,7 @@
       else vigiar(m, m.classList.contains('components-reconnect-failed') ? 0 : ESPERA_DO_BLAZOR);
     }).observe(m, { attributes: true, attributeFilter: ['class'] });
     var botao = m.querySelector('[data-recarregar]');
-    if (botao) botao.addEventListener('click', function () { recarregar(m); });
+    if (botao) botao.addEventListener('click', function () { recarregar(m, true); });
     document.addEventListener('pointerdown', emUso, { capture: true, passive: true });
     document.addEventListener('keydown', emUso, { capture: true, passive: true });
   }

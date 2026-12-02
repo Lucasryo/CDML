@@ -35,6 +35,33 @@ public sealed partial class ConexaoCaidaTests(AmbienteDosRobos ambiente) : RoboB
     [FatoDoRoteiro]
     public Task Sessao_vencida_vai_a_entrada_com_a_volta_em_390() => VencidaAsync(390, 844);
 
+    /// <summary>
+    /// Qualidade (v106, nota a): o circuito que cai logo depois de cada carga recarregaria sem fim. Com 3 recargas automáticas nos
+    /// últimos 2 minutos, a tela para de recarregar, diz que a conexão não voltou e deixa o "Recarregar agora".
+    /// </summary>
+    [FatoDoRoteiro]
+    public Task Depois_de_tres_recargas_seguidas_para_e_deixa_o_botao() => RodarAsync("Conexão caída · trava das recargas", async s =>
+    {
+        var p = s.Pagina;
+        await AbrirARecepcaoAsync(s);
+        await p.RouteAsync("**/_blazor/negotiate**", r => r.FulfillAsync(new() { Status = 401 }));
+        var recargas = 0;
+        p.Request += (_, r) =>
+        {
+            if (r.ResourceType == "document") recargas++;
+        };
+
+        await p.EvaluateAsync("() => { const t = Date.now(); sessionStorage.setItem('cdml-recargas', JSON.stringify([t, t, t])); Blazor._internal.forceCloseConnection(); }");
+        await ConferirOBloqueioAsync(s, 1366, "antes-da-trava");
+        var aviso = p.Locator("#components-reconnect-modal[data-parou]");
+        await aviso.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 30_000 });
+        await Expect(p.Locator("#reconexao-titulo")).ToHaveTextAsync("A conexão caiu e não voltou.", new() { UseInnerText = true });
+        await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Recarregar agora" })).ToBeVisibleAsync();
+        recargas.Should().Be(0, "a trava não recarrega sozinha");
+        await p.UnrouteAllAsync(new() { Behavior = UnrouteBehavior.IgnoreErrors });
+        await DescartarOsAvisosDaQuedaAsync(s);
+    });
+
     private Task RecusadaAsync(int largura, int altura) => RodarAsync($"Conexão caída · recusada em {largura}", async s =>
     {
         var p = s.Pagina;
