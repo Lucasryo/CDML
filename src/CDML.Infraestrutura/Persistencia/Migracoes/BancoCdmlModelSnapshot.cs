@@ -6623,6 +6623,65 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("DeclaracoesEmitidas", "cdml");
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Recepcao.DevolucaoNoBalcao", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AgendamentoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChaveDeIdempotencia")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Data")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("FeitaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FeitaPorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FeitaPorNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Forma")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid>("MovimentoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RecebimentoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Valor")
+                        .HasColumnType("numeric");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AgendamentoId");
+
+                    b.HasIndex("ChaveDeIdempotencia")
+                        .IsUnique();
+
+                    b.HasIndex("Data");
+
+                    b.HasIndex("MovimentoId")
+                        .IsUnique();
+
+                    b.HasIndex("RecebimentoId");
+
+                    b.ToTable("DevolucoesNoBalcao", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Recepcao.DispensaDaRetencao", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10134,6 +10193,27 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.HasOne("CDML.Dominio.Cadastros.Contraparte", null)
                         .WithMany()
                         .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Recepcao.DevolucaoNoBalcao", b =>
+                {
+                    b.HasOne("CDML.Dominio.Recepcao.Agendamento", null)
+                        .WithMany()
+                        .HasForeignKey("AgendamentoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CDML.Dominio.Financeiro.Movimento", null)
+                        .WithMany()
+                        .HasForeignKey("MovimentoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CDML.Dominio.Recepcao.RecebimentoNoBalcao", null)
+                        .WithMany()
+                        .HasForeignKey("RecebimentoId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
