@@ -156,6 +156,31 @@ public class TrocaDeAtendimentoRepasseNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Devolvido_antes_do_atendimento_o_atendido_ja_desconta()
+    {
+        // Chefe (02/12): uma regra só, em qualquer ordem: pago, trocado, devolvido e só depois atendido.
+        var c = await ComRegrasAsync(TipoDeRepasse.Percentual, 30m, 30m);
+        await using var a = c.A;
+        var ag = await MarcarAsync(c, Hoje, 9, 0, c.Com);
+        await ChegarEPagarAsync(c, ag, 250m);
+        (await a.Servico<IServicoDaTrocaDeAtendimento>().TrocarAsync(ag, c.Sem)).Valor!.ADevolver.Should().Be(70m);
+        var balcao = a.Servico<IServicoDasEntradasESaidas>();
+        var categoria = (await balcao.CategoriasDeSaidaAsync())[0].Id;
+        var saida = await balcao.LancarSaidaAsync(new SaidaInformada(70m, FormaNoBalcao.Dinheiro, "Devolução fictícia", categoria, Guid.NewGuid(), AgendamentoId: ag));
+        saida.Sucesso.Should().BeTrue(saida.Mensagem);
+        (await a.Banco().Set<AjusteDeRepasse>().AsNoTracking().CountAsync()).Should().Be(0, "ainda não atendido: nada a abater");
+
+        (await a.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(ag)).Sucesso.Should().BeTrue();
+        var previa = (await PreviaAsync(c))!;
+        previa.Ajustes.Should().ContainSingle(x => x.Valor == -21m);
+        (previa.TotalDoParticular + previa.TotalDeAjustes).Should().Be(54m, "30% do recebido (250) menos o devolvido (70), como na ordem inversa");
+
+        // A mesma trilha da devolução depois do atendimento: desfazer a saída devolve o abate.
+        (await balcao.EstornarSaidaAsync(saida.Valor, "Lançada por engano (fictício)")).Sucesso.Should().BeTrue();
+        (await PreviaAsync(c))!.Ajustes.Should().BeEmpty();
+    }
+
+    [FatoComBanco]
     public async Task Devolucao_com_valor_fixo_nao_mexe_no_repasse_e_saida_sem_atendimento_tambem_nao()
     {
         var c = await ComRegrasAsync(TipoDeRepasse.ValorFixo, 60m, 40m);

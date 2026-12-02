@@ -41,6 +41,71 @@ public static class RepasseDaTroca
         return Math.Max(0m, recebido - marcas.Where(m => vivas.Contains(m.SaidaId)).Sum(m => m.Base));
     }
 
+    /// <summary>A trilha que liga toda devolução ao atendimento ("{saidaId:N}|{devolvido}"), abatida ou ainda não (antes do atendimento).</summary>
+    public const string AcaoDaDevolucaoLigada = "repasse.devolucao.ligada";
+
+    /// <summary>
+    /// Chefe (02/12/2026), uma regra só: o repasse percentual do atendimento é sobre o recebido menos o devolvido, em qualquer ordem.
+    /// A devolução fica ligada ao atendimento; se ele já gerou repasse (atendido), abate agora; senão, abate quando for atendido
+    /// (<see cref="AbaterAsDevolucoesAnterioresAsync"/>). Falta ou cancelamento: nunca abate. Sem salvar (no ato de quem chama).
+    /// </summary>
+    public static async Task DevolverAsync(IDadosDoFinanceiro dados, Agendamento a, Guid saidaId, decimal devolvido, DateOnly hoje, Autor autor, DateTimeOffset agora,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(a);
+        dados.Adicionar(RegistroDeAuditoria.Novo(AcaoDaDevolucaoLigada, nameof(Agendamento), a.Id,
+            $"Devolução de {Dinheiro.Formatar(devolvido)} ligada ao atendimento de {a.Data:dd/MM/yyyy}", Marca(saidaId, devolvido), autor, agora));
+        if (!GerouRepasse(a)) return;
+        var teto = await TetoDaDevolucaoAsync(dados, a.Id, ct).ConfigureAwait(false);
+        await AbaterAsync(dados, a, saidaId, devolvido, teto, hoje, autor, agora, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Ao marcar atendido: as devoluções vivas ligadas antes do atendimento abatem agora (as já abatidas não repetem; o teto vale).
+    /// Sem salvar (no mesmo salvamento do atendido).
+    /// </summary>
+    public static async Task AbaterAsDevolucoesAnterioresAsync(IDadosDoFinanceiro dados, Agendamento a, DateOnly hoje, Autor autor, DateTimeOffset agora,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(a);
+        if (a.ConvenioId is not null || !GerouRepasse(a)) return;
+        var id = a.Id;
+        var ligadas = (await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>().Where(x => x.Acao == AcaoDaDevolucaoLigada && x.EntidadeId == id).Select(x => x.Motivo), ct)
+            .ConfigureAwait(false)).Select(LerMarca).Where(m => m is not null).Select(m => m!.Value).ToList();
+        if (ligadas.Count == 0) return;
+        var ids = ligadas.Select(m => m.SaidaId).ToList();
+        var vivas = (await dados.ListarAsync(dados.Ler<Movimento>().Where(x => ids.Contains(x.Id) && x.EstornadoPorId == null).Select(x => x.Id), ct).ConfigureAwait(false))
+            .ToHashSet();
+        var abatidas = (await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>().Where(x => x.Acao == AcaoDoAjusteDaDevolucao && x.EntidadeId != null && ids.Contains(x.EntidadeId.Value))
+            .Select(x => x.EntidadeId!.Value), ct).ConfigureAwait(false)).ToHashSet();
+        var teto = await TetoDaDevolucaoAsync(dados, id, ct).ConfigureAwait(false);
+        foreach (var m in ligadas.Where(m => vivas.Contains(m.SaidaId) && !abatidas.Contains(m.SaidaId)))
+        {
+            teto -= await AbaterAsync(dados, a, m.SaidaId, m.Base, teto, hoje, autor, agora, ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>O abate de uma devolução, até o teto: o ajuste e as duas trilhas (ajuste e base). Devolve a base usada.</summary>
+    private static async Task<decimal> AbaterAsync(IDadosDoFinanceiro dados, Agendamento a, Guid saidaId, decimal devolvido, decimal teto, DateOnly hoje, Autor autor,
+        DateTimeOffset agora, CancellationToken ct)
+    {
+        var baseDoAbate = Math.Min(devolvido, teto);
+        if (baseDoAbate <= 0) return 0m;
+        var abate = await AbateDaDevolucaoAsync(dados, a, baseDoAbate, ct).ConfigureAwait(false);
+        if (abate <= 0) return 0m;
+        var sobre = baseDoAbate < devolvido ? $" (só sobre {Dinheiro.Formatar(baseDoAbate)}: o que entrou no atendimento)" : string.Empty;
+        var ajuste = await AjustarAsync(dados, a.ProfissionalId, -abate,
+            $"Devolução de {Dinheiro.Formatar(devolvido)} ao paciente (atendimento de {a.Data:dd/MM/yyyy}): o percentual sai do devolvido{sobre}", hoje, autor, agora, ct)
+            .ConfigureAwait(false);
+        dados.Adicionar(RegistroDeAuditoria.Novo(AcaoDoAjusteDaDevolucao, nameof(Movimento), saidaId,
+            $"Repasse do atendimento de {a.Data:dd/MM/yyyy}: {Dinheiro.Formatar(-abate)} pela devolução", ajuste.ChaveDeOrigem, autor, agora));
+        dados.Adicionar(RegistroDeAuditoria.Novo(AcaoDaBaseDaDevolucao, nameof(Agendamento), a.Id,
+            $"Devolução de {Dinheiro.Formatar(devolvido)}: abate o repasse sobre {Dinheiro.Formatar(baseDoAbate)}", Marca(saidaId, baseDoAbate), autor, agora));
+        return baseDoAbate;
+    }
+
     /// <summary>O texto da trilha da base: a saída e quanto dela abateu.</summary>
     public static string Marca(Guid saidaId, decimal @base) => $"{saidaId:N}|{@base.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
