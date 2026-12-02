@@ -342,3 +342,9 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 
 - O que aconteceu (v104, 02/12): a linha "N atendimentos de hoje sem valor (…)" em Contas a receber usou `<Aviso Compacto="true">` com botão. O compacto não quebra linha (`flex-wrap: nowrap`); em 390 px o botão ficou ao lado e a frase espremida em 61 px (TodasAsTelasTests, celular).
 - Regra: `Compacto` só para frase curta sem ação ou com ação de ícone. Frase longa ou botão de texto: aviso padrão, que no celular põe o botão embaixo e de largura inteira (celular.css). Rode `TodasAsTelasTests.Toda_tela_abre_inteira_no_celular` quando a tela ganhar aviso novo.
+
+## 52. Folha impressa: provar no PDF com texto de verdade, não com o da prévia
+
+- O que aconteceu (02/12, 1ª evolução real impressa): a folha passava em todos os robôs com a evolução curta da prévia, mas a do dono (~25 linhas) saiu em 2 páginas: a 2ª com duas linhas, a assinatura e meia folha vazia. Entrelinha de 32 px no corpo de 14 px, timbre alto, paciente em quatro linhas largas, rótulo "Evolução" repetido e um rodapé de três linhas ("Impresso por", dados da clínica) que o dono não quer.
+- Regra: mudou folha, CSS de impressão ou modelo de documento, rode `EvolucaoNumaPaginaTests` (8, 25, 45 e 120 linhas; Edge e Firefox pelo modo de impressão) e `DocumentosA4EmPdfTests` com `CDML_DOCUMENTOS_A4=<pasta>` e abra os PDFs. Uma evolução cabe numa página (`data-folha-cabe`, cdml-folha.js desce a letra em degraus até 9 pt); "Página X de Y" só com mais de uma página; nada de "Impresso por" nem rodapé com a clínica na folha (quem imprimiu fica no sistema).
+- Medida da folha na tela: sempre na largura da A4 (a folha num pop-out é mais estreita e quebra mais linhas que o papel; o recibo do particular contava 2 páginas e imprimia 1).

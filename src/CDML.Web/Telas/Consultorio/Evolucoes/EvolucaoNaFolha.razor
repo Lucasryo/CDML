@@ -1,9 +1,10 @@
 @using CDML.Aplicacao.Consultorio
 @* Uma evolução na folha A4 (dono, 22/11/2026): a mesma folha da "Evolução em A4" do atendimento (cabeçalho com o logotipo,
    paciente, profissional, o texto inteiro, os campos do modelo e os adendos), para a impressão de uma, várias ou todas. Cada
-   evolução começa numa folha nova. Nada de CID: a folha vai também para a recepção. *@
+   evolução começa numa folha nova. Nada de CID: a folha vai também para a recepção. Cabe numa página (dono, 02/12/2026:
+   data-folha-cabe, cdml-folha.js); o rótulo "Evolução" só aparece quando há queixa ou sinais antes do texto. *@
 
-<article class="declaracao documento-clinico folha-evolucao" aria-label="@($"Evolução de {Formato.DataHora(E.Em)}")" data-folha-evolucao="@E.AtendimentoId">
+<article class="declaracao documento-clinico folha-evolucao" aria-label="@($"Evolução de {Formato.DataHora(E.Em)}")" data-folha-evolucao="@E.AtendimentoId" data-folha-cabe>
     <TimbreDaFolha />
     <header class="declaracao__cab documento-clinico__cab">
         <h2 class="documento-clinico__titulo">Evolução</h2>
@@ -18,8 +19,8 @@
     @if (E.Queixa is { Length: > 0 } q) {<section class="documento-clinico__parte" data-parte="queixa"><h3>Queixa</h3><p>@q</p></section>}
     @if (E.Sinais is { Length: > 0 } s) {<section class="documento-clinico__parte" data-parte="sinais"><h3>Sinais vitais</h3><p class="num">@s</p></section>}
     <section class="documento-clinico__parte" data-parte="evolucao">
-        <h3>Evolução</h3>
-        @if (E.Texto is { Length: > 0 } ev) {<p class="documento-clinico__texto">@ev</p>} else {<p class="suave">Sem evolução escrita.</p>}
+        @if (E.Queixa is { Length: > 0 } || E.Sinais is { Length: > 0 }) {<h3>Evolução</h3>}
+        @if (TextoLivreNaFolha.Compacto(E.Texto) is { Length: > 0 } ev) {<p class="documento-clinico__texto">@ev</p>} else {<p class="suave">Sem evolução escrita.</p>}
     </section>
     @if (E.Campos.Count > 0)
     {
@@ -40,7 +41,6 @@
     <AssinaturaDaFolha Profissional="@E.Profissional" Registro="@E.Registro" Data="DateOnly.FromDateTime(Formato.NaClinica(E.Em).DateTime)" />
     @* Registro importado: o aviso fica discreto no pé da folha, não no meio do texto. *@
     @if (E.Selo is { } selo) {<p class="folha-aviso" data-importado="@E.ImportadoDe">@selo · registro só de leitura, feito no sistema anterior</p>}
-    @if (Rodape is { } r) {<p class="t-12 suave" data-gerada-por>@r</p>}
 </article>
 
 @code {
@@ -49,6 +49,4 @@
     [Parameter, EditorRequired] public string Paciente { get; set; } = string.Empty;
 
     [Parameter] public int? Idade { get; set; }
-
-    [Parameter] public string? Rodape { get; set; }
 }

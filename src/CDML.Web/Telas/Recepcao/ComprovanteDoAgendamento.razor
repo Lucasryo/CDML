@@ -53,7 +53,6 @@ else
         <p class="declaracao__texto">Se não puder vir, avise a recepção para remarcar.</p>
         <footer class="declaracao__rodape pilha g-4">
             <span data-rodape-da-clinica>@c.Clinica@(c.Telefone is { } t ? $" · {t}" : null)</span>
-            <span>Emitido em @Formato.DataHora(c.EmitidoEm) por @c.EmitidoPor.</span>
         </footer>
     </article>
 }

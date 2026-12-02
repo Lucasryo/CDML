@@ -68,11 +68,12 @@ else if (_lista is { } l)
             </div>
         </section>
 
+        @* Quem imprimiu fica no sistema e na tela, nunca na folha (dono, 02/12/2026). *@
+        @if (_impressao is { } im) {<p class="t-12 suave" role="status" data-gerada-por>Impresso por @im.GeradaPor em @Formato.DataHora(im.GeradaEm) (@im.Recorte).</p>}
         <div class="pilha g-24" data-folhas-evolucoes>
             @foreach (var e in (_impressao?.Itens ?? Escolhidas(l).OrderBy(x => x.Em).ToList()))
             {
-                <EvolucaoNaFolha E="e" Paciente="@l.Paciente" Idade="l.Idade"
-                                 Rodape="@(_impressao is { } im ? $"Impresso por {im.GeradaPor} em {Formato.DataHora(im.GeradaEm)} ({im.Recorte})." : null)" />
+                <EvolucaoNaFolha E="e" Paciente="@l.Paciente" Idade="l.Idade" />
             }
         </div>
     }

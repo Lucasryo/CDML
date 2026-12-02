@@ -11,7 +11,7 @@ namespace CDML.Robos.Roteiro;
 /// recepção, do financeiro, do portal e do consultório pelo caminho real da prévia (dados fictícios) e gera o PDF como o navegador
 /// imprime (page.pdf, A4, preferCSSPageSize). Em cada uma confere, no que vai ao papel: nada da moldura do app (menu, barras,
 /// "Início", abas do portal), nada do endereço e nada de "de 1" da paginação da tela; o timbre com a clínica; o @page A4 com o pé
-/// "Página X de Y". Um caso tem 2 páginas ou mais (várias evoluções). Com CDML_DOCUMENTOS_A4, guarda cada PDF ali (&lt;tipo&gt;.pdf).
+/// "Página X de Y" só quando há mais de uma página, e sem "Impresso por" (dono, 02/12/2026). Um caso tem 2 páginas ou mais (várias evoluções). Com CDML_DOCUMENTOS_A4, guarda cada PDF ali (&lt;tipo&gt;.pdf).
 /// </summary>
 public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -473,14 +473,18 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
                       .filter(r => r.cssText.startsWith('@page')).map(r => r.cssText).join('\n')
                 """);
             if (!pagina.Contains("size: a4", StringComparison.OrdinalIgnoreCase)) _falhas.Add($"{nome}: o @page não é A4");
-            if (!pagina.Contains("counter(pages)", StringComparison.Ordinal)) _falhas.Add($"{nome}: sem \"Página X de Y\"");
-            if (!pagina.Contains("Impresso p", StringComparison.Ordinal)) _falhas.Add($"{nome}: sem \"Impresso por\" no pé");
+            // Dono, 02/12/2026: sem rodapé com a clínica nem "Impresso por" na folha; "Página X de Y" só com mais de uma página.
+            if (pagina.Contains("Impresso p", StringComparison.Ordinal)) _falhas.Add($"{nome}: o pé traz \"Impresso por\"");
+            if (await p.Locator(":is(.declaracao, .recibo-ir) [data-rodape-da-clinica]:visible").CountAsync() > 0) _falhas.Add($"{nome}: o pé traz os dados da clínica");
 
             var pdf = await p.PdfAsync(new() { Format = "A4", PreferCSSPageSize = true, PrintBackground = true });
             var bruto = Encoding.Latin1.GetString(pdf);
             if (!MediaBoxA4().IsMatch(bruto)) _falhas.Add($"{nome}: o PDF não sai em A4");
             var paginas = Pagina().Matches(bruto).Count;
             if (paginas == 0) _falhas.Add($"{nome}: o PDF saiu sem página");
+            var numera = pagina.Contains("counter(pages)", StringComparison.Ordinal);
+            if (paginas > 1 && !numera) _falhas.Add($"{nome}: {paginas} páginas sem \"Página X de Y\"");
+            if (paginas == 1 && numera) _falhas.Add($"{nome}: uma página só com \"Página 1 de 1\"");
             if (Environment.GetEnvironmentVariable("CDML_DOCUMENTOS_A4") is { Length: > 0 } pasta)
             {
                 Directory.CreateDirectory(pasta);

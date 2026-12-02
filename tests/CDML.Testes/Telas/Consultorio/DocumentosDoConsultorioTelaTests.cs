@@ -140,8 +140,11 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         while (!File.Exists(Path.Combine(raiz, "CDML.sln"))) raiz = Path.GetDirectoryName(raiz)!;
         var css = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "wwwroot", "css", "impressao-a4.css"));
         // Documento, não página da web (dono, 23/11/2026): A4 com margens reais e caixas de margem (sem o cabeçalho e o rodapé do
-        // navegador; "Página X de Y" e o pé da clínica).
-        css.Should().Contain("size: A4;").And.Contain("margin: 18mm 20mm 24mm;").And.Contain("@top-center").And.Contain("counter(pages)");
+        // navegador). Compacta (dono, 02/12/2026): margens de 18 × 20 mm, sem o pé da clínica nem "Impresso por"; a numeração
+        // "Página X de Y" vem do cdml-folha.js, só quando o papel tem mais de uma página.
+        css.Should().Contain("size: A4;").And.Contain("margin: 18mm 20mm;").And.Contain("@top-center").And.NotContain("@bottom-left", "o pé da clínica e de quem imprimiu saiu");
+        var js = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "wwwroot", "js", "cdml-folha.js"));
+        js.Should().Contain("total > 1 ? '@page { @bottom-right { content: \"Página \" counter(page) \" de \" counter(pages)", "nunca \"Página 1 de 1\"");
         css.Should().NotContain("termica", "a senha de chegada saiu: não há mais papel de 80 mm");
         var app = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "Components", "App.razor"));
         app.Split('\n').Last(l => l.Contains("rel=\"stylesheet\"", StringComparison.Ordinal)).Should().Contain("impressao-a4.css", "a folha A4 vence as regras de impressão de cada tela");
