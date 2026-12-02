@@ -133,7 +133,9 @@ public sealed record PedidoDeExameInformado(Guid? TipoDeAtendimentoId, string? E
 public sealed record PedidoDeExameNaTela(Guid Id, string Exame, string? Indicacao, string Profissional, DateTimeOffset PedidoEm, string? Conselho = null);
 
 /// <summary>Que tipo de arquivo foi anexado à ficha.</summary>
-public sealed record AnexoInformado(Guid PacienteId, Guid? AtendimentoId, TipoDeAnexo Tipo, string? Descricao, DateOnly? DataDoDocumento, string NomeOriginal, string TipoDeConteudo);
+/// <param name="AgendamentoId">v100: o horário em que o paciente trouxe o exame (anexado ao agendar ou na recepção).</param>
+public sealed record AnexoInformado(Guid PacienteId, Guid? AtendimentoId, TipoDeAnexo Tipo, string? Descricao, DateOnly? DataDoDocumento, string NomeOriginal, string TipoDeConteudo,
+    Guid? AgendamentoId = null);
 
 public sealed record AnexoNaTela(Guid Id, TipoDeAnexo Tipo, string Descricao, DateOnly? DataDoDocumento, string NomeOriginal, string TipoDeConteudo, long Tamanho,
     string EnviadoPor, DateTimeOffset EnviadoEm, Guid? AtendimentoId);

@@ -194,7 +194,13 @@ internal sealed class MapeamentoDoAnexoDoPaciente : IEntityTypeConfiguration<Ane
         b.Property(a => a.TipoDeConteudo).HasMaxLength(100).IsRequired();
         b.Property(a => a.Sha256).HasMaxLength(64).IsRequired();
         b.Property(a => a.EnviadoPorNome).HasMaxLength(200).IsRequired();
+        // v100: o horário em que o paciente trouxe o exame e a saída com motivo (colunas novas, só acrescentam).
+        b.HasOne<Agendamento>().WithMany().HasForeignKey(a => a.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(a => a.ApagadoPorNome).HasMaxLength(200);
+        b.Property(a => a.MotivoDaExclusao).HasMaxLength(AnexoDoPaciente.DescricaoMaxima);
+        b.Ignore(a => a.Apagado);
         b.HasIndex(a => a.PacienteId);
+        b.HasIndex(a => a.AgendamentoId);
         Convencoes.AplicarPadroes(b);
     }
 }

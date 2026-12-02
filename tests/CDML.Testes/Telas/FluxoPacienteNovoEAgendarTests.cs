@@ -116,6 +116,12 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
             .And.Contain("A receber no dia");
         t.FindAll($"{Fluxo} [data-acao=fluxo-desfazer]").Should().ContainSingle("o horário não pago se desfaz (cancela com motivo)");
 
+        // v100: os exames que o paciente traz, anexados ao horário recém-marcado (opcional, no fim do guia).
+        Esperar(t, () => t.FindAll($"{Fluxo} [data-exames-do-agendamento='0']").Count == 1);
+        NaFila(t, () => t.FindComponents<Microsoft.AspNetCore.Components.Forms.InputFile>().Single(c => (string?)c.Instance.AdditionalAttributes?["id"] == "fluxo-exames-arquivos")
+            .UploadFiles(InputFileContent.CreateFromBinary("%PDF-1.4 fictício"u8.ToArray(), "exame-do-fluxo.pdf", contentType: "application/pdf")));
+        Esperar(t, () => t.FindAll($"{Fluxo} [data-exames-do-agendamento='1']").Count == 1);
+
         // A próxima ação: a mensagem do WhatsApp pronta (nada é enviado) e o comprovante.
         Esperar(t, () => t.FindAll("[data-mensagem-whatsapp]").Count == 1 && t.Find("[data-mensagem-whatsapp]").TextContent.Length > 0);
         t.Find("[data-mensagem-whatsapp]").TextContent.Should().StartWith("Olá, Paciente!").And.Contain("Dra. Lívia Moraes");

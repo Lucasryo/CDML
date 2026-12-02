@@ -62,6 +62,13 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
         Usuario.Pode(PermissoesDoConsultorio.VerProntuario)
         && (Usuario.Pode(PermissoesDoConsultorio.VerTodos) || await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) is not null);
 
+    /// <summary>
+    /// Abre os arquivos da ficha (v100, dono 01/12/2026): quem lê o prontuário e, como a evolução, quem tem "ver e imprimir
+    /// evoluções" (a recepção, por permissão). Toda abertura vai para "Quem leu o prontuário".
+    /// </summary>
+    protected async Task<bool> LeAnexosAsync(CancellationToken ct) =>
+        Usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes) || await LeProntuarioInternoAsync(ct).ConfigureAwait(false);
+
     /// <summary>De quem é o consultório na tela (o próprio, um escolhido ou todos): a regra de <see cref="ProfissionalEmVista"/>.</summary>
     protected Task<EmVista> EmVistaAsync(CancellationToken ct) => ProfissionalEmVista.ResolverAsync(Dados, Usuario, ct);
 

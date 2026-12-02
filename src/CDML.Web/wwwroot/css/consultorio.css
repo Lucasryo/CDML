@@ -470,3 +470,30 @@
   .mapa-exame [data-acao], .mapa-exames [data-acao] { min-height: var(--controle-48); }
   .linha-do-tempo__linha { min-height: var(--controle-48); }
 }
+
+/* v100 (dono, 01/12/2026): exames trazidos. Na recepção (guia, detalhe, pop-out da agenda), a lista curta e o envio de vários
+   arquivos; "Fotografar o exame" só no toque (celular e tablet). No atendimento, as miniaturas ao lado da evolução. */
+.exames-do-agendamento__lista { display: flex; flex-direction: column; gap: var(--esp-4); margin: 0; padding: 0; list-style: none; }
+.exames-do-agendamento__item { display: grid; grid-template-columns: var(--esp-32) minmax(0, 1fr) auto auto; align-items: center; gap: var(--esp-8); }
+.exames-do-agendamento__icone { display: grid; place-items: center; width: var(--esp-32); height: var(--esp-32); border-radius: var(--raio-8);
+  background: var(--cor-superficie-2); color: var(--cor-acao-texto); }
+.exames-do-agendamento__tirar { padding: var(--esp-8) 0 var(--esp-8) var(--esp-40); }
+.exames-do-agendamento__envio { display: flex; flex-wrap: wrap; gap: var(--esp-8); align-items: stretch; }
+.exames-do-agendamento__soltar { flex: 1 1 var(--larg-240); flex-direction: row; justify-content: center; padding: var(--esp-16); }
+.exames-do-agendamento__soltar--enviando { cursor: progress; border-style: solid; border-color: var(--cor-acao); }
+.exames-do-agendamento__camera { display: none; }
+.exames-trazidos { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--larg-96), 1fr)); gap: var(--esp-8); margin: 0; padding: 0; list-style: none; }
+.exames-trazidos__item { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-4); width: 100%; padding: var(--esp-8); text-align: left;
+  cursor: pointer; background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-8); color: var(--cor-texto);
+  transition: border-color var(--mov-120) var(--curva-padrao); }
+.exames-trazidos__item:hover, .exames-trazidos__item:focus-visible { border-color: var(--cor-acao); }
+.exames-trazidos__miniatura { display: grid; place-items: center; gap: var(--esp-4); width: 100%; height: var(--alt-64); overflow: hidden; border-radius: var(--raio-8);
+  background: var(--cor-superficie-2); color: var(--cor-acao-texto); }
+.exames-trazidos__miniatura img { width: 100%; height: 100%; object-fit: cover; }
+.exames-trazidos__nome { overflow-wrap: anywhere; }
+@media (pointer: coarse), (max-width: 1023px) {
+  .exames-do-agendamento__camera { display: inline-flex; align-items: center; gap: var(--esp-8); min-height: var(--esp-48); }
+  .exames-do-agendamento__item .botao { min-height: var(--esp-48); }
+  .exames-trazidos__item { min-height: var(--esp-48); }
+}
+@media (prefers-reduced-motion: reduce) { .exames-trazidos__item { transition: none; } }

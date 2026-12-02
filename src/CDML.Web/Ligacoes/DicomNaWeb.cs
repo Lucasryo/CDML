@@ -19,6 +19,9 @@ public static class DicomNaWeb
 {
     public const string EnderecoDeImportar = "/consultorio/dicom/importar";
 
+    /// <summary>O arquivo da ficha, inteiro (seguido do id) ou a miniatura (id + "/miniatura"). Na tela, sem a barra inicial.</summary>
+    public const string EnderecoDoAnexo = "/consultorio/anexos/";
+
     private static readonly string[] TiposDoZip = ["application/zip", "application/x-zip-compressed", "application/octet-stream"];
 
     /// <summary>
@@ -50,6 +53,12 @@ public static class DicomNaWeb
             Arquivo(http, await s.ImagemAsync(exameId, ordem, ct), "image/png")).RequireAuthorization();
         app.MapGet("/consultorio/dicom/exame/{exameId:guid}.pdf", async (Guid exameId, IServicoDeExamesDicom s, HttpContext http, CancellationToken ct) =>
             Arquivo(http, await s.PdfAsync(exameId, ct), "application/pdf", $"exame-de-imagem-{exameId:N}.pdf")).RequireAuthorization();
+        // v100: o exame trazido abre numa aba (a recepção, de dentro do detalhe) e a miniatura do atendimento. Abrir registra a leitura
+        // ("Quem leu o prontuário"); os dois só para quem abre os arquivos da ficha.
+        app.MapGet(EnderecoDoAnexo + "{anexoId:guid}", async (Guid anexoId, CDML.Aplicacao.Consultorio.IConsultasDoConsultorio s, HttpContext http, CancellationToken ct) =>
+            await s.AbrirAnexoAsync(anexoId, ct) is { } a ? Arquivo(http, a.Conteudo, a.TipoDeConteudo) : Results.NotFound()).RequireAuthorization();
+        app.MapGet(EnderecoDoAnexo + "{anexoId:guid}/miniatura", async (Guid anexoId, CDML.Aplicacao.Consultorio.IServicoDosExamesTrazidos s, HttpContext http, CancellationToken ct) =>
+            await s.MiniaturaAsync(anexoId, ct) is { } a ? Arquivo(http, a.Conteudo, a.TipoDeConteudo) : Results.NotFound()).RequireAuthorization();
         // O portal tem a sua sessão (SessaoNoPortal), não a da equipe: o endereço é aberto e confere a sessão do portal (sem ela, 404).
         app.MapGet("/portal/documentos/imagens/{exameId:guid}.pdf", PdfDoPortalAsync).AllowAnonymous();
         return app;

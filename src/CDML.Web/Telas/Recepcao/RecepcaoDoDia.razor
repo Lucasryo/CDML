@@ -167,6 +167,7 @@ else
                 @* Recados, retornos e documentos do paciente que chegou (só aparece quando há pendência e a pessoa pode ver). *@
                 <MarcaDeFaltoso PacienteId="a.PacienteId" Onde="chegada" />
                 <PendenciasDoPacienteNaFicha PacienteId="a.PacienteId" />
+                <ExamesDoAgendamento AgendamentoId="a.AgendamentoId" PacienteId="a.PacienteId" Id="rd" />
                 @if (RotulosDaRecepcao.Guia(a) is { } guia)
                 {
                     <Aviso Tipo="@(a.Guia == GuiaDoAtendimento.Enviada ? "sucesso" : "atencao")" data-guia>@guia@(a.MotivoDaGuiaPendente is { } m ? $": {m}" : ".")</Aviso>

@@ -886,8 +886,7 @@
                 {
                     <ul class="lista-simples" data-sessoes-de-fora>
                         @foreach (var x in fora) {<li class="sessoes__fora"><span>Sessão @x.Numero · @RotulosDaRecepcao.DiaDaSemana(x.Data) às @RotulosDaRecepcao.Hora(x.Inicio)</span><span class="t-12 suave">@x.Motivo</span></li>}
-                    </ul>
-                    <p class="t-12 suave">Para essas, use Achar horário ou o encaixe.</p>
+                    </ul><p class="t-12 suave">Para essas, use Achar horário ou o encaixe.</p>
                 }
             }
             @* O quem/quando/com quem fica no Lado (QA de Design, 26/11): aqui, a próxima ação. A mensagem pronta (modelo aprovado do
@@ -900,6 +899,7 @@
                 </SugestaoDoFluxo>
                 @if (_mensagem is not null) {<blockquote class="fluxo-mensagem" data-mensagem-whatsapp>@_mensagem</blockquote>}
             }
+            @if (_agendamentoId is { } agx && _pacienteId is { } pax) {<ExamesDoAgendamento AgendamentoId="agx" PacienteId="pax" Id="fluxo" />}
             @* Coberto por pacote com mais sessões sem horário: a série das próximas já vem preenchida (como no Agendar de antes, v89). *@
             @if (_cobranca is { Pacote: not null, SessoesSemHorario: >= 2 } pac && _agendamentoId is { } agp && _horario is { } hp && Usuario.Pode(P.Agendar))
             {

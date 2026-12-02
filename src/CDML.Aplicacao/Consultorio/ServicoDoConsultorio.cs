@@ -470,6 +470,11 @@ public sealed class ServicoDoConsultorio(
                 throw new RegraVioladaException("O atendimento não é deste paciente: recarregue a tela.", "atendimento");
             }
 
+            if (anexo.AgendamentoId is { } agId && !await Dados.ExisteAsync(Dados.Ler<Agendamento>().Where(a => a.Id == agId && a.PacienteId == anexo.PacienteId), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException("O horário não é deste paciente: recarregue a tela.", "agendamento");
+            }
+
             // Pentest 20/11: só PDF, JPG ou PNG, pela extensão E pelos primeiros bytes; o tipo gravado vem do arquivo, nunca do
             // que o navegador declarou (ArquivoAceito, a regra única).
             var (corpo, inicio) = await LerOInicioAsync(conteudo, ct).ConfigureAwait(false);
@@ -484,6 +489,12 @@ public sealed class ServicoDoConsultorio(
                 guardado.NomeOriginal, guardado.TipoDeConteudo, guardado.Tamanho, guardado.Sha256, Hoje, Autor, Agora);
             Dados.Adicionar(a);
             Auditar("consultorio.anexo", nameof(AnexoDoPaciente), a.Id, $"Arquivo anexado à ficha ({RotulosDoConsultorio.Rotulo(a.Tipo).ToLowerInvariant()})");
+            if (anexo.AgendamentoId is { } doHorario)
+            {
+                // v100: a trilha do horário diz quem anexou e quando (o nome do arquivo, que pode dizer o exame, fica só na ficha).
+                a.LigarAoAgendamento(doHorario);
+                Auditar("recepcao.exame-trazido", nameof(Agendamento), doHorario, "Exame do paciente anexado ao horário");
+            }
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return a.Id;
         }, ct);

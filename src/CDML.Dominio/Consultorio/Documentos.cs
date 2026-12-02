@@ -311,7 +311,7 @@ public sealed class PedidoDeExame
 
 /// <summary>
 /// Um arquivo na ficha do paciente (exame trazido, laudo, imagem). O conteúdo fica na porta de arquivos; aqui, o que é, de
-/// quando, quem enviou. Não se apaga.
+/// quando, quem enviou. Não se apaga: o enviado por engano sai das listas com motivo e trilha (v100), e o arquivo fica guardado.
 /// </summary>
 public sealed class AnexoDoPaciente
 {
@@ -355,6 +355,17 @@ public sealed class AnexoDoPaciente
     public string EnviadoPorNome { get; private set; }
 
     public DateTimeOffset EnviadoEm { get; private set; }
+
+    /// <summary>v100 (dono, 01/12/2026): o horário em que o paciente trouxe o exame (anexado ao agendar ou na recepção).</summary>
+    public Guid? AgendamentoId { get; private set; }
+
+    public DateTimeOffset? ApagadoEm { get; private set; }
+
+    public string? ApagadoPorNome { get; private set; }
+
+    public string? MotivoDaExclusao { get; private set; }
+
+    public bool Apagado => ApagadoEm is not null;
 
     /// <summary>Confere o que se pode conferir antes de guardar o arquivo (tipo e tamanho).</summary>
     /// <summary>O PDF que o próprio sistema gera (as imagens do exame DICOM, 28/11/2026): pode passar dos 20 MB de um envio.</summary>
@@ -404,6 +415,27 @@ public sealed class AnexoDoPaciente
             DataDoDocumento = dataDoDocumento, Chave = chave, NomeOriginal = nome.Length > 200 ? nome[..200] : nome, TipoDeConteudo = tipoDeConteudo,
             Tamanho = tamanho, Sha256 = sha256, EnviadoPorId = autor.Id, EnviadoPorNome = autor.Nome, EnviadoEm = agora,
         };
+    }
+
+    /// <summary>Liga o anexo ao horário em que o paciente o trouxe (v100).</summary>
+    public void LigarAoAgendamento(Guid agendamentoId) => AgendamentoId = agendamentoId;
+
+    /// <summary>
+    /// Tira o anexo das listas (enviado por engano, do paciente errado): só com motivo; quem e quando ficam no registro. O arquivo
+    /// continua guardado (a porta de arquivos nunca apaga).
+    /// </summary>
+    public void Apagar(string? motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (Apagado)
+        {
+            throw new RegraVioladaException("Este arquivo já foi apagado.", "arquivo");
+        }
+
+        MotivoDaExclusao = RegrasDoConsultorio.Texto(motivo, DescricaoMaxima, "motivo", "O motivo")
+            ?? throw new RegraVioladaException("Diga por que o arquivo sai (ex.: exame de outro paciente).", "motivo");
+        ApagadoEm = agora;
+        ApagadoPorNome = autor.Nome;
     }
 
     /// <summary>Só pela mescla de cadastros duplicados.</summary>

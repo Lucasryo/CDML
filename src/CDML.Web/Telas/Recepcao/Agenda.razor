@@ -861,7 +861,7 @@
                 </dd>
             </dl>
             <MarcaDeFaltoso PacienteId="a.PacienteId" Onde="agendamento" />
-            <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" />
+            <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" /><ExamesDoAgendamento AgendamentoId="a.AgendamentoId" PacienteId="a.PacienteId" Id="agenda" />
             @if (a.AvisoDeCarteirinha is { } aviso && a.Aberto) {<Aviso Tipo="atencao">@aviso</Aviso>}
             @if (tipo?.InstrucoesDePreparo is { } preparo && a.Aberto) {<p class="t-12"><strong>Preparo:</strong> @preparo</p>}
             @if (RotulosDaRecepcao.Guia(a) is { } guia) {<span class="t-12 suave" data-guia>@guia</span>}
