@@ -99,7 +99,7 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         var prescricoes = await Dados.ListarAsync(Dados.Ler<Prescricao>().Where(x => x.AtendimentoId == at.Id).OrderBy(x => x.EmitidaEm), ct).ConfigureAwait(false);
         var atestados = await Dados.ListarAsync(Dados.Ler<Atestado>().Where(x => x.AtendimentoId == at.Id).OrderBy(x => x.EmitidoEm), ct).ConfigureAwait(false);
         var exames = await Dados.ListarAsync(Dados.Ler<PedidoDeExame>().Where(x => x.AtendimentoId == at.Id).OrderBy(x => x.PedidoEm), ct).ConfigureAwait(false);
-        var anexos = await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(x => x.AtendimentoId == at.Id).OrderBy(x => x.EnviadoEm), ct).ConfigureAwait(false);
+        var anexos = await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(x => x.AtendimentoId == at.Id && x.ApagadoEm == null).OrderBy(x => x.EnviadoEm), ct).ConfigureAwait(false);
         var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
         // O sexo da ficha, para as calculadoras (o clearance muda na mulher); "não informado" a tela pede, nunca adivinha.
         var sexo = await Dados.PrimeiroAsync(Dados.Ler<Paciente>().Where(p => p.Id == at.PacienteId).Select(p => (SexoDoPaciente?)p.Sexo), ct).ConfigureAwait(false);
@@ -213,23 +213,29 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
 
     public async Task<IReadOnlyList<AnexoNaTela>> AnexosAsync(Guid pacienteId, CancellationToken ct = default)
     {
-        if (!await LeProntuarioInternoAsync(ct).ConfigureAwait(false))
+        var acesso = await AcessoAosAnexosAsync(ct).ConfigureAwait(false);
+        if (acesso == AcessoAosAnexos.Nenhum)
         {
             return [];
         }
 
-        var lista = await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(a => a.PacienteId == pacienteId).OrderByDescending(a => a.EnviadoEm), ct).ConfigureAwait(false);
+        var soTrazidos = acesso == AcessoAosAnexos.SoTrazidos;
+        var lista = await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(a => a.PacienteId == pacienteId && a.ApagadoEm == null && (!soTrazidos || a.AgendamentoId != null))
+            .OrderByDescending(a => a.EnviadoEm), ct).ConfigureAwait(false);
         return lista.Select(ParaTela).ToList();
     }
 
     public async Task<ArquivoDoAnexo?> AbrirAnexoAsync(Guid anexoId, CancellationToken ct = default)
     {
-        if (!await LeProntuarioInternoAsync(ct).ConfigureAwait(false))
+        var acesso = await AcessoAosAnexosAsync(ct).ConfigureAwait(false);
+        if (acesso == AcessoAosAnexos.Nenhum)
         {
             return null;
         }
 
-        var a = await Dados.PrimeiroAsync(Dados.Ler<AnexoDoPaciente>().Where(x => x.Id == anexoId), ct).ConfigureAwait(false);
+        var soTrazidos = acesso == AcessoAosAnexos.SoTrazidos;
+        var a = await Dados.PrimeiroAsync(Dados.Ler<AnexoDoPaciente>().Where(x => x.Id == anexoId && x.ApagadoEm == null && (!soTrazidos || x.AgendamentoId != null)), ct)
+            .ConfigureAwait(false);
         if (a is null)
         {
             return null;
@@ -422,10 +428,11 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         var exames = await Dados.ListarAsync(Dados.Ler<PedidoDeExame>().Where(p => p.PacienteId == pacienteId), ct).ConfigureAwait(false);
         itens.AddRange(exames.Select(p => new ItemDoHistorico(TipoNoHistorico.PedidoDeExame, p.Id, p.AtendimentoId, p.PedidoEm, $"Exame: {p.Exame}", Trecho(p.Indicacao), autor(p.ProfissionalNome)!)));
 
-        var anexos = await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(a => a.PacienteId == pacienteId), ct).ConfigureAwait(false);
+        var anexos = await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(a => a.PacienteId == pacienteId && a.ApagadoEm == null), ct).ConfigureAwait(false);
+        // v100: o exame trazido para um horário diz que veio da recepção (a linha do tempo e a ficha mostram os antigos também).
         itens.AddRange(anexos.Select(a => new ItemDoHistorico(TipoNoHistorico.Anexo, a.Id, a.AtendimentoId,
             a.DataDoDocumento is { } d ? new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), a.EnviadoEm.Offset) : a.EnviadoEm,
-            $"{RotulosDoConsultorio.Rotulo(a.Tipo)}: {a.Descricao}", a.NomeOriginal, a.EnviadoPorNome)));
+            $"{(a.AgendamentoId is null ? RotulosDoConsultorio.Rotulo(a.Tipo) : "Exame trazido")}: {a.Descricao}", a.NomeOriginal, a.EnviadoPorNome)));
 
         // Importação (23/11/2026): receitas, documentos e pedidos de exame de outro sistema, com o texto inteiro (abre para ler e imprimir).
         var importados = await Dados.ListarAsync(Dados.Ler<DocumentoImportado>().Where(d => d.PacienteId == pacienteId), ct).ConfigureAwait(false);

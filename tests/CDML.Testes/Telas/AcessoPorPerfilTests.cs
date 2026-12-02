@@ -48,7 +48,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     private const string Consultorio = " | Consultório: Meu dia, Procedimentos, Documentos, Exames de imagem";
 
     /// <summary>A recepção confere o papel que chega (atestado, receita) pelo código, sem ver o prontuário: a porta Documentos leva ao Conferir.</summary>
-    private const string ConferirNaRecepcao = " | Consultório: Documentos";
+    private const string ConferirNaRecepcao = " | Consultório: Documentos, Exames de imagem";   // v100: a recepção anexa os exames (e importa o DICOM que o paciente traz)
 
     /// <summary>A gestão lê quem abriu o prontuário (LGPD), sem ler o prontuário; os números e relatórios moram aqui desde a v88.</summary>
     private const string Gestao = " | Gestão: Números e relatórios, Auditoria";
@@ -170,8 +170,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Contato com pacientes", "Recados e pendências", "Pacotes", "Documentos", "Números e relatórios", "A clínica", "Treinamento", "Lançar saída",
-            "Horário da clínica"); // v93: a recepção configura a agenda e vê A clínica (só a aba Horário e feriados). v91: a recepção configura a agenda (PermissoesDaRecepcao.ConfigurarAgenda) e acha o horário da clínica pelo Ctrl K.
+        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Contato com pacientes", "Recados e pendências", "Pacotes", "Documentos", "Exames de imagem", "Números e relatórios", "A clínica", "Treinamento", "Lançar saída",
+            "Importar exame (DICOM)", "Horário da clínica"); // v100: a recepção anexa exames (Consultorio.Anexar), e o DICOM é um exame trazido. // v93: a recepção configura a agenda e vê A clínica (só a aba Horário e feriados). v91: a recepção configura a agenda (PermissoesDaRecepcao.ConfigurarAgenda) e acha o horário da clínica pelo Ctrl K.
         m.Find(".comando").TextContent.Should().NotContain("R$");
     }
 

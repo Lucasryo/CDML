@@ -99,6 +99,8 @@ public static class PerfisDoSistema
             "O Gerente passa a configurar o financeiro (decisão do dono, 15/11/2026)."),
         new("Ajuste.2026-11-19.GerenteVeOConsultorio", PerfilDePartida.Gerente, Consultorio.PermissoesDoConsultorio.VerTodos,
             "O Gerente vê o consultório de todos, só leitura, sem assinar (decisão do dono, 19/11/2026; B49)."),
+        new("Ajuste.2026-12-01.RecepcaoAnexaExames", PerfilDePartida.Recepcao, Consultorio.PermissoesDoConsultorio.Anexar,
+            "A recepção anexa os exames que o paciente traz, ao agendar e na Recepção do dia (v100, dono 01/12/2026)."),
     ];
 
     /// <summary>

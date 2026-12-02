@@ -100,7 +100,7 @@ public sealed class ServicoDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual usu
             await ConsultasDosDocumentos.AcrescentarAoHistoricoAsync(Dados, pacienteId, outros, ct).ConfigureAwait(false);
             documentos.AddRange(outros.Select(o => new DocumentoNaCopia(o.Em, o.Tipo == TipoNoHistorico.Ficha ? "Ficha" : "Documento", o.Detalhe is { } d ? $"{o.Titulo} · {d}" : o.Titulo, o.Autor)));
 
-            foreach (var x in await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(a => a.PacienteId == pacienteId), ct).ConfigureAwait(false))
+            foreach (var x in await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(a => a.PacienteId == pacienteId && a.ApagadoEm == null), ct).ConfigureAwait(false))
             {
                 documentos.Add(new DocumentoNaCopia(x.EnviadoEm, "Anexo", $"{x.Descricao} ({x.NomeOriginal})", x.EnviadoPorNome));
             }

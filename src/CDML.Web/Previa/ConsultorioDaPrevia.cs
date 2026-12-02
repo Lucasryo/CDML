@@ -88,7 +88,7 @@ public sealed partial class ConsultorioDaPrevia
         }
     }
 
-    internal sealed record Anexo(AnexoNaTela Dados, Guid PacienteId, byte[] Bytes);
+    internal sealed record Anexo(AnexoNaTela Dados, Guid PacienteId, byte[] Bytes, Guid? AgendamentoId = null);
 
     internal readonly ConcurrentDictionary<Guid, Registro> Atendimentos = new();
 
@@ -658,9 +658,10 @@ public sealed partial class ConsultorioDaPrevia
             using var memoria = new MemoryStream();
             await conteudo.CopyToAsync(memoria, ct);
             if (memoria.Length == 0) return Campo("Arquivo", "O arquivo está vazio.");
+            if (ArquivoAceito.Recusa(anexo.NomeOriginal, memoria.ToArray().AsSpan(0, (int)Math.Min(memoria.Length, ArquivoAceito.BytesDoInicio))) is { } recusa) return Campo("Arquivo", recusa);
             var dados = new AnexoNaTela(Guid.NewGuid(), anexo.Tipo, string.IsNullOrWhiteSpace(anexo.Descricao) ? anexo.NomeOriginal : anexo.Descricao.Trim(), anexo.DataDoDocumento,
                 anexo.NomeOriginal, anexo.TipoDeConteudo, memoria.Length, usuario.Nome, relogio.Agora, anexo.AtendimentoId);
-            banco.Anexos[dados.Id] = new Anexo(dados, anexo.PacienteId, memoria.ToArray());
+            banco.Anexos[dados.Id] = new Anexo(dados, anexo.PacienteId, memoria.ToArray(), anexo.AgendamentoId);
             return ResultadoDaAcao.Feito("Arquivo guardado na ficha", dados.Id);
         }
 
@@ -728,11 +729,15 @@ public sealed partial class ConsultorioDaPrevia
                 Semear(pacienteId, nomeDoPaciente, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
             }
 
-            return banco.Anexos.Values.Where(a => a.PacienteId == pacienteId).Select(a => a.Dados).OrderByDescending(a => a.EnviadoEm).ToList();
+            // Como o motor (Chefe, 02/12): quem só vê as evoluções, sem o prontuário, vê só os exames trazidos.
+            var soTrazidos = !usuario.Pode(PermissoesDoConsultorio.VerProntuario) && usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes);
+            return banco.Anexos.Values.Where(a => a.PacienteId == pacienteId && !banco.Apagados.ContainsKey(a.Dados.Id) && (!soTrazidos || a.AgendamentoId is not null))
+                .Select(a => a.Dados).OrderByDescending(a => a.EnviadoEm).ToList();
         }
 
         public async Task<ArquivoDoAnexo?> AbrirAnexoAsync(Guid anexoId, CancellationToken ct = default) =>
-            await LeProntuarioAsync(ct) && banco.Anexos.TryGetValue(anexoId, out var a)
+            banco.Anexos.TryGetValue(anexoId, out var a) && !banco.Apagados.ContainsKey(anexoId)
+            && (await LeProntuarioAsync(ct) || usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes) && a.AgendamentoId is not null)
                 ? new ArquivoDoAnexo(new MemoryStream(a.Bytes, false), a.Dados.NomeOriginal, a.Dados.TipoDeConteudo)
                 : null;
 

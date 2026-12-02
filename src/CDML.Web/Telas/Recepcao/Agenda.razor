@@ -111,7 +111,7 @@
 
 @* ───────────── Remarcar (guia, v88) ───────────── *@
 <GuiaDeRemarcar Aberto="_remarcar is not null" Agendamento="_remarcar" TipoId="_tipoDoRemarcar" OnFechar="FecharRemarcarAsync" OnRemarcado="RemarcadoAsync"
-                Origem="@(_bloqueando ? "Fechar volta ao bloqueio" : null)" />
+                Origem="@(_bloqueando ? "Fechar volta ao bloqueio" : null)" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="RecarregarAsync" />
 
 @* ───────────── Cancelar (ação sem volta: sempre na confirmação, com o motivo; na série, só este ou os próximos) ───────────── *@
 <Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar" Tipo="modal modal--dialogo" Titulo="@(_cancelarSerie ? "Cancelar a série?" : "Cancelar o horário?")"
@@ -861,14 +861,14 @@
                 </dd>
             </dl>
             <MarcaDeFaltoso PacienteId="a.PacienteId" Onde="agendamento" />
-            <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" />
+            <SeloDoWhatsAppNoAgendamento AgendamentoId="a.AgendamentoId" /><ExamesDoAgendamento AgendamentoId="a.AgendamentoId" PacienteId="a.PacienteId" Id="agenda" />
             @if (a.AvisoDeCarteirinha is { } aviso && a.Aberto) {<Aviso Tipo="atencao">@aviso</Aviso>}
             @if (tipo?.InstrucoesDePreparo is { } preparo && a.Aberto) {<p class="t-12"><strong>Preparo:</strong> @preparo</p>}
             @if (RotulosDaRecepcao.Guia(a) is { } guia) {<span class="t-12 suave" data-guia>@guia</span>}
             <div class="marcacao-popout__acoes">
                 @if (a.Situacao == SituacaoDoAgendamento.Agendado && Usuario.Pode(P.Agendar)) {<Botao Tipo="secundario" Compacto="true" OnClick="() => ConfirmarAsync(a)" data-acao="confirmar">Confirmar presença</Botao>}
                 @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirContato(a)" data-acao="contato">Registrar contato</Botao>}
-                @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirRemarcarAsync(a)" data-acao="remarcar">Remarcar</Botao>}
+                @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirRemarcarAsync(a)" data-acao="remarcar">Remarcar</Botao>}@foreach (var (chave, rotulo, soValor) in AcoesDaTroca(a)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirTroca(a, soValor)" data-acao="@chave">@rotulo</Botao>}
                 @if (a.Data == Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao?ag={a.AgendamentoId}")" data-acao="na-recepcao">Abrir na recepção</Botao>}
                 <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={a.PacienteId}")" data-acao="ficha">Ficha</Botao>
                 @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/agendamento/{a.AgendamentoId}/comprovante")" data-acao="comprovante">Comprovante</Botao>}

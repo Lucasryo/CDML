@@ -1,0 +1,173 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IServicoDosExamesTrazidos Exames
+@inject IConsultorioNaTela Consultorio
+@inject Notificacoes Notificacoes
+@inject ILogger<ExamesDoAgendamento> Log
+@* v100 (dono, 01/12/2026): "anexar exames no ato do agendamento ou na Recepção do dia, e o médico conseguir ver no atendimento".
+   Um bloco pequeno, o mesmo no fim do guia de Agendar, no detalhe da Recepção do dia e no pop-out da Agenda: vários arquivos de uma
+   vez (PDF, JPG ou PNG, até 10 MB cada) e, no celular e no tablet, "Fotografar" abre a câmera. O anexo é o de sempre da ficha
+   (AnexoDoPaciente), ligado ao paciente E ao horário, com quem enviou e quando. "Ver" abre o arquivo numa aba (sem pop-out sobre
+   pop-out) e fica em "Quem leu o prontuário". Quem só anexa vê quantos e quem enviou, nunca o nome do arquivo. Tirar pede motivo. *@
+@if (_falhou)
+{
+    <p class="t-12 suave" data-exames-do-agendamento="falha">Exames do paciente: não consegui ler. Feche e abra de novo.</p>
+}
+else if (_exames is { } ex && (ex.PodeAnexar || ex.Itens.Count > 0))
+{
+    <section class="exames-do-agendamento pilha g-8" aria-labelledby="@($"{Id}-exames-t")" data-exames-do-agendamento="@ex.Itens.Count">
+        <h3 class="t-14 forte" id="@($"{Id}-exames-t")">
+            <span>Exames do paciente</span>
+            @if (ex.Itens.Count > 0) {<span class="suave num"> · @ex.Itens.Count</span>}
+        </h3>
+        @if (ex.Itens.Count > 0)
+        {
+            <ul class="exames-do-agendamento__lista">
+                @foreach (var x in ex.Itens)
+                {
+                    <li class="exames-do-agendamento__item" data-exame="@x.Id">
+                        <span class="exames-do-agendamento__icone" aria-hidden="true"><Icone Nome="@(x.TipoDeConteudo.StartsWith("image/", StringComparison.Ordinal) ? "material" : "arquivo")" /></span>
+                        <Celula Sub="@($"{x.EnviadoPor} · {Formato.DataCurta(DateOnly.FromDateTime(Formato.NaClinica(x.EnviadoEm).DateTime))} {Formato.Hora(x.EnviadoEm)}")">@x.Descricao</Celula>
+                        @if (ex.PodeAbrir)
+                        {
+                            <Botao Tipo="texto" Compacto="true" Href="@($"consultorio/anexos/{x.Id}")" target="_blank" rel="noopener" RotuloAcessivel="@($"Ver {x.Descricao} (abre numa nova aba)")" data-acao="ver-exame">Ver</Botao>
+                        }
+                        @if (ex.PodeAnexar && _tirando != x.Id)
+                        {
+                            <Botao Tipo="perigo-texto" Compacto="true" OnClick="() => { _tirando = x.Id; _motivo = null; _erroDoMotivo = null; }" data-acao="tirar-exame">Tirar…</Botao>
+                        }
+                    </li>
+                    @if (_tirando == x.Id)
+                    {
+                        <li class="exames-do-agendamento__tirar pilha g-8" data-tirar-exame>
+                            <CampoTexto Id="@($"{Id}-exame-motivo")" Rotulo="Por que tirar" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="200" Erro="@_erroDoMotivo"
+                                        Dica="Por exemplo: exame de outro paciente. O arquivo sai da ficha; quem tirou e o motivo ficam na trilha." />
+                            <span class="linha linha--quebra g-8">
+                                <Botao Tipo="perigo" Compacto="true" OnClick="() => TirarAsync(x.Id)" RotuloAoGravar="Tirando…" data-acao="confirmar-tirar-exame">Tirar o exame</Botao>
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => _tirando = null">Voltar</Botao>
+                            </span>
+                        </li>
+                    }
+                }
+            </ul>
+        }
+        @if (ex.PodeAnexar)
+        {
+            <div class="exames-do-agendamento__envio">
+                <label class="soltar exames-do-agendamento__soltar@(_enviando ? " exames-do-agendamento__soltar--enviando" : null)" for="@($"{Id}-exames-arquivos")" data-soltar>
+                    <Icone Nome="enviar" />
+                    <span><strong>@(_enviando ? "Enviando…" : "Anexar exames")</strong><span class="t-12 suave"> · PDF, JPG ou PNG, até 10 MB cada</span></span>
+                    <CampoDeArquivo id="@($"{Id}-exames-arquivos")" class="so-leitor" accept=".pdf,.jpg,.jpeg,.png" multiple OnChange="AnexarAsync" data-exames-arquivos />
+                </label>
+                @* No celular e no tablet (toque), a câmera para fotografar o exame em papel; no computador, o campo acima basta. *@
+                <label class="botao botao--secundario exames-do-agendamento__camera" for="@($"{Id}-exames-camera")" data-exames-camera>
+                    <Icone Nome="celular" /><span>Fotografar o exame</span>
+                    <CampoDeArquivo id="@($"{Id}-exames-camera")" class="so-leitor" accept="image/jpeg,image/png" capture="environment" OnChange="AnexarAsync" />
+                </label>
+            </div>
+            @if (_erros.Count > 0)
+            {
+                <div class="erro-msg pilha g-4" role="alert" data-erro-campo data-exames-erros>
+                    @foreach (var e in _erros) {<span class="linha g-8"><Icone Nome="erro" /><span>@e</span></span>}
+                </div>
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid AgendamentoId { get; set; }
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    /// <summary>O prefixo dos ids (um bloco por pop-out aberto).</summary>
+    [Parameter] public string Id { get; set; } = "ag";
+
+    /// <summary>O mesmo teto da ficha e do atendimento (a regra do anexo aceita até 20 MB; a tela, 10).</summary>
+    public const long TamanhoMaximo = 10 * 1024 * 1024;
+
+    /// <summary>Quantos arquivos de uma vez (o resto fica com a frase de "envie de novo").</summary>
+    public const int MaximoPorVez = 10;
+
+    private ExamesDoHorario? _exames;
+    private Guid _lido;
+    private bool _falhou, _enviando;
+    private Guid? _tirando;
+    private string? _motivo, _erroDoMotivo;
+    private List<string> _erros = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == AgendamentoId && _exames is not null) return;
+        _lido = AgendamentoId;
+        _erros = [];
+        _tirando = null;
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        try
+        {
+            _exames = await Exames.DoAgendamentoAsync(AgendamentoId);
+            _falhou = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+        {
+            Log.LogWarning(ex, "Exames do horário {AgendamentoId} não lidos", AgendamentoId);
+            _falhou = true;
+        }
+    }
+
+    private async Task AnexarAsync(InputFileChangeEventArgs e)
+    {
+        if (_enviando) return;
+        _enviando = true;
+        _erros = [];
+        var enviados = 0;
+        try
+        {
+            var arquivos = e.GetMultipleFiles(Math.Max(e.FileCount, 1)).Take(MaximoPorVez).ToList();
+            if (e.FileCount > MaximoPorVez) _erros.Add($"Foram anexados os {MaximoPorVez} primeiros: envie os outros {e.FileCount - MaximoPorVez} de novo.");
+            foreach (var f in arquivos)
+            {
+                if (f.Size > TamanhoMaximo)
+                {
+                    _erros.Add($"{f.Name}: passa de 10 MB. Reduza a foto ou envie o PDF.");
+                    continue;
+                }
+
+                await using var s = f.OpenReadStream(TamanhoMaximo);
+                var r = await Consultorio.AnexarAsync(new AnexoInformado(PacienteId, null, TipoDeAnexo.ResultadoDeExame, Path.GetFileNameWithoutExtension(f.Name), null,
+                    f.Name, f.ContentType, AgendamentoId), s);
+                if (r.Ok) enviados++;
+                else _erros.Add($"{f.Name}: {r.FraseSemCampo}");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException)
+        {
+            Log.LogWarning(ex, "Envio de exame interrompido no horário {AgendamentoId}", AgendamentoId);
+            _erros.Add("O envio parou no meio (conexão). Confira a lista e envie de novo o que faltou.");
+        }
+        finally
+        {
+            _enviando = false;
+        }
+
+        if (enviados > 0) Notificacoes.Sucesso(enviados == 1 ? "Exame anexado: o médico vê no atendimento." : $"{enviados} exames anexados: o médico vê no atendimento.");
+        await LerAsync();
+    }
+
+    private async Task TirarAsync(Guid anexoId)
+    {
+        var r = await Exames.ApagarAsync(anexoId, _motivo);
+        if (!r.Sucesso)
+        {
+            _erroDoMotivo = r.Mensagem;
+            return;
+        }
+
+        _tirando = null;
+        Notificacoes.Sucesso("Exame tirado da ficha. O motivo ficou na trilha.");
+        await LerAsync();
+    }
+}

@@ -100,6 +100,7 @@ public static class RegistroDasTelas
         Ligar<IWhatsAppNaTela, Ligacoes.WhatsAppSobreOMotor>(servicos);
         Ligar<IBalcaoNaTela, Ligacoes.BalcaoSobreOMotor>(servicos);
         Ligar<IEntradasESaidasNaTela, Ligacoes.EntradasESaidasSobreOMotor>(servicos);
+        Ligar<Ligacoes.ITrocaDeAtendimentoNaTela, Ligacoes.TrocaDeAtendimentoSobreOMotor>(servicos);
         Ligar<ITabelaDoParticularNaTela, Ligacoes.TabelaDoParticularSobreOMotor>(servicos);
         Ligar<Ligacoes.IServicosEPrecosNaTela, Ligacoes.ServicosEPrecosSobreOMotor>(servicos);
         Ligar<IMarcacaoNaTela, Ligacoes.MarcacaoSobreOMotor>(servicos);
@@ -148,6 +149,7 @@ public static class RegistroDasTelas
         servicos.TryAddScoped<Ligacoes.DentroDeUmaOperacao>();
         PelaOperacao<CDML.Aplicacao.Consultorio.Dicom.IServicoDeExamesDicom, CDML.Aplicacao.Consultorio.Dicom.ServicoDeExamesDicom>(servicos);
         PelaOperacao<CDML.Aplicacao.Consultorio.IDocumentosProfissionais, CDML.Aplicacao.Consultorio.DocumentosProfissionais>(servicos);
+        PelaOperacao<CDML.Aplicacao.Consultorio.IServicoDosExamesTrazidos, CDML.Aplicacao.Consultorio.ServicoDosExamesTrazidos>(servicos);
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal, CDML.Aplicacao.Portal.ServicoDosPedidosDoPortal>(servicos);
         PelaOperacao<CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse, CDML.Aplicacao.Financeiro.Nfse.ServicoDaNfse>(servicos);
         PelaOperacao<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional, CDML.Aplicacao.Financeiro.Particular.GravacaoDosValoresDoProfissional>(servicos);
@@ -262,6 +264,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IWhatsAppNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsApp(sp));
         servicos.AddScoped<IBalcaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Balcao(sp));
         servicos.AddScoped<IEntradasESaidasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().EntradasESaidas(sp));
+        servicos.AddScoped<Ligacoes.ITrocaDeAtendimentoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TrocaDeAtendimento(sp));
         servicos.AddScoped<ITabelaDoParticularNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TabelaDoParticular(sp));
         servicos.AddScoped<Ligacoes.IServicosEPrecosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ServicosEPrecos(sp));
         servicos.AddScoped<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ValoresDoProfissional(sp));
@@ -292,6 +295,7 @@ public static class RegistroDasTelas
         // O consultório na prévia: a fila e os atos passam pela recepção da prévia; o prontuário fica em memória.
         servicos.AddSingleton<ConsultorioDaPrevia>();
         servicos.AddScoped<IConsultorioNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Servico(sp));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IServicoDosExamesTrazidos>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().ExamesTrazidos(sp)));
         servicos.AddScoped<IDmedNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Dmed(sp));
         servicos.AddScoped<IImportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Importacao(sp));
         servicos.AddScoped<IExportacaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Exportacao(sp));

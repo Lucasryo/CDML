@@ -62,6 +62,23 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
         Usuario.Pode(PermissoesDoConsultorio.VerProntuario)
         && (Usuario.Pode(PermissoesDoConsultorio.VerTodos) || await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) is not null);
 
+    /// <summary>
+    /// Que arquivos da ficha a pessoa abre (v100; decisão do Chefe, 02/12/2026, o padrão mais seguro): quem lê o prontuário abre
+    /// todos, como antes; quem só tem "ver e imprimir evoluções" (a recepção, por permissão) abre só os exames trazidos para um
+    /// horário (com AgendamentoId), nunca o laudo, o PDF do DICOM nem o documento do médico. Toda abertura vai para "Quem leu".
+    /// </summary>
+    protected async Task<AcessoAosAnexos> AcessoAosAnexosAsync(CancellationToken ct) =>
+        await LeProntuarioInternoAsync(ct).ConfigureAwait(false) ? AcessoAosAnexos.Todos
+        : Usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes) ? AcessoAosAnexos.SoTrazidos
+        : AcessoAosAnexos.Nenhum;
+
+    /// <summary>Quem abre os exames trazidos para um horário: quem lê o prontuário ou quem vê as evoluções.</summary>
+    protected async Task<bool> LeExamesTrazidosAsync(CancellationToken ct) =>
+        await AcessoAosAnexosAsync(ct).ConfigureAwait(false) != AcessoAosAnexos.Nenhum;
+
+    /// <summary>O alcance de <see cref="AcessoAosAnexosAsync"/>.</summary>
+    protected enum AcessoAosAnexos { Nenhum, SoTrazidos, Todos }
+
     /// <summary>De quem é o consultório na tela (o próprio, um escolhido ou todos): a regra de <see cref="ProfissionalEmVista"/>.</summary>
     protected Task<EmVista> EmVistaAsync(CancellationToken ct) => ProfissionalEmVista.ResolverAsync(Dados, Usuario, ct);
 

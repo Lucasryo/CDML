@@ -1,0 +1,208 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Web.Ligacoes
+@inject ITrocaDeAtendimentoNaTela Servico
+@inject Notificacoes Notificacoes
+@inject ILogger<TrocaDoAtendimento> Log
+@* v100 (cliente, 01/12/2026): "Trocar atendimento" e "Ajustar valor" de um horário já marcado, abertos do detalhe do agendamento
+   (Recepção do dia e Agenda). Mesmo paciente, dia, hora e profissional. Antes de confirmar, a prévia diz de quanto para quanto e o
+   que acontece com o dinheiro (a receber ou a devolver); nada sai sozinho: a devolução a recepção registra em Entradas e saídas.
+   A regra mora no motor (ServicoDaTrocaDeAtendimento); aqui só se desenha. *@
+
+<Flutuante Aberto="AgendamentoId is not null" OnFechar="FecharAsync" Id="@(SoValor ? "ajustar-valor" : "trocar-atendimento")" Tipo="modal modal--acao"
+           Titulo="@(SoValor ? "Ajustar valor" : "Trocar atendimento")" Subtitulo="@Subtitulo" data-troca-do-atendimento="@(SoValor ? "valor" : "tipo")">
+    <ChildContent>
+        @if (_falhou)
+        {
+            <Aviso Tipo="erro" data-troca-falhou>Não consegui ler este horário. Feche e abra de novo.</Aviso>
+        }
+        else if (_tela is null)
+        {
+            <Esqueleto />
+        }
+        else if (Bloqueio is { } bloqueio)
+        {
+            <Aviso Tipo="atencao" data-troca-bloqueada>@bloqueio</Aviso>
+        }
+        else if (_feito is { } feito)
+        {
+            <Aviso Tipo="sucesso" data-troca-feita>@_resposta?.Resultado.Mensagem</Aviso>
+            @Resumo(feito)
+            @if (feito.ADevolver > 0)
+            {
+                <p class="t-14" data-devolver="@feito.ADevolver.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)">
+                    Devolva <strong class="num">@Formato.Dinheiro(feito.ADevolver)</strong> ao paciente e registre a saída em Entradas e saídas.
+                </p>
+            }
+        }
+        else
+        {
+            @if (_resposta is { Resultado: { Ok: false } r } && r.Erro("Tipo") is null && r.Erro("Valor") is null && r.Erro("Motivo") is null && r.Erro("Detalhe") is null)
+            {
+                <Aviso Tipo="erro" data-recusa>@r.FraseSemCampo</Aviso>
+            }
+            @if (SoValor)
+            {
+                <CampoDinheiro Rotulo="Valor novo" Id="tr-valor" Valor="_valor" ValorChanged="TrocarValorAsync" Erro="@_resposta?.Resultado.Erro("Valor")"
+                               Dica="Zero é cortesia." data-foco />
+                <CampoEscolha Rotulo="Motivo" Id="tr-motivo" Opcoes="Motivos" Valor="@_motivo?.ToString()" ValorChanged="v => _motivo = Enum.TryParse<MotivoDoAjusteDeValor>(v, out var m) ? m : null"
+                              Escolha="Escolha o motivo" Erro="@_resposta?.Resultado.Erro("Motivo")" />
+                <CampoTexto Rotulo="@(_motivo == MotivoDoAjusteDeValor.Outro ? "Explique o motivo" : "Observação")" Id="tr-detalhe" Valor="@_detalhe" ValorChanged="v => _detalhe = v"
+                            Opcional="@(_motivo != MotivoDoAjusteDeValor.Outro)" Maximo="300" Erro="@_resposta?.Resultado.Erro("Detalhe")" />
+            }
+            else
+            {
+                <CampoEscolha Rotulo="Novo atendimento" Id="tr-tipo" Opcoes="Opcoes" Valor="@_tipo?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o atendimento"
+                              Procurar="Consulta, exame, sessão…" Vazio="Não há outro atendimento ativo em Serviços e preços." Erro="@_resposta?.Resultado.Erro("Tipo")"
+                              Dica="Mesmo paciente, dia, hora e profissional. O preço vem de Serviços e preços." data-foco />
+            }
+            @if (_previa is { } p) {@Resumo(p)}
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_feito is { ADevolver: > 0 } devolver)
+        {
+            <Botao OnClick="FecharAsync">Fechar</Botao>
+            <Botao Tipo="principal" Href="@LinkDaDevolucao(devolver)" data-acao="registrar-devolucao">Registrar a devolução</Botao>
+        }
+        else if (_feito is not null || Bloqueio is not null || _falhou)
+        {
+            <Botao Tipo="principal" OnClick="FecharAsync" data-acao="fechar-troca">Fechar</Botao>
+        }
+        else
+        {
+            <Botao OnClick="FecharAsync">Voltar</Botao>
+            <Botao Tipo="principal" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" Desabilitado="@(_tela is null)" data-acao="@(SoValor ? "confirmar-ajuste" : "confirmar-troca")">
+                @(SoValor ? "Ajustar valor" : "Trocar atendimento")
+            </Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O horário a trocar; nulo: fechado.</summary>
+    [Parameter] public Guid? AgendamentoId { get; set; }
+
+    /// <summary>Verdadeiro: "Ajustar valor" (só o valor, com motivo); falso: "Trocar atendimento".</summary>
+    [Parameter] public bool SoValor { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>A troca (ou o ajuste) foi gravada: quem hospeda relê a lista.</summary>
+    [Parameter] public EventCallback OnFeito { get; set; }
+
+    private TrocaNaTela? _tela;
+    private bool _falhou;
+    private Guid? _aberto;
+    private Guid? _tipo;
+    private decimal? _valor;
+    private MotivoDoAjusteDeValor? _motivo;
+    private string? _detalhe;
+    private PreviaDaTroca? _previa;
+    private PreviaDaTroca? _feito;
+    private TrocaNaResposta? _resposta;
+
+    private static readonly IReadOnlyList<OpcaoDeEscolha> Motivos =
+    [
+        new(nameof(MotivoDoAjusteDeValor.Desconto), "Desconto"), new(nameof(MotivoDoAjusteDeValor.Cortesia), "Cortesia"),
+        new(nameof(MotivoDoAjusteDeValor.ErroDeCadastro), "Erro de cadastro"), new(nameof(MotivoDoAjusteDeValor.Outro), "Outro"),
+    ];
+
+    private string? Subtitulo => _tela is { } t
+        ? $"{t.Paciente} · {t.Data:dd/MM}{(t.SemHorario ? string.Empty : $" às {RotulosDaRecepcao.Hora(t.Inicio)}")} com {t.Profissional}"
+        : null;
+
+    private string? Bloqueio => _tela is { } t ? (SoValor ? t.BloqueioDoAjuste : t.Bloqueio) : null;
+
+    private IReadOnlyList<OpcaoDeEscolha> Opcoes => _tela is { } t
+        ? [.. t.Opcoes.Select(o => new OpcaoDeEscolha(o.TipoId.ToString(), o.Nome, o.Preco is { } preco ? Formato.Dinheiro(preco) : "Sem preço", $"{o.DuracaoEmMinutos} min"))]
+        : [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_aberto == AgendamentoId) return;
+        _aberto = AgendamentoId;
+        (_tela, _falhou, _tipo, _valor, _motivo, _detalhe, _previa, _feito, _resposta) = (null, false, null, null, null, null, null, null, null);
+        if (AgendamentoId is not { } id) return;
+        try
+        {
+            _tela = await Servico.PrepararAsync(id);
+            _falhou = _tela is null;
+            _valor = _tela?.ValorAtual;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Troca do atendimento: horário não lido");
+            _falhou = true;
+        }
+    }
+
+    private RenderFragment Resumo(PreviaDaTroca p) =>
+        @<ResumoDaAcao data-previa-da-troca>
+            @if (!SoValor) {<LinhaDoResumo Rotulo="Era">@p.De</LinhaDoResumo>}
+            @if (!SoValor) {<LinhaDoResumo Rotulo="Passa a" Forte="true">@p.Para</LinhaDoResumo>}
+            @if (p.Convenio)
+            {
+                <LinhaDoResumo Rotulo="Valor" data-valor-da-troca="convenio">Convênio: vai na guia, nada a cobrar no balcão</LinhaDoResumo>
+            }
+            else
+            {
+                @if (p.ValorPara is null && p.Cobertura is { } semValor)
+                {
+                    <LinhaDoResumo Rotulo="Valor" data-valor-da-troca="sem-conta">@semValor</LinhaDoResumo>
+                }
+                else
+                {
+                    <LinhaDoResumo Rotulo="Valor" Forte="true" data-valor-da-troca>de <span class="num">@Valor(p.ValorDe)</span> para <span class="num">@Valor(p.ValorPara)</span></LinhaDoResumo>
+                }
+                @if (p.Pago > 0) {<LinhaDoResumo Rotulo="Já pago"><span class="num">@Formato.Dinheiro(p.Pago)</span></LinhaDoResumo>}
+                @if (p.ADevolver > 0)
+                {
+                    <LinhaDoResumo Rotulo="Devolver ao paciente" Selo="devolver" data-a-devolver><span class="num">@Formato.Dinheiro(p.ADevolver)</span></LinhaDoResumo>
+                }
+                else if (p.Pago > 0 && p.AReceber > 0)
+                {
+                    <LinhaDoResumo Rotulo="Fica a receber" Selo="cobrar no balcão" data-a-receber><span class="num">@Formato.Dinheiro(p.AReceber)</span></LinhaDoResumo>
+                }
+                @if (p.ValorPara is not null && p.Cobertura is { } cobertura) {<LinhaDoResumo Rotulo="Conta">@cobertura</LinhaDoResumo>}
+            }
+            @if (p.AvisoDoHorario is { } aviso) {<Aviso Tipo="atencao" Compacto="true" data-aviso-do-horario>@aviso</Aviso>}
+        </ResumoDaAcao>;
+
+    private static string Valor(decimal? v) => v is { } x ? Formato.Dinheiro(x) : "sem preço";
+
+    private async Task TrocarTipoAsync(string? valor)
+    {
+        _tipo = Guid.TryParse(valor, out var g) ? g : null;
+        _previa = null;
+        if (_tipo is null || AgendamentoId is not { } id) return;
+        _resposta = await Servico.PreverTrocaAsync(id, _tipo);
+        _previa = _resposta.Previa;
+    }
+
+    private async Task TrocarValorAsync(decimal? valor)
+    {
+        _valor = valor;
+        _previa = null;
+        if (valor is null || AgendamentoId is not { } id) return;
+        _resposta = await Servico.PreverAjusteAsync(id, valor);
+        _previa = _resposta.Previa;
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        if (AgendamentoId is not { } id) return;
+        _resposta = SoValor ? await Servico.AjustarValorAsync(id, _valor, _motivo, _detalhe) : await Servico.TrocarAsync(id, _tipo);
+        if (!_resposta.Resultado.Ok) return;
+        _feito = _resposta.Previa;
+        Notificacoes.Sucesso(_resposta.Resultado.Mensagem);
+        await OnFeito.InvokeAsync();
+        if (_feito is not { ADevolver: > 0 }) await FecharAsync();
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+
+    /// <summary>Entradas e saídas com a saída já preenchida: o valor e o motivo (a recepção confere a forma e grava).</summary>
+    private string LinkDaDevolucao(PreviaDaTroca p) =>
+        $"recepcao/caixa?acao=saida&valor={p.ADevolver.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}"
+        + $"&motivo={Uri.EscapeDataString($"Devolução a {_tela?.Paciente}: {(SoValor ? "ajuste de valor" : $"troca para {p.Para}")}")}";
+}

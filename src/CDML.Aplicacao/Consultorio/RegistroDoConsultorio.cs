@@ -16,6 +16,7 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IVisaoDoConsultorio, ServicoDaVisaoDoConsultorio>();
         servicos.AddScoped<IServicoDoConsultorio, ServicoDoConsultorio>();
         servicos.AddScoped<IConsultasDoConsultorio, ConsultasDoConsultorio>();
+        servicos.AddScoped<IServicoDosExamesTrazidos, ServicoDosExamesTrazidos>();
         servicos.AddScoped<IServicoDoAtendimentoV8, ServicoDoAtendimentoV8>();
         servicos.AddScoped<IAgendaDoMedico, ServicoDaAgendaDoMedico>();
         servicos.AddScoped<IServicoDosDocumentos, ServicoDosDocumentos>();

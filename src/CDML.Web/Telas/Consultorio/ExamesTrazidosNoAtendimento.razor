@@ -1,0 +1,81 @@
+@using CDML.Aplicacao.Consultorio
+@inject IServicoDosExamesTrazidos Exames
+@inject IConsultorioNaTela Consultorio
+@inject ILogger<ExamesTrazidosNoAtendimento> Log
+@* v100 (dono, 01/12/2026): os exames que a recepção anexou ao horário (ao agendar ou na chegada), ao lado da evolução, com miniatura.
+   O clique abre grande no visor da ficha (imagem ou PDF), e a abertura fica em "Quem leu o prontuário" (AbrirAnexoAsync). Sem
+   exame, uma linha só; sem permissão de abrir, nada (o serviço devolve vazio). *@
+@if (_falhou)
+{
+    <section class="cartao pilha g-8" aria-labelledby="at-exames-trazidos" data-exames-trazidos="falha">
+        <h2 id="at-exames-trazidos" class="cartao__titulo">Exames trazidos</h2>
+        <p class="t-12 suave">Não consegui ler os exames deste horário.</p>
+        <Botao Tipo="texto" Compacto="true" OnClick="LerAsync" data-acao="ler-exames-de-novo">Tentar de novo</Botao>
+    </section>
+}
+else if (_itens is { } itens)
+{
+    <section class="cartao pilha g-8" aria-labelledby="at-exames-trazidos" data-exames-trazidos="@itens.Count">
+        <h2 id="at-exames-trazidos" class="cartao__titulo">
+            <span>Exames trazidos</span>
+            @if (itens.Count > 0) {<span class="suave num"> · @itens.Count</span>}
+        </h2>
+        @if (itens.Count == 0)
+        {
+            <p class="t-12 suave">Nenhum exame anexado a este horário.</p>
+        }
+        else
+        {
+            <ul class="exames-trazidos">
+                @foreach (var x in itens)
+                {
+                    var imagem = x.TipoDeConteudo.StartsWith("image/", StringComparison.Ordinal);
+                    <li>
+                        <button type="button" class="exames-trazidos__item" @onclick="() => VerAsync(x)" aria-label="@($"Abrir {x.Descricao}, enviado por {x.EnviadoPor}")" data-exame-trazido="@x.Id">
+                            <span class="exames-trazidos__miniatura" aria-hidden="true">
+                                @if (imagem) {<img src="@($"consultorio/anexos/{x.Id}/miniatura")" alt="" loading="lazy" />}
+                                else {<Icone Nome="arquivo" /><span class="t-12 forte">PDF</span>}
+                            </span>
+                            <span class="exames-trazidos__nome t-12 forte">@x.Descricao</span>
+                            <span class="t-12 suave num">@x.EnviadoPor · @Formato.Hora(x.EnviadoEm)</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+<VisorDeArquivo Arquivo="_visto" OnFechar="() => _visto = null" />
+
+@code {
+    [Parameter, EditorRequired] public Guid AtendimentoId { get; set; }
+
+    private IReadOnlyList<AnexoNaTela>? _itens;
+    private Guid _lido;
+    private bool _falhou;
+    private VisorDeArquivo.ArquivoAberto? _visto;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == AtendimentoId && _itens is not null) return;
+        _lido = AtendimentoId;
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        try
+        {
+            _itens = await Exames.DoAtendimentoAsync(AtendimentoId);
+            _falhou = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+        {
+            Log.LogWarning(ex, "Exames trazidos do atendimento {AtendimentoId} não lidos", AtendimentoId);
+            _falhou = true;
+        }
+    }
+
+    private async Task VerAsync(AnexoNaTela x) => _visto = await VisorDeArquivo.AbrirAsync(Consultorio, x);
+}

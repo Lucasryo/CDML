@@ -56,8 +56,8 @@ public class UsuariosEAcessosTests
         perfis.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().BeEquivalentTo(PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, ambiente.Catalogo),
             "a Recepção que nasce numa instalação que já existe vem com as permissões da recepção");
         perfis.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().OnlyContain(c => c.StartsWith("Recepcao.", StringComparison.Ordinal) || c.StartsWith("Recados.", StringComparison.Ordinal) || c.StartsWith("Treinamento.", StringComparison.Ordinal)
-            || c == "Consultorio.VerEImprimirEvolucoes",
-            "nenhuma noção de finanças; os recados internos e o treinamento são de toda a equipe; ver e imprimir as evoluções é decisão do dono (22/11/2026)");
+            || c == "Consultorio.VerEImprimirEvolucoes" || c == "Consultorio.Anexar",
+            "nenhuma noção de finanças; os recados internos e o treinamento são de toda a equipe; ver e imprimir as evoluções (22/11/2026) e anexar os exames trazidos (v100, 01/12/2026) são decisões do dono");
         var trilha = await ambiente.TrilhaAsync();
         trilha.Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PerfilAlterado && t.Detalhe.Contains("passa a se chamar Master"), "a renomeação acontece uma vez");
         trilha.Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PerfilAlterado && t.Detalhe.Contains("Perfis de partida criados: Gerente, Recepção, Profissional"));
@@ -383,6 +383,27 @@ public class UsuariosEAcessosTests
         await GerenteSemConfigurarAsync();
         await PrepararAsync(ambiente);
         (await Gerente()).Permissoes.Should().NotContain(Fin.Configurar, "o ajuste vale uma vez: se o Master tira, continua tirado");
+    }
+
+    /// <summary>v100 (dono, 01/12/2026): "a recepção anexa e o médico vê". A Recepção de quem já usa recebe o anexar uma vez.</summary>
+    [FatoComPostgres]
+    public async Task A_Recepcao_de_quem_ja_usa_passa_a_anexar_os_exames_uma_vez()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        await ambiente.GestorProntoAsync();
+        const string anexar = "Consultorio.Anexar";
+        var chave = PerfisDoSistema.Ajustes.Single(a => a.Permissao == anexar && a.Partida == PerfilDePartida.Recepcao).Chave;
+        await ambiente.LerAsync(async b =>
+        {
+            var recepcao = await b.Set<Perfil>().SingleAsync(p => p.Partida == PerfilDePartida.Recepcao);
+            recepcao.DefinirPermissoes(recepcao.Permissoes.Where(c => c != anexar));
+            return await b.SaveChangesAsync();
+        });
+        await ambiente.LerAsync(b => b.Database.ExecuteSqlRawAsync("DELETE FROM cdml.acesso_permissoes_conhecidas WHERE \"Codigo\" = {0}", chave));
+
+        await PrepararAsync(ambiente);
+        (await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().SingleAsync(p => p.Partida == PerfilDePartida.Recepcao))).Permissoes.Should().Contain(anexar);
+        (await ambiente.TrilhaAsync()).Should().ContainSingle(t => t.Detalhe.Contains("A recepção anexa os exames"));
     }
 
     [FatoComPostgres]

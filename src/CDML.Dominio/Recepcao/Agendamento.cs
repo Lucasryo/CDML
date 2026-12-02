@@ -576,6 +576,37 @@ public sealed class Agendamento
         MotivoDoCancelamento = m;
     }
 
+    /// <summary>
+    /// v100 (cliente, 01/12/2026): troca o tipo de atendimento (marcou "com preventivo" e é "sem"). Mesmo paciente, dia, hora e
+    /// profissional; a natureza, o código e a duração passam a ser os do tipo novo (sem horário, a duração fica). Cancelado e falta
+    /// não trocam; convênio com guia criada, também não (a guia já levou o atendimento). Quem chama acerta a conta e grava a trilha.
+    /// </summary>
+    public void TrocarTipoDeAtendimento(Guid tipoId, TipoDeAgendamento natureza, string? codigo, int duracaoEmMinutos)
+    {
+        if (Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou)
+        {
+            throw new RegraVioladaException($"Agendamento {Minusculo(Situacao)} não troca de atendimento.", "situacao");
+        }
+
+        if (ConvenioId is not null && GuiaId is not null)
+        {
+            throw new RegraVioladaException(FraseDaGuiaCriada, "situacao");
+        }
+
+        if (tipoId == Guid.Empty || !Enum.IsDefined(natureza))
+        {
+            throw new RegraVioladaException("Escolha o novo atendimento.", "tipo");
+        }
+
+        if (!SemHorario) DefinirHorario(Data, Inicio, duracaoEmMinutos, Encaixe);
+        TipoDeAtendimentoId = tipoId;
+        Tipo = natureza;
+        CodigoDoProcedimento = LimparCodigo(codigo);
+    }
+
+    public const string FraseDaGuiaCriada =
+        "A guia deste atendimento já foi criada no faturamento: a troca agora se faz na guia (Convênios › Guias), para o convênio receber o certo.";
+
     public static string Rotulo(SituacaoDoAgendamento s) => s switch
     {
         SituacaoDoAgendamento.Agendado => "Agendado",
