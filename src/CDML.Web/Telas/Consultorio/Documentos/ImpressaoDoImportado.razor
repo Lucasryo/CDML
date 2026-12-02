@@ -39,9 +39,9 @@ else
             <span class="t-12 suave num">@Formato.DataHora(d.Em)</span>
         </header>
         <dl class="dados">
-            <dt>Paciente</dt><dd data-paciente>@d.Paciente</dd>
-            @if (d.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
-            <dt>Profissional</dt><dd>@d.Profissional</dd>
+            <ParDaFolha Rotulo="Paciente" data-paciente>@d.Paciente</ParDaFolha>
+            @if (d.Idade is { } i) {<ParDaFolha Rotulo="Idade">@i anos</ParDaFolha>}
+            <ParDaFolha Rotulo="Profissional">@d.Profissional</ParDaFolha>
         </dl>
         <p class="declaracao__texto doc-v8__texto" data-texto>@d.Texto</p>
         <AssinaturaDaFolha Profissional="@d.Profissional" Registro="@d.Registro" Data="DateOnly.FromDateTime(Formato.NaClinica(d.Em).DateTime)" />

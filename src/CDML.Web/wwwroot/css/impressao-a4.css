@@ -74,7 +74,9 @@
 /* O cabeçalho do documento: o título e, à direita, data ou número. */
 :is(.declaracao, .recibo-ir) :is(.declaracao__cab, .recibo-ir__cab) { display: flex; justify-content: space-between; align-items: baseline;
   gap: var(--esp-16); padding: 0; border: 0; }
-:is(.declaracao, .recibo-ir) :is(h2, .documento-clinico__titulo, .comprovante__titulo) { margin: 0; font-family: var(--fonte-titulo);
+/* O título na letra do texto (Inter): na Plus Jakarta o espaço entre as palavras é tão estreito que o texto do PDF juntava
+   "Atestadomédico" (Chefe, 02/12) — busca e leitor de tela no PDF erravam. */
+:is(.declaracao, .recibo-ir) :is(h2, .documento-clinico__titulo, .comprovante__titulo) { margin: 0; font-family: var(--fonte);
   font-size: var(--folha-letra-titulo); line-height: var(--folha-entrelinha-rotulo); font-weight: var(--peso-forte); color: var(--cor-texto); letter-spacing: 0; }
 :is(.declaracao, .recibo-ir) :is(.declaracao__cab, .recibo-ir__cab) :is(.t-12, .suave) { font-size: var(--folha-letra-rotulo); }
 :is(.declaracao, .recibo-ir) h3 { margin: 0; font-size: var(--folha-letra-rotulo); line-height: var(--folha-entrelinha-rotulo);
@@ -83,17 +85,18 @@
 /* Os dados da folha: rótulo e valor lado a lado, o valor junto do rótulo e alinhado à esquerda, sem respiro entre as linhas. */
 :is(.declaracao, .recibo-ir) .dados { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline;
   gap: 0 var(--esp-16); margin: 0; padding: 0 0 var(--esp-8); border: 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
-:is(.declaracao, .recibo-ir) .dados > dt { margin: 0; font-size: var(--folha-letra-rotulo); line-height: var(--folha-linha); color: var(--cor-texto-suave); text-align: left; }
-:is(.declaracao, .recibo-ir) .dados > dd { margin: 0; font-size: var(--folha-corpo); line-height: var(--folha-linha); color: var(--cor-texto);
+:is(.declaracao, .recibo-ir) .dados > dt, :is(.declaracao, .recibo-ir) .dados > .dados__par > dt { margin: 0; font-size: var(--folha-letra-rotulo); line-height: var(--folha-linha); color: var(--cor-texto-suave); text-align: left; }
+:is(.declaracao, .recibo-ir) .dados > dd, :is(.declaracao, .recibo-ir) .dados > .dados__par > dd { margin: 0; font-size: var(--folha-corpo); line-height: var(--folha-linha); color: var(--cor-texto);
   font-weight: var(--peso-medio); text-align: left; overflow-wrap: break-word; }
-/* O paciente das folhas clínicas (evolução, atendimento, receita, atestado, pedido, laudo, importado) numa linha corrida, como no
-   prontuário de papel: "Paciente Fulano   Idade 61 anos   Profissional ...", que quebra entre os pares (o rótulo fica colado ao
-   valor por espaço que não quebra) e ocupa uma ou duas linhas. */
+/* O paciente das folhas clínicas (evolução, atendimento, receita, atestado, pedido, laudo, importado, cópia) numa linha corrida,
+   como no prontuário de papel: "Paciente Fulano   Idade 61 anos   Profissional ...", em uma ou duas linhas. Cada par (ParDaFolha)
+   é um bloco em linha que nunca parte por dentro (Chefe, 02/12: "Data de / nascimento", "AUR-0042- / 1190"): o par inteiro desce
+   para a linha de baixo; o valor só quebra por dentro quando o par é maior que a linha toda. */
 :is(.declaracao, .recibo-ir).documento-clinico > .dados { display: block; }
-:is(.declaracao, .recibo-ir).documento-clinico > .dados > :is(dt, dd) { display: inline; }
-:is(.declaracao, .recibo-ir).documento-clinico > .dados > dt { white-space: nowrap; }
-:is(.declaracao, .recibo-ir).documento-clinico > .dados > dt::after { content: "\00a0\00a0"; }
-:is(.declaracao, .recibo-ir).documento-clinico > .dados > dd::after { content: "\2003\2003"; }
+:is(.declaracao, .recibo-ir) .dados > .dados__par { display: inline-flex; align-items: baseline; gap: var(--esp-8); max-width: 100%;
+  margin-right: var(--esp-24); vertical-align: top; }
+:is(.declaracao, .recibo-ir) .dados > .dados__par > dt { flex: none; white-space: nowrap; }
+:is(.declaracao, .recibo-ir) .dados > .dados__par > dd { min-width: 0; overflow-wrap: break-word; }
 /* Dentro de uma seção (campos do modelo, por exemplo), sem o fio de baixo. */
 :is(.declaracao, .recibo-ir) .documento-clinico__parte .dados { border: 0; padding: 0; }
 

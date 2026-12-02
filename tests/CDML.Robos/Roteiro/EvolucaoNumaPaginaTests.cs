@@ -146,7 +146,7 @@ public sealed partial class EvolucaoNumaPaginaTests(AmbienteDosRobos ambiente) :
             {
                 BaseURL = Ambiente.Servidor.Endereco, StorageStatePath = Ambiente.ArquivoDaSessao, Locale = "pt-BR", TimezoneId = "America/Sao_Paulo",
                 ViewportSize = new() { Width = largura, Height = 1123 },
-                UserAgent = nome == "Edge" ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0" : null,
+                UserAgent = nome == "Edge" ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36 Edg/131" : null,
             });
             var p = await contexto.NewPageAsync();
             await p.GotoAsync("/previa/ver-como?perfil=profissional");

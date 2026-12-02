@@ -201,6 +201,32 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
                 await AbrirAsync(s, botao, nome);
             }
 
+            // Chefe, 02/12/2026: o paciente em linha corrida nunca parte um par por dentro ("Data de / nascimento", "AUR-0042- / 1190"),
+            // nem com nome e convênio longos (fictícios, postos na folha só para a prova).
+            s.Passo("atestado com nome e convênio longos");
+            await p.GotoAsync(atendimento);
+            await s.EsperarAsync();
+            var atestado = p.Locator("[data-acao=imprimir-atestado]").First;
+            if (await atestado.CountAsync() > 0)
+            {
+                var antes = p.Url;
+                await atestado.ClickAsync();
+                try { await p.WaitForURLAsync(u => u != antes, new() { Timeout = 15_000, WaitUntil = WaitUntilState.Commit }); }
+                catch (TimeoutException) { }
+                await s.EsperarAsync();
+                await p.EvaluateAsync("""
+                    () => {
+                      const dl = document.querySelector('.documento-clinico > .dados');
+                      if (!dl) return;
+                      const nome = dl.querySelector('[data-paciente]'); if (nome) nome.textContent = 'Maria Aparecida dos Santos Albuquerque Figueiredo de Vasconcellos';
+                      let conv = [...dl.querySelectorAll('dt')].find(d => d.textContent.trim() === 'Convênio');
+                      if (!conv) { const par = document.createElement('div'); par.className = 'dados__par'; conv = document.createElement('dt'); conv.textContent = 'Convênio'; par.append(conv, document.createElement('dd')); dl.append(par); }
+                      conv.nextElementSibling.textContent = 'Convênio Fictício Nacional de Saúde Suplementar · carteirinha FIC-0099-7723-0001-55';
+                    }
+                    """);
+                await ProvarAsync(s, "atestado-nome-e-convenio-longos");
+            }
+
             s.Passo("várias evoluções numa impressão só (2 páginas ou mais)");
             await PeloMenuAsync(s, "/consultorio");
             // As evoluções do paciente ficam no "Mais" da linha do Meu dia (dono, 26/11/2026: só Chamar próximo e Atender à vista).
@@ -467,6 +493,23 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
                 """);
             foreach (var v in visiveis) _falhas.Add($"{nome}: vai ao papel a peça da tela \"{v}\"");
             if (await p.Locator(":is(.declaracao, .recibo-ir) [data-timbre]").CountAsync() == 0) _falhas.Add($"{nome}: sem o timbre da clínica");
+            // O paciente em linha corrida: o rótulo numa linha só e na mesma linha do começo do valor (o par não parte por dentro);
+            // o valor só quebra por dentro quando é maior que a linha inteira.
+            var partidos = await p.EvaluateAsync<string[]>("""
+                () => [...document.querySelectorAll('.documento-clinico > .dados dt')].flatMap(dt => {
+                  const dd = dt.nextElementSibling; if (!dd) return [];
+                  const r = dt.getClientRects(), v = dd.getClientRects(), dl = dt.closest('.dados').getBoundingClientRect();
+                  if (r.length !== 1) return [dt.textContent + ': o rótulo quebrou'];
+                  if (!v.length) return [];
+                  if (Math.abs(v[0].top - r[0].top) > r[0].height) return [dt.textContent + ': o valor desceu sem o rótulo'];
+                  const fim = Math.max(...[...v].map(x => x.right));
+                  if (fim > dl.right + 1) return [dt.textContent + ': o valor passa da margem'];
+                  const par = dt.parentElement.getBoundingClientRect();
+                  if (dd.getBoundingClientRect().height > r[0].height * 1.8 && par.width < dl.width - 2) return [dt.textContent + ': o valor quebrou por dentro sem precisar'];
+                  return [];
+                })
+                """);
+            foreach (var x in partidos) _falhas.Add($"{nome}: {x}");
 
             var pagina = await p.EvaluateAsync<string>("""
                 () => [...document.styleSheets, ...document.adoptedStyleSheets].flatMap(f => { try { return [...f.cssRules]; } catch { return []; } })

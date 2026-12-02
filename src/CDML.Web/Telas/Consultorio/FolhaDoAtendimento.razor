@@ -45,10 +45,10 @@ else
             <span class="t-12 suave num">@Formato.Data(a.Data)</span>
         </header>
         <dl class="dados">
-            <dt>Paciente</dt><dd data-paciente>@a.Paciente</dd>
-            @if (a.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
-            <dt>Profissional</dt><dd>@a.Profissional</dd>
-            <dt>Atendimento</dt><dd>@a.Tipo · @(a.Particular ? "Particular" : a.Convenio) · @Formato.Data(a.Data)</dd>
+            <ParDaFolha Rotulo="Paciente" data-paciente>@a.Paciente</ParDaFolha>
+            @if (a.Idade is { } i) {<ParDaFolha Rotulo="Idade">@i anos</ParDaFolha>}
+            <ParDaFolha Rotulo="Profissional">@a.Profissional</ParDaFolha>
+            <ParDaFolha Rotulo="Atendimento">@a.Tipo · @(a.Particular ? "Particular" : a.Convenio) · @Formato.Data(a.Data)</ParDaFolha>
         </dl>
 
         @* A queixa e os sinais também na Evolução em A4 (teste de uso, 24/11/2026: M3), como na impressão de várias evoluções. *@
