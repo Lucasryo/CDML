@@ -42,16 +42,19 @@ public static class ProcedimentosACobrar
 
         var chaveDoExtra = ServicoDoBalcao.ChaveDoExtra(agendamentoId);
         var extra = await dados.PrimeiroAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chaveDoExtra && t.CanceladoEm == null), ct).ConfigureAwait(false);
-        var ajustes = await dados.ListarAsync(dados.Ler<AjusteDeValorDoTitulo>().Where(x => x.TituloId == principal.Id)
-            .Select(x => new { x.Origem, x.Valor, x.FeitoEm }), ct).ConfigureAwait(false);
+        var ajustes = await dados.ListarAsync(dados.Ler<AjusteDeValorDoTitulo>().Where(x => x.TituloId == principal.Id || (extra != null && x.TituloId == extra.Id))
+            .Select(x => new { x.TituloId, x.Origem, x.Valor, x.FeitoEm }), ct).ConfigureAwait(false);
         var antigos = await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>()
             .Where(r => r.EntidadeId == principal.Id && r.Acao == "titulo.valor" && r.Resumo.StartsWith(ResumoAntigo)).Select(r => r.Momento), ct).ConfigureAwait(false);
 
         // O último valor combinado da conta: a criação, o último ajuste que não é de procedimento, ou a soma antiga (sem ajuste).
-        var combinado = ajustes.Where(x => x.Origem != Origem).Select(x => x.FeitoEm).Concat(antigos).Append(principal.CriadoEm).Max();
+        var combinado = ajustes.Where(x => x.TituloId == principal.Id && x.Origem != Origem).Select(x => x.FeitoEm).Concat(antigos).Append(principal.CriadoEm).Max();
         var depois = procedimentos.Where(p => p.MarcadoEm >= combinado).ToList();
         if (depois.Count == 0) return null;
-        var cobrado = ajustes.Where(x => x.Origem == Origem && x.FeitoEm >= combinado).Sum(x => x.Valor) + (extra?.ValorTotal ?? 0m);
+        // O já cobrado depois do último valor combinado: o que somou na conta e no extra. O extra nascido ANTES do combinado cobrou
+        // procedimentos de antes (que não estão em "depois"): conta só o que cresceu nele depois.
+        var cobrado = ajustes.Where(x => x.TituloId == principal.Id && x.Origem == Origem && x.FeitoEm >= combinado).Sum(x => x.Valor)
+            + (extra is null ? 0m : extra.CriadoEm >= combinado ? extra.ValorTotal : ajustes.Where(x => x.TituloId == extra.Id && x.Origem == Origem && x.FeitoEm >= combinado).Sum(x => x.Valor));
         var falta = depois.Sum(p => p.Valor) - cobrado;
         return falta > 0 ? new Falta(falta, depois.Select(p => p.Descricao).ToList()) : null;
     }
@@ -62,7 +65,7 @@ public static class ProcedimentosACobrar
     /// <summary>
     /// v105 (dono, 02/12/2026: "corrija e já coloque nessa versão"): a limpeza dos extras lançados pela diferença de tabela. Cancela,
     /// com o motivo e a trilha, a conta do extra ainda viva SEM procedimento ativo no atendimento e sem nada recebido; nunca toca no
-    /// extra com pagamento nem no que tem procedimento. Idempotente: o cancelado (por ela ou à mão) não volta à lista.
+    /// extra com pagamento, no que tem procedimento nem no de mês fechado. Idempotente: o cancelado (por ela ou à mão) não volta à lista.
     /// </summary>
     /// <returns>Quantas cancelou.</returns>
     public static async Task<int> CancelarExtrasSemProcedimentoAsync(IDadosDoFinanceiro dados, Autor autor, DateTimeOffset agora, ContaDoAgendamento.Trilha auditar,
@@ -80,6 +83,9 @@ public static class ProcedimentosACobrar
             if (partes.Length != 3 || !Guid.TryParseExact(partes[1], "N", out var agendamentoId)) continue;
             if (t.Parcelas.Any(p => p.ValorBaixado != 0)) continue;
             if (await dados.ExisteAsync(dados.Ler<ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == agendamentoId && p.Ativo), ct).ConfigureAwait(false)) continue;
+            // Mês fechado não muda (o cancelamento à mão confere o período): o extra antigo de mês fechado fica para o financeiro.
+            var c = t.Competencia;
+            if (await dados.ExisteAsync(dados.Ler<FechamentoDeMes>().Where(f => f.Ano == c.Year && f.Mes == c.Month && f.ReabertoEm == null), ct).ConfigureAwait(false)) continue;
 
             t.Cancelar(MotivoDoExtraSemProcedimento, autor, agora);
             t.LiberarChaveDeOrigem();

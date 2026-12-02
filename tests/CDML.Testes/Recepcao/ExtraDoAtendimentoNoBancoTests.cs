@@ -137,6 +137,24 @@ public class ExtraDoAtendimentoNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Ajuste_da_conta_depois_do_extra_nao_esconde_o_procedimento_novo()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await PagarAsync(a, c.Agendamento, 350m);
+        await ProcedimentoAsync(a, c.Agendamento, "Curativo simples", 60m);
+        (await FinalizarAsync(a, c.Agendamento)).Should().Be(60m);
+
+        // A gerência acerta a conta da consulta DEPOIS de o extra nascer; um procedimento novo, marcado depois, cobra inteiro.
+        a.Relogio.Hora = a.Relogio.Hora.AddMinutes(5);
+        await AjustarAsync(a, c.Agendamento, 380m);
+        await ProcedimentoAsync(a, c.Agendamento, "Retirada de pontos", 40m);
+        (await FinalizarAsync(a, c.Agendamento)).Should().Be(100m, "o extra ainda sem pagamento cresce com os 40 (o curativo de antes não abate)");
+        (await ExtrasAsync(a, c.Agendamento)).Should().ContainSingle().Which.ValorTotal.Should().Be(100m);
+        (await FinalizarAsync(a, c.Agendamento)).Should().BeNull("e não cobra de novo");
+    }
+
+    [FatoComBanco]
     public async Task Procedimento_marcado_antes_do_valor_combinado_ja_esta_nele()
     {
         var c = await CenarioAsync();
@@ -181,7 +199,12 @@ public class ExtraDoAtendimentoNoBancoTests
         var comProcedimento = Extra(outro, 40m);
         var aMao = Extra(Guid.NewGuid(), 100m);
         aMao.Cancelar("Cancelado à mão pelo dono (fictício)", autor, a.Relogio.Agora);
-        banco.AddRange(fantasma, comProcedimento, aMao);
+        // Um extra sem procedimento de outubro, mês já fechado: mês fechado não muda.
+        var deMesFechado = Titulo.Criar(NaturezaDoTitulo.Receber, c.Paciente, "Extra do atendimento de 15/10/2026: ", null, categoria, new DateOnly(2026, 10, 15),
+            [new ParcelaPlanejada(100m, new DateOnly(2026, 10, 15), new DateOnly(2026, 10, 15))], null, null, OrigemDoTitulo.Atendimento, autor, a.Relogio.Agora,
+            ServicoDoBalcao.ChaveDoExtra(Guid.NewGuid()));
+        banco.AddRange(fantasma, comProcedimento, aMao, deMesFechado);
+        banco.Add(FechamentoDeMes.Fechar(2026, 10, Hoje, autor, a.Relogio.Agora));
         await banco.SaveChangesAsync();
 
         // Prova negativa: sem a permissão de receber no balcão, a limpeza é recusada e nada muda.
@@ -193,7 +216,8 @@ public class ExtraDoAtendimentoNoBancoTests
         var r = await a.Servico<IContaQueFaltou>().CancelarExtrasSemProcedimentoAsync();
         r.Sucesso.Should().BeTrue(r.Mensagem);
         r.Valor.Should().Be(1, "só o fantasma");
-        var lidos = await a.Banco().Set<Titulo>().Where(t => new[] { fantasma.Id, comProcedimento.Id, aMao.Id, pago }.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
+        var lidos = await a.Banco().Set<Titulo>().Where(t => new[] { fantasma.Id, comProcedimento.Id, aMao.Id, pago, deMesFechado.Id }.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
+        lidos[deMesFechado.Id].CanceladoEm.Should().BeNull("mês fechado não muda: fica para o financeiro");
         lidos[fantasma.Id].CanceladoEm.Should().NotBeNull();
         lidos[comProcedimento.Id].CanceladoEm.Should().BeNull("tem procedimento ativo");
         lidos[pago].CanceladoEm.Should().BeNull("tem pagamento");
