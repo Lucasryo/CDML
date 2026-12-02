@@ -98,10 +98,11 @@ public sealed partial class CentralDeRelatorios(
         };
         var filtros = await ResumoDosFiltrosAsync(pedido, ct).ConfigureAwait(false);
         return new RelatorioPronto(pedido.Tipo, AcessoAosRelatorios.Titulo(pedido.Tipo), inicio, fim, filtros, montado.Numeros, montado.Tabelas, montado.Avisos,
-            montado.Grafico, Agora, string.IsNullOrWhiteSpace(Usuario.Nome) ? "Sem nome" : Usuario.Nome);
+            montado.Grafico, Agora, string.IsNullOrWhiteSpace(Usuario.Nome) ? "Sem nome" : Usuario.Nome) { Ponte = montado.Ponte };
     }
 
-    private sealed record Montado(IReadOnlyList<NumeroDoRelatorio> Numeros, IReadOnlyList<TabelaDoRelatorio> Tabelas, IReadOnlyList<string> Avisos, GraficoDoRelatorio? Grafico = null);
+    private sealed record Montado(IReadOnlyList<NumeroDoRelatorio> Numeros, IReadOnlyList<TabelaDoRelatorio> Tabelas, IReadOnlyList<string> Avisos, GraficoDoRelatorio? Grafico = null,
+        string? Ponte = null);
 
     private sealed record LinhaDaAgenda(Guid Id, DateOnly Data, Guid ProfissionalId, Guid PacienteId, TipoDeAgendamento Tipo, Guid? ConvenioId, Guid? TipoDeAtendimentoId,
         SituacaoDoAgendamento Situacao, DateTimeOffset? ChegouEm, DateTimeOffset? AtendimentoIniciadoEm, DateTimeOffset? ChamadoEm, Guid? GuiaId);
@@ -562,7 +563,7 @@ public sealed partial class CentralDeRelatorios(
 
         var prof = p.ProfissionalId;
         var lista = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data >= p.Inicio && r.Data <= p.Fim && r.EstornadoEm == null)
-            .Join(Dados.Ler<Agendamento>(), r => r.AgendamentoId, a => a.Id, (r, a) => new { a.ProfissionalId, Valor = r.Valor - r.Desconto })
+            .Join(Dados.Ler<Agendamento>(), r => r.AgendamentoId, a => a.Id, (r, a) => new { a.ProfissionalId, Valor = r.Valor - r.Desconto - (Dados.Ler<DevolucaoNoBalcao>().Where(d => d.RecebimentoId == r.Id).Sum(d => (decimal?)d.Valor) ?? 0m) })
             .Where(x => x.ProfissionalId == prof), ct).ConfigureAwait(false);
         return lista.GroupBy(x => x.ProfissionalId).ToDictionary(g => g.Key, g => g.Sum(x => x.Valor));
     }

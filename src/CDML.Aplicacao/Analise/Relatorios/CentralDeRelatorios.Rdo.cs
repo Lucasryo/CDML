@@ -346,6 +346,8 @@ public sealed partial class CentralDeRelatorios
                 porDia, Linha("Total", periodo.Realizados.Count, periodo.Ocupacao, periodo.Faturado, periodo.Recebido)));
         }
 
+        var ponte = PonteDoRecebido(periodo, DoProprioPeriodo(periodo), DeAntes(periodo), AoMarcar(periodo) + Pacotes(periodo), EstornosValor(periodo),
+            p.ProfissionalId is null && p.TipoDeAtendimentoId is null && p.Pagamento == PagamentoDoRelatorio.Todos);
         var avisos = new List<string>
         {
             umDia ? $"Dia: {dia:dd/MM/yyyy}. Acumulado: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}." : $"Mês: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}.",
@@ -363,7 +365,28 @@ public sealed partial class CentralDeRelatorios
 
         // RDO do mês (decisão do Chefe, 26/11/2026): sem a coluna Dia; cada bloco mostra só o "Mês" (o acumulado do período, até hoje
         // no mês corrente), com o %. O "Por dia" e as listas com data ficam como estão.
-        return new Montado(numeros, umDia ? tabelas : tabelas.Select(SoOMes).ToList(), avisos);
+        return new Montado(numeros, umDia ? tabelas : tabelas.Select(SoOMes).ToList(), avisos, Ponte: ponte);
+    }
+
+    /// <summary>
+    /// v106 (dono, 02/12/2026: "Faturado 850 × Recebido 1.150" confundiu; a diferença era o pagamento de quem ainda estava em
+    /// atendimento): a ponte, numa linha, do Faturado ao Recebido. Recebido = Faturado − o faturado que não teve entrada no período
+    /// + o pago de atendimentos do período ainda não finalizados + o recebido de dias anteriores + o antecipado; os estornos e as
+    /// devoluções já estão descontados de cada parte. Com filtro de agenda o dinheiro é o da clínica inteira e a ponte não fecha: diz isso.
+    /// </summary>
+    private static string PonteDoRecebido(Corte c, decimal doProprioPeriodo, decimal deAntes, decimal antecipado, decimal estornos, bool semFiltro)
+    {
+        if (!semFiltro) return "Com filtro de profissional, tipo ou pagamento, o Faturado é o do filtro e o Recebido é o da clínica inteira; tire o filtro para ver a ponte.";
+        var realizados = c.Realizados.Select(h => h.A.Id).ToHashSet();
+        var dosRealizados = c.RecebidoDe(l => l.AgendamentoId is { } id && realizados.Contains(id));
+        var naoFinalizados = doProprioPeriodo - dosRealizados;
+        var outros = c.Recebido - (dosRealizados + naoFinalizados + deAntes + antecipado);
+        static string Termo(string rotulo, decimal valor) => valor < 0 ? $" − {rotulo} {Dinheiro(-valor)}" : $" + {rotulo} {Dinheiro(valor)}";
+        return $"Recebido {Dinheiro(c.Recebido)} = Faturado {Dinheiro(c.Faturado)}" 
+            + (c.Faturado - dosRealizados is var semEntrada && semEntrada >= 0 ? $" − faturado sem entrada no período {Dinheiro(semEntrada)}" : Termo("pago além do faturado pelos finalizados", -semEntrada))
+            + Termo("pago de quem ainda não finalizou", naoFinalizados) + Termo("recebido de dias anteriores", deAntes) + Termo("antecipado (ao marcar e pacotes)", antecipado)
+            + (outros == 0 ? string.Empty : Termo("outras entradas", outros))
+            + (estornos == 0 ? "." : $" (estornos e devoluções do período, {Dinheiro(estornos)}, já descontados).");
     }
 
     /// <summary>Tira as colunas do Dia e chama o Acumulado de "Mês", na tabela que tem as duas (Dia… e Acumulado…).</summary>
@@ -433,6 +456,8 @@ public sealed partial class CentralDeRelatorios
             .ConfigureAwait(false)).ToHashSet();
         doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => referidos.Contains(m.Id) && m.Observacao == LeituraDasEntradasESaidas.ObservacaoDaVendaDePacote)
             .Select(m => m.Id), ct).ConfigureAwait(false));
+        // v106: a devolução de parte do comprovante é do balcão (a leitura das entradas e saídas já a abate, na forma em que saiu).
+        doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<DevolucaoNoBalcao>().Where(d => referidos.Contains(d.MovimentoId)).Select(d => d.MovimentoId), ct).ConfigureAwait(false));
         var fora = candidatos.Where(m => !doBalcao.Contains(m.Id) && !(m.EstornoDeId is { } o && doBalcao.Contains(o))).ToList();
         if (fora.Count == 0) return [];
 
@@ -444,7 +469,9 @@ public sealed partial class CentralDeRelatorios
         Guid? AtendimentoDo(Guid? tituloId)
         {
             if (tituloId is not { } t || !chaves.TryGetValue(t, out var chave) || !chave.StartsWith(Prefixo, StringComparison.Ordinal)) return null;
-            return Guid.TryParseExact(chave[Prefixo.Length..], "N", out var atendimento) ? atendimento : null;
+            // A conta do extra ("atendimento:{id}:extra") também é do atendimento (v106: antes caía em "sem atendimento").
+            var id = chave[Prefixo.Length..].Split(':')[0];
+            return Guid.TryParseExact(id, "N", out var atendimento) ? atendimento : null;
         }
 
         return fora.Select(m =>

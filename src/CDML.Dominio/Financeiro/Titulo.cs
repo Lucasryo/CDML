@@ -156,7 +156,7 @@ public sealed class Encargos
 /// não mora aqui: mora nos <see cref="Movimento"/>s. A parcela só acompanha quanto já foi baixado,
 /// sempre no mesmo salvamento do movimento que a baixou.
 /// </summary>
-public sealed class Titulo
+public sealed partial class Titulo
 {
     public const int MaximoDeParcelas = 360;
 

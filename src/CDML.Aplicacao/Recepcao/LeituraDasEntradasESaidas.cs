@@ -16,7 +16,8 @@ public sealed record EntradaOuSaida(DateOnly Data, LancamentoDoDia Lancamento, G
 /// <list type="bullet">
 /// <item>Entrada: o recebimento do balcão (uma linha por forma, pela data do recebimento) e a primeira parcela recebida na venda do
 /// pacote. A entrada estornada continua na lista, com a situação.</item>
-/// <item>Estorno: no dia em que o financeiro estornou (horário de Brasília), com quem estornou e o motivo; abate o que entrou.</item>
+/// <item>Estorno: no dia do movimento do estorno (o "devolver tudo" do balcão ou o estorno da forma por Contas a receber), com quem
+/// estornou e o motivo; abate o que entrou. A devolução de parte (v106) também, no dia dela e na forma em que o dinheiro saiu.</item>
 /// <item>Saída: o "Lançar saída" (a estornada pelo financeiro fica com a situação e não soma).</item>
 /// </list>
 /// Sem permissão aqui: quem chama confere.
@@ -29,12 +30,6 @@ public static class LeituraDasEntradasESaidas
 
     public static DateOnly DiaNaClinica(DateTimeOffset quando) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(quando, FusoDaClinica).DateTime);
 
-    private static DateTimeOffset InicioDoDia(DateOnly dia)
-    {
-        var meiaNoite = dia.ToDateTime(TimeOnly.MinValue);
-        return new DateTimeOffset(meiaNoite, FusoDaClinica.GetUtcOffset(meiaNoite));
-    }
-
     public static async Task<List<EntradaOuSaida>> DoPeriodoAsync(IDadosDoFinanceiro dados, DateOnly de, DateOnly ate, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(dados);
@@ -45,13 +40,21 @@ public static class LeituraDasEntradasESaidas
         FormaNoBalcao FormaDo(Guid? formaId, Guid contaId) => formaId is { } f && formas.TryGetValue(f, out var tipo) ? DoTipo(tipo)
             : contasEmDinheiro.Contains(contaId) ? FormaNoBalcao.Dinheiro : FormaNoBalcao.Pix;
 
-        // 1. Os recebimentos do balcão do período e os estornados no período (de qualquer dia).
-        var desde = InicioDoDia(de);
-        var antesDe = InicioDoDia(ate.AddDays(1));
-        var recebimentos = await dados.ListarAsync(dados.Ler<RecebimentoNoBalcao>()
-            .Where(r => (r.Data >= de && r.Data <= ate) || (r.EstornadoEm != null && r.EstornadoEm >= desde && r.EstornadoEm < antesDe)), ct).ConfigureAwait(false);
+        // 1. Os estornos das formas do balcão no período, pelo MOVIMENTO do estorno (v106: a regra é o dinheiro): o "devolver tudo" do
+        // balcão e o estorno de uma forma feito por Contas a receber (antes, este não aparecia aqui nem no RDO). E as devoluções de parte.
+        var estornosDasFormas = await dados.ListarAsync(dados.Ler<Movimento>().Where(m => m.Tipo == TipoDeMovimento.Estorno && m.EstornoDeId != null && m.Data >= de && m.Data <= ate)
+            .Select(m => new { m.Id, Original = m.EstornoDeId!.Value, m.Data, m.Valor, m.RegistradoEm, m.RegistradoPorNome, m.MotivoDoEstorno }), ct).ConfigureAwait(false);
+        var originais = estornosDasFormas.Select(e => e.Original).ToList();
+        var formasEstornadas = originais.Count == 0 ? [] : await dados.ListarAsync(dados.Ler<RecebimentoNoBalcao>()
+            .SelectMany(r => r.Partes, (r, x) => new { RecebimentoId = r.Id, x.MovimentoId, x.Forma }).Where(x => originais.Contains(x.MovimentoId)), ct).ConfigureAwait(false);
+        var devolucoes = await dados.ListarAsync(dados.Ler<DevolucaoNoBalcao>().Where(d => d.Data >= de && d.Data <= ate), ct).ConfigureAwait(false);
 
-        // 2. A primeira parcela da venda de pacote, as saídas e, para o estorno da venda, o movimento do estorno.
+        // 2. Os recebimentos do balcão do período e os de outros dias com estorno ou devolução no período.
+        var deOutrosDias = formasEstornadas.Select(x => x.RecebimentoId).Concat(devolucoes.Select(d => d.RecebimentoId)).Distinct().ToList();
+        var recebimentos = await dados.ListarAsync(dados.Ler<RecebimentoNoBalcao>().Where(r => (r.Data >= de && r.Data <= ate) || deOutrosDias.Contains(r.Id)), ct)
+            .ConfigureAwait(false);
+
+        // 3. A primeira parcela da venda de pacote, as saídas e, para o estorno da venda, o movimento do estorno.
         var movimentos = await dados.ListarAsync(dados.Ler<Movimento>().Where(m => m.Data >= de && m.Data <= ate && m.EstornoDeId == null
             && (m.Tipo == TipoDeMovimento.SaidaDoBalcao || (m.Tipo == TipoDeMovimento.Recebimento && m.Observacao == ObservacaoDaVendaDePacote))), ct).ConfigureAwait(false);
         var estornosDaVenda = await dados.ListarAsync(
@@ -69,25 +72,33 @@ public static class LeituraDasEntradasESaidas
             : (await dados.ListarAsync(dados.Ler<Categoria>().Where(c => categoriaIds.Contains(c.Id)).Select(c => new { c.Id, c.Codigo, c.Nome }), ct).ConfigureAwait(false))
                 .ToDictionary(c => c.Id, c => $"{c.Codigo} {c.Nome}");
 
-        foreach (var r in recebimentos)
+        foreach (var r in recebimentos.Where(r => r.Data >= de && r.Data <= ate))
         {
             var situacao = r.Estornado ? SituacaoDoLancamento.Estornado : r.EstornoPedido ? SituacaoDoLancamento.EstornoPedido : SituacaoDoLancamento.Valido;
             var paciente = nomes.GetValueOrDefault(r.PacienteId);
             foreach (var p in r.Partes)
             {
-                if (r.Data >= de && r.Data <= ate)
-                {
-                    linhas.Add(new EntradaOuSaida(r.Data, new LancamentoDoDia(r.Id, TipoDoLancamentoDoDia.Entrada, r.RecebidoEm, r.Referente, paciente, p.Forma, p.Valor,
-                        r.RecebidoPorNome, situacao, r.Id, null, r.NumeroFormatado), r.AgendamentoId));
-                }
-
-                if (r.EstornadoEm is { } em && DiaNaClinica(em) is var dia && dia >= de && dia <= ate)
-                {
-                    linhas.Add(new EntradaOuSaida(dia, new LancamentoDoDia(r.Id, TipoDoLancamentoDoDia.Estorno, em, $"Devolução do comprovante {r.NumeroFormatado}: {r.Referente}",
-                        paciente, p.Forma, p.Valor, r.EstornadoPorNome ?? "Financeiro", SituacaoDoLancamento.Valido, r.Id, null, r.NumeroFormatado, r.MotivoDoEstorno),
-                        r.AgendamentoId, r.RecebidoPorNome));
-                }
+                linhas.Add(new EntradaOuSaida(r.Data, new LancamentoDoDia(r.Id, TipoDoLancamentoDoDia.Entrada, r.RecebidoEm, r.Referente, paciente, p.Forma, p.Valor,
+                    r.RecebidoPorNome, situacao, r.Id, null, r.NumeroFormatado), r.AgendamentoId));
             }
+        }
+
+        var porId = recebimentos.ToDictionary(r => r.Id);
+        foreach (var x in formasEstornadas)
+        {
+            var r = porId[x.RecebimentoId];
+            var e = estornosDasFormas.First(e => e.Original == x.MovimentoId);
+            linhas.Add(new EntradaOuSaida(e.Data, new LancamentoDoDia(r.Id, TipoDoLancamentoDoDia.Estorno, e.RegistradoEm, $"Devolução do comprovante {r.NumeroFormatado}: {r.Referente}",
+                nomes.GetValueOrDefault(r.PacienteId), x.Forma, Math.Abs(e.Valor), e.RegistradoPorNome, SituacaoDoLancamento.Valido, r.Id, null, r.NumeroFormatado,
+                e.MotivoDoEstorno ?? r.MotivoDoEstorno), r.AgendamentoId, r.RecebidoPorNome));
+        }
+
+        foreach (var d in devolucoes)
+        {
+            var r = porId[d.RecebimentoId];
+            linhas.Add(new EntradaOuSaida(d.Data, new LancamentoDoDia(d.Id, TipoDoLancamentoDoDia.Estorno, d.FeitaEm, $"Devolução de parte do comprovante {r.NumeroFormatado}: {r.Referente}",
+                nomes.GetValueOrDefault(r.PacienteId), d.Forma, d.Valor, d.FeitaPorNome, SituacaoDoLancamento.Valido, r.Id, null, r.NumeroFormatado, d.Motivo),
+                r.AgendamentoId, r.RecebidoPorNome));
         }
 
         foreach (var m in movimentos)

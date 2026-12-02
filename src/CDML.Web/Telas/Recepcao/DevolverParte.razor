@@ -1,0 +1,119 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IBalcaoNaTela Balcao
+@inject Notificacoes Notificacoes
+@inject ILogger<DevolverParte> Log
+@* v106 (dono, 02/12/2026: "estorno parcial para evitar ficar tendo que relançar e ajustar o valor total"): devolver PARTE do
+   comprovante, na forma escolhida (PIX recebido pode voltar em dinheiro: sai da gaveta). Três campos (valor, forma, motivo): pop-out
+   grande de ação, como o Lançar saída. O resumo diz quanto o comprovante vale agora, quanto volta e quanto fica valendo. O valor vem
+   com o que sobra; a forma, com a do recebimento. A regra mora no motor (ServicoDoBalcao.DevolverParteAsync); aqui só se desenha. *@
+
+<Flutuante Aberto="RecebimentoId is not null" OnFechar="FecharAsync" Id="devolver-parte" Tipo="modal modal--acao modal--detalhe" Titulo="Devolver parte"
+           Subtitulo="@Subtitulo">
+    <Miniatura><Icone Nome="recurso" /></Miniatura>
+    <ChildContent>
+        @if (_falhou)
+        {
+            <FalhaAoCarregar Titulo="Falha ao ler o comprovante" Texto="Nada foi devolvido. Tente de novo." OnTentarDeNovo="CarregarAsync" />
+        }
+        else if (_possivel is null)
+        {
+            <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        }
+        else if (_possivel.Resta <= 0)
+        {
+            <Aviso Tipo="info" data-nada-a-devolver>Este comprovante já foi devolvido inteiro: não sobra nada para devolver.</Aviso>
+        }
+        else
+        {
+            @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <div class="acao-campos">
+                <CampoDinheiro Rotulo="Quanto devolver" Id="dp-valor" Valor="_valor" ValorChanged="v => _valor = v" Erro="@_r?.Erro("Valor")"
+                               Dica="@($"Até {Formato.Dinheiro(_possivel.Resta)}")" data-foco />
+                <div class="acao-campos__largo">
+                    <CampoSegmentado Rotulo="Volta em" Id="dp-forma" Opcoes="Opcoes" Valor="@_forma" ValorChanged="v => _forma = v" Erro="@_r?.Erro("Forma")" />
+                </div>
+                <div class="acao-campos__largo">
+                    <CampoTexto Rotulo="Motivo" Id="dp-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_r?.Erro("Motivo")"
+                                Dica="Por exemplo: PIX lançado a mais, pagou 300 e a consulta era 250, troco devolvido em dinheiro." />
+                </div>
+            </div>
+            <ResumoDaAcao>
+                <LinhaDoResumo Rotulo="O comprovante vale agora">@Formato.Dinheiro(_possivel.Resta)</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="@($"Volta {(FormaEscolhida is { } f ? $"em {EntradasESaidas.Rotulo(f).ToLowerInvariant()}" : string.Empty)}".Trim())">− @Formato.Dinheiro(_valor ?? 0m)</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="Fica valendo" Forte="true">@Formato.Dinheiro(_possivel.Resta - (_valor ?? 0m))</LinhaDoResumo>
+            </ResumoDaAcao>
+            <p class="t-12 suave" data-explica>A conta do atendimento desce o mesmo valor e continua paga; o comprovante segue valendo pelo resto. Nada de devolver tudo e receber de novo.</p>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="FecharAsync">Voltar</Botao>
+        <Botao Tipo="perigo" OnClick="DevolverAsync" RotuloAoGravar="Devolvendo…" Desabilitado="@(_possivel is not { Resta: > 0 })" data-acao="confirmar-devolver-parte">Devolver parte</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O comprovante; nulo fecha o pop-out.</summary>
+    [Parameter] public Guid? RecebimentoId { get; set; }
+
+    /// <summary>A forma que vem escolhida (a da linha clicada).</summary>
+    [Parameter] public FormaNoBalcao FormaSugerida { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    [Parameter] public EventCallback OnDevolvido { get; set; }
+
+    private static readonly IReadOnlyList<Opcao> Opcoes =
+        new[] { FormaNoBalcao.Dinheiro, FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, FormaNoBalcao.CartaoDeCredito }
+            .Select(f => new Opcao(f.ToString(), EntradasESaidas.Rotulo(f))).ToList();
+
+    private Guid? _carregado;
+    private DevolucaoPossivel? _possivel;
+    private bool _falhou;
+    private decimal? _valor;
+    private string? _forma;
+    private string? _motivo;
+    private ResultadoDaAcao? _r;
+    private Guid _chave = Guid.NewGuid();
+
+    private FormaNoBalcao? FormaEscolhida => Enum.TryParse<FormaNoBalcao>(_forma, out var f) ? f : null;
+
+    private string? Subtitulo => _possivel is { } p ? $"Comprovante {p.NumeroFormatado} · recebido {Formato.Dinheiro(p.Total)}" + (p.JaDevolvido > 0 ? $" · já devolvido {Formato.Dinheiro(p.JaDevolvido)}" : string.Empty) : null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (RecebimentoId == _carregado) return;
+        _carregado = RecebimentoId;
+        (_possivel, _falhou, _r, _motivo, _chave) = (null, false, null, null, Guid.NewGuid());
+        _forma = FormaSugerida.ToString();
+        if (RecebimentoId is not null) await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        if (RecebimentoId is not { } id) return;
+        _falhou = false;
+        try
+        {
+            _possivel = await Balcao.DevolucaoPossivelAsync(id);
+            _valor = _possivel?.Resta;
+            _falhou = _possivel is null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Devolver parte: o comprovante não foi lido");
+            _falhou = true;
+        }
+    }
+
+    private async Task DevolverAsync()
+    {
+        if (RecebimentoId is not { } id) return;
+        _r = await Balcao.DevolverParteAsync(id, _valor, FormaEscolhida, _motivo, _chave);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await OnDevolvido.InvokeAsync();
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+}

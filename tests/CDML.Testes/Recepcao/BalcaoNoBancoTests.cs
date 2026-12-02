@@ -33,7 +33,7 @@ public class BalcaoNoBancoTests
 
     private static void Joana(AmbienteComBanco a, params string[] mais) => a.Usuario.Entrar("Joana Recepção", [.. DaRecepcao, .. mais], JoanaId);
 
-    private static async Task<Guid> AtendimentoAsync(AmbienteComBanco a, Guid profissional, Guid paciente, int hora, Guid? convenio = null, TipoDeAgendamento tipo = TipoDeAgendamento.Consulta)
+    internal static async Task<Guid> AtendimentoAsync(AmbienteComBanco a, Guid profissional, Guid paciente, int hora, Guid? convenio = null, TipoDeAgendamento tipo = TipoDeAgendamento.Consulta)
     {
         var marcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, profissional, Hoje, new TimeOnly(hora, 0), tipo, convenio));
         marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
