@@ -72,7 +72,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // "Gerência configura" (16/11/2026): especialidades e tipos são da gerência; a recepção não vê o módulo Cadastros.
         // Relatórios para todos, cada perfil só com os seus: a recepção sem dinheiro, o profissional só os próprios (AcessoAosRelatorios).
         { "Recepção", InicioComRecados + Recepcao + ConferirNaRecepcao + " | Gestão: Números e relatórios | Configuração: A clínica" + Treinamento },   // v93: o horário da clínica
-        { "Profissional", InicioComRecados + Consultorio + " | Gestão: Números e relatórios" + Treinamento },
+        // v102 (dono, 02/12/2026): o médico acha o paciente e abre o histórico em Consultório › Pacientes (quem tem a Recepção usa a dela).
+        { "Profissional", InicioComRecados + " | Consultório: Meu dia, Pacientes, Procedimentos, Documentos, Exames de imagem" + " | Gestão: Números e relatórios" + Treinamento },
         // A enfermagem registra a sala de procedimentos (22/11/2026).
         { "Enfermagem", InicioComRecados + " | Consultório: Procedimentos" + Treinamento },
         { "Painel de chamada", "Início: Início" },

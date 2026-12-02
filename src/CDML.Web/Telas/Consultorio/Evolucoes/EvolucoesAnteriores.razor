@@ -35,6 +35,23 @@
                 <span class="t-12 suave num" data-posicao>@(_indice + 1) de @_lista.Itens.Count · da mais nova para a mais antiga</span>
                 <Botao Tipo="texto" Compacto="true" OnClick="() => Ir(_indice - 1)" Desabilitado="@(_indice == 0)" data-acao="evolucao-proxima">Próxima <Icone Nome="direita" /></Botao>
             </nav>
+            @* v102 (dono, 02/12/2026: "precisamos que apareça um histórico de evoluções"): todas à vista, com a data, quem escreveu e o
+               selo do importado; o clique abre o texto inteiro aqui embaixo. *@
+            @if (_lista.Itens.Count > 1)
+            {
+                <ol class="evolucoes-indice" aria-label="Histórico de evoluções" data-indice-evolucoes>
+                    @for (var i = 0; i < _lista.Itens.Count; i++)
+                    {
+                        var k = i;
+                        var e = _lista.Itens[k];
+                        <li>
+                            <button type="button" class="filtro" aria-pressed="@(k == _indice ? "true" : "false")" @onclick="() => Ir(k)" data-ir-evolucao="@e.AtendimentoId">
+                                <span class="num">@Formato.DataHora(e.Em)</span> · @e.Profissional@(e.Selo is null ? null : " · importada")
+                            </button>
+                        </li>
+                    }
+                </ol>
+            }
             <div class="@(_comparando && TextoDeHoje is not null ? "evolucoes-lado-a-lado" : "evolucoes-uma")" data-comparando="@(_comparando ? "sim" : null)">
                 <section class="evolucao-lida" aria-labelledby="ea-anterior" data-evolucao-anterior="@atual.AtendimentoId">
                     <header class="pilha g-4">
