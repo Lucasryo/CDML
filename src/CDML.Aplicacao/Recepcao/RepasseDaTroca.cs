@@ -19,6 +19,36 @@ public static class RepasseDaTroca
     /// <summary>A trilha que liga a saída da devolução ao ajuste que ela gerou (para o estorno da saída desfazer o ajuste).</summary>
     public const string AcaoDoAjusteDaDevolucao = "repasse.ajuste.devolucao";
 
+    /// <summary>
+    /// A trilha que liga a devolução ao atendimento, com a base que abateu ("{saidaId:N}|{base}"): o teto das próximas devoluções.
+    /// </summary>
+    public const string AcaoDaBaseDaDevolucao = "repasse.devolucao.base";
+
+    /// <summary>
+    /// Quanto ainda pode abater o repasse por devolução deste atendimento: o recebido vivo no balcão menos o que as devoluções
+    /// vivas já abateram. Uma devolução maior (digitada a mais, ou repetida) entra no caixa, mas o abate para no teto.
+    /// </summary>
+    public static async Task<decimal> TetoDaDevolucaoAsync(IDadosDoFinanceiro dados, Guid agendamentoId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        var recebido = (await dados.ListarAsync(dados.Ler<RecebimentoNoBalcao>().Where(x => x.AgendamentoId == agendamentoId && x.EstornadoEm == null)
+            .Select(x => x.Valor), ct).ConfigureAwait(false)).Sum();
+        var marcas = (await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>().Where(x => x.Acao == AcaoDaBaseDaDevolucao && x.EntidadeId == agendamentoId)
+            .Select(x => x.Motivo), ct).ConfigureAwait(false)).Select(LerMarca).Where(m => m is not null).Select(m => m!.Value).ToList();
+        var ids = marcas.Select(m => m.SaidaId).ToList();
+        var vivas = (await dados.ListarAsync(dados.Ler<Movimento>().Where(x => ids.Contains(x.Id) && x.EstornadoPorId == null).Select(x => x.Id), ct).ConfigureAwait(false))
+            .ToHashSet();
+        return Math.Max(0m, recebido - marcas.Where(m => vivas.Contains(m.SaidaId)).Sum(m => m.Base));
+    }
+
+    /// <summary>O texto da trilha da base: a saída e quanto dela abateu.</summary>
+    public static string Marca(Guid saidaId, decimal @base) => $"{saidaId:N}|{@base.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+
+    private static (Guid SaidaId, decimal Base)? LerMarca(string? marca) =>
+        marca?.Split('|') is [var id, var b] && Guid.TryParseExact(id, "N", out var saida)
+            && decimal.TryParse(b, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var valor)
+            ? (saida, valor) : null;
+
     /// <summary>O primeiro mês, a partir de hoje, em que o repasse do profissional ainda não foi fechado.</summary>
     public static async Task<(int Ano, int Mes)> CompetenciaAbertaAsync(IDadosDoFinanceiro dados, Guid profissionalId, DateOnly hoje, CancellationToken ct)
     {

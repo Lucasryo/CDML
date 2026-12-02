@@ -122,14 +122,20 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
             Auditar("balcao.saida", nameof(Movimento), movimento.Id,
                 $"Saída lançada no balcão: {Moeda(saida.Valor)} em {RegrasDoBalcao.Nome(saida.Forma)} da conta {conta.Nome}, categoria {categoria.Codigo} {categoria.Nome}",
                 movimento.Descricao);
-            if (devolucao is not null && await RepasseDaTroca.AbateDaDevolucaoAsync(Dados, devolucao, saida.Valor, ct).ConfigureAwait(false) is > 0 and var abate)
+            // v101: o percentual do profissional é sobre o recebido menos o devolvido: o abate entra no repasse ainda aberto. Teto
+            // (revisão da Qualidade): nunca abate mais do que entrou no atendimento, somadas as devoluções vivas anteriores.
+            var baseDoAbate = devolucao is null ? 0m : Math.Min(saida.Valor, await RepasseDaTroca.TetoDaDevolucaoAsync(Dados, devolucao.Id, ct).ConfigureAwait(false));
+            if (devolucao is not null && baseDoAbate > 0
+                && await RepasseDaTroca.AbateDaDevolucaoAsync(Dados, devolucao, baseDoAbate, ct).ConfigureAwait(false) is > 0 and var abate)
             {
-                // v101: o percentual do profissional é sobre o recebido menos o devolvido: o abate entra no repasse ainda aberto.
+                var sobre = baseDoAbate < saida.Valor ? $" (só sobre {Moeda(baseDoAbate)}: o que entrou no atendimento)" : string.Empty;
                 var ajuste = await RepasseDaTroca.AjustarAsync(Dados, devolucao.ProfissionalId, -abate,
-                    $"Devolução de {Moeda(saida.Valor)} ao paciente (atendimento de {devolucao.Data:dd/MM/yyyy}): o percentual sai do devolvido", Hoje, Autor, Agora, ct)
+                    $"Devolução de {Moeda(saida.Valor)} ao paciente (atendimento de {devolucao.Data:dd/MM/yyyy}): o percentual sai do devolvido{sobre}", Hoje, Autor, Agora, ct)
                     .ConfigureAwait(false);
                 Auditar(RepasseDaTroca.AcaoDoAjusteDaDevolucao, nameof(Movimento), movimento.Id, $"Repasse do atendimento de {devolucao.Data:dd/MM/yyyy}: {Moeda(-abate)} pela devolução",
                     ajuste.ChaveDeOrigem);
+                Auditar(RepasseDaTroca.AcaoDaBaseDaDevolucao, nameof(Agendamento), devolucao.Id, $"Devolução de {Moeda(saida.Valor)}: abate o repasse sobre {Moeda(baseDoAbate)}",
+                    RepasseDaTroca.Marca(movimento.Id, baseDoAbate));
             }
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);

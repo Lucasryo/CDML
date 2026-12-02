@@ -79,6 +79,42 @@ public class TrocaDeAtendimentoRepasseNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task O_abate_da_devolucao_para_no_que_entrou_no_atendimento()
+    {
+        var c = await ComRegrasAsync(TipoDeRepasse.Percentual, 30m, 30m);
+        await using var a = c.A;
+        var ag = await MarcarAsync(c, Hoje, 9, 0, c.Com);
+        await ChegarEPagarAsync(c, ag, 250m);
+        var balcao = a.Servico<IServicoDasEntradasESaidas>();
+        var categoria = (await balcao.CategoriasDeSaidaAsync())[0].Id;
+        async Task<Guid> DevolverAsync(decimal valor)
+        {
+            var r = await balcao.LancarSaidaAsync(new SaidaInformada(valor, FormaNoBalcao.Dinheiro, "Devolução fictícia", categoria, Guid.NewGuid(), ConfirmouNegativo: true,
+                AgendamentoId: ag));
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            return r.Valor;
+        }
+
+        async Task<decimal[]> AjustesAsync() =>
+            [.. await a.Banco().Set<AjusteDeRepasse>().AsNoTracking().Where(x => x.CanceladoEm == null).OrderBy(x => x.CriadoEm).Select(x => x.Valor).ToListAsync()];
+
+        // Digitado a mais: a saída entra inteira, mas o abate para nos 30% do que entrou (R$ 250), não de R$ 1.000.
+        var demais = await DevolverAsync(1000m);
+        (await AjustesAsync()).Should().Equal([-75m]);
+        (await a.Banco().Set<AjusteDeRepasse>().AsNoTracking().SingleAsync()).Motivo.Should().Contain("só sobre R$ 250,00");
+
+        // Repetida depois do teto: nada mais a abater.
+        await DevolverAsync(50m);
+        (await AjustesAsync()).Should().Equal([-75m], "o profissional não perde mais do que recebeu pelo atendimento");
+
+        // Desfeita a de R$ 1.000, o teto volta: a próxima devolução abate de novo.
+        (await balcao.EstornarSaidaAsync(demais, "Digitada a mais (fictício)")).Sucesso.Should().BeTrue();
+        (await AjustesAsync()).Should().BeEmpty();
+        await DevolverAsync(50m);
+        (await AjustesAsync()).Should().Equal([-15m]);
+    }
+
+    [FatoComBanco]
     public async Task Devolucao_com_valor_fixo_nao_mexe_no_repasse_e_saida_sem_atendimento_tambem_nao()
     {
         var c = await ComRegrasAsync(TipoDeRepasse.ValorFixo, 60m, 40m);
