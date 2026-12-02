@@ -106,6 +106,13 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         ArgumentNullException.ThrowIfNull(filtro);
+        // v104: o dia de hoje, ao carregar, lança a conta prevista que faltou (o preço passou a existir); falha não impede a leitura.
+        if (data == Hoje)
+        {
+            await ExecutarAsync(PermissoesDaRecepcao.Ver, () => ContaQueFaltou.LancarAsync(Dados, data, data, Autor, Agora, Hoje, Trilha, "na Recepção do dia", ct), ct)
+                .ConfigureAwait(false);
+        }
+
         var todos = await NaTelaAsync(Dados.Ler<Agendamento>().Where(a => a.Data == data), ct).ConfigureAwait(false);
         var itens = filtro.Ativo ? todos.Where(a => filtro.AceitaHorario(a)).ToList() : todos;
         var preferencias = await PreferenciasAsync(ct).ConfigureAwait(false);

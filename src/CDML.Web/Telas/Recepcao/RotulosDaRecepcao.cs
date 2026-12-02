@@ -56,16 +56,21 @@ public static class RotulosDaRecepcao
     /// O selo do pagamento do particular, igual na Agenda, na Recepção do dia, no Meu dia e na ficha (dono, 20/11/2026): "Pago · PIX"
     /// ou "A receber R$ X" à vista, sem abrir. Quem chegou (ou foi atendido) sem pagar continua "A receber R$ X", em atenção (a mesma
     /// palavra do botão Receber; recepção simples, dono, 26/11/2026); quem saiu sem pagar,
-    /// "Saiu sem pagar". Convênio, cancelado e falta não levam selo (a conta prevista deles já foi cancelada).
+    /// "Saiu sem pagar". Convênio, cancelado e falta não levam selo (a conta prevista deles já foi cancelada). v104: o importado sem
+    /// tipo, sem conta, é "A receber · escolher o tipo" (o preço só sai do tipo).
     /// </summary>
     public static (string Texto, string Tom)? Pagamento(AgendamentoNaTela a) =>
         !a.Particular || a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou ? null
         : a.ExtraAReceber ? ("Extra a receber", "atencao")
         : a.Pago ? (a.FormaPaga is { Length: > 0 } forma ? $"Pago · {char.ToUpperInvariant(forma[0])}{forma[1..]}" : "Pago", "sucesso")
         : a.Pacote is { } pacote ? (pacote, a.PacoteAcabando ? "atencao" : "sucesso")   // B55: coberto por pacote; acabando ou vencendo, em atenção (dono, 25/11)
+        : a.SemValor && a.SemTipo && a.SaiuEm is null ? (EscolherOTipo, "atencao")
         : a.Aberto ? (a.ValorAReceber is { } v ? $"A receber {Formato.Dinheiro(v)}" : "A receber", "")
         : a.SaiuEm is not null ? (a.ValorAReceber is { } s ? $"Saiu sem pagar {Formato.Dinheiro(s)}" : "Saiu sem pagar", "erro")
         : (a.ValorAReceber is { } c ? $"A receber {Formato.Dinheiro(c)}" : "A receber", "atencao");
+
+    /// <summary>v104: o selo do particular sem tipo e sem conta.</summary>
+    public const string EscolherOTipo = "A receber · escolher o tipo";
 
     /// <summary>Chegou (ou foi atendido) e ainda não pagou: o alerta de cobrar do dia.</summary>
     public static bool ACobrar(AgendamentoNaTela a) =>

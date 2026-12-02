@@ -119,11 +119,8 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             }
 
             // Conferência do primeiro uso (26/11/2026): marcado ANTES de existir preço, a conta prevista não nasceu e o "Cobrar" ficava sem
-            // valor. Na chegada, o particular sem conta (e sem pacote que cubra) ganha a conta prevista pelo preço vigente, com a trilha.
-            if (a.ConvenioId is null && await CDML.Aplicacao.Financeiro.Particular.PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false) is null)
-            {
-                await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "na chegada, pelo preço vigente da tabela").ConfigureAwait(false);
-            }
+            // valor. Na chegada, o particular sem conta (e sem pacote que cubra) ganha a conta prevista pelo preço vigente (v104: a regra única).
+            await ContaDoAgendamento.LancarSeFaltarSemSalvarAsync(Dados, a, Autor, Agora, Hoje, Trilha, "na chegada, pelo preço vigente da tabela", ct).ConfigureAwait(false);
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);

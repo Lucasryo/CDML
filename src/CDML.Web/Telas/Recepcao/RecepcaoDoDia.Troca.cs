@@ -27,4 +27,11 @@ public partial class RecepcaoDoDia
     }
 
     private Task TrocaFeitaAsync() => CarregarAsync();
+
+    /// <summary>
+    /// v104 (dono, 02/12/2026): o importado sem tipo não tem preço nem conta; o selo "A receber · escolher o tipo" é um botão que abre a
+    /// troca e, escolhido o tipo, a conta nasce com o preço dele (a regra da troca). O Receber da linha continua (valor informado).
+    /// </summary>
+    private bool EscolherOTipoNaLinha(AgendamentoNaTela a) => a.SemValor && a.SemTipo && a.SaiuEm is null && Usuario.Pode(P.Agendar)
+        && (a.Aberto || a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento);
 }

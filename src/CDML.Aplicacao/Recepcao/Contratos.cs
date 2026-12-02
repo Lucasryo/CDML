@@ -261,6 +261,18 @@ public sealed record AgendamentoNaTela(
     /// <summary>O saldo da conta a receber do atendimento (a prevista da marcação ou a da finalização). Nulo sem conta.</summary>
     public decimal? ValorAReceber { get; init; }
 
+    /// <summary>v104: marcado sem o tipo de atendimento (os importados): o preço não tem de onde sair até escolher o tipo.</summary>
+    public bool SemTipo { get; init; }
+
+    /// <summary>v104: nenhuma conta do atendimento (nem cancelada à mão).</summary>
+    public bool SemConta { get; init; }
+
+    /// <summary>v104: sem conta e sem preço na tabela para ele hoje (o tipo, a tabela, o profissional). Preço zero é preço (cortesia).</summary>
+    public bool SemPreco { get; init; }
+
+    /// <summary>v104: particular a cobrar sem valor nenhum (sem conta e sem preço: sem tipo ou sem preço). É o "N atendimentos sem valor".</summary>
+    public bool SemValor => AReceber && SemConta && SemPreco;
+
     /// <summary>
     /// Particular que já entrou na sala (em atendimento ou atendido) e ainda não pagou: pendência de pagamento na saída
     /// (dono, 19/11/2026, rodada v13; o extra do médico ou o que ninguém cobrou).
