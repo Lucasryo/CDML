@@ -139,20 +139,25 @@ public sealed class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados, IUsuar
         if (titulo is null)
         {
             // Particular sem conta (marcado antes do preço, ou sem preço na tabela): o ajuste cria a conta com o valor combinado.
-            // Cortesia (zero): a conta nasce pelo preço da tabela e desce a zero, para a chegada e a remarcação não a refazerem cheia.
+            // Com preço na tabela, a conta nasce pela tabela e desce (ou sobe) ao valor com o ajuste "Ajuste de valor": a chegada, a
+            // remarcação e o balcão reconhecem o combinado e não o refazem pela tabela. Sem preço, nasce direto no valor combinado.
             var daTabela = await ValorDaTabelaAsync(a, ct).ConfigureAwait(false);
             if (gravar && (valor > 0 || daTabela > 0))
             {
-                titulo = await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "no ajuste de valor", valor > 0 ? valor : null).ConfigureAwait(false);
+                titulo = await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "no ajuste de valor", daTabela > 0 ? null : valor)
+                    .ConfigureAwait(false);
                 if (titulo is null && valor > 0)
                 {
                     throw new RegraVioladaException("Não deu para criar a conta deste atendimento (o balcão ainda não foi configurado, ou o mês está fechado): "
                         + "cobre o valor ao receber no balcão.", "valor");
                 }
 
-                if (titulo is not null && valor == 0)
+                if (titulo is not null && titulo.ValorTotal != valor)
                 {
-                    Dados.Adicionar(titulo.AbaterDoValor(titulo.ValorTotal, Hoje, titulo.Competencia, OrigemDoAjuste, a.Id, motivo ?? OrigemDoAjuste, Autor, Agora));
+                    var diferenca = Math.Abs(titulo.ValorTotal - valor);
+                    Dados.Adicionar(titulo.ValorTotal > valor
+                        ? titulo.AbaterDoValor(diferenca, Hoje, titulo.Competencia, OrigemDoAjuste, a.Id, motivo ?? OrigemDoAjuste, Autor, Agora)
+                        : titulo.DevolverAoValor(diferenca, Hoje, titulo.Competencia, OrigemDoAjuste, a.Id, motivo ?? OrigemDoAjuste, Autor, Agora));
                 }
             }
 

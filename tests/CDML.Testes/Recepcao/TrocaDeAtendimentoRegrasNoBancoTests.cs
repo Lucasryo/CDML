@@ -66,6 +66,28 @@ public class TrocaDeAtendimentoRegrasNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Desconto_em_horario_sem_conta_vale_no_balcao()
+    {
+        // O tipo tem preço (R$ 250), mas o horário ficou sem conta (marcado antes do preço ou do balcão configurado).
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Gestora(c);
+        var ag = await MarcarAsync(c, Hoje, 9, 0, c.Com);
+        var banco = a.Banco();
+        var chave = ServicoDoBalcao.ChaveDoAtendimento(ag);
+        var antiga = await banco.Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.ChaveDeOrigem == chave);
+        antiga.Cancelar("Cenário fictício: horário sem conta", new Autor(Guid.NewGuid(), "Gestora Exemplo"), a.Relogio.Agora);
+        antiga.LiberarChaveDeOrigem();
+        await banco.SaveChangesAsync();
+
+        var r = await a.Servico<IServicoDaTrocaDeAtendimento>().AjustarValorAsync(ag, 150m, MotivoDoAjusteDeValor.Desconto, "Campanha fictícia");
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await ContaAsync(a, ag)).ValorTotal.Should().Be(150m);
+        (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(ag, new ConferenciaDaChegada("(11) 90000-0071", null, null))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(ag))!.EmAberto.Should().Be(150m, "o combinado vale: a tabela (R$ 250) não soma a diferença");
+    }
+
+    [FatoComBanco]
     public async Task Troca_em_mes_fechado_e_recusada_e_volta_quando_o_mes_reabre()
     {
         var c = await CenarioAsync();
