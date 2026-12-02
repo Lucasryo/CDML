@@ -70,6 +70,7 @@ public class HistoricoDoMedicoTests : ContextoDasTelas
             || f.FindAll("[data-historico-de-evolucoes]").Any(s => s.TextContent.Contains("Nenhuma evolução", StringComparison.Ordinal)));
         f.Find("[data-historico-de-evolucoes] h2").TextContent.Should().Be("Histórico de evoluções");
         f.FindAll("[data-linha-do-tempo]").Should().ContainSingle("a linha do tempo continua, abaixo");
+        f.FindAll("[data-acao=imprimir-evolucoes-da-ficha]").Should().ContainSingle("um botão de imprimir só, nas ferramentas da linha do tempo");
     }
 
     [Fact]

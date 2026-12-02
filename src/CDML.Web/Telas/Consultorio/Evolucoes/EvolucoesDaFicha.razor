@@ -7,7 +7,11 @@
 
 <div class="linha g-8 linha--quebra evolucoes-ficha__acoes">
     <p class="t-12 suave cresce">@(DoProfissional ? "Clique numa evolução para ler o texto inteiro." : "Só leitura.") Cada abertura e impressão fica registrada em Quem leu o prontuário.</p>
-    <Botao Tipo="principal" Icone="arquivo" Href="@($"pacientes/{PacienteId}/evolucoes/imprimir")" data-acao="imprimir-evolucoes-da-ficha">Imprimir evoluções</Botao>
+    @* Para o profissional, o "Imprimir evoluções" já está nas ferramentas da linha do tempo, logo abaixo: um botão só. *@
+    @if (!DoProfissional)
+    {
+        <Botao Tipo="principal" Icone="arquivo" Href="@($"pacientes/{PacienteId}/evolucoes/imprimir")" data-acao="imprimir-evolucoes-da-ficha">Imprimir evoluções</Botao>
+    }
 </div>
 @if (_falhou)
 {
