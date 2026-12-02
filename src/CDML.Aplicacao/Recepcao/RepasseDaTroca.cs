@@ -32,7 +32,7 @@ public static class RepasseDaTroca
     {
         ArgumentNullException.ThrowIfNull(dados);
         var recebido = (await dados.ListarAsync(dados.Ler<RecebimentoNoBalcao>().Where(x => x.AgendamentoId == agendamentoId && x.EstornadoEm == null)
-            .Select(x => x.Valor), ct).ConfigureAwait(false)).Sum();
+            .Select(x => x.Valor - x.Desconto), ct).ConfigureAwait(false)).Sum(); // o líquido: Valor é o cobrado antes do desconto
         var marcas = (await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>().Where(x => x.Acao == AcaoDaBaseDaDevolucao && x.EntidadeId == agendamentoId)
             .Select(x => x.Motivo), ct).ConfigureAwait(false)).Select(LerMarca).Where(m => m is not null).Select(m => m!.Value).ToList();
         var ids = marcas.Select(m => m.SaidaId).ToList();

@@ -20,7 +20,7 @@ namespace CDML.Testes.Recepcao;
 public class TrocaDeAtendimentoRepasseNoBancoTests
 {
     private static void Gestora(Cenario c) =>
-        c.A.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.AjustarValorDoAtendimento, PermissoesDoParticular.ConfigurarTabelaDoParticular,
+        c.A.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.AjustarValorDoAtendimento, PermissoesDaRecepcao.DarDesconto, PermissoesDoParticular.ConfigurarTabelaDoParticular,
             PermissoesDasEspecialidades.Configurar, .. DaRecepcao]);
 
     private static async Task<Cenario> ComRegrasAsync(TipoDeRepasse tipo, decimal com, decimal sem)
@@ -112,6 +112,17 @@ public class TrocaDeAtendimentoRepasseNoBancoTests
         (await AjustesAsync()).Should().BeEmpty();
         await DevolverAsync(50m);
         (await AjustesAsync()).Should().Equal([-15m]);
+
+        // Com desconto, o teto é o líquido: R$ 250 com R$ 50 de desconto entram R$ 200; a devolução de R$ 1.000 abate 30% de 200.
+        var comDesconto = await MarcarAsync(c, Hoje, 10, 0, c.Com, c.Outro);
+        (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(comDesconto, new ConferenciaDaChegada("(11) 90000-0072", null, null))).Sucesso.Should().BeTrue();
+        var pago = await a.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(comDesconto, null, 50m, "Desconto fictício", [new ParteInformada(FormaNoBalcao.Dinheiro, 200m)],
+            false, Guid.NewGuid()));
+        pago.Sucesso.Should().BeTrue(pago.Mensagem);
+        var r = await balcao.LancarSaidaAsync(new SaidaInformada(1000m, FormaNoBalcao.Dinheiro, "Devolução fictícia", categoria, Guid.NewGuid(), ConfirmouNegativo: true,
+            AgendamentoId: comDesconto));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await AjustesAsync()).Should().Equal([-15m, -60m], "30% do líquido (R$ 200), não do cobrado antes do desconto (R$ 250)");
     }
 
     [FatoComBanco]
