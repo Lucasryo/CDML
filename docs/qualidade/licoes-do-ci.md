@@ -327,3 +327,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 
 - O que aconteceu (v103, 02/12): o dono pediu na Agenda o calendário que a Recepção do dia já tinha. Copiar o bloco (botão, véu, painel, teclado, foco, leitura do horário e dos feriados) seria a segunda cópia de ~70 linhas, numa Agenda presa no limite de tamanho.
 - Regra: a peça sai para `Design/` (aqui, `EscolhaDoDia.razor`) com os MESMOS marcadores (`data-calendario-do-dia`, `data-acao=escolher-dia`, `data-calendario-de={Id}`, `h2[data-dia]`), e a tela de origem passa a usá-la no mesmo commit. Os testes antigos da tela de origem (RecepcaoTelaTests) rodam sem mudar uma linha: é a prova de que o comportamento ficou. Painel que abre em 768: o robô mede o retângulo do painel contra a janela (CalendarioNaAgendaTests).
+
+## 49. Componente novo em `Design/` entra no ManualVivo no mesmo commit
+
+- O que aconteceu (v103, 02/12): `EscolhaDoDia.razor` nasceu em `Design/` sem linha no `ManualVivo` (nem em `Mostrados` nem em `NasTelas`). `ManualVisualTests.Todo_componente_do_Design_esta_no_manual_ou_nas_telas` caiu no CI e a falha rápida cancelou os outros jobs.
+- Regra: todo arquivo novo em `src/CDML.Web/Design/` ganha, no mesmo commit, uma linha em `ManualVivo.NasTelas` (com o porquê) ou entra em `Mostrados`. Antes de entregar, rode `--filter ManualVisualTests` junto do filtro da mudança.
