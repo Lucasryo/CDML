@@ -12,7 +12,7 @@ namespace CDML.Aplicacao.Recepcao;
 /// marcação (marcado antes de o preço existir, ou importado sem tipo e depois corrigido) nasce quando o preço passa a existir. A
 /// regra de cada horário é a de <see cref="ContaDoAgendamento.LancarSeFaltarSemSalvarAsync"/>; aqui, a passada por um período:
 /// <list type="bullet">
-/// <item>a Recepção do dia, ao carregar o dia de hoje (<see cref="ConsultasDaRecepcao"/>);</item>
+/// <item>toda leitura da fila de hoje por quem recebe no balcão (<see cref="ConsultasDaRecepcao"/>); quem só vê, só lê;</item>
 /// <item>a passada na subida e às 00h05 (<see cref="IContaQueFaltou"/>): de hoje em diante, nunca o passado nem o cancelado.</item>
 /// </list>
 /// Idempotente: quem já tem conta (inclusive cancelada à mão) fica como está; rodar de novo não lança nada.

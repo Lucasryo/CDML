@@ -125,6 +125,11 @@ public class ContaQueFaltouNoBancoTests
         (await consultas.FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == deHoje).SemValor.Should().BeTrue("sem preço ainda: a linha é 'sem valor'");
 
         await PrecoAsync(c, c.Consulta, 200m);
+        // Prova negativa: quem só vê a recepção lê a fila de hoje e nenhuma conta nasce (lançar é de quem recebe no balcão).
+        a.Usuario.Entrar("Pessoa que só vê", [PermissoesDaRecepcao.Ver], Guid.NewGuid());
+        (await a.Servico<IConsultasDaRecepcao>().FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == deHoje).SemConta.Should().BeTrue();
+        (await ContasAsync(a, deHoje)).Should().BeEmpty("só Ver não lança título nem assina trilha");
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
         var fila = await consultas.FilaAsync(Hoje);
         fila.Itens.Single(x => x.AgendamentoId == deHoje).Should().Match<AgendamentoNaTela>(x => x.ValorAReceber == 200m && !x.SemValor && !x.SemConta);
         (await ContasAsync(a, deHoje)).Should().ContainSingle();

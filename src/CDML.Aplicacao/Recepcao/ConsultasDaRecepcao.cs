@@ -106,10 +106,11 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
         ArgumentNullException.ThrowIfNull(filtro);
-        // v104: o dia de hoje, ao carregar, lança a conta prevista que faltou (o preço passou a existir); falha não impede a leitura.
-        if (data == Hoje)
+        // v104: toda leitura da fila de hoje por quem recebe no balcão lança a conta prevista que faltou (o preço passou a existir);
+        // quem só vê a recepção só lê (a passada das 00h05, o Receber e a confirmação cobrem o resto). Falha não impede a leitura.
+        if (data == Hoje && Usuario.Pode(PermissoesDaRecepcao.ReceberNoBalcao))
         {
-            await ExecutarAsync(PermissoesDaRecepcao.Ver, () => ContaQueFaltou.LancarAsync(Dados, data, data, Autor, Agora, Hoje, Trilha, "na Recepção do dia", ct), ct)
+            await ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, () => ContaQueFaltou.LancarAsync(Dados, data, data, Autor, Agora, Hoje, Trilha, "na fila de hoje", ct), ct)
                 .ConfigureAwait(false);
         }
 
