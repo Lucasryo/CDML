@@ -403,7 +403,7 @@ public sealed partial class Titulo
             throw new RegraVioladaException("Este movimento não é uma baixa deste título.", "movimento");
         }
 
-        var estorno = original.Estornar(motivo, data, sessaoDeCaixaId, autor, agora);
+        var estorno = SemPassarDoBaixado(original).Estornar(motivo, data, sessaoDeCaixaId, autor, agora);
         ObterParcela(original.ParcelaId.Value).DesfazerBaixa(original.ValorPrincipal);
         return estorno;
     }

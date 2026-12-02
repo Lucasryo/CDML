@@ -758,7 +758,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     {
         var dinheiro = await SaldoAsync(conta, ct).ConfigureAwait(false);
         var recebimentos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.SessaoDeCaixaId == sessao.Id && r.EstornadoEm == null), ct).ConfigureAwait(false);
-        var devolvido = await DevolvidoPorFormaAsync(recebimentos.Select(r => r.Id).ToList(), ct).ConfigureAwait(false);
+        var devolvido = await DevolvidoPorFormaAsync(recebimentos.Select(r => r.Id).ToList(), sessao.DataDeAbertura, ct).ConfigureAwait(false);
         decimal Soma(FormaNoBalcao f) => recebimentos.SelectMany(r => r.Partes).Where(x => x.Forma == f).Sum(x => x.Valor) - devolvido.GetValueOrDefault(f);
         return new ContagemDoCaixa(dinheiro, Soma(FormaNoBalcao.Pix), Soma(FormaNoBalcao.CartaoDeDebito), Soma(FormaNoBalcao.CartaoDeCredito));
     }

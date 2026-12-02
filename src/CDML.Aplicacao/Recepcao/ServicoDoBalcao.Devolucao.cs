@@ -87,11 +87,14 @@ public sealed partial class ServicoDoBalcao
     private async Task<decimal> DevolvidoDoRecebimentoAsync(Guid recebimentoId, CancellationToken ct) =>
         (await Dados.ListarAsync(Dados.Ler<DevolucaoNoBalcao>().Where(x => x.RecebimentoId == recebimentoId).Select(x => x.Valor), ct).ConfigureAwait(false)).Sum();
 
-    private const string JaTeveParteDevolvida = "Este comprovante já teve parte devolvida: devolva o que sobra por \"Devolver parte\".";
+    internal const string JaTeveParteDevolvida = "Este comprovante já teve parte devolvida: devolva o que sobra por \"Devolver parte\".";
 
-    /// <summary>As devoluções de parte, forma a forma, dos recebimentos (o esperado do turno no PIX e nos cartões desconta).</summary>
-    private async Task<Dictionary<FormaNoBalcao, decimal>> DevolvidoPorFormaAsync(List<Guid> recebimentos, CancellationToken ct) =>
-        (await Dados.ListarAsync(Dados.Ler<DevolucaoNoBalcao>().Where(x => recebimentos.Contains(x.RecebimentoId)).Select(x => new { x.Forma, x.Valor }), ct)
+    /// <summary>
+    /// As devoluções de parte, forma a forma, dos recebimentos do turno feitas NO DIA do turno (o esperado no PIX e nos cartões
+    /// desconta). A devolução de outro dia não muda o esperado de um turno já fechado; ela aparece em Entradas e saídas no dia dela.
+    /// </summary>
+    private async Task<Dictionary<FormaNoBalcao, decimal>> DevolvidoPorFormaAsync(List<Guid> recebimentos, DateOnly dia, CancellationToken ct) =>
+        (await Dados.ListarAsync(Dados.Ler<DevolucaoNoBalcao>().Where(x => recebimentos.Contains(x.RecebimentoId) && x.Data == dia).Select(x => new { x.Forma, x.Valor }), ct)
             .ConfigureAwait(false)).GroupBy(x => x.Forma).ToDictionary(g => g.Key, g => g.Sum(x => x.Valor));
 
     private async Task<ComprovanteDoBalcao> ComDevolucoesAsync(ComprovanteDoBalcao c, CancellationToken ct)

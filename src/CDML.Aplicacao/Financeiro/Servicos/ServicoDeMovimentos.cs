@@ -70,6 +70,13 @@ public sealed class ServicoDeMovimentos(IDadosDoFinanceiro dados, IUsuarioAtual 
                 Movimento estorno;
                 if (perna.TituloId is { } tituloId)
                 {
+                    // v106: a forma de um comprovante do balcão que já teve parte devolvida não se estorna inteira (devolveria mais que entrou).
+                    if (await Dados.ExisteAsync(Dados.Ler<CDML.Dominio.Recepcao.RecebimentoNoBalcao>().Where(r => r.Partes.Any(x => x.MovimentoId == perna.Id)
+                            && Dados.Ler<CDML.Dominio.Recepcao.DevolucaoNoBalcao>().Any(d => d.RecebimentoId == r.Id)), ct).ConfigureAwait(false))
+                    {
+                        throw new RegraVioladaException(CDML.Aplicacao.Recepcao.ServicoDoBalcao.JaTeveParteDevolvida, "movimento");
+                    }
+
                     var titulo = await ObterAsync(Dados.Consultar<Titulo>().Where(t => t.Id == tituloId), "Conta do movimento não encontrada.", null, ct).ConfigureAwait(false);
                     estorno = titulo.EstornarBaixa(perna, motivo, dia, sessao, Autor, Agora);
                 }

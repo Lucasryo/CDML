@@ -83,6 +83,16 @@ public class DevolucaoParcialNoBancoTests
 
         // Com parte devolvida, "devolver tudo" não estorna as formas inteiras de novo (devolveria 450 de 350).
         (await balcao.EstornarAsync(recebido.RecebimentoId, "Tudo")).Campo.Should().Be("recebimento");
+
+        // Nem pelo outro caminho (revisão da Qualidade): o estorno do movimento do PIX por Contas a receber é recusado, e o domínio,
+        // como rede, não desfaz mais do que a parcela tem baixado. A conta e o dinheiro ficam como estavam.
+        var pix = await a.Banco().Set<Movimento>().SingleAsync(m => m.ContaFinanceiraId == c.Banco && m.Valor == 350m);
+        (await a.Servico<IServicoDeMovimentos>().EstornarAsync(pix.Id, "Estorno do PIX inteiro (fictício)")).Campo.Should().Be("movimento");
+        var titulo = await a.Banco().Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.Id == conta.Id);
+        var aoEstornar = () => titulo.EstornarBaixa(pix, "Rede do domínio", new DateOnly(2026, 11, 12), null, new Autor(Guid.NewGuid(), "Teste"), DateTimeOffset.UtcNow);
+        aoEstornar.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("movimento");
+        (await MovimentadoAsync(a, c.Banco), await MovimentadoAsync(a, c.Gaveta)).Should().Be((350m, -100m));
+        (await PrincipalAsync(a, c.Agendamento)).Parcelas.Single().ValorBaixado.Should().Be(250m);
     }
 
     /// <summary>Duas devoluções no PIX até zerar: o comprovante vale R$ 0, a conta fica em R$ 0 quitada e nada passa do recebido.</summary>
@@ -96,6 +106,10 @@ public class DevolucaoParcialNoBancoTests
         Financeiro(a);
         var balcao = a.Servico<IServicoDoBalcao>();
         (await balcao.DevolverParteAsync(new DevolucaoParcial(recebido.RecebimentoId, 100m, FormaNoBalcao.Pix, "PIX lançado a mais", Guid.NewGuid()))).Valor.Should().Be(250m);
+        // A forma em dinheiro (50, dentro do que a conta ainda tem baixado) também não se estorna por Contas a receber: o comprovante
+        // já teve parte devolvida; o que sobra se devolve por "Devolver parte".
+        var dinheiro = await a.Banco().Set<Movimento>().SingleAsync(m => m.ContaFinanceiraId == c.Gaveta && m.Valor == 50m);
+        (await a.Servico<IServicoDeMovimentos>().EstornarAsync(dinheiro.Id, "Estorno do dinheiro (fictício)")).Campo.Should().Be("movimento");
         (await balcao.DevolverParteAsync(new DevolucaoParcial(recebido.RecebimentoId, 250.01m, FormaNoBalcao.Pix, "x", Guid.NewGuid()))).Campo.Should().Be("valor");
         (await balcao.DevolverParteAsync(new DevolucaoParcial(recebido.RecebimentoId, 250m, FormaNoBalcao.Pix, "Atendimento não feito", Guid.NewGuid()))).Valor.Should().Be(0m);
 

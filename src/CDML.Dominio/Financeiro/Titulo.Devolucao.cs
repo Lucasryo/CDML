@@ -34,4 +34,19 @@ public sealed partial class Titulo
         p.AjustarValor(p.Valor - valor);
         return (devolucao, AjusteDeValorDoTitulo.Novo(this, p, -valor, data, competencia, origem, referenciaId, motivo, autor, agora));
     }
+
+    /// <summary>
+    /// v106 (revisão da Qualidade): o estorno de uma baixa nunca desfaz mais do que a parcela ainda tem baixado. Depois de uma
+    /// devolução de parte, estornar o pagamento inteiro (por Contas a receber) devolveria mais do que entrou.
+    /// </summary>
+    private Movimento SemPassarDoBaixado(Movimento original)
+    {
+        // O já estornado segue para a recusa do próprio movimento ("já foi devolvido").
+        if (original.Vivo && original.ValorPrincipal > ObterParcela(original.ParcelaId!.Value).ValorBaixado)
+        {
+            throw new RegraVioladaException("Parte deste recebimento já foi devolvida: devolva o que sobra por \"Devolver parte\".", "movimento");
+        }
+
+        return original;
+    }
 }
