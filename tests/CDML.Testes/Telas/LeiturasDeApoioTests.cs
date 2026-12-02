@@ -63,6 +63,17 @@ public class LeiturasDeApoioTests : ContextoDasTelas
         (await LeituraDeApoio.ComPrazoAsync(_ => new TaskCompletionSource<bool>().Task, true, Curto)).Should().BeTrue("sem resposta, o de sempre");
     }
 
+    [Fact]
+    public async Task A_leitura_de_apoio_de_quem_saiu_da_tela_termina_em_silencio_sem_frase_nem_aviso()
+    {
+        // CI ac37419d: o escopo da conexão descartado no meio da leitura não é falha (antes, a exceção escapava e virava fail).
+        Exception? registrada = null;
+        var saiu = new LeituraDeApoio<IReadOnlyList<int>>([7]);
+        (await saiu.LerAsync(_ => throw new ObjectDisposedException("IServiceProvider"), Curto, ex => registrada = ex)).Should().BeFalse();
+        (await saiu.LerAsync(_ => throw new OperationCanceledException(), Curto, ex => registrada = ex)).Should().BeFalse();
+        (saiu.Valor.Single(), saiu.Falhou, registrada).Should().Be((7, false, (Exception?)null));
+    }
+
     // ───── Pacientes ─────
 
     /// <summary>O apoio que nunca responde, com um prazo longo (60 s): a lista tem de chegar antes dele, na espera do teste (5 s).</summary>

@@ -375,16 +375,15 @@
     private Guid? _resolvido, _resolvidoNaEspera;
     /// <summary>O estado do WhatsApp de cada horário visível, lido em lote (uma chamada por carga da grade ou da lista).</summary>
     private readonly MarcasDoWhatsApp _marcas = new();
-
     /// <summary>ADENDO v88: os pedidos do portal saem do menu e ficam na Agenda; a aba da porta leva quantos esperam a recepção.</summary>
     private IReadOnlyDictionary<string, int>? _contagemDosPedidos;
 
-    /// <summary>v102: convênios, tipos e a contagem do portal DEPOIS da grade, com prazo; falhou, o campo diz e oferece "Tentar de novo".</summary>
-    private async Task LerApoioAsync()
+    /// <summary>v102: convênios, tipos e o portal DEPOIS da grade, com prazo e "Tentar de novo"; o portal já resolvido antes do 1º await (CI ac37419d).</summary>
+    private async Task LerApoioAsync(CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? pedidos)
     {
         await LerConveniosAsync();
         await LerTiposAsync();
-        if (Servicos.GetService<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>() is not { } pedidos) return;
+        if (pedidos is null) return;
         var contagem = new LeituraDeApoio<int>(0);
         if (await contagem.LerAsync(ct => pedidos.EsperamARecepcaoAsync(ct), Prazo.Valor, ex => Log.LogWarning(ex, "Agenda: pedidos do portal não contados")))
             _contagemDosPedidos = new Dictionary<string, int> { ["pedidos"] = contagem.Valor };
@@ -396,12 +395,13 @@
     {
         _dia = DateOnly.TryParseExact(DiaPedido, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : Relogio.Hoje;
         if (VisaoPedida is "semana" or "acao" or "espera") _visao = VisaoPedida;
+        var pedidos = Servicos.GetService<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>();
         await _profissionais.CarregarAsync(ct => Servico.ProfissionaisAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: profissionais não lidos"));
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, TodasAsDefinicoes());
         if (_visao == "semana") _semanaDe = ProfissionalPedido ?? _profissionais.Dado?.FirstOrDefault(p => p.Configurada)?.ProfissionalId;
         await RecarregarAsync();
         StateHasChanged();   // v102: a grade já na tela; o apoio depois, com prazo
-        await LerApoioAsync();
+        await LerApoioAsync(pedidos);
         switch (Acao)
         {
             // Da Minha agenda (dono, 24/11/2026): o horário livre clicado chega com o dia e a hora; sem grade, como encaixe.
@@ -1249,9 +1249,9 @@
             return;
         }
 
+        var balcao = (IBalcaoNaTela?)Servicos.GetService(typeof(IBalcaoNaTela));   // antes do await (CI ac37419d)
         _rCancelar = await Servico.CancelarAsync(a.AgendamentoId, _motivo);
         if (!_rCancelar.Ok) return;
-        var balcao = (IBalcaoNaTela?)Servicos.GetService(typeof(IBalcaoNaTela));
         var estorno = balcao is null ? null : PodeEstornar ? await balcao.EstornarAsync(recebimento, _motivo) : await balcao.PedirEstornoAsync(recebimento, _motivo);
         if (estorno is { Ok: true }) Notificacoes.Sucesso($"Horário de {a.Paciente} cancelado; {(PodeEstornar ? "pagamento devolvido" : "devolução pedida ao financeiro")}.");
         else Notificacoes.Erro($"Horário de {a.Paciente} cancelado, mas a devolução não foi feita: {estorno?.Mensagem ?? "tente pelo Caixa"}");

@@ -58,9 +58,11 @@ public sealed class LeituraDeApoio<T>(T semDado)
             return true;
         }
 #pragma warning disable CA1031 // o apoio nunca derruba a tela: a falha vira a frase com "Tentar de novo"
-        catch (Exception ex) when (ex is not ObjectDisposedException)
+        catch (Exception ex)
 #pragma warning restore CA1031
         {
+            // Quem saiu da tela (escopo descartado, leitura cancelada de fora): silêncio, sem frase nem aviso (CI ac37419d).
+            if (SaidaDaTela.Saiu(ex) && !limite.IsCancellationRequested) return false;
             aoFalhar?.Invoke(ex is OperationCanceledException && limite.IsCancellationRequested
                 ? new TimeoutException($"A leitura de apoio passou de {prazo.TotalSeconds:0.#} s.", ex)
                 : ex);

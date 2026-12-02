@@ -95,9 +95,12 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _es = Servicos.GetService(typeof(IEntradasESaidasNaTela)) as IEntradasESaidasNaTela;   // v101 (CI ac37419d): antes do 1º await
         await CarregarAsync();
         await LerEntradasAsync();
     }
+
+    private IEntradasESaidasNaTela? _es;
 
     private CDML.Aplicacao.Recepcao.DiaDasEntradasESaidas? _entradas;
     private bool _entradasFalhou;
@@ -108,8 +111,8 @@
     {
         // v99: "Saldo em contas" desligado tira o "saldo do dia" (fica o que saiu); sem resposta, fica como estava.
         try { _saldoEmContas = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Início: recurso do saldo não lido"); }
-        if (Servicos.GetService(typeof(IEntradasESaidasNaTela)) is not IEntradasESaidasNaTela es) { _entradasFalhou = true; return; }
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Início: recurso do saldo não lido")) { }
+        if (_es is not { } es) { _entradasFalhou = true; return; }
         try { _entradas = await es.DiaAsync(new CDML.Aplicacao.Recepcao.FiltroDoDia(Relogio.Hoje)); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
