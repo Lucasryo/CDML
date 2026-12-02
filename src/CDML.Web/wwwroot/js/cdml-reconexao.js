@@ -79,7 +79,12 @@
     new MutationObserver(function () {
       var sim = caido(m);
       bloquear(m, sim);
-      if (!sim) return;
+      if (!sim) {
+        // Voltou sozinho (Qualidade, v106): a próxima queda começa do zero, sem o "não voltou" nem a pergunta presa da trava.
+        m.removeAttribute('data-parou');
+        if (pergunta) { clearTimeout(pergunta); pergunta = null; }
+        return;
+      }
       if (m.classList.contains('components-reconnect-rejected')) recarregar(m); // versão nova no ar: o circuito antigo não existe
       else vigiar(m, m.classList.contains('components-reconnect-failed') ? 0 : ESPERA_DO_BLAZOR);
     }).observe(m, { attributes: true, attributeFilter: ['class'] });
