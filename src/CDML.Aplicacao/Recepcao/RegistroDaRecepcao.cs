@@ -66,6 +66,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IRecebimentoNaVenda>(sp => (IRecebimentoNaVenda)sp.GetRequiredService<IServicoDoBalcao>());
         // Caixa simples (26/11/2026): o fechamento automático do dia, chamado pela tarefa das 00h05.
         servicos.AddScoped<IFechamentoAutomatico>(sp => (IFechamentoAutomatico)sp.GetRequiredService<IServicoDoBalcao>());
+        // v104: a passada das contas previstas que faltam (a mesma tarefa, na subida e às 00h05).
+        servicos.AddScoped<IContaQueFaltou, ServicoDaContaQueFaltou>();
         servicos.AddScoped<IServicoDasEntradasESaidas>(sp => (IServicoDasEntradasESaidas)sp.GetRequiredService<IServicoDoBalcao>());
         servicos.AddScoped<IServicoDaTabelaDoParticular, ServicoDaTabelaDoParticular>();
         servicos.AddScoped<CDML.Aplicacao.Cadastros.Servicos.IServicosEPrecos, CDML.Aplicacao.Cadastros.Servicos.ServicoDosServicosEPrecos>();

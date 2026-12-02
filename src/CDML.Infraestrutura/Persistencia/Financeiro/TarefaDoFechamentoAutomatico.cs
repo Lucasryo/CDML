@@ -52,6 +52,7 @@ public sealed partial class TarefaDoFechamentoAutomatico(
                 Fechou(fechadas);
             }
 
+            await LancarContasQueFaltamAsync(ct);
             return fechadas;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -66,6 +67,46 @@ public sealed partial class TarefaDoFechamentoAutomatico(
             return null;
         }
     }
+
+    /// <summary>
+    /// v104 (dono, 02/12/2026): na mesma rodada, a passada das contas previstas que faltam (de hoje em diante; o particular marcado
+    /// antes de o preço existir). Escopo próprio: a falha de uma não desfaz a outra. Devolve quantas lançou (ou nulo, se falhou).
+    /// </summary>
+    public async Task<int?> LancarContasQueFaltamAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using var escopo = escopos.CreateAsyncScope();
+            var usuario = new UsuarioDoSistema(NomeDaPassada, [PermissoesDaRecepcao.ReceberNoBalcao]);
+            var servico = ActivatorUtilities.CreateInstance<ServicoDaContaQueFaltou>(escopo.ServiceProvider, (IUsuarioAtual)usuario);
+            var r = await servico.LancarDeHojeEmDianteAsync(ct);
+            if (!r.Sucesso)
+            {
+                PassadaRecusada(r.Mensagem ?? "sem motivo");
+                return null;
+            }
+
+            if (r.Valor > 0)
+            {
+                Lancou(r.Valor);
+            }
+
+            return r.Valor;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // A passada que falha não derruba o sistema; a da próxima rodada tenta de novo.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            PassadaFalhou(ex);
+            return null;
+        }
+    }
+
+    public const string NomeDaPassada = "Sistema (contas que faltavam)";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -95,6 +136,15 @@ public sealed partial class TarefaDoFechamentoAutomatico(
 
     [LoggerMessage(EventId = 6112, Level = LogLevel.Error, Message = "Fechamento automático: a rodada falhou e será tentada de novo na próxima.")]
     private partial void Falhou(Exception ex);
+
+    [LoggerMessage(EventId = 6114, Level = LogLevel.Information, Message = "Contas que faltavam: {Quantidade} conta(s) prevista(s) do particular lançada(s).")]
+    private partial void Lancou(int quantidade);
+
+    [LoggerMessage(EventId = 6115, Level = LogLevel.Warning, Message = "Contas que faltavam: a passada foi recusada ({Motivo}); tenta de novo na próxima rodada.")]
+    private partial void PassadaRecusada(string motivo);
+
+    [LoggerMessage(EventId = 6116, Level = LogLevel.Error, Message = "Contas que faltavam: a passada falhou e será tentada de novo na próxima rodada.")]
+    private partial void PassadaFalhou(Exception ex);
 
     [LoggerMessage(EventId = 6113, Level = LogLevel.Information, Message = "Fechamento automático: tarefa desligada nesta máquina (Financeiro:TarefasLigadas = false).")]
     private partial void Desligada();

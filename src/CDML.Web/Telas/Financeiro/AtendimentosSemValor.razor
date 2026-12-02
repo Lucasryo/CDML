@@ -1,0 +1,40 @@
+@using CDML.Aplicacao.Recepcao
+@inject IAgendaNaTela Agenda
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<AtendimentosSemValor> Log
+@inject PrazoDasLeiturasDeApoio Prazo
+@* v104 (dono, 02/12/2026: "11 particulares hoje e só 8 contas"): o particular de hoje sem conta não aparece na lista de contas; a linha diz
+   quantos são e por quê (sem tipo ou sem preço), com o caminho para resolver. A leitura é a fila do dia (a mesma da Recepção do dia),
+   que, para quem recebe no balcão, antes lança a conta que faltava quando o preço já existe: o que sobra é o que só uma pessoa resolve. *@
+@if (_fila.Valor.Where(a => a.SemValor).ToList() is { Count: > 0 } lista)
+{
+    <Aviso Tipo="atencao" Compacto="true" data-atendimentos-sem-valor="@lista.Count">
+        <ChildContent>@Frase(lista)</ChildContent>
+        <Acao><Botao Tipo="texto" Compacto="true" Href="recepcao" data-acao="resolver-sem-valor">Resolver na Recepção do dia</Botao></Acao>
+    </Aviso>
+}
+
+@code {
+    // Leitura de apoio de Contas a receber (v102): com prazo; falhou, passou do prazo ou a pessoa saiu da tela, a linha só não aparece.
+    private readonly LeituraDeApoio<IReadOnlyList<AgendamentoNaTela>> _fila = new([]);
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Quem não vê a recepção não teria onde resolver: a linha não aparece (a conta continua nascendo na fila e na passada).
+        if (!Usuario.Pode(PermissoesDaRecepcao.Ver)) return;
+        var hoje = Relogio.Hoje;
+        await _fila.LerAsync(async ct => (await Agenda.FilaAsync(hoje, ct)).Itens, Prazo.Valor,
+            ex => Log.LogWarning(ex, "Contas a receber: os atendimentos de hoje sem valor não foram lidos"));
+    }
+
+    /// <summary>"3 atendimentos de hoje sem valor (2 sem tipo, 1 sem preço)".</summary>
+    public static string Frase(IReadOnlyCollection<AgendamentoNaTela> lista)
+    {
+        ArgumentNullException.ThrowIfNull(lista);
+        var semTipo = lista.Count(a => a.SemTipo);
+        var semPreco = lista.Count - semTipo;
+        var porque = string.Join(", ", new[] { semTipo > 0 ? $"{semTipo} sem tipo" : null, semPreco > 0 ? $"{semPreco} sem preço" : null }.OfType<string>());
+        return $"{Formato.Quantos(lista.Count, "atendimento", "atendimentos")} de hoje sem valor ({porque}).";
+    }
+}

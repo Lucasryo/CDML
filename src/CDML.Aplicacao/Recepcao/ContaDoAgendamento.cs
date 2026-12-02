@@ -76,7 +76,29 @@ public static class ContaDoAgendamento
             return;
         }
 
-        await LancarPrevistaSemSalvarAsync(dados, a, autor, agora, auditar, ct).ConfigureAwait(false);
+        // v104: o agendamento já gravado que ainda não tinha conta (marcado antes do preço, ou sem tipo) ganha a conta agora.
+        var depois = await dados.ExisteAsync(dados.Ler<Agendamento>().Where(x => x.Id == a.Id), ct).ConfigureAwait(false);
+        await LancarPrevistaSemSalvarAsync(dados, a, autor, agora, auditar, ct, depois ? "depois da marcação" : "na marcação", motivo: depois ? MotivoDaContaDepois : null)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>v104 (dono, 02/12/2026): a trilha da conta que nasce depois da marcação.</summary>
+    public const string MotivoDaContaDepois = "Lançada depois: o preço não existia na marcação";
+
+    /// <summary>
+    /// v104 (dono, 02/12/2026: "11 particulares hoje e só 8 contas"): o particular ativo (marcado, confirmado, chegou, em atendimento)
+    /// sem conta, sem pagamento no balcão e sem pacote que cubra ganha a conta prevista se AGORA há preço. A mesma chave do balcão: nunca
+    /// duplica; conta cancelada à mão (a chave fica) não volta. Atendido, falta e cancelado não mudam aqui. Sem salvar; devolve a conta.
+    /// </summary>
+    public static async Task<Titulo?> LancarSeFaltarSemSalvarAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, DateOnly hoje, Trilha auditar,
+        string quando, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(a);
+        if (a.ConvenioId is not null || !(a.Aberto || a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)) return null;
+        if (await dados.ExisteAsync(dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null), ct).ConfigureAwait(false)) return null;
+        if (await PacoteQueCobre.DoAtendimentoAsync(dados, a, hoje, ct).ConfigureAwait(false) is not null) return null;
+        return await LancarPrevistaSemSalvarAsync(dados, a, autor, agora, auditar, ct, quando, motivo: MotivoDaContaDepois).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -86,13 +108,14 @@ public static class ContaDoAgendamento
     /// </summary>
     /// <param name="valorCombinado">v100: o valor do "Ajustar valor" no lugar do preço da tabela (o particular marcado sem conta).</param>
     public static async Task<Titulo?> LancarPrevistaSemSalvarAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, Trilha auditar, CancellationToken ct,
-        string quando = "na marcação", decimal? valorCombinado = null)
+        string quando = "na marcação", decimal? valorCombinado = null, string? motivo = null)
     {
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(auditar);
         var chave = ServicoDoBalcao.ChaveDoAtendimento(a.Id);
-        if (a.ConvenioId is not null || await dados.ExisteAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null), ct).ConfigureAwait(false))
+        // v104: a conta cancelada à mão guarda a chave (a regra libera a dela): quem cancelou decidiu, e a chave única recusaria a segunda.
+        if (a.ConvenioId is not null || await dados.ExisteAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave), ct).ConfigureAwait(false))
         {
             return null;
         }
@@ -116,7 +139,7 @@ public static class ContaDoAgendamento
         var novo = Titulo.Criar(NaturezaDoTitulo.Receber, a.PacienteId, referente, null, categoriaId, a.Data, [new ParcelaPlanejada(valor.Value, a.Data, a.Data)], null, null,
             OrigemDoTitulo.Atendimento, autor, agora, chave);
         dados.Adicionar(novo);
-        auditar("titulo.lancado", nameof(Titulo), novo.Id, $"Conta a receber prevista lançada {quando}: {referente}, {Dinheiro.Formatar(valor.Value)}", null);
+        auditar("titulo.lancado", nameof(Titulo), novo.Id, $"Conta a receber prevista lançada {quando}: {referente}, {Dinheiro.Formatar(valor.Value)}", motivo);
         return novo;
     }
 

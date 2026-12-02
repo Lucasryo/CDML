@@ -395,6 +395,9 @@ public sealed class ProcessadorDoWebhookDoWhatsApp(IDadosDoFinanceiro dados, IRe
             a.Confirmar(PeloPaciente, agora);
             dados.Adicionar(RegistroDeAuditoria.Novo("agenda.confirmado", nameof(Agendamento), a.Id,
                 $"Presença confirmada pelo paciente, por WhatsApp, para {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}", null, PeloPaciente, agora));
+            // v104: marcado antes do preço, a conta prevista nasce na confirmação (a regra única ContaDoAgendamento).
+            await ContaDoAgendamento.AlinharAsync(dados, a, PeloPaciente, agora, relogio.Hoje, (acao, entidade, eid, resumo, motivo) =>
+                dados.Adicionar(RegistroDeAuditoria.Novo(acao, entidade, eid, resumo, motivo, PeloPaciente, agora)), ct).ConfigureAwait(false);
             return ("Horário confirmado pelo paciente.", false);
         }
 

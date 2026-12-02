@@ -216,6 +216,7 @@ public sealed class ServicoDoCrm(IDadosDoFinanceiro dados, IUsuarioAtual usuario
             {
                 // Na agenda: o horário passa a "Confirmado", com quem confirmou. A sincronização não duplica (a resposta já está na linha).
                 a.Confirmar(autor, Agora);
+                await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false); // v104: a conta que faltou nasce na confirmação
                 Dados.Adicionar(InteracaoDoCrm.Registrar(c.Id, TipoDeInteracao.Confirmou, $"Consulta de {quando} confirmada na agenda.", autor.Nome, Agora, a.Id,
                     $"ag:{a.Id}:confirmou"));
             }
