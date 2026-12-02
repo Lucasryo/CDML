@@ -53,6 +53,9 @@ public interface IContaQueFaltou
 {
     /// <summary>De hoje em diante: os particulares ativos sem conta e com preço agora ganham a conta prevista. Devolve quantas.</summary>
     Task<Resultado<int>> LancarDeHojeEmDianteAsync(CancellationToken ct = default);
+
+    /// <summary>v105: cancela os extras sem procedimento e sem pagamento (<see cref="ProcedimentosACobrar.CancelarExtrasSemProcedimentoAsync"/>).</summary>
+    Task<Resultado<int>> CancelarExtrasSemProcedimentoAsync(CancellationToken ct = default);
 }
 
 public sealed class ServicoDaContaQueFaltou(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
@@ -61,4 +64,7 @@ public sealed class ServicoDaContaQueFaltou(IDadosDoFinanceiro dados, IUsuarioAt
     public Task<Resultado<int>> LancarDeHojeEmDianteAsync(CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao,
             () => ContaQueFaltou.LancarAsync(Dados, Hoje, null, Autor, Agora, Hoje, Trilha, "na passada diária", ct), ct);
+
+    public Task<Resultado<int>> CancelarExtrasSemProcedimentoAsync(CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, () => ProcedimentosACobrar.CancelarExtrasSemProcedimentoAsync(Dados, Autor, Agora, Trilha, ct), ct);
 }
