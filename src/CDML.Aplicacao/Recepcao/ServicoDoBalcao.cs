@@ -173,6 +173,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     public async Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.ReceberNoBalcao);
+        await LancarSeFaltarAoAbrirAsync(agendamentoId, ct).ConfigureAwait(false);
         var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false);
         if (a is null)
         {
@@ -658,6 +659,16 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     }
 
     // O preço, o valor e a descrição da conta moram em ContaDoAgendamento: a marcação e o balcão contam igual.
+    /// <summary>v104: abrir o Receber do particular sem conta lança a prevista se AGORA há preço (a regra única ContaDoAgendamento).</summary>
+    private Task<Resultado> LancarSeFaltarAoAbrirAsync(Guid id, CancellationToken ct) => ExecutarAsync(PermissoesDaRecepcao.ReceberNoBalcao, async () =>
+    {
+        if (await Dados.PrimeiroAsync(Dados.Consultar<Agendamento>().Where(x => x.Id == id), ct).ConfigureAwait(false) is { } a
+            && await ContaDoAgendamento.LancarSeFaltarSemSalvarAsync(Dados, a, Autor, Agora, Hoje, Trilha, "ao abrir o Receber", ct).ConfigureAwait(false) is not null)
+        {
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }
+    }, ct);
+
     private Task<decimal?> ValorDaTabelaAsync(Agendamento a, PrecoDoParticular? preco, CancellationToken ct) => ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, preco, ct);
 
     /// <summary>

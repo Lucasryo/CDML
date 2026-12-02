@@ -78,6 +78,7 @@
 }
 else
 {
+    <AtendimentosSemValor />
     <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Receber" OnNovaConta="() => _nova = true" NoLugar="@((_lista?.DetalheAberto == true) ? VistaNoLugarDe_acao_na_conta() : null)">
         <AcoesDaLinha Context="c">
             @if (c.PagaEm is null && c.DiasParaVencer < 0)

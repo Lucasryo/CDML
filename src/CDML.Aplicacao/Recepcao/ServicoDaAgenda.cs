@@ -268,6 +268,7 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
             var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
             a.Confirmar(Autor, Agora);
             Auditar("agenda.confirmado", nameof(Agendamento), a.Id, $"Presença confirmada para {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}");
+            await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false); // v104: marcado antes do preço, a conta nasce na confirmação
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

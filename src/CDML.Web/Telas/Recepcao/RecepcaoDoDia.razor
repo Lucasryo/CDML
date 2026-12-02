@@ -1123,7 +1123,7 @@ else
         @if (RotulosDaRecepcao.Atraso(a, agora, fila.ToleranciaDeAtraso) is { } atraso) {<Selo Texto="@atraso" Tipo="atencao" data-atrasado />}
         else if (RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera)) {<Selo Texto="Espera longa" Tipo="atencao" data-espera-longa />}
         @* v96: o pacote já está no lugar do Pagamento; o selo repetido ao lado do nome passava por cima do profissional (768) *@
-        @if (RotulosDaRecepcao.Pagamento(a) is { } pg && !a.Pago && a.Pacote is null) {<span data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
+        @if (RotulosDaRecepcao.Pagamento(a) is { } pg && !a.Pago && a.Pacote is null) {<span data-pagamento="@pg.Texto">@if (EscolherOTipoNaLinha(a)) {<button type="button" class="selo selo--atencao selo--botao" data-acao="escolher-o-tipo" @onclick="() => AbrirTrocaAsync(a, soValor: false)" @onclick:stopPropagation="true">@pg.Texto<span class="so-leitor">: abrir a troca de tipo de @a.Paciente</span></button>} else {<Selo Texto="@pg.Texto" Tipo="@pg.Tom" />}</span>}
     };
 
     /// <summary>Pagamento: "Receber" (cheio quando é o próximo passo: já chegou) ou o estado ("Pago · PIX", pacote, "Convênio").</summary>

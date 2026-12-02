@@ -185,9 +185,12 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
         // A receber: o saldo da conta do atendimento (a prevista da marcação), para o selo "A receber R$ X" e o "Cobrar R$ X".
         var chavesDoPrincipal = particulares.ToDictionary(ServicoDoBalcao.ChaveDoAtendimento, id => id);
         var chavesP = chavesDoPrincipal.Keys.ToList();
-        var saldos = chavesP.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Financeiro.Titulo>()
-            .Where(t => t.ChaveDeOrigem != null && chavesP.Contains(t.ChaveDeOrigem) && t.CanceladoEm == null), ct).ConfigureAwait(false))
-            .ToDictionary(t => chavesDoPrincipal[t.ChaveDeOrigem!], t => t.Parcelas.Sum(p => p.Saldo));
+        // v104: a conta cancelada à mão (a chave fica) conta como "tem conta": só o saldo é da viva.
+        var contas = chavesP.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Financeiro.Titulo>()
+            .Where(t => t.ChaveDeOrigem != null && chavesP.Contains(t.ChaveDeOrigem)), ct).ConfigureAwait(false);
+        var comConta = contas.Select(t => chavesDoPrincipal[t.ChaveDeOrigem!]).ToHashSet();
+        var semPreco = await SemPrecoAsync(linhas.Select(l => l.A).Where(a => a.ConvenioId == null && !comConta.Contains(a.Id)).ToList(), ct).ConfigureAwait(false);
+        var saldos = contas.Where(t => t.CanceladoEm == null).ToDictionary(t => chavesDoPrincipal[t.ChaveDeOrigem!], t => t.Parcelas.Sum(p => p.Saldo));
         // O extra que o médico acrescentou (rodada v13): a conta do extra do atendimento, ainda com saldo, se recebe na saída.
         var chavesDoExtra = particulares.ToDictionary(ServicoDoBalcao.ChaveDoExtra, id => id);
         var chaves = chavesDoExtra.Keys.ToList();
@@ -216,9 +219,29 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                     FormaPaga = formas.GetValueOrDefault(a.Id),
                     RecebimentoId = recebimentos.Where(r => r.AgendamentoId == a.Id).OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id).FirstOrDefault(),
                     ValorAReceber = saldos.TryGetValue(a.Id, out var saldo) && saldo > 0m ? saldo : null,
+                    SemTipo = a.TipoDeAtendimentoId is null,
+                    SemConta = a.ConvenioId is null && !comConta.Contains(a.Id),
+                    SemPreco = semPreco.Contains(a.Id),
                 };
             })
             .ToList();
+    }
+
+    /// <summary>v104: dos particulares sem conta, os que não têm preço na tabela (a regra única do preço; a tabela é lida uma vez).</summary>
+    private async Task<HashSet<Guid>> SemPrecoAsync(IReadOnlyList<Agendamento> semConta, CancellationToken ct)
+    {
+        if (semConta.Count == 0) return [];
+        var naturezas = semConta.Select(a => a.Tipo).Distinct().ToList();
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => naturezas.Contains(p.Tipo)), ct).ConfigureAwait(false);
+        var sem = new HashSet<Guid>();
+        foreach (var a in semConta)
+        {
+            var preco = await ContaDoAgendamento.PrecoPeloCatalogoAsync(Dados, precos.Where(p => p.Tipo == a.Tipo).ToList(), a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId,
+                a.Data, a.TipoDeAtendimentoId, a.TabelaDoConvenioId, ct).ConfigureAwait(false);
+            if (preco is null) sem.Add(a.Id);
+        }
+
+        return sem;
     }
 
     /// <summary>O nome do convênio do horário; no particular pela tabela de um cartão sem ANS (v92), "Particular · nome".</summary>
