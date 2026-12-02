@@ -6,7 +6,7 @@ o trabalho de ninguém e para que juntar tudo seja rotina, não briga.
 ## Uma worktree por tarefa
 
 ```bash
-git clone https://github.com/lucaszaous-creator/CDML.git cdml        # uma vez por agente
+git clone https://github.com/Lucasryo/CDML.git cdml        # uma vez por agente
 cd cdml && git fetch origin
 git worktree add ../cdml-<frente> -b etapa1/<frente> origin/etapa1/base
 cd ../cdml-<frente>                                                    # trabalhe só aqui
