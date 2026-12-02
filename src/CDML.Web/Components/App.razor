@@ -84,6 +84,7 @@
 <body>
     <Routes @rendermode="CDML.Web.Entrada.ModoDasTelasDeEntrada.Para(HttpContext)" />
     <script src="@Arquivos.Endereco("js/cdml.js")"></script>
+    <script src="@Arquivos.Endereco("js/cdml-folha.js")"></script>@* a folha no papel: a evolução numa página e "Página X de Y" só com mais de uma (window.cdml.folha) *@
     <script src="@Arquivos.Endereco("js/cdml-movimento.js")"></script>@* camada de movimento v5 (window.cdmlMovimento, window.cdmlTrilha), antes do Blazor *@
     <script src="@Arquivos.Endereco("js/cdml-anima-numeros.js")"></script>@* movimento de números, dinheiro e menu (window.cdmlAnima.numeros) *@
     <script src="@Arquivos.Endereco("js/cdml-anima-listas.js")"></script>@* listas, painel ao lado e confirmação (window.cdmlAnima.listas: L1–L4, P2, F1–F3) *@

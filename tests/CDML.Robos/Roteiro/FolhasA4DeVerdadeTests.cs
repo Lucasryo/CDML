@@ -11,7 +11,7 @@ namespace CDML.Robos.Roteiro;
 /// atestado e abre a evolução em A4; de cada folha o robô gera o PDF de verdade (page.pdf, A4, preferCSSPageSize) e confere:
 /// a página é A4; o que vai ao papel (o texto com a mídia de impressão) não traz nada da moldura do app (menu, barras, "Início",
 /// "Recepção", "Menu", paginação "de 1") nem o endereço; traz o timbre, o título e a assinatura; e a folha tem o @page com as
-/// caixas de margem (sem cabeçalho e rodapé do navegador; "Página X de Y" e o pé da clínica). Com CDML_CAPTURAS, guarda os PDFs.
+/// caixas de margem (sem cabeçalho e rodapé do navegador; sem o pé da clínica nem "Impresso por", dono 02/12/2026). Com CDML_CAPTURAS, guarda os PDFs.
 /// </summary>
 public sealed partial class FolhasA4DeVerdadeTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -93,15 +93,15 @@ public sealed partial class FolhasA4DeVerdadeTests(AmbienteDosRobos ambiente) : 
             if (await p.Locator(".declaracao [data-timbre]").CountAsync() == 0) falhas.Add($"{nome}: sem o timbre da clínica");
             if (await p.Locator(".declaracao [data-assinatura]").CountAsync() == 0) falhas.Add($"{nome}: sem a assinatura");
 
-            // O @page da folha: margens reais, caixa de margem no topo (tira o cabeçalho do navegador) e "Página X de Y" no pé.
+            // O @page da folha: margens reais e caixa de margem no topo (tira o cabeçalho do navegador); sem "Impresso por" no pé
+            // (dono, 02/12/2026) e "Página X de Y" só com mais de uma página.
             var pagina = await p.EvaluateAsync<string>("""
                 () => [...document.styleSheets, ...document.adoptedStyleSheets].flatMap(f => { try { return [...f.cssRules]; } catch { return []; } })
                       .filter(r => r.cssText.startsWith('@page')).map(r => r.cssText).join('\n')
                 """);
             if (!pagina.Contains("size: A4", StringComparison.OrdinalIgnoreCase)) falhas.Add($"{nome}: o @page não é A4");
-            if (!pagina.Contains("counter(pages)", StringComparison.Ordinal)) falhas.Add($"{nome}: sem \"Página X de Y\"");
             if (!pagina.Contains("@top-center", StringComparison.Ordinal)) falhas.Add($"{nome}: o navegador imprime o título no topo");
-            if (!pagina.Contains("Impresso por", StringComparison.Ordinal)) falhas.Add($"{nome}: sem \"Impresso por\" no pé");
+            if (pagina.Contains("Impresso por", StringComparison.Ordinal)) falhas.Add($"{nome}: o pé traz \"Impresso por\"");
 
             // O PDF de verdade, como o navegador imprime: A4 (595 × 842 pt) e ao menos uma página.
             var pdf = await p.PdfAsync(new() { Format = "A4", PreferCSSPageSize = true, PrintBackground = true });
