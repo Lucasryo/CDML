@@ -95,6 +95,11 @@
         _ => null,
     };
 
+    /// <summary>v101 (CI ac37419d): o serviço opcional do médico, resolvido antes de qualquer await (depois, o escopo pode ter saído).</summary>
+    private IConsultorioV8NaTela? _v8;
+
+    protected override void OnInitialized() => _v8 = Servicos.GetService(typeof(IConsultorioV8NaTela)) as IConsultorioV8NaTela;
+
     protected override async Task OnParametersSetAsync()
     {
         if (!Aberto) { _aberto = false; return; }
@@ -276,8 +281,7 @@
         {
             if (Medico)
             {
-                var v8 = Servicos.GetService(typeof(IConsultorioV8NaTela)) as IConsultorioV8NaTela;
-                var meus = v8 is null ? [] : await v8.BloqueiosAsync();
+                var meus = _v8 is not { } v8 ? [] : await v8.BloqueiosAsync();
                 _motivos = RegrasDosGuiasDaAgenda.Motivos(meus.OrderByDescending(b => b.CriadoEm).Select(b => b.Motivo));
             }
             else
@@ -286,11 +290,9 @@
                 _motivos = RegrasDosGuiasDaAgenda.Motivos(_proximos.Where(b => !b.Feriado).Select(b => b.Motivo));
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Guia de bloqueio: bloqueios não lidos"))
         {
-            // As pílulas de partida e "Outro" bastam; a lista de bloqueios é apoio.
-            Log.LogWarning(ex, "Guia de bloqueio: bloqueios não lidos");
-            _proximos ??= [];
+            _proximos ??= [];   // as pílulas de partida e "Outro" bastam; a lista de bloqueios é apoio
         }
     }
 
@@ -389,7 +391,7 @@
             return await Agenda.BloquearAsync(new DadosDoBloqueio(Guid.TryParse(_alcance, out var p) ? p : null, _de, _ate, horaDe, horaAte, MotivoFinal));
         }
 
-        if (Servicos.GetService(typeof(IConsultorioV8NaTela)) is not IConsultorioV8NaTela v8) return ResultadoDaAcao.Recusado("A agenda do médico não está disponível agora.");
+        if (_v8 is not { } v8) return ResultadoDaAcao.Recusado("A agenda do médico não está disponível agora.");
         return Ausencia
             ? await v8.AvisarAusenciaAsync(new AusenciaInformada(_de, _tipo == NaoVem ? TipoDeImprevisto.NaoVem : TipoDeImprevisto.SaiAntes, Formato.LerHora(_saiAs), MotivoFinal))
             : await v8.BloquearAsync(new BloqueioInformado(_de, _ate, horaDe, horaAte, MotivoFinal));
