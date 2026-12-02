@@ -1145,6 +1145,16 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AgendamentoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ApagadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ApagadoPorNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<Guid?>("AtendimentoId")
                         .HasColumnType("uuid");
 
@@ -1169,6 +1179,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<string>("EnviadoPorNome")
                         .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("MotivoDaExclusao")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
@@ -1197,6 +1211,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AgendamentoId");
 
                     b.HasIndex("AtendimentoId");
 
@@ -8821,6 +8837,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
             modelBuilder.Entity("CDML.Dominio.Consultorio.AnexoDoPaciente", b =>
                 {
+                    b.HasOne("CDML.Dominio.Recepcao.Agendamento", null)
+                        .WithMany()
+                        .HasForeignKey("AgendamentoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CDML.Dominio.Consultorio.AtendimentoClinico", null)
                         .WithMany()
                         .HasForeignKey("AtendimentoId")
