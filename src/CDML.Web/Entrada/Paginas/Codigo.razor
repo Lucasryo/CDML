@@ -69,7 +69,7 @@
                     Confiavel.Marcar(Http, quem.Id, quem.CarimboDeSeguranca);
                 }
 
-                IrPara("/");
+                IrPara(DestinoDaVolta.Seguro(_pendente.Voltar));
                 break;
             case EtapaDaEntrada.PedirCodigo:
                 _erro = resultado.Frase;

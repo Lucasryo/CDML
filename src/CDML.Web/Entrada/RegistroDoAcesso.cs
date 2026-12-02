@@ -32,6 +32,9 @@ public static class RegistroDoAcesso
 {
     public const string LimiteDaEntrada = "entrada";
 
+    /// <summary>v106: o "estou usando" da tela aberta (renova o cookie) e a pergunta da tela caída (o servidor responde? a sessão vale?).</summary>
+    public const string EnderecoDaSessaoViva = "/sessao/viva";
+
     public static IServiceCollection AddAcesso(this IServiceCollection servicos, IConfiguration configuracao, IHostEnvironment ambiente)
     {
         ArgumentNullException.ThrowIfNull(configuracao);
@@ -291,6 +294,16 @@ public static class RegistroDoAcesso
             ComputadorConfiavel.Esquecer(http);
             return Results.LocalRedirect("/entrar?saiu=todas");
         }).WithMetadata(new RequireAntiforgeryTokenAttribute());
+
+        // v106 (defeito da produção, 02/12/2026): a tela Blazor fica aberta o dia todo e não manda o cookie; sem isto a sessão de
+        // 60 min de ociosidade vencia com a pessoa trabalhando, e a reconexão depois da troca de cor voltava 401 (tela morta).
+        // O cdml-reconexao.js chama aqui quando há uso (no máximo a cada 5 min): o cookie desliza. A ociosidade de verdade continua.
+        // Também diz à tela caída se o servidor responde (204: sessão vale; 401: venceu, recarrega e vai à entrada com ?voltar=).
+        app.MapGet(EnderecoDaSessaoViva, (HttpContext http) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.NoContent();
+        }).DisableRateLimiting();
 
         // Saúde: para o vigia, para o balanceador e para conferir a troca de máquina. Sem dado nenhum da clínica.
         // v98 (01/12): falha passageira (Postgres reiniciado) limpa o pool e tenta de novo uma vez (VerificacaoDaSaude).

@@ -1,19 +1,28 @@
-/* A reconexão com o servidor (dono, 24/11/2026: a tela padrão aparecia em inglês, crua, por cima da tela). O Blazor põe no
+/* A reconexão com o servidor (dono, 24/11/2026: a tela padrão aparecia em inglês, crua). O Blazor põe no
    #components-reconnect-modal as classes components-reconnect-show (tentando), -failed (desistiu) e -rejected (o servidor
-   não conhece mais a sessão: versão nova no ar). Um aviso pequeno no topo, do design system; nada cobre a tela. */
-#components-reconnect-modal { display: none; position: fixed; top: var(--esp-16); left: 50%; transform: translateX(-50%); z-index: 1000;
-  max-width: calc(100% - var(--esp-32)); padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-pilula);
-  background: var(--cor-fundo); color: var(--cor-texto); box-shadow: var(--sombra-flutua); font-family: var(--fonte);
-  font-size: var(--texto-14); line-height: var(--linha-14); align-items: center; gap: var(--esp-8); }
-#components-reconnect-modal:is(.components-reconnect-show, .components-reconnect-failed, .components-reconnect-rejected) { display: flex; }
+   não conhece mais a sessão: versão nova no ar).
+   v106 (defeito da produção, 02/12/2026): a secretária clicou "Faltou" em 4 linhas com o circuito caído e nada gravou. O aviso
+   agora BLOQUEIA: véu na tela inteira, caixa no centro, nada atrás recebe clique (o resto da página fica inert pelo JS). */
+#components-reconnect-modal { display: none; position: fixed; inset: 0; z-index: 1000; align-items: center; justify-content: center;
+  padding: var(--esp-16); background: var(--cor-veu); font-family: var(--fonte); color: var(--cor-texto); }
+#components-reconnect-modal:is(.components-reconnect-show, .components-reconnect-failed, .components-reconnect-rejected) {
+  display: flex; animation: reconexao-aparece var(--mov-entrada) var(--curva-entrada); }
+.reconexao__caixa { display: flex; flex-direction: column; align-items: center; gap: var(--esp-16); width: 100%; max-width: var(--larg-400);
+  padding: var(--esp-24); border-radius: var(--raio-24); background: var(--cor-fundo); box-shadow: var(--sombra-flutua); text-align: center; }
+.reconexao__titulo { margin: 0; font: var(--tipo-frase); }
+.reconexao__texto { margin: 0; font: var(--tipo-corpo); color: var(--cor-texto-suave); }
 #components-reconnect-modal [data-estado] { display: none; }
 #components-reconnect-modal.components-reconnect-show [data-estado="tentando"],
 #components-reconnect-modal.components-reconnect-failed [data-estado="falhou"],
 #components-reconnect-modal.components-reconnect-rejected [data-estado="nova"] { display: inline; }
-#components-reconnect-modal .reconexao__giro { width: var(--esp-16); height: var(--esp-16); flex: none; border-radius: 50%;
+#components-reconnect-modal .reconexao__giro { width: var(--esp-24); height: var(--esp-24); flex: none; border-radius: 50%;
   border: var(--traco-2) solid var(--cor-borda); border-top-color: var(--cor-texto-suave); animation: reconexao-giro var(--mov-espera) linear infinite; }
-#components-reconnect-modal.components-reconnect-failed .reconexao__giro { display: none; }
-#components-reconnect-modal button { font: inherit; color: inherit; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
+.reconexao__agora { min-height: var(--esp-40); padding: 0 var(--esp-16); font: var(--tipo-corpo); color: var(--cor-texto-suave);
+  text-decoration: underline; background: none; border: 0; border-radius: var(--raio-pilula); cursor: pointer; }
+@media (pointer: coarse), (max-width: 1023px) { .reconexao__agora { min-height: var(--esp-48); } }
 @keyframes reconexao-giro { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { #components-reconnect-modal .reconexao__giro { animation: none; } }
+@keyframes reconexao-aparece { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #components-reconnect-modal, #components-reconnect-modal .reconexao__giro { animation: none; }
+}
 @media print { #components-reconnect-modal { display: none !important; } }
