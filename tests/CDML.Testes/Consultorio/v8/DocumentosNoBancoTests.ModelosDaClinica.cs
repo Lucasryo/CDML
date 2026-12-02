@@ -55,6 +55,10 @@ public partial class DocumentosNoBancoTests
         doc.Sucesso.Should().BeTrue(doc.Mensagem);
         doc.Valor!.Texto.Should().StartWith("Paciente").And.Contain("lombalgia mecânica");
 
+        // Só do mesmo tipo: o laudo da clínica não vira encaminhamento (Qualidade, v105).
+        (await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Especialidade: "Ortopedia", ModeloId: laudo.Valor)))
+            .Mensagem.Should().Contain("não serve para este documento");
+
         // O médico não edita nem arquiva o da clínica.
         var editar = await Atos(a).SalvarTextoAsync(laudo.Valor, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Laudo, "Meu", "Outro texto.", DaClinica: true));
         (editar.Sucesso, editar.Motivo).Should().Be((false, MotivoDaFalha.SemPermissao));
@@ -66,8 +70,16 @@ public partial class DocumentosNoBancoTests
         Dra(c);
         (await Leituras(a).ModelosAsync()).Textos.Where(t => t.DaClinica).Select(t => t.Nome).Should().Equal("Laudo de lombalgia (revisto)");
 
+        // A tela parada ainda mostra o arquivado: emitir dele é recusado, e nada se grava.
+        GestaoDosModelos(c);
+        (await Atos(a).ArquivarTextoAsync(laudo.Valor)).Sucesso.Should().BeTrue();
+        Dra(c);
+        var antes = await a.Banco().Set<DocumentoClinico>().CountAsync();
+        (await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, ModeloId: laudo.Valor))).Mensagem.Should().Contain("arquivado");
+        (await a.Banco().Set<DocumentoClinico>().CountAsync()).Should().Be(antes);
+
         var trilha = await a.Banco().Set<RegistroDeAuditoria>().Where(r => r.Acao == "consultorio.modelo-da-clinica").Select(r => r.Resumo).ToListAsync();
-        trilha.Should().HaveCount(4).And.Contain(r => r.Contains("criado", StringComparison.Ordinal)).And.Contain(r => r.Contains("arquivado", StringComparison.Ordinal));
+        trilha.Should().HaveCount(5).And.Contain(r => r.Contains("criado", StringComparison.Ordinal)).And.Contain(r => r.Contains("arquivado", StringComparison.Ordinal));
     }
 
     [FatoComBanco]

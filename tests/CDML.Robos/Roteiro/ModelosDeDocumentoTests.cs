@@ -40,7 +40,8 @@ public sealed class ModelosDeDocumentoTests(AmbienteDosRobos ambiente) : RoboBas
     {
         var robo = $"Roteiro · Modelos de documento ({perfil}) em {largura}";
         var falhas = new List<string>();
-        var nome = $"Atestado do robô {perfil} {largura}";
+        // Nome único por execução: o CI pode repetir o teste na mesma prévia (Qualidade, v105; modo estrito do Playwright).
+        var nome = $"Atestado do robô {perfil} {largura} {Guid.NewGuid().ToString("N")[..6]}";
         await RodarAsync(robo, async s =>
         {
             var p = s.Pagina;
@@ -83,7 +84,7 @@ public sealed class ModelosDeDocumentoTests(AmbienteDosRobos ambiente) : RoboBas
                 await p.Locator("#mt-nome").FillAsync(nome);
                 await p.Locator("#mt-texto").FillAsync("Repouso relativo por 3 dias, sem esforço físico.");
                 await p.Locator("main [data-acao=salvar-texto]").ClickAsync();
-                var gravado = p.Locator($"main [data-grupo-texto=Atestado] [data-texto='{nome}']");
+                var gravado = p.Locator($"main [data-grupo-texto=Atestado] [data-texto='{nome}']").First;
                 await Expect(gravado).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 if (perfil == "master")
                 {

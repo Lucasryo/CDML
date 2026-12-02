@@ -48,10 +48,21 @@ public sealed partial class ServicoDosDocumentos
         return true;
     }
 
-    /// <summary>O modelo da clínica de onde o documento nasce (o de quem assina não tinha esse id).</summary>
-    private async Task<(string Nome, string Texto)> DaClinicaParaEmitirAsync(Guid modeloId, CancellationToken ct)
+    /// <summary>
+    /// O modelo da clínica de onde o documento nasce (o de quem assina não tinha esse id): só o ATIVO e do MESMO tipo do documento
+    /// (Qualidade, v105: a tela parada não emite de um modelo arquivado nem de um laudo num encaminhamento).
+    /// </summary>
+    private async Task<(string Nome, string Texto)> DaClinicaParaEmitirAsync(Guid modeloId, TipoDeDocumentoClinico tipo, CancellationToken ct)
     {
-        var m = await ObterAsync(Dados.Ler<ModeloDaClinica>().Where(x => x.Id == modeloId), "Modelo não encontrado: recarregue a tela.", "modelo", ct).ConfigureAwait(false);
+        var deQueTipo = tipo switch
+        {
+            TipoDeDocumentoClinico.Laudo => TipoDeModeloDeTexto.Laudo,
+            TipoDeDocumentoClinico.Encaminhamento => TipoDeModeloDeTexto.Encaminhamento,
+            TipoDeDocumentoClinico.TermoDeConsentimento => TipoDeModeloDeTexto.TermoDeConsentimento,
+            _ => (TipoDeModeloDeTexto?)null,
+        };
+        var m = await ObterAsync(Dados.Ler<ModeloDaClinica>().Where(x => x.Id == modeloId && x.Ativo && x.Tipo == deQueTipo),
+            "Este modelo foi arquivado ou não serve para este documento: recarregue a tela e escolha outro.", "modelo", ct).ConfigureAwait(false);
         return (m.Nome, m.Texto);
     }
 }

@@ -57,7 +57,7 @@ public sealed partial class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsua
             // v105: ou um modelo da clínica (vale para todos os profissionais).
             var modelo = await Dados.PrimeiroAsync(Dados.Ler<ModeloDeTexto>().Where(m => m.Id == modeloId && m.ProfissionalId == o.ProfissionalId), ct).ConfigureAwait(false) is { } meu
                 ? (meu.Nome, meu.Texto)
-                : await DaClinicaParaEmitirAsync(modeloId, ct).ConfigureAwait(false);
+                : await DaClinicaParaEmitirAsync(modeloId, documento.Tipo, ct).ConfigureAwait(false);
             texto = string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto;
             if (string.IsNullOrWhiteSpace(titulo) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento)
             {
