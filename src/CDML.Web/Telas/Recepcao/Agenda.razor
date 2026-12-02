@@ -19,6 +19,7 @@
 @inject IServiceProvider Servicos
 @inject IBalcaoNaTela Balcao
 @inject ILogger<Agenda> Log
+@inject PrazoDasLeiturasDeApoio Prazo
 @inject NavigationManager Nav
 @* A agenda (v6) que a recepção usa o dia inteiro: título com o "?", os números do dia, as abas (o dia em grade, a semana em
    grade de um profissional, a lista de espera e o que pede ação) e a ação principal "Agendar". Na grade, o eixo de horas, um
@@ -188,6 +189,7 @@
                 <CampoEscolha Rotulo="Tipo de atendimento" Id="ah-tipo" Opcoes="@([new("qualquer", "Qualquer (duração padrão)"), .. EscolhaDeTipo(pr.ProfissionalId)])" Valor="@(pr.TipoId?.ToString() ?? "qualquer")"
                               ValorChanged="TrocarTipoDaProcura" Dica="A duração vem do tipo." />
             }
+            <FalhaDeApoio Falhou="_apoioTipos.Falhou" OQue="os tipos de atendimento" Id="ah-tipos" OnTentarDeNovo="LerTiposAsync" />
             <div class="grade grade--2">
                 <CampoData Rotulo="A partir de" Id="ah-data" Valor="pr.APartirDe" ValorChanged="v => { pr.APartirDe = v; pr.Achados = null; }" />
                 <CampoSegmentado Rotulo="Período" Id="ah-periodo" Opcoes="Periodos" Valor="@(((int)pr.Periodo).ToString(CultureInfo.InvariantCulture))"
@@ -257,6 +259,7 @@
                 <CampoEscolha Rotulo="Tipo de atendimento" Id="le-tipo" Opcoes="EscolhaDeTipo(e.ProfissionalId)" Valor="@e.TipoId?.ToString()" ValorChanged="v => e.TipoId = v is null ? null : Guid.Parse(v)"
                               Opcional="true" Escolha="Qualquer" Erro="@_rEspera?.Erro("Tipo")" Dica="A vaga precisa caber na duração dele." />
             }
+            <FalhaDeApoio Falhou="_apoioTipos.Falhou" OQue="os tipos de atendimento" Id="le-tipos" OnTentarDeNovo="LerTiposAsync" />
             <fieldset class="escolha-em-linha">
                 <legend class="rotulo">Quando pode <span class="opcional">nenhum marcado: qualquer um</span></legend>
                 <div class="linha linha--quebra g-8" role="group" aria-label="Períodos do dia">
@@ -274,6 +277,7 @@
             </fieldset>
             <div class="grade grade--2">
                 <CampoEscolha Rotulo="Convênio" Id="le-convenio" Opcoes="EscolhaDeConvenio()" Valor="@e.Convenio" ValorChanged="v => e.Convenio = v" Erro="@_rEspera?.Erro("Convenio")" Escolha="Particular ou convênio?" />
+            <FalhaDeApoio Falhou="_apoioConvenios.Falhou" OQue="os convênios" Id="le-convenios" OnTentarDeNovo="LerConveniosAsync" />
                 <CampoSegmentado Rotulo="Prioridade" Id="le-prioridade" Opcoes="Prioridades" Valor="@e.Prioridade.ToString()" ValorChanged="v => e.Prioridade = Enum.Parse<PrioridadeDaEspera>(v ?? nameof(PrioridadeDaEspera.Normal))" />
             </div>
             <CampoTexto Rotulo="Observação" Id="le-observacao" Valor="@e.Observacao" ValorChanged="v => e.Observacao = v" Maximo="300" Opcional="true" Erro="@_rEspera?.Erro("Observacao")"
@@ -328,8 +332,10 @@
     private readonly Leitura<IReadOnlyList<AgendamentoNaTela>> _leituraDoQuePedeAcao = new();
     private readonly Leitura<IReadOnlyList<EsperaNaTela>> _leituraDaEspera = new();
     private readonly Leitura<QuemCombina> _quem = new();
-    private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
-    private IReadOnlyList<TipoDeAtendimentoNaTela> _tipos = [];
+    private readonly LeituraDeApoio<IReadOnlyList<ConvenioDaRecepcao>> _apoioConvenios = new([]);
+    private readonly LeituraDeApoio<IReadOnlyList<TipoDeAtendimentoNaTela>> _apoioTipos = new([]);
+    private IReadOnlyList<ConvenioDaRecepcao> _convenios => _apoioConvenios.Valor;
+    private IReadOnlyList<TipoDeAtendimentoNaTela> _tipos => _apoioTipos.Valor;
 
     private IReadOnlyList<ContatoNaTela>? _contatosDoAberto;
     private string _visao = "dia";
@@ -369,31 +375,33 @@
     private Guid? _resolvido, _resolvidoNaEspera;
     /// <summary>O estado do WhatsApp de cada horário visível, lido em lote (uma chamada por carga da grade ou da lista).</summary>
     private readonly MarcasDoWhatsApp _marcas = new();
-
     /// <summary>ADENDO v88: os pedidos do portal saem do menu e ficam na Agenda; a aba da porta leva quantos esperam a recepção.</summary>
     private IReadOnlyDictionary<string, int>? _contagemDosPedidos;
-    private CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? _pedidosDoPortal;   // v101 (CI ac37419d): resolvido antes do 1º await
 
-    private async Task LerPedidosDoPortalAsync()
+    /// <summary>v102: convênios, tipos e o portal DEPOIS da grade, com prazo e "Tentar de novo"; o portal já resolvido antes do 1º await (CI ac37419d).</summary>
+    private async Task LerApoioAsync(CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal? pedidos)
     {
-        if (_pedidosDoPortal is not { } pedidos) return;
-        try { _contagemDosPedidos = new Dictionary<string, int> { ["pedidos"] = await pedidos.EsperamARecepcaoAsync() }; }
-        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Agenda: pedidos do portal não contados")) { }
+        await LerConveniosAsync();
+        await LerTiposAsync();
+        if (pedidos is null) return;
+        var contagem = new LeituraDeApoio<int>(0);
+        if (await contagem.LerAsync(ct => pedidos.EsperamARecepcaoAsync(ct), Prazo.Valor, ex => Log.LogWarning(ex, "Agenda: pedidos do portal não contados")))
+            _contagemDosPedidos = new Dictionary<string, int> { ["pedidos"] = contagem.Valor };
     }
+
+    private Task LerConveniosAsync() => _apoioConvenios.LerAsync(ct => Pacientes.ConveniosAsync(ct), Prazo.Valor, ex => Log.LogWarning(ex, "Agenda: convênios não lidos"));
 
     protected override async Task OnInitializedAsync()
     {
         _dia = DateOnly.TryParseExact(DiaPedido, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : Relogio.Hoje;
         if (VisaoPedida is "semana" or "acao" or "espera") _visao = VisaoPedida;
-        _pedidosDoPortal = Servicos.GetService<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>();
+        var pedidos = Servicos.GetService<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>();
         await _profissionais.CarregarAsync(ct => Servico.ProfissionaisAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Agenda: profissionais não lidos"));
-        try { _convenios = await Pacientes.ConveniosAsync(); }
-        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Agenda: convênios não lidos")) { }   // sem a lista, o campo fica só com "Particular"
-        await LerTiposAsync();
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, TodasAsDefinicoes());
-        await LerPedidosDoPortalAsync();
         if (_visao == "semana") _semanaDe = ProfissionalPedido ?? _profissionais.Dado?.FirstOrDefault(p => p.Configurada)?.ProfissionalId;
         await RecarregarAsync();
+        StateHasChanged();   // v102: a grade já na tela; o apoio depois, com prazo
+        await LerApoioAsync(pedidos);
         switch (Acao)
         {
             // Da Minha agenda (dono, 24/11/2026): o horário livre clicado chega com o dia e a hora; sem grade, como encaixe.
@@ -457,11 +465,7 @@
         }
     }
 
-    private async Task LerTiposAsync()
-    {
-        try { _tipos = (await Marcacao.TiposAsync()).ToList(); }
-        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Agenda: tipos de atendimento não lidos")) { }   // sem os tipos, o tipo simples
-    }
+    private Task LerTiposAsync() => _apoioTipos.LerAsync(ct => Marcacao.TiposAsync(ct: ct), Prazo.Valor, ex => Log.LogWarning(ex, "Agenda: tipos de atendimento não lidos"));
 
     private Task CarregarAsync() => _visao switch
     {
@@ -1245,7 +1249,7 @@
             return;
         }
 
-        var balcao = (IBalcaoNaTela?)Servicos.GetService(typeof(IBalcaoNaTela));   // v101: antes do await (depois, o escopo pode ter saído)
+        var balcao = (IBalcaoNaTela?)Servicos.GetService(typeof(IBalcaoNaTela));   // antes do await (CI ac37419d)
         _rCancelar = await Servico.CancelarAsync(a.AgendamentoId, _motivo);
         if (!_rCancelar.Ok) return;
         var estorno = balcao is null ? null : PodeEstornar ? await balcao.EstornarAsync(recebimento, _motivo) : await balcao.PedirEstornoAsync(recebimento, _motivo);

@@ -12,6 +12,7 @@
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
 @inject ILogger<EntradasESaidas> Log
+@inject PrazoDasLeiturasDeApoio Prazo
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* Entradas e saídas (caixa simples, dono, 26/11/2026: "apenas ter entrada e saída sem isso de caixa … saber o que entrou e quem
    lançou"). Substitui o caixa do balcão e o caixa do dia: nada de abrir, fechar, contar ou gaveta. O dia (com troca de dia), o que
@@ -253,8 +254,8 @@
     protected override async Task OnInitializedAsync()
     {
         // v99: "Saldo em contas" desligado tira o saldo do dia, o saldo por forma e o "Saldo em … agora"; sem resposta, fica como estava.
-        try { _saldoEmContas = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Entradas e saídas: recurso do saldo não lido"); }
+        _saldoEmContas = await LeituraDeApoio.ComPrazoAsync(ct => Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas, ct), _saldoEmContas,
+            Prazo.Valor, ex => Log.LogWarning(ex, "Entradas e saídas: recurso do saldo não lido"));   // v102: com prazo
         _dia = DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", out var d) && d <= Relogio.Hoje ? d : Relogio.Hoje;
         await CarregarAsync();
         if (Acao == "saida" && _dia == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao))

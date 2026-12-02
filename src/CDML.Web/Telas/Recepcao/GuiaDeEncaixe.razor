@@ -8,6 +8,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<GuiaDeEncaixe> Log
+@inject PrazoDasLeiturasDeApoio Prazo
 @* Guia "Encaixe / chegou sem horário" (v88, dono 28/11/2026): 1 quem (a busca; sem achar, o cadastro na hora) → 2 com quem (quem
    atende hoje, a fila menor sugerida, com quantos esperam e a espera estimada) → 3 confirmar. Juntou os dois botões da Recepção
    ("Chegou sem horário" e "Encaixar paciente", que levava para a Agenda) num caminho só:
@@ -101,8 +102,8 @@
         if (!Aberto || _carregado) return;
         _carregado = true;
         await LerFilasAsync();
-        try { _convenios = await Pacientes.ConveniosAsync(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Guia de encaixe: convênios não lidos"); }
+        _convenios = await LeituraDeApoio.ComPrazoAsync(ct => Pacientes.ConveniosAsync(ct), _convenios, Prazo.Valor,
+            ex => Log.LogWarning(ex, "Guia de encaixe: convênios não lidos"));   // v102: com prazo
     }
 
     // ───────────────────────── Passo 1: quem ─────────────────────────

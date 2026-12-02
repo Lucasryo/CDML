@@ -16,6 +16,7 @@
 @inject Notificacoes Notificacoes
 @inject NavigationManager Nav
 @inject ILogger<FichaCompleta> Log
+@inject PrazoDasLeiturasDeApoio Prazo
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject IPacotesNaTela PacotesNaTela
 @* A ficha do paciente (v7 §d), página própria: o cabeçalho com quem é, o alerta de alergia, o que deve e o próximo horário;
@@ -254,13 +255,14 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        try { _crmLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.Crm); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Ficha: recurso do CRM não lido"); }
-        try { _linhaLigada = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LinhaDoTempo); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Ficha: recurso da linha do tempo não lido"); }
-        await CarregarPacotesAsync();
-
+        // v102: as chaves de recurso com prazo (sem resposta, a ficha fica como sempre); a ficha na tela ANTES dos pacotes (apoio).
+        _crmLigado = await LeituraDeApoio.ComPrazoAsync(ct => Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.Crm, ct), false, Prazo.Valor,
+            ex => Log.LogWarning(ex, "Ficha: recurso do CRM não lido"));
+        _linhaLigada = await LeituraDeApoio.ComPrazoAsync(ct => Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LinhaDoTempo, ct), true, Prazo.Valor,
+            ex => Log.LogWarning(ex, "Ficha: recurso da linha do tempo não lido"));
         await CarregarAsync();
+        StateHasChanged();
+        await CarregarPacotesAsync();
     }
 
     /// <summary>Os horários do paciente com o estado do pagamento, pelo id do agendamento (o item de atendimento do histórico).</summary>

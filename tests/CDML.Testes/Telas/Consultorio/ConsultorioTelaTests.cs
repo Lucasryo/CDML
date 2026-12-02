@@ -263,7 +263,8 @@ public class ConsultorioTelaTests : ContextoDasTelas
         var pacotes = Services.GetRequiredService<CDML.Web.Contratos.IPacotesNaTela>();
         var catalogo = (await pacotes.CatalogoAsync())[0];
         (await pacotes.VenderAsync(new CDML.Aplicacao.Financeiro.Particular.VendaDePacote(linha.PacienteId, catalogo.Id))).Ok.Should().BeTrue();
-        var t = Abrir<FichaCompleta>(x => x.FindAll("[data-ficha-cab]").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
+        // v102: os pacotes são apoio e chegam DEPOIS da ficha (a aba aparece quando eles chegam).
+        var t = Abrir<FichaCompleta>(x => x.FindAll("[data-ficha-cab]").Count > 0 && x.FindAll("#aba-pacotes").Count > 0, p => p.Add(a => a.Id, linha.PacienteId));
         t.Find("[data-nome]").TextContent.Should().Be(linha.Paciente);
         t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-resumo", "aba-atendimentos", "aba-evolucoes", "aba-arquivos", "aba-financeiro", "aba-pacotes", "aba-crm", "aba-dados");
         t.FindAll("[data-resumo-ultimo] [data-ultima-evolucao]").Should().ContainSingle();
