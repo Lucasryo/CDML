@@ -53,7 +53,9 @@ public sealed partial class CentralDeRelatorios(
         }
 
         var proprio = acesso.SoOProprio ? await MeuProfissionalAsync(ct).ConfigureAwait(false) : null;
-        var profissionais = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
+        // v106 (dono, 02/12/2026): o profissional inativo sai do filtro (não é oferecido para escolher); a produção dele no período
+        // continua nas linhas do relatório, com o nome (NomesAsync lê todos).
+        var profissionais = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo || p.Id == proprio).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
             .Where(p => !acesso.SoOProprio || p.Id == proprio)
             .OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).Select(p => new OpcaoDoRelatorio(p.Id, p.Nome)).ToList();
         var procedimentos = (await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Select(t => new { t.Id, t.Nome }), ct).ConfigureAwait(false))
