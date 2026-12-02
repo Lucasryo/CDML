@@ -83,6 +83,10 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
                 throw new RegraVioladaException("Escolha a categoria da despesa (na dúvida, Outras despesas).", "categoria");
             }
 
+            var devolucao = saida.AgendamentoId is { } agId
+                ? await ObterAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agId && x.ConvenioId == null), "Atendimento não encontrado: abra a devolução pela troca de novo.", "motivo", ct)
+                    .ConfigureAwait(false)
+                : null;
             var categoria = await ObterAsync(Dados.Ler<Categoria>().Where(c => c.Id == saida.CategoriaId), "Categoria não encontrada: escolha de novo.", "categoria", ct)
                 .ConfigureAwait(false);
             if (categoria.Natureza != NaturezaDaCategoria.Despesa || !categoria.AceitaLancamento || !categoria.Ativa)
@@ -118,9 +122,42 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
             Auditar("balcao.saida", nameof(Movimento), movimento.Id,
                 $"Saída lançada no balcão: {Moeda(saida.Valor)} em {RegrasDoBalcao.Nome(saida.Forma)} da conta {conta.Nome}, categoria {categoria.Codigo} {categoria.Nome}",
                 movimento.Descricao);
+            if (devolucao is not null && await RepasseDaTroca.AbateDaDevolucaoAsync(Dados, devolucao, saida.Valor, ct).ConfigureAwait(false) is > 0 and var abate)
+            {
+                // v101: o percentual do profissional é sobre o recebido menos o devolvido: o abate entra no repasse ainda aberto.
+                var ajuste = await RepasseDaTroca.AjustarAsync(Dados, devolucao.ProfissionalId, -abate,
+                    $"Devolução de {Moeda(saida.Valor)} ao paciente (atendimento de {devolucao.Data:dd/MM/yyyy}): o percentual sai do devolvido", Hoje, Autor, Agora, ct)
+                    .ConfigureAwait(false);
+                Auditar(RepasseDaTroca.AcaoDoAjusteDaDevolucao, nameof(Movimento), movimento.Id, $"Repasse do atendimento de {devolucao.Data:dd/MM/yyyy}: {Moeda(-abate)} pela devolução",
+                    ajuste.ChaveDeOrigem);
+            }
+
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return movimento.Id;
         }, ct);
+
+    /// <summary>
+    /// v101: a saída da devolução desfeita devolve ao profissional o que o repasse tinha abatido: o ajuste ainda fora de
+    /// fechamento é cancelado; o já fechado ganha o ajuste contrário no próximo repasse.
+    /// </summary>
+    private async Task DesfazerAbateDaDevolucaoAsync(Guid saidaId, CancellationToken ct)
+    {
+        var chave = await Dados.PrimeiroAsync(Dados.Ler<RegistroDeAuditoria>().Where(r => r.Acao == RepasseDaTroca.AcaoDoAjusteDaDevolucao && r.EntidadeId == saidaId)
+            .Select(r => r.Motivo), ct).ConfigureAwait(false);
+        if (chave is null || !chave.StartsWith("ajuste:", StringComparison.Ordinal) || !Guid.TryParseExact(chave["ajuste:".Length..], "N", out var ajusteId)) return;
+        var ajuste = await Dados.PrimeiroAsync(Dados.Consultar<AjusteDeRepasse>().Where(x => x.Id == ajusteId && x.CanceladoEm == null), ct).ConfigureAwait(false);
+        if (ajuste is null) return;
+        if (!await Dados.ExisteAsync(Dados.Ler<ItemDaProducaoNoFechamento>().Where(i => i.ChaveDeOrigem == chave && i.EstornadoEm == null), ct).ConfigureAwait(false))
+        {
+            ajuste.Cancelar("A saída da devolução foi desfeita", Autor, Agora);
+            Auditar("repasse.ajuste.cancelado", nameof(AjusteDeRepasse), ajuste.Id, $"Ajuste de {Moeda(ajuste.Valor)} cancelado com a saída da devolução", null);
+            return;
+        }
+
+        var volta = await RepasseDaTroca.AjustarAsync(Dados, ajuste.ProfissionalId, -ajuste.Valor, $"A devolução foi desfeita: volta o abatido em {ajuste.Mes:00}/{ajuste.Ano}", Hoje, Autor,
+            Agora, ct).ConfigureAwait(false);
+        Auditar("repasse.ajuste.incluido", nameof(AjusteDeRepasse), volta.Id, $"Ajuste de {Moeda(volta.Valor)}: a saída da devolução foi desfeita", null);
+    }
 
     /// <summary>Por quantos minutos quem lançou a saída pode desfazê-la sozinho (depois, só quem tem Financeiro.Estornar).</summary>
     public const int MinutosParaDesfazerSaida = 10;
@@ -161,6 +198,7 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
             var estorno = saida.Estornar(motivo ?? string.Empty, Hoje, sessao, Autor, Agora);
             Dados.Adicionar(estorno);
             Auditar("balcao.saida.estornada", nameof(Movimento), saida.Id, $"Saída estornada: {Moeda(Math.Abs(saida.Valor))}, {saida.Descricao}", estorno.MotivoDoEstorno);
+            await DesfazerAbateDaDevolucaoAsync(saida.Id, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return estorno.Id;
         }, ct);
