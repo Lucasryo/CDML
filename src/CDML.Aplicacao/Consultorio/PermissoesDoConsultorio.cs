@@ -63,4 +63,13 @@ public static class PermissoesDoConsultorio
     [Permissao("Consultório", "emitir documento em nome do profissional",
         Descricao = "Preparar e imprimir laudo, atestado e afins em nome de um profissional de saúde, que assina, recebe o aviso e pode cancelar. A trilha guarda quem emitiu.")]
     public const string EmitirEmNome = "Consultorio.EmitirEmNome";
+
+    /// <summary>
+    /// Criar e editar os modelos de documento DA CLÍNICA (v105, dono, 02/12/2026): atestado, receita, pedido de exame, laudo,
+    /// encaminhamento e termo que valem para todos os profissionais, depois dos modelos de cada um. É texto de documento, não
+    /// prontuário: não lê paciente nem assina. Operação: o Gerente recebe sozinho; o Master tem tudo.
+    /// </summary>
+    [Permissao("Consultório", "modelos de documento da clínica",
+        Descricao = "Criar, editar e arquivar os modelos de documento que valem para todos os profissionais (atestado, receita, pedido de exame, laudo, encaminhamento e termo). Não abre prontuário nem assina.")]
+    public const string ModelosDaClinica = "Consultorio.ModelosDaClinica";
 }

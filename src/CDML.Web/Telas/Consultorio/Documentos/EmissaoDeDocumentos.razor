@@ -21,7 +21,7 @@
 <PageTitle>Documentos · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Documentos" Serve="Emitir e reimprimir os documentos dos seus pacientes: receita, atestado, declaração, pedido de exame, laudo, encaminhamento, termo e controle especial.">
     <Acoes>
-        <Botao Tipo="texto" Compacto="true" Href="consultorio/modelos?aba=textos" data-acao="meus-modelos">Meus modelos</Botao>
+        <Botao Tipo="texto" Compacto="true" Icone="mais" Href="consultorio/modelos?novo=1" data-acao="criar-modelo">Criar modelo</Botao>
         @* Dono, 20/11/2026: o médico emite sem entrar em atendimento. Quem não assina (Master e Gerente) vê o botão desligado com o motivo. *@
         @* Configuração › Recursos: "Documento sem atendimento" desligado tira o "Novo documento" e o "Emitir sem atendimento". *@
         @if (_semAtendimento)

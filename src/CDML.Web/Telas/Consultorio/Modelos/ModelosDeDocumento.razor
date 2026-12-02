@@ -1,0 +1,187 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IDocumentosNaTela Servico
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@* Os modelos de documento e os textos prontos (v105, dono, 02/12/2026: "não encontrei a parte de criar modelos"): a primeira aba
+   de Meus modelos, com o "Novo modelo" no topo. O médico cria os dele (atestado, receita, pedido de exame, laudo, encaminhamento,
+   termo, frase e modelo da evolução); a gestão (Master e Gerente) cria os DA CLÍNICA, que valem para todos e aparecem no documento
+   depois dos do médico. Texto puro, sem chave: os dados do paciente saem sozinhos no cabeçalho da folha. Saiu de MeusModelos. *@
+
+<div class="linha g-8 linha--quebra" data-modelos-de-documento>
+    <p class="t-12 suave cresce">@Explica</p>
+    <Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="novo-texto">Novo modelo</Botao>
+</div>
+@if (_texto is { } t)
+{
+    <form class="cartao pilha g-16 entra" @onsubmit="SalvarAsync" @onsubmit:preventDefault data-form-texto>
+        @if (M.Ligado && M.CuidaDaClinica && t.Id is null)
+        {
+            <div class="linha g-8" role="group" aria-label="De quem é o modelo">
+                <button type="button" class="filtro" aria-pressed="@(!t.DaClinica ? "true" : "false")" @onclick="() => t.DaClinica = false" data-de-quem="meu">Só meu</button>
+                <button type="button" class="filtro" aria-pressed="@(t.DaClinica ? "true" : "false")" @onclick="() => ParaAClinica(t)" data-de-quem="clinica">Da clínica (todos)</button>
+            </div>
+        }
+        <div class="atendimento-atestado">
+            <CampoSelecao Rotulo="Para" Id="mt-tipo" Opcoes="Tipos(t.DaClinica)" @bind-Valor="t.Tipo" Classe="larg-campo-medio" Atributos="@(t.Id is null ? null : new Dictionary<string, object> { ["disabled"] = true })" />
+            <CampoTexto Rotulo="Nome" Id="mt-nome" @bind-Valor="t.Nome" Opcional="@(t.Tipo == nameof(TipoDeModeloDeTexto.FraseDaEvolucao))" Exemplo="@ExemploDeNome(t.Tipo)" Erro="@_r?.Erro("Nome")" />
+        </div>
+        <Campo Rotulo="@RotuloDoTexto(t.Tipo)" Id="mt-texto" Erro="@_r?.Erro("Texto")" Dica="@DicaDoTexto(t.Tipo)">
+            <textarea class="entrada atendimento-texto" id="mt-texto" rows="6" value="@t.Texto" @oninput="e => t.Texto = e.Value?.ToString()" data-campo-texto-modelo></textarea>
+        </Campo>
+        @if (t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao) && !t.DaClinica)
+        {
+            <div class="linha g-16 linha--quebra compartilhar">
+                <span class="pilha g-4 cresce"><span class="forte">Compartilhar com a clínica</span><span class="t-12 suave">Os colegas o veem em "Usar modelo", depois dos deles. Só você edita.</span></span>
+                <Interruptor Rotulo="Compartilhar com a clínica" Valor="t.Compartilhado" ValorChanged="v => t.Compartilhado = v" data-compartilhar />
+            </div>
+        }
+        <div class="linha g-8">
+            <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…" data-acao="salvar-texto">Salvar</Botao>
+            <Botao Tipo="texto" OnClick="() => _texto = null">Cancelar</Botao>
+        </div>
+    </form>
+}
+@if (M.Textos.Count == 0)
+{
+    <EstadoVazio Titulo="Nenhum modelo ainda" Texto="@(M.Ligado ? "Guarde o atestado, a receita, o pedido de exame, o laudo, o encaminhamento ou o termo que você repete, e as frases da evolução." : "Crie os modelos de documento da clínica: todos os profissionais os veem ao emitir, depois dos próprios.")" />
+}
+else
+{
+    @foreach (var g in M.Textos.GroupBy(x => x.Tipo).OrderBy(g => Ordem(g.Key)))
+    {
+        <section class="pilha g-8" data-grupo-texto="@g.Key">
+            <h2 class="cartao__titulo">@RotulosDosDocumentos.Rotulo(g.Key)</h2>
+            <ul class="ficha-lista cartao">
+                @foreach (var x in g.OrderBy(x => x.DaClinica).ThenBy(x => x.Nome))
+                {
+                    <li class="ficha-lista__item" data-texto="@x.Nome" data-da-clinica="@(x.DaClinica ? "sim" : null)">
+                        <div class="ficha-lista__linha doc-v8__linha-modelo">
+                            <Celula Sub="@Encurtar(MarcadoresDoDocumento.SemChaves(x.Texto))">@x.Nome</Celula>
+                            <span class="cresce"></span>
+                            @if (x.DaClinica) {<Selo Texto="Da clínica" Tipo="sucesso" />}
+                            else if (x.Compartilhado) {<Selo Texto="Compartilhado" Tipo="info" />}
+                            @if (!x.DaClinica || M.CuidaDaClinica)
+                            {
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => Editar(x)" data-acao="editar-texto">Editar</Botao>
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => ArquivarAsync(x)" data-acao="arquivar-texto">Arquivar</Botao>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    /// <summary>Os modelos lidos (Meus modelos): os do médico e os da clínica, e se a pessoa cuida dos da clínica.</summary>
+    [Parameter, EditorRequired] public ModelosDoProfissional M { get; set; } = default!;
+
+    /// <summary>O recurso "Modelos da evolução do médico": desligado, o modelo da evolução some da lista de tipos.</summary>
+    [Parameter] public bool ModelosDaEvolucao { get; set; } = true;
+
+    /// <summary>Chegou por "Criar modelo" (?novo=1): o formulário já vem aberto.</summary>
+    [Parameter] public bool AbrirNovo { get; set; }
+
+    /// <summary>Gravou ou arquivou: a tela relê os modelos.</summary>
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private sealed class Formulario
+    {
+        public Guid? Id { get; set; }
+        public string Tipo { get; set; } = nameof(TipoDeModeloDeTexto.Atestado);
+        public string? Nome { get; set; }
+        public string? Texto { get; set; }
+        public bool Compartilhado { get; set; }
+        public bool DaClinica { get; set; }
+    }
+
+    private Formulario? _texto;
+    private ResultadoDaAcao? _r;
+    private bool _abriu;
+
+    private string Explica => M.Ligado
+        ? "O modelo aparece ao emitir o documento: os seus primeiro, depois os da clínica. Os dados do paciente saem sozinhos no cabeçalho."
+        : "Os modelos da clínica valem para todos os profissionais e aparecem ao emitir, depois dos de cada um.";
+
+    protected override void OnParametersSet()
+    {
+        if (AbrirNovo && !_abriu) { _abriu = true; Novo(); }
+    }
+
+    private void Novo()
+    {
+        _r = null;
+        _texto = new Formulario { DaClinica = !M.Ligado && M.CuidaDaClinica };
+    }
+
+    private static void ParaAClinica(Formulario t)
+    {
+        t.DaClinica = true;
+        if (!Enum.TryParse<TipoDeModeloDeTexto>(t.Tipo, out var x) || !TiposDeModeloDeDocumento.EhDeDocumento(x)) t.Tipo = nameof(TipoDeModeloDeTexto.Atestado);
+    }
+
+    private void Editar(ModeloDeTextoNaTela x)
+    {
+        _r = null;
+        _texto = new Formulario { Id = x.Id, Tipo = x.Tipo.ToString(), Nome = x.Nome, Texto = MarcadoresDoDocumento.SemChaves(x.Texto), Compartilhado = x.Compartilhado && !x.DaClinica, DaClinica = x.DaClinica };
+    }
+
+    /// <summary>Os tipos do formulário: os de documento primeiro; o da clínica só tem documento (a evolução é de cada médico).</summary>
+    private IReadOnlyList<Opcao> Tipos(bool daClinica) =>
+        TiposDeModeloDeDocumento.Todos
+            .Concat(daClinica ? [] : new[] { TipoDeModeloDeTexto.FraseDaEvolucao }.Concat(ModelosDaEvolucao ? [TipoDeModeloDeTexto.ModeloDaEvolucao] : Array.Empty<TipoDeModeloDeTexto>()))
+            .Select(t => new Opcao(t.ToString(), RotulosDosDocumentos.Rotulo(t))).ToList();
+
+    private static int Ordem(TipoDeModeloDeTexto t)
+    {
+        var i = TiposDeModeloDeDocumento.Todos.ToList().IndexOf(t);
+        return i >= 0 ? i : 10 + (int)t;
+    }
+
+    private static string ExemploDeNome(string tipo) => tipo switch
+    {
+        nameof(TipoDeModeloDeTexto.Atestado) => "Repouso de 3 dias",
+        nameof(TipoDeModeloDeTexto.Receita) => "Analgesia simples",
+        nameof(TipoDeModeloDeTexto.PedidoDeExame) => "Check-up",
+        _ => "Infiltração no joelho",
+    };
+
+    private static string RotuloDoTexto(string tipo) => tipo switch
+    {
+        nameof(TipoDeModeloDeTexto.Receita) => "Medicamentos (um por linha)",
+        nameof(TipoDeModeloDeTexto.PedidoDeExame) => "Exames",
+        nameof(TipoDeModeloDeTexto.Atestado) => "Observação do atestado",
+        _ => "Texto",
+    };
+
+    private static string? DicaDoTexto(string tipo) => tipo switch
+    {
+        nameof(TipoDeModeloDeTexto.ModeloDaEvolucao) => "O texto inteiro da evolução, com os campos a preencher (ex.: PA: ___ mmHg).",
+        nameof(TipoDeModeloDeTexto.Atestado) => "Os dias e o CID se escolhem ao emitir; aqui vai só a observação.",
+        _ => null,
+    };
+
+    private static string Encurtar(string t) => t.Length <= 96 ? t : string.Concat(t.AsSpan(0, 95), "…");
+
+    private async Task SalvarAsync()
+    {
+        if (_texto is not { } t) return;
+        var tipo = Enum.TryParse<TipoDeModeloDeTexto>(t.Tipo, out var x) ? x : TipoDeModeloDeTexto.Atestado;
+        _r = await Servico.SalvarTextoAsync(t.Id, new ModeloDeTextoInformado(tipo, t.Nome, t.Texto, tipo == TipoDeModeloDeTexto.ModeloDaEvolucao && t.Compartilhado && !t.DaClinica, t.DaClinica));
+        if (!_r.Ok) { if (_r.Erros.Count == 0) Notificacoes.Erro(_r.Mensagem); return; }
+        Notificacoes.Sucesso(_r.Mensagem);
+        (_texto, _r) = (null, null);
+        await OnMudou.InvokeAsync();
+    }
+
+    private async Task ArquivarAsync(ModeloDeTextoNaTela x)
+    {
+        if (!await Dialogos.ConfirmarAsync($"Arquivar \"{x.Nome}\"?", x.DaClinica ? "Ele sai da lista de todos os profissionais. Os documentos já emitidos não mudam." : "Ele sai da lista dos documentos. Os já emitidos não mudam.", "Arquivar")) return;
+        var r = await Servico.ArquivarTextoAsync(x.Id);
+        if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        await OnMudou.InvokeAsync();
+    }
+}

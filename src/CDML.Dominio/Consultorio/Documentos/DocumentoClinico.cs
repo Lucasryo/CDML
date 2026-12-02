@@ -193,6 +193,27 @@ public enum TipoDeModeloDeTexto
     /// ("PA: ___"). No atendimento, "Usar modelo" lista os dele, depois os da clínica (compartilhados) e os da especialidade.
     /// </summary>
     ModeloDaEvolucao = 5,
+
+    /// <summary>v105 (dono, 02/12/2026: "não encontrei a parte de criar modelos"): a observação do atestado.</summary>
+    Atestado = 6,
+
+    /// <summary>v105: os medicamentos da receita, um por linha.</summary>
+    Receita = 7,
+
+    /// <summary>v105: o exame (ou os exames) do pedido.</summary>
+    PedidoDeExame = 8,
+}
+
+/// <summary>Os modelos de DOCUMENTO (o que sai numa folha): os que a clínica também tem (<see cref="ModeloDaClinica"/>).</summary>
+public static class TiposDeModeloDeDocumento
+{
+    public static readonly IReadOnlyList<TipoDeModeloDeTexto> Todos =
+    [
+        TipoDeModeloDeTexto.Atestado, TipoDeModeloDeTexto.Receita, TipoDeModeloDeTexto.PedidoDeExame, TipoDeModeloDeTexto.Laudo,
+        TipoDeModeloDeTexto.Encaminhamento, TipoDeModeloDeTexto.TermoDeConsentimento,
+    ];
+
+    public static bool EhDeDocumento(TipoDeModeloDeTexto tipo) => Todos.Contains(tipo);
 }
 
 /// <summary>
