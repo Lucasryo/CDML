@@ -106,6 +106,8 @@ public class DocumentosTelaTests : ContextoDasTelas
         pagina.FindAll("[data-fornecedor]").Should().HaveCount(2);
         pagina.FindAll("[data-via] [data-paciente]").Should().OnlyContain(p => p.TextContent == linha.Paciente);
         pagina.FindAll("[data-via] [data-cpf]").Should().HaveCount(2, "o modelo novo pede o CPF do paciente");
+        pagina.FindAll("[data-via] > .dados > .dados__par > :is([data-paciente], [data-cpf])").Should()
+            .HaveCount(4, "o paciente em linha corrida, cada par inteiro (ParDaFolha, v105), para a via caber numa página");
         pagina.FindAll("[data-via] [data-itens] li").Should().HaveCount(2).And.OnlyContain(li => li.TextContent.StartsWith("Sertralina", StringComparison.Ordinal));
         pagina.Find(".botao--principal").TextContent.Should().Be("Imprimir as 2 vias");
     }

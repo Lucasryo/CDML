@@ -132,8 +132,8 @@ else
                 </dl>
             </section>
             <dl class="dados">
-                <dt>Paciente</dt><dd data-paciente>@d.Paciente</dd>
-                <dt>CPF</dt><dd class="num" data-cpf>@(d.CpfDoPaciente ?? "")</dd>
+                <ParDaFolha Rotulo="Paciente" data-paciente>@d.Paciente</ParDaFolha>
+                <ParDaFolha Rotulo="CPF" class="num" data-cpf>@(d.CpfDoPaciente ?? "")</ParDaFolha>
             </dl>
             <div class="pilha g-8">
                 <span class="t-12 suave">Prescrição</span>
