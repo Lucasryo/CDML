@@ -729,11 +729,15 @@ public sealed partial class ConsultorioDaPrevia
                 Semear(pacienteId, nomeDoPaciente, minha?.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
             }
 
-            return banco.Anexos.Values.Where(a => a.PacienteId == pacienteId && !banco.Apagados.ContainsKey(a.Dados.Id)).Select(a => a.Dados).OrderByDescending(a => a.EnviadoEm).ToList();
+            // Como o motor (Chefe, 02/12): quem só vê as evoluções, sem o prontuário, vê só os exames trazidos.
+            var soTrazidos = !usuario.Pode(PermissoesDoConsultorio.VerProntuario) && usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes);
+            return banco.Anexos.Values.Where(a => a.PacienteId == pacienteId && !banco.Apagados.ContainsKey(a.Dados.Id) && (!soTrazidos || a.AgendamentoId is not null))
+                .Select(a => a.Dados).OrderByDescending(a => a.EnviadoEm).ToList();
         }
 
         public async Task<ArquivoDoAnexo?> AbrirAnexoAsync(Guid anexoId, CancellationToken ct = default) =>
-            await LeProntuarioAsync(ct) && banco.Anexos.TryGetValue(anexoId, out var a)
+            banco.Anexos.TryGetValue(anexoId, out var a) && !banco.Apagados.ContainsKey(anexoId)
+            && (await LeProntuarioAsync(ct) || usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes) && a.AgendamentoId is not null)
                 ? new ArquivoDoAnexo(new MemoryStream(a.Bytes, false), a.Dados.NomeOriginal, a.Dados.TipoDeConteudo)
                 : null;
 

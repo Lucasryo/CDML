@@ -178,4 +178,30 @@ public partial class ConsultorioNoBancoTests
         Dra(c);
         (await Leituras(a).AnexosAsync(c.Paciente)).Select(x => x.Id).Should().Contain(laudo, "o laudo continua na ficha");
     }
+
+    [FatoComBanco]
+    public async Task Quem_ve_as_evolucoes_abre_o_exame_trazido_mas_nao_o_laudo_e_o_medico_abre_os_dois()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await MarcadoAsync(c, 15);
+        var trazido = (await Atos(a).AnexarAsync(Trazido(c, ag, "hemograma-ficticio.pdf"), new MemoryStream(PdfFicticio))).Valor;
+        Dra(c);
+        var laudo = (await Atos(a).AnexarAsync(new AnexoInformado(c.Paciente, null, TipoDeAnexo.ResultadoDeExame, "laudo-ficticio", null, "laudo-ficticio.pdf",
+            "application/octet-stream"), new MemoryStream(PdfFicticio))).Valor;
+
+        // A recepção com "ver e imprimir evoluções" (Chefe, 02/12, o padrão mais seguro): só o exame trazido, nunca o laudo do médico.
+        a.Usuario.Entrar("Joana Recepção", [.. DaRecepcao, PermissoesDoConsultorio.VerEImprimirEvolucoes], Guid.NewGuid());
+        (await Leituras(a).AnexosAsync(c.Paciente)).Select(x => x.Id).Should().Equal(trazido);
+        (await Leituras(a).AbrirAnexoAsync(trazido)).Should().NotBeNull();
+        (await Leituras(a).AbrirAnexoAsync(laudo)).Should().BeNull("o laudo é do prontuário, não da recepção");
+        (await ExamesTrazidos(a).MiniaturaAsync(laudo)).Should().BeNull();
+        (await a.Banco().Set<LeituraDoProntuario>().CountAsync(l => l.ReferenciaId == laudo)).Should().Be(0, "nada foi lido do laudo");
+
+        // O médico, que lê o prontuário, abre os dois, como antes da v100.
+        Dra(c);
+        (await Leituras(a).AnexosAsync(c.Paciente)).Select(x => x.Id).Should().BeEquivalentTo([trazido, laudo]);
+        (await Leituras(a).AbrirAnexoAsync(trazido)).Should().NotBeNull();
+        (await Leituras(a).AbrirAnexoAsync(laudo)).Should().NotBeNull();
+    }
 }

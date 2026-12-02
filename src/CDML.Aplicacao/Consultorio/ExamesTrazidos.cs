@@ -15,7 +15,8 @@ public sealed record ExamesDoHorario(bool PodeAnexar, bool PodeAbrir, IReadOnlyL
 /// <summary>
 /// v100 (dono, 01/12/2026): "anexar exames no ato do agendamento ou na Recepção do dia, e o médico conseguir ver no atendimento".
 /// O anexo é o de sempre (AnexoDoPaciente, a mesma porta de arquivos e o mesmo visor), ligado ao paciente E ao horário. Anexar é a
-/// permissão de anexar; abrir é a do prontuário ou a de ver as evoluções (quem vê a evolução vê o exame). Tirar só com motivo.
+/// permissão de anexar; abrir é a do prontuário ou a de ver as evoluções (quem vê a evolução vê o exame trazido, e só ele: Chefe,
+/// 02/12). Tirar só com motivo.
 /// </summary>
 public interface IServicoDosExamesTrazidos
 {
@@ -41,7 +42,7 @@ public sealed class ServicoDosExamesTrazidos(IDadosDoFinanceiro dados, IUsuarioA
     public async Task<ExamesDoHorario> DoAgendamentoAsync(Guid agendamentoId, CancellationToken ct = default)
     {
         var anexa = Usuario.Pode(PermissoesDoConsultorio.Anexar);
-        var abre = await LeAnexosAsync(ct).ConfigureAwait(false);
+        var abre = await LeExamesTrazidosAsync(ct).ConfigureAwait(false);
         if (!anexa && !abre)
         {
             return new ExamesDoHorario(false, false, []);
@@ -54,7 +55,7 @@ public sealed class ServicoDosExamesTrazidos(IDadosDoFinanceiro dados, IUsuarioA
 
     public async Task<IReadOnlyList<AnexoNaTela>> DoAtendimentoAsync(Guid atendimentoId, CancellationToken ct = default)
     {
-        if (!await LeAnexosAsync(ct).ConfigureAwait(false))
+        if (!await LeExamesTrazidosAsync(ct).ConfigureAwait(false))
         {
             return [];
         }
@@ -90,12 +91,12 @@ public sealed class ServicoDosExamesTrazidos(IDadosDoFinanceiro dados, IUsuarioA
 
     public async Task<ArquivoDoAnexo?> MiniaturaAsync(Guid anexoId, CancellationToken ct = default)
     {
-        if (!await LeAnexosAsync(ct).ConfigureAwait(false))
+        if (!await LeExamesTrazidosAsync(ct).ConfigureAwait(false))
         {
             return null;
         }
 
-        var a = await Dados.PrimeiroAsync(Dados.Ler<AnexoDoPaciente>().Where(x => x.Id == anexoId && x.ApagadoEm == null), ct).ConfigureAwait(false);
+        var a = await Dados.PrimeiroAsync(Dados.Ler<AnexoDoPaciente>().Where(x => x.Id == anexoId && x.ApagadoEm == null && x.AgendamentoId != null), ct).ConfigureAwait(false);
         if (a is null || !a.TipoDeConteudo.StartsWith("image/", StringComparison.Ordinal))
         {
             return null;
