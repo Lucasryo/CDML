@@ -34,7 +34,7 @@
         @if (_visao is "dia" or "semana")
         {
             <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => MudarDiaAsync(-1)" RotuloAcessivel="@(_visao == "semana" ? "Semana anterior" : "Dia anterior")" data-acao="anterior" />
-            <h2 class="pagina__nav-dia" data-dia="@_dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@TituloDoPeriodo()</h2>
+            <EscolhaDoDia Id="ag-dia" Dia="_dia" Rotulo="@TituloDoPeriodo()" RotuloAcessivel="@TituloDoPeriodo()" OnEscolher="IrParaODiaAsync" />
             <Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => MudarDiaAsync(1)" RotuloAcessivel="@(_visao == "semana" ? "Próxima semana" : "Próximo dia")" data-acao="proximo" />
             @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="IrParaHojeAsync" data-acao="hoje">Hoje</Botao>}
         }

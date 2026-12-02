@@ -1,0 +1,121 @@
+@implements IDisposable
+@inject CDML.Web.Contratos.IFilaNaTela Fila
+@inject Microsoft.Extensions.DependencyInjection.IServiceScopeFactory Escopos
+@inject IJSRuntime JS
+@inject ILogger<EscolhaDoDia> Log
+@* O dia (ou o período) do topo como um botão que abre o calendário: o mesmo painel do CampoData, logo abaixo no computador e
+   folha que sobe no celular. Riscados: os dias em que a clínica não abre (A clínica › horário) e os feriados. Esc fecha e
+   devolve o foco ao botão; aberto, o foco vai ao dia escolhido e as setas andam pelos dias. Nasceu na Recepção do dia (v96,
+   dono, 30/11/2026: "coloca um calendário"); v103 (dono, 02/12/2026: "calendário também na agenda") passou a componente, usado
+   também na Agenda. O h2 guarda o dia em data-dia (yyyy-MM-dd): os robôs leem dele. *@
+
+<div class="campo-data recepcao-dia" data-calendario-do-dia>
+    <h2 class="pagina__nav-dia" data-dia="@Dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">
+        <button type="button" class="recepcao-dia__botao" @ref="_botao" aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")"
+                aria-controls="@(_aberto ? IdDoCalendario : null)" aria-label="@($"{RotuloAcessivel}. Escolher outro dia no calendário")"
+                @onclick="AlternarAsync" data-acao="escolher-dia"><span>@Rotulo</span><Icone Nome="abre" /></button>
+    </h2>
+    @if (_aberto)
+    {
+        <div class="campo-data__veu" @onclick="FecharAsync" aria-hidden="true"></div>
+        <div class="campo-data__painel" role="dialog" aria-modal="false" aria-label="Escolher o dia" data-calendario-de="@Id" @onkeydown="TeclaAsync">
+            <div class="campo-data__cab-folha"><span class="t-16 forte">Escolher o dia</span><Botao Tipo="icone" Compacto="true" Icone="fechar" RotuloAcessivel="Fechar o calendário" OnClick="FecharAsync" /></div>
+            <Calendario Id="@IdDoCalendario" Valor="Dia" ValorChanged="EscolherAsync" Rotulo="Escolher o dia" Inicio="Dia"
+                        SituacaoDoDia="SituacaoNaClinica" OnMesVisivel="MesVisivelAsync" OnFechar="FecharAsync" />
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>A raiz dos ids: o painel leva data-calendario-de="{Id}" e o calendário, id="{Id}-calendario" (rd-dia, ag-dia).</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+
+    /// <summary>O dia da tela: vem marcado no calendário e vai para o data-dia do título.</summary>
+    [Parameter, EditorRequired] public DateOnly Dia { get; set; }
+
+    /// <summary>O que o botão mostra ("qui, 12/11" ou "seg, 09/11 a dom, 15/11").</summary>
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+
+    /// <summary>O período por extenso, para o leitor de tela.</summary>
+    [Parameter, EditorRequired] public string RotuloAcessivel { get; set; } = string.Empty;
+
+    /// <summary>O dia escolhido (só quando é outro): a tela vai para ele (na semana, a semana dele).</summary>
+    [Parameter] public EventCallback<DateOnly> OnEscolher { get; set; }
+
+    private string IdDoCalendario => $"{Id}-calendario";
+    private bool _aberto, _focar;
+    private ElementReference _botao;
+    private IReadOnlyList<DayOfWeek>? _diasQueAClinicaAbre;
+    private readonly Dictionary<int, HashSet<DateOnly>> _feriadosDoAno = [];
+    private readonly CancellationTokenSource _fim = new();
+
+    private async Task AlternarAsync()
+    {
+        if (_aberto) { await FecharAsync(); return; }
+        _aberto = true;
+        _focar = true;
+    }
+
+    private async Task FecharAsync()
+    {
+        _aberto = false;
+        try { await _botao.FocusAsync(); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { /* sem JS, o foco fica */ }
+    }
+
+    private async Task TeclaAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await FecharAsync();
+    }
+
+    private async Task EscolherAsync(DateOnly dia)
+    {
+        await FecharAsync();
+        if (dia != Dia) await OnEscolher.InvokeAsync(dia);
+    }
+
+    /// <summary>O mês que o calendário mostra: o horário da clínica (uma leitura) e os feriados do ano (calculados). Falha: sem marca.</summary>
+    private async Task MesVisivelAsync(DateOnly mes)
+    {
+        if (_diasQueAClinicaAbre is null)
+        {
+            try { _diasQueAClinicaAbre = (await Fila.HorarioDaClinicaAsync(_fim.Token)).Dias; }
+            catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Calendário do dia: horário da clínica não lido")) { _diasQueAClinicaAbre = []; }
+        }
+
+        if (!_feriadosDoAno.ContainsKey(mes.Year))
+        {
+            try
+            {
+                // Escopo próprio por chamada: a tela lê em paralelo e não pode dividir o banco (LeiturasEmParaleloNoBancoTests).
+                await using var escopo = Escopos.CreateAsyncScope();
+                _feriadosDoAno[mes.Year] = escopo.ServiceProvider.GetService<CDML.Aplicacao.Portas.ICalendarioDeDiasUteis>()?.FeriadosDoAno(mes.Year).Select(f => f.Data).ToHashSet() ?? [];
+            }
+            catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Calendário do dia: feriados não lidos")) { _feriadosDoAno[mes.Year] = []; }
+        }
+    }
+
+    /// <summary>Riscado: feriado ou dia em que a clínica não abre. O resto, sem marca.</summary>
+    private SituacaoDoDia? SituacaoNaClinica(DateOnly d) =>
+        _feriadosDoAno.TryGetValue(d.Year, out var feriados) && feriados.Contains(d) ? SituacaoDoDia.Feriado
+        : _diasQueAClinicaAbre is { Count: > 0 } dias && !dias.Contains(d.DayOfWeek) ? SituacaoDoDia.SemAtendimento
+        : null;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focar || !_aberto) return;
+        _focar = false;
+        try
+        {
+            await JS.InvokeVoidAsync("cdml.mostrarCalendario", IdDoCalendario);
+            await JS.InvokeVoidAsync("cdml.focarDiaDoCalendario", IdDoCalendario);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { /* sem JS, o calendário segue */ }
+    }
+
+    public void Dispose()
+    {
+        _fim.Cancel();
+        _fim.Dispose();
+    }
+}

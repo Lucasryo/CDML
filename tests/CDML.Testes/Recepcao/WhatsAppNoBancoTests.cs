@@ -381,7 +381,7 @@ public partial class WhatsAppNoBancoTests
         (await a.Banco().Set<Agendamento>().CountAsync(x => x.Inicio == new TimeOnly(16, 0))).Should().Be(0, "o sistema não marca sozinho");
     }
 
-    [Fact]
+    [FatoComBanco]
     public async Task Lista_de_espera_avisa_a_vaga_pelo_whatsapp_so_com_a_oferta_ligada_e_nunca_duas_vezes()
     {
         var desligada = await CenarioAsync(ligar: false);

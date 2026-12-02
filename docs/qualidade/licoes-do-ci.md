@@ -322,3 +322,18 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 
 - O que aconteceu (v102, 02/12): o médico precisava da lista de Pacientes. Dar `Consultorio.Atender` à rota /recepcao/pacientes faria o setor Recepção aparecer no menu do médico (o menu pergunta a permissão da rota).
 - Regra: a outra área ganha uma rota própria (`/consultorio/pacientes`, PacientesDoConsultorio.razor) que embute o MESMO componente com um parâmetro (`DoConsultorio`), e o serviço libera a leitura para a permissão dela. As ações de cada área continuam pela permissão de cada ação. Teste: HistoricoDoMedicoTests (o médico abre a porta do Consultório e não a da Recepção).
+
+## 48. Peça de tela que já existe numa tela vira componente antes de ir para a segunda
+
+- O que aconteceu (v103, 02/12): o dono pediu na Agenda o calendário que a Recepção do dia já tinha. Copiar o bloco (botão, véu, painel, teclado, foco, leitura do horário e dos feriados) seria a segunda cópia de ~70 linhas, numa Agenda presa no limite de tamanho.
+- Regra: a peça sai para `Design/` (aqui, `EscolhaDoDia.razor`) com os MESMOS marcadores (`data-calendario-do-dia`, `data-acao=escolher-dia`, `data-calendario-de={Id}`, `h2[data-dia]`), e a tela de origem passa a usá-la no mesmo commit. Os testes antigos da tela de origem (RecepcaoTelaTests) rodam sem mudar uma linha: é a prova de que o comportamento ficou. Painel que abre em 768: o robô mede o retângulo do painel contra a janela (CalendarioNaAgendaTests).
+
+## 49. Componente novo em `Design/` entra no ManualVivo no mesmo commit
+
+- O que aconteceu (v103, 02/12): `EscolhaDoDia.razor` nasceu em `Design/` sem linha no `ManualVivo` (nem em `Mostrados` nem em `NasTelas`). `ManualVisualTests.Todo_componente_do_Design_esta_no_manual_ou_nas_telas` caiu no CI e a falha rápida cancelou os outros jobs.
+- Regra: todo arquivo novo em `src/CDML.Web/Design/` ganha, no mesmo commit, uma linha em `ManualVivo.NasTelas` (com o porquê) ou entra em `Mostrados`. Antes de entregar, rode `--filter ManualVisualTests` junto do filtro da mudança.
+
+## 50. Componente levado a outra tela: rótulo mais longo, conferir no celular o que fica ao lado
+
+- O que aconteceu (v103, 02/12): o botão do dia (EscolhaDoDia) veio da Recepção do dia, onde o rótulo é curto ("Quinta-feira"), para a Agenda, onde é longo ("Quinta-feira, 03/12/2026" ou a semana). Em 390 px o texto vazou por cima da seta "Próximo dia", e o robô AgendaRolaNaTrocaDeDia não conseguiu clicar nela.
+- Regra: peça que vai para outra tela roda com o rótulo MAIS LONGO dessa tela nos robôs que já existem dela (não só no robô novo) e em 390. O botão encolhe (`min-width: 0`) e quebra a linha dentro dele; nunca vaza sobre o vizinho.

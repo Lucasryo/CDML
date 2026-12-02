@@ -59,6 +59,17 @@ public class HistoricoDoMedicoTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Em_Consultorio_Pacientes_com_paciente_no_endereco_vai_direto_a_ficha_e_nao_ao_cartao_da_recepcao()
+    {
+        VerComoProfissional();
+        var pid = Guid.NewGuid();
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo($"consultorio/pacientes?paciente={pid}");
+        RenderComponent<PacientesDoConsultorio>();
+        nav.Uri.Should().EndWith($"/pacientes/{pid}?aba=evolucoes");
+    }
+
+    [Fact]
     public async Task Na_ficha_quem_le_o_prontuario_ve_o_historico_de_evolucoes_em_cima()
     {
         VerComoMaster();
@@ -70,6 +81,7 @@ public class HistoricoDoMedicoTests : ContextoDasTelas
             || f.FindAll("[data-historico-de-evolucoes]").Any(s => s.TextContent.Contains("Nenhuma evolução", StringComparison.Ordinal)));
         f.Find("[data-historico-de-evolucoes] h2").TextContent.Should().Be("Histórico de evoluções");
         f.FindAll("[data-linha-do-tempo]").Should().ContainSingle("a linha do tempo continua, abaixo");
+        f.FindAll("[data-acao=imprimir-evolucoes-da-ficha]").Should().ContainSingle("um botão de imprimir só, nas ferramentas da linha do tempo");
     }
 
     [Fact]

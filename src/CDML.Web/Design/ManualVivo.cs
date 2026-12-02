@@ -112,7 +112,7 @@ public static partial class ManualVivo
     {
         ["Abas"] = "lista com contagem", ["AjudaDaTela"] = "o ? de cada tela", ["AssinaturaDaFolha"] = "folha A4",
         ["BarraDeFiltros"] = "lista", ["Busca"] = "lista", ["Calendario"] = "agenda", ["CamadaDeDialogos"] = "moldura",
-        ["Campo"] = "moldura dos campos (já aparece em cada campo)", ["CampoData"] = "formulário", ["CampoEscolha"] = "formulário",
+        ["Campo"] = "moldura dos campos (já aparece em cada campo)", ["CampoData"] = "formulário", ["EscolhaDoDia"] = "título do dia da Recepção do dia e da Agenda (v103)", ["CampoEscolha"] = "formulário",
         ["CampoSelecao"] = "formulário", ["CartaoDaPessoa"] = "ficha", ["CartaoEmDestaque"] = "painel", ["Celula"] = "tabela",
         ["ChipDePrazo"] = "contas", ["ConferidosDoFluxo"] = "guia", ["Contagem"] = "abas", ["DetalheNoLugar"] = "pop-out",
         ["FaixaDeAcao"] = "lista", ["FalhaAoCarregar"] = "a falha de verdade (os testes reprovam tela aberta em falha)", ["FalhaDeApoio"] = "a falha de uma leitura de apoio (filtro, campo)", ["FaixaDeIndicadores"] = "painel", ["Filtro"] = "lista", ["Flutuante"] = "pop-out",

@@ -238,6 +238,11 @@
   .pagina__nav .recepcao-dia { flex: 1 1 0; min-width: 0; }
   .pagina__nav .recepcao-dia .pagina__nav-dia { flex: 1; margin: 0; }
   .pagina__nav .recepcao-dia__botao { width: 100%; justify-content: center; border: var(--traco-1) solid var(--cor-fio); }
+  /* v103: na Agenda o rótulo é longo ("Quinta-feira, 03/12/2026" ou a semana): o botão encolhe e quebra a linha dentro dele,
+     em vez de vazar por cima da seta do próximo dia (robô AgendaRolaNaTrocaDeDia em 390). */
+  .pagina__nav .recepcao-dia .pagina__nav-dia { min-width: 0; }
+  .pagina__nav .recepcao-dia__botao { min-width: 0; height: auto; min-height: var(--controle-48); white-space: normal; text-align: center; line-height: 1.25; }
+  .pagina__nav .recepcao-dia__botao > span { min-width: 0; overflow-wrap: anywhere; }
 }
 /* v100: no toque (e abaixo de 1024), os botões do WhatsApp têm 48 px, como os outros lugares da linha. */
 @media (pointer: coarse), (max-width: 1023px) {
