@@ -90,6 +90,8 @@ public sealed class ServicoDaVisaoDoConsultorio(IDadosDoFinanceiro dados, IUsuar
         var lista = await dados.ListarAsync(
             from a in dados.Ler<AgendaDoProfissional>()
             join p in dados.Ler<ProfissionalDaClinica>() on a.Id equals p.Id
+            // v106 (dono, 02/12/2026): o inativo sai do seletor; o já escolhido fica, para a tela não mostrar um valor que não está na lista.
+            where p.Ativo || p.Id == vista.ProfissionalId
             orderby p.Nome
             select new ProfissionalParaVer(p.Id, p.Nome), ct).ConfigureAwait(false);
         return new VisaoDoConsultorio(true, vista.Todos, vista.ProfissionalId, lista);
