@@ -71,6 +71,9 @@ public partial class ConsultorioNoBancoTests
         (await a.Banco().Set<LeituraDoProntuario>().CountAsync(l => l.Onde == OndeFoiLido.Anexo && l.ReferenciaId == noAtendimento[0].Id && l.UsuarioNome == "Dra. Ana Exemplo"))
             .Should().Be(1);
         (await ExamesTrazidos(a).MiniaturaAsync(noAtendimento[1].Id)).Should().NotBeNull("a foto tem miniatura");
+        // A miniatura é o arquivo inteiro: vê-la é ler o exame (revisão da Qualidade, v100).
+        (await a.Banco().Set<LeituraDoProntuario>().CountAsync(l => l.Onde == OndeFoiLido.Anexo && l.ReferenciaId == noAtendimento[1].Id
+            && l.Detalhe == "Miniatura do anexo" && l.UsuarioNome == "Dra. Ana Exemplo")).Should().Be(1);
         (await ExamesTrazidos(a).MiniaturaAsync(noAtendimento[0].Id)).Should().BeNull("o PDF tem ícone, não miniatura");
 
         // Os antigos também: a ficha e a linha do tempo.
@@ -151,5 +154,28 @@ public partial class ConsultorioNoBancoTests
         (await Leituras(a).AnexosAsync(c.Paciente)).Should().BeEmpty("o exame tirado não volta à ficha");
         (await Leituras(a).AbrirAnexoAsync(id)).Should().BeNull();
         (await Leituras(a).HistoricoAsync(c.Paciente))!.Itens.Should().NotContain(i => i.Tipo == TipoNoHistorico.Anexo);
+    }
+
+    [FatoComBanco]
+    public async Task Tirar_so_vale_para_exame_do_horario_e_nao_alcanca_o_laudo_do_medico()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+
+        // O médico anexa um laudo na ficha, sem horário (como o PDF de um exame DICOM).
+        Dra(c);
+        var laudo = (await Atos(a).AnexarAsync(new AnexoInformado(c.Paciente, null, TipoDeAnexo.ResultadoDeExame, "laudo-ficticio", null, "laudo-ficticio.pdf",
+            "application/octet-stream"), new MemoryStream(PdfFicticio))).Valor;
+
+        // A recepção, que anexa, não tira o que não é exame trazido para um horário.
+        Recepcao(c);
+        var r = await ExamesTrazidos(a).ApagarAsync(laudo, "Engano");
+        (r.Sucesso, r.Campo).Should().Be((false, "arquivo"));
+        var gravado = await a.Banco().Set<AnexoDoPaciente>().AsNoTracking().SingleAsync(x => x.Id == laudo);
+        (gravado.ApagadoEm, gravado.MotivoDaExclusao).Should().Be((null, null));
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "consultorio.anexo-apagado" && x.EntidadeId == laudo)).Should().Be(0);
+
+        Dra(c);
+        (await Leituras(a).AnexosAsync(c.Paciente)).Select(x => x.Id).Should().Contain(laudo, "o laudo continua na ficha");
     }
 }

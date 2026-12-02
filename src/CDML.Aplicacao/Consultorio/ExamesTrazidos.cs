@@ -74,8 +74,9 @@ public sealed class ServicoDosExamesTrazidos(IDadosDoFinanceiro dados, IUsuarioA
     public Task<Resultado> ApagarAsync(Guid anexoId, string? motivo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Anexar, async () =>
         {
-            var a = await ObterAsync(Dados.Consultar<AnexoDoPaciente>().Where(x => x.Id == anexoId), "Arquivo não encontrado: recarregue a tela.", "arquivo", ct)
-                .ConfigureAwait(false);
+            // Só o exame trazido para um horário: o laudo do médico e o PDF do DICOM (sem horário) não saem por aqui.
+            var a = await ObterAsync(Dados.Consultar<AnexoDoPaciente>().Where(x => x.Id == anexoId && x.AgendamentoId != null),
+                "Exame não encontrado neste horário: recarregue a tela.", "arquivo", ct).ConfigureAwait(false);
             a.Apagar(motivo, Autor, Agora);
             // O motivo vai para a trilha (quem, quando e por quê); o nome do arquivo, não (pode dizer o exame).
             Auditar("consultorio.anexo-apagado", nameof(AnexoDoPaciente), a.Id, "Arquivo tirado da ficha", a.MotivoDaExclusao);
@@ -100,6 +101,9 @@ public sealed class ServicoDosExamesTrazidos(IDadosDoFinanceiro dados, IUsuarioA
             return null;
         }
 
+        // A miniatura é o arquivo inteiro: ver a miniatura é ler o exame, e fica em "Quem leu o prontuário".
+        RegistrarLeitura(a.PacienteId, OndeFoiLido.Anexo, a.Id, "Miniatura do anexo");
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
         var conteudo = await arquivos.AbrirAsync(a.Chave, ct).ConfigureAwait(false);
         return conteudo is null ? null : new ArquivoDoAnexo(conteudo, a.NomeOriginal, a.TipoDeConteudo);
     }
