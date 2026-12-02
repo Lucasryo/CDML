@@ -37,12 +37,16 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
 {
     private readonly WebApplication _app;
     private readonly string _pastaDasChaves;
+    private readonly bool _donoDoBanco;
+    private readonly bool _donoDasChaves;
 
-    private HospedeiroDeTeste(WebApplication app, BancoDeTeste banco, string pasta)
+    private HospedeiroDeTeste(WebApplication app, BancoDeTeste banco, string pasta, bool donoDoBanco = true, bool donoDasChaves = true)
     {
         _app = app;
         Banco = banco;
         _pastaDasChaves = pasta;
+        _donoDoBanco = donoDoBanco;
+        _donoDasChaves = donoDasChaves;
     }
 
     public BancoDeTeste Banco { get; }
@@ -51,10 +55,14 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
 
     public IServiceProvider Servicos => _app.Services;
 
-    public static async Task<HospedeiroDeTeste> CriarAsync(int enviosPorMinuto = 1000, IReadOnlyDictionary<string, string?>? configuracao = null)
+    /// <param name="relogioDaSessao">v106: o relógio do cookie (ociosidade de 60 min) e das 10 horas; sem ele, o do sistema.</param>
+    /// <param name="mesmaClinica">v106: a outra cor da troca azul/verde: o mesmo banco; com <paramref name="mesmasChaves"/>, a
+    /// mesma pasta das chaves (Acesso__PastaDasChaves), como a implantação faz. O banco e a pasta continuam do primeiro.</param>
+    public static async Task<HospedeiroDeTeste> CriarAsync(int enviosPorMinuto = 1000, IReadOnlyDictionary<string, string?>? configuracao = null,
+        TimeProvider? relogioDaSessao = null, HospedeiroDeTeste? mesmaClinica = null, bool mesmasChaves = true)
     {
-        var banco = await BancoDeTeste.CriarAsync();
-        var pasta = Directory.CreateTempSubdirectory("cdml-chaves-").FullName;
+        var banco = mesmaClinica?.Banco ?? await BancoDeTeste.CriarAsync();
+        var pasta = mesmaClinica is not null && mesmasChaves ? mesmaClinica._pastaDasChaves : Directory.CreateTempSubdirectory("cdml-chaves-").FullName;
         RelogioFalso? relogio = null;
         var construtor = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -73,6 +81,11 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
 
         construtor.Configuration["Cobranca:TarefaLigada"] = "false";
         construtor.Configuration["Financeiro:TarefasLigadas"] = "false";
+
+        if (relogioDaSessao is not null)
+        {
+            construtor.Services.AddSingleton(relogioDaSessao); // antes do AddAcesso (TryAdd do relógio do sistema)
+        }
 
         // Os mesmos registros do Program.cs, na mesma ordem (só as tarefas em segundo plano desligadas).
         construtor.Services.AddInfraestrutura(construtor.Configuration);
@@ -104,13 +117,16 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         app.MapAcesso();
         app.MapPreviaDasTelas();
 
-        var hospedeiro = new HospedeiroDeTeste(app, banco, pasta);
+        var hospedeiro = new HospedeiroDeTeste(app, banco, pasta, donoDoBanco: mesmaClinica is null, donoDasChaves: mesmaClinica is null || !mesmasChaves);
         relogio = hospedeiro.Relogio;
         await app.StartAsync();
         return hospedeiro;
     }
 
     public NavegadorDeTeste NovoNavegador() => new(_app.GetTestServer());
+
+    /// <summary>v106: o MESMO navegador (os mesmos cookies) falando com este servidor: a aba aberta quando a cor trocou.</summary>
+    public NavegadorDeTeste NovoNavegador(CookieContainer cookies) => new(_app.GetTestServer(), cookies);
 
     /// <summary>Cliente HTTP cru, sem cookie nem antiforgery: para conferir o que um visitante sem sessão alcança.</summary>
     public HttpClient NovoClienteSemSessao() => _app.GetTestServer().CreateClient();
@@ -133,8 +149,15 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
     {
         await _app.StopAsync();
         await _app.DisposeAsync();
-        await Banco.DisposeAsync();
-        Directory.Delete(_pastaDasChaves, recursive: true);
+        if (_donoDoBanco)
+        {
+            await Banco.DisposeAsync();
+        }
+
+        if (_donoDasChaves)
+        {
+            Directory.Delete(_pastaDasChaves, recursive: true);
+        }
     }
 
     [GeneratedRegex("Senha provisória \\(aparece só agora, vence em 72 h\\): (\\S+)")]
@@ -147,14 +170,41 @@ public sealed partial class NavegadorDeTeste : IDisposable
     private readonly HttpClient _cliente;
 
     public NavegadorDeTeste(TestServer servidor)
+        : this(servidor, new CookieContainer())
     {
+    }
+
+    public NavegadorDeTeste(TestServer servidor, CookieContainer cookies)
+    {
+        Cookies = cookies;
         _cliente = new HttpClient(new CookieContainerHandler(Cookies) { InnerHandler = servidor.CreateHandler() })
         {
             BaseAddress = new Uri("https://localhost"),
         };
     }
 
-    public CookieContainer Cookies { get; } = new();
+    public CookieContainer Cookies { get; }
+
+    /// <summary>
+    /// v106: o que o script do Blazor faz para abrir (ou reabrir) o circuito: POST /_blazor/negotiate, como pedido de script
+    /// (X-Requested-With). 200 abre; 401 é a tela morta da produção (02/12).
+    /// </summary>
+    public async Task<HttpStatusCode> NegociarCircuitoAsync()
+    {
+        using var pedido = new HttpRequestMessage(HttpMethod.Post, "/_blazor/negotiate?negotiateVersion=1");
+        pedido.Headers.Add("X-Requested-With", "XMLHttpRequest");
+        using var resposta = await _cliente.SendAsync(pedido);
+        return resposta.StatusCode;
+    }
+
+    /// <summary>v106: a pergunta da tela aberta (cdml-reconexao.js): GET /sessao/viva como pedido de script.</summary>
+    public async Task<HttpStatusCode> SessaoVivaAsync()
+    {
+        using var pedido = new HttpRequestMessage(HttpMethod.Get, CDML.Web.Entrada.RegistroDoAcesso.EnderecoDaSessaoViva);
+        pedido.Headers.Add("X-Requested-With", "XMLHttpRequest");
+        using var resposta = await _cliente.SendAsync(pedido);
+        return resposta.StatusCode;
+    }
 
     public string UltimaPagina { get; private set; } = string.Empty;
 

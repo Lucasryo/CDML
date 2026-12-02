@@ -93,13 +93,20 @@
     <script src="@Arquivos.Endereco("js/webcam.js")"></script>@* a foto do paciente pela webcam do balcão, sem serviço externo (window.cdmlWebcam) *@
     <script src="@Arquivos.Endereco("js/cdml-ditado.js")"></script>@* o ditado por voz do atendimento, pelo reconhecimento do próprio navegador (window.cdmlDitado) *@
     <script src="@Arquivos.Endereco("js/cdml-pwa.js")"></script>@* o app no celular: service worker (só HTTPS, só estático e a página "sem internet") e o "Instalar no celular" *@
-    @* A reconexão em português (dono, 24/11/2026): o Blazor liga as classes; o cdml-reconexao.js inicia o Blazor e recarrega
-       quando a versão nova está no ar. *@
-    <div id="components-reconnect-modal" role="status" aria-live="polite">
-        <span class="reconexao__giro" aria-hidden="true"></span>
-        <span data-estado="tentando">Reconectando ao servidor… o que você salvou está guardado.</span>
-        <span data-estado="falhou">Sem conexão com o servidor. <button type="button" data-recarregar>Recarregar a página</button></span>
-        <span data-estado="nova">Versão nova no ar: recarregando…</span>
+    @* A reconexão em português (dono, 24/11/2026). v106 (defeito da produção, 02/12/2026): caiu o circuito, o aviso BLOQUEIA a tela
+       (cliques sem servidor não gravam e não podem parecer gravar) e a página recarrega sozinha; o cdml-reconexao.js decide quando. *@
+    <div id="components-reconnect-modal" role="alertdialog" aria-modal="true" aria-labelledby="reconexao-titulo" aria-describedby="reconexao-texto">@* padrao-justificado: fica fora do Blazor (o circuito caiu); o JS deixa o resto da página inert *@
+        <div class="reconexao__caixa">
+            <span class="reconexao__giro" aria-hidden="true"></span>
+            <p class="reconexao__titulo" id="reconexao-titulo">
+                <span data-estado="tentando">A conexão caiu. Recarregando…</span>
+                <span data-estado="falhou">A conexão caiu. Recarregando…</span>
+                <span data-estado="nova">Versão nova no ar. Recarregando…</span>
+                <span data-estado="parou">A conexão caiu e não voltou.</span>
+            </p>
+            <p class="reconexao__texto" id="reconexao-texto">O que você já salvou está guardado. Enquanto este aviso estiver aqui, nada na tela grava.</p>
+            <button type="button" class="reconexao__agora" data-recarregar>Recarregar agora</button>
+        </div>
     </div>
     <script src="_framework/blazor.web.js" autostart="false"></script>
     <script src="@Arquivos.Endereco("js/cdml-reconexao.js")"></script>
