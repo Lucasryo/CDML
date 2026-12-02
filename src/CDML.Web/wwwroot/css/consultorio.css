@@ -497,3 +497,6 @@
   .exames-trazidos__item { min-height: var(--esp-48); }
 }
 @media (prefers-reduced-motion: reduce) { .exames-trazidos__item { transition: none; } }
+
+/* v102: o histórico de evoluções no pop-out (todas à vista; o clique abre o texto inteiro). Rola por dentro com muitas importadas. */
+.evolucoes-indice { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--esp-8); max-height: calc(var(--esp-64) * 2); overflow-y: auto; }

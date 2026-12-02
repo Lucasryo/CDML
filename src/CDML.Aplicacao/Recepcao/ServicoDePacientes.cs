@@ -42,7 +42,8 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
     public async Task<ListaDePacientes> ListarAsync(PedidoDaListaDePacientes pedido, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
-        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        // v102 (dono, 02/12/2026): o médico acha o paciente e abre o histórico fora do atendimento (Consultório › Pacientes).
+        if (!Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender)) ExigirLeitura(PermissoesDaRecepcao.Ver);
         var filtro = pedido.Filtro ?? FiltroDePacientes.Nenhum;
         var (q, temTexto) = ConsultaDaBusca(pedido.Texto, filtro);
         var hoje = Hoje;
@@ -416,7 +417,9 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
     public async Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default)
     {
         // Lê quem vê a recepção ou quem configura as especialidades e os exames.
-        if (!Usuario.Pode(Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar)) ExigirLeitura(PermissoesDaRecepcao.Ver);
+        // v102: e quem atende (o filtro de convênio de Consultório › Pacientes).
+        if (!Usuario.Pode(Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar) && !Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender))
+            ExigirLeitura(PermissoesDaRecepcao.Ver);
         var lista = await Dados.ListarAsync(
             from cv in Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Situacao == SituacaoDoConvenio.Ativo)
             join p in Dados.Ler<Contraparte>() on cv.ContraparteId equals p.Id

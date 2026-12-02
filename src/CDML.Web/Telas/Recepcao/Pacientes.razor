@@ -22,7 +22,7 @@
    mesmo nome e nascimento avisa e deixa a recepção decidir. Nenhum dado clínico, nenhum valor. *@
 
 <PageTitle>Pacientes · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Pacientes" Serve="Achar e cadastrar pacientes: identificação, contato, responsável e carteirinha do convênio.">
+<CabecalhoDaPagina Titulo="Pacientes" Serve="@(DoConsultorio ? "Achar o paciente e abrir a ficha com o histórico: evoluções, as importadas, documentos e exames." : "Achar e cadastrar pacientes: identificação, contato, responsável e carteirinha do convênio.")">
     <Acoes>@if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="novo-paciente">Novo paciente</Botao>}</Acoes>
 </CabecalhoDaPagina>
 
@@ -230,17 +230,17 @@
 
     [SupplyParameterFromQuery(Name = "paciente")] public Guid? PacientePedido { get; set; }
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
-
     [SupplyParameterFromQuery(Name = "pagina")] public int? PaginaNaUrl { get; set; }
 
     /// <summary>Uma página do cadastro, lida do banco (o cadastro cresce sem limite: a tela nunca traz o cadastro inteiro).</summary>
     private readonly Leitura<ListaDePacientes> _lista = new();
-    private int _pagina = 1;
-    private string _busca = string.Empty;
+    private int _pagina = 1; private string _busca = string.Empty;
     private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
     private BarraDeFiltros? _barra;
     private string _aba = "todos";
     private Guid? _escolhido;
+    /// <summary>v102 (dono, 02/12/2026): Consultório › Pacientes, para quem atende. A linha abre a ficha (/pacientes/{id}) com o histórico.</summary>
+    [Parameter] public bool DoConsultorio { get; set; }
     private FichaDoPaciente? _ficha;
     private bool _fichaFalhou;
     private FormularioDoPaciente? _form;
@@ -337,6 +337,7 @@
 
     private async Task SelecionarAsync(PacienteNaLista? p)
     {
+        if (DoConsultorio && p is not null) { Nav.NavigateTo($"pacientes/{p.PacienteId}?aba=evolucoes"); return; }
         FecharVistasNoLugar();
         _escolhido = p?.PacienteId;
         _ficha = null;

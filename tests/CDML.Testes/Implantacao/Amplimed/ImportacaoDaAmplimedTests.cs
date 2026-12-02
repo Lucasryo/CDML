@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Consultorio;
+using CDML.Aplicacao.Recepcao;
 using CDML.Aplicacao.Implantacao.Amplimed;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Consultorio;
@@ -222,6 +223,21 @@ public class ImportacaoDaAmplimedTests
         historico.Itens.Should().Contain(i => i.Tipo == TipoNoHistorico.DocumentoImportado && i.Titulo == "Receita · Importado da Amplimed");
         var lido = await a.Servico<IConsultasDoConsultorio>().DocumentoImportadoAsync(receita.Id);
         (lido!.Selo, lido.Texto).Should().Be(("Importado da Amplimed", receita.Texto));
+
+        // v102 (dono, 02/12/2026: "o médico precisa ver o histórico... a evolução, o que foi escrito"): o histórico de evoluções traz
+        // a consulta importada com o selo e o TEXTO INTEIRO (o mesmo gravado, já limpo do HTML), e a leitura vai para Quem leu.
+        var evolucoes = await a.Servico<IServicoDasEvolucoes>().DoPacienteAsync(ana.Id);
+        evolucoes.Sucesso.Should().BeTrue(evolucoes.Mensagem);
+        evolucoes.Valor!.Itens.Should().Contain(e => e.AtendimentoId == at.Id && e.Selo == "Importado da Amplimed" && e.Texto == at.Evolucao);
+        (await banco.Set<LeituraDoProntuario>().CountAsync(l => l.PacienteId == ana.Id && l.Onde == OndeFoiLido.Evolucoes)).Should().BeGreaterThan(0);
+
+        // Fora do atendimento, o médico (só "atender") acha a paciente na lista de Pacientes (Consultório › Pacientes); sem
+        // "atender" e sem a recepção, a lista continua fechada.
+        a.Usuario.Entrar("Dra. Alfa Fictícia", [PermissoesDoConsultorio.Atender, PermissoesDoConsultorio.VerProntuario]);
+        (await a.Servico<IServicoDePacientes>().ListarAsync(new PedidoDaListaDePacientes("90010020055"))).Pagina.Itens.Should().ContainSingle(x => x.PacienteId == ana.Id);
+        (await a.Servico<IServicoDePacientes>().ConveniosAsync()).Should().NotBeNull("o filtro de convênio da lista");
+        a.Usuario.Entrar("Sem Acesso Fictício", [PermissoesDoConsultorio.Anexar]);
+        await FluentActions.Awaiting(() => a.Servico<IServicoDePacientes>().ListarAsync(new PedidoDaListaDePacientes("90010020055"))).Should().ThrowAsync<UnauthorizedAccessException>();
 
         // Rodar de novo não duplica nada.
         var contagens = await ContarAsync(a);

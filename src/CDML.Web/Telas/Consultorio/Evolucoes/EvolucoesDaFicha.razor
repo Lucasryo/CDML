@@ -6,7 +6,7 @@
    nada se edita. Cada abertura e impressão fica em "Quem leu o prontuário" (no motor). *@
 
 <div class="linha g-8 linha--quebra evolucoes-ficha__acoes">
-    <p class="t-12 suave cresce">Só leitura. Cada abertura e impressão fica registrada em Quem leu o prontuário.</p>
+    <p class="t-12 suave cresce">@(DoProfissional ? "Clique numa evolução para ler o texto inteiro." : "Só leitura.") Cada abertura e impressão fica registrada em Quem leu o prontuário.</p>
     <Botao Tipo="principal" Icone="arquivo" Href="@($"pacientes/{PacienteId}/evolucoes/imprimir")" data-acao="imprimir-evolucoes-da-ficha">Imprimir evoluções</Botao>
 </div>
 @if (_falhou)
@@ -35,6 +35,10 @@ else
                 <button type="button" class="ficha-lista__linha evolucoes-ficha__linha" @onclick="() => Abrir(e.AtendimentoId)" data-evolucao="@e.AtendimentoId">
                     <span class="pilha g-4 evolucoes-ficha__texto">
                         <span><span class="num forte">@Formato.DataHora(e.Em)</span> · @e.Tipo · @e.Profissional</span>
+                        @if (e.Selo is { } selo)
+                        {
+                            <span><Selo Texto="@selo" Tipo="contorno" data-importado="@e.ImportadoDe" /></span>
+                        }
                         <span class="t-12 suave">@Trecho(e.Texto)</span>
                     </span>
                 </button>
@@ -47,6 +51,9 @@ else
 
 @code {
     [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    /// <summary>v102: o profissional (a ficha aberta pelo médico, em cima da linha do tempo); sem isso, a recepção (só ler e imprimir).</summary>
+    [Parameter] public bool DoProfissional { get; set; }
 
     private EvolucoesDoPaciente? _lista;
     private string? _recusa;

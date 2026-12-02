@@ -252,7 +252,9 @@
     private ItemDoMenu? Daqui(string caminho)
     {
         if (MenuDoSistema.Do(caminho) is not { } doMenu) return null;
-        return _grupos.SelectMany(g => g.Itens).FirstOrDefault(i => doMenu.Enderecos.Contains(i.Href));
+        // v102: a ficha (pacientes/{id}) acende Recepção › Pacientes; o médico, que não vê a Recepção, fica em Consultório › Pacientes.
+        return _grupos.SelectMany(g => g.Itens).FirstOrDefault(i => doMenu.Enderecos.Contains(i.Href))
+            ?? (caminho.Trim('/').StartsWith("pacientes/", StringComparison.Ordinal) ? _grupos.SelectMany(g => g.Itens).FirstOrDefault(i => i.Href == "consultorio/pacientes") : null);
     }
 
     /// <summary>O retrato da moldura: o que está desligado, os números do menu (o que subiu ou desceu desde a última leitura) e os convênios.</summary>

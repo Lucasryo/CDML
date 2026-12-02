@@ -92,7 +92,16 @@ else
             case "evolucoes" when LinhaNaFicha:
                 @* A linha do tempo (UX) e as evoluções (Clínica) juntas: o item da evolução abre no pop-out das evoluções anteriores,
                    e as ferramentas delas ficam ao lado dos filtros. Quem não lê o prontuário mas pode ver e imprimir evoluções
-                   (a recepção) fica com a lista das evoluções, abaixo; a linha do tempo só lhe mostraria consultas e faltas. *@
+                   (a recepção) fica com a lista das evoluções, abaixo; a linha do tempo só lhe mostraria consultas e faltas.
+                   v102 (dono, 02/12/2026): para o profissional, o histórico de evoluções vem primeiro, à vista (data, quem escreveu, o
+                   selo do importado da Amplimed); o clique abre o texto inteiro no pop-out grande. *@
+                @if (Prontuario)
+                {
+                    <section class="pilha g-8" aria-labelledby="fc-historico-evolucoes" data-historico-de-evolucoes>
+                        <h2 id="fc-historico-evolucoes" class="t-16 forte">Histórico de evoluções</h2>
+                        <CDML.Web.Telas.Consultorio.Evolucoes.EvolucoesDaFicha PacienteId="f.PacienteId" DoProfissional="true" />
+                    </section>
+                }
                 <CDML.Web.Telas.Consultorio.Clinico.LinhaDoTempoDoPaciente PacienteId="f.PacienteId" Historico="_historico" Id="ficha-ldt"
                                                                        OnAbrirEvolucao="id => _evolucaoAberta = id">
                     <Ferramentas>
