@@ -30,6 +30,10 @@ public sealed record ItemDaProducaoParticular(string Chave, TipoDeAgendamento? T
 
 /// <summary>Um atendimento particular atendido e pago: o recebimento do balcão, com os itens que ele pagou.</summary>
 /// <param name="ValorCobrado">O cobrado, antes do desconto (o bruto).</param>
+/// <param name="Complemento">
+/// v100: outro recebimento vivo do mesmo atendimento veio antes (a diferença cobrada depois da troca do atendimento). A regra de
+/// valor fixo conta uma vez por atendimento, no primeiro recibo, pelo tipo final; a percentual soma o que cada recibo trouxe.
+/// </param>
 public sealed record ProducaoParticular(
     Guid AgendamentoId,
     Guid RecebimentoId,
@@ -39,7 +43,8 @@ public sealed record ProducaoParticular(
     DateOnly DataDoRecebimento,
     decimal ValorCobrado,
     decimal Desconto,
-    IReadOnlyList<ItemDaProducaoParticular> Itens)
+    IReadOnlyList<ItemDaProducaoParticular> Itens,
+    bool Complemento = false)
 {
     /// <summary>O que entrou: o cobrado menos o desconto.</summary>
     public decimal Liquido => ValorCobrado - Desconto;
@@ -150,9 +155,10 @@ public static class MotorDoRepasseParticular
                 var valorBase = regra!.CalculoDoParticular == CalculoDoParticular.Bruto ? bruto[i] : liquido[i];
                 var valor = regra.Tipo == TipoDeRepasse.Percentual
                     ? Dinheiro.Arredondar(valorBase * regra.Valor / 100m)
-                    : valorBase <= 0 ? 0m : Dinheiro.Arredondar(regra.Valor * item.Quantidade);
+                    : valorBase <= 0 || p.Complemento ? 0m : Dinheiro.Arredondar(regra.Valor * item.Quantidade);
+                var frase = p.Complemento && regra.Tipo != TipoDeRepasse.Percentual ? "valor fixo já contado no primeiro recibo do atendimento" : regra.EmFraseNoParticular();
                 linhas.Add(new LinhaDaProducao(OrigemDaProducao.Particular, $"particular:{p.RecebimentoId:N}:{item.Chave}", p.AgendamentoId, p.DataDoAtendimento,
-                    item.Descricao, $"{p.Paciente} · recibo {p.Recibo}", item.Quantidade, valorBase, regra.Id, regra.Tipo, regra.Valor, regra.EmFraseNoParticular(), valor));
+                    item.Descricao, $"{p.Paciente} · recibo {p.Recibo}", item.Quantidade, valorBase, regra.Id, regra.Tipo, regra.Valor, frase, valor));
             }
         }
 

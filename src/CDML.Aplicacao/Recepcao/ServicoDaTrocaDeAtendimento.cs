@@ -20,7 +20,8 @@ namespace CDML.Aplicacao.Recepcao;
 ///   devolução pelo fluxo que já existe;</item>
 /// <item>convênio: não há conta no balcão; com a guia já criada, a troca não se faz aqui (a guia já levou o atendimento).</item>
 /// </list>
-/// O repasse e o RDO leem o tipo do agendamento na hora: depois da troca, seguem o tipo novo sem passo a mais.
+/// O repasse e o RDO leem o tipo do agendamento na hora: depois da troca, seguem o tipo novo sem passo a mais. Por isso a troca
+/// não se faz em mês fechado (o RDO e o repasse dele já foram conferidos): reabre-se o mês no Financeiro.
 /// </summary>
 public sealed class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDaTrocaDeAtendimento
@@ -51,7 +52,8 @@ public sealed class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados, IUsuar
             ?? Agendamento.Rotulo(a.Tipo);
         var valorAtual = titulo?.ValorTotal ?? (a.ConvenioId is null ? await ValorDaTabelaAsync(a, ct).ConfigureAwait(false) : null);
         return new TrocaNaTela(a.Id, paciente, profissional, a.Data, a.Inicio, a.SemHorario, a.TipoDeAtendimentoId, atual, a.ConvenioId is not null, valorAtual,
-            titulo?.Parcelas.Sum(p => p.ValorBaixado) ?? 0m, BloqueioDaTroca(a), await BloqueioDoAjusteAsync(a, titulo, ct).ConfigureAwait(false), opcoes);
+            titulo?.Parcelas.Sum(p => p.ValorBaixado) ?? 0m, await BloqueioDaTrocaAsync(a, ct).ConfigureAwait(false), await BloqueioDoAjusteAsync(a, titulo, ct).ConfigureAwait(false),
+            opcoes);
     }
 
     public Task<Resultado<PreviaDaTroca>> PreverTrocaAsync(Guid agendamentoId, Guid tipoId, CancellationToken ct = default) =>
@@ -76,7 +78,7 @@ public sealed class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados, IUsuar
         var a = await ObterAsync(consulta.Where(x => x.Id == agendamentoId), "Agendamento não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
         var tipo = await ObterAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Id == tipoId && t.Ativo), "Escolha um atendimento ativo da lista.", "tipo", ct)
             .ConfigureAwait(false);
-        if (BloqueioDaTroca(a) is { } bloqueio) throw new RegraVioladaException(bloqueio, "situacao");
+        if (await BloqueioDaTrocaAsync(a, ct).ConfigureAwait(false) is { } bloqueio) throw new RegraVioladaException(bloqueio, "situacao");
         if (tipo.Id == a.TipoDeAtendimentoId) throw new RegraVioladaException("É o mesmo atendimento de agora: escolha outro.", "tipo");
         if (tipo.ForaDoSistema) throw new RegraVioladaException(TipoDeAtendimentoDaAgenda.FraseForaDoSistema(tipo.Nome), "tipo");
 
@@ -102,8 +104,11 @@ public sealed class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados, IUsuar
 
             var valorAntes = precoAntes is null ? null : await ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, precoAntes, ct).ConfigureAwait(false);
             var novo = precoNovo is null ? null : await ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, precoNovo, ct).ConfigureAwait(false);
+            // O pacote confere o tipo NOVO (antes de gravar, sem mexer no agendamento): a prévia já diz se ele cobre ou não.
+            var pacote = new Pacotes((await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false))?.Nome,
+                await PacoteDoTipoAsync(a, tipo.Natureza, tipo.CodigoDoProcedimento, ct).ConfigureAwait(false));
             if (gravar) a.TrocarTipoDeAtendimento(tipo.Id, tipo.Natureza, tipo.CodigoDoProcedimento, duracao);
-            previa = await AcertarAsync(a, titulo, novo, $"{OrigemDaTroca}: de {antes} para {tipo.Nome}", OrigemDaTroca, gravar, ct).ConfigureAwait(false);
+            previa = await AcertarAsync(a, titulo, novo, $"{OrigemDaTroca}: de {antes} para {tipo.Nome}", OrigemDaTroca, gravar, ct, pacote).ConfigureAwait(false);
             previa = previa with { De = antes, Para = tipo.Nome, ValorDe = previa.ValorDe ?? valorAntes, AvisoDoHorario = aviso };
         }
 
@@ -134,12 +139,21 @@ public sealed class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados, IUsuar
         if (titulo is null)
         {
             // Particular sem conta (marcado antes do preço, ou sem preço na tabela): o ajuste cria a conta com o valor combinado.
+            // Cortesia (zero): a conta nasce pelo preço da tabela e desce a zero, para a chegada e a remarcação não a refazerem cheia.
             var daTabela = await ValorDaTabelaAsync(a, ct).ConfigureAwait(false);
-            if (gravar && valor > 0)
+            if (gravar && (valor > 0 || daTabela > 0))
             {
-                titulo = await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "no ajuste de valor", valor).ConfigureAwait(false)
-                    ?? throw new RegraVioladaException("Não deu para criar a conta deste atendimento (o balcão ainda não foi configurado, ou o mês está fechado): "
+                titulo = await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "no ajuste de valor", valor > 0 ? valor : null).ConfigureAwait(false);
+                if (titulo is null && valor > 0)
+                {
+                    throw new RegraVioladaException("Não deu para criar a conta deste atendimento (o balcão ainda não foi configurado, ou o mês está fechado): "
                         + "cobre o valor ao receber no balcão.", "valor");
+                }
+
+                if (titulo is not null && valor == 0)
+                {
+                    Dados.Adicionar(titulo.AbaterDoValor(titulo.ValorTotal, Hoje, titulo.Competencia, OrigemDoAjuste, a.Id, motivo ?? OrigemDoAjuste, Autor, Agora));
+                }
             }
 
             previa = new PreviaDaTroca(string.Empty, string.Empty, daTabela, valor, 0m, valor, 0m, false, valor == 0 ? "Cortesia: nada a cobrar." : null, null);
@@ -181,38 +195,44 @@ public sealed class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados, IUsuar
     /// Leva a conta do atendimento particular ao valor <paramref name="novo"/> (nulo: o tipo novo não tem preço). Grava só com
     /// <paramref name="gravar"/>; a conta que muda leva o ajuste (com o motivo) e a trilha. Devolve o que a tela mostra.
     /// </summary>
-    private async Task<PreviaDaTroca> AcertarAsync(Agendamento a, Titulo? titulo, decimal? novo, string motivo, string origem, bool gravar, CancellationToken ct)
+    /// <param name="pacote">Na troca: o pacote que cobre hoje e o que cobre o tipo novo (nulo no ajuste: o pacote é o de sempre).</param>
+    private async Task<PreviaDaTroca> AcertarAsync(Agendamento a, Titulo? titulo, decimal? novo, string motivo, string origem, bool gravar, CancellationToken ct,
+        Pacotes? pacote = null)
     {
+        pacote ??= new Pacotes(null, (await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false))?.Nome);
+        var naoCobre = pacote.Antes is { } antes && pacote.Novo is null ? $"O pacote {antes} não cobre o atendimento novo: passa a ser cobrado." : null;
         if (titulo is null)
         {
             // Sem conta: a regra de sempre (marcado: a conta prevista acompanha o agendamento; já chegou: entra pelo preço vigente).
-            var pacote = await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false);
             if (gravar)
             {
                 if (a.Aberto) await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
-                else if (pacote is null) await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "na troca do atendimento").ConfigureAwait(false);
+                else if (pacote.Novo is null) await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "na troca do atendimento").ConfigureAwait(false);
             }
 
-            var cobertura = pacote is null ? (novo is null ? "Sem preço em Serviços e preços: o valor se combina no balcão." : null) : $"Coberto pelo pacote {pacote.Nome}.";
-            return new PreviaDaTroca(string.Empty, string.Empty, null, pacote is null ? novo : null, 0m, pacote is null ? novo ?? 0m : 0m, 0m, false, cobertura, null);
+            var cobertura = pacote.Novo is { } nome ? $"Coberto pelo pacote {nome}."
+                : novo is null ? "Sem preço em Serviços e preços: o valor se combina no balcão." : naoCobre;
+            return new PreviaDaTroca(string.Empty, string.Empty, null, pacote.Novo is null ? novo : null, 0m, pacote.Novo is null ? novo ?? 0m : 0m, 0m, false, cobertura, null);
         }
 
         var total = titulo.ValorTotal;
         var pago = titulo.Parcelas.Sum(p => p.ValorBaixado);
-        if (novo is null || (novo == 0m && pago == 0m))
+        if (pago == 0m && (novo is null || pacote.Novo is not null))
         {
-            // Sem preço (ou cortesia) e nada pago: a conta sai, com o motivo; o balcão cobra na chegada, se houver o que cobrar.
+            // Sem preço, ou o pacote cobre o tipo novo, e nada pago: a conta sai, com o motivo; o balcão cobra o que houver a cobrar.
+            var porque = pacote.Novo is { } coberto ? $"Coberto pelo pacote {coberto}" : motivo;
             if (gravar)
             {
-                titulo.Cancelar(motivo, Autor, Agora);
+                titulo.Cancelar(porque, Autor, Agora);
                 titulo.LiberarChaveDeOrigem();
-                Auditar("titulo.cancelado", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento cancelada: {titulo.Descricao}", motivo);
+                Auditar("titulo.cancelado", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento cancelada: {titulo.Descricao}", porque);
             }
 
-            return new PreviaDaTroca(string.Empty, string.Empty, total, novo ?? 0m, 0m, 0m, 0m, false,
-                novo is null ? "Sem preço em Serviços e preços: a conta sai e o valor se combina no balcão." : null, null);
+            return new PreviaDaTroca(string.Empty, string.Empty, total, null, 0m, 0m, 0m, false,
+                pacote.Novo is not null ? $"{porque}: a conta sai." : "Sem preço em Serviços e preços: a conta sai e o valor se combina no balcão.", null);
         }
 
+        if (novo is null) throw new RegraVioladaException("O atendimento novo não tem preço em Serviços e preços: cadastre o preço antes de trocar um atendimento já pago.", "tipo");
         if (novo.Value != total && titulo.Parcelas.Count != 1)
         {
             throw new RegraVioladaException("Esta conta foi parcelada pelo financeiro: o valor se ajusta em Financeiro › Contas a receber.", "valor");
@@ -239,7 +259,24 @@ public sealed class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados, IUsuar
             Auditar("titulo.valor", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento: de {Moeda(total)} para {Moeda(titulo.ValorTotal)}", motivo);
         }
 
-        return new PreviaDaTroca(string.Empty, string.Empty, total, novo, pago, Math.Max(0m, novo.Value - pago), Math.Max(0m, pago - novo.Value), false, null, null);
+        // Cortesia (zero, nada pago): a conta fica, em zero, para a chegada e a remarcação não a refazerem pelo preço da tabela.
+        return new PreviaDaTroca(string.Empty, string.Empty, total, novo, pago, Math.Max(0m, novo.Value - pago), Math.Max(0m, pago - novo.Value), false,
+            novo == 0m && pago == 0m ? "Cortesia: nada a cobrar." : naoCobre, null);
+    }
+
+    /// <summary>O pacote que cobre o atendimento hoje e o que cobriria com o tipo escolhido.</summary>
+    private sealed record Pacotes(string? Antes, string? Novo);
+
+    /// <summary>
+    /// O pacote que cobriria o atendimento com o tipo escolhido, sem mexer no agendamento: a sessão já baixada segue coberta; o
+    /// atendimento já pago avulso não é coberto (a regra de <see cref="PacoteQueCobre"/>); senão, o pacote ativo que cobre o tipo.
+    /// </summary>
+    private async Task<string?> PacoteDoTipoAsync(Agendamento a, TipoDeAgendamento natureza, string? codigo, CancellationToken ct)
+    {
+        if (a.ConvenioId is not null) return null;
+        if (await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false) is { SessaoJaBaixada: true } baixada) return baixada.Nome;
+        if (await Dados.ExisteAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null), ct).ConfigureAwait(false)) return null;
+        return (await PacoteQueCobre.ParaMarcarAsync(Dados, a.PacienteId, natureza, codigo, a.Data > Hoje ? a.Data : Hoje, ct).ConfigureAwait(false))?.Nome;
     }
 
     private static string FraseDoDinheiro(PreviaDaTroca p) =>
@@ -251,10 +288,15 @@ public sealed class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados, IUsuar
 
     // ───────────── Apoio ─────────────
 
-    private static string? BloqueioDaTroca(Agendamento a) =>
+    private async Task<string?> BloqueioDaTrocaAsync(Agendamento a, CancellationToken ct) =>
         a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou ? "Horário cancelado ou com falta: não troca de atendimento."
         : a.ConvenioId is not null && a.GuiaId is not null ? Agendamento.FraseDaGuiaCriada
+        : await MesFechadoAsync(a.Data, ct).ConfigureAwait(false) ? FraseDoMesFechado(a.Data)
         : null;
+
+    /// <summary>A troca muda o tipo, e o RDO e o repasse do mês leem o tipo: mês fechado não se reescreve daqui.</summary>
+    public static string FraseDoMesFechado(DateOnly data) =>
+        $"O mês de {data:MM/yyyy} já está fechado no Financeiro: para trocar este atendimento, peça ao financeiro para reabrir o mês em Fechamento do mês.";
 
     private async Task<string?> BloqueioDoAjusteAsync(Agendamento a, Titulo? titulo, CancellationToken ct) =>
         !Usuario.Pode(PermissoesDaRecepcao.AjustarValorDoAtendimento) ? FraseSemPermissao(PermissoesDaRecepcao.AjustarValorDoAtendimento)

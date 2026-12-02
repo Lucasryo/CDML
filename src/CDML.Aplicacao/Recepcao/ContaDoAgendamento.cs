@@ -68,7 +68,7 @@ public static class ContaDoAgendamento
         {
             // Remarcado: a conta acompanha o dia. Paga (ou parcelada pelo financeiro), não muda.
             var parcela = titulo.Parcelas.Count == 1 ? titulo.Parcelas[0] : null;
-            if (parcela is null || parcela.ValorBaixado != 0 || parcela.Vencimento == a.Data) return;
+            if (parcela is null || parcela.ValorBaixado != 0 || parcela.Valor == 0 || parcela.Vencimento == a.Data) return; // v100: cortesia (zero) fica como está
             var antes = parcela.Vencimento;
             parcela.AlterarVencimento(a.Data, a.Data);
             titulo.DefinirDescricao(await ReferenteAsync(dados, a, ct).ConfigureAwait(false), titulo.Documento);

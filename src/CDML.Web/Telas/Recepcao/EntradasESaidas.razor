@@ -257,7 +257,8 @@
         {
             await AbrirSaidaAsync();
             if (decimal.TryParse(ValorNaUrl, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0) _saida!.Valor = v;
-            if (!string.IsNullOrWhiteSpace(MotivoNaUrl)) _saida!.Motivo = MotivoNaUrl.Trim()[..Math.Min(300, MotivoNaUrl.Trim().Length)];
+            if (!string.IsNullOrWhiteSpace(MotivoNaUrl)) _saida!.Motivo = MotivoNaUrl.Trim()[..Math.Min(200, MotivoNaUrl.Trim().Length)];
+            if (!string.IsNullOrWhiteSpace(MotivoNaUrl) && _categorias?.FirstOrDefault(c => c.Nome.Contains("devolu", StringComparison.OrdinalIgnoreCase)) is { } dev) _saida!.Categoria = dev.Id.ToString();
         }
     }
 

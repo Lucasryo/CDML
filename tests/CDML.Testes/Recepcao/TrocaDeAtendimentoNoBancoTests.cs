@@ -20,17 +20,17 @@ namespace CDML.Testes.Recepcao;
 /// </summary>
 public class TrocaDeAtendimentoNoBancoTests
 {
-    private static readonly DateOnly Hoje = new(2026, 11, 12);
+    internal static readonly DateOnly Hoje = new(2026, 11, 12);
 
-    private static readonly string[] DaRecepcao =
+    internal static readonly string[] DaRecepcao =
     [
         PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
         PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
     ];
 
-    private sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Outro, Guid Com, Guid Sem, Guid Gaveta);
+    internal sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Outro, Guid Com, Guid Sem, Guid Gaveta);
 
-    private static async Task<Cenario> CenarioAsync()
+    internal static async Task<Cenario> CenarioAsync()
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
         await a.PlanoInicialAsync();
@@ -64,7 +64,7 @@ public class TrocaDeAtendimentoNoBancoTests
         return new Cenario(a, prof, paciente, outro, com, sem, gaveta);
     }
 
-    private static async Task<Guid> MarcarAsync(Cenario c, DateOnly dia, int hora, int minuto, Guid tipo, Guid? paciente = null)
+    internal static async Task<Guid> MarcarAsync(Cenario c, DateOnly dia, int hora, int minuto, Guid tipo, Guid? paciente = null)
     {
         // O horário de hoje é marcado na véspera (o relógio do teste não tem hora do dia).
         c.A.Relogio.Hoje = Hoje.AddDays(-1);
@@ -75,20 +75,20 @@ public class TrocaDeAtendimentoNoBancoTests
         return r.Valor!.AgendamentoId;
     }
 
-    private static async Task ChegarEPagarAsync(Cenario c, Guid ag, decimal valor)
+    internal static async Task ChegarEPagarAsync(Cenario c, Guid ag, decimal valor)
     {
         (await c.A.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(ag, new ConferenciaDaChegada("(11) 90000-0071", null, null))).Sucesso.Should().BeTrue();
         var pago = await c.A.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(ag, null, 0m, null, [new ParteInformada(FormaNoBalcao.Dinheiro, valor)], false, Guid.NewGuid()));
         pago.Sucesso.Should().BeTrue(pago.Mensagem);
     }
 
-    private static Task<Titulo> ContaAsync(AmbienteComBanco a, Guid ag)
+    internal static Task<Titulo> ContaAsync(AmbienteComBanco a, Guid ag)
     {
         var chave = ServicoDoBalcao.ChaveDoAtendimento(ag);
         return a.Banco().Set<Titulo>().AsNoTracking().Include(t => t.Parcelas).SingleAsync(t => t.ChaveDeOrigem == chave);
     }
 
-    private static Task<List<RegistroDeAuditoria>> TrilhaAsync(AmbienteComBanco a, string acao) =>
+    internal static Task<List<RegistroDeAuditoria>> TrilhaAsync(AmbienteComBanco a, string acao) =>
         a.Banco().Set<RegistroDeAuditoria>().AsNoTracking().Where(r => r.Acao == acao).ToListAsync();
 
     [FatoComBanco]
@@ -204,9 +204,10 @@ public class TrocaDeAtendimentoNoBancoTests
         (await TrilhaAsync(a, "titulo.valor-ajustado")).Should().ContainSingle().Which.Should()
             .Match<RegistroDeAuditoria>(x => x.Motivo == "Desconto: Paciente da campanha fictícia" && x.Resumo.Contains("R$ 200,00"));
 
-        // Cortesia sem nada pago: a conta sai (com o motivo), não fica uma conta de zero.
+        // Cortesia sem nada pago: a conta fica em zero (com o motivo), para a chegada não a refazer cheia (TrocaDeAtendimentoRegrasNoBancoTests).
         (await troca.AjustarValorAsync(ag, 0m, MotivoDoAjusteDeValor.Cortesia, null)).Sucesso.Should().BeTrue();
-        (await a.Banco().Set<Titulo>().AsNoTracking().SingleAsync(t => t.ChaveDeOrigem!.StartsWith(ServicoDoBalcao.ChaveDoAtendimento(ag)))).CanceladoEm.Should().NotBeNull();
+        var cortesia = await ContaAsync(a, ag);
+        (cortesia.ValorTotal, cortesia.CanceladoEm).Should().Be((0m, (DateTimeOffset?)null));
     }
 
     [FatoComBanco]

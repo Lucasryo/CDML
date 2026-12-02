@@ -102,6 +102,13 @@ public sealed partial class ServicoDeRepasses
             .Select(a => new { a.Id, a.PacienteId, a.Data }), ct).ConfigureAwait(false);
 
         var agendamentos = recebimentos.Select(r => r.AgendamentoId).Distinct().ToList();
+        // v100: o primeiro recebimento vivo de cada atendimento (também os já repassados e os fora da janela): os seguintes são
+        // complemento (a diferença cobrada depois da troca do atendimento) e não repetem a regra de valor fixo.
+        var primeiros = agendamentos.Count == 0
+            ? []
+            : (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => agendamentos.Contains(r.AgendamentoId) && r.EstornadoEm == null)
+                .Select(r => new { r.Id, r.AgendamentoId, r.Data, r.Numero }), ct).ConfigureAwait(false))
+                .GroupBy(r => r.AgendamentoId).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Data).ThenBy(r => r.Numero).First().Id);
         var finalizados = agendamentos.Count == 0
             ? []
             : (await Dados.ListarAsync(Dados.Ler<AtendimentoClinico>().Where(c => agendamentos.Contains(c.AgendamentoId) && c.Situacao == SituacaoDoAtendimentoClinico.Finalizado)
@@ -146,7 +153,7 @@ public sealed partial class ServicoDeRepasses
 
             itens.AddRange(procs.Select(p => new ItemDaProducaoParticular(p.Id.ToString("N"), null, p.Codigo, p.Descricao, p.Quantidade, p.Valor)));
             producao.Add(new ProducaoParticular(r.AgendamentoId, r.Id, RecebimentoNoBalcao.Formatar(r.RecebidoEm.Year, r.Numero), Paciente(r.PacienteId), r.Data, r.RecebidoEm,
-                r.Valor, r.Desconto, itens));
+                r.Valor, r.Desconto, itens, primeiros.TryGetValue(r.AgendamentoId, out var primeiro) && primeiro != r.Id));
         }
 
         deFora.AddRange(atendidosSemDinheiro.Select(a => new ParticularForaDoRepasse(a.Id, Paciente(a.PacienteId), a.Data, 0m, MotivoDoParticularDeFora.AguardandoPagamento, null)));
