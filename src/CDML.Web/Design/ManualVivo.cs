@@ -115,7 +115,7 @@ public static partial class ManualVivo
         ["Campo"] = "moldura dos campos (já aparece em cada campo)", ["CampoData"] = "formulário", ["CampoEscolha"] = "formulário",
         ["CampoSelecao"] = "formulário", ["CartaoDaPessoa"] = "ficha", ["CartaoEmDestaque"] = "painel", ["Celula"] = "tabela",
         ["ChipDePrazo"] = "contas", ["ConferidosDoFluxo"] = "guia", ["Contagem"] = "abas", ["DetalheNoLugar"] = "pop-out",
-        ["FaixaDeAcao"] = "lista", ["FalhaAoCarregar"] = "a falha de verdade (os testes reprovam tela aberta em falha)", ["FaixaDeIndicadores"] = "painel", ["Filtro"] = "lista", ["Flutuante"] = "pop-out",
+        ["FaixaDeAcao"] = "lista", ["FalhaAoCarregar"] = "a falha de verdade (os testes reprovam tela aberta em falha)", ["FalhaDeApoio"] = "a falha de uma leitura de apoio (filtro, campo)", ["FaixaDeIndicadores"] = "painel", ["Filtro"] = "lista", ["Flutuante"] = "pop-out",
         ["FluxoGuiado"] = "guia", ["GraficoDeBarras"] = "análise", ["GraficoLinha"] = "análise", ["Indicador"] = "painel",
         ["InstalarApp"] = "moldura", ["LinhaDeTendencia"] = "análise", ["LinhaDoResumo"] = "pop-out", ["MaisAcoes"] = "pop-out",
         ["MenuDaLinha"] = "lista", ["MenuDeChip"] = "lista", ["OSistemaNotou"] = "painel", ["Paginacao"] = "lista",

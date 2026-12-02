@@ -74,6 +74,8 @@ public sealed class LeiturasEmParaleloNoBancoTests
         "IServiceScopeFactory",
         // v98-2, item 4: o canal do aviso de agenda mudada (em memória, como o do chat); a releitura vai pelos contratos.
         "AvisosDaAgenda", "ConexaoDoCircuito",
+        // v102: só o prazo das leituras de apoio (um número).
+        "PrazoDasLeiturasDeApoio",
     ];
 
     [Fact]

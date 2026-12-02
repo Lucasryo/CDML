@@ -126,6 +126,7 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | classe `qr` | código QR (PIX, recibo, aplicativo autenticador na entrada) em 200, sempre quadrado |
 | `GraficoLinha`, `GraficoDeBarras`, `Medidor` | SVG desenhado no servidor; o número sempre está no rótulo acessível ou na legenda. A rosca saiu com a v5 (virou tabela) |
 | `Leitura<T>` | estado da leitura de uma tela, com contador de geração (troca rápida de filtro nunca mostra resultado velho) |
+| `LeituraDeApoio<T>` + `FalhaDeApoio` | a leitura que só completa a tela (opções de um filtro ou de um campo, uma chave de recurso): vem DEPOIS da principal, com prazo (`PrazoDasLeiturasDeApoio`, 5 s); falhou, a frase "Não consegui ler os convênios" com "Tentar de novo" fica junto do que ela completa, e a tela segue (v102) |
 
 ## Movimento
 

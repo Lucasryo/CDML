@@ -8,6 +8,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<RecadosEPendencias> Log
+@inject PrazoDasLeiturasDeApoio Prazo
 @inject NavigationManager Nav
 @* "Recados e pendências" (v6): o que circula entre a recepção, os profissionais e o paciente, numa porta só — o livro de
    recados, quem deve voltar e não marcou, e os documentos que o paciente vai buscar. Título com "?", os números do que pede
@@ -77,6 +78,7 @@
         <BarraDeFiltros @ref="_barra" Id="rc" Rotulo="Filtros dos recados" RotuloDaBusca="Quem ligou ou assunto" BuscaLarga="true" Definicoes="DefinicoesDosRecados()"
                         Estado="_filtros" EstadoChanged="FiltrarAsync" Encontrados="@(_recados.Dado is null ? null : _contagemDosRecados.Encontrados)"
                         Total="_contagemDosRecados.Total" Unidade="recados" UnidadeNoSingular="recado" />
+        <FalhaDeApoio Falhou="_profissionais.Falhou" OQue="os profissionais do filtro" Id="rc-profissionais" OnTentarDeNovo="LerProfissionaisAsync" />
         @if (_recados.Dado is { Count: 0 } && _contagemDosRecados.Total > 0)
         {
             <VazioDoFiltro Texto="@($"Há {Formato.Quantos(_contagemDosRecados.Total, "recado", "recados")} no livro, mas nenhum com estes filtros.")" OnLimpar="LimparFiltrosAsync" />
@@ -110,7 +112,7 @@
     private EstadoDosFiltros _filtros = EstadoDosFiltros.Nenhum;
     private BarraDeFiltros? _barra;
     private (int Encontrados, int Total) _contagemDosRecados;
-    private IReadOnlyList<ProfissionalDestinatario> _profissionais = [];
+    private readonly LeituraDeApoio<IReadOnlyList<ProfissionalDestinatario>> _profissionais = new([]);
 
     private IReadOnlyList<DefinicaoDeFiltro> DefinicoesDosRecados() =>
     [
@@ -118,7 +120,7 @@
         new(FiltrosNaTela.Destino, "Para", FiltrosNaTela.DestinosDoRecado, Principal: true),
         new(FiltrosNaTela.Prazo, "Prazo", FiltrosNaTela.PrazosDoRecado, Varios: false, Principal: true),
         new(FiltrosNaTela.Urgencia, "Urgência", FiltrosNaTela.UrgenciasDoRecado),
-        new(FiltrosNaTela.Profissional, "Profissional", _profissionais.OrderBy(p => p.Nome, StringComparer.Create(Formato.PtBr, true)).Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome)).ToList()),
+        new(FiltrosNaTela.Profissional, "Profissional", _profissionais.Valor.OrderBy(p => p.Nome, StringComparer.Create(Formato.PtBr, true)).Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome)).ToList()),
     ];
 
     private async Task FiltrarAsync(EstadoDosFiltros estado)
@@ -136,16 +138,15 @@
     {
         _aba = AbaNaUrl is "retornos" or "documentos" ? AbaNaUrl : "recados";
         if (_aba == "recados" && !Usuario.Pode(P.Recados)) _aba = Usuario.Pode(P.RetornosDevidos) ? "retornos" : "documentos";
-        try { _profissionais = await Servico.ProfissionaisAsync(); }
-#pragma warning disable CA1031 // sem a lista, o filtro de profissional fica sem opções; o livro continua
-        catch (Exception ex) { Log.LogWarning(ex, "Recados: profissionais do filtro não lidos"); }
-#pragma warning restore CA1031
-        _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDosRecados());
+        _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDosRecados());   // sem as opções ainda, o endereço vale como está
         // v98: uma depois da outra (nada de Task.WhenAll de escopos); cada lista aparece assim que chega.
         await MostrarAoChegarAsync(CarregarRecadosAsync());
+        await LerProfissionaisAsync();   // v102: o apoio do filtro DEPOIS da primeira lista, com prazo e a falha à vista
         await MostrarAoChegarAsync(CarregarRetornosAsync());
         await MostrarAoChegarAsync(CarregarDocumentosAsync());
     }
+
+    private Task LerProfissionaisAsync() => _profissionais.LerAsync(ct => Servico.ProfissionaisAsync(ct), Prazo.Valor, ex => Log.LogWarning(ex, "Recados: profissionais do filtro não lidos"));
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
