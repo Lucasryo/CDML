@@ -12,20 +12,20 @@
     </header>
     @if (SegundaVia) {<span class="so-leitor" data-segunda-via>2ª via</span>}
     <dl class="dados" data-cabecalho-do-paciente>
-        <dt>Paciente</dt><dd data-paciente>@Paciente</dd>
+        <ParDaFolha Rotulo="Paciente" data-paciente>@Paciente</ParDaFolha>
         @if (Dados is { Count: > 0 } dados)
         {
             @* Dono, 27/11/2026: os dados do paciente ficam no cabeçalho de toda folha (não no texto). O que a ficha não tem não sai;
                o fluxo avisa fora da folha. *@
             @foreach (var c in dados.Where(c => !c.Falta && !string.IsNullOrWhiteSpace(c.Valor) && !EhONome(c)))
             {
-                <dt>@RotuloNaFolha(c.Rotulo)</dt><dd class="@(c.Marcador is "cpf" or "nascimento" ? "num" : null)" data-dado="@c.Marcador">@c.Valor</dd>
+                <ParDaFolha Rotulo="@RotuloNaFolha(c.Rotulo)" class="@(c.Marcador is "cpf" or "nascimento" ? "num" : null)" data-dado="@c.Marcador">@c.Valor</ParDaFolha>
             }
         }
         else
         {
-            @if (Cpf is not null) {<dt>CPF</dt><dd class="num" data-cpf>@Cpf</dd>}
-            @if (Idade is not null) {<dt>Idade</dt><dd>@Idade</dd>}
+            @if (Cpf is not null) {<ParDaFolha Rotulo="CPF" class="num" data-cpf>@Cpf</ParDaFolha>}
+            @if (Idade is not null) {<ParDaFolha Rotulo="Idade">@Idade</ParDaFolha>}
         }
     </dl>
     @ChildContent

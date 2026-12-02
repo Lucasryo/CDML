@@ -11,10 +11,10 @@
         <span class="t-12 suave num">@Formato.DataHora(E.Em)</span>
     </header>
     <dl class="dados">
-        <dt>Paciente</dt><dd data-paciente>@Paciente</dd>
-        @if (Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
-        <dt>Profissional</dt><dd>@E.Profissional</dd>
-        <dt>Atendimento</dt><dd>@E.Tipo · @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(E.Em).DateTime))</dd>
+        <ParDaFolha Rotulo="Paciente" data-paciente>@Paciente</ParDaFolha>
+        @if (Idade is { } i) {<ParDaFolha Rotulo="Idade">@i anos</ParDaFolha>}
+        <ParDaFolha Rotulo="Profissional">@E.Profissional</ParDaFolha>
+        <ParDaFolha Rotulo="Atendimento">@E.Tipo · @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(E.Em).DateTime))</ParDaFolha>
     </dl>
     @if (E.Queixa is { Length: > 0 } q) {<section class="documento-clinico__parte" data-parte="queixa"><h3>Queixa</h3><p>@q</p></section>}
     @if (E.Sinais is { Length: > 0 } s) {<section class="documento-clinico__parte" data-parte="sinais"><h3>Sinais vitais</h3><p class="num">@s</p></section>}
