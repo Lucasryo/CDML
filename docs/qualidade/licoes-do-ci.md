@@ -322,3 +322,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 
 - O que aconteceu (v102, 02/12): o médico precisava da lista de Pacientes. Dar `Consultorio.Atender` à rota /recepcao/pacientes faria o setor Recepção aparecer no menu do médico (o menu pergunta a permissão da rota).
 - Regra: a outra área ganha uma rota própria (`/consultorio/pacientes`, PacientesDoConsultorio.razor) que embute o MESMO componente com um parâmetro (`DoConsultorio`), e o serviço libera a leitura para a permissão dela. As ações de cada área continuam pela permissão de cada ação. Teste: HistoricoDoMedicoTests (o médico abre a porta do Consultório e não a da Recepção).
+
+## 48. Peça de tela que já existe numa tela vira componente antes de ir para a segunda
+
+- O que aconteceu (v103, 02/12): o dono pediu na Agenda o calendário que a Recepção do dia já tinha. Copiar o bloco (botão, véu, painel, teclado, foco, leitura do horário e dos feriados) seria a segunda cópia de ~70 linhas, numa Agenda presa no limite de tamanho.
+- Regra: a peça sai para `Design/` (aqui, `EscolhaDoDia.razor`) com os MESMOS marcadores (`data-calendario-do-dia`, `data-acao=escolher-dia`, `data-calendario-de={Id}`, `h2[data-dia]`), e a tela de origem passa a usá-la no mesmo commit. Os testes antigos da tela de origem (RecepcaoTelaTests) rodam sem mudar uma linha: é a prova de que o comportamento ficou. Painel que abre em 768: o robô mede o retângulo do painel contra a janela (CalendarioNaAgendaTests).
