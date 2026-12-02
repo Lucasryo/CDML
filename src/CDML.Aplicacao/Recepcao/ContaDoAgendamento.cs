@@ -84,8 +84,9 @@ public static class ContaDoAgendamento
     /// pacote cancelado que deixa o horário sem cobertura). Não lança sem preço, sem a categoria do balcão, em mês fechado ou com o
     /// cadastro fora de uso: aí o balcão cobra na chegada. Devolve o título lançado, ou nulo.
     /// </summary>
+    /// <param name="valorCombinado">v100: o valor do "Ajustar valor" no lugar do preço da tabela (o particular marcado sem conta).</param>
     public static async Task<Titulo?> LancarPrevistaSemSalvarAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, Trilha auditar, CancellationToken ct,
-        string quando = "na marcação")
+        string quando = "na marcação", decimal? valorCombinado = null)
     {
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(a);
@@ -97,7 +98,7 @@ public static class ContaDoAgendamento
         }
 
         var preco = await PrecoAsync(dados, a, ct).ConfigureAwait(false);
-        var valor = await ValorDaTabelaAsync(dados, a, preco, ct).ConfigureAwait(false);
+        var valor = valorCombinado ?? await ValorDaTabelaAsync(dados, a, preco, ct).ConfigureAwait(false);
         if (valor is not > 0m) return null;
         var categoria = await dados.PrimeiroAsync(dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico).Select(c => c.CategoriaDaReceitaId), ct).ConfigureAwait(false);
         if (categoria is not { } categoriaId) return null;

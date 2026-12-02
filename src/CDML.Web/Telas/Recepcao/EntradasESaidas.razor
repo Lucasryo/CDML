@@ -216,6 +216,11 @@
     [SupplyParameterFromQuery(Name = "dia")] public string? DiaNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
 
+    /// <summary>v100: a devolução da troca de atendimento chega com o valor e o motivo preenchidos (a pessoa confere a forma e grava).</summary>
+    [SupplyParameterFromQuery(Name = "valor")] public string? ValorNaUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "motivo")] public string? MotivoNaUrl { get; set; }
+
     private static readonly FormaNoBalcao[] Ordem = [FormaNoBalcao.Dinheiro, FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, FormaNoBalcao.CartaoDeCredito];
     private static readonly IReadOnlyList<Opcao> OpcoesDeForma = Ordem.Select(f => new Opcao(f.ToString(), Rotulo(f))).ToList();
     private const string FiltroQuem = "quem", FiltroForma = "forma";
@@ -248,7 +253,12 @@
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Entradas e saídas: recurso do saldo não lido"); }
         _dia = DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", out var d) && d <= Relogio.Hoje ? d : Relogio.Hoje;
         await CarregarAsync();
-        if (Acao == "saida" && _dia == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao)) await AbrirSaidaAsync();
+        if (Acao == "saida" && _dia == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao))
+        {
+            await AbrirSaidaAsync();
+            if (decimal.TryParse(ValorNaUrl, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0) _saida!.Valor = v;
+            if (!string.IsNullOrWhiteSpace(MotivoNaUrl)) _saida!.Motivo = MotivoNaUrl.Trim()[..Math.Min(300, MotivoNaUrl.Trim().Length)];
+        }
     }
 
     private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.DiaAsync(Filtro(), ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Entradas e saídas: o dia não foi lido"));

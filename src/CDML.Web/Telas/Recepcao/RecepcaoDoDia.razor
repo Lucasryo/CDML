@@ -245,7 +245,7 @@ else
 </Flutuante>
 
 @* ───────────── Encaixe / chegou sem horário (guia, v88) ───────────── *@
-<GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" />
+<GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="TrocaFeitaAsync" />
 
 @if (_mesa.Dado is { } mesaDoPainel)
 {
@@ -953,6 +953,7 @@ else
                 if (chegada && a.SaiuEm is null) yield return new("saida", "Registrar saída", "secundario", Cb(() => AgirAsync(a, () => Fila.RegistrarSaidaAsync(a.AgendamentoId), null, null)));
                 break;
         }
+        foreach (var troca in AcoesDaTroca(a)) yield return troca; // v100: Trocar atendimento e Ajustar valor (RecepcaoDoDia.Troca.cs)
 
         // O pagamento do particular no balcão (componente ReceberNoBalcao; docs/decisoes/pagamento-no-balcao.md).
         // Rodada v13: o particular paga ao marcar ou na chegada; quem ainda não pagou se recebe aqui (e só é chamado depois).

@@ -189,6 +189,13 @@ public sealed partial class RecepcaoDaPrevia
         return new EntradasESaidasSobreOMotor(new ServicoDoBalcao(dados, usuario, relogio, _calendario, Pix(sp), sp.GetService<CDML.Aplicacao.Recursos.IServicoDeRecursos>()));
     }
 
+    /// <summary>v100: trocar o atendimento e ajustar o valor na prévia: o motor de verdade sobre os dados fictícios.</summary>
+    public ITrocaDeAtendimentoNaTela TrocaDeAtendimento(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new TrocaDeAtendimentoSobreOMotor(new ServicoDaTrocaDeAtendimento(dados, usuario, relogio, _calendario));
+    }
+
     public ITabelaDoParticularNaTela TabelaDoParticular(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
