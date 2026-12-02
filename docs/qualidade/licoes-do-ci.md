@@ -301,3 +301,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 
 - O que aconteceu (v99, 01/12): a Recepção do dia ganhou uma coluna de WhatsApp. O teste local cobriu 1366, 1024 e 360 e passou. No CI, o robô das mudanças, que roda 1366, 768 e 390, achou 6 textos sobrepostos a 768: a coluna nova espremeu a do paciente.
 - Regra: antes de pôr coluna nova numa lista, prefira um botão-ícone na linha ou o menu "…". Se precisar mesmo da coluna, rode localmente o robô das mudanças com `CDML_ROBOS_ROTAS=<rota>` (1366, 768 e 390) e o robô da tela em 1024.
+
+## 44. Teste que marca horário "hoje" usa relógio parado, nunca o relógio de verdade
+
+- O que aconteceu (v100, 02/12): o teste AgendaPorEventoTests marcava um encaixe às 22h de "hoje" pelo relógio real. O CI rodou às 21h59 em Brasília, a regra "este horário já passou" recusou a marcação e o teste caiu sem nenhum defeito no código.
+- Regra: teste que marca, remarca ou confere horário do dia usa `RelogioParado` (12/11/2026, 10h), em TelasSobreOBanco.CriarAsync(s => s.AddSingleton<IRelogio>(new RelogioParado())), ou um horário calculado a partir do relógio do teste. Nunca use hora fixa com o relógio real.

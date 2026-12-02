@@ -105,7 +105,8 @@ public sealed class AgendaPorEventoTests
     [FatoComPostgres]
     public async Task A_recepcao_do_dia_aberta_mostra_quem_outra_pessoa_marcou_sem_clicar()
     {
-        using var t = await TelasSobreOBanco.CriarAsync();
+        // Relógio parado (12/11/2026, 10h): o encaixe das 22h nunca "já passou", seja qual for a hora do CI (v100, CI às 21h59).
+        using var t = await TelasSobreOBanco.CriarAsync(s => s.AddSingleton<CDML.Aplicacao.Portas.IRelogio>(new RelogioParado()));
         var (prof, paciente) = await SemearAsync(t, "Paciente Exemplo Chegou Por Evento");
         var r = t.RenderComponent<RecepcaoDoDia>();
         r.WaitForElement("[data-fila-lida]", Prazo);
