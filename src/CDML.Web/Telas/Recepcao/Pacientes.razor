@@ -256,6 +256,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (DoConsultorio && PacientePedido is { } pid) { Nav.NavigateTo($"pacientes/{pid}?aba=evolucoes"); return; }   // v102: o médico vai à ficha, não ao cartão da recepção
         _pagina = PaginaNaUrl is > 1 and var p ? p : 1;
         _filtros = EstadoDosFiltros.DoEndereco(Nav.Uri, DefinicoesDosPacientes());
         _busca = _filtros.Busca;
