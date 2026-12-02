@@ -332,3 +332,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 
 - O que aconteceu (v103, 02/12): `EscolhaDoDia.razor` nasceu em `Design/` sem linha no `ManualVivo` (nem em `Mostrados` nem em `NasTelas`). `ManualVisualTests.Todo_componente_do_Design_esta_no_manual_ou_nas_telas` caiu no CI e a falha rápida cancelou os outros jobs.
 - Regra: todo arquivo novo em `src/CDML.Web/Design/` ganha, no mesmo commit, uma linha em `ManualVivo.NasTelas` (com o porquê) ou entra em `Mostrados`. Antes de entregar, rode `--filter ManualVisualTests` junto do filtro da mudança.
+
+## 50. Componente levado a outra tela: rótulo mais longo, conferir no celular o que fica ao lado
+
+- O que aconteceu (v103, 02/12): o botão do dia (EscolhaDoDia) veio da Recepção do dia, onde o rótulo é curto ("Quinta-feira"), para a Agenda, onde é longo ("Quinta-feira, 03/12/2026" ou a semana). Em 390 px o texto vazou por cima da seta "Próximo dia", e o robô AgendaRolaNaTrocaDeDia não conseguiu clicar nela.
+- Regra: peça que vai para outra tela roda com o rótulo MAIS LONGO dessa tela nos robôs que já existem dela (não só no robô novo) e em 390. O botão encolhe (`min-width: 0`) e quebra a linha dentro dele; nunca vaza sobre o vizinho.
