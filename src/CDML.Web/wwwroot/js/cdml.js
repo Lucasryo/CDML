@@ -567,65 +567,16 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
 
-/* O pé de toda página impressa (dono, 23/11/2026; impressao-a4.css): os dados da clínica e "Impresso por X em dd/mm/aaaa às
-   hh:mm" na caixa de margem do @page, ao lado de "Página X de Y". O RodapeDaImpressao (Blazor) manda o texto; a hora é a do
-   momento de imprimir (beforeprint). Uma folha de estilo adotada (CSSOM): nada de <style> escrito na tela. */
-(function () {
-  'use strict';
-  var base = null, folha = null;
-  var semCaixas = typeof window.CSSMarginRule === 'undefined' || /Edg\//.test(navigator.userAgent);
-  if (semCaixas) document.documentElement.classList.add('impressao-sem-caixas');
-  function dois(n) { return (n < 10 ? '0' : '') + n; }
-  // A hora da clínica (America/Sao_Paulo, a mesma do Formato.DataHora no servidor), nunca a do aparelho: um navegador em UTC
-  // (o servidor da prévia, o PDF de prova) punha 15:15 no pé de uma folha gerada às 12:15 de Brasília (Chefe, 26/11/2026).
-  function agora() {
-    var d = new Date();
-    try {
-      var partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
-      var p = function (t) { var x = partes.find(function (y) { return y.type === t; }); return x ? x.value : ''; };
-      return p('day') + '/' + p('month') + '/' + p('year') + ' às ' + p('hour') + ':' + p('minute');
-    } catch (e) {
-      return dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + dois(d.getHours()) + ':' + dois(d.getMinutes());
-    }
-  }
-  function aspas(t) { return '"' + t.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\A ') + '"'; }
-  function aplicar() {
-    if (typeof CSSStyleSheet === 'undefined') return;
-    if (base === null) base = '';
-    var texto = base ? base + ' em ' + agora() : '';
-    var css = '@page { @bottom-left { content: ' + aspas(texto) + '; } }';
-    // Edge e Firefox (dono, 24/11/2026): sem caixas de margem, eles põem título, endereço, data e "1 of 1" na folha. Com a
-    // margem do @page em zero não sobra lugar para isso; a margem passa para a folha e o pé vira um rodapé fixo.
-    // SÓ na impressão (dono, 27/11/2026): no iPhone (Safari, sem caixas de margem) o pé aparecia na TELA, embaixo do menu.
-    if (semCaixas) css = '@page { margin: 0; } @media print { html.impressao-sem-caixas body::after { content: ' + aspas(texto) + '; } }';
-    try {
-      if (!folha) { folha = new CSSStyleSheet(); document.adoptedStyleSheets = document.adoptedStyleSheets.concat([folha]); }
-      folha.replaceSync(css);
-    } catch (e) { /* navegador sem folha adotada: fica o pé só com a página */ }
-  }
-  // A página sem Blazor interativo (o documento do portal do paciente) deixa o texto num marcador escondido.
-  function doMarcador() {
-    var m = document.querySelector('[data-rodape-da-impressao]');
-    if (m) { base = m.getAttribute('data-rodape-da-impressao') || ''; aplicar(); }
-  }
-  window.cdml = window.cdml || {};
-  window.cdml.folha = { rodape: function (texto) { base = String(texto || ''); aplicar(); } };
-  window.addEventListener('beforeprint', function () { if (base === null) doMarcador(); aplicar(); });
-  if (semCaixas) aplicar();
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', doMarcador); else doMarcador();
-  if (window.Blazor && window.Blazor.addEventListener) window.Blazor.addEventListener('enhancedload', doMarcador);
-  else document.addEventListener('DOMContentLoaded', function () { if (window.Blazor && window.Blazor.addEventListener) window.Blazor.addEventListener('enhancedload', doMarcador); });
-})();
+/* A folha no papel (sem rodapé, "Página X de Y" só com mais de uma página, a evolução numa página): js/cdml-folha.js. */
 
 /* A folha ao vivo (Documentos profissionais, 26/11/2026): a MESMA folha A4 da impressão (.declaracao, 210 × 297 mm), reduzida
    para caber na coluna do fluxo. Todo [data-folha-viva] ganha a escala (--folha-escala) pela largura da coluna, a altura reduzida
    e, no [data-folha-paginas] dele, "1 página" ou "2 páginas" pela altura útil da folha impressa (297 mm menos as margens do @page,
-   18 e 24 mm). Com data-folha-zoom="real", a folha fica no tamanho de verdade (a coluna rola); com "pagina", a página A4 inteira
+   18 e 18 mm). Com data-folha-zoom="real", a folha fica no tamanho de verdade (a coluna rola); com "pagina", a página A4 inteira
    cabe na altura que sobra na janela, centrada. Sem interop: observa o DOM. */
 (function () {
   'use strict';
-  var MM = 96 / 25.4, LARGURA = 210 * MM, ALTURA = 297 * MM, UTIL = (297 - 18 - 24) * MM, MARGENS = (18 + 24) * MM;
+  var MM = 96 / 25.4, LARGURA = 210 * MM, ALTURA = 297 * MM, UTIL = (297 - 18 - 18) * MM, MARGENS = (18 + 18) * MM;
   var vistos = new WeakSet(), medidor = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { ajustar(e.target); }); }) : null;
   function ajustar(caixa) {
     var folha = caixa.querySelector(':scope > .declaracao');

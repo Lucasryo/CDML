@@ -1,0 +1,42 @@
+@using CDML.Aplicacao.Consultorio
+@* A escolha do modelo no passo "Tipo e modelo" do Novo documento (saiu do FluxoDoDocumento na v105, dono, 02/12/2026): os modelos
+   do profissional primeiro, depois os da clínica (que a gestão cria em Meus modelos), e na receita também os modelos de
+   prescrição. Sem modelo do tipo: a frase e o caminho para criar ("Criar modelo"). *@
+
+@if (ModelosDeReceita.Count > 0)
+{
+    <PilulasDoFluxo Id="nd-modelo-receita" Rotulo="Modelos de prescrição" Itens="@ModelosDeReceita.Select(m => new Opcao(m.Nome, m.Nome)).ToList()" SoAplica="true"
+                    OnEscolher="v => ModelosDeReceita.FirstOrDefault(m => m.Nome == v) is { } m ? OnReceita.InvokeAsync(m) : Task.CompletedTask" />
+}
+@if (Seus.Count > 0) {<PilulasDoFluxo Id="nd-modelo-seu" Rotulo="Meus modelos" Itens="Seus" Escolhido="@Escolhido?.ToString()" OnEscolher="EscolherAsync" />}
+@if (DaClinica.Count > 0) {<PilulasDoFluxo Id="nd-modelo-clinica" Rotulo="Modelos da clínica" Itens="DaClinica" Escolhido="@Escolhido?.ToString()" OnEscolher="EscolherAsync" />}
+@if (Modelos.Count == 0 && ModelosDeReceita.Count == 0 && ComModelo)
+{
+    <p class="t-12 suave" data-sem-modelo>Sem modelo de @NomeDoTipo.ToLowerInvariant(): o texto começa em branco. <a href="consultorio/modelos?novo=1">Criar modelo</a></p>
+}
+
+@code {
+    /// <summary>Os modelos de texto do tipo escolhido: os do profissional antes (Compartilhado falso), depois os da clínica.</summary>
+    [Parameter] public IReadOnlyList<ModeloDeTextoNaTela> Modelos { get; set; } = [];
+
+    /// <summary>Só na receita: os modelos de prescrição do médico (acrescentam os itens).</summary>
+    [Parameter] public IReadOnlyList<ModeloDePrescricaoNaTela> ModelosDeReceita { get; set; } = [];
+
+    [Parameter] public Guid? Escolhido { get; set; }
+
+    /// <summary>O tipo tem modelo de texto (o controle especial não tem): sem nenhum, aparece o "Criar modelo".</summary>
+    [Parameter] public bool ComModelo { get; set; }
+
+    [Parameter] public string NomeDoTipo { get; set; } = "Documento";
+
+    [Parameter] public EventCallback<ModeloDeTextoNaTela> OnEscolher { get; set; }
+
+    [Parameter] public EventCallback<ModeloDePrescricaoNaTela> OnReceita { get; set; }
+
+    private List<Opcao> Seus => Modelos.Where(m => !m.Compartilhado).Select(m => new Opcao(m.Id.ToString(), m.Nome)).ToList();
+
+    private List<Opcao> DaClinica => Modelos.Where(m => m.Compartilhado).Select(m => new Opcao(m.Id.ToString(), m.Nome)).ToList();
+
+    private Task EscolherAsync(string valor) =>
+        Guid.TryParse(valor, out var id) && Modelos.FirstOrDefault(m => m.Id == id) is { } m ? OnEscolher.InvokeAsync(m) : Task.CompletedTask;
+}

@@ -74,6 +74,12 @@
   --indicador-ativo: var(--esp-4);
   /* A folha A4 na tela (prévia do documento em tamanho real, telas-grandes.md) */
   --folha-a4-largura: 210mm; --folha-a4-altura: 297mm; --folha-a4-margem: 20mm;
+  /* A letra da folha impressa (dono, 02/12/2026: "compacta e profissional, como receituário"): corpo de 11 pt com entrelinha
+     1,35, título de 14 pt, rótulo de 9 pt. A evolução desce em degraus (d1..d5) até 9 pt para caber numa página (cdml-folha.js). */
+  --folha-letra: 11pt; --folha-entrelinha: 1.35; --folha-letra-titulo: 14pt; --folha-letra-rotulo: 9pt; --folha-entrelinha-rotulo: 1.3;
+  --folha-letra-d1: 10.5pt; --folha-entrelinha-d1: 1.3; --folha-letra-d2: 10pt; --folha-entrelinha-d2: 1.3;
+  --folha-letra-d3: 9.5pt; --folha-entrelinha-d3: 1.25; --folha-letra-d4: 9pt; --folha-entrelinha-d4: 1.2; --folha-entrelinha-d5: 1.15;
+  --folha-carimbo: 14mm; --folha-carimbo-curto: 10mm;
   /* A imagem médica (DICOM) é vista sobre preto, nos dois temas, como no filme: não é cor de ação nem de interface. */
   --cor-imagem-medica: #000; --cor-imagem-medica-texto: #fff; --cor-imagem-medica-rotulo: rgb(0 0 0 / 0.6);
   --zoom-folha-tablet: 0.9; --zoom-folha-celular-largo: 0.7; --zoom-folha-celular: 0.4; /* a folha A4 inteira na tela menor (responsivo.md): 794 px × zoom cabe em 1024, 768, 600 e 360 */

@@ -53,6 +53,7 @@ public sealed partial class TarefaDoFechamentoAutomatico(
             }
 
             await LancarContasQueFaltamAsync(ct);
+            await CancelarExtrasSemProcedimentoAsync(ct);
             return fechadas;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -106,6 +107,46 @@ public sealed partial class TarefaDoFechamentoAutomatico(
         }
     }
 
+    /// <summary>
+    /// v105 (dono, 02/12/2026): a limpeza dos extras lançados por erro na finalização (sem procedimento, sem pagamento). Idempotente:
+    /// roda na subida e às 00h05 e, sem nada a limpar, não faz nada. Escopo próprio, como a passada. Devolve quantos cancelou.
+    /// </summary>
+    public async Task<int?> CancelarExtrasSemProcedimentoAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using var escopo = escopos.CreateAsyncScope();
+            var usuario = new UsuarioDoSistema(NomeDaLimpeza, [PermissoesDaRecepcao.ReceberNoBalcao]);
+            var servico = ActivatorUtilities.CreateInstance<ServicoDaContaQueFaltou>(escopo.ServiceProvider, (IUsuarioAtual)usuario);
+            var r = await servico.CancelarExtrasSemProcedimentoAsync(ct);
+            if (!r.Sucesso)
+            {
+                LimpezaRecusada(r.Mensagem ?? "sem motivo");
+                return null;
+            }
+
+            if (r.Valor > 0)
+            {
+                Limpou(r.Valor);
+            }
+
+            return r.Valor;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // A limpeza que falha não derruba o sistema; a da próxima rodada tenta de novo.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LimpezaFalhou(ex);
+            return null;
+        }
+    }
+
+    public const string NomeDaLimpeza = "Sistema (extras sem procedimento)";
+
     public const string NomeDaPassada = "Sistema (contas que faltavam)";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -145,6 +186,15 @@ public sealed partial class TarefaDoFechamentoAutomatico(
 
     [LoggerMessage(EventId = 6116, Level = LogLevel.Error, Message = "Contas que faltavam: a passada falhou e será tentada de novo na próxima rodada.")]
     private partial void PassadaFalhou(Exception ex);
+
+    [LoggerMessage(EventId = 6117, Level = LogLevel.Information, Message = "Extras sem procedimento: {Quantidade} conta(s) de extra cancelada(s).")]
+    private partial void Limpou(int quantidade);
+
+    [LoggerMessage(EventId = 6118, Level = LogLevel.Warning, Message = "Extras sem procedimento: a limpeza foi recusada ({Motivo}); tenta de novo na próxima rodada.")]
+    private partial void LimpezaRecusada(string motivo);
+
+    [LoggerMessage(EventId = 6119, Level = LogLevel.Error, Message = "Extras sem procedimento: a limpeza falhou e será tentada de novo na próxima rodada.")]
+    private partial void LimpezaFalhou(Exception ex);
 
     [LoggerMessage(EventId = 6113, Level = LogLevel.Information, Message = "Fechamento automático: tarefa desligada nesta máquina (Financeiro:TarefasLigadas = false).")]
     private partial void Desligada();

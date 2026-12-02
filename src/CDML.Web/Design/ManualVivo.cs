@@ -120,7 +120,7 @@ public static partial class ManualVivo
         ["InstalarApp"] = "moldura", ["LinhaDeTendencia"] = "análise", ["LinhaDoResumo"] = "pop-out", ["MaisAcoes"] = "pop-out",
         ["MenuDaLinha"] = "lista", ["MenuDeChip"] = "lista", ["OSistemaNotou"] = "painel", ["Paginacao"] = "lista",
         ["PilulasDoFluxo"] = "guia", ["PopOut"] = "pop-out", ["RecursoDesligado"] = "recursos", ["ResumoDaAcao"] = "pop-out",
-        ["RodapeDaClinica"] = "folha A4", ["RodapeDaImpressao"] = "folha A4", ["SeletorDePeriodo"] = "análise",
+        ["ParDaFolha"] = "folha A4 (o paciente em linha corrida)", ["RodapeDaClinica"] = "folha A4", ["SeletorDePeriodo"] = "análise",
         ["SugestaoDoFluxo"] = "guia", ["TabelaExtrato"] = "extrato", ["TimbreDaFolha"] = "folha A4",
         ["TitulosDoPopout"] = "pop-out", ["Trilha"] = "painel (Trilha viva)", ["VistaNoLugar"] = "pop-out",
     };

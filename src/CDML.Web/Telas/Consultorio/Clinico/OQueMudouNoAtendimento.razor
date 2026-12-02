@@ -5,6 +5,7 @@
 @inject IConsultorioV8NaTela V8
 @inject IClinicoNaTela Clinico
 @inject IPendenciasNaTela Pendencias
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<OQueMudouNoAtendimento> Log
 @* "O que mudou desde a última consulta" (dono, 22/11/2026): um cartão curto no topo do atendimento, que SOME quando não há nada.
@@ -125,7 +126,9 @@ else if (_falhou)
             var sinais = await V8.SinaisNoTempoAsync(PacienteId);
             var problemas = await Clinico.ProblemasAsync(PacienteId);
             IReadOnlyList<RetornoNaTela> retornos = [];
-            try { retornos = await Pendencias.RetornosAsync(false); }
+            // v105 (plantão, 02/12/2026): o médico não tem "Retornos devidos" (a lista da recepção); pede os dele, senão o cartão vinha sem retornos.
+            var todos = Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDasPendencias.RetornosDevidos);
+            try { retornos = await Pendencias.RetornosAsync(soOsMeus: !todos); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Sem a lista de retornos (permissão ou falha), o resto do cartão segue; os retornos só não aparecem.

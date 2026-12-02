@@ -342,3 +342,19 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 
 - O que aconteceu (v104, 02/12): a linha "N atendimentos de hoje sem valor (…)" em Contas a receber usou `<Aviso Compacto="true">` com botão. O compacto não quebra linha (`flex-wrap: nowrap`); em 390 px o botão ficou ao lado e a frase espremida em 61 px (TodasAsTelasTests, celular).
 - Regra: `Compacto` só para frase curta sem ação ou com ação de ícone. Frase longa ou botão de texto: aviso padrão, que no celular põe o botão embaixo e de largura inteira (celular.css). Rode `TodasAsTelasTests.Toda_tela_abre_inteira_no_celular` quando a tela ganhar aviso novo.
+
+## 52. Renomear aba ou botão: procure o texto antigo nos robôs
+
+- O que aconteceu (v105, 02/12): a aba "Textos prontos" de Meus modelos virou "Documentos e textos" (e passou a ser a primeira). Os testes de tela procuram por id e passaram; o robô `EvolucoesTests` procurava a aba pelo TEXTO e parou por tempo nas três larguras.
+- Regra: ao trocar o rótulo de aba, botão ou item, rode `grep -rn "<texto antigo>" tests/` antes de entregar e rode os robôs das telas que mudaram de rótulo, não só os novos. Prefira `data-acao`/`id` no robô; texto só quando o texto é o que se testa.
+
+## 53. Quem cuida e quem usa: a leitura não pode exigir a permissão de quem atende
+
+- O que aconteceu (v105, 02/12): "Meus modelos" lia os modelos só para quem tem Atender e está ligado a profissional; o Master e o Gerente caíam num estado vazio e não achavam onde criar ("não encontrei a parte de criar modelos"). No plantão, o cartão "O que mudou" pedia a lista inteira de retornos (permissão da recepção) e, para o médico, vinha sem retornos, calado.
+- Regra: para cada leitura nova, liste os perfis que a abrem (Master, Gerente, Profissional, Recepção) e teste um de cada no bUnit. Uma recusa de permissão engolida num `catch` vira tela vazia sem aviso: peça a leitura que o perfil tem (a do próprio, `soOsMeus`) em vez de pedir a de outro e calar a falha.
+
+## 54. Folha impressa: provar no PDF com texto de verdade, não com o da prévia
+
+- O que aconteceu (02/12, 1ª evolução real impressa): a folha passava em todos os robôs com a evolução curta da prévia, mas a do dono (~25 linhas) saiu em 2 páginas: a 2ª com duas linhas, a assinatura e meia folha vazia. Entrelinha de 32 px no corpo de 14 px, timbre alto, paciente em quatro linhas largas, rótulo "Evolução" repetido e um rodapé de três linhas ("Impresso por", dados da clínica) que o dono não quer.
+- Regra: mudou folha, CSS de impressão ou modelo de documento, rode `EvolucaoNumaPaginaTests` (8, 25, 45 e 120 linhas; Edge e Firefox pelo modo de impressão) e `DocumentosA4EmPdfTests` com `CDML_DOCUMENTOS_A4=<pasta>` e abra os PDFs. Uma evolução cabe numa página (`data-folha-cabe`, cdml-folha.js desce a letra em degraus até 9 pt); "Página X de Y" só com mais de uma página; nada de "Impresso por" nem rodapé com a clínica na folha (quem imprimiu fica no sistema).
+- Medida da folha na tela: sempre na largura da A4 (a folha num pop-out é mais estreita e quebra mais linhas que o papel; o recibo do particular contava 2 páginas e imprimia 1).

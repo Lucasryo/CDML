@@ -38,17 +38,17 @@ else
         <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" Dica="No diálogo de impressão, escolha &quot;Salvar como PDF&quot; para baixar." data-acao="imprimir">Imprimir ou salvar PDF</Botao>
         <Botao Href="@($"consultorio/atendimento/{Id}")">Voltar ao atendimento</Botao>
     </div>
-    <article class="declaracao documento-clinico" aria-label="@Titulo" data-folha="@(SoEvolucao ? "evolucao" : "atendimento")">
+    <article class="declaracao documento-clinico" aria-label="@Titulo" data-folha="@(SoEvolucao ? "evolucao" : "atendimento")" data-folha-cabe="@SoEvolucao">
         <TimbreDaFolha />
         <header class="declaracao__cab documento-clinico__cab">
             <h2 class="documento-clinico__titulo">@Titulo</h2>
             <span class="t-12 suave num">@Formato.Data(a.Data)</span>
         </header>
         <dl class="dados">
-            <dt>Paciente</dt><dd data-paciente>@a.Paciente</dd>
-            @if (a.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
-            <dt>Profissional</dt><dd>@a.Profissional</dd>
-            <dt>Atendimento</dt><dd>@a.Tipo · @(a.Particular ? "Particular" : a.Convenio) · @Formato.Data(a.Data)</dd>
+            <ParDaFolha Rotulo="Paciente" data-paciente>@a.Paciente</ParDaFolha>
+            @if (a.Idade is { } i) {<ParDaFolha Rotulo="Idade">@i anos</ParDaFolha>}
+            <ParDaFolha Rotulo="Profissional">@a.Profissional</ParDaFolha>
+            <ParDaFolha Rotulo="Atendimento">@a.Tipo · @(a.Particular ? "Particular" : a.Convenio) · @Formato.Data(a.Data)</ParDaFolha>
         </dl>
 
         @* A queixa e os sinais também na Evolução em A4 (teste de uso, 24/11/2026: M3), como na impressão de várias evoluções. *@
@@ -56,8 +56,8 @@ else
         @if (Sinais(a.Sinais) is { Length: > 0 } s) {<section class="documento-clinico__parte" data-parte="sinais"><h3>Sinais vitais</h3><p class="num">@s</p></section>}
 
         <section class="documento-clinico__parte" data-parte="evolucao">
-            <h3>Evolução</h3>
-            @if (a.Evolucao is { Length: > 0 } ev) {<p class="documento-clinico__texto">@ev</p>} else {<p class="suave">Sem evolução escrita.</p>}
+            @if (!SoEvolucao || a.Queixa is { Length: > 0 } || Sinais(a.Sinais) is { Length: > 0 }) {<h3>Evolução</h3>}
+            @if (TextoLivreNaFolha.Compacto(a.Evolucao) is { Length: > 0 } ev) {<p class="documento-clinico__texto">@ev</p>} else {<p class="suave">Sem evolução escrita.</p>}
             @if (CidAutorizado(a) is { } cid) {<p data-cid>CID: <strong>@cid</strong> (autorizado pelo paciente)</p>}
         </section>
         @if (_fichaDaEvolucao is { } ficha && ficha.Respostas.Any(r => r.Valor is not null))

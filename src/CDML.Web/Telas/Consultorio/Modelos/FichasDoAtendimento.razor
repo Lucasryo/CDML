@@ -25,7 +25,7 @@
             var modelos = x.ModelosDe(_uso).ToList();
             @if (modelos.Count == 0)
             {
-                <p class="t-12 suave">Nenhum modelo de @RotulosDosDocumentos.Rotulo(_uso).ToLowerInvariant(). <a class="link" href="consultorio/modelos">Criar em Meus modelos</a></p>
+                <p class="t-12 suave">Nenhum modelo de @RotulosDosDocumentos.Rotulo(_uso).ToLowerInvariant(). <a class="link" href="consultorio/modelos?aba=fichas">Criar em Meus modelos</a></p>
             }
             else
             {

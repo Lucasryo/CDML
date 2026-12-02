@@ -11,7 +11,7 @@ namespace CDML.Robos.Roteiro;
 /// recepção, do financeiro, do portal e do consultório pelo caminho real da prévia (dados fictícios) e gera o PDF como o navegador
 /// imprime (page.pdf, A4, preferCSSPageSize). Em cada uma confere, no que vai ao papel: nada da moldura do app (menu, barras,
 /// "Início", abas do portal), nada do endereço e nada de "de 1" da paginação da tela; o timbre com a clínica; o @page A4 com o pé
-/// "Página X de Y". Um caso tem 2 páginas ou mais (várias evoluções). Com CDML_DOCUMENTOS_A4, guarda cada PDF ali (&lt;tipo&gt;.pdf).
+/// "Página X de Y" só quando há mais de uma página, e sem "Impresso por" (dono, 02/12/2026). Um caso tem 2 páginas ou mais (várias evoluções). Com CDML_DOCUMENTOS_A4, guarda cada PDF ali (&lt;tipo&gt;.pdf).
 /// </summary>
 public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -199,6 +199,32 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
                 var botao = p.Locator($"[data-acao={acao}]").First;
                 if (await botao.CountAsync() == 0) { _falhas.Add($"{nome}: o botão [data-acao={acao}] não apareceu no atendimento"); continue; }
                 await AbrirAsync(s, botao, nome);
+            }
+
+            // Chefe, 02/12/2026: o paciente em linha corrida nunca parte um par por dentro ("Data de / nascimento", "AUR-0042- / 1190"),
+            // nem com nome e convênio longos (fictícios, postos na folha só para a prova).
+            s.Passo("atestado com nome e convênio longos");
+            await p.GotoAsync(atendimento);
+            await s.EsperarAsync();
+            var atestado = p.Locator("[data-acao=imprimir-atestado]").First;
+            if (await atestado.CountAsync() > 0)
+            {
+                var antes = p.Url;
+                await atestado.ClickAsync();
+                try { await p.WaitForURLAsync(u => u != antes, new() { Timeout = 15_000, WaitUntil = WaitUntilState.Commit }); }
+                catch (TimeoutException) { }
+                await s.EsperarAsync();
+                await p.EvaluateAsync("""
+                    () => {
+                      const dl = document.querySelector('.documento-clinico > .dados');
+                      if (!dl) return;
+                      const nome = dl.querySelector('[data-paciente]'); if (nome) nome.textContent = 'Maria Aparecida dos Santos Albuquerque Figueiredo de Vasconcellos';
+                      let conv = [...dl.querySelectorAll('dt')].find(d => d.textContent.trim() === 'Convênio');
+                      if (!conv) { const par = document.createElement('div'); par.className = 'dados__par'; conv = document.createElement('dt'); conv.textContent = 'Convênio'; par.append(conv, document.createElement('dd')); dl.append(par); }
+                      conv.nextElementSibling.textContent = 'Convênio Fictício Nacional de Saúde Suplementar · carteirinha FIC-0099-7723-0001-55';
+                    }
+                    """);
+                await ProvarAsync(s, "atestado-nome-e-convenio-longos");
             }
 
             s.Passo("várias evoluções numa impressão só (2 páginas ou mais)");
@@ -467,20 +493,41 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
                 """);
             foreach (var v in visiveis) _falhas.Add($"{nome}: vai ao papel a peça da tela \"{v}\"");
             if (await p.Locator(":is(.declaracao, .recibo-ir) [data-timbre]").CountAsync() == 0) _falhas.Add($"{nome}: sem o timbre da clínica");
+            // O paciente em linha corrida: o rótulo numa linha só e na mesma linha do começo do valor (o par não parte por dentro);
+            // o valor só quebra por dentro quando é maior que a linha inteira.
+            var partidos = await p.EvaluateAsync<string[]>("""
+                () => [...document.querySelectorAll('.documento-clinico > .dados dt')].flatMap(dt => {
+                  const dd = dt.nextElementSibling; if (!dd) return [];
+                  const r = dt.getClientRects(), v = dd.getClientRects(), dl = dt.closest('.dados').getBoundingClientRect();
+                  if (r.length !== 1) return [dt.textContent + ': o rótulo quebrou'];
+                  if (!v.length) return [];
+                  if (Math.abs(v[0].top - r[0].top) > r[0].height) return [dt.textContent + ': o valor desceu sem o rótulo'];
+                  const fim = Math.max(...[...v].map(x => x.right));
+                  if (fim > dl.right + 1) return [dt.textContent + ': o valor passa da margem'];
+                  const par = dt.parentElement.getBoundingClientRect();
+                  if (dd.getBoundingClientRect().height > r[0].height * 1.8 && par.width < dl.width - 2) return [dt.textContent + ': o valor quebrou por dentro sem precisar'];
+                  return [];
+                })
+                """);
+            foreach (var x in partidos) _falhas.Add($"{nome}: {x}");
 
             var pagina = await p.EvaluateAsync<string>("""
                 () => [...document.styleSheets, ...document.adoptedStyleSheets].flatMap(f => { try { return [...f.cssRules]; } catch { return []; } })
                       .filter(r => r.cssText.startsWith('@page')).map(r => r.cssText).join('\n')
                 """);
             if (!pagina.Contains("size: a4", StringComparison.OrdinalIgnoreCase)) _falhas.Add($"{nome}: o @page não é A4");
-            if (!pagina.Contains("counter(pages)", StringComparison.Ordinal)) _falhas.Add($"{nome}: sem \"Página X de Y\"");
-            if (!pagina.Contains("Impresso p", StringComparison.Ordinal)) _falhas.Add($"{nome}: sem \"Impresso por\" no pé");
+            // Dono, 02/12/2026: sem rodapé com a clínica nem "Impresso por" na folha; "Página X de Y" só com mais de uma página.
+            if (pagina.Contains("Impresso p", StringComparison.Ordinal)) _falhas.Add($"{nome}: o pé traz \"Impresso por\"");
+            if (await p.Locator(":is(.declaracao, .recibo-ir) [data-rodape-da-clinica]:visible").CountAsync() > 0) _falhas.Add($"{nome}: o pé traz os dados da clínica");
 
             var pdf = await p.PdfAsync(new() { Format = "A4", PreferCSSPageSize = true, PrintBackground = true });
             var bruto = Encoding.Latin1.GetString(pdf);
             if (!MediaBoxA4().IsMatch(bruto)) _falhas.Add($"{nome}: o PDF não sai em A4");
             var paginas = Pagina().Matches(bruto).Count;
             if (paginas == 0) _falhas.Add($"{nome}: o PDF saiu sem página");
+            var numera = pagina.Contains("counter(pages)", StringComparison.Ordinal);
+            if (paginas > 1 && !numera) _falhas.Add($"{nome}: {paginas} páginas sem \"Página X de Y\"");
+            if (paginas == 1 && numera) _falhas.Add($"{nome}: uma página só com \"Página 1 de 1\"");
             if (Environment.GetEnvironmentVariable("CDML_DOCUMENTOS_A4") is { Length: > 0 } pasta)
             {
                 Directory.CreateDirectory(pasta);

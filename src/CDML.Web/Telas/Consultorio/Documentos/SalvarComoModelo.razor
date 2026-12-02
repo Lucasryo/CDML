@@ -1,0 +1,67 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IDocumentosNaTela Servico
+@inject Notificacoes Notificacoes
+@* "Salvar como modelo" (v105, dono, 02/12/2026): o texto que o profissional acabou de escrever no Novo documento vira modelo, sem
+   sair do fluxo. O médico guarda nos dele; a gestão (Master e Gerente, sem ser profissional) guarda como modelo da clínica; quem é
+   as duas coisas escolhe. Só o nome se pede: o tipo é o do documento e o texto é o da tela (sem chave: o cabeçalho traz o paciente). *@
+
+@if (Tipo is { } tipo && (Meu || DaClinica))
+{
+    @if (!_aberto)
+    {
+        <div><Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="Abrir" Desabilitado="@string.IsNullOrWhiteSpace(Texto)" Dica="@(string.IsNullOrWhiteSpace(Texto) ? "Escreva o texto primeiro." : null)" data-acao="salvar-como-modelo">Salvar como modelo</Botao></div>
+    }
+    else
+    {
+        <div class="cartao pilha g-8 entra" data-salvar-como-modelo>
+            <CampoTexto Rotulo="Nome do modelo" Id="nd-nome-modelo" @bind-Valor="_nome" Exemplo="@($"{RotulosDosDocumentos.Rotulo(tipo)} de rotina")" Erro="@(_r?.Erro("Nome") ?? _r?.Erro("Texto"))" />
+            @if (Meu && DaClinica)
+            {
+                <label class="marca"><input type="checkbox" checked="@_daClinica" @onchange="e => _daClinica = e.Value is true" data-modelo-da-clinica /> Para todos os profissionais (modelo da clínica)</label>
+            }
+            <div class="linha g-8">
+                <Botao Tipo="secundario" Compacto="true" OnClick="SalvarAsync" Gravando="_gravando" RotuloAoGravar="Salvando…" data-acao="gravar-modelo">Salvar modelo</Botao>
+                <Botao Tipo="texto" Compacto="true" OnClick="() => _aberto = false">Cancelar</Botao>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    /// <summary>O tipo de modelo do documento; nulo (controle especial) esconde o botão.</summary>
+    [Parameter] public TipoDeModeloDeTexto? Tipo { get; set; }
+
+    /// <summary>O texto da tela: o do documento, os medicamentos da receita ou o exame do pedido.</summary>
+    [Parameter] public string? Texto { get; set; }
+
+    /// <summary>O usuário é de um profissional: guarda nos modelos dele.</summary>
+    [Parameter] public bool Meu { get; set; }
+
+    /// <summary>O usuário cuida dos modelos da clínica.</summary>
+    [Parameter] public bool DaClinica { get; set; }
+
+    /// <summary>Gravou: o fluxo relê os modelos (o novo já aparece nas pílulas).</summary>
+    [Parameter] public EventCallback OnSalvo { get; set; }
+
+    private bool _aberto, _gravando, _daClinica;
+    private string? _nome;
+    private ResultadoDaAcao? _r;
+
+    private void Abrir() => (_aberto, _r, _nome, _daClinica) = (true, null, null, !Meu);
+
+    private async Task SalvarAsync()
+    {
+        if (_gravando || Tipo is not { } tipo) return;
+        _gravando = true;
+        try
+        {
+            _r = await Servico.SalvarTextoAsync(null, new ModeloDeTextoInformado(tipo, _nome, Texto, DaClinica: _daClinica && DaClinica));
+            if (!_r.Ok) { if (_r.Erros.Count == 0) Notificacoes.Erro(_r.Mensagem); return; }
+            Notificacoes.Sucesso(_daClinica ? "Modelo da clínica salvo" : "Modelo salvo em Meus modelos");
+            _aberto = false;
+            await OnSalvo.InvokeAsync();
+        }
+        finally { _gravando = false; }
+    }
+}

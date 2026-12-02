@@ -1961,6 +1961,49 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("LeiturasDoProntuario", "cdml");
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Consultorio.ModeloDaClinica", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AlteradoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AlteradoPor")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(6000)
+                        .HasColumnType("character varying(6000)");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("integer");
+
+                    b.Property<uint>("Versao")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Tipo", "Ativo");
+
+                    b.ToTable("ModelosDaClinica", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Consultorio.ModeloDeFicha", b =>
                 {
                     b.Property<Guid>("Id")

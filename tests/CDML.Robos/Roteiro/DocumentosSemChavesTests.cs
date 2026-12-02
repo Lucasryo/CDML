@@ -76,7 +76,7 @@ public sealed partial class DocumentosSemChavesTests(AmbienteDosRobos ambiente) 
     [FatoDoRoteiro]
     public async Task O_pe_de_impressao_nao_aparece_na_tela_do_Safari_em_390()
     {
-        // O navegador do Safari: UA do iPhone e sem CSSMarginRule (cdml.js marca html.impressao-sem-caixas e o pé vira body::after fixo).
+        // O navegador do Safari: UA do iPhone e sem CSSMarginRule (cdml-folha.js marca html.impressao-sem-caixas: a margem vem da folha).
         var contexto = await Ambiente.Navegador.NewContextAsync(new()
         {
             BaseURL = Ambiente.Servidor.Endereco,
@@ -107,11 +107,13 @@ public sealed partial class DocumentosSemChavesTests(AmbienteDosRobos ambiente) 
             var naTela = await p.EvaluateAsync<string>("() => getComputedStyle(document.body, '::after').content");
             naTela.Should().BeOneOf(["none", "normal", "\"\"", ""], "no modo tela o body::after fica vazio (vazava no Safari)");
 
-            // No PAPEL o pé continua (senão a checagem acima passaria à toa).
+            // No PAPEL (dono, 02/12/2026): também sem o pé "Impresso por"; a margem de 18 × 20 mm vem da própria folha.
             await p.EmulateMediaAsync(new() { Media = Media.Print });
             await p.WaitForTimeoutAsync(300);
             var noPapel = await p.EvaluateAsync<string>("() => getComputedStyle(document.body, '::after').content");
-            noPapel.Should().Contain("Impresso", "na impressão o pé da clínica sai em toda página");
+            noPapel.Should().NotContain("Impresso", "a folha não leva mais o pé de quem imprimiu");
+            var recuo = await p.EvaluateAsync<string>("() => getComputedStyle(document.querySelector('.declaracao')).paddingLeft");
+            recuo.Should().NotBe("0px", "sem caixas de margem, a margem real vem da folha");
         }
         finally
         {

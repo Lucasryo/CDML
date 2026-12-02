@@ -95,21 +95,29 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
 
     public async Task<ModelosDoProfissional> ModelosAsync(CancellationToken ct = default)
     {
-        if (!Usuario.Pode(PermissoesDoConsultorio.Atender))
+        // v105: a gestão (ModelosDaClinica) e quem emite em nome também leem os modelos da clínica, sem ser profissional.
+        var cuida = Usuario.Pode(PermissoesDoConsultorio.ModelosDaClinica);
+        var atende = Usuario.Pode(PermissoesDoConsultorio.Atender);
+        if (!atende && !cuida && !Usuario.Pode(PermissoesDoConsultorio.EmitirEmNome))
         {
             return new ModelosDoProfissional(false, null, null, [], [], []);
         }
 
-        var (eu, especialidade) = await EuAsync(ct).ConfigureAwait(false);
+        var (eu, especialidade) = atende ? await EuAsync(ct).ConfigureAwait(false) : (null, null);
         if (eu is not { } id)
         {
-            return new ModelosDoProfissional(false, null, null, [], [], []);
+            return new ModelosDoProfissional(false, null, null, [], await DaClinicaAsync(ct).ConfigureAwait(false), [], cuida);
         }
 
         var nome = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == id).Select(p => p.Nome), ct).ConfigureAwait(false);
         var (modelos, textos, cids) = await DoProfissionalAsync(id, especialidade, ct).ConfigureAwait(false);
-        return new ModelosDoProfissional(true, nome, especialidade, modelos, textos, cids);
+        return new ModelosDoProfissional(true, nome, especialidade, modelos, textos, cids, cuida);
     }
+
+    /// <summary>v105: os modelos de documento da clínica (para todos), depois dos do profissional.</summary>
+    private async Task<IReadOnlyList<ModeloDeTextoNaTela>> DaClinicaAsync(CancellationToken ct) =>
+        (await Dados.ListarAsync(Dados.Ler<ModeloDaClinica>().Where(m => m.Ativo).OrderBy(m => m.Tipo).ThenBy(m => m.Nome), ct).ConfigureAwait(false))
+            .Select(m => new ModeloDeTextoNaTela(m.Id, m.Tipo, m.Nome, m.Texto, Compartilhado: true, DaClinica: true)).ToList();
 
     /// <summary>O documento como a tela e o papel mostram. Uma montagem só (a emissão, a leitura e a reimpressão usam a mesma).</summary>
     internal static DocumentoClinicoNaTela NaTela(DocumentoClinico d, string paciente, int? idade, string? cpf, ProfissionalDaClinica? prof, ConfiguracaoDoFinanceiro config,
@@ -154,7 +162,7 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
                 m.Campos.OrderBy(c => c.Ordem).Select(c => new CampoNaTela(c.Rotulo, c.Tipo, c.Unidade)).ToList()))
             .ToList();
         var textos = (await Dados.ListarAsync(Dados.Ler<ModeloDeTexto>().Where(m => m.ProfissionalId == eu && m.Ativo).OrderBy(m => m.Tipo).ThenBy(m => m.Nome), ct).ConfigureAwait(false))
-            .Select(m => new ModeloDeTextoNaTela(m.Id, m.Tipo, m.Nome, m.Texto, m.Compartilhado)).ToList();
+            .Select(m => new ModeloDeTextoNaTela(m.Id, m.Tipo, m.Nome, m.Texto, m.Compartilhado)).Concat(await DaClinicaAsync(ct).ConfigureAwait(false)).ToList();
         var cids = (await Dados.ListarAsync(Dados.Ler<CidFavorito>().Where(c => c.ProfissionalId == eu).OrderBy(c => c.Cid), ct).ConfigureAwait(false))
             .Select(c => new CidFavoritoNaTela(c.Id, c.Cid, c.Descricao)).ToList();
         return (modelos, textos, cids);

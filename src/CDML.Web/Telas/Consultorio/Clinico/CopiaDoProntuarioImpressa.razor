@@ -39,10 +39,10 @@ else
             <span class="t-12 suave num">@Formato.DataHora(c.GeradaEm)</span>
         </header>
         <dl class="dados">
-            <dt>Paciente</dt><dd data-paciente>@c.Paciente</dd>
-            @if (c.Idade is { } i) {<dt>Idade</dt><dd>@i anos</dd>}
-            <dt>Alergias</dt><dd data-alergias>@(c.Alergias.Count == 0 ? "Nenhuma registrada" : string.Join("; ", c.Alergias))</dd>
-            @if (c.MedicamentosEmUso is { } m) {<dt>Remédios em uso</dt><dd>@m</dd>}
+            <ParDaFolha Rotulo="Paciente" data-paciente>@c.Paciente</ParDaFolha>
+            @if (c.Idade is { } i) {<ParDaFolha Rotulo="Idade">@i anos</ParDaFolha>}
+            <ParDaFolha Rotulo="Alergias" data-alergias>@(c.Alergias.Count == 0 ? "Nenhuma registrada" : string.Join("; ", c.Alergias))</ParDaFolha>
+            @if (c.MedicamentosEmUso is { } m) {<ParDaFolha Rotulo="Remédios em uso">@m</ParDaFolha>}
         </dl>
 
         <section class="pilha g-16" aria-labelledby="cp-atendimentos">

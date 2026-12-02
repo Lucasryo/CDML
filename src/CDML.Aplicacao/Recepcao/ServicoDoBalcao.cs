@@ -83,41 +83,43 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     {
         var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false);
         if (a is null || a.ConvenioId is not null || await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false) is not null) return null;
-        var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
-        var total = await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false) ?? 0m;
-        if (total <= 0) return null;
         var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
         if (config?.CategoriaDaReceitaId is not { } categoria) return null; // sem a categoria, o balcão cobra o todo na saída
 
         var principal = await TituloDoAtendimentoAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
-        // A conta prevista da marcação, ainda sem pagamento: os procedimentos do consultório somam nela (uma cobrança só no balcão).
-        if (principal is { Parcelas.Count: 1 } && principal.Parcelas[0].ValorBaixado == 0 && total > principal.ValorTotal)
-        {
-            var acrescimo = total - principal.ValorTotal;
-            principal.AcrescentarAoValor(acrescimo);
-            Auditar("titulo.valor", nameof(Titulo), principal.Id, $"Procedimentos do atendimento somados à conta a receber: +{Moeda(acrescimo)} ({principal.Descricao})");
-            // Rodada v79 (regra do dono: a recepção cobra a consulta e o extra, sem cobrar duas vezes e sem esquecer nada): a conta
-            // prevista (da marcação ou da chegada) ainda sem pagamento cresce com o extra e é UMA cobrança no balcão; o que fica a
-            // receber na saída é o saldo dela inteiro (a consulta mais o extra), não só o acréscimo.
-            return principal.Parcelas.Sum(p => p.Saldo);
-        }
-
-        var chaveDoExtra = ChaveDoExtra(a.Id);
-        var extraJa = await Dados.ExisteAsync(Dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chaveDoExtra && t.CanceladoEm == null), ct).ConfigureAwait(false);
         decimal valor;
         string chave, referente;
         if (principal is null)
         {
-            (valor, chave, referente) = (total, ChaveDoAtendimento(a.Id), Referente(a, preco, await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false)));
-        }
-        else if (!extraJa && total > principal.ValorTotal)
-        {
-            var extras = await Dados.ListarAsync(Dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo).Select(p => p.Descricao), ct).ConfigureAwait(false);
-            (valor, chave, referente) = (total - principal.ValorTotal, chaveDoExtra, $"Extra do atendimento de {a.Data:dd/MM/yyyy}: {string.Join(", ", extras)}");
+            // Sem conta nenhuma: nasce a do atendimento pela tabela (a consulta mais os procedimentos marcados).
+            var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
+            valor = await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false) ?? 0m;
+            if (valor <= 0) return null;
+            (chave, referente) = (ChaveDoAtendimento(a.Id), Referente(a, preco, await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false)));
         }
         else
         {
-            return null;
+            // v105: com conta, o que se cobra a mais é só o procedimento ainda não cobrado (nunca a diferença de tabela; o valor
+            // combinado da conta manda). Sem procedimento a cobrar, nada nasce.
+            if (await ProcedimentosACobrar.CalcularAsync(Dados, a.Id, principal, ct).ConfigureAwait(false) is not { } falta) return null;
+            if (ContaPrevistaIntocada(principal, a.Id))
+            {
+                // Rodada v79: a conta prevista ainda sem pagamento cresce com os procedimentos e é UMA cobrança no balcão; o que fica a
+                // receber na saída é o saldo dela inteiro (a consulta mais o extra), não só o acréscimo.
+                SomarProcedimentos(principal, falta, a.Id, "na finalização");
+                return principal.Parcelas.Sum(p => p.Saldo);
+            }
+
+            var chaveDoExtra = ChaveDoExtra(a.Id);
+            if (await Dados.PrimeiroAsync(Dados.Consultar<Titulo>().Where(t => t.ChaveDeOrigem == chaveDoExtra && t.CanceladoEm == null), ct).ConfigureAwait(false) is { } extra)
+            {
+                // O extra ainda sem pagamento cresce; o já pago fica como está (o novo procedimento se cobra pelo financeiro).
+                if (extra.Parcelas.Count != 1 || extra.Parcelas[0].ValorBaixado != 0) return null;
+                SomarProcedimentos(extra, falta, a.Id, "na finalização");
+                return extra.Parcelas.Sum(p => p.Saldo);
+            }
+
+            (valor, chave, referente) = (falta.Valor, chaveDoExtra, $"Extra do atendimento de {a.Data:dd/MM/yyyy}: {falta.Frase}");
         }
 
         await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
@@ -126,6 +128,13 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         Dados.Adicionar(titulo);
         Auditar("titulo.lancado", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento lançada na finalização (pendente na saída): {referente}, {Moeda(valor)}");
         return valor;
+    }
+
+    /// <summary>Soma os procedimentos ainda não cobrados à conta, com o ajuste gravado (é ele que diz, depois, o que já foi cobrado).</summary>
+    private void SomarProcedimentos(Titulo titulo, ProcedimentosACobrar.Falta falta, Guid agendamentoId, string onde)
+    {
+        Dados.Adicionar(titulo.DevolverAoValor(falta.Valor, Hoje, titulo.Competencia, ProcedimentosACobrar.Origem, agendamentoId, falta.Frase, Autor, Agora));
+        Auditar("titulo.valor", nameof(Titulo), titulo.Id, $"Procedimentos do atendimento cobrados {onde}: +{Moeda(falta.Valor)} ({falta.Frase})");
     }
 
     // ───────────── A cobrança ─────────────
@@ -186,7 +195,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         var titulo = await TituloParaReceberAsync(a.Id, rastrear: false, ct).ConfigureAwait(false);
         decimal? emAberto = titulo is null ? null : titulo.Parcelas.Sum(p => p.Saldo);
         // Rodada v79 (sem esquecer nada): a conta prevista ainda intocada vale pelo menos a consulta mais os procedimentos marcados.
-        if (titulo is not null && await FaltaNaPrevistaAsync(titulo, a, preco, ct).ConfigureAwait(false) is { } falta) emAberto += falta;
+        if (titulo is not null && await FaltaNaPrevistaAsync(titulo, a, ct).ConfigureAwait(false) is { } falta) emAberto += falta.Valor;
         var recebido = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null)
             .OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id), ct).ConfigureAwait(false);
         string? impedimento = ImpedimentoDoAtendimento(a)
@@ -327,12 +336,11 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
 
         decimal? sugerido;
         var jaExistia = titulo is not null;
-        if (titulo is not null && await FaltaNaPrevistaAsync(titulo, a, preco, ct).ConfigureAwait(false) is { } falta)
+        if (titulo is not null && await FaltaNaPrevistaAsync(titulo, a, ct).ConfigureAwait(false) is { } falta)
         {
             // Rodada v79: o extra que não passou pela finalização (procedimento marcado depois) soma na mesma conta prevista antes de
             // receber: uma cobrança só, sem duplicar e sem esquecer o extra.
-            titulo.AcrescentarAoValor(falta);
-            Auditar("titulo.valor", nameof(Titulo), titulo.Id, $"Procedimentos do atendimento somados à conta a receber no balcão: +{Moeda(falta)} ({titulo.Descricao})");
+            SomarProcedimentos(titulo, falta, a.Id, "no balcão");
         }
 
         if (titulo is not null)
@@ -672,17 +680,11 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     private Task<decimal?> ValorDaTabelaAsync(Agendamento a, PrecoDoParticular? preco, CancellationToken ct) => ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, preco, ct);
 
     /// <summary>
-    /// Quanto falta na conta prevista ainda intocada (a do atendimento, uma parcela, nada pago) para chegar à consulta mais os
-    /// procedimentos marcados (a mesma conta da finalização); nulo quando não falta nada ou a conta não é a prevista intocada.
+    /// v105: o que falta na conta prevista ainda intocada (a do atendimento, uma parcela, nada pago): só os procedimentos ainda não
+    /// cobrados (a regra de <see cref="ProcedimentosACobrar"/>); nunca a diferença de tabela. Nulo quando não falta nada.
     /// </summary>
-    private async Task<decimal?> FaltaNaPrevistaAsync(Titulo titulo, Agendamento a, PrecoDoParticular? preco, CancellationToken ct)
-    {
-        if (titulo.ChaveDeOrigem != ChaveDoAtendimento(a.Id) || titulo.Parcelas.Count != 1 || titulo.Parcelas[0].ValorBaixado != 0) return null;
-        // v100: o valor que a gerência ajustou com motivo (desconto, cortesia) é o combinado: a tabela não o desfaz no balcão.
-        if (await Dados.ExisteAsync(Dados.Ler<AjusteDeValorDoTitulo>().Where(x => x.TituloId == titulo.Id && x.Origem == ServicoDaTrocaDeAtendimento.OrigemDoAjuste), ct).ConfigureAwait(false)) return null;
-        var total = await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false) ?? 0m;
-        return total > titulo.ValorTotal ? total - titulo.ValorTotal : null;
-    }
+    private async Task<ProcedimentosACobrar.Falta?> FaltaNaPrevistaAsync(Titulo titulo, Agendamento a, CancellationToken ct) =>
+        ContaPrevistaIntocada(titulo, a.Id) ? await ProcedimentosACobrar.CalcularAsync(Dados, a.Id, titulo, ct).ConfigureAwait(false) : null;
 
     private Task<PrecoDoParticular?> PrecoAsync(Agendamento a, CancellationToken ct) => ContaDoAgendamento.PrecoAsync(Dados, a, ct);
 

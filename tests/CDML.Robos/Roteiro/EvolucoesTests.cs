@@ -142,7 +142,7 @@ public sealed class EvolucoesTests(AmbienteDosRobos ambiente) : RoboBase(ambient
             await PeloMenuAsync("Consultório > Meu dia");
             Assert.True(await MaisDaTela.DoMeuDiaAsync(p, "meus-modelos"), "o … do Meu dia tem Meus modelos");
             await s.EsperarAsync();
-            await p.Locator("main [role=tab]", new() { HasText = "Textos prontos" }).First.ClickAsync();
+            await p.Locator("main [role=tab]", new() { HasText = "Documentos e textos" }).First.ClickAsync(); // v105: a primeira aba
             await p.Locator("main [data-acao=novo-texto]").ClickAsync();
             await p.Locator("#mt-tipo").SelectOptionAsync("ModeloDaEvolucao");
             await p.Locator("#mt-nome").FillAsync($"Rotina do robô {largura}");

@@ -1,0 +1,12 @@
+@* Um par "rótulo valor" do paciente na folha impressa (Chefe, 02/12/2026: o par nunca parte por dentro, "Data de / nascimento",
+   "AUR-0042- / 1190"). O <div> agrupa o dt e o dd (HTML válido dentro do <dl>); impressao-a4.css o põe em linha corrida: o par
+   inteiro desce para a linha de baixo, e o valor só quebra por dentro quando é maior que a linha. Os atributos vão para o dd. *@
+<div class="dados__par"><dt>@Rotulo</dt><dd @attributes="Atributos">@ChildContent</dd></div>
+
+@code {
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}

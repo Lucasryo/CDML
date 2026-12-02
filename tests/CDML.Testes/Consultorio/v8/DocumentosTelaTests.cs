@@ -106,6 +106,8 @@ public class DocumentosTelaTests : ContextoDasTelas
         pagina.FindAll("[data-fornecedor]").Should().HaveCount(2);
         pagina.FindAll("[data-via] [data-paciente]").Should().OnlyContain(p => p.TextContent == linha.Paciente);
         pagina.FindAll("[data-via] [data-cpf]").Should().HaveCount(2, "o modelo novo pede o CPF do paciente");
+        pagina.FindAll("[data-via] > .dados > .dados__par > :is([data-paciente], [data-cpf])").Should()
+            .HaveCount(4, "o paciente em linha corrida, cada par inteiro (ParDaFolha, v105), para a via caber numa página");
         pagina.FindAll("[data-via] [data-itens] li").Should().HaveCount(2).And.OnlyContain(li => li.TextContent.StartsWith("Sertralina", StringComparison.Ordinal));
         pagina.Find(".botao--principal").TextContent.Should().Be("Imprimir as 2 vias");
     }
@@ -195,8 +197,10 @@ public class DocumentosTelaTests : ContextoDasTelas
     [Fact]
     public void Meus_modelos_tem_as_tres_abas_e_cria_um_modelo_de_ficha()
     {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("consultorio/modelos?aba=fichas");
         var t = Abrir<MeusModelos>(x => x.FindAll("[data-modelo-ficha]").Count > 0);
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-fichas", "aba-textos", "aba-cids", "aba-kits");
+        // v105: "Documentos e textos" é a primeira aba (o dono não achava onde criar modelo de documento).
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-textos", "aba-fichas", "aba-cids", "aba-kits");
         t.FindAll("[data-da-especialidade]").Should().ContainSingle("o Check-up adulto é da especialidade");
 
         NaFila(t, () => t.Find("[data-acao=nova-ficha]").Click());
