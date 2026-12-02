@@ -124,3 +124,24 @@ internal sealed class MapeamentoDaConfiguracaoDoBalcao : IEntityTypeConfiguratio
         Convencoes.AplicarPadroes(b);
     }
 }
+
+/// <summary>v106: a devolução de parte de um comprovante (tabela nova, só acréscimo).</summary>
+internal sealed class MapeamentoDaDevolucaoNoBalcao : IEntityTypeConfiguration<DevolucaoNoBalcao>
+{
+    public void Configure(EntityTypeBuilder<DevolucaoNoBalcao> b)
+    {
+        b.ToTable("DevolucoesNoBalcao");
+        b.HasKey(d => d.Id);
+        b.Property(d => d.Id).ValueGeneratedNever();
+        b.HasOne<RecebimentoNoBalcao>().WithMany().HasForeignKey(d => d.RecebimentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Agendamento>().WithMany().HasForeignKey(d => d.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Movimento>().WithMany().HasForeignKey(d => d.MovimentoId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(d => d.Forma).HasConversion<int>();
+        b.Property(d => d.Motivo).HasMaxLength(RegrasDoBalcao.MotivoMaximo).IsRequired();
+        b.Property(d => d.FeitaPorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(d => d.RecebimentoId);
+        b.HasIndex(d => d.MovimentoId).IsUnique();
+        b.HasIndex(d => d.ChaveDeIdempotencia).IsUnique();
+        b.HasIndex(d => d.Data);
+    }
+}

@@ -7,7 +7,8 @@ namespace CDML.Web.Entrada.Sessao;
 
 /// <summary>Uma entrada pela metade, lida do cookie de 10 minutos.</summary>
 /// <param name="Carimbo">O carimbo de segurança do usuário quando a etapa foi marcada: se mudou (senha nova, desativação), a etapa vence.</param>
-public sealed record EntradaPendente(Guid UsuarioId, EtapaDaEntrada Etapa, string? SegredoPendente, Guid? Carimbo = null);
+/// <param name="Voltar">A tela de onde a pessoa veio (a sessão venceu com ela aberta): depois do código, volta para lá (v106).</param>
+public sealed record EntradaPendente(Guid UsuarioId, EtapaDaEntrada Etapa, string? SegredoPendente, Guid? Carimbo = null, string? Voltar = null);
 
 /// <summary>
 /// Os passos entre a senha e a sessão. Enquanto falta o código, a pessoa tem só o cookie da
@@ -24,7 +25,7 @@ public static class EntradaEmAndamento
         _ => "/entrar",
     };
 
-    public static async Task MarcarAsync(HttpContext http, Guid usuarioId, EtapaDaEntrada etapa, string? segredoPendente = null)
+    public static async Task MarcarAsync(HttpContext http, Guid usuarioId, EtapaDaEntrada etapa, string? segredoPendente = null, string? voltar = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         var afirmacoes = new List<Claim>
@@ -35,6 +36,11 @@ public static class EntradaEmAndamento
         if (segredoPendente is not null)
         {
             afirmacoes.Add(new Claim(NomesDaSessao.AfirmacaoSegredoPendente, segredoPendente));
+        }
+
+        if (DestinoDaVolta.Seguro(voltar) is { } destino && destino != "/")
+        {
+            afirmacoes.Add(new Claim(NomesDaSessao.AfirmacaoVoltar, destino));
         }
 
         // Segurança (auditoria de 19/11): a etapa leva o carimbo de agora; se ele mudar (nova senha provisória, redefinição,
@@ -61,7 +67,8 @@ public static class EntradaEmAndamento
         }
 
         return new EntradaPendente(id, etapa, usuario.FindFirstValue(NomesDaSessao.AfirmacaoSegredoPendente),
-            Guid.TryParse(usuario.FindFirstValue(NomesDaSessao.AfirmacaoCarimbo), out var carimbo) ? carimbo : null);
+            Guid.TryParse(usuario.FindFirstValue(NomesDaSessao.AfirmacaoCarimbo), out var carimbo) ? carimbo : null,
+            usuario.FindFirstValue(NomesDaSessao.AfirmacaoVoltar));
     }
 
     public static Task EncerrarAsync(HttpContext http) => http.SignOutAsync(NomesDaSessao.EsquemaDaEntrada);

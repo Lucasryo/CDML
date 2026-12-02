@@ -136,6 +136,10 @@
                             </Indicador>
                         }
                     </FaixaDeIndicadores>
+                    @if (r.Ponte is { } ponte)
+                    {
+                        <p class="t-14" data-relatorio-ponte><strong>Ponte do recebido:</strong> @ponte</p>
+                    }
 
                     @if (r.Grafico is { } g && g.Grupos.Count > 0 && g.Grupos.Any(x => x.Any(v => v is > 0)))
                     {

@@ -116,6 +116,8 @@ public class RdoNoBancoTests
         Numero(rdo, "Faturado").Should().Be(600m, "os 3 realizados de hoje a R$ 200");
         Numero(rdo, "Recebido").Should().Be(400m, "pela data do recebimento; a saída não entra");
         Numero(rdo, "A receber").Should().Be(200m, "o que saiu sem pagar");
+        rdo.Ponte.Should().Be("Recebido R$ 400,00 = Faturado R$ 600,00 − faturado sem entrada no período R$ 200,00 + pago de quem ainda não finalizou R$ 0,00"
+            + " + recebido de dias anteriores R$ 0,00 + antecipado (ao marcar e pacotes) R$ 0,00.", "v106: a ponte do Faturado ao Recebido, numa linha");
         Numero(rdo, "Ticket médio").Should().Be(200m, "faturado ÷ realizados com valor > 0 = 600 ÷ 3 (Chefe, 26/11: como a diária média do hotel)");
 
         // As 13 tabelas do modelo do dono (CONTRATOS.md, c7a9ec48), com Dia e Acumulado.

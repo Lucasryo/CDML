@@ -113,7 +113,28 @@ public sealed record ComprovanteDoBalcao(
     string? Endereco,
     string? Telefone,
     string? Cnpj,
-    bool Estornado);
+    bool Estornado)
+{
+    /// <summary>v106: o que as devoluções de parte já tiraram (o comprovante vale pelo <see cref="Liquido"/>).</summary>
+    public IReadOnlyList<DevolucaoNoComprovante> Devolucoes { get; init; } = [];
+
+    public decimal Devolvido => Devolucoes.Sum(d => d.Valor);
+
+    public decimal Liquido => Total - Devolvido;
+
+    /// <summary>O que o comprovante vale, por extenso (sem devolução, o do total).</summary>
+    public string? LiquidoPorExtenso { get; init; }
+}
+
+/// <summary>Uma devolução de parte no comprovante.</summary>
+public sealed record DevolucaoNoComprovante(DateOnly Data, FormaNoBalcao Forma, decimal Valor, string Motivo, string FeitaPor);
+
+/// <summary>v106: o que ainda se pode devolver deste comprovante e em quais formas (as do recebimento primeiro).</summary>
+public sealed record DevolucaoPossivel(Guid RecebimentoId, string NumeroFormatado, decimal Total, decimal JaDevolvido, decimal Resta,
+    IReadOnlyList<FormaNoBalcao> FormasDoRecebimento, IReadOnlyList<FormaDisponivel> Formas);
+
+/// <summary>v106: devolver parte do comprovante, na forma escolhida, com o motivo. A chave segura o duplo clique.</summary>
+public sealed record DevolucaoParcial(Guid RecebimentoId, decimal Valor, FormaNoBalcao Forma, string? Motivo, Guid ChaveDeIdempotencia);
 
 /// <summary>O PIX do balcão (estático, copia e cola e QR): não fala com banco nenhum; a recepção confere o pagamento.</summary>
 public sealed record PixDoBalcao(decimal Valor, string CopiaECola, string QrCodeSvg);
@@ -207,6 +228,15 @@ public interface IServicoDoBalcao
 
     /// <summary>Estorna o recebimento inteiro (todas as formas), no mesmo salvamento, com o motivo. A conta a receber volta a ficar em aberto.</summary>
     Task<Resultado> EstornarAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default);
+
+    /// <summary>v106: quanto ainda se pode devolver do comprovante; nulo quando não existe.</summary>
+    Task<DevolucaoPossivel?> DevolucaoPossivelAsync(Guid recebimentoId, CancellationToken ct = default);
+
+    /// <summary>
+    /// v106: devolve PARTE do comprovante na forma escolhida (dinheiro sai da gaveta do dia). A baixa e o valor da conta do atendimento
+    /// descem juntos; o comprovante vale pelo resto. Devolve o que sobra.
+    /// </summary>
+    Task<Resultado<decimal>> DevolverParteAsync(DevolucaoParcial d, CancellationToken ct = default);
 }
 
 // ═════════════ A tabela do particular (financeiro) ═════════════

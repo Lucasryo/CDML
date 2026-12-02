@@ -130,8 +130,10 @@ public sealed class LeiturasDoParticular(IDadosDoFinanceiro dados, IUsuarioAtual
             throw new ArgumentOutOfRangeException(nameof(fim), $"O período vai até {MaximoDeDias} dias.");
         }
 
+        // v106: o comprovante vale pelo que sobrou das devoluções de parte (o Desconto aqui leva o desconto e o devolvido).
         var recebimentos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data >= inicio && r.Data <= fim && r.EstornadoEm == null)
-            .Select(r => new { r.Data, r.AgendamentoId, r.Valor, r.Desconto }), ct).ConfigureAwait(false);
+            .Select(r => new { r.Data, r.AgendamentoId, r.Valor, Desconto = r.Desconto + (Dados.Ler<DevolucaoNoBalcao>().Where(d => d.RecebimentoId == r.Id).Sum(d => (decimal?)d.Valor) ?? 0m) }), ct)
+            .ConfigureAwait(false);
         // D070: a mesma regra dos Relatórios (Analise.RegraDosAtendimentos), aqui só o particular.
         var agendamentos = await Dados.ListarAsync(CDML.Aplicacao.Analise.RegraDosAtendimentos.Resolvidos(CDML.Aplicacao.Analise.RegraDosAtendimentos.SoParticular(
                 CDML.Aplicacao.Analise.RegraDosAtendimentos.NoPeriodo(Dados.Ler<Agendamento>(), inicio, fim)))

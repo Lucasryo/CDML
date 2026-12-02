@@ -48,6 +48,12 @@ public interface IBalcaoNaTela
 
     /// <summary>Campo: Motivo.</summary>
     Task<ResultadoDaAcao> EstornarAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default);
+
+    /// <summary>v106: quanto do comprovante ainda se pode devolver e em quais formas; nulo quando não existe.</summary>
+    Task<DevolucaoPossivel?> DevolucaoPossivelAsync(Guid recebimentoId, CancellationToken ct = default);
+
+    /// <summary>v106: devolve parte do comprovante. Campos: Valor, Forma, Motivo. A mesma chave nunca devolve duas vezes.</summary>
+    Task<ResultadoDaAcao> DevolverParteAsync(Guid recebimentoId, decimal? valor, FormaNoBalcao? forma, string? motivo, Guid chave, CancellationToken ct = default);
 }
 
 /// <summary>A tabela do particular e as contas do balcão (financeiro).</summary>

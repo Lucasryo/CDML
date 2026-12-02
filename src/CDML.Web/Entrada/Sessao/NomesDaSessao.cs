@@ -21,6 +21,7 @@ public static class NomesDaSessao
     public const string AfirmacaoInicio = "cdml:inicio";
     public const string AfirmacaoEtapa = "cdml:etapa";
     public const string AfirmacaoSegredoPendente = "cdml:segredo-pendente";
+    public const string AfirmacaoVoltar = "cdml:voltar";
 
     /// <summary>Sem uso, a sessão cai em 60 minutos; com uso, dura no máximo 10 horas (um dia de trabalho).</summary>
     public static readonly TimeSpan Ociosidade = TimeSpan.FromMinutes(60);

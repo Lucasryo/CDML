@@ -13,7 +13,7 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
         ["valor"] = "Valor", ["desconto"] = "Desconto", ["motivo"] = "Motivo", ["formas"] = "Formas", ["dinheiro"] = "Dinheiro", ["pix"] = "Pix",
         ["debito"] = "Debito", ["credito"] = "Credito", ["entregue"] = "Entregue", ["parcelas"] = "Parcelas", ["autorizacao"] = "Autorizacao",
         ["pixConferido"] = "PixConferido", ["gaveta"] = "Gaveta", ["contado"] = "Contado", ["observacao"] = "Observacao",
-        ["especialidade"] = "Especialidade", ["avisoDoPacote"] = "AvisoDoPacote", ["tipoDeAtendimento"] = "TipoDeAtendimento",
+        ["especialidade"] = "Especialidade", ["avisoDoPacote"] = "AvisoDoPacote", ["tipoDeAtendimento"] = "TipoDeAtendimento", ["forma"] = "Forma",
     };
 
     public Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default) => servico.CobrancaAsync(agendamentoId, ct);
@@ -62,6 +62,16 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
 
     public async Task<ResultadoDaAcao> EstornarAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await servico.EstornarAsync(recebimentoId, motivo, ct), "Recebimento devolvido. A conta do atendimento voltou a ficar em aberto.", Campos, recebimentoId);
+
+    public Task<DevolucaoPossivel?> DevolucaoPossivelAsync(Guid recebimentoId, CancellationToken ct = default) => servico.DevolucaoPossivelAsync(recebimentoId, ct);
+
+    public async Task<ResultadoDaAcao> DevolverParteAsync(Guid recebimentoId, decimal? valor, FormaNoBalcao? forma, string? motivo, Guid chave, CancellationToken ct = default)
+    {
+        if (Traducao.Faltando((valor is not > 0, "Valor", "Diga quanto devolver."), (forma is null, "Forma", "Escolha em que forma o dinheiro volta.")) is { } falta) return falta;
+        var r = await servico.DevolverParteAsync(new DevolucaoParcial(recebimentoId, valor!.Value, forma!.Value, motivo, chave), ct);
+        var feito = r.Sucesso ? $"Devolvido {Formato.Dinheiro(valor.Value)} em {RegrasDoBalcao.Nome(forma.Value)}. O comprovante vale agora {Formato.Dinheiro(r.Valor)}." : "Devolvido.";
+        return DaRecepcao.Traduzir(r, feito, Campos, recebimentoId);
+    }
 }
 
 /// <summary>A tabela do particular sobre IServicoDaTabelaDoParticular: só tradução.</summary>
@@ -72,7 +82,7 @@ public sealed class TabelaDoParticularSobreOMotor(IServicoDaTabelaDoParticular s
         ["tipo"] = "Tipo", ["codigo"] = "Codigo", ["profissional"] = "Profissional", ["descricao"] = "Descricao", ["valor"] = "Valor", ["vigenteDe"] = "VigenteDe",
         ["vigenteAte"] = "VigenteAte", ["contaDoPix"] = "ContaDoPix", ["contaDosCartoes"] = "ContaDosCartoes", ["categoria"] = "Categoria",
         // v90: o erro da especialidade e do exame fica junto do campo (antes caía no aviso do topo do pop-out).
-        ["especialidade"] = "Especialidade", ["tipoDeAtendimento"] = "TipoDeAtendimento", ["convenio"] = "Convenio",
+        ["especialidade"] = "Especialidade", ["tipoDeAtendimento"] = "TipoDeAtendimento", ["forma"] = "Forma", ["convenio"] = "Convenio",
     };
 
     public Task<TabelaDoParticularNaTela> LerAsync(CancellationToken ct = default) => servico.LerAsync(ct);

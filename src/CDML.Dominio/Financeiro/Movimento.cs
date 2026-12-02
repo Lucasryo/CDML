@@ -128,6 +128,28 @@ public sealed class Movimento
         return m;
     }
 
+    /// <summary>O texto que marca a devolução de parte de um recebimento (v106): a leitura do dia a reconhece por ele.</summary>
+    public const string ObservacaoDaDevolucaoParcial = "Devolução parcial do recebimento";
+
+    /// <summary>
+    /// v106: a devolução de PARTE de uma baixa (o estorno parcial do comprovante). Sai da conta da forma escolhida (pode não ser a
+    /// da baixa: PIX recebido, devolução em dinheiro), com o sinal de estorno, ligada ao título e à parcela, sem marcar o original.
+    /// </summary>
+    internal static Movimento DevolucaoDeParte(Titulo titulo, Parcela parcela, Guid contaId, DateOnly data, decimal valor, Guid? formaDePagamentoId,
+        Guid? sessaoDeCaixaId, string motivo, Autor autor, DateTimeOffset agora)
+    {
+        var m = Novo(contaId, data, -valor, TipoDeMovimento.Estorno, "Devolução parcial: " + titulo.Descricao, autor, agora);
+        m.TituloId = titulo.Id;
+        m.ParcelaId = parcela.Id;
+        m.ContraparteId = titulo.ContraparteId;
+        m.ValorPrincipal = -valor;
+        m.FormaDePagamentoId = formaDePagamentoId;
+        m.SessaoDeCaixaId = sessaoDeCaixaId;
+        m.MotivoDoEstorno = motivo.Trim();
+        m.Observacao = ObservacaoDaDevolucaoParcial;
+        return m;
+    }
+
     /// <summary>Tarifa de banco: sai da conta, com a categoria de tarifa (entra no resultado pela data).</summary>
     public static Movimento DeTarifa(Guid contaId, DateOnly data, decimal valor, string descricao, Guid categoriaId, Autor autor, DateTimeOffset agora, Guid? chave)
     {
@@ -230,7 +252,7 @@ public sealed class Movimento
             throw new RegraVioladaException("Diga o motivo da devolução: ele fica na trilha.", "motivo");
         }
 
-        if (EstornoDeId is not null)
+        if (EstornoDeId is not null || Tipo == TipoDeMovimento.Estorno)
         {
             throw new RegraVioladaException("Este movimento já é uma devolução: não se devolve uma devolução. Lance de novo o pagamento, se for o caso.", "movimento");
         }

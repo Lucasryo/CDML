@@ -66,6 +66,12 @@ public static class FormatoDoRelatorio
             }
         }
 
+        if (r.Ponte is { } ponte)
+        {
+            sb.Append("\r\n");
+            Linha(["Ponte do recebido", ponte]);
+        }
+
         foreach (var a in r.Avisos)
         {
             sb.Append("\r\n");

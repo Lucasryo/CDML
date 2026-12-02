@@ -579,6 +579,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
         {
             var r = await ObterAsync(Dados.Consultar<RecebimentoNoBalcao>().Where(x => x.Id == recebimentoId), "Recebimento não encontrado: recarregue a lista.", null, ct).ConfigureAwait(false);
+            if (await DevolvidoDoRecebimentoAsync(r.Id, ct).ConfigureAwait(false) > 0) throw new RegraVioladaException(JaTeveParteDevolvida, "recebimento");
             r.RegistrarEstorno(motivo, Autor, Agora);
             var titulo = await ObterAsync(Dados.Consultar<Titulo>().Where(t => t.Id == r.TituloId), "Conta do recebimento não encontrada.", null, ct).ConfigureAwait(false);
             var ids = r.Partes.Select(x => x.MovimentoId).ToList();
@@ -757,7 +758,8 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     {
         var dinheiro = await SaldoAsync(conta, ct).ConfigureAwait(false);
         var recebimentos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.SessaoDeCaixaId == sessao.Id && r.EstornadoEm == null), ct).ConfigureAwait(false);
-        decimal Soma(FormaNoBalcao f) => recebimentos.SelectMany(r => r.Partes).Where(x => x.Forma == f).Sum(x => x.Valor);
+        var devolvido = await DevolvidoPorFormaAsync(recebimentos.Select(r => r.Id).ToList(), sessao.DataDeAbertura, ct).ConfigureAwait(false);
+        decimal Soma(FormaNoBalcao f) => recebimentos.SelectMany(r => r.Partes).Where(x => x.Forma == f).Sum(x => x.Valor) - devolvido.GetValueOrDefault(f);
         return new ContagemDoCaixa(dinheiro, Soma(FormaNoBalcao.Pix), Soma(FormaNoBalcao.CartaoDeDebito), Soma(FormaNoBalcao.CartaoDeCredito));
     }
 
@@ -765,11 +767,11 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     {
         var (_, civil, documento) = await PacienteAsync(r.PacienteId, ct).ConfigureAwait(false);
         var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
-        return new ComprovanteDoBalcao(r.Id, r.Numero, r.NumeroFormatado, r.Codigo, civil, CpfMascarado(documento), r.Data, r.RecebidoEm, r.Referente, r.Valor, r.Desconto,
+        return await ComDevolucoesAsync(new ComprovanteDoBalcao(r.Id, r.Numero, r.NumeroFormatado, r.Codigo, civil, CpfMascarado(documento), r.Data, r.RecebidoEm, r.Referente, r.Valor, r.Desconto,
             r.Desconto > 0 ? r.Motivo : null, r.Total, Extenso.Reais(r.Total),
             r.Partes.Select(x => new ParteNoComprovante(x.Forma, x.Valor, x.Entregue, x.Troco, x.Parcelas, x.Autorizacao)).ToList(),
             r.RecebidoPorNome, config.NomeDaClinica ?? config.RazaoSocial ?? "Clínica", config.EnderecoNoRecibo, config.TelefoneDaClinica,
-            config.DocumentoDoRecebedor is { } doc ? DocumentoFiscal.Ler(doc).Formatado : null, r.Estornado);
+            config.DocumentoDoRecebedor is { } doc ? DocumentoFiscal.Ler(doc).Formatado : null, r.Estornado), ct).ConfigureAwait(false);
     }
 
     /// <summary>O CPF no comprovante, só com os seis do meio (***.123.456-**): o comprovante circula, o CPF inteiro não precisa.</summary>
