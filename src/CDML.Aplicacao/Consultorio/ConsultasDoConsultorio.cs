@@ -213,24 +213,29 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
 
     public async Task<IReadOnlyList<AnexoNaTela>> AnexosAsync(Guid pacienteId, CancellationToken ct = default)
     {
-        if (!await LeAnexosAsync(ct).ConfigureAwait(false))
+        var acesso = await AcessoAosAnexosAsync(ct).ConfigureAwait(false);
+        if (acesso == AcessoAosAnexos.Nenhum)
         {
             return [];
         }
 
-        var lista = await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(a => a.PacienteId == pacienteId && a.ApagadoEm == null).OrderByDescending(a => a.EnviadoEm), ct)
-            .ConfigureAwait(false);
+        var soTrazidos = acesso == AcessoAosAnexos.SoTrazidos;
+        var lista = await Dados.ListarAsync(Dados.Ler<AnexoDoPaciente>().Where(a => a.PacienteId == pacienteId && a.ApagadoEm == null && (!soTrazidos || a.AgendamentoId != null))
+            .OrderByDescending(a => a.EnviadoEm), ct).ConfigureAwait(false);
         return lista.Select(ParaTela).ToList();
     }
 
     public async Task<ArquivoDoAnexo?> AbrirAnexoAsync(Guid anexoId, CancellationToken ct = default)
     {
-        if (!await LeAnexosAsync(ct).ConfigureAwait(false))
+        var acesso = await AcessoAosAnexosAsync(ct).ConfigureAwait(false);
+        if (acesso == AcessoAosAnexos.Nenhum)
         {
             return null;
         }
 
-        var a = await Dados.PrimeiroAsync(Dados.Ler<AnexoDoPaciente>().Where(x => x.Id == anexoId && x.ApagadoEm == null), ct).ConfigureAwait(false);
+        var soTrazidos = acesso == AcessoAosAnexos.SoTrazidos;
+        var a = await Dados.PrimeiroAsync(Dados.Ler<AnexoDoPaciente>().Where(x => x.Id == anexoId && x.ApagadoEm == null && (!soTrazidos || x.AgendamentoId != null)), ct)
+            .ConfigureAwait(false);
         if (a is null)
         {
             return null;
