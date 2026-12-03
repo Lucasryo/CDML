@@ -7,7 +7,7 @@
 <article class="declaracao documento-clinico" aria-label="@Titulo" @attributes="Atributos">
     <TimbreDaFolha />
     <header class="declaracao__cab documento-clinico__cab">
-        <h2 class="documento-clinico__titulo">@Titulo</h2>
+        @if (!TituloNoCorpo) {<h2 class="documento-clinico__titulo">@Titulo</h2>}
         <span class="t-12 suave num" data-folha-numero>@if (SegundaVia) {<strong class="folha-via">2ª via</strong>}@Linha</span>
     </header>
     @if (SegundaVia) {<span class="so-leitor" data-segunda-via>2ª via</span>}
@@ -28,6 +28,7 @@
             @if (Idade is not null) {<ParDaFolha Rotulo="Idade">@Idade</ParDaFolha>}
         }
     </dl>
+    @if (TituloNoCorpo) {<h2 class="documento-clinico__titulo-no-corpo" data-titulo-no-corpo>@Titulo.Trim().ToUpper(Formato.PtBr)</h2>}
     @ChildContent
     @if (Termo)
     {
@@ -38,7 +39,7 @@
     }
     else
     {
-        <AssinaturaDaFolha Profissional="@Assinante" Registro="@Registro" Especialidade="@Especialidade" Data="Data" />
+        <AssinaturaDaFolha Profissional="@Assinante" ProfissionalId="AssinanteId" Registro="@Registro" Especialidade="@Especialidade" Data="Data" />
     }
     @if ((Rodape ?? _clinica?.Rodape) is { Length: > 0 } pe) {<footer class="declaracao__rodape" data-rodape>@pe</footer>}
 </article>
@@ -70,6 +71,15 @@
     /// <summary>Quem assina (o profissional; no "em nome", o escolhido pelo Master). Vazio: a linha "Assinatura e carimbo".</summary>
     [Parameter] public string? Assinante { get; set; }
     [Parameter] public string? Registro { get; set; }
+
+    /// <summary>v107: o profissional que assina, para a assinatura digitalizada dele sair acima da linha (só se houver imagem).</summary>
+    [Parameter] public Guid? AssinanteId { get; set; }
+
+    /// <summary>
+    /// v107 (dono, 03/12/2026): o laudo leva o título (o nome do modelo, "Ultrassonografia da tireóide") em destaque, em maiúsculas, no
+    /// topo do corpo, logo depois dos dados do paciente; o cabeçalho fica só com o número e a data.
+    /// </summary>
+    [Parameter] public bool TituloNoCorpo { get; set; }
     [Parameter] public string? Especialidade { get; set; }
     [Parameter] public DateOnly? Data { get; set; }
 

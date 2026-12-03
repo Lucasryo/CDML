@@ -1,0 +1,113 @@
+@using CDML.Aplicacao.Cadastros.Profissionais
+@using CDML.Dominio.Faturamento
+@inject IAssinaturaDoProfissional Servico
+@inject AssinaturasDaFolha Folha
+@inject Notificacoes Notificacoes
+@inject ILogger<AssinaturaDoProfissionalNaTela> Log
+@* v107 (dono, 03/12/2026): a assinatura digitalizada do profissional, na aba "Assinatura" do cadastro (só o Master). A imagem
+   grava ao enviar (não espera o Salvar do cadastro) e sai na folha impressa acima da linha, em todo documento que ele assina.
+   Trocar envia outra; Remover tira da folha (o arquivo fica guardado, como todo arquivo do sistema). Cada ato vai à trilha. *@
+
+<div class="pilha g-16 assinatura-do-profissional" data-assinatura-do-profissional>
+    <Aviso Tipo="info" Compacto="true" data-aviso-icp>@ImagemDaAssinatura.Aviso</Aviso>
+    @if (_lendo)
+    {
+        <div data-estado="carregando"><p class="so-leitor" role="status">Lendo a assinatura…</p><Esqueleto Tamanho="longo" /></div>
+    }
+    else if (_falhou)
+    {
+        <FalhaAoCarregar Titulo="A assinatura não foi lida" Texto="Nada foi alterado." OnTentarDeNovo="LerAsync" />
+    }
+    else
+    {
+        @if (_imagem is { } img)
+        {
+            <figure class="assinatura-do-profissional__previa" data-assinatura-previa>
+                <img src="@img" alt="Assinatura digitalizada de @Nome" />
+                <figcaption class="t-12 suave">Como sai na folha, acima da linha.</figcaption>
+            </figure>
+        }
+        <label class="soltar assinatura-do-profissional__soltar" for="assinatura-arquivo" data-soltar>
+            <Icone Nome="enviar" />
+            <strong>@(_enviando ? "Enviando…" : _imagem is null ? "Enviar a assinatura" : "Trocar a imagem")</strong>
+            <span class="t-12 suave">PNG ou JPG, até 1 MB, fundo branco ou transparente</span>
+            <CampoDeArquivo id="assinatura-arquivo" class="so-leitor" accept=".png,.jpg,.jpeg,image/png,image/jpeg" OnChange="EnviarAsync" disabled="@_enviando" data-assinatura-arquivo />
+        </label>
+        @if (_erro is { } erro) {<p class="erro-msg" role="alert" data-erro-assinatura><Icone Nome="erro" /><span>@erro</span></p>}
+        @if (_imagem is not null)
+        {
+            <div><Botao Tipo="texto" Icone="lixeira" OnClick="RemoverAsync" Gravando="_removendo" RotuloAoGravar="Removendo…" data-acao="remover-assinatura">Remover</Botao></div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid ProfissionalId { get; set; }
+
+    /// <summary>O nome do profissional, para o texto alternativo da prévia.</summary>
+    [Parameter] public string? Nome { get; set; }
+
+    private string? _imagem, _erro;
+    private bool _lendo = true, _falhou, _enviando, _removendo;
+    private Guid? _lidoDe;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lidoDe == ProfissionalId) return;
+        _lidoDe = ProfissionalId;
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        (_lendo, _falhou) = (true, false);
+        try
+        {
+            Folha.Esquecer(ProfissionalId);
+            _imagem = await Folha.DataUrlAsync(ProfissionalId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Assinatura do profissional {Id}: não lida", ProfissionalId);
+            _falhou = true;
+        }
+        finally { _lendo = false; }
+    }
+
+    private async Task EnviarAsync(InputFileChangeEventArgs e)
+    {
+        if (_enviando) return;
+        _erro = null;
+        if (e.File.Size > ImagemDaAssinatura.TamanhoMaximo) { _erro = "A imagem passa de 1 MB: recorte só a assinatura ou salve em PNG menor."; return; }
+        _enviando = true;
+        try
+        {
+            await using var s = e.File.OpenReadStream(ImagemDaAssinatura.TamanhoMaximo + 1);
+            var r = await Servico.EnviarAsync(ProfissionalId, s, e.File.Name);
+            if (!r.Sucesso) { _erro = r.Mensagem ?? "A imagem não foi gravada. Tente de novo."; return; }
+            Notificacoes.Sucesso("Assinatura gravada: sai nos documentos impressos.");
+            await LerAsync();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException)
+        {
+            Log.LogWarning(ex, "Assinatura do profissional {Id}: envio interrompido", ProfissionalId);
+            _erro = "O envio parou no meio (conexão). Envie de novo.";
+        }
+        finally { _enviando = false; }
+    }
+
+    private async Task RemoverAsync()
+    {
+        if (_removendo) return;
+        _removendo = true;
+        _erro = null;
+        try
+        {
+            var r = await Servico.RemoverAsync(ProfissionalId);
+            if (!r.Sucesso) { _erro = r.Mensagem ?? "Nada foi alterado. Tente de novo."; return; }
+            Notificacoes.Sucesso("Assinatura removida: os documentos saem só com a linha.");
+            await LerAsync();
+        }
+        finally { _removendo = false; }
+    }
+}

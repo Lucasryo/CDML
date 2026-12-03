@@ -149,6 +149,9 @@ internal sealed class MapeamentoDoProfissionalDaClinica : IEntityTypeConfigurati
         b.Property(p => p.Cbo).HasMaxLength(6).IsRequired();
         b.Property(p => p.Especialidade).HasMaxLength(100);
         b.Property(p => p.SemAcessoDeProposito).HasDefaultValue(false); // F4: aditiva; os cadastros que já existem ficam "não escolhido"
+        // v107: a assinatura digitalizada (colunas novas, nulas): a chave do arquivo no armazenamento (SHA-256) e o tipo.
+        b.Property(p => p.AssinaturaArquivo).HasMaxLength(64);
+        b.Property(p => p.AssinaturaTipo).HasMaxLength(20);
         b.HasOne<Contraparte>().WithMany().HasForeignKey(p => p.ContraparteId).OnDelete(DeleteBehavior.Restrict);
 
         // Um profissional por registro no conselho.

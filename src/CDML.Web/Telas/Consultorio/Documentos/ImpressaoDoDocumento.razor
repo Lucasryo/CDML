@@ -47,9 +47,9 @@ else
     else
     {
         <FolhaDoDocumento Titulo="@d.Titulo" Linha="@($"{Numero(d)} · {Formato.Data(d.Data)}")" SegundaVia="SegundaVia" Paciente="@d.Paciente"
-                          Cpf="@d.CpfDoPaciente" Idade="@(d.Idade is { } i ? $"{i} anos" : null)" Dados="d.DadosDoPaciente" Assinante="@d.Profissional" Registro="@d.Conselho"
+                          Cpf="@d.CpfDoPaciente" Idade="@(d.Idade is { } i ? $"{i} anos" : null)" Dados="d.DadosDoPaciente" Assinante="@d.Profissional" AssinanteId="d.ProfissionalId" Registro="@d.Conselho"
                           Especialidade="@(d.Tipo == TipoDeDocumentoClinico.Encaminhamento ? null : d.Especialidade)" Data="d.Data"
-                          Termo="@(d.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento)" Rodape="@d.Clinica.Rodape" data-documento="@d.Tipo">
+                          Termo="@(d.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento)" TituloNoCorpo="@(d.Tipo == TipoDeDocumentoClinico.Laudo)" Rodape="@d.Clinica.Rodape" data-documento="@d.Tipo">
             @if (d.Tipo == TipoDeDocumentoClinico.Encaminhamento && DocumentoClinico.AbreComDestino(d.Texto))
             {
                 <p class="declaracao__texto" data-destino>Encaminho para <strong>@d.Especialidade</strong>.</p>
@@ -139,7 +139,7 @@ else
                 <span class="t-12 suave">Prescrição</span>
                 <ol class="documento-clinico__itens" data-itens>@foreach (var it in d.Itens) {<li>@it</li>}</ol>
             </div>
-            <AssinaturaDaFolha Profissional="@d.Profissional" Registro="@d.Conselho" Data="d.Data" />
+            <AssinaturaDaFolha Profissional="@d.Profissional" ProfissionalId="d.ProfissionalId" Registro="@d.Conselho" Data="d.Data" />
             <div class="doc-v8__quadros">
                 <section class="doc-v8__quadro" aria-label="Identificação do comprador" data-comprador>
                     <h3 class="doc-v8__quadro-titulo">Identificação do comprador</h3>
@@ -168,7 +168,7 @@ else
 
     private async Task ImprimirAsync()
     {
-        try { await JS.InvokeVoidAsync("print"); }
+        try { await JS.InvokeVoidAsync("cdml.folha.imprimir"); } // v107: espera a assinatura digitalizada carregar
         catch (JSException) { }
     }
 

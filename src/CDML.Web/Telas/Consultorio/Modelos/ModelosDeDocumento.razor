@@ -24,7 +24,8 @@
         }
         <div class="atendimento-atestado">
             <CampoSelecao Rotulo="Para" Id="mt-tipo" Opcoes="Tipos(t.DaClinica)" @bind-Valor="t.Tipo" Classe="larg-campo-medio" Atributos="@(t.Id is null ? null : new Dictionary<string, object> { ["disabled"] = true })" />
-            <CampoTexto Rotulo="Nome" Id="mt-nome" @bind-Valor="t.Nome" Opcional="@(t.Tipo == nameof(TipoDeModeloDeTexto.FraseDaEvolucao))" Exemplo="@ExemploDeNome(t.Tipo)" Erro="@_r?.Erro("Nome")" />
+            <CampoTexto Rotulo="Nome" Id="mt-nome" @bind-Valor="t.Nome" Opcional="@(t.Tipo == nameof(TipoDeModeloDeTexto.FraseDaEvolucao))" Exemplo="@ExemploDeNome(t.Tipo)" Erro="@_r?.Erro("Nome")"
+                        Dica="@(t.Tipo == nameof(TipoDeModeloDeTexto.Laudo) ? "No laudo, o nome é o título da folha (em maiúsculas, no topo)." : null)" />
         </div>
         <Campo Rotulo="@RotuloDoTexto(t.Tipo)" Id="mt-texto" Erro="@_r?.Erro("Texto")" Dica="@DicaDoTexto(t.Tipo)">
             <textarea class="entrada atendimento-texto" id="mt-texto" rows="6" value="@t.Texto" @oninput="e => t.Texto = e.Value?.ToString()" data-campo-texto-modelo></textarea>
@@ -145,6 +146,7 @@ else
         nameof(TipoDeModeloDeTexto.Atestado) => "Repouso de 3 dias",
         nameof(TipoDeModeloDeTexto.Receita) => "Analgesia simples",
         nameof(TipoDeModeloDeTexto.PedidoDeExame) => "Check-up",
+        nameof(TipoDeModeloDeTexto.Laudo) => "Ultrassonografia da tireóide", // v107: o nome é o título da folha
         _ => "Infiltração no joelho",
     };
 

@@ -45,7 +45,8 @@ public sealed record DocumentoClinicoNaTela(
     DateTimeOffset EmitidoEm,
     string? NumeroNaCentral = null,
     string? CodigoDeConferencia = null,
-    IReadOnlyList<CampoDaFicha>? DadosDoPaciente = null);
+    IReadOnlyList<CampoDaFicha>? DadosDoPaciente = null,
+    Guid? ProfissionalId = null);
 
 /// <summary>
 /// A clínica no rodapé de todo documento impresso do consultório: nome, endereço, telefone e CNPJ, da configuração (Configuração ›

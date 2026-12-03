@@ -63,6 +63,12 @@ public sealed partial class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsua
             {
                 titulo = ModeloDeTexto.TituloDoTermo(modelo.Nome);
             }
+
+            // v107 (dono, 03/12/2026): o laudo nasce com o NOME do modelo como título ("Ultrassonografia da tireóide"); o médico troca.
+            if (string.IsNullOrWhiteSpace(titulo) && documento.Tipo == TipoDeDocumentoClinico.Laudo)
+            {
+                titulo = modelo.Nome;
+            }
         }
 
         // B54 e documentos profissionais (dono, 27/11: nenhuma chave em tela): a tela manda texto puro; se ainda vier um dado da
