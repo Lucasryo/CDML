@@ -176,6 +176,35 @@ public class ConvenioSemAnsNoBancoTests
         (await a.Servico<IServicoDoBalcao>().CobrancaAsync(id))!.ValorSugerido.Should().Be(173m);
     }
 
+    /// <summary>
+    /// v109 (defeito da produção): marcado pela operadora ANS, na chegada a recepção troca "Vai por" para particular ou para o cartão
+    /// sem ANS. A troca lança a conta prevista (Alinhar) e a chegada procurava a que faltava (LancarSeFaltar) no mesmo salvar: o banco
+    /// ainda não via a primeira, entrava uma segunda com a mesma chave e a chegada caía em "Esta conta já foi lançada".
+    /// </summary>
+    [FatoComBanco]
+    public async Task V109_na_chegada_a_operadora_vira_particular_ou_cartao_e_a_conta_entra_uma_vez_pela_tabela()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        // Um paciente por vez na operadora: a carência (uma consulta a cada 30 dias) recusa a segunda marcação; o cartão vem num 2º ciclo.
+        foreach (var (dia, vaiPor, valor) in new[] { (Hoje.AddDays(6), (Guid?)null, 280m), (Hoje.AddDays(40), (Guid?)c.Cartao, 173m) })
+        {
+            a.Relogio.Hoje = Hoje;
+            var id = await MarcarAsync(c, dia, 11, c.Operadora);
+            (await TitulosAsync(a, id)).Should().BeEmpty("pela operadora, não há conta a receber do paciente");
+            a.Relogio.Hoje = dia;
+            var r = await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(id,
+                new ConferenciaDaChegada("(11) 90000-0003", null, null, TrocarConvenio: true, ConvenioId: vaiPor));
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            var depois = await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == id);
+            (depois.Situacao, depois.ConvenioId, depois.TabelaDoConvenioId).Should().Be((SituacaoDoAgendamento.Chegou, (Guid?)null, vaiPor), "a chegada grava");
+            var chave = ServicoDoBalcao.ChaveDoAtendimento(id);
+            (await a.Banco().Set<Titulo>().CountAsync(t => t.ChaveDeOrigem == chave)).Should().Be(1, "uma conta só, mesmo com a troca e a chegada no mesmo salvar");
+            (await TitulosAsync(a, id)).Single().Parcelas.Single().Valor.Should().Be(valor, "pelo preço da tabela de quem paga");
+            (await a.Servico<IServicoDoBalcao>().CobrancaAsync(id))!.ValorSugerido.Should().Be(valor);
+        }
+    }
+
     [FatoComBanco]
     public async Task A_carga_cria_o_convenio_sem_ANS_e_so_exige_o_registro_de_quem_diz_ser_operadora()
     {

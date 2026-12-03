@@ -115,7 +115,10 @@ public static class ContaDoAgendamento
         ArgumentNullException.ThrowIfNull(auditar);
         var chave = ServicoDoBalcao.ChaveDoAtendimento(a.Id);
         // v104: a conta cancelada à mão guarda a chave (a regra libera a dela): quem cancelou decidiu, e a chave única recusaria a segunda.
-        if (a.ConvenioId is not null || await dados.ExisteAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave), ct).ConfigureAwait(false))
+        // v109 (defeito da chegada): a conta lançada neste mesmo ato e ainda não salva também conta (a troca para particular lança no
+        // Alinhar e a chegada chama o LancarSeFaltar logo depois; o banco ainda não a vê e a chave única recusava o salvar).
+        if (a.ConvenioId is not null || dados.Pendentes<Titulo>().Any(t => t.ChaveDeOrigem == chave)
+            || await dados.ExisteAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave), ct).ConfigureAwait(false))
         {
             return null;
         }

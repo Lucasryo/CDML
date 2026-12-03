@@ -20,6 +20,13 @@ public interface IDadosDoFinanceiro
         where T : class;
 
     /// <summary>
+    /// v109: o que foi <see cref="Adicionar"/> neste ato e ainda não foi salvo. As consultas vão ao banco e não o enxergam: a regra
+    /// que não pode lançar duas vezes no mesmo salvar (a conta do atendimento, chave única) confere aqui também.
+    /// </summary>
+    IReadOnlyList<T> Pendentes<T>()
+        where T : class;
+
+    /// <summary>
     /// Apaga um registro de cadastro sem efeito financeiro (feriado local). Lançamento financeiro
     /// nunca passa por aqui: corrige-se com estorno.
     /// </summary>

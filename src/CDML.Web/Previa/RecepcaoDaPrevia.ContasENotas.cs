@@ -61,6 +61,7 @@ public sealed partial class RecepcaoDaPrevia
         public IQueryable<T> Consultar<T>() where T : class => typeof(T) == typeof(Parcela) ? Parcelas<T>() : memoria.Consultar<T>();
         public IQueryable<T> Ler<T>() where T : class => typeof(T) == typeof(Parcela) ? Parcelas<T>() : memoria.Ler<T>();
         public void Adicionar<T>(T entidade) where T : class => memoria.Adicionar(entidade);
+        public IReadOnlyList<T> Pendentes<T>() where T : class => memoria.Pendentes<T>();
         public void Remover<T>(T entidade) where T : class => memoria.Remover(entidade);
         public Task<List<T>> ListarAsync<T>(IQueryable<T> consulta, CancellationToken ct = default) => memoria.ListarAsync(consulta, ct);
         public Task<T?> PrimeiroAsync<T>(IQueryable<T> consulta, CancellationToken ct = default) => memoria.PrimeiroAsync(consulta, ct);
