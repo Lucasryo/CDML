@@ -194,7 +194,7 @@ public class ConvenioSemAnsNoBancoTests
             (await TitulosAsync(a, id)).Should().BeEmpty("pela operadora, não há conta a receber do paciente");
             a.Relogio.Hoje = dia;
             var r = await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(id,
-                new ConferenciaDaChegada("(11) 90000-0003", null, null, TrocarConvenio: true, ConvenioId: vaiPor));
+                new ConferenciaDaChegada("(11) 90000-0003", null, null, TrocarConvenio: true, ConvenioId: vaiPor, PagamentoEscolhido: PagamentoNaChegada.Particular));
             r.Sucesso.Should().BeTrue(r.Mensagem);
             var depois = await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == id);
             (depois.Situacao, depois.ConvenioId, depois.TabelaDoConvenioId).Should().Be((SituacaoDoAgendamento.Chegou, (Guid?)null, vaiPor), "a chegada grava");
@@ -202,7 +202,51 @@ public class ConvenioSemAnsNoBancoTests
             (await a.Banco().Set<Titulo>().CountAsync(t => t.ChaveDeOrigem == chave)).Should().Be(1, "uma conta só, mesmo com a troca e a chegada no mesmo salvar");
             (await TitulosAsync(a, id)).Single().Parcelas.Single().Valor.Should().Be(valor, "pelo preço da tabela de quem paga");
             (await a.Servico<IServicoDoBalcao>().CobrancaAsync(id))!.ValorSugerido.Should().Be(valor);
+            (await a.Banco().Set<RegistroDeAuditoria>().Where(r => r.Acao == "recepcao.chegada" && r.EntidadeId == id).Select(r => r.Resumo).SingleAsync())
+                .Should().Contain("pagamento escolhido na chegada: particular", "a resposta da recepção fica na trilha");
         }
+    }
+
+    /// <summary>
+    /// v109 (dono, 03/12/2026: "perguntar sempre quando o paciente está cadastrado com convênio"): o particular com carteirinha ativa da
+    /// operadora no cadastro. A chegada sabe a operadora e a carteirinha do dia (para perguntar); respondido "convênio", a conta prevista
+    /// do particular sai (cancelada, nenhuma viva) e a chegada grava com a resposta na trilha.
+    /// </summary>
+    [FatoComBanco]
+    public async Task V109_particular_com_carteirinha_no_cadastro_e_perguntado_e_vai_pelo_convenio_sem_conta()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var dia = Hoje.AddDays(6);
+        (await a.Servico<IServicoDePacientes>().IncluirCarteirinhaAsync(c.Paciente, c.Operadora, "NORTE-0109", new DateOnly(2027, 6, 30))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDePacientes>().IncluirCarteirinhaAsync(c.Paciente, c.Cartao, "CARTAO-0109", null)).Sucesso.Should().BeTrue();
+        var id = await MarcarAsync(c, dia, 15, null);
+        (await TitulosAsync(a, id)).Should().ContainSingle("marcado particular, a conta prevista nasce");
+
+        a.Relogio.Hoje = dia;
+        var dados = (await a.Servico<IConsultasDaRecepcao>().PrepararChegadaAsync(id))!;
+        (dados.ConvenioId, dados.ConvenioDoCadastroId, dados.NumeroDaCarteirinha).Should().Be(((Guid?)null, (Guid?)c.Operadora, "NORTE-0109"),
+            "a operadora ANS do cadastro (o cartão sem ANS não conta), com a carteirinha do dia");
+
+        var r = await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(id, new ConferenciaDaChegada("(11) 90000-0003", "NORTE-0109", new DateOnly(2027, 6, 30),
+            TrocarConvenio: true, ConvenioId: c.Operadora, PagamentoEscolhido: PagamentoNaChegada.Convenio));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var depois = await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == id);
+        (depois.Situacao, depois.ConvenioId).Should().Be((SituacaoDoAgendamento.Chegou, (Guid?)c.Operadora));
+        (await TitulosAsync(a, id)).Should().BeEmpty("pelo convênio, a conta prevista do particular sai");
+        var chave = ServicoDoBalcao.ChaveDoAtendimento(id);
+        (await a.Banco().Set<Titulo>().CountAsync(t => t.ChaveDeOrigem == chave)).Should().Be(0, "a cancelada libera a chave: nenhuma conta viva com ela");
+        (await a.Banco().Set<RegistroDeAuditoria>().Where(x => x.Acao == "recepcao.chegada" && x.EntidadeId == id).Select(x => x.Resumo).SingleAsync())
+            .Should().Contain("pagamento escolhido na chegada: convênio");
+
+        // Sem carteirinha de operadora no cadastro, a chegada não pergunta (o particular puro).
+        var semConvenio = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo Sem Convênio", null, new DateOnly(1985, 2, 7),
+            RecepcaoNoBancoTests.Cpf("418237461"), SexoDoPaciente.Masculino, "(11) 90000-0004", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
+        a.Relogio.Hoje = Hoje;
+        var marcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(semConvenio, c.Profissional, dia, new TimeOnly(16, 0), TipoDeAgendamento.Consulta, null));
+        marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
+        a.Relogio.Hoje = dia;
+        (await a.Servico<IConsultasDaRecepcao>().PrepararChegadaAsync(marcado.Valor!.AgendamentoId))!.ConvenioDoCadastroId.Should().BeNull();
     }
 
     [FatoComBanco]

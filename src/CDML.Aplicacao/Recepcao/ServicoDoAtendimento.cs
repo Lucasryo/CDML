@@ -94,6 +94,11 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
                 conferido.Add("endereço atualizado");
             }
 
+            if (conferencia.PagamentoEscolhido is { } forma)
+            {
+                conferido.Add($"pagamento escolhido na chegada: {(forma == PagamentoNaChegada.Particular ? "particular" : "convênio")}");
+            }
+
             if (conferencia.TrocarConvenio)
             {
                 conferido.Add(a.ConvenioId is not null ? "convênio trocado" : a.TabelaDoConvenioId is not null ? "particular pela tabela do convênio" : "passou a particular");
