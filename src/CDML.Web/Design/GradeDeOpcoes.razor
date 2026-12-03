@@ -1,0 +1,97 @@
+@* v108 (dono, 03/12/2026: "esses seletores estão muito feios"): escolha de 5 a 8 opções curtas em cartões baixos e iguais,
+   2 por linha, sem ícone por opção (docs/decisoes/icones.md). A escolhida fica em lagoa clara, com contorno e o visto (estado
+   nunca só por cor). Com Recolher, a escolha feita vira uma linha ("Documento  Laudo  Trocar") e o passo seguinte ganha a
+   vista; "Trocar" reabre a grade. Grupo de rádio: só a escolhida (ou a primeira) entra no Tab; as setas levam o foco e Enter
+   ou espaço escolhem (a seta não escolhe: com Recolher, a grade fecharia no meio do caminho). Robôs: data-grade-de-opcoes="{Id}"
+   e data-valor em cada opção; a linha recolhida leva data-escolhido="{Id}". *@
+
+@if (Recolhida)
+{
+    <div class="escolhido" data-escolhido="@Id">
+        <span class="escolhido__rotulo">@Rotulo</span>
+        <span class="escolhido__valor">@NomeDe(Escolhido)</span>
+        <Botao Tipo="texto" Compacto="true" OnClick="Trocar" RotuloAcessivel="@($"Trocar {Rotulo.ToLowerInvariant()}")" data-acao="@($"trocar-{Id}")">Trocar</Botao>
+    </div>
+}
+else
+{
+    <div class="opcoes" data-grade-de-opcoes="@Id">
+        <p class="escolha-lista__titulo" id="@($"{Id}-rotulo")">@Rotulo</p>
+        <div class="opcoes__grade" role="radiogroup" aria-labelledby="@($"{Id}-rotulo")" @onkeydown="Tecla">
+            @for (var k = 0; k < Itens.Count; k++)
+            {
+                var o = Itens[k];
+                var indice = k;
+                var escolhida = o.Valor == Escolhido;
+                <button type="button" class="opcao" role="radio" aria-checked="@(escolhida ? "true" : "false")" tabindex="@(indice == Foco ? 0 : -1)"
+                        data-valor="@o.Valor" @ref="_botoes[indice]" @onfocus="() => _foco = indice" @onclick="() => EscolherAsync(o.Valor)">
+                    <span>@o.Rotulo</span><Icone Nome="check" />
+                </button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<Opcao> Itens { get; set; } = [];
+    [Parameter] public string? Escolhido { get; set; }
+    [Parameter] public EventCallback<string> OnEscolher { get; set; }
+
+    /// <summary>Escolhida, a grade vira a linha com "Trocar".</summary>
+    [Parameter] public bool Recolher { get; set; }
+
+    private readonly Dictionary<int, ElementReference> _botoes = [];
+    private bool _trocando, _focarAoAbrir;
+    private int? _foco, _focar;
+
+    private bool Recolhida => Recolher && !_trocando && Escolhido is not null && Itens.Any(o => o.Valor == Escolhido);
+
+    private int Foco => _foco ?? Math.Max(0, Itens.ToList().FindIndex(o => o.Valor == Escolhido));
+
+    private string NomeDe(string? valor) => Itens.FirstOrDefault(o => o.Valor == valor)?.Rotulo ?? string.Empty;
+
+    private void Trocar()
+    {
+        _trocando = true;
+        _foco = null;
+        _focarAoAbrir = true;
+    }
+
+    private async Task EscolherAsync(string valor)
+    {
+        _trocando = false;
+        _foco = null;
+        await OnEscolher.InvokeAsync(valor);
+    }
+
+    /// <summary>As setas andam pela grade (direita/esquerda: a vizinha; cima/baixo: a linha de cima ou de baixo); Home e End, às pontas.</summary>
+    private void Tecla(KeyboardEventArgs e)
+    {
+        if (Itens.Count == 0) return;
+        var i = Foco;
+        var proxima = e.Key switch
+        {
+            "ArrowRight" => Math.Min(Itens.Count - 1, i + 1),
+            "ArrowLeft" => Math.Max(0, i - 1),
+            "ArrowDown" => Math.Min(Itens.Count - 1, i + 2),
+            "ArrowUp" => Math.Max(0, i - 2),
+            "Home" => 0,
+            "End" => Itens.Count - 1,
+            _ => -1
+        };
+        if (proxima < 0) return;
+        _foco = proxima;
+        _focar = proxima;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focarAoAbrir && !Recolhida) { _focarAoAbrir = false; _focar = Foco; }
+        if (_focar is not { } k || !_botoes.TryGetValue(k, out var botao)) return;
+        _focar = null;
+        try { await botao.FocusAsync(); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { /* sem JS, o foco fica */ }
+    }
+}

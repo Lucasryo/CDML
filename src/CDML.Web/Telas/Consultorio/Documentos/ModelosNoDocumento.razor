@@ -3,13 +3,18 @@
    do profissional primeiro, depois os da clínica (que a gestão cria em Meus modelos), e na receita também os modelos de
    prescrição. Sem modelo do tipo: a frase e o caminho para criar ("Criar modelo"). *@
 
+@* v108 (dono, 03/12/2026: "esses seletores estão muito feios"): os modelos em linhas, na grafia normal (a folha continua com o
+   nome gravado), com a busca quando passam de 6. Três ou mais com a mesma primeira palavra ganham o grupo ("Da clínica ·
+   Ultrassonografia") e a linha mostra só o resto ("Tireoide com Doppler"). *@
 @if (ModelosDeReceita.Count > 0)
 {
-    <PilulasDoFluxo Id="nd-modelo-receita" Rotulo="Modelos de prescrição" Itens="@ModelosDeReceita.Select(m => new Opcao(m.Nome, m.Nome)).ToList()" SoAplica="true"
-                    OnEscolher="v => ModelosDeReceita.FirstOrDefault(m => m.Nome == v) is { } m ? OnReceita.InvokeAsync(m) : Task.CompletedTask" />
+    <ListaDeEscolha Id="nd-modelo-receita" Rotulo="Modelos de prescrição" Itens="@ModelosDeReceita.Select(m => new ItemDeEscolha(m.Nome, GrafiaNaTela.Frase(m.Nome))).ToList()" SoAplica="true"
+                    OnEscolher="v => ModelosDeReceita.FirstOrDefault(m => m.Nome == v) is { } m ? OnReceita.InvokeAsync(m) : Task.CompletedTask" RotuloDaBusca="Procurar modelo de prescrição" />
 }
-@if (Seus.Count > 0) {<PilulasDoFluxo Id="nd-modelo-seu" Rotulo="Meus modelos" Itens="Seus" Escolhido="@Escolhido?.ToString()" OnEscolher="EscolherAsync" />}
-@if (DaClinica.Count > 0) {<PilulasDoFluxo Id="nd-modelo-clinica" Rotulo="Modelos da clínica" Itens="DaClinica" Escolhido="@Escolhido?.ToString()" OnEscolher="EscolherAsync" />}
+@if (Modelos.Count > 0)
+{
+    <ListaDeEscolha Id="nd-modelo" Itens="Linhas()" Escolhido="@Escolhido?.ToString()" OnEscolher="EscolherAsync" RotuloDaBusca="Procurar modelo" RotuloAcessivel="Modelos" />
+}
 @if (Modelos.Count == 0 && ModelosDeReceita.Count == 0 && ComModelo)
 {
     <p class="t-12 suave" data-sem-modelo>Sem modelo de @NomeDoTipo.ToLowerInvariant(): o texto começa em branco. <a href="consultorio/modelos?novo=1">Criar modelo</a></p>
@@ -33,9 +38,13 @@
 
     [Parameter] public EventCallback<ModeloDePrescricaoNaTela> OnReceita { get; set; }
 
-    private List<Opcao> Seus => Modelos.Where(m => !m.Compartilhado).Select(m => new Opcao(m.Id.ToString(), m.Nome)).ToList();
+    /// <summary>Os do profissional ("Meus modelos") antes dos da clínica ("Da clínica"), cada lado agrupado pela primeira palavra.</summary>
+    private List<ItemDeEscolha> Linhas() =>
+        [.. DoLado(Modelos.Where(m => !m.Compartilhado).ToList(), "Meus modelos"), .. DoLado(Modelos.Where(m => m.Compartilhado).ToList(), "Da clínica")];
 
-    private List<Opcao> DaClinica => Modelos.Where(m => m.Compartilhado).Select(m => new Opcao(m.Id.ToString(), m.Nome)).ToList();
+    private static IEnumerable<ItemDeEscolha> DoLado(List<ModeloDeTextoNaTela> modelos, string titulo) =>
+        modelos.Zip(GrafiaNaTela.Agrupar(modelos.Select(m => m.Nome).ToList()), (m, g) => new ItemDeEscolha(m.Id.ToString(), g.Linha, Grupo: g.Grupo is null ? titulo : $"{titulo} · {g.Grupo}", Inteiro: GrafiaNaTela.Frase(m.Nome)))
+            .OrderBy(i => i.Grupo != titulo).ThenBy(i => i.Grupo, StringComparer.CurrentCulture);
 
     private Task EscolherAsync(string valor) =>
         Guid.TryParse(valor, out var id) && Modelos.FirstOrDefault(m => m.Id == id) is { } m ? OnEscolher.InvokeAsync(m) : Task.CompletedTask;

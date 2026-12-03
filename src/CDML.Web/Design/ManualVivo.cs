@@ -119,7 +119,7 @@ public static partial class ManualVivo
         ["FluxoGuiado"] = "guia", ["GraficoDeBarras"] = "análise", ["GraficoLinha"] = "análise", ["Indicador"] = "painel",
         ["InstalarApp"] = "moldura", ["LinhaDeTendencia"] = "análise", ["LinhaDoResumo"] = "pop-out", ["MaisAcoes"] = "pop-out",
         ["MenuDaLinha"] = "lista", ["MenuDeChip"] = "lista", ["OSistemaNotou"] = "painel", ["Paginacao"] = "lista",
-        ["PilulasDoFluxo"] = "guia", ["PopOut"] = "pop-out", ["RecursoDesligado"] = "recursos", ["ResumoDaAcao"] = "pop-out",
+        ["PilulasDoFluxo"] = "guia", ["ListaDeEscolha"] = "guia (v108: pacientes de hoje, modelos)", ["GradeDeOpcoes"] = "guia (v108: tipo de documento)", ["EscolhaDeHorario"] = "guia (v108: Agendar e Remarcar)", ["PopOut"] = "pop-out", ["RecursoDesligado"] = "recursos", ["ResumoDaAcao"] = "pop-out",
         ["ParDaFolha"] = "folha A4 (o paciente em linha corrida)", ["RodapeDaClinica"] = "folha A4", ["SeletorDePeriodo"] = "análise",
         ["SugestaoDoFluxo"] = "guia", ["TabelaExtrato"] = "extrato", ["TimbreDaFolha"] = "folha A4",
         ["TitulosDoPopout"] = "pop-out", ["Trilha"] = "painel (Trilha viva)", ["VistaNoLugar"] = "pop-out",

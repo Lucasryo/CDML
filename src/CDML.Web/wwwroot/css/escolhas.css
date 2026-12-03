@@ -1,0 +1,91 @@
+/* v108 (dono, 03/12/2026: "esses seletores estão muito feios"): as escolhas com mais de 4 opções deixam de ser pílulas.
+   Lista em linhas (pacientes de hoje, modelos), grade de opções iguais (tipo de documento), faixa de dias e grade de horários
+   (Agendar, Remarcar). Pílulas ficam só para 4 ou menos. Só tokens (conferir-grade); toque de 48 no celular e no tablet. */
+
+/* ── Lista de escolha: uma linha por opção, com fio; hora, nome, apoio e a seta (ou o visto, quando marca) ── */
+.escolha-lista { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; }
+.escolha-lista__titulo { display: flex; align-items: baseline; gap: var(--esp-8); margin: 0; font: var(--tipo-rotulo); color: var(--cor-texto); }
+.escolha-lista__titulo .n { color: var(--cor-texto-suave); font-weight: var(--peso-normal); font-variant-numeric: tabular-nums; }
+.escolha-lista__busca { position: relative; display: flex; align-items: center; }
+.escolha-lista__busca .icone { position: absolute; left: var(--esp-16); width: var(--icone-16); height: var(--icone-16); color: var(--cor-texto-suave); pointer-events: none; }
+.escolha-lista__busca .entrada { width: 100%; padding-left: var(--esp-40); }
+.escolha-lista__linhas { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border-top: var(--traco-1) solid var(--cor-borda); }
+.escolha-lista__vazio { margin: 0; padding: var(--esp-8); color: var(--cor-texto-suave); font-size: var(--texto-12); }
+.escolha-linha { display: flex; align-items: center; gap: var(--esp-16); width: 100%; min-height: var(--controle-40); padding: 0 var(--esp-8);
+  border: 0; border-bottom: var(--traco-1) solid var(--cor-borda); background: none; color: var(--cor-texto); font: var(--tipo-corpo);
+  text-align: left; cursor: pointer; box-sizing: border-box; }
+.escolha-linha:hover { background: var(--cor-superficie-2); }
+.escolha-linha:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
+.escolha-linha__hora { flex: none; min-width: var(--esp-40); color: var(--cor-texto-suave); font-variant-numeric: tabular-nums; }
+.escolha-linha__nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.escolha-linha__apoio { flex: none; font-size: var(--texto-12); color: var(--cor-texto-suave); }
+.escolha-linha .icone { flex: none; width: var(--icone-16); height: var(--icone-16); color: var(--cor-texto-suave); }
+.escolha-linha__marca.icone { color: var(--cor-acao-texto); visibility: hidden; }
+.escolha-linha[aria-pressed="true"] { background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-medio); }
+.escolha-linha[aria-pressed="true"] .escolha-linha__marca { visibility: visible; }
+.escolha-linha--agora .escolha-linha__hora { color: var(--cor-acao-texto); font-weight: var(--peso-medio); }
+.escolha-linha .selo { flex: none; }
+
+/* ── Grade de opções: cartões baixos, iguais, em 2 colunas; a escolhida em lagoa clara com o visto ── */
+.opcoes { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; }
+.opcoes__grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-8); }
+.opcao { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8); min-height: var(--controle-48); padding: 0 var(--esp-16);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-8); background: var(--cor-superficie); color: var(--cor-texto);
+  font: var(--peso-medio) var(--texto-14)/var(--linha-14) var(--fonte); text-align: left; cursor: pointer; }
+.opcao:hover { border-color: var(--cor-borda-controle); }
+.opcao:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.opcao .icone { flex: none; width: var(--icone-16); height: var(--icone-16); visibility: hidden; }
+.opcao[aria-checked="true"] { border-color: var(--cor-acao); background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+.opcao[aria-checked="true"] .icone { visibility: visible; }
+
+/* A escolha feita vira uma linha (o passo seguinte ganha a vista); "Trocar" reabre a grade. */
+.escolhido { display: flex; align-items: center; gap: var(--esp-16); min-height: var(--controle-48); padding: 0 var(--esp-8) 0 var(--esp-16);
+  border-radius: var(--raio-8); background: var(--cor-superficie-2); }
+.escolhido__rotulo { font-size: var(--texto-12); color: var(--cor-texto-suave); }
+.escolhido__valor { flex: 1; min-width: 0; font-weight: var(--peso-medio); }
+
+/* ── Faixa de dias: 7 dias com setas de semana e "Outro dia" (o calendário abre no lugar) ── */
+.escolha-horario { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
+.dias__cab { display: flex; align-items: center; gap: var(--esp-8); }
+.dias__mes { flex: 1; margin: 0; font: var(--tipo-rotulo); color: var(--cor-texto); }
+.dias__cab .botao--icone:disabled { background: none; color: var(--cor-borda-controle); } /* a seta de antes de hoje: apagada, sem fundo */
+.dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--esp-4); }
+.dia { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-4); min-height: var(--esp-64); padding: 0;
+  border: var(--traco-1) solid transparent; border-radius: var(--raio-8); background: none; color: var(--cor-texto); font: var(--tipo-corpo); cursor: pointer; }
+.dia span { font-size: var(--texto-12); color: var(--cor-texto-suave); }
+.dia b { font: var(--peso-numero) var(--texto-16)/var(--linha-16) var(--fonte-titulo); font-variant-numeric: tabular-nums; }
+.dia:hover:not([disabled]) { background: var(--cor-superficie-2); }
+.dia:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
+.dia[aria-pressed="true"] { border-color: var(--cor-acao); background: var(--cor-acao-suave); }
+.dia[aria-pressed="true"] b, .dia[aria-pressed="true"] span { color: var(--cor-acao-texto); }
+.dia[disabled] { cursor: default; }
+.dia[disabled] b { color: var(--cor-texto-suave); text-decoration: line-through; font-weight: var(--peso-normal); }
+.dia--hoje span { color: var(--cor-acao-texto); font-weight: var(--peso-medio); }
+.escolha-horario__calendario { padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+
+/* ── Grade de horários: Manhã e Tarde em blocos iguais; o próximo livre com ponto e legenda ── */
+.horas { display: flex; flex-direction: column; gap: var(--esp-16); }
+.horas__titulo { display: flex; gap: var(--esp-8); align-items: baseline; margin: 0 0 var(--esp-8); font: var(--tipo-rotulo); color: var(--cor-texto); }
+.horas__titulo .n { color: var(--cor-texto-suave); font-weight: var(--peso-normal); }
+.horas__grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--esp-64), 1fr)); gap: var(--esp-8); }
+.hora { position: relative; display: grid; place-items: center; height: var(--controle-40); padding: 0; border: var(--traco-1) solid transparent;
+  border-radius: var(--raio-8); background: var(--cor-superficie-2); color: var(--cor-texto); cursor: pointer;
+  font: var(--peso-medio) var(--texto-14)/var(--linha-14) var(--fonte); font-variant-numeric: tabular-nums; }
+.hora:hover { border-color: var(--cor-borda-controle); }
+.hora:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.hora[aria-pressed="true"] { border-color: var(--cor-acao); background: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+.hora--proximo::after { content: ""; position: absolute; top: var(--esp-4); right: var(--esp-4); width: var(--esp-8); height: var(--esp-8);
+  border-radius: var(--raio-pilula); background: var(--cor-acao); }
+.horas__legenda { display: flex; align-items: center; gap: var(--esp-8); font-size: var(--texto-12); color: var(--cor-texto-suave); }
+.horas__legenda i { width: var(--esp-8); height: var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-acao); }
+.horas__vazio { margin: 0; color: var(--cor-texto-suave); }
+
+/* ── Celular e tablet: toque de 48; 4 horários por linha; os 7 dias sem vão ── */
+@media (pointer: coarse), (max-width: 1023px) {
+  .escolha-linha, .opcao { min-height: var(--controle-48); }
+  .hora { height: var(--controle-48); }
+  .dias { gap: 0; }
+}
+@media (max-width: 767px) {
+  .horas__grade { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

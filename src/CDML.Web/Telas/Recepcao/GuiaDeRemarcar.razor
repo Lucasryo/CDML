@@ -107,35 +107,24 @@
             {
                 var primeiro = _sugestoes[0];
                 <SugestaoDoFluxo Rotulo="@(_mesmoTurno ? $"Mesmo turno ({RegrasDosGuiasDaAgenda.NomeDoTurno(Agendamento!.Inicio)}):" : "Próximo horário livre:")"
-                                 RotuloDaAcao="@(Escolhido(primeiro) ? "Escolhido" : "Usar")" OnAcao="() => Usar(primeiro)" AcaoId="fluxo-usar-horario"
+                                 RotuloDaAcao="@(Escolhido(primeiro) ? "Escolhido" : "Usar")" OnAcao="() => UsarAsync(primeiro)" AcaoId="fluxo-usar-horario"
                                  TipoDaAcao="@(Escolhido(primeiro) ? "secundario" : "principal")" data-proximo-livre>
                     @RegrasDoFluxoDeAgendar.Quando(primeiro.Data, primeiro.Inicio, Relogio.Hoje)
                 </SugestaoDoFluxo>
-                @if (_sugestoes.Count > 1)
-                {
-                    <PilulasDoFluxo Id="rm-sugestoes" Rotulo="Ou escolha" Itens="OutrasSugestoes()" Escolhido="@ChaveEscolhida()" OnEscolher="EscolherSugestao" />
-                }
             }
-            <div class="grade grade--2">
-                <CampoData Rotulo="Outro dia" Id="rm-data" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true" Minimo="Relogio.Hoje"
-                           SituacaoDoDia="Calendario().Situacao" OnMesVisivel="m => Calendario().MesVisivelAsync(m)" />
-                @if (_outro)
-                {
+            @* v108 (dono: "esses seletores estão muito feios"): a faixa de dias e os livres em Manhã e Tarde, no lugar do "Ou escolha", do
+               "Outro dia" e das pílulas. No "Outro horário (digitar)", a faixa só escolhe o dia e a hora vem do campo. *@
+            <EscolhaDeHorario Id="rm-quando" Hoje="Relogio.Hoje" Dia="_outroDia" OnDia="d => OutroDiaAsync(d)" Situacao="Calendario().Situacao" OnMesVisivel="Calendario().MesVisivelAsync"
+                              Horas="@(_outro ? Array.Empty<TimeOnly>() : _livresDoDia)" Escolhida="@(_novo is { } nh && nh.Data == _outroDia ? nh.Hora : null)"
+                              Proxima="@_sugestoes.FirstOrDefault(s => s.Data == _outroDia)?.Inicio" OnHora="EscolherHoraLivre">
+                <Vazio>@if (!_outro) {<p class="t-12 suave" data-sem-livre-no-dia>Sem horário livre em @Formato.Data(_outroDia ?? Relogio.Hoje).</p>}</Vazio>
+            </EscolhaDeHorario>
+            @if (_outro)
+            {
+                <div class="grade grade--2">
                     <CampoTexto Rotulo="Horário (digite: 09:15, 10:45…)" Id="rm-hora" Tipo="time" Valor="@_horaLivre" ValorChanged="TrocarHoraDoEncaixe"
                                 Dica="Fora do horário da clínica ou por cima de outro horário." />
-                }
-            </div>
-            @if (_outroDia is { } dia && !_outro)
-            {
-                @if (_livresDoDia.Count == 0)
-                {
-                    <p class="t-12 suave" data-sem-livre-no-dia>Sem horário livre em @Formato.Data(dia).</p>
-                }
-                else
-                {
-                    <PilulasDoFluxo Id="rm-hora-livre" Rotulo="@($"Livres em {RotulosDaRecepcao.DiaDaSemana(dia)}")" Itens="HorasDoDia()"
-                                    Escolhido="@(_novo is { } nh && nh.Data == dia ? RotulosDaRecepcao.Hora(nh.Hora) : null)" OnEscolher="EscolherHoraLivre" />
-                }
+                </div>
             }
             @if (!_outro)
             {
@@ -161,7 +150,7 @@
             _erro = ResultadoDaAcao.Recusado("Não consegui procurar os horários agora. Escolha outro dia abaixo ou tente de novo.");
         }
         finally { _procurando = false; }
-        if (_sugestoes.Count > 0) Usar(_sugestoes[0]);
+        if (_sugestoes.Count > 0) await UsarAsync(_sugestoes[0]);
     }
 
     private static List<HorarioSugerido> SemOAntigo(IReadOnlyList<HorarioSugerido> lista, AgendamentoNaTela a) =>
@@ -169,26 +158,13 @@
 
     private bool Escolhido(HorarioSugerido s) => _novo is { } n && n.Data == s.Data && n.Hora == s.Inicio;
 
-    private string? ChaveEscolhida() => _novo is { } n ? Chave(n.Data, n.Hora) : null;
-
-    private static string Chave(DateOnly d, TimeOnly h) => $"{d:yyyyMMdd}|{h:HHmm}";
-
-    private List<Opcao> OutrasSugestoes() =>
-        [.. _sugestoes.Skip(1).Select(s => new Opcao(Chave(s.Data, s.Inicio), $"{RotulosDaRecepcao.DiaDaSemana(s.Data)} · {RotulosDaRecepcao.Hora(s.Inicio)}"))];
-
-    private List<Opcao> HorasDoDia() => [.. _livresDoDia.Select(h => new Opcao(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h)))];
-
-    private void Usar(HorarioSugerido s)
+    /// <summary>v108: usar a sugestão leva a faixa ao dia dela (os livres do dia aparecem, com a hora marcada).</summary>
+    private async Task UsarAsync(HorarioSugerido s)
     {
-        _novo = (s.Data, s.Inicio, false);
-        _outroDia = null;
         _outro = false;
+        if (_outroDia != s.Data) await OutroDiaAsync(s.Data);
+        _novo = (s.Data, s.Inicio, false);
         _mensagem = null;
-    }
-
-    private void EscolherSugestao(string chave)
-    {
-        if (_sugestoes.FirstOrDefault(s => Chave(s.Data, s.Inicio) == chave) is { } s) Usar(s);
     }
 
     private async Task OutroDiaAsync(DateOnly? dia)

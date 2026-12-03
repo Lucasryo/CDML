@@ -321,36 +321,25 @@
                                  TipoDaAcao="@(_horario == primeiro ? "secundario" : "principal")" data-proximo-livre>
                     @primeiro.Profissional, @RegrasDoFluxoDeAgendar.Quando(primeiro.Data, primeiro.Inicio, Relogio.Hoje)
                 </SugestaoDoFluxo>
-                @if (_sugestoes.Count > 1)
+                @* v108: com "Qualquer profissional", os outros livres em linhas (hora · profissional · dia); com um profissional, a faixa de dias. *@
+                @if (_sugestoes.Count > 1 && _escolha == QualquerProfissional)
                 {
-                    <PilulasDoFluxo Id="fa-horarios" Rotulo="Ou escolha" Itens="OutrasSugestoes()" Escolhido="@ChaveDaSugestao(_horario)" OnEscolher="EscolherSugestaoAsync" />
+                    <ListaDeEscolha Id="fa-horarios" Rotulo="Outros livres" Itens="OutrasSugestoes()" Escolhido="@ChaveDaSugestao(_horario)" OnEscolher="EscolherSugestaoAsync" BuscaAPartirDe="int.MaxValue" />
                 }
             }
             @if (_escolha is not null)
             {
-                <div class="grade grade--2">
-                    <CampoData Rotulo="Outro dia" Id="fa-dia" Valor="_outroDia" ValorChanged="OutroDiaAsync" Opcional="true" Minimo="Relogio.Hoje"
-                               SituacaoDoDia="@(_encaixe ? CalendarioDaVez().SituacaoParaEncaixe : CalendarioDaVez().Situacao)" OnMesVisivel="m => CalendarioDaVez().MesVisivelAsync(m)"
-                               Dica="@(ProfissionalDaVez() is null ? "Escolha um horário sugerido antes: ele diz o profissional." : null)" />
-                </div>
-                @* O preparo do tipo (jejum, roupa, o que trazer), para a recepção ler ao paciente (como no Agendar de antes). *@
-                @if (TipoEscolhido?.InstrucoesDePreparo is { } preparo)
-                {
-                    <Aviso Tipo="info" data-preparo><strong>Leia ao paciente:</strong> @preparo</Aviso>
-                }
                 @if (_avisoDoDia is { } avisoDoDia) {<p class="t-12 suave" data-aviso-do-dia>@avisoDoDia</p>}
-                @if (_outroDia is { } dia)
+                @if (ProfissionalDaVez() is { } daVez)
                 {
-                    @if (_livresDoDia.Count == 0)
-                    {
-                        <p class="t-12 suave" data-sem-livre-no-dia>Sem horário livre em @Formato.Data(dia) com @(NomeDe(ProfissionalDaVez()) ?? "esse profissional").</p>
-                    }
-                    else
-                    {
-                        <PilulasDoFluxo Id="fa-hora" Rotulo="@($"Livres em {RotulosDaRecepcao.DiaDaSemana(dia)}")" Itens="HorasDoDia()" Escolhido="@(_horario is { } hh && hh.Data == dia ? RotulosDaRecepcao.Hora(hh.Inicio) : null)"
-                                        OnEscolher="h => { _horaDoEncaixe = h; return EscolherHoraAsync(h); }" />
-                    }
+                    <EscolhaDeHorario Id="fa-quando" Hoje="Relogio.Hoje" Dia="_outroDia" OnDia="d => OutroDiaAsync(d)" Situacao="@(_encaixe ? CalendarioDaVez().SituacaoParaEncaixe : CalendarioDaVez().Situacao)"
+                                      OnMesVisivel="CalendarioDaVez().MesVisivelAsync" Horas="_livresDoDia" Escolhida="@(_horario is { } hh && hh.Data == _outroDia ? hh.Inicio : null)"
+                                      Proxima="@_sugestoes.FirstOrDefault(s => s.ProfissionalId == daVez && s.Data == _outroDia)?.Inicio" OnHora="h => { _horaDoEncaixe = h; return EscolherHoraAsync(h); }">
+                        <Vazio><p class="t-12 suave" data-sem-livre-no-dia>Sem horário livre em @Formato.Data(_outroDia ?? Relogio.Hoje) com @(NomeDe(daVez) ?? "esse profissional").</p></Vazio>
+                    </EscolhaDeHorario>
                 }
+                @* O preparo do tipo (jejum, roupa, o que trazer), para a recepção ler ao paciente (como no Agendar de antes). *@
+                @if (TipoEscolhido?.InstrucoesDePreparo is { } preparo) {<Aviso Tipo="info" data-preparo><strong>Leia ao paciente:</strong> @preparo</Aviso>}
                 @if (ProfissionalDaVez() is not null && Usuario.Pode(P.Agendar))
                 {
                     <label class="marca"><input type="checkbox" checked="@_encaixe" @onchange="e => TrocarEncaixeAsync(e.Value is true)" data-encaixe />É encaixe (fora da grade ou por cima de outro horário)</label>
@@ -531,14 +520,11 @@
     private List<OpcaoDeEscolha> EscolhaDoTipo() =>
         [.. _tipos.Where(t => t.Ativo).Select(t => new OpcaoDeEscolha(t.TipoId.ToString(), t.Nome, Apoio: RotulosDaRecepcao.Tipo(t.Natureza), Selo: $"{t.DuracaoEmMinutos} min"))];
 
-    private List<Opcao> OutrasSugestoes() =>
-        [.. _sugestoes.Skip(1).Select(s => new Opcao(ChaveDaSugestao(s)!,
-            $"{RotulosDaRecepcao.DiaDaSemana(s.Data)} · {RotulosDaRecepcao.Hora(s.Inicio)}{(_escolha == QualquerProfissional ? $" · {s.Profissional}" : null)}"))];
+    private List<ItemDeEscolha> OutrasSugestoes() =>
+        [.. _sugestoes.Skip(1).Select(s => new ItemDeEscolha(ChaveDaSugestao(s)!, s.Profissional, RotulosDaRecepcao.Hora(s.Inicio), RotulosDaRecepcao.DiaDaSemana(s.Data)))];
 
     private static string? ChaveDaSugestao(HorarioSugerido? s) =>
         s is null ? null : $"{s.ProfissionalId:N}|{s.Data:yyyyMMdd}|{s.Inicio:HHmm}";
-
-    private List<Opcao> HorasDoDia() => [.. _livresDoDia.Select(h => new Opcao(RotulosDaRecepcao.Hora(h), RotulosDaRecepcao.Hora(h)))];
 
     private Guid? ProfissionalDaVez() =>
         _escolha is { } e && e.StartsWith("p:", StringComparison.Ordinal) && Guid.TryParse(e[2..], out var id) ? id : _horario?.ProfissionalId;
@@ -630,6 +616,7 @@
             var profissional = e.StartsWith("p:", StringComparison.Ordinal) && Guid.TryParse(e[2..], out var id) ? id : (Guid?)null;
             _sugestoes = await Marcacao.ProximosHorariosAsync(new BuscaDeHorario(profissional, null, _tipoId, Relogio.Hoje));
             _procurouSemAchar = _sugestoes.Count == 0;
+            if (_outroDia is null && profissional is not null && _sugestoes.Count > 0) await OutroDiaAsync(_sugestoes[0].Data); // v108: a faixa abre no primeiro livre
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -676,7 +663,7 @@
     {
         _horario = s;
         HorarioMudou();
-        _outroDia = null;
+        if (_outroDia != s.Data) await OutroDiaAsync(s.Data); // v108: a faixa de dias e os livres ficam no dia do horário usado
         _tipoId ??= TipoPadrao(s.ProfissionalId);
         await PrecoAsync();
     }

@@ -99,8 +99,9 @@ public sealed class DossieSeisDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboB
                 // Rodada v89 (robôs no relógio): conta o dia só DEPOIS do calendário aparecer. Na sexta 17h e no dia útil 23h ele abre
                 // já em dezembro; contado antes de desenhar, o robô via 0, avançava o mês e passava do Natal (até janeiro de 2028).
                 // Anda pelo mês mostrado (o texto), nunca pela contagem de um dia que ainda não desenhou.
-                await guia.Locator("[data-acao=abrir-calendario]").First.ClickAsync();
-                var calendario = p.Locator("[data-calendario-de=fa-dia]");
+                // v108: o calendário abre pelo "Outro dia" da faixa de dias, no lugar.
+                await guia.Locator("[data-escolha-de-horario=fa-quando] [data-acao=outro-dia]").ClickAsync();
+                var calendario = p.Locator("[data-calendario-de=fa-quando]");
                 var mesMostrado = calendario.Locator(".calendario__mes");
                 await Expect(mesMostrado).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 var mesDoNatal = CDML.Web.Design.Formato.Mes(natal.Year, natal.Month);
@@ -128,7 +129,7 @@ public sealed class DossieSeisDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboB
 
                 await Expect(proximo).ToBeEnabledAsync(new() { Timeout = 15_000 });
                 await proximo.ClickAsync();
-                await Expect(guia.Locator("#fa-dia")).ToHaveValueAsync(util.ToString("dd/MM/yyyy", Ajuda.PtBr));
+                await Expect(guia.Locator($"[data-escolha-de-horario=fa-quando] [data-dia-da-faixa='{util:yyyy-MM-dd}']")).ToHaveAttributeAsync("aria-pressed", "true");
                 await Ajuda.FecharOGuiaAsync(p);
             }, largura, altura, toque: largura < 1024);
         }

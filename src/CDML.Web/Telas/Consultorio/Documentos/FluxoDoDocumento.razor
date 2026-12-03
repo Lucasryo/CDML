@@ -78,7 +78,7 @@
     [Parameter] public RascunhoDoDocumento? Rascunho { get; set; }
 
     /// <summary>Os pacientes de hoje, em pílulas no passo Paciente (quem a tela já listou).</summary>
-    [Parameter] public IReadOnlyList<Opcao> Recentes { get; set; } = [];
+    [Parameter] public IReadOnlyList<ItemDeEscolha> Recentes { get; set; } = [];
 
     [Parameter] public EventCallback OnFechar { get; set; }
 
@@ -523,12 +523,13 @@
     // ── Os passos ─────────────────────────────────────────────────────────────────────────────────────────────────────
     private RenderFragment PassoPaciente => __builder =>
     {
-        @if (Recentes.Count > 0 && _pacienteId is null)
-        {
-            <PilulasDoFluxo Id="nd-recentes" Rotulo="Hoje" Itens="Recentes" OnEscolher="EscolherRecenteAsync" SoAplica="true" />
-        }
         <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => { if (v is null) { (_pacienteId, _paciente, _ficha, _quem) = (null, null, null, null); } }"
                            Nome="@_paciente" NomeChanged="v => _paciente = v" Erro="@_r?.Erro("Paciente")" AoEscolher="id => EscolherPacienteAsync(id, _paciente)" />
+        @* v108: a busca em cima; embaixo, os pacientes de hoje em linhas (hora · nome em grafia normal · situação); um clique escolhe. *@
+        @if (Recentes.Count > 0 && _pacienteId is null)
+        {
+            <ListaDeEscolha Id="nd-hoje" Rotulo="Hoje" Itens="@Recentes.Select(r => r with { Rotulo = GrafiaNaTela.Nome(r.Rotulo) }).ToList()" OnEscolher="EscolherRecenteAsync" SoAplica="true" BuscaAPartirDe="int.MaxValue" />
+        }
         @FichaConferida
     };
 
@@ -572,7 +573,7 @@
 
     private RenderFragment PassoTipo => __builder =>
     {
-        <PilulasDoFluxo Id="nd-tipo" Rotulo="Documento" Itens="Tipos" Escolhido="@_tipo" OnEscolher="EscolherTipoAsync" />
+        <GradeDeOpcoes Id="nd-tipo" Rotulo="Documento" Itens="Tipos" Escolhido="@_tipo" OnEscolher="EscolherTipoAsync" Recolher="true" />
         <ModelosNoDocumento Modelos="ModelosDoTipo()" ModelosDeReceita="@(_tipo == "receita" ? _modelosDeReceita : [])" Escolhido="_modeloId" ComModelo="TipoDoModelo is not null"
                             NomeDoTipo="@NomeDoTipo" OnEscolher="UsarModeloAsync" OnReceita="UsarReceita" />
     };

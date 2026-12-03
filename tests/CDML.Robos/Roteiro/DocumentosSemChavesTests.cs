@@ -39,7 +39,7 @@ public sealed partial class DocumentosSemChavesTests(AmbienteDosRobos ambiente) 
         s.Passo("a emissão, passo a passo, com um paciente que tem algo faltando na ficha");
         await p.Locator("[data-acao=novo-documento]").First.ClickAsync();
         await Expect(p.Locator(Fluxo)).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        var hoje = p.Locator($"{Fluxo} [data-fluxo-pilulas=nd-recentes] button[data-valor]");
+        var hoje = p.Locator($"{Fluxo} [data-lista-de-escolha=nd-hoje] button[data-valor]");
         for (var i = 0; i < Math.Min(6, await hoje.CountAsync()); i++)
         {
             await hoje.Nth(i).ClickAsync();
@@ -51,7 +51,7 @@ public sealed partial class DocumentosSemChavesTests(AmbienteDosRobos ambiente) 
 
         await LimpoAsync(s, p.Locator(Fluxo), "passo Paciente");
         await ProximoAsync(s);
-        await p.Locator($"{Fluxo} [data-fluxo-pilulas=nd-tipo] [data-valor=laudo]").ClickAsync();
+        await p.Locator($"{Fluxo} [data-grade-de-opcoes=nd-tipo] [data-valor=laudo]").ClickAsync();
         await LimpoAsync(s, p.Locator(Fluxo), "passo Tipo");
         await ProximoAsync(s);
         if (await p.Locator($"{Fluxo} #nd-especialidade").CountAsync() > 0) await PreencherAsync(p.Locator($"{Fluxo} #nd-especialidade"), "Clínica médica");
