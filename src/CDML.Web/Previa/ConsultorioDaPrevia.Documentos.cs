@@ -235,6 +235,7 @@ public sealed partial class ConsultorioDaPrevia
                 {
                     texto = string.IsNullOrWhiteSpace(texto) ? modelo.Texto : texto;
                     nome = string.IsNullOrWhiteSpace(nome) && documento.Tipo == TipoDeDocumentoClinico.TermoDeConsentimento ? ModeloDeTexto.TituloDoTermo(modelo.Nome) : nome;
+                    nome = string.IsNullOrWhiteSpace(nome) && documento.Tipo == TipoDeDocumentoClinico.Laudo ? modelo.Nome : nome; // v107, como o motor
                 }
 
                 // Como o núcleo (B54 e documentos profissionais, 26/11/2026): os marcadores se trocam em todo documento, com a ficha do
@@ -260,6 +261,8 @@ public sealed partial class ConsultorioDaPrevia
                 var d = new DocumentoClinicoNaTela(id, r.Id, documento.Tipo, DocumentoClinico.Gerar(documento.Tipo, id, relogio.Agora), titulo, t, esp, cid, itens,
                     r.Paciente, r.Idade ?? IdadeDa(ficha, r.Data), ficha?.Dados.Cpf, r.Profissional, quem?.Conselho ?? "CRM 000000/RJ", Clinica, r.Data, relogio.Agora)
                 {
+                    // v107: quem assina, para a assinatura digitalizada; fora da lista de assinantes do paciente, pelo nome do cadastro.
+                    ProfissionalId = quem?.ProfissionalId ?? recepcao.ProfissionalPeloNome(sp, r.Profissional),
                     // Como o núcleo (dono, 27/11/2026): o cabeçalho do paciente vai com o documento; a folha emitida bate com a prévia.
                     DadosDoPaciente = await profissionais.CabecalhoAsync(r.PacienteId, ct),
                 };

@@ -272,6 +272,10 @@ public sealed partial class RecepcaoDaPrevia
             }).ToList();
     }
 
+    /// <summary>v107: o id do profissional fictício dos documentos da prévia pelo nome (para o endereço da assinatura da prévia).</summary>
+    internal Guid? ProfissionalPeloNome(IServiceProvider sp, string nome) =>
+        Partes(sp).Item1.Ler<ProfissionalDaClinica>().FirstOrDefault(p => p.Nome == nome)?.Id;
+
     private (DadosEmMemoria, IUsuarioAtual, IRelogio) Partes(IServiceProvider sp)
     {
         var relogio = sp.GetRequiredService<IRelogio>();
@@ -422,7 +426,7 @@ public sealed partial class RecepcaoDaPrevia
         Marcar(irene, caio, hoje, 8, 0, TipoDeAgendamento.Exame, vitalis, 20).RegistrarFalta(autor, Em(hoje, 8, 40), fimDoDia);
         var b2 = Marcar(tiago, caio, hoje, 8, 20, TipoDeAgendamento.Exame, vitalis, 20);
         b2.RegistrarChegada(hoje, autor, Em(hoje, 8, 12)); Chamar(b2, tiago, exames, Em(hoje, 8, 24)); b2.MarcarAtendido(autor, Em(hoje, 8, 44));
-        b2.MarcarGuiaPendente("O exame foi marcado sem o código do procedimento: o faturamento escolhe o procedimento ao criar a guia.");
+        b2.MarcarGuiaPendente("Falta o código do procedimento do exame: informe o código em Convênios › Sem guia e crie a guia (ou ponha o código no tipo de atendimento, em Serviços e preços).");
         Marcar(rui, caio, hoje, 8, 40, TipoDeAgendamento.Exame, costa, 20).RegistrarChegada(hoje, autor, Em(hoje, 9, 31));
         Marcar(davi, caio, hoje, 9, 10, TipoDeAgendamento.Exame, null, 20, encaixe: true);
 

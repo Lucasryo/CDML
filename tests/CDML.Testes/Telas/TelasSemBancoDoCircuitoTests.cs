@@ -178,6 +178,7 @@ public class TelasSemBancoDoCircuitoTests
         [typeof(CDML.Web.Moldura.LeituraDaMoldura)] = "abre o escopo pelo EscopoDeOperacao, numa vaga, e lê uma coisa depois da outra",
         [typeof(CacheDeAcessos)] = "único no processo: cada leitura das permissões abre e fecha o próprio escopo",
         [typeof(CDML.Web.Design.ClinicaDaFolha)] = "só resolve o IDocumentosNaTela, contrato de tela pelo PorOperacao",
+        [typeof(CDML.Web.Design.AssinaturasDaFolha)] = "só resolve o IAssinaturaDoProfissional, registrado pelo PorOperacao (v107)",
     };
 
     /// <summary>

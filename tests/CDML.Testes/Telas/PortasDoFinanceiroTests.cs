@@ -45,7 +45,8 @@ public class PortasDoFinanceiroTests : ContextoDasTelas
     [InlineData("faturamento/glosas?situacao=aberta", true)]
     [InlineData("faturamento", true)]
     [InlineData("configuracao/convenios", true)]
-    [InlineData("faturamento/atendimentos-sem-guia", false)]
+    [InlineData("faturamento/atendimentos-sem-guia", true)] // v107: a aba "Sem guia"
+    [InlineData("receber", false)]
     public void O_item_Convenios_acende_em_todas_as_visoes_do_faturamento(string endereco, bool esperado) =>
         PortasDoFinanceiro.Convenios.Contem(endereco).Should().Be(esperado);
 

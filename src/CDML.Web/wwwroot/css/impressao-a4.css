@@ -121,7 +121,9 @@
 /* "Cidade/UF, 24 de novembro de 2026" numa linha só (teste de uso, 24/11/2026: quebrava o ano). */
 .assinatura-da-folha__data { font-size: var(--folha-corpo); line-height: var(--folha-linha); color: var(--cor-texto); white-space: nowrap; }
 .assinatura-da-folha__quem { display: flex; flex-direction: column; align-items: center; width: 70mm; max-width: 100%; gap: 0; text-align: center; }
-.assinatura-da-folha__carimbo { height: var(--folha-carimbo); width: 100%; }
+.assinatura-da-folha__carimbo { display: flex; align-items: flex-end; justify-content: center; height: var(--folha-carimbo); width: 100%; }
+/* v107: a assinatura digitalizada no espaço do carimbo, encostada na linha, sem passar do espaço (fundo branco ou transparente). */
+.assinatura-da-folha__imagem { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
 .assinatura-da-folha__linha { width: 100%; border-top: var(--traco-1) solid var(--cor-texto); margin-bottom: var(--esp-4); }
 .assinatura-da-folha__nome { font-weight: var(--peso-forte); font-size: var(--folha-corpo); line-height: var(--folha-linha); }
 .assinatura-da-folha__registro { font-size: var(--folha-letra-rotulo); line-height: var(--folha-entrelinha-rotulo); color: var(--cor-texto-suave); }

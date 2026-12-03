@@ -44,7 +44,7 @@ else
     </div>
     @if (PacienteNaUrl is { } paraQuem) {<CDML.Web.Telas.Consultorio.Documentos.FluxoDoDocumento Aberto="_outro" PacienteId="paraQuem" Paciente="@a.Paciente" OnFechar="() => _outro = false" />}
     <CDML.Web.Telas.Consultorio.Documentos.FolhaDoDocumento Titulo="@Titulo" Linha="@Formato.Data(a.Data)" SegundaVia="SegundaVia" Paciente="@a.Paciente"
-                          Idade="@(a.Idade is { } i && Doc != "declaracao" ? $"{i} anos" : null)" Assinante="@Assinatura(a)" Registro="@Conselho(a)" Data="a.Data"
+                          Idade="@(a.Idade is { } i && Doc != "declaracao" ? $"{i} anos" : null)" Assinante="@Assinatura(a)" AssinanteId="@(Doc == "declaracao" ? null : a.ProfissionalId)" Registro="@Conselho(a)" Data="a.Data"
                           Dados="@(Doc == "declaracao" ? null : _cabecalho)" Rodape="@(_clinica?.Rodape ?? string.Empty)" data-documento="@Doc">
         @switch (Doc)
         {
@@ -252,7 +252,7 @@ else
 
     private async Task ImprimirAsync()
     {
-        try { await JS.InvokeVoidAsync("print"); }
+        try { await JS.InvokeVoidAsync("cdml.folha.imprimir"); } // v107: espera a assinatura digitalizada carregar
         catch (JSException) { }
     }
 }

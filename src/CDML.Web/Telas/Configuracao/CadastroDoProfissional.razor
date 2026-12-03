@@ -45,7 +45,7 @@
 else
 {
     <Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="profissional" Tipo="modal modal--acao modal--detalhe" Titulo="@(_f?.Nome is { Length: > 0 } nome ? nome : "Profissional")"
-               Subtitulo="Quem é, acesso e valores. O Salvar grava tudo junto.">
+               Subtitulo="Quem é, acesso, valores e assinatura.">
         <Miniatura><Icone Nome="pessoa" /></Miniatura>
         <ChildContent>
             @if (_falhaAoLer is not null)
@@ -78,6 +78,7 @@ else
         Conselho,
         Acesso,
         Valores,
+        Assinatura,
         Resumo,
     }
 
@@ -116,6 +117,8 @@ else
             PassoDoCadastro.Quem,
             .. (PodeAcesso ? new[] { PassoDoCadastro.Acesso } : Array.Empty<PassoDoCadastro>()),
             PassoDoCadastro.Valores,
+            // v107: a assinatura digitalizada, só para o Master (quem administra os acessos), e só no editar (o profissional já existe).
+            .. (PodeAcesso ? new[] { PassoDoCadastro.Assinatura } : Array.Empty<PassoDoCadastro>()),
         ]
         : [
             PassoDoCadastro.Quem,
@@ -160,6 +163,7 @@ else
         PassoDoCadastro.Conselho => "Conselho e código da profissão",
         PassoDoCadastro.Acesso => "Acesso",
         PassoDoCadastro.Valores => "Valores e repasse",
+        PassoDoCadastro.Assinatura => "Assinatura",
         _ => "Resumo",
     };
 
@@ -443,6 +447,9 @@ else
                 {
                     <EstadoVazio Titulo="Valores e repasse" Texto="O preço do particular e o repasse deste profissional se definem na Tabela do particular e em Repasses." />
                 }
+                break;
+            case PassoDoCadastro.Assinatura when ProfissionalId is { } id:
+                <AssinaturaDoProfissionalNaTela ProfissionalId="id" Nome="@f.Nome" />
                 break;
             case PassoDoCadastro.Resumo:
                 @Resumo(f)

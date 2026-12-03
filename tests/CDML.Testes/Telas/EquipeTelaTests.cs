@@ -255,7 +255,7 @@ public class EquipeTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-flutuante=profissional] [role=tab]").Count > 0);
         var janela = t.Find("[data-flutuante=profissional]");
         janela.ClassList.Should().Contain("modal--detalhe").And.Contain("modal--acao").And.NotContain("lateral");
-        t.FindAll("[data-flutuante=profissional] [role=tab]").Select(a => a.TextContent).Should().Equal(["Quem é", "Acesso", "Valores e repasse"], "v91: a aba Agenda saiu");
+        t.FindAll("[data-flutuante=profissional] [role=tab]").Select(a => a.TextContent).Should().Equal(["Quem é", "Acesso", "Valores e repasse", "Assinatura"], "v91: a aba Agenda saiu; v107: o Master tem a aba da assinatura digitalizada");
         t.FindAll("[data-flutuante=profissional] [data-turnos]").Should().BeEmpty();
         t.Find("[data-flutuante=profissional] [role=tab][aria-selected=true]").TextContent.Should().Be(falta == "Sem acesso" ? "Acesso" : "Valores e repasse", "o selo abre a aba que falta");
     }

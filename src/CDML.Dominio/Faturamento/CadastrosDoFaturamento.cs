@@ -213,6 +213,33 @@ public sealed class ProfissionalDaClinica
 
     public ProfissionalDaGuia ParaGuia() => new(Nome, Conselho, NumeroNoConselho, UfDoConselho, Cbo, ContraparteId);
 
+    /// <summary>
+    /// v107 (dono, 03/12/2026): a assinatura digitalizada do profissional, a imagem que sai na folha impressa acima da linha. A chave
+    /// do arquivo no armazenamento (fora da pasta da versão; nunca um caminho) e o tipo (image/png ou image/jpeg). Nulo: sem imagem.
+    /// </summary>
+    public string? AssinaturaArquivo { get; private set; }
+
+    public string? AssinaturaTipo { get; private set; }
+
+    public DateTimeOffset? AssinaturaEm { get; private set; }
+
+    public void TrocarAssinatura(string chave, string tipo, DateTimeOffset agora)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(chave);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tipo);
+        AssinaturaArquivo = chave;
+        AssinaturaTipo = tipo;
+        AssinaturaEm = agora;
+    }
+
+    /// <summary>A imagem sai da folha; o arquivo fica guardado (o armazenamento nunca apaga) e a trilha diz quem removeu.</summary>
+    public void RemoverAssinatura()
+    {
+        AssinaturaArquivo = null;
+        AssinaturaTipo = null;
+        AssinaturaEm = null;
+    }
+
     public void Desativar() => Ativo = false;
 
     public void Ativar() => Ativo = true;

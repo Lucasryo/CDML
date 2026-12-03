@@ -59,6 +59,8 @@ public static class PortasDoFinanceiro
         new("convenios", "Convênios", "configuracao/convenios"),
         new("autorizacoes", "Autorizações", "faturamento/autorizacoes"),
         new("guias", "Guias", "faturamento/guias"),
+        // v107: os atendimentos de convênio cuja guia não nasceu, com o motivo e o código para completar (antes, só pelo sino).
+        new("sem-guia", "Sem guia", "faturamento/atendimentos-sem-guia"),
         new("lotes", "Lotes", "faturamento/lotes"),
         new("glosas", "Glosas", "faturamento/glosas"),
     ]);

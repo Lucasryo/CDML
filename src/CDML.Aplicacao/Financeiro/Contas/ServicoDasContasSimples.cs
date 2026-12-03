@@ -114,12 +114,14 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
         ArgumentNullException.ThrowIfNull(filtro);
         ExigirVer();
         var natureza = filtro.Natureza;
-        // As parcelas pelo próprio título (no banco e na prévia em memória, onde a parcela não é um conjunto à parte).
-        var q = from t in Dados.Ler<Titulo>()
-                where t.Natureza == natureza && t.CanceladoEm == null
+        // As parcelas pelo próprio título (no banco e na prévia em memória, onde a parcela não é um conjunto à parte). Os filtros vão no
+        // título, ANTES da projeção: o EF não traduz um filtro sobre o record Linha (construtor), e a lista caía com "Falha ao carregar
+        // as contas" ao escolher uma categoria (v107, defeito da produção de 03/12/2026; prova em ContasFiltradasNoBancoTests).
+        var titulos = Dados.Ler<Titulo>().Where(t => t.Natureza == natureza && t.CanceladoEm == null);
+        if (filtro.CategoriaId is { } categoria) titulos = titulos.Where(t => t.CategoriaId == categoria);
+        var q = from t in titulos
                 from p in t.Parcelas
                 select new Linha(p.Id, t.Id, t.ContraparteId, t.CategoriaId, t.Descricao, t.Documento, p.Numero, t.Parcelas.Count, p.Vencimento, p.Valor, p.ValorBaixado, p.UltimaBaixaEm);
-        if (filtro.CategoriaId is { } categoria) q = q.Where(l => l.CategoriaId == categoria);
         var todas = await Dados.ListarAsync(q, ct).ConfigureAwait(false);
 
         var contrapartes = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Select(c => new { c.Id, c.Nome, c.Documento }), ct).ConfigureAwait(false)).ToDictionary(c => c.Id);

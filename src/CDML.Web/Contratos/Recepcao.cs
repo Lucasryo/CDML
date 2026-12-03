@@ -175,5 +175,5 @@ public interface IAgendaNaTela
     Task<DeclaracaoNaTela> EmitirDeclaracaoAsync(Guid agendamentoId, CancellationToken ct = default);
 
     /// <summary>Faturamento: cria de novo o rascunho da guia pendente.</summary>
-    Task<ResultadoDaAcao> CriarGuiaPendenteAsync(Guid agendamentoId, CancellationToken ct = default);
+    Task<ResultadoDaAcao> CriarGuiaPendenteAsync(Guid agendamentoId, string? codigoDoProcedimento = null, CancellationToken ct = default);
 }

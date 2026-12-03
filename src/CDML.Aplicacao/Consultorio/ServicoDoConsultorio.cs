@@ -122,6 +122,9 @@ public sealed class ServicoDoConsultorio(
                 Auditar("recepcao.atendido", nameof(Agendamento), a.Id, $"Atendido às {Agora:HH\\:mm} (finalizado no consultório)");
                 await RepasseDaTroca.AbaterAsDevolucoesAnterioresAsync(Dados, a, Hoje, Autor, Agora, ct).ConfigureAwait(false);
                 await RetornoDoAtendimento.GerarSemSalvarAsync(Dados, a, Autor, Agora, ct).ConfigureAwait(false);
+                // v107: no convênio, a guia nasce aqui também (antes ficava "pendente" sem motivo até alguém do faturamento criar).
+                var guia = await GuiaAoConcluir.TentarSemSalvarAsync(Dados, a, Autor, Agora, "no consultório", ct).ConfigureAwait(false);
+                if (guia.Guia is not null) Auditar("recepcao.guia-enviada", nameof(Agendamento), a.Id, $"Rascunho da guia {guia.Guia.Numero} enviado ao faturamento");
             }
 
             var aReceber = await cobranca.CobrancaAsync(Dados, a, ct).ConfigureAwait(false);

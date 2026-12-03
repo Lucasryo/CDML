@@ -15,7 +15,7 @@ public class RegrasDosDocumentosTests
     [Fact]
     public void Cada_documento_exige_o_que_precisa_e_ganha_o_titulo_padrao()
     {
-        DocumentoClinico.Conferir(TipoDeDocumentoClinico.Laudo, null, "Texto do laudo.", null, null, false, null).Titulo.Should().Be("Laudo médico");
+        DocumentoClinico.Conferir(TipoDeDocumentoClinico.Laudo, null, "Texto do laudo.", null, null, false, null).Titulo.Should().Be("Laudo");
         Recusa(() => DocumentoClinico.Conferir(TipoDeDocumentoClinico.Laudo, null, "  ", null, null, false, null)).Campo.Should().Be("texto");
 
         Recusa(() => DocumentoClinico.Conferir(TipoDeDocumentoClinico.Encaminhamento, null, "Motivo.", null, null, false, null)).Campo.Should().Be("especialidade");

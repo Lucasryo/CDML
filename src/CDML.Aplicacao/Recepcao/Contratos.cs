@@ -433,8 +433,11 @@ public interface IServicoDoAtendimento
     /// <summary>Recepcao.RegistrarChegada. Só de quem chegou. Registra a emissão na trilha.</summary>
     Task<Resultado<DeclaracaoDeComparecimento>> EmitirDeclaracaoAsync(Guid agendamentoId, CancellationToken ct = default);
 
-    /// <summary>Faturamento.Lancar: tenta de novo criar o rascunho da guia do atendimento pendente (depois de o cadastro ser corrigido).</summary>
-    Task<Resultado<AtendimentoConcluido>> CriarGuiaPendenteAsync(Guid agendamentoId, CancellationToken ct = default);
+    /// <summary>
+    /// Faturamento.Lancar: tenta de novo criar o rascunho da guia do atendimento pendente (depois de o cadastro ser corrigido). v107: com o
+    /// código do procedimento que faltou, ele fica no atendimento (com trilha) e vai na guia. Campos de erro: "procedimento", "guia".
+    /// </summary>
+    Task<Resultado<AtendimentoConcluido>> CriarGuiaPendenteAsync(Guid agendamentoId, string? codigoDoProcedimento = null, CancellationToken ct = default);
 }
 
 public interface IConsultasDaRecepcao
