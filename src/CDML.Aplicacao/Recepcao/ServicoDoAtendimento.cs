@@ -159,6 +159,54 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
+    /// <summary>v110: o motivo que a trilha guarda ao desfazer a falta.</summary>
+    public const string MotivoDaFaltaDesfeita = "O paciente chegou depois de a falta ser registrada";
+
+    public Task<Resultado<FaltaDesfeita>> DesfazerFaltaAsync(Guid agendamentoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
+        {
+            var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+            var registrada = a.FaltaEm?.ToOffset(Agora.Offset);
+            var porQuem = a.FaltaPorNome;
+            a.DesfazerFalta(Autor, Hoje);
+            var volta = a.Situacao == SituacaoDoAgendamento.Confirmado ? "confirmado" : "agendado";
+            Auditar("recepcao.falta-desfeita", nameof(Agendamento), a.Id,
+                $"Falta desfeita (registrada às {registrada:HH\\:mm}{(porQuem is null ? null : $" por {porQuem}")}); o horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} volta a {volta}",
+                MotivoDaFaltaDesfeita);
+            // A falta cancelou a conta prevista e liberou a chave: a regra única a faz voltar no mesmo salvar (uma só; a cancelada à mão fica).
+            await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
+            await NotaDaFaltaDesfeitaNoCrmAsync(a, ct).ConfigureAwait(false);
+            var sobreposicao = await SobreposicaoAsync(a, ct).ConfigureAwait(false);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return new FaltaDesfeita(a.Situacao, sobreposicao);
+        }, ct);
+
+    /// <summary>
+    /// v110: a sincronização do CRM já pode ter escrito "Faltou" e o "Retorno: ligar para remarcar" na linha do tempo (chave
+    /// ag:{id}:falta, uma vez por horário). Nada se apaga: entra a nota de que a falta foi desfeita, uma vez também (a chave é única por
+    /// contato), para ninguém ligar à toa.
+    /// </summary>
+    private async Task NotaDaFaltaDesfeitaNoCrmAsync(Agendamento a, CancellationToken ct)
+    {
+        var (falta, desfeita) = ($"ag:{a.Id}:falta", $"ag:{a.Id}:falta-desfeita");
+        var marcas = await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Crm.InteracaoDoCrm>().Where(i => i.AgendamentoId == a.Id && (i.Chave == falta || i.Chave == desfeita))
+            .Select(i => new { i.ContatoId, i.Chave }), ct).ConfigureAwait(false);
+        if (marcas.FirstOrDefault(m => m.Chave == falta) is not { } daFalta || marcas.Any(m => m.Chave == desfeita)) return;
+        Dados.Adicionar(CDML.Dominio.Crm.InteracaoDoCrm.Registrar(daFalta.ContatoId, CDML.Dominio.Crm.TipoDeInteracao.Nota,
+            $"Falta desfeita: chegou à consulta de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}. O retorno para remarcar não é mais preciso.", Autor.Nome, Agora, a.Id, desfeita));
+    }
+
+    /// <summary>v110: depois da falta, o horário ficou livre e pode ter recebido outro (encaixe): diz quem, para a recepção combinar a ordem.</summary>
+    private async Task<string?> SobreposicaoAsync(Agendamento a, CancellationToken ct)
+    {
+        if (a.SemHorario) return null;
+        var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(x => x.ProfissionalId == a.ProfissionalId && x.Data == a.Data && x.Id != a.Id), ct).ConfigureAwait(false);
+        var outro = doDia.Where(x => x.Ocupa && x.Inicio < a.Fim && a.Inicio < x.Fim).OrderBy(x => x.Inicio).FirstOrDefault();
+        if (outro is null) return null;
+        var nome = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == outro.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false) ?? "outro paciente";
+        return $"o horário das {a.Inicio:HH\\:mm} já tem {nome} ({outro.Inicio:HH\\:mm} às {outro.Fim:HH\\:mm})";
+    }
+
     public Task<Resultado<DeclaracaoDeComparecimento>> EmitirDeclaracaoAsync(Guid agendamentoId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
         {

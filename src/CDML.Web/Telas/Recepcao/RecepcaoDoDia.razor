@@ -874,6 +874,9 @@ else
                 if (chamar) yield return new("chamar", "Chamar de novo", "texto", Cb(() => AgirAsync(a, () => Fila.ChamarAsync(a.AgendamentoId, _sala), null, null)));
                 if (chegada) yield return new("declaracao", "Declaração de comparecimento", "texto", default, $"recepcao/declaracao/{a.AgendamentoId}");
                 break;
+            case SituacaoDoAgendamento.Faltou when FaltaDesfeitaNaTela.Pode(a, Relogio.Hoje, chegada):
+                yield return new("desfazer-falta", FaltaDesfeitaNaTela.Acao, "principal", Cb(() => DesfazerFaltaAsync(a)), Gravando: "Desfazendo…");
+                break;
             case SituacaoDoAgendamento.Atendido:
                 if (chegada) yield return new("declaracao", "Declaração de comparecimento", "principal", default, $"recepcao/declaracao/{a.AgendamentoId}");
                 if (chegada && a.SaiuEm is null) yield return new("saida", "Registrar saída", "secundario", Cb(() => AgirAsync(a, () => Fila.RegistrarSaidaAsync(a.AgendamentoId), null, null)));
@@ -927,21 +930,6 @@ else
         return r.Erros.Where(e => !(aberto && (CamposDaConferencia.Contains(e.Key) || (e.Key.Equals("Sala", StringComparison.OrdinalIgnoreCase) && _salas.Count > 0))))
             .Select(e => e.Value).FirstOrDefault();
     }
-
-    /// <summary>A falta conta na ficha e na regra do faltoso, e só volta remarcando: pergunta antes (atos sem volta, #4).</summary>
-    private async Task RegistrarFaltaAsync(AgendamentoNaTela a)
-    {
-        if (!await Dialogos.ConfirmarAsync($"Registrar falta de {a.Paciente}?", "A falta conta na ficha e na regra do faltoso; para voltar, só remarcando.", "Registrar falta", perigo: true)) return;
-        // B30: a recusa da falta não tem campo na linha; AgirAsync a mostra como aviso (RecusaSemCampo), nunca silêncio.
-        await AgirAsync(a, () => Servico.RegistrarFaltaAsync(a.AgendamentoId), null, "faltas", LinhasNaHora.Faltou(), "A falta");
-    }
-
-    /// <summary>
-    /// B30 (UX): a falta só existe depois do horário marcado (a regra do domínio); antes disso a ação nem aparece. Quem avisou que não
-    /// vem se cancela, com o motivo ("Cancelar…").
-    /// </summary>
-    private bool JaPassouDoHorario(AgendamentoNaTela a) =>
-        a.Data < Relogio.Hoje || (a.Data == Relogio.Hoje && (a.SemHorario || TimeOnly.FromDateTime(Formato.NaClinica(Relogio.Agora).DateTime) >= a.Inicio));
 
     /// <summary>Grava, mostra o "feito" no botão, e relê; se a linha sai da aba, sai com movimento (L1).</summary>
     private async Task AgirAsync(AgendamentoNaTela a, Func<Task<ResultadoDaAcao>> acao, string? feito, string? sai, MudancaNaLinha? naHora = null, string? oQue = null)
@@ -1165,7 +1153,13 @@ else
     /// <summary>Falta: "Faltou" só depois do horário (regra do domínio), com a confirmação; ou o estado ("Faltou", "Cancelado").</summary>
     private RenderFragment LugarDaFalta(AgendamentoNaTela a) => __builder =>
     {
-        if (a.Situacao == SituacaoDoAgendamento.Faltou) { @Feito("Faltou", "erro"); return; }
+        if (a.Situacao == SituacaoDoAgendamento.Faltou)
+        {
+            @Feito("Faltou", "erro")
+            @* v110: chegou depois da falta; só hoje, para quem registra a chegada (RecepcaoDoDia.Falta.cs) *@
+            if (PodeDesfazerAFalta(a)) {<span class="falta-desfazer"><Botao Tipo="texto" Compacto="true" OnClick="() => DesfazerFaltaAsync(a)" RotuloAcessivel="@($"{FaltaDesfeitaNaTela.Acao} de {a.Paciente}")" data-acao-rapida="desfazer-falta">Desfazer</Botao></span>}
+            return;
+        }
         if (a.Situacao == SituacaoDoAgendamento.Cancelado) { @Nada("Cancelado"); return; }
         if (a.Aberto && Usuario.Pode(P.RegistrarChegada) && JaPassouDoHorario(a))
         {

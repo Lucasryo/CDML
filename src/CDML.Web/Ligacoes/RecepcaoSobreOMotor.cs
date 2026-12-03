@@ -251,6 +251,12 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
     public async Task<ResultadoDaAcao> RegistrarFaltaAsync(Guid agendamentoId, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await atendimento.RegistrarFaltaAsync(agendamentoId, ct), "Falta registrada.", Campos, agendamentoId);
 
+    public async Task<ResultadoDaAcao> DesfazerFaltaAsync(Guid agendamentoId, CancellationToken ct = default)
+    {
+        var r = await atendimento.DesfazerFaltaAsync(agendamentoId, ct);
+        return DaRecepcao.Traduzir(r, Telas.Recepcao.FaltaDesfeitaNaTela.Mensagem(r.Sucesso ? r.Valor : null), Campos, agendamentoId);
+    }
+
     public async Task<DeclaracaoNaTela> EmitirDeclaracaoAsync(Guid agendamentoId, CancellationToken ct = default)
     {
         var r = await atendimento.EmitirDeclaracaoAsync(agendamentoId, ct);

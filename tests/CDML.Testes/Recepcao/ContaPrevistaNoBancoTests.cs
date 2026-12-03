@@ -338,6 +338,77 @@ public class ContaPrevistaNoBancoTests
         (await a.Servico<IServicoDoBalcao>().CobrancaAsync(cancelado))!.Impedimento.Should().NotBeNull("horário cancelado não se cobra");
     }
 
+    /// <summary>
+    /// v110 (dono, 03/12/2026): o paciente chegou depois da falta. Desfeita, a conta prevista volta no mesmo salvar (uma só: desfazer
+    /// duas vezes não duplica); a cancelada à mão não volta (v104); o CRM ganha a nota; a trilha guarda quem, quando e o motivo; o
+    /// horário já ocupado por um encaixe deixa desfazer, com o aviso; dia passado não desfaz.
+    /// </summary>
+    [FatoComBanco]
+    public async Task V110_desfazer_a_falta_traz_a_conta_prevista_uma_vez_e_a_cancelada_a_mao_nao_volta()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Relogio.Hoje = Hoje.AddDays(-1); // marcados na véspera para hoje; o relógio do teste marca 10h
+        var faltou = await MarcarAsync(c, Hoje, 8);
+        var aMao = await MarcarAsync(c, Hoje, 9);
+        a.Relogio.Hoje = Hoje;
+        var atendimento = a.Servico<IServicoDoAtendimento>();
+
+        (await atendimento.RegistrarFaltaAsync(faltou)).Sucesso.Should().BeTrue();
+        (await TitulosAsync(a, faltou)).Should().ContainSingle().Which.CanceladoEm.Should().NotBeNull("a falta cancelou a conta (e liberou a chave)");
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, CDML.Aplicacao.Crm.PermissoesDoCrm.Ver, CDML.Aplicacao.Crm.PermissoesDoCrm.Operar]);
+        var crm = await a.Servico<CDML.Aplicacao.Crm.IServicoDoCrm>().SincronizarAsync([c.Paciente]);
+        crm.Sucesso.Should().BeTrue(crm.Mensagem);
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+
+        // Um encaixe ocupou o horário vago depois da falta: desfaz assim mesmo (o paciente está ali), com o aviso.
+        var outro = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo do Encaixe", null, new DateOnly(1990, 1, 5),
+            RecepcaoNoBancoTests.Cpf("518237462"), SexoDoPaciente.Masculino, "(11) 90000-0003", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
+        a.Relogio.Hoje = Hoje.AddDays(-1); // o relógio do teste não volta a hora: marca na véspera, como acima
+        var encaixe = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(outro, c.Profissional, Hoje, new TimeOnly(8, 0), TipoDeAgendamento.Consulta, null, Encaixe: true));
+        encaixe.Sucesso.Should().BeTrue(encaixe.Mensagem);
+        a.Relogio.Hoje = Hoje;
+
+        var r = await atendimento.DesfazerFaltaAsync(faltou);
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        r.Valor!.Situacao.Should().Be(SituacaoDoAgendamento.Agendado);
+        r.Valor.Sobreposicao.Should().Contain("Paciente Exemplo do Encaixe").And.Contain("08:00");
+        var conta = (await TitulosAsync(a, faltou)).Should().ContainSingle(t => t.CanceladoEm == null, "a conta prevista volta").Subject;
+        conta.Parcelas.Single().Valor.Should().Be(280m);
+        var trilha = await a.Banco().Set<RegistroDeAuditoria>().SingleAsync(x => x.Acao == "recepcao.falta-desfeita" && x.EntidadeId == faltou);
+        (trilha.Motivo, trilha.UsuarioNome).Should().Be((ServicoDoAtendimento.MotivoDaFaltaDesfeita, "Joana Recepção"));
+        trilha.Resumo.Should().Contain("volta a agendado");
+        (await a.Banco().Set<CDML.Dominio.Crm.InteracaoDoCrm>().CountAsync(i => i.AgendamentoId == faltou && i.Texto.StartsWith("Falta desfeita"))).Should().Be(1, "o CRM sabe que não precisa ligar");
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(faltou))!.Impedimento.Should().BeNull("o balcão cobra a mesma conta");
+
+        // Desfazer de novo é recusado; faltar e desfazer outra vez não duplica a conta.
+        (await atendimento.DesfazerFaltaAsync(faltou)).Sucesso.Should().BeFalse();
+        (await atendimento.RegistrarFaltaAsync(faltou)).Sucesso.Should().BeTrue();
+        var deNovo = await atendimento.DesfazerFaltaAsync(faltou);
+        deNovo.Sucesso.Should().BeTrue(deNovo.Mensagem);
+        (await TitulosAsync(a, faltou)).Count(t => t.CanceladoEm == null).Should().Be(1, "uma conta só por atendimento");
+        (await a.Banco().Set<CDML.Dominio.Crm.InteracaoDoCrm>().CountAsync(i => i.AgendamentoId == faltou && i.Texto.StartsWith("Falta desfeita"))).Should().Be(1, "a nota entra uma vez");
+
+        // A conta cancelada à mão (a gestora decidiu não cobrar) não volta com a falta desfeita.
+        var cortesia = (await TitulosAsync(a, aMao)).Single();
+        a.Usuario.Entrar("Renata Gestora", UsuarioFalso.TodasAsPermissoes);
+        (await a.Servico<IServicoDeTitulos>().CancelarAsync(cortesia.Id, "Cortesia combinada com a direção")).Sucesso.Should().BeTrue();
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+        (await atendimento.RegistrarFaltaAsync(aMao)).Sucesso.Should().BeTrue();
+        var semConta = await atendimento.DesfazerFaltaAsync(aMao);
+        semConta.Sucesso.Should().BeTrue(semConta.Mensagem);
+        semConta.Valor!.Sobreposicao.Should().BeNull("o horário das 9h estava livre");
+        (await TitulosAsync(a, aMao)).Should().ContainSingle().Which.CanceladoEm.Should().NotBeNull("a cancelada à mão fica cancelada, sem outra");
+
+        // Dia passado: a falta fica.
+        (await atendimento.RegistrarFaltaAsync(faltou)).Sucesso.Should().BeTrue();
+        a.Relogio.Hoje = Hoje.AddDays(1);
+        var ontem = await atendimento.DesfazerFaltaAsync(faltou);
+        ontem.Sucesso.Should().BeFalse();
+        ontem.Mensagem.Should().Contain("no dia do horário");
+        (await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == faltou)).Situacao.Should().Be(SituacaoDoAgendamento.Faltou);
+    }
+
     [FatoComBanco]
     public async Task Remarcar_muda_o_vencimento_da_mesma_conta()
     {
