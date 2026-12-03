@@ -675,6 +675,8 @@
 
     private async Task OutroDiaAsync(DateOnly? dia)
     {
+        // v108 (Qualidade): outro dia na faixa apaga a hora do dia de antes (o resumo e o Confirmar não mentem); no "Qualquer", o dia é do profissional da hora.
+        if (dia is { } novo && _horario is { } antes && antes.Data != novo) { _escolha = $"p:{antes.ProfissionalId}"; _horario = null; HorarioMudou(); }
         _outroDia = dia;
         _avisoDoDia = null;
         _livresDoDia = [];

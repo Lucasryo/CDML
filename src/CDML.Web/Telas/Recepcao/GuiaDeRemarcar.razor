@@ -116,7 +116,7 @@
                "Outro dia" e das pílulas. No "Outro horário (digitar)", a faixa só escolhe o dia e a hora vem do campo. *@
             <EscolhaDeHorario Id="rm-quando" Hoje="Relogio.Hoje" Dia="_outroDia" OnDia="d => OutroDiaAsync(d)" Situacao="Calendario().Situacao" OnMesVisivel="Calendario().MesVisivelAsync"
                               Horas="@(_outro ? Array.Empty<TimeOnly>() : _livresDoDia)" Escolhida="@(_novo is { } nh && nh.Data == _outroDia ? nh.Hora : null)"
-                              Proxima="@_sugestoes.FirstOrDefault(s => s.Data == _outroDia)?.Inicio" OnHora="EscolherHoraLivre">
+                              Proxima="@(_mesmoTurno ? null : _sugestoes.FirstOrDefault(s => s.Data == _outroDia)?.Inicio)" OnHora="EscolherHoraLivre">
                 <Vazio>@if (!_outro) {<p class="t-12 suave" data-sem-livre-no-dia>Sem horário livre em @Formato.Data(_outroDia ?? Relogio.Hoje).</p>}</Vazio>
             </EscolhaDeHorario>
             @if (_outro)
