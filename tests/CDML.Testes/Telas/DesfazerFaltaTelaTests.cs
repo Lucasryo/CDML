@@ -4,6 +4,7 @@ using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Recepcao;
 using CDML.Web.Telas.Recepcao;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CDML.Testes.Telas;
 
@@ -49,6 +50,33 @@ public class DesfazerFaltaTelaTests : ContextoDasTelas
         Linha(t, paciente).QuerySelector("[data-feito=Faltou]").Should().BeNull("a falta saiu");
         Linha(t, paciente).QuerySelector("[data-acao-rapida=chegada]").Should().NotBeNull("o horário voltou: o Chegou está na linha");
         t.Find("[data-fluxo=fluxo-chegada]").TextContent.Should().Contain(paciente, "o fluxo da chegada abre para quem chegou");
+    }
+
+    /// <summary>
+    /// Design e UX (v110): com a confirmação aberta, nada está gravando: o "Faltou" e o "Desfazer" da linha não mostram o giro (antes,
+    /// o Botao girava enquanto esperava a resposta). "Voltar" não muda nada.
+    /// </summary>
+    [Fact]
+    public async Task Com_a_pergunta_aberta_o_botao_da_linha_nao_gira_e_Voltar_nao_muda_nada()
+    {
+        var dialogos = Services.GetRequiredService<CDML.Web.Design.Dialogos>();
+        var t = Recepcao();
+        var linha = t.FindAll("tr[data-linha]").First(l => l.QuerySelector("[data-acao-rapida=falta]") is not null);
+        var paciente = linha.QuerySelector("[data-paciente]")!.TextContent.Trim();
+
+        NaFila(t, () => linha.QuerySelector("[data-acao-rapida=falta]")!.Click());
+        Esperar(t, () => dialogos.Atual is not null);
+        Linha(t, paciente).QuerySelector("[data-acao-rapida=falta]")!.GetAttribute("aria-busy").Should().BeNull("a pergunta aberta não é gravação");
+        await t.InvokeAsync(() => dialogos.Responder(true));
+        Esperar(t, () => Linha(t, paciente).QuerySelector("[data-acao-rapida=desfazer-falta]") is not null);
+
+        NaFila(t, () => Linha(t, paciente).QuerySelector("[data-acao-rapida=desfazer-falta]")!.Click());
+        Esperar(t, () => dialogos.Atual is not null);
+        Linha(t, paciente).QuerySelector("[data-acao-rapida=desfazer-falta]")!.GetAttribute("aria-busy").Should().BeNull("a pergunta aberta não é gravação");
+        await t.InvokeAsync(() => dialogos.Responder(false));
+        Esperar(t, () => dialogos.Atual is null);
+        Linha(t, paciente).QuerySelector("[data-feito=Faltou]").Should().NotBeNull("Voltar não desfaz a falta");
+        t.FindAll("[data-fluxo=fluxo-chegada]").Should().BeEmpty();
     }
 
     [Fact]

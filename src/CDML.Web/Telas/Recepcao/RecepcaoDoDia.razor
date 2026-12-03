@@ -132,7 +132,7 @@ else
             <RodapeDoDetalhe Context="a">
                 @foreach (var acao in Acoes(a).Reverse().Where(x => !(x.Chave == "chegada" && ReceberNaChegada(a)) && !(x.Chave == "saida" && ReceberExtra(a))))
                 {
-                    <Botao Tipo="@acao.Tipo" OnClick="acao.Fazer" Href="@acao.Href" RotuloAoGravar="@acao.Gravando" Feito="@(acao.Tipo == "principal" ? _feito : null)" data-acao="@acao.Chave">@acao.Rotulo</Botao>
+                    <Botao Tipo="@acao.Tipo" OnClick="acao.Fazer" Href="@acao.Href" RotuloAoGravar="@acao.Gravando" Gravando="GiroDaAcao(a, acao.Chave)" Feito="@(acao.Tipo == "principal" ? _feito : null)" data-acao="@acao.Chave">@acao.Rotulo</Botao>
                 }
             </RodapeDoDetalhe>
             <Detalhe Context="a">
@@ -1157,13 +1157,13 @@ else
         {
             @Feito("Faltou", "erro")
             @* v110: chegou depois da falta; só hoje, para quem registra a chegada (RecepcaoDoDia.Falta.cs) *@
-            if (PodeDesfazerAFalta(a)) {<span class="falta-desfazer"><Botao Tipo="texto" Compacto="true" OnClick="() => DesfazerFaltaAsync(a)" RotuloAcessivel="@($"{FaltaDesfeitaNaTela.Acao} de {a.Paciente}")" data-acao-rapida="desfazer-falta">Desfazer</Botao></span>}
+            if (PodeDesfazerAFalta(a)) {<span class="falta-desfazer"><Botao Tipo="texto" Compacto="true" OnClick="() => DesfazerFaltaAsync(a)" Gravando="_naHora.Grava(a.AgendamentoId)" RotuloAcessivel="@($"{FaltaDesfeitaNaTela.Acao} de {a.Paciente}")" data-acao-rapida="desfazer-falta">Desfazer</Botao></span>}
             return;
         }
         if (a.Situacao == SituacaoDoAgendamento.Cancelado) { @Nada("Cancelado"); return; }
         if (a.Aberto && Usuario.Pode(P.RegistrarChegada) && JaPassouDoHorario(a))
         {
-            <Botao Tipo="texto" Compacto="true" OnClick="() => RegistrarFaltaAsync(a)" RotuloAcessivel="@($"Registrar a falta de {a.Paciente}")" data-acao-rapida="falta">Faltou</Botao>
+            <Botao Tipo="texto" Compacto="true" OnClick="() => RegistrarFaltaAsync(a)" Gravando="_naHora.Grava(a.AgendamentoId)" RotuloAcessivel="@($"Registrar a falta de {a.Paciente}")" data-acao-rapida="falta">Faltou</Botao>
         }
     };
 

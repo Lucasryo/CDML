@@ -173,8 +173,9 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
             Auditar("recepcao.falta-desfeita", nameof(Agendamento), a.Id,
                 $"Falta desfeita (registrada às {registrada:HH\\:mm}{(porQuem is null ? null : $" por {porQuem}")}); o horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} volta a {volta}",
                 MotivoDaFaltaDesfeita);
-            // A falta cancelou a conta prevista e liberou a chave: a regra única a faz voltar no mesmo salvar (uma só; a cancelada à mão fica).
-            await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
+            // A falta cancelou a conta prevista e liberou a chave: ela volta como estava (o valor combinado também), no mesmo salvar e uma
+            // só; a cancelada à mão fica (ContaDoAgendamento.VoltarDaFaltaSemSalvarAsync).
+            await ContaDoAgendamento.VoltarDaFaltaSemSalvarAsync(Dados, a, Autor, Agora, Hoje, Trilha, MotivoDaFaltaDesfeita, ct).ConfigureAwait(false);
             await NotaDaFaltaDesfeitaNoCrmAsync(a, ct).ConfigureAwait(false);
             var sobreposicao = await SobreposicaoAsync(a, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);

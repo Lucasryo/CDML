@@ -409,6 +409,43 @@ public class ContaPrevistaNoBancoTests
         (await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == faltou)).Situacao.Should().Be(SituacaoDoAgendamento.Faltou);
     }
 
+    /// <summary>
+    /// v110 (revisão da Qualidade): a conta que a falta cancelou volta com o valor dela. O combinado no "Ajustar valor" (R$ 150 com a
+    /// tabela a R$ 280) não vira o da tabela; a cortesia volta a zero; a trilha da conta diz "na falta desfeita", com o motivo.
+    /// </summary>
+    [FatoComBanco]
+    public async Task V110_desfazer_a_falta_mantem_o_valor_combinado_e_a_cortesia()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Relogio.Hoje = Hoje.AddDays(-1);
+        var combinado = await MarcarAsync(c, Hoje, 8);
+        var cortesia = await MarcarAsync(c, Hoje, 9);
+        a.Relogio.Hoje = Hoje;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.AjustarValorDoAtendimento, PermissoesDaRecepcao.DarDesconto, .. DaRecepcao]);
+        var troca = a.Servico<IServicoDaTrocaDeAtendimento>();
+        foreach (var (ag, v, m) in new[] { (combinado, 150m, MotivoDoAjusteDeValor.Desconto), (cortesia, 0m, MotivoDoAjusteDeValor.Cortesia) })
+        {
+            var ajuste = await troca.AjustarValorAsync(ag, v, m, "Campanha fictícia");
+            ajuste.Sucesso.Should().BeTrue(ajuste.Mensagem);
+        }
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+        var atendimento = a.Servico<IServicoDoAtendimento>();
+
+        foreach (var (ag, valor) in new[] { (combinado, 150m), (cortesia, 0m) })
+        {
+            (await atendimento.RegistrarFaltaAsync(ag)).Sucesso.Should().BeTrue();
+            var r = await atendimento.DesfazerFaltaAsync(ag);
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            var viva = (await TitulosAsync(a, ag)).Should().ContainSingle(t => t.CanceladoEm == null).Subject;
+            viva.ValorTotal.Should().Be(valor, "a conta volta como estava antes da falta, não pela tabela (R$ 280)");
+        }
+
+        var lancada = await a.Banco().Set<RegistroDeAuditoria>().Where(x => x.Acao == "titulo.lancado" && x.Resumo.Contains("na falta desfeita")).ToListAsync();
+        lancada.Should().HaveCount(2).And.OnlyContain(x => x.Motivo == ServicoDoAtendimento.MotivoDaFaltaDesfeita, "a trilha diz a verdade: não é 'o preço não existia'");
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(combinado))!.Impedimento.Should().BeNull("o balcão cobra a conta de R$ 150");
+    }
+
     [FatoComBanco]
     public async Task Remarcar_muda_o_vencimento_da_mesma_conta()
     {

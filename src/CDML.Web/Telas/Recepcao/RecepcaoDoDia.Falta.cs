@@ -38,4 +38,11 @@ public partial class RecepcaoDoDia
         await AgirAsync(a, () => Servico.DesfazerFaltaAsync(a.AgendamentoId), null, null, FaltaDesfeitaNaTela.NaLinha(a), "A volta do horário");
         if (_naHora.Da(_leitura.Dado?.Itens, a.AgendamentoId) is { Aberto: true } voltou && PodeChegar(voltou)) await AbrirChegadaAsync(voltou);
     }
+
+    /// <summary>
+    /// Design e UX (v110): o giro de "gravando" só aparece na gravação de verdade, nunca enquanto a confirmação está aberta (o Botao
+    /// mostra o giro enquanto o OnClick não termina, e o OnClick espera a resposta da pergunta). Falta e desfazer falta perguntam antes:
+    /// o giro segue a gravação da linha (LinhasNaHora). As outras ações, nulo: o Botao decide como sempre.
+    /// </summary>
+    private bool? GiroDaAcao(AgendamentoNaTela a, string chave) => chave is "falta" or "desfazer-falta" ? _naHora.Grava(a.AgendamentoId) : null;
 }
