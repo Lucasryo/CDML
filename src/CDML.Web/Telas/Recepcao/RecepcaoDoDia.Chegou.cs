@@ -36,9 +36,20 @@ public partial class RecepcaoDoDia
         TrocarConvenio(forma == PagamentoNaChegada.Convenio ? ConvenioDaPergunta(a)?.ToString() : a.TabelaDoConvenioId?.ToString());
     }
 
+    /// <summary>
+    /// Qualidade (v109): a pergunta do particular com carteirinha no cadastro depende da leitura da chegada; até ela voltar (ou
+    /// falhar), o registrar fica travado, senão um clique rápido registrava sem perguntar.
+    /// </summary>
+    private Guid? _lidaPara;
+
+    private bool LendoAChegada(AgendamentoNaTela a) => a.Aberto && _lidaPara != a.AgendamentoId;
+
+    /// <summary>O registrar espera a leitura e a resposta da pergunta.</summary>
+    private bool ChegadaTravada(AgendamentoNaTela a) => LendoAChegada(a) || PerguntaAberta(a);
+
     private Task PedirAEscolha(AgendamentoNaTela a)
     {
-        _faltaEscolherDe = a.AgendamentoId;
+        if (PerguntaAberta(a)) _faltaEscolherDe = a.AgendamentoId;   // lendo: o clique espera a leitura, sem aviso
         return Task.CompletedTask;
     }
 

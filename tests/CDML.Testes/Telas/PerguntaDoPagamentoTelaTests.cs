@@ -37,7 +37,7 @@ public class PerguntaDoPagamentoTelaTests : ContextoDasTelas
 
         t.Find("#ch-pagamento-rotulo").TextContent.Should().Contain(PerguntaDoPagamento.Rotulo);
         var escolhas = t.FindAll("[data-pergunta-pagamento] [role=radio]");
-        escolhas.Select(e => e.TextContent.Trim()).Should().HaveCount(2).And.Contain("Particular").And.Contain(x => x.StartsWith("Convênio (", StringComparison.Ordinal));
+        escolhas.Select(e => e.TextContent.Trim()).Should().HaveCount(2).And.Contain("Particular").And.Contain("Convênio Fictício E", "a pílula leva só o nome da operadora");
         escolhas.Should().OnlyContain(e => e.GetAttribute("aria-checked") == "false", "nada vem pré-escolhido");
         Principal(t).HasAttribute("disabled").Should().BeTrue("o botão de seguir fica travado até escolher");
         t.Find("[data-motivo-do-botao]").TextContent.Should().Be(PerguntaDoPagamento.AvisoParaEscolher);
@@ -90,8 +90,9 @@ public class PerguntaDoPagamentoTelaTests : ContextoDasTelas
             && !l.TextContent.Contains(DeConvenio, StringComparison.Ordinal));
         NaFila(t, () => particular.QuerySelector("[data-acao-rapida=chegada]")!.Click());
         Esperar(t, () => t.FindAll("[data-fluxo=fluxo-chegada] [data-chegada]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-chegada][data-chegada-lida]").Count == 1);
         t.FindAll("[data-pergunta-pagamento]").Should().BeEmpty("sem convênio nenhum, nada muda");
-        Principal(t).HasAttribute("disabled").Should().BeFalse();
+        Principal(t).HasAttribute("disabled").Should().BeFalse("lida a chegada, o registrar destrava");
     }
 
     [Fact]

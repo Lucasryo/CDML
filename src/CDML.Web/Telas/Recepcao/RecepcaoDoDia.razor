@@ -179,7 +179,7 @@ else
                             <Botao Tipo="texto" Compacto="true" Icone="lote" OnClick="() => AbrirVendaDoPacote(a)" data-acao="vender-pacote-na-chegada">Vender pacote</Botao>
                         </p>
                     }
-                    @if (ReceberNaChegada(a) && !PerguntaAberta(a))
+                    @if (ReceberNaChegada(a) && !ChegadaTravada(a))
                     {
                         @* Rodada v13 (dono): o particular paga ao marcar ou na chegada. A conferência em cima, o recebimento embaixo, no mesmo
                            pop-out; o pé dele faz os dois atos: "Receber R$ X e registrar chegada" ou "Só registrar a chegada". *@
@@ -250,7 +250,7 @@ else
                  Contexto="@ContextoDaChegada(ch)" Passo="passo" Total="total" Concluido="_passoDaChegada == PassoPronto"
                  Rodape="@(_passoDaChegada == PassoPronto ? $"Lançado por {Usuario.Nome}" : _passoDaChegada == PassoConferir && ReceberNaChegada(ch) ? "No passo 2: receber agora (PIX, cartão ou dinheiro) ou deixar a receber" : null)"
                  OnVoltar="@(_passoDaChegada == PassoReceber ? Cb(() => { _passoDaChegada = PassoConferir; return Task.CompletedTask; }) : default)"
-                 RotuloPrincipal="@RotuloDaChegada(ch)" OnPrincipal="() => PrincipalDaChegadaAsync(ch)" Gravando="@(_gravando ? true : null)" PrincipalDesabilitado="PerguntaAberta(ch)" MotivoDesabilitado="@PerguntaDoPagamento.AvisoParaEscolher"
+                 RotuloPrincipal="@RotuloDaChegada(ch)" OnPrincipal="() => PrincipalDaChegadaAsync(ch)" Gravando="@(_gravando ? true : null)" PrincipalDesabilitado="ChegadaTravada(ch)" MotivoDesabilitado="@(LendoAChegada(ch) ? PerguntaDoPagamento.Lendo : PerguntaDoPagamento.AvisoParaEscolher)"
                  RotuloAoGravar="Registrando…" Lado="@(_passoDaChegada == PassoReceber ? null : LadoDaChegada(ch))"
                  OnDesfazer="@(PodeDesfazerAChegada(ch) ? Cb(() => DesfazerChegadaAsync(ch)) : default)"
                  RotuloDesfazer="@($"Desfazer a chegada (até {CDML.Dominio.Recepcao.Agendamento.MinutosParaDesfazerAChegada} min)")">
@@ -826,11 +826,11 @@ else
         if (!a.Aberto) return;
         try
         {
-            _chegada = await Servico.PrepararChegadaAsync(a.AgendamentoId);
+            _chegada = await Servico.PrepararChegadaAsync(a.AgendamentoId); _lidaPara = a.AgendamentoId;
             if (_chegada is { } c) (_telefone, _endereco, _carteirinha, _validade, _prioridade) = (c.Telefone, c.Endereco, c.NumeroDaCarteirinha, c.ValidadeDaCarteirinha, c.Prioridade);
         }
 #pragma warning disable CA1031 // sem a conferência pronta, os campos ficam com o que a linha já tinha: a pessoa digita
-        catch (Exception ex) { Log.LogWarning(ex, "Recepção do dia: dados da chegada não lidos"); }
+        catch (Exception ex) { _lidaPara = a.AgendamentoId; Log.LogWarning(ex, "Recepção do dia: dados da chegada não lidos"); }
 #pragma warning restore CA1031
     }
 
@@ -854,7 +854,7 @@ else
         switch (a.Situacao)
         {
             case SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado:
-                if (chegada && a.Data == Relogio.Hoje) yield return new("chegada", "Registrar chegada", "principal", Cb(() => PerguntaAberta(a) ? PedirAEscolha(a) : AgirAsync(a, () => Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a)), "Chegada registrada", "na-clinica", LinhasNaHora.Chegou(Relogio.Agora), "A chegada")), Gravando: "Registrando…");
+                if (chegada && a.Data == Relogio.Hoje) yield return new("chegada", "Registrar chegada", "principal", Cb(() => ChegadaTravada(a) ? PedirAEscolha(a) : AgirAsync(a, () => Servico.RegistrarChegadaAsync(a.AgendamentoId, Conferencia(a)), "Chegada registrada", "na-clinica", LinhasNaHora.Chegou(Relogio.Agora), "A chegada")), Gravando: "Registrando…");
                 if (agendar && a.Situacao == SituacaoDoAgendamento.Agendado) yield return new("confirmar", "Confirmar presença", "secundario", Cb(() => AgirAsync(a, () => Servico.ConfirmarAsync(a.AgendamentoId), null, null)));
                 if (agendar) yield return new("remarcar", "Remarcar", "texto", default, $"recepcao/agenda?acao=remarcar&ag={a.AgendamentoId}&dia={a.Data:yyyy-MM-dd}");
                 if (chegada && JaPassouDoHorario(a)) yield return new("falta", "Registrar falta…", "texto", Cb(() => RegistrarFaltaAsync(a)));
@@ -894,7 +894,7 @@ else
     /// </summary>
     private RenderFragment ConferenciaNaTela(AgendamentoNaTela a) => __builder =>
     {
-        <div class="pilha g-16" data-chegada>
+        <div class="pilha g-16" data-chegada data-chegada-lida="@(!LendoAChegada(a))">
             <p class="t-12 suave">Confira com o paciente. O que já está no cadastro vem preenchido.</p>
             @if (_chegada is { FichaIncompleta: true }) {<Aviso Tipo="atencao" data-ficha-incompleta>Ficha incompleta: depois do atendimento, complete em Pacientes.</Aviso>}
             @if (_chegada is { Aviso: { } avisoDaCarteirinha } && _convenioEscolhido == a.ConvenioId) {<Aviso Tipo="atencao" data-aviso-carteirinha>@avisoDaCarteirinha</Aviso>}

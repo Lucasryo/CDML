@@ -14,6 +14,7 @@ public static class PerguntaDoPagamento
     public const string Particular = "particular";
     public const string Rotulo = "Como vai pagar hoje?";
     public const string AvisoParaEscolher = "Escolha como vai pagar";
+    public const string Lendo = "Lendo o cadastro…";
 
     /// <summary>A operadora da pergunta: a do horário ou, no particular, a da carteirinha do cadastro. Nula: não pergunta.</summary>
     public static Guid? ConvenioDaPergunta(AgendamentoNaTela a, DadosDaChegada? chegada, IReadOnlyList<ConvenioDaRecepcao> convenios)
@@ -25,8 +26,11 @@ public static class PerguntaDoPagamento
         return id is { } x && convenios.Any(c => c.ConvenioId == x && c.EhOperadoraAns) ? x : null;
     }
 
-    /// <summary>As duas escolhas, lado a lado: "Convênio (nome)" e "Particular".</summary>
-    public static IReadOnlyList<Opcao> Escolhas(string nomeDoConvenio) => [new(Convenio, $"Convênio ({nomeDoConvenio})"), new(Particular, "Particular")];
+    /// <summary>
+    /// As duas escolhas, lado a lado: o nome da operadora ("Unimed") e "Particular". Design e UX (v109): a pílula responde à pergunta
+    /// sem repetir "Convênio", e o nome não quebra em três linhas no celular.
+    /// </summary>
+    public static IReadOnlyList<Opcao> Escolhas(string nomeDoConvenio) => [new(Convenio, nomeDoConvenio), new(Particular, "Particular")];
 
     public static string? Valor(PagamentoNaChegada? forma) => forma switch
     {

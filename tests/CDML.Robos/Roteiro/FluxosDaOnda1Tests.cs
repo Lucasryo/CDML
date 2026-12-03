@@ -33,6 +33,7 @@ public sealed class FluxosDaOnda1Tests(AmbienteDosRobos ambiente) : RoboBase(amb
         await linha.Locator("[data-acao-rapida=chegada]").ClickAsync();
         var fluxo = p.Locator("[data-fluxo=fluxo-chegada]");
         await Expect(fluxo).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Ajuda.ParticularSePerguntarAsync(p);   // v109: com carteirinha no cadastro, a chegada pergunta como vai pagar
         await Expect(fluxo).ToHaveAttributeAsync("data-passo", "1");
         await Expect(fluxo).ToHaveAttributeAsync("data-total", "3");
         await Expect(fluxo.Locator("[data-chegada]")).ToBeVisibleAsync();

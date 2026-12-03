@@ -41,6 +41,7 @@ public sealed class PerguntaDoPagamentoTests(AmbienteDosRobos ambiente) : RoboBa
             await Expect(fluxo.Locator("#ch-carteirinha")).ToHaveCountAsync(0);
             await s.ConferirAsync($"pergunta do pagamento ({largura})");
             await CapturarAsync(p, $"v109-pergunta-sem-resposta-{largura}.png");
+            var cinza = await BordaAsync(p, "#ch-pagamento-convenio");
 
             s.Passo("as duas escolhas lado a lado, no celular também, e sem rolar para o lado");
             var lado = await p.EvaluateAsync<bool>("""
@@ -57,6 +58,7 @@ public sealed class PerguntaDoPagamentoTests(AmbienteDosRobos ambiente) : RoboBa
             await Expect(fluxo.Locator("#ch-carteirinha")).ToBeVisibleAsync();
             await Expect(fluxo.Locator("#ch-convenio")).ToHaveCountAsync(1);
             await Expect(principal).ToBeEnabledAsync();
+            await CapturarAsync(p, $"v109-convenio-escolhido-{largura}.png");
 
             s.Passo("Particular: a carteirinha some; o registrar segue destravado");
             await fluxo.Locator("#ch-pagamento-particular").ClickAsync();
@@ -65,6 +67,7 @@ public sealed class PerguntaDoPagamentoTests(AmbienteDosRobos ambiente) : RoboBa
             await Expect(principal).ToBeEnabledAsync();
             await s.ConferirAsync($"particular escolhido ({largura})");
             await CapturarAsync(p, $"v109-particular-escolhido-{largura}.png");
+            (await BordaAsync(p, "#ch-pagamento-convenio")).Should().Be(cinza, "sem o ponteiro em cima, a não escolhida volta ao cinza (Design e UX)");
             await p.Keyboard.PressAsync("Escape");   // sem gravar: o Fechar do pé só existe no fim do fluxo
             await Expect(fluxo).ToHaveCountAsync(0);
         }
@@ -74,10 +77,27 @@ public sealed class PerguntaDoPagamentoTests(AmbienteDosRobos ambiente) : RoboBa
         }
     }, largura: largura, altura: altura, toque: toque);
 
-    /// <summary>Com CDML_CAPTURAS, guarda a tela ali (para a revisão do Design e UX).</summary>
+    /// <summary>
+    /// Com CDML_CAPTURAS, guarda a tela ali (para a revisão do Design e UX), já assentada: o ponteiro fora dos controles (sem
+    /// hover) e nenhuma animação nem transição correndo (a abertura do pop-out deixava a lista aparecer por trás).
+    /// </summary>
     private static async Task CapturarAsync(Microsoft.Playwright.IPage p, string nome)
     {
+        await AssentarAsync(p);
         if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pasta)
             await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, nome) });
+    }
+
+    private static async Task AssentarAsync(Microsoft.Playwright.IPage p)
+    {
+        await p.Mouse.MoveAsync(0, 0);
+        await p.WaitForFunctionAsync("() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity)");
+    }
+
+    /// <summary>A cor da borda da pílula, assentada (sem hover e sem transição).</summary>
+    private static async Task<string> BordaAsync(Microsoft.Playwright.IPage p, string seletor)
+    {
+        await AssentarAsync(p);
+        return await p.Locator(seletor).EvaluateAsync<string>("e => getComputedStyle(e).borderTopColor");
     }
 }
