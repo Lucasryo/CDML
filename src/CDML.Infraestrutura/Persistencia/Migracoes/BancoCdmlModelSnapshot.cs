@@ -3549,6 +3549,17 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AssinaturaArquivo")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("AssinaturaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AssinaturaTipo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<bool>("Ativo")
                         .HasColumnType("boolean");
 
