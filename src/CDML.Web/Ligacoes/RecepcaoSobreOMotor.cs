@@ -257,11 +257,14 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
         return new(DaRecepcao.Traduzir(r, "Declaração emitida.", Campos, agendamentoId), r.Sucesso ? r.Valor : null);
     }
 
-    public async Task<ResultadoDaAcao> CriarGuiaPendenteAsync(Guid agendamentoId, CancellationToken ct = default)
+    public async Task<ResultadoDaAcao> CriarGuiaPendenteAsync(Guid agendamentoId, string? codigoDoProcedimento = null, CancellationToken ct = default)
     {
-        var r = await atendimento.CriarGuiaPendenteAsync(agendamentoId, ct);
-        return DaRecepcao.Traduzir(r, DaGuia("Pronto.", r.Valor), Campos, agendamentoId);
+        var r = await atendimento.CriarGuiaPendenteAsync(agendamentoId, codigoDoProcedimento, ct);
+        return DaRecepcao.Traduzir(r, DaGuia("Pronto.", r.Valor), CamposDaGuia, agendamentoId);
     }
+
+    /// <summary>v107: o código do procedimento que o faturamento completa em Convênios › Sem guia (campo #sg-codigo).</summary>
+    private static readonly IReadOnlyDictionary<string, string> CamposDaGuia = new Dictionary<string, string> { ["procedimento"] = "Procedimento" };
 
     /// <summary>O que a recepção lê sobre a guia: enviada ou pendente, com o motivo. Nunca valor.</summary>
     internal static string DaGuia(string inicio, AtendimentoConcluido? concluido) => concluido?.Guia switch

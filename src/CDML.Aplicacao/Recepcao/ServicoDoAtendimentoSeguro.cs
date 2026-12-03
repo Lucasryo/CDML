@@ -118,6 +118,9 @@ public sealed class ServicoDoAtendimentoSeguro(IDadosDoFinanceiro dados, IUsuari
                 Auditar("recepcao.atendido", nameof(Agendamento), a.Id, $"Concluído sozinho às {Agora:HH\\:mm}: passou do prazo do profissional, com chegada registrada");
                 await RepasseDaTroca.AbaterAsDevolucoesAnterioresAsync(Dados, a, Hoje, autor, Agora, ct).ConfigureAwait(false);
                 await RetornoDoAtendimento.GerarSemSalvarAsync(Dados, a, autor, Agora, ct).ConfigureAwait(false);
+                // v107: a guia do convênio nasce na conclusão automática também (a regra única de GuiaAoConcluir).
+                var guia = await GuiaAoConcluir.TentarSemSalvarAsync(Dados, a, autor, Agora, "na conclusão automática", ct).ConfigureAwait(false);
+                if (guia.Guia is not null) Auditar("recepcao.guia-enviada", nameof(Agendamento), a.Id, $"Rascunho da guia {guia.Guia.Numero} enviado ao faturamento");
                 n++;
             }
 

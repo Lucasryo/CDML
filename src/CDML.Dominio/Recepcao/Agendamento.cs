@@ -519,6 +519,18 @@ public sealed class Agendamento
         MotivoDaGuiaPendente = null;
     }
 
+    /// <summary>v107: o faturamento completa o código do procedimento que faltou na guia pendente (antes de criar a guia de novo).</summary>
+    public void InformarProcedimentoDaGuia(string codigo)
+    {
+        if (Situacao != SituacaoDoAgendamento.Atendido || ConvenioId is null || Guia != GuiaDoAtendimento.Pendente)
+        {
+            throw new RegraVioladaException("O código só se completa no atendimento de convênio com a guia pendente.", "guia");
+        }
+
+        CodigoDoProcedimento = LimparCodigo(codigo)
+            ?? throw new RegraVioladaException("Informe o código do procedimento com 8 a 10 números (TUSS tem 8).", "procedimento");
+    }
+
     public void MarcarGuiaPendente(string motivo)
     {
         if (Situacao != SituacaoDoAgendamento.Atendido || ConvenioId is null || Guia == GuiaDoAtendimento.Enviada)

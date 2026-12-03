@@ -214,8 +214,9 @@ public partial class ConsultorioNoBancoTests
             .Should().NotContain(r => r.Contains("garganta") || r.Contains("Dipirona") || r.Contains("Hemograma"), "a trilha diz o que foi feito, nunca o conteúdo clínico");
     }
 
+    /// <summary>v107 (defeito da produção, 03/12/2026): o finalizar do médico cria a guia no mesmo salvamento (antes ficava "pendente").</summary>
     [FatoComBanco]
-    public async Task Convenio_finalizado_fica_com_a_guia_pendente_para_o_faturamento_e_sem_cobranca()
+    public async Task Convenio_finalizado_cria_a_guia_no_mesmo_ato_e_nao_cobra()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -224,10 +225,11 @@ public partial class ConsultorioNoBancoTests
         var id = (await Atos(a).IniciarAsync(ag)).Valor;
         var fim = await Atos(a).FinalizarAsync(id, Evolucao());
         fim.Sucesso.Should().BeTrue(fim.Mensagem);
-        (fim.Valor!.Cobranca, fim.Valor.GuiaPendente).Should().Be(((CobrancaDoAtendimento?)null, "A guia ainda não foi criada."));
-        fim.Valor.Frase.Should().Be("Atendimento finalizado. A guia do convênio segue com o faturamento: você não precisa fazer mais nada.",
-            "o médico não recebe a frase da pendência da recepção como se fosse erro (C28)");
-        (await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == ag)).Guia.Should().Be(GuiaDoAtendimento.Pendente);
+        (fim.Valor!.Cobranca, fim.Valor.GuiaPendente).Should().Be(((CobrancaDoAtendimento?)null, (string?)null));
+        fim.Valor.Frase.Should().Be("Atendimento finalizado.");
+        var agendamento = await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == ag);
+        (agendamento.Guia, agendamento.GuiaId is not null).Should().Be((GuiaDoAtendimento.Enviada, true));
+        (await a.Banco().Set<CDML.Dominio.Faturamento.Guia>().SingleAsync()).Id.Should().Be(agendamento.GuiaId!.Value);
     }
 
     [FatoComBanco]
