@@ -17,7 +17,15 @@ namespace CDML.Robos.Roteiro;
 /// </summary>
 public sealed partial class LaudoEAssinaturaTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
-    private const string Texto = "TIREÓIDE:\nLobo direito: x  x  mm\nLobo esquerdo: x  x  mm\nIstmo: ___ mm\n\nIMPRESSÃO: exame dentro da normalidade.";
+    private const string Texto = "TIREOIDE:\nLobo direito: x  x  mm\nLobo esquerdo: x  x  mm\nIstmo: ___ mm\n\nIMPRESSÃO: exame dentro da normalidade.";
+
+    /// <summary>Uma assinatura fictícia desenhada num canvas do navegador, em PNG (base64).</summary>
+    private const string DesenharAssinatura = """
+                () => { const c = document.createElement('canvas'); c.width = 480; c.height = 120; const g = c.getContext('2d');
+                  g.lineWidth = 4; g.strokeStyle = '#1b1b1b'; g.beginPath(); g.moveTo(16, 90);
+                  for (let x = 16; x < 460; x += 12) g.lineTo(x, 60 + Math.sin(x / 18) * 30 * Math.cos(x / 70));
+                  g.stroke(); return c.toDataURL('image/png').split(',')[1]; }
+                """;
 
     [FatoDoRoteiro]
     public Task Master_envia_a_assinatura_em_1366() => AssinaturaAsync(1366, 800);
@@ -63,16 +71,12 @@ public sealed partial class LaudoEAssinaturaTests(AmbienteDosRobos ambiente) : R
             await Expect(campo).ToBeAttachedAsync(new() { Timeout = 15_000 });
 
             s.Passo("enviar uma assinatura desenhada no navegador (PNG fictício)");
-            var png = await p.EvaluateAsync<string>("""
-                () => { const c = document.createElement('canvas'); c.width = 480; c.height = 120; const g = c.getContext('2d');
-                  g.lineWidth = 4; g.strokeStyle = '#1b1b1b'; g.beginPath(); g.moveTo(16, 90);
-                  for (let x = 16; x < 460; x += 12) g.lineTo(x, 60 + Math.sin(x / 18) * 30 * Math.cos(x / 70));
-                  g.stroke(); return c.toDataURL('image/png').split(',')[1]; }
-                """);
+            var png = await p.EvaluateAsync<string>(DesenharAssinatura);
             await campo.SetInputFilesAsync(new FilePayload { Name = "assinatura-ficticia.png", MimeType = "image/png", Buffer = Convert.FromBase64String(png) });
             var previa = janela.Locator("[data-assinatura-previa] img");
             await Expect(previa).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await Expect(previa).ToHaveAttributeAsync("src", new Regex("^data:image/png;base64,"));
+            await FecharAvisosAsync(p);
             await ConferirAsync(s, robo, largura, falhas, "assinatura-enviada");
 
             s.Passo("Remover: a prévia some e volta o Enviar");
@@ -88,12 +92,24 @@ public sealed partial class LaudoEAssinaturaTests(AmbienteDosRobos ambiente) : R
     {
         var robo = $"Roteiro · Laudo do modelo em {largura}";
         var falhas = new List<string>();
-        var modelo = $"Ultrassonografia da tireóide do robô {largura} {Guid.NewGuid().ToString("N")[..4]}";
+        var modelo = $"Ultrassonografia da tireoide do robô {largura} {Guid.NewGuid().ToString("N")[..4]}";
         await RodarAsync(robo, async s =>
         {
             var p = s.Pagina;
             try
             {
+                // A Equipe da prévia lista outros profissionais fictícios: o Master envia a assinatura de quem assina os documentos
+                // da prévia pelo endereço só da prévia (a regra é a mesma do serviço). Design e UX, v107: a imagem tem de sair NA folha.
+                s.Passo("o Master envia a assinatura fictícia da Dra. Lívia Moraes (quem assina na prévia)");
+                await p.GotoAsync("/previa/ver-como?perfil=master");
+                await s.EsperarAsync();
+                var png = await p.EvaluateAsync<string>(DesenharAssinatura);
+                var enviada = await p.EvaluateAsync<int>("""
+                    async b64 => (await fetch('/previa/assinatura-de-quem-assina?nome=' + encodeURIComponent('Dra. Lívia Moraes'),
+                      { method: 'POST', body: Uint8Array.from(atob(b64), c => c.charCodeAt(0)), headers: { 'Content-Type': 'image/png' } })).status
+                    """, png);
+                Assert.Equal(204, enviada);
+
                 await p.GotoAsync("/previa/ver-como?perfil=profissional");
                 await s.EsperarAsync();
 
@@ -146,7 +162,14 @@ public sealed partial class LaudoEAssinaturaTests(AmbienteDosRobos ambiente) : R
                 await Expect(texto).ToContainTextAsync("x  x  mm", new() { UseInnerText = true });
                 if (await texto.EvaluateAsync<string>("e => getComputedStyle(e).whiteSpace") != "pre-wrap") falhas.Add("o texto do laudo não guarda as quebras (pre-wrap)");
                 if (await texto.EvaluateAsync<bool>("e => e.scrollWidth > e.clientWidth + 1")) falhas.Add("o texto do laudo passa da folha");
+                var imagem = p.Locator("article.documento-clinico [data-assinatura-imagem]").First;
+                await Expect(imagem).ToBeAttachedAsync(new() { Timeout = 15_000 });
+                await imagem.ScrollIntoViewIfNeededAsync();
+                await Expect(imagem).ToHaveAttributeAsync("src", new Regex("^data:image/png;base64,"));
+                await FecharAvisosAsync(p);
                 await ConferirAsync(s, robo, largura, falhas, "laudo-folha");
+                if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pastaDaFolha)
+                    await p.Locator("article.documento-clinico").First.ScreenshotAsync(new() { Path = Path.Combine(pastaDaFolha, $"v107-laudo-folha-inteira-{largura}.png") });
 
                 s.Passo("Imprimir: espera a assinatura e chama o diálogo");
                 await p.Locator("[data-acao=imprimir]").First.ClickAsync();
@@ -154,6 +177,19 @@ public sealed partial class LaudoEAssinaturaTests(AmbienteDosRobos ambiente) : R
 
                 s.Passo("o PDF como o navegador imprime: A4, uma página, sem \"Página 1 de 1\"");
                 await p.EmulateMediaAsync(new() { Media = Media.Print });
+                // No papel: a imagem dentro do espaço do carimbo (14 mm), encostada na linha, sem passar da largura.
+                var medida = await imagem.EvaluateAsync<string>("""
+                    i => {
+                      const c = i.closest('.assinatura-da-folha__carimbo'), l = c.parentElement.querySelector('.assinatura-da-folha__linha');
+                      const ri = i.getBoundingClientRect(), rc = c.getBoundingClientRect(), rl = l.getBoundingClientRect();
+                      const mm = 96 / 25.4, f = [];
+                      if (ri.height > 14 * mm + 1 || ri.height > rc.height + 1) f.push('a imagem passa dos 14 mm (' + (ri.height / mm).toFixed(1) + ' mm)');
+                      if (ri.top < rc.top - 1 || ri.left < rc.left - 1 || ri.right > rc.right + 1) f.push('a imagem sai do espaço do carimbo');
+                      if (Math.abs(rl.top - ri.bottom) > 2) f.push('a imagem não encosta na linha (' + (rl.top - ri.bottom).toFixed(1) + ' px)');
+                      if (!i.complete || i.naturalWidth === 0) f.push('a imagem não carregou');
+                      return f.join(' · '); }
+                    """);
+                if (medida.Length > 0) falhas.Add("assinatura na folha impressa: " + medida);
                 var pdf = await p.PdfAsync(new() { Format = "A4", PreferCSSPageSize = true, PrintBackground = true });
                 await p.EmulateMediaAsync(new() { Media = Media.Screen });
                 var bruto = Encoding.Latin1.GetString(pdf);
@@ -180,6 +216,14 @@ public sealed partial class LaudoEAssinaturaTests(AmbienteDosRobos ambiente) : R
         }, largura, altura, toque: largura < 1024);
 
         Assert.True(falhas.Count == 0, $"Laudo do modelo em {largura} px:\n" + string.Join("\n", falhas));
+    }
+
+    /// <summary>Fecha os avisos do canto ("Laudo pronto para imprimir") para a captura mostrar a folha inteira.</summary>
+    private static async Task FecharAvisosAsync(IPage p)
+    {
+        // O aviso pode sair sozinho no meio do clique (prazo): clica pelo DOM o que houver e espera a pilha esvaziar.
+        await p.EvaluateAsync("() => document.querySelectorAll('[data-pilha-de-avisos] .notificacao button').forEach(b => { if (b.textContent.trim() === 'Fechar') b.click(); })");
+        await Expect(p.Locator("[data-pilha-de-avisos] .notificacao")).ToHaveCountAsync(0, new() { Timeout = 10_000 });
     }
 
     private async Task ConferirAsync(Sessao s, string robo, int largura, List<string> falhas, string onde)

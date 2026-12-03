@@ -285,7 +285,7 @@
         if (_tipo == "exame") { _exame = string.Join(", ", TextoDaFolha.Limpar(m.Texto).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); return; }
         await EscreverOModeloAsync(m.Texto);
         if (_tipo == "termo") _titulo = ModeloDeTexto.TituloDoTermo(m.Nome);
-        if (_tipo == "laudo") _titulo = m.Nome; // v107 (dono, 03/12/2026): o nome do modelo é o título do laudo ("Ultrassonografia da tireóide"); editável
+        if (_tipo == "laudo") _titulo = m.Nome; // v107 (dono, 03/12/2026): o nome do modelo é o título do laudo ("Ultrassonografia da tireoide"); editável
         if (_tipo == "encaminhamento" && string.IsNullOrWhiteSpace(_especialidade)) _especialidade = ModeloDeTexto.EspecialidadeDoEncaminhamento(m.Nome);
     }
 

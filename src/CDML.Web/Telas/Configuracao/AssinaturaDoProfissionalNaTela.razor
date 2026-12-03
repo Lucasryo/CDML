@@ -30,7 +30,7 @@
         <label class="soltar assinatura-do-profissional__soltar" for="assinatura-arquivo" data-soltar>
             <Icone Nome="enviar" />
             <strong>@(_enviando ? "Enviando…" : _imagem is null ? "Enviar a assinatura" : "Trocar a imagem")</strong>
-            <span class="t-12 suave">PNG ou JPG, até 1 MB, fundo branco ou transparente</span>
+            <span class="t-12 suave">PNG ou JPG, até 1 MB, fundo branco ou transparente. Grava ao enviar.</span>
             <CampoDeArquivo id="assinatura-arquivo" class="so-leitor" accept=".png,.jpg,.jpeg,image/png,image/jpeg" OnChange="EnviarAsync" disabled="@_enviando" data-assinatura-arquivo />
         </label>
         @if (_erro is { } erro) {<p class="erro-msg" role="alert" data-erro-assinatura><Icone Nome="erro" /><span>@erro</span></p>}

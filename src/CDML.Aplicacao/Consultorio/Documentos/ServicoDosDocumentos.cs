@@ -64,7 +64,7 @@ public sealed partial class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsua
                 titulo = ModeloDeTexto.TituloDoTermo(modelo.Nome);
             }
 
-            // v107 (dono, 03/12/2026): o laudo nasce com o NOME do modelo como título ("Ultrassonografia da tireóide"); o médico troca.
+            // v107 (dono, 03/12/2026): o laudo nasce com o NOME do modelo como título ("Ultrassonografia da tireoide"); o médico troca.
             if (string.IsNullOrWhiteSpace(titulo) && documento.Tipo == TipoDeDocumentoClinico.Laudo)
             {
                 titulo = modelo.Nome;

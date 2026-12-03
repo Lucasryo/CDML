@@ -26,12 +26,12 @@ public class LaudoEAssinaturaTelaTests : ContextoDasTelas
     public LaudoEAssinaturaTelaTests() => Services.Replace(ServiceDescriptor.Scoped<IAssinaturaDoProfissional>(_ => _assinaturas));
 
     private IRenderedComponent<FolhaDoDocumento> Folha(Guid? assinante, bool tituloNoCorpo) => RenderComponent<FolhaDoDocumento>(p => p
-        .Add(f => f.Titulo, "Ultrassonografia da tireóide")
+        .Add(f => f.Titulo, "Ultrassonografia da tireoide")
         .Add(f => f.Paciente, "Paciente Exemplo")
         .Add(f => f.Assinante, "Dra. Ana Exemplo")
         .Add(f => f.AssinanteId, assinante)
         .Add(f => f.TituloNoCorpo, tituloNoCorpo)
-        .AddChildContent("<p class=\"doc-v8__texto\">TIREÓIDE:\nLobo direito: x  x  mm</p>"));
+        .AddChildContent("<p class=\"doc-v8__texto\">TIREOIDE:\nLobo direito: x  x  mm</p>"));
 
     [Fact]
     public void O_laudo_mostra_o_titulo_em_maiusculas_no_topo_do_corpo_e_a_assinatura_acima_da_linha()
@@ -39,7 +39,7 @@ public class LaudoEAssinaturaTelaTests : ContextoDasTelas
         var t = Folha(ComImagem, tituloNoCorpo: true);
         Esperar(t, () => t.FindAll("[data-assinatura-imagem]").Count == 1);
 
-        t.Find("[data-titulo-no-corpo]").TextContent.Should().Be("ULTRASSONOGRAFIA DA TIREÓIDE");
+        t.Find("[data-titulo-no-corpo]").TextContent.Should().Be("ULTRASSONOGRAFIA DA TIREOIDE");
         t.FindAll(".documento-clinico__titulo").Should().BeEmpty("o título não se repete no cabeçalho");
         t.Find("[data-assinatura-imagem]").GetAttribute("src").Should().StartWith("data:image/png;base64,");
         t.FindAll("[data-assinatura-lendo]").Should().BeEmpty("a impressão só espera enquanto a imagem é lida");
@@ -53,7 +53,7 @@ public class LaudoEAssinaturaTelaTests : ContextoDasTelas
 
         t.FindAll("[data-assinatura-imagem]").Should().BeEmpty("sem imagem, só a linha");
         t.FindAll("[data-titulo-no-corpo]").Should().BeEmpty();
-        t.Find(".documento-clinico__titulo").TextContent.Should().Be("Ultrassonografia da tireóide", "os outros documentos mantêm o título no cabeçalho");
+        t.Find(".documento-clinico__titulo").TextContent.Should().Be("Ultrassonografia da tireoide", "os outros documentos mantêm o título no cabeçalho");
     }
 
     [Fact]

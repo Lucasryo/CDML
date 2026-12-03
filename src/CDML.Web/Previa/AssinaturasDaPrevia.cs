@@ -15,6 +15,12 @@ namespace CDML.Web.Previa;
 /// </summary>
 public sealed class AssinaturasDaPrevia
 {
+    /// <summary>
+    /// Só na prévia: o Master envia a assinatura de quem assina os documentos da prévia (a Equipe da prévia lista outros
+    /// profissionais fictícios). POST com a imagem no corpo e ?nome= do profissional. Para a prova da folha impressa com a imagem.
+    /// </summary>
+    public const string EnderecoDeQuemAssina = "/previa/assinatura-de-quem-assina";
+
     private readonly ConcurrentDictionary<Guid, AssinaturaNaTela> _imagens = new();
 
     public IAssinaturaDoProfissional Servico(IUsuarioAtual usuario, IRelogio relogio) => new Na(this, usuario, relogio);

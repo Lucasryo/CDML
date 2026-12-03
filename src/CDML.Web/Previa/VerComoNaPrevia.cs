@@ -87,6 +87,15 @@ public static class EnderecoDaPrevia
                 http.RequestServices.GetService<Moldura.CacheDaMoldura>()?.RecomecarNaPrevia();
                 return Results.LocalRedirect("/recepcao/caixa");
             }).RequireAuthorization();
+        // v107: a assinatura de quem assina os documentos da prévia, enviada pelo Master (a regra é a do serviço: só Gerenciar).
+        if (app.Services.GetService<RecepcaoDaPrevia>() is not null && app.Services.GetService<AssinaturasDaPrevia>() is not null)
+            app.MapPost(AssinaturasDaPrevia.EnderecoDeQuemAssina, async (HttpContext http, RecepcaoDaPrevia previa, string? nome) =>
+            {
+                if (string.IsNullOrWhiteSpace(nome) || previa.ProfissionalPeloNome(http.RequestServices, nome) is not { } id) return Results.NotFound();
+                var servico = http.RequestServices.GetRequiredService<CDML.Aplicacao.Cadastros.Profissionais.IAssinaturaDoProfissional>();
+                var r = await servico.EnviarAsync(id, http.Request.Body, "assinatura-da-previa.png", http.RequestAborted);
+                return r.Sucesso ? Results.NoContent() : Results.BadRequest(r.Mensagem);
+            }).RequireAuthorization().DisableAntiforgery();
         return app;
     }
 }

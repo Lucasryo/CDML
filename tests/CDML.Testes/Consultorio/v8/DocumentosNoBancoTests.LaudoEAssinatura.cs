@@ -13,13 +13,13 @@ namespace CDML.Testes.Consultorio.v8;
 
 /// <summary>
 /// v107 (dono, 03/12/2026: o médico do ultrassom não quer digitar tudo): o laudo nasce com o NOME do modelo como título
-/// ("Ultrassonografia da tireóide"), o médico troca se quiser, e sem modelo o título é "Laudo"; o texto do modelo guarda as quebras de
+/// ("Ultrassonografia da tireoide"), o médico troca se quiser, e sem modelo o título é "Laudo"; o texto do modelo guarda as quebras de
 /// linha e os espaços das lacunas. A assinatura digitalizada: o Master envia, troca e remove no cadastro do profissional, com trilha;
 /// só PNG ou JPG de verdade, até 1 MB; a folha a lê pelo profissional que assina. Dados fictícios.
 /// </summary>
 public partial class DocumentosNoBancoTests
 {
-    private const string TextoDoUltrassom = "TIREÓIDE:\nLobo direito: x  x  mm\nLobo esquerdo: ___\n\nIMPRESSÃO: exame dentro da normalidade.";
+    private const string TextoDoUltrassom = "TIREOIDE:\nLobo direito: x  x  mm\nLobo esquerdo: ___\n\nIMPRESSÃO: exame dentro da normalidade.";
 
     private static void MasterDosModelos(Cenario c) =>
         c.A.Usuario.Entrar("Master Exemplo", [.. DoProfissional, PermissoesDoConsultorio.VerTodos, PermissoesDoConsultorio.ModelosDaClinica], IdDoMaster);
@@ -42,19 +42,19 @@ public partial class DocumentosNoBancoTests
         var c = await CenarioAsync();
         await using var a = c.A;
         MasterDosModelos(c);
-        var modelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Laudo, "Ultrassonografia da tireóide", TextoDoUltrassom, DaClinica: true));
+        var modelo = await Atos(a).SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.Laudo, "Ultrassonografia da tireoide", TextoDoUltrassom, DaClinica: true));
         modelo.Sucesso.Should().BeTrue(modelo.Mensagem);
 
         var id = await AtendimentoAsync(c, 14);
         var laudo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, ModeloId: modelo.Valor));
         laudo.Sucesso.Should().BeTrue(laudo.Mensagem);
-        laudo.Valor!.Titulo.Should().Be("Ultrassonografia da tireóide", "o nome do modelo é o título da folha");
+        laudo.Valor!.Titulo.Should().Be("Ultrassonografia da tireoide", "o nome do modelo é o título da folha");
         laudo.Valor.Texto.Should().Be(TextoDoUltrassom, "as quebras de linha e os espaços das lacunas (\"x  x  mm\") ficam");
         laudo.Valor.ProfissionalId.Should().Be(c.Profissional, "a folha procura a assinatura digitalizada de quem assina");
 
-        var trocado = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Titulo: "Ultrassonografia da tireóide com Doppler",
+        var trocado = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Titulo: "Ultrassonografia da tireoide com Doppler",
             Texto: "Texto ajustado.", ModeloId: modelo.Valor));
-        trocado.Valor!.Titulo.Should().Be("Ultrassonografia da tireóide com Doppler", "o título do modelo é editável");
+        trocado.Valor!.Titulo.Should().Be("Ultrassonografia da tireoide com Doppler", "o título do modelo é editável");
 
         var semModelo = await Atos(a).EmitirAsync(id, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "Laudo livre."));
         semModelo.Valor!.Titulo.Should().Be("Laudo", "sem modelo, o título padrão é \"Laudo\"");
