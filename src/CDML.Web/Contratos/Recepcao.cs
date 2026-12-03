@@ -172,6 +172,9 @@ public interface IAgendaNaTela
 
     Task<ResultadoDaAcao> RegistrarFaltaAsync(Guid agendamentoId, CancellationToken ct = default);
 
+    /// <summary>v110: desfaz a falta de hoje (o paciente chegou). Campo: situacao. A mensagem traz o aviso de sobreposição, quando há.</summary>
+    Task<ResultadoDaAcao> DesfazerFaltaAsync(Guid agendamentoId, CancellationToken ct = default);
+
     Task<DeclaracaoNaTela> EmitirDeclaracaoAsync(Guid agendamentoId, CancellationToken ct = default);
 
     /// <summary>Faturamento: cria de novo o rascunho da guia pendente.</summary>

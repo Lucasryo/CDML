@@ -117,7 +117,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         // v100 (CI da v99, 768): o WhatsApp do balcão é um ícone ao lado do nome, não um quarto lugar (a coluna espremia o paciente).
         linhas.Should().OnlyContain(l => l.QuerySelectorAll("[data-slot]").Length == 3, "em cada linha os três lugares: Pagamento, Chegada, Falta");
         t.FindAll("tr[data-linha] [data-acao-rapida]").Select(b => b.GetAttribute("data-acao-rapida")).Distinct()
-            .Should().BeSubsetOf(["receber", "receber-extra", "chegada", "falta"], "só Receber, Chegou e Faltou na linha");
+            .Should().BeSubsetOf(["receber", "receber-extra", "chegada", "falta", "desfazer-falta"], "só Receber, Chegou e Faltou (e o Desfazer da falta de hoje, v110) na linha");
         // v89 (dono, 28/11/2026): "Agendar" é a ação principal do cabeçalho; nas linhas, o destaque é o próximo passo de cada paciente.
         t.FindAll(".pagina__cab .botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("agendar");
         t.FindAll(".botao--principal").Where(b => b.Closest(".pagina__cab") is null).Should().OnlyContain(b => b.Closest("[data-slot]") != null, "o destaque é o próximo passo de cada paciente, na linha");

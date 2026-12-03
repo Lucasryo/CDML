@@ -69,6 +69,12 @@ public sealed class Notificacoes : IDisposable
 
     public void Erro(string texto) => Adicionar(new(Guid.NewGuid(), texto, "erro", null));
 
+    /// <summary>
+    /// Feito, mas pede uma ação de quem lê (v110, Design e UX: a falta desfeita num horário já ocupado). Fica até fechar, como o erro,
+    /// em âmbar: 5 s não bastam para ler um nome e dois horários.
+    /// </summary>
+    public void Atencao(string texto) => Adicionar(new(Guid.NewGuid(), texto, "atencao", null));
+
     public void Remover(Guid id)
     {
         lock (_trava)

@@ -362,6 +362,9 @@ public enum PagamentoNaChegada
 /// <summary>O que a marcação de atendido devolve: se a guia foi ao faturamento ou ficou pendente (com o motivo). Nunca valor.</summary>
 public sealed record AtendimentoConcluido(GuiaDoAtendimento Guia, string? MotivoDaGuiaPendente);
 
+/// <summary>v110: a falta desfeita; <paramref name="Sobreposicao"/> diz quem já ocupa o horário (nula: o horário estava livre).</summary>
+public sealed record FaltaDesfeita(SituacaoDoAgendamento Situacao, string? Sobreposicao);
+
 /// <summary>A declaração de comparecimento: sem nenhum dado clínico (nem tipo, nem profissional, nem convênio).</summary>
 /// <param name="Saida">
 /// A saída registrada pela recepção, ou a hora do atendido. D6 (teste de uso de 01/12/2026): sem nenhuma das duas, é nula e a
@@ -443,6 +446,13 @@ public interface IServicoDoAtendimento
     Task<Resultado<AtendimentoConcluido>> MarcarAtendidoAsync(Guid agendamentoId, CancellationToken ct = default);
 
     Task<Resultado> RegistrarFaltaAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>
+    /// v110. Recepcao.RegistrarChegada. Desfaz a falta de hoje (o paciente chegou depois): o horário volta a agendado ou confirmado, a
+    /// conta prevista volta no mesmo salvar (uma só) e o CRM ganha a nota de que a falta foi desfeita. Se outro horário já ocupa o
+    /// lugar, desfaz assim mesmo e devolve o aviso da sobreposição.
+    /// </summary>
+    Task<Resultado<FaltaDesfeita>> DesfazerFaltaAsync(Guid agendamentoId, CancellationToken ct = default);
 
     /// <summary>Recepcao.RegistrarChegada. Só de quem chegou. Registra a emissão na trilha.</summary>
     Task<Resultado<DeclaracaoDeComparecimento>> EmitirDeclaracaoAsync(Guid agendamentoId, CancellationToken ct = default);

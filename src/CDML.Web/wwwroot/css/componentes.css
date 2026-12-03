@@ -1454,8 +1454,8 @@ tr[data-anima-oculta] { display: none; }
 .pilha-de-avisos { position: fixed; right: var(--esp-32); bottom: var(--esp-32); z-index: var(--z-comando); display: flex; flex-direction: column; align-items: flex-end; gap: var(--esp-8); pointer-events: none; }
 .pilha-de-avisos > .notificacao { position: relative; right: auto; bottom: auto; pointer-events: auto; flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; max-width: var(--larg-480); }
 .notificacao__linha { display: flex; align-items: center; gap: var(--esp-16); padding: var(--esp-16) var(--esp-24); }
-.notificacao--erro { background: var(--cor-erro-fundo); color: var(--cor-erro-texto); }
-.notificacao--erro .botao--texto { color: inherit; }
+.notificacao--erro { background: var(--cor-erro-fundo); color: var(--cor-erro-texto); } .notificacao--atencao { background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); }
+.notificacao--erro .botao--texto, .notificacao--atencao .botao--texto { color: inherit; }
 .notificacao__tempo { display: block; height: var(--traco-2); }
 .notificacao__tempo i { display: block; height: 100%; background: var(--cor-acao); transform-origin: left; }
 

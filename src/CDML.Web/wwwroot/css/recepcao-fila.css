@@ -169,6 +169,8 @@
 .feito-na-linha--atencao { color: var(--cor-atencao-texto); }
 .feito-na-linha--neutro { color: var(--cor-texto-suave); }
 .feito-na-linha__apoio { display: block; }
+/* v110: o "Desfazer" da falta de hoje fica embaixo do "Faltou" (lado a lado passava da coluna em 1366). */
+.falta-desfazer { display: block; }
 /* v96: a sessão do pacote ("sessão 9 de 10 · resta 1") quebra dentro do lugar em vez de passar por cima do "Chegou". */
 .recepcao-lista [data-pacote-sessao] { white-space: normal; overflow-wrap: break-word; }
 .recepcao-lista tr[data-concluida] > td { padding-top: var(--esp-4); padding-bottom: var(--esp-4); color: var(--cor-texto-suave); }
