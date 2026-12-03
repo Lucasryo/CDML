@@ -8,9 +8,10 @@ namespace CDML.Aplicacao.Recepcao;
 
 /// <summary>
 /// Um serviço de Serviços e preços que serve a este horário hoje, com o preço da tabela dele (a exceção do profissional vale).
-/// <paramref name="Id"/> é o do serviço (tipo de atendimento) ou, no procedimento com código sem serviço, o do preço.
+/// <paramref name="Id"/> é o do serviço (tipo de atendimento) ou, no procedimento com código sem serviço, o do preço. Lista única em ordem
+/// alfabética (Design e UX, v109: a recepção procura pelo nome; grupos pela natureza do tipo enganavam).
 /// </summary>
-public sealed record ProcedimentoParaAcrescentar(Guid Id, string? Codigo, string Descricao, decimal Valor, string Grupo);
+public sealed record ProcedimentoParaAcrescentar(Guid Id, string? Codigo, string Descricao, decimal Valor);
 
 /// <summary>Um procedimento já no atendimento (do médico ou da recepção), com quem pôs e se a recepção ainda pode tirar.</summary>
 public sealed record ProcedimentoJaAcrescentado(Guid Id, string Descricao, int Quantidade, decimal Valor, string Por, DateTimeOffset Em, bool DaRecepcao,

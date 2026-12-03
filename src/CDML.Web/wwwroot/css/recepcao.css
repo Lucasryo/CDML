@@ -177,3 +177,10 @@ button.selo.selo--botao:hover { box-shadow: inset 0 0 0 var(--traco-1) var(--cor
   .previa-do-timbre .timbre { flex-direction: column; }
   .previa-do-timbre .timbre__clinica { align-items: flex-start; text-align: left; }
 }
+
+/* v109 "Acrescentar procedimento" (Design e UX): a partir de 768, a lista rola sozinha na coluna da esquerda e a da direita
+   (quantidade, total, o que já está no atendimento) fica sempre à vista; no celular, uma coluna, sem rolagem própria. */
+.acrescimo__lista { max-height: var(--alt-480); overflow-y: auto; }
+@media (max-width: 767px) {
+  .acrescimo__lista { max-height: none; overflow-y: visible; }
+}

@@ -259,17 +259,7 @@ public sealed class GlicemiaNoAtendimento
 
     public Guid Id { get; private set; }
 
-    /// <summary>O atendimento clínico do médico; nulo no que a recepção acrescentou (v109).</summary>
-    public Guid? AtendimentoId { get; private set; }
-
-    /// <summary>v109: acrescentado no balcão (não pelo médico). Já cobrado no ato, na conta do extra; só a recepção tira, antes de receber.</summary>
-    public bool AcrescentadoNaRecepcao { get; private set; }
-
-    /// <summary>v109: o motivo do valor fora da tabela (só com a permissão de cobrar fora da tabela); nulo: o da tabela.</summary>
-    public string? MotivoDoValor { get; private set; }
-
-    /// <summary>v109: por que a recepção tirou o que acrescentou.</summary>
-    public string? MotivoDaRemocao { get; private set; }
+    public Guid AtendimentoId { get; private set; }
 
     public Guid PacienteId { get; private set; }
 

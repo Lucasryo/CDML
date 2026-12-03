@@ -34,7 +34,7 @@ public sealed class ServicoDosProcedimentosNoBalcao(IDadosDoFinanceiro dados, IU
         var paciente = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == a.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false) ?? "Paciente";
         var profissional = await ContaDoAgendamento.NomeDoProfissionalAsync(Dados, a.ProfissionalId, ct).ConfigureAwait(false);
         var extra = await ExtraAsync(a.Id, rastrear: false, ct).ConfigureAwait(false);
-        var opcoes = (await OpcoesAsync(a, ct).ConfigureAwait(false)).Select(o => new ProcedimentoParaAcrescentar(o.Id, o.Codigo, o.Descricao, o.Preco.Valor, o.Grupo)).ToList();
+        var opcoes = (await OpcoesAsync(a, ct).ConfigureAwait(false)).Select(o => new ProcedimentoParaAcrescentar(o.Id, o.Codigo, o.Descricao, o.Preco.Valor)).ToList();
         var feitos = await Dados.ListarAsync(Dados.Ler<ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo).OrderBy(p => p.MarcadoEm), ct).ConfigureAwait(false);
         var podeTirar = extra is null || Recebido(extra) == 0m;
         var tabela = a.TabelaDoConvenioId is { } t
@@ -147,7 +147,7 @@ public sealed class ServicoDosProcedimentosNoBalcao(IDadosDoFinanceiro dados, IU
     private static decimal Recebido(Titulo t) => t.Parcelas.Sum(p => p.ValorBaixado);
 
     /// <summary>Uma opção da lista: o serviço (ou o procedimento com código) e o preço que vale para este horário hoje.</summary>
-    private sealed record Opcao(Guid Id, PrecoDoParticular Preco, string Descricao, string? Codigo, string Grupo);
+    private sealed record Opcao(Guid Id, PrecoDoParticular Preco, string Descricao, string? Codigo);
 
     /// <summary>
     /// A lista de Serviços e preços para este horário, com a regra única do preço (<see cref="ContaDoAgendamento.PrecoPeloCatalogoAsync"/>:
@@ -166,13 +166,13 @@ public sealed class ServicoDosProcedimentosNoBalcao(IDadosDoFinanceiro dados, IU
             if (await ContaDoAgendamento.PrecoPeloCatalogoAsync(Dados, precos.Where(p => p.Tipo == t.Natureza).ToList(), t.Natureza, t.CodigoDoProcedimento, a.ProfissionalId,
                     Hoje, t.Id, tabela, ct).ConfigureAwait(false) is { Valor: > 0 } preco)
             {
-                opcoes.Add(new Opcao(t.Id, preco, t.Nome, t.CodigoDoProcedimento ?? preco.CodigoDoProcedimento, Agendamento.Rotulo(t.Natureza)));
+                opcoes.Add(new Opcao(t.Id, preco, t.Nome, t.CodigoDoProcedimento ?? preco.CodigoDoProcedimento));
             }
         }
 
         var codigos = opcoes.Where(o => o.Codigo is not null).Select(o => o.Codigo).ToHashSet(StringComparer.Ordinal);
         opcoes.AddRange(RegrasDosProcedimentos.Opcoes(precos, a.ProfissionalId, Hoje, tabela).Where(p => !codigos.Contains(p.CodigoDoProcedimento))
-            .Select(p => new Opcao(p.Id, p, p.Descricao, p.CodigoDoProcedimento, "Procedimento")));
+            .Select(p => new Opcao(p.Id, p, p.Descricao, p.CodigoDoProcedimento)));
         return [.. opcoes.OrderBy(o => o.Descricao, StringComparer.Create(PtBr, true))];
     }
 

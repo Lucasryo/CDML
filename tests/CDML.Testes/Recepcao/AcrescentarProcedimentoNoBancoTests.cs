@@ -119,8 +119,10 @@ public class AcrescentarProcedimentoNoBancoTests
         await ReceberAsync(a, ag, 300m);
         var tela = (await Acrescimos(a).PrepararAsync(ag))!;
         (tela.Bloqueio, tela.Convenio, tela.Tabela, tela.PodeMudarValor).Should().Be(((string?)null, false, "Particular", false));
-        tela.Opcoes.Where(o => o.Codigo is not null).Select(o => (o.Codigo, o.Valor, o.Grupo)).Should()
-            .BeEquivalentTo([((string?)Curativo, 60m, "Procedimento"), (Infiltracao, 120m, "Procedimento")], "os procedimentos com código da tabela do particular");
+        tela.Opcoes.Where(o => o.Codigo is not null).Select(o => (o.Codigo, o.Valor)).Should()
+            .BeEquivalentTo([((string?)Curativo, 60m), (Infiltracao, 120m)], "os procedimentos com código da tabela do particular");
+        tela.Opcoes.Select(o => o.Descricao).Should().BeInAscendingOrder(StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true),
+            "lista única em ordem alfabética: a recepção procura pelo nome");
         (await LinhaAsync(a, ag)).ExtraAReceber.Should().BeFalse("antes, nada a mais");
 
         (await AcrescentarAsync(a, ag, Curativo)).Should().Be(60m);

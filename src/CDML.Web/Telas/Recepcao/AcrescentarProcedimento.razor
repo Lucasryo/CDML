@@ -23,17 +23,14 @@
         else
         {
             @if (_tela.Bloqueio is { } bloqueio) {<Aviso Tipo="atencao" data-acrescimo-bloqueado>@bloqueio</Aviso>}
-            @if (_tela.Convenio) {<Aviso Tipo="info" Compacto="true" data-acrescimo-convenio>Atendimento de convênio: o procedimento a mais é particular, pago pelo paciente (não entra na guia).</Aviso>}
+            @if (_tela.Convenio) {<Aviso Tipo="info" Compacto="true" data-acrescimo-convenio>Atendimento de convênio: o procedimento a mais é particular, pago pelo paciente.</Aviso>}
             @if (_r is { Ok: false } r && SemCampo(r)) {<Aviso Tipo="erro" data-recusa>@r.FraseSemCampo</Aviso>}
-            @if (_tela.Bloqueio is null)
+            @if (_tela.Bloqueio is null && _tela.Opcoes.Count > 0)
             {
-                @if (_tela.Opcoes.Count == 0)
-                {
-                    <EstadoVazio Titulo="Nenhum procedimento nesta tabela" Texto="@($"Serviços e preços não tem procedimento com código na tabela {_tela.Tabela}. O financeiro cadastra lá.")" data-acrescimo-vazio />
-                }
-                else
-                {
-                    <div class="pilha g-8">
+                @* A partir de 768, duas colunas: a lista rola sozinha à esquerda; à direita o que se informa, o total e o que já está no
+                   atendimento, sempre à vista (Design e UX, v109). No celular, uma coluna, com o resumo antes do pé. *@
+                <div class="detalhe-grande__colunas" data-colunas-do-acrescimo>
+                    <div class="pilha g-8 acrescimo__lista" data-coluna="lista">
                         <ListaDeEscolha Id="ap-procedimento" RotuloAcessivel="@($"Serviços e preços · {_tela.Tabela}")" Itens="Itens" Escolhido="@_opcaoId?.ToString()" OnEscolher="Escolher"
                                         RotuloDaBusca="Nome ou código do procedimento" BuscaAPartirDe="6" />
                         @if (_r?.Erro("Procedimento") is { } erroDoProcedimento)
@@ -41,57 +38,42 @@
                             <p class="erro-msg" id="ap-procedimento-erro" role="alert" data-erro-campo><Icone Nome="erro" /><span>@erroDoProcedimento</span></p>
                         }
                     </div>
-                    <div class="grade grade--2">
-                        <CampoTexto Rotulo="Quantidade" Id="ap-quantidade" Numerico="true" Maximo="2" Valor="@_quantidade" ValorChanged="v => _quantidade = v" Erro="@_r?.Erro("Quantidade")" />
-                        @if (_tela.PodeMudarValor)
+                    <div class="detalhe-grande__bloco" data-coluna="conta">
+                        <div class="grade grade--2">
+                            <CampoTexto Rotulo="Quantidade" Id="ap-quantidade" Numerico="true" Maximo="2" Valor="@_quantidade" ValorChanged="v => _quantidade = v" Erro="@_r?.Erro("Quantidade")" />
+                            @if (_tela.PodeMudarValor)
+                            {
+                                <CampoDinheiro Rotulo="Valor de cada" Id="ap-valor" Opcional="true" Valor="_valor" ValorChanged="v => _valor = v" Erro="@_r?.Erro("Valor")"
+                                               Dica="Em branco, o da tabela. Mudar pede o motivo." />
+                            }
+                        </div>
+                        @if (ForaDaTabela)
                         {
-                            <CampoDinheiro Rotulo="Valor de cada" Id="ap-valor" Opcional="true" Valor="_valor" ValorChanged="v => _valor = v" Erro="@_r?.Erro("Valor")"
-                                           Dica="Em branco, o da tabela. Mudar pede o motivo." />
+                            <CampoTexto Rotulo="Motivo do valor fora da tabela" Id="ap-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_r?.Erro("Motivo")" />
                         }
+                        @if (Escolhido is { } p)
+                        {
+                            <ResumoDaAcao data-resumo-do-acrescimo>
+                                <LinhaDoResumo Rotulo="Procedimento">@p.Descricao@(p.Codigo is { } codigo ? $" · {codigo}" : string.Empty)</LinhaDoResumo>
+                                <LinhaDoResumo Rotulo="Valor" Forte="true" data-valor-do-acrescimo><span class="num">@(Total is { } t ? Formato.Dinheiro(t) : "—")</span></LinhaDoResumo>
+                                <LinhaDoResumo Rotulo="Fica a receber no extra" Selo="Receber extra" TipoDoSelo="info" data-fica-a-receber>
+                                    <span class="num">@(Total is { } total ? Formato.Dinheiro(total + (_tela.ExtraEmAberto ?? 0m)) : "—")</span>
+                                </LinhaDoResumo>
+                            </ResumoDaAcao>
+                        }
+                        @FeitosNaTela
+                        @TirarNaTela
                     </div>
-                    @if (ForaDaTabela)
-                    {
-                        <CampoTexto Rotulo="Motivo do valor fora da tabela" Id="ap-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_r?.Erro("Motivo")" />
-                    }
-                    @if (Escolhido is { } p)
-                    {
-                        <ResumoDaAcao data-resumo-do-acrescimo>
-                            <LinhaDoResumo Rotulo="Procedimento">@p.Descricao@(p.Codigo is { } codigo ? $" · {codigo}" : string.Empty)</LinhaDoResumo>
-                            <LinhaDoResumo Rotulo="Valor" Forte="true" data-valor-do-acrescimo><span class="num">@(Total is { } t ? Formato.Dinheiro(t) : "—")</span></LinhaDoResumo>
-                            <LinhaDoResumo Rotulo="Fica a receber no extra" Selo="Receber extra" TipoDoSelo="info" data-fica-a-receber>
-                                <span class="num">@(Total is { } total ? Formato.Dinheiro(total + (_tela.ExtraEmAberto ?? 0m)) : "—")</span>
-                            </LinhaDoResumo>
-                        </ResumoDaAcao>
-                    }
+                </div>
+            }
+            else
+            {
+                @if (_tela.Bloqueio is null)
+                {
+                    <EstadoVazio Titulo="Nenhum procedimento nesta tabela" Texto="@($"Serviços e preços não tem procedimento com código na tabela {_tela.Tabela}. O financeiro cadastra lá.")" data-acrescimo-vazio />
                 }
-            }
-            @if (_tela.Feitos.Count > 0)
-            {
-                <section class="pilha g-8" aria-labelledby="ap-feitos" data-procedimentos-do-dia>
-                    <h3 id="ap-feitos" class="t-14">Já neste atendimento</h3>
-                    <ul class="lista-simples">
-                        @foreach (var f in _tela.Feitos)
-                        {
-                            <li data-procedimento-feito="@f.Id">
-                                <Celula Sub="@Sub(f)">@f.Descricao@(f.Quantidade > 1 ? $" × {f.Quantidade}" : string.Empty)</Celula>
-                                <span class="linha g-8"><span class="num">@Formato.Dinheiro(f.Valor)</span>
-                                    @if (f.PodeTirar && _tirando is null) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirTirar(f)" RotuloAcessivel="@($"Tirar {f.Descricao}")" data-acao="tirar-acrescido">Tirar…</Botao>}</span>
-                            </li>
-                        }
-                    </ul>
-                    @if (!_tela.Feitos.Any(f => f.PodeTirar) && _tela.Feitos.Any(f => f.DaRecepcao))
-                    {
-                        <p class="t-12 suave" data-so-por-estorno>O extra já foi recebido: para desfazer, devolva o pagamento pelo recibo (a devolução volta o valor ao paciente).</p>
-                    }
-                </section>
-            }
-            @if (_tirando is { } tirar)
-            {
-                <ResumoDaAcao data-tirar-procedimento>
-                    <LinhaDoResumo Rotulo="Tirar" Forte="true">@tirar.Descricao · <span class="num">@Formato.Dinheiro(tirar.Valor)</span></LinhaDoResumo>
-                    <CampoTexto Rotulo="Por que vai tirar" Id="ap-motivo-tirar" Valor="@_motivoDeTirar" ValorChanged="v => _motivoDeTirar = v" Maximo="300"
-                                Erro="@(_rTirar?.Erro("MotivoDeTirar") ?? _rTirar?.Erro("Procedimento"))" Dica="Por exemplo: o paciente desistiu." data-foco />
-                </ResumoDaAcao>
+                @FeitosNaTela
+                @TirarNaTela
             }
         }
     </ChildContent>
@@ -137,7 +119,7 @@
     private string? Subtitulo => _tela is { } t ? $"{t.Paciente} · com {t.Profissional} · tabela {t.Tabela}" : null;
 
     private IReadOnlyList<ItemDeEscolha> Itens => _tela is { } t
-        ? [.. t.Opcoes.Select(o => new ItemDeEscolha(o.Id.ToString(), o.Descricao, Apoio: Formato.Dinheiro(o.Valor), Grupo: o.Grupo, Inteiro: $"{o.Descricao} · {Formato.Dinheiro(o.Valor)}"))]
+        ? [.. t.Opcoes.Select(o => new ItemDeEscolha(o.Id.ToString(), o.Descricao, Apoio: Formato.Dinheiro(o.Valor), Inteiro: $"{o.Descricao} · {Formato.Dinheiro(o.Valor)}"))]
         : [];
 
     private ProcedimentoParaAcrescentar? Escolhido => _tela?.Opcoes.FirstOrDefault(o => o.Id == _opcaoId);
@@ -205,4 +187,42 @@
     }
 
     private Task FecharAsync() => OnFechar.InvokeAsync();
+
+    /// <summary>"Já neste atendimento": o que o médico marcou e o que a recepção acrescentou, com "Tirar…" no que ainda se tira.</summary>
+    private RenderFragment FeitosNaTela => __builder =>
+    {
+        if (_tela is { Feitos.Count: > 0 } tela)
+        {
+            <section class="pilha g-8" aria-labelledby="ap-feitos" data-procedimentos-do-dia>
+                <h3 id="ap-feitos" class="t-14">Já neste atendimento</h3>
+                <ul class="lista-simples">
+                    @foreach (var f in tela.Feitos)
+                    {
+                        <li data-procedimento-feito="@f.Id">
+                            <Celula Sub="@Sub(f)">@f.Descricao@(f.Quantidade > 1 ? $" × {f.Quantidade}" : string.Empty)</Celula>
+                            <span class="linha g-8"><span class="num">@Formato.Dinheiro(f.Valor)</span>
+                                @if (f.PodeTirar && _tirando is null) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirTirar(f)" RotuloAcessivel="@($"Tirar {f.Descricao}")" data-acao="tirar-acrescido">Tirar…</Botao>}</span>
+                        </li>
+                    }
+                </ul>
+                @if (!tela.Feitos.Any(f => f.PodeTirar) && tela.Feitos.Any(f => f.DaRecepcao))
+                {
+                    <p class="t-12 suave" data-so-por-estorno>O extra já foi recebido: para desfazer, devolva o pagamento pelo recibo (a devolução volta o valor ao paciente).</p>
+                }
+            </section>
+        }
+    };
+
+    /// <summary>O motivo de tirar, aberto pelo "Tirar…".</summary>
+    private RenderFragment TirarNaTela => __builder =>
+    {
+        if (_tirando is { } tirar)
+        {
+            <ResumoDaAcao data-tirar-procedimento>
+                <LinhaDoResumo Rotulo="Tirar" Forte="true">@tirar.Descricao · <span class="num">@Formato.Dinheiro(tirar.Valor)</span></LinhaDoResumo>
+                <CampoTexto Rotulo="Por que vai tirar" Id="ap-motivo-tirar" Valor="@_motivoDeTirar" ValorChanged="v => _motivoDeTirar = v" Maximo="300"
+                            Erro="@(_rTirar?.Erro("MotivoDeTirar") ?? _rTirar?.Erro("Procedimento"))" Dica="Por exemplo: o paciente desistiu." data-foco />
+            </ResumoDaAcao>
+        }
+    };
 }
