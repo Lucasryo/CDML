@@ -172,6 +172,9 @@ public class RecepcaoTelaTests : ContextoDasTelas
     {
         var t = Abrir<RecepcaoDoDia>(x => x.FindAll("tr[data-linha]").Count > 0);
         NaFila(t, () => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Lucas Henrique Barros", StringComparison.Ordinal)).Click());
+        // v109: o horário por convênio pergunta como vai pagar hoje; a carteirinha aparece ao escolher o convênio.
+        Esperar(t, () => t.FindAll("#ch-pagamento-convenio").Count == 1);
+        NaFila(t, () => t.Find("#ch-pagamento-convenio").Click());
         Esperar(t, () => t.FindAll("#ch-carteirinha").Count == 1);
         t.Find("#ch-telefone").GetAttribute("value").Should().Be("(00) 90009-1009", "o telefone vem do cadastro");
         t.Find("#ch-carteirinha").GetAttribute("value").Should().Be("AUR-0042-5523", "a carteirinha do convênio no dia vem do cadastro");

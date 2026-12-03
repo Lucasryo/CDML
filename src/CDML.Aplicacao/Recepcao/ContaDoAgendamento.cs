@@ -115,7 +115,10 @@ public static class ContaDoAgendamento
         ArgumentNullException.ThrowIfNull(auditar);
         var chave = ServicoDoBalcao.ChaveDoAtendimento(a.Id);
         // v104: a conta cancelada à mão guarda a chave (a regra libera a dela): quem cancelou decidiu, e a chave única recusaria a segunda.
-        if (a.ConvenioId is not null || await dados.ExisteAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave), ct).ConfigureAwait(false))
+        // v109 (defeito da chegada): a conta lançada neste mesmo ato e ainda não salva também conta (a troca para particular lança no
+        // Alinhar e a chegada chama o LancarSeFaltar logo depois; o banco ainda não a vê e a chave única recusava o salvar).
+        if (a.ConvenioId is not null || dados.Pendentes<Titulo>().Any(t => t.ChaveDeOrigem == chave)
+            || await dados.ExisteAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave), ct).ConfigureAwait(false))
         {
             return null;
         }
@@ -229,7 +232,9 @@ public static class ContaDoAgendamento
     /// <summary>O valor da tabela para o balcão: a consulta mais os procedimentos marcados no consultório (mesma conta da finalização).</summary>
     internal static async Task<decimal?> ValorDaTabelaAsync(IDadosDoFinanceiro dados, Agendamento a, PrecoDoParticular? preco, CancellationToken ct)
     {
-        var procedimentos = await dados.ListarAsync(dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo), ct).ConfigureAwait(false);
+        // v109: o que a recepção acrescentou já está na conta do extra (cobrado no ato): a tabela da consulta não o soma de novo.
+        var procedimentos = await dados.ListarAsync(dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo && !p.AcrescentadoNaRecepcao), ct)
+            .ConfigureAwait(false);
         // v95 (dono, 29/11: "Retira isso de retorno grátis"): o retorno é um tipo comum e cobra o preço dele na tabela (que pode ser R$ 0,00).
         return Dominio.Consultorio.RegrasDosProcedimentos.ValorNoBalcao(preco?.Valor, procedimentos);
     }

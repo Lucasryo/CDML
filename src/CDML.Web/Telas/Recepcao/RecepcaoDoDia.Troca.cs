@@ -18,6 +18,29 @@ public partial class RecepcaoDoDia
         if (a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou) yield break;
         if (Usuario.Pode(P.Agendar)) yield return new("trocar-atendimento", "Trocar atendimento", "texto", Cb(() => AbrirTrocaAsync(a, soValor: false)));
         if (a.Particular && Usuario.Pode(P.AjustarValorDoAtendimento)) yield return new("ajustar-valor", "Ajustar valor", "texto", Cb(() => AbrirTrocaAsync(a, soValor: true)));
+        if (PodeAcrescentar(a)) yield return new("acrescentar-procedimento", "Acrescentar procedimento", "texto", Cb(() => AbrirAcrescimoAsync(a)));
+    }
+
+    // v109 (dono, 03/12/2026: "precisa acrescentar procedimento"): o pop-out AcrescentarProcedimento, também daqui (a .razor não cresce).
+    private Guid? _acrescentando;
+
+    /// <summary>A linha de hoje de quem chegou, está em atendimento ou foi atendido, antes da saída; com a permissão de receber no balcão.</summary>
+    private bool PodeAcrescentar(AgendamentoNaTela a) => a.Data == Relogio.Hoje && a.SaiuEm is null && Usuario.Pode(P.ReceberNoBalcao)
+        && a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido;
+
+    /// <summary>O extra acrescentado na chegada se recebe sem dar saída (o paciente ainda vai ser atendido).</summary>
+    private static bool AntesDoAtendimento(AgendamentoNaTela a) => a.Situacao == SituacaoDoAgendamento.Chegou;
+
+    private async Task ExtraRecebidoAsync()
+    {
+        await SelecionarAsync(null);
+        await CarregarAsync();
+    }
+
+    private async Task AbrirAcrescimoAsync(AgendamentoNaTela a)
+    {
+        await SelecionarAsync(null);
+        _acrescentando = a.AgendamentoId;
     }
 
     private async Task AbrirTrocaAsync(AgendamentoNaTela a, bool soValor)

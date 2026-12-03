@@ -335,15 +335,29 @@ public sealed record FilaDoDia(DateOnly Data, ResumoDoDia Resumo, IReadOnlyList<
 
 /// <summary>O que o sistema sabe na chegada, para a recepção conferir (regra de UX 3): telefone e a carteirinha do convênio no dia.</summary>
 /// <param name="Prioridade">As condições já marcadas neste horário ou, se nenhuma, as permanentes da última chegada (o sistema preenche).</param>
+/// <param name="ConvenioDoCadastroId">
+/// v109 (dono, 03/12/2026: "perguntar sempre quando o paciente está cadastrado com convênio"): o horário é particular e o paciente tem
+/// carteirinha ativa de uma operadora ANS ativa. A chegada pergunta "Como vai pagar hoje?"; a carteirinha vem nos campos acima.
+/// </param>
 public sealed record DadosDaChegada(Guid AgendamentoId, string Paciente, string? Telefone, Guid? ConvenioId, string? Convenio, Guid? CarteirinhaId,
     string? NumeroDaCarteirinha, DateOnly? ValidadeDaCarteirinha, string? Aviso, string? Endereco = null,
-    CondicaoDePrioridade Prioridade = CondicaoDePrioridade.Nenhuma, DateOnly? DataDeNascimento = null, bool FichaIncompleta = false);
+    CondicaoDePrioridade Prioridade = CondicaoDePrioridade.Nenhuma, DateOnly? DataDeNascimento = null, bool FichaIncompleta = false,
+    Guid? ConvenioDoCadastroId = null);
 
 /// <summary>O que a recepção conferiu. Telefone e carteirinha mudados entram no mesmo salvamento da chegada.</summary>
 /// <param name="Endereco">Nulo: não mexe no endereço.</param>
 /// <param name="TrocarConvenio">Verdadeiro: o paciente vai por <paramref name="ConvenioId"/> (nulo = particular) em vez do marcado.</param>
+/// <param name="PagamentoEscolhido">v109: a resposta da recepção a "Como vai pagar hoje?" (nula: não foi perguntado). Vai para a trilha.</param>
 public sealed record ConferenciaDaChegada(string? Telefone, string? NumeroDaCarteirinha, DateOnly? ValidadeDaCarteirinha, string? Endereco = null,
-    CondicaoDePrioridade Prioridade = CondicaoDePrioridade.Nenhuma, bool TrocarConvenio = false, Guid? ConvenioId = null);
+    CondicaoDePrioridade Prioridade = CondicaoDePrioridade.Nenhuma, bool TrocarConvenio = false, Guid? ConvenioId = null,
+    PagamentoNaChegada? PagamentoEscolhido = null);
+
+/// <summary>v109: como o paciente com convênio vai pagar hoje, escolhido na chegada (nunca pré-escolhido).</summary>
+public enum PagamentoNaChegada
+{
+    Convenio,
+    Particular,
+}
 
 /// <summary>O que a marcação de atendido devolve: se a guia foi ao faturamento ou ficou pendente (com o motivo). Nunca valor.</summary>
 public sealed record AtendimentoConcluido(GuiaDoAtendimento Guia, string? MotivoDaGuiaPendente);

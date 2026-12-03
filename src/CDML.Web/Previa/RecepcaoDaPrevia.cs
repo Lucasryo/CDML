@@ -35,6 +35,12 @@ public sealed class DadosEmMemoria : IDadosDoFinanceiro
         lock (_trava) _pendentes.Add(entidade);
     }
 
+    public IReadOnlyList<T> Pendentes<T>()
+        where T : class
+    {
+        lock (_trava) return _pendentes.OfType<T>().ToList();
+    }
+
     public void Remover<T>(T entidade)
         where T : class
     {
@@ -194,6 +200,13 @@ public sealed partial class RecepcaoDaPrevia
     {
         var (dados, usuario, relogio) = Partes(sp);
         return new TrocaDeAtendimentoSobreOMotor(new ServicoDaTrocaDeAtendimento(dados, usuario, relogio, _calendario));
+    }
+
+    /// <summary>v109: acrescentar procedimento na recepção, na prévia: o motor de verdade sobre os dados fictícios.</summary>
+    public IProcedimentosNoBalcaoNaTela ProcedimentosNoBalcao(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new ProcedimentosNoBalcaoSobreOMotor(new ServicoDosProcedimentosNoBalcao(dados, usuario, relogio, _calendario));
     }
 
     public ITabelaDoParticularNaTela TabelaDoParticular(IServiceProvider sp)

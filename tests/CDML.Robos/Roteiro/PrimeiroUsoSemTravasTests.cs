@@ -33,6 +33,7 @@ public sealed class PrimeiroUsoSemTravasTests(AmbienteDosRobos ambiente) : RoboB
             var linha = p.Locator("tbody tr").Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") })
                 .Filter(new() { HasText = "Particular" }).Filter(new() { HasNotText = "não vem" }).Filter(new() { HasNotText = "Pacote" }).First;
             await linha.Locator("[data-paciente]").ClickAsync();   // no nome: a linha tem os botões Receber, Chegou e Faltou
+            await Ajuda.ParticularSePerguntarAsync(p);   // v109: com carteirinha no cadastro, a chegada pergunta como vai pagar
             var receber = p.Locator("[data-receber-na-chegada]");
             await Expect(receber).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await Ajuda.AbaAsync(receber.Locator("#aba-dinheiro"));
