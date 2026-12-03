@@ -24,7 +24,7 @@ public sealed partial class DocumentosProfissionaisTests(AmbienteDosRobos ambien
         var paciente = await PacienteAsync(s);
 
         s.Passo("Tipo: laudo");
-        await p.Locator($"{Fluxo} [data-fluxo-pilulas=nd-tipo] [data-valor=laudo]").ClickAsync();
+        await p.Locator($"{Fluxo} [data-grade-de-opcoes=nd-tipo] [data-valor=laudo]").ClickAsync();
         await ProximoAsync(s);
 
         s.Passo("Texto: o médico escreve o laudo; os dados da ficha vêm no cabeçalho da folha (sem marcadores, dono 27/11)");
@@ -53,7 +53,7 @@ public sealed partial class DocumentosProfissionaisTests(AmbienteDosRobos ambien
         var paciente = await PacienteAsync(s);
 
         s.Passo("Tipo: atestado");
-        await p.Locator($"{Fluxo} [data-fluxo-pilulas=nd-tipo] [data-valor=atestado]").ClickAsync();
+        await p.Locator($"{Fluxo} [data-grade-de-opcoes=nd-tipo] [data-valor=atestado]").ClickAsync();
         await ProximoAsync(s);
         await ProximoAsync(s); // o texto do atestado (1 dia por padrão)
 
@@ -128,7 +128,7 @@ public sealed partial class DocumentosProfissionaisTests(AmbienteDosRobos ambien
         await ProximoAsync(s);
 
         s.Passo("Tipo: laudo; no passo Texto, o que falta aparece FORA da folha, destacado, com o atalho");
-        await p.Locator($"{Fluxo} [data-fluxo-pilulas=nd-tipo] [data-valor=laudo]").ClickAsync();
+        await p.Locator($"{Fluxo} [data-grade-de-opcoes=nd-tipo] [data-valor=laudo]").ClickAsync();
         await ProximoAsync(s);
         if (await p.Locator($"{Fluxo} #nd-especialidade").CountAsync() > 0) await PreencherAsync(p.Locator($"{Fluxo} #nd-especialidade"), "Clínica médica");
         await PreencherAsync(p.Locator($"{Fluxo} #nd-texto"), "Laudo fictício do robô: avaliação clínica sem alterações.");
@@ -186,7 +186,7 @@ public sealed partial class DocumentosProfissionaisTests(AmbienteDosRobos ambien
     private static async Task<string> PacienteAsync(Sessao s, int qual = 0, bool avancar = true)
     {
         var p = s.Pagina;
-        var hoje = p.Locator($"{Fluxo} [data-fluxo-pilulas=nd-recentes] button[data-valor]");
+        var hoje = p.Locator($"{Fluxo} [data-lista-de-escolha=nd-hoje] button[data-valor]");
         if (await hoje.CountAsync() > qual)
         {
             await hoje.Nth(qual).ClickAsync();

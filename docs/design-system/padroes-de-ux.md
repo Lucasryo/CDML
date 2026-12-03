@@ -47,6 +47,16 @@ busca, é o `CampoEscolha`.
 
 O `CampoSelecao` (o `<select>` nativo) fica só para lista fixa de 5 opções, sem apoio, enquanto não vira pílula ou escolha.
 
+**Escolha à vista dentro de um guia (v108, dono, 03/12/2026: "esses seletores estão muito feios").** Pílulas
+(`PilulasDoFluxo`) só para 4 opções ou menos. Com mais:
+- `ListaDeEscolha`: uma linha por opção, com fio (hora · nome · apoio); seta quando um clique já aplica (pacientes de hoje),
+  visto quando marca (modelos). Busca sozinha com mais de 6; grupos com título e contagem.
+- `GradeDeOpcoes`: 5 a 8 opções curtas em cartões iguais, 2 por linha, sem ícone; com `Recolher`, a escolha vira a linha
+  "Documento  Laudo  Trocar".
+- `EscolhaDeHorario`: faixa de 7 dias (riscado: não atende) com setas de semana e "Outro dia", e os livres em Manhã e Tarde,
+  com o ponto no próximo livre.
+- A grafia normal dos nomes (`GrafiaNaTela`) vale só na tela; a folha e o cadastro ficam como foram gravados.
+
 ## 2. Pop-out grande de detalhe e de ação
 
 - **Detalhe** (a ficha, o recebimento, o atendimento do repasse) e **formulário de ato** (agendar, receber, emitir,

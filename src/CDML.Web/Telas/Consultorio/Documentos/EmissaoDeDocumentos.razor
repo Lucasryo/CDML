@@ -246,7 +246,18 @@
     private bool PodeEmitir => Assina || EmNome;
 
     /// <summary>Os pacientes de hoje, em pílulas no passo Paciente do fluxo.</summary>
-    private IReadOnlyList<Opcao> Recentes => (_leitura.Dado?.Linhas ?? []).DistinctBy(l => l.PacienteId).Take(8).Select(l => new Opcao(l.PacienteId.ToString(), l.Paciente)).ToList();
+    /// <summary>v108: os pacientes de hoje em linhas (hora · nome · situação), pela hora (sem hora no fim); o de agora em destaque.</summary>
+    private IReadOnlyList<ItemDeEscolha> Recentes => (_leitura.Dado?.Linhas ?? []).DistinctBy(l => l.PacienteId).OrderBy(l => l.SemHorario).ThenBy(l => l.Horario)
+        .Select(l => new ItemDeEscolha(l.PacienteId.ToString(), l.Paciente, l.SemHorario ? null : l.Horario.ToString("HH:mm", Formato.PtBr), SituacaoNaLista(l.Situacao),
+            Destaque: l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento)).ToList();
+
+    private static string SituacaoNaLista(SituacaoDoAtendimentoClinico s) => s switch
+    {
+        SituacaoDoAtendimentoClinico.Chamado => "Chamado",
+        SituacaoDoAtendimentoClinico.EmAtendimento => "Em atendimento",
+        SituacaoDoAtendimentoClinico.Finalizado => "Atendido",
+        _ => "Aguardando",
+    };
 
     private void FecharNovo() => (_novo, _rascunho, _novoPara) = (false, null, null);
 

@@ -38,7 +38,7 @@ public sealed class DocumentoSemAtendimentoTests(AmbienteDosRobos ambiente) : Ro
                 await Expect(janela.Locator("[data-fluxo-onde]")).ToContainTextAsync(nome);
                 await proximo.ClickAsync();
                 s.Passo("Atestado");
-                await janela.Locator("[data-fluxo-pilulas=nd-tipo] [data-valor=atestado]").ClickAsync();
+                await janela.Locator("[data-grade-de-opcoes=nd-tipo] [data-valor=atestado]").ClickAsync();
                 await proximo.ClickAsync();
                 await Expect(janela.Locator("#nd-dias")).ToHaveValueAsync("1");
                 await Expect(janela.Locator("[data-folha-ao-lado] [data-documento=atestado]")).ToBeVisibleAsync();

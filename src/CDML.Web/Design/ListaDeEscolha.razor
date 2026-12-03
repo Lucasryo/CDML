@@ -1,0 +1,97 @@
+@* v108 (dono, 03/12/2026: "esses seletores estão muito feios"): a escolha com mais de 4 opções em linhas, no lugar das
+   pílulas. Uma linha por opção, com fio: hora (quando há), nome numa linha só (reticências), apoio curto e, à direita, a seta
+   (SoAplica: um clique já aplica e segue, como os pacientes de hoje) ou o visto da escolhida (os modelos). Com mais de
+   BuscaAPartirDe linhas, a busca aparece em cima (sem acento, no nome e no apoio). Linhas com Grupo saem em blocos com título
+   e contagem, na ordem em que o grupo aparece. Cada linha é um botão: Tab anda, Enter ou espaço escolhe; a escolhida diz
+   aria-pressed="true". Robôs: data-lista-de-escolha="{Id}" no bloco e data-valor em cada linha. *@
+
+<div class="escolha-lista" data-lista-de-escolha="@Id">
+    @if (ComBusca)
+    {
+        <label class="escolha-lista__busca">
+            <span class="so-leitor">@RotuloDaBusca</span><Icone Nome="busca" />
+            <input class="entrada" type="search" id="@($"{Id}-busca")" placeholder="@RotuloDaBusca" value="@_busca" autocomplete="off"
+                   @oninput="e => _busca = e.Value?.ToString() ?? string.Empty" data-busca-da-lista />
+        </label>
+    }
+    @{ var visiveis = Visiveis(); }
+    @foreach (var (grupo, n) in visiveis.GroupBy(i => i.Grupo ?? Rotulo).Select((g, n) => (g, n)))
+    {
+        var idDoTitulo = $"{Id}-grupo-{n}";
+        @if (!string.IsNullOrEmpty(grupo.Key))
+        {
+            <p class="escolha-lista__titulo" id="@idDoTitulo">@grupo.Key @if (Contagem) { <span class="n">@grupo.Count()</span> }</p>
+        }
+        <ul class="escolha-lista__linhas" data-grupo="@grupo.Key" aria-labelledby="@(string.IsNullOrEmpty(grupo.Key) ? null : idDoTitulo)" aria-label="@(string.IsNullOrEmpty(grupo.Key) ? RotuloAcessivel : null)">
+            @foreach (var item in grupo)
+            {
+                var escolhida = !SoAplica && item.Valor == Escolhido;
+                <li>
+                    <button type="button" class="@(item.Destaque ? "escolha-linha escolha-linha--agora" : "escolha-linha")" data-valor="@item.Valor"
+                            aria-pressed="@(SoAplica ? null : escolhida ? "true" : "false")" aria-label="@item.Inteiro" @onclick="() => OnEscolher.InvokeAsync(item.Valor)">
+                        @if (item.Hora is not null) { <span class="escolha-linha__hora">@item.Hora</span> }
+                        <span class="escolha-linha__nome" title="@(item.Inteiro ?? item.Rotulo)">@item.Rotulo</span>
+                        @if (item.Apoio is not null)
+                        {
+                            if (item.Destaque) { <Selo Texto="@item.Apoio" Tipo="info" /> }
+                            else { <span class="escolha-linha__apoio">@item.Apoio</span> }
+                        }
+                        @if (SoAplica) { <Icone Nome="direita" /> }
+                        else { <Icone Nome="check" Classe="escolha-linha__marca" /> }
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+    @if (visiveis.Count == 0 && _busca.Length > 0)
+    {
+        <p class="escolha-lista__vazio" role="status" data-lista-sem-achados>Nada com “@_busca”.</p>
+    }
+</div>
+
+@code {
+    /// <summary>A partir de quantas linhas a busca aparece (o desenho aprovado: mais de 6).</summary>
+    public const int BuscaPadrao = 7;
+
+    /// <summary>A raiz dos ids e o data-lista-de-escolha do bloco (nd-hoje, nd-modelo, fa-sugestoes).</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+
+    /// <summary>O título das linhas sem grupo ("Hoje"). Vazio: sem título (as linhas ficam com <see cref="RotuloAcessivel"/>).</summary>
+    [Parameter] public string? Rotulo { get; set; }
+
+    /// <summary>O nome da lista para o leitor de tela quando ela não tem título.</summary>
+    [Parameter] public string? RotuloAcessivel { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<ItemDeEscolha> Itens { get; set; } = [];
+
+    /// <summary>O valor escolhido (fica em lagoa clara, com o visto). Sem efeito com <see cref="SoAplica"/>.</summary>
+    [Parameter] public string? Escolhido { get; set; }
+
+    [Parameter] public EventCallback<string> OnEscolher { get; set; }
+
+    /// <summary>Um clique aplica e segue: a linha leva a seta e não fica marcada.</summary>
+    [Parameter] public bool SoAplica { get; set; }
+
+    /// <summary>A contagem ao lado do título ("Hoje 12").</summary>
+    [Parameter] public bool Contagem { get; set; } = true;
+
+    [Parameter] public int BuscaAPartirDe { get; set; } = BuscaPadrao;
+
+    [Parameter] public string RotuloDaBusca { get; set; } = "Procurar";
+
+    private string _busca = string.Empty;
+
+    private bool ComBusca => Itens.Count >= BuscaAPartirDe;
+
+    private List<ItemDeEscolha> Visiveis()
+    {
+        var termo = BuscaDeEscolha.Normalizar(_busca);
+        if (!ComBusca || termo.Length == 0) return Itens.ToList();
+        var partes = termo.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return Itens.Where(i =>
+        {
+            var texto = BuscaDeEscolha.Normalizar($"{i.Rotulo} {i.Apoio} {i.Grupo} {i.Hora}");
+            return partes.All(p => texto.Contains(p, StringComparison.Ordinal));
+        }).ToList();
+    }
+}

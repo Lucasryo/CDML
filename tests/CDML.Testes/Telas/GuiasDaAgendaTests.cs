@@ -113,18 +113,23 @@ public class GuiasDaAgendaTests : ContextoDasTelas
         Ligado(t, "remarcar").Should().BeTrue();
 
         // O primeiro dia útil à frente em que o profissional tem livre (a prévia está em 12/11/2026).
+        // v108: o dia sai da faixa de dias (a seta anda uma semana; o dia riscado não se escolhe).
+        const string Quando = "[data-escolha-de-horario=rm-quando]";
         var dia = Enumerable.Range(4, 14).Select(n => new DateOnly(2026, 11, 12).AddDays(n)).First(d =>
         {
-            NaFila(t, () => t.Find("#rm-data").Change(d.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)));
-            Esperar(t, () => t.FindAll("[data-fluxo-pilulas=rm-hora-livre], [data-sem-livre-no-dia]").Count == 1);
-            return t.FindAll("[data-fluxo-pilulas=rm-hora-livre] button").Count > 0;
+            var doDia = $"{Quando} [data-dia-da-faixa='{d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}']";
+            for (var semana = 0; semana < 4 && t.FindAll(doDia).Count == 0; semana++) NaFila(t, () => t.Find($"{Quando} [data-acao=semana-seguinte]").Click());
+            if (t.Find(doDia).HasAttribute("disabled")) return false;
+            NaFila(t, () => t.Find(doDia).Click());
+            Esperar(t, () => t.Find(doDia).GetAttribute("aria-pressed") == "true" && t.FindAll($"{Quando} [data-hora-livre], [data-sem-livre-no-dia]").Count > 0);
+            return t.FindAll($"{Quando} [data-hora-livre]").Count > 0;
         });
         var rotulo = dia.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
         t.Find("[data-novo-horario]").TextContent.Should().Contain("escolha a hora", "o livre de antes não vale para o dia novo");
         Ligado(t, "remarcar").Should().BeFalse("sem hora no dia novo não se confirma");
         t.Find("[data-fluxo=remarcar] [data-motivo-do-botao]").TextContent.Should().Be($"Escolha a hora em {rotulo}.");
 
-        NaFila(t, () => t.Find("[data-fluxo-pilulas=rm-hora-livre] button").Click());
+        NaFila(t, () => t.Find($"{Quando} [data-hora-livre]").Click());
         Esperar(t, () => Ligado(t, "remarcar"));
         t.Find("[data-novo-horario]").TextContent.Should().Contain(rotulo[..5]).And.NotBe(sugerido);
     }
@@ -149,9 +154,9 @@ public class GuiasDaAgendaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-fluxo=encaixe][data-passo='2'] [data-fila-menor]").Count == 1);
         t.Find("[data-fila-menor]").TextContent.Should().MatchRegex("(ninguém esperando|esperando, cerca de \\d+ min)");
         Principais(t).Should().Be(1);
-        var caio = t.FindAll("[data-fluxo=encaixe] [data-fila-menor], [data-fluxo=encaixe] [data-fluxo-pilulas=en-com] button")
+        var caio = t.FindAll("[data-fluxo=encaixe] [data-fila-menor], [data-fluxo=encaixe] [data-lista-de-escolha=en-com] button")
             .First(b => b.TextContent.Contains("Dr. Caio Bittencourt", StringComparison.Ordinal));
-        if (caio.HasAttribute("data-valor")) NaFila(t, () => t.FindAll("[data-fluxo-pilulas=en-com] button").First(b => b.TextContent.Contains("Dr. Caio", StringComparison.Ordinal)).Click());
+        if (caio.HasAttribute("data-valor")) NaFila(t, () => t.FindAll("[data-lista-de-escolha=en-com] button").First(b => b.TextContent.Contains("Dr. Caio", StringComparison.Ordinal)).Click());
         else NaFila(t, () => t.Find("[data-acao=fluxo-usar-fila]").Click());
         Esperar(t, () => t.Find("[data-resumo-do-encaixe]").TextContent.Contains("Dr. Caio Bittencourt", StringComparison.Ordinal));
         Principal(t, "encaixe");
@@ -181,7 +186,7 @@ public class GuiasDaAgendaTests : ContextoDasTelas
         // Alguém com grade (não o Dr. Caio, que atende por ordem de chegada).
         if (t.Find("[data-fila-menor]").TextContent.Contains("Dr. Caio", StringComparison.Ordinal))
         {
-            NaFila(t, () => t.FindAll("[data-fluxo-pilulas=en-com] button").First(b => !b.TextContent.Contains("Dr. Caio", StringComparison.Ordinal)).Click());
+            NaFila(t, () => t.FindAll("[data-lista-de-escolha=en-com] button").First(b => !b.TextContent.Contains("Dr. Caio", StringComparison.Ordinal)).Click());
         }
 
         Esperar(t, () => !t.Find("[data-resumo-do-encaixe]").TextContent.Contains("Dr. Caio", StringComparison.Ordinal) && Ligado(t, "encaixe"));

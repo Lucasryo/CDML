@@ -113,10 +113,15 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await Ajuda.EscolherAsync(guia, "fa-com", "Lívia");
             await Expect(guia.Locator("[data-encaixe]")).ToBeCheckedAsync();
             if (await guia.Locator("#fa-tipo").CountAsync() > 0) await Ajuda.EscolherAsync(guia, "fa-tipo", "Consulta");
-            await guia.Locator("#fa-dia").FillAsync(Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr));
-            await guia.Locator("#fa-dia").PressAsync("Tab");
-            // Feriado ou dia em que a médica não atende: o calendário recusa o dia (riscado) e a etapa não cabe hoje.
-            if (await EhFeriadoAsync() || await guia.Locator("#fa-dia-erro").CountAsync() > 0)
+            // v108: o dia sai da faixa de dias (a semana de hoje fica a uma seta para trás, no máximo).
+            var faixa = guia.Locator("[data-escolha-de-horario=fa-quando]");
+            await Expect(faixa).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            var hoje = faixa.Locator($"[data-dia-da-faixa='{Ajuda.Hoje.ToString("yyyy-MM-dd", Ajuda.PtBr)}']");
+            for (var semana = 0; semana < 8 && await hoje.CountAsync() == 0; semana++) await faixa.Locator("[data-acao=semana-anterior]").ClickAsync();
+            // Feriado ou dia em que a médica não atende: a faixa risca o dia (desligado) e a etapa não cabe hoje.
+            var hojeRiscado = await EhFeriadoAsync() || await hoje.IsDisabledAsync();
+            if (!hojeRiscado && await hoje.GetAttributeAsync("aria-pressed") != "true") await hoje.ClickAsync();
+            if (hojeRiscado)
             {
                 await Ajuda.FecharOGuiaAsync(p);
                 throw new EtapaQueNaoCabeAgoraException($"hoje ({Ajuda.Hoje:dd/MM}) a clínica ou a Dra. Lívia não atende; segue com o particular que a prévia marcou");
@@ -296,10 +301,10 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
 
             // O dia sugerido (o prazo) pode cair num dia em que a profissional não atende (CI v89): o guia já abre no primeiro livre dela
             // a partir do prazo, com as pílulas do dia e o aviso do porquê. Nunca "Sem horário livre nas próximas semanas" sem procurar.
-            var livres = guia.Locator("[data-fluxo-pilulas=fa-hora] button");
+            var livres = guia.Locator("[data-escolha-de-horario=fa-quando] [data-hora-livre]");
             await Expect(livres.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await Expect(guia.GetByText("Sem horário livre nas próximas semanas")).ToHaveCountAsync(0);
-            await Expect(guia.Locator("#fa-dia")).Not.ToHaveValueAsync(string.Empty);
+            await Expect(guia.Locator("[data-escolha-de-horario=fa-quando] [data-dia-da-faixa][aria-pressed=true]")).ToHaveCountAsync(1);
 
             await livres.First.ClickAsync();
             var principal = guia.Locator("[data-acao=fluxo-principal]");

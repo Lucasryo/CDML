@@ -1,0 +1,166 @@
+@* v108 (dono, 03/12/2026: "esses seletores estão muito feios"): o dia e a hora do Agendar e do Remarcar, no lugar do "Ou escolha"
+   em pílulas, do campo "Outro dia" e das pílulas de livres. Em cima, a faixa de 7 dias a partir de hoje (dia da semana e número;
+   "hoje" em lagoa); os dias em que o profissional não atende, feriado ou bloqueio vêm riscados e não se escolhem (o número
+   riscado: estado nunca só por cor). As setas andam uma semana (nunca antes de hoje) e "Outro dia" abre o calendário no lugar.
+   Embaixo, os livres do dia em Manhã (antes das 12:00) e Tarde, em blocos iguais; o próximo livre tem um ponto e a legenda.
+   A tela guarda o dia e a hora (OnDia, OnHora) e lê os livres; este componente só mostra. Robôs: data-escolha-de-horario="{Id}",
+   data-dia-da-faixa="yyyy-MM-dd" em cada dia e data-hora-livre="HH:mm" em cada horário. *@
+
+<div class="escolha-horario" data-escolha-de-horario="@Id">
+    <div>
+        <div class="dias__cab">
+            <p class="dias__mes" id="@($"{Id}-mes")">@Formato.Mes(Mostrado.Year, Mostrado.Month)</p>
+            <Botao Tipo="icone" Compacto="true" Icone="esquerda" RotuloAcessivel="Semana anterior" Desabilitado="@(_inicio <= Hoje)" OnClick="() => AndarAsync(-7)" data-acao="semana-anterior" />
+            <Botao Tipo="icone" Compacto="true" Icone="direita" RotuloAcessivel="Próxima semana" OnClick="() => AndarAsync(7)" data-acao="semana-seguinte" />
+            <Botao Tipo="texto" Compacto="true" Icone="calendario" OnClick="AlternarCalendario" data-acao="outro-dia"
+                   aria-expanded="@(_calendario ? "true" : "false")" aria-controls="@(_calendario ? $"{Id}-calendario" : null)">Outro dia</Botao>
+        </div>
+        <div class="dias" role="group" aria-labelledby="@($"{Id}-mes")">
+            @for (var k = 0; k < 7; k++)
+            {
+                var d = _inicio.AddDays(k);
+                var fechado = SituacoesDoDia.Fechado(Situacao?.Invoke(d));
+                var escolhido = d == Dia;
+                <button type="button" class="@(d == Hoje ? "dia dia--hoje" : "dia")" aria-pressed="@(escolhido ? "true" : "false")" disabled="@fechado"
+                        aria-label="@Acessivel(d, fechado)" data-dia-da-faixa="@d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)"
+                        @onclick="() => EscolherDiaAsync(d)">
+                    <span>@(d == Hoje ? "hoje" : d.ToString("ddd", Formato.PtBr).Replace(".", string.Empty, StringComparison.Ordinal))</span><b>@d.Day.ToString("00", Formato.PtBr)</b>
+                </button>
+            }
+        </div>
+    </div>
+    @if (_calendario)
+    {
+        <div class="escolha-horario__calendario" data-calendario-de="@Id">
+            <Calendario Id="@($"{Id}-calendario")" Valor="Dia" ValorChanged="EscolherDoCalendarioAsync" Minimo="Hoje" Rotulo="Escolher o dia" Inicio="@(Dia ?? Hoje)"
+                        SituacaoDoDia="Situacao" OnMesVisivel="MesAsync" OnFechar="() => _calendario = false" />
+        </div>
+    }
+    @if (Dia is { } dia)
+    {
+        @if (Horas.Count == 0)
+        {
+            @Vazio
+        }
+        else
+        {
+            <div class="horas" role="group" aria-label="@($"Livres em {dia.ToString("ddd, dd/MM", Formato.PtBr).Replace(".", string.Empty, StringComparison.Ordinal)}")">
+                @foreach (var (titulo, horas) in Grupos())
+                {
+                    <div>
+                        <p class="horas__titulo">@titulo <span class="n">@Formato.Quantos(horas.Count, "livre", "livres")</span></p>
+                        <div class="horas__grade">
+                            @foreach (var h in horas)
+                            {
+                                var texto = h.ToString("HH:mm", Formato.PtBr);
+                                <button type="button" class="@(h == Proxima ? "hora hora--proximo" : "hora")" aria-pressed="@(h == Escolhida ? "true" : "false")"
+                                        aria-label="@(h == Proxima ? $"{texto}, o próximo livre" : null)" data-hora-livre="@texto" @onclick="() => OnHora.InvokeAsync(texto)">@texto</button>
+                            }
+                        </div>
+                    </div>
+                }
+                @if (Proxima is { } p && Horas.Contains(p))
+                {
+                    <span class="horas__legenda" aria-hidden="true"><i></i>o próximo livre</span>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    /// <summary>A raiz dos ids e o data-escolha-de-horario (fa-quando, rm-quando).</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+
+    /// <summary>Hoje no relógio da clínica: a faixa nunca mostra dia antes dele.</summary>
+    [Parameter, EditorRequired] public DateOnly Hoje { get; set; }
+
+    /// <summary>O dia escolhido (em lagoa na faixa); os livres embaixo são dele.</summary>
+    [Parameter] public DateOnly? Dia { get; set; }
+
+    [Parameter] public EventCallback<DateOnly> OnDia { get; set; }
+
+    /// <summary>A situação do dia no calendário do profissional (riscado: <see cref="SituacoesDoDia.Fechado"/>).</summary>
+    [Parameter] public Func<DateOnly, SituacaoDoDia?>? Situacao { get; set; }
+
+    /// <summary>Lê o mês (a faixa pede os meses que mostra; o calendário, o que abre). Não redesenha a tela de fora.</summary>
+    [Parameter] public Func<DateOnly, Task>? OnMesVisivel { get; set; }
+
+    /// <summary>Os livres do dia escolhido, em ordem.</summary>
+    [Parameter] public IReadOnlyList<TimeOnly> Horas { get; set; } = [];
+
+    [Parameter] public TimeOnly? Escolhida { get; set; }
+
+    /// <summary>"HH:mm" do horário escolhido.</summary>
+    [Parameter] public EventCallback<string> OnHora { get; set; }
+
+    /// <summary>O próximo livre (ponto e legenda), quando cai no dia escolhido.</summary>
+    [Parameter] public TimeOnly? Proxima { get; set; }
+
+    /// <summary>O que aparece no lugar dos horários quando o dia não tem livre.</summary>
+    [Parameter] public RenderFragment? Vazio { get; set; }
+
+    private static readonly TimeOnly Meiodia = new(12, 0);
+    private DateOnly _inicio;
+    private DateOnly? _diaVisto;
+    private bool _calendario, _iniciado;
+
+    /// <summary>O mês do título: o do dia escolhido quando ele está na faixa; senão, o do primeiro dia.</summary>
+    private DateOnly Mostrado => Dia is { } d && d >= _inicio && d < _inicio.AddDays(7) ? d : _inicio;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // A faixa anda em semanas a partir de hoje: o dia escolhido fora dela (calendário, retorno) leva a faixa à semana dele.
+        if (!_iniciado || Dia != _diaVisto)
+        {
+            _iniciado = true;
+            _diaVisto = Dia;
+            if (Dia is { } d && (d < _inicio || d >= _inicio.AddDays(7) || _inicio < Hoje)) _inicio = Hoje.AddDays(Math.Max(0, d.DayNumber - Hoje.DayNumber) / 7 * 7);
+            else if (_inicio < Hoje) _inicio = Hoje;
+        }
+
+        await LerMesesAsync();
+    }
+
+    private async Task LerMesesAsync()
+    {
+        if (OnMesVisivel is null) return;
+        await OnMesVisivel(new DateOnly(_inicio.Year, _inicio.Month, 1));
+        var fim = _inicio.AddDays(6);
+        if (fim.Month != _inicio.Month) await OnMesVisivel(new DateOnly(fim.Year, fim.Month, 1));
+    }
+
+    private async Task AndarAsync(int dias)
+    {
+        var novo = _inicio.AddDays(dias);
+        _inicio = novo < Hoje ? Hoje : novo;
+        await LerMesesAsync();
+    }
+
+    private void AlternarCalendario() => _calendario = !_calendario;
+
+    private Task EscolherDiaAsync(DateOnly d) => d == Dia ? Task.CompletedTask : OnDia.InvokeAsync(d);
+
+    private async Task EscolherDoCalendarioAsync(DateOnly d)
+    {
+        _calendario = false;
+        await EscolherDiaAsync(d);
+    }
+
+    private Task MesAsync(DateOnly mes) => OnMesVisivel?.Invoke(mes) ?? Task.CompletedTask;
+
+    private IEnumerable<(string Titulo, List<TimeOnly> Horas)> Grupos()
+    {
+        var manha = Horas.Where(h => h < Meiodia).ToList();
+        var tarde = Horas.Where(h => h >= Meiodia).ToList();
+        if (manha.Count > 0) yield return ("Manhã", manha);
+        if (tarde.Count > 0) yield return ("Tarde", tarde);
+    }
+
+    private string Acessivel(DateOnly d, bool fechado)
+    {
+        var nome = Formato.DiaPorExtenso(d).TrimEnd('.');
+        if (d == Hoje) nome = $"Hoje, {nome}";
+        return fechado && Situacao?.Invoke(d) is { } s ? $"{nome}: {SituacoesDoDia.Nome(s).ToLowerInvariant()}" : nome;
+    }
+}

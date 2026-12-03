@@ -15,6 +15,7 @@ namespace CDML.Testes.Telas.Consultorio;
 /// </summary>
 public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
 {
+    private const string LinhasDosMeus = "[data-lista-de-escolha=nd-modelo] [data-grupo^='Meus modelos'] .escolha-linha";
     /// <summary>Quem atende na prévia é a médica fictícia ("ver como" Profissional); o Master só vê (D042).</summary>
     public DocumentosDoConsultorioTelaTests() => VerComoProfissional();
 
@@ -173,7 +174,7 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-folha-ao-lado] [data-paciente]").Count == 1);
         t.Find("[data-folha-ao-lado] [data-paciente]").TextContent.Should().Be(nome);
 
-        NaFila(t, () => t.Find("[data-fluxo-pilulas=nd-tipo] [data-valor=atestado]").Click());
+        NaFila(t, () => t.Find("[data-grade-de-opcoes=nd-tipo] [data-valor=atestado]").Click());
         Proximo(t);
         t.Find("#nd-dias").GetAttribute("value").Should().Be("1", "um dia é o comum");
         // A folha ao vivo é a do atestado: a mesma frase da impressão.
@@ -217,9 +218,9 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-acao=novo-documento-do-paciente]").Count == 1);
         NaFila(t, () => t.Find("[data-acao=novo-documento-do-paciente]").Click());
         Esperar(t, () => t.FindAll("[data-fluxo=novo-documento]").Count == 1);
-        NaFila(t, () => t.Find("[data-fluxo-pilulas=nd-tipo] [data-valor=laudo]").Click());
-        Esperar(t, () => t.FindAll("[data-fluxo-pilulas=nd-modelo-seu] .fluxo-pilula").Count > 0);
-        NaFila(t, () => t.FindAll("[data-fluxo-pilulas=nd-modelo-seu] .fluxo-pilula").First(b => b.TextContent.Contains("Laudo do teste", StringComparison.Ordinal)).Click());
+        NaFila(t, () => t.Find("[data-grade-de-opcoes=nd-tipo] [data-valor=laudo]").Click());
+        Esperar(t, () => t.FindAll(LinhasDosMeus).Count > 0);
+        NaFila(t, () => t.FindAll(LinhasDosMeus).First(b => b.InnerHtml.Contains("Laudo do teste", StringComparison.Ordinal)).Click());
         Proximo(t);
         return t;
     }
