@@ -108,22 +108,57 @@ public sealed class ServicoDoAtendimentoSeguro(IDadosDoFinanceiro dados, IUsuari
     public Task<Resultado<int>> ConcluirAutomaticamenteAsync(CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
         {
-            var (lista, agendamentos) = await LerAsync(ct).ConfigureAwait(false);
+            var (lista, _) = await LerAsync(ct).ConfigureAwait(false);
             var autor = new Autor(null, AutorDaConclusao);
             var n = 0;
-            foreach (var s in lista.Where(s => s.ConclusaoLigada && s.ComChegada))
+            // v107 (revisão da Qualidade): um salvamento por atendimento. A guia é numerada pelo maior número JÁ gravado; duas guias no
+            // mesmo salvamento levariam o mesmo número e o índice único derrubaria o lote inteiro, toda rodada. Número repetido (outra
+            // guia no mesmo instante) tenta de novo; se ainda assim não grava, conclui sem a guia, pendente, como a recepção.
+            foreach (var id in lista.Where(s => s.ConclusaoLigada && s.ComChegada).Select(s => s.AgendamentoId).ToList())
             {
-                var a = agendamentos[s.AgendamentoId];
-                a.MarcarAtendido(autor, Agora);
-                Auditar("recepcao.atendido", nameof(Agendamento), a.Id, $"Concluído sozinho às {Agora:HH\\:mm}: passou do prazo do profissional, com chegada registrada");
-                await RepasseDaTroca.AbaterAsDevolucoesAnterioresAsync(Dados, a, Hoje, autor, Agora, ct).ConfigureAwait(false);
-                await RetornoDoAtendimento.GerarSemSalvarAsync(Dados, a, autor, Agora, ct).ConfigureAwait(false);
-                n++;
+                for (var tentativa = 1; ; tentativa++)
+                {
+                    var a = await Dados.PrimeiroAsync(Dados.Consultar<Agendamento>().Where(x => x.Id == id), ct).ConfigureAwait(false);
+                    if (a is null || a.Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)) break;
+                    var ultima = tentativa > TentativasDaGuia;
+                    await ConcluirSemSalvarAsync(a, autor, comGuia: !ultima, ct).ConfigureAwait(false);
+                    if (ultima)
+                    {
+                        const string motivo = "O número da guia não pôde ser reservado agora (muitas guias ao mesmo tempo). Crie a guia de novo.";
+                        a.MarcarGuiaPendente(motivo);
+                        Auditar("recepcao.guia-pendente", nameof(Agendamento), a.Id, "Guia pendente para o faturamento", motivo);
+                    }
+
+                    try
+                    {
+                        await Dados.SalvarAsync(ct).ConfigureAwait(false);
+                        n++;
+                        break;
+                    }
+                    catch (RegistroRepetidoException) when (!ultima)
+                    {
+                        Dados.Descartar();
+                    }
+                }
             }
 
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return n;
         }, ct);
+
+    /// <summary>Quantas vezes a conclusão tenta de novo quando outra guia pegou o mesmo número no mesmo instante.</summary>
+    private const int TentativasDaGuia = 4;
+
+    private async Task ConcluirSemSalvarAsync(Agendamento a, Autor autor, bool comGuia, CancellationToken ct)
+    {
+        a.MarcarAtendido(autor, Agora);
+        Auditar("recepcao.atendido", nameof(Agendamento), a.Id, $"Concluído sozinho às {Agora:HH\\:mm}: passou do prazo do profissional, com chegada registrada");
+        await RepasseDaTroca.AbaterAsDevolucoesAnterioresAsync(Dados, a, Hoje, autor, Agora, ct).ConfigureAwait(false);
+        await RetornoDoAtendimento.GerarSemSalvarAsync(Dados, a, autor, Agora, ct).ConfigureAwait(false);
+        if (!comGuia) return;
+        // v107: a guia do convênio nasce na conclusão automática também (a regra única de GuiaAoConcluir).
+        var guia = await GuiaAoConcluir.TentarSemSalvarAsync(Dados, a, autor, Agora, "na conclusão automática", ct).ConfigureAwait(false);
+        if (guia.Guia is not null) Auditar("recepcao.guia-enviada", nameof(Agendamento), a.Id, $"Rascunho da guia {guia.Guia.Numero} enviado ao faturamento");
+    }
 
     private async Task<(List<AtendimentoSemFinalizar> Lista, Dictionary<Guid, Agendamento> Agendamentos)> LerAsync(CancellationToken ct)
     {

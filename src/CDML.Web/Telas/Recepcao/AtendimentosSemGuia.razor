@@ -10,12 +10,14 @@
 @* Do atendimento ao faturamento: os atendimentos de convênio que a recepção marcou atendido e cujo rascunho de guia NÃO
    nasceu (procedimento que falta, convênio pausado, cadastro incompleto). A frase do motivo vem do motor; "Criar a guia
    de novo" refaz o rascunho pelo caso de uso do faturamento depois de o cadastro ser corrigido. É a porta do aviso
-   "atendimentos sem guia" do sino (só para quem vê o faturamento). *@
+   "atendimentos sem guia" do sino (só para quem vê o faturamento) e, desde a v107, a aba "Sem guia" da porta Convênios. v107: o código
+   do procedimento que faltou (exame marcado ou importado sem código) se completa aqui mesmo, e a guia nasce com ele. *@
 
 <PageTitle>Atendimentos sem guia · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Atendimentos sem guia" Serve="Atendimentos de convênio já feitos cuja guia não foi criada sozinha: o motivo e o caminho para criar.">
     <Acoes><Botao Tipo="texto" Href="faturamento/guias" data-acao="guias">Ver as guias</Botao></Acoes>
 </CabecalhoDaPagina>
+<PortaDosConvenios Ativa="sem-guia" />
 
 @switch (_leitura.Estado)
 {
@@ -42,7 +44,7 @@
         </FaixaDeIndicadores>
         <TabelaExtrato TItem="AtendimentoSemGuia" Itens="itens" Chave="a => a.AgendamentoId" Legenda="Atendimentos de convênio sem guia" RotuloDoDetalhe="Atendimento escolhido"
                        TituloDoDetalhe="a => a.Paciente" TituloDoVazio="Nenhum atendimento escolhido" IconeDoVazio="guia" TextoDoVazio="Clique num atendimento para ver o motivo e criar a guia."
-                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(a => a.AgendamentoId == e) : null)" SelecionadoChanged="a => _escolhido = a?.AgendamentoId" Resolvido="_resolvido">
+                       Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(a => a.AgendamentoId == e) : null)" SelecionadoChanged="a => (_escolhido, _codigo, _r) = (a?.AgendamentoId, null, null)" Resolvido="_resolvido">
             <Cabecalho><th scope="col">Atendimento</th><th scope="col" class="col-folga">Paciente</th><th scope="col">Convênio</th></Cabecalho>
             <Linha Context="a">
                 <td class="num">@Formato.Data(a.Data) · @RotulosDaRecepcao.Hora(a.Inicio)</td>
@@ -57,7 +59,12 @@
                     <dt>Convênio</dt><dd>@a.Convenio</dd>
                 </dl>
                 <Aviso Tipo="atencao" data-motivo>@a.Motivo</Aviso>
-                @if (_r is { Ok: false } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+                @if (Usuario.Pode(F.Lancar))
+                {
+                    <CampoTexto Rotulo="Código do procedimento" Opcional="true" Numerico="true" Id="sg-codigo" Valor="@_codigo" ValorChanged="v => _codigo = v" Maximo="12" Erro="@_r?.Erro("Procedimento")"
+                                Dica="Só se faltou o código: os 8 números do procedimento na tabela do convênio. Em branco, usa o do atendimento." />
+                }
+                @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
                 <div class="detalhe__pe"><MaisAcoes />
                     @if (Usuario.Pode(F.Lancar)) {<Botao Tipo="principal" Largo="true" OnClick="() => CriarAsync(a)" RotuloAoGravar="Criando…" data-acao="criar-guia">Criar a guia de novo</Botao>}
                     <Botao Tipo="texto" Compacto="true" Href="faturamento/guias" data-acao="guia-a-mao">Criar a guia à mão, em Guias</Botao>
@@ -71,6 +78,7 @@
     private readonly Leitura<IReadOnlyList<AtendimentoSemGuia>> _leitura = new();
     private Guid? _escolhido, _resolvido;
     private ResultadoDaAcao? _r;
+    private string? _codigo;
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
@@ -79,10 +87,10 @@
 
     private async Task CriarAsync(AtendimentoSemGuia a)
     {
-        _r = await Servico.CriarGuiaPendenteAsync(a.AgendamentoId);
+        _r = await Servico.CriarGuiaPendenteAsync(a.AgendamentoId, string.IsNullOrWhiteSpace(_codigo) ? null : _codigo);
         if (!_r.Ok) return;
         Notificacoes.Sucesso($"{_r.Mensagem} {a.Paciente}.");
-        _r = null;
+        (_r, _codigo) = (null, null);
         _resolvido = a.AgendamentoId;
         await CarregarAsync();
     }

@@ -321,7 +321,8 @@ public class GuiasTelaTests : ContextoDasTelas
         // v88: o setor Convênios tem uma porta só; Painel, Guias, Autorizações, Lotes e Glosas são as visões dela.
         var convenios = MenuDoSistema.Grupos.Single(g => g.Titulo == "Convênios").Itens.Should().ContainSingle().Subject;
         // v93 (adendo B): a porta ganha o cadastro dos convênios (a aba Convênios), depois do Painel.
-        convenios.Enderecos.Should().Equal("faturamento", "configuracao/convenios", "faturamento/autorizacoes", "faturamento/guias", "faturamento/lotes", "faturamento/glosas");
+        convenios.Enderecos.Should().Equal("faturamento", "configuracao/convenios", "faturamento/autorizacoes", "faturamento/guias",
+            "faturamento/atendimentos-sem-guia", "faturamento/lotes", "faturamento/glosas"); // v107: a aba "Sem guia"
         convenios.Fase2.Should().BeFalse("D018: o que ainda não tem tela sai do menu inteiro (nada de \"fase 2\" para o cliente)");
         MenuDoSistema.Do("faturamento/lotes")!.Rotulo.Should().Be("Convênios");
         MenuDoSistema.Todos.Should().NotContain(i => i.Rotulo == "Lotes e glosas", "função que saiu, sai inteira");

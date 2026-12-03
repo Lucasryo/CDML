@@ -139,10 +139,10 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
         }, ct);
 
     public Task<Resultado<AtendimentoConcluido>> MarcarAtendidoAsync(Guid agendamentoId, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, () => ConcluirAsync(agendamentoId, primeiraVez: true, ct), ct);
+        ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, () => ConcluirAsync(agendamentoId, primeiraVez: true, null, ct), ct);
 
-    public Task<Resultado<AtendimentoConcluido>> CriarGuiaPendenteAsync(Guid agendamentoId, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFaturamento.Lancar, () => ConcluirAsync(agendamentoId, primeiraVez: false, ct), ct);
+    public Task<Resultado<AtendimentoConcluido>> CriarGuiaPendenteAsync(Guid agendamentoId, string? codigoDoProcedimento = null, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFaturamento.Lancar, () => ConcluirAsync(agendamentoId, primeiraVez: false, codigoDoProcedimento, ct), ct);
 
     public Task<Resultado> RegistrarFaltaAsync(Guid agendamentoId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
@@ -183,7 +183,7 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
     /// mesmo salvamento. A regra do faturamento que recusa o rascunho vira "guia pendente" com a frase dela; número de guia
     /// repetido (outra guia no mesmo instante) tenta de novo; se ainda assim não grava, o atendimento é gravado sozinho, pendente.
     /// </summary>
-    private async Task<AtendimentoConcluido> ConcluirAsync(Guid agendamentoId, bool primeiraVez, CancellationToken ct)
+    private async Task<AtendimentoConcluido> ConcluirAsync(Guid agendamentoId, bool primeiraVez, string? codigo, CancellationToken ct)
     {
         for (var tentativa = 1; ; tentativa++)
         {
@@ -202,6 +202,12 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
                     ? "A guia deste atendimento já foi criada: abra em Guias."
                     : "Este atendimento não tem guia pendente.", "guia");
             }
+            else if (!string.IsNullOrWhiteSpace(codigo))
+            {
+                // v107: o faturamento completa o código que faltou (Convênios › Sem guia); fica no atendimento, com trilha, e vai na guia.
+                a.InformarProcedimentoDaGuia(codigo);
+                Auditar("recepcao.guia-codigo", nameof(Agendamento), a.Id, $"Código do procedimento {a.CodigoDoProcedimento} informado para a guia");
+            }
 
             if (a.ConvenioId is null)
             {
@@ -209,19 +215,14 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
                 return new AtendimentoConcluido(a.Guia, null);
             }
 
-            try
+            var daGuia = await GuiaAoConcluir.TentarSemSalvarAsync(Dados, a, Autor, Agora, "pela recepção", ct).ConfigureAwait(false);
+            if (daGuia.Guia is { } guia)
             {
-                var dadosDaGuia = await DadosDaGuiaAsync(a, ct).ConfigureAwait(false);
-                var guia = await ServicoDeGuias.AdicionarRascunhoAsync(Dados, dadosDaGuia, Autor, Agora,
-                    $"pela recepção, do atendimento de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}", ct).ConfigureAwait(false);
-                a.RegistrarGuia(guia.Id);
                 Auditar("recepcao.guia-enviada", nameof(Agendamento), a.Id, $"Rascunho da guia {guia.Numero} enviado ao faturamento");
             }
-            catch (RegraVioladaException e)
+            else if (daGuia.Motivo is { } motivoDaRecusa)
             {
-                // A regra do faturamento recusou o rascunho (convênio pausado, falta procedimento…): nada da guia foi acrescentado.
-                a.MarcarGuiaPendente(e.Message);
-                Auditar("recepcao.guia-pendente", nameof(Agendamento), a.Id, "Guia pendente para o faturamento", e.Message);
+                Auditar("recepcao.guia-pendente", nameof(Agendamento), a.Id, "Guia pendente para o faturamento", motivoDaRecusa);
             }
 
             try
@@ -254,51 +255,6 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
                 return new AtendimentoConcluido(sozinho.Guia, sozinho.MotivoDaGuiaPendente);
             }
         }
-    }
-
-    /// <summary>
-    /// O que o sistema sabe para o rascunho (regra de UX 3): paciente, convênio, carteirinha do dia, profissional (como vai na
-    /// guia), data e tipo. O procedimento é o do agendamento ou, na consulta e no retorno, o da agenda do profissional; exame
-    /// sem código fica pendente (o faturamento escolhe).
-    /// </summary>
-    private async Task<DadosDaGuia> DadosDaGuiaAsync(Agendamento a, CancellationToken ct)
-    {
-        var convenioId = a.ConvenioId!.Value;
-        var profissional = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == a.ProfissionalId), ct).ConfigureAwait(false)
-            ?? throw new RegraVioladaException("O profissional do atendimento não foi encontrado no cadastro.", "profissional");
-        var agenda = await Dados.PrimeiroAsync(Dados.Ler<AgendaDoProfissional>().Where(x => x.Id == a.ProfissionalId), ct).ConfigureAwait(false);
-        var codigo = a.CodigoDoProcedimento ?? (Agendamento.EhConsulta(a.Tipo) ? agenda?.ProcedimentoDaConsulta : null);
-        if (codigo is null)
-        {
-            throw new RegraVioladaException(!Agendamento.EhConsulta(a.Tipo)
-                ? $"{(a.Tipo == TipoDeAgendamento.Sessao ? "A sessão" : "O exame")} foi marcad{(a.Tipo == TipoDeAgendamento.Sessao ? "a" : "o")} sem o código do procedimento: o faturamento escolhe o procedimento ao criar a guia."
-                : $"A consulta de {profissional.Nome} não tem o código do procedimento: informe o código no tipo de atendimento (Serviços e preços), ou crie a guia à mão.", "procedimento");
-        }
-
-        var nome = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == a.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false) ?? string.Empty;
-        var carteirinhas = (await CarteirinhasAsync([a.PacienteId], ct).ConfigureAwait(false)).Select(c => c.ParaAviso());
-        var carteirinha = RegrasDaAgenda.CarteirinhaDoDia(convenioId, carteirinhas, a.Data);
-        var consulta = Agendamento.EhConsulta(a.Tipo);
-
-        // A autorização prévia que a recepção registrou vai na guia (um dado, um lugar): só a autorizada, do mesmo convênio, válida no dia.
-        var registro = await Dados.PrimeiroAsync(Dados.Ler<AutorizacaoDoAgendamento>().Where(r => r.AgendamentoId == a.Id), ct).ConfigureAwait(false);
-        var autorizacao = RegrasDaAutorizacaoPrevia.ParaAGuia(registro, a.ConvenioId, a.Data);
-        return new DadosDaGuia(
-            consulta ? TipoDeGuia.Consulta : TipoDeGuia.SpSadt,
-            convenioId,
-            a.PacienteId,
-            nome,
-            carteirinha?.Numero,
-            carteirinha?.Validade,
-            a.Data,
-            profissional.ParaGuia(),
-            autorizacao?.Senha,
-            autorizacao?.ValidadeDaSenha,
-            [(codigo, null, 1)],
-            null,
-            consulta ? (a.Tipo == TipoDeAgendamento.Retorno ? TipoDeConsulta.Retorno : TipoDeConsulta.Primeira) : null,
-            consulta ? null : TipoDeAtendimento.Exame,
-            autorizacao?.DataDaAutorizacao);
     }
 
     private Task<Agendamento> AgendamentoAsync(Guid id, CancellationToken ct) =>

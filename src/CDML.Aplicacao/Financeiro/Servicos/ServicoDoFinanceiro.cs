@@ -124,6 +124,8 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         _ when indice?.Contains("UmVigente", StringComparison.Ordinal) == true => "Este mês já está fechado.",
         _ when indice?.Contains("Codigo", StringComparison.Ordinal) == true => "Já existe um cadastro com este código.",
         _ when indice?.Contains("Nome", StringComparison.Ordinal) == true => "Já existe um cadastro com este nome.",
+        // v107: o número da guia (o finalizar do consultório cria a guia): outra guia nasceu no mesmo instante.
+        "IX_Guias_Numero" => "Outra guia foi criada no mesmo instante: nada foi gravado. Clique de novo para concluir.",
         _ when indice?.Contains("Numero", StringComparison.Ordinal) == true => "Outra pessoa emitiu um recibo no mesmo instante. Tente de novo.",
         _ => "Este registro já existe. Recarregue a tela e confira.",
     };
