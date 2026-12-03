@@ -200,8 +200,8 @@ else
                        continua como conta a receber do paciente (régua), não some. *@
                     <section class="pilha g-8" aria-label="Receber o extra na saída" data-receber-extra>
                         <ReceberNoBalcao AgendamentoId="@a.AgendamentoId" Paciente="@a.Paciente" Embutido="true"
-                                         RotuloDaAcao="@(t => $"Receber {t} e dar saída")" RotuloDoCancelar="Dar saída sem receber" RotuloSemPreco="Dar saída"
-                                         OnRecebido="() => DarSaidaAsync(a, pago: true)" OnFechar="() => DarSaidaAsync(a, pago: false)" />
+                                         RotuloDaAcao="@(t => AntesDoAtendimento(a) ? $"Receber {t}" : $"Receber {t} e dar saída")" RotuloDoCancelar="@(AntesDoAtendimento(a) ? "Agora não" : "Dar saída sem receber")" RotuloSemPreco="Dar saída"
+                                         OnRecebido="() => AntesDoAtendimento(a) ? ExtraRecebidoAsync() : DarSaidaAsync(a, pago: true)" OnFechar="() => AntesDoAtendimento(a) ? SelecionarAsync(null) : DarSaidaAsync(a, pago: false)" />
                     </section>
                 }
                 @if (a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento && Usuario.Pode(P.Chamar) && _salas.Count > 0)
@@ -230,7 +230,7 @@ else
 </Flutuante>
 
 @* ───────────── Encaixe / chegou sem horário (guia, v88) ───────────── *@
-<GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="TrocaFeitaAsync" />
+<GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="TrocaFeitaAsync" /><AcrescentarProcedimento AgendamentoId="_acrescentando" OnFechar="() => _acrescentando = null" OnFeito="TrocaFeitaAsync" />
 
 @if (_mesa.Dado is { } mesaDoPainel)
 {
@@ -783,7 +783,7 @@ else
 
     /// <summary>O extra que o médico acrescentou, ainda a receber: a recepção recebe na saída (rodada v13).</summary>
     private bool ReceberExtra(AgendamentoNaTela a) => a.ExtraAReceber && a.Data == Relogio.Hoje && a.SaiuEm is null && Usuario.Pode(P.ReceberNoBalcao)
-        && a.Situacao is SituacaoDoAgendamento.Atendido or SituacaoDoAgendamento.EmAtendimento;
+        && a.Situacao is SituacaoDoAgendamento.Atendido or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Chegou; // v109: o acrescentado na chegada
 
     /// <summary>Depois do extra (recebido ou não): a saída; quem não pagou fica com a conta a receber.</summary>
     private async Task DarSaidaAsync(AgendamentoNaTela a, bool pago)

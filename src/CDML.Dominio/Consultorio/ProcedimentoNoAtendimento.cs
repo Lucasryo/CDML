@@ -8,6 +8,13 @@ namespace CDML.Dominio.Consultorio;
 /// tabela do particular, com a quantidade. O valor fica congelado na hora de marcar (o preço da tabela pode mudar depois).
 /// Enquanto o atendimento está aberto, o profissional tira o que marcou errado: o item fica, como removido, com quem e quando.
 /// Finalizado, nada muda: o balcão cobra o que estava marcado.
+/// <para>
+/// v109 (dono, 03/12/2026: "precisa acrescentar procedimento"): a recepção também acrescenta, no dia, o procedimento a mais que o
+/// paciente quer fazer e pagar (o médico esqueceu, ou não usa o sistema, como na fisioterapia). É o MESMO registro (uma regra só
+/// para a conta, o repasse e a sala), mas sem atendimento clínico: <see cref="AtendimentoId"/> fica nulo e
+/// <see cref="AcrescentadoNaRecepcao"/> verdadeiro. A recepção nunca escreve no atendimento do médico; o médico vê o item, não o tira.
+/// O que a recepção acrescenta vira conta na hora (a do extra), nunca pela tabela da consulta.
+/// </para>
 /// </summary>
 public sealed class ProcedimentoNoAtendimento
 {
@@ -21,7 +28,17 @@ public sealed class ProcedimentoNoAtendimento
 
     public Guid Id { get; private set; }
 
-    public Guid AtendimentoId { get; private set; }
+    /// <summary>O atendimento clínico do médico; nulo no que a recepção acrescentou (v109).</summary>
+    public Guid? AtendimentoId { get; private set; }
+
+    /// <summary>v109: acrescentado no balcão (não pelo médico). Já cobrado no ato, na conta do extra; só a recepção tira, antes de receber.</summary>
+    public bool AcrescentadoNaRecepcao { get; private set; }
+
+    /// <summary>v109: o motivo do valor fora da tabela (só com a permissão de cobrar fora da tabela); nulo: o da tabela.</summary>
+    public string? MotivoDoValor { get; private set; }
+
+    /// <summary>v109: por que a recepção tirou o que acrescentou.</summary>
+    public string? MotivoDaRemocao { get; private set; }
 
     /// <summary>O agendamento do atendimento: é por ele que o balcão acha o que cobrar.</summary>
     public Guid AgendamentoId { get; private set; }
@@ -79,11 +96,92 @@ public sealed class ProcedimentoNoAtendimento
         };
     }
 
+    public const int MotivoMaximo = 300;
+
+    /// <summary>
+    /// v109: a recepção acrescenta o procedimento a mais do dia (quem chegou, está em atendimento ou foi atendido). O preço vem de
+    /// Serviços e preços (o do serviço, <paramref name="descricao"/> e <paramref name="codigo"/> dele); o valor unitário diferente
+    /// pede o motivo (a permissão quem confere é o serviço).
+    /// </summary>
+    public static ProcedimentoNoAtendimento AcrescentarNaRecepcao(Agendamento agendamento, PrecoDoParticular preco, string descricao, string? codigo, int quantidade,
+        decimal? valorUnitario, string? motivoDoValor, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(agendamento);
+        ArgumentNullException.ThrowIfNull(preco);
+        ArgumentNullException.ThrowIfNull(autor);
+        if (agendamento.Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido))
+        {
+            throw new RegraVioladaException("Só se acrescenta procedimento a quem chegou, está em atendimento ou foi atendido hoje.", "procedimento");
+        }
+
+        if (string.IsNullOrWhiteSpace(descricao) || descricao.Trim().Length > PrecoDoParticular.DescricaoMaxima)
+        {
+            throw new RegraVioladaException("Escolha o procedimento de novo na lista de Serviços e preços.", "procedimento");
+        }
+
+        if (quantidade is < 1 or > QuantidadeMaxima)
+        {
+            throw new RegraVioladaException($"A quantidade vai de 1 a {QuantidadeMaxima}.", "quantidade");
+        }
+
+        var unitario = valorUnitario ?? preco.Valor;
+        var motivo = string.IsNullOrWhiteSpace(motivoDoValor) ? null : motivoDoValor.Trim();
+        if (unitario <= 0 || !Dinheiro.TemDuasCasas(unitario))
+        {
+            throw new RegraVioladaException("O valor é maior que zero, com duas casas.", "valor");
+        }
+
+        if (unitario != preco.Valor && motivo is null)
+        {
+            throw new RegraVioladaException("Diga o motivo do valor fora da tabela.", "motivo");
+        }
+
+        if (motivo is { Length: > MotivoMaximo })
+        {
+            throw new RegraVioladaException($"O motivo vai até {MotivoMaximo} letras.", "motivo");
+        }
+
+        return new ProcedimentoNoAtendimento
+        {
+            Id = Guid.NewGuid(), AtendimentoId = null, AgendamentoId = agendamento.Id, PrecoDoParticularId = preco.Id, Codigo = string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim(),
+            Descricao = descricao.Trim(), Quantidade = quantidade, ValorUnitario = unitario, Valor = RegrasDosProcedimentos.Valor(unitario, quantidade), Ativo = true,
+            MarcadoEm = agora, MarcadoPorNome = autor.Nome, AcrescentadoNaRecepcao = true, MotivoDoValor = unitario == preco.Valor ? null : motivo,
+        };
+    }
+
+    /// <summary>v109: a recepção tira o que acrescentou, com o motivo (antes de receber: quem confere o pagamento é o serviço).</summary>
+    public void RemoverNaRecepcao(string? motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (!AcrescentadoNaRecepcao)
+        {
+            throw new RegraVioladaException("Este procedimento foi marcado pelo profissional no atendimento: só ele tira.", "procedimento");
+        }
+
+        if (!Ativo)
+        {
+            throw new RegraVioladaException("Este procedimento já foi tirado.", "procedimento");
+        }
+
+        var m = string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim();
+        if (m is null) throw new RegraVioladaException("Diga por que vai tirar o procedimento.", "motivo");
+        if (m.Length > MotivoMaximo) throw new RegraVioladaException($"O motivo vai até {MotivoMaximo} letras.", "motivo");
+        Ativo = false;
+        RemovidoEm = agora;
+        RemovidoPorNome = autor.Nome;
+        MotivoDaRemocao = m;
+    }
+
     /// <summary>Tira o procedimento marcado errado (só no atendimento aberto). O item fica guardado, como removido.</summary>
     public void Remover(AtendimentoClinico atendimento, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(atendimento);
         ArgumentNullException.ThrowIfNull(autor);
+        if (AcrescentadoNaRecepcao)
+        {
+            throw new RegraVioladaException("Este procedimento foi acrescentado pela recepção (já está na conta do paciente): peça à recepção para tirar.", "procedimento");
+        }
+
         if (atendimento.Id != AtendimentoId)
         {
             throw new RegraVioladaException("Este procedimento é de outro atendimento: recarregue a tela.", "procedimento");
@@ -130,11 +228,14 @@ public static class RegrasDosProcedimentos
         return consulta is null && soma == 0 ? null : (consulta ?? 0) + soma;
     }
 
-    /// <summary>Os preços da tabela que são procedimento (têm código) e servem para o profissional hoje, o mais específico de cada código.</summary>
-    public static IReadOnlyList<PrecoDoParticular> Opcoes(IEnumerable<PrecoDoParticular> precos, Guid profissionalId, DateOnly hoje)
+    /// <summary>
+    /// Os preços da tabela que são procedimento (têm código) e servem para o profissional hoje, o mais específico de cada código. A
+    /// tabela é a do particular (nula) ou, v109, a do cartão sem ANS do horário: um preço de convênio nunca serve ao particular.
+    /// </summary>
+    public static IReadOnlyList<PrecoDoParticular> Opcoes(IEnumerable<PrecoDoParticular> precos, Guid profissionalId, DateOnly hoje, Guid? tabela = null)
     {
         ArgumentNullException.ThrowIfNull(precos);
-        return precos.Where(p => p.CodigoDoProcedimento is not null && p.ConvenioId is null && p.VigenteEm(hoje) && (p.ProfissionalId is null || p.ProfissionalId == profissionalId))
+        return precos.Where(p => p.CodigoDoProcedimento is not null && p.ConvenioId == tabela && p.VigenteEm(hoje) && (p.ProfissionalId is null || p.ProfissionalId == profissionalId))
             .GroupBy(p => (p.Tipo, p.CodigoDoProcedimento))
             .Select(g => g.OrderByDescending(p => p.Especificidade).ThenByDescending(p => p.VigenteDe).First())
             .OrderBy(p => p.Descricao, StringComparer.CurrentCulture)
@@ -158,7 +259,17 @@ public sealed class GlicemiaNoAtendimento
 
     public Guid Id { get; private set; }
 
-    public Guid AtendimentoId { get; private set; }
+    /// <summary>O atendimento clínico do médico; nulo no que a recepção acrescentou (v109).</summary>
+    public Guid? AtendimentoId { get; private set; }
+
+    /// <summary>v109: acrescentado no balcão (não pelo médico). Já cobrado no ato, na conta do extra; só a recepção tira, antes de receber.</summary>
+    public bool AcrescentadoNaRecepcao { get; private set; }
+
+    /// <summary>v109: o motivo do valor fora da tabela (só com a permissão de cobrar fora da tabela); nulo: o da tabela.</summary>
+    public string? MotivoDoValor { get; private set; }
+
+    /// <summary>v109: por que a recepção tirou o que acrescentou.</summary>
+    public string? MotivoDaRemocao { get; private set; }
 
     public Guid PacienteId { get; private set; }
 

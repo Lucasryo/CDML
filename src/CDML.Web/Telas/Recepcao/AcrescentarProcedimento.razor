@@ -1,0 +1,208 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Web.Ligacoes
+@inject IProcedimentosNoBalcaoNaTela Servico
+@inject Notificacoes Notificacoes
+@inject ILogger<AcrescentarProcedimento> Log
+@* v109 (dono, 03/12/2026: "precisa acrescentar procedimento"): o paciente já pagou a consulta e quer fazer um procedimento a mais
+   no dia. Aberto da linha de hoje na Recepção do dia (quem chegou, está em atendimento ou foi atendido, antes da saída). A lista vem
+   de Serviços e preços (a tabela do horário, com a exceção do profissional); o valor é o da tabela e só quem cobra fora da tabela
+   muda, com motivo. Gravado, vira a conta do extra e a linha mostra "Receber extra". A regra mora no motor
+   (ServicoDosProcedimentosNoBalcao); aqui só se desenha. *@
+
+<Flutuante Aberto="AgendamentoId is not null" OnFechar="FecharAsync" Id="acrescentar-procedimento" Tipo="modal modal--acao modal--detalhe"
+           Titulo="Acrescentar procedimento" Subtitulo="@Subtitulo" data-acrescentar-procedimento>
+    <ChildContent>
+        @if (_falhou)
+        {
+            <Aviso Tipo="erro" data-acrescimo-falhou>Não consegui ler este atendimento. Feche e abra de novo.</Aviso>
+        }
+        else if (_tela is null)
+        {
+            <Esqueleto Tamanho="longo" />
+        }
+        else
+        {
+            @if (_tela.Bloqueio is { } bloqueio) {<Aviso Tipo="atencao" data-acrescimo-bloqueado>@bloqueio</Aviso>}
+            @if (_tela.Convenio) {<Aviso Tipo="info" Compacto="true" data-acrescimo-convenio>Atendimento de convênio: o procedimento a mais é particular, pago pelo paciente (não entra na guia).</Aviso>}
+            @if (_r is { Ok: false } r && SemCampo(r)) {<Aviso Tipo="erro" data-recusa>@r.FraseSemCampo</Aviso>}
+            @if (_tela.Bloqueio is null)
+            {
+                @if (_tela.Opcoes.Count == 0)
+                {
+                    <EstadoVazio Titulo="Nenhum procedimento nesta tabela" Texto="@($"Serviços e preços não tem procedimento com código na tabela {_tela.Tabela}. O financeiro cadastra lá.")" data-acrescimo-vazio />
+                }
+                else
+                {
+                    <div class="pilha g-8">
+                        <ListaDeEscolha Id="ap-procedimento" RotuloAcessivel="@($"Serviços e preços · {_tela.Tabela}")" Itens="Itens" Escolhido="@_opcaoId?.ToString()" OnEscolher="Escolher"
+                                        RotuloDaBusca="Nome ou código do procedimento" BuscaAPartirDe="6" />
+                        @if (_r?.Erro("Procedimento") is { } erroDoProcedimento)
+                        {
+                            <p class="erro-msg" id="ap-procedimento-erro" role="alert" data-erro-campo><Icone Nome="erro" /><span>@erroDoProcedimento</span></p>
+                        }
+                    </div>
+                    <div class="grade grade--2">
+                        <CampoTexto Rotulo="Quantidade" Id="ap-quantidade" Numerico="true" Maximo="2" Valor="@_quantidade" ValorChanged="v => _quantidade = v" Erro="@_r?.Erro("Quantidade")" />
+                        @if (_tela.PodeMudarValor)
+                        {
+                            <CampoDinheiro Rotulo="Valor de cada" Id="ap-valor" Opcional="true" Valor="_valor" ValorChanged="v => _valor = v" Erro="@_r?.Erro("Valor")"
+                                           Dica="Em branco, o da tabela. Mudar pede o motivo." />
+                        }
+                    </div>
+                    @if (ForaDaTabela)
+                    {
+                        <CampoTexto Rotulo="Motivo do valor fora da tabela" Id="ap-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_r?.Erro("Motivo")" />
+                    }
+                    @if (Escolhido is { } p)
+                    {
+                        <ResumoDaAcao data-resumo-do-acrescimo>
+                            <LinhaDoResumo Rotulo="Procedimento">@p.Descricao@(p.Codigo is { } codigo ? $" · {codigo}" : string.Empty)</LinhaDoResumo>
+                            <LinhaDoResumo Rotulo="Valor" Forte="true" data-valor-do-acrescimo><span class="num">@(Total is { } t ? Formato.Dinheiro(t) : "—")</span></LinhaDoResumo>
+                            <LinhaDoResumo Rotulo="Fica a receber no extra" Selo="Receber extra" TipoDoSelo="info" data-fica-a-receber>
+                                <span class="num">@(Total is { } total ? Formato.Dinheiro(total + (_tela.ExtraEmAberto ?? 0m)) : "—")</span>
+                            </LinhaDoResumo>
+                        </ResumoDaAcao>
+                    }
+                }
+            }
+            @if (_tela.Feitos.Count > 0)
+            {
+                <section class="pilha g-8" aria-labelledby="ap-feitos" data-procedimentos-do-dia>
+                    <h3 id="ap-feitos" class="t-14">Já neste atendimento</h3>
+                    <ul class="lista-simples">
+                        @foreach (var f in _tela.Feitos)
+                        {
+                            <li data-procedimento-feito="@f.Id">
+                                <Celula Sub="@Sub(f)">@f.Descricao@(f.Quantidade > 1 ? $" × {f.Quantidade}" : string.Empty)</Celula>
+                                <span class="linha g-8"><span class="num">@Formato.Dinheiro(f.Valor)</span>
+                                    @if (f.PodeTirar && _tirando is null) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirTirar(f)" RotuloAcessivel="@($"Tirar {f.Descricao}")" data-acao="tirar-acrescido">Tirar…</Botao>}</span>
+                            </li>
+                        }
+                    </ul>
+                    @if (!_tela.Feitos.Any(f => f.PodeTirar) && _tela.Feitos.Any(f => f.DaRecepcao))
+                    {
+                        <p class="t-12 suave" data-so-por-estorno>O extra já foi recebido: para desfazer, devolva o pagamento pelo recibo (a devolução volta o valor ao paciente).</p>
+                    }
+                </section>
+            }
+            @if (_tirando is { } tirar)
+            {
+                <ResumoDaAcao data-tirar-procedimento>
+                    <LinhaDoResumo Rotulo="Tirar" Forte="true">@tirar.Descricao · <span class="num">@Formato.Dinheiro(tirar.Valor)</span></LinhaDoResumo>
+                    <CampoTexto Rotulo="Por que vai tirar" Id="ap-motivo-tirar" Valor="@_motivoDeTirar" ValorChanged="v => _motivoDeTirar = v" Maximo="300"
+                                Erro="@(_rTirar?.Erro("MotivoDeTirar") ?? _rTirar?.Erro("Procedimento"))" Dica="Por exemplo: o paciente desistiu." data-foco />
+                </ResumoDaAcao>
+            }
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_tirando is not null)
+        {
+            <Botao OnClick="() => _tirando = null" data-acao="desistir-de-tirar">Desistir</Botao>
+            <Botao Tipo="perigo" OnClick="TirarAsync" RotuloAoGravar="Tirando…" data-acao="confirmar-tirar">Tirar o procedimento</Botao>
+        }
+        else if (_tela is null || _falhou || _tela.Bloqueio is not null || _tela.Opcoes.Count == 0)
+        {
+            <Botao Tipo="principal" OnClick="FecharAsync" data-acao="fechar-acrescimo">Fechar</Botao>
+        }
+        else
+        {
+            <Botao OnClick="FecharAsync">Voltar</Botao>
+            <Botao Tipo="principal" OnClick="AcrescentarAsync" RotuloAoGravar="Acrescentando…" data-acao="confirmar-acrescimo">Acrescentar</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O horário de hoje; nulo: fechado.</summary>
+    [Parameter] public Guid? AgendamentoId { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>Acrescentou ou tirou: quem hospeda relê a lista (a linha passa a mostrar "Receber extra").</summary>
+    [Parameter] public EventCallback OnFeito { get; set; }
+
+    private AcrescimoNaTela? _tela;
+    private bool _falhou;
+    private Guid? _aberto;
+    private Guid? _opcaoId;
+    private string? _quantidade = "1";
+    private decimal? _valor;
+    private string? _motivo;
+    private ResultadoDaAcao? _r;
+    private ProcedimentoJaAcrescentado? _tirando;
+    private string? _motivoDeTirar;
+    private ResultadoDaAcao? _rTirar;
+
+    private string? Subtitulo => _tela is { } t ? $"{t.Paciente} · com {t.Profissional} · tabela {t.Tabela}" : null;
+
+    private IReadOnlyList<ItemDeEscolha> Itens => _tela is { } t
+        ? [.. t.Opcoes.Select(o => new ItemDeEscolha(o.Id.ToString(), o.Descricao, Apoio: Formato.Dinheiro(o.Valor), Grupo: o.Grupo, Inteiro: $"{o.Descricao} · {Formato.Dinheiro(o.Valor)}"))]
+        : [];
+
+    private ProcedimentoParaAcrescentar? Escolhido => _tela?.Opcoes.FirstOrDefault(o => o.Id == _opcaoId);
+
+    private bool ForaDaTabela => _valor is { } v && Escolhido is { } p && v != p.Valor;
+
+    private decimal? Total => Escolhido is { } p && int.TryParse(_quantidade, out var q) && q > 0 ? Math.Round((_valor ?? p.Valor) * q, 2, MidpointRounding.AwayFromZero) : null;
+
+    private static bool SemCampo(ResultadoDaAcao r) => r.Erro("Procedimento") is null && r.Erro("Quantidade") is null && r.Erro("Valor") is null && r.Erro("Motivo") is null;
+
+    private static string Sub(ProcedimentoJaAcrescentado f) =>
+        $"{(f.DaRecepcao ? "acrescentado na recepção" : "marcado no atendimento")} por {f.Por} às {Formato.Hora(f.Em)}{(f.MotivoDoValor is { } m ? $" · fora da tabela: {m}" : string.Empty)}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_aberto == AgendamentoId) return;
+        _aberto = AgendamentoId;
+        (_tela, _falhou, _opcaoId, _quantidade, _valor, _motivo, _r, _tirando, _motivoDeTirar, _rTirar) = (null, false, null, "1", null, null, null, null, null, null);
+        if (AgendamentoId is not { } id) return;
+        await LerAsync(id);
+    }
+
+    private async Task LerAsync(Guid id)
+    {
+        try
+        {
+            _tela = await Servico.PrepararAsync(id);
+            _falhou = _tela is null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Acrescentar procedimento: atendimento não lido");
+            _falhou = true;
+        }
+    }
+
+    private void Escolher(string valor)
+    {
+        _opcaoId = Guid.TryParse(valor, out var g) ? g : null;
+        (_valor, _motivo, _r) = (null, null, null);
+    }
+
+    private async Task AcrescentarAsync()
+    {
+        if (AgendamentoId is not { } id) return;
+        int? quantidade = int.TryParse(_quantidade, out var q) ? q : null;
+        _r = await Servico.AcrescentarAsync(id, _opcaoId, quantidade, ForaDaTabela ? _valor : null, ForaDaTabela ? _motivo : null);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await OnFeito.InvokeAsync();
+        await FecharAsync();
+    }
+
+    private void AbrirTirar(ProcedimentoJaAcrescentado f) => (_tirando, _motivoDeTirar, _rTirar) = (f, null, null);
+
+    private async Task TirarAsync()
+    {
+        if (AgendamentoId is not { } id || _tirando is not { } f) return;
+        _rTirar = await Servico.TirarAsync(id, f.Id, _motivoDeTirar);
+        if (!_rTirar.Ok) return;
+        Notificacoes.Sucesso(_rTirar.Mensagem);
+        (_tirando, _motivoDeTirar, _rTirar) = (null, null, null);
+        await OnFeito.InvokeAsync();
+        await LerAsync(id);
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+}

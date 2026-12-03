@@ -198,8 +198,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         if (titulo is not null && await FaltaNaPrevistaAsync(titulo, a, ct).ConfigureAwait(false) is { } falta) emAberto += falta.Valor;
         var recebido = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null)
             .OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id), ct).ConfigureAwait(false);
-        string? impedimento = ImpedimentoDoAtendimento(a)
-            ?? await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false)
+        string? impedimento = await ImpedimentoAsync(a, titulo, ct).ConfigureAwait(false)
             ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : "Este atendimento já foi recebido.") : null)
             ?? (titulo is { Parcelas.Count: > 1 } ? "Este atendimento tem conta parcelada no financeiro: o recebimento é por lá." : null);
         // Caixa simples (26/11/2026): receber nunca pede caixa aberto; a sessão do dia nasce no recebimento.
@@ -321,15 +320,12 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     private async Task<RecebimentoNoBalcao> PrepararRecebimentoAsync(PagamentoNoBalcao p, CancellationToken ct)
     {
         var a = await ObterAsync(Dados.Ler<Agendamento>().Where(x => x.Id == p.AgendamentoId), "Atendimento não encontrado: recarregue a fila.", null, ct).ConfigureAwait(false);
-        if ((ImpedimentoDoAtendimento(a) ?? await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false)) is { } impedimento)
-        {
-            throw new RegraVioladaException(impedimento, "atendimento");
-        }
+        var titulo = await TituloParaReceberAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
+        if (await ImpedimentoAsync(a, titulo, ct).ConfigureAwait(false) is { } impedimento) throw new RegraVioladaException(impedimento, "atendimento");
 
         // Caixa simples: a sessão interna do dia (ReceberAsync a garante antes). Sem gaveta ativa, a frase diz onde reativar.
         var sessao = await SessaoDoDiaAsync(ct).ConfigureAwait(false)
             ?? throw new RegraVioladaException("A gaveta da recepção está desativada: reative em Configuração › Cadastros › Contas financeiras.", "caixa");
-        var titulo = await TituloParaReceberAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
         var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
         var profissional = await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false);
         var referente = titulo?.ChaveDeOrigem == ChaveDoExtra(a.Id) ? titulo.Descricao : Referente(a, preco, profissional);
@@ -628,6 +624,10 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         // (o extra do médico) é pendência na saída. A regra mora em RegraDoPagamentoDoParticular.
         : RegraDoPagamentoDoParticular.Impedimento(a.Situacao, a.Data, Hoje);
 
+    /// <summary>v109: a conta do extra (o procedimento a mais é sempre particular, também no convênio e no pacote) só pede o dia; as outras, o atendimento.</summary>
+    private async Task<string?> ImpedimentoAsync(Agendamento a, Titulo? titulo, CancellationToken ct) => titulo?.ChaveDeOrigem == ChaveDoExtra(a.Id)
+        ? RegraDoPagamentoDoParticular.Impedimento(a.Situacao, a.Data, Hoje) : ImpedimentoDoAtendimento(a) ?? await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false);
+
     /// <summary>O caixa do balcão aberto da pessoa logada (a sessão de caixa que tem o <see cref="CaixaDoBalcao"/>); nulo se não há.</summary>
     private async Task<SessaoDeCaixa?> MinhaSessaoDoBalcaoAsync(bool rastrear, CancellationToken ct)
     {
@@ -646,7 +646,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     private async Task<Titulo?> TituloParaReceberAsync(Guid agendamentoId, bool rastrear, CancellationToken ct)
     {
         var principal = await TituloDoAtendimentoAsync(agendamentoId, rastrear, ct).ConfigureAwait(false);
-        if (principal is null || principal.Parcelas.Sum(p => p.Saldo) > 0) return principal;
+        if (principal is not null && principal.Parcelas.Sum(p => p.Saldo) > 0) return principal; // v109: sem conta (convênio, pacote), o extra
         var chave = ChaveDoExtra(agendamentoId);
         var extra = await Dados.PrimeiroAsync((rastrear ? Dados.Consultar<Titulo>() : Dados.Ler<Titulo>()).Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null), ct).ConfigureAwait(false);
         return extra is { } e && e.Parcelas.Sum(p => p.Saldo) > 0 ? e : principal;
@@ -655,9 +655,10 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     /// <summary>O que se cobra, item a item: a consulta e os procedimentos do médico; na conta do extra, só os procedimentos.</summary>
     private async Task<IReadOnlyList<ItemDaCobranca>> ItensAsync(Agendamento a, PrecoDoParticular? preco, Titulo? titulo, CancellationToken ct)
     {
-        var procedimentos = await Dados.ListarAsync(Dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo)
+        var doExtra = titulo?.ChaveDeOrigem == ChaveDoExtra(a.Id); // v109: o acrescentado pela recepção está só no extra, nunca na conta da consulta
+        var procedimentos = await Dados.ListarAsync(Dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo && (doExtra || !p.AcrescentadoNaRecepcao))
             .OrderBy(p => p.MarcadoEm).Select(p => new ItemDaCobranca(p.Descricao, p.Valor)), ct).ConfigureAwait(false);
-        if (titulo?.ChaveDeOrigem == ChaveDoExtra(a.Id) || preco is null) return procedimentos;
+        if (doExtra || preco is null) return procedimentos;
         return [new ItemDaCobranca(preco.Descricao, preco.Valor), .. procedimentos];
     }
 

@@ -79,6 +79,16 @@ public sealed class ServicoDoAtendimentoV8(IDadosDoFinanceiro dados, IUsuarioAtu
                 throw new RegraVioladaException("Este preço não vale hoje para você: escolha de novo na lista.", "procedimento");
             }
 
+            // v109: a recepção já acrescentou este procedimento (e já cobrou): marcar de novo não cria outro item nem outra cobrança.
+            var codigo = preco.CodigoDoProcedimento;
+            if (await Dados.PrimeiroAsync(Dados.Ler<ProcedimentoNoAtendimento>().Where(x => x.AgendamentoId == ag.Id && x.Ativo && x.AcrescentadoNaRecepcao && x.Codigo == codigo)
+                    .Select(x => (Guid?)x.Id), ct).ConfigureAwait(false) is { } daRecepcao)
+            {
+                Auditar("consultorio.procedimento", nameof(AtendimentoClinico), at.Id, $"Procedimento já acrescentado pela recepção (já cobrado): {preco.Descricao}");
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+                return daRecepcao;
+            }
+
             var p = ProcedimentoNoAtendimento.Marcar(at, preco, quantidade, Autor, Agora);
             Dados.Adicionar(p);
             Auditar("consultorio.procedimento", nameof(AtendimentoClinico), at.Id, $"Procedimento marcado: {p.Descricao} × {p.Quantidade}");
