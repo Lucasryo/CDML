@@ -77,6 +77,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaMarcacao, ServicoDaAgenda>();
         // v100: trocar o atendimento já marcado e ajustar o valor (a regra do dinheiro num lugar só).
         servicos.AddScoped<IServicoDaTrocaDeAtendimento, ServicoDaTrocaDeAtendimento>();
+        servicos.AddScoped<IServicoDosProcedimentosNoBalcao, ServicoDosProcedimentosNoBalcao>(); // v109
         servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
         // O aviso de vaga da lista de espera sai pelo WhatsApp oficial; sem o envio configurado no servidor, fica desligado (Ligado falso).
         servicos.AddScoped<IAvisoDeVagaAoPaciente, WhatsApp.AvisoDeVagaPeloWhatsApp>();

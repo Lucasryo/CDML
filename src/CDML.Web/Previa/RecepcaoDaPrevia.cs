@@ -202,6 +202,13 @@ public sealed partial class RecepcaoDaPrevia
         return new TrocaDeAtendimentoSobreOMotor(new ServicoDaTrocaDeAtendimento(dados, usuario, relogio, _calendario));
     }
 
+    /// <summary>v109: acrescentar procedimento na recepção, na prévia: o motor de verdade sobre os dados fictícios.</summary>
+    public IProcedimentosNoBalcaoNaTela ProcedimentosNoBalcao(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new ProcedimentosNoBalcaoSobreOMotor(new ServicoDosProcedimentosNoBalcao(dados, usuario, relogio, _calendario));
+    }
+
     public ITabelaDoParticularNaTela TabelaDoParticular(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);

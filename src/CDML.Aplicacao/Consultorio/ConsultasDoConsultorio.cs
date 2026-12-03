@@ -446,8 +446,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         var sala = await Dados.ListarAsync(
             from e in Dados.Ler<ExecucaoNaSala>()
             join pr in Dados.Ler<ProcedimentoNoAtendimento>() on e.ProcedimentoId equals pr.Id
-            join at in Dados.Ler<AtendimentoClinico>().Where(a => a.PacienteId == pacienteId) on pr.AtendimentoId equals at.Id
-            select new { E = e, pr.Descricao, pr.AtendimentoId }, ct).ConfigureAwait(false);
+            join at in Dados.Ler<AtendimentoClinico>().Where(a => a.PacienteId == pacienteId) on pr.AtendimentoId equals (Guid?)at.Id
+            select new { E = e, pr.Descricao, AtendimentoId = at.Id }, ct).ConfigureAwait(false);
         itens.AddRange(sala.Select(x => new ItemDoHistorico(TipoNoHistorico.ProcedimentoNaSala, x.E.Id, x.AtendimentoId, x.E.RegistradaEm,
             x.E.Desfecho == DesfechoNaSala.Feito ? $"Procedimento: {x.Descricao}" : $"Procedimento não realizado: {x.Descricao}",
             Trecho(x.E.Observacao), x.E.RegistradaPorNome)));

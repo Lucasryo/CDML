@@ -130,7 +130,7 @@ public sealed class ServicoDaAgendaDoMedico(IDadosDoFinanceiro dados, IUsuarioAt
             var receitas = await Dados.ContarAsync(Dados.Ler<Prescricao>().Where(p => p.AtendimentoId != null && atendimentos.Contains(p.AtendimentoId.Value)), ct).ConfigureAwait(false);
             var atestados = await Dados.ContarAsync(Dados.Ler<Atestado>().Where(p => p.AtendimentoId != null && atendimentos.Contains(p.AtendimentoId.Value)), ct).ConfigureAwait(false);
             var exames = await Dados.ContarAsync(Dados.Ler<PedidoDeExame>().Where(p => p.AtendimentoId != null && atendimentos.Contains(p.AtendimentoId.Value)), ct).ConfigureAwait(false);
-            var procedimentos = await Dados.ContarAsync(Dados.Ler<ProcedimentoNoAtendimento>().Where(p => atendimentos.Contains(p.AtendimentoId) && p.Ativo), ct).ConfigureAwait(false);
+            var procedimentos = await Dados.ContarAsync(Dados.Ler<ProcedimentoNoAtendimento>().Where(p => p.AtendimentoId != null && atendimentos.Contains(p.AtendimentoId.Value) && p.Ativo), ct).ConfigureAwait(false);
             var retornos = await Dados.ContarAsync(Dados.Ler<RetornoDevido>().Where(r => r.AgendamentoDeOrigemId != null && ids.Contains(r.AgendamentoDeOrigemId.Value)
                 && r.PedidoPorProfissionalId == eu.Id), ct).ConfigureAwait(false);
             int Conta(params SituacaoDoAgendamento[] s) => ags.Count(a => s.Contains(a.Situacao));

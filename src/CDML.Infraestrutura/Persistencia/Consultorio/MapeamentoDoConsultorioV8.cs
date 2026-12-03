@@ -9,7 +9,10 @@ namespace CDML.Infraestrutura.Persistencia.Consultorio;
 
 // Consultório v8: as duas tabelas novas (a migração entra na integração, não nesta frente).
 
-/// <summary>Os procedimentos marcados no atendimento. O balcão lê pelo agendamento; removido fica (Ativo falso).</summary>
+/// <summary>
+/// Os procedimentos marcados no atendimento. O balcão lê pelo agendamento; removido fica (Ativo falso). v109: o acrescentado pela
+/// recepção não tem atendimento clínico (AtendimentoId nulo; migração: a coluna deixa de ser obrigatória, sem perder nada).
+/// </summary>
 internal sealed class MapeamentoDoProcedimentoNoAtendimento : IEntityTypeConfiguration<ProcedimentoNoAtendimento>
 {
     public void Configure(EntityTypeBuilder<ProcedimentoNoAtendimento> b)
@@ -25,6 +28,8 @@ internal sealed class MapeamentoDoProcedimentoNoAtendimento : IEntityTypeConfigu
         b.Property(p => p.Valor).HasPrecision(12, 2);
         b.Property(p => p.MarcadoPorNome).HasMaxLength(200).IsRequired();
         b.Property(p => p.RemovidoPorNome).HasMaxLength(200);
+        b.Property(p => p.MotivoDoValor).HasMaxLength(ProcedimentoNoAtendimento.MotivoMaximo);
+        b.Property(p => p.MotivoDaRemocao).HasMaxLength(ProcedimentoNoAtendimento.MotivoMaximo);
         b.HasIndex(p => new { p.AgendamentoId, p.Ativo });
         b.HasIndex(p => p.AtendimentoId);
         Convencoes.AplicarPadroes(b);

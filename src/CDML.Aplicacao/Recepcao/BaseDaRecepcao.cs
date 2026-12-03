@@ -192,7 +192,8 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
         var semPreco = await SemPrecoAsync(linhas.Select(l => l.A).Where(a => a.ConvenioId == null && !comConta.Contains(a.Id)).ToList(), ct).ConfigureAwait(false);
         var saldos = contas.Where(t => t.CanceladoEm == null).ToDictionary(t => chavesDoPrincipal[t.ChaveDeOrigem!], t => t.Parcelas.Sum(p => p.Saldo));
         // O extra que o médico acrescentou (rodada v13): a conta do extra do atendimento, ainda com saldo, se recebe na saída.
-        var chavesDoExtra = particulares.ToDictionary(ServicoDoBalcao.ChaveDoExtra, id => id);
+        // v109: também o convênio (o procedimento a mais que a recepção acrescentou é particular, pago pelo paciente).
+        var chavesDoExtra = linhas.Select(l => l.A.Id).Distinct().ToDictionary(ServicoDoBalcao.ChaveDoExtra, id => id);
         var chaves = chavesDoExtra.Keys.ToList();
         var comExtra = chaves.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Financeiro.Titulo>()
             .Where(t => t.ChaveDeOrigem != null && chaves.Contains(t.ChaveDeOrigem) && t.CanceladoEm == null), ct).ConfigureAwait(false))
