@@ -946,7 +946,7 @@ else
                 return;
             }
 
-            Notificacoes.Sucesso(r.Mensagem.Contains(a.Paciente, StringComparison.Ordinal) || r.Mensagem.EndsWith(')') ? r.Mensagem : $"{r.Mensagem} {a.Paciente}.");
+            Avisar(a, r.Mensagem);
             if (feito is not null)
             {
                 _feito = feito;

@@ -108,7 +108,23 @@ public class DesfazerFaltaTelaTests : ContextoDasTelas
         FaltaDesfeitaNaTela.Explicacao(Linha(SituacaoDoAgendamento.Faltou, hoje, DateTimeOffset.UnixEpoch)).Should().EndWith("volta a confirmado.");
         FaltaDesfeitaNaTela.NaLinha(Linha(SituacaoDoAgendamento.Faltou, hoje, DateTimeOffset.UnixEpoch)).Situacao.Should().Be(SituacaoDoAgendamento.Confirmado);
         FaltaDesfeitaNaTela.Mensagem(new FaltaDesfeita(SituacaoDoAgendamento.Agendado, null)).Should().Be("Falta desfeita.");
-        FaltaDesfeitaNaTela.Mensagem(new FaltaDesfeita(SituacaoDoAgendamento.Agendado, "o horário das 09:00 já tem Paciente Exemplo do Encaixe (09:00 às 09:30)"))
-            .Should().StartWith("Falta desfeita. Atenção: combine a ordem com o profissional;").And.EndWith(")");
+        var sobreposta = FaltaDesfeitaNaTela.Mensagem(new FaltaDesfeita(SituacaoDoAgendamento.Agendado, "o horário das 09:00 já tem Paciente Exemplo do Encaixe (09:00 às 09:30)"));
+        sobreposta.Should().Be("Falta desfeita. O horário das 09:00 já tem Paciente Exemplo do Encaixe (09:00 às 09:30): combine a ordem com o profissional.");
+        FaltaDesfeitaNaTela.PedeAtencao(sobreposta).Should().BeTrue("pede ação: atenção, fixo até fechar (Design e UX)");
+        FaltaDesfeitaNaTela.PedeAtencao("Falta desfeita.").Should().BeFalse("sem sobreposição, o sucesso de 5 s");
+        FaltaDesfeitaNaTela.PedeAtencao("Falta registrada.").Should().BeFalse();
+    }
+
+    [Fact]
+    public void O_aviso_de_atencao_fica_ate_fechar_em_ambar()
+    {
+        var avisos = new CDML.Web.Design.Notificacoes(new RelogioDeTeste());
+        avisos.Atencao("Falta desfeita. O horário das 09:00 já tem Paciente Exemplo do Encaixe (09:00 às 09:30): combine a ordem com o profissional.");
+        var n = avisos.Itens.Should().ContainSingle().Subject;
+        (n.Tipo, n.Prazo).Should().Be(("atencao", (TimeSpan?)null), "fica até alguém fechar");
+        Services.AddSingleton(avisos);
+        var camada = RenderComponent<CDML.Web.Design.CamadaDeDialogos>();
+        camada.Find("[data-pilha-de-avisos] .notificacao").ClassList.Should().Contain("notificacao--atencao");
+        camada.FindAll("[data-pilha-de-avisos] .notificacao__tempo").Should().BeEmpty("sem a linha do prazo");
     }
 }
