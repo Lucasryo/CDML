@@ -17,6 +17,7 @@ namespace CDML.Testes.Telas.Consultorio;
 /// </summary>
 public class ModelosDeDocumentoTelaTests : ContextoDasTelas
 {
+    private const string DaClinica = "[data-lista-de-escolha=nd-modelo] [data-grupo^='Da clínica'] .escolha-linha";
     private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();
 
     [Fact]
@@ -82,11 +83,11 @@ public class ModelosDeDocumentoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=novo-documento-do-paciente]").Click());
         Esperar(t, () => t.FindAll("[data-fluxo=novo-documento]").Count == 1);
 
-        NaFila(t, () => t.Find("[data-fluxo-pilulas=nd-tipo] [data-valor=atestado]").Click());
-        Esperar(t, () => t.FindAll("[data-fluxo-pilulas=nd-modelo-clinica] .fluxo-pilula").Count == 1);
-        t.Find("[data-fluxo-pilulas=nd-modelo-seu]").TextContent.Should().Contain("Meu atestado");
-        t.Markup.IndexOf("nd-modelo-seu", StringComparison.Ordinal).Should().BeLessThan(t.Markup.IndexOf("nd-modelo-clinica", StringComparison.Ordinal), "os do médico primeiro");
-        NaFila(t, () => t.Find("[data-fluxo-pilulas=nd-modelo-clinica] .fluxo-pilula").Click());
+        NaFila(t, () => t.Find("[data-grade-de-opcoes=nd-tipo] [data-valor=atestado]").Click());
+        Esperar(t, () => t.FindAll(DaClinica).Count == 1);
+        t.Find("[data-lista-de-escolha=nd-modelo] [data-grupo^='Meus modelos']").InnerHtml.Should().Contain("Meu atestado");
+        t.Markup.IndexOf("data-grupo=\"Meus modelos", StringComparison.Ordinal).Should().BeLessThan(t.Markup.IndexOf("data-grupo=\"Da cl", StringComparison.Ordinal), "os do médico primeiro");
+        NaFila(t, () => t.Find(DaClinica).Click());
         NaFila(t, () => t.Find("[data-fluxo=novo-documento] [data-acao=fluxo-principal]").Click());
         Esperar(t, () => t.FindAll("#nd-texto").Count == 1);
         t.Find("#nd-texto").GetAttribute("value").Should().Be("Repouso relativo, sem esforço físico, pelo período indicado.");

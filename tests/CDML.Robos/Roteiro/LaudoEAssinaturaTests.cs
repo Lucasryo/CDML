@@ -134,8 +134,8 @@ public sealed partial class LaudoEAssinaturaTests(AmbienteDosRobos ambiente) : R
                 await janela.Locator("#ep-busca").FillAsync(nome);
                 await janela.GetByRole(AriaRole.Option).Filter(new() { HasText = nome }).First.ClickAsync();
                 await proximo.ClickAsync();
-                await janela.Locator("[data-fluxo-pilulas=nd-tipo] [data-valor=laudo]").ClickAsync();
-                var pilula = janela.Locator("[data-fluxo-pilulas=nd-modelo-seu] .fluxo-pilula").Filter(new() { HasText = modelo });
+                await janela.Locator("[data-grade-de-opcoes=nd-tipo] [data-valor=laudo]").ClickAsync();
+                var pilula = janela.Locator($"[data-lista-de-escolha=nd-modelo] [data-grupo^='Meus modelos'] .escolha-linha:has([title='{modelo}'])"); // v108: linha da lista (o grupo pode mostrar só o resto do nome)
                 await Expect(pilula).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await pilula.ClickAsync();
                 await ConferirAsync(s, robo, largura, falhas, "laudo-modelo");

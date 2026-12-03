@@ -74,12 +74,12 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
         var livia = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Dra. Lívia Moraes");
         Nav.NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}&dia=2026-11-16");
         var t = RenderComponent<Agenda>();
-        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-fluxo-pilulas=fa-hora] [data-valor]").Count > 0);
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-escolha-de-horario=fa-quando] [data-hora-livre]").Count > 0);
         NaFila(t, () => t.Find($"{Fluxo} #fa-hora-encaixe").Input("09:15"));
         Esperar(t, () => t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Contains("09:15", StringComparison.Ordinal));
 
-        var livre = t.FindAll($"{Fluxo} [data-fluxo-pilulas=fa-hora] [data-valor]").First(b => b.GetAttribute("data-valor") != "09:15");
-        var hora = livre.GetAttribute("data-valor")!;
+        var livre = t.FindAll($"{Fluxo} [data-escolha-de-horario=fa-quando] [data-hora-livre]").First(b => b.GetAttribute("data-hora-livre") != "09:15");
+        var hora = livre.GetAttribute("data-hora-livre")!;
         NaFila(t, () => livre.Click());
         Esperar(t, () => t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Contains(hora, StringComparison.Ordinal));
         t.Find($"{Fluxo} #fa-hora-encaixe").GetAttribute("value").Should().Be(hora, "o campo mostra a mesma hora do resumo");

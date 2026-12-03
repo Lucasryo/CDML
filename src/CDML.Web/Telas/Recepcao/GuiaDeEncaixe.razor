@@ -156,7 +156,7 @@
                 </SugestaoDoFluxo>
                 @if (_filas.Count > 1)
                 {
-                    <PilulasDoFluxo Id="en-com" Rotulo="Ou escolha" Itens="OutrasFilas()" Escolhido="@_profissionalId?.ToString()" OnEscolher="v => _profissionalId = Guid.Parse(v)" />
+                    <ListaDeEscolha Id="en-com" Rotulo="Outras filas" Itens="OutrasFilas()" Escolhido="@_profissionalId?.ToString()" OnEscolher="v => _profissionalId = Guid.Parse(v)" BuscaAPartirDe="int.MaxValue" />
                 }
                 <div class="grade grade--2">
                     <CampoSegmentado Rotulo="Tipo" Id="en-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@_tipo.ToString()"
@@ -168,7 +168,7 @@
         </div>
     };
 
-    private List<Opcao> OutrasFilas() => [.. _filas.Skip(1).Select(f => new Opcao(f.ProfissionalId.ToString(), $"{f.Nome} · {Espera(f)}"))];
+    private List<ItemDeEscolha> OutrasFilas() => [.. _filas.Skip(1).Select(f => new ItemDeEscolha(f.ProfissionalId.ToString(), f.Nome, Apoio: Espera(f)))];
 
     private static string Espera(FilaDoProfissional f) =>
         f.NaFrente == 0 ? "ninguém esperando" : $"{Formato.Quantos(f.NaFrente, "esperando", "esperando")}, cerca de {f.EsperaEmMinutos} min";

@@ -17,6 +17,7 @@ namespace CDML.Testes.Telas;
 public class AgendarPeloGuiaTelaTests : ContextoDasTelas
 {
     private const string Fluxo = "[data-fluxo=paciente-agendar]";
+    private const string DiaEscolhido = "[data-escolha-de-horario=fa-quando] [data-dia-da-faixa][aria-pressed=true]";
 
     /// <summary>A recepção que pode tudo, menos agendar.</summary>
     private sealed class SemAgendar : IUsuarioAtual
@@ -42,7 +43,7 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-principal]").Click());
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] #fa-com").Count == 1);
         t.Find("#fa-com").GetAttribute("data-valor").Should().StartWith("p:", "o profissional do livre vem escolhido");
-        t.Find("#fa-dia").GetAttribute("value").Should().Be("12/11/2026", "e o dia do livre");
+        t.Find(DiaEscolhido).GetAttribute("data-dia-da-faixa").Should().Be("2026-11-12", "e o dia do livre");
         t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeFalse("o horário do livre já está escolhido: dá para seguir");
     }
 
@@ -56,7 +57,7 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] #fa-com").Count == 1);
         t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Should().Contain(helena.Nome, "o paciente vem do endereço");
         t.Find("#fa-com").GetAttribute("data-valor").Should().Be($"p:{livia.ProfissionalId}");
-        t.Find("#fa-dia").GetAttribute("value").Should().Be("16/11/2026");
+        t.Find(DiaEscolhido).GetAttribute("data-dia-da-faixa").Should().Be("2026-11-16");
     }
 
     /// <summary>
@@ -71,8 +72,8 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         var livia = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Dra. Lívia Moraes");
         Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}&dia=2026-11-15");
         var t = RenderComponent<Agenda>();
-        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-fluxo-pilulas=fa-hora] [data-valor]").Count > 0);
-        var dia = DateOnly.ParseExact(t.Find("#fa-dia").GetAttribute("value")!, "dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-escolha-de-horario=fa-quando] [data-hora-livre]").Count > 0);
+        var dia = DateOnly.ParseExact(t.Find(DiaEscolhido).GetAttribute("data-dia-da-faixa")!, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         dia.Should().BeAfter(new DateOnly(2026, 11, 15), "o domingo do prazo não tem atendimento: abre no primeiro livre depois dele");
         t.Find("[data-aviso-do-dia]").TextContent.Should().Contain("15/11");
         t.Markup.Should().NotContain("Sem horário livre nas próximas semanas");
@@ -81,18 +82,40 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task Prova_negativa_escolher_um_dia_sem_atendimento_deixa_o_dia_no_campo_e_diz_que_nao_ha_horario()
+    public async Task Prova_negativa_o_dia_sem_atendimento_vem_riscado_na_faixa_e_nao_se_escolhe()
     {
         var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
         var livia = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Dra. Lívia Moraes");
         Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}&dia=2026-11-16");
         var t = RenderComponent<Agenda>();
-        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-fluxo-pilulas=fa-hora] [data-valor]").Count > 0);
-        NaFila(t, () => t.Find("#fa-dia").Change("22/11/2026"));
-        Esperar(t, () => t.Markup.Contains("Sem atendimento neste dia", StringComparison.Ordinal));
-        t.Find("#fa-dia").GetAttribute("value").Should().Be("22/11/2026", "o dia recusado fica no campo, com o erro do porquê");
-        t.FindAll("[data-fluxo-pilulas=fa-hora] [data-valor]").Should().BeEmpty("domingo: sem horário para escolher");
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-escolha-de-horario=fa-quando] [data-hora-livre]").Count > 0);
+        // v108: a faixa de dias no lugar do "Outro dia": o domingo da semana seguinte vem riscado (desligado) e diz por quê.
+        NaFila(t, () => t.Find("[data-escolha-de-horario=fa-quando] [data-acao=semana-seguinte]").Click());
+        Esperar(t, () => t.FindAll("[data-escolha-de-horario=fa-quando] [data-dia-da-faixa='2026-11-22']").Count == 1);
+        var domingo = t.Find("[data-escolha-de-horario=fa-quando] [data-dia-da-faixa='2026-11-22']");
+        domingo.HasAttribute("disabled").Should().BeTrue("domingo: sem atendimento, não se escolhe");
+        domingo.GetAttribute("aria-label").Should().Contain("sem atendimento");
+        t.FindAll("[data-escolha-de-horario=fa-quando] [data-hora-livre]").Should().NotBeEmpty("o dia escolhido não muda: os livres dele continuam embaixo");
+        t.Find("[data-escolha-de-horario=fa-quando] .horas").GetAttribute("aria-label").Should().Contain("16/11");
         t.Markup.Should().NotContain("Sem horário livre nas próximas semanas", "ninguém procurou as próximas semanas: a frase mentiria");
+    }
+
+    /// <summary>v108 (nota da Qualidade): trocar o dia na faixa apaga a hora do dia de antes; o Confirmar desliga até escolher de novo.</summary>
+    [Fact]
+    public async Task Trocar_o_dia_na_faixa_apaga_a_hora_do_dia_de_antes()
+    {
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
+        var livia = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Dra. Lívia Moraes");
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}&dia=2026-11-16");
+        var t = RenderComponent<Agenda>();
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-escolha-de-horario=fa-quando] [data-hora-livre]").Count > 0);
+        NaFila(t, () => t.FindAll("[data-escolha-de-horario=fa-quando] [data-hora-livre]")[0].Click());
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+
+        NaFila(t, () => t.Find("[data-escolha-de-horario=fa-quando] [data-dia-da-faixa='2026-11-17']").Click());
+        Esperar(t, () => t.Find(DiaEscolhido).GetAttribute("data-dia-da-faixa") == "2026-11-17");
+        t.FindAll("[data-escolha-de-horario=fa-quando] [data-hora-livre][aria-pressed=true]").Should().BeEmpty("a hora do dia 16 não vale no dia 17");
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem hora no dia novo não se segue");
     }
 
     [Fact]
@@ -140,8 +163,8 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         var livia = (await Services.GetRequiredService<IAgendaNaTela>().ProfissionaisAsync()).Single(p => p.Nome == "Dra. Lívia Moraes");
         Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}&dia=2026-11-16");
         var t = RenderComponent<Agenda>();
-        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-fluxo-pilulas=fa-hora] [data-valor]").Count > 0);
-        NaFila(t, () => t.FindAll("[data-fluxo-pilulas=fa-hora] [data-valor]")[0].Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-escolha-de-horario=fa-quando] [data-hora-livre]").Count > 0);
+        NaFila(t, () => t.FindAll("[data-escolha-de-horario=fa-quando] [data-hora-livre]")[0].Click());
         Esperar(t, () => t.FindAll("[data-repetir]").Count == 1);
 
         NaFila(t, () => t.Find("[data-repetir]").Change(true));
