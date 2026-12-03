@@ -117,7 +117,7 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             a is null ? [] : RegrasDaFila.ParaQuemPrescreve(a.Prioridade),
             await AchadosAsync(at.Id, autor, ct).ConfigureAwait(false),
             at.Finalizado && eu is { } dono && at.ProfissionalId == dono.Id && Usuario.Pode(PermissoesDoConsultorio.Atender),
-            sexo ?? SexoDoPaciente.NaoInformado);
+            sexo ?? SexoDoPaciente.NaoInformado, at.ProfissionalId);
     }
 
     public async Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default)
@@ -324,7 +324,7 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         var profissional = prof?.Nome ?? autor(atestado?.ProfissionalNome) ?? "Profissional";
         return new AtendimentoNaTela(documentoId, Guid.Empty, pacienteId, paciente, idade, profissional, data, "Documento", true, null,
             SituacaoDoAtendimentoClinico.Finalizado, null, null, em, null, null, SinaisVitais.Nenhum, null, null, null, [],
-            receitas, atestado is null ? [] : [AtestadoNaTela(atestado, paciente, prof, config, autor)], exames, [], false);
+            receitas, atestado is null ? [] : [AtestadoNaTela(atestado, paciente, prof, config, autor)], exames, [], false, ProfissionalId: prof?.Id);
     }
 
     private static DateTime Formato(DateTimeOffset em) => TimeZoneInfo.ConvertTime(em, FusoDaClinica).DateTime;

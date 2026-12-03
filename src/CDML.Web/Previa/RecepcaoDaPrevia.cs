@@ -272,6 +272,10 @@ public sealed partial class RecepcaoDaPrevia
             }).ToList();
     }
 
+    /// <summary>v107: o id do profissional fictício dos documentos da prévia pelo nome (para o endereço da assinatura da prévia).</summary>
+    internal Guid? ProfissionalPeloNome(IServiceProvider sp, string nome) =>
+        Partes(sp).Item1.Ler<ProfissionalDaClinica>().FirstOrDefault(p => p.Nome == nome)?.Id;
+
     private (DadosEmMemoria, IUsuarioAtual, IRelogio) Partes(IServiceProvider sp)
     {
         var relogio = sp.GetRequiredService<IRelogio>();

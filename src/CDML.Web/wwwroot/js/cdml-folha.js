@@ -49,7 +49,24 @@
     } catch (e) { /* navegador sem folha adotada: sem a numeração */ }
   }
   window.cdml = window.cdml || {};
-  window.cdml.folha = { conferir: contar };
+  // v107: a assinatura digitalizada é lida depois da folha (data-assinatura-lendo) e a imagem decodifica depois disso: o "Imprimir"
+  // espera as duas, no máximo 4 s (sem a imagem, o papel sai com a linha, como antes).
+  function prontaParaImprimir() {
+    if (document.querySelector('[data-assinatura-lendo]')) return false;
+    var imgs = document.querySelectorAll('.assinatura-da-folha img');
+    for (var i = 0; i < imgs.length; i++) if (!imgs[i].complete) return false;
+    return true;
+  }
+  function imprimir() {
+    return new Promise(function (pronto) {
+      var inicio = Date.now();
+      (function olhar() {
+        if (prontaParaImprimir() || Date.now() - inicio > 4000) { contar(); window.print(); pronto(); return; }
+        requestAnimationFrame(olhar);
+      })();
+    });
+  }
+  window.cdml.folha = { conferir: contar, imprimir: imprimir };
   window.addEventListener('beforeprint', contar);
   function iniciar() {
     var pendente = false;

@@ -285,6 +285,7 @@
         if (_tipo == "exame") { _exame = string.Join(", ", TextoDaFolha.Limpar(m.Texto).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); return; }
         await EscreverOModeloAsync(m.Texto);
         if (_tipo == "termo") _titulo = ModeloDeTexto.TituloDoTermo(m.Nome);
+        if (_tipo == "laudo") _titulo = m.Nome; // v107 (dono, 03/12/2026): o nome do modelo é o título do laudo ("Ultrassonografia da tireoide"); editável
         if (_tipo == "encaminhamento" && string.IsNullOrWhiteSpace(_especialidade)) _especialidade = ModeloDeTexto.EspecialidadeDoEncaminhamento(m.Nome);
     }
 
@@ -730,8 +731,8 @@
         // pedido de exame, não (Impressao.razor).
         var cpf = _tipo is "laudo" or "encaminhamento" or "termo" or "controle" ? Campo("cpf") : null;
         <FolhaDoDocumento Titulo="@TituloDaFolha" Linha="@Formato.Data(Relogio.Hoje)" Paciente="@(_paciente ?? "Paciente")" Dados="@(_cabecalho.Count > 0 ? _cabecalho : null)" Cpf="@cpf" Idade="@Campo("idade")"
-                          Assinante="@Assinante?.Nome" Registro="@Assinante?.Conselho" Data="Relogio.Hoje"
-                          Termo="@(_tipo == "termo")" data-documento="@(_tipo ?? "novo")">
+                          Assinante="@Assinante?.Nome" AssinanteId="Assinante?.ProfissionalId" Registro="@Assinante?.Conselho" Data="Relogio.Hoje"
+                          Termo="@(_tipo == "termo")" TituloNoCorpo="@(_tipo == "laudo")" data-documento="@(_tipo ?? "novo")">
             @switch (_tipo)
             {
                 case null:

@@ -1,11 +1,14 @@
 @* A assinatura de toda folha do profissional (dono, 23/11/2026): o espaço do carimbo, a linha, o nome, o registro no
-   conselho (número e UF) e a especialidade, e a data por extenso à esquerda. Nunca partida entre duas páginas. *@
+   conselho (número e UF) e a especialidade, e a data por extenso à esquerda. Nunca partida entre duas páginas.
+   v107 (dono, 03/12/2026): com a assinatura digitalizada do profissional no cadastro, a imagem ocupa o espaço do carimbo, acima
+   da linha; sem imagem, o espaço fica em branco como sempre. Enquanto a imagem é lida, data-assinatura-lendo (a impressão espera). *@
 
 @inject ClinicaDaFolha Clinica
-<div class="assinatura-da-folha" data-assinatura>
+@inject AssinaturasDaFolha Assinaturas
+<div class="assinatura-da-folha" data-assinatura data-assinatura-lendo="@(_lendo ? "" : null)">
     <span class="assinatura-da-folha__data" data-assinatura-data>@(Data is { } d ? (_local is { } l ? $"{l}, {PorExtenso(d)}" : PorExtenso(d)) : null)</span>
     <div class="assinatura-da-folha__quem">
-        <span class="assinatura-da-folha__carimbo" aria-hidden="true"></span>
+        <span class="assinatura-da-folha__carimbo" aria-hidden="true">@if (_imagem is { } img) {<img class="assinatura-da-folha__imagem" src="@img" alt="" data-assinatura-imagem />}</span>
         <span class="assinatura-da-folha__linha" aria-hidden="true"></span>
         @if (!string.IsNullOrWhiteSpace(Profissional)) {<span class="assinatura-da-folha__nome" data-assinatura-nome>@Profissional</span>}
         @if (!string.IsNullOrWhiteSpace(Registro)) {<span class="assinatura-da-folha__registro" data-assinatura-registro>@Registro</span>}
@@ -22,12 +25,29 @@
 
     [Parameter] public string? Especialidade { get; set; }
 
+    /// <summary>v107: quem assina, para a imagem da assinatura digitalizada (só se o cadastro tiver uma).</summary>
+    [Parameter] public Guid? ProfissionalId { get; set; }
+
+    private string? _imagem;
+    private bool _lendo;
+    private Guid? _lidoDe;
+
     [Parameter] public DateOnly? Data { get; set; }
 
     /// <summary>"Cidade/UF" da configuração da clínica (Configuração › Dados da clínica), quando há.</summary>
     private string? _local;
 
     protected override async Task OnInitializedAsync() => _local = (await Clinica.LerAsync())?.Local;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ProfissionalId == _lidoDe) return;
+        _lidoDe = ProfissionalId;
+        if (ProfissionalId is not { } id) { _imagem = null; return; }
+        _lendo = true;
+        try { _imagem = await Assinaturas.DataUrlAsync(id); }
+        finally { _lendo = false; }
+    }
 
     private static string PorExtenso(DateOnly d) => d.ToString("d 'de' MMMM 'de' yyyy", Formato.PtBr);
 }

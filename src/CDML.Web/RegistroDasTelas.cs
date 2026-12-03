@@ -36,6 +36,7 @@ public static class RegistroDasTelas
         servicos.TryAddScoped<CDML.Web.Moldura.TituloDaTela>();
         // Os dados da clínica das peças da folha A4 (timbre, assinatura e pé), uma leitura por circuito.
         servicos.TryAddScoped<CDML.Web.Design.ClinicaDaFolha>();
+        servicos.TryAddScoped<CDML.Web.Design.AssinaturasDaFolha>(); // v107: a assinatura digitalizada na folha
         // O último acesso ao portal gerado, só na memória da conexão, para a folha A4 imprimir a senha provisória.
         servicos.TryAddScoped<Telas.Recepcao.Portal.CofreDaFolhaDeAcesso>();
         servicos.TryAddScoped<Telas.Financeiro.MemoriaDaDmed>();
@@ -59,6 +60,10 @@ public static class RegistroDasTelas
         // A auditoria da gestão: o serviço de aplicação é o contrato; um escopo por chamada, como as outras.
         servicos.TryAddScoped<CDML.Aplicacao.Gestao.ConsultasDaAuditoria>();
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Gestao.IConsultasDaAuditoria, CDML.Aplicacao.Gestao.ConsultasDaAuditoria>(sp)));
+        // v107: a assinatura digitalizada do profissional (aba Assinatura e folha A4): o serviço é o contrato; um escopo por chamada.
+        servicos.TryAddScoped<CDML.Aplicacao.Cadastros.Profissionais.AssinaturaDoProfissional>();
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Cadastros.Profissionais.IAssinaturaDoProfissional,
+            CDML.Aplicacao.Cadastros.Profissionais.AssinaturaDoProfissional>(sp)));
         // v98 (robô no sistema de verdade, "The reader is closed"): a central de relatórios e o estoque eram injetados direto na
         // tela, com o banco do circuito. Agora, como as outras: um escopo e uma vaga por chamada. Só as telas os usam.
         servicos.TryAddScoped<CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>();
@@ -317,6 +322,10 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Web.Telas.Consultorio.Evolucoes.IEvolucoesNaTela>(sp => sp.GetRequiredService<EvolucoesDaPrevia>().Servico(sp));
         servicos.AddSingleton<KitsDaPrevia>();
         servicos.AddScoped<CDML.Web.Telas.Consultorio.Evolucoes.IKitsNaTela>(sp => sp.GetRequiredService<KitsDaPrevia>().Servico(sp));
+        // v107: a assinatura digitalizada na prévia, em memória (as regras do motor; vale para o id de quem a recebeu).
+        servicos.AddSingleton<AssinaturasDaPrevia>();
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Cadastros.Profissionais.IAssinaturaDoProfissional>(sp =>
+            sp.GetRequiredService<AssinaturasDaPrevia>().Servico(sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<CDML.Aplicacao.Portas.IRelogio>())));
         servicos.AddSingleton<SalaDaPrevia>();
         servicos.AddScoped<ISalaNaTela>(sp => sp.GetRequiredService<SalaDaPrevia>().Servico(sp));
         return servicos;

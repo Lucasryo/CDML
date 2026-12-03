@@ -15,7 +15,14 @@
 .doc-v8__linha-campo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr) auto; gap: var(--esp-8) var(--esp-16); align-items: end; }
 
 /* ───────── Impressão dos documentos ───────── */
-.doc-v8__texto { white-space: pre-line; }
+/* v107 (laudos-modelo do ultrassom): quebras de linha E espaços múltiplos ficam ("x  x  mm", colunas alinhadas a espaço);
+   a palavra comprida quebra em vez de estourar a folha. */
+.doc-v8__texto { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* v107: o título do laudo ("ULTRASSONOGRAFIA DA TIREÓIDE"), em destaque no topo do corpo, na letra do texto (a Plus Jakarta
+   juntava as palavras no PDF, Chefe 02/12). */
+:is(.declaracao, .recibo-ir) .documento-clinico__titulo-no-corpo { margin: 0; padding: var(--esp-8) 0; text-align: center; font-family: var(--fonte);
+  font-size: var(--folha-letra-titulo); line-height: var(--folha-entrelinha-rotulo); font-weight: var(--peso-forte); letter-spacing: 0;
+  text-transform: uppercase; break-after: avoid; }
 .doc-v8__assinaturas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-48); }
 .doc-v8__via { margin-bottom: var(--esp-24); }
 .doc-v8__via-cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--esp-16); padding-bottom: var(--esp-16);
@@ -193,3 +200,12 @@
 @media (prefers-reduced-motion: reduce) { .dicom-miniatura { transition: none; } }
 /* A pergunta do passo Paciente ("Este exame é de FULANO (nasc. …). É X da clínica?"): o texto que decide, em destaque. */
 .dicom-sugestao { margin: 0; font-size: var(--texto-16); line-height: var(--linha-24); color: var(--cor-texto); }
+
+/* ───────── v107: a assinatura digitalizada no cadastro do profissional (aba Assinatura) ───────── */
+/* A prévia no fundo da folha, do tamanho do espaço do carimbo na folha (70 mm × 14 mm, dobrado para se ver o traço). */
+.assinatura-do-profissional__previa { margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--esp-8); padding: var(--esp-16);
+  background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.assinatura-do-profissional__previa img { display: block; max-width: 100%; max-height: var(--esp-64); width: auto; height: auto; object-fit: contain;
+  padding-bottom: var(--esp-4); border-bottom: var(--traco-1) solid var(--cor-texto); }
+.assinatura-do-profissional__soltar { cursor: pointer; }
+.assinatura-do-profissional__soltar:hover { border-color: var(--cor-acao); background: var(--cor-acao-suave); }

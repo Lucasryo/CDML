@@ -62,7 +62,7 @@ public class DocumentosTelaTests : ContextoDasTelas
         ResponderSimATudo();
         NaFila(t, () => t.Find("[data-acao=emitir-documento]").Click());
         Esperar(t, () => t.FindAll("[data-documento-emitido]").Count == 1);
-        t.Find("[data-documento-emitido]").TextContent.Should().Contain("Laudo médico").And.Contain("LD-2026-");
+        t.Find("[data-documento-emitido]").TextContent.Should().Contain("Relatório para o trabalho", "v107: o laudo nasce com o nome do modelo como título").And.Contain("LD-2026-");
         var href = t.Find("[data-acao=imprimir-documento]").GetAttribute("href")!;
         href.Should().StartWith("consultorio/documento/");
 
