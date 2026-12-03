@@ -62,7 +62,7 @@
                 @if (Usuario.Pode(F.Lancar))
                 {
                     <CampoTexto Rotulo="Código do procedimento" Opcional="true" Numerico="true" Id="sg-codigo" Valor="@_codigo" ValorChanged="v => _codigo = v" Maximo="12" Erro="@_r?.Erro("Procedimento")"
-                                Dica="Só se faltou o código: 8 números da tabela TUSS do convênio. Em branco, usa o do atendimento." />
+                                Dica="Só se faltou o código: os 8 números do procedimento na tabela do convênio. Em branco, usa o do atendimento." />
                 }
                 @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
                 <div class="detalhe__pe"><MaisAcoes />

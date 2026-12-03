@@ -146,9 +146,13 @@ public class ConvenioDePontaAPontaNoBancoTests
         (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.Pagas, CategoriaId: await a.CategoriaAsync("1.03")))).Linhas.Single().Valor.Should().Be(240m);
     }
 
-    /// <summary>A conclusão automática (o médico não finalizou, passou do prazo, com chegada) também cria a guia do convênio.</summary>
+    /// <summary>
+    /// A conclusão automática (o médico não finalizou, passou do prazo, com chegada) também cria a guia do convênio. Revisão da Qualidade:
+    /// dois convênios com código no MESMO lote ganham guias com números diferentes (um salvamento só repetia o número e o índice único
+    /// derrubava o lote inteiro, toda rodada).
+    /// </summary>
     [FatoComBanco]
-    public async Task Conclusao_automatica_do_convenio_cria_a_guia_no_mesmo_ato()
+    public async Task Conclusao_automatica_do_convenio_cria_a_guia_e_dois_no_mesmo_lote_tem_numeros_diferentes()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -157,14 +161,19 @@ public class ConvenioDePontaAPontaNoBancoTests
         var tipo = await banco.Set<TipoDeAtendimentoDaAgenda>().SingleAsync(t => t.Id == c.TipoSemCodigo);
         tipo.Alterar(tipo.Nome, tipo.Natureza, tipo.DuracaoEmMinutos, null, Ultrassom, null, new Autor(null, "Teste"), DateTimeOffset.UtcNow);
         await banco.SaveChangesAsync();
-        var ag = await ExameDeConvenioAsync(c, 11, c.TipoSemCodigo);
+        var ags = new[] { await ExameDeConvenioAsync(c, 11, c.TipoSemCodigo), await ExameDeConvenioAsync(c, 14, c.TipoSemCodigo) };
         var seguro = a.Servico<IServicoDoAtendimentoSeguro>();
         (await seguro.DefinirConclusaoAutomaticaAsync(c.Profissional, true, 2)).Sucesso.Should().BeTrue();
         a.Relogio.Hoje = Hoje.AddDays(1);
-        (await seguro.ConcluirAutomaticamenteAsync()).Valor.Should().Be(1);
+        var r = await seguro.ConcluirAutomaticamenteAsync();
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        r.Valor.Should().Be(2);
+        (await seguro.ConcluirAutomaticamenteAsync()).Valor.Should().Be(0, "a próxima rodada não tem mais nada a concluir");
 
-        var concluido = await a.Banco().Set<Agendamento>().SingleAsync(x => x.Id == ag);
-        (concluido.Situacao, concluido.Guia).Should().Be((SituacaoDoAgendamento.Atendido, GuiaDoAtendimento.Enviada));
-        (await a.Banco().Set<Guia>().Include(g => g.Itens).SingleAsync(g => g.Id == concluido.GuiaId)).Itens.Single().CodigoTuss.Should().Be(Ultrassom);
+        var concluidos = await a.Banco().Set<Agendamento>().Where(x => ags.Contains(x.Id)).ToListAsync();
+        concluidos.Should().OnlyContain(x => x.Situacao == SituacaoDoAgendamento.Atendido && x.Guia == GuiaDoAtendimento.Enviada);
+        var guias = await a.Banco().Set<Guia>().Include(g => g.Itens).ToListAsync();
+        guias.Select(g => g.Numero).Should().OnlyHaveUniqueItems().And.HaveCount(2);
+        guias.Should().OnlyContain(g => g.Itens.Single().CodigoTuss == Ultrassom);
     }
 }
