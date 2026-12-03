@@ -16,6 +16,9 @@ public sealed class DadosDoFinanceiroEf(BancoCdml banco) : IDadosDoFinanceiro
     public void Adicionar<T>(T entidade)
         where T : class => banco.Set<T>().Add(entidade);
 
+    public IReadOnlyList<T> Pendentes<T>()
+        where T : class => banco.ChangeTracker.Entries<T>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList();
+
     public void Remover<T>(T entidade)
         where T : class => banco.Set<T>().Remove(entidade);
 

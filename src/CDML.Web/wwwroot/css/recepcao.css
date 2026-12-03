@@ -177,3 +177,12 @@ button.selo.selo--botao:hover { box-shadow: inset 0 0 0 var(--traco-1) var(--cor
   .previa-do-timbre .timbre { flex-direction: column; }
   .previa-do-timbre .timbre__clinica { align-items: flex-start; text-align: left; }
 }
+
+/* v109: "Como vai pagar hoje?" na chegada: as duas escolhas lado a lado, metade cada, também em 390 (o nome longo do convênio
+   quebra dentro da pílula, nunca para a linha de baixo). O toque de 48 vale no tablet e no celular (lição 27). */
+.pergunta-pagamento .segmentos { flex-wrap: nowrap; }
+.pergunta-pagamento .segmento-opcao { flex: 1 1 0; min-width: 0; height: auto; min-height: var(--controle-40); padding-block: var(--esp-8);
+  justify-content: center; text-align: center; white-space: normal; }
+@media (pointer: coarse), (max-width: 1023px) {
+  .pergunta-pagamento .segmento-opcao { min-height: var(--controle-48); }
+}

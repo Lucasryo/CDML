@@ -35,6 +35,12 @@ public sealed class DadosEmMemoria : IDadosDoFinanceiro
         lock (_trava) _pendentes.Add(entidade);
     }
 
+    public IReadOnlyList<T> Pendentes<T>()
+        where T : class
+    {
+        lock (_trava) return _pendentes.OfType<T>().ToList();
+    }
+
     public void Remover<T>(T entidade)
         where T : class
     {

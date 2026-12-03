@@ -164,7 +164,14 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
         var incompleta = pessoa is null || !pessoa.TemFicha || pessoa.Nascimento is null || pessoa.PreCadastro;
         if (a.ConvenioId is not { } convenio)
         {
-            return new DadosDaChegada(a.AgendamentoId, a.Paciente, a.Telefone, null, null, null, null, null, null, pessoa?.Endereco, prioridade, pessoa?.Nascimento, incompleta);
+            // v109: o particular com carteirinha ativa de operadora ANS ativa no cadastro: a chegada pergunta como vai pagar hoje.
+            var doCadastro = await Dados.ListarAsync(
+                from c in Dados.Ler<CarteirinhaDoPaciente>().Where(c => c.PacienteId == a.PacienteId && c.Ativa)
+                join v in Dados.Ler<ConvenioDeFaturamento>().Where(v => v.EhOperadoraAns && v.Situacao == SituacaoDoConvenio.Ativo) on c.ConvenioId equals v.Id
+                select new CarteirinhaParaAviso(c.ConvenioId, c.Numero, c.Validade, c.Ativa), ct).ConfigureAwait(false);
+            var cadastro = doCadastro.OrderByDescending(c => c.Validade ?? DateOnly.MaxValue).Select(c => RegrasDaAgenda.CarteirinhaDoDia(c.ConvenioId, doCadastro, a.Data) ?? c).FirstOrDefault();
+            return new DadosDaChegada(a.AgendamentoId, a.Paciente, a.Telefone, null, null, null, cadastro?.Numero, cadastro?.Validade, null, pessoa?.Endereco, prioridade,
+                pessoa?.Nascimento, incompleta, cadastro?.ConvenioId);
         }
 
         var carteirinhas = await Dados.ListarAsync(Dados.Ler<CarteirinhaDoPaciente>().Where(c => c.PacienteId == a.PacienteId && c.ConvenioId == convenio && c.Ativa), ct).ConfigureAwait(false);

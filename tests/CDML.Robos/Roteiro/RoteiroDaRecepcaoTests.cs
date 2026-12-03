@@ -67,7 +67,9 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await s.IrParaAsync("/previa/ver-como?perfil=master");
         await s.IrParaAsync("/recepcao");
         s.Passo("a lista do dia: o primeiro particular ainda a chegar (com o Chegou) cujo profissional vem hoje");
-        var linha = p.Locator("tbody tr").Filter(new() { HasText = "Particular" }).Filter(new() { HasNotText = "não vem" })
+        // v109: fora o coberto por pacote (não recebe na chegada), como nos outros roteiros do particular; rodado depois do
+        // PrimeiroUsoSemTravas, a primeira linha era a "Paciente Fictícia do Pacote" e o recebimento não aparecia.
+        var linha = p.Locator("tbody tr").Filter(new() { HasText = "Particular" }).Filter(new() { HasNotText = "não vem" }).Filter(new() { HasNotText = "Pacote" })
             .Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).First;
         var nome = (await linha.Locator("td").Nth(1).InnerTextAsync()).Split('\n')[0].Trim();
         nome.Should().NotBeNullOrWhiteSpace("a prévia tem particulares a chegar hoje");
@@ -78,6 +80,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         await s.IrParaAsync("/recepcao");
         s.Passo($"abrir {nome}: a conferência em cima e o recebimento embaixo, no mesmo pop-out (rodada v13: paga na chegada)");
         await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.Locator("[data-paciente]").ClickAsync();
+        await Ajuda.ParticularSePerguntarAsync(p);   // v109: com carteirinha no cadastro, a chegada pergunta como vai pagar
         var receber = p.Locator("[data-receber-na-chegada]");
         await Expect(receber).ToBeVisibleAsync();
         s.Passo("forma Dinheiro");

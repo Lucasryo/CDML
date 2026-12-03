@@ -39,6 +39,7 @@ public sealed class ReceberDivididoEChegouTests(AmbienteDosRobos ambiente) : Rob
             await linha.Locator("[data-acao-rapida=chegada]").ClickAsync();
             var fluxo = p.Locator("[data-fluxo=fluxo-chegada]");
             await Expect(fluxo).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Ajuda.ParticularSePerguntarAsync(p);   // v109: com carteirinha no cadastro, a chegada pergunta como vai pagar
             await fluxo.Locator("[data-acao=fluxo-principal]").ClickAsync();
             await Expect(fluxo).ToHaveAttributeAsync("data-passo", "2", new() { Timeout = 15_000 });
             var receber = fluxo.Locator("[data-resumo-ao-lado]");
