@@ -2308,10 +2308,13 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AcrescentadoNaRecepcao")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("AgendamentoId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("AtendimentoId")
+                    b.Property<Guid?>("AtendimentoId")
                         .HasColumnType("uuid");
 
                     b.Property<bool>("Ativo")
@@ -2333,6 +2336,14 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("MotivoDaRemocao")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("MotivoDoValor")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<Guid>("PrecoDoParticularId")
                         .HasColumnType("uuid");
@@ -9321,8 +9332,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.HasOne("CDML.Dominio.Consultorio.AtendimentoClinico", null)
                         .WithMany()
                         .HasForeignKey("AtendimentoId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CDML.Dominio.Recepcao.PrecoDoParticular", null)
                         .WithMany()
