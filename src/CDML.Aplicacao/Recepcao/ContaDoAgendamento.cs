@@ -90,15 +90,40 @@ public static class ContaDoAgendamento
     /// sem conta, sem pagamento no balcão e sem pacote que cubra ganha a conta prevista se AGORA há preço. A mesma chave do balcão: nunca
     /// duplica; conta cancelada à mão (a chave fica) não volta. Atendido, falta e cancelado não mudam aqui. Sem salvar; devolve a conta.
     /// </summary>
+    /// <param name="motivo">O motivo na trilha da conta lançada (padrão: <see cref="MotivoDaContaDepois"/>).</param>
+    /// <param name="valorCombinado">O valor no lugar do preço da tabela (v110: a conta que a falta cancelou volta com o valor dela).</param>
     public static async Task<Titulo?> LancarSeFaltarSemSalvarAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, DateOnly hoje, Trilha auditar,
-        string quando, CancellationToken ct)
+        string quando, CancellationToken ct, string? motivo = null, decimal? valorCombinado = null)
     {
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(a);
         if (a.ConvenioId is not null || !(a.Aberto || a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)) return null;
         if (await dados.ExisteAsync(dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null), ct).ConfigureAwait(false)) return null;
         if (await PacoteQueCobre.DoAtendimentoAsync(dados, a, hoje, ct).ConfigureAwait(false) is not null) return null;
-        return await LancarPrevistaSemSalvarAsync(dados, a, autor, agora, auditar, ct, quando, motivo: MotivoDaContaDepois).ConfigureAwait(false);
+        return await LancarPrevistaSemSalvarAsync(dados, a, autor, agora, auditar, ct, quando, valorCombinado, motivo ?? MotivoDaContaDepois).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// v110 (falta desfeita; revisão da Qualidade): a conta que a falta cancelou volta COMO ESTAVA, no mesmo salvar e uma só. O valor
+    /// é o da conta cancelada, não o da tabela: o combinado no "Ajustar valor" (R$ 150 com a tabela a R$ 200) não se perde. A cortesia
+    /// (zero) volta pela tabela e desce a zero com o mesmo ajuste do "Ajustar valor". Sem conta cancelada pela falta (marcado sem
+    /// preço, ou cancelada à mão antes: v104), segue a regra de sempre. Pacote, convênio e pagamento no balcão: nada volta.
+    /// </summary>
+    public static async Task VoltarDaFaltaSemSalvarAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, DateOnly hoje, Trilha auditar,
+        string motivo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(auditar);
+        var cancelada = $"{ServicoDoBalcao.ChaveDoAtendimento(a.Id)}:cancelado:";
+        var daFalta = (await dados.ListarAsync(dados.Consultar<Titulo>().Where(t => t.ChaveDeOrigem != null && t.ChaveDeOrigem.StartsWith(cancelada)
+                && t.MotivoDoCancelamento == MotivoDaFalta), ct).ConfigureAwait(false))
+            .OrderByDescending(t => t.CanceladoEm).FirstOrDefault();
+        var valor = daFalta?.ValorTotal;
+        var novo = await LancarSeFaltarSemSalvarAsync(dados, a, autor, agora, hoje, auditar, "na falta desfeita", ct, motivo, valor is > 0m ? valor : null).ConfigureAwait(false);
+        if (novo is null || valor != 0m || novo.ValorTotal == 0m) return;
+        dados.Adicionar(novo.AbaterDoValor(novo.ValorTotal, hoje, novo.Competencia, ServicoDaTrocaDeAtendimento.OrigemDoAjuste, a.Id, $"Cortesia mantida: {motivo}", autor, agora));
+        auditar("titulo.valor-ajustado", nameof(Titulo), novo.Id, "Conta a receber do atendimento voltou como cortesia (R$ 0,00), como estava antes da falta", motivo);
     }
 
     /// <summary>

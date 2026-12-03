@@ -562,6 +562,29 @@ public sealed class Agendamento
         FaltaPorNome = autor.Nome;
     }
 
+    /// <summary>
+    /// v110 (dono, 03/12/2026: "desfazer o faltou caso o paciente fique marcado como faltou e depois chegue"): só de quem está como
+    /// "Faltou" e só no dia do horário (dia passado não volta: a falta já contou nos números do dia). Volta ao que era antes
+    /// (Confirmado, se tinha confirmado; senão, Agendado) e a falta sai. Quem chama registra na trilha quem desfez, quando e por quê.
+    /// </summary>
+    public void DesfazerFalta(Autor autor, DateOnly hoje)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (Situacao != SituacaoDoAgendamento.Faltou)
+        {
+            throw new RegraVioladaException($"Agendamento {Minusculo(Situacao)}: só se desfaz a falta de quem está como faltou.", "situacao");
+        }
+
+        if (Data != hoje)
+        {
+            throw new RegraVioladaException("A falta só se desfaz no dia do horário. Para atender agora, marque um novo horário.", "situacao");
+        }
+
+        Situacao = ConfirmadoEm is null ? SituacaoDoAgendamento.Agendado : SituacaoDoAgendamento.Confirmado;
+        FaltaEm = null;
+        FaltaPorNome = null;
+    }
+
     /// <summary>Cancela com motivo. O registro fica, com quem, quando e por quê; o horário se libera.</summary>
     public void Cancelar(string motivo, Autor autor, DateTimeOffset agora)
     {

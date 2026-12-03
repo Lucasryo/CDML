@@ -23,7 +23,7 @@
 <div class="pilha-de-avisos" data-pilha-de-avisos>
     @foreach (var n in Notificacoes.Visiveis)
     {
-        <div class="@(n.Tipo == "erro" ? "notificacao notificacao--erro" : "notificacao")" role="@(n.Tipo == "erro" ? "alert" : "status")" @key="n.Id" data-mov="aviso"
+        <div class="@(n.Tipo is "erro" or "atencao" ? $"notificacao notificacao--{n.Tipo}" : "notificacao")" role="@(n.Tipo is "erro" or "atencao" ? "alert" : "status")" @key="n.Id" data-mov="aviso"
              @onmouseenter="() => Notificacoes.Pausar(n.Id)" @onmouseleave="() => Notificacoes.Retomar(n.Id)"
              @onfocusin="() => Notificacoes.Pausar(n.Id)" @onfocusout="() => Notificacoes.Retomar(n.Id)">
             <div class="notificacao__linha">
