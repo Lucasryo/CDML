@@ -37,6 +37,9 @@ public sealed class ServicoDaCaixaDeErros(IDadosDoFinanceiro dados, IUsuarioAtua
     /// <summary>Quantos erros a lista traz no máximo (os mais recentes).</summary>
     public const int NaLista = 200;
 
+    /// <summary>Quantas vezes o somar tenta quando cruza com outro gravador.</summary>
+    public const int TentativasDeSomar = 5;
+
     public async Task SomarAsync(IReadOnlyList<ErroVisto> vistos, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(vistos);
@@ -65,9 +68,15 @@ public sealed class ServicoDaCaixaDeErros(IDadosDoFinanceiro dados, IUsuarioAtua
                 await Dados.SalvarAsync(ct).ConfigureAwait(false);
                 return;
             }
-            catch (RegistroRepetidoException) when (tentativa == 1)
+            catch (RegistroRepetidoException) when (tentativa < TentativasDeSomar)
             {
-                // Outro gravador criou a mesma assinatura no mesmo instante: relê e soma.
+                // Outro gravador criou a mesma assinatura no mesmo instante (índice único): relê e soma.
+                Dados.Descartar();
+            }
+            catch (GravacaoConcorrenteException) when (tentativa < TentativasDeSomar)
+            {
+                // Outro gravador somou na mesma linha no mesmo instante (marca de versão): relê e soma de novo. Na última
+                // tentativa a falha sobe e o gravador devolve o lote à memória.
                 Dados.Descartar();
             }
         }

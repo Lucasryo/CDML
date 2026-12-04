@@ -22,6 +22,10 @@ internal sealed class MapeamentoDoErroDoSistema : IEntityTypeConfiguration<ErroD
         b.Ignore(e => e.Resolvido);
         b.HasIndex(e => e.Assinatura).IsUnique().HasDatabaseName("IX_ErrosDoSistema_Assinatura");
         b.HasIndex(e => e.UltimaVez).HasDatabaseName("IX_ErrosDoSistema_UltimaVez");
+        // Marca de versão da linha (xmin, coluna de sistema do PostgreSQL: não cria coluna): dois gravadores somando na mesma linha
+        // ao mesmo tempo não perdem contagem; o segundo relê e soma de novo. O nome não é "Versao" porque a entidade já tem a
+        // versão do CDML com esse nome (por isso não usa Convencoes.Versionar).
+        b.Property<uint>("VersaoDaLinha").HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
         Convencoes.AplicarPadroes(b);
     }
 }
