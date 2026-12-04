@@ -21,6 +21,7 @@ public static class RegistroDasTelas
 
     public static IServiceCollection AddTelas(this IServiceCollection servicos)
     {
+        Situacao.RegistroDaSituacao.AddSituacaoDoSistema(servicos);   // v113: medidores do sistema (Gestão › Auditoria)
         servicos.TryAddScoped<Dialogos>();
         // v98 item 8: a versão no nome dos arquivos estáticos; sem wwwroot (testes de tela), o endereço sai como veio.
         servicos.TryAddSingleton(sp => new Estaticos.ArquivosComVersao(
