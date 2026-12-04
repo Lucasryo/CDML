@@ -32,8 +32,9 @@
     </Acoes>
 </CabecalhoDaPagina>
 <PortaComVisoes Grupo="PortasDaClinica.Documentos" Ativa="emitir" />
-<FluxoDoDocumento Aberto="_novo" PacienteId="@(_novoPara?.PacienteId ?? _rascunho?.PacienteId)" Paciente="@_novoPara?.Paciente" AtendimentoId="@_novoPara?.AtendimentoId"
+<FluxoDoDocumento @ref="_fluxo" Aberto="_novo" PacienteId="@(_novoPara?.PacienteId ?? _rascunho?.PacienteId)" Paciente="@_novoPara?.Paciente" AtendimentoId="@_novoPara?.AtendimentoId"
                   Rascunho="_rascunho" Recentes="Recentes" OnFechar="FecharNovo" />
+<GuardaDoDigitado TValor="RascunhoDoDocumento" Chave="documento-novo" Ler="DigitadoNoNovo" AoVoltar="VoltouONovo" />@* v113: o documento que estava sendo escrito volta depois da queda *@
 @if (EmitidosNaUrl == 1 && Assina) {<EmitidosEmMeuNome />}
 <ProfissionalEmVistaSeletor Id="dc" OnMudou="CarregarAsync" />
 
@@ -260,6 +261,18 @@
     };
 
     private void FecharNovo() => (_novo, _rascunho, _novoPara) = (false, null, null);
+
+    // v113 (.NET 10): a conexão caiu com o "Novo documento" aberto. Na volta, o fluxo reabre no Texto com o que estava digitado.
+    private FluxoDoDocumento? _fluxo;
+
+    private RascunhoDoDocumento? DigitadoNoNovo() => _novo ? _fluxo?.Digitado() : null;
+
+    private void VoltouONovo(RascunhoDoDocumento digitado)
+    {
+        if (!PodeEmitir) return;
+        (_rascunho, _novoPara, _novo) = (digitado, null, true);
+        Notificacoes.Sucesso("A conexão voltou. O documento que você estava escrevendo continua aqui.");
+    }
 
     private async Task DuplicarAsync(Guid documentoNaCentralId)
     {

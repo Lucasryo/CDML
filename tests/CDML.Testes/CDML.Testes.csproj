@@ -11,14 +11,19 @@
 
   <ItemGroup>
     <PackageReference Include="bunit" Version="1.40.0" />
-    <!-- Só teste: o bunit 1.40 traz o AngleSharp 1.2.0, com falha conhecida (GHSA-pgww-w46g-26qg); fixamos a versão corrigida. -->
-    <PackageReference Include="AngleSharp" Version="1.5.0" />
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
     <PackageReference Include="FluentAssertions" Version="6.12.1" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Só teste: o bunit 1.40 traz o AngleSharp 1.2.0, com aviso de falha moderada (GHSA-pgww-w46g-26qg). Subir o AngleSharp
+         sozinho quebra o bunit em tempo de execução (MissingMethodException em IHtmlCollection.get_Item); o pacote não vai
+         para a produção. O aviso some quando o bunit 2 entrar; tools/pacotes-vulneraveis.py segue reprovando alta e crítica. -->
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-pgww-w46g-26qg" />
   </ItemGroup>
 
   <ItemGroup>

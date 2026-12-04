@@ -4,13 +4,19 @@
    2) Nunca tela morta: caiu o circuito, um aviso BLOQUEANTE cobre a tela ("A conexão caiu. Recarregando…") e nada atrás dele
       recebe clique nem tecla. O Blazor tenta voltar sozinho por uns segundos (a rede piscou); se não voltar, a tela pergunta ao
       servidor: respondeu (sessão válida ou vencida), recarrega. Sessão válida abre um circuito novo; vencida vai para
-      /entrar?voltar=<esta tela> e volta para cá depois da senha. Sem resposta (servidor trocando de versão), pergunta de novo. */
+      /entrar?voltar=<esta tela> e volta para cá depois da senha. Sem resposta (servidor trocando de versão), pergunta de novo.
+   3) v113 (.NET 10): antes de recarregar, a tela tenta RETOMAR. Quando a rede volta e o servidor não tem mais o circuito (ficou
+      mais de 3 minutos fora), o Blazor abre um circuito novo com o que o servidor guardou do antigo: os textos das telas que usam
+      o GuardaDoDigitado voltam como estavam, sem recarregar. Por isso, com o servidor respondendo e a sessão valendo, a tela dá
+      alguns segundos para o Blazor voltar ou retomar sozinho, e só então recarrega. Servidor reiniciado (versão nova) não tem o
+      que retomar: recarrega como antes. */
 (function () {
   'use strict';
   var VIVA = '/sessao/viva';
   var RENOVAR_A_CADA = 5 * 60 * 1000;
   var ESPERA_DO_BLAZOR = 4000;
   var PERGUNTAR_DE_NOVO = 2000;
+  var ESPERA_DA_RETOMADA = 6000; // o servidor respondeu: três tentativas do Blazor (2 s cada) para voltar ou retomar sozinho
   // Trava (Qualidade, v106): o circuito que cai logo depois de cada carga (proxy derrubando o WebSocket) recarregaria sem fim.
   // Depois de 3 recargas automáticas em 2 minutos, para e deixa só o "Recarregar agora".
   var RECARGAS = 'cdml-recargas', MAXIMO_DE_RECARGAS = 3, JANELA_DAS_RECARGAS = 2 * 60 * 1000;
@@ -18,6 +24,8 @@
   var ultimaRenovacao = Date.now();
   var pergunta = null;
   var recarregando = false;
+  var respondeuEm = 0; // quando o servidor respondeu pela primeira vez nesta queda (0: ainda não)
+  var retomando = false;
 
   function perguntar() {
     return fetch(VIVA, { credentials: 'same-origin', cache: 'no-store', redirect: 'manual', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
@@ -31,8 +39,9 @@
   }
 
   function caido(m) {
-    return m.classList.contains('components-reconnect-show') || m.classList.contains('components-reconnect-failed')
-      || m.classList.contains('components-reconnect-rejected');
+    return m.classList.contains('components-reconnect-show') || m.classList.contains('components-reconnect-retrying')
+      || m.classList.contains('components-reconnect-failed') || m.classList.contains('components-reconnect-rejected')
+      || m.classList.contains('components-reconnect-paused') || m.classList.contains('components-reconnect-resume-failed');
   }
 
   function bloquear(m, sim) {
@@ -60,15 +69,43 @@
     location.reload();
   }
 
-  // O servidor responde? 204 (sessão vale) ou 401 (venceu): recarrega. 0/502/503/504 (trocando de versão): pergunta de novo.
+  function desistiu(m) {
+    return m.classList.contains('components-reconnect-failed') || m.classList.contains('components-reconnect-resume-failed');
+  }
+
+  // v113: o Blazor desistiu de tentar sozinho e o servidor voltou a responder. Volta ao circuito antigo; se o servidor não o tem
+  // mais, retoma num circuito novo com o que foi guardado. Só recarrega se nenhum dos dois der certo.
+  function retomar(m, deNovo) {
+    var b = window.Blazor;
+    if (retomando) return;
+    if (!b || typeof b.reconnect !== 'function' || typeof b.resumeCircuit !== 'function') { recarregar(m); return; }
+    retomando = true;
+    Promise.resolve()
+      .then(function () { return b.reconnect(); })
+      .then(function (voltou) { return voltou || b.resumeCircuit(); })
+      .then(function (voltou) {
+        retomando = false;
+        if (!voltou) { recarregar(m); return; }
+        // Voltou: o Blazor tira o aviso. Se o aviso ficar (estado que não previmos), recarrega em vez de deixar a tela presa.
+        setTimeout(function () { if (caido(m)) recarregar(m); }, ESPERA_DO_BLAZOR);
+      }, function () { retomando = false; deNovo(); });
+  }
+
+  // O servidor responde? 401 (sessão venceu): recarrega e vai à entrada. 204 (sessão vale): o Blazor tem ESPERA_DA_RETOMADA para
+  // voltar ou retomar sozinho; se já desistiu, a tela retoma por ele; não voltou, recarrega. 0/502/503/504 (trocando de versão):
+  // pergunta de novo.
   function vigiar(m, espera) {
     if (pergunta !== null || recarregando) return;
     pergunta = setTimeout(function passo() {
       if (!caido(m)) { pergunta = null; return; }
       perguntar().then(function (s) {
         if (!caido(m)) { pergunta = null; return; }
-        if (s === 204 || s === 200 || s === 401 || s === 403) recarregar(m);
-        else pergunta = setTimeout(passo, PERGUNTAR_DE_NOVO);
+        var deNovo = function () { pergunta = setTimeout(passo, PERGUNTAR_DE_NOVO); };
+        if (s === 401 || s === 403) { recarregar(m); return; }
+        if (s !== 204 && s !== 200) { respondeuEm = 0; deNovo(); return; }
+        if (desistiu(m)) { retomar(m, deNovo); return; }
+        if (!respondeuEm) respondeuEm = Date.now();
+        if (Date.now() - respondeuEm >= ESPERA_DA_RETOMADA) recarregar(m); else deNovo();
       });
     }, espera);
   }
@@ -83,10 +120,13 @@
         // Voltou sozinho (Qualidade, v106): a próxima queda começa do zero, sem o "não voltou" nem a pergunta presa da trava.
         m.removeAttribute('data-parou');
         if (pergunta) { clearTimeout(pergunta); pergunta = null; }
+        respondeuEm = 0;
         return;
       }
-      if (m.classList.contains('components-reconnect-rejected')) recarregar(m); // versão nova no ar: o circuito antigo não existe
-      else vigiar(m, m.classList.contains('components-reconnect-failed') ? 0 : ESPERA_DO_BLAZOR);
+      // Recusada: o Blazor já tentou retomar e o servidor não tem o que devolver (versão nova no ar). Recarrega.
+      if (m.classList.contains('components-reconnect-rejected')) recarregar(m);
+      // Pausada (Blazor.pauseCircuit, só os robôs usam): o aviso bloqueia e espera o Blazor.resumeCircuit de quem pausou.
+      else if (!m.classList.contains('components-reconnect-paused')) vigiar(m, desistiu(m) ? 0 : ESPERA_DO_BLAZOR);
     }).observe(m, { attributes: true, attributeFilter: ['class'] });
     var botao = m.querySelector('[data-recarregar]');
     if (botao) botao.addEventListener('click', function () { recarregar(m, true); });
