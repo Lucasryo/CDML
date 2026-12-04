@@ -1,0 +1,111 @@
+@page "/radar-do-dia"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(Fin.Ver)]
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Analise.Radar
+@inject IRadarDoDia Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject NavigationManager Nav
+@inject ILogger<Radar> Log
+@* Radar do dia (v111, dono: dois dias conferindo o RDO à mão, "a conta não bate"). Uma visão da porta Entradas e saídas, só
+   para quem vê o financeiro. O resumo em frases, o que pede atenção (cada linha diz por que apareceu e leva à tela onde se
+   acerta) e a prova, com as três contas que mostram que o dia fecha. Só leitura: a regra mora no motor (RegrasDoRadar, com os
+   limiares em LimiaresDoRadar); a tela só desenha. Não é IA: são regras fixas e a média das últimas semanas. *@
+
+<PageTitle>Radar do dia · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Radar do dia" Serve="Confere o dia sozinho: o que foi atendido, faturado e recebido, o que não bate e onde acertar. São regras fixas e a média das últimas semanas.">
+    <Navegacao>
+        <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => IrParaDiaAsync(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
+        <h2 class="pagina__nav-dia" data-dia>@CDML.Web.Telas.Recepcao.RotulosDaRecepcao.DiaDaSemana(_dia)</h2>
+        @if (_dia < Relogio.Hoje) {<Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => IrParaDiaAsync(_dia.AddDays(1))" RotuloAcessivel="Próximo dia" data-acao="dia-seguinte" />}
+        @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaDiaAsync(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
+    </Navegacao>
+    <Acoes><Botao Icone="arquivo" Href="@($"relatorios/imprimir?tipo=Rdo&de={_dia:yyyy-MM-dd}&ate={_dia:yyyy-MM-dd}")" data-acao="imprimir-dia">Imprimir o RDO do dia</Botao></Acoes>
+</CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDoFinanceiro.EntradasESaidas" Ativa="radar" />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Conferindo o dia…</p>
+        <FaixaDeIndicadores Colunas="3" Rotulo="O dia">@foreach (var r in new[] { "Atendidos", "Faturado", "Recebido" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao conferir o dia" Texto="O Radar não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var d = _leitura.Dado!;
+        <FaixaDeIndicadores Colunas="3" Rotulo="O dia">
+            <Indicador Rotulo="Atendidos" Indice="0" Apoio="@ApoioDosAtendidos(d)" data-numero="atendidos"><span class="num">@d.DoDia.Atendidos.ToString(Formato.PtBr)</span></Indicador>
+            <Indicador Rotulo="Faturado" Indice="1" Apoio="o valor dos atendimentos feitos" data-numero="faturado"><Valor Quantia="d.DoDia.Faturado" /></Indicador>
+            <Indicador Rotulo="Recebido" Indice="2" Apoio="o que entrou menos os estornos" data-numero="recebido"><Valor Quantia="d.DoDia.Recebido" /></Indicador>
+        </FaixaDeIndicadores>
+
+        <section class="cartao pilha g-8" aria-labelledby="radar-resumo" data-resumo-do-radar>
+            <h2 id="radar-resumo" class="t-16 forte">O dia em frases</h2>
+            @foreach (var frase in d.Resumo) {<p>@frase</p>}
+        </section>
+
+        @if (d.TudoBatendo)
+        {
+            <Aviso Tipo="sucesso" data-tudo-batendo>Está tudo batendo. As três contas abaixo fecham e nada pede atenção.</Aviso>
+        }
+        else if (d.Achados.Count > 0)
+        {
+            <section class="cartao pilha g-16" aria-labelledby="radar-achados" data-achados>
+                <h2 id="radar-achados" class="t-16 forte">O que pede atenção</h2>
+                <ul class="lista-fio">
+                    @foreach (var a in d.Achados)
+                    {
+                        <li data-achado="@a.Regra">
+                            <div class="linha linha--quebra g-8"><Selo Texto="@RegrasDoRadar.Nome(a.Regra)" Tipo="atencao" /><span class="forte">@a.Quem</span></div>
+                            <p data-por-que><span class="suave">Por que apareceu: </span>@a.PorQue</p>
+                            <div><Botao Href="@a.Endereco" data-acao="acertar">@a.Acao</Botao></div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
+        <section class="cartao pilha g-8" aria-labelledby="radar-prova" data-prova>
+            <h2 id="radar-prova" class="t-16 forte">As três contas do dia</h2>
+            <ul class="lista-fio lista-fio--linhas">
+                @Conta("atendidos", d.Prova.AtendidosBatem, $"Atendidos que pagam na clínica: {d.Prova.AtendidosQuePagam.ToString(Formato.PtBr)}. Com conta ou recebimento: {d.Prova.ComConta.ToString(Formato.PtBr)}.")
+                @Conta("recebido", d.Prova.RecebidoBate, $"Recebido {Formato.Dinheiro(d.Prova.Recebido)} = entradas {Formato.Dinheiro(d.Prova.Entradas)} − estornos {Formato.Dinheiro(d.Prova.Estornos)}.")
+                @Conta("formas", d.Prova.FormasBatem, $"A soma por forma de pagamento dá {Formato.Dinheiro(d.Prova.SomaDasFormas)}, o mesmo recebido.")
+            </ul>
+        </section>
+        break;
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "dia")] public string? DiaNaUrl { get; set; }
+
+    private readonly Leitura<RadarDoDia> _leitura = new();
+    private DateOnly _dia;
+
+    protected override Task OnInitializedAsync()
+    {
+        _dia = DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", out var d) && d <= Relogio.Hoje ? d : Relogio.Hoje;
+        return CarregarAsync();
+    }
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.DoDiaAsync(_dia, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Radar do dia: leitura falhou"));
+
+    private async Task IrParaDiaAsync(DateOnly dia)
+    {
+        _dia = dia > Relogio.Hoje ? Relogio.Hoje : dia;
+        var valor = _dia == Relogio.Hoje ? null : _dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        Nav.NavigateTo(Nav.GetUriWithQueryParameter("dia", valor), replace: true);
+        await CarregarAsync();
+    }
+
+    private static string ApoioDosAtendidos(RadarDoDia d) => d.Media is { } m
+        ? $"média de {m.Atendidos.ToString("0.#", Formato.PtBr)} nas últimas {m.Semanas} semanas"
+        : "sem média para comparar ainda";
+
+    /// <summary>Uma conta da prova: a frase com os números e o selo que diz se fechou.</summary>
+    private static RenderFragment Conta(string chave, bool bate, string frase) => @<li class="linha linha--quebra g-8" data-conta="@chave" data-bate="@(bate ? "sim" : "nao")">
+        <Selo Texto="@(bate ? "Bate" : "Não bate")" Tipo="@(bate ? "sucesso" : "atencao")" /><span>@frase</span>
+    </li>;
+}

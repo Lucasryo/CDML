@@ -36,6 +36,7 @@
         @if (Usuario.Pode(P.ReceberNoBalcao) && _dia == Relogio.Hoje) {<Botao Tipo="principal" Icone="receber" Href="recepcao" data-acao="receber">Receber</Botao>}
     </Acoes>
 </CabecalhoDaPagina>
+<PortaComVisoes Grupo="@PortasDoFinanceiro.EntradasESaidasCom(_radarLigado)" Ativa="lancamentos" />
 
 @switch (_leitura.Estado)
 {
@@ -263,11 +264,15 @@
         public Guid Chave { get; } = Guid.NewGuid();
     }
 
+    private bool _radarLigado = true;
+
     protected override async Task OnInitializedAsync()
     {
         // v99: "Saldo em contas" desligado tira o saldo do dia, o saldo por forma e o "Saldo em … agora"; sem resposta, fica como estava.
         _saldoEmContas = await LeituraDeApoio.ComPrazoAsync(ct => Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.SaldoEmContas, ct), _saldoEmContas,
             Prazo.Valor, ex => Log.LogWarning(ex, "Entradas e saídas: recurso do saldo não lido"));   // v102: com prazo
+        _radarLigado = await LeituraDeApoio.ComPrazoAsync(ct => Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoFinanceiro.RadarDoDia, ct), _radarLigado,
+            Prazo.Valor, ex => Log.LogWarning(ex, "Entradas e saídas: recurso do Radar não lido"));   // v111: desligado, a aba some
         _dia = DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", out var d) && d <= Relogio.Hoje ? d : Relogio.Hoje;
         await CarregarAsync();
         if (Acao == "saida" && _dia == Relogio.Hoje && Usuario.Pode(P.ReceberNoBalcao))

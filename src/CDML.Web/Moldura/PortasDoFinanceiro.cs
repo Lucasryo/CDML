@@ -96,7 +96,23 @@ public static class PortasDoFinanceiro
         new("servicos", "Serviços e preços", "configuracao/servicos-e-precos"),
     ]);
 
-    public static IReadOnlyList<GrupoDeVisoes> Todos { get; } = [ContasAPagar, ContasAReceber, FluxoDeCaixa, Fechamento, Pacotes, Convenios, ServicosEPrecos];
+    /// <summary>
+    /// v111 (dono: "a conta não bate"): Entradas e saídas ganha a visão "Radar do dia", que confere o dia e aponta o que não fecha.
+    /// O Radar só aparece para quem vê o financeiro (a permissão da própria tela) e com o recurso ligado (<see cref="EntradasESaidasCom"/>).
+    /// </summary>
+    public static readonly GrupoDeVisoes EntradasESaidas = new("entradas-e-saidas", "Entradas e saídas",
+    [
+        new("lancamentos", "Entradas e saídas", "recepcao/caixa"),
+        new("radar", "Radar do dia", EnderecoDoRadar),
+    ]);
+
+    public const string EnderecoDoRadar = "radar-do-dia";
+
+    /// <summary>A porta de Entradas e saídas com ou sem o Radar (o recurso desligado tira a aba; com uma aba só, a barra some).</summary>
+    public static GrupoDeVisoes EntradasESaidasCom(bool radarLigado) =>
+        radarLigado ? EntradasESaidas : EntradasESaidas with { Visoes = [.. EntradasESaidas.Visoes.Where(v => v.Endereco != EnderecoDoRadar)] };
+
+    public static IReadOnlyList<GrupoDeVisoes> Todos { get; } = [ContasAPagar, ContasAReceber, FluxoDeCaixa, Fechamento, Pacotes, Convenios, ServicosEPrecos, EntradasESaidas];
 
     /// <summary>
     /// As rotas do TISS da porta Convênios: saem do menu quando a clínica não tem convênio em uso (o endereço continua abrindo). O
