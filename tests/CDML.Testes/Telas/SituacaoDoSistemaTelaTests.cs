@@ -41,10 +41,14 @@ public class SituacaoDoSistemaTelaTests : ContextoDasTelas
 
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Sessões abertas", "Resposta das telas", "Fila do banco", "Erros na última hora");
         t.Find("[data-numero=sessoes]").TextContent.Should().Contain("7").And.Contain("pico de 12");
-        t.Find("[data-numero=resposta]").TextContent.Should().Contain("640 ms").And.Contain("3 lenta(s)");
-        t.Find("[data-numero=fila-do-banco]").TextContent.Should().Contain("0").And.Contain("3 conexão(ões) em uso, 5 livre(s)");
+        t.Find("[data-numero=resposta]").TextContent.Should().Contain("640 ms").And.Contain("3 lentas");
+        t.Find("[data-numero=fila-do-banco]").TextContent.Should().Contain("0").And.Contain("3 conexões em uso, 5 livres");
         t.Find("[data-numero=erros]").TextContent.Should().Contain("1").And.Contain("5 desde que subiu");
         t.FindAll("[data-aviso-fila]").Should().BeEmpty("sem fila, sem aviso");
+        t.Find("[data-aviso-erros]").TextContent.Should().Contain("1 erro na última hora");
+        t.Find("[data-aviso-erros] a").GetAttribute("href").Should().Be("gestao/erros", "o número leva à caixa de erros num clique");
+        t.Find("[data-linha=pedidos]").TextContent.Should().Contain("2 pedidos em atendimento agora, em 9 conexões abertas");
+        t.Find("[data-tela='/recepcao'] td[data-rotulo='95%']").TextContent.Should().Contain("640 ms", "no celular a tabela vira cartão e cada número leva o nome");
         t.FindAll("[data-tela]").Select(l => l.GetAttribute("data-tela")).Should().Equal("/recepcao", "/pacientes/{id}");
         t.Find("[data-tela='/recepcao']").TextContent.Should().Contain("2,3 s").And.Contain("60 ms");
         t.Find("[data-lido-em]").TextContent.Should().Contain("1.0.0+abc1234").And.Contain("04/12 às 08:00", "a hora é a de Brasília");
@@ -56,7 +60,7 @@ public class SituacaoDoSistemaTelaTests : ContextoDasTelas
     public void Com_pedido_esperando_conexao_avisa_e_sem_medida_diz_que_nao_ha()
     {
         var comFila = Abrir(Retrato(new BancoAgora(100, 0, 100, 4, null, true), []));
-        comFila.Find("[data-aviso-fila]").TextContent.Should().Contain("4 pedido(s) esperando uma conexão do banco");
+        comFila.Find("[data-aviso-fila]").TextContent.Should().Contain("4 pedidos esperando uma conexão do banco");
         comFila.Find("[data-tempo-por-tela]").TextContent.Should().Contain("Ainda sem medidas");
         comFila.Find("[data-numero=resposta]").TextContent.Should().Contain("—").And.Contain("sem medidas ainda");
     }

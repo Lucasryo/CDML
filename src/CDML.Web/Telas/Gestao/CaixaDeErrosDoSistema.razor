@@ -5,6 +5,7 @@
 @inject IServicoDaCaixaDeErros Caixa
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<CaixaDeErrosDoSistema> Log
+@inject Notificacoes Notificacoes
 @* Gestão › Auditoria › Erros do sistema (v113, caixa de erros própria). Cada erro não tratado, agrupado pela assinatura (o tipo e
    o caminho no código), com quantas vezes aconteceu, a primeira e a última vez, a versão e a tela. NUNCA dado de paciente: a
    caixa não guarda a mensagem do erro, o que alguém digitou nem o endereço com identificador (a tela vem pelo molde,
@@ -12,7 +13,7 @@
    Só o Master (Gestao.VerSituacao), na mesma porta da Situação do sistema. *@
 
 <PageTitle>Erros do sistema · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Erros do sistema" Serve="Cada erro que o sistema teve, agrupado, com quantas vezes e em que tela. Não guarda dado de paciente nem o que foi digitado.">
+<CabecalhoDaPagina Titulo="Erros do sistema" Serve="Cada erro do sistema, agrupado: quantas vezes e em que tela.">
     <Acoes><Botao OnClick="CarregarAsync" data-acao="atualizar-erros">Atualizar</Botao></Acoes>
 </CabecalhoDaPagina>
 <PortaComVisoes Grupo="PortasDaAnaliseEGestao.Auditoria" Ativa="erros" />
@@ -30,7 +31,7 @@ else if (_leitura.Dado is not { } caixa)
 else
 {
     <div class="linha linha--quebra entre g-8" data-resumo-da-caixa>
-        <p class="t-14" role="status"><span class="forte" data-numero="abertos">@caixa.Abertos</span> em aberto, <span class="forte" data-numero="resolvidos">@caixa.Resolvidos</span> resolvido(s).</p>
+        <p class="t-14" role="status"><span class="forte" data-numero="abertos">@caixa.Abertos</span> em aberto, <span class="forte" data-numero="resolvidos">@caixa.Resolvidos</span> @(caixa.Resolvidos == 1 ? "resolvido" : "resolvidos").</p>
         <Interruptor Valor="_comResolvidos" ValorChanged="MostrarResolvidosAsync" Rotulo="Mostrar os resolvidos" data-acao="mostrar-resolvidos" />
     </div>
 
@@ -47,8 +48,8 @@ else
                 <li data-erro="@e.Id" data-resolvido="@(e.ResolvidoEm is not null ? "sim" : "nao")">
                     <div class="linha linha--quebra g-8">
                         <h2 class="t-16 forte quebra" data-tipo>@e.Tipo</h2>
-                        <Selo Texto="@Vezes(e.Vezes)" Tipo="@(e.ResolvidoEm is null ? "atencao" : "contorno")" data-vezes />
-                        @if (e.ResolvidoEm is not null) {<Selo Texto="Resolvido" Tipo="ok" />}
+                        <Selo Texto="@Vezes(e.Vezes)" Tipo="contorno" data-vezes />
+                        @if (e.ResolvidoEm is not null) {<Selo Texto="Resolvido" Tipo="sucesso" />}
                         @if (e.Reaberturas > 0) {<Selo Texto="@(e.Reaberturas == 1 ? "Voltou depois de resolvido" : $"Voltou {e.Reaberturas} vezes depois de resolvido")" Tipo="atencao" data-voltou />}
                     </div>
                     <p class="t-14 quebra" data-local>Onde: @e.Local</p>
@@ -70,6 +71,7 @@ else
                 </li>
             }
         </ul>
+        <p class="t-12 suave" data-privacidade>A caixa não guarda dado de paciente nem o que foi digitado: só o tipo do erro, o caminho no código e a tela.</p>
         @if (caixa.Erros.Count >= ServicoDaCaixaDeErros.NaLista)
         {
             <p class="t-12 suave" data-so-os-recentes>A lista mostra os @ServicoDaCaixaDeErros.NaLista mais recentes.</p>
@@ -103,7 +105,16 @@ else
         try
         {
             var r = await Caixa.ResolverAsync(erro.Id);
-            if (!r.Sucesso) _recusa = r.Mensagem;
+            if (r.Sucesso)
+            {
+                Notificacoes.Sucesso("Marcado como resolvido.");
+            }
+            else
+            {
+                _recusa = r.Mensagem;
+                Notificacoes.Erro(r.Mensagem ?? "Não foi possível marcar como resolvido.");
+            }
+
             await CarregarAsync();
         }
         finally

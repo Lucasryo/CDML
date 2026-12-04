@@ -10,12 +10,12 @@
    Nenhum dado de paciente: a tela aparece pelo molde do endereço ("/pacientes/{id}"). Só o Master (Gestao.VerSituacao). *@
 
 <PageTitle>Situação do sistema · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Situação do sistema" Serve="Como o sistema está agora: quem está usando, quanto demora e se há erro. Medido dentro do servidor; nada é enviado para fora.">
+<CabecalhoDaPagina Titulo="Situação do sistema" Serve="Quem está usando, quanto demora e se há erro, agora.">
     <Acoes><Botao OnClick="Reler" data-acao="atualizar-situacao">Atualizar</Botao></Acoes>
 </CabecalhoDaPagina>
 <PortaComVisoes Grupo="PortasDaAnaliseEGestao.Auditoria" Ativa="situacao" />
 
-<p class="t-12 suave" data-lido-em role="status">Lido às @Hora(_r.LidoEm). No ar desde @Dia(_r.NoArDesde), versão @_r.Versao. Atualiza sozinho a cada 15 segundos.</p>
+<p class="t-12 suave" data-lido-em>Lido às @Hora(_r.LidoEm). No ar desde @Dia(_r.NoArDesde), versão @_r.Versao. Atualiza sozinho a cada 15 segundos.</p>
 
 <FaixaDeIndicadores Colunas="4" Rotulo="O sistema agora">
     <Indicador Rotulo="Sessões abertas" Indice="0" Apoio="@($"pico de {_r.PicoDeSessoes} desde que subiu")" data-numero="sessoes"><span class="num">@_r.SessoesAbertas</span></Indicador>
@@ -26,36 +26,40 @@
 
 @if (_r.Banco is { Medido: true, NaFila: > 0 })
 {
-    <Aviso Tipo="atencao" data-aviso-fila>Há @_r.Banco.NaFila pedido(s) esperando uma conexão do banco: as telas ficam lentas enquanto a fila não esvazia.</Aviso>
+    <Aviso Tipo="atencao" data-aviso-fila>Há @Quantos(_r.Banco.NaFila, "pedido", "pedidos") esperando uma conexão do banco: as telas ficam lentas enquanto a fila não esvazia.</Aviso>
+}
+@if (_r.ErrosNaUltimaHora > 0)
+{
+    <Aviso Tipo="atencao" data-aviso-erros>@Quantos(_r.ErrosNaUltimaHora, "erro", "erros") na última hora. <a class="link" href="gestao/erros">Ver os erros</a></Aviso>
 }
 
-<section class="cartao pilha g-8" aria-labelledby="sit-servidor" data-servidor>
-    <h2 id="sit-servidor" class="t-16 forte">O servidor</h2>
+<section class="secao" aria-labelledby="sit-servidor" data-servidor>
+    <div class="secao__cab"><h2 id="sit-servidor" class="t-20">O servidor</h2></div>
     <ul class="lista-fio">
-        <li data-linha="pedidos"><span class="forte">@_r.PedidosAgora</span> pedido(s) sendo respondido(s) agora, em <span class="forte">@_r.ConexoesAbertas</span> conexão(ões) abertas.</li>
+        <li data-linha="pedidos">@Quantos(_r.PedidosAgora, "pedido", "pedidos") em atendimento agora, em @Quantos(_r.ConexoesAbertas, "conexão aberta", "conexões abertas").</li>
         <li data-linha="banco">@BancoEmFrase</li>
         <li data-linha="memoria">Memória em uso: <span class="forte">@_r.MemoriaEmMb.ToString("N0", Formato.PtBr) MB</span>. Tarefas esperando a vez no servidor: <span class="forte">@_r.TarefasNaFila</span>.</li>
     </ul>
 </section>
 
-<section class="cartao pilha g-8" aria-labelledby="sit-telas" data-tempo-por-tela>
-    <h2 id="sit-telas" class="t-16 forte">Tempo de resposta por tela</h2>
-    <p class="t-12 suave">Quanto o servidor leva para responder a cada clique ou digitação, desde que subiu. "95%" quer dizer: de cada 100 ações, 95 responderam até esse tempo. Lenta é a que passa de 1 segundo.</p>
+<section class="secao" aria-labelledby="sit-telas" data-tempo-por-tela>
+    <div class="secao__cab"><h2 id="sit-telas" class="t-20">Tempo de resposta por tela</h2></div>
+    <p class="t-12 suave">95%: de cada 100 ações, 95 responderam até esse tempo. Lenta: mais de 1 segundo.</p>
     @if (_r.Telas.Count == 0)
     {
         <EstadoVazio Titulo="Ainda sem medidas" Texto="Os tempos aparecem depois que alguém usa o sistema." />
     }
     else
     {
-        <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela"><caption class="so-leitor">Tempo de resposta por tela</caption>
+        <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela" data-tabela-rotulada><caption class="so-leitor">Tempo de resposta por tela</caption>
             <thead><tr><th scope="col">Tela</th><th scope="col" class="num">Ações</th><th scope="col" class="num">Média</th><th scope="col" class="num">95%</th><th scope="col" class="num">Mais lenta</th><th scope="col" class="num">Lentas</th></tr></thead>
             <tbody>
                 @foreach (var t in _todas ? _r.Telas : _r.Telas.Take(Primeiras))
                 {
                     <tr data-tela="@t.Tela">
-                        <td class="quebra">@t.Tela</td><td class="num">@t.Vezes.ToString("N0", Formato.PtBr)</td><td class="num">@Ms(t.MediaMs)</td>
-                        <td class="num"><strong>@Ms(t.P95Ms)</strong></td><td class="num">@Ms(t.MaiorMs)</td>
-                        <td class="num">@if (t.Lentas > 0) {<Selo Texto="@t.Lentas.ToString("N0", Formato.PtBr)" Tipo="atencao" />} else {<span class="suave">0</span>}</td>
+                        <td class="quebra">@t.Tela</td><td class="num" data-rotulo="Ações">@t.Vezes.ToString("N0", Formato.PtBr)</td><td class="num" data-rotulo="Média">@Ms(t.MediaMs)</td>
+                        <td class="num" data-rotulo="95%"><strong>@Ms(t.P95Ms)</strong></td><td class="num" data-rotulo="Mais lenta">@Ms(t.MaiorMs)</td>
+                        <td class="num" data-rotulo="Lentas">@if (t.Lentas > 0) {<Selo Texto="@t.Lentas.ToString("N0", Formato.PtBr)" Tipo="atencao" />} else {<span class="suave">0</span>}</td>
                     </tr>
                 }
             </tbody>
@@ -67,14 +71,14 @@
     }
 </section>
 
-<details class="cartao" data-todos-os-medidores>
+<details data-todos-os-medidores>
     <summary class="forte">Todos os medidores (para o suporte)</summary>
-    <p class="t-12 suave">Os números como vêm do .NET, do servidor web e do banco. Os medidores do Blazor aparecem aqui quando a versão do .NET os oferecer.</p>
-    <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela"><caption class="so-leitor">Todos os medidores</caption>
+    <p class="t-12 suave">Os números como vêm do .NET, do servidor web e do banco. Tudo é medido dentro do servidor; nada é enviado para fora.</p>
+    <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela" data-tabela-rotulada><caption class="so-leitor">Todos os medidores</caption>
         <thead><tr><th scope="col">Medidor</th><th scope="col" class="num">Valor</th></tr></thead>
         <tbody>
-            @foreach (var m in _r.Brutos) {<tr><td class="quebra">@m.Nome</td><td class="num">@m.Valor.ToString("N0", Formato.PtBr)</td></tr>}
-            @foreach (var p in _r.Paginas) {<tr><td class="quebra">página pedida @p.Tela (95%)</td><td class="num">@Ms(p.P95Ms)</td></tr>}
+            @foreach (var m in _r.Brutos) {<tr><td class="quebra">@m.Nome</td><td class="num" data-rotulo="Valor">@m.Valor.ToString("N0", Formato.PtBr)</td></tr>}
+            @foreach (var p in _r.Paginas) {<tr><td class="quebra">página pedida @p.Tela (95%)</td><td class="num" data-rotulo="Valor">@Ms(p.P95Ms)</td></tr>}
         </tbody>
     </table></div></div>
 </details>
@@ -118,15 +122,20 @@
     private void Reler() => _r = Sistema.Retrato();
 
     private string ApoioDaResposta => _r.TodasAsTelas is { } t
-        ? $"95% das ações; média {Ms(t.MediaMs)}" + (t.Lentas > 0 ? $"; {t.Lentas} lenta(s)" : string.Empty)
+        ? $"95% das ações; média {Ms(t.MediaMs)}" + (t.Lentas > 0 ? $"; {Quantos(t.Lentas, "lenta", "lentas")}" : string.Empty)
         : "sem medidas ainda";
 
-    private string ApoioDoBanco => _r.Banco.Medido ? $"{_r.Banco.EmUso} conexão(ões) em uso, {_r.Banco.Livres} livre(s)" : "sem medida do banco ainda";
+    private string ApoioDoBanco => _r.Banco.Medido
+        ? $"{Quantos(_r.Banco.EmUso, "conexão em uso", "conexões em uso")}, {Quantos(_r.Banco.Livres, "livre", "livres")}"
+        : "sem medida do banco ainda";
 
     private string BancoEmFrase => !_r.Banco.Medido
         ? "Banco: ainda sem medida (aparece depois da primeira consulta)."
-        : $"Banco: {_r.Banco.EmUso} conexão(ões) em uso e {_r.Banco.Livres} livre(s)" + (_r.Banco.Maximo > 0 ? $", de até {_r.Banco.Maximo}" : string.Empty)
-            + $"; {_r.Banco.NaFila} pedido(s) na fila" + (_r.Banco.MediaDoComandoMs is { } m ? $"; cada consulta leva em média {Ms(m)}." : ".");
+        : $"Banco: {Quantos(_r.Banco.EmUso, "conexão em uso", "conexões em uso")} e {Quantos(_r.Banco.Livres, "livre", "livres")}" + (_r.Banco.Maximo > 0 ? $", de até {_r.Banco.Maximo}" : string.Empty)
+            + $"; {Quantos(_r.Banco.NaFila, "pedido", "pedidos")} na fila" + (_r.Banco.MediaDoComandoMs is { } m ? $"; cada consulta leva em média {Ms(m)}." : ".");
+
+    /// <summary>"1 pedido", "3 pedidos", "0 pedidos": plural de verdade, sem "(s)".</summary>
+    public static string Quantos(long n, string um, string varios) => n == 1 ? $"1 {um}" : $"{n.ToString("N0", Formato.PtBr)} {varios}";
 
     public static string Ms(double ms) => ms >= 1000 ? (ms / 1000).ToString("0.0", Formato.PtBr) + " s" : Math.Round(ms).ToString("0", Formato.PtBr) + " ms";
 
