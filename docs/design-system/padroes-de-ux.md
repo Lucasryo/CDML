@@ -86,6 +86,18 @@ O `CampoSelecao` (o `<select>` nativo) fica só para lista fixa de 5 opções, s
 - Enter no paciente abre a ficha no pop-out grande, e cada paciente tem as ações do dia (agendar, receber).
 - Só aparece o que o perfil pode abrir.
 
+**Pergunte ao CDML (v111, dono, 04/12/2026).** No mesmo Ctrl K a pessoa digita como fala: "quanto recebi ontem", "quanto entrou
+em pix essa semana", "quem faltou hoje", "horários livres da dra ana amanhã", "próximo horário de …", "pacientes do dr joão
+hoje", "quanto falta receber este mês", "marcar … com … sexta", "abrir ficha de …", "atestado para …", "desligar ditado por voz".
+- A resposta é um cartão no alto da lista (`RespostaDoComando`): como foi entendido ("Recebido no balcão · ontem, 03/12 · PIX"),
+  o número grande ou a frase curta, a lista de até 6 linhas e o botão da tela já filtrada, que é o primeiro item (Enter abre).
+- "Não era isso?" troca o período ou o profissional no lugar. Nome que casa com mais de um: o cartão pergunta qual.
+- Aberto sem nada digitado, o grupo "Pergunte" traz de 3 a 5 perguntas prontas do perfil.
+- Regras fixas, num lugar só (`InterpretadorDePerguntas`, com a tabela de frases nos testes): sem serviço de fora e sem modelo
+  de IA. A frase que não é pergunta segue na busca normal; nada é inventado.
+- Só responde o que o perfil vê e só leva a tela que ele abre; nenhum dado clínico entra. Desliga em O que a clínica usa.
+- Intenção nova: uma regra no interpretador, um caso no `ServicoDePerguntas`, as frases na tabela (as que entende e as que não).
+
 ## 4. Atalhos
 
 | Tecla | Onde | O que faz |
