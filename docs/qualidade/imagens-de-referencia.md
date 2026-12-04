@@ -12,8 +12,10 @@ reprova sozinha, sem depender de alguém olhar.
 - Para a imagem sair igual em toda rodada, o robô sobe uma prévia só dele (ninguém gravou nela), com o relógio da clínica
   PARADO numa terça às 09:40 (`Previa__Agora` + `Previa__RelogioParado`) e o relógio do navegador parado na mesma hora. Antes
   de capturar, espera a tela parar de mudar (nenhuma alteração no documento por 600 ms).
-- O trecho que muda sem ser defeito é coberto por máscara (hoje, só o corpo da lista de Pacientes, cuja ordem muda a cada
-  subida da prévia). A máscara fica na lista `Telas` do robô, com o motivo escrito.
+- O trecho que muda sem ser defeito pode ser coberto por máscara (na lista `Telas` do robô, com o motivo escrito). Hoje
+  nenhuma tela usa. Cuidado: máscara cobre a pintura, não o tamanho; se o trecho coberto empurra o que está em volta (o corpo
+  de uma tabela define a largura das colunas do cabeçalho), a tela continua instável. Foi o caso de Pacientes, que saiu da
+  lista na v113 (lição 72) até a semente da prévia ter ordem fixa.
 - Em toda rodada o robô faz a prova negativa: esconde o título de uma tela e exige que a comparação acuse.
 
 ## Onde ficam as referências

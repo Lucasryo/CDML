@@ -22,9 +22,9 @@ public sealed class ImagensDasTelasTests(AmbienteDosRobos ambiente) : RoboBase(a
     public static readonly IReadOnlyList<(string Nome, string Rota, string? Mascara)> Telas =
     [
         ("inicio", "/", null), ("recepcao-do-dia", "/recepcao", null), ("agenda", "/recepcao/agenda", null),
-        // A ordem dos pacientes semeados no mesmo instante muda a cada subida da prévia (nomes "sorteados"): o corpo da lista fica
-        // coberto; o cabeçalho, os filtros, os cartões e as colunas continuam comparados.
-        ("pacientes", "/recepcao/pacientes", "main tbody"),
+        // Pacientes ficou de fora (lição 72, v113): a ordem dos pacientes semeados muda a cada subida da prévia; cobrir o corpo da
+        // lista não bastou, porque a largura das colunas vem dos nomes à vista e o cabeçalho anda 2 px (0,113% em 1024, acima do
+        // tolerado). A tela segue coberta pelos robôs dela e pelo "Todas as telas"; volta para cá quando a semente tiver ordem fixa.
         ("entradas-e-saidas", "/recepcao/caixa", null), ("meu-dia", "/consultorio", null), ("radar-do-dia", "/radar-do-dia", null),
         ("o-mes-que-vem", "/o-mes-que-vem", null),
     ];
