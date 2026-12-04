@@ -62,4 +62,7 @@ public enum OndeFoiLido
 
     /// <summary>A última evolução copiada para o atendimento de hoje.</summary>
     EvolucaoCopiada = 10,
+
+    /// <summary>v111: o que o paciente contou na pré-consulta pelo portal, lido no atendimento.</summary>
+    PreConsulta = 11,
 }

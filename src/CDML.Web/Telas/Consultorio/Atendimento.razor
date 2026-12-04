@@ -178,6 +178,7 @@ else
                 }
             </section>
             <ExamesTrazidosNoAtendimento AtendimentoId="a.Id" />
+            <PreConsultaNoAtendimento AtendimentoId="a.Id" AoCopiar="@(t => Mudou(() => _ev.Texto = string.IsNullOrWhiteSpace(_ev.Texto) ? t : $"{_ev.Texto.TrimEnd()}\n\n{t}"))" />
             <section class="cartao pilha g-8" aria-labelledby="at-arquivos-recentes" data-arquivos-recentes>
                 <h2 id="at-arquivos-recentes" class="cartao__titulo">Arquivos recentes</h2>
                 @if (_anexos.Count == 0) {<p class="t-12 suave">Nenhum arquivo na ficha.</p>}

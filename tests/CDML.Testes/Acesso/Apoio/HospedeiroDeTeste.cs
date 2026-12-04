@@ -239,7 +239,7 @@ public sealed partial class NavegadorDeTeste : IDisposable
             destino = destino["https://localhost".Length..];
         }
 
-        return new Resposta(resposta.StatusCode, destino, WebUtility.HtmlDecode(html));
+        return new Resposta(resposta.StatusCode, destino, WebUtility.HtmlDecode(html), resposta.Headers.CacheControl?.ToString());
     }
 
     private static IEnumerable<KeyValuePair<string, string>> CamposEscondidos(string html) =>
@@ -258,4 +258,5 @@ public sealed partial class NavegadorDeTeste : IDisposable
     private static partial Regex CampoEscondido();
 }
 
-public sealed record Resposta(HttpStatusCode Situacao, string? Destino, string Html);
+/// <param name="Cache">O cabeçalho Cache-Control da resposta (o portal não deixa guardar página com dado do paciente).</param>
+public sealed record Resposta(HttpStatusCode Situacao, string? Destino, string Html, string? Cache = null);

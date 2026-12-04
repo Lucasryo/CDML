@@ -17,6 +17,8 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IServicoDoConsultorio, ServicoDoConsultorio>();
         servicos.AddScoped<IConsultasDoConsultorio, ConsultasDoConsultorio>();
         servicos.AddScoped<IServicoDosExamesTrazidos, ServicoDosExamesTrazidos>();
+        // v111: a pré-consulta do portal (o paciente responde, o médico lê no atendimento, a recepção só vê o selo).
+        servicos.AddScoped<Portal.IServicoDaPreConsulta, Portal.ServicoDaPreConsulta>();
         servicos.AddScoped<IServicoDoAtendimentoV8, ServicoDoAtendimentoV8>();
         servicos.AddScoped<IAgendaDoMedico, ServicoDaAgendaDoMedico>();
         servicos.AddScoped<IServicoDosDocumentos, ServicoDosDocumentos>();

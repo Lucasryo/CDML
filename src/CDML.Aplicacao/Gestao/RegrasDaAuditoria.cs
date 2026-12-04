@@ -97,6 +97,7 @@ public static class RegrasDaAuditoria
         OndeFoiLido.ImpressaoDeEvolucoes => "Imprimiu as evoluções",
         OndeFoiLido.EvolucaoCopiada => "Copiou a evolução anterior",
         OndeFoiLido.Triagem => "Abriu a triagem (registro antigo)",
+        OndeFoiLido.PreConsulta => "Leu a pré-consulta do paciente",
         _ => "Abriu as alergias e problemas",
     };
 

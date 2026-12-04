@@ -81,6 +81,7 @@ public static class RotulosDoClinico
         OndeFoiLido.Evolucoes => "Evoluções",
         OndeFoiLido.ImpressaoDeEvolucoes => "Impressão das evoluções",
         OndeFoiLido.EvolucaoCopiada => "Evolução copiada",
+        OndeFoiLido.PreConsulta => "Pré-consulta do paciente",
         _ => "Alergias e problemas",
     };
 
