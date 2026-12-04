@@ -1,0 +1,38 @@
+/* v111 "Pergunte ao CDML": o cartão da resposta dentro do Ctrl K e as perguntas prontas. Só tokens (conferir-grade). O cartão
+   é um bloco em superfície 2, sem cartão dentro; o número é o dado (grande, algarismos de largura igual); "Não era isso?" troca
+   o período ou o profissional em pílulas baixas (toque de 48 no celular e no tablet). */
+.comando__resposta { display: flex; flex-direction: column; gap: var(--esp-8); margin: var(--esp-8); padding: var(--esp-16); border-radius: var(--raio-16);
+  background: var(--cor-superficie-2); min-width: 0; }
+.comando__entendido { margin: 0; font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-texto-suave); overflow-wrap: anywhere; }
+.comando__numero { margin: 0; font: var(--peso-numero) var(--texto-32)/var(--linha-32) var(--fonte-titulo); color: var(--cor-texto); font-variant-numeric: tabular-nums; }
+.comando__numero--frase { font: var(--peso-medio) var(--texto-20)/var(--linha-20) var(--fonte-titulo); }
+.comando__linhas { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.comando__linhas li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--esp-16); padding: var(--esp-4) 0;
+  border-top: var(--traco-1) solid var(--cor-borda); font: var(--tipo-corpo); }
+.comando__linhas li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.comando__linhas .suave { flex: none; font-size: var(--texto-12); font-variant-numeric: tabular-nums; }
+.comando__mais { margin: 0; font-size: var(--texto-12); color: var(--cor-texto-suave); }
+.comando__resposta .comando__item { margin-inline: calc(var(--esp-8) * -1); }
+.comando__resposta .comando__item--acao { font-weight: var(--peso-medio); color: var(--cor-acao-texto); }
+.comando__resposta .comando__item--acao .icone { margin-left: auto; order: 2; }
+.comando__corrigir { display: flex; flex-direction: column; gap: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }
+.comando__corrigir-titulo { margin: 0; font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-texto-suave); }
+.comando__trocas { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.comando__troca { display: inline-flex; align-items: center; min-height: var(--controle-32); padding: 0 var(--esp-16); border: var(--traco-1) solid var(--cor-borda-controle);
+  border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto); font: var(--tipo-corpo); cursor: pointer; }
+.comando__troca:hover { border-color: var(--cor-acao); }
+.comando__troca:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.comando__troca[aria-pressed="true"] { border-color: var(--cor-acao); background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-medio); }
+
+/* A pergunta pronta e a escolha são botões com a cara do item da lista. */
+button.comando__item { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+button.comando__item:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
+
+@media (pointer: coarse), (max-width: 1023px) {
+  .comando__troca { min-height: var(--controle-48); }
+}
+@media (max-width: 767px) {
+  /* No celular o item da lista vira grade (ícone à esquerda); o botão da resposta segue em linha, com a seta no fim. */
+  .comando__resposta .comando__item--acao { display: flex; }
+  .comando__numero { font-size: var(--texto-24); line-height: var(--linha-24); }
+}
