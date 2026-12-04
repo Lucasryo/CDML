@@ -35,7 +35,8 @@ public class RecursosTodoOSistemaTests
     {
         var chaves = CatalogoDeRecursos.Todos.Select(r => r.Chave).ToHashSet(StringComparer.Ordinal);
         RotasDosRecursos.Rotas.Select(r => r.Chave).Should().OnlyContain(c => chaves.Contains(c), "nenhuma rota aponta para um recurso que não existe");
-        CatalogoDeRecursos.Todos.Where(r => !r.LigadoPorPadrao).Select(r => r.Chave).Should().Equal([CatalogoDeRecursos.Orcamentos], "tudo ligado, menos Orçamentos (v89)");
+        CatalogoDeRecursos.Todos.Where(r => !r.LigadoPorPadrao && r.NovoDesde is null).Select(r => r.Chave).Should().Equal([CatalogoDeRecursos.Orcamentos],
+            "tudo ligado, menos Orçamentos (v89) e os pilotos, que trazem a rodada");
         CatalogoDeRecursos.Todos.Select(r => r.Chave).Should().OnlyHaveUniqueItems();
     }
 
