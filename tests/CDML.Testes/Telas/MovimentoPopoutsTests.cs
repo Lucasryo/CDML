@@ -245,7 +245,7 @@ public class MovimentoPopoutsTests : ContextoDasTelas
         var c = RenderComponent<Comando>(p => p.Add(x => x.Aberto, true));
         c.Find(".comando").GetAttribute("data-mov").Should().Be("camada");
         c.Find("[data-mov-caixa]").GetAttribute("data-mov-caixa").Should().Be("paleta");
-        c.FindAll("[data-mov-grupo]").Select(g => g.GetAttribute("aria-label")).Should().Equal("Ir para", "Fazer");
+        c.FindAll("[data-mov-grupo]").Select(g => g.GetAttribute("aria-label")).Should().Equal("Pergunte", "Ir para", "Fazer");
     }
 
     /// <summary>v94 (lição 38, verificador de padrões): a busca é o Flutuante livre; o Esc fecha, as setas e o Enter seguem nela e o foco volta a quem abriu.</summary>

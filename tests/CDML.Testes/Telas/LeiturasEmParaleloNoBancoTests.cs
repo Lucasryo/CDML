@@ -87,7 +87,9 @@ public sealed class LeiturasEmParaleloNoBancoTests
         var contratosPorOperacao = servicos
             // O serviço de recursos (feature flags) é contrato da aplicação, mas a tela o recebe por PorOperacao (RegistroDasTelas).
             .Where(d => d.ImplementationFactory is not null && d.ServiceType.IsInterface
-                        && (d.ServiceType.Assembly == web || d.ServiceType == typeof(CDML.Aplicacao.Recursos.IServicoDeRecursos)))
+                        // v111: a pré-consulta respondida também chega à Recepção do dia por PelaOperacao (um escopo por chamada).
+                        && (d.ServiceType.Assembly == web || d.ServiceType == typeof(CDML.Aplicacao.Recursos.IServicoDeRecursos)
+                            || d.ServiceType == typeof(CDML.Aplicacao.Portal.IServicoDaPreConsulta)))
             .Select(d => d.ServiceType).ToHashSet();
 
         foreach (var nome in TelasQueLeemEmParalelo)
