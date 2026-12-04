@@ -26,7 +26,14 @@ public static class PortasDoFinanceiro
     [
         new("realizado", "Realizado e resultado", "fluxo"),
         new("previsto", "Previsto", "previsao"),
+        new("mes-que-vem", "O mês que vem aí", EnderecoDoMesQueVem),   // v111
     ]);
+
+    public const string EnderecoDoMesQueVem = "o-mes-que-vem";
+
+    /// <summary>A porta do Fluxo de caixa com ou sem "O mês que vem aí" (v111: o recurso desligado tira a aba).</summary>
+    public static GrupoDeVisoes FluxoDeCaixaCom(bool mesQueVemLigado) =>
+        mesQueVemLigado ? FluxoDeCaixa : FluxoDeCaixa with { Visoes = [.. FluxoDeCaixa.Visoes.Where(v => v.Endereco != EnderecoDoMesQueVem)] };
 
     /// <summary>Fechamento do mês + a DMED, que é anual.</summary>
     public static readonly GrupoDeVisoes Fechamento = new("fechamento", "Fechamento do mês",

@@ -1,0 +1,70 @@
+@page "/o-mes-que-vem"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(Fin.Ver)]
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Analise.Radar
+@inject IMesQueVemAi Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<MesQueVem> Log
+@* O mês que vem aí (v111): quanto deve entrar e sair nos próximos 30 dias, em faixa e em frases. Uma visão da porta Fluxo de
+   caixa, só para quem vê o financeiro. Só leitura: a regra mora no motor (RegrasDoMesQueVem, com os limiares em
+   LimiaresDoMesQueVem); a tela só desenha. Não é IA: horários já marcados × preço × o histórico de faltas da própria clínica. *@
+
+<PageTitle>O mês que vem aí · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="O mês que vem aí" Serve="Mostra quanto deve entrar e sair nos próximos 30 dias, pelo que já está marcado e lançado." />
+<PortaComVisoes Grupo="PortasDoFinanceiro.FluxoDeCaixa" Ativa="mes-que-vem" />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Calculando os próximos 30 dias…</p>
+        <FaixaDeIndicadores Colunas="3" Rotulo="Os próximos 30 dias">@foreach (var r in new[] { "Receita provável", "Deve entrar", "Deve sair" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao calcular os próximos 30 dias" Texto="A previsão não foi lida. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var m = _leitura.Dado!;
+        <FaixaDeIndicadores Colunas="3" Rotulo="Os próximos 30 dias">
+            <Indicador Rotulo="Receita provável" Indice="0" Apoio="@Entre(m.Receita)" data-numero="receita"><Valor Quantia="m.Receita.Provavel" /></Indicador>
+            <Indicador Rotulo="Deve entrar" Indice="1" Apoio="@Entre(m.Entradas)" data-numero="entradas"><Valor Quantia="m.Entradas.Provavel" /></Indicador>
+            <Indicador Rotulo="Deve sair" Indice="2" Apoio="contas a pagar, com as que se repetem" data-numero="saidas"><Valor Quantia="m.Saidas" /></Indicador>
+        </FaixaDeIndicadores>
+
+        @if (m.SaldoNoFim.Menor < 0m)
+        {
+            <Aviso Tipo="atencao" data-caixa-negativo>Na pior semana do histórico o caixa fica negativo até @Formato.Data(m.Ate). Confira as contas a pagar do período.</Aviso>
+        }
+
+        <section class="cartao pilha g-8" aria-labelledby="mes-frases" data-frases-do-mes>
+            <h2 id="mes-frases" class="t-16 forte">O que esperar</h2>
+            @foreach (var frase in m.Frases) {<p>@frase</p>}
+        </section>
+
+        <section class="cartao pilha g-8" aria-labelledby="mes-conta" data-conta-do-mes>
+            <h2 id="mes-conta" class="t-16 forte">Como a conta foi feita</h2>
+            <dl class="dados">
+                <dt>Horários marcados</dt><dd data-linha="horarios">@m.Fatos.Horarios.ToString(Formato.PtBr)</dd>
+                <dt>Valor se todos vierem</dt><dd data-linha="marcado">@Formato.Dinheiro(m.Fatos.ReceitaMarcada)</dd>
+                <dt>De cada 100 marcados, vêm</dt><dd data-linha="comparecimento">@(m.Comparecimento is { } c ? $"{Cem(c.Provavel)} (entre {Cem(c.Menor)} e {Cem(c.Maior)})" : "sem histórico ainda")</dd>
+                <dt>Contas a receber</dt><dd data-linha="a-receber">@Formato.Dinheiro(m.Fatos.ContasAReceber)</dd>
+                <dt>Contas a pagar</dt><dd data-linha="a-pagar">@Formato.Dinheiro(m.Saidas)</dd>
+                <dt>Saldo hoje</dt><dd data-linha="saldo-hoje">@Formato.Dinheiro(m.Fatos.SaldoHoje)</dd>
+                <dt>Saldo em @Formato.DataCurta(m.Ate)</dt><dd data-linha="saldo-no-fim">@Formato.Dinheiro(m.SaldoNoFim.Provavel) (@Entre(m.SaldoNoFim))</dd>
+            </dl>
+            <div class="linha linha--quebra g-8"><Botao Href="previsao" Icone="fluxo">Ver o saldo dia a dia</Botao><Botao Href="pagar" Icone="pagar">Ver contas a pagar</Botao></div>
+        </section>
+        break;
+}
+
+@code {
+    private readonly Leitura<MesQueVemAi> _leitura = new();
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.DosProximosDiasAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "O mês que vem aí: leitura falhou"));
+
+    private static string Entre(FaixaProvavel f) => f.Menor == f.Maior ? "sem faixa: falta histórico" : $"entre {Formato.Dinheiro(f.Menor)} e {Formato.Dinheiro(f.Maior)}";
+
+    private static string Cem(decimal taxa) => Math.Round(taxa * 100m, 0, MidpointRounding.AwayFromZero).ToString("0", Formato.PtBr);
+}
