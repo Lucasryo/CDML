@@ -59,6 +59,7 @@
     <FluxoPacienteNovoEAgendar Aberto="_agendar" OnFechar="() => _agendar = false" OnAgendado="CarregarAsync" />
 }
 <PortaComVisoes Grupo="PortasDaClinica.RecepcaoDoDia" Ativa="@(EhMesa ? "mesa" : "lista")" />
+@if (!EhMesa && _dia == Relogio.Hoje) {<AgoraNoInicio Inicio="CDML.Aplicacao.Recepcao.Apoio.InicioDoAgora.Recepcao" />}
 
 @if (EhMesa)
 {
@@ -154,6 +155,7 @@ else
                 <MarcaDeFaltoso PacienteId="a.PacienteId" Onde="chegada" />
                 <PendenciasDoPacienteNaFicha PacienteId="a.PacienteId" />
                 <ExamesDoAgendamento AgendamentoId="a.AgendamentoId" PacienteId="a.PacienteId" Id="rd" />
+                <HistoriaDoHorario AgendamentoId="a.AgendamentoId" Versao="_versaoDaLeitura" />
                 @if (RotulosDaRecepcao.Guia(a) is { } guia)
                 {
                     <Aviso Tipo="@(a.Guia == GuiaDoAtendimento.Enviada ? "sucesso" : "atencao")" data-guia>@guia@(a.MotivoDaGuiaPendente is { } m ? $": {m}" : ".")</Aviso>

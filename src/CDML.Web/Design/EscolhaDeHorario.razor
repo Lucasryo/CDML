@@ -53,8 +53,9 @@
                             @foreach (var h in horas)
                             {
                                 var texto = h.ToString("HH:mm", Formato.PtBr);
-                                <button type="button" class="@(h == Proxima ? "hora hora--proximo" : "hora")" aria-pressed="@(h == Escolhida ? "true" : "false")"
-                                        aria-label="@(h == Proxima ? $"{texto}, o próximo livre" : null)" data-hora-livre="@texto" @onclick="() => OnHora.InvokeAsync(texto)">@texto</button>
+                                var realca = Realce?.Realca(dia, h) == true;
+                                <button type="button" class="@((h == Proxima ? "hora hora--proximo" : "hora") + (realca ? " hora--prefere" : string.Empty))" aria-pressed="@(h == Escolhida ? "true" : "false")"
+                                        aria-label="@Acessivel(texto, h == Proxima, realca)" data-hora-livre="@texto" @onclick="() => OnHora.InvokeAsync(texto)">@texto</button>
                             }
                         </div>
                     </div>
@@ -62,6 +63,11 @@
                 @if (Proxima is { } p && Horas.Contains(p))
                 {
                     <span class="horas__legenda" aria-hidden="true"><i></i>o próximo livre</span>
+                }
+                @* v111: a marca que quem envolve pediu (o período em que o paciente costuma vir). Só marca: todo livre continua aqui. *@
+                @if (Realce is { } realce && Horas.Any(h => realce.Realca(dia, h)))
+                {
+                    <span class="horas__legenda horas__legenda--prefere" aria-hidden="true" data-legenda-prefere><i></i>@realce.Legenda</span>
                 }
             </div>
         }
@@ -99,6 +105,9 @@
 
     /// <summary>O que aparece no lugar dos horários quando o dia não tem livre.</summary>
     [Parameter] public RenderFragment? Vazio { get; set; }
+
+    /// <summary>v111: a marca a mais nos livres, vinda em cascata de quem envolve (MelhorHorarioDoPaciente). Sem ela, nada muda.</summary>
+    [CascadingParameter] public RealceDasHoras? Realce { get; set; }
 
     private static readonly TimeOnly Meiodia = new(12, 0);
     private DateOnly _inicio;
@@ -156,6 +165,10 @@
         if (manha.Count > 0) yield return ("Manhã", manha);
         if (tarde.Count > 0) yield return ("Tarde", tarde);
     }
+
+    /// <summary>O nome do horário para o leitor de tela quando ele leva marca ("09:00, o próximo livre, período em que…"); sem marca, o texto basta.</summary>
+    private string? Acessivel(string texto, bool proximo, bool realca) =>
+        !proximo && !realca ? null : string.Join(", ", new[] { texto, proximo ? "o próximo livre" : null, realca ? Realce?.Legenda : null }.Where(x => x is not null));
 
     private string Acessivel(DateOnly d, bool fechado)
     {

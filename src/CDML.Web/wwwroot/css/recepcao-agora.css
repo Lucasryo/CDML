@@ -1,0 +1,27 @@
+/* v111: o cartão "Agora" do início de cada perfil, a história do horário e a marca do melhor horário do paciente.
+   Só tokens; nenhuma cor ou medida nova. */
+
+/* ---------- Agora: as próximas 3 coisas a fazer ---------- */
+.agora-cartao { display: flex; flex-direction: column; gap: var(--esp-8); margin-bottom: var(--esp-16); }
+.agora-cartao__titulo { margin: 0; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+.agora-cartao__em-dia { margin: 0; }
+.agora-cartao__lista { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.agora-cartao__item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); min-height: var(--controle-40); padding: var(--esp-4) 0;
+  border-top: var(--traco-1) solid var(--cor-borda); }
+.agora-cartao__item:first-child { border-top: 0; }
+.agora-cartao__frase { flex: 1; min-width: var(--larg-160); font: var(--tipo-corpo); font-weight: var(--peso-medio); color: var(--cor-texto); }
+
+/* ---------- História do horário: do mais recente ao mais antigo ---------- */
+.historia { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; }
+.historia__lista { display: flex; flex-direction: column; gap: var(--esp-8); margin: 0; padding: 0 0 0 var(--esp-16); list-style: none;
+  border-left: var(--traco-2) solid var(--cor-borda); }
+.historia__lista > li { display: flex; flex-direction: column; min-width: 0; }
+.historia__frase { font: var(--tipo-corpo); color: var(--cor-texto); overflow-wrap: anywhere; }
+.historia .botao { align-self: flex-start; }
+
+/* ---------- Melhor horário para este paciente: a linha de apoio e a marca nos livres do período ---------- */
+.melhor-horario { display: flex; align-items: baseline; gap: var(--esp-8); margin: 0 0 var(--esp-8); }
+.melhor-horario__marca, .horas__legenda--prefere i { flex: none; width: var(--esp-16); height: var(--traco-2); border-radius: var(--raio-pilula); background: var(--cor-sucesso); }
+.melhor-horario__marca { align-self: center; }
+.hora--prefere::before { content: ""; position: absolute; left: var(--esp-8); right: var(--esp-8); bottom: var(--esp-4); height: var(--traco-2);
+  border-radius: var(--raio-pilula); background: var(--cor-sucesso); }

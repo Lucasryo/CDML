@@ -181,6 +181,10 @@ public static class RegistroDasTelas
         PelaOperacao<CDML.Aplicacao.Recursos.IServicoDeNovidades, CDML.Aplicacao.Recursos.ServicoDeNovidades>(servicos);   // v111: O que há de novo
         PelaOperacao<CDML.Aplicacao.Analise.Metas.IMetasDaClinica, CDML.Aplicacao.Analise.Metas.ServicoDasMetasDaClinica>(servicos);   // v111: Metas da clínica
         PelaOperacao<CDML.Aplicacao.Recepcao.Retencao.IQuemChamarDeVolta, CDML.Aplicacao.Recepcao.Retencao.ServicoDeQuemChamar>(servicos);   // v111: Quem chamar de volta
+        // v111: o "Agora", a história do horário e o melhor horário do paciente (leituras; as peças das telas as injetam direto).
+        PelaOperacao<CDML.Aplicacao.Recepcao.Apoio.IServicoDoAgora, CDML.Aplicacao.Recepcao.Apoio.ServicoDoAgora>(servicos);
+        PelaOperacao<CDML.Aplicacao.Recepcao.Apoio.IServicoDaHistoriaDoHorario, CDML.Aplicacao.Recepcao.Apoio.ServicoDaHistoriaDoHorario>(servicos);
+        PelaOperacao<CDML.Aplicacao.Recepcao.Apoio.IServicoDoMelhorHorario, CDML.Aplicacao.Recepcao.Apoio.ServicoDoMelhorHorario>(servicos);
         return servicos;
     }
 
@@ -319,6 +323,9 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Aplicacao.Portal.DepoisDaConsulta.IServicoDepoisDaConsulta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DepoisDaConsulta(sp));
         servicos.AddScoped<CDML.Aplicacao.Analise.Satisfacao.IServicoDaSatisfacao>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Satisfacao(sp));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Portal.IServicoDaPreConsulta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PreConsultas(sp)));
+        servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDoAgora>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agora(sp));
+        servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDaHistoriaDoHorario>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().HistoriaDoHorario(sp));
+        servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDoMelhorHorario>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().MelhorHorario(sp));
         // Documentos profissionais (dono, 26/11/2026): o serviço de verdade sobre os dados fictícios; o Master emite em nome da Dra. Lívia.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IDocumentosProfissionais>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DocumentosProfissionais(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IMedidasDosLaudos>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().MedidasDosLaudos(sp))); // v111
