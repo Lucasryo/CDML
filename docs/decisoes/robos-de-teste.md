@@ -85,6 +85,15 @@ enorme, 31/02, código, emoji, texto de 300 caracteres), escolher opções, aper
 em zerar ou redefinir acesso nem em baixar arquivo. Em Minha conta e Acessos, só olha. A **semente** do sorteio fica no
 relatório, e `CDML_ROBOS_SEMENTE` repete o mesmo passeio.
 
+**Passeio guiado pelo perfil** (v113, roda junto com o explorador, de madrugada): em vez de sortear, lê o **menu que cada perfil
+recebe** e anda por ele inteiro: cada função do menu, cada visão das portas e cada aba da tela, em 1366 e em 390 px. Em cada
+parada, além do que os dois vigiam, olha (`OlharDaTela`): a caixa "não consegui ler", parte que ficou carregando, **elemento
+coberto** (outra coisa por cima do meio do botão), **botão, link ou campo sem nome** para o leitor de tela, e a função que o menu
+oferece mas o perfil não abre. Não para no primeiro defeito: junta todos, um por tela e problema, com captura e caminho. Tela
+nova entra sozinha, porque vem do menu. Sem IA e sem serviço de fora: é o navegador medindo a própria tela.
+Elemento coberto e sem nome são medida por aproximação: saem como "a conferir" em `passeio-guiado.md` (com a captura), não
+reprovam e não viram issue; os outros são defeito certo e reprovam. `CDML_PASSEIO_PERFIS=master,recepcao` passeia só por esses perfis.
+
 **O que os dois vigiam depois de cada passo:** erro no console do navegador, erro de script, resposta 5xx, linha de falha no
 registro do servidor (`fail:`/`crit:`), o aviso "Algo falhou nesta tela", a conexão com o servidor caída, texto suspeito na
 tela (`NaN`, `undefined`, `null`, `Infinity`, `R$ -0,00`, nome de exceção) e rolagem de lado. Uma única falha do registro é
