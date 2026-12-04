@@ -676,6 +676,7 @@
 "src/CDML.Web/Design/EscolhaDeHorario.razor": 179,
 "src/CDML.Web/Design/EscolhaDoDia.razor": 121,
 "src/CDML.Web/Design/Esqueleto.razor": 9,
+"src/CDML.Web/Design/EstadoQueVolta.cs": 31,
 "src/CDML.Web/Design/EstadoTrilha.cs": 71,
 "src/CDML.Web/Design/EstadoVazio.razor": 19,
 "src/CDML.Web/Design/FaixaDeAcao.razor": 19,
