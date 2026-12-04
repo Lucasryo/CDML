@@ -11,6 +11,7 @@
 "CrmTests": 39,
 "PedidoPeloPortalTests": 29,
 "SituacaoEErrosDoSistemaTests": 25,
+"AcessibilidadeDoPortalTests": 30,
 "ConfirmacoesNaAgendaTests": 25,
 "KitsPorDiagnosticoTests": 24,
 "ModelosPorEspecialidadeTests": 23,

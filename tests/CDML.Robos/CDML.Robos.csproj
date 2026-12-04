@@ -9,6 +9,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- v113: axe-core para a acessibilidade do portal. O pacote é MIT; o axe-core que ele traz (Deque.AxeCore.Commons) é MPL-2.0 e fica só nos robôs. -->
+    <PackageReference Include="Deque.AxeCore.Playwright" Version="4.14.0" />
     <PackageReference Include="FluentAssertions" Version="6.12.1" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
