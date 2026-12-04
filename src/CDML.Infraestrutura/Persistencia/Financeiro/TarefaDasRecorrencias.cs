@@ -35,6 +35,8 @@ public sealed partial class TarefaDasRecorrencias(
         try
         {
             await using var escopo = escopos.CreateAsyncScope();
+            // v111: contas recorrentes desligadas em Configuração › Recursos não geram conta (vale na próxima rodada, sem reiniciar).
+            if (!await CDML.Aplicacao.Recursos.RecursoNoMotor.LigadoNoAmbienteAsync(escopo.ServiceProvider, CDML.Dominio.Recursos.CatalogoDeRecursos.ContasRecorrentes, ct)) return 0;
             var usuario = new UsuarioDoSistema(NomeDoUsuario, [PermissoesDoFinanceiro.Lancar]);
             var servico = ActivatorUtilities.CreateInstance<ServicoDeRecorrencias>(escopo.ServiceProvider, (IUsuarioAtual)usuario);
             var resultado = await servico.GerarPendentesAsync(null, ct);

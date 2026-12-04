@@ -28,6 +28,8 @@ public sealed partial class TarefaDaReguaDeCobranca(
         try
         {
             await using var escopo = escopos.CreateAsyncScope();
+            // v111: régua desligada em Configuração › Recursos não manda nada (vale na próxima rodada, sem reiniciar).
+            if (!await CDML.Aplicacao.Recursos.RecursoNoMotor.LigadoNoAmbienteAsync(escopo.ServiceProvider, CDML.Dominio.Recursos.CatalogoDeRecursos.ReguaDeCobranca, ct)) return;
             var executor = escopo.ServiceProvider.GetRequiredService<ExecutorDaRegua>();
             var resumo = await executor.ExecutarCicloAsync(ct);
             if (resumo.EnviosCriados + resumo.EmailsEntregues + resumo.EmailsSemConfirmacao + resumo.EmailsRecusados

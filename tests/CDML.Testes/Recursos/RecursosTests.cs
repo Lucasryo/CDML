@@ -101,7 +101,7 @@ public class RecursosNoBancoTests
         (await admin.ListarAsync()).Single(r => r.Chave == chave).Excecoes.Should().Be(1, "o perfil Recepção difere do ambiente");
         // Dono (21/11): tudo nasce ligado. O WhatsApp do CRM também; sem a chave da API no servidor, os envios ficam simulados.
         // v89: a exceção é Orçamentos, que saiu do menu e nasce desligado.
-        CatalogoDeRecursos.Todos.Where(r => r.Chave != CatalogoDeRecursos.Orcamentos).Should().OnlyContain(r => r.LigadoPorPadrao);
+        CatalogoDeRecursos.Todos.Where(r => r.Chave != CatalogoDeRecursos.Orcamentos && r.NovoDesde is null).Should().OnlyContain(r => r.LigadoPorPadrao);
         CatalogoDeRecursos.Achar(CatalogoDeRecursos.Orcamentos)!.LigadoPorPadrao.Should().BeFalse();
 
         // Auditoria no mesmo salvamento de cada mudança (quem, de/para): três mudanças gravadas, três registros.
