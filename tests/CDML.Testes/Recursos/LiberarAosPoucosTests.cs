@@ -36,8 +36,9 @@ public class CatalogoDaLiberacaoTests
     public void Funcao_nova_nasce_em_teste_com_a_rodada_e_as_de_antes_seguem_como_estavam()
     {
         var novos = CatalogoDeRecursos.Todos.Where(r => !AntesDaV98.Contains(r.Chave)).ToList();
-        novos.Where(r => r.NovoDesde == null || r.LigadoPorPadrao).Select(r => r.Chave).Should().BeEmpty(
-            "função nova entra no catálogo com NovoDesde (a rodada) e desligada: o Master libera aos poucos em Configuração › Recursos");
+        // v111 (dono, 03/12/2026): função nova nasce LIGADA, com a rodada; só o piloto nasce desligado (LigadoPorPadrao: false).
+        novos.Where(r => r.NovoDesde == null).Select(r => r.Chave).Should().BeEmpty(
+            "função nova entra no catálogo com NovoDesde (a rodada); o piloto nasce desligado e o Master libera aos poucos em Configuração › Recursos");
         CatalogoDeRecursos.Todos.Where(r => AntesDaV98.Contains(r.Chave)).Should().OnlyContain(r => r.NovoDesde == null);
         CatalogoDeRecursos.Todos.Select(r => r.Chave).Should().OnlyHaveUniqueItems();
     }
