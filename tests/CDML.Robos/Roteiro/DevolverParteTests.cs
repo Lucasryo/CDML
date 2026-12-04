@@ -33,6 +33,9 @@ public sealed class DevolverParteTests(AmbienteDosRobos ambiente) : RoboBase(amb
         s.Passo("abre uma entrada válida e escolhe Devolver parte");
         await p.Locator("[data-lancamento=entrada][data-situacao=Valido][data-comprovante=sim]").First.ClickAsync();
         var devolver = p.Locator("[data-acao=devolver-parte]").First;
+        // v112: com "Trocar a forma…" o rodapé tem três ações além da principal; no celular elas ficam atrás de "Mais ações".
+        await devolver.WaitForAsync(new() { State = Microsoft.Playwright.WaitForSelectorState.Attached, Timeout = 15_000 });
+        if (!await devolver.IsVisibleAsync()) await p.Locator("[data-flutuante] [data-mais-acoes]").Last.ClickAsync();
         await Expect(devolver).ToBeVisibleAsync();
         await devolver.ClickAsync();
         var janela = Ajuda.Janela(p, "Devolver parte");

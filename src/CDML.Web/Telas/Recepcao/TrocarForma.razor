@@ -1,0 +1,78 @@
+@using CDML.Dominio.Recepcao
+@inject IBalcaoNaTela Balcao
+@inject Notificacoes Notificacoes
+@* v112 (dono: ação sem volta do financeiro): a forma de pagamento foi lançada errada. Troca-se a forma sem devolver o comprovante
+   nem receber de novo: dois campos (a forma certa e o motivo), pop-out grande de ação, como o Devolver parte. O resumo diz de qual
+   forma para qual e que o valor não muda. A regra mora no motor (ServicoDoBalcao.TrocarFormaAsync); aqui só se desenha. *@
+
+<Flutuante Aberto="RecebimentoId is not null" OnFechar="FecharAsync" Id="trocar-forma" Tipo="modal modal--acao modal--detalhe" Titulo="Trocar a forma de pagamento"
+           Subtitulo="@($"Recebido {Formato.Dinheiro(Valor)} em {(De == FormaNoBalcao.Pix ? "PIX" : EntradasESaidas.Rotulo(De).ToLowerInvariant())}")">
+    <Miniatura><Icone Nome="recurso" /></Miniatura>
+    <ChildContent>
+        @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+        <div class="acao-campos">
+            <div class="acao-campos__largo">
+                <CampoSegmentado Rotulo="A forma certa" Id="tf-forma" Opcoes="Opcoes" Valor="@_forma" ValorChanged="v => _forma = v" Erro="@_r?.Erro("Forma")" data-foco />
+            </div>
+            <div class="acao-campos__largo">
+                <CampoTexto Rotulo="Motivo" Id="tf-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_r?.Erro("Motivo")"
+                            Dica="Por exemplo: lançado como PIX, o paciente pagou no cartão de débito." />
+            </div>
+        </div>
+        <ResumoDaAcao>
+            <LinhaDoResumo Rotulo="Estava em">@EntradasESaidas.Rotulo(De)</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Passa para">@(FormaEscolhida is { } f ? EntradasESaidas.Rotulo(f) : "—")</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Valor (não muda)" Forte="true">@Formato.Dinheiro(Valor)</LinhaDoResumo>
+        </ResumoDaAcao>
+        <p class="t-12 suave" data-explica>O comprovante e a conta do atendimento continuam os mesmos. Muda só a forma e a conta onde o dinheiro entrou. Fica registrado quem trocou e por quê.</p>
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="FecharAsync">Voltar</Botao>
+        <Botao Tipo="principal" OnClick="TrocarAsync" RotuloAoGravar="Trocando…" data-acao="confirmar-trocar-forma">Trocar a forma</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O comprovante; nulo fecha o pop-out.</summary>
+    [Parameter] public Guid? RecebimentoId { get; set; }
+
+    /// <summary>A forma lançada (a da linha clicada).</summary>
+    [Parameter] public FormaNoBalcao De { get; set; }
+
+    /// <summary>O valor recebido nessa forma.</summary>
+    [Parameter] public decimal Valor { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    [Parameter] public EventCallback OnTrocada { get; set; }
+
+    private Guid? _aberto;
+    private string? _forma;
+    private string? _motivo;
+    private ResultadoDaAcao? _r;
+
+    /// <summary>As outras formas: a atual não é opção.</summary>
+    private IReadOnlyList<Opcao> Opcoes =>
+        new[] { FormaNoBalcao.Dinheiro, FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, FormaNoBalcao.CartaoDeCredito }
+            .Where(f => f != De).Select(f => new Opcao(f.ToString(), EntradasESaidas.Rotulo(f))).ToList();
+
+    private FormaNoBalcao? FormaEscolhida => Enum.TryParse<FormaNoBalcao>(_forma, out var f) ? f : null;
+
+    protected override void OnParametersSet()
+    {
+        if (RecebimentoId == _aberto) return;
+        _aberto = RecebimentoId;
+        (_forma, _motivo, _r) = (null, null, null);
+    }
+
+    private async Task TrocarAsync()
+    {
+        if (RecebimentoId is not { } id) return;
+        _r = await Balcao.TrocarFormaAsync(id, De, FormaEscolhida, _motivo);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await OnTrocada.InvokeAsync();
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+}

@@ -149,6 +149,8 @@
                     }
                     @* v106: devolver só uma parte, na forma escolhida, sem estornar tudo e lançar de novo. *@
                     @if (l.Situacao == SituacaoDoLancamento.Valido && PodeEstornar) {<Botao Compacto="true" OnClick="() => _devolvendoParte = l" data-acao="devolver-parte">Devolver parte…</Botao>}
+                    @* v112: a forma foi lançada errada (PIX que era cartão): troca sem devolver nem receber de novo, com motivo. *@
+                    @if (l.Situacao == SituacaoDoLancamento.Valido && PodeEstornar) {<Botao Compacto="true" OnClick="() => _trocandoForma = l" data-acao="trocar-forma">Trocar a forma…</Botao>}
                     <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{rid}")" data-acao="comprovante">Reimprimir o comprovante</Botao>
                 }
             </RodapeDoDetalhe>
@@ -219,6 +221,8 @@
 
 <DevolverParte RecebimentoId="_devolvendoParte?.RecebimentoId" FormaSugerida="@(_devolvendoParte?.Forma ?? FormaNoBalcao.Dinheiro)" OnFechar="() => _devolvendoParte = null"
                OnDevolvido="DevolveuParteAsync" />
+<TrocarForma RecebimentoId="_trocandoForma?.RecebimentoId" De="@(_trocandoForma?.Forma ?? FormaNoBalcao.Dinheiro)" Valor="@(_trocandoForma?.Valor ?? 0m)"
+             OnFechar="() => _trocandoForma = null" OnTrocada="TrocouAFormaAsync" />
 
 @code {
     [SupplyParameterFromQuery(Name = "dia")] public string? DiaNaUrl { get; set; }
@@ -245,6 +249,13 @@
     private (decimal? Valor, string? Forma, string Frase)? _negativo;
     private LancamentoDoDia? _estornando;
     private LancamentoDoDia? _devolvendoParte;
+    private LancamentoDoDia? _trocandoForma;
+
+    private async Task TrocouAFormaAsync()
+    {
+        _trocandoForma = null;
+        await CarregarAsync();
+    }
 
     private async Task DevolveuParteAsync()
     {

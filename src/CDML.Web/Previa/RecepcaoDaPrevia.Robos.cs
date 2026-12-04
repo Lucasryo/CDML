@@ -1,0 +1,48 @@
+using CDML.Dominio.Acesso;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+using Contraparte = CDML.Dominio.Cadastros.Contraparte;
+
+namespace CDML.Web.Previa;
+
+/// <summary>
+/// v112, só para os robôs de tela (<c>Previa__ReservadosDosRobos=true</c>, ligado pelo servidor dos robôs do roteiro): a prévia é
+/// uma só para todos os robôs do job, e na v111 eles brigaram pelos mesmos pacientes e dependiam da hora (lição 65 do CI). Cada
+/// robô que GRAVA na Recepção do dia ganha aqui um paciente fictício de nome fixo, com horário de hoje que já passou seja qual
+/// for a hora em que a prévia sobe (uma hora e pouco atrás, preso ao dia). Sem a chave nada é semeado: as contagens da prévia,
+/// dos testes de tela e da prova de carga não mudam.
+/// </summary>
+public sealed partial class RecepcaoDaPrevia
+{
+    /// <summary>O pedaço comum dos nomes reservados: os outros robôs tiram essas linhas da escolha por ele.</summary>
+    public const string MarcaDosReservados = "Reservad";
+
+    /// <summary>Os pacientes reservados, na ordem dos horários (do mais antigo ao mais novo). Um por robô que grava.</summary>
+    public static readonly IReadOnlyList<string> ReservadosDosRobos =
+    [
+        "Zélia Reservada Fictícia",   // DesfazerFaltaTests (registra a falta e desfaz)
+        "Zeca Reservado Fictício",    // CorrecoesDoGerenteTests, computador (fica atendido)
+        "Zilda Reservada Fictícia",   // CorrecoesDoGerenteTests, notebook e celular (abre e fecha sem gravar)
+    ];
+
+    private static void SemearReservadosDosRobos(DadosEmMemoria d, DateOnly hoje, DateTimeOffset agoraReal)
+    {
+        var autor = new Autor(null, "Joana Matos");
+        var semeadoEm = new DateTimeOffset(hoje.ToDateTime(new TimeOnly(7, 30)), Brasilia);
+        var profissional = d.Ler<ProfissionalDaClinica>().First(p => p.Nome == "Psic. Rafael Queiroz");
+        var inicioDeHoje = new DateTimeOffset(hoje.ToDateTime(TimeOnly.MinValue), agoraReal.Offset);
+        for (var i = 0; i < ReservadosDosRobos.Count; i++)
+        {
+            var c = Contraparte.Criar(TipoDeContraparte.Paciente, ReservadosDosRobos[i], null, semeadoEm);
+            c.DefinirContato(null, $"(00) 97777-{6001 + i:D4}", null);
+            d.Por(c);
+            d.Por(Paciente.Criar(c, new FichaInformada(null, new DateOnly(1980 + i, 2, 10 + i), SexoDoPaciente.NaoInformado, null, null, null, null, null, null), hoje, autor, semeadoEm));
+            // Sempre já passado: de 90 a 70 minutos atrás, em dezenas; de madrugada fica preso à meia-noite de hoje.
+            var t = agoraReal.AddMinutes(-(90 - (10 * i)));
+            if (t < inicioDeHoje) t = inicioDeHoje;
+            d.Por(Agendamento.Marcar(c.Id, profissional.Id, hoje, new TimeOnly(t.Hour, t.Minute / 10 * 10), 30, TipoDeAgendamento.Consulta, null, true, null, null, autor, semeadoEm));
+        }
+    }
+}

@@ -27,6 +27,8 @@ namespace CDML.Aplicacao.Recepcao;
 public static class ContaDoAgendamento
 {
     public const string MotivoDaFalta = "O paciente faltou";
+    /// <summary>v112: o começo do motivo da conta que o cancelamento do horário cancelou (o desfazer procura por ele).</summary>
+    public const string MotivoDoCancelamento = "Consulta cancelada";
     public const string MotivoDoConvenio = "O atendimento passou para convênio";
 
     /// <summary>A trilha de quem chama (o Auditar do serviço), para o ato e a conta entrarem no mesmo salvar.</summary>
@@ -46,7 +48,7 @@ public static class ContaDoAgendamento
 
         string? motivoParaCancelar = a.Situacao switch
         {
-            SituacaoDoAgendamento.Cancelado => string.IsNullOrWhiteSpace(a.MotivoDoCancelamento) ? "Consulta cancelada" : $"Consulta cancelada: {a.MotivoDoCancelamento}",
+            SituacaoDoAgendamento.Cancelado => string.IsNullOrWhiteSpace(a.MotivoDoCancelamento) ? MotivoDoCancelamento : $"{MotivoDoCancelamento}: {a.MotivoDoCancelamento}",
             SituacaoDoAgendamento.Faltou => MotivoDaFalta,
             _ when a.ConvenioId is not null => MotivoDoConvenio,
             _ => null,
@@ -125,20 +127,20 @@ public static class ContaDoAgendamento
     /// preço, ou cancelada à mão antes: v104), segue a regra de sempre. Pacote, convênio e pagamento no balcão: nada volta.
     /// </summary>
     public static async Task VoltarDaFaltaSemSalvarAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, DateOnly hoje, Trilha auditar,
-        string motivo, CancellationToken ct)
+        string motivo, CancellationToken ct, string motivoDaConta = MotivoDaFalta, string quando = "na falta desfeita")
     {
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(auditar);
         var cancelada = $"{ServicoDoBalcao.ChaveDoAtendimento(a.Id)}:cancelado:";
         var daFalta = (await dados.ListarAsync(dados.Consultar<Titulo>().Where(t => t.ChaveDeOrigem != null && t.ChaveDeOrigem.StartsWith(cancelada)
-                && t.MotivoDoCancelamento == MotivoDaFalta), ct).ConfigureAwait(false))
+                && t.MotivoDoCancelamento != null && t.MotivoDoCancelamento.StartsWith(motivoDaConta)), ct).ConfigureAwait(false))
             .OrderByDescending(t => t.CanceladoEm).FirstOrDefault();
         var valor = daFalta?.ValorTotal;
-        var novo = await LancarSeFaltarSemSalvarAsync(dados, a, autor, agora, hoje, auditar, "na falta desfeita", ct, motivo, valor is > 0m ? valor : null).ConfigureAwait(false);
+        var novo = await LancarSeFaltarSemSalvarAsync(dados, a, autor, agora, hoje, auditar, quando, ct, motivo, valor is > 0m ? valor : null).ConfigureAwait(false);
         if (novo is null || valor != 0m || novo.ValorTotal == 0m) return;
         dados.Adicionar(novo.AbaterDoValor(novo.ValorTotal, hoje, novo.Competencia, ServicoDaTrocaDeAtendimento.OrigemDoAjuste, a.Id, $"Cortesia mantida: {motivo}", autor, agora));
-        auditar("titulo.valor-ajustado", nameof(Titulo), novo.Id, "Conta a receber do atendimento voltou como cortesia (R$ 0,00), como estava antes da falta", motivo);
+        auditar("titulo.valor-ajustado", nameof(Titulo), novo.Id, "Conta a receber do atendimento voltou como cortesia (R$ 0,00), como estava antes", motivo);
     }
 
     /// <summary>

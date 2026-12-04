@@ -70,16 +70,20 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
         // v109: fora o coberto por pacote (não recebe na chegada), como nos outros roteiros do particular; rodado depois do
         // PrimeiroUsoSemTravas, a primeira linha era a "Paciente Fictícia do Pacote" e o recebimento não aparecia.
         var linha = p.Locator("tbody tr").Filter(new() { HasText = "Particular" }).Filter(new() { HasNotText = "não vem" }).Filter(new() { HasNotText = "Pacote" })
-            .Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).First;
+            .Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).Filter(new() { HasNotText = Reservados.Marca }).First;
         var nome = (await linha.Locator("td").Nth(1).InnerTextAsync()).Split('\n')[0].Trim();
         nome.Should().NotBeNullOrWhiteSpace("a prévia tem particulares a chegar hoje");
+        // Lição 65: a linha é a DESTE horário. O mesmo paciente pode ter dois horários hoje (sexta à tarde: a Bianca das 10:00, já
+        // recebida por outro robô, e a das 13:30); só pelo nome, o robô abria a linha já recebida e não achava a chegada.
+        var horario = (await linha.Locator("td").Nth(0).InnerTextAsync()).Trim()[..5];
+        ILocator Dele() => p.Locator("tbody tr").Filter(new() { HasText = nome }).Filter(new() { HasTextRegex = new System.Text.RegularExpressions.Regex(@"^\s*" + System.Text.RegularExpressions.Regex.Escape(horario)) });
 
         await s.IrParaAsync("/recepcao/caixa");
         var recebimentosAntes = await p.Locator("tbody tr").Filter(new() { HasText = nome }).CountAsync();
 
         await s.IrParaAsync("/recepcao");
         s.Passo($"abrir {nome}: a conferência em cima e o recebimento embaixo, no mesmo pop-out (rodada v13: paga na chegada)");
-        await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.Locator("[data-paciente]").ClickAsync();
+        await Dele().First.Locator("[data-paciente]").ClickAsync();
         await Ajuda.ParticularSePerguntarAsync(p);   // v109: com carteirinha no cadastro, a chegada pergunta como vai pagar
         var receber = p.Locator("[data-receber-na-chegada]");
         await Expect(receber).ToBeVisibleAsync();
@@ -107,20 +111,20 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
 
         await s.IrParaAsync("/recepcao");
         s.Passo("Iniciar atendimento e Marcar atendido (no detalhe do paciente: a linha só tem Receber, Chegou e Faltou)");
-        await p.Locator("tbody tr").Filter(new() { HasText = nome }).First.Locator("[data-paciente]").ClickAsync();
+        await Dele().First.Locator("[data-paciente]").ClickAsync();
         // No detalhe grande: a linha também tem a próxima ação (coluna da ação rápida), por isso o botão é o do detalhe.
         await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Iniciar atendimento", Exact = true }).ClickAsync();
         // A tela grava, anima e relê antes de aceitar o próximo clique (um clique durante a gravação é ignorado, de propósito,
         // contra o duplo clique): espera a linha mudar antes de "Marcar atendido".
-        var linhaDoPaciente = p.Locator("tbody tr").Filter(new() { HasText = nome }).First;
+        var linhaDoPaciente = Dele().First;
         await Expect(linhaDoPaciente).ToContainTextAsync(new System.Text.RegularExpressions.Regex("em atendimento", System.Text.RegularExpressions.RegexOptions.IgnoreCase), new() { Timeout = 15_000 });
         await s.EsperarAsync();
         await p.Locator("[data-detalhe-grande]").GetByRole(AriaRole.Button, new() { Name = "Marcar atendido", Exact = true }).ClickAsync();
-        await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome }).Filter(new() { HasTextRegex = new("em atendimento", System.Text.RegularExpressions.RegexOptions.IgnoreCase) })).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+        await Expect(Dele().Filter(new() { HasTextRegex = new("em atendimento", System.Text.RegularExpressions.RegexOptions.IgnoreCase) })).ToHaveCountAsync(0, new() { Timeout = 15_000 });
         await s.EsperarAsync();
         await Ajuda.FecharDetalheAsync(p);
         s.Passo("a linha do paciente diz que ele foi atendido");
-        await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome }).First).ToContainTextAsync(new System.Text.RegularExpressions.Regex("atendido|saiu às"));
+        await Expect(Dele().First).ToContainTextAsync(new System.Text.RegularExpressions.Regex("atendido|saiu às"));
     });
 
     /// <summary>

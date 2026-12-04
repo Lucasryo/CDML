@@ -4789,6 +4789,12 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<uint>("Versao")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ChaveDeIdempotencia")
@@ -6240,6 +6246,18 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<int>("Remarcacoes")
                         .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("RemarcadoDeData")
+                        .HasColumnType("date");
+
+                    b.Property<bool?>("RemarcadoDeEncaixe")
+                        .HasColumnType("boolean");
+
+                    b.Property<TimeOnly?>("RemarcadoDeInicio")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<Guid?>("RemarcadoDeProfissionalId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("SaidaPorNome")
                         .HasMaxLength(200)

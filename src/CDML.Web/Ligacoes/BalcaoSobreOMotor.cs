@@ -72,6 +72,13 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
         var feito = r.Sucesso ? $"Devolvido {Formato.Dinheiro(valor.Value)} em {RegrasDoBalcao.Nome(forma.Value)}. O comprovante vale agora {Formato.Dinheiro(r.Valor)}." : "Devolvido.";
         return DaRecepcao.Traduzir(r, feito, Campos, recebimentoId);
     }
+
+    public async Task<ResultadoDaAcao> TrocarFormaAsync(Guid recebimentoId, FormaNoBalcao de, FormaNoBalcao? para, string? motivo, CancellationToken ct = default)
+    {
+        if (Traducao.Faltando((para is null, "Forma", "Escolha a forma certa.")) is { } falta) return falta;
+        var r = await servico.TrocarFormaAsync(new TrocaDeForma(recebimentoId, de, para!.Value, motivo), ct);
+        return DaRecepcao.Traduzir(r, $"Forma trocada de {RegrasDoBalcao.Nome(de)} para {RegrasDoBalcao.Nome(para.Value)}. O comprovante e o valor continuam os mesmos.", Campos, recebimentoId);
+    }
 }
 
 /// <summary>A tabela do particular sobre IServicoDaTabelaDoParticular: só tradução.</summary>

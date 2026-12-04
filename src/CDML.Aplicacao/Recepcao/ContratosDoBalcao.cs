@@ -237,6 +237,12 @@ public interface IServicoDoBalcao
     /// descem juntos; o comprovante vale pelo resto. Devolve o que sobra.
     /// </summary>
     Task<Resultado<decimal>> DevolverParteAsync(DevolucaoParcial d, CancellationToken ct = default);
+
+    /// <summary>
+    /// v112: troca a forma de pagamento de um recebimento sem devolver nem receber de novo (Financeiro.Estornar, motivo obrigatório).
+    /// O lançamento passa para a conta da forma nova; comprovante, valor e conta do atendimento ficam. Com trilha.
+    /// </summary>
+    Task<Resultado> TrocarFormaAsync(TrocaDeForma t, CancellationToken ct = default);
 }
 
 // ═════════════ A tabela do particular (financeiro) ═════════════

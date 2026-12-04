@@ -114,4 +114,30 @@ public class AvisosDoPacientePeloNavegadorTests
         hospedeiro.Relogio.Agora = hospedeiro.Relogio.Agora.AddMinutes(31);
         (await navegador.AbrirAsync("/portal")).Html.Should().Contain("Você avisou que chegou às 09:00").And.NotContain("data-acao=\"cheguei\"");
     }
+
+    [FatoComPostgres]
+    public async Task A_rajada_de_envios_e_recusada_com_tente_de_novo_e_o_toque_legitimo_passa_depois()
+    {
+        // v112: limite de tentativas no próprio servidor (LimiteDeEnviosDoPortal). O relógio do teste fica parado: a janela só anda quando o teste anda.
+        await using var hospedeiro = await HospedeiroDeTeste.CriarAsync();
+        var s = await SemearAsync(hospedeiro);
+        using var navegador = hospedeiro.NovoNavegador();
+        await EntrarAsync(navegador);
+        await navegador.AbrirAsync("/portal");
+
+        for (var i = 0; i < CDML.Web.Portal.LimiteDeEnviosDoPortal.PorPaciente; i++)
+        {
+            (await navegador.EnviarAsync("/portal", ("Aviso.Acao", $"cheguei:{s.DaBruna}"))).Html.Should().Contain(ServicoDosAvisosDoPaciente.FraseNaoEncontrada,
+                $"o envio {i + 1} ainda chega ao serviço");
+        }
+
+        var recusado = await navegador.EnviarAsync("/portal", ("Aviso.Acao", $"cheguei:{s.DaAna}"));
+        recusado.Html.Should().Contain(CDML.Web.Portal.LimiteDeEnviosDoPortal.Frase).And.NotContain(ServicoDosAvisosDoPaciente.FraseNaoEncontrada);
+        (await NoBancoAsync(hospedeiro, b => b.Set<AvisoDoPaciente>().CountAsync())).Should().Be(0, "o envio recusado pelo limite não grava nada");
+
+        hospedeiro.Relogio.Agora = hospedeiro.Relogio.Agora.AddSeconds(61);
+        await navegador.AbrirAsync("/portal");
+        (await navegador.EnviarAsync("/portal", ("Aviso.Acao", $"cheguei:{s.DaAna}"))).Destino.Should().Be("/portal", "passado um minuto, o toque de verdade grava");
+        (await NoBancoAsync(hospedeiro, b => b.Set<AvisoDoPaciente>().CountAsync())).Should().Be(1);
+    }
 }

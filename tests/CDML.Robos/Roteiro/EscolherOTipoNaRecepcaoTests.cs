@@ -43,7 +43,7 @@ public sealed class EscolherOTipoNaRecepcaoTests(AmbienteDosRobos ambiente) : Ro
 
                 // v111: o mesmo botão leva "Extra a receber" em quem ganhou um procedimento (AcrescentarProcedimentoTests, na mesma
                 // prévia); este robô é do selo "escolher o tipo", e mede o selo que achou, não o primeiro botão da tela.
-                var selo = p.Locator("main [data-acao=escolher-o-tipo]").Filter(new() { HasText = "escolher o tipo" }).First;
+                var selo = p.Locator("main tbody tr, main [data-linha]").Filter(new() { HasNotText = Reservados.Marca }).Locator("[data-acao=escolher-o-tipo]").Filter(new() { HasText = "escolher o tipo" }).First;
                 await Expect(selo).ToBeVisibleAsync();
                 await Expect(selo).ToContainTextAsync("escolher o tipo");
                 var m = await selo.EvaluateAsync<Medicao?>(Medida);

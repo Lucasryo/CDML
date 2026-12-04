@@ -47,7 +47,7 @@ public enum GuiaDoAtendimento
 /// Um horário marcado para um paciente com um profissional. As regras que dependem de outros registros (conflito, grade,
 /// bloqueio, passado) moram em <see cref="RegrasDaAgenda"/>; aqui, o ciclo do próprio agendamento.
 /// </summary>
-public sealed class Agendamento
+public sealed partial class Agendamento
 {
     public const int ObservacaoMaxima = 300;
 
@@ -370,6 +370,7 @@ public sealed class Agendamento
             throw new RegraVioladaException($"Agendamento {Minusculo(Situacao)} não se remarca: marque um horário novo.", "situacao");
         }
 
+        GuardarHorarioDaRemarcacao();
         DefinirHorario(data, inicio, duracaoEmMinutos, encaixe);
         Situacao = SituacaoDoAgendamento.Agendado;
         ConfirmadoEm = null;

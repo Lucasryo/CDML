@@ -110,6 +110,28 @@ public sealed class Movimento
 
     public bool Conciliado => LinhaDoExtratoId is not null;
 
+    /// <summary>
+    /// v112 (dono: trocar a forma de pagamento sem estornar): o lançamento passa para a conta e a forma certas. Só o vivo e não
+    /// conciliado; valor, data e título não mudam. Quem chama grava a trilha (quem, quando, de qual forma para qual, motivo).
+    /// </summary>
+    public void CorrigirFormaEConta(Guid contaFinanceiraId, Guid? formaDePagamentoId, Guid? sessaoDeCaixaId)
+    {
+        ConferirCorrecaoDeForma();
+        ContaFinanceiraId = contaFinanceiraId;
+        FormaDePagamentoId = formaDePagamentoId;
+        SessaoDeCaixaId = sessaoDeCaixaId;
+        const string Marca = "Forma trocada depois de lançada";
+        if (Observacao is null) Observacao = Marca;
+        else if (!Observacao.Contains(Marca, StringComparison.Ordinal) && Observacao.Length + Marca.Length + 2 <= 500) Observacao = $"{Observacao}. {Marca}";
+    }
+
+    /// <summary>A conferência da correção de forma, sem mudar nada: recusa o devolvido e o conciliado com o extrato.</summary>
+    public void ConferirCorrecaoDeForma()
+    {
+        if (!Vivo) throw new RegraVioladaException("Este lançamento foi devolvido: a forma não pode mais ser trocada.", "forma");
+        if (Conciliado) throw new RegraVioladaException("Este recebimento já foi conciliado com o extrato: desfaça a conciliação antes de trocar a forma.", "forma");
+    }
+
     internal static Movimento DeBaixa(Titulo titulo, Parcela parcela, DadosDaBaixa dados, decimal valor, Autor autor, DateTimeOffset agora)
     {
         var m = Novo(dados.ContaFinanceiraId, dados.Data, valor, titulo.Natureza == NaturezaDoTitulo.Receber ? TipoDeMovimento.Recebimento : TipoDeMovimento.Pagamento,

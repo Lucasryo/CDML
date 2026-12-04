@@ -1,0 +1,40 @@
+using CDML.Robos.Apoio;
+using CDML.Web.Previa;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace CDML.Robos.Roteiro;
+
+/// <summary>
+/// Lição 65 do CI (v112): a prévia é uma só para todos os robôs do job. O robô que GRAVA na Recepção do dia usa o paciente
+/// reservado dele (semeado em <see cref="RecepcaoDaPrevia.ReservadosDosRobos"/>, com horário de hoje sempre já passado), achado
+/// pelo NOME, nunca por <c>.First</c>/<c>.Last</c>; os robôs que escolhem "o primeiro que serve" tiram os reservados da escolha
+/// com <see cref="Marca"/>. Um paciente por robô que grava: ao acrescentar um, ponha o nome lá e a constante aqui.
+/// </summary>
+internal static class Reservados
+{
+    /// <summary>O pedaço comum dos nomes reservados, para o <c>HasNotText</c> de quem escolhe uma linha qualquer.</summary>
+    public const string Marca = RecepcaoDaPrevia.MarcaDosReservados;
+
+    /// <summary>DesfazerFaltaTests: registra a falta e desfaz (a linha volta como estava).</summary>
+    public static string DoDesfazerFalta => RecepcaoDaPrevia.ReservadosDosRobos[0];
+
+    /// <summary>CorrecoesDoGerenteTests no computador: a correção vai até o fim (fica atendido).</summary>
+    public static string DaCorrecaoQueGrava => RecepcaoDaPrevia.ReservadosDosRobos[1];
+
+    /// <summary>CorrecoesDoGerenteTests no notebook e no celular: abre a correção e fecha sem gravar.</summary>
+    public static string DaCorrecaoQueSoAbre => RecepcaoDaPrevia.ReservadosDosRobos[2];
+
+    /// <summary>
+    /// A linha do reservado na Recepção do dia, pelo nome. O horário dele já passou a qualquer hora: sem o "Faltou" na linha, é
+    /// defeito (ou outro robô gravou no paciente que não é dele), e o robô reprova aqui em vez de sair mais cedo.
+    /// </summary>
+    public static async Task<ILocator> LinhaQuePassouDoHorarioAsync(Sessao s, string nome)
+    {
+        var p = s.Pagina;
+        var linha = p.Locator("[data-linha]").Filter(new() { Has = p.Locator("[data-paciente]", new() { HasTextString = nome }) });
+        await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+        await Expect(linha.Locator("[data-acao-rapida=falta]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        return linha;
+    }
+}
