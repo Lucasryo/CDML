@@ -37,6 +37,12 @@ public sealed record RegiaoComparada(string Regiao, string Nome, int Ordem, Muda
 public sealed record ComparacaoDoCorpo(DiaDoCorpo Antes, DiaDoCorpo Depois, IReadOnlyList<RegiaoComparada> Regioes)
 {
     public int Quantas(MudancaNoCorpo m) => Regioes.Count(r => r.Mudanca == m);
+
+    /// <summary>Sumiram porque o médico reavaliou e registrou sem alteração.</summary>
+    public int Resolvidas => Regioes.Count(r => r.Mudanca == MudancaNoCorpo.Sumiu && r.AvaliadaDepois);
+
+    /// <summary>Estavam marcadas e não foram avaliadas na data mais nova: não é melhora, é falta de registro.</summary>
+    public int SemRegistro => Regioes.Count(r => r.Mudanca == MudancaNoCorpo.Sumiu && !r.AvaliadaDepois);
 }
 
 /// <summary>
@@ -58,8 +64,8 @@ public static class CorpoNoTempo
         ArgumentNullException.ThrowIfNull(evolucoes);
         ArgumentNullException.ThrowIfNull(achadosDoAtual);
         var dias = evolucoes.Where(e => e.AtendimentoId != atualId && e.Achados.Count > 0)
-            .Select(e => new DiaDoCorpo(e.AtendimentoId, e.Em, MapaDoPacienteMontado.DiaNaClinica(e.Em), false, UltimoDeCadaRegiao(e.Achados)))
-            .Append(new DiaDoCorpo(atualId, atualEm, MapaDoPacienteMontado.DiaNaClinica(atualEm), true, UltimoDeCadaRegiao(achadosDoAtual)));
+            .Select(e => new DiaDoCorpo(e.AtendimentoId, e.Em, MapaDoPacienteMontado.DiaNaClinica(e.Em), false, UltimosDe(e.Achados)))
+            .Append(new DiaDoCorpo(atualId, atualEm, MapaDoPacienteMontado.DiaNaClinica(atualEm), true, UltimosDe(achadosDoAtual)));
         return dias.OrderBy(d => d.Em).ThenBy(d => d.Atual).ToList();
     }
 
@@ -71,7 +77,7 @@ public static class CorpoNoTempo
 
     /// <summary>As regiões marcadas no dia: o último registro de cada uma está em "acompanhar" ou "alterado".</summary>
     public static IReadOnlySet<string> Marcadas(IEnumerable<AchadoPorRegiaoNaTela> achados) =>
-        UltimoDeCadaRegiao(achados).Where(a => Marcada(a.Estado)).Select(a => a.Regiao).ToHashSet(StringComparer.Ordinal);
+        UltimosDe(achados).Where(a => Marcada(a.Estado)).Select(a => a.Regiao).ToHashSet(StringComparer.Ordinal);
 
     private static bool Marcada(EstadoDaRegiao estado) => estado is EstadoDaRegiao.Acompanhar or EstadoDaRegiao.Alterado;
 
@@ -136,6 +142,16 @@ public static class CorpoNoTempo
     /// <summary>"03/11", com o ano quando as duas datas são de anos diferentes.</summary>
     public static string DataCurta(DateOnly dia, DateOnly outra) => dia.ToString(dia.Year == outra.Year ? "dd/MM" : "dd/MM/yyyy", PtBr);
 
-    private static List<AchadoPorRegiaoNaTela> UltimoDeCadaRegiao(IEnumerable<AchadoPorRegiaoNaTela> achados) =>
+    /// <summary>
+    /// Como cada região ficou no atendimento: o último registro dela (o adendo mais novo, ou o assinado), na ordem do corpo. É o
+    /// que o mapa de uma data antiga pinta e o que a comparação usa: os dois sempre dizem a mesma coisa.
+    /// </summary>
+    public static IReadOnlyList<AchadoPorRegiaoNaTela> UltimoDeCadaRegiao(IEnumerable<AchadoPorRegiaoNaTela> achados)
+    {
+        ArgumentNullException.ThrowIfNull(achados);
+        return UltimosDe(achados);
+    }
+
+    private static List<AchadoPorRegiaoNaTela> UltimosDe(IEnumerable<AchadoPorRegiaoNaTela> achados) =>
         achados.GroupBy(a => a.Regiao, StringComparer.Ordinal).Select(g => g.OrderBy(a => a.Em).ThenBy(a => a.Adendo).Last()).OrderBy(a => a.Ordem).ToList();
 }

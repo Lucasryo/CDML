@@ -14,6 +14,18 @@ public static class AntesEDepois
     /// <summary>Com menos de duas fotos não há o que comparar.</summary>
     public const int Minimo = 2;
 
+    /// <summary>O teto das duas fotos juntas (12 MB): acima disso a comparação não abre, para não pesar na tela.</summary>
+    public const long TetoDoPar = 12L * 1024 * 1024;
+
+    public const string FraseDoTeto = "Fotos grandes demais para comparar aqui. Abra uma de cada vez.";
+
+    public static bool CabeNoPar(AnexoNaTela uma, AnexoNaTela outra)
+    {
+        ArgumentNullException.ThrowIfNull(uma);
+        ArgumentNullException.ThrowIfNull(outra);
+        return uma.Tamanho + outra.Tamanho <= TetoDoPar;
+    }
+
     public static bool EhFoto(AnexoNaTela anexo)
     {
         ArgumentNullException.ThrowIfNull(anexo);

@@ -78,14 +78,14 @@
 
     private IReadOnlyList<DiaDoCorpo> _dias = [];
     private IReadOnlyList<DiaDoCorpo> _comparaveis = [];
-    private bool _ligado = true, _comparando;
+    private bool _ligado, _comparando;
     private Guid? _de, _para;
     private string? _focada;
 
     protected override async Task OnInitializedAsync()
     {
         try { _ligado = await Recursos.EstaLigadoAsync(RecursosDoCorpoNoTempo.CorpoNoTempo); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "O corpo no tempo: recurso não lido"); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _ligado = false; Log.LogWarning(ex, "O corpo no tempo: recurso não lido; fica desligado"); }
     }
 
     protected override void OnParametersSet()
@@ -153,9 +153,9 @@
 
     private static string Resumo(ComparacaoDoCorpo c)
     {
-        var (novos, sumiram, continuam) = (c.Quantas(MudancaNoCorpo.Apareceu), c.Quantas(MudancaNoCorpo.Sumiu), c.Quantas(MudancaNoCorpo.Continua));
+        var (novos, continuam) = (c.Quantas(MudancaNoCorpo.Apareceu), c.Quantas(MudancaNoCorpo.Continua));
         return $"De {Formato.Data(c.Antes.Dia)} para {Formato.Data(c.Depois.Dia)}: {Formato.Quantos(novos, "novo", "novos")} · "
-            + $"{Formato.Quantos(sumiram, "não aparece mais", "não aparecem mais")} · {Formato.Quantos(continuam, "continua", "continuam")}.";
+            + $"{Formato.Quantos(c.Resolvidas, "resolvido", "resolvidos")} · {c.SemRegistro.ToString(Formato.PtBr)} sem registro · {Formato.Quantos(continuam, "continua", "continuam")}.";
     }
 
     /// <summary>Os estados registrados nas duas datas, em palavras ("Acompanhar → Alterado"; "Não avaliada" quando não houve registro).</summary>
@@ -167,15 +167,15 @@
     {
         MudancaNoCorpo.Apareceu => "apareceu",
         MudancaNoCorpo.Continua => "continua",
-        _ => "sumiu",
+        _ => r.AvaliadaDepois ? "sumiu" : "sem-registro",
     };
 
-    /// <summary>A forma de cada estado, além da cor: mais (novo), visto (não aparece mais) e igual (continua).</summary>
+    /// <summary>A forma de cada estado, além da cor: mais (novo), visto (resolvido), igual (continua) e interrogação (sem registro, neutro).</summary>
     internal static string Sinal(RegiaoComparada r) => r.Mudanca switch
     {
         MudancaNoCorpo.Apareceu => "+",
         MudancaNoCorpo.Continua => "=",
-        _ => "✓",
+        _ => r.AvaliadaDepois ? "✓" : "?",
     };
 
     private static string Tom(RegiaoComparada r) => r.Mudanca switch

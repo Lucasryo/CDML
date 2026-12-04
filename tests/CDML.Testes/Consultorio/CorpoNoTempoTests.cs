@@ -102,6 +102,7 @@ public class CorpoNoTempoTests
                 "Resolvido: Carótidas (esquerdo)", "Novo desde 03/11: Pulmões (direito)", "Sem registro em 12/11: Fígado", "Continua: Estômago");
             c.Regioes.Select(CorpoNoTempo.Rotulo).Should().Equal("Resolvido", "Novo", "Sem registro", "Continua");
             (c.Quantas(MudancaNoCorpo.Apareceu), c.Quantas(MudancaNoCorpo.Sumiu), c.Quantas(MudancaNoCorpo.Continua)).Should().Be((1, 2, 1));
+            (c.Resolvidas, c.SemRegistro).Should().Be((1, 1), "sem registro não é resolvido: conta à parte");
             c.Regioes.Single(r => r.Regiao == "estomago").Should().Match<RegiaoComparada>(r => r.Antes == EstadoDaRegiao.Acompanhar && r.Depois == EstadoDaRegiao.Alterado);
         }
     }
@@ -131,6 +132,27 @@ public class CorpoNoTempoTests
         var (antes, depois) = AntesEDepois.EmOrdem(fotos[0], fotos[2]);
         (antes.Anexo.Descricao, depois.Anexo.Descricao).Should().Be(("Lesão em agosto", "Lesão em novembro"), "a data do documento vale mais que a do envio");
         AntesEDepois.EmOrdem(fotos[2], fotos[0]).Should().Be((antes, depois));
+    }
+
+    [Fact]
+    public void O_ultimo_de_cada_regiao_e_o_adendo_mais_novo_na_ordem_do_corpo()
+    {
+        var ultimos = CorpoNoTempo.UltimoDeCadaRegiao(
+        [
+            Achado("estomago", EstadoDaRegiao.SemAlteracao, Em(11, 3, 10)), Achado("carotidas", EstadoDaRegiao.Acompanhar, Em(11, 3, 10)),
+            Achado("estomago", EstadoDaRegiao.Alterado, Em(11, 3, 16), adendo: true),
+        ]);
+        ultimos.Select(a => (a.Regiao, a.Estado, a.Adendo)).Should().Equal(("carotidas", EstadoDaRegiao.Acompanhar, false), ("estomago", EstadoDaRegiao.Alterado, true));
+    }
+
+    [Theory]
+    [InlineData(6, 6, true)]
+    [InlineData(10, 2, true)]
+    [InlineData(10, 3, false)]
+    public void Antes_e_depois_o_par_tem_teto_de_12_MB(int megasDeUma, int megasDaOutra, bool cabe)
+    {
+        AnexoNaTela Foto(int megas) => Anexo("Foto", "image/png", null, Em(11, 12)) with { Tamanho = megas * 1024L * 1024L };
+        AntesEDepois.CabeNoPar(Foto(megasDeUma), Foto(megasDaOutra)).Should().Be(cabe);
     }
 
     [Fact]

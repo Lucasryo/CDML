@@ -100,11 +100,34 @@ public class CompararFotosTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#ad-modo-lado-a-lado").Click());
         Esperar(t, () => t.FindAll("[data-antes-depois-modo=lado-a-lado]").Count == 1);
         t.FindAll("[data-antes-depois-divisor]").Should().BeEmpty();
-        t.FindAll("[data-antes-depois-modo=lado-a-lado] figcaption").Select(f => f.TextContent).Should().Equal("Antes · 20/08/2026", "Depois · 15/09/2026");
+        t.Find("[data-antes-depois]").ClassList.Should().Contain("antes-depois--lado-a-lado");
+        t.FindAll("[data-antes-depois] img").Select(i => i.GetAttribute("data-foto")).Should().Equal(["antes", "depois"], "as mesmas duas fotos nos dois modos: só a classe muda");
+        t.Find(".antes-depois__datas").TextContent.Should().Contain("Antes · 20/08/2026").And.Contain("Depois · 15/09/2026");
 
         NaFila(t, () => t.Find("[data-acao=trocar-fotos]").Click());
         Esperar(t, () => t.FindAll("[data-foto-para-comparar]").Count == 3);
         t.FindAll("img").Should().BeEmpty("ao trocar, as fotos abertas saem da tela");
+    }
+
+    [Fact]
+    public async Task Duas_fotos_que_passam_de_12_MB_juntas_nao_abrem_e_a_tela_diz_o_que_fazer()
+    {
+        var paciente = await PacienteAsync();
+        var a = await AnexarAsync(paciente, "Lesão em agosto", new DateOnly(2026, 8, 20), "agosto.png", "image/png", Png);
+        var b = await AnexarAsync(paciente, "Lesão em setembro", new DateOnly(2026, 9, 15), "setembro.png", "image/png", Png);
+        var grandes = (await DoTesteAsync(paciente, a, b)).Select(x => x with { Tamanho = 7L * 1024 * 1024 }).ToList();
+
+        var t = RenderComponent<CompararFotos>(p => p.Add(x => x.Anexos, grandes));
+        Esperar(t, () => t.FindAll("[data-acao=antes-e-depois]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=antes-e-depois]").Click());
+        Esperar(t, () => t.FindAll("[data-foto-para-comparar]").Count == 2);
+        NaFila(t, () => t.Find($"[data-foto-para-comparar='{a}']").Click());
+        NaFila(t, () => t.Find($"[data-foto-para-comparar='{b}']").Click());
+        NaFila(t, () => t.Find("[data-acao=comparar-fotos]").Click());
+        Esperar(t, () => t.FindAll("[data-aviso-da-escolha]").Count == 1);
+        t.Find("[data-aviso-da-escolha]").TextContent.Should().Be(AntesEDepois.FraseDoTeto);
+        t.FindAll("[data-antes-depois]").Should().BeEmpty();
+        t.FindAll("img").Should().BeEmpty("nada foi aberto");
     }
 
     [Fact]

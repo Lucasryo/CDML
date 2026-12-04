@@ -28,30 +28,25 @@
                 else
                 {
                     <CampoSegmentado Rotulo="Ver" Id="ad-modo" Opcoes="Modos" Valor="@_modo" ValorChanged="v => _modo = v ?? Sobreposto" />
-                    @if (_modo == LadoALado)
-                    {
-                        <div class="antes-depois__lado-a-lado" data-antes-depois-modo="lado-a-lado">
-                            <figure class="antes-depois__figura"><img src="@antes.Arquivo.Endereco" alt="@Alt("Antes", antes)" data-foto="antes" /><figcaption>@Legenda("Antes", antes)</figcaption></figure>
-                            <figure class="antes-depois__figura"><img src="@depois.Arquivo.Endereco" alt="@Alt("Depois", depois)" data-foto="depois" /><figcaption>@Legenda("Depois", depois)</figcaption></figure>
-                        </div>
-                    }
-                    else
-                    {
-                        @* O divisor é um controle deslizante de verdade por cima das fotos: arrastar, tocar e as setas já são dele.
-                           O cdml-antes-e-depois.js só leva o valor para --corte (onde a foto de cima é cortada). *@
-                        <div class="pilha g-8">
-                        <div class="antes-depois" data-antes-depois data-antes-depois-modo="sobreposto">
+                    @* As mesmas duas <img> nos dois modos (só a classe muda): a foto não é reenviada ao trocar. O divisor é um controle
+                       deslizante de verdade por cima das fotos: arrastar, tocar e as setas já são dele. O cdml-antes-e-depois.js só
+                       leva o valor para --corte (onde a foto de cima é cortada). *@
+                    var lado = _modo == LadoALado;
+                    <div class="pilha g-8">
+                        <div class="antes-depois @(lado ? "antes-depois--lado-a-lado" : null)" data-antes-depois data-antes-depois-modo="@_modo">
                             <img class="antes-depois__foto" src="@antes.Arquivo.Endereco" alt="@Alt("Antes", antes)" data-foto="antes" />
                             <img class="antes-depois__foto antes-depois__foto--depois" src="@depois.Arquivo.Endereco" alt="@Alt("Depois", depois)" data-foto="depois" />
-                            <span class="antes-depois__fio" aria-hidden="true"></span>
-                            <input type="range" class="antes-depois__divisor" min="0" max="100" step="1" value="50" aria-label="Divisor: à esquerda o antes, à direita o depois" data-antes-depois-divisor />
+                            @if (!lado)
+                            {
+                                <span class="antes-depois__fio" aria-hidden="true"></span>
+                                <input type="range" class="antes-depois__divisor" min="0" max="100" step="1" value="50" aria-label="Divisor: à esquerda o antes, à direita o depois" data-antes-depois-divisor />
+                            }
                         </div>
                         <div class="antes-depois__datas t-12">
                             <span>@Legenda("Antes", antes)</span><span>@Legenda("Depois", depois)</span>
                         </div>
-                        <p class="t-12 suave">Arraste o divisor ou use as setas do teclado.</p>
-                        </div>
-                    }
+                        @if (!lado) {<p class="t-12 suave">Arraste o divisor ou use as setas do teclado.</p>}
+                    </div>
                 }
             }
             else
@@ -103,14 +98,14 @@
     private IReadOnlyList<FotoParaComparar> _fotos = [];
     private readonly List<Guid> _escolhidas = [];
     private FotoAberta? _antes, _depois;
-    private bool _ligado = true, _aberto, _falhou;
+    private bool _ligado, _aberto, _falhou;
     private string _modo = Sobreposto;
     private string? _aviso;
 
     protected override async Task OnInitializedAsync()
     {
         try { _ligado = await Recursos.EstaLigadoAsync(RecursosDoCorpoNoTempo.AntesEDepois); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Antes e depois: recurso não lido"); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _ligado = false; Log.LogWarning(ex, "Antes e depois: recurso não lido; fica desligado"); }
     }
 
     protected override void OnParametersSet()
@@ -154,12 +149,21 @@
         }
 
         var (antes, depois) = AntesEDepois.EmOrdem(escolhidas[0], escolhidas[1]);
+        // Antes de abrir (nada é lido nem vira leitura): duas fotos pesadas demais não entram juntas na tela.
+        if (!AntesEDepois.CabeNoPar(antes.Anexo, depois.Anexo))
+        {
+            _aviso = AntesEDepois.FraseDoTeto;
+            return;
+        }
+
         _falhou = false;
         try
         {
             // Uma de cada vez (nunca em paralelo): cada abertura confere a permissão e grava a leitura.
             var a = await VisorDeArquivo.AbrirAsync(Servico, antes.Anexo);
             var d = await VisorDeArquivo.AbrirAsync(Servico, depois.Anexo);
+            // Fechou enquanto abria: as fotos não ficam guardadas na tela.
+            if (!_aberto) return;
             (_antes, _depois) = (new FotoAberta(antes, a), new FotoAberta(depois, d));
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)

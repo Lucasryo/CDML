@@ -13,7 +13,9 @@
   border: var(--traco-2) solid var(--cor-borda-controle); border-radius: var(--raio-pilula); color: var(--cor-texto); font-weight: var(--peso-forte); line-height: 1;
 }
 .corpo-tempo__marca--apareceu { border-color: var(--cor-atencao); background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); }
-.corpo-tempo__marca--sumiu { border-color: var(--cor-sucesso); background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); border-style: dashed; }
+.corpo-tempo__marca--sumiu { border-color: var(--cor-sucesso); background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); }
+/* Sem registro na data nova: neutro e tracejado. Não é melhora, é falta de avaliação. */
+.corpo-tempo__marca--sem-registro { border-style: dashed; background: var(--cor-neutro-fundo); color: var(--cor-neutro-texto); }
 .corpo-tempo__marca--continua { border-radius: var(--raio-4); }
 @media (max-width: 1023px) {
   .corpo-tempo__datas > .filtro, .corpo-tempo__lista .regiao { min-height: var(--controle-48); }
@@ -44,6 +46,6 @@
 .antes-depois__divisor { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
 .antes-depois:has(.antes-depois__divisor:focus-visible) { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
 .antes-depois__datas { display: flex; justify-content: space-between; gap: var(--esp-16); color: var(--cor-texto-suave); font-variant-numeric: tabular-nums; }
-.antes-depois__lado-a-lado { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
-.antes-depois__figura { margin: 0; display: grid; gap: var(--esp-8); color: var(--cor-texto-suave); font-size: var(--texto-12); font-variant-numeric: tabular-nums; }
-.antes-depois__figura > img { display: block; width: 100%; max-height: calc(var(--alt-tela-dinamica) - var(--alt-320)); object-fit: contain; background: var(--cor-superficie-2); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+/* Lado a lado: as mesmas duas fotos, cada uma na sua coluna, sem corte. */
+.antes-depois--lado-a-lado { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); overflow: visible; border: 0; border-radius: 0; background: none; touch-action: auto; }
+.antes-depois--lado-a-lado > .antes-depois__foto { grid-area: auto; clip-path: none; background: var(--cor-superficie-2); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }

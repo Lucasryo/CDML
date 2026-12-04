@@ -86,14 +86,16 @@ public class CorpoNoTempoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=comparar-datas]").Click());
         Esperar(t, () => t.FindAll("[data-comparacao]").Count == 1);
         t.Find("[data-acao=comparar-datas]").GetAttribute("aria-expanded").Should().Be("true");
-        t.Find("[data-resumo-da-comparacao]").TextContent.Should().Be("De 03/11/2026 para 12/11/2026: 1 novo · 2 não aparecem mais · 1 continua.");
+        t.Find("[data-resumo-da-comparacao]").TextContent.Should().Be("De 03/11/2026 para 12/11/2026: 1 novo · 1 resolvido · 1 sem registro · 1 continua.");
         var linhas = t.FindAll("[data-regiao-comparada]");
         linhas.Select(l => (l.GetAttribute("data-regiao-comparada"), l.GetAttribute("data-mudanca"))).Should().Equal(
-            ("carotidas", "sumiu"), ("pulmoes", "apareceu"), ("figado", "sumiu"), ("estomago", "continua"));
+            ("carotidas", "sumiu"), ("pulmoes", "apareceu"), ("figado", "sem-registro"), ("estomago", "continua"));
         linhas.Select(l => l.QuerySelector(".forte")!.TextContent).Should().Equal(
             "Resolvido: Carótidas (esquerdo)", "Novo desde 03/11: Pulmões (direito)", "Sem registro em 12/11: Fígado", "Continua: Estômago");
         // Acessibilidade: o estado está na forma do sinal e na palavra do selo, não só na cor.
-        linhas.Select(l => l.QuerySelector(".corpo-tempo__marca")!.TextContent).Should().Equal("✓", "+", "✓", "=");
+        linhas.Select(l => l.QuerySelector(".corpo-tempo__marca")!.TextContent).Should().Equal("✓", "+", "?", "=");
+        linhas[2].QuerySelector(".corpo-tempo__marca")!.ClassList.Should().Contain("corpo-tempo__marca--sem-registro").And.NotContain("corpo-tempo__marca--sumiu",
+            "sem registro não leva o visto verde do resolvido");
         linhas.Select(l => l.QuerySelector("[data-selo]")!.TextContent).Should().Equal("Resolvido", "Novo", "Sem registro", "Continua");
         linhas[3].TextContent.Should().Contain("Acompanhar → Alterado");
         linhas[2].TextContent.Should().Contain("Alterado → Não avaliada");
@@ -188,6 +190,30 @@ public class CorpoNoTempoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-regiao-comparada=pele]").Click());
         Esperar(t, () => t.FindAll("[data-regiao-escolhida=pele]").Count == 1);
         t.Find("[data-filtro-mapa=pele]").GetAttribute("aria-pressed").Should().Be("true");
+    }
+
+    [Fact]
+    public async Task O_mapa_de_uma_data_antiga_mostra_o_estado_do_adendo_igual_a_comparacao()
+    {
+        var id = await AtendimentoAbertoAsync();
+        var atendimento = (await Servico.AtendimentoAsync(id))!;
+        // Naquele dia o estômago foi assinado sem alteração e, à tarde, um adendo corrigiu para alterado.
+        var tarde = Dia3.AddHours(6);
+        var assinado = Achado("estomago", EstadoDaRegiao.SemAlteracao, Dia3);
+        var adendo = Achado("estomago", EstadoDaRegiao.Alterado, tarde) with { Achado = "Dor à palpação do epigástrio.", Adendo = true };
+        var antiga = new EvolucaoNoMapa(Antigo, Dia3, "Dra. Lívia Moraes", "Retorno", [assinado, adendo]);
+        CorpoNoTempo.Marcadas(antiga.Achados).Should().Equal(["estomago"], "a comparação lê o adendo");
+
+        var t = RenderComponent<MapaDoCorpo>(p => p.Add(x => x.Atendimento, atendimento).Add(x => x.Historico, antiga));
+        Esperar(t, () => t.FindAll("[data-historico-no-mapa]").Count == 1);
+        t.Find("[data-regiao=estomago] .regiao-ponto").ClassList.Should().Contain("regiao-ponto--alterado", "a lista da data pinta o adendo, não o assinado");
+        t.Find("[data-regiao=estomago]").TextContent.Should().Contain("Alterado");
+        NaFila(t, () => t.Find("[data-regiao=estomago]").Click());
+        var detalhe = t.Find("[data-regiao-escolhida=estomago]");
+        detalhe.QuerySelector("[data-achado]")!.TextContent.Should().Contain("Dor à palpação do epigástrio.");
+        detalhe.QuerySelector("[data-selo]")!.TextContent.Should().Be("Alterado");
+        detalhe.QuerySelectorAll("[data-marca-adendo]").Should().ContainSingle("o detalhe diz que é adendo");
+        t.Find("[data-mapa-parado] [data-ponto=estomago]").ClassList.Should().Contain("regiao-ponto--alterado", "o corpo (a imagem parada, sem WebGL) também");
     }
 
     [Fact]
