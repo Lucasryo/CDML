@@ -57,6 +57,7 @@ public static class RegistroDaRecepcao
 
         // WhatsApp oficial (Cloud API): a porta IEnvioDeWhatsApp vem das Integrações (AddIntegracoes).
         servicos.AddScoped<WhatsApp.IServicoDoWhatsApp, WhatsApp.ServicoDoWhatsApp>();
+        servicos.AddScoped<RiscoDeFalta.IServicoDoRiscoDeFalta, RiscoDeFalta.ServicoDoRiscoDeFalta>();
         servicos.AddScoped<WhatsApp.ExecutorDaConfirmacaoPorWhatsApp>();
         servicos.AddScoped<WhatsApp.ProcessadorDoWebhookDoWhatsApp>();
         // O lado WhatsApp do CRM (21/11/2026): modelos no banco, fila de saída idempotente e a porta que o núcleo do CRM chama.

@@ -1,0 +1,104 @@
+@using CDML.Aplicacao.Recepcao.RiscoDeFalta
+@using CDML.Dominio.Recepcao
+@using CDML.Dominio.Recursos
+@using CDML.Web.Telas.Recepcao
+@inject CDML.Web.Ligacoes.IRiscoDeFaltaNaTela Riscos
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject ILogger<ConfirmarPrimeiro> Log
+@* v111, "Confirmar primeiro": os horários ainda não confirmados com risco alto ou médio de falta (no máximo 8), com o porquê.
+   Quem pediu para cancelar ou remarcar fica de fora: para esses a recepção resolve o pedido, não confirma.
+   É só a ORDEM do contato (LGPD, art. 20): todos continuam na tabela da Rodada, ninguém perde nem muda de horário por isso.
+   O botão chama a mesma confirmação da linha da Rodada (quem usa o bloco passa a ação). Sem ninguém em risco, o bloco não aparece. *@
+
+@if (_itens.Count > 0)
+{
+    <section class="cartao" data-confirmar-primeiro aria-label="Confirmar primeiro">
+        <p class="forte">Confirmar primeiro</p>
+        <p class="t-12 suave">Quem tem mais chance de faltar, pelo histórico na clínica. É só a ordem do contato: os horários não mudam.</p>
+        <div class="pilha">
+            @foreach (var i in _itens)
+            {
+                <div class="linha g-8" data-risco-de="@i.AgendamentoId" data-risco="@i.Faixa" @key="i.AgendamentoId">
+                    <span class="cresce">
+                        <Celula Sub="@($"{RotulosDaRecepcao.Hora(i.Inicio)} · {i.Profissional} · {i.PorQue}")"><span class="forte">@i.Paciente</span></Celula>
+                    </span>
+                    <Selo Texto="@RegraDoRiscoDeFalta.Rotulo(i.Faixa)" Tipo="@(i.Faixa == FaixaDoRiscoDeFalta.Alto ? "erro" : "atencao")" />
+                    @if (PodeConfirmar)
+                    {
+                        <Botao Compacto="true" OnClick="() => ConfirmarAsync(i.AgendamentoId)" RotuloAoGravar="Confirmando…" data-acao="confirmar-primeiro">Marcar como confirmado</Botao>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    /// <summary>Quantos cabem no bloco: os de maior risco.</summary>
+    public const int Maximo = 8;
+
+    /// <summary>O dia que a tela mostra.</summary>
+    [Parameter, EditorRequired] public DateOnly Data { get; set; }
+
+    /// <summary>O que a tela leu por último (troca a cada releitura): o bloco relê junto.</summary>
+    [Parameter] public object? Versao { get; set; }
+
+    [Parameter] public bool PodeConfirmar { get; set; }
+
+    /// <summary>A confirmação que a tela já tem (a mesma da linha), com o id do agendamento.</summary>
+    [Parameter] public EventCallback<Guid> OnConfirmar { get; set; }
+
+    /// <summary>Quem pediu para cancelar ou remarcar (a tela já sabe): fica fora do bloco, porque não é caso de confirmar.</summary>
+    [Parameter] public IReadOnlyCollection<Guid>? ComPedido { get; set; }
+
+    private IReadOnlyList<RiscoDoHorario> _lidos = [];
+    private IReadOnlyList<RiscoDoHorario> _itens = [];
+    private DateOnly? _lida;
+    private object? _versao;
+    private int _leitura;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Mostrar();
+        if (_lida == Data && ReferenceEquals(_versao, Versao)) return;
+        (_lida, _versao) = (Data, Versao);
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        // Duas releituras seguidas: só a última vale; a resposta velha que chegar depois é descartada.
+        var leitura = ++_leitura;
+        IReadOnlyList<RiscoDoHorario> lidos = [];
+        try
+        {
+            if (await Recursos.EstaLigadoAsync(RecursosDoRiscoDeFalta.ConfirmarPrimeiro))
+            {
+                var dia = await Riscos.DoDiaAsync(Data);
+                lidos = dia.Itens.Where(i => i.Faixa != FaixaDoRiscoDeFalta.Baixo && i.Situacao == SituacaoDoAgendamento.Agendado).ToList();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // O bloco é apoio: se não der para ler, a Rodada segue inteira sem ele.
+            Log.LogError(ex, "Confirmar primeiro: não lido");
+        }
+
+        if (leitura != _leitura) return;
+        _lidos = lidos;
+        Mostrar();
+    }
+
+    private void Mostrar() => _itens = _lidos.Where(i => ComPedido?.Contains(i.AgendamentoId) != true).Take(Maximo).ToList();
+
+    private async Task ConfirmarAsync(Guid id)
+    {
+        // Sai do bloco na hora: um segundo clique não acha mais o botão.
+        _lidos = _lidos.Where(i => i.AgendamentoId != id).ToList();
+        Mostrar();
+        var versao = Versao;
+        await OnConfirmar.InvokeAsync(id);
+        // A tela não releu (a confirmação não passou): o bloco relê sozinho e o horário volta a aparecer.
+        if (ReferenceEquals(versao, Versao)) await LerAsync();
+    }
+}
