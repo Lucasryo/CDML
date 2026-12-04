@@ -12,7 +12,7 @@ public static class CorrecoesNaTela
     public static IReadOnlyList<TipoDeCorrecao> Possiveis(AgendamentoNaTela a, DateOnly hoje)
     {
         ArgumentNullException.ThrowIfNull(a);
-        return CorrecoesDoGerenteNaLinha.Possiveis(a.Situacao, a.Data, hoje, a.Guia == GuiaDoAtendimento.Enviada, a.SemHorario);
+        return CorrecoesDoGerenteNaLinha.Possiveis(a.Situacao, a.Data, hoje, a.Guia == GuiaDoAtendimento.Enviada, a.SemHorario, a.Remarcacoes > 0);
     }
 
     /// <summary>Quem ainda está para atender no dia (o que o "marcar o dia" alcança), por profissional.</summary>

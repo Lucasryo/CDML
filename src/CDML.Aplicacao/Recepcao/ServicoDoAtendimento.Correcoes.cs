@@ -55,6 +55,12 @@ public sealed partial class ServicoDoAtendimento
                         : concluido.Guia == GuiaDoAtendimento.Enviada ? "Marcado como atendido. A guia foi para o faturamento." : "Marcado como atendido.";
                 case TipoDeCorrecao.TrocarConvenio:
                     return await TrocarConvenioDepoisDaChegadaAsync(correcao.AgendamentoId, correcao.ConvenioId, motivo, ct).ConfigureAwait(false);
+                case TipoDeCorrecao.DesfazerAtendido:
+                    return await DesfazerAtendidoAsync(correcao.AgendamentoId, motivo, ct).ConfigureAwait(false);
+                case TipoDeCorrecao.DesfazerRemarcacao:
+                    return await DesfazerRemarcacaoAsync(correcao.AgendamentoId, motivo, ct).ConfigureAwait(false);
+                case TipoDeCorrecao.DesfazerCancelamento:
+                    return await DesfazerCancelamentoAsync(correcao.AgendamentoId, motivo, ct).ConfigureAwait(false);
                 default:
                     throw new RegraVioladaException("Escolha o que corrigir.", "tipo");
             }

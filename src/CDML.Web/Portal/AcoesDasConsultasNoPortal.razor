@@ -1,5 +1,6 @@
 @inject IServicoDosAvisosDoPaciente Avisos
 @inject NavigationManager Navegacao
+@inject LimiteDeEnviosDoPortal Limite
 @inject ILogger<AcoesDasConsultasNoPortal> Log
 @* v111: o dia da consulta pelo celular. As consultas do paciente DA SESSÃO que têm algo a fazer agora (confirmar presença,
    "Cheguei", "Vou me atrasar") ou a mostrar (a vez, depois da chegada registrada). Um formulário só, de nome único na página; cada
@@ -73,6 +74,13 @@
         }
 
         CDML.Aplicacao.Financeiro.Resultado? r;
+        if (!Limite.Permite(PacienteId, Http?.Connection.RemoteIpAddress?.ToString()))
+        {
+            _erro = LimiteDeEnviosDoPortal.Frase;
+            await LerAsync();
+            return;
+        }
+
         try
         {
             r = partes[0] switch
