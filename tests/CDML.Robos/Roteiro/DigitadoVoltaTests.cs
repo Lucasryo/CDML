@@ -14,7 +14,7 @@ namespace CDML.Robos.Roteiro;
 /// </summary>
 public sealed class DigitadoVoltaTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
-    private const string Receita = "Dipirona 500 mg, 1 comprimido de 6 em 6 horas se dor, por 3 dias";
+    private const string Receita = "Paracetamol 750 mg, 1 comprimido de 8 em 8 horas se dor, por 3 dias"; // sem alerta de alergia na semente
     private const string Exame = "Hemograma completo";
 
     [FatoDoRoteiro]
