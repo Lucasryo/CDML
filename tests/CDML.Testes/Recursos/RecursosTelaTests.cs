@@ -42,6 +42,8 @@ public class RecursosTelaTests : ContextoDasTelas
         return RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1 data-corpo>Conteúdo</h1>"))));
     }
 
+    private static int DoPortal => CatalogoDeRecursos.Todos.Count(r => r.Area == "Portal");
+
     [Fact]
     public void Lista_todos_ligados_com_abas_por_area_e_o_menu_leva_a_tela()
     {
@@ -50,10 +52,10 @@ public class RecursosTelaTests : ContextoDasTelas
         // Cada recurso nasce no padrão do catálogo: todos ligados, menos o que liga envio externo (WhatsApp do CRM, 21/11/2026).
         t.FindAll("[data-interruptor]").Select(i => i.GetAttribute("aria-checked") == "true").Should()
             .Equal(t.FindAll("[data-recurso]").Select(b => CatalogoDeRecursos.Achar(b.GetAttribute("data-recurso")!)!.LigadoPorPadrao), "cada um nasce no padrão do catálogo");
-        t.Find("[data-abas]").TextContent.Should().Contain("Portal").And.Contain("4", "quatro recursos do portal (o pedido de agendamento, 22/11/2026)");
+        t.Find("[data-abas]").TextContent.Should().Contain("Portal").And.Contain(DoPortal.ToString(System.Globalization.CultureInfo.InvariantCulture), "os recursos do portal, pelo catálogo (v111: cada frente acrescenta os seus)");
 
         NaFila(t, () => t.FindAll("[role=tab]").First(b => b.TextContent.Contains("Portal", StringComparison.Ordinal)).Click());
-        Esperar(t, () => t.FindAll("[data-recurso]").Count == 4);
+        Esperar(t, () => t.FindAll("[data-recurso]").Count == DoPortal);
         MenuDoSistema.Todos.Should().Contain(i => i.Href == "configuracao/recursos" && i.Rotulo == "O que a clínica usa");
     }
 

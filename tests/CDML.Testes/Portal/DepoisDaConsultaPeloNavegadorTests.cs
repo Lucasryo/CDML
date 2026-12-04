@@ -91,8 +91,9 @@ public class DepoisDaConsultaPeloNavegadorTests
         cruzada.Html.Should().Contain("Consulta não encontrada").And.NotContain("Como foi a consulta?");
         (await navegador.AbrirAsync($"/portal/depois/{Guid.NewGuid()}")).Html.Should().Contain("Consulta não encontrada");
         await navegador.AbrirAsync($"/portal/depois/{minha}");
-        (await navegador.EnviarAsync($"/portal/depois/{deOutra}", ("_handler", "portal-como-foi"), ("Avaliacao.Nota", "0"), ("Avaliacao.Acao", "enviar")))
-            .Html.Should().Contain("Consulta não encontrada");
+        // Sem a página da consulta não há formulário com esse nome: o envio forjado não é atendido; o que prova é o banco.
+        var forjado = await navegador.EnviarAsync($"/portal/depois/{deOutra}", ("_handler", "portal-como-foi"), ("Avaliacao.Nota", "0"), ("Avaliacao.Acao", "enviar"));
+        forjado.Html.Should().NotContain("Obrigado").And.NotContain("Você deu nota");
         using (var escopo = hospedeiro.Servicos.CreateScope())
         {
             (await escopo.ServiceProvider.GetRequiredService<BancoCdml>().Set<AvaliacaoDaConsulta>().CountAsync()).Should().Be(1, "a consulta de outra paciente não recebe nota");
