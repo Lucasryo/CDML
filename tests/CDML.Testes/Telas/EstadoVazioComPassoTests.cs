@@ -27,6 +27,24 @@ public class EstadoVazioComPassoTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Prova_negativa_com_a_tela_de_destino_desligada_em_O_que_a_clinica_usa_fica_so_com_a_frase()
+    {
+        VerComoMaster();
+        var chave = CDML.Web.Moldura.RotasDosRecursos.ChaveDa("recepcao/agenda");
+        chave.Should().NotBeNull("a Agenda é tela de um recurso do catálogo");
+
+        IRenderedComponent<EstadoVazio> Com(string desligado) => RenderComponent<EstadoVazio>(p => p
+            .AddCascadingValue<IReadOnlySet<string>>("RecursosDesligados", new HashSet<string> { desligado })
+            .Add(x => x.Titulo, "Nenhum horário bloqueado").Add(x => x.Texto, "Férias ou congresso: bloqueie pela Agenda.")
+            .Add(x => x.Passo, "Abrir a Agenda").Add(x => x.PassoHref, "recepcao/agenda"));
+
+        var vazio = Com(chave!);
+        vazio.FindAll("[data-acao=proximo-passo]").Should().BeEmpty("o botão não leva a uma tela desligada");
+        vazio.Find("p").TextContent.Should().Contain("bloqueie pela Agenda", "a frase continua");
+        Com("outro-recurso-qualquer").FindAll("[data-acao=proximo-passo]").Should().HaveCount(1, "outro recurso desligado não tira o botão");
+    }
+
+    [Fact]
     public void Sem_passo_o_vazio_e_o_de_sempre()
     {
         VerComoMaster();
