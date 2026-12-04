@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Particular;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Consultorio;
 using CDML.Dominio.Financeiro;
@@ -184,5 +185,81 @@ public class DesfazerAtendidoECanceladoNoBancoTests
         (ficou.Data, ficou.Inicio, ficou.RemarcadoDeData).Should().Be((depois, new TimeOnly(14, 0), (DateOnly?)amanha), "recusada, nada muda e a remarcação continua guardada");
         (await ContasVivasAsync(a, ag)).Should().ContainSingle();
         (await T.TrilhaAsync(a, "recepcao.remarcacao-desfeita")).Should().ContainSingle("a recusa não deixa trilha de desfeita");
+    }
+
+    // Qualidade (v112, B1): "livre" é o mesmo do remarcar. O profissional ficou ausente (bloqueio) depois do ato: o desfazer não devolve ninguém para lá.
+    [FatoComBanco]
+    public async Task Desfazer_para_dentro_de_um_bloqueio_da_agenda_e_recusado_e_nada_muda()
+    {
+        var c = await T.CenarioAsync();
+        await using var a = c.A;
+        var (amanha, depois) = (T.Hoje.AddDays(1), T.Hoje.AddDays(4));
+        var remarcado = await T.MarcarAsync(c, amanha, 9, 0, c.Com);
+        var cancelado = await T.MarcarAsync(c, amanha, 10, 0, c.Sem, c.Outro);
+        var agenda = a.Servico<IServicoDaAgenda>();
+        (await agenda.RemarcarAsync(remarcado, depois, new TimeOnly(14, 0), false)).Sucesso.Should().BeTrue();
+        (await agenda.CancelarAsync(cancelado, "Profissional ausente")).Sucesso.Should().BeTrue();
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.ConfigurarAgenda]);
+        var bloqueio = await agenda.BloquearAsync(new DadosDoBloqueio(c.Profissional, amanha, amanha, null, null, "Imprevisto inventado"));
+        bloqueio.Sucesso.Should().BeTrue(bloqueio.Mensagem);
+
+        Gerente(c);
+        foreach (var (tipo, ag) in new[] { (TipoDeCorrecao.DesfazerRemarcacao, remarcado), (TipoDeCorrecao.DesfazerCancelamento, cancelado) })
+        {
+            var r = await CorrigirAsync(c, tipo, ag);
+            (r.Sucesso, r.Campo).Should().Be((false, "horario"), r.Mensagem);
+            r.Mensagem.Should().Contain("Agenda bloqueada").And.Contain("Imprevisto inventado").And.Contain("não foi desfeit");
+        }
+
+        var ficou = await LerAsync(a, remarcado);
+        (ficou.Data, ficou.Inicio, ficou.RemarcadoDeData, ficou.Remarcacoes).Should().Be((depois, new TimeOnly(14, 0), (DateOnly?)amanha, 1), "recusada, nada muda");
+        (await LerAsync(a, cancelado)).Situacao.Should().Be(SituacaoDoAgendamento.Cancelado);
+        (await ContasVivasAsync(a, remarcado)).Should().ContainSingle("a conta não é relançada nem dobrada");
+        (await ContasVivasAsync(a, cancelado)).Should().BeEmpty("a conta do cancelado não volta");
+        (await T.TrilhaAsync(a, "recepcao.remarcacao-desfeita")).Should().BeEmpty();
+        (await T.TrilhaAsync(a, "recepcao.cancelamento-desfeito")).Should().BeEmpty();
+    }
+
+    // Qualidade (v112, B2): o "atendido" baixa a sessão do pacote; desfeito, ela volta, com motivo e trilha. Ida e volta: uma sessão só.
+    [FatoComBanco]
+    public async Task O_atendido_desfeito_devolve_a_sessao_do_pacote_que_ele_gastou_e_a_da_chegada_fica()
+    {
+        var c = await T.CenarioAsync();
+        await using var a = c.A;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 3 sessões", TipoDeAgendamento.Consulta, null, 3, 600m, 90))).Valor;
+        (await pacotes.VenderAsync(new VendaDePacote(c.Paciente, catalogo))).Sucesso.Should().BeTrue();
+        Recepcao(c);
+        var ag = await T.MarcarAsync(c, T.Hoje, 11, 0, c.Com);
+        Task<int> UsadasAsync() => a.Banco().Set<ConsumoDePacote>().CountAsync(x => x.DevolvidoEm == null);
+
+        Gerente(c);
+        for (var vez = 1; vez <= 2; vez++)
+        {
+            var fora = await CorrigirAsync(c, TipoDeCorrecao.AtendidoForaDoSistema, ag);
+            fora.Sucesso.Should().BeTrue(fora.Mensagem);
+            (await UsadasAsync()).Should().Be(1, "o atendido gasta a sessão, uma só");
+            var r = await CorrigirAsync(c, TipoDeCorrecao.DesfazerAtendido, ag);
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            r.Valor.Should().Contain("A sessão do pacote voltou para o pacote");
+            (await UsadasAsync()).Should().Be(0, "desfeito o atendido, a sessão volta ao pacote");
+            (await LerAsync(a, ag)).Situacao.Should().Be(SituacaoDoAgendamento.Agendado, "nunca chegou: volta a marcado");
+        }
+
+        (await a.Banco().Set<ConsumoDePacote>().AsNoTracking().CountAsync(x => x.AgendamentoId == ag && x.MotivoDaDevolucao == ServicoDoAtendimento.MotivoDaSessaoDevolvida))
+            .Should().Be(2, "cada devolução com o motivo");
+        (await T.TrilhaAsync(a, "pacote.sessao.devolvida")).Should().HaveCount(2);
+
+        // A profissional do cenário não usa o sistema: a sessão sai na CHEGADA. Desfeito o atendido, o paciente continua chegado e essa sessão fica.
+        var servico = a.Servico<IServicoDoAtendimento>();
+        (await servico.RegistrarChegadaAsync(ag, new ConferenciaDaChegada("(11) 90000-0071", null, null))).Sucesso.Should().BeTrue();
+        (await servico.MarcarAtendidoAsync(ag)).Sucesso.Should().BeTrue();
+        (await UsadasAsync()).Should().Be(1);
+        var chegado = await CorrigirAsync(c, TipoDeCorrecao.DesfazerAtendido, ag);
+        chegado.Sucesso.Should().BeTrue(chegado.Mensagem);
+        chegado.Valor.Should().NotContain("pacote");
+        (await LerAsync(a, ag)).Situacao.Should().Be(SituacaoDoAgendamento.Chegou);
+        (await UsadasAsync()).Should().Be(1, "a sessão da chegada continua gasta: o paciente está na clínica");
     }
 }
