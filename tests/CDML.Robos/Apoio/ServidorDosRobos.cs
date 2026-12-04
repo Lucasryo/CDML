@@ -160,14 +160,17 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
     /// <summary>
     /// A única falha do registro que não é defeito: o navegador já saiu da tela (o robô foi para outra, ou fechou a aba)
     /// e o servidor, ao descartar a conexão minutos depois, cancela a troca de endereço que estava pendente. Ninguém vê.
-    /// Fica restrito a esse caso: cancelamento dentro do RemoteNavigationManager ou o JS já desconectado.
+    /// Fica restrito a esse caso: cancelamento dentro do RemoteNavigationManager, no descarte da lista leve (Virtualize)
+    /// ou o JS já desconectado.
     /// </summary>
     private static bool EhRuidoDeDesconexao(string[] linhas, int inicio)
     {
         var trecho = string.Join('\n', linhas.Skip(inicio).Take(8));
         return trecho.Contains("Microsoft.JSInterop.JSDisconnectedException", StringComparison.Ordinal)
                || (trecho.Contains("System.Threading.Tasks.TaskCanceledException", StringComparison.Ordinal)
-                   && trecho.Contains("RemoteNavigationManager", StringComparison.Ordinal));
+                   && (trecho.Contains("RemoteNavigationManager", StringComparison.Ordinal)
+                       // v113 (lição 71): a lista leve (<Virtualize>) avisa o navegador ao ser descartada; se ele já saiu, cancela.
+                       || trecho.Contains("VirtualizeJsInterop.DisposeAsync", StringComparison.Ordinal)));
     }
 
     /// <summary>

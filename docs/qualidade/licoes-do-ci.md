@@ -441,3 +441,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (v113, 2º CI): `Com_quatro_mil_pacientes_a_busca_parecida_responde_em_bem_menos_de_um_segundo` caiu com 1.487 ms na primeira busca; na máquina, as mesmas buscas levam de 23 a 37 ms. O teste roda ao lado de 2.400 outros no executor do GitHub e cobrava o PIOR tempo abaixo de 1 s.
 - Regra: teste de tempo dentro da bateria cobra o MELHOR tempo (o que a consulta consegue) e a mediana com folga larga; nunca o pior tempo de poucas medidas. Meta de tempo de verdade é da carga da rodada, que roda sozinha.
 - Como provar: o teste passa com o executor carregado e ainda cai se a busca virar varredura lenta (o melhor tempo passa de 1 s).
+
+## 71. Lista leve (`<Virtualize>`): o descarte depois que o navegador saiu vira "Unhandled exception in circuit" e é ruído
+- O que aconteceu (v113, 3º CI): `WhatsAppNaRecepcaoTests` (768 e 1024) caiu com "Unhandled exception in circuit". No registro do servidor: `TaskCanceledException` em `VirtualizeJsInterop.DisposeAsync`. O robô saiu de uma tela com lista leve; o servidor, ao descartar o circuito, tentou avisar o navegador que já não estava lá. Na máquina não caiu (depende da hora em que o circuito é descartado).
+- Regra: esse cancelamento é ruído de desconexão, como o do `RemoteNavigationManager`: `ServidorDosRobos.EhRuidoDeDesconexao` o reconhece pelo quadro `VirtualizeJsInterop.DisposeAsync`. Só esse quadro; outro `TaskCanceledException` continua sendo falha. A caixa de erros já ignora `OperationCanceledException`.
+- Como provar: os robôs que passam por telas com lista leve e trocam de tela em seguida (WhatsApp na recepção, Serviços e preços) ficam verdes no CI.
