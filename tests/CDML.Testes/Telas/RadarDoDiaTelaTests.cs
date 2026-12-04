@@ -51,9 +51,9 @@ public class RadarDoDiaTelaTests : ContextoDasTelas
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Atendidos", "Faturado", "Recebido");
         var linhas = t.FindAll("[data-achado]");
         linhas.Select(l => l.GetAttribute("data-achado")).Should().Equal("RecebidoSemAtendimento", "SaiuSemPagar");
-        linhas[0].TextContent.Should().Contain("Recebido de quem não foi atendido").And.Contain("Caio Faltou Exemplo").And.Contain("Por que apareceu: Faltou e ficou com R$ 350,00 recebido.");
+        linhas[0].TextContent.Should().Contain("Recebido de quem não foi atendido").And.Contain("Caio Faltou Exemplo").And.Contain("Faltou e ficou com R$ 350,00 recebido.");
         linhas[0].QuerySelector("[data-acao=acertar]")!.GetAttribute("href").Should().Be("recepcao/caixa?dia=2026-11-12");
-        t.FindAll("[data-tudo-batendo]").Should().BeEmpty("com pendência, a tela não diz que está tudo batendo");
+        t.FindAll("[data-tudo-batendo], [data-conta-nao-fecha]").Should().BeEmpty("com pendência, a tela não diz que está tudo batendo; as contas fecham");
         t.FindAll("[data-conta]").Select(c => c.GetAttribute("data-bate")).Should().Equal("sim", "sim", "sim");
         t.Markup.Should().NotContain("RecebidoSemAtendimento</").And.NotContain("radar-do-dia</", "nenhuma chave técnica como texto");
     }
@@ -74,6 +74,7 @@ public class RadarDoDiaTelaTests : ContextoDasTelas
     {
         var t = Abrir(Radar([], new ProvaDoRadar(26, 25, 5000m, 189.5m, 4810.5m, 4810.5m)));
         t.FindAll("[data-tudo-batendo]").Should().BeEmpty();
+        t.Find("[data-conta-nao-fecha]").TextContent.Should().Contain("Uma conta do dia não fecha. Veja qual abaixo.");
         t.Find("[data-conta=atendidos]").GetAttribute("data-bate").Should().Be("nao");
         t.Find("[data-conta=atendidos]").TextContent.Should().Contain("Não bate");
     }

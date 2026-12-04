@@ -87,7 +87,7 @@ public class RecursosV111TelaTests : ContextoDasTelas
         Esperar(t, () => t.Find($"[data-interruptor='{CatalogoDeRecursos.Dmed}']").GetAttribute("aria-checked") == "false");
         NaFila(t, () => t.Find("[data-acao=historico]").Click());
         Esperar(t, () => t.FindAll("[data-linha-do-historico]").Count == 1);
-        t.Find("[data-linha-do-historico]").TextContent.Should().Contain("DMED").And.Contain("Produção: herda → desligado");
+        t.Find("[data-linha-do-historico]").TextContent.Should().Contain("DMED").And.Contain("Produção: de herdado para desligado");
 
         // Nenhuma chave técnica como texto: as chaves com hífen só moram em atributos (data-…), nunca no que a pessoa lê.
         var texto = t.Find("[data-recursos]").TextContent + t.Find("[data-flutuante=historico-dos-recursos]").TextContent;

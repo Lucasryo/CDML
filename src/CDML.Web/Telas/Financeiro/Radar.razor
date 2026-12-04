@@ -12,7 +12,7 @@
    limiares em LimiaresDoRadar); a tela só desenha. Não é IA: são regras fixas e a média das últimas semanas. *@
 
 <PageTitle>Radar do dia · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Radar do dia" Serve="Confere o dia sozinho: o que foi atendido, faturado e recebido, o que não bate e onde acertar. São regras fixas e a média das últimas semanas.">
+<CabecalhoDaPagina Titulo="Radar do dia" Serve="Confere o dia e mostra o que não bate e onde acertar.">
     <Navegacao>
         <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => IrParaDiaAsync(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
         <h2 class="pagina__nav-dia" data-dia>@CDML.Web.Telas.Recepcao.RotulosDaRecepcao.DiaDaSemana(_dia)</h2>
@@ -42,7 +42,7 @@
         </FaixaDeIndicadores>
 
         <section class="cartao pilha g-8" aria-labelledby="radar-resumo" data-resumo-do-radar>
-            <h2 id="radar-resumo" class="t-16 forte">O dia em frases</h2>
+            <h2 id="radar-resumo" class="t-16 forte">Resumo do dia</h2>
             @foreach (var frase in d.Resumo) {<p>@frase</p>}
         </section>
 
@@ -59,12 +59,16 @@
                     {
                         <li data-achado="@a.Regra">
                             <div class="linha linha--quebra g-8"><Selo Texto="@RegrasDoRadar.Nome(a.Regra)" Tipo="atencao" /><span class="forte">@a.Quem</span></div>
-                            <p data-por-que><span class="suave">Por que apareceu: </span>@a.PorQue</p>
+                            <p data-por-que>@a.PorQue</p>
                             <div><Botao Href="@a.Endereco" data-acao="acertar">@a.Acao</Botao></div>
                         </li>
                     }
                 </ul>
             </section>
+        }
+        else
+        {
+            <Aviso Tipo="atencao" data-conta-nao-fecha>Uma conta do dia não fecha. Veja qual abaixo.</Aviso>
         }
 
         <section class="cartao pilha g-8" aria-labelledby="radar-prova" data-prova>

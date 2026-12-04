@@ -28,7 +28,7 @@
                         @foreach (var l in linhas)
                         {
                             <li class="pilha g-4" data-linha-do-historico>
-                                <span><span class="forte">@l.Recurso</span> · @l.AlvoNome: @Estado(l.De) → @Estado(l.Para)</span>
+                                <span><span class="forte">@l.Recurso</span> · @l.AlvoNome: de @Estado(l.De) para @Estado(l.Para)</span>
                                 <span class="t-12 suave">@Formato.DataHora(l.Em) · @l.Por@(l.Motivo is null ? "" : $" · {l.Motivo}")</span>
                             </li>
                         }
@@ -59,5 +59,5 @@
 
     private Task LerAsync() => _historico.CarregarAsync(ct => Servico.HistoricoAsync(Limite, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recursos: leitura do histórico falhou"));
 
-    private static string Estado(bool? ligado) => ligado switch { true => "ligado", false => "desligado", null => "herda" };
+    private static string Estado(bool? ligado) => ligado switch { true => "ligado", false => "desligado", null => "herdado" };   // "de herdado para desligado" (Design: sem seta, o leitor de tela lê a frase)
 }

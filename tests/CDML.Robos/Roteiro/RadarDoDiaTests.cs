@@ -50,12 +50,12 @@ public sealed class RadarDoDiaTests(AmbienteDosRobos ambiente) : RoboBase(ambien
             if (await achados.CountAsync() == 0)
             {
                 s.Passo("sem pendência: a tela diz que está tudo batendo (ou mostra a conta que não fecha)");
-                await Expect(p.Locator("[data-tudo-batendo], [data-conta][data-bate=nao]").First).ToBeVisibleAsync();
+                await Expect(p.Locator("[data-tudo-batendo], [data-conta-nao-fecha]").First).ToBeVisibleAsync();
                 return;
             }
 
             s.Passo("cada linha diz por que apareceu; o botão leva à tela onde se acerta");
-            await Expect(achados.First.Locator("[data-por-que]")).ToContainTextAsync("Por que apareceu");
+            await Expect(achados.First.Locator("[data-por-que]")).Not.ToBeEmptyAsync();
             await achados.First.ScrollIntoViewIfNeededAsync();
             await CapturarAsync(p, $"{largura}-radar-do-dia-linha");
             await achados.First.Locator("[data-acao=acertar]").ClickAsync();
