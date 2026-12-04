@@ -31,6 +31,9 @@ public sealed class AvaliacaoDaConsulta
 
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): a avaliação passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     public DateOnly DataDaConsulta { get; private set; }
 
     /// <summary>De 0 a 10; nula quando o paciente pulou a pergunta.</summary>

@@ -56,7 +56,8 @@ public class RecursosV111TelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find($"[data-interruptor='{CatalogoDeRecursos.PortalDoPaciente}']").Click());
         Esperar(t, () => textos.Count == 1);
-        textos[0].Should().Contain("Desliga junto: Marcar pelo portal, Pedido de agendamento pelo portal, PIX no portal.");
+        textos[0].Should().Contain("Desliga junto: Marcar pelo portal, Pedido de agendamento pelo portal, PIX no portal", "os três do núcleo continuam na frente")
+            .And.Contain($"Desliga junto: {string.Join(", ", CatalogoDeRecursos.DependentesDe(CatalogoDeRecursos.PortalDoPaciente).Select(d => d.Nome))}.", "o aviso lista TODOS os que desligam junto");
         t.Find($"[data-interruptor='{CatalogoDeRecursos.PortalDoPaciente}']").GetAttribute("aria-checked").Should().Be("true", "desistiu: segue ligado");
 
         NaFila(t, () => t.Find($"[data-recurso='{CatalogoDeRecursos.PortalDoPaciente}']").Click());

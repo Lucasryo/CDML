@@ -112,8 +112,11 @@ public class CatalogoDeRecursosTests
         var perfil = Guid.NewGuid();
         var (ana, bia) = (Guid.NewGuid(), Guid.NewGuid());
         var pessoas = new[] { (ana, perfil), (bia, perfil) };
-        CatalogoDeRecursos.DependentesDe(pai).Select(d => d.Chave).Should().BeEquivalentTo(
-            [CatalogoDeRecursos.MarcarPeloPortal, CatalogoDeRecursos.PedidoPeloPortal, CatalogoDeRecursos.PixNoPortal]);
+        // Os três do núcleo vêm na frente, nesta ordem; cada área acrescenta os dela (Cheguei, Sua vez…), sem número fixo aqui.
+        var dependentes = CatalogoDeRecursos.DependentesDe(pai);
+        dependentes.Select(d => d.Chave).Take(3).Should().Equal(CatalogoDeRecursos.MarcarPeloPortal, CatalogoDeRecursos.PedidoPeloPortal, CatalogoDeRecursos.PixNoPortal);
+        dependentes.Should().OnlyHaveUniqueItems(d => d.Chave).And.OnlyContain(d => d.Chave != pai && CatalogoDeRecursos.CadeiaDe(d.Chave).Contains(pai), "só entra quem depende do portal, direta ou indiretamente");
+        CatalogoDeRecursos.Todos.Where(d => d.DependeDe == pai).Select(d => d.Chave).Should().BeSubsetOf(dependentes.Select(d => d.Chave), "nenhum dependente direto fica de fora");
         CatalogoDeRecursos.DependentesDe(filho).Should().BeEmpty();
 
         var regras = new List<RegraDeRecurso>();
@@ -158,7 +161,9 @@ public class CatalogoDeRecursosTests
 
         var portal = lista.Single(r => r.Chave == CatalogoDeRecursos.PortalDoPaciente);
         RecursosNaTela.AvisoDeDesligar(portal).Should().StartWith("7 pessoas usam agora.")
-            .And.Contain("Desliga junto: Marcar pelo portal, Pedido de agendamento pelo portal, PIX no portal.").And.Contain("Dá para ligar de novo aqui.");
+            .And.Contain("Desliga junto: Marcar pelo portal, Pedido de agendamento pelo portal, PIX no portal", "os três do núcleo continuam na frente")
+            .And.Contain($"Desliga junto: {string.Join(", ", CatalogoDeRecursos.DependentesDe(CatalogoDeRecursos.PortalDoPaciente).Select(d => d.Nome))}.", "a frase lista TODOS os que desligam junto")
+            .And.Contain("Dá para ligar de novo aqui.");
         RecursosNaTela.AvisoDeDesligar(portal with { LigadoPara = 1 }).Should().StartWith("1 pessoa usa agora.");
         var dmed = lista.Single(r => r.Chave == CatalogoDeRecursos.Dmed) with { LigadoPara = 0 };
         RecursosNaTela.AvisoDeDesligar(dmed).Should().NotContain("usa").And.NotContain("Desliga junto", "ninguém usa e nada depende dele: o aviso não inventa");

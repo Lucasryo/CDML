@@ -163,6 +163,40 @@ public class JuntarProfissionaisNoBancoTests
         (await duplicados.ParecidosAsync("Heitor Lima Exemplo", null, null, null)).Select(x => x.ProfissionalId).Should().Equal(c.Novo);
     }
 
+    /// <summary>
+    /// Integração da v111: a avaliação da consulta (portal) e os atalhos de texto (escrita) também passam. O atalho que o cadastro
+    /// que fica já tem vence: o repetido do que sai fica com ele, e a chave única (profissional + atalho) não quebra.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Juntar_passa_as_avaliacoes_e_os_atalhos_e_o_atalho_repetido_do_que_fica_vence()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var agora = new DateTimeOffset(2026, 11, 13, 15, 0, 0, TimeSpan.FromHours(-3));
+        var banco = a.Banco();
+        var consulta = await banco.Set<Agendamento>().OrderBy(x => x.Inicio).FirstAsync(x => x.ProfissionalId == c.Antigo);
+        banco.Entry(consulta).Property(x => x.Situacao).CurrentValue = SituacaoDoAgendamento.Atendido;
+        banco.Add(CDML.Dominio.Portal.AvaliacaoDaConsulta.Responder(consulta, 9, "Atendimento atencioso", consulta.Data, agora));
+        banco.AddRange(
+            CDML.Dominio.Consultorio.AtalhoDeTexto.Criar(c.Antigo, ";normal", "Exame normal (do cadastro que sai).", agora),
+            CDML.Dominio.Consultorio.AtalhoDeTexto.Criar(c.Antigo, ";retorno", "Retorno em 30 dias.", agora),
+            CDML.Dominio.Consultorio.AtalhoDeTexto.Criar(c.Novo, ";normal", "Exame normal (do cadastro que fica).", agora));
+        await banco.SaveChangesAsync();
+
+        var duplicados = a.Servico<IProfissionaisDuplicados>();
+        (await duplicados.PreverAsync(c.Novo, c.Antigo)).Valor!.Passam.Should().Contain(("avaliações da consulta", 1));
+        var r = await duplicados.JuntarAsync(c.Novo, c.Antigo, "Cadastrado de novo junto com o login");
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+
+        var depois = a.Banco();
+        (await depois.Set<CDML.Dominio.Portal.AvaliacaoDaConsulta>().AsNoTracking().SingleAsync()).ProfissionalId.Should().Be(c.Novo, "a avaliação é do cadastro que fica");
+        var atalhos = await depois.Set<CDML.Dominio.Consultorio.AtalhoDeTexto>().AsNoTracking().ToListAsync();
+        atalhos.Where(x => x.ProfissionalId == c.Novo).Select(x => (x.Atalho, x.Texto)).Should().BeEquivalentTo(
+            [(";normal", "Exame normal (do cadastro que fica)."), (";retorno", "Retorno em 30 dias.")], "o atalho do que fica vence; o que ele não tinha passa");
+        atalhos.Where(x => x.ProfissionalId == c.Antigo).Select(x => x.Atalho).Should().Equal([";normal"], "o repetido fica no cadastro desativado: nada se apaga");
+        (await depois.Set<RegistroDeAuditoria>().AsNoTracking().SingleAsync(x => x.Acao == "profissional.juntado")).Resumo.Should().Contain("1 avaliações da consulta").And.Contain("1 atalhos de texto");
+    }
+
     [FatoComBanco]
     public async Task Juntar_no_antigo_leva_o_login_do_novo_e_so_o_Master_junta()
     {

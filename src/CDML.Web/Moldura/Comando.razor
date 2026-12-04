@@ -68,7 +68,7 @@
     private const string GrupoDasPerguntas = "Pergunte";
 
     private RenderFragment Item(Entrada item) => item.Botao
-        ? @<button type="button" class="comando__item" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="() => AgirAsync(item)" data-comando-item="@item.Grupo"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</button>
+        ? @<button type="button" class="comando__item" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="() => AgirAsync(item)" data-comando-item="@item.Grupo" data-pergunta-pronta="@(item.Pergunta is null ? null : "sim")"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</button>
         : @<a class="@(item.Grupo == GrupoDaResposta ? "comando__item comando__item--acao" : "comando__item")" href="@item.Href" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="FecharAsync" data-comando-item="@item.Grupo"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</a>;
 
     private CDML.Web.Ligacoes.RespostaNoComando? _resposta;

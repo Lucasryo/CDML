@@ -218,6 +218,12 @@ public sealed partial class ServicoDeProfissionaisDuplicados(IDadosDoFinanceiro 
             var cids = await Dados.ListarAsync(Dados.Consultar<CidFavorito>().Where(c => c.ProfissionalId == saiId), ct).ConfigureAwait(false);
             cids.Where(c => !jaTem.Contains(c.Cid)).ToList().ForEach(c => c.TransferirProfissional(ficaId));
 
+            // Atalhos de texto: o atalho que o cadastro que fica já tem vence (índice único por profissional e atalho); o repetido do que sai fica com ele.
+            var atalhosDoQueFica = (await Dados.ListarAsync(Dados.Ler<AtalhoDeTexto>().Where(x => x.ProfissionalId == ficaId).Select(x => x.Atalho), ct).ConfigureAwait(false)).ToHashSet(StringComparer.Ordinal);
+            var atalhos = (await Dados.ListarAsync(Dados.Consultar<AtalhoDeTexto>().Where(x => x.ProfissionalId == saiId), ct).ConfigureAwait(false)).Where(x => !atalhosDoQueFica.Contains(x.Atalho)).ToList();
+            atalhos.ForEach(x => x.TransferirProfissional(ficaId));
+            if (atalhos.Count > 0) levou.Add($"{atalhos.Count} atalhos de texto");
+
             // O "como atende", a grade e o acesso do que sai, para o que fica (o que o que fica já tem nunca é sobrescrito).
             var agendaSai = await Dados.PrimeiroAsync(Dados.Consultar<AgendaDoProfissional>().Where(a => a.Id == saiId), ct).ConfigureAwait(false);
             var agendaFica = await Dados.PrimeiroAsync(Dados.Consultar<AgendaDoProfissional>().Where(a => a.Id == ficaId), ct).ConfigureAwait(false);

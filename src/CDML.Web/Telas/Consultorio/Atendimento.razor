@@ -501,17 +501,6 @@ else
 
     [Parameter] public Guid Id { get; set; }
 
-    private sealed class Evolucao
-    {
-        public string? Queixa, Pas, Pad, Fc, Temp, Sat, Peso, Texto, Cid;
-    }
-
-    private sealed class FormularioDoResumo
-    {
-        public string? Alergias { get; set; }
-        public string? Remedios { get; set; }
-    }
-
     private static readonly IReadOnlyList<Opcao> TiposDeAnexo =
         Enum.GetValues<TipoDeAnexo>().Select(t => new Opcao(t.ToString(), RotulosDoConsultorio.Rotulo(t))).ToList();
 

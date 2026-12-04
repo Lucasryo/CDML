@@ -27,6 +27,9 @@ public sealed partial class AtalhoDeTexto
 
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o atalho passa para o cadastro que fica, se ele não tem um igual.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     /// <summary>Como se digita, em minúsculas, com o sinal na frente (";normal").</summary>
     public string Atalho { get; private set; }
 

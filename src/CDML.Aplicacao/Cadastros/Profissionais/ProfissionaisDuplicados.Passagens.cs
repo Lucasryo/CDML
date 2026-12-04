@@ -61,6 +61,7 @@ public sealed partial class ServicoDeProfissionaisDuplicados
         De<ModeloDeTexto>("modelos de texto", s => x => x.ProfissionalId == s, (x, _, f) => x.TransferirProfissional(f)),
         De<ModeloDeFicha>("modelos de ficha", s => x => x.ProfissionalId == s, (x, _, f) => x.TransferirProfissional(f)),
         De<KitDeDiagnostico>("kits por diagnóstico", s => x => x.ProfissionalId == s, (x, _, f) => x.TransferirProfissional(f)),
+        De<AvaliacaoDaConsulta>("avaliações da consulta", s => x => x.ProfissionalId == s, (x, _, f) => x.TransferirProfissional(f)),
         De<FechamentoDeRepasse>("fechamentos de repasse", s => x => x.ProfissionalId == s, (x, _, f) => x.TransferirProfissional(f)),
         De<AjusteDeRepasse>("ajustes de repasse", s => x => x.ProfissionalId == s, (x, _, f) => x.TransferirProfissional(f)),
     ];
@@ -77,6 +78,7 @@ public sealed partial class ServicoDeProfissionaisDuplicados
     {
         [nameof(Guia)] = "Na guia, o ProfissionalId é a contraparte do repasse, não o cadastro do profissional: a guia fica como a operadora recebeu.",
         [nameof(CidFavorito)] = "Passa por regra própria: o CID que o cadastro que fica já tem não se repete (índice único).",
+        [nameof(AtalhoDeTexto)] = "Passa por regra própria: o atalho que o cadastro que fica já tem não se repete (índice único); vale o dele.",
         // O nome vai montado: nenhuma regra da aplicação cita o cadastro que saiu na v95 (SemEspecialidadeNasRegrasTests).
         ["ProfissionalDa" + "Especialidade"] = "A ligação antiga com a função que saiu do sistema na v95 fica como histórico (o Id é parte da chave).",
     };
