@@ -1,0 +1,37 @@
+@using CDML.Aplicacao.Portal
+@using CDML.Dominio.Portal
+@inject AvisosDoPacienteNoDia Avisos
+@* v111: o que o paciente avisou pelo portal, como selo na linha da Recepção do dia. "Avisou que chegou às 08:41": a chegada NÃO
+   está registrada; a recepção confere e usa o "Chegou" de sempre, na mesma linha. "Avisou atraso de 20 min": o horário e a situação
+   não mudaram. Quando a chegada é registrada, o selo sai. A leitura é uma só para o dia inteiro (AvisosDoPacienteNoDia). *@
+@if (_aviso is { } v)
+{
+    @if (v.ChegadaAvisadaEm is { } quando)
+    {
+        <Selo Texto="@($"Avisou que chegou às {Formato.Hora(quando)}")" Tipo="sucesso" data-selo-avisou-chegada="@v.AgendamentoId"
+              title="@($"{v.Paciente} avisou pelo portal que chegou às {Formato.Hora(quando)}. Confirme a chegada na linha.")" />
+    }
+    else if (v.AtrasoEmMinutos is { } minutos)
+    {
+        <Selo Texto="@RegrasDoAvisoDoPaciente.SeloDoAtraso(minutos)" Tipo="atencao" data-selo-avisou-atraso="@v.AgendamentoId"
+              title="@($"{v.Paciente} avisou pelo portal um atraso de {minutos} min. O horário não mudou.")" />
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid AgendamentoId { get; set; }
+
+    /// <summary>O dia da lista (os avisos são lidos por dia).</summary>
+    [Parameter, EditorRequired] public DateOnly Dia { get; set; }
+
+    /// <summary>A versão da leitura da lista: os selos só releem quando a tela relê a fila (nunca no relógio de 30 s).</summary>
+    [Parameter] public int Versao { get; set; }
+
+    private AvisoDoPacienteNaRecepcao? _aviso;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var doDia = await Avisos.DoDiaAsync(Dia, Versao);
+        _aviso = doDia.GetValueOrDefault(AgendamentoId);
+    }
+}
