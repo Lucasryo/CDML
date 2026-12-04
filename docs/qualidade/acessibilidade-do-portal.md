@@ -23,3 +23,6 @@ tela e uso só com o teclado continuam sendo revisão de pessoa (Design e UX).
 
 `Deque.AxeCore.Playwright` é MIT; ele traz `Deque.AxeCore.Commons` (o axe-core em si), que é **MPL-2.0**. Entra só no projeto dos
 robôs (`tests/CDML.Robos`): não vai para o CDML que a clínica instala e não é modificado.
+
+Aceite: o Chefe aceitou a MPL-2.0 nessas condições (só nos robôs, sem modificação, fora do produto instalado) em 04/12/2026, na
+revisão da v113. Se um dia o axe-core for modificado ou entrar no produto, a licença volta a ser conferida.

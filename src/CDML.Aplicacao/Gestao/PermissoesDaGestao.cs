@@ -16,7 +16,7 @@ public static class PermissoesDaGestao
 
     /// <summary>
     /// v113: a situação do sistema (sessões abertas, tempo de resposta por tela, fila do banco) e a caixa de erros. Não mostra dado
-    /// de paciente nem o que alguém digitou. Não nasce em nenhum perfil: só o Master (que tem todas); a clínica dá a outro se quiser.
+    /// de paciente nem o que alguém digitou. Nasce só no Master (que tem todas); nenhum outro perfil a recebe de partida, e a clínica dá a outro se quiser.
     /// </summary>
     [Permissao("Gestão", "ver a situação do sistema",
         Descricao = "Ver como o sistema está agora (quem está usando, quanto demora, fila do banco) e a caixa de erros, e marcar um erro como resolvido. Não mostra dado de paciente.")]
