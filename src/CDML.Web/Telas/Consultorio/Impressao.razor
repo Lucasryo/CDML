@@ -120,10 +120,15 @@ else
     private IReadOnlyList<DocumentoNaCentral> _central = [];
     private bool _carregando = true, _falhou;
 
-    protected override Task OnParametersSetAsync() => CarregarAsync();
+    // Só relê quando muda o que a folha mostra (como na folha do documento, v111): reler a cada parâmetro da URL trocava a folha
+    // pronta pelo esqueleto e de volta, com a pessoa já olhando para ela.
+    protected override Task OnParametersSetAsync() => _lido == (Id, Documento, DocId, DocumentoId, Copia) ? Task.CompletedTask : CarregarAsync();
+
+    private (Guid, string?, Guid?, Guid?, string?)? _lido;
 
     private async Task CarregarAsync()
     {
+        _lido = (Id, Documento, DocId, DocumentoId, Copia);
         _carregando = true;
         _falhou = false;
         try
