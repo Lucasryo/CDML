@@ -22,6 +22,19 @@ public static class OlharDaTela
     public static async Task<IReadOnlyList<string>> ProcurarAsync(IPage pagina)
     {
         ArgumentNullException.ThrowIfNull(pagina);
+        // "Ficou carregando" é o esqueleto que NÃO SAI. O que está à vista agora ganha até 10 s para sair antes de ser acusado:
+        // logo depois de um clique de aba o esqueleto aparece por um instante, e isso é a tela trabalhando, não defeito
+        // (triagem da v113: os dois "ficou carregando" do primeiro passeio eram este instante).
+        try
+        {
+            await pagina.WaitForFunctionAsync(
+                "() => ![...document.querySelectorAll('[data-estado=carregando]')].some(e => e.offsetParent !== null)", null, new() { Timeout = 10_000 });
+        }
+        catch (TimeoutException)
+        {
+            // não saiu: é o achado, a medida abaixo o acusa
+        }
+
         return await pagina.EvaluateAsync<string[]>(
             """
             (aConferir) => {
