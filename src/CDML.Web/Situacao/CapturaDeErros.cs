@@ -159,7 +159,9 @@ public sealed class CapturaDeErros(ErrosPorGravar porGravar, TimeProvider relogi
     private string TelaDoPedido()
     {
         if (pedido.HttpContext is not { } http) return "(fora de tela)";
-        return http.GetEndpoint() is RouteEndpoint rota && rota.RoutePattern.RawText is { } molde ? Medidores.TelaDe(molde) : "(sem rota)";
+        if (http.GetEndpoint() is not RouteEndpoint rota || rota.RoutePattern.RawText is not { } molde) return "(sem rota)";
+        // A conexão do Blazor fora de uma ação (sem tela conhecida) casaria com "/_blazor" e viraria "/{id}", que não diz nada.
+        return molde.TrimStart('/').StartsWith("_blazor", StringComparison.Ordinal) ? "(fora de tela)" : Medidores.TelaDe(molde);
     }
 
     private sealed class Ouvinte(CapturaDeErros captura) : ILogger
