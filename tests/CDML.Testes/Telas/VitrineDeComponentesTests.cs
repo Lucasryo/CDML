@@ -48,7 +48,7 @@ public class VitrineDeComponentesTests : ContextoDasTelas
     }
 
     [Fact]
-    public void O_pop_out_abre_um_por_vez()
+    public void O_pop_out_so_existe_depois_do_clique_e_abre_um_so()
     {
         VerComoMaster();
         var t = RenderComponent<VitrineDeComponentes>();

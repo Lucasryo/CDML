@@ -1,5 +1,5 @@
 @* v113 · Editar direto na célula (um campo só, sem abrir janela). A célula é um botão com o valor; o clique troca o botão
-   por um campo com Salvar e Cancelar. Enter grava (ao SOLTAR a tecla, lição da v93: o campo entrega o valor no "change"),
+   por um campo com Salvar e Cancelar. Enter grava (ao SOLTAR a tecla, lição da v93: o campo entrega o valor no "change"; e só o Enter apertado dentro da edição),
    Esc cancela, o erro aparece embaixo (role=alert) e o foco volta ao botão da mesma célula.
    A tela diz qual célula está aberta (uma por vez), grava e passa a frase do erro; o componente cuida do campo, do teclado
    e do foco (que volta ao botão mesmo quando a tela relê a lista e a célula nasce de novo).
@@ -64,11 +64,11 @@ else
     private ElementReference _trecho;
     private decimal? _valor;
     private string? _texto;
-    private bool _gravando, _naoLeu, _estavaAberta, _focarCampo;
+    private bool _gravando, _naoLeu, _estavaAberta, _focarCampo, _enterAqui;
 
     protected override void OnParametersSet()
     {
-        if (Aberta && !_estavaAberta) { _valor = Valor; _texto = ValorDoTexto; _naoLeu = false; _focarCampo = true; }
+        if (Aberta && !_estavaAberta) { _valor = Valor; _texto = ValorDoTexto; _naoLeu = false; _focarCampo = true; _enterAqui = false; }
         if (!Aberta && _estavaAberta) DevolverOFoco();
         _estavaAberta = Aberta;
     }
@@ -94,8 +94,20 @@ else
 
     private Task AbrirAsync() => Pode ? OnAbrir.InvokeAsync() : Task.CompletedTask;
     private Task FecharAsync() => OnFechar.InvokeAsync();
-    private Task Tecla(KeyboardEventArgs e) => e.Key == "Escape" ? FecharAsync() : Task.CompletedTask;
-    private Task SoltouAsync(KeyboardEventArgs e) => e.Key == "Enter" ? SalvarAsync() : Task.CompletedTask;
+    private Task Tecla(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") return FecharAsync();
+        if (e.Key == "Enter") _enterAqui = true;
+        return Task.CompletedTask;
+    }
+
+    // O Enter só grava se foi apertado aqui dentro: o soltar do Enter que ABRIU a célula (apertado no botão) cai no campo e não conta.
+    private Task SoltouAsync(KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter" || !_enterAqui) return Task.CompletedTask;
+        _enterAqui = false;
+        return SalvarAsync();
+    }
 
     private async Task SalvarAsync()
     {

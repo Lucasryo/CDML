@@ -53,7 +53,25 @@ public class CelulaEditavelTests : ContextoDasTelas
         var e = new Estado();
         var c = Dinheiro(e, pode: false);
         c.Find("button.preco-celula").HasAttribute("disabled").Should().BeTrue();
+        // O navegador não entrega clique de botão desligado; se entregasse (ou por script), a célula também não abre.
+        c.Find("button.preco-celula").Click();
         e.Aberta.Should().BeFalse();
+        c.FindAll("#cel").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void O_soltar_do_Enter_que_abriu_a_celula_nao_grava()
+    {
+        // Enter no botão abre a célula; o foco vai para o campo e o "soltar" da mesma tecla cai lá dentro. Não é um "gravar".
+        var e = new Estado();
+        var c = Dinheiro(e);
+        c.Find("button.preco-celula").Click();
+        c.Find(".preco-edicao").KeyUp("Enter");
+        e.Gravacoes.Should().Be(0, "o Enter foi apertado no botão, fora da edição");
+        e.Aberta.Should().BeTrue("a célula continua aberta, com o campo");
+        c.Find(".preco-edicao").KeyDown("Enter");
+        c.Find(".preco-edicao").KeyUp("Enter");
+        e.Gravacoes.Should().Be(1, "Enter apertado e solto dentro da edição grava");
     }
 
     [Fact]
@@ -137,6 +155,7 @@ public class CelulaEditavelTests : ContextoDasTelas
         c.Find(".preco-edicao").ClassList.Should().Contain("preco-edicao--texto");
         c.Find("#cel").GetAttribute("value").Should().Be("40");
         c.Find("#cel").Input("55");
+        c.Find(".preco-edicao").KeyDown("Enter");
         c.Find(".preco-edicao").KeyUp("Enter");
         e.TextoGravado.Should().Be("55");
         c.FindAll("#cel").Should().BeEmpty();
@@ -163,6 +182,7 @@ public class CelulaEditavelTests : ContextoDasTelas
         t.Find("[data-erro-da-celula]").TextContent.Should().Be("Informe o estoque mínimo.");
 
         NaFila(t, () => t.Find("#es-minimo").Input("15"));
+        NaFila(t, () => t.Find(".preco-edicao").KeyDown("Enter"));
         NaFila(t, () => t.Find(".preco-edicao").KeyUp("Enter"));
         Esperar(t, () => t.FindAll("#es-minimo").Count == 0 && t.FindAll("[data-item]").Count > 0 && celula().TextContent.Trim() == "15");
         t.Find("[data-linha-item='Gaze estéril']").TextContent.Should().NotContain("Repor", "22 em estoque com mínimo 15 não pede reposição");

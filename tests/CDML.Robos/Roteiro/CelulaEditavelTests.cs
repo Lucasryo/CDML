@@ -48,21 +48,40 @@ public sealed class CelulaEditavelTests(AmbienteDosRobos ambiente) : RoboBase(am
         await Expect(botao).ToHaveTextAsync(antes);
 
         s.Passo($"Enter grava o mínimo {novo}; a lista relê e o foco volta à mesma célula");
-        await botao.ClickAsync();
-        await campo.FillAsync(novo);
-        await campo.PressAsync("Enter");
-        await Expect(campo).ToHaveCountAsync(0, new() { Timeout = 15_000 });
-        await Expect(botao).ToHaveTextAsync(novo, new() { Timeout = 15_000 });
-        await Expect(botao).ToBeFocusedAsync(new() { Timeout = 10_000 });
-        await s.ConferirAsync("depois de gravar o mínimo");
-        await CapturarAsync(p, $"{largura}-celula-editavel-estoque-gravada");
+        try
+        {
+            await botao.ClickAsync();
+            await campo.FillAsync(novo);
+            await campo.PressAsync("Enter");
+            await Expect(campo).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+            await Expect(botao).ToHaveTextAsync(novo, new() { Timeout = 15_000 });
+            await Expect(botao).ToBeFocusedAsync(new() { Timeout = 10_000 });
+            await s.ConferirAsync("depois de gravar o mínimo");
+            await CapturarAsync(p, $"{largura}-celula-editavel-estoque-gravada");
 
-        s.Passo("O mínimo volta ao que era");
-        await botao.ClickAsync();
-        await campo.FillAsync(antes);
-        await p.Locator("[data-acao=salvar-minimo]").ClickAsync();
-        await Expect(campo).ToHaveCountAsync(0, new() { Timeout = 15_000 });
-        await Expect(botao).ToHaveTextAsync(antes, new() { Timeout = 15_000 });
+            s.Passo("Enter no botão abre a célula e não grava sozinho: o campo fica aberto");
+            await botao.FocusAsync();
+            await p.Keyboard.PressAsync("Enter");
+            await Expect(campo).ToBeFocusedAsync(new() { Timeout = 10_000 });
+            await Expect(campo).ToHaveValueAsync(novo);
+            await p.Keyboard.PressAsync("Escape");
+            await Expect(campo).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        }
+        finally
+        {
+            // O mínimo da prévia vale para todos os robôs: volta ao que era mesmo se um passo acima falhar.
+            s.Passo("O mínimo volta ao que era");
+            if (await campo.CountAsync() > 0) await p.Keyboard.PressAsync("Escape");
+            await Expect(campo).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+            if ((await botao.InnerTextAsync()).Trim() != antes)
+            {
+                await botao.ClickAsync();
+                await campo.FillAsync(antes);
+                await p.Locator("[data-acao=salvar-minimo]").ClickAsync();
+                await Expect(campo).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+                await Expect(botao).ToHaveTextAsync(antes, new() { Timeout = 15_000 });
+            }
+        }
     }, largura, altura, toque: largura < 1024);
 
     /// <summary>A edição cabe na janela: nada sai pela direita nem empurra a página de lado.</summary>
