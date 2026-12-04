@@ -124,7 +124,7 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
         Func<string?, string?>? autor = null) =>
         new(d.Id, d.AtendimentoId, d.Tipo, d.Codigo, d.Titulo, d.Texto, d.Especialidade, d.Cid, d.Itens, paciente, idade, cpf, autor?.Invoke(d.ProfissionalNome) ?? d.ProfissionalNome,
             prof is null ? null : $"{prof.Conselho} {prof.NumeroNoConselho}/{prof.UfDoConselho}",
-            ClinicaNoDocumento.De(config), d.Data, d.EmitidoEm, ProfissionalId: d.ProfissionalId);
+            ClinicaNoDocumento.De(config), d.Data, d.EmitidoEm, ProfissionalId: d.ProfissionalId, Medidas: MedidasGuardadas.DoJson(d.Medidas));
 
     public async Task<ClinicaNoDocumento> ClinicaAsync(CancellationToken ct = default) => ClinicaNoDocumento.De(await ConfiguracaoAsync(ct).ConfigureAwait(false));
 

@@ -32,6 +32,16 @@
     return true;
   }
 
+  // A frase pronta das medidas do laudo (v111): entra onde está o cursor do texto (ou no fim), com o espaço que faltar de cada lado.
+  function inserirFrase(alvo, frase) {
+    var el = campo(alvo);
+    if (!el || !frase) return false;
+    var ini = typeof el.selectionStart === "number" ? el.selectionStart : el.value.length;
+    var fim = typeof el.selectionEnd === "number" ? el.selectionEnd : ini;
+    var antes = el.value.slice(0, ini), depois = el.value.slice(fim);
+    return inserir(alvo, (antes && !/\s$/.test(antes) ? " " : "") + frase + (depois && !/^\s/.test(depois) ? " " : ""));
+  }
+
   function mostrarParcial(texto) {
     if (!ativo) return;
     var p = document.querySelector('[data-ditado-parcial="' + ativo.alvo + '"]');
@@ -110,6 +120,7 @@
     suportado: function () { return !!Reconhecedor; },
     iniciar: iniciar,
     parar: parar,
-    inserir: inserir
+    inserir: inserir,
+    inserirFrase: inserirFrase
   };
 })();

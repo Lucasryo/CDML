@@ -134,7 +134,8 @@
     private Guid? _pacienteId;
     private string? _paciente, _tipo, _texto, _titulo, _especialidade, _cid, _dias = "1", _itens, _orientacoes, _exame, _indicacao;
     private Guid? _modeloId, _assinanteId;
-    private bool _cidAutorizado, _aberto, _gravando, _lendoFicha, _falhaDaFicha, _zoomReal, _ditadoLigado = true;
+    private bool _cidAutorizado, _aberto, _gravando, _lendoFicha, _falhaDaFicha, _zoomReal, _ditadoLigado = true, _medidasLigadas;
+    private MedidasDoFluxo _medidas = new(); // v111: as medidas do laudo (MedidasNoLaudo); na emissão, fica a que o texto traz
     private QuemAssina? _quem;
     private FichaNoDocumento? _ficha;
     private ResultadoDaAcao? _r;
@@ -206,7 +207,7 @@
     {
         (_passo, _primeiro, _tipo, _texto, _titulo, _especialidade, _cid, _dias, _itens, _orientacoes, _exame, _indicacao) =
             (1, 1, null, null, null, null, null, "1", null, null, null, null);
-        (_modeloId, _assinanteId, _cidAutorizado, _r, _quem, _ficha, _alertas, _zoomReal, _falhaDaFicha) = (null, null, false, null, null, null, [], false, false);
+        (_modeloId, _assinanteId, _cidAutorizado, _r, _quem, _ficha, _alertas, _zoomReal, _falhaDaFicha, _medidas) = (null, null, false, null, null, null, [], false, false, new MedidasDoFluxo());
     }
 
     private void Aplicar(RascunhoDoDocumento r)
@@ -231,6 +232,7 @@
             (_modelos, _ligado, _cuidaDaClinica) = (lidos.Textos, lidos.Ligado, lidos.CuidaDaClinica);
             _modelosDeReceita = await Servico.ModelosAsync();
             _ditadoLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.DitadoPorVoz);
+            _medidasLigadas = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoLaudo.MedidasNoLaudo);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Novo documento: modelos não lidos"); }
     }
@@ -271,7 +273,7 @@
     {
         if (_tipo == tipo) return;
         (_tipo, _r, _alertas, _modeloId, _titulo, _especialidade) = (tipo, null, [], null, null, null);
-        (_texto, _textoDoModelo) = (null, null);
+        (_texto, _textoDoModelo, _medidas) = (null, null, new MedidasDoFluxo());
         // O sistema preenche o que sabe: com um modelo só do tipo, ele já vem (receita, atestado e exame, nunca sozinhos: v105).
         if (_tipo is "laudo" or "encaminhamento" or "termo" && ModelosDoTipo() is [var unico]) await UsarModeloAsync(unico);
     }
@@ -484,7 +486,7 @@
         },
         Vazio(_titulo), tipo == "controle" ? null : Vazio(_texto), Vazio(_especialidade),
         tipo is "laudo" or "encaminhamento" ? Atestado.CidQueVai(_cid, _cidAutorizado) : null, _cidAutorizado,
-        tipo == "controle" ? Linhas() : null, _modeloId);
+        tipo == "controle" ? Linhas() : null, _modeloId, tipo == "laudo" && _medidasLigadas ? _medidas.Medidas : null);
 
     /// <summary>Recusado: a frase junto do campo, no passo dele. Gravado: a folha, com a impressão aberta (?imprimir=1).</summary>
     private void DepoisDeEmitir(string? folha)
@@ -517,9 +519,6 @@
         Limpar();
         return OnFechar.InvokeAsync();
     }
-}
-
-@code {
     // ── Os passos ─────────────────────────────────────────────────────────────────────────────────────────────────────
     private RenderFragment PassoPaciente => __builder =>
     {
@@ -716,6 +715,7 @@
 
     private RenderFragment FolhaAoLado => __builder =>
     {
+        @if (Passo == "texto" && _tipo == "laudo" && _medidasLigadas) {<MedidasNoLaudo Titulo="@_titulo" PacienteId="_pacienteId" Alvo="@IdDoTexto" Estado="_medidas" DitadoLigado="_ditadoLigado" />}
         <div class="doc-ao-vivo" aria-label="Prévia da folha" role="region" data-folha-ao-lado>
             <div class="folha-viva-cab"><span>Prévia ao vivo</span><span data-folha-paginas aria-live="polite"></span></div>
             <div class="folha-viva" data-folha-viva>@Folha</div>

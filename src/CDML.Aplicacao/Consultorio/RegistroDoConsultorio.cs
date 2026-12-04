@@ -22,6 +22,7 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IServicoDosDocumentos, ServicoDosDocumentos>();
         servicos.AddScoped<IDocumentosProfissionais, DocumentosProfissionais>();
         servicos.AddScoped<IConsultasDosDocumentos, ConsultasDosDocumentos>();
+        servicos.AddScoped<IMedidasDosLaudos, MedidasDosLaudos>(); // v111: as medidas dos laudos anteriores (comparar)
 
         // O núcleo clínico: alergias e problemas, central de documentos e leituras do prontuário (LGPD). A base de medicamentos é
         // o catálogo inicial até a DCB da ANVISA entrar.

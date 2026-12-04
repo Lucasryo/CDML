@@ -74,6 +74,16 @@ public sealed class DocumentoClinico
 
     public DateTimeOffset EmitidoEm { get; private set; }
 
+    /// <summary>v111: as medidas que o médico informou no laudo (<see cref="MedidasGuardadas"/>, JSON); nulo sem medidas e nos outros tipos.</summary>
+    public string? Medidas { get; private set; }
+
+    /// <summary>
+    /// Guarda as medidas do laudo junto dele, na emissão: só as que o texto final traz (<see cref="MedidasGuardadas.QueEstaoNoTexto"/>).
+    /// Só o laudo tem medidas; o texto da folha não muda.
+    /// </summary>
+    public void GuardarMedidas(IEnumerable<MedidaDoLaudo>? medidas) =>
+        Medidas = Tipo == TipoDeDocumentoClinico.Laudo ? MedidasGuardadas.ParaJson(MedidasGuardadas.QueEstaoNoTexto(medidas, Texto)) : null;
+
     /// <summary>
     /// Emite o documento. Como a receita e o atestado, vale também depois de finalizado (o laudo pedido dias depois): o que
     /// fica imutável é a evolução. O CID só entra com a autorização do paciente, como no atestado.

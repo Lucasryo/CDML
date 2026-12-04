@@ -14,7 +14,7 @@ namespace CDML.Aplicacao.Consultorio;
 /// Os atos dos documentos novos, das fichas estruturadas e dos atalhos do médico. Cada ato é um salvamento só; a trilha diz o
 /// que foi feito (o código do documento), nunca o conteúdo clínico.
 /// </summary>
-public sealed partial class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
+public sealed partial class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDosDocumentos
 {
     public Task<Resultado<DocumentoClinicoNaTela>> EmitirAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct = default) =>
@@ -79,6 +79,12 @@ public sealed partial class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsua
 
         var d = DocumentoClinico.Emitir(o, documento.Tipo, titulo, texto, documento.Especialidade, documento.Cid,
             documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, AutorClinico, Agora);
+        // v111: as medidas do laudo ficam junto dele (só as que o texto traz); a folha só leva o texto. Recurso desligado: nenhuma.
+        if (documento.Medidas is { Count: > 0 } && await CDML.Aplicacao.Recursos.RecursoNoMotor.LigadoAsync(recursos, CDML.Dominio.Recursos.RecursosDoLaudo.MedidasNoLaudo, ct).ConfigureAwait(false))
+        {
+            d.GuardarMedidas(documento.Medidas);
+        }
+
         Dados.Adicionar(d);
         var (pacienteDoDocumento, _) = await PacienteAsync(o.PacienteId, ct).ConfigureAwait(false);
         await RegistrarNaCentralAsync(RotulosDosDocumentos.ParaCentral(d.Tipo), d.Id, o, d.Titulo,
