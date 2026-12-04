@@ -74,6 +74,7 @@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/manual.css")" />@* o manual visual (Configuração › Manual visual, v98 item 17) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/treinamento.css")" />@* a aba Treinamento (vídeos por perfil) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/painel-do-paciente.css")" />@* o painel do paciente no atendimento (fase 2 da nova evolução) *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/corpo-no-tempo.css")" />@* v111: "O corpo no tempo" (mapa do corpo) e "Antes e depois" (fotos da ficha) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/chat.css")" />@* o chat da equipe (ícone ao lado do sino e o painel) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/celular.css")" />@* celular e tablet (abaixo de 1024): pop-out em tela cheia, sem zoom ao digitar *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/moldura.css")" />@* a moldura: trilho dos setores, barra do setor, barra flutuante e gaveta do celular *@
@@ -93,6 +94,7 @@
     <script src="@Arquivos.Endereco("js/cdml-painel-de-chamada.js")"></script>@* o som do painel da sala de espera, só depois de alguém tocar na tela (window.cdmlPainel) *@
     <script src="@Arquivos.Endereco("js/webcam.js")"></script>@* a foto do paciente pela webcam do balcão, sem serviço externo (window.cdmlWebcam) *@
     <script src="@Arquivos.Endereco("js/cdml-ditado.js")"></script>@* o ditado por voz do atendimento, pelo reconhecimento do próprio navegador (window.cdmlDitado) *@
+    <script src="@Arquivos.Endereco("js/cdml-antes-e-depois.js")"></script>@* v111: o divisor do "Antes e depois" (só leva o valor do controle para o corte da foto) *@
     <script src="@Arquivos.Endereco("js/cdml-pwa.js")"></script>@* o app no celular: service worker (só HTTPS, só estático e a página "sem internet") e o "Instalar no celular" *@
     @* A reconexão em português (dono, 24/11/2026). v106 (defeito da produção, 02/12/2026): caiu o circuito, o aviso BLOQUEIA a tela
        (cliques sem servidor não gravam e não podem parecer gravar) e a página recarrega sozinha; o cdml-reconexao.js decide quando. *@
