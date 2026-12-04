@@ -97,3 +97,30 @@ estável de outubro de 2025). É gerado por `python3 tools/gerar-tokens-w3c.py`;
 | DX | As ferramentas de design leem os tokens sem copiar à mão; a divergência reprova no teste, com a frase do que rodar. |
 | CX | Sem custo e sem serviço de fora; o arquivo é aberto e fica no repositório. |
 | UI | Mesmos valores; a fonte única continua sendo o `tokens.css`. |
+
+## 5. A tela vazia ensina o próximo passo
+
+**O que mudou.** O `EstadoVazio` (o componente único do "não há nada") ganhou `Passo` e `PassoHref`: quando o que falta se
+faz em OUTRA tela, o vazio leva até lá com um botão secundário (`data-acao="proximo-passo"`). O botão só aparece para quem
+pode abrir a tela de destino; para os outros fica a frase.
+
+**Inventário (04/12/2026).** 171 usos de `EstadoVazio`; 67 já tinham ação da própria tela; 104 só a frase. Nenhum vazio
+feito à mão fora do componente (o `VazioDoFiltro` é o outro estado, de propósito). Dos 104, ganharam o passo os sete cujo
+texto mandava a pessoa a outra tela: Salas e painel (Equipe), guia de Encaixe (Agenda), ficha › Pacotes (Pacotes), fluxo do
+pacote sem catálogo (Pacotes), convênio não encontrado (Convênios), horários bloqueados (Agenda) e Meus modelos para quem
+não é profissional (Documentos). Três frases ficaram mais curtas.
+
+**Decisões.**
+- Um botão só, secundário: o vazio não disputa com o botão principal da tela.
+- Rótulo "verbo + lugar" ("Abrir a Agenda"), sem frase.
+- Vazio dentro de um fluxo com coisa digitada (receber, emitir documento) NÃO ganhou botão de saída: sair perderia o que
+  foi digitado.
+- Vazio "passivo" ("aparece aqui quando…") fica como está: não há passo para a pessoa dar.
+- Vazio cujo passo é um botão da própria tela (Novo…) não foi mexido nesta rodada: a ação já está no cabeçalho.
+
+| Lente | O que este item faz |
+|---|---|
+| UX | Onde a frase mandava procurar outra tela, agora há um clique. |
+| DX | Dois parâmetros no componente que já existia; a permissão é a mesma das rotas (`PermissaoDasTelas`). Testes de tela e robô `VazioComPassoTests`. |
+| CX | Menos "onde fica isso?" no primeiro uso. |
+| UI | Mesmo desenho do vazio; o botão é o secundário do sistema; alvo de 48 no celular. |
