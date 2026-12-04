@@ -53,10 +53,12 @@ public class MesQueVemAiNoBancoTests
         m.Fatos.SaldoHoje.Should().Be(caixa.SaldoHoje);
         m.Saidas.Should().Be(caixa.Dias.Sum(p => p.Saidas));
 
-        // A conta da Bia (a receber) já entrou pelos horários: não aparece de novo em contas a receber.
-        m.Fatos.ContasAReceber.Should().Be(0m);
-        m.Entradas.Provavel.Should().Be(350m);
-        m.SaldoNoFim.Provavel.Should().Be(caixa.SaldoHoje + 350m - m.Saidas);
+        // A conta da Bia (a receber) já entrou pelos horários: não aparece de novo em contas a receber (seriam R$ 700). Os R$ 350
+        // que ficam são a conta do horário de HOJE do cenário, ainda não recebida: vence hoje e é conta a receber de verdade.
+        caixa.Dias.Where(p => p.Dia <= m.Ate).Sum(p => p.Entradas).Should().Be(700m, "a Previsão de caixa vê as duas contas em aberto");
+        m.Fatos.ContasAReceber.Should().Be(350m);
+        m.Entradas.Provavel.Should().Be(700m);
+        m.SaldoNoFim.Provavel.Should().Be(caixa.SaldoHoje + 700m - m.Saidas);
     }
 
     [FatoComBanco]

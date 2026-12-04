@@ -41,7 +41,7 @@ public class MesQueVemAiTests
         m.Frases.Should().Equal(
             "Nos próximos 30 dias (de 13/11 a 12/12) há 40 horários marcados, que somam R$ 10.000,00 se todos vierem. 2 estão sem preço e ficaram fora do valor.",
             "Nas últimas 2 semanas com movimento, de cada 100 marcados vieram 85 (a pior semana teve 80, a melhor 90). Por isso a receita provável é R$ 8.500,00, entre R$ 8.000,00 e R$ 9.000,00.",
-            "Devem entrar no caixa R$ 6.100,00 (entre R$ 5.800,00 e R$ 6.400,00): a parte do particular ainda não paga e R$ 1.000,00 de contas a receber.",
+            "Devem entrar no caixa R$ 6.100,00 (entre R$ 5.800,00 e R$ 6.400,00): a parte do particular ainda não paga e R$ 1.000,00 de contas a receber, contando as que vencem hoje.",
             "Os R$ 1.500,00 de convênio não entram no caixa destes 30 dias: o convênio paga depois.",
             "Com o saldo de hoje, R$ 500,00, o caixa deve chegar a 12/12 com -R$ 400,00 (entre -R$ 700,00 e -R$ 100,00).",
             "Há R$ 300,00 a receber já vencidos, que não entram na conta.",
@@ -57,7 +57,7 @@ public class MesQueVemAiTests
         m.Receita.Should().Be(new FaixaProvavel(10000m, 10000m, 10000m));
         m.SaldoNoFim.Provavel.Should().Be(500m + 7000m - 1000m);
         m.Frases.Should().Contain("Ainda não há 2 semanas de histórico de faltas: a conta considera que todos vêm, e o valor real tende a ser menor.");
-        m.Frases.Should().Contain("Devem entrar no caixa R$ 7.000,00: a parte do particular ainda não paga e R$ 1.000,00 de contas a receber.");
+        m.Frases.Should().Contain("Devem entrar no caixa R$ 7.000,00: a parte do particular ainda não paga e R$ 1.000,00 de contas a receber, contando as que vencem hoje.");
         m.Frases.Should().NotContain(f => f.Contains("convênio", StringComparison.Ordinal) || f.Contains("vencidos", StringComparison.Ordinal));
     }
 

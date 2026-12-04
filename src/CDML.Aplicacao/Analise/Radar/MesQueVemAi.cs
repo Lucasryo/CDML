@@ -94,7 +94,7 @@ public static class RegrasDoMesQueVem
                 : $"Nas últimas {c.Semanas} semanas com movimento, de cada 100 marcados vieram {Cem(c.Provavel)} (a pior semana teve {Cem(c.Menor)}, a melhor {Cem(c.Maior)}). Por isso a receita provável é {Reais(receita.Provavel)}, entre {Reais(receita.Menor)} e {Reais(receita.Maior)}.");
         }
 
-        frases.Add($"Devem entrar no caixa {EmFaixa(entradas)}: a parte do particular ainda não paga e {Reais(f.ContasAReceber)} de contas a receber.");
+        frases.Add($"Devem entrar no caixa {EmFaixa(entradas)}: a parte do particular ainda não paga e {Reais(f.ContasAReceber)} de contas a receber, contando as que vencem hoje.");
         if (f.ReceitaDeConvenio > 0m) frases.Add($"Os {Reais(f.ReceitaDeConvenio)} de convênio não entram no caixa destes {LimiaresDoMesQueVem.Dias} dias: o convênio paga depois.");
         frases.Add($"Com o saldo de hoje, {Reais(f.SaldoHoje)}, o caixa deve chegar a {Data(ate)} com {EmFaixa(saldo)}.");
         if (f.VencidoAReceber > 0m) frases.Add($"Há {Reais(f.VencidoAReceber)} a receber já vencidos, que não entram na conta.");
