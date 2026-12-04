@@ -127,14 +127,17 @@ public sealed class CopilotoDoConsultorioTests(AmbienteDosRobos ambiente) : Robo
 
                 if (!retornoJaPedido)
                 {
-                    s.Passo("Retorno: a ficha pede o retorno e some");
+                    // A prévia é uma só para todos os robôs e o retorno pedido não tem desfazer: confirmar aqui tirava do robô dos kits
+                    // o único atendimento onde conferir o retorno do kit. O "confirmar grava o retorno" fica no teste de tela
+                    // (CopilotoDoConsultorioTelaTests); aqui, a ficha abre com os dias escritos e cancelar não grava nada.
+                    s.Passo("Retorno: a ficha abre com os dias escritos e cancelar não pede nada");
                     await p.Locator("main [data-ficha=Retorno] [data-acao=abrir-ficha]").ClickAsync();
                     var retorno = p.Locator("[data-ficha-aberta=Retorno]");
                     await Expect(retorno.Locator("#ficha-dias")).ToHaveValueAsync("30");
-                    await retorno.Locator("[data-acao=confirmar-ficha]").ClickAsync();
+                    await retorno.Locator("[data-acao=cancelar-ficha]").ClickAsync();
                     await Expect(p.Locator("[data-ficha-aberta]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
-                    await Expect(p.Locator("main [data-retorno-pedido]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-                    await Expect(p.Locator("main [data-ficha=Retorno]")).ToHaveCountAsync(0);
+                    await Expect(p.Locator("main [data-retorno-pedido]")).ToHaveCountAsync(0);
+                    await Expect(p.Locator("main [data-ficha=Retorno]")).ToHaveCountAsync(1);
                 }
 
                 await ConferirAsync("depois-das-fichas", "main [data-campo-evolucao]");
