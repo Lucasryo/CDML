@@ -59,7 +59,8 @@ public sealed class ServicoDosAvisosDoPaciente(IDadosDoFinanceiro dados, IUsuari
         {
             var a = l.A;
             avisos.TryGetValue(a.Id, out var aviso);
-            var avisouChegada = aviso?.ChegadaAvisadaEm;
+            // O aviso só vale para o dia do horário: remarcado para outro dia, o aviso antigo não conta e o botão volta.
+            var avisouChegada = aviso?.ChegadaNoDia(a.Data);
             var naClinica = a.Situacao == SituacaoDoAgendamento.Chegou;
             // A vez é lida só para a consulta de HOJE com a chegada registrada (uma, na prática): não é uma leitura por linha da lista.
             var vez = vezLigada && naClinica && a.Data == hoje ? await VezAsync(a, ct).ConfigureAwait(false) : null;
@@ -69,7 +70,7 @@ public sealed class ServicoDosAvisosDoPaciente(IDadosDoFinanceiro dados, IUsuari
                 chegueiLigado && avisouChegada is null && RegrasDoAvisoDoPaciente.PodeAvisarChegada(a.Data, a.Inicio, a.Situacao, a.SemHorario, agora),
                 chegueiLigado && !naClinica ? avisouChegada : null,
                 atrasoLigado && avisouChegada is null && RegrasDoAvisoDoPaciente.PodeAvisarAtraso(a.Data, a.Inicio, a.Situacao, a.SemHorario, agora),
-                atrasoLigado && !naClinica && avisouChegada is null ? aviso?.AtrasoEmMinutos : null,
+                atrasoLigado && !naClinica && avisouChegada is null ? aviso?.AtrasoNoDia(a.Data) : null,
                 naClinica, vez);
             if (consulta.TemOQueMostrar) lista.Add(consulta);
             if (lista.Count == MaximoDeCartoes) break;
@@ -94,7 +95,7 @@ public sealed class ServicoDosAvisosDoPaciente(IDadosDoFinanceiro dados, IUsuari
             }
 
             var aviso = await AvisoAsync(a, ct).ConfigureAwait(false);
-            aviso.AvisarChegada(Agora);
+            aviso.AvisarChegada(Agora, a.Data);
             var paciente = await NomeDoPacienteAsync(pacienteId, ct).ConfigureAwait(false);
             Dados.Adicionar(RegistroDeAuditoria.Novo("portal.aviso-de-chegada", nameof(Agendamento), a.Id,
                 $"{paciente} avisou pelo portal que chegou às {Agora:HH\\:mm} (horário das {a.Inicio:HH\\:mm}); a recepção confirma a chegada", null, PeloPaciente, Agora));
@@ -114,7 +115,8 @@ public sealed class ServicoDosAvisosDoPaciente(IDadosDoFinanceiro dados, IUsuari
             }
 
             var aviso = await AvisoAsync(a, ct).ConfigureAwait(false);
-            aviso.AvisarAtraso(minutos, Agora);
+            // Os mesmos minutos de antes: nada mudou, nada a gravar, a auditar nem a avisar à recepção.
+            if (!aviso.AvisarAtraso(minutos, Agora, a.Data)) return;
             var paciente = await NomeDoPacienteAsync(pacienteId, ct).ConfigureAwait(false);
             Dados.Adicionar(RegistroDeAuditoria.Novo("portal.aviso-de-atraso", nameof(Agendamento), a.Id,
                 $"{paciente} avisou pelo portal que vai se atrasar {minutos} min (horário das {a.Inicio:HH\\:mm}); o horário não mudou", null, PeloPaciente, Agora));
@@ -140,7 +142,16 @@ public sealed class ServicoDosAvisosDoPaciente(IDadosDoFinanceiro dados, IUsuari
             await ContaDoAgendamento.AlinharAsync(Dados, a, PeloPaciente, Agora, Hoje, (acao, entidade, id, resumo, motivo) =>
                 Dados.Adicionar(RegistroDeAuditoria.Novo(acao, entidade, id, resumo, motivo, PeloPaciente, Agora)), ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            Publicar(a);
         }, ct);
+
+    public async Task<bool> TemPresencaConfirmadaAsync(Guid pacienteId, CancellationToken ct = default)
+    {
+        var hoje = Hoje;
+        var nome = PeloPaciente.Nome;
+        return await Dados.ExisteAsync(Dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.Data >= hoje
+            && a.Situacao == SituacaoDoAgendamento.Confirmado && a.ConfirmadoPorNome == nome), ct).ConfigureAwait(false);
+    }
 
     // ═════════════ O lado da recepção ═════════════
 
@@ -157,10 +168,12 @@ public sealed class ServicoDosAvisosDoPaciente(IDadosDoFinanceiro dados, IUsuari
             join a in Dados.Ler<Agendamento>().Where(a => a.Data == dia && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado))
                 on v.AgendamentoId equals a.Id
             join c in Dados.Ler<Contraparte>() on a.PacienteId equals c.Id
-            select new { v.AgendamentoId, c.Nome, v.ChegadaAvisadaEm, v.AtrasoEmMinutos }, ct).ConfigureAwait(false);
+            select new { v.AgendamentoId, c.Nome, v.ChegadaAvisadaEm, v.AtrasoEmMinutos, v.AtrasoAvisadoEm, a.Data }, ct).ConfigureAwait(false);
         return linhas
-            .Select(l => new AvisoDoPacienteNaRecepcao(l.AgendamentoId, l.Nome, chegada ? l.ChegadaAvisadaEm : null,
-                atraso && l.ChegadaAvisadaEm is null ? l.AtrasoEmMinutos : null))
+            // O aviso dado para outro dia (antes de remarcar) não vale no dia novo: nem selo de chegada nem de atraso.
+            .Select(l => new { l.AgendamentoId, l.Nome, Chegada = RegrasDoAvisoDoPaciente.NoDia(l.ChegadaAvisadaEm, l.Data) ? l.ChegadaAvisadaEm : null,
+                Atraso = RegrasDoAvisoDoPaciente.NoDia(l.AtrasoAvisadoEm, l.Data) ? l.AtrasoEmMinutos : null })
+            .Select(l => new AvisoDoPacienteNaRecepcao(l.AgendamentoId, l.Nome, chegada ? l.Chegada : null, atraso && l.Chegada is null ? l.Atraso : null))
             .Where(l => l.ChegadaAvisadaEm is not null || l.AtrasoEmMinutos is not null)
             .ToList();
     }

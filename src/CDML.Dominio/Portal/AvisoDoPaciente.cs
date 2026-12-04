@@ -40,8 +40,33 @@ public sealed class AvisoDoPaciente
         return new AvisoDoPaciente { Id = Guid.NewGuid(), AgendamentoId = agendamentoId, PacienteId = pacienteId, CriadoEm = agora };
     }
 
-    public void AvisarChegada(DateTimeOffset agora)
+    /// <summary>Quantas vezes o paciente trocou o atraso avisado no dia do horário (teto: <see cref="RegrasDoAvisoDoPaciente.TrocasDeAtrasoNoDia"/>).</summary>
+    public int TrocasDeAtraso { get; private set; }
+
+    /// <summary>
+    /// O aviso só vale para o DIA do horário: remarcado para outro dia (o agendamento mantém o Id), o aviso antigo não conta.
+    /// A chegada avisada, só se foi avisada no dia (em Brasília) do horário de agora.
+    /// </summary>
+    public DateTimeOffset? ChegadaNoDia(DateOnly diaDoHorario) => RegrasDoAvisoDoPaciente.NoDia(ChegadaAvisadaEm, diaDoHorario) ? ChegadaAvisadaEm : null;
+
+    /// <summary>O atraso avisado, só se foi avisado no dia (em Brasília) do horário de agora.</summary>
+    public int? AtrasoNoDia(DateOnly diaDoHorario) => RegrasDoAvisoDoPaciente.NoDia(AtrasoAvisadoEm, diaDoHorario) ? AtrasoEmMinutos : null;
+
+    /// <summary>O que foi avisado para outro dia (antes de remarcar) sai: o paciente avisa de novo no dia novo.</summary>
+    private void EsquecerOutroDia(DateOnly diaDoHorario)
     {
+        if (ChegadaAvisadaEm is not null && !RegrasDoAvisoDoPaciente.NoDia(ChegadaAvisadaEm, diaDoHorario)) ChegadaAvisadaEm = null;
+        if (AtrasoAvisadoEm is not null && !RegrasDoAvisoDoPaciente.NoDia(AtrasoAvisadoEm, diaDoHorario))
+        {
+            AtrasoEmMinutos = null;
+            AtrasoAvisadoEm = null;
+            TrocasDeAtraso = 0;
+        }
+    }
+
+    public void AvisarChegada(DateTimeOffset agora, DateOnly diaDoHorario)
+    {
+        EsquecerOutroDia(diaDoHorario);
         if (ChegadaAvisadaEm is not null)
         {
             throw new RegraVioladaException(RegrasDoAvisoDoPaciente.FraseJaAvisou, "consulta");
@@ -50,20 +75,34 @@ public sealed class AvisoDoPaciente
         ChegadaAvisadaEm = agora;
     }
 
-    public void AvisarAtraso(int minutos, DateTimeOffset agora)
+    /// <summary>Verdadeiro quando o aviso mudou; os mesmos minutos de antes não são aviso novo (nada a gravar nem a avisar).</summary>
+    public bool AvisarAtraso(int minutos, DateTimeOffset agora, DateOnly diaDoHorario)
     {
         if (!RegrasDoAvisoDoPaciente.AtrasosPossiveis.Contains(minutos))
         {
             throw new RegraVioladaException("Escolha 10, 20 ou 30 minutos.", "atraso");
         }
 
+        EsquecerOutroDia(diaDoHorario);
         if (ChegadaAvisadaEm is not null)
         {
             throw new RegraVioladaException("Você já avisou que chegou.", "atraso");
         }
 
+        if (AtrasoEmMinutos == minutos) return false;
+        if (AtrasoEmMinutos is not null)
+        {
+            if (TrocasDeAtraso >= RegrasDoAvisoDoPaciente.TrocasDeAtrasoNoDia)
+            {
+                throw new RegraVioladaException(RegrasDoAvisoDoPaciente.FraseMuitasTrocas, "atraso");
+            }
+
+            TrocasDeAtraso++;
+        }
+
         AtrasoEmMinutos = minutos;
         AtrasoAvisadoEm = agora;
+        return true;
     }
 }
 
@@ -84,6 +123,17 @@ public static class RegrasDoAvisoDoPaciente
 
     /// <summary>…e "Vou me atrasar" vale até tantos minutos depois do horário (o maior atraso que se avisa).</summary>
     public const int MinutosDepoisParaAvisarAtraso = 30;
+
+    /// <summary>Quantas vezes o paciente troca o atraso avisado no mesmo dia (depois disso, fala com a recepção).</summary>
+    public const int TrocasDeAtrasoNoDia = 3;
+
+    public const string FraseMuitasTrocas = "Você já mudou o aviso de atraso 3 vezes hoje. Fale com a recepção.";
+
+    private static readonly TimeZoneInfo FusoDaClinica = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    /// <summary>O aviso foi dado no dia do horário? O dia do aviso é o de Brasília (nunca a data crua do instante, que pode vir em UTC).</summary>
+    public static bool NoDia(DateTimeOffset? avisadoEm, DateOnly diaDoHorario) =>
+        avisadoEm is { } quando && DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(quando, FusoDaClinica).DateTime) == diaDoHorario;
 
     public const string FraseJaAvisou = "Você já avisou que chegou. Passe na recepção para confirmar a chegada.";
 

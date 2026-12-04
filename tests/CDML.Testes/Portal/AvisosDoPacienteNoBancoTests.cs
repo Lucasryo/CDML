@@ -281,4 +281,110 @@ public class AvisosDoPacienteNoBancoTests
         (await desligado.AvisarChegadaAsync(c.Ana, c.DaAna)).Mensagem.Should().Be(ServicoDosAvisosDoPaciente.FraseDesligado);
         (await a.Banco().Set<AvisoDoPaciente>().CountAsync()).Should().Be(0);
     }
+
+    [FatoComBanco]
+    public async Task Remarcado_para_outro_dia_o_aviso_antigo_nao_vale_o_selo_some_e_o_paciente_avisa_de_novo()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var avisos = a.Servico<IServicoDosAvisosDoPaciente>();
+        var novoDia = new DateOnly(2026, 11, 16); // segunda-feira (a Ana já tem outro horário na sexta)
+        a.Relogio.Hora = new TimeOnly(8, 30);
+        (await avisos.AvisarChegadaAsync(c.Ana, c.DaAna)).Sucesso.Should().BeTrue();
+        (await avisos.AvisarAtrasoAsync(c.Bruna, c.DaBruna, 20)).Sucesso.Should().BeTrue();
+        (await avisos.DoDiaNaRecepcaoAsync(Hoje)).Should().HaveCount(2);
+
+        // A recepção remarca as duas para segunda (o agendamento mantém o Id): o selo sai de hoje e NÃO aparece no dia novo.
+        var agenda = a.Servico<IServicoDaAgenda>();
+        (await agenda.RemarcarAsync(c.DaAna, novoDia, new TimeOnly(9, 0), false)).Sucesso.Should().BeTrue();
+        (await agenda.RemarcarAsync(c.DaBruna, novoDia, new TimeOnly(9, 30), false)).Sucesso.Should().BeTrue();
+        (await AgendamentoAsync(a, c.DaAna)).Data.Should().Be(novoDia);
+        (await avisos.DoDiaNaRecepcaoAsync(Hoje)).Should().BeEmpty();
+        (await avisos.DoDiaNaRecepcaoAsync(novoDia)).Should().BeEmpty("o aviso de ontem não é chegada nem atraso de hoje");
+
+        // No dia novo, 08:30: nada de "avisou" falso na recepção; o "Cheguei" e o "Vou me atrasar" voltam para o paciente.
+        a.Relogio.Hoje = novoDia;
+        var depois = a.Servico<IServicoDosAvisosDoPaciente>();
+        (await depois.DoDiaNaRecepcaoAsync(novoDia)).Should().BeEmpty();
+        var daAna = (await depois.ConsultasComAcoesAsync(c.Ana)).Single(x => x.AgendamentoId == c.DaAna);
+        (daAna.ChegadaAvisadaEm, daAna.PodeAvisarChegada, daAna.PodeAvisarAtraso).Should().Be(((DateTimeOffset?)null, true, true));
+        var daBruna = (await depois.ConsultasComAcoesAsync(c.Bruna)).Single(x => x.AgendamentoId == c.DaBruna);
+        (daBruna.AtrasoAvisado, daBruna.PodeAvisarAtraso).Should().Be(((int?)null, true));
+
+        var r = await depois.AvisarChegadaAsync(c.Ana, c.DaAna);
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await depois.AvisarAtrasoAsync(c.Bruna, c.DaBruna, 20)).Sucesso.Should().BeTrue("os mesmos 20 min de ontem são aviso novo hoje");
+        var naRecepcao = await depois.DoDiaNaRecepcaoAsync(novoDia);
+        naRecepcao.Should().HaveCount(2);
+        naRecepcao.Single(x => x.AgendamentoId == c.DaAna).ChegadaAvisadaEm.Should().Be(a.Relogio.Agora);
+        naRecepcao.Single(x => x.AgendamentoId == c.DaBruna).AtrasoEmMinutos.Should().Be(20);
+        (await a.Banco().Set<AvisoDoPaciente>().CountAsync()).Should().Be(2, "a mesma linha por agendamento, regravada");
+    }
+
+    [FatoComBanco]
+    public async Task Atraso_repetido_nao_audita_de_novo_e_a_quarta_troca_e_recusada()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var avisos = a.Servico<IServicoDosAvisosDoPaciente>();
+        a.Relogio.Hora = new TimeOnly(7, 30);
+        Task<int> TrilhaAsync() => a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.EntidadeId == c.DaAna && x.Acao == "portal.aviso-de-atraso");
+
+        (await avisos.AvisarAtrasoAsync(c.Ana, c.DaAna, 10)).Sucesso.Should().BeTrue();
+        a.Relogio.Hora = new TimeOnly(7, 40);
+        (await avisos.AvisarAtrasoAsync(c.Ana, c.DaAna, 10)).Sucesso.Should().BeTrue("repetir os mesmos minutos não é erro");
+        (await TrilhaAsync()).Should().Be(1, "os mesmos minutos não auditam de novo");
+        (await a.Banco().Set<AvisoDoPaciente>().SingleAsync()).AtrasoAvisadoEm!.Value.ToOffset(TimeSpan.FromHours(-3)).TimeOfDay.Should().Be(new TimeSpan(7, 30, 0));
+
+        foreach (var minutos in new[] { 20, 30, 10 }) (await avisos.AvisarAtrasoAsync(c.Ana, c.DaAna, minutos)).Sucesso.Should().BeTrue();
+        var quarta = await avisos.AvisarAtrasoAsync(c.Ana, c.DaAna, 20);
+        quarta.Sucesso.Should().BeFalse();
+        quarta.Mensagem.Should().Be(RegrasDoAvisoDoPaciente.FraseMuitasTrocas);
+        (await TrilhaAsync()).Should().Be(4, "o primeiro aviso e as três trocas");
+        (await a.Banco().Set<AvisoDoPaciente>().SingleAsync()).AtrasoEmMinutos.Should().Be(10);
+    }
+
+    [FatoComBanco]
+    public async Task Cada_recurso_desligado_tira_o_que_e_dele_no_portal_e_na_recepcao()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoAcesso.ConfigurarRecursos, PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.RegistrarChegada]);
+        var ambiente = a.Servico<AmbienteDosRecursos>().Nome;
+        async Task DesligarAsync(string chave) =>
+            (await a.Servico<IAdministracaoDeRecursos>().MudarAsync(new MudancaPedida(chave, EscopoDoRecurso.Ambiente, ambiente, false, "Teste"))).Sucesso.Should().BeTrue();
+
+        // Tudo ligado, 08:35: a Bruna avisou atraso; a Ana teve a chegada registrada e vê a vez.
+        a.Relogio.Hora = new TimeOnly(8, 35);
+        var ligado = a.Servico<IServicoDosAvisosDoPaciente>();
+        (await ligado.AvisarAtrasoAsync(c.Bruna, c.DaBruna, 20)).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(c.DaAna, new ConferenciaDaChegada("(11) 90000-0003", null, null))).Sucesso.Should().BeTrue();
+        (await ligado.ConsultasComAcoesAsync(c.Ana)).Single(x => x.AgendamentoId == c.DaAna).Vez.Should().NotBeNull();
+        (await ligado.DoDiaNaRecepcaoAsync(Hoje)).Should().ContainSingle(x => x.AgendamentoId == c.DaBruna && x.AtrasoEmMinutos == 20);
+
+        // "Sua vez" desligado: a vez some (e só ela).
+        await DesligarAsync(RecursosDoPortalChegada.SuaVez);
+        var semVez = a.Servico<IServicoDosAvisosDoPaciente>();
+        (await semVez.ConsultasComAcoesAsync(c.Ana)).Should().OnlyContain(x => x.Vez == null).And.NotContain(x => x.AgendamentoId == c.DaAna, "sem a vez, não há o que mostrar de quem já chegou");
+        (await semVez.ConsultasComAcoesAsync(c.Bruna)).Single(x => x.AgendamentoId == c.DaBruna).AtrasoAvisado.Should().Be(20);
+
+        // "Confirmar e atraso" desligado: os dois recusam, os botões e o selo do atraso somem; o "Cheguei" continua.
+        await DesligarAsync(RecursosDoPortalChegada.ConfirmarEAtraso);
+        var semAtraso = a.Servico<IServicoDosAvisosDoPaciente>();
+        (await semAtraso.AvisarAtrasoAsync(c.Bruna, c.DaBruna, 30)).Mensagem.Should().Be(ServicoDosAvisosDoPaciente.FraseDesligado);
+        (await semAtraso.ConfirmarPresencaAsync(c.Ana, c.DaAnaAmanha)).Mensagem.Should().Be(ServicoDosAvisosDoPaciente.FraseDesligado);
+        (await AgendamentoAsync(a, c.DaAnaAmanha)).Situacao.Should().Be(SituacaoDoAgendamento.Agendado);
+        var daBruna = (await semAtraso.ConsultasComAcoesAsync(c.Bruna)).Single(x => x.AgendamentoId == c.DaBruna);
+        (daBruna.PodeAvisarChegada, daBruna.PodeAvisarAtraso, daBruna.PodeConfirmar, daBruna.AtrasoAvisado).Should().Be((true, false, false, (int?)null));
+        (await semAtraso.DoDiaNaRecepcaoAsync(Hoje)).Should().BeEmpty("o selo do atraso some da recepção");
+        (await semAtraso.AvisarChegadaAsync(c.Bruna, c.DaBruna)).Sucesso.Should().BeTrue();
+        (await semAtraso.DoDiaNaRecepcaoAsync(Hoje)).Should().ContainSingle(x => x.AgendamentoId == c.DaBruna && x.ChegadaAvisadaEm != null);
+
+        // Os três desligados: nada no portal, nada na recepção.
+        await DesligarAsync(RecursosDoPortalChegada.Cheguei);
+        var semNada = a.Servico<IServicoDosAvisosDoPaciente>();
+        (await semNada.DoDiaNaRecepcaoAsync(Hoje)).Should().BeEmpty();
+        (await semNada.ConsultasComAcoesAsync(c.Bruna)).Should().BeEmpty();
+        (await semNada.ConsultasComAcoesAsync(c.Ana)).Should().BeEmpty();
+    }
 }

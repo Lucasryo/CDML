@@ -103,6 +103,8 @@ public class AvisosDoPacientePeloNavegadorTests
         // Em Consultas, o mesmo bloco, e "Confirmar presença" da consulta de amanhã com um toque.
         var consultas = await navegador.AbrirAsync("/portal/consultas");
         consultas.Html.Should().Contain("Minhas consultas").And.Contain($"value=\"confirmar:{s.DaAnaAmanha}\"");
+        (await navegador.AbrirAsync("/portal/consultas?avisado=confirmada")).Html.Should().NotContain("Presença confirmada.",
+            "o endereço sozinho não basta: sem consulta confirmada na leitura, a frase não sai");
         (await navegador.EnviarAsync("/portal/consultas", ("Aviso.Acao", $"confirmar:{s.DaAnaAmanha}"))).Destino.Should().Be("/portal/consultas?avisado=confirmada");
         var confirmada = await navegador.AbrirAsync("/portal/consultas?avisado=confirmada");
         confirmada.Html.Should().Contain("Presença confirmada.").And.Contain("Confirmada").And.NotContain($"confirmar:{s.DaAnaAmanha}");

@@ -5,7 +5,7 @@
    "Cheguei", "Vou me atrasar") ou a mostrar (a vez, depois da chegada registrada). Um formulário só, de nome único na página; cada
    botão diz a ação e a consulta. Gravou: a página recarrega pelo endereço (recarregar ou puxar a tela não envia de novo). A página
    que chama passa só o paciente da sessão; o serviço recusa consulta de outro paciente. *@
-@if (Avisado == "confirmada") {<p class="portal__aviso portal__aviso--ok" role="status" data-presenca-confirmada>Presença confirmada.</p>}
+@if (_confirmada) {<p class="portal__aviso portal__aviso--ok" role="status" data-presenca-confirmada>Presença confirmada.</p>}
 @if (_erro is { } erro) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-do-aviso>@erro</p>}
 @if (_consultas.Count > 0 || EhEnvioDaqui)
 {
@@ -35,7 +35,7 @@
 
     private IReadOnlyList<ConsultaComAcoesNoPortal> _consultas = [];
     private string? _erro;
-    private bool _lido;
+    private bool _lido, _confirmada;
 
     private CancellationToken Cancelamento => Http?.RequestAborted ?? CancellationToken.None;
 
@@ -56,6 +56,11 @@
     {
         try { _consultas = await Avisos.ConsultasComAcoesAsync(PacienteId, Cancelamento); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: ações das consultas não lidas"); _consultas = []; }
+        // A frase de retorno só sai com a consulta de fato confirmada na leitura: o endereço sozinho (copiado, reaberto) não diz nada.
+        _confirmada = false;
+        if (Avisado != "confirmada") return;
+        try { _confirmada = await Avisos.TemPresencaConfirmadaAsync(PacienteId, Cancelamento); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: confirmação não lida"); }
     }
 
     private async Task EnviarAsync()

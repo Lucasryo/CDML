@@ -1,6 +1,8 @@
 using Bunit;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Portal;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Recepcao;
 using CDML.Dominio.Portal;
 using CDML.Web.Contratos;
 using CDML.Web.Portal;
@@ -58,6 +60,8 @@ public class AvisosDoPacienteTelaTests : ContextoDasTelas
             Task.FromResult(Gravar(pacienteId, $"atraso{minutos}:{agendamentoId}"));
 
         public Task<Resultado> ConfirmarPresencaAsync(Guid pacienteId, Guid agendamentoId, CancellationToken ct = default) => Task.FromResult(Gravar(pacienteId, $"confirmar:{agendamentoId}"));
+
+        public Task<bool> TemPresencaConfirmadaAsync(Guid pacienteId, CancellationToken ct = default) => Task.FromResult(false);
 
         public Task<IReadOnlyList<AvisoDoPacienteNaRecepcao>> DoDiaNaRecepcaoAsync(DateOnly dia, CancellationToken ct = default)
         {
@@ -231,17 +235,14 @@ public class AvisosDoPacienteTelaTests : ContextoDasTelas
     [Fact]
     public async Task Na_Recepcao_do_dia_o_aviso_vira_selo_na_linha_e_o_Chegou_continua_la()
     {
-        // O motor de verdade sobre a prévia: às 10:00, um horário aberto entre 10:00 e 11:00 (janela do "Cheguei") e outro para o atraso.
-        var fila = await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Hoje);
-        var abertos = fila.Itens.Where(x => x is { Aberto: true, SemHorario: false } && x.Inicio >= new TimeOnly(10, 0)).OrderBy(x => x.Inicio).ToList();
-        var chega = abertos.FirstOrDefault(x => x.Inicio <= new TimeOnly(11, 0));
-        chega.Should().NotBeNull("a prévia tem horário aberto na próxima hora");
-        var atrasa = abertos.FirstOrDefault(x => x.AgendamentoId != chega!.AgendamentoId);
-        atrasa.Should().NotBeNull();
+        // O teste marca os PRÓPRIOS horários (não depende do que a semente da prévia deixou no dia): às 10:00, dois horários livres
+        // de hoje, até as 11:00 (a janela do "Cheguei"), cada um com um paciente.
+        var chega = await MarcarHojeAsync([]);
+        var atrasa = await MarcarHojeAsync([chega.PacienteId]);
         var avisos = Services.GetRequiredService<IServicoDosAvisosDoPaciente>();
-        var r = await avisos.AvisarChegadaAsync(chega!.PacienteId, chega.AgendamentoId);
+        var r = await avisos.AvisarChegadaAsync(chega.PacienteId, chega.AgendamentoId);
         r.Sucesso.Should().BeTrue(r.Mensagem);
-        (await avisos.AvisarAtrasoAsync(atrasa!.PacienteId, atrasa.AgendamentoId, 20)).Sucesso.Should().BeTrue();
+        (await avisos.AvisarAtrasoAsync(atrasa.PacienteId, atrasa.AgendamentoId, 20)).Sucesso.Should().BeTrue();
         (await avisos.AvisarChegadaAsync(atrasa.PacienteId, chega.AgendamentoId)).Sucesso.Should().BeFalse("na prévia também: a consulta de outro paciente não se avisa");
 
         var t = RenderComponent<RecepcaoDoDia>();
@@ -253,5 +254,24 @@ public class AvisosDoPacienteTelaTests : ContextoDasTelas
         linha.QuerySelector("[data-slot=chegada] button").Should().NotBeNull("o aviso não registra a chegada: a ação de sempre continua na linha");
         t.FindAll("tr[data-linha]").Single(l => l.QuerySelector("[data-selo-avisou-atraso]") is not null)
             .QuerySelector("[data-selo-avisou-atraso]")!.TextContent.Should().Be("Avisou atraso de 20 min");
+    }
+
+    /// <summary>Marca hoje, pela agenda da tela, um horário livre das 10:00 às 11:00 para um paciente que ainda não está no dia.</summary>
+    private async Task<AgendamentoNaTela> MarcarHojeAsync(IReadOnlyCollection<Guid> foraEstes)
+    {
+        var agenda = Services.GetRequiredService<IAgendaNaTela>();
+        var noDia = (await agenda.FilaAsync(Hoje)).Itens.Select(x => x.PacienteId).Concat(foraEstes).ToHashSet();
+        var paciente = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync(null)).First(p => !noDia.Contains(p.PacienteId));
+        foreach (var profissional in await agenda.ProfissionaisAsync())
+        {
+            foreach (var inicio in (await agenda.HorariosLivresAsync(profissional.ProfissionalId, Hoje)).Where(h => h >= new TimeOnly(10, 0) && h <= new TimeOnly(11, 0)))
+            {
+                var r = await agenda.MarcarAsync(new DadosDoAgendamento(paciente.PacienteId, profissional.ProfissionalId, Hoje, inicio, TipoDeAgendamento.Consulta, null));
+                if (!r.Ok) continue;
+                return (await agenda.FilaAsync(Hoje)).Itens.Single(x => x.PacienteId == paciente.PacienteId && x.ProfissionalId == profissional.ProfissionalId && x.Inicio == inicio);
+            }
+        }
+
+        throw new InvalidOperationException("Nenhum horário livre das 10:00 às 11:00 para marcar o horário do teste.");
     }
 }

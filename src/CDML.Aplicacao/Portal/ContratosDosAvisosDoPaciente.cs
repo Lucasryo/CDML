@@ -42,6 +42,9 @@ public interface IServicoDosAvisosDoPaciente
     /// <summary>"Confirmar presença": a mesma confirmação da agenda (Agendamento.Confirmar), pelo paciente.</summary>
     Task<Resultado> ConfirmarPresencaAsync(Guid pacienteId, Guid agendamentoId, CancellationToken ct = default);
 
+    /// <summary>O paciente tem consulta de hoje em diante confirmada por ele no portal? (A frase "Presença confirmada." só sai com isto.)</summary>
+    Task<bool> TemPresencaConfirmadaAsync(Guid pacienteId, CancellationToken ct = default);
+
     /// <summary>Recepcao.Ver. Os avisos dos horários do dia que ainda não tiveram a chegada registrada.</summary>
     Task<IReadOnlyList<AvisoDoPacienteNaRecepcao>> DoDiaNaRecepcaoAsync(DateOnly dia, CancellationToken ct = default);
 }

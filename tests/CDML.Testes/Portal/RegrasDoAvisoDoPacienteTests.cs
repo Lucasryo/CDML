@@ -78,17 +78,60 @@ public class RegrasDoAvisoDoPacienteTests
     {
         var agora = new DateTimeOffset(As("08:41"), TimeSpan.FromHours(-3));
         var aviso = AvisoDoPaciente.Novo(Guid.NewGuid(), Guid.NewGuid(), agora);
-        FluentActions.Invoking(() => aviso.AvisarAtraso(15, agora)).Should().Throw<RegraVioladaException>().WithMessage("*10, 20 ou 30*");
-        aviso.AvisarAtraso(10, agora);
-        aviso.AvisarAtraso(30, agora.AddMinutes(2));
+        FluentActions.Invoking(() => aviso.AvisarAtraso(15, agora, Dia)).Should().Throw<RegraVioladaException>().WithMessage("*10, 20 ou 30*");
+        aviso.AvisarAtraso(10, agora, Dia).Should().BeTrue();
+        aviso.AvisarAtraso(30, agora.AddMinutes(2), Dia).Should().BeTrue();
         aviso.AtrasoEmMinutos.Should().Be(30, "o último aviso de atraso vale");
 
-        aviso.AvisarChegada(agora.AddMinutes(5));
+        aviso.AvisarChegada(agora.AddMinutes(5), Dia);
         aviso.ChegadaAvisadaEm.Should().Be(agora.AddMinutes(5), "guarda quando avisou");
-        FluentActions.Invoking(() => aviso.AvisarChegada(agora.AddMinutes(6))).Should().Throw<RegraVioladaException>().WithMessage(RegrasDoAvisoDoPaciente.FraseJaAvisou);
+        FluentActions.Invoking(() => aviso.AvisarChegada(agora.AddMinutes(6), Dia)).Should().Throw<RegraVioladaException>().WithMessage(RegrasDoAvisoDoPaciente.FraseJaAvisou);
         aviso.ChegadaAvisadaEm.Should().Be(agora.AddMinutes(5), "o segundo toque não troca a hora do primeiro");
-        FluentActions.Invoking(() => aviso.AvisarAtraso(20, agora.AddMinutes(7))).Should().Throw<RegraVioladaException>("quem avisou que chegou não avisa atraso");
+        FluentActions.Invoking(() => aviso.AvisarAtraso(20, agora.AddMinutes(7), Dia)).Should().Throw<RegraVioladaException>("quem avisou que chegou não avisa atraso");
     }
+
+    [Fact]
+    public void Os_mesmos_minutos_nao_sao_aviso_novo_e_o_atraso_troca_no_maximo_3_vezes_no_dia()
+    {
+        var agora = new DateTimeOffset(As("07:30"), TimeSpan.FromHours(-3));
+        var aviso = AvisoDoPaciente.Novo(Guid.NewGuid(), Guid.NewGuid(), agora);
+        aviso.AvisarAtraso(10, agora, Dia).Should().BeTrue();
+        aviso.AvisarAtraso(10, agora.AddMinutes(1), Dia).Should().BeFalse("os mesmos minutos: nada mudou");
+        aviso.AtrasoAvisadoEm.Should().Be(agora, "o aviso repetido não troca a hora do primeiro");
+        aviso.TrocasDeAtraso.Should().Be(0);
+        aviso.AvisarAtraso(20, agora.AddMinutes(2), Dia).Should().BeTrue();
+        aviso.AvisarAtraso(30, agora.AddMinutes(3), Dia).Should().BeTrue();
+        aviso.AvisarAtraso(10, agora.AddMinutes(4), Dia).Should().BeTrue();
+        aviso.TrocasDeAtraso.Should().Be(3);
+        FluentActions.Invoking(() => aviso.AvisarAtraso(20, agora.AddMinutes(5), Dia)).Should().Throw<RegraVioladaException>().WithMessage(RegrasDoAvisoDoPaciente.FraseMuitasTrocas);
+        aviso.AtrasoEmMinutos.Should().Be(10, "a quarta troca não entra");
+        aviso.AvisarAtraso(10, agora.AddMinutes(6), Dia).Should().BeFalse("repetir o que já está gravado continua sem erro");
+    }
+
+    [Fact]
+    public void O_aviso_so_vale_para_o_dia_do_horario_remarcado_o_antigo_nao_conta_e_o_paciente_avisa_de_novo()
+    {
+        var ontem = new DateTimeOffset(As("08:41", -1), TimeSpan.FromHours(-3));
+        var aviso = AvisoDoPaciente.Novo(Guid.NewGuid(), Guid.NewGuid(), ontem);
+        aviso.AvisarAtraso(20, ontem.AddMinutes(-30), Dia.AddDays(-1));
+        aviso.AvisarChegada(ontem, Dia.AddDays(-1));
+        (aviso.ChegadaNoDia(Dia.AddDays(-1)), aviso.AtrasoNoDia(Dia.AddDays(-1))).Should().Be((ontem, 20));
+
+        // Remarcado para o dia seguinte (o agendamento mantém o Id): o aviso de ontem não vale hoje.
+        (aviso.ChegadaNoDia(Dia), aviso.AtrasoNoDia(Dia)).Should().Be(((DateTimeOffset?)null, (int?)null));
+        var hoje = new DateTimeOffset(As("08:30"), TimeSpan.FromHours(-3));
+        aviso.AvisarAtraso(20, hoje, Dia).Should().BeTrue("os mesmos 20 min, mas de outro dia: é aviso novo");
+        aviso.TrocasDeAtraso.Should().Be(0, "o teto de trocas é por dia");
+        aviso.AvisarChegada(hoje.AddMinutes(10), Dia);
+        aviso.ChegadaNoDia(Dia).Should().Be(hoje.AddMinutes(10));
+    }
+
+    [Theory]
+    [InlineData("2026-11-13T02:30:00+00:00", true)]  // 23:30 do dia 12 em Brasília, gravado em UTC já no dia 13
+    [InlineData("2026-11-12T02:30:00+00:00", false)] // 23:30 do dia 11 em Brasília
+    [InlineData("2026-11-12T08:41:00-03:00", true)]
+    public void O_dia_do_aviso_e_o_de_Brasilia_nunca_a_data_crua_do_instante(string instante, bool noDia12) =>
+        RegrasDoAvisoDoPaciente.NoDia(DateTimeOffset.Parse(instante, System.Globalization.CultureInfo.InvariantCulture), Dia).Should().Be(noDia12);
 
     private static EsperaParaAVez Espera(Guid id, string chegou, string inicio, int duracao = 30, NivelDePrioridade nivel = NivelDePrioridade.Comum, bool semHorario = false) =>
         new(id, new DateTimeOffset(As(chegou), TimeSpan.FromHours(-3)), TimeOnly.Parse(inicio, System.Globalization.CultureInfo.InvariantCulture), duracao, semHorario, nivel);
