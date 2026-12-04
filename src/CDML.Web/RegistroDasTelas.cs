@@ -159,6 +159,8 @@ public static class RegistroDasTelas
         PelaOperacao<CDML.Aplicacao.Consultorio.IDocumentosProfissionais, CDML.Aplicacao.Consultorio.DocumentosProfissionais>(servicos);
         PelaOperacao<CDML.Aplicacao.Consultorio.IServicoDosExamesTrazidos, CDML.Aplicacao.Consultorio.ServicoDosExamesTrazidos>(servicos);
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal, CDML.Aplicacao.Portal.ServicoDosPedidosDoPortal>(servicos);
+        PelaOperacao<CDML.Aplicacao.Portal.IServicoDosAvisosDoPaciente, CDML.Aplicacao.Portal.ServicoDosAvisosDoPaciente>(servicos);
+        servicos.TryAddScoped<CDML.Web.Telas.Recepcao.AvisosDoPacienteNoDia>();
         PelaOperacao<CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse, CDML.Aplicacao.Financeiro.Nfse.ServicoDaNfse>(servicos);
         PelaOperacao<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional, CDML.Aplicacao.Financeiro.Particular.GravacaoDosValoresDoProfissional>(servicos);
         PelaOperacao<CDML.Aplicacao.Crm.IServicoDoCrmNaTela, CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm>(servicos);
@@ -293,6 +295,8 @@ public static class RegistroDasTelas
         // O portal do paciente na prévia: o mesmo serviço, sobre os dados fictícios da recepção (quem ganhou acesso na prévia entra).
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PortalDoPaciente(sp));
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PedidosDoPortal(sp));
+        servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDosAvisosDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().AvisosDoPaciente(sp));
+        servicos.TryAddScoped<CDML.Web.Telas.Recepcao.AvisosDoPacienteNoDia>();
         // Documentos profissionais (dono, 26/11/2026): o serviço de verdade sobre os dados fictícios; o Master emite em nome da Dra. Lívia.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IDocumentosProfissionais>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DocumentosProfissionais(sp)));
         // Rodada v84: o exame DICOM na prévia, o serviço de verdade sobre os dados e os arquivos da prévia.

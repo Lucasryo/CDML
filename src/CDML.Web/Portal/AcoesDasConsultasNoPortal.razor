@@ -1,0 +1,105 @@
+@inject IServicoDosAvisosDoPaciente Avisos
+@inject NavigationManager Navegacao
+@inject ILogger<AcoesDasConsultasNoPortal> Log
+@* v111: o dia da consulta pelo celular. As consultas do paciente DA SESSÃO que têm algo a fazer agora (confirmar presença,
+   "Cheguei", "Vou me atrasar") ou a mostrar (a vez, depois da chegada registrada). Um formulário só, de nome único na página; cada
+   botão diz a ação e a consulta. Gravou: a página recarrega pelo endereço (recarregar ou puxar a tela não envia de novo). A página
+   que chama passa só o paciente da sessão; o serviço recusa consulta de outro paciente. *@
+@if (Avisado == "confirmada") {<p class="portal__aviso portal__aviso--ok" role="status" data-presenca-confirmada>Presença confirmada.</p>}
+@if (_erro is { } erro) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-do-aviso>@erro</p>}
+@if (_consultas.Count > 0 || EhEnvioDaqui)
+{
+    <section aria-labelledby="pa-titulo" data-acoes-das-consultas>
+        @if (_consultas.Count > 0) {<h2 id="pa-titulo" class="portal__subtitulo">@(_consultas.Any(c => c.Hoje) ? "Sua consulta de hoje" : "Confirme a sua presença")</h2>}
+        <form method="post" @formname="@NomeDoFormulario" @onsubmit="EnviarAsync" data-enhance="false">
+            <AntiforgeryToken />
+            <ul class="portal__lista">
+                @foreach (var c in _consultas) {<CartaoDaConsultaComAcoes @key="c.AgendamentoId" Consulta="c" Atualizar="@Caminho" />}
+            </ul>
+        </form>
+    </section>
+}
+
+@code {
+    public const string NomeDoFormulario = "portal-aviso";
+
+    /// <summary>O paciente da sessão do portal (a página confere a sessão no banco antes de desenhar).</summary>
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    [CascadingParameter] public HttpContext? Http { get; set; }
+
+    [SupplyParameterFromForm(FormName = NomeDoFormulario)] public AvisoEnviado Aviso { get; set; } = new();
+
+    /// <summary>Depois de gravar, a página volta pelo endereço com o que foi feito ("confirmada"), para a frase de retorno.</summary>
+    [SupplyParameterFromQuery(Name = "avisado")] public string? Avisado { get; set; }
+
+    private IReadOnlyList<ConsultaComAcoesNoPortal> _consultas = [];
+    private string? _erro;
+    private bool _lido;
+
+    private CancellationToken Cancelamento => Http?.RequestAborted ?? CancellationToken.None;
+
+    private string Caminho => new Uri(Navegacao.Uri).AbsolutePath;
+
+    /// <summary>O envio é deste formulário: ele precisa estar na página para o envio ser entregue, mesmo sem cartão a mostrar.</summary>
+    private bool EhEnvioDaqui => Http is { } h && HttpMethods.IsPost(h.Request.Method) && h.Request.HasFormContentType
+        && h.Request.Form["_handler"] == NomeDoFormulario;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido) return;
+        _lido = true;
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        try { _consultas = await Avisos.ConsultasComAcoesAsync(PacienteId, Cancelamento); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: ações das consultas não lidas"); _consultas = []; }
+    }
+
+    private async Task EnviarAsync()
+    {
+        var partes = (Aviso.Acao ?? string.Empty).Split(':');
+        if (partes.Length != 2 || !Guid.TryParse(partes[1], out var agendamentoId))
+        {
+            _erro = "Toque de novo no botão da consulta.";
+            return;
+        }
+
+        CDML.Aplicacao.Financeiro.Resultado? r;
+        try
+        {
+            r = partes[0] switch
+            {
+                "cheguei" => await Avisos.AvisarChegadaAsync(PacienteId, agendamentoId, Cancelamento),
+                "confirmar" => await Avisos.ConfirmarPresencaAsync(PacienteId, agendamentoId, Cancelamento),
+                "atraso10" => await Avisos.AvisarAtrasoAsync(PacienteId, agendamentoId, 10, Cancelamento),
+                "atraso20" => await Avisos.AvisarAtrasoAsync(PacienteId, agendamentoId, 20, Cancelamento),
+                "atraso30" => await Avisos.AvisarAtrasoAsync(PacienteId, agendamentoId, 30, Cancelamento),
+                _ => null,
+            };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Portal: aviso do paciente não gravado");
+            r = CDML.Aplicacao.Financeiro.Resultado.Falha("O aviso não foi gravado. Tente de novo ou fale com a recepção.");
+        }
+
+        if (r is { Sucesso: true })
+        {
+            // Volta pelo endereço: recarregar (ou puxar a tela para atualizar a vez) não envia o aviso de novo.
+            Navegacao.NavigateTo(partes[0] == "confirmar" ? $"{Caminho}?avisado=confirmada" : Caminho);
+            return;
+        }
+
+        _erro = r?.Mensagem ?? "Toque de novo no botão da consulta.";
+        await LerAsync();
+    }
+
+    public sealed class AvisoEnviado
+    {
+        /// <summary>"cheguei:{id}", "confirmar:{id}" ou "atraso10|20|30:{id}" (o botão tocado).</summary>
+        public string? Acao { get; set; }
+    }
+}
