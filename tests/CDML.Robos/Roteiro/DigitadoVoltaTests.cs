@@ -40,7 +40,8 @@ public sealed class DigitadoVoltaTests(AmbienteDosRobos ambiente) : RoboBase(amb
         await p.Locator("#at-exame").FillAsync(Exame);
         await p.Locator("#at-exame").PressAsync("Tab"); // o campo grava o valor na tela ao sair dele
         await s.EsperarAsync();
-        await p.EvaluateAsync("() => { window.cdmlAntesDaQueda = true; }");
+        // A marca fica no campo do circuito ANTIGO: o circuito novo desenha a tela de novo, com um campo novo, sem a marca.
+        await p.EvaluateAsync("() => { window.cdmlAntesDaQueda = true; document.querySelector('#at-itens').setAttribute('data-antes-da-queda', ''); }");
 
         s.Passo("pausar o circuito: o servidor guarda o estado e descarta o circuito");
         (await p.EvaluateAsync<bool>("() => Blazor.pauseCircuit()")).Should().BeTrue("o servidor aceita pausar o circuito");
@@ -50,16 +51,14 @@ public sealed class DigitadoVoltaTests(AmbienteDosRobos ambiente) : RoboBase(amb
         s.Passo("retomar: circuito novo com o que estava digitado");
         (await p.EvaluateAsync<bool>("() => Blazor.resumeCircuit()")).Should().BeTrue("o servidor devolve o estado guardado");
         await Expect(p.Locator("#components-reconnect-modal")).ToBeHiddenAsync(new() { Timeout = 15_000 });
-        await Expect(p.Locator("#at-itens")).ToHaveValueAsync(Receita, new() { Timeout = 15_000 });
+        await Expect(p.Locator("#at-itens:not([data-antes-da-queda])")).ToHaveValueAsync(Receita, new() { Timeout = 15_000 });
         await Expect(p.Locator("#at-exame")).ToHaveValueAsync(Exame);
         (await p.EvaluateAsync<bool>("() => window.cdmlAntesDaQueda === true")).Should().BeTrue("a página não recarregou: o circuito foi retomado");
-        (await p.EvaluateAsync<bool>("() => document.querySelector('[inert]') === null")).Should().BeTrue("nada fica bloqueado depois de voltar");
+        await p.WaitForFunctionAsync("() => document.querySelector('[inert]') === null"); // nada fica bloqueado depois de voltar (a folga é de menos de 1 s)
 
         s.Passo("a tela retomada grava: emitir a receita");
         await p.Locator("[data-acao=gerar-receita]").ClickAsync();
-        var pergunta = p.Locator("[role=alertdialog]:not(#components-reconnect-modal)"); // "Emitir a receita de …?"
-        await Expect(pergunta.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await pergunta.First.Locator("button").Last.ClickAsync();
+        await p.Locator("[data-flutuante=confirmacao] [data-sim]").ClickAsync(new() { Timeout = 15_000 }); // "Emitir a receita de …?"
         await Expect(p.Locator("[data-acao=imprimir-receita]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(p.Locator("#at-itens")).ToHaveValueAsync(string.Empty);
 

@@ -16,6 +16,7 @@
   var RENOVAR_A_CADA = 5 * 60 * 1000;
   var ESPERA_DO_BLAZOR = 4000;
   var PERGUNTAR_DE_NOVO = 2000;
+  var FOLGA_DA_VOLTA = 800; // a tela continua sem receber clique por este tempo depois que o aviso sai
   var ESPERA_DA_RETOMADA = 6000; // o servidor respondeu: três tentativas do Blazor (2 s cada) para voltar ou retomar sozinho
   // Trava (Qualidade, v106): o circuito que cai logo depois de cada carga (proxy derrubando o WebSocket) recarregaria sem fim.
   // Depois de 3 recargas automáticas em 2 minutos, para e deixa só o "Recarregar agora".
@@ -115,7 +116,9 @@
     if (!m) return;
     new MutationObserver(function () {
       var sim = caido(m);
-      bloquear(m, sim);
+      // v113: na volta, a tela fica bloqueada mais um instante. Quando o circuito foi retomado, o Blazor desenha a tela de novo
+      // logo depois de tirar o aviso; um clique nesse intervalo cairia num botão do circuito antigo, que não responde.
+      if (sim) bloquear(m, true); else setTimeout(function () { if (!caido(m)) bloquear(m, false); }, FOLGA_DA_VOLTA);
       if (!sim) {
         // Voltou sozinho (Qualidade, v106): a próxima queda começa do zero, sem o "não voltou" nem a pergunta presa da trava.
         m.removeAttribute('data-parou');
