@@ -16,11 +16,12 @@
 
 <PageTitle>Recursos · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Recursos" Serve="Liga e desliga partes do sistema por ambiente, perfil ou usuário, na hora e com trilha.">
-    <Acoes><Botao Tipo="texto" Href="configuracao/manual" data-acao="manual-visual">Manual visual</Botao><Botao Tipo="principal" Icone="ajustes" OnClick="() => _oQueUsa = true" data-acao="o-que-usa">O que a clínica usa?</Botao></Acoes>
+    <Acoes><Botao Tipo="texto" Href="configuracao/manual" data-acao="manual-visual">Manual visual</Botao><Botao Tipo="texto" Icone="relogio" OnClick="() => _historico = true" data-acao="historico">Histórico</Botao><Botao Tipo="principal" Icone="ajustes" OnClick="() => _oQueUsa = true" data-acao="o-que-usa">O que a clínica usa?</Botao></Acoes>
 </CabecalhoDaPagina>
 
 @* v88: o 1º passo do guia da configuração (o cartão do Início traz até aqui com ?passo=o-que-usa e volta ao Início ao salvar). *@
 <OQueAClinicaUsaPopout Aberto="_oQueUsa" OnFechar="() => _oQueUsa = false" OnSalvo="SalvoOQueUsaAsync" />
+<HistoricoDosRecursos Aberto="_historico" OnFechar="() => _historico = false" />
 
 @switch (_lista.Estado)
 {
@@ -38,9 +39,20 @@
             break;
         }
         var areas = itens.Select(r => r.Area).Distinct().ToList();
-        <Abas Itens="@([new Aba("todas", "Todos", itens.Count), .. areas.Select(x => new Aba(x, x, itens.Count(r => r.Area == x)))])" Ativa="@_area" AtivaChanged="a => _area = a" Rotulo="Áreas" />
+        @* v111: a busca vale junto com a aba; as contagens das abas seguem o que a busca achou. *@
+        var achados = RecursosNaTela.Buscar(itens, _busca);
+        var naAba = achados.Where(r => _area == "todas" || r.Area == _area).ToList();
+        <div class="linha g-8"><Busca Rotulo="Buscar recurso" Id="rc-busca" Valor="@_busca" ValorChanged="v => _busca = v" Larga="true" /></div>
+        <Abas Itens="@([new Aba("todas", "Todos", achados.Count), .. areas.Select(x => new Aba(x, x, achados.Count(r => r.Area == x)))])" Ativa="@_area" AtivaChanged="a => _area = a" Rotulo="Áreas" />
+        @if (naAba.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum recurso encontrado" Texto="Tente outra palavra, ou veja em outra área." data-sem-achados>
+                <Acoes><Botao OnClick="LimparBusca" data-acao="limpar-busca">Limpar a busca</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
         <div data-recursos>
-        <TabelaExtrato TItem="RecursoNaLista" Itens="@itens.Where(r => _area == "todas" || r.Area == _area).ToList()" Chave="r => r.Chave" TamanhoDaPagina="int.MaxValue"
+        <TabelaExtrato TItem="RecursoNaLista" Itens="@naAba" Chave="r => r.Chave" TamanhoDaPagina="int.MaxValue"
                        Legenda="Recursos do sistema, com o estado neste ambiente e as exceções">
             <Cabecalho><th scope="col">Recurso</th><th scope="col">Neste ambiente</th><th scope="col">Para quem</th><th scope="col" class="num">Exceções</th><th scope="col">Última mudança</th></Cabecalho>
             <Linha Context="r">
@@ -72,6 +84,9 @@
                 {
                     <div class="pilha g-24" data-detalhe-recurso>
                         <p>@d.Recurso.Descricao</p>
+                        @* v111: de quem depende e o que desliga junto, pelo nome. *@
+                        @if (RecursosNaTela.DependeDe(d.Recurso.Chave) is { } pai) {<p data-depende-de>Depende de: <span class="forte">@pai</span>. Com ele desligado, este também fica desligado.</p>}
+                        @if (RecursosNaTela.DesligamJunto(d.Recurso.Chave) is { Count: > 0 } junto) {<p data-desligam-junto>Desligam junto: <span class="forte">@string.Join(", ", junto)</span>.</p>}
                         @if (_falha is { } f) {<Aviso Tipo="erro" data-falha>@f</Aviso>}
                         @* A gravação vale na hora; o selo diz que a última escolha (ligar/desligar, exceção) foi salva, e quando. *@
                         @if (_salvoEm is { } quando) {<div data-salvo><Selo Texto="@($"Salvo às {Formato.Hora(quando)}")" Tipo="sucesso" /></div>}
@@ -149,7 +164,11 @@
     private string? _perfilDaLiberacao;
     private string? _falha;
     private bool _gravando;
+    private bool _historico;
+    private string _busca = string.Empty;
     private string _area = "todas";
+
+    private void LimparBusca() { _busca = string.Empty; _area = "todas"; }
 
     /// <summary>
     /// O interruptor da linha muda a regra do ambiente desta instalação. Ligar o que o padrão já liga (ou desligar o que já nasce
@@ -157,13 +176,15 @@
     /// </summary>
     private async Task AlternarAsync(RecursoNaLista r, bool ligar)
     {
-        if (!ligar && !await ConfirmarDesligarAsync(r.Nome, "neste ambiente")) return;
+        if (!ligar && !await ConfirmarDesligarAsync(r, "neste ambiente")) return;
         bool? regra = ligar == r.LigadoPorPadrao ? null : ligar;
         await GravarAsync(new MudancaPedida(r.Chave, EscopoDoRecurso.Ambiente, r.Ambiente, regra, null), $"{r.Nome}: {Estado(ligar)}");
     }
 
-    private Task<bool> ConfirmarDesligarAsync(string nome, string onde) =>
-        Dialogos.ConfirmarAsync($"Desligar {nome} {onde}?", "Some do menu e da tela na hora, para quem esta regra alcança. Dá para ligar de novo aqui.", "Desligar");
+    /// <summary>v111: a confirmação diz quantas pessoas usam agora e o que desliga junto (RecursosNaTela.AvisoDeDesligar).</summary>
+    private Task<bool> ConfirmarDesligarAsync(RecursoNaLista? r, string onde) =>
+        Dialogos.ConfirmarAsync($"Desligar {r?.Nome ?? "o recurso"} {onde}?",
+            r is null ? "Some do menu e da tela na hora, para quem esta regra alcança. Dá para ligar de novo aqui." : RecursosNaTela.AvisoDeDesligar(r), "Desligar");
 
     private static readonly IReadOnlyList<Opcao> Opcoes = [new("herda", "Herda"), new("ligado", "Ligado"), new("desligado", "Desligado")];
 
@@ -239,7 +260,7 @@
 
     private async Task RecolherAsync()
     {
-        if (!await ConfirmarDesligarAsync(_detalhe.Dado?.Recurso.Nome ?? "o recurso", "para todos (recolher)")) return;
+        if (!await ConfirmarDesligarAsync(_detalhe.Dado?.Recurso, "para todos (recolher)")) return;
         await LiberarAsync(PassoDaLiberacao.Recolher);
     }
 
@@ -258,7 +279,7 @@
         if (_gravando || _aberto is not { } chave) return;
         bool? ligado = valor switch { "ligado" => true, "desligado" => false, _ => null };
         if (ligado == e.Ligado) return;
-        if (ligado == false && !await ConfirmarDesligarAsync(_detalhe.Dado?.Recurso.Nome ?? "o recurso", $"para {e.Nome}")) return;
+        if (ligado == false && !await ConfirmarDesligarAsync(_detalhe.Dado?.Recurso, $"para {e.Nome}")) return;
         await GravarAsync(new MudancaPedida(chave, e.Escopo, e.Alvo, ligado, _motivo), $"{e.Nome}: {Estado(ligado)}");
     }
 

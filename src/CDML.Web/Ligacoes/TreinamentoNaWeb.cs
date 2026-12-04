@@ -18,7 +18,7 @@ public static class TreinamentoNaWeb
     public static WebApplication MapTreinamento(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.MapGet(Endereco, ArquivoAsync).RequireAuthorization();
+        app.MapGet(Endereco, ArquivoAsync).RequireAuthorization().SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.Treinamento);
         return app;
     }
 

@@ -1,0 +1,63 @@
+@using CDML.Aplicacao.Recursos
+@inject IAdministracaoDeRecursos Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<HistoricoDosRecursos> Log
+@* v111 (dono, 03/12/2026): o histórico geral de Configuração › Recursos. As últimas mudanças de todos os recursos, da mais nova
+   para a mais antiga: o que mudou, para quem, quem mudou, quando e o motivo. Só leitura; o nome do recurso, nunca a chave. *@
+
+<Flutuante Aberto="Aberto" OnFechar="OnFechar" Id="historico-dos-recursos" Tipo="modal modal--acao modal--detalhe"
+           Titulo="Histórico dos recursos" Subtitulo="As últimas mudanças, da mais nova para a mais antiga" data-flutuante="historico-dos-recursos">
+    <ChildContent>
+        @switch (_historico.Estado)
+        {
+            case EstadoDaLeitura.Carregando when _historico.Dado is null:
+                <p class="so-leitor" role="status">Lendo o histórico…</p><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+                break;
+            case EstadoDaLeitura.Falha:
+                <FalhaAoCarregar Titulo="Falha ao ler o histórico" Texto="O histórico não foi lido. Nada mudou." OnTentarDeNovo="LerAsync" Quando="_historico.FalhouEm" />
+                break;
+            default:
+                var linhas = _historico.Dado ?? [];
+                @if (linhas.Count == 0)
+                {
+                    <EstadoVazio Titulo="Nenhuma mudança ainda" Texto="Quando alguém ligar ou desligar um recurso, a mudança aparece aqui, com quem fez e o motivo." Icone="recurso" />
+                }
+                else
+                {
+                    <ul class="lista-fio lista-fio--linhas" data-historico-dos-recursos>
+                        @foreach (var l in linhas)
+                        {
+                            <li class="pilha g-4" data-linha-do-historico>
+                                <span><span class="forte">@l.Recurso</span> · @l.AlvoNome: @Estado(l.De) → @Estado(l.Para)</span>
+                                <span class="t-12 suave">@Formato.DataHora(l.Em) · @l.Por@(l.Motivo is null ? "" : $" · {l.Motivo}")</span>
+                            </li>
+                        }
+                    </ul>
+                    @if (linhas.Count >= Limite) {<p class="t-12 suave">Mostrando as @Limite.ToString(Formato.PtBr) mudanças mais novas. As mais antigas ficam na trilha de cada recurso e em Gestão › Auditoria.</p>}
+                }
+                break;
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="OnFechar">Fechar</Botao></Rodape>
+</Flutuante>
+
+@code {
+    private const int Limite = 100;
+    private readonly Leitura<IReadOnlyList<LinhaDoHistoricoDosRecursos>> _historico = new();
+    private bool _estavaAberto;
+
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>Lê a cada abertura: a mudança feita agora na lista já aparece.</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        var abriu = Aberto && !_estavaAberto;
+        _estavaAberto = Aberto;
+        if (abriu) await LerAsync();
+    }
+
+    private Task LerAsync() => _historico.CarregarAsync(ct => Servico.HistoricoAsync(Limite, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recursos: leitura do histórico falhou"));
+
+    private static string Estado(bool? ligado) => ligado switch { true => "ligado", false => "desligado", null => "herda" };
+}

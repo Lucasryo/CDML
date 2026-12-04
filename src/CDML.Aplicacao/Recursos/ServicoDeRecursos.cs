@@ -42,6 +42,9 @@ public sealed record EstadoNoEscopo(EscopoDoRecurso Escopo, string Alvo, string 
 /// <summary>Uma linha da trilha, como a tela a mostra.</summary>
 public sealed record LinhaDaTrilhaDoRecurso(DateTimeOffset Em, string Por, string AlvoNome, bool? De, bool? Para, string? Motivo);
 
+/// <summary>v111: uma linha do histórico geral (todos os recursos), como a tela a mostra: o nome do recurso, nunca a chave.</summary>
+public sealed record LinhaDoHistoricoDosRecursos(DateTimeOffset Em, string Recurso, string Por, string AlvoNome, bool? De, bool? Para, string? Motivo);
+
 /// <summary>O detalhe de um recurso: ambientes, perfis, usuários com regra própria, quem pode receber uma e a trilha.</summary>
 public sealed record DetalheDoRecurso(RecursoNaLista Recurso, IReadOnlyList<EstadoNoEscopo> Ambientes, IReadOnlyList<EstadoNoEscopo> Perfis,
     IReadOnlyList<EstadoNoEscopo> Usuarios, IReadOnlyList<EstadoNoEscopo> OutrosUsuarios, IReadOnlyList<LinhaDaTrilhaDoRecurso> Trilha);
@@ -60,6 +63,9 @@ public interface IAdministracaoDeRecursos
     Task<IReadOnlySet<string>> ComRegraNoAmbienteAsync(CancellationToken ct = default);
 
     Task<Resultado> MudarAsync(MudancaPedida pedido, CancellationToken ct = default);
+
+    /// <summary>v111: as últimas mudanças de todos os recursos, da mais nova para a mais antiga (quem, quando, de/para e o motivo).</summary>
+    Task<IReadOnlyList<LinhaDoHistoricoDosRecursos>> HistoricoAsync(int limite = 100, CancellationToken ct = default);
 
     /// <summary>
     /// v98, liberar aos poucos: um passo de cada vez (só para mim, para um perfil, para todos, recolher), num salvamento só,
@@ -212,6 +218,17 @@ public sealed partial class ServicoDeRecursos(IDadosDoFinanceiro dados, IUsuario
         var nome = ambiente.Nome;
         return (await Dados.ListarAsync(Dados.Ler<RegraDeRecurso>().Where(r => r.Escopo == EscopoDoRecurso.Ambiente && r.Alvo == nome).Select(r => r.Chave), ct)
             .ConfigureAwait(false)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    public async Task<IReadOnlyList<LinhaDoHistoricoDosRecursos>> HistoricoAsync(int limite = 100, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoAcesso.ConfigurarRecursos);
+        var quantas = Math.Clamp(limite, 1, 500);
+        var mudancas = await Dados.ListarAsync(Dados.Ler<MudancaDeRecurso>().OrderByDescending(m => m.Em).Take(quantas)
+            .Select(m => new { m.Em, m.Chave, m.PorNome, m.AlvoNome, m.De, m.Para, m.Motivo }), ct).ConfigureAwait(false);
+        // Recurso que saiu do catálogo depois da mudança: a linha fica, com um nome que a pessoa entende.
+        return mudancas.Select(m => new LinhaDoHistoricoDosRecursos(m.Em, CatalogoDeRecursos.Achar(m.Chave)?.Nome ?? "Recurso que não existe mais",
+            m.PorNome, m.AlvoNome, m.De, m.Para, m.Motivo)).ToList();
     }
 
     public async Task<Resultado> MudarAsync(MudancaPedida pedido, CancellationToken ct = default)
