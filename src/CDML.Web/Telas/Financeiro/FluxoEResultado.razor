@@ -5,6 +5,8 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<FluxoEResultado> Log
 @inject NavigationManager Nav
+@inject PrazoDasLeiturasDeApoio Prazo
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* Fluxo e resultado no desenho da v6: título com o "?", o período ao lado, as duas visões em abas (pelo endereço) e,
    em cada uma, a faixa de indicadores com fio e a tabela com fio. Duas perguntas, uma porta: quanto entra e sai (caixa,
    por data de pagamento) e quanto a clínica ganhou (competência). Tela de leitura, sem ação principal. A tela só desenha. *@
@@ -17,7 +19,7 @@
     </div>
     <div class="linha g-8"><SeletorDePeriodo Valor="_periodo" ValorChanged="TrocarPeriodoAsync" Hoje="Relogio.Hoje" Id="fluxo-periodo" MesesParaTras="11" /></div>
 </header>
-<PortaComVisoes Grupo="PortasDoFinanceiro.FluxoDeCaixa" Ativa="realizado" />
+<PortaComVisoes Grupo="@PortasDoFinanceiro.FluxoDeCaixaCom(_mesQueVem)" Ativa="realizado" />
 
 <Abas Itens="Visoes" Ativa="@_aba" AtivaChanged="TrocarAbaAsync" Rotulo="Visões" />
 
@@ -132,12 +134,16 @@ else
 
     private string? _enderecoAplicado;
 
-    protected override Task OnInitializedAsync()
+    private bool _mesQueVem = true;
+
+    protected override async Task OnInitializedAsync()
     {
         _periodo = Periodo.DoMes(Relogio.Hoje.Year, Relogio.Hoje.Month);
         _aba = Enderecos.AbaDoFluxoEm(AbaNaUrl);
         _enderecoAplicado = Nav.Uri;
-        return CarregarAsync();
+        _mesQueVem = await LeituraDeApoio.ComPrazoAsync(ct => Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoFinanceiro.OMesQueVem, ct), _mesQueVem,
+            Prazo.Valor, ex => Log.LogWarning(ex, "Fluxo de caixa: recurso de O mês que vem aí não lido"));   // v111: desligado, a aba some
+        await CarregarAsync();
     }
 
     /// <summary>O endereço mudou por fora (porta do Painel, Ctrl K, voltar do navegador): abre a visão pedida.</summary>

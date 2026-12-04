@@ -76,6 +76,7 @@ public static class RegistroDosRelatorios
     {
         servicos.AddScoped<ICentralDeRelatorios, CentralDeRelatorios>();
         servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IRadarDoDia, CentralDeRelatorios>();   // v111: o Radar do dia usa as leituras do RDO
+        servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IMesQueVemAi, CentralDeRelatorios>();   // v111: O mês que vem aí
         return servicos;
     }
 }
