@@ -25,11 +25,26 @@ public sealed partial class RecebimentoNoBalcao
     /// </summary>
     public ParteDoRecebimento TrocarForma(FormaNoBalcao de, FormaNoBalcao para)
     {
+        var parte = ParteParaTrocarForma(de, para);
+        parte.TrocarForma(para);
+        return parte;
+    }
+
+    /// <summary>
+    /// A conferência da troca, SEM mudar nada: devolve a parte que seria trocada. Cada forma entra uma vez no comprovante (a regra
+    /// de quando ele nasce): o comprovante dividido que já tem a forma de destino não troca (seriam duas partes na mesma forma).
+    /// </summary>
+    public ParteDoRecebimento ParteParaTrocarForma(FormaNoBalcao de, FormaNoBalcao para)
+    {
         if (Estornado) throw new RegraVioladaException("Este comprovante foi devolvido inteiro: não há forma para trocar.", "forma");
         if (de == para) throw new RegraVioladaException("Escolha uma forma diferente da atual.", "forma");
         var parte = _partes.FirstOrDefault(p => p.Forma == de)
             ?? throw new RegraVioladaException("Este comprovante não tem valor recebido nessa forma: recarregue a lista.", "forma");
-        parte.TrocarForma(para);
+        if (_partes.Any(p => p.Forma == para))
+        {
+            throw new RegraVioladaException($"Este comprovante já tem valor em {RegrasDoBalcao.Nome(para)}: para juntar as duas formas, devolva a parte e receba de novo.", "forma");
+        }
+
         return parte;
     }
 }

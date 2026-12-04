@@ -5,6 +5,7 @@ using CDML.Dominio.Recepcao;
 using CDML.Testes.Financeiro.Apoio;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static CDML.Testes.Recepcao.BalcaoNoBancoTests;
 
 namespace CDML.Testes.Recepcao;
@@ -85,5 +86,83 @@ public class TrocaDeFormaNoBancoTests
         recusada.Mensagem.Should().Contain("já teve parte devolvida");
         (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.Single().Forma.Should().Be(FormaNoBalcao.Pix);
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "balcao.forma-trocada")).Should().Be(0);
+    }
+
+    /// <summary>Revisão da Qualidade: cada forma entra uma vez no comprovante. O dividido que já tem a forma de destino não troca.</summary>
+    [FatoComBanco]
+    public async Task Comprovante_dividido_nao_fica_com_duas_partes_na_mesma_forma_e_a_outra_parte_nao_e_tocada()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+        var recebido = (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 100m), new ParteInformada(FormaNoBalcao.Pix, 250m)))).Valor!;
+        Financeiro(a);
+
+        var recusada = await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Pix, FormaNoBalcao.Dinheiro, "Era tudo em dinheiro (fictício)"));
+        (recusada.Sucesso, recusada.Campo).Should().Be((false, "forma"));
+        recusada.Mensagem.Should().Contain("já tem valor em dinheiro");
+        (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.OrderBy(p => p.Valor).Select(p => (p.Forma, p.Valor)).Should()
+            .Equal((FormaNoBalcao.Dinheiro, 100m), (FormaNoBalcao.Pix, 250m));
+        (await MovimentadoAsync(a, c.Gaveta), await MovimentadoAsync(a, c.Banco)).Should().Be((100m, 250m));
+
+        // PIX para débito é aceita; a parte do dinheiro e o lançamento dela ficam como estavam.
+        (await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, "Era débito (fictício)"))).Sucesso.Should().BeTrue();
+        var r = await RecebimentoAsync(a, recebido.RecebimentoId);
+        r.Partes.OrderBy(p => p.Valor).Select(p => (p.Forma, p.Valor)).Should().Equal((FormaNoBalcao.Dinheiro, 100m), (FormaNoBalcao.CartaoDeDebito, 250m));
+        var idDoDinheiro = r.Partes.Single(p => p.Forma == FormaNoBalcao.Dinheiro).MovimentoId;
+        var doDinheiro = await a.Banco().Set<Movimento>().AsNoTracking().SingleAsync(m => m.Id == idDoDinheiro);
+        (doDinheiro.ContaFinanceiraId, doDinheiro.Valor, doDinheiro.SessaoDeCaixaId).Should().Be((c.Gaveta, 100m, r.SessaoDeCaixaId));
+        (await MovimentadoAsync(a, c.Gaveta), await MovimentadoAsync(a, c.Banco)).Should().Be((100m, 250m));
+    }
+
+    /// <summary>
+    /// Revisão da Qualidade: a recusa não deixa nada mudado, nem depois de outra ação bem-sucedida no MESMO serviço (a parte não
+    /// pode trocar de forma sozinha, sem o lançamento e sem a trilha).
+    /// </summary>
+    [FatoComBanco]
+    public async Task Lancamento_conciliado_com_o_extrato_nao_troca_e_nada_fica_mudado_depois_de_outra_acao()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+        var recebido = (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 350m)))).Valor!;
+        Financeiro(a);
+        var banco = a.Banco();
+        var lancamento = await banco.Set<Movimento>().SingleAsync();
+        var formaAntes = lancamento.FormaDePagamentoId;
+        lancamento.Conciliar(Guid.NewGuid(), new Autor(Guid.NewGuid(), "Fernanda Financeiro"), new DateTimeOffset(2026, 11, 12, 10, 0, 0, TimeSpan.FromHours(-3)));
+        await banco.SaveChangesAsync();
+
+        var recusada = await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Pix, FormaNoBalcao.Dinheiro, "Era dinheiro (fictício)"));
+        (recusada.Sucesso, recusada.Campo).Should().Be((false, "forma"));
+        recusada.Mensagem.Should().Contain("conciliado com o extrato");
+
+        // Outra ação que grava, no mesmo serviço: a devolução de parte. Depois dela, a forma e a conta continuam as antigas.
+        (await balcao.DevolverParteAsync(new DevolucaoParcial(recebido.RecebimentoId, 50m, FormaNoBalcao.Pix, "Valor a mais (fictício)", Guid.NewGuid()))).Sucesso.Should().BeTrue();
+        (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.Single().Forma.Should().Be(FormaNoBalcao.Pix);
+        var depois = await a.Banco().Set<Movimento>().AsNoTracking().SingleAsync(m => m.Id == lancamento.Id);
+        (depois.ContaFinanceiraId, depois.FormaDePagamentoId, depois.SessaoDeCaixaId).Should().Be((c.Banco, formaAntes, null));
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "balcao.forma-trocada")).Should().Be(0);
+    }
+
+    [FatoComBanco]
+    public async Task Recebimento_de_mes_fechado_nao_troca_a_forma()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+        var recebido = (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 350m)))).Valor!;
+        Financeiro(a);
+        var banco = a.Banco();
+        banco.Add(FechamentoDeMes.Fechar(2026, 11, new DateOnly(2026, 12, 1), new Autor(Guid.NewGuid(), "Renata Gestora"), new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.FromHours(-3))));
+        await banco.SaveChangesAsync();
+
+        // Outro escopo, como na tela (uma operação, um serviço): o serviço lê os meses fechados uma vez por vida.
+        using var escopo = a.Escopos.CreateScope();
+        var recusada = await escopo.ServiceProvider.GetRequiredService<IServicoDoBalcao>()
+            .TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Pix, FormaNoBalcao.Dinheiro, "Era dinheiro (fictício)"));
+        (recusada.Sucesso, recusada.Motivo).Should().Be((false, MotivoDaFalha.PeriodoFechado));
+        (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.Single().Forma.Should().Be(FormaNoBalcao.Pix);
+        (await MovimentadoAsync(a, c.Banco), await MovimentadoAsync(a, c.Gaveta)).Should().Be((350m, 0m));
     }
 }

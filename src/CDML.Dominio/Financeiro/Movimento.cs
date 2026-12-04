@@ -116,11 +116,17 @@ public sealed class Movimento
     /// </summary>
     public void CorrigirFormaEConta(Guid contaFinanceiraId, Guid? formaDePagamentoId, Guid? sessaoDeCaixaId)
     {
-        if (!Vivo) throw new RegraVioladaException("Este lançamento foi devolvido: a forma não pode mais ser trocada.", "forma");
-        if (Conciliado) throw new RegraVioladaException("Este recebimento já foi conciliado com o extrato: desfaça a conciliação antes de trocar a forma.", "forma");
+        ConferirCorrecaoDeForma();
         ContaFinanceiraId = contaFinanceiraId;
         FormaDePagamentoId = formaDePagamentoId;
         SessaoDeCaixaId = sessaoDeCaixaId;
+    }
+
+    /// <summary>A conferência da correção de forma, sem mudar nada: recusa o devolvido e o conciliado com o extrato.</summary>
+    public void ConferirCorrecaoDeForma()
+    {
+        if (!Vivo) throw new RegraVioladaException("Este lançamento foi devolvido: a forma não pode mais ser trocada.", "forma");
+        if (Conciliado) throw new RegraVioladaException("Este recebimento já foi conciliado com o extrato: desfaça a conciliação antes de trocar a forma.", "forma");
     }
 
     internal static Movimento DeBaixa(Titulo titulo, Parcela parcela, DadosDaBaixa dados, decimal valor, Autor autor, DateTimeOffset agora)
