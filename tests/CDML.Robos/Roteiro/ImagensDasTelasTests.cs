@@ -5,7 +5,7 @@ using Microsoft.Playwright;
 namespace CDML.Robos.Roteiro;
 
 /// <summary>
-/// v113 (lição 66): a tela quebrada reprova sozinha, sem depender de alguém olhar. As telas mais usadas e as que quebraram na
+/// v113 (lição 67): a tela quebrada reprova sozinha, sem depender de alguém olhar. As telas mais usadas e as que quebraram na
 /// v111, em 390, 1024 e 1366, comparadas ponto a ponto com a imagem de referência (<see cref="ImagemDaTela"/>).
 /// Para a imagem sair igual em toda rodada, este robô sobe uma prévia SÓ DELE, no mesmo banco: ninguém gravou nela (a dos outros
 /// robôs muda a cada robô que roda antes), o relógio da clínica fica PARADO numa terça às 09:40 (Previa__Agora e

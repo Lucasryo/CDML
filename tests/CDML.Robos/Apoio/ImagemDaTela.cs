@@ -10,7 +10,7 @@ public sealed record ImagemConferida(string Nome, string Situacao, string? Detal
 }
 
 /// <summary>
-/// v113, comparação de imagem das telas (lição 66). O Playwright do .NET não tem o toHaveScreenshot do de JavaScript: a captura
+/// v113, comparação de imagem das telas (lição 67). O Playwright do .NET não tem o toHaveScreenshot do de JavaScript: a captura
 /// é dele (<c>ScreenshotAsync</c>, animações desligadas, cursor escondido, máscaras) e a comparação é feita aqui, ponto a ponto,
 /// num canvas do próprio navegador (sem biblioteca nova). As referências moram em <c>tests/CDML.Robos/Imagens/&lt;ambiente&gt;/</c>:
 /// <c>ci</c> (geradas no executor do GitHub, as únicas versionadas) e <c>local</c> (da máquina de quem roda, fora do git), porque a
