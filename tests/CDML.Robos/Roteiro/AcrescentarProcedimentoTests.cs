@@ -32,7 +32,7 @@ public sealed class AcrescentarProcedimentoTests(AmbienteDosRobos ambiente) : Ro
 
                 s.Passo("O detalhe de quem chegou tem \"Acrescentar procedimento\"");
                 var linha = p.Locator("main tr[data-situacao=chegou], main tr[data-situacao=em-atendimento], main tr[data-situacao=atendido]")
-                    .Filter(new() { HasNot = p.Locator("[data-acao-rapida=receber-extra]") }).First;
+                    .Filter(new() { HasNot = p.Locator("[data-acao-rapida=receber-extra]") }).Filter(new() { HasNotText = Reservados.Marca }).First;
                 await linha.ScrollIntoViewIfNeededAsync();
                 await linha.Locator("[data-paciente]").ClickAsync();
                 var agendamento = await linha.GetAttributeAsync("data-agendamento");

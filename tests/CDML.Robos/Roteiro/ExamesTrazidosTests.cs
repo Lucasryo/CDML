@@ -29,7 +29,7 @@ public sealed class ExamesTrazidosTests(AmbienteDosRobos ambiente) : RoboBase(am
             await p.Locator("[data-fila-lida]").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 });
 
             s.Passo("abrir o detalhe do primeiro horário");
-            await p.Locator("main tbody tr[data-linha]").First.ClickAsync();
+            await p.Locator("main tbody tr[data-linha]").Filter(new() { HasNotText = Reservados.Marca }).First.ClickAsync();
             var bloco = p.Locator("[data-exames-do-agendamento]").First;
             await Expect(bloco).ToBeVisibleAsync(new() { Timeout = 15_000 });
             var antes = int.Parse(await bloco.GetAttributeAsync("data-exames-do-agendamento") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
