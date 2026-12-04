@@ -27,19 +27,24 @@ GRUPOS = [
     (r'^\[data-tema="escuro"\]$', "escuro"),
     (r'^:root,\s*\[data-tema\]$', "papeis"),
     (r'^\[data-movimento="reduzido"\]$', "movimento-reduzido"),
+    (r'^@supports linear\(\)$', "com-linear"),
 ]
 
 
 def blocos(css: str):
-    """(seletor, corpo) de cada bloco de declarações, na ordem; o @media de reduzir movimento conta pelo bloco de dentro."""
+    """(seletor, corpo) de cada bloco de declarações, na ordem; o @media de reduzir movimento e o @supports do linear() contam pelo bloco de dentro."""
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     css = re.sub(r"@font-face\s*\{.*?\}", "", css, flags=re.S)
     reduzido = re.search(r"@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*:root\s*\{(.*?)\}\s*\}", css, flags=re.S)
     css = re.sub(r"@media[^{]*\{\s*:root\s*\{.*?\}\s*\}", "", css, flags=re.S)
+    com_linear = re.search(r"@supports\s*\(animation-timing-function:\s*linear\([^{]*\{\s*:root\s*\{(.*?)\}\s*\}", css, flags=re.S)
+    css = re.sub(r"@supports[^{]*\{\s*:root\s*\{.*?\}\s*\}", "", css, flags=re.S)
     for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css):
         yield m.group(1).strip(), m.group(2)
     if reduzido:
         yield '[data-movimento="reduzido"]', reduzido.group(1)
+    if com_linear:
+        yield '@supports linear()', com_linear.group(1)
 
 
 def grupo_de(seletor: str):

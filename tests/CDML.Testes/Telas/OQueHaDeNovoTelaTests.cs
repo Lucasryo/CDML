@@ -41,7 +41,12 @@ public class OQueHaDeNovoTelaTests : ContextoDasTelas
     private IRenderedComponent<OQueHaDeNovo> Tela(IReadOnlySet<string>? desligados = null)
     {
         var usuario = Services.GetRequiredService<IUsuarioAtual>();
-        return RenderComponent<OQueHaDeNovo>(p => p.Add(x => x.Grupos, MenuDoSistema.VisiveisPara(usuario)).Add(x => x.Desligados, desligados ?? new HashSet<string>()));
+        // v113: o exemplo destes testes é a lista da v111. Rodada nova muda a versão atual do catálogo, não o que se prova aqui.
+        var ate111 = CatalogoDeRecursos.Todos.Where(d => (NovidadesDaVersao.Numero(d.NovoDesde) ?? 0) <= 111).ToList();
+        var fora = desligados ?? new HashSet<string>();
+        var grupos = MenuDoSistema.VisiveisPara(usuario);
+        return RenderComponent<OQueHaDeNovo>(p => p.Add(x => x.Grupos, grupos).Add(x => x.Desligados, fora)
+            .Add(x => x.Itens, NovidadesDaVersao.Para(ate111, fora, grupos, e => PermissaoDasTelas.PodeAbrir(usuario, e) && RotasDosRecursos.Abre(e, fora))));
     }
 
     private Task<bool> JaViuAsync() => Services.GetRequiredService<IServicoDeNovidades>().JaViuAsync(NovidadesDaVersao.VersaoAtual()!);

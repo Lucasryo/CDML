@@ -97,8 +97,11 @@ public sealed partial class TokensW3cTests
         var saida = new Dictionary<string, string>(StringComparer.Ordinal);
         var reduzido = MovimentoReduzido().Match(css);
         css = MediaComRaiz().Replace(css, string.Empty);
+        var comLinear = SuportaLinear().Match(css);
+        css = SupportsComRaiz().Replace(css, string.Empty);
         foreach (Match b in Bloco().Matches(css)) Juntar(saida, GrupoDe(Espacos().Replace(b.Groups[1].Value.Trim(), " ")), b.Groups[2].Value);
         if (reduzido.Success) Juntar(saida, "movimento-reduzido", reduzido.Groups[1].Value);
+        if (comLinear.Success) Juntar(saida, "com-linear", comLinear.Groups[1].Value);
         return saida;
     }
 
@@ -149,6 +152,8 @@ public sealed partial class TokensW3cTests
     [GeneratedRegex(@"@font-face\s*\{.*?\}", RegexOptions.Singleline)] private static partial Regex FonteEmbutida();
     [GeneratedRegex(@"@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*:root\s*\{(.*?)\}\s*\}", RegexOptions.Singleline)] private static partial Regex MovimentoReduzido();
     [GeneratedRegex(@"@media[^{]*\{\s*:root\s*\{.*?\}\s*\}", RegexOptions.Singleline)] private static partial Regex MediaComRaiz();
+    [GeneratedRegex(@"@supports\s*\(animation-timing-function:\s*linear\([^{]*\{\s*:root\s*\{(.*?)\}\s*\}", RegexOptions.Singleline)] private static partial Regex SuportaLinear();
+    [GeneratedRegex(@"@supports[^{]*\{\s*:root\s*\{.*?\}\s*\}", RegexOptions.Singleline)] private static partial Regex SupportsComRaiz();
     [GeneratedRegex(@"([^{}]+)\{([^{}]*)\}")] private static partial Regex Bloco();
     [GeneratedRegex(@"--([A-Za-z0-9_-]+)\s*:\s*([^;]+);")] private static partial Regex Declaracao();
     [GeneratedRegex(@"\s+")] private static partial Regex Espacos();

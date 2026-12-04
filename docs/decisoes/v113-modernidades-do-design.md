@@ -48,6 +48,36 @@ com o desenho de antes, que já cabia.
 | CX | Sem custo e sem biblioteca; navegador antigo fica como estava. |
 | UI | Só tokens; nenhuma cor, fonte ou espaço novo. |
 
+## 3. Troca suave entre telas (View Transitions) e a mola de verdade (linear())
+
+**O que mudou.** Ao clicar num link que leva a OUTRA tela, a página dissolve em vez de piscar
+(`wwwroot/js/cdml-troca-de-tela.js` começa a troca; `wwwroot/css/troca-de-tela.css` dá o tempo e a curva, dos tokens).
+A `--curva-mola` passa a ser uma mola amortecida em `linear()` onde o navegador tem (`@supports` no `tokens.css`); sem
+`linear()`, fica a curva de sempre. O arquivo de tokens do W3C ganhou o grupo `com-linear`.
+
+**Suporte conferido na fonte (caniuse e MDN, 04/12/2026).** `document.startViewTransition`: Chrome 111, Safari 18,
+Firefox 144. `linear()`: Chrome 113, Firefox 112, Safari 17.2. Sem a função, a tela troca como antes.
+
+**Decisões de desenho.**
+- Só a página inteira dissolve, só opacidade, em `--mov-normal`: nenhum elemento ganha nome de transição, então nada muda de
+  camada e o que é igual nas duas telas (menu, barra do setor) não pisca.
+- Só troca de TELA (outro caminho). Aba, filtro e período (o que vem depois do `?`) não dissolvem.
+- A tela velha espera a nova no máximo `--mov-200`; servidor lento não segura o clique.
+- "Reduzir movimento" (do computador ou `data-movimento="reduzido"`): nenhuma troca começa.
+- Recurso `troca-suave-de-telas` no catálogo (Equipe, ligado por padrão, novo na v113): desligado, a marca
+  `data-troca-suave` sai da moldura e o JS não faz nada.
+- Sob automação (`navigator.webdriver`) a troca fica desligada, para a captura de nenhum robô pegar o meio da dissolução; o
+  robô `TrocaSuaveDeTelasTests` liga de propósito (`window.cdmlTrocaSuaveNoRobo`).
+- Navegação que recarrega a página (entrar, sair) não dissolve: `@view-transition` entre documentos ficou de fora.
+- A mola nova vale onde a `--curva-mola` já era usada (✓ da Trilha viva, lote, contador do chat); nenhum uso novo.
+
+| Lente | O que este item faz |
+|---|---|
+| UX | A troca de tela deixa de piscar; quem pede menos movimento não vê diferença; nada espera mais do que 200 ms. |
+| DX | Um arquivo de JS e uma regra de CSS, sem biblioteca; tempo e curva só por token; teste de tela, teste de arquivo e robô. |
+| CX | Liga e desliga em Configuração › O que a clínica usa; navegador antigo fica como estava. |
+| UI | Movimento com função (mudança de tela), dentro dos tempos do design system; nada em laço. |
+
 ## 4. Tokens no padrão do W3C (Design Tokens 2025.10)
 
 **O que mudou.** `docs/design-system/cdml.tokens.json` é a tradução do `tokens.css` para o formato Design Tokens do W3C (versão

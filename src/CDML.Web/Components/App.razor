@@ -81,6 +81,7 @@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/painel-do-paciente.css")" />@* o painel do paciente no atendimento (fase 2 da nova evolução) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/corpo-no-tempo.css")" />@* v111: "O corpo no tempo" (mapa do corpo) e "Antes e depois" (fotos da ficha) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/cartoes-ao-espaco.css")" />@* v113: cartões que se ajustam ao próprio espaço (container queries); antes do celular.css *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/troca-de-tela.css")" />@* v113: a troca de tela dissolve (View Transitions) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/chat.css")" />@* o chat da equipe (ícone ao lado do sino e o painel) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/celular.css")" />@* celular e tablet (abaixo de 1024): pop-out em tela cheia, sem zoom ao digitar *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/moldura.css")" />@* a moldura: trilho dos setores, barra do setor, barra flutuante e gaveta do celular *@
@@ -95,6 +96,7 @@
     <script src="@Arquivos.Endereco("js/cdml.js")"></script>
     <script src="@Arquivos.Endereco("js/cdml-folha.js")"></script>@* a folha no papel: a evolução numa página e "Página X de Y" só com mais de uma (window.cdml.folha) *@
     <script src="@Arquivos.Endereco("js/cdml-movimento.js")"></script>@* camada de movimento v5 (window.cdmlMovimento, window.cdmlTrilha), antes do Blazor *@
+    <script src="@Arquivos.Endereco("js/cdml-troca-de-tela.js")"></script>@* v113: começa a troca suave no clique de um link de outra tela *@
     <script src="@Arquivos.Endereco("js/cdml-anima-numeros.js")"></script>@* movimento de números, dinheiro e menu (window.cdmlAnima.numeros) *@
     <script src="@Arquivos.Endereco("js/cdml-anima-listas.js")"></script>@* listas, painel ao lado e confirmação (window.cdmlAnima.listas: L1–L4, P2, F1–F3) *@
     <script src="@Arquivos.Endereco("js/cdml-anima-popouts.js")"></script>@* movimento dos pop-outs, avisos e espera (window.cdmlAnima.popouts) *@
