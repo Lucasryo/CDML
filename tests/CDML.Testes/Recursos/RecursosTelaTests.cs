@@ -50,10 +50,12 @@ public class RecursosTelaTests : ContextoDasTelas
         // Cada recurso nasce no padrão do catálogo: todos ligados, menos o que liga envio externo (WhatsApp do CRM, 21/11/2026).
         t.FindAll("[data-interruptor]").Select(i => i.GetAttribute("aria-checked") == "true").Should()
             .Equal(t.FindAll("[data-recurso]").Select(b => CatalogoDeRecursos.Achar(b.GetAttribute("data-recurso")!)!.LigadoPorPadrao), "cada um nasce no padrão do catálogo");
-        t.Find("[data-abas]").TextContent.Should().Contain("Portal").And.Contain("5", "cinco recursos do portal (a pré-consulta, v111)");
+        var doPortal = CatalogoDeRecursos.Todos.Count(r => r.Area == "Portal");
+        doPortal.Should().BeGreaterThanOrEqualTo(4, "o portal tem pelo menos os quatro recursos de 22/11/2026");
+        t.Find("[data-abas]").TextContent.Should().Contain("Portal").And.Contain(doPortal.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         NaFila(t, () => t.FindAll("[role=tab]").First(b => b.TextContent.Contains("Portal", StringComparison.Ordinal)).Click());
-        Esperar(t, () => t.FindAll("[data-recurso]").Count == 5);
+        Esperar(t, () => t.FindAll("[data-recurso]").Count == doPortal);
         MenuDoSistema.Todos.Should().Contain(i => i.Href == "configuracao/recursos" && i.Rotulo == "O que a clínica usa");
     }
 

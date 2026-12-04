@@ -6,6 +6,7 @@
 @inject IClinicoNaTela Clinico
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject Dialogos Dialogos
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject ILogger<PreConsultaNoAtendimento> Log
 @* v111: o cartão "O paciente contou". O que o paciente respondeu pelo portal antes de vir (pré-consulta), com a data, para o
@@ -99,7 +100,7 @@ else if (_pre is { } p)
             return;
         }
 
-        _copiadaEm = DateTimeOffset.Now;
+        _copiadaEm = Relogio.Agora;
         await AoCopiar.InvokeAsync(paragrafo);
         Notificacoes.Sucesso("Copiado para a evolução. Confira e edite antes de finalizar.");
     }

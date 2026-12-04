@@ -28,8 +28,12 @@ public sealed class PreConsulta
     /// <summary>A partir de quantos dias antes da consulta o paciente pode responder.</summary>
     public const int DiasAntes = 3;
 
-    /// <summary>O teto do que se guarda (a soma dos limites das perguntas cabe com folga).</summary>
-    public const int RespostasMaximo = 4000;
+    /// <summary>
+    /// O teto do JSON guardado (o tamanho da coluna). Os limites das perguntas somam 2000 letras; com as chaves e com aspas e
+    /// barras escapadas (cada uma vira duas) o pior caso comum fica perto de 4400. Passou disso (caracteres de controle, que
+    /// viram seis), <see cref="Responder"/> recusa com a frase, antes de chegar ao banco.
+    /// </summary>
+    public const int RespostasMaximo = 6000;
 
     public const string Abertura = "Paciente refere, em pré-consulta pelo portal:";
 

@@ -30,10 +30,10 @@ public partial class ConsultorioNoBancoTests
         return marcado.Valor!.AgendamentoId;
     }
 
-    private static async Task<Guid> OutraPacienteAsync(Cenario c)
+    private static async Task<Guid> OutraPacienteAsync(Cenario c, DateOnly? nascimento = null)
     {
         Recepcao(c);
-        var outra = await c.A.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Bruna Exemplo Outra", null, new DateOnly(1985, 3, 9), null,
+        var outra = await c.A.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Bruna Exemplo Outra", null, nascimento ?? new DateOnly(1985, 3, 9), null,
             SexoDoPaciente.Feminino, "(11) 90000-0004", null, null, null, false, false, false, null, null, null, null, null, null));
         outra.Sucesso.Should().BeTrue(outra.Mensagem);
         return outra.Valor;
@@ -215,6 +215,8 @@ public partial class ConsultorioNoBancoTests
         Dra(c);
         var desligada = new ServicoDaPreConsulta(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, new RecursoDesligado());
         (await desligada.DoAtendimentoAsync(atendimento)).Should().BeNull();
+        var copiaDesligada = await desligada.CopiarParaAEvolucaoAsync(atendimento);
+        (copiaDesligada.Sucesso, copiaDesligada.Mensagem).Should().Be((false, ServicoDaPreConsulta.FraseDesligada));
         (await desligada.DoPacienteAsync(c.Paciente)).Should().BeEmpty();
         Recepcao(c);
         (await desligada.RespondidasNoDiaAsync(Hoje)).Should().BeEmpty();
@@ -237,8 +239,44 @@ public partial class ConsultorioNoBancoTests
         (await pre.DoAtendimentoAsync(atendimento)).Should().BeNull("o paciente não enviou");
         (await pre.CopiarParaAEvolucaoAsync(atendimento)).Sucesso.Should().BeFalse();
         (await a.Banco().Set<LeituraDoProntuario>().CountAsync(l => l.Onde == OndeFoiLido.PreConsulta)).Should().Be(0);
-        // Depois de chegar, o horário não está mais "marcado": o paciente não edita mais pelo portal.
-        (await pre.ResponderAsync(c.Paciente, ag, PerguntasDaPreConsulta.Motivo, "Já estou na clínica", null)).Sucesso.Should().BeFalse();
+        // Depois de chegar, o paciente não edita mais pelo portal, e a frase diz o que fazer (não que a consulta foi desmarcada).
+        var jaChegou = await pre.ResponderAsync(c.Paciente, ag, PerguntasDaPreConsulta.Motivo, "Já estou na clínica", null);
+        (jaChegou.Sucesso, jaChegou.Mensagem).Should().Be((false, ServicoDaPreConsulta.FraseJaChegou));
+        (await pre.AbrirAsync(c.Paciente, ag))!.PorQueNao.Should().Be(ServicoDaPreConsulta.FraseJaChegou);
+    }
+
+    [FatoComBanco]
+    public async Task PreConsulta_acompanha_a_mescla_de_cadastros_o_paciente_que_fica_e_o_medico_continuam_vendo()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var duplicada = await OutraPacienteAsync(c, new DateOnly(1990, 5, 20)); // a mesma data de nascimento do cadastro que fica
+        var ag = await MarcadoEmAsync(c, Hoje, 15, duplicada);
+        var pre = PreConsultas(a);
+        (await pre.ResponderAsync(duplicada, ag, PerguntasDaPreConsulta.Motivo, "Dor nas costas", null)).Sucesso.Should().BeTrue();
+        (await pre.EnviarAsync(duplicada, ag)).Sucesso.Should().BeTrue();
+        (await pre.AbrirAsync(c.Paciente, ag)).Should().BeNull("antes da mescla a consulta é do outro cadastro");
+
+        a.Usuario.Entrar("Marta Gerente", [.. DaRecepcao, PermissoesDaRecepcao.MesclarPacientes], Guid.NewGuid());
+        var mescla = await a.Servico<IServicoDeMescla>().MesclarAsync(c.Paciente, duplicada, "Cadastrada duas vezes no balcão");
+        mescla.Sucesso.Should().BeTrue(mescla.Mensagem);
+
+        // O cadastro que fica: vê e continua editando a mesma pré-consulta; o que saiu não alcança mais.
+        (await pre.DoPacienteAsync(c.Paciente)).Should().Equal(new PreConsultaDaConsulta(ag, true, true));
+        (await pre.AbrirAsync(c.Paciente, ag))!.De(PerguntasDaPreConsulta.Motivo)!.Valor.Should().Be("Dor nas costas");
+        (await pre.ResponderAsync(c.Paciente, ag, PerguntasDaPreConsulta.Exames, PerguntasDaPreConsulta.Sim, null)).Sucesso.Should().BeTrue();
+        (await pre.AbrirAsync(duplicada, ag)).Should().BeNull();
+        (await a.Banco().Set<PreConsulta>().CountAsync()).Should().Be(1);
+
+        // A médica: o cartão do atendimento continua com o que o paciente contou.
+        Recepcao(c);
+        (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(ag, new ConferenciaDaChegada("(11) 90000-0004", null, null))).Sucesso.Should().BeTrue();
+        Dra(c);
+        var atendimento = (await Atos(a).IniciarAsync(ag)).Valor;
+        var cartao = await pre.DoAtendimentoAsync(atendimento);
+        cartao!.Linhas.Should().Contain(new LinhaDaPreConsulta("Motivo da consulta", "Dor nas costas"));
+        cartao.PacienteId.Should().Be(c.Paciente, "a alergia confirmada entra no cadastro que ficou");
+        (await pre.CopiarParaAEvolucaoAsync(atendimento)).Sucesso.Should().BeTrue();
     }
 
     private sealed class RecursoDesligado : IServicoDeRecursos

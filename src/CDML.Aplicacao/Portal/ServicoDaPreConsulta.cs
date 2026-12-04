@@ -25,6 +25,7 @@ public sealed class ServicoDaPreConsulta(IDadosDoFinanceiro dados, IUsuarioAtual
     public const string FraseNaoEncontrada = "Consulta não encontrada. Volte às suas consultas.";
     public const string FraseCedo = "A preparação abre 3 dias antes da consulta.";
     public const string FraseEncerrada = "A hora da consulta já chegou: conte ao médico pessoalmente.";
+    public const string FraseJaChegou = "Você já chegou. Fale com o médico na consulta.";
     public const string FraseDesligada = "A preparação da consulta pelo portal está desligada pela clínica.";
 
     private static readonly Autor DoPortal = new(null, RegrasDoPortal.AutorDoPortal);
@@ -44,7 +45,8 @@ public sealed class ServicoDaPreConsulta(IDadosDoFinanceiro dados, IUsuarioAtual
             .Select(a => new { a.Id, a.Data, a.Inicio }), ct).ConfigureAwait(false);
         var abertas = consultas.Where(c => PreConsulta.Janela(c.Data, c.Inicio, AgoraNaClinica) == JanelaDaPreConsulta.Aberta).Select(c => c.Id).ToList();
         if (abertas.Count == 0) return [];
-        var feitas = await Dados.ListarAsync(Dados.Ler<PreConsulta>().Where(p => p.PacienteId == pacienteId && abertas.Contains(p.AgendamentoId))
+        // Pelo agendamento (já filtrado como do paciente): na mescla de cadastros a consulta muda de dono e a resposta vai junto.
+        var feitas = await Dados.ListarAsync(Dados.Ler<PreConsulta>().Where(p => abertas.Contains(p.AgendamentoId))
             .Select(p => new { p.AgendamentoId, p.RespondidaEm }), ct).ConfigureAwait(false);
         return abertas.Select(id => feitas.FirstOrDefault(f => f.AgendamentoId == id) is { } f
             ? new PreConsultaDaConsulta(id, true, f.RespondidaEm is not null)
@@ -55,7 +57,7 @@ public sealed class ServicoDaPreConsulta(IDadosDoFinanceiro dados, IUsuarioAtual
     {
         if (await ConsultaDoPacienteAsync(pacienteId, agendamentoId, ct).ConfigureAwait(false) is not { } a) return null;
         var profissional = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == a.ProfissionalId).Select(p => p.Nome), ct).ConfigureAwait(false);
-        var pre = await Dados.PrimeiroAsync(Dados.Ler<PreConsulta>().Where(p => p.AgendamentoId == agendamentoId && p.PacienteId == pacienteId), ct).ConfigureAwait(false);
+        var pre = await Dados.PrimeiroAsync(Dados.Ler<PreConsulta>().Where(p => p.AgendamentoId == agendamentoId), ct).ConfigureAwait(false);
         var porQueNao = await PorQueNaoEditaAsync(a, ct).ConfigureAwait(false);
         return new PreConsultaNoPortal(a.Id, a.Data, a.Inicio, profissional ?? "Profissional da clínica", Agendamento.Rotulo(a.Tipo), porQueNao is null, porQueNao,
             PerguntasDaPreConsulta.Para(a.Tipo), pre?.Lidas() ?? [], pre?.RespondidaEm, pre?.AtualizadaEm);
@@ -94,7 +96,7 @@ public sealed class ServicoDaPreConsulta(IDadosDoFinanceiro dados, IUsuarioAtual
         var at = await Dados.PrimeiroAsync(Dados.Ler<AtendimentoClinico>().Where(x => x.Id == atendimentoId)
             .Select(x => new { x.AgendamentoId, x.PacienteId, x.ProfissionalId, x.Situacao }), ct).ConfigureAwait(false);
         if (at is null) return null;
-        var pre = await Dados.PrimeiroAsync(Dados.Ler<PreConsulta>().Where(p => p.AgendamentoId == at.AgendamentoId && p.PacienteId == at.PacienteId && p.RespondidaEm != null), ct)
+        var pre = await Dados.PrimeiroAsync(Dados.Ler<PreConsulta>().Where(p => p.AgendamentoId == at.AgendamentoId && p.RespondidaEm != null), ct)
             .ConfigureAwait(false);
         if (pre is null) return null;
         var tipo = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(a => a.Id == at.AgendamentoId).Select(a => (TipoDeAgendamento?)a.Tipo), ct).ConfigureAwait(false);
@@ -104,16 +106,19 @@ public sealed class ServicoDaPreConsulta(IDadosDoFinanceiro dados, IUsuarioAtual
         // LGPD: ler o que o paciente contou é ler o prontuário. O detalhe nunca leva o conteúdo.
         RegistrarLeitura(at.PacienteId, OndeFoiLido.PreConsulta, pre.Id, "Pré-consulta do paciente pelo portal");
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        // O paciente é o DO ATENDIMENTO (depois de uma mescla, o cadastro que ficou): é nele que a alergia confirmada entra.
         return LeituraDaPreConsulta.Montar(pre, PerguntasDaPreConsulta.Para(tipo ?? TipoDeAgendamento.Consulta), alergias,
-            podeCopiar: at.Situacao != SituacaoDoAtendimentoClinico.Finalizado && eu?.Id == at.ProfissionalId && Usuario.Pode(PermissoesDoConsultorio.Atender));
+            podeCopiar: at.Situacao != SituacaoDoAtendimentoClinico.Finalizado && eu?.Id == at.ProfissionalId && Usuario.Pode(PermissoesDoConsultorio.Atender))
+            with { PacienteId = at.PacienteId };
     }
 
     public Task<Resultado<string>> CopiarParaAEvolucaoAsync(Guid atendimentoId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
+            if (!await LigadaAsync(ct).ConfigureAwait(false)) throw new RegraVioladaException(FraseDesligada, "texto");
             var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
             if (at.Finalizado) throw new RegraVioladaException("Este atendimento já foi finalizado: a correção entra como adendo.", "texto");
-            var pre = await ObterAsync(Dados.Consultar<PreConsulta>().Where(p => p.AgendamentoId == at.AgendamentoId && p.PacienteId == at.PacienteId && p.RespondidaEm != null),
+            var pre = await ObterAsync(Dados.Consultar<PreConsulta>().Where(p => p.AgendamentoId == at.AgendamentoId && p.RespondidaEm != null),
                 "O paciente não respondeu a pré-consulta deste horário.", "texto", ct).ConfigureAwait(false);
             var tipo = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(a => a.Id == at.AgendamentoId).Select(a => (TipoDeAgendamento?)a.Tipo), ct).ConfigureAwait(false);
             pre.MarcarCopiada(Agora);
@@ -144,6 +149,7 @@ public sealed class ServicoDaPreConsulta(IDadosDoFinanceiro dados, IUsuarioAtual
 
     private async Task<string?> PorQueNaoEditaAsync(Agendamento a, CancellationToken ct) =>
         !await LigadaAsync(ct).ConfigureAwait(false) ? FraseDesligada
+        : a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido ? FraseJaChegou
         : PreConsulta.Janela(a.Data, a.Inicio, AgoraNaClinica) switch
         {
             JanelaDaPreConsulta.Encerrada => FraseEncerrada,
