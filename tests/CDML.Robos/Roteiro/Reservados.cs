@@ -6,7 +6,7 @@ using static Microsoft.Playwright.Assertions;
 namespace CDML.Robos.Roteiro;
 
 /// <summary>
-/// Lição 64 do CI (v112): a prévia é uma só para todos os robôs do job. O robô que GRAVA na Recepção do dia usa o paciente
+/// Lição 65 do CI (v112): a prévia é uma só para todos os robôs do job. O robô que GRAVA na Recepção do dia usa o paciente
 /// reservado dele (semeado em <see cref="RecepcaoDaPrevia.ReservadosDosRobos"/>, com horário de hoje sempre já passado), achado
 /// pelo NOME, nunca por <c>.First</c>/<c>.Last</c>; os robôs que escolhem "o primeiro que serve" tiram os reservados da escolha
 /// com <see cref="Marca"/>. Um paciente por robô que grava: ao acrescentar um, ponha o nome lá e a constante aqui.

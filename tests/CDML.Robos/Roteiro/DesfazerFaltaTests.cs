@@ -8,7 +8,7 @@ namespace CDML.Robos.Roteiro;
 /// v110 (dono, 03/12/2026: "desfazer o faltou caso o paciente fique marcado como faltou e depois chegue"). Na Recepção do dia, pelo
 /// menu real, em 1366, 1024 e 390: registra a falta de quem passou do horário, a linha mostra "Faltou" e o "Desfazer"; a confirmação
 /// é curta ("O paciente chegou?"); desfeita, a linha volta e o fluxo da chegada abre. Fecha sem registrar a chegada: o horário fica
-/// como estava antes do robô. O paciente é o reservado deste robô (lição 64): a falta existe a qualquer hora do dia. Dados fictícios. Com CDML_CAPTURAS, guarda as telas.
+/// como estava antes do robô. O paciente é o reservado deste robô (lição 65): a falta existe a qualquer hora do dia. Dados fictícios. Com CDML_CAPTURAS, guarda as telas.
 /// </summary>
 public sealed class DesfazerFaltaTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -24,7 +24,7 @@ public sealed class DesfazerFaltaTests(AmbienteDosRobos ambiente) : RoboBase(amb
             s.Passo("prévia: ver como Recepção; menu Recepção › Recepção do dia");
             await s.IrParaAsync("/previa/ver-como?perfil=recepcao");
             if (largura >= 1024) await Menu.IrAsync(s, "Recepção", "Recepção do dia"); else await Menu.ClicarAsync(p, "Recepção > Recepção do dia");
-            // Lição 64: o paciente reservado deste robô, pelo nome; o horário dele já passou a qualquer hora do dia.
+            // Lição 65: o paciente reservado deste robô, pelo nome; o horário dele já passou a qualquer hora do dia.
             var paciente = Reservados.DoDesfazerFalta;
             var linha = await Reservados.LinhaQuePassouDoHorarioAsync(s, paciente);
 

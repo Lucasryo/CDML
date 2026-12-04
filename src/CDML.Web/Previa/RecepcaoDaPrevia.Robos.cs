@@ -9,7 +9,7 @@ namespace CDML.Web.Previa;
 
 /// <summary>
 /// v112, só para os robôs de tela (<c>Previa__ReservadosDosRobos=true</c>, ligado pelo servidor dos robôs do roteiro): a prévia é
-/// uma só para todos os robôs do job, e na v111 eles brigaram pelos mesmos pacientes e dependiam da hora (lição 64 do CI). Cada
+/// uma só para todos os robôs do job, e na v111 eles brigaram pelos mesmos pacientes e dependiam da hora (lição 65 do CI). Cada
 /// robô que GRAVA na Recepção do dia ganha aqui um paciente fictício de nome fixo, com horário de hoje que já passou seja qual
 /// for a hora em que a prévia sobe (uma hora e pouco atrás, preso ao dia). Sem a chave nada é semeado: as contagens da prévia,
 /// dos testes de tela e da prova de carga não mudam.

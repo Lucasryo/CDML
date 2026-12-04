@@ -73,7 +73,7 @@ public sealed class RoteiroDaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase
             .Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).Filter(new() { HasNotText = Reservados.Marca }).First;
         var nome = (await linha.Locator("td").Nth(1).InnerTextAsync()).Split('\n')[0].Trim();
         nome.Should().NotBeNullOrWhiteSpace("a prévia tem particulares a chegar hoje");
-        // Lição 64: a linha é a DESTE horário. O mesmo paciente pode ter dois horários hoje (sexta à tarde: a Bianca das 10:00, já
+        // Lição 65: a linha é a DESTE horário. O mesmo paciente pode ter dois horários hoje (sexta à tarde: a Bianca das 10:00, já
         // recebida por outro robô, e a das 13:30); só pelo nome, o robô abria a linha já recebida e não achava a chegada.
         var horario = (await linha.Locator("td").Nth(0).InnerTextAsync()).Trim()[..5];
         ILocator Dele() => p.Locator("tbody tr").Filter(new() { HasText = nome }).Filter(new() { HasTextRegex = new System.Text.RegularExpressions.Regex(@"^\s*" + System.Text.RegularExpressions.Regex.Escape(horario)) });

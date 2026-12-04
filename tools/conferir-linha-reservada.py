@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lição 64 do CI (docs/qualidade/licoes-do-ci.md, v112): robôs que dividem a prévia e dependem da hora.
+"""Lição 65 do CI (docs/qualidade/licoes-do-ci.md, v112): robôs que dividem a prévia e dependem da hora.
 
 Uso:
   python3 tools/conferir-linha-reservada.py   (roda no CI junto com os outros tools/conferir-*.py)
@@ -50,7 +50,7 @@ def main() -> int:
     for arquivo, n in falhas:
         print(f"{arquivo.relative_to(RAIZ)}:{n}: linha da Recepção do dia escolhida por .First/.Last sem dono: use o paciente "
               f"reservado (Reservados.LinhaQuePassouDoHorarioAsync), tire os reservados da escolha (HasNotText = Reservados.Marca) "
-              f"ou diga de quem é com \"{PELO_NOME}: ...\" (lição 64).")
+              f"ou diga de quem é com \"{PELO_NOME}: ...\" (lição 65).")
     if falhas:
         return 1
     print("conferir-linha-reservada: nenhuma linha da Recepção do dia escolhida pela posição sem dono.")
