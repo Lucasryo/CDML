@@ -21,6 +21,11 @@ reprova sozinha, sem depender de alguém olhar.
 - `tests/CDML.Robos/Imagens/local/`: as da máquina de quem roda; fora do git. A mesma tela sai diferente em máquinas com fontes
   diferentes, por isso a referência é sempre gerada no ambiente em que é comparada.
 
+## O que a comparação NÃO vê
+- Só a primeira dobra de cada tela (a janela, sem rolar): o que fica abaixo não é comparado.
+- A tolerância é proporcional (0,1% dos pontos, cerca de mil em 1366x800): uma mudança muito pequena, como um selo que some,
+  pode caber nela. Para isso existem os robôs de roteiro, que conferem o texto e o estado.
+
 ## A primeira geração (pasta `ci/` vazia)
 1. O CI roda o robô; com a pasta `ci/` sem NENHUMA imagem, ele não reprova: guarda as imagens em `imagens/novas/ci/` no artefato
    `robo-do-roteiro-demais` do job que já existe e o job mostra o aviso amarelo **"arranque: nada foi comparado"** (anotação e

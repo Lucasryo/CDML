@@ -67,6 +67,11 @@ public sealed class ImagensDasTelasTests(AmbienteDosRobos ambiente) : RoboBase(a
             {
                 await pagina.GotoAsync(rota);
                 await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                // A tela certa: se a sessão não valer, a tela de entrada não pode virar a referência "igual" para sempre.
+                var onde = new Uri(pagina.Url).AbsolutePath;
+                (onde.StartsWith("/entrar", StringComparison.Ordinal) || onde.StartsWith("/acesso-negado", StringComparison.Ordinal))
+                    .Should().BeFalse($"{rota} tinha de abrir, e o robô foi parar em {onde}");
+                (await pagina.Locator("#blazor-error-ui").IsVisibleAsync()).Should().BeFalse($"{rota} mostrou \"Algo falhou nesta tela\"");
                 resultados.Add(await imagem.ConferirAsync(pagina, $"{nome}-{largura}", mascara is null ? null : [pagina.Locator(mascara)]));
             }
 

@@ -89,6 +89,12 @@ def main() -> int:
         print(f"::warning title=Pacotes vulneráveis::{frase}")
         resumir([frase])
         return 0
+    # O dotnet list devolve "problems" quando não alcançou a fonte dos avisos: a lista limpa, aí, não quer dizer "sem falha".
+    problemas = [p.get("text", "") for p in dados.get("problems", []) if p.get("level", "").lower() in ("error", "warning")]
+    if problemas:
+        frase = f"o dotnet list avisou de {len(problemas)} problema(s) ao ler os avisos ({problemas[0][:200]}); a lista pode estar incompleta."
+        print(f"::warning title=Pacotes vulneráveis::{frase}")
+        resumir([frase])
     conferir(dados)
     return 0
 
