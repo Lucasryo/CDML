@@ -3,3 +3,6 @@
    que é igual nas duas (menu, barra do setor) não pisca. Nenhum elemento ganha nome de transição.
    Com "reduzir movimento" os tokens valem zero e o JS nem começa a troca. Navegador sem View Transitions ignora esta folha. */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--mov-normal); animation-timing-function: var(--curva-padrao); }
+/* Enquanto dissolve, a camada da troca fica por cima da página e pegaria o clique. Ela não pega o ponteiro: quem clica
+   logo depois de trocar de tela acerta o botão da tela nova (robô TrocaSuaveDeTelasTests, "o clique não se perde"). */
+::view-transition { pointer-events: none; }

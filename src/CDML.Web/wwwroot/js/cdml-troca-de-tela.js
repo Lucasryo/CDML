@@ -6,6 +6,8 @@
    - Tempo e curva vêm dos tokens (--mov-normal, --curva-padrao, troca-de-tela.css). Com "reduzir movimento" não há troca
      suave: a tela muda na hora, como sempre.
    - A tela velha fica parada só até o Blazor desenhar a nova, e nunca mais que --mov-200: servidor lento não trava o clique.
+   - Durante a troca a tela continua recebendo clique (troca-de-tela.css: a camada da troca não pega o ponteiro): quem
+     clica logo depois de trocar de tela não perde o clique. Um segundo clique no meio da troca navega como sempre.
    - Sem startViewTransition (navegador antigo), com o recurso "troca-suave-de-telas" desligado ou sob automação
      (navigator.webdriver: a captura do robô não pode pegar o meio da troca), nada acontece e a tela troca como antes.
      O robô da troca liga de propósito com window.cdmlTrocaSuaveNoRobo = true. */
@@ -34,8 +36,9 @@
   document.addEventListener('click', function (e) {
     var principal = vale(e);
     if (!principal) return;
-    var mudou = false, soltar = null;
-    var olho = new MutationObserver(function () { mudou = true; if (soltar) soltar(); });
+    var mudou = false, soltar = null, de = location.pathname;
+    // Só a tela NOVA solta a troca: uma mudança na tela velha (aviso, relógio, número que chega) não conta.
+    var olho = new MutationObserver(function () { if (location.pathname === de) return; mudou = true; if (soltar) soltar(); });
     olho.observe(principal, { childList: true, subtree: true });
     function fim() { emCurso = false; olho.disconnect(); raiz.removeAttribute('data-trocando-de-tela'); }
     emCurso = true;
@@ -48,6 +51,7 @@
           setTimeout(resolve, limite());
         });
       });
+      if (troca.ready && troca.ready.catch) troca.ready.catch(function () { });   // troca pulada (aba escondida): sem erro solto no console
       troca.finished.then(fim, fim);
     } catch (_) { fim(); }
   }, true);

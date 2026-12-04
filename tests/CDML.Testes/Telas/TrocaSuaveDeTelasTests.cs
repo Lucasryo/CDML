@@ -55,6 +55,8 @@ public class TrocaSuaveDeTelasTests : ContextoDasTelas
         css.Should().NotMatchRegex(@"\d+m?s\b", "tempo só por token (com reduzir movimento, zero)");
         js.Should().Contain("prefers-reduced-motion").And.Contain("data-movimento").And.Contain("[data-troca-suave]").And.Contain("--mov-200");
         js.Should().NotMatchRegex(@"setTimeout\([^)]*,\s*\d", "a espera vem do token, não de número escrito");
+        css.Should().Contain("::view-transition { pointer-events: none; }", "durante a troca o clique chega à tela, não à camada da troca");
+        js.Should().Contain("if (location.pathname === de) return;", "só a tela nova solta a troca");
         tokens.Should().MatchRegex(@"@supports \(animation-timing-function: linear\(0, 1\)\) \{\s*:root \{\s*--curva-mola: linear\(0, ", "a mola de verdade só onde o navegador tem linear()");
         tokens.Should().Contain("--curva-mola: cubic-bezier(0.34, 1.56, 0.64, 1);", "sem linear(), fica a curva de sempre");
     }
