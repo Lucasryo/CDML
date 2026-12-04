@@ -235,9 +235,11 @@
             : null;
     }
 
-    [SupplyParameterFromForm(FormName = "portal-marcar")] public PedidoDeMarcacao Pedido { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "portal-marcar")] public PedidoDeMarcacao Pedido { get => _formPedido ??= new(); set => _formPedido = value; }
+    private PedidoDeMarcacao? _formPedido; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
-    [SupplyParameterFromForm(FormName = "portal-proposta")] public RespostaAProposta Resposta { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "portal-proposta")] public RespostaAProposta Resposta { get => _formResposta ??= new(); set => _formResposta = value; }
+    private RespostaAProposta? _formResposta; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
     private DateOnly _hoje;
     private IReadOnlyList<ConsultaNoPortal>? _consultas;

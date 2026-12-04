@@ -26,6 +26,7 @@
    correção entra como adendo) e, no particular, o que faltar pagar (o extra) se recebe na saída. LGPD: quem não lê o prontuário não abre esta tela. *@
 
 <PageTitle>Atendimento · CDML</PageTitle>
+<GuardaDoDigitado TValor="DigitadoNoAtendimento" Chave="atendimento" Ler="DigitadoAgora" AoVoltar="VoltouODigitado" />@* v113: o digitado volta depois da queda *@
 
 @if (_carregando && _a is null)
 {
@@ -718,7 +719,7 @@ else
         }
         finally
         {
-            _carregando = false;
+            _carregando = false; AplicarODigitado();
         }
     }
 

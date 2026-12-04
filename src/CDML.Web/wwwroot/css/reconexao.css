@@ -5,15 +5,16 @@
    agora BLOQUEIA: véu na tela inteira, caixa no centro, nada atrás recebe clique (o resto da página fica inert pelo JS). */
 #components-reconnect-modal { display: none; position: fixed; inset: 0; z-index: 1000; align-items: center; justify-content: center;
   padding: var(--esp-16); background: var(--cor-veu); font-family: var(--fonte); color: var(--cor-texto); }
-#components-reconnect-modal:is(.components-reconnect-show, .components-reconnect-failed, .components-reconnect-rejected) {
+#components-reconnect-modal:is(.components-reconnect-show, .components-reconnect-retrying, .components-reconnect-failed, .components-reconnect-rejected,
+  .components-reconnect-paused, .components-reconnect-resume-failed) { /* v113 (.NET 10): -retrying, -paused e -resume-failed */
   display: flex; animation: reconexao-aparece var(--mov-entrada) var(--curva-entrada); }
 .reconexao__caixa { display: flex; flex-direction: column; align-items: center; gap: var(--esp-16); width: 100%; max-width: var(--larg-400);
   padding: var(--esp-24); border-radius: var(--raio-24); background: var(--cor-fundo); box-shadow: var(--sombra-flutua); text-align: center; }
 .reconexao__titulo { margin: 0; font: var(--tipo-frase); }
 .reconexao__texto { margin: 0; font: var(--tipo-corpo); color: var(--cor-texto-suave); }
 #components-reconnect-modal [data-estado] { display: none; }
-#components-reconnect-modal.components-reconnect-show [data-estado="tentando"],
-#components-reconnect-modal.components-reconnect-failed [data-estado="falhou"],
+#components-reconnect-modal:is(.components-reconnect-show, .components-reconnect-retrying, .components-reconnect-paused) [data-estado="tentando"],
+#components-reconnect-modal:is(.components-reconnect-failed, .components-reconnect-resume-failed) [data-estado="falhou"],
 #components-reconnect-modal.components-reconnect-rejected [data-estado="nova"] { display: inline; }
 /* Parou de recarregar sozinho (3 recargas em 2 min): diz a verdade e deixa o "Recarregar agora". */
 #components-reconnect-modal[data-parou] [data-estado] { display: none; }

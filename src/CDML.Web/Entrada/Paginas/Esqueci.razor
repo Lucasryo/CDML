@@ -45,7 +45,8 @@
 
 @code {
     [SupplyParameterFromForm(FormName = "esqueci")]
-    public DadosDoPedido Dados { get; set; } = new();
+    public DadosDoPedido Dados { get => _formDados ??= new(); set => _formDados = value; }
+    private DadosDoPedido? _formDados; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
     private DesfechoDoPedidoDeRedefinicao? _desfecho;
     private CDML.Aplicacao.Portas.SituacaoDoEnvioDeEmail _situacao;

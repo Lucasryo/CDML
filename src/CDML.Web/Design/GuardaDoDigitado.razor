@@ -1,0 +1,40 @@
+@* v113 (.NET 10): o que a pessoa digitou e ainda não gravou sobrevive à queda da conexão.
+   Quando o circuito cai e o servidor o descarta (mais de 3 minutos fora), o Blazor guarda o estado e, na volta, abre um circuito
+   novo com ele (cdml-reconexao.js: "retomar"). Este componente não desenha nada: na hora de guardar, pergunta à tela o que está
+   digitado (Ler); na volta, devolve à tela (AoVoltar), uma vez. A tela decide o que fazer com o que voltou.
+   Regras: (1) só texto digitado e escolhas da tela, nunca dado lido do banco (o banco é relido na volta); (2) Ler devolve nulo
+   quando não há nada digitado, e aí nada é guardado; (3) o valor leva o Id do que estava aberto (atendimento, paciente) e a tela
+   confere antes de aplicar; (4) guardado na memória do servidor por até 2 horas: reinício do servidor (versão nova) não devolve. *@
+@typeparam TValor where TValor : class
+@implements IDisposable
+@inject PersistentComponentState Estado
+
+@code {
+    /// <summary>O nome do que se guarda nesta tela (um por tela aberta): "atendimento", "documento-novo".</summary>
+    [Parameter, EditorRequired] public string Chave { get; set; } = string.Empty;
+
+    /// <summary>O que está digitado agora; nulo quando não há nada para guardar.</summary>
+    [Parameter, EditorRequired] public Func<TValor?> Ler { get; set; } = default!;
+
+    /// <summary>O que voltou depois da queda. Chamado uma vez, logo que a tela abre de novo.</summary>
+    [Parameter] public EventCallback<TValor> AoVoltar { get; set; }
+
+    private PersistingComponentStateSubscription _inscricao;
+
+    private string Nome => "digitado:" + Chave;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _inscricao = Estado.RegisterOnPersisting(GuardarAsync, RenderMode.InteractiveServer);
+        if (Estado.TryTakeFromJson<TValor>(Nome, out var voltou) && voltou is not null) await AoVoltar.InvokeAsync(voltou);
+    }
+
+    private Task GuardarAsync()
+    {
+        // Só o circuito guarda: a página montada no servidor antes do circuito (pré-renderização) não tem nada digitado.
+        if (RendererInfo.IsInteractive && Ler() is { } digitado) Estado.PersistAsJson(Nome, digitado);
+        return Task.CompletedTask;
+    }
+
+    public void Dispose() => _inscricao.Dispose();
+}

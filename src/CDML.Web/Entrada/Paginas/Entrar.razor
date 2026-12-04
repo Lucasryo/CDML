@@ -55,7 +55,8 @@
 
 @code {
     [SupplyParameterFromForm(FormName = "entrar")]
-    public DadosDeEntrada Dados { get; set; } = new();
+    public DadosDeEntrada Dados { get => _formDados ??= new(); set => _formDados = value; }
+    private DadosDeEntrada? _formDados; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
     [SupplyParameterFromQuery(Name = "saiu")] public string? Saiu { get; set; }
 

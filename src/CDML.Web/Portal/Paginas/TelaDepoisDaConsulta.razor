@@ -42,7 +42,8 @@ else
 @code {
     [Parameter] public Guid Id { get; set; }
 
-    [SupplyParameterFromForm(FormName = ComoFoiAConsulta.Formulario)] public RespostaDoPaciente Avaliacao { get; set; } = new();
+    [SupplyParameterFromForm(FormName = ComoFoiAConsulta.Formulario)] public RespostaDoPaciente Avaliacao { get => _formAvaliacao ??= new(); set => _formAvaliacao = value; }
+    private RespostaDoPaciente? _formAvaliacao; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
     /// <summary>"1" na volta do envio gravado (o envio redireciona: F5 e "voltar" não reenviam).</summary>
     [SupplyParameterFromQuery(Name = "enviada")] public string? Enviada { get; set; }
