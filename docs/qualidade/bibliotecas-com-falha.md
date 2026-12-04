@@ -10,9 +10,11 @@ Desde a v113 há três camadas, nenhuma com programa novo no servidor:
    ninguém abrir PR. É configuração do repositório, não arquivo: Settings › Advanced Security › "Dependency graph" e
    "Dependabot alerts" ligados. Em repositório público o grafo de dependências (a lista de dependências, em Insights ›
    Dependency graph) já vem ligado e lê os `.csproj`.
-3. **PR semanal do Dependabot** (`.github/dependabot.yml`): um pull request só, toda segunda às 06:00 de Brasília, com as
-   atualizações de correção e de versão menor juntas; as correções de segurança também vêm agrupadas. Versão maior fica de fora
-   (é rodada própria). Um PR por semana = um CI por semana.
+3. **PRs semanais do Dependabot** (`.github/dependabot.yml`): toda segunda às 06:00 de Brasília, no máximo dois pull requests:
+   um da plataforma (Microsoft.*, EF e Npgsql, que andam juntos) e um com o resto, só correção e versão menor; as correções de
+   segurança vêm agrupadas. Versão maior fica de fora (troca de versão do .NET é rodada própria). O `Microsoft.Playwright`
+   também fica de fora: ele troca o Chromium e derruba as imagens de referência dos robôs, então é atualizado à mão, junto com
+   as imagens (`docs/qualidade/imagens-de-referencia.md`). As ações do CI: um PR por mês.
 
 ## Quando o aviso é de falha alta ou crítica
 Quem cuida da rodada (o Chefe) trata na rodada seguinte:
@@ -25,5 +27,5 @@ Quem cuida da rodada (o Chefe) trata na rodada seguinte:
    decisão escrita no PR por quem cuida da rodada, com a data para rever.
 
 ## Quem olha
-- O PR semanal: quem cuida da rodada confere o CI e junta. Não se junta com CI vermelho.
+- Os PRs semanais: quem cuida da rodada confere o CI e junta. Não se junta com CI vermelho.
 - Os alertas: aparecem na aba Security do repositório para quem administra.
