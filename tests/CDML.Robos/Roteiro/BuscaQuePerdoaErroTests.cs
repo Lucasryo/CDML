@@ -35,7 +35,8 @@ public sealed class BuscaQuePerdoaErroTests(AmbienteDosRobos ambiente) : RoboBas
 
             s.Passo("nome com uma letra faltando: o paciente vem com o selo Nome parecido");
             await guia.Locator("#ep-busca").FillAsync("Aruda");
-            var parecido = achados.Filter(new() { Has = guia.Locator("[data-parecido]") }).Filter(new() { HasText = "Arruda" });
+            // O "Has" é relativo à opção: tem de nascer da página. Nascido do guia, leva o seletor do guia junto e nunca casa dentro da opção.
+            var parecido = achados.Filter(new() { Has = p.Locator("[data-parecido]") }).Filter(new() { HasText = "Arruda" });
             await Expect(parecido.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await Expect(parecido.First.Locator("[data-parecido]")).ToHaveTextAsync("Nome parecido");
             // Sem rolagem de lado: o selo cabe na linha do achado, também no celular.
