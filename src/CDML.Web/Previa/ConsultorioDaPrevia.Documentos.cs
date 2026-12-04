@@ -265,7 +265,7 @@ public sealed partial class ConsultorioDaPrevia
                     ProfissionalId = quem?.ProfissionalId ?? recepcao.ProfissionalPeloNome(sp, r.Profissional),
                     // Como o núcleo (dono, 27/11/2026): o cabeçalho do paciente vai com o documento; a folha emitida bate com a prévia.
                     DadosDoPaciente = await profissionais.CabecalhoAsync(r.PacienteId, ct),
-                    Medidas = documento.Tipo == TipoDeDocumentoClinico.Laudo ? MedidasGuardadas.DoJson(MedidasGuardadas.ParaJson(documento.Medidas)) : null, // v111, como o motor
+                    Medidas = documento.Tipo == TipoDeDocumentoClinico.Laudo ? MedidasGuardadas.DoJson(MedidasGuardadas.ParaJson(MedidasGuardadas.QueEstaoNoTexto(documento.Medidas, t))) : null, // v111, como o motor
                 };
                 banco.Documentos[id] = new DocumentoGuardado(d, r.PacienteId);
                 return new DocumentoEmitido(ResultadoDaAcao.Feito($"{RotulosDosDocumentos.Rotulo(d.Tipo)} pronto para imprimir", id), d);

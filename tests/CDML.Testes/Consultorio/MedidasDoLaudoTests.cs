@@ -23,6 +23,9 @@ public class MedidasDoLaudoTests
     [InlineData("42 x 18 x 15 mm", "cm", "42;18;15", "mm")]
     [InlineData("4,2 por 1,8 por 1,5", "cm", "42;18;15", "cm")]
     [InlineData("4, 2 por 1, 8 por 1, 5", "cm", "42;18;15", "cm")]
+    [InlineData("11, 8 x 6", "mm", "11,8;6", "mm")]
+    [InlineData("4, 2 × 1,8 * 1, 5 cm", "mm", "42;18;15", "cm")]
+    [InlineData("11,8", "mm", "11,8", "mm")]
     [InlineData("8 mm", "cm", "8", "mm")]
     [InlineData("8", "mm", "8", "mm")]
     [InlineData("0,8", "cm", "8", "cm")]
@@ -56,6 +59,11 @@ public class MedidasDoLaudoTests
     [InlineData("4 cm x 18 mm")]
     [InlineData("200 cm")]
     [InlineData("4,2 polegadas")]
+    [InlineData("11, 8")] // vírgula e espaço sem separador de eixo: 11,8 ou 11 e 8? O leitor não escolhe.
+    [InlineData("4, 2 cm")]
+    [InlineData("11 , 8")]
+    [InlineData("11, 8, 6")]
+    [InlineData("4,  2 por 1,8")]
     public void O_que_o_leitor_nao_entende_volta_nulo_nunca_um_palpite(string? digitado) =>
         LeitorDeMedidas.Ler(digitado).Should().BeNull($"\"{digitado}\" não é uma medida");
 
@@ -181,6 +189,23 @@ public class MedidasDoLaudoTests
         FrasesDoLaudo.Comparar(Medida(Nodulo, "11 mm"), [antigo, soOLobo, recente])!.DataAnterior.Should().Be(new DateOnly(2026, 3, 3), "o mais recente que tem o nódulo");
     }
 
+    [Theory]
+    [InlineData("Lobo direito medindo 4,2 × 1,8 × 1,5 cm, com volume estimado de 5,9 cm³. Nódulo medindo 8 mm.", "lobo-direito;nodulo")]
+    [InlineData("LOBO DIREITO medindo\n4,2 × 1,8 × 1,5 cm.", "lobo-direito")] // a frase editável: caixa e quebra de linha não mudam a medida
+    [InlineData("Lobo direito medindo 4,2 × 1,8 × 1,5 cm.", "lobo-direito")] // o nódulo não foi inserido
+    [InlineData("Lobo direito medindo 4,5 × 1,8 × 1,5 cm. Nódulo medindo 8 mm.", "nodulo")] // o lobo foi alterado no texto
+    [InlineData("Lobo direito medindo 14,2 × 1,8 × 1,5 cm. Nódulo medindo 18 mm.", "")] // outro número que termina igual não vale
+    [InlineData("Lobo direito de aspecto habitual. Nódulo medindo 8 mm³.", "")]
+    [InlineData("Medindo 4,2 × 1,8 × 1,5 cm e 8 mm.", "")] // sem o nome da estrutura, o texto não diz de quem é a medida
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void So_fica_guardada_a_medida_que_o_texto_final_do_laudo_traz(string? texto, string chaves)
+    {
+        var medidas = new[] { Medida(LoboDireito, "4,2 x 1,8 x 1,5"), Medida(Nodulo, "8 mm") };
+        MedidasGuardadas.QueEstaoNoTexto(medidas, texto).Select(m => m.Chave).Should().Equal(chaves.Split(';', StringSplitOptions.RemoveEmptyEntries));
+        MedidasGuardadas.QueEstaoNoTexto(null, texto).Should().BeEmpty();
+    }
+
     [Fact]
     public void As_medidas_guardadas_vao_e_voltam_do_JSON_e_o_que_nao_e_medida_fica_de_fora()
     {
@@ -198,6 +223,9 @@ public class MedidasDoLaudoTests
         MedidasGuardadas.ParaJson([new MedidaDoLaudo("nodulo", "Nódulo", ContaDaMedida.MaiorEixo, [0m], "mm"), new MedidaDoLaudo("", "x", ContaDaMedida.Eixos, [5m], "mm"),
             new MedidaDoLaudo("nodulo", "Nódulo", ContaDaMedida.MaiorEixo, [1m, 2m, 3m, 4m], "mm"), new MedidaDoLaudo("Com Espaço", "x", ContaDaMedida.Eixos, [5m], "mm")])
             .Should().BeNull("eixo zero, sem chave, 4 eixos ou chave fora do padrão: nada disso é guardado");
+        MedidasGuardadas.ParaJson([Medida(Nodulo, "8 mm"), Medida(Nodulo, "11 mm")]).Should().BeNull("dois \"Nódulo\": não se sabe qual é qual; nenhum é guardado");
+        MedidasGuardadas.DoJson(MedidasGuardadas.ParaJson([Medida(Nodulo, "8 mm"), Medida(LoboDireito, "4,2 x 1,8 x 1,5"), Medida(Nodulo, "11 mm")]))
+            .Select(m => m.Chave).Should().Equal("lobo-direito");
         MedidasGuardadas.DoJson("isto não é JSON").Should().BeEmpty();
         MedidasGuardadas.DoJson("[{\"chave\":\"nodulo\",\"rotulo\":\"Nódulo\",\"conta\":99,\"eixosMm\":[8],\"unidade\":\"mm\"}]").Should().BeEmpty("conta desconhecida");
         MedidasGuardadas.DoJson(null).Should().BeEmpty();

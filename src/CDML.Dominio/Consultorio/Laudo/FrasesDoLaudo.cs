@@ -9,7 +9,9 @@ public sealed record MedidaCalculada(MedidaDoLaudo Medida, string Apoio, string 
 public sealed record LaudoAnterior(Guid DocumentoId, DateOnly Data, IReadOnlyList<MedidaDoLaudo> Medidas);
 
 /// <summary>A mesma estrutura no laudo anterior e hoje: a linha da tela e a frase neutra para o laudo. Só valor e diferença.</summary>
-public sealed record ComparacaoDeMedida(string Chave, DateOnly DataAnterior, string Antes, string Hoje, string Diferenca, string Percentual, string Linha, string Frase);
+/// <param name="DocumentoId">O laudo anterior que entrou na comparação (é ele que vai para "Quem leu o prontuário").</param>
+public sealed record ComparacaoDeMedida(string Chave, DateOnly DataAnterior, string Antes, string Hoje, string Diferenca, string Percentual, string Linha, string Frase,
+    Guid DocumentoId);
 
 /// <summary>
 /// As frases do laudo inteligente (v111), deterministas: a medida, a conta com a fórmula à vista e a comparação com o laudo
@@ -111,7 +113,8 @@ public static class FrasesDoLaudo
             var rotuloNaFrase = string.Concat(hoje.Rotulo[..1].ToLower(PtBr), hoje.Rotulo[1..]);
             return new ComparacaoDeMedida(hoje.Chave, laudo.Data, antesTexto, hojeTexto, diferenca, percentual,
                 $"{hoje.Rotulo}: {antesTexto} em {laudo.Data.ToString("MM/yyyy", CultureInfo.InvariantCulture)} → {hojeTexto} hoje ({diferenca}, {percentual})",
-                $"Em comparação com o exame de {laudo.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}, {rotuloNaFrase}: {oQue}{antesTexto} antes e {hojeTexto} hoje ({diferenca}, {percentual}).");
+                $"Em comparação com o exame de {laudo.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}, {rotuloNaFrase}: {oQue}{antesTexto} antes e {hojeTexto} hoje ({diferenca}, {percentual}).",
+                laudo.DocumentoId);
         }
 
         return null;

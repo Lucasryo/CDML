@@ -21,11 +21,15 @@ public class MedidasNoLaudoTelaTests : ContextoDasTelas
 {
     private const string FraseDoLobo = "Lobo direito medindo 4,2 × 1,8 × 1,5 cm, com volume estimado de 5,9 cm³.";
 
-    private IReadOnlyList<MedidaDoLaudo> _avisadas = [];
+    private MedidasDoFluxo _estado = new();
 
-    private IRenderedComponent<MedidasNoLaudo> Painel(string? titulo, Guid? paciente = null, IReadOnlyList<MedidaDoLaudo>? medidas = null) =>
-        RenderComponent<MedidasNoLaudo>(p => p.Add(m => m.Titulo, titulo).Add(m => m.PacienteId, paciente).Add(m => m.Alvo, "nd-texto").Add(m => m.Medidas, medidas ?? [])
-            .Add(m => m.MedidasChanged, EventCallback.Factory.Create<IReadOnlyList<MedidaDoLaudo>>(this, m => _avisadas = m)));
+    private IReadOnlyList<MedidaDoLaudo> Avisadas => _estado.Medidas;
+
+    private IRenderedComponent<MedidasNoLaudo> Painel(string? titulo, Guid? paciente = null, IReadOnlyList<MedidaDoLaudo>? medidas = null)
+    {
+        if (medidas is not null) _estado = new MedidasDoFluxo { Medidas = medidas };
+        return RenderComponent<MedidasNoLaudo>(p => p.Add(m => m.Titulo, titulo).Add(m => m.PacienteId, paciente).Add(m => m.Alvo, "nd-texto").Add(m => m.Estado, _estado));
+    }
 
     [Fact]
     public void O_titulo_da_tireoide_traz_os_lobos_e_a_conta_aparece_na_hora_com_a_formula()
@@ -38,7 +42,7 @@ public class MedidasNoLaudoTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("#md-lobo-direito").Input("4,2 x 1,8 x 1,5"));
         t.Find("#md-lobo-direito-dica").TextContent.Should().Be("0,523 × 4,2 × 1,8 × 1,5 = 5,9 cm³");
-        _avisadas.Should().ContainSingle().Which.Should().BeEquivalentTo(new { Chave = "lobo-direito", Unidade = "cm", Volume = 5.9m });
+        Avisadas.Should().ContainSingle().Which.Should().BeEquivalentTo(new { Chave = "lobo-direito", Unidade = "cm", Volume = 5.9m });
         t.FindAll("[data-comparacao]").Should().BeEmpty("sem laudo anterior com medidas, nada aparece");
 
         NaFila(t, () => t.Find("[data-medida=lobo-direito] [data-acao=inserir-medida]").Click());
@@ -53,7 +57,7 @@ public class MedidasNoLaudoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#md-lobo-esquerdo").Input("4 x 1,7"));
         t.Find("#md-lobo-esquerdo-erro").TextContent.Should().Be("Informe os 3 eixos: 4,2 x 1,8 x 1,5.");
         t.FindAll("[data-medida=lobo-esquerdo] [data-acao=inserir-medida], [data-medida-total]").Should().BeEmpty();
-        _avisadas.Select(m => m.Chave).Should().Equal(["lobo-direito"], "a medida inválida não fica guardada");
+        Avisadas.Select(m => m.Chave).Should().Equal(["lobo-direito"], "a medida inválida não fica guardada");
     }
 
     [Fact]
@@ -74,7 +78,48 @@ public class MedidasNoLaudoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#md-livre-2-nome").Input("Cisto"));
         NaFila(t, () => t.Find("#md-livre-2").Input("1,2 x 0,9 cm"));
         t.Find("#md-livre-2-dica").TextContent.Should().Be("Maior eixo: 1,2 cm");
-        _avisadas.Select(m => m.Chave).Should().Equal("nodulo", "cisto");
+        Avisadas.Select(m => m.Chave).Should().Equal("nodulo", "cisto");
+
+        // "11, 8" sem separador de eixo: o sistema não escolhe entre 11,8 e 11 e 8.
+        NaFila(t, () => t.Find("#md-livre-1").Input("11, 8"));
+        t.Find("#md-livre-1-erro").TextContent.Should().Be(FrasesDoLaudo.ErroDeLeitura);
+        Avisadas.Select(m => m.Chave).Should().Equal("cisto");
+    }
+
+    [Fact]
+    public void Duas_medidas_com_o_mesmo_nome_pedem_nomes_diferentes_e_nao_comparam_nem_ficam_guardadas()
+    {
+        var paciente = Guid.NewGuid();
+        var anteriores = new AnterioresDeMentira(paciente, new LaudoAnterior(Guid.NewGuid(), new DateOnly(2026, 3, 3),
+            [new MedidaDoLaudo("nodulo", "Nódulo", ContaDaMedida.MaiorEixo, [8m], "mm")]));
+        Services.Replace(ServiceDescriptor.Scoped<IMedidasDosLaudos>(_ => anteriores));
+        var t = Painel("Laudo", paciente);
+        NaFila(t, () => t.Find("#md-livre-1-nome").Input("Nódulo"));
+        NaFila(t, () => t.Find("#md-livre-1").Input("11"));
+        t.FindAll("[data-comparacao=nodulo]").Should().ContainSingle();
+
+        NaFila(t, () => t.Find("[data-acao=outra-medida]").Click());
+        NaFila(t, () => t.Find("#md-livre-2-nome").Input("  NODULO "));
+        NaFila(t, () => t.Find("#md-livre-2").Input("6"));
+        t.Find("#md-livre-1-nome-erro").TextContent.Should().Be("Dê nomes diferentes: Nódulo 1, Nódulo 2");
+        t.Find("#md-livre-2-nome-erro").TextContent.Should().Be("Dê nomes diferentes: Nódulo 1, Nódulo 2");
+        t.FindAll("[data-comparacao], [data-acao=inserir-medida], [data-acao=inserir-comparacao]").Should().BeEmpty("sem saber qual é qual, não há conta nem comparação");
+        Avisadas.Should().BeEmpty("nenhuma das duas fica guardada");
+
+        NaFila(t, () => t.Find("#md-livre-2-nome").Input("Nódulo 2"));
+        t.FindAll("#md-livre-1-nome-erro, #md-livre-2-nome-erro").Should().BeEmpty();
+        Avisadas.Select(m => m.Chave).Should().Equal("nodulo", "nodulo-2");
+
+        // O nome livre igual ao de uma estrutura do título também não vale.
+        var doTitulo = new MedidasDoFluxo();
+        var u = RenderComponent<MedidasNoLaudo>(p => p.Add(m => m.Titulo, "Ultrassonografia da tireoide").Add(m => m.Alvo, "nd-texto").Add(m => m.Estado, doTitulo));
+        NaFila(u, () => u.Find("#md-lobo-direito").Input("4,2 x 1,8 x 1,5"));
+        NaFila(u, () => u.Find("[data-acao=outra-medida]").Click());
+        NaFila(u, () => u.Find("[data-medida=livre] input[id$=-nome]").Input("lobo direito"));
+        NaFila(u, () => u.Find("[data-medida=livre] input:not([id$=-nome])").Input("8"));
+        u.Find("[data-medida=livre] [id$=-nome-erro]").TextContent.Should().Be("Dê nomes diferentes: Nódulo 1, Nódulo 2");
+        u.FindAll("[data-medida=livre] [data-acao=inserir-medida]").Should().BeEmpty();
+        doTitulo.Medidas.Select(m => m.Chave).Should().Equal(["lobo-direito"], "a estrutura do título continua valendo; a livre de mesmo nome, não");
     }
 
     [Fact]
@@ -82,12 +127,15 @@ public class MedidasNoLaudoTelaTests : ContextoDasTelas
     {
         JSInterop.Setup<bool>("cdmlDitado.inserirFrase", _ => true).SetResult(true);
         var paciente = Guid.NewGuid();
-        var anteriores = new AnterioresDeMentira(paciente, new LaudoAnterior(Guid.NewGuid(), new DateOnly(2026, 3, 3),
-            [new MedidaDoLaudo("nodulo", "Nódulo", ContaDaMedida.MaiorEixo, [8m], "mm")]));
+        var (comparado, outro) = (Guid.NewGuid(), Guid.NewGuid());
+        var anteriores = new AnterioresDeMentira(paciente,
+            new LaudoAnterior(comparado, new DateOnly(2026, 3, 3), [new MedidaDoLaudo("nodulo", "Nódulo", ContaDaMedida.MaiorEixo, [8m], "mm")]),
+            new LaudoAnterior(outro, new DateOnly(2025, 9, 1), [new MedidaDoLaudo("lobo-direito", "Lobo direito", ContaDaMedida.Volume, [42m, 18m, 15m], "cm", "cm³")]));
         Services.Replace(ServiceDescriptor.Scoped<IMedidasDosLaudos>(_ => anteriores));
 
         var t = Painel("Laudo", paciente);
         NaFila(t, () => t.Find("#md-livre-1-nome").Input("Nódulo"));
+        (anteriores.Lidos, anteriores.Registrados.Count).Should().Be((0, 0), "sem medida válida, o prontuário não é lido");
         NaFila(t, () => t.Find("#md-livre-1").Input("11"));
         t.Find("[data-comparacao=nodulo]").TextContent.Should().Be("Nódulo: 8 mm em 03/2026 → 11 mm hoje (+3 mm, +38%)");
         NaFila(t, () => t.Find("[data-acao=inserir-comparacao]").Click());
@@ -98,6 +146,32 @@ public class MedidasNoLaudoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#md-livre-1-nome").Input("Cisto"));
         t.FindAll("[data-comparacao], [data-acao=inserir-comparacao]").Should().BeEmpty();
         anteriores.Lidos.Should().Be(1, "os laudos anteriores são lidos uma vez por paciente, não a cada tecla");
+        anteriores.Registrados.Should().Equal([comparado], "só o laudo que entrou na comparação fica em \"Quem leu\"; o outro não foi usado");
+
+        // Ida e volta Texto ↔ Prévia: o painel some e volta com o mesmo estado da tela; nada é lido nem registrado de novo.
+        NaFila(t, () => t.Find("#md-livre-1-nome").Input("Nódulo"));
+        var deVolta = Painel("Laudo", paciente);
+        deVolta.Find("[data-comparacao=nodulo]").TextContent.Should().Be("Nódulo: 8 mm em 03/2026 → 11 mm hoje (+3 mm, +38%)");
+        (anteriores.Lidos, anteriores.Registrados.Count).Should().Be((1, 1));
+
+        // Outro paciente: o que foi lido do primeiro é esquecido.
+        deVolta.SetParametersAndRender(p => p.Add(m => m.PacienteId, Guid.NewGuid()));
+        deVolta.FindAll("[data-comparacao]").Should().BeEmpty();
+        (anteriores.Lidos, anteriores.Registrados.Count).Should().Be((2, 1));
+    }
+
+    [Fact]
+    public void Sem_o_registro_da_leitura_a_comparacao_nao_aparece()
+    {
+        var paciente = Guid.NewGuid();
+        var anteriores = new AnterioresDeMentira(paciente, new LaudoAnterior(Guid.NewGuid(), new DateOnly(2026, 3, 3),
+            [new MedidaDoLaudo("nodulo", "Nódulo", ContaDaMedida.MaiorEixo, [8m], "mm")])) { Recusa = true };
+        Services.Replace(ServiceDescriptor.Scoped<IMedidasDosLaudos>(_ => anteriores));
+        var t = Painel("Laudo", paciente);
+        NaFila(t, () => t.Find("#md-livre-1-nome").Input("Nódulo"));
+        NaFila(t, () => t.Find("#md-livre-1").Input("11"));
+        t.FindAll("[data-acao=inserir-medida]").Should().ContainSingle("a medida de hoje continua valendo");
+        t.FindAll("[data-comparacao], [data-acao=inserir-comparacao]").Should().BeEmpty();
     }
 
     [Fact]
@@ -114,10 +188,10 @@ public class MedidasNoLaudoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=outra-medida]").Click());
         NaFila(t, () => t.Find("[data-medida=livre] input[id$=-nome]").Input("Nódulo"));
         NaFila(t, () => t.Find("[data-medida=livre] input:not([id$=-nome])").Input("8"));
-        _avisadas.Select(m => m.Chave).Should().Equal("lobo-direito", "nodulo");
-        t.SetParametersAndRender(p => p.Add(m => m.Titulo, "Laudo de controle").Add(m => m.Medidas, _avisadas));
+        Avisadas.Select(m => m.Chave).Should().Equal("lobo-direito", "nodulo");
+        t.SetParametersAndRender(p => p.Add(m => m.Titulo, "Laudo de controle"));
         t.FindAll("[data-medida]").Should().ContainSingle().Which.GetAttribute("data-medida").Should().Be("livre");
-        _avisadas.Select(m => m.Chave).Should().Equal(["nodulo"], "o lobo saiu com o título: não fica guardada medida que a tela não mostra");
+        Avisadas.Select(m => m.Chave).Should().Equal(["nodulo"], "o lobo saiu com o título: não fica guardada medida que a tela não mostra");
     }
 
     [Fact]
@@ -151,8 +225,29 @@ public class MedidasNoLaudoTelaTests : ContextoDasTelas
         (laudo.Titulo, laudo.Texto).Should().Be(("Ultrassonografia da tireoide", FraseDoLobo), "a folha é a de sempre: o título do modelo e o texto do médico");
         laudo.Medidas.Should().ContainSingle().Which.Should().BeEquivalentTo(new { Chave = "lobo-direito", Volume = 5.9m });
 
-        var anteriores = await Services.GetRequiredService<IMedidasDosLaudos>().AnterioresAsync(pacienteId);
-        anteriores.Should().Contain(l => l.DocumentoId == id && l.Medidas.Count == 1, "o próximo laudo deste paciente compara com este");
+        var medidas = Services.GetRequiredService<IMedidasDosLaudos>();
+        (await medidas.AnterioresAsync(pacienteId)).Should().Contain(l => l.DocumentoId == id && l.Medidas.Count == 1, "o próximo laudo deste paciente compara com este");
+
+        // Cancelado na central, o laudo deixa de comparar (como no motor).
+        var clinico = Services.GetRequiredService<IClinicoNaTela>();
+        (await clinico.DocumentosAsync(pacienteId)).Should().Contain(d => d.Id == id);
+        (await clinico.CancelarDocumentoAsync(id, "Emitido por engano")).Ok.Should().BeTrue();
+        (await medidas.AnterioresAsync(pacienteId)).Should().NotContain(l => l.DocumentoId == id, "laudo cancelado não entra na comparação");
+        (await medidas.RegistrarComparacaoAsync(pacienteId, id)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_medida_que_nao_foi_inserida_no_texto_nao_fica_guardada_com_o_laudo()
+    {
+        VerComoProfissional();
+        var (t, _) = await AbrirOLaudoAsync();
+        NaFila(t, () => t.Find("#nd-titulo").Input("Ultrassonografia da tireoide"));
+        NaFila(t, () => t.Find("#md-lobo-direito").Input("4,2 x 1,8 x 1,5"));
+        NaFila(t, () => t.Find("#md-lobo-esquerdo").Input("4 x 1,7 x 1,4"));
+        NaFila(t, () => t.Find("#nd-texto").Input("Lobo direito medindo 4,2 × 1,8 × 1,5 cm. Lobo esquerdo medindo 4,1 × 1,7 × 1,4 cm.")); // o esquerdo foi alterado no texto
+
+        var id = await EmitirAsync(t);
+        (await Services.GetRequiredService<IDocumentosNaTela>().DocumentoAsync(id))!.Medidas!.Select(m => m.Chave).Should().Equal("lobo-direito");
     }
 
     [Fact]
@@ -216,6 +311,16 @@ public class MedidasNoLaudoTelaTests : ContextoDasTelas
     private sealed class AnterioresDeMentira(Guid paciente, params LaudoAnterior[] laudos) : IMedidasDosLaudos
     {
         public int Lidos { get; private set; }
+
+        public List<Guid> Registrados { get; } = [];
+
+        public bool Recusa { get; init; }
+
+        public Task<bool> RegistrarComparacaoAsync(Guid pacienteId, Guid documentoId, CancellationToken ct = default)
+        {
+            if (!Recusa) Registrados.Add(documentoId);
+            return Task.FromResult(!Recusa);
+        }
 
         public Task<IReadOnlyList<LaudoAnterior>> AnterioresAsync(Guid pacienteId, CancellationToken ct = default)
         {

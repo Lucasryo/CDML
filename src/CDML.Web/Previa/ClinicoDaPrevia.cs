@@ -19,6 +19,9 @@ public sealed class ClinicoDaPrevia
 {
     private sealed record Registro(DocumentoNaCentral Doc, string Conteudo);
 
+    /// <summary>v111: o documento (pelo id de origem) foi cancelado na central da prévia.</summary>
+    public bool CanceladoNaPrevia(Guid origemId) => _documentos.TryGetValue(origemId, out var r) && r.Doc.Situacao == SituacaoNaCentral.Cancelado;
+
     private readonly ConcurrentDictionary<Guid, List<AlergiaOuProblemaNaTela>> _problemas = new();
     private readonly ConcurrentDictionary<Guid, Registro> _documentos = new();
     private readonly object _trava = new();

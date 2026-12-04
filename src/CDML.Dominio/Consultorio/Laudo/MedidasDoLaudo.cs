@@ -177,11 +177,14 @@ public static partial class LeitorDeMedidas
             return null;
         }
 
+        // "4, 2 por 1, 8" (o ditado põe espaço depois da vírgula) só vale com separador de eixo; "11, 8" sozinho pode ser 11,8 ou
+        // 11 e 8: o sistema não escolhe.
+        var eixo = partes.Length > 1 ? Eixo() : EixoSozinho();
         var eixos = new List<decimal>();
         string? unidade = null;
         foreach (var parte in partes)
         {
-            var m = Eixo().Match(parte);
+            var m = eixo.Match(parte);
             if (!m.Success)
             {
                 return null;
@@ -211,7 +214,10 @@ public static partial class LeitorDeMedidas
     [GeneratedRegex(@"\s*(?:x|×|\*|\bpor\b)\s*", RegexOptions.CultureInvariant, 100)]
     private static partial Regex Separador();
 
-    // O ditado escreve "4, 2" (a vírgula falada ganha um espaço): vale como 4,2.
+    [GeneratedRegex(@"^(\d{1,4})(?:[.,](\d{1,2}))?\s*(cm|mm|centimetros?|milimetros?)?$", RegexOptions.CultureInvariant, 100)]
+    private static partial Regex EixoSozinho();
+
+    // O ditado escreve "4, 2" (a vírgula falada ganha um espaço): vale como 4,2, entre separadores de eixo.
     [GeneratedRegex(@"^(\d{1,4})(?:(?:[.,]|,\s)(\d{1,2}))?\s*(cm|mm|centimetros?|milimetros?)?$", RegexOptions.CultureInvariant, 100)]
     private static partial Regex Eixo();
 }
@@ -228,9 +234,22 @@ public static class MedidasGuardadas
     /// <summary>Só o que é medida de verdade (rótulo, de 1 a 3 eixos maiores que zero, até 1 metro); nulo quando não sobra nenhuma.</summary>
     public static string? ParaJson(IEnumerable<MedidaDoLaudo>? medidas)
     {
-        var validas = (medidas ?? []).Where(Valida).GroupBy(m => m.Chave, StringComparer.Ordinal).Select(g => g.Last()).Take(Maximo)
+        // Duas medidas com a mesma chave ("Nódulo" e "Nódulo"): não se sabe qual é qual; nenhuma é guardada (a tela pede nomes diferentes).
+        var validas = (medidas ?? []).Where(Valida).GroupBy(m => m.Chave, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.First()).Take(Maximo)
             .Select(m => new Guardada(m.Chave, m.Rotulo.Trim(), (int)m.Conta, m.EixosEmMm.Select(SemZerosAoFim).ToList(), m.Unidade, m.UnidadeDoVolume)).ToList();
         return validas.Count == 0 ? null : JsonSerializer.Serialize(validas, Opcoes);
+    }
+
+    /// <summary>
+    /// Só o que o laudo diz: a medida fica guardada quando o texto final traz o rótulo e os eixos dela como a frase os escreve
+    /// ("Lobo direito … 4,2 × 1,8 × 1,5 cm"). A que o médico não inseriu, ou inseriu e depois alterou no texto, fica de fora: o
+    /// guardado nunca diverge do que a folha diz.
+    /// </summary>
+    public static IReadOnlyList<MedidaDoLaudo> QueEstaoNoTexto(IEnumerable<MedidaDoLaudo>? medidas, string? texto)
+    {
+        var t = Regex.Replace(texto ?? string.Empty, @"\s+", " ", RegexOptions.None, TimeSpan.FromMilliseconds(200));
+        return (medidas ?? []).Where(m => Valida(m) && t.Contains(m.Rotulo.Trim(), StringComparison.OrdinalIgnoreCase)
+            && Regex.IsMatch(t, $@"(?<![\d,.]){Regex.Escape(FrasesDoLaudo.Eixos(m))}(?![\w³])", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200))).ToList();
     }
 
     /// <summary>O JSON guardado de volta em medidas. Vazio, nulo ou ilegível: lista vazia (a comparação só não aparece).</summary>

@@ -8,7 +8,9 @@
 @* v111, laudo inteligente: o painel "Medidas" ao lado do texto do laudo (no celular, abaixo dele). O médico digita ou dita a medida
    ("4,2 x 1,8 x 1,5"); a conta aparece na hora, com a fórmula à vista; "Inserir no laudo" escreve a frase onde está o cursor do
    texto (ou no fim), e ela continua editável. Com laudo anterior do paciente que tenha a mesma estrutura, mostra antes e hoje com
-   a diferença, e oferece a frase comparativa. Sem serviço externo e sem modelo de IA: as contas e as frases são do domínio
+   a diferença, e oferece a frase comparativa. Os anteriores são lidos uma vez por paciente, só depois da primeira medida válida,
+   e só o laudo que entra na comparação vai para "Quem leu o prontuário" (uma vez). Só fica guardada com o laudo a medida que o
+   texto final traz. Sem serviço externo e sem modelo de IA: as contas e as frases são do domínio
    (FrasesDoLaudo, com teste). O sistema nunca sugere diagnóstico, conduta nem classificação: só a conta do que o médico informou.
    As estruturas prontas vêm do título do laudo (EstruturasDoLaudo); a folha impressa só leva o texto. *@
 
@@ -24,7 +26,7 @@
             @Acoes(calculada)
         </div>
     }
-    @if (FrasesDoLaudo.VolumeTotalDaTireoide(Medidas) is { } total)
+    @if (FrasesDoLaudo.VolumeTotalDaTireoide(Estado.Medidas) is { } total)
     {
         <div class="medidas__linha" data-medida="@EstruturasDoLaudo.DoVolumeTotalDaTireoide">
             <p class="medidas__conta" data-medida-total>@total.Apoio</p>
@@ -37,10 +39,12 @@
     {
         var id = $"md-livre-{l.Numero}";
         var estrutura = EstruturasDoLaudo.Livre(l.Rotulo);
-        var (calculada, erro) = estrutura is null ? ((MedidaCalculada?)null, (string?)null) : FrasesDoLaudo.Calcular(estrutura, l.Valor);
+        var repetida = estrutura is not null && _repetidas.Contains(estrutura.Chave);
+        var (calculada, erro) = estrutura is null || repetida ? ((MedidaCalculada?)null, (string?)null) : FrasesDoLaudo.Calcular(estrutura, l.Valor);
         <div class="medidas__linha" data-medida="livre" data-medida-livre="@l.Numero" @key="l.Numero">
             <div class="medidas__livre">
-                <CampoTexto Rotulo="Nome" Id="@($"{id}-nome")" Valor="@l.Rotulo" ValorChanged="v => RotularAsync(l, v)" Exemplo="Nódulo" Maximo="EstruturasDoLaudo.RotuloMaximo" />
+                <CampoTexto Rotulo="Nome" Id="@($"{id}-nome")" Valor="@l.Rotulo" ValorChanged="v => RotularAsync(l, v)" Exemplo="Nódulo" Maximo="EstruturasDoLaudo.RotuloMaximo"
+                            Erro="@(repetida ? NomesDiferentes : null)" />
                 <CampoTexto Rotulo="Medida (mm)" Id="@id" Valor="@l.Valor" ValorChanged="v => MedirAsync(l, v)" Exemplo="11 x 8 x 6" Maximo="40"
                             Erro="@(erro ?? (estrutura is null && !string.IsNullOrWhiteSpace(l.Valor) ? "Dê um nome à medida (por exemplo: Nódulo)." : null))"
                             Dica="@calculada?.Apoio" @onfocus="() => _alvoDoDitado = id" />
@@ -64,9 +68,10 @@
     /// <summary>O id do campo de texto do laudo, onde a frase entra.</summary>
     [Parameter, EditorRequired] public string Alvo { get; set; } = string.Empty;
 
-    /// <summary>As medidas válidas de agora: é o que fica guardado junto do laudo na emissão.</summary>
-    [Parameter] public IReadOnlyList<MedidaDoLaudo> Medidas { get; set; } = [];
-    [Parameter] public EventCallback<IReadOnlyList<MedidaDoLaudo>> MedidasChanged { get; set; }
+    /// <summary>O que a tela do fluxo guarda entre o texto e a prévia: as medidas de agora e os laudos anteriores já lidos.</summary>
+    [Parameter, EditorRequired] public MedidasDoFluxo Estado { get; set; } = new();
+
+    public const string NomesDiferentes = "Dê nomes diferentes: Nódulo 1, Nódulo 2";
 
     /// <summary>O recurso "ditado-por-voz": ligado, o microfone escreve no campo de medida em foco.</summary>
     [Parameter] public bool DitadoLigado { get; set; }
@@ -81,8 +86,7 @@
     private IReadOnlyList<EstruturaDoLaudo> _estruturas = [];
     private readonly Dictionary<string, string?> _digitado = new(StringComparer.Ordinal);
     private readonly List<Livre> _livres = [];
-    private IReadOnlyList<LaudoAnterior> _anteriores = [];
-    private Guid? _pacienteLido;
+    private HashSet<string> _repetidas = new(StringComparer.Ordinal);
     private string? _alvoDoDitado, _tituloLido;
     private bool _semeado;
     private int _proximo = 1;
@@ -106,23 +110,14 @@
         }
 
         _alvoDoDitado ??= _estruturas.Count > 0 ? $"md-{_estruturas[0].Chave}" : _livres.Count > 0 ? $"md-livre-{_livres[0].Numero}" : null;
-        if (trocouOTitulo)
-        {
-            await AvisarAsync(); // a estrutura que saiu com o título leva a medida dela junto
-        }
-
-        if (PacienteId != _pacienteLido)
-        {
-            _pacienteLido = PacienteId;
-            await LerAnterioresAsync();
-        }
+        await AvisarAsync(); // a estrutura que saiu com o título leva a medida dela junto; o paciente pode ter mudado
     }
 
     /// <summary>A tela reabriu o passo: o que já estava informado volta aos campos (a medida de fora do título vira "outra medida").</summary>
     private void Semear()
     {
         _semeado = true;
-        foreach (var m in Medidas)
+        foreach (var m in Estado.Medidas)
         {
             if (_estruturas.Any(e => e.Chave == m.Chave)) _digitado[m.Chave] = FrasesDoLaudo.ParaOCampo(m);
             else _livres.Add(new Livre(_proximo++) { Rotulo = m.Rotulo, Valor = FrasesDoLaudo.ParaOCampo(m) });
@@ -142,19 +137,41 @@
         if (_alvoDoDitado is { } daEstrutura && !daEstrutura.StartsWith("md-livre-", StringComparison.Ordinal) && !_estruturas.Any(e => $"md-{e.Chave}" == daEstrutura)) _alvoDoDitado = null;
     }
 
-    /// <summary>Os laudos anteriores com medidas, pelas regras de leitura do prontuário. Falhou ou não há: a comparação só não aparece.</summary>
-    private async Task LerAnterioresAsync()
+    /// <summary>
+    /// Os laudos anteriores com medidas, pelas regras de leitura do prontuário: uma vez por paciente no fluxo, e só quando há a
+    /// primeira medida válida. Cada laudo que entra numa comparação tem a leitura registrada uma vez; só então a comparação aparece.
+    /// Falhou ou não há: a comparação só não aparece.
+    /// </summary>
+    private async Task CompararAsync()
     {
-        _anteriores = [];
-        if (PacienteId is not { } paciente) return;
-        try { _anteriores = await Laudos.AnterioresAsync(paciente); }
+        if (PacienteId is not { } paciente || Estado.Medidas.Count == 0)
+        {
+            if (Estado.PacienteLido != PacienteId) Estado.Esquecer();
+            return;
+        }
+
+        try
+        {
+            if (Estado.PacienteLido != paciente)
+            {
+                Estado.Lendo(paciente);
+                Estado.Lidos(paciente, await Laudos.AnterioresAsync(paciente));
+            }
+
+            foreach (var id in Estado.Medidas.Select(m => FrasesDoLaudo.Comparar(m, Estado.Anteriores)?.DocumentoId).OfType<Guid>().Distinct().ToList())
+            {
+                if (Estado.PacienteLido != paciente) return;
+                if (Estado.Pedidos.Add(id) && await Laudos.RegistrarComparacaoAsync(paciente, id) && Estado.PacienteLido == paciente) Estado.Registrados.Add(id);
+            }
+        }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Medidas no laudo: laudos anteriores não lidos"); }
     }
 
     private RenderFragment Acoes(MedidaCalculada? calculada) => __builder =>
     {
         if (calculada is null) return;
-        var comparacao = FrasesDoLaudo.Comparar(calculada.Medida, _anteriores);
+        var comparacao = FrasesDoLaudo.Comparar(calculada.Medida, Estado.Anteriores);
+        if (comparacao is not null && !Estado.Registrados.Contains(comparacao.DocumentoId)) comparacao = null; // sem o registro da leitura, não aparece
         @if (comparacao is not null) {<p class="medidas__conta" data-comparacao="@comparacao.Chave">@comparacao.Linha</p>}
         <div class="linha linha--quebra g-8">
             <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="@(() => InserirAsync(calculada.Frase))" data-acao="inserir-medida">Inserir no laudo</Botao>
@@ -190,15 +207,19 @@
         _alvoDoDitado = $"md-livre-{nova.Numero}";
     }
 
-    /// <summary>As medidas válidas de agora (as do título e as de nome livre). Só avisa a tela quando mudou.</summary>
+    /// <summary>
+    /// As medidas válidas de agora (as do título e as de nome livre). Nome livre repetido (outro igual, ou o de uma estrutura do
+    /// título): não se sabe qual é qual; a medida livre não vale até o médico dar nomes diferentes.
+    /// </summary>
     private Task AvisarAsync()
     {
-        var agora = _estruturas.Select(e => FrasesDoLaudo.Calcular(e, _digitado.GetValueOrDefault(e.Chave)).Calculada)
-            .Concat(_livres.Select(l => EstruturasDoLaudo.Livre(l.Rotulo) is { } e ? FrasesDoLaudo.Calcular(e, l.Valor).Calculada : null))
+        var livres = _livres.Select(l => EstruturasDoLaudo.Livre(l.Rotulo)).ToList();
+        _repetidas = livres.OfType<EstruturaDoLaudo>().Select(e => e.Chave).GroupBy(c => c, StringComparer.Ordinal)
+            .Where(g => g.Count() > 1 || _estruturas.Any(e => e.Chave == g.Key)).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+        Estado.Medidas = _estruturas.Select(e => FrasesDoLaudo.Calcular(e, _digitado.GetValueOrDefault(e.Chave)).Calculada)
+            .Concat(_livres.Select((l, i) => livres[i] is { } e && !_repetidas.Contains(e.Chave) ? FrasesDoLaudo.Calcular(e, l.Valor).Calculada : null))
             .OfType<MedidaCalculada>().Select(c => c.Medida).ToList();
-        if (MedidasGuardadas.ParaJson(agora) == MedidasGuardadas.ParaJson(Medidas)) return Task.CompletedTask;
-        Medidas = agora;
-        return MedidasChanged.InvokeAsync(agora);
+        return CompararAsync();
     }
 
     /// <summary>A frase entra no texto do laudo pelo evento "input", como se o médico digitasse; continua editável.</summary>
