@@ -26,6 +26,38 @@ public sealed class CamadaNativaTests(AmbienteDosRobos ambiente) : RoboBase(ambi
     [FatoDoRoteiro]
     public Task Menu_e_dica_no_plano_b_sem_popover_em_1366() => PassarAsync(1366, 800, nativo: false);
 
+    /// <summary>
+    /// Prova negativa do recurso "Menus e dicas por cima de tudo": com a marca que a moldura põe quando ele está desligado,
+    /// o menu "…" abre pelo caminho de antes (sem Popover), inteiro e por cima, e o Esc devolve o foco.
+    /// A marca é posta aqui na página (o recurso da prévia vale para todos os robôs: não se desliga de verdade).
+    /// </summary>
+    [FatoDoRoteiro]
+    public Task Com_o_recurso_desligado_o_menu_abre_como_antes_em_1366() => RodarAsync("Camada nativa · recurso desligado em 1366", async s =>
+    {
+        var p = s.Pagina;
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
+        await s.IrParaAsync("/configuracao/servicos-e-precos");
+        await Expect(p.Locator("[data-servicos]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        (await p.EvaluateAsync<bool>("() => document.documentElement.hasAttribute('data-camada-nativa')")).Should().BeTrue("o navegador do robô tem Popover e âncora em CSS");
+        (await p.Locator("[data-sem-camada-nativa]").CountAsync()).Should().Be(0, "ligado por padrão: a moldura não traz a marca");
+        await p.EvaluateAsync("() => document.querySelector('.app__conteudo').setAttribute('data-sem-camada-nativa', '')");
+
+        var botao = p.Locator("td.col-acao [data-menu-da-linha]").Last;
+        await botao.ScrollIntoViewIfNeededAsync();
+        await botao.ClickAsync();
+        var menu = p.Locator(".menu-linha__menu[role=menu]:not([data-fantasma])");
+        await Expect(menu).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await AssentarAsync(p, ".menu-linha__menu[role=menu]:not([data-fantasma])");
+        (await menu.GetAttributeAsync("data-camada")).Should().BeNull("desligado, o menu não sobe para a camada do navegador");
+        (await menu.GetAttributeAsync("popover")).Should().BeNull();
+        await InteiroEPorCimaAsync(p, menu, "o menu da linha, pelo caminho de antes");
+
+        await p.Keyboard.PressAsync("Escape");
+        await Expect(menu).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        await Expect(botao).ToBeFocusedAsync();
+        await s.ConferirAsync("depois do menu com o recurso desligado");
+    }, 1366, 800, toque: false);
+
     private Task PassarAsync(int largura, int altura, bool nativo) => RodarAsync($"Camada nativa · {(nativo ? "Popover + âncora" : "plano B")} em {largura}", async s =>
     {
         var p = s.Pagina;

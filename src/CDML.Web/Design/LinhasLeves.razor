@@ -2,7 +2,7 @@
    (nenhum robô nem tela com poucos dados muda). Acima dele, desenha só as que estão à vista dentro da caixa que rola
    (Virtualize do próprio Blazor, sem pacote), com um espaço vazio no lugar das outras: a rolagem fica do mesmo tamanho.
    Fica inteira, sempre: no celular (a linha vira cartão, de altura que varia; quem diz é o cdml.js) e com Inteira="true"
-   (detalhe que abre dentro da linha).
+   (detalhe que abre dentro da linha), e com o recurso "listas-longas-leves" desligado em Configuração › O que a clínica usa.
    No papel sai inteira: no Ctrl P e na impressão que o sistema pede, o cdml.js chama ParaOPapelAsync, a lista desenha todas
    as linhas e só então o navegador imprime; depois da impressão volta a ser leve. Se a impressão começar pelo menu do
    navegador, que não espera, a folha traz no alto a linha de aviso (só aparece no papel) dizendo como tirar a lista inteira.
@@ -38,13 +38,16 @@ else
     [Parameter] public int Folga { get; set; } = 12;
     /// <summary>Desenha todas, seja qual for o tamanho (a linha tem altura que muda muito).</summary>
     [Parameter] public bool Inteira { get; set; }
+    /// <summary>O que está desligado em Configuração › O que a clínica usa (a moldura passa em cascata): com "listas-longas-leves" desligado, todas as linhas.</summary>
+    [CascadingParameter(Name = "RecursosDesligados")] public IReadOnlySet<string>? Desligados { get; set; }
 
     private ICollection<TItem> _lista = [];
     private DotNetObjectReference<LinhasLeves<TItem>>? _ref;
     private int _numero;
     private bool _emCartoes, _perguntou, _papel;
 
-    private bool Leve => !Inteira && !_emCartoes && !_papel && _lista.Count > Limite;
+    private bool Leve => !Inteira && !_emCartoes && !_papel && _lista.Count > Limite
+        && (Desligados is null || !Desligados.Contains(CDML.Dominio.Recursos.RecursosDoDesign.ListasLeves));
 
     protected override void OnParametersSet() => _lista = Itens as ICollection<TItem> ?? Itens.ToList();
 

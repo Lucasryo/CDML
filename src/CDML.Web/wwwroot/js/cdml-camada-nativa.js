@@ -4,6 +4,8 @@
    acompanha o gatilho na rolagem, sem conta de posição aqui.
    Plano B: sem Popover ou sem âncora em CSS (Firefox e Safari mais antigos), `prender` devolve false e quem chamou segue
    com a conta de sempre (cdml.js e cdml-anima-popouts.js): o comportamento de antes fica inteiro.
+   O mesmo plano B vale com o recurso "menus-por-cima-de-tudo" desligado em Configuração › O que a clínica usa: a moldura
+   põe a marca data-sem-camada-nativa e `prender` devolve false.
    O Blazor continua dono do elemento: aqui só entram o atributo `popover`, a marca `data-camada` e o nome da âncora. */
 (function () {
   'use strict';
@@ -12,10 +14,11 @@
     && tem('anchor-name: --a') && tem('position-anchor: --a') && tem('position-area: bottom span-left')
     && tem('position-try-fallbacks: flip-block');
   var conta = 0;
+  function desligada() { return !!document.querySelector('[data-sem-camada-nativa]'); }
 
   /** Sobe `el` para a camada de cima, preso a `ancora`. `modo` ("menu", "dica" ou "popout") escolhe o lado no CSS. */
   function prender(el, ancora, modo) {
-    if (!apoia || !el || !ancora || !el.isConnected) return false;
+    if (!apoia || desligada() || !el || !ancora || !el.isConnected) return false;
     try {
       var nome = ancora.style.anchorName;
       if (!nome || nome === 'none') { nome = '--cdml-ancora-' + (++conta); ancora.style.anchorName = nome; }

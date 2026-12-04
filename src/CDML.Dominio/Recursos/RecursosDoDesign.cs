@@ -5,6 +5,9 @@ public sealed class RecursosDoDesign : IRecursosDaArea
 {
     public const string PergunteAoCdml = "pergunte-ao-cdml";
     public const string TrocaSuaveDeTelas = "troca-suave-de-telas";
+    public const string MenusPorCima = "menus-por-cima-de-tudo";
+    public const string MinimoNaLista = "minimo-direto-na-lista";
+    public const string ListasLeves = "listas-longas-leves";
 
     public IReadOnlyList<DefinicaoDeRecurso> Recursos =>
     [
@@ -14,5 +17,14 @@ public sealed class RecursosDoDesign : IRecursosDaArea
         new(TrocaSuaveDeTelas, "Troca suave entre telas",
             "Ao ir de uma tela para outra, a tela dissolve em vez de piscar. Quem pediu ao computador para reduzir movimento não vê diferença: a tela troca na hora.",
             "Equipe", "Em todas as telas", NovoDesde: "v113"),
+        new(MenusPorCima, "Menus e dicas por cima de tudo",
+            "O menu \"…\" da linha, a dica e a janela pequena que não cabe no lugar abrem por cima de tudo, presos ao botão: a tabela não corta e nada passa na frente. Desligado, abrem como antes.",
+            "Equipe", "Em todas as telas", NovoDesde: "v113"),
+        new(MinimoNaLista, "Mudar o estoque mínimo direto na lista",
+            "No Estoque, o mínimo de cada item muda na própria linha: clicar no número, digitar e Enter. Desligado, muda-se na janela do item, no botão Mínimo, como antes.",
+            "Financeiro", "Financeiro › Estoque", NovoDesde: "v113"),
+        new(ListasLeves, "Listas longas mais leves",
+            "Lista com mais de 150 linhas desenha só as que estão à vista, e a tela não pesa ao rolar. Na impressão saem todas. Desligado, a lista desenha todas as linhas de uma vez, como antes.",
+            "Equipe", "Em todas as listas longas", NovoDesde: "v113"),
     ];
 }
