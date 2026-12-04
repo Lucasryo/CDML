@@ -141,14 +141,16 @@ jobs:
       - name: Testes
         run: dotnet test CDML.sln -c Release --no-build --filter "${{ matrix.filtro }}" --logger "console;verbosity=normal"
       # Pacotes com vulnerabilidade conhecida, inclusive os indiretos (o NuGetAudit do .NET 8 só olha os diretos).
-      # Segundos no mesmo job. Por ora vira AVISO no PR; depois da primeira execução limpa, trocar o aviso por "exit 1".
-      - name: Pacotes vulneráveis
+      # Segundos no mesmo job. v113 (dono, 04/12/2026): é AVISO, nunca reprova o CI. Toda falha vira anotação ::warning e linha no
+      # resumo do job, com ALTA/CRÍTICA na frente (tools/pacotes-vulneraveis.py, docs/qualidade/bibliotecas-com-falha.md). Lista
+      # que não dá para ler também vira aviso, dizendo que nada foi conferido.
+      - name: Pacotes vulneráveis (aviso)
         if: matrix.parte == 'demais'
+        continue-on-error: true
         run: |
-          dotnet list CDML.sln package --vulnerable --include-transitive 2>&1 | tee vulneraveis.txt
-          if grep -q "has the following vulnerable packages" vulneraveis.txt; then
-            echo "::warning title=Pacotes vulneráveis::Há pacote com vulnerabilidade conhecida; veja o passo 'Pacotes vulneráveis'."
-          fi
+          python3 tools/pacotes-vulneraveis.py --prova
+          dotnet list CDML.sln package --vulnerable --include-transitive --format json > vulneraveis.json || true
+          python3 tools/pacotes-vulneraveis.py vulneraveis.json
       - name: Falhar rápido (só no PR)
         if: failure() && github.event_name == 'pull_request'
         env:
@@ -206,6 +208,15 @@ jobs:
         run: pwsh tests/CDML.Robos/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
       - name: Robô do roteiro
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "${{ matrix.filtro }}" --logger "console;verbosity=normal"
+      # v113, regra de arranque das imagens de referência: com a pasta tests/CDML.Robos/Imagens/ci sem nenhuma imagem, o robô só
+      # grava (no artefato) e passa; aqui isso vira aviso amarelo, para ninguém ler o verde como "as telas foram comparadas".
+      - name: Imagens de referência (aviso de arranque)
+        if: always()
+        run: |
+          if [ -f TestResults/robos/imagens-arranque.txt ]; then
+            echo "::warning title=Imagens de referência::$(head -n 1 TestResults/robos/imagens-arranque.txt)"
+            { echo "### Imagens de referência"; echo; cat TestResults/robos/imagens-arranque.txt; } >> "$GITHUB_STEP_SUMMARY"
+          fi
       # v98: a prova das tolerâncias do robô das mudanças (página plantada, segundos, sem servidor): só na primeira parte.
       - name: Prova das tolerâncias do robô
         if: strategy.job-index == 0

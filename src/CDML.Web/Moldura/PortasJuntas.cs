@@ -32,6 +32,8 @@ public static class PortasDaAnaliseEGestao
     [
         new("acoes", "Ações no sistema", "gestao/auditoria"),
         new("leituras", "Quem leu o prontuário", "gestao/leituras-do-prontuario"),
+        new("situacao", "Situação do sistema", CDML.Dominio.Recursos.RecursosDaQualidade.RotaDaSituacao),   // v113: só o Master (Gestao.VerSituacao)
+        new("erros", "Erros do sistema", CDML.Dominio.Recursos.RecursosDaQualidade.RotaDosErros),   // v113: idem
     ]);
 
     public static readonly GrupoDeVisoes DadosEIntegracoes = new("dados", "Dados e integrações",

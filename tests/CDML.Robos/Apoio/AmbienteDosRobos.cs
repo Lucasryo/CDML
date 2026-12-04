@@ -19,6 +19,9 @@ public sealed class AmbienteDosRobos : IAsyncLifetime
 
     public ServidorDosRobos Servidor { get; private set; } = null!;
 
+    /// <summary>v113: a conexão do banco desta rodada, para quem sobe uma segunda prévia (a de relógio parado das imagens).</summary>
+    public string ConexaoDoBanco => _banco?.Conexao ?? throw new InvalidOperationException("O ambiente dos robôs não subiu.");
+
     public IBrowser Navegador { get; private set; } = null!;
 
     /// <summary>Cookies da sessão da gestora; cada robô abre o próprio contexto a partir deles.</summary>

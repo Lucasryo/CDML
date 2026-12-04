@@ -10,6 +10,8 @@
 "RoteiroDoDiaDaClinicaTests": 45,
 "CrmTests": 39,
 "PedidoPeloPortalTests": 29,
+"SituacaoEErrosDoSistemaTests": 25,
+"AcessibilidadeDoPortalTests": 30,
 "ConfirmacoesNaAgendaTests": 25,
 "KitsPorDiagnosticoTests": 24,
 "ModelosPorEspecialidadeTests": 23,
@@ -42,5 +44,6 @@
 "RoteiroDoFaturamentoTests": 4,
 "AnexoNaFichaTests": 3,
 "ExamesTrazidosTests": 35,
-"RoteiroDaReguaDeCobrancaTests": 2
+"RoteiroDaReguaDeCobrancaTests": 2,
+"ImagensDasTelasTests": 75
 }
