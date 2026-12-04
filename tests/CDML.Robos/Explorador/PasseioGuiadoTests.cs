@@ -111,6 +111,17 @@ public sealed class PasseioGuiadoTests(AmbienteDosRobos ambiente) : RoboBase(amb
                         continue;   // a aba sumiu ou não aceita clique agora: não é este o defeito que o passeio procura
                     }
 
+                    // O clique volta antes de o servidor responder: a tela só "assentou" depois que a aba clicada virou a escolhida
+                    // (o esqueleto da visão nova vem junto). Sem isto, o olhar pegava o instante da troca.
+                    try
+                    {
+                        await pagina.Locator("main [role=tab][aria-selected=true]").Filter(new() { HasText = nome }).First.WaitForAsync(new() { Timeout = 5_000 });
+                    }
+                    catch (TimeoutException)
+                    {
+                        // aba que leva a outro endereço ou não se marca: o assentar e o olhar esperam o esqueleto sair
+                    }
+
                     await AssentarAsync(pagina);
                     paradas++;
                     await OlharAsync(pagina, vigia, perfil, parada, Larguras[0], [.. passos, $"clicar na aba \"{nome}\""], [], achados);
