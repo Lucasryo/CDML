@@ -27,3 +27,23 @@ de sempre continua (cdml.js e cdml-anima-popouts.js). Nada some em navegador ant
 | DX | A posição deixa de ser conta em JavaScript onde o navegador sabe fazer; o plano B é o código que já existia, sem cópia. Robô `CamadaNativaTests` prova os dois caminhos. |
 | CX | Nenhuma mudança para quem usa navegador antigo; nenhum custo; nada de biblioteca nova. |
 | UI | Mesmo desenho, mesmos tokens; sem CSS com número solto. |
+
+## 4. Tokens no padrão do W3C (Design Tokens 2025.10)
+
+**O que mudou.** `docs/design-system/cdml.tokens.json` é a tradução do `tokens.css` para o formato Design Tokens do W3C (versão
+estável de outubro de 2025). É gerado por `python3 tools/gerar-tokens-w3c.py`; o `tokens.css` continua sendo a fonte e
+**nenhum valor mudou**. Grupos: `base`, `claro`, `escuro`, `papeis` e `movimento-reduzido`.
+
+**Decisões.**
+- Cor vira objeto `srgb` com o hex; medida e tempo viram valor + unidade; curva vira `cubicBezier`; apelido (`var(--x)`) vira
+  referência (`{grupo.x}`). O que o padrão não tipa (sombra composta, fonte abreviada, conta) fica guardado como texto na
+  extensão `br.com.cdml.sem-tipo` do grupo, para nada se perder.
+- Cada token guarda o texto exato do CSS (`br.com.cdml.css`). O teste `TokensW3cTests` lê o `tokens.css` por conta própria e
+  reprova se faltar token, sobrar token ou um valor divergir. Mudou o `tokens.css`: rode o gerador no mesmo commit.
+
+| Lente | O que este item faz |
+|---|---|
+| UX | Nada muda na tela. |
+| DX | As ferramentas de design leem os tokens sem copiar à mão; a divergência reprova no teste, com a frase do que rodar. |
+| CX | Sem custo e sem serviço de fora; o arquivo é aberto e fica no repositório. |
+| UI | Mesmos valores; a fonte única continua sendo o `tokens.css`. |

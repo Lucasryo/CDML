@@ -1,0 +1,4080 @@
+{
+  "$description": "Tokens do design system v6 do CDML no formato Design Tokens do W3C (2025.10). Gerado por tools/gerar-tokens-w3c.py a partir de src/CDML.Web/wwwroot/css/tokens.css; não edite à mão.",
+  "base": {
+    "esp-4": {
+      "$type": "dimension",
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "4px"
+      }
+    },
+    "esp-8": {
+      "$type": "dimension",
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "8px"
+      }
+    },
+    "esp-16": {
+      "$type": "dimension",
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "16px"
+      }
+    },
+    "esp-24": {
+      "$type": "dimension",
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "24px"
+      }
+    },
+    "esp-32": {
+      "$type": "dimension",
+      "$value": {
+        "value": 32,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "32px"
+      }
+    },
+    "esp-40": {
+      "$type": "dimension",
+      "$value": {
+        "value": 40,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "40px"
+      }
+    },
+    "esp-48": {
+      "$type": "dimension",
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "48px"
+      }
+    },
+    "esp-64": {
+      "$type": "dimension",
+      "$value": {
+        "value": 64,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "64px"
+      }
+    },
+    "controle-24": {
+      "$type": "dimension",
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "24px"
+      }
+    },
+    "controle-32": {
+      "$type": "dimension",
+      "$value": {
+        "value": 32,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "32px"
+      }
+    },
+    "controle-40": {
+      "$type": "dimension",
+      "$value": {
+        "value": 40,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "40px"
+      }
+    },
+    "controle-48": {
+      "$type": "dimension",
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "48px"
+      }
+    },
+    "raio-4": {
+      "$type": "dimension",
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "4px"
+      }
+    },
+    "raio-8": {
+      "$type": "dimension",
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "8px"
+      }
+    },
+    "raio-16": {
+      "$type": "dimension",
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "16px"
+      }
+    },
+    "raio-24": {
+      "$type": "dimension",
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "24px"
+      }
+    },
+    "raio-pilula": {
+      "$type": "dimension",
+      "$value": {
+        "value": 999,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "999px"
+      }
+    },
+    "raio-cartao": {
+      "$type": "dimension",
+      "$value": "{base.raio-16}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--raio-16)"
+      }
+    },
+    "raio-popout": {
+      "$type": "dimension",
+      "$value": "{base.raio-16}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--raio-16)"
+      }
+    },
+    "raio-campo": {
+      "$type": "dimension",
+      "$value": "{base.raio-16}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--raio-16)"
+      }
+    },
+    "raio-icone": {
+      "$type": "dimension",
+      "$value": "{base.raio-8}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--raio-8)"
+      }
+    },
+    "raio-botao": {
+      "$type": "dimension",
+      "$value": "{base.raio-pilula}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--raio-pilula)"
+      }
+    },
+    "raio-chip": {
+      "$type": "dimension",
+      "$value": "{base.raio-pilula}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--raio-pilula)"
+      }
+    },
+    "texto-12": {
+      "$type": "dimension",
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "12px"
+      }
+    },
+    "linha-12": {
+      "$type": "dimension",
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "16px"
+      }
+    },
+    "texto-14": {
+      "$type": "dimension",
+      "$value": {
+        "value": 14,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "14px"
+      }
+    },
+    "linha-14": {
+      "$type": "dimension",
+      "$value": {
+        "value": 20,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "20px"
+      }
+    },
+    "texto-16": {
+      "$type": "dimension",
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "16px"
+      }
+    },
+    "linha-16": {
+      "$type": "dimension",
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "24px"
+      }
+    },
+    "texto-20": {
+      "$type": "dimension",
+      "$value": {
+        "value": 20,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "20px"
+      }
+    },
+    "linha-20": {
+      "$type": "dimension",
+      "$value": {
+        "value": 28,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "28px"
+      }
+    },
+    "texto-24": {
+      "$type": "dimension",
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "24px"
+      }
+    },
+    "linha-24": {
+      "$type": "dimension",
+      "$value": {
+        "value": 32,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "32px"
+      }
+    },
+    "texto-32": {
+      "$type": "dimension",
+      "$value": {
+        "value": 32,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "32px"
+      }
+    },
+    "linha-32": {
+      "$type": "dimension",
+      "$value": {
+        "value": 40,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "40px"
+      }
+    },
+    "texto-40": {
+      "$type": "dimension",
+      "$value": {
+        "value": 40,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "40px"
+      }
+    },
+    "linha-40": {
+      "$type": "dimension",
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "48px"
+      }
+    },
+    "texto-48": {
+      "$type": "dimension",
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "48px"
+      }
+    },
+    "linha-48": {
+      "$type": "dimension",
+      "$value": {
+        "value": 56,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "56px"
+      }
+    },
+    "peso-normal": {
+      "$type": "fontWeight",
+      "$value": 400,
+      "$extensions": {
+        "br.com.cdml.css": "400"
+      }
+    },
+    "peso-medio": {
+      "$type": "fontWeight",
+      "$value": 500,
+      "$extensions": {
+        "br.com.cdml.css": "500"
+      }
+    },
+    "peso-forte": {
+      "$type": "fontWeight",
+      "$value": 600,
+      "$extensions": {
+        "br.com.cdml.css": "600"
+      }
+    },
+    "peso-numero": {
+      "$type": "fontWeight",
+      "$value": 500,
+      "$extensions": {
+        "br.com.cdml.css": "500"
+      }
+    },
+    "traco-1": {
+      "$type": "dimension",
+      "$value": {
+        "value": 1,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "1px"
+      }
+    },
+    "traco-2": {
+      "$type": "dimension",
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "2px"
+      }
+    },
+    "indicador-ativo": {
+      "$type": "dimension",
+      "$value": "{base.esp-4}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--esp-4)"
+      }
+    },
+    "folha-entrelinha": {
+      "$type": "number",
+      "$value": 1.35,
+      "$extensions": {
+        "br.com.cdml.css": "1.35"
+      }
+    },
+    "folha-entrelinha-rotulo": {
+      "$type": "number",
+      "$value": 1.3,
+      "$extensions": {
+        "br.com.cdml.css": "1.3"
+      }
+    },
+    "folha-entrelinha-d1": {
+      "$type": "number",
+      "$value": 1.3,
+      "$extensions": {
+        "br.com.cdml.css": "1.3"
+      }
+    },
+    "folha-entrelinha-d2": {
+      "$type": "number",
+      "$value": 1.3,
+      "$extensions": {
+        "br.com.cdml.css": "1.3"
+      }
+    },
+    "folha-entrelinha-d3": {
+      "$type": "number",
+      "$value": 1.25,
+      "$extensions": {
+        "br.com.cdml.css": "1.25"
+      }
+    },
+    "folha-entrelinha-d4": {
+      "$type": "number",
+      "$value": 1.2,
+      "$extensions": {
+        "br.com.cdml.css": "1.2"
+      }
+    },
+    "folha-entrelinha-d5": {
+      "$type": "number",
+      "$value": 1.15,
+      "$extensions": {
+        "br.com.cdml.css": "1.15"
+      }
+    },
+    "cor-imagem-medica": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "hex": "#000000"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#000"
+      }
+    },
+    "cor-imagem-medica-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#fff"
+      }
+    },
+    "zoom-folha-tablet": {
+      "$type": "number",
+      "$value": 0.9,
+      "$extensions": {
+        "br.com.cdml.css": "0.9"
+      }
+    },
+    "zoom-folha-celular-largo": {
+      "$type": "number",
+      "$value": 0.7,
+      "$extensions": {
+        "br.com.cdml.css": "0.7"
+      }
+    },
+    "zoom-folha-celular": {
+      "$type": "number",
+      "$value": 0.4,
+      "$extensions": {
+        "br.com.cdml.css": "0.4"
+      }
+    },
+    "indicador-ponto": {
+      "$type": "dimension",
+      "$value": "{base.esp-8}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--esp-8)"
+      }
+    },
+    "icone-traco": {
+      "$type": "dimension",
+      "$value": {
+        "value": 1.5,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "1.5px"
+      }
+    },
+    "graf-linha": {
+      "$type": "dimension",
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "2px"
+      }
+    },
+    "tracejado": {
+      "$type": "dimension",
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "4px"
+      }
+    },
+    "barra-8": {
+      "$type": "dimension",
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "8px"
+      }
+    },
+    "icone-16": {
+      "$type": "dimension",
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "16px"
+      }
+    },
+    "icone-20": {
+      "$type": "dimension",
+      "$value": {
+        "value": 20,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "20px"
+      }
+    },
+    "icone-24": {
+      "$type": "dimension",
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "24px"
+      }
+    },
+    "graf-linha-fina": {
+      "$type": "dimension",
+      "$value": {
+        "value": 1.5,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "1.5px"
+      }
+    },
+    "larg-trilho": {
+      "$type": "dimension",
+      "$value": {
+        "value": 88,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "88px"
+      }
+    },
+    "larg-nav": {
+      "$type": "dimension",
+      "$value": "{base.larg-240}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--larg-240)"
+      }
+    },
+    "larg-nav-recolhida": {
+      "$type": "dimension",
+      "$value": "{base.larg-trilho}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--larg-trilho)"
+      }
+    },
+    "alt-topo": {
+      "$type": "dimension",
+      "$value": {
+        "value": 64,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "64px"
+      }
+    },
+    "respiro-pagina": {
+      "$type": "dimension",
+      "$value": "{base.esp-40}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--esp-40)"
+      }
+    },
+    "vao-grade": {
+      "$type": "dimension",
+      "$value": "{base.esp-24}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--esp-24)"
+      }
+    },
+    "larg-detalhe": {
+      "$type": "dimension",
+      "$value": {
+        "value": 320,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "320px"
+      }
+    },
+    "larg-48": {
+      "$type": "dimension",
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "48px"
+      }
+    },
+    "larg-64": {
+      "$type": "dimension",
+      "$value": {
+        "value": 64,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "64px"
+      }
+    },
+    "larg-96": {
+      "$type": "dimension",
+      "$value": {
+        "value": 96,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "96px"
+      }
+    },
+    "larg-128": {
+      "$type": "dimension",
+      "$value": {
+        "value": 128,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "128px"
+      }
+    },
+    "larg-160": {
+      "$type": "dimension",
+      "$value": {
+        "value": 160,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "160px"
+      }
+    },
+    "larg-200": {
+      "$type": "dimension",
+      "$value": {
+        "value": 200,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "200px"
+      }
+    },
+    "larg-240": {
+      "$type": "dimension",
+      "$value": {
+        "value": 240,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "240px"
+      }
+    },
+    "larg-280": {
+      "$type": "dimension",
+      "$value": {
+        "value": 280,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "280px"
+      }
+    },
+    "larg-320": {
+      "$type": "dimension",
+      "$value": {
+        "value": 320,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "320px"
+      }
+    },
+    "larg-400": {
+      "$type": "dimension",
+      "$value": {
+        "value": 400,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "400px"
+      }
+    },
+    "larg-480": {
+      "$type": "dimension",
+      "$value": {
+        "value": 480,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "480px"
+      }
+    },
+    "larg-560": {
+      "$type": "dimension",
+      "$value": {
+        "value": 560,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "560px"
+      }
+    },
+    "larg-640": {
+      "$type": "dimension",
+      "$value": {
+        "value": 640,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "640px"
+      }
+    },
+    "larg-720": {
+      "$type": "dimension",
+      "$value": {
+        "value": 720,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "720px"
+      }
+    },
+    "larg-960": {
+      "$type": "dimension",
+      "$value": {
+        "value": 960,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "960px"
+      }
+    },
+    "alt-64": {
+      "$type": "dimension",
+      "$value": {
+        "value": 64,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "64px"
+      }
+    },
+    "alt-120": {
+      "$type": "dimension",
+      "$value": {
+        "value": 120,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "120px"
+      }
+    },
+    "alt-160": {
+      "$type": "dimension",
+      "$value": {
+        "value": 160,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "160px"
+      }
+    },
+    "alt-200": {
+      "$type": "dimension",
+      "$value": {
+        "value": 200,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "200px"
+      }
+    },
+    "alt-240": {
+      "$type": "dimension",
+      "$value": {
+        "value": 240,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "240px"
+      }
+    },
+    "alt-320": {
+      "$type": "dimension",
+      "$value": {
+        "value": 320,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "320px"
+      }
+    },
+    "alt-480": {
+      "$type": "dimension",
+      "$value": {
+        "value": 480,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "480px"
+      }
+    },
+    "alt-640": {
+      "$type": "dimension",
+      "$value": {
+        "value": 640,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "640px"
+      }
+    },
+    "larg-popout": {
+      "$type": "dimension",
+      "$value": {
+        "value": 400,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "400px"
+      }
+    },
+    "larg-popout-max": {
+      "$type": "dimension",
+      "$value": {
+        "value": 480,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "480px"
+      }
+    },
+    "alt-zero": {
+      "$type": "dimension",
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0px"
+      }
+    },
+    "alt-barra-presa": {
+      "$type": "dimension",
+      "$value": "{base.alt-zero}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--alt-zero)"
+      }
+    },
+    "alt-barra-setor": {
+      "$type": "dimension",
+      "$value": "{base.alt-64}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--alt-64)"
+      }
+    },
+    "larg-gaveta": {
+      "$type": "dimension",
+      "$value": "{base.larg-320}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--larg-320)"
+      }
+    },
+    "mov-rapido": {
+      "$type": "duration",
+      "$value": {
+        "value": 120,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "120ms"
+      }
+    },
+    "mov-normal": {
+      "$type": "duration",
+      "$value": {
+        "value": 200,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "200ms"
+      }
+    },
+    "mov-entrada": {
+      "$type": "duration",
+      "$value": {
+        "value": 320,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "320ms"
+      }
+    },
+    "mov-saida": {
+      "$type": "duration",
+      "$value": {
+        "value": 160,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "160ms"
+      }
+    },
+    "mov-dado": {
+      "$type": "duration",
+      "$value": {
+        "value": 800,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "800ms"
+      }
+    },
+    "mov-espera": {
+      "$type": "duration",
+      "$value": {
+        "value": 1200,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "1200ms"
+      }
+    },
+    "mov-120": {
+      "$type": "duration",
+      "$value": {
+        "value": 120,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "120ms"
+      }
+    },
+    "mov-160": {
+      "$type": "duration",
+      "$value": {
+        "value": 160,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "160ms"
+      }
+    },
+    "mov-200": {
+      "$type": "duration",
+      "$value": {
+        "value": 200,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "200ms"
+      }
+    },
+    "mov-320": {
+      "$type": "duration",
+      "$value": {
+        "value": 320,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "320ms"
+      }
+    },
+    "mov-800": {
+      "$type": "duration",
+      "$value": {
+        "value": 800,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "800ms"
+      }
+    },
+    "curva-padrao": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "$extensions": {
+        "br.com.cdml.css": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    "curva-entrada": {
+      "$type": "cubicBezier",
+      "$value": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "$extensions": {
+        "br.com.cdml.css": "cubic-bezier(0, 0, 0, 1)"
+      }
+    },
+    "curva-saida": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.3,
+        0,
+        1,
+        1
+      ],
+      "$extensions": {
+        "br.com.cdml.css": "cubic-bezier(0.3, 0, 1, 1)"
+      }
+    },
+    "curva-dado": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.16,
+        1,
+        0.3,
+        1
+      ],
+      "$extensions": {
+        "br.com.cdml.css": "cubic-bezier(0.16, 1, 0.3, 1)"
+      }
+    },
+    "curva-mola": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.34,
+        1.56,
+        0.64,
+        1
+      ],
+      "$extensions": {
+        "br.com.cdml.css": "cubic-bezier(0.34, 1.56, 0.64, 1)"
+      }
+    },
+    "desloca-2": {
+      "$type": "dimension",
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "2px"
+      }
+    },
+    "desloca-8": {
+      "$type": "dimension",
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "8px"
+      }
+    },
+    "desloca-entrada": {
+      "$type": "dimension",
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "8px"
+      }
+    },
+    "desloca-lateral": {
+      "$type": "dimension",
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "24px"
+      }
+    },
+    "mov-escalonar": {
+      "$type": "duration",
+      "$value": {
+        "value": 40,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "40ms"
+      }
+    },
+    "escala-pressiona": {
+      "$type": "number",
+      "$value": 0.98,
+      "$extensions": {
+        "br.com.cdml.css": "0.98"
+      }
+    },
+    "z-topo": {
+      "$type": "number",
+      "$value": 10,
+      "$extensions": {
+        "br.com.cdml.css": "10"
+      }
+    },
+    "z-veu": {
+      "$type": "number",
+      "$value": 20,
+      "$extensions": {
+        "br.com.cdml.css": "20"
+      }
+    },
+    "z-flutua": {
+      "$type": "number",
+      "$value": 30,
+      "$extensions": {
+        "br.com.cdml.css": "30"
+      }
+    },
+    "z-comando": {
+      "$type": "number",
+      "$value": 40,
+      "$extensions": {
+        "br.com.cdml.css": "40"
+      }
+    },
+    "z-popout": {
+      "$type": "number",
+      "$value": 30,
+      "$extensions": {
+        "br.com.cdml.css": "30"
+      }
+    },
+    "z-paleta": {
+      "$type": "number",
+      "$value": 40,
+      "$extensions": {
+        "br.com.cdml.css": "40"
+      }
+    },
+    "z-menu": {
+      "$type": "number",
+      "$value": 15,
+      "$extensions": {
+        "br.com.cdml.css": "15"
+      }
+    },
+    "$extensions": {
+      "br.com.cdml.sem-tipo": {
+        "espacamento-titulo": "-0.01em",
+        "espacamento-numero": "-0.02em",
+        "espacamento-rotulo": "0.01em",
+        "numeros": "tabular-nums",
+        "tipo-numero-linha": "var(--peso-forte) var(--texto-16)/var(--linha-16) var(--fonte)",
+        "tipo-titulo-tela": "var(--peso-forte) var(--texto-20)/var(--linha-20) var(--fonte-titulo)",
+        "tipo-titulo-cartao": "var(--peso-medio) var(--texto-14)/var(--linha-14) var(--fonte)",
+        "tipo-frase": "var(--peso-medio) var(--texto-20)/var(--linha-20) var(--fonte)",
+        "tipo-corpo": "var(--peso-normal) var(--texto-14)/var(--linha-14) var(--fonte)",
+        "tipo-nome": "var(--peso-forte) var(--texto-14)/var(--linha-14) var(--fonte)",
+        "tipo-rotulo": "var(--peso-medio) var(--texto-12)/var(--linha-12) var(--fonte)",
+        "tipo-meta": "var(--peso-normal) var(--texto-12)/var(--linha-12) var(--fonte)",
+        "tipo-botao": "var(--peso-forte) var(--texto-14)/var(--linha-14) var(--fonte)",
+        "fonte": "\"Inter\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+        "fonte-titulo": "\"Plus Jakarta Sans\", \"Inter\", system-ui, sans-serif",
+        "folha-a4-largura": "210mm",
+        "folha-a4-altura": "297mm",
+        "folha-a4-margem": "20mm",
+        "folha-letra": "11pt",
+        "folha-letra-titulo": "14pt",
+        "folha-letra-rotulo": "9pt",
+        "folha-letra-d1": "10.5pt",
+        "folha-letra-d2": "10pt",
+        "folha-letra-d3": "9.5pt",
+        "folha-letra-d4": "9pt",
+        "folha-carimbo": "14mm",
+        "folha-carimbo-curto": "10mm",
+        "cor-imagem-medica-rotulo": "rgb(0 0 0 / 0.6)",
+        "alt-tela": "100vh",
+        "alt-janela": "100vh",
+        "alt-tela-dinamica": "100dvh",
+        "seguro-topo": "env(safe-area-inset-top)",
+        "seguro-base": "env(safe-area-inset-bottom)",
+        "seguro-esquerda": "env(safe-area-inset-left)",
+        "seguro-direita": "env(safe-area-inset-right)",
+        "topo-flutuante": "calc(var(--alt-64) + var(--esp-40))"
+      }
+    }
+  },
+  "claro": {
+    "cor-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FFFFFF"
+      }
+    },
+    "cor-superficie": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FFFFFF"
+      }
+    },
+    "cor-superficie-2": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9686,
+          0.9725,
+          0.9765
+        ],
+        "hex": "#f7f8f9"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#F7F8F9"
+      }
+    },
+    "cor-superficie-3": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9333,
+          0.9412,
+          0.9529
+        ],
+        "hex": "#eef0f3"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#EEF0F3"
+      }
+    },
+    "cor-marca": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0863,
+          0.1765,
+          0.2902
+        ],
+        "hex": "#162d4a"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#162D4A"
+      }
+    },
+    "cor-logo": {
+      "$type": "color",
+      "$value": "{claro.cor-marca}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-marca)"
+      }
+    },
+    "cor-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1137,
+          0.1255,
+          0.1333
+        ],
+        "hex": "#1d2022"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#1D2022"
+      }
+    },
+    "cor-texto-suave": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3961,
+          0.4118,
+          0.4353
+        ],
+        "hex": "#65696f"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#65696F"
+      }
+    },
+    "cor-borda": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8941,
+          0.902,
+          0.9137
+        ],
+        "hex": "#e4e6e9"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#E4E6E9"
+      }
+    },
+    "cor-borda-controle": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.5137,
+          0.5294,
+          0.5451
+        ],
+        "hex": "#83878b"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#83878B"
+      }
+    },
+    "cor-hover": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9686,
+          0.9725,
+          0.9765
+        ],
+        "hex": "#f7f8f9"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#F7F8F9"
+      }
+    },
+    "cor-acao": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0039,
+          0.4863,
+          0.6549
+        ],
+        "hex": "#017ca7"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#017CA7"
+      }
+    },
+    "cor-acao-forte": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.4353,
+          0.5922
+        ],
+        "hex": "#006f97"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#006F97"
+      }
+    },
+    "cor-sobre-acao": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FFFFFF"
+      }
+    },
+    "cor-acao-suave": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9176,
+          0.9647,
+          0.9843
+        ],
+        "hex": "#eaf6fb"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#EAF6FB"
+      }
+    },
+    "cor-acao-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.4471,
+          0.6078
+        ],
+        "hex": "#00729b"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#00729B"
+      }
+    },
+    "cor-foco": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0039,
+          0.4863,
+          0.6549
+        ],
+        "hex": "#017ca7"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#017CA7"
+      }
+    },
+    "cor-acao-viva": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0392,
+          0.6275,
+          0.8235
+        ],
+        "hex": "#0aa0d2"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#0AA0D2"
+      }
+    },
+    "cor-entrada": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0078,
+          0.4706,
+          0.1804
+        ],
+        "hex": "#02782e"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#02782E"
+      }
+    },
+    "cor-saida": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7608,
+          0.1059,
+          0.051
+        ],
+        "hex": "#c21b0d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#C21B0D"
+      }
+    },
+    "cor-erro": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8745,
+          0.1412,
+          0.0784
+        ],
+        "hex": "#df2414"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#DF2414"
+      }
+    },
+    "cor-erro-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9961,
+          0.9137,
+          0.898
+        ],
+        "hex": "#fee9e5"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FEE9E5"
+      }
+    },
+    "cor-erro-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7608,
+          0.1059,
+          0.051
+        ],
+        "hex": "#c21b0d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#C21B0D"
+      }
+    },
+    "cor-atencao": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.5216,
+          0.349,
+          0.0157
+        ],
+        "hex": "#855904"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#855904"
+      }
+    },
+    "cor-atencao-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.9529,
+          0.8353
+        ],
+        "hex": "#fff3d5"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FFF3D5"
+      }
+    },
+    "cor-atencao-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.5216,
+          0.349,
+          0.0157
+        ],
+        "hex": "#855904"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#855904"
+      }
+    },
+    "cor-sucesso": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0078,
+          0.4706,
+          0.1804
+        ],
+        "hex": "#02782e"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#02782E"
+      }
+    },
+    "cor-sucesso-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8471,
+          0.9882,
+          0.8471
+        ],
+        "hex": "#d8fcd8"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#D8FCD8"
+      }
+    },
+    "cor-sucesso-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0078,
+          0.4706,
+          0.1804
+        ],
+        "hex": "#02782e"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#02782E"
+      }
+    },
+    "cor-info": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0039,
+          0.4863,
+          0.6549
+        ],
+        "hex": "#017ca7"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#017CA7"
+      }
+    },
+    "cor-info-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8667,
+          0.9608,
+          1.0
+        ],
+        "hex": "#ddf5ff"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#DDF5FF"
+      }
+    },
+    "cor-info-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.4471,
+          0.6078
+        ],
+        "hex": "#00729b"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#00729B"
+      }
+    },
+    "cor-neutro-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9333,
+          0.9412,
+          0.9529
+        ],
+        "hex": "#eef0f3"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#EEF0F3"
+      }
+    },
+    "cor-neutro-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2667,
+          0.2824,
+          0.298
+        ],
+        "hex": "#44484c"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#44484C"
+      }
+    },
+    "cor-destaque-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9176,
+          0.9647,
+          0.9843
+        ],
+        "hex": "#eaf6fb"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#EAF6FB"
+      }
+    },
+    "cor-destaque-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1137,
+          0.1255,
+          0.1333
+        ],
+        "hex": "#1d2022"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#1D2022"
+      }
+    },
+    "cor-destaque-apoio": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2667,
+          0.2824,
+          0.298
+        ],
+        "hex": "#44484c"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#44484C"
+      }
+    },
+    "cor-destaque-borda": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7686,
+          0.902,
+          0.9529
+        ],
+        "hex": "#c4e6f3"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#C4E6F3"
+      }
+    },
+    "graf-1": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0039,
+          0.4863,
+          0.6549
+        ],
+        "hex": "#017ca7"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#017CA7"
+      }
+    },
+    "graf-2": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0039,
+          0.7098,
+          0.4078
+        ],
+        "hex": "#01b568"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#01B568"
+      }
+    },
+    "graf-3": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9569,
+          0.4039,
+          0.8118
+        ],
+        "hex": "#f467cf"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#F467CF"
+      }
+    },
+    "graf-4": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0353,
+          0.6314,
+          0.6196
+        ],
+        "hex": "#09a19e"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#09A19E"
+      }
+    },
+    "graf-5": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4078,
+          0.6314,
+          0.9059
+        ],
+        "hex": "#68a1e7"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#68A1E7"
+      }
+    },
+    "graf-6": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4314,
+          0.451,
+          0.4667
+        ],
+        "hex": "#6e7377"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#6E7377"
+      }
+    },
+    "graf-grade": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8941,
+          0.902,
+          0.9137
+        ],
+        "hex": "#e4e6e9"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#E4E6E9"
+      }
+    },
+    "graf-previsto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9333,
+          0.9412,
+          0.9529
+        ],
+        "hex": "#eef0f3"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#EEF0F3"
+      }
+    },
+    "cor-nav-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FFFFFF"
+      }
+    },
+    "cor-nav-borda": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8941,
+          0.902,
+          0.9137
+        ],
+        "hex": "#e4e6e9"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#E4E6E9"
+      }
+    },
+    "cor-nav-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1137,
+          0.1255,
+          0.1333
+        ],
+        "hex": "#1d2022"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#1D2022"
+      }
+    },
+    "cor-nav-titulo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3961,
+          0.4118,
+          0.4353
+        ],
+        "hex": "#65696f"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#65696F"
+      }
+    },
+    "cor-nav-fundo-ativo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9176,
+          0.9647,
+          0.9843
+        ],
+        "hex": "#eaf6fb"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#EAF6FB"
+      }
+    },
+    "cor-nav-texto-ativo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1137,
+          0.1255,
+          0.1333
+        ],
+        "hex": "#1d2022"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#1D2022"
+      }
+    },
+    "cor-esqueleto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9333,
+          0.9412,
+          0.9529
+        ],
+        "hex": "#eef0f3"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#EEF0F3"
+      }
+    },
+    "cor-esqueleto-brilho": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9686,
+          0.9725,
+          0.9765
+        ],
+        "hex": "#f7f8f9"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#F7F8F9"
+      }
+    },
+    "cor-sobreposicao": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FFFFFF"
+      }
+    },
+    "cor-fio": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8941,
+          0.902,
+          0.9137
+        ],
+        "hex": "#e4e6e9"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#E4E6E9"
+      }
+    },
+    "cor-fio-forte": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8196,
+          0.8353,
+          0.8471
+        ],
+        "hex": "#d1d5d8"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#D1D5D8"
+      }
+    },
+    "cor-heroi-linha-prevista": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4353,
+          0.749,
+          0.8627
+        ],
+        "hex": "#6fbfdc"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#6FBFDC"
+      }
+    },
+    "cor-entrou-vivo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0039,
+          0.7098,
+          0.4078
+        ],
+        "hex": "#01b568"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#01B568"
+      }
+    },
+    "cor-entrou-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0078,
+          0.4706,
+          0.1804
+        ],
+        "hex": "#02782e"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#02782E"
+      }
+    },
+    "cor-entrou-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8471,
+          0.9882,
+          0.8471
+        ],
+        "hex": "#d8fcd8"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#D8FCD8"
+      }
+    },
+    "cor-entrou-agora": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.5333,
+          0.302
+        ],
+        "hex": "#00884d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#00884D"
+      }
+    },
+    "cor-hoje-vivo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9725,
+          0.7608,
+          0.051
+        ],
+        "hex": "#f8c20d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#F8C20D"
+      }
+    },
+    "cor-hoje-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.5216,
+          0.349,
+          0.0157
+        ],
+        "hex": "#855904"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#855904"
+      }
+    },
+    "cor-sobre-hoje": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2392,
+          0.1647,
+          0.0078
+        ],
+        "hex": "#3d2a02"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#3D2A02"
+      }
+    },
+    "cor-hoje-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.9529,
+          0.8353
+        ],
+        "hex": "#fff3d5"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FFF3D5"
+      }
+    },
+    "cor-vencido-vivo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8745,
+          0.1412,
+          0.0784
+        ],
+        "hex": "#df2414"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#DF2414"
+      }
+    },
+    "cor-vencido-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7608,
+          0.1059,
+          0.051
+        ],
+        "hex": "#c21b0d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#C21B0D"
+      }
+    },
+    "cor-vencido-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9961,
+          0.9137,
+          0.898
+        ],
+        "hex": "#fee9e5"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FEE9E5"
+      }
+    },
+    "cor-sobre-vivo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FFFFFF"
+      }
+    },
+    "cor-avencer-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2667,
+          0.2824,
+          0.298
+        ],
+        "hex": "#44484c"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#44484C"
+      }
+    },
+    "cor-avencer-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9333,
+          0.9412,
+          0.9529
+        ],
+        "hex": "#eef0f3"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#EEF0F3"
+      }
+    },
+    "cor-origem-convenio-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8667,
+          0.9608,
+          1.0
+        ],
+        "hex": "#ddf5ff"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#DDF5FF"
+      }
+    },
+    "cor-origem-convenio-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.4471,
+          0.6078
+        ],
+        "hex": "#00729b"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#00729B"
+      }
+    },
+    "$extensions": {
+      "br.com.cdml.sem-tipo": {
+        "graf-preenche": "rgb(1 124 167 / 0.12)",
+        "graf-preenche-fim": "rgb(1 124 167 / 0)",
+        "sombra-cartao": "0 0 0 1px #E4E6E9",
+        "sombra-flutua": "0 4px 8px rgb(20 24 28 / 0.06), 0 24px 48px rgb(20 24 28 / 0.14)",
+        "cor-veu": "rgb(20 24 28 / 0.24)",
+        "sombra-cartao-hover": "0 0 0 1px #D1D5D8, 0 4px 16px rgb(20 24 28 / 0.06)",
+        "sombra-popout": "0 4px 8px rgb(20 24 28 / 0.06), 0 24px 48px rgb(20 24 28 / 0.14)",
+        "sombra-acao": "0 4px 16px rgb(1 124 167 / 0.28)",
+        "cor-heroi-textura": "rgb(1 124 167 / 0.22)",
+        "mascara-textura": "linear-gradient(to left, #000, transparent)",
+        "mascara-mais-depois": "linear-gradient(to right, #000 calc(100% - var(--esp-40)), transparent)",
+        "mascara-mais-antes": "linear-gradient(to left, #000 calc(100% - var(--esp-40)), transparent)",
+        "mascara-mais-os-dois": "linear-gradient(to right, transparent, #000 var(--esp-40), #000 calc(100% - var(--esp-40)), transparent)"
+      }
+    }
+  },
+  "escuro": {
+    "cor-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0706,
+          0.0784,
+          0.0863
+        ],
+        "hex": "#121416"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#121416"
+      }
+    },
+    "cor-superficie": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.102,
+          0.1098,
+          0.1216
+        ],
+        "hex": "#1a1c1f"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#1A1C1F"
+      }
+    },
+    "cor-superficie-2": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1216,
+          0.1333,
+          0.1451
+        ],
+        "hex": "#1f2225"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#1F2225"
+      }
+    },
+    "cor-superficie-3": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.149,
+          0.1608,
+          0.1765
+        ],
+        "hex": "#26292d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#26292D"
+      }
+    },
+    "cor-marca": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.902,
+          0.9098,
+          0.9176
+        ],
+        "hex": "#e6e8ea"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#E6E8EA"
+      }
+    },
+    "cor-logo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.902,
+          0.9098,
+          0.9176
+        ],
+        "hex": "#e6e8ea"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#E6E8EA"
+      }
+    },
+    "cor-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.902,
+          0.9098,
+          0.9176
+        ],
+        "hex": "#e6e8ea"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#E6E8EA"
+      }
+    },
+    "cor-texto-suave": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.651,
+          0.6706,
+          0.6941
+        ],
+        "hex": "#a6abb1"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#A6ABB1"
+      }
+    },
+    "cor-borda": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2,
+          0.2157,
+          0.2353
+        ],
+        "hex": "#33373c"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#33373C"
+      }
+    },
+    "cor-borda-controle": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4863,
+          0.5059,
+          0.5294
+        ],
+        "hex": "#7c8187"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#7C8187"
+      }
+    },
+    "cor-hover": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1333,
+          0.1451,
+          0.1569
+        ],
+        "hex": "#222528"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#222528"
+      }
+    },
+    "cor-acao": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0392,
+          0.6275,
+          0.8235
+        ],
+        "hex": "#0aa0d2"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#0AA0D2"
+      }
+    },
+    "cor-acao-forte": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2392,
+          0.7216,
+          0.8902
+        ],
+        "hex": "#3db8e3"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#3DB8E3"
+      }
+    },
+    "cor-acao-viva": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2392,
+          0.7216,
+          0.8902
+        ],
+        "hex": "#3db8e3"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#3DB8E3"
+      }
+    },
+    "cor-sobre-acao": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0706,
+          0.0784,
+          0.0863
+        ],
+        "hex": "#121416"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#121416"
+      }
+    },
+    "cor-acao-suave": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.149,
+          0.1608,
+          0.1765
+        ],
+        "hex": "#26292d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#26292D"
+      }
+    },
+    "cor-acao-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4235,
+          0.7961,
+          0.9255
+        ],
+        "hex": "#6ccbec"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#6CCBEC"
+      }
+    },
+    "cor-foco": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2392,
+          0.7216,
+          0.8902
+        ],
+        "hex": "#3db8e3"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#3DB8E3"
+      }
+    },
+    "cor-entrada": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3725,
+          0.8275,
+          0.6039
+        ],
+        "hex": "#5fd39a"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#5FD39A"
+      }
+    },
+    "cor-saida": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.5412,
+          0.4902
+        ],
+        "hex": "#ff8a7d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FF8A7D"
+      }
+    },
+    "cor-erro": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.5412,
+          0.4902
+        ],
+        "hex": "#ff8a7d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FF8A7D"
+      }
+    },
+    "cor-erro-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2275,
+          0.1176,
+          0.1176
+        ],
+        "hex": "#3a1e1e"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#3A1E1E"
+      }
+    },
+    "cor-erro-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.6196,
+          0.5804
+        ],
+        "hex": "#ff9e94"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FF9E94"
+      }
+    },
+    "cor-atencao": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8863,
+          0.651,
+          0.2745
+        ],
+        "hex": "#e2a646"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#E2A646"
+      }
+    },
+    "cor-atencao-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2118,
+          0.1608,
+          0.0588
+        ],
+        "hex": "#36290f"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#36290F"
+      }
+    },
+    "cor-atencao-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9412,
+          0.7804,
+          0.498
+        ],
+        "hex": "#f0c77f"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#F0C77F"
+      }
+    },
+    "cor-sucesso": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3725,
+          0.8275,
+          0.6039
+        ],
+        "hex": "#5fd39a"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#5FD39A"
+      }
+    },
+    "cor-sucesso-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0745,
+          0.1961,
+          0.1216
+        ],
+        "hex": "#13321f"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#13321F"
+      }
+    },
+    "cor-sucesso-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.498,
+          0.8471,
+          0.6588
+        ],
+        "hex": "#7fd8a8"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#7FD8A8"
+      }
+    },
+    "cor-info": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0392,
+          0.6275,
+          0.8235
+        ],
+        "hex": "#0aa0d2"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#0AA0D2"
+      }
+    },
+    "cor-info-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.149,
+          0.1608,
+          0.1765
+        ],
+        "hex": "#26292d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#26292D"
+      }
+    },
+    "cor-info-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4235,
+          0.7961,
+          0.9255
+        ],
+        "hex": "#6ccbec"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#6CCBEC"
+      }
+    },
+    "cor-neutro-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.149,
+          0.1608,
+          0.1765
+        ],
+        "hex": "#26292d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#26292D"
+      }
+    },
+    "cor-neutro-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7725,
+          0.7882,
+          0.8078
+        ],
+        "hex": "#c5c9ce"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#C5C9CE"
+      }
+    },
+    "cor-destaque-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1333,
+          0.1451,
+          0.1569
+        ],
+        "hex": "#222528"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#222528"
+      }
+    },
+    "cor-destaque-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.902,
+          0.9098,
+          0.9176
+        ],
+        "hex": "#e6e8ea"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#E6E8EA"
+      }
+    },
+    "cor-destaque-apoio": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7725,
+          0.7882,
+          0.8078
+        ],
+        "hex": "#c5c9ce"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#C5C9CE"
+      }
+    },
+    "cor-destaque-borda": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2275,
+          0.2431,
+          0.2627
+        ],
+        "hex": "#3a3e43"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#3A3E43"
+      }
+    },
+    "graf-1": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0392,
+          0.6275,
+          0.8235
+        ],
+        "hex": "#0aa0d2"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#0AA0D2"
+      }
+    },
+    "graf-2": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0039,
+          0.7098,
+          0.4078
+        ],
+        "hex": "#01b568"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#01B568"
+      }
+    },
+    "graf-3": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9569,
+          0.4039,
+          0.8118
+        ],
+        "hex": "#f467cf"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#F467CF"
+      }
+    },
+    "graf-4": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0353,
+          0.6314,
+          0.6196
+        ],
+        "hex": "#09a19e"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#09A19E"
+      }
+    },
+    "graf-5": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4078,
+          0.6314,
+          0.9059
+        ],
+        "hex": "#68a1e7"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#68A1E7"
+      }
+    },
+    "graf-6": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.5412,
+          0.5647,
+          0.5882
+        ],
+        "hex": "#8a9096"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#8A9096"
+      }
+    },
+    "graf-grade": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2,
+          0.2157,
+          0.2353
+        ],
+        "hex": "#33373c"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#33373C"
+      }
+    },
+    "graf-previsto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2902,
+          0.3098,
+          0.3333
+        ],
+        "hex": "#4a4f55"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#4A4F55"
+      }
+    },
+    "cor-nav-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.102,
+          0.1098,
+          0.1216
+        ],
+        "hex": "#1a1c1f"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#1A1C1F"
+      }
+    },
+    "cor-nav-borda": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2,
+          0.2157,
+          0.2353
+        ],
+        "hex": "#33373c"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#33373C"
+      }
+    },
+    "cor-nav-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.902,
+          0.9098,
+          0.9176
+        ],
+        "hex": "#e6e8ea"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#E6E8EA"
+      }
+    },
+    "cor-nav-titulo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.651,
+          0.6706,
+          0.6941
+        ],
+        "hex": "#a6abb1"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#A6ABB1"
+      }
+    },
+    "cor-nav-fundo-ativo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.149,
+          0.1608,
+          0.1765
+        ],
+        "hex": "#26292d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#26292D"
+      }
+    },
+    "cor-nav-texto-ativo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.902,
+          0.9098,
+          0.9176
+        ],
+        "hex": "#e6e8ea"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#E6E8EA"
+      }
+    },
+    "cor-esqueleto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1333,
+          0.1451,
+          0.1569
+        ],
+        "hex": "#222528"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#222528"
+      }
+    },
+    "cor-esqueleto-brilho": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1647,
+          0.1765,
+          0.1922
+        ],
+        "hex": "#2a2d31"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#2A2D31"
+      }
+    },
+    "cor-sobreposicao": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1216,
+          0.1333,
+          0.1451
+        ],
+        "hex": "#1f2225"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#1F2225"
+      }
+    },
+    "cor-fio": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2,
+          0.2157,
+          0.2353
+        ],
+        "hex": "#33373c"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#33373C"
+      }
+    },
+    "cor-fio-forte": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2902,
+          0.3098,
+          0.3333
+        ],
+        "hex": "#4a4f55"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#4A4F55"
+      }
+    },
+    "cor-heroi-linha-prevista": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4353,
+          0.749,
+          0.8627
+        ],
+        "hex": "#6fbfdc"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#6FBFDC"
+      }
+    },
+    "cor-entrou-vivo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0039,
+          0.7098,
+          0.4078
+        ],
+        "hex": "#01b568"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#01B568"
+      }
+    },
+    "cor-entrou-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.498,
+          0.8471,
+          0.6588
+        ],
+        "hex": "#7fd8a8"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#7FD8A8"
+      }
+    },
+    "cor-entrou-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0745,
+          0.1961,
+          0.1216
+        ],
+        "hex": "#13321f"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#13321F"
+      }
+    },
+    "cor-entrou-agora": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1843,
+          0.7961,
+          0.5216
+        ],
+        "hex": "#2fcb85"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#2FCB85"
+      }
+    },
+    "cor-hoje-vivo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9725,
+          0.7608,
+          0.051
+        ],
+        "hex": "#f8c20d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#F8C20D"
+      }
+    },
+    "cor-hoje-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9412,
+          0.7804,
+          0.498
+        ],
+        "hex": "#f0c77f"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#F0C77F"
+      }
+    },
+    "cor-sobre-hoje": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2392,
+          0.1647,
+          0.0078
+        ],
+        "hex": "#3d2a02"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#3D2A02"
+      }
+    },
+    "cor-hoje-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2118,
+          0.1608,
+          0.0588
+        ],
+        "hex": "#36290f"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#36290F"
+      }
+    },
+    "cor-vencido-vivo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8745,
+          0.1412,
+          0.0784
+        ],
+        "hex": "#df2414"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#DF2414"
+      }
+    },
+    "cor-vencido-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.6196,
+          0.5804
+        ],
+        "hex": "#ff9e94"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FF9E94"
+      }
+    },
+    "cor-vencido-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2275,
+          0.1176,
+          0.1176
+        ],
+        "hex": "#3a1e1e"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#3A1E1E"
+      }
+    },
+    "cor-sobre-vivo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#FFFFFF"
+      }
+    },
+    "cor-avencer-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7725,
+          0.7882,
+          0.8078
+        ],
+        "hex": "#c5c9ce"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#C5C9CE"
+      }
+    },
+    "cor-avencer-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.149,
+          0.1608,
+          0.1765
+        ],
+        "hex": "#26292d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#26292D"
+      }
+    },
+    "cor-origem-convenio-fundo": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.149,
+          0.1608,
+          0.1765
+        ],
+        "hex": "#26292d"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#26292D"
+      }
+    },
+    "cor-origem-convenio-texto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4235,
+          0.7961,
+          0.9255
+        ],
+        "hex": "#6ccbec"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "#6CCBEC"
+      }
+    },
+    "$extensions": {
+      "br.com.cdml.sem-tipo": {
+        "sombra-acao": "0 0 0 0 transparent",
+        "graf-preenche": "rgb(10 160 210 / 0.14)",
+        "graf-preenche-fim": "rgb(10 160 210 / 0)",
+        "sombra-cartao": "0 0 0 1px #33373C",
+        "sombra-flutua": "0 0 0 1px #3A3E43, 0 16px 48px rgb(0 0 0 / 0.56)",
+        "cor-veu": "rgb(10 11 12 / 0.64)",
+        "sombra-cartao-hover": "0 0 0 1px #4A4F55, 0 4px 16px rgb(0 0 0 / 0.32)",
+        "sombra-popout": "0 0 0 1px #3A3E43, 0 16px 48px rgb(0 0 0 / 0.56)",
+        "cor-heroi-textura": "rgb(10 160 210 / 0.28)",
+        "mascara-textura": "linear-gradient(to left, #000, transparent)"
+      }
+    }
+  },
+  "papeis": {
+    "cor-valor": {
+      "$type": "color",
+      "$value": "{claro.cor-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-texto)"
+      }
+    },
+    "cor-valor-menor": {
+      "$type": "color",
+      "$value": "{claro.cor-texto-suave}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-texto-suave)"
+      }
+    },
+    "cor-heroi-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-destaque-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-destaque-fundo)"
+      }
+    },
+    "cor-heroi-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-destaque-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-destaque-texto)"
+      }
+    },
+    "cor-heroi-grafico": {
+      "$type": "color",
+      "$value": "{claro.cor-acao}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-acao)"
+      }
+    },
+    "cor-barra-trilho": {
+      "$type": "color",
+      "$value": "{claro.cor-fio-forte}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-fio-forte)"
+      }
+    },
+    "cor-barra-recebido": {
+      "$type": "color",
+      "$value": "{claro.cor-entrou-vivo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-entrou-vivo)"
+      }
+    },
+    "cor-barra-agora": {
+      "$type": "color",
+      "$value": "{claro.cor-entrou-agora}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-entrou-agora)"
+      }
+    },
+    "chip-guia-rascunho-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-avencer-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-avencer-fundo)"
+      }
+    },
+    "chip-guia-rascunho-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-avencer-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-avencer-texto)"
+      }
+    },
+    "chip-guia-pronta-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-acao-suave}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-acao-suave)"
+      }
+    },
+    "chip-guia-pronta-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-acao-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-acao-texto)"
+      }
+    },
+    "chip-guia-baixada-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-atencao-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-atencao-fundo)"
+      }
+    },
+    "chip-guia-baixada-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-atencao-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-atencao-texto)"
+      }
+    },
+    "chip-guia-paga-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-sucesso-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-sucesso-fundo)"
+      }
+    },
+    "chip-guia-paga-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-sucesso-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-sucesso-texto)"
+      }
+    },
+    "chip-guia-glosada-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-erro-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-erro-fundo)"
+      }
+    },
+    "chip-guia-glosada-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-erro-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-erro-texto)"
+      }
+    },
+    "chip-guia-recurso-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-erro-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-erro-fundo)"
+      }
+    },
+    "chip-guia-recurso-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-erro-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-erro-texto)"
+      }
+    },
+    "chip-guia-perda-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-avencer-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-avencer-fundo)"
+      }
+    },
+    "chip-guia-perda-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-avencer-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-avencer-texto)"
+      }
+    },
+    "chip-guia-cancelada-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-avencer-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-avencer-fundo)"
+      }
+    },
+    "chip-guia-cancelada-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-avencer-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-avencer-texto)"
+      }
+    },
+    "chip-prazo-longe-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-avencer-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-avencer-fundo)"
+      }
+    },
+    "chip-prazo-longe-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-avencer-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-avencer-texto)"
+      }
+    },
+    "chip-prazo-perto-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-atencao-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-atencao-fundo)"
+      }
+    },
+    "chip-prazo-perto-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-atencao-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-atencao-texto)"
+      }
+    },
+    "chip-prazo-vencido-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-vencido-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-vencido-fundo)"
+      }
+    },
+    "chip-prazo-vencido-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-vencido-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-vencido-texto)"
+      }
+    },
+    "campo-baixa-borda": {
+      "$type": "color",
+      "$value": "{claro.cor-borda-controle}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-borda-controle)"
+      }
+    },
+    "campo-baixa-borda-foco": {
+      "$type": "color",
+      "$value": "{claro.cor-foco}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-foco)"
+      }
+    },
+    "campo-baixa-borda-colado": {
+      "$type": "color",
+      "$value": "{claro.cor-entrou-agora}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-entrou-agora)"
+      }
+    },
+    "campo-baixa-icone-colado": {
+      "$type": "color",
+      "$value": "{claro.cor-entrou-agora}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-entrou-agora)"
+      }
+    },
+    "campo-baixa-borda-erro": {
+      "$type": "color",
+      "$value": "{claro.cor-vencido-vivo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-vencido-vivo)"
+      }
+    },
+    "campo-baixa-texto-erro": {
+      "$type": "color",
+      "$value": "{claro.cor-vencido-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-vencido-texto)"
+      }
+    },
+    "campo-baixa-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-superficie}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-superficie)"
+      }
+    },
+    "campo-baixa-fundo-colado": {
+      "$type": "color",
+      "$value": "{claro.cor-acao-suave}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-acao-suave)"
+      }
+    },
+    "campo-baixa-fundo-erro": {
+      "$type": "color",
+      "$value": "{claro.cor-vencido-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-vencido-fundo)"
+      }
+    },
+    "lote-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-sobreposicao}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-sobreposicao)"
+      }
+    },
+    "lote-raio": {
+      "$type": "dimension",
+      "$value": "{base.raio-pilula}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--raio-pilula)"
+      }
+    },
+    "lote-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-texto)"
+      }
+    },
+    "lote-botao": {
+      "$type": "color",
+      "$value": "{claro.cor-acao}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-acao)"
+      }
+    },
+    "lote-marcador": {
+      "$type": "color",
+      "$value": "{claro.cor-acao}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-acao)"
+      }
+    },
+    "chip-convenio-ativo-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-entrou-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-entrou-fundo)"
+      }
+    },
+    "chip-convenio-ativo-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-entrou-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-entrou-texto)"
+      }
+    },
+    "chip-convenio-pausado-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-avencer-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-avencer-texto)"
+      }
+    },
+    "chip-convenio-pausado-borda": {
+      "$type": "color",
+      "$value": "{claro.cor-borda-controle}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-borda-controle)"
+      }
+    },
+    "chip-convenio-encerrado-fundo": {
+      "$type": "color",
+      "$value": "{claro.cor-avencer-fundo}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-avencer-fundo)"
+      }
+    },
+    "chip-convenio-encerrado-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-avencer-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-avencer-texto)"
+      }
+    },
+    "tempo-linha": {
+      "$type": "color",
+      "$value": "{claro.cor-fio-forte}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-fio-forte)"
+      }
+    },
+    "tempo-ponto-vigente": {
+      "$type": "color",
+      "$value": "{claro.cor-acao}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-acao)"
+      }
+    },
+    "tempo-texto-vigente": {
+      "$type": "color",
+      "$value": "{claro.cor-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-texto)"
+      }
+    },
+    "tempo-chip-vigente-texto": {
+      "$type": "color",
+      "$value": "{claro.cor-acao-texto}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-acao-texto)"
+      }
+    },
+    "tempo-ponto-anterior": {
+      "$type": "color",
+      "$value": "{claro.cor-borda-controle}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-borda-controle)"
+      }
+    },
+    "tempo-texto-anterior": {
+      "$type": "color",
+      "$value": "{claro.cor-texto-suave}",
+      "$extensions": {
+        "br.com.cdml.css": "var(--cor-texto-suave)"
+      }
+    },
+    "$extensions": {
+      "br.com.cdml.sem-tipo": {
+        "lote-sombra": "var(--sombra-popout)",
+        "chip-convenio-pausado-fundo": "transparent"
+      }
+    }
+  },
+  "movimento-reduzido": {
+    "mov-rapido": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0ms"
+      }
+    },
+    "mov-normal": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0ms"
+      }
+    },
+    "mov-entrada": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0ms"
+      }
+    },
+    "mov-saida": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0ms"
+      }
+    },
+    "mov-dado": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0ms"
+      }
+    },
+    "desloca-entrada": {
+      "$type": "dimension",
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0px"
+      }
+    },
+    "desloca-lateral": {
+      "$type": "dimension",
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0px"
+      }
+    },
+    "mov-escalonar": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0ms"
+      }
+    },
+    "escala-pressiona": {
+      "$type": "number",
+      "$value": 1,
+      "$extensions": {
+        "br.com.cdml.css": "1"
+      }
+    },
+    "mov-120": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0ms"
+      }
+    },
+    "mov-160": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0ms"
+      }
+    },
+    "mov-200": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0ms"
+      }
+    },
+    "mov-320": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0ms"
+      }
+    },
+    "mov-800": {
+      "$type": "duration",
+      "$value": {
+        "value": 0,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0ms"
+      }
+    },
+    "desloca-2": {
+      "$type": "dimension",
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0px"
+      }
+    },
+    "desloca-8": {
+      "$type": "dimension",
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      },
+      "$extensions": {
+        "br.com.cdml.css": "0px"
+      }
+    }
+  }
+}
