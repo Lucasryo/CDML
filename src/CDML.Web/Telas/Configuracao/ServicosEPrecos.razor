@@ -509,14 +509,16 @@
 
         if (valor is null && _valorOriginal is null) { CancelarCelula(); return; }
         var r = await Servico.DefinirPrecoAsync(new DefinicaoDePreco(c.Chave, c.Coluna, valor));
+        // A resposta vale para a célula que gravou: se a pessoa já abriu outra enquanto esta gravava, a outra fica como está.
+        var aindaEEsta = _celula is { } agora && agora.Chave == c.Chave && agora.Coluna == c.Coluna;
         if (!r.Ok)
         {
-            _erroDaEdicao = r.FraseSemCampo;
+            if (aindaEEsta) _erroDaEdicao = r.FraseSemCampo;
             return;
         }
 
         Notificacoes.Sucesso(valor is null ? "Preço tirado." : "Preço salvo. Vale desde hoje.");
-        CancelarCelula();
+        if (aindaEEsta) CancelarCelula();
         await CarregarAsync();
     }
 

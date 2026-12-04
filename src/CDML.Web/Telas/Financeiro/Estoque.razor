@@ -407,9 +407,10 @@ else
         if (Formato.LerDinheiro(texto) is not { } m) { _erroDoMinimo = "Informe o estoque mínimo."; return; }
         if (m == i.EstoqueMinimo) { _minimoAberto = null; return; }
         var r = await Servico.DefinirMinimoAsync(i.Id, m);
-        if (!r.Sucesso) { _erroDoMinimo = r.Mensagem; return; }
+        // A resposta vale para a célula que gravou: se a pessoa já abriu outra enquanto esta gravava, a outra fica como está.
+        if (!r.Sucesso) { if (_minimoAberto == i.Id) _erroDoMinimo = r.Mensagem; return; }
         Notificacoes.Sucesso("Estoque mínimo salvo.");
-        _minimoAberto = null;
+        if (_minimoAberto == i.Id) _minimoAberto = null;
         await CarregarAsync();
     }
 
