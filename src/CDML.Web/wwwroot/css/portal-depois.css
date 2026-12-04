@@ -1,0 +1,38 @@
+/* =====================================================================================================================
+   Portal › Depois da consulta (v111): uma coluna, botões de toque (48 px) na largura toda no celular, e a nota de 0 a 10
+   em caixas de toque que se ajustam à largura (5 por linha em 360 px, 6 em 390 px, as 11 numa linha na tela larga).
+   Só tokens do design system; nada rola de lado.
+   ===================================================================================================================== */
+
+/* O atalho na lista de consultas: uma linha própria dentro do cartão da consulta. */
+.portal-depois__atalho { flex: 1 1 100%; justify-content: center; }
+
+.portal-depois { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
+.portal-depois p { margin: 0; overflow-wrap: anywhere; }
+.portal-depois .botao { align-self: flex-start; }
+.portal-depois__acoes { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.portal-depois__linha { display: flex; flex-direction: column; gap: var(--esp-8); }
+.portal-depois__linha + .portal-depois__linha { padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }
+
+/* A nota: cada número é um rótulo de 48 px com o campo de rádio por baixo (o teclado e o leitor de tela usam o rádio). */
+.portal-nota { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--esp-8); }
+.portal-nota legend { padding: 0; font-weight: var(--peso-forte); font-size: var(--texto-16); }
+.portal-nota__grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--controle-48), 1fr)); gap: var(--esp-4); }
+.portal-nota__opcao { position: relative; display: flex; }
+.portal-nota__opcao input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.portal-nota__opcao span { flex: 1; display: flex; align-items: center; justify-content: center; min-height: var(--controle-48);
+  border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-8); background: var(--cor-superficie);
+  font-family: var(--numeros); font-size: var(--texto-16); font-weight: var(--peso-forte); }
+.portal-nota__opcao input:checked + span { background: var(--cor-acao); border-color: var(--cor-acao); color: var(--cor-sobre-acao); }
+.portal-nota__opcao input:focus-visible + span { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.portal-nota__pontas { display: flex; justify-content: space-between; gap: var(--esp-16); }
+.portal-nota__comentario { min-height: var(--alt-120); resize: vertical; padding: var(--esp-8) var(--esp-16); }
+
+@media (max-width: 599px) {
+  .portal-depois .botao, .portal-depois__acoes .botao { width: 100%; align-self: stretch; justify-content: center; }
+  .portal-depois__acoes { flex-direction: column-reverse; }
+}
+
+@media not all and (max-width: 599px) {
+  .portal-depois__acoes { justify-content: flex-end; }
+}

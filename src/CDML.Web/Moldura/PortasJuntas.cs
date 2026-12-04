@@ -24,6 +24,7 @@ public static class PortasDaAnaliseEGestao
     [
         new("indicadores", "Indicadores", "indicadores"),
         new("relatorios", "Relatórios e RDO", "relatorios"),
+        new("satisfacao", "Satisfação", CDML.Dominio.Recursos.RecursosDoPortalDepois.RotaDaSatisfacao),   // v111: só Master e Gerente (Satisfacao.Ver)
     ]);
 
     public static readonly GrupoDeVisoes Auditoria = new("auditoria", "Auditoria",

@@ -168,6 +168,8 @@ public static class RegistroDasTelas
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal, CDML.Aplicacao.Portal.ServicoDosPedidosDoPortal>(servicos);
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDosAvisosDoPaciente, CDML.Aplicacao.Portal.ServicoDosAvisosDoPaciente>(servicos);
         servicos.TryAddScoped<CDML.Web.Telas.Recepcao.AvisosDoPacienteNoDia>();
+        PelaOperacao<CDML.Aplicacao.Portal.DepoisDaConsulta.IServicoDepoisDaConsulta, CDML.Aplicacao.Portal.DepoisDaConsulta.ServicoDepoisDaConsulta>(servicos);
+        PelaOperacao<CDML.Aplicacao.Analise.Satisfacao.IServicoDaSatisfacao, CDML.Aplicacao.Analise.Satisfacao.ServicoDaSatisfacao>(servicos);
         PelaOperacao<CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse, CDML.Aplicacao.Financeiro.Nfse.ServicoDaNfse>(servicos);
         PelaOperacao<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional, CDML.Aplicacao.Financeiro.Particular.GravacaoDosValoresDoProfissional>(servicos);
         PelaOperacao<CDML.Aplicacao.Crm.IServicoDoCrmNaTela, CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm>(servicos);
@@ -306,6 +308,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PedidosDoPortal(sp));
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDosAvisosDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().AvisosDoPaciente(sp));
         servicos.TryAddScoped<CDML.Web.Telas.Recepcao.AvisosDoPacienteNoDia>();
+        servicos.AddScoped<CDML.Aplicacao.Portal.DepoisDaConsulta.IServicoDepoisDaConsulta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DepoisDaConsulta(sp));
+        servicos.AddScoped<CDML.Aplicacao.Analise.Satisfacao.IServicoDaSatisfacao>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Satisfacao(sp));
         // Documentos profissionais (dono, 26/11/2026): o serviço de verdade sobre os dados fictícios; o Master emite em nome da Dra. Lívia.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IDocumentosProfissionais>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DocumentosProfissionais(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IMedidasDosLaudos>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().MedidasDosLaudos(sp))); // v111

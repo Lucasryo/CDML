@@ -1,0 +1,124 @@
+@using CDML.Aplicacao.Portal.DepoisDaConsulta
+@using CDML.Dominio.Recepcao
+@* v111, "Depois da consulta": o que ficou combinado numa consulta realizada, em uma coluna e com botões de toque. Só desenha o
+   que o serviço entrega (registros administrativos que o portal já mostra): quando e com quem, documentos para baixar, retorno,
+   pagamento e recibo, e a próxima consulta. Nada do prontuário. Sem item nenhum: "Nada pendente desta consulta." *@
+<div class="portal-depois" data-depois="@Resumo.AgendamentoId">
+    <section class="portal__cartao portal__destaque" aria-labelledby="pd-quando">
+        <h2 id="pd-quando" class="t-12 suave">Consulta realizada</h2>
+        <p class="portal__quando num" data-quando>@Resumo.Data.ToString("dddd, dd/MM", PtBr) · @Resumo.Inicio.ToString("HH:mm")</p>
+        <p data-com>@Resumo.Tipo com @Resumo.Profissional</p>
+    </section>
+
+    @if (Resumo.SemItens)
+    {
+        <p class="portal__cartao suave" data-nada-pendente>Nada pendente desta consulta.</p>
+    }
+
+    @if (Resumo.Documentos.Count > 0)
+    {
+        <section aria-labelledby="pd-documentos" data-documentos>
+            <h2 id="pd-documentos" class="portal__subtitulo">Documentos para baixar</h2>
+            <ul class="portal__lista">
+                @foreach (var d in Resumo.Documentos)
+                {
+                    <li>
+                        <a class="portal__cartao portal__item portal__item--link" href="@($"/portal/documentos/{d.Tipo}/{d.Id}")" data-documento="@d.Tipo">
+                            <div>
+                                <p class="forte">@d.Titulo</p>
+                                <p class="t-12 suave num">@d.Data.ToString("dd/MM/yyyy") · @d.Profissional</p>
+                            </div>
+                            <Icone Nome="direita" />
+                        </a>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (Resumo.Retorno is { } r)
+    {
+        <section class="portal__cartao" aria-labelledby="pd-retorno" data-retorno="@(r.MarcadoPara is not null ? "marcado" : r.Vencido ? "vencido" : "aberto")">
+            <h2 id="pd-retorno">Retorno</h2>
+            @if (r.MarcadoPara is { } dia)
+            {
+                <p class="portal__quando num">Retorno marcado para @Dia(dia)</p>
+                <a class="botao botao--secundario botao--toque" href="/portal/consultas">Ver minhas consultas</a>
+            }
+            else
+            {
+                <p class="portal__quando num" data-voltar-ate>@(r.Vencido ? $"O prazo para voltar acabou em {Dia(r.Ate)}" : $"Voltar até {Dia(r.Ate)}")</p>
+                @if (r.Com is { } com) {<p>Com @com</p>}
+                @if (r.Origem == OrigemDoRetorno.DireitoDeRetorno && !r.Vencido) {<p class="suave">Esta consulta dá direito a retorno até essa data.</p>}
+                @if (MarcarLigado)
+                {
+                    <a class="botao botao--principal botao--toque" href="@EnderecoDoPedido(r)" data-acao="pedir-retorno">@(PedidoLigado ? "Pedir horário" : "Marcar o retorno")</a>
+                }
+                else
+                {
+                    <p class="suave" data-retorno-pela-recepcao>Para marcar, ligue para a recepção.</p>
+                }
+            }
+        </section>
+    }
+
+    @if (Resumo.Pagamentos.Count > 0 || Resumo.FaltaPagar > 0)
+    {
+        <section class="portal__cartao" aria-labelledby="pd-pagamento" data-pagamento>
+            <h2 id="pd-pagamento">Pagamento</h2>
+            @foreach (var p in Resumo.Pagamentos)
+            {
+                <div class="portal-depois__linha" data-pago>
+                    <p><span class="forte num">@p.Valor.ToString("C", PtBr)</span> pago em <span class="num">@p.Data.ToString("dd/MM/yyyy")</span></p>
+                    <a class="botao botao--secundario botao--toque" href="@($"/portal/documentos/recibo/{p.ReciboId}")" data-acao="recibo">Abrir o recibo nº @p.Numero</a>
+                </div>
+            }
+            @if (Resumo.FaltaPagar > 0)
+            {
+                <div class="portal-depois__linha" data-falta-pagar>
+                    <p>Falta pagar <span class="forte num">@Resumo.FaltaPagar.ToString("C", PtBr)</span></p>
+                    @if (PagarLigado) {<a class="botao botao--principal botao--toque" href="/portal/pagar" data-acao="pagar">Pagar</a>}
+                    else {<p class="suave">Pague na recepção da clínica.</p>}
+                </div>
+            }
+        </section>
+    }
+
+    @if (Resumo.Proxima is { } c)
+    {
+        <section class="portal__cartao" aria-labelledby="pd-proxima" data-proxima>
+            <h2 id="pd-proxima">Próxima consulta</h2>
+            <p class="portal__quando num">@c.Data.ToString("dddd, dd/MM", PtBr) · @c.Inicio.ToString("HH:mm")</p>
+            <p>@c.Tipo com @c.Profissional</p>
+            <a class="botao botao--secundario botao--toque" href="/portal/consultas">Ver minhas consultas</a>
+        </section>
+    }
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    [Parameter, EditorRequired] public ResumoDepoisDaConsulta Resumo { get; set; } = default!;
+
+    /// <summary>Hoje, no relógio da clínica: a data sai sem o ano quando é do ano corrente ("Voltar até 03/01").</summary>
+    [Parameter, EditorRequired] public DateOnly Hoje { get; set; }
+
+    /// <summary>"Marcar pelo portal" ligado: o botão leva ao pedido de horário que já existe; desligado, manda ligar para a recepção.</summary>
+    [Parameter] public bool MarcarLigado { get; set; } = true;
+
+    /// <summary>"Pedido de agendamento pelo portal" ligado: o botão diz "Pedir horário"; desligado, o portal marca direto.</summary>
+    [Parameter] public bool PedidoLigado { get; set; } = true;
+
+    /// <summary>"PIX no portal" ligado: a conta em aberto leva à aba Pagar.</summary>
+    [Parameter] public bool PagarLigado { get; set; } = true;
+
+    private string Dia(DateOnly dia) => dia.ToString(dia.Year == Hoje.Year ? "dd/MM" : "dd/MM/yyyy", PtBr);
+
+    /// <summary>O pedido de horário que já existe (Portal › Consultas), aberto no profissional, no tipo Retorno e no primeiro dia do retorno.</summary>
+    public static string EnderecoDoPedido(RetornoCombinado r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        var profissional = r.ProfissionalId is { } id ? $"profissional={id}&" : string.Empty;
+        return $"/portal/consultas?{profissional}tipo={TipoDeAgendamento.Retorno}&dia={r.DiaParaPedir:yyyy-MM-dd}#marcar";
+    }
+}

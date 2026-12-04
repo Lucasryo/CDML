@@ -42,6 +42,8 @@ public class RecursosTelaTests : ContextoDasTelas
         return RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1 data-corpo>Conteúdo</h1>"))));
     }
 
+    private static int DoPortal => CatalogoDeRecursos.Todos.Count(r => r.Area == "Portal");
+
     [Fact]
     public void Lista_todos_ligados_com_abas_por_area_e_o_menu_leva_a_tela()
     {

@@ -202,6 +202,7 @@
                         <span class="selo">@c.Situacao</span>
                         @if (c.Futura && c.Particular) {<span class="selo" data-pagamento>@(c.Pago ? "Pago" : c.PeloPacote ? "Pacote · já pago" : "A pagar")</span>}
                     </div>
+                    <CDML.Web.Portal.DepoisDaConsulta.AtalhoDepoisDaConsulta Consulta="c" Ligado="_depoisLigado" />
                 </li>
             }
         </ul>
@@ -245,6 +246,7 @@
     private PedidoNoPortal? _pedido;
     private string? _erroMarcar, _resposta, _erroResposta;
     private bool _marcarLigado = true, _pedidoLigado = true;
+    private bool _depoisLigado = true;   // v111: "Depois da consulta" (o atalho nas consultas realizadas); sem leitura, ligado
 
     /// <summary>v95 (dono, 29/11: "sem isso de especialidade"): todos os profissionais, pelo nome.</summary>
     private IEnumerable<ProfissionalNoPortal> ProfissionaisDaEscolha => _profissionais ?? [];
@@ -280,6 +282,8 @@
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: horários não lidos"); _erroMarcar = "Não foi possível ler os horários agora. Tente de novo."; }
         }
 
+        try { _depoisLigado = await Recursos.EstaLigadoParaAsync(CDML.Dominio.Recursos.RecursosDoPortalDepois.DepoisDaConsulta, null, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: leitura do recurso do depois da consulta falhou"); }
         await LerConsultasAsync(sessao);
     }
 
