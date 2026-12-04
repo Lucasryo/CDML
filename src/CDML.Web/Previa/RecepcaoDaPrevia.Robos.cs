@@ -30,7 +30,8 @@ public sealed partial class RecepcaoDaPrevia
     private static void SemearReservadosDosRobos(DadosEmMemoria d, DateOnly hoje, DateTimeOffset agoraReal)
     {
         var autor = new Autor(null, "Joana Matos");
-        var semeadoEm = new DateTimeOffset(hoje.ToDateTime(new TimeOnly(7, 30)), Brasilia);
+        // v113: cadastrados ONTEM, para não virarem "o primeiro paciente" das listas que ordenam pelo mais recente.
+        var semeadoEm = new DateTimeOffset(hoje.AddDays(-1).ToDateTime(new TimeOnly(7, 30)), Brasilia);
         var profissional = d.Ler<ProfissionalDaClinica>().First(p => p.Nome == "Psic. Rafael Queiroz");
         var inicioDeHoje = new DateTimeOffset(hoje.ToDateTime(TimeOnly.MinValue), agoraReal.Offset);
         for (var i = 0; i < ReservadosDosRobos.Count; i++)
@@ -38,7 +39,7 @@ public sealed partial class RecepcaoDaPrevia
             var c = Contraparte.Criar(TipoDeContraparte.Paciente, ReservadosDosRobos[i], null, semeadoEm);
             c.DefinirContato(null, $"(00) 97777-{6001 + i:D4}", null);
             d.Por(c);
-            d.Por(Paciente.Criar(c, new FichaInformada(null, new DateOnly(1980 + i, 2, 10 + i), SexoDoPaciente.NaoInformado, null, null, null, null, null, null), hoje, autor, semeadoEm));
+            d.Por(Paciente.Criar(c, new FichaInformada(null, new DateOnly(1980 + i, 2, 10 + i), SexoDoPaciente.NaoInformado, null, null, null, null, null, null), hoje.AddDays(-1), autor, semeadoEm));
             // Sempre já passado: de 90 a 70 minutos atrás, em dezenas; de madrugada fica preso à meia-noite de hoje.
             var t = agoraReal.AddMinutes(-(90 - (10 * i)));
             if (t < inicioDeHoje) t = inicioDeHoje;
