@@ -33,6 +33,8 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IServicoDasEvolucoes, ServicoDasEvolucoes>();
         // Os kits por diagnóstico do médico (dono, 22/11/2026).
         servicos.AddScoped<IServicoDosKits, ServicoDosKits>();
+        // v111, a escrita: atalhos de texto, a trilha do "Conferir antes de assinar" e a busca no prontuário.
+        servicos.AddScoped<Escrita.IServicoDaEscrita, Escrita.ServicoDaEscrita>();
         servicos.AddScoped<IConsultasDoClinico, ConsultasDoClinico>();
         servicos.AddScoped<IServicoDaSala, ServicoDaSala>();
         servicos.TryAddSingleton<Portas.ICatalogoDeMedicamentos, Portas.CatalogoDeMedicamentosInicial>();

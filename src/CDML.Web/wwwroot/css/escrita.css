@@ -1,0 +1,13 @@
+/* A escrita no consultório (v111): a lista do "Conferir antes de assinar", a aba Atalhos e a busca no prontuário.
+   Só tokens do design system; nenhuma cor nova. */
+.conferir__lista { display: flex; flex-direction: column; gap: var(--esp-8); margin: 0; padding: 0; list-style: none; }
+.conferir__aviso { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8) var(--esp-16); padding: var(--esp-8) var(--esp-16);
+  border-radius: var(--raio-8); background: var(--cor-atencao-fundo); }
+.conferir__trecho { color: var(--cor-atencao-texto); overflow-wrap: anywhere; }
+.atalho__nome { font-weight: var(--peso-forte); white-space: nowrap; }
+.atalho__texto { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.busca-prontuario__campo { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-8); }
+.busca-prontuario__campo .campo { flex: 1 1 auto; min-width: 0; }
+.busca-prontuario__linha { align-items: flex-start; text-align: left; text-decoration: none; color: inherit; }
+.busca-prontuario__texto { min-width: 0; overflow-wrap: anywhere; }
+.busca-prontuario__texto mark { border-radius: var(--raio-4); background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); font-weight: var(--peso-forte); }

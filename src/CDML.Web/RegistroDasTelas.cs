@@ -153,6 +153,7 @@ public static class RegistroDasTelas
         Ligar<IClinicoNaTela, Ligacoes.ClinicoSobreOMotor>(servicos);
         Ligar<CDML.Web.Telas.Consultorio.Evolucoes.IEvolucoesNaTela, Ligacoes.EvolucoesSobreOMotor>(servicos);
         Ligar<CDML.Web.Telas.Consultorio.Evolucoes.IKitsNaTela, Ligacoes.KitsSobreOMotor>(servicos);
+        Ligar<CDML.Web.Telas.Consultorio.Escrita.IEscritaNaTela, Ligacoes.EscritaSobreOMotor>(servicos); // v111: atalhos, conferência e busca no prontuário
         Ligar<ISalaNaTela, Ligacoes.SalaSobreOMotor>(servicos);
         // A central de avisos fala com os contratos acima (já um escopo por chamada): vale igual no real e na prévia.
         servicos.TryAddScoped<IAvisosDaCentral, Ligacoes.AvisosSobreAsLeituras>();
@@ -344,6 +345,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Web.Telas.Consultorio.Evolucoes.IEvolucoesNaTela>(sp => sp.GetRequiredService<EvolucoesDaPrevia>().Servico(sp));
         servicos.AddSingleton<KitsDaPrevia>();
         servicos.AddScoped<CDML.Web.Telas.Consultorio.Evolucoes.IKitsNaTela>(sp => sp.GetRequiredService<KitsDaPrevia>().Servico(sp));
+        servicos.AddSingleton<EscritaDaPrevia>();
+        servicos.AddScoped<CDML.Web.Telas.Consultorio.Escrita.IEscritaNaTela>(sp => sp.GetRequiredService<EscritaDaPrevia>().Servico(sp));
         // v107: a assinatura digitalizada na prévia, em memória (as regras do motor; vale para o id de quem a recebeu).
         servicos.AddSingleton<AssinaturasDaPrevia>();
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Cadastros.Profissionais.IAssinaturaDoProfissional>(sp =>

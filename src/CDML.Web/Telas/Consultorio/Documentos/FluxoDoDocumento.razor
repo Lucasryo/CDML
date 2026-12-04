@@ -30,6 +30,8 @@
     <Miniatura>@Iniciais</Miniatura>
     <ChildContent>
         @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+        @* v111: os atalhos de texto no campo e a conferência antes de emitir (no lugar: o fluxo já é um pop-out). *@
+        @if (Aberto) {<CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="@IdDoTexto" /><CDML.Web.Telas.Consultorio.Escrita.ConferirAntesDeAssinar @ref="_conferir" Alvo="@IdDoTexto" NoLugar="true" RotuloDeSeguir="Emitir assim" OnSeguir="() => EmitirAsync(false)" OnIrAoTrecho="@(_ => IrPara("texto"))" />}
         @if (_quem is { PodeEmitir: false } nao)
         {
             <EstadoVazio Titulo="Você não emite documento" Texto="@(nao.MotivoSeNaoPode ?? "Só o profissional de saúde, ou quem emite em nome dele, emite documento.")" />
@@ -306,6 +308,12 @@
 
     // ── O texto e os campos da ficha ──────────────────────────────────────────────────────────────────────────────────
     private const string IdDoTexto = "nd-texto";
+    private CDML.Web.Telas.Consultorio.Escrita.ConferirAntesDeAssinar? _conferir;
+
+    /// <summary>v111: o que a conferência antes de assinar olha (só os documentos de texto; receita e pedido de exame ficam de fora).</summary>
+    private CDML.Aplicacao.Consultorio.Escrita.TextoAConferir? AConferir(string tipo) => tipo is not ("laudo" or "atestado" or "encaminhamento" or "termo") ? null
+        : new(tipo switch { "laudo" => CDML.Aplicacao.Consultorio.Escrita.TipoDoTextoConferido.Laudo, "atestado" => CDML.Aplicacao.Consultorio.Escrita.TipoDoTextoConferido.Atestado, _ => CDML.Aplicacao.Consultorio.Escrita.TipoDoTextoConferido.OutroDocumento },
+            _texto, _paciente ?? string.Empty, Relogio.Hoje, tipo is "laudo" or "termo" ? _titulo : null, _textoDoModelo, _modeloId is not null || Rascunho is not null, int.TryParse(_dias, out var dias) ? dias : null);
 
     /// <summary>O texto como saiu do modelo (já com o dado real do paciente, nos modelos antigos que tinham chave).</summary>
     private string? _textoDoModelo;
@@ -400,6 +408,7 @@
     private async Task EmitirAsync(bool confirmouAlergia)
     {
         if (_gravando || _tipo is not { } tipo || _pacienteId is not { } paciente) return;
+        if (AConferir(tipo) is { } aConferir && _conferir is not null && !await _conferir.PodeSeguirAsync(aConferir, NoAtendimento ? AtendimentoId : null, paciente, NomeDoTipo.ToLowerInvariant())) return;
         if (tipo == "receita" && !confirmouAlergia)
         {
             try { _alertas = await Clinico.AlertasDeAlergiaAsync(paciente, Linhas()); }
@@ -437,6 +446,7 @@
                     break;
             }
 
+            if (_r is { Ok: true } && folha is not null && _conferir is not null) await _conferir.RegistrarAsync();
             DepoisDeEmitir(folha);
         }
         finally { _gravando = false; }
@@ -472,6 +482,7 @@
                     break;
             }
 
+            if (_r is { Ok: true } && folha is not null && _conferir is not null) await _conferir.RegistrarAsync();
             DepoisDeEmitir(folha);
         }
         finally { _gravando = false; }

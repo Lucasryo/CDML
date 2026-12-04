@@ -90,6 +90,7 @@ else
         </div>
     }
 
+    <CDML.Web.Telas.Consultorio.Escrita.ConferirAntesDeAssinar @ref="_conferir" Alvo="at-texto" RotuloDeSeguir="Finalizar assim" OnSeguir="FinalizarAsync" OnIrAoTrecho="@(_ => TrocarAba(AbaAtendimento))" />
     @if (_mapaLigado && _aba == AbaMapa)
     {
         @* @key: o mapa de hoje e o de uma evolução antiga são dois mapas (o 3D monta de novo com as cores daquele dia). *@
@@ -252,7 +253,7 @@ else
                         <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
                                   aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
                     </Campo>
-                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" />
+                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" />
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
                     {
                         <span data-frases><CampoEscolha ComoAcao="true" IconeDaAcao="mais" Rotulo="Frases prontas" Id="at-frases" Escolha="Frase pronta" Procurar="Nome ou trecho da frase"
@@ -280,7 +281,7 @@ else
                             <Campo Rotulo="Adendo" Id="at-adendo" Opcional="true" Erro="@_rAdendo?.Erro("Texto")" Dica="Corrige ou completa sem apagar o que estava escrito; fica com o seu nome e a hora.">
                                 <textarea class="entrada" id="at-adendo" rows="3" value="@_adendo" @oninput="e => _adendo = e.Value?.ToString()"></textarea>
                             </Campo>
-                            <BotaoDeDitado Alvo="at-adendo" Ligado="_ditadoLigado" />
+                            <BotaoDeDitado Alvo="at-adendo" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-adendo" />
                             <div><Botao Enviar="true" RotuloAoGravar="Gravando…" data-acao="adendo">Gravar adendo</Botao></div>
                         </form>
                     }
@@ -608,7 +609,7 @@ else
         if (_modelosDaEvolucao.FirstOrDefault(m => m.Id == id) is not { } modelo) return;
         if (!string.IsNullOrWhiteSpace(_ev.Texto)
             && !await Dialogos.ConfirmarAsync($"Usar o modelo \"{modelo.Nome}\"?", "O texto que você já escreveu hoje dá lugar ao do modelo. Tudo continua editável.", "Usar o modelo")) return;
-        Mudou(() => _ev.Texto = modelo.Texto);
+        Mudou(() => _ev.Texto = modelo.Texto); _veioDeModelo = true;
         Notificacoes.Sucesso($"Modelo \"{modelo.Nome}\" no texto: complete os campos.");
     }
 
@@ -776,7 +777,7 @@ else
     private async Task FinalizarAsync()
     {
         if (_a is not { } a) return;
-        _pausa?.Cancel();
+        if (!await ConferidoAsync(a)) return; // v111: Atendimento.Conferir.cs
         var cobranca = a.Particular ? "O que faltar pagar (o que você acrescentou) se recebe na saída, na recepção." : "A guia fica pendente para o faturamento.";
         if (!await Dialogos.ConfirmarAsync("Finalizar o atendimento?", $"A evolução não muda mais (a correção entra como adendo). {cobranca}", "Finalizar", perigo: true)) return;
         var r = await Servico.FinalizarAsync(a.Id, Informada());
@@ -794,6 +795,7 @@ else
 
             return;
         }
+        await ConferenciaNaTrilhaAsync();
         var frase = r.Finalizado?.Frase ?? "Atendimento finalizado.";
         // A frase da cobrança vem primeiro; o kit, quando saiu, só ganha um complemento curto (revisão do UX).
         if (r.Finalizado?.Insumos is { Count: > 0 }) frase += " Kit baixado do estoque.";

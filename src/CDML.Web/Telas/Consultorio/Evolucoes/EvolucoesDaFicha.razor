@@ -13,6 +13,8 @@
         <Botao Tipo="principal" Icone="arquivo" Href="@($"pacientes/{PacienteId}/evolucoes/imprimir")" data-acao="imprimir-evolucoes-da-ficha">Imprimir evoluções</Botao>
     }
 </div>
+@* v111: a busca dentro das evoluções (para o profissional ela está na linha do tempo, logo abaixo). *@
+@if (!DoProfissional && _lista is { Itens.Count: > 0 }) {<CDML.Web.Telas.Consultorio.Escrita.BuscaNoProntuario PacienteId="PacienteId" Id="ef-busca" AbreAqui="_ => true" OnAbrir="a => Abrir(a.Id)" />}
 @if (_falhou)
 {
     <FalhaAoCarregar Titulo="Não consegui ler as evoluções" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
