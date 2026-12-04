@@ -25,3 +25,13 @@
 .melhor-horario__marca { align-self: center; }
 .hora--prefere::before { content: ""; position: absolute; left: var(--esp-8); right: var(--esp-8); bottom: var(--esp-4); height: var(--traco-2);
   border-radius: var(--raio-pilula); background: var(--cor-sucesso); }
+
+/* ---------- Recepção do dia na janela baixa (768 de altura): o que entra no alto não espreme a lista ----------
+   Com o cartão "Agora" e o "Marcar o dia como atendido…" no alto, a lista (que nessa janela rola por dentro, recepcao-fila.css)
+   ficava sem altura em 1024×768: o cabeçalho preso e a paginação cobriam as linhas e não dava para clicar em ninguém. A lista
+   guarda uma altura mínima e, se o resto não couber, a página rola (regra da tela fixa: "nada some"). */
+@media (max-height: 800px) { @media not all and (max-width: 1023px) {
+  .pagina:has([data-recepcao-lista]) { overflow-y: auto; }
+  .pagina:has([data-recepcao-lista]) :has(.lista--fixa) { min-height: auto; }
+  .pagina:has([data-recepcao-lista]) [data-recepcao-lista] .lista--fixa { flex-shrink: 0; min-height: var(--alt-320); }
+} }

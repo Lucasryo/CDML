@@ -50,6 +50,7 @@ public sealed class CorrecoesDoGerenteTests(AmbienteDosRobos ambiente) : RoboBas
 
             s.Passo("o detalhe de quem passou do horário traz Corrigir atendimento; o pop-out diz o que acontece e pede o motivo");
             var comFalta = p.Locator("[data-linha]").Filter(new() { Has = p.Locator("[data-acao-rapida=falta]"), HasNotText = "Pacote" }).Last;
+            if (!await FaltaNoRelogio.HaQuemPassouDoHorarioAsync(s, comFalta)) return;   // de manhã cedo ninguém passou do horário (lição 17)
             await Expect(comFalta).ToBeVisibleAsync(new() { Timeout = 15_000 });
             var paciente = (await comFalta.Locator("[data-paciente]").InnerTextAsync()).Trim();
             var linha = p.Locator("[data-linha]").Filter(new() { Has = p.Locator("[data-paciente]", new() { HasTextString = paciente }) }).First;

@@ -25,6 +25,7 @@ public sealed class DesfazerFaltaTests(AmbienteDosRobos ambiente) : RoboBase(amb
             await s.IrParaAsync("/previa/ver-como?perfil=recepcao");
             if (largura >= 1024) await Menu.IrAsync(s, "Recepção", "Recepção do dia"); else await Menu.ClicarAsync(p, "Recepção > Recepção do dia");
             var comFalta = p.Locator("[data-linha]").Filter(new() { Has = p.Locator("[data-acao-rapida=falta]"), HasNotText = "Pacote" }).First;
+            if (!await FaltaNoRelogio.HaQuemPassouDoHorarioAsync(s, comFalta)) return;   // de manhã cedo ninguém passou do horário (lição 17)
             await Expect(comFalta).ToBeVisibleAsync(new() { Timeout = 15_000 });
             var paciente = (await comFalta.Locator("[data-paciente]").InnerTextAsync()).Trim();
             var linha = p.Locator("[data-linha]").Filter(new() { Has = p.Locator("[data-paciente]", new() { HasTextString = paciente }) }).First;
