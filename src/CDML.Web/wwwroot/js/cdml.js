@@ -394,6 +394,8 @@
         rolagem.scrollTop = 0;
         if (focar) rolagem.focus({ preventScroll: true });
       },
+      /* v113: no celular a linha vira cartão (altura que varia): a lista longa não fica leve (Design/LinhasLeves). */
+      emCartoes: function () { return window.matchMedia('(max-width: 767px)').matches; },
       /* j/k: a linha escolhida fica à vista dentro da caixa que rola. */
       mostrar: function (corpo, chave) {
         if (!corpo) return;

@@ -148,3 +148,32 @@ trocar um número; agora é clicar no número, digitar e Enter. O caminho antigo
 | DX | Um componente, um teste e um CSS para toda célula editável; a tela só diz qual célula está aberta e o que gravar. |
 | CX | Nada de banco nem de pacote novo; o serviço de gravar já existia. |
 | UI | Botão de verdade com nome ("Estoque mínimo de …: 40 pacotes. Mudar"), erro anunciado, foco que não se perde, alvo de 48 no toque. Os ganchos de Serviços e preços (`.preco-celula`, `.preco-edicao`, `#sp-celula`, `data-acao`) não mudaram. |
+
+## 7. Listas longas mais leves
+
+**O que mudou.** Componente novo `Design/LinhasLeves`: até 150 linhas desenha todas, como sempre; acima disso desenha só as
+que estão à vista dentro da caixa que rola (o `Virtualize` do próprio Blazor, sem pacote novo), com um espaço vazio no lugar
+das outras. A lista do sistema (`TabelaExtrato`) usa o componente no lugar do laço das linhas; por isso vale para toda tela
+que mostra mais de 150 linhas de uma vez, sem mexer em nenhuma delas.
+
+**Decisões.**
+- **Onde vale hoje:** listas sem páginas ou com página grande: Recepção do dia (até 500 no dia), Recursos (todos na aba),
+  Rodada do dia, Meu dia, Emissão de documentos e os demonstrativos. Com poucos dados nada muda (os robôs veem o mesmo HTML).
+- **Onde não vale, de propósito:** Pacientes (10 por página, paginado no banco), Auditoria (50 por página), Serviços e preços
+  (50), Entradas e saídas (10 por página), Guias (25 por página; a visão por convênio traz até 200, mas em grupos de cartões
+  de altura que varia e com seleção em lote: não é lista plana, ficou de fora). A página de 10 é decisão do
+  dono (15/11/2026): quem pagina não precisa de lista leve.
+- **Celular:** a linha vira cartão, de altura que varia; o `cdml.js` avisa (`cdml.lista.emCartoes`) e a lista volta inteira.
+- **Detalhe dentro da linha** (`DetalheNaLinha`): fica inteira (a linha aberta muda de altura).
+- **Lista solta e leve rola por dentro da caixa**, com o cabeçalho preso (`linhas-leves.css`), como a lista fixa já fazia: é
+  assim que o navegador sabe o que está à vista.
+- **Papel:** a impressão da tela mostra só as linhas desenhadas; uma linha de aviso, só no papel, diz quantas são ao todo.
+  As folhas de impressão (agenda, auditoria, relatório) têm tela própria e não usam o componente: saem inteiras.
+- **Leitor de tela:** sem `aria-rowcount`/`aria-rowindex` nesta rodada (a linha não recebe o índice); fica anotado.
+
+| Lente | O que este item faz |
+|---|---|
+| UX | Dia cheio abre e rola sem travar; j/k, clique, seleção e foco iguais. |
+| DX | Um componente; a tela não muda. Testes `LinhasLevesTests` (bUnit) e robô `LinhasLevesTests` na lista de 600 do manual. |
+| CX | Menos HTML por tela em clínica grande; nenhum pacote, nenhum custo. |
+| UI | Mesma tabela, mesmos tokens; cabeçalho preso quando a caixa rola. |

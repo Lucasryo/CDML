@@ -1,0 +1,13 @@
+/* v113 (item 7): lista longa leve (Design/LinhasLeves). Só vale quando a lista passou do limite e desenha parte das linhas.
+   Ganchos: .linhas-leves__papel (a linha de aviso, só no papel), tr[data-linhas-leves]. */
+.linhas-leves__papel { display: none; }
+/* O espaço vazio no lugar das linhas que não estão à vista não é linha: sem realce nem clique. */
+.tabela tbody:has(> .linhas-leves__papel) > tr:empty { pointer-events: none; background: none; }
+/* A lista solta (sem páginas) rola com a janela; leve, passa a rolar por dentro da caixa, com o cabeçalho preso,
+   para o navegador saber o que está à vista. A lista fixa já rola por dentro. No celular a lista é inteira (sem a marca). */
+.lista--solta .tabela-rolagem:has(.linhas-leves__papel) { max-height: calc(100dvh - var(--larg-240)); overflow-y: auto; }
+.lista--solta .tabela-rolagem:has(.linhas-leves__papel) thead th { position: sticky; top: 0; z-index: var(--z-topo); }
+@media print {
+  .linhas-leves__papel { display: table-row; }
+  .linhas-leves__papel > td { height: auto; padding: var(--esp-8) var(--esp-16); white-space: normal; color: var(--cor-texto-suave); font-size: var(--texto-12); }
+}

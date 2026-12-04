@@ -1,0 +1,60 @@
+@* v113 (relatório de modernidades, item 7): as linhas de uma lista longa, leves. Até o Limite, desenha todas, como sempre
+   (nenhum robô nem tela com poucos dados muda). Acima dele, desenha só as que estão à vista dentro da caixa que rola
+   (Virtualize do próprio Blazor, sem pacote), com um espaço vazio no lugar das outras: a rolagem fica do mesmo tamanho.
+   Fica inteira, sempre: no celular (a linha vira cartão, de altura que varia; quem diz é o cdml.js) e com Inteira="true"
+   (detalhe que abre dentro da linha). No papel sai só o que está na tela: a linha de aviso só aparece na impressão.
+   Uso, dentro de um <tbody>: <LinhasLeves Itens="linhas" Context="l"><tr data-linha="@l.Id">…</tr></LinhasLeves> *@
+@typeparam TItem
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@inject IJSRuntime JS
+
+@if (Leve)
+{
+    <Virtualize Items="_lista" ItemSize="Altura" OverscanCount="Folga" SpacerElement="tr" Context="item">@ChildContent(item)</Virtualize>
+    <tr class="linhas-leves__papel" data-linhas-leves="@_lista.Count"><td colspan="100">A tela mostra parte das @_lista.Count.ToString(Formato.PtBr) linhas. Para o papel, filtre a lista ou exporte.</td></tr>
+}
+else
+{
+    foreach (var item in _lista)
+    {
+        @ChildContent(item)
+    }
+}
+
+@code {
+    /// <summary>Acima de quantas linhas a lista fica leve.</summary>
+    public const int LimitePadrao = 150;
+
+    [Parameter, EditorRequired] public IEnumerable<TItem> Itens { get; set; } = [];
+    [Parameter, EditorRequired] public RenderFragment<TItem> ChildContent { get; set; } = null!;
+    [Parameter] public int Limite { get; set; } = LimitePadrao;
+    /// <summary>A altura da linha em px (o --controle-48 da tabela). É só o palpite inicial: o Virtualize mede as linhas desenhadas.</summary>
+    [Parameter] public float Altura { get; set; } = 48;
+    /// <summary>Quantas linhas a mais, acima e abaixo da janela: a rolagem e o j/k acham a vizinha já desenhada.</summary>
+    [Parameter] public int Folga { get; set; } = 12;
+    /// <summary>Desenha todas, seja qual for o tamanho (a linha tem altura que muda muito).</summary>
+    [Parameter] public bool Inteira { get; set; }
+
+    private ICollection<TItem> _lista = [];
+    private bool _emCartoes, _perguntou;
+
+    private bool Leve => !Inteira && !_emCartoes && _lista.Count > Limite;
+
+    protected override void OnParametersSet() => _lista = Itens as ICollection<TItem> ?? Itens.ToList();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_perguntou || !Leve) return;
+        _perguntou = true;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("cdml.lista.emCartoes")) return;
+            _emCartoes = true;
+            StateHasChanged();
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+    }
+}
