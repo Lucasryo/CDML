@@ -436,3 +436,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (v113, 1º CI): `TodasAsTelasTests` caiu em 390, 428 e 768 na `/gestao/situacao`: "alvo pequeno: Todos os medidores (para o suporte) 358×20 (summary.forte)". O `<details>` novo usava um `<summary>` sem altura mínima. Os robôs da rodada passaram na máquina, mas o "Todas as telas" não estava no filtro.
 - Regra: `<details>` em tela usa `class="mais-detalhes"` e `<summary class="mais-detalhes__resumo">` (48 px no toque). Rodada que cria ou muda tela inclui `FullyQualifiedName~TodasAsTelasTests` nos robôs da junção, antes do push.
 - Como provar: `TodasAsTelasTests` nos três tamanhos de toque; com o `<summary>` solto, cai.
+
+## 70. Teste de tempo: o pior tempo mede a carga do executor, não o código
+- O que aconteceu (v113, 2º CI): `Com_quatro_mil_pacientes_a_busca_parecida_responde_em_bem_menos_de_um_segundo` caiu com 1.487 ms na primeira busca; na máquina, as mesmas buscas levam de 23 a 37 ms. O teste roda ao lado de 2.400 outros no executor do GitHub e cobrava o PIOR tempo abaixo de 1 s.
+- Regra: teste de tempo dentro da bateria cobra o MELHOR tempo (o que a consulta consegue) e a mediana com folga larga; nunca o pior tempo de poucas medidas. Meta de tempo de verdade é da carga da rodada, que roda sozinha.
+- Como provar: o teste passa com o executor carregado e ainda cai se a busca virar varredura lenta (o melhor tempo passa de 1 s).
