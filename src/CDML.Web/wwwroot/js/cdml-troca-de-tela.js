@@ -6,8 +6,10 @@
    - Tempo e curva vêm dos tokens (--mov-normal, --curva-padrao, troca-de-tela.css). Com "reduzir movimento" não há troca
      suave: a tela muda na hora, como sempre.
    - A tela velha fica parada só até o Blazor desenhar a nova, e nunca mais que --mov-200: servidor lento não trava o clique.
-   - Durante a troca a tela continua recebendo clique (troca-de-tela.css: a camada da troca não pega o ponteiro): quem
-     clica logo depois de trocar de tela não perde o clique. Um segundo clique no meio da troca navega como sempre.
+   - O clique no meio da troca não se perde. Enquanto a tela dissolve, o navegador entrega todo clique à raiz da página
+     (<html>), não ao botão que está embaixo (é assim por norma; pointer-events no ::view-transition não muda isso). Então,
+     clique que chega à raiz com a troca em curso encerra a troca na hora (skipTransition) e é repassado ao que está
+     naquele ponto da tela nova. Um clique no meio da troca navega como sempre, sem começar outra.
    - Sem startViewTransition (navegador antigo), com o recurso "troca-suave-de-telas" desligado ou sob automação
      (navigator.webdriver: a captura do robô não pode pegar o meio da troca), nada acontece e a tela troca como antes.
      O robô da troca liga de propósito com window.cdmlTrocaSuaveNoRobo = true. */
@@ -33,14 +35,29 @@
     return document.getElementById('conteudo');
   }
 
+  var trocaAtual = null;
+  // O clique que o navegador entregou à raiz no meio da troca: encerra a troca e vai para quem está naquele ponto.
+  function repassar(e) {
+    if (!emCurso || !trocaAtual || e.target !== raiz || e.button !== 0) return false;
+    try { trocaAtual.skipTransition(); } catch (_) { return false; }
+    var alvo = document.elementFromPoint(e.clientX, e.clientY);
+    if (!alvo || alvo === raiz) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof alvo.focus === 'function') alvo.focus({ preventScroll: true });
+    alvo.click();
+    return true;
+  }
+
   document.addEventListener('click', function (e) {
+    if (repassar(e)) return;
     var principal = vale(e);
     if (!principal) return;
     var mudou = false, soltar = null, de = location.pathname;
     // Só a tela NOVA solta a troca: uma mudança na tela velha (aviso, relógio, número que chega) não conta.
     var olho = new MutationObserver(function () { if (location.pathname === de) return; mudou = true; if (soltar) soltar(); });
     olho.observe(principal, { childList: true, subtree: true });
-    function fim() { emCurso = false; olho.disconnect(); raiz.removeAttribute('data-trocando-de-tela'); }
+    function fim() { emCurso = false; trocaAtual = null; olho.disconnect(); raiz.removeAttribute('data-trocando-de-tela'); }
     emCurso = true;
     raiz.setAttribute('data-trocando-de-tela', '');
     try {
@@ -51,6 +68,7 @@
           setTimeout(resolve, limite());
         });
       });
+      trocaAtual = troca;
       if (troca.ready && troca.ready.catch) troca.ready.catch(function () { });   // troca pulada (aba escondida): sem erro solto no console
       troca.finished.then(fim, fim);
     } catch (_) { fim(); }

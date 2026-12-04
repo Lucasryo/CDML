@@ -71,6 +71,7 @@ public sealed class TrocaSuaveDeTelasTests(AmbienteDosRobos ambiente) : RoboBase
         (await p.EvaluateAsync<int>("() => window.__trocas")).Should().Be(1, "o clique no meio da troca navega como sempre, sem começar outra");
 
         s.Passo("A troca termina e a tela do segundo clique fica inteira");
+        // O clique no meio da troca já a encerrou (skipTransition); o que ainda estiver correndo termina aqui.
         await p.EvaluateAsync("() => document.getAnimations().forEach(a => { if (a.effect && String(a.effect.pseudoElement || '').startsWith('::view-transition')) a.finish(); })");
         await p.WaitForFunctionAsync("() => window.__trocasAcabadas === 1 && !document.documentElement.hasAttribute('data-trocando-de-tela')", null, new() { Timeout = 15_000 });
         await s.EsperarAsync();
