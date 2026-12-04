@@ -154,6 +154,30 @@ public class CaixaDeErrosTests
         (visto.Tipo + visto.Local + visto.Pilha).Should().NotContain("Zuleica");
     }
 
+    [Fact]
+    public void O_registro_do_banco_fica_de_fora_e_a_fila_sabe_desde_quando_nao_grava()
+    {
+        var fila = new ErrosPorGravar();
+        using var captura = new CapturaDeErros(fila, TimeProvider.System, new Microsoft.AspNetCore.Http.HttpContextAccessor());
+
+        // A recusa tratada (registro repetido) sai em erro no registro do EF: não é erro não tratado.
+        Registrar(captura.CreateLogger("Microsoft.EntityFrameworkCore.Database.Command"), LogLevel.Error, Estourar("comando falhou"), "Failed executing DbCommand");
+        Registrar(captura.CreateLogger("Microsoft.EntityFrameworkCore.Update"), LogLevel.Error, Estourar("salvar falhou"), "An exception occurred");
+        fila.Esperando.Should().Be(0);
+
+        // Prova negativa: a mesma exceção por outra categoria entra, e fora de uma tela diz que foi fora de tela.
+        Registrar(captura.CreateLogger("CDML.Web.Qualquer"), LogLevel.Error, Estourar("de verdade"), "erro não tratado");
+        fila.Esperando.Should().Be(1);
+
+        fila.NaoGravaDesde.Should().BeNull();
+        fila.GravacaoFalhou(Quando);
+        fila.GravacaoFalhou(Quando.AddMinutes(20));
+        fila.NaoGravaDesde.Should().Be(Quando, "vale a primeira falha seguida");
+        fila.GravacaoDeuCerto();
+        fila.NaoGravaDesde.Should().BeNull();
+        fila.Esvaziar().Should().ContainSingle().Which.Tela.Should().Be("(fora de tela)");
+    }
+
     private static void Registrar(ILogger log, LogLevel nivel, Exception? erro, string texto) => log.Log(nivel, default, texto, erro, (t, _) => t);
 
     [Fact]

@@ -83,6 +83,27 @@ public class CaixaDeErrosTelaTests : ContextoDasTelas
         lista.Erros.Single().Reaberturas.Should().Be(1);
     }
 
+    [Fact]
+    public void Caixa_que_nao_consegue_gravar_diz_isso_na_tela_em_vez_de_parecer_vazia()
+    {
+        var porGravar = Services.GetRequiredService<CDML.Web.Situacao.ErrosPorGravar>();
+        porGravar.SomarVisto(Visto('e', "InvalidOperationException", "X.Y", 3));
+        porGravar.GravacaoFalhou(Quando);
+        porGravar.GravacaoFalhou(Quando.AddMinutes(20));   // a segunda falha seguida não muda o "desde"
+
+        var t = Abrir();
+
+        t.Find("[data-caixa-sem-gravar]").TextContent.Should().Contain("não está gravando desde 04/12/2026 às 11:00").And.Contain("3 erros esperam a gravação");
+        t.Markup.Should().NotContain("Nenhum erro em aberto", "caixa vazia por não gravar não pode se ler como sistema sem erro");
+        t.Markup.Should().Contain("Nada gravado na caixa");
+
+        // Prova negativa: a gravação voltou, o aviso sai e o vazio volta a ser o de sempre.
+        porGravar.GravacaoDeuCerto();
+        var depois = Abrir();
+        depois.FindAll("[data-caixa-sem-gravar]").Should().BeEmpty();
+        depois.Markup.Should().Contain("Nenhum erro em aberto");
+    }
+
     [Theory]
     [InlineData("recepcao")]
     [InlineData("financeiro")]

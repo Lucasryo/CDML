@@ -31,7 +31,7 @@ public static class Medidores
 
     /// <summary>
     /// O molde do endereço, sem nada de pessoa: só o caminho (nunca o que vem depois de "?"), e todo trecho que não é uma palavra
-    /// fixa de rota (letras minúsculas e hífen) vira "{id}": código do paciente, número, chave de acesso do portal.
+    /// fixa de rota (só letras minúsculas e hífen; com maiúscula já não é) vira "{id}": código do paciente, número, chave de acesso do portal.
     /// "/pacientes/3f2b…/evolucoes" vira "/pacientes/{id}/evolucoes".
     /// </summary>
     public static string TelaDe(string? endereco)
@@ -40,10 +40,10 @@ public static class Medidores
         // No Linux, "/recepcao/caixa?dia=…" também passa por endereço absoluto (de arquivo): só http(s) conta como endereço inteiro.
         var caminho = Uri.TryCreate(endereco, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri.AbsolutePath : endereco;
         caminho = caminho.Split('?', '#')[0];
-        var partes = caminho.Split('/', StringSplitOptions.RemoveEmptyEntries).Take(8).Select(p => PalavraDeRota(p) ? p.ToLowerInvariant() : "{id}");
+        var partes = caminho.Split('/', StringSplitOptions.RemoveEmptyEntries).Take(8).Select(p => PalavraDeRota(p) ? p : "{id}");
         return "/" + string.Join('/', partes);
     }
 
     private static bool PalavraDeRota(string parte) =>
-        parte.Length is > 0 and <= 40 && char.IsAsciiLetter(parte[0]) && parte.All(c => char.IsAsciiLetter(c) || c == '-');
+        parte.Length is > 0 and <= 40 && char.IsAsciiLetterLower(parte[0]) && parte.All(c => char.IsAsciiLetterLower(c) || c == '-');
 }

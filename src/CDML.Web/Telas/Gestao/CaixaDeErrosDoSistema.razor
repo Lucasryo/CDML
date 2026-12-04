@@ -6,6 +6,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<CaixaDeErrosDoSistema> Log
 @inject Notificacoes Notificacoes
+@inject CDML.Web.Situacao.ErrosPorGravar PorGravar
 @* Gestão › Auditoria › Erros do sistema (v113, caixa de erros própria). Cada erro não tratado, agrupado pela assinatura (o tipo e
    o caminho no código), com quantas vezes aconteceu, a primeira e a última vez, a versão e a tela. NUNCA dado de paciente: a
    caixa não guarda a mensagem do erro, o que alguém digitou nem o endereço com identificador (a tela vem pelo molde,
@@ -19,6 +20,15 @@
 <PortaComVisoes Grupo="PortasDaAnaliseEGestao.Auditoria" Ativa="erros" />
 
 @if (_recusa is not null) {<Aviso Tipo="erro" data-recusa>@_recusa</Aviso>}
+@* A caixa que não consegue gravar (tabela ausente, banco fora do ar) diz isso na tela: caixa vazia não pode se ler como "sem erro". *@
+@if (PorGravar.NaoGravaDesde is { } desde)
+{
+    <Aviso Tipo="erro" data-caixa-sem-gravar>A caixa não está gravando desde @Formato.DataHora(desde). @Esperam(PorGravar.Esperando) A lista abaixo só tem o que foi gravado antes disso.</Aviso>
+}
+@if (PorGravar.Descartados > 0)
+{
+    <Aviso Tipo="atencao" data-erros-de-fora>@DeFora(PorGravar.Descartados) de fora da caixa por falta de espaço: houve erros diferentes demais ao mesmo tempo.</Aviso>
+}
 
 @if (_leitura.Estado == EstadoDaLeitura.Falha)
 {
@@ -37,8 +47,15 @@ else
 
     @if (caixa.Erros.Count == 0)
     {
-        <EstadoVazio Titulo="@(_comResolvidos ? "Nenhum erro registrado" : "Nenhum erro em aberto")"
-                     Texto="@(_comResolvidos ? "Quando o sistema tiver um erro, ele aparece aqui em até um minuto." : "Tudo o que apareceu já foi marcado como resolvido, ou o sistema não teve erro.")" />
+        @if (PorGravar.NaoGravaDesde is null)
+        {
+            <EstadoVazio Titulo="@(_comResolvidos ? "Nenhum erro registrado" : "Nenhum erro em aberto")"
+                         Texto="@(_comResolvidos ? "Quando o sistema tiver um erro, ele aparece aqui em até um minuto." : "Tudo o que apareceu já foi marcado como resolvido, ou o sistema não teve erro.")" />
+        }
+        else
+        {
+            <EstadoVazio Titulo="Nada gravado na caixa" Texto="A caixa não está conseguindo gravar: o aviso acima diz desde quando e quantos erros esperam." />
+        }
     }
     else
     {
@@ -54,8 +71,8 @@ else
                     </div>
                     <p class="t-14 quebra" data-local>Onde: @e.Local</p>
                     <p class="t-12 suave" data-quando>
-                        Tela <span class="forte">@e.Tela</span> · versão @e.Versao · primeira vez @Dia(e.PrimeiraVez) · última vez @Dia(e.UltimaVez)
-                        @if (e.ResolvidoEm is { } r) {<text> · resolvido por @e.ResolvidoPor em @Dia(r)</text>}
+                        Tela <span class="forte">@e.Tela</span> · versão @e.Versao · primeira vez @Formato.DataHora(e.PrimeiraVez) · última vez @Formato.DataHora(e.UltimaVez)
+                        @if (e.ResolvidoEm is { } r) {<text> · resolvido por @e.ResolvidoPor em @Formato.DataHora(r)</text>}
                     </p>
                     <details data-pilha>
                         <summary>Caminho no código (para o suporte)</summary>
@@ -80,7 +97,6 @@ else
 }
 
 @code {
-    private static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
     private readonly Leitura<CaixaDeErros> _leitura = new();
     private bool _comResolvidos;
     private Guid? _resolvendo;
@@ -125,5 +141,7 @@ else
 
     public static string Vezes(long vezes) => vezes == 1 ? "1 vez" : vezes.ToString("N0", Formato.PtBr) + " vezes";
 
-    private static string Dia(DateTimeOffset quando) => TimeZoneInfo.ConvertTime(quando, Fuso).ToString("dd/MM/yyyy 'às' HH:mm", Formato.PtBr);
+    public static string DeFora(long quantos) => quantos == 1 ? "1 erro ficou" : $"{quantos.ToString("N0", Formato.PtBr)} erros ficaram";
+
+    public static string Esperam(long quantos) => quantos == 1 ? "1 erro espera a gravação." : $"{quantos.ToString("N0", Formato.PtBr)} erros esperam a gravação.";
 }

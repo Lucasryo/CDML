@@ -20,6 +20,29 @@ public sealed class ErrosPorGravar
     /// <summary>Quantos erros ficaram de fora por falta de espaço desde que o servidor subiu.</summary>
     public long Descartados { get; private set; }
 
+    /// <summary>Quantos erros estão na memória esperando a gravação.</summary>
+    public long Esperando
+    {
+        get
+        {
+            lock (_trava) return _vistos.Values.Sum(v => v.Vezes);
+        }
+    }
+
+    /// <summary>Desde quando a caixa não consegue gravar (tabela ausente, banco fora do ar); nulo quando a última gravação deu certo.</summary>
+    public DateTimeOffset? NaoGravaDesde { get; private set; }
+
+    /// <summary>A gravação falhou agora: guarda a hora da PRIMEIRA falha seguida (é o "desde" que a tela mostra).</summary>
+    public void GravacaoFalhou(DateTimeOffset quando)
+    {
+        lock (_trava) NaoGravaDesde ??= quando;
+    }
+
+    public void GravacaoDeuCerto()
+    {
+        lock (_trava) NaoGravaDesde = null;
+    }
+
     /// <summary>Soma o erro. A mesma exceção registrada duas vezes no log (pela tela e pelo servidor) conta uma vez só.</summary>
     public bool Somar(Exception erro, string tela, string versao, DateTimeOffset quando)
     {
@@ -99,7 +122,12 @@ public sealed class CapturaDeErros(ErrosPorGravar porGravar, TimeProvider relogi
     /// <summary>Ligado enquanto o gravador da caixa trabalha: os erros dele mesmo ficam de fora.</summary>
     public static readonly AsyncLocal<bool> Gravando = new();
 
-    public ILogger CreateLogger(string categoryName) => new Ouvinte(this);
+    /// <summary>
+    /// O registro do EF fica de fora: ele registra em erro o comando e o salvar que falharam mesmo quando o código trata a falha
+    /// (registro repetido que vira frase para a pessoa). O erro que ninguém tratou chega de novo por quem o deixou passar.
+    /// </summary>
+    public ILogger CreateLogger(string categoryName) =>
+        categoryName.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) ? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance : new Ouvinte(this);
 
     public void Dispose()
     {
@@ -108,11 +136,30 @@ public sealed class CapturaDeErros(ErrosPorGravar porGravar, TimeProvider relogi
     private void Ver(Exception erro)
     {
         if (Gravando.Value || erro is OperationCanceledException) return;
-        var tela = Medidores.TelaAgora.Value ?? Medidores.TelaDe(pedido.HttpContext?.Request.Path.Value);
-        if (porGravar.Somar(erro, tela, SituacaoDoSistema.Versao, relogio.GetUtcNow()))
+        try
         {
-            Medidores.Erros.Add(1, new KeyValuePair<string, object?>("tela", tela));
+            var tela = Medidores.TelaAgora.Value ?? TelaDoPedido();
+            if (porGravar.Somar(erro, tela, SituacaoDoSistema.Versao, relogio.GetUtcNow()))
+            {
+                Medidores.Erros.Add(1, new KeyValuePair<string, object?>("tela", tela));
+            }
         }
+#pragma warning disable CA1031 // Registrar nunca pode derrubar a ação que registrou: o que estourar aqui fica aqui.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            // de propósito: sem registro (voltaria para cá) e sem subir
+        }
+    }
+
+    /// <summary>
+    /// Fora de uma ação do Blazor: a tela é a ROTA casada do pedido HTTP (o molde, "/pacientes/{id}"), nunca o endereço digitado
+    /// (um endereço errado como "/pacientes/joao" não tem rota e vira "(sem rota)"). Sem pedido (serviço de fundo): "(fora de tela)".
+    /// </summary>
+    private string TelaDoPedido()
+    {
+        if (pedido.HttpContext is not { } http) return "(fora de tela)";
+        return http.GetEndpoint() is RouteEndpoint rota && rota.RoutePattern.RawText is { } molde ? Medidores.TelaDe(molde) : "(sem rota)";
     }
 
     private sealed class Ouvinte(CapturaDeErros captura) : ILogger
@@ -133,7 +180,7 @@ public sealed class CapturaDeErros(ErrosPorGravar porGravar, TimeProvider relogi
 /// v113: de 20 em 20 segundos, grava na caixa os erros vistos (um por assinatura, com a contagem). Se a gravação falhar (banco fora
 /// do ar), devolve o lote e tenta na próxima volta; ao parar o servidor, grava o que ficou.
 /// </summary>
-public sealed partial class GravadorDeErros(ErrosPorGravar porGravar, IServiceScopeFactory escopos, ILogger<GravadorDeErros> log) : BackgroundService
+public sealed partial class GravadorDeErros(ErrosPorGravar porGravar, IServiceScopeFactory escopos, TimeProvider tempo, ILogger<GravadorDeErros> log) : BackgroundService
 {
     public static readonly TimeSpan Intervalo = TimeSpan.FromSeconds(20);
 
@@ -162,11 +209,13 @@ public sealed partial class GravadorDeErros(ErrosPorGravar porGravar, IServiceSc
         {
             await using var escopo = escopos.CreateAsyncScope();
             await escopo.ServiceProvider.GetRequiredService<IServicoDaCaixaDeErros>().SomarAsync(lote, ct);
+            porGravar.GravacaoDeuCerto();
             return lote.Count;
         }
         catch (Exception erro) when (erro is not OperationCanceledException)
         {
             porGravar.Devolver(lote);
+            porGravar.GravacaoFalhou(tempo.GetUtcNow());   // a tela da caixa mostra "não está gravando desde…", nunca uma caixa vazia
             // Sem a exceção no registro, de propósito: ela voltaria para a própria caixa. Só o tipo.
             NaoGravou(log, lote.Count, erro.GetType().Name);
             return 0;

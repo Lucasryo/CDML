@@ -27,7 +27,7 @@ public class MedidoresDoSistemaTests
     public void Trecho_que_nao_e_palavra_fixa_de_rota_nunca_aparece_na_tela()
     {
         // Prova negativa: nome próprio com maiúscula e acento, CPF, e-mail e chave longa viram {id}; só as palavras da rota ficam.
-        foreach (var trecho in new[] { "João", "123.456.789-09", "a@b.invalid", new string('x', 41), "Maria Fictícia", "abc123" })
+        foreach (var trecho in new[] { "João", "Joao", "MARIA", "123.456.789-09", "a@b.invalid", new string('x', 41), "Maria Fictícia", "abc123" })
         {
             Medidores.TelaDe("/pacientes/" + Uri.EscapeDataString(trecho) + "/ficha").Should().Be("/pacientes/{id}/ficha", $"\"{trecho}\" não é palavra de rota");
         }
