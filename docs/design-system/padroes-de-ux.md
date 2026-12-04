@@ -96,7 +96,8 @@ O `CampoSelecao` (o `<select>` nativo) fica só para lista fixa de 5 opções, s
 | Esc | Pop-out, janela | Fecha e devolve o foco |
 | N | Agenda | Novo agendamento *(a fazer)* |
 | C / R | Recepção do dia, na linha focada | Chegou / Receber *(a fazer)* |
-| ? | Qualquer tela | Lista dos atalhos *(a fazer)* |
+| ? | Qualquer tela | A folha dos atalhos: os da tela aberta e os de todo o sistema (v111) |
+| G e a letra | Qualquer tela | Ir para: G R Recepção do dia, G A Agenda, G P Pacientes, G C Consultório, G F Financeiro (só o que a pessoa abre) |
 
 O botão que tem atalho mostra a tecla num `kbd` discreto. Nenhum atalho age enquanto a pessoa digita num campo.
 

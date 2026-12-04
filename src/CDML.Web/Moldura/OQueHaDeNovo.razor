@@ -1,0 +1,105 @@
+@implements IDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Recursos.IServicoDeNovidades Servico
+@inject ILogger<OQueHaDeNovo> Log
+@* v111, "O que há de novo": depois de uma versão nova, um aviso curto no alto do conteúdo abre a lista das novidades DA ÁREA da
+   pessoa (NovidadesDaVersao: o catálogo de recursos, só o que está ligado para ela), cada uma com uma frase e "Ver agora".
+   Abrir a lista ou "Entendi" marca a versão como vista (no banco, por pessoa: vale em qualquer computador); o menu da conta
+   reabre. O navegador automatizado (robôs e vídeos, que mandam "*" em cdml.novidades.vistas) não recebe o aviso; sem JS
+   (pré-renderização), nada aparece. As dicas por tela (NovidadeNaTela) seguem à parte. *@
+@if (_avisar && !_aberto && _itens.Count > 0)
+{
+    <Aviso Compacto="true" data-o-que-ha-de-novo="@_versao">
+        <ChildContent><strong>Novo na @_versao:</strong> @Formato.Quantos(_itens.Count, "novidade", "novidades") para você.</ChildContent>
+        <Acao>
+            <Botao Tipo="texto" Compacto="true" OnClick="AbrirAsync" data-acao="ver-novidades">Ver</Botao>
+            <Botao Tipo="texto" Compacto="true" OnClick="MarcarAsync" data-acao="entendi-novidades">Entendi</Botao>
+        </Acao>
+    </Aviso>
+}
+<Flutuante Aberto="_aberto" OnFechar="Fechar" Id="o-que-ha-de-novo" Tipo="modal" Titulo="O que há de novo" Subtitulo="@($"Versão {_versao}")" Atributos="AtributosDaLista">
+    @if (_itens.Count == 0)
+    {
+        <EstadoVazio Titulo="Nada novo para a sua área" Texto="Quando uma versão trouxer algo para as telas que você usa, aparece aqui." />
+    }
+    else
+    {
+        <div class="pilha g-24">
+            @foreach (var n in _itens)
+            {
+                <div class="pilha g-4" data-novidade-da-versao="@n.Chave">
+                    <p class="forte">@n.Nome</p>
+                    <p class="suave">@n.Frase</p>
+                    @if (n.Destino is { } destino) {<div><Botao Tipo="texto" Compacto="true" Href="@destino" data-acao="ver-agora">Ver agora</Botao></div>}
+                </div>
+            }
+        </div>
+    }
+</Flutuante>
+
+@code {
+    private static readonly IReadOnlyDictionary<string, object> AtributosDaLista = new Dictionary<string, object> { ["data-novidades-da-versao"] = "" };
+
+    /// <summary>O menu da pessoa (a moldura já leu): diz de que setores ela é.</summary>
+    [Parameter] public IReadOnlyList<GrupoDoMenu> Grupos { get; set; } = [];
+
+    /// <summary>Os recursos desligados para a pessoa (a moldura já leu): novidade de recurso desligado não aparece.</summary>
+    [Parameter] public IReadOnlySet<string> Desligados { get; set; } = new HashSet<string>();
+
+    private IReadOnlyList<NovidadeDaVersao> _itens = [];
+    private string? _versao;
+    private bool _avisar, _aberto;
+
+    private string Pessoa => Usuario.Id?.ToString("N") ?? "anonimo";
+
+    protected override void OnInitialized() => Nav.LocationChanged += AoMudar;
+
+    protected override void OnParametersSet()
+    {
+        _versao = NovidadesDaVersao.VersaoAtual();
+        _itens = NovidadesDaVersao.ParaAPessoa(Usuario, Grupos, Desligados);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _versao is not { } versao) return;
+        string[]? vistas;
+        try { vistas = await JS.InvokeAsync<string[]>("cdml.novidades.vistas", Pessoa); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { return; }
+        // Sem resposta do navegador, ou navegador automatizado ("*"): o aviso não aparece sozinho (o menu da conta ainda abre a lista).
+        if (vistas is null || vistas.Contains(Novidades.TodasVistas)) return;
+        try { _avisar = !await Servico.JaViuAsync(versao); }
+        catch (Exception ex) { Log.LogWarning(ex, "O que há de novo: a marca de visto não foi lida"); return; }
+        if (_avisar) StateHasChanged();
+    }
+
+    /// <summary>Abre a lista (o aviso ou o menu da conta) e dá a versão por vista.</summary>
+    public async Task AbrirAsync()
+    {
+        _aberto = true;
+        StateHasChanged();
+        await MarcarAsync();
+    }
+
+    private async Task MarcarAsync()
+    {
+        if (!_avisar || _versao is not { } versao) return;
+        _avisar = false;
+        try { await Servico.MarcarVistaAsync(versao); }
+        catch (Exception ex) { Log.LogWarning(ex, "O que há de novo: a marca de visto não foi gravada"); }
+    }
+
+    private void Fechar() => _aberto = false;
+
+    /// <summary>"Ver agora" leva à tela: a lista fecha.</summary>
+    private void AoMudar(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (!_aberto) return;
+        _aberto = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Nav.LocationChanged -= AoMudar;
+}

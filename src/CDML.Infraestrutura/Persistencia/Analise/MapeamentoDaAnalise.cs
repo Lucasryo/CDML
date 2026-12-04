@@ -38,3 +38,22 @@ internal sealed class MapeamentoDaAlteracaoDeMetaDeReceita : IEntityTypeConfigur
         Convencoes.AplicarPadroes(b);
     }
 }
+
+/// <summary>v111: as metas da clínica e por profissional: uma por mês e alvo (o índice único segura o duplo clique).</summary>
+internal sealed class MapeamentoDaMetaDaClinica : IEntityTypeConfiguration<MetaDaClinica>
+{
+    public void Configure(EntityTypeBuilder<MetaDaClinica> b)
+    {
+        b.ToTable("MetasDaClinica");
+        b.HasKey(m => m.Id);
+        b.Property(m => m.OcupacaoMinima).HasPrecision(5, 1);
+        b.Property(m => m.FaltaMaxima).HasPrecision(5, 1);
+        b.Property(m => m.DefinidaPorNome).HasMaxLength(200).IsRequired();
+        b.Property(m => m.AlteradaPorNome).HasMaxLength(200);
+        b.Ignore(m => m.DaClinica);
+        b.Ignore(m => m.Valores);
+        b.HasIndex(m => new { m.Mes, m.AlvoId }).IsUnique().HasDatabaseName("IX_MetasDaClinica_Mes_AlvoId");
+        Convencoes.AplicarPadroes(b);
+        Convencoes.Versionar(b);
+    }
+}

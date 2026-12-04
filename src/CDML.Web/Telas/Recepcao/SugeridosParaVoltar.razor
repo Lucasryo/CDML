@@ -1,0 +1,121 @@
+@using CDML.Aplicacao.Recepcao.Retencao
+@using CDML.Dominio.Recursos
+@inject IQuemChamarDeVolta Servico
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@inject ILogger<SugeridosParaVoltar> Log
+@* v111, "Quem chamar de volta primeiro", dentro de Pacientes para voltar: um botão discreto acima da lista abre o pop-out
+   grande com quem está para convidar na regra, na ordem sugerida (RegraDeQuemChamar: regra fixa, explicável), o porquê em uma
+   linha e a mensagem pronta para copiar. NADA é enviado daqui: "Copiar a mensagem" copia; "Abrir na lista" leva ao detalhe do
+   paciente, onde estão o convite pelo WhatsApp, o contato e a agenda que já existem. A ordem não tira ninguém da lista.
+   Com o recurso desligado ou sem ninguém para convidar, não desenha nada. Lê só ao abrir (uma chamada). *@
+@if (_ligado && Painel is { RegraId: not null, ParaConvidarNaRegra: > 0 } painel)
+{
+    <div class="linha g-8" data-sugeridos-para-voltar>
+        <Botao Compacto="true" OnClick="AbrirAsync" Dica="A ordem sugerida de quem chamar, com o porquê e a mensagem pronta" data-acao="sugeridos">Quem chamar primeiro</Botao>
+    </div>
+    <Flutuante Aberto="_aberto" OnFechar="Fechar" Id="sugeridos-para-voltar" Tipo="modal modal--acao modal--detalhe" Titulo="Quem chamar primeiro" Subtitulo="@painel.Regra?.Nome">
+        <ChildContent>
+            @switch (_lista.Estado)
+            {
+                case EstadoDaLeitura.Carregando when _lista.Dado is null:
+                    <p class="so-leitor" role="status">Carregando os sugeridos…</p>
+                    <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                    break;
+                case EstadoDaLeitura.Falha:
+                    <FalhaAoCarregar Titulo="Falha ao carregar os sugeridos" Texto="A lista não foi lida. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_lista.FalhouEm" />
+                    break;
+                default:
+                    var itens = _lista.Dado ?? [];
+                    if (itens.Count == 0)
+                    {
+                        <EstadoVazio Titulo="Ninguém para chamar agora" Texto="Quem está para convidar nesta regra aparece aqui, na ordem sugerida." />
+                    }
+                    else
+                    {
+                        <div class="tabela-caixa"><div class="tabela-rolagem">
+                            <table class="tabela" data-tabela-rotulada data-sugeridos-lidos>
+                                <caption class="so-leitor">Pacientes sugeridos para chamar de volta, na ordem sugerida, com o porquê e a mensagem pronta</caption>
+                                <thead><tr><th scope="col">Paciente</th><th scope="col">Mensagem pronta</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
+                                <tbody>
+                                    @foreach (var s in itens)
+                                    {
+                                        <tr data-sugerido="@s.PacienteId">
+                                            <td><Celula Sub="@s.Telefone"><span class="forte">@s.Paciente</span></Celula><p class="t-12 suave" data-por-que>@s.PorQue</p></td>
+                                            <td class="t-12 quebra" data-rotulo="Mensagem pronta" data-mensagem>@s.Mensagem</td>
+                                            <td>
+                                                <div class="linha g-8">
+                                                    <Botao Compacto="true" OnClick="() => CopiarAsync(s)" RotuloAcessivel="@($"Copiar a mensagem para {s.Paciente}")" data-acao="copiar-mensagem">@(_copiada == s.PacienteId ? "Copiada" : "Copiar a mensagem")</Botao>
+                                                    @if (s.NaLista) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirNaListaAsync(s)" RotuloAcessivel="@($"Abrir {s.Paciente} na lista")" data-acao="abrir-na-lista">Abrir na lista</Botao>}
+                                                    else {<Botao Tipo="texto" Compacto="true" Href="recepcao/pendencias" RotuloAcessivel="@($"Ver o retorno de {s.Paciente}")" data-acao="ver-retorno">Ver em Retornos</Botao>}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div></div>
+                        <p class="t-12 suave" data-aviso-dos-sugeridos>A ordem é uma sugestão: ninguém sai da lista. O sistema não envia nada daqui; copie a mensagem e mande pelo WhatsApp da clínica, ou abra o paciente para convidar.</p>
+                    }
+                    break;
+            }
+        </ChildContent>
+        <Rodape><Botao Tipo="principal" OnClick="Fechar" data-acao="fechar-sugeridos">Fechar</Botao></Rodape>
+    </Flutuante>
+}
+
+@code {
+    /// <summary>O painel da tela (a regra aberta e quantos estão para convidar).</summary>
+    [Parameter, EditorRequired] public PainelDaRetencao? Painel { get; set; }
+
+    /// <summary>"Abrir na lista": a tela abre o detalhe do paciente (o que já existe).</summary>
+    [Parameter] public EventCallback<Guid> OnAbrir { get; set; }
+
+    private readonly Leitura<IReadOnlyList<SugeridoParaVoltar>> _lista = new();
+    private bool _ligado, _aberto;
+    private Guid? _copiada, _regraLida;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _ligado = await Recursos.EstaLigadoAsync(RecursosDaGestaoV111.QuemChamarDeVolta); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _ligado = false; Log.LogWarning(ex, "Sugeridos para voltar: recurso não lido"); }
+    }
+
+    private async Task AbrirAsync()
+    {
+        _aberto = true;
+        _copiada = null;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        if (Painel?.RegraId is not { } regra) return;
+        _regraLida = regra;
+        await _lista.CarregarAsync(ct => Servico.SugeridosAsync(regra, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Sugeridos para voltar: lista não lida"));
+    }
+
+    private void Fechar() => _aberto = false;
+
+    private async Task CopiarAsync(SugeridoParaVoltar s)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", s.Mensagem);
+            _copiada = s.PacienteId;
+            Notificacoes.Sucesso("Mensagem copiada. Envie pelo WhatsApp da clínica e registre o contato na lista.");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            Notificacoes.Atencao("Não deu para copiar: selecione o texto da mensagem e copie.");
+        }
+    }
+
+    private async Task AbrirNaListaAsync(SugeridoParaVoltar s)
+    {
+        _aberto = false;
+        await OnAbrir.InvokeAsync(s.PacienteId);
+    }
+}

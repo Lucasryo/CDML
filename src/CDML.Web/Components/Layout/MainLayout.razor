@@ -49,6 +49,8 @@
                 }
             }
         </div>
+        @* v111: G C e G F levam ao setor (Consultório, Financeiro) que a pessoa vê; a letra de uma função do menu, acima, vence. *@
+        <div hidden data-atalhos-dos-setores>@foreach (var s in MapaDeAtalhos.DosSetores(_grupos, FolhaLigada)) {<a href="@s.Href" tabindex="-1" data-atalho="@s.Teclas" data-atalho-do-setor="@s.Setor">@s.Setor</a>}</div>
     </nav>
     <div class="app__conteudo" inert="@_gaveta">
         <header class="barra-setor" data-barra-setor>
@@ -80,6 +82,7 @@
         </header>
         <main class="pagina" id="conteudo">
             <CDML.Web.Moldura.NovidadeNaTela />
+            <CDML.Web.Moldura.OQueHaDeNovo @ref="_novo" Grupos="_grupos" Desligados="_desligados" />
             @if (RotaDesligada) {<RecursoDesligado />} else {<ParteSegura Nome="Esta tela" Chave="@Nav.Uri">@Body</ParteSegura>}
         </main>
     </div>
@@ -117,7 +120,7 @@
 </div>
 <Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" Recentes="_recentes" />
 <CDML.Web.Moldura.RelatarProblema Aberto="_relatoAberto" OnFechar="() => _relatoAberto = false" Perfil="@PerfilDoRelato" />
-<ListaDeAtalhos Aberto="_atalhosAberto" OnFechar="() => _atalhosAberto = false" Grupos="_grupos" />
+<ListaDeAtalhos Aberto="_atalhosAberto" OnFechar="() => _atalhosAberto = false" Grupos="_grupos" Caminho="@_caminho" Ligado="FolhaLigada" />
 <CamadaDeDialogos />
 
 <div id="blazor-error-ui" role="alert">
@@ -132,10 +135,14 @@
     private RenderFragment MenuDaConta => @<div class="topo__fim pilha g-4">
         <button type="button" class="botao botao--texto botao--compacto" aria-pressed="@(_escuro ? "true" : "false")" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /><span>Modo escuro</span></button>
         <button type="button" class="botao botao--texto botao--compacto" @onclick="() => _relatoAberto = true" data-acao="algo-nao-funcionou"><Icone Nome="atencao" /><span>Algo não funcionou?</span></button>
+        @if (NovidadesDaVersao.ParaAPessoa(Usuario, _grupos, _desligados).Count > 0) {<button type="button" class="botao botao--texto botao--compacto" @onclick="AbrirNovidadesAsync" data-acao="o-que-ha-de-novo"><Icone Nome="lampada" /><span>O que há de novo</span></button>}
         <CDML.Web.Entrada.Componentes.BotoesDeSaida MostrarTodas="false" />
     </div>;
 
     private bool _relatoAberto;
+    private CDML.Web.Moldura.OQueHaDeNovo? _novo;   // v111: a lista das novidades da versão; o menu da conta reabre
+    private bool FolhaLigada => !_desligados.Contains(CDML.Dominio.Recursos.RecursosDaGestaoV111.FolhaDeAtalhos);
+    private Task AbrirNovidadesAsync() { _gaveta = false; return _novo?.AbrirAsync() ?? Task.CompletedTask; }
 
     /// <summary>O relato leva a porta de início do perfil ("recepcao", "consultorio", "painel"), nunca o nome da pessoa.</summary>
     private string PerfilDoRelato => CDML.Web.Moldura.InicioDaPessoa.Destino(Usuario) is { Length: > 0 } d ? d.Replace('/', '-') : "painel";

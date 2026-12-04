@@ -87,7 +87,7 @@ else
             <FalhaAoCarregar Titulo="Falha ao carregar a retenção" Texto="A lista não foi lida. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_painel.FalhouEm" />
             break;
         default:
-            @Lista(p!)
+            <SugeridosParaVoltar Painel="p" OnAbrir="id => EscolherAsync(p!.Pacientes.FirstOrDefault(x => x.PacienteId == id))" />@Lista(p!)
             break;
     }
 }
