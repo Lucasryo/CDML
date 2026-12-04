@@ -245,6 +245,8 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
         else
         {
             inicio.Environment["Telas__Previa"] = "true";
+            // v112 (lição 64): os robôs do roteiro que gravam na Recepção do dia têm paciente próprio na prévia, de nome fixo.
+            if (ConfiguracaoDosRobos.RoteiroLigado) inicio.Environment["Previa__ReservadosDosRobos"] = "true";
         }
 
         // Os robôs entram muitas vezes, todos do mesmo endereço (127.0.0.1): o freio de 10 envios por minuto da entrada, que vale

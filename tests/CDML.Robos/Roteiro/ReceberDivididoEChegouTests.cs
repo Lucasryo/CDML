@@ -36,7 +36,7 @@ public sealed class ReceberDivididoEChegouTests(AmbienteDosRobos ambiente) : Rob
 
             s.Passo("Chegou de um particular a receber → Próximo: receber → Dividir");
             var linha = p.Locator("tbody tr, [data-linha]").Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).Filter(new() { Has = p.Locator("[data-acao-rapida=receber]") })
-                .Filter(new() { HasNot = p.Locator("[data-acao=escolher-o-tipo]") }).First;   // com preço: o "escolher o tipo" (sem preço) não tem o que dividir, e a ordem dos dois muda com a hora
+                .Filter(new() { HasNot = p.Locator("[data-acao=escolher-o-tipo]") }).Filter(new() { HasNotText = Reservados.Marca }).First;   // com preço: o "escolher o tipo" (sem preço) não tem o que dividir, e a ordem dos dois muda com a hora
             await linha.Locator("[data-acao-rapida=chegada]").ClickAsync();
             var fluxo = p.Locator("[data-fluxo=fluxo-chegada]");
             await Expect(fluxo).ToBeVisibleAsync(new() { Timeout = 15_000 });
@@ -49,7 +49,14 @@ public sealed class ReceberDivididoEChegouTests(AmbienteDosRobos ambiente) : Rob
             await Expect(receber.Locator("[data-dividir]")).ToBeVisibleAsync();
 
             s.Passo("U4: desliga as formas da divisão e liga só o Dinheiro: 1 clique, já com o que falta");
-            foreach (var b in await receber.Locator("[data-usar][aria-pressed=true]").AllAsync()) await b.ClickAsync();
+            // Uma por vez, esperando a lista das ligadas encolher: o AllAsync devolvia "a 2ª ligada", que deixa de existir quando a
+            // 1ª desliga (com duas formas ligadas o robô estourava o prazo sem defeito na tela).
+            var ligadas = receber.Locator("[data-usar][aria-pressed=true]");
+            for (var n = await ligadas.CountAsync(); n > 0; n--)
+            {
+                await ligadas.First.ClickAsync();
+                await Expect(ligadas).ToHaveCountAsync(n - 1);
+            }
             await receber.Locator("[data-usar=dinheiro]").ClickAsync();
             await Expect(receber.Locator("[data-usar=dinheiro]")).ToHaveAttributeAsync("aria-pressed", "true");
             await Expect(receber.Locator("[data-falta]")).ToHaveTextAsync("As formas fecham o total.");
