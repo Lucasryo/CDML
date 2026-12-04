@@ -1,0 +1,187 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@using CDML.Dominio.Recursos
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject ILogger<CorpoNoTempoNoMapa> Log
+@* "O corpo no tempo" (v111): no mapa do corpo, as datas dos atendimentos com regiões avaliadas. Um toque numa data mostra o
+   mapa daquele dia (só leitura); "Comparar duas datas" lista o que é novo, o que foi resolvido e o que continua, com sinal e
+   palavra além da cor. O toque na lista escolhe a região no mapa. A regra é do núcleo (CorpoNoTempo); aqui, só a tela.
+   Sem outra data com avaliação, ou com o recurso desligado, nada aparece. Só descreve o que foi registrado. *@
+@if (_ligado && CorpoNoTempo.TemOutrasDatas(_dias))
+{
+    <section class="corpo-tempo pilha g-8" aria-labelledby="ct-titulo" data-corpo-no-tempo>
+        <div class="linha linha--quebra g-8">
+            <h3 id="ct-titulo" class="t-14 forte cresce">O corpo no tempo</h3>
+            @if (_comparaveis.Count >= 2)
+            {
+                <Botao Tipo="texto" Compacto="true" OnClick="AlternarComparacaoAsync" aria-expanded="@(_comparando ? "true" : "false")" data-acao="comparar-datas">@(_comparando ? "Fechar a comparação" : "Comparar duas datas")</Botao>
+            }
+        </div>
+        <div class="corpo-tempo__datas" role="group" aria-label="Ver o mapa de">
+            @foreach (var d in _dias)
+            {
+                var dia = d;
+                <button type="button" class="filtro" aria-pressed="@(NaVista(dia) ? "true" : "false")" @onclick="() => VerAsync(dia)" data-dia-do-corpo="@dia.AtendimentoId" data-dia-atual="@(dia.Atual ? "sim" : null)">
+                    <span class="num">@Data(dia)</span>@if (dia.Atual) {<span> · este atendimento</span>}
+                </button>
+            }
+        </div>
+
+        @if (_comparando && Comparacao is { } c)
+        {
+            <div class="corpo-tempo__comparacao pilha g-8" data-comparacao>
+                <div class="corpo-tempo__de-para">
+                    <CampoEscolha Rotulo="De" Id="ct-de" Opcoes="Opcoes" Valor="@_de?.ToString()" ValorChanged="v => EscolherAsync(v, true)" Escolha="Escolha a data" />
+                    <CampoEscolha Rotulo="Para" Id="ct-para" Opcoes="Opcoes" Valor="@_para?.ToString()" ValorChanged="v => EscolherAsync(v, false)" Escolha="Escolha a data" />
+                </div>
+                <p class="t-12 suave" aria-live="polite" data-resumo-da-comparacao>@Resumo(c)</p>
+                @if (c.Regioes.Count == 0)
+                {
+                    <p class="t-12 suave" data-comparacao-vazia>Nenhuma região em acompanhar ou alterada nestas duas datas.</p>
+                }
+                else
+                {
+                    <ul class="corpo-tempo__lista" aria-label="@($"O que mudou de {Formato.Data(c.Antes.Dia)} para {Formato.Data(c.Depois.Dia)}")">
+                        @foreach (var r in c.Regioes)
+                        {
+                            var regiao = r;
+                            <li>
+                                <button type="button" class="regiao" aria-pressed="@(_focada == regiao.Regiao ? "true" : "false")" @onclick="() => FocarAsync(regiao)"
+                                        data-regiao-comparada="@regiao.Regiao" data-mudanca="@Chave(regiao)">
+                                    <span class="corpo-tempo__marca corpo-tempo__marca--@Chave(regiao)" aria-hidden="true">@Sinal(regiao)</span>
+                                    <span class="pilha cresce"><span class="forte">@CorpoNoTempo.Frase(regiao, c)</span><span class="t-12 suave">@Estados(regiao)</span></span>
+                                    <Selo Texto="@CorpoNoTempo.Rotulo(regiao)" Tipo="@Tom(regiao)" />
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public AtendimentoNaTela Atendimento { get; set; } = null!;
+
+    /// <summary>As outras evoluções do paciente com exame por região (o que o mapa já leu: só chega a quem lê o prontuário).</summary>
+    [Parameter] public IReadOnlyList<EvolucaoNoMapa> Evolucoes { get; set; } = [];
+
+    /// <summary>O atendimento antigo que o mapa está mostrando; nulo: o de hoje.</summary>
+    [Parameter] public Guid? Vista { get; set; }
+
+    /// <summary>Mostrar o mapa de outro atendimento (nulo: voltar ao de hoje).</summary>
+    [Parameter] public EventCallback<Guid?> OnVer { get; set; }
+
+    /// <summary>Escolher a região no mapa (lista e 3D).</summary>
+    [Parameter] public EventCallback<string> OnFocar { get; set; }
+
+    private IReadOnlyList<DiaDoCorpo> _dias = [];
+    private IReadOnlyList<DiaDoCorpo> _comparaveis = [];
+    private bool _ligado, _comparando;
+    private Guid? _de, _para;
+    private string? _focada;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _ligado = await Recursos.EstaLigadoAsync(RecursosDoCorpoNoTempo.CorpoNoTempo); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _ligado = false; Log.LogWarning(ex, "O corpo no tempo: recurso não lido; fica desligado"); }
+    }
+
+    protected override void OnParametersSet()
+    {
+        var a = Atendimento;
+        var em = a.FinalizadoEm ?? a.IniciadoEm ?? a.ChamadoEm ?? NoMeioDoDia(a.Data);
+        _dias = CorpoNoTempo.Dias(Evolucoes, a.Id, em, a.ExamePorRegiao);
+        _comparaveis = CorpoNoTempo.Comparaveis(_dias);
+        if (_comparando && Comparacao is null) _comparando = false;
+    }
+
+    private static DateTimeOffset NoMeioDoDia(DateOnly dia)
+    {
+        var local = dia.ToDateTime(new TimeOnly(12, 0));
+        return new DateTimeOffset(local, Formato.Fuso.GetUtcOffset(local));
+    }
+
+    private ComparacaoDoCorpo? Comparacao =>
+        _comparaveis.FirstOrDefault(d => d.AtendimentoId == _de) is { } de && _comparaveis.FirstOrDefault(d => d.AtendimentoId == _para) is { } para && de != para
+            ? CorpoNoTempo.Comparar(de, para)
+            : null;
+
+    private IReadOnlyList<OpcaoDeEscolha> Opcoes => _comparaveis.Reverse().Select(d => new OpcaoDeEscolha(d.AtendimentoId.ToString(), Data(d), d.Atual ? "Este atendimento" : null)).ToList();
+
+    private bool NaVista(DiaDoCorpo d) => d.Atual ? Vista is null : Vista == d.AtendimentoId;
+
+    /// <summary>A data do dia; com dois atendimentos no mesmo dia, a hora desempata.</summary>
+    private string Data(DiaDoCorpo d) => _dias.Count(x => x.Dia == d.Dia) > 1 ? $"{Formato.Data(d.Dia)} {Formato.Hora(d.Em)}" : Formato.Data(d.Dia);
+
+    private Task VerAsync(DiaDoCorpo d) => OnVer.InvokeAsync(d.Atual ? null : d.AtendimentoId);
+
+    /// <summary>Abre comparando a data à vista (ou a mais nova) com a anterior a ela; o mapa fica na mais nova das duas.</summary>
+    private async Task AlternarComparacaoAsync()
+    {
+        _comparando = !_comparando;
+        _focada = null;
+        if (!_comparando || _comparaveis.Count < 2) return;
+        var para = _comparaveis.FirstOrDefault(NaVista) ?? _comparaveis[^1];
+        var i = _comparaveis.ToList().IndexOf(para);
+        var de = i > 0 ? _comparaveis[i - 1] : _comparaveis[1];
+        (_de, _para) = (de.AtendimentoId, para.AtendimentoId);
+        await MostrarODepoisAsync();
+    }
+
+    private async Task EscolherAsync(string? valor, bool de)
+    {
+        if (!Guid.TryParse(valor, out var id) || _comparaveis.All(d => d.AtendimentoId != id)) return;
+        // Escolher a mesma data dos dois lados troca uma pela outra: a comparação nunca fica sem par.
+        if (de) (_de, _para) = (id, _para == id ? _de : _para);
+        else (_de, _para) = (_de == id ? _para : _de, id);
+        _focada = null;
+        await MostrarODepoisAsync();
+    }
+
+    private async Task MostrarODepoisAsync()
+    {
+        if (Comparacao is { } c && !NaVista(c.Depois)) await VerAsync(c.Depois);
+    }
+
+    private async Task FocarAsync(RegiaoComparada r)
+    {
+        _focada = r.Regiao;
+        await OnFocar.InvokeAsync(r.Regiao);
+    }
+
+    private static string Resumo(ComparacaoDoCorpo c)
+    {
+        var (novos, continuam) = (c.Quantas(MudancaNoCorpo.Apareceu), c.Quantas(MudancaNoCorpo.Continua));
+        return $"De {Formato.Data(c.Antes.Dia)} para {Formato.Data(c.Depois.Dia)}: {Formato.Quantos(novos, "novo", "novos")} · "
+            + $"{Formato.Quantos(c.Resolvidas, "resolvido", "resolvidos")} · {c.SemRegistro.ToString(Formato.PtBr)} sem registro · {Formato.Quantos(continuam, "continua", "continuam")}.";
+    }
+
+    /// <summary>Os estados registrados nas duas datas, em palavras ("Acompanhar → Alterado"; "Não avaliada" quando não houve registro).</summary>
+    private static string Estados(RegiaoComparada r) => $"{Estado(r.Antes)} → {Estado(r.Depois)}";
+
+    private static string Estado(EstadoDaRegiao? e) => e is { } estado ? RegioesDoCorpo.Rotulo(estado) : "Não avaliada";
+
+    internal static string Chave(RegiaoComparada r) => r.Mudanca switch
+    {
+        MudancaNoCorpo.Apareceu => "apareceu",
+        MudancaNoCorpo.Continua => "continua",
+        _ => r.AvaliadaDepois ? "sumiu" : "sem-registro",
+    };
+
+    /// <summary>A forma de cada estado, além da cor: mais (novo), visto (resolvido), igual (continua) e interrogação (sem registro, neutro).</summary>
+    internal static string Sinal(RegiaoComparada r) => r.Mudanca switch
+    {
+        MudancaNoCorpo.Apareceu => "+",
+        MudancaNoCorpo.Continua => "=",
+        _ => r.AvaliadaDepois ? "✓" : "?",
+    };
+
+    private static string Tom(RegiaoComparada r) => r.Mudanca switch
+    {
+        MudancaNoCorpo.Apareceu => "atencao",
+        MudancaNoCorpo.Continua => "contorno",
+        _ => r.AvaliadaDepois ? "sucesso" : string.Empty,
+    };
+}

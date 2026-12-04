@@ -22,11 +22,14 @@
         </div>
     </div>
 
-    @if (Historico is { } h)
+    @if (Vista is { } h)
     {
         <Aviso Tipo="info" data-historico-no-mapa><span class="linha linha--quebra g-8"><span class="cresce">Evolução de @Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(h.Em).DateTime)) · @h.Profissional: só leitura. As cores são as daquele dia.</span>
-            <Botao Tipo="texto" Compacto="true" OnClick="OnVoltarAoDeHoje" data-acao="voltar-ao-de-hoje">Voltar ao de hoje</Botao></span></Aviso>
+            <Botao Tipo="texto" Compacto="true" OnClick="() => VerDiaAsync(null)" data-acao="voltar-ao-de-hoje">Voltar ao de hoje</Botao></span></Aviso>
     }
+
+    @* v111, "O corpo no tempo": as datas com regiões avaliadas, para ver cada uma e comparar duas. Sem data anterior, nada aparece. *@
+    <ParteSegura Nome="O corpo no tempo"><CorpoNoTempoNoMapa Atendimento="Atendimento" Evolucoes="@(_mapa?.Evolucoes ?? [])" Vista="@Vista?.AtendimentoId" OnVer="VerDiaAsync" OnFocar="FocarAsync" /></ParteSegura>
 
     <div class="mapa-corpo">
         <div class="pilha g-8 mapa-corpo__figura">
@@ -59,7 +62,7 @@
                         <p data-achado>@achado.Achado@(achado.Lado is { } l ? $" ({RegioesDoCorpo.Rotulo(l).ToLowerInvariant()})" : null)</p>
                         @if (achado.Conduta is { } cd) {<p class="t-12 suave">Conduta: @cd</p>}
                         @if (achado.Adendo) {<p class="t-12 suave" data-marca-adendo><Selo Texto="Adendo" Tipo="contorno" /> @Formato.DataHora(achado.Em) · @achado.Autor</p>}
-                        @if (Historico is null && Atendimento.ExamePorRegiao.Where(x => x.Regiao == r.Chave && x.Id != achado.Id).ToList() is { Count: > 0 } antes)
+                        @if (Vista is null && Atendimento.ExamePorRegiao.Where(x => x.Regiao == r.Chave && x.Id != achado.Id).ToList() is { Count: > 0 } antes)
                         {
                             @* Nada se apaga: o assinado e os adendos anteriores ficam à vista, do mais antigo ao mais novo. *@
                             <ul class="lista-simples t-12" aria-label="Antes" data-registros-anteriores>
@@ -79,7 +82,7 @@
                         <div><Botao Tipo="principal" Compacto="true" OnClick="() => AbrirAvaliacao(r)" data-acao="avaliar-regiao">@(achado is null || EmAdendo ? "Avaliar esta região" : "Editar avaliação")</Botao></div>
                         @if (EmAdendo) {<p class="t-12 suave" data-dica-adendo>Atendimento finalizado: entra como adendo, com data, hora e o seu nome. O assinado fica como está.</p>}
                     }
-                    else if (Historico is null)
+                    else if (Vista is null)
                     {
                         <p class="t-12 suave" data-so-leitura>@(Atendimento.Finalizado ? "Atendimento finalizado: só o profissional que atendeu acrescenta adendo." : "Você vê; só o profissional do atendimento avalia.")</p>
                     }
@@ -207,12 +210,19 @@
 
     [Parameter] public EventCallback OnVoltarAoDeHoje { get; set; }
 
-    private IReadOnlyList<AchadoPorRegiaoNaTela> Achados => Historico?.Achados ?? Atendimento.ExameAtualPorRegiao;
+    /// <summary>v111: o dia escolhido em "O corpo no tempo". O 3D não monta de novo: só as cores mudam para as daquele dia.</summary>
+    private EvolucaoNoMapa? _noTempo;
 
-    private bool PodeEditar => Historico is null && Atendimento.PodeEditar;
+    /// <summary>O dia antigo à vista (o da linha do tempo ou o que veio da aba Evoluções); nulo: o atendimento de hoje.</summary>
+    private EvolucaoNoMapa? Vista => _noTempo ?? Historico;
+
+    /// <summary>De uma data antiga, o último registro de cada região (o adendo vale sobre o assinado), como na comparação.</summary>
+    private IReadOnlyList<AchadoPorRegiaoNaTela> Achados => Vista is { } v ? CorpoNoTempo.UltimoDeCadaRegiao(v.Achados) : Atendimento.ExameAtualPorRegiao;
+
+    private bool PodeEditar => Vista is null && Atendimento.PodeEditar;
 
     /// <summary>Avalia a região: no atendimento aberto, direto; no finalizado, como adendo (só quem atendeu; Master e Gerente não).</summary>
-    private bool PodeAvaliar => Historico is null && (Atendimento.PodeEditar || Atendimento.PodeAdendar);
+    private bool PodeAvaliar => Vista is null && (Atendimento.PodeEditar || Atendimento.PodeAdendar);
 
     private bool EmAdendo => Atendimento.Finalizado;
 
@@ -354,6 +364,8 @@
                 new { modelo = Arquivos.Endereco("mapa3d/corpo-bp3d.glb"), desenho = Arquivos.Endereco("mapa3d/mapa3d.js") });
             if (_estadoDoMapa == "pronto")
             {
+                // A data à vista pode ter mudado enquanto o 3D carregava: as cores são sempre as de agora.
+                await PintarAsync();
                 await _modulo.InvokeVoidAsync("filtro", IdDoMapa, _filtro);
                 if (_regiao is { } k) await _modulo.InvokeVoidAsync("selecionar", IdDoMapa, k);
             }
@@ -388,6 +400,32 @@
         _filtro = filtro;
         if (Escolhida is { } r && !Visiveis.Contains(r)) _regiao = null;
         await ChamarMapaAsync("filtro", filtro);
+    }
+
+    /// <summary>"O corpo no tempo": mostra o mapa de outro atendimento (só leitura) ou volta ao de hoje (nulo).</summary>
+    private async Task VerDiaAsync(Guid? atendimentoId)
+    {
+        _noTempo = atendimentoId is { } id ? _mapa?.Evolucoes.FirstOrDefault(e => e.AtendimentoId == id) : null;
+        if (_noTempo is null && Historico is not null)
+        {
+            await OnVoltarAoDeHoje.InvokeAsync();
+            return;
+        }
+
+        await PintarAsync();
+    }
+
+    private async Task PintarAsync()
+    {
+        foreach (var r in RegioesDoCorpo.Todas) await ChamarEstadoAsync(r.Chave, Classe(AchadoDe(r.Chave)?.Estado));
+    }
+
+    /// <summary>"O corpo no tempo": o toque na lista da comparação escolhe a região aqui e no 3D (trocando o filtro, se preciso).</summary>
+    private async Task FocarAsync(string chave)
+    {
+        if (RegioesDoCorpo.Achar(chave) is not { } r) return;
+        if (!Visiveis.Contains(r)) await FiltrarAsync(r.Grupo == RegioesDoCorpo.Pele ? RegioesDoCorpo.Pele : RegioesDoCorpo.Corpo);
+        await EscolherAsync(r.Chave);
     }
 
     private async Task ChamarMapaAsync(string funcao, string valor)
