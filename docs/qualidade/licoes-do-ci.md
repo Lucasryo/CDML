@@ -378,3 +378,18 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 
 - O que aconteceu (v110, revisão da Qualidade do 7846feef): desfazer a falta chamava a regra de sempre da conta (`AlinharAsync`), que relança pela tabela. A conta cancelada pela falta podia ter o valor combinado no "Ajustar valor" (R$ 150 com a tabela a R$ 200) ou ser cortesia (R$ 0): o balcão voltaria a cobrar a tabela, sem aviso. A trilha ainda dizia "o preço não existia na marcação", o que era falso. No mesmo commit, o Design viu o botão da linha girando "gravando" com a confirmação aberta: o Botao gira enquanto o OnClick não termina, e o OnClick esperava a resposta da pergunta.
 - Regra: o desfazer de um ato que cancelou dinheiro lê o que ele cancelou e devolve aquilo (o valor, o ajuste, a cortesia), num lugar só da regra (`ContaDoAgendamento.VoltarDaFaltaSemSalvarAsync`), com a trilha e o motivo do desfazer. O teste no banco passa por cada forma do valor (tabela, combinado, cortesia), e a prova negativa troca pela regra de sempre. Botão que pergunta antes de gravar recebe `Gravando` ligado à gravação de verdade (`LinhasNaHora.Grava`), e o bUnit confere `aria-busy` com a pergunta aberta.
+
+## 59. Lista com ação na linha: `lista-fio--linhas` não quebra no celular
+
+- O que aconteceu (v111, Radar do dia): a linha "o que pede atenção" tinha selo, nome, o motivo e um botão dentro de `ul.lista-fio.lista-fio--linhas`. A variante `--linhas` põe o `li` em linha (flex-direction: row) e ganha da `.pilha` posta no próprio `li`; em 390 o botão "Completar a guia" saiu 77 px para fora do cartão. O robô filtrado (`TelaCortada.EspremidoPorDentroAsync`) pegou; no bUnit e em 1366 estava certo.
+- Regra: linha de lista com botão ou com frase longa usa `lista-fio` (coluna). `lista-fio--linhas` é só para a linha curta de uma frase (selo + texto). Tela nova com lista passa pelo robô em 390 antes da revisão.
+
+## 60. Média do histórico: dia sem atendimento não entra na conta
+
+- O que aconteceu (v111, Radar do dia): a média das 4 últimas semanas contava a semana que só tinha falta ou só um recebimento; na prévia a tela disse "a média foi de 0 atendimentos e R$ 0,00 recebido" e comparou o dia com zero.
+- Regra: comparação com o histórico só usa o dia que teve atendimento, e pede um mínimo de dias (`LimiaresDoRadar.SemanasMinimas`); sem base, a frase diz que ainda não há o que comparar, não mostra zero. O teste cobre a semana vazia e a base insuficiente.
+
+## 61. Robô local com a variável errada sai "pulado", não reprovado
+
+- O que aconteceu (v111): `CDML_ROBOS=1 dotnet test --filter ...` devolveu "Skipped: 3" em 1,5 s. O modo que roda o roteiro é `CDML_ROBOS=roteiro` (lição 10.4); com outro valor o robô nem abre o navegador.
+- Regra: no resultado do robô local, conferir "Passed: N" com N igual ao número de testes do filtro e "Skipped" ausente. "Pulado" não é prova.

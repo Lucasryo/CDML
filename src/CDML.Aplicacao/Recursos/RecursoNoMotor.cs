@@ -21,4 +21,24 @@ public static class RecursoNoMotor
         }
 #pragma warning restore CA1031
     }
+
+    /// <summary>
+    /// v111: a pergunta de uma rotina de fundo, que não tem ninguém na tela: vale o ambiente desta instalação (e o padrão). O
+    /// mesmo cuidado: sem o serviço, ou com a leitura falhando, LIGADO (a rotina não para porque o recurso não foi lido).
+    /// </summary>
+    public static async Task<bool> LigadoNoAmbienteAsync(IServiceProvider servicos, string chave, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(servicos);
+        try
+        {
+            return servicos.GetService(typeof(IServicoDeRecursos)) is not IServicoDeRecursos recursos
+                || await recursos.EstaLigadoParaAsync(chave, null, ct).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // qualquer falha (montar o serviço ou ler) vira o padrão: ligado
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return true;
+        }
+#pragma warning restore CA1031
+    }
 }

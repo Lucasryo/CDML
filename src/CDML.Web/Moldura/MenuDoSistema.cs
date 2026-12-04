@@ -49,7 +49,7 @@ public static class MenuDoSistema
             Porta(PortasDaClinica.Agenda, "calendario", "pedidos-do-portal", 'A'),
             new("recepcao/pacientes", "Pacientes", "pessoa", Atalho: 'P'),
             // Caixa simples (dono, 26/11/2026): o Caixa virou Entradas e saídas, uma tela só, sem abrir nem fechar. O /caixa antigo leva a ela.
-            new("recepcao/caixa", "Entradas e saídas", "dinheiro", Atalho: 'B'),
+            Porta(PortasDoFinanceiro.EntradasESaidas, "dinheiro", atalho: 'B'),   // v111: com a visão Radar do dia
             Porta(PortasDaClinica.ContatoComPacientes, "chat"),
             new("recepcao/pendencias", "Recados e pendências", "arquivo"),
             // v89 (dono, 28/11/2026): "Vendas" vira "Pacotes"; Orçamentos sai do menu (a rota segue abrindo para link antigo).
