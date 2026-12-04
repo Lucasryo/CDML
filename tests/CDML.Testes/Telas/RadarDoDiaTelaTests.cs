@@ -65,7 +65,7 @@ public class RadarDoDiaTelaTests : ContextoDasTelas
         t.Find("[data-tudo-batendo]").TextContent.Should().Contain("Está tudo batendo");
         t.FindAll("[data-achados]").Should().BeEmpty();
         t.Find("[data-conta=atendidos]").TextContent.Should().Contain("Atendidos que pagam na clínica: 26. Com conta ou recebimento: 26.");
-        t.Find("[data-conta=recebido]").TextContent.Replace('\u00a0', ' ').Should().Contain("Recebido R$ 4.810,50 = entradas R$ 5.000,00 − estornos R$ 189,50.");
+        t.Find("[data-conta=recebido]").TextContent.Replace('\u00a0', ' ').Should().Contain("Recebido R$ 4.810,50 = entradas R$ 5.000,00 − devoluções R$ 189,50.");
         t.Find("[data-conta=formas]").TextContent.Replace('\u00a0', ' ').Should().Contain("R$ 4.810,50");
     }
 

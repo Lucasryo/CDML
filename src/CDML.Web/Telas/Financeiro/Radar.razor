@@ -38,7 +38,7 @@
         <FaixaDeIndicadores Colunas="3" Rotulo="O dia">
             <Indicador Rotulo="Atendidos" Indice="0" Apoio="@ApoioDosAtendidos(d)" data-numero="atendidos"><span class="num">@d.DoDia.Atendidos.ToString(Formato.PtBr)</span></Indicador>
             <Indicador Rotulo="Faturado" Indice="1" Apoio="o valor dos atendimentos feitos" data-numero="faturado"><Valor Quantia="d.DoDia.Faturado" /></Indicador>
-            <Indicador Rotulo="Recebido" Indice="2" Apoio="o que entrou menos os estornos" data-numero="recebido"><Valor Quantia="d.DoDia.Recebido" /></Indicador>
+            <Indicador Rotulo="Recebido" Indice="2" Apoio="o que entrou menos as devoluções" data-numero="recebido"><Valor Quantia="d.DoDia.Recebido" /></Indicador>
         </FaixaDeIndicadores>
 
         <section class="cartao pilha g-8" aria-labelledby="radar-resumo" data-resumo-do-radar>
@@ -75,7 +75,7 @@
             <h2 id="radar-prova" class="t-16 forte">As três contas do dia</h2>
             <ul class="lista-fio lista-fio--linhas">
                 @Conta("atendidos", d.Prova.AtendidosBatem, $"Atendidos que pagam na clínica: {d.Prova.AtendidosQuePagam.ToString(Formato.PtBr)}. Com conta ou recebimento: {d.Prova.ComConta.ToString(Formato.PtBr)}.")
-                @Conta("recebido", d.Prova.RecebidoBate, $"Recebido {Formato.Dinheiro(d.Prova.Recebido)} = entradas {Formato.Dinheiro(d.Prova.Entradas)} − estornos {Formato.Dinheiro(d.Prova.Estornos)}.")
+                @Conta("recebido", d.Prova.RecebidoBate, $"Recebido {Formato.Dinheiro(d.Prova.Recebido)} = entradas {Formato.Dinheiro(d.Prova.Entradas)} − devoluções {Formato.Dinheiro(d.Prova.Estornos)}.")
                 @Conta("formas", d.Prova.FormasBatem, $"A soma por forma de pagamento dá {Formato.Dinheiro(d.Prova.SomaDasFormas)}, o mesmo recebido.")
             </ul>
         </section>
