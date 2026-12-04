@@ -5,7 +5,8 @@ Uso:
   python3 tools/conferir-linha-reservada.py   (roda no CI junto com os outros tools/conferir-*.py)
 
 Reprova, em tests/CDML.Robos/Roteiro, a escolha de uma linha da Recepção do dia pela POSIÇÃO (.First ou .Last sobre a linha
-que tem um botão `data-acao-rapida`: Chegou, Faltou, Receber…) sem dizer de quem é a linha. A ordem dessas linhas muda com a
+que tem um botão `data-acao-rapida`: Chegou, Faltou, Receber…, ou a linha pela situação, `tr[data-situacao=…]`), em qualquer
+ponto do comando (.First; .First.Locator(…), .Last, .Nth(n)), sem dizer de quem é a linha. A ordem dessas linhas muda com a
 hora do job, e a prévia é uma só: o robô pega o paciente de outro robô (v111: seis rodadas de CI).
 O comando que escolhe a linha precisa de UMA destas duas coisas:
 - `Reservados.` no mesmo comando: o paciente reservado do robô (`Reservados.LinhaQuePassouDoHorarioAsync`) ou, em quem só
@@ -20,9 +21,11 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 ROTEIRO = RAIZ / "tests" / "CDML.Robos" / "Roteiro"
-LINHA = re.compile(r"data-linha|tbody tr")
-ACAO = re.compile(r"data-acao-rapida")
-POSICAO = re.compile(r"\.(First|Last)\s*;")
+LINHA = re.compile(r"data-linha|tbody tr|tr\[data-situacao")
+ACAO = re.compile(r"data-acao-rapida|data-situacao")
+# v113: a posição em qualquer lugar do comando (.First; .First.Locator(...) .First.ClickAsync() .Last) .Nth(0)), não só no fim.
+# O (?!\s*\() deixa de fora o .First(...) e o .Last(...) do LINQ.
+POSICAO = re.compile(r"\.(First|Last)\b(?!\s*\()|\.Nth\(")
 PELO_NOME = "// linha-pelo-nome"
 
 

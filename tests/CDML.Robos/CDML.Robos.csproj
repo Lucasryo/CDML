@@ -3,14 +3,16 @@
   <!-- Os robôs: um navegador de verdade (Playwright) usando o sistema com dados fictícios.
        Sem CDML_ROBOS, todos aparecem como pulados: o "dotnet test" de sempre não muda. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- v113: axe-core para a acessibilidade do portal. O pacote é MIT; o axe-core que ele traz (Deque.AxeCore.Commons) é MPL-2.0 e fica só nos robôs. -->
+    <PackageReference Include="Deque.AxeCore.Playwright" Version="4.14.0" />
     <PackageReference Include="FluentAssertions" Version="6.12.1" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />

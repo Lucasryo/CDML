@@ -17,7 +17,8 @@ namespace CDML.Aplicacao.Recepcao;
 /// (nome civil, CPF, contato, consentimento) e a ficha da recepção (<see cref="Paciente"/>, mesmo Id). A carteirinha é a mesma
 /// do faturamento. Os dois (contraparte e ficha) e a trilha entram num salvamento só.
 /// </summary>
-public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
+public sealed partial class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
+    BuscaParecida.IBuscaParecidaDePacientes? parecida = null, CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDePacientes
 {
     public async Task<IReadOnlyList<PacienteNaLista>> BuscarAsync(string? texto, int limite = 50, CancellationToken ct = default)
@@ -28,8 +29,9 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         if (!Usuario.Pode(PermissoesDoFinanceiro.Lancar) && !Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender)) ExigirLeitura(PermissoesDaRecepcao.Ver);
         var (q, temTexto) = ConsultaDaBusca(texto, FiltroDePacientes.Nenhum);
         var ordenada = temTexto ? q.OrderBy(l => l.Nome).ThenBy(l => l.Id) : q.OrderByDescending(l => l.CriadaEm).ThenBy(l => l.Id);
-        var linhas = await Dados.ListarAsync(ordenada.Take(Math.Clamp(limite, 1, 200)), ct).ConfigureAwait(false);
-        return await NaListaAsync(linhas, ct).ConfigureAwait(false);
+        var cabem = Math.Clamp(limite, 1, 200);
+        var linhas = await Dados.ListarAsync(ordenada.Take(cabem), ct).ConfigureAwait(false);
+        return await ComParecidosAsync(texto, await NaListaAsync(linhas, ct).ConfigureAwait(false), cabem, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -70,6 +72,8 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         }
 
         var achados = await Dados.ContarAsync(q, ct).ConfigureAwait(false);
+        // v113: ninguém com esse nome exato ou trecho: os de nome parecido, marcados (a busca que perdoa erro de digitação).
+        if (achados == 0 && temTexto && await SoParecidosAsync(pedido, filtro, tamanho, cadastro, ct).ConfigureAwait(false) is { } parecidos) return parecidos;
         var incompletas = await Dados.ContarAsync(q.Where(l => !l.TemFicha || l.Nascimento == null || l.PreCadastro), ct).ConfigureAwait(false);
         var comHorario = await Dados.ContarAsync(q.Where(l => marcados.Any(a => a.PacienteId == l.Id)), ct).ConfigureAwait(false);
         var daAba = pedido.SoFichaIncompleta ? q.Where(l => !l.TemFicha || l.Nascimento == null || l.PreCadastro) : q;
@@ -254,7 +258,8 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
     public async Task<IReadOnlyList<PossivelRepeticao>> PossiveisRepeticoesAsync(string? nome, DateOnly? nascimento, Guid? ignorar = null, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        return await RepeticoesAsync(nome, nascimento, ignorar, ct).ConfigureAwait(false);
+        var repetidos = await RepeticoesAsync(nome, nascimento, ignorar, ct).ConfigureAwait(false);
+        return repetidos.Count > 0 || nome is null || nascimento is null ? repetidos : await RepeticoesParecidasAsync(nome, nascimento.Value, ignorar, ct).ConfigureAwait(false);
     }
 
     public Task<Resultado<Guid>> CadastrarAsync(DadosDoPaciente dados, CancellationToken ct = default) =>
@@ -537,6 +542,7 @@ public sealed class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuarioAtual u
         }
 
         var repetidos = await RepeticoesAsync(d.Nome, d.DataDeNascimento, proprio, ct).ConfigureAwait(false);
+        if (repetidos.Count == 0 && d.Nome is { } nome && d.DataDeNascimento is { } nascimento) repetidos = await RepeticoesParecidasAsync(nome, nascimento, proprio, ct).ConfigureAwait(false);
         if (repetidos.Count > 0)
         {
             var r = repetidos[0];

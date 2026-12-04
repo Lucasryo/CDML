@@ -1,0 +1,147 @@
+@page "/gestao/erros"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDaGestao.VerSituacao)]
+@using CDML.Aplicacao.Gestao
+@using CDML.Aplicacao.Situacao
+@inject IServicoDaCaixaDeErros Caixa
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<CaixaDeErrosDoSistema> Log
+@inject Notificacoes Notificacoes
+@inject CDML.Web.Situacao.ErrosPorGravar PorGravar
+@* Gestão › Auditoria › Erros do sistema (v113, caixa de erros própria). Cada erro não tratado, agrupado pela assinatura (o tipo e
+   o caminho no código), com quantas vezes aconteceu, a primeira e a última vez, a versão e a tela. NUNCA dado de paciente: a
+   caixa não guarda a mensagem do erro, o que alguém digitou nem o endereço com identificador (a tela vem pelo molde,
+   "/pacientes/{id}"). "Marcar como resolvido" tira da lista, com trilha na auditoria; se o erro voltar, reabre sozinho.
+   Só o Master (Gestao.VerSituacao), na mesma porta da Situação do sistema. *@
+
+<PageTitle>Erros do sistema · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Erros do sistema" Serve="Cada erro do sistema, agrupado: quantas vezes e em que tela.">
+    <Acoes><Botao OnClick="CarregarAsync" data-acao="atualizar-erros">Atualizar</Botao></Acoes>
+</CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.Auditoria" Ativa="erros" />
+
+@if (_recusa is not null) {<Aviso Tipo="erro" data-recusa>@_recusa</Aviso>}
+@* A caixa que não consegue gravar (tabela ausente, banco fora do ar) diz isso na tela: caixa vazia não pode se ler como "sem erro". *@
+@if (PorGravar.NaoGravaDesde is { } desde)
+{
+    <Aviso Tipo="erro" data-caixa-sem-gravar>A caixa não está gravando desde @Formato.DataHora(desde). @Esperam(PorGravar.Esperando) A lista abaixo só tem o que foi gravado antes disso.</Aviso>
+}
+@if (PorGravar.Descartados > 0)
+{
+    <Aviso Tipo="atencao" data-erros-de-fora>@DeFora(PorGravar.Descartados) de fora da caixa por falta de espaço: houve erros diferentes demais ao mesmo tempo.</Aviso>
+}
+
+@if (_leitura.Estado == EstadoDaLeitura.Falha)
+{
+    <FalhaAoCarregar Titulo="A caixa de erros não foi lida" Texto="Nada foi alterado. Tente de novo em instantes." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+}
+else if (_leitura.Dado is not { } caixa)
+{
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else
+{
+    <div class="linha linha--quebra entre g-8" data-resumo-da-caixa>
+        <p class="t-14" role="status"><span class="forte" data-numero="abertos">@caixa.Abertos</span> em aberto, <span class="forte" data-numero="resolvidos">@caixa.Resolvidos</span> @(caixa.Resolvidos == 1 ? "resolvido" : "resolvidos").</p>
+        <Interruptor Valor="_comResolvidos" ValorChanged="MostrarResolvidosAsync" Rotulo="Mostrar os resolvidos" data-acao="mostrar-resolvidos" />
+    </div>
+
+    @if (caixa.Erros.Count == 0)
+    {
+        @if (PorGravar.NaoGravaDesde is null)
+        {
+            <EstadoVazio Titulo="@(_comResolvidos ? "Nenhum erro registrado" : "Nenhum erro em aberto")"
+                         Texto="@(_comResolvidos ? "Quando o sistema tiver um erro, ele aparece aqui em até um minuto." : "Tudo o que apareceu já foi marcado como resolvido, ou o sistema não teve erro.")" />
+        }
+        else
+        {
+            <EstadoVazio Titulo="Nada gravado na caixa" Texto="A caixa não está conseguindo gravar: o aviso acima diz desde quando e quantos erros esperam." />
+        }
+    }
+    else
+    {
+        <ul class="lista-fio" data-erros aria-label="Erros do sistema">
+            @foreach (var e in caixa.Erros)
+            {
+                <li data-erro="@e.Id" data-resolvido="@(e.ResolvidoEm is not null ? "sim" : "nao")">
+                    <div class="linha linha--quebra g-8">
+                        <h2 class="t-16 forte quebra" data-tipo>@e.Tipo</h2>
+                        <Selo Texto="@Vezes(e.Vezes)" Tipo="contorno" data-vezes />
+                        @if (e.ResolvidoEm is not null) {<Selo Texto="Resolvido" Tipo="sucesso" />}
+                        @if (e.Reaberturas > 0) {<Selo Texto="@(e.Reaberturas == 1 ? "Voltou depois de resolvido" : $"Voltou {e.Reaberturas} vezes depois de resolvido")" Tipo="atencao" data-voltou />}
+                    </div>
+                    <p class="t-14 quebra" data-local>Onde: @e.Local</p>
+                    <p class="t-12 suave" data-quando>
+                        Tela <span class="forte">@e.Tela</span> · versão @e.Versao · primeira vez @Formato.DataHora(e.PrimeiraVez) · última vez @Formato.DataHora(e.UltimaVez)
+                        @if (e.ResolvidoEm is { } r) {<text> · resolvido por @e.ResolvidoPor em @Formato.DataHora(r)</text>}
+                    </p>
+                    <details data-pilha>
+                        <summary>Caminho no código (para o suporte)</summary>
+                        <ol class="t-12 suave">
+                            @foreach (var passo in e.Pilha) {<li class="quebra">@passo</li>}
+                        </ol>
+                    </details>
+                    @if (e.ResolvidoEm is null)
+                    {
+                        <div><Botao Compacto="true" OnClick="() => ResolverAsync(e)" Gravando="@(_resolvendo == e.Id)" RotuloAoGravar="Marcando…"
+                                    RotuloAcessivel="@($"Marcar como resolvido: {e.Tipo} em {e.Local}")" data-acao="resolver-erro">Marcar como resolvido</Botao></div>
+                    }
+                </li>
+            }
+        </ul>
+        <p class="t-12 suave" data-privacidade>A caixa não guarda dado de paciente nem o que foi digitado: só o tipo do erro, o caminho no código e a tela.</p>
+        @if (caixa.Erros.Count >= ServicoDaCaixaDeErros.NaLista)
+        {
+            <p class="t-12 suave" data-so-os-recentes>A lista mostra os @ServicoDaCaixaDeErros.NaLista mais recentes.</p>
+        }
+    }
+}
+
+@code {
+    private readonly Leitura<CaixaDeErros> _leitura = new();
+    private bool _comResolvidos;
+    private Guid? _resolvendo;
+    private string? _recusa;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Caixa.ListarAsync(_comResolvidos, ct), null, () => Relogio.Agora,
+        ex => Log.LogWarning("A caixa de erros não foi lida ({Tipo}).", ex.GetType().Name));
+
+    private Task MostrarResolvidosAsync(bool mostrar)
+    {
+        _comResolvidos = mostrar;
+        return CarregarAsync();
+    }
+
+    private async Task ResolverAsync(ErroNaCaixa erro)
+    {
+        if (_resolvendo is not null) return;
+        _resolvendo = erro.Id;
+        _recusa = null;
+        try
+        {
+            var r = await Caixa.ResolverAsync(erro.Id);
+            if (r.Sucesso)
+            {
+                Notificacoes.Sucesso("Marcado como resolvido.");
+            }
+            else
+            {
+                _recusa = r.Mensagem;
+                Notificacoes.Erro(r.Mensagem ?? "Não foi possível marcar como resolvido.");
+            }
+
+            await CarregarAsync();
+        }
+        finally
+        {
+            _resolvendo = null;
+        }
+    }
+
+    public static string Vezes(long vezes) => vezes == 1 ? "1 vez" : vezes.ToString("N0", Formato.PtBr) + " vezes";
+
+    public static string DeFora(long quantos) => quantos == 1 ? "1 erro ficou" : $"{quantos.ToString("N0", Formato.PtBr)} erros ficaram";
+
+    public static string Esperam(long quantos) => quantos == 1 ? "1 erro espera a gravação." : $"{quantos.ToString("N0", Formato.PtBr)} erros esperam a gravação.";
+}

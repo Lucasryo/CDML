@@ -118,7 +118,7 @@ public static partial class ConferenciaAntesDeAssinar
         var direitoNoTitulo = Direito().IsMatch(planoDoTitulo);
         var esquerdoNoTitulo = Esquerdo().IsMatch(planoDoTitulo);
         if (direitoNoTitulo == esquerdoNoTitulo) return avisos;
-        var doTitulo = (direitoNoTitulo ? Direito() : Esquerdo()).Matches(plano).Count;
+        var doTitulo = (direitoNoTitulo ? Direito() : Esquerdo()).Count(plano);
         var contrarios = (direitoNoTitulo ? Esquerdo() : Direito()).Matches(plano);
         if (contrarios.Count > doTitulo)
         {

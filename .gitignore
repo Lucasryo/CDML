@@ -15,3 +15,6 @@ __pycache__/
 
 # v98 (item 15): os relatos do "Algo não funcionou?" (pasta do servidor, nunca no repositório)
 src/CDML.Web/relatos/
+
+# v113: imagens de referência da máquina de quem roda os robôs (só as do CI são versionadas; lição 66)
+tests/CDML.Robos/Imagens/local/

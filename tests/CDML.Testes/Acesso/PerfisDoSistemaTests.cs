@@ -30,7 +30,7 @@ public class PerfisDoSistemaTests
         // ClassificacaoDasPermissoes, e esta lista muda junto, no mesmo PR.
         Catalogo.Todas.Where(p => ClassificacaoDasPermissoes.EhAdministracao(p.Codigo)).Select(p => p.Codigo)
             .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico", "Acessos.Recursos", "Integracoes.Configurar", "Cobranca.ConfigurarRegua",
-                "Consultorio.EmitirEmNome");
+                "Consultorio.EmitirEmNome", "Gestao.VerSituacao");
         Catalogo.Todas.Where(p => ClassificacaoDasPermissoes.SoDoMaster(p.Codigo)).Select(p => p.Codigo)
             .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico", "Acessos.Recursos");
         ClassificacaoDasPermissoes.ConfiguracaoSensivel.Should().OnlyContain(c => Catalogo.Existe(c), "a lista não pode citar permissão que não existe");

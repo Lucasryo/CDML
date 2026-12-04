@@ -430,7 +430,7 @@
     }
 
     /// <summary>Quem hospeda conta que um afetado foi remarcado (o nome entra na lista do que foi feito).</summary>
-    public void Remarcado(string paciente) => _remarcados.Add(paciente);
+    public void Remarcado(string paciente) { _remarcados.Add(paciente); StateHasChanged(); } // .NET 10: chamado por referência; o redesenho de quem chamou não redesenha mais este componente
 
     private async Task FecharAsync()
     {

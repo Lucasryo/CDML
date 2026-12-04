@@ -76,7 +76,9 @@ public class NovidadesVistasNoBancoTests
         async Task<List<string>> NovidadesAsync()
         {
             var desligados = await a.Servico<IServicoDeRecursos>().DesligadosAsync();
-            return NovidadesDaVersao.Para(CatalogoDeRecursos.Todos, desligados, MenuDoSistema.Grupos, _ => true).Select(n => n.Chave).ToList();
+            // O catálogo como era na v111: a rodada seguinte (v113 em diante) traz as novidades dela, e esta prova é da regra do desligar.
+            var ateV111 = CatalogoDeRecursos.Todos.Where(d => NovidadesDaVersao.Numero(d.NovoDesde) is not > 111).ToList();
+            return NovidadesDaVersao.Para(ateV111, desligados, MenuDoSistema.Grupos, _ => true).Select(n => n.Chave).ToList();
         }
 
         (await NovidadesAsync()).Should().Contain([RecursosDaGestaoV111.QuemChamarDeVolta, RecursosDaGestaoV111.FolhaDeAtalhos]);

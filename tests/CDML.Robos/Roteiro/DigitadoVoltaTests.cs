@@ -1,0 +1,72 @@
+using System.Text.RegularExpressions;
+using CDML.Robos.Apoio;
+using FluentAssertions;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace CDML.Robos.Roteiro;
+
+/// <summary>
+/// v113 (.NET 10): o que o médico digitou e ainda não emitiu volta depois da queda da conexão, sem recarregar a página.
+/// O robô abre um atendimento, digita a receita e o pedido de exame (sem emitir), pausa o circuito (o servidor guarda o estado e
+/// descarta o circuito, como faz com quem ficou minutos sem rede) e retoma: o Blazor abre um circuito NOVO e a tela devolve o que
+/// estava digitado (Design/GuardaDoDigitado). Prova também que, pausado, o aviso bloqueia a tela, e que a página não recarregou.
+/// </summary>
+public sealed class DigitadoVoltaTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
+{
+    private const string Receita = "Paracetamol 750 mg, 1 comprimido de 8 em 8 horas se dor, por 3 dias"; // sem alerta de alergia na semente
+    private const string Exame = "Hemograma completo";
+
+    [FatoDoRoteiro]
+    public Task Receita_digitada_volta_depois_da_queda_em_1366() => VoltaAsync(1366, 800);
+
+    [FatoDoRoteiro]
+    public Task Receita_digitada_volta_depois_da_queda_em_390() => VoltaAsync(390, 844);
+
+    private Task VoltaAsync(int largura, int altura) => RodarAsync($"Digitado volta · {largura}", async s =>
+    {
+        var p = s.Pagina;
+        await p.GotoAsync("/previa/ver-como?perfil=profissional");
+        await s.EsperarAsync();
+        await s.IrParaAsync("/consultorio");
+
+        s.Passo("abrir um atendimento");
+        await p.Locator("[data-acao=atender-proximo]:not([disabled]), [data-acao=atender]:not([disabled]), [data-acao=atender-sem-chegada]:not([disabled])").First.ClickAsync();
+        await p.WaitForURLAsync("**/consultorio/atendimento/**");
+        await s.EsperarAsync();
+
+        s.Passo("digitar a receita e o exame, sem emitir");
+        await p.Locator("#at-itens").FillAsync(Receita);
+        await p.Locator("#at-exame").FillAsync(Exame);
+        await p.Locator("#at-exame").PressAsync("Tab"); // o campo grava o valor na tela ao sair dele
+        await s.EsperarAsync();
+        await p.EvaluateAsync("() => { window.cdmlAntesDaQueda = true; }");
+
+        s.Passo("pausar o circuito: o servidor guarda o estado e descarta o circuito");
+        (await p.EvaluateAsync<bool>("() => Blazor.pauseCircuit()")).Should().BeTrue("o servidor aceita pausar o circuito");
+        await Expect(p.Locator("#components-reconnect-modal")).ToBeVisibleAsync();
+        (await p.EvaluateAsync<bool>("() => !!document.querySelector('#at-itens').closest('[inert]')")).Should().BeTrue("pausado, nada atrás do aviso recebe clique");
+
+        s.Passo("retomar: circuito novo com o que estava digitado");
+        (await p.EvaluateAsync<bool>("() => Blazor.resumeCircuit()")).Should().BeTrue("o servidor devolve o estado guardado");
+        await Expect(p.Locator("#components-reconnect-modal")).ToBeHiddenAsync(new() { Timeout = 15_000 });
+        await Expect(p.Locator("#at-itens")).ToHaveValueAsync(Receita, new() { Timeout = 15_000 });
+        await Expect(p.Locator("#at-exame")).ToHaveValueAsync(Exame);
+        (await p.EvaluateAsync<bool>("() => window.cdmlAntesDaQueda === true")).Should().BeTrue("a página não recarregou: o circuito foi retomado");
+        (await p.EvaluateAsync<bool>("() => document.querySelector('[inert]') === null")).Should().BeTrue("nada fica bloqueado depois de voltar");
+
+        s.Passo("a tela retomada grava: emitir a receita");
+        await p.Locator("[data-acao=gerar-receita]").ClickAsync();
+        var pergunta = p.Locator("[role=alertdialog]:not(#components-reconnect-modal)"); // "Emitir a receita de …?"
+        await Expect(pergunta.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await pergunta.First.Locator("button").Last.ClickAsync();
+        await Expect(p.Locator("[data-acao=imprimir-receita]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(p.Locator("#at-itens")).ToHaveValueAsync(string.Empty);
+
+        // A pausa provocada deixa no console os avisos de conexão do Blazor: são deste robô, não defeito.
+        var restantes = (await s.Vigia.ConferirAsync(p))
+            .Where(x => !Regex.IsMatch(x, "negotiat|connection|conex|WebSocket|circuit|reconnect|paus|resum", RegexOptions.IgnoreCase))
+            .ToList();
+        restantes.Should().BeEmpty();
+    }, largura, altura, toque: largura < 1024);
+}

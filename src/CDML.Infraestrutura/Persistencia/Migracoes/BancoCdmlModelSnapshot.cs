@@ -19,7 +19,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("cdml")
-                .HasAnnotation("ProductVersion", "8.0.11")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -149,7 +149,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<int>("Partida")
                         .HasColumnType("integer");
 
-                    b.Property<List<string>>("Permissoes")
+                    b.PrimitiveCollection<List<string>>("Permissoes")
                         .IsRequired()
                         .HasColumnType("text[]");
 
@@ -217,11 +217,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<Guid>("PerfilId")
                         .HasColumnType("uuid");
 
-                    b.Property<List<string>>("PermissoesExtras")
+                    b.PrimitiveCollection<List<string>>("PermissoesExtras")
                         .IsRequired()
                         .HasColumnType("text[]");
 
-                    b.Property<List<string>>("PermissoesRetiradas")
+                    b.PrimitiveCollection<List<string>>("PermissoesRetiradas")
                         .IsRequired()
                         .HasColumnType("text[]");
 
@@ -1532,7 +1532,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
-                    b.Property<List<string>>("Itens")
+                    b.PrimitiveCollection<List<string>>("Itens")
                         .IsRequired()
                         .HasColumnType("text[]");
 
@@ -1973,18 +1973,18 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<bool>("Ativo")
                         .HasColumnType("boolean");
 
-                    b.Property<string[]>("Cids")
+                    b.PrimitiveCollection<string[]>("Cids")
                         .IsRequired()
                         .HasColumnType("text[]");
 
                     b.Property<bool>("Compartilhado")
                         .HasColumnType("boolean");
 
-                    b.Property<string[]>("Exames")
+                    b.PrimitiveCollection<string[]>("Exames")
                         .IsRequired()
                         .HasColumnType("text[]");
 
-                    b.Property<string[]>("ItensDaReceita")
+                    b.PrimitiveCollection<string[]>("ItensDaReceita")
                         .IsRequired()
                         .HasColumnType("text[]");
 
@@ -2158,7 +2158,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<bool>("Ativo")
                         .HasColumnType("boolean");
 
-                    b.Property<List<string>>("Itens")
+                    b.PrimitiveCollection<List<string>>("Itens")
                         .IsRequired()
                         .HasColumnType("text[]");
 
@@ -2309,7 +2309,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<DateTimeOffset>("EmitidaEm")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<List<string>>("Itens")
+                    b.PrimitiveCollection<List<string>>("Itens")
                         .IsRequired()
                         .HasColumnType("text[]");
 
@@ -2683,7 +2683,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
-                    b.Property<string[]>("Etiquetas")
+                    b.PrimitiveCollection<string[]>("Etiquetas")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("text[]")
@@ -3180,7 +3180,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<int?>("PrazoDeRecursoEmDias")
                         .HasColumnType("integer");
 
-                    b.Property<string[]>("ProcedimentosQueExigemAutorizacao")
+                    b.PrimitiveCollection<string[]>("ProcedimentosQueExigemAutorizacao")
                         .IsRequired()
                         .HasColumnType("text[]");
 
@@ -3829,7 +3829,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<int?>("IntervaloEntreConsultasEmDias")
                         .HasColumnType("integer");
 
-                    b.Property<List<Guid>>("TiposNaoCobertos")
+                    b.PrimitiveCollection<List<Guid>>("TiposNaoCobertos")
                         .IsRequired()
                         .HasColumnType("uuid[]");
 
@@ -4094,7 +4094,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
-                    b.Property<int[]>("LimitesDasFaixasDeAtraso")
+                    b.PrimitiveCollection<int[]>("LimitesDasFaixasDeAtraso")
                         .IsRequired()
                         .HasColumnType("integer[]");
 
@@ -8840,7 +8840,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
-                    b.Property<Guid[]>("ConveniosParceiros")
+                    b.PrimitiveCollection<Guid[]>("ConveniosParceiros")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid[]")
@@ -9029,6 +9029,79 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasDatabaseName("IX_RegrasDeRecurso_Chave_Escopo_Alvo");
 
                     b.ToTable("RegrasDeRecurso", "cdml");
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Situacao.ErroDoSistema", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Assinatura")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("Contagem")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Local")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Pilha")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTimeOffset>("PrimeiraVez")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Reaberturas")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("ResolvidoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ResolvidoPor")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Tela")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset>("UltimaVez")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Versao")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<uint>("VersaoDaLinha")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Assinatura")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ErrosDoSistema_Assinatura");
+
+                    b.HasIndex("UltimaVez")
+                        .HasDatabaseName("IX_ErrosDoSistema_UltimaVez");
+
+                    b.ToTable("ErrosDoSistema", "cdml");
                 });
 
             modelBuilder.Entity("CDML.Dominio.Acesso.CodigoDeRecuperacao", b =>

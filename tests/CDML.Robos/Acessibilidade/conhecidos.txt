@@ -1,0 +1,3 @@
+# Defeitos de acessibilidade do portal do paciente que já se conhecem (axe-core, WCAG 2.2 AA).
+# Uma linha por defeito: "tela | regra do axe". Quem conserta tira a linha no mesmo commit.
+# Linha nova só com a decisão do Design e UX (ver docs/qualidade/acessibilidade-do-portal.md).

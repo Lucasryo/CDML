@@ -111,7 +111,7 @@ public static partial class ManualVivo
     public static readonly IReadOnlyDictionary<string, string> NasTelas = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["Abas"] = "lista com contagem", ["AjudaDaTela"] = "o ? de cada tela", ["AssinaturaDaFolha"] = "folha A4",
-        ["BarraDeFiltros"] = "lista", ["Busca"] = "lista", ["Calendario"] = "agenda", ["CamadaDeDialogos"] = "moldura",
+        ["BarraDeFiltros"] = "lista", ["Busca"] = "lista", ["Calendario"] = "agenda", ["CamadaDeDialogos"] = "moldura", ["GuardaDoDigitado"] = "sem desenho: o digitado que volta depois da queda (v113; Atendimento e Novo documento)",
         ["Campo"] = "moldura dos campos (já aparece em cada campo)", ["CampoData"] = "formulário", ["EscolhaDoDia"] = "título do dia da Recepção do dia e da Agenda (v103)", ["CampoEscolha"] = "formulário",
         ["CampoSelecao"] = "formulário", ["CartaoDaPessoa"] = "ficha", ["CartaoEmDestaque"] = "painel", ["Celula"] = "tabela", ["CelulaEditavel"] = "tabela (v113: o preço em Serviços e preços, o mínimo do Estoque)",
         ["ChipDePrazo"] = "contas", ["ConferidosDoFluxo"] = "guia", ["Contagem"] = "abas", ["DetalheNoLugar"] = "pop-out",

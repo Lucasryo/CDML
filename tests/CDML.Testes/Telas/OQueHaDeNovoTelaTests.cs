@@ -41,12 +41,12 @@ public class OQueHaDeNovoTelaTests : ContextoDasTelas
     private IRenderedComponent<OQueHaDeNovo> Tela(IReadOnlySet<string>? desligados = null)
     {
         var usuario = Services.GetRequiredService<IUsuarioAtual>();
-        // v113: o exemplo destes testes é a lista da v111. Rodada nova muda a versão atual do catálogo, não o que se prova aqui.
-        var ate111 = CatalogoDeRecursos.Todos.Where(d => (NovidadesDaVersao.Numero(d.NovoDesde) ?? 0) <= 111).ToList();
-        var fora = desligados ?? new HashSet<string>();
+        // As novidades como eram na v111 (o catálogo até ela): a rodada seguinte traz as dela, e estas provas são do aviso e da lista.
         var grupos = MenuDoSistema.VisiveisPara(usuario);
-        return RenderComponent<OQueHaDeNovo>(p => p.Add(x => x.Grupos, grupos).Add(x => x.Desligados, fora)
-            .Add(x => x.Itens, NovidadesDaVersao.Para(ate111, fora, grupos, e => PermissaoDasTelas.PodeAbrir(usuario, e) && RotasDosRecursos.Abre(e, fora))));
+        var semEstes = desligados ?? new HashSet<string>();
+        var ateV111 = CatalogoDeRecursos.Todos.Where(d => NovidadesDaVersao.Numero(d.NovoDesde) is not > 111).ToList();
+        var itens = NovidadesDaVersao.Para(ateV111, semEstes, grupos, e => PermissaoDasTelas.PodeAbrir(usuario, e) && RotasDosRecursos.Abre(e, semEstes));
+        return RenderComponent<OQueHaDeNovo>(p => p.Add(x => x.Grupos, grupos).Add(x => x.Desligados, semEstes).Add(x => x.Itens, itens));
     }
 
     private Task<bool> JaViuAsync() => Services.GetRequiredService<IServicoDeNovidades>().JaViuAsync(NovidadesDaVersao.VersaoAtual()!);
