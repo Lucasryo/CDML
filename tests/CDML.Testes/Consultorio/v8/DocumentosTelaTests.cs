@@ -200,7 +200,7 @@ public class DocumentosTelaTests : ContextoDasTelas
         Services.GetRequiredService<NavigationManager>().NavigateTo("consultorio/modelos?aba=fichas");
         var t = Abrir<MeusModelos>(x => x.FindAll("[data-modelo-ficha]").Count > 0);
         // v105: "Documentos e textos" é a primeira aba (o dono não achava onde criar modelo de documento).
-        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-textos", "aba-fichas", "aba-cids", "aba-kits");
+        t.FindAll(".segmentado--abas [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-textos", "aba-fichas", "aba-cids", "aba-kits", "aba-atalhos");
         t.FindAll("[data-da-especialidade]").Should().ContainSingle("o Check-up adulto é da especialidade");
 
         NaFila(t, () => t.Find("[data-acao=nova-ficha]").Click());
