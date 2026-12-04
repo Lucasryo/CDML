@@ -27,6 +27,14 @@ public sealed class ImagemDaTela(IPage comparador, string pastaDeSaida)
     /// <summary>Quantas capturas seguidas a tela tem para assentar (iguais byte a byte) antes de virar referência.</summary>
     private const int Tentativas = 8;
 
+    private readonly List<string> _naoPararam = [];
+
+    /// <summary>
+    /// As telas em que a espera estourou os 15 s com o documento ainda mudando: a comparação seguiu assim mesmo (as capturas
+    /// seguidas ainda têm de sair iguais), mas o relato da rodada diz quais foram, para a tela que mexe sozinha não passar calada.
+    /// </summary>
+    public IReadOnlyList<string> NaoPararam => _naoPararam;
+
     /// <summary>ci no executor do GitHub; local nas outras máquinas; CDML_IMAGENS_AMBIENTE troca.</summary>
     public static string Ambiente =>
         Environment.GetEnvironmentVariable("CDML_IMAGENS_AMBIENTE") is { Length: > 0 } a ? a
@@ -55,7 +63,7 @@ public sealed class ImagemDaTela(IPage comparador, string pastaDeSaida)
         };
         await pagina.Mouse.MoveAsync(0, 0);
         await pagina.EvaluateAsync("() => document.fonts.ready.then(() => true)");
-        await TelaParadaAsync(pagina);
+        if (!await TelaParadaAsync(pagina)) _naoPararam.Add(nome);
 
         if (Modo == "gravar" || !File.Exists(referencia))
         {
@@ -100,13 +108,14 @@ public sealed class ImagemDaTela(IPage comparador, string pastaDeSaida)
     /// Blazor os dados chegam pela conexão aberta, que a "rede parada" do navegador não enxerga: sem isto, a referência saía sem
     /// o cartão que chega depois (Início, primeira rodada da v113).
     /// </summary>
-    public static Task TelaParadaAsync(IPage pagina) => pagina.EvaluateAsync(
+    /// <returns>Verdadeiro se a tela parou; falso se os 15 s estouraram com ela ainda mudando (quem chama registra).</returns>
+    public static Task<bool> TelaParadaAsync(IPage pagina) => pagina.EvaluateAsync<bool>(
         """
         () => new Promise(pronto => {
-          let quieto = setTimeout(fim, 600);
-          const teto = setTimeout(fim, 15000);
-          const olho = new MutationObserver(() => { clearTimeout(quieto); quieto = setTimeout(fim, 600); });
-          function fim() { olho.disconnect(); clearTimeout(quieto); clearTimeout(teto); pronto(true); }
+          let quieto = setTimeout(() => fim(true), 600);
+          const teto = setTimeout(() => fim(false), 15000);
+          const olho = new MutationObserver(() => { clearTimeout(quieto); quieto = setTimeout(() => fim(true), 600); });
+          function fim(parou) { olho.disconnect(); clearTimeout(quieto); clearTimeout(teto); pronto(parou); }
           olho.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
         })
         """);

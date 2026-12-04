@@ -44,13 +44,37 @@ public sealed class ImagensDasTelasTests(AmbienteDosRobos ambiente) : RoboBase(a
         var comparador = await Ambiente.Navegador.NewPageAsync();
         var imagem = new ImagemDaTela(comparador, saida);
         var resultados = new List<ImagemConferida>();
+        try
+        {
+            await CompararAsTelasAsync(previa.Endereco, imagem, resultados);
+        }
+        finally
+        {
+            await comparador.CloseAsync();   // também quando o robô estoura no meio
+        }
+
+        var relato = string.Join("\n", resultados.Select(r => $"  {r.Nome}: {r.Situacao}{(r.Detalhe is null ? string.Empty : " · " + r.Detalhe)}"));
+        if (imagem.NaoPararam.Count > 0)
+        {
+            relato += $"\n  ATENÇÃO: a espera de 15 s estourou com a tela ainda mudando em: {string.Join(", ", imagem.NaoPararam)}";
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(saida, "imagens.txt"), $"Ambiente das referências: {ImagemDaTela.Ambiente}\n{relato}\n");
+        AvisarDoArranque(saida, resultados);
+        resultados.Where(r => r.Reprova).Should().BeEmpty(
+            $"a tela mudou em relação à imagem de referência ({ImagemDaTela.Ambiente}). Se a mudança é de propósito, atualize a referência como diz "
+            + $"docs/qualidade/imagens-de-referencia.md; se não é, a tela quebrou.\n{relato}");
+    }
+
+    private async Task CompararAsTelasAsync(string endereco, ImagemDaTela imagem, List<ImagemConferida> resultados)
+    {
         var noNavegador = DateTime.ParseExact(Agora, "yyyy-MM-dd'T'HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
         foreach (var (largura, altura, toque) in Larguras)
         {
             await using var contexto = await Ambiente.Navegador.NewContextAsync(new()
             {
-                BaseURL = previa.Endereco,
+                BaseURL = endereco,
                 StorageStatePath = Ambiente.ArquivoDaSessao,
                 ViewportSize = new() { Width = largura, Height = altura },
                 HasTouch = toque,
@@ -86,18 +110,19 @@ public sealed class ImagensDasTelasTests(AmbienteDosRobos ambiente) : RoboBase(a
                 (await imagem.CompararAsync(boa, boa)).Pontos.Should().Be(0, "a imagem comparada com ela mesma não tem diferença");
             }
         }
+    }
 
-        await comparador.CloseAsync();
-        var relato = string.Join("\n", resultados.Select(r => $"  {r.Nome}: {r.Situacao}{(r.Detalhe is null ? string.Empty : " · " + r.Detalhe)}"));
-        await File.WriteAllTextAsync(Path.Combine(saida, "imagens.txt"), $"Ambiente das referências: {ImagemDaTela.Ambiente}\n{relato}\n");
-
-        // Regra de arranque (revisão da v113): no CI, com a pasta das referências sem NENHUMA imagem, a rodada só grava (no artefato)
-        // e passa, mas deixa este arquivo: o passo seguinte do job o transforma no aviso "arranque: nada foi comparado". Com ao menos
-        // uma imagem na pasta, a referência que falta reprova (ImagemDaTela.ConferirAsync), e este arquivo não existe.
+    /// <summary>
+    /// Regra de arranque (revisão da v113): no CI, com a pasta das referências sem NENHUMA imagem, a rodada só grava (no artefato)
+    /// e passa, mas deixa este arquivo: o passo seguinte do job o transforma no aviso "arranque: nada foi comparado". Com ao menos
+    /// uma imagem na pasta, a referência que falta reprova (ImagemDaTela.ConferirAsync), e este arquivo não existe.
+    /// </summary>
+    private static void AvisarDoArranque(string saida, List<ImagemConferida> resultados)
+    {
         var arranque = Path.Combine(saida, "imagens-arranque.txt");
         if (ImagemDaTela.Ambiente == "ci" && resultados.Count > 0 && resultados.All(r => r.Situacao == "gravada"))
         {
-            await File.WriteAllTextAsync(arranque,
+            File.WriteAllText(arranque,
                 $"arranque: nada foi comparado. A pasta tests/CDML.Robos/Imagens/ci não tem nenhuma imagem; as {resultados.Count} desta rodada estão em imagens/novas/ci, "
                 + "no artefato do job. Traga-as com tools/imagens-de-referencia.sh <número do run> e faça o commit.\n");
         }
@@ -105,8 +130,5 @@ public sealed class ImagensDasTelasTests(AmbienteDosRobos ambiente) : RoboBase(a
         {
             File.Delete(arranque);
         }
-        resultados.Where(r => r.Reprova).Should().BeEmpty(
-            $"a tela mudou em relação à imagem de referência ({ImagemDaTela.Ambiente}). Se a mudança é de propósito, atualize a referência como diz "
-            + $"docs/qualidade/imagens-de-referencia.md; se não é, a tela quebrou.\n{relato}");
     }
 }
