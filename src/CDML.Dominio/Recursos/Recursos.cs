@@ -18,14 +18,17 @@ public enum EscopoDoRecurso
 /// TESTE (desligada para todos) e o Master libera aos poucos: só para ele, para um perfil, para todos. Nulo: recurso de antes da
 /// v98, que segue ligado por padrão (o dia de quem já usava não muda).
 /// </param>
-public sealed record DefinicaoDeRecurso(string Chave, string Nome, string Descricao, string Area, string Onde, bool LigadoPorPadrao = true, string? NovoDesde = null);
+/// <param name="DependeDe">v111: a chave do recurso de que este depende. Desligar aquele desliga este junto (a decisão é uma só).</param>
+/// <param name="Rotas">v111: os endereços das telas deste recurso (sem barra no começo): somem do menu, do Ctrl K e da rota direta.</param>
+public sealed record DefinicaoDeRecurso(string Chave, string Nome, string Descricao, string Area, string Onde, bool LigadoPorPadrao = true, string? NovoDesde = null,
+    string? DependeDe = null, IReadOnlyList<string>? Rotas = null);
 
 /// <summary>
 /// Os recursos que a clínica liga e desliga em Configuração › Recursos, todos LIGADOS por padrão (o comportamento de hoje não
 /// muda), menos Orçamentos (v89, dono: saiu do menu; nasce desligado e a clínica liga em Recursos). Idempotente: o catálogo é código, não semente; o banco só guarda o que alguém mudou. Recurso que não está aqui
 /// (chave desconhecida) vale como ligado: nada some sem querer.
 /// </summary>
-public static class CatalogoDeRecursos
+public static partial class CatalogoDeRecursos
 {
     public const string PortalDoPaciente = "portal-do-paciente";
     public const string MarcarPeloPortal = "marcar-pelo-portal";
@@ -97,14 +100,14 @@ public static class CatalogoDeRecursos
     public const string ImportarPlanilhas = "importar-planilhas";
     public const string ExportarOsDados = "exportar-os-dados";
 
-    public static readonly IReadOnlyList<DefinicaoDeRecurso> Todos =
+    private static readonly DefinicaoDeRecurso[] DoNucleo =
     [
         new(PortalDoPaciente, "Portal do paciente", "O paciente entra pelo celular para ver consultas, documentos e pagar.", "Portal", "Portal do paciente, inteiro"),
-        new(MarcarPeloPortal, "Marcar pelo portal", "O paciente marca a própria consulta no portal: profissional, dia e horário livre.", "Portal", "Portal › Consultas › Marcar consulta"),
+        new(MarcarPeloPortal, "Marcar pelo portal", "O paciente marca a própria consulta no portal: profissional, dia e horário livre.", "Portal", "Portal › Consultas › Marcar consulta", DependeDe: PortalDoPaciente),
         new(PedidoPeloPortal, "Pedido de agendamento pelo portal",
             "O paciente PEDE o horário no portal e a recepção aceita, recusa ou propõe outro; o horário fica reservado até a resposta. Desligado, o portal marca direto, como antes.",
-            "Portal", "Portal › Consultas · Recepção › Pedidos do portal"),
-        new(PixNoPortal, "PIX no portal", "O paciente paga as contas em aberto com PIX pelo portal.", "Portal", "Portal › Pagar"),
+            "Portal", "Portal › Consultas · Recepção › Pedidos do portal", DependeDe: PortalDoPaciente),
+        new(PixNoPortal, "PIX no portal", "O paciente paga as contas em aberto com PIX pelo portal.", "Portal", "Portal › Pagar", DependeDe: PortalDoPaciente),
         new(RecadosInternos, "Recados internos", "Recados da equipe para a equipe, com aviso de quem leu.", "Equipe", "Início › Recados"),
         new(DocumentoSemAtendimento, "Documento sem atendimento", "Emitir receita, atestado ou pedido para um paciente sem abrir um atendimento.", "Consultório", "Consultório › Documentos › Novo documento"),
         new(CopiarUltimaEvolucao, "Copiar a última evolução", "No atendimento, traz o texto e os campos da última evolução finalizada do paciente para editar.",
@@ -186,14 +189,20 @@ public static class CatalogoDeRecursos
             "Recepção", "Recepção › Rodada do dia, Conversas e ficha do paciente › CRM"),
         new(CrmWhatsApp, "WhatsApp do CRM",
             "O CRM manda os modelos aprovados (confirmação e lembrete de consulta) pela API oficial do WhatsApp. Enquanto a chave da API não estiver configurada no servidor, nada sai: os envios ficam simulados.",
-            "Recepção", "Configuração › Integrações › Modelos do WhatsApp"),
+            "Recepção", "Configuração › Integrações › Modelos do WhatsApp", DependeDe: Crm),
         new(Treinamento, "Treinamento",
             "Os vídeos que ensinam a usar o sistema, passo a passo e com legendas; cada perfil vê os seus.", "Equipe", "Treinamento, no fim do menu"),
     ];
 
+    /// <summary>O catálogo inteiro: o núcleo (acima) e o que cada área registra (v111, <see cref="IRecursosDaArea"/>).</summary>
+    public static readonly IReadOnlyList<DefinicaoDeRecurso> Todos = Juntar(DoNucleo);
+
+    private static readonly Dictionary<string, DefinicaoDeRecurso> PorChave = Todos.GroupBy(r => r.Chave, StringComparer.Ordinal)
+        .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
     public static IReadOnlyList<string> Areas => Todos.Select(r => r.Area).Distinct().ToList();
 
-    public static DefinicaoDeRecurso? Achar(string chave) => Todos.FirstOrDefault(r => r.Chave == chave);
+    public static DefinicaoDeRecurso? Achar(string chave) => chave is not null && PorChave.TryGetValue(chave, out var d) ? d : null;
 }
 
 /// <summary>
@@ -205,11 +214,22 @@ public static class DecisaoDoRecurso
     public static bool EstaLigado(string chave, IEnumerable<RegraDeRecurso> regras, string ambiente, Guid? perfilId, Guid? usuarioId)
     {
         ArgumentNullException.ThrowIfNull(regras);
-        var definicao = CatalogoDeRecursos.Achar(chave);
-        if (definicao is null) return true;
-        var doRecurso = regras.Where(r => r.Chave == chave).ToList();
+        var todas = regras as IReadOnlyCollection<RegraDeRecurso> ?? regras.ToList();
+
+        // v111: o recurso e tudo de que ele depende (desligar o de cima desliga o de baixo). O catálogo não tem ciclo (teste).
+        for (var d = CatalogoDeRecursos.Achar(chave); d is not null; d = d.DependeDe is { } pai ? CatalogoDeRecursos.Achar(pai) : null)
+        {
+            if (!LigadoSozinho(d, todas, ambiente, perfilId, usuarioId)) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>O estado do próprio recurso, sem olhar de quem ele depende.</summary>
+    private static bool LigadoSozinho(DefinicaoDeRecurso definicao, IReadOnlyCollection<RegraDeRecurso> regras, string ambiente, Guid? perfilId, Guid? usuarioId)
+    {
         RegraDeRecurso? De(EscopoDoRecurso escopo, string? alvo) =>
-            alvo is null ? null : doRecurso.FirstOrDefault(r => r.Escopo == escopo && string.Equals(r.Alvo, alvo, StringComparison.Ordinal));
+            alvo is null ? null : regras.FirstOrDefault(r => r.Chave == definicao.Chave && r.Escopo == escopo && string.Equals(r.Alvo, alvo, StringComparison.Ordinal));
         var regra = De(EscopoDoRecurso.Usuario, usuarioId?.ToString())
             ?? De(EscopoDoRecurso.Perfil, perfilId?.ToString())
             ?? De(EscopoDoRecurso.Ambiente, ambiente);
@@ -226,7 +246,8 @@ public static class AlcanceDoRecurso
     public static (int Ligados, int Pessoas) Contar(string chave, IEnumerable<RegraDeRecurso> regras, string ambiente, IEnumerable<(Guid Usuario, Guid Perfil)> pessoas)
     {
         ArgumentNullException.ThrowIfNull(pessoas);
-        var regrasDoRecurso = regras.Where(r => r.Chave == chave).ToList();
+        var cadeia = CatalogoDeRecursos.CadeiaDe(chave);
+        var regrasDoRecurso = regras.Where(r => cadeia.Contains(r.Chave)).ToList();
         var lista = pessoas.ToList();
         return (lista.Count(p => DecisaoDoRecurso.EstaLigado(chave, regrasDoRecurso, ambiente, p.Perfil, p.Usuario)), lista.Count);
     }
