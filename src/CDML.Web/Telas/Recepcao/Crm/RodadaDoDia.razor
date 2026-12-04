@@ -47,7 +47,7 @@ else if (_dia is { } d)
             <Botao Tipo="texto" Compacto="true" Href="configuracao/integracoes" data-acao="ver-whatsapp">Ver</Botao></span></Aviso>
     }
 
-    <ConfirmarPrimeiro Data="_data" Versao="d" PodeConfirmar="PodeOperar"
+    <ConfirmarPrimeiro Data="_data" Versao="d" PodeConfirmar="PodeOperar" ComPedido="d.Itens.Where(i => i.Estado is EstadoDaConfirmacao.PediuRemarcar or EstadoDaConfirmacao.PediuCancelar).Select(i => i.AgendamentoId).ToHashSet()"
                        OnConfirmar="id => d.Itens.FirstOrDefault(h => h.AgendamentoId == id) is { } h ? ConfirmarAsync(h) : CarregarAsync()" />
     <FaixaDeIndicadores Rotulo="O dia em números" Compacta="true">
         <Indicador Rotulo="Consultas" Indice="0" data-rodada-numero="consultas"><span class="num">@d.Itens.Count</span></Indicador>

@@ -30,6 +30,9 @@ public sealed class ServicoDoRiscoDeFalta(IDadosDoFinanceiro dados, IUsuarioAtua
     IServicoDeRecursos? recursos = null)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoRiscoDeFalta
 {
+    /// <summary>Quanto do passado conta: falta ou vinda mais velha que isso não entra no risco.</summary>
+    public const int MesesDoHistorico = 24;
+
     public async Task<RiscosDeFaltaDoDia> DoDiaAsync(DateOnly? data = null, CancellationToken ct = default)
     {
         ExigirLeitura(CDML.Aplicacao.Crm.PermissoesDoCrm.Ver);
@@ -50,10 +53,11 @@ public sealed class ServicoDoRiscoDeFalta(IDadosDoFinanceiro dados, IUsuarioAtua
             .ConfigureAwait(false);
         if (linhas.Count == 0) return new RiscosDeFaltaDoDia(dia, true, []);
 
-        // O histórico de todos os pacientes do dia, de uma vez (nada de uma consulta por paciente).
+        // O histórico de todos os pacientes do dia, de uma vez (nada de uma consulta por paciente), só dos últimos 24 meses.
         var pacientes = linhas.Select(l => l.PacienteId).Distinct().ToList();
+        var desde = dia.AddMonths(-MesesDoHistorico);
         var passado = await Dados.ListarAsync(
-            Dados.Ler<Agendamento>().Where(a => pacientes.Contains(a.PacienteId) && a.Data < dia
+            Dados.Ler<Agendamento>().Where(a => pacientes.Contains(a.PacienteId) && a.Data < dia && a.Data >= desde
                     && (a.Situacao == SituacaoDoAgendamento.Faltou || a.Situacao == SituacaoDoAgendamento.Atendido
                         || a.Situacao == SituacaoDoAgendamento.Chegou || a.Situacao == SituacaoDoAgendamento.EmAtendimento))
                 .Select(a => new { a.PacienteId, a.Data, a.Inicio, a.Situacao }), ct).ConfigureAwait(false);

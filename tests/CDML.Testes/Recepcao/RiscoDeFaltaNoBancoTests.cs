@@ -107,8 +107,8 @@ public class RiscoDeFaltaNoBancoTests
         var faltosa = dia.Itens[0];
         (faltosa.Paciente, faltosa.Inicio, faltosa.Profissional).Should().Be(("Marta Exemplo Faltosa", new TimeOnly(11, 0), "Dra. Exemplo Risco"));
         (faltosa.Faixa, faltosa.PorQue).Should().Be((FaixaDoRiscoDeFalta.Alto, "Faltou 2 das últimas 3 · ainda não confirmou"));
-        // Paciente sem histórico: primeira consulta, risco baixo, e continua na lista.
-        (dia.Itens[1].Faixa, dia.Itens[1].PorQue).Should().Be((FaixaDoRiscoDeFalta.Baixo, "Primeira consulta · ainda não confirmou"));
+        // Paciente sem histórico: sem consulta anterior registrada, risco baixo, e continua na lista.
+        (dia.Itens[1].Faixa, dia.Itens[1].PorQue).Should().Be((FaixaDoRiscoDeFalta.Baixo, "Sem consulta anterior registrada · ainda não confirmou"));
         (dia.Itens[2].Faixa, dia.Itens[2].PorQue).Should().Be((FaixaDoRiscoDeFalta.Baixo, string.Empty), "quem sempre veio não tem sinal");
     }
 
@@ -158,6 +158,64 @@ public class RiscoDeFaltaNoBancoTests
 
         (dia.Ligado, dia.Itens.Count).Should().Be((false, 0));
         (await ligado.DoDiaAsync(Sexta)).Itens.Should().HaveCount(3, "controle: ligado, a mesma leitura traz os três");
+    }
+
+    /// <summary>Um horário da Nova em 06/11 (sexta), às 14h, já com o desfecho que o teste pede. O relógio volta à quinta, 12/11.</summary>
+    private static async Task<Guid> PassadoDaNovaAsync(Cenario c, Action<Agendamento, Autor> desfecho)
+    {
+        var a = c.A;
+        var dia = new DateOnly(2026, 11, 6);
+        a.Relogio.Hoje = dia;
+        a.Relogio.Hora = new TimeOnly(8, 0);
+        var id = await MarcarAsync(a, c.Profissional, c.Nova, dia, 14);
+        a.Relogio.Hora = new TimeOnly(16, 0);
+        var banco = a.Banco();
+        desfecho(await banco.Set<Agendamento>().AsTracking().SingleAsync(x => x.Id == id), new Autor(null, "Joana Recepção"));
+        await banco.SaveChangesAsync();
+        a.Relogio.Hoje = Quinta;
+        a.Relogio.Hora = new TimeOnly(10, 0);
+        return id;
+    }
+
+    private static async Task<(FaixaDoRiscoDeFalta Faixa, string PorQue)> DaNovaAsync(Cenario c)
+    {
+        var item = (await c.A.Servico<IServicoDoRiscoDeFalta>().DoDiaAsync(Sexta)).Itens.Single(i => i.AgendamentoId == c.DaNova);
+        return (item.Faixa, item.PorQue);
+    }
+
+    [FatoComBanco]
+    public async Task Cancelado_no_historico_nao_conta_nem_como_vinda_nem_como_falta()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var cancelado = await PassadoDaNovaAsync(c, (h, autor) => h.Cancelar("A paciente avisou que não vinha", autor, a.Relogio.Agora));
+        a.Banco().Set<Agendamento>().Single(x => x.Id == cancelado).Situacao.Should().Be(SituacaoDoAgendamento.Cancelado, "controle: o cancelado está no passado dela");
+
+        (await DaNovaAsync(c)).Should().Be((FaixaDoRiscoDeFalta.Baixo, "Sem consulta anterior registrada · ainda não confirmou"));
+    }
+
+    [FatoComBanco]
+    public async Task Falta_de_mais_de_24_meses_nao_conta()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var falta = await PassadoDaNovaAsync(c, (h, autor) => h.RegistrarFalta(autor, a.Relogio.Agora, a.Relogio.Agora.DateTime));
+        (await DaNovaAsync(c)).Should().Be((FaixaDoRiscoDeFalta.Medio, "Faltou na última consulta · ainda não confirmou"), "controle: a falta da semana passada conta");
+
+        // A mesma falta, levada para o passado: no limite dos 24 meses ainda conta; um dia antes, não.
+        var limite = Sexta.AddMonths(-ServicoDoRiscoDeFalta.MesesDoHistorico);
+        await MudarODiaAsync(a, falta, limite);
+        (await DaNovaAsync(c)).PorQue.Should().Be("Faltou na última consulta · ainda não confirmou", "24 meses exatos ainda estão na janela");
+        await MudarODiaAsync(a, falta, limite.AddDays(-1));
+        (await DaNovaAsync(c)).Should().Be((FaixaDoRiscoDeFalta.Baixo, "Sem consulta anterior registrada · ainda não confirmou"), "fora da janela, a falta velha não pesa");
+    }
+
+    private static async Task MudarODiaAsync(AmbienteComBanco a, Guid agendamento, DateOnly dia)
+    {
+        var banco = a.Banco();
+        var h = await banco.Set<Agendamento>().AsTracking().SingleAsync(x => x.Id == agendamento);
+        banco.Entry(h).Property(x => x.Data).CurrentValue = dia;
+        await banco.SaveChangesAsync();
     }
 
     private sealed class Recursos(bool ligado) : IServicoDeRecursos

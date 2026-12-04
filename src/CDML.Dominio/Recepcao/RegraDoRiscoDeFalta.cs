@@ -14,7 +14,7 @@ public enum FaixaDoRiscoDeFalta
 /// <param name="Veio">Quantas vezes o paciente veio (chegou ou foi atendido) antes deste horário.</param>
 /// <param name="Faltou">Quantas vezes faltou antes deste horário.</param>
 /// <param name="Ultimas">As últimas situações (veio ou faltou), da mais recente para a mais antiga; a regra olha as 4 primeiras.</param>
-/// <param name="PrimeiraVez">Nunca veio nem faltou: é a primeira consulta na clínica.</param>
+/// <param name="PrimeiraVez">Nunca veio nem faltou no histórico que a regra olha: sem consulta anterior registrada.</param>
 /// <param name="DiasDeAntecedencia">Quantos dias antes da consulta o horário foi marcado.</param>
 /// <param name="Confirmou">O horário já está confirmado.</param>
 public sealed record SinaisDoRiscoDeFalta(int Veio, int Faltou, IReadOnlyList<SituacaoDoAgendamento> Ultimas, bool PrimeiraVez, int DiasDeAntecedencia, bool Confirmou);
@@ -82,13 +82,13 @@ public static class RegraDoRiscoDeFalta
         if (sinais.DiasDeAntecedencia >= DiasDeAntecedencia)
         {
             pontos += sinais.DiasDeAntecedencia >= DiasDeMuitaAntecedencia ? PontosDeMuitaAntecedencia : PontosDeAntecedencia;
-            partes.Add($"marcou há {Numero(sinais.DiasDeAntecedencia)} dias");
+            partes.Add($"marcado {Numero(sinais.DiasDeAntecedencia)} dias antes da consulta");
         }
 
         if (sinais.PrimeiraVez)
         {
             pontos += PontosDaPrimeiraVez;
-            partes.Add("primeira consulta");
+            partes.Add("sem consulta anterior registrada");
         }
 
         if (pontos == 0) return new RiscoDeFalta(FaixaDoRiscoDeFalta.Baixo, string.Empty, 0);
