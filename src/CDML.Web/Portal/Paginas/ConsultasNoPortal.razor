@@ -5,6 +5,7 @@
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject IServicoDosPedidosDoPortal Pedidos
+@inject IServicoDaPreConsulta PreConsultas
 @using CDML.Dominio.Portal
 @using CDML.Dominio.Recepcao
 @* As consultas do paciente e o pedido de horário (dono, 22/11/2026): o paciente escolhe o tipo, o profissional, o dia e um
@@ -201,8 +202,11 @@
                     <div class="portal__selos">
                         <span class="selo">@c.Situacao</span>
                         @if (c.Futura && c.Particular) {<span class="selo" data-pagamento>@(c.Pago ? "Pago" : c.PeloPacote ? "Pacote · já pago" : "A pagar")</span>}
+                        @if (PreConsultaDe(c.AgendamentoId) is { Comecada: true } feita) {<span class="@(feita.Enviada ? "selo selo--sucesso" : "selo")" data-pre-consulta="@(feita.Enviada ? "enviada" : "rascunho")">@(feita.Enviada ? "Enviada ao médico" : "Preparação salva")</span>}
                     </div>
                     <CDML.Web.Portal.DepoisDaConsulta.AtalhoDepoisDaConsulta Consulta="c" Ligado="_depoisLigado" />
+                    @* v111: de 3 dias antes até a hora marcada, o paciente conta ao médico o motivo da consulta (pré-consulta). *@
+                    @if (PreConsultaDe(c.AgendamentoId) is not null) {<a class="botao botao--secundario botao--toque" href="@($"/portal/consultas/preparar/{c.AgendamentoId}")" data-acao="preparar-consulta">Preparar a consulta</a>}
                 </li>
             }
         </ul>
@@ -242,6 +246,7 @@
     private IReadOnlyList<TipoDeAgendamento> _tipos = [TipoDeAgendamento.Consulta];
     private IReadOnlyList<PedidoNoPortal>? _meusPedidos = [];
     private IReadOnlyList<PendenciaNoPortal> _pendencias = [];
+    private IReadOnlyList<PreConsultaDaConsulta> _preConsultas = [];
     private MarcacaoNoPortal? _marcada;
     private PedidoNoPortal? _pedido;
     private string? _erroMarcar, _resposta, _erroResposta;
@@ -291,6 +296,8 @@
     {
         try { _consultas = await Portal.ConsultasAsync(sessao.PacienteId, Http.RequestAborted); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: consultas não lidas"); _consultas = null; }
+        try { _preConsultas = _consultas?.Any(c => c.Futura) == true ? await PreConsultas.DoPacienteAsync(sessao.PacienteId, Http.RequestAborted) : []; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: pré-consultas não lidas"); }
         try { _meusPedidos = await Pedidos.DoPacienteAsync(sessao.PacienteId, Http.RequestAborted); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: pedidos não lidos"); _meusPedidos = null; }
         if (_meusPedidos?.Any(p => p.Estado == SituacaoDoPedidoDoPortal.Aceito) == true)
@@ -299,6 +306,8 @@
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: pendências não lidas"); }
         }
     }
+
+    private PreConsultaDaConsulta? PreConsultaDe(Guid agendamentoId) => _preConsultas.FirstOrDefault(p => p.AgendamentoId == agendamentoId);
 
     private PendenciaNoPortal? PendenciaDe(Guid agendamentoId) => _pendencias.FirstOrDefault(p => p.AgendamentoId == agendamentoId);
 

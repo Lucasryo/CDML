@@ -47,3 +47,25 @@ internal sealed class MapeamentoDoPedidoDeAgendamento : IEntityTypeConfiguration
         CDML.Infraestrutura.Persistencia.Financeiro.Convencoes.AplicarPadroes(e);
     }
 }
+
+/// <summary>
+/// A pré-consulta do portal (v111): tabela nova "portal_pre_consultas" (migração só acrescenta), uma por agendamento (índice
+/// único). As respostas ficam em JSON numa coluna de texto com teto. Versão (xmin) segura dois salvamentos ao mesmo tempo.
+/// </summary>
+internal sealed class MapeamentoDaPreConsulta : IEntityTypeConfiguration<PreConsulta>
+{
+    public void Configure(EntityTypeBuilder<PreConsulta> e)
+    {
+        e.ToTable("portal_pre_consultas");
+        e.HasKey(p => p.Id);
+        e.Property(p => p.Id).ValueGeneratedNever();
+        e.Property(p => p.Respostas).HasMaxLength(PreConsulta.RespostasMaximo).IsRequired();
+        e.HasOne<CDML.Dominio.Recepcao.Agendamento>().WithMany().HasForeignKey(p => p.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<Contraparte>().WithMany().HasForeignKey(p => p.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(p => p.AgendamentoId).IsUnique();
+        e.HasIndex(p => p.PacienteId);
+        e.Ignore(p => p.Enviada);
+        CDML.Infraestrutura.Persistencia.Financeiro.Convencoes.Versionar(e);
+        CDML.Infraestrutura.Persistencia.Financeiro.Convencoes.AplicarPadroes(e);
+    }
+}

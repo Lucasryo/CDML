@@ -144,3 +144,22 @@
 .portal__atalho > .icone { flex: none; color: var(--cor-texto-suave); }
 /* Horários e "Ver horários": botões de contorno de verdade (antes, sem variante, pareciam texto solto). */
 .portal__grade-horarios .portal__horario { width: 100%; padding: 0; }
+
+/* ── Pré-consulta (v111): uma pergunta por tela, com toque de 48 e texto de 16. As opções são linhas inteiras de toque; a
+   escolhida fica marcada pelo ponto do próprio campo e pelo fundo (nunca só pela cor). A ação principal vem primeiro no
+   celular (ao alcance do polegar) e à direita na tela larga. */
+.portal__pergunta { display: block; padding: 0; margin: 0 0 var(--esp-8); font-family: var(--fonte-titulo); font-size: var(--texto-20); line-height: var(--linha-20);
+  font-weight: var(--peso-forte); color: var(--cor-texto); overflow-wrap: anywhere; }
+.portal__opcoes { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; margin: 0; padding: 0; border: 0; }
+.portal__opcao { display: flex; align-items: center; gap: var(--esp-16); min-height: var(--controle-48); padding: var(--esp-8) var(--esp-16);
+  background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-16); font-size: var(--texto-16); cursor: pointer; }
+.portal__opcao input { flex: none; width: var(--esp-24); height: var(--esp-24); margin: 0; accent-color: var(--cor-acao); }
+.portal__opcao:hover { background: var(--cor-hover); }
+.portal__opcao:has(input:checked) { background: var(--cor-acao-suave); border-color: var(--cor-acao); font-weight: var(--peso-forte); }
+.portal__opcao:focus-within { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--esp-4); }
+.portal__resposta { font-size: var(--texto-16); white-space: pre-line; }
+.portal__acoes-passo { display: flex; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start; gap: var(--esp-8); }
+@media (max-width: 599px) {
+  .portal__acoes-passo { flex-direction: column; align-items: stretch; }
+  .portal__acoes-passo .botao { width: 100%; }
+}

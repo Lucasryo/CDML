@@ -19,6 +19,8 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IServicoDosExamesTrazidos, ServicoDosExamesTrazidos>();
         // v111, Copiloto do consultório: o "Antes de entrar" sobre as leituras que já existem (nenhuma tabela nova).
         servicos.AddScoped<Copiloto.IServicoDoAntesDeEntrar, Copiloto.ServicoDoAntesDeEntrar>();
+        // v111: a pré-consulta do portal (o paciente responde, o médico lê no atendimento, a recepção só vê o selo).
+        servicos.AddScoped<Portal.IServicoDaPreConsulta, Portal.ServicoDaPreConsulta>();
         servicos.AddScoped<IServicoDoAtendimentoV8, ServicoDoAtendimentoV8>();
         servicos.AddScoped<IAgendaDoMedico, ServicoDaAgendaDoMedico>();
         servicos.AddScoped<IServicoDosDocumentos, ServicoDosDocumentos>();

@@ -1,0 +1,29 @@
+@using CDML.Dominio.Portal
+@* v111: o resumo da pré-consulta para o paciente conferir antes de "Enviar ao médico": cada pergunta com a resposta, e "Mudar"
+   (ou "Responder", na que foi pulada) leva de volta àquela pergunta. Só leitura depois da hora da consulta. *@
+<ul class="portal__lista" data-resumo-da-pre-consulta>
+    @foreach (var (p, n) in Perguntas.Select((p, n) => (p, n + 1)))
+    {
+        var r = Respostas.FirstOrDefault(x => x.Chave == p.Chave);
+        <li class="portal__cartao portal__item" data-resposta="@p.Chave" data-respondida="@(r is not null ? "sim" : "nao")">
+            <div>
+                <p class="t-12 suave">@p.NoResumo</p>
+                @if (r is null) {<p class="suave">Não respondida</p>}
+                else {<p class="portal__resposta">@(r.Complemento is { Length: > 0 } qual ? $"{r.Valor} · {qual}" : r.Valor)</p>}
+            </div>
+            @if (EnderecoDoPasso is not null)
+            {
+                <a class="botao botao--texto botao--toque" href="@EnderecoDoPasso(n)" aria-label="@($"{(r is null ? "Responder" : "Mudar")}: {p.NoResumo}")" data-acao="mudar-resposta">@(r is null ? "Responder" : "Mudar")</a>
+            }
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PerguntaDaPreConsulta> Perguntas { get; set; } = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<RespostaDaPreConsulta> Respostas { get; set; } = [];
+
+    /// <summary>O endereço de cada pergunta (pelo número, a partir de 1); nulo: só leitura, sem "Mudar".</summary>
+    [Parameter] public Func<int, string>? EnderecoDoPasso { get; set; }
+}
