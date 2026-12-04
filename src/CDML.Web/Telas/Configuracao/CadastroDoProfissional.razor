@@ -140,7 +140,7 @@ else
 
     /// <summary>QA de design (v89): no "O que faz", o Próximo fica desligado até escolher um cartão (o motivo à vista).</summary>
     private string? MotivoDoGuia => _gravado is null && _acessoCriado is null && PassoAtual == PassoDoCadastro.OQueFaz && _f?.Papel is null
-        ? "Escolha o que a pessoa faz." : null;
+        ? "Escolha o que a pessoa faz." : _gravado is null && _acessoCriado is null && _parecidoPendente && PassoAtual is PassoDoCadastro.Quem or PassoDoCadastro.Conselho ? MotivoDoParecido : null;
     private bool _maisPerfis;
 
     private PassoDoCadastro PassoAtual => PassosVisiveis[Math.Clamp(_passo - 1, 0, PassosVisiveis.Count - 1)];
@@ -192,7 +192,7 @@ else
     private async Task CarregarAsync()
     {
         _f = null; _falhaAoLer = null; _gravado = null; _acessoCriado = null; _maisPerfis = false; _recusa = null; _erros = new Dictionary<string, string>();
-        _passo = 1; _pulados.Clear();
+        _passo = 1; _pulados.Clear(); _outrasPessoas.Clear(); _parecidoPendente = false;
 #pragma warning disable CA1031 // sem as listas, o guia segue com o que tem; o motor confere ao salvar
         try { _colegas = await Servico.GradesParaCopiarAsync(); }
         catch (Exception ex) { Log.LogWarning(ex, "Profissional: grades para copiar não lidas"); _colegas = []; }
@@ -218,6 +218,7 @@ else
                 Como = p.UsuarioId is null ? ComoDarAcesso.Depois : ComoDarAcesso.UsuarioExistente, UsuarioId = p.UsuarioId,
                 PerfilId = _opcoesDoAcesso?.Perfis.FirstOrDefault(x => x.Consultorio)?.PerfilId,
             };
+            if (p.UsuarioId is null && PodeAcesso && !string.IsNullOrWhiteSpace(EmailSugerido)) { _f.Como = ComoDarAcesso.CriarAgora; _f.Email = EmailSugerido; }
             _aba = AbaInicial is { } a && PassosVisiveis.Contains(DoPasso(a)) ? DoPasso(a) : PassoDoCadastro.Quem;
         }
 #pragma warning disable CA1031 // a leitura falhou: o pop-out diz e oferece tentar de novo; nada foi alterado
@@ -317,7 +318,7 @@ else
         return new DadosDoProfissionalCompleto(ProfissionalId,
             new DadosDoProfissional(f.Nome?.Trim() ?? string.Empty, f.Conselho ?? string.Empty, f.Numero?.Trim() ?? string.Empty, f.Uf ?? string.Empty, f.Cbo?.Trim() ?? string.Empty,
                 f.Especialidade, f.ContraparteId),
-            agenda, acesso, f.Valores, SemAcessoDeProposito: ProfissionalId is null && f.Papel == SemAcesso);
+            agenda, acesso, f.Valores, SemAcessoDeProposito: ProfissionalId is null && f.Papel == SemAcesso, NaoEOMesmoQue: _outrasPessoas.ToList());
     }
 
     private async Task SalvarAsync()
@@ -424,6 +425,7 @@ else
                     <CampoTexto Rotulo="E-mail" Id="pr-email" Tipo="email" Valor="@f.Email" ValorChanged="v => f.Email = v" Maximo="120" Opcional="true" Erro="@Erro("Email")"
                                 Dica="É o login. O médico que não usa o sistema fica sem." />
                 }
+                <JaExisteProfissional Nome="@f.Nome" Dispensados="_outrasPessoas" OnUsar="UsarExistenteAsync" OnOutraPessoa="EOutraPessoa" OnPendente="ParecidoPendente" />
                 break;
             case PassoDoCadastro.OQueFaz:
                 @OQueFaz(f)
@@ -434,6 +436,7 @@ else
                 break;
             case PassoDoCadastro.Conselho:
                 @CamposDoConselho(f)
+                <JaExisteProfissional Nome="@f.Nome" Conselho="@f.Conselho" Numero="@f.Numero" Uf="@f.Uf" Dispensados="_outrasPessoas" OnUsar="UsarExistenteAsync" OnOutraPessoa="EOutraPessoa" OnPendente="ParecidoPendente" />
                 break;
             case PassoDoCadastro.Acesso when _opcoesDoAcesso is { } opcoes:
                 @Acesso(f, opcoes)

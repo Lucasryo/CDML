@@ -29,6 +29,9 @@ public sealed class AtendimentoClinico
     /// <summary>O <see cref="Faturamento.ProfissionalDaClinica"/>.</summary>
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     public SituacaoDoAtendimentoClinico Situacao { get; private set; }
 
     public DateTimeOffset CriadoEm { get; private set; }

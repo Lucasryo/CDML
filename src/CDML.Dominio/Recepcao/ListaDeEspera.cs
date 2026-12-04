@@ -77,6 +77,9 @@ public sealed class PedidoDeEspera
     /// <summary>Com quem. Nulo: qualquer profissional (v95).</summary>
     public Guid? ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     public string? Especialidade { get; private set; }
 
     /// <summary>A especialidade foi renomeada no cadastro da clínica: passa a guardar o nome novo (no mesmo salvamento da renomeação).</summary>
@@ -223,6 +226,9 @@ public sealed class OfertaDeVaga
     public Guid EsperaId { get; private set; }
 
     public Guid ProfissionalId { get; private set; }
+
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
 
     public DateOnly Data { get; private set; }
 

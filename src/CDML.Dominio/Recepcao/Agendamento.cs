@@ -61,6 +61,9 @@ public sealed class Agendamento
     /// <summary>O <see cref="Faturamento.ProfissionalDaClinica"/>.</summary>
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     /// <summary>A contraparte do tipo Paciente (a mesma pessoa do faturamento e do financeiro).</summary>
     public Guid PacienteId { get; private set; }
 
@@ -423,7 +426,8 @@ public sealed class Agendamento
     /// senão, Agendado). O recebimento, se houve, não se desfaz aqui (o estorno é do balcão, com motivo); a chegada sem horário,
     /// que nasce na chegada, não volta: cancela-se com o motivo. Quem chama registra na trilha quem desfez e quando.
     /// </summary>
-    public void DesfazerChegada(Autor autor, DateTimeOffset agora)
+    /// <param name="peloGerente">v111: a correção do gerente, com motivo na trilha, vale fora do prazo e depois da chamada.</param>
+    public void DesfazerChegada(Autor autor, DateTimeOffset agora, bool peloGerente = false)
     {
         ArgumentNullException.ThrowIfNull(autor);
         if (Situacao != SituacaoDoAgendamento.Chegou)
@@ -438,12 +442,12 @@ public sealed class Agendamento
             throw new RegraVioladaException("A chegada sem horário não se desfaz: cancele o atendimento, com o motivo.", "situacao");
         }
 
-        if (Chamadas > 0 || ChamadoEm is not null)
+        if (!peloGerente && (Chamadas > 0 || ChamadoEm is not null))
         {
             throw new RegraVioladaException("O paciente já foi chamado: a chegada fica.", "situacao");
         }
 
-        if (ChegouEm is not { } chegou || agora - chegou > TimeSpan.FromMinutes(MinutosParaDesfazerAChegada))
+        if (!peloGerente && (ChegouEm is not { } chegou || agora - chegou > TimeSpan.FromMinutes(MinutosParaDesfazerAChegada)))
         {
             throw new RegraVioladaException($"Passaram {MinutosParaDesfazerAChegada} minutos: a chegada fica. Se foi engano, peça ajuda ao gerente.", "prazo");
         }
@@ -500,6 +504,61 @@ public sealed class Agendamento
             Guia = GuiaDoAtendimento.Pendente;
             MotivoDaGuiaPendente = "A guia ainda não foi criada.";
         }
+    }
+
+    /// <summary>v111: o atendimento aconteceu, mas foi registrado no papel ou em outro sistema (a correção do gerente o marca atendido).</summary>
+    public bool AtendidoForaDoSistema { get; private set; }
+
+    /// <summary>
+    /// v111 (dono, 04/12/2026): marca atendido o que foi feito fora do sistema, de hoje ou de um dia que passou, de quem estava
+    /// marcado, confirmado, na clínica ou em atendimento. A chegada e o início que faltarem ficam com a hora do registro.
+    /// </summary>
+    public void MarcarAtendidoForaDoSistema(Autor autor, DateTimeOffset agora, DateOnly hoje)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (Situacao is not (SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado or SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento))
+        {
+            throw new RegraVioladaException($"Agendamento {Minusculo(Situacao)}: não dá para marcar como atendido.", "situacao");
+        }
+
+        if (Data > hoje)
+        {
+            throw new RegraVioladaException($"Este horário é de {Data:dd/MM/yyyy}: só se marca atendido o que já aconteceu.", "data");
+        }
+
+        if (Aberto)
+        {
+            ChegouEm = agora;
+            ChegadaPorNome = autor.Nome;
+        }
+
+        Situacao = SituacaoDoAgendamento.Chegou;
+        MarcarAtendido(autor, agora);
+        AtendidoForaDoSistema = true;
+    }
+
+    /// <summary>
+    /// v111: troca o convênio (ou passa a particular) DEPOIS da chegada, pela correção do gerente, enquanto a guia não foi criada.
+    /// No atendido, a guia passa a pendente (convênio) ou deixa de se aplicar (particular). A conta é de quem chama.
+    /// </summary>
+    public void TrocarConvenioDepoisDaChegada(Guid? convenioId, Guid? tabelaDoConvenioId)
+    {
+        if (Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido))
+        {
+            throw new RegraVioladaException(Aberto ? "Antes da chegada, o convênio se troca na própria chegada." : $"Agendamento {Minusculo(Situacao)}: o convênio não muda mais.", "situacao");
+        }
+
+        if (GuiaId is not null || Guia == GuiaDoAtendimento.Enviada)
+        {
+            throw new RegraVioladaException("A guia deste atendimento já foi criada: cancele a guia no faturamento antes de trocar.", "guia");
+        }
+
+        ConferirConvenios(convenioId, tabelaDoConvenioId);
+        ConvenioId = convenioId;
+        TabelaDoConvenioId = tabelaDoConvenioId;
+        var pendente = Situacao == SituacaoDoAgendamento.Atendido && convenioId is not null;
+        Guia = pendente ? GuiaDoAtendimento.Pendente : GuiaDoAtendimento.NaoSeAplica;
+        MotivoDaGuiaPendente = pendente ? "A guia ainda não foi criada." : null;
     }
 
     public void RegistrarGuia(Guid guiaId)
@@ -567,7 +626,8 @@ public sealed class Agendamento
     /// "Faltou" e só no dia do horário (dia passado não volta: a falta já contou nos números do dia). Volta ao que era antes
     /// (Confirmado, se tinha confirmado; senão, Agendado) e a falta sai. Quem chama registra na trilha quem desfez, quando e por quê.
     /// </summary>
-    public void DesfazerFalta(Autor autor, DateOnly hoje)
+    /// <param name="peloGerente">v111: a correção do gerente, com motivo na trilha, vale para a falta de um dia que já passou.</param>
+    public void DesfazerFalta(Autor autor, DateOnly hoje, bool peloGerente = false)
     {
         ArgumentNullException.ThrowIfNull(autor);
         if (Situacao != SituacaoDoAgendamento.Faltou)
@@ -575,7 +635,7 @@ public sealed class Agendamento
             throw new RegraVioladaException($"Agendamento {Minusculo(Situacao)}: só se desfaz a falta de quem está como faltou.", "situacao");
         }
 
-        if (Data != hoje)
+        if (Data != hoje && !(peloGerente && Data < hoje))
         {
             throw new RegraVioladaException("A falta só se desfaz no dia do horário. Para atender agora, marque um novo horário.", "situacao");
         }

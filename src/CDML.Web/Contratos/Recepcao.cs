@@ -175,6 +175,12 @@ public interface IAgendaNaTela
     /// <summary>v110: desfaz a falta de hoje (o paciente chegou). Campo: situacao. A mensagem traz o aviso de sobreposição, quando há.</summary>
     Task<ResultadoDaAcao> DesfazerFaltaAsync(Guid agendamentoId, CancellationToken ct = default);
 
+    /// <summary>v111: a correção do gerente (Recepcao.CorrigirAtendimento), com motivo. Campos: Motivo, Convenio. A mensagem diz o que foi feito.</summary>
+    Task<ResultadoDaAcao> CorrigirAsync(CorrecaoDoGerente correcao, CancellationToken ct = default);
+
+    /// <summary>v111: marca atendido fora do sistema o dia de um profissional. A mensagem traz quantos entraram e os que recusaram. Campos: Motivo, Profissional.</summary>
+    Task<ResultadoDaAcao> CorrigirDiaAsync(Guid profissionalId, DateOnly dia, string? motivo, CancellationToken ct = default);
+
     Task<DeclaracaoNaTela> EmitirDeclaracaoAsync(Guid agendamentoId, CancellationToken ct = default);
 
     /// <summary>Faturamento: cria de novo o rascunho da guia pendente.</summary>

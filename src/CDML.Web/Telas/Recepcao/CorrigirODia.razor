@@ -1,0 +1,93 @@
+@using CDML.Aplicacao.Recepcao
+@inject IAgendaNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@* v111 (dono, 04/12/2026): o dia em que o profissional atendeu no papel ou em outro sistema. O gerente marca, de uma vez, todos
+   os horários dele no dia como atendidos, com o motivo; cada um ganha o que o "atendido" faz (pacote, retorno, guia). *@
+<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="corrigir-o-dia" Tipo="modal modal--acao modal--detalhe" Titulo="Marcar o dia como atendido"
+           Subtitulo="@($"Atendimentos feitos fora do sistema em {Formato.DiaPorExtenso(Dia)}.")">
+    <Miniatura><Icone Nome="calendario" /></Miniatura>
+    <ChildContent>
+        @{ var pendentes = CorrecoesNaTela.PendentesDoDia(Itens, Relogio.Hoje); }
+        @if (pendentes.Count == 0)
+        {
+            <EstadoVazio Titulo="Ninguém para marcar neste dia" Texto="Todos os horários do dia já foram atendidos, faltaram ou foram cancelados." />
+        }
+        else
+        {
+            <div class="pilha g-16" data-corrigir-o-dia="@Dia.ToString("yyyy-MM-dd")">
+                <CampoEscolha Rotulo="Profissional" Id="cd-profissional" Opcoes="@(pendentes.Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Profissional, CorrecoesNaTela.QuantosHorarios(p.Horarios))).ToList())"
+                              Valor="@_profissional" ValorChanged="v => _profissional = v" Escolha="Escolha o profissional" Erro="@Erro("Profissional")" MostrarApoioNoCampo="true" />
+                <p class="t-14 suave" data-o-que-acontece>@CorrecoesDoGerenteNaLinha.OQueAcontece(TipoDeCorrecao.AtendidoForaDoSistema) Quem faltou ou foi cancelado não muda.</p>
+                <CampoTexto Rotulo="Motivo" Id="cd-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@Erro("Motivo")" Dica="Fica na trilha de cada atendimento. Por exemplo: evolução feita no papel." />
+                @if (_recusa is { } recusa) {<Aviso Tipo="erro" data-recusa>@recusa</Aviso>}
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="FecharAsync">Voltar</Botao>
+        <Botao Tipo="principal" OnClick="MarcarAsync" Gravando="_gravando" RotuloAoGravar="Marcando…" Desabilitado="@(Escolhido is null)" data-acao="marcar-o-dia">@(Escolhido is { } e ? $"Marcar {CorrecoesNaTela.QuantosHorarios(e.Horarios)}" : "Marcar como atendidos")</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public DateOnly Dia { get; set; }
+    /// <summary>A fila do dia que a tela já leu: daqui saem os profissionais e quantos horários cada um ainda tem.</summary>
+    [Parameter] public IReadOnlyList<AgendamentoNaTela> Itens { get; set; } = [];
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter] public EventCallback OnCorrigido { get; set; }
+
+    private string? _profissional, _motivo, _recusa;
+    private IReadOnlyDictionary<string, string> _erros = new Dictionary<string, string>();
+    private bool _gravando, _abertoAntes;
+
+    private (Guid ProfissionalId, string Profissional, int Horarios)? Escolhido =>
+        CorrecoesNaTela.PendentesDoDia(Itens, Relogio.Hoje).Where(p => p.ProfissionalId.ToString() == _profissional).Select(p => ((Guid, string, int)?)p).FirstOrDefault();
+
+    protected override void OnParametersSet()
+    {
+        if (Aberto && !_abertoAntes)
+        {
+            _motivo = _recusa = null;
+            _erros = new Dictionary<string, string>();
+            var pendentes = CorrecoesNaTela.PendentesDoDia(Itens, Relogio.Hoje);
+            _profissional = pendentes.Count == 1 ? pendentes[0].ProfissionalId.ToString() : null;
+        }
+
+        _abertoAntes = Aberto;
+    }
+
+    private string? Erro(string campo) => _erros.FirstOrDefault(e => string.Equals(e.Key, campo, StringComparison.OrdinalIgnoreCase)).Value;
+
+    private async Task MarcarAsync()
+    {
+        if (_gravando || Escolhido is not { } e) return;
+        _erros = string.IsNullOrWhiteSpace(_motivo) ? new Dictionary<string, string> { ["Motivo"] = "Diga o motivo da correção: fica na trilha." } : new Dictionary<string, string>();
+        if (_erros.Count > 0) return;
+        if (!await Dialogos.ConfirmarAsync($"Marcar {CorrecoesNaTela.QuantosHorarios(e.Horarios)} de {e.Profissional} como atendidos?",
+                $"Todos os horários dele em {Dia:dd/MM/yyyy} que ainda não foram atendidos passam a atendidos, feitos fora do sistema.", "Marcar como atendidos")) return;
+        _gravando = true;
+        try
+        {
+            var r = await Servico.CorrigirDiaAsync(e.ProfissionalId, Dia, _motivo);
+            if (!r.Ok)
+            {
+                _erros = r.Erros;
+                _recusa = Erro("Motivo") is null ? r.Mensagem : null;
+                return;
+            }
+
+            if (CorrecoesNaTela.PedeAtencao(r.Mensagem)) Notificacoes.Atencao(r.Mensagem); else Notificacoes.Sucesso(r.Mensagem);
+            await OnCorrigido.InvokeAsync();
+            await FecharAsync();
+        }
+        finally
+        {
+            _gravando = false;
+        }
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+}

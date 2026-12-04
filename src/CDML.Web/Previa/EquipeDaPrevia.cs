@@ -54,6 +54,12 @@ public sealed class EquipeDaPrevia
         new(PerfilMaster, "Master", false, PerfilDePartida.Nenhum, true, PerfisDoSistema.OQueVe(PerfilDePartida.Nenhum, true)),
     ];
 
+    /// <summary>v111: o cadastro juntado em outro (o que sai → o que fica).</summary>
+    internal Dictionary<Guid, Guid> Juntados { get; } = [];
+
+    /// <summary>v111: os pares que o Master disse serem pessoas diferentes (o aviso não volta).</summary>
+    internal HashSet<(Guid, Guid)> Diferentes { get; } = [];
+
     internal bool Semeada { get; set; }
 }
 
@@ -165,6 +171,21 @@ public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionai
             return Recusa("acesso", "usuario", "Escolha o usuário que é este profissional.");
         }
 
+        // v111, como no motor: o parecido só entra se quem cadastra disse que é outra pessoa.
+        List<Guid> parecidos = [];
+        if (dados.ProfissionalId is null)
+        {
+            var existentes = await ListaAsync(true, ct);
+            lock (e.Trava)
+            {
+                var achados = existentes.Where(x => !e.Juntados.ContainsKey(x.ProfissionalId) && CDML.Dominio.Faturamento.ProfissionaisParecidos.Comparar(dados.Quem.Nome, dados.Quem.Conselho,
+                    dados.Quem.NumeroNoConselho, dados.Quem.UfDoConselho, x.Nome, x.Conselho, x.NumeroNoConselho, x.UfDoConselho) == CDML.Dominio.Faturamento.SemelhancaDeProfissional.Parecido).ToList();
+                if (achados.FirstOrDefault(x => dados.NaoEOMesmoQue?.Contains(x.ProfissionalId) != true) is { } parecido)
+                    return Recusa("quem", "nome", $"Já existe um cadastro parecido: {parecido.Nome} ({parecido.Conselho} {parecido.NumeroNoConselho}/{parecido.UfDoConselho}). Use esse cadastro ou diga que é outra pessoa.");
+                parecidos = achados.Select(x => x.ProfissionalId).ToList();
+            }
+        }
+
         var r = await profissionais.SalvarAsync(dados.ProfissionalId, dados.Quem, ct);
         if (!r.Ok) return new(r, null, PassoDoProfissional.QuemE);
         var id = dados.ProfissionalId ?? (await ListaAsync(true, ct)).First(p => p.NumeroNoConselho == dados.Quem.NumeroNoConselho.Trim()
@@ -179,6 +200,7 @@ public sealed class ProfissionalCompletoDaPrevia(EquipeDaPrevia e, IProfissionai
 
         lock (e.Trava)
         {
+            parecidos.ForEach(x => e.Diferentes.Add(ProfissionaisDuplicadosDaPrevia.Par(id, x)));
             if (dados.Agenda is { } agenda) e.Agendas[id] = agenda;
             if (dados.Acesso is { Como: ComoDarAcesso.CriarAgora } a && email is not null)
             {

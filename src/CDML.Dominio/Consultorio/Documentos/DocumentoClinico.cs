@@ -45,6 +45,9 @@ public sealed class DocumentoClinico
 
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     public TipoDeDocumentoClinico Tipo { get; private set; }
 
     /// <summary>LD-2026-1A2B3C4D (laudo), EN- (encaminhamento), TC- (termo), RC- (controle especial).</summary>
@@ -235,6 +238,9 @@ public sealed class ModeloDeTexto
 
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     public TipoDeModeloDeTexto Tipo { get; private set; }
 
     public string Nome { get; private set; }
@@ -347,6 +353,9 @@ public sealed class CidFavorito
     public Guid Id { get; private set; }
 
     public Guid ProfissionalId { get; private set; }
+
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
 
     public string Cid { get; private set; }
 

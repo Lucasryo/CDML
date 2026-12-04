@@ -60,6 +60,13 @@ public sealed class RetornoDevido
     /// <summary>Com quem o paciente deve voltar (nulo no encaminhamento só para a especialidade).</summary>
     public Guid? ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid de, Guid para)
+    {
+        if (ProfissionalId == de) ProfissionalId = para;
+        if (PedidoPorProfissionalId == de) PedidoPorProfissionalId = para;
+    }
+
     /// <summary>No encaminhamento sem profissional escolhido: a especialidade (qualquer profissional dela serve).</summary>
     public string? Especialidade { get; private set; }
 

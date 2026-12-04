@@ -64,6 +64,10 @@ public static class RegistroDasTelas
         servicos.TryAddScoped<CDML.Aplicacao.Cadastros.Profissionais.AssinaturaDoProfissional>();
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Cadastros.Profissionais.IAssinaturaDoProfissional,
             CDML.Aplicacao.Cadastros.Profissionais.AssinaturaDoProfissional>(sp)));
+        // v111: os profissionais duplicados (parecidos no guia, aviso na Equipe, juntar): o serviço é o contrato; um escopo por chamada.
+        servicos.TryAddScoped<CDML.Aplicacao.Cadastros.Profissionais.ServicoDeProfissionaisDuplicados>();
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Cadastros.Profissionais.IProfissionaisDuplicados,
+            CDML.Aplicacao.Cadastros.Profissionais.ServicoDeProfissionaisDuplicados>(sp)));
         // v98 (robô no sistema de verdade, "The reader is closed"): a central de relatórios e o estoque eram injetados direto na
         // tela, com o banco do circuito. Agora, como as outras: um escopo e uma vaga por chamada. Só as telas os usam.
         servicos.TryAddScoped<CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>();
@@ -332,6 +336,7 @@ public static class RegistroDasTelas
         servicos.AddSingleton<AssinaturasDaPrevia>();
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Cadastros.Profissionais.IAssinaturaDoProfissional>(sp =>
             sp.GetRequiredService<AssinaturasDaPrevia>().Servico(sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<CDML.Aplicacao.Portas.IRelogio>())));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Cadastros.Profissionais.IProfissionaisDuplicados, ProfissionaisDuplicadosDaPrevia>());
         servicos.AddSingleton<SalaDaPrevia>();
         servicos.AddScoped<ISalaNaTela>(sp => sp.GetRequiredService<SalaDaPrevia>().Servico(sp));
         return servicos;

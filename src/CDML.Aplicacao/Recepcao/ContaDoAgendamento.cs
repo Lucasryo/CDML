@@ -104,6 +104,21 @@ public static class ContaDoAgendamento
     }
 
     /// <summary>
+    /// v111 (correção do gerente): o atendimento que passou de convênio a particular DEPOIS da chegada ganha a conta pelo preço da
+    /// tabela, também o já atendido. As mesmas travas: nada com recebimento no balcão ou com pacote que cubra; a chave nunca duplica.
+    /// </summary>
+    public static async Task<Titulo?> LancarNaCorrecaoSemSalvarAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, DateOnly hoje, Trilha auditar,
+        string motivo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(a);
+        if (a.ConvenioId is not null) return null;
+        if (await dados.ExisteAsync(dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null), ct).ConfigureAwait(false)) return null;
+        if (await PacoteQueCobre.DoAtendimentoAsync(dados, a, hoje, ct).ConfigureAwait(false) is not null) return null;
+        return await LancarPrevistaSemSalvarAsync(dados, a, autor, agora, auditar, ct, "na correção do gerente", null, motivo).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// v110 (falta desfeita; revisão da Qualidade): a conta que a falta cancelou volta COMO ESTAVA, no mesmo salvar e uma só. O valor
     /// é o da conta cancelada, não o da tabela: o combinado no "Ajustar valor" (R$ 150 com a tabela a R$ 200) não se perde. A cortesia
     /// (zero) volta pela tabela e desce a zero com o mesmo ajuste do "Ajustar valor". Sem conta cancelada pela falta (marcado sem

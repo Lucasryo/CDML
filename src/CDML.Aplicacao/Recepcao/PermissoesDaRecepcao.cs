@@ -99,6 +99,13 @@ public static class PermissoesDaRecepcao
     public const string CobrarForaDaTabela = "Recepcao.CobrarForaDaTabela";
 
     /// <summary>
+    /// v111 (dono, 04/12/2026): as correções que antes pediam o servidor. Nasce com o Gerente (o Master tem todas).
+    /// </summary>
+    [Permissao("Recepção do dia", "corrigir atendimento", PerfisDePartida = PerfilDePartida.Gerente,
+        Descricao = "Com motivo: desfazer a chegada fora do prazo, desfazer a falta de outro dia, marcar atendido o que foi feito fora do sistema (um ou o dia do profissional) e trocar convênio ou particular depois da chegada.")]
+    public const string CorrigirAtendimento = "Recepcao.CorrigirAtendimento";
+
+    /// <summary>
     /// v100 (cliente, 01/12/2026): mudar só o valor de um atendimento já marcado, com motivo (desconto, cortesia, erro de cadastro).
     /// Nasce com o Gerente (o Master tem todas); a recepção não ganha de partida, mas o Master pode dar a uma pessoa.
     /// </summary>

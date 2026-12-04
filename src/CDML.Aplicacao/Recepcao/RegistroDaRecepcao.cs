@@ -26,6 +26,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
         // Rodada v88: o cadastro do profissional completo (quem é, agenda, acesso e valores numa transação; pede ITransacaoDoBanco).
         servicos.AddScoped<Cadastros.Profissionais.IServicoDoProfissionalCompleto, Cadastros.Profissionais.ServicoDoProfissionalCompleto>();
+        servicos.AddScoped<Cadastros.Profissionais.IProfissionaisDuplicados, Cadastros.Profissionais.ServicoDeProfissionaisDuplicados>();
         // v107: a assinatura digitalizada do profissional (o Master envia; a folha impressa usa).
         servicos.AddScoped<Cadastros.Profissionais.IAssinaturaDoProfissional, Cadastros.Profissionais.AssinaturaDoProfissional>();
         servicos.AddScoped<IServicoDoAtendimentoSeguro, ServicoDoAtendimentoSeguro>();
