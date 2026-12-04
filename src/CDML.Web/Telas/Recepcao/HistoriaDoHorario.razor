@@ -1,0 +1,64 @@
+@using CDML.Aplicacao.Recepcao.Apoio
+@inject IServicoDaHistoriaDoHorario Servico
+@inject ILogger<HistoriaDoHorario> Log
+@* v111, "História do horário": dentro do detalhe de um agendamento (Recepção do dia e Agenda), o que aconteceu com ele, do mais
+   recente ao mais antigo, em frases simples com a hora e a pessoa. Vem da trilha de auditoria que o sistema já grava
+   (ServicoDaHistoriaDoHorario): é leitura, não muda nada. Conta e recebimento só vêm para quem vê o financeiro (o serviço
+   decide). Sem trilha, sem permissão ou com o recurso desligado: não desenha nada.
+   Robôs: [data-historia-do-horario], [data-passo="acao"], [data-acao=historia-toda]. *@
+
+@if (_passos is { Count: > 0 } passos)
+{
+    <section class="historia" aria-labelledby="@($"historia-{AgendamentoId:N}")" data-historia-do-horario="@AgendamentoId" @attributes="Atributos">
+        <h3 class="popout__titulo" id="@($"historia-{AgendamentoId:N}")">História do horário</h3>
+        <ol class="historia__lista">
+            @foreach (var p in _tudo ? passos : passos.Take(Resumo))
+            {
+                <li data-passo="@p.Acao" data-dinheiro="@(p.Dinheiro ? "sim" : null)">
+                    <span class="historia__frase">@p.Frase@if (p.Motivo is { Length: > 0 } motivo) {<span class="suave"> · @motivo</span>}</span>
+                    <span class="t-12 suave" data-quando-e-quem>@Formato.DataHora(p.Quando) · @p.Quem</span>
+                </li>
+            }
+        </ol>
+        @if (!_tudo && passos.Count > Resumo)
+        {
+            <Botao Tipo="texto" Compacto="true" OnClick="() => _tudo = true" data-acao="historia-toda">Ver tudo (@passos.Count)</Botao>
+        }
+    </section>
+}
+
+@code {
+    /// <summary>Quantos passos aparecem antes do "Ver tudo".</summary>
+    public const int Resumo = 5;
+
+    [Parameter, EditorRequired] public Guid AgendamentoId { get; set; }
+
+    /// <summary>Qualquer valor que muda quando o horário muda (a situação, a versão da leitura da tela): mudou, a história relê.</summary>
+    [Parameter] public object? Versao { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private IReadOnlyList<PassoDaHistoria>? _passos;
+    private Guid _lido;
+    private object? _versaoLida;
+    private bool _tudo, _jaLeu;
+    private int _pedido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_jaLeu && _lido == AgendamentoId && Equals(_versaoLida, Versao)) return;
+        if (_lido != AgendamentoId) (_passos, _tudo) = (null, false);
+        (_jaLeu, _lido, _versaoLida) = (true, AgendamentoId, Versao);
+        var pedido = ++_pedido;
+        try
+        {
+            var passos = await Servico.LerAsync(AgendamentoId);
+            // A resposta atrasada de outro horário não escreve por cima do que está aberto agora.
+            if (pedido == _pedido) _passos = passos;
+        }
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "História do horário: a trilha não foi lida"))
+        {
+            if (pedido == _pedido) _passos = null;
+        }
+    }
+}

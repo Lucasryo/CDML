@@ -28,6 +28,7 @@
 </CabecalhoDaPagina>
 <PortaComVisoes Grupo="PortasDaClinica.MeuDia" Ativa="dia" />
 <ProfissionalEmVistaSeletor Id="md" OnMudou="CarregarAsync" />
+<AgoraNoInicio Inicio="CDML.Aplicacao.Recepcao.Apoio.InicioDoAgora.Consultorio" AoAgir="@(_ => ChamarProximoAsync())" />
 @* Marcador oculto para os robôs (v97): só existe depois que a leitura do dia terminou (pronto ou falha), nunca enquanto carrega.
    O robô espera por ele antes de contar os botões de atender. Não tire: KitsPorDiagnostico, Evolucoes, MapaDoCorpo e DetalheNoCelular. *@
 @if (_estado != EstadoDaLeitura.Carregando)

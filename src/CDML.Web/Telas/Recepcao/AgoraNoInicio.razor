@@ -1,0 +1,95 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Aplicacao.Recepcao.Apoio
+@implements IDisposable
+@inject IServicoDoAgora Servico
+@inject AvisosDaAgenda Avisos
+@inject CDML.Web.Ligacoes.ConexaoDoCircuito Conexao
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<AgoraNoInicio> Log
+@* v111, "Agora": no topo do início de cada perfil (Recepção do dia, Início de quem vê o financeiro, Meu dia), as próximas 3
+   coisas a fazer, cada uma com o botão que resolve. As regras, a ordem e as permissões são da aplicação (RegrasDoAgora): este
+   componente só desenha. Uma leitura ao abrir; relê quando a agenda de hoje ou do próximo dia muda (OuvinteDaAgenda) e depois
+   de agir. Sem pendência: "Tudo em dia." Desligado, ou sem regra que valha para a pessoa: não desenha nada.
+   Robôs: [data-cartao-agora] (o cartão, com o início), [data-item-do-agora="chave"], [data-acao="agora-chave"], [data-tudo-em-dia]. *@
+
+@if (_falhou)
+{
+    <p class="t-12 suave" role="status" data-falhou-o-agora>Agora: não consegui ler o que está pendente.</p>
+}
+else if (_agora is { Mostra: true } agora)
+{
+    <section class="cartao agora-cartao" aria-labelledby="@($"agora-titulo-{Inicio}")" data-cartao-agora="@Inicio" @attributes="Atributos">
+        <h2 class="agora-cartao__titulo" id="@($"agora-titulo-{Inicio}")">Agora</h2>
+        @if (agora.Itens.Count == 0)
+        {
+            <p class="agora-cartao__em-dia suave" data-tudo-em-dia>Tudo em dia.</p>
+        }
+        else
+        {
+            <ul class="agora-cartao__lista">
+                @foreach (var item in agora.Itens)
+                {
+                    <li class="agora-cartao__item" data-item-do-agora="@item.Chave" title="@item.PorQue" @key="item.Chave">
+                        <span class="ponto-aviso" aria-hidden="true"></span>
+                        <span class="agora-cartao__frase">@item.Frase</span>
+                        @if (item.NaTela && AoAgir is not null)
+                        {
+                            <Botao Compacto="true" OnClick="() => AgirAsync(item)" RotuloAoGravar="@item.Acao" data-acao="@($"agora-{item.Chave}")">@item.Acao</Botao>
+                        }
+                        else
+                        {
+                            <Botao Compacto="true" Href="@item.Href" data-acao="@($"agora-{item.Chave}")">@item.Acao</Botao>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (agora.Outras > 0) {<p class="t-12 suave" data-outras-do-agora>e mais @Formato.Quantos(agora.Outras, "pendência", "pendências")</p>}
+        }
+    </section>
+}
+
+@code {
+    /// <summary>O início em que o cartão está: decide quais regras entram.</summary>
+    [Parameter, EditorRequired] public InicioDoAgora Inicio { get; set; }
+
+    /// <summary>A ação que é da própria tela (no Meu dia, "Chamar próximo"): recebe a chave do item. Sem ela, o botão leva ao endereço do item.</summary>
+    [Parameter] public Func<string, Task>? AoAgir { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    private AgoraDoInicio? _agora;
+    private bool _falhou;
+    private CDML.Web.Ligacoes.OuvinteDaAgenda? _ouvinte;
+
+    protected override Task OnInitializedAsync() => LerAsync();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // Hoje (chegou, pagou, chamou) e o próximo dia (confirmou) mexem no cartão; uma rajada de avisos vira uma releitura só.
+        if (firstRender) _ouvinte = new(Avisos, m => m.Any(x => x.Dia >= Relogio.Hoje && x.Dia <= Relogio.Hoje.AddDays(5)), InvokeAsync,
+            async () => { await LerAsync(); StateHasChanged(); }, conexao: Conexao);
+    }
+
+    private async Task LerAsync()
+    {
+        try
+        {
+            _agora = await Servico.LerAsync(Inicio);
+            _falhou = false;
+        }
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Agora: as pendências do início não foram lidas"))
+        {
+            // Quem saiu da tela não vê nada; a falha de verdade diz que não leu (o resto da tela segue).
+            _falhou = !SaidaDaTela.Saiu(ex);
+        }
+    }
+
+    private async Task AgirAsync(ItemDoAgora item)
+    {
+        if (AoAgir is null) return;
+        await AoAgir(item.Chave);
+        await LerAsync();
+    }
+
+    public void Dispose() => _ouvinte?.Dispose();
+}

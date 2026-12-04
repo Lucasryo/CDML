@@ -87,6 +87,10 @@ public static class RegistroDaRecepcao
         // A mesa da secretária. O aviso do imprevisto por mensagem fica desligado até a clínica ter o modelo aprovado na Meta.
         servicos.TryAddScoped<IAvisoDeImprevistoAoPaciente, AvisoDeImprevistoDesligado>();
         servicos.AddScoped<IServicoDaMesa, ServicoDaMesa>();
+        // v111: o cartão "Agora", a história do horário e o melhor horário do paciente (só leituras, sobre o que já existe).
+        servicos.AddScoped<Apoio.IServicoDoAgora, Apoio.ServicoDoAgora>();
+        servicos.AddScoped<Apoio.IServicoDaHistoriaDoHorario, Apoio.ServicoDaHistoriaDoHorario>();
+        servicos.AddScoped<Apoio.IServicoDoMelhorHorario, Apoio.ServicoDoMelhorHorario>();
         // As especialidades da clínica e o catálogo inicial (docs/decisoes/especialidades-e-exames.md).
         servicos.AddScoped<Cadastros.Especialidades.IServicoDeEspecialidades, Cadastros.Especialidades.ServicoDeEspecialidades>();
         // Recepção v8 · relacionamento: aniversariantes e comprovante de agendamento (só leitura).
