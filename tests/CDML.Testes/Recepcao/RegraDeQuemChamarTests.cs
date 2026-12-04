@@ -77,4 +77,17 @@ public class RegraDeQuemChamarTests
         ordem.Select(s => s.Paciente).Should().Equal("Ana Fictícia", "Álvaro Fictício", "Carla Fictícia", "Bruna Fictícia", "Zélia Fictícia");
         ordem.Should().HaveCount(5, "a pontuação só ordena a oferta de contato: quem tem zero continua na lista");
     }
+
+    [Theory]
+    [InlineData(5, 3, 3, 5)]
+    [InlineData(5, 5, 5, 5)]
+    [InlineData(2, 30, 2, 2)]
+    [InlineData(0, 30, 0, 0)]
+    public void O_corte_fica_com_os_primeiros_e_guarda_o_total(int quantos, int maximo, int naLista, int total)
+    {
+        var ordem = Enumerable.Range(0, quantos).Select(i => new SugeridoParaVoltar(Guid.NewGuid(), $"Paciente {i}", null, 100 + i, 50 - i, "porquê", SituacaoDoContato.Geral, "mensagem")).ToList();
+        var lista = RegraDeQuemChamar.Cortar(ordem, maximo);
+        lista.Itens.Should().Equal(ordem.Take(naLista));
+        lista.Total.Should().Be(total);
+    }
 }

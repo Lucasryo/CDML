@@ -116,6 +116,18 @@ public class OQueHaDeNovoTelaTests : ContextoDasTelas
         t.FindAll(Aviso).Should().BeEmpty("prova negativa: ligado, o mesmo desenho mostra o aviso (primeiro teste)");
         var usuario = Services.GetRequiredService<IUsuarioAtual>();
         NovidadesDaVersao.ParaAPessoa(usuario, MenuDoSistema.VisiveisPara(usuario), new HashSet<string> { RecursosDaGestaoV111.OQueHaDeNovo }).Should().BeEmpty();
+        // Sem novidade para mostrar, nada é perguntado: nem ao navegador, nem (depois dele) ao banco.
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "cdml.novidades.vistas");
+    }
+
+    [Fact]
+    public void Com_novidade_para_mostrar_o_navegador_e_perguntado_uma_vez()
+    {
+        ONavegadorResponde();
+        var t = Tela();
+        Esperar(t, () => t.FindAll(Aviso).Count == 1);
+        t.Render();
+        JSInterop.Invocations.Count(i => i.Identifier == "cdml.novidades.vistas").Should().Be(1, "prova negativa do teste de cima: com item, a pergunta é feita (e uma vez só)");
     }
 
     [Theory]
@@ -141,7 +153,8 @@ public class OQueHaDeNovoTelaTests : ContextoDasTelas
     public void O_menu_da_conta_tem_o_item_que_reabre_a_lista()
     {
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
-        m.FindAll("[data-conta-pessoa] [data-acao=o-que-ha-de-novo]").Should().ContainSingle();
+        // O item entra quando a moldura termina de ler (os desligados): a lista é calculada uma vez, ali.
+        Esperar(m, () => m.FindAll("[data-conta-pessoa] [data-acao=o-que-ha-de-novo]").Count == 1);
         m.Find("[data-conta-pessoa] [data-acao=o-que-ha-de-novo]").Click();
         Esperar(m, () => m.FindAll(Lista).Count == 1);
     }

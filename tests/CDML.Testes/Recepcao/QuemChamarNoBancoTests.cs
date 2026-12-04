@@ -27,7 +27,7 @@ public class QuemChamarNoBancoTests
     private static readonly string[] DaGerente =
     [
         PermissoesDaRetencao.Trabalhar, PermissoesDaRetencao.EnviarEmLote, PermissoesDaRetencao.Configurar, PermissoesDaRecepcao.Ver,
-        PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDoAcesso.ConfigurarRecursos,
+        PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDoAcesso.ConfigurarRecursos, PermissoesDasPendencias.RetornosDevidos,
     ];
 
     private sealed record Cenario(AmbienteComBanco A, Guid Regra, Guid Ana, Guid Bia, Guid Caio, Guid Dani);
@@ -118,7 +118,7 @@ public class QuemChamarNoBancoTests
         (await a.Servico<IServicoDaRetencao>().PainelAsync(c.Regra)).Pacientes.Select(p => p.PacienteId).Should().BeEquivalentTo([c.Bia, c.Caio, c.Dani],
             "a Ana tem retorno em aberto: a lista da regra não a traz");
 
-        var sugeridos = await a.Servico<IQuemChamarDeVolta>().SugeridosAsync(c.Regra);
+        var sugeridos = (await a.Servico<IQuemChamarDeVolta>().SugeridosAsync(c.Regra)).Itens;
 
         sugeridos.Select(s => s.PacienteId).Should().Equal([c.Ana, c.Bia, c.Caio, c.Dani], "Ana: retorno em atraso e vinha sempre; Bia parou há pouco; Caio falta muito; Dani, o resto");
         var ana = sugeridos[0];
@@ -138,6 +138,25 @@ public class QuemChamarNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Quem_trabalha_a_retencao_sem_ver_os_retornos_nao_recebe_retorno_pedido()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var servico = a.Servico<IQuemChamarDeVolta>();
+        var comRetornos = await servico.SugeridosAsync(c.Regra);
+        comRetornos.Itens.Select(s => s.PacienteId).Should().Equal(c.Ana, c.Bia, c.Caio, c.Dani);
+        comRetornos.Total.Should().Be(4);
+
+        // A mesma pessoa sem a permissão dos Retornos: a Ana (retorno pedido em atraso, fora da lista da regra) não vem por este caminho.
+        a.Usuario.Entrar("Joana Recepção Fictícia", [.. DaGerente.Where(p => p != PermissoesDasPendencias.RetornosDevidos)]);
+        var semRetornos = await servico.SugeridosAsync(c.Regra);
+        semRetornos.Itens.Select(s => s.PacienteId).Should().Equal(c.Bia, c.Caio, c.Dani);
+        semRetornos.Total.Should().Be(3);
+        semRetornos.Itens.Should().OnlyContain(s => s.NaLista && s.Situacao != SituacaoDoContato.RetornoPedido);
+        semRetornos.Itens.Select(s => s.PorQue).Should().NotContain(p => p.Contains("etorno pedido", StringComparison.Ordinal));
+    }
+
+    [FatoComBanco]
     public async Task Quem_ja_foi_contatado_sai_dos_sugeridos_e_a_permissao_e_o_recurso_valem()
     {
         var c = await CenarioAsync();
@@ -146,12 +165,12 @@ public class QuemChamarNoBancoTests
 
         // A Bia foi contatada por telefone: espera a resposta, não é sugerida de novo (continua na lista da regra).
         (await a.Servico<IServicoDaRetencao>().RegistrarContatoAsync(c.Regra, c.Bia, MeioDoConvite.Telefone, RespostaAoConvite.Nenhuma, "Não atendeu")).Sucesso.Should().BeTrue();
-        (await servico.SugeridosAsync(c.Regra)).Select(s => s.PacienteId).Should().Equal(c.Ana, c.Caio, c.Dani);
+        (await servico.SugeridosAsync(c.Regra)).Itens.Select(s => s.PacienteId).Should().Equal(c.Ana, c.Caio, c.Dani);
         (await a.Servico<IServicoDaRetencao>().PainelAsync(c.Regra)).Pacientes.Should().HaveCount(3, "a sugestão não tira ninguém da lista");
 
         // A Ana pediu para não receber mais: sai também dos sugeridos (o retorno em atraso não passa por cima do pedido dela).
         (await a.Servico<IServicoDaRetencao>().NaoReceberMaisAsync(c.Ana, MotivoDeNaoReceber.PacientePediu, null)).Sucesso.Should().BeTrue();
-        (await servico.SugeridosAsync(c.Regra)).Select(s => s.PacienteId).Should().Equal(c.Caio, c.Dani);
+        (await servico.SugeridosAsync(c.Regra)).Itens.Select(s => s.PacienteId).Should().Equal(c.Caio, c.Dani);
 
         // Sem a permissão da retenção: recusa.
         a.Usuario.Entrar("Camila Financeiro Fictícia", [PermissoesDoFinanceiro.Ver]);
@@ -161,6 +180,6 @@ public class QuemChamarNoBancoTests
         a.Usuario.Entrar("Gerente Exemplo", DaGerente);
         (await a.Servico<IAdministracaoDeRecursos>().MudarAsync(new MudancaPedida(RecursosDaGestaoV111.QuemChamarDeVolta, EscopoDoRecurso.Ambiente, "Production", false, "Teste fictício")))
             .Sucesso.Should().BeTrue();
-        (await servico.SugeridosAsync(c.Regra)).Should().BeEmpty();
+        (await servico.SugeridosAsync(c.Regra)).Should().Be(ListaDeSugeridos.Vazia);
     }
 }

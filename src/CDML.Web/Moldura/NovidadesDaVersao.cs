@@ -79,12 +79,16 @@ public static class NovidadesDaVersao
 
             if (d.Area == AreaDeTodos)
             {
-                lista.Add(new NovidadeDaVersao(d.Chave, d.Nome, d.Descricao, TelaCitada(d, grupos, podeAbrir)));
+                // De todos; mas se o "onde" cita uma tela que a pessoa não abre, não é dela.
+                if (TelaCitada(d, grupos, podeAbrir) is var (cita, destino) && (!cita || destino is not null)) lista.Add(new NovidadeDaVersao(d.Chave, d.Nome, d.Descricao, destino));
                 continue;
             }
 
             if (SetorDaArea(d.Area) is not { } setor || grupos.FirstOrDefault(g => g.Titulo == setor) is not { } grupo) continue;
-            lista.Add(new NovidadeDaVersao(d.Chave, d.Nome, d.Descricao, TelaCitada(d, grupos, podeAbrir) ?? MenuDoSistema.Entrada(grupo).Href));
+            // O "onde" cita uma tela e a pessoa não a abre: a novidade não é dela (nada de "Ver agora" para a entrada do setor).
+            var (citada, tela) = TelaCitada(d, grupos, podeAbrir);
+            if (citada && tela is null) continue;
+            lista.Add(new NovidadeDaVersao(d.Chave, d.Nome, d.Descricao, tela ?? MenuDoSistema.Entrada(grupo).Href));
         }
 
         return lista;
@@ -113,14 +117,16 @@ public static class NovidadesDaVersao
     /// A tela que o "onde" do catálogo cita ("Recepção › Pacientes para voltar › Sugeridos"): a visão de uma porta ou a função do
     /// menu com esse nome, se a pessoa abre. A mais específica (a última citada) vence. Nula se nenhuma parte é uma tela dela.
     /// </summary>
-    private static string? TelaCitada(DefinicaoDeRecurso d, IReadOnlyList<GrupoDoMenu> grupos, Func<string, bool> podeAbrir)
+    private static (bool Cita, string? Destino) TelaCitada(DefinicaoDeRecurso d, IReadOnlyList<GrupoDoMenu> grupos, Func<string, bool> podeAbrir)
     {
         foreach (var parte in d.Onde.Split('›', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Reverse())
         {
-            if (Visoes.FirstOrDefault(v => v.Rotulo == parte && podeAbrir(v.Endereco)) is { } visao) return visao.Endereco;
-            if (grupos.SelectMany(g => g.Itens).FirstOrDefault(i => i.Rotulo == parte && !i.Fase2) is { } item) return item.Href;
+            if (Visoes.FirstOrDefault(v => v.Rotulo == parte && podeAbrir(v.Endereco)) is { } visao) return (true, visao.Endereco);
+            if (grupos.SelectMany(g => g.Itens).FirstOrDefault(i => i.Rotulo == parte && !i.Fase2) is { } item) return (true, item.Href);
+            // A parte é uma tela do sistema (visão de porta ou função do menu inteiro), mas não uma que a pessoa abre: a mais específica decide.
+            if (Visoes.Any(v => v.Rotulo == parte) || MenuDoSistema.Grupos.SelectMany(g => g.Itens).Any(i => i.Rotulo == parte && !i.Fase2)) return (true, null);
         }
 
-        return null;
+        return (false, null);
     }
 }

@@ -48,7 +48,11 @@
     /// <summary>Os recursos desligados para a pessoa (a moldura já leu): novidade de recurso desligado não aparece.</summary>
     [Parameter] public IReadOnlySet<string> Desligados { get; set; } = new HashSet<string>();
 
+    /// <summary>As novidades que a moldura já calculou (uma vez, quando lê o menu); sem elas, o componente calcula.</summary>
+    [Parameter] public IReadOnlyList<NovidadeDaVersao>? Itens { get; set; }
+
     private IReadOnlyList<NovidadeDaVersao> _itens = [];
+    private bool _conferido;
     private string? _versao;
     private bool _avisar, _aberto;
 
@@ -59,12 +63,14 @@
     protected override void OnParametersSet()
     {
         _versao = NovidadesDaVersao.VersaoAtual();
-        _itens = NovidadesDaVersao.ParaAPessoa(Usuario, Grupos, Desligados);
+        _itens = Itens ?? NovidadesDaVersao.ParaAPessoa(Usuario, Grupos, Desligados);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || _versao is not { } versao) return;
+        // Sem novidade para a pessoa (ou com o recurso desligado: a lista vem vazia), nada é perguntado ao navegador nem ao banco.
+        if (_conferido || _itens.Count == 0 || _versao is not { } versao) return;
+        _conferido = true;
         string[]? vistas;
         try { vistas = await JS.InvokeAsync<string[]>("cdml.novidades.vistas", Pessoa); }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { return; }

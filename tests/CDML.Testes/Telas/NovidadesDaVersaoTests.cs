@@ -115,8 +115,13 @@ public class NovidadesDaVersaoTests
         lista["na-funcao"].Should().Be("recepcao/pacientes", "a função do menu com esse nome");
         lista["no-setor"].Should().Be(MenuDoSistema.Entrada(recepcao[0]).Href, "sem tela citada, a entrada do setor");
         lista["de-todos"].Should().BeNull("sem tela para abrir, sem botão");
-        // Prova negativa: a visão que a pessoa NÃO abre não vira destino (cai na entrada do setor).
-        NovidadesDaVersao.Para(catalogo, Nada, recepcao, e => e != "recepcao/retencao").Single(n => n.Chave == "na-visao").Destino.Should().Be(MenuDoSistema.Entrada(recepcao[0]).Href);
+        // A tela citada que a pessoa NÃO abre: a novidade não é dela (não aparece, nem com a entrada do setor no lugar).
+        var semRetencao = NovidadesDaVersao.Para(catalogo, Nada, recepcao, e => e != "recepcao/retencao");
+        semRetencao.Select(n => n.Chave).Should().NotContain("na-visao").And.Contain(["na-funcao", "no-setor", "de-todos"]);
+        // O mesmo para a área de todos: citou uma tela que a pessoa não abre, não aparece.
+        var deTodosComTela = new[] { R("de-todos-na-visao", "Equipe", onde: "Recepção › Pacientes para voltar") };
+        NovidadesDaVersao.Para(deTodosComTela, Nada, recepcao, e => e != "recepcao/retencao").Should().BeEmpty();
+        NovidadesDaVersao.Para(deTodosComTela, Nada, recepcao, _ => true).Single().Destino.Should().Be("recepcao/retencao");
     }
 
     [Fact]

@@ -15,7 +15,7 @@ public interface IQuemChamarDeVolta
     /// Recepcao.Retencao: quem está para convidar na regra, na ordem sugerida, com o porquê e a mensagem pronta. Só leitura: nada
     /// é enviado nem gravado. Com o recurso desligado, lista vazia.
     /// </summary>
-    Task<IReadOnlyList<SugeridoParaVoltar>> SugeridosAsync(Guid regraId, CancellationToken ct = default);
+    Task<ListaDeSugeridos> SugeridosAsync(Guid regraId, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -30,17 +30,17 @@ public sealed class ServicoDeQuemChamar(IDadosDoFinanceiro dados, IUsuarioAtual 
     /// <summary>Quantos a recepção vê por vez: a lista do dia, não a regra inteira.</summary>
     public const int Maximo = 30;
 
-    public async Task<IReadOnlyList<SugeridoParaVoltar>> SugeridosAsync(Guid regraId, CancellationToken ct = default)
+    public async Task<ListaDeSugeridos> SugeridosAsync(Guid regraId, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRetencao.Trabalhar);
         var hoje = Hoje;
-        if (!await RecursoNoMotor.LigadoAsync(recursos, RecursosDaGestaoV111.QuemChamarDeVolta, ct).ConfigureAwait(false)) return [];
+        if (!await RecursoNoMotor.LigadoAsync(recursos, RecursosDaGestaoV111.QuemChamarDeVolta, ct).ConfigureAwait(false)) return ListaDeSugeridos.Vazia;
         var painel = await retencao.PainelAsync(regraId, null, ct).ConfigureAwait(false);
-        if (painel.RegraId != regraId || painel.Regra is not { Vigente: true } regra) return [];
+        if (painel.RegraId != regraId || painel.Regra is not { Vigente: true } regra) return ListaDeSugeridos.Vazia;
         var candidatos = painel.Pacientes.Where(p => p.Estado == EstadoNaRetencao.ParaConvidar)
             .Select(p => new Candidato(p.PacienteId, p.Paciente, p.Telefone, p.UltimoAtendimento, p.DiasSem, null)).ToList();
         candidatos.AddRange(await ComRetornoEmAtrasoAsync(regra, candidatos.Select(c => c.PacienteId).ToHashSet(), hoje, ct).ConfigureAwait(false));
-        if (candidatos.Count == 0) return [];
+        if (candidatos.Count == 0) return ListaDeSugeridos.Vazia;
         var ids = candidatos.Select(p => p.PacienteId).ToList();
 
         var agenda = (await Dados.ListarAsync(Dados.Ler<Agendamento>()
@@ -59,13 +59,14 @@ public sealed class ServicoDeQuemChamar(IDadosDoFinanceiro dados, IUsuarioAtual 
             return new HistoricoParaVoltar(p.DiasSem, Math.Max(1, visitas.Count), faltas, pagos.GetValueOrDefault(p.PacienteId), p.RetornoPedidoPara, intervalo);
         });
         var mediana = RegraDeQuemChamar.Mediana(historicos.Values.Select(h => h.ValorHistorico));
-        return RegraDeQuemChamar.Ordenar(candidatos.Select(p =>
+        // O corte vem por último, depois de todos os filtros e da ordem: o total é o de quem estava na ordem.
+        return RegraDeQuemChamar.Cortar(RegraDeQuemChamar.Ordenar(candidatos.Select(p =>
         {
             var h = historicos[p.PacienteId];
             var situacao = RegraDeQuemChamar.Situacao(h);
             return new SugeridoParaVoltar(p.PacienteId, p.Nome, p.Telefone, p.DiasSem, RegraDeQuemChamar.Pontos(h, mediana), RegraDeQuemChamar.PorQue(h), situacao,
                 RegraDeQuemChamar.Mensagem(situacao, RegraDaConfirmacaoPorWhatsApp.PrimeiroNome(p.Nome), clinica), p.RetornoPedidoPara is null);
-        })).Take(Maximo).ToList();
+        })), Maximo);
     }
 
     private sealed record Candidato(Guid PacienteId, string Nome, string? Telefone, DateOnly UltimoAtendimento, int DiasSem, DateOnly? RetornoPedidoPara);
@@ -85,11 +86,14 @@ public sealed class ServicoDeQuemChamar(IDadosDoFinanceiro dados, IUsuarioAtual 
             return [];
         }
 
+        // Retorno devido é de quem vê os Retornos (Recados e pendências): sem essa permissão, a retenção não os mostra por outro caminho.
+        if (!Usuario.Pode(PermissoesDasPendencias.RetornosDevidos)) return [];
+
         // O retorno "em N dias": a data pedida é o prazo menos a folga (RetornoDevido.Pedir).
         var limite = hoje.AddDays(RetornoDevido.FolgaDoPedido);
         var retornos = (await Dados.ListarAsync(Dados.Ler<RetornoDevido>()
                 .Where(r => r.Situacao == SituacaoDoRetorno.Aberto && r.Origem == OrigemDoRetorno.PedidoDoProfissional && r.Prazo < limite)
-                .OrderByDescending(r => r.Prazo).Select(r => new { r.PacienteId, r.Prazo }).Take(Maximo * 4), ct).ConfigureAwait(false))
+                .Select(r => new { r.PacienteId, r.Prazo }), ct).ConfigureAwait(false))
             .Where(r => !jaNaLista.Contains(r.PacienteId)).GroupBy(r => r.PacienteId).ToDictionary(g => g.Key, g => g.Max(r => r.Prazo).AddDays(-RetornoDevido.FolgaDoPedido));
         if (retornos.Count == 0) return [];
         var ids = retornos.Keys.ToList();

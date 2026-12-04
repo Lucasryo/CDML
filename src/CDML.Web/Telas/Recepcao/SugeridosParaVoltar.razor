@@ -4,6 +4,7 @@
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject IJSRuntime JS
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject Notificacoes Notificacoes
 @inject ILogger<SugeridosParaVoltar> Log
 @* v111, "Quem chamar de volta primeiro", dentro de Pacientes para voltar: um botão discreto acima da lista abre o pop-out
@@ -28,7 +29,8 @@
                     <FalhaAoCarregar Titulo="Falha ao carregar os sugeridos" Texto="A lista não foi lida. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_lista.FalhouEm" />
                     break;
                 default:
-                    var itens = _lista.Dado ?? [];
+                    var itens = _lista.Dado?.Itens ?? [];
+                    var total = _lista.Dado?.Total ?? 0;
                     if (itens.Count == 0)
                     {
                         <EstadoVazio Titulo="Ninguém para chamar agora" Texto="Quem está para convidar nesta regra aparece aqui, na ordem sugerida." />
@@ -49,7 +51,7 @@
                                                 <div class="linha g-8">
                                                     <Botao Compacto="true" OnClick="() => CopiarAsync(s)" RotuloAcessivel="@($"Copiar a mensagem para {s.Paciente}")" data-acao="copiar-mensagem">@(_copiada == s.PacienteId ? "Copiada" : "Copiar a mensagem")</Botao>
                                                     @if (s.NaLista) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirNaListaAsync(s)" RotuloAcessivel="@($"Abrir {s.Paciente} na lista")" data-acao="abrir-na-lista">Abrir na lista</Botao>}
-                                                    else {<Botao Tipo="texto" Compacto="true" Href="recepcao/pendencias" RotuloAcessivel="@($"Ver o retorno de {s.Paciente}")" data-acao="ver-retorno">Ver em Retornos</Botao>}
+                                                    else if (PermissaoDasTelas.PodeAbrir(Usuario, "recepcao/pendencias")) {<Botao Tipo="texto" Compacto="true" Href="recepcao/pendencias" RotuloAcessivel="@($"Ver o retorno de {s.Paciente}")" data-acao="ver-retorno">Ver em Retornos</Botao>}
                                                 </div>
                                             </td>
                                         </tr>
@@ -57,6 +59,7 @@
                                 </tbody>
                             </table>
                         </div></div>
+                        @if (total > itens.Count) {<p class="t-12 suave" data-corte-dos-sugeridos>Mostrando @itens.Count de @total: os primeiros da ordem sugerida.</p>}
                         <p class="t-12 suave" data-aviso-dos-sugeridos>A ordem é uma sugestão: ninguém sai da lista. O sistema não envia nada daqui; copie a mensagem e mande pelo WhatsApp da clínica, ou abra o paciente para convidar.</p>
                     }
                     break;
@@ -73,7 +76,7 @@
     /// <summary>"Abrir na lista": a tela abre o detalhe do paciente (o que já existe).</summary>
     [Parameter] public EventCallback<Guid> OnAbrir { get; set; }
 
-    private readonly Leitura<IReadOnlyList<SugeridoParaVoltar>> _lista = new();
+    private readonly Leitura<ListaDeSugeridos> _lista = new();
     private bool _ligado, _aberto;
     private Guid? _copiada, _regraLida;
 

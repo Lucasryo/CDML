@@ -46,7 +46,7 @@ public class SugeridosParaVoltarTelaTests : ContextoDasTelas
     {
         var t = AbrirOsSugeridos();
         var regra = (await Services.GetRequiredService<IRetencaoNaTela>().PainelAsync(null)).RegraId!.Value;
-        var esperados = await Services.GetRequiredService<IQuemChamarDeVolta>().SugeridosAsync(regra);
+        var esperados = (await Services.GetRequiredService<IQuemChamarDeVolta>().SugeridosAsync(regra)).Itens;
 
         esperados.Should().NotBeEmpty();
         t.FindAll("tr[data-sugerido]").Select(l => l.GetAttribute("data-sugerido")).Should().Equal(esperados.Select(s => s.PacienteId.ToString()));
@@ -64,7 +64,7 @@ public class SugeridosParaVoltarTelaTests : ContextoDasTelas
     {
         var t = AbrirOsSugeridos();
         var regra = (await Services.GetRequiredService<IRetencaoNaTela>().PainelAsync(null)).RegraId!.Value;
-        var naLista = (await Services.GetRequiredService<IQuemChamarDeVolta>().SugeridosAsync(regra)).First(s => s.NaLista);
+        var naLista = (await Services.GetRequiredService<IQuemChamarDeVolta>().SugeridosAsync(regra)).Itens.First(s => s.NaLista);
         var linha = $"tr[data-sugerido='{naLista.PacienteId}']";
 
         NaFila(t, () => t.Find($"{linha} [data-acao=copiar-mensagem]").Click());
@@ -77,6 +77,25 @@ public class SugeridosParaVoltarTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find($"{linha} [data-acao=abrir-na-lista]").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=sugeridos-para-voltar]").Count == 0 && t.FindAll("[data-detalhe]").Count == 1);
         t.Find("[data-detalhe]").TextContent.Should().Contain($"há {naLista.DiasSem} dias", "o detalhe aberto é o do paciente sugerido");
+    }
+
+    /// <summary>Uma lista cortada: um sugerido na tela, de 45 na ordem.</summary>
+    private sealed class Cortada(int total) : IQuemChamarDeVolta
+    {
+        public Task<ListaDeSugeridos> SugeridosAsync(Guid regraId, CancellationToken ct = default) => Task.FromResult(new ListaDeSugeridos(
+            [new SugeridoParaVoltar(Guid.NewGuid(), "Paciente Fictícia", null, 100, 20, "Última vez há 100 dias", SituacaoDoContato.Geral, "Olá! Mensagem fictícia.")], total));
+    }
+
+    [Theory]
+    [InlineData(45, true)]
+    [InlineData(1, false)]
+    public void Lista_cortada_diz_quantos_de_quantos(int total, bool avisa)
+    {
+        Services.AddScoped<IQuemChamarDeVolta>(_ => new Cortada(total));
+        var t = AbrirOsSugeridos();
+        t.FindAll("tr[data-sugerido]").Should().HaveCount(1);
+        t.FindAll("[data-corte-dos-sugeridos]").Should().HaveCount(avisa ? 1 : 0);
+        if (avisa) t.Find("[data-corte-dos-sugeridos]").TextContent.Should().Contain("1 de 45");
     }
 
     [Fact]

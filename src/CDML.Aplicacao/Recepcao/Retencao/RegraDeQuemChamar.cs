@@ -119,4 +119,17 @@ public static class RegraDeQuemChamar
         ArgumentNullException.ThrowIfNull(sugeridos);
         return sugeridos.OrderByDescending(s => s.Pontos).ThenBy(s => s.DiasSem).ThenBy(s => s.Paciente, StringComparer.Create(PtBr, true)).ThenBy(s => s.PacienteId).ToList();
     }
+
+    /// <summary>O corte da lista do dia: os primeiros da ordem e o total de quem estava nela (a tela diz "30 de N" quando corta).</summary>
+    public static ListaDeSugeridos Cortar(IReadOnlyList<SugeridoParaVoltar> ordenados, int maximo)
+    {
+        ArgumentNullException.ThrowIfNull(ordenados);
+        return new ListaDeSugeridos(ordenados.Count <= maximo ? ordenados : [.. ordenados.Take(Math.Max(0, maximo))], ordenados.Count);
+    }
+}
+
+/// <summary>Os sugeridos que a recepção vê e o total de quem estava na ordem (maior que a lista quando ela foi cortada).</summary>
+public sealed record ListaDeSugeridos(IReadOnlyList<SugeridoParaVoltar> Itens, int Total)
+{
+    public static ListaDeSugeridos Vazia { get; } = new([], 0);
 }
