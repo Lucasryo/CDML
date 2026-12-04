@@ -1,0 +1,118 @@
+@page "/gestao/erros"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDaGestao.VerSituacao)]
+@using CDML.Aplicacao.Gestao
+@using CDML.Aplicacao.Situacao
+@inject IServicoDaCaixaDeErros Caixa
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<CaixaDeErrosDoSistema> Log
+@* Gestão › Auditoria › Erros do sistema (v113, caixa de erros própria). Cada erro não tratado, agrupado pela assinatura (o tipo e
+   o caminho no código), com quantas vezes aconteceu, a primeira e a última vez, a versão e a tela. NUNCA dado de paciente: a
+   caixa não guarda a mensagem do erro, o que alguém digitou nem o endereço com identificador (a tela vem pelo molde,
+   "/pacientes/{id}"). "Marcar como resolvido" tira da lista, com trilha na auditoria; se o erro voltar, reabre sozinho.
+   Só o Master (Gestao.VerSituacao), na mesma porta da Situação do sistema. *@
+
+<PageTitle>Erros do sistema · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Erros do sistema" Serve="Cada erro que o sistema teve, agrupado, com quantas vezes e em que tela. Não guarda dado de paciente nem o que foi digitado.">
+    <Acoes><Botao OnClick="CarregarAsync" data-acao="atualizar-erros">Atualizar</Botao></Acoes>
+</CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.Auditoria" Ativa="erros" />
+
+@if (_recusa is not null) {<Aviso Tipo="erro" data-recusa>@_recusa</Aviso>}
+
+@if (_leitura.Estado == EstadoDaLeitura.Falha)
+{
+    <FalhaAoCarregar Titulo="A caixa de erros não foi lida" Texto="Nada foi alterado. Tente de novo em instantes." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+}
+else if (_leitura.Dado is not { } caixa)
+{
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else
+{
+    <div class="linha linha--quebra entre g-8" data-resumo-da-caixa>
+        <p class="t-14" role="status"><span class="forte" data-numero="abertos">@caixa.Abertos</span> em aberto, <span class="forte" data-numero="resolvidos">@caixa.Resolvidos</span> resolvido(s).</p>
+        <Interruptor Valor="_comResolvidos" ValorChanged="MostrarResolvidosAsync" Rotulo="Mostrar os resolvidos" data-acao="mostrar-resolvidos" />
+    </div>
+
+    @if (caixa.Erros.Count == 0)
+    {
+        <EstadoVazio Titulo="@(_comResolvidos ? "Nenhum erro registrado" : "Nenhum erro em aberto")"
+                     Texto="@(_comResolvidos ? "Quando o sistema tiver um erro, ele aparece aqui em até um minuto." : "Tudo o que apareceu já foi marcado como resolvido, ou o sistema não teve erro.")" />
+    }
+    else
+    {
+        <ul class="lista-fio" data-erros aria-label="Erros do sistema">
+            @foreach (var e in caixa.Erros)
+            {
+                <li data-erro="@e.Id" data-resolvido="@(e.ResolvidoEm is not null ? "sim" : "nao")">
+                    <div class="linha linha--quebra g-8">
+                        <h2 class="t-16 forte quebra" data-tipo>@e.Tipo</h2>
+                        <Selo Texto="@Vezes(e.Vezes)" Tipo="@(e.ResolvidoEm is null ? "atencao" : "contorno")" data-vezes />
+                        @if (e.ResolvidoEm is not null) {<Selo Texto="Resolvido" Tipo="ok" />}
+                        @if (e.Reaberturas > 0) {<Selo Texto="@(e.Reaberturas == 1 ? "Voltou depois de resolvido" : $"Voltou {e.Reaberturas} vezes depois de resolvido")" Tipo="atencao" data-voltou />}
+                    </div>
+                    <p class="t-14 quebra" data-local>Onde: @e.Local</p>
+                    <p class="t-12 suave" data-quando>
+                        Tela <span class="forte">@e.Tela</span> · versão @e.Versao · primeira vez @Dia(e.PrimeiraVez) · última vez @Dia(e.UltimaVez)
+                        @if (e.ResolvidoEm is { } r) {<text> · resolvido por @e.ResolvidoPor em @Dia(r)</text>}
+                    </p>
+                    <details data-pilha>
+                        <summary>Caminho no código (para o suporte)</summary>
+                        <ol class="t-12 suave">
+                            @foreach (var passo in e.Pilha) {<li class="quebra">@passo</li>}
+                        </ol>
+                    </details>
+                    @if (e.ResolvidoEm is null)
+                    {
+                        <div><Botao Compacto="true" OnClick="() => ResolverAsync(e)" Gravando="@(_resolvendo == e.Id)" RotuloAoGravar="Marcando…"
+                                    RotuloAcessivel="@($"Marcar como resolvido: {e.Tipo} em {e.Local}")" data-acao="resolver-erro">Marcar como resolvido</Botao></div>
+                    }
+                </li>
+            }
+        </ul>
+        @if (caixa.Erros.Count >= ServicoDaCaixaDeErros.NaLista)
+        {
+            <p class="t-12 suave" data-so-os-recentes>A lista mostra os @ServicoDaCaixaDeErros.NaLista mais recentes.</p>
+        }
+    }
+}
+
+@code {
+    private static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+    private readonly Leitura<CaixaDeErros> _leitura = new();
+    private bool _comResolvidos;
+    private Guid? _resolvendo;
+    private string? _recusa;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Caixa.ListarAsync(_comResolvidos, ct), null, () => Relogio.Agora,
+        ex => Log.LogWarning("A caixa de erros não foi lida ({Tipo}).", ex.GetType().Name));
+
+    private Task MostrarResolvidosAsync(bool mostrar)
+    {
+        _comResolvidos = mostrar;
+        return CarregarAsync();
+    }
+
+    private async Task ResolverAsync(ErroNaCaixa erro)
+    {
+        if (_resolvendo is not null) return;
+        _resolvendo = erro.Id;
+        _recusa = null;
+        try
+        {
+            var r = await Caixa.ResolverAsync(erro.Id);
+            if (!r.Sucesso) _recusa = r.Mensagem;
+            await CarregarAsync();
+        }
+        finally
+        {
+            _resolvendo = null;
+        }
+    }
+
+    public static string Vezes(long vezes) => vezes == 1 ? "1 vez" : vezes.ToString("N0", Formato.PtBr) + " vezes";
+
+    private static string Dia(DateTimeOffset quando) => TimeZoneInfo.ConvertTime(quando, Fuso).ToString("dd/MM/yyyy 'às' HH:mm", Formato.PtBr);
+}
