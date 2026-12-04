@@ -6,25 +6,25 @@
    forma para qual e que o valor não muda. A regra mora no motor (ServicoDoBalcao.TrocarFormaAsync); aqui só se desenha. *@
 
 <Flutuante Aberto="RecebimentoId is not null" OnFechar="FecharAsync" Id="trocar-forma" Tipo="modal modal--acao modal--detalhe" Titulo="Trocar a forma de pagamento"
-           Subtitulo="@($"Recebido {Formato.Dinheiro(Valor)} em {EntradasESaidas.Rotulo(De).ToLowerInvariant()}")">
+           Subtitulo="@($"Recebido {Formato.Dinheiro(Valor)} em {(De == FormaNoBalcao.Pix ? "PIX" : EntradasESaidas.Rotulo(De).ToLowerInvariant())}")">
     <Miniatura><Icone Nome="recurso" /></Miniatura>
     <ChildContent>
         @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
         <div class="acao-campos">
             <div class="acao-campos__largo">
-                <CampoSegmentado Rotulo="A forma certa" Id="tf-forma" Opcoes="Opcoes" Valor="@_forma" ValorChanged="v => _forma = v" Erro="@_r?.Erro("Forma")" />
+                <CampoSegmentado Rotulo="A forma certa" Id="tf-forma" Opcoes="Opcoes" Valor="@_forma" ValorChanged="v => _forma = v" Erro="@_r?.Erro("Forma")" data-foco />
             </div>
             <div class="acao-campos__largo">
                 <CampoTexto Rotulo="Motivo" Id="tf-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_r?.Erro("Motivo")"
-                            Dica="Por exemplo: lançado como PIX, o paciente pagou no cartão de débito." data-foco />
+                            Dica="Por exemplo: lançado como PIX, o paciente pagou no cartão de débito." />
             </div>
         </div>
         <ResumoDaAcao>
             <LinhaDoResumo Rotulo="Estava em">@EntradasESaidas.Rotulo(De)</LinhaDoResumo>
-            <LinhaDoResumo Rotulo="Passa para">@(FormaEscolhida is { } f ? EntradasESaidas.Rotulo(f) : "escolha a forma")</LinhaDoResumo>
-            <LinhaDoResumo Rotulo="Valor, sem mudar" Forte="true">@Formato.Dinheiro(Valor)</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Passa para">@(FormaEscolhida is { } f ? EntradasESaidas.Rotulo(f) : "—")</LinhaDoResumo>
+            <LinhaDoResumo Rotulo="Valor (não muda)" Forte="true">@Formato.Dinheiro(Valor)</LinhaDoResumo>
         </ResumoDaAcao>
-        <p class="t-12 suave" data-explica>O comprovante e a conta do atendimento continuam os mesmos; só a forma e a conta onde o dinheiro entrou mudam. Fica registrado quem trocou e por quê.</p>
+        <p class="t-12 suave" data-explica>O comprovante e a conta do atendimento continuam os mesmos. Muda só a forma e a conta onde o dinheiro entrou. Fica registrado quem trocou e por quê.</p>
     </ChildContent>
     <Rodape>
         <Botao OnClick="FecharAsync">Voltar</Botao>
