@@ -177,7 +177,7 @@ public sealed partial class ServicoDeRecursos(IDadosDoFinanceiro dados, IUsuario
         var doRecurso = regras.Where(r => r.Chave == d.Chave).ToList();
         var aqui = doRecurso.FirstOrDefault(r => r.Escopo == EscopoDoRecurso.Ambiente && r.Alvo == ambiente.Nome)?.Ligado ?? d.LigadoPorPadrao;
         var excecoes = doRecurso.Count(r => r.Escopo != EscopoDoRecurso.Ambiente && r.Ligado != aqui);
-        var (ligados, total) = AlcanceDoRecurso.Contar(d.Chave, doRecurso, ambiente.Nome, pessoas);
+        var (ligados, total) = AlcanceDoRecurso.Contar(d.Chave, regras, ambiente.Nome, pessoas);
         return new RecursoNaLista(d.Chave, d.Nome, d.Descricao, d.Area, d.Onde, d.LigadoPorPadrao, aqui, excecoes, ultima?.Em, ultima?.Por, ambiente.Nome,
             ligados, total, d.NovoDesde);
     }
@@ -186,9 +186,10 @@ public sealed partial class ServicoDeRecursos(IDadosDoFinanceiro dados, IUsuario
     {
         ExigirLeitura(PermissoesDoAcesso.ConfigurarRecursos);
         if (CatalogoDeRecursos.Achar(chave) is not { } d) return null;
-        var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRecurso>().Where(r => r.Chave == chave), ct).ConfigureAwait(false);
+        var cadeia = CatalogoDeRecursos.CadeiaDe(chave);   // v111: as regras de quem ele depende entram na conta do "Para quem"
+        var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRecurso>().Where(r => cadeia.Contains(r.Chave)), ct).ConfigureAwait(false);
         var ultima = await Dados.PrimeiroAsync(Dados.Ler<MudancaDeRecurso>().Where(m => m.Chave == chave).OrderByDescending(m => m.Em), ct).ConfigureAwait(false);
-        bool? Estado(EscopoDoRecurso e, string alvo) => regras.FirstOrDefault(r => r.Escopo == e && r.Alvo == alvo)?.Ligado;
+        bool? Estado(EscopoDoRecurso e, string alvo) => regras.FirstOrDefault(r => r.Chave == chave && r.Escopo == e && r.Alvo == alvo)?.Ligado;
 
         var ambientes = AmbienteDosRecursos.Conhecidos.Select(a => a.Nome).Append(ambiente.Nome).Distinct()
             .Select(a => new EstadoNoEscopo(EscopoDoRecurso.Ambiente, a, AmbienteDosRecursos.Rotulo(a), Estado(EscopoDoRecurso.Ambiente, a), a == ambiente.Nome)).ToList();
