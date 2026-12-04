@@ -212,7 +212,7 @@ Escrito sem compilar (regra do dono nesta rodada: compila-se uma vez só, no fim
 - **Lista leve inteira no papel.** O Ctrl P e o `beforeprint` pedem à lista todas as linhas (`ParaOPapelAsync`) e só então
   o navegador imprime; depois da impressão a lista volta a ser leve. Limite conhecido: a impressão que começa pelo menu do
   navegador não espera a tela; nesse caso a folha traz no alto o aviso de como tirar a lista inteira (Ctrl P), sem folha em
-  branco. Recusado: manter uma cópia escondida de todas as linhas só para o papel (a tela voltaria a pesar o mesmo).
+  branco. No Ctrl P, se a lista não chegar em 4 segundos, a impressão sai mesmo assim, com o mesmo aviso. Recusado: manter uma cópia escondida de todas as linhas só para o papel (a tela voltaria a pesar o mesmo).
 - **Troca suave: o clique não se perde.** A camada da troca não pega o ponteiro; só a tela nova solta a troca; um segundo
   clique no meio da troca navega como sempre, sem começar outra.
 - **A resposta da gravação só mexe na célula que gravou** (Estoque e Serviços e preços): quem abriu outra célula enquanto a

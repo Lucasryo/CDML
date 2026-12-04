@@ -29,7 +29,8 @@
     [CascadingParameter(Name = "RecursosDesligados")] public IReadOnlySet<string>? Desligados { get; set; }
 
     // Sem IServiceProvider na tela: o usuário vem tipado (a lista é vazia onde não há sessão, e aí não há botão).
+    // Vale o ÚLTIMO registro, como no GetService: na prévia o "ver como" entra depois do usuário da sessão e é ele quem decide.
     private bool MostraPasso => !string.IsNullOrWhiteSpace(Passo) && !string.IsNullOrWhiteSpace(PassoHref)
-        && Usuarios.FirstOrDefault() is { } u && CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(u, PassoHref)
+        && Usuarios.LastOrDefault() is { } u && CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(u, PassoHref)
         && (Desligados is null || CDML.Web.Moldura.RotasDosRecursos.Abre(PassoHref, Desligados));
 }
