@@ -19,6 +19,10 @@ public class FrasesDaHistoriaTests
     private static readonly (string Acao, string Resumo, string Frase, bool Dinheiro)[] Linhas =
     [
         ("agenda.marcado", "Consulta de Lívia Exemplo Prado com Dra. Ana Exemplo em 12/11/2026 às 14:00", "Marcado para 12/11/2026 às 14:00", false),
+        ("portal.consulta-marcada", "Consulta marcada pelo paciente no portal", "Marcado pelo paciente no portal", false),
+        ("whatsapp.confirmacao", "Mensagem de confirmação enviada", "Pedido de confirmação enviado pelo WhatsApp", false),
+        ("whatsapp.lembrete", "Lembrete enviado", "Lembrete enviado pelo WhatsApp", false),
+        ("sala.registrado", "Registro da sala com um texto que a história não repete", "Passagem pela sala registrada", false),
         ("agenda.encaixe", "Consulta de Lívia Exemplo Prado com Dra. Ana Exemplo em 12/11/2026 às 14:10 (encaixe)", "Encaixado para 12/11/2026 às 14:10", false),
         ("agenda.confirmado", "Presença confirmada para 12/11/2026 às 14:00", "Presença confirmada", false),
         ("agenda.confirmado", "Presença confirmada pelo paciente no WhatsApp", "Presença confirmada pelo WhatsApp", false),
@@ -55,7 +59,8 @@ public class FrasesDaHistoriaTests
 
     [Theory]
     [InlineData("recepcao.acao-que-ainda-nao-existe", "Texto qualquer com R$ 99,00 e um dado que ninguém conferiu", FrasesDaHistoria.Generica, false)]
-    [InlineData("estoque.consumo", "Consumo de material no atendimento: item fictício", FrasesDaHistoria.Generica, false)]
+    [InlineData("repasse.ajuste.devolucao", "Ajuste de repasse de R$ 50,00", FrasesDaHistoria.GenericaDeDinheiro, true)]
+    [InlineData("repasse.acao-nova", "Repasse mexido", FrasesDaHistoria.GenericaDeDinheiro, true)]
     [InlineData("titulo.acao-nova", "Conta mexida: R$ 10,00", FrasesDaHistoria.GenericaDeDinheiro, true)]
     [InlineData("balcao.estorno-pedido", "Estorno pedido", FrasesDaHistoria.GenericaDeDinheiro, true)]
     public void A_acao_desconhecida_vira_frase_generica_sem_o_texto_gravado(string acao, string resumo, string frase, bool dinheiro) =>
@@ -90,4 +95,17 @@ public class FrasesDaHistoriaTests
     [InlineData("agenda.contato", false)]
     [InlineData("recepcao.chegada", false)]
     public void O_motivo_so_aparece_nas_acoes_em_que_foi_escrito_para_os_outros(string acao, bool mostra) => FrasesDaHistoria.MostraOMotivo(acao).Should().Be(mostra);
+
+    [Theory]
+    [InlineData("whatsapp.status.entregue", true)]
+    [InlineData("whatsapp.status.lida", true)]
+    [InlineData("whatsapp.recebida", true)]
+    [InlineData("whatsapp.interrompida", true)]
+    [InlineData("estoque.consumo", true)]
+    [InlineData("whatsapp.confirmacao", false)]
+    [InlineData("whatsapp.lembrete", false)]
+    [InlineData("agenda.marcado", false)]
+    [InlineData("repasse.fechado", false)]
+    public void As_acoes_de_sistema_ficam_fora_da_historia(string acao, bool deSistema) =>
+        FrasesDaHistoria.EhDeSistema(acao).Should().Be(deSistema);
 }

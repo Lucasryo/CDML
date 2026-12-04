@@ -56,6 +56,7 @@ public partial class ConsultorioNoBancoTests
             (RegrasDoAgora.PedidosDoPortal, "1 pedido do portal esperando há 3 h", "Responder"),
             (RegrasDoAgora.AmanhaSemConfirmar, "1 paciente de amanhã sem confirmação", "Confirmar"));
         agora.Itens[0].Href.Should().Be($"recepcao?ag={chegou}", "o botão abre quem não pagou");
+        agora.Itens[2].Href.Should().Be("recepcao/agenda?dia=2026-11-13", "o Confirmar abre a agenda do próximo dia de atendimento, onde os não confirmados aparecem");
         agora.Outras.Should().Be(0);
 
         // 11h: o Dr. Bruno não chegou para o paciente das 10h30. Quem registra imprevisto vê o atraso em primeiro; a confirmação sai das 3.
@@ -162,8 +163,12 @@ public partial class ConsultorioNoBancoTests
         Gerente(c);
         (await AgoraAsync(a, InicioDoAgora.Consultorio)).Mostra.Should().BeFalse();
 
-        // Chamado o paciente, ele deixa de "esperar"; a evolução de ontem continua até finalizar.
+        // Chamado o paciente ("Chamar próximo"), ele deixa de "esperar" mesmo antes de o atendimento abrir; a evolução de ontem
+        // continua até finalizar.
         Dra(c);
+        var chamado = await Atos(a).ChamarAsync(hoje, null);
+        chamado.Sucesso.Should().BeTrue(chamado.Mensagem);
+        (await AgoraAsync(a, InicioDoAgora.Consultorio)).Itens.Select(i => i.Chave).Should().Equal(RegrasDoAgora.EvolucoesSemFinalizar);
         (await Atos(a).IniciarAsync(hoje)).Sucesso.Should().BeTrue();
         (await AgoraAsync(a, InicioDoAgora.Consultorio)).Itens.Select(i => i.Chave).Should().Equal(RegrasDoAgora.EvolucoesSemFinalizar);
     }

@@ -54,6 +54,9 @@ public sealed class ServicoDaHistoriaDoHorario(IDadosDoFinanceiro dados, IUsuari
             consulta = trilha.Where(r => r.Entidade == doHorario && r.EntidadeId == agendamentoId);
         }
 
+        // As linhas de sistema (o andamento da entrega do WhatsApp, o consumo de estoque) ficam de fora já na consulta.
+        var deSistema = FrasesDaHistoria.AcoesDeSistema;
+        consulta = consulta.Where(r => !r.Acao.StartsWith(FrasesDaHistoria.PrefixoDeSistema) && !deSistema.Contains(r.Acao));
         var linhas = await Dados.ListarAsync(consulta.OrderByDescending(r => r.Momento).ThenByDescending(r => r.Id).Take(Maximo), ct).ConfigureAwait(false);
         var passos = new List<PassoDaHistoria>(linhas.Count);
         foreach (var l in linhas)

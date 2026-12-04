@@ -32,6 +32,16 @@ public partial class ConsultorioNoBancoTests
         recebido.Sucesso.Should().BeTrue(recebido.Mensagem);
         // Outro horário, para provar que a história é só a deste.
         (await agenda.MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje.AddDays(1), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null))).Sucesso.Should().BeTrue();
+        // Linhas de sistema no mesmo horário (o andamento da entrega do WhatsApp, o consumo de estoque): a história não as conta.
+        // E um repasse gravado no horário: dinheiro, só para quem vê o financeiro.
+        var trilha = a.Banco();
+        foreach (var (acao, resumo) in new[] { ("whatsapp.status.entregue", "Entregue (teste)"), ("whatsapp.recebida", "Recebida (teste)"), ("whatsapp.interrompida", "Interrompida (teste)"),
+            ("estoque.consumo", "Consumo fictício"), ("repasse.ajuste.devolucao", "Ajuste de repasse de R$ 50,00") })
+        {
+            trilha.Add(RegistroDeAuditoria.Novo(acao, nameof(Agendamento), ag, resumo, null, Autor.Sistema, a.Relogio.Agora.ToUniversalTime().AddMinutes(-30)));
+        }
+
+        await trilha.SaveChangesAsync();
         var gravado = await a.Banco().Set<RegistroDeAuditoria>().CountAsync();
 
         // A recepção (sem Financeiro.Ver): o que aconteceu, sem conta nem recebimento, e nenhum valor.
@@ -51,6 +61,8 @@ public partial class ConsultorioNoBancoTests
         var dinheiro = doGestor.Where(p => p.Dinheiro).Select(p => p.Frase.Replace(' ', ' ')).ToList();
         dinheiro.Should().Contain("Recebido R$ 280,00 em Dinheiro").And.Contain("Conta a receber lançada: R$ 280,00");
         doGestor.Select(p => p.Acao).ToList().IndexOf("balcao.recebido").Should().BeLessThan(doGestor.Select(p => p.Acao).ToList().IndexOf("recepcao.chegada"), "o mais recente vem primeiro");
+        doGestor.Should().ContainSingle(p => p.Acao == "repasse.ajuste.devolucao").Which.Should().Match<PassoDaHistoria>(p => p.Dinheiro && p.Frase == FrasesDaHistoria.GenericaDeDinheiro);
+        doGestor.Should().NotContain(p => FrasesDaHistoria.EhDeSistema(p.Acao), "as linhas de sistema não entram na história");
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync()).Should().Be(gravado, "a história é só leitura: ler não grava nada na trilha");
 
         // Sem ver a recepção, nada; horário sem trilha, nada; com o recurso desligado, nada.

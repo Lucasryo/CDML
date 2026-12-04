@@ -8,13 +8,13 @@
 @inject ILogger<AgoraNoInicio> Log
 @* v111, "Agora": no topo do início de cada perfil (Recepção do dia, Início de quem vê o financeiro, Meu dia), as próximas 3
    coisas a fazer, cada uma com o botão que resolve. As regras, a ordem e as permissões são da aplicação (RegrasDoAgora): este
-   componente só desenha. Uma leitura ao abrir; relê quando a agenda de hoje ou do próximo dia muda (OuvinteDaAgenda) e depois
-   de agir. Sem pendência: "Tudo em dia." Desligado, ou sem regra que valha para a pessoa: não desenha nada.
+   componente só desenha. Uma leitura ao abrir; relê depois de agir e, na recepção e no Meu dia, quando a agenda de hoje (ou do
+   próximo dia de atendimento) muda, com respiro de 2 s. O Início da gestão lê só ao abrir. Sem pendência: "Tudo em dia." Desligado, ou sem regra que valha para a pessoa: não desenha nada.
    Robôs: [data-cartao-agora] (o cartão, com o início), [data-item-do-agora="chave"], [data-acao="agora-chave"], [data-tudo-em-dia]. *@
 
 @if (_falhou)
 {
-    <p class="t-12 suave" role="status" data-falhou-o-agora>Agora: não consegui ler o que está pendente.</p>
+    <p class="t-12 suave" data-falhou-o-agora>Agora: não consegui ler o que está pendente.</p>
 }
 else if (_agora is { Mostra: true } agora)
 {
@@ -57,30 +57,77 @@ else if (_agora is { Mostra: true } agora)
 
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
+    /// <summary>O respiro do ouvinte: o cartão é apoio, não a fila; uma rajada de mudanças vira uma releitura só, sem pressa.</summary>
+    public static readonly TimeSpan Respiro = TimeSpan.FromSeconds(2);
+
     private AgoraDoInicio? _agora;
     private bool _falhou;
+    private bool _lendo;
+    private bool _deNovo;
+    private long _ultimoAviso;
+    private long _lidoDepoisDe = -1;
     private CDML.Web.Ligacoes.OuvinteDaAgenda? _ouvinte;
 
     protected override Task OnInitializedAsync() => LerAsync();
 
     protected override void OnAfterRender(bool firstRender)
     {
-        // Hoje (chegou, pagou, chamou) e o próximo dia (confirmou) mexem no cartão; uma rajada de avisos vira uma releitura só.
-        if (firstRender) _ouvinte = new(Avisos, m => m.Any(x => x.Dia >= Relogio.Hoje && x.Dia <= Relogio.Hoje.AddDays(5)), InvokeAsync,
-            async () => { await LerAsync(); StateHasChanged(); }, conexao: Conexao);
+        // O Início da gestão lê só ao abrir (sem ouvinte). Recepção e Meu dia: só o que muda HOJE (chegou, pagou, chamou) e, na
+        // recepção, no próximo dia de atendimento (confirmou) mexe no cartão.
+        if (!firstRender || Inicio == InicioDoAgora.Gestao) return;
+        _ouvinte = new(Avisos, Interessa, InvokeAsync, RelerPeloAvisoAsync, respiro: Respiro, conexao: Conexao);
+    }
+
+    private bool Interessa(IReadOnlyCollection<MudancaNaAgenda> mudancas)
+    {
+        var hoje = Relogio.Hoje;
+        var proximo = Inicio == InicioDoAgora.Recepcao ? _agora?.Proximo : null;
+        if (!mudancas.Any(x => x.Dia == hoje || x.Dia == proximo)) return false;
+        Interlocked.Increment(ref _ultimoAviso);
+        return true;
+    }
+
+    /// <summary>O aviso que a leitura feita depois de agir já cobriu não relê de novo (no Meu dia, "Chamar próximo" avisa a agenda).</summary>
+    private async Task RelerPeloAvisoAsync()
+    {
+        if (Interlocked.Read(ref _lidoDepoisDe) >= Interlocked.Read(ref _ultimoAviso)) return;
+        await LerAsync();
+        StateHasChanged();
     }
 
     private async Task LerAsync()
     {
+        // Sem reentrância: quem pede no meio de uma leitura ganha mais uma volta no fim, nunca duas leituras juntas.
+        if (_lendo)
+        {
+            _deNovo = true;
+            return;
+        }
+
+        _lendo = true;
         try
         {
-            _agora = await Servico.LerAsync(Inicio);
-            _falhou = false;
+            do
+            {
+                _deNovo = false;
+                var visto = Interlocked.Read(ref _ultimoAviso);
+                try
+                {
+                    _agora = await Servico.LerAsync(Inicio);
+                    _falhou = false;
+                    Interlocked.Exchange(ref _lidoDepoisDe, visto);
+                }
+                catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Agora: as pendências do início não foram lidas"))
+                {
+                    // Quem saiu da tela não vê nada; a falha de verdade diz que não leu (o resto da tela segue).
+                    _falhou = !SaidaDaTela.Saiu(ex);
+                }
+            }
+            while (_deNovo);
         }
-        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Agora: as pendências do início não foram lidas"))
+        finally
         {
-            // Quem saiu da tela não vê nada; a falha de verdade diz que não leu (o resto da tela segue).
-            _falhou = !SaidaDaTela.Saiu(ex);
+            _lendo = false;
         }
     }
 

@@ -70,7 +70,7 @@ public sealed record RegraDoAgora(string Chave, InicioDoAgora Inicio, int Priori
 
 /// <summary>O cartão pronto. <paramref name="Mostra"/> falso: desligado, ou nenhuma regra vale para a pessoa (o cartão não aparece).</summary>
 /// <param name="Outras">Quantas pendências ficaram de fora das <see cref="RegrasDoAgora.Maximo"/> mais urgentes.</param>
-public sealed record AgoraDoInicio(bool Mostra, IReadOnlyList<ItemDoAgora> Itens, int Outras = 0)
+public sealed record AgoraDoInicio(bool Mostra, IReadOnlyList<ItemDoAgora> Itens, int Outras = 0, DateOnly? Proximo = null)
 {
     public static AgoraDoInicio Nada { get; } = new(false, []);
 }
@@ -111,7 +111,7 @@ public static class RegrasDoAgora
                 "Responder", "recepcao/pedidos-do-portal", "Pedidos de horário feitos no portal do paciente que ainda não tiveram resposta.")),
         new(AmanhaSemConfirmar, InicioDoAgora.Recepcao, 40, [Rec.Ver, Rec.Agendar], CatalogoDeRecursos.Agenda, f => f.AmanhaSemConfirmar == 0 ? null
             : Item(AmanhaSemConfirmar, 40, $"{Quantos(f.AmanhaSemConfirmar, "paciente", "pacientes")} de {DiaQueVem(f.Hoje, f.Amanha)} sem confirmação",
-                "Confirmar", "recepcao/agenda?visao=acao", "Horários do próximo dia de atendimento ainda sem confirmação de presença.")),
+                "Confirmar", $"recepcao/agenda?dia={f.Amanha.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}", "Horários do próximo dia de atendimento ainda sem confirmação de presença.")),
         new(AtendidosSemConta, InicioDoAgora.Gestao, 20, [Fin.Ver], CatalogoDeRecursos.ContasAReceber, f => f.AtendidosSemConta == 0 ? null
             : Item(AtendidosSemConta, 20, f.AtendidosSemConta == 1 ? "1 atendido sem conta" : $"{f.AtendidosSemConta} atendidos sem conta",
                 "Ver", "receber", "Particulares atendidos nos últimos 7 dias sem conta a receber e sem pacote que cubra.")),
@@ -142,7 +142,7 @@ public static class RegrasDoAgora
         var valem = Valem(inicio, pode, desligados);
         if (valem.Count == 0) return AgoraDoInicio.Nada;
         var itens = valem.Select(r => r.Avaliar(fatos)).OfType<ItemDoAgora>().OrderBy(i => i.Prioridade).ThenBy(i => i.Chave, StringComparer.Ordinal).ToList();
-        return new AgoraDoInicio(true, itens.Take(Maximo).ToList(), Math.Max(0, itens.Count - Maximo));
+        return new AgoraDoInicio(true, itens.Take(Maximo).ToList(), Math.Max(0, itens.Count - Maximo), fatos.Amanha);
     }
 
     /// <summary>"40 min", "3 h", "2 dias": há quanto tempo espera, arredondado para baixo.</summary>

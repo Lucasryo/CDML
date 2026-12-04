@@ -12,8 +12,7 @@ public sealed partial class RecepcaoDaPrevia
     public IServicoDoAgora Agora(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
-        var consultas = new ConsultasDaRecepcao(dados, usuario, relogio, _calendario);
-        return new ServicoDoAgora(dados, usuario, relogio, _calendario, consultas, new ServicoDaMesa(dados, usuario, relogio, _calendario, consultas), Recursos(sp));
+        return new ServicoDoAgora(dados, usuario, relogio, _calendario, Recursos(sp));
     }
 
     public IServicoDaHistoriaDoHorario HistoriaDoHorario(IServiceProvider sp)

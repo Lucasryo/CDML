@@ -33,7 +33,7 @@ public class RegrasDoAgoraTests
         { InicioDoAgora.Recepcao, RegrasDoAgora.ProfissionalAtrasado, "Dra. Ana Exemplo: 25 min de atraso", "Avisar os próximos", "recepcao/mesa" },
         { InicioDoAgora.Recepcao, RegrasDoAgora.ChegaramSemPagar, "2 pacientes chegaram e ainda não pagaram", "Receber", $"recepcao?ag={Ag}" },
         { InicioDoAgora.Recepcao, RegrasDoAgora.PedidosDoPortal, "1 pedido do portal esperando há 3 h", "Responder", "recepcao/pedidos-do-portal" },
-        { InicioDoAgora.Recepcao, RegrasDoAgora.AmanhaSemConfirmar, "4 pacientes de amanhã sem confirmação", "Confirmar", "recepcao/agenda?visao=acao" },
+        { InicioDoAgora.Recepcao, RegrasDoAgora.AmanhaSemConfirmar, "4 pacientes de amanhã sem confirmação", "Confirmar", "recepcao/agenda?dia=2026-11-13" },
         { InicioDoAgora.Gestao, RegrasDoAgora.AtendidosSemConta, "3 atendidos sem conta", "Ver", "receber" },
         { InicioDoAgora.Gestao, RegrasDoAgora.GuiasPendentes, "2 guias pendentes", "Resolver", "faturamento/atendimentos-sem-guia" },
         { InicioDoAgora.Consultorio, RegrasDoAgora.PacientesEsperando, "2 pacientes esperando", "Chamar próximo", "consultorio" },

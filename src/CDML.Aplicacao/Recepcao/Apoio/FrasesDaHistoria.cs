@@ -54,6 +54,11 @@ public static partial class FrasesDaHistoria
             "crm.confirmacao-pedida" => Simples("Confirmação pedida ao paciente"),
             "crm.confirmacao-respondida" => Simples("Paciente respondeu ao pedido de confirmação"),
             "whatsapp.pedido-fechado" => Simples("Pedido do paciente pelo WhatsApp fechado"),
+            "portal.consulta-marcada" => Simples("Marcado pelo paciente no portal"),
+            "whatsapp.confirmacao" => Simples("Pedido de confirmação enviado pelo WhatsApp"),
+            "whatsapp.confirmacao-manual" => Simples("Mensagem de confirmação aberta no WhatsApp"),
+            "whatsapp.lembrete" => Simples("Lembrete enviado pelo WhatsApp"),
+            "sala.registrado" => Simples("Passagem pela sala registrada"),
             // O extra diz o valor: sem o financeiro, fica só o fato.
             "recepcao.procedimento" => new(comValores && r.IndexOf(": ", StringComparison.Ordinal) is var i and >= 0 ? $"Extra acrescentado: {r[(i + 2)..]}" : "Extra acrescentado", false),
             "recepcao.procedimento-removido" => Simples("Extra retirado"),
@@ -69,8 +74,28 @@ public static partial class FrasesDaHistoria
     }
 
     /// <summary>A ação fala de dinheiro: é da área Financeiro ou Estornos da auditoria (título, parcela, balcão, pacote, preço…).</summary>
-    public static bool EhDeDinheiro(string acao) =>
-        RegrasDaAuditoria.Area(FonteDaAuditoria.Acao, acao) is AreaDaAuditoria.Financeiro or AreaDaAuditoria.Estornos;
+    public static bool EhDeDinheiro(string acao)
+    {
+        ArgumentNullException.ThrowIfNull(acao);
+        // O repasse do profissional é dinheiro em qualquer área em que a auditoria o guarde: só para quem vê o financeiro.
+        return acao.StartsWith(PrefixoDoRepasse, StringComparison.Ordinal)
+            || RegrasDaAuditoria.Area(FonteDaAuditoria.Acao, acao) is AreaDaAuditoria.Financeiro or AreaDaAuditoria.Estornos;
+    }
+
+    public const string PrefixoDoRepasse = "repasse.";
+
+    /// <summary>O andamento técnico da entrega do WhatsApp (uma linha por mudança de estado): não é história para quem atende.</summary>
+    public const string PrefixoDeSistema = "whatsapp.status.";
+
+    /// <summary>As ações de sistema que a história não conta (a consulta já as deixa de fora).</summary>
+    public static readonly string[] AcoesDeSistema = ["whatsapp.recebida", "whatsapp.interrompida", "estoque.consumo"];
+
+    /// <summary>A ação é de sistema: não entra na história do horário.</summary>
+    public static bool EhDeSistema(string acao)
+    {
+        ArgumentNullException.ThrowIfNull(acao);
+        return acao.StartsWith(PrefixoDeSistema, StringComparison.Ordinal) || AcoesDeSistema.Contains(acao);
+    }
 
     /// <summary>O motivo só acompanha as ações em que quem agiu o escreveu para os outros lerem (cancelar, guia pendente, estorno).</summary>
     public static bool MostraOMotivo(string acao) => acao is "agenda.cancelado" or "recepcao.guia-pendente" or "recepcao.falta-desfeita" or "recepcao.chegada-desfeita"
