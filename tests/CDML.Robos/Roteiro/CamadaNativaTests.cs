@@ -21,6 +21,9 @@ public sealed class CamadaNativaTests(AmbienteDosRobos ambiente) : RoboBase(ambi
     public Task Menu_e_dica_na_camada_de_cima_em_1024() => PassarAsync(1024, 768, nativo: true);
 
     [FatoDoRoteiro]
+    public Task Menu_e_dica_na_camada_de_cima_no_celular() => PassarAsync(390, 844, nativo: true);
+
+    [FatoDoRoteiro]
     public Task Menu_e_dica_no_plano_b_sem_popover_em_1366() => PassarAsync(1366, 800, nativo: false);
 
     private Task PassarAsync(int largura, int altura, bool nativo) => RodarAsync($"Camada nativa · {(nativo ? "Popover + âncora" : "plano B")} em {largura}", async s =>
@@ -58,7 +61,10 @@ public sealed class CamadaNativaTests(AmbienteDosRobos ambiente) : RoboBase(ambi
         await InteiroEPorCimaAsync(p, menu, "o menu do cabeçalho");
         var caixaDoBotao = (await doCabecalho.BoundingBoxAsync())!;
         var caixaDoMenu = (await menu.BoundingBoxAsync())!;
-        Math.Abs(caixaDoMenu.X + caixaDoMenu.Width - (caixaDoBotao.X + caixaDoBotao.Width)).Should().BeLessThan(2, "o menu alinha pela direita do botão");
+        // Na tela larga o botão fica à direita e o menu alinha pela direita dele; no celular o botão fica à esquerda e o menu vira (flip-inline).
+        var pelaDireita = Math.Abs(caixaDoMenu.X + caixaDoMenu.Width - (caixaDoBotao.X + caixaDoBotao.Width)) < 2;
+        var pelaEsquerda = Math.Abs(caixaDoMenu.X - caixaDoBotao.X) < 2;
+        (largura >= 1024 ? pelaDireita : pelaDireita || pelaEsquerda).Should().BeTrue("o menu alinha por uma borda do botão (a direita, na tela larga)");
         caixaDoMenu.Y.Should().BeGreaterThanOrEqualTo(caixaDoBotao.Y + caixaDoBotao.Height, "o menu abre embaixo do botão quando cabe");
         await p.Keyboard.PressAsync("Escape");
         await Expect(menu).ToHaveCountAsync(0, new() { Timeout = 10_000 });
@@ -81,7 +87,7 @@ public sealed class CamadaNativaTests(AmbienteDosRobos ambiente) : RoboBase(ambi
         await p.Keyboard.PressAsync("Escape");
         await Expect(alvo).Not.ToHaveAttributeAsync("data-dica-aberta", string.Empty, new() { Timeout = 10_000 });
         await s.ConferirAsync("depois da dica");
-    }, largura, altura);
+    }, largura, altura, toque: largura < 1024);
 
     /// <summary>O elemento cabe inteiro na janela e, no meio dele, é ele (ou um filho) que recebe o clique: nada passa na frente.</summary>
     private static async Task InteiroEPorCimaAsync(IPage p, ILocator el, string oQue, bool clicavel = true)

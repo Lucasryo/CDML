@@ -1,0 +1,27 @@
+/* v113 · cartões que se ajustam ao PRÓPRIO espaço (container queries), não à largura da janela. O mesmo cartão cabe na tela
+   cheia, ao lado de outro bloco ou dentro de um pop-out: com espaço, espalha em colunas e fica mais baixo (a lista de baixo
+   ganha altura em 1024 × 768); sem espaço, a ação desce para a linha de baixo e o nome nunca é espremido. Só tokens.
+   Os três blocos são de largura cheia (o tamanho vem de quem os contém, nunca do conteúdo): podem ser contêiner. */
+.agora-cartao, [data-confirmar-primeiro], .conferir__lista { container-type: inline-size; }
+
+/* Agora: as próximas coisas lado a lado quando o cartão tem largura (uma linha no lugar de três). */
+@container (min-width: 720px) {
+  .agora-cartao__lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--larg-240), 1fr)); column-gap: var(--esp-32); }
+  .agora-cartao__item { border-top: 0; align-content: center; }
+}
+
+/* Confirmar primeiro: duas colunas quando cabe; no cartão estreito, o selo e o botão descem e o nome fica com a linha toda. */
+@container (min-width: 960px) {
+  [data-confirmar-primeiro] > .pilha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-8) var(--esp-48); }
+}
+@container (max-width: 559px) {
+  [data-confirmar-primeiro] [data-risco-de] { flex-wrap: wrap; }
+  [data-confirmar-primeiro] [data-risco-de] > .pilha { flex: 1 0 100%; }
+  [data-confirmar-primeiro] [data-risco-de] > .botao { margin-left: auto; }
+}
+
+/* Conferir antes de assinar: no espaço estreito (dentro do fluxo do documento), a frase e o trecho ficam com a linha toda e
+   "Ir ao trecho" e "Está certo" vão para baixo; antes o texto encolhia ao lado dos botões. */
+@container (max-width: 559px) {
+  .conferir__aviso > .cresce { flex: 1 0 100%; }
+}

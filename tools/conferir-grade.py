@@ -25,6 +25,8 @@ TOKENS = WEB / "wwwroot" / "css" / "tokens.css"
 # 599: celular (folha que sobe de baixo, blazor.md). 800: ALTURA, a janela baixa do notebook de 768 (listas.md: os números
 # do topo encolhem o respiro para a lista caber com a paginação à vista).
 CONTEINERES = {"199px", "119px"}  # D066: caixa do número do topo com menos de 200 (valor em 20) e de 120 (valor em 16)
+# v113 (cartoes-ao-espaco.css): o cartão se ajusta ao próprio espaço. Os degraus são larguras da escala (--larg-560, 720, 960).
+CONTEINERES |= {"559px", "720px", "960px"}
 PONTOS_DE_QUEBRA = {"1679px", "1439px", "1279px", "1151px", "1023px", "767px", "599px", "800px"}  # 1679: margem de 40 a partir de 1680 (rumo v7, grade de largura total); 1023 e 767: tablet e celular (moldura.md)
 MEDIDA = re.compile(r"(?<![\w#.-])-?\d*\.?\d+(px|rem|em|pt|ms|s|vw|vh|ch)\b")
 COR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(rgb|rgba|hsl|hsla)\(|cubic-bezier\(")

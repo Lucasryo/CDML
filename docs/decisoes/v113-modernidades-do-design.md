@@ -28,6 +28,26 @@ de sempre continua (cdml.js e cdml-anima-popouts.js). Nada some em navegador ant
 | CX | Nenhuma mudança para quem usa navegador antigo; nenhum custo; nada de biblioteca nova. |
 | UI | Mesmo desenho, mesmos tokens; sem CSS com número solto. |
 
+## 2. Cartões que se ajustam ao próprio espaço (container queries)
+
+**O que mudou.** Três blocos passam a medir o PRÓPRIO espaço, e não a janela: o "Agora" da Recepção do dia, o "Confirmar
+primeiro" da Rodada do dia e a lista do "Conferir antes de assinar". As regras ficam em `wwwroot/css/cartoes-ao-espaco.css`
+(folha nova; nenhuma tela grande cresceu). Suporte: Chrome 105, Firefox 110, Safari 16; navegador sem container query fica
+com o desenho de antes, que já cabia.
+
+**Decisões de desenho.**
+- Agora: com 720 px ou mais de cartão, as pendências ficam lado a lado (colunas de 240 no mínimo); abaixo disso, uma embaixo da outra.
+- Confirmar primeiro: com 960 px ou mais, duas colunas; abaixo de 560 px, o nome fica com a linha toda e o botão desce para a direita.
+- Conferir antes de assinar: o texto do aviso fica com a linha toda e o botão desce, em vez de espremer o texto em 3 linhas.
+- Os degraus (559, 720, 960) entraram na lista de degraus de contêiner do `tools/conferir-grade.py`; nenhum degrau de janela novo.
+
+| Lente | O que este item faz |
+|---|---|
+| UX | Em 1024 com o menu aberto, nada espreme nem corta: o cartão empilha quando falta espaço e espalha quando sobra. |
+| DX | A regra mora no componente, não na largura da janela: o mesmo cartão serve numa coluna estreita de outra tela sem regra nova. Robô `CartoesAoEspacoTests` em 390, 1024 e 1366. |
+| CX | Sem custo e sem biblioteca; navegador antigo fica como estava. |
+| UI | Só tokens; nenhuma cor, fonte ou espaço novo. |
+
 ## 4. Tokens no padrão do W3C (Design Tokens 2025.10)
 
 **O que mudou.** `docs/design-system/cdml.tokens.json` é a tradução do `tokens.css` para o formato Design Tokens do W3C (versão
