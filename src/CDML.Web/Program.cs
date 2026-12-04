@@ -59,7 +59,7 @@ else if (builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia))
 if ((builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia) || builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPreviaNoBanco))
     && builder.Configuration["Previa:Agora"] is { Length: > 0 } agoraDaPrevia)
 {
-    builder.Services.AddSingleton<CDML.Aplicacao.Portas.IRelogio>(RelogioDaPrevia.De(agoraDaPrevia));
+    builder.Services.AddSingleton<CDML.Aplicacao.Portas.IRelogio>(RelogioDaPrevia.De(agoraDaPrevia, builder.Configuration.GetValue<bool>("Previa:RelogioParado")));
 }
 
 builder.Services.AddRazorComponents()
