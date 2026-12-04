@@ -124,3 +124,27 @@ não é profissional (Documentos). Três frases ficaram mais curtas.
 | DX | Dois parâmetros no componente que já existia; a permissão é a mesma das rotas (`PermissaoDasTelas`). Testes de tela e robô `VazioComPassoTests`. |
 | CX | Menos "onde fica isso?" no primeiro uso. |
 | UI | Mesmo desenho do vazio; o botão é o secundário do sistema; alvo de 48 no celular. |
+
+## 6. Editar direto na célula, com um componente só
+
+**O que mudou.** A edição na célula que morava dentro de Serviços e preços virou o componente `Design/CelulaEditavel.razor`.
+A célula é um botão com o valor; o clique troca o botão por um campo com Salvar e Cancelar. Enter grava (ao soltar a tecla),
+Esc cancela, o erro aparece embaixo do campo (`role=alert`) e o foco volta ao botão da mesma célula, mesmo quando a tela relê
+a lista (`cdml.focarQuandoVoltar` espera o botão nascer de novo e só leva o foco se ele ficou solto). A tela diz qual célula
+está aberta (uma por vez), grava e devolve a frase do erro. Serviços e preços desceu de 973 para 915 linhas, com os mesmos ganchos.
+
+**Onde entrou.** No **mínimo do Estoque**: antes era preciso abrir a janela do item, escolher a ação do mínimo e salvar para
+trocar um número; agora é clicar no número, digitar e Enter. O caminho antigo, pela janela do item, continua.
+
+**Onde não entrou, e por quê.**
+- Convênios › Tabela (Novo preço): são dois campos (o valor e desde quando vale) e o aviso de data passada. Fica na janela.
+- A clínica › Salas (nome): o nome é onde a pessoa clica para abrir a sala; trocar esse clique por edição confunde mais do que ajuda.
+- Contas recorrentes e Catálogo de pacotes (valor): o serviço não tem a operação de mudar só o valor. Sem operação, sem célula.
+- Procedimentos do atendimento: já é um formulário na própria linha (procedimento e quantidade) e não existe "mudar a quantidade".
+
+| Lente | O que este item faz |
+|---|---|
+| UX | Um número se muda onde ele está, sem janela: clicar, digitar, Enter. Quem não pode mudar vê o valor sem cara de botão. |
+| DX | Um componente, um teste e um CSS para toda célula editável; a tela só diz qual célula está aberta e o que gravar. |
+| CX | Nada de banco nem de pacote novo; o serviço de gravar já existia. |
+| UI | Botão de verdade com nome ("Estoque mínimo de …: 40 pacotes. Mudar"), erro anunciado, foco que não se perde, alvo de 48 no toque. Os ganchos de Serviços e preços (`.preco-celula`, `.preco-edicao`, `#sp-celula`, `data-acao`) não mudaram. |

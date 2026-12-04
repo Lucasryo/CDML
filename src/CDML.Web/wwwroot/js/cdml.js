@@ -442,6 +442,20 @@
       var el = seletor && document.querySelector(seletor);
       if (el) el.focus();
     },
+    /** v113: o foco volta ao botão da célula editável. Se a tela está relendo a lista, espera o botão nascer de novo (até 5 s);
+     *  só leva o foco se ele ficou solto no body (quem já foi para outro campo fica onde está). */
+    focarQuandoVoltar: function (seletor) {
+      var tentar = function () {
+        var el = document.querySelector(seletor), a = document.activeElement;
+        if (!el || el.disabled) return false;
+        if (!a || a === document.body || a === document.documentElement) el.focus();
+        return true;
+      };
+      if (!seletor || tentar()) return;
+      var olho = new MutationObserver(function () { if (tentar()) olho.disconnect(); });
+      olho.observe(document.body, { childList: true, subtree: true });
+      setTimeout(function () { olho.disconnect(); }, 5000);
+    },
     focarNoTrecho: function (trecho) {
       if (!trecho) return;
       var foco = trecho.querySelector('[data-foco]') || trecho.querySelector('input:not([type=hidden]), select, textarea, button');
