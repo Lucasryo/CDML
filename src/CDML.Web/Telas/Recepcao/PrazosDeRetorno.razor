@@ -69,6 +69,7 @@
     {
         _aberto = true;
         _r = null;
+        StateHasChanged();   // lição 68: aberto pelo @ref, o pai não redesenha; a janela abre já, com o Carregando
         try
         {
             _tipos = [.. (await Marcacao.TiposAsync()).Select(t => new Opcao(t.TipoId.ToString(), t.Nome))];

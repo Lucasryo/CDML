@@ -69,7 +69,7 @@ public class DepoisDaConsultaPeloNavegadorTests
         var depois = await navegador.AbrirAsync($"/portal/depois/{minha}");
         depois.Situacao.Should().Be(HttpStatusCode.OK);
         depois.Html.Should().Contain("Depois da consulta").And.Contain("Dra. Exemplo Depois").And.Contain("Nada pendente desta consulta.")
-            .And.Contain("Como foi a consulta?").And.Contain("css/portal-depois.css");
+            .And.Contain("Como foi a consulta?").And.MatchRegex(@"css/portal-depois(\.[^""./]+)?\.css");
 
         // Enviar sem nota: a página pede a nota e nada é gravado.
         (await navegador.EnviarAsync($"/portal/depois/{minha}", ("Avaliacao.Comentario", "Gostei"), ("Avaliacao.Acao", "enviar"))).Html

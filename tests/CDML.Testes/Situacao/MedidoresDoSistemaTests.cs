@@ -58,7 +58,8 @@ public class MedidoresDoSistemaTests
 
         (depois.SessoesAbertas - antes.SessoesAbertas).Should().Be(2);
         depois.PicoDeSessoes.Should().BeGreaterThanOrEqualTo(2);
-        (depois.Erros - antes.Erros).Should().Be(1);
+        // O medidor é do processo inteiro: outro teste em paralelo também pode contar erro (junção da v113, caiu com 2). Prova: subiu.
+        (depois.Erros - antes.Erros).Should().BeGreaterThanOrEqualTo(1);
         depois.ErrosNaUltimaHora.Should().BeGreaterThanOrEqualTo(1);
         var linha = depois.Telas.Single(t => t.Tela == tela);
         (linha.Vezes, linha.MediaMs, linha.P95Ms, linha.MaiorMs, linha.Lentas).Should().Be((4, 397.5, 1500, 1500, 1));
