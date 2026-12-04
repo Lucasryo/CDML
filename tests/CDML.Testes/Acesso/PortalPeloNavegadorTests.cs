@@ -56,7 +56,8 @@ public class PortalPeloNavegadorTests
 
         var inicio = await navegador.AbrirAsync("/portal?senha=1");
         inicio.Situacao.Should().Be(HttpStatusCode.OK);
-        inicio.Html.Should().Contain("Olá, Ana").And.Contain("Senha salva").And.Contain("Você não tem consulta marcada").And.Contain("css/portal.css");
+        inicio.Html.Should().Contain("Olá, Ana").And.Contain("Senha salva").And.Contain("Você não tem consulta marcada")
+            .And.MatchRegex(@"css/portal(\.[^""./]+)?\.css"); // .NET 10: com os arquivos estáticos no hospedeiro de teste, o nome leva a versão
         (await navegador.AbrirAsync("/portal/consultas")).Html.Should().Contain("Minhas consultas").And.Contain("Você ainda não tem consultas");
         (await navegador.AbrirAsync("/portal/documentos")).Html.Should().Contain("Ainda não há documentos");
         (await navegador.AbrirAsync("/portal/pagar")).Html.Should().Contain("Nada em aberto");

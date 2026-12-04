@@ -23,6 +23,7 @@ public static class RegistroDasTelas
     {
         Situacao.RegistroDaSituacao.AddSituacaoDoSistema(servicos);   // v113: medidores do sistema e caixa de erros (Gestão › Auditoria)
         servicos.TryAddScoped<Dialogos>();
+        servicos.TryAddScoped<EstadoQueVolta>(); // v113 (.NET 10): o digitado que volta depois da queda da conexão
         // v98 item 8: a versão no nome dos arquivos estáticos; sem wwwroot (testes de tela), o endereço sai como veio.
         servicos.TryAddSingleton(sp => new Estaticos.ArquivosComVersao(
             sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider ?? new Microsoft.Extensions.FileProviders.NullFileProvider()));

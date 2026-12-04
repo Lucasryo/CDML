@@ -154,7 +154,7 @@
     }
 
     /// <summary>Lê de novo (depois de emitir um documento na mesma tela).</summary>
-    public Task AtualizarAsync() => CarregarAsync();
+    public async Task AtualizarAsync() { await CarregarAsync(); StateHasChanged(); } // .NET 10: chamado por referência; o redesenho de quem chamou não redesenha mais este componente
 
     private async Task CarregarAsync()
     {

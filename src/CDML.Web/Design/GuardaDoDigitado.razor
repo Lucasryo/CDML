@@ -7,7 +7,7 @@
    confere antes de aplicar; (4) guardado na memória do servidor por até 2 horas: reinício do servidor (versão nova) não devolve. *@
 @typeparam TValor where TValor : class
 @implements IDisposable
-@inject PersistentComponentState Estado
+@inject EstadoQueVolta Estado
 
 @code {
     /// <summary>O nome do que se guarda nesta tela (um por tela aberta): "atendimento", "documento-novo".</summary>
@@ -19,22 +19,22 @@
     /// <summary>O que voltou depois da queda. Chamado uma vez, logo que a tela abre de novo.</summary>
     [Parameter] public EventCallback<TValor> AoVoltar { get; set; }
 
-    private PersistingComponentStateSubscription _inscricao;
+    private IDisposable? _inscricao;
 
     private string Nome => "digitado:" + Chave;
 
     protected override async Task OnInitializedAsync()
     {
-        _inscricao = Estado.RegisterOnPersisting(GuardarAsync, RenderMode.InteractiveServer);
-        if (Estado.TryTakeFromJson<TValor>(Nome, out var voltou) && voltou is not null) await AoVoltar.InvokeAsync(voltou);
+        _inscricao = Estado.AoGuardar(GuardarAsync);
+        if (Estado.Tirar<TValor>(Nome, out var voltou)) await AoVoltar.InvokeAsync(voltou);
     }
 
     private Task GuardarAsync()
     {
         // Só o circuito guarda: a página montada no servidor antes do circuito (pré-renderização) não tem nada digitado.
-        if (RendererInfo.IsInteractive && Ler() is { } digitado) Estado.PersistAsJson(Nome, digitado);
+        if (RendererInfo.IsInteractive && Ler() is { } digitado) Estado.Guardar(Nome, digitado);
         return Task.CompletedTask;
     }
 
-    public void Dispose() => _inscricao.Dispose();
+    public void Dispose() => _inscricao?.Dispose();
 }

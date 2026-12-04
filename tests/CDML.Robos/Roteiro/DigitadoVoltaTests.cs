@@ -57,7 +57,11 @@ public sealed class DigitadoVoltaTests(AmbienteDosRobos ambiente) : RoboBase(amb
 
         s.Passo("a tela retomada grava: emitir a receita");
         await p.Locator("[data-acao=gerar-receita]").ClickAsync();
-        await Expect(p.Locator("#at-itens")).ToHaveValueAsync(string.Empty, new() { Timeout = 15_000 });
+        var pergunta = p.Locator("[role=alertdialog]:not(#components-reconnect-modal)"); // "Emitir a receita de …?"
+        await Expect(pergunta.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await pergunta.First.Locator("button").Last.ClickAsync();
+        await Expect(p.Locator("[data-acao=imprimir-receita]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(p.Locator("#at-itens")).ToHaveValueAsync(string.Empty);
 
         // A pausa provocada deixa no console os avisos de conexão do Blazor: são deste robô, não defeito.
         var restantes = (await s.Vigia.ConferirAsync(p))
