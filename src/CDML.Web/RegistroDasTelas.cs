@@ -157,6 +157,7 @@ public static class RegistroDasTelas
         servicos.TryAddScoped<Ligacoes.DentroDeUmaOperacao>();
         PelaOperacao<CDML.Aplicacao.Consultorio.Dicom.IServicoDeExamesDicom, CDML.Aplicacao.Consultorio.Dicom.ServicoDeExamesDicom>(servicos);
         PelaOperacao<CDML.Aplicacao.Consultorio.IDocumentosProfissionais, CDML.Aplicacao.Consultorio.DocumentosProfissionais>(servicos);
+        PelaOperacao<CDML.Aplicacao.Consultorio.IMedidasDosLaudos, CDML.Aplicacao.Consultorio.MedidasDosLaudos>(servicos);
         PelaOperacao<CDML.Aplicacao.Consultorio.IServicoDosExamesTrazidos, CDML.Aplicacao.Consultorio.ServicoDosExamesTrazidos>(servicos);
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal, CDML.Aplicacao.Portal.ServicoDosPedidosDoPortal>(servicos);
         PelaOperacao<CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse, CDML.Aplicacao.Financeiro.Nfse.ServicoDaNfse>(servicos);
@@ -295,6 +296,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PedidosDoPortal(sp));
         // Documentos profissionais (dono, 26/11/2026): o serviço de verdade sobre os dados fictícios; o Master emite em nome da Dra. Lívia.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IDocumentosProfissionais>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DocumentosProfissionais(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IMedidasDosLaudos>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().MedidasDosLaudos(sp))); // v111
         // Rodada v84: o exame DICOM na prévia, o serviço de verdade sobre os dados e os arquivos da prévia.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.Dicom.IServicoDeExamesDicom>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ExamesDicom(sp)));
         servicos.AddScoped<CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PacotesDaRecepcao(sp));

@@ -1,0 +1,213 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@using CDML.Web.Telas.Consultorio.Ditado
+@inject IMedidasDosLaudos Laudos
+@inject Notificacoes Notificacoes
+@inject IJSRuntime JS
+@inject ILogger<MedidasNoLaudo> Log
+@* v111, laudo inteligente: o painel "Medidas" ao lado do texto do laudo (no celular, abaixo dele). O médico digita ou dita a medida
+   ("4,2 x 1,8 x 1,5"); a conta aparece na hora, com a fórmula à vista; "Inserir no laudo" escreve a frase onde está o cursor do
+   texto (ou no fim), e ela continua editável. Com laudo anterior do paciente que tenha a mesma estrutura, mostra antes e hoje com
+   a diferença, e oferece a frase comparativa. Sem serviço externo e sem modelo de IA: as contas e as frases são do domínio
+   (FrasesDoLaudo, com teste). O sistema nunca sugere diagnóstico, conduta nem classificação: só a conta do que o médico informou.
+   As estruturas prontas vêm do título do laudo (EstruturasDoLaudo); a folha impressa só leva o texto. *@
+
+<section class="medidas" aria-labelledby="medidas-titulo" data-medidas>
+    <h3 class="medidas__titulo" id="medidas-titulo">Medidas</h3>
+    @foreach (var e in _estruturas)
+    {
+        var id = $"md-{e.Chave}";
+        var (calculada, erro) = FrasesDoLaudo.Calcular(e, _digitado.GetValueOrDefault(e.Chave));
+        <div class="medidas__linha" data-medida="@e.Chave" @key="e.Chave">
+            <CampoTexto Rotulo="@($"{e.Rotulo} ({e.Unidade})")" Id="@id" Valor="@_digitado.GetValueOrDefault(e.Chave)" ValorChanged="v => DigitarAsync(e.Chave, v)"
+                        Exemplo="@e.Exemplo" Erro="@erro" Dica="@calculada?.Apoio" Maximo="40" @onfocus="() => _alvoDoDitado = id" />
+            @Acoes(calculada)
+        </div>
+    }
+    @if (FrasesDoLaudo.VolumeTotalDaTireoide(Medidas) is { } total)
+    {
+        <div class="medidas__linha" data-medida="@EstruturasDoLaudo.DoVolumeTotalDaTireoide">
+            <p class="medidas__conta" data-medida-total>@total.Apoio</p>
+            <div class="linha linha--quebra g-8">
+                <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="@(() => InserirAsync(total.Frase))" data-acao="inserir-medida">Inserir no laudo</Botao>
+            </div>
+        </div>
+    }
+    @foreach (var l in _livres)
+    {
+        var id = $"md-livre-{l.Numero}";
+        var estrutura = EstruturasDoLaudo.Livre(l.Rotulo);
+        var (calculada, erro) = estrutura is null ? ((MedidaCalculada?)null, (string?)null) : FrasesDoLaudo.Calcular(estrutura, l.Valor);
+        <div class="medidas__linha" data-medida="livre" data-medida-livre="@l.Numero" @key="l.Numero">
+            <div class="medidas__livre">
+                <CampoTexto Rotulo="Nome" Id="@($"{id}-nome")" Valor="@l.Rotulo" ValorChanged="v => RotularAsync(l, v)" Exemplo="Nódulo" Maximo="EstruturasDoLaudo.RotuloMaximo" />
+                <CampoTexto Rotulo="Medida (mm)" Id="@id" Valor="@l.Valor" ValorChanged="v => MedirAsync(l, v)" Exemplo="11 x 8 x 6" Maximo="40"
+                            Erro="@(erro ?? (estrutura is null && !string.IsNullOrWhiteSpace(l.Valor) ? "Dê um nome à medida (por exemplo: Nódulo)." : null))"
+                            Dica="@calculada?.Apoio" @onfocus="() => _alvoDoDitado = id" />
+            </div>
+            @Acoes(calculada)
+        </div>
+    }
+    <div class="linha linha--quebra g-8">
+        <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="OutraMedida" data-acao="outra-medida">Outra medida</Botao>
+    </div>
+    @if (_alvoDoDitado is { } alvo) {<BotaoDeDitado Alvo="@alvo" Ligado="DitadoLigado" />}
+</section>
+
+@code {
+    /// <summary>O título do laudo (o nome do modelo): escolhe as estruturas prontas ("Ultrassonografia da tireoide").</summary>
+    [Parameter] public string? Titulo { get; set; }
+
+    /// <summary>O paciente do laudo: de quem são os laudos anteriores.</summary>
+    [Parameter] public Guid? PacienteId { get; set; }
+
+    /// <summary>O id do campo de texto do laudo, onde a frase entra.</summary>
+    [Parameter, EditorRequired] public string Alvo { get; set; } = string.Empty;
+
+    /// <summary>As medidas válidas de agora: é o que fica guardado junto do laudo na emissão.</summary>
+    [Parameter] public IReadOnlyList<MedidaDoLaudo> Medidas { get; set; } = [];
+    [Parameter] public EventCallback<IReadOnlyList<MedidaDoLaudo>> MedidasChanged { get; set; }
+
+    /// <summary>O recurso "ditado-por-voz": ligado, o microfone escreve no campo de medida em foco.</summary>
+    [Parameter] public bool DitadoLigado { get; set; }
+
+    private sealed class Livre(int numero)
+    {
+        public int Numero { get; } = numero;
+        public string? Rotulo { get; set; }
+        public string? Valor { get; set; }
+    }
+
+    private IReadOnlyList<EstruturaDoLaudo> _estruturas = [];
+    private readonly Dictionary<string, string?> _digitado = new(StringComparer.Ordinal);
+    private readonly List<Livre> _livres = [];
+    private IReadOnlyList<LaudoAnterior> _anteriores = [];
+    private Guid? _pacienteLido;
+    private string? _alvoDoDitado, _tituloLido;
+    private bool _semeado;
+    private int _proximo = 1;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var trocouOTitulo = !_semeado || _tituloLido != Titulo;
+        if (trocouOTitulo)
+        {
+            (_tituloLido, _estruturas) = (Titulo, EstruturasDoLaudo.DoTitulo(Titulo));
+        }
+
+        if (!_semeado)
+        {
+            Semear();
+        }
+
+        if (trocouOTitulo)
+        {
+            ArrumarAsLivres();
+        }
+
+        _alvoDoDitado ??= _estruturas.Count > 0 ? $"md-{_estruturas[0].Chave}" : _livres.Count > 0 ? $"md-livre-{_livres[0].Numero}" : null;
+        if (trocouOTitulo)
+        {
+            await AvisarAsync(); // a estrutura que saiu com o título leva a medida dela junto
+        }
+
+        if (PacienteId != _pacienteLido)
+        {
+            _pacienteLido = PacienteId;
+            await LerAnterioresAsync();
+        }
+    }
+
+    /// <summary>A tela reabriu o passo: o que já estava informado volta aos campos (a medida de fora do título vira "outra medida").</summary>
+    private void Semear()
+    {
+        _semeado = true;
+        foreach (var m in Medidas)
+        {
+            if (_estruturas.Any(e => e.Chave == m.Chave)) _digitado[m.Chave] = FrasesDoLaudo.ParaOCampo(m);
+            else _livres.Add(new Livre(_proximo++) { Rotulo = m.Rotulo, Valor = FrasesDoLaudo.ParaOCampo(m) });
+        }
+
+    }
+
+    /// <summary>
+    /// Laudo sem estrutura pronta: uma medida de nome livre já à vista, em branco (o sistema não adivinha o que será medido). Quando o
+    /// título passa a dizer o exame, a linha em branco sai e ficam as estruturas dele.
+    /// </summary>
+    private void ArrumarAsLivres()
+    {
+        if (_estruturas.Count > 0) _livres.RemoveAll(l => string.IsNullOrWhiteSpace(l.Rotulo) && string.IsNullOrWhiteSpace(l.Valor));
+        else if (_livres.Count == 0) _livres.Add(new Livre(_proximo++));
+        if (_alvoDoDitado is { } alvo && alvo.StartsWith("md-livre-", StringComparison.Ordinal) && !_livres.Any(l => $"md-livre-{l.Numero}" == alvo)) _alvoDoDitado = null;
+        if (_alvoDoDitado is { } daEstrutura && !daEstrutura.StartsWith("md-livre-", StringComparison.Ordinal) && !_estruturas.Any(e => $"md-{e.Chave}" == daEstrutura)) _alvoDoDitado = null;
+    }
+
+    /// <summary>Os laudos anteriores com medidas, pelas regras de leitura do prontuário. Falhou ou não há: a comparação só não aparece.</summary>
+    private async Task LerAnterioresAsync()
+    {
+        _anteriores = [];
+        if (PacienteId is not { } paciente) return;
+        try { _anteriores = await Laudos.AnterioresAsync(paciente); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Medidas no laudo: laudos anteriores não lidos"); }
+    }
+
+    private RenderFragment Acoes(MedidaCalculada? calculada) => __builder =>
+    {
+        if (calculada is null) return;
+        var comparacao = FrasesDoLaudo.Comparar(calculada.Medida, _anteriores);
+        @if (comparacao is not null) {<p class="medidas__conta" data-comparacao="@comparacao.Chave">@comparacao.Linha</p>}
+        <div class="linha linha--quebra g-8">
+            <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="@(() => InserirAsync(calculada.Frase))" data-acao="inserir-medida">Inserir no laudo</Botao>
+            @if (comparacao is not null)
+            {
+                <Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="@(() => InserirAsync(comparacao.Frase))" data-acao="inserir-comparacao">Inserir comparação</Botao>
+            }
+        </div>
+    };
+
+    private Task DigitarAsync(string chave, string? valor)
+    {
+        _digitado[chave] = valor;
+        return AvisarAsync();
+    }
+
+    private Task RotularAsync(Livre l, string? rotulo)
+    {
+        l.Rotulo = rotulo;
+        return AvisarAsync();
+    }
+
+    private Task MedirAsync(Livre l, string? valor)
+    {
+        l.Valor = valor;
+        return AvisarAsync();
+    }
+
+    private void OutraMedida()
+    {
+        var nova = new Livre(_proximo++);
+        _livres.Add(nova);
+        _alvoDoDitado = $"md-livre-{nova.Numero}";
+    }
+
+    /// <summary>As medidas válidas de agora (as do título e as de nome livre). Só avisa a tela quando mudou.</summary>
+    private Task AvisarAsync()
+    {
+        var agora = _estruturas.Select(e => FrasesDoLaudo.Calcular(e, _digitado.GetValueOrDefault(e.Chave)).Calculada)
+            .Concat(_livres.Select(l => EstruturasDoLaudo.Livre(l.Rotulo) is { } e ? FrasesDoLaudo.Calcular(e, l.Valor).Calculada : null))
+            .OfType<MedidaCalculada>().Select(c => c.Medida).ToList();
+        if (MedidasGuardadas.ParaJson(agora) == MedidasGuardadas.ParaJson(Medidas)) return Task.CompletedTask;
+        Medidas = agora;
+        return MedidasChanged.InvokeAsync(agora);
+    }
+
+    /// <summary>A frase entra no texto do laudo pelo evento "input", como se o médico digitasse; continua editável.</summary>
+    private async Task InserirAsync(string frase)
+    {
+        bool foi;
+        try { foi = await JS.InvokeAsync<bool>("cdmlDitado.inserirFrase", Alvo, frase); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException) { foi = false; }
+        if (foi) Notificacoes.Sucesso("Frase inserida no laudo.");
+        else Notificacoes.Erro("A frase não entrou no laudo. Clique no texto do laudo e tente de novo.");
+    }
+}

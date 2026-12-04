@@ -79,6 +79,7 @@ public sealed partial class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsua
 
         var d = DocumentoClinico.Emitir(o, documento.Tipo, titulo, texto, documento.Especialidade, documento.Cid,
             documento.CidAutorizadoPeloPaciente, documento.Itens, documento.ModeloId, data, AutorClinico, Agora);
+        d.GuardarMedidas(documento.Medidas); // v111: as medidas do laudo ficam junto dele; a folha só leva o texto
         Dados.Adicionar(d);
         var (pacienteDoDocumento, _) = await PacienteAsync(o.PacienteId, ct).ConfigureAwait(false);
         await RegistrarNaCentralAsync(RotulosDosDocumentos.ParaCentral(d.Tipo), d.Id, o, d.Titulo,
