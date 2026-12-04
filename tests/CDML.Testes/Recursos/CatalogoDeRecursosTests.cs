@@ -39,6 +39,7 @@ public class CatalogoDeRecursosTests
         ["entrar/nova-senha"] = "a entrada no sistema",
         ["entrar/recuperacao"] = "a entrada no sistema",
         ["entrar/redefinir/{Token}"] = "a entrada no sistema",
+        ["previa/componentes"] = "a vitrine de componentes só existe na prévia (v113): em produção o endereço responde página não encontrada, não há o que desligar",
         ["pacientes/{Id:guid}"] = "a ficha abre a partir da agenda, da recepção e do consultório: desligar Pacientes tira a lista, não o prontuário de quem atende",
         ["pacientes/{PacienteId:guid}/evolucoes/imprimir"] = "a folha das evoluções é parte do prontuário (mesma razão da ficha)",
     };

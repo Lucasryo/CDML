@@ -1,0 +1,174 @@
+@page "/previa/componentes"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(A.ConfigurarRecursos)]
+@using A = CDML.Dominio.Acesso.PermissoesDoAcesso
+@inject IServiceProvider Servicos
+@* v113 (relatório de modernidades): a vitrine de componentes, com as variações de cada um, para quem desenha e programa.
+   SÓ NA PRÉVIA: fora dela (produção), o endereço responde "página não encontrada"; não entra no menu nem no Ctrl K.
+   Dados inventados. Cada peça é o componente de verdade; o manual vivo (Configuração › Manual visual) continua sendo o
+   documento do sistema: aqui ficam as variações lado a lado e os estados que dão trabalho de montar numa tela. *@
+
+@if (!NaPrevia)
+{
+    <PageTitle>Página não encontrada · CDML</PageTitle>
+    <CabecalhoDaPagina Recado="true" Titulo="Página não encontrada" Serve="O endereço não corresponde a nenhuma tela." />
+    <EstadoVazio Titulo="Endereço inexistente" Texto="Confira o endereço ou use o menu ao lado." data-vitrine-fora-da-previa>
+        <Acoes><Botao Href="">Ir para o Início</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <PageTitle>Vitrine de componentes · CDML</PageTitle>
+    <CabecalhoDaPagina Titulo="Vitrine de componentes" Serve="As variações de cada peça, com dados inventados. Só na prévia." />
+    <div class="pilha g-32" data-vitrine>
+        <section class="secao" aria-labelledby="vt-botao" data-vitrine-peca="botao">
+            <div class="secao__cab"><h2 id="vt-botao" class="t-20">Botão</h2><span class="t-12 suave">um principal por vista</span></div>
+            <div class="manual__peca">
+                <div class="linha linha--quebra g-8">
+                    <Botao Tipo="principal">Receber R$ 180,00</Botao><Botao>Remarcar</Botao><Botao Tipo="texto">Cancelar</Botao>
+                    <Botao Tipo="perigo-contorno">Marcar como faltou</Botao><Botao Tipo="perigo-texto">Remover preço</Botao>
+                    <Botao Tipo="icone" Icone="fechar" RotuloAcessivel="Fechar" />
+                </div>
+                <div class="linha linha--quebra g-8">
+                    <Botao Tipo="principal" Compacto="true">Salvar</Botao><Botao Compacto="true" Icone="calendario">Agendar</Botao>
+                    <Botao Tipo="principal" Gravando="true" RotuloAoGravar="Salvando…">Salvar</Botao><Botao Feito="Baixada">Baixar</Botao>
+                    <Botao Desabilitado="true" Dica="Falta o CPF para emitir a nota.">Emitir nota</Botao>
+                    <Botao Href="previa/componentes">Botão que é link</Botao>
+                </div>
+            </div>
+        </section>
+
+        <section class="secao" aria-labelledby="vt-popout" data-vitrine-peca="popout">
+            <div class="secao__cab"><h2 id="vt-popout" class="t-20">Pop-out e menu da linha</h2><span class="t-12 suave">um aberto por vez; Esc fecha e devolve o foco</span></div>
+            <div class="manual__peca">
+                <div class="linha linha--quebra g-16">
+                    <span class="ancora" @onkeydown="TeclaNoPopout"><Botao OnClick="@(() => _popout = _popout == "baixo" ? null : "baixo")" data-acao="abrir-popout">Abrir embaixo</Botao>
+                        <PopOut Aberto="@(_popout == "baixo")" Rotulo="Exemplo de pop-out" OnFechar="() => _popout = null" data-vitrine-popout>
+                            <div class="pilha g-8"><p class="forte">Repasse de novembro</p><p class="suave">40% do particular, depois dos impostos.</p><Valor Quantia="3240.00m" Tamanho="medio" /></div>
+                        </PopOut></span>
+                    <span class="ancora" @onkeydown="TeclaNoPopout"><Botao OnClick="@(() => _popout = _popout == "cima" ? null : "cima")">Abrir em cima</Botao>
+                        <PopOut Aberto="@(_popout == "cima")" Lado="cima" Rotulo="Exemplo de pop-out em cima" OnFechar="() => _popout = null">
+                            <p>O pop-out que não cabe embaixo abre em cima.</p>
+                        </PopOut></span>
+                    <span><Dica Texto="O valor vem da regra do profissional." Focavel="true"><Selo Tipo="info" Texto="Dica no foco" /></Dica></span>
+                    <MenuDaLinha Rotulo="Ações do exemplo" Chave="vitrine" Acoes="_acoes" />
+                </div>
+                @if (_ultima is not null) {<p class="t-12 suave" role="status" data-vitrine-ultima>Última ação: @_ultima</p>}
+            </div>
+        </section>
+
+        <section class="secao" aria-labelledby="vt-tabela" data-vitrine-peca="tabela">
+            <div class="secao__cab"><h2 id="vt-tabela" class="t-20">Tabela e célula editável</h2><span class="t-12 suave">número à direita; clique no preço ou no mínimo para mudar</span></div>
+            <div class="tabela-caixa"><div class="tabela-rolagem">
+                <table class="tabela" data-vitrine-tabela>
+                    <caption class="so-leitor">Serviços de exemplo</caption>
+                    <thead><tr><th scope="col">Serviço</th><th scope="col">Situação</th><th scope="col" class="num">Preço</th><th scope="col" class="num">Mínimo</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var l in _linhas)
+                        {
+                            <tr @key="l.Nome" data-linha="@l.Nome">
+                                <td><Celula Sub="@l.Tipo"><span class="forte">@l.Nome</span></Celula></td>
+                                <td><Selo Texto="@l.Situacao" Tipo="@l.Tom" /></td>
+                                <td class="num col-celula" data-celula="preco">
+                                    <CelulaEditavel Nome="preco" Id="vt-preco" Chave="@($"preco-{l.Nome}")" Rotulo="@($"Preço de {l.Nome}")" Valor="l.Preco" Vazia="@(l.Preco is null)" Pode="l.Pode"
+                                                    Aberta="@(_aberta == $"preco-{l.Nome}")" Erro="@_erro" OnAbrir="@(() => Abrir($"preco-{l.Nome}"))" OnFechar="Fechar" OnSalvar="v => SalvarPreco(l, v)">@(l.Preco is { } p ? Formato.Numero(p) : "—")</CelulaEditavel>
+                                </td>
+                                <td class="num col-celula" data-celula="minimo">
+                                    <CelulaEditavel Nome="minimo" Id="vt-minimo" Chave="@($"minimo-{l.Nome}")" Rotulo="@($"Mínimo de {l.Nome}")" Texto="true" Numerico="true" Maximo="6" ValorDoTexto="@l.Minimo" Pode="l.Pode"
+                                                    Aberta="@(_aberta == $"minimo-{l.Nome}")" Erro="@_erro" OnAbrir="@(() => Abrir($"minimo-{l.Nome}"))" OnFechar="Fechar" OnSalvarTexto="v => SalvarMinimo(l, v)">@l.Minimo</CelulaEditavel>
+                                </td>
+                                <td class="col-acao"><MenuDaLinha Rotulo="@($"Ações de {l.Nome}")" Chave="@l.Nome" Acoes="_acoes" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div></div>
+            <p class="t-12 suave">Na última linha a pessoa não pode mudar: o valor aparece sem cara de botão. Preço acima de R$ 10.000,00 mostra o erro embaixo do campo.</p>
+        </section>
+
+        <section class="secao" aria-labelledby="vt-dinheiro" data-vitrine-peca="dinheiro">
+            <div class="secao__cab"><h2 id="vt-dinheiro" class="t-20">Dinheiro</h2><span class="t-12 suave">pt-BR fixo, algarismos de largura igual</span></div>
+            <div class="grade grade--2">
+                <div class="manual__peca">
+                    <div class="linha linha--quebra g-24"><Valor Quantia="12480.50m" Tamanho="grande" /><Valor Quantia="3240.00m" Tamanho="medio" /><Valor Quantia="180.00m" /></div>
+                    <div class="linha linha--quebra g-24"><Valor Quantia="350.00m" ComSinal="true" /><Valor Quantia="-129.90m" ComSinal="true" /><Valor Quantia="0m" /></div>
+                </div>
+                <div class="manual__peca">
+                    <CampoDinheiro Rotulo="Valor" Id="vt-valor" @bind-Valor="_valor" />
+                    <CampoDinheiro Rotulo="Desconto" Id="vt-desconto" @bind-Valor="_desconto" Opcional="true" Dica="Em branco, sem desconto." />
+                    <CampoDinheiro Rotulo="Valor pago" Id="vt-pago" Valor="50.00m" Erro="O valor pago é menor que o da conta (R$ 180,00)." />
+                </div>
+            </div>
+        </section>
+
+        <section class="secao" aria-labelledby="vt-vazio" data-vitrine-peca="vazio">
+            <div class="secao__cab"><h2 id="vt-vazio" class="t-20">Estado vazio</h2><span class="t-12 suave">uma frase curta e uma saída</span></div>
+            <div class="grade grade--2">
+                <EstadoVazio Titulo="Nenhuma conta nesta semana" Texto="Quando houver, ela aparece aqui." />
+                <EstadoVazio Icone="calendario" Titulo="Nenhum paciente hoje" Texto="Os pacientes aparecem aqui assim que a recepção marca o horário." />
+                <EstadoVazio Titulo="Nenhum pacote no catálogo" Texto="Monte o primeiro pacote: procedimento, sessões, preço e validade.">
+                    <Acoes><Botao Tipo="principal">Novo pacote</Botao></Acoes>
+                </EstadoVazio>
+                <EstadoVazio Titulo="Nenhum horário bloqueado" Texto="Férias ou congresso: bloqueie pela Agenda." Passo="Abrir a Agenda" PassoHref="recepcao/agenda" />
+                <VazioDoFiltro Texto="Nenhum paciente com este nome." OnLimpar="() => { }" />
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private sealed class Linha(string nome, string tipo, string situacao, string tom, decimal? preco, string minimo, bool pode = true)
+    {
+        public string Nome { get; } = nome;
+        public string Tipo { get; } = tipo;
+        public string Situacao { get; } = situacao;
+        public string Tom { get; } = tom;
+        public decimal? Preco { get; set; } = preco;
+        public string Minimo { get; set; } = minimo;
+        public bool Pode { get; } = pode;
+    }
+
+    private readonly List<Linha> _linhas =
+    [
+        new("Consulta", "Atendimento", "Ativo", "sucesso", 280.00m, "10"),
+        new("Eletrocardiograma", "Exame", "Ativo", "sucesso", 150.00m, "4"),
+        new("Curativo", "Procedimento", "Sem preço", "atencao", null, "0"),
+        new("Retorno", "Atendimento", "Só leitura", "contorno", 0.00m, "2", pode: false),
+    ];
+
+    private IReadOnlyList<AcaoDoMenu> _acoes = [];
+    private string? _popout, _aberta, _erro, _ultima;
+    private decimal? _valor = 180.00m, _desconto;
+
+    /// <summary>O "ver como" só é registrado na prévia (as duas: a de dados fictícios e a sobre o banco). Em produção não existe.</summary>
+    private bool NaPrevia => Servicos.GetService(typeof(CDML.Web.Previa.VerComoNaPrevia)) is not null;
+
+    protected override void OnInitialized() => _acoes =
+    [
+        new("Duplicar", () => Fez("Duplicar")),
+        new("Desativar", () => Fez("Desativar")),
+        new("Excluir…", () => Fez("Excluir (aqui só abriria a confirmação)"), SemVolta: true),
+    ];
+
+    private Task Fez(string oQue) { _ultima = oQue; return Task.CompletedTask; }
+
+    /// <summary>Esc com o foco ainda no botão que abriu (o pop-out de leitura não rouba o foco): fecha, e o foco já está no gatilho.</summary>
+    private void TeclaNoPopout(KeyboardEventArgs e) { if (e.Key == "Escape") _popout = null; }
+
+    private void Abrir(string chave) { _aberta = chave; _erro = null; }
+
+    private void Fechar() { _aberta = null; _erro = null; }
+
+    private void SalvarPreco(Linha l, decimal? valor)
+    {
+        if (valor is > 10000m) { _erro = "O preço passa de R$ 10.000,00. Confira o valor."; return; }
+        l.Preco = valor;
+        Fechar();
+    }
+
+    private void SalvarMinimo(Linha l, string? texto)
+    {
+        if (!int.TryParse(texto, out var n) || n < 0) { _erro = "Digite um número inteiro, zero ou mais."; return; }
+        l.Minimo = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Fechar();
+    }
+}

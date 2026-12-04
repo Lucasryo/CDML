@@ -177,3 +177,23 @@ que mostra mais de 150 linhas de uma vez, sem mexer em nenhuma delas.
 | DX | Um componente; a tela não muda. Testes `LinhasLevesTests` (bUnit) e robô `LinhasLevesTests` na lista de 600 do manual. |
 | CX | Menos HTML por tela em clínica grande; nenhum pacote, nenhum custo. |
 | UI | Mesma tabela, mesmos tokens; cabeçalho preso quando a caixa rola. |
+
+## 8. Vitrine de componentes, só na prévia
+
+**O que mudou.** Tela nova `/previa/componentes` (`Telas/Previa/VitrineDeComponentes.razor`, menos de 200 linhas): botão,
+pop-out e menu da linha, tabela com célula editável, dinheiro e estado vazio, cada um com as variações lado a lado e dados
+inventados. Fora da prévia o endereço responde "página não encontrada"; não entra no menu nem no Ctrl K.
+
+**Decisões.**
+- "Só na prévia" se decide pelo serviço do "ver como", que só existe na prévia (as duas); nenhuma chave nova de configuração.
+- Exige a mesma permissão do Manual visual (configurar recursos): na prévia, o Master.
+- O Manual visual continua sendo o documento do sistema (cores, palavras, um exemplo de cada peça); a vitrine é a bancada:
+  variações e estados que dão trabalho de montar numa tela (gravando, feito, erro na célula, linha só de leitura).
+- A célula da vitrine grava só na memória da tela; o erro de exemplo aparece com preço acima de R$ 10.000,00.
+
+| Lente | O que este item faz |
+|---|---|
+| UX | Nada muda para a clínica: a tela não existe em produção. |
+| DX | Quem desenha ou programa vê todas as variações num lugar e testa foco, teclado e larguras sem montar dado. Teste de tela (com prova negativa fora da prévia) e robô em 390, 1024 e 1366. |
+| CX | Sem risco em produção e sem custo. |
+| UI | Só componentes do sistema, na grade de 8. |
