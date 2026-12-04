@@ -46,7 +46,11 @@ public sealed class ProfissionalDuplicadoTests(AmbienteDosRobos ambiente) : Robo
         await guia.Locator("#pr-numero").FillAsync(numero);
         await guia.Locator("#pr-cbo").FillAsync("225125");
         await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
-        await guia.Locator("[data-acao=fluxo-pular]").ClickAsync();
+        // No celular, o pé do guia mostra só a ação principal e o "Mais ações" (D014): o Pular e o Voltar abrem por ele.
+        var pular = guia.Locator("[data-acao=fluxo-pular]");
+        await Expect(pular).ToBeAttachedAsync(new() { Timeout = 15_000 });
+        if (!await pular.IsVisibleAsync()) await guia.Locator("[data-mais-acoes]").ClickAsync();
+        await pular.ClickAsync();
         await Expect(guia.Locator("[data-passo-do-fluxo=resumo].fluxo__etapa--agora")).ToHaveCountAsync(1);
         await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
         await Expect(guia.Locator("[data-profissional-cadastrado]")).ToBeVisibleAsync(new() { Timeout = 15_000 });

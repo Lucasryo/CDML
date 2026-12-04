@@ -57,8 +57,30 @@ public class ConferenciaAntesDeAssinarTests
     [InlineData("Pólipo a 30 cm da borda anal, de 4 mm.", null)]
     [InlineData("Peso 70,5 kg, altura 165 cm.", null)]
     [InlineData("Volume de 12 ml. Mede 30% do esperado.", null)]
+    [InlineData("Lobo direito medindo 4,2 × 1,8 × 1,5 cm, com volume estimado de 5,9 cm³.", null)] // a frase do painel Medidas, com o sinal de vezes
+    [InlineData("Nódulo medindo 12 × 8 mm, com maior eixo de 12 mm.", null)]
+    [InlineData("Nódulo hipoecoico de 1,2 × 0,8 no terço médio.", "MedidaSemUnidade")]
     public void Medida_sem_unidade_ou_improvavel(string texto, string? esperado) =>
         Regras(ConferenciaAntesDeAssinar.Medidas(texto)).Should().Equal(esperado is null ? [] : [esperado]);
+
+    /// <summary>
+    /// O que o painel Medidas escreve no laudo (FrasesDoLaudo) nunca vira aviso: o falso positivo abriria a conferência em todo
+    /// laudo com medida (v111, robôs do CI: "medindo 4,2 × …" saía como medida sem unidade).
+    /// </summary>
+    [Theory]
+    [InlineData(CDML.Dominio.Consultorio.ContaDaMedida.Volume, "cm", "cm³", 42, 18, 15)]
+    [InlineData(CDML.Dominio.Consultorio.ContaDaMedida.VolumeEPeso, "cm", "cm³", 42, 38, 35)]
+    [InlineData(CDML.Dominio.Consultorio.ContaDaMedida.MaiorEixo, "mm", null, 12, 8, 0)]
+    [InlineData(CDML.Dominio.Consultorio.ContaDaMedida.MaiorEixo, "mm", null, 8, 0, 0)]
+    [InlineData(CDML.Dominio.Consultorio.ContaDaMedida.Comprimento, "cm", null, 105, 0, 0)]
+    [InlineData(CDML.Dominio.Consultorio.ContaDaMedida.Espessura, "mm", null, 4, 0, 0)]
+    public void A_frase_que_o_painel_Medidas_escreve_nao_vira_aviso(CDML.Dominio.Consultorio.ContaDaMedida conta, string unidade, string? unidadeDoVolume, int a, int b, int c)
+    {
+        var eixos = new[] { a, b, c }.Where(e => e > 0).Select(e => (decimal)e).ToList();
+        var frase = CDML.Dominio.Consultorio.FrasesDoLaudo.Calcular(new CDML.Dominio.Consultorio.MedidaDoLaudo("estrutura", "Estrutura", conta, eixos, unidade, unidadeDoVolume)).Frase;
+        ConferenciaAntesDeAssinar.Conferir(new(TipoDoTextoConferido.Laudo, $"TIREOIDE: {frase}", "Lívia Exemplo Prado", Hoje, "Ultrassonografia da tireoide"))
+            .Should().BeEmpty($"a frase \"{frase}\" é do próprio sistema");
+    }
 
     // ── 3. Datas ─────────────────────────────────────────────────────────────────────────────────────────────────────
     [Theory]

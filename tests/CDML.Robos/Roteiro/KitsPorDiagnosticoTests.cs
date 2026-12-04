@@ -83,17 +83,28 @@ public sealed class KitsPorDiagnosticoTests(AmbienteDosRobos ambiente) : RoboBas
             s.Passo("Aplicar o kit no atendimento");
             await PeloMenuAsync("Consultório > Meu dia");
             await Ajuda.MeuDiaLidoAsync(p);
-            var atender = p.Locator("main [data-acao=atender]:not([disabled])");
-            var semChegada = p.Locator("main [data-acao=atender-sem-chegada]:not([disabled])");
-            if (await atender.CountAsync() > 0) await atender.First.ClickAsync();
-            else if (await semChegada.CountAsync() > 0) await semChegada.First.ClickAsync();
-            else
+            // v111: o retorno é um por atendimento, e a prévia é uma só para todos os robôs (o do Copiloto pede o retorno no primeiro
+            // paciente pela ficha do que o médico escreveu). O kit entra no primeiro atendimento que ainda tem o "Em quantos dias".
+            for (var tentativa = 0; ; tentativa++)
             {
-                falhas.Add("Meu dia sem paciente para atender na prévia");
-                return;
+                var atender = p.Locator("main [data-acao=atender]:not([disabled])");
+                var semChegada = p.Locator("main [data-acao=atender-sem-chegada]:not([disabled])");
+                var (daVez, quantos) = await atender.CountAsync() is > 0 and var comChegada ? (atender, comChegada) : (semChegada, await semChegada.CountAsync());
+                if (quantos == 0)
+                {
+                    falhas.Add("Meu dia sem paciente para atender na prévia");
+                    return;
+                }
+
+                Assert.True(tentativa < quantos, "todos os atendimentos da prévia já têm o retorno pedido: o robô não tem onde conferir o retorno do kit");
+                await daVez.Nth(tentativa).ClickAsync();
+                await Expect(p.Locator("main [data-acao=aplicar-kit]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                await Expect(p.Locator("main [data-retorno-pedido], main #at-retorno-dias").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                if (await p.Locator("main [data-retorno-pedido]").CountAsync() == 0) break;
+                await PeloMenuAsync("Consultório > Meu dia");
+                await Ajuda.MeuDiaLidoAsync(p);
             }
 
-            await Expect(p.Locator("main [data-acao=aplicar-kit]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await p.Locator("main [data-acao=aplicar-kit]").ClickAsync();
             await p.Locator("#kit-busca").FillAsync(cid);
             await Expect(p.Locator("[data-previa-do-kit]")).ToBeVisibleAsync();

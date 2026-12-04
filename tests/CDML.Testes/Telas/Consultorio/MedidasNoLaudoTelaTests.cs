@@ -303,14 +303,8 @@ public class MedidasNoLaudoTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-fluxo=novo-documento] [data-acao=fluxo-principal]").Click());
         Esperar(t, () => t.FindAll("[data-fluxo=novo-documento] [data-folha-zoom]").Count == 1);
         NaFila(t, () => t.Find("[data-fluxo=novo-documento] [data-acao=fluxo-principal]").Click());
-        // v111: o laudo curto do teste (sem conclusão) abre a conferência antes de assinar; quem escreve segue com "Emitir assim".
-        Esperar(t, () => nav.Uri.Contains("consultorio/documento/", StringComparison.Ordinal) || t.FindAll("[data-conferir-antes-de-assinar] [data-acao=seguir-assim]").Count == 1);
-        if (!nav.Uri.Contains("consultorio/documento/", StringComparison.Ordinal))
-        {
-            NaFila(t, () => t.Find("[data-conferir-antes-de-assinar] [data-acao=seguir-assim]").Click());
-            Esperar(t, () => nav.Uri.Contains("consultorio/documento/", StringComparison.Ordinal));
-        }
-
+        // v111: a frase que o painel Medidas escreve passa direto pela conferência antes de assinar (sem "Emitir assim").
+        Esperar(t, () => nav.Uri.Contains("consultorio/documento/", StringComparison.Ordinal));
         await Task.CompletedTask;
         return Guid.Parse(new Uri(nav.Uri).Segments[^1]);
     }
