@@ -165,4 +165,84 @@ public class TrocaDeFormaNoBancoTests
         (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.Single().Forma.Should().Be(FormaNoBalcao.Pix);
         (await MovimentadoAsync(a, c.Banco), await MovimentadoAsync(a, c.Gaveta)).Should().Be((350m, 0m));
     }
+
+    /// <summary>
+    /// Duas gravações ao mesmo tempo no mesmo lançamento (dois contextos): quem grava depois é recusado. Aqui a devolução do
+    /// comprovante chega primeiro e a troca, que tinha lido o lançamento antes, não leva o original para a conta dos cartões.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Troca_que_leu_o_lancamento_antes_de_uma_devolucao_e_recusada_e_nada_fica_em_conta_errada()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+        var recebido = (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 350m)))).Valor!;
+        Financeiro(a);
+
+        // O outro contexto lê o lançamento (como a troca faria) antes de a devolução gravar.
+        using var escopo = a.Escopos.CreateScope();
+        var outro = escopo.ServiceProvider.GetRequiredService<CDML.Infraestrutura.Persistencia.BancoCdml>();
+        var lido = await outro.Set<Movimento>().SingleAsync();
+        var contaAntes = lido.ContaFinanceiraId;
+
+        (await balcao.EstornarAsync(recebido.RecebimentoId, "Cobrança indevida (fictício)")).Sucesso.Should().BeTrue();
+
+        lido.CorrigirFormaEConta(c.Gaveta, lido.FormaDePagamentoId, null);
+        var gravar = () => outro.SaveChangesAsync();
+        await gravar.Should().ThrowAsync<DbUpdateConcurrencyException>("o lançamento mudou depois de lido: a segunda gravação não passa");
+
+        var original = await a.Banco().Set<Movimento>().AsNoTracking().SingleAsync(m => m.Id == lido.Id);
+        (original.ContaFinanceiraId, original.Vivo).Should().Be((contaAntes, false));
+        (await MovimentadoAsync(a, c.Banco), await MovimentadoAsync(a, c.Gaveta)).Should().Be((0m, 0m), "a devolução zera a conta do PIX e nada foi parar na gaveta");
+    }
+
+    /// <summary>E o contrário: a troca grava primeiro; a conciliação que tinha lido o lançamento antes é recusada.</summary>
+    [FatoComBanco]
+    public async Task Conciliacao_que_leu_o_lancamento_antes_da_troca_e_recusada()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+        var recebido = (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 350m)))).Valor!;
+        Financeiro(a);
+        using var escopo = a.Escopos.CreateScope();
+        var outro = escopo.ServiceProvider.GetRequiredService<CDML.Infraestrutura.Persistencia.BancoCdml>();
+        var lido = await outro.Set<Movimento>().SingleAsync();
+
+        var feita = await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Pix, FormaNoBalcao.Dinheiro, "Era dinheiro (fictício)"));
+        feita.Sucesso.Should().BeTrue(feita.Mensagem);
+
+        lido.Conciliar(Guid.NewGuid(), new Autor(Guid.NewGuid(), "Fernanda Financeiro"), new DateTimeOffset(2026, 11, 12, 10, 0, 0, TimeSpan.FromHours(-3)));
+        var gravar = () => outro.SaveChangesAsync();
+        await gravar.Should().ThrowAsync<DbUpdateConcurrencyException>();
+        var depois = await a.Banco().Set<Movimento>().AsNoTracking().SingleAsync(m => m.Id == lido.Id);
+        (depois.ContaFinanceiraId, depois.Conciliado).Should().Be((c.Gaveta, false));
+        depois.Observacao.Should().Contain("Forma trocada");
+    }
+
+    /// <summary>Decisão do Chefe: caixa do dia já fechado não troca de dinheiro nem para dinheiro; entre PIX e cartões, troca.</summary>
+    [FatoComBanco]
+    public async Task Caixa_ja_fechado_nao_troca_de_nem_para_dinheiro_mas_troca_entre_pix_e_cartao()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+        var recebido = (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 350m)))).Valor!;
+        Financeiro(a);
+        var banco = a.Banco();
+        var r = await RecebimentoAsync(a, recebido.RecebimentoId);
+        var sessao = await banco.Set<SessaoDeCaixa>().SingleAsync(s => s.Id == r.SessaoDeCaixaId);
+        sessao.FecharAutomaticamente(100m, new DateTimeOffset(2026, 11, 13, 0, 5, 0, TimeSpan.FromHours(-3))).Should().BeTrue();
+        await banco.SaveChangesAsync();
+
+        var recusada = await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Pix, FormaNoBalcao.Dinheiro, "Era dinheiro (fictício)"));
+        (recusada.Sucesso, recusada.Campo).Should().Be((false, "forma"));
+        recusada.Mensagem.Should().Be("O caixa desse dia já foi fechado. Para corrigir, devolva e receba de novo.");
+        (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.Single().Forma.Should().Be(FormaNoBalcao.Pix);
+        (await MovimentadoAsync(a, c.Banco), await MovimentadoAsync(a, c.Gaveta)).Should().Be((350m, 0m));
+
+        var feita = await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, "Era débito (fictício)"));
+        feita.Sucesso.Should().BeTrue(feita.Mensagem);
+        (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.Single().Forma.Should().Be(FormaNoBalcao.CartaoDeDebito);
+    }
 }

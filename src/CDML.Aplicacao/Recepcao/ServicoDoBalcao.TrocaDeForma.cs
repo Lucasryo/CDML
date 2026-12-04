@@ -13,7 +13,7 @@ public sealed record TrocaDeForma(Guid RecebimentoId, FormaNoBalcao De, FormaNoB
 /// comprovante muda de forma, o lançamento dela passa para a conta da forma nova (a gaveta do dia do recebimento, a conta do PIX ou
 /// a dos cartões) e a trilha guarda quem, quando, de qual forma para qual e o motivo. O valor, o comprovante, a conta do
 /// atendimento e o repasse não mudam (o repasse não depende da forma). Recusa: sem motivo, a mesma forma, comprovante devolvido
-/// (inteiro ou em parte), comprovante dividido que já tem a forma de destino, lançamento conciliado com o extrato, mês fechado e
+/// (inteiro ou em parte), dinheiro de caixa já fechado, comprovante dividido que já tem a forma de destino, lançamento conciliado com o extrato, mês fechado e
 /// forma desativada. Para o cartão de crédito, a troca grava 1 parcela.
 /// </summary>
 public sealed partial class ServicoDoBalcao
@@ -40,13 +40,21 @@ public sealed partial class ServicoDoBalcao
             var disponivel = Disponibilidade(t.Para, await FormasDesativadasAsync(ct).ConfigureAwait(false));
             if (!disponivel.Disponivel) throw new RegraVioladaException(disponivel.Motivo!, "forma");
 
+            // O dinheiro de um caixa já fechado não se corrige por aqui (decisão do Chefe): o esperado e o contado daquele
+            // fechamento não seriam refeitos. Entre PIX e cartões, a troca continua liberada.
+            SessaoDeCaixa? sessao = null;
+            if (t.De == FormaNoBalcao.Dinheiro || t.Para == FormaNoBalcao.Dinheiro)
+            {
+                sessao = await ObterAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.Id == r.SessaoDeCaixaId), "O dia deste recebimento não foi encontrado.", "forma", ct).ConfigureAwait(false);
+                if (!sessao.Aberta) throw new RegraVioladaException("O caixa desse dia já foi fechado. Para corrigir, devolva e receba de novo.", "forma");
+            }
+
             // A conta da forma nova: no dinheiro, a gaveta do dia em que o recebimento foi feito (o comprovante é daquele dia).
             Guid contaId;
             Guid? sessaoId = null;
             if (t.Para == FormaNoBalcao.Dinheiro)
             {
-                var sessao = await ObterAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.Id == r.SessaoDeCaixaId), "O dia deste recebimento não foi encontrado.", "forma", ct).ConfigureAwait(false);
-                (contaId, sessaoId) = (sessao.ContaFinanceiraId, sessao.Id);
+                (contaId, sessaoId) = (sessao!.ContaFinanceiraId, sessao.Id);
             }
             else
             {
@@ -56,7 +64,14 @@ public sealed partial class ServicoDoBalcao
                     : config?.ContaDosCartoesId ?? throw new RegraVioladaException("A conta dos cartões não está definida: o financeiro define em Configuração › Primeira configuração › Pagamento e caixa.", "forma");
             }
 
-            var forma = (await FormasCadastradasAsync(ct).ConfigureAwait(false)).TryGetValue(TipoDaForma(t.Para), out var f) ? f : (Guid?)null;
+            // A conta de destino aceita o lançamento naquela data (ativa, e não antes do saldo inicial), e a forma tem cadastro.
+            var conta = await ObterAsync(Dados.Ler<CDML.Dominio.Cadastros.ContaFinanceira>().Where(x => x.Id == contaId), "A conta da forma nova não foi encontrada.", "forma", ct).ConfigureAwait(false);
+            conta.ConferirMovimento(movimento.Data);
+            if (!(await FormasCadastradasAsync(ct).ConfigureAwait(false)).TryGetValue(TipoDaForma(t.Para), out var forma))
+            {
+                throw new RegraVioladaException($"A forma {RegrasDoBalcao.Nome(t.Para)} não está cadastrada: cadastre em Configuração › Cadastros › Formas de pagamento.", "forma");
+            }
+
             r.TrocarForma(t.De, t.Para);
             movimento.CorrigirFormaEConta(contaId, forma, sessaoId);
 

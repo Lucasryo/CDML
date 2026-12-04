@@ -120,6 +120,9 @@ public sealed class Movimento
         ContaFinanceiraId = contaFinanceiraId;
         FormaDePagamentoId = formaDePagamentoId;
         SessaoDeCaixaId = sessaoDeCaixaId;
+        const string Marca = "Forma trocada depois de lançada";
+        if (Observacao is null) Observacao = Marca;
+        else if (!Observacao.Contains(Marca, StringComparison.Ordinal) && Observacao.Length + Marca.Length + 2 <= 500) Observacao = $"{Observacao}. {Marca}";
     }
 
     /// <summary>A conferência da correção de forma, sem mudar nada: recusa o devolvido e o conciliado com o extrato.</summary>

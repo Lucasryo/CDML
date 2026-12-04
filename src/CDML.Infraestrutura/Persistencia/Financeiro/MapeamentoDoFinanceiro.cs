@@ -85,6 +85,9 @@ internal sealed class MapeamentoDoMovimento : IEntityTypeConfiguration<Movimento
         b.HasIndex(m => m.SessaoDeCaixaId);
         b.HasIndex(m => m.TransferenciaId);
         Convencoes.AplicarPadroes(b);
+
+        // v112: troca de forma, estorno e conciliação mexem no mesmo lançamento; a segunda gravação concorrente é recusada.
+        Convencoes.Versionar(b);
     }
 }
 
