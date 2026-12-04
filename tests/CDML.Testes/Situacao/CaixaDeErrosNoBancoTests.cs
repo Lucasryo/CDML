@@ -49,8 +49,10 @@ public class CaixaDeErrosNoBancoTests
         await using var a = await AmbienteComBanco.CriarAsync(new DateOnly(2026, 12, 4));
         a.Usuario.Entrar("Tarefa de fundo fictícia", []);
         var quando = a.Relogio.Agora.AddHours(-1);
-        // Cada um num escopo próprio (uma conexão cada), como dois servidores no ar na troca de versão. Prova negativa: sem o índice
-        // único ficariam várias linhas; sem a marca de versão e a nova tentativa, a contagem sairia menor ou uma chamada lançaria.
+        // Cada um num escopo próprio (uma conexão cada), como dois servidores no ar na troca de versão. O que se espera (ainda NÃO
+        // rodado, nem a prova negativa de tirar a marca de versão): sem o índice único ficariam várias linhas; sem a marca de versão
+        // e a nova tentativa, a contagem sairia menor ou uma chamada lançaria. Se o banco enfileirar as quatro, o teste passa sem
+        // exercitar a repetição: ele não mascara, mas também não a prova sozinho.
         var gravadores = Enumerable.Range(0, 4).Select(_ => Caixa(a)).ToList();
 
         await Task.WhenAll(gravadores.Select(g => g.SomarAsync([Visto('c', 2, quando)])));

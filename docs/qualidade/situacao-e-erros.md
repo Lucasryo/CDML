@@ -35,7 +35,7 @@ Quatro regras que a revisão da v113 fixou:
   falha (registro repetido que vira frase para a pessoa); essa categoria fica de fora. O erro que ninguém tratou chega pelo
   registro de quem o deixou passar (Blazor, pedido HTTP, serviço de fundo).
 - **A tela do erro.** Numa ação do Blazor, é a tela em que a pessoa estava quando a ação começou (na troca de tela, a que ela
-  deixou). Num pedido HTTP, é a rota casada, pelo molde; endereço sem rota vira "(sem rota)" e serviço de fundo, "(fora de tela)".
+  deixou). Num pedido HTTP, é a rota casada, pelo molde; endereço sem rota vira "(sem rota)" e serviço de fundo ou a conexão do Blazor fora de uma ação, "(fora de tela)".
 - **A captura não desliga com o recurso.** Desligar "caixa de erros" ou "situação do sistema" em Recursos tira a visão do menu;
   a captura e a gravação continuam, para o suporte ter o histórico quando religar. Nada do que é gravado é dado de paciente.
 
