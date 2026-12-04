@@ -20,6 +20,9 @@ public static class RegistroDaRecepcao
         // O pedido de agendamento pelo portal (dono, 22/11/2026): pedir, reservar, a recepção responder, expirar; e os avisos.
         servicos.AddScoped<Portal.IAvisoDoPedidoAoPaciente, Portal.AvisoDoPedidoAoPaciente>();
         servicos.AddScoped<Portal.IServicoDosPedidosDoPortal, Portal.ServicoDosPedidosDoPortal>();
+        // v111: "Depois da consulta" e "Como foi a consulta?" no portal, e a visão Satisfação da gerência.
+        servicos.AddScoped<Portal.DepoisDaConsulta.IServicoDepoisDaConsulta, Portal.DepoisDaConsulta.ServicoDepoisDaConsulta>();
+        servicos.AddScoped<Analise.Satisfacao.IServicoDaSatisfacao, Analise.Satisfacao.ServicoDaSatisfacao>();
         // Implantação: pacientes e tabela do particular trazidos por planilha, com prévia, pelos serviços de sempre.
         servicos.AddScoped<Implantacao.IImportacaoPorPlanilha, Implantacao.ImportacaoPorPlanilha>();
         servicos.AddScoped<IServicoDoTermoEDosDocumentos, ServicoDoTermoEDosDocumentos>();

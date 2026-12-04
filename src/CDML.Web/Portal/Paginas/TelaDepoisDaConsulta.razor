@@ -1,0 +1,109 @@
+@page "/portal/depois/{Id:guid}"
+@layout LayoutDoPortal
+@attribute [AllowAnonymous]
+@inherits PaginaDoPortal
+@using CDML.Aplicacao.Portal.DepoisDaConsulta
+@using CDML.Web.Portal.DepoisDaConsulta
+@using CDML.Dominio.Recursos
+@inject IServicoDepoisDaConsulta Depois
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@* v111, "Depois da consulta": a página de uma consulta realizada do paciente DA SESSÃO, com o que ficou combinado e a pergunta
+   "Como foi a consulta?". A consulta de outro paciente, a que não existe e a que não foi realizada dão a mesma resposta:
+   "Consulta não encontrada" (o endereço não revela nada). Sem cache: cada abertura lê do banco. *@
+
+<PageTitle>Depois da consulta · Portal do paciente</PageTitle>
+
+<h1 class="portal__titulo">Depois da consulta</h1>
+@if (_desligado)
+{
+    @* Configuração › Recursos: "Depois da consulta" desligado pela clínica; a página diz isso, como o resto do portal. *@
+    <section class="portal__cartao" data-recurso-desligado><p>Esta parte do portal está desligada. Fale com a recepção da clínica.</p></section>
+}
+else if (_falhou)
+{
+    <p class="portal__aviso portal__aviso--erro" role="alert">Não foi possível ler esta consulta agora. Recarregue a página em instantes.</p>
+}
+else if (_resumo is null)
+{
+    <section class="portal__cartao" data-consulta-nao-encontrada>
+        <p>Consulta não encontrada.</p>
+        <a class="botao botao--secundario botao--toque" href="/portal/consultas">Ver minhas consultas</a>
+    </section>
+}
+else
+{
+    <ResumoDaConsultaNoPortal Resumo="_resumo" Hoje="Relogio.Hoje" MarcarLigado="_marcarLigado" PedidoLigado="_pedidoLigado" PagarLigado="_pagarLigado" />
+    <ComoFoiAConsulta Pergunta="_resumo.Pergunta" Enviada="_enviada" Erro="@_erro" Nota="_nota" Comentario="@Avaliacao.Comentario" AoEnviar="ResponderAsync" />
+    <a class="botao botao--texto botao--toque" href="/portal/consultas" data-voltar>Voltar às consultas</a>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = ComoFoiAConsulta.Formulario)] public RespostaDoPaciente Avaliacao { get; set; } = new();
+
+    private ResumoDepoisDaConsulta? _resumo;
+    private bool _desligado, _falhou, _enviada, _marcarLigado = true, _pedidoLigado = true, _pagarLigado = true;
+    private string? _erro;
+    private int? _nota;
+
+    protected override async Task CarregarAsync(SessaoDoPortal sessao)
+    {
+        _desligado = !await LigadoAsync(RecursosDoPortalDepois.DepoisDaConsulta);
+        if (_desligado) return;
+        _marcarLigado = await LigadoAsync(CatalogoDeRecursos.MarcarPeloPortal);
+        _pedidoLigado = await LigadoAsync(CatalogoDeRecursos.PedidoPeloPortal);
+        _pagarLigado = await LigadoAsync(CatalogoDeRecursos.PixNoPortal);
+        await LerAsync(sessao);
+    }
+
+    private async Task LerAsync(SessaoDoPortal sessao)
+    {
+        try { _resumo = await Depois.ResumoAsync(sessao.PacienteId, Id, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: depois da consulta não lido"); _falhou = true; }
+    }
+
+    /// <summary>Para o paciente vale o ambiente e o padrão; sem leitura, ligado (como no resto do portal).</summary>
+    private async Task<bool> LigadoAsync(string chave)
+    {
+        try { return await Recursos.EstaLigadoParaAsync(chave, null, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: leitura do recurso falhou"); return true; }
+    }
+
+    private async Task ResponderAsync()
+    {
+        if (Sessao is not { } s || _resumo is null) return;
+        var pular = Avaliacao.Acao == ComoFoiAConsulta.Pular;
+        _nota = int.TryParse(Avaliacao.Nota, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+        if (!pular && _nota is null)
+        {
+            _erro = "Escolha uma nota de 0 a 10.";
+            return;
+        }
+
+        try
+        {
+            var r = await Depois.ResponderAsync(s.PacienteId, Id, pular ? null : _nota, pular ? null : Avaliacao.Comentario, Http.RequestAborted);
+            if (r.Sucesso) _enviada = !pular;
+            else _erro = r.Mensagem ?? "A resposta não foi gravada. Tente de novo.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Portal: avaliação não gravada");
+            _erro = "A resposta não foi gravada. Tente de novo em instantes.";
+        }
+
+        await LerAsync(s);
+    }
+
+    public sealed class RespostaDoPaciente
+    {
+        public string? Nota { get; set; }
+
+        public string? Comentario { get; set; }
+
+        /// <summary>"enviar" ou "pular" (o botão tocado).</summary>
+        public string? Acao { get; set; }
+    }
+}

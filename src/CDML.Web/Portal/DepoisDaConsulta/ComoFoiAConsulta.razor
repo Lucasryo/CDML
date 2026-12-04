@@ -1,0 +1,68 @@
+@using CDML.Aplicacao.Portal.DepoisDaConsulta
+@using CDML.Dominio.Portal
+@* v111, "Como foi a consulta?": até 7 dias depois, o paciente dá uma nota de 0 a 10 (recomendaria a clínica?) e, se quiser, um
+   comentário curto. Uma resposta por consulta; "Agora não" também encerra a pergunta. Página de servidor: um formulário só,
+   sem script. A nota é um grupo de rádio com caixas de 48 px; o comentário tem o limite no próprio campo e a letra de 16 px. *@
+@if (Enviada)
+{
+    <p class="portal__aviso portal__aviso--ok" role="status" data-avaliacao-enviada>Obrigado. Sua resposta foi enviada à clínica.</p>
+}
+else if (Pergunta is { PodeResponder: true } p)
+{
+    <section class="portal__cartao" aria-labelledby="pd-como-foi" data-como-foi>
+        <h2 id="pd-como-foi">Como foi a consulta?</h2>
+        @if (Erro is { } erro) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-avaliacao>@erro</p>}
+        <form method="post" @formname="@Formulario" @onsubmit="AoEnviar" class="portal__formulario" data-enhance="false">
+            <AntiforgeryToken />
+            <fieldset class="portal-nota">
+                <legend>De 0 a 10, você recomendaria a clínica a um amigo ou familiar?</legend>
+                <div class="portal-nota__grade">
+                    @for (var n = AvaliacaoDaConsulta.NotaMinima; n <= AvaliacaoDaConsulta.NotaMaxima; n++)
+                    {
+                        var nota = n;
+                        <label class="portal-nota__opcao">
+                            <input type="radio" name="Avaliacao.Nota" value="@nota" checked="@(Nota == nota)" aria-label="@($"Nota {nota}")" />
+                            <span aria-hidden="true">@nota</span>
+                        </label>
+                    }
+                </div>
+                <p class="portal-nota__pontas t-12 suave"><span>0 · não recomendaria</span><span>10 · com certeza</span></p>
+            </fieldset>
+            <div class="campo">
+                <label class="rotulo" for="pd-comentario">Quer contar o motivo? (opcional)</label>
+                <textarea class="entrada portal__entrada-texto portal-nota__comentario" id="pd-comentario" name="Avaliacao.Comentario" rows="3"
+                          maxlength="@AvaliacaoDaConsulta.ComentarioMaximo" aria-describedby="pd-comentario-dica">@Comentario</textarea>
+                <p class="t-12 suave" id="pd-comentario-dica">Até @AvaliacaoDaConsulta.ComentarioMaximo letras. A gerência da clínica lê. Responda até @p.Ate.ToString("dd/MM").</p>
+            </div>
+            <div class="portal-depois__acoes">
+                <button type="submit" class="botao botao--texto botao--toque" name="Avaliacao.Acao" value="@Pular" data-acao="pular-avaliacao">Agora não</button>
+                <button type="submit" class="botao botao--principal botao--toque" name="Avaliacao.Acao" value="@Enviar" data-acao="enviar-avaliacao">Enviar</button>
+            </div>
+        </form>
+    </section>
+}
+else if (Pergunta is { Respondida: true, Nota: { } dada })
+{
+    <p class="portal__cartao suave" data-avaliacao-respondida>Você deu nota @dada a esta consulta. Obrigado por responder.</p>
+}
+
+@code {
+    /// <summary>O nome do formulário (único na página) e os dois valores do botão tocado.</summary>
+    public const string Formulario = "portal-como-foi";
+    public const string Enviar = "enviar";
+    public const string Pular = "pular";
+
+    [Parameter] public PerguntaDaConsulta? Pergunta { get; set; }
+
+    /// <summary>A resposta acabou de ser gravada (neste envio).</summary>
+    [Parameter] public bool Enviada { get; set; }
+
+    [Parameter] public string? Erro { get; set; }
+
+    /// <summary>O que o paciente já tinha escolhido e escrito, para o erro não apagar nada.</summary>
+    [Parameter] public int? Nota { get; set; }
+
+    [Parameter] public string? Comentario { get; set; }
+
+    [Parameter] public EventCallback AoEnviar { get; set; }
+}

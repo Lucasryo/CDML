@@ -1,0 +1,18 @@
+@using CDML.Dominio.Recepcao
+@* v111: o atalho da consulta REALIZADA para "o que ficou combinado", dentro do cartão dela na lista de consultas. Com o recurso
+   desligado, ou em consulta que não foi realizada, não desenha nada. *@
+@if (Ligado && Consulta.Situacao == Realizada)
+{
+    <a class="botao botao--secundario botao--toque portal-depois__atalho" href="@Endereco(Consulta.AgendamentoId)" data-depois-da-consulta="@Consulta.AgendamentoId">Ver o que ficou combinado</a>
+}
+
+@code {
+    private static readonly string Realizada = RegrasDoPortal.RotuloDaSituacao(SituacaoDoAgendamento.Atendido);
+
+    [Parameter, EditorRequired] public ConsultaNoPortal Consulta { get; set; } = default!;
+
+    /// <summary>O recurso "Depois da consulta" (a página de consultas lê uma vez e passa a todos os cartões).</summary>
+    [Parameter] public bool Ligado { get; set; }
+
+    public static string Endereco(Guid agendamentoId) => $"/{CDML.Dominio.Recursos.RecursosDoPortalDepois.RotaDoDepois}/{agendamentoId}";
+}
