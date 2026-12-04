@@ -167,6 +167,7 @@ public static class RegistroDasTelas
         PelaOperacao<CDML.Aplicacao.Consultorio.IDocumentosProfissionais, CDML.Aplicacao.Consultorio.DocumentosProfissionais>(servicos);
         PelaOperacao<CDML.Aplicacao.Consultorio.IMedidasDosLaudos, CDML.Aplicacao.Consultorio.MedidasDosLaudos>(servicos);
         PelaOperacao<CDML.Aplicacao.Consultorio.IServicoDosExamesTrazidos, CDML.Aplicacao.Consultorio.ServicoDosExamesTrazidos>(servicos);
+        PelaOperacao<CDML.Aplicacao.Consultorio.Copiloto.IServicoDoAntesDeEntrar, CDML.Aplicacao.Consultorio.Copiloto.ServicoDoAntesDeEntrar>(servicos);
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal, CDML.Aplicacao.Portal.ServicoDosPedidosDoPortal>(servicos);
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDosAvisosDoPaciente, CDML.Aplicacao.Portal.ServicoDosAvisosDoPaciente>(servicos);
         servicos.TryAddScoped<CDML.Web.Telas.Recepcao.AvisosDoPacienteNoDia>();
@@ -341,6 +342,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<IDocumentosNaTela>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().Documentacao(sp));
         servicos.AddSingleton<ClinicoDaPrevia>();
         servicos.AddScoped<IClinicoNaTela>(sp => sp.GetRequiredService<ClinicoDaPrevia>().Servico(sp));
+        // v111: o "Antes de entrar" na prévia é a MESMA leitura e a mesma regra do motor, sobre os contratos das telas da prévia.
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.Copiloto.IServicoDoAntesDeEntrar, AntesDeEntrarDaPrevia>());
         servicos.AddSingleton<EvolucoesDaPrevia>();
         servicos.AddScoped<CDML.Web.Telas.Consultorio.Evolucoes.IEvolucoesNaTela>(sp => sp.GetRequiredService<EvolucoesDaPrevia>().Servico(sp));
         servicos.AddSingleton<KitsDaPrevia>();

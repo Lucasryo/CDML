@@ -198,11 +198,11 @@ else
         </aside>
 
         <div class="atendimento-principal pilha g-16">
-            @* O que mudou desde a última consulta (dono, 22/11/2026): no topo, curto; some quando não há nada. "Ver tudo" abre a linha do tempo. *@
-            @if (_oQueMudouLigado && _historico is { Prontuario: true } hist)
+            @* v111: "Antes de entrar" e, logo abaixo, o "O que mudou" (dono, 22/11/2026), com uma leitura só. "Ver tudo" abre a linha do tempo. *@
+            @if (_historico is { Prontuario: true } hist)
             {
-                <CDML.Web.Telas.Consultorio.Clinico.OQueMudouNoAtendimento PacienteId="a.PacienteId" AtendimentoId="a.Id" Historico="hist" Id="at-oqm"
-                                                                       MostrarVerTudo="_linhaLigada" OnVerTudo="() => _linhaAberta = true" />
+                <CDML.Web.Telas.Consultorio.Copiloto.AntesDeEntrarDoPaciente PacienteId="a.PacienteId" AtendimentoId="a.Id" AgendamentoId="a.AgendamentoId" Tipo="@a.Tipo" Historico="hist" Id="at-antes"
+                    NoAtendimento="true" Mostrar="!a.Finalizado" OQueMudouLigado="_oQueMudouLigado" MostrarVerTudo="_linhaLigada" OnVerTudo="() => _linhaAberta = true" />
             }
             <div class="cartao"><Trilha Estado="TrilhaDoAtendimento.De(a)" /></div>
 
@@ -254,6 +254,7 @@ else
                                   aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
                     </Campo>
                     <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" />
+                    <CDML.Web.Telas.Consultorio.Copiloto.AcoesDoQueEscreveu Atendimento="a" Texto="@_ev.Texto" Extras="_extras" AoFazer="async () => { _revisaoDoRetorno++; await CarregarAsync(); }" />
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
                     {
                         <span data-frases><CampoEscolha ComoAcao="true" IconeDaAcao="mais" Rotulo="Frases prontas" Id="at-frases" Escolha="Frase pronta" Procurar="Nome ou trecho da frase"
@@ -379,7 +380,7 @@ else
             </section>
 
             <ProcedimentosDoAtendimento Atendimento="a" />
-            <RetornoDoAtendimento Atendimento="a" DiasSugeridos="_retornoDoKit" />
+            <RetornoDoAtendimento Atendimento="a" DiasSugeridos="_retornoDoKit" Revisao="_revisaoDoRetorno" />
             @* v8: laudo, encaminhamento, termo de consentimento e receita de controle especial. *@
             <DocumentosDoAtendimento AtendimentoId="a.Id" PacienteId="a.PacienteId" Paciente="@a.Paciente" Profissional="@a.Profissional" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
 
@@ -516,7 +517,7 @@ else
     private Evolucao _ev = new();
     private CancellationTokenSource? _pausa;
     /// <summary>Há mudança na evolução ainda não gravada (entre a tecla e a gravação da pausa).</summary>
-    private bool _pendente;
+    private bool _pendente; private int _revisaoDoRetorno;
     private string? _itens, _orientacoes, _novoModelo, _dias = "1", _cidAtestado, _exame, _indicacao, _adendo, _tipoAnexo = nameof(TipoDeAnexo.ResultadoDeExame);
     private IReadOnlySet<Guid> _pdfsDosExames = new HashSet<Guid>();
     private FormularioDoResumo? _resumo;
