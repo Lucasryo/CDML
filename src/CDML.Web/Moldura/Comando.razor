@@ -235,7 +235,7 @@
 
     private static string? Apoio(CDML.Aplicacao.Recepcao.PacienteNaLista p)
     {
-        var partes = new[] { p.DataDeNascimento is { } n ? $"nasc. {Formato.Data(n)}" : null, p.Telefone }.Where(x => x is not null).ToList();
+        var partes = new[] { p.Parecido ? CDML.Web.Telas.Recepcao.Parecido.Marca : null, p.DataDeNascimento is { } n ? $"nasc. {Formato.Data(n)}" : null, p.Telefone }.Where(x => x is not null).ToList();
         return partes.Count == 0 ? null : string.Join(" · ", partes);
     }
 

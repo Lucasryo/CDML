@@ -28,6 +28,10 @@ else
                 <div class="achados__item" role="option" aria-selected="false" tabindex="0" @onclick="() => EscolherAsync(p)"
                      @onkeydown="e => TeclaNoAchadoAsync(e, p)" data-achado="@p.PacienteId">
                     <span class="forte">@p.Nome</span>
+                    @if (p.Parecido)
+                    {
+                        <span class="selo selo--contorno" data-parecido>Nome parecido</span>
+                    }
                     <span class="t-12 suave">@Apoio(p)</span>
                 </div>
             }

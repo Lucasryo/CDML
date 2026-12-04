@@ -36,7 +36,7 @@ public sealed record DadosDoPaciente(
 
 /// <summary>Uma linha da busca de pacientes. <paramref name="Nome"/> é o nome para chamar (o social, quando há).</summary>
 public sealed record PacienteNaLista(Guid PacienteId, string Nome, string NomeCivil, DateOnly? DataDeNascimento, string? Cpf, string? Telefone,
-    string? Convenios, DateOnly? ProximoAgendamento, bool FichaIncompleta);
+    string? Convenios, DateOnly? ProximoAgendamento, bool FichaIncompleta, bool Parecido = false);
 
 /// <summary>
 /// O pedido da lista de Pacientes: a busca, o filtro (<see cref="FiltroDePacientes"/>; nulo é nenhum), a aba (só fichas
