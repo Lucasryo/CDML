@@ -208,6 +208,15 @@ jobs:
         run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
       - name: Robô do roteiro
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "${{ matrix.filtro }}" --logger "console;verbosity=normal"
+      # v113, regra de arranque das imagens de referência: com a pasta tests/CDML.Robos/Imagens/ci sem nenhuma imagem, o robô só
+      # grava (no artefato) e passa; aqui isso vira aviso amarelo, para ninguém ler o verde como "as telas foram comparadas".
+      - name: Imagens de referência (aviso de arranque)
+        if: always()
+        run: |
+          if [ -f TestResults/robos/imagens-arranque.txt ]; then
+            echo "::warning title=Imagens de referência::$(head -n 1 TestResults/robos/imagens-arranque.txt)"
+            { echo "### Imagens de referência"; echo; cat TestResults/robos/imagens-arranque.txt; } >> "$GITHUB_STEP_SUMMARY"
+          fi
       # v98: a prova das tolerâncias do robô das mudanças (página plantada, segundos, sem servidor): só na primeira parte.
       - name: Prova das tolerâncias do robô
         if: strategy.job-index == 0

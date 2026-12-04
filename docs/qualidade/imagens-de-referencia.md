@@ -22,8 +22,9 @@ reprova sozinha, sem depender de alguém olhar.
   diferentes, por isso a referência é sempre gerada no ambiente em que é comparada.
 
 ## A primeira geração (pasta `ci/` vazia)
-1. O CI roda o robô; sem referência nenhuma, ele não reprova: guarda as imagens em `imagens/novas/ci/` no artefato
-   `robo-do-roteiro-demais` do job que já existe.
+1. O CI roda o robô; com a pasta `ci/` sem NENHUMA imagem, ele não reprova: guarda as imagens em `imagens/novas/ci/` no artefato
+   `robo-do-roteiro-demais` do job que já existe e o job mostra o aviso amarelo **"arranque: nada foi comparado"** (anotação e
+   resumo do job). Verde com esse aviso não quer dizer que as telas foram comparadas.
 2. Quem cuida da rodada traz as imagens e faz o commit: `tools/imagens-de-referencia.sh <número do run>` (usa `gh run download`).
 3. Daí em diante, com a pasta `ci/` povoada, a tela sem referência REPROVA (tela nova não passa calada).
 

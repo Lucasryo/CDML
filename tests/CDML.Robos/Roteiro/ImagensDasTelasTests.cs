@@ -85,6 +85,21 @@ public sealed class ImagensDasTelasTests(AmbienteDosRobos ambiente) : RoboBase(a
         await comparador.CloseAsync();
         var relato = string.Join("\n", resultados.Select(r => $"  {r.Nome}: {r.Situacao}{(r.Detalhe is null ? string.Empty : " · " + r.Detalhe)}"));
         await File.WriteAllTextAsync(Path.Combine(saida, "imagens.txt"), $"Ambiente das referências: {ImagemDaTela.Ambiente}\n{relato}\n");
+
+        // Regra de arranque (revisão da v113): no CI, com a pasta das referências sem NENHUMA imagem, a rodada só grava (no artefato)
+        // e passa, mas deixa este arquivo: o passo seguinte do job o transforma no aviso "arranque: nada foi comparado". Com ao menos
+        // uma imagem na pasta, a referência que falta reprova (ImagemDaTela.ConferirAsync), e este arquivo não existe.
+        var arranque = Path.Combine(saida, "imagens-arranque.txt");
+        if (ImagemDaTela.Ambiente == "ci" && resultados.Count > 0 && resultados.All(r => r.Situacao == "gravada"))
+        {
+            await File.WriteAllTextAsync(arranque,
+                $"arranque: nada foi comparado. A pasta tests/CDML.Robos/Imagens/ci não tem nenhuma imagem; as {resultados.Count} desta rodada estão em imagens/novas/ci, "
+                + "no artefato do job. Traga-as com tools/imagens-de-referencia.sh <número do run> e faça o commit.\n");
+        }
+        else if (File.Exists(arranque))
+        {
+            File.Delete(arranque);
+        }
         resultados.Where(r => r.Reprova).Should().BeEmpty(
             $"a tela mudou em relação à imagem de referência ({ImagemDaTela.Ambiente}). Se a mudança é de propósito, atualize a referência como diz "
             + $"docs/qualidade/imagens-de-referencia.md; se não é, a tela quebrou.\n{relato}");
