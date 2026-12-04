@@ -284,6 +284,8 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   /* Os avisos que sobem do canto (notificação) nascem acima da barra, na largura da tela menos a margem. */
   .pilha-de-avisos, .notificacao:not(.pilha-de-avisos > .notificacao) { left: var(--esp-16); right: var(--esp-16); bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--esp-16)); align-items: stretch; }
   .pilha-de-avisos > .notificacao { max-width: 100%; }
+  /* Com uma janela aberta (aqui ela ocupa a tela), a pilha fica por baixo do véu, na largura de sempre: não cobre a ação. */
+  body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-veu); left: var(--esp-16); right: var(--esp-16); align-items: stretch; }
   /* A folha (pop-out no celular) e a gaveta cobrem a barra: z acima (z-veu, z-comando). */
 }
 

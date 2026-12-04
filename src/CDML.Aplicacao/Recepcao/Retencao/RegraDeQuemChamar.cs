@@ -92,10 +92,26 @@ public static class RegraDeQuemChamar
     /// A mensagem pronta para a recepção copiar: texto fixo por situação, com o primeiro nome e o nome da clínica postos pelo
     /// código. Sem dado clínico, sem diagnóstico, sem o motivo da consulta. O sistema não envia: a recepção copia e manda.
     /// </summary>
+    /// <summary>
+    /// "do Centro Médico…", "da Clínica…": a concordância sai da primeira palavra do nome. Sem saber o gênero, "a equipe de …".
+    /// </summary>
+    public static string DeQuem(string clinica)
+    {
+        ArgumentNullException.ThrowIfNull(clinica);
+        var nome = clinica.Trim();
+        var primeira = nome.Split(' ', 2)[0];
+        bool Eh(string[] palavras) => palavras.Contains(primeira, StringComparer.OrdinalIgnoreCase);
+        return Eh(Masculinas) ? $"do {nome}" : Eh(Femininas) ? $"da {nome}" : $"a equipe de {nome}";
+    }
+
+    private static readonly string[] Masculinas = ["Centro", "Instituto", "Consultório", "Hospital", "Núcleo", "Espaço", "Laboratório", "Ambulatório", "Grupo"];
+
+    private static readonly string[] Femininas = ["Clínica", "Policlínica", "Casa", "Unidade", "Associação", "Fundação", "Santa"];
+
     public static string Mensagem(SituacaoDoContato situacao, string primeiroNome, string clinica)
     {
         var ola = string.IsNullOrWhiteSpace(primeiroNome) ? "Olá!" : $"Olá, {primeiroNome.Trim()}!";
-        var daClinica = string.IsNullOrWhiteSpace(clinica) ? "Aqui é da clínica." : $"Aqui é da {clinica.Trim()}.";
+        var daClinica = string.IsNullOrWhiteSpace(clinica) ? "Aqui é da clínica." : $"Aqui é {DeQuem(clinica.Trim())}.";
         return situacao switch
         {
             SituacaoDoContato.RetornoPedido => $"{ola} {daClinica} Vimos que o seu retorno ainda não foi marcado. Quer que eu veja um horário para você?",

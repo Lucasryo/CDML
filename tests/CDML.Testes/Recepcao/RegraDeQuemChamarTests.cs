@@ -55,6 +55,14 @@ public class RegraDeQuemChamarTests
         mensagem.Should().NotContain("{").And.NotContain("}");
     }
 
+    [Theory]
+    [InlineData("Centro Médico Exemplo", "Aqui é do Centro Médico Exemplo.")]
+    [InlineData("Instituto Exemplo", "Aqui é do Instituto Exemplo.")]
+    [InlineData("Clínica Exemplo", "Aqui é da Clínica Exemplo.")]
+    [InlineData("Exemplo Saúde", "Aqui é a equipe de Exemplo Saúde.")]
+    public void A_mensagem_concorda_com_o_nome_da_clinica(string clinica, string esperado) =>
+        RegraDeQuemChamar.Mensagem(SituacaoDoContato.Geral, "Maria", clinica).Should().Contain(esperado);
+
     [Fact]
     public void Sem_nome_ou_sem_clinica_a_mensagem_segue_inteira_e_sem_chave()
     {

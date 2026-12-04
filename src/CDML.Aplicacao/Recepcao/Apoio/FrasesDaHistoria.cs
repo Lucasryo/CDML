@@ -27,7 +27,7 @@ public static partial class FrasesDaHistoria
         {
             "agenda.marcado" => Simples(Quando(r) is { } q ? $"Marcado para {q}" : "Marcado"),
             "agenda.encaixe" => Simples(Quando(r) is { } q ? $"Encaixado para {q}" : "Encaixado"),
-            "agenda.confirmado" => Simples(Tem(r, "WhatsApp") ? "Presença confirmada pelo WhatsApp" : "Presença confirmada"),
+            "agenda.confirmado" => Simples(Tem(r, "WhatsApp") ? "Presença confirmada pelo WhatsApp" : Tem(r, "pelo portal") ? "Paciente confirmou pelo portal" : "Presença confirmada"),
             "agenda.remarcado" => Simples(DeParaDoRemarcar().Match(r) is { Success: true } m ? $"Remarcado de {m.Groups[1].Value} para {m.Groups[2].Value}" : "Remarcado"),
             "agenda.cancelado" => Simples(Tem(r, "WhatsApp") ? "Cancelado a pedido do paciente pelo WhatsApp" : Tem(r, "imprevisto") ? "Cancelado por imprevisto do profissional" : "Cancelado"),
             "agenda.contato" => Simples(r.StartsWith("Contato", StringComparison.Ordinal) ? r : "Contato com o paciente registrado"),
@@ -55,6 +55,8 @@ public static partial class FrasesDaHistoria
             "crm.confirmacao-respondida" => Simples("Paciente respondeu ao pedido de confirmação"),
             "whatsapp.pedido-fechado" => Simples("Pedido do paciente pelo WhatsApp fechado"),
             "portal.consulta-marcada" => Simples("Marcado pelo paciente no portal"),
+            "portal.aviso-de-chegada" => Simples("Paciente avisou que chegou"),
+            "portal.aviso-de-atraso" => Simples(MinutosDoAtraso().Match(r) is { Success: true } m ? $"Paciente avisou atraso de {m.Groups[1].Value} min" : "Paciente avisou atraso"),
             "whatsapp.confirmacao" => Simples("Pedido de confirmação enviado pelo WhatsApp"),
             "whatsapp.confirmacao-manual" => Simples("Mensagem de confirmação aberta no WhatsApp"),
             "whatsapp.lembrete" => Simples("Lembrete enviado pelo WhatsApp"),
@@ -124,6 +126,9 @@ public static partial class FrasesDaHistoria
 
     [GeneratedRegex(@"trocado de (.+?) para (.+?)(?:;| \(|$)")]
     private static partial Regex DeParaDaTroca();
+
+    [GeneratedRegex(@"atrasar (\d+) min")]
+    private static partial Regex MinutosDoAtraso();
 
     [GeneratedRegex(@"guia (\S+) enviado")]
     private static partial Regex NumeroDaGuia();

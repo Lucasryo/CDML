@@ -6,7 +6,7 @@
 @* v111 (dono, 04/12/2026): o dia em que o profissional atendeu no papel ou em outro sistema. O gerente marca, de uma vez, todos
    os horários dele no dia como atendidos, com o motivo; cada um ganha o que o "atendido" faz (pacote, retorno, guia). *@
 <Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="corrigir-o-dia" Tipo="modal modal--acao modal--detalhe" Titulo="Marcar o dia como atendido"
-           Subtitulo="@($"Atendimentos feitos fora do sistema em {Formato.DiaPorExtenso(Dia)}.")">
+           Subtitulo="@($"Atendimentos feitos fora do sistema em {Formato.DiaPorExtenso(Dia).TrimEnd('.')}.")">
     <Miniatura><Icone Nome="calendario" /></Miniatura>
     <ChildContent>
         @{ var pendentes = CorrecoesNaTela.PendentesDoDia(Itens, Relogio.Hoje); }

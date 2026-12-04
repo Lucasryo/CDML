@@ -90,7 +90,7 @@ p.num { white-space: normal; }
    Recepção e nos Indicadores. O conteúdo já está pintado no primeiro quadro; o movimento só realça. */
 @keyframes entra { from { transform: translateY(var(--desloca-entrada)); } to { transform: none; } }
 @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
-.entra { animation: entra var(--mov-entrada) var(--curva-entrada) both; animation-delay: calc(var(--i, 0) * var(--mov-escalonar)); }
+.entra { animation: entra var(--mov-entrada) var(--curva-entrada) backwards; animation-delay: calc(var(--i, 0) * var(--mov-escalonar)); }
 
 /* ================= Estrutura =================
 /* A moldura (trilho, barra do setor, barra flutuante do celular) mora em moldura.css. Aqui, o que ela divide com outras peças. */
@@ -1464,9 +1464,9 @@ tr[data-anima-oculta] { display: none; }
 
 /* O8 · O9 · o que tem véu fica acima de qualquer painel flutuante (o detalhe que flutua de 1024 a 1279 px está em
    --z-paleta): a janela aberta a partir dele nunca fica por baixo. Com uma janela aberta, a pilha de avisos desce para
-   baixo do véu e não cobre a ação dela; volta para cima quando a janela fecha. */
+   o canto de baixo à esquerda, ACIMA da janela, sem cobrir a ação dela (v111; abaixo de 1024, celular.css); volta quando fecha. */
 .sobreposto { z-index: var(--z-comando); }
-body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: var(--z-veu); }
+body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: calc(var(--z-comando) + 1); right: auto; left: var(--esp-32); align-items: flex-start; }
 
 /* ===== Movimento: fase 2 do faturamento (meta, lotes, recurso) ===== */
 /* A Contagem (D2) é um número no meio do texto: nunca a grade de contagens da conciliação, que tem o mesmo nome. */

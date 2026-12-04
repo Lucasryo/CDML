@@ -19,8 +19,9 @@
             @foreach (var i in _itens)
             {
                 <div class="linha g-8" data-risco-de="@i.AgendamentoId" data-risco="@i.Faixa" @key="i.AgendamentoId">
-                    <span class="cresce">
-                        <Celula Sub="@($"{RotulosDaRecepcao.Hora(i.Inicio)} · {i.Profissional} · {i.PorQue}")"><span class="forte">@i.Paciente</span></Celula>
+                    <span class="pilha cresce">
+                        <span class="forte">@i.Paciente</span>
+                        <span class="t-12 suave" data-por-que>@($"{RotulosDaRecepcao.Hora(i.Inicio)} · {i.Profissional} · {i.PorQue}")</span>
                     </span>
                     <Selo Texto="@RegraDoRiscoDeFalta.Rotulo(i.Faixa)" Tipo="@(i.Faixa == FaixaDoRiscoDeFalta.Alto ? "erro" : "atencao")" />
                     @if (PodeConfirmar)
