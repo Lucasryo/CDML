@@ -96,10 +96,8 @@ public static class RegrasDoMesQueVem
 
         frases.Add($"Devem entrar no caixa {EmFaixa(entradas)}: a parte do particular ainda não paga e {Reais(f.ContasAReceber)} de contas a receber.");
         if (f.ReceitaDeConvenio > 0m) frases.Add($"Os {Reais(f.ReceitaDeConvenio)} de convênio não entram no caixa destes {LimiaresDoMesQueVem.Dias} dias: o convênio paga depois.");
-        frases.Add($"Devem sair {Reais(f.ContasAPagar)} em contas a pagar, com as que se repetem todo mês.");
         frases.Add($"Com o saldo de hoje, {Reais(f.SaldoHoje)}, o caixa deve chegar a {Data(ate)} com {EmFaixa(saldo)}.");
-        if (saldo.Menor < 0m) frases.Add("Na pior semana do histórico o caixa fica negativo: confira as contas a pagar do período.");
-        if (f.VencidoAReceber > 0m) frases.Add($"Há {Reais(f.VencidoAReceber)} a receber já vencidos, que não entram na conta: dinheiro atrasado não é dinheiro certo.");
+        if (f.VencidoAReceber > 0m) frases.Add($"Há {Reais(f.VencidoAReceber)} a receber já vencidos, que não entram na conta.");
         frases.Add("Só entra o que já está marcado e lançado: horário que ainda vai ser marcado não conta.");
         return frases;
     }

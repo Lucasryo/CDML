@@ -42,7 +42,8 @@ public class MesQueVemAiTelaTests : ContextoDasTelas
         Texto(t.Find("[data-numero=receita]")).Should().Contain("8.500,00").And.Contain("entre R$ 8.000,00 e R$ 9.000,00");
         Texto(t.Find("[data-numero=entradas]")).Should().Contain("6.100,00").And.Contain("entre R$ 5.800,00 e R$ 6.400,00");
         Texto(t.Find("[data-numero=saidas]")).Should().Contain("7.000,00");
-        t.FindAll("[data-frases-do-mes] p").Select(p => p.TextContent).Should().Contain("Devem sair R$ 7.000,00 em contas a pagar, com as que se repetem todo mês.");
+        t.FindAll("[data-frases-do-mes] p").Select(p => p.TextContent).Select(p => p.Replace('\u00a0', ' ')).Should().Contain("Com o saldo de hoje, R$ 500,00, o caixa deve chegar a 12/12 com -R$ 400,00 (entre -R$ 700,00 e -R$ 100,00).");
+        t.FindAll("[data-acao=ver-saldo-dia-a-dia], [data-acao=ver-contas-a-pagar]").Should().HaveCount(2);
         Texto(t.Find("[data-linha=comparecimento]")).Should().Be("85 (entre 80 e 90)");
         Texto(t.Find("[data-linha=horarios]")).Should().Be("40");
         t.FindAll("[data-caixa-negativo]").Should().HaveCount(1);

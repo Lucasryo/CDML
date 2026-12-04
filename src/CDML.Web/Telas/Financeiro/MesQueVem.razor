@@ -33,7 +33,7 @@
 
         @if (m.SaldoNoFim.Menor < 0m)
         {
-            <Aviso Tipo="atencao" data-caixa-negativo>Na pior semana do histórico o caixa fica negativo até @Formato.Data(m.Ate). Confira as contas a pagar do período.</Aviso>
+            <Aviso Tipo="atencao" data-caixa-negativo>Se vier tão pouca gente quanto na pior semana do histórico, o caixa fica negativo até @Formato.Data(m.Ate). Confira as contas a pagar.</Aviso>
         }
 
         <section class="cartao pilha g-8" aria-labelledby="mes-frases" data-frases-do-mes>
@@ -52,7 +52,7 @@
                 <dt>Saldo hoje</dt><dd data-linha="saldo-hoje">@Formato.Dinheiro(m.Fatos.SaldoHoje)</dd>
                 <dt>Saldo em @Formato.DataCurta(m.Ate)</dt><dd data-linha="saldo-no-fim">@Formato.Dinheiro(m.SaldoNoFim.Provavel) (@Entre(m.SaldoNoFim))</dd>
             </dl>
-            <div class="linha linha--quebra g-8"><Botao Href="previsao" Icone="fluxo">Ver o saldo dia a dia</Botao><Botao Href="pagar" Icone="pagar">Ver contas a pagar</Botao></div>
+            <div class="linha linha--quebra g-8"><Botao Href="previsao" Icone="fluxo" data-acao="ver-saldo-dia-a-dia">Ver o saldo dia a dia</Botao><Botao Href="pagar" Icone="pagar" data-acao="ver-contas-a-pagar">Ver contas a pagar</Botao></div>
         </section>
         break;
 }
