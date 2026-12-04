@@ -23,7 +23,8 @@
 
 @code {
     [SupplyParameterFromForm(FormName = "portal-nova-senha")]
-    public DadosDaNovaSenha Dados { get; set; } = new();
+    public DadosDaNovaSenha Dados { get => _formDados ??= new(); set => _formDados = value; }
+    private DadosDaNovaSenha? _formDados; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
     private readonly Dictionary<string, string> _erros = [];
 

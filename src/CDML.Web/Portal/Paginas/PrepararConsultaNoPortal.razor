@@ -98,7 +98,8 @@ else if (_pre is { } p)
 
     [SupplyParameterFromQuery(Name = "salva")] public string? Salva { get; set; }
 
-    [SupplyParameterFromForm(FormName = "portal-preparar")] public EnvioDoPasso Envio { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "portal-preparar")] public EnvioDoPasso Envio { get => _formEnvio ??= new(); set => _formEnvio = value; }
+    private EnvioDoPasso? _formEnvio; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
     private PreConsultaNoPortal? _pre;
     private RespostaDaPreConsulta? _digitado;

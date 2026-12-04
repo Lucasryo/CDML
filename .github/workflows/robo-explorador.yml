@@ -48,7 +48,7 @@ jobs:
       - name: Build
         run: dotnet build CDML.sln -c Release -warnaserror
       - name: Navegador dos robôs (Chromium do Playwright)
-        run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+        run: pwsh tests/CDML.Robos/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
       - name: Robô explorador
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~Explorador" --logger "console;verbosity=normal"
       - name: Defeitos viram issues (só na main)

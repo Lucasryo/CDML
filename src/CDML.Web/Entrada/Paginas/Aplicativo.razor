@@ -66,7 +66,8 @@ else
 
 @code {
     [SupplyParameterFromForm(FormName = "aplicativo")]
-    public DadosDoAplicativo Dados { get; set; } = new();
+    public DadosDoAplicativo Dados { get => _formDados ??= new(); set => _formDados = value; }
+    private DadosDoAplicativo? _formDados; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
     private EntradaPendente? _pendente;
     private NovoSegundoFator? _novo;

@@ -18,7 +18,14 @@ dotnet_sort_system_directives_first = true
 # Testes: nomes de teste são frases em português com sublinhado ("Baixa_parcial_mantem_o_saldo").
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
+# .NET 10: regras novas de desempenho que não importam em teste (Regex.Matches(...).Count, sobrecarga genérica).
+dotnet_diagnostic.CA1875.severity = none
+dotnet_diagnostic.CA2263.severity = none
 
 # Migrações são geradas pelo dotnet ef: código gerado, fora das análises de estilo.
 [src/CDML.Infraestrutura/Persistencia/Migracoes/**.cs]
 generated_code = true
+
+[*.cs]
+# .NET 10: CA1859 pede tipo concreto em parâmetro de método privado; aqui a assinatura pela interface é de propósito.
+dotnet_diagnostic.CA1859.severity = none

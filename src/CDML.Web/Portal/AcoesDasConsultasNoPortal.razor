@@ -29,7 +29,8 @@
 
     [CascadingParameter] public HttpContext? Http { get; set; }
 
-    [SupplyParameterFromForm(FormName = NomeDoFormulario)] public AvisoEnviado Aviso { get; set; } = new();
+    [SupplyParameterFromForm(FormName = NomeDoFormulario)] public AvisoEnviado Aviso { get => _formAviso ??= new(); set => _formAviso = value; }
+    private AvisoEnviado? _formAviso; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
     /// <summary>Depois de gravar, a página volta pelo endereço com o que foi feito ("confirmada"), para a frase de retorno.</summary>
     [SupplyParameterFromQuery(Name = "avisado")] public string? Avisado { get; set; }

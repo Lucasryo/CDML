@@ -203,7 +203,7 @@ jobs:
       - name: Build dos robôs (aviso é erro; só o projeto dos robôs e o que ele usa)
         run: dotnet build tests/CDML.Robos -c Release -warnaserror
       - name: Navegador dos robôs (Chromium do Playwright)
-        run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+        run: pwsh tests/CDML.Robos/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
       - name: Robô do roteiro
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "${{ matrix.filtro }}" --logger "console;verbosity=normal"
       # v98: a prova das tolerâncias do robô das mudanças (página plantada, segundos, sem servidor): só na primeira parte.
@@ -276,7 +276,7 @@ jobs:
       - name: Build dos robôs (aviso é erro)
         run: dotnet build tests/CDML.Robos -c Release -warnaserror
       - name: Navegador dos robôs (Chromium do Playwright)
-        run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+        run: pwsh tests/CDML.Robos/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
       - name: Robôs no relógio (${{ matrix.momento }})
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~.AgendaRolaNaTrocaDeDiaTests.|FullyQualifiedName~.ConfirmacoesNaAgendaTests.|FullyQualifiedName~.LivresPeloHorarioDaClinicaTests.|FullyQualifiedName~.FluxoPacienteNovoEAgendarTests.|FullyQualifiedName~.RoteiroDaRecepcaoTests.|FullyQualifiedName~.CliquesRapidosNaRecepcaoTests.|FullyQualifiedName~.ChamarProximoTests.|FullyQualifiedName~.DossieSeisDaRecepcaoTests.|FullyQualifiedName~.RoteiroDosRecadosEDaRetencaoTests.|FullyQualifiedName~.PacotesDeSessoesTests.|FullyQualifiedName~.FluxoDoPacoteTests.|FullyQualifiedName~.PedidoPeloPortalTests.|FullyQualifiedName~.PortalDoPacienteResponsivoTests.|FullyQualifiedName~.RoteiroDoDiaDaClinicaTests.|FullyQualifiedName~.DiaDoMedicoResponsivoTests." --logger "console;verbosity=normal"
       - name: Falha vira issue (só na main)
@@ -343,7 +343,7 @@ jobs:
         run: dotnet build tests/CDML.Robos -c Release -warnaserror
       - name: Navegador dos robôs (Chromium do Playwright)
         if: needs.mudancas.outputs.rotas != ''
-        run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+        run: pwsh tests/CDML.Robos/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
       - name: Robô das mudanças (até 5 min)
         if: needs.mudancas.outputs.rotas != ''
         timeout-minutes: 5
@@ -414,7 +414,7 @@ jobs:
           for i in $(seq 1 30); do pg_isready -h localhost -U cdml && break; sleep 1; done
           psql -h localhost -U cdml -d cdml_testes -tAc "SHOW max_connections"
       - name: Navegador (Chromium do Playwright)
-        run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+        run: pwsh tests/CDML.Robos/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
       # v98-2, item 12: os robôs também contra o sistema de verdade (não só a prévia): cada um dos 4 perfis abre toda tela.
       # Reprova: na estreia (30/11) achou 2 defeitos de verdade (serviço injetado direto na tela, com o DbContext do circuito:
       # Relatórios e Exames de imagem), corrigidos na rodada/v98 992b68ac (PorOperacao + TelasSemBancoDoCircuitoTests).
