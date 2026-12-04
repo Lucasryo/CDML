@@ -108,7 +108,8 @@ public sealed class TrocaSuaveDeTelasTests(AmbienteDosRobos ambiente) : RoboBase
 
         s.Passo("Mudar só o que vem depois do ? (aba, filtro) não é troca de tela");
         await p.EvaluateAsync("() => { const a = document.createElement('a'); a.href = location.pathname + '?x=1'; a.textContent = 'mesma tela'; a.id = 'mesma-tela'; a.addEventListener('click', e => e.preventDefault()); document.querySelector('main').append(a); }");
-        await p.Locator("#mesma-tela").ClickAsync();
+        // Clique pelo próprio elemento: no celular o link de prova, posto no fim da tela, fica atrás da barra de ações da Recepção.
+        await p.EvaluateAsync("() => document.getElementById('mesma-tela').click()");
         (await p.EvaluateAsync<int>("() => window.__trocas")).Should().Be(1);
         await p.EvaluateAsync("() => document.getElementById('mesma-tela').remove()");
 

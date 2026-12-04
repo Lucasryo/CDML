@@ -42,6 +42,9 @@ public sealed class ServicosEPrecosTests(AmbienteDosRobos ambiente) : RoboBase(a
         await p.Locator("#sp-busca").FillAsync(nome);
         var linha = p.Locator("[data-servicos] tr[data-linha]").Filter(new() { HasText = nome });
         await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+        // A linha já existe na lista inteira: espera a lista FILTRADA chegar (só ela) antes de clicar. O clique que sai
+        // entre a busca e o redesenho se perde no Blazor (o botão da lista velha já não vale): falha da junção da v113.
+        await Expect(p.Locator("[data-servicos] tr[data-linha]")).ToHaveCountAsync(1, new() { Timeout = 15_000 });
         await Expect(linha.Locator("td[data-celula=particular]")).ToContainTextAsync("131,00");
 
         s.Passo("o preço do primeiro convênio entra na própria célula (Enter grava)");
