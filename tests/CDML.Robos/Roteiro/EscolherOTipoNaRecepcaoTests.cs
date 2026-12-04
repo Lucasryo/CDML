@@ -13,9 +13,7 @@ public sealed class EscolherOTipoNaRecepcaoTests(AmbienteDosRobos ambiente) : Ro
 {
     /// <summary>O selo-botão e a célula dele: a direita do selo não passa da célula, e nada dele fica fora da tela.</summary>
     private const string Medida = """
-        () => {
-          const b = document.querySelector('main [data-acao=escolher-o-tipo]');
-          if (!b) return null;
+        b => {
           const td = b.closest('td'), r = b.getBoundingClientRect(), c = td.getBoundingClientRect();
           return {
             Cabe: r.right <= c.right + 1 && r.left >= c.left - 1 && r.right <= document.documentElement.clientWidth + 1 && r.width > 0,
@@ -43,10 +41,12 @@ public sealed class EscolherOTipoNaRecepcaoTests(AmbienteDosRobos ambiente) : Ro
                 await s.IrParaAsync("/recepcao");
                 await s.EsperarAsync();
 
-                var selo = p.Locator("main [data-acao=escolher-o-tipo]").First;
+                // v111: o mesmo botão leva "Extra a receber" em quem ganhou um procedimento (AcrescentarProcedimentoTests, na mesma
+                // prévia); este robô é do selo "escolher o tipo", e mede o selo que achou, não o primeiro botão da tela.
+                var selo = p.Locator("main [data-acao=escolher-o-tipo]").Filter(new() { HasText = "escolher o tipo" }).First;
                 await Expect(selo).ToBeVisibleAsync();
                 await Expect(selo).ToContainTextAsync("escolher o tipo");
-                var m = await p.EvaluateAsync<Medicao?>(Medida);
+                var m = await selo.EvaluateAsync<Medicao?>(Medida);
                 Assert.NotNull(m);
                 Assert.True(m!.Cabe, $"Em {largura}, o selo \"A receber · escolher o tipo\" sai da célula do paciente ({m.Texto}).");
 
