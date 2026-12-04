@@ -25,6 +25,9 @@ public static class RegistroDaPersistenciaDoFinanceiro
         }
 
         servicos.AddScoped<IDadosDoFinanceiro, DadosDoFinanceiroEf>();
+        // v113: a busca de pacientes que perdoa erro de digitação (pg_trgm + unaccent; sem as extensões, a busca de sempre).
+        servicos.AddSingleton<CDML.Infraestrutura.Persistencia.Recepcao.ExtensoesDaBuscaParecida>();
+        servicos.AddScoped<CDML.Aplicacao.Recepcao.BuscaParecida.IBuscaParecidaDePacientes, CDML.Infraestrutura.Persistencia.Recepcao.BuscaParecidaDePacientesNoPostgres>();
         servicos.AddScoped<CDML.Aplicacao.Portal.IContadorDeFalhasDoPortal, CDML.Infraestrutura.Persistencia.Acesso.FalhasNoBanco>();
         servicos.AddSingleton<IArmazenamentoDeArquivos>(_ => new ArmazenamentoEmDisco(pasta));
         servicos.AddSingleton<IFeriadosLocaisCadastrados, FeriadosLocaisDoBanco>();
