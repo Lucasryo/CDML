@@ -293,6 +293,7 @@ public static class RegistroDosRecursos
         servicos.TryAddScoped<ServicoDeRecursos>();
         servicos.TryAddScoped<IServicoDeRecursos>(sp => sp.GetRequiredService<ServicoDeRecursos>());
         servicos.TryAddScoped<IAdministracaoDeRecursos>(sp => sp.GetRequiredService<ServicoDeRecursos>());
+        servicos.TryAddScoped<IServicoDeNovidades, ServicoDeNovidades>();   // v111: "O que há de novo", visto por pessoa
         return servicos;
     }
 }

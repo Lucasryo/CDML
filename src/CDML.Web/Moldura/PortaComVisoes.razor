@@ -2,7 +2,8 @@
 @* Telas juntadas (dono, 28/11/2026: "Tudo até segunda", menu de ~55 para ~30 itens): várias telas que eram itens separados
    do menu viram visões de uma porta só, com abas que são endereços (cada tela continua na rota dela, então favorito, aviso e
    sino seguem funcionando). Só aparece a aba da tela que a pessoa pode abrir (PermissaoDasTelas: a regra da própria tela);
-   com uma aba só, a barra some (nada de aba solitária). *@
+   com uma aba só, a barra some (nada de aba solitária). v111: a aba de recurso desligado também some (RotasDosRecursos, com
+   os desligados que a moldura já leu e desce em cascata: nenhuma ida ao banco aqui). *@
 @if (Visiveis.Count > 1)
 {
     <div class="porta-com-visoes" data-porta="@Grupo.Id">
@@ -20,8 +21,11 @@
     /// <summary>A contagem de uma visão, pelo id (Clínica, v88: os pedidos do portal que esperam a recepção, na aba da Agenda).</summary>
     [Parameter] public IReadOnlyDictionary<string, int>? Contagens { get; set; }
 
+    /// <summary>Os recursos desligados para a pessoa, da moldura (MainLayout). Sem moldura (teste de uma tela só), nenhum.</summary>
+    [CascadingParameter(Name = "RecursosDesligados")] public IReadOnlySet<string>? Desligados { get; set; }
+
     private IReadOnlyList<Aba> Visiveis => Grupo.Visoes
-        .Where(v => PermissaoDasTelas.PodeAbrir(Usuario, v.Endereco))
+        .Where(v => PermissaoDasTelas.PodeAbrir(Usuario, v.Endereco) && (Desligados is null || RotasDosRecursos.Abre(v.Endereco, Desligados)))
         .Select(v => new Aba(v.Id, v.Rotulo, Contagens is not null && Contagens.TryGetValue(v.Id, out var n) && n > 0 ? n : null, v.Endereco))
         .ToList();
 }

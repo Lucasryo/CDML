@@ -178,6 +178,9 @@ public static class RegistroDasTelas
         PelaOperacao<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional, CDML.Aplicacao.Financeiro.Particular.GravacaoDosValoresDoProfissional>(servicos);
         PelaOperacao<CDML.Aplicacao.Crm.IServicoDoCrmNaTela, CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm>(servicos);
         PelaOperacao<CDML.Aplicacao.Crm.IConversasDoCrm, CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm>(servicos);
+        PelaOperacao<CDML.Aplicacao.Recursos.IServicoDeNovidades, CDML.Aplicacao.Recursos.ServicoDeNovidades>(servicos);   // v111: O que há de novo
+        PelaOperacao<CDML.Aplicacao.Analise.Metas.IMetasDaClinica, CDML.Aplicacao.Analise.Metas.ServicoDasMetasDaClinica>(servicos);   // v111: Metas da clínica
+        PelaOperacao<CDML.Aplicacao.Recepcao.Retencao.IQuemChamarDeVolta, CDML.Aplicacao.Recepcao.Retencao.ServicoDeQuemChamar>(servicos);   // v111: Quem chamar de volta
         return servicos;
     }
 
@@ -337,6 +340,9 @@ public static class RegistroDasTelas
         // O WhatsApp do CRM na prévia: o serviço de verdade sobre os dados fictícios, sempre em modo simulado.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IServicoDoCrmNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IConversasDoCrm>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IServicoDeNovidades>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().NovidadesV111(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Analise.Metas.IMetasDaClinica>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().MetasDaClinicaV111(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recepcao.Retencao.IQuemChamarDeVolta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().QuemChamarV111(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IEnvioDeMensagemDoCrm>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
         servicos.AddScoped<IDadosDoPacienteNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DadosDoPaciente(sp));
         servicos.AddSingleton<ConsultorioV8DaPrevia>();
