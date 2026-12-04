@@ -1,0 +1,42 @@
+@using CDML.Aplicacao.Recepcao
+@* v111: o "Antes de entrar" no Meu dia, antes de abrir o atendimento: o mesmo cartão, no pop-out de ação. "Linha do tempo" troca o
+   miolo pela linha do tempo do paciente (a mesma da ficha), no pop-out grande; "Voltar ao resumo" desfaz. Um pop-out por vez. *@
+<Flutuante Aberto="Horario is not null" OnFechar="FecharAsync" Id="md-antes" Tipo="@(_linha ? "modal modal--acao modal--detalhe" : "modal modal--acao")"
+           Titulo="@(_linha ? "Linha do tempo" : "Antes de entrar")" Subtitulo="@Subtitulo" Atributos="@(new Dictionary<string, object> { ["data-antes-no-meu-dia"] = _linha ? "linha" : "resumo" })">
+    <Miniatura>@TitulosDoPopout.Iniciais(Horario?.Paciente ?? string.Empty)</Miniatura>
+    <ChildContent>
+        @if (Horario is { } h)
+        {
+            @if (_linha)
+            {
+                <LinhaDoTempoDoPaciente PacienteId="h.PacienteId" Id="md-ldt" DetalheNoLugar="true" />
+            }
+            else
+            {
+                <AntesDeEntrarDoPaciente @key="h.AgendamentoId" PacienteId="h.PacienteId" AgendamentoId="h.AgendamentoId" Tipo="@RotulosDaRecepcao.Tipo(h.Tipo)" Motivo="@h.Observacao"
+                                         OnVerTudo="() => _linha = true" Id="md-antes-resumo" SemNadaVisivel="true" />
+            }
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_linha) {<Botao OnClick="() => _linha = false" data-acao="voltar-ao-resumo">Voltar ao resumo</Botao>}
+        <Botao OnClick="FecharAsync" data-acao="fechar-antes">Fechar</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O horário escolhido no Meu dia; nulo fecha o pop-out.</summary>
+    [Parameter] public AgendamentoNaTela? Horario { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    private bool _linha;
+
+    private string? Subtitulo => Horario is { } h ? $"{h.Paciente} · {(h.SemHorario ? "sem horário" : RotulosDaRecepcao.Hora(h.Inicio))}" : null;
+
+    private async Task FecharAsync()
+    {
+        _linha = false;
+        await OnFechar.InvokeAsync();
+    }
+}

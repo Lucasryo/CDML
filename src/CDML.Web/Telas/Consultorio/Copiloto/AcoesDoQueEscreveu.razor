@@ -1,0 +1,219 @@
+@using CDML.Dominio.Consultorio
+@using CDML.Web.Telas.Consultorio.Documentos
+@inject IConsultorioNaTela Servico
+@inject IConsultorioV8NaTela Retornos
+@inject IDocumentosNaTela Documentos
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject Notificacoes Notificacoes
+@inject ILogger<AcoesDoQueEscreveu> Log
+@* v111, Copiloto do consultório, "Ações do que você escreveu": enquanto o médico escreve a evolução, o que ele escreveu de
+   administrativo (retorno, pedido de exame, encaminhamento, atestado) vira uma ficha. A ficha abre o pop-out de ação com o trecho
+   lido e os dados dele; o médico confirma, corrige ou dispensa. Quem lê o texto é o InterpretadorDaEvolucao (Aplicação): o sistema
+   não acrescenta item, não sugere e não grava nada sem a confirmação. Receita fica manual. Os atos são os de sempre da tela
+   (PedirRetornoAsync, PedirExameAsync, EmitirAtestadoAsync e EmitirAsync), com a mesma permissão e a mesma trilha. *@
+
+@if (_ligado && Atendimento.PodeEditar && Fichas() is { Count: > 0 } fichas)
+{
+    <div class="fichas-do-texto" role="group" aria-label="Ações do que você escreveu" data-acoes-do-texto>
+        <span class="t-12 suave">Do que você escreveu</span>
+        @foreach (var f in fichas)
+        {
+            <span class="fichas-do-texto__ficha" data-ficha="@f.Tipo" @key="f.Chave">
+                <Botao Compacto="true" Icone="@Icone(f.Tipo)" OnClick="() => Abrir(f)" data-acao="abrir-ficha">@f.Rotulo</Botao>
+                <Botao Tipo="icone" Icone="fechar" RotuloAcessivel="@($"Dispensar: {f.Rotulo}")" Dica="Dispensar" OnClick="() => _dispensadas.Add(f.Chave)" data-acao="dispensar-ficha" />
+            </span>
+        }
+    </div>
+}
+
+<Flutuante Aberto="_aberta is not null" OnFechar="Fechar" Id="ficha-do-texto" Tipo="modal modal--acao" Titulo="@Titulo" Subtitulo="@Atendimento.Paciente"
+           Atributos="@(new Dictionary<string, object> { ["data-ficha-aberta"] = _aberta?.Tipo.ToString() ?? string.Empty })">
+    <Miniatura><Icone Nome="@Icone(_aberta?.Tipo ?? TipoDeIntencao.Retorno)" /></Miniatura>
+    <ChildContent>
+        @if (_aberta is { } f)
+        {
+            <p class="fichas-do-texto__trecho" data-trecho><span class="t-12 suave">Você escreveu</span><q>@f.Trecho</q></p>
+            @if (_r is { Ok: false } recusa && recusa.Erros.Count == 0) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+            @switch (f.Tipo)
+            {
+                case TipoDeIntencao.Retorno:
+                    <CampoTexto Rotulo="Em quantos dias" Id="ficha-dias" Numerico="true" Maximo="3" @bind-Valor="_dias" Erro="@(_r?.Erro("Dias") ?? _r?.Erro("dias"))" Classe="larg-campo-curto" data-foco />
+                    <p class="t-12 suave">A recepção agenda.</p>
+                    break;
+                case TipoDeIntencao.Atestado:
+                    <CampoTexto Rotulo="Dias de afastamento" Id="ficha-dias" Numerico="true" Maximo="3" @bind-Valor="_dias" Erro="@(_r?.Erro("Dias") ?? _r?.Erro("dias"))" Classe="larg-campo-curto" data-foco />
+                    <p class="t-12 suave">Sai com número e sem CID. Depois só se cancela na Central de documentos.</p>
+                    break;
+                case TipoDeIntencao.Encaminhamento:
+                    <CampoTexto Rotulo="Encaminhar para" Id="ficha-para" @bind-Valor="_paraQuem" Erro="@_r?.Erro("Especialidade")" />
+                    <Campo Rotulo="Motivo" Id="ficha-motivo" Erro="@_r?.Erro("Texto")">
+                        <textarea class="entrada" id="ficha-motivo" rows="3" value="@_motivo" @oninput="e => _motivo = e.Value?.ToString()" data-foco data-campo-motivo></textarea>
+                    </Campo>
+                    <p class="t-12 suave">Sai com número e não se edita.</p>
+                    break;
+                default:
+                    <ul class="lista-simples" aria-label="Exames do pedido" data-itens-da-ficha>
+                        @foreach (var item in _itens)
+                        {
+                            <li @key="item"><span class="cresce" data-item>@item</span>
+                                <Botao Tipo="texto" Compacto="true" OnClick="() => _itens.Remove(item)" RotuloAcessivel="@($"Tirar {item}")" data-acao="tirar-item">Tirar</Botao></li>
+                        }
+                    </ul>
+                    @if (_itens.Count == 0) {<p class="t-12 suave" data-sem-itens>Nenhum exame no pedido.</p>}
+                    @if (_r?.Erro("Exame") is { } erroDoExame) {<p class="erro-msg" role="alert" data-erro-campo><Icone Nome="erro" /><span>@erroDoExame</span></p>}
+                    <p class="t-12 suave">A recepção encaminha; entra no impresso.</p>
+                    break;
+            }
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="Fechar" data-acao="cancelar-ficha">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="ConfirmarAsync" Desabilitado="@(_aberta?.Tipo == TipoDeIntencao.PedidoDeExame && _itens.Count == 0)" RotuloAoGravar="Gravando…" data-acao="confirmar-ficha">@Acao</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter, EditorRequired] public AtendimentoNaTela Atendimento { get; set; } = null!;
+
+    /// <summary>O texto da evolução como está na tela agora (ainda não gravado).</summary>
+    [Parameter] public string? Texto { get; set; }
+
+    /// <summary>Os documentos já emitidos no atendimento: o encaminhamento que já saiu não vira ficha de novo.</summary>
+    [Parameter] public ExtrasDoAtendimento? Extras { get; set; }
+
+    /// <summary>Depois de gravar: a tela relê o atendimento (o exame, o atestado, o retorno e o documento aparecem nas partes deles).</summary>
+    [Parameter] public EventCallback AoFazer { get; set; }
+
+    private readonly HashSet<string> _dispensadas = new(StringComparer.Ordinal);
+    private bool _ligado;
+    private bool _retornoPedido;
+    private Guid _lido;
+    private string? _textoLido;
+    private IReadOnlyList<IntencaoNoTexto> _lidas = [];
+    private IntencaoNoTexto? _aberta;
+    private string? _dias, _paraQuem, _motivo;
+    private List<string> _itens = [];
+    private ResultadoDaAcao? _r;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == Atendimento.Id) return;
+        _lido = Atendimento.Id;
+        _dispensadas.Clear();
+        try
+        {
+            _ligado = Atendimento.PodeEditar && await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoConsultorioCopiloto.AcoesDoQueEscreveu);
+            // O retorno é um por atendimento: se já foi pedido, a ficha de retorno não aparece.
+            if (_ligado) _retornoPedido = await Retornos.RetornoAsync(Atendimento.Id) is not null;
+        }
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Ações do que você escreveu: o recurso e o retorno do atendimento"))
+        {
+            // Sem saber se o retorno já foi pedido, a ficha aparece e o serviço recusa o segundo pedido com a frase dele.
+        }
+    }
+
+    /// <summary>As fichas de agora: o que o texto diz, menos o que o médico dispensou e o que já foi feito neste atendimento.</summary>
+    private List<IntencaoNoTexto> Fichas()
+    {
+        if (!ReferenceEquals(_textoLido, Texto))
+        {
+            _textoLido = Texto;
+            _lidas = InterpretadorDaEvolucao.Ler(Texto);
+        }
+
+        var fichas = new List<IntencaoNoTexto>();
+        foreach (var i in _lidas)
+        {
+            var ficha = i.Tipo switch
+            {
+                TipoDeIntencao.Retorno => _retornoPedido ? null : i,
+                TipoDeIntencao.Atestado => Atendimento.Atestados.Any(a => a.Dias == i.Dias) ? null : i,
+                TipoDeIntencao.Encaminhamento => (Extras?.Documentos ?? []).Any(d => d.Tipo == TipoDeDocumentoClinico.Encaminhamento && Igual(d.Especialidade, i.ParaQuem)) ? null : i,
+                _ => i.Exames.Where(x => !Atendimento.Exames.Any(e => Igual(e.Exame, x))).ToList() is { Count: > 0 } faltam ? i with { Itens = faltam } : null,
+            };
+            if (ficha is not null && !_dispensadas.Contains(ficha.Chave)) fichas.Add(ficha);
+        }
+
+        return fichas;
+    }
+
+    private static bool Igual(string? a, string? b) => InterpretadorDaEvolucao.Normalizar(a).Trim() == InterpretadorDaEvolucao.Normalizar(b).Trim();
+
+    private static string Icone(TipoDeIntencao tipo) => tipo == TipoDeIntencao.Retorno ? "calendario" : "arquivo";
+
+    private string Titulo => _aberta?.Tipo switch
+    {
+        TipoDeIntencao.Retorno => "Pedir retorno",
+        TipoDeIntencao.Atestado => "Emitir atestado",
+        TipoDeIntencao.Encaminhamento => "Emitir encaminhamento",
+        _ => "Pedir exames",
+    };
+
+    private string Acao => _aberta?.Tipo switch
+    {
+        TipoDeIntencao.Retorno => "Pedir retorno",
+        TipoDeIntencao.Atestado => "Emitir atestado",
+        TipoDeIntencao.Encaminhamento => "Emitir encaminhamento",
+        _ => _itens.Count == 1 ? "Pedir 1 exame" : $"Pedir {_itens.Count} exames",
+    };
+
+    private void Abrir(IntencaoNoTexto f)
+    {
+        _aberta = f;
+        _r = null;
+        _dias = f.Dias?.ToString(Formato.PtBr);
+        _paraQuem = f.ParaQuem;
+        _motivo = null;
+        _itens = f.Exames.ToList();
+    }
+
+    private void Fechar() => (_aberta, _r) = (null, null);
+
+    private async Task ConfirmarAsync()
+    {
+        if (_aberta is not { } f) return;
+        int? dias = int.TryParse(_dias, out var d) ? d : null;
+        var pedidos = _itens.ToList();
+        switch (f.Tipo)
+        {
+            case TipoDeIntencao.Retorno:
+                _r = await Retornos.PedirRetornoAsync(Atendimento.Id, new RetornoInformado(dias, null));
+                if (_r.Ok) _retornoPedido = true;
+                break;
+            case TipoDeIntencao.Atestado:
+                _r = dias is { } afastado and > 0
+                    ? (await Servico.EmitirAtestadoAsync(Atendimento.Id, new AtestadoInformado(afastado, null, false, null))).Resultado
+                    : ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["Dias"] = "Quantos dias? Só o número." });
+                break;
+            case TipoDeIntencao.Encaminhamento:
+                _r = (await Documentos.EmitirAsync(Atendimento.Id, new DocumentoInformado(TipoDeDocumentoClinico.Encaminhamento, Texto: Vazio(_motivo), Especialidade: Vazio(_paraQuem)))).Resultado;
+                break;
+            default:
+                // Um pedido por exame, como na tela; o que já foi pedido sai da lista, e a recusa para ali (nada é pedido duas vezes).
+                foreach (var item in _itens.ToList())
+                {
+                    _r = await Servico.PedirExameAsync(Atendimento.Id, new PedidoDeExameInformado(null, item, null));
+                    if (!_r.Ok) break;
+                    _itens.Remove(item);
+                }
+
+                break;
+        }
+
+        if (_r is not { Ok: true } feito)
+        {
+            // Parte dos exames pode ter sido pedida antes da recusa: a tela relê para mostrar o que entrou.
+            if (f.Tipo == TipoDeIntencao.PedidoDeExame && _itens.Count < f.Exames.Count) await AoFazer.InvokeAsync();
+            return;
+        }
+
+        // Feita, a ficha não volta nesta tela, mesmo que o médico tenha mudado os dias; o exame que ele tirou também não volta sozinho.
+        _dispensadas.Add(f.Chave);
+        if (f.Tipo == TipoDeIntencao.PedidoDeExame && f.Exames.Where(x => !pedidos.Contains(x)).ToList() is { Count: > 0 } tirados) _dispensadas.Add((f with { Itens = tirados }).Chave);
+        Notificacoes.Sucesso(feito.Mensagem);
+        Fechar();
+        await AoFazer.InvokeAsync();
+    }
+
+    private static string? Vazio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+}

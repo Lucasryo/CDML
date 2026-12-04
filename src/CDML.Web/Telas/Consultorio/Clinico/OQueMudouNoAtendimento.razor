@@ -104,12 +104,23 @@ else if (_falhou)
 
     [Parameter] public string Id { get; set; } = "oqm";
 
+    /// <summary>v111: a comparação já montada por quem chama (o "Antes de entrar" leu tudo de uma vez); com <see cref="JaLido"/>, o cartão não lê.</summary>
+    [Parameter] public OQueMudou? Pronto { get; set; }
+
+    [Parameter] public bool JaLido { get; set; }
+
     private OQueMudou? _mudou;
     private bool _falhou;
     private (Guid, Guid?, HistoricoDoPaciente?)? _lido;
 
     protected override async Task OnParametersSetAsync()
     {
+        if (JaLido)
+        {
+            (_mudou, _falhou, _lido) = (Pronto, false, null);
+            return;
+        }
+
         if (_lido == (PacienteId, AtendimentoId, Historico)) return;
         _lido = (PacienteId, AtendimentoId, Historico);
         _falhou = false;

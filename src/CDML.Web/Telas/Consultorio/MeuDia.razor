@@ -184,6 +184,7 @@
         </TabelaExtrato>
         break;
 }
+<CDML.Web.Telas.Consultorio.Copiloto.AntesDeEntrarNoMeuDia Horario="_antesDeEntrar" OnFechar="() => _antesDeEntrar = null" />
 
 @code {
     private bool LeEvolucoes => Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerProntuario)
@@ -193,6 +194,7 @@
     private sealed record NoDia(AgendamentoNaTela Agendamento, LinhaDaFilaDoConsultorio? Linha);
 
     private FilaDoConsultorio? _fila;
+    private AgendamentoNaTela? _antesDeEntrar;
     private bool _verLinhaDoTempo;
     private IReadOnlyList<AgendamentoNaTela> _agenda = [];
     private LinhaDoTempo? _linhaDoTempo;
@@ -315,6 +317,9 @@
         else if (Assina && d.Linha is null && d.Agendamento.Aberto)
             acoes.Add(new("Chamar este paciente", () => NaTelaAsync(() => ChamarSemChegadaAsync(d.Agendamento)), Chave: "chamar-sem-chegada"));
         // Dono, 22/11/2026: as evoluções do paciente em A4, pelo paciente, sem abrir o atendimento.
+        // v111, Copiloto: o resumo do paciente antes de abrir o atendimento (só para quem lê o prontuário; o serviço confere de novo).
+        if (Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerProntuario))
+            acoes.Add(new("Antes de entrar", () => { _antesDeEntrar = d.Agendamento; StateHasChanged(); return Task.CompletedTask; }, Chave: "antes-de-entrar"));
         if (LeEvolucoes)
             acoes.Add(new("Evoluções do paciente", () => { Nav.NavigateTo($"pacientes/{d.Agendamento.PacienteId}/evolucoes/imprimir"); return Task.CompletedTask; }, Chave: "evolucoes-do-paciente"));
         return acoes;
