@@ -197,3 +197,28 @@ inventados. Fora da prévia o endereço responde "página não encontrada"; não
 | DX | Quem desenha ou programa vê todas as variações num lugar e testa foco, teclado e larguras sem montar dado. Teste de tela (com prova negativa fora da prévia) e robô em 390, 1024 e 1366. |
 | CX | Sem risco em produção e sem custo. |
 | UI | Só componentes do sistema, na grade de 8. |
+
+## 9. Depois da revisão de código (Clínica) e das decisões do Chefe
+
+Escrito sem compilar (regra do dono nesta rodada: compila-se uma vez só, no fim). Cada correção é um commit.
+
+- **Chaves no catálogo (itens 1, 6 e 7), ligadas, v113.** `menus-por-cima-de-tudo`: desligado, a moldura põe
+  `data-sem-camada-nativa` e o `cdml-camada-nativa.js` fica no plano B (a conta de sempre). `minimo-direto-na-lista`:
+  desligado, o mínimo do Estoque aparece como número e muda na janela do item, no botão Mínimo; a tabela de preços não
+  entra na chave, porque lá a célula é o único caminho. `listas-longas-leves`: desligado, a lista desenha todas as linhas.
+  As três têm prova negativa (`RecursosDoDesignNaV113Tests`; no navegador, `CamadaNativaTests`, recurso desligado).
+- **Lista leve em 1366x768.** Na janela de até 800 de altura a lista fixa solta a caixa e a página rola inteira; a lista
+  leve mantém a caixa que rola, senão o navegador desenharia todas as linhas.
+- **Lista leve inteira no papel.** O Ctrl P e o `beforeprint` pedem à lista todas as linhas (`ParaOPapelAsync`) e só então
+  o navegador imprime; depois da impressão a lista volta a ser leve. Limite conhecido: a impressão que começa pelo menu do
+  navegador não espera a tela; nesse caso a folha traz no alto o aviso de como tirar a lista inteira (Ctrl P), sem folha em
+  branco. Recusado: manter uma cópia escondida de todas as linhas só para o papel (a tela voltaria a pesar o mesmo).
+- **Troca suave: o clique não se perde.** A camada da troca não pega o ponteiro; só a tela nova solta a troca; um segundo
+  clique no meio da troca navega como sempre, sem começar outra.
+- **A resposta da gravação só mexe na célula que gravou** (Estoque e Serviços e preços): quem abriu outra célula enquanto a
+  primeira gravava não perde o que digitou.
+- **O Enter que abriu a célula não grava:** só conta o Enter apertado dentro da edição.
+- **Tela sem `IServiceProvider`:** a vitrine e o EstadoVazio leem o serviço tipado; o EstadoVazio também não mostra o botão
+  do próximo passo quando a tela de destino está desligada em O que a clínica usa.
+- **Robôs:** o dos cartões devolve o "ver como" num `finally` e reprova, com o motivo, quando não há o que medir; o da célula
+  devolve o mínimo da prévia num `finally`.
