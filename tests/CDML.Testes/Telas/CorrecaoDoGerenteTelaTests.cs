@@ -28,7 +28,7 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
 
         // Uma correção só possível já vem escolhida, com a frase do que acontece.
         t.Find("[data-o-que-acontece]").TextContent.Should().Contain("Fica como atendido");
-        t.Find("[data-acao=corrigir]").TextContent.Should().Contain("Marcar atendido");
+        t.Find("[data-acao=corrigir]").TextContent.Should().Contain("Marcar como atendido fora do sistema");
         NaFila(t, () => t.Find("[data-acao=corrigir]").Click());
         Esperar(t, () => t.Markup.Contains("Diga o motivo da correção"));
         (await FilaAsync()).Single(a => a.AgendamentoId == alvo.AgendamentoId).Situacao.Should().Be(alvo.Situacao, "sem motivo nada grava");
@@ -84,7 +84,7 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
             EscolherNoChip(t, "cd-profissional", nome);
         }
 
-        Esperar(t, () => t.Find("[data-acao=marcar-o-dia]").TextContent.Contains(CorrecoesNaTela.Horarios(horarios)));
+        Esperar(t, () => t.Find("[data-acao=marcar-o-dia]").TextContent.Contains(CorrecoesNaTela.QuantosHorarios(horarios)));
         NaFila(t, () => t.Find("[data-acao=marcar-o-dia]").Click());
         Esperar(t, () => t.Markup.Contains("Diga o motivo da correção"));
         perguntas.Should().BeEmpty("sem motivo não chega a perguntar");

@@ -17,7 +17,7 @@
         else
         {
             <div class="pilha g-16" data-corrigir-o-dia="@Dia.ToString("yyyy-MM-dd")">
-                <CampoEscolha Rotulo="Profissional" Id="cd-profissional" Opcoes="@(pendentes.Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Profissional, CorrecoesNaTela.Horarios(p.Horarios))).ToList())"
+                <CampoEscolha Rotulo="Profissional" Id="cd-profissional" Opcoes="@(pendentes.Select(p => new OpcaoDeEscolha(p.ProfissionalId.ToString(), p.Profissional, CorrecoesNaTela.QuantosHorarios(p.Horarios))).ToList())"
                               Valor="@_profissional" ValorChanged="v => _profissional = v" Escolha="Escolha o profissional" Erro="@Erro("Profissional")" MostrarApoioNoCampo="true" />
                 <p class="t-14 suave" data-o-que-acontece>@CorrecoesDoGerenteNaLinha.OQueAcontece(TipoDeCorrecao.AtendidoForaDoSistema) Quem faltou ou foi cancelado não muda.</p>
                 <CampoTexto Rotulo="Motivo" Id="cd-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@Erro("Motivo")" Dica="Fica na trilha de cada atendimento. Por exemplo: evolução feita no papel." />
@@ -27,7 +27,7 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="FecharAsync">Voltar</Botao>
-        <Botao Tipo="principal" OnClick="MarcarAsync" Gravando="_gravando" RotuloAoGravar="Marcando…" Desabilitado="@(Escolhido is null)" data-acao="marcar-o-dia">@(Escolhido is { } e ? $"Marcar {CorrecoesNaTela.Horarios(e.Horarios)}" : "Marcar como atendidos")</Botao>
+        <Botao Tipo="principal" OnClick="MarcarAsync" Gravando="_gravando" RotuloAoGravar="Marcando…" Desabilitado="@(Escolhido is null)" data-acao="marcar-o-dia">@(Escolhido is { } e ? $"Marcar {CorrecoesNaTela.QuantosHorarios(e.Horarios)}" : "Marcar como atendidos")</Botao>
     </Rodape>
 </Flutuante>
 
@@ -66,7 +66,7 @@
         if (_gravando || Escolhido is not { } e) return;
         _erros = string.IsNullOrWhiteSpace(_motivo) ? new Dictionary<string, string> { ["Motivo"] = "Diga o motivo da correção: fica na trilha." } : new Dictionary<string, string>();
         if (_erros.Count > 0) return;
-        if (!await Dialogos.ConfirmarAsync($"Marcar {CorrecoesNaTela.Horarios(e.Horarios)} de {e.Profissional} como atendidos?",
+        if (!await Dialogos.ConfirmarAsync($"Marcar {CorrecoesNaTela.QuantosHorarios(e.Horarios)} de {e.Profissional} como atendidos?",
                 $"Todos os horários dele em {Dia:dd/MM/yyyy} que ainda não foram atendidos passam a atendidos, feitos fora do sistema.", "Marcar como atendidos")) return;
         _gravando = true;
         try

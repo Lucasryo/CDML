@@ -6,7 +6,7 @@ namespace CDML.Web.Telas.Recepcao;
 /// <summary>v111: os textos e as regras de tela das correções do gerente (a regra de quais cabem é do motor: CorrecoesDoGerenteNaLinha).</summary>
 public static class CorrecoesNaTela
 {
-    public const string Acao = "Corrigir (gerente)…";
+    public const string Acao = "Corrigir atendimento…";
     public const string AcaoDoDia = "Marcar o dia como atendido…";
 
     public static IReadOnlyList<TipoDeCorrecao> Possiveis(AgendamentoNaTela a, DateOnly hoje)
@@ -21,7 +21,7 @@ public static class CorrecoesNaTela
             .GroupBy(a => (a.ProfissionalId, a.Profissional)).OrderBy(g => g.Key.Profissional, StringComparer.Ordinal)
             .Select(g => (g.Key.ProfissionalId, g.Key.Profissional, g.Count())).ToList();
 
-    public static string Horarios(int n) => n == 1 ? "1 horário" : $"{n} horários";
+    public static string QuantosHorarios(int n) => n == 1 ? "1 horário" : $"{n} horários";
 
     /// <summary>O que o "marcar o dia" fez: quantos entraram e, se houve, os que recusaram (a hora e a frase de cada um).</summary>
     public static string DoDia(DiaCorrigido d)

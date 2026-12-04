@@ -14,6 +14,8 @@ public sealed partial class ServicoDoAtendimento
 {
     public const string FraseDoRecursoDesligado = "As correções do gerente estão desligadas em Configuração › Recursos.";
 
+    public const string FraseDoPacote = "Este atendimento é de pacote: a troca mexeria na sessão. Cancele e marque de novo na forma certa, ou acerte o pacote em Pacotes.";
+
     private async Task ExigirRecursoLigadoAsync(CancellationToken ct)
     {
         if (!await CDML.Aplicacao.Recursos.RecursoNoMotor.LigadoAsync(recursos, CDML.Dominio.Recursos.RecursosDaClinica.CorrecoesDoGerente, ct).ConfigureAwait(false))
@@ -151,6 +153,13 @@ public sealed partial class ServicoDoAtendimento
                 select item.Id, ct).ConfigureAwait(false))
         {
             throw new RegraVioladaException("O repasse deste atendimento já foi fechado: estorne o fechamento em Repasses antes de trocar.", "situacao");
+        }
+
+        // v111 (Qualidade): com pacote, a sessão não voltaria (para convênio) nem sairia (para particular já atendido). Recusa.
+        if (await Dados.ExisteAsync(Dados.Ler<ConsumoDePacote>().Where(c => c.AgendamentoId == a.Id && c.DevolvidoEm == null), ct).ConfigureAwait(false)
+            || await CDML.Aplicacao.Financeiro.Particular.PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false) is not null)
+        {
+            throw new RegraVioladaException(FraseDoPacote, "convenio");
         }
 
         var eraParticular = a.ConvenioId is null;

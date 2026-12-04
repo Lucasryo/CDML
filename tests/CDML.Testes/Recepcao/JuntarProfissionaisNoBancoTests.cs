@@ -158,6 +158,8 @@ public class JuntarProfissionaisNoBancoTests
 
         // Duas vezes não: o que saiu já foi juntado; e ele não volta a aparecer como parecido nem trava o registro.
         (await duplicados.JuntarAsync(c.Novo, c.Antigo, "De novo")).Mensagem.Should().Contain("já foi juntado");
+        var reativar = await a.Servico<IServicoDeCadastrosDoFaturamento>().DefinirProfissionalAtivoAsync(c.Antigo, true);
+        (reativar.Sucesso, reativar.Mensagem).Should().Be((false, "Este cadastro foi juntado em outro e não volta a ficar ativo: use o cadastro que ficou."), "reativar o juntado recriaria o duplicado");
         (await duplicados.ParecidosAsync("Heitor Lima Exemplo", null, null, null)).Select(x => x.ProfissionalId).Should().Equal(c.Novo);
     }
 

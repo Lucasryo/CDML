@@ -5,7 +5,7 @@ using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao;
 namespace CDML.Web.Telas.Recepcao;
 
 /// <summary>
-/// v111 (dono, 04/12/2026: "o que faltou no dia a dia"): as correções do gerente no detalhe da linha ("Corrigir (gerente)…") e o
+/// v111 (dono, 04/12/2026: "o que faltou no dia a dia"): as correções do gerente no detalhe da linha ("Corrigir atendimento…") e o
 /// "Marcar o dia como atendido…" no alto, para quem tem Recepcao.CorrigirAtendimento e com o recurso ligado. Nunca pop-out sobre
 /// pop-out: abrir a correção fecha o detalhe; corrigida, a fila é relida. Arquivo à parte: a RecepcaoDoDia.razor não cresce.
 /// </summary>

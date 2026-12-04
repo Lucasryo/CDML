@@ -18,7 +18,7 @@ catálogo (ligado): `juntar-profissionais` e `correcoes-do-gerente`.
 - **Juntar profissionais** (Master, como a mescla de pacientes): escolhe o que fica, vê a prévia com as contagens e confirma com
   o motivo. Passam agenda, turnos, bloqueios, agendamentos, atendimentos, documentos, modelos, assinatura, pedidos, retornos e o
   login. Preço e repasse só passam se o que fica não tiver os dele. O outro fica desativado, marcado "juntado em", com a trilha.
-  Nada se apaga.
+  Nada se apaga. O cadastro juntado não volta a ficar ativo (reativar recriaria o duplicado).
 - **Equipe:** selo "Possível duplicado" na linha; para o Master, o selo abre o juntar.
 
 **O que NÃO passa (e por quê):** a guia já criada guarda o executante como foi enviada à operadora; os CIDs favoritos e os
@@ -30,19 +30,22 @@ clínica agora; fechamento de repasse dos dois no mesmo mês. Registros diferent
 ## B. Correções do gerente (Recepção do dia)
 
 Permissão nova `Recepcao.CorrigirAtendimento` (de partida, só o Gerente; o Master tem todas). Sempre com motivo, que vai para a
-trilha. No detalhe da linha, "Corrigir (gerente)…"; no alto do dia, "Marcar o dia como atendido…".
+trilha. No detalhe da linha, "Corrigir atendimento…"; no alto do dia, "Marcar o dia como atendido…".
 
 | Correção | Quando cabe | O que faz |
 |---|---|---|
 | Desfazer a chegada | Chegou (mesmo fora dos 5 minutos ou já chamado), com horário | Volta a marcado ou confirmado. O recebimento, se houve, continua: o estorno é no caixa |
 | Desfazer a falta | Falta de dia que já passou (a de hoje, a recepção desfaz) | A falta sai; a conta que ela cancelou volta como estava |
-| Marcar atendido (feito fora do sistema) | Marcado, confirmado, chegou ou em atendimento, até hoje | O mesmo caminho do "atendido": pacote, retorno devido, guia do convênio. Fica a marca "fora do sistema" |
+| Marcar como atendido fora do sistema | Marcado, confirmado, chegou ou em atendimento, até hoje | O mesmo caminho do "atendido": pacote, retorno devido, guia do convênio; o particular marcado antes do preço ganha a conta que a chegada daria. Fica a marca "fora do sistema" |
 | Marcar o dia como atendido | Um profissional, um dia até hoje | Um por um, cada um no seu salvar; devolve quantos entraram e a frase de cada recusa |
-| Trocar convênio ou particular | Depois da chegada, sem guia criada | Para convênio: a conta do particular sem pagamento sai. Para particular: a conta entra pelo preço da tabela (uma só). Recusa com recebimento, mês fechado ou repasse fechado |
+| Trocar convênio ou particular | Depois da chegada, sem guia criada | Para convênio: a conta do particular sem pagamento sai. Para particular: a conta entra pelo preço da tabela (uma só). Recusa com recebimento, mês fechado, repasse fechado ou atendimento de pacote (a sessão não voltaria nem sairia) |
 
 **Ficaram de fora, por não terem volta segura:** desfazer o "atendido" (pacote, retorno, guia, estoque, conta e evolução assinada
 já andaram), desfazer o cancelamento (o horário pode ter sido dado a outro; marca-se de novo), desfazer a saída e desfazer a
 remarcação depois do aviso de desfazer da tela.
+
+**Notas da revisão (Qualidade):** na troca para convênio, a conta do extra em aberto continua (acerta-se no balcão); o "fora do
+sistema" de quem não tinha chegada grava a chegada com a hora do registro (tempo de espera zero nesse atendimento).
 
 ## Banco (só acrescenta; quem integra gera a migração)
 

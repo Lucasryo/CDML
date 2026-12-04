@@ -36,10 +36,10 @@ public sealed class ProfissionalDuplicadoTests(AmbienteDosRobos ambiente) : Robo
         await s.ConferirAsync($"já existe ({largura})");
         await CapturarAsync(p, $"v111-ja-existe-{largura}.png");
 
-        s.Passo($"outro nome, sem parecido: o aviso sai e o guia cadastra Zuleica Fictícia {sufixo}");
-        await guia.Locator("#pr-nome").FillAsync($"Zuleica Fictícia {sufixo}");
+        s.Passo($"outro nome, sem parecido: o aviso sai e o guia cadastra Abel Fictício {sufixo}");
+        await guia.Locator("#pr-nome").FillAsync($"Abel Fictício {sufixo}");
         await Expect(jaExiste).ToHaveCountAsync(0);
-        await guia.Locator("#pr-email").FillAsync($"zuleica.{sufixo}@clinica.exemplo");
+        await guia.Locator("#pr-email").FillAsync($"abel.{sufixo}@clinica.exemplo");
         await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
         await guia.Locator("[data-papel='Profissional de saúde']").ClickAsync();
         await guia.Locator("[data-acao=fluxo-principal]").ClickAsync();
@@ -56,7 +56,7 @@ public sealed class ProfissionalDuplicadoTests(AmbienteDosRobos ambiente) : Robo
         await Expect(linha.Locator("[data-possivel-duplicado]")).ToHaveCountAsync(0);
 
         s.Passo("o cadastro é renomeado e fica parecido com a Dra. Helena Prado: a Equipe avisa o possível duplicado");
-        await linha.Locator("[data-profissional]").ClickAsync();
+        await linha.Locator("[data-acao=editar]").ClickAsync();
         var cadastro = p.Locator("[data-flutuante=profissional]");
         await cadastro.Locator("#pr-nome").FillAsync("Helena Souza Prado");
         await cadastro.Locator("[data-acao=salvar-profissional]").ClickAsync();

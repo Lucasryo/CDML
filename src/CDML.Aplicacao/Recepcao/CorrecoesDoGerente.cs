@@ -45,7 +45,7 @@ public static class CorrecoesDoGerenteNaLinha
     {
         TipoDeCorrecao.DesfazerChegada => "Desfazer a chegada",
         TipoDeCorrecao.DesfazerFalta => "Desfazer a falta",
-        TipoDeCorrecao.AtendidoForaDoSistema => "Marcar atendido (feito fora do sistema)",
+        TipoDeCorrecao.AtendidoForaDoSistema => "Marcar como atendido fora do sistema",
         _ => "Trocar convênio ou particular",
     };
 

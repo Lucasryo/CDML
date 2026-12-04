@@ -297,5 +297,7 @@ public sealed class ProfissionalDaClinica
 
     public void Desativar() => Ativo = false;
 
-    public void Ativar() => Ativo = true;
+    /// <summary>O cadastro juntado em outro (v111) não volta: reativá-lo recriaria o duplicado.</summary>
+    public void Ativar() => Ativo = JuntadoEmId is null ? true
+        : throw new RegraVioladaException("Este cadastro foi juntado em outro e não volta a ficar ativo: use o cadastro que ficou.", "profissional");
 }

@@ -1,5 +1,7 @@
 using CDML.Aplicacao.Faturamento;
+using CDML.Aplicacao.Cadastros.Especialidades;
 using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Particular;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Financeiro;
@@ -165,6 +167,52 @@ public class CorrecoesDoGerenteNoBancoTests
         (r.Sucesso, r.Campo).Should().Be((false, "convenio"));
         r.Mensagem.Should().Contain("estorne no caixa");
         (await LerAsync(a, ag)).ConvenioId.Should().BeNull();
+        (await T.TrilhaAsync(a, "recepcao.convenio-trocado-pelo-gerente")).Should().BeEmpty();
+    }
+
+    private static void Gestora(T.Cenario c) => c.A.Usuario.Entrar("Renata Gestora",
+        [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, PermissoesDasEspecialidades.Configurar, PermissoesDoFaturamento.Configurar, .. T.DaRecepcao]);
+
+    [FatoComBanco]
+    public async Task Fora_do_sistema_o_particular_marcado_antes_do_preco_ganha_a_conta_que_a_chegada_daria()
+    {
+        // Revisão da Qualidade: "fora do sistema" pula a chegada, que é onde a conta que faltou nasce. Sem isto, ficava atendido sem conta.
+        var c = await T.CenarioAsync();
+        await using var a = c.A;
+        Gestora(c);
+        var semPreco = (await a.Servico<IServicoDaMarcacao>().CriarTipoAsync(new DadosDoTipoDeAtendimento("Avaliação sem preço", TipoDeAgendamento.Consulta, 30, null, null, null))).Valor;
+        var ag = await T.MarcarAsync(c, T.Hoje, 11, 0, semPreco);
+        (await ContasVivasAsync(a, ag)).Should().BeEmpty("marcado antes de existir o preço");
+        var preco = await a.Servico<IServicoDaTabelaDoParticular>().IncluirPrecoAsync(
+            new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Avaliação sem preço", 90m, new DateOnly(2026, 1, 1), TipoDeAtendimentoId: semPreco));
+        preco.Sucesso.Should().BeTrue(preco.Mensagem);
+        Gerente(c);
+
+        var r = await a.Servico<IServicoDoAtendimento>().CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.AtendidoForaDoSistema, ag, Motivo));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await LerAsync(a, ag)).Situacao.Should().Be(SituacaoDoAgendamento.Atendido);
+        (await ContasVivasAsync(a, ag)).Should().ContainSingle("a conta nasce pelo preço vigente, uma só").Which.ValorTotal.Should().Be(90m);
+    }
+
+    [FatoComBanco]
+    public async Task Atendimento_de_pacote_nao_troca_de_convenio_a_sessao_fica_como_estava()
+    {
+        // Revisão da Qualidade: para convênio, a sessão baixada não voltaria ao pacote; para particular, a sessão não sairia.
+        var c = await T.CenarioAsync();
+        await using var a = c.A;
+        var convenio = await ConvenioAsync(c);
+        Gestora(c);
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = (await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 3 sessões", TipoDeAgendamento.Consulta, null, 3, 600m, 90))).Valor;
+        (await pacotes.VenderAsync(new VendaDePacote(c.Paciente, catalogo))).Sucesso.Should().BeTrue();
+        Recepcao(c);
+        var ag = await T.MarcarAsync(c, T.Hoje, 11, 0, c.Com);
+        await ChegarAsync(c, ag);
+        Gerente(c);
+
+        var r = await a.Servico<IServicoDoAtendimento>().CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.TrocarConvenio, ag, Motivo, convenio));
+        (r.Sucesso, r.Campo, r.Mensagem).Should().Be((false, "convenio", ServicoDoAtendimento.FraseDoPacote));
+        (await LerAsync(a, ag)).ConvenioId.Should().BeNull("recusada, nada muda");
         (await T.TrilhaAsync(a, "recepcao.convenio-trocado-pelo-gerente")).Should().BeEmpty();
     }
 }

@@ -6,7 +6,7 @@ namespace CDML.Robos.Roteiro;
 
 /// <summary>
 /// v111 (dono, 04/12/2026: "o que faltou no dia a dia"). Na Recepção do dia, pelo menu real, em 1366, 1024 e 390, como Master: o
-/// detalhe de quem passou do horário traz "Corrigir (gerente)…"; o pop-out mostra o que acontece e, sem o motivo, não corrige; o
+/// detalhe de quem passou do horário traz "Corrigir atendimento…"; o pop-out mostra o que acontece e, sem o motivo, não corrige; o
 /// "Marcar o dia como atendido…" do alto lista os profissionais com horários por atender. No computador, a correção vai até o
 /// fim (o horário fica atendido); nas outras larguras fecha sem gravar, porque a prévia é uma só para todos os robôs. A recepção
 /// não vê nenhuma das duas ações (prova negativa). Dados fictícios. Com CDML_CAPTURAS, guarda as telas.
@@ -48,7 +48,7 @@ public sealed class CorrecoesDoGerenteTests(AmbienteDosRobos ambiente) : RoboBas
             await p.Keyboard.PressAsync("Escape");
             await Expect(dia).ToHaveCountAsync(0);
 
-            s.Passo("o detalhe de quem passou do horário traz Corrigir (gerente); o pop-out diz o que acontece e pede o motivo");
+            s.Passo("o detalhe de quem passou do horário traz Corrigir atendimento; o pop-out diz o que acontece e pede o motivo");
             var comFalta = p.Locator("[data-linha]").Filter(new() { Has = p.Locator("[data-acao-rapida=falta]"), HasNotText = "Pacote" }).Last;
             await Expect(comFalta).ToBeVisibleAsync(new() { Timeout = 15_000 });
             var paciente = (await comFalta.Locator("[data-paciente]").InnerTextAsync()).Trim();

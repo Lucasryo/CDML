@@ -12,7 +12,7 @@
     <ChildContent>
         @if (_falha is not null)
         {
-            <FalhaAoCarregar Titulo="Não consegui ler os dois cadastros" Texto="@_falha" OnTentarDeNovo="PreverAsync" />
+            <FalhaAoCarregar Titulo="Falha ao ler os dois cadastros" Texto="@_falha" OnTentarDeNovo="PreverAsync" />
         }
         else if (_previsao is not { } p)
         {
