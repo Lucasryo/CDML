@@ -1,0 +1,41 @@
+# v113: aviso de biblioteca com falha de segurança e atualização em lote.
+# - Alertas de segurança: vêm do grafo de dependências do GitHub (ligado em Settings › Advanced Security; não é arquivo).
+# - Atualizações: UM pull request por semana com tudo junto (cada PR roda o CI; dono, 01/12/2026: custo do Actions), só
+#   correção e versão menor. Versão maior (ex.: .NET 8 → 10) é rodada própria, feita à mão.
+# - As correções de segurança também chegam agrupadas, num PR só.
+# Regra de quem cuida: docs/qualidade/bibliotecas-com-falha.md.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 1
+    groups:
+      pacotes-da-semana:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      correcoes-de-seguranca:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "pacotes"
+    labels: ["dependencias"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      acoes-do-ci:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+    labels: ["dependencias"]
