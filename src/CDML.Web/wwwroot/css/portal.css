@@ -93,7 +93,8 @@
 .portal__pix-qr { align-self: center; width: var(--larg-200); max-width: 100%; aspect-ratio: 1; }
 .portal__pix-qr svg { width: 100%; height: 100%; }
 .portal__pix-codigo { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; }
-.portal__pix-texto { width: 100%; font-family: var(--numeros); font-size: var(--texto-12); overflow-wrap: anywhere; word-break: break-all; resize: none; }
+/* Campo de 16 px no toque (o celular não amplia a tela ao tocar no código). */
+.portal__pix-texto { width: 100%; font-family: var(--numeros); font-size: var(--texto-16); line-height: var(--linha-24); overflow-wrap: anywhere; word-break: break-all; resize: none; }
 
 /* Documento: a folha A4 encolhe no celular (sem rolagem de lado) e fica em tamanho real na tela larga. */
 .portal__acoes-documento { display: flex; flex-wrap: wrap; gap: var(--esp-8); }

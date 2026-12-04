@@ -152,7 +152,8 @@ public static partial class ConferenciaAntesDeAssinar
     public static IReadOnlyList<AvisoDaConferencia> Medidas(string? texto)
     {
         var corpo = texto ?? string.Empty;
-        var plano = Plano(corpo);
+        // O painel Medidas escreve "4,2 × 1,8 × 1,5 cm" com o sinal de vezes: vale como o "x" digitado (mesmo tamanho, a posição não muda).
+        var plano = Plano(corpo).Replace('×', 'x');
         var avisos = new List<AvisoDaConferencia>();
         foreach (Match m in MedidaSolta().Matches(plano))
         {

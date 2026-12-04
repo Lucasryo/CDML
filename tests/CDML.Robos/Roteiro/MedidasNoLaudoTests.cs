@@ -63,7 +63,8 @@ public sealed class MedidasNoLaudoTests(AmbienteDosRobos ambiente) : RoboBase(am
                 await livre.Locator("input[id$=-nome]").FillAsync(nodulo);
                 await livre.Locator("input:not([id$=-nome])").FillAsync("8");
                 await Expect(livre.Locator("[data-acao=inserir-medida]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-                await Expect(painel.Locator("[data-comparacao]")).ToHaveCountAsync(0);
+                // Só o nódulo novo: o lobo direito já tem laudo anterior quando outra largura deste robô emitiu antes (a prévia é uma só).
+                await Expect(livre.Locator("[data-comparacao]")).ToHaveCountAsync(0);
                 await texto.EvaluateAsync("e => e.setSelectionRange(0, 0)");
                 await livre.Locator("[data-acao=inserir-medida]").ClickAsync();
                 await Expect(texto).ToHaveValueAsync($"{nodulo} medindo 8 mm. TIREOIDE: {FraseDoLobo}", new() { Timeout = 15_000 });
@@ -96,9 +97,9 @@ public sealed class MedidasNoLaudoTests(AmbienteDosRobos ambiente) : RoboBase(am
                 await Expect(livre.Locator("input[id$=-nome]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await livre.Locator("input[id$=-nome]").FillAsync(nodulo);
                 await livre.Locator("input:not([id$=-nome])").FillAsync("11");
-                var comparacao = painel.Locator("[data-comparacao]");
+                var comparacao = livre.Locator("[data-comparacao]");
                 await Expect(comparacao).ToHaveTextAsync(new Regex($@"^{Regex.Escape(nodulo)}: 8 mm em \d\d/\d{{4}} → 11 mm hoje \(\+3 mm, \+38%\)$"), new() { Timeout = 15_000 });
-                await painel.Locator("[data-acao=inserir-comparacao]").ClickAsync();
+                await livre.Locator("[data-acao=inserir-comparacao]").ClickAsync();
                 await Expect(texto).ToHaveValueAsync(new Regex(@"^Controle\. Em comparação com o exame de \d\d/\d\d/\d{4}, .+: 8 mm antes e 11 mm hoje \(\+3 mm, \+38%\)\.$"), new() { Timeout = 15_000 });
                 await FecharAvisosAsync(p);
                 await ConferirOPainelAsync(s, robo, largura, falhas, "medidas-comparacao");
