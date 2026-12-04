@@ -8,7 +8,7 @@ namespace CDML.Testes.Telas;
 
 /// <summary>
 /// v113 (item 7): a lista longa leve. Até o limite, todas as linhas, como sempre; acima dele, só as que estão à vista
-/// (o Virtualize do Blazor), com a linha de aviso do papel. No celular (cartões) e com Inteira, todas outra vez.
+/// (o Virtualize do Blazor). No celular (cartões), com Inteira e para o papel (ParaOPapelAsync), todas outra vez.
 /// O que o navegador mede (quantas cabem na caixa) é do robô LinhasLevesTests; aqui, quando a lista fica leve e quando não.
 /// </summary>
 public class LinhasLevesTests : ContextoDasTelas
@@ -43,6 +43,47 @@ public class LinhasLevesTests : ContextoDasTelas
         var t = Linhas(600);
         t.WaitForAssertion(() => t.FindAll("tr[data-linha]").Should().HaveCount(600, "cartão tem altura que varia: desenha todas"));
         t.FindAll("[data-linhas-leves]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Para_o_papel_a_lista_desenha_todas_as_linhas_e_depois_volta_a_ser_leve()
+    {
+        var t = Linhas(600);
+        t.FindComponents<Virtualize<int>>().Should().HaveCount(1);
+
+        // O cdml.js chama isto antes de imprimir (Ctrl P e beforeprint) e só então deixa o navegador imprimir.
+        await t.Instance.ParaOPapelAsync(true);
+        t.FindComponents<Virtualize<int>>().Should().BeEmpty("no papel não há janela: todas as linhas");
+        t.FindAll("tr[data-linha]").Should().HaveCount(600);
+        t.FindAll("[data-linhas-leves]").Should().BeEmpty("com todas as linhas, a folha não leva aviso");
+
+        await t.Instance.ParaOPapelAsync(false);
+        t.FindComponents<Virtualize<int>>().Should().HaveCount(1, "depois de imprimir, leve outra vez");
+        t.FindAll("[data-linhas-leves]").Should().HaveCount(1);
+    }
+
+    [Fact]
+    public void O_aviso_do_papel_vem_antes_das_linhas()
+    {
+        // Se a impressão não esperou a lista inteira (menu do navegador), o aviso sai no alto da folha, não depois do espaço vazio.
+        var t = Linhas(600);
+        t.Find("tr").ClassList.Should().Contain("linhas-leves__papel");
+    }
+
+    [Fact]
+    public void A_folha_e_o_js_cuidam_da_janela_baixa_e_do_papel()
+    {
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "CDML.sln"))) raiz = raiz.Parent;
+        raiz.Should().NotBeNull("CDML.sln fica acima da pasta dos testes");
+        var css = File.ReadAllText(Path.Combine(raiz!.FullName, "src", "CDML.Web", "wwwroot", "css", "linhas-leves.css"));
+        var js = File.ReadAllText(Path.Combine(raiz.FullName, "src", "CDML.Web", "wwwroot", "js", "cdml.js"));
+
+        css.Should().MatchRegex(@"@media \(max-height: 800px\) \{\s*\.lista--fixa \.tabela-rolagem:has\(\.linhas-leves__papel\) \{ max-height: [^;]+; overflow-y: auto; \}",
+            "em 1366x768 a lista leve continua com caixa que rola: sem ela o navegador desenharia todas as linhas");
+        css.Should().Contain(".tabela-rolagem:has(.linhas-leves__papel) { max-height: none; overflow: visible; }", "no papel a caixa não corta");
+        css.Should().Contain("> tr:empty { display: none; }", "no papel o espaço vazio das linhas de fora não vira folha em branco");
+        js.Should().Contain("'ParaOPapelAsync'").And.Contain("'beforeprint'").And.Contain("'afterprint'").And.Contain("window.print()");
     }
 
     [Fact]

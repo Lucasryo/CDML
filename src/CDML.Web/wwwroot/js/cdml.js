@@ -9,6 +9,9 @@
      chega como um objeto JS novo a cada chamada, e a comparação por identidade nunca soltava (achado do robô explorador). */
   var listas = [];
   var ultimaLista = 0;
+  /* v113: as listas leves vivas (Design/LinhasLeves), pelo número, como as de cima: antes de imprimir, cada uma desenha todas as linhas. */
+  var leves = [];
+  var ultimaLeve = 0;
   var ultimoFoco = null, focoReserva = null; // v98: reserva = quem abriu o menu do item escolhido (o item some quando o menu fecha)
   /* v98 (foco completo do pop-out, lição 38): o controle que a pessoa ACIONOU por último (clique, toque ou Enter) é só uma
      RESERVA para "quem abriu". Se na hora do desenho o foco ainda está nele (o caso normal), nada muda. Ela vale só quando o
@@ -396,6 +399,26 @@
       },
       /* v113: no celular a linha vira cartão (altura que varia): a lista longa não fica leve (Design/LinhasLeves). */
       emCartoes: function () { return window.matchMedia('(max-width: 767px)').matches; },
+      /* v113: a lista leve sai inteira no papel. `paraOPapel(true)` pede a cada lista leve da tela todas as linhas e só
+         resolve quando elas estão na tela (a linha de aviso some); `paraOPapel(false)` devolve a lista leve. */
+      registrarLeve: function (ref) { ultimaLeve += 1; leves.push({ numero: ultimaLeve, ref: ref }); return ultimaLeve; },
+      soltarLeve: function (numero) { leves = leves.filter(function (l) { return l.numero !== numero; }); },
+      paraOPapel: function (inteira) {
+        var pedidos = leves.map(function (l) {
+          try { return l.ref.invokeMethodAsync('ParaOPapelAsync', !!inteira).catch(function () { }); } catch (e) { return null; }
+        });
+        return Promise.all(pedidos).then(function () {
+          if (!inteira) return true;
+          return new Promise(function (resolve) {
+            var inicio = Date.now();
+            (function olhar() {
+              if (!document.querySelector('.linhas-leves__papel')) { resolve(true); return; }
+              if (Date.now() - inicio > 4000) { resolve(false); return; }
+              requestAnimationFrame(olhar);
+            })();
+          });
+        });
+      },
       /* j/k: a linha escolhida fica à vista dentro da caixa que rola. */
       mostrar: function (corpo, chave) {
         if (!corpo) return;
@@ -769,4 +792,20 @@
       setTimeout(function () { el.classList.remove('novidade-alvo'); }, 1600);
     }
   };
+})();
+
+/* v113: a lista leve (Design/LinhasLeves) sai inteira no papel. O Ctrl P espera as linhas todas e só então chama a
+   impressão; a impressão pedida por outro caminho avisa a lista (se o navegador não esperar, a folha traz o aviso no alto);
+   depois de imprimir, a lista volta a ser leve. Sem lista leve na tela, nada muda. */
+(function () {
+  'use strict';
+  function haLeve() { return !!document.querySelector('.linhas-leves__papel'); }
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key !== 'p' && e.key !== 'P')) return;
+    if (!window.cdml || !window.cdml.lista || !haLeve()) return;
+    e.preventDefault();
+    window.cdml.lista.paraOPapel(true).then(function () { window.print(); });
+  }, true);
+  window.addEventListener('beforeprint', function () { if (window.cdml && window.cdml.lista && haLeve()) window.cdml.lista.paraOPapel(true); });
+  window.addEventListener('afterprint', function () { if (window.cdml && window.cdml.lista) window.cdml.lista.paraOPapel(false); });
 })();

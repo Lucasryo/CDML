@@ -1,5 +1,6 @@
 /* v113 (item 7): lista longa leve (Design/LinhasLeves). Só vale quando a lista passou do limite e desenha parte das linhas.
-   Ganchos: .linhas-leves__papel (a linha de aviso, só no papel), tr[data-linhas-leves]. */
+   Ganchos: .linhas-leves__papel (a linha de aviso, só no papel e só quando a impressão não esperou a lista inteira),
+   tr[data-linhas-leves]. */
 .linhas-leves__papel { display: none; }
 /* O espaço vazio no lugar das linhas que não estão à vista não é linha: sem realce nem clique. */
 .tabela tbody:has(> .linhas-leves__papel) > tr:empty { pointer-events: none; background: none; }
@@ -7,7 +8,17 @@
    para o navegador saber o que está à vista. A lista fixa já rola por dentro. No celular a lista é inteira (sem a marca). */
 .lista--solta .tabela-rolagem:has(.linhas-leves__papel) { max-height: calc(100dvh - var(--larg-240)); overflow-y: auto; }
 .lista--solta .tabela-rolagem:has(.linhas-leves__papel) thead th { position: sticky; top: 0; z-index: var(--z-topo); }
+/* Janela baixa (até 800 de altura, o notebook de 1366x768): a lista fixa solta a caixa e a página rola inteira
+   (componentes.css). A lista leve não pode: sem caixa com altura o navegador desenharia todas as linhas. Ela continua
+   rolando por dentro. */
+@media (max-height: 800px) {
+  .lista--fixa .tabela-rolagem:has(.linhas-leves__papel) { max-height: calc(100dvh - var(--larg-240)); overflow-y: auto; }
+}
+/* No papel: a lista sai inteira (o cdml.js pede todas as linhas antes de imprimir, e aí a linha de aviso nem existe).
+   Se a impressão não esperou, o aviso vem no alto, a caixa não corta e o espaço vazio das linhas de fora não vira folha em branco. */
 @media print {
   .linhas-leves__papel { display: table-row; }
   .linhas-leves__papel > td { height: auto; padding: var(--esp-8) var(--esp-16); white-space: normal; color: var(--cor-texto-suave); font-size: var(--texto-12); }
+  .tabela tbody:has(> .linhas-leves__papel) > tr:empty { display: none; }
+  .tabela-rolagem:has(.linhas-leves__papel) { max-height: none; overflow: visible; }
 }
