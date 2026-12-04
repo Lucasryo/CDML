@@ -16,7 +16,7 @@
             }
             @if (Acoes.Any(a => a.SemVolta))
             {
-                <hr class="menu-linha__fio" />
+                @if (Acoes.Any(a => !a.SemVolta)) {<hr class="menu-linha__fio" />}@* v113: o fio separa; sozinha, a ação sem volta não tem do que se separar *@
                 @foreach (var a in Acoes.Where(a => a.SemVolta))
                 {
                     <button type="button" role="menuitem" tabindex="-1" class="menu-linha__item menu-linha__item--perigo" @onclick="() => EscolherAsync(a)" data-item-do-menu="@a.Chave" data-sem-volta>@a.Rotulo</button>

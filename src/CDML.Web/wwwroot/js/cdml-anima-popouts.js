@@ -48,6 +48,7 @@
     c.setAttribute('data-fantasma', '');
     c.style.pointerEvents = 'none';
     if (proximo && proximo.parentNode === pai) pai.insertBefore(c, proximo); else pai.appendChild(c);
+    if (window.cdmlCamada) window.cdmlCamada.reabrir(c);   // v113: a cópia do que estava na camada de cima sai de lá
     return c;
   }
 
@@ -104,6 +105,8 @@
   function prenderMenu(menu) {
     var botao = menu.parentElement && menu.parentElement.querySelector('[data-menu-da-linha]');
     if (!botao) return;
+    // v113: com Popover e âncora em CSS, o navegador prende o menu ao botão (camada-nativa.css); senão, a conta abaixo.
+    if (window.cdmlCamada && window.cdmlCamada.prender(menu, botao, 'menu')) return;
     var r = botao.getBoundingClientRect(), folga = parseFloat(getComputedStyle(raiz).getPropertyValue('--esp-4')) || 0;
     menu.style.position = 'fixed'; menu.style.right = 'auto';
     var w = menu.offsetWidth, h = menu.offsetHeight;
@@ -376,6 +379,7 @@
   /* O balão fica preso à janela, acima do alvo (abaixo, se não couber): célula e tabela que cortam o que passa da borda
      não o escondem. Sai do lugar com a rolagem: por isso a rolagem fecha a dica. */
   function prenderNaJanela(alvo, balao) {
+    if (window.cdmlCamada && window.cdmlCamada.prender(balao, alvo, 'dica')) return;   // v113: camada de cima + âncora
     var r = alvo.getBoundingClientRect(), folga = parseFloat(getComputedStyle(raiz).getPropertyValue('--esp-8')) || 0;
     balao.style.position = 'fixed'; balao.style.bottom = 'auto'; balao.style.transform = 'none'; balao.style.left = '0px'; balao.style.top = '0px';
     var w = balao.offsetWidth, h = balao.offsetHeight;
@@ -384,7 +388,10 @@
     if (y < folga) y = r.bottom + folga;
     balao.style.left = x + 'px'; balao.style.top = y + 'px';
   }
-  function soltar(balao) { ['position', 'bottom', 'transform', 'left', 'top'].forEach(function (k) { balao.style[k] = ''; }); }
+  function soltar(balao) {
+    if (window.cdmlCamada) window.cdmlCamada.soltar(balao);
+    ['position', 'bottom', 'transform', 'left', 'top'].forEach(function (k) { balao.style[k] = ''; });
+  }
   function esconderDica(alvo, ja) {
     clearTimeout(dicaTimer);
     if (!alvo || dicaAberta !== alvo) return;
