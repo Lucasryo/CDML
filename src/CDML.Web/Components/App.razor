@@ -71,6 +71,7 @@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/consultorio-v8.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/recepcao-v8a.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/consultorio-documentos.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/escrita.css")" />@* v111: conferir antes de assinar, atalhos de texto e busca no prontuário *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/manual.css")" />@* o manual visual (Configuração › Manual visual, v98 item 17) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/treinamento.css")" />@* a aba Treinamento (vídeos por perfil) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/painel-do-paciente.css")" />@* o painel do paciente no atendimento (fase 2 da nova evolução) *@
@@ -93,6 +94,7 @@
     <script src="@Arquivos.Endereco("js/cdml-painel-de-chamada.js")"></script>@* o som do painel da sala de espera, só depois de alguém tocar na tela (window.cdmlPainel) *@
     <script src="@Arquivos.Endereco("js/webcam.js")"></script>@* a foto do paciente pela webcam do balcão, sem serviço externo (window.cdmlWebcam) *@
     <script src="@Arquivos.Endereco("js/cdml-ditado.js")"></script>@* o ditado por voz do atendimento, pelo reconhecimento do próprio navegador (window.cdmlDitado) *@
+    <script src="@Arquivos.Endereco("js/cdml-escrita.js")"></script>@* v111: atalhos de texto nos campos de escrita e o "Ir ao trecho" da conferência (window.cdmlEscrita) *@
     <script src="@Arquivos.Endereco("js/cdml-pwa.js")"></script>@* o app no celular: service worker (só HTTPS, só estático e a página "sem internet") e o "Instalar no celular" *@
     @* A reconexão em português (dono, 24/11/2026). v106 (defeito da produção, 02/12/2026): caiu o circuito, o aviso BLOQUEIA a tela
        (cliques sem servidor não gravam e não podem parecer gravar) e a página recarrega sozinha; o cdml-reconexao.js decide quando. *@

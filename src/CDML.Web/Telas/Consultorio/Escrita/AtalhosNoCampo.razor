@@ -1,0 +1,59 @@
+@using CDML.Dominio.Consultorio
+@implements IAsyncDisposable
+@inject IEscritaNaTela Servico
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject IJSRuntime JS
+@inject ILogger<AtalhosNoCampo> Log
+@* Os atalhos de texto do profissional nos campos de escrita (v111): fica ao lado do campo, sem desenho. Ao digitar o atalho
+   (";normal") e dar espaço ou Enter, ele vira o texto do médico. O JS (cdml-escrita.js) só ouve o "input" dos campos e
+   pergunta aqui; a regra é uma só, no domínio (ExpansaoDeAtalho, com teste de tabela). O ditado por voz escreve pelo mesmo
+   evento "input", então o atalho ditado também expande. Sem atalhos, ou com o recurso desligado, nada é ligado. *@
+
+<span hidden data-atalhos-de-texto="@_atalhos.Count" data-alvos="@Alvos"></span>
+
+@code {
+    /// <summary>Os ids dos campos (textarea) em que os atalhos valem, separados por vírgula.</summary>
+    [Parameter, EditorRequired] public string Alvos { get; set; } = string.Empty;
+
+    private readonly string _chave = Guid.NewGuid().ToString("N");
+    private Dictionary<string, string> _atalhos = new(StringComparer.Ordinal);
+    private DotNetObjectReference<AtalhosNoCampo>? _ref;
+    private string? _ligadoEm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (!await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDaEscrita.AtalhosDeTexto)) return;
+            _atalhos = (await Servico.AtalhosAsync()).ToDictionary(a => a.Atalho, a => a.Texto, StringComparer.Ordinal);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Atalhos de texto não lidos; o campo segue sem atalhos");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_atalhos.Count == 0 || _ligadoEm == Alvos) return;
+        _ligadoEm = Alvos;
+        _ref ??= DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("cdmlEscrita.ligarAtalhos", _chave, _ref, Alvos.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
+    }
+
+    /// <summary>O texto até o cursor com o atalho expandido, ou nulo quando nada expande (a regra é do domínio).</summary>
+    [JSInvokable]
+    public string? Expandir(string? antes, bool semTecla) => ExpansaoDeAtalho.Expandir(antes, _atalhos, semTecla);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_ligadoEm is not null)
+        {
+            try { await JS.InvokeVoidAsync("cdmlEscrita.desligarAtalhos", _chave); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
+        }
+
+        _ref?.Dispose();
+    }
+}

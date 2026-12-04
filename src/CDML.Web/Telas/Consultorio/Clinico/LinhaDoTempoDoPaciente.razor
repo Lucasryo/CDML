@@ -13,6 +13,12 @@
 
 <section class="linha-do-tempo pilha g-16" aria-labelledby="@($"{Id}-titulo")" data-linha-do-tempo>
     <h2 id="@($"{Id}-titulo")" class="so-leitor">Linha do tempo do paciente</h2>
+    @* v111: buscar no prontuário. Fica fora do "se/senão" para não perder a busca quando um item abre no lugar da lista. *@
+    @if (_historico is { Prontuario: true } && !_falhou)
+    {
+        <CDML.Web.Telas.Consultorio.Escrita.BuscaNoProntuario PacienteId="PacienteId" Id="@($"{Id}-busca")" Oculto="@(DetalheNoLugar && _aberto is not null)"
+                                                              AbreAqui="@(a => ItemDoAchado(a) is not null)" OnAbrir="@(a => ItemDoAchado(a) is { } i ? AbrirAsync(i) : Task.CompletedTask)" />
+    }
     @if (_historico is null && _carregando)
     {
         <p class="so-leitor" role="status">Lendo a linha do tempo…</p>
@@ -106,6 +112,14 @@
 
 
 @code {
+    /// <summary>v111: o item da linha do tempo que é o registro achado pela busca (a evolução pelo atendimento; o documento pela origem).</summary>
+    private ItemDoHistorico? ItemDoAchado(CDML.Aplicacao.Consultorio.Escrita.AchadoNoProntuario a) => _historico?.Itens.FirstOrDefault(i => a.Tipo switch
+    {
+        CDML.Aplicacao.Consultorio.Escrita.TipoDoAchado.Evolucao => i.Tipo == TipoNoHistorico.Atendimento && i.AtendimentoId == a.Id,
+        CDML.Aplicacao.Consultorio.Escrita.TipoDoAchado.DocumentoImportado => i.Tipo == TipoNoHistorico.DocumentoImportado && i.Id == a.Id,
+        _ => i.Id == (a.OrigemId ?? a.Id) && i.Tipo is TipoNoHistorico.Prescricao or TipoNoHistorico.Atestado or TipoNoHistorico.PedidoDeExame or TipoNoHistorico.Documento,
+    });
+
     private RenderFragment CorpoDoItem() => __builder =>
     {
             @* O arquivo do item abre NO LUGAR do item (nunca pop-out sobre pop-out), com "Voltar ao item". *@

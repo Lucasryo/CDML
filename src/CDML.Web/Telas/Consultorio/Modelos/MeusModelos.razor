@@ -52,6 +52,7 @@ else
             case "fichas": @Fichas(m) break;
             case "cids": @Cids(m) break;
             case "kits" when _kitsLigado: <CDML.Web.Telas.Consultorio.Evolucoes.KitsDoMedico /> break;
+            case "atalhos" when _atalhosLigados: <CDML.Web.Telas.Consultorio.Escrita.MeusAtalhos /> break;
             default: <ModelosDeDocumento M="m" ModelosDaEvolucao="_modelosDaEvolucao" AbrirNovo="NovoNaUrl == 1" OnMudou="CarregarAsync" /> break;
         }
     </div>
@@ -79,7 +80,7 @@ else
         public string? Unidade { get; set; }
     }
 
-    private static readonly string[] Ids = ["textos", "fichas", "cids", "kits"];
+    private static readonly string[] Ids = ["textos", "fichas", "cids", "kits", "atalhos"];
 
     private static readonly IReadOnlyList<Opcao> TiposDeCampo =
         Enum.GetValues<TipoDeCampo>().Select(t => new Opcao(t.ToString(), RotulosDosDocumentos.Rotulo(t))).ToList();
@@ -99,9 +100,11 @@ else
         new("textos", "Documentos e textos", m.Textos.Count), new("fichas", "Fichas", m.Fichas.Count), new("cids", "CIDs favoritos", m.Cids.Count),
         // Os kits por diagnóstico (dono, 22/11/2026): a mesma tela, outra aba; some com o recurso desligado.
         .. _kitsLigado ? [new Aba("kits", "Kits")] : Array.Empty<Aba>(),
+        // v111, os atalhos de texto do médico (";normal" vira um parágrafo dele): outra aba; some com o recurso desligado.
+        .. _atalhosLigados ? [new Aba("atalhos", "Atalhos")] : Array.Empty<Aba>(),
     ];
 
-    private bool _kitsLigado = true;
+    private bool _kitsLigado = true, _atalhosLigados = true;
 
     protected override async Task OnInitializedAsync()
     {
@@ -109,6 +112,7 @@ else
         {
             _modelosDaEvolucao = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.ModelosDoMedico);
             _kitsLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.KitsPorDiagnostico);
+            _atalhosLigados = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDaEscrita.AtalhosDeTexto);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Meus modelos: recurso dos modelos da evolução não lido"); }
         await CarregarAsync();
