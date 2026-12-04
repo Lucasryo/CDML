@@ -56,6 +56,9 @@ public sealed class CorrecoesDoGerenteTests(AmbienteDosRobos ambiente) : RoboBas
             var linha = p.Locator("[data-linha]").Filter(new() { Has = p.Locator("[data-paciente]", new() { HasTextString = paciente }) }).First;
             await linha.Locator("[data-paciente]").ClickAsync();
             var corrigir = p.Locator("[data-acao=correcao-do-gerente]");
+            // No celular o pé do detalhe mostra só a ação principal: as outras ficam em "Mais ações" (D014).
+            await Expect(corrigir).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+            if (!await corrigir.IsVisibleAsync()) await p.Locator("[data-flutuante] [data-mais-acoes]").Last.ClickAsync();
             await Expect(corrigir).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await corrigir.ClickAsync();
             var popout = p.Locator("[data-flutuante=correcao-do-gerente]");
