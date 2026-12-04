@@ -21,6 +21,9 @@
   /* A folga do fim conta o botão, o respiro e a barra de baixo do aplicativo (que já soma a borda segura): o último item da
      página nunca fica sob a ação (dono, 20/11: o bloco de Convênios do Início ficava coberto). */
   .app__conteudo:has(.acao-do-polegar) { padding-bottom: calc(var(--controle-48) + var(--esp-32) + var(--altura-barra-de-baixo, var(--seguro-base))); }
+  /* v113: o aviso ("Pagamento desfeito") nascia POR CIMA da ação do polegar e, com o dedo ou o ponteiro nele, não saía:
+     a pilha de avisos sobe para cima da ação, como já sobe no botão flutuante do cabeçalho (celular.css). */
+  body:has(.acao-do-polegar) .pilha-de-avisos { bottom: calc(var(--controle-48) + var(--esp-32) + var(--altura-barra-de-baixo, var(--seguro-base))); }
 }
 
 /* ── Contas a pagar e a receber: o cartão da conta no celular ──────────────────────────────────────────────────────────────
