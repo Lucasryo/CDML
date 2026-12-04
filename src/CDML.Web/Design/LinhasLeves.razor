@@ -38,13 +38,15 @@ else
     [Parameter] public int Folga { get; set; } = 12;
     /// <summary>Desenha todas, seja qual for o tamanho (a linha tem altura que muda muito).</summary>
     [Parameter] public bool Inteira { get; set; }
+    /// <summary>Avisa quem desenha a tabela quando a lista passa a ser leve ou deixa de ser (para o aria-rowcount e o aria-rowindex).</summary>
+    [Parameter] public EventCallback<bool> LeveChanged { get; set; }
     /// <summary>O que está desligado em Configuração › O que a clínica usa (a moldura passa em cascata): com "listas-longas-leves" desligado, todas as linhas.</summary>
     [CascadingParameter(Name = "RecursosDesligados")] public IReadOnlySet<string>? Desligados { get; set; }
 
     private ICollection<TItem> _lista = [];
     private DotNetObjectReference<LinhasLeves<TItem>>? _ref;
     private int _numero;
-    private bool _emCartoes, _perguntou, _papel;
+    private bool _emCartoes, _perguntou, _papel, _avisada;
 
     private bool Leve => !Inteira && !_emCartoes && !_papel && _lista.Count > Limite
         && (Desligados is null || !Desligados.Contains(CDML.Dominio.Recursos.RecursosDoDesign.ListasLeves));
@@ -62,6 +64,12 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (Leve != _avisada)
+        {
+            _avisada = Leve;
+            await LeveChanged.InvokeAsync(Leve);
+        }
+
         if (_perguntou || !Leve) return;
         _perguntou = true;
         try

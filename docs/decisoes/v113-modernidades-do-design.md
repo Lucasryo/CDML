@@ -222,3 +222,10 @@ Escrito sem compilar (regra do dono nesta rodada: compila-se uma vez só, no fim
   do próximo passo quando a tela de destino está desligada em O que a clínica usa.
 - **Robôs:** o dos cartões devolve o "ver como" num `finally` e reprova, com o motivo, quando não há o que medir; o da célula
   devolve o mínimo da prévia num `finally`.
+- **Lista leve no leitor de tela e no teclado (N8 da revisão).** Só quando a lista está leve, a tabela leva `aria-rowcount`
+  e cada linha `aria-rowindex` (o cabeçalho é a 1): o leitor de tela diz "linha 46 de 601" mesmo com parte das linhas fora
+  da tela. O J/K e as setas escolhem a linha seguinte e a caixa rola até ela, mesmo que ainda não estivesse desenhada. A
+  linha com o foco que sai da vista deixa de existir na tela: o foco passa para a caixa da lista (o teclado segue valendo)
+  e volta para a mesma linha quando ela é desenhada de novo. Recusado: manter a linha focada desenhada fora do lugar (a
+  ordem das linhas ficaria errada para quem lê a tabela). Lista com até 150 linhas não muda em nada. No manual, a lista
+  longa de exemplo ganhou o detalhe ao lado para o J/K valer nela.
