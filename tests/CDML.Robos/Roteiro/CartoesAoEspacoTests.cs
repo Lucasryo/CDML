@@ -27,39 +27,54 @@ public sealed class CartoesAoEspacoTests(AmbienteDosRobos ambiente) : RoboBase(a
     {
         var p = s.Pagina;
         await s.IrParaAsync("/previa/ver-como?perfil=recepcao");
-
-        s.Passo("Recepção do dia: o Agora lado a lado quando o cartão tem largura, empilhado quando não tem");
-        await s.IrParaAsync("/recepcao");
-        await Expect(p.Locator("[data-recepcao-lista]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        var agora = await MedirAsync(p, "[data-cartao-agora]", "[data-item-do-agora]", "[data-item-do-agora] .botao");
-        if (agora is { Itens: >= 2 })
+        try
         {
-            if (agora.Largura >= 720) agora.NaMesmaLinha.Should().BeTrue($"com {agora.Largura:0} px, as pendências do Agora ficam lado a lado");
-            else agora.NaMesmaLinha.Should().BeFalse($"com {agora.Largura:0} px, as pendências do Agora ficam uma embaixo da outra");
-        }
+            s.Passo("Recepção do dia: o Agora lado a lado quando o cartão tem largura, empilhado quando não tem");
+            await s.IrParaAsync("/recepcao");
+            await Expect(p.Locator("[data-recepcao-lista]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            // O Agora de verdade depende da hora (pode não ter pendência): a regra do CSS se prova num cartão de prova, com três
+            // pendências inventadas e as mesmas classes, posto na própria tela. Assim o robô sempre tem o que medir.
+            await p.EvaluateAsync(@"() => {
+                const item = n => `<li class=""agora-cartao__item""><span class=""ponto-aviso"" aria-hidden=""true""></span><span class=""agora-cartao__frase"">Pendência de prova ${n} com uma frase comprida</span><a class=""botao botao--secundario botao--compacto"" href=""recepcao"">Abrir</a></li>`;
+                document.querySelector('[data-recepcao-lista]').insertAdjacentHTML('beforebegin',
+                    `<section class=""cartao agora-cartao"" data-cartao-de-prova><h2 class=""agora-cartao__titulo"">Agora</h2><ul class=""agora-cartao__lista"">${item(1)}${item(2)}${item(3)}</ul></section>`);
+            }");
+            var prova = await MedirAsync(p, "[data-cartao-de-prova]", "[data-cartao-de-prova] .agora-cartao__item", "[data-cartao-de-prova] .agora-cartao__item .botao");
+            prova.Should().NotBeNull("o cartão de prova está na tela");
+            prova!.Itens.Should().Be(3);
+            if (prova.Largura >= 720) prova.NaMesmaLinha.Should().BeTrue($"com {prova.Largura:0} px, as pendências do Agora ficam lado a lado");
+            else prova.NaMesmaLinha.Should().BeFalse($"com {prova.Largura:0} px, as pendências do Agora ficam uma embaixo da outra");
+            prova.Problema.Should().BeNull("nada do Agora sai do cartão");
+            await SemRolarDeLadoAsync(p, "Recepção do dia");
+            await p.Locator("[data-cartao-de-prova]").ScrollIntoViewIfNeededAsync();
+            await CapturarAsync(p, $"{largura}-agora-na-recepcao");
+            await p.EvaluateAsync("() => document.querySelector('[data-cartao-de-prova]').remove()");
+            // O cartão de verdade, quando a hora tem pendência, também não pode vazar.
+            var agora = await MedirAsync(p, "[data-cartao-agora]", "[data-item-do-agora]", "[data-item-do-agora] .botao");
+            if (agora is not null) agora.Problema.Should().BeNull("nada do Agora de verdade sai do cartão");
 
-        agora?.Problema.Should().BeNull("nada do Agora sai do cartão");
-        await SemRolarDeLadoAsync(p, "Recepção do dia");
-        await CapturarAsync(p, $"{largura}-agora-na-recepcao");
-
-        s.Passo("Rodada do dia: o Confirmar primeiro em duas colunas na tela larga; no estreito, o botão desce");
-        await s.IrParaAsync("/recepcao/rodada");
-        await Expect(p.Locator("main h1").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await s.EsperarAsync();
-        var primeiro = await MedirAsync(p, "[data-confirmar-primeiro]", "[data-risco-de]", "[data-risco-de] .botao");
-        if (primeiro is { Itens: >= 2 })
-        {
+            s.Passo("Rodada do dia: o Confirmar primeiro em duas colunas na tela larga; no estreito, o botão desce");
+            await s.IrParaAsync("/recepcao/rodada");
+            await Expect(p.Locator("[data-confirmar-primeiro]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await s.EsperarAsync();
+            var primeiro = await MedirAsync(p, "[data-confirmar-primeiro]", "[data-risco-de]", "[data-risco-de] .botao");
+            primeiro.Should().NotBeNull("a prévia tem pacientes com risco de falta na Rodada do dia: sem o bloco não há o que medir");
+            primeiro!.Itens.Should().BeGreaterThanOrEqualTo(2, "a prévia traz pelo menos dois pacientes no Confirmar primeiro: com menos não há o que medir");
             if (primeiro.Largura >= 960) primeiro.NaMesmaLinha.Should().BeTrue($"com {primeiro.Largura:0} px, o Confirmar primeiro abre em duas colunas");
             else primeiro.NaMesmaLinha.Should().BeFalse($"com {primeiro.Largura:0} px, o Confirmar primeiro fica numa coluna só");
+            primeiro.TemBotao.Should().BeTrue("cada linha do Confirmar primeiro tem o botão de confirmar");
+            if (primeiro.Largura < 560) primeiro.BotaoEmbaixo.Should().BeTrue("no cartão estreito, o botão desce e o nome fica com a linha toda");
+            primeiro.Problema.Should().BeNull("nada do Confirmar primeiro sai do cartão");
+            await SemRolarDeLadoAsync(p, "Rodada do dia");
+            await p.Locator("[data-confirmar-primeiro]").ScrollIntoViewIfNeededAsync();
+            await CapturarAsync(p, $"{largura}-confirmar-primeiro");
+            await s.ConferirAsync("depois dos cartões");
         }
-
-        if (primeiro is { Itens: >= 1, Largura: < 560, TemBotao: true })
-            primeiro.BotaoEmbaixo.Should().BeTrue("no cartão estreito, o botão desce e o nome fica com a linha toda");
-        primeiro?.Problema.Should().BeNull("nada do Confirmar primeiro sai do cartão");
-        await SemRolarDeLadoAsync(p, "Rodada do dia");
-        if (primeiro is not null) await p.Locator("[data-confirmar-primeiro]").ScrollIntoViewIfNeededAsync();
-        await CapturarAsync(p, $"{largura}-confirmar-primeiro");
-        await s.ConferirAsync("depois dos cartões");
+        finally
+        {
+            // O "ver como" vale para a prévia inteira: o robô seguinte tem de achar o Master (lição de 01/12).
+            await s.IrParaAsync("/previa/ver-como?perfil=master");
+        }
     }, largura, altura, toque: largura < 1024);
 
     private sealed record Medida(double Largura, int Itens, bool NaMesmaLinha, bool TemBotao, bool BotaoEmbaixo, string? Problema);
