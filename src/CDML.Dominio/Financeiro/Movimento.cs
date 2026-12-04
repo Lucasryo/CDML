@@ -110,6 +110,19 @@ public sealed class Movimento
 
     public bool Conciliado => LinhaDoExtratoId is not null;
 
+    /// <summary>
+    /// v112 (dono: trocar a forma de pagamento sem estornar): o lançamento passa para a conta e a forma certas. Só o vivo e não
+    /// conciliado; valor, data e título não mudam. Quem chama grava a trilha (quem, quando, de qual forma para qual, motivo).
+    /// </summary>
+    public void CorrigirFormaEConta(Guid contaFinanceiraId, Guid? formaDePagamentoId, Guid? sessaoDeCaixaId)
+    {
+        if (!Vivo) throw new RegraVioladaException("Este lançamento foi devolvido: a forma não pode mais ser trocada.", "forma");
+        if (Conciliado) throw new RegraVioladaException("Este recebimento já foi conciliado com o extrato: desfaça a conciliação antes de trocar a forma.", "forma");
+        ContaFinanceiraId = contaFinanceiraId;
+        FormaDePagamentoId = formaDePagamentoId;
+        SessaoDeCaixaId = sessaoDeCaixaId;
+    }
+
     internal static Movimento DeBaixa(Titulo titulo, Parcela parcela, DadosDaBaixa dados, decimal valor, Autor autor, DateTimeOffset agora)
     {
         var m = Novo(dados.ContaFinanceiraId, dados.Data, valor, titulo.Natureza == NaturezaDoTitulo.Receber ? TipoDeMovimento.Recebimento : TipoDeMovimento.Pagamento,

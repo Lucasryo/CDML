@@ -441,7 +441,7 @@ public static class RegrasDoBalcao
 }
 
 /// <summary>Uma forma de um recebimento no balcão, ligada ao movimento que ela gerou na conta.</summary>
-public sealed class ParteDoRecebimento
+public sealed partial class ParteDoRecebimento
 {
     private ParteDoRecebimento()
     {
@@ -478,7 +478,7 @@ public sealed class ParteDoRecebimento
 /// comprovante (número e código de conferência). O dinheiro não mora aqui: mora nos movimentos (um por forma), gravados no
 /// mesmo salvamento da baixa do título do atendimento. Nada se apaga: o estorno é pedido pela recepção e feito pelo financeiro.
 /// </summary>
-public sealed class RecebimentoNoBalcao
+public sealed partial class RecebimentoNoBalcao
 {
     private readonly List<ParteDoRecebimento> _partes = [];
 
