@@ -61,7 +61,7 @@ public sealed partial class CentralDeRelatorios : IRadarDoDia
             a.Guia == GuiaDoAtendimento.Pendente, contas.ContainsKey(ServicoDoBalcao.ChaveDoAtendimento(a.Id)),
             contas.GetValueOrDefault(ServicoDoBalcao.ChaveDoAtendimento(a.Id)), contas.GetValueOrDefault(ServicoDoBalcao.ChaveDoExtra(a.Id)),
             recebimentos.Where(r => r.AgendamentoId == a.Id).Sum(Liquido))).ToList();
-        var doBalcao = recebimentos.Where(r => r.Data == dia).Select(r => new RecebimentoNoRadar(r.Id, r.PacienteId, Nome(r.PacienteId), Liquido(r), r.NumeroFormatado)).ToList();
+        var doBalcao = recebimentos.Where(r => r.Data == dia).Select(r => new RecebimentoNoRadar(r.Id, r.PacienteId, r.AgendamentoId, Nome(r.PacienteId), Liquido(r), r.NumeroFormatado)).ToList();
         var doDiaLinhas = linhas.Where(l => l.Data == dia).Select(l => l.Lancamento).ToList();
         var estornos = doDiaLinhas.Where(l => l.Tipo == TipoDoLancamentoDoDia.Estorno)
             .Select(l => new EstornoNoRadar(l.Descricao, l.Paciente, l.Valor, l.Motivo, l.LancadoPor)).ToList();

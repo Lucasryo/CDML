@@ -66,11 +66,15 @@ public static class RegrasDoRadar
             $"{Maiuscula(OQueHouve(h))} e a conta de {Reais(h.ContaAberta + h.ExtraAberto)} continua a receber. Cancele a conta, ou cobre se a clínica cobra a falta.",
             h.ContaAberta + h.ExtraAberto, "Ver em Contas a receber", NasContas(h.Paciente)));
 
-    /// <summary>O mesmo paciente, o mesmo valor, no mesmo dia, em mais de um comprovante.</summary>
+    /// <summary>
+    /// O mesmo paciente, o mesmo valor, no mesmo dia, em horários diferentes (o horário marcado duas vezes e cobrado nas duas). No
+    /// MESMO horário não é dobro: a consulta e o procedimento a mais podem custar igual, e o motor já recusa receber a mesma conta
+    /// duas vezes. Só vê o balcão; o recebimento lançado direto em Contas a receber não entra.
+    /// </summary>
     public static IEnumerable<AchadoDoRadar> RecebimentoEmDobro(FatosDoDia f) => f.Recebimentos.Where(r => r.Liquido > 0m)
-        .GroupBy(r => (r.PacienteId, r.Liquido)).Where(g => g.Count() > 1)
+        .GroupBy(r => (r.PacienteId, r.Liquido)).Where(g => g.Select(r => r.AgendamentoId).Distinct().Count() > 1)
         .Select(g => new AchadoDoRadar(RegraDoRadar.RecebimentoEmDobro, g.First().Paciente,
-            $"{g.Count()} recebimentos de {Reais(g.Key.Liquido)} no mesmo dia (comprovantes {string.Join(" e ", g.Select(r => r.Numero).Order(StringComparer.Ordinal))}). Se for uma cobrança só, devolva o que sobra.",
+            $"{g.Count()} recebimentos de {Reais(g.Key.Liquido)} no mesmo dia, em horários diferentes (comprovantes {string.Join(" e ", g.Select(r => r.Numero).Order(StringComparer.Ordinal))}). Se for um atendimento só, devolva o que sobra.",
             g.Key.Liquido, "Ver em Entradas e saídas", NasEntradas(f)));
 
     /// <summary>Estorno ou devolução sem motivo, ou com um motivo curto demais para explicar.</summary>

@@ -54,7 +54,7 @@ public sealed record HorarioNoRadar(Guid Id, string Paciente, SituacaoDoAgendame
     bool TemConta, decimal ContaAberta, decimal ExtraAberto, decimal Recebido);
 
 /// <summary>Um recebimento do balcão no dia (o comprovante), com o que ficou dele depois de devoluções.</summary>
-public sealed record RecebimentoNoRadar(Guid Id, Guid PacienteId, string Paciente, decimal Liquido, string Numero);
+public sealed record RecebimentoNoRadar(Guid Id, Guid PacienteId, Guid AgendamentoId, string Paciente, decimal Liquido, string Numero);
 
 /// <summary>Um estorno ou devolução do dia.</summary>
 public sealed record EstornoNoRadar(string Descricao, string? Paciente, decimal Valor, string? Motivo, string Por);

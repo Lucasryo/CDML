@@ -71,16 +71,21 @@ public class RadarDoDiaTests
         var ana = Guid.NewGuid();
         var bia = Guid.NewGuid();
         var f = Fatos(recebimentos: [
-            new(Guid.NewGuid(), ana, "Ana Exemplo", 350m, "000012"), new(Guid.NewGuid(), ana, "Ana Exemplo", 350m, "000015"),
-            new(Guid.NewGuid(), bia, "Bia Exemplo", 350m, "000013"), new(Guid.NewGuid(), bia, "Bia Exemplo", 80m, "000014"),
+            new(Guid.NewGuid(), ana, Guid.NewGuid(), "Ana Exemplo", 350m, "000012"), new(Guid.NewGuid(), ana, Guid.NewGuid(), "Ana Exemplo", 350m, "000015"),
+            new(Guid.NewGuid(), bia, Guid.NewGuid(), "Bia Exemplo", 350m, "000013"), new(Guid.NewGuid(), bia, Guid.NewGuid(), "Bia Exemplo", 80m, "000014"),
         ]);
         var achados = RegrasDoRadar.RecebimentoEmDobro(f).ToList();
         achados.Select(a => a.Quem).Should().Equal("Ana Exemplo");
         achados[0].PorQue.Should().Contain("2 recebimentos de R$ 350,00").And.Contain("000012 e 000015");
 
         // Prova negativa: o segundo comprovante devolvido inteiro (líquido zero) não é dobro.
-        var semDobro = Fatos(recebimentos: [new(Guid.NewGuid(), ana, "Ana Exemplo", 350m, "000012"), new(Guid.NewGuid(), ana, "Ana Exemplo", 0m, "000015")]);
+        var semDobro = Fatos(recebimentos: [new(Guid.NewGuid(), ana, Guid.NewGuid(), "Ana Exemplo", 350m, "000012"), new(Guid.NewGuid(), ana, Guid.NewGuid(), "Ana Exemplo", 0m, "000015")]);
         RegrasDoRadar.RecebimentoEmDobro(semDobro).Should().BeEmpty();
+
+        // Prova negativa: no MESMO horário, a consulta e o procedimento a mais de mesmo valor não são dobro.
+        var horario = Guid.NewGuid();
+        var consultaEExtra = Fatos(recebimentos: [new(Guid.NewGuid(), ana, horario, "Ana Exemplo", 200m, "000020"), new(Guid.NewGuid(), ana, horario, "Ana Exemplo", 200m, "000021")]);
+        RegrasDoRadar.RecebimentoEmDobro(consultaEExtra).Should().BeEmpty();
     }
 
     [Theory]
