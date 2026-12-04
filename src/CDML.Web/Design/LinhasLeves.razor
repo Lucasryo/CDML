@@ -3,7 +3,7 @@
    (Virtualize do próprio Blazor, sem pacote), com um espaço vazio no lugar das outras: a rolagem fica do mesmo tamanho.
    Fica inteira, sempre: no celular (a linha vira cartão, de altura que varia; quem diz é o cdml.js) e com Inteira="true"
    (detalhe que abre dentro da linha), e com o recurso "listas-longas-leves" desligado em Configuração › O que a clínica usa.
-   No papel sai inteira: no Ctrl P e na impressão que o sistema pede, o cdml.js chama ParaOPapelAsync, a lista desenha todas
+   No papel sai inteira: no Ctrl P e na impressão que o sistema pede, o cdml-lista-leve.js chama ParaOPapelAsync, a lista desenha todas
    as linhas e só então o navegador imprime; depois da impressão volta a ser leve. Se a impressão começar pelo menu do
    navegador, que não espera, a folha traz no alto a linha de aviso (só aparece no papel) dizendo como tirar a lista inteira.
    Uso, dentro de um <tbody>: <LinhasLeves Itens="linhas" Context="l"><tr data-linha="@l.Id">…</tr></LinhasLeves> *@
@@ -51,7 +51,7 @@ else
 
     protected override void OnParametersSet() => _lista = Itens as ICollection<TItem> ?? Itens.ToList();
 
-    /// <summary>O cdml.js chama antes de imprimir (true: todas as linhas na tela, para o papel) e depois (false: leve outra vez).</summary>
+    /// <summary>O cdml-lista-leve.js chama antes de imprimir (true: todas as linhas na tela, para o papel) e depois (false: leve outra vez).</summary>
     [JSInvokable]
     public Task ParaOPapelAsync(bool inteira) => InvokeAsync(() =>
     {

@@ -51,7 +51,7 @@ public class LinhasLevesTests : ContextoDasTelas
         var t = Linhas(600);
         t.FindComponents<Virtualize<int>>().Should().HaveCount(1);
 
-        // O cdml.js chama isto antes de imprimir (Ctrl P e beforeprint) e só então deixa o navegador imprimir.
+        // O cdml-lista-leve.js chama isto antes de imprimir (Ctrl P e beforeprint) e só então deixa o navegador imprimir.
         await t.Instance.ParaOPapelAsync(true);
         t.FindComponents<Virtualize<int>>().Should().BeEmpty("no papel não há janela: todas as linhas");
         t.FindAll("tr[data-linha]").Should().HaveCount(600);
@@ -77,7 +77,7 @@ public class LinhasLevesTests : ContextoDasTelas
         while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "CDML.sln"))) raiz = raiz.Parent;
         raiz.Should().NotBeNull("CDML.sln fica acima da pasta dos testes");
         var css = File.ReadAllText(Path.Combine(raiz!.FullName, "src", "CDML.Web", "wwwroot", "css", "linhas-leves.css"));
-        var js = File.ReadAllText(Path.Combine(raiz.FullName, "src", "CDML.Web", "wwwroot", "js", "cdml.js"));
+        var js = File.ReadAllText(Path.Combine(raiz.FullName, "src", "CDML.Web", "wwwroot", "js", "cdml-lista-leve.js"));
 
         css.Should().MatchRegex(@"@media \(max-height: 800px\) \{\s*\.lista--fixa \.tabela-rolagem:has\(\.linhas-leves__papel\) \{ max-height: [^;]+; overflow-y: auto; \}",
             "em 1366x768 a lista leve continua com caixa que rola: sem ela o navegador desenharia todas as linhas");
