@@ -1,0 +1,76 @@
+@using CDML.Aplicacao.Recepcao.RiscoDeFalta
+@using CDML.Dominio.Recepcao
+@using CDML.Dominio.Recursos
+@using CDML.Web.Telas.Recepcao
+@inject CDML.Web.Ligacoes.IRiscoDeFaltaNaTela Riscos
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject ILogger<ConfirmarPrimeiro> Log
+@* v111, "Confirmar primeiro": os horários ainda não confirmados com risco alto ou médio de falta (no máximo 8), com o porquê.
+   É só a ORDEM do contato (LGPD, art. 20): todos continuam na tabela da Rodada, ninguém perde nem muda de horário por isso.
+   O botão chama a mesma confirmação da linha da Rodada (quem usa o bloco passa a ação). Sem ninguém em risco, o bloco não aparece. *@
+
+@if (_itens.Count > 0)
+{
+    <section class="cartao" data-confirmar-primeiro aria-label="Confirmar primeiro">
+        <p class="forte">Confirmar primeiro</p>
+        <p class="t-12 suave">Quem tem mais chance de faltar, pelo histórico na clínica. É só a ordem do contato: os horários não mudam.</p>
+        <div class="pilha">
+            @foreach (var i in _itens)
+            {
+                <div class="linha g-8" data-risco-de="@i.AgendamentoId" data-risco="@i.Faixa" @key="i.AgendamentoId">
+                    <span class="cresce">
+                        <Celula Sub="@($"{RotulosDaRecepcao.Hora(i.Inicio)} · {i.Profissional} · {i.PorQue}")"><span class="forte">@i.Paciente</span></Celula>
+                    </span>
+                    <Selo Texto="@RegraDoRiscoDeFalta.Rotulo(i.Faixa)" Tipo="@(i.Faixa == FaixaDoRiscoDeFalta.Alto ? "erro" : "atencao")" />
+                    @if (PodeConfirmar)
+                    {
+                        <Botao Compacto="true" OnClick="() => OnConfirmar.InvokeAsync(i.AgendamentoId)" RotuloAoGravar="Confirmando…" data-acao="confirmar-primeiro">Marcar como confirmado</Botao>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    /// <summary>Quantos cabem no bloco: os de maior risco.</summary>
+    public const int Maximo = 8;
+
+    /// <summary>O dia que a tela mostra.</summary>
+    [Parameter, EditorRequired] public DateOnly Data { get; set; }
+
+    /// <summary>O que a tela leu por último (troca a cada releitura): o bloco relê junto.</summary>
+    [Parameter] public object? Versao { get; set; }
+
+    [Parameter] public bool PodeConfirmar { get; set; }
+
+    /// <summary>A confirmação que a tela já tem (a mesma da linha), com o id do agendamento.</summary>
+    [Parameter] public EventCallback<Guid> OnConfirmar { get; set; }
+
+    private IReadOnlyList<RiscoDoHorario> _itens = [];
+    private DateOnly? _lida;
+    private object? _versao;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lida == Data && ReferenceEquals(_versao, Versao)) return;
+        (_lida, _versao) = (Data, Versao);
+        try
+        {
+            if (!await Recursos.EstaLigadoAsync(RecursosDoRiscoDeFalta.ConfirmarPrimeiro))
+            {
+                _itens = [];
+                return;
+            }
+
+            var dia = await Riscos.DoDiaAsync(Data);
+            _itens = dia.Itens.Where(i => i.Faixa != FaixaDoRiscoDeFalta.Baixo && i.Situacao == SituacaoDoAgendamento.Agendado).Take(Maximo).ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // O bloco é apoio: se não der para ler, a Rodada segue inteira sem ele.
+            Log.LogError(ex, "Confirmar primeiro: não lido");
+            _itens = [];
+        }
+    }
+}
