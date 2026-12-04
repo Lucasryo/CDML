@@ -9,7 +9,7 @@ namespace CDML.Web.Moldura;
 /// </summary>
 public static class RotasDosRecursos
 {
-    public static readonly IReadOnlyList<(string Rota, string Chave)> Rotas =
+    private static readonly (string Rota, string Chave)[] DoNucleo =
     [
         ("portal/pagar", CatalogoDeRecursos.PixNoPortal),
         ("portal", CatalogoDeRecursos.PortalDoPaciente),
@@ -78,6 +78,10 @@ public static class RotasDosRecursos
         ("recepcao/conversas", CatalogoDeRecursos.Crm),
         ("treinamento", CatalogoDeRecursos.Treinamento),
     ];
+
+    /// <summary>As rotas do núcleo (acima) e as que cada recurso declara em <see cref="DefinicaoDeRecurso.Rotas"/> (v111).</summary>
+    public static readonly IReadOnlyList<(string Rota, string Chave)> Rotas =
+        [.. DoNucleo, .. CatalogoDeRecursos.Todos.SelectMany(d => (d.Rotas ?? []).Select(r => (r.Trim('/'), d.Chave)))];
 
     /// <summary>A chave do recurso da rota (sem barra no começo, com ou sem consulta); nula se a rota não é de recurso.</summary>
     public static string? ChaveDa(string caminho)
