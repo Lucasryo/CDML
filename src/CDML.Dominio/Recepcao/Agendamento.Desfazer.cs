@@ -9,7 +9,7 @@ namespace CDML.Dominio.Recepcao;
 public sealed partial class Agendamento
 {
     /// <summary>
-    /// O atendido por engano volta a "chegou". Com a guia já criada não se desfaz (o faturamento já levou o atendimento). A saída,
+    /// O atendido por engano volta a "chegou" (ou a marcado, se nunca chegou). Com a guia já criada não se desfaz (o faturamento já levou o atendimento). A saída,
     /// se registrada, sai junto; a chegada fica.
     /// </summary>
     public void DesfazerAtendido()
@@ -29,7 +29,14 @@ public sealed partial class Agendamento
             AtendimentoIniciadoEm = null; // o início que o próprio "atendido" preencheu
         }
 
-        Situacao = SituacaoDoAgendamento.Chegou;
+        // Marcado como atendido sem ter chegado (feito fora do sistema): a chegada que o próprio ato criou sai, e ele volta a marcado.
+        if (AtendidoForaDoSistema && ChegouEm == AtendidoEm)
+        {
+            ChegouEm = null;
+            ChegadaPorNome = null;
+        }
+
+        Situacao = ChegouEm is not null ? SituacaoDoAgendamento.Chegou : ConfirmadoEm is null ? SituacaoDoAgendamento.Agendado : SituacaoDoAgendamento.Confirmado;
         AtendidoEm = null;
         AtendidoPorNome = null;
         AtendidoForaDoSistema = false;

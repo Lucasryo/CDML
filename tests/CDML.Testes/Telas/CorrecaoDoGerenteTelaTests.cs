@@ -98,7 +98,7 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task O_atendido_por_engano_se_desfaz_pela_tela_e_o_paciente_volta_para_a_sala_de_espera()
+    public async Task O_atendido_por_engano_se_desfaz_pela_tela_e_quem_nunca_chegou_volta_a_marcado()
     {
         // v112. Um particular marcado vira atendido (fora do sistema) e, em seguida, o gerente desfaz pelo mesmo pop-out.
         var servico = Services.GetRequiredService<IAgendaNaTela>();
@@ -121,7 +121,7 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
         t.Find("#cg-motivo").Input("Marcado na paciente errada");
         NaFila(t, () => t.Find("[data-acao=corrigir]").Click());
         Esperar(t, () => corrigidos == 1);
-        (await FilaAsync()).Single(a => a.AgendamentoId == alvo.AgendamentoId).Situacao.Should().Be(SituacaoDoAgendamento.Chegou);
+        (await FilaAsync()).Single(a => a.AgendamentoId == alvo.AgendamentoId).Situacao.Should().Be(marcado.Situacao, "a chegada que o próprio 'fora do sistema' criou sai junto: volta a como estava");
     }
 
     [Fact]

@@ -69,9 +69,9 @@ public static class CorrecoesDoGerenteNaLinha
     {
         TipoDeCorrecao.DesfazerChegada => "O horário volta a marcado (ou confirmado). O recebimento, se houve, continua: o estorno é no caixa.",
         TipoDeCorrecao.DesfazerFalta => "A falta sai e o horário volta a marcado (ou confirmado). A conta que a falta cancelou volta.",
-        TipoDeCorrecao.DesfazerAtendido => "O paciente volta para a sala de espera (chegou). A conta e o recebimento ficam; o direito a retorno deste atendimento sai. Com a evolução finalizada pelo profissional, não se desfaz.",
-        TipoDeCorrecao.DesfazerRemarcacao => "O paciente volta ao dia, à hora e ao profissional de antes da última remarcação, se o horário ainda estiver livre e não tiver passado. A presença precisa ser confirmada de novo.",
-        TipoDeCorrecao.DesfazerCancelamento => "O horário volta a marcado (ou confirmado) se ainda estiver livre, e a conta que o cancelamento cancelou volta como estava. Se alguém ocupou o horário, nada muda.",
+        TipoDeCorrecao.DesfazerAtendido => "O paciente volta para a sala de espera (chegou), ou a marcado se nunca chegou. A conta e o recebimento ficam; a sessão de pacote que este atendido gastou volta para o pacote; o direito a retorno deste atendimento sai. Com a evolução finalizada pelo profissional, não se desfaz.",
+        TipoDeCorrecao.DesfazerRemarcacao => "O paciente volta ao dia, à hora e ao profissional de antes da última remarcação, se o horário ainda estiver livre, sem bloqueio e não tiver passado. A presença precisa ser confirmada de novo.",
+        TipoDeCorrecao.DesfazerCancelamento => "O horário volta a marcado (ou confirmado) se ainda estiver livre e sem bloqueio, e a conta que o cancelamento cancelou volta como estava. Se alguém ocupou o horário, nada muda.",
         TipoDeCorrecao.AtendidoForaDoSistema => "Fica como atendido, com o que o atendido faz: sessão do pacote, retorno devido e guia do convênio para o faturamento.",
         _ => "A conta se alinha: no convênio, a conta do particular sem pagamento sai; no particular, a conta entra pelo preço da tabela.",
     };

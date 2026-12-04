@@ -1,3 +1,5 @@
+using CDML.Aplicacao.Financeiro.Particular;
+using CDML.Dominio.Faturamento;
 using CDML.Dominio.Consultorio;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
@@ -10,6 +12,8 @@ namespace CDML.Aplicacao.Recepcao;
 /// </summary>
 public sealed partial class ServicoDoAtendimento
 {
+    public const string MotivoDaSessaoDevolvida = "Atendido desfeito (marcado por engano)";
+
     public const string FraseDaEvolucao = "O profissional já finalizou este atendimento, com a evolução: o atendido não se desfaz.";
 
     private async Task<string> DesfazerAtendidoAsync(Guid agendamentoId, string motivo, CancellationToken ct)
@@ -24,6 +28,11 @@ public sealed partial class ServicoDoAtendimento
         var em = a.AtendidoEm?.ToOffset(Agora.Offset);
         var porQuem = a.AtendidoPorNome;
         a.DesfazerAtendido();
+        // A sessão do pacote que este "atendido" baixou volta ao pacote, com o motivo e a trilha, no mesmo salvar. Fica só a que a
+        // chegada baixa (profissional que não usa o sistema): o paciente continua como chegou, e é a chegada que gasta essa sessão.
+        var daChegada = a.ChegouEm is not null && !await ProfissionalUsaOSistemaAsync(a.ProfissionalId, ct).ConfigureAwait(false);
+        var devolveu = !daChegada && await SessaoNoAtendimento.DevolverSemSalvarAsync(Dados, a.Id, MotivoDaSessaoDevolvida, Autor, Agora, Trilha, ct).ConfigureAwait(false);
+        var volta = a.Situacao == SituacaoDoAgendamento.Chegou ? "chegou" : "marcado";
         // O direito a retorno que nasceu deste "atendido" sai junto (dispensado, com o porquê): nasce de novo quando for atendido de verdade.
         var retornos = await Dados.ListarAsync(Dados.Consultar<RetornoDevido>().Where(r => r.AgendamentoDeOrigemId == a.Id && r.Situacao == SituacaoDoRetorno.Aberto), ct).ConfigureAwait(false);
         foreach (var r in retornos)
@@ -32,17 +41,18 @@ public sealed partial class ServicoDoAtendimento
         }
 
         Auditar("recepcao.atendido-desfeito", nameof(Agendamento), a.Id,
-            $"Atendido desfeito (marcado em {em:dd/MM} às {em:HH\\:mm}{(porQuem is null ? null : $" por {porQuem}")}); o paciente volta a chegou", motivo);
+            $"Atendido desfeito (marcado em {em:dd/MM} às {em:HH\\:mm}{(porQuem is null ? null : $" por {porQuem}")}); o paciente volta a {volta}{(devolveu ? "; a sessão do pacote foi devolvida" : null)}", motivo);
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        return "Atendido desfeito: o paciente voltou para a sala de espera. A conta e o recebimento ficam como estavam.";
+        return $"Atendido desfeito: o paciente voltou para {(volta == "chegou" ? "a sala de espera" : "marcado")}. A conta e o recebimento ficam como estavam."
+            + (devolveu ? " A sessão do pacote voltou para o pacote." : null);
     }
 
     private async Task<string> DesfazerCancelamentoAsync(Guid agendamentoId, string motivo, CancellationToken ct)
     {
         var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
-        if (a.Situacao == SituacaoDoAgendamento.Cancelado && await SobreposicaoAsync(a, ct).ConfigureAwait(false) is { } ocupado)
+        if (a.Situacao == SituacaoDoAgendamento.Cancelado && a.Data >= Hoje) // o dia que passou tem a frase própria, no domínio
         {
-            throw new RegraVioladaException($"O cancelamento não foi desfeito: {ocupado}. Marque outro horário para o paciente.", "horario");
+            await ExigirHorarioDeVoltaAsync(a, "O cancelamento não foi desfeito", "Marque outro horário para o paciente.", ct).ConfigureAwait(false);
         }
 
         var em = a.CanceladoEm?.ToOffset(Agora.Offset);
@@ -64,16 +74,46 @@ public sealed partial class ServicoDoAtendimento
         var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
         var agora = $"{a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}";
         a.DesfazerRemarcacao(Hoje);
-        // Já no horário de antes: se alguém o ocupou, recusa (a exceção descarta a mudança; nada é gravado).
-        if (await SobreposicaoAsync(a, ct).ConfigureAwait(false) is { } ocupado)
-        {
-            throw new RegraVioladaException($"A remarcação não foi desfeita: {ocupado}. O paciente continua em {agora}.", "horario");
-        }
+        // Já no horário de antes: conferido como no remarcar (a exceção descarta a mudança; nada é gravado).
+        await ExigirHorarioDeVoltaAsync(a, "A remarcação não foi desfeita", $"O paciente continua em {agora}.", ct).ConfigureAwait(false);
 
         Auditar("recepcao.remarcacao-desfeita", nameof(Agendamento), a.Id, $"Remarcação desfeita: de {agora} de volta para {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}", motivo);
         await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false); // a conta prevista acompanha o dia, uma só (como no remarcar)
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
         return $"Remarcação desfeita: o horário voltou para {a.Data:dd/MM} às {a.Inicio:HH\\:mm}. A presença precisa ser confirmada de novo.";
+    }
+
+    /// <summary>
+    /// O horário para onde o desfazer volta passa pelas MESMAS regras do remarcar (Qualidade, v112): profissional ativo, outro paciente
+    /// no horário (diz quem), feriado, bloqueio da agenda e reserva do portal, expediente da clínica, horário que já passou e as travas
+    /// do convênio. O que nasceu como encaixe volta como encaixe (não confere expediente nem sobreposição, como ao marcar).
+    /// </summary>
+    private async Task ExigirHorarioDeVoltaAsync(Agendamento a, string recusa, string depois, CancellationToken ct)
+    {
+        var p = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => x.Id == a.ProfissionalId).Select(x => new { x.Nome, x.Ativo }), ct).ConfigureAwait(false);
+        if (p is null || !p.Ativo)
+        {
+            throw new RegraVioladaException($"{recusa}: {p?.Nome ?? "o profissional"} está desativado e não recebe agendamento. {depois}", "horario");
+        }
+
+        if (!a.Encaixe && await SobreposicaoAsync(a, ct).ConfigureAwait(false) is { } ocupado)
+        {
+            throw new RegraVioladaException($"{recusa}: {ocupado}. {depois}", "horario");
+        }
+
+        var (profissional, data) = (a.ProfissionalId, a.Data);
+        var doDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(x => x.ProfissionalId == profissional && x.Data == data && x.Id != a.Id), ct).ConfigureAwait(false);
+        var bloqueios = await BloqueiosAtivosAsync(data, data, ct).ConfigureAwait(false);
+        var agenda = await GradeDaClinica.DoProfissionalAsync(Dados, profissional, ct).ConfigureAwait(false);
+        try
+        {
+            RegrasDaAgenda.Conferir(new HorarioPedido(profissional, data, a.Inicio, a.DuracaoEmMinutos, a.Encaixe, a.Id), agenda, doDia, bloqueios, Feriado(data), AgoraNaClinica);
+            await TravasDoConvenio.ConferirAsync(Dados, a.PacienteId, a.ConvenioId, data, a.Tipo, a.TipoDeAtendimentoId, a.Id, ct).ConfigureAwait(false);
+        }
+        catch (RegraVioladaException e)
+        {
+            throw new RegraVioladaException($"{recusa}: {e.Message} {depois}", "horario");
+        }
     }
 
     /// <summary>O mês fechado e o repasse já fechado deste atendimento seguram as correções que mexem no que já foi apurado.</summary>
