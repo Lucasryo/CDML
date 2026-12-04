@@ -86,10 +86,15 @@ else
 
     private string RotuloDaVolta => _d is { AtendimentoId: null } ? "Voltar aos documentos" : "Voltar ao atendimento";
 
-    protected override Task OnParametersSetAsync() => CarregarAsync();
+    // Só relê quando o documento muda: reler a cada parâmetro (os da URL chegam de novo depois do primeiro desenho) trocava a folha
+    // pronta pelo esqueleto e de volta, com a pessoa (e o robô) já olhando para ela.
+    protected override Task OnParametersSetAsync() => _lido == Id ? Task.CompletedTask : CarregarAsync();
+
+    private Guid? _lido;
 
     private async Task CarregarAsync()
     {
+        _lido = Id;
         _carregando = true;
         _falhou = false;
         try

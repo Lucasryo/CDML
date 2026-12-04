@@ -87,9 +87,10 @@ public sealed class KitsPorDiagnosticoTests(AmbienteDosRobos ambiente) : RoboBas
             // paciente pela ficha do que o médico escreveu). O kit entra no primeiro atendimento que ainda tem o "Em quantos dias".
             for (var tentativa = 0; ; tentativa++)
             {
-                var atender = p.Locator("main [data-acao=atender]:not([disabled])");
-                var semChegada = p.Locator("main [data-acao=atender-sem-chegada]:not([disabled])");
-                var (daVez, quantos) = await atender.CountAsync() is > 0 and var comChegada ? (atender, comChegada) : (semChegada, await semChegada.CountAsync());
+                // Todos os que dá para atender, na ordem da lista: quem chegou e quem ainda não chegou (na 2ª CI o único com chegada
+                // já tinha o retorno pedido por outro robô, e os sem chegada nem eram tentados).
+                var daVez = p.Locator("main [data-acao=atender]:not([disabled]), main [data-acao=atender-sem-chegada]:not([disabled])");
+                var quantos = await daVez.CountAsync();
                 if (quantos == 0)
                 {
                     falhas.Add("Meu dia sem paciente para atender na prévia");

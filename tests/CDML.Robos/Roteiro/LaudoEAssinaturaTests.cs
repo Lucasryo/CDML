@@ -166,6 +166,9 @@ public sealed partial class LaudoEAssinaturaTests(AmbienteDosRobos ambiente) : R
                 await Expect(p).ToHaveURLAsync(new Regex("/consultorio/(imprimir/)?documento/"), new() { Timeout = 20_000 });
                 var folha = p.Locator("[data-documento=laudo]");
                 await Expect(folha).ToBeVisibleAsync();
+                // A folha assentada antes de medir: sem esqueleto, com a assinatura lida e a impressão automática já chamada.
+                await Expect(p.Locator("main [data-estado=carregando], [data-assinatura-lendo]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+                await p.WaitForFunctionAsync("() => window.__imprimiu === true", null, new() { Timeout = 15_000 });
                 await Expect(folha.Locator("[data-titulo-no-corpo]")).ToHaveTextAsync(modelo.ToUpper(new System.Globalization.CultureInfo("pt-BR")));
                 await Expect(folha.Locator(".documento-clinico__titulo")).ToHaveCountAsync(0);
                 var texto = folha.Locator(".doc-v8__texto").First;
