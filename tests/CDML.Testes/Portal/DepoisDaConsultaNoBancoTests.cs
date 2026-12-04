@@ -262,6 +262,12 @@ public class DepoisDaConsultaNoBancoTests
         (await satisfacao.LerAsync(c.Dia.AddDays(1), c.Dia.AddDays(30))).Valor!.Conta.Respostas.Should().Be(0);
         (await satisfacao.LerAsync(c.Dia, c.Dia.AddDays(-1))).Campo.Should().Be("ate");
         (await satisfacao.LerAsync(c.Dia.AddDays(-800), c.Dia)).Campo.Should().Be("de");
+
+        // Recurso desligado pela clínica: nem a gerência lê pelo serviço (a rota já mostra "recurso desligado").
+        a.Usuario.Entrar("Dona Exemplo", [PermissoesDoAcesso.ConfigurarRecursos, PermissoesDaSatisfacao.Ver]);
+        (await a.Servico<IAdministracaoDeRecursos>().MudarAsync(new MudancaPedida(RecursosDoPortalDepois.Satisfacao, EscopoDoRecurso.Ambiente, "Production", false, null))).Sucesso.Should().BeTrue();
+        var desligado = await satisfacao.LerAsync(c.Dia.AddDays(-30), c.Dia);
+        (desligado.Sucesso, desligado.Valor, desligado.Mensagem).Should().Be((false, (PainelDaSatisfacao?)null, ServicoDaSatisfacao.FraseDesligada));
     }
 
     [Fact]

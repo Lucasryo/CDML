@@ -78,7 +78,7 @@ public class SatisfacaoTelaTests : ContextoDasTelas
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("NPS", "Promotores (9 e 10)", "Neutros (7 e 8)", "Detratores (0 a 6)");
         t.FindAll("[data-numero] [data-conta]").Select(n => n.TextContent).Should().Equal("+40", "6", "2", "2");
         t.Find("[data-numero=nps]").TextContent.Should().Contain("10 respostas");
-        t.Find("[data-conta-do-nps]").TextContent.Should().StartWith("NPS = 60% de promotores (notas 9 e 10) − 20% de detratores (notas 0 a 6) = +40.")
+        t.Find("[data-conta-do-nps]").TextContent.Should().StartWith("NPS = (6 − 2) ÷ 10 = +40:", "a conta vai pelas quantidades, para sempre fechar")
             .And.Contain("2 de neutros").And.Contain("1 paciente escolheu \"Agora não\"");
         t.FindAll("[data-por-mes] tr[data-mes]").Select(l => (l.GetAttribute("data-mes"), l.QuerySelector("[data-rotulo=NPS]")!.TextContent))
             .Should().Equal(("2026-10", "−25"), ("2026-11", "+83"));

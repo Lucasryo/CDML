@@ -109,6 +109,24 @@ public class DepoisDaConsultaTelaTests : ContextoDasTelas
             .Add(x => x.Comentario, comentario));
 
     [Fact]
+    public void A_recusa_aparece_mesmo_sem_o_formulario_e_no_envio_o_formulario_fica_montado_escondido()
+    {
+        // Aberta no 7º dia e enviada no 8º: a pergunta já fechou, mas a página diz por quê.
+        var foraDoPrazo = RenderComponent<ComoFoiAConsulta>(p => p.Add(x => x.Pergunta, new PerguntaDaConsulta(false, new DateOnly(2026, 12, 8), false, null))
+            .Add(x => x.Erro, "O prazo para responder terminou.").Add(x => x.EmEnvio, true));
+        foraDoPrazo.Find("[data-erro-avaliacao]").TextContent.Should().Be("O prazo para responder terminou.");
+        foraDoPrazo.FindAll("[data-como-foi]").Should().BeEmpty();
+        foraDoPrazo.Find("form").HasAttribute("hidden").Should().BeTrue("o formulário segue montado só para o envio ser atendido");
+
+        // Toque duplo: a recusa e a nota já dada; fora de um envio, nenhum formulário.
+        var dobrado = RenderComponent<ComoFoiAConsulta>(p => p.Add(x => x.Pergunta, new PerguntaDaConsulta(false, new DateOnly(2026, 12, 8), true, 9))
+            .Add(x => x.Erro, "Você já respondeu sobre esta consulta. Obrigado.").Add(x => x.EmEnvio, true));
+        dobrado.Find("[data-erro-avaliacao]").TextContent.Should().StartWith("Você já respondeu");
+        dobrado.Find("[data-avaliacao-respondida]").TextContent.Should().Contain("nota 9");
+        Pergunta(new PerguntaDaConsulta(false, new DateOnly(2026, 12, 8), true, 9)).FindAll("form").Should().BeEmpty();
+    }
+
+    [Fact]
     public void A_pergunta_tem_a_nota_de_zero_a_dez_o_comentario_limitado_e_pode_pular()
     {
         var t = Pergunta(new PerguntaDaConsulta(true, new DateOnly(2026, 12, 8), false, null));

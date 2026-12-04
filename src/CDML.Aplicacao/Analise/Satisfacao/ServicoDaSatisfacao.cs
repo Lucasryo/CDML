@@ -14,14 +14,20 @@ namespace CDML.Aplicacao.Analise.Satisfacao;
 /// serviço de fora): a faixa de cada nota, a conta do NPS e os termos vêm de <see cref="RegrasDaSatisfacao"/>. O paciente do
 /// comentário é o do agendamento (segue a mescla de cadastros). Nada aqui muda o atendimento de ninguém: é leitura.
 /// </summary>
-public sealed class ServicoDaSatisfacao(IDadosDoFinanceiro dados, IUsuarioAtual usuario) : IServicoDaSatisfacao
+public sealed class ServicoDaSatisfacao(IDadosDoFinanceiro dados, IUsuarioAtual usuario, CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null) : IServicoDaSatisfacao
 {
     public const string FraseSemPermissao = "A satisfação dos pacientes é da gerência. Peça ao Master para liberar.";
+    public const string FraseDesligada = "A satisfação dos pacientes está desligada pela clínica (Configuração, O que a clínica usa).";
     public const int PeriodoMaximoEmDias = 366;
 
     public async Task<Resultado<PainelDaSatisfacao>> LerAsync(DateOnly de, DateOnly ate, CancellationToken ct = default)
     {
         if (!usuario.Pode(PermissoesDaSatisfacao.Ver)) return Resultado.Falha<PainelDaSatisfacao>(FraseSemPermissao, null, MotivoDaFalha.SemPermissao);
+        if (!await CDML.Aplicacao.Recursos.RecursoNoMotor.LigadoAsync(recursos, CDML.Dominio.Recursos.RecursosDoPortalDepois.Satisfacao, ct).ConfigureAwait(false))
+        {
+            return Resultado.Falha<PainelDaSatisfacao>(FraseDesligada, "recurso");
+        }
+
         if (ate < de) return Resultado.Falha<PainelDaSatisfacao>("O fim do período vem depois do começo.", "ate");
         if (ate.DayNumber - de.DayNumber > PeriodoMaximoEmDias) return Resultado.Falha<PainelDaSatisfacao>("Escolha um período de até um ano.", "de");
 

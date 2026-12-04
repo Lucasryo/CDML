@@ -41,9 +41,16 @@ else if (Pergunta is { PodeResponder: true } p)
         </form>
     </section>
 }
-else if (Pergunta is { Respondida: true, Nota: { } dada })
+else
 {
-    <p class="portal__cartao suave" data-avaliacao-respondida>Você deu nota @dada a esta consulta. Obrigado por responder.</p>
+    @* Sem o formulário à vista (já respondeu, prazo vencido): a recusa aparece assim mesmo. No envio, o formulário continua
+       montado (escondido) para o toque duplo e o F5 receberem a resposta da página, e não um erro em branco. *@
+    @if (Erro is { } recusa) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-avaliacao>@recusa</p>}
+    @if (EmEnvio) {<form method="post" @formname="@Formulario" @onsubmit="AoEnviar" hidden data-enhance="false"><AntiforgeryToken /></form>}
+    @if (Pergunta is { Respondida: true, Nota: { } dada })
+    {
+        <p class="portal__cartao suave" data-avaliacao-respondida>Você deu nota @dada a esta consulta. Obrigado por responder.</p>
+    }
 }
 
 @code {
@@ -54,10 +61,13 @@ else if (Pergunta is { Respondida: true, Nota: { } dada })
 
     [Parameter] public PerguntaDaConsulta? Pergunta { get; set; }
 
-    /// <summary>A resposta acabou de ser gravada (neste envio).</summary>
+    /// <summary>A resposta acabou de ser gravada (a página voltou do envio).</summary>
     [Parameter] public bool Enviada { get; set; }
 
     [Parameter] public string? Erro { get; set; }
+
+    /// <summary>A página está atendendo um envio (POST): o formulário fica montado mesmo sem a pergunta aberta.</summary>
+    [Parameter] public bool EmEnvio { get; set; }
 
     /// <summary>O que o paciente já tinha escolhido e escrito, para o erro não apagar nada.</summary>
     [Parameter] public int? Nota { get; set; }

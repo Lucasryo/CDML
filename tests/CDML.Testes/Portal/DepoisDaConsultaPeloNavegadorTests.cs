@@ -75,7 +75,13 @@ public class DepoisDaConsultaPeloNavegadorTests
         (await navegador.EnviarAsync($"/portal/depois/{minha}", ("Avaliacao.Comentario", "Gostei"), ("Avaliacao.Acao", "enviar"))).Html
             .Should().Contain("Escolha uma nota de 0 a 10.").And.Contain("Gostei");
         var enviada = await navegador.EnviarAsync($"/portal/depois/{minha}", ("Avaliacao.Nota", "9"), ("Avaliacao.Comentario", "Atendimento atencioso"), ("Avaliacao.Acao", "enviar"));
-        enviada.Html.Should().Contain("Sua resposta foi enviada").And.NotContain("<form");
+        (enviada.Situacao, enviada.Destino).Should().Be((HttpStatusCode.Redirect, $"/portal/depois/{minha}?enviada=1"), "gravou e redirecionou: F5 não reenvia");
+        // Toque duplo: o mesmo envio de novo (mesmos campos da página aberta) recebe a página com a recusa, não um erro em branco.
+        var dobrado = await navegador.EnviarAsync($"/portal/depois/{minha}", ("Avaliacao.Nota", "3"), ("Avaliacao.Comentario", "Segundo toque"), ("Avaliacao.Acao", "enviar"));
+        dobrado.Situacao.Should().Be(HttpStatusCode.OK);
+        dobrado.Html.Should().Contain("Você já respondeu sobre esta consulta").And.Contain("Você deu nota 9 a esta consulta").And.NotContain("Segundo toque");
+        var volta = await navegador.AbrirAsync(enviada.Destino!);
+        volta.Html.Should().Contain("Sua resposta foi enviada").And.NotContain("<form");
 
         using (var escopo = hospedeiro.Servicos.CreateScope())
         {
@@ -93,6 +99,7 @@ public class DepoisDaConsultaPeloNavegadorTests
         await navegador.AbrirAsync($"/portal/depois/{minha}");
         // Sem a página da consulta não há formulário com esse nome: o envio forjado não é atendido; o que prova é o banco.
         var forjado = await navegador.EnviarAsync($"/portal/depois/{deOutra}", ("_handler", "portal-como-foi"), ("Avaliacao.Nota", "0"), ("Avaliacao.Acao", "enviar"));
+        forjado.Situacao.Should().Be(HttpStatusCode.BadRequest, "não há formulário com esse nome na página da consulta que não é dela");
         forjado.Html.Should().NotContain("Obrigado").And.NotContain("Você deu nota");
         using (var escopo = hospedeiro.Servicos.CreateScope())
         {

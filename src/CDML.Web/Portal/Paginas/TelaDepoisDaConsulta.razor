@@ -34,7 +34,7 @@ else if (_resumo is null)
 else
 {
     <ResumoDaConsultaNoPortal Resumo="_resumo" Hoje="Relogio.Hoje" MarcarLigado="_marcarLigado" PedidoLigado="_pedidoLigado" PagarLigado="_pagarLigado" />
-    <ComoFoiAConsulta Pergunta="_resumo.Pergunta" Enviada="_enviada" Erro="@_erro" Nota="_nota" Comentario="@Avaliacao.Comentario" AoEnviar="ResponderAsync" />
+    <ComoFoiAConsulta Pergunta="_resumo.Pergunta" Enviada="@(_erro is null && Enviada == "1" && _resumo.Pergunta is { Respondida: true, Nota: not null })" Erro="@_erro" EmEnvio="EhEnvio" Nota="_nota" Comentario="@Avaliacao.Comentario" AoEnviar="ResponderAsync" />
     <a class="botao botao--texto botao--toque" href="/portal/consultas" data-voltar>Voltar às consultas</a>
 }
 
@@ -43,8 +43,11 @@ else
 
     [SupplyParameterFromForm(FormName = ComoFoiAConsulta.Formulario)] public RespostaDoPaciente Avaliacao { get; set; } = new();
 
+    /// <summary>"1" na volta do envio gravado (o envio redireciona: F5 e "voltar" não reenviam).</summary>
+    [SupplyParameterFromQuery(Name = "enviada")] public string? Enviada { get; set; }
+
     private ResumoDepoisDaConsulta? _resumo;
-    private bool _desligado, _falhou, _enviada, _marcarLigado = true, _pedidoLigado = true, _pagarLigado = true;
+    private bool _desligado, _falhou, _marcarLigado = true, _pedidoLigado = true, _pagarLigado = true;
     private string? _erro;
     private int? _nota;
 
@@ -82,16 +85,23 @@ else
             return;
         }
 
+        var gravou = false;
         try
         {
             var r = await Depois.ResponderAsync(s.PacienteId, Id, pular ? null : _nota, pular ? null : Avaliacao.Comentario, Http.RequestAborted);
-            if (r.Sucesso) _enviada = !pular;
-            else _erro = r.Mensagem ?? "A resposta não foi gravada. Tente de novo.";
+            gravou = r.Sucesso;
+            if (!gravou) _erro = r.Mensagem ?? "A resposta não foi gravada. Tente de novo.";
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "Portal: avaliação não gravada");
             _erro = "A resposta não foi gravada. Tente de novo em instantes.";
+        }
+
+        if (gravou)
+        {
+            IrPara($"/portal/depois/{Id}{(pular ? string.Empty : "?enviada=1")}");
+            return;
         }
 
         await LerAsync(s);

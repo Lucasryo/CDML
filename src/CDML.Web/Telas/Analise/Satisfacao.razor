@@ -176,7 +176,7 @@ else
     private static string ContaPorExtenso(PainelDaSatisfacao d)
     {
         var c = d.Conta;
-        var conta = $"NPS = {c.Percentual(FaixaDoNps.Promotor)}% de promotores (notas 9 e 10) {Formato.Menos} {c.Percentual(FaixaDoNps.Detrator)}% de detratores (notas 0 a 6) = {Sinal(c.Nps)}. "
+        var conta = $"NPS = ({c.Promotores} {Formato.Menos} {c.Detratores}) ÷ {c.Respostas} = {Sinal(c.Nps)}: promotores (notas 9 e 10) menos detratores (notas 0 a 6), sobre as respostas, em pontos de 100. "
             + $"{Formato.Quantos(c.Respostas, "resposta", "respostas")}: {c.Promotores} de promotores, {c.Neutros} de neutros (7 e 8, não entram na subtração) e {c.Detratores} de detratores.";
         return d.Pulos > 0 ? $"{conta} {Formato.Quantos(d.Pulos, "paciente escolheu", "pacientes escolheram")} \"Agora não\" e ficou fora da conta." : conta;
     }
