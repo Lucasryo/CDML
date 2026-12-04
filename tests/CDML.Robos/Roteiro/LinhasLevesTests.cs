@@ -66,6 +66,71 @@ public sealed class LinhasLevesTests(AmbienteDosRobos ambiente) : RoboBase(ambie
     [FatoDoRoteiro]
     public Task Lista_longa_inteira_no_celular() => PassarAsync(390, 844);
 
+    /// <summary>
+    /// A lista leve no teclado e no leitor de tela: a tabela diz quantas linhas tem e qual é cada uma; o J desce além da
+    /// janela e a linha escolhida fica à vista; a linha que tinha o foco sai da tela e o foco não se perde (fica na caixa da
+    /// lista); o K volta e o foco retorna à mesma linha.
+    /// </summary>
+    [FatoDoRoteiro]
+    public Task Lista_longa_no_teclado_o_foco_nao_se_perde() => RodarAsync("Lista longa leve no teclado", async s =>
+    {
+        const int Passos = 45;
+        var p = s.Pagina;
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
+        await s.IrParaAsync("/configuracao/manual");
+        var secao = p.Locator("[data-manual-lista-longa]");
+        await Expect(secao).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await secao.ScrollIntoViewIfNeededAsync();
+        await Expect(secao.Locator("[data-linhas-leves]")).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+
+        s.Passo("A tabela diz quantas linhas tem e a posição de cada uma");
+        await Expect(secao.Locator("table")).ToHaveAttributeAsync("aria-rowcount", "601", new() { Timeout = 15_000 });
+        await Expect(p.Locator($"{Linhas}[data-linha='1']")).ToHaveAttributeAsync("aria-rowindex", "2", new() { Timeout = 15_000 });
+
+        s.Passo("Clique na linha 1: escolhida e com o foco");
+        await p.Locator($"{Linhas}[data-linha='1']").ClickAsync();
+        await Expect(p.Locator($"{Linhas}[data-linha='1'][aria-selected=true]")).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+        await p.Locator($"{Linhas}[data-linha='1']").FocusAsync();
+        await Expect(p.Locator($"{Linhas}[data-linha='1']")).ToBeFocusedAsync(new() { Timeout = 10_000 });
+
+        s.Passo($"J {Passos} vezes: a escolhida desce além da janela e fica à vista");
+        for (var n = 2; n <= Passos + 1; n++)
+        {
+            await p.Keyboard.PressAsync("j");
+            await Expect(p.Locator($"{Linhas}[data-linha='{n}'][aria-selected=true]")).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+        }
+        var escolhida = p.Locator($"{Linhas}[data-linha='{Passos + 1}']");
+        await Expect(escolhida).ToHaveAttributeAsync("aria-rowindex", $"{Passos + 2}");
+        (await AVistaNaCaixaAsync(p, Passos + 1)).Should().BeNull("a linha escolhida pelo teclado fica à vista dentro da caixa");
+        // Pelo texto: enquanto o detalhe troca, o da linha anterior ainda está saindo da tela (dois por um instante).
+        await Expect(secao.Locator("[data-manual-linha-escolhida]", new() { HasText = $"Linha de exemplo {Passos + 1} de 600" })).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+
+        s.Passo("A linha 1, que tinha o foco, saiu da tela: o foco ficou na caixa da lista, não se perdeu");
+        await Expect(p.Locator($"{Linhas}[data-linha='1']")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+        await Expect(secao.Locator("[data-lista-rolagem]")).ToBeFocusedAsync(new() { Timeout = 10_000 });
+
+        s.Passo($"K {Passos} vezes: volta à linha 1 e o foco retorna a ela");
+        for (var n = Passos; n >= 1; n--)
+        {
+            await p.Keyboard.PressAsync("k");
+            await Expect(p.Locator($"{Linhas}[data-linha='{n}'][aria-selected=true]")).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+        }
+        (await AVistaNaCaixaAsync(p, 1)).Should().BeNull("de volta ao começo, a linha 1 está à vista");
+        await Expect(p.Locator($"{Linhas}[data-linha='1']")).ToBeFocusedAsync(new() { Timeout = 10_000 });
+        await s.ConferirAsync("depois de andar pela lista longa no teclado");
+    }, 1366, 800, toque: false);
+
+    /// <summary>A linha está desenhada e inteira dentro da caixa que rola, abaixo do cabeçalho preso? Devolve o problema, ou nada.</summary>
+    private static Task<string?> AVistaNaCaixaAsync(IPage p, int linha) => p.EvaluateAsync<string?>(@"n => {
+        const secao = document.querySelector('[data-manual-lista-longa]');
+        const tr = secao.querySelector(`tbody tr[data-linha='${n}']`);
+        if (!tr) return `a linha ${n} não está desenhada`;
+        const caixa = secao.querySelector('[data-lista-rolagem]').getBoundingClientRect();
+        const cab = secao.querySelector('thead').getBoundingClientRect();
+        const r = tr.getBoundingClientRect();
+        return r.top >= cab.bottom - 1 && r.bottom <= caixa.bottom + 1 ? null : `a linha ${n} está em ${Math.round(r.top)} a ${Math.round(r.bottom)}, fora de ${Math.round(cab.bottom)} a ${Math.round(caixa.bottom)}`;
+    }", linha);
+
     private Task PassarAsync(int largura, int altura) => RodarAsync($"Lista longa leve em {largura}", async s =>
     {
         var p = s.Pagina;

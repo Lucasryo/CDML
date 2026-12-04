@@ -86,6 +86,43 @@ public class LinhasLevesTests : ContextoDasTelas
         js.Should().Contain("'ParaOPapelAsync'").And.Contain("'beforeprint'").And.Contain("'afterprint'").And.Contain("window.print()");
     }
 
+    private IRenderedComponent<TabelaExtrato<int>> Extrato(int quantas) => RenderComponent<TabelaExtrato<int>>(p => p
+        .Add(x => x.Itens, Enumerable.Range(1, quantas).ToList()).Add(x => x.Chave, n => n).Add(x => x.Legenda, "Linhas de exemplo")
+        .Add(x => x.Paginada, false).Add(x => x.PaginaNoEndereco, false)
+        .Add(x => x.Cabecalho, (RenderFragment)(b => b.AddMarkupContent(0, "<th scope=\"col\">Linha</th>")))
+        .Add(x => x.Linha, n => b => b.AddMarkupContent(0, $"<td>Linha de exemplo {n}</td>")));
+
+    [Fact]
+    public void Leve_a_tabela_diz_ao_leitor_de_tela_quantas_linhas_tem_e_qual_e_cada_uma()
+    {
+        var t = Extrato(600);
+        // O cabeçalho é a linha 1; as 600 vêm depois: 601 no total.
+        t.WaitForAssertion(() => t.Find("table").GetAttribute("aria-rowcount").Should().Be("601"), Prazo);
+        t.Find("thead tr").GetAttribute("aria-rowindex").Should().Be("1");
+        // As linhas desenhadas (quantas, é o navegador que decide) trazem a posição na lista inteira: a linha n é a n + 1.
+        t.FindAll("tbody tr[data-linha]").Should().OnlyContain(tr =>
+            tr.GetAttribute("aria-rowindex") == (int.Parse(tr.GetAttribute("data-linha")!, System.Globalization.CultureInfo.InvariantCulture) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Lista_curta_nao_ganha_contagem_nem_posicao()
+    {
+        var t = Extrato(40);
+        t.FindAll("tbody tr[data-linha]").Should().HaveCount(40);
+        t.FindAll("[aria-rowcount], [aria-rowindex]").Should().BeEmpty("abaixo do limite a tabela é a de sempre: o navegador já conta as linhas");
+    }
+
+    [Fact]
+    public void O_js_da_lista_leve_guarda_o_foco_e_acha_a_linha_que_nao_esta_desenhada()
+    {
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "CDML.sln"))) raiz = raiz.Parent;
+        raiz.Should().NotBeNull("CDML.sln fica acima da pasta dos testes");
+        var js = File.ReadAllText(Path.Combine(raiz!.FullName, "src", "CDML.Web", "wwwroot", "js", "cdml-lista-leve.js"));
+        js.Should().Contain("lista.mostrarNaLeve = function (corpo, chave, indice)").And.Contain("'focusin'").And.Contain("foco.caixa.focus({ preventScroll: true })")
+            .And.Contain("linha.focus({ preventScroll: true })");
+    }
+
     [Fact]
     public void Inteira_desenha_todas_seja_qual_for_o_tamanho()
     {
