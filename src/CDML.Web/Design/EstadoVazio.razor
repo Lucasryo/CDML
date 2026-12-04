@@ -4,7 +4,7 @@
 @* v113, "a tela vazia ensina o próximo passo": quando o que falta se faz em OUTRA tela, o vazio leva até lá com um botão
    (Passo + PassoHref). O botão só aparece para quem pode abrir a tela de destino; para os outros fica a frase. Uma saída só:
    o vazio que já tem Acoes da própria tela não precisa de Passo. *@
-@inject IServiceProvider Servicos
+@inject IEnumerable<CDML.Aplicacao.Portas.IUsuarioAtual> Usuarios
 <div @attributes="Atributos" class="vazio" data-estado="vazio">
     @if (!string.IsNullOrWhiteSpace(Icone)) {<span class="vazio__icone" aria-hidden="true" data-vazio-icone="@Icone"><CDML.Web.Design.Icone Nome="@Icone" /></span>}
     <h2>@Titulo</h2>
@@ -25,6 +25,11 @@
     /// <summary>v95.2: marcas da tela (data-…) passam para a caixa. Sem isto, um atributo a mais derrubava a tela inteira.</summary>
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
+    /// <summary>O que está desligado em Configuração › O que a clínica usa (a moldura passa em cascata): destino desligado, sem botão.</summary>
+    [CascadingParameter(Name = "RecursosDesligados")] public IReadOnlySet<string>? Desligados { get; set; }
+
+    // Sem IServiceProvider na tela: o usuário vem tipado (a lista é vazia onde não há sessão, e aí não há botão).
     private bool MostraPasso => !string.IsNullOrWhiteSpace(Passo) && !string.IsNullOrWhiteSpace(PassoHref)
-        && Servicos.GetService(typeof(CDML.Aplicacao.Portas.IUsuarioAtual)) is CDML.Aplicacao.Portas.IUsuarioAtual u && CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(u, PassoHref);
+        && Usuarios.FirstOrDefault() is { } u && CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(u, PassoHref)
+        && (Desligados is null || CDML.Web.Moldura.RotasDosRecursos.Abre(PassoHref, Desligados));
 }

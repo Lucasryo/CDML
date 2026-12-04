@@ -188,7 +188,7 @@ inventados. Fora da prévia o endereço responde "página não encontrada"; não
 - "Só na prévia" se decide pelo serviço do "ver como", que só existe na prévia (as duas); nenhuma chave nova de configuração.
 - Exige a mesma permissão do Manual visual (configurar recursos): na prévia, o Master.
 - O Manual visual continua sendo o documento do sistema (cores, palavras, um exemplo de cada peça); a vitrine é a bancada:
-  variações e estados que dão trabalho de montar numa tela (gravando, feito, erro na célula, linha só de leitura).
+  variações e estados que dão trabalho de montar numa tela (feito, erro na célula, linha só de leitura).
 - A célula da vitrine grava só na memória da tela; o erro de exemplo aparece com preço acima de R$ 10.000,00.
 
 | Lente | O que este item faz |

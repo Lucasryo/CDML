@@ -1,7 +1,7 @@
 @page "/previa/componentes"
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(A.ConfigurarRecursos)]
 @using A = CDML.Dominio.Acesso.PermissoesDoAcesso
-@inject IServiceProvider Servicos
+@inject IEnumerable<CDML.Web.Previa.VerComoNaPrevia> VerComo
 @* v113 (relatório de modernidades): a vitrine de componentes, com as variações de cada um, para quem desenha e programa.
    SÓ NA PRÉVIA: fora dela (produção), o endereço responde "página não encontrada"; não entra no menu nem no Ctrl K.
    Dados inventados. Cada peça é o componente de verdade; o manual vivo (Configuração › Manual visual) continua sendo o
@@ -30,7 +30,7 @@ else
                 </div>
                 <div class="linha linha--quebra g-8">
                     <Botao Tipo="principal" Compacto="true">Salvar</Botao><Botao Compacto="true" Icone="calendario">Agendar</Botao>
-                    <Botao Tipo="principal" Gravando="true" RotuloAoGravar="Salvando…">Salvar</Botao><Botao Feito="Baixada">Baixar</Botao>
+                    <Botao Feito="Baixada">Baixar</Botao>
                     <Botao Desabilitado="true" Dica="Falta o CPF para emitir a nota.">Emitir nota</Botao>
                     <Botao Href="previa/componentes">Botão que é link</Botao>
                 </div>
@@ -140,7 +140,7 @@ else
     private decimal? _valor = 180.00m, _desconto;
 
     /// <summary>O "ver como" só é registrado na prévia (as duas: a de dados fictícios e a sobre o banco). Em produção não existe.</summary>
-    private bool NaPrevia => Servicos.GetService(typeof(CDML.Web.Previa.VerComoNaPrevia)) is not null;
+    private bool NaPrevia => VerComo.Any();
 
     protected override void OnInitialized() => _acoes =
     [

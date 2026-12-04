@@ -21,7 +21,7 @@ public class VitrineDeComponentesTests : ContextoDasTelas
         var t = RenderComponent<VitrineDeComponentes>();
 
         t.FindAll("[data-vitrine-peca]").Select(e => e.GetAttribute("data-vitrine-peca")).Should().Equal(Pecas);
-        t.FindAll("[data-vitrine-peca=botao] .botao").Count.Should().BeGreaterThanOrEqualTo(10, "todos os tipos, o compacto, o gravando, o feito, o desligado com motivo e o link");
+        t.FindAll("[data-vitrine-peca=botao] .botao").Count.Should().BeGreaterThanOrEqualTo(10, "todos os tipos, o compacto, o feito, o desligado com motivo e o link");
         t.FindAll("[data-vitrine-tabela] tbody tr").Should().HaveCount(4);
         t.FindAll("[data-vitrine-tabela] [data-acao=editar-preco]").Should().HaveCount(4);
         t.FindAll("[data-vitrine-tabela] [data-acao=editar-preco][disabled]").Should().ContainSingle("a linha só de leitura");
