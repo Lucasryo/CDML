@@ -127,6 +127,13 @@
   }
   .pagina__cab:has([data-acao=encaixe]) [data-acoes-da-pagina] .botao { flex: 1 1 0; min-height: var(--controle-48); justify-content: center; }
   .app__conteudo:has([data-acao=encaixe]) { padding-bottom: calc(var(--altura-barra-de-baixo) + var(--controle-48) + var(--esp-32)); }
+  /* v113 (achado do passeio guiado, 390 px): desde a v89 a tela tem o "Agendar" principal, e a regra geral do celular
+     (celular.css, "ação ao alcance do polegar") o fazia flutuar POR CIMA desta barra, cobrindo o "Encaixar paciente". Aqui ele
+     fica dentro da barra, ao lado do "Encaixar"; "Marcar o dia como atendido" (só a gestão tem) ganha a linha de cima. */
+  .pagina__cab:has([data-acao=encaixe]) [data-acoes-da-pagina] { flex-wrap: wrap; }
+  .pagina__cab:has([data-acao=encaixe]) [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar) { position: static; flex: 1 1 0; max-width: none; padding: 0 var(--esp-16); box-shadow: none; }
+  .pagina__cab:has([data-acao=encaixe]) [data-acoes-da-pagina] > [data-acao=corrigir-o-dia] { flex: 1 1 100%; min-height: var(--controle-48); }
+  .app__conteudo:has([data-acoes-da-pagina] > [data-acao=corrigir-o-dia]) { padding-bottom: calc(var(--altura-barra-de-baixo) + var(--controle-48) + var(--controle-48) + var(--esp-32) + var(--esp-8)); }
 }
 
 /* ── A Recepção do dia simples (dono, 26/11/2026): uma lista, três lugares (Pagamento · Chegada · Falta) ──────────────────
