@@ -8,7 +8,7 @@ namespace CDML.Robos.Roteiro;
 /// v111 (dono, 04/12/2026: "o que faltou no dia a dia"). Na Recepção do dia, pelo menu real, em 1366, 1024 e 390, como Master: o
 /// detalhe de quem passou do horário traz "Corrigir atendimento…"; o pop-out mostra o que acontece e, sem o motivo, não corrige; o
 /// "Marcar o dia como atendido…" do alto lista os profissionais com horários por atender. No computador, a correção vai até o
-/// fim (o horário fica atendido); nas outras larguras fecha sem gravar, porque a prévia é uma só para todos os robôs. A recepção
+/// fim (o horário fica atendido); nas outras larguras fecha sem gravar. Os pacientes são os reservados deste robô (lição 64). A recepção
 /// não vê nenhuma das duas ações (prova negativa). Dados fictícios. Com CDML_CAPTURAS, guarda as telas.
 /// </summary>
 public sealed class CorrecoesDoGerenteTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
@@ -49,13 +49,10 @@ public sealed class CorrecoesDoGerenteTests(AmbienteDosRobos ambiente) : RoboBas
             await Expect(dia).ToHaveCountAsync(0);
 
             s.Passo("o detalhe de quem passou do horário traz Corrigir atendimento; o pop-out diz o que acontece e pede o motivo");
-            // A prévia é uma só: o Lucas (convênio) fica para o PerguntaDoPagamentoTests, que precisa dele ainda sem chegada.
-            var comFalta = p.Locator("[data-linha]").Filter(new() { Has = p.Locator("[data-acao-rapida=falta]"), HasNotText = "Pacote" })
-                .Filter(new() { HasNotText = "Lucas Henrique Barros" }).Last;
-            if (!await FaltaNoRelogio.HaQuemPassouDoHorarioAsync(s, comFalta)) return;   // de manhã cedo ninguém passou do horário (lição 17)
-            await Expect(comFalta).ToBeVisibleAsync(new() { Timeout = 15_000 });
-            var paciente = (await comFalta.Locator("[data-paciente]").InnerTextAsync()).Trim();
-            var linha = p.Locator("[data-linha]").Filter(new() { Has = p.Locator("[data-paciente]", new() { HasTextString = paciente }) }).First;
+            // Lição 64: o paciente reservado deste robô, pelo nome (um para a correção que grava, outro para a que só abre); o
+            // horário deles já passou a qualquer hora do dia.
+            var paciente = largura >= 1366 ? Reservados.DaCorrecaoQueGrava : Reservados.DaCorrecaoQueSoAbre;
+            var linha = await Reservados.LinhaQuePassouDoHorarioAsync(s, paciente);
             await linha.Locator("[data-paciente]").ClickAsync();
             var corrigir = p.Locator("[data-acao=correcao-do-gerente]");
             // No celular o pé do detalhe mostra só a ação principal: as outras ficam em "Mais ações" (D014).

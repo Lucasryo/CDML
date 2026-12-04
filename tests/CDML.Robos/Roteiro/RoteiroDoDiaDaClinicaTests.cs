@@ -163,7 +163,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             if (!etapasOk.Contains("recepção agenda"))
             {
                 // O encaixe falhou (já anotado): o dia segue com um particular da Dra. Lívia que a prévia marcou para hoje.
-                var dela = p.Locator("tbody tr").Filter(new() { HasText = "Lívia" }).Filter(new() { HasText = "Particular" }).Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).First;
+                var dela = p.Locator("tbody tr").Filter(new() { HasText = "Lívia" }).Filter(new() { HasText = "Particular" }).Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).Filter(new() { HasNotText = Reservados.Marca }).First;
                 nome = (await dela.Locator("td").Nth(1).InnerTextAsync()).Split('\n')[0].Trim();
                 s.Passo($"sem o encaixe, segue com {nome} (particular da Dra. Lívia marcado para hoje)");
             }

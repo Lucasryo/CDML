@@ -25,6 +25,7 @@ public sealed class PerguntaDoPagamentoTests(AmbienteDosRobos ambiente) : RoboBa
             s.Passo("prévia: ver como Recepção; menu Recepção › Recepção do dia");
             await s.IrParaAsync("/previa/ver-como?perfil=recepcao");
             if (largura >= 1024) await Menu.IrAsync(s, "Recepção", "Recepção do dia"); else await Menu.ClicarAsync(p, "Recepção > Recepção do dia");
+            // linha-pelo-nome: o Lucas (convênio) é só deste robô; quem grava na Recepção do dia usa o reservado dele (lição 64).
             var linha = p.Locator("[data-linha]").Filter(new() { HasText = DeConvenio }).Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).First;
             await Expect(linha).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
