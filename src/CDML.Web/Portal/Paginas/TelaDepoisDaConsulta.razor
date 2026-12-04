@@ -6,6 +6,7 @@
 @using CDML.Web.Portal.DepoisDaConsulta
 @using CDML.Dominio.Recursos
 @inject IServicoDepoisDaConsulta Depois
+@inject LimiteDeEnviosDoPortal Limite
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @* v111, "Depois da consulta": a página de uma consulta realizada do paciente DA SESSÃO, com o que ficou combinado e a pergunta
@@ -88,7 +89,9 @@ else
         var gravou = false;
         try
         {
-            var r = await Depois.ResponderAsync(s.PacienteId, Id, pular ? null : _nota, pular ? null : Avaliacao.Comentario, Http.RequestAborted);
+            var r = Limite.Permite(s.PacienteId, Http.Connection.RemoteIpAddress?.ToString())
+                ? await Depois.ResponderAsync(s.PacienteId, Id, pular ? null : _nota, pular ? null : Avaliacao.Comentario, Http.RequestAborted)
+                : CDML.Aplicacao.Financeiro.Resultado.Falha(LimiteDeEnviosDoPortal.Frase);
             gravou = r.Sucesso;
             if (!gravou) _erro = r.Mensagem ?? "A resposta não foi gravada. Tente de novo.";
         }

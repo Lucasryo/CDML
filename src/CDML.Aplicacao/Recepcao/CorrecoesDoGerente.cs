@@ -16,6 +16,15 @@ public enum TipoDeCorrecao
 
     /// <summary>Convênio ↔ particular depois da chegada, enquanto não há guia criada nem recebimento que conflite.</summary>
     TrocarConvenio = 4,
+
+    /// <summary>v112: o "atendido" marcado por engano, enquanto o profissional não finalizou com a evolução nem há guia criada.</summary>
+    DesfazerAtendido = 5,
+
+    /// <summary>v112: o cancelado por engano; o horário volta se ainda estiver livre e não tiver passado.</summary>
+    DesfazerCancelamento = 6,
+
+    /// <summary>v112: a última remarcação, de quem ainda está marcado; volta ao horário anterior se estiver livre e não tiver passado.</summary>
+    DesfazerRemarcacao = 7,
 }
 
 /// <param name="ConvenioId">Só na troca: o convênio novo; nulo é particular.</param>
@@ -30,7 +39,7 @@ public sealed record DiaCorrigido(int Marcados, IReadOnlyList<string> Recusas);
 /// </summary>
 public static class CorrecoesDoGerenteNaLinha
 {
-    public static IReadOnlyList<TipoDeCorrecao> Possiveis(SituacaoDoAgendamento situacao, DateOnly data, DateOnly hoje, bool guiaCriada, bool semHorario)
+    public static IReadOnlyList<TipoDeCorrecao> Possiveis(SituacaoDoAgendamento situacao, DateOnly data, DateOnly hoje, bool guiaCriada, bool semHorario, bool remarcado = false)
     {
         var lista = new List<TipoDeCorrecao>();
         if (situacao == SituacaoDoAgendamento.Chegou && !semHorario) lista.Add(TipoDeCorrecao.DesfazerChegada);
@@ -38,6 +47,9 @@ public static class CorrecoesDoGerenteNaLinha
         var naClinica = situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento;
         if (data <= hoje && (naClinica || situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado)) lista.Add(TipoDeCorrecao.AtendidoForaDoSistema);
         if (!guiaCriada && (naClinica || situacao == SituacaoDoAgendamento.Atendido)) lista.Add(TipoDeCorrecao.TrocarConvenio);
+        if (!guiaCriada && situacao == SituacaoDoAgendamento.Atendido) lista.Add(TipoDeCorrecao.DesfazerAtendido);
+        if (situacao == SituacaoDoAgendamento.Cancelado && data >= hoje && !semHorario) lista.Add(TipoDeCorrecao.DesfazerCancelamento);
+        if (remarcado && !semHorario && situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado) lista.Add(TipoDeCorrecao.DesfazerRemarcacao);
         return lista;
     }
 
@@ -46,6 +58,9 @@ public static class CorrecoesDoGerenteNaLinha
         TipoDeCorrecao.DesfazerChegada => "Desfazer a chegada",
         TipoDeCorrecao.DesfazerFalta => "Desfazer a falta",
         TipoDeCorrecao.AtendidoForaDoSistema => "Marcar como atendido fora do sistema",
+        TipoDeCorrecao.DesfazerAtendido => "Desfazer o atendido",
+        TipoDeCorrecao.DesfazerCancelamento => "Desfazer o cancelamento",
+        TipoDeCorrecao.DesfazerRemarcacao => "Desfazer a remarcação",
         _ => "Trocar convênio ou particular",
     };
 
@@ -54,6 +69,9 @@ public static class CorrecoesDoGerenteNaLinha
     {
         TipoDeCorrecao.DesfazerChegada => "O horário volta a marcado (ou confirmado). O recebimento, se houve, continua: o estorno é no caixa.",
         TipoDeCorrecao.DesfazerFalta => "A falta sai e o horário volta a marcado (ou confirmado). A conta que a falta cancelou volta.",
+        TipoDeCorrecao.DesfazerAtendido => "O paciente volta para a sala de espera (chegou). A conta e o recebimento ficam; o direito a retorno deste atendimento sai. Com a evolução finalizada pelo profissional, não se desfaz.",
+        TipoDeCorrecao.DesfazerRemarcacao => "O paciente volta ao dia, à hora e ao profissional de antes da última remarcação, se o horário ainda estiver livre e não tiver passado. A presença precisa ser confirmada de novo.",
+        TipoDeCorrecao.DesfazerCancelamento => "O horário volta a marcado (ou confirmado) se ainda estiver livre, e a conta que o cancelamento cancelou volta como estava. Se alguém ocupou o horário, nada muda.",
         TipoDeCorrecao.AtendidoForaDoSistema => "Fica como atendido, com o que o atendido faz: sessão do pacote, retorno devido e guia do convênio para o faturamento.",
         _ => "A conta se alinha: no convênio, a conta do particular sem pagamento sai; no particular, a conta entra pelo preço da tabela.",
     };

@@ -3,6 +3,7 @@
 @attribute [AllowAnonymous]
 @inherits PaginaDoPortal
 @inject IServicoDaPreConsulta PreConsultas
+@inject LimiteDeEnviosDoPortal Limite
 @using CDML.Dominio.Portal
 @* v111: a pré-consulta. O paciente conta, antes de vir, o que o médico perguntaria nos primeiros minutos: uma pergunta por
    tela, pode pular, voltar e continuar depois (cada passo já fica guardado); no fim confere o resumo e envia ao médico. Edita
@@ -151,6 +152,12 @@ else if (_pre is { } p)
         if (Sessao is not { } s || _pre is not { PodeEditar: true } p) return;
         var resumo = p.Perguntas.Count + 1;
         var n = Math.Clamp(Envio.Passo ?? 1, 1, resumo);
+        if (!Limite.Permite(s.PacienteId, Http.Connection.RemoteIpAddress?.ToString()))
+        {
+            await RecusarAsync(s, LimiteDeEnviosDoPortal.Frase, n < resumo && Envio.Acao != "enviar" ? new RespostaDaPreConsulta(p.Perguntas[n - 1].Chave, Envio.Valor ?? string.Empty, Envio.Qual) : null);
+            return;
+        }
+
         if (Envio.Acao == "enviar")
         {
             var enviado = await PreConsultas.EnviarAsync(s.PacienteId, AgendamentoId, Http.RequestAborted);

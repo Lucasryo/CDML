@@ -60,10 +60,10 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task O_cancelado_nao_tem_correcao_de_gerente()
+    public async Task A_falta_de_hoje_nao_tem_correcao_de_gerente()
     {
         var modelo = (await FilaAsync())[0];
-        var t = RenderComponent<CorrigirAtendimento>(p => p.Add(x => x.Agendamento, modelo with { Situacao = SituacaoDoAgendamento.Cancelado }));
+        var t = RenderComponent<CorrigirAtendimento>(p => p.Add(x => x.Agendamento, modelo with { Situacao = SituacaoDoAgendamento.Faltou }));
         t.Markup.Should().Contain("Nada a corrigir aqui");
         t.FindAll("[data-grade-de-opcoes]").Should().BeEmpty();
     }
@@ -95,6 +95,33 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
         perguntas[0].Should().Contain(nome);
         Esperar(t, () => corrigidos == 1);
         CorrecoesNaTela.PendentesDoDia(await FilaAsync(), Hoje).Should().NotContain(p => p.ProfissionalId == profissional, "todos os horários dele foram marcados");
+    }
+
+    [Fact]
+    public async Task O_atendido_por_engano_se_desfaz_pela_tela_e_o_paciente_volta_para_a_sala_de_espera()
+    {
+        // v112. Um particular marcado vira atendido (fora do sistema) e, em seguida, o gerente desfaz pelo mesmo pop-out.
+        var servico = Services.GetRequiredService<IAgendaNaTela>();
+        var marcado = (await FilaAsync()).First(a => a.Particular && a.Situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado);
+        (await servico.CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.AtendidoForaDoSistema, marcado.AgendamentoId, "Atendido no papel"))).Ok.Should().BeTrue();
+        var alvo = (await FilaAsync()).Single(a => a.AgendamentoId == marcado.AgendamentoId);
+        alvo.Situacao.Should().Be(SituacaoDoAgendamento.Atendido);
+        var corrigidos = 0;
+        var t = RenderComponent<CorrigirAtendimento>(p => p.Add(x => x.Agendamento, alvo).Add(x => x.OnCorrigido, () => corrigidos++));
+
+        t.FindAll("[data-grade-de-opcoes=cg-tipo] [data-valor]").Select(b => b.GetAttribute("data-valor")).Should().Contain(nameof(TipoDeCorrecao.DesfazerAtendido));
+        NaFila(t, () => t.Find($"[data-valor={nameof(TipoDeCorrecao.DesfazerAtendido)}]").Click());
+        Esperar(t, () => t.FindAll("#cg-motivo").Count == 1);
+        t.Find("[data-o-que-acontece]").TextContent.Should().Contain("volta para a sala de espera").And.Contain("evolução finalizada");
+        t.Find("[data-acao=corrigir]").TextContent.Should().Contain("Desfazer o atendido");
+        NaFila(t, () => t.Find("[data-acao=corrigir]").Click());
+        Esperar(t, () => t.Markup.Contains("Diga o motivo da correção"));
+        (await FilaAsync()).Single(a => a.AgendamentoId == alvo.AgendamentoId).Situacao.Should().Be(SituacaoDoAgendamento.Atendido, "sem motivo nada grava");
+
+        t.Find("#cg-motivo").Input("Marcado na paciente errada");
+        NaFila(t, () => t.Find("[data-acao=corrigir]").Click());
+        Esperar(t, () => corrigidos == 1);
+        (await FilaAsync()).Single(a => a.AgendamentoId == alvo.AgendamentoId).Situacao.Should().Be(SituacaoDoAgendamento.Chegou);
     }
 
     [Fact]
