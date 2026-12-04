@@ -22,3 +22,8 @@
   .tabela tbody:has(> .linhas-leves__papel) > tr:empty { display: none; }
   .tabela-rolagem:has(.linhas-leves__papel) { max-height: none; overflow: visible; }
 }
+/* Manual visual no celular: a lista de exemplo vem inteira (600 cartões). Ela rola dentro da própria caixa, para a página
+   do manual não ficar com dezenas de telas de altura. Só o exemplo do manual; lista de verdade no celular não muda. */
+@media (max-width: 767px) {
+  [data-manual-lista-longa] .tabela-caixa { max-height: calc(100dvh - var(--larg-240)); overflow-y: auto; }
+}
