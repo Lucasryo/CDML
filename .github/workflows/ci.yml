@@ -141,13 +141,15 @@ jobs:
       - name: Testes
         run: dotnet test CDML.sln -c Release --no-build --filter "${{ matrix.filtro }}" --logger "console;verbosity=normal"
       # Pacotes com vulnerabilidade conhecida, inclusive os indiretos (o NuGetAudit do .NET 8 só olha os diretos).
-      # Segundos no mesmo job. v113: falha ALTA ou CRÍTICA reprova; moderada e baixa só avisam (tools/pacotes-vulneraveis.py,
-      # docs/qualidade/bibliotecas-com-falha.md). Lista que não dá para ler também reprova: não ler não é "sem falha".
-      - name: Pacotes vulneráveis
+      # Segundos no mesmo job. v113 (dono, 04/12/2026): é AVISO, nunca reprova o CI. Toda falha vira anotação ::warning e linha no
+      # resumo do job, com ALTA/CRÍTICA na frente (tools/pacotes-vulneraveis.py, docs/qualidade/bibliotecas-com-falha.md). Lista
+      # que não dá para ler também vira aviso, dizendo que nada foi conferido.
+      - name: Pacotes vulneráveis (aviso)
         if: matrix.parte == 'demais'
+        continue-on-error: true
         run: |
           python3 tools/pacotes-vulneraveis.py --prova
-          dotnet list CDML.sln package --vulnerable --include-transitive --format json > vulneraveis.json
+          dotnet list CDML.sln package --vulnerable --include-transitive --format json > vulneraveis.json || true
           python3 tools/pacotes-vulneraveis.py vulneraveis.json
       - name: Falhar rápido (só no PR)
         if: failure() && github.event_name == 'pull_request'

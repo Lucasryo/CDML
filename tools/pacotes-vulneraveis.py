@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""v113: reprova o CI quando um pacote NuGet nosso (direto ou indireto) tem falha de segurança ALTA ou CRÍTICA.
+"""v113: AVISA no CI quando um pacote NuGet nosso (direto ou indireto) tem falha de segurança. Nunca reprova.
 
 Uso (no job de testes, depois do build; segundos):
   dotnet list CDML.sln package --vulnerable --include-transitive --format json > vulneraveis.json
   python3 tools/pacotes-vulneraveis.py vulneraveis.json
-  python3 tools/pacotes-vulneraveis.py --prova     (prova negativa: a lista plantada reprova, a limpa passa)
+  python3 tools/pacotes-vulneraveis.py --prova     (prova: a lista plantada é classificada certo; não escreve anotação)
 
-- Alta (High) ou crítica (Critical): sai com código 1 e diz o pacote, a versão, o projeto e o endereço do aviso.
-- Moderada ou baixa: só avisa (::warning no GitHub); entram no PR semanal do Dependabot.
-- Lista que não dá para ler (o comando falhou, sem rede): sai com código 2. Falha em ler não é "sem falha".
-O que fazer quando reprova: docs/qualidade/bibliotecas-com-falha.md.
+Dono, 04/12/2026: é aviso, não trava. O passo sai sempre com código 0.
+- Alta (High) ou crítica (Critical): anotação ::warning com "ALTA/CRÍTICA" na frente e linha no resumo do job.
+- Moderada ou baixa: ::warning; entram no PR semanal do Dependabot.
+- Lista que não dá para ler (o comando falhou, sem rede): ::warning dizendo que NADA foi conferido. Não ler não é "sem falha".
+Quem trata o aviso e como: docs/qualidade/bibliotecas-com-falha.md.
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -34,17 +36,30 @@ def achados(dados: dict) -> list[tuple[str, str, str, str, str, str]]:
     return saida
 
 
-def conferir(dados: dict) -> int:
+def resumir(linhas: list[str]) -> None:
+    """Escreve no resumo do job (GITHUB_STEP_SUMMARY), quando há."""
+    destino = os.environ.get("GITHUB_STEP_SUMMARY")
+    if destino:
+        with open(destino, "a", encoding="utf-8") as arquivo:
+            arquivo.write("\n".join(["### Pacotes com falha de segurança", "", *linhas, ""]) + "\n")
+
+
+def conferir(dados: dict, anotar: bool = True) -> int:
+    """Devolve quantas falhas altas ou críticas há. Com anotar, escreve os avisos e o resumo do job."""
     lista = achados(dados)
     graves = [a for a in lista if a[0].lower() in GRAVES]
-    for gravidade, pacote, versao, projeto, tipo, aviso in lista:
-        grave = gravidade.lower() in GRAVES
-        print(f"{'::error' if grave else '::warning'} title=Pacote com falha de segurança::{pacote} {versao} ({tipo}, em {projeto}): {gravidade}. {aviso}")
-    if graves:
-        print(f"pacotes-vulneraveis: {len(graves)} falha(s) alta(s) ou crítica(s). Atualize o pacote (docs/qualidade/bibliotecas-com-falha.md).")
-        return 1
-    print(f"pacotes-vulneraveis: nenhuma falha alta ou crítica ({len(lista)} moderada(s) ou baixa(s)).")
-    return 0
+    if not anotar:
+        return len(graves)
+    linhas = []
+    for gravidade, pacote, versao, projeto, tipo, aviso in sorted(lista, key=lambda a: a[0].lower() not in GRAVES):
+        marca = "ALTA/CRÍTICA: " if gravidade.lower() in GRAVES else ""
+        print(f"::warning title=Pacote com falha de segurança::{marca}{pacote} {versao} ({tipo}, em {projeto}): {gravidade}. {aviso}")
+        linhas.append(f"- {marca}`{pacote}` {versao} ({tipo}, em {projeto}): {gravidade}. {aviso}")
+    frase = (f"pacotes-vulneraveis: {len(graves)} falha(s) alta(s) ou crítica(s) e {len(lista) - len(graves)} moderada(s) ou baixa(s). "
+             "É aviso: o CI não reprova. Ver docs/qualidade/bibliotecas-com-falha.md.") if lista else "pacotes-vulneraveis: nenhum pacote com falha conhecida."
+    print(frase)
+    resumir(linhas + ["", frase] if linhas else [frase])
+    return len(graves)
 
 
 def prova() -> int:
@@ -53,8 +68,9 @@ def prova() -> int:
         return {"projects": [{"path": "/x/Fictício.csproj", "frameworks": [{"framework": "net8.0", "transitivePackages": [
             {"id": "Pacote.Ficticio", "resolvedVersion": "1.0.0", "vulnerabilities": falhas}]}]}, {"path": "/x/SemNada.csproj"}]}
     esperado = {"Critical": 1, "High": 1, "Moderate": 0, "Low": 0, None: 0}
-    ok = all(conferir(lista(g)) == codigo for g, codigo in esperado.items())
-    print("Prova negativa: alta e crítica reprovam; moderada, baixa e lista limpa passam." if ok else "PROVA FALHOU")
+    # Sem anotação: a lista plantada não pode aparecer como aviso de verdade num run verde.
+    ok = all(conferir(lista(g), anotar=False) == graves for g, graves in esperado.items())
+    print("Prova: alta e crítica contam como graves; moderada, baixa e lista limpa não." if ok else "PROVA FALHOU: a classificação das gravidades mudou.")
     return 0 if ok else 1
 
 
@@ -69,9 +85,12 @@ def main() -> int:
         dados = json.loads(texto[texto.index("{"):])
         dados["projects"]
     except (OSError, ValueError, KeyError) as erro:
-        print(f"::error title=Pacotes vulneráveis::não consegui ler a lista ({erro}); o comando dotnet list falhou?")
-        return 2
-    return conferir(dados)
+        frase = f"não consegui ler a lista ({erro}); o comando dotnet list falhou? NADA foi conferido neste run."
+        print(f"::warning title=Pacotes vulneráveis::{frase}")
+        resumir([frase])
+        return 0
+    conferir(dados)
+    return 0
 
 
 if __name__ == "__main__":

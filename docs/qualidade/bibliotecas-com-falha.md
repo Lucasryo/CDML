@@ -3,8 +3,9 @@
 Desde a v113 há três camadas, nenhuma com programa novo no servidor:
 
 1. **Passo "Pacotes vulneráveis" no CI** (job de testes, parte "demais"; segundos): `dotnet list package --vulnerable
-   --include-transitive` olha os pacotes diretos e os indiretos. Falha **alta ou crítica reprova** o CI; moderada e baixa só
-   avisam (`tools/pacotes-vulneraveis.py`). Se a lista não puder ser lida, também reprova.
+   --include-transitive` olha os pacotes diretos e os indiretos. É **aviso, não trava** (dono, 04/12/2026): toda falha vira
+   anotação amarela no run e linha no resumo do job, com "ALTA/CRÍTICA" na frente quando é o caso
+   (`tools/pacotes-vulneraveis.py`). O CI não reprova por isso. Se a lista não puder ser lida, o aviso diz que nada foi conferido.
 2. **Alertas do GitHub (Dependabot alerts)**: o GitHub avisa quando sai uma falha nova num pacote que o repositório usa, mesmo sem
    ninguém abrir PR. É configuração do repositório, não arquivo: Settings › Advanced Security › "Dependency graph" e
    "Dependabot alerts" ligados. Em repositório público o grafo de dependências (a lista de dependências, em Insights ›
@@ -13,13 +14,14 @@ Desde a v113 há três camadas, nenhuma com programa novo no servidor:
    atualizações de correção e de versão menor juntas; as correções de segurança também vêm agrupadas. Versão maior fica de fora
    (é rodada própria). Um PR por semana = um CI por semana.
 
-## Quando o CI reprova por falha alta ou crítica
-1. Leia a linha do erro: pacote, versão, projeto, se é direto ou indireto, e o endereço do aviso.
+## Quando o aviso é de falha alta ou crítica
+Quem cuida da rodada (o Chefe) trata na rodada seguinte:
+1. Leia a linha do aviso: pacote, versão, projeto, se é direto ou indireto, e o endereço do aviso.
 2. Pacote direto: suba a versão no `.csproj` para a corrigida que o aviso indica.
 3. Pacote indireto: suba o pacote direto que o traz; se ele ainda não corrigiu, fixe a versão corrigida do indireto com uma
    `PackageReference` direta e um comentário dizendo por quê e quando tirar.
 4. Rode o build `-warnaserror` e os testes da área que usa o pacote.
-5. Não desligue o passo nem troque a gravidade para passar. Se a falha não nos alcança (o código vulnerável não é usado), isso é
+5. Não desligue o passo nem troque a gravidade para o aviso sumir. Se a falha não nos alcança (o código vulnerável não é usado), isso é
    decisão escrita no PR por quem cuida da rodada, com a data para rever.
 
 ## Quem olha
