@@ -1,0 +1,139 @@
+@page "/metas-da-clinica"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(Fin.Ver)]
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Analise.Metas
+@using CDML.Aplicacao.Analise.Relatorios
+@inject IMetasDaClinica Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<MetasDaClinica> Log
+@* v111, Gestão › Números e relatórios › Metas: as metas do mês (ocupação, faltas, ticket médio e receita), da clínica ou de um
+   profissional, ao lado do que já aconteceu, do mesmo período do mês passado e da média dos 3 meses, com o ritmo e UMA
+   recomendação por regra (frase e ação). A tela só desenha: todo número é do RDO (IMetasDaClinica lê a Central de relatórios)
+   e sai com o mesmo formato dele (FormatoDoRelatorio). Quem define é a gerência (Analise.DefinirMeta), no pop-out. Uma leitura
+   do serviço ao abrir e uma a cada troca de alvo. *@
+
+<PageTitle>Metas da clínica · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="painel-cab__titulo">
+        <div class="linha g-8">
+            <h1>Metas da clínica</h1>
+            <AjudaDaTela Tela="Metas da clínica" Serve="As metas do mês ao lado do que já aconteceu. Os números são os do RDO, do dia 1º até hoje; o mês passado e a média dos 3 meses vão até o mesmo dia." Termos="Termos" />
+        </div>
+        @if (_painel.Dado is { } lido) {<p data-periodo-das-metas>@Periodo(lido)</p>}
+    </div>
+    <div class="linha g-8">
+        @if (_painel.Dado is { PodeDefinir: true }) {<Botao Tipo="principal" OnClick="() => _form = true" data-acao="definir-metas">Definir metas</Botao>}
+    </div>
+</header>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.NumerosERelatorios" Ativa="metas" />
+
+@switch (_painel.Estado)
+{
+    case EstadoDaLeitura.Carregando when _painel.Dado is null:
+        <p class="so-leitor" role="status">Carregando as metas…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar as metas" Texto="Os números não foram lidos. Nada foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_painel.FalhouEm" />
+        break;
+    default:
+        var p = _painel.Dado!;
+        var rec = p.Recomendacao;
+        <div class="metas-da-clinica" data-metas-da-clinica data-alvo="@(p.ProfissionalId?.ToString() ?? Clinica)" data-estado="@(_painel.Estado == EstadoDaLeitura.Carregando ? "carregando" : null)">
+            <CampoEscolha Rotulo="De quem" Id="metas-alvo" Opcoes="Alvos(p)" Valor="@(p.ProfissionalId?.ToString() ?? Clinica)" ValorChanged="TrocarAlvoAsync" Classe="metas-da-clinica__alvo" />
+            <Aviso Tipo="@TomDa(rec)" data-recomendacao="@rec.Regra">
+                <ChildContent>@rec.Frase</ChildContent>
+                <Acao>
+                    @if (rec.Acao is { } acao && rec.Href is { } href && PermissaoDasTelas.PodeAbrir(Usuario, href)) {<Botao Tipo="texto" Compacto="true" Href="@href" data-acao="recomendacao">@acao</Botao>}
+                    else if (rec.Regra == "sem-meta" && p.PodeDefinir) {<Botao Tipo="texto" Compacto="true" OnClick="() => _form = true" data-acao="recomendacao">Definir metas</Botao>}
+                </Acao>
+            </Aviso>
+            <div class="tabela-caixa"><div class="tabela-rolagem">
+                <table class="tabela" data-tabela-rotulada>
+                    <caption class="so-leitor">Metas de @p.Alvo: cada indicador agora, a meta, o mesmo período do mês passado e a média dos 3 meses</caption>
+                    <thead><tr><th scope="col" class="col-folga">Indicador</th><th scope="col" class="num">Agora</th><th scope="col" class="num">Meta</th><th scope="col" class="num">Mês passado</th><th scope="col" class="num">Média de 3 meses</th><th scope="col">Como está</th></tr></thead>
+                    <tbody>
+                        @foreach (var l in p.Linhas)
+                        {
+                            var s = SeloDa(l);
+                            <tr data-indicador="@l.Indicador">
+                                <td class="col-folga"><Celula Sub="@l.Apoio"><span class="forte">@l.Rotulo</span></Celula></td>
+                                <td class="num forte" data-rotulo="Agora" data-agora>@FormatoDoRelatorio.Celula(l.Atual, l.Tipo)</td>
+                                <td class="num" data-rotulo="Meta" data-meta>@if (l.Meta is { } m) {@(l.Indicador == IndicadorDaMeta.Faltas ? "até " : null)@FormatoDoRelatorio.Celula(m, l.Tipo)} else {<span class="suave">Sem meta</span>}</td>
+                                <td class="num" data-rotulo="Mês passado" data-mes-passado>@FormatoDoRelatorio.Celula(l.MesPassado, l.Tipo)</td>
+                                <td class="num" data-rotulo="Média de 3 meses" data-media>@FormatoDoRelatorio.Celula(l.MediaDosTresMeses, l.Tipo)</td>
+                                <td data-rotulo="Como está">@if (s is { } selo) {<Selo Texto="@selo.Texto" Tipo="@selo.Tom" />}</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div></div>
+            @if (p.Ritmo is { } ritmo) {<p class="t-14" data-ritmo>@ritmo</p>}
+            <p class="t-12 suave" data-origem-das-metas>
+                Números do RDO, de @Formato.Data(p.Mes) a @Formato.Data(p.Ate). <a href="@($"relatorios?tipo=Rdo")">Abrir o RDO</a>
+                @if (p.MetaDe is { } de && de != p.Mes) {<span> · Meta informada em @Formato.Mes(de.Year, de.Month); vale até mudar.</span>}
+            </p>
+        </div>
+        break;
+}
+
+<FormularioDasMetas Aberto="_form" Painel="_painel.Dado" OnFechar="() => _form = false" OnSalvo="SalvoAsync" />
+
+@code {
+    private const string Clinica = "clinica";
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Ocupação da agenda", "Horários ocupados (agendados) divididos pelos horários ofertados, do dia 1º até hoje. A falta ocupa; o cancelado libera."),
+        new("Faltas", "Faltas divididas pelos agendados. A meta é um teto: o bom é ficar abaixo dela."),
+        new("Ticket médio", "O faturado dividido pelos atendimentos realizados com valor."),
+        new("Receita", "Na clínica, o que entrou (Recebido do RDO), contra a meta de receita do mês. No profissional, o que ele produziu (Faturado do RDO)."),
+        new("Ritmo", "A receita no fim do mês se os horários que faltam renderem como os que já passaram."),
+    ];
+
+    private readonly Leitura<PainelDasMetas> _painel = new();
+    private Guid? _alvo;
+    private bool _form;
+    private int _pedido;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        // A resposta atrasada de um alvo não sobrescreve o alvo que a pessoa escolheu depois (lição 41).
+        var pedido = ++_pedido;
+        var alvo = _alvo;
+        var leitura = new Leitura<PainelDasMetas>();
+        await leitura.CarregarAsync(ct => Servico.PainelAsync(alvo, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Metas da clínica: painel não lido"));
+        if (pedido != _pedido) return;
+        await _painel.CarregarAsync(_ => leitura.Dado is { } d ? Task.FromResult(d) : Task.FromException<PainelDasMetas>(new InvalidOperationException("Metas não lidas.")), null, () => Relogio.Agora);
+    }
+
+    private async Task TrocarAlvoAsync(string? valor)
+    {
+        _alvo = Guid.TryParse(valor, out var id) ? id : null;
+        await CarregarAsync();
+    }
+
+    private async Task SalvoAsync()
+    {
+        _form = false;
+        await CarregarAsync();
+    }
+
+    private static IReadOnlyList<OpcaoDeEscolha> Alvos(PainelDasMetas p) =>
+        [new(Clinica, "A clínica"), .. p.Profissionais.Select(x => new OpcaoDeEscolha(x.Id.ToString(), x.Nome, Selo: x.TemMeta ? "com meta" : null, Grupo: "Profissionais"))];
+
+    private static string Periodo(PainelDasMetas p) => $"{Formato.Mes(p.Mes.Year, p.Mes.Month)}, até {Formato.Data(p.Ate)} · {p.Alvo}";
+
+    private static string TomDa(RecomendacaoDaMeta r) => r.Regra switch { "em-dia" => "sucesso", "sem-meta" => "info", _ => "atencao" };
+
+    private static (string Texto, string Tom)? SeloDa(LinhaDaMeta l) => l.Situacao switch
+    {
+        SituacaoDaMeta.Dentro => (l.Atingido is { } a ? $"Na meta · {a}%" : "Na meta", "sucesso"),
+        SituacaoDaMeta.Fora => (l.Atingido is { } a ? $"{a}% da meta" : "Acima da meta", "atencao"),
+        SituacaoDaMeta.SemDado => ("Sem dado", string.Empty),
+        _ => null,
+    };
+}

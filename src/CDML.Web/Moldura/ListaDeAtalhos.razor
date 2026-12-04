@@ -1,41 +1,21 @@
-@* A lista dos atalhos do teclado (tecla "?" fora de campo de texto): os da moldura, os das listas e os "G e a letra" das
-   telas que a pessoa pode abrir (MenuDoSistema.Atalho). Só leitura; Esc ou o × fecham e o foco volta. A tabela de
-   atalhos da moldura mora em docs/design-system/moldura.md; esta tela só mostra. *@
+@* A folha dos atalhos do teclado (tecla "?" fora de campo de texto). v111: desenha do MapaDeAtalhos, que é a lista única:
+   primeiro os atalhos DESTA tela, depois o "G e a letra" das telas e dos setores que a pessoa pode abrir, e os de todo o
+   sistema. Só leitura; Esc ou o × fecham e o foco volta. A tabela mora em docs/design-system/moldura.md; esta tela só mostra. *@
 
 <Flutuante Aberto="Aberto" OnFechar="OnFechar" Id="atalhos" Tipo="modal" Titulo="Atalhos do teclado" Atributos="@(new Dictionary<string, object> { ["data-lista-de-atalhos"] = "" })">
     <div class="pilha g-24">
-        <section aria-labelledby="atalhos-ir">
-            <h3 id="atalhos-ir" class="t-14 suave">Ir para</h3>
-            <dl class="atalhos">
-                @foreach (var item in IrPara)
-                {
-                    <dt><kbd>G</kbd> <kbd>@item.Atalho</kbd></dt><dd data-atalho-de="@item.Href">@item.Rotulo</dd>
-                }
-            </dl>
-        </section>
-        <section aria-labelledby="atalhos-tela">
-            <h3 id="atalhos-tela" class="t-14 suave">Em qualquer tela</h3>
-            <dl class="atalhos">
-                <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Buscar paciente, tela ou ação</dd>
-                <dt><kbd>N</kbd></dt><dd data-atalho-n>O botão principal da tela (Agendar, Novo paciente, Nova guia)</dd>
-                <dt><kbd>?</kbd></dt><dd>Esta lista</dd>
-                <dt><kbd>Esc</kbd></dt><dd>Fechar o que está aberto</dd>
-            </dl>
-        </section>
-        <section aria-labelledby="atalhos-lista">
-            <h3 id="atalhos-lista" class="t-14 suave">Nas listas</h3>
-            <dl class="atalhos">
-                <dt><kbd>/</kbd></dt><dd>Buscar na lista</dd>
-                <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Linha seguinte e anterior</dd>
-                <dt><kbd>Enter</kbd></dt><dd>Abrir a linha</dd>
-            </dl>
-        </section>
-        <section aria-labelledby="atalhos-atendimento">
-            <h3 id="atalhos-atendimento" class="t-14 suave">No atendimento</h3>
-            <dl class="atalhos">
-                <dt><kbd>Alt</kbd> <kbd>V</kbd></dt><dd data-atalho-ditado>Ditar na evolução ou no adendo (com o cursor no campo); de novo, para</dd>
-            </dl>
-        </section>
+        @foreach (var secao in MapaDeAtalhos.Secoes(Grupos, Caminho, Ligado))
+        {
+            <section aria-labelledby="@($"atalhos-{secao.Id}")" data-atalhos="@secao.Id">
+                <h3 id="@($"atalhos-{secao.Id}")" class="t-14 suave">@secao.Titulo</h3>
+                <dl class="atalhos">
+                    @foreach (var a in secao.Atalhos)
+                    {
+                        <dt>@foreach (var tecla in a.Teclas) {<kbd>@tecla</kbd>}</dt><dd @attributes="Atributos(a)">@a.OQueFaz</dd>
+                    }
+                </dl>
+            </section>
+        }
     </div>
 </Flutuante>
 
@@ -44,6 +24,10 @@
     [Parameter] public EventCallback OnFechar { get; set; }
     /// <summary>Os módulos que a pessoa vê (MenuDoSistema.VisiveisPara): só os atalhos das telas que ela abre.</summary>
     [Parameter] public IReadOnlyList<GrupoDoMenu> Grupos { get; set; } = [];
+    /// <summary>O endereço da tela aberta: escolhe a seção "Nesta tela".</summary>
+    [Parameter] public string? Caminho { get; set; }
+    /// <summary>O recurso "folha-de-atalhos" (v111). Desligado, a folha fica como era antes.</summary>
+    [Parameter] public bool Ligado { get; set; } = true;
 
-    private IEnumerable<ItemDoMenu> IrPara => Grupos.SelectMany(g => g.Itens).Where(i => i.Atalho is not null && !i.Fase2).DistinctBy(i => i.Href);
+    private static Dictionary<string, object>? Atributos(AtalhoDaFolha a) => a.Atributo is { } nome ? new Dictionary<string, object> { [nome] = a.Valor ?? string.Empty } : null;
 }

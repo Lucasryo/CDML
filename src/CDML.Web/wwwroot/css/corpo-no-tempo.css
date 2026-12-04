@@ -1,0 +1,51 @@
+/* v111: "O corpo no tempo" (a linha do tempo do mapa do corpo) e "Antes e depois" (duas fotos da ficha). Só tokens do design
+   system; as classes são só destas duas partes. */
+
+/* ── O corpo no tempo ── */
+.corpo-tempo { padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.corpo-tempo__datas { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.corpo-tempo__comparacao { padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-borda); }
+.corpo-tempo__de-para { display: grid; grid-template-columns: repeat(2, minmax(0, var(--larg-240))); gap: var(--esp-16); }
+.corpo-tempo__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-4); }
+/* O sinal de cada estado (+, ✓, =): a forma diz o estado; a cor só reforça. */
+.corpo-tempo__marca {
+  flex: none; display: inline-grid; place-items: center; width: var(--controle-24); height: var(--controle-24);
+  border: var(--traco-2) solid var(--cor-borda-controle); border-radius: var(--raio-pilula); color: var(--cor-texto); font-weight: var(--peso-forte); line-height: 1;
+}
+.corpo-tempo__marca--apareceu { border-color: var(--cor-atencao); background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); }
+.corpo-tempo__marca--sumiu { border-color: var(--cor-sucesso); background: var(--cor-sucesso-fundo); color: var(--cor-sucesso-texto); }
+/* Sem registro na data nova: neutro e tracejado. Não é melhora, é falta de avaliação. */
+.corpo-tempo__marca--sem-registro { border-style: dashed; background: var(--cor-neutro-fundo); color: var(--cor-neutro-texto); }
+.corpo-tempo__marca--continua { border-radius: var(--raio-4); }
+@media (max-width: 1023px) {
+  .corpo-tempo__datas > .filtro, .corpo-tempo__lista .regiao { min-height: var(--controle-48); }
+  .corpo-tempo__de-para { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── Antes e depois ── */
+.antes-depois__escolha { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-4); }
+.antes-depois__escolha .regiao { min-height: var(--controle-48); }
+.antes-depois__marca {
+  flex: none; display: inline-grid; place-items: center; width: var(--controle-24); height: var(--controle-24);
+  border: var(--traco-2) solid var(--cor-borda-controle); border-radius: var(--raio-4); color: var(--cor-acao-texto);
+}
+.antes-depois {
+  --corte: 50%;
+  position: relative; display: grid; overflow: hidden; background: var(--cor-superficie-2);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); touch-action: pan-y;
+}
+.antes-depois__foto { grid-area: 1 / 1; display: block; width: 100%; height: 100%; max-height: calc(var(--alt-tela-dinamica) - var(--alt-320)); min-height: var(--alt-200); object-fit: contain; user-select: none; }
+/* A foto de depois fica por cima e aparece só à direita do divisor. */
+.antes-depois__foto--depois { clip-path: inset(0 0 0 var(--corte)); background: var(--cor-superficie-2); }
+.antes-depois__fio { position: absolute; top: 0; bottom: 0; left: var(--corte); width: var(--traco-2); margin-left: calc(-1 * var(--traco-1)); background: var(--cor-acao); pointer-events: none; }
+.antes-depois__fio::after {
+  content: ""; position: absolute; top: 50%; left: 50%; width: var(--controle-32); height: var(--controle-32); transform: translate(-50%, -50%);
+  border: var(--traco-2) solid var(--cor-sobre-acao); border-radius: var(--raio-pilula); background: var(--cor-acao);
+}
+/* O controle deslizante cobre as fotos, invisível: o fio é o que se vê. */
+.antes-depois__divisor { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.antes-depois:has(.antes-depois__divisor:focus-visible) { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+.antes-depois__datas { display: flex; justify-content: space-between; gap: var(--esp-16); color: var(--cor-texto-suave); font-variant-numeric: tabular-nums; }
+/* Lado a lado: as mesmas duas fotos, cada uma na sua coluna, sem corte. */
+.antes-depois--lado-a-lado { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); overflow: visible; border: 0; border-radius: 0; background: none; touch-action: auto; }
+.antes-depois--lado-a-lado > .antes-depois__foto { grid-area: auto; clip-path: none; background: var(--cor-superficie-2); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }

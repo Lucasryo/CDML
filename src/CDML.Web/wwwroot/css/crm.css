@@ -42,3 +42,5 @@
 @media (pointer: coarse), (max-width: 1023px) {
   .crm-contato [data-acao] { min-height: var(--controle-48); }
 }
+/* v111, Confirmar primeiro: no celular o nome e o motivo ocupam a linha inteira; o selo e o botão descem (sem texto espremido). */
+@media (max-width: 767px) { [data-risco-de].linha { flex-wrap: wrap; } [data-risco-de].linha > .cresce { flex-basis: 100%; } }

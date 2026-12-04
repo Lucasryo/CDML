@@ -20,12 +20,18 @@ public static class RegistroDaRecepcao
         // O pedido de agendamento pelo portal (dono, 22/11/2026): pedir, reservar, a recepção responder, expirar; e os avisos.
         servicos.AddScoped<Portal.IAvisoDoPedidoAoPaciente, Portal.AvisoDoPedidoAoPaciente>();
         servicos.AddScoped<Portal.IServicoDosPedidosDoPortal, Portal.ServicoDosPedidosDoPortal>();
+        // v111: "Cheguei", "Vou me atrasar", confirmar presença e a vez na espera, pelo portal (avisos; a recepção confirma).
+        servicos.AddScoped<Portal.IServicoDosAvisosDoPaciente, Portal.ServicoDosAvisosDoPaciente>();
+        // v111: "Depois da consulta" e "Como foi a consulta?" no portal, e a visão Satisfação da gerência.
+        servicos.AddScoped<Portal.DepoisDaConsulta.IServicoDepoisDaConsulta, Portal.DepoisDaConsulta.ServicoDepoisDaConsulta>();
+        servicos.AddScoped<Analise.Satisfacao.IServicoDaSatisfacao, Analise.Satisfacao.ServicoDaSatisfacao>();
         // Implantação: pacientes e tabela do particular trazidos por planilha, com prévia, pelos serviços de sempre.
         servicos.AddScoped<Implantacao.IImportacaoPorPlanilha, Implantacao.ImportacaoPorPlanilha>();
         servicos.AddScoped<IServicoDoTermoEDosDocumentos, ServicoDoTermoEDosDocumentos>();
         servicos.AddScoped<IServicoDaAgenda, ServicoDaAgenda>();
         // Rodada v88: o cadastro do profissional completo (quem é, agenda, acesso e valores numa transação; pede ITransacaoDoBanco).
         servicos.AddScoped<Cadastros.Profissionais.IServicoDoProfissionalCompleto, Cadastros.Profissionais.ServicoDoProfissionalCompleto>();
+        servicos.AddScoped<Cadastros.Profissionais.IProfissionaisDuplicados, Cadastros.Profissionais.ServicoDeProfissionaisDuplicados>();
         // v107: a assinatura digitalizada do profissional (o Master envia; a folha impressa usa).
         servicos.AddScoped<Cadastros.Profissionais.IAssinaturaDoProfissional, Cadastros.Profissionais.AssinaturaDoProfissional>();
         servicos.AddScoped<IServicoDoAtendimentoSeguro, ServicoDoAtendimentoSeguro>();
@@ -41,6 +47,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDoChat, ServicoDoChat>();
         // A retenção de pacientes: regras da clínica, a lista de quem não volta e o convite pelo WhatsApp oficial (docs/decisoes/retencao.md).
         servicos.AddScoped<Retencao.IServicoDaRetencao, Retencao.ServicoDaRetencao>();
+        servicos.AddScoped<Retencao.IQuemChamarDeVolta, Retencao.ServicoDeQuemChamar>();   // v111
         // CRM (dono, 21/11/2026): contatos de relacionamento e linha do tempo ligados à agenda. O envio é pela porta IEnvioDeMensagemDoCrm, simulada
         // até o Financeiro CDML ligar o adaptador do WhatsApp (TryAdd: o registro dele vence).
         servicos.AddScoped<CDML.Aplicacao.Crm.IServicoDoCrm, CDML.Aplicacao.Crm.ServicoDoCrm>();
@@ -50,6 +57,7 @@ public static class RegistroDaRecepcao
 
         // WhatsApp oficial (Cloud API): a porta IEnvioDeWhatsApp vem das Integrações (AddIntegracoes).
         servicos.AddScoped<WhatsApp.IServicoDoWhatsApp, WhatsApp.ServicoDoWhatsApp>();
+        servicos.AddScoped<RiscoDeFalta.IServicoDoRiscoDeFalta, RiscoDeFalta.ServicoDoRiscoDeFalta>();
         servicos.AddScoped<WhatsApp.ExecutorDaConfirmacaoPorWhatsApp>();
         servicos.AddScoped<WhatsApp.ProcessadorDoWebhookDoWhatsApp>();
         // O lado WhatsApp do CRM (21/11/2026): modelos no banco, fila de saída idempotente e a porta que o núcleo do CRM chama.
@@ -78,6 +86,7 @@ public static class RegistroDaRecepcao
         // v100: trocar o atendimento já marcado e ajustar o valor (a regra do dinheiro num lugar só).
         servicos.AddScoped<IServicoDaTrocaDeAtendimento, ServicoDaTrocaDeAtendimento>();
         servicos.AddScoped<IServicoDosProcedimentosNoBalcao, ServicoDosProcedimentosNoBalcao>(); // v109
+        servicos.AddScoped<CDML.Aplicacao.Perguntas.IServicoDePerguntas, CDML.Aplicacao.Perguntas.ServicoDePerguntas>(); // v111: Pergunte ao CDML
         servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
         // O aviso de vaga da lista de espera sai pelo WhatsApp oficial; sem o envio configurado no servidor, fica desligado (Ligado falso).
         servicos.AddScoped<IAvisoDeVagaAoPaciente, WhatsApp.AvisoDeVagaPeloWhatsApp>();
@@ -87,6 +96,10 @@ public static class RegistroDaRecepcao
         // A mesa da secretária. O aviso do imprevisto por mensagem fica desligado até a clínica ter o modelo aprovado na Meta.
         servicos.TryAddScoped<IAvisoDeImprevistoAoPaciente, AvisoDeImprevistoDesligado>();
         servicos.AddScoped<IServicoDaMesa, ServicoDaMesa>();
+        // v111: o cartão "Agora", a história do horário e o melhor horário do paciente (só leituras, sobre o que já existe).
+        servicos.AddScoped<Apoio.IServicoDoAgora, Apoio.ServicoDoAgora>();
+        servicos.AddScoped<Apoio.IServicoDaHistoriaDoHorario, Apoio.ServicoDaHistoriaDoHorario>();
+        servicos.AddScoped<Apoio.IServicoDoMelhorHorario, Apoio.ServicoDoMelhorHorario>();
         // As especialidades da clínica e o catálogo inicial (docs/decisoes/especialidades-e-exames.md).
         servicos.AddScoped<Cadastros.Especialidades.IServicoDeEspecialidades, Cadastros.Especialidades.ServicoDeEspecialidades>();
         // Recepção v8 · relacionamento: aniversariantes e comprovante de agendamento (só leitura).

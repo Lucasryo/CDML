@@ -152,15 +152,28 @@ public sealed partial class LaudoEAssinaturaTests(AmbienteDosRobos ambiente) : R
                 await p.EvaluateAsync("() => { window.print = () => { window.__imprimiu = true; }; }");
                 await ConferirAsync(s, robo, largura, falhas, "laudo-previa");
                 await proximo.ClickAsync();
+
+                // v111: o modelo do robô deixa "Istmo: ___ mm" sem preencher; a conferência antes de assinar aponta só essa linha
+                // (as lacunas "x  x  mm" e o resto do modelo não viram aviso) e o médico segue pelo "Emitir assim".
+                s.Passo("Conferir antes de assinar: só o campo do modelo sem preencher; Emitir assim");
+                var conferir = janela.Locator("[data-conferir-antes-de-assinar]");
+                await Expect(conferir).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                await Expect(conferir.Locator("[data-aviso]")).ToHaveCountAsync(1);
+                await Expect(conferir.Locator("[data-aviso=ModeloSemPreencher] [data-trecho]")).ToHaveTextAsync("Istmo: ___ mm");
+                await ConferirAsync(s, robo, largura, falhas, "laudo-conferir");
+                await conferir.Locator("[data-acao=seguir-assim]").ClickAsync();
                 // A tela navega sem recarregar (Blazor): o "Load" não vem de novo. Confere o endereço, não o evento.
                 await Expect(p).ToHaveURLAsync(new Regex("/consultorio/(imprimir/)?documento/"), new() { Timeout = 20_000 });
                 var folha = p.Locator("[data-documento=laudo]");
                 await Expect(folha).ToBeVisibleAsync();
+                // A folha assentada antes de medir: sem esqueleto, com a assinatura lida e a impressão automática já chamada.
+                await Expect(p.Locator("main [data-estado=carregando], [data-assinatura-lendo]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+                await p.WaitForFunctionAsync("() => window.__imprimiu === true", null, new() { Timeout = 15_000 });
                 await Expect(folha.Locator("[data-titulo-no-corpo]")).ToHaveTextAsync(modelo.ToUpper(new System.Globalization.CultureInfo("pt-BR")));
                 await Expect(folha.Locator(".documento-clinico__titulo")).ToHaveCountAsync(0);
                 var texto = folha.Locator(".doc-v8__texto").First;
                 await Expect(texto).ToContainTextAsync("x  x  mm", new() { UseInnerText = true });
-                if (await texto.EvaluateAsync<string>("e => getComputedStyle(e).whiteSpace") != "pre-wrap") falhas.Add("o texto do laudo não guarda as quebras (pre-wrap)");
+                if (await texto.EvaluateAsync<string>("e => getComputedStyle(e).whiteSpace") is var quebras && quebras != "pre-wrap") falhas.Add($"o texto do laudo não guarda as quebras (pre-wrap): {quebras} em {await texto.EvaluateAsync<string>("e => e.tagName + '.' + e.className + ' @ ' + location.pathname + ' · ' + [...document.styleSheets].map(f => (f.href || '').split('/').pop()).filter(n => n.includes('documentos')).join(',')")}");
                 if (await texto.EvaluateAsync<bool>("e => e.scrollWidth > e.clientWidth + 1")) falhas.Add("o texto do laudo passa da folha");
                 var imagem = p.Locator("article.documento-clinico [data-assinatura-imagem]").First;
                 await Expect(imagem).ToBeAttachedAsync(new() { Timeout = 15_000 });

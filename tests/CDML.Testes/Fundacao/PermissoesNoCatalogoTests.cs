@@ -80,8 +80,8 @@ public class PermissoesNoCatalogoTests
         porCodigo.Values.Should().OnlyContain(p => p.HasFlag(PerfilDePartida.Gerente));
         porCodigo.Where(p => p.Value == PerfilDePartida.Gerente).Select(p => p.Key).Should().BeEquivalentTo(
             [PermissoesDaRecepcao.MesclarPacientes, PermissoesDaRecepcao.DarDesconto, PermissoesDaRecepcao.CobrarForaDaTabela, PermissoesDaRecepcao.LiberarTravaDeConsulta,
-                PermissoesDaRecepcao.AjustarValorDoAtendimento],
-            "mesclar cadastros, desconto, valor fora da tabela, liberar a trava de consulta e ajustar o valor do atendimento (v100) nascem só com o Gerente");
+                PermissoesDaRecepcao.AjustarValorDoAtendimento, PermissoesDaRecepcao.CorrigirAtendimento],
+            "mesclar cadastros, desconto, valor fora da tabela, liberar a trava de consulta, ajustar o valor do atendimento (v100) e corrigir atendimento (v111) nascem só com o Gerente");
         porCodigo.Values.Should().NotContain(p => p.HasFlag(PerfilDePartida.Financeiro));
     }
 }

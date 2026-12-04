@@ -49,6 +49,8 @@
                 }
             }
         </div>
+        @* v111: G C e G F levam ao setor (Consultório, Financeiro) que a pessoa vê; a letra de uma função do menu, acima, vence. *@
+        <div hidden data-atalhos-dos-setores>@foreach (var s in MapaDeAtalhos.DosSetores(_grupos, FolhaLigada)) {<a href="@s.Href" tabindex="-1" data-atalho="@s.Teclas" data-atalho-do-setor="@s.Setor">@s.Setor</a>}</div>
     </nav>
     <div class="app__conteudo" inert="@_gaveta">
         <header class="barra-setor" data-barra-setor>
@@ -80,7 +82,8 @@
         </header>
         <main class="pagina" id="conteudo">
             <CDML.Web.Moldura.NovidadeNaTela />
-            @if (RotaDesligada) {<RecursoDesligado />} else {<ParteSegura Nome="Esta tela" Chave="@Nav.Uri">@Body</ParteSegura>}
+            <CDML.Web.Moldura.OQueHaDeNovo @ref="_novo" Grupos="_grupos" Desligados="_desligados" Itens="_novidades" />
+            @if (RotaDesligada) {<RecursoDesligado />} else {<ParteSegura Nome="Esta tela" Chave="@Nav.Uri"><CascadingValue Name="RecursosDesligados" Value="_desligados">@Body</CascadingValue></ParteSegura>}
         </main>
     </div>
     @* Celular e tablet: a barra flutuante com os quatro primeiros setores da pessoa e "Setores" (a gaveta com todos). *@
@@ -117,7 +120,7 @@
 </div>
 <Comando Aberto="_comandoAberto" OnFechar="() => _comandoAberto = false" Recentes="_recentes" />
 <CDML.Web.Moldura.RelatarProblema Aberto="_relatoAberto" OnFechar="() => _relatoAberto = false" Perfil="@PerfilDoRelato" />
-<ListaDeAtalhos Aberto="_atalhosAberto" OnFechar="() => _atalhosAberto = false" Grupos="_grupos" />
+<ListaDeAtalhos Aberto="_atalhosAberto" OnFechar="() => _atalhosAberto = false" Grupos="_grupos" Caminho="@_caminho" Ligado="FolhaLigada" />
 <CamadaDeDialogos />
 
 <div id="blazor-error-ui" role="alert">
@@ -132,10 +135,14 @@
     private RenderFragment MenuDaConta => @<div class="topo__fim pilha g-4">
         <button type="button" class="botao botao--texto botao--compacto" aria-pressed="@(_escuro ? "true" : "false")" title="Modo escuro de conforto" @onclick="TrocarTemaAsync"><Icone Nome="@(_escuro ? "sol" : "lua")" /><span>Modo escuro</span></button>
         <button type="button" class="botao botao--texto botao--compacto" @onclick="() => _relatoAberto = true" data-acao="algo-nao-funcionou"><Icone Nome="atencao" /><span>Algo não funcionou?</span></button>
+        @if (_novidades.Count > 0) {<button type="button" class="botao botao--texto botao--compacto" @onclick="AbrirNovidadesAsync" data-acao="o-que-ha-de-novo"><Icone Nome="lampada" /><span>O que há de novo</span></button>}
         <CDML.Web.Entrada.Componentes.BotoesDeSaida MostrarTodas="false" />
     </div>;
 
     private bool _relatoAberto;
+    private CDML.Web.Moldura.OQueHaDeNovo? _novo;   // v111: a lista das novidades da versão; o menu da conta reabre
+    private bool FolhaLigada => !_desligados.Contains(CDML.Dominio.Recursos.RecursosDaGestaoV111.FolhaDeAtalhos);
+    private Task AbrirNovidadesAsync() { _gaveta = false; return _novo?.AbrirAsync() ?? Task.CompletedTask; }
 
     /// <summary>O relato leva a porta de início do perfil ("recepcao", "consultorio", "painel"), nunca o nome da pessoa.</summary>
     private string PerfilDoRelato => CDML.Web.Moldura.InicioDaPessoa.Destino(Usuario) is { Length: > 0 } d ? d.Replace('/', '-') : "painel";
@@ -200,6 +207,7 @@
     private readonly List<ItemDoMenu> _recentes = [];
     private const int QuantosRecentes = 5;
     private IReadOnlyList<GrupoDoMenu> _grupos = [];
+    private IReadOnlyList<NovidadeDaVersao> _novidades = []; private bool _molduraLida;
     private GrupoDoMenu _grupo = MenuDoSistema.Grupos[0];
     private IReadOnlyDictionary<string, int> _contagens = new Dictionary<string, int>();
     private bool _contagensLidas;   // a primeira leitura (ou a que vem depois de uma falha) não tem "antes": nada se move
@@ -217,6 +225,7 @@
         Nav.LocationChanged += Mudou;
         // v98: uma leitura só para a moldura inteira (menu, sino e anel), numa vaga do circuito e guardada 20 s (LeituraDaMoldura).
         await LerMolduraAsync();
+        _molduraLida = true;
         LerMenu(Nav.Uri);
     }
 
@@ -227,6 +236,7 @@
         _grupos = RotasDosRecursos.ComOChat(RotasDosRecursos.SemDesligados(MenuDoSistema.VisiveisPara(Usuario), _desligados), _desligados);
         // v88: clínica sem convênio em uso não vê a porta Convênios (o endereço continua abrindo).
         if (_semConvenio) _grupos = PortasDoFinanceiro.SemOsConvenios(_grupos);
+        _novidades = _molduraLida ? NovidadesDaVersao.ParaAPessoa(Usuario, _grupos, _desligados) : [];   // v111: uma vez por leitura do menu, não a cada render
         var caminho = Nav.ToBaseRelativePath(endereco);
         _caminho = caminho;
         var atual = Daqui(caminho);

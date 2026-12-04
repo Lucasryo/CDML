@@ -378,3 +378,28 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 
 - O que aconteceu (v110, revisão da Qualidade do 7846feef): desfazer a falta chamava a regra de sempre da conta (`AlinharAsync`), que relança pela tabela. A conta cancelada pela falta podia ter o valor combinado no "Ajustar valor" (R$ 150 com a tabela a R$ 200) ou ser cortesia (R$ 0): o balcão voltaria a cobrar a tabela, sem aviso. A trilha ainda dizia "o preço não existia na marcação", o que era falso. No mesmo commit, o Design viu o botão da linha girando "gravando" com a confirmação aberta: o Botao gira enquanto o OnClick não termina, e o OnClick esperava a resposta da pergunta.
 - Regra: o desfazer de um ato que cancelou dinheiro lê o que ele cancelou e devolve aquilo (o valor, o ajuste, a cortesia), num lugar só da regra (`ContaDoAgendamento.VoltarDaFaltaSemSalvarAsync`), com a trilha e o motivo do desfazer. O teste no banco passa por cada forma do valor (tabela, combinado, cortesia), e a prova negativa troca pela regra de sempre. Botão que pergunta antes de gravar recebe `Gravando` ligado à gravação de verdade (`LinhasNaHora.Grava`), e o bUnit confere `aria-busy` com a pergunta aberta.
+
+## 59. Lista com ação na linha: `lista-fio--linhas` não quebra no celular
+
+- O que aconteceu (v111, Radar do dia): a linha "o que pede atenção" tinha selo, nome, o motivo e um botão dentro de `ul.lista-fio.lista-fio--linhas`. A variante `--linhas` põe o `li` em linha (flex-direction: row) e ganha da `.pilha` posta no próprio `li`; em 390 o botão "Completar a guia" saiu 77 px para fora do cartão. O robô filtrado (`TelaCortada.EspremidoPorDentroAsync`) pegou; no bUnit e em 1366 estava certo.
+- Regra: linha de lista com botão ou com frase longa usa `lista-fio` (coluna). `lista-fio--linhas` é só para a linha curta de uma frase (selo + texto). Tela nova com lista passa pelo robô em 390 antes da revisão.
+
+## 60. Média do histórico: dia sem atendimento não entra na conta
+
+- O que aconteceu (v111, Radar do dia): a média das 4 últimas semanas contava a semana que só tinha falta ou só um recebimento; na prévia a tela disse "a média foi de 0 atendimentos e R$ 0,00 recebido" e comparou o dia com zero.
+- Regra: comparação com o histórico só usa o dia que teve atendimento, e pede um mínimo de dias (`LimiaresDoRadar.SemanasMinimas`); sem base, a frase diz que ainda não há o que comparar, não mostra zero. O teste cobre a semana vazia e a base insuficiente.
+
+## 61. Robô local com a variável errada sai "pulado", não reprovado
+
+- O que aconteceu (v111): `CDML_ROBOS=1 dotnet test --filter ...` devolveu "Skipped: 3" em 1,5 s. O modo que roda o roteiro é `CDML_ROBOS=roteiro` (lição 10.4); com outro valor o robô nem abre o navegador.
+- Regra: no resultado do robô local, conferir "Passed: N" com N igual ao número de testes do filtro e "Skipped" ausente. "Pulado" não é prova.
+
+## 62. Juntar dois cadastros: a tabela do que passa é fechada por teste, e o salvar do meio vem antes de ler o resto
+
+- O que aconteceu (v111, juntar profissionais): o login não passava para o cadastro que fica. O índice único do usuário na agenda pedia soltar o login de um antes de dar ao outro, e o `SalvarAsync` no meio da operação deixava para trás as mudanças já feitas nas entidades carregadas antes dele. Na mesma rodada, "registros diferentes" nasceu como impedimento: o cadastro com o número errado nunca poderia ser juntado, nem corrigido (corrigir para o mesmo número é recusado como duplicado).
+- Regra: numa operação com um salvar intermediário, ele é o PRIMEIRO passo (soltar a chave única), e tudo o mais é lido depois dele. Toda entidade com `ProfissionalId` está numa de três listas do serviço (passa, passa se o que fica não tem, não passa, com o porquê), e um teste por reflexão cai quando nasce uma entidade fora delas. Impedimento só para o que tem saída na tela; divergência que a própria junção resolve é aviso na prévia.
+
+## 63. Correção do gerente passa pelo MESMO caminho do ato normal
+
+- O que aconteceu (v111, "o que faltou no dia a dia"): marcar atendido o que foi feito fora do sistema, um por um e o dia inteiro, podia virar um segundo "concluir" (sem pacote, sem retorno, sem guia). O lote num salvar só deixaria a recusa de um horário (mês fechado, guia) derrubar os outros.
+- Regra: a correção chama o método do ato normal com o motivo (`ConcluirAsync(..., foraDoSistema)`), e só a marca e a trilha mudam. O lote é um por um, cada um no salvar dele, e devolve os que entraram e a frase de cada recusa com a hora. Quais correções cabem em cada situação é regra pura do motor (`CorrecoesDoGerenteNaLinha.Possiveis`), com tabela de teste; a tela só desenha. O que não tem volta segura (desfazer o atendido, o cancelamento, a saída) fica de fora e é dito na entrega.

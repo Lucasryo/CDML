@@ -45,9 +45,10 @@ public sealed record AcessoInformado(ComoDarAcesso Como, string? Email = null, G
 
 /// <summary>Tudo o que o guia (ou as abas do editar) junta. Nulo num passo = não mexe nele.</summary>
 /// <param name="ProfissionalId">Nulo: profissional novo.</param>
+/// <param name="NaoEOMesmoQue">v111: os cadastros parecidos que quem cadastra disse serem de OUTRA pessoa. Sem isso, o parecido recusa o cadastro novo.</param>
 /// <param name="SemAcessoDeProposito">F4: no cadastro novo, o guia escolheu "Profissional sem acesso ao sistema" (o selo não cobra acesso).</param>
 public sealed record DadosDoProfissionalCompleto(Guid? ProfissionalId, DadosDoProfissional Quem, AgendaInformada? Agenda = null, AcessoInformado? Acesso = null,
-    ValoresDoProfissional? Valores = null, bool SemAcessoDeProposito = false);
+    ValoresDoProfissional? Valores = null, bool SemAcessoDeProposito = false, IReadOnlyList<Guid>? NaoEOMesmoQue = null);
 
 /// <summary>O que o "Cadastrar" gravou. A senha provisória aparece UMA vez (o Master passa pessoalmente).</summary>
 public sealed record ProfissionalCompletoGravado(Guid ProfissionalId, string Nome, string? EmailDoAcesso, string? SenhaProvisoria, FaltaNoProfissional Falta);

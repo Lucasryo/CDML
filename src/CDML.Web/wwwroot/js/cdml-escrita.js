@@ -1,0 +1,62 @@
+// A escrita no consultório (v111): os atalhos de texto do médico e o "Ir ao trecho" da conferência antes de assinar.
+// Atalhos: ouve o "input" dos campos ligados (AtalhosNoCampo.razor) e pergunta ao .NET se o que está antes do cursor expande.
+// A regra é uma só e mora no domínio (ExpansaoDeAtalho, com teste de tabela); aqui só há o filtro barato (um ";" perto do
+// cursor) para não ir ao servidor a cada letra. O ditado por voz e as calculadoras escrevem com um "input" sintético
+// (isTrusted falso): aí o atalho no fim do que entrou vale mesmo sem espaço depois.
+(function () {
+  "use strict";
+  var ligados = {}; // chave do componente → { dotnet, ids }
+  var expandindo = false;
+
+  function donoDe(id) {
+    for (var chave in ligados) {
+      if (ligados[chave].ids.indexOf(id) >= 0) return ligados[chave].dotnet;
+    }
+    return null;
+  }
+
+  document.addEventListener("input", function (ev) {
+    var el = ev.target;
+    if (expandindo || !el || !el.id || typeof el.selectionStart !== "number") return;
+    var dotnet = donoDe(el.id);
+    if (!dotnet) return;
+    var pos = el.selectionStart;
+    var antes = el.value.slice(0, pos);
+    var sinal = antes.lastIndexOf(";");
+    if (sinal < 0 || antes.length - sinal > 26) return;
+    dotnet.invokeMethodAsync("Expandir", antes, !ev.isTrusted).then(function (novo) {
+      // O começo do campo mudou enquanto a resposta vinha: não mexe.
+      if (typeof novo !== "string" || el.value.slice(0, pos) !== antes) return;
+      var depois = el.value.slice(pos);
+      var adiante = Math.max(0, (typeof el.selectionStart === "number" ? el.selectionStart : pos) - pos);
+      el.value = novo + depois;
+      try { el.setSelectionRange(novo.length + adiante, novo.length + adiante); } catch (e) { /* campo sem seleção */ }
+      expandindo = true;
+      try { el.dispatchEvent(new Event("input", { bubbles: true })); } finally { expandindo = false; }
+    }).catch(function () { /* circuito fora do ar: o texto fica como foi digitado */ });
+  });
+
+  // Põe o cursor no trecho apontado pela conferência. O campo pode estar para aparecer (o fluxo volta de passo): tenta por 1 s.
+  function irAoTrecho(alvo, inicio, tamanho, tentativa) {
+    var el = document.getElementById(alvo);
+    if (!el) {
+      if ((tentativa || 0) < 20) setTimeout(function () { irAoTrecho(alvo, inicio, tamanho, (tentativa || 0) + 1); }, 50);
+      return;
+    }
+    el.focus();
+    if (inicio >= 0 && typeof el.setSelectionRange === "function") {
+      try { el.setSelectionRange(inicio, inicio + Math.max(0, tamanho)); } catch (e) { /* campo sem seleção */ }
+      // Rola o campo até a linha do trecho (a conta é pela proporção do texto: basta para o trecho ficar à vista).
+      if (el.scrollHeight > el.clientHeight && el.value.length > 0) {
+        el.scrollTop = Math.max(0, el.scrollHeight * (inicio / el.value.length) - el.clientHeight / 2);
+      }
+    }
+    if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "center" });
+  }
+
+  window.cdmlEscrita = {
+    ligarAtalhos: function (chave, dotnet, ids) { ligados[chave] = { dotnet: dotnet, ids: ids || [] }; },
+    desligarAtalhos: function (chave) { delete ligados[chave]; },
+    irAoTrecho: function (alvo, inicio, tamanho) { irAoTrecho(alvo, inicio, tamanho, 0); }
+  };
+})();

@@ -1,0 +1,77 @@
+@using CDML.Aplicacao.Perguntas
+@* v111 "Pergunte ao CDML": o cartão da resposta dentro do Ctrl K. Em cima, como a frase foi entendida ("Recebido no balcão ·
+   ontem, 03/12 · PIX"); o número grande (dinheiro com algarismos de largura igual) ou a frase curta; a lista curta; e o botão
+   que leva à tela já filtrada (quem o desenha é o Comando, com as setas e o Enter da lista). Embaixo, "Não era isso?": o outro
+   período e o outro profissional, a um clique. Quando o nome casa com mais de um, o cartão pergunta qual. Sem dado clínico.
+   Robôs: data-resposta-do-comando="{Intencao}", data-entendido, data-resposta-valor, data-corrigir-periodo="{chave}" e
+   data-corrigir-profissional. *@
+
+<section class="comando__resposta" aria-label="Resposta" data-resposta-do-comando="@R.Intencao">
+    <p class="so-leitor" role="status">@Falado</p>
+    <p class="comando__entendido" data-entendido>@string.Join(" · ", R.Entendido)</p>
+    @if (R.Pergunta is not null)
+    {
+        <p class="comando__numero comando__numero--frase" data-resposta-pergunta>@R.Pergunta</p>
+    }
+    else if (R.Valor is { } valor)
+    {
+        <p class="comando__numero num" data-resposta-valor>@Formato.Dinheiro(valor)</p>
+    }
+    else if (R.Numero is not null)
+    {
+        <p class="comando__numero comando__numero--frase" data-resposta-valor>@R.Numero</p>
+    }
+    @if (R.Linhas is { Count: > 0 } linhas)
+    {
+        <ul class="comando__linhas" data-resposta-linhas>
+            @foreach (var l in linhas)
+            {
+                <li><span>@l.Texto</span>@if (l.Apoio is not null) {<span class="suave">@l.Apoio</span>}</li>
+            }
+        </ul>
+    }
+    @if (R.Mais is not null) {<p class="comando__mais">@R.Mais</p>}
+    @Itens
+    @if (R.Periodos is { Count: > 1 } || R.Profissionais is { Count: > 1 })
+    {
+        <div class="comando__corrigir" role="group" aria-labelledby="comando-nao-era-isso" @onkeydown="OnTeclaNaTroca">
+            <p class="comando__corrigir-titulo" id="comando-nao-era-isso">Não era isso?</p>
+            @if (R.Periodos is { Count: > 1 } periodos)
+            {
+                <div class="comando__trocas" role="group" aria-label="Período">
+                    @foreach (var o in periodos)
+                    {
+                        <button type="button" class="comando__troca" aria-pressed="@(o.Atual ? "true" : "false")" data-corrigir-periodo="@o.Correcao.Periodo"
+                                @onclick="() => OnCorrigir.InvokeAsync(o.Correcao)">@o.Rotulo</button>
+                    }
+                </div>
+            }
+            @if (R.Profissionais is { Count: > 1 } profissionais)
+            {
+                <div class="comando__trocas" role="group" aria-label="Profissional">
+                    @foreach (var o in profissionais)
+                    {
+                        <button type="button" class="comando__troca" aria-pressed="@(o.Atual ? "true" : "false")" data-corrigir-profissional="@o.Correcao.ProfissionalId"
+                                @onclick="() => OnCorrigir.InvokeAsync(o.Correcao)">@o.Rotulo</button>
+                    }
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public RespostaDaPergunta R { get; set; } = default!;
+
+    /// <summary>O botão da tela filtrada ou as escolhas ("qual paciente?"): itens da lista do Ctrl K (setas e Enter).</summary>
+    [Parameter] public RenderFragment? Itens { get; set; }
+
+    [Parameter] public EventCallback<CorrecaoDaPergunta> OnCorrigir { get; set; }
+
+    /// <summary>A tecla num botão de troca: o Ctrl K não a trata como Enter da lista.</summary>
+    [Parameter] public EventCallback<KeyboardEventArgs> OnTeclaNaTroca { get; set; }
+
+    /// <summary>O que o leitor de tela ouve quando a resposta chega.</summary>
+    private string Falado =>
+        $"{string.Join(", ", R.Entendido)}: {R.Pergunta ?? (R.Valor is { } v ? Formato.Dinheiro(v) : R.Numero ?? R.Destino?.Rotulo)}";
+}

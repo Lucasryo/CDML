@@ -1,0 +1,187 @@
+@page "/satisfacao"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDaSatisfacao.Ver)]
+@using CDML.Aplicacao.Analise.Satisfacao
+@using CDML.Dominio.Analise
+@inject IServicoDaSatisfacao Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<Satisfacao> Log
+@* Análise › Números e relatórios › Satisfação (v111), só de leitura e só para quem tem Satisfacao.Ver (Master e Gerente): o NPS
+   das notas que os pacientes deram no portal ("Como foi a consulta?"), com a conta à vista, mês a mês, por profissional, os
+   termos mais citados e os comentários (os de nota baixa primeiro, com "Abrir ficha"). A tela só desenha: faixa de cada nota,
+   conta e termos vêm de RegrasDaSatisfacao. Sem resposta, diz isso em vez de mostrar zero. Sem ação principal. *@
+
+<PageTitle>Satisfação · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Satisfação" Serve="Ver a nota que os pacientes deram à clínica no portal depois da consulta: o NPS, por mês e por profissional, e os comentários.">
+    <Acoes><Abas Itens="Periodos" Ativa="@_dias.ToString(Formato.PtBr)" AtivaChanged="TrocarPeriodoAsync" Rotulo="Período da satisfação" Seletor="true" /></Acoes>
+</CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.NumerosERelatorios" Ativa="satisfacao" />
+
+@if (_falha is { } falha)
+{
+    <FalhaAoCarregar Titulo="A satisfação não foi lida" Texto="@falha" OnTentarDeNovo="CarregarAsync" />
+}
+else if (_painel is null)
+{
+    <p class="so-leitor" role="status">Carregando a satisfação…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_painel.Conta.Respostas == 0)
+{
+    <div data-satisfacao-vazia><EstadoVazio Titulo="Nenhuma nota no período" Texto="@TextoDoVazio(_painel)" /></div>
+}
+else
+{
+    var d = _painel;
+    var c = d.Conta;
+    <p class="suave" data-periodo>Consultas de @Formato.Data(d.De) a @Formato.Data(d.Ate)</p>
+    <FaixaDeIndicadores Rotulo="Números da satisfação" Colunas="4">
+        <Indicador Rotulo="NPS" Indice="0" Apoio="@Formato.Quantos(c.Respostas, "resposta", "respostas")" data-numero="nps"><span data-conta>@Sinal(c.Nps)</span></Indicador>
+        <Indicador Rotulo="Promotores (9 e 10)" Indice="1" Apoio="@($"{c.Percentual(FaixaDoNps.Promotor)}% das respostas")" data-numero="promotores"><span data-conta>@c.Promotores</span></Indicador>
+        <Indicador Rotulo="Neutros (7 e 8)" Indice="2" Apoio="@($"{c.Percentual(FaixaDoNps.Neutro)}% das respostas")" data-numero="neutros"><span data-conta>@c.Neutros</span></Indicador>
+        <Indicador Rotulo="Detratores (0 a 6)" Indice="3" Apoio="@($"{c.Percentual(FaixaDoNps.Detrator)}% das respostas")" data-numero="detratores"><span data-conta>@c.Detratores</span></Indicador>
+    </FaixaDeIndicadores>
+    <p class="cartao" data-conta-do-nps>@ContaPorExtenso(d)</p>
+
+    <section class="secao" aria-labelledby="sat-mes" data-por-mes>
+        <h2 id="sat-mes" class="t-16">Por mês</h2>
+        <div class="tabela-caixa"><div class="tabela-rolagem">
+            <table class="tabela" data-tabela-rotulada>
+                <thead><tr><th scope="col">Mês da consulta</th><th scope="col" class="num">Respostas</th><th scope="col" class="num">Promotores</th><th scope="col" class="num">Neutros</th><th scope="col" class="num">Detratores</th><th scope="col" class="num">NPS</th></tr></thead>
+                <tbody>
+                    @foreach (var m in d.PorMes)
+                    {
+                        <tr data-mes="@($"{m.Ano}-{m.Mes:00}")">
+                            <td>@Formato.Mes(m.Ano, m.Mes)</td>
+                            <td class="num" data-rotulo="Respostas">@m.Conta.Respostas</td>
+                            <td class="num" data-rotulo="Promotores">@m.Conta.Promotores</td>
+                            <td class="num" data-rotulo="Neutros">@m.Conta.Neutros</td>
+                            <td class="num" data-rotulo="Detratores">@m.Conta.Detratores</td>
+                            <td class="num forte" data-rotulo="NPS">@Sinal(m.Conta.Nps)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div></div>
+    </section>
+
+    <section class="secao" aria-labelledby="sat-prof" data-por-profissional>
+        <h2 id="sat-prof" class="t-16">Por profissional</h2>
+        <div class="tabela-caixa"><div class="tabela-rolagem">
+            <table class="tabela" data-tabela-rotulada>
+                <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Respostas</th><th scope="col" class="num">Promotores</th><th scope="col" class="num">Neutros</th><th scope="col" class="num">Detratores</th><th scope="col" class="num">NPS</th></tr></thead>
+                <tbody>
+                    @foreach (var p in d.PorProfissional)
+                    {
+                        <tr data-profissional="@p.ProfissionalId">
+                            <td>@p.Nome</td>
+                            <td class="num" data-rotulo="Respostas">@p.Conta.Respostas</td>
+                            <td class="num" data-rotulo="Promotores">@p.Conta.Promotores</td>
+                            <td class="num" data-rotulo="Neutros">@p.Conta.Neutros</td>
+                            <td class="num" data-rotulo="Detratores">@p.Conta.Detratores</td>
+                            <td class="num forte" data-rotulo="NPS">@Sinal(p.Conta.Nps)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div></div>
+        <p class="t-12 suave">Com poucas respostas, o NPS de um profissional muda muito com uma nota só. Olhe o número de respostas antes de comparar.</p>
+    </section>
+
+    <section class="secao" aria-labelledby="sat-comentarios" data-comentarios>
+        <h2 id="sat-comentarios" class="t-16">Comentários</h2>
+        @if (d.TotalDeComentarios == 0)
+        {
+            <p class="suave" data-sem-comentarios>Nenhum paciente escreveu comentário no período.</p>
+        }
+        else
+        {
+            @if (d.Termos.Count > 0)
+            {
+                <div class="linha linha--quebra g-8" role="group" data-termos aria-label="Termos mais citados">
+                    <span class="t-12 suave">Termos mais citados:</span>
+                    @foreach (var t in d.Termos) {<span class="selo selo--contorno" data-termo="@t.Termo">@t.Termo · @t.Comentarios</span>}
+                </div>
+                <p class="t-12 suave">Contagem por regra: em quantos comentários a palavra aparece, sem acento nem maiúscula e sem palavras como "para" e "muito".</p>
+            }
+            <p class="t-12 suave" data-quantos-comentarios>@(d.Comentarios.Count < d.TotalDeComentarios ? $"Mostrando {d.Comentarios.Count} de {d.TotalDeComentarios}: os de nota baixa primeiro, depois os mais recentes." : "Os de nota baixa primeiro, depois os mais recentes.")</p>
+            @foreach (var x in d.Comentarios)
+            {
+                <article class="cartao pilha g-8" data-comentario="@x.AvaliacaoId" data-nota-baixa="@(x.NotaBaixa ? "sim" : "nao")">
+                    <div class="linha g-8">
+                        <span class="@($"selo num {(x.NotaBaixa ? "selo--erro" : RegrasDaSatisfacao.Faixa(x.Nota) == FaixaDoNps.Promotor ? "selo--sucesso" : string.Empty)}")" data-nota>Nota @x.Nota</span>
+                        <span class="cresce forte" data-paciente>@x.Paciente</span>
+                        @if (x.NotaBaixa && _podeAbrirFicha)
+                        {
+                            <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={x.PacienteId}")" data-acao="ficha">Abrir ficha</Botao>
+                        }
+                    </div>
+                    <p data-texto>@x.Texto</p>
+                    <p class="t-12 suave">Consulta de <span class="num">@Formato.Data(x.DataDaConsulta)</span> com @x.Profissional · respondido em <span class="num">@Formato.DataHora(x.RespondidoEm)</span></p>
+                </article>
+            }
+        }
+    </section>
+}
+
+@code {
+    private static readonly IReadOnlyList<Aba> Periodos = [new("30", "30 dias"), new("90", "90 dias"), new("365", "12 meses")];
+
+    private PainelDaSatisfacao? _painel;
+    private string? _falha;
+    private int _dias = 90;
+    private bool _podeAbrirFicha;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _podeAbrirFicha = PermissaoDasTelas.PodeAbrir(Usuario, "recepcao/pacientes");
+        await CarregarAsync();
+    }
+
+    private async Task TrocarPeriodoAsync(string id)
+    {
+        if (!int.TryParse(id, System.Globalization.NumberStyles.None, Formato.PtBr, out var dias) || dias == _dias) return;
+        _dias = dias;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        _falha = null;
+        _painel = null;
+        var hoje = Relogio.Hoje;
+        try
+        {
+            var r = await Servico.LerAsync(hoje.AddDays(-_dias), hoje);
+            if (r.Sucesso && r.Valor is { } painel) _painel = painel;
+            else _falha = r.Mensagem ?? "Os números não foram lidos. Nada foi alterado.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Satisfação: leitura falhou");
+            _falha = "Os números não foram lidos. Nada foi alterado.";
+        }
+    }
+
+    /// <summary>O NPS com o sinal à vista (+40, −20, 0); sem resposta, um traço.</summary>
+    private static string Sinal(int? nps) => nps switch
+    {
+        null => "—",
+        > 0 => $"+{nps}",
+        < 0 => $"{Formato.Menos}{Math.Abs(nps.Value)}",
+        _ => "0",
+    };
+
+    /// <summary>A conta do NPS escrita, para ninguém precisar adivinhar de onde saiu o número.</summary>
+    private static string ContaPorExtenso(PainelDaSatisfacao d)
+    {
+        var c = d.Conta;
+        var conta = $"NPS = ({c.Promotores} {Formato.Menos} {c.Detratores}) ÷ {c.Respostas} = {Sinal(c.Nps)}: promotores (notas 9 e 10) menos detratores (notas 0 a 6), sobre as respostas, em pontos de 100. "
+            + $"{Formato.Quantos(c.Respostas, "resposta", "respostas")}: {c.Promotores} de promotores, {c.Neutros} de neutros (7 e 8, não entram na subtração) e {c.Detratores} de detratores.";
+        return d.Pulos > 0 ? $"{conta} {Formato.Quantos(d.Pulos, "paciente escolheu", "pacientes escolheram")} \"Agora não\" e ficou fora da conta." : conta;
+    }
+
+    private static string TextoDoVazio(PainelDaSatisfacao d) => d.Pulos > 0
+        ? $"Nenhum paciente deu nota às consultas de {Formato.Data(d.De)} a {Formato.Data(d.Ate)} ({Formato.Quantos(d.Pulos, "escolheu", "escolheram")} \"Agora não\"). A pergunta aparece no portal, em Consultas, até 7 dias depois da consulta."
+        : $"Nenhum paciente deu nota às consultas de {Formato.Data(d.De)} a {Formato.Data(d.Ate)}. A pergunta aparece no portal, em Consultas, até 7 dias depois da consulta.";
+}

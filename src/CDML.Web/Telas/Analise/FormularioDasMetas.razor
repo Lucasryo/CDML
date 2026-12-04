@@ -1,0 +1,95 @@
+@using System.Globalization
+@using CDML.Aplicacao.Analise.Metas
+@using CDML.Dominio.Analise
+@inject IMetasDaClinica Servico
+@inject Notificacoes Notificacoes
+@* v111: o pop-out em que a gerência informa as metas do mês, da clínica ou do profissional escolhido na tela. Tudo é opcional
+   (campo em branco: não acompanha). A receita da clínica não se redigita aqui: é a meta de receita do mês, que já existe em
+   Indicadores e tem histórico. As regras (faixas, quem pode) estão no motor; aqui só o formulário. *@
+<Flutuante Aberto="@(Aberto && Painel is not null)" OnFechar="FecharAsync" Id="metas-da-clinica" Tipo="modal modal--acao" Titulo="Metas do mês"
+           Subtitulo="@(Painel is { } s ? $"{s.Alvo} · {Formato.Mes(s.Mes.Year, s.Mes.Month)}" : null)">
+    <ChildContent>
+        @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
+        <div class="acao-campos">
+            <CampoTexto Rotulo="Ocupação da agenda, no mínimo" Id="meta-ocupacao" Valor="@_ocupacao" ValorChanged="v => _ocupacao = v" Numerico="true" Selo="%" Exemplo="75" Opcional="true"
+                        Maximo="5" Erro="@(_r?.Erro("Ocupacao"))" data-foco />
+            <CampoTexto Rotulo="Faltas, no máximo" Id="meta-falta" Valor="@_falta" ValorChanged="v => _falta = v" Numerico="true" Selo="%" Exemplo="15" Opcional="true" Maximo="5" Erro="@(_r?.Erro("Falta"))" />
+            <CampoDinheiro Rotulo="Ticket médio" Id="meta-ticket" Valor="_ticket" ValorChanged="v => _ticket = v" Opcional="true" Erro="@(_r?.Erro("Ticket"))" />
+            @if (Painel?.ProfissionalId is not null)
+            {
+                <CampoDinheiro Rotulo="Receita do mês (produzido)" Id="meta-receita" Valor="_receita" ValorChanged="v => _receita = v" Opcional="true" Erro="@(_r?.Erro("Receita"))" />
+            }
+        </div>
+        @if (Painel is { ProfissionalId: null } clinica)
+        {
+            <p class="t-12 suave" data-receita-da-clinica>
+                Receita da clínica: @(clinica.ReceitaDaClinica is { } rc ? Formato.Dinheiro(rc) : "sem meta neste mês"). <a href="indicadores?definir=mensal">Mudar em Indicadores</a>
+            </p>
+        }
+        <p class="t-12 suave">Em branco: não acompanha. Vale neste mês e nos seguintes, até mudar.</p>
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="FecharAsync">Cancelar</Botao>
+        <Botao Tipo="principal" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-metas">Salvar metas</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public PainelDasMetas? Painel { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter] public EventCallback OnSalvo { get; set; }
+
+    private bool _estavaAberto;
+    private string? _ocupacao, _falta;
+    private decimal? _ticket, _receita;
+    private ResultadoDaAcao? _r;
+
+    protected override void OnParametersSet()
+    {
+        // Ao abrir, o formulário vem com a meta que vale (o sistema preenche o que sabe).
+        if (Aberto && !_estavaAberto && Painel is { } p)
+        {
+            _ocupacao = p.Valores.OcupacaoMinima?.ToString("0.#", PtBr);
+            _falta = p.Valores.FaltaMaxima?.ToString("0.#", PtBr);
+            _ticket = p.Valores.TicketMedio;
+            _receita = p.Valores.Receita;
+            _r = null;
+        }
+
+        _estavaAberto = Aberto;
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+
+    private async Task SalvarAsync()
+    {
+        if (Painel is not { } p) return;
+        var erros = new Dictionary<string, string>();
+        var ocupacao = Percentual(_ocupacao, "Ocupacao", erros);
+        var falta = Percentual(_falta, "Falta", erros);
+        if (erros.Count > 0)
+        {
+            _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", erros);
+            return;
+        }
+
+        var valores = new ValoresDaMeta(ocupacao, falta, _ticket, p.ProfissionalId is null ? null : _receita);
+        _r = CDML.Web.Ligacoes.Traducao.Acao(await Servico.DefinirAsync(new MetaInformada(p.ProfissionalId, valores)), "Metas salvas.");
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await OnSalvo.InvokeAsync();
+    }
+
+    /// <summary>"75", "75,5" ou vazio; outra coisa marca o campo (a faixa de 1 a 100 é do motor).</summary>
+    private static decimal? Percentual(string? texto, string campo, Dictionary<string, string> erros)
+    {
+        var limpo = texto?.Trim().TrimEnd('%').Trim();
+        if (string.IsNullOrEmpty(limpo)) return null;
+        if (decimal.TryParse(limpo, NumberStyles.Number, PtBr, out var valor)) return valor;
+        erros[campo] = "Digite só o número, de 1 a 100.";
+        return null;
+    }
+}

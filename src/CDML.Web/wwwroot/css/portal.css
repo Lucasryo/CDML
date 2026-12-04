@@ -68,6 +68,8 @@
 @media (max-width: 599px) {
   .portal__acoes-proposta { flex-direction: column-reverse; align-items: stretch; }
   .portal__acoes-proposta .botao { width: 100%; }
+  /* "Vou me atrasar": as opções na ordem em que se lê (10, 20, 30), não invertidas como a proposta (ação principal em cima). */
+  [data-vou-me-atrasar] .portal__acoes-proposta { flex-direction: column; }
 }
 .portal__valor { font-size: var(--texto-20); }
 .portal__total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--esp-16); margin: 0; }
@@ -93,7 +95,8 @@
 .portal__pix-qr { align-self: center; width: var(--larg-200); max-width: 100%; aspect-ratio: 1; }
 .portal__pix-qr svg { width: 100%; height: 100%; }
 .portal__pix-codigo { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; }
-.portal__pix-texto { width: 100%; font-family: var(--numeros); font-size: var(--texto-12); overflow-wrap: anywhere; word-break: break-all; resize: none; }
+/* Campo de 16 px no toque (o celular não amplia a tela ao tocar no código). */
+.portal__pix-texto { width: 100%; font-family: var(--numeros); font-size: var(--texto-16); line-height: var(--linha-24); overflow-wrap: anywhere; word-break: break-all; resize: none; }
 
 /* Documento: a folha A4 encolhe no celular (sem rolagem de lado) e fica em tamanho real na tela larga. */
 .portal__acoes-documento { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
@@ -144,3 +147,26 @@
 .portal__atalho > .icone { flex: none; color: var(--cor-texto-suave); }
 /* Horários e "Ver horários": botões de contorno de verdade (antes, sem variante, pareciam texto solto). */
 .portal__grade-horarios .portal__horario { width: 100%; padding: 0; }
+
+/* ── Pré-consulta (v111): uma pergunta por tela, com toque de 48 e texto de 16. As opções são linhas inteiras de toque; a
+   escolhida fica marcada pelo ponto do próprio campo e pelo fundo (nunca só pela cor). A ação principal vem primeiro no
+   celular (ao alcance do polegar) e à direita na tela larga. */
+.portal__pergunta { display: block; padding: 0; margin: 0 0 var(--esp-8); font-family: var(--fonte-titulo); font-size: var(--texto-20); line-height: var(--linha-20);
+  font-weight: var(--peso-forte); color: var(--cor-texto); overflow-wrap: anywhere; }
+.portal__opcoes { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; margin: 0; padding: 0; border: 0; }
+.portal__opcao { display: flex; align-items: center; gap: var(--esp-16); min-height: var(--controle-48); padding: var(--esp-8) var(--esp-16);
+  background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-16); font-size: var(--texto-16); cursor: pointer; }
+.portal__opcao input { flex: none; width: var(--esp-24); height: var(--esp-24); margin: 0; accent-color: var(--cor-acao); }
+.portal__opcao:hover { background: var(--cor-hover); }
+.portal__opcao:has(input:checked) { background: var(--cor-acao-suave); border-color: var(--cor-acao); font-weight: var(--peso-forte); }
+.portal__opcao:focus-within { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--esp-4); }
+.portal__resposta { font-size: var(--texto-16); white-space: pre-line; }
+/* O resumo da pré-consulta: o "Mudar" fica sempre à direita, na mesma linha, mesmo com a resposta longa (que quebra dentro da coluna dela). */
+[data-resumo-da-pre-consulta] .portal__item { flex-wrap: nowrap; }
+[data-resumo-da-pre-consulta] .portal__item > div { flex: 1 1 0; }
+[data-resumo-da-pre-consulta] .portal__item > .botao { flex: none; }
+.portal__acoes-passo { display: flex; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start; gap: var(--esp-8); }
+@media (max-width: 599px) {
+  .portal__acoes-passo { flex-direction: column; align-items: stretch; }
+  .portal__acoes-passo .botao { width: 100%; }
+}

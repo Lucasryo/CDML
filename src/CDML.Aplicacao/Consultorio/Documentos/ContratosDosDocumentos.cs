@@ -11,6 +11,7 @@ namespace CDML.Aplicacao.Consultorio;
 /// <summary>O documento como o profissional escreve. Cada tipo usa só o que precisa (o domínio confere).</summary>
 /// <param name="Itens">Só na receita de controle especial.</param>
 /// <param name="ModeloId">O modelo de onde o texto veio (termo de consentimento), para a trilha.</param>
+/// <param name="Medidas">v111, só no laudo: as medidas que o médico informou, guardadas junto do documento.</param>
 public sealed record DocumentoInformado(
     TipoDeDocumentoClinico Tipo,
     string? Titulo = null,
@@ -19,7 +20,8 @@ public sealed record DocumentoInformado(
     string? Cid = null,
     bool CidAutorizadoPeloPaciente = false,
     IReadOnlyList<string>? Itens = null,
-    Guid? ModeloId = null);
+    Guid? ModeloId = null,
+    IReadOnlyList<MedidaDoLaudo>? Medidas = null);
 
 /// <summary>
 /// O documento pronto para a tela e para o papel, com quem emitiu e os dados da clínica (da configuração). O paciente vai com
@@ -46,7 +48,8 @@ public sealed record DocumentoClinicoNaTela(
     string? NumeroNaCentral = null,
     string? CodigoDeConferencia = null,
     IReadOnlyList<CampoDaFicha>? DadosDoPaciente = null,
-    Guid? ProfissionalId = null);
+    Guid? ProfissionalId = null,
+    IReadOnlyList<MedidaDoLaudo>? Medidas = null);
 
 /// <summary>
 /// A clínica no rodapé de todo documento impresso do consultório: nome, endereço, telefone e CNPJ, da configuração (Configuração ›

@@ -103,6 +103,9 @@ public sealed class MensagemDeWhatsApp
 
     public Guid? ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     /// <summary>Na oferta de vaga: o pedido da lista de espera que originou a oferta (da frente da agenda).</summary>
     public Guid? ReferenciaId { get; private set; }
 

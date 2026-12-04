@@ -1,0 +1,61 @@
+@using CDML.Aplicacao.Recepcao.Apoio
+@inject IServicoDoMelhorHorario Servico
+@inject ILogger<MelhorHorarioDoPaciente> Log
+@* v111, "Melhor horário para este paciente": no Agendar, depois de escolhidos o paciente e o profissional, uma linha de apoio
+   acima dos horários ("Costuma vir às terças de manhã (veio 6 de 7 vezes); nas sextas à tarde faltou 2 de 3.") e uma marca nos
+   livres desse dia da semana e turno. A regra é do histórico do próprio paciente (RegraDoMelhorHorario), fixa e explicável.
+   SÓ SUGERE: nenhum horário some, fica apagado ou é recusado por causa dela (LGPD, art. 20). Histórico curto: não aparece.
+   Envolve a EscolhaDeHorario e entrega a marca em cascata (RealceDasHoras); a tela do Agendar não guarda nada.
+   Robôs: [data-melhor-horario], .hora--prefere e [data-legenda-prefere] dentro da EscolhaDeHorario. *@
+
+@if (_preferencia is { } p)
+{
+    <p class="t-12 suave melhor-horario" data-melhor-horario title="@p.PorQue"><span class="melhor-horario__marca" aria-hidden="true"></span><span>@p.Frase</span></p>
+}
+<CascadingValue Value="_realce">@ChildContent</CascadingValue>
+
+@code {
+    [Parameter] public Guid? PacienteId { get; set; }
+
+    [Parameter] public Guid? ProfissionalId { get; set; }
+
+    /// <summary>A escolha de dia e hora (EscolhaDeHorario), que recebe a marca.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    public const string Legenda = "período em que este paciente costuma vir";
+
+    private PreferenciaDeHorario? _preferencia;
+    private RealceDasHoras? _realce;
+    private Guid? _lido;
+    private int _pedido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Só depois do paciente E do profissional; trocar o profissional não relê (a preferência é do paciente).
+        var paciente = ProfissionalId is null ? null : PacienteId;
+        if (paciente == _lido) return;
+        _lido = paciente;
+        var pedido = ++_pedido;
+        if (paciente is not { } id)
+        {
+            Guardar(null);
+            return;
+        }
+
+        try
+        {
+            var lida = await Servico.DoPacienteAsync(id);
+            if (pedido == _pedido) Guardar(lida);
+        }
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Melhor horário: o histórico do paciente não foi lido"))
+        {
+            if (pedido == _pedido) Guardar(null);
+        }
+    }
+
+    private void Guardar(PreferenciaDeHorario? p)
+    {
+        _preferencia = p;
+        _realce = p is null ? null : new RealceDasHoras(p.Prefere, Legenda);
+    }
+}

@@ -1,0 +1,126 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Aplicacao.Portal
+@using CDML.Dominio.Consultorio
+@using CDML.Web.Telas.Consultorio.Clinico
+@inject IServicoDaPreConsulta PreConsultas
+@inject IClinicoNaTela Clinico
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject Dialogos Dialogos
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<PreConsultaNoAtendimento> Log
+@* v111: o cartão "O paciente contou". O que o paciente respondeu pelo portal antes de vir (pré-consulta), com a data, para o
+   médico abrir o atendimento com isso lido. "Copiar para a evolução" insere um parágrafo editável; a alergia informada NÃO entra
+   sozinha no cadastro: o médico confirma em "Registrar alergia" (o serviço de alergias de sempre). Só para quem lê o prontuário,
+   e a leitura fica em "Quem leu o prontuário" (o serviço decide e registra). Sem pré-consulta enviada, nada aparece. *@
+@if (_falhou)
+{
+    <section class="cartao pilha g-8" aria-labelledby="at-pre-consulta" data-pre-consulta="falha">
+        <h2 id="at-pre-consulta" class="cartao__titulo">O paciente contou</h2>
+        <p class="t-12 suave">Não consegui ler a pré-consulta deste horário.</p>
+        <Botao Tipo="texto" Compacto="true" OnClick="LerAsync" data-acao="ler-pre-consulta-de-novo">Tentar de novo</Botao>
+    </section>
+}
+else if (_pre is { } p)
+{
+    <section class="cartao pilha g-8" aria-labelledby="at-pre-consulta" data-pre-consulta="@p.Id">
+        <h2 id="at-pre-consulta" class="cartao__titulo">O paciente contou</h2>
+        <p class="t-12 suave num" data-respondida-em>Pelo portal, em @Formato.DataHora(p.RespondidaEm)@(p.AtualizadaEm > p.RespondidaEm ? $" · mudou em {Formato.DataHora(p.AtualizadaEm)}" : string.Empty)</p>
+        @foreach (var l in p.Linhas)
+        {
+            <div data-resposta-do-paciente>
+                <p class="t-12 suave">@l.Rotulo</p>
+                <p class="pre-linha">@l.Texto</p>
+            </div>
+        }
+        @if (p.AlergiaInformada is { } alergia)
+        {
+            <div class="pilha g-8" data-alergia-informada="@alergia">
+                @if (p.AlergiaJaRegistrada || _registrada)
+                {
+                    <p class="t-12 suave" data-alergia-registrada>@alergia já está nas alergias da ficha.</p>
+                }
+                else if (p.PodeCopiar)
+                {
+                    <p class="t-12 suave">A alergia informada ainda não está na ficha.</p>
+                    <div><Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="RegistrarAlergiaAsync" Gravando="_gravandoAlergia" RotuloAoGravar="Registrando…" data-acao="registrar-alergia">Registrar alergia</Botao></div>
+                }
+            </div>
+        }
+        @if (p.PodeCopiar)
+        {
+            <div><Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="CopiarAsync" RotuloAoGravar="Copiando…" data-acao="copiar-pre-consulta">Copiar para a evolução</Botao></div>
+        }
+        @if ((_copiadaEm ?? p.CopiadaEm) is { } copiada) {<p class="t-12 suave num" role="status" data-pre-consulta-copiada>Copiada para a evolução em @Formato.DataHora(copiada).</p>}
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid AtendimentoId { get; set; }
+
+    /// <summary>O parágrafo ("Paciente refere, em pré-consulta pelo portal: …") para a tela pôr na evolução, editável.</summary>
+    [Parameter] public EventCallback<string> AoCopiar { get; set; }
+
+    /// <summary>A alergia entrou na ficha: a tela relê o que mostra das alergias.</summary>
+    [Parameter] public EventCallback AoRegistrarAlergia { get; set; }
+
+    private CartaoDaPreConsulta? _pre;
+    private Guid _lido;
+    private bool _falhou, _registrada, _gravandoAlergia;
+    private DateTimeOffset? _copiadaEm;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == AtendimentoId) return;
+        _lido = AtendimentoId;
+        (_registrada, _copiadaEm) = (false, null);
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        try
+        {
+            _pre = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDaPreConsulta.PreConsulta) ? await PreConsultas.DoAtendimentoAsync(AtendimentoId) : null;
+            _falhou = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+        {
+            Log.LogWarning(ex, "Pré-consulta do atendimento {AtendimentoId} não lida", AtendimentoId);
+            _falhou = true;
+        }
+    }
+
+    private async Task CopiarAsync()
+    {
+        var r = await PreConsultas.CopiarParaAEvolucaoAsync(AtendimentoId);
+        if (!r.Sucesso || r.Valor is not { } paragrafo)
+        {
+            Notificacoes.Erro(r.Mensagem ?? "A pré-consulta não foi copiada. Tente de novo.");
+            return;
+        }
+
+        _copiadaEm = Relogio.Agora;
+        await AoCopiar.InvokeAsync(paragrafo);
+        Notificacoes.Sucesso("Copiado para a evolução. Confira e edite antes de finalizar.");
+    }
+
+    private async Task RegistrarAlergiaAsync()
+    {
+        if (_pre is not { AlergiaInformada: { } alergia } p) return;
+        if (!await Dialogos.ConfirmarAsync($"Registrar alergia a {alergia}?", "Foi o paciente que informou pelo portal. Confirme com ele: a alergia entra na ficha com o seu nome e passa a alertar na receita.", "Registrar alergia")) return;
+        _gravandoAlergia = true;
+        try
+        {
+            var r = await Clinico.AdicionarProblemaAsync(p.PacienteId, new AlergiaOuProblemaInformado(TipoDeProblema.Alergia, alergia));
+            if (!r.Ok) { Notificacoes.Erro(r.FraseSemCampo); return; }
+            _registrada = true;
+            Notificacoes.Sucesso("Alergia registrada na ficha.");
+            await AoRegistrarAlergia.InvokeAsync();
+        }
+        finally
+        {
+            _gravandoAlergia = false;
+        }
+    }
+}

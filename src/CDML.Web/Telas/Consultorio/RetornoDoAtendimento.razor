@@ -41,13 +41,16 @@
     /// <summary>O retorno sugerido por um kit (dono, 22/11/2026): entra no campo "Em quantos dias", editável; nada é pedido sozinho.</summary>
     [Parameter] public int? DiasSugeridos { get; set; }
 
+    /// <summary>v111: muda quando o retorno foi pedido por fora deste cartão (a ficha do que o médico escreveu): o cartão relê.</summary>
+    [Parameter] public int Revisao { get; set; }
+
     private int? _sugeridoAplicado;
 
     private RetornoPedido? _pedido;
     private string? _dias;
     private string? _orientacao;
     private ResultadoDaAcao? _r;
-    private Guid _carregado;
+    private (Guid, int) _carregado;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -57,8 +60,8 @@
             _dias = sugerido.ToString(Formato.PtBr);
         }
 
-        if (_carregado == Atendimento.Id) return;
-        _carregado = Atendimento.Id;
+        if (_carregado == (Atendimento.Id, Revisao)) return;
+        _carregado = (Atendimento.Id, Revisao);
         _pedido = await Servico.RetornoAsync(Atendimento.Id);
     }
 

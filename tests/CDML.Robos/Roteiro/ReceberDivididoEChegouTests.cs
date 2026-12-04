@@ -35,7 +35,8 @@ public sealed class ReceberDivididoEChegouTests(AmbienteDosRobos ambiente) : Rob
                 (await p.Locator("[data-acao-rapida=chegada].botao--secundario").CountAsync()).Should().BeGreaterThan(0, "prova negativa: os outros existem");
 
             s.Passo("Chegou de um particular a receber → Próximo: receber → Dividir");
-            var linha = p.Locator("tbody tr, [data-linha]").Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).Filter(new() { Has = p.Locator("[data-acao-rapida=receber]") }).First;
+            var linha = p.Locator("tbody tr, [data-linha]").Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).Filter(new() { Has = p.Locator("[data-acao-rapida=receber]") })
+                .Filter(new() { HasNot = p.Locator("[data-acao=escolher-o-tipo]") }).First;   // com preço: o "escolher o tipo" (sem preço) não tem o que dividir, e a ordem dos dois muda com a hora
             await linha.Locator("[data-acao-rapida=chegada]").ClickAsync();
             var fluxo = p.Locator("[data-fluxo=fluxo-chegada]");
             await Expect(fluxo).ToBeVisibleAsync(new() { Timeout = 15_000 });

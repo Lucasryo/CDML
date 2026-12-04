@@ -500,3 +500,20 @@
 
 /* v102: o histórico de evoluções no pop-out (todas à vista; o clique abre o texto inteiro). Rola por dentro com muitas importadas. */
 .evolucoes-indice { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--esp-8); max-height: calc(var(--esp-64) * 2); overflow-y: auto; }
+
+/* ───── v111, Copiloto do consultório. "Antes de entrar": o cartão curto do topo do atendimento (a lista é a do "O que mudou");
+   cada linha é um alvo inteiro que leva ao detalhe. "Ações do que você escreveu": as fichas sob a evolução. ───── */
+.antes-de-entrar { display: flex; flex-direction: column; gap: var(--esp-16); }
+.antes-de-entrar__cab { display: flex; align-items: center; gap: var(--esp-16); }
+.antes-de-entrar__lista > dd { display: block; }
+.antes-de-entrar__linha { display: flex; flex-direction: column; gap: var(--esp-4); width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; text-align: left; text-decoration: none; overflow-wrap: anywhere; }
+a.antes-de-entrar__linha, button.antes-de-entrar__linha { cursor: pointer; border-radius: var(--raio-4); }
+a.antes-de-entrar__linha:hover, button.antes-de-entrar__linha:hover { color: var(--cor-acao-texto); }
+.antes-de-entrar__apoio { font-size: var(--texto-12); line-height: var(--esp-16); }
+.fichas-do-texto { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
+.fichas-do-texto__ficha { display: inline-flex; align-items: center; gap: var(--esp-4); min-width: 0; }
+.fichas-do-texto__trecho { display: flex; flex-direction: column; gap: var(--esp-4); margin: 0; overflow-wrap: anywhere; }
+@media (pointer: coarse), (max-width: 1023px) {
+  a.antes-de-entrar__linha, button.antes-de-entrar__linha { min-height: var(--controle-48); justify-content: center; }
+}

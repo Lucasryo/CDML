@@ -25,6 +25,16 @@ public sealed partial class RecepcaoDaPrevia
         return new DocumentosProfissionais(dados, new QuemEmiteNaPrevia(usuario), relogio);
     }
 
+    /// <summary>v111: o documento emitido em nome (pelo id de origem) foi cancelado na central fictícia.</summary>
+    public bool CanceladoNaPrevia(IServiceProvider sp, Guid origemId)
+    {
+        var (dados, _, _) = Partes(sp);
+        lock (_trava)
+        {
+            return dados.Ler<DocumentoNaCentralDeDocumentos>().Any(d => d.OrigemId == origemId && d.CanceladoEm != null);
+        }
+    }
+
     /// <summary>
     /// A emissão em nome na prévia (o consultório da prévia guarda a folha em memória): registra na central fictícia, com quem
     /// assina e quem emitiu, para a lista e o sino. Devolve o nome do assinante, ou nulo quando ele não pode assinar.

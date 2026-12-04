@@ -41,6 +41,7 @@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/chat.css")" />@* o chat da equipe (ícone ao lado do sino e o painel) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/celular.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/portal.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/portal-depois.css")" />@* v111: "Depois da consulta" e a nota de 0 a 10 *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/impressao-a4.css")" />
     }
     else
@@ -49,10 +50,12 @@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/reconexao.css")" />@* a reconexão com o servidor, em português *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/componentes.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/escolhas.css")" />@* v108: lista, grade de opções, dias e horários *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/perguntas.css")" />@* v111: Pergunte ao CDML (o cartão da resposta no Ctrl K) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/faturamento.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/guias.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/recepcao.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/recepcao-fila.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/recepcao-agora.css")" />@* v111: Agora, história do horário e melhor horário *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/relacionamento.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/mesa.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/balcao.css")" />
@@ -71,9 +74,11 @@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/consultorio-v8.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/recepcao-v8a.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/consultorio-documentos.css")" />
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/escrita.css")" />@* v111: conferir antes de assinar, atalhos de texto e busca no prontuário *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/manual.css")" />@* o manual visual (Configuração › Manual visual, v98 item 17) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/treinamento.css")" />@* a aba Treinamento (vídeos por perfil) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/painel-do-paciente.css")" />@* o painel do paciente no atendimento (fase 2 da nova evolução) *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/corpo-no-tempo.css")" />@* v111: "O corpo no tempo" (mapa do corpo) e "Antes e depois" (fotos da ficha) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/chat.css")" />@* o chat da equipe (ícone ao lado do sino e o painel) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/celular.css")" />@* celular e tablet (abaixo de 1024): pop-out em tela cheia, sem zoom ao digitar *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/moldura.css")" />@* a moldura: trilho dos setores, barra do setor, barra flutuante e gaveta do celular *@
@@ -93,6 +98,8 @@
     <script src="@Arquivos.Endereco("js/cdml-painel-de-chamada.js")"></script>@* o som do painel da sala de espera, só depois de alguém tocar na tela (window.cdmlPainel) *@
     <script src="@Arquivos.Endereco("js/webcam.js")"></script>@* a foto do paciente pela webcam do balcão, sem serviço externo (window.cdmlWebcam) *@
     <script src="@Arquivos.Endereco("js/cdml-ditado.js")"></script>@* o ditado por voz do atendimento, pelo reconhecimento do próprio navegador (window.cdmlDitado) *@
+    <script src="@Arquivos.Endereco("js/cdml-antes-e-depois.js")"></script>@* v111: o divisor do "Antes e depois" (só leva o valor do controle para o corte da foto) *@
+    <script src="@Arquivos.Endereco("js/cdml-escrita.js")"></script>@* v111: atalhos de texto nos campos de escrita e o "Ir ao trecho" da conferência (window.cdmlEscrita) *@
     <script src="@Arquivos.Endereco("js/cdml-pwa.js")"></script>@* o app no celular: service worker (só HTTPS, só estático e a página "sem internet") e o "Instalar no celular" *@
     @* A reconexão em português (dono, 24/11/2026). v106 (defeito da produção, 02/12/2026): caiu o circuito, o aviso BLOQUEIA a tela
        (cliques sem servidor não gravam e não podem parecer gravar) e a página recarrega sozinha; o cdml-reconexao.js decide quando. *@

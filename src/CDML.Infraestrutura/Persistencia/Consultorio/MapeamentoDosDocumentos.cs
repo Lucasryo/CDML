@@ -28,6 +28,8 @@ internal sealed class MapeamentoDoDocumentoClinico : IEntityTypeConfiguration<Do
         b.Property(d => d.Especialidade).HasMaxLength(DocumentoClinico.EspecialidadeMaxima);
         b.Property(d => d.Cid).HasMaxLength(5);
         b.Property(d => d.Itens).IsRequired();
+        // v111: as medidas do laudo, estruturadas (coluna nova e anulável; os documentos que já existem ficam sem).
+        b.Property(d => d.Medidas).HasColumnType("jsonb");
         b.Property(d => d.ProfissionalNome).HasMaxLength(200).IsRequired();
         b.HasIndex(d => d.Codigo).IsUnique();
         b.HasIndex(d => d.AtendimentoId);

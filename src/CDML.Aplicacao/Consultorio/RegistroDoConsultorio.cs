@@ -17,11 +17,16 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IServicoDoConsultorio, ServicoDoConsultorio>();
         servicos.AddScoped<IConsultasDoConsultorio, ConsultasDoConsultorio>();
         servicos.AddScoped<IServicoDosExamesTrazidos, ServicoDosExamesTrazidos>();
+        // v111, Copiloto do consultório: o "Antes de entrar" sobre as leituras que já existem (nenhuma tabela nova).
+        servicos.AddScoped<Copiloto.IServicoDoAntesDeEntrar, Copiloto.ServicoDoAntesDeEntrar>();
+        // v111: a pré-consulta do portal (o paciente responde, o médico lê no atendimento, a recepção só vê o selo).
+        servicos.AddScoped<Portal.IServicoDaPreConsulta, Portal.ServicoDaPreConsulta>();
         servicos.AddScoped<IServicoDoAtendimentoV8, ServicoDoAtendimentoV8>();
         servicos.AddScoped<IAgendaDoMedico, ServicoDaAgendaDoMedico>();
         servicos.AddScoped<IServicoDosDocumentos, ServicoDosDocumentos>();
         servicos.AddScoped<IDocumentosProfissionais, DocumentosProfissionais>();
         servicos.AddScoped<IConsultasDosDocumentos, ConsultasDosDocumentos>();
+        servicos.AddScoped<IMedidasDosLaudos, MedidasDosLaudos>(); // v111: as medidas dos laudos anteriores (comparar)
 
         // O núcleo clínico: alergias e problemas, central de documentos e leituras do prontuário (LGPD). A base de medicamentos é
         // o catálogo inicial até a DCB da ANVISA entrar.
@@ -32,6 +37,8 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IServicoDasEvolucoes, ServicoDasEvolucoes>();
         // Os kits por diagnóstico do médico (dono, 22/11/2026).
         servicos.AddScoped<IServicoDosKits, ServicoDosKits>();
+        // v111, a escrita: atalhos de texto, a trilha do "Conferir antes de assinar" e a busca no prontuário.
+        servicos.AddScoped<Escrita.IServicoDaEscrita, Escrita.ServicoDaEscrita>();
         servicos.AddScoped<IConsultasDoClinico, ConsultasDoClinico>();
         servicos.AddScoped<IServicoDaSala, ServicoDaSala>();
         servicos.TryAddSingleton<Portas.ICatalogoDeMedicamentos, Portas.CatalogoDeMedicamentosInicial>();

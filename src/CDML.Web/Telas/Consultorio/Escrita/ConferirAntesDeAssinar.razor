@@ -1,0 +1,170 @@
+@using CDML.Aplicacao.Consultorio.Escrita
+@inject IEscritaNaTela Servico
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject IJSRuntime JS
+@inject ILogger<ConferirAntesDeAssinar> Log
+@* "Conferir antes de assinar" (v111): ao finalizar a evolução ou emitir o documento, as regras do PRÓPRIO texto
+   (ConferenciaAntesDeAssinar, na Aplicação) apontam o que parece erro de escrita: lado trocado, medida sem unidade, data errada,
+   campo do modelo sem preencher, nome de outro paciente, laudo sem conclusão, atestado sem dias. Só avisa: "Seguir" está sempre
+   à mão, e nada aqui sugere conduta. Cada aviso mostra o trecho, "Ir ao trecho" e "Está certo". Quem chama pergunta
+   PodeSeguirAsync antes de assinar; com aviso em aberto a resposta é não e a lista abre (pop-out grande no atendimento; no
+   lugar, dentro do fluxo do documento, que já é um pop-out). "Seguir" chama OnSeguir e a tela repete a ação. A trilha guarda
+   que a conferência rodou, o que foi dispensado e o que seguiu em aberto (só o nome das regras). *@
+
+@if (NoLugar)
+{
+    @if (_aberto)
+    {
+        <section class="cartao pilha g-16 entra" aria-label="Conferir antes de assinar" data-conferir-antes-de-assinar>
+            <div class="pilha g-4"><h3 class="t-16 forte">Conferir antes de assinar</h3><p class="t-12 suave">@Explicacao</p></div>
+            @Lista()
+            <div class="linha linha--quebra g-8">@Acoes()</div>
+        </section>
+    }
+}
+else
+{
+    <Flutuante Aberto="_aberto" OnFechar="Fechar" Id="conferir-antes-de-assinar" Tipo="modal modal--acao modal--detalhe" Titulo="Conferir antes de assinar"
+               Subtitulo="@Explicacao" Atributos="@(new Dictionary<string, object> { ["data-conferir-antes-de-assinar"] = "" })">
+        <Miniatura><Icone Nome="check" /></Miniatura>
+        <ChildContent>@Lista()</ChildContent>
+        <Rodape>@Acoes()</Rodape>
+    </Flutuante>
+}
+
+@code {
+    private const string Explicacao = "Só um aviso: o texto é seu. Marque o que está certo ou volte ao trecho.";
+
+    /// <summary>O id do campo de texto conferido: é para onde o "Ir ao trecho" leva.</summary>
+    [Parameter, EditorRequired] public string Alvo { get; set; } = string.Empty;
+
+    /// <summary>Dentro de outro pop-out (o fluxo do documento), a lista aparece no lugar, sem pop-out sobre pop-out.</summary>
+    [Parameter] public bool NoLugar { get; set; }
+
+    [Parameter] public string RotuloDeSeguir { get; set; } = "Seguir assim";
+
+    /// <summary>"Seguir": a tela repete a ação (finalizar, emitir); o PodeSeguirAsync seguinte responde sim.</summary>
+    [Parameter] public EventCallback OnSeguir { get; set; }
+
+    /// <summary>Antes de pôr o cursor no trecho (o fluxo do documento volta ao passo do texto).</summary>
+    [Parameter] public EventCallback<AvisoDaConferencia> OnIrAoTrecho { get; set; }
+
+    private readonly Dictionary<string, RegraDaConferencia> _dispensados = new(StringComparer.Ordinal);
+    private IReadOnlyList<AvisoDaConferencia> _avisos = [];
+    private bool _aberto;
+    private bool? _ligado;
+    private string? _liberado;
+    private string _assinatura = string.Empty;
+    private ConferenciaFeita? _pendente;
+
+    /// <summary>
+    /// Roda a conferência. Verdadeiro: pode assinar (sem aviso em aberto, ou a pessoa escolheu seguir com este mesmo texto), e a
+    /// trilha fica pronta para o RegistrarAsync. Falso: há aviso em aberto e a lista abriu. Nunca impede: a falha da própria conferência deixa seguir.
+    /// </summary>
+    public async Task<bool> PodeSeguirAsync(TextoAConferir texto, Guid? atendimentoId, Guid? pacienteId, string oQue)
+    {
+        ArgumentNullException.ThrowIfNull(texto);
+        try
+        {
+            _ligado ??= await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDaEscrita.ConferirAntesDeAssinar);
+            if (_ligado != true) return true;
+            var todos = ConferenciaAntesDeAssinar.Conferir(texto);
+            var emAberto = todos.Where(a => !_dispensados.ContainsKey(a.Chave)).ToList();
+            var assinatura = $"{texto.Tipo}|{texto.Titulo}|{texto.Dias}|{texto.Texto}";
+            if (emAberto.Count == 0 || _liberado == assinatura)
+            {
+                _aberto = false;
+                _liberado = null;
+                StateHasChanged();
+                var dispensados = todos.Where(a => _dispensados.ContainsKey(a.Chave)).Select(a => a.Regra).ToList();
+                // A trilha só entra DEPOIS que a ação deu certo (RegistrarAsync): tentativa cancelada ou recusada não grava nada.
+                _pendente = new ConferenciaFeita(atendimentoId, pacienteId, oQue, todos.Select(a => a.Regra).ToList(), dispensados, emAberto.Select(a => a.Regra).ToList());
+                return true;
+            }
+
+            (_avisos, _assinatura, _aberto, _pendente) = (emAberto, assinatura, true, null);
+            StateHasChanged();
+            return false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A conferência é apoio: se ela falhar, a pessoa assina como sempre assinou.
+            Log.LogWarning(ex, "Conferir antes de assinar falhou; a ação seguiu sem a conferência");
+            return true;
+        }
+    }
+
+    /// <summary>Depois de finalizar ou emitir com sucesso: grava na trilha a conferência que liberou a ação. Uma vez só; falha não atrapalha.</summary>
+    public async Task RegistrarAsync()
+    {
+        if (_pendente is not { } feita) return;
+        _pendente = null;
+        try
+        {
+            var r = await Servico.RegistrarConferenciaAsync(feita);
+            if (!r.Ok) Log.LogWarning("Conferir antes de assinar: a trilha não foi gravada");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Conferir antes de assinar: a trilha não foi gravada"); }
+    }
+
+    private RenderFragment Lista() => __builder =>
+    {
+        @if (_avisos.Count == 0)
+        {
+            <p class="t-14" role="status" data-conferido>Tudo conferido.</p>
+        }
+        else
+        {
+            <ul class="conferir__lista" aria-label="Avisos da conferência">
+                @foreach (var a in _avisos)
+                {
+                    <li class="conferir__aviso" data-aviso="@a.Regra" @key="a.Chave">
+                        <span class="pilha g-4 cresce">
+                            <span class="forte">@a.Frase</span>
+                            <span class="conferir__trecho t-14" data-trecho>@Curto(a.Trecho)</span>
+                        </span>
+                        <span class="linha g-8">
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => IrAoTrechoAsync(a)" data-acao="ir-ao-trecho">Ir ao trecho</Botao>
+                            <Botao Tipo="texto" Compacto="true" Icone="check" OnClick="() => EstaCerto(a)" data-acao="esta-certo">Está certo</Botao>
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+    };
+
+    private RenderFragment Acoes() => __builder =>
+    {
+        <Botao OnClick="Fechar" data-acao="voltar-ao-texto">Voltar ao texto</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="SeguirAsync" data-acao="seguir-assim">@RotuloDeSeguir</Botao>
+    };
+
+    private void Fechar() => _aberto = false;
+
+    private void EstaCerto(AvisoDaConferencia a)
+    {
+        _dispensados[a.Chave] = a.Regra;
+        _avisos = _avisos.Where(x => x.Chave != a.Chave).ToList();
+    }
+
+    private async Task IrAoTrechoAsync(AvisoDaConferencia a)
+    {
+        _aberto = false;
+        await OnIrAoTrecho.InvokeAsync(a);
+        try { await JS.InvokeVoidAsync("cdmlEscrita.irAoTrecho", Alvo, a.Inicio, a.Tamanho); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
+    }
+
+    private async Task SeguirAsync()
+    {
+        _liberado = _assinatura;
+        _aberto = false;
+        await OnSeguir.InvokeAsync();
+    }
+
+    private static string Curto(string trecho)
+    {
+        var linha = trecho.ReplaceLineEndings(" ").Trim();
+        return linha.Length <= 160 ? linha : string.Concat(linha.AsSpan(0, 159), "…");
+    }
+}

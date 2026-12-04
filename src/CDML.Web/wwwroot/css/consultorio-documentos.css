@@ -156,6 +156,13 @@
 .doc-previa .folha-viva { background: var(--cor-superficie-2); }
 .doc-previa .folha-viva[data-folha-zoom="real"] { overflow-x: auto; }
 .doc-editor { min-height: calc(var(--esp-64) * 3); }
+/* v111, medidas no laudo (MedidasNoLaudo): o painel ao lado do texto, com fio; uma linha por estrutura, a conta embaixo do campo. */
+.medidas { display: flex; flex-direction: column; gap: var(--esp-16); padding: var(--esp-16); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
+.medidas__titulo { margin: 0; font: var(--tipo-rotulo); color: var(--cor-texto-suave); }
+.medidas__linha { display: flex; flex-direction: column; gap: var(--esp-8); min-width: 0; }
+.medidas__livre { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-8); align-items: start; }
+.medidas__conta { margin: 0; font: var(--tipo-corpo); color: var(--cor-texto); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.medidas .dica { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .doc-assinantes { display: flex; flex-direction: column; gap: var(--esp-8); margin: 0; padding: 0; border: 0; }
 .doc-assinante { display: flex; align-items: center; gap: var(--esp-16); min-height: var(--controle-48); padding: var(--esp-8) var(--esp-16);
   border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); cursor: pointer;

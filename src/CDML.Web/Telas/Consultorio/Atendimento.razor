@@ -90,6 +90,7 @@ else
         </div>
     }
 
+    <CDML.Web.Telas.Consultorio.Escrita.ConferirAntesDeAssinar @ref="_conferir" Alvo="at-texto" RotuloDeSeguir="Finalizar assim" OnSeguir="FinalizarAsync" OnIrAoTrecho="@(_ => TrocarAba(AbaAtendimento))" />
     @if (_mapaLigado && _aba == AbaMapa)
     {
         @* @key: o mapa de hoje e o de uma evolução antiga são dois mapas (o 3D monta de novo com as cores daquele dia). *@
@@ -178,6 +179,7 @@ else
                 }
             </section>
             <ExamesTrazidosNoAtendimento AtendimentoId="a.Id" />
+            <PreConsultaNoAtendimento AtendimentoId="a.Id" AoRegistrarAlergia="LerAlergiasAsync" AoCopiar="@(t => Mudou(() => _ev.Texto = string.IsNullOrWhiteSpace(_ev.Texto) ? t : $"{_ev.Texto.TrimEnd()}\n\n{t}"))" />
             <section class="cartao pilha g-8" aria-labelledby="at-arquivos-recentes" data-arquivos-recentes>
                 <h2 id="at-arquivos-recentes" class="cartao__titulo">Arquivos recentes</h2>
                 @if (_anexos.Count == 0) {<p class="t-12 suave">Nenhum arquivo na ficha.</p>}
@@ -191,16 +193,17 @@ else
                         }
                     </ul>
                 }
+                <ParteSegura Nome="Antes e depois"><CompararFotos Anexos="_anexos" Paciente="@a.Paciente" /></ParteSegura>
             </section>
             <Botao Tipo="texto" Icone="direita" Href="@($"pacientes/{a.PacienteId}")" data-acao="ficha-completa">Ver ficha completa</Botao>
         </aside>
 
         <div class="atendimento-principal pilha g-16">
-            @* O que mudou desde a última consulta (dono, 22/11/2026): no topo, curto; some quando não há nada. "Ver tudo" abre a linha do tempo. *@
-            @if (_oQueMudouLigado && _historico is { Prontuario: true } hist)
+            @* v111: "Antes de entrar" e, logo abaixo, o "O que mudou" (dono, 22/11/2026), com uma leitura só. "Ver tudo" abre a linha do tempo. *@
+            @if (_historico is { Prontuario: true } hist)
             {
-                <CDML.Web.Telas.Consultorio.Clinico.OQueMudouNoAtendimento PacienteId="a.PacienteId" AtendimentoId="a.Id" Historico="hist" Id="at-oqm"
-                                                                       MostrarVerTudo="_linhaLigada" OnVerTudo="() => _linhaAberta = true" />
+                <CDML.Web.Telas.Consultorio.Copiloto.AntesDeEntrarDoPaciente PacienteId="a.PacienteId" AtendimentoId="a.Id" AgendamentoId="a.AgendamentoId" Tipo="@a.Tipo" Historico="hist" Id="at-antes"
+                    NoAtendimento="true" Mostrar="!a.Finalizado" OQueMudouLigado="_oQueMudouLigado" MostrarVerTudo="_linhaLigada" OnVerTudo="() => _linhaAberta = true" />
             }
             <div class="cartao"><Trilha Estado="TrilhaDoAtendimento.De(a)" /></div>
 
@@ -251,7 +254,8 @@ else
                         <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
                                   aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
                     </Campo>
-                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" />
+                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" />
+                    <CDML.Web.Telas.Consultorio.Copiloto.AcoesDoQueEscreveu Atendimento="a" Texto="@_ev.Texto" Extras="_extras" AoFazer="async () => { _revisaoDoRetorno++; await CarregarAsync(); }" />
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
                     {
                         <span data-frases><CampoEscolha ComoAcao="true" IconeDaAcao="mais" Rotulo="Frases prontas" Id="at-frases" Escolha="Frase pronta" Procurar="Nome ou trecho da frase"
@@ -279,7 +283,7 @@ else
                             <Campo Rotulo="Adendo" Id="at-adendo" Opcional="true" Erro="@_rAdendo?.Erro("Texto")" Dica="Corrige ou completa sem apagar o que estava escrito; fica com o seu nome e a hora.">
                                 <textarea class="entrada" id="at-adendo" rows="3" value="@_adendo" @oninput="e => _adendo = e.Value?.ToString()"></textarea>
                             </Campo>
-                            <BotaoDeDitado Alvo="at-adendo" Ligado="_ditadoLigado" />
+                            <BotaoDeDitado Alvo="at-adendo" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-adendo" />
                             <div><Botao Enviar="true" RotuloAoGravar="Gravando…" data-acao="adendo">Gravar adendo</Botao></div>
                         </form>
                     }
@@ -377,7 +381,7 @@ else
             </section>
 
             <ProcedimentosDoAtendimento Atendimento="a" />
-            <RetornoDoAtendimento Atendimento="a" DiasSugeridos="_retornoDoKit" />
+            <RetornoDoAtendimento Atendimento="a" DiasSugeridos="_retornoDoKit" Revisao="_revisaoDoRetorno" />
             @* v8: laudo, encaminhamento, termo de consentimento e receita de controle especial. *@
             <DocumentosDoAtendimento AtendimentoId="a.Id" PacienteId="a.PacienteId" Paciente="@a.Paciente" Profissional="@a.Profissional" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
 
@@ -499,17 +503,6 @@ else
 
     [Parameter] public Guid Id { get; set; }
 
-    private sealed class Evolucao
-    {
-        public string? Queixa, Pas, Pad, Fc, Temp, Sat, Peso, Texto, Cid;
-    }
-
-    private sealed class FormularioDoResumo
-    {
-        public string? Alergias { get; set; }
-        public string? Remedios { get; set; }
-    }
-
     private static readonly IReadOnlyList<Opcao> TiposDeAnexo =
         Enum.GetValues<TipoDeAnexo>().Select(t => new Opcao(t.ToString(), RotulosDoConsultorio.Rotulo(t))).ToList();
 
@@ -525,7 +518,7 @@ else
     private Evolucao _ev = new();
     private CancellationTokenSource? _pausa;
     /// <summary>Há mudança na evolução ainda não gravada (entre a tecla e a gravação da pausa).</summary>
-    private bool _pendente;
+    private bool _pendente; private int _revisaoDoRetorno;
     private string? _itens, _orientacoes, _novoModelo, _dias = "1", _cidAtestado, _exame, _indicacao, _adendo, _tipoAnexo = nameof(TipoDeAnexo.ResultadoDeExame);
     private IReadOnlySet<Guid> _pdfsDosExames = new HashSet<Guid>();
     private FormularioDoResumo? _resumo;
@@ -607,7 +600,7 @@ else
         if (_modelosDaEvolucao.FirstOrDefault(m => m.Id == id) is not { } modelo) return;
         if (!string.IsNullOrWhiteSpace(_ev.Texto)
             && !await Dialogos.ConfirmarAsync($"Usar o modelo \"{modelo.Nome}\"?", "O texto que você já escreveu hoje dá lugar ao do modelo. Tudo continua editável.", "Usar o modelo")) return;
-        Mudou(() => _ev.Texto = modelo.Texto);
+        Mudou(() => _ev.Texto = modelo.Texto); _veioDeModelo = true;
         Notificacoes.Sucesso($"Modelo \"{modelo.Nome}\" no texto: complete os campos.");
     }
 
@@ -775,7 +768,7 @@ else
     private async Task FinalizarAsync()
     {
         if (_a is not { } a) return;
-        _pausa?.Cancel();
+        if (!await ConferidoAsync(a)) return; // v111: Atendimento.Conferir.cs
         var cobranca = a.Particular ? "O que faltar pagar (o que você acrescentou) se recebe na saída, na recepção." : "A guia fica pendente para o faturamento.";
         if (!await Dialogos.ConfirmarAsync("Finalizar o atendimento?", $"A evolução não muda mais (a correção entra como adendo). {cobranca}", "Finalizar", perigo: true)) return;
         var r = await Servico.FinalizarAsync(a.Id, Informada());
@@ -793,6 +786,7 @@ else
 
             return;
         }
+        await ConferenciaNaTrilhaAsync();
         var frase = r.Finalizado?.Frase ?? "Atendimento finalizado.";
         // A frase da cobrança vem primeiro; o kit, quando saiu, só ganha um complemento curto (revisão do UX).
         if (r.Finalizado?.Insumos is { Count: > 0 }) frase += " Kit baixado do estoque.";

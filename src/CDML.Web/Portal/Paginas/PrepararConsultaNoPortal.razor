@@ -1,0 +1,202 @@
+@page "/portal/consultas/preparar/{AgendamentoId:guid}"
+@layout LayoutDoPortal
+@attribute [AllowAnonymous]
+@inherits PaginaDoPortal
+@inject IServicoDaPreConsulta PreConsultas
+@using CDML.Dominio.Portal
+@* v111: a pré-consulta. O paciente conta, antes de vir, o que o médico perguntaria nos primeiros minutos: uma pergunta por
+   tela, pode pular, voltar e continuar depois (cada passo já fica guardado); no fim confere o resumo e envia ao médico. Edita
+   até a hora da consulta. Só abre a consulta do PRÓPRIO paciente da sessão (a de outro é "não encontrada"). Não é triagem: nada
+   aqui classifica urgência nem sugere algo. Página de servidor, sem cache e sem nada guardado no aparelho. *@
+
+<PageTitle>Preparar a consulta · Portal do paciente</PageTitle>
+
+@if (_falhou)
+{
+    <p class="portal__aviso portal__aviso--erro" role="alert">Não foi possível abrir a preparação agora. Recarregue a página em instantes.</p>
+}
+else if (_carregado && _pre is null)
+{
+    <section class="portal__cartao" data-pre-consulta-nao-encontrada>
+        <h1 class="portal__titulo">Consulta não encontrada</h1>
+        <p class="suave">Ela não existe ou não é sua. Volte às suas consultas.</p>
+        <a class="botao botao--secundario botao--toque" href="/portal/consultas">Voltar às consultas</a>
+    </section>
+    @if (EhEnvio) {@EnvioSemFormulario}
+}
+else if (_pre is { } p)
+{
+    <h1 class="portal__titulo">Preparar a consulta</h1>
+    <p class="suave num" data-consulta-da-preparacao>@p.Data.ToString("dd/MM/yyyy") · @p.Inicio.ToString("HH:mm") · @p.Tipo com @p.Profissional</p>
+    @if (Salva == "1") {<p class="portal__aviso portal__aviso--ok" role="status" data-pre-consulta-salva>Respostas salvas. Continue quando quiser, até a hora da consulta.</p>}
+    var n = PassoAtual(p);
+    @if (!p.PodeEditar)
+    {
+        <p class="portal__aviso" role="status" data-pre-consulta-fechada>@p.PorQueNao</p>
+        @if (p.Respostas.Count > 0) {<ResumoDaPreConsulta Perguntas="p.Perguntas" Respostas="p.Respostas" />}
+        <a class="botao botao--secundario botao--toque" href="/portal/consultas">Voltar às consultas</a>
+        @if (EhEnvio) {@EnvioSemFormulario}
+    }
+    else if (n <= p.Perguntas.Count)
+    {
+        var pergunta = p.Perguntas[n - 1];
+        <form method="post" @formname="portal-preparar" @onsubmit="EnviarAsync" class="portal__formulario" novalidate data-enhance="false" data-passo="@n">
+            <AntiforgeryToken />
+            <input type="hidden" name="Envio.Passo" value="@n" />
+            <p class="t-12 suave" aria-live="polite">Pergunta @n de @p.Perguntas.Count</p>
+            <Passos Feitos="n" Total="p.Perguntas.Count" Largo="true" />
+            <PassoDaPreConsulta Pergunta="pergunta" Resposta="@(_digitado ?? p.De(pergunta.Chave))" Erro="@_erro" />
+            <div class="portal__acoes-passo">
+                <button type="submit" class="botao botao--principal botao--toque" name="Envio.Acao" value="proximo" data-acao="proximo">@(n == p.Perguntas.Count ? "Ver o resumo" : "Próximo")</button>
+                <button type="submit" class="botao botao--texto botao--toque" name="Envio.Acao" value="pular" data-acao="pular">Pular</button>
+                @if (n > 1) {<button type="submit" class="botao botao--secundario botao--toque" name="Envio.Acao" value="voltar" data-acao="voltar">Voltar</button>}
+                <button type="submit" class="botao botao--texto botao--toque" name="Envio.Acao" value="salvar" data-acao="salvar-e-sair">Salvar e continuar depois</button>
+            </div>
+        </form>
+    }
+    else
+    {
+        <section class="portal__formulario" aria-labelledby="pq-resumo" data-passo="resumo">
+            <h2 id="pq-resumo" class="portal__subtitulo">@(p.EnviadaEm is null ? "Confira antes de enviar" : "O que você contou")</h2>
+            @if (_erro is { } erro) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-passo>@erro</p>}
+            @if (p.EnviadaEm is { } em)
+            {
+                <p class="portal__aviso portal__aviso--ok" role="status" data-pre-consulta-enviada>Enviado ao médico em @Quando(em). Você pode mudar as respostas até a hora da consulta.</p>
+            }
+            <ResumoDaPreConsulta Perguntas="p.Perguntas" Respostas="p.Respostas" EnderecoDoPasso="Endereco" />
+            @if (p.EnviadaEm is null)
+            {
+                <form method="post" @formname="portal-preparar" @onsubmit="EnviarAsync" class="portal__acoes-passo" data-enhance="false">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Envio.Passo" value="@n" />
+                    <button type="submit" class="botao botao--principal botao--toque" name="Envio.Acao" value="enviar" data-acao="enviar-ao-medico">Enviar ao médico</button>
+                    <a class="botao botao--texto botao--toque" href="/portal/consultas">Continuar depois</a>
+                </form>
+            }
+            else
+            {
+                <a class="botao botao--secundario botao--toque" href="/portal/consultas">Voltar às consultas</a>
+                @if (EhEnvio) {@EnvioSemFormulario}
+            }
+        </section>
+    }
+
+    <p class="portal__aviso" data-nao-e-urgencia>@NaoEUrgencia</p>
+}
+
+@code {
+    public const string NaoEUrgencia = "Isto não é atendimento de urgência. Em caso de urgência, procure um pronto-socorro.";
+
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    private static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    [Parameter] public Guid AgendamentoId { get; set; }
+
+    /// <summary>A pergunta aberta (de 1 em diante); depois da última, o resumo. Sem ele: a primeira, ou o resumo se já respondeu algo.</summary>
+    [SupplyParameterFromQuery(Name = "passo")] public int? Passo { get; set; }
+
+    [SupplyParameterFromQuery(Name = "salva")] public string? Salva { get; set; }
+
+    [SupplyParameterFromForm(FormName = "portal-preparar")] public EnvioDoPasso Envio { get; set; } = new();
+
+    private PreConsultaNoPortal? _pre;
+    private RespostaDaPreConsulta? _digitado;
+    private bool _carregado, _falhou;
+    private string? _erro;
+
+    /// <summary>
+    /// O envio que chega quando a tela já não tem o formulário (a hora da consulta chegou com a página aberta, a consulta não é
+    /// deste paciente): o formulário vazio recebe o envio, nada é gravado e a pessoa vê o estado de agora, não um erro cru.
+    /// </summary>
+    private RenderFragment EnvioSemFormulario => @<form method="post" @formname="portal-preparar" @onsubmit="EnviarAsync" data-enhance="false" hidden><AntiforgeryToken /></form>;
+
+    private string Base => $"/portal/consultas/preparar/{AgendamentoId}";
+
+    private string Endereco(int passo) => $"{Base}?passo={passo}";
+
+    private int PassoAtual(PreConsultaNoPortal p)
+    {
+        var resumo = p.Perguntas.Count + 1;
+        var pedido = EhEnvio && _erro is not null ? Envio.Passo : Passo;
+        return pedido is { } n ? Math.Clamp(n, 1, resumo) : p.Respostas.Count > 0 ? resumo : 1;
+    }
+
+    protected override Task CarregarAsync(SessaoDoPortal sessao)
+    {
+        // Dado clínico do paciente: a página nunca fica guardada no aparelho nem em intermediário (a regra do portal).
+        Http.Response.Headers.CacheControl = "no-store";
+        return LerAsync(sessao);
+    }
+
+    private async Task LerAsync(SessaoDoPortal sessao)
+    {
+        try
+        {
+            _pre = await PreConsultas.AbrirAsync(sessao.PacienteId, AgendamentoId, Http.RequestAborted);
+            _carregado = true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Portal: pré-consulta não lida");
+            _falhou = true;
+        }
+    }
+
+    /// <summary>
+    /// Cada botão grava o passo e segue: Próximo (grava e avança), Pular (avança sem mexer no que estava), Voltar e "Salvar e
+    /// continuar depois" (gravam o que foi digitado). Depois de gravar, redireciona: recarregar a página não repete o envio.
+    /// </summary>
+    private async Task EnviarAsync()
+    {
+        if (Sessao is not { } s || _pre is not { PodeEditar: true } p) return;
+        var resumo = p.Perguntas.Count + 1;
+        var n = Math.Clamp(Envio.Passo ?? 1, 1, resumo);
+        if (Envio.Acao == "enviar")
+        {
+            var enviado = await PreConsultas.EnviarAsync(s.PacienteId, AgendamentoId, Http.RequestAborted);
+            if (enviado.Sucesso) IrPara(Endereco(resumo));
+            else await RecusarAsync(s, enviado.Mensagem, null);
+            return;
+        }
+
+        if (Envio.Acao != "pular" && n < resumo)
+        {
+            var pergunta = p.Perguntas[n - 1];
+            var r = await PreConsultas.ResponderAsync(s.PacienteId, AgendamentoId, pergunta.Chave, Envio.Valor, Envio.Qual, Http.RequestAborted);
+            if (!r.Sucesso)
+            {
+                await RecusarAsync(s, r.Mensagem, new RespostaDaPreConsulta(pergunta.Chave, Envio.Valor ?? string.Empty, Envio.Qual));
+                return;
+            }
+        }
+
+        IrPara(Envio.Acao switch
+        {
+            "voltar" => Endereco(Math.Max(1, n - 1)),
+            "salvar" => $"{Base}?passo={n}&salva=1",
+            _ => Endereco(Math.Min(resumo, n + 1)),
+        });
+    }
+
+    /// <summary>A recusa fica na mesma pergunta, com a frase e o que a pessoa digitou (nada se perde).</summary>
+    private async Task RecusarAsync(SessaoDoPortal sessao, string? frase, RespostaDaPreConsulta? digitado)
+    {
+        _erro = frase ?? "Não foi possível gravar. Tente de novo.";
+        _digitado = digitado;
+        await LerAsync(sessao);
+    }
+
+    private static string Quando(DateTimeOffset quando) => TimeZoneInfo.ConvertTime(quando, Fuso).ToString("dd/MM 'às' HH:mm", PtBr);
+
+    public sealed class EnvioDoPasso
+    {
+        public int? Passo { get; set; }
+
+        /// <summary>O botão tocado: proximo, pular, voltar, salvar ou enviar.</summary>
+        public string? Acao { get; set; }
+
+        public string? Valor { get; set; }
+
+        public string? Qual { get; set; }
+    }
+}

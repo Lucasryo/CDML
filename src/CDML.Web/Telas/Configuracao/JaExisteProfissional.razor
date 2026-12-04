@@ -1,0 +1,74 @@
+@using CDML.Aplicacao.Cadastros.Profissionais
+@inject IProfissionaisDuplicados Duplicados
+@inject ILogger<JaExisteProfissional> Log
+@* v111 (dono, 04/12/2026): enquanto se cadastra, o sistema procura quem já existe com nome ou registro parecido. Achou: "Já
+   existe: Fulano · CRM … · N agendamentos", com "Usar este cadastro" (a ação principal: o login vai para o que já existe) e
+   "É outra pessoa" (segue, e fica na trilha). O mesmo conselho, número e UF não oferece "É outra pessoa": o motor recusa. *@
+@foreach (var p in Pendentes)
+{
+    <Aviso Tipo="atencao" data-ja-existe="@p.ProfissionalId" @key="p.ProfissionalId">
+        <ChildContent>
+            <strong>Já existe: @p.Nome</strong>
+            <span class="suave"> · @p.Registro · @Agendamentos(p)@(p.TemAcesso ? " · com acesso" : " · sem acesso")@(p.Ativo ? null : " · desativado")</span>
+            @if (p.MesmoRegistro) {<span class="bloco t-12">É o mesmo registro: não dá para cadastrar de novo.</span>}
+        </ChildContent>
+        <Acao>
+            <Botao Tipo="principal" Compacto="true" OnClick="() => OnUsar.InvokeAsync(p)" data-acao="usar-este-cadastro">Usar este cadastro</Botao>
+            @if (!p.MesmoRegistro) {<Botao Tipo="texto" Compacto="true" OnClick="() => OnOutraPessoa.InvokeAsync(p)" data-acao="e-outra-pessoa">É outra pessoa</Botao>}
+        </Acao>
+    </Aviso>
+}
+
+@code {
+    [Parameter] public string? Nome { get; set; }
+    [Parameter] public string? Conselho { get; set; }
+    [Parameter] public string? Numero { get; set; }
+    [Parameter] public string? Uf { get; set; }
+    /// <summary>Os parecidos que a pessoa já disse serem de outra pessoa: não aparecem mais.</summary>
+    [Parameter] public IReadOnlyCollection<Guid> Dispensados { get; set; } = [];
+    [Parameter] public EventCallback<ProfissionalParecido> OnUsar { get; set; }
+    [Parameter] public EventCallback<ProfissionalParecido> OnOutraPessoa { get; set; }
+    /// <summary>Há parecido sem resposta: o guia segura o "Próximo" até a pessoa decidir.</summary>
+    [Parameter] public EventCallback<bool> OnPendente { get; set; }
+
+    private IReadOnlyList<ProfissionalParecido> _achados = [];
+    private string? _procurado;
+    private bool _pendenteDito;
+
+    private IEnumerable<ProfissionalParecido> Pendentes => _achados.Where(p => p.MesmoRegistro || !Dispensados.Contains(p.ProfissionalId));
+
+    private static string Agendamentos(ProfissionalParecido p) => p.Agendamentos switch
+    {
+        0 => "nenhum agendamento",
+        1 => "1 agendamento",
+        var n => $"{n:N0} agendamentos",
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var chave = $"{Nome?.Trim()}|{Conselho}|{Numero?.Trim()}|{Uf}";
+        if (chave != _procurado)
+        {
+            _procurado = chave;
+#pragma warning disable CA1031 // sem a procura, o guia segue; o motor confere de novo no Cadastrar
+            try
+            {
+                var achados = await Duplicados.ParecidosAsync(Nome, Conselho, Numero, Uf);
+                if (chave == _procurado) _achados = achados;
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning(ex, "Profissional: parecidos não lidos");
+                _achados = [];
+            }
+#pragma warning restore CA1031
+        }
+
+        var pendente = Pendentes.Any();
+        if (pendente != _pendenteDito)
+        {
+            _pendenteDito = pendente;
+            await OnPendente.InvokeAsync(pendente);
+        }
+    }
+}

@@ -42,6 +42,9 @@ public sealed record EstadoNoEscopo(EscopoDoRecurso Escopo, string Alvo, string 
 /// <summary>Uma linha da trilha, como a tela a mostra.</summary>
 public sealed record LinhaDaTrilhaDoRecurso(DateTimeOffset Em, string Por, string AlvoNome, bool? De, bool? Para, string? Motivo);
 
+/// <summary>v111: uma linha do histórico geral (todos os recursos), como a tela a mostra: o nome do recurso, nunca a chave.</summary>
+public sealed record LinhaDoHistoricoDosRecursos(DateTimeOffset Em, string Recurso, string Por, string AlvoNome, bool? De, bool? Para, string? Motivo);
+
 /// <summary>O detalhe de um recurso: ambientes, perfis, usuários com regra própria, quem pode receber uma e a trilha.</summary>
 public sealed record DetalheDoRecurso(RecursoNaLista Recurso, IReadOnlyList<EstadoNoEscopo> Ambientes, IReadOnlyList<EstadoNoEscopo> Perfis,
     IReadOnlyList<EstadoNoEscopo> Usuarios, IReadOnlyList<EstadoNoEscopo> OutrosUsuarios, IReadOnlyList<LinhaDaTrilhaDoRecurso> Trilha);
@@ -60,6 +63,9 @@ public interface IAdministracaoDeRecursos
     Task<IReadOnlySet<string>> ComRegraNoAmbienteAsync(CancellationToken ct = default);
 
     Task<Resultado> MudarAsync(MudancaPedida pedido, CancellationToken ct = default);
+
+    /// <summary>v111: as últimas mudanças de todos os recursos, da mais nova para a mais antiga (quem, quando, de/para e o motivo).</summary>
+    Task<IReadOnlyList<LinhaDoHistoricoDosRecursos>> HistoricoAsync(int limite = 100, CancellationToken ct = default);
 
     /// <summary>
     /// v98, liberar aos poucos: um passo de cada vez (só para mim, para um perfil, para todos, recolher), num salvamento só,
@@ -177,7 +183,7 @@ public sealed partial class ServicoDeRecursos(IDadosDoFinanceiro dados, IUsuario
         var doRecurso = regras.Where(r => r.Chave == d.Chave).ToList();
         var aqui = doRecurso.FirstOrDefault(r => r.Escopo == EscopoDoRecurso.Ambiente && r.Alvo == ambiente.Nome)?.Ligado ?? d.LigadoPorPadrao;
         var excecoes = doRecurso.Count(r => r.Escopo != EscopoDoRecurso.Ambiente && r.Ligado != aqui);
-        var (ligados, total) = AlcanceDoRecurso.Contar(d.Chave, doRecurso, ambiente.Nome, pessoas);
+        var (ligados, total) = AlcanceDoRecurso.Contar(d.Chave, regras, ambiente.Nome, pessoas);
         return new RecursoNaLista(d.Chave, d.Nome, d.Descricao, d.Area, d.Onde, d.LigadoPorPadrao, aqui, excecoes, ultima?.Em, ultima?.Por, ambiente.Nome,
             ligados, total, d.NovoDesde);
     }
@@ -186,9 +192,10 @@ public sealed partial class ServicoDeRecursos(IDadosDoFinanceiro dados, IUsuario
     {
         ExigirLeitura(PermissoesDoAcesso.ConfigurarRecursos);
         if (CatalogoDeRecursos.Achar(chave) is not { } d) return null;
-        var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRecurso>().Where(r => r.Chave == chave), ct).ConfigureAwait(false);
+        var cadeia = CatalogoDeRecursos.CadeiaDe(chave);   // v111: as regras de quem ele depende entram na conta do "Para quem"
+        var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRecurso>().Where(r => cadeia.Contains(r.Chave)), ct).ConfigureAwait(false);
         var ultima = await Dados.PrimeiroAsync(Dados.Ler<MudancaDeRecurso>().Where(m => m.Chave == chave).OrderByDescending(m => m.Em), ct).ConfigureAwait(false);
-        bool? Estado(EscopoDoRecurso e, string alvo) => regras.FirstOrDefault(r => r.Escopo == e && r.Alvo == alvo)?.Ligado;
+        bool? Estado(EscopoDoRecurso e, string alvo) => regras.FirstOrDefault(r => r.Chave == chave && r.Escopo == e && r.Alvo == alvo)?.Ligado;
 
         var ambientes = AmbienteDosRecursos.Conhecidos.Select(a => a.Nome).Append(ambiente.Nome).Distinct()
             .Select(a => new EstadoNoEscopo(EscopoDoRecurso.Ambiente, a, AmbienteDosRecursos.Rotulo(a), Estado(EscopoDoRecurso.Ambiente, a), a == ambiente.Nome)).ToList();
@@ -211,6 +218,17 @@ public sealed partial class ServicoDeRecursos(IDadosDoFinanceiro dados, IUsuario
         var nome = ambiente.Nome;
         return (await Dados.ListarAsync(Dados.Ler<RegraDeRecurso>().Where(r => r.Escopo == EscopoDoRecurso.Ambiente && r.Alvo == nome).Select(r => r.Chave), ct)
             .ConfigureAwait(false)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    public async Task<IReadOnlyList<LinhaDoHistoricoDosRecursos>> HistoricoAsync(int limite = 100, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDoAcesso.ConfigurarRecursos);
+        var quantas = Math.Clamp(limite, 1, 500);
+        var mudancas = await Dados.ListarAsync(Dados.Ler<MudancaDeRecurso>().OrderByDescending(m => m.Em).Take(quantas)
+            .Select(m => new { m.Em, m.Chave, m.PorNome, m.AlvoNome, m.De, m.Para, m.Motivo }), ct).ConfigureAwait(false);
+        // Recurso que saiu do catálogo depois da mudança: a linha fica, com um nome que a pessoa entende.
+        return mudancas.Select(m => new LinhaDoHistoricoDosRecursos(m.Em, CatalogoDeRecursos.Achar(m.Chave)?.Nome ?? "Recurso que não existe mais",
+            m.PorNome, m.AlvoNome, m.De, m.Para, m.Motivo)).ToList();
     }
 
     public async Task<Resultado> MudarAsync(MudancaPedida pedido, CancellationToken ct = default)
@@ -275,6 +293,7 @@ public static class RegistroDosRecursos
         servicos.TryAddScoped<ServicoDeRecursos>();
         servicos.TryAddScoped<IServicoDeRecursos>(sp => sp.GetRequiredService<ServicoDeRecursos>());
         servicos.TryAddScoped<IAdministracaoDeRecursos>(sp => sp.GetRequiredService<ServicoDeRecursos>());
+        servicos.TryAddScoped<IServicoDeNovidades, ServicoDeNovidades>();   // v111: "O que há de novo", visto por pessoa
         return servicos;
     }
 }

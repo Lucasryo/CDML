@@ -28,6 +28,7 @@
 </CabecalhoDaPagina>
 <PortaComVisoes Grupo="PortasDaClinica.MeuDia" Ativa="dia" />
 <ProfissionalEmVistaSeletor Id="md" OnMudou="CarregarAsync" />
+<AgoraNoInicio Inicio="CDML.Aplicacao.Recepcao.Apoio.InicioDoAgora.Consultorio" AoAgir="@(_ => ChamarProximoAsync())" />
 @* Marcador oculto para os robôs (v97): só existe depois que a leitura do dia terminou (pronto ou falha), nunca enquanto carrega.
    O robô espera por ele antes de contar os botões de atender. Não tire: KitsPorDiagnostico, Evolucoes, MapaDoCorpo e DetalheNoCelular. *@
 @if (_estado != EstadoDaLeitura.Carregando)
@@ -184,6 +185,7 @@
         </TabelaExtrato>
         break;
 }
+<CDML.Web.Telas.Consultorio.Copiloto.AntesDeEntrarNoMeuDia Horario="_antesDeEntrar" OnFechar="() => _antesDeEntrar = null" />
 
 @code {
     private bool LeEvolucoes => Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerProntuario)
@@ -193,13 +195,19 @@
     private sealed record NoDia(AgendamentoNaTela Agendamento, LinhaDaFilaDoConsultorio? Linha);
 
     private FilaDoConsultorio? _fila;
+    private AgendamentoNaTela? _antesDeEntrar;
+    private bool _antesLigado;
     private bool _verLinhaDoTempo;
     private IReadOnlyList<AgendamentoNaTela> _agenda = [];
     private LinhaDoTempo? _linhaDoTempo;
     private EstadoDaLeitura _estado = EstadoDaLeitura.Carregando;
     private DateTimeOffset? _falhouEm;
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _antesLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoConsultorioCopiloto.AntesDeEntrar);
+        await CarregarAsync();
+    }
 
     /// <summary>
     /// v98-2, item 4: o dia do médico se atualiza sozinho, por evento (quem chega na recepção, quem é chamado, quem falta), sem reler o
@@ -315,6 +323,9 @@
         else if (Assina && d.Linha is null && d.Agendamento.Aberto)
             acoes.Add(new("Chamar este paciente", () => NaTelaAsync(() => ChamarSemChegadaAsync(d.Agendamento)), Chave: "chamar-sem-chegada"));
         // Dono, 22/11/2026: as evoluções do paciente em A4, pelo paciente, sem abrir o atendimento.
+        // v111, Copiloto: o resumo do paciente antes de abrir o atendimento (só para quem lê o prontuário; o serviço confere de novo).
+        if (_antesLigado && Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerProntuario))
+            acoes.Add(new("Antes de entrar", () => { _antesDeEntrar = d.Agendamento; StateHasChanged(); return Task.CompletedTask; }, Chave: "antes-de-entrar"));
         if (LeEvolucoes)
             acoes.Add(new("Evoluções do paciente", () => { Nav.NavigateTo($"pacientes/{d.Agendamento.PacienteId}/evolucoes/imprimir"); return Task.CompletedTask; }, Chave: "evolucoes-do-paciente"));
         return acoes;

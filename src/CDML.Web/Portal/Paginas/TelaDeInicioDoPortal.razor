@@ -11,6 +11,7 @@
     <h1 class="portal__titulo">Olá, @s.PrimeiroNome</h1>
     <InstalarApp Texto="Suas consultas, documentos e pagamentos a um toque, direto da tela inicial." />
     @if (SenhaTrocada == "1") {<p class="portal__aviso portal__aviso--ok" role="status">Senha salva. A partir de agora, entre com ela.</p>}
+    @if (!s.TrocarSenha) {<AcoesDasConsultasNoPortal PacienteId="s.PacienteId" />}
     @if (_erro) {<p class="portal__aviso portal__aviso--erro" role="alert">Não foi possível ler os seus dados agora. Recarregue a página em instantes.</p>}
     else if (_inicio is { } i)
     {

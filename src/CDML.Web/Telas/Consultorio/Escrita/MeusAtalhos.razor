@@ -1,0 +1,124 @@
+@using CDML.Aplicacao.Consultorio.Escrita
+@using CDML.Dominio.Consultorio
+@inject IEscritaNaTela Servico
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<MeusAtalhos> Log
+@* Meus modelos › Atalhos (v111): os atalhos de texto do profissional. O atalho (";normal") e o texto que ele traz, puro, sem
+   chaves nem variáveis. Lista com busca; criar e editar no pop-out grande; apagar pergunta antes. São só de quem criou. Na
+   evolução e no documento, o atalho seguido de espaço ou Enter vira o texto (AtalhosNoCampo); o ditado por voz também. *@
+
+<div class="linha linha--quebra g-8">
+    <p class="t-12 suave cresce">Na evolução e no documento, escreva o atalho e dê espaço ou Enter: ele vira o seu texto. Vale também no ditado.</p>
+    @if (_atalhos is { Count: > 0 } || _busca.Length > 0)
+    {
+        <Busca Rotulo="Buscar atalho" Id="atalhos-busca" Valor="@_busca" ValorChanged="BuscarAsync" />
+    }
+    <Botao Tipo="principal" Icone="mais" OnClick="Novo" data-acao="novo-atalho">Novo atalho</Botao>
+</div>
+@if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Não consegui ler os atalhos" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_atalhos is null)
+{
+    <Esqueleto Tamanho="longo" />
+}
+else if (_atalhos.Count == 0 && _busca.Length > 0)
+{
+    <EstadoVazio Titulo="Nenhum atalho com esta busca" Texto="Procure por outra palavra do atalho ou do texto." />
+}
+else if (_atalhos.Count == 0)
+{
+    <EstadoVazio Titulo="Nenhum atalho ainda" Texto="Guarde a frase que você repete: um nome curto, como ;normal, traz o parágrafo inteiro." />
+}
+else
+{
+    <p class="t-12 suave num" role="status" data-contagem-atalhos>@(_atalhos.Count == 1 ? "1 atalho" : $"{_atalhos.Count} atalhos")</p>
+    <ul class="ficha-lista cartao" aria-label="Atalhos de texto">
+        @foreach (var a in _atalhos)
+        {
+            <li class="ficha-lista__item" data-atalho="@a.Atalho" @key="a.Id">
+                <div class="ficha-lista__linha doc-v8__linha-modelo">
+                    <span class="atalho__nome">@a.Atalho</span>
+                    <span class="t-12 suave cresce atalho__texto">@a.Texto</span>
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => Editar(a)" data-acao="editar-atalho">Editar</Botao>
+                    <Botao Tipo="texto" Compacto="true" Icone="lixeira" OnClick="() => ApagarAsync(a)" RotuloAcessivel="@($"Apagar o atalho {a.Atalho}")" data-acao="apagar-atalho" />
+                </div>
+            </li>
+        }
+    </ul>
+}
+
+<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="atalho-form" Tipo="modal modal--acao modal--detalhe" Titulo="@(_form?.Id is null ? "Novo atalho" : "Editar o atalho")"
+           Subtitulo="Texto puro: o atalho traz exatamente o que você escrever aqui.">
+    <Miniatura><Icone Nome="mais" /></Miniatura>
+    <ChildContent>
+        @if (_form is { } f)
+        {
+            @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+            <CampoTexto Rotulo="Atalho" Id="atalho-nome" @bind-Valor="f.Atalho" Maximo="@AtalhoDeTexto.AtalhoMaximo" Exemplo=";normal" Classe="larg-campo-curto"
+                        Dica="Começa com ponto e vírgula; só letras, números e hífen, sem espaço." Erro="@_r?.Erro("Atalho")" data-foco />
+            <Campo Rotulo="Texto" Id="atalho-texto" Erro="@_r?.Erro("Texto")" Dica="@($"{(f.Texto ?? string.Empty).Length} de {AtalhoDeTexto.TextoMaximo} letras.")">
+                <textarea class="entrada atendimento-texto" id="atalho-texto" rows="6" maxlength="@AtalhoDeTexto.TextoMaximo" value="@f.Texto" @oninput="e => f.Texto = e.Value?.ToString()" data-atalho-texto></textarea>
+            </Campo>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="() => _form = null">Cancelar</Botao>
+        <Botao Tipo="principal" Icone="check" OnClick="SalvarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-atalho">Salvar o atalho</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    private IReadOnlyList<AtalhoNaTela>? _atalhos;
+    private string _busca = string.Empty;
+    private bool _falhou;
+    private Formulario? _form;
+    private ResultadoDaAcao? _r;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _falhou = false;
+        try { _atalhos = await Servico.AtalhosAsync(_busca); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atalhos de texto não lidos"); _falhou = true; }
+    }
+
+    private Task BuscarAsync(string busca)
+    {
+        _busca = busca.Trim();
+        return CarregarAsync();
+    }
+
+    private void Novo() => (_form, _r) = (new Formulario(), null);
+
+    private void Editar(AtalhoNaTela a) => (_form, _r) = (new Formulario { Id = a.Id, Atalho = a.Atalho, Texto = a.Texto }, null);
+
+    private async Task SalvarAsync()
+    {
+        if (_form is not { } f) return;
+        _r = await Servico.SalvarAtalhoAsync(f.Id, f.Atalho, f.Texto);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        _form = null;
+        await CarregarAsync();
+    }
+
+    private async Task ApagarAsync(AtalhoNaTela a)
+    {
+        if (!await Dialogos.ConfirmarAsync($"Apagar o atalho {a.Atalho}?", "Ele para de expandir. O que você já escreveu com ele não muda.", "Apagar", perigo: true)) return;
+        var r = await Servico.ApagarAtalhoAsync(a.Id);
+        if (!r.Ok) { Notificacoes.Erro(r.FraseSemCampo); return; }
+        Notificacoes.Sucesso(r.Mensagem);
+        await CarregarAsync();
+    }
+
+    private sealed class Formulario
+    {
+        public Guid? Id { get; set; }
+        public string? Atalho { get; set; }
+        public string? Texto { get; set; }
+    }
+}

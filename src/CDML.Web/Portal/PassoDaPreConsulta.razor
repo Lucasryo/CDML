@@ -1,0 +1,39 @@
+@using CDML.Dominio.Portal
+@* v111: uma pergunta da pré-consulta, sozinha na tela, com toque de 48 e texto de 16. Só desenha os campos (Envio.Valor e
+   Envio.Qual); o formulário, os botões e a gravação são da página. As perguntas vêm de PerguntasDaPreConsulta (um lugar só). *@
+@if (Erro is { } erro) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-passo>@erro</p>}
+@if (Pergunta.Tipo == TipoDePergunta.Texto)
+{
+    <div class="campo" data-pergunta="@Pergunta.Chave">
+        <label class="portal__pergunta" for="pq-valor">@Pergunta.Texto@if (Pergunta.Opcional) {<span class="t-12 suave"> (opcional)</span>}</label>
+        <textarea class="entrada portal__entrada-texto" id="pq-valor" name="Envio.Valor" rows="4" maxlength="@Pergunta.Maximo" placeholder="@Pergunta.Exemplo"
+                  aria-describedby="pq-dica">@Resposta?.Valor</textarea>
+        <p class="t-12 suave" id="pq-dica">Até @Pergunta.Maximo letras.</p>
+    </div>
+}
+else
+{
+    <fieldset class="portal__opcoes" data-pergunta="@Pergunta.Chave">
+        <legend class="portal__pergunta">@Pergunta.Texto</legend>
+        @foreach (var o in Pergunta.Opcoes)
+        {
+            <label class="portal__opcao" data-opcao="@o"><input type="radio" name="Envio.Valor" value="@o" checked="@(o == Resposta?.Valor)" /><span>@o</span></label>
+        }
+    </fieldset>
+    @if (Pergunta.Tipo == TipoDePergunta.SimComQual)
+    {
+        <div class="campo">
+            <label class="rotulo" for="pq-qual">Se sim: @(Pergunta.RotuloDoQual ?? "Qual?")</label>
+            <input class="entrada portal__entrada-texto" id="pq-qual" type="text" name="Envio.Qual" maxlength="@Pergunta.Maximo" value="@Resposta?.Complemento" autocomplete="off" />
+        </div>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public PerguntaDaPreConsulta Pergunta { get; set; } = default!;
+
+    /// <summary>O que o paciente já respondeu (o campo vem preenchido); nulo quando ainda não respondeu.</summary>
+    [Parameter] public RespostaDaPreConsulta? Resposta { get; set; }
+
+    [Parameter] public string? Erro { get; set; }
+}

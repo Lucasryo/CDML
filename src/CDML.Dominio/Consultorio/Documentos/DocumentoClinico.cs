@@ -45,6 +45,9 @@ public sealed class DocumentoClinico
 
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     public TipoDeDocumentoClinico Tipo { get; private set; }
 
     /// <summary>LD-2026-1A2B3C4D (laudo), EN- (encaminhamento), TC- (termo), RC- (controle especial).</summary>
@@ -70,6 +73,16 @@ public sealed class DocumentoClinico
     public DateOnly Data { get; private set; }
 
     public DateTimeOffset EmitidoEm { get; private set; }
+
+    /// <summary>v111: as medidas que o médico informou no laudo (<see cref="MedidasGuardadas"/>, JSON); nulo sem medidas e nos outros tipos.</summary>
+    public string? Medidas { get; private set; }
+
+    /// <summary>
+    /// Guarda as medidas do laudo junto dele, na emissão: só as que o texto final traz (<see cref="MedidasGuardadas.QueEstaoNoTexto"/>).
+    /// Só o laudo tem medidas; o texto da folha não muda.
+    /// </summary>
+    public void GuardarMedidas(IEnumerable<MedidaDoLaudo>? medidas) =>
+        Medidas = Tipo == TipoDeDocumentoClinico.Laudo ? MedidasGuardadas.ParaJson(MedidasGuardadas.QueEstaoNoTexto(medidas, Texto)) : null;
 
     /// <summary>
     /// Emite o documento. Como a receita e o atestado, vale também depois de finalizado (o laudo pedido dias depois): o que
@@ -235,6 +248,9 @@ public sealed class ModeloDeTexto
 
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     public TipoDeModeloDeTexto Tipo { get; private set; }
 
     public string Nome { get; private set; }
@@ -347,6 +363,9 @@ public sealed class CidFavorito
     public Guid Id { get; private set; }
 
     public Guid ProfissionalId { get; private set; }
+
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
 
     public string Cid { get; private set; }
 

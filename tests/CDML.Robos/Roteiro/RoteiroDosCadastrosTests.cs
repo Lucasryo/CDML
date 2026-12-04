@@ -52,6 +52,27 @@ public sealed class RoteiroDosCadastrosTests(AmbienteDosRobos ambiente) : RoboBa
         var nome = $"Dra. Ofélia Fictícia Ramos {Ajuda.Sufixo()}";
         await s.IrParaAsync("/configuracao/equipe");
 
+        // A lista da Equipe tem 10 por página e cresce com os outros robôs (o do profissional duplicado cadastra gente na mesma
+        // prévia): a contagem do pé diz que a lista releu, e a linha é procurada em todas as páginas, não só na primeira (lição 16).
+        var contagem = p.Locator("main [data-paginacao] [data-pagina-contagem]");
+        async Task<ILocator> NaListaAsync(string contagemDeAntes)
+        {
+            await Expect(contagem).Not.ToHaveTextAsync(contagemDeAntes, new() { Timeout = 15_000 });
+            var achada = p.Locator("tbody tr").Filter(new() { HasText = nome });
+            var proxima = p.Locator("main [data-paginacao] [data-pagina-proxima]");
+            for (var pagina = 1; pagina <= 20; pagina++)
+            {
+                if (await achada.CountAsync() > 0 || await proxima.CountAsync() == 0 || await proxima.IsDisabledAsync()) break;
+                await proxima.ClickAsync();
+                await Expect(p.Locator("main [data-paginacao] [data-pagina-de]")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex($"^{pagina + 1} de "));
+            }
+
+            return achada;
+        }
+
+        await Expect(contagem).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"\d"), new() { Timeout = 15_000 });
+        var contagemInicial = await contagem.InnerTextAsync();
+
         // Rodada v89: a Equipe tem UM botão, "Nova pessoa": quem é → o que faz (cartões) → conselho → valores → resumo (v91: o passo Agenda saiu com a grade).
         s.Passo($"Nova pessoa: \"{nome}\", profissional sem acesso ao sistema, CRM 000999/SP");
         await p.GetByRole(AriaRole.Button, new() { Name = "Nova pessoa" }).ClickAsync();
@@ -93,7 +114,7 @@ public sealed class RoteiroDosCadastrosTests(AmbienteDosRobos ambiente) : RoboBa
         await janela.Locator("[data-acao=fluxo-fechar]").ClickAsync();
         await Expect(janela).ToBeHiddenAsync();
         await s.ConferirAsync("depois de cadastrar");
-        var linha = p.Locator("tbody tr").Filter(new() { HasText = nome });
+        var linha = await NaListaAsync(contagemInicial);
         await Expect(linha).ToHaveCountAsync(1);
         await Expect(linha).ToContainTextAsync("Ativo");
 
@@ -114,8 +135,9 @@ public sealed class RoteiroDosCadastrosTests(AmbienteDosRobos ambiente) : RoboBa
         await s.ConferirAsync("depois de desativar");
         s.Passo("some da lista; com \"Mostrar desativados\", aparece desativado");
         await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome })).ToHaveCountAsync(0);
+        var contagemSemDesativados = await contagem.InnerTextAsync();
         await p.GetByLabel("Mostrar desativados").CheckAsync();
-        await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome })).ToContainTextAsync("Desativado");
+        await Expect(await NaListaAsync(contagemSemDesativados)).ToContainTextAsync("Desativado");
     });
 
     // v93: especialidade e preço do particular passaram para Serviços e preços (robô em ServicosEPrecosTests).

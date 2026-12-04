@@ -20,7 +20,7 @@ public enum FormaNoBalcao
 /// o código do procedimento e o profissional: quanto mais específico, mais forte (o preço da consulta com um profissional
 /// vence o preço geral da consulta). Preço novo para a mesma chave fecha o anterior no dia de antes; nada se apaga.
 /// </summary>
-public sealed class PrecoDoParticular
+public sealed partial class PrecoDoParticular
 {
     public const int DescricaoMaxima = 150;
 

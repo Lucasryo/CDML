@@ -1,0 +1,59 @@
+@using CDML.Dominio.Portal
+@* v111: UMA consulta do paciente com o que ele faz nela pelo celular. Os botões enviam o formulário de quem chama
+   (AcoesDasConsultasNoPortal): "Confirmar presença", "Cheguei" (só no dia, de 60 minutos antes até o horário; avisa a recepção, que
+   confirma a chegada) e "Vou me atrasar" (10, 20 ou 30 min; o horário não muda). Depois da chegada registrada pela recepção, a vez:
+   quantas pessoas antes e a espera estimada. Nunca o nome de outro paciente, nem senha numerada, nem chamada. *@
+<li class="@($"portal__cartao{(Consulta.Hoje ? " portal__destaque" : null)}")" data-consulta-com-acoes="@Consulta.AgendamentoId">
+    <p class="t-12 suave">@(Consulta.Hoje ? "Hoje" : Consulta.Data.ToString("dddd, dd/MM", PtBr))</p>
+    <p class="portal__quando num">@Consulta.Inicio.ToString("HH:mm")</p>
+    <p>@Consulta.Tipo com @Consulta.Profissional</p>
+    @if (Consulta.Vez is { } vez)
+    {
+        <p class="forte" role="status" data-sua-vez>@RegrasDoAvisoDoPaciente.FraseDaVez(vez)</p>
+        <p class="t-12 suave" data-estimativa>É uma estimativa e pode mudar. Atualize para ver de novo.</p>
+        <a class="botao botao--secundario botao--toque" href="@Atualizar" data-acao="atualizar-a-vez">Atualizar</a>
+    }
+    @if (Consulta.ChegadaAvisadaEm is { } chegada)
+    {
+        <p class="portal__aviso portal__aviso--ok" role="status" data-chegada-avisada>Você avisou que chegou às @Formato.Hora(chegada). Passe na recepção para confirmar a chegada.</p>
+    }
+    @if (Consulta.AtrasoAvisado is { } atraso)
+    {
+        <p class="portal__aviso" role="status" data-atraso-avisado>Você avisou um atraso de @atraso min. O horário continua o mesmo.</p>
+    }
+    @if (Consulta.PodeConfirmar || Consulta.PodeAvisarChegada)
+    {
+        <div class="portal__acoes-proposta">
+            @if (Consulta.PodeConfirmar)
+            {
+                <button type="submit" class="botao botao--secundario botao--toque" name="Aviso.Acao" value="@($"confirmar:{Consulta.AgendamentoId}")" data-acao="confirmar-presenca">Confirmar presença</button>
+            }
+            @if (Consulta.PodeAvisarChegada)
+            {
+                <button type="submit" class="botao botao--principal botao--toque" name="Aviso.Acao" value="@($"cheguei:{Consulta.AgendamentoId}")" data-acao="cheguei">Cheguei</button>
+            }
+        </div>
+    }
+    @if (Consulta.PodeAvisarAtraso)
+    {
+        <div role="group" aria-labelledby="@($"pa-atraso-{Consulta.AgendamentoId:N}")" data-vou-me-atrasar>
+            <p class="t-12 suave" id="@($"pa-atraso-{Consulta.AgendamentoId:N}")">Vou me atrasar</p>
+            <div class="portal__acoes-proposta">
+                @foreach (var minutos in RegrasDoAvisoDoPaciente.AtrasosPossiveis)
+                {
+                    <button type="submit" class="botao botao--texto botao--toque num" name="Aviso.Acao" value="@($"atraso{minutos}:{Consulta.AgendamentoId}")"
+                            data-acao="vou-me-atrasar" data-minutos="@minutos" aria-label="@($"Vou me atrasar {minutos} minutos")">@minutos min</button>
+                }
+            </div>
+        </div>
+    }
+</li>
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    [Parameter, EditorRequired] public ConsultaComAcoesNoPortal Consulta { get; set; } = default!;
+
+    /// <summary>O endereço da própria página: "Atualizar" a recarrega (a vez só muda ao recarregar ou puxar a tela).</summary>
+    [Parameter] public string Atualizar { get; set; } = "/portal/consultas";
+}

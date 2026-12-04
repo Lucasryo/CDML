@@ -6,6 +6,8 @@
 @using CDML.Dominio.Acesso
 @inject IProfissionalCompletoNaTela Servico
 @inject IProfissionaisDaClinica Profissionais
+@inject CDML.Aplicacao.Cadastros.Profissionais.IProfissionaisDuplicados Duplicados
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
@@ -50,7 +52,19 @@
             </div></div></Ferramentas>
             <Cabecalho><th scope="col">Pessoa</th><th scope="col">Acesso</th><th scope="col">O que falta</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ações</span></th></Cabecalho>
             <Linha Context="p">
-                <td data-profissional="@NumeroDo(p)" data-pessoa="@(p.UsuarioId)"><Celula Sub="@p.Apoio">@p.Nome</Celula>@if (p.ProfissionalId is not null) {<span class="so-leitor"> · profissional</span>}</td>
+                <td data-profissional="@NumeroDo(p)" data-pessoa="@(p.UsuarioId)"><Celula Sub="@p.Apoio">@p.Nome</Celula>@if (p.ProfissionalId is not null) {<span class="so-leitor"> · profissional</span>}
+                    @if (p.ProfissionalId is { } meu && _duplicados.TryGetValue(meu, out var par))
+                    {
+                        @* v111: dois cadastros parecidos. O Master junta (ou diz que são pessoas diferentes); os outros veem o aviso. *@
+                        @if (Master)
+                        {
+                            <button type="button" class="selo selo--atencao selo--sem-ponto selo--botao" title="@($"Parecido com {par.ParecidoComNome}")" data-possivel-duplicado="@par.ParecidoComId" @onclick="() => Juntar(par)">Possível duplicado<span class="so-leitor">: juntar com @par.ParecidoComNome</span></button>
+                        }
+                        else
+                        {
+                            <Selo Texto="Possível duplicado" Tipo="atencao" title="@($"Parecido com {par.ParecidoComNome}. Quem junta é o Master.")" data-possivel-duplicado="@par.ParecidoComId" />
+                        }
+                    }</td>
                 <td>@if (p.UsuarioId is null)
                     {
                         <span class="suave">Sem acesso</span>
@@ -118,7 +132,8 @@
 }
 
 <CadastroDoProfissional Aberto="_aberto" ProfissionalId="_editando" AbaInicial="_abaInicial" UfSugerida="@UfMaisUsada()" OnFechar="FecharAsync" OnSalvo="SalvoAsync"
-                        OnPessoaCriada="PessoaCriadaAsync" />
+                        OnPessoaCriada="PessoaCriadaAsync" OnUsarExistente="UsarExistente" EmailSugerido="@_emailSugerido" />
+<JuntarProfissionais Aberto="_juntando is not null" FicaId="@(_juntando?.ParecidoComId ?? Guid.Empty)" SaiId="@(_juntando?.ProfissionalId ?? Guid.Empty)" OnFechar="() => _juntando = null" OnMudou="CarregarAsync" />
 
 @code {
     private readonly Leitura<IReadOnlyList<MembroDaEquipe>> _lista = new();
@@ -150,8 +165,29 @@
         }
     }
 
-    private Task CarregarAsync() =>
-        _lista.CarregarAsync(ct => Servico.EquipeAsync(_inativos, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Equipe: lista não lida"));
+    private IReadOnlyDictionary<Guid, ParDeDuplicados> _duplicados = new Dictionary<Guid, ParDeDuplicados>();
+    private ParDeDuplicados? _juntando;
+    private string? _emailSugerido;
+
+    /// <summary>A lista e, depois dela (nunca em paralelo), os possíveis duplicados; sem eles, a lista aparece sem o aviso.</summary>
+    private async Task CarregarAsync()
+    {
+        await _lista.CarregarAsync(ct => Servico.EquipeAsync(_inativos, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Equipe: lista não lida"));
+#pragma warning disable CA1031 // o aviso de duplicado é apoio: a falha dele não esconde a equipe
+        try { _duplicados = !await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDaClinica.JuntarProfissionais) ? new Dictionary<Guid, ParDeDuplicados>() : (await Duplicados.PossiveisDuplicadosAsync()).GroupBy(d => d.ProfissionalId).ToDictionary(g => g.Key, g => g.First()); }
+        catch (Exception ex) { Log.LogWarning(ex, "Equipe: possíveis duplicados não lidos"); _duplicados = new Dictionary<Guid, ParDeDuplicados>(); }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>De partida, fica o cadastro parecido (o mais antigo, em geral o que tem o histórico); o Master troca no pop-out.</summary>
+    private void Juntar(ParDeDuplicados par) => _juntando = par;
+
+    /// <summary>"Usar este cadastro" no guia: fecha a Nova pessoa e abre o que já existe, na aba Acesso, com o e-mail digitado.</summary>
+    private void UsarExistente(UsarCadastroExistente usar)
+    {
+        _emailSugerido = usar.Email;
+        Editar(usar.ProfissionalId, PassoDoProfissional.Acesso);
+    }
 
     private Task MostrarInativosAsync(ChangeEventArgs e) { _inativos = e.Value is true; return CarregarAsync(); }
 
@@ -166,6 +202,7 @@
 
     private void Novo()
     {
+        _emailSugerido = null;
         _editando = null;
         _abaInicial = null;
         _aberto = true;

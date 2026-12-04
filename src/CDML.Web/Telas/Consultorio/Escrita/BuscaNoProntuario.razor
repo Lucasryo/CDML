@@ -1,0 +1,123 @@
+@using CDML.Aplicacao.Consultorio.Escrita
+@inject IEscritaNaTela Servico
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject ILogger<BuscaNoProntuario> Log
+@* "Buscar no prontuário" (v111): um campo que procura a palavra em todas as evoluções (as feitas aqui e as importadas, com o
+   selo) e nos documentos do paciente que a pessoa pode ler, sem acento nem caixa. Cada resultado traz a data, o profissional e
+   o trecho com a palavra realçada, e leva ao registro: a tela em volta abre no lugar (AbreAqui/OnAbrir) ou a folha abre ao
+   lado. A busca só roda no Enter ou no botão (cada busca fica em "Quem leu o prontuário"), de 10 em 10, até 50 registros. *@
+
+@if (_ligado && !Oculto)
+{
+    <section class="pilha g-8 busca-prontuario" aria-label="Buscar no prontuário" data-busca-no-prontuario>
+        <form class="busca-prontuario__campo" @onsubmit="() => BuscarAsync(1)" @onsubmit:preventDefault>
+            <CampoTexto Rotulo="Buscar no prontuário" Id="@Id" @bind-Valor="_termo" Maximo="@RegrasDaBuscaNoProntuario.TermoMaximo" Exemplo="Palavra da evolução ou do documento"
+                        Erro="@_erro" data-campo-busca-prontuario />
+            <Botao Icone="busca" Enviar="true" RotuloAoGravar="Buscando…" data-acao="buscar-no-prontuario">Buscar</Botao>
+            @if (_r is not null || _erro is not null) {<Botao Tipo="texto" OnClick="Limpar" data-acao="limpar-busca-prontuario">Limpar</Botao>}
+        </form>
+        @if (_falhou)
+        {
+            <Aviso Tipo="erro" Compacto="true">Não consegui buscar agora. Tente de novo.</Aviso>
+        }
+        else if (_r is { } r)
+        {
+            <p class="t-12 suave num" role="status" data-contagem-busca>@RegrasDaBuscaNoProntuario.Contagem(r) com "@r.Termo"@(r.SoEvolucoes ? ", nas evoluções" : null).</p>
+            @if (_itens.Count > 0)
+            {
+                <ul class="ficha-lista cartao" aria-label="Registros com a palavra buscada">
+                    @foreach (var a in _itens)
+                    {
+                        <li class="ficha-lista__item" data-achado="@a.Tipo" @key="a.Id">
+                            @if (AbreAqui?.Invoke(a) == true)
+                            {
+                                <button type="button" class="ficha-lista__linha busca-prontuario__linha" @onclick="() => OnAbrir.InvokeAsync(a)" data-abrir-achado="@a.Id">@Linha(a)</button>
+                            }
+                            else
+                            {
+                                <a class="ficha-lista__linha busca-prontuario__linha" href="@IEscritaNaTela.Endereco(a)" target="_blank" rel="noopener" data-abrir-achado="@a.Id">@Linha(a)</a>
+                            }
+                        </li>
+                    }
+                </ul>
+                @if (r.TemMais)
+                {
+                    <div><Botao Tipo="texto" Icone="mais" OnClick="() => BuscarAsync(r.Pagina + 1)" RotuloAoGravar="Buscando…" data-acao="mais-achados">Ver mais</Botao></div>
+                }
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    [Parameter] public string Id { get; set; } = "busca-prontuario";
+
+    /// <summary>A tela em volta sabe abrir este registro no lugar (o pop-out da evolução, o item da linha do tempo)?</summary>
+    [Parameter] public Func<AchadoNoProntuario, bool>? AbreAqui { get; set; }
+
+    [Parameter] public EventCallback<AchadoNoProntuario> OnAbrir { get; set; }
+
+    /// <summary>Some sem perder a busca (a linha do tempo mostra um item no lugar da lista e depois volta).</summary>
+    [Parameter] public bool Oculto { get; set; }
+
+    private bool _ligado, _falhou;
+    private string? _termo, _erro;
+    private ResultadoDaBuscaNoProntuario? _r;
+    private List<AchadoNoProntuario> _itens = [];
+    private Guid _paciente;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _ligado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDaEscrita.BuscarNoProntuario); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Buscar no prontuário: recurso não lido"); }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_paciente == PacienteId) return;
+        _paciente = PacienteId;
+        Limpar();
+    }
+
+    private void Limpar() => (_termo, _erro, _r, _itens, _falhou) = (null, null, null, [], false);
+
+    private async Task BuscarAsync(int pagina)
+    {
+        (_erro, _falhou) = (null, false);
+        try
+        {
+            var busca = await Servico.BuscarNoProntuarioAsync(PacienteId, _termo, pagina);
+            if (!busca.Resultado.Ok || busca.Busca is not { } r)
+            {
+                (_erro, _r, _itens) = (busca.Resultado.FraseSemCampo, null, []);
+                return;
+            }
+
+            if (pagina <= 1) _itens = [];
+            _itens.AddRange(r.Itens.Where(n => _itens.All(v => v.Id != n.Id)).ToList());
+            _r = r;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Buscar no prontuário falhou");
+            _falhou = true;
+        }
+    }
+
+    private RenderFragment Linha(AchadoNoProntuario a) => __builder =>
+    {
+        <span class="pilha g-4 busca-prontuario__texto">
+            <span><span class="num forte">@Formato.DataHora(a.Em)</span> · @IEscritaNaTela.Rotulo(a) · @a.Profissional</span>
+            @if (a.Selo is not null || a.Cancelado)
+            {
+                <span class="linha g-8">
+                    @if (a.Selo is { } s) {<Selo Texto="@s" Tipo="contorno" data-importado />}
+                    @if (a.Cancelado) {<Selo Texto="Cancelado" Tipo="erro" />}
+                </span>
+            }
+            <span class="t-14" data-trecho-achado>@a.Antes<mark>@a.Termo</mark>@a.Depois</span>
+        </span>
+    };
+}

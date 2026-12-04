@@ -92,6 +92,9 @@ public sealed class AchadoPorRegiao
 
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     /// <summary>A chave da região (RegioesDoCorpo).</summary>
     public string Regiao { get; private set; }
 
@@ -196,6 +199,9 @@ public sealed class AdendoAoExamePorRegiao
     public Guid PacienteId { get; private set; }
 
     public Guid ProfissionalId { get; private set; }
+
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
 
     public string Regiao { get; private set; }
 

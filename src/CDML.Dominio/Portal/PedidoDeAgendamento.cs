@@ -49,6 +49,13 @@ public sealed class PedidoDeAgendamento
 
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid de, Guid para)
+    {
+        if (ProfissionalId == de) ProfissionalId = para;
+        if (ProfissionalPropostoId == de) ProfissionalPropostoId = para;
+    }
+
     public TipoDeAgendamento Tipo { get; private set; }
 
     public DateOnly Data { get; private set; }

@@ -1,0 +1,159 @@
+@inject IServicoDoAntesDeEntrar Servico
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject NavigationManager Nav
+@inject ILogger<AntesDeEntrarDoPaciente> Log
+@* v111, Copiloto do consultório, "Antes de entrar": o que o médico lê em 20 segundos ao abrir o atendimento (e no Meu dia). Só o
+   que já está registrado: o horário, a última vinda com o começo da evolução, o que mudou, alergias, exames trazidos, o retorno,
+   os documentos da última vinda e as faltas. Nada de conduta, exame, dose ou diagnóstico (Anvisa RDC 657). A regra é
+   RegrasDoAntesDeEntrar (Aplicação); o serviço devolve nulo a quem não lê o prontuário, e aí nada aparece. Cada linha leva ao
+   detalhe: a parte da própria tela (no atendimento) ou a linha do tempo. O "O que mudou" de sempre vem logo abaixo, com o que este
+   cartão já leu (uma leitura só). Com o recurso "antes-de-entrar" desligado, sobra o "O que mudou" como era. *@
+
+@if (_estado == Estado.Lendo)
+{
+    <section class="cartao pilha g-8" aria-busy="true" data-antes-de-entrar="lendo"><p class="so-leitor" role="status">Lendo o resumo do paciente…</p><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></section>
+}
+else if (_estado == Estado.Falha)
+{
+    <p class="t-12 suave" role="status" data-antes-de-entrar="falha">Não consegui montar o resumo do paciente. O atendimento segue normal.</p>
+}
+else if (_resumo is { } r)
+{
+    <section class="cartao antes-de-entrar" aria-labelledby="@($"{Id}-titulo")" data-antes-de-entrar="@(r.PrimeiraVez ? "primeira-vez" : "com-historico")">
+        <header class="antes-de-entrar__cab">
+            <h2 id="@($"{Id}-titulo")" class="cartao__titulo cresce">Antes de entrar</h2>
+            @if (!r.PrimeiraVez && MostrarVerTudo && OnVerTudo.HasDelegate) {<Botao Tipo="texto" Compacto="true" Icone="direita" OnClick="OnVerTudo" data-acao="antes-ver-tudo">Linha do tempo</Botao>}
+        </header>
+        @if (r.PrimeiraVez) {<p class="forte" data-primeira-vez>Primeira vez aqui.</p>}
+        @if (r.Linhas.Count > 0)
+        {
+            <dl class="o-que-mudou__lista antes-de-entrar__lista">
+                @foreach (var l in r.Linhas)
+                {
+                    <dt>@l.Rotulo</dt>
+                    <dd data-antes="@l.Parte" data-tom="@l.Tom">
+                        @if (Destino(l.Parte) is { } href)
+                        {
+                            <a class="antes-de-entrar__linha" href="@href" data-leva="tela">@Conteudo(l)</a>
+                        }
+                        else if (NaLinhaDoTempo(l.Parte))
+                        {
+                            <button type="button" class="antes-de-entrar__linha" @onclick="OnVerTudo" data-leva="linha-do-tempo">@Conteudo(l)</button>
+                        }
+                        else
+                        {
+                            <span class="antes-de-entrar__linha">@Conteudo(l)</span>
+                        }
+                    </dd>
+                }
+            </dl>
+        }
+        @if (r.Incompleto) {<p class="t-12 suave" role="status" data-antes-incompleto>Parte do resumo não foi lida.</p>}
+    </section>
+}
+else if (SemNadaVisivel)
+{
+    <p class="suave" role="status" data-antes-de-entrar="nada">O resumo não está disponível para o seu acesso.</p>
+}
+@if (OQueMudouLigado && Historico is { Prontuario: true } hist && _estado != Estado.Lendo)
+{
+    @* Com o resumo lido, o cartão recebe a comparação pronta; sem ele (recurso desligado ou falha), lê como sempre leu. *@
+    <OQueMudouNoAtendimento PacienteId="PacienteId" AtendimentoId="AtendimentoId" Historico="hist" Id="at-oqm" MostrarVerTudo="MostrarVerTudo" OnVerTudo="OnVerTudo"
+                            JaLido="_resumo is not null" Pronto="_resumo?.Mudou" />
+}
+
+@code {
+    private enum Estado { Lendo, Pronto, Falha }
+
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    /// <summary>O atendimento de agora (fica fora da comparação). Nulo no Meu dia, antes de atender.</summary>
+    [Parameter] public Guid? AtendimentoId { get; set; }
+
+    /// <summary>O horário de hoje: dele vêm o tipo, a observação e os exames trazidos.</summary>
+    [Parameter] public Guid? AgendamentoId { get; set; }
+
+    /// <summary>O tipo do horário como a tela já mostra ("Consulta"), para quando o serviço não lê o agendamento.</summary>
+    [Parameter] public string? Tipo { get; set; }
+
+    [Parameter] public string? Motivo { get; set; }
+
+    /// <summary>O histórico já lido pela tela (evita ler e registrar a leitura duas vezes). Nulo: o serviço lê.</summary>
+    [Parameter] public HistoricoDoPaciente? Historico { get; set; }
+
+    /// <summary>Na tela do atendimento, as linhas levam às partes da própria tela (alergias, último atendimento, exames trazidos).</summary>
+    [Parameter] public bool NoAtendimento { get; set; }
+
+    /// <summary>Mostra, abaixo, o "O que mudou desde a última consulta" (o recurso "o-que-mudou" da tela).</summary>
+    [Parameter] public bool OQueMudouLigado { get; set; }
+
+    [Parameter] public bool MostrarVerTudo { get; set; } = true;
+
+    /// <summary>Abre a linha do tempo do paciente (o detalhe de retorno, documentos e faltas).</summary>
+    [Parameter] public EventCallback OnVerTudo { get; set; }
+
+    [Parameter] public string Id { get; set; } = "antes";
+
+    /// <summary>Falso no atendimento já finalizado: o resumo é para antes de atender; sobra o "O que mudou" como sempre foi.</summary>
+    [Parameter] public bool Mostrar { get; set; } = true;
+
+    /// <summary>No pop-out do Meu dia: sem resumo (sem acesso ao prontuário ou recurso desligado), diz isso em vez de ficar em branco.</summary>
+    [Parameter] public bool SemNadaVisivel { get; set; }
+
+    private AntesDeEntrar? _resumo;
+    private Estado _estado = Estado.Lendo;
+    private (Guid, Guid?, Guid?, HistoricoDoPaciente?)? _lido;
+    private int _leitura;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == (PacienteId, AtendimentoId, AgendamentoId, Historico)) return;
+        _lido = (PacienteId, AtendimentoId, AgendamentoId, Historico);
+        var minha = ++_leitura;
+        // Releitura (a tela releu o histórico depois de um ato): o cartão fica na tela até o novo chegar, sem piscar.
+        if (_resumo is null) _estado = Estado.Lendo;
+        try
+        {
+            AntesDeEntrar? lido = null;
+            // Uma chamada só: o serviço confere a permissão, o recurso e faz as leituras em sequência.
+            if (Mostrar && await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoConsultorioCopiloto.AntesDeEntrar))
+            {
+                var horario = string.IsNullOrWhiteSpace(Tipo) ? null : new HorarioDeHoje(Tipo, Motivo);
+                lido = await Servico.LerAsync(new PedidoDoAntesDeEntrar(PacienteId, AtendimentoId, AgendamentoId, horario, Historico));
+            }
+
+            if (minha != _leitura) return;   // a resposta atrasada não apaga a mais nova (lição 41)
+            _resumo = lido;
+            _estado = Estado.Pronto;
+        }
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Antes de entrar: o resumo do paciente"))
+        {
+            if (minha != _leitura || SaidaDaTela.Saiu(ex)) return;
+            _resumo = null;
+            _estado = Estado.Falha;
+        }
+    }
+
+    /// <summary>O endereço desta página com a âncora (com base href, "#id" sozinho levaria ao início do sistema).</summary>
+    private string? Destino(ParteDoAntesDeEntrar parte)
+    {
+        if (!NoAtendimento) return parte is ParteDoAntesDeEntrar.Alergias or ParteDoAntesDeEntrar.Acompanhar ? $"pacientes/{PacienteId}" : null;
+        var id = parte switch
+        {
+            ParteDoAntesDeEntrar.UltimaVinda => "at-ultimo",
+            ParteDoAntesDeEntrar.OQueMudou when OQueMudouLigado => "at-oqm-titulo",
+            ParteDoAntesDeEntrar.Alergias or ParteDoAntesDeEntrar.Acompanhar => "at-cl-problemas",
+            ParteDoAntesDeEntrar.Exames => "at-exames-trazidos",
+            _ => null,
+        };
+        return id is null ? null : $"{Nav.Uri.Split('#')[0]}#{id}";
+    }
+
+    private bool NaLinhaDoTempo(ParteDoAntesDeEntrar parte) => parte != ParteDoAntesDeEntrar.Horario && MostrarVerTudo && OnVerTudo.HasDelegate;
+
+    private static RenderFragment Conteudo(LinhaDoAntesDeEntrar l) => __builder =>
+    {
+        <span class="@(l.Tom switch { TomDaLinha.Erro => "cor-erro forte", TomDaLinha.Atencao => "cor-atencao forte", _ => null })">@l.Texto</span>
+        @if (l.Apoio is { } apoio) {<span class="antes-de-entrar__apoio corta-3 suave" data-antes-apoio>@apoio</span>}
+    };
+}

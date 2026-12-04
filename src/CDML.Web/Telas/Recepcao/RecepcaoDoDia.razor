@@ -21,6 +21,7 @@
 @inject IRelacionamentoNaTela Relacionamento
 @inject CDML.Aplicacao.Recepcao.AvisosDaAgenda Avisos
 @inject CDML.Web.Ligacoes.ConexaoDoCircuito Conexao
+@inject CDML.Aplicacao.Portal.IServicoDaPreConsulta PreConsultas
 @* A RECEPÇÃO DO DIA SIMPLES (dono, 26/11/2026: "SOMENTE dos botões Receber, Chegou e Faltou e tudo num único lugar"):
    UMA lista do dia, por horário, com todos os pacientes; em cada linha três lugares, Pagamento · Chegada · Falta. A ação já
    feita vira o estado no mesmo lugar ("Chegou 09:12", "Pago · PIX", "Faltou"); a próxima fica em destaque (botão cheio). Quem
@@ -47,6 +48,7 @@
     </Navegacao>
     <Acoes>
         @* v88: "Chegou sem horário" e "Encaixar paciente" (que levava para a Agenda) viraram um guia só: quem → com quem → confirmar. *@
+        @if (PodeCorrigirODia) {<Botao Tipo="texto" OnClick="() => _corrigindoODia = true" data-acao="corrigir-o-dia">@CorrecoesNaTela.AcaoDoDia</Botao>}
         @if (!EhMesa && (Usuario.Pode(P.RegistrarChegada) || Usuario.Pode(P.Agendar))) {<Botao Icone="mais" OnClick="AbrirEncaixeAsync" data-acao="encaixe">Encaixar paciente</Botao>}
         @* v89 (dono, 28/11/2026): "Agendar" é a ação principal da Recepção do dia; abre o mesmo guia da Agenda, aqui mesmo. *@
         @if (!EhMesa && Usuario.Pode(P.Agendar)) {<Botao Tipo="principal" Icone="calendario" OnClick="AbrirAgendarAsync" data-acao="agendar">Agendar</Botao>}
@@ -57,6 +59,7 @@
     <FluxoPacienteNovoEAgendar Aberto="_agendar" OnFechar="() => _agendar = false" OnAgendado="CarregarAsync" />
 }
 <PortaComVisoes Grupo="PortasDaClinica.RecepcaoDoDia" Ativa="@(EhMesa ? "mesa" : "lista")" />
+@if (!EhMesa && _dia == Relogio.Hoje) {<AgoraNoInicio Inicio="CDML.Aplicacao.Recepcao.Apoio.InicioDoAgora.Recepcao" />}
 
 @if (EhMesa)
 {
@@ -152,6 +155,7 @@ else
                 <MarcaDeFaltoso PacienteId="a.PacienteId" Onde="chegada" />
                 <PendenciasDoPacienteNaFicha PacienteId="a.PacienteId" />
                 <ExamesDoAgendamento AgendamentoId="a.AgendamentoId" PacienteId="a.PacienteId" Id="rd" />
+                <HistoriaDoHorario AgendamentoId="a.AgendamentoId" Versao="_versaoDaLeitura" />
                 @if (RotulosDaRecepcao.Guia(a) is { } guia)
                 {
                     <Aviso Tipo="@(a.Guia == GuiaDoAtendimento.Enviada ? "sucesso" : "atencao")" data-guia>@guia@(a.MotivoDaGuiaPendente is { } m ? $": {m}" : ".")</Aviso>
@@ -230,6 +234,7 @@ else
 </Flutuante>
 
 @* ───────────── Encaixe / chegou sem horário (guia, v88) ───────────── *@
+<CorrigirAtendimento Agendamento="_correcao" Convenios="_convenios" OnFechar="() => _correcao = null" OnCorrigido="CorrigidoAsync" /><CorrigirODia Aberto="_corrigindoODia" Dia="_dia" Itens="@(_leitura.Dado?.Itens ?? [])" OnFechar="() => _corrigindoODia = false" OnCorrigido="CorrigidoAsync" />
 <GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="TrocaFeitaAsync" /><AcrescentarProcedimento AgendamentoId="_acrescentando" OnFechar="() => _acrescentando = null" OnFeito="TrocaFeitaAsync" />
 
 @if (_mesa.Dado is { } mesaDoPainel)
@@ -690,6 +695,7 @@ else
             _convenios = await Pacientes.ConveniosAsync();
             _profissionais = await Servico.ProfissionaisAsync();
             _textosDoWhatsApp = await Relacionamento.TextosDoBalcaoAsync();   // v100: os textos dos botões do WhatsApp (wa.me)
+            await LerCorrecoesAsync();   // v111: as correções do gerente (permissão e recurso)
         }
 #pragma warning disable CA1031 // sem o apoio, a fila funciona: chamar pede a sala, e o bloco "pede ação" some
         catch (Exception ex) { Log.LogWarning(ex, "Recepção do dia: apoio não lido"); }
@@ -697,12 +703,15 @@ else
     }
 
     private int _versaoDaLeitura;
+    private IReadOnlySet<Guid> _preConsultas = new HashSet<Guid>();
 
     private async Task CarregarAsync()
     {
         _versaoDaLeitura++;
         var filtro = FiltrosNaTela.Agenda(_filtros);
         await _leitura.CarregarAsync(ct => Servico.FilaAsync(_dia, filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recepção do dia: fila não lida"));
+        // v111: só o selo "Pré-consulta respondida" (os Ids do dia); o conteúdo é do prontuário e a recepção não o lê.
+        try { _preConsultas = await PreConsultas.RespondidasNoDiaAsync(_dia); } catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Recepção do dia: pré-consultas não lidas")) { }
         _naHora.Assentou();
         StateHasChanged();
         await CarregarMesaAsync();
@@ -882,7 +891,7 @@ else
                 if (chegada && a.SaiuEm is null) yield return new("saida", "Registrar saída", "secundario", Cb(() => AgirAsync(a, () => Fila.RegistrarSaidaAsync(a.AgendamentoId), null, null)));
                 break;
         }
-        foreach (var troca in AcoesDaTroca(a)) yield return troca; // v100: Trocar atendimento e Ajustar valor (RecepcaoDoDia.Troca.cs)
+        foreach (var troca in AcoesDaTroca(a).Concat(AcoesDoGerente(a))) yield return troca; // v100: Trocar atendimento e Ajustar valor (RecepcaoDoDia.Troca.cs); v111: Corrigir atendimento
 
         // O pagamento do particular no balcão (componente ReceberNoBalcao; docs/decisoes/pagamento-no-balcao.md).
         // Rodada v13: o particular paga ao marcar ou na chegada; quem ainda não pagou se recebe aqui (e só é chamado depois).
@@ -1093,6 +1102,8 @@ else
         @if (RotulosDaRecepcao.Prioridade(a) is { } prioridade) {<Selo Texto="@prioridade" Tipo="info" data-selo-prioridade />}
         @if (RotulosDaRecepcao.Atraso(a, agora, fila.ToleranciaDeAtraso) is { } atraso) {<Selo Texto="@atraso" Tipo="atencao" data-atrasado />}
         else if (RotulosDaRecepcao.EsperaLonga(a, agora, fila.LimiteDeEspera)) {<Selo Texto="Espera longa" Tipo="atencao" data-espera-longa />}
+        @if (a.Aberto) {<SeloDoAvisoDoPaciente AgendamentoId="a.AgendamentoId" Dia="a.Data" Versao="_versaoDaLeitura" />}
+        @if (_preConsultas.Contains(a.AgendamentoId)) {<Selo Texto="Pré-consulta respondida" data-pre-consulta-respondida />}
         @* v96: o pacote já está no lugar do Pagamento; o selo repetido ao lado do nome passava por cima do profissional (768) *@
         @if (RotulosDaRecepcao.Pagamento(a) is { } pg && !a.Pago && a.Pacote is null) {<span data-pagamento="@pg.Texto">@if (EscolherOTipoNaLinha(a)) {<button type="button" class="selo selo--atencao selo--botao" data-acao="escolher-o-tipo" @onclick="() => AbrirTrocaAsync(a, soValor: false)" @onclick:stopPropagation="true">@pg.Texto<span class="so-leitor">: abrir a troca de tipo de @a.Paciente</span></button>} else {<Selo Texto="@pg.Texto" Tipo="@pg.Tom" />}</span>}
     };

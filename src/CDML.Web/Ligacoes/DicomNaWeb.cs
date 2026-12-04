@@ -46,13 +46,13 @@ public static class DicomNaWeb
     public static WebApplication MapDicom(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.MapPost(EnderecoDeImportar, ImportarAsync).RequireAuthorization().DisableAntiforgery();
+        app.MapPost(EnderecoDeImportar, ImportarAsync).RequireAuthorization().DisableAntiforgery().SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.ExamesDeImagem);
         app.MapGet("/consultorio/dicom/{importacaoId:guid}/miniatura/{imagemId}.png", async (Guid importacaoId, string imagemId, IServicoDeExamesDicom s, HttpContext http, CancellationToken ct) =>
-            Arquivo(http, await s.MiniaturaAsync(importacaoId, imagemId, ct), "image/png")).RequireAuthorization();
+            Arquivo(http, await s.MiniaturaAsync(importacaoId, imagemId, ct), "image/png")).RequireAuthorization().SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.ExamesDeImagem);
         app.MapGet("/consultorio/dicom/exame/{exameId:guid}/imagem/{ordem:int}.png", async (Guid exameId, int ordem, IServicoDeExamesDicom s, HttpContext http, CancellationToken ct) =>
-            Arquivo(http, await s.ImagemAsync(exameId, ordem, ct), "image/png")).RequireAuthorization();
+            Arquivo(http, await s.ImagemAsync(exameId, ordem, ct), "image/png")).RequireAuthorization().SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.ExamesDeImagem);
         app.MapGet("/consultorio/dicom/exame/{exameId:guid}.pdf", async (Guid exameId, IServicoDeExamesDicom s, HttpContext http, CancellationToken ct) =>
-            Arquivo(http, await s.PdfAsync(exameId, ct), "application/pdf", $"exame-de-imagem-{exameId:N}.pdf")).RequireAuthorization();
+            Arquivo(http, await s.PdfAsync(exameId, ct), "application/pdf", $"exame-de-imagem-{exameId:N}.pdf")).RequireAuthorization().SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.ExamesDeImagem);
         // v100: o exame trazido abre numa aba (a recepção, de dentro do detalhe) e a miniatura do atendimento. Abrir registra a leitura
         // ("Quem leu o prontuário"); os dois só para quem abre os arquivos da ficha.
         app.MapGet(EnderecoDoAnexo + "{anexoId:guid}", async (Guid anexoId, CDML.Aplicacao.Consultorio.IConsultasDoConsultorio s, HttpContext http, CancellationToken ct) =>
@@ -60,7 +60,7 @@ public static class DicomNaWeb
         app.MapGet(EnderecoDoAnexo + "{anexoId:guid}/miniatura", async (Guid anexoId, CDML.Aplicacao.Consultorio.IServicoDosExamesTrazidos s, HttpContext http, CancellationToken ct) =>
             await s.MiniaturaAsync(anexoId, ct) is { } a ? Arquivo(http, a.Conteudo, a.TipoDeConteudo) : Results.NotFound()).RequireAuthorization();
         // O portal tem a sua sessão (SessaoNoPortal), não a da equipe: o endereço é aberto e confere a sessão do portal (sem ela, 404).
-        app.MapGet("/portal/documentos/imagens/{exameId:guid}.pdf", PdfDoPortalAsync).AllowAnonymous();
+        app.MapGet("/portal/documentos/imagens/{exameId:guid}.pdf", PdfDoPortalAsync).AllowAnonymous().SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.ExamesDeImagem);
         return app;
     }
 

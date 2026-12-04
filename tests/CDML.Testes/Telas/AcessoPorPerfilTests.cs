@@ -139,7 +139,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         m.FindAll("[data-mapa-do-menu] a[data-atalho]").Select(a => a.GetAttribute("href")).Should().BeEquivalentTo(
             visiveis.SelectMany(g => g.Itens).Where(i => i.Atalho is not null).Select(i => i.Href), "G e a letra só levam às telas que a pessoa vê");
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        var noComando = m.FindAll(".comando__item").Select(i => i.TextContent).ToList();
+        // As perguntas prontas ("Pergunte ao CDML") têm marcador próprio: o menu é o que NÃO é pergunta; elas são conferidas abaixo.
+        var noComando = m.FindAll(ItensDoMenuNoComando).Select(i => i.TextContent).ToList();
         // Com o chat da equipe ligado (o padrão), "Recados" vira "Pedidos para você" no menu e no Ctrl K (RotasDosRecursos.ComOChat).
         var comOChat = RotasDosRecursos.ComOChat(MenuDoSistema.VisiveisPara(pessoa), new HashSet<string>());
         var rotulos = MenuDoSistema.Todos.Select(i => i.Rotulo).Append("Pedidos para você").ToList();
@@ -148,6 +149,22 @@ public class AcessoPorPerfilTests : ContextoDasTelas
             .Should().BeEquivalentTo(comOChat.SelectMany(g => g.Itens).Where(i => !i.Fase2).Select(i => i.Rotulo), "Ctrl K é o mesmo menu");
         foreach (var acao in MenuDoSistema.Acoes.Where(a => noComando.Contains(a.Rotulo)))
             pessoa.Pode(acao.Permissao!).Should().BeTrue($"«{acao.Rotulo}» só aparece para quem pode fazê-la");
+        var prontas = m.FindAll(PerguntasProntasNoComando).Select(i => i.TextContent).ToList();
+        prontas.Should().OnlyHaveUniqueItems();
+        prontas.Where(p => !PerguntaAoAlcance(pessoa, p)).Should().BeEmpty("cada pergunta pronta só aparece para quem a permissão alcança a resposta");
+        m.FindAll(".comando__item").Should().HaveCount(noComando.Count + prontas.Count, "no Ctrl K aberto só há o menu, as ações e as perguntas prontas");
+    }
+
+    private const string ItensDoMenuNoComando = ".comando__item:not([data-pergunta-pronta])";
+    private const string PerguntasProntasNoComando = ".comando__item[data-pergunta-pronta]";
+
+    /// <summary>A permissão que cada pergunta pronta pede (a mesma regra do ServicoDePerguntas.SugestoesAsync); a desconhecida reprova.</summary>
+    private static bool PerguntaAoAlcance(CDML.Aplicacao.Portas.IUsuarioAtual pessoa, string pergunta)
+    {
+        var financeiro = pessoa.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver);
+        if (pergunta == "quanto recebi hoje") return financeiro || pessoa.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao);
+        if (pergunta == "quem faltou hoje" || pergunta.StartsWith("horários livres de ", StringComparison.Ordinal)) return pessoa.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver);
+        return pergunta is "quanto falta receber este mês" or "quanto entrou em pix essa semana" && financeiro;
     }
 
     [Fact]
@@ -171,9 +188,14 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         // Ctrl K: só o Início; nenhuma ação de dinheiro.
         var m = RenderComponent<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(b => b.AddMarkupContent(0, "<h1>Conteúdo</h1>"))));
         NaFila(m, () => m.Find(".comando-gatilho").Click());
-        m.FindAll(".comando__item").Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Contato com pacientes", "Recados e pendências", "Pacotes", "Documentos", "Exames de imagem", "Números e relatórios", "A clínica", "Treinamento", "Lançar saída",
+        m.FindAll(ItensDoMenuNoComando).Select(i => i.TextContent).Should().Equal("Início", "Pedidos para você", "Recepção do dia", "Agenda", "Pacientes", "Entradas e saídas", "Contato com pacientes", "Recados e pendências", "Pacotes", "Documentos", "Exames de imagem", "Números e relatórios", "A clínica", "Treinamento", "Lançar saída",
             "Importar exame (DICOM)", "Horário da clínica"); // v100: a recepção anexa exames (Consultorio.Anexar), e o DICOM é um exame trazido. // v93: a recepção configura a agenda e vê A clínica (só a aba Horário e feriados). v91: a recepção configura a agenda (PermissoesDaRecepcao.ConfigurarAgenda) e acha o horário da clínica pelo Ctrl K.
         m.Find(".comando").TextContent.Should().NotContain("R$");
+        // As perguntas prontas dela (texto, não valor): só as que a permissão dela alcança; nenhuma do financeiro (a receber, por forma).
+        var prontas = m.FindAll(PerguntasProntasNoComando).Select(i => i.TextContent).ToList();
+        prontas.Where(p => !PerguntaAoAlcance(pessoa, p)).Should().BeEmpty();
+        prontas.Should().NotContain("quanto falta receber este mês").And.NotContain("quanto entrou em pix essa semana");
+        prontas.Should().NotContain(p => p.Any(char.IsAsciiDigit), "pergunta pronta não traz número nem valor");
     }
 
     /// <summary>

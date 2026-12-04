@@ -50,7 +50,11 @@ coluna inteira e o texto e os campos dentro dele ficam em até 720 px de linha.
 | `Enter` | Abre a linha escolhida | Fora de botão, link e aba |
 | `Esc` | Fecha o que flutua e devolve o foco | Pop-out, janela, comando, sino, "Mais", gaveta "Setores" |
 | `G` e a letra | Vai à função com esse atalho, de qualquer setor: G I Início, G R Recepção do dia, G A Agenda, G P Pacientes, G B Entradas e saídas, G M Meu dia, G D Documentos (`MenuDoSistema.Atalho`; só a tela que a pessoa abre; o cdml.js clica no mapa escondido do menu, `[data-mapa-do-menu]`) | Fora de campo de texto, até 1,5 s entre as teclas |
-| `?` | Abre a lista dos atalhos (`ListaDeAtalhos`) | Fora de campo de texto |
+| `G C` / `G F` | v111: vai ao setor Consultório / Financeiro, na primeira função que a pessoa abre (`MapaDeAtalhos.DosSetores`; links escondidos em `[data-atalhos-dos-setores]`; só o setor que a pessoa vê, com o recurso `folha-de-atalhos` ligado; a letra de uma função do menu vence) | Fora de campo de texto e de pop-out |
+| `N` | Clica o botão principal do cabeçalho da tela, quando há um só à vista | Fora de campo de texto |
+| `PageDown` / `PageUp` | Página seguinte e anterior da lista | Fora de campo de texto |
+| `Alt V` | Liga e desliga o ditado do campo (cdml-ditado.js) | No atendimento, com o cursor no campo |
+| `?` | Abre a folha dos atalhos (`ListaDeAtalhos`, desenhada do `MapaDeAtalhos`): primeiro os da tela aberta ("Nesta tela"), depois "Ir para" e os de todo o sistema | Fora de campo de texto |
 
 Todo atalho novo entra nesta tabela e no `aria-keyshortcuts` do controle que ele aciona. **Testes:**
 `tests/CDML.Testes/Telas/MolduraTests.cs`, `AcessoPorPerfilTests.cs` e `AplicativoNoCelularTests.cs`; os robôs vão pelo menu
