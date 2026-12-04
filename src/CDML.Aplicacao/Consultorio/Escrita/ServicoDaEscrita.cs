@@ -38,6 +38,9 @@ public interface IServicoDaEscrita
 
     Task<Resultado> RegistrarConferenciaAsync(ConferenciaFeita feita, CancellationToken ct = default);
 
+    /// <summary>Quem pode ter atalho: o profissional ligado a um usuário. Master e Gerente não têm (a aba some para eles).</summary>
+    Task<bool> TemAtalhosAsync(CancellationToken ct = default);
+
     /// <summary>O termo nas evoluções e nos documentos do paciente que a pessoa pode ler; a leitura fica em "Quem leu o prontuário".</summary>
     Task<Resultado<ResultadoDaBuscaNoProntuario>> BuscarNoProntuarioAsync(Guid pacienteId, string? termo, int pagina = 1, CancellationToken ct = default);
 }
@@ -61,6 +64,9 @@ public sealed class ServicoDaEscrita(IDadosDoFinanceiro dados, IUsuarioAtual usu
             .Select(a => new AtalhoNaTela(a.Id, a.Atalho, a.Texto)), ct).ConfigureAwait(false);
         return Filtrar(todos, busca);
     }
+
+    public async Task<bool> TemAtalhosAsync(CancellationToken ct = default) =>
+        Usuario.Pode(PermissoesDoConsultorio.Atender) && await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) is not null;
 
     /// <summary>A busca da lista de atalhos, sem acento nem caixa, no atalho e no texto.</summary>
     public static IReadOnlyList<AtalhoNaTela> Filtrar(IEnumerable<AtalhoNaTela> atalhos, string? busca)
@@ -159,12 +165,15 @@ public sealed class ServicoDaEscrita(IDadosDoFinanceiro dados, IUsuarioAtual usu
         }, ct).ConfigureAwait(false);
     }
 
+    private static readonly string[] OQueSeConfere = ["evolução", "laudo", "atestado", "encaminhamento", "termo"];
+
     /// <summary>A frase da trilha: o que foi conferido, quantos avisos e de que regras, o que foi dispensado e o que seguiu em aberto.</summary>
     public static string Resumo(ConferenciaFeita feita)
     {
         ArgumentNullException.ThrowIfNull(feita);
-        var oQue = string.IsNullOrWhiteSpace(feita.OQue) ? "texto" : feita.OQue.Trim();
-        oQue = oQue.Length > 40 ? oQue[..40] : oQue;
+        // Só o que a conferência confere, de uma lista fixa: texto livre de quem chama não entra na trilha.
+        var dito = (feita.OQue ?? string.Empty).Trim();
+        var oQue = OQueSeConfere.FirstOrDefault(o => dito.StartsWith(o, StringComparison.OrdinalIgnoreCase)) ?? "texto";
         if (feita.Avisos.Count == 0) return $"Conferência antes de assinar ({oQue}): rodou, sem avisos";
         static string Nomes(IReadOnlyList<RegraDaConferencia> rs) => string.Join(", ", rs.Distinct().OrderBy(r => r).Select(ConferenciaAntesDeAssinar.Rotulo));
         var frase = $"Conferência antes de assinar ({oQue}): {(feita.Avisos.Count == 1 ? "1 aviso" : $"{feita.Avisos.Count} avisos")} ({Nomes(feita.Avisos)})";
@@ -194,7 +203,7 @@ public sealed class ServicoDaEscrita(IDadosDoFinanceiro dados, IUsuarioAtual usu
                 ?? throw new RegraVioladaException($"Escreva ao menos {RegrasDaBuscaNoProntuario.TermoMinimo} letras para buscar.", "termo");
             var padrao = BuscaSemAcento.Padrao(limpo);
             var achados = new List<AchadoNoProntuario>();
-            var total = await EvolucoesComAsync(pacienteId, limpo, padrao, achados, ct).ConfigureAwait(false);
+            var total = await EvolucoesComAsync(pacienteId, limpo, padrao, prontuario, achados, ct).ConfigureAwait(false);
             if (prontuario) total += await DocumentosComAsync(pacienteId, limpo, padrao, achados, ct).ConfigureAwait(false);
             var resultado = RegrasDaBuscaNoProntuario.Paginar(limpo, achados, total, pagina, soEvolucoes: !prontuario);
             // LGPD: a busca mostra trechos do prontuário, então é leitura. O detalhe não leva o termo (pode ser clínico).
@@ -205,14 +214,18 @@ public sealed class ServicoDaEscrita(IDadosDoFinanceiro dados, IUsuarioAtual usu
         }, ct).ConfigureAwait(false);
     }
 
-    /// <summary>As evoluções finalizadas (feitas aqui e importadas) com o termo na queixa, na anamnese, no texto ou num adendo.</summary>
-    private async Task<int> EvolucoesComAsync(Guid pacienteId, string termo, string padrao, List<AchadoNoProntuario> achados, CancellationToken ct)
+    /// <summary>
+    /// As evoluções finalizadas (feitas aqui e importadas) com o termo na queixa, no texto ou num adendo, e na anamnese só para
+    /// quem lê o prontuário: quem só tem "Ver e imprimir evoluções" (a recepção) busca nos campos que a lista de evoluções
+    /// (ServicoDasEvolucoes) mostra a ela, e a anamnese não é um deles.
+    /// </summary>
+    private async Task<int> EvolucoesComAsync(Guid pacienteId, string termo, string padrao, bool comAnamnese, List<AchadoNoProntuario> achados, CancellationToken ct)
     {
         const RegexOptions SemCaixa = RegexOptions.IgnoreCase;
         var todosOsAdendos = Dados.Ler<AdendoDaEvolucao>();
         var doPaciente = Dados.Ler<AtendimentoClinico>().Where(x => x.PacienteId == pacienteId && x.Situacao == SituacaoDoAtendimentoClinico.Finalizado);
         var comOTermo = doPaciente.Where(x => (x.Evolucao != null && Regex.IsMatch(x.Evolucao, padrao, SemCaixa))
-            || (x.Queixa != null && Regex.IsMatch(x.Queixa, padrao, SemCaixa)) || (x.Anamnese != null && Regex.IsMatch(x.Anamnese, padrao, SemCaixa))
+            || (x.Queixa != null && Regex.IsMatch(x.Queixa, padrao, SemCaixa)) || (comAnamnese && x.Anamnese != null && Regex.IsMatch(x.Anamnese, padrao, SemCaixa))
             || todosOsAdendos.Any(d => d.AtendimentoId == x.Id && Regex.IsMatch(d.Texto, padrao, SemCaixa)));
         var total = await Dados.ContarAsync(comOTermo, ct).ConfigureAwait(false);
         if (total == 0) return 0;
@@ -228,7 +241,7 @@ public sealed class ServicoDaEscrita(IDadosDoFinanceiro dados, IUsuarioAtual usu
         var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
         foreach (var l in linhas)
         {
-            var (titulo, trecho) = PrimeiroTrecho(termo, [("Evolução", l.Evolucao), ("Queixa", l.Queixa), ("Anamnese", l.Anamnese), .. adendos[l.Id].Select(t => ("Adendo à evolução", (string?)t))]);
+            var (titulo, trecho) = PrimeiroTrecho(termo, [("Evolução", l.Evolucao), ("Queixa", l.Queixa), ("Anamnese", comAnamnese ? l.Anamnese : null), .. adendos[l.Id].Select(t => ("Adendo à evolução", (string?)t))]);
             if (trecho is not { } t) continue;
             achados.Add(new AchadoNoProntuario(TipoDoAchado.Evolucao, l.Id, l.Id, null, null, l.Em, autor(l.Profissional) ?? l.Profissional, titulo, t.Antes, t.Termo, t.Depois,
                 l.ImportadoDe is { } sistema ? DocumentoImportado.Selo(sistema) : null));

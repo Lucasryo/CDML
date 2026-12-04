@@ -173,4 +173,28 @@ public partial class ConsultorioNoBancoTests
         (await Escrita(a).RegistrarConferenciaAsync(feita)).Sucesso.Should().BeFalse("a recepção não assina nada");
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "consultorio.conferencia-antes-de-assinar")).Should().Be(2);
     }
+
+    [FatoComBanco]
+    public async Task A_recepcao_nao_acha_pela_busca_o_que_so_esta_na_anamnese_e_so_o_profissional_ligado_tem_atalhos()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await ProntuarioComCefaleiaAsync(c);
+
+        // "febre medida" só está na anamnese das evoluções deste paciente.
+        Dra(c);
+        var lido = await Escrita(a).BuscarNoProntuarioAsync(c.Paciente, "febre medida");
+        lido.Sucesso.Should().BeTrue(lido.Mensagem);
+        lido.Valor!.Total.Should().BePositive("quem lê o prontuário acha na anamnese");
+        lido.Valor.Itens.Select(i => i.Titulo).Distinct().Should().Equal("Anamnese");
+        (await Escrita(a).TemAtalhosAsync()).Should().BeTrue("a profissional ligada tem atalhos");
+        Gerente(c);
+        (await Escrita(a).TemAtalhosAsync()).Should().BeFalse("o Gerente não é profissional ligado: a aba Atalhos não aparece");
+
+        a.Usuario.Entrar("Joana Recepção", [.. DaRecepcao, PermissoesDoConsultorio.VerEImprimirEvolucoes], Guid.NewGuid());
+        (await Escrita(a).TemAtalhosAsync()).Should().BeFalse();
+        var r = await Escrita(a).BuscarNoProntuarioAsync(c.Paciente, "febre medida");
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (r.Valor!.Total, r.Valor.Itens.Count).Should().Be((0, 0), "a recepção não vê a anamnese na lista de evoluções: a busca não a mostra");
+    }
 }

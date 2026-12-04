@@ -55,10 +55,11 @@ else
     private bool? _ligado;
     private string? _liberado;
     private string _assinatura = string.Empty;
+    private ConferenciaFeita? _pendente;
 
     /// <summary>
     /// Roda a conferência. Verdadeiro: pode assinar (sem aviso em aberto, ou a pessoa escolheu seguir com este mesmo texto), e a
-    /// trilha é gravada. Falso: há aviso em aberto e a lista abriu. Nunca impede: a falha da própria conferência deixa seguir.
+    /// trilha fica pronta para o RegistrarAsync. Falso: há aviso em aberto e a lista abriu. Nunca impede: a falha da própria conferência deixa seguir.
     /// </summary>
     public async Task<bool> PodeSeguirAsync(TextoAConferir texto, Guid? atendimentoId, Guid? pacienteId, string oQue)
     {
@@ -76,13 +77,12 @@ else
                 _liberado = null;
                 StateHasChanged();
                 var dispensados = todos.Where(a => _dispensados.ContainsKey(a.Chave)).Select(a => a.Regra).ToList();
-                var r = await Servico.RegistrarConferenciaAsync(new ConferenciaFeita(atendimentoId, pacienteId, oQue, todos.Select(a => a.Regra).ToList(), dispensados,
-                    emAberto.Select(a => a.Regra).ToList()));
-                if (!r.Ok) Log.LogWarning("Conferir antes de assinar: a trilha não foi gravada");
+                // A trilha só entra DEPOIS que a ação deu certo (RegistrarAsync): tentativa cancelada ou recusada não grava nada.
+                _pendente = new ConferenciaFeita(atendimentoId, pacienteId, oQue, todos.Select(a => a.Regra).ToList(), dispensados, emAberto.Select(a => a.Regra).ToList());
                 return true;
             }
 
-            (_avisos, _assinatura, _aberto) = (emAberto, assinatura, true);
+            (_avisos, _assinatura, _aberto, _pendente) = (emAberto, assinatura, true, null);
             StateHasChanged();
             return false;
         }
@@ -92,6 +92,19 @@ else
             Log.LogWarning(ex, "Conferir antes de assinar falhou; a ação seguiu sem a conferência");
             return true;
         }
+    }
+
+    /// <summary>Depois de finalizar ou emitir com sucesso: grava na trilha a conferência que liberou a ação. Uma vez só; falha não atrapalha.</summary>
+    public async Task RegistrarAsync()
+    {
+        if (_pendente is not { } feita) return;
+        _pendente = null;
+        try
+        {
+            var r = await Servico.RegistrarConferenciaAsync(feita);
+            if (!r.Ok) Log.LogWarning("Conferir antes de assinar: a trilha não foi gravada");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Conferir antes de assinar: a trilha não foi gravada"); }
     }
 
     private RenderFragment Lista() => __builder =>

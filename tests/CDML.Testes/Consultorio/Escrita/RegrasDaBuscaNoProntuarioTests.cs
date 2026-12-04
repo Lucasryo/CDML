@@ -19,6 +19,7 @@ public class RegrasDaBuscaNoProntuarioTests
     [InlineData("CEFALEIA intensa.", "cefaléia", "", "CEFALEIA", " intensa.")]
     [InlineData("Dor.\nSem cefaleia\nhoje.", "cefaleia", "Dor. Sem ", "cefaleia", " hoje.")]
     [InlineData("Uso de AAS 100 mg.", "aas 100", "Uso de ", "AAS 100", " mg.")]
+    [InlineData("Paciente \U0001F600 com cefaléia.", "cefaleia", "Paciente \U0001F600 com ", "cefaléia", ".")]
     public void O_trecho_acha_sem_acento_nem_caixa_e_devolve_o_texto_de_verdade(string texto, string termo, string antes, string achado, string depois) =>
         RegrasDaBuscaNoProntuario.Trecho(texto, termo).Should().Be((antes, achado, depois));
 

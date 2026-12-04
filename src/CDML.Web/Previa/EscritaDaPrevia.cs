@@ -60,6 +60,8 @@ public sealed class EscritaDaPrevia
             return Task.FromResult(ServicoDaEscrita.Filtrar(banco._atalhos.Values.Where(a => a.ProfissionalId == Eu).Select(a => new AtalhoNaTela(a.Id, a.Atalho, a.Texto)), busca));
         }
 
+        public Task<bool> TemAtalhosAsync(CancellationToken ct = default) => Task.FromResult(Atende);
+
         public Task<ResultadoDaAcao> SalvarAtalhoAsync(Guid? id, string? atalho, string? texto, CancellationToken ct = default)
         {
             if (!Atende) return Task.FromResult(ResultadoDaAcao.Recusado(BaseDoConsultorio.FraseSemProfissional));

@@ -10,6 +10,8 @@ public sealed class EscritaSobreOMotor(IServicoDaEscrita servico) : IEscritaNaTe
 {
     public Task<IReadOnlyList<AtalhoNaTela>> AtalhosAsync(string? busca = null, CancellationToken ct = default) => servico.AtalhosAsync(busca, ct);
 
+    public Task<bool> TemAtalhosAsync(CancellationToken ct = default) => servico.TemAtalhosAsync(ct);
+
     public async Task<ResultadoDaAcao> SalvarAtalhoAsync(Guid? id, string? atalho, string? texto, CancellationToken ct = default)
     {
         var r = await servico.SalvarAtalhoAsync(id, atalho, texto, ct);

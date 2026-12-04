@@ -15,6 +15,9 @@ public interface IEscritaNaTela
 {
     Task<IReadOnlyList<AtalhoNaTela>> AtalhosAsync(string? busca = null, CancellationToken ct = default);
 
+    /// <summary>Quem pode ter atalho (o profissional ligado a um usuário): para os outros a aba Atalhos não aparece.</summary>
+    Task<bool> TemAtalhosAsync(CancellationToken ct = default);
+
     Task<ResultadoDaAcao> SalvarAtalhoAsync(Guid? id, string? atalho, string? texto, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> ApagarAtalhoAsync(Guid id, CancellationToken ct = default);

@@ -9,6 +9,7 @@
 @inject NavigationManager Nav
 @inject ILogger<MeusModelos> Log
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject CDML.Web.Telas.Consultorio.Escrita.IEscritaNaTela Escrita
 @* Os modelos do médico num lugar só: documentos e textos prontos (a primeira aba desde a v105: atestado, receita, pedido de exame,
    laudo, encaminhamento, termo e as frases da evolução; ModelosDeDocumento), fichas de anamnese e de evolução (campos texto,
    sim/não e número; só dele ou de toda a especialidade) e CIDs favoritos. A gestão (Master e Gerente) vê só os modelos de
@@ -112,7 +113,7 @@ else
         {
             _modelosDaEvolucao = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.ModelosDoMedico);
             _kitsLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.KitsPorDiagnostico);
-            _atalhosLigados = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDaEscrita.AtalhosDeTexto);
+            _atalhosLigados = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDaEscrita.AtalhosDeTexto) && await Escrita.TemAtalhosAsync();
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Meus modelos: recurso dos modelos da evolução não lido"); }
         await CarregarAsync();

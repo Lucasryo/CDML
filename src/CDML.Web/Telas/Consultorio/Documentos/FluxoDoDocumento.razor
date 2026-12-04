@@ -444,6 +444,7 @@
                     break;
             }
 
+            if (_r is { Ok: true } && folha is not null && _conferir is not null) await _conferir.RegistrarAsync();
             DepoisDeEmitir(folha);
         }
         finally { _gravando = false; }
@@ -479,6 +480,7 @@
                     break;
             }
 
+            if (_r is { Ok: true } && folha is not null && _conferir is not null) await _conferir.RegistrarAsync();
             DepoisDeEmitir(folha);
         }
         finally { _gravando = false; }

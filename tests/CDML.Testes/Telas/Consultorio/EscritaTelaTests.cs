@@ -97,6 +97,54 @@ public class EscritaTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public async Task Em_outra_aba_finalizar_mostra_a_conferencia_e_com_esta_certo_finaliza()
+    {
+        // Revisão da v111: o componente morava dentro da aba Atendimento; nas outras abas o Finalizar parava calado.
+        var perguntas = ResponderSimATudo();
+        var (id, _, _) = await AtendimentoAbertoAsync();
+        var t = NoAtendimento(id, "Paciente bem.\nPA hoje: ____ mmHg.");
+        NaFila(t, () => t.Find("#aba-evolucoes").Click());
+        Esperar(t, () => t.FindAll("[data-campo-evolucao]").Count == 0);
+        NaFila(t, () => t.Find("[data-acao=finalizar]").Click());
+        Esperar(t, () => t.FindAll("[data-aviso=ModeloSemPreencher]").Count == 1);
+        (perguntas.Count, Previa.Conferencias.Count).Should().Be((0, 0), "a lista aparece na aba em que a pessoa está, antes da pergunta e sem trilha");
+
+        NaFila(t, () => t.Find("[data-aviso=ModeloSemPreencher] [data-acao=esta-certo]").Click());
+        NaFila(t, () => t.Find("[data-acao=seguir-assim]").Click());
+        t.WaitForAssertion(() => Nav.Uri.Should().EndWith("/consultorio"), Prazo);
+        perguntas.Should().Equal("Finalizar o atendimento?");
+        var feita = Previa.Conferencias.Should().ContainSingle("a trilha entra uma vez, depois de finalizar").Subject;
+        (feita.Dispensados.Count, feita.EmAberto.Count).Should().Be((1, 0));
+    }
+
+    [Fact]
+    public async Task Em_outra_aba_o_ir_ao_trecho_volta_a_aba_do_atendimento()
+    {
+        ResponderSimATudo();
+        var (id, _, _) = await AtendimentoAbertoAsync();
+        var t = NoAtendimento(id, "Paciente bem.\nPA hoje: ____ mmHg.");
+        NaFila(t, () => t.Find("#aba-evolucoes").Click());
+        Esperar(t, () => t.FindAll("[data-campo-evolucao]").Count == 0);
+        NaFila(t, () => t.Find("[data-acao=finalizar]").Click());
+        Esperar(t, () => t.FindAll("[data-aviso=ModeloSemPreencher]").Count == 1);
+        NaFila(t, () => t.Find("[data-aviso] [data-acao=ir-ao-trecho]").Click());
+        Esperar(t, () => t.FindAll("[data-campo-evolucao]").Count == 1);
+        JSInterop.Invocations["cdmlEscrita.irAoTrecho"].Should().ContainSingle();
+        Previa.Conferencias.Should().BeEmpty("voltar ao trecho não finaliza nem grava trilha");
+    }
+
+    [Fact]
+    public async Task Quem_nao_atende_nao_tem_a_aba_atalhos()
+    {
+        var escrita = Services.GetRequiredService<IEscritaNaTela>();
+        (await escrita.TemAtalhosAsync()).Should().BeTrue("a profissional da prévia tem atalhos");
+        // A prévia não tem "profissional ligado": lá a regra é a permissão de atender. O Gerente e o Master sem profissional
+        // estão no teste de banco (ConsultorioNoBancoTests.Escrita), que é onde a regra de verdade mora.
+        Services.GetRequiredService<VerComoNaPrevia>().Escolher(UsuarioDaPrevia.IdFixo, "recepcao").Should().BeTrue();
+        (await Services.GetRequiredService<IEscritaNaTela>().TemAtalhosAsync()).Should().BeFalse("quem não atende: Meus modelos não mostra a aba Atalhos");
+    }
+
+    [Fact]
     public async Task Texto_sem_nada_a_apontar_finaliza_direto_e_a_trilha_diz_que_a_conferencia_rodou()
     {
         var perguntas = ResponderSimATudo();

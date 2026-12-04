@@ -59,6 +59,13 @@ public static partial class ConferenciaAntesDeAssinar
     public static IReadOnlyList<AvisoDaConferencia> Conferir(TextoAConferir t)
     {
         ArgumentNullException.ThrowIfNull(t);
+        // Cada regra tem prazo de 200 ms (texto colado enorme ou estranho): estourou, a conferência não avisa nada e a pessoa segue.
+        try { return Todas(t); }
+        catch (RegexMatchTimeoutException) { return []; }
+    }
+
+    private static List<AvisoDaConferencia> Todas(TextoAConferir t)
+    {
         var texto = t.Texto ?? string.Empty;
         var avisos = new List<AvisoDaConferencia>();
         avisos.AddRange(Lado(t.Titulo, texto, t.Tipo));
@@ -124,16 +131,16 @@ public static partial class ConferenciaAntesDeAssinar
         return avisos;
     }
 
-    [GeneratedRegex(@"\bdireit[oa]s?\b")]
+    [GeneratedRegex(@"\bdireit[oa]s?\b", RegexOptions.None, 200)]
     private static partial Regex Direito();
 
-    [GeneratedRegex(@"\besquerd[oa]s?\b")]
+    [GeneratedRegex(@"\besquerd[oa]s?\b", RegexOptions.None, 200)]
     private static partial Regex Esquerdo();
 
-    [GeneratedRegex(@"\b(bilatera(l|is)|ambos|ambas|comparativ[oa])\b")]
+    [GeneratedRegex(@"\b(bilatera(l|is)|ambos|ambas|comparativ[oa])\b", RegexOptions.None, 200)]
     private static partial Regex Bilateral();
 
-    [GeneratedRegex(@"\b(direit[oa]\s*(/|\\|\bou\b)\s*esquerd[oa]|esquerd[oa]\s*(/|\\|\bou\b)\s*direit[oa])\b|\(\s*d\s*/\s*e\s*\)")]
+    [GeneratedRegex(@"\b(direit[oa]\s*(/|\\|\bou\b)\s*esquerd[oa]|esquerd[oa]\s*(/|\\|\bou\b)\s*direit[oa])\b|\(\s*d\s*/\s*e\s*\)", RegexOptions.None, 200)]
     private static partial Regex DoisLados();
 
     // ─────────────────────────── 2. Medidas ───────────────────────────
@@ -177,10 +184,10 @@ public static partial class ConferenciaAntesDeAssinar
 
     private const string Unidade = @"(?:mm|cm|m|ml|l|cc|g|kg|mg|mcg|ui|mmhg|bpm|%|°|graus?|ms|hz|db|dias?|semanas?|mes(?:es)?|anos?|vezes|x\s*(?:ao|por))";
 
-    [GeneratedRegex(@"\b(?:med(?:e|em|indo|ia|iu)|medidas?\s+de|diametros?\s+de|tamanho\s+de|espessura\s+de|volume\s+de)\s+(?:cerca\s+de\s+|aproximadamente\s+|ate\s+)?(?<n>\d+(?:,\d+)?)(?!\s*" + Unidade + @"\b|\s*%|\s*°|,?\d|\s*x\s*\d|\s*/)")]
+    [GeneratedRegex(@"\b(?:med(?:e|em|indo|ia|iu)|medidas?\s+de|diametros?\s+de|tamanho\s+de|espessura\s+de|volume\s+de)\s+(?:cerca\s+de\s+|aproximadamente\s+|ate\s+)?(?<n>\d+(?:,\d+)?)(?!\s*" + Unidade + @"\b|\s*%|\s*°|,?\d|\s*x\s*\d|\s*/)", RegexOptions.None, 200)]
     private static partial Regex MedidaSolta();
 
-    [GeneratedRegex(@"(?<![\d,/])\d+(?:,\d+)?\s*x\s*\d+(?:,\d+)?(?:\s*x\s*\d+(?:,\d+)?)?(?!\s*" + Unidade + @"\b|\s*%|,?\d|\s*x\s*\d|\s*/)")]
+    [GeneratedRegex(@"(?<![\d,/])\d+(?:,\d+)?\s*x\s*\d+(?:,\d+)?(?:\s*x\s*\d+(?:,\d+)?)?(?!\s*" + Unidade + @"\b|\s*%|,?\d|\s*x\s*\d|\s*/)", RegexOptions.None, 200)]
     private static partial Regex Dimensoes();
 
     /// <summary>"120 x 80" é pressão e "2 x 1" numa linha de pressão ou de posologia não é tamanho: a regra das dimensões não vale.</summary>
@@ -193,16 +200,16 @@ public static partial class ConferenciaAntesDeAssinar
             && int.TryParse(numeros[1], NumberStyles.None, CultureInfo.InvariantCulture, out var b) && a >= 70 && b >= 30;
     }
 
-    [GeneratedRegex(@"\b(pa|pressao|tensao|comprimidos?|capsulas?|gotas|ao\s+dia|series?|repeticoes)\b")]
+    [GeneratedRegex(@"\b(pa|pressao|tensao|comprimidos?|capsulas?|gotas|ao\s+dia|series?|repeticoes)\b", RegexOptions.None, 200)]
     private static partial Regex NaoETamanho();
 
-    [GeneratedRegex(@"\b(a|ha|distando|distante|dista)\s+(cerca\s+de\s+)?$")]
+    [GeneratedRegex(@"\b(a|ha|distando|distante|dista)\s+(cerca\s+de\s+)?$", RegexOptions.None, 200)]
     private static partial Regex Distancia();
 
-    [GeneratedRegex(@"(?<![\d,])(?<v>\d+(?:,\d+)?)\s*(?<u>cm|mm)\b")]
+    [GeneratedRegex(@"(?<![\d,])(?<v>\d+(?:,\d+)?)\s*(?<u>cm|mm)\b", RegexOptions.None, 200)]
     private static partial Regex MedidaComUnidade();
 
-    [GeneratedRegex(@"\b(micro)?(nodulos?|cistos?|polipos?|calculos?|microcalcificac\w+|linfonodos?|nodulac\w+)\b")]
+    [GeneratedRegex(@"\b(micro)?(nodulos?|cistos?|polipos?|calculos?|microcalcificac\w+|linfonodos?|nodulac\w+)\b", RegexOptions.None, 200)]
     private static partial Regex AchadoPequeno();
 
     // ─────────────────────────── 3. Datas ───────────────────────────
@@ -243,10 +250,10 @@ public static partial class ConferenciaAntesDeAssinar
         return avisos;
     }
 
-    [GeneratedRegex(@"(?<![\d/])(?<d>\d{1,2})/(?<m>\d{1,2})/(?<a>\d{4}|\d{2})(?![\d/])")]
+    [GeneratedRegex(@"(?<![\d/])(?<d>\d{1,2})/(?<m>\d{1,2})/(?<a>\d{4}|\d{2})(?![\d/])", RegexOptions.None, 200)]
     private static partial Regex DataEscrita();
 
-    [GeneratedRegex(@"\b(retorn\w*|reavalia\w*|agend\w*|marcad\w*|proxim\w*|validade|valid[oa]|ate|prazo|previs\w*|programad\w*|venc\w*|a\s+partir\s+de|sera|serao)\b")]
+    [GeneratedRegex(@"\b(retorn\w*|reavalia\w*|agend\w*|marcad\w*|proxim\w*|validade|valid[oa]|ate|prazo|previs\w*|programad\w*|venc\w*|a\s+partir\s+de|sera|serao)\b", RegexOptions.None, 200)]
     private static partial Regex DeFuturo();
 
     // ─────────────────────────── 4. Modelo sem preencher ───────────────────────────
@@ -268,7 +275,7 @@ public static partial class ConferenciaAntesDeAssinar
         return avisos;
     }
 
-    [GeneratedRegex(@"_{3,}|(?<![\w,])x{2,}(?:/x{2,})*(?!\w)|\[\s*\]|\ba\s+descrever\b(?=[ \t]*(?:[.;:,)\]]|$))", RegexOptions.Multiline)]
+    [GeneratedRegex(@"_{3,}|(?<![\w,])x{2,}(?:/x{2,})*(?!\w)|\[\s*\]|\ba\s+descrever\b(?=[ \t]*(?:[.;:,)\]]|$))", RegexOptions.Multiline, 200)]
     private static partial Regex Lacuna();
 
     // ─────────────────────────── 5. Nome de outro paciente ───────────────────────────
@@ -296,7 +303,7 @@ public static partial class ConferenciaAntesDeAssinar
         return avisos;
     }
 
-    [GeneratedRegex(@"(?:\b[Pp]aciente|\b[Pp]cte\.?|\bSr\.|\bSra\.|\b[Ss]enhora?|\bDona|\b[Nn]ome)\s*:?\s+(?<nome>\p{Lu}\p{Ll}+(?:[ \t]+(?:(?:de|da|do|dos|das|e)[ \t]+)?\p{Lu}\p{Ll}+){1,5})")]
+    [GeneratedRegex(@"(?:\b[Pp]aciente|\b[Pp]cte\.?|\bSr\.|\bSra\.|\b[Ss]enhora?|\bDona|\b[Nn]ome)\s*:?\s+(?<nome>\p{Lu}\p{Ll}+(?:[ \t]+(?:(?:de|da|do|dos|das|e)[ \t]+)?\p{Lu}\p{Ll}+){1,5})", RegexOptions.None, 200)]
     private static partial Regex NomeDePessoa();
 
     private static readonly HashSet<string> Particulas = new(StringComparer.Ordinal) { "de", "da", "do", "dos", "das", "e", "dr", "dra", "sr", "sra" };
@@ -324,7 +331,7 @@ public static partial class ConferenciaAntesDeAssinar
             : [new(RegraDaConferencia.LaudoSemConclusao, "A conclusão ficou em branco.", corpo.Substring(achada.Index, achada.Length).Trim(), achada.Index, achada.Length)];
     }
 
-    [GeneratedRegex(@"(?m)^[ \t]*(conclusao|conclusoes|impressao(\s+diagnostica)?|opiniao|hipotese\s+diagnostica)[ \t]*(:|$)")]
+    [GeneratedRegex(@"(?m)^[ \t]*(conclusao|conclusoes|impressao(\s+diagnostica)?|opiniao|hipotese\s+diagnostica)[ \t]*(:|$)", RegexOptions.None, 200)]
     private static partial Regex SecaoDeConclusao();
 
     // ─────────────────────────── 7. Atestado sem dias ───────────────────────────
@@ -337,7 +344,7 @@ public static partial class ConferenciaAntesDeAssinar
             : [new(RegraDaConferencia.AtestadoSemDias, "O atestado não diz quantos dias.", "dias de afastamento", -1, 0)];
     }
 
-    [GeneratedRegex(@"\b(\d{1,3}|um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta)\s*(\([^)]{1,20}\)\s*)?dias?\b|\b(periodo|turno)\s+da\s+(manha|tarde|noite)\b|\bhoras?\b")]
+    [GeneratedRegex(@"\b(\d{1,3}|um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta)\s*(\([^)]{1,20}\)\s*)?dias?\b|\b(periodo|turno)\s+da\s+(manha|tarde|noite)\b|\bhoras?\b", RegexOptions.None, 200)]
     private static partial Regex DiasEscritos();
 
     // ─────────────────────────── Por dentro ───────────────────────────
@@ -353,7 +360,8 @@ public static partial class ConferenciaAntesDeAssinar
         foreach (var ch in texto)
         {
             var base0 = ch;
-            if (ch > 127)
+            // Metade de par substituto (emoji) não se normaliza sozinha: vai como está, e o tamanho continua o mesmo.
+            if (ch > 127 && !char.IsSurrogate(ch))
             {
                 foreach (var d in ch.ToString().Normalize(NormalizationForm.FormD))
                 {

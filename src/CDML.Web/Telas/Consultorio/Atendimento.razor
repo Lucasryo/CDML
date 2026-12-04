@@ -90,6 +90,7 @@ else
         </div>
     }
 
+    <CDML.Web.Telas.Consultorio.Escrita.ConferirAntesDeAssinar @ref="_conferir" Alvo="at-texto" RotuloDeSeguir="Finalizar assim" OnSeguir="FinalizarAsync" OnIrAoTrecho="@(_ => TrocarAba(AbaAtendimento))" />
     @if (_mapaLigado && _aba == AbaMapa)
     {
         @* @key: o mapa de hoje e o de uma evolução antiga são dois mapas (o 3D monta de novo com as cores daquele dia). *@
@@ -251,7 +252,7 @@ else
                         <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
                                   aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
                     </Campo>
-                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" /><CDML.Web.Telas.Consultorio.Escrita.ConferirAntesDeAssinar @ref="_conferir" Alvo="at-texto" RotuloDeSeguir="Finalizar assim" OnSeguir="FinalizarAsync" />
+                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" />
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
                     {
                         <span data-frases><CampoEscolha ComoAcao="true" IconeDaAcao="mais" Rotulo="Frases prontas" Id="at-frases" Escolha="Frase pronta" Procurar="Nome ou trecho da frase"
@@ -767,7 +768,7 @@ else
         if (_rEvolucao.Ok) { _sinaisGravados = informada.Sinais; _pendente = false; _salvoEm = Relogio.Agora; _rEvolucao = null; _a = a with { Evolucao = Vazio(_ev.Texto), EvolucaoAlteradaEm = _salvoEm }; }
     }
 
-    private ElementReference _campoDaEvolucao; private CDML.Web.Telas.Consultorio.Escrita.ConferirAntesDeAssinar? _conferir; private bool _veioDeModelo; // v111: conferir antes de assinar
+    private ElementReference _campoDaEvolucao;
 
     /// <summary>O erro do campo Evolução: o do salvamento ("Texto") ou o da finalização ("evolucao", do domínio).</summary>
     private string? ErroDaEvolucao => _rEvolucao?.Erro("Texto") ?? _rEvolucao?.Erro("evolucao") ?? _rEvolucao?.Erro("Evolucao");
@@ -775,7 +776,7 @@ else
     private async Task FinalizarAsync()
     {
         if (_a is not { } a) return;
-        _pausa?.Cancel(); if (_conferir is not null && !await _conferir.PodeSeguirAsync(new(CDML.Aplicacao.Consultorio.Escrita.TipoDoTextoConferido.Evolucao, _ev.Texto, a.Paciente, Relogio.Hoje, VeioDeCopiaOuModelo: _veioDeModelo || _avisoDaCopia is not null), a.Id, a.PacienteId, "evolução")) return;
+        if (!await ConferidoAsync(a)) return; // v111: Atendimento.Conferir.cs
         var cobranca = a.Particular ? "O que faltar pagar (o que você acrescentou) se recebe na saída, na recepção." : "A guia fica pendente para o faturamento.";
         if (!await Dialogos.ConfirmarAsync("Finalizar o atendimento?", $"A evolução não muda mais (a correção entra como adendo). {cobranca}", "Finalizar", perigo: true)) return;
         var r = await Servico.FinalizarAsync(a.Id, Informada());
@@ -793,6 +794,7 @@ else
 
             return;
         }
+        await ConferenciaNaTrilhaAsync();
         var frase = r.Finalizado?.Frase ?? "Atendimento finalizado.";
         // A frase da cobrança vem primeiro; o kit, quando saiu, só ganha um complemento curto (revisão do UX).
         if (r.Finalizado?.Insumos is { Count: > 0 }) frase += " Kit baixado do estoque.";

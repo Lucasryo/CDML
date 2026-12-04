@@ -174,4 +174,33 @@ public class ConferenciaAntesDeAssinarTests
         const string Texto = "Ação: côlon à direita; ÓRGÃO ímpar… ½ — fim";
         ConferenciaAntesDeAssinar.Plano(Texto).Should().HaveLength(Texto.Length).And.StartWith("acao: colon a direita; orgao impar");
     }
+
+    [Theory]
+    [InlineData("Paciente bem \U0001F600.\nPA hoje: ____ mmHg.")]
+    [InlineData("\U0001F600\U0001F600 PA hoje: ____ mmHg. \U0001F44D")]
+    public void Emoji_no_texto_nao_derruba_a_conferencia_e_a_posicao_do_trecho_continua_certa(string texto)
+    {
+        ConferenciaAntesDeAssinar.Plano(texto).Should().HaveLength(texto.Length, "o par substituto vai como está: as posições valem no texto de verdade");
+        var aviso = ConferenciaAntesDeAssinar.Conferir(new TextoAConferir(TipoDoTextoConferido.Evolucao, texto, "Ana Fictícia", new DateOnly(2026, 12, 4))).Should().ContainSingle().Subject;
+        (aviso.Regra, aviso.Inicio, aviso.Tamanho).Should().Be((RegraDaConferencia.ModeloSemPreencher, texto.IndexOf("____", StringComparison.Ordinal), 4));
+    }
+
+    [Fact]
+    public void Meio_par_substituto_solto_tambem_nao_derruba()
+    {
+        var texto = "Meio par solto " + (char)0xD83D + " aqui. PA hoje: ____ mmHg.";
+        ConferenciaAntesDeAssinar.Plano(texto).Should().HaveLength(texto.Length);
+        ConferenciaAntesDeAssinar.Conferir(new TextoAConferir(TipoDoTextoConferido.Evolucao, texto, "Ana Fictícia", new DateOnly(2026, 12, 4))).Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("evolução", "evolução")]
+    [InlineData("Laudo", "laudo")]
+    [InlineData("termo de consentimento", "termo")]
+    [InlineData("encaminhamento", "encaminhamento")]
+    [InlineData("atestado", "atestado")]
+    [InlineData("qualquer coisa que a tela mandar", "texto")]
+    [InlineData("", "texto")]
+    public void A_trilha_so_diz_o_que_foi_conferido_de_uma_lista_fixa(string mandado, string naTrilha) =>
+        ServicoDaEscrita.Resumo(new ConferenciaFeita(null, Guid.NewGuid(), mandado, [], [], [])).Should().Be($"Conferência antes de assinar ({naTrilha}): rodou, sem avisos");
 }
