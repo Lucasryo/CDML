@@ -37,7 +37,7 @@ else if (_m is not { Ligado: true } m)
 {
     @if (Usuario.Pode(PermissoesDoConsultorio.VerTodos))
     {
-        <EstadoVazio Titulo="Os modelos são de cada profissional" Texto="Cada profissional cria e usa os próprios modelos de receita e de documento. Você vê os documentos emitidos em Consultório › Documentos." />
+        <EstadoVazio Titulo="Os modelos são de cada profissional" Texto="Cada profissional cria e usa os próprios modelos de receita e de documento. Você vê os documentos emitidos em Consultório › Documentos." Passo="Abrir Documentos" PassoHref="consultorio/documentos" />
     }
     else
     {

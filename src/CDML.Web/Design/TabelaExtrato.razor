@@ -38,9 +38,8 @@
                 <caption class="so-leitor">@Legenda</caption>
                 <thead><tr>@Cabecalho</tr></thead>
                 <tbody @ref="_corpo">
-                    @foreach (var item in PaginaAtual)
-                    {
-                        var selecionado = Selecionado is not null && Equals(Chave(item), Chave(Selecionado));
+                    <LinhasLeves Itens="PaginaAtual" Inteira="DetalheNaLinha" Altura="@(Compacta ? 40 : 48)" Context="item">
+                        @{ var selecionado = Selecionado is not null && Equals(Chave(item), Chave(Selecionado)); }
                         <tr @attributes="AtributosDaLinha?.Invoke(item)" class="@(Detalhe is not null || OnAbrir.HasDelegate ? "clicavel" : null)" tabindex="@(Detalhe is not null ? "0" : null)"
                             aria-selected="@(Detalhe is not null ? (selecionado ? "true" : "false") : null)" data-linha="@Chave(item)" data-chave="@Chave(item)" @key="Chave(item)" @ref="_linhas[Chave(item)]"
                             @onclick="() => SelecionarAsync(item)">@Linha(item)</tr>
@@ -48,7 +47,7 @@
                         {
                             <tr class="tabela__detalhe" data-detalhe="@Chave(item)" @key="@($"detalhe-{Chave(item)}")"><td colspan="@Colunas"><div class="detalhe-na-linha" role="region" aria-label="@RotuloDoDetalhe">@Detalhe(item)</div></td></tr>
                         }
-                    }
+                    </LinhasLeves>
                 </tbody>
                 @if (Total is not null) {<tfoot><tr>@Total</tr></tfoot>}
             </table>

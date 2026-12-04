@@ -85,7 +85,7 @@ else
             if (_detalhe.Dado is not { } d)
             {
                 <CabecalhoDaPagina Titulo="Convênio" Serve="@ServeODetalhe" Voltar="configuracao/convenios" RotuloDoVoltar="Voltar a Convênios" />
-                <EstadoVazio Titulo="Convênio não encontrado" Texto="Ele pode ter sido excluído. Volte à lista de convênios." />
+                <EstadoVazio Titulo="Convênio não encontrado" Texto="Ele pode ter sido excluído." Passo="Ver os convênios" PassoHref="configuracao/convenios" />
                 break;
             }
             var c = d.Convenio;

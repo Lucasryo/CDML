@@ -70,7 +70,11 @@
                             <tr @key="i.Id" data-linha-item="@i.Nome" @onclick="() => AbrirItemAsync(i)">
                                 <td><button type="button" class="link-linha" data-item="@i.Nome" @onclick="() => AbrirItemAsync(i)" @onclick:stopPropagation="true"><Celula Sub="@i.Unidade"><span class="forte">@i.Nome</span></Celula></button></td>
                                 <td class="num forte">@Qtd(i.Saldo)</td>
-                                <td class="num">@Qtd(i.EstoqueMinimo)</td>
+                                <td class="num col-celula" data-minimo @onclick:stopPropagation="MinimoNaLista">
+                                    <CelulaEditavel Nome="minimo" Id="es-minimo" Chave="@i.Id.ToString()" Rotulo="@($"Estoque mínimo de {i.Nome}")" RotuloDoBotao="@($"Estoque mínimo de {i.Nome}: {Qtd(i.EstoqueMinimo)} {i.Unidade}. Mudar")"
+                                                    Texto="true" Numerico="true" Maximo="12" ValorDoTexto="@Qtd(i.EstoqueMinimo)" Pode="PodeLancar && MinimoNaLista" Aberta="@(_minimoAberto == i.Id)" Erro="@_erroDoMinimo"
+                                                    OnAbrir="() => { _minimoAberto = i.Id; _erroDoMinimo = null; }" OnFechar="() => _minimoAberto = null" OnSalvarTexto="v => SalvarMinimoAsync(i, v)">@Qtd(i.EstoqueMinimo)</CelulaEditavel>
+                                </td>
                                 <td class="num"><Valor Quantia="i.CustoMedio" /></td>
                                 <td class="num"><Valor Quantia="i.ValorEmEstoque" /></td>
                                 <td>@if (i.Avisos.Count == 0) {<Selo Texto="Em dia" Tipo="sucesso" />} else {@foreach (var a in i.Avisos) {<Selo Texto="@NomeDo(a)" Tipo="@TomDo(a)" data-aviso="@a" />}}</td>
@@ -352,6 +356,12 @@ else
     private string? _motivoDoEstorno;
 
     private bool PodeLancar => Usuario.Pode(P.Lancar);
+    /// <summary>O que está desligado em Configuração › O que a clínica usa (a moldura passa em cascata).</summary>
+    [CascadingParameter(Name = "RecursosDesligados")] public IReadOnlySet<string>? Desligados { get; set; }
+    // v113: com o recurso desligado, o mínimo aparece como número (botão desligado) e muda na janela do item, como antes.
+    private bool MinimoNaLista => Desligados is null || !Desligados.Contains(CDML.Dominio.Recursos.RecursosDoDesign.MinimoNaLista);
+    private Guid? _minimoAberto;
+    private string? _erroDoMinimo;
     private bool PodeEstornar => Usuario.Pode(P.Estornar);
 
     /// <summary>O item a escolher já diz a unidade e o saldo (padrão de UX: escolha com o que ajuda a decidir).</summary>
@@ -393,6 +403,19 @@ else
         if (_r is null || !_r.Sucesso) return;
         Notificacoes.Sucesso(_acaoNoItem switch { "inventario" => "Saldo acertado pelo inventário.", "perda" => "Perda registrada.", _ => "Estoque mínimo salvo." });
         await RelerItemAsync(i.Id);
+    }
+
+    // v113: o mínimo muda direto na célula da lista (um campo só não pede a janela do item).
+    private async Task SalvarMinimoAsync(ItemNoEstoque i, string? texto)
+    {
+        if (Formato.LerDinheiro(texto) is not { } m) { _erroDoMinimo = "Informe o estoque mínimo."; return; }
+        if (m == i.EstoqueMinimo) { _minimoAberto = null; return; }
+        var r = await Servico.DefinirMinimoAsync(i.Id, m);
+        // A resposta vale para a célula que gravou: se a pessoa já abriu outra enquanto esta gravava, a outra fica como está.
+        if (!r.Sucesso) { if (_minimoAberto == i.Id) _erroDoMinimo = r.Mensagem; return; }
+        Notificacoes.Sucesso("Estoque mínimo salvo.");
+        if (_minimoAberto == i.Id) _minimoAberto = null;
+        await CarregarAsync();
     }
 
     private async Task RelerItemAsync(Guid id)
