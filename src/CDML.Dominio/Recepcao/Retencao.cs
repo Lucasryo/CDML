@@ -151,7 +151,7 @@ public sealed record DadosDaRegraDeRetencao(
 /// convite" conta como retorno. Tem vigência; sai de uso desativada (nada se apaga: os convites antigos apontam para ela). Quem
 /// cadastrou, alterou e desativou fica na regra e na trilha.
 /// </summary>
-public sealed class RegraDeRetencao
+public sealed partial class RegraDeRetencao
 {
     public const int NomeMaximo = 80;
     public const int DiasMinimos = 7;

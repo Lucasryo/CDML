@@ -147,9 +147,33 @@ public sealed class ServicoDoProfissionalCompleto(
         }
         else
         {
+            // v111: o cadastro parecido com um que já existe só entra se quem cadastra disse que é outra pessoa (fica na trilha).
+            var outraPessoa = dados.NaoEOMesmoQue ?? [];
+            var existentes = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => x.JuntadoEmId == null), ct).ConfigureAwait(false);
+            var parecidos = existentes.Where(x => ProfissionaisParecidos.Comparar(dados.Quem.Nome, dados.Quem.Conselho, dados.Quem.NumeroNoConselho, dados.Quem.UfDoConselho, x)
+                == SemelhancaDeProfissional.Parecido).ToList();
+            if (parecidos.FirstOrDefault(x => !outraPessoa.Contains(x.Id)) is { } parecido)
+            {
+                return Falhou(PassoDoProfissional.QuemE, Resultado.Falha(
+                    $"Já existe um cadastro parecido: {parecido.Nome} ({ServicoDeProfissionaisDuplicados.Registro(parecido)}). Use esse cadastro ou diga que é outra pessoa.", "nome"));
+            }
+
             var r = await cadastros.CriarProfissionalAsync(dados.Quem, ct).ConfigureAwait(false);
             if (!r.Sucesso) return Falhou(PassoDoProfissional.QuemE, r);
             id = r.Valor;
+            if (parecidos.Count > 0 && await Dados.PrimeiroAsync(Dados.Consultar<ProfissionalDaClinica>().Where(x => x.Id == id), ct).ConfigureAwait(false) is { } novo)
+            {
+                var ids = parecidos.Select(x => x.Id).ToList();
+                foreach (var outro in await Dados.ListarAsync(Dados.Consultar<ProfissionalDaClinica>().Where(x => ids.Contains(x.Id)), ct).ConfigureAwait(false))
+                {
+                    novo.MarcarDiferenteDe(outro.Id);
+                    outro.MarcarDiferenteDe(novo.Id);
+                    Auditar("profissional.outra-pessoa", nameof(ProfissionalDaClinica), novo.Id,
+                        $"{novo.Nome} cadastrado apesar do parecido {outro.Nome} ({ServicoDeProfissionaisDuplicados.Registro(outro)}): é outra pessoa");
+                }
+
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            }
         }
 
         // 2. Acesso: o mesmo serviço do convite de Usuários e acessos (só o Master; senha provisória de 72 h, mostrada uma vez).

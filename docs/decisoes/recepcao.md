@@ -107,6 +107,7 @@ quem pode ligar.
 | `Recepcao.VerPropriaAgenda` | Minha agenda · ver a própria agenda | Profissional, Gerente |
 | `Recepcao.PedirExameEmParceria` | Exames em parceria · pedir (gera o rascunho da guia), 16/11/2026 | Recepção, Gerente |
 | `Cadastros.EspecialidadesEExames` | Especialidades e exames · configurar (especialidades e tipos), 16/11/2026 | Gerente |
+| `Recepcao.CorrigirAtendimento` | Recepção do dia · corrigir atendimento, com motivo (v111, [decisão](v111-duplicados-e-correcoes.md)) | Gerente |
 
 O Gestor/Master tem todas. Cada tela tem `[ExigePermissao]`; cada serviço confere de novo. A tela Atendimentos sem guia exige
 `Faturamento.Ver` (e "Criar a guia de novo", `Faturamento.Lancar`). Os avisos chegam só a quem abre a tela de destino.

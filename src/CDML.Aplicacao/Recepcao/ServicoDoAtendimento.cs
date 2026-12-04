@@ -16,7 +16,8 @@ namespace CDML.Aplicacao.Recepcao;
 /// caso de uso do faturamento (ServicoDeGuias.AdicionarRascunhoAsync) no MESMO salvamento; se o rascunho não puder nascer, o
 /// atendimento fica atendido com "guia pendente" e o motivo, e o faturamento resolve (docs/decisoes/recepcao.md).
 /// </summary>
-public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario)
+public sealed partial class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
+    CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoAtendimento
 {
     /// <summary>Quantas vezes o salvamento tenta de novo quando outra guia pegou o mesmo número no mesmo instante.</summary>
@@ -163,24 +164,27 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
     public const string MotivoDaFaltaDesfeita = "O paciente chegou depois de a falta ser registrada";
 
     public Task<Resultado<FaltaDesfeita>> DesfazerFaltaAsync(Guid agendamentoId, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
-        {
-            var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
-            var registrada = a.FaltaEm?.ToOffset(Agora.Offset);
-            var porQuem = a.FaltaPorNome;
-            a.DesfazerFalta(Autor, Hoje);
-            var volta = a.Situacao == SituacaoDoAgendamento.Confirmado ? "confirmado" : "agendado";
-            Auditar("recepcao.falta-desfeita", nameof(Agendamento), a.Id,
-                $"Falta desfeita (registrada às {registrada:HH\\:mm}{(porQuem is null ? null : $" por {porQuem}")}); o horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} volta a {volta}",
-                MotivoDaFaltaDesfeita);
-            // A falta cancelou a conta prevista e liberou a chave: ela volta como estava (o valor combinado também), no mesmo salvar e uma
-            // só; a cancelada à mão fica (ContaDoAgendamento.VoltarDaFaltaSemSalvarAsync).
-            await ContaDoAgendamento.VoltarDaFaltaSemSalvarAsync(Dados, a, Autor, Agora, Hoje, Trilha, MotivoDaFaltaDesfeita, ct).ConfigureAwait(false);
-            await NotaDaFaltaDesfeitaNoCrmAsync(a, ct).ConfigureAwait(false);
-            var sobreposicao = await SobreposicaoAsync(a, ct).ConfigureAwait(false);
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return new FaltaDesfeita(a.Situacao, sobreposicao);
-        }, ct);
+        ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, () => FaltaDesfeitaAsync(agendamentoId, MotivoDaFaltaDesfeita, peloGerente: false, ct), ct);
+
+    /// <param name="peloGerente">v111: a correção do gerente (a falta de outro dia), com o motivo dele e a ação própria na trilha.</param>
+    private async Task<FaltaDesfeita> FaltaDesfeitaAsync(Guid agendamentoId, string motivo, bool peloGerente, CancellationToken ct)
+    {
+        var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+        var registrada = a.FaltaEm?.ToOffset(Agora.Offset);
+        var porQuem = a.FaltaPorNome;
+        a.DesfazerFalta(Autor, Hoje, peloGerente);
+        var volta = a.Situacao == SituacaoDoAgendamento.Confirmado ? "confirmado" : "agendado";
+        Auditar(peloGerente ? "recepcao.falta-desfeita-pelo-gerente" : "recepcao.falta-desfeita", nameof(Agendamento), a.Id,
+            $"Falta desfeita (registrada às {registrada:HH\\:mm}{(porQuem is null ? null : $" por {porQuem}")}); o horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} volta a {volta}",
+            motivo);
+        // A falta cancelou a conta prevista e liberou a chave: ela volta como estava (o valor combinado também), no mesmo salvar e uma
+        // só; a cancelada à mão fica (ContaDoAgendamento.VoltarDaFaltaSemSalvarAsync).
+        await ContaDoAgendamento.VoltarDaFaltaSemSalvarAsync(Dados, a, Autor, Agora, Hoje, Trilha, motivo, ct).ConfigureAwait(false);
+        await NotaDaFaltaDesfeitaNoCrmAsync(a, ct).ConfigureAwait(false);
+        var sobreposicao = await SobreposicaoAsync(a, ct).ConfigureAwait(false);
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        return new FaltaDesfeita(a.Situacao, sobreposicao);
+    }
 
     /// <summary>
     /// v110: a sincronização do CRM já pode ter escrito "Faltou" e o "Retorno: ligar para remarcar" na linha do tempo (chave
@@ -237,15 +241,29 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
     /// mesmo salvamento. A regra do faturamento que recusa o rascunho vira "guia pendente" com a frase dela; número de guia
     /// repetido (outra guia no mesmo instante) tenta de novo; se ainda assim não grava, o atendimento é gravado sozinho, pendente.
     /// </summary>
-    private async Task<AtendimentoConcluido> ConcluirAsync(Guid agendamentoId, bool primeiraVez, string? codigo, CancellationToken ct)
+    /// <param name="foraDoSistema">v111: o motivo do gerente; o atendimento feito no papel ou em outro sistema entra como atendido.</param>
+    private async Task<AtendimentoConcluido> ConcluirAsync(Guid agendamentoId, bool primeiraVez, string? codigo, CancellationToken ct, string? foraDoSistema = null)
     {
+        void Marcar(Agendamento x)
+        {
+            if (foraDoSistema is null)
+            {
+                x.MarcarAtendido(Autor, Agora);
+                Auditar("recepcao.atendido", nameof(Agendamento), x.Id, $"Atendido às {Agora:HH\\:mm}");
+                return;
+            }
+
+            x.MarcarAtendidoForaDoSistema(Autor, Agora, Hoje);
+            Auditar("recepcao.atendido-fora-do-sistema", nameof(Agendamento), x.Id,
+                $"Atendimento de {x.Data:dd/MM/yyyy} às {x.Inicio:HH\\:mm} feito fora do sistema: marcado como atendido", foraDoSistema);
+        }
+
         for (var tentativa = 1; ; tentativa++)
         {
             var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
             if (primeiraVez)
             {
-                a.MarcarAtendido(Autor, Agora);
-                Auditar("recepcao.atendido", nameof(Agendamento), a.Id, $"Atendido às {Agora:HH\\:mm}");
+                Marcar(a);
                 await RepasseDaTroca.AbaterAsDevolucoesAnterioresAsync(Dados, a, Hoje, Autor, Agora, ct).ConfigureAwait(false);
                 if (a.ConvenioId is null) await BaixarSessaoDoPacoteAsync(a, ct).ConfigureAwait(false); // idempotente: a da chegada não sai de novo
                 await RetornoDoAtendimento.GerarSemSalvarAsync(Dados, a, Autor, Agora, ct).ConfigureAwait(false);
@@ -296,8 +314,7 @@ public sealed class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsuarioAtual
                 var sozinho = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
                 if (primeiraVez)
                 {
-                    sozinho.MarcarAtendido(Autor, Agora);
-                    Auditar("recepcao.atendido", nameof(Agendamento), sozinho.Id, $"Atendido às {Agora:HH\\:mm}");
+                    Marcar(sozinho);
                     await RepasseDaTroca.AbaterAsDevolucoesAnterioresAsync(Dados, sozinho, Hoje, Autor, Agora, ct).ConfigureAwait(false);
                     await RetornoDoAtendimento.GerarSemSalvarAsync(Dados, sozinho, Autor, Agora, ct).ConfigureAwait(false);
                 }

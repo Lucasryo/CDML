@@ -104,8 +104,9 @@ public sealed class ServicoDeCadastrosDoFaturamento(IDadosDoFinanceiro dados, IU
             await ConferirContraparteAsync(dados.ContraparteId, ct).ConfigureAwait(false);
             var p = await ObterAsync(Dados.Consultar<ProfissionalDaClinica>().Where(x => x.Id == profissionalId), "Profissional não encontrado.", null, ct).ConfigureAwait(false);
             var especialidade = await EscolhaDeEspecialidade.ConferirAsync(Dados, dados.Especialidade, p.Especialidade, ct).ConfigureAwait(false);
+            var registroAntes = (p.Conselho, p.NumeroNoConselho, p.UfDoConselho);
             p.Alterar(dados.Nome, dados.Conselho, dados.NumeroNoConselho, dados.UfDoConselho, dados.Cbo, especialidade, dados.ContraparteId);
-            await ConferirRegistroUnicoAsync(p, ct).ConfigureAwait(false);
+            await ConferirRegistroUnicoAsync(p, ct, registroAntes != (p.Conselho, p.NumeroNoConselho, p.UfDoConselho)).ConfigureAwait(false);
             Auditar("profissional.alterado", nameof(ProfissionalDaClinica), p.Id, $"Profissional {p.Nome} alterado");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
@@ -180,11 +181,18 @@ public sealed class ServicoDeCadastrosDoFaturamento(IDadosDoFinanceiro dados, IU
         }
     }
 
-    private async Task ConferirRegistroUnicoAsync(ProfissionalDaClinica p, CancellationToken ct)
+    /// <summary>
+    /// v111: o mesmo conselho, número e UF não entra duas vezes. O número se compara só pelos números e sem o prefixo da UF ("52 12345"
+    /// e "12345" são o mesmo: <see cref="ProfissionaisParecidos.MesmoNumero"/>). O cadastro juntado em outro não conta. No alterar, a
+    /// comparação larga só vale quando o registro mudou (dois antigos parecidos se resolvem juntando, não travando o editar).
+    /// </summary>
+    private async Task ConferirRegistroUnicoAsync(ProfissionalDaClinica p, CancellationToken ct, bool registroMudou = true)
     {
-        if (await Dados.ExisteAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => x.Id != p.Id && x.Conselho == p.Conselho && x.NumeroNoConselho == p.NumeroNoConselho && x.UfDoConselho == p.UfDoConselho), ct).ConfigureAwait(false))
+        var outros = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => x.Id != p.Id && x.JuntadoEmId == null && x.Conselho == p.Conselho && x.UfDoConselho == p.UfDoConselho)
+            .Select(x => new { x.Nome, x.NumeroNoConselho }), ct).ConfigureAwait(false);
+        if (outros.FirstOrDefault(x => x.NumeroNoConselho == p.NumeroNoConselho || registroMudou && ProfissionaisParecidos.MesmoNumero(x.NumeroNoConselho, p.NumeroNoConselho)) is { } igual)
         {
-            throw new RegraVioladaException($"Já existe profissional com {p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}.", "numeroNoConselho");
+            throw new RegraVioladaException($"Já existe profissional com {p.Conselho} {igual.NumeroNoConselho}/{p.UfDoConselho}: {igual.Nome}. Use esse cadastro.", "numeroNoConselho");
         }
     }
 }

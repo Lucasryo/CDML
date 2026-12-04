@@ -31,6 +31,9 @@ public sealed class KitDeDiagnostico
 
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     public string Nome { get; private set; }
 
     /// <summary>Os CIDs que acham o kit na busca do atendimento (maiúsculos, sem espaço: "I10", "J06.9").</summary>

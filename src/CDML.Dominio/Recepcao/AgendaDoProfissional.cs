@@ -233,6 +233,9 @@ public sealed class BloqueioDaAgenda
     /// <summary>Nulo: a clínica toda.</summary>
     public Guid? ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     public DateOnly De { get; private set; }
 
     public DateOnly Ate { get; private set; }

@@ -426,6 +426,12 @@ public interface IServicoDaAgenda
 
 public interface IServicoDoAtendimento
 {
+    /// <summary>Recepcao.CorrigirAtendimento (gerente), v111. Uma correção com motivo; devolve a frase do que foi feito. Campos: motivo, convenio, situacao.</summary>
+    Task<Resultado<string>> CorrigirAsync(CorrecaoDoGerente correcao, CancellationToken ct = default);
+
+    /// <summary>Recepcao.CorrigirAtendimento, v111. Marca atendido fora do sistema tudo o que o profissional tinha no dia (um por um; a recusa de um não trava os outros).</summary>
+    Task<Resultado<DiaCorrigido>> CorrigirDiaAsync(Guid profissionalId, DateOnly dia, string? motivo, CancellationToken ct = default);
+
     /// <summary>Recepcao.RegistrarChegada. A chegada e o que a recepção conferiu (telefone, carteirinha) num salvamento só.</summary>
     Task<Resultado> RegistrarChegadaAsync(Guid agendamentoId, ConferenciaDaChegada conferencia, CancellationToken ct = default);
 

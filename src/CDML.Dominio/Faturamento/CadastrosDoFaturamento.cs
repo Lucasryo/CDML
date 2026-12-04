@@ -128,6 +128,61 @@ public sealed class ProfissionalDaClinica
 
     public void DefinirSemAcessoDeProposito(bool semAcesso) => SemAcessoDeProposito = semAcesso;
 
+    /// <summary>v111: este cadastro foi juntado em outro (o que ficou). Fica desativado, como histórico; nada dele se apaga.</summary>
+    public Guid? JuntadoEmId { get; private set; }
+
+    /// <summary>v111: os cadastros parecidos que o Master disse serem de OUTRA pessoa (os Ids, separados por ";"): o aviso não volta.</summary>
+    public string? DiferentesDe { get; private set; }
+
+    /// <summary>Só pela junção de profissionais: desativa e marca em quem ficou.</summary>
+    public void MarcarJuntado(Guid ficaId)
+    {
+        if (ficaId == Id)
+        {
+            throw new RegraVioladaException("Escolha dois cadastros diferentes.", "profissional");
+        }
+
+        JuntadoEmId = ficaId;
+        Ativo = false;
+    }
+
+    public bool EDiferenteDe(Guid outroId) => (DiferentesDe ?? string.Empty).Contains(outroId.ToString("N"), StringComparison.Ordinal);
+
+    /// <summary>"É outra pessoa": o parecido deixa de ser avisado. Guarda os 40 mais recentes.</summary>
+    public void MarcarDiferenteDe(Guid outroId)
+    {
+        if (outroId == Id || EDiferenteDe(outroId))
+        {
+            return;
+        }
+
+        var lista = (DiferentesDe ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries).Append(outroId.ToString("N")).ToList();
+        DiferentesDe = string.Join(';', lista.Skip(Math.Max(0, lista.Count - 40)));
+    }
+
+    /// <summary>Só pela junção: o cadastro que fica e veio incompleto de outro sistema ganha o registro do que sai.</summary>
+    public void CompletarCom(ProfissionalDaClinica outro)
+    {
+        ArgumentNullException.ThrowIfNull(outro);
+        if (Incompleto && !outro.Incompleto)
+        {
+            Conselho = outro.Conselho;
+            NumeroNoConselho = outro.NumeroNoConselho;
+            UfDoConselho = outro.UfDoConselho;
+            Cbo = outro.Cbo;
+        }
+
+        Especialidade ??= outro.Especialidade;
+        ContraparteId ??= outro.ContraparteId;
+        if (AssinaturaArquivo is null && outro.AssinaturaArquivo is { } chave && outro.AssinaturaTipo is { } tipo)
+        {
+            AssinaturaArquivo = chave;
+            AssinaturaTipo = tipo;
+            AssinaturaEm = outro.AssinaturaEm;
+            outro.RemoverAssinatura();
+        }
+    }
+
     public static ProfissionalDaClinica Criar(string nome, string conselho, string numero, string uf, string cbo, string? especialidade, Guid? contraparteId, DateTimeOffset agora)
     {
         var p = new ProfissionalDaClinica { Id = Guid.NewGuid(), Ativo = true, CriadoEm = agora };

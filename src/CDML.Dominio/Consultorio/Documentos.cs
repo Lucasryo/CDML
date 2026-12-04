@@ -42,6 +42,9 @@ public sealed class Prescricao
 
     public Guid ProfissionalId { get; private set; }
 
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
+
     public List<string> Itens { get; private set; }
 
     public string? Orientacoes { get; private set; }
@@ -123,6 +126,9 @@ public sealed class ModeloDePrescricao
     public Guid Id { get; private set; }
 
     public Guid ProfissionalId { get; private set; }
+
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
 
     public string Nome { get; private set; }
 
@@ -270,6 +276,9 @@ public sealed class PedidoDeExame
     public Guid PacienteId { get; private set; }
 
     public Guid ProfissionalId { get; private set; }
+
+    /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
+    public void TransferirProfissional(Guid para) => ProfissionalId = para;
 
     /// <summary>O exame do catálogo da clínica (Configuração › Especialidades e exames), quando há.</summary>
     public Guid? TipoDeAtendimentoId { get; private set; }

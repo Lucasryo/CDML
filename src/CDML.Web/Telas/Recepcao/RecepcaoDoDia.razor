@@ -47,6 +47,7 @@
     </Navegacao>
     <Acoes>
         @* v88: "Chegou sem horário" e "Encaixar paciente" (que levava para a Agenda) viraram um guia só: quem → com quem → confirmar. *@
+        @if (PodeCorrigirODia) {<Botao Tipo="texto" OnClick="() => _corrigindoODia = true" data-acao="corrigir-o-dia">@CorrecoesNaTela.AcaoDoDia</Botao>}
         @if (!EhMesa && (Usuario.Pode(P.RegistrarChegada) || Usuario.Pode(P.Agendar))) {<Botao Icone="mais" OnClick="AbrirEncaixeAsync" data-acao="encaixe">Encaixar paciente</Botao>}
         @* v89 (dono, 28/11/2026): "Agendar" é a ação principal da Recepção do dia; abre o mesmo guia da Agenda, aqui mesmo. *@
         @if (!EhMesa && Usuario.Pode(P.Agendar)) {<Botao Tipo="principal" Icone="calendario" OnClick="AbrirAgendarAsync" data-acao="agendar">Agendar</Botao>}
@@ -230,6 +231,7 @@ else
 </Flutuante>
 
 @* ───────────── Encaixe / chegou sem horário (guia, v88) ───────────── *@
+<CorrigirAtendimento Agendamento="_correcao" Convenios="_convenios" OnFechar="() => _correcao = null" OnCorrigido="CorrigidoAsync" /><CorrigirODia Aberto="_corrigindoODia" Dia="_dia" Itens="@(_leitura.Dado?.Itens ?? [])" OnFechar="() => _corrigindoODia = false" OnCorrigido="CorrigidoAsync" />
 <GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="TrocaFeitaAsync" /><AcrescentarProcedimento AgendamentoId="_acrescentando" OnFechar="() => _acrescentando = null" OnFeito="TrocaFeitaAsync" />
 
 @if (_mesa.Dado is { } mesaDoPainel)
@@ -690,6 +692,7 @@ else
             _convenios = await Pacientes.ConveniosAsync();
             _profissionais = await Servico.ProfissionaisAsync();
             _textosDoWhatsApp = await Relacionamento.TextosDoBalcaoAsync();   // v100: os textos dos botões do WhatsApp (wa.me)
+            await LerCorrecoesAsync();   // v111: as correções do gerente (permissão e recurso)
         }
 #pragma warning disable CA1031 // sem o apoio, a fila funciona: chamar pede a sala, e o bloco "pede ação" some
         catch (Exception ex) { Log.LogWarning(ex, "Recepção do dia: apoio não lido"); }
@@ -882,7 +885,7 @@ else
                 if (chegada && a.SaiuEm is null) yield return new("saida", "Registrar saída", "secundario", Cb(() => AgirAsync(a, () => Fila.RegistrarSaidaAsync(a.AgendamentoId), null, null)));
                 break;
         }
-        foreach (var troca in AcoesDaTroca(a)) yield return troca; // v100: Trocar atendimento e Ajustar valor (RecepcaoDoDia.Troca.cs)
+        foreach (var troca in AcoesDaTroca(a).Concat(AcoesDoGerente(a))) yield return troca; // v100: Trocar atendimento e Ajustar valor (RecepcaoDoDia.Troca.cs); v111: Corrigir (gerente)
 
         // O pagamento do particular no balcão (componente ReceberNoBalcao; docs/decisoes/pagamento-no-balcao.md).
         // Rodada v13: o particular paga ao marcar ou na chegada; quem ainda não pagou se recebe aqui (e só é chamado depois).

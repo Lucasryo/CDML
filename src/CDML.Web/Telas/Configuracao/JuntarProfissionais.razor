@@ -1,0 +1,158 @@
+@using CDML.Aplicacao.Cadastros.Profissionais
+@inject IProfissionaisDuplicados Duplicados
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<JuntarProfissionais> Log
+@* v111 (dono, 04/12/2026): juntar dois cadastros do mesmo profissional, como a mescla de pacientes. O Master escolhe o que
+   fica, vê o que passa para ele (contado) e confirma com o motivo. Nada se apaga: o outro fica desativado, com a trilha.
+   "São pessoas diferentes" tira o aviso da Equipe. *@
+<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="juntar-profissionais" Tipo="modal modal--acao modal--detalhe" Titulo="Juntar profissionais"
+           Subtitulo="Dois cadastros da mesma pessoa viram um. Nada se apaga.">
+    <Miniatura><Icone Nome="pessoa" /></Miniatura>
+    <ChildContent>
+        @if (_falha is not null)
+        {
+            <FalhaAoCarregar Titulo="Não consegui ler os dois cadastros" Texto="@_falha" OnTentarDeNovo="PreverAsync" />
+        }
+        else if (_previsao is not { } p)
+        {
+            <p class="so-leitor" role="status">Lendo os dois cadastros…</p>
+            <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" />
+        }
+        else
+        {
+            <div class="pilha g-16" data-juntar="@p.FicaId">
+                <GradeDeOpcoes Id="jp-fica" Rotulo="Qual cadastro fica?" Itens="Opcoes(p)" Escolhido="@p.FicaId.ToString()" OnEscolher="EscolherAsync" />
+                @if (p.Impedimento is { } impedimento)
+                {
+                    <Aviso Tipo="erro" data-impedimento>@impedimento</Aviso>
+                }
+                else
+                {
+                    <ResumoDaAcao data-o-que-passa>
+                        <LinhaDoResumo Rotulo="Fica" Forte="true">@p.FicaNome · @p.FicaRegistro</LinhaDoResumo>
+                        <LinhaDoResumo Rotulo="Sai (fica desativado)">@p.SaiNome · @p.SaiRegistro</LinhaDoResumo>
+                        @foreach (var (oQue, quantos) in p.Passam)
+                        {
+                            <LinhaDoResumo Rotulo="@($"Passam: {oQue}")" data-passa="@oQue">@quantos.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</LinhaDoResumo>
+                        }
+                        @if (p.Passam.Count == 0)
+                        {
+                            <LinhaDoResumo Rotulo="Passam" data-nada-passa>Nada: o cadastro que sai não tem nada ligado a ele</LinhaDoResumo>
+                        }
+                    </ResumoDaAcao>
+                    @foreach (var aviso in p.Avisos)
+                    {
+                        <Aviso Tipo="atencao" data-aviso-da-juncao>@aviso</Aviso>
+                    }
+                    <CampoTexto Rotulo="Por que são a mesma pessoa?" Id="jp-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_erroDoMotivo"
+                                Dica="Fica na trilha. Por exemplo: cadastrado de novo junto com o login." />
+                }
+                @if (_recusa is { } recusa) {<Aviso Tipo="erro" data-recusa>@recusa</Aviso>}
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao Tipo="texto" OnClick="SaoDiferentesAsync" Desabilitado="@(_previsao is null || _gravando)" data-acao="sao-diferentes">São pessoas diferentes</Botao>
+        <Botao OnClick="FecharAsync">Voltar</Botao>
+        <Botao Tipo="principal" OnClick="JuntarAsync" Gravando="_gravando" RotuloAoGravar="Juntando…" Desabilitado="@(_previsao is not { Impedimento: null })"
+               data-acao="juntar">Juntar os cadastros</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public bool Aberto { get; set; }
+    /// <summary>O cadastro que fica, de partida (a pessoa pode trocar pelo outro).</summary>
+    [Parameter] public Guid FicaId { get; set; }
+    [Parameter] public Guid SaiId { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Juntou, ou disse que são pessoas diferentes: a Equipe relê a lista.</summary>
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private PrevisaoDaJuncao? _previsao;
+    private Guid _fica, _sai;
+    private string? _motivo, _erroDoMotivo, _recusa, _falha;
+    private bool _gravando, _abertoAntes;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Aberto && !_abertoAntes)
+        {
+            _abertoAntes = true;
+            (_fica, _sai) = (FicaId, SaiId);
+            _motivo = _erroDoMotivo = _recusa = null;
+            await PreverAsync();
+        }
+        else if (!Aberto)
+        {
+            _abertoAntes = false;
+        }
+    }
+
+    private static IReadOnlyList<Opcao> Opcoes(PrevisaoDaJuncao p) =>
+        [new(p.FicaId.ToString(), $"{p.FicaNome} · {p.FicaRegistro}"), new(p.SaiId.ToString(), $"{p.SaiNome} · {p.SaiRegistro}")];
+
+    private async Task PreverAsync()
+    {
+        _previsao = null; _falha = null;
+#pragma warning disable CA1031 // a leitura falhou: o pop-out diz e oferece tentar de novo; nada foi alterado
+        try
+        {
+            var r = await Duplicados.PreverAsync(_fica, _sai);
+            if (r.Sucesso) _previsao = r.Valor; else _falha = r.Mensagem ?? "Nada foi alterado. Tente de novo.";
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Juntar profissionais: previsão não lida");
+            _falha = "Nada foi alterado. Tente de novo.";
+        }
+#pragma warning restore CA1031
+    }
+
+    private async Task EscolherAsync(string valor)
+    {
+        if (!Guid.TryParse(valor, out var id) || id == _fica) return;
+        (_fica, _sai) = (_sai, _fica);
+        _recusa = null;
+        await PreverAsync();
+    }
+
+    private async Task JuntarAsync()
+    {
+        if (_gravando || _previsao is not { Impedimento: null } p) return;
+        _erroDoMotivo = string.IsNullOrWhiteSpace(_motivo) ? "Diga por que são a mesma pessoa." : null;
+        if (_erroDoMotivo is not null) return;
+        if (!await Dialogos.ConfirmarAsync($"Juntar {p.SaiNome} em {p.FicaNome}?",
+                "Tudo o que é do cadastro que sai passa para o que fica, e o que sai fica desativado. Não dá para separar de novo pela tela.", "Juntar", perigo: true)) return;
+        _gravando = true;
+        try
+        {
+            var r = await Duplicados.JuntarAsync(_fica, _sai, _motivo);
+            if (!r.Sucesso)
+            {
+                if (r.Campo == "motivo") _erroDoMotivo = r.Mensagem; else _recusa = r.Mensagem ?? "Nada foi juntado.";
+                return;
+            }
+
+            Notificacoes.Sucesso($"Cadastros juntados em {p.FicaNome}.");
+            await OnMudou.InvokeAsync();
+            await FecharAsync();
+        }
+        finally
+        {
+            _gravando = false;
+        }
+    }
+
+    private async Task SaoDiferentesAsync()
+    {
+        if (_previsao is not { } p) return;
+        var r = await Duplicados.SaoPessoasDiferentesAsync(_fica, _sai);
+        if (!r.Sucesso) { _recusa = r.Mensagem ?? "Nada foi gravado."; return; }
+        Notificacoes.Sucesso($"{p.FicaNome} e {p.SaiNome}: pessoas diferentes. O aviso não volta.");
+        await OnMudou.InvokeAsync();
+        await FecharAsync();
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+}

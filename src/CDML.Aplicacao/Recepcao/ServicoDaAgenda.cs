@@ -99,7 +99,9 @@ public sealed partial class ServicoDaAgenda(IDadosDoFinanceiro dados, IUsuarioAt
         {
             ArgumentNullException.ThrowIfNull(dados);
             var p = ProfissionalDaClinica.Criar(dados.Nome, dados.Conselho, dados.NumeroNoConselho, dados.UfDoConselho, dados.Cbo, null, null, Agora);
-            if (await Dados.ExisteAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => x.Conselho == p.Conselho && x.NumeroNoConselho == p.NumeroNoConselho && x.UfDoConselho == p.UfDoConselho), ct).ConfigureAwait(false))
+            var doMesmoConselho = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => x.JuntadoEmId == null && x.Conselho == p.Conselho && x.UfDoConselho == p.UfDoConselho)
+                .Select(x => x.NumeroNoConselho), ct).ConfigureAwait(false);
+            if (doMesmoConselho.Any(n => n == p.NumeroNoConselho || ProfissionaisParecidos.MesmoNumero(n, p.NumeroNoConselho)))
             {
                 throw new RegraVioladaException($"Já existe profissional com {p.Conselho} {p.NumeroNoConselho}/{p.UfDoConselho}: escolha-o na lista.", "numeroNoConselho");
             }
