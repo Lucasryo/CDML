@@ -79,10 +79,14 @@ public sealed class ServicoDoAntesDeEntrar(IDadosDoFinanceiro dados, IUsuarioAtu
         if (!await RecursoNoMotor.LigadoAsync(recursos, RecursosDoConsultorioCopiloto.AntesDeEntrar, ct).ConfigureAwait(false)) return null;
 
         // O horário de hoje vem do agendamento (o tipo e a observação de quem marcou), não do que a tela mandou.
-        if (pedido.AgendamentoId is { } horarioId && await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(a => a.Id == horarioId && a.PacienteId == pedido.PacienteId)
-                .Select(a => new { a.Tipo, a.Observacao }), ct).ConfigureAwait(false) is { } marcado)
+        // Horário que não é deste paciente não entra: nem o tipo, nem os exames anexados a ele.
+        if (pedido.AgendamentoId is { } horarioId)
         {
-            pedido = pedido with { Horario = new HorarioDeHoje(Agendamento.Rotulo(marcado.Tipo), marcado.Observacao) };
+            var marcado = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(a => a.Id == horarioId && a.PacienteId == pedido.PacienteId)
+                .Select(a => new { a.Tipo, a.Observacao }), ct).ConfigureAwait(false);
+            pedido = marcado is null
+                ? pedido with { AgendamentoId = null, Horario = null }
+                : pedido with { Horario = new HorarioDeHoje(Agendamento.Rotulo(marcado.Tipo), marcado.Observacao) };
         }
 
         var fontes = new FontesDoAntesDeEntrar(consultas.HistoricoAsync, atendimentos.SinaisNoTempoAsync, clinico.ProblemasAsync, pendencias.RetornosAsync,

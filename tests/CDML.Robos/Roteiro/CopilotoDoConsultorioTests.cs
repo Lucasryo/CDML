@@ -106,7 +106,7 @@ public sealed class CopilotoDoConsultorioTests(AmbienteDosRobos ambiente) : Robo
                 await campo.FillAsync($"Paciente estável, sem queixas novas. Prescrevo dipirona 500 mg se dor. Solicito {exame1}, {exame2}. Retorno em 30 dias.");
                 var fichaDoExame = p.Locator("main [data-ficha=PedidoDeExame]");
                 await Expect(fichaDoExame).ToBeVisibleAsync(new() { Timeout = 15_000 });
-                await Expect(fichaDoExame.Locator("[data-acao=abrir-ficha]")).ToHaveTextAsync("Pedir 2 exames");
+                await Expect(fichaDoExame.Locator("[data-acao=abrir-ficha]")).ToHaveTextAsync($"Pedir exames: {exame1}, {exame2}");
                 await Expect(p.Locator("main [data-ficha]")).ToHaveCountAsync(retornoJaPedido ? 1 : 2);
                 await ConferirAsync("fichas", "main [data-acoes-do-texto]");
 

@@ -45,6 +45,10 @@ public class InterpretadorDaEvolucaoTests
     [InlineData("Solicito ECG para avaliar palpitação", "ECG")]
     [InlineData("Sem queixas hoje, solicito hemoglobina glicada", "hemoglobina glicada")]
     [InlineData("Solicitamos ecocardiograma", "ecocardiograma")]
+    [InlineData("Solicito hemograma e prescrevo dipirona 500mg de 6/6h", "hemograma")]
+    [InlineData("Solicito hemograma, mantenho losartana 50mg", "hemograma")]
+    [InlineData("Solicito hemograma, TSH e oriento dieta", "hemograma|TSH")]
+    [InlineData("Solicito TSH se persistir a queixa", "TSH")]
     public void Pedido_de_exame_sai_com_os_itens_como_o_medico_escreveu(string frase, string itens)
     {
         var i = InterpretadorDaEvolucao.Ler(frase).Should().ContainSingle().Subject;
@@ -59,6 +63,8 @@ public class InterpretadorDaEvolucaoTests
     [InlineData("ENCAMINHO PARA O NEUROLOGISTA", "NEUROLOGISTA")]
     [InlineData("Encaminho a paciente para avaliação com o endocrinologista.", "Endocrinologista")]
     [InlineData("Encaminho ao serviço de cirurgia vascular", "Cirurgia vascular")]
+    [InlineData("Encaminho ao cardiologista no retorno", "Cardiologista")]
+    [InlineData("Encaminho à ortopedia hoje", "Ortopedia")]
     public void Encaminhamento_sai_com_o_destino_escrito(string frase, string paraQuem)
     {
         var i = InterpretadorDaEvolucao.Ler(frase).Should().ContainSingle().Subject;
@@ -117,6 +123,23 @@ public class InterpretadorDaEvolucaoTests
     [InlineData("Solicito avaliação da nutrição")]
     [InlineData("Encaminho para casa com orientações")]
     [InlineData("Paciente encaminhado pela UBS")]
+    [InlineData("Foi encaminhado ao cardiologista")]
+    [InlineData("Tem encaminhamento para cirurgia vascular")]
+    [InlineData("Paciente retorna com 30 dias, assintomático")]
+    [InlineData("Retorno com 30 dias. Refere melhora")]
+    [InlineData("Paciente solicita atestado de 3 dias")]
+    [InlineData("Pede atestado de 2 dias, não vejo indicação")]
+    [InlineData("Está de atestado de 15 dias pelo INSS")]
+    [InlineData("Em afastamento por 30 dias pelo INSS")]
+    [InlineData("Atestado de 3 dias emitido no pronto-socorro")]
+    [InlineData("Não acho que seja o caso de retorno em 30 dias")]
+    [InlineData("Não vejo no momento nenhuma razão clínica para dar atestado de 3 dias")]
+    [InlineData("Pode voltar ao trabalho em 7 dias")]
+    [InlineData("Voltar a treinar em 15 dias")]
+    [InlineData("Solicito internação")]
+    [InlineData("Solicito fisioterapia")]
+    [InlineData("Solicito sessões de fonoaudiologia")]
+    [InlineData("Solicito prescrevo dipirona 500mg")]
     // Receita fica manual.
     [InlineData("Prescrevo dipirona 500 mg de 6/6 h por 3 dias")]
     [InlineData("Prescrevo amoxicilina por 7 dias")]
@@ -159,7 +182,10 @@ public class InterpretadorDaEvolucaoTests
     public void O_rotulo_e_a_chave_da_ficha_dizem_so_o_que_foi_lido()
     {
         InterpretadorDaEvolucao.Ler("retorno em 1 dia").Single().Rotulo.Should().Be("Retorno em 1 dia");
-        InterpretadorDaEvolucao.Ler("solicito hemograma, TSH").Single().Rotulo.Should().Be("Pedir 2 exames");
+        InterpretadorDaEvolucao.Ler("solicito hemograma, TSH").Single().Rotulo.Should().Be("Pedir exames: hemograma, TSH");
+        InterpretadorDaEvolucao.Ler("solicito hemograma, TSH, T4 livre, ferritina, ureia").Single().Rotulo.Should().Be("Pedir exames: hemograma, TSH, T4 livre e mais 2");
+        InterpretadorDaEvolucao.Ler("Retorno em 3 meses").Single().Rotulo.Should().Be("Retorno em 90 dias (3 meses)");
+        InterpretadorDaEvolucao.Ler("Afasto por uma semana").Single().Rotulo.Should().Be("Atestado de 7 dias (uma semana)");
         InterpretadorDaEvolucao.Ler("peço TSH").Single().Rotulo.Should().Be("Pedir exame: TSH");
         InterpretadorDaEvolucao.Ler("atestado de 3 dias").Single().Rotulo.Should().Be("Atestado de 3 dias");
         InterpretadorDaEvolucao.Ler("Retorno em 30 dias").Single().Chave.Should().Be(InterpretadorDaEvolucao.Ler("RETORNO EM TRINTA DIAS!").Single().Chave);

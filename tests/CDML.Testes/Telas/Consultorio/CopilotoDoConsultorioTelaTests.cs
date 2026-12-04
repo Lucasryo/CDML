@@ -180,7 +180,7 @@ public class CopilotoDoConsultorioTelaTests : ContextoDasTelas
     {
         var c = Fichas("Retorno em 30 dias. Solicito hemograma, TSH. Prescrevo dipirona 500 mg por 3 dias. Sem necessidade de atestado. Encaminho ao cardiologista.");
         Esperar(c, () => c.FindAll("[data-acoes-do-texto]").Count == 1);
-        Rotulos(c).Should().Equal("Retorno em 30 dias", "Pedir 2 exames", "Encaminhar: Cardiologista");
+        Rotulos(c).Should().Equal("Retorno em 30 dias", "Pedir exames: hemograma, TSH", "Encaminhar: Cardiologista");
         c.Markup.Should().NotContain("{").And.NotContain("✨");
         _atos.Should().BeEmpty("nada é gravado sem a confirmação do médico");
     }

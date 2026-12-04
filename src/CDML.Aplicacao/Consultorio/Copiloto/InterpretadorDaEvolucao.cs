@@ -17,7 +17,8 @@ public enum TipoDeIntencao
 /// Uma intenção lida no texto do médico. <paramref name="Trecho"/> é a frase dele, como escreveu: a tela mostra para ele conferir.
 /// Nada aqui é sugestão: só o que está escrito (<paramref name="Dias"/>, <paramref name="Itens"/> e <paramref name="ParaQuem"/>).
 /// </summary>
-public sealed record IntencaoNoTexto(TipoDeIntencao Tipo, string Trecho, int? Dias = null, IReadOnlyList<string>? Itens = null, string? ParaQuem = null)
+public sealed record IntencaoNoTexto(TipoDeIntencao Tipo, string Trecho, int? Dias = null, IReadOnlyList<string>? Itens = null, string? ParaQuem = null,
+    string? PrazoEscrito = null)
 {
     public IReadOnlyList<string> Exames => Itens ?? [];
 
@@ -30,13 +31,19 @@ public sealed record IntencaoNoTexto(TipoDeIntencao Tipo, string Trecho, int? Di
         _ => $"retorno:{Dias}",
     };
 
+    /// <summary>"3 meses" ao lado dos dias, quando o médico não escreveu em dias.</summary>
+    private string ComoEscrito => PrazoEscrito is null ? string.Empty : $" ({PrazoEscrito})";
+
     /// <summary>O texto curto da ficha.</summary>
     public string Rotulo => Tipo switch
     {
-        TipoDeIntencao.PedidoDeExame => Exames.Count == 1 ? $"Pedir exame: {Exames[0]}" : $"Pedir {Exames.Count} exames",
+        // Os exames pelo nome, para o médico ver o que vai pedir antes de abrir a ficha.
+        TipoDeIntencao.PedidoDeExame => Exames.Count == 1 ? $"Pedir exame: {Exames[0]}"
+            : Exames.Count <= 3 ? $"Pedir exames: {string.Join(", ", Exames)}"
+            : $"Pedir exames: {string.Join(", ", Exames.Take(3))} e mais {Exames.Count - 3}",
         TipoDeIntencao.Encaminhamento => $"Encaminhar: {ParaQuem}",
-        TipoDeIntencao.Atestado => $"Atestado de {InterpretadorDaEvolucao.EmDias(Dias ?? 0)}",
-        _ => $"Retorno em {InterpretadorDaEvolucao.EmDias(Dias ?? 0)}",
+        TipoDeIntencao.Atestado => $"Atestado de {InterpretadorDaEvolucao.EmDias(Dias ?? 0)}{ComoEscrito}",
+        _ => $"Retorno em {InterpretadorDaEvolucao.EmDias(Dias ?? 0)}{ComoEscrito}",
     };
 }
 
@@ -51,7 +58,6 @@ public static partial class InterpretadorDaEvolucao
 {
     public const int MaximoDeExames = 12;
     private const int TamanhoMaximoDoItem = 60;
-    private const int JanelaDaNegacao = 5;
 
     // O número em algarismos pode colar na unidade ("30d"); por extenso, só as palavras de Extenso, com espaço antes da unidade.
     private const string PorExtenso = "um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito"
@@ -73,7 +79,7 @@ public static partial class InterpretadorDaEvolucao
 
     // Direto ("retorno em 30 dias", "retorno: 15 dias") ou com até três palavras no meio e a preposição ("retorno com exames em 30 dias").
     // Condição no meio ("retornar se febre por 3 dias") não é prazo de retorno.
-    [GeneratedRegex(@"\b(?:retorno|retornar|retorna|retorne|reavaliacao|reavaliar|reavalio|revisao|voltar|volte)\b(?:\s*:?\s*(?:(?:em|com|daqui a|dentro de|para daqui a|para)\s+)?|(?:\s+(?!(?:se|caso|quando|nao|sem|apos|ha|por|de)\b)[a-z]+){1,3}?\s+(?:em|daqui a|dentro de)\s+)" + Prazo)]
+    [GeneratedRegex(@"(?:(?<=^\s*)retorna|\b(?:retorno|retornar|retorne|reavaliacao|reavaliar|reavalio|revisao)|\b(?:voltar|volte)(?!\s+(?:a|ao|as|aos|para|pro|pra)\b))\b(?:\s*:?\s*(?:(?:em|daqui a|dentro de|para daqui a|para)\s+)?|(?:\s+(?!(?:se|caso|quando|nao|sem|apos|ha|por|de)\b)[a-z]+){1,3}?\s+(?:em|daqui a|dentro de)\s+)" + Prazo)]
     private static partial Regex Retorno();
 
     [GeneratedRegex(@"\b(?:atestado|afastamento|afasto|afastar|licenca)\b(?:\s+(?:medico|medica|do trabalho|das atividades|da escola))?\s*:?\s*(?:(?:de|por|para)\s+)?" + Prazo)]
@@ -85,13 +91,13 @@ public static partial class InterpretadorDaEvolucao
     [GeneratedRegex(@"\b(?:solicito|solicitamos|peco|requisito)\b\s*(?<itens>.+)$")]
     private static partial Regex Exame();
 
-    [GeneratedRegex(@"\b(?:encaminho|encaminhamos|encaminhar|encaminhado|encaminhada|encaminhamento|referencio)\b\s*(?:(?:o|a)\s+)?(?:paciente\s+)?(?:ao|aos|a|as|para o|para a|para|pro|pra)\s+(?<quem>.+)$")]
+    [GeneratedRegex(@"\b(?:encaminho|encaminhamos|encaminhar|encaminhamento|referencio)\b\s*(?:(?:o|a)\s+)?(?:paciente\s+)?(?:ao|aos|a|as|para o|para a|para|pro|pra)\s+(?<quem>.+)$")]
     private static partial Regex Encaminhamento();
 
     [GeneratedRegex(@"\b(?:nao|sem|nem|nega|negou|nenhum|nenhuma|dispenso|dispensa|dispensado|dispensada|desnecessario|desnecessaria|suspenso|suspensa|suspendo|cancelo|cancelado|cancelada|recusa|recusou|evitar)\b")]
     private static partial Regex Negacao();
 
-    [GeneratedRegex(@"\b(?:veio|vem|compareceu|comparece|faltou|trouxe|traz|apresenta|apresentou|teve|recebeu|estava|refere|relata|ja tem|ultimo|ultima|anterior)\b")]
+    [GeneratedRegex(@"\b(?:veio|vem|compareceu|comparece|faltou|trouxe|traz|apresenta|apresentou|teve|recebeu|estava|refere|relata|ja tem|ultimo|ultima|anterior|foi|fez|tem|tinha|esta|solicita|solicitou|pede|pediu|quer|deseja|pergunta|perguntou)\b|\bem\s*$")]
     private static partial Regex Relato();
 
     [GeneratedRegex(@"^\s*(?:nao|desnecessari[oa]|dispensad[oa]|cancelad[oa]|suspens[oa])\b")]
@@ -100,16 +106,24 @@ public static partial class InterpretadorDaEvolucao
     [GeneratedRegex(@"^\s*(?:e mei[oa]\b|(?:de|do|da|apos|depois|atras)\b|(?:(?:a|ou|ate)\b|-|/)\s*(?:\d|[a-z]+\s+(?:dias?|semanas?|mes|meses|anos?)))")]
     private static partial Regex PrazoIncerto();
 
-    [GeneratedRegex(@"\s+(?:para|pois|porque|devido|por conta|a fim|com retorno|retorno|em jejum|apos|antes)\b.*$")]
+    // O prazo de um documento que já existe ("atestado de 3 dias emitido no pronto-socorro", "de 15 dias pelo INSS") é relato.
+    [GeneratedRegex(@"^\s*(?:(?:ja\s+)?(?:emitid|fornecid|dad|entregue|concedid)[oa]?s?|pel[oa]s?|do inss|da pericia)\b")]
+    private static partial Regex DeOutroLugar();
+
+    // Conduta e receita não são exame: a lista para no primeiro pedaço que começa com verbo de conduta ou traz dose.
+    [GeneratedRegex(@"^\s*(?:prescrevo|prescrito|prescrita|receito|mantenho|mantido|mantida|ajusto|oriento|orientado|orientada|suspendo|inicio|iniciar|aumento|reduzo|troco|associo|introduzo|retiro|encaminho|atestado|afasto)\b|\d+\s*(?:mg|ml|mcg|g|ui|gotas?|cps?|comprimidos?|capsulas?)\b|\b\d+\s*/\s*\d+\s*h\b")]
+    private static partial Regex Conduta();
+
+    [GeneratedRegex(@"\s+(?:para|pois|porque|devido|por conta|a fim|com retorno|retorno|em jejum|apos|antes|se|caso|quando)\b.*$")]
     private static partial Regex RestoDoItem();
 
     [GeneratedRegex(@"^(?:(?:os|as|o|a|um|uma|uns|umas|novo|nova|novos|novas)\s+)*(?:(?:seguintes?\s+)?exames?\s*:\s*)?")]
     private static partial Regex ComecoDoItem();
 
-    [GeneratedRegex(@"^(?:que|retorno|retornar|atestado|afastamento|avaliacao|parecer|encaminhamento|ao|a paciente|o paciente|para|desculpas?|licenca|exames?$|exames? no momento)\b")]
+    [GeneratedRegex(@"^(?:que|retorno|retornar|atestado|afastamento|avaliacao|parecer|encaminhamento|ao|a paciente|o paciente|para|desculpas?|licenca|internacao|fisioterapia|sessao|sessoes|vaga|transferencia|remocao|exames?$|exames? no momento)\b")]
     private static partial Regex NaoEExame();
 
-    [GeneratedRegex(@"\s+(?:para|por|pela|pelo|pois|porque|devido|com|em|apos|e)\b.*$|,.*$")]
+    [GeneratedRegex(@"\s+(?:para|por|pela|pelo|pois|porque|devido|com|em|no|na|nos|nas|ontem|hoje|ha|desde|apos|e)\b.*$|,.*$")]
     private static partial Regex RestoDoDestino();
 
     [GeneratedRegex(@"^(?:(?:o|a|os|as|um|uma|servico de|ambulatorio de|avaliacao (?:de|da|do|com o|com a|com)|consulta com(?: o| a)?)\s+)+")]
@@ -146,14 +160,14 @@ public static partial class InterpretadorDaEvolucao
         var trecho = original.Trim();
         if (Retorno().Match(frase) is { Success: true } r && Vale(frase, r) && Dias(r, frase) is { } volta and <= 365)
         {
-            yield return new IntencaoNoTexto(TipoDeIntencao.Retorno, trecho, volta);
+            yield return new IntencaoNoTexto(TipoDeIntencao.Retorno, trecho, volta, PrazoEscrito: Escrito(original, r));
         }
 
         var direto = Atestado().Match(frase);
         var atestado = direto.Success ? direto : AtestadoInvertido().Match(frase);
         if (atestado.Success && Vale(frase, atestado) && Dias(atestado, frase, invertido: !direto.Success) is { } afastado and <= 365)
         {
-            yield return new IntencaoNoTexto(TipoDeIntencao.Atestado, trecho, afastado);
+            yield return new IntencaoNoTexto(TipoDeIntencao.Atestado, trecho, afastado, PrazoEscrito: Escrito(original, atestado));
         }
 
         if (Exame().Match(frase) is { Success: true } e && Vale(frase, e, soAntes: true) && Itens(original, e.Groups["itens"]) is { Count: > 0 } itens)
@@ -168,17 +182,15 @@ public static partial class InterpretadorDaEvolucao
     }
 
     /// <summary>
-    /// A frase vale quando não foi negada nem é relato: nenhuma negação nas <see cref="JanelaDaNegacao"/> palavras antes do
-    /// gatilho, sem vírgula nem "mas" no meio ("sem febre, solicito hemograma" vale), e nenhuma negação logo depois.
+    /// A frase vale quando não foi negada nem é relato: nenhuma negação nem palavra de relato em QUALQUER ponto antes do gatilho,
+    /// até a vírgula, o "mas" ou o "porém" ("sem febre, solicito hemograma" vale), e nenhuma negação logo depois. Na dúvida, não vale.
     /// </summary>
     private static bool Vale(string frase, Match gatilho, bool soAntes = false)
     {
         var antes = frase[..gatilho.Index];
         var corte = Math.Max(antes.LastIndexOf(','), Math.Max(antes.LastIndexOf(" mas ", StringComparison.Ordinal), antes.LastIndexOf(" porem ", StringComparison.Ordinal)));
         if (corte >= 0) antes = antes[(corte + 1)..];
-        var palavras = antes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var janela = string.Join(' ', palavras.Skip(Math.Max(0, palavras.Length - JanelaDaNegacao)));
-        if (Negacao().IsMatch(janela) || Relato().IsMatch(janela)) return false;
+        if (Negacao().IsMatch(antes) || Relato().IsMatch(antes)) return false;
         return soAntes || !NegacaoDepois().IsMatch(frase[(gatilho.Index + gatilho.Length)..]);
     }
 
@@ -188,6 +200,7 @@ public static partial class InterpretadorDaEvolucao
         // "2 dias de atestado" tem o "de" por construção; nos outros, "30 dias de pós-operatório" é relato, não prazo.
         var depois = frase[(m.Groups["u"].Index + m.Groups["u"].Length)..];
         if (!invertido && PrazoIncerto().IsMatch(depois)) return null;
+        if (DeOutroLugar().IsMatch(invertido ? frase[(m.Index + m.Length)..] : depois)) return null;
         // "de 30 a 60 dias": o primeiro número é o começo de uma faixa, e a faixa não vira ficha.
         if (ComecoDeFaixa(frase[..m.Groups["n"].Index])) return null;
         if (LerNumero(m.Groups["n"].Value) is not { } n || n < 1) return null;
@@ -200,6 +213,11 @@ public static partial class InterpretadorDaEvolucao
         };
         return n * porUnidade;
     }
+
+    /// <summary>O prazo como o médico escreveu ("3 meses"), quando não está em dias: a ficha mostra ao lado da conta em dias.</summary>
+    private static string? Escrito(string original, Match m) => m.Groups["u"].Value is "dia" or "dias" or "d"
+        ? null
+        : original[m.Groups["n"].Index..(m.Groups["u"].Index + m.Groups["u"].Length)].Trim();
 
     /// <summary>"2 a 3 dias de atestado": antes do número lido há outro número e "a", "ou", "até", "-" ou "/".</summary>
     private static bool ComecoDeFaixa(string antes)
@@ -225,6 +243,7 @@ public static partial class InterpretadorDaEvolucao
         foreach (var (inicio, tamanho) in Juntos(Normalizar(original), Pedacos(Normalizar(original).Substring(grupo.Index, grupo.Length), grupo.Index).ToList()))
         {
             var normal = Normalizar(original.Substring(inicio, tamanho));
+            if (Conduta().IsMatch(normal)) return itens;
             var comeco = ComecoDoItem().Match(normal).Length;
             var resto = RestoDoItem().Match(normal[comeco..]) is { Success: true } r ? r.Index : normal.Length - comeco;
             var limpo = normal.Substring(comeco, resto).Trim();
